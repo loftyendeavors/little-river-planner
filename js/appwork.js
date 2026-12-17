@@ -594,7 +594,7 @@
     }
 
     // ── everything recorded in the season, taken back at once (Tasks, "⋯") ──
-    const UNDO_ORDER = ['move', 'field', 'harden', 'potup', 'sow'];
+    const UNDO_ORDER = ['out', 'move', 'field', 'harden', 'potup', 'sow'];
     /** A sowing, as the sheet counts it: seed put in a tray or in the ground. Bulbs, canes and plants put in are counted with the other tasks. */
     const sownJob = (st, sow) => st.kind === 'sow' || (st.seed && !!sow && (sow.unit === 'seeds' || sow.unit === 'g'));
     /**

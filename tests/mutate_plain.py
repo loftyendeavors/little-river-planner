@@ -24,7 +24,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-AS, SV, SE, SY = "js/assume.js", "js/sowview.js", "js/seeds.js", "js/sync.js"
+SV, SE, SY = "js/sowview.js", "js/seeds.js", "js/sync.js"
 PAGE = [
  ("the arrow to the next week goes two weeks on", SV, "    else if (act === 'week') viewWeek(plus(ui.week, +el.dataset.by));", "    else if (act === 'week') viewWeek(plus(ui.week, 2 * el.dataset.by));"),
  ("the week's dates run a day too far", SV, "const span = (a, names) => { const x = d(a), y = d(plus(a, 6));", "const span = (a, names) => { const x = d(a), y = d(plus(a, 7));"),
@@ -35,25 +35,21 @@ PAGE = [
  ("the page opens on the week, not on today", SV, "arrive = null; ui.week = week; ui.day = week === T.monday(now) ? now : null;", "arrive = null; ui.week = week; ui.day = null;"),
  ("a press on a day shows the whole week still", SV, "    else if (act === 'go' || act === 'day') viewDay(el.dataset.day);", "    else if (act === 'go' || act === 'day') show(null, T.monday(el.dataset.day));"),
  ("a day's cell counts the whole week", SV, "else openOn.set(t.due, (openOn.get(t.due) || 0) + 1); }", "else openOn.set(T.monday(t.due), (openOn.get(T.monday(t.due)) || 0) + 1); }"),
- ("Gradually is the total held on demand", AS, "const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };", "const PATTERN = { spread: 'Gradually', once: 'Clear', weekly: 'On demand' };"),
- ("the step still says how it is picked in the old words", AS, "`${c.name}: ${value === 'unset' ? 'picked as before' : PATTERN_SAY[value]}`", "`${c.name}: picked ${value === 'unset' ? 'as before' : value}`"),
- ("the column keeps its old name", "index.html", ">Days counted from</th>", ">Days start at</th>"),
- ("seeding in trays is still called sowing", AS, "const START = { transplant: 'Transplanting', seed: 'Seeding in trays', direct: 'Direct seeding' };", "const START = { transplant: 'Transplanting', seed: 'Sowing', direct: 'Direct seeding' };"),
- ("the one press moves what would change a date too", AS, "const made = App.auditStudy(), rows = made.rows, choices = Object.fromEntries(rows.map(r => [r.key, r.choice]));\n      let view", "const made = App.auditStudy(), rows = made.rows, choices = Object.fromEntries(rows.map(r => [r.key, r.take ? 'take' : 'follow']));\n      let view"),
- ("the one press does it without asking", AS, "      if (!ok) return false;\n      return !!(await App.auditApply(rows, choices));", "      return !!(await App.auditApply(rows, choices));"),
- ("the one press never checks that nothing changes", AS, "const quiet = v => !v.harvest && !v.sowing && !v.yields.length && !v.ground.length && !v.fresh.length && !v.crops.length && Math.abs(v.worth[1] - v.worth[0]) < 0.005;", "const quiet = v => true;"),
- ("the count kind by kind is open from the start", AS, "h('details.au-more', { id: 'asAuditMore' },", "h('details.au-more', { id: 'asAuditMore', open: true },"),
- ("the window lists every group again", AS, "shown = () => (view.all ? rows : rows.filter(differs)),", "shown = () => rows,"),
- ("the window opens by kind of figure", AS, "const auView = { by: 'crop', all: false };", "const auView = { by: 'kind', all: false };"),
- ("the crops in the window are in no order", AS, "for (const [title, mine] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {", "for (const [title, mine] of [...groups].reverse()) {"),
- ("the tick that shows the rest does nothing", AS, "onchange: e => { view.all = e.target.checked; fill(); } }), h('span', `Also show", "onchange: e => { view.all = e.target.checked; } }), h('span', `Also show"),
+ ("Gradually is the total held on demand", "js/things.js", "const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };", "const PATTERN = { spread: 'Gradually', once: 'Clear', weekly: 'On demand' };"),
+ ("the one press moves what would change a date too", "js/cropcheck.js", "const made = App.auditStudy(), rows = made.rows, choices = Object.fromEntries(rows.map(r => [r.key, r.choice]));\n      let view", "const made = App.auditStudy(), rows = made.rows, choices = Object.fromEntries(rows.map(r => [r.key, r.take ? 'take' : 'follow']));\n      let view"),
+ ("the one press does it without asking", "js/cropcheck.js", "      if (!ok) return false;\n      return !!(await App.auditApply(rows, choices));", "      return !!(await App.auditApply(rows, choices));"),
+ ("the one press never checks that nothing changes", "js/cropcheck.js", "const quiet = v => !v.harvest && !v.sowing && !v.yields.length && !v.ground.length && !v.fresh.length && !v.crops.length && Math.abs(v.worth[1] - v.worth[0]) < 0.005;", "const quiet = v => true;"),
+ ("the window lists every group again", "js/cropcheck.js", "shown = () => (view.all ? rows : rows.filter(differs)),", "shown = () => rows,"),
+ ("the window opens by kind of figure", "js/cropcheck.js", "const auView = { by: 'crop', all: false };", "const auView = { by: 'kind', all: false };"),
+ ("the crops in the window are in no order", "js/cropcheck.js", "for (const [title, mine] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {", "for (const [title, mine] of [...groups].reverse()) {"),
+ ("the tick that shows the rest does nothing", "js/cropcheck.js", "onchange: e => { view.all = e.target.checked; fill(); } }), h('span', `Also show", "onchange: e => { view.all = e.target.checked; } }), h('span', `Also show"),
  ("Link reader is back on the Seeds bar", "index.html", '">Add from a link</button>\n', '">Add from a link</button>\n              <button type="button" class="btn">Link reader…</button>\n'),
  ("the older sync service is taken as able to read links", SE, "return !c ? 'none' : c.v >= 2 ? 'cloud' : 'cloud-old'; }", "return !c ? 'none' : 'cloud'; }"),
  ("Cloud sync is used though his own service is set", SE, "function linkHow() { const own = ownService(); if (Reader.serviceBase(own.base) && own.key.trim()) return 'own'; const c", "function linkHow() { const own = ownService(); if (false) return 'own'; const c"),
  ("the reader is handed his own (empty) service, not the cloud's", SE, "return how === 'cloud' ? { base: c.base, key: c.key } : ownService(); }", "return ownService(); }"),
  ("the fetch service of his own cannot be reached any more", SE, "h('button.btn.quiet.small', { type: 'button', id: 'sdSettings', dataset: { hook: 'seeds-fetch-own' }, onclick: () => openSettings() },", "h('button.btn.quiet.small', { type: 'button', id: 'sdSettings', dataset: { hook: 'seeds-fetch-own' } },"),
  # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
- ("words: the quiet move's window says the season stays at again", "js/assume.js", "no dollar changes (projected revenue stays at ${money(view.worth[0])})", "no dollar changes (the season stays at ${money(view.worth[0])})"),
+ ("words: the quiet move's window says the season stays at again", "js/cropcheck.js", "no dollar changes (projected revenue stays at ${money(view.worth[0])})", "no dollar changes (the season stays at ${money(view.worth[0])})"),
 ]
 WORKER = [
  ("a supplier page is read for anyone", "worker/lrf-plan-sync.js", "      const left = await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);\n      if (!left) return json(401, { error: 'signin' }, origin);", "      const left = scope.path === '/fetch' ? 1e9 : await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);\n      if (!left) return json(401, { error: 'signin' }, origin);"),

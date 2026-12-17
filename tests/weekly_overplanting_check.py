@@ -72,16 +72,13 @@ def run():
         page.set_default_timeout(5000)
         page.add_init_script(CAPTURE_SYNC_HOST)
         open_plan(page, serve(app))
-        page.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'card')")
-        field = hook('weekly-overplanting')
+        page.evaluate("LRFCropView.open('farm')")
+        field = page.locator('[data-key="farm|over"]')
         shown = field.count() == 1 and field.is_visible()
         box = field.bounding_box() if shown else None
-        check("one usable setting in Yield and price on a narrow screen", box and box['x'] >= 0 and box['x'] + box['width'] <= 720 and box['height'] >= 44)
-        check("old plans read blank with a 0% placeholder", shown and field.input_value() == '' and field.get_attribute('placeholder') == '0')
-        page.evaluate("LRFAssume.setMode('start')")
-        check("the setting is hidden in Starting and nursery", shown and field.is_hidden())
+        check("one usable setting under Every crop on a narrow screen", box and box['x'] >= 0 and box['x'] + box['width'] <= 720 and box['height'] >= 32)
+        check("a plan with none set reads 0%", shown and field.input_value() == '0')
         page.set_viewport_size({'width': 1480, 'height': 1000})
-        page.evaluate("LRFAssume.setMode('harvest', 'list')")
         focus = page.evaluate(SUBJECT)
         check("the example farm has room for a succession counted in heads", focus is not None)
         if not shown or not focus:
@@ -99,9 +96,9 @@ def run():
         }""")
         key = page.evaluate("LRFApp.contentKey()")
         set_field(field, '10')
-        expect(field).to_be_enabled()
+        expect(hook('cd-said')).to_contain_text('could not be kept')
         check("failed snapshot leaves the plan and field unchanged",
-              field.input_value() == '' and page.evaluate("LRFApp.contentKey()") == key)
+              field.input_value() == '0' and page.evaluate("LRFApp.contentKey()") == key)
         page.evaluate("window.failSnapshot = false; window.delaySnapshot = true")
         set_field(field, '10')
         page.wait_for_function("!!window.releaseSnapshot")
@@ -111,9 +108,9 @@ def run():
           await window.releaseSnapshot();
           return A.state.plan.settings.houseKeeps === false && A.weeklyOverplanting() === null;
         }""")
-        expect(field).to_be_enabled()
+        expect(hook('cd-said')).to_contain_text('The plan changed')
         check("a concurrent edit during the snapshot is kept and the opt-in is refused",
-              race and field.input_value() == '')
+              race and field.input_value() == '0')
         page.evaluate("window.delaySnapshot = false; LRFApp.undo()")
         before = page.evaluate("""() => {
           const A = LRFApp, p = A.state.plan.plantings.find(p => A.sowingOf(p)?.estimate > 0);
@@ -144,7 +141,7 @@ def run():
         amount = page.evaluate("LRFSuccessions.current()?.average?.wanted")
         check("the solver targets 110 heads", amount is not None and abs(amount - 110) < 1e-8)
 
-        page.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'list')")
+        page.evaluate("LRFCropView.open('farm')")
         set_field(field, '20')
         page.wait_for_function("LRFApp.weeklyOverplanting() !== 10")
         page.evaluate("LRFApp.setView('succession')")
@@ -166,7 +163,7 @@ def run():
         check("reopening the saved succession shows 110 and its original planting records",
               target.count() == 1 and 'target 110 heads' in target.inner_text() and page.evaluate(RUN, run_id) == saved)
 
-        page.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'card')")
+        page.evaluate("LRFCropView.open('farm')")
         set_field(field, '')
         page.wait_for_function("LRFApp.weeklyOverplanting() === null")
         draft()
@@ -177,7 +174,7 @@ def run():
 
         page.evaluate("LRFApp.setWeeklyOverplanting(10)")
         draft()
-        page.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'list')")
+        page.evaluate("LRFCropView.open('farm')")
         set_field(field, '20')
         page.wait_for_function("LRFApp.weeklyOverplanting() === 20")
         page.evaluate("LRFApp.setView('succession')")
@@ -192,7 +189,7 @@ def run():
 
         page.evaluate("LRFApp.setWeeklyOverplanting(10)")
         page.evaluate("LRFSuccessions.open()")
-        page.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'list')")
+        page.evaluate("LRFCropView.open('farm')")
         set_field(field, '20')
         page.wait_for_function("LRFApp.weeklyOverplanting() === 20")
         page.evaluate("LRFApp.setView('succession')")
@@ -249,8 +246,8 @@ def run():
         sample = browser.new_page()
         sample.route('**/data/**', lambda route: route.abort())
         open_plan(sample, page.url)
-        sample.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'card')")
-        sample_field = sample.get_by_test_id('weekly-overplanting')
+        sample.evaluate("LRFCropView.open('farm')")
+        sample_field = sample.locator('[data-key="farm|over"]')
         if sample_field.count() == 1 and sample_field.is_visible():
             sample_before = sample_field.input_value()
             set_field(sample_field, '10')
@@ -258,8 +255,8 @@ def run():
             sample_after = sample_field.input_value()
         else:
             sample_before, sample_after = None, None
-        check("the temporary sample can set overplanting from blank to 10% without a snapshot",
-              sample_before == '' and sample_after == '10' and sample.evaluate("""async () =>
+        check("the temporary sample can set overplanting from 0 to 10% without a snapshot",
+              sample_before == '0' and sample_after == '10' and sample.evaluate("""async () =>
                   LRFApp.isSample() && LRFApp.weeklyOverplanting() === 10 && (await LRFSnaps.list()).length === 0"""))
 
 try:

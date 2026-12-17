@@ -8,6 +8,7 @@ node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
 node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
 node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
+node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
 node $T/screens_test.cjs $REPO $FONTS | named "screens and build"   # #430: offline <!-- escaping and MIME detection, sw.js updateViaCache + throttled install, and thumbnail validation + no-referrer
 # the farm kept in the repository is what its generator writes
 rm -rf $W/farm-again && mkdir -p $W/farm-again && cp $FARM/farm-map.jpg $W/farm-again/ && node $T/farm/make_farm.cjs $REPO/js $W/farm-again > /dev/null 2>&1
@@ -47,8 +48,11 @@ node $T/look_a_test.cjs $APP $PLAN | named "look-a, backup"
 node $T/look_a_test.cjs $APP $SHIP | named "look-a, compact"
 node $T/things_test.cjs $APP $PLAN $OLD | named "things, backup"
 node $T/things_test.cjs $APP $SHIP $OLD | named "things, compact"
+node $T/switch_test.cjs $APP $PLAN | named "switch"   # #587: a crop turned between Gradually and On demand gives in each place what it gave; there and back the list is as it was
 node $T/frost_test.cjs $APP $PLAN | named "frost, backup"   # E2c: the first fall frost in open ground, and a last picking for each place
 node $T/frost_test.cjs $APP $SHIP | named "frost, compact"
+node $T/last_picking_test.cjs $APP $PLAN $OLD | named "last picking, backup"   # #555: farm-wide last picking per place, off until set; zero movement when unset
+node $T/last_picking_test.cjs $APP $SHIP $OLD | named "last picking, compact"
 node $T/early_young_test.cjs $APP $PLAN $OLD | named "early and young, backup"   # E2c part 2: a thing first picked days before its crop's days to harvest, and a cane stand by its age; nothing moves with the boxes empty
 node $T/early_young_test.cjs $APP $SHIP $OLD | named "early and young, compact"
 node $T/e2d_test.cjs $APP $PLAN $OLD | named "rows in the figure, backup"   # E2d: a sown crop's figure says the rows it was typed for, a plant's its spacing; a row-foot holds; nothing moves with neither said; the two joined as one value
@@ -92,8 +96,12 @@ node $T/probe_health_test.cjs $APP $PLAN | named "probe health"
 node $T/cropguide_test.cjs $REPO $PLAN $REPO/docs/crop-guide.md | named "crop guide"   # #495: one data-only crop guide file with source, date and kind on every figure, send gate, no duplicate tables, and synced docs/crop-guide.md
 node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1
 awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
+node $T/houses_test.cjs $APP | named "houses"   # #505: what is said of a greenhouse from its readings, and the night ahead
+node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at the head of Climate: what leads, and nothing said that is not known
+node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
 node $T/water_feed_test.cjs | named "water and feed"
 node $T/features_test.cjs $APP $PLAN | named "features"   # #342: which parts of the planner read on for a farm, a new plan's switches, and a switch joined from two devices
+node $T/dosatrons_test.cjs $APP $PLAN | named "dosatron record"   # #416: one record for each Dosatron set-up: its tanks, what it feeds, refills and empty marks, shaped, noted and joined
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, his tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved

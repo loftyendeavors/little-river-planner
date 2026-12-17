@@ -88,6 +88,7 @@
   /** Taken whole from one side, never half from each. */
   const WHOLE = new Set(['beds[].px', 'beds[].potLayout', 'gardens[].bedOrder', 'gardens[].measuredSize', 'gardens[].liquidFeedProfile',
     'lrfNext.waterFeed.constantFeed.*', 'lrfNext.waterFeed.targets.*', 'lrfNext.waterFeed.products.*', 'lrfNext.waterFeed.recipes.*', 'lrfNext.waterFeed.tanks.*', 'lrfNext.waterFeed.zones.*',
+    'lrfNext.waterFeed.dosatrons.*',   // #416: a Dosatron's ratio and the weights mixed for it are one decision (js/dosatrons.js)
     'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
     'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.probePlacements.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     // #317: the season's record of advice, one week of one house joined key by key; each day's advice, run, verdict and link taken whole (js/advicelog.js)
@@ -101,7 +102,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
-    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
+    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
    * file, whether it has the farm photo): the cloud's, and nothing is said. A device that takes a joined plan in keeps its own.

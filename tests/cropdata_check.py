@@ -1,0 +1,593 @@
+"""Crop data: the page moves nothing by being looked at; every figure on it saves, answers once and is taken back whole.
+
+    python3 -I cropdata_check.py <app folder or built site> <pictures folder> [backup.zip]
+"""
+import functools, http.server, json, os, shutil, sys, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+app, shots = Path(sys.argv[1]), Path(sys.argv[2])
+backup = sys.argv[3] if len(sys.argv) > 3 else None
+shots.mkdir(parents=True, exist_ok=True)
+WIDTH = int(os.environ.get('WIDTH', '1280'))
+results = []
+
+
+def check(name, ok, detail=''):
+    results.append((name, bool(ok)))
+    print(('ok   ' if ok else 'FAIL ') + name + ('' if ok or detail == '' else f'  [{detail}]'), flush=True)
+    if not ok and os.environ.get('STOP_AT_FAIL') == '1':
+        raise SystemExit
+
+
+def serve(directory):
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(directory)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f'http://127.0.0.1:{server.server_address[1]}/index.html'
+
+
+# what a look must not change: every date, every yield and the plan itself
+STATE = """() => { const e = LRFApp.state.engine; return { key: LRFApp.contentKey(), undo: LRFApp.state.undo.length,
+  dates: e.plan.plantings.map(p => { const r = e.calc(p); return r ? [+r.field, +r.first, +r.last, +(r.sow || 0)].join() : ''; }).join('|') }; }"""
+CROP = "name => { const c = LRFApp.state.engine.crops().find(c => c.name === name); return c && c.id; }"
+QUIET = "() => new Promise(done => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => done()), 30)))"
+
+
+def main():
+    with sync_playwright() as pw:
+        chrome = '/usr/bin/google-chrome'
+        browser = pw.chromium.launch(executable_path=chrome if os.path.exists(chrome) else shutil.which('chromium'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': WIDTH, 'height': 900})
+        page.set_default_timeout(8000)
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(serve(app))
+        page.wait_for_function('window.LRFApp?.state.ready', timeout=60000)
+        if backup:
+            page.set_input_files('#importFile', backup)
+            page.wait_for_function('!LRFApp.isSample() && LRFApp.state.plan.plantings.length > 100', timeout=60000)
+            page.evaluate("() => { LRFApp.state.undo.length = 0; LRFApp.state.redo.length = 0; }")
+
+        def settle():
+            page.evaluate(QUIET)
+
+        def open_crop(name):
+            page.evaluate("id => LRFCropView.open(id)", page.evaluate(CROP, name))
+            settle()
+
+        def said():
+            el = page.query_selector('[data-hook="cd-said"] p')
+            return el.inner_text() if el else ''
+
+        def toast():
+            return page.evaluate("() => { const t = document.getElementById('toast'); return t.classList.contains('show') ? t.textContent : ''; }")
+
+        def undo():
+            page.click('[data-hook="cd-undo"]')
+            settle()
+
+        # ── looking moves nothing ──
+        before = page.evaluate(STATE)
+        page.click('[data-view-btn="assume"]')
+        settle()
+        ids = page.evaluate("() => LRFCropView.crops().list.map(m => m.id)")
+        wide = []
+        for cid in ids + ['farm']:
+            page.evaluate('id => LRFCropView.open(id)', cid)
+            over = page.evaluate("""() => { const out = []; const box = document.getElementById('cdWrap').getBoundingClientRect();
+              for (const el of document.querySelectorAll('#cdSheet .cd-in, #cdList .cd-scroll')) if (el.scrollWidth > el.clientWidth + 1) out.push(el.className);
+              for (const el of document.querySelectorAll('#cdSheet .cd-l, #cdSheet .cd-pl, #cdSheet .cd-head')) { const r = el.getBoundingClientRect(); if (r.right > box.right + 1) out.push(el.className); }
+              for (const el of document.querySelectorAll('#cdSheet .cd-l > .cd-f, #cdSheet .cd-l > .cd-t')) if (el.previousElementSibling && el.previousElementSibling.getBoundingClientRect().right > el.getBoundingClientRect().left + 1) out.push('over ' + el.dataset.key);
+              for (const el of document.querySelectorAll('#cdSheet .cd-pn b')) if (el.scrollWidth > el.parentElement.clientWidth + 1) out.push('place ' + el.textContent);
+              return out; }""")
+            if over:
+                wide.append((cid, over[:3]))
+        check(f'no crop’s sheet spills or runs one thing over another at {WIDTH}', not wide, wide[:4])
+        if WIDTH < 2200 and page.query_selector('[data-hook="cd-table"]'):
+            page.click('[data-hook="cd-table"]')
+            settle()
+            page.click('[data-hook="cd-table-close"]')
+            settle()
+        # the wide list: a crop grown in more than one place says which place its line is of
+        mixed = page.evaluate("""() => { LRFCropView.open('farm'); const b = document.querySelector('[data-hook="cd-table"]'); if (b) b.click(); return new Promise(done => setTimeout(() => {
+          const out = LRFCropView.crops().list.filter(m => m.places.filter(p => p.n).length > 1 && m.n).map(m => [m.c.name, m.main.n, m.n, (document.querySelector(`#cdList [data-crop="${CSS.escape(m.id)}"] .cd-name small`) || {}).textContent || '']);
+          const back = document.querySelector('[data-hook="cd-table-close"]'); if (back) back.click(); done(out); }, 200)); }""")
+        check('in All figures a crop grown in more than one place says which place, and how many of its plantings, its line is of', len(mixed) > 0 and all(f'{n} of {of} planting' in said_ for _, n, of, said_ in mixed), mixed[:4])
+        for show in ('ask', 'check', 'all'):
+            page.click(f'[data-show="{show}"]')
+            settle()
+        after = page.evaluate(STATE)
+        check('opening the page, every crop and every list leaves the plan exactly as it was', before == after, {k: before[k] == after[k] for k in before})
+
+        # ── days counted from: the figure typed is the days in the bed, and the start is never touched ──
+        moved = []
+        for start in ('transplant', 'seed', 'direct'):
+            cid = page.evaluate(CROP, 'Kale')
+            page.evaluate("async ([id, from]) => { if (from !== 'transplant') await LRFApp.setStart(id, { from }, 'set up'); }", [cid, start])
+            open_crop('Kale')
+            row = page.query_selector('#cdSheet .cd-v.def input.cd-f') or page.query_selector('#cdSheet .s2 input.cd-f')
+            place = row.get_attribute('data-key').split('|')[2]
+            rule = page.evaluate('id => JSON.stringify(LRFApp.state.engine.startRule(id))', cid)
+            row.click()
+            row.fill('44')
+            row.press('Enter')
+            settle()
+            if page.query_selector('dialog[open] .btn.primary'):
+                page.click('dialog[open] .btn.primary')
+                settle()
+            got = page.evaluate('([id, env]) => LRFApp.state.engine.timingFor(id, null, env).bed', [cid, place])
+            if got != 44 or page.evaluate('id => JSON.stringify(LRFApp.state.engine.startRule(id))', cid) != rule:
+                moved.append((start, got))
+            page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        check('44 typed is 44 days in the bed whether a crop counts from transplanting, seeding in trays or direct seeding, and its start stays as it was', not moved, moved)
+        check('and the plan is back as it was', page.evaluate(STATE)['key'] == before['key'])
+
+        # ── the start can be set, said again and left unset; a variety and a place not planted yet can be given figures ──
+        def back_to(steps):
+            page.evaluate("n => { while (LRFApp.state.undo.length > n) LRFApp.undo(); }", steps)
+            settle()
+
+        def agree():
+            settle()
+            if page.query_selector('dialog[open] .btn.primary'):
+                page.click('dialog[open] .btn.primary')
+                settle()
+
+        steps, kale = page.evaluate(STATE)['undo'], page.evaluate(CROP, 'Kale')
+        rule = "id => { const r = LRFApp.state.engine.startRule(id); return [r.from, r.set]; }"
+        open_crop('Kale')
+        start, starts = f'[data-key="from|{kale}"]', []
+        for choice in ('transplant', 'seed', 'transplant', ''):
+            page.select_option(start, choice)
+            agree()
+            starts.append(page.evaluate(rule, kale))
+        check('days counted from transplanting is saved when it is picked, and can be left not set', starts == [['transplant', True], ['seed', True], ['transplant', True], ['transplant', False]], starts)
+        back_to(steps)
+
+        # a variety with a yield of its own in two places: each is typed apart
+        two = page.evaluate("""async () => { const A = LRFApp, m = LRFCropView.crops().list.find(m => !m.hc.micro && !m.cover && m.used.size && m.c.method === 'TP' && m.hc.pattern.value !== 'once'), v = [...m.used.keys()][0];
+          await A.setYield('varieties', v, 'field', 0.9, 'set up'); await A.setYield('varieties', v, 'heated', 0.3, 'set up'); return { name: m.c.name, crop: m.id, v }; }""")
+        own = "([v, key]) => ['field', 'heated'].map(env => (((LRFApp.state.plan.assumptions.varieties || {})[v] || {})[env] || {})[key] ?? null)"
+        open_crop(two['name'])
+        page.evaluate("() => { const b = document.querySelector('[data-key=more]'); if (b) b.click(); }")
+        settle()
+        page.click(f'[data-key="open|{two["v"]}"]')
+        settle()
+        page.fill(f'[data-key="v|{two["v"]}|yield|field"]', '0.8')
+        page.keyboard.press('Enter')
+        agree()
+        check('a variety’s yield typed for one place is that place’s alone', page.evaluate(own, [two['v'], 'yield']) == [0.8, 0.3] and 'in the field' in said(), [page.evaluate(own, [two['v'], 'yield']), said()])
+        back_to(steps)
+
+        # a head cut once is a percent to sell; its variety sold by weight is a weight
+        by_weight = page.evaluate("""async () => { const A = LRFApp, m = LRFCropView.crops().list.find(m => m.used.size && m.places.some(p => p.env === 'field') && m.hc.basis === 'plant' && m.hc.unit.value === 'head');
+          if (!m) return null; const v = [...m.used.keys()][0]; await A.setSell(m.id, { pattern: 'once' }, 'set up'); await A.setSellV(v, { unit: 'lb' }, 'set up'); return { name: m.c.name, v, percent: LRFCropView.crops().get(m.id).main.sellable }; }""")
+        if by_weight:
+            open_crop(by_weight['name'])
+            page.evaluate("() => { const b = document.querySelector('[data-key=more]'); if (b) b.click(); }")
+            settle()
+            if not page.query_selector(f'[data-variety="{by_weight["v"]}"].open'):
+                page.click(f'[data-key="open|{by_weight["v"]}"]')
+                settle()
+            page.locator(f'[data-key^="v|{by_weight["v"]}|yield"]').first.fill('0.75')
+            page.keyboard.press('Enter')
+            agree()
+        kept = page.evaluate("v => Object.values(LRFApp.state.plan.assumptions.varieties[v] || {}).map(x => x.yield).filter(x => x != null)", by_weight['v']) if by_weight else []
+        check('a variety sold by weight, of a crop sold by the head, takes its yield as a weight', by_weight and by_weight['percent'] and kept and set(kept) == {0.75} and '%' not in said(), [by_weight, kept, said()])
+        back_to(steps)
+
+        # a crop with no variety whose planting carries its own days still has a box for the crop's
+        bare = page.evaluate("""() => { const A = LRFApp, E = A.state.engine, c = E.crops().find(c => !c.micro && c.method === 'TP' && !E.varietiesOf(c.id).length && LRFCropView.crops().get(c.id).n === 0 && !LRFCropView.crops().get(c.id).cover);
+          const before = E.plan.plantings.find(p => p.cropId === 'kohlrabi') || E.plan.plantings.find(p => E.bedOf(p.bedId) && E.envOf(E.bedOf(p.bedId)) === 'field'), after = { ...before, cropId: c.id, dtm: LRFCropView.crops().get(c.id).main.bed + 9 }; delete after.varietyId;
+          A.commit('set up', [{ kind: 'planting', before, after }], { unchecked: true }); const now = LRFCropView.crops().get(c.id); return { name: c.name, varies: now.main.varies, env: now.main.env, id: c.id }; }""")
+        if bare:
+            open_crop(bare['name'])
+        check('a crop with no variety, whose plantings carry days of their own, still has a box for the crop’s days', bare and bare['varies'] and page.query_selector(f'[data-key="none|{bare["id"]}|{bare["env"]}|growing"]') is not None, bare)
+        back_to(steps)
+
+        # a place, and a variety, with nothing planted yet
+        open_crop('Kale')
+        page.select_option(f'[data-key="place|{kale}"]', 'heated')
+        settle()
+        asked = page.evaluate(STATE)
+        page.fill(f'[data-key="strip|{kale}|heated|growing"]', '41')
+        page.keyboard.press('Enter')
+        agree()
+        check('a crop can be given a line for a place it is not planted in: asking writes nothing, and its days are kept for that place', asked['key'] == before['key'] and asked['undo'] == steps
+              and page.evaluate("id => [LRFApp.state.engine.timingFor(id, null, 'heated').mine, LRFApp.state.engine.timingFor(id, null, 'field').mine]", kale) == [41, None], said())
+        back_to(steps)
+        page.evaluate("() => { const b = document.querySelector('[data-key=more]'); if (b) b.click(); }")
+        settle()
+        check('and a variety planted elsewhere has a box for that place too', page.locator('#cdSheet [data-key^="variety|"][data-key$="|heated"]').count() > 0)
+        nowhere = page.evaluate("() => { const all = LRFCropView.crops(), m = LRFApp.state.engine.crops().map(c => all.get(c.id)).find(m => !m.hc.micro && !m.cover && !m.n && m.places.length === 1 && m.more.length); return m && [m.id, m.places[0].env, m.more[0]]; }")
+        page.evaluate("id => LRFCropView.open(id)", nowhere[0])
+        settle()
+        page.select_option(f'[data-key="place|{nowhere[0]}"]', nowhere[2])
+        settle()
+        check('a crop planted nowhere keeps the line it had when another place is asked for', page.evaluate("id => LRFCropView.crops().get(id).places.map(p => p.env)", nowhere[0]) == [nowhere[1], nowhere[2]], nowhere)
+        open_crop('Kale')
+        back_to(steps)
+        spare = page.evaluate("""() => { const E = LRFApp.state.engine; for (const m of LRFCropView.crops().list) { if (m.hc.micro || m.cover) continue; const v = E.varietiesOf(m.id).find(v => !m.used.get(v.id)); if (v) return { name: m.c.name, v: v.id }; } return null; }""")
+        if spare:
+            open_crop(spare['name'])
+            page.evaluate("() => { const b = document.querySelector('[data-key=more]'); if (b) b.click(); }")
+            settle()
+            page.locator(f'[data-key^="variety|{spare["v"]}|"]').first.fill('61')
+            page.keyboard.press('Enter')
+            agree()
+        check('a variety that is not planted yet can be given its days', spare and any(x.get('dtm') for x in page.evaluate("v => Object.values((LRFApp.state.plan.assumptions?.varieties || {})[v] || {})", spare['v'])), spare)
+        back_to(steps)
+
+        # nursery days that take the sowings away, and a press on the tick of a price he typed, are said as they are
+        open_crop('Kale')
+        page.fill(f'[data-key="strip|{kale}|{page.evaluate("id => LRFCropView.crops().get(id).main.env", kale)}|nursery"]', '0')
+        page.keyboard.press('Enter')
+        agree()
+        check('nursery days that leave plantings with no sowing date say so', 'sowing date' in said(), said())
+        back_to(steps)
+        page.evaluate("() => { LRFCropView.open('farm'); }")
+        settle()
+        page.fill('[data-key="farm|harden"]', '9')
+        page.keyboard.press('Enter')
+        agree()
+        check('two more days of hardening off are said as the jobs they move', 'hardening off on another day' in said(), said())
+        back_to(steps)
+        check('and the plan is as it was after each', page.evaluate(STATE)['key'] == before['key'])
+
+        # ── a price ──
+        open_crop('Tomato')
+        dates = page.evaluate(STATE)['dates']
+        page.click('[data-hook="cd-confirm"]')
+        settle()
+        tomato = page.evaluate(CROP, 'Tomato')
+        looked = "id => (((LRFApp.state.plan.assumptions || {}).sell || {})[id] || {}).looked"
+        check('Confirm price marks it for the plan’s year and moves no planting', page.evaluate(looked, tomato) == page.evaluate('LRFApp.planYear()') and page.evaluate(STATE)['dates'] == dates)
+        undo()
+        sheet = page.query_selector(f'[data-key="sheet|{tomato}|price"]')
+        sheet.click()
+        sheet.fill('33-35')
+        sheet.press('Enter')
+        settle()
+        check('a range typed for a price is refused in words, and nothing is saved', 'not taken' in said() and page.evaluate(STATE)['key'] == before['key'], said())
+        sheet = page.query_selector(f'[data-key="sheet|{tomato}|price"]')
+        sheet.click()
+        sheet.fill('4.10')
+        page.click(f'#cdList [data-crop="{page.evaluate(CROP, "Kale")}"] .cd-name')   # the press that leaves the box also lands
+        page.wait_for_timeout(120)
+        check('a price typed and then a press on another crop: the price is saved and confirmed, and the crop opens',
+              page.evaluate('id => LRFApp.state.engine.harvestFor(id).price.mine', tomato) == 4.1 and page.evaluate(looked, tomato) and page.evaluate('LRFCropView.state.cur') == page.evaluate(CROP, 'Kale'))
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+
+        # ── the day picking ends ──
+        open_crop('Tomato')
+        end = f'#cdSheet [data-key="strip|{tomato}|heated|end"]'
+        page.click(end)
+        page.keyboard.press('ArrowDown')
+        page.keyboard.press('ArrowDown')
+        page.keyboard.press('Enter')
+        page.wait_for_function("id => Boolean((LRFApp.state.engine.harvestFor(id).until || {}).heated)", arg=tomato)
+        settle()
+        page.wait_for_timeout(60)   # wait proves the menu does not reopen on a following frame
+        until = page.evaluate('id => (LRFApp.state.engine.harvestFor(id).until || {}).heated', tomato)
+        kbd_closed = not page.query_selector('#cdEnds')
+        page.click(end)
+        settle()
+        kbd_reopened = bool(page.query_selector('#cdEnds'))
+        check('the menu of days is worked by the keys, closes and stays closed, and opens again on a press', bool(until) and kbd_closed and kbd_reopened, [until, kbd_closed, kbd_reopened])
+        page.keyboard.press('Escape')
+        settle()
+        offer = page.query_selector('[data-hook="cd-offer"]')
+        check('and the same day is offered for every heated crop', bool(offer) and 'every heated crop' in offer.inner_text())
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        settle()
+        # pointer pick on a crop's own last picking, and typing a day
+        page.click(end)
+        settle()
+        page.click('#cdEnds [role="option"]:nth-of-type(2)')
+        page.wait_for_function("id => Boolean((LRFApp.state.engine.harvestFor(id).until || {}).heated)", arg=tomato)
+        settle()
+        page.wait_for_timeout(60)
+        ptr_crop_closed = not page.query_selector('#cdEnds')
+        page.click(end)
+        settle()
+        ptr_crop_reopened = bool(page.query_selector('#cdEnds'))
+        page.fill(end, 'Oct 15')
+        page.press(end, 'Enter')
+        page.wait_for_function("id => (LRFApp.state.engine.harvestFor(id).until || {}).heated === '10-15'", arg=tomato)
+        settle()
+        page.wait_for_timeout(60)
+        typed_closed = not page.query_selector('#cdEnds')
+        page.click(end)
+        settle()
+        typed_reopened = bool(page.query_selector('#cdEnds'))
+        page.keyboard.press('Escape')
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        settle()
+        # pointer pick on Every crop -> Last picking, heated greenhouse
+        page.evaluate("() => LRFCropView.open('farm')")
+        settle()
+        farm_end = '#cdSheet [data-key="farm|end"]'
+        page.click(farm_end)
+        settle()
+        page.click('#cdEnds [role="option"]')
+        settle()
+        if page.query_selector('dialog[open] .btn.primary'):
+            page.click('dialog[open] .btn.primary')
+        page.wait_for_function("() => Boolean(LRFApp.lastPicking('heated'))")
+        settle()
+        page.wait_for_timeout(60)
+        ptr_farm_closed = not page.query_selector('#cdEnds')
+        page.click(farm_end)
+        settle()
+        ptr_farm_reopened = bool(page.query_selector('#cdEnds'))
+        page.keyboard.press('Escape')
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        settle()
+        check('picking a last picking day by pointer or typing it closes the menu on Every crop and on a crop, and pressing the field again opens it',
+              ptr_crop_closed and ptr_crop_reopened and typed_closed and typed_reopened and ptr_farm_closed and ptr_farm_reopened,
+              [ptr_crop_closed, ptr_crop_reopened, typed_closed, typed_reopened, ptr_farm_closed, ptr_farm_reopened])
+        page.click('[data-show="check"]')
+        settle()
+        page.click('[data-hook="cd-end-all"]')
+        page.wait_for_timeout(150)
+        if page.query_selector('dialog[open] .btn.primary'):
+            page.click('dialog[open] .btn.primary')
+            page.wait_for_timeout(100)
+        lasts = page.evaluate("""() => { const e = LRFApp.state.engine; return LRFCropView.crops().list.filter(m => m.places.some(p => p.env === 'heated' && p.n && p.season && !p.once)).map(m => LRFEngine.d2s(m.places.find(p => p.env === 'heated').end.date).slice(5)); }""")
+        check('one press sets the heated greenhouse’s last picking for every season crop', len(lasts) > 1 and len(set(lasts)) == 1 and lasts[0] == '11-25', lasts)
+        page.evaluate('() => LRFApp.undo({ quiet: true })')
+        check('and one Undo takes it back', page.evaluate(STATE)['key'] == before['key'])
+        page.click('[data-show="all"]')
+
+        # ── a planting's card opens its crop, and the page goes back to the card ──
+        pid = page.evaluate("id => LRFApp.state.plan.plantings.find(p => p.cropId === id && LRFApp.state.engine.envOf(LRFApp.state.engine.bedOf(p.bedId)) === 'heated').id", tomato)
+        page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", pid)
+        page.wait_for_selector('[data-hook="card-crop-data"]')
+        page.click('[data-hook="card-crop-data"]')
+        settle()
+        here = page.evaluate("() => [LRFApp.state.view, LRFCropView.state.cur, (document.querySelector('#cdSheet .here') || { dataset: {} }).dataset.place]")
+        check('a planting’s card opens its crop, at the place it grows in', here == ['assume', tomato, 'heated'], here)
+        page.click('[data-hook="cd-back-card"]')
+        settle()
+        check('and the way back is the card, with the planting still picked', page.evaluate("() => [LRFApp.state.view, LRFApp.state.sel && LRFApp.state.sel.id]") == ['map', pid])
+
+        # ── the figures of the page are the Forecast's ──
+        sums = page.evaluate("""() => { const F = LRFForecast.build(LRFApp.seenEngine()), by = new Map(); for (const r of F.rows) by.set(r.cropId, (by.get(r.cropId) || 0) + r.worth);
+          return LRFCropView.crops().list.filter(m => Math.abs(m.worth - (by.get(m.id) || 0)) > 0.005).map(m => m.c.name); }""")
+        check('a crop’s revenue is the Forecast’s', not sums, sums)
+        # ── another product ──
+        worth = "() => LRFForecast.build(LRFApp.seenEngine()).rows.reduce((n, r) => n + r.worth, 0)"
+        # a crop with a planting that follows the page's yield, in a bed
+        sells = page.evaluate("""() => { const e = LRFApp.state.engine; for (const m of LRFCropView.crops().list) { if (m.hc.micro || m.cover || !m.worth) continue;
+          const p = LRFApp.state.plan.plantings.find(p => { if (p.cropId !== m.id) return false; const r = e.calc(p), y = r && e.yieldOf(p, r), v = e.variety(p.varietyId); return y && !y.own && e.isSoilBed(r.b) && !(v && e.sellVRule(v.id).unit) && r.harvestDays > 0; });
+          if (p) return { id: m.id, pid: p.id }; } return null; }""")
+        tomato, pid = sells['id'], sells['pid']
+        page.evaluate("id => LRFCropView.open(id)", tomato)
+        settle()
+        was = page.evaluate(worth)
+        page.click('[data-hook="cd-add-product"]')
+        page.fill('#thName', 'Bouquets')
+        page.check('input[name="thFrom"][value="bed"]')
+        page.click('#thGo')
+        settle()
+        tid = page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].id", tomato)
+        check('a product added is on the sheet, says what it waits on, and moves no revenue', 'Not in the forecast yet' in page.inner_text(f'[data-thing="{tid}"]') and abs(page.evaluate(worth) - was) < 0.005)
+        for what, value in (('share', '30'), ('yield', '2'), ('price', '9')):
+            page.fill(f'[data-key="thing|{tid}|{what}"]', value)
+            page.press(f'[data-key="thing|{tid}|{what}"]', 'Enter')
+            page.wait_for_timeout(120)
+            if page.query_selector('dialog[open] .btn.primary'):
+                page.click('dialog[open] .btn.primary')
+                page.wait_for_timeout(120)
+        counted = page.evaluate("([id, t]) => { const r = LRFForecast.build(LRFApp.seenEngine()).rows.filter(r => r.cropId === id && r.thing === t); return { rows: r.length, worth: r.reduce((n, x) => n + x.worth, 0), counts: LRFApp.state.engine.thingsOf(id)[0].counts }; }", [tomato, tid])
+        check('with its share, yield and price in, it has a row and revenue of its own in the Forecast', counted['counts'] and counted['rows'] > 0 and counted['worth'] > 0, counted)
+        # changing a second product's unit also asks for a typed crop price again
+        crop_price_val = page.evaluate("id => Math.abs((LRFApp.state.engine.harvestFor(id).price.value || 0) - 4.1) < 0.005 ? '4.25' : '4.10'", tomato)
+        crop_price = page.locator(f'#cdSheet [data-key="sheet|{tomato}|price"]')
+        crop_price.click()
+        crop_price.fill(crop_price_val)
+        crop_price.press('Enter')
+        settle()
+        was_confirmed_th = page.evaluate("id => LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear())", tomato)
+        other_unit = page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].unit === 'bunch' ? 'lb' : 'bunch'", tomato)
+        page.select_option(f'[data-key="thing|{tid}|unit"]', other_unit)
+        page.wait_for_selector('dialog[open] .btn.primary')
+        page.click('dialog[open] .btn.primary')
+        settle()
+        th_unconfirmed = page.evaluate("id => !LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear())", tomato) and bool(page.query_selector('[data-hook="cd-confirm"]'))
+        undo()
+        th_undone = page.evaluate("id => LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear())", tomato)
+        check('changing a second product’s unit asks for a typed crop price again, and Undo brings back confirmed', was_confirmed_th and th_unconfirmed and th_undone, [was_confirmed_th, th_unconfirmed, th_undone])
+        page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", pid)
+        page.wait_for_timeout(300)
+        page.evaluate("([pid, t]) => LRFApp.setGives(pid, t)", [pid, tid])
+        gives = page.evaluate("id => { const e = LRFApp.state.engine, p = e.planting(id); return (e.soldOf(p, e.calc(p)) || []).filter(y => y.units > 0).map(y => y.thing || ''); }", pid)
+        check('a planting grown for the product alone gives the product alone', gives == [tid], gives)
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        check('and every step of it is taken back', page.evaluate(STATE)['key'] == before['key'])
+
+        # ── the same price, typed in the list while another crop's sheet stands open beside it ──
+        tomato = page.evaluate(CROP, 'Tomato')
+        open_crop('Kale')
+        row = page.query_selector(f'#cdList [data-key="row|{tomato}|price"]')
+        if row:
+            row.click()
+            row.fill('4.25')
+            row.press('Enter')
+            page.wait_for_timeout(120)
+        check('a price typed in the list is that crop’s, confirmed and answered by name; the sheet beside it stays, and Enter goes to the price under it',
+              page.evaluate('id => LRFApp.state.engine.harvestFor(id).price.mine', tomato) == 4.25 and page.evaluate(looked, tomato) and said().startswith('Tomato')
+              and page.evaluate('LRFCropView.state.cur') == page.evaluate(CROP, 'Kale') and page.evaluate("() => /^row[|].+[|]price$/.test(document.activeElement.dataset.key || '')"), said())
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+
+        # ── sold by another unit, picked another way ──
+        tomato = page.evaluate(CROP, 'Tomato')
+        open_crop('Tomato')
+        open0 = page.evaluate("() => LRFCropView.crops().open.length")
+        orig_unit = page.evaluate("id => LRFApp.state.engine.harvestFor(id).unit.value", tomato)
+        page.click('[data-hook="cd-confirm"]')
+        settle()
+        page.select_option(f'[data-key="unit|{tomato}"]', 'pint')
+        page.wait_for_timeout(120)
+        if page.query_selector('dialog[open] .btn.primary'):
+            page.click('dialog[open] .btn.primary')
+            page.wait_for_timeout(120)
+        check('another unit turns no figure into another, and asks for the price to be confirmed again', page.evaluate("id => LRFApp.state.engine.harvestFor(id).unit.value", tomato) == 'pint' and not page.evaluate(looked, tomato) and bool(page.query_selector('[data-hook="cd-confirm"]')))
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        settle()
+        # a typed price whose unit changes stands under Confirm on Crop data and in Forecast until ticked, re-typed, or undone
+        # existing plans with a typed price and no `looked` stay confirmed when no unit has changed
+        old_typed = page.evaluate("id => { const hc = { ...LRFApp.state.engine.harvestFor(id), price: { mine: 4.1, fallback: 4.5, value: 4.1 }, looked: null }; return LRFCropData.priceConfirmed(hc, LRFApp.planYear()); }", tomato)
+        price_el = page.locator(f'#cdSheet [data-key="sheet|{tomato}|price"]')
+        price_el.click()
+        price_el.fill('4.10')
+        price_el.press('Enter')
+        settle()
+        after_typed = page.evaluate("id => ({ mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length })", tomato)
+        page.select_option(f'[data-key="unit|{tomato}"]', 'pint')
+        settle()
+        if page.query_selector('dialog[open] .btn.primary'):
+            page.click('dialog[open] .btn.primary')
+            settle()
+        after_unit = page.evaluate("id => ({ unit: LRFApp.state.engine.harvestFor(id).unit.value, mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length, inOpen: LRFCropView.crops().open.some(m => m.id === id), btn: Boolean(document.querySelector('[data-hook=\"cd-confirm\"]')) })", tomato)
+        page.click('[data-view-btn="harvest"]')
+        settle()
+        fc_note = page.evaluate("() => (document.querySelector('[data-hook=\"fc-unconfirmed\"]') || {}).textContent || ''")
+        page.click('[data-view-btn="assume"]')
+        open_crop('Tomato')
+        page.evaluate("() => LRFApp.undo({ quiet: true })")
+        settle()
+        after_undo = page.evaluate("id => ({ unit: LRFApp.state.engine.harvestFor(id).unit.value, mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length, btn: Boolean(document.querySelector('[data-hook=\"cd-confirm\"]')) })", tomato)
+        page.select_option(f'[data-key="unit|{tomato}"]', 'pint')
+        settle()
+        if page.query_selector('dialog[open] .btn.primary'):
+            page.click('dialog[open] .btn.primary')
+            settle()
+        page.click('[data-hook="cd-confirm"]')
+        settle()
+        after_tick = page.evaluate("id => ({ confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length })", tomato)
+        undo()
+        after_tick_undo = page.evaluate("id => ({ confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length })", tomato)
+        price_el = page.locator(f'#cdSheet [data-key="sheet|{tomato}|price"]')
+        price_el.click()
+        price_el.fill('5.25')
+        price_el.press('Enter')
+        settle()
+        after_retype = page.evaluate("id => ({ mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length })", tomato)
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        settle()
+        check('a typed price whose unit changes stands under Confirm on Crop data and in the Forecast until ticked, re-typed, or undone',
+              old_typed
+              and after_typed == {'mine': 4.1, 'confirmed': True, 'open': open0 - 1}
+              and after_unit == {'unit': 'pint', 'mine': 4.1, 'confirmed': False, 'open': open0, 'inOpen': True, 'btn': True}
+              and f'{open0} unconfirmed' in fc_note
+              and after_undo == {'unit': orig_unit, 'mine': 4.1, 'confirmed': True, 'open': open0 - 1, 'btn': False}
+              and after_tick == {'confirmed': True, 'open': open0 - 1}
+              and after_tick_undo == {'confirmed': False, 'open': open0}
+              and after_retype == {'mine': 5.25, 'confirmed': True, 'open': open0 - 1}
+              and page.evaluate("() => LRFCropView.crops().open.length") == open0,
+              [old_typed, after_typed, after_unit, fc_note, after_undo, after_tick, after_tick_undo, after_retype])
+        open_crop('Basil')   # picked for a set number of days, so the length it is read over is the length it is picked
+        basil = page.evaluate(CROP, 'Basil')
+        units = "id => LRFForecast.build(LRFApp.seenEngine()).rows.filter(r => r.cropId === id).reduce((n, r) => n + r.total, 0)"
+        total = page.evaluate(units, basil)
+        page.select_option(f'[data-key="picked|{basil}"]', 'weekly')
+        page.wait_for_timeout(120)
+        check('turned to a yield a week, a crop picked for a set number of days is forecast to give what it gave, and the answer says so',
+              total > 0 and abs(page.evaluate(units, basil) / total - 1) < 1e-6 and ' a week' in said() and 'in the season' in said(), [total, page.evaluate(units, basil), said()])
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        open_crop('Cherry tomato')   # picked to the season's end, for longer in the heated house than in the field (#587)
+        cherry = page.evaluate(CROP, 'Cherry tomato')
+        stood = page.evaluate("id => [LRFApp.state.engine.harvestFor(id).cells.field.value, JSON.stringify(LRFApp.state.plan.assumptions || null)]", cherry)
+        total = page.evaluate(units, cherry)
+        about = page.evaluate("() => [...document.querySelectorAll('#cdSheet .cd-g p')].map(p => p.textContent).find(t => t.startsWith('About ')) || ''")
+        page.select_option(f'[data-key="picked|{cherry}"]', 'weekly')
+        page.wait_for_timeout(120)
+        shown = page.evaluate("id => ['field', 'heated'].map(env => +[...document.querySelectorAll('#cdSheet input')].find(x => x.dataset.key && x.dataset.key.endsWith(`|${id}|${env}|yield`)).value)", cherry)
+        check('a crop picked to the season’s end, turned to a yield a week, gives what it gave; each place’s box and the sheet’s line before the press say its own week',
+              total > 0 and abs(page.evaluate(units, cherry) / total - 1) < 1e-6 and 0 < shown[1] < shown[0] < stood[0] and all(str(x) in about for x in shown), [total, page.evaluate(units, cherry), shown, about, said()])
+        page.evaluate("() => { LRFApp.state.undo.length = 0; }")   # as on another day
+        page.select_option(f'[data-key="picked|{cherry}"]', 'spread')
+        page.wait_for_timeout(120)
+        check('and turned back on another day it reads as it did before', page.evaluate("id => [LRFApp.state.engine.harvestFor(id).cells.field.value, JSON.stringify(LRFApp.state.plan.assumptions || null)]", cherry) == stood, said())
+        page.evaluate("() => { LRFApp.state.undo.length = 0; }")
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+
+        # ── every figure saves, answers once, and is taken back whole ──
+        names = [n for n in ('Tomato', 'Lettuce', 'Basil', 'Carrots', 'Raspberry', 'Mizuna', 'Dahlia', 'Cherry tomato') if page.evaluate(CROP, n)]
+        check('the crops to try are on the farm', len(names) >= 6, names)
+        tried, bad = 0, []
+        for name in names + ['farm']:
+            if name == 'farm':
+                page.evaluate("() => LRFCropView.open('farm')")
+                settle()
+            else:
+                open_crop(name)
+                if name == 'Basil':
+                    page.click('#cdSheet .cd-vn')
+                    settle()
+            keys = page.evaluate("() => [...document.querySelectorAll('#cdSheet :is(input, select).cd-f')].map(el => el.dataset.key).filter(key => !/^place\\|/.test(key))")   # a line asked for a place writes nothing
+            for key in keys:
+                at = f'#cdSheet [data-key="{key}"]'
+                start = page.evaluate('() => LRFApp.contentKey()')
+                el = page.query_selector(at)
+                if not el:
+                    bad.append((name, key, 'gone'))
+                    continue
+                if el.evaluate("e => e.tagName") == 'SELECT':
+                    value = el.evaluate("e => { const o = [...e.options].find(o => o.value !== e.value); return o ? o.value : null; }")
+                    if value is None:
+                        continue
+                    el.select_option(value)
+                elif key.endswith('|end'):
+                    el.click()
+                    el.fill('Oct 2')
+                    el.press('Enter')
+                else:
+                    shown = el.input_value().replace('$', '')
+                    number = float(shown) if shown else 0
+                    el.click()
+                    el.fill(str(int(number) - 1 if number >= 20 else int(number) + 1))
+                    el.press('Enter')
+                settle()
+                dialog = page.query_selector('dialog[open] .btn.primary')
+                if dialog:
+                    dialog.click()
+                    settle()
+                page.wait_for_timeout(20)
+                tried += 1
+                now = page.evaluate('() => LRFApp.contentKey()')
+                if now == start:
+                    bad.append((name, key, 'not saved', said()))
+                    continue
+                if not said() or toast():
+                    bad.append((name, key, 'answered', said(), toast()))
+                page.keyboard.press('Escape')
+                if not page.query_selector('[data-hook="cd-undo"]'):
+                    bad.append((name, key, 'no undo', said()))
+                    page.evaluate('() => LRFApp.undo({ quiet: true })')
+                else:
+                    undo()
+                if page.evaluate('() => LRFApp.contentKey()') != start:
+                    bad.append((name, key, 'not taken back'))
+                page.evaluate("n => { if (n) LRFCropView.open(n); }", 'farm' if name == 'farm' else page.evaluate(CROP, name))
+        check('every figure and menu on the sheets saves, is answered on the page alone, and one Undo takes it back whole', not bad and tried > 100, (tried, bad[:8]))
+
+        check('nothing on any page says Assumptions', not page.evaluate("() => /assumption/i.test(document.body.innerHTML)"))
+        check('no script stopped', not errors, errors[:3])
+        page.click('[data-view-btn="assume"]') if page.is_visible('[data-view-btn="assume"]') else page.evaluate("() => LRFApp.setView('assume')")
+        open_crop('Tomato')
+        page.screenshot(path=str(shots / f'cropdata-{WIDTH}.png'))
+        browser.close()
+
+
+try:
+    main()
+except SystemExit:
+    pass
+finally:
+    failed = [n for n, ok in results if not ok]
+    print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': failed}, ensure_ascii=False))

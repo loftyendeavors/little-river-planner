@@ -19,7 +19,9 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       map-labels \
       tape \
       controller \
+      climate-page \
       bed-add \
+      map-place \
       mapgeo \
       ;;
     app2) sh $T/b.sh \
@@ -29,6 +31,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       ground \
       f053 \
       weekly-overplanting \
+      last-picking \
       shelf \
       equipment \
       map-keys \
@@ -36,7 +39,6 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
     app3) sh $T/b.sh \
       map-lenses \
       forecast \
-      harvest \
       ; WIDTHS=${WIDTHS:-1280} sh $T/b.sh map \
       ; sh $T/b.sh \
       bed-season \
@@ -67,7 +69,6 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       controls \
       loose \
       features-hide \
-      e2d \
       start-plan \
       first-planting \
       traymap \
@@ -103,9 +104,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       crew-sheet \
       ;;
     app8) sh $T/b.sh \
-      card \
       step5a \
-      early-young \
       step5b \
       bought \
       season \
@@ -116,8 +115,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       advice \
       ;;
     app9) sh $T/b.sh \
-      things \
-      n1 \
+      crop-data \
       photo \
       seedcard \
       trays \
@@ -129,17 +127,17 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       ;;
     site1) WIDTH=3440 sh $T/b.sh trycard-site loose-site look-site ;;
     site2) sh $T/b.sh sync-site invite-site join-site ;;
-    site3) WIDTH=3440 sh $T/b.sh successions-site harvest-site r1-site bedpanel-site season-site; sh $T/b.sh site; WIDTH=390 sh $T/b.sh rapid-tick-site ;;
+    site3) WIDTH=3440 sh $T/b.sh successions-site r1-site bedpanel-site season-site; sh $T/b.sh site; WIDTH=390 sh $T/b.sh rapid-tick-site ;;
     site4) WIDTH=1707 sh $T/b.sh today-first-site; WIDTH=3440 sh $T/b.sh tasks2-site forecast-site mixed-site ask-site swap-site; sh $T/b.sh photo-site; WIDTH=1080 sh $T/b.sh hand-site ;;
     site5) sh $T/b.sh polish-site carry start-plan-site; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-site; WIDTH=3440 sh $T/b.sh cleanup-site room-site; WIDTH=1480 sh $T/b.sh messages-site controls-site ;;
-    site6) WIDTH=3440 sh $T/b.sh things-site card-site; WIDTH=1707 sh $T/b.sh cleanup-site forecast-site look-site; sh $T/b.sh tour; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-views-site; WIDTH=390 sh $T/b.sh bed-add-site ;;
+    site6) WIDTH=3440 sh $T/b.sh crop-data-site; WIDTH=1707 sh $T/b.sh crop-data-site cleanup-site forecast-site look-site; sh $T/b.sh tour; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-views-site; WIDTH=390 sh $T/b.sh bed-add-site ;;
     new) sh $T/b.sh sup importer; WIDTH=3440 sh $T/b.sh sup-site importer-site ;;
     off) sh $T/b.sh offline ahead-off core-off sowing-off trays-off step2a-off f018-off step2b-off map-off ;;
     # a pull request's built site, as a smoke set (#264): each of these once, in place of site1 to site6, which main runs in full
     # (.github/workflows/checks.yml, the plan); the checks of the app itself run as on main
-    smoke1) sh $T/b.sh carry site tour sync-site join-site card-site ;;
+    smoke1) sh $T/b.sh carry site tour sync-site join-site ;;
     # and one at the widest screen the planner serves, so a change that hides something there is seen before merge (reviewer on #283)
-    smoke2) WIDTHS=${WIDTHS:-1280} sh $T/b.sh map-site; sh $T/b.sh forecast-site cleanup-site things-site season-site look-site; WIDTH=3440 sh $T/b.sh look-site ;;
+    smoke2) WIDTHS=${WIDTHS:-1280} sh $T/b.sh map-site; sh $T/b.sh forecast-site cleanup-site crop-data-site season-site look-site; WIDTH=3440 sh $T/b.sh look-site ;;
     screens) sh $T/b.sh screens ;;   # a picture of each main screen, compared with the build before
     *) echo "unknown part $part" ;;
   esac

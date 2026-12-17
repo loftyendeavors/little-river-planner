@@ -37,7 +37,7 @@ look
 map
 screens
 numbers
-card
+crop-data
 things
 windows
 scale
@@ -46,8 +46,8 @@ f053
 typed
 room
 start
-harvest
 frost
+last-picking
 frostrule
 forecast
 trycard
@@ -71,6 +71,7 @@ e2d
 season-work
 water
 advice
+dosatrons
 walk
 farmweek
 cropguide
@@ -89,6 +90,7 @@ backup-save
 backup-io
 orders
 controller
+houses
 snapfirst
 fullroom
 stockload
@@ -99,6 +101,7 @@ features
 first-planting
 removal
 pull-out
+map-place
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -121,7 +124,7 @@ script() {
     bedpanel) SCRIPT=$T/mutate_bp.py; ARGS="$APP $F $T" ;;
     mixed) SCRIPT=$T/mutate_mx.py; ARGS="$APP $F $T" ;;
     season) SCRIPT=$T/mutate_season.py; ARGS="$APP $F $T $REPO" ;;
-    card) SCRIPT=$T/mutate_card.py; ARGS="$APP $F $T" ;;
+    crop-data) SCRIPT=$T/mutate_cropdata.py; ARGS="$APP $F $T" ;;   # the Crop data page (page)
     things) SCRIPT=$T/mutate_things.py; ARGS="$APP $F $T $PLAN $W/old $ZIP" ;;
     ask) SCRIPT=$T/mutate_ask.py; ARGS="$APP $F $T" ;;
     cleanup) SCRIPT=$T/mutate_cleanup.py; ARGS="$APP $F $T" ;;
@@ -145,8 +148,8 @@ script() {
     typed) SCRIPT=$T/mutate_typed.py; ARGS="$APP $F $T" ;;
     room) SCRIPT=$T/mutate_room.py; ARGS="$APP $F $T" ;;
     start) SCRIPT=$T/mutate_start.py; ARGS="$APP $F $T" ;;
-    harvest) SCRIPT=$T/mutate_harvest.py; ARGS="$APP $F $T" ;;
     frost) SCRIPT=$T/mutate_frost.py; ARGS="$APP $F $T $PLAN" ;;
+    last-picking) SCRIPT=$T/mutate_last_picking.py; ARGS="$APP $F $T $PLAN $W/weekly-0.112" ;;
     frostrule) SCRIPT=$T/mutate_frostrule.py; ARGS="$APP $F $T $PLAN" ;;
     forecast) SCRIPT=$T/mutate_forecast.py; ARGS="$APP $F $T" ;;
     trycard) SCRIPT=$T/mutate_trycard.py; ARGS="$APP $F $T" ;;
@@ -163,6 +166,7 @@ script() {
     season-work) SCRIPT=$T/mutate_season_work.py; ARGS="$APP $F $T" ;;
     water) SCRIPT=$T/mutate_water.py; ARGS="$APP $F $T" ;;   # Water and feed: its arithmetic (node) and its page (page)
     advice) SCRIPT=$T/mutate_advice.py; ARGS="$APP $F $T $PLAN" ;;   # #317: the season's record of advice: its rules, shape, notes and join (node); its list, a backup and Water and feed off (page)
+    dosatrons) SCRIPT=$T/mutate_dosatrons.py; ARGS="$APP $F $T $PLAN" ;;   # #416: the Dosatron record: what it holds and feeds, its marks, shape, notes and join (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     farmweek) SCRIPT=$T/mutate_farmweek.py; ARGS="$APP $F $T $PLAN" ;;   # #493: a house's week gathered from the plan (js/farmweek.js), and the rules of farmcore.js it rests on
     cropguide) SCRIPT=$T/mutate_cropguide.py; ARGS="$REPO $F $T $PLAN" ;;   # #495: the crop guide (js/cropguide.js), controller send gate, climate/farmcore wiring, no duplicate crop tables, docs sync
@@ -181,6 +185,7 @@ script() {
     bed-add) SCRIPT=$T/mutate_bed_add.py; ARGS="$APP $F $T" ;;
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
     controller) SCRIPT=$T/mutate_controller.py; ARGS="$APP $F $T $REPO" ;;   # the irrigation controllers: the service's /hw and /houses routes and the planner's rules (node)
+    houses) SCRIPT=$T/mutate_houses.py; ARGS="$APP $F $T" ;;   # #505: the Climate page: what is said of a house (node), when the service is asked and what a press sends (page)
     ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
     placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)
@@ -188,6 +193,7 @@ script() {
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     removal) SCRIPT=$T/mutate_removal.py; ARGS="$APP $F $T $PLAN" ;;   # #442: a planting's day out and what follows it (node)
     pull-out) SCRIPT=$T/mutate_pull_out.py; ARGS="$APP $F $T $PLAN" ;;   # #443: Pull out rows on Tasks, Loose ends and Yield card (node, page)
+    map-place) SCRIPT=$T/mutate_map_place.py; ARGS="$APP $REPO $F $T" ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     *) return 1 ;;
   esac
 }

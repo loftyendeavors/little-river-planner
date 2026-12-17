@@ -76,14 +76,15 @@ All app code is in `js/`, one file per area. Rules sit apart from their screens;
 
 | Area | Rules | Screen |
 |---|---|---|
-| Planning engine, dates, guard rails | `engine.js`, `farmdates.js`, `rails.js`, `library.js`, `guide.js` | `assume.js`, `audit.js` |
+| Planning engine, dates, guard rails | `engine.js`, `farmdates.js`, `rails.js`, `library.js`, `guide.js`, `audit.js` | `cropcheck.js` (the window of what differs) |
 | Saving, sync, backups, farms | `store.js`, `sync.js`, `merge.js`, `kept.js`, `snapshots.js`, `planshape.js`, `planio.js`, `folder.js`, `zip.js` (`store.js` and `sync.js` also use browser storage and the network) | `backupui.js`, `invite.js` |
 | Map | `mapgeo.js` | `map.js`, `mapedit.js`, `maplens.js`, `drag.js` |
 | Timeline, successions, openings | `succession.js` | `series.js`, `timeline.js`, `successions.js`, `openings.js`, `ahead.js`, `season.js` |
-| Nursery, sowing, trays | `sowing.js`, `trays.js`, `nursery.js`, `traymap.js` | `traysview.js`, `bench.js`, `startcard.js`, `traymapview.js` |
+| Nursery, sowing, trays | `sowing.js`, `trays.js`, `nursery.js`, `traymap.js` | `traysview.js`, `bench.js`, `traymapview.js` |
 | Tasks and printed sheets | `week.js` | `sowview.js`, `crewsheet.js` |
+| Crop data | `cropdata.js` | `cropview.js`, `things.js` |
 | Seeds and varieties | `seedlib.js`, `reader.js` | `seeds.js`, `seedcard.js`, `swap.js`, `thumbs.js` |
-| Forecast, yield, price, sales | `forecast.js`, `sales.js` | `harvestview.js`, `yieldcard.js`, `things.js` |
+| Forecast, yield, price, sales | `forecast.js`, `sales.js` | `harvestview.js` |
 | Features (what a farm shows) | `features.js` | `featuresview.js` |
 | Water and feed (farm model, §5) | `waterfeed.js`, `equipment.js`, `hydrawise.js`, `advicelog.js` | `waterview.js` |
 | Climate and the farm model (§5) | `climate.js`, `farmcore.js`, `farmweek.js`, `walklog.js`, `cropguide.js` | none yet |

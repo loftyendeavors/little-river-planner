@@ -60,7 +60,7 @@ TOUR = r"""
   await step('a crop\'s price and personal use set', () => sold ? A.setSell(sold.id, { price: 4.25, keep: 5 }, 'Price') : 'no subject');
   await step('a variety\'s price set', () => sold ? A.setSellV(vOf(sold).id, { price: 5.5 }, 'Price') : 'no subject');
   await step('a crop looked at', () => sold ? A.setLooked(sold.id, true) : 'no subject');
-  await step('a crop grown for sale and personal use', () => sold ? A.setHouse(sold.id, true) : 'no subject');
+  await step('a crop grown for sale and personal use', () => sold ? A.setSell(sold.id, { share: 85 }, 'Personal use 15%') : 'no subject');
   await step('something else sold from a crop, added and priced', async () => { if (!sold) return 'no subject'; const id = must(A.addThing(sold.id, { from: 'harvest', name: 'Second thing', unit: 'bunch' })); return id ? A.setThing(sold.id, id, { price: 3, share: 10 }, 'Price') : 'no subject'; });
   await step('where a crop\'s days start', () => sold ? A.setStarts([{ cropId: sold.id, from: 'seed', less: 10 }], 'Days start') : 'no subject');
   await step('a planting grown for one of the things its crop sells', async () => {
@@ -82,6 +82,7 @@ TOUR = r"""
   await step('a built-in crop the plan has no record of, changed', () => { const have = new Set((S.plan.crops || []).map(c => c.id)), c = LRFLibrary.crops.find(x => !have.has(x.id) && !x.micro); if (!c) return 'no subject'; return A.revise('From seed', [{ kind: 'crop', before: null, after: { id: c.id, plantingMaterial: c.plantingMaterial === 'plant' ? 'seed' : 'plant' } }]); });
   await step('where a variety\'s days are counted from', () => { const v = S.plan.varieties.find(x => x.active !== false); return v ? A.revise('Counted from', [{ kind: 'variety', before: v, after: { ...v, catalogMaturityBasis: 'transplant', catalogSourceChoice: v.catalogSourceChoice || 'url' } }]) : 'no subject'; });
   await step('weekly overplanting set', () => A.setWeeklyOverplanting(10));
+  await step('farm last picking set', () => A.setLastPicking('heated', '11-25'));
   await step('the farm sells everything it packs', () => (S.plan.settings || {}).houseKeeps === false ? 'no subject' : A.setHouseFarm(false));
   await step('the photo\'s scale', () => { const m = S.plan.map || {}; return m.ftPerPx ? A.commit('Scale', [{ kind: 'map', before: m, after: { ...m, ftPerPx: m.ftPerPx * 1.01 } }]) : 'no subject'; });
   await step('a variety chosen for a row of a live-tray plan', () => { const t = (S.plan.liveTrayPlans || []).slice(-1)[0], r = t && t.rows.find(x => x.cropId && S.plan.varieties.some(v => v.cropId === x.cropId)); if (!r) return 'no subject'; const v = S.plan.varieties.find(x => x.cropId === r.cropId); return A.saveTrays('Variety', { ...t, rows: t.rows.map(x => x.id === r.id ? { ...x, varietyId: v.id } : x) }); });

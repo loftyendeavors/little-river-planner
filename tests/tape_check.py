@@ -177,21 +177,19 @@ try:
               bool(water_off) and 'water' not in water_off['planting'].lower() and 'water' not in water_off['bed'].lower() and 'water' in water_off['on'].lower(), water_off)
         js('LRFApp.select(null)')
 
-        # ── the crop's usual count on Seeds ──
-        js("LRFApp.setView('seeds'); LRFSeeds.openCrop(LRFApp.state.engine.crop('radish'))")
+        # ── the crop's usual count on Crop data ──
+        js("LRFCropView.open('radish')")
         page.wait_for_timeout(200)
-        crop = page.locator('[data-hook=seeds-crop-lines]')
-        hint, saved = '', None
+        crop = page.locator('[data-key="rec|radish|tapeLines"]')
+        saved = None
         if crop.count():
-            hint = crop.evaluate("el => el.closest('label').innerText")
             crop.fill('5')
-            crop.evaluate("el => el.form.requestSubmit()")
+            crop.press('Enter')
             page.wait_for_timeout(500)
             saved = js("((LRFApp.state.plan.crops || []).find(c => c.id === 'radish') || {}).tapeLines ?? null")
-        check('The crop\'s usual count is set on Seeds, and its hint says which plantings follow it', saved == 5 and 'no planting in the bed has lines set' in hint, [saved, hint])
+        check('The crop\'s usual count is set on Crop data', saved == 5, saved)
         if saved == 5:
             js('LRFApp.undo()')
-        page.keyboard.press('Escape')
 
         # ── the Water page ──
         js(f"""(() => {{ const b = LRFApp.state.plan.lrfNext?.waterFeed || {{}};

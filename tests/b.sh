@@ -29,6 +29,7 @@ for n in "$@"; do
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record
     advice) python3 -I $T/advice_record_check.py $APP 2>&1 | tally advice ;;   # #317: the season's record of advice on the Water page, through a backup, and hidden with Water and feed off
+    climate-page) python3 -I $T/climate_page_check.py $APP $S/climate-page 2>&1 | tally climate-page ;;   # the Climate page (#505): the houses as read, the controls only where the service takes changes, two presses to send; Climate off makes no call
     controller) python3 -I $T/controller_check.py $APP $S/controller 2>&1 | tally controller ;;   # the irrigation controllers (#272): Start, Stop and Stop all against a stand-in service; WIDTH=390 for a phone
     tape) python3 -I $T/tape_check.py $APP 2>&1 | tally tape ;;   # H0: lines of tape on the panel, the card and the bed; a garden's tape on the Water page
     ahead) python3 -I $T/ahead_check.py $APP $S/ahead 2>&1 | tally ahead ;;
@@ -48,6 +49,8 @@ for n in "$@"; do
     step2b) python3 -I $T/step2b_check.py $APP $S/step2b 2>&1 | tally step2b ;;
     maint) python3 -I $T/maint_check.py $APP $S/maint $PLAN 2>&1 | tally maintenance ;;
     sync) python3 -I $T/sync_check.py $APP $S/sync $REPO 2>&1 | tally sync-and-snapshots ;;
+    crop-data) python3 -I $T/cropdata_check.py $APP $S/crop-data 2>&1 | tally crop-data ;;   # the Crop data page: looking moves nothing; every figure saves, answers once and is taken back; days counted from; a planting's card and back
+    crop-data-site) python3 -I $T/cropdata_check.py $SITE $S/crop-data-site $ZIP 2>&1 | tally crop-data-built-site ;;
     step3a) python3 -I $T/step3a_check.py $APP $S/step3a 2>&1 | tally step3a ;;
     step3b) python3 -I $T/step3b_check.py $APP $S/step3b 2>&1 | tally step3b ;;
     wide) python3 -I $T/wide_check.py $APP $S/wide 2>&1 | tally wide-and-light ;;
@@ -57,6 +60,7 @@ for n in "$@"; do
     succession-spaces) python3 -I $T/succession_spaces_check.py $APP $S/succession-spaces 2>&1 | tally succession-spaces ;;
     succession-spaces-site) python3 -I $T/succession_spaces_check.py $SITE $S/succession-spaces-site $ZIP 2>&1 | tally succession-spaces-site ;;
     weekly-overplanting) python3 -I $T/weekly_overplanting_check.py $APP $W/weekly-0.112 2>&1 | tally weekly-overplanting ;;
+    last-picking) python3 -I $T/last_picking_check.py $APP $W/weekly-0.112 2>&1 | tally last-picking ;;
     successions) python3 -I $T/successions_check.py $APP $S/successions 2>&1 | tally successions ;;   # E4 part 1 (0.84): the Successions page, where the series tool and stepF_check were
     plain) python3 -I $T/plain_check.py $APP $S/plain 2>&1 | tally plain-words ;;
     importer) python3 -I $T/importer_check.py $APP $S/imp 2>&1 | tally importer ;;
@@ -81,10 +85,6 @@ for n in "$@"; do
     photo-site) python3 -I $T/photo_keep_check.py $SITE $S/photo-site $REPO $ZIP $PHOTO 2>&1 | tally farm-photo-two-browsers-built-site ;;
     ask) python3 -I $T/ask_check.py $APP $S/ask 2>&1 | tally asked-only-from-the-library ;;
     ask-site) python3 -I $T/ask_check.py $SITE $S/ask-site $ZIP 2>&1 | tally asked-only-from-the-library-built-site ;;
-    card) python3 -I $T/yieldcard_check.py $APP $S/card 2>&1 | tally yield-card ;;
-    card-site) python3 -I $T/yieldcard_check.py $SITE $S/card-site $ZIP 2>&1 | tally yield-card-built-site ;;
-    things) python3 -I $T/things_check.py $APP $S/things $W/old $ZIP 2>&1 | tally things-sold ;;
-    things-site) python3 -I $T/things_check.py $SITE $S/things-site $W/old $ZIP 2>&1 | tally things-sold-built-site ;;
     cleanup) python3 -I $T/cleanup_check.py $APP $S/cleanup 2>&1 | tally clean-up ;;
     cleanup-site) python3 -I $T/cleanup_check.py $SITE $S/cleanup-site $ZIP 2>&1 | tally clean-up-built-site ;;
     look) python3 -I $T/look_a_check.py $APP $S/look 2>&1 | tally the-maps-look ;;
@@ -97,8 +97,6 @@ for n in "$@"; do
     loose-site) python3 -I $T/loose_check.py $SITE $S/loose-site $ZIP 2>&1 | tally loose-ends-built-site ;;
     room) python3 -I $T/room_check.py $APP $S/room 2>&1 | tally room-for-a-crop ;;   # the Timeline and the library: room for a crop, a shut garden's band, To place
     room-site) python3 -I $T/room_check.py $SITE $S/room-site $ZIP 2>&1 | tally room-for-a-crop-built-site ;;
-    harvest) python3 -I $T/harvest_choice_check.py $APP $S/harvest 2>&1 | tally harvest-choice ;;   # the card's harvest choice: to the season's end, or for a set number of days
-    harvest-site) python3 -I $T/harvest_choice_check.py $SITE $S/harvest-site $ZIP 2>&1 | tally harvest-choice-built-site ;;
     trycard) python3 -I $T/trycard_check.py $APP $S/trycard 2>&1 | tally try-the-card ;;   # the card, part 1, behind its tick
     trycard-site) python3 -I $T/trycard_check.py $SITE $S/trycard-site $ZIP 2>&1 | tally try-the-card-built-site ;;
     forecast) python3 -I $T/forecast_check.py $APP $S/forecast 2>&1 | tally forecast-page ;;   # E3: the Forecast page, amounts and dollars, the whole season at one press, the popup, the list to send, the kept forecast
@@ -111,12 +109,6 @@ for n in "$@"; do
     seedcard-site) python3 -I $T/seedcard_check.py $SITE $S/seedcard-site $ZIP 2>&1 | tally seed-card-built-site ;;
     seedlotrow) python3 -I $T/seed_lot_row_check.py $APP $S/seedlotrow 2>&1 | tally seed-lot-row ;;   # Seeds, Add a seed lot: Add stays on the page and clickable from phone to ultrawide, a new variety typed, and Enter says what the button says
     seedlotrow-site) python3 -I $T/seed_lot_row_check.py $SITE $S/seedlotrow-site $ZIP 2>&1 | tally seed-lot-row-built-site ;;
-    early-young) python3 -I $T/early_young_check.py $APP $S/early-young 2>&1 | tally early-and-young ;;   # E2c part 2: days before on a crop's card, a stand's year planted, the Forecast's tags
-    early-young-site) python3 -I $T/early_young_check.py $SITE $S/early-young-site $ZIP 2>&1 | tally early-and-young-built-site ;;
-    e2d) python3 -I $T/e2d_check.py $APP $S/e2d 2>&1 | tally rows-in-the-figure ;;   # E2d: a sown crop's yield typed for a bed with its rows on the crop's card, what it moves shown first, the row-foot said
-    e2d-site) python3 -I $T/e2d_check.py $SITE $S/e2d-site $ZIP 2>&1 | tally rows-in-the-figure-built-site ;;
-    n1) python3 -I $T/n1_check.py $APP $S/n1 2>&1 | tally starting-and-nursery ;;   # N1: Assumptions › Starting and nursery, the list by way of starting, a crop's card, a box that says what it moves before Enter, the offer, Undo, Seeds' Edit crop
-    n1-site) python3 -I $T/n1_check.py $SITE $S/n1-site $ZIP 2>&1 | tally starting-and-nursery-built-site ;;
     tlpick) python3 -I $T/tlpick_check.py $APP $S/tlpick 2>&1 | tally timeline-shows-the-pick ;;   # #88: the Timeline shows the bed the card is showing; an opening's way back at its head
     tlpick-site) python3 -I $T/tlpick_check.py $SITE $S/tlpick-site $ZIP 2>&1 | tally timeline-shows-the-pick-built-site ;;
     openings) python3 -I $T/openings_check.py $APP $S/openings 2>&1 | tally openings ;;   # every opening on the farm in one list: the beds' own openings and what fits, Plant, Undo, the way back, the Forecast's link
@@ -156,6 +148,7 @@ for n in "$@"; do
     crew-sheet) python3 -I $T/crew_sheet_check.py $APP 2>&1 | tally crew-sheet ;;   # the crew's map sheet and bench sheet (#269)
     map-keys) python3 -I $T/map_keys_check.py $APP 2>&1 | tally map-keys ;;   # the map by keyboard, the scale bar zoomed right in, a bed's next change (#252)
     map-labels) python3 -I $T/map_labels_check.py $APP 2>&1 | tally map-labels ;;   # Labels: Off, Names, Names and call-outs; call-outs only zoomed in to work (#294)
+    map-place) python3 -I $T/map_place_check.py $APP $S/map-place $REPO 2>&1 | tally map-place ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     map-lenses) WIDTHS=$(widths 1280,1707,3440) python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;
     polish) python3 -I $T/polish_check.py $APP $S/polish 2>&1 | tally polish ;;   # the polish release (0.99): measured in the planner's own typefaces
     polish-site) python3 -I $T/polish_check.py $SITE $S/polish-site $ZIP 2>&1 | tally polish-site ;;

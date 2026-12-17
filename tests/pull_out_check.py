@@ -281,51 +281,29 @@ with sync_playwright() as pw:
     check("plan returns cleanly to its initial state after removing staged check rows",
           js(page, "return A.contentKey();") == key0 and abs(js(page, "return forecastTotal();") - worth0) < 1e-6)
 
-    # ── Part 2: Yield card confirm line (js/yieldcard.js) ──
-    page.click('[data-view-btn="assume"]')
-    page.wait_for_timeout(500)
-    page.click('[data-as-mode="harvest"]')
-    page.wait_for_timeout(500)
-    page.click('[data-ah-way="card"]')
-    page.wait_for_timeout(500)
-    yc_prep = js(page, """
+    # ── Part 2: a last picking typed on Crop data says how many Pull out rows move ──
+    cid = js(page, """
       const eng = S.engine, y = A.planYear();
-      const sell = (S.plan.assumptions && S.plan.assumptions.sell) || {};
-      const cand = [...document.querySelectorAll('#ycList .yc-item')].map(b => b.dataset.crop).find(cid => {
-        const lines = W.lines(eng, S.plan, y).filter(l => l.section === 'out' && l.crop.id === cid && l.open.length);
-        const c = eng.crop(cid);
-        const isSeason = c && c.harvestMode === 'season' && !(sell[cid] && sell[cid].days != null);
-        return lines.length > 0 && isSeason && lines.some(l => l.members.some(m => eng.envOf(m.r.b) === 'heated'));
-      });
-      return { cid: cand || null };
+      const m = LRFCropView.crops().list.find(m => m.places.some(p => p.env === 'heated' && p.n && p.season && !p.once) && W.lines(eng, S.plan, y).some(l => l.section === 'out' && l.crop.id === m.id && l.open.some(x => eng.envOf(x.r.b) === 'heated')));
+      if (m) LRFCropView.open(m.id);
+      return m ? m.id : null;
     """)
-    check("found a heated-house season crop with open Pull out rows for the Yield card check", bool(yc_prep["cid"]), yc_prep)
-    if yc_prep["cid"]:
-        page.click(f'#ycList .yc-item[data-crop="{yc_prep["cid"]}"]')
-        page.wait_for_timeout(400)
-        want_po = js(page, """
-          const eng = S.engine, y = A.planYear(), cid = arg;
-          const ops = A.sellOps(cid, { until: { heated: '10-15' } });
-          const next = A.engineAfter(ops);
-          const before = W.lines(eng, S.plan, y).filter(l => l.section === 'out' && l.crop.id === cid && l.open.length);
-          let n = 0;
-          for (const l of before) {
-            if (l.open.some(m => { const q = next.planting(m.p.id); const st = q && W.step(next, q, 'out'); return !st || E.d2s(st.planned) !== l.date; })) n++;
-          }
-          const inp = $('ycCard').querySelector('[data-hook="harvest-until"][data-place="heated"]');
-          if (inp) { inp.value = `${y}-10-15`; inp.dispatchEvent(new Event('change', { bubbles: true })); }
-          return { n, fired: !!inp };
-        """, yc_prep["cid"])
+    page.wait_for_timeout(400)
+    check("found a heated-house season crop with open Pull out rows on Crop data", bool(cid), cid)
+    if cid:
+        want = js(page, """
+          const eng = S.engine, y = A.planYear(), next = A.engineAfter(A.sellOps(arg, { until: { heated: '10-15' } }));
+          return W.lines(eng, S.plan, y).filter(l => l.section === 'out' && l.open.length && l.open.some(m => { const q = next.planting(m.p.id), st = q && W.step(next, q, 'out'); return !st || E.d2s(st.planned) !== l.date; })).length;
+        """, cid)
+        page.fill(f'#cdSheet [data-key="strip|{cid}|heated|end"]', 'Oct 15')
+        page.keyboard.press('Enter')
         page.wait_for_timeout(500)
-        yc_dlg = js(page, """
-          const d = document.querySelector('dialog[open]');
-          const po = d && hook('harvest-pullouts', d);
-          return { open: !!d, text: po ? po.textContent : '', n: po ? +po.dataset.n : 0 };
-        """)
-        check("Yield card confirm dialog says how many Pull out rows on Tasks move",
-              want_po["fired"] and want_po["n"] > 0 and yc_dlg["open"] and yc_dlg["n"] == want_po["n"] and "Pull out row" in yc_dlg["text"] and "on Tasks" in yc_dlg["text"],
-              {"want": want_po, "dlg": yc_dlg})
-        page.locator("dialog[open] .dialog-actions .btn:not(.primary)").click()
+        if page.locator('dialog[open] .btn.primary').count():
+            page.locator('dialog[open] .btn.primary').click()
+            page.wait_for_timeout(400)
+        said = js(page, "return (document.querySelector('[data-hook=cd-said]') || {}).textContent || '';")
+        check("the answer says how many Pull out rows on Tasks move", want > 0 and f"{want} Pull out row{'' if want == 1 else 's'} on Tasks" in said, {"want": want, "said": said})
+        js(page, "A.undo();")
         page.wait_for_timeout(300)
 
     ctx.close()

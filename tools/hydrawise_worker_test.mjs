@@ -2,6 +2,7 @@
 // No controller, account or key of any grower is used or named here.
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
+import { likeCloudflare } from './edge_fetch.mjs';
 
 const KEY = 'correct horse battery', HWKEY = 'hw-secret-key-000', SITE = 'https://loftyendeavors.github.io', base = 'https://sync.example/';
 const results = [], check = (name, ok, detail) => { results.push((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(detail))); if (!ok) process.exitCode = 1; };
@@ -13,7 +14,7 @@ const later = seconds => { clock += seconds * 1000; }, epoch = () => Math.floor(
 
 // ── a stand-in Hydrawise: two controllers, three stations; a station runs when told to, or when its schedule comes due ──
 function hydrawise() {
-  const hw = { asked: [], limit: false, badKey: false, refuse: false,
+  const hw = { asked: [], limit: false, badKey: false, refuse: false, moved: false,
     controllers: [{ controller_id: 11, name: 'Barn clock' }, { controller_id: 22, name: 'Tunnel clock' }],
     relays: { 11: [{ relay_id: 101, relay: 1, name: 'North zone', next: null, run: 0, until: 0 }, { relay_id: 102, relay: 2, name: 'South zone', next: null, run: 0, until: 0 }], 22: [{ relay_id: 201, relay: 1, name: 'Tunnel', next: null, run: 0, until: 0 }] } };
   hw.schedule = (id, inSeconds, length) => { for (const list of Object.values(hw.relays)) for (const r of list) if (r.relay_id === id) { r.next = epoch() + inSeconds; r.run = length; } };
@@ -24,6 +25,7 @@ function hydrawise() {
     if (hw.hold && hw.hold.page === page) { const gate = hw.hold; hw.hold = null; gate.held(); await gate.go; }   // this one call waits until it is let go
     const answer = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
     if (hw.limit) return answer('Too many requests', 429);
+    if (hw.moved) return new Response(JSON.stringify({ controllers: [{ controller_id: 99, name: 'Not his clock' }] }), { status: 302, headers: { location: 'https://somewhere-else.example/' } });
     if (hw.badKey || q.api_key !== HWKEY) return answer('API key not valid', 404);
     if (page === 'customerdetails.php') return answer({ controller_id: 11, customer_id: 1, controllers: hw.controllers.map(c => ({ ...c, last_contact: 'Unknown', serial_number: 'x', status: 'Unknown' })) });
     if (page === 'statusschedule.php') {
@@ -48,7 +50,7 @@ function hydrawise() {
 }
 const HWLOG = start => 'hw/log/' + start.slice(0, 7);
 const realFetch = globalThis.fetch;
-function make(keyed = true) { const f = fakeBucket(), hw = hydrawise(); globalThis.fetch = hw.fetch; return { ...f, hw, env: { PLAN: f.bucket, SYNC_KEY: KEY, ...(keyed ? { HYDRAWISE_KEY: HWKEY } : {}) } }; }
+function make(keyed = true) { const f = fakeBucket(), hw = hydrawise(); globalThis.fetch = likeCloudflare(hw.fetch); return { ...f, hw, env: { PLAN: f.bucket, SYNC_KEY: KEY, ...(keyed ? { HYDRAWISE_KEY: HWKEY } : {}) } }; }
 const ask = (w, path, { method = 'GET', token, origin = SITE, body } = {}) => worker.fetch(new Request(base + path, { method, headers: { ...(origin ? { origin } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }), w.env);
 const login = async w => (await (await ask(w, 'login', { method: 'POST', body: { key: KEY } })).json()).token;
 const status = async (w, t) => (await ask(w, 'hw/status', { token: t })).json();
@@ -237,6 +239,15 @@ check('and it is not asked again inside the minute', w.hw.asked.length === befor
 later(61); s = await status(w, t); check('then it is read again', s.note === '' && s.controllers.length === 2, s);
 w = make(); t = await login(w); w.hw.badKey = true; s = await status(w, t);
 check('a key Hydrawise does not accept is said as that, without the key', /did not accept the key/.test(s.note) && !JSON.stringify(s).includes(HWKEY), s);
+const kept = async x => JSON.parse(await (await x.bucket.get('hw/state')).text());
+const first = await kept(w);
+check('why a read failed is kept, with its time and without the key', /did not accept the key/.test((first.fault || {}).why) && first.fault.since === epoch() && !JSON.stringify(first).includes(HWKEY), first.fault);
+later(61); await worker.scheduled({}, w.env); const second = await kept(w);
+check('a fault that lasts keeps the time it began', second.fault.since === first.fault.since && second.fault.at === epoch(), second.fault);
+w.hw.badKey = false; later(61); await worker.scheduled({}, w.env); const well = await kept(w);
+check('and the first good read clears it', !well.fault && well.controllers.length === 2, well.fault);
+w = make(); t = await login(w); w.hw.moved = true; s = await status(w, t);
+check('an answer that points to another address is neither followed nor read', /moved to another address/.test(s.note) && s.controllers.length === 0 && w.hw.asked.length === 1, s);
 globalThis.fetch = async () => { throw new Error('offline https://api.hydrawise.com/?api_key=' + HWKEY); };
 w.env = { PLAN: w.bucket, SYNC_KEY: KEY, HYDRAWISE_KEY: HWKEY }; later(61); s = await status(w, t);
 check('a failure to reach Hydrawise never carries the address it was asked at', /could not be reached/.test(s.note) && !JSON.stringify(s).includes(HWKEY), s);

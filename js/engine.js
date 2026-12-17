@@ -328,7 +328,7 @@
         if (v.inRow > 0) e.inRow = v.inRow;
         if (v.rowSp > 0) e.rowSp = v.rowSp;
         if (v.germ > 0) e.germ = v.germ;
-        // N1: a variety's own seeds a cell, typed on Assumptions › Starting and nursery. None is written by anything else.
+        // N1: a variety's own seeds a cell, typed on Crop data. None is written by anything else.
         if (v.spc > 0) e.spc = v.spc;
         if (v.cost1000 > 0) e.seed1000 = v.cost1000;
         if (v.hw > 0) e.hw = v.hw;
@@ -445,7 +445,7 @@
     }
     const computed = p => withCatalogTiming(p);
 
-    // ── the assumptions list: the grower's own days to harvest, by growing condition ──
+    // ── the figures of Crop data (`assumptions`): the grower's own days to harvest, by growing condition ──
     // plan.assumptions = { v: 1, crops: { cropId: { field|tunnel|heated|tower: { dtm } } }, varieties: { varietyId: {…} } }
     // Order of authority: a number typed on the planting, then the grower's number for the variety,
     // then the variety's own figure (the supplier's, or one kept on the variety), then the grower's
@@ -483,7 +483,7 @@
     // ── what is picked, and what it is sold as: the second half of the list ──
     // plan.assumptions.sell  = { cropId: { unit, price, pattern, days, keep, share, turnover, house, looked } }
     // plan.assumptions.sellV = { varietyId: { unit, price } }
-    // and a yield beside the days in a cell of the list: assumptions.crops[cropId][env].yield (the same for varieties)
+    // and a yield beside the days in a cell of it: assumptions.crops[cropId][env].yield (the same for varieties)
     //   pattern   spread  the yield is a total, picked evenly over the harvest days (held, and taken to demand)
     //             weekly  the yield is what is picked each week, for as many weeks as the harvest lasts
     //             once    the yield is a total, all of it counted the day the crop is ready
@@ -669,7 +669,7 @@
       if (win.close) ends.push(win.close);
       // his own last picking for the place stands for the season's end there, in place of the frost's and the crop record's; the
       // garden's close still bounds it, since nothing is picked in a closed garden (the card says so beside the date)
-      const mine = p ? lineEnd(p, b, year) : null;
+      const mine = p ? lineEnd(p, b, year, first) : null;
       if (mine) ends.push(mine);
       else {
         if (c.frostTender && g.frost) ends.push(fallFrostFor(g, exposed, first));
@@ -678,13 +678,31 @@
       }
       return minDate(ends);
     }
-    /** The crop line's own last picking for the place a planting is in, as a date of the year; null where none is set, or where
-     *  the planting or its variety carries a harvest window of its own (it does not follow the line). */
-    function lineEnd(p, b, year) {
-      const rule = sellRule(p.cropId), until = rule.until, env = b && !isRack(b) ? envOf(b) : '';
-      if (!until || !env || !until[env] || ownHarvest(p) || rule.pattern === 'once') return null;   // a crop cleared in one day has no last picking
+    /** The farm's own last picking for a place, as a month and day; null until the grower sets it. */
+    function farmLastPicking(env) {
+      const lp = settings.lastPicking;
+      if (!lp || typeof lp !== 'object' || Array.isArray(lp) || lp.v !== 1 || !ENVS.includes(env)) {
+        return null;
+      }
+      return typeof lp[env] === 'string' && validMonthDay(lp[env]) ? lp[env] : null;
+    }
+    /** The crop line's own last picking for the place a planting is in, or the farm's where the crop sets none, as a date of the
+     *  year; null where neither is set, or where the planting or its variety carries a harvest window of its own (it does not follow the line).
+     *  Where the date is the farm's and falls before the planting's first picking, it does not stand in. */
+    function lineEnd(p, b, year, first) {
+      const rule = sellRule(p.cropId);
+      const until = rule.until;
+      const env = b && !isRack(b) ? envOf(b) : '';
+      const own = until && env ? until[env] : null;
+      const md = own || (env ? farmLastPicking(env) : null);
+      if (!md || ownHarvest(p) || rule.pattern === 'once') return null;   // a crop cleared in one day has no last picking
       const v = growingVariety(p);
-      return v && v.cropId === p.cropId && ownHarvest(v) ? null : monthDayDate(year, until[env]);
+      if (v && v.cropId === p.cropId && ownHarvest(v)) return null;
+      const day = monthDayDate(year, md);
+      if (!own && day && validDate(first) && dayDiff(day, first) < 0) {
+        return null;
+      }
+      return day;
     }
     // ── the first fall frost, in open ground ──
     /** Is a garden open ground, where a frost-tender crop dies at the first fall frost? Not under cover, whatever its frost days. */
@@ -694,21 +712,27 @@
       return kind ? kind === 'outdoor' : g.type === 'field' || g.type === 'towers';
     }
     /**
-     * Where a crop picked to the season's end stops in a place when its line sets no date there: { date, by, frost }. by: 'frost'
-     * (the first fall frost), 'cover' (the frost and the days a covered garden keeps it off), 'close' (the garden closes), 'record'
-     * (the crop record's own "picked until") or 'year' (the plan's year ends). frost: in open ground, the day the first fall frost
-     * cuts short a date set past it; null under cover. close: the day the garden closes, which ends a date set past it too (nothing
-     * is picked in a closed garden); null when it sets none. Read from the place's first space, as timingFor reads days; null with none.
+     * Where a crop picked to the season's end stops in a place when its line sets no date there: { date, by, frost, close }. by: 'frost'
+     * (the first fall frost), 'cover' (the frost and the days a covered garden keeps it off), 'close' (the garden closes), 'farm'
+     * (the farm's own last picking for the place), 'record' (the crop record's own "picked until") or 'year' (the plan's year ends).
+     * frost: in open ground, the day the first fall frost cuts short a date set past it; null under cover. close: the day the garden
+     * closes, which ends a date set past it too (nothing is picked in a closed garden); null when it sets none. Read from the place's
+     * first space, as timingFor reads days; null with none.
      */
     function seasonEndOf(cropId, env, year) {
       const c = crop(cropId), here = b => b.active !== false && (gardenOf(b) || {}).active !== false && envOf(b) === env && !isRack(b);
       const bed = (S.beds || []).find(b => here(b) && !isCt(b)) || (S.beds || []).find(here);
       if (!c || !bed || !Number.isInteger(year)) return null;
-      const g = gardenOf(bed) || {}, win = gWindow(g, year), ends = [[new Date(year, 11, 31), 'year']], frost = c.frostTender && g.frost ? addDays(frostDates(year).first, finite(g.frostOffset)) : null;
+      const g = gardenOf(bed) || {}, win = gWindow(g, year), ends = [], frost = c.frostTender && g.frost ? addDays(frostDates(year).first, finite(g.frostOffset)) : null;
+      const farm = sellRule(cropId).pattern === 'once' ? null : monthDayDate(year, farmLastPicking(env));
       if (win.close) ends.push([win.close, 'close']);
-      if (frost) ends.push([frost, openGround(g) ? 'frost' : 'cover']);
-      const custom = monthDayDate(year, c.harvestUntil);
-      if (custom) ends.push([custom, 'record']);
+      if (farm) ends.push([farm, 'farm']);
+      else {
+        if (frost) ends.push([frost, openGround(g) ? 'frost' : 'cover']);
+        const custom = monthDayDate(year, c.harvestUntil);
+        if (custom) ends.push([custom, 'record']);
+      }
+      ends.push([new Date(year, 11, 31), 'year']);
       ends.sort((a, b) => a[0] - b[0]);
       return { date: ends[0][0], by: ends[0][1], frost: frost && openGround(g) ? frost : null, close: win.close || null };
     }
@@ -1556,7 +1580,7 @@
     // ── a cane stand by its age (E2c part 2) ──
     // A stand gives less while it is young. Published figures for the share of a mature stand's yield it gives the year it is planted
     // and the year after, for the crops whose name says what they are (as isPerennial reads it). They count only for a stand whose
-    // year he typed on its planting (`plantedIn`), and his own figures on the crop's card (`assumptions.sell[crop].young`) replace
+    // year he typed on its planting (`plantedIn`), and his own figures on Crop data (`assumptions.sell[crop].young`) replace
     // them. An empty year is a mature stand, as before. From the third year a stand gives all of it.
     //   raspberry   0, 80   Johnny's Selected Seeds, raspberry growing instructions (8859): summer-bearing canes are not picked
     //                       the year they are planted. University of Idaho, Raspberries: 1991 production costs in Northern Idaho
@@ -1905,8 +1929,10 @@
      *                  for a stand; Infinity for a stand that stays), whatever clear or failure was recorded (plannedLast)
      *   actual         the day the bed was cleared (a recorded "flip", on any season's record of a stand) or the day the crop was
      *                  marked failed, the earlier where both are recorded; null while neither is
-     *   out            the day it comes out as things stand: actual, else planned. An older failure record is no actual day: out is
-     *                  then its failure day where that falls before the plan's last day, and the stand's planned end for a stand
+     *   out            the day it comes out as things stand: actual where it falls inside the days the engine holds the bed, else
+     *                  the engine's own day (the bed's first held day when a clear is dated before plant-out; planned or r.last
+     *                  when a failure or clear is dated after the bed is already free). An older failure record is no actual day:
+     *                  out is then its failure day where that falls before the plan's last day, and the stand's planned end for a stand
      *   cleanUpThrough the last day the bed is held, turnover days included (occupancyThrough)
      *   follows        the next planting in the same ground, whether or not the turnover days are done: the first to go in on or after
      *                  the day out, or sooner than that where it went in after this one and still holds the ground on the day after
@@ -1938,11 +1964,15 @@
       const planned = !stand ? plannedLast(p, r) : standEnds.length ? minDate(standEnds) : Infinity;
       const recorded = [...mates.map(clearDateOf), failedOn(p)].filter(validDate);
       const actual = recorded.length ? minDate(recorded) : null;
-      const out = actual || (stand ? planned : r.last);
       const cleanUpThrough = occupancyThrough(p, r);
       const clean = cleanUpThrough === Infinity ? null : addDays(cleanUpThrough, 1);
-      const near = clean && !r.rack && !r.ct ? othersOnGround(p, r, new Set(mates.map(q => q.id))) : [];
       const start = occupancyFrom(p, r);
+      const lost = failedOn(p);
+      const failedInBed = !!actual && !!lost && !!clean && +actual === +lost && +actual === +clean
+        && (cleanUpThrough < heldThrough(p, r) || (!stand && validDate(r.modeledLast) && lost <= r.modeledLast));
+      const actualInBed = !!actual && actual >= start && (actual <= cleanUpThrough || failedInBed);
+      const out = actualInBed ? actual : actual && actual < start ? start : (stand ? planned : r.last);
+      const near = clean && !r.rack && !r.ct ? othersOnGround(p, r, new Set(mates.map(q => q.id))) : [];
       const next = near.find(x => x.from >= out || (x.from > start && x.through >= clean)) || null;
       const crowded = near.some(x => x.from < clean && (x === next || x.through >= clean));
       const room = !!clean && !crowded && !(next && next.from <= clean);

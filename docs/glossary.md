@@ -15,7 +15,8 @@ retired word.
 | Harvest | A span of picking | Forecast, timeline | |
 | Heated greenhouse benches | The stand-in garden live trays sit under | Map, Trays | Shared heated space, shared heated benches |
 | Personal use | A planting grown for the farm's own table, earning nothing | Map, planting card, Forecast | the farm's own table, own use |
-| DTM | Days to harvest, as the supplier or the guide counts it | Seeds, Assumptions | |
+| DTM | Days to harvest, as the supplier or the guide counts it | Seeds | |
+| Crop data | The page of every crop's figures | the tabs, every page that points to it | Assumptions, Assumptions list, your list |
 | Planting details | The card of one planting | planting card | |
 | Upcoming Weeks | The next four weeks of work | Tasks | |
 | gradually / clear / on demand | How a crop's harvest comes in | Forecast | |
@@ -52,4 +53,4 @@ listed entry that no longer matches fails the check).
 
 | Concept | In use now | Recommendation |
 |---|---|---|
-| Days from sowing to first picking | "Days to maturity" (Seeds, seed library), "Days to harvest" (Assumptions), "Days to first harvest" (Assumptions page title), DTM | "Days to harvest" in full, "DTM" where space is short; "maturity" only for the supplier's own printed words |
+| Days from sowing to first picking | "Days to maturity" (Seeds, seed library), "Growing" days (Crop data: the days in the bed), DTM | "Days to harvest" in full, "DTM" where space is short; "maturity" only for the supplier's own printed words |

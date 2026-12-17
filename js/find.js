@@ -3,7 +3,7 @@
  * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by the round button in the header. Type, and the views, gardens,
  * beds, crops, varieties, plantings and suppliers that match stand in groups; ↑ and ↓ move, Enter goes, Esc closes and gives the
  * focus back to where it was. It only looks: it writes no field of the plan and adds no step to Undo. Each result is opened by a
- * function its own page already has (a view, a pick on the Map, the Assumptions list at a crop, Seeds at a variety).
+ * function its own page already has (a view, a pick on the Map, Crop data at a crop, Seeds at a variety).
  *
  * A planting's days are the days the Map shows it in its bed (the engine's occupancyFrom and shownThrough, the rule cropsAt keeps),
  * so its dates, the months it is found by and the day it is shown on agree with the Map and the Timeline's bar.
@@ -33,7 +33,7 @@
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
   const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
-    ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['days', 'yield', 'figures']]];
+    ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']]];
 
   let index = null, names = new Set(), pairs = new Set();   // [thing], every word of a name or a place on the farm, and each word with the one before it there
   let card = null, box = null, list = null, none = null, status = null;
@@ -46,7 +46,7 @@
     return { kind, id, name: show.name || what, detail: show.detail || '', word: show.word || KINDS[ORDER[kind]][2], nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))], pairs: [what, ...where].flatMap(x => { const w = wordsOf(x); return w.slice(1).map((y, i) => w[i] + ' ' + y); }), kinds: (show.kinds || []).map(fold),
       months: show.months || null, folded: fold(what).trim(), thumb: show.thumb || null, go: show.go, rank: show.rank || 0, date: show.date || 0, span: show.span || null, owner: show.owner || '' };
   }
-  /** The views as the header names them, Water only while its tab is shown; and Openings, which is a list over the Timeline. */
+  /** The views as the header names them, Water and Climate only while their tabs are shown; and Openings, which is a list over the Timeline. */
   function views() {
     const out = [];
     for (const [id, also] of VIEWS) {
@@ -245,8 +245,7 @@
     root.LRFTraysView.open('live');
   }
   function goCrop(id) {
-    if (App.state.view !== 'assume') App.setView('assume');
-    root.LRFAssume.setMode('harvest', 'list', id);
+    root.LRFCropView.open(id);
   }
   function goVariety(id) { root.LRFSeeds.showFound({ varietyId: id }); if (App.state.view !== 'seeds') App.setView('seeds'); }
   function goSupplier(name) { root.LRFSeeds.showFound({ query: name }); if (App.state.view !== 'seeds') App.setView('seeds'); }

@@ -63,7 +63,7 @@
     const items = {}, gallons = number(fields.gallons, 'the final stock volume', 0.000001);
     for (const [key, amount] of Object.entries(fields.items || {})) {
       if (amount === '' || amount == null) continue;
-      if (!book.products?.[key]) throw Error('Choose a product from Assumptions.');
+      if (!book.products?.[key]) throw Error('Choose a product from Products and recipes.');
       items[key] = number(amount, 'a product weight', 0.000001);
     }
     if (!Object.keys(items).length) throw Error('Add at least one product and its weight.');

@@ -42,6 +42,34 @@ WATCH = """() => {
 EDIT = "pct => LRFApp.setWeeklyOverplanting(pct)"
 
 
+REFUSE = """() => {
+  const real = window.realSetItem || Storage.prototype.setItem;
+  window.realSetItem = real;
+  Storage.prototype.setItem = function (key, value) {
+    if (key === 'lrf-next:plan') { const e = new Error('The quota has been exceeded.'); Object.defineProperty(e, 'name', { value: 'QuotaExceededError' }); throw e; }
+    return real.call(this, key, value);
+  };
+}"""
+# the line that answers a change, on the bed card or in the side panel, whichever is showing
+NOTE_LINE = """() => {
+  const line = [...document.querySelectorAll('.card-said, .insp-saved')].find(el => el.offsetParent && /·/.test(el.textContent));
+  return line && { state: line.dataset.state, text: line.textContent, undo: !!line.querySelector('button'), where: line.className };
+}"""
+
+
+def change_note(page, kind, note):
+    """A note typed on a planting while its bed, or the planting itself, is open; then the line that answers it."""
+    page.evaluate("""([kind, note]) => {
+      const plan = LRFApp.state.plan, planting = plan.plantings.find(p => p.bedId && !p.liveTray && plan.beds.some(b => b.id === p.bedId));
+      LRFApp.select({ type: kind, id: kind === 'bed' ? planting.bedId : planting.id });
+      window.notedPlanting = planting.id;
+    }""", [kind, note])
+    page.wait_for_timeout(500)
+    page.evaluate("note => LRFApp.updatePlanting(window.notedPlanting, { note })", note)
+    saved(page)
+    return page.evaluate(NOTE_LINE) or {"state": None, "text": "", "undo": False}
+
+
 def saved(page):
     page.wait_for_function("!LRFApp.state.saving && document.getElementById('saveState') && !/Saving/.test(document.getElementById('saveState').textContent)")
     page.wait_for_timeout(1200)
@@ -72,14 +100,8 @@ with sync_playwright() as pw:
         page.evaluate("() => { delete LRFApp.state.plan.settings.padding; }")
 
         # the browser refuses the plan for room, twice
-        page.evaluate("""() => {
-          const real = Storage.prototype.setItem;
-          window.realSetItem = real;
-          Storage.prototype.setItem = function (key, value) {
-            if (key === 'lrf-next:plan') { const e = new Error('The quota has been exceeded.'); Object.defineProperty(e, 'name', { value: 'QuotaExceededError' }); throw e; }
-            return real.call(this, key, value);
-          };
-        }""")
+        page.evaluate(REFUSE)
+        counted = page.evaluate("localStorage.getItem('lrf-next:plan-n')")
         page.evaluate(EDIT, 8)
         saved(page)
         label = page.evaluate("document.getElementById('saveState').textContent")
@@ -90,6 +112,17 @@ with sync_playwright() as pw:
         saved(page)
         full = [s for s in page.evaluate("window.said") if "no room left" in s]
         check("the message that the browser is full is shown once", len(full) == 1, page.evaluate("window.said"))
+        check("a save that failed is not counted as one", page.evaluate("localStorage.getItem('lrf-next:plan-n')") == counted, [counted, page.evaluate("localStorage.getItem('lrf-next:plan-n')")])
+
+        # while saving fails, the bed card does not call a change saved; once a save goes through it does (#592)
+        card = change_note(page, "bed", "a note the browser has no room for")
+        check("with the browser full, the bed card does not call a change saved", card["state"] == "unsaved" and not card["text"].startswith("Saved") and card["undo"], card)
+        page.evaluate("() => { Storage.prototype.setItem = window.realSetItem; document.getElementById('saveState').click(); }")
+        page.wait_for_function("!/not saved/.test(document.getElementById('saveState').textContent)")
+        page.wait_for_timeout(300)
+        again = page.evaluate(NOTE_LINE)
+        check("once a save goes through, the same line calls the change saved", bool(again) and again["state"] == "saved" and again["text"].startswith("Saved"), again)
+
         # a plan whose seed log holds two whole copies of a lot in each line (an older build's) is slimmed as it is opened and
         # stored so: the counts as they were, the stored plan shorter (#223)
         page.evaluate("() => { Storage.prototype.setItem = window.realSetItem || Storage.prototype.setItem; }")
@@ -113,6 +146,29 @@ with sync_playwright() as pw:
         })()""")
         check("a plan opened with an older, whole-copy seed log is slimmed: counts as they were, every line short", bool(opened.get("same") and opened.get("lines")) and (opened.get("slim") or 10 ** 9) < (opened.get("wide") or 0) * 0.6, opened)
         check("and stored slimmed", (opened.get("storedSlim") or 10 ** 9) < (opened.get("wide") or 0) * 0.6, opened)
+
+        # a backup opened while the browser is full: the last word names the cause and keeps the way out in reach
+        page.evaluate(REFUSE)
+        offer = page.evaluate("""async () => {
+          const plan = JSON.parse(JSON.stringify(LRFApp.state.plan));
+          delete plan.lrfNext;
+          await LRFApp.importBackup(new File([JSON.stringify(plan)], 'mine.json', { type: 'application/json' }), { asked: true });
+          await new Promise(r => setTimeout(r, 800));
+          const host = document.getElementById('toast');
+          return { text: host.textContent, buttons: [...host.querySelectorAll('button')].map(b => b.textContent) };
+        }""")
+        check("a backup opened while the browser is full ends on the cause, with Backup beside it", "no room left" in offer["text"] and "Backup" in offer["buttons"], offer)
+        # the side panel, for who has the card switched off
+        beside = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
+        beside.add_init_script("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
+        page = beside.new_page()
+        page.set_default_timeout(20000)
+        page.goto(url)
+        page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        page.evaluate(REFUSE)
+        panel = change_note(page, "planting", "a note the browser has no room for")
+        check("nor does the side panel", "insp-saved" in panel.get("where", "") and panel["state"] == "unsaved" and not panel["text"].startswith("Saved") and panel["undo"], panel)
+
     except Exception as error:
         failed.append(f"stopped: {error}")
         print(error, file=sys.stderr)

@@ -207,32 +207,123 @@ files.push(put('manifest.webmanifest', JSON.stringify({
 for (const icon of ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png']) { if (!fs.existsSync(path.join(outDir, icon))) throw new Error(`missing ${icon}: make the icons first`); files.push(icon); }
 put('.nojekyll', '');
 
-// 'fresh-3' is the revision of the worker below: changing how it fetches must also give every browser a new copy.
-const version = crypto.createHash('sha256').update('fresh-3\n' + files.map(f => f + ':' + crypto.createHash('sha256').update(fs.readFileSync(path.join(outDir, f))).digest('hex')).join('\n')).digest('hex').slice(0, 12);
+const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
+const hashes = new Map(files.map(f => [f, sha256(fs.readFileSync(path.join(outDir, f)))]));
+const indexHash = hashes.get('index.html');
+if (!indexHash) throw new Error('missing index.html hash');
+const entries = [['./', indexHash], ...files.map(f => [f, hashes.get(f)])];
+// 'fresh-4' is the revision of the worker below: changing how it fetches must also give every browser a new copy.
+const version = sha256('fresh-4\n' + label + '\n' + entries.map(([f, h]) => f + ':' + h).join('\n')).slice(0, 12);
 put('sw.js', `/* Little River Farm Planner — offline copy of the app. Build ${version} (${label}). */
 const CACHE = 'lrf-${version}';
-const FILES = ${JSON.stringify(['./', ...files])};
+const FILES = ${JSON.stringify(entries)};
 // Each file is asked for under this build's own address (?v=…) and past every cache. The host's network keeps a file for ten minutes
 // after a deploy: asked for by its plain address in that time, a new worker could store the old page beside new scripts and keep that
-// mixture until the next build. It is stored under its plain address, so the page finds it as before.
-const fresh = file => fetch(new Request(file + '?v=${version}', { cache: 'no-store' })).then(response => { if (!response.ok) throw new Error(file + ': ' + response.status); return response; });
-const cacheAll = async (cache, list, limit = 6) => {
+// mixture until the next build. An unchanged file is copied from an older lrf-* cache only after its stored bytes match this build's
+// SHA-256 hash; anything missing, damaged or changed is fetched fresh and stored under its plain address, so the page finds it as before.
+const hex = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+const digest = async buf => {
+  if (!self.crypto || !self.crypto.subtle) return '';
+  return hex(await self.crypto.subtle.digest('SHA-256', buf));
+};
+const fresh = file => fetch(new Request(file + '?v=${version}', { cache: 'no-store' })).then(response => {
+  if (!response.ok || response.status !== 200 || response.redirected || response.type === 'opaque' || response.type === 'error' || response.type === 'opaqueredirect') {
+    throw new Error(file + ': ' + response.status);
+  }
+  return response;
+});
+const reuse = async (oldCaches, file, hash) => {
+  if (!oldCaches.length || !hash || !self.crypto || !self.crypto.subtle) return null;
+  for (const old of oldCaches) {
+    let copy = null;
+    try {
+      const hit = await old.match(new Request(file), { ignoreVary: true });
+      if (!hit || !hit.ok || hit.status !== 200) continue;
+      if (hit.type === 'opaque' || hit.type === 'error' || hit.type === 'opaqueredirect') continue;
+      if (hit.redirected) continue;
+      copy = hit.clone();
+      const buf = await hit.arrayBuffer();
+      if (await digest(buf) === hash) return copy;
+      if (copy.body) copy.body.cancel().catch(() => {});
+      copy = null;
+    } catch (_) {
+      if (copy && copy.body) copy.body.cancel().catch(() => {});
+    }
+  }
+  return null;
+};
+const cacheAll = async (cache, oldCaches, list, limit = 6) => {
   let at = 0;
+  let firstErr = null;
   const worker = async () => {
-    while (at < list.length) {
-      const file = list[at++];
-      const response = await fresh(file);
-      await cache.put(new Request(file), response);
+    while (at < list.length && !firstErr) {
+      const [file, hash] = list[at++];
+      try {
+        const reused = await reuse(oldCaches, file, hash);
+        if (firstErr) {
+          if (reused && reused.body) reused.body.cancel().catch(() => {});
+          return;
+        }
+        if (reused) {
+          try {
+            await cache.put(new Request(file), reused);
+            continue;
+          } catch (_) {
+            if (reused.body) reused.body.cancel().catch(() => {});
+          }
+        }
+        if (firstErr) return;
+        const response = await fresh(file);
+        if (firstErr) {
+          if (response.body) response.body.cancel().catch(() => {});
+          return;
+        }
+        await cache.put(new Request(file), response);
+      } catch (err) {
+        if (!firstErr) firstErr = err;
+        return;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker));
+  if (firstErr) throw firstErr;
 };
-self.addEventListener('install', event => { event.waitUntil(caches.open(CACHE).then(cache => cacheAll(cache, FILES)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', event => { event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('lrf-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+const install = async () => {
+  const oldKeys = (await caches.keys()).filter(k => k.startsWith('lrf-') && k !== CACHE).reverse();
+  const oldCaches = (await Promise.all(oldKeys.map(k => caches.open(k).catch(() => null)))).filter(Boolean);
+  await caches.delete(CACHE);
+  const cache = await caches.open(CACHE);
+  try {
+    await cacheAll(cache, oldCaches, FILES);
+  } catch (err) {
+    await caches.delete(CACHE).catch(() => {});
+    throw err;
+  }
+  await self.skipWaiting();
+};
+self.addEventListener('install', event => {
+  event.waitUntil(install());
+});
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('lrf-') && k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
 self.addEventListener('fetch', event => {
-  const request = event.request, url = new URL(request.url);
+  const request = event.request;
+  const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== location.origin) return;
-  event.respondWith(caches.match(request, { ignoreSearch: true }).then(hit => hit || fetch(request).catch(() => request.mode === 'navigate' ? caches.match('./') : Response.error())));
+  event.respondWith(
+    caches.match(request, { cacheName: CACHE, ignoreSearch: true, ignoreVary: true }).then(
+      hit => hit || fetch(request).catch(() => (
+        request.mode === 'navigate'
+          ? caches.match('./', { cacheName: CACHE, ignoreVary: true }).then(page => page || Response.error())
+          : Response.error()
+      ))
+    )
+  );
 });
 `);
 console.log(JSON.stringify({ out: outDir, files: files.length, version }));

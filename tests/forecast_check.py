@@ -38,7 +38,7 @@ HELP = [
     "When it lands follows each crop’s harvest pattern:\nGradually: a week’s picking, every week of its harvest window.\nClear: all of it on the day it is ready.\nOn demand: spread evenly over its harvest window.",
     "Each crop is in the unit it is sold in. A live tray counts whole on the Monday it is due.",
     "Know this. Days to harvest are the same in every month, so an early or late planting is forecast as if it were midsummer. Read the ends of the season as optimistic.",
-    "Change a figure under Assumptions › Yield and price. Click a figure to see its plantings.",
+    "Change a figure on Crop data. Click a figure to see its plantings.",
 ]
 PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, HV = LRFHarvestView, $ = id => document.getElementById(id);"
        "const hook = (name, el) => (el || document).querySelector(`[data-hook=\"${name}\"]`), hooks = (name, el) => [...(el || document).querySelectorAll(`[data-hook=\"${name}\"]`)];"
@@ -114,6 +114,8 @@ with sync_playwright() as pw:
     tabs = js("return hooks('view-tab').map(b => [b.dataset.viewBtn, b.textContent.trim()]);")
     check("the tab once called Harvest reads Forecast, between Successions and Tasks; no tab reads Harvest", [t[1] for t in tabs][:5] == ["Map", "Timeline", "Successions", "Forecast", "Tasks"] and ["harvest", "Forecast"] in tabs and not any(t[1] == "Harvest" for t in tabs), tabs)
     page.click('[data-hook="view-tab"][data-view-btn="harvest"]'); wait(900)
+    check("the page opens on the whole season", js("return { fit: table().fit, pressed: hook('fc-season-btn').getAttribute('aria-pressed') };") == {"fit": "season", "pressed": "true"})
+    click('[data-hv-grain="week"]', 600)   # the checks from here read each week's figure in full
     page.evaluate("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 14))"); wait(400)
     frame = js("""const wrap = $('hvWrap'), title = hook('fc-title'), q = hook('fc-help'), lead = hook('fc-lead');
       const paras = [...wrap.querySelectorAll('p')].filter(p => seen(p) && !p.closest('[data-hook="fc-figs"]') && !p.closest('table'));
@@ -141,7 +143,7 @@ with sync_playwright() as pw:
     check("projected revenue leads, at 32 and alone at that size, and is the forecast's own; the week in hand's revenue and crops in harvest stand at the right of the same line", figs["season"] == figs["want"]["season"] and figs["size"] == "32px" and figs["sizes"] == ["13px"] and figs["beside"] and figs["week"] == figs["want"]["week"] and (figs["foot"] in (None, "") and figs["want"]["week"] == "$0" or figs["foot"] == figs["want"]["week"]) and str(figs["ready"]).startswith(str(figs["want"]["ready"]) + " crop"), figs)
     check("under them the season's own figures: revenue by kind adds up to projected revenue, the season's trays and stems are the forecast's, and there is no row of tiles", figs["under"] and len(figs["kinds"]) == figs["wantKinds"] and len(figs["kinds"]) >= 2 and abs(sum(figs["kinds"]) - figs["want"]["worth"]) <= len(figs["kinds"]) * 0.5 + 1 and str(figs["trays"]).replace(",", "") == str(figs["want"]["trays"]).replace(".0", "") and str(figs["stems"]).replace(",", "") == str(figs["want"]["stems"]).replace(".0", "") and figs["tiles"] == 0 and 0 < figs["tall"] <= 84, figs)
     note = js("""const n = hook('fc-unconfirmed'), m = HV.model(), all = m.rows.reduce((t, r) => t + r.worth, 0); return { there: !!n, text: n ? txt(n) : "", link: !!(n && n.querySelector('[data-hook="fc-to-prices"]')), all: money(all), season: hook("fc-figs") && txt(hook('fc-figs').querySelector('[data-fig="season"] b')) };""")
-    check("dollars on library prices nobody has looked at are said beside the total, with a way to Assumptions, and the total is the forecast's own", note["there"] and note["link"] and "unconfirmed" in note["text"] and note["season"] == note["all"], note)
+    check("dollars on library prices nobody has looked at are said beside the total, with a way to Crop data, and the total is the forecast's own", note["there"] and note["link"] and "unconfirmed" in note["text"] and note["season"] == note["all"], note)
     words = js("""const line = hook('fc-figs'), foot = hook('fc-revenue-label'); return { line: txt(line), foot: txt(foot), lead: txt(line && line.querySelector('[data-fig="season"]')) };""")
     check("the words are a grower's and an accountant's: projected revenue, Harvest, Peak week, and Revenue in the table's foot; never worth", "projected revenue" in str(words["lead"]) and "Harvest " in str(words["line"]) and "Peak week " in str(words["line"]) and words["foot"] == "Revenue" and "worth" not in (str(words["line"]) + str(words["foot"])).lower(), words)
     # the season's revenue week by week, beside projected revenue: one bar a week with revenue, the week in hand in orange
@@ -484,18 +486,18 @@ with sync_playwright() as pw:
     follows_change("the harvest choice changed", """const eng = S.engine, m = F.build(eng, { year: A.planYear() }), rows = m.rows.filter(r => !r.thing && r.group === 'produce' && r.total > 0).sort((a, b) => b.worth - a.worth);
       // the first crop, by worth, whose other side of the choice moves the season's worth (worked out on the plan with the step, nothing kept)
       const worthOf = e => F.build(e, { year: A.planYear() }).rows.reduce((n, r) => n + r.worth, 0), was = worthOf(eng);
-      for (const row of rows) { const c = eng.crop(row.cropId), hc = eng.harvestFor(row.cropId); if (!c || !hc || hc.micro || !LRFYieldCard.windowOf) continue; const w = LRFYieldCard.windowOf(eng, c, hc), to = w.season ? 7 : 'season', ops = A.sellOps(c.id, { days: to });
+      for (const row of rows) { const c = eng.crop(row.cropId), hc = eng.harvestFor(row.cropId); if (!c || !hc || hc.micro || !LRFCropView.crops().get(c.id)) continue; const w = LRFCropView.crops().get(c.id).main, to = w.season ? 7 : 'season', ops = A.sellOps(c.id, { days: to });
         if (!ops || Math.abs(worthOf(A.engineAfter(ops)) - was) < 1) continue;
-        LRFYieldCard.setWindow(c, to, () => {}); return row.cropId; }
+        A.setSell(c.id, { days: to }, 'the harvest choice', { shown: true }); return row.cropId; }
       return false;""")
     # E2c: a last picking set for a place, on a crop picked to the season's end: the first, by worth, where a date a month before its
     # season ends there moves the season's worth (worked out on the plan with the step, nothing kept)
     follows_change("a place's last picking set", """const eng = S.engine, year = A.planYear(), m = F.build(eng, { year }), rows = m.rows.filter(r => !r.thing && r.total > 0).sort((a, b) => b.worth - a.worth);
       const worthOf = e => F.build(e, { year }).rows.reduce((n, r) => n + r.worth, 0), was = worthOf(eng);
-      for (const row of rows) { const c = eng.crop(row.cropId), hc = eng.harvestFor(row.cropId); if (!c || !hc || hc.micro || !LRFYieldCard.windowOf(eng, c, hc).season) continue;
+      for (const row of rows) { const c = eng.crop(row.cropId), hc = eng.harvestFor(row.cropId); if (!c || !hc || hc.micro || !LRFCropView.crops().get(c.id).main.season) continue;
         for (const x of row.plantings) { const b = x.r.b; if (!b || eng.isRack(b)) continue; const env = eng.envOf(b), md = E.d2s(E.addDays(x.r.last, -30)).slice(5), ops = A.sellOps(c.id, { until: { [env]: md } });
           if (!ops || Math.abs(worthOf(A.engineAfter(ops)) - was) < 1) continue;
-          LRFYieldCard.setUntil(c, env, md, () => {}); return [row.cropId, env, md]; } }
+          A.setSell(c.id, { until: { [env]: md } }, 'a last picking', { shown: true }); return [row.cropId, env, md]; } }
       return false;""")
     # E2c: the first fall frost moved, under Season…: a frost-tender crop picked past it in open ground is cut
     follows_change("the first fall frost moved", """const d = A.farmDates(), first = E.s2d(`${d.year}-${d.dates.frostFirst}`), md = E.d2s(E.addDays(first, -21)).slice(5);

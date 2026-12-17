@@ -27,7 +27,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-HV, FC, UI, YC, CSS, IDX = "js/harvestview.js", "js/forecast.js", "js/ui.js", "js/yieldcard.js", "css/app.css", "index.html"
+HV, FC, UI, CSS, IDX = "js/harvestview.js", "js/forecast.js", "js/ui.js", "css/app.css", "index.html"
 PAGE = [
  ("the tab still reads Harvest", IDX, 'aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>', 'aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Harvest</button>'),
  ("the page's paragraph stands on the page", HV, "h('div.fc-lead', { id: 'hvLead', hidden: true,", "h('div.fc-lead', { id: 'hvLead', hidden: false,"),
@@ -65,7 +65,6 @@ PAGE = [
  ("the popup counts the plantings of the whole season", HV, "const lead = `${F.amount(total, row.unit, row.group)} ${picked ? 'picked' : 'to sell'} · ${num(list.length)} planting", "const lead = `${F.amount(total, row.unit, row.group)} ${picked ? 'picked' : 'to sell'} · ${num(row.plantings.length)} planting"),
  ("the popup's rows have no photograph", HV, "        root.LRFThumbs.el({ varietyId: x.p.varietyId, cropId: x.p.cropId, color: eng.cropColor(x.r.c), label: x.r.c.vname || x.r.c.name, size: 40 }),\n        h('span', h('b.row-name'", "        h('span', h('b.row-name'"),
  ("every planting is tagged On demand", HV, "tag('pattern', PATTERN[x.pattern] || PATTERN.spread,", "tag('pattern', PATTERN.spread,"),
- ("a variety's own window is not seen in the popup", YC, "return !owns(p) && !p.harvestEnd && !(v && v.cropId === p.cropId && owns(v)) && !!b && !eng.isRack(b);", "return !owns(p) && !!b && !eng.isRack(b);"),
  ("no planting is tagged Own window", HV, "own ? tag('own', 'Own window',", "false ? tag('own', 'Own window',"),
  ("the list to send keeps a fraction of a thing counted", FC, "function sendShown(n, unit) { return counted(unit) ? (n > 0 ? Math.floor(n + 1e-6) : 0) : shown(n); }", "function sendShown(n, unit) { return shown(n); }"),
  ("the spreadsheet ignores the chosen crop kind", FC, "for (const item of offered(model, c, options)) {", "for (const item of offered(model, c, { ...options, group: '' })) {"),

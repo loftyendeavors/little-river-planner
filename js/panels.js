@@ -286,7 +286,8 @@
   // ── "Saved": the panel's own word that a change was taken ──
   // A change in this panel applies the moment its field is left; there is nothing to press. This line, under the panel's
   // heading, says so, and for a few seconds after a change says that it was taken, when, and offers its Undo. A change that
-  // was refused says why in the same place. It speaks for the change (App.commit); whether the plan is stored is the header's to say.
+  // was refused says why in the same place. It speaks for the change (App.commit); whether the plan is stored is the header's to say,
+  // but while saving fails no change is called saved here either (#592).
   const SAID_FOR = 8000;
   const clock = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const selKey = () => { const sel = App.state.sel; return sel ? `${sel.type}:${sel.id}` : ''; };
@@ -300,9 +301,9 @@
     clearTimeout(el.lrfTimer);
     clear(el);
     if (!fresh) { el.dataset.state = 'idle'; if (!el.classList.contains('bed-season-saved')) add(el, 'Changes apply as you make them.'); return el; }
-    el.dataset.state = last.kind;
+    el.dataset.state = last.kind === 'saved' && !last.stored ? 'unsaved' : last.kind;
     el.style.setProperty('--since', `${last.at - Date.now()}ms`);
-    if (last.kind === 'saved') add(el, h('b', 'Saved'), h('span', ` · ${last.label} · ${clock(last.at)}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { saved: 'undo', hook: 'panel-saved-undo' }, onclick: () => App.undo() }, 'Undo') : null);
+    if (last.kind === 'saved') add(el, h('b', last.stored ? 'Saved' : 'Changed, not saved'), h('span', ` · ${last.label} · ${clock(last.at)}`), last.canUndo ? h('button.btn.small', { type: 'button', dataset: { saved: 'undo', hook: 'panel-saved-undo' }, onclick: () => App.undo() }, 'Undo') : null);
     else add(el, h('b', 'Not changed'), h('span', ` · ${last.text}`));
     el.lrfTimer = setTimeout(() => { if (el.isConnected) fillSaved(el); }, SAID_FOR - (Date.now() - last.at) + 30);
     return el;
@@ -318,7 +319,7 @@
     saidAway = last.at;
     const host = $('toast');
     if (host && host.classList.contains('show') && host.textContent.includes(last.label)) return;   // it is already being said
-    toast(`Saved · ${last.label}`, last.canUndo ? { label: 'Undo', run: App.undo } : undefined);
+    toast(`${last.stored ? 'Saved' : 'Changed, not saved'} · ${last.label}`, last.canUndo ? { label: 'Undo', run: App.undo } : undefined);
   }
   const resaid = () => { for (const el of document.querySelectorAll('.insp-saved')) fillSaved(el); };
 
@@ -386,7 +387,7 @@
     const sets = longSets(todo);
     const total = sets.size + todo.groups.length;
     // what To settle is, behind "?" beside its head (DESIGN.md, rule 1)
-    const why = UI.help(null, null, [['To settle', 'Ground booked twice, and plantings longer than their bed. They came with the plan or follow a change to your list. Each has a fix in one click; the map will not add to them.']], { label: 'What To settle is', hook: 'settle-help', card: { hook: 'settle-help-card' } });
+    const why = UI.help(null, null, [['To settle', 'Ground booked twice, and plantings longer than their bed. They came with the plan or follow a change on Crop data. Each has a fix in one click; the map will not add to them.']], { label: 'What To settle is', hook: 'settle-help', card: { hook: 'settle-help-card' } });
     const section = h('section.insp-section.cleanup', { id: 'toSettle' }, h('div.sec-head', h('h3', `To settle · ${total}`), why));
     const run = (label, ops) => { if (App.commit(label, ops)) UI.toast(label, { label: 'Undo', run: App.undo }); };
     const action = (label, detail, onclick) => h('button.fix-btn', { type: 'button', onclick }, h('b', label), detail ? h('small', detail) : null);
@@ -814,11 +815,11 @@
     const F = root.LRFForecast, personal = F.useOf(eng, p).personal, unit = y.unit === 'each' ? '' : ' ' + y.unit, parts = eng.soldOf(p, r, y), basis = y.rowsFor ? `a foot of a bed of ${num(y.rowsFor)} row${y.rowsFor === 1 ? '' : 's'}` : eng.perSaid(y.basis);
     // a figure that says its rows, or its spacing (E2d): what holds is the row-foot, and the line says so
     const held = y.rowsFor ? `: ${num(y.perRowFt, 3)}${unit} a row-foot × ${num(r.rows)} row${r.rows === 1 ? '' : 's'} × ${num(r.physicalLength, 1)} ft` : y.inRowFor && y.scale !== 1 ? `: typed for a plant ${num(y.inRowFor, 1)} in apart, and held a row-foot at this planting’s ${num(r.inRow, 1)} in` : '';
-    const whose = y.own ? `its own yield, ${num(y.per, 2)}${unit} from ${basis}: “See what differs…” on the Assumptions list lets it follow the list` : y.by === 'default' ? (y.set ? 'the crop’s own yield, not yet set on the Assumptions list' : 'no yield is set for this crop') : `your list’s yield for ${y.by === 'variety' ? 'the variety' : 'the crop'}${held}`;
+    const whose = y.own ? `its own yield, ${num(y.per, 2)}${unit} from ${basis}: “See what differs…” on Crop data, under Check, lets it follow its crop` : y.by === 'default' ? (y.set ? 'the crop’s own yield, not yet set on Crop data' : 'no yield is set for this crop') : `Crop data’s yield for ${y.by === 'variety' ? 'the variety' : 'the crop'}${held}`;
     const how = y.pattern === 'weekly' ? `${num(y.perWeek, 2)}${unit} a week from ${basis}` : y.pattern === 'once' ? 'all at once' : '';
     // a planting that feeds more than one thing its crop sells: each thing in its own unit, at its own price
-    if (parts) return h('p.help', { id: 'fYieldLine', dataset: { things: String(parts.length) } }, `Expected: ${parts.map(x => `${x.thing ? x.name + ', ' : parts.length > 1 ? r.c.name + ', ' : ''}${F.amount(x.units, x.unit, 'produce')}${x.age && x.age.season < 3 ? (x.age.season === 0 ? ' (none: before the stand is planted)' : ` (${num(x.age.share, 1)}%, its ${ORD[x.age.season]} season)`) : ''}${!personal && x.price > 0 ? ` at $${num(x.price, 2)}, ${'$' + Math.round(x.units * x.price).toLocaleString('en-US')}` : ''}`).join('; ')}${personal ? ', for personal use: not counted as revenue' : ''}. ${r.c.name} sells more than one thing: each is worked out from its own column under Assumptions, Yield and price.`);
-    return h('p.help', { id: 'fYieldLine' }, `Expected: ${F.amount(y.units, y.unit, 'produce')}${personal ? ', for personal use: not counted as revenue' : y.price > 0 ? ` at $${num(y.price, 2)}, ${'$' + Math.round(y.units * y.price).toLocaleString('en-US')}` : ''}. From ${whose}${how ? ` (${how})` : ''}${standSaid(y.age)}.${r.c.harvestBy === 'list' ? ' Harvest days are your list’s.' : ''}`);
+    if (parts) return h('p.help', { id: 'fYieldLine', dataset: { things: String(parts.length) } }, `Expected: ${parts.map(x => `${x.thing ? x.name + ', ' : parts.length > 1 ? r.c.name + ', ' : ''}${F.amount(x.units, x.unit, 'produce')}${x.age && x.age.season < 3 ? (x.age.season === 0 ? ' (none: before the stand is planted)' : ` (${num(x.age.share, 1)}%, its ${ORD[x.age.season]} season)`) : ''}${!personal && x.price > 0 ? ` at $${num(x.price, 2)}, ${'$' + Math.round(x.units * x.price).toLocaleString('en-US')}` : ''}`).join('; ')}${personal ? ', for personal use: not counted as revenue' : ''}. ${r.c.name} sells more than one thing: each is worked out from its own figures on Crop data.`);
+    return h('p.help', { id: 'fYieldLine' }, `Expected: ${F.amount(y.units, y.unit, 'produce')}${personal ? ', for personal use: not counted as revenue' : y.price > 0 ? ` at $${num(y.price, 2)}, ${'$' + Math.round(y.units * y.price).toLocaleString('en-US')}` : ''}. From ${whose}${how ? ` (${how})` : ''}${standSaid(y.age)}.${r.c.harvestBy === 'list' ? ' Harvest days are set on Crop data.' : ''}`);
   }
   /** What a young stand's share does to the Expected line (E2c part 2): nothing for a mature stand or one with no year typed. */
   const standSaid = age => !age || age.season >= 3 ? '' : age.season === 0 ? ': none of it, before the stand is planted' : `: ${num(age.share, 1)}% of it, in the stand’s ${age.season === 1 ? 'first' : 'second'} season`;
@@ -826,7 +827,7 @@
   // ── the year a cane stand was planted (E2c part 2): its own block, in a planting's panel and in the bed's season (card.js) ──
   // A box only he can fill, for a planting of a perennial crop. Empty is a mature stand, as before. Typed, a young stand gives the
   // share of a mature stand's yield its crop's card gives for its season; a planting with a yield of its own keeps it as typed.
-  const STAND_WORDS = [['Stand planted in', 'The year this stand went into its bed. A stand gives less while it is young: how much, the year it is planted and the year after, is on its crop’s card under Assumptions, Yield and price. From the third year it gives all of it. Empty: a mature stand, as before.']];
+  const STAND_WORDS = [['Stand planted in', 'The year this stand went into its bed. A stand gives less while it is young: how much, the year it is planted and the year after, is on its crop’s sheet of Crop data. From the third year it gives all of it. Empty: a mature stand, as before.']];
   /** What is so of this stand, in a line under its box: nothing to hide, and nothing said where there is nothing to say. */
   function standSays(eng, p, r) {
     const y = eng.yieldOf(p, r), age = eng.standAge(p, r);
@@ -960,9 +961,9 @@
    *  Said in its panel and in its card's row. */
   function daysSaid(eng, p, r) {
     const c = r.c, timing = c.catalogTiming || {}, v = eng.variety(p.varietyId);
-    const dtmSource = timing.activeMode === 'catalog' ? `From the supplier's ${timing.printed}-day figure${timing.conversion === 'seed-minus-nursery' ? `, less ${timing.nurseryDays} nursery days` : timing.conversion === 'direct-less' ? `, which is for seed sown in place: ${timing.off} days less as a transplant` : ''}.${timing.basisBy === 'guess' ? ' What those days are counted from is a guess from the wording of the supplier’s page: set it on the Assumptions list.' : ''}`
-      : p.dtm > 0 ? 'Its own days. Empty the box to follow your list.' : v && v.dtm > 0 ? 'Your figure for this variety.' : 'Crop default. Set your own on the Assumptions list.';
-    const fromList = c.assumed ? `From your assumptions list: ${c.assumed.level === 'variety' ? (c.vname || 'this variety') : c.name}, ${root.LRFAssume.LABEL[c.assumed.env].toLowerCase()}${c.assumed.off ? `. ${c.assumed.typed} days from ${c.assumed.basis === 'direct' ? 'direct sowing' : 'sowing'}, less ${c.assumed.off}` : ''}.` : null;
+    const dtmSource = timing.activeMode === 'catalog' ? `From the supplier's ${timing.printed}-day figure${timing.conversion === 'seed-minus-nursery' ? `, less ${timing.nurseryDays} nursery days` : timing.conversion === 'direct-less' ? `, which is for seed sown in place: ${timing.off} days less as a transplant` : ''}.${timing.basisBy === 'guess' ? ' What those days are counted from is a guess from the wording of the supplier’s page: set it on Crop data.' : ''}`
+      : p.dtm > 0 ? 'Its own days. Empty the box to follow Crop data.' : v && v.dtm > 0 ? 'Your figure for this variety.' : 'Crop default. Set your own on Crop data.';
+    const fromList = c.assumed ? `From Crop data: ${c.assumed.level === 'variety' ? (c.vname || 'this variety') : c.name}, ${root.LRFCropCheck.LABEL[c.assumed.env].toLowerCase()}${c.assumed.off ? `. ${c.assumed.typed} days from ${c.assumed.basis === 'direct' ? 'direct sowing' : 'sowing'}, less ${c.assumed.off}` : ''}.` : null;
     return fromList || dtmSource;
   }
   /** Which of the crop's things it is grown for: asked only where two things come out of one bed of this crop, and this planting is
@@ -973,7 +974,7 @@
     const givesBtn = (value, text) => h('button', { type: 'button', 'aria-pressed': String(givesNow === value), dataset: { gives: value }, onclick: () => { if (givesNow !== value) App.setGives(p.id, value === 'both' ? null : value); } }, text);
     return shared.length && (p.gives || eng.soldOf(p, r)) ? h('div.field', { id: 'fGivesField' }, h('span', 'This planting is for'),
       h('div.seg', { id: 'fGives', role: 'group', 'aria-label': 'This planting is for', dataset: { gives: givesNow } }, givesBtn('both', shared.length > 1 ? 'All, by shares' : 'Both, by shares'), givesBtn('first', c.name), ...shared.map(t => givesBtn(t.id, t.name))),
-      h('small', givesNow === 'both' ? `${c.name} sells more than one thing out of a bed. This planting gives each its share, as set under Assumptions, Yield and price.` : `The whole of this planting is counted as ${givesNow === 'first' ? c.name : shared.find(t => t.id === givesNow).name}, with that column’s yield, price and picking. Dates do not move.`)) : null;
+      h('small', givesNow === 'both' ? `${c.name} sells more than one thing out of a bed. This planting gives each its share, as set on Crop data.` : `The whole of this planting is counted as ${givesNow === 'first' ? c.name : shared.find(t => t.id === givesNow).name}, with that product’s yield, price and picking. Dates do not move.`)) : null;
   }
 
   function renderPlanting(host, p) {
@@ -1121,11 +1122,11 @@
   // ── Loose ends, in the header: the one list for what needs the grower (DESIGN.md, rule 4) ──
   // Two kinds. "Needs you" is counted, and its count alone is in orange on the button; "when you have a minute" is listed and
   // not counted, so the count stays worth looking at. Each row opens where the thing is mended. Ground booked twice is this
-  // file's own row; the others are handed over by the pages that own them (LRFSeeds.loose, LRFAssume.loose).
+  // file's own row; the others are handed over by the pages that own them (LRFSeeds.loose, LRFCropView.loose).
   let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
   const isPhone = () => document.body.classList.contains('phone');
   // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { ground: 'the Map', lots: 'Seeds', starts: 'Seeds', differ: 'Assumptions', guide: 'Assumptions', yields: 'Assumptions' };
+  const LOOSE_DESKTOP = { ground: 'the Map', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
   function looseDesktop(r) {
     if (r.desktop === true) return 'a computer';
     if (typeof r.desktop === 'string' && r.desktop) return r.desktop;
@@ -1139,7 +1140,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, ground: 0, lots: 1, differ: 2, guide: 3, yields: 4, starts: 5, photos: 6 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
+  const LOOSE = { newer: -1, ground: 0, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1325,12 +1326,12 @@
   }
   /**
    * Every loose end of the plan as it stands: { key, kind: 'needs' | 'minute', name, detail, word, n, open }. With `all` false the
-   * Assumptions page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
+   * Crop data page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
    */
   function looseEnds(all = true) {
     if (App.isSample()) return [];
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
-    const pages = all ? [root.LRFSeeds, root.LRFAssume] : [root.LRFSeeds];
+    const pages = all ? [root.LRFSeeds, root.LRFCropView] : [root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());
     if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());
@@ -1378,7 +1379,7 @@
       }
     }
   }
-  // the list opens under what was pressed: the header's button, or the Assumptions page's quiet link while nothing is counted (L3)
+  // the list opens under what was pressed: the header's button, or Crop data's quiet link while nothing is counted (L3)
   let looseFrom = null;
   function placeLoose() {
     if (!looseBox || !looseFrom) return;
@@ -1440,7 +1441,7 @@
     looseWhole = !n || !!looseBox;
     looseRows = looseWhole ? looseEnds() : counted;
     // The button is shown only while something needs the grower (his, Nov 16): with nothing counted it is not in the header. What
-    // can wait is then reached from one quiet link on the Assumptions page, where most of it is listed (L3, his to turn back).
+    // can wait is then reached from one quiet link on Crop data, where most of it is listed (L3, his to turn back).
     badge.hidden = !n;
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
@@ -1516,6 +1517,7 @@
     host.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.p-row')) open(e); });
     App.on('plan', render);
     App.on('refused', resaid);
+    App.on('stored', resaid);
     App.on('sel', render);
     App.on('photos', render);
     App.on('window', () => { if (App.state.sel?.type === 'bed') render(); });

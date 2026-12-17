@@ -67,7 +67,7 @@
     let why = '';
     if (!variety.catalogDtm && !(variety.dtm > 0)) why = ' That is the crop’s number: this variety has none of its own.';
     else if (variety.catalogDtm && !supplier) why = ` The supplier’s ${variety.catalogDtm} days cannot be used as given (${crop.method === 'DS' && variety.catalogMaturityBasis === 'transplant' ? 'it counts from transplanting and this crop is direct sown' : 'less the nursery time it leaves nothing'}), so the crop’s number stands.`;
-    else if (supplier && field.printed && field.days !== field.printed) why = ` The supplier prints ${field.printed} from ${BASIS_TEXT[field.basis] || 'seeding'}; ${field.basis === 'direct' ? `as a transplant it is in the bed ${field.off} days less` : 'the nursery time is taken off'}.${field.by === 'crop' ? ' That is the crop’s “Days counted from”, set on the Assumptions list.' : field.by === 'guess' ? ' That is a guess from the wording of the page: set it here or on the crop.' : ''}`;
+    else if (supplier && field.printed && field.days !== field.printed) why = ` The supplier prints ${field.printed} from ${BASIS_TEXT[field.basis] || 'seeding'}; ${field.basis === 'direct' ? `as a transplant it is in the bed ${field.off} days less` : 'the nursery time is taken off'}.${field.by === 'crop' ? ' That is the crop’s “Days counted from”, set on Crop data.' : field.by === 'guess' ? ' That is a guess from the wording of the page: set it here or on the crop.' : ''}`;
     else if (supplier && (variety.catalogMaturityBasis || 'unspecified') === 'unspecified' && crop.method === 'TP') why = field.by === 'crop' ? ' The crop’s own is used: counted from transplanting.' : field.basis && field.basis !== 'unspecified' ? ` Nothing says where the days are counted from, so the planner goes by the page text and reads it as from ${BASIS_TEXT[field.basis]}.` : ' Nothing here or on the crop says where the days are counted from, so the printed days are counted from the day it goes in the bed.';
     return `The planner will count ${text} from the day it goes in the bed.${why}`;
   }
@@ -237,7 +237,7 @@
       $('sdSave').disabled = !!other;
       let line = '';
       if (crop && !fresh) { try { line = planningLine(candidate(input(), crop).after, crop); } catch (error) { line = error.message; } }
-      else if (fresh) line = 'A new crop starts at 60 days until you set its number on the Assumptions list.';
+      else if (fresh) line = 'A new crop starts at 60 days until you set them on Crop data.';
       planLine.textContent = line;
     }
     form.addEventListener('input', refresh); form.addEventListener('change', refresh);
@@ -266,7 +266,7 @@
         const kept = await App.keepVarietyRecord(after.id, SL.record(data, o, previous));
         d.close();
         if (!kept) toast(`${after.name} is saved. This view has nowhere to keep the page text itself, so a backup made here will carry the variety without it.`);
-        ui.query = ''; $('sdSearch').value = ''; ui.filter = 'all'; if (ui.tab === 'crops') ui.tab = 'list'; ui.closed.delete(after.cropId); ui.sel = { type: 'variety', id: after.id }; schedule();
+        ui.query = ''; $('sdSearch').value = ''; ui.filter = 'all'; ui.closed.delete(after.cropId); ui.sel = { type: 'variety', id: after.id }; schedule();
         if (!T.get(after.id)) App.rebuildThumbs([after.id]);   // fetched and kept when it can be; shown from the supplier's site until then
       } catch (error) { d.say(error.message || 'That could not be saved.', 'bad'); }
     }
@@ -296,8 +296,8 @@
       h('h3', 'Growing and seed'),
       h('div.sd-grid',
         fld('In-row spacing (in)', numIn('inRow', v.inRow), 'Empty uses the crop’s'), fld('Row spacing (in)', numIn('rowSp', v.rowSp), 'Empty uses the crop’s'), fld('Rows per bed', numIn('rowsPerBed', v.rowsPerBed, { min: 1, max: 1000, step: 1 }), 'Empty uses the crop’s'),
-        // its days from sowing to planting, its germination and its seeds a cell have one home: Assumptions › Starting and nursery (N1)
-        variety && v.cropId ? h('p.dlg-hint.span2', { dataset: { hook: 'seeds-variety-start' } }, 'Germination, days from sowing to planting and seeds a cell: ', h('button.link', { type: 'button', onclick: () => { d.close(); toStart(v.cropId); } }, 'Starting and nursery'), '.') : null,
+        // its days from sowing to planting, its germination and its seeds a cell have one home: Crop data
+        variety && v.cropId ? h('p.dlg-hint.span2', { dataset: { hook: 'seeds-variety-start' } }, 'Germination, days from sowing to planting and seeds a cell: ', h('button.link', { type: 'button', onclick: () => { d.close(); toStart(v.cropId); } }, 'Crop data'), '.') : null,
         fld('Seeds per packet', numIn('seedsPerPacket', v.seedsPerPacket, { min: 1 })), fld('Seeds per ounce', numIn('seedsPerOz', v.seedsPerOz, { min: 1 })), fld('Seeds per pound', numIn('seedsPerLb', v.seedsPerLb, { min: 1 })),
         h('label.fld.span2', h('span', 'Notes'), h('textarea', { name: 'notes', rows: 2, value: v.notes || '' }))),
       // on a variety's card the form is its Details opened for editing: Cancel and Save only, the rest is under the card's "⋯"
@@ -321,7 +321,7 @@
       const o = {};
       for (const name of ['name', 'cropId', 'supplier', 'sku', 'url', 'dtmMin', 'dtmMax', 'basis', 'stage', 'inRow', 'rowSp', 'rowsPerBed', 'seedsPerPacket', 'seedsPerOz', 'seedsPerLb', 'notes']) o[name] = val(form, name) || '';
       if (!hasSupplierDays) o.dtm = val(form, 'dtm') || '';
-      // germination and days in nursery are kept as they stand: they are typed on Assumptions › Starting and nursery (N1)
+      // germination and days in nursery are kept as they stand: they are typed on Crop data
       return o;
     };
     function build() {
@@ -354,7 +354,7 @@
         // a placeholder variety stays one until something about it is really changed
         const flat = x => JSON.stringify(Object.keys(x).filter(k => k !== 'stub').sort().map(k => [k, x[k]]));
         if (variety && flat(after) === flat(variety)) { d.close(); return; }
-        if (await App.revise(variety ? `Edit ${after.name}` : `Add ${after.name} to the library`, [{ kind: 'variety', before: variety || null, after }])) { if (!variety) { ui.sel = { type: 'variety', id: after.id }; ui.tab = ui.tab === 'crops' ? 'list' : ui.tab; ui.closed.delete(after.cropId); } d.close(); schedule(); }
+        if (await App.revise(variety ? `Edit ${after.name}` : `Add ${after.name} to the library`, [{ kind: 'variety', before: variety || null, after }])) { if (!variety) { ui.sel = { type: 'variety', id: after.id }; ui.closed.delete(after.cropId); } d.close(); schedule(); }
       } catch (error) { d.say(error.message || 'That could not be saved.', 'bad'); }
     }
     async function remove() {
@@ -362,78 +362,8 @@
     }
   }
 
-  /** A crop's card on Assumptions › Starting and nursery (N1): the one home of how it is started. */
-  function toStart(cropId) { App.setView('assume'); root.LRFAssume.setMode('start', null, cropId); }
-  // ───────────────────────── a crop ─────────────────────────
-  // weeks in nursery, cells a tray, seeds a cell and germination have one home: Assumptions › Starting and nursery (N1)
-  const CROP_NUMBERS = [['inRow', 'In-row spacing (in)', 0.01, 2400], ['rowSp', 'Row spacing (in)', 0.01, 2400], ['rowsPerBed', 'Rows per bed', 1, 1000, true], ['seedsFt', 'Seeds per foot of row (direct sown)', 0, 1000], ['tapeLines', 'Lines of drip tape (usual)', 1, 6, true]];
-  function openCrop(crop, inPanel) {
-    const eng = App.state.engine, plan = App.state.plan, c = crop || {}, own = crop ? (plan.crops || []).find(x => x.id === crop.id) || null : null;
-    const n = crop ? plan.plantings.filter(p => p.cropId === crop.id).length : 0;
-    const d = inPanel || openDialog(crop ? crop.name : 'Add a crop', crop ? `${n ? `In ${n} planting${n === 1 ? '' : 's'}. ` : ''}Days to harvest are set on the Assumptions list, per growing condition.` : 'Give it its real numbers here, and its days to harvest on the Assumptions list.');
-    const form = h('form.sd-review', { novalidate: true, onsubmit: e => { e.preventDefault(); save(); } },
-      h('div.sd-grid', fld('Crop name', inp('name', c.name, { maxLength: 160, required: true })), fld('Plant family', inp('family', c.family, { maxLength: 160 })),
-        fld('How it is planted', sel('method', [['TP', 'Transplanted'], ['DS', 'Direct sown']], c.method || 'TP')),
-        fld('Planted from', sel('plantingMaterial', [['seed', 'Seed'], ['plant', 'Bought-in plants'], ['bulb', 'Bulbs'], ['clove', 'Cloves'], ['piece', 'Seed pieces']], c.plantingMaterial || (c.material === 'bulb' ? 'bulb' : 'seed'))),
-        CROP_NUMBERS.map(([key, label, lo, hi, whole]) => fld(label, numIn(key, c[key] == null ? '' : c[key], { min: lo, max: hi, step: whole ? 1 : 'any', ...(key === 'tapeLines' ? { dataset: { hook: 'seeds-crop-lines' } } : {}) }), key === 'rowsPerBed' ? 'Empty: as many as the bed width takes' : key === 'tapeLines' ? 'Used on days when no planting in the bed has lines set of its own; of several, the one in the ground first' : key === 'germ' ? 'Empty uses the plan’s' : null))),
-      crop ? h('p.dlg-hint', { dataset: { hook: 'seeds-crop-start' } }, 'How it is started (tray, seeds a cell, germination, days from sowing to planting): ', h('button.link', { type: 'button', onclick: () => { d.close(); toStart(crop.id); } }, 'Starting and nursery'), '.') : null,
-      actions(h('span.grow'), button(inPanel ? 'Revert' : 'Cancel', () => d.close()), h('button.btn.primary', { type: 'submit' }, crop ? 'Save' : 'Add the crop')));
-    d.body.append(form);
-    if (crop) add(d.body, houseBlock(crop));
-    async function save() {
-      try {
-        const name = (val(form, 'name') || '').trim();
-        if (!name || name.length > 160) throw new Error('Name the crop, using up to 160 characters.');
-        if (eng.crops().some(x => x.id !== c.id && SL.norm(x.name) === SL.norm(name))) throw new Error('A crop with that name already exists.');
-        const typed = { name, family: (val(form, 'family') || '').trim(), method: val(form, 'method'), plantingMaterial: val(form, 'plantingMaterial') };
-        for (const [key, label, lo, hi, whole] of CROP_NUMBERS) {
-          const raw = (val(form, key) || '').trim();
-          if (raw === '') { typed[key] = null; continue; }
-          const value = Number(raw);
-          if (!Number.isFinite(value) || value < lo || value > hi || (whole && !Number.isInteger(value))) throw new Error(`${label}: enter ${whole ? 'a whole number' : 'a number'} from ${lo} to ${hi}.`);
-          typed[key] = value;
-        }
-        if (!crop) {
-          const fresh = SL.newCrop({ name, family: typed.family, method: typed.method, material: typed.plantingMaterial }, 'c_' + App.uid());
-          for (const [key] of CROP_NUMBERS) if (typed[key] != null) fresh[key] = typed[key];
-          if (await App.revise(`Add the crop ${name}`, [{ kind: 'crop', before: null, after: fresh }, cropListOp(fresh.id)])) { ui.sel = { type: 'crop', id: fresh.id }; ui.tab = 'crops'; d.close(); schedule(); }
-          return;
-        }
-        // only what was changed is written over the built-in crop
-        const after = { ...(own || { id: crop.id }) };
-        let changes = 0;
-        for (const [key, value] of Object.entries(typed)) {
-          const was = key === 'plantingMaterial' ? crop.plantingMaterial || (crop.material === 'bulb' ? 'bulb' : 'seed') : crop[key];
-          if (value === null) { if (was != null && was !== '' && ['rowsPerBed', 'germ', 'tapeLines'].includes(key)) { after[key] = null; changes++; } continue; }
-          if (value === was || (value === '' && was == null)) continue;
-          after[key] = value; changes++;
-        }
-        if (!changes) { d.close(); return; }
-        if (await App.revise(`Edit the crop ${name}`, [{ kind: 'crop', before: own, after }])) { d.close(); schedule(); }
-      } catch (error) { d.say(error.message || 'That could not be saved.', 'bad'); }
-    }
-  }
-
-  /**
-   * Whom a crop is grown for, in the words a planting uses: for sale, or for sale and personal use. It is set at once, apart from
-   * the form above it, and is one step of its own. A crop that counts less than all of what is packed as sold is shown as
-   * partly kept for personal use, marked or not; saying it is sold in full shows what that does to the season's worth first.
-   * On a farm that sells everything there is nothing to choose.
-   */
-  function houseBlock(crop) {
-    const eng = App.state.engine, hc = eng.harvestFor(crop.id);
-    if (!hc || hc.micro || eng.isCoverCrop(crop)) return null;
-    if (!hc.house.farm) return h('div.sd-house', { id: 'sdHouse', dataset: { farm: 'off' } }, h('h3', 'Grown for'), h('p.dlg-hint', 'For sale: everything this farm packs is sold. To keep part of a crop for personal use, turn that on under Assumptions, Yield and price.'));
-    const part = hc.house.part, sold = root.LRFAssume.fig(hc.house.sold), kept = root.LRFAssume.fig(100 - hc.house.sold);
-    return h('div.sd-house', { id: 'sdHouse', dataset: { part: String(part), marked: String(hc.house.marked) } }, h('h3', 'Grown for'),
-      h('div.seg', { role: 'group', 'aria-label': 'Grown for' },
-        h('button', { type: 'button', dataset: { house: 'sale' }, 'aria-pressed': String(!part), title: 'All that is packed counts as sold. What that does to projected revenue is shown before anything changes.', onclick: () => { App.setHouse(crop.id, false); } }, 'For sale'),
-        h('button', { type: 'button', dataset: { house: 'part' }, 'aria-pressed': String(part), title: 'Part of what is packed is for personal use. Marking a crop so changes no figure.', onclick: () => { App.setHouse(crop.id, true); } }, 'For sale and personal use')),
-      h('p.dlg-hint', !part ? 'All that is packed counts as sold.'
-        : hc.house.marked ? `Marked as partly kept for personal use${hc.house.sold >= 100 ? '. How much is not set yet: it is typed' : `: ${kept}% of what is packed today. How much is set`} on the Assumptions list, Yield and price.`
-          : `${sold}% of what is packed counts as sold today, so ${crop.name} is shown as partly kept for personal use. “For sale” sells it in full, and shows what that does to projected revenue first.`,
-        ' This is set at once, apart from Save above.'));
-  }
+  /** A crop on Crop data: the one home of how it is started, its spacing and its days. */
+  const toStart = cropId => root.LRFCropView.open(cropId);
 
   // ───────────────────────── link reader settings ─────────────────────────
   function openSettings() {
@@ -799,7 +729,6 @@
     if (to.query != null) { ui.query = to.query; $('sdSearch').value = ui.query; }
     else if (v && ui.query.trim() && !text(v).includes(ui.query.trim().toLowerCase())) { ui.query = ''; $('sdSearch').value = ''; }
     if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';
-    if (ui.tab === 'crops') ui.tab = 'list';
     for (const x of shown) ui.closed.delete(x.cropId);
     select(v ? { type: 'variety', id: v.id } : null, !!v);
     // a supplier's list from its head: the page's earlier place would leave its first rows above the fold
@@ -844,27 +773,26 @@
     for (const b of document.querySelectorAll('[data-sd-tab]')) b.setAttribute('aria-pressed', String(b.dataset.sdTab === ui.tab));
     const text = v => `${v.name} ${cropName(m.eng.crop(v.cropId))} ${v.supplier || v.source || ''} ${v.sku || ''}`.toLowerCase();
     const list = m.live.filter(v => passes(m, v, ui.filter) && (!q || text(v).includes(q)));
-    $('sdTitle').textContent = ui.tab === 'crops' ? 'Crops' : `${list.length === m.live.length ? 'All' : list.length + ' of'} ${m.live.length} varieties`;
+    $('sdTitle').textContent = `${list.length === m.live.length ? 'All' : list.length + ' of'} ${m.live.length} varieties`;
     add(clear($('sdFilters')),
-      ui.tab === 'crops' ? h('span.sd-note', 'Click a crop to edit it. Days to harvest are on the Assumptions list.') : FILTERS.map(([id, label]) =>
+      FILTERS.map(([id, label]) =>
         h('button.chip', { type: 'button', 'aria-pressed': String(ui.filter === id), onclick: () => { ui.filter = id; schedule(); } }, label, h('small', m.live.filter(v => passes(m, v, id)).length + (ui.tab === 'list' ? plainCount(m, id) : 0)))),
       h('span.grow'),
       ui.tab === 'list' ? sel('sort', SORTS, ui.sort, { 'aria-label': 'Order', id: 'sdSort', onchange: e => { ui.sort = e.target.value; schedule(); } }) : null);
     $('sdTable').hidden = ui.tab === 'gallery'; $('sdGallery').hidden = ui.tab !== 'gallery';
-    if (ui.tab === 'crops') cropsTable(m, q); else if (ui.tab === 'gallery') gallery(m, list, q); else listTable(m, list, q);
+    if (ui.tab === 'gallery') gallery(m, list, q); else listTable(m, list, q);
     if (ui.sel && ui.sel.type === 'variety' && !m.live.some(v => v.id === ui.sel.id)) ui.sel = null;
-    if (ui.sel && ui.sel.type === 'crop' && !m.eng.crop(ui.sel.id)) ui.sel = null;
     if (ui.sel && ui.sel.type === 'unlisted' && !m.unlisted.length) ui.sel = null;   // the last of them was put right
     panel(m);
     for (const el of document.querySelectorAll('#seedsView [data-variety], #seedsView [data-croprow]')) {
-      const on = !!ui.sel && ((ui.sel.type === 'variety' && el.dataset.variety === ui.sel.id) || (ui.sel.type === 'crop' && el.dataset.croprow === ui.sel.id));
+      const on = !!ui.sel && ((ui.sel.type === 'variety' && el.dataset.variety === ui.sel.id));
       el.classList.toggle('sel', on);
       if (on && ui.keepFocus) { el.focus(); el.scrollIntoView({ block: 'nearest' }); }
     }
     if (!ui.sel && ui.restore) {
       const back = ui.restore;
       ui.restore = null;
-      const sel = back.type === 'variety' ? `#seedsView [data-variety="${CSS.escape(back.id)}"]` : back.type === 'crop' ? `#seedsView [data-croprow="${CSS.escape(back.id)}"]` : '';
+      const sel = back.type === 'variety' ? `#seedsView [data-variety="${CSS.escape(back.id)}"]` : '';
       const opener = sel ? document.querySelector(sel) : null;
       if (opener && opener.offsetParent !== null) opener.focus({ preventScroll: true });
     }
@@ -1098,7 +1026,7 @@
           T.el({ cropId: g.id, color, label: cropName(g.crop), size: 26, cls: 'key' }), h('b', g.crop ? g.crop.name : 'A crop that is no longer in the library'),
           h('small', `${g.list.length} variet${g.list.length === 1 ? 'y' : 'ies'}${g.crop ? ' · ' + howPlanted(g.crop) : ''}${seeds ? ` · ${num(seeds)} seeds to sow` : ''}`),
           h('span.grow'),
-          g.crop ? h('button.btn.small.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-edit-crop' }, title: 'How it is started: its card on Assumptions › Starting and nursery', onclick: () => toStart(g.id) }, 'Edit crop') : null,
+          g.crop ? h('button.btn.small.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-edit-crop' }, title: 'Its price, days, yield, nursery and bed', onclick: () => toStart(g.id) }, 'Crop data') : null,
           g.crop ? h('button.btn.small.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-add-variety' }, onclick: () => openVariety(null, g.id) }, 'Add a variety') : null)))]));
         if (closed) continue;
         for (const v of g.list) { wanted.push(...row(v, false)); shown++; }
@@ -1174,25 +1102,6 @@
     if (mat === 'plant') return 'bought-in plants';
     return c.method === 'TP' ? 'transplanted' : 'direct sown';
   }
-  function cropsTable(m, q) {
-    const { eng, plan } = m, settings = plan.settings.cropTypeList || {};
-    const heads = [['Crop'], ['Planted', 0, 124], ['Nursery days', 1, 104], ['In row (in)', 1, 96], ['Rows apart (in)', 1, 114], ['Rows per bed', 1, 104], ['Varieties', 1, 84], ['Plantings', 1, 84]];
-    $('sdTable').style.minWidth = `${heads.reduce((n, c) => n + (c[2] || 0), 0) + NAME_MIN}px`; ui.colsKey = '';
-    clear($('sdHead')).append(h('tr', heads.map(([t, n, w]) => h('th' + (n ? '.sd-num' : ''), w ? { style: { width: w + 'px' } } : {}, t))));
-    const body = clear($('sdBody'));
-    for (const c of sortedCrops()) {
-      const vs = eng.varietiesOf(c.id), mine = root.LRFPanels.isMine(c, m.usedCrop, vs, settings);
-      if (q ? !String(c.name).toLowerCase().includes(q) : !mine) continue;
-      body.append(h('tr.sd-var.sd-croprow', { tabIndex: 0, dataset: { croprow: c.id }, 'aria-label': c.name, onclick: () => select({ type: 'crop', id: c.id }), onkeydown: e => { if (e.key === 'Enter') select({ type: 'crop', id: c.id }); } },
-        h('td', h('div.sd-cell', T.el({ cropId: c.id, color: eng.cropColor(c), label: c.name, size: 34, cls: 'key' }), h('span.sd-name', h('b', c.name), c.family ? h('small', c.family) : null))),
-        h('td', howPlanted(c)),
-        h('td.sd-num', c.method === 'TP' && c.gh ? num(c.gh * 7) : ''), h('td.sd-num', c.inRow ? num(c.inRow, 2) : ''), h('td.sd-num', c.rowSp ? num(c.rowSp, 2) : ''),
-        h('td.sd-num', c.rowsPerBed != null && c.rowsPerBed !== '' ? String(c.rowsPerBed) : h('small', 'by width')), h('td.sd-num', vs.length || ''), h('td.sd-num', m.usedCrop.get(c.id) || '')));
-    }
-    if (!body.children.length) body.append(h('tr', h('td.empty', { colSpan: 8 }, q ? `No crop matches “${ui.query}”.` : 'No crops yet.')));
-    add(clear($('sdFoot')), q ? null : 'Your crops: planted this season, or kept with varieties. Search to reach any other crop the planner knows.');
-  }
-
   // ── the detail panel: what is selected, edited in place ──
   function panel(m, force) {
     const key = JSON.stringify(ui.sel) + '|' + ui.rev;
@@ -1215,12 +1124,6 @@
     }
     if (ui.sel.type === 'unlisted') {
       add(el, h('header.sd-ph.plain', h('div', h('h2', 'Seed no row can count')), shut), unlistedBox(m));
-      return;
-    }
-    if (ui.sel.type === 'crop') {
-      const c = eng.crop(ui.sel.id), n = m.usedCrop.get(c.id) || 0, vs = eng.varietiesOf(c.id);
-      add(el, h('header.sd-ph', T.el({ cropId: c.id, color: eng.cropColor(c), label: c.name, size: 96, cls: 'key' }), h('div', h('p.eyebrow', 'Crop'), h('h2', c.name), h('p.sd-sub', `${vs.length} variet${vs.length === 1 ? 'y' : 'ies'} · ${n} planting${n === 1 ? '' : 's'}`)), shut), body, status);
-      openCrop(c, host);
       return;
     }
     const v = eng.variety(ui.sel.id), crop = eng.crop(v.cropId), r = m.byV.get(v.id), n = m.used.get(v.id) || 0;
@@ -1602,7 +1505,7 @@
       // ready for the next packet: vendor, year and where it is stay; the list shows the variety just added to
       quick.varietyId = ''; name.value = ''; amount.value = ''; cropPick.value = ''; shut(); sync();
       say.classList.add('is-done'); say.textContent = `Added: ${what} ${state}.`;   // the same word for the button and for Enter
-      ui.query = ''; $('sdSearch').value = ''; ui.filter = 'all'; if (ui.tab === 'crops') ui.tab = 'list'; ui.closed.delete(v.cropId); ui.sel = { type: 'variety', id: v.id }; ui.panelKey = ''; schedule();
+      ui.query = ''; $('sdSearch').value = ''; ui.filter = 'all'; ui.closed.delete(v.cropId); ui.sel = { type: 'variety', id: v.id }; ui.panelKey = ''; schedule();
       name.focus();
     }
     sync();
@@ -1611,13 +1514,13 @@
   function init() {
     $('sdTitle').after(UI.help(() => 'Click a variety to see and edit it in the panel at the right. With a row in focus, ↑ and ↓ move between varieties and Enter jumps to its first field. ' + (serviceReady() ? 'Links are read for you: paste a product page’s address.' : 'Links are read through Cloud sync once this device is connected. Where a link cannot be read, the page’s text can be copied in instead.'), () => document.querySelector('.sd-main'), () => notes, { hook: 'seeds-help', card: { hook: 'seeds-help-card' }, label: 'How the Seeds page counts' }));
     initQuick();
-    for (const b of document.querySelectorAll('[data-sd-tab]')) b.addEventListener('click', () => { ui.tab = b.dataset.sdTab; if (ui.tab === 'crops' && ui.sel && ui.sel.type === 'variety') ui.sel = null; schedule(); });
+    for (const b of document.querySelectorAll('[data-sd-tab]')) b.addEventListener('click', () => { ui.tab = b.dataset.sdTab; schedule(); });
     $('sdSearch').addEventListener('input', e => { ui.query = e.target.value; schedule(); });
     // the list drops and regains columns as its room changes
     if (root.ResizeObserver) new ResizeObserver(() => { if (App.state.view === 'seeds' && ui.tab === 'list' && $('sdScroll').clientWidth && listCols().key !== ui.colsKey) schedule(); }).observe($('sdScroll'));
     $('sdAddLink').addEventListener('click', () => openImporter());
     $('sdAddHand').addEventListener('click', () => openVariety(null));
-    $('sdAddCrop').addEventListener('click', () => openCrop(null));
+    $('sdAddCrop').addEventListener('click', () => root.LRFCropView.add(''));
     $('sdOrder').addEventListener('click', openOrder);
     App.on('plan', () => {
       ui.rev++;
@@ -1631,5 +1534,5 @@
     });
     document.addEventListener('keydown', e => { if (e.key === '/' && App.state.view === 'seeds' && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('sdSearch').focus(); } });
   }
-  root.LRFSeeds = { init, render, loose, openImporter, openVariety, openCrop, openSettings, openOrder, order: () => order, service, serviceReady, linkHow, linkFailure, planningLine, select, showFound, drawn: () => ({ ...drawn }) };
+  root.LRFSeeds = { init, render, loose, openImporter, openVariety, openSettings, openOrder, order: () => order, service, serviceReady, linkHow, linkFailure, planningLine, select, showFound, drawn: () => ({ ...drawn }) };
 })(window);

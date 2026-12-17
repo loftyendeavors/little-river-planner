@@ -26,13 +26,15 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-PN, AS, SE, CSS = "js/panels.js", "js/assume.js", "js/seeds.js", "css/app.css"
+PN, SE, CSS = "js/panels.js", "js/seeds.js", "css/app.css"
 LISTEN = "    document.addEventListener('pointerdown', looseAway, true); document.addEventListener('keydown', looseKey, true);\n  }\n  function drawSettle"
 PAGE = [
  ("what can wait is counted with what needs the grower", PN, "n + (r.kind === 'needs' ? r.n : 0)", "n + r.n"),
  ("the count is in ink, not in orange", CSS, "color: #fff; background: var(--flag-deep); border-radius: var(--corner-pill); padding: 0 var(--space-8); min-width: 20px;", "color: #fff; background: var(--ink); border-radius: var(--corner-pill); padding: 0 var(--space-8); min-width: 20px;"),
  ("what can wait is listed first", PN, "KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];", "KINDS = [['minute', 'When you have a minute'], ['needs', 'Needs you']];"),
  ("ground booked twice is listed with what can wait", PN, "{ key: 'ground', kind: 'needs',", "{ key: 'ground', kind: 'minute',"),
+ ("the rows of Crop data open it where it was", "js/cropview.js", "    ui.show = 'check';\n    ui.query = '';", "    ui.query = '';"),
+ ("the crops with no price are no row of Loose ends", "js/cropview.js", "open0 ? row0('yields'", "false ? row0('yields'"),
  ("Escape leaves the list open", PN, "if (e.key === 'Escape' && looseBox) { const from = looseFrom; closeLoose(); if (from) from.focus(); }", "if (e.key === 'Escape' && looseBox) { if (looseFrom) looseFrom.focus(); }"),
  ("a click elsewhere leaves the list open", PN, LISTEN, LISTEN.replace("document.addEventListener('pointerdown', looseAway, true); ", "")),
  ("the list is too narrow for its rows", CSS, "width: min(480px, calc(100vw - 24px)); overflow: auto;", "width: min(300px, calc(100vw - 24px)); overflow: auto;"),
@@ -41,20 +43,10 @@ PAGE = [
  ("seed on order is no filter of the Seeds list", SE, "['short', 'Short of seed or plant material'], ['ordered', 'On order'], ", "['short', 'Short of seed or plant material'], "),
  ("the filter for seed on order lists what is short of seed or plant material", SE, "(id === 'ordered' && rs.some(r => r.onOrder > 0))", "(id === 'ordered' && rs.some(r => r.short > 0))"),
  ("the row for supplier days opens Seeds with no filter pressed", SE, "App.setView('seeds'); ui.filter = 'open'; ui.tab = 'list'; select(null);", "App.setView('seeds'); ui.tab = 'list'; select(null);"),
- ("“See what differs…” leaves the sheet open under the review window", AS, "onclick: () => { closeDiffer(); openAudit(); } }, 'See what differs…')", "onclick: () => { openAudit(); } }, 'See what differs…')"),
- ("the sheet of what differs has two dark buttons", AS, "h('button.btn.small', { type: 'button', id: 'asTidy',", "h('button.btn.small.primary', { type: 'button', id: 'asTidy',"),
- ("the sheet of published guidance is asked for on Yield and price, where it has nothing to show", AS, "    ui.mode = 'days'; render();\n    if (!$('asHints').hidden && !guideDlg)", "    render();\n    if (!$('asHints').hidden && !guideDlg)"),
- ("the notice of what differs stands on the Assumptions page again", AS, "    document.body.append(kept);", "    $('assumeView').querySelector('.as-tools').before(h('section.as-audit', h('b', 'Plantings that differ from your list'))); document.body.append(kept);"),
  ("at the narrowest desktop width the button pushes the tabs over the year", CSS, "@media (max-width: 1340px) { .settle-badge { padding-inline: var(--space-4); gap: var(--space-4); } .settle-badge b { padding-inline: var(--space-4); } }", ""),
- ("the line of figures is gone from the Assumptions list", CSS, ".view-assume .as-head #asCount { display: block;", ".view-assume .as-head #asCount { display: none;"),
  ("the button stays in the header when nothing needs the grower", PN, "    badge.hidden = !n;\n", "    badge.hidden = !looseRows.length;\n"),
  ("the list stays open when the last thing that needed the grower is settled", PN, "      if (link && looseFrom === link && k) fillLoose();\n      else closeLoose();\n", "      if (link && looseFrom === link && k) fillLoose();\n"),
  ("with nothing that needs the grower the list can still be opened", PN, "    if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;", "    if (!looseRows.length) return;"),
- ("yields nobody has checked are no row of Loose ends", AS, "open.crops.length ? { key: 'yields',", "false ? { key: 'yields',"),
- ("the row of yields counts yields and prices, not crops", AS, "word: plural(open.crops.length, 'crop'), n: open.crops.length, open: openUnchecked }", "word: plural(open.yields + open.prices + 1, 'crop'), n: open.crops.length, open: openUnchecked }"),
- ("the row of yields opens one crop at a time, not the list", AS, "    setMode('harvest', 'list', first);", "    setMode('harvest', 'card', first);"),
- ("the row of yields opens the list at its top, not at the first of those crops", AS, "    setMode('harvest', 'list', first);", "    setMode('harvest', 'list');"),
- ("the notice of yields nobody has checked stands above the list again", AS, "    $('asTable').hidden = harvest || start; $('ahTable').hidden = !harvest || card;", "    $('asTable').hidden = harvest || start; $('ahTable').hidden = !harvest || card; if (harvest && !card && !$('ahOpen')) $('ahTable').before(h('p.as-hints', { id: 'ahOpen' }, 'Some crops stand on a yield nobody has checked'));"),
  ("a lot whose variety is gone has no way to be removed", SE, "}, 'Remove this lot'));", "}, 'Remove this lot').firstChild);"),
  ("“Remove this lot” removes nothing", SE, "if (App.editStock(said, (lib, ctx) => SL.deleteLot(lib, u.lot.id, ctx), was)) toast(said", "if (App.editStock(said, lib => lib, was)) toast(said"),
  ("a lot removed offers no Undo", SE, "toast(said, { label: 'Undo', run: App.undo }); } }, 'Remove this lot')", "toast(said); } }, 'Remove this lot')"),

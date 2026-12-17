@@ -7,7 +7,7 @@ says so in plain words. A click on a bare Timeline row says the date moved, with
 varieties that keep theirs, and offer to set them too and to see the plantings. A planting's panel puts the schedule and what it is
 expected to give before its boxes. The map's key wraps to a second line before anything waits behind "+n", and the map holds still.
 The unheated benches and a celled tray with no cells set are named in plain words. With nothing counted, what can wait is reached from
-one quiet link on the Assumptions page.
+one quiet link on Crop data.
 Every subject is found on the plan the page was given, by its hooks: nothing here names a crop, a bed, a garden or a date of any plan.
 usage: python3 -I messages_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1707, STOP_AT_FAIL=1
 """
@@ -43,9 +43,9 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, UI = LRFUI, eng = () => S.
        "const hook = n => document.querySelector('[data-hook=\"' + n + '\"]'), hooks = n => [...document.querySelectorAll('[data-hook=\"' + n + '\"]')];"
        "const drawn = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';"
        "const hush = () => { const t = hook('toast'); if (t) t.replaceChildren(); };"
-       "const said = () => { const t = hook('toast'), s = t && t.querySelector('span'); return s ? s.textContent : ''; };"
-       "const offers = () => hooks('toast-action').map(b => b.textContent);"
-       "const press = label => { const b = hooks('toast-action').find(x => x.textContent === label); if (b) b.click(); return !!b; };"
+       "const said = () => { const t = hook('toast'), s = t && t.querySelector('span'), p = document.querySelector('[data-hook=cd-said] p'); return p ? p.textContent : s ? s.textContent : ''; };"   # Crop data answers on its own page
+       "const offers = () => [...hooks('toast-action'), ...hooks('cd-undo'), ...hooks('cd-offer')].map(b => b.textContent);"
+       "const press = label => { const b = [...hooks('toast-action'), ...hooks('cd-undo'), ...hooks('cd-offer')].find(x => x.textContent === label); if (b) b.click(); return !!b; };"
        "const apply = async () => { await sleep(150); const d = document.querySelector('dialog[open]'); if (d && d.querySelector('.btn.primary')) { d.querySelector('.btn.primary').click(); await sleep(250); } };"
        "const fieldOf = id => { const p = eng().planting(id), r = p && eng().calc(p); return r ? +r.field : null; };"
        "const lenOf = id => { const p = eng().planting(id), r = p && eng().calc(p), f = r && eng().footprint(p, r); return f ? Math.round((Math.min(f.a1, r.cap) - f.a0) * 10) / 10 : null; };")
@@ -201,7 +201,7 @@ def run(pw):
     own = js("""for (const p of S.plan.plantings) { if (!eng().pinned(p)) continue; const r = eng().calc(p); if (!r || eng().isPool(r.b) || (r.c.catalogTiming || {}).activeMode === 'catalog') continue;
         A.select({ type: 'planting', id: p.id }); await sleep(350); const el = document.querySelector('.inspector [data-hook="dtm-said"]'); const out = { text: el ? el.textContent : null, pinned: document.querySelector('.inspector').textContent.includes('Pinned') }; A.select(null); await sleep(100); return out; }
       return null;""")
-    check("a planting that carries its own days says “Its own days. Empty the box to follow your list.”, and “Pinned” is gone", bool(own) and own["text"] == "Its own days. Empty the box to follow your list." and own["pinned"] is False, own)
+    check("a planting that carries its own days says “Its own days. Empty the box to follow Crop data.”, and “Pinned” is gone", bool(own) and own["text"] == "Its own days. Empty the box to follow Crop data." and own["pinned"] is False, own)
 
     # ══ 7. a planting's panel: the schedule and what it gives first, the boxes after ══
     order = js("""const p = S.plan.plantings.find(x => { const r = eng().calc(x); return r && eng().isSoilBed(r.b) && eng().yieldOf(x, r); }); A.select({ type: 'planting', id: p.id }); await sleep(350);
@@ -237,7 +237,7 @@ def run(pw):
       const subj = (() => { for (const c of eng().crops()) { if (c.micro) continue; for (const env of eng().ENVS) { const vs = own(c.id, env); if (vs.size === 2) return { cropId: c.id, name: c.name, env, vs: [...vs.keys()], most: Math.max(...vs.values()), names: [...vs.keys()].map(id => eng().variety(id).name) }; } } return null; })();
       if (!subj) return null;
       // more days than either variety has now, so that setting them moves their plantings
-      const n = Math.max(subj.most, eng().crop(subj.cropId).dtm || 0) + 5, label = subj.name + ', ' + LRFAssume.LABEL[subj.env].toLowerCase() + ': ' + n + ' days', steps = S.undo.length;
+      const n = Math.max(subj.most, eng().crop(subj.cropId).dtm || 0) + 5, label = subj.name + ', ' + LRFCropCheck.LABEL[subj.env].toLowerCase() + ': ' + n + ' days', steps = S.undo.length;
       const typed = A.setAssumption('crops', subj.cropId, subj.env, n, label); await apply(); await typed; await sleep(250);
       return { ...subj, n, label, said: said(), offers: offers(), steps: S.undo.length - steps };""")
     check("the plan has a crop whose plantings in one place follow two varieties with days of their own, for the check to type over", bool(days), days)
@@ -255,9 +255,9 @@ def run(pw):
         aft = ask["after"]
         check("applied, both varieties take the same days, in a step of its own that says what it did", aft["steps"] == 1 and aft["set"] == [days["n"], days["n"]] and (name2 + " too") in aft["label"] and aft["said"].startswith(aft["label"]), ask)
         check("and its answer still offers to see the plantings, after its Undo (Codex on #93)", aft["offers"] == ["Undo", "See the plantings"], ask)
-        see = js("""press('See the plantings'); await sleep(500); const d = document.getElementById('asDifferDlg'); const out = { open: !!d && d.open, view: S.view };
-          if (d && d.open) { const done = document.getElementById('asDifferDone'); if (done) done.click(); await sleep(200); } return out;""")
-        check("“See the plantings” opens the plantings that differ from the list", see["open"] is True and see["view"] == "assume", see)
+        see = js("""press('See the plantings'); await sleep(500); const d = document.getElementById('auditDlg'); const out = { open: !!d && d.open, view: S.view };
+          if (d && d.open) { document.getElementById('auClose').click(); await sleep(200); } return out;""")
+        check("“See the plantings” opens the plantings that differ from Crop data", see["open"] is True and see["view"] == "assume", see)
         undo = js(cell + """A.undo(); await sleep(400); const b = S.plan.assumptions || {}, now = id => (((b.varieties || {})[id] || {})[arg.env] || {}).dtm || null;
           const out = { set: arg.vs.map(now), crop: (((b.crops || {})[arg.cropId] || {})[arg.env] || {}).dtm || null }; A.undo(); await sleep(400); return out;""", days)
         check("Undo takes the varieties' days back, and leaves the crop's", undo["set"] == [None, None] and undo["crop"] == days["n"], undo)
@@ -306,18 +306,8 @@ def run(pw):
     check("with no crop chosen, it is refused in the same words: “Choose the crop to put on the unheated benches.”", words.get("refused") == "Choose the crop to put on the unheated benches.", words)
     check("a live tray sown in cells with no cells set is a supply named “Celled tray, cells a tray not set”, said to be set under Live trays, in the Sown column", bool(words.get("row")) and words["row"].get("name") == "Celled tray, cells a tray not set" and "under Live trays, in the Sown column" in words["row"].get("text", ""), words)
 
-    # ══ 11. "Seeding in trays" fits its "Days counted from" box: a crop's row set to it shows the words whole ══
-    fits = js("""A.setView('assume'); LRFAssume.setMode('days'); await sleep(600); const c = document.createElement('canvas').getContext('2d');
-      const row = [...document.querySelectorAll('#asBody select[data-start]')].find(el => el.getClientRects().length && el.value !== 'seed'); if (!row) return null;
-      const id = row.dataset.start, steps = S.undo.length; const t = A.setStart(id, { from: 'seed' }, 'Days counted from seeding in trays'); await apply(); await t; await sleep(500);
-      const el = document.querySelector('#asBody select[data-start="' + CSS.escape(id) + '"]'), o = el && el.selectedOptions[0];
-      if (!o) return { none: true }; c.font = getComputedStyle(el).font;
-      const out = { text: o.textContent, need: Math.round(c.measureText(o.textContent).width + 26), width: Math.round(el.getBoundingClientRect().width), steps: S.undo.length - steps };
-      if (out.steps) { A.undo(); await sleep(400); } return out;""")
-    check("a crop's row set to count its days from “Seeding in trays” shows the words whole in its box", bool(fits) and fits.get("text") == "Seeding in trays" and fits["need"] <= fits["width"] + 1, fits)
-
-    # ══ 12. with nothing counted, what can wait is reached from the Assumptions page ══
-    loose = js("""A.setView('assume'); await sleep(500); const before = { badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')) };
+    # ══ 12. with nothing counted, what can wait is reached from Crop data ══
+    loose = js("""LRFCropView.check(); await sleep(500); const before = { badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')) };
       const c = LRFRails.cleanup(eng()), ids = new Set([...c.long.map(x => x.p.id), ...c.groups.map(g => g.late.id)]);
       A.removePlantings([...ids]); await sleep(500); await Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]);
       const rows = LRFPanels.looseEnds(), needs = LRFPanels.needsYou(rows);
@@ -329,8 +319,8 @@ def run(pw):
       A.undo(); await sleep(500); await Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]); const back = { badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')) };
       return { before, now, back };""")
     n = loose.get("now") or {}
-    check("while something needs him, Loose ends is in the header and the Assumptions page has no link", loose["before"]["badge"] is True and loose["before"]["link"] is False, loose)
-    check("with nothing counted, Loose ends leaves the header, and one quiet link on the Assumptions page says how many loose ends can wait", n.get("needs") == 0 and n.get("badge") is False and n.get("link") is True and n.get("text") == "%d loose end%s" % (n.get("rows", 0), "" if n.get("rows") == 1 else "s"), loose)
+    check("while something needs him, Loose ends is in the header and Crop data has no link", loose["before"]["badge"] is True and loose["before"]["link"] is False, loose)
+    check("with nothing counted, Loose ends leaves the header, and one quiet link on Crop data says how many loose ends can wait", n.get("needs") == 0 and n.get("badge") is False and n.get("link") is True and n.get("text") == "%d loose end%s" % (n.get("rows", 0), "" if n.get("rows") == 1 else "s"), loose)
     check("the link opens the same list under it, every row of it, and closes it again", n.get("open") is True and n.get("listed") == n.get("rows") and n.get("under") is not None and 0 <= n["under"] <= 16 and n.get("shut") is True, loose)
     check("once something needs him again, the button is back in the header and the link goes", loose["back"]["badge"] is True and loose["back"]["link"] is False, loose)
 

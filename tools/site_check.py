@@ -1,10 +1,11 @@
 """The installable site: starts empty, takes a backup, keeps plan and photo, opens with no connection,
-and reloads straight to the newest build across A -> B -> C deploys (or at once when offline).
+reloads straight to the newest build across A -> B -> C deploys (or at once when offline), and updates
+incrementally by fetching only changed, missing or damaged files.
 usage:
   python3 -I site_check.py <site-dir> <backup.zip> [screenshot.png]
   python3 -I site_check.py --faults <site-dir>
 """
-import functools, http.server, json, re, shutil, sys, tempfile, threading, time
+import functools, gzip, hashlib, http.server, json, re, shutil, sys, tempfile, threading, time
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
@@ -25,17 +26,23 @@ def make_abc_server(site_dir, delay_c_sw=0.0, delay_c_built=0.0, hang_c=False):
         raise RuntimeError("site_check: could not read version or label from sw.js / js/built.js")
     orig_ver = m_ver.group(1)
     orig_label = m_lbl.group(1)
+    orig_built_hash = hashlib.sha256(orig_built.encode("utf-8")).hexdigest()
     builds = {}
     for tag, label, ver in (
         ("A", "0.901", "aaaaaaaa0001"),
         ("B", "0.902", "bbbbbbbb0002"),
         ("C", "0.903", "cccccccc0003"),
     ):
+        built_bytes = orig_built.replace(f'label: "{orig_label}"', f'label: "{label}"', 1).encode("utf-8")
+        built_hash = hashlib.sha256(built_bytes).hexdigest()
+        sw_text = orig_sw.replace(orig_ver, ver)
+        if orig_built_hash in sw_text:
+            sw_text = sw_text.replace(orig_built_hash, built_hash, 1)
         builds[tag] = {
             "label": label,
             "ver": ver,
-            "built": orig_built.replace(f'label: "{orig_label}"', f'label: "{label}"', 1).encode("utf-8"),
-            "sw": orig_sw.replace(orig_ver, ver).encode("utf-8"),
+            "built": built_bytes,
+            "sw": sw_text.encode("utf-8"),
         }
     state = {"build": "A", "release": threading.Event()}
 
@@ -368,10 +375,466 @@ def reload_summary(res):
     }
 
 
+def make_inc_server(site_dir, use_gzip=True):
+    """Serves two builds (A and B) differing by one script (js/ui.js), js/built.js and sw.js, recording every request."""
+    orig_built = (site_dir / "js/built.js").read_text(encoding="utf-8")
+    orig_ui = (site_dir / "js/ui.js").read_text(encoding="utf-8")
+    orig_sw = (site_dir / "sw.js").read_text(encoding="utf-8")
+    m_ver = re.search(r"const CACHE = 'lrf-([0-9a-f]+)';", orig_sw)
+    m_lbl = re.search(r'label:\s*"([^"]+)"', orig_built)
+    m_files = re.search(r"const FILES = (\[.*?\]);", orig_sw)
+    if not m_ver or not m_lbl or not m_files:
+        raise RuntimeError("site_check: could not read version, label or FILES from sw.js / js/built.js")
+    orig_ver = m_ver.group(1)
+    orig_label = m_lbl.group(1)
+    files_count = len(json.loads(m_files.group(1)))
+    orig_built_hash = hashlib.sha256(orig_built.encode("utf-8")).hexdigest()
+    orig_ui_hash = hashlib.sha256(orig_ui.encode("utf-8")).hexdigest()
+    builds = {}
+    for tag, label, ver in (
+        ("A", "0.911", "111111110001"),
+        ("B", "0.912", "222222220002"),
+    ):
+        built_bytes = orig_built.replace(f'label: "{orig_label}"', f'label: "{label}"', 1).encode("utf-8")
+        ui_bytes = (orig_ui + f"\nwindow.__lrfBuildTag = '{tag}';\n").encode("utf-8")
+        sw_text = orig_sw.replace(orig_ver, ver)
+        sw_text = sw_text.replace(orig_built_hash, hashlib.sha256(built_bytes).hexdigest(), 1)
+        sw_text = sw_text.replace(orig_ui_hash, hashlib.sha256(ui_bytes).hexdigest(), 1)
+        builds[tag] = {
+            "label": label,
+            "ver": ver,
+            "built": built_bytes,
+            "ui": ui_bytes,
+            "sw": sw_text.encode("utf-8"),
+        }
+    lock = threading.Lock()
+    state = {
+        "build": "A",
+        "reqs": [],
+        "fail_b_built": False,
+        "hold_b_built": False,
+        "b_built_arrived": threading.Event(),
+        "release_b": threading.Event(),
+        "files_count": files_count,
+        "builds": builds,
+    }
+
+    class IncHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(site_dir), **kwargs)
+
+        def log_message(self, *args):
+            pass
+
+        def send_bytes(self, data, ctype, compress=False):
+            body = data
+            gzipped = False
+            if compress and use_gzip and "gzip" in self.headers.get("Accept-Encoding", ""):
+                body = gzip.compress(data)
+                gzipped = True
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                if gzipped:
+                    self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Vary", "Accept-Encoding")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except OSError:
+                pass
+
+        def do_GET(self):
+            with lock:
+                state["reqs"].append(self.path)
+            p = urlparse(self.path).path
+            tag = state["build"]
+            cur = builds[tag]
+            if tag == "B" and p == "/js/built.js":
+                if state["fail_b_built"]:
+                    try:
+                        self.send_response(500)
+                        self.send_header("Content-Type", "text/plain")
+                        self.send_header("Content-Length", "11")
+                        self.end_headers()
+                        self.wfile.write(b"failed half")
+                    except OSError:
+                        pass
+                    return
+                if state["hold_b_built"]:
+                    state["b_built_arrived"].set()
+                    state["release_b"].wait(timeout=15)
+            if p == "/js/built.js":
+                self.send_bytes(cur["built"], "application/javascript; charset=utf-8", compress=True)
+                return
+            if p == "/js/ui.js":
+                self.send_bytes(cur["ui"], "application/javascript; charset=utf-8", compress=True)
+                return
+            if p == "/sw.js":
+                self.send_bytes(cur["sw"], "application/javascript; charset=utf-8", compress=False)
+                return
+            rel = p.lstrip("/") or "index.html"
+            fp = site_dir / rel
+            if fp.is_file():
+                ctype = self.guess_type(str(fp))
+                compress = fp.suffix in (".js", ".html", ".css", ".webmanifest")
+                self.send_bytes(fp.read_bytes(), ctype, compress=compress)
+                return
+            try:
+                super().do_GET()
+            except OSError:
+                pass
+
+    class QuietServer(http.server.ThreadingHTTPServer):
+        def handle_error(self, request, client_address):
+            exc = sys.exc_info()[1]
+            if isinstance(exc, OSError):
+                return
+            super().handle_error(request, client_address)
+
+    srv = QuietServer(("127.0.0.1", 0), IncHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, state, lock, f"http://127.0.0.1:{srv.server_address[1]}/index.html"
+
+
+def stop_inc_server(srv, state):
+    state["release_b"].set()
+    srv.shutdown()
+    srv.server_close()
+
+
+def take_reqs(state, lock):
+    with lock:
+        got = list(state["reqs"])
+        state["reqs"].clear()
+    return got
+
+
+def open_build_a(page, url):
+    page.goto(url)
+    wait_app_ready(page)
+    page.wait_for_function(
+        "navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated'",
+        timeout=20000,
+    )
+    page.wait_for_timeout(300)
+
+
+def run_incremental_checks(browser, site_dir, errors):
+    """Verifies #266 part 1: first visit, changed-only fetches, failed halfway, missing/damaged cache, two tabs, and offline reopen."""
+    out = {}
+    ver_a = "111111110001"
+    ver_b = "222222220002"
+    cache_a = f"lrf-{ver_a}"
+    cache_b = f"lrf-{ver_b}"
+    want_changed = sorted(["/sw.js", f"/js/built.js?v={ver_b}", f"/js/ui.js?v={ver_b}"])
+
+    # 1. First visit + incremental update (1 script + built.js changed) + offline reopen
+    srv, state, lock, url = make_inc_server(site_dir, use_gzip=True)
+    ctx = browser.new_context(viewport={"width": 1480, "height": 900})
+    page = ctx.new_page()
+    case_errs = []
+    page.on("pageerror", lambda e: (case_errs.append(str(e)), errors.append(f"inc_only_changed: {e}")))
+    try:
+        open_build_a(page, url)
+        first_reqs = take_reqs(state, lock)
+        first_sw_fetches = [r for r in first_reqs if f"?v={ver_a}" in r]
+        cache_a_count = page.evaluate(f"caches.open('{cache_a}').then(c => c.keys()).then(k => k.length)")
+        lbl_a = page.evaluate("LRFBuilt.label")
+        tag_a = page.evaluate("window.__lrfBuildTag")
+        state["build"] = "B"
+        page.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update())")
+        page.wait_for_function(
+            "document.getElementById('buildChip') && document.getElementById('buildChip').dataset.newer === '1'"
+            " && navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated'",
+            timeout=20000,
+        )
+        page.wait_for_timeout(300)
+        update_reqs = sorted(take_reqs(state, lock))
+        caches_after = page.evaluate("caches.keys()")
+        cache_b_count = page.evaluate(f"caches.open('{cache_b}').then(c => c.keys()).then(k => k.length)")
+        ctx.set_offline(True)
+        page.reload()
+        wait_app_ready(page)
+        lbl_b = page.evaluate("LRFBuilt.label")
+        tag_b = page.evaluate("window.__lrfBuildTag")
+        fonts_b = page.evaluate("Promise.all([...document.fonts].map(f => f.load())).then(fs => fs.filter(f => f.status === 'loaded').length)")
+        out["only_changed"] = {
+            "firstSwFetches": len(first_sw_fetches),
+            "filesCount": state["files_count"],
+            "cacheACount": cache_a_count,
+            "lblA": lbl_a,
+            "tagA": tag_a,
+            "updateReqs": update_reqs,
+            "cachesAfter": caches_after,
+            "cacheBCount": cache_b_count,
+            "lblB": lbl_b,
+            "tagB": tag_b,
+            "fontsB": fonts_b,
+            "errors": case_errs,
+            "first_ok": (
+                len(first_sw_fetches) == state["files_count"]
+                and cache_a_count == state["files_count"]
+                and lbl_a == "0.911"
+                and tag_a == "A"
+            ),
+            "ok": (
+                update_reqs == want_changed
+                and caches_after == [cache_b]
+                and cache_b_count == state["files_count"]
+                and lbl_b == "0.912"
+                and tag_b == "B"
+                and fonts_b >= 3
+                and not case_errs
+            ),
+        }
+    except Exception as exc:
+        out["only_changed"] = {"error": str(exc), "first_ok": False, "ok": False}
+    finally:
+        ctx.close()
+        stop_inc_server(srv, state)
+
+    # 2. Failed download half way: old cache intact, partial cache deleted, opens old build offline, recovers on retry
+    srv, state, lock, url = make_inc_server(site_dir, use_gzip=True)
+    ctx = browser.new_context(viewport={"width": 1480, "height": 900})
+    page = ctx.new_page()
+    case_errs = []
+    page.on("pageerror", lambda e: (case_errs.append(str(e)), errors.append(f"inc_failed_halfway: {e}")))
+    try:
+        open_build_a(page, url)
+        take_reqs(state, lock)
+        state["build"] = "B"
+        state["fail_b_built"] = True
+        fail_state = page.evaluate(
+            """async () => {
+              const reg = await navigator.serviceWorker.getRegistration();
+              return await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error('timeout waiting for failed install')), 15000);
+                const watch = w => {
+                  if (!w) return;
+                  const onState = () => {
+                    if (w.state === 'redundant' || w.state === 'activated') {
+                      clearTimeout(timer);
+                      resolve(w.state);
+                    }
+                  };
+                  w.addEventListener('statechange', onState);
+                  onState();
+                };
+                reg.addEventListener('updatefound', () => watch(reg.installing), { once: true });
+                reg.update().catch(err => { clearTimeout(timer); reject(err); });
+              });
+            }"""
+        )
+        page.wait_for_timeout(300)
+        caches_after_fail = page.evaluate("caches.keys()")
+        cache_a_after_fail = page.evaluate(f"caches.open('{cache_a}').then(c => c.keys()).then(k => k.length)")
+        newer_after_fail = page.evaluate("!!(document.getElementById('buildChip') && document.getElementById('buildChip').dataset.newer)")
+        ctx.set_offline(True)
+        page.reload()
+        wait_app_ready(page)
+        offline_lbl_a = page.evaluate("LRFBuilt.label")
+        offline_tag_a = page.evaluate("window.__lrfBuildTag")
+        # Back online and server healthy -> retry succeeds incrementally and opens B offline
+        ctx.set_offline(False)
+        state["fail_b_built"] = False
+        take_reqs(state, lock)
+        page.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update())")
+        page.wait_for_function(
+            "document.getElementById('buildChip') && document.getElementById('buildChip').dataset.newer === '1'"
+            " && navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated'",
+            timeout=20000,
+        )
+        page.wait_for_timeout(300)
+        retry_reqs = sorted(take_reqs(state, lock))
+        ctx.set_offline(True)
+        page.reload()
+        wait_app_ready(page)
+        recovered_lbl = page.evaluate("LRFBuilt.label")
+        recovered_tag = page.evaluate("window.__lrfBuildTag")
+        out["failed_halfway"] = {
+            "failState": fail_state,
+            "cachesAfterFail": caches_after_fail,
+            "cacheAAfterFail": cache_a_after_fail,
+            "newerAfterFail": newer_after_fail,
+            "offlineLblA": offline_lbl_a,
+            "offlineTagA": offline_tag_a,
+            "retryReqs": retry_reqs,
+            "recoveredLbl": recovered_lbl,
+            "recoveredTag": recovered_tag,
+            "errors": case_errs,
+            "ok": (
+                fail_state == "redundant"
+                and caches_after_fail == [cache_a]
+                and cache_a_after_fail == state["files_count"]
+                and not newer_after_fail
+                and offline_lbl_a == "0.911"
+                and offline_tag_a == "A"
+                and retry_reqs == want_changed
+                and recovered_lbl == "0.912"
+                and recovered_tag == "B"
+                and not case_errs
+            ),
+        }
+    except Exception as exc:
+        out["failed_halfway"] = {"error": str(exc), "ok": False}
+    finally:
+        ctx.close()
+        stop_inc_server(srv, state)
+
+    # 3. Missing or damaged cached file: missing, corrupt bytes and non-200 entries are re-fetched; healthy files reused
+    srv, state, lock, url = make_inc_server(site_dir, use_gzip=True)
+    ctx = browser.new_context(viewport={"width": 1480, "height": 900})
+    page = ctx.new_page()
+    case_errs = []
+    page.on("pageerror", lambda e: (case_errs.append(str(e)), errors.append(f"inc_damaged: {e}")))
+    try:
+        open_build_a(page, url)
+        page.evaluate(
+            f"""async () => {{
+              const c = await caches.open('{cache_a}');
+              await c.delete(new Request('js/find.js'));
+              await c.put(new Request('js/guide.js'), new Response('/* damaged */', {{
+                status: 200,
+                headers: {{ 'Content-Type': 'application/javascript; charset=utf-8' }}
+              }}));
+              const rails = await c.match(new Request('js/rails.js'));
+              const railsBuf = await rails.arrayBuffer();
+              await c.put(new Request('js/rails.js'), new Response(railsBuf, {{
+                status: 500,
+                headers: {{ 'Content-Type': 'application/javascript; charset=utf-8' }}
+              }}));
+            }}"""
+        )
+        take_reqs(state, lock)
+        state["build"] = "B"
+        page.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update())")
+        page.wait_for_function(
+            "document.getElementById('buildChip') && document.getElementById('buildChip').dataset.newer === '1'"
+            " && navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated'",
+            timeout=20000,
+        )
+        page.wait_for_timeout(300)
+        dmg_reqs = sorted(take_reqs(state, lock))
+        want_dmg = sorted([
+            "/sw.js",
+            f"/js/built.js?v={ver_b}",
+            f"/js/find.js?v={ver_b}",
+            f"/js/guide.js?v={ver_b}",
+            f"/js/rails.js?v={ver_b}",
+            f"/js/ui.js?v={ver_b}",
+        ])
+        ctx.set_offline(True)
+        page.reload()
+        wait_app_ready(page)
+        repaired = page.evaluate(
+            "({ label: LRFBuilt.label, tag: window.__lrfBuildTag, find: typeof window.LRFFind === 'object', guide: typeof window.LRFGuide === 'object', rails: typeof window.LRFRails === 'object' })"
+        )
+        out["missing_or_damaged"] = {
+            "dmgReqs": dmg_reqs,
+            "repaired": repaired,
+            "errors": case_errs,
+            "ok": (
+                dmg_reqs == want_dmg
+                and repaired.get("label") == "0.912"
+                and repaired.get("tag") == "B"
+                and repaired.get("find") is True
+                and repaired.get("guide") is True
+                and repaired.get("rails") is True
+                and not case_errs
+            ),
+        }
+    except Exception as exc:
+        out["missing_or_damaged"] = {"error": str(exc), "ok": False}
+    finally:
+        ctx.close()
+        stop_inc_server(srv, state)
+
+    # 4. Two tabs open on the old build: mid-install reload gets pure A; post-install both tabs stay alive; offline reload opens B
+    srv, state, lock, url = make_inc_server(site_dir, use_gzip=True)
+    ctx = browser.new_context(viewport={"width": 1480, "height": 900})
+    tab1 = ctx.new_page()
+    tab2 = ctx.new_page()
+    case_errs = []
+    tab1.on("pageerror", lambda e: (case_errs.append(f"t1: {e}"), errors.append(f"inc_two_tabs_t1: {e}")))
+    tab2.on("pageerror", lambda e: (case_errs.append(f"t2: {e}"), errors.append(f"inc_two_tabs_t2: {e}")))
+    try:
+        open_build_a(tab1, url)
+        open_build_a(tab2, url)
+        take_reqs(state, lock)
+        state["build"] = "B"
+        state["hold_b_built"] = True
+        tab1.evaluate("void navigator.serviceWorker.getRegistration().then(r => r.update())")
+        mid_arrived = state["b_built_arrived"].wait(timeout=10)
+        cache_a_mid = tab2.evaluate(f"caches.open('{cache_a}').then(c => c.keys()).then(k => k.length)")
+        tab2.reload()
+        wait_app_ready(tab2)
+        mid_t2 = tab2.evaluate("({ label: LRFBuilt.label, tag: window.__lrfBuildTag })")
+        state["release_b"].set()
+        for tab in (tab1, tab2):
+            tab.wait_for_function(
+                "document.getElementById('buildChip') && document.getElementById('buildChip').dataset.newer === '1'"
+                " && navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated'",
+                timeout=20000,
+            )
+        tab1.wait_for_timeout(300)
+        before_reload_t1 = tab1.evaluate("({ label: LRFBuilt.label, tag: window.__lrfBuildTag })")
+        before_reload_t2 = tab2.evaluate("({ label: LRFBuilt.label, tag: window.__lrfBuildTag })")
+        tab1.reload()
+        wait_app_ready(tab1)
+        after_t1 = tab1.evaluate("({ label: LRFBuilt.label, tag: window.__lrfBuildTag })")
+        still_t2 = tab2.evaluate("({ label: LRFBuilt.label, tag: window.__lrfBuildTag })")
+        ctx.set_offline(True)
+        tab2.reload()
+        wait_app_ready(tab2)
+        offline_t2 = tab2.evaluate("({ label: LRFBuilt.label, tag: window.__lrfBuildTag })")
+        out["two_tabs"] = {
+            "midArrived": mid_arrived,
+            "cacheAMid": cache_a_mid,
+            "midT2": mid_t2,
+            "beforeReloadT1": before_reload_t1,
+            "beforeReloadT2": before_reload_t2,
+            "afterT1": after_t1,
+            "stillT2": still_t2,
+            "offlineT2": offline_t2,
+            "errors": case_errs,
+            "ok": (
+                mid_arrived is True
+                and cache_a_mid == state["files_count"]
+                and mid_t2 == {"label": "0.911", "tag": "A"}
+                and before_reload_t1 == {"label": "0.911", "tag": "A"}
+                and before_reload_t2 == {"label": "0.911", "tag": "A"}
+                and after_t1 == {"label": "0.912", "tag": "B"}
+                and still_t2 == {"label": "0.911", "tag": "A"}
+                and offline_t2 == {"label": "0.912", "tag": "B"}
+                and not case_errs
+            ),
+        }
+    except Exception as exc:
+        out["two_tabs"] = {"error": str(exc), "ok": False}
+    finally:
+        ctx.close()
+        stop_inc_server(srv, state)
+
+    return out
+
+
+def incremental_summary(res):
+    return {
+        "first visit caches every file of the build": bool(res.get("only_changed", {}).get("first_ok")),
+        "update fetches only changed scripts and opens offline": bool(res.get("only_changed", {}).get("ok")),
+        "failed download half way keeps old offline build intact": bool(res.get("failed_halfway", {}).get("ok")),
+        "missing or damaged cached file is fetched fresh": bool(res.get("missing_or_damaged", {}).get("ok")),
+        "two tabs open on old build stay intact through update and offline reload": bool(res.get("two_tabs", {}).get("ok")),
+    }
+
+
 def run_faults(site_dir):
-    """Deliberate faults proving each reload-update check catches the fault it guards against."""
+    """Deliberate faults proving each reload-update and incremental-cache check catches the fault it guards against."""
     faults = [
         (
+            "reload",
             "toast Reload skips update check",
             "js/pwa.js",
             "{ label: 'Reload', run: reloadNewest }",
@@ -379,6 +842,7 @@ def run_faults(site_dir):
             "toast Reload on A-B-C opens C",
         ),
         (
+            "reload",
             "What changed Reload skips update check",
             "js/changes.js",
             "onclick: reloadNow",
@@ -386,6 +850,7 @@ def run_faults(site_dir):
             "What changed Reload on A-B-C opens C",
         ),
         (
+            "reload",
             "pressing Reload twice runs update twice",
             "js/pwa.js",
             "    if (reloading) return;\n    reloading = true;",
@@ -393,6 +858,7 @@ def run_faults(site_dir):
             "pressing Reload twice runs one update and one reload",
         ),
         (
+            "reload",
             "What changed Reload stays enabled after press",
             "js/changes.js",
             "    if (ev && ev.currentTarget) ev.currentTarget.disabled = true;",
@@ -400,6 +866,7 @@ def run_faults(site_dir):
             "pressing Reload twice runs one update and one reload",
         ),
         (
+            "reload",
             "offline Reload still asks for an update",
             "js/pwa.js",
             "    if (navigator.onLine === false) {",
@@ -407,6 +874,7 @@ def run_faults(site_dir):
             "offline Reload opens cached copy at once",
         ),
         (
+            "reload",
             "background controllerchange reloads unasked (loop guard dropped)",
             "js/pwa.js",
             "    if (reloading) {",
@@ -414,11 +882,36 @@ def run_faults(site_dir):
             "toast Reload on A-B-C opens C",
         ),
         (
+            "reload",
             "hung update has no wait cap",
             "js/pwa.js",
             "    reloadTimer = setTimeout(finishReload, WAIT_MS);",
             "    /* wait cap dropped */",
             "hung update still reloads within cap",
+        ),
+        (
+            "incremental",
+            "incremental update re-fetches every file",
+            "sw.js",
+            "  if (!oldCaches.length || !hash || !self.crypto || !self.crypto.subtle) return null;",
+            "  return null;",
+            "update fetches only changed scripts and opens offline",
+        ),
+        (
+            "incremental",
+            "damaged cached file copied without checking hash",
+            "sw.js",
+            "      if (await digest(buf) === hash) return copy;",
+            "      if (buf) return copy;",
+            "missing or damaged cached file is fetched fresh",
+        ),
+        (
+            "incremental",
+            "failed install leaves half-built cache behind",
+            "sw.js",
+            "    await caches.delete(CACHE).catch(() => {});",
+            "    /* cleanup dropped */",
+            "failed download half way keeps old offline build intact",
         ),
     ]
     caught, missed, broken = [], [], []
@@ -426,12 +919,15 @@ def run_faults(site_dir):
         browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
         try:
             base_errors = []
-            base = reload_summary(run_reload_checks(browser, site_dir, base_errors))
+            base = {
+                **reload_summary(run_reload_checks(browser, site_dir, base_errors)),
+                **incremental_summary(run_incremental_checks(browser, site_dir, base_errors)),
+            }
             base_bad = [k for k, v in base.items() if not v]
             if base_bad or base_errors:
-                print(json.dumps({"faults": len(faults), "caught": 0, "missed": [f[0] for f in faults], "broken": [f"unfaulted failed: {base_bad} {base_errors}"]}))
+                print(json.dumps({"faults": len(faults), "caught": 0, "missed": [f[1] for f in faults], "broken": [f"unfaulted failed: {base_bad} {base_errors}"]}))
                 sys.exit(1)
-            for name, rel, was, new, must_fail in faults:
+            for suite, name, rel, was, new, must_fail in faults:
                 with tempfile.TemporaryDirectory(prefix="lrf-site-fault-") as td:
                     copy = Path(td) / "site"
                     shutil.copytree(
@@ -447,7 +943,10 @@ def run_faults(site_dir):
                         continue
                     target.write_text(text.replace(was, new, 1), encoding="utf-8")
                     f_errors = []
-                    res = reload_summary(run_reload_checks(browser, copy, f_errors))
+                    if suite == "reload":
+                        res = reload_summary(run_reload_checks(browser, copy, f_errors))
+                    else:
+                        res = incremental_summary(run_incremental_checks(browser, copy, f_errors))
                     if not res.get(must_fail):
                         caught.append(name)
                         print(f"caught {name} :: {must_fail}", flush=True)
@@ -520,6 +1019,7 @@ with sync_playwright() as pw:
         page.screenshot(path=sys.argv[3])
     context.close()
     out["reload"] = run_reload_checks(browser, site, errors)
+    out["incremental"] = run_incremental_checks(browser, site, errors)
     browser.close()
 server.shutdown()
 out["errors"] = errors
@@ -528,6 +1028,7 @@ summary = {
     "no-plan strip at first sight": out["first"].get("strip"),
     "gone once a plan is loaded": out["imported"].get("stripGone"),
     **reload_summary(out["reload"]),
+    **incremental_summary(out["incremental"]),
     "errors": len(errors),
 }
 print(json.dumps(summary))

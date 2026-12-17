@@ -30,9 +30,10 @@
     <button type="button" data-view-btn="sow" data-hook="view-tab" aria-pressed="false" title="The week’s work, nursery and field, ticked as it is done">Tasks</button>
     <button type="button" data-view-btn="trays" data-hook="view-tab" aria-pressed="false" title="The week’s nursery jobs, trays and benches; live trays, supplies and the benches’ set-up">Nursery</button>
     <button type="button" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="Fertility and irrigation records by garden">Water</button>
+    <button type="button" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
     <button type="button" data-view-btn="seeds" data-hook="view-tab" aria-pressed="false" title="Varieties, seed stock and orders">Seeds</button>
     <i class="views-sep" aria-hidden="true"></i>
-    <button type="button" data-view-btn="assume" data-hook="view-tab" aria-pressed="false" title="The figures the plan rests on, crop by crop">Assumptions</button>
+    <button type="button" data-view-btn="assume" data-hook="view-tab" aria-pressed="false" title="Every figure a crop rests on: price, days, yield, nursery and bed">Crop data</button>
   </nav>
   <div class="top-actions">
     <button type="button" class="icon-btn find-btn" id="findBtn" aria-label="Find" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" title="Find  Ctrl K" data-hook="find-open"></button>
@@ -163,51 +164,10 @@
     <div class="view view-trays" id="traysView"><div class="as-wrap tr-wrap" id="trWrap"></div></div>
 
     <div class="view view-water" id="waterView"><div class="as-wrap" id="wfWrap"></div></div>
+    <div class="view view-climate" id="climateView"></div>
     <div class="view view-assume" id="assumeView">
-      <div class="as-wrap">
-        <header class="as-head">
-          <p class="eyebrow">One list the whole plan rests on</p>
-          <h2 id="asTitle">Days to first harvest</h2>
-          <p id="asLead">Days to harvest for each crop in each place it grows. Each row says what its days are counted from. Each number is used as it stands, whatever the month or the house. Grey is the default: type over it to make it yours. A variety with its own figure keeps it; a planting with no variety uses the crop’s row.</p>
-          <button type="button" class="link as-loose" id="asLoose" data-hook="loose-link" aria-haspopup="true" aria-expanded="false" title="What can wait, when you have a minute. Loose ends is in the header only while something needs you." hidden></button>
-          <p class="frame-figs" id="asCount"></p>
-          <p class="frame-figs sn-figs" id="snFigs" data-hook="start-figs" hidden></p>
-        </header>
-        <div class="seg as-mode" role="group" aria-label="Which half of the list">
-          <button type="button" data-as-mode="start" aria-pressed="false">Starting and nursery</button>
-          <button type="button" data-as-mode="days" aria-pressed="true">Days to harvest</button>
-          <button type="button" id="wfAssumptions" data-hook="wf-assumptions" hidden>Products and recipes</button>
-          <button type="button" data-as-mode="harvest" aria-pressed="false">Yield and price</button>
-        </div>
-        <div class="as-planwide" id="ahPlanWide" hidden>
-          <span class="as-pw-label">Plan-wide</span>
-          <label class="fld as-overplant" id="ahWeeklyOverplanting" hidden>
-            <span>Weekly overplanting (%)</span>
-            <input type="number" id="ahWeeklyOverplantingPct" min="0" max="1000" step="any" placeholder="0" data-hook="weekly-overplanting">
-          </label>
-          <label class="ah-check as-house" id="ahHouseFarm" title="On: part of a crop can be kept for personal use, not counted as sold. Off: everything packed is sold. What either does is shown first." hidden><input type="checkbox" id="ahHouseOn"><span>Part of some crops is for personal use</span></label>
-        </div>
-        <details class="as-places" id="asPlaces"><summary id="asPlacesSum">Where things grow</summary><div class="as-places-body" id="asPlacesBody"></div></details>
-        <div class="as-tools">
-          <div class="seg as-way" id="ahWay" role="group" aria-label="How yield and price are shown" hidden>
-            <button type="button" data-ah-way="card" aria-pressed="true" title="One crop at a time, with a box for each figure and what the box means written beside it">One crop at a time</button>
-            <button type="button" data-ah-way="list" aria-pressed="false" title="Every crop on one page: the same figures, as a list">All on one page</button>
-          </div>
-          <div class="seg" role="group" aria-label="Which crops to list">
-            <button type="button" data-as-scope="mine" aria-pressed="true">My crops <small></small></button>
-            <button type="button" data-as-scope="all" aria-pressed="false">All crops <small></small></button>
-          </div>
-          <input type="search" id="asSearch" placeholder="Search crops and varieties" aria-label="Search crops and varieties" autocomplete="off">
-          <p class="as-key" id="asKey"><i class="k-default"></i>unchecked default <i class="k-guide"></i>checked against a guide <i class="k-own"></i>variety’s own <i class="k-mine"></i>yours</p>
-        </div>
-        <div class="yc" id="ycHost" hidden></div>
-        <div class="yc sn" id="snHost" hidden></div>
-        <table class="as ah" id="ahTable" hidden><thead id="ahHead"></thead><tbody id="ahBody"></tbody></table>
-        <table class="as" id="asTable">
-          <thead><tr><th>Crop</th><th class="as-th-start" title="What the row’s days count from: Transplanting, Seeding in trays or Direct Seeding. “?” says what each means.">Days counted from</th><th class="as-th-shared" title="Shared days to harvest across growing places. Type here to set the crop everywhere it has no place figure of its own.">Everywhere</th><th class="as-th-places" title="Shown only where a place differs from Everywhere, or where the crop is grown there. Press + Place to set another.">By place</th><th title="Days in the nursery plus days in the bed: seed to first harvest, where the crop mostly grows.">From seed</th><th>Plantings</th></tr></thead>
-          <tbody id="asBody"></tbody>
-        </table>
-      </div>
+      <div class="cd" id="cdWrap"><section class="cd-plate cd-list" id="cdList" aria-label="Crops"></section><section class="cd-plate cd-sheet" id="cdSheet" aria-label="The crop picked" hidden></section></div>
+      <div id="cdKeep" hidden><button type="button" class="link" id="asLoose" data-hook="loose-link" aria-haspopup="true" aria-expanded="false" title="What can wait, on every page" hidden></button></div>
     </div>
 
     <div class="view view-seeds" id="seedsView">
@@ -227,7 +187,6 @@
             <div class="seg" role="group" aria-label="What to show">
               <button type="button" data-sd-tab="list" aria-pressed="true">List</button>
               <button type="button" data-sd-tab="gallery" aria-pressed="false">Gallery</button>
-              <button type="button" data-sd-tab="crops" aria-pressed="false">Crops</button>
             </div>
             <div class="sd-filters" id="sdFilters" role="group" aria-label="Which varieties to list"></div>
             <button type="button" class="btn" id="sdOrder" title="What is short today, by supplier, in each supplier’s own sizes">Order sheet…</button>
@@ -313,10 +272,10 @@
 <script src="js/timeline.js"></script>
 <script src="js/panels.js"></script>
 <script src="js/mapedit.js"></script>
-<script src="js/assume.js"></script>
-<script src="js/yieldcard.js"></script>
-<script src="js/startcard.js"></script>
+<script src="js/cropdata.js"></script>
+<script src="js/cropcheck.js"></script>
 <script src="js/things.js"></script>
+<script src="js/cropview.js"></script>
 <script src="js/seeds.js"></script>
 <script src="js/seedcard.js"></script>
 <script src="js/swap.js"></script>
@@ -336,6 +295,7 @@
 <script src="js/built.js"></script>
 <script src="js/changes.js"></script>
 <script src="js/waterfeed.js"></script>
+<script src="js/dosatrons.js"></script>
 <script src="js/advicelog.js"></script>
 <script src="js/sales.js"></script>
 <script src="js/equipment.js"></script>
@@ -345,7 +305,20 @@
 <script src="js/farmcore.js"></script>
 <script src="js/walklog.js"></script>
 <script src="js/farmweek.js"></script>
+<script src="js/service.js"></script>
 <script src="js/waterview.js"></script>
+<script src="js/housesdata.js"></script>
+<script src="js/houses.js"></script>
+<script src="js/climatekit.js"></script>
+<script src="js/climatecharts.js"></script>
+<script src="js/climatescene.js"></script>
+<script src="js/climateweather.js"></script>
+<script src="js/housecontrols.js"></script>
+<script src="js/climatesay.js"></script>
+<script src="js/climateset.js"></script>
+<script src="js/climategear.js"></script>
+<script src="js/climateboard.js"></script>
+<script src="js/climateview.js"></script>
 <script src="js/find.js"></script>
 <script src="js/crewsheet.js"></script>
 <script src="js/invite.js"></script>

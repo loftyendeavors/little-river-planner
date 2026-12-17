@@ -42,15 +42,12 @@ try:
         def shown(selector):
             return page.locator(selector).is_visible()
         def water_parts():
-            # the page's ways in, wherever they stand: its tab, Assumptions' button, its lists on Tasks and on Supplies
+            # the page's ways in, wherever they stand: its tab, its lists on Tasks and on Supplies
             page.evaluate("LRFApp.setView('sow')")
             tasks = page.locator('[data-hook=wf-tasks]').count()
             page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('supplies')")
             supplies = page.locator('#wfSuppliesHeading').count()
-            page.evaluate("LRFApp.setView('assume')")
-            button = shown('[data-hook=wf-assumptions]')
-            page.evaluate("LRFApp.setView('map')")
-            return {'tab': shown('[data-view-btn=water]'), 'assumptions': button, 'tasks': tasks, 'supplies': supplies}
+            return {'tab': shown('[data-view-btn=water]'), 'tasks': tasks, 'supplies': supplies}
         def switch(key, word):
             # the farm's switch (#342): the plan's menu, Features…, the part's row, On or Off, Done
             page.locator('#dataBtn').click()
@@ -60,10 +57,10 @@ try:
         # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
         check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
               shown('[data-view-btn=water]') and page.evaluate("LRFApp.feature('water')") is True
-              and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 9)
+              and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 10)
         switch('water', 'off')
-        check('Switched off in Features, for the farm: no tab, no button on Assumptions, nothing on Tasks or Supplies, and the plan says off',
-              water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
+        check('Switched off in Features, for the farm: no tab, nothing on Tasks or Supplies, and the plan says off',
+              water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
         switch('water', 'on')
         check('Switched on again, it brings the page back', shown('[data-view-btn=water]') and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
         press('Water')
@@ -168,7 +165,7 @@ try:
               and page.evaluate('LRFApp.contentKey()') == key_before)
         press('Done')
         press('Products and recipes')
-        check('Assumptions shows product analysis and the recipe per gallon',
+        check('Products and recipes shows product analysis and the recipe per gallon',
               dialog.get_by_role('row',name='Test feed',exact=False).is_visible() and '0.8 lb Test feed per gallon' in dialog.inner_text())
         press('Done')
         press('Soil tests')
@@ -308,7 +305,7 @@ try:
         check('Switched off, a bed’s panel has no way in to the garden’s records, and the refill that is due is not counted in the work to do',
               (way_on, way_off) == (1, 0) and todo_on - todo_off == 1, [way_on, way_off, todo_on, todo_off])
         check('Switched off, the page and its lists go, and every record stays in the plan',
-              water_parts() == {'tab': False, 'assumptions': False, 'tasks': 0, 'supplies': 0} and page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on
+              water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on
               and page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports).length") >= 4)
         # drip lines are core (#342): a soil bed's tape lines stand on its panel and are changed there with Water and feed off
         lines = page.evaluate("""() => { LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); const e = LRFApp.state.engine, W = LRFWaterFeed, d = LRFApp.state.date;
@@ -324,7 +321,7 @@ try:
         page.evaluate("LRFApp.undo(); LRFApp.select(null)")
         switch('water', 'on')
         check('Switched on again, the page, its button and its lists are back, with every record as it was',
-              page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on and water_parts() == {'tab': True, 'assumptions': True, 'tasks': 1, 'supplies': 1})
+              page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on and water_parts() == {'tab': True, 'tasks': 1, 'supplies': 1})
         # a friend's farm in the sync service (#279, #329): Water and feed is off whatever the plan says, and Features offers only Towers and Crates and containers
         friend = browser.new_page(viewport={'width': 1480, 'height': 900}, timezone_id='UTC')
         friend.add_init_script("localStorage.setItem('lrf-next:sync', JSON.stringify({ url: 'http://127.0.0.1:9/f/meadow', token: 'a made-up token', label: 'A device' }))")
@@ -358,7 +355,7 @@ try:
             page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
             return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect();
                 const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
-                return { fit: tabs.length === 9 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left,
+                return { fit: tabs.length === 10 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left,
                          long: getComputedStyle(document.querySelector('.brand-sub')).fontSize !== '0px' }; }""")
         # the header at its fullest: Loose ends counted and the save line at its longest, as a grower's page stands a moment after it opens
         page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())")
@@ -372,7 +369,7 @@ try:
         # one typeface on screen (DESIGN.md, the look of Dec 11): the other two are declared for the printed sheets and load only there
         check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
-        check('With Water on the row of nine views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
+        check('With Water on the row of ten views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
         # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.99): asserted outright at both
         # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
         check('The brand steps down only where the room asks: in full on a wide window, shorter on a small laptop', fits[1761]['long'] and not fits[1280]['long'], {w: f['long'] for w, f in fits.items()})

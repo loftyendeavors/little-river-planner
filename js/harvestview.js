@@ -2,8 +2,8 @@
  *
  * What the plan is expected to give, by day, week or month: vegetables, microgreen trays and flower
  * stems, a row to a crop, in amounts or in dollars, with each week's total and the season's. The shade
- * of a cell says how much against that crop's own best period; the number is written in it. "Whole
- * season" fits every week of the season to the screen at one press. A list for one stretch can be
+ * of a cell says how much against that crop's own best period; the number is written in it. It opens
+ * on "Whole season", every week of the season fitted to the screen. A list for one stretch can be
  * copied, printed or downloaded to send to a chef.
  *
  * The page stands in the frame (DESIGN.md, rule 1): its title with "?" beside it, one line of figures,
@@ -20,8 +20,9 @@
   let dollarFormat = null;   // made once, at the first figure (as num, js/ui.js): never as the script loads
   const money = n => (dollarFormat || (dollarFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }))).format(Number(n || 0));
   let dirty = true, grain = 'week', group = 'all', query = '', series = 'days';   // series: what there is to sell ('days'), or what is picked ('picked')
-  // measure: amounts, or dollars (what there is to sell, at each crop's own price). fit: the whole season's weeks fitted to the screen.
-  let measure = 'amounts', fit = false;
+  // measure: amounts, or dollars (what there is to sell, at each crop's own price). fit: the whole season's weeks fitted to the screen,
+  // which is how the page opens (his word, Dec 17).
+  let measure = 'amounts', fit = true;
   // the order of the crops under each heading: by revenue for the season, highest first or lowest first, or by name (the forecast's own
   // order). Revenue in Amounts too: pounds, bunches and heads cannot be ranked against each other, revenue can (his word, Nov 20)
   let order = 'name';
@@ -398,13 +399,13 @@
     if (!root.LRFOpenings || !S || !c || part === 'carried' || F.sum(row.days, col.i0, col.i1) > 1e-9 || !S.candidates(eng, false).includes(c)) return false;
     return F.gaps(shownModel(), [row]).some(g => g.i0 <= col.i0 && col.i1 <= g.i1);
   }
-  /** How a planting is picked, in the Assumptions list's own words, as a tag. */
+  /** How a planting is picked, in Crop data's own words, as a tag. */
   const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };
   /**
-   * Does a planting take its harvest window from its crop's line? The card's own rule (js/yieldcard.js): not when it, or its
-   * variety, carries a window of its own, or it has a last day of its own; a tower's harvest is its own.
+   * Does a planting take its harvest window from its crop's line? Not when it, or its variety, carries a window of its own, or it
+   * has a last day of its own (js/cropdata.js).
    */
-  const followsLine = (eng, p) => (root.LRFYieldCard && root.LRFYieldCard.follows ? root.LRFYieldCard.follows(eng, p) : true);
+  const followsLine = root.LRFCropData.follows;
   /**
    * Where a figure comes from: the plantings picked in that stretch, one row each, with how each is picked as tags. A figure in
    * dollars comes only from the plantings that earn it: one for personal use, or with no price, is not among them.
@@ -430,7 +431,7 @@
     const tag = (kind, text, title) => h('span.fc-tag', { dataset: { hook: 'fc-tag', tag: kind }, title: title || null }, text);
     const tags = x => {
       const bed = eng.bedOf(x.p.bedId), own = bed && !eng.isRack(bed) && !followsLine(eng, x.p);
-      return [tag('pattern', PATTERN[x.pattern] || PATTERN.spread, 'How it is picked: its crop’s line under Assumptions, Yield and price'),
+      return [tag('pattern', PATTERN[x.pattern] || PATTERN.spread, 'How it is picked: set for its crop on Crop data'),
         own ? tag('own', 'Own window', 'This planting, or its variety, has a harvest window or a last day of its own: the crop’s choice of window does not move it') : null,
         x.keep ? tag('keeps', `Keeps ${num(x.keep, 1)} wk`) : null, x.personal ? tag('personal', 'Personal use') : null,
         // E2c part 2: picked before its crop's days to harvest, and a young stand's share
@@ -493,7 +494,7 @@
   /** A crop whose price is the library's and has not been looked at for the plan's year. */
   function priceUnconfirmed(eng, cropId, year) {
     const hc = eng.harvestFor(cropId);
-    return !!hc && hc.looked !== year && !(hc.price && hc.price.mine != null);
+    return !!hc && !root.LRFCropData.priceConfirmed(hc, year);
   }
   /** Under the figures: how much of the revenue stands on library prices nobody has looked at, and the way to look. The total counts it as ever. */
   function unconfirmedNote(m) {
@@ -502,7 +503,7 @@
     if (!ids.length) return null;
     return h('div.hv-note', { dataset: { hook: 'fc-unconfirmed' }, title: `The price of ${ids.length === 1 ? 'this crop is' : 'these crops are'} the library's and ${ids.length === 1 ? 'has' : 'have'} not been looked at for ${m.year}. The total above counts ${ids.length === 1 ? 'it' : 'them'} as it always did.` },
       `${money(worth)} of this is at ${num(ids.length)} unconfirmed price${ids.length === 1 ? '' : 's'}. `,
-      h('button.link', { type: 'button', dataset: { hook: 'fc-to-prices' }, onclick: () => { App.setView('assume'); root.LRFAssume.setMode('harvest', 'list', ids[0]); } }, 'Check them under Assumptions'));
+      h('button.link', { type: 'button', dataset: { hook: 'fc-to-prices' }, onclick: () => root.LRFCropView.ask() }, 'Confirm them on Crop data'));
   }
   function figures(m, noYield) {
     // the harvest season starts with the year's own harvest: stock carried in from the year before is sold in the year, not picked in it
@@ -544,9 +545,9 @@
       stems ? fig('stems-season', '', num(stems), 'flower stems') : null,
       // a planting the forecast can say nothing for: amber, a dot and a word (DESIGN.md, colour), where it is mended named in its title
       noYield.length ? fig('no-yield', '', `${num(noYield.length)} planting${noYield.length === 1 ? '' : 's'}`, 'with no yield set',
-        { cls: 'short', title: `Nothing is forecast for ${noYield.length === 1 ? 'it' : 'them'} until the crop has a yield, under Assumptions, Yield and price: ${[...new Set(noYield.map(u => u.r.c.name))].slice(0, 6).join(', ')}` }) : null,
+        { cls: 'short', title: `Nothing is forecast for ${noYield.length === 1 ? 'it' : 'them'} until the crop has a yield, on Crop data: ${[...new Set(noYield.map(u => u.r.c.name))].slice(0, 6).join(', ')}` }) : null,
       noPrice.length ? fig('no-price', '', `${num(noPrice.length)} crop${noPrice.length === 1 ? '' : 's'}`, 'with no price set',
-        { cls: 'short', title: `${noPrice.length === 1 ? 'It is' : 'They are'} forecast and add${noPrice.length === 1 ? 's' : ''} nothing to revenue until ${noPrice.length === 1 ? 'it has' : 'they have'} a price, under Assumptions, Yield and price: ${[...new Set(noPrice.map(r => r.name))].slice(0, 6).join(', ')}` }) : null);
+        { cls: 'short', title: `${noPrice.length === 1 ? 'It is' : 'They are'} forecast and add${noPrice.length === 1 ? 's' : ''} nothing to revenue until ${noPrice.length === 1 ? 'it has' : 'they have'} a price, on Crop data: ${[...new Set(noPrice.map(r => r.name))].slice(0, 6).join(', ')}` }) : null);
   }
   function columns(m) {
     const s = F.season(m), i = todayIndex(m);
@@ -638,7 +639,7 @@
       h('p', b('When it lands'), ' follows each crop’s harvest pattern:', h('br'), 'Gradually: a week’s picking, every week of its harvest window.', h('br'), 'Clear: all of it on the day it is ready.', h('br'), 'On demand: spread evenly over its harvest window.'),
       h('p', 'Each crop is in the unit it is sold in. A live tray counts whole on the Monday it is due.'),
       h('p', b('Know this.'), ' Days to harvest are the same in every month, so an early or late planting is forecast as if it were midsummer. Read the ends of the season as optimistic.'),
-      h('p', 'Change a figure under Assumptions › Yield and price. Click a figure to see its plantings.'),
+      h('p', 'Change a figure on Crop data. Click a figure to see its plantings.'),
       marked ? h('p.hv-note', { id: 'hvOwnNote' }, `${num(marked)} planting${marked === 1 ? ' is' : 's are'} marked for personal use. ${marked === 1 ? 'It is' : 'They are'} picked and counted like any other, ${m.use === 'commercial' ? 'and left out of this page while it shows Commercial' : m.use === 'personal' ? 'and this page shows only those' : 'so the quantities here include them'}; revenue, and “A list to send…”, count only what is grown to sell.`) : null);
   }
   /** What "?" shows: the words kept unseen in the page, as they stand when it is opened. */

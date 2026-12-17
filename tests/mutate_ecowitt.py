@@ -11,6 +11,7 @@ words = sys.argv[4:]
 W = 'worker/lrf-ecowitt-collector.js'
 
 FAULTS = [
+  ('asked in a way Cloudflare refuses, so no probe is ever read', "redirect: 'manual', signal", "redirect: 'error', signal"),
   ('unauthenticated read is allowed', "if (!left) return json(401, { error: 'signin' }, origin);", "if (false) return json(401, { error: 'signin' }, origin);"),
   ('expired owner token is accepted', "if (!m || +m[2] <= nowSec) return 0;", "if (!m) return 0;"),
   ('friend v2 token is accepted', r"const m = /^Bearer (v1)\.(\d{9,12})\.([A-Za-z0-9_-]{20,90})$/.exec(raw);", r"const m = /^Bearer (v1|v2\.[a-z0-9-]+)\.(\d{9,12})\.([A-Za-z0-9_-]{20,90})$/.exec(raw);"),
