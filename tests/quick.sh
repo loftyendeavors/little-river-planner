@@ -44,6 +44,8 @@ node $T/waiting_test.cjs $APP $PLAN | named "waiting, backup"
 node $T/waiting_test.cjs $APP $SHIP | named "waiting, compact"
 node $T/stepF_test.cjs $APP $PLAN $OLD | named "stepF, backup"
 node $T/stepF_test.cjs $APP $SHIP $OLD | named "stepF, compact"
+node $T/why_test.cjs $APP $PLAN | named "why this number, backup"   # #639: Forecast figure chains match engine and Forecast; Check first sorts by dollars without double-counting
+node $T/why_test.cjs $APP $SHIP | named "why this number, compact"
 node $T/look_a_test.cjs $APP $PLAN | named "look-a, backup"
 node $T/look_a_test.cjs $APP $SHIP | named "look-a, compact"
 node $T/things_test.cjs $APP $PLAN $OLD | named "things, backup"
