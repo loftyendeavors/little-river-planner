@@ -28,6 +28,16 @@
   "services": [{ "binding": "HOUSES", "service": "houses-headgrower", "entrypoint": "PlannerReads" }],
   // each minute: the runs the irrigation controllers make by their own schedule
   "triggers": { "crons": ["* * * * *"] },
+  // every watering kept season after season in D1 (#601 step 1)
+  // BEFORE MERGE: create D1 database `lrf-history`, replace PLACEHOLDER_LRF_HISTORY_DATABASE_ID with its real id, and apply worker/migrations/
+  "d1_databases": [
+    {
+      "binding": "HISTORY",
+      "database_name": "lrf-history",
+      "database_id": "PLACEHOLDER_LRF_HISTORY_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
   // traces stay off: a trace records the whole address of each call, and Hydrawise takes its key in the address
   "observability": {
     "enabled": true,
