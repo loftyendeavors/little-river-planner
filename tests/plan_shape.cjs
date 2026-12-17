@@ -341,13 +341,23 @@
     'lrfNext.waterFeed.dosatrons.*': 'object whole',
     'lrfNext.waterFeed.dosatrons.*.id': 'text',
     'lrfNext.waterFeed.dosatrons.*.name': 'text',
-    'lrfNext.waterFeed.dosatrons.*.gardenId': 'text',
     'lrfNext.waterFeed.dosatrons.*.ratio': 'number',
     'lrfNext.waterFeed.dosatrons.*.tanks': 'map',
     'lrfNext.waterFeed.dosatrons.*.tanks.*': 'object',
-    'lrfNext.waterFeed.dosatrons.*.tanks.*.name': 'text',
     'lrfNext.waterFeed.dosatrons.*.tanks.*.gallons': 'number',
-    'lrfNext.waterFeed.dosatrons.*.tanks.*.recipeId': 'text',
+    'lrfNext.waterFeed.dosatrons.*.formula': 'text',       // a pair's second tank, by its key in js/dosatrons.js; '' not said
+    'lrfNext.waterFeed.dosatrons.*.productId': 'text',     // a single tank's fertilizer; '' not said
+    'lrfNext.waterFeed.dosatrons.*.ppm': 'null|number',
+    'lrfNext.waterFeed.dosatrons.*.ec': 'null|number',
+    'lrfNext.waterFeed.dosatrons.*.also': 'text',
+    'lrfNext.waterFeed.dosatrons.*.water': 'text',         // 'town', 'well', '' not said
+    'lrfNext.waterFeed.dosatrons.*.ph': 'null|object',
+    'lrfNext.waterFeed.dosatrons.*.ph.way': 'text',        // 'down' or 'up'
+    'lrfNext.waterFeed.dosatrons.*.ph.ratio': 'number',
+    'lrfNext.waterFeed.dosatrons.*.ph.gallons': 'number',
+    'lrfNext.waterFeed.waters': 'map',
+    'lrfNext.waterFeed.waters.*': 'object whole',
+    'lrfNext.waterFeed.waters.*.alkalinity': 'null|number',
     'lrfNext.waterFeed.fedBy': 'map',
     'lrfNext.waterFeed.fedBy.*': 'text',
     // H0: drip tape, regulators and injectors the grower typed in ("Other…"), the farm's standard of each, and each garden's choice
@@ -554,6 +564,7 @@
     'lrfNext.waterFeed.reports.*.entered': 'text',
     'lrfNext.waterFeed.reports.*.gallons': 'null|number',
     'lrfNext.waterFeed.reports.*.remainder': 'null|number',
+    'lrfNext.waterFeed.reports.*.ratio': 'number',         // the scale a Dosatron's refill was mixed for
     'lrfNext.waterFeed.reports.*.reminder': 'bool',
     'lrfNext.waterFeed.reports.*.items': 'map',
     'lrfNext.waterFeed.reports.*.items.*': 'object',

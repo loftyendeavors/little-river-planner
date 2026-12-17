@@ -88,7 +88,8 @@
   /** Taken whole from one side, never half from each. */
   const WHOLE = new Set(['beds[].px', 'beds[].potLayout', 'gardens[].bedOrder', 'gardens[].measuredSize', 'gardens[].liquidFeedProfile',
     'lrfNext.waterFeed.constantFeed.*', 'lrfNext.waterFeed.targets.*', 'lrfNext.waterFeed.products.*', 'lrfNext.waterFeed.recipes.*', 'lrfNext.waterFeed.tanks.*', 'lrfNext.waterFeed.zones.*',
-    'lrfNext.waterFeed.dosatrons.*',   // #416: a Dosatron's ratio and the weights mixed for it are one decision (js/dosatrons.js)
+    'lrfNext.waterFeed.dosatrons.*',   // #416: a Dosatron's scale and what is mixed for it are one decision (js/dosatrons.js)
+    'lrfNext.waterFeed.waters.*',
     'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
     'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.probePlacements.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     // #317: the season's record of advice, one week of one house joined key by key; each day's advice, run, verdict and link taken whole (js/advicelog.js)
