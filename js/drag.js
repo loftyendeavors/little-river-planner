@@ -21,10 +21,12 @@
 
   function watch(e, spec) {
     if (e.pointerType === 'touch' || e.button !== 0) return;
-    pending = { spec, x: e.clientX, y: e.clientY, alt: e.altKey };
+    pending = { spec, x: e.clientX, y: e.clientY };
     root.addEventListener('pointermove', onMove);
     root.addEventListener('pointerup', onUp);
     root.addEventListener('pointercancel', cancel);
+    root.addEventListener('keydown', onKey);
+    root.addEventListener('keyup', onKey);
   }
   const payloadNow = () => drag.base.plantingId ? { ...drag.base, copy: drag.copy || undefined } : drag.base;
   /** A moved planting keeps its date on the map; a library crop goes in on the planning date. */
@@ -50,38 +52,61 @@
     drag.states = new Map();
     for (const { bed, res } of survey(payloadNow(), dateFor({}))) drag.states.set(bed.id, res.state);
   }
-  function begin(spec, alt) {
+  function begin(spec, alt, x, y) {
     const ghost = h('div.drag-ghost', h('i', { style: { background: spec.color } }), h('b', spec.label), h('span.drag-hint', ''));
     document.body.append(ghost);
     document.body.classList.add('dragging');
-    drag = { base: spec.payload, label: spec.label, grabDays: spec.grabDays || 0, copy: !!alt && !!spec.payload.plantingId, ghost, target: null, states: null };
+    drag = { base: spec.payload, label: spec.label, grabDays: spec.grabDays || 0, copy: !!alt && !!spec.payload.plantingId, ghost, target: null, states: null, x, y };
     if (App.state.view === 'map') { surveyMap(); root.LRFMap.showDrop(drag.states, null); }
   }
-  function onMove(e) {
-    if (pending && !drag && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 5) begin(pending.spec, pending.alt);
+  function update(x, y, altKey) {
     if (!drag) return;
-    e.preventDefault();
-    const onMap = App.state.view === 'map', copy = !!e.altKey && !!drag.base.plantingId;
-    if (copy !== drag.copy) { drag.copy = copy; if (onMap) surveyMap(); }
-    drag.ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 12}px)`;
+    drag.x = x;
+    drag.y = y;
+    const onMap = App.state.view === 'map';
+    const copy = !!altKey && !!drag.base.plantingId;
+    if (copy !== drag.copy) {
+      drag.copy = copy;
+      if (onMap) surveyMap();
+    }
+    drag.ghost.style.transform = `translate(${x + 14}px, ${y + 12}px)`;
     drag.ghost.classList.toggle('copying', drag.copy);
-    const spot = onMap ? root.LRFMap.targetAt(e.clientX, e.clientY) : root.LRFTimeline.targetAt(e.clientX, e.clientY, drag.grabDays);
+    const spot = onMap ? root.LRFMap.targetAt(x, y) : root.LRFTimeline.targetAt(x, y, drag.grabDays);
     const hint = drag.ghost.querySelector('.drag-hint');
     if (!spot) {
-      drag.target = null; drag.ghost.dataset.state = '';
+      drag.target = null;
+      drag.ghost.dataset.state = '';
       hint.textContent = drag.base.waitingId ? `Drop on a ${onMap ? 'bed' : 'row'} · it keeps its date, ${UI.day(dateFor({}))}` : onMap ? (drag.base.plantingId ? 'Drop on a bed · Alt copies' : 'Drop on a bed') : 'Drop on a row at a date';
     } else {
-      const target = { ...spot, date: dateFor(spot) }, preview = App.preview(payloadNow(), target), bed = App.state.engine.bedOf(target.bedId);
+      const target = { ...spot, date: dateFor(spot) };
+      const preview = App.preview(payloadNow(), target);
+      const bed = App.state.engine.bedOf(target.bedId);
       drag.target = { ...target, preview };
       drag.ghost.dataset.state = preview.state;
       hint.textContent = `${App.bedLabel(bed)} · ${preview.text}`;
     }
-    if (onMap) root.LRFMap.showDrop(drag.states, drag.target); else root.LRFTimeline.showDrop(drag.target);
+    if (onMap) root.LRFMap.showDrop(drag.states, drag.target);
+    else root.LRFTimeline.showDrop(drag.target);
+  }
+  function onMove(e) {
+    if (pending && !drag && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 5) {
+      begin(pending.spec, e.altKey, e.clientX, e.clientY);
+    }
+    if (!drag) return;
+    e.preventDefault();
+    update(e.clientX, e.clientY, e.altKey);
+  }
+  function onKey(e) {
+    if (e.key !== 'Alt' || e.repeat || !drag) return;
+    const alt = e.type === 'keydown' ? true : !!e.altKey;
+    update(drag.x, drag.y, alt);
   }
   function finish() {
     root.removeEventListener('pointermove', onMove);
     root.removeEventListener('pointerup', onUp);
     root.removeEventListener('pointercancel', cancel);
+    root.removeEventListener('keydown', onKey);
+    root.removeEventListener('keyup', onKey);
     pending = null;
     if (!drag) return null;
     const done = drag; drag = null;

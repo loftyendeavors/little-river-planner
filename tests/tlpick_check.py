@@ -172,6 +172,108 @@ def run(pw):
     check("and the old way back, “Everything in …” at its foot, is gone", back.get("opening") == "opening" and back.get("foot") is False, back)
     check("the way back goes back to the bed's card", isinstance(back.get("sel"), dict) and back["sel"].get("type") == "bed" and back["sel"].get("id") == BED and not back["sel"].get("fromBedSeason") and back.get("card") and back.get("edged") == [BED], back)
 
+    # ── #609: sticky name column drops nothing, just right of it works, and Alt switches move to copy with the pointer still ──
+    drop_setup = js("""A.select(null); A.setView('timeline'); await sleep(400);
+      LRFTimeline.setScale(40); await sleep(250);
+      sc.scrollLeft = 1200; sc.scrollTop = 0; await sleep(150);
+      const sr = sc.getBoundingClientRect(), headH = sc.querySelector('.tl-head').offsetHeight;
+      let chosen = null;
+      for (const bar of document.querySelectorAll('#tlBody [data-hook="tl-planting"]')) {
+        const row = bar.closest('[data-hook="tl-space"]');
+        if (!row || !row.dataset.bed) continue;
+        const p = eng.planting(bar.dataset.planting), r = p && eng.calc(p);
+        if (!r) continue;
+        const lane = row.querySelector('.tl-lane');
+        const bx = bar.offsetLeft;
+        if (bx < 1500) continue;
+        sc.scrollLeft = Math.max(1200, Math.round(bx - 160));
+        sc.scrollTop = Math.max(0, row.offsetTop - 120);
+        await sleep(100);
+        const br = bar.getBoundingClientRect(), rr = row.getBoundingClientRect(), lr = row.querySelector('.tl-label').getBoundingClientRect();
+        const barX = Math.round(Math.max(br.left + 4, lr.right + 12));
+        const barY = Math.round(rr.top + rr.height / 2);
+        if (barX > Math.min(br.right - 2, sr.right - 20) || barY < sr.top + headH + 6 || barY > sr.bottom - 10) continue;
+        const overX = Math.round(sr.left + 60);
+        const rightX = Math.round(lr.right + 8);
+        const overTarget = LRFTimeline.targetAt(overX, barY);
+        const rightTarget = LRFTimeline.targetAt(rightX, barY);
+        if (!rightTarget) continue;
+        // find a visible empty day on any visible row where copying this planting previews 'ok'
+        let copySpot = null;
+        const grabDays = Math.floor((barX - lane.getBoundingClientRect().left) / LRFTimeline.scale()) - LRFEngine.dayDiff(r.field, new Date(A.planYear(), 0, 1));
+        for (const r2 of document.querySelectorAll('#tlBody [data-hook="tl-space"]')) {
+          const b2 = r2.getBoundingClientRect();
+          if (b2.top < sr.top + headH + 4 || b2.bottom > sr.bottom - 4) continue;
+          const y2 = Math.round(b2.top + b2.height / 2);
+          for (let x2 = Math.round(lr.right + 40); x2 < sr.right - 20; x2 += 40) {
+            const t = LRFTimeline.targetAt(x2, y2, grabDays);
+            if (!t) continue;
+            const prev = A.preview({ plantingId: p.id, copy: true }, t);
+            if (prev && prev.state === 'ok') { copySpot = { x: x2, y: y2 }; break; }
+          }
+          if (copySpot) break;
+        }
+        if (!copySpot) continue;
+        chosen = {
+          id: p.id, date: p.date, count: S.plan.plantings.length, undo: S.undo.length,
+          barX, barY, overX, rightX, copySpot,
+          overTarget: overTarget ? { bedId: overTarget.bedId, date: LRFEngine.d2s(overTarget.date) } : null,
+          rightTarget: { bedId: rightTarget.bedId, date: LRFEngine.d2s(rightTarget.date) },
+          rowBed: row.dataset.bed
+        };
+        break;
+      }
+      return chosen;""")
+    check("scrolled right on the Timeline, targetAt returns nothing over the sticky name column and answers just right of it",
+          bool(drop_setup) and drop_setup["overTarget"] is None and drop_setup["rightTarget"]["bedId"] == drop_setup["rowBed"], drop_setup)
+    if drop_setup:
+        page.mouse.move(drop_setup["barX"], drop_setup["barY"])
+        page.mouse.down()
+        page.mouse.move(drop_setup["rightX"], drop_setup["barY"], steps=4)
+        wait(100)
+        on_lane = js("const g = document.querySelector('.drag-ghost'), tl = document.getElementById('tlGhost'); return { active: LRFDrag.active(), ghostShown: !!tl && !tl.hidden, hint: g ? g.querySelector('.drag-hint').textContent : '' };")
+        page.mouse.move(drop_setup["overX"], drop_setup["barY"], steps=4)
+        wait(100)
+        on_name = js("const g = document.querySelector('.drag-ghost'), tl = document.getElementById('tlGhost'); return { active: LRFDrag.active(), ghostHidden: !!tl && tl.hidden, hint: g ? g.querySelector('.drag-hint').textContent : '' };")
+        page.mouse.up()
+        wait(150)
+        after_name_drop = js("const p = eng.planting(arg.id); return { count: S.plan.plantings.length, date: p ? p.date : null, undo: S.undo.length };", drop_setup)
+        check("dragging over the sticky name column hides the drop preview and dropping there plants or moves nothing",
+              on_lane["active"] and on_lane["ghostShown"] and on_name["active"] and on_name["ghostHidden"] and on_name["hint"] == "Drop on a row at a date" and after_name_drop["count"] == drop_setup["count"] and after_name_drop["date"] == drop_setup["date"] and after_name_drop["undo"] == drop_setup["undo"],
+              [on_lane, on_name, after_name_drop])
+
+        alt_spot = drop_setup.get("copySpot") or {"x": drop_setup["rightX"] + 40, "y": drop_setup["barY"]}
+        alt_res = {}
+        try:
+            page.mouse.move(drop_setup["barX"], drop_setup["barY"])
+            page.mouse.down()
+            page.mouse.move(alt_spot["x"], alt_spot["y"], steps=4)
+            wait(100)
+            alt_res["before"] = js("const g = document.querySelector('.drag-ghost'); return !!g && g.classList.contains('copying');")
+            page.keyboard.down("Alt")
+            wait(80)
+            alt_res["down"] = js("const g = document.querySelector('.drag-ghost'); return !!g && g.classList.contains('copying');")
+            page.keyboard.up("Alt")
+            wait(80)
+            alt_res["up"] = js("const g = document.querySelector('.drag-ghost'); return !!g && g.classList.contains('copying');")
+            if drop_setup.get("copySpot"):
+                page.keyboard.down("Alt")
+                wait(80)
+                page.mouse.up()
+                page.keyboard.up("Alt")
+                wait(250)
+                alt_res["dropped"] = js("return { count: S.plan.plantings.length, origThere: !!eng.planting(arg.id), undo: S.undo.length };", drop_setup)
+                if alt_res["dropped"]["undo"] > drop_setup["undo"]:
+                    page.evaluate("LRFApp.undo()"); wait(200)
+            else:
+                page.evaluate("LRFDrag.cancel()"); page.mouse.up()
+        finally:
+            try: page.keyboard.up("Alt")
+            except Exception: pass
+        check("pressing and releasing Alt with the pointer still switches a drag between move and copy, and dropping copies",
+              bool(drop_setup.get("copySpot")) and alt_res.get("before") is False and alt_res.get("down") is True and alt_res.get("up") is False and alt_res.get("dropped", {}).get("count") == drop_setup["count"] + 1 and alt_res.get("dropped", {}).get("origThere") is True,
+              alt_res)
+
     page.screenshot(path=str(shots / "tlpick.png"))
     check("no error on the page", not [e for e in errors if "pageerror" in e], errors[:4])
     page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")

@@ -726,9 +726,14 @@
   function targetAt(cx, cy, grabDays = 0) {
     const scroll = $('tlScroll').getBoundingClientRect();
     if (cx < scroll.left || cx > scroll.right || cy < scroll.top || cy > scroll.bottom) return null;
-    const el = document.elementFromPoint(cx, cy), row = el && el.closest && el.closest('.tl-row');
+    const el = document.elementFromPoint(cx, cy);
+    const row = el && el.closest && el.closest('.tl-row');
     if (!row || !row.dataset.bed) return null;
-    const lane = row.querySelector('.tl-lane').getBoundingClientRect(), dayIndex = Math.floor((cx - lane.left) / ppd) - grabDays;
+    const label = row.querySelector('.tl-label');
+    const nameRight = label ? label.getBoundingClientRect().right : scroll.left + LABEL_W;
+    if (cx < nameRight) return null;
+    const lane = row.querySelector('.tl-lane').getBoundingClientRect();
+    const dayIndex = Math.floor((cx - lane.left) / ppd) - grabDays;
     if (dayIndex < 0 || dayIndex >= yearDays()) return null;
     return { bedId: row.dataset.bed, date: E.addDays(yearStart(), dayIndex), row };
   }

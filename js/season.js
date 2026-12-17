@@ -110,7 +110,12 @@
   let win = null;
   function openDates() {
     if (win || !App.state.ready) return;
-    const start = App.farmDates(), year = start.year, draft = { ...start.dates }, inputs = {}, notes = {};
+    const start = App.farmDates();
+    let year = start.year;
+    const draft = { ...start.dates };
+    const inputs = {};
+    const notes = {};
+    const hasDraftDates = () => FD.KEYS.some(key => draft[key] !== start.dates[key]);
     const sum = h('div.fd-sum', { id: 'fdSum', 'aria-live': 'polite' });
     const apply = h('button.btn.primary', { type: 'button', id: 'fdApply', disabled: true }, 'Apply');
     const reset = h('button.btn.quiet', { type: 'button', id: 'fdReset', disabled: true, title: 'Put the five dates back as the plan has them' }, 'Back to the plan’s dates');
@@ -137,7 +142,7 @@
         inputs[f.key].setAttribute('aria-invalid', String(view.errors.some(x => x.key === f.key)));
         notes[f.key].textContent = moved ? `was ${FD.word(start.dates[f.key])}` : '';
       }
-      reset.disabled = !FD.KEYS.some(key => draft[key] !== start.dates[key]);
+      reset.disabled = !hasDraftDates();
       apply.disabled = !!view.errors.length || !keys.length;
       clear(sum); sum.dataset.state = view.errors.length ? 'refused' : !keys.length ? 'idle' : view.same ? 'same' : 'moves';
       if (view.errors.length) { UI.add(sum, h('b.fd-head', { id: 'fdHead' }, 'These dates cannot stand'), h('ul.fd-errors', { id: 'fdErrors' }, view.errors.map(x => h('li', x.text))), h('p.fd-fine', 'Nothing is changed.')); return; }
@@ -182,15 +187,38 @@
       return h('div.fd-row', { dataset: { key: f.key, changed: 'false' } }, h('label', { for: 'fd-' + f.key }, f.label), h('span.fd-set', input, notes[f.key]), h('p.fd-does', does));
     };
     // the farm's name and the plan's year, changed after the plan was started (they are written once, by the start dialog, otherwise)
+    const heading = h('h2', `The season’s dates, ${year}`);
     const nameIn = h('input', { type: 'text', maxlength: 60, id: 'fdFarm', value: (App.state.plan.settings && App.state.plan.settings.farm) || '', 'aria-label': 'Farm name', dataset: { hook: 'farm-name' } });
     const yearIn = h('input', { type: 'number', min: 2000, max: 2100, step: 1, id: 'fdYear', value: year, 'aria-label': 'Year of the plan', dataset: { hook: 'farm-year' } });
-    const saveFarm = h('button.btn', { type: 'button', id: 'fdFarmSave', dataset: { hook: 'farm-save' }, onclick: () => { if (App.setFarmInfo({ farm: nameIn.value, year: yearIn.valueAsNumber })) close(); } }, 'Save name and year');
+    const saveFarm = h('button.btn', { type: 'button', id: 'fdFarmSave', dataset: { hook: 'farm-save' }, onclick: () => {
+      if (!App.setFarmInfo({ farm: nameIn.value, year: yearIn.valueAsNumber })) return;
+      if (!hasDraftDates()) {
+        close();
+        return;
+      }
+      year = App.planYear();
+      heading.textContent = `The season’s dates, ${year}`;
+      nameIn.value = (App.state.plan.settings && App.state.plan.settings.farm) || '';
+      yearIn.value = year;
+      for (const f of FD.FIELDS) {
+        inputs[f.key].min = `${year}-01-01`;
+        inputs[f.key].max = `${year}-12-31`;
+        const next = draft[f.key] ? `${year}-${draft[f.key]}` : '';
+        if (next && E.validDate(E.s2d(next))) {
+          inputs[f.key].value = next;
+        } else {
+          draft[f.key] = '';
+          inputs[f.key].value = '';
+        }
+      }
+      draw();
+    } }, 'Save name and year');
     const farmBox = h('section.fd-farm', { dataset: { group: 'farm' } }, h('h3', 'The farm'),
       h('div.su-pair', h('label.fld', 'Farm name', nameIn), h('label.fld', 'Year', yearIn)),
       h('p.fd-fine', 'Plantings keep their own dates; a new year changes the year the map and the Forecast show.'), h('div.dialog-actions', h('span.grow'), saveFarm));
     const el = h('dialog.dialog.bk.fd', { id: 'seasonDlg', oncancel: e => { e.preventDefault(); close(); } },
       h('button.icon-btn.close', { type: 'button', id: 'fdClose', 'aria-label': 'Close', title: 'Close. Nothing is changed.', onclick: () => close() }, '×'),
-      h('h2', `The season’s dates, ${year}`),
+      heading,
       h('p.dlg-lead', 'Five days of the year the plan is worked out from. Change one and what it does to the plan is shown below. Nothing changes until you press Apply.'),
       Object.entries(FD.GROUPS).map(([group, title]) => h('section.fd-group', { dataset: { group } }, h('h3', title), FD.FIELDS.filter(f => f.group === group).map(row))),
       farmBox,
@@ -266,7 +294,10 @@
       if (typed && typed.value !== E.d2s(App.state.date)) typed.value = E.d2s(App.state.date);
     });
     App.on('view', () => {
-      if (!isShown()) return;
+      if (!isShown()) {
+        if (playing) stop();
+        return;
+      }
       if (dirtyChart) {
         dirtyChart = false;
         dirtyDate = false;
