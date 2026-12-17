@@ -1720,8 +1720,8 @@
     }
     /**
      * What one planting gives of each thing its crop sells: null where only the crop's own line applies (no thing counts, or the
-     * planting carries a yield of its own, is a live tray, or grows a variety sold by a unit of its own), and then yieldOf is
-     * the whole of it, as it always was. Else a list, one part for each thing the planting feeds. A part reads as yieldOf's
+     * planting is a live tray, or grows a variety sold by a unit of its own; one that carries a yield of its own gives that
+     * harvest, and is split only among what is packed from it), and then yieldOf is the whole of it, as it always was. Else a list, one part for each thing the planting feeds. A part reads as yieldOf's
      * result does (units, unit, price, pattern, keep, set) and says which thing it is (`thing`: null for the first, `name`) and,
      * for a thing picked on days of its own, the first and last of them (`first`, `last`). A thing moves no date: it is first
      * picked the day the planting is, and never after the planting's own last picking.
@@ -1732,10 +1732,11 @@
       const all = thingsOf(p.cropId);
       if (!all.some(t => t.counts)) return null;
       y = y || yieldOf(p, r);
-      if (!y || y.own || (r.rack && !!r.c.micro)) return null;
+      if (!y || (r.rack && !!r.c.micro)) return null;
       const saved = variety(p.varietyId), v = saved && saved.cropId === p.cropId ? saved : null;
       if (v && sellVRule(v.id).unit) return null;
-      const env = envOf(r.b), list = all.filter(t => t.counts);
+      // a planting's own yield stands, so nothing with a yield of its own is taken from its bed; how its harvest is sold is the crop's (#599)
+      const env = envOf(r.b), list = all.filter(t => t.counts && (!y.own || t.from === 'harvest'));
       // a thing with a yield of its own, from `part` of what the planting is counted by; `ahead`: the days it is first picked before
       // the planting's first picking (aheadOf), counted in its days; a young stand gives its share of it too
       const own = (t, part) => {

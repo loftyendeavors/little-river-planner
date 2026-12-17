@@ -33,9 +33,10 @@
       plan: { ...arch, heaters: [{ corner: 'nw', role: 'controller' }, backup] } },
     // whether the controller's Heat 1 fires the boiler has not been confirmed, so it is not named here; the boiler has a fail-safe thermostat of its own, wired to a low of 50 °F and left there (the owner, Dec 16, 2026, 3:03 pm).
     // With the controller's heat off the house's sensor was measured staying at 55 to 57 °F every night, so the estimates go by 56 and the page shows 50
+    // one exhaust fan, and a louver in the wall opposite it (the owner, Dec 17, 2026, 11:26 am). Cool 1 and Cool 2 were down as two fans: which works the fan and which the louver has not been said
     { id: 'glass', name: 'Glass GH', structure: 'Glass greenhouse', gas: null,
-      drives: { c1: { as: 'exhaust', name: 'Exhaust fan 1' }, c2: { as: 'exhaust', name: 'Exhaust fan 2' } },
-      gear: { boiler: { by: 'own', atF: 50, over: 6 }, ridge: { by: 'vent3' }, exhaust: { by: 'c1', n: 2 }, paddle: { by: 'own', n: 2 }, lights: { by: 'ask' } },
+      drives: {},
+      gear: { boiler: { by: 'own', atF: 50, over: 6 }, ridge: { by: 'vent3' }, louvers: { by: 'ask', n: 1 }, exhaust: { by: 'ask', n: 1 }, paddle: { by: 'own', n: 2 }, lights: { by: 'ask' } },
       plan: { shape: 'glass', widthFt: 14, lengthFt: 37.2, cover: 'glass', doors: ['south'], benches: 'benches', ridgeVent: true,
         heaters: [{ corner: 'nw', role: 'controller' }] }, ownThermostatF: 56 }
   ];

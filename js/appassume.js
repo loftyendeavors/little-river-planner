@@ -486,13 +486,15 @@
         document.body.append(dialog); dialog.showModal(); yes.focus();
       });
     }
+    /** A thing at the head of a sentence: by its name, or, where it is the crop by another unit, by how that is sold. */
+    const calledSo = t => (root.LRFCropData.isUnit(t) ? `What is sold ${t.name}` : t.name);
     /** The plantings a thing is, or would be, fed by: those of its crop that follow the crop's line, in its place if it has one. */
     function thingPlantings(eng, cropId, t) {
       const taken = new Set(eng.thingsOf(cropId).filter(x => x.counts && x.from === 'place').map(x => x.place)), out = [];
       for (const p of state.plan.plantings) {
         if (p.cropId !== cropId) continue;
         const r = eng.calc(p), y = r ? eng.yieldOf(p, r) : null, v = eng.variety(p.varietyId), env = r ? eng.envOf(r.b) : null;
-        if (!y || y.own || (r.rack && r.c.micro) || (v && v.cropId === cropId && eng.sellVRule(v.id).unit)) continue;
+        if (!y || (y.own && t.from !== 'harvest') || (r.rack && r.c.micro) || (v && v.cropId === cropId && eng.sellVRule(v.id).unit)) continue;
         if (t.from === 'place' ? env === t.place : !taken.has(env)) out.push(r);
       }
       return out;
@@ -510,9 +512,9 @@
       for (const t of eng.thingsOf(cropId)) {
         const t2 = then.get(t.id);
         if (!t2) continue;
-        if (t.counts && !t2.counts) says.push(`${t.name} would no longer be counted: ${t2.waits.length ? `it would wait on ${thingWaits(t2).join(', ')}, typed again for the new unit` : thingWhy(t2)}.`);
-        else if (!t.counts && t2.counts) says.push(`${t.name} would be counted from then on.`);
-        else if ((a.get(t.id) || 0) !== (b.get(t.id) || 0)) says.push(`${t.name} would be fed by ${b.get(t.id) || 0} planting${(b.get(t.id) || 0) === 1 ? '' : 's'}, not ${a.get(t.id) || 0}.`);
+        if (t.counts && !t2.counts) says.push(`${calledSo(t)} would no longer be counted: ${t2.waits.length ? `it would wait on ${thingWaits(t2).join(', ')}, typed again for the new unit` : thingWhy(t2)}.`);
+        else if (!t.counts && t2.counts) says.push(`${calledSo(t)} would be counted from then on.`);
+        else if ((a.get(t.id) || 0) !== (b.get(t.id) || 0)) says.push(`${calledSo(t)} would be fed by ${b.get(t.id) || 0} planting${(b.get(t.id) || 0) === 1 ? '' : 's'}, not ${a.get(t.id) || 0}.`);
       }
       if (!says.length) return null;
       const was = worthOf(eng), now = worthOf(next), before = linesOf(eng, cropId), after = linesOf(next, cropId);
@@ -547,9 +549,11 @@
       if (from === 'place' && (!eng.ENVS.includes(input.place) || have.some(t => t.from === 'place' && t.place === input.place))) return refuse('Another thing is already sold from that place.');
       const id = 't-' + uid(), record = { id, n: have.reduce((m, t) => Math.max(m, t.n), 0) + 1, name, from, unit };
       if (from === 'place') record.place = input.place;
+      // packed from the harvest and sold by the crop's own unit (seconds): one of it is one
+      if (from === 'harvest' && unit === hc.unit.value) Object.assign(record, { holds: 1, of: unit });
       // sold by weight where the crop itself is counted: its yield is typed in what is counted, and the helper row gives the weight
       if (from !== 'harvest' && eng.WEIGHED.includes(unit) && eng.COUNTED.includes(hc.unit.value)) record.counted = hc.unit.value;
-      const ops = thingStep(cropId, things => { things[id] = record; }), worth = worthOf(eng), label = `${c.name}: ${name} added as something else it sells`;
+      const ops = thingStep(cropId, things => { things[id] = record; }), worth = worthOf(eng), label = `${c.name}: ${root.LRFCropData.isUnit(record) ? `also sold ${name}` : `${name} added as something else it sells`}`;
       if (!ops || !commit(label, ops, { unchecked: true })) return false;
       const t = state.engine.thingsOf(cropId).find(x => x.id === id);
       toast(`${label} · not counted yet: it waits on ${thingWaits(t).join(', ')} · projected revenue stays ${dollars(worth)}`, { label: 'Undo', run: undo });
@@ -562,7 +566,7 @@
      * before and after, when the thing would start counting, stop counting, or be sold by another unit (which keeps every figure
      * as typed and takes the crop's tick off). A figure changed on a thing that already counts is applied at once, as a crop's
      * own boxes are, with a message that gives the worth before and after and an Undo. `options.asked(yes)` is told how a
-     * window was answered. Returns { was, now, counts } or false.
+     * window was answered; with `options.still` no window asks, and the message says it all (`options.more` is added to it). Returns { was, now, counts } or false.
      */
     async function setThing(cropId, id, change, label, options = {}) {
       const eng = state.engine, c = eng.crop(cropId), hc = c ? eng.harvestFor(cropId) : null, all = c ? eng.thingsOf(cropId) : [], t = all.find(x => x.id === id);
@@ -571,7 +575,7 @@
       if ('share' in change && change.share != null) {
         const others = all.filter(x => x.from === t.from && x.id !== id).reduce((n, x) => n + (x.share || 0), 0), want = +change.share;
         if (!(want >= 0) || want > 100) return refuse('A share is 0 to 100.');
-        if (want + others > 100 + 1e-9) return refuse(`${t.from === 'bed' ? 'Shares of each bed' : 'Shares of the harvest'} add up to 100 with ${c.name}’s own: ${others > 0 ? `the others take ${one(others)}, so ` : ''}at most ${one(100 - others)} can go to ${t.name}.`);
+        if (want + others > 100 + 1e-9) return refuse(`${t.from === 'bed' ? 'Shares of each bed' : 'Shares of the harvest'} add up to 100 with ${c.name}’s own: ${others > 0 ? `the others take ${one(others)}, so ` : ''}at most ${one(100 - others)} can ${root.LRFCropData.isUnit(t) ? `be sold ${t.name}` : `go to ${t.name}`}.`);
       }
       if ('name' in change) {
         const name = String(change.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -643,7 +647,7 @@
       const waits = t2.waits.length ? `it waits on ${thingWaits(t2).join(', ')}` : thingWhy(t2);
       const state2 = t2.counts ? (t.counts ? '' : 'counted from now on') : `not counted yet: ${waits}`;
       const typed = t.price != null || t.share != null || t.yield != null || t.weighs != null || t.holds != null;
-      if (t2.counts !== t.counts || (unitTo && typed)) {
+      if (!options.still && (t2.counts !== t.counts || (unitTo && typed))) {
         const wasConfirmed = root.LRFCropData ? root.LRFCropData.priceConfirmed(hc, year) : hc.looked === year;
         const unitSaid = unitTo ? `No figure is turned into the new unit: ${[t.price != null ? `the price stays $${one(t.price)} and will mean $${one(t.price)} for ${aOne(unitTo)}` : '', t.yield != null ? 'the yield stays as typed' : ''].filter(Boolean).join(', ') || 'what is typed stays as typed'}.${wasConfirmed ? ` The tick for ${year} comes off, so ${c.name} goes back among the crops to check.` : ''} ` : '';
         const what = !moved ? `Nothing in the forecast changes: ${name} is ${t2.counts ? 'counted as before' : 'still not counted'}.`
@@ -655,7 +659,7 @@
         if (!yes) return false;
       }
       if (!commit(label, ops, { unchecked: true })) return false;
-      toast(`${label}${state2 ? ' · ' + state2 : ''} · ${worthTold(was, now)}`, { label: 'Undo', run: undo });
+      toast(`${label}${state2 ? ' · ' + state2 : ''}${options.more ? ' · ' + options.more : ''} · ${worthTold(was, now)}`, { label: 'Undo', run: undo });
       return { was, now, counts: t2.counts };
     }
     /** Take a thing away again. What that does to the season's worth is shown first; one undo brings it back with every figure. */
@@ -665,8 +669,8 @@
       const ops = thingStep(cropId, things => { delete things[id]; });
       if (!ops) return false;
       const next = E.create(withOps(state.plan, ops, 'do'), Lib), before = linesOf(eng, cropId), after = linesOf(next, cropId), was = worthOf(eng), now = worthOf(next), label = `${c.name}: ${t.name} taken away`;
-      if (!await UI.confirm({ title: `Take ${t.name} away from ${c.name}?`, confirmLabel: 'Take it away',
-        body: `Its column goes, with the figures typed in it. ${t.counts ? `${c.name} is forecast as it was before ${t.name} was added. Today the plan counts ${before.said}. Then: ${after.said}.` : `${t.name} was not counted yet, so nothing in the forecast changes.`} ${worthTold(was, now).replace(/^p/, 'P')}. One undo brings it back.` })) return false;
+      if (!await UI.confirm({ title: root.LRFCropData.isUnit(t) ? `Stop selling ${c.name} ${t.name}?` : `Take ${t.name} away from ${c.name}?`, confirmLabel: 'Take it away',
+        body: `Its line goes, with the figures typed in it. ${t.counts ? `${c.name} is forecast as it was before ${t.name} was added. Today the plan counts ${before.said}. Then: ${after.said}.` : `${t.name} was not counted yet, so nothing in the forecast changes.`} ${worthTold(was, now).replace(/^p/, 'P')}. One undo brings it back.` })) return false;
       if (!commit(label, ops, { unchecked: true })) return false;
       toast(`${label} · ${worthSaid(was, now)}`, { label: 'Undo', run: undo });
       return { was, now };

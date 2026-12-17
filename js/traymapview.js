@@ -1,8 +1,9 @@
 /**
  * The tray map on the page and on paper. Beside the jobs on the Nursery's Week page it draws the tray of the sowing picked, to its
  * own grid with every variety's rows, each row with a tick that records the sowing as its row in the list does; and above it what
- * the sowings on screen take (trays by size, potting mix, seed). "Print sowing report" prints that tray's day on letter paper in
- * ink: the list to get ready, then the trays two to a row, every sheet with the report's head and its page number. Nothing is
+ * the sowings on screen take (trays by size, potting mix, seed). "Print sowing report", at the head of the page, prints the day on
+ * screen, or each sowing day of the week, on letter paper in ink: each day starts a sheet with its list to get ready, then its trays
+ * two to a row, every sheet with the report's head and its page number. Nothing is
  * stored for it: the lines are Tasks' own (js/sowview.js), the trays and the labels' places are worked out in js/traymap.js, the
  * mix and the bag are the Nursery's Supplies figures.
  */
@@ -273,9 +274,7 @@
       leaders(dr, items, { colour, off: 6, end: 4, inset: 3 });
     }
     const open = t.parts.filter(p => p.state === 'open'), whole = open.length > 1 && !SV.isFar(day);   // a week or more off each is asked by itself: what it moves is said first
-    card.append(h('div.tm-foot',
-      whole ? h('button.btn', { type: 'button', id: 'tmWhole', onclick: e => SV.tickKeys([...new Set(open.map(p => p.key))], e.currentTarget) }, 'Whole tray sown') : null,
-      t.same ? null : h('button.btn.tm-print', { type: 'button', dataset: { hook: 'tray-map-print' }, title: 'This day on paper: what to get ready, then every tray with its rows', onclick: () => printDay(day) }, 'Print sowing report')));
+    if (whole) card.append(h('div.tm-foot', h('button.btn', { type: 'button', id: 'tmWhole', onclick: e => SV.tickKeys([...new Set(open.map(p => p.key))], e.currentTarget) }, 'Whole tray sown')));
   }
   /** The place for the tray and the list to get ready, filled by paint() once it is on the page: the labels are measured. */
   const side = () => h('aside.tm', { dataset: { hook: 'tray-map' }, 'aria-label': 'Tray map' });
@@ -289,9 +288,6 @@
       const m = model(), line = stop.live ? tasks.find(t => t.key === stop.live).line : null, dm = line ? null : dayModel(m, stop.day);
       trayCard(line ? { t: liveTray(line), colour: liveColour(line), day: line.date } : { t: dm.trays[stop.cur], colour: dm.colour, day: stop.day }, host, { at, of: list.length, to });
     }
-    // a day sown in pots alone has no tray to draw, and its report is printed from here
-    const potted = stop ? null : open.find(t => t.sow && TM.inTrays(t.line));
-    if (potted) host.append(h('button.btn.tm-print', { type: 'button', dataset: { hook: 'tray-map-print' }, onclick: () => printDay(potted.line.date) }, 'Print sowing report'));
   }
   /** The way in from anywhere: the Nursery's week with a tray drawn. Tasks' own day or week is kept; from elsewhere, the week of the sowing, or this week while it is late. */
   function open(day, at) {
@@ -367,15 +363,16 @@
     return line ? lineTrays(line.key, { words: true, ...o }) : null;
   }
 
-  // ── the report: sheets of 7.5 × 10 in, each filled until the next row of trays would not fit ──
+  // ── the report: sheets of 7.5 × 9.9 in, each filled until the next row of trays would not fit ──
   const box = (done) => {
     if (!done) return h('span.tm-box');
     const mark = s('svg', { viewBox: '0 0 12 12', width: '100%', height: '100%', 'aria-hidden': 'true' },
       s('path', { d: 'M2.2 6.4l2.6 2.6 5-5.8', fill: 'none', stroke: '#111111', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
     return h('span.tm-box.done', { style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center' } }, mark);
   };
-  function report(into, dm) {
-    const date = E.s2d(dm.day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), farm = String(((App.state.plan.settings || {}).farm) || '').trim(), sheets = [], m = dm.mat;
+  /** One day's sheets, put into `into` without their page numbers: [{ body, right }]. */
+  function daySheets(into, dm) {
+    const date = E.s2d(dm.day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), sheets = [], m = dm.mat;
     const newSheet = () => {
       const right = h('div.tm-p-right'), body = h('div.tm-p-body');
       into.append(h('div.tm-paper', h('div.tm-sheet', h('div.tm-p-head', h('div', h('div.tm-p-title', 'Sowing report'), h('div.tm-p-sub', date)), right), body)));
@@ -450,22 +447,28 @@
       sh.body.append(sign);
     }
     sign.style.marginTop = '';
+    return sheets;
+  }
+  /** The days given, each starting a sheet of its own, numbered as one report; gives back the number of sheets. */
+  function report(into, days) {
+    const farm = String(((App.state.plan.settings || {}).farm) || '').trim();
+    const sheets = days.flatMap(dm => daySheets(into, dm));
     sheets.forEach((x, i) => x.right.append(farm, farm ? h('br') : null, `Page ${i + 1} of ${sheets.length}`));
     return sheets.length;
   }
-  /** The day's report put into #printSheet, ready to print; gives back its number of sheets (0 when there is no day). */
-  function prepare(day) {
-    const m = model(), d = day && m.days.includes(day) ? day : dayOf(m);
-    if (!d) return 0;
+  /** The report of these days put into #printSheet, ready to print; gives back its number of sheets (0 where none has a tray sowing). */
+  function prepare(...asked) {
+    const m = model(), days = m.days.filter(d => asked.includes(d));
+    if (!days.length) return 0;
     let host = $('printSheet');
     if (!host) { host = h('div', { id: 'printSheet' }); document.body.append(host); }
     const measure = h('div.tm-report.tm-measure'); document.body.append(measure);   // laid out off the page: #printSheet is not shown until it prints
-    const n = report(measure, dayModel(m, d));
+    const n = report(measure, days.map(d => dayModel(m, d)));
     measure.classList.remove('tm-measure'); clear(host); host.append(measure);
     return n;
   }
-  function printDay(day) {
-    if (!prepare(day)) return;
+  function printDays(days) {
+    if (!prepare(...days)) return;
     document.body.classList.add('printing', 'print-traymap');
     const done = () => { document.body.classList.remove('printing', 'print-traymap'); root.removeEventListener('afterprint', done); };
     root.addEventListener('afterprint', done);
@@ -473,5 +476,15 @@
     setTimeout(done, 1500);
   }
 
-  root.LRFTrayMapView = { side, paint, settle, shows, choose, open, prepare, printDay, lineTrays, plantingTrays, day: () => ui.day, tray: () => ui.cur };
+  /** The button at the head of the Nursery: it prints what the page shows, the day picked or the week's sowing days. */
+  function printButton() {
+    const { day, week } = root.LRFSowView.where();
+    const days = model().days.filter(d => (day ? d === day : root.LRFTrays.monday(d) === week));
+    const none = day ? 'Nothing to sow in plug trays or pots on this day' : 'Nothing to sow in plug trays or pots this week';
+    const what = day ? 'This day on paper' : days.length === 1 ? 'This week’s sowing day on paper' : `This week’s ${num(days.length)} sowing days on paper, each starting a new sheet`;
+    return h('button.btn.small.primary.tm-print', { type: 'button', disabled: !days.length, dataset: { hook: 'tray-map-print' }, onclick: () => printDays(days),
+      title: days.length ? `${what}: what to get ready, then every tray with the rows each variety takes` : none }, 'Print sowing report');
+  }
+
+  root.LRFTrayMapView = { side, paint, settle, shows, choose, open, prepare, printButton, lineTrays, plantingTrays, day: () => ui.day, tray: () => ui.cur };
 })(window);

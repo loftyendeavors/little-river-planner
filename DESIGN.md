@@ -118,7 +118,8 @@ cut: once the brand steps down (`js/main.js`, `fitHeader`) the tabs stand in the
 
 Tasks was built to it. Nursery and Seeds stand in it: no eyebrow, no standing paragraph, no standing notice, the
 title at 24 with "?" beside it, and one line of figures. The Nursery's
-tabs stand on the title's line, Set-up apart from them at the right end, because it is done once and must not be hidden. Its Week page (Dec 15)
+tabs stand on the title's line, Set-up apart from them at the right end, because it is done once and must not be hidden. The sowing report, the page's
+one main button, stands there too and prints what is on screen, the day or the week; the week list is beside it. Its Week page (Dec 15)
 goes from the season to the day: how full the benches are through the season, to choose a week by; the week's bar; its jobs beside what to
 get ready and the tray of the one picked; the benches, which stand under the jobs and beside the trays where the trays run well past them. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
 sheet, the bar as one line of controls with its seven days in a track between the week and the switch (under them where the page is narrow): a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
@@ -149,6 +150,9 @@ grower looks for most, price and its unit (both set there) and revenue, and the 
 - **What a crop wants is a question on its own sheet, with its answers as buttons.** An amber dot asks; an empty ring can be left. The same crops are
   gathered under **Check**, where one press answers for all of them at once. Nothing stands over the page.
 - **What a step did is said on the page, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
+- **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its sheet, the "Sold by" table
+  under its name, on the same columns as the days, where the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch").
+  A price with no share of the harvest is kept, asked about and not counted.
 - **All figures** is the list grown wide: the same rows, with every figure in its column. From 2,200 px the list is always wide, beside the sheet.
 - A planting's card leads here ("Crop data", at its foot) and the sheet leads back to the planting.
 

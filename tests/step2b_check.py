@@ -62,12 +62,23 @@ with sync_playwright() as pw:
     page.evaluate("localStorage.setItem('lrf.tryCard', '0')")
     page.reload()
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
-    page.wait_for_timeout(500)
     ev = page.evaluate
+    def settle(frames=2):
+        page.evaluate(
+            "(n) => new Promise(res => { const step = k => k <= 0 ? res() : requestAnimationFrame(() => step(k - 1)); step(n); })",
+            frames,
+        )
+    def wait_until(expr, arg=None, timeout=5000):
+        try:
+            page.wait_for_function("(arg) => Boolean(%s)" % expr, arg=arg, timeout=timeout)
+            return True
+        except Exception:
+            return False
+    settle()
     st = lambda: ev(STATE)
     def setv(sel, value):
         ev("""([sel, value]) => { const el = document.querySelector(sel); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }""", [sel, value])
-        page.wait_for_timeout(120)
+        settle()
     def appears(sel, ms=5000):
         try:
             page.wait_for_selector(sel, timeout=ms); return True
@@ -75,12 +86,13 @@ with sync_playwright() as pw:
             return False
     def close_dialogs():
         ev("for (const d of document.querySelectorAll('dialog[open]')) { d.dispatchEvent(new Event('cancel', { cancelable: true })); }")
-        page.wait_for_timeout(80)
+        wait_until("!document.querySelector('dialog[open]')", timeout=2000)
+        settle()
     def undo_to(n):
         for _ in range(60):
             if ev('LRFApp.state.undo.length') <= n: break
             ev('LRFApp.undo()')
-        page.wait_for_timeout(120)
+        settle()
     try:
         year = ev('LRFApp.planYear()')
         s0, base = st(), ev(FIGURES)
@@ -93,8 +105,10 @@ with sync_playwright() as pw:
         # A plan can still hold such plantings, and "To place" still keeps them: they are put there as one step, as the tool put them.
         ev("""(y => { const A = LRFApp, crop = A.state.engine.crops().find(c => /^Radish$/.test(c.name)) || A.state.engine.crops().find(c => /radish/i.test(c.name));
           const list = [0, 1, 2, 3].map(k => ({ id: 'wait-' + (k + 1), cropId: crop.id, date: LRFEngine.d2s(LRFEngine.addDays(new Date(y, 6, 6), k * 10)), wait: { s: 'series-1', k: k + 1, of: 4, every: 10 } }));
-          A.commit('Series to place: 4 plantings', [{ kind: 'own', key: 'waiting', before: null, after: list }]); })(%d)""" % year); page.wait_for_timeout(500)
-        ev("LRFApp.setView('timeline')"); page.wait_for_timeout(450)
+          A.commit('Series to place: 4 plantings', [{ kind: 'own', key: 'waiting', before: null, after: list }]); })(%d)""" % year)
+        settle()
+        ev("LRFApp.setView('timeline')")
+        settle()
         check('that row comes before every garden, under its own heading', ev("(() => { const b = document.getElementById('tlBody'); return b.children[0].dataset.section === 'waiting' && b.children[1].classList.contains('tl-wait'); })()"))
         held = st()
         check('four wait, put there as one step, and none of them is in the plan', held['n'] == s0['n'] and held['w'] == 4 and held['undo'] == 1, held)
@@ -104,7 +118,8 @@ with sync_playwright() as pw:
         check('the timeline’s own counts are the plan’s plantings, with the four that wait in none of them', len(counts) == 5 and counts[0] == figures['inBeds'] and counts[0] == s0['n'], [counts, figures['inBeds']])
         badge = ev("(() => { const b = document.getElementById('waitBadge'), r = b.getBoundingClientRect(), top = document.querySelector('header.top').getBoundingClientRect(), nav = document.querySelector('nav.views').getBoundingClientRect(); return { hidden: b.hidden, text: b.textContent, inside: r.right <= top.right && r.left >= nav.right, more: getComputedStyle(b.querySelector('.wb-more')).display }; })()")
         check('the header says how many are waiting', not badge['hidden'] and badge['text'].startswith('4 to place') and badge['inside'] and badge['more'] == 'none', badge)
-        page.click('[data-hook="lib-to-place"]'); page.wait_for_timeout(200)
+        page.click('[data-hook="lib-to-place"]')
+        settle()
         box = ev("({ count: (() => { const c = document.querySelector('[data-hook=\"lib-to-place-count\"]'); return c.hidden ? '' : c.textContent; })(), chosen: document.querySelector('[data-hook=\"lib-to-place\"]').getAttribute('aria-pressed'), rows: [...document.querySelectorAll('[data-hook=\"waiting-row\"]')].map(r => r.textContent), lead: (document.querySelector('[data-hook=\"waiting-lead\"]') || {}).textContent || '' })")
         check('To place, beside My crops and All crops, counts them and lists them: the crop and the day each goes in, and that they are not in the forecast', box['count'] == '4' and box['chosen'] == 'true' and len(box['rows']) == 4 and all('Radish' in r for r in box['rows']) and 'Jul 6' in box['rows'][0] and 'not in the forecast' in box['lead'], box)
         bars = ev("[...document.querySelectorAll('#tlBody .tl-wait .tl-bar')].map(b => ({ w: b.dataset.waiting || null, ghost: b.classList.contains('tl-ghost-bar'), cursor: getComputedStyle(b).cursor }))")
@@ -113,19 +128,25 @@ with sync_playwright() as pw:
         page.screenshot(path=os.path.join(shots, 'to-place-timeline.png'))
         seen = {}
         for view in ['sow', 'harvest', 'seeds', 'trays', 'assume', 'map']:
-            ev("LRFApp.setView('%s')" % view); page.wait_for_timeout(250)
+            ev("LRFApp.setView('%s')" % view)
+            settle()
             seen[view] = ev("(() => { const b = document.getElementById('waitBadge'), r = b.getBoundingClientRect(), nav = document.querySelector('nav.views').getBoundingClientRect(), next = document.getElementById('undoBtn').getBoundingClientRect(); return { shown: !b.hidden && r.width > 0, more: getComputedStyle(b.querySelector('.wb-more')).display !== 'none', clear: r.left >= nav.right - 0.5 && r.right <= next.left + 0.5 && r.right <= innerWidth }; })()")
         check('the count is on every view', all(v['shown'] and v['clear'] for v in seen.values()), seen)
         check('where totals are read (Sowing, Harvest, Seeds, Trays) it adds that they are not counted here', all(seen[v]['more'] for v in ['sow', 'harvest', 'seeds', 'trays']) and not seen['map']['more'], seen)
-        ev("LRFApp.setView('sow')"); page.wait_for_timeout(300)
+        ev("LRFApp.setView('sow')")
+        settle()
         check('the Sowing view lists nothing for them', ev("LRFApp.waiting().every(w => !document.querySelector('[data-planting=\"' + w.id + '\"], [data-id=\"' + w.id + '\"]'))"))
-        ev("LRFApp.setView('map')"); page.wait_for_timeout(250)
+        ev("LRFApp.setView('map')")
+        settle()
         check('the overview says so too', page.query_selector('#ovWaiting') is not None and '4' in page.inner_text('#ovWaiting'))
 
         # ── kept: a reload, and a backup file ──
         storage = ev('LRFApp.storage()')
         if storage != 'memory':
-            page.wait_for_timeout(1200); page.reload(); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000); page.wait_for_timeout(500)
+            wait_until("(document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved' && ((JSON.parse(localStorage.getItem('lrf-next:plan') || '{}').lrfNext || {}).waiting || []).length === 4", timeout=5000)
+            page.reload()
+            page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
+            settle()
             check('after a reload the four are still waiting, and still counted nowhere', st()['w'] == 4 and st()['n'] == s0['n'] and ev(FIGURES) == base and not ev("document.getElementById('waitBadge').hidden"), st())
         else:
             check('after a reload the four are still waiting, and still counted nowhere', True)
@@ -136,10 +157,12 @@ with sync_playwright() as pw:
         keep = (data.get('lrfNextKeep') or {}).get('keep') or {}
         check('a backup file holds them apart from the plan’s plantings', len(data['plantings']) == s0['n'] and len(keep.get('waiting') or []) == 4 and all('bedId' not in w for w in keep['waiting']) and 'lrfNext' not in data, [len(data['plantings']), len(keep.get('waiting') or [])])
         ids = ev("LRFApp.waiting().map(w => w.id)")
-        ev("LRFApp.removeWaiting(LRFApp.waiting().slice(0, 3).map(w => w.id))"); page.wait_for_timeout(200)
+        ev("LRFApp.removeWaiting(LRFApp.waiting().slice(0, 3).map(w => w.id))")
+        settle()
         check('three removed in one step: one is left', st()['w'] == 1 and 'to place' in ev("document.getElementById('waitBadge').textContent"))
         page.set_input_files('#importFile', saved); page.wait_for_selector('dialog[open] .btn.danger'); page.click('dialog[open] .btn.danger')
-        page.wait_for_function('LRFApp.waiting().length === 4', timeout=20000); page.wait_for_timeout(600)
+        page.wait_for_function('LRFApp.waiting().length === 4', timeout=20000)
+        settle()
         check('opening that file again brings back the four it held, not the one that was open', ev("LRFApp.waiting().map(w => w.id)") == ids and st()['n'] == s0['n'], st())
         u0 = st()['undo']
         # the file was loaded over the plan the page ships with: from here on, the figures to hold to are this plan's
@@ -149,8 +172,11 @@ with sync_playwright() as pw:
         base = loaded
 
         # ── a waiting planting in the details panel ──
-        ev("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 3, 20))"); page.wait_for_timeout(250)
-        if page.get_attribute('[data-hook="lib-to-place"]', 'aria-pressed') != 'true': page.click('[data-hook="lib-to-place"]'); page.wait_for_timeout(150)   # a reload opens the library on My crops
+        ev("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 3, 20))")
+        settle()
+        if page.get_attribute('[data-hook="lib-to-place"]', 'aria-pressed') != 'true':
+            page.click('[data-hook="lib-to-place"]')   # a reload opens the library on My crops
+            settle()
         page.click('[data-hook="waiting-row"]'); page.wait_for_selector('#wtHomes')
         w1 = ev("LRFApp.waitingOne(LRFApp.state.sel.id)")
         check('a click on one shows it in the details panel and turns the map to its day', st()['sel'] == 'waiting' and ev("LRFEngine.d2s(LRFApp.state.date)") == w1['date'] and 'counts toward nothing' in page.inner_text('#wtNote'), [st(), w1['date']])
@@ -159,16 +185,19 @@ with sync_playwright() as pw:
         check('it lists the spaces free for all of its days, in season', len(homes) > 0 and listed == homes[:8] and (len(homes) <= 8 or page.query_selector('#wtMore') is not None), [len(homes), listed])
         check('and shows its days, read off ground like the ground it is headed for', page.query_selector('#wtSched') is not None and ev("LRFUI.day(LRFEngine.s2d('%s'))" % w1['date']) in page.inner_text('#wtSched'))
         page.screenshot(path=os.path.join(shots, 'waiting-panel.png'))
-        setv('#wtDate', '%d-07-09' % year); page.wait_for_timeout(250)
+        setv('#wtDate', '%d-07-09' % year)
         check('its date can be changed while it waits, as a step that can be undone', ev("LRFApp.waitingOne('%s').date" % w1['id']) == '%d-07-09' % year and st()['undo'] == u0 + 1 and st()['w'] == 4)
-        ev('LRFApp.undo()'); page.wait_for_timeout(250)
+        ev('LRFApp.undo()')
+        settle()
         check('undo puts the date back', ev("LRFApp.waitingOne('%s').date" % w1['id']) == w1['date'])
         page.click('[data-hook="waiting-row"]'); page.wait_for_selector('#wtHomes [data-home]')
-        page.click('#wtHomes [data-home]'); page.wait_for_timeout(500)
+        page.click('#wtHomes [data-home]')
+        settle()
         placed = ev("(() => { const A = LRFApp, p = A.state.engine.planting('%s'), r = p && A.state.engine.calc(p); return p ? { bed: p.bedId, date: p.date, whole: r.physicalLength >= r.cap - 1e-6 || r.tw, wait: 'wait' in p, sel: A.state.sel && A.state.sel.id, trouble: LRFRails.cleanup(A.state.engine).count } : null; })()" % w1['id'])
         check('a click on a free space puts it there whole, on its own date', placed is not None and placed['bed'] == homes[0] and placed['date'] == w1['date'] and placed['whole'] and not placed['wait'] and placed['sel'] == w1['id'] and placed['trouble'] == base['settle'], placed)
         check('it is a planting now: one fewer waits, one more is planted, in one step', st()['n'] == s0['n'] + 1 and st()['w'] == 3 and st()['undo'] == u0 + 1 and ev(FIGURES)['seeds'] != base['seeds'], st())
-        ev('LRFApp.undo()'); page.wait_for_timeout(300)
+        ev('LRFApp.undo()')
+        settle()
         check('one undo sends it back to wait, and nothing that is gone stays selected', st()['n'] == s0['n'] and st()['w'] == 4 and ev(FIGURES) == base and st()['sel'] is None, st())
 
         # ── dragged onto the map: it keeps its own date ──
@@ -176,16 +205,23 @@ with sync_playwright() as pw:
             return ev("""(sel) => { const el = document.querySelector(sel); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; }""", sel)
         def drag(src, dst, hold=None):
             a = centre(src) if isinstance(src, str) else src
-            page.mouse.move(a['x'], a['y']); page.mouse.down(); page.mouse.move(a['x'] + 8, a['y'] + 8, steps=3); page.wait_for_timeout(60)
+            page.mouse.move(a['x'], a['y'])
+            page.mouse.down()
+            page.mouse.move(a['x'] + 8, a['y'] + 8, steps=3)
+            wait_until("document.querySelector('.drag-ghost .drag-hint')", timeout=1500)
+            settle(1)
             start = ev("(() => { const g = document.querySelector('.drag-ghost .drag-hint'); return g ? g.textContent : ''; })()")
             b = dst() if callable(dst) else centre(dst) if isinstance(dst, str) else dst
-            page.mouse.move(b['x'], b['y'], steps=8); page.wait_for_timeout(180)
+            page.mouse.move(b['x'], b['y'], steps=8)
+            settle()
             seen = ev("(() => { const g = document.querySelector('.drag-ghost'); return g ? { state: g.dataset.state, hint: g.querySelector('.drag-hint').textContent, label: g.querySelector('b').textContent } : null; })()")
             if hold: hold()
-            page.mouse.up(); page.wait_for_timeout(450)
+            page.mouse.up()
+            settle()
             if seen is not None: seen['start'] = start
             return seen
-        ev("LRFApp.select(null); LRFApp.setView('map'); LRFMap.fit(true); LRFApp.setDate(new Date(LRFApp.planYear(), 3, 20))"); page.wait_for_timeout(400)
+        ev("LRFApp.select(null); LRFApp.setView('map'); LRFMap.fit(true); LRFApp.setDate(new Date(LRFApp.planYear(), 3, 20))")
+        settle()
         w2 = ev("LRFApp.waiting()[1]")
         # a free soil bed that can be seen on the map
         spot = ev("""(id) => { const A = LRFApp, eng = A.state.engine, w = A.waitingOne(id), box = document.getElementById('map').getBoundingClientRect();
@@ -204,9 +240,11 @@ with sync_playwright() as pw:
         undo_to(u0)
 
         # ── dragged on the timeline ──
-        ev("LRFApp.setView('timeline'); LRFTimeline.setFilter('field')"); page.wait_for_timeout(500)
+        ev("LRFApp.setView('timeline'); LRFTimeline.setFilter('field')")
+        settle()
         w3 = ev("LRFApp.waiting()[2]")
-        ev("document.getElementById('tlScroll').scrollTop = 0"); page.wait_for_timeout(200)
+        ev("document.getElementById('tlScroll').scrollTop = 0")
+        settle()
         # a free bed whose row can be seen together with the row they wait on; or, on a plan whose free beds are all further down than
         # the window is tall, the first free bed with a row at all: the wheel brings that row up while the bar is held
         SEEN = "(r, v) => r.top > v.top + 60 && r.bottom < v.bottom - 10"
@@ -215,7 +253,13 @@ with sync_playwright() as pw:
         scroll = ev("(() => { const r = document.getElementById('tlScroll').getBoundingClientRect(); return { left: r.left, right: r.right }; })()")
         def far():   # far from its own day: February, at this scale
             down = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(), v = document.getElementById('tlScroll').getBoundingClientRect(); return (%s)(r, v) ? 0 : Math.round(r.top - v.top - 120); }" % SEEN, '#tlBody .tl-row[data-bed="%s"]' % row)
-            if down: page.mouse.wheel(0, down); page.wait_for_timeout(300)
+            if down:
+                before_top = ev("document.getElementById('tlScroll').scrollTop")
+                page.mouse.wheel(0, down)
+                wait_until("document.getElementById('tlScroll').scrollTop !== arg", arg=before_top, timeout=1500)
+                page.evaluate("""() => new Promise(res => { const el = document.getElementById('tlScroll'); let last = el.scrollTop, steady = 0, limit = 60;
+                  const step = () => { const now = el.scrollTop; steady = now === last ? steady + 1 : 0; last = now; if (steady >= 2 || --limit <= 0) res(); else requestAnimationFrame(step); };
+                  requestAnimationFrame(step); })""")
             lane = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { y: r.top + r.height / 2 }; }", '#tlBody .tl-row[data-bed="%s"] .tl-lane' % row)
             return {'x': scroll['left'] + 148 + 40, 'y': lane['y']}
         src = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.left + Math.min(10, r.width / 2), y: r.top + r.height / 2 }; }", '#tlBody .tl-bar[data-waiting="%s"]' % w3['id'])
@@ -228,7 +272,8 @@ with sync_playwright() as pw:
         check('picked up from its row on the timeline and dropped on a bed’s row, far from its own day, it goes into that bed on its own date', p3 is not None and p3['bed'] == row and p3['date'] == w3['date'], [p3, row, w3['date'], seen])
         check('the outline of where it would land is drawn at its own date, not under the pointer', tl.get('shown') and tl.get('row') == row and abs(tl.get('left', 0) - own_x) < 3, [tl, own_x])
         undo_to(u0)
-        ev("document.getElementById('tlScroll').scrollTop = 0; LRFTimeline.setFilter('all')"); page.wait_for_timeout(300)
+        ev("document.getElementById('tlScroll').scrollTop = 0; LRFTimeline.setFilter('all')")
+        settle()
 
         # ── a bed that is held: how to share it ──
         share = ev("""() => { const A = LRFApp, eng = A.state.engine, S = LRFSuccession, w = A.waiting()[0], out = { w: w.id };
@@ -244,11 +289,17 @@ with sync_playwright() as pw:
         inside = ev("(() => { const r = document.getElementById('shareDlg').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()")
         check('the question fits the window', inside)
         page.screenshot(path=os.path.join(shots, 'share.png'))
-        page.click('#shareClose'); page.wait_for_timeout(250)
+        page.click('#shareClose')
+        wait_until("!document.querySelector('#shareDlg')", timeout=2000)
+        settle()
         check('its x leaves without doing anything', st() == before and page.query_selector('#shareDlg') is None, st())
-        ev("void LRFApp.placeWaiting('%s', '%s')" % (share['w'], both['bed'])); page.wait_for_selector('#shareDlg[open]'); page.keyboard.press('Escape'); page.wait_for_timeout(250)
+        ev("void LRFApp.placeWaiting('%s', '%s')" % (share['w'], both['bed'])); page.wait_for_selector('#shareDlg[open]'); page.keyboard.press('Escape')
+        wait_until("!document.querySelector('#shareDlg')", timeout=2000)
+        settle()
         check('Escape does the same', st() == before and page.query_selector('#shareDlg') is None, st())
-        ev("void LRFApp.placeWaiting('%s', '%s')" % (share['w'], both['bed'])); page.wait_for_selector('#shareDlg[open]'); page.click('#shareCancel'); page.wait_for_timeout(250)
+        ev("void LRFApp.placeWaiting('%s', '%s')" % (share['w'], both['bed'])); page.wait_for_selector('#shareDlg[open]'); page.click('#shareCancel')
+        wait_until("!document.querySelector('#shareDlg')", timeout=2000)
+        settle()
         check('and so does Cancel', st() == before and page.query_selector('#shareDlg') is None, st())
         for way_id in ['length', 'rows']:
             case = share.get('length+rows') if share.get('length+rows') else share.get(way_id)
@@ -262,7 +313,9 @@ with sync_playwright() as pw:
             check('by %s: a number it cannot give up switches Place off and says the limits' % way_id, ev("document.querySelector('%s').disabled" % button) and 'Between' in ev("document.querySelector('#shareDlg .share-way[data-way=%s] small').textContent" % way_id))
             setv(field, str(n))
             said = ev("document.querySelector('#shareDlg .share-way[data-way=%s] small').textContent" % way_id)
-            page.click(button); page.wait_for_timeout(500)
+            page.click(button)
+            wait_until("!document.querySelector('#shareDlg')", timeout=3000)
+            settle()
             got = ev("""([wid, hid]) => { const A = LRFApp, eng = A.state.engine, p = eng.planting(wid), h = eng.planting(hid); if (!p) return null; const r = eng.calc(p), hr = eng.calc(h), f = eng.footprint(p, r), hf = eng.footprint(h, hr);
               return { bed: p.bedId, date: p.date, len: r.physicalLength, rows: f.rows && f.rows.count, hlen: hr.physicalLength, hrows: hf.rows && hf.rows.count, clash: eng.conflicts(p, r).length, hdate: h.date }; }""", [share['w'], case['holder']])
             ok = got is not None and got['bed'] == case['bed'] and got['clash'] == 0 and st()['undo'] == u0 + 1 and st()['w'] == 3 and st()['n'] == s0['n'] + 1
@@ -271,12 +324,15 @@ with sync_playwright() as pw:
             else:
                 ok = ok and got['rows'] == n and got['hrows'] == way['total'] - n if way.get('total') and case.get('rowsAll', True) else ok and got['rows'] == n
             check('by %s: the crop there gives up what was asked, the new one takes it, and nothing overlaps: one step' % way_id, ok, [got, n, case, said, st()])
-            ev('LRFApp.undo()'); page.wait_for_timeout(300)
+            ev('LRFApp.undo()')
+            settle()
             back = ev("(hid) => LRFApp.state.engine.calc(LRFApp.state.engine.planting(hid)).physicalLength", case['holder'])
             check('by %s: one undo gives the crop its bed back and sends the other back to wait' % way_id, st()['n'] == s0['n'] and st()['w'] == 4 and abs(back - case['len']) < 0.01 and ev(FIGURES) == base, [st(), back])
         # dropped there by hand, the same question
-        ev("LRFApp.setView('timeline'); LRFTimeline.setFilter('all')"); page.wait_for_timeout(400)
-        ev("(bed) => LRFTimeline.reveal(LRFApp.state.engine.plantingsIn(bed)[0].id)", both['bed']); page.wait_for_timeout(300)
+        ev("LRFApp.setView('timeline'); LRFTimeline.setFilter('all')")
+        settle()
+        ev("(bed) => LRFTimeline.reveal(LRFApp.state.engine.plantingsIn(bed)[0].id)", both['bed'])
+        settle()
         src = ev("(sel) => { const el = document.querySelector(sel); el.scrollIntoView({ block: 'center' }); return null; }", '#tlBody .tl-row[data-bed="%s"]' % both['bed'])
         can_see = ev("(() => { const a = document.querySelector('#tlBody .tl-bar[data-waiting=\"%s\"]').getBoundingClientRect(), b = document.querySelector('#tlBody .tl-row[data-bed=\"%s\"]').getBoundingClientRect(), v = document.getElementById('tlScroll').getBoundingClientRect(); return a.top > v.top + 40 && a.bottom < v.bottom && b.top > v.top + 40 && b.bottom < v.bottom; })()" % (share['w'], both['bed']))
         if can_see:
@@ -288,65 +344,85 @@ with sync_playwright() as pw:
             close_dialogs()
         else:
             # the two rows are too far apart to see at once at this size: ask through the same door a drop uses
-            ev("LRFApp.place({ waitingId: '%s' }, '%s', new Date())" % (share['w'], both['bed'])); page.wait_for_timeout(300)
+            ev("LRFApp.place({ waitingId: '%s' }, '%s', new Date())" % (share['w'], both['bed']))
+            wait_until("document.querySelector('#shareDlg[open]')", timeout=2000)
+            settle()
             check('dropped on that bed by hand it asks the same question, and the hint said it would', page.query_selector('#shareDlg[open]') is not None and ev("LRFApp.preview({ waitingId: '%s' }, { bedId: '%s' }).state" % (share['w'], both['bed'])) == 'split')
             close_dialogs()
         check('nothing was placed by asking', st()['n'] == s0['n'] and st()['w'] == 4)
         two = ev("""() => { const A = LRFApp, eng = A.state.engine, w = A.waiting()[0]; for (const b of A.state.plan.beds.filter(b => eng.isSoilBed(b))) { const res = A.preview({ waitingId: w.id }, { bedId: b.id }); if (res.state === 'blocked' && res.why === 'held') return { bed: b.id, text: res.text }; } return null; }""")
         if two:
-            ev("void LRFApp.placeWaiting('%s', '%s')" % (share['w'], two['bed'])); page.wait_for_timeout(300)
+            ev("void LRFApp.placeWaiting('%s', '%s')" % (share['w'], two['bed']))
+            settle()
             check('where the ground cannot be shared it is refused in words, with no question', page.query_selector('#shareDlg') is None and st()['n'] == s0['n'] and st()['w'] == 4 and len(two['text']) > 5, two)
         else:
             check('where the ground cannot be shared it is refused in words, with no question', True)
 
         # ── what he could do before still works ──
-        ev("LRFApp.setView('map')"); page.wait_for_timeout(200)
+        ev("LRFApp.setView('map')")
+        settle()
         # a crop dragged from the library still plants on the planning date
-        ev("LRFApp.select(null); LRFMap.fit(true)"); page.wait_for_timeout(300)
+        ev("LRFApp.select(null); LRFMap.fit(true)")
+        settle()
         day0 = '%d-07-06' % year
-        ev("LRFApp.setDate(LRFEngine.s2d('%s'))" % day0); page.wait_for_timeout(250)
+        ev("LRFApp.setDate(LRFEngine.s2d('%s'))" % day0)
+        settle()
         spot = ev("""(crop) => { const A = LRFApp, eng = A.state.engine, box = document.getElementById('map').getBoundingClientRect(); for (const g of document.querySelectorAll('#map .bed')) { const id = g.dataset.bed; if (!eng.isSoilBed(eng.bedOf(id)) || A.preview({ cropId: crop }, { bedId: id, date: A.state.date }).state !== 'ok') continue; const r = g.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
           if (x > box.left + 30 && x < box.right - 30 && y > box.top + 30 && y < box.bottom - 120) { const at = document.elementFromPoint(x, y); if (at && at.closest('[data-bed]') && at.closest('[data-bed]').dataset.bed === id) return { bed: id, x, y }; } } return null; }""", radish)
-        page.click('[data-lib-scope="mine"]'); page.wait_for_timeout(150)
+        page.click('[data-lib-scope="mine"]')
+        settle()
         seen = drag('#libList .lib-row[data-crop="%s"]:not(.lib-var) .lib-name' % radish, spot)
         lib = ev("(() => { const s = LRFApp.state.sel, p = s && s.type === 'planting' ? LRFApp.state.engine.planting(s.id) : null; return p ? { bed: p.bedId, date: p.date, crop: p.cropId } : null; })()")
         check('a crop dragged from the library onto a bed still plants it on the planning date, as before', lib is not None and lib['bed'] == spot['bed'] and lib['date'] == day0 and lib['crop'] == radish and st()['n'] == s0['n'] + 1 and st()['w'] == 4, [lib, spot, seen])
         undo_to(u0)
 
         # ── taking them off the list ──
-        page.click('[data-hook="lib-to-place"]'); page.wait_for_timeout(150)
+        page.click('[data-hook="lib-to-place"]')
+        settle()
         page.click('[data-hook="waiting-row"]'); page.wait_for_selector('#wtRemove')
         check('one of a succession offers to remove just it, or all of its succession still waiting', 'all 4' in page.inner_text('#wtRemoveAll'))
-        page.click('#wtRemove'); page.wait_for_timeout(300)
+        page.click('#wtRemove')
+        settle()
         check('Remove takes one off, as a step that can be undone', st()['w'] == 3 and st()['undo'] == u0 + 1 and st()['sel'] is None and ev("document.getElementById('waitBadge').textContent").startswith('3 to place'))
-        ev('LRFApp.undo()'); page.wait_for_timeout(250)
-        page.click('[data-hook="waiting-row"]'); page.wait_for_selector('#wtRemoveAll'); page.click('#wtRemoveAll'); page.wait_for_timeout(350)
+        ev('LRFApp.undo()')
+        settle()
+        page.click('[data-hook="waiting-row"]'); page.wait_for_selector('#wtRemoveAll'); page.click('#wtRemoveAll')
+        settle()
         gone = ev("({ badge: document.getElementById('waitBadge').hidden, box: document.querySelector('[data-hook=\"lib-to-place-count\"]').hidden && !document.querySelector('[data-hook=\"waiting-row\"]') })")
-        ev("LRFApp.setView('timeline')"); page.wait_for_timeout(400)
+        ev("LRFApp.setView('timeline')")
+        settle()
         check('with all of them removed the count, the list and the timeline’s row are gone', st()['w'] == 0 and gone['badge'] and gone['box'] and page.query_selector('#tlBody .tl-wait') is None and page.query_selector('#tlBody .tl-waithead') is None and ev(FIGURES) == base, [st(), gone])
-        ev('LRFApp.undo()'); page.wait_for_timeout(350)
+        ev('LRFApp.undo()')
+        settle()
         check('and one undo brings all four back', st()['w'] == 4 and page.query_selector('#tlBody .tl-wait') is not None)
 
         # ── a file saved with nothing waiting says so ──
         none = dict(data); none['lrfNextKeep'] = dict(data['lrfNextKeep']); none['lrfNextKeep']['keep'] = {k: v for k, v in keep.items() if k != 'waiting'}
         bare = os.path.join(shots, 'plan-none-waiting.json'); json.dump(none, open(bare, 'w', encoding='utf-8'))
-        ev("LRFApp.setView('map')"); page.wait_for_timeout(200)
+        ev("LRFApp.setView('map')")
+        settle()
         page.set_input_files('#importFile', bare); page.wait_for_selector('dialog[open] .btn.danger')
         said = page.inner_text('dialog[open] p')
-        page.click('dialog[open] .btn.danger'); page.wait_for_function('LRFApp.state.undo.length === 0', timeout=20000); page.wait_for_timeout(900)
+        page.click('dialog[open] .btn.danger'); page.wait_for_function('LRFApp.state.undo.length === 0', timeout=20000)
+        settle()
         check('a file this app saved with nothing waiting brings none: the four waiting here do not ride over it, and the question said they would be gone', st()['w'] == 0 and st()['n'] == s0['n'] and ev("document.getElementById('waitBadge').hidden") and 'waiting to be placed' not in said and '4 plantings still to place here are not in that file' in said, [st(), said[-300:]])
         ev("""(y => { const A = LRFApp, crop = A.state.engine.crops().find(c => /^Radish$/.test(c.name)) || A.state.engine.crops().find(c => /radish/i.test(c.name));
-          A.commit('four to place', [{ kind: 'own', key: 'waiting', before: (A.state.plan.lrfNext || {}).waiting || null, after: [0, 1, 2, 3].map(k => ({ id: 'again-' + (k + 1), cropId: crop.id, date: LRFEngine.d2s(LRFEngine.addDays(new Date(y, 6, 6), k * 10)), wait: { s: 'series-2', k: k + 1, of: 4, every: 10 } })) }]); })(%d)""" % year); page.wait_for_timeout(400)
+          A.commit('four to place', [{ kind: 'own', key: 'waiting', before: (A.state.plan.lrfNext || {}).waiting || null, after: [0, 1, 2, 3].map(k => ({ id: 'again-' + (k + 1), cropId: crop.id, date: LRFEngine.d2s(LRFEngine.addDays(new Date(y, 6, 6), k * 10)), wait: { s: 'series-2', k: k + 1, of: 4, every: 10 } })) }]); })(%d)""" % year)
+        settle()
         check('four more can be made to wait straight away', st()['w'] == 4 and st()['undo'] == 1)
-        ev("LRFApp.select({ type: 'waiting', id: LRFApp.waiting()[0].id })"); page.wait_for_selector('#wtHomes'); ev('LRFApp.undo()'); page.wait_for_timeout(300)
+        ev("LRFApp.select({ type: 'waiting', id: LRFApp.waiting()[0].id })"); page.wait_for_selector('#wtHomes'); ev('LRFApp.undo()')
+        settle()
         check('undoing that while one of them is shown leaves nothing selected that is no longer there', st()['w'] == 0 and st()['sel'] is None and page.query_selector('#wtHomes') is None, st())
-        ev('LRFApp.redo()'); page.wait_for_timeout(300)
+        ev('LRFApp.redo()')
+        settle()
         check('and redo makes them wait again', st()['w'] == 4 and st()['undo'] == 1)
 
         # ── at his sizes ──
         for name, w, h in [('1280', 1280, 800), ('1480', 1480, 900)]:
-            page.set_viewport_size({'width': w, 'height': h}); page.wait_for_timeout(250)
-            ev("LRFApp.setView('timeline'); LRFApp.select(null)"); page.wait_for_timeout(450)
+            page.set_viewport_size({'width': w, 'height': h})
+            settle()
+            ev("LRFApp.setView('timeline'); LRFApp.select(null)")
+            settle()
             lay = ev("""() => { const top = document.querySelector('header.top').getBoundingClientRect(), b = document.getElementById('waitBadge').getBoundingClientRect(), nav = document.querySelector('nav.views').getBoundingClientRect();
               const head = document.querySelector('.tl-waithead span'), hr = head.getBoundingClientRect(), view = document.getElementById('tlScroll').getBoundingClientRect(), wh = document.querySelector('[data-hook="lib-to-place"]'), lib = document.querySelector('.library').getBoundingClientRect();
               return { badge: b.left >= nav.right - 0.5 && b.right <= top.right, sideways: document.documentElement.scrollWidth > innerWidth, head: hr.right <= view.right + 0.5, waitHead: [...wh.children].every(c => c.getBoundingClientRect().right <= lib.right + 0.5) && wh.scrollWidth <= wh.clientWidth + 1 }; }""")
