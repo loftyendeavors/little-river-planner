@@ -114,6 +114,8 @@ with sync_playwright() as pw:
     tabs = js("return hooks('view-tab').map(b => [b.dataset.viewBtn, b.textContent.trim()]);")
     check("the tab once called Harvest reads Forecast, between Successions and Tasks; no tab reads Harvest", [t[1] for t in tabs][:5] == ["Map", "Timeline", "Successions", "Forecast", "Tasks"] and ["harvest", "Forecast"] in tabs and not any(t[1] == "Harvest" for t in tabs), tabs)
     page.click('[data-hook="view-tab"][data-view-btn="harvest"]'); wait(900)
+    check("the page opens on the whole season", js("return { fit: table().fit, pressed: hook('fc-season-btn').getAttribute('aria-pressed') };") == {"fit": "season", "pressed": "true"})
+    click('[data-hv-grain="week"]', 600)   # the checks from here read each week's figure in full
     page.evaluate("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 14))"); wait(400)
     frame = js("""const wrap = $('hvWrap'), title = hook('fc-title'), q = hook('fc-help'), lead = hook('fc-lead');
       const paras = [...wrap.querySelectorAll('p')].filter(p => seen(p) && !p.closest('[data-hook="fc-figs"]') && !p.closest('table'));
