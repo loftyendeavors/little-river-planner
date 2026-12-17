@@ -11,6 +11,7 @@ import {
 } from '../worker/lrf-ecowitt-collector.js';
 import syncWorker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
+import { likeCloudflare } from './edge_fetch.mjs';
 
 const results = [];
 const check = (name, ok, detail) => {
@@ -123,7 +124,7 @@ function makeHarness(overrides = {}) {
     ...(overrides.env || {})
   };
   const worker = makeWorker({
-    fetch: w.fetch,
+    fetch: likeCloudflare((...asked) => w.fetch(...asked)),
     now: () => clock,
     sleep: async ms => {
       sleeps.push(ms);

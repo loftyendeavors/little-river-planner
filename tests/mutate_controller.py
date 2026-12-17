@@ -14,6 +14,10 @@ W, R, F = 'worker/lrf-plan-sync.js', 'js/hydrawise.js', 'js/waterfeed.js'
 FAULTS = [
     ("service: a failure says the address Hydrawise was asked at, key and all", W, "catch (_) { throw hwProblem(502, 'Hydrawise could not be reached.'); }", "catch (_) { throw hwProblem(502, 'Hydrawise could not be reached at ' + address.href); }"),
     ("service: the controllers are shown with no key set", W, "    if (!keyed) return json(200, { configured: false }, origin);\n", ""),
+    ("service: Hydrawise is asked in a way Cloudflare refuses, so nothing is ever read", W, "fetch(address.href, { redirect: 'manual', signal", "fetch(address.href, { redirect: 'error', signal"),
+    ("service: an answer from another address is read", W, "  if (response.status >= 300 && response.status < 400) throw hwProblem(502, 'Hydrawise has moved to another address.');\n", ""),
+    ("service: a read that fails leaves no trace", W, "    if (fault) state.fault = { since: (state.fault || {}).since || now, at: now, why: fault };\n    else delete state.fault;\n", ""),
+    ("service: a fault is never cleared", W, "    else delete state.fault;\n", ""),
     ("service: a command is taken with no key set", W, "  if (!keyed) return json(503, { error: 'No Hydrawise key is set on this service (the secret HYDRAWISE_KEY).' }, origin);\n", ""),
     ("service: a station is read again inside the minute", W, "(state.asked || {})[c.id] || 0) >= HW.fresh)", "(state.asked || {})[c.id] || 0) >= 0)"),
     ("service: a command goes out without its controller", W, "params = { action, controller_id: controller.id };", "params = { action };"),
