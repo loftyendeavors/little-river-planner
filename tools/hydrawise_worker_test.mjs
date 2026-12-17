@@ -719,6 +719,16 @@ const savePlan = async (inst, token, textBody, baseEtag) => {
   const hwLogGets = h.log.slice(logStart).filter(([op, key]) => op === 'get' && key.startsWith('hw/log/'));
   check('steady-state cron catch-up reads no monthly files when every etag is already synced',
     hwLogGets.length === 0, hwLogGets);
+
+  // If D1 counts diverge from the monthly files (e.g. a file was removed), backfill reports agree: false
+  await h.bucket.delete('hw/log/2026-08');
+  const mismatch = await historyFill(h, tok);
+  check('backfill flags agree false when database and file counts by month disagree',
+    mismatch.status === 200 &&
+    mismatch.data.agree === false &&
+    mismatch.data.months['2026-08'].files === 0 &&
+    mismatch.data.months['2026-08'].database === 2,
+    mismatch.data);
 }
 
 // 8. Done-when 4: farm isolation & no key or token in any row, response or DB log
