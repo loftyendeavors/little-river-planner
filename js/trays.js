@@ -208,19 +208,34 @@
       const r = eng.calc(p);
       if (!r || !r.rack || !r.c.micro || r.b.active === false || r.g.active === false) continue;
       const price = p.price != null && p.price !== '' ? Math.max(0, +p.price || 0) : Math.max(0, +r.c.price || 0);
-      const yld = Math.max(0, +(p.yield != null && p.yield !== '' ? p.yield : r.c.yield) || 0), mk = Math.min(1, Math.max(0, Number.isFinite(+r.c.mk) && r.c.mk !== null && r.c.mk !== '' ? +r.c.mk : 0.9));
-      out.push({ p, r, id: p.id, cropId: p.cropId, name: short(r.c.name), sow: E.d2s(r.field), ready: E.d2s(r.first), trays: r.len, price, revenue: r.len * yld * mk * price,
-        seedG: r.seedG || 0, seeds: r.rack ? r.seeds || 0 : 0, sown: !!(p.done && p.done.sow), planned: !!p.liveTray, planId: p.liveTray ? p.liveTray.planId : null });
+      const yld = Math.max(0, +(p.yield != null && p.yield !== '' ? p.yield : r.c.yield) || 0);
+      const mk = Math.min(1, Math.max(0, Number.isFinite(+r.c.mk) && r.c.mk !== null && r.c.mk !== '' ? +r.c.mk : 0.9));
+      const lost = !(r.harvestDays > 0);
+      const revenue = lost ? 0 : r.len * yld * mk * price;
+      out.push({
+        p, r, id: p.id, cropId: p.cropId, name: short(r.c.name),
+        sow: E.d2s(r.field), ready: E.d2s(r.first), trays: r.len, price, revenue, failed: lost,
+        seedG: r.seedG || 0, seeds: r.rack ? r.seeds || 0 : 0,
+        sown: !!(p.done && p.done.sow), planned: !!p.liveTray, planId: p.liveTray ? p.liveTray.planId : null,
+      });
     }
     return out.sort((a, b) => a.sow.localeCompare(b.sow) || a.name.localeCompare(b.name));
   }
   /** Trays to sow, trays ready and expected revenue for each week (Monday) the batches touch, with the empty weeks between. */
   function weeks(list) {
     const map = new Map();
-    for (const b of list) for (const [d, k] of [[b.sow, 'sow'], [b.ready, 'ready']]) {
-      const w = monday(d), row = map.get(w) || { week: w, sow: 0, ready: 0, revenue: 0 };
-      row[k] += b.trays; if (k === 'ready') row.revenue += b.revenue;
-      map.set(w, row);
+    for (const b of list) {
+      for (const [d, k] of [[b.sow, 'sow'], [b.ready, 'ready']]) {
+        const w = monday(d);
+        const row = map.get(w) || { week: w, sow: 0, ready: 0, revenue: 0 };
+        if (k === 'sow') {
+          row.sow += b.trays;
+        } else {
+          if (!b.failed) row.ready += b.trays;
+          row.revenue += b.revenue;
+        }
+        map.set(w, row);
+      }
     }
     if (map.size) { const keys = [...map.keys()].sort(); for (let w = keys[0]; w <= keys[keys.length - 1]; w = add(w, 7)) if (!map.has(w)) map.set(w, { week: w, sow: 0, ready: 0, revenue: 0 }); }
     return [...map.values()].sort((a, b) => a.week.localeCompare(b.week));

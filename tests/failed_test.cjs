@@ -251,6 +251,103 @@ tryCase('a planting marked failed is left as it is by a variety swap, and a live
   return [!!row && row.state === 'failed' && T.locked(plan, bare, null) === true, { p: p.id, state: row && row.state, locked: T.locked(plan, bare, null) }];
 });
 
+tryCase('a failed live-tray batch earns nothing and is not counted as ready, matching the Forecast, while keeping its sown trays and seed (#612)', () => {
+  const T = req('trays.js');
+  const trayTotals = e => {
+    const list = T.batches(e, E);
+    const weeks = T.weeks(list);
+    const byCrop = T.byCrop(list);
+    return {
+      list,
+      weeks,
+      byCrop,
+      trays: list.reduce((n, b) => n + b.trays, 0),
+      revenue: list.reduce((n, b) => n + b.revenue, 0),
+      weekRev: weeks.reduce((n, w) => n + w.revenue, 0),
+      cropRev: byCrop.reduce((n, c) => n + c.revenue, 0),
+      seedG: list.reduce((n, b) => n + b.seedG, 0),
+      seeds: list.reduce((n, b) => n + b.seeds, 0),
+    };
+  };
+  const baseBatch = T.batches(eng, E).find(b => b.trays > 0 && b.revenue > 0 && !b.failed);
+  if (!baseBatch) return [false, 'no priced live-tray batch on the plan'];
+  const seededPlan = {
+    ...plan,
+    crops: plan.crops.map(c => (c.id === baseBatch.cropId ? { ...c, seedG: 20 } : c)),
+  };
+  const e0 = E.create(seededPlan, Lib);
+  const b0 = T.batches(e0, E).find(b => b.id === baseBatch.id);
+  const t0 = trayTotals(e0);
+  const f0 = worth(e0);
+  const sowWeek = T.monday(b0.sow);
+  const readyWeek = T.monday(b0.ready);
+  const wk = (t, w) => t.weeks.find(x => x.week === w) || { sow: 0, ready: 0, revenue: 0 };
+
+  // 1. Unsown batch marked failed on sow day: revenue drops by the same amount as Forecast; ready trays drop; sown trays kept.
+  const unsownFailed = W.fail(b0.p, b0.sow, AT);
+  const eUnsown = E.create(put(seededPlan, unsownFailed), Lib);
+  const tUnsown = trayTotals(eUnsown);
+  const fUnsown = worth(eUnsown);
+  const bUnsown = tUnsown.list.find(b => b.id === b0.id);
+  const unsownOk = bUnsown && bUnsown.failed === true && bUnsown.revenue === 0
+    && Math.abs((f0 - fUnsown) - b0.revenue) < 1e-6
+    && Math.abs((t0.revenue - tUnsown.revenue) - (f0 - fUnsown)) < 1e-6
+    && Math.abs(tUnsown.weekRev - tUnsown.revenue) < 1e-6
+    && Math.abs(tUnsown.cropRev - tUnsown.revenue) < 1e-6
+    && tUnsown.trays === t0.trays
+    && wk(tUnsown, sowWeek).sow === wk(t0, sowWeek).sow
+    && wk(tUnsown, readyWeek).ready === wk(t0, readyWeek).ready - b0.trays
+    && Math.abs((wk(t0, readyWeek).revenue - wk(tUnsown, readyWeek).revenue) - b0.revenue) < 1e-6;
+
+  // 2. Sown batch marked failed mid-grow: keeps trays, seedG and sown count; earns nothing and is not ready.
+  const midDay = E.d2s(E.addDays(E.s2d(b0.sow), 1));
+  const sownFailed = W.fail({ ...b0.p, done: { sow: b0.sow } }, midDay, AT);
+  const eSown = E.create(put(seededPlan, sownFailed), Lib);
+  const tSown = trayTotals(eSown);
+  const fSown = worth(eSown);
+  const cropSown = tSown.byCrop.find(c => c.cropId === b0.cropId);
+  const cropBase = t0.byCrop.find(c => c.cropId === b0.cropId);
+  const sownOk = Math.abs((t0.revenue - tSown.revenue) - (f0 - fSown)) < 1e-6
+    && Math.abs((t0.revenue - tSown.revenue) - b0.revenue) < 1e-6
+    && tSown.trays === t0.trays
+    && tSown.seedG === t0.seedG && b0.seedG > 0
+    && cropSown && cropBase
+    && cropSown.trays === cropBase.trays
+    && cropSown.seedG === cropBase.seedG
+    && cropSown.sown === cropBase.sown + b0.trays
+    && wk(tSown, readyWeek).ready === wk(t0, readyWeek).ready - b0.trays;
+
+  // 3. Taking the failed mark back restores both Forecast and tray plan revenue and ready trays.
+  const eBack = E.create(put(seededPlan, W.fail(unsownFailed, null)), Lib);
+  const tBack = trayTotals(eBack);
+  const fBack = worth(eBack);
+  const backOk = Math.abs(fBack - f0) < 1e-6
+    && Math.abs(tBack.revenue - t0.revenue) < 1e-6
+    && wk(tBack, readyWeek).ready === wk(t0, readyWeek).ready;
+
+  // 4. Legacy workflow failure matches Forecast (earns nothing, not ready); post-ready failure still matches Forecast.
+  const legacyFailed = { ...b0.p, workflow: { outcome: 'failed', failureDate: b0.sow } };
+  const eLegacy = E.create(put(seededPlan, legacyFailed), Lib);
+  const tLegacy = trayTotals(eLegacy);
+  const fLegacy = worth(eLegacy);
+  const legacyOk = Math.abs((t0.revenue - tLegacy.revenue) - (f0 - fLegacy)) < 1e-6
+    && Math.abs((t0.revenue - tLegacy.revenue) - b0.revenue) < 1e-6
+    && wk(tLegacy, readyWeek).ready === wk(t0, readyWeek).ready - b0.trays;
+
+  const afterReady = W.fail(b0.p, E.d2s(E.addDays(E.s2d(b0.ready), 1)), AT);
+  const eAfter = E.create(put(seededPlan, afterReady), Lib);
+  const tAfter = trayTotals(eAfter);
+  const fAfter = worth(eAfter);
+  const afterOk = Math.abs(fAfter - f0) < 1e-6
+    && Math.abs(tAfter.revenue - t0.revenue) < 1e-6
+    && wk(tAfter, readyWeek).ready === wk(t0, readyWeek).ready;
+
+  return [
+    unsownOk && sownOk && backOk && legacyOk && afterOk,
+    { id: b0.id, rev: b0.revenue, unsownOk, sownOk, backOk, legacyOk, afterOk },
+  ];
+});
+
 // ── nursery-failed plantings hold no ground, and warnings() agrees with conflicts() ──
 tryCase('a planting marked failed in the nursery no longer holds its bed, blocks later work, or counts for rotation', () => {
   global.LRFEngine = E;

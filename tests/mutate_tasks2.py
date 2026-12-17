@@ -74,6 +74,9 @@ NODE = [
  ("a nursery-failed planting triggers a rotation warning or counts dead predecessors", EN, "const prev = neverInGround(p, r) ? null : plantingsIn(p.bedId).filter(q => q.id !== p.id).map(q => ({ q, x: calc(q) })).filter(x => x.x && !neverInGround(x.q, x.x) && x.x.field < r.field).sort((a, b) => b.x.field - a.x.field)[0];", "const prev = plantingsIn(p.bedId).filter(q => q.id !== p.id).map(q => ({ q, x: calc(q) })).filter(x => x.x && x.x.field < r.field).sort((a, b) => b.x.field - a.x.field)[0];"),
  ("warnings() uses 1D roomFor instead of 2D conflicts()", EN, "      const clashes = conflicts(p, r);", "      const clashes = r.tw ? (plantingsIn(p.bedId).some(q => overlap(p, q)) ? [true] : []) : (roomFor(r.b, occupancyFrom(p, r), occupancyThrough(p, r), p.id, null, 0) < r.len - 0.01 ? [true] : []);"),
  ("nextPlanting returns a planting that failed in the nursery", EN, "return plantingsIn(bedId).map(calc).filter(r => r && !neverInGround(r.planting, r) && r.field > date).sort((a, b) => a.field - b.field)[0] || null;", "return plantingsIn(bedId).map(calc).filter(r => r && r.field > date).sort((a, b) => a.field - b.field)[0] || null;"),
+ ("a failed live-tray batch still earns revenue on the tray plan", "js/trays.js", "const revenue = lost ? 0 : r.len * yld * mk * price;", "const revenue = r.len * yld * mk * price;"),
+ ("a failed live-tray batch is still counted in trays ready for its week", "js/trays.js", "if (!b.failed) row.ready += b.trays;", "row.ready += b.trays;"),
+ ("a live-tray batch checks r.failed instead of harvestDays", "js/trays.js", "const lost = !(r.harvestDays > 0);", "const lost = !!r.failed;"),
 ]
 PAGE = [
  ("Upcoming weeks is not drawn", SV, "      upcoming(now),\n", ""),
