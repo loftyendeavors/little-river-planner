@@ -127,10 +127,11 @@ with sync_playwright() as pw:
     if not b['took']:
         said = B.evaluate("document.body.innerText.includes('another')")
         check("a window that takes no changes says why", said)
-    # everything a window that only shows the plan can be asked to do: a change, undo, the manual save, a whole plan loaded over it, going
+    # everything a window that only shows the plan can be asked to do: opening on a saved plan, a change, undo, the manual save, a whole plan loaded over it, going
     # back to a snapshot, the page hidden, the store's own timer. What the browser stores is the same text after it, to the byte.
     before = B.evaluate(KEPT)
     copy_before_reader = plan_store.read_copy(A)
+    B.reload(); B.wait_for_function(READY, timeout=40000); B.wait_for_timeout(400)
     asked = B.evaluate("""async () => { const A = LRFApp, p = A.state.plan.plantings[7], out = {};
       out.change = A.updatePlanting(p.id, { note: 'word-never-stored' }, 'A note') === true;
       A.undo(); A.redo(); out.saved = await A.saveNow();
