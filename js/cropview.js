@@ -224,7 +224,7 @@
   // ───────────────────────── the list ─────────────────────────
   const tableShown = () => (ui.table || (WIDE.matches && !!ui.cur));
   const mainYield = m => (m.hc.micro ? 1 : m.main.cell && m.main.cell.value) || 0;
-  const SORT = { name: m => full(m).toLowerCase(), nursery: m => -m.main.nursery, growing: m => -m.main.days, harvest: m => -(m.main.window || 0), spacing: m => -(m.main.env === 'tower' || m.hc.micro ? 0 : +m.c.inRow || 0), yield: m => -mainYield(m), price: m => -m.hc.price.value, revenue: m => -m.worth };
+  const SORT = { name: m => full(m).toLowerCase(), nursery: m => -m.main.nursery, growing: m => -m.main.days, harvest: m => -(m.main.window || 0), spacing: m => -(m.main.env === 'tower' || m.hc.micro ? 0 : +m.c.inRow || 0), yield: m => -mainYield(m), price: m => -m.hc.price.value, unit: m => (m.cover ? '' : unitOf(m)), revenue: m => -m.worth };
   const foundVariety = m => {
     const q = ui.query.trim().toLowerCase();
     return q && !m.c.name.toLowerCase().includes(q) && !m.hc.micro ? App.state.engine.varietiesOf(m.id).find(v => String(v.name).toLowerCase().includes(q)) || null : null;
@@ -256,6 +256,14 @@
   const harvestBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|harvest`, value: p.window, mine: m.hc.days.mine, whole: true, min: 1, max: 400, label: `${full(m)}, harvest days`, save: n => setHarvest(m, p, n) });
   const yieldBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|yield`, value: p.cell.value == null ? null : p.sellable ? p.cell.value * 100 : p.cell.value, mine: p.cell.mine, max: p.sellable ? 100 : null, ph: 'to set', tip: p.cell.rows ? `For a bed of ${plural(p.cell.rows, 'row')}: a bed of other rows gives it by its rows.` : p.cell.inRow ? `For plants ${fig(p.cell.inRow)} in apart: other spacings give the same from a foot of row.` : null, label: `${full(m)}, yield ${IN[p.env]}`, save: n => setYield(m, p, n) });
   const priceBox = (m, at) => (traysPriced(m) ? h('button.cd-f.by', { type: 'button', title: 'Set on the Nursery’s tray plan', onclick: toTrays }, trayPrice(m)) : box({ key: `${at}|${m.id}|price`, value: m.hc.price.value || null, mine: m.hc.price.mine, money: true, ph: 'to set', label: `${full(m)}, price`, save: n => setPrice(m, n) }));
+  const unitOf = m => (m.hc.micro ? 'tray' : m.hc.unit.value);
+  /** What a crop is sold by. `at`: 'row', in the list beside its price, or 'sheet', where it is read with the price ("$6.00 a lb"). */
+  function unitBox(m, at) {
+    const say = at === 'row' ? u => u : aUnit;
+    if (m.hc.micro) return h('span.cd-u', say('tray'));
+    const units = [...new Set([...UNITS, m.hc.unit.fallback, m.hc.unit.value])];
+    return pick({ key: at === 'row' ? `row|${m.id}|unit` : `unit|${m.id}`, value: m.hc.unit.value, mine: m.hc.unit.mine != null, label: at === 'row' ? `${full(m)}, sold by` : 'Sold by', options: units.map(u => [u, say(u)]), save: u => setUnit(m, u) });
+  }
   const toTrays = () => root.LRFTraysView.open('live');
   const traysPriced = m => !!(m.hc.micro && m.hc.trayPrice && m.hc.trayPrice.prices.length && m.hc.trayPrice.allOwn);
   const trayPrice = m => { const L = m.hc.trayPrice.prices; return L.length === 1 ? price(L[0]) : `${price(L[0])} to ${price(L[L.length - 1])}`; };
@@ -279,19 +287,19 @@
         cell('.c-yield', m.hc.micro || m.cover ? NA() : [yieldBox(m, p, 'row'), h('small', perWord(m, p))]),
         cell('.c-price', m.cover ? NA() : priceBox(m, 'row')));
     } else kids.push(cell('.c-price', m.cover ? '' : h(`span${m.hc.price.mine != null ? '.mine' : ''}`, traysPriced(m) ? trayPrice(m).replace(' to ', '–') : m.hc.price.value ? price(m.hc.price.value) : '–')));
-    kids.push(h('div.c-tick', { role: 'cell' }, tick(m)), cell('.c-rev', m.worth ? money(m.worth) : NA()));
+    kids.push(cell('.c-unit', m.cover ? NA() : unitBox(m, 'row')), h('div.c-tick', { role: 'cell' }, tick(m)), cell('.c-rev', m.worth ? money(m.worth) : NA()));
     return h(`div.cd-r${on ? '.on' : ''}`, { role: 'row', dataset: { crop: m.id }, onclick: e => { if (!e.target.closest('input, select, button')) open(m.id); } }, kids);
   }
   const spaceBox = (m, key, at) => box({ key: `${at}|${m.id}|${key}`, value: +m.c[key] > 0 ? +m.c[key] : 12, mine: recordMine(m, key), min: 0.01, max: 2400, label: `${full(m)}, inches ${key === 'inRow' ? 'in the row' : 'between rows'}`, save: n => setSpacing(m, { [key]: n }, `${key === 'inRow' ? 'spacing in the row' : 'spacing between rows'} ${n == null ? 'back to the default' : `${fromTo(fig(m.c[key]), fig(n))} in`}`) });
 
-  const HEAD = [['name', 'Crop', ''], ['nursery', 'Nursery', 'days'], ['growing', 'Growing', 'days'], ['harvest', 'Harvest', 'days'], ['spacing', 'Spacing', 'in'], ['yield', 'Yield', ''], ['price', 'Price', ''], null, ['revenue', 'Revenue', '']];
-  const CLS = { nursery: '.c-nur', growing: '.c-grow', harvest: '.c-harv', spacing: '.c-space', yield: '.c-yield', price: '.c-price', revenue: '.c-rev' };
+  const HEAD = [['name', 'Crop', ''], ['nursery', 'Nursery', 'days'], ['growing', 'Growing', 'days'], ['harvest', 'Harvest', 'days'], ['spacing', 'Spacing', 'in'], ['yield', 'Yield', ''], ['price', 'Price', ''], ['unit', 'Unit', ''], null, ['revenue', 'Revenue', '']];
+  const CLS = { nursery: '.c-nur', growing: '.c-grow', harvest: '.c-harv', spacing: '.c-space', yield: '.c-yield', price: '.c-price', unit: '.c-unit', revenue: '.c-rev' };
   function head(typed) {
     return h('div.cd-hd', { role: 'row' }, HEAD.map(col => {
       if (!col) return h('span.c-tick', { role: 'columnheader', 'aria-label': 'Price confirmed' });
       const [key, text, unit] = col, by = ui.sort === key;
-      if (!typed && !['name', 'price', 'revenue'].includes(key)) return null;
-      return h(`div${CLS[key] || ''}${by ? '.by' : ''}`, { role: 'columnheader', 'aria-sort': by ? ((ui.dir > 0) === (key === 'name') ? 'ascending' : 'descending') : null },
+      if (!typed && !['name', 'price', 'unit', 'revenue'].includes(key)) return null;
+      return h(`div${CLS[key] || ''}${by ? '.by' : ''}`, { role: 'columnheader', 'aria-sort': by ? ((ui.dir > 0) === (key === 'name' || key === 'unit') ? 'ascending' : 'descending') : null },
         h('button', { type: 'button', dataset: { key: `sort|${key}` }, onclick: () => { ui.dir = by ? -ui.dir : 1; ui.sort = key; schedule(); } }, by ? h('i', { 'aria-hidden': 'true' }, ui.dir > 0 ? '↓' : '↑') : null, text, unit ? h('small', ` ${unit}`) : null));
     }));
   }
@@ -728,7 +736,7 @@
   function priceBlock(m) {
     if (m.cover) return null;
     const amount = `${traysPriced(m) ? trayPrice(m) : price(m.hc.price.value)} ${m.hc.micro ? 'a tray' : aUnit(m.hc.unit.value)}`, next = crops().open.find(x => x.id !== m.id);
-    const unit = m.hc.micro ? h('span.cd-u', 'a tray') : pick({ key: `unit|${m.id}`, value: m.hc.unit.value, mine: m.hc.unit.mine != null, label: 'Sold by', options: [...new Set([...UNITS, m.hc.unit.fallback, m.hc.unit.value])].map(u => [u, aUnit(u)]), save: u => setUnit(m, u) });
+    const unit = unitBox(m, 'sheet');
     return h('div.cd-ask', h('span.cd-sum', priceBox(m, 'sheet'), unit),
       m.toConfirm ? h('button.btn.primary', { type: 'button', 'aria-label': `Confirm ${amount} for ${m.year}`, dataset: { hook: 'cd-confirm', key: 'confirm' }, onclick: () => act(() => confirmPrice(m, true)) }, 'Confirm price')
         : m.confirmed ? h('span.cd-done', tick(m), next ? h('button.btn', { type: 'button', title: full(next), dataset: { hook: 'cd-next', key: 'confirm' }, onclick: () => open(next.id) }, 'Next to confirm') : 'Confirmed') : null);

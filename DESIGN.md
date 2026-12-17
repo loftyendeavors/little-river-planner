@@ -138,7 +138,7 @@ chart, Nov 20).
 ## Crop data
 
 The one home of a crop's figures (`js/cropview.js`, Dec 16, 2026; the grower's design). Two plates: the list of crops with the figures a
-grower looks for most, price and revenue, and the sheet of the one picked. On a phone one plate shows at a time.
+grower looks for most, price, its unit (chosen there) and revenue, and the sheet of the one picked. On a phone one plate shows at a time.
 
 - **A figure is plain type until the pointer or the keyboard is on it**, then it is a box, in the same place. Grey is a default, ink and bold is
   the grower's; that line stands once, under the days. No amber box and no "not set yet" beside a figure.
