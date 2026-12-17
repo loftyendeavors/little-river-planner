@@ -46,25 +46,39 @@
     { key: 'timer2', name: 'Timer 2', page: true, takes: ['lights', 'mist'], does: 'Lights or mist, by the clock.' },
     { key: 'alarm', name: 'Alarm', page: false, takes: ['siren'], does: 'A siren or a phone dialer: too hot, too cold, or the power is out. Not free while Timer 1 draws a shade.' }
   ];
-  /* what can stand in a house. many: counted. own: can hang on a thermostat of its own. atF: what that is set to until it is said. as: what it is to things(), where an output works it */
+  /* what can stand in a house. many: counted. as: what it is to things(), where an output works it. atF: what its thermostat is set to until it is said.
+   * What can work it beside the controller's outputs: own (a thermostat or timer of its own, in words), always (it runs all the time), hand (in words).
+   * asks: what is written down of it, and only what a sum can be made from: the fans' air and the openings, for working out a house's cooling (nothing
+   * reads them yet), and the gas the main heater burns. No make, no model. */
   const GEAR = {
-    heater: { name: 'Main heater', as: 'heater' },
-    backup: { name: 'Backup heater', as: 'heater', own: true, atF: 40 },
-    boiler: { name: 'Boiler', as: 'heater', own: true, atF: 50 },
-    ridge: { name: 'Roof vent' },
-    sides: { name: 'Roll-up sides' },
-    louvers: { name: 'Louvers', as: 'louvers', many: true },
-    exhaust: { name: 'Exhaust fan', as: 'exhaust', many: true },
-    shutter: { name: 'Shutter fan', as: 'shutter', many: true },
-    haf: { name: 'Circulation fans', many: true },
-    paddle: { name: 'Ceiling fans', many: true, own: true },
-    shade: { name: 'Shade curtain' },
-    mist: { name: 'Misting' },
-    lights: { name: 'Grow lights', many: true },
+    heater: { name: 'Main heater', as: 'heater', asks: ['btu'] },
+    backup: { name: 'Backup heater', as: 'heater', own: 'Own thermostat', atF: 40 },
+    boiler: { name: 'Boiler', as: 'heater', own: 'Own thermostat', atF: 50 },
+    ridge: { name: 'Roof vent', hand: 'By hand', asks: ['long', 'gap'] },
+    sides: { name: 'Roll-up sides', hand: 'By hand', asks: ['long', 'gap'] },
+    louvers: { name: 'Louvers', as: 'louvers', many: true, own: 'Own thermostat', hand: 'By hand', asks: ['size'] },
+    exhaust: { name: 'Exhaust fan', as: 'exhaust', many: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
+    shutter: { name: 'Shutter fan', as: 'shutter', many: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
+    haf: { name: 'Circulation fans', many: true, always: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
+    paddle: { name: 'Ceiling fans', many: true, always: true, own: 'Own thermostat', hand: 'Wall switch' },
+    shade: { name: 'Shade curtain', hand: 'By hand' },
+    mist: { name: 'Misting', own: 'Own timer', hand: 'By hand' },
+    lights: { name: 'Grow lights', many: true, own: 'Own timer', hand: 'Wall switch' },
     siren: { name: 'Alarm siren' }
+  };
+  /* a figure written down of a thing. low, high: what is taken for a slip of the finger beyond them */
+  const ASKS = {
+    size: { name: 'Size', unit: 'in. across', low: 6, high: 96 },
+    cfm: { name: 'Air, each', unit: 'cfm', low: 50, high: 60000 },
+    long: { name: 'Length', unit: 'ft', low: 1, high: 500 },
+    gap: { name: 'Opens by', unit: 'in.', low: 1, high: 144 },
+    btu: { name: 'Gas burned at full fire', unit: 'Btu an hour', low: 10000, high: 3000000 }
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  /** Whether a house's settings hold all that the page draws from: each output, each vent and the two alarms. */
+  const whole = set => !!set && [...HEAT, ...COOL, ...VENT].every(k => set[k] && set[k].mode) && Number.isFinite(set.alarm1l) && Number.isFinite(set.alarm1h);
 
   /** The things of a house a grower works, in the order they come on from cold to hot: each with the outputs behind it.
    * names: what each output moves, { [output]: { as, name } }, from the house's record and from what he has named since. */
@@ -250,6 +264,6 @@
     if (HEAT.includes(key) || COOL.includes(key)) return { mode: now.mode, offset: now.offset };
     return Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k])));
   }
-  root.LRFHouseControls = { CODE, COOL, FAST, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things };
+  root.LRFHouseControls = { ASKS, CODE, COOL, FAST, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
   if (typeof module !== 'undefined') module.exports = root.LRFHouseControls;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -11,7 +11,8 @@
  *        shut: true closes the house up for wind (the service keeps what each thing was on), open: true puts it back;
  *        a timed run is one change: what the service writes out covers the switching off after it, and it sends both
  *   POST /houses/approve { id, confirm }              -> { ok, note, holding, change: { status } }; Hold is id "hold", allowing changes again "clear", Autopilot off "pilot"
- * Nothing of it is served yet. Until /houses/status says { changes: true } nothing here can be pressed and none is asked.
+ * Until /houses/status says { changes: true } nothing here can be pressed and none is asked. What a house is set to comes with its reading
+ * before that (js/climateview.js), and is then only to look at: look(h).
  *
  * start(view) gives back { fill, draft, ready } for the page, and for the board { gate, offered, settings, value, edit, drop, put,
  * changed, check, act, running, onDraw, stepper, said }.
@@ -101,6 +102,8 @@
 
     // ── what may be pressed ──
     const offered = () => (view.status() || {}).changes === true;
+    /** A house whose settings are read while nothing can be sent: they are shown as they stand, with nothing to press. */
+    const look = h => !offered() && !!settings(h);
     /** Why nothing can be sent to a house just now; empty when it can. */
     function gate(h) {
       if (!h.now) return 'No reading from this house, so nothing can be sent.';
@@ -466,7 +469,7 @@
       if (box.body.isConnected) draw(h);
       else requestAnimationFrame(() => draw(h));
     }
-    return { act, all, changed, check, clockOfText, draft, draw, drop, edit, fill, gate, guard, nudge, offered, pilot, onDraw: run => AFTER.push(run), put, read, ready, running, sendable, setTo, settings, still, stages: h => stagesOf(h, draft(h.id)), value, was, whole, state: of };
+    return { act, all, changed, check, clockOfText, draft, draw, drop, edit, fill, gate, guard, look, nudge, offered, pilot, onDraw: run => AFTER.push(run), put, read, ready, running, sendable, setTo, settings, still, stages: h => stagesOf(h, draft(h.id)), value, was, whole, state: of };
   }
   root.LRFClimateSet = { start, stepper, button, holding, STAGE, FIELD, START };
 })(typeof window !== 'undefined' ? window : globalThis);

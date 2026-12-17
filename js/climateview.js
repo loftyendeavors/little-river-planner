@@ -1,7 +1,7 @@
 /* The Climate page: the greenhouses as they stand, read through the farm's sync service (#505). It is the owner's Houses page moved
  * into the planner, its look kept as far as the planner's scale allows (his word, Dec 16, 2026): the flat scene, the dials, the charts.
  * It asks the service five things (/houses/status, /now, /hours, /night, /weather), and a sixth, /settings, where the service says it takes
- * changes; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, and the two presses that send) and
+ * changes; until then what a controller is set to comes with its reading (/now, `set`) and is only shown; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, and the two presses that send) and
  * js/climateboard.js (the panel of switches under the picture and an open house's controls); what stands in a house is js/climategear.js. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
  * It asks every 5 minutes while the page is on screen and not at all when it is hidden, behind another tab, or switched off.
  * It stands on the planner's own parts and scale (DESIGN.md); what is its own is under "Climate" in css/app.css.
@@ -28,7 +28,14 @@
   // ── what was read ──
   const blank = () => ({ status: null, statusAt: 0, now: null, hours: {}, hoursAt: {}, night: {}, settings: {}, weather: null, weatherAt: 0, error: null, at: 0 });
   let live = blank(), asked = 0, busy = false, signIn = '', timer = 0, tick = 0;
-  const records = () => (live.status && live.status.configured === true ? root.LRFHousesData : null);
+  /** The owner's record of each house, its gas by the heater's size where he has written down another. */
+  function records() {
+    if (!live.status || live.status.configured !== true) return null;
+    return root.LRFHousesData.map(r => {
+      const { btu } = OWNED.at(r.id).heater || {};
+      return btu && r.gas ? { ...r, gas: { ...r.gas, thermsPerHour: btu / 100000 } } : r;   // a therm is 100,000 Btu
+    });
+  }
   const get = path => Service.ask(path, { what: WHAT });
   /** A day's hours are asked for again only while they can still change: today's when a house has been read since, and a past day's until it was asked for after that day was over. */
   function hoursWanted(id, date, today) {
@@ -228,7 +235,7 @@
         FREED.put(id, output, true);
         heed();
       },
-      runner: (h, key) => (h.settings ? BOARD.runner(h, { id: key, kind: key[0] === 'h' ? 'heat' : 'cool', keys: [key], name: root.LRFHouseControls.CODE[key] }, () => turnTo('controls')) : null)
+      runner: (h, key) => (h.settings && !SET.look(h) ? BOARD.runner(h, { id: key, kind: key[0] === 'h' ? 'heat' : 'cool', keys: [key], name: root.LRFHouseControls.CODE[key] }, () => turnTo('controls')) : null)
     });
     BOARD = root.LRFClimateBoard.start({
       set: SET,
@@ -297,14 +304,14 @@
   const OWNED = notes('lrf-next:climate-equipment'), FREED = notes('lrf-next:climate-free-outputs'), LEFT = notes('lrf-next:climate-left-off'), HIDDEN = notes('lrf-next:climate-hidden');
   /** What the grower has said of a house's equipment, over the record it came with: which output moves what, and where the other thermostats stand. */
   function equip(h) {
-    const HC = root.LRFHouseControls, said = OWNED.at(h.id);
-    h.gear = { ...h.gear };
+    const HC = root.LRFHouseControls, said = OWNED.at(h.id), was = h.gear;
+    h.gear = { ...was };
     for (const [kind, g] of Object.entries(said)) h.gear[kind] = { by: 'none', ...h.gear[kind], ...g };
     const drives = { ...h.drives };
     for (const key of Object.keys(FREED.at(h.id))) drives[key] = { as: 'none' };
     for (const kind of Object.keys(said)) {
       const t = HC.GEAR[kind], g = h.gear[kind];
-      if (!t.as) continue;
+      if (!t.as || !('by' in said[kind]) || (was[kind] || {}).by === g.by) continue;   // a size written down moves no wire
       for (const [key, d] of Object.entries(drives)) if (d.as === t.as && (kind !== 'backup' || key === 'h2') && (kind !== 'heater' || key === 'h1') && key !== g.by) drives[key] = { as: 'none' };
       if (HC.CODE[g.by]) drives[g.by] = { as: t.as, name: kind === 'heater' ? 'Main heat' : t.name };
     }
@@ -352,7 +359,8 @@
     const hs = sortedHouses();
     for (const h of hs) {
       const w = live.now[h.id], s = live.settings[h.id];
-      h.settings = h.now && s && s.set && s.set.h1 ? s : null;
+      const kept = !SET.offered() && w && root.LRFHouseControls.whole(w.set) ? { set: w.set, can: [], runs: {}, kept: {}, at: w.readAt } : null;   // as it stood at the reading: to look at, not to change
+      h.settings = !h.now ? null : s && s.set && s.set.h1 ? s : kept;
       h.crop = (s && s.crop) || null;   // { key, name, sun, sky }: what grows there and the light ahead. The farm model gives it once it is joined (js/farmcore.js)
       h.outputs = w ? { h1: !!w.heat1, h2: !!w.heat2, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), !!on])) } : {};
       SET.read(h);
@@ -450,7 +458,7 @@
   }
   /** What has been left off with nobody to be reminded, or past the day of the reminder: the controller never ends an Off. */
   function offNeeds() {
-    return sortedHouses().filter(h => h.settings).flatMap(h => BOARD.things(h).map(t => ({ t, s: BOARD.standing(h, t) })).filter(({ s }) => s.look === 'off' || s.look === 'stray').map(({ t, s }) => {
+    return sortedHouses().filter(h => h.settings && !SET.look(h)).flatMap(h => BOARD.things(h).map(t => ({ t, s: BOARD.standing(h, t) })).filter(({ s }) => s.look === 'off' || s.look === 'stray').map(({ t, s }) => {
       if (s.look === 'stray') return { id: `stray-${h.id}-${t.id}`, level: 'alert', house: h.id, controls: true, title: `${t.name} did not switch off again`, text: 'The run ended, and the switching off after it did not go through. The controller has it in Auto, so it can come on by itself.' };
       return { id: `off-${h.id}-${t.id}`, level: 'watch', house: h.id, title: `${t.name} still switched off`, text: 'Off does not end by itself. Turn it back to Auto, or open it and pick a day to be reminded.' };
     }));

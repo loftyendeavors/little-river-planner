@@ -69,4 +69,5 @@ same('what comes on when, the warmest first, and what is off has no place in it'
 const fan = HC.things({ ...set, c2: { mode: 'AUTO', offset: 11 } }, { ...names, c2: { as: 'exhaust', name: 'Exhaust fan' } }).things, still = { ...set, c1: { mode: 'OFF', offset: 8 }, c2: { mode: 'AUTO', offset: 11 }, vent3: { ...vent, mode: 'OFF' }, vent4: { ...vent, mode: 'OFF' } };
 check('a fan in Auto with the louvers and the vents off is said, and not once either can open', !!HC.clashes(fan, still, 75, null).c2 && !HC.clashes(fan, { ...still, c1: set.c1 }, 75, null).c2, null);
 check('every terminal takes something that is known, and every output of the controls has a terminal', HC.PORTS.every(p => p.takes.every(k => HC.GEAR[k])) && [...HC.HEAT, ...HC.COOL, ...HC.VENT].every(k => HC.PORTS.some(p => p.key === k)), null);
+check('a house whose settings are not all there is not drawn from them', HC.whole({ ...set, alarm1l: 33, alarm1h: 95 }) && !HC.whole({ ...set, alarm1l: 33, alarm1h: 95, c3: undefined }) && !HC.whole(undefined), null);
 console.log(JSON.stringify({ passed: passed.length, of: passed.length + failed.length, failed }));
