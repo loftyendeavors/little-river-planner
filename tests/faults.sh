@@ -74,6 +74,7 @@ advice
 dosatrons
 walk
 farmweek
+waterneed
 cropguide
 sales
 tape
@@ -169,6 +170,7 @@ script() {
     dosatrons) SCRIPT=$T/mutate_dosatrons.py; ARGS="$APP $F $T $PLAN" ;;   # #416: the Dosatron record: what it holds and feeds, its marks, shape, notes and join (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     farmweek) SCRIPT=$T/mutate_farmweek.py; ARGS="$APP $F $T $PLAN" ;;   # #493: a house's week gathered from the plan (js/farmweek.js), and the rules of farmcore.js it rests on
+    waterneed) SCRIPT=$T/mutate_waterneed.py; ARGS="$APP $F $T $PLAN" ;;   # #629: weekly outdoor bed water need against water received (js/waterneed.js)
     cropguide) SCRIPT=$T/mutate_cropguide.py; ARGS="$REPO $F $T $PLAN" ;;   # #495: the crop guide (js/cropguide.js), controller send gate, climate/farmcore wiring, no duplicate crop tables, docs sync
     sales) SCRIPT=$T/mutate_sales.py; ARGS="$APP $F $T $PLAN" ;;   # #347: sales read from invoice lines: the read's rules, the join, and no figure of the plan moved (node)
     tape) SCRIPT=$T/mutate_tape.py; ARGS="$APP $F $T $PLAN" ;;   # H0: drip tape, a planting's lines and the ledger by bed (node)

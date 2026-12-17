@@ -75,6 +75,10 @@ node $T/farmweek_test.cjs $APP $PLAN | named "house week, backup"   # #493: a ho
 node $T/farmweek_test.cjs $APP $SHIP | named "house week, compact"
 TZ=Europe/Berlin node $T/farmweek_test.cjs $APP $PLAN | named "house week, backup, Berlin"
 TZ=Pacific/Auckland node $T/farmweek_test.cjs $APP $SHIP | named "house week, compact, Auckland"
+node $T/waterneed_test.cjs $APP $PLAN | named "bed water need, backup"   # #629: weekly outdoor bed water need against water received (js/waterneed.js)
+node $T/waterneed_test.cjs $APP $SHIP | named "bed water need, compact"
+TZ=Europe/Berlin node $T/waterneed_test.cjs $APP $PLAN | named "bed water need, backup, Berlin"
+TZ=Pacific/Auckland node $T/waterneed_test.cjs $APP $SHIP | named "bed water need, compact, Auckland"
 node $T/year_edge_test.cjs $APP $PLAN $OLD | named "year edge, backup"   # the year's edge: a December sowing for January's trays counted once in Seeds and on Tasks, stock carried in across Jan 1, the plan's own end; nothing else moves
 node $T/year_edge_test.cjs $APP $SHIP $OLD | named "year edge, compact"
 node $T/bought_test.cjs $APP $PLAN | named "bought in, backup"   # N2: a planting bought in as plants or plugs (no sowing, tray or mix, its plants and spare to buy, rounded to its lot on the order sheet), a variety counted both ways, two devices
