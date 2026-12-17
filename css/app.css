@@ -5884,7 +5884,9 @@ body.phone .cl-slot { min-height: 188px; }
 body.phone .cl-house-h { flex-wrap: wrap; }
 body.phone .cl-house-h p > span + span { display: none; }
 body.phone .cl-tabs { order: 3; flex: 1 0 100%; margin: 0; }
-/* the house, closing it up, its set point, its switches two abreast, Autopilot, and the ways to the rest last */
+/* the house, closing it up, its set point, Autopilot, its switches two abreast, and the ways to the rest last */
+body.phone .cl-deck-b { display: contents; }
+body.phone .cl-turn { order: -1; }
 body.phone .cl-deck-h { display: contents; }
 body.phone .cl-deck-h h3 { display: none; }
 body.phone .cl-deck-w { order: -2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }

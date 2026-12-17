@@ -583,7 +583,7 @@
       /* as above */
     }
     render();
-    const next = $(yes ? '[data-hook=climate-headline-back]' : '[data-hook=climate-headline-away]');
+    const next = $(yes ? '[data-at=climate-headline-back]' : '[data-at=climate-headline-away]');
     if (next) next.focus({ preventScroll: true });
   }
   const aboutOf = said => [said.key, ...said.takes].join(' ');
@@ -653,6 +653,7 @@
     const x = box.appendChild(el('button', 'icon-btn', '×'));
     x.type = 'button';
     x.dataset.hook = 'climate-headline-away';
+    x.dataset.at = 'climate-headline-away';
     x.title = 'Put the headline away';
     x.setAttribute('aria-label', 'Put the headline away. It comes back when something else matters more, or tomorrow.');
     x.addEventListener('click', () => dismiss(aboutOf(BRIEF.said), true));
@@ -684,6 +685,7 @@
       const b = ways.appendChild(el('button', 'cl-link', word));
       b.type = 'button';
       b.dataset.hook = hook;
+      b.dataset.at = hook;
       b.addEventListener('click', press);
     }
   }

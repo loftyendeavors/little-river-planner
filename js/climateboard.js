@@ -1,6 +1,6 @@
 /* A house's manual controls on the Climate page (#505), in two places:
- *   the panel under the picture: one house at a time. Its set point on a dial, a switch for each thing the controller works, Autopilot, and
- *   one press to close the house up for wind;
+ *   the panel under the picture: one house at a time. One press to close the house up for wind, Autopilot with the crop's
+ *   steering, the set point on a dial, and a switch for each thing the controller works;
  *   the Controls page of an open house: the same switches with the temperature each starts at, the order things come on in as the house
  *   warms, and under them what is set once a season.
  * Both change the same draft (js/climateset.js), which is checked and sent there. The rules are in js/housecontrols.js, the pictures in
@@ -602,12 +602,12 @@
         links.prepend(chooser(h));
         head.appendChild(closer(h));
       }
+      if (full && live) box.appendChild(pilot(h));
       const row = box.appendChild(el('div', 'cl-deck-b'));
       row.appendChild(dial(h, live));
       if (full && live) {
         const units = row.appendChild(el('div', 'cl-units'));
         fill(units, h, { at_once: auto(h), where: 'd' });
-        box.appendChild(pilot(h));
       } else row.appendChild(el('p', 'cl-cap', SET.offered() ? SET.gate(h) || 'The greenhouse service does not give this house’s settings yet. They are in HeadGrower.' : 'Switches show here once the greenhouse service takes changes. Until then they are in HeadGrower.'));
       ask(h, full && !view.opened());
       const menu = box.querySelector('.cl-choose.arrive'), again = held && box.querySelector(`[data-at="${held}"]`);
