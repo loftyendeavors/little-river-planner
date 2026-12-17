@@ -8,7 +8,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, Service = root.LRFService, H = root.LRFHouses, K = root.LRFClimateKit, C = root.LRFClimateCharts;
+  const App = root.LRFApp, UI = root.LRFUI, Service = root.LRFService, H = root.LRFHouses, K = root.LRFClimateKit, C = root.LRFClimateCharts, SAY = root.LRFClimateSay;
   const { WX, HOUR, P1, RM, ago, clamp, clockOf, clr, dayLabel, dayStats, el, hasHum, headline, heatTonight, hourText, lastDay, lerp,
     money, num, otherHeat, outAge, outAt, readingAgeMin, setAt, setText, shortName, sortedHouses, sun, sv,
     valuesAt, viewName, whenWords, wxFlags, wxSunTimes } = K;
@@ -133,13 +133,15 @@
   const arrow = (id, way, label) => `<button type="button" class="icon-btn" id="${id}" aria-label="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ARROW[way]}"/></svg></button>`;
   const FRAME = `
     <header class="cl-head" id="clHead">
-      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Greenhouse"></div></div>
+      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div></div>
+      <div class="cl-steer-at" id="clSteer" hidden></div>
       <button type="button" class="btn quiet cl-read" id="clRead" data-hook="climate-read" title="When the greenhouses were last read. Press to look again."><i class="cl-dot" id="clReadDot"></i><span id="clReadT" role="status"></span></button>
-      <div class="frame-figs"><span class="cl-figs" id="clFigs"></span><button type="button" class="cl-link" id="clWx" data-hook="climate-weather" hidden>Full forecast</button></div>
     </header>
     <div class="cl-desk" id="clDesk">
       <div class="card cl-note" id="clNote" role="status" data-hook="climate-note" hidden><span id="clNoteT"></span><button type="button" class="btn" id="clNoteB" hidden></button></div>
       <div class="cl-all" id="clAll" hidden>
+        <section class="card cl-brief" id="clBrief" aria-label="What matters most now" data-hook="climate-headline"></section>
+        <div class="card cl-figs" id="clFigs" role="group" aria-label="The farm’s figures"></div>
         <div class="cl-slot" id="clSlot">
           <div class="scene" id="clScene" role="group" aria-label="The greenhouses, drawn at the hour the page stands at">
             <div class="labs" id="clLabs"></div>
@@ -154,7 +156,7 @@
           </section>
           <section class="card cl-panel cl-night" id="clNight" aria-labelledby="clNightH">
             <header class="cl-panel-h"><h3 id="clNightH">Lowest tonight</h3><small>estimated</small></header>
-            <div class="cl-nrs" id="clNights"></div>
+            <div class="cl-lows" id="clNights"></div>
           </section>
         </div>
         <section class="card cl-deck" id="clDeck" aria-label="Controls"></section>
@@ -181,7 +183,10 @@
     ['Equipment', 'What stands in each house and what works it. The controls follow it.'],
     ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
     ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
-    ['Lowest tonight', 'Estimated from the forecast, the set points and the heaters, not yet checked against the houses’ own readings.'],
+    ['The headline', 'What matters most now and what to do, by a fixed order: a house in trouble, wind, the night, the day. The × puts it away until something else matters more, or until tomorrow; a short line of it stays beside the figures.'],
+    ['Crop steering', 'Balance and speed for each house with a crop, and where they put its day and its night. A move is drafted, checked and sent like any other change.'],
+    ['Lowest tonight', 'Each bar stands on the lowest temperature outside and reaches the lowest inside: what the house keeps over the cold. Orange-yellow: a heater has to hold it there. Estimated from the forecast, the set points and the heaters, not yet checked against the houses’ own readings.'],
+    ['The last 24 hours', 'In each house’s card. The thick line is the air inside, the thin one outside, the steps are the set point. One scale for all the houses. A blue square under it is an hour over 85% humidity.'],
     ['The hours', 'Press one to move the whole page to that hour, up to a day back and two days ahead. The play button runs through the next 24.']
   ];
   function build() {
@@ -244,6 +249,8 @@
         openHouse(id, 'gear');
       },
       wind: windAhead,
+      steerAt: () => $(phone() ? '#clAll' : '#clHead'),
+      steer: $('#clSteer'),
       hidden: id => HIDDEN.at(id),
       hide: (id, thing, yes) => HIDDEN.put(id, thing, yes),
       kept: id => LEFT.at(id),
@@ -252,7 +259,6 @@
         setTimeout(render);   // what needs the grower may be one fewer
       }
     });
-    $('#clWx').addEventListener('click', WEATHER.open);
     $('#clEarlier').addEventListener('click', () => setOff(Math.round(T.off - 1), true));
     $('#clLater').addEventListener('click', () => setOff(Math.round(T.off + 1), true));
     $('#clNow').addEventListener('click', () => glideTo(0));
@@ -318,8 +324,10 @@
     const now = Date.now(), rows = WX.rows.filter(r => r.ms >= now - HOUR && r.gustMph != null), day = rows.filter(r => r.ms < now + 24 * HOUR);
     if (!day.length) return null;
     const top = day.reduce((a, r) => (r.gustMph > a.gustMph ? r : a)), i = rows.findIndex((r, n) => r.ms > top.ms && rows.slice(n, n + 3).every(q => q.gustMph < 25));
-    return { gust: Math.round(top.gustMph), at: top.ms, calm: i < 0 ? 0 : rows[i].ms };
+    return { gust: Math.max(Math.round(top.gustMph), ...warned().filter(a => a.gust).map(a => a.gust)), at: top.ms, calm: i < 0 ? 0 : rows[i].ms };   // one figure for one wind: the advisory's, where it is the stronger
   }
+  /** The weather service's warnings that stand now or begin in the next day: { name, title, gust, from, to, item }. */
+  const warned = () => weatherNeeds().filter(i => i.alert).map(i => ({ ...i.alert, title: i.title, item: i.id })).filter(a => a.from < Date.now() + 24 * HOUR);
   let SCN = null;           // the scene, once there is a house to draw
   const MN = {}, LB = {};   // each house's card, and its label in the scene
   const houseOf = id => K.S.houses[id];
@@ -340,8 +348,7 @@
     if (!any) {
       closeHouse(true);
       clr($('#clViews'));
-      clr($('#clFigs'));
-      $('#clWx').hidden = true;
+      $('#clSteer').hidden = true;
       return;
     }
     const shaped = H.shape(records(), live, Date.now());
@@ -371,8 +378,9 @@
     NEEDS.list = weatherNeeds().concat(H.needs(K.S.houses, live.status.notices, Date.now()), offNeeds());
     fillRead();
     fillViews();
+    fillBrief();
     fillNeeds();
-    fillTop();
+    fillFigs();
     fillNight();
     placeCards();
     for (const h of hs) {
@@ -440,7 +448,7 @@
   function weatherNeeds() {
     if (!K.W) return [];
     const now = Date.now(), flags = wxFlags(K.W, WX.rows, now);
-    const out = flags.filter(f => f.k === 'alert').map((f, i) => ({ id: 'wx-alert-' + i, level: 'alert', house: null, wx: true, title: f.b && f.b < now + 24 * HOUR ? f.text.replace(' today', '').replace(/ \w+day$/, '') : f.text, text: [f.gust ? `Gusts to ${f.gust} mph.` : f.sub, ventWords()].filter(Boolean).join(' ') }));
+    const out = flags.filter(f => f.k === 'alert').map((f, i) => ({ id: 'wx-alert-' + i, level: 'alert', house: null, wx: true, alert: { name: f.name, gust: f.gust, from: f.a || now, to: f.b || null }, title: f.b && f.b < now + 24 * HOUR ? f.text.replace(' today', '').replace(/ \w+day$/, '') : f.text, text: [f.gust ? `Gusts to ${f.gust} mph.` : f.sub, ventWords()].filter(Boolean).join(' ') }));
     const frost = flags.find(f => f.k === 'frost' && f.a < now + 24 * HOUR);
     if (frost) out.push({ id: 'frost', level: 'watch', house: null, wx: true, title: frost.text, text: 'By the forecast for outside.' });
     return out;
@@ -519,11 +527,13 @@
     return r;
   }
   function fillNeeds() {
-    const { open, done } = sorted(), box = clr($('#clNeeds'));
-    setText($('#clNeedN'), open.length ? String(open.length) : '');
-    for (const item of open) box.appendChild(needRow(item, false));
-    $('#clNeed').hidden = !open.length && !done.length;
-    if (!open.length) box.appendChild(el('p', 'cl-clear', 'Nothing else today.'));
+    /* what the headline says is not said again here */
+    const { open, done } = sorted(), led = BRIEF.said ? BRIEF.said.takes : [], rest = open.filter(i => !led.includes(i.id)), box = clr($('#clNeeds'));
+    setText($('#clNeedH'), rest.length < open.length ? 'Also needs you' : 'Needs you');
+    setText($('#clNeedN'), rest.length ? String(rest.length) : '');
+    for (const item of rest) box.appendChild(needRow(item, false));
+    $('#clNeedH').parentElement.hidden = !rest.length;
+    $('#clNeed').hidden = !rest.length && !(done.length && NEEDS.doneOpen);   // what is ticked off has a line under the headline, and a card only once it is asked for
     if (!done.length) return;
     const fold = box.appendChild(el('details', 'cl-done'));
     fold.open = NEEDS.doneOpen;
@@ -540,36 +550,145 @@
     const from = Math.max(now, wxSunTimes(rise - 24 * HOUR).set || 0), pts = K.OUT.filter(p => p.ms >= from && p.ms <= rise + HOUR);
     if (pts.length < 3) return null;
     const low = pts.reduce((x, p) => (p.v < x.v ? p : x));
-    return { v: Math.round(low.v), when: whenWords(low.ms).replace(/^tonight /, '') };
+    return { v: Math.round(low.v), ms: low.ms, when: whenWords(low.ms).replace(/^tonight /, '') };
   }
   function fillLow(box) {
     const low = lowTonight();
     clr(box);
     box.append(ico('moon', 24), el('b', null, low ? low.v + '°F' : '–'), el('span', null, low ? `lowest outside, ${low.when}` : 'no forecast covers tonight'));
   }
-  /** The houses' nights side by side: how low each is expected to go, over how low it goes outside. */
+  /** The houses' nights side by side: how far each stays over the cold outside, and what holds it there. */
   function fillNight() {
-    const low = lowTonight(), hs = sortedHouses(), box = $('#clNights');
-    const rows = hs.map(h => {
+    const low = lowTonight(), rows = sortedHouses().map(h => {
       const heat = h.now ? heatTonight(h) : null;
-      return { name: viewName(h), v: heat ? heat.lowF : null, note: !h.now ? 'no reading' : heat ? nightNote(h, heat) : 'no forecast covers tonight', press: () => openHouse(h.id) };
+      return { name: viewName(h), v: heat ? heat.lowF : null, held: !!heat && !!heat.by, by: !h.now ? 'No reading' : heat ? nightBy(h, heat) : 'No forecast', from: heat && heat.by === 'controller' ? 'from ' + SAY.hour(heat.ms) : heat && heat.by && h.ownThermostatF === null ? 'from ' + heat.other.atF + '°' : '', press: () => openHouse(h.id) };
     });
     $('#clNight').hidden = !low;
-    if (low) drawNight(box, [{ name: 'Outside', v: low.v, note: low.when.replace(/^(tomorrow )?around /, 'about '), out: true }, ...rows]);
+    if (low) drawNight($('#clNights'), { v: low.v, at: SAY.hour(low.ms) }, rows);
   }
-  const nightNote = (h, heat) => (heat.by === 'controller' ? 'heat ' + whenWords(heat.ms).replace(/^(tonight |tomorrow )?around /, 'from ') : !heat.other ? 'no heat needed' : h.ownThermostatF !== null ? 'boiler' : 'backup heater');
-  /** The line of figures under the title. */
-  function fillTop() {
-    const figs = clr($('#clFigs')), hs = sortedHouses(), fig = (word, value, after) => {
-      const s = figs.appendChild(el('span'));
-      s.append(word + ' ', el('b', null, value), after ? ' ' + after : '');
+  const nightBy = (h, heat) => (heat.by === 'controller' ? 'Main heat' : !heat.by ? 'No heat needed' : h.ownThermostatF !== null ? 'Boiler' : 'Backup heater');
+
+  // ── the head of the page: one sentence, and the farm's figures ──
+  const BRIEF = { said: null, key: '', away: false, kept: 'lrf-next:climate-headline', mem: {} };
+  /** The headlines put away today, by what they were about: one comes back when something else leads, and tomorrow. A short line of it stays with the figures. */
+  function putAway() {
+    try {
+      BRIEF.mem = JSON.parse(localStorage.getItem(BRIEF.kept) || '{}') || {};
+    } catch {
+      /* a browser that keeps nothing: put away until the page is closed */
+    }
+    return BRIEF.mem.d === H.dateKey(Date.now()) && Array.isArray(BRIEF.mem.ids) ? BRIEF.mem.ids : [];
+  }
+  function dismiss(id, yes) {
+    const ids = putAway().filter(x => x !== id);
+    BRIEF.mem = { d: H.dateKey(Date.now()), ids: yes ? [...ids, id] : ids };
+    try {
+      localStorage.setItem(BRIEF.kept, JSON.stringify(BRIEF.mem));
+    } catch {
+      /* as above */
+    }
+    render();
+    const next = $(yes ? '[data-hook=climate-headline-back]' : '[data-hook=climate-headline-away]');
+    if (next) next.focus({ preventScroll: true });
+  }
+  const aboutOf = said => [said.key, ...said.takes].join(' ');
+  /** What the sentence is made from (js/climatesay.js): the readings, the estimate of the night, the wind and the day. */
+  function facts() {
+    const now = Date.now(), { open } = sorted(), isOpen = id => open.some(i => i.id === id), low = lowTonight(), sunset = wxSunTimes(now).set, warn = warned().filter(a => isOpen(a.item)), gale = warn.filter(a => a.gust).sort((a, b) => b.gust - a.gust)[0];
+    const ticked = warned().some(a => a.gust && !isOpen(a.item)), blow = WX.rows.filter(r => r.ms >= now - HOUR / 2 && r.ms < now + 24 * HOUR && r.gustMph >= SAY.GUST), ahead = windAhead(), light = WX.rows.filter(r => r.ms >= now - HOUR / 2 && r.ms <= sunset && r.tempF != null);
+    const mean = list => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
+    return {
+      now,
+      sunset,
+      houses: sortedHouses().map(h => {
+        const n = h.now || {}, heat = h.now ? heatTonight(h) : null, today = (WX.fc[h.id] || []).filter(p => p.ms > now && p.ms <= sunset), top = today.length ? today.reduce((a, p) => (p.tempF > a.tempF ? p : a)) : null;
+        return {
+          id: h.id, name: viewName(h), tempF: n.tempF, setF: n.setF, heatOn: !!n.heatOn, ventPct: n.ventPct, fansOn: n.coolOn === true, ageMin: readingAgeMin(h), silent: H.isSilent(h, now), old: oldRead(h), under: h.now && n.setF !== null ? n.setF - n.tempF : 0, alarm: n.alarm || null, stopped: !!h.stopped,
+          sealed: !!h.settings && BOARD.sealed(h), peak: top && { v: top.tempF, ms: top.ms }, night: heat && { by: heat.by, ms: heat.ms, lowF: heat.lowF, boiler: h.ownThermostatF !== null }
+        };
+      }),
+      wind: gale || (!ticked && blow.length && ahead ? { name: 'High wind', gust: ahead.gust, from: blow[0].ms, to: blow[blow.length - 1].ms + HOUR, item: '' } : null),
+      warnings: warn.filter(a => a !== gale),
+      strays: open.filter(i => i.id.startsWith('stray-')).map(i => ({ what: i.title.replace(/ did not.*$/, ''), house: viewName(houseOf(i.house)), item: i.id })),
+      low: low && { v: low.v, ms: low.ms },
+      day: light.length ? { highF: Math.max(...light.map(r => r.tempF)), skyPct: mean(light.map(r => r.skyPct).filter(v => v !== null)) } : null
     };
-    const out = outNow(), low = lowTonight(), rows = WX.rows.filter(r => r.ms >= Date.now() - HOUR && r.ms < Date.now() + 24 * HOUR), gust = Math.max(0, ...rows.map(r => r.gustMph || 0)), ran = hs.map(h => dayStats(h, Date.now()).usd).filter(v => v !== null);
-    if (out) fig(out.fc ? 'Outside, forecast' : 'Outside', Math.round(out.v) + '°F', out.fc ? '' : out.tag);
-    if (low) fig('Low tonight', low.v + '°F');
-    if (gust >= 25) fig('Gusts to', Math.round(gust) + ' mph', 'in the next day');
-    if (ran.length) fig('Gas today', money(ran.reduce((a, b) => a + b, 0)), ran.length < hs.length ? `in ${listed(hs.filter(h => dayStats(h, Date.now()).usd !== null).map(viewName))}` : '');
-    $('#clWx').hidden = !K.W;
+  }
+  /** The headline: a sentence, what follows from it, and a tick where it is a thing to do that only the grower can say is done. */
+  function fillBrief() {
+    const said = (BRIEF.said = SAY.say(facts())), box = $('#clBrief'), { open, done } = sorted(), key = JSON.stringify([said, !!K.W, done.length, open.length, NEEDS.doneOpen]);
+    BRIEF.away = putAway().includes(aboutOf(said));
+    box.hidden = BRIEF.away;
+    if (BRIEF.key === key) return;
+    BRIEF.key = key;
+    clr(box);
+    box.className = 'card cl-brief ' + said.level;
+    const item = open.find(i => i.id === said.item), tx = el('div');
+    if (item && item.wx) {
+      const c = box.appendChild(el('button', 'tick round'));
+      c.type = 'button';
+      c.setAttribute('aria-label', 'Done: ' + item.title);
+      c.title = 'Done';
+      tickMark(c, TICK);
+      c.addEventListener('click', () => {
+        box.classList.add('done');
+        later(240, () => settle(item, 'done'));
+      });
+    }
+    box.appendChild(tx);
+    tx.appendChild(el('p', 'cl-lede', said.text)).setAttribute('role', 'status');
+    const more = tx.appendChild(el('p', 'cl-lede-m'));
+    if (said.level !== 'ok') more.appendChild(el('i', 'cl-dot ' + said.level));
+    if (said.more) more.append(said.more + ' ');
+    const link = (word, hook, press) => {
+      const b = more.appendChild(el('button', 'cl-link', word));
+      b.type = 'button';
+      b.dataset.hook = hook;
+      b.addEventListener('click', press);
+      more.append(' ');
+      return b;
+    };
+    if (K.W) link('Full forecast', 'climate-weather', WEATHER.open);
+    if (done.length && open.every(i => said.takes.includes(i.id))) link(`Done today: ${done.length}`, 'climate-done', () => {
+      NEEDS.doneOpen = !NEEDS.doneOpen;
+      render();
+    }).setAttribute('aria-expanded', String(NEEDS.doneOpen));
+    const x = box.appendChild(el('button', 'icon-btn', '×'));
+    x.type = 'button';
+    x.dataset.hook = 'climate-headline-away';
+    x.title = 'Put the headline away';
+    x.setAttribute('aria-label', 'Put the headline away. It comes back when something else matters more, or tomorrow.');
+    x.addEventListener('click', () => dismiss(aboutOf(BRIEF.said), true));
+  }
+  /** The farm's figures, each in a place of its own: what it is, how much, and when or where. */
+  function fillFigs() {
+    const figs = clr($('#clFigs')), hs = sortedHouses(), out = outNow(), low = lowTonight(), wind = windAhead(), ran = hs.filter(h => dayStats(h, Date.now()).usd !== null), sum = ran.reduce((a, h) => a + dayStats(h, Date.now()).usd, 0);
+    const fig = (icon, word, value, unit, note, cls) => {
+      const d = figs.appendChild(el('div', 'cl-fig' + (cls ? ' ' + cls : ''))), v = el('b', null, value);
+      v.appendChild(el('small', null, unit));
+      const name = el('span', 'cl-fig-n');
+      name.append(ico(icon, 15), word);
+      d.append(name, v, el('span', 'cl-fig-w', note));
+    };
+    if (out) fig('sun', 'Outside', Math.round(out.v), '°F', out.fc ? 'forecast' : out.tag || 'now', out.v <= 32 ? 'frost' : '');
+    if (low) fig('moon', 'Low tonight', low.v, '°F', 'about ' + SAY.hour(low.ms), low.v <= 32 ? 'frost' : '');
+    if (wind) {
+      const gale = warned().find(a => a.gust === wind.gust);
+      fig('wind', 'Gusts', wind.gust, ' mph', gale && gale.from > Date.now() ? 'from ' + SAY.hour(gale.from) : gale && gale.to ? 'until ' + SAY.hour(gale.to) : 'about ' + SAY.hour(wind.at), wind.gust >= SAY.GUST ? 'warn' : '');
+    }
+    const gas = () => fig('flame', 'Gas today', money(sum), '', ran.length < hs.length ? SAY.named(ran.map(h => ({ name: viewName(h) }))) : 'main heat');
+    if (ran.length) gas();
+    /* with the headline put away the figures have the line to themselves, and hold the ways to the forecast and back */
+    figs.classList.toggle('alone', BRIEF.away);
+    if (!BRIEF.away) return;
+    const ways = figs.appendChild(el('div', 'cl-fig-go'));
+    if (BRIEF.said.short) ways.appendChild(el('span', 'cl-fig-s')).append(el('i', 'cl-dot ' + BRIEF.said.level), BRIEF.said.short);
+    for (const [word, hook, press] of [...(K.W ? [['Full forecast', 'climate-weather', WEATHER.open]] : []), ['Show headline', 'climate-headline-back', () => dismiss(aboutOf(BRIEF.said), false)]]) {
+      const b = ways.appendChild(el('button', 'cl-link', word));
+      b.type = 'button';
+      b.dataset.hook = hook;
+      b.addEventListener('click', press);
+    }
   }
 
   // ── a house's card, and its label in the scene ──
@@ -602,7 +721,7 @@
     c.avg = fig('24-hour average');
     c.spark = a.appendChild(el('div', 'cl-spark'));
     c.ends = a.appendChild(el('div', 'cl-ends'));
-    c.ends.append(el('span', null, '24 hours ago'), (c.damp = el('span', 'cl-damp')), el('span', null, 'now'));
+    c.ends.append((c.damp = el('span', 'cl-damp')));
     c.chips = a.appendChild(el('div', 'cl-eqs'));
     a.addEventListener('click', () => openHouse(h.id));
     a.addEventListener('pointerenter', () => { if (SCN) SCN.hover(h.id, 'dom'); });
@@ -619,7 +738,10 @@
     c.now = headline(h).text;
     const day = h.now ? lastDay(h, DAMP) : null;
     setText(c.avg, day ? Math.round(day.meanF) + '°' : '–');
-    setText(c.damp, !day || !day.hours ? '' : day.damp ? `over 85% humidity ${day.damp} of ${day.hours} h` : 'never over 85% humidity');
+    const some = !!day && !!day.hours;
+    c.ends.hidden = !some;
+    c.damp.classList.toggle('dry', some && !day.damp);
+    setText(c.damp, !some ? '' : day.damp ? `Over 85% humidity for ${day.damp} of ${day.hours} hours` : 'Never over 85% humidity');
     drawSpark(c.spark, h);
   }
   const boldPair = (host, pairs) => {

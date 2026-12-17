@@ -161,7 +161,7 @@ with sync_playwright() as pw:
     read = wait(page, "51°")
     text = page.evaluate(TEXT)
     check("each house is shown with what was read: its temperature and its set point", read and all(w in text for w in ("Production House A", "Production House B", "Glass GH", "48°", "51°", "57°", "Set point 45°F", "Updated 5 min ago")), text[:900])
-    check("the air of each house is said: its dew point, and the hours of the last day it was damp", "Dew point" in text and "42°" in text and "never over 85% humidity" in text, text[:1500])
+    check("the air of each house is said: its dew point, and the hours of the last day it was damp", "Dew point" in text and "42°" in text and "Never over 85% humidity" in text, text[:1500])
     row = page.evaluate("() => { const tabs = [...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(t => !t.hidden).map(t => t.getBoundingClientRect()), top = document.querySelector('[data-hook=\"view-tab\"]').closest('header').getBoundingClientRect(); return { rows: new Set(tabs.map(r => Math.round(r.top))).size, n: tabs.length, right: Math.max(...tabs.map(r => r.right)), edge: top.right, wide: document.documentElement.scrollWidth }; }")
     check("the header keeps to one row at 1280 with Water and Climate both on", row["rows"] == 1 and row["right"] <= row["edge"] and row["wide"] <= 1280, row)
     page.screenshot(path=str(shots / "overview-1280.png"))
@@ -223,14 +223,21 @@ with sync_playwright() as pw:
         ("signed out", "Sign in to Cloud sync to see the greenhouses.", {"signed": False}),
         ("the service not reached", "The sync service could not be reached.", {"mode": "down"}),
         ("the greenhouse service not joined to this farm", "The greenhouse service is not joined", {"mode": "apart"}),
-        ("a house the service leaves out", "No reading from the controller", {"leave": "b"}),
-        ("readings past 45 minutes", "The readings are old", {"age": 50}),
+        ("a house the service leaves out", "No reading from House B.", {"leave": "b"}),
+        ("readings past 45 minutes", "The readings are 50 minutes old.", {"age": 50}),
     ]:
         signed = change.pop("signed", True)
         service.update({"mode": "", "age": 5, "leave": None, **change})
         context, page = opened(signed=signed)
         said = show(page, words)
         check(f"said in words: {name}", said and (signed or not service["calls"]), page.evaluate(TEXT)[:600])
+        if change.get("leave"):
+            # the headline can be put away, and what is wrong is still said; it is not put away for good
+            page.evaluate("() => document.querySelector('[data-hook=climate-headline-away]').click()")
+            gone = page.evaluate("() => [document.querySelector('#clBrief').hidden, document.querySelector('#clFigs').innerText]")
+            page.evaluate("() => document.querySelector('[data-hook=climate-headline-back]').click()")
+            check("a headline put away leaves a line of what is wrong, and can be had back", gone[0] and "No reading from House B" in gone[1] and page.evaluate("() => !document.querySelector('#clBrief').hidden"), gone)
+            check("the trouble the headline tells of is not told again beside it", "Needs you" not in page.evaluate(TEXT), page.evaluate(TEXT)[:600])
         if name.startswith("the greenhouse service"):
             check("a farm whose service is not joined is shown no house of another's", "House A" not in page.evaluate(TEXT) and count("/houses/now") == 0, None)
         context.close()
@@ -241,6 +248,7 @@ with sync_playwright() as pw:
     show(page, "51°")
     page.evaluate(PRESS, "House A")
     wait(page, "Set point")
+    check("with no crop and no changes taken there is no crop steering at the head of the page", page.evaluate("() => document.querySelector('#clSteer').hidden"), None)
     check("where the service takes no changes there is nothing to change a house with", page.evaluate("() => !document.querySelector('.cl-stepper, [data-hook=climate-hold], [data-hook=climate-check]')"), None)
     context.close()
     service["changes"] = True
