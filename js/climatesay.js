@@ -75,7 +75,7 @@
     const w = f.wind;
     if (!w || !(w.gust >= GUST)) return [];
     const on = w.from <= f.now + HOUR / 2, known = f.houses.filter(h => !h.silent && !h.old && fin(h.ventPct)), open = known.filter(h => h.ventPct > 0), dark = f.houses.filter(h => !known.includes(h));
-    const from = on ? `until ${when(w.to, f.now)}` : `from ${when(w.from, f.now)}`, gusts = `gusts to ${w.gust} mph`;
+    const from = !on ? `from ${when(w.from, f.now)}` : w.to ? `until ${when(w.to, f.now)}` : 'now', gusts = `gusts to ${w.gust} mph`;
     let text;
     if (open.length) text = `Close up ${open.length === f.houses.length && open.length > 1 ? '' : named(open) + ' '}${on ? 'now' : 'before ' + when(w.from, f.now)}: ${gusts}${open.length === 1 ? ', and its vents are open' : open.length === f.houses.length ? ', with vents open in every house' : ', and their vents are open'}.`;
     else text = `${big(gusts)} ${from}. ${!known.length ? 'Check that the vents are shut and the doors latched.' : dark.length ? `Check the vents of ${named(dark)}, and every door.` : 'The vents are shut, so check the doors.'}`;

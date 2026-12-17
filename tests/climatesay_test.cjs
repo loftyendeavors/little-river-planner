@@ -26,6 +26,7 @@ t('shut vents: no call to close what is closed', farm({}, { wind: gale }), ['Gus
 t('vents that are not known are never called shut', farm([{}, { ventPct: null }, {}], { wind: gale }), ['Check the vents of House B'], ['vents are shut']);
 t('an old reading does not know its vents either', farm({ old: true, ageMin: 50, ventPct: 0 }, { wind: gale }), ['Check that the vents are shut'], ['The vents are shut']);
 t('in the wind: now, and until when', farm({ ventPct: 25 }, { wind: gale, now: at(20) }), ['Close up now']);
+t('in the wind, with no end given: no end is made up', farm({}, { wind: { ...gale, from: at(8), to: null } }), ['Gusts to 55 mph now', 'check the doors'], ['until']);
 t('a light wind does not lead', farm({}, { wind: { ...gale, gust: 28 } }), [], ['mph']);
 const cold = t('a house under its set point comes before the wind, and the wind follows it', farm([{ tempF: 32, setF: 38, under: 6 }, {}, {}], { wind: gale }), ['House A is 6° below its set point, and the heat is off', 'Gusts to 55 mph from 2 pm']);
 check('the lead is the house', cold.key === 'under' && cold.level === 'alert' && cold.text.startsWith('House A'), cold);
