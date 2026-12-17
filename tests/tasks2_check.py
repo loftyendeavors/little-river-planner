@@ -261,6 +261,105 @@ def run(pw):
     for _ in range(recorded["undo"] - before["undo"]): js(page, "A.undo(); return null;"); page.wait_for_timeout(250)
     check("and the steps before it undo back to the plan the check began on", snap(page)["plan"] == before["plan"])
 
+    # ── #572: Take back everything recorded also takes back a recorded pull-out (done.flip) ──
+    before_out = snap(page)
+    po = js(page, """const eng = S.engine;
+      const pick = S.plan.plantings.find(p => {
+        const r = eng.calc(p);
+        if (!r || !eng.isSoilBed(r.b)) return false;
+        const env = eng.envOf(r.b);
+        if (env !== 'heated' && env !== 'tunnel') return false;
+        const sts = W.steps(eng, p);
+        const sow = sts.find(s => s.kind === 'sow');
+        const field = sts.find(s => s.kind === 'field');
+        const out = sts.find(s => s.kind === 'out');
+        const sInfo = SL.sowing(eng, p);
+        return sow && field && out && sInfo && (sInfo.unit === 'seeds' || sInfo.unit === 'g') && E.d2s(field.planned) <= plus(now, -2);
+      });
+      if (!pick) return null;
+      const sInfo = SL.sowing(eng, pick);
+      if (!SL.lotsToUse(A.inventoryNow(), sInfo.key, sInfo.stockUnit).length) {
+        A.editStock('Seed counted', (inv, c) => SL.addLot(inv, { key: sInfo.key, unit: sInfo.stockUnit, quantity: 5000, status: 'usable' }, c));
+      }
+      const seed0 = JSON.stringify((A.inventoryNow().lots || []).map(l => [l.id, l.quantity]));
+      const date0 = pick.date;
+      const sowDay = plus(E.d2s(W.step(S.engine, pick, 'sow').planned), 2);
+      A.recordWork([{ id: pick.id, kind: 'sow' }], { date: sowDay, follow: true });
+      const pAfterSow = S.engine.planting(pick.id);
+      const fieldDay = E.d2s(W.step(S.engine, pAfterSow, 'field').planned);
+      A.recordWork([{ id: pick.id, kind: 'field' }], { date: fieldDay, follow: true });
+      A.recordWork([{ id: pick.id, kind: 'out' }], { date: now, follow: true });
+      const pDone = S.engine.planting(pick.id);
+      return {
+        id: pick.id,
+        date0,
+        datePushed: pDone.date,
+        seed0,
+        seed1: JSON.stringify((A.inventoryNow().lots || []).map(l => [l.id, l.quantity])),
+        done: pDone.done || null,
+        n: A.seasonRecords()
+      };""")
+    check("#572: a heated-house or tunnel planting has sowing, planting out and pull-out recorded for the take-back check",
+          bool(po) and po["datePushed"] != po["date0"] and po["seed1"] != po["seed0"] and bool(po["done"] and po["done"].get("sow") and po["done"].get("field") and po["done"].get("flip")) and po["n"]["sowings"] == 1 and po["n"]["jobs"] == 2,
+          po)
+    if po:
+        recorded_out = snap(page)
+        press(page, '[data-hook="tasks-more"]', 400)
+        press(page, '[data-hook="tasks-takeback"]', 500)
+        sheet_out = js(page, "const d = hook('tasks-takeback-sheet'); return { open: !!d && d.open, lines: d ? [...d.querySelectorAll('li')].map(li => li.textContent) : [] };")
+        check("#572: the take-back sheet counts the sowing and both other tasks (planting out and pull-out)",
+              sheet_out["open"] and any("1 sowing" in l for l in sheet_out["lines"]) and any("2 other tasks" in l for l in sheet_out["lines"]),
+              sheet_out)
+        press(page, '[data-hook="tasks-takeback-yes"]', 1500)
+        back_out = js(page, """const p = S.engine.planting(arg);
+          return {
+            done: p && p.done ? p.done : null,
+            date: p && p.date,
+            n: A.seasonRecords(),
+            seed: JSON.stringify((A.inventoryNow().lots || []).map(l => [l.id, l.quantity])),
+            toast: (document.querySelector('#toast span') || {}).textContent || '',
+            undo: S.undo.length
+          };""", po["id"])
+        check("#572: Take back everything clears sowing, planting out and pull-out, returns seed and original date, and includes the pull-out in the message count",
+              back_out["done"] is None and back_out["date"] == po["date0"] and back_out["seed"] == po["seed0"] and back_out["n"]["sowings"] == 0 and back_out["n"]["jobs"] == 0 and "1 sowing" in back_out["toast"] and "2 other tasks" in back_out["toast"] and back_out["undo"] == recorded_out["undo"] + 1,
+              back_out)
+        js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+        check("#572: one Undo brings sowing, planting out and pull-out back identically", snap(page)["plan"] == recorded_out["plan"])
+        for _ in range(recorded_out["undo"] - before_out["undo"]): js(page, "A.undo(); return null;"); page.wait_for_timeout(250)
+        # Also verify a pull-out put off ("Keep picking longer…") and then recorded is cleared cleanly (done.flip, harvestEnd, tasks.delay.out)
+        po_delay = js(page, """const eng = S.engine;
+          const pick = S.plan.plantings.find(p => {
+            const r = eng.calc(p);
+            if (!r || !eng.isSoilBed(r.b) || p.harvestEnd) return false;
+            const env = eng.envOf(r.b);
+            if (env !== 'heated' && env !== 'tunnel') return false;
+            const st = W.step(eng, p, 'out');
+            const f = W.step(eng, p, 'field');
+            if (!st || !f || E.d2s(f.planned) > now) return false;
+            const nextDay = plus(E.d2s(st.planned), 3);
+            if (nextDay.slice(0, 4) !== String(A.planYear())) return false;
+            const moved = A.delayWork([{ id: p.id, kind: 'out' }], nextDay, { quiet: true });
+            return !!(moved && moved.moved && moved.moved.length);
+          });
+          if (!pick) return null;
+          A.recordWork([{ id: pick.id, kind: 'out' }], { date: now, follow: true });
+          const pDone = S.engine.planting(pick.id);
+          return { id: pick.id, done: pDone.done || null, harvestEnd: pDone.harvestEnd || null, delay: (pDone.tasks && pDone.tasks.delay && pDone.tasks.delay.out) || null };""")
+        check("#572: a pull-out put off and then recorded is staged for take-back",
+              bool(po_delay) and bool(po_delay["done"] and po_delay["done"].get("flip")) and bool(po_delay["harvestEnd"]) and bool(po_delay["delay"]),
+              po_delay)
+        if po_delay:
+            rec_delay = snap(page)
+            res_delay = page.evaluate("async () => await LRFApp.takeBackSeason()")
+            after_delay = js(page, "const p = S.engine.planting(arg); return { done: p.done || null, harvestEnd: p.harvestEnd || null, tasks: p.tasks || null, n: A.seasonRecords() };", po_delay["id"])
+            check("#572: Take back everything clears both the recorded pull-out and its put-off harvestEnd",
+                  bool(res_delay) and res_delay["jobs"] == 1 and res_delay["delays"] == 1 and after_delay["done"] is None and after_delay["harvestEnd"] is None and after_delay["tasks"] is None and after_delay["n"]["jobs"] == 0 and after_delay["n"]["delays"] == 0,
+                  {"res": res_delay, "after": after_delay})
+            js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+            check("#572: one Undo restores both the recorded pull-out and its put-off", snap(page)["plan"] == rec_delay["plan"])
+            for _ in range(rec_delay["undo"] - before_out["undo"]): js(page, "A.undo(); return null;"); page.wait_for_timeout(250)
+        check("#572: undoing the pull-out check steps leaves the plan as before", snap(page)["plan"] == before_out["plan"])
+
     press(page, '[data-hook="tasks-more"]', 300)
     pop_open = js(page, "return V.where().pop;")
     js(page, "LRFChanges.open(); return null;"); page.wait_for_timeout(200)

@@ -94,7 +94,7 @@ NODE = [
  ("reused plug trays stay busy until field day instead of pot-up day", "js/nursery.js", "const trayTo = potUp && potUp < it.to ? potUp : it.to;", "const trayTo = it.to;"),
  ("reused plug trays ignore a recorded pot-up day", "js/nursery.js", "const potUp = !r.tw && c.prop === 'potup' ? eng.potUpDate(r) : null;", "const potUp = !r.tw && c.prop === 'potup' ? eng.potUpPlanned(r) : null;"),
  ("reused plug trays of a failed potting-up crop stay busy past failure", "js/nursery.js", "const trayTo = potUp && potUp < it.to ? potUp : it.to;", "const trayTo = potUp || it.to;"),
- ("open trays under rockwool run the count into 'one'", "js/nursery.js", "text: 'in use, one under each rockwool sheet, at the most at once'", "text: 'one under each rockwool sheet, at the most at once'"),
+ ("open trays under rockwool jam 'one under each rockwool sheet' into the peak line", "js/nursery.js", "[{ n: fig.flats.carriers, text: 'in use at once, at the most', on: fig.flats.carriersOn }, { n: 1, text: 'under each rockwool sheet', aside: true }]", "[{ n: fig.flats.carriers, text: 'in use, one under each rockwool sheet, at the most at once', on: fig.flats.carriersOn }]"),
 ]
 PAGE = [
  ("a change to the benches says nothing of the room", "js/bench.js", "UI.toast(room ? `${label} · ${room}` : label, { label: 'Undo', run: App.undo });", "UI.toast(label, { label: 'Undo', run: App.undo });"),
