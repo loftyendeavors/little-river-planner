@@ -1,0 +1,940 @@
+/* Little River Farm Planner — Crop data: every figure a crop rests on, on one page.
+ *
+ * The list of crops stands beside the sheet of the one picked. The sheet: its price, with the button that confirms it for the
+ * year; a line to a place (its days as one strip, its yield, what a bed foot comes to); then nursery, bed, harvest and sale, and
+ * varieties. "Every crop" is the first row, for the farm's own defaults. "All figures" opens every crop in one table.
+ *
+ * A figure is plain type until it is pressed, and is typed where it stands. Grey is a default, bold is the grower's own; an
+ * emptied box goes back to the default. Enter goes on to the next figure, Escape puts back what was there. What a change did is
+ * said once, along the foot of the plate it was made on, with Undo, and stands until the next change.
+ *
+ * Nothing is written by opening the page, a crop or a place. What is shown is worked out in js/cropdata.js; what is typed is
+ * written by the calls of js/appassume.js. "Days counted from" is kept as it stands: see js/cropdata.js, daysToKeep.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, D = root.LRFCropData, N = root.LRFNursery, E = root.LRFEngine, Check = root.LRFCropCheck;
+  const { h, clear, num, day } = UI;
+  const { PLACE, SHORT, IN, FROM, HOW, KINDS, KIND_IDS, plural } = D;
+  const $ = UI.$, fig = Check.fig, money = UI.dollars;
+  const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };
+  const UNITS = ['each', 'bunch', 'lb', 'pint', 'quart', 'clamshell', 'head', 'stem'];
+  // published guidance can wait: it is listed under Check, and neither counted nor flagged
+  const QUIET = new Set(['from', 'raise']);
+  const WIDE = root.matchMedia('(min-width: 2200px)'), PHONE = root.matchMedia('(max-width: 680px)'), STILL = root.matchMedia('(prefers-reduced-motion: reduce)');
+  const EASE = 'cubic-bezier(.22,.9,.3,1)';
+
+  // cur: the crop picked ('farm' for Every crop; null: none, on a phone). table: "All figures". from: the planting's card the page
+  // was opened from. said: the last answer. focus: the figure the keyboard goes to at the next drawing.
+  const ui = { cur: null, table: false, sort: 'revenue', dir: 1, show: '', query: '', from: null, said: null, focus: null, every: false, open: new Set(), acting: 0, dirty: true, frame: 0, bar: null, drawn: null, held: false, asked: new Map() };   // asked: places a crop has been given a line for, to set a figure before it is planted there
+
+  // ───────────────────────── the crops ─────────────────────────
+  const cache = new WeakMap();
+  /** Every crop the page lists, worked out once for an engine. */
+  function crops() {
+    const eng = App.state.engine, plan = App.state.plan;
+    if (cache.has(eng)) return cache.get(eng);
+    const shows = App.shows(eng), seen = App.seenEngine(), study = D.study(eng, shows, seen), listed = plan.settings.cropTypeList || {};
+    const used = new Map([...study.crops].filter(([, x]) => x.n).map(([id, x]) => [id, x.n]));
+    const all = eng.crops().filter(c => root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), listed));
+    const of = id => { const m = D.crop(eng, id, shows, seen, ui.asked.get(id)); if (m) m.issues = D.issuesOf(eng, m); return m; };
+    const list = all.map(c => of(c.id)), by = new Map(list.map(m => [m.id, m]));
+    const get = id => { if (!by.has(id)) by.set(id, of(id)); return by.get(id); };
+    const open = list.filter(m => m.toConfirm).sort((a, b) => b.worth - a.worth);
+    const out = { eng, plan, study, list, get, open, worth: study.worth, year: study.year, shows };
+    cache.set(eng, out);
+    return out;
+  }
+  const loud = m => m.issues.filter(i => !QUIET.has(i.kind));
+  const kindOf = m => { const at = m.issues.map(i => KIND_IDS.indexOf(i.kind)); return at.length ? Math.min(...at) : 99; };
+  const full = m => `${m.name[0]}${m.name[1] ? `, ${m.name[1]}` : ''}`;
+  const unitWord = (unit, n) => (unit === 'each' ? '' : unit === 'lb' || n === 1 ? unit : unit === 'bunch' ? 'bunches' : `${unit}s`);
+  const aUnit = unit => (unit === 'each' ? 'each' : `a ${unit}`);
+  const price = n => `$${Number(n || 0).toFixed(2)}`;
+  const photo = (m, size) => root.LRFThumbs.el({ cropId: m.id, color: App.state.engine.cropColor(m.c), label: m.name[0], size, cls: 'cd-im' });
+  /** Every crop is pictured by four of them. */
+  function four(size) {
+    const L = crops().list.filter(m => root.LRFThumbs.cropHas(m.id)).sort((a, b) => b.worth - a.worth).slice(0, 4);
+    return h('span.cd-im.cd-four', { 'aria-hidden': 'true', style: { '--thumb': `${size}px` } }, L.map(m => photo(m, size / 2)));
+  }
+  const icon = path => { const el = UI.s('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }); el.append(UI.s('path', { d: path })); return el; };
+  const BACK = 'M10 4L6 8l4 4', CARET = 'M5 6.5l3 3 3-3';
+
+  // ───────────────────────── an answer ─────────────────────────
+  const top = () => App.state.undo[App.state.undo.length - 1] || null;
+  const isUndo = a => a.label === 'Undo';
+  function say(text, actions = []) {
+    ui.said = { text, actions, step: top() };
+    schedule();
+  }
+  /** What a step of this page did is said on the page, and nowhere else (DESIGN.md, rule 3). Anything else is the toast's. */
+  function answer(text, actions) {
+    if (App.state.view !== 'assume') return false;
+    const last = App.lastChange(), refused = !!last && last.kind === 'refused' && Date.now() - last.at < 50;
+    if (!ui.acting && !refused && !actions.some(isUndo)) return false;
+    say(text, actions);
+    return true;
+  }
+  function undo() {
+    const said = ui.said;
+    if (!said || !said.step || top() !== said.step || !App.undo({ quiet: true, forStep: said.step })) return;
+    say(`Undone · ${said.step.label}`);
+  }
+  /** Run a step of this page. Its answer is shown here; when it is turned down, the figures are drawn again as they stand. */
+  function act(run) {
+    ui.acting++;
+    return Promise.resolve().then(run).then(done => { if (!done) schedule(); return done; }, error => { say(error && error.message ? error.message : 'That could not be saved.'); return false; })
+      .finally(() => { ui.acting--; });
+  }
+  function bar() {
+    const said = ui.said;
+    if (!said) return null;
+    // "Tomatoes: growing 70 to 72 days · 4 plantings…": the crop's name is left out on its own sheet, and the step itself is bold
+    const m = ui.cur && ui.cur !== 'farm' && !tableShown() ? crops().get(ui.cur) : null;
+    const text = m && said.text.startsWith(m.c.name) ? said.text.slice(m.c.name.length).replace(/^\s*[·,:]\s*/, '') : said.text;
+    const [head, ...rest] = text.split(' · ');
+    return h('div.cd-said', { role: 'status', dataset: { hook: 'cd-said' } },
+      h('p', h('b', head.replace(/^./, x => x.toUpperCase())), rest.length ? ` · ${rest.join(' · ')}` : ''),
+      said.actions.map(a => h('button', { type: 'button', dataset: isUndo(a) ? { hook: 'cd-undo' } : { hook: 'cd-offer' }, onclick: isUndo(a) ? undo : () => act(a.run) }, a.label)),
+      h('button.cd-hush', { type: 'button', 'aria-label': 'Close this message', onclick: () => { ui.said = null; schedule(); } }, '×'));
+  }
+
+  // ───────────────────────── a figure, typed in place ─────────────────────────
+  const shownAs = (v, o) => (v == null ? '' : o.money ? price(v) : fig(v));
+  /**
+   * One figure. `value` is what is in force, `mine` the grower's own (null: a default, grey). `save(n)` writes it; null takes his
+   * away. A figure equal to the one in force is not written. What cannot be read is refused in words and never half taken.
+   */
+  function box(o) {
+    const shown = shownAs(o.value, o), own = o.mine != null && o.mine !== false;
+    const el = h(`input.cd-f${own ? '.mine' : ''}${o.cls || ''}`, { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: shown, placeholder: o.ph || '', title: o.tip || null, 'aria-label': o.label, dataset: { key: o.key } });
+    el.addEventListener('change', () => {
+      const raw = el.value.trim();
+      if (raw === shown) return;
+      if (raw === '') {
+        if (!own) { el.value = shown; return; }
+        act(() => o.save(null)).then(done => { if (!done) el.value = shown; });
+        return;
+      }
+      const typed = D.numberTyped(raw), n = typed != null && o.whole ? Math.round(typed) : typed, min = o.min == null ? 0 : o.min;
+      if (n == null || n < min || (o.max != null && n > o.max)) {
+        el.value = shown;
+        say(n == null ? `Type one number · “${raw}” was not taken` : `Type a number ${o.max != null ? `from ${min} to ${num(o.max)}` : `of ${min} or more`} · ${raw} was not taken`);
+        return;
+      }
+      if (o.value != null && Math.abs(n - o.value) < 1e-9) { el.value = shown; return; }
+      act(() => o.save(n)).then(done => { if (!done) el.value = shown; });   // turned down: the box reads as the plan does
+    });
+    return el;
+  }
+  function pick(o) {
+    return h(`select.cd-f${o.mine ? '.mine' : ''}${o.cls || ''}`, { title: o.tip || null, 'aria-label': o.label, dataset: { key: o.key }, onchange: e => act(() => o.save(e.target.value)) },
+      o.options.map(([value, text]) => h('option', { value, selected: String(value) === String(o.value) }, text)));
+  }
+  /** A line of a group: its name at one edge, its figure and unit at the other. Pressing the line goes to the figure. */
+  const line = (name, control, unit = '') => h(control.matches('input, select') ? 'label.cd-l' : 'div.cd-l', h('span', name), control, control.matches('select') ? null : h('span.cd-u', unit));
+  const fixed = text => h('b.cd-t', text);
+  const group = (title, rows, note, small) => h('section.cd-g', h('h3', title, small ? h('small', small) : null), rows, note ? h('p', note) : null);
+  const kit = { line, box, pick };
+
+  // ───────────────────────── what a press writes ─────────────────────────
+  const words = (m, env, text) => `${m.c.name}${env && m.places.length > 1 ? `, ${SHORT[env].toLowerCase()}` : ''}: ${text}`;
+  const fromTo = (a, b) => (a == null || a === '' ? `${b}` : `${a} to ${b}`);
+  /** A step on a record that moves sowings and no harvest: the answer says what it does to the sowings. */
+  function recordStep(m, label, ops) {
+    if (!ops) return false;
+    const before = App.state.engine, after = App.engineAfter(ops), grown = [];
+    for (const p of m ? m.places : []) {
+      const t = p.timing && after.timingFor(m.id, null, p.env);
+      if (t && t.bed !== p.bed && p.timing.off) grown.push(`growing ${p.bed} to ${t.bed} days${m.places.length > 1 ? ` ${IN[p.env]}` : ''}, because they count from ${FROM[p.timing.start]}`);
+    }
+    return App.revise(label, ops, { still: true, more: [...grown, D.sowingsSaid(before, after)].filter(Boolean).join(' · ') || 'nothing in the plan moves' });
+  }
+  const setRecord = (m, change, text) => recordStep(m, words(m, null, text), D.cropOps(App.state.engine, m.c, change));
+  function setGrowing(m, p, n) {
+    const eng = App.state.engine, label = words(m, p.env, n == null ? 'growing days back to the default' : `growing ${fromTo(p.varies ? null : p.bed, n)} days`);
+    return App.setAssumption('crops', m.id, p.env, n == null ? 0 : D.daysToKeep(eng, 'crops', m.id, p.env, n), label);
+  }
+  function setNursery(m, p, n) {
+    const change = p.env === 'tower' ? { rockwoolDays: n } : n == null ? { gh: null, startDays: null } : { gh: n / 7, startDays: n };
+    return setRecord(m, change, n == null ? 'nursery days back to the default' : `${p.env === 'tower' ? 'rockwool' : 'nursery'} ${fromTo(p.nursery, n)} days`);
+  }
+  const setHarvest = (m, p, n) => App.setSell(m.id, { days: n }, words(m, null, n == null ? 'harvest days back to the default' : `harvest ${fromTo(p.season ? null : p.window, n)} days`));
+  const setTurnover = (m, p, n) => App.setSell(m.id, { turnover: n }, words(m, null, n == null ? 'turnover back to the farm’s' : `turnover ${fromTo(p.turnover, n)} days`), { still: true, more: n == null ? '' : `each bed is free ${plural(Math.abs(n - p.turnover), 'day')} ${n > p.turnover ? 'later' : 'sooner'}` });
+  function setPrice(m, n) {
+    const unit = m.hc.unit.value;
+    return App.setSell(m.id, { price: n, looked: n != null }, words(m, null, n == null ? 'price back to the default' : `price ${fromTo(m.hc.price.value ? price(m.hc.price.value) : null, price(n))} ${m.hc.micro ? 'a tray' : aUnit(unit)}, confirmed for ${m.year}`), { still: true });
+  }
+  function setUnit(m, to) {
+    const { unit } = m.hc;
+    return App.setSell(m.id, { unit: to === unit.fallback ? null : to }, words(m, null, to === 'each' ? 'sold each' : `sold by the ${to}`), { still: true, more: 'no figure is converted: check the price and the yield' });
+  }
+  function setPattern(m, to) {
+    const eng = App.state.engine, env = m.main.env, was = m.hc.cells[env], change = { pattern: to === 'spread' ? null : to }, ops = App.sellOps(m.id, change);
+    if (!ops) return false;
+    const next = App.engineAfter(ops).harvestFor(m.id), now = next.cells[env];
+    // a total is read over the crop's stated harvest days: a planting picked for longer then gives more, and the answer says the sum
+    const unit = n => unitWord(m.hc.unit.value, n), say = (cell, weekly) => `${fig(cell.value)} ${unit(cell.value)}`.trim() + (weekly ? ' a week' : ' in all');
+    const turned = was && now && was.value != null && Math.abs(was.value - now.value) > 1e-9 ? `its yield of ${say(was, m.hc.weekly)} over ${plural(m.hc.nominal, 'day')} is ${say(now, next.weekly)}` : '';
+    return App.setSell(m.id, change, words(m, null, `picked ${PATTERN[to].toLowerCase()}`), { still: true, more: turned || eng.perSaid(m.hc.basis) });
+  }
+  const setSpan = (m, to) => App.setSell(m.id, { days: to === 'season' ? 'season' : Math.max(1, Math.round(+m.c.hw > 0 ? +m.c.hw : m.hc.nominal)) }, words(m, null, to === 'season' ? 'picked to the season’s end' : `picked for ${Math.max(1, Math.round(+m.c.hw > 0 ? +m.c.hw : m.hc.nominal))} days`));
+  /** The rows or the spacing a yield is typed for is kept beside it, as it always was (E2d). */
+  function setYield(m, p, n) {
+    const cell = p.cell, stored = n == null ? null : p.sellable ? n / 100 : n, st = p.env === 'tower' ? null : App.state.engine.statedFor(m.id, p.env);
+    const fresh = stored != null && cell.mine == null && st && !p.sellable ? m.hc.basis === 'ft' ? { rows: st.rows } : st.spacings <= 1 ? { inRow: st.inRow } : undefined : undefined;
+    const say = v => (v == null ? null : p.sellable ? `${fig(v * 100)}%` : fig(v));
+    return App.setYield('crops', m.id, p.env, stored, words(m, p.env, n == null ? 'yield back to the default' : p.sellable ? `sellable ${fromTo(say(cell.value), say(stored))}` : `yield ${fromTo(say(cell.value), say(stored))} ${unitWord(m.hc.unit.value, stored)}`.trim()), fresh);
+  }
+  /** A place's last picking: 'MM-DD', or null to follow the season's end there. Offered for every heated crop while the farm has no day. */
+  function setEnd(m, p, md) {
+    const end = p.end, was = end && end.date, to = md ? E.monthDayDate(m.year, md) : end && end.fallback;
+    const offers = md && p.env === 'heated' && !App.lastPicking('heated') && crops().list.some(x => x.id !== m.id && x.issues.some(i => i.kind === 'end' && i.env === 'heated'))
+      ? [{ label: 'Use for every heated crop', run: () => setFarmEnd(md) }] : [];
+    return App.setSell(m.id, { until: { [p.env]: md } }, words(m, p.env, `last picking ${fromTo(was && to && +was !== +to ? day(was) : null, to ? day(to) : 'as the season')}`), { offers });
+  }
+  const setFarmEnd = md => App.setLastPicking('heated', md);
+  function setSpacing(m, change, text) {
+    const ops = D.cropOps(App.state.engine, m.c, change);
+    if (!ops) return false;
+    const a = D.perFoot(App.state.engine, m.c, m.main.env), next = App.engineAfter(ops), b = D.perFoot(next, next.crop(m.id), m.main.env);
+    return App.revise(words(m, null, text), ops, { still: true, more: Math.abs(a - b) > 1e-6 ? `${fig(a)} to ${fig(b)} plants a foot of bed` : m.n ? 'its plantings keep the spacing they were given' : '' });
+  }
+  const confirmPrice = (m, on) => {
+    if (!on && m.hc.price.mine != null) { say('This price is your own, so it counts as confirmed · type another to change it'); return true; }
+    const left = crops().open.filter(x => x.id !== m.id).length;
+    return App.setLooked(m.id, on, on ? (left ? `${plural(left, 'price')} to go` : 'every price is confirmed') : '');
+  };
+
+  // ───────────────────────── the list ─────────────────────────
+  const tableShown = () => (ui.table || (WIDE.matches && !!ui.cur));
+  const mainYield = m => (m.hc.micro ? 1 : m.main.cell && m.main.cell.value) || 0;
+  const SORT = { name: m => full(m).toLowerCase(), nursery: m => -m.main.nursery, growing: m => -m.main.days, harvest: m => -(m.main.window || 0), spacing: m => -(m.main.env === 'tower' || m.hc.micro ? 0 : +m.c.inRow || 0), yield: m => -mainYield(m), price: m => -m.hc.price.value, revenue: m => -m.worth };
+  const foundVariety = m => {
+    const q = ui.query.trim().toLowerCase();
+    return q && !m.c.name.toLowerCase().includes(q) && !m.hc.micro ? App.state.engine.varietiesOf(m.id).find(v => String(v.name).toLowerCase().includes(q)) || null : null;
+  };
+  function shown() {
+    const all = crops(), q = ui.query.trim().toLowerCase(), key = SORT[ui.sort];
+    const L = all.list.filter(m => (q ? m.c.name.toLowerCase().includes(q) || foundVariety(m) : ui.show === 'ask' ? m.toConfirm : ui.show === 'check' ? m.issues.length : true));
+    // a crop opened by a link that is not among his is listed while it is open
+    if (!q && !ui.show && ui.cur && ui.cur !== 'farm' && !L.some(m => m.id === ui.cur) && all.get(ui.cur)) L.push(all.get(ui.cur));
+    return L.sort((a, b) => {
+      const x = key(a), y = key(b), group = m => (m.cover ? 2 : m.worth || m.n ? 0 : 1);
+      const apart = q ? 0 : ui.show === 'check' ? kindOf(a) - kindOf(b) : ui.sort === 'revenue' ? group(a) - group(b) : group(a) === 2 ? 1 : group(b) === 2 ? -1 : 0;
+      return apart || (x < y ? -1 : x > y ? 1 : 0) * ui.dir || full(a).localeCompare(full(b));
+    });
+  }
+  const NA = () => h('span.cd-na', { 'aria-label': 'does not apply' }, '–');
+  function tick(m) {
+    if (!m.toConfirm && !m.confirmed) return h('span');
+    const what = `${price(m.hc.price.value)} ${m.hc.micro ? 'a tray' : aUnit(m.hc.unit.value)}`;
+    return h(`button.cd-tick${m.confirmed ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(m.confirmed), 'aria-label': `${m.c.name}: ${what}, ${m.confirmed ? 'confirmed' : 'not confirmed'}`, title: m.confirmed ? `${what} is confirmed for ${m.year}` : `Confirm ${what} for ${m.year}`, dataset: { hook: 'cd-tick' },
+      onclick: e => { e.stopPropagation(); act(() => confirmPrice(m, !m.confirmed)); } }, h('i'));
+  }
+  /** The days of a place as its three figures, for the strip and for the table. `at`: 'strip' or 'row', which names the box. */
+  const nurseryBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|nursery`, value: p.nursery, mine: recordMine(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), whole: true, max: 366, label: `${full(m)}, ${p.env === 'tower' ? 'rockwool' : 'nursery'} days ${IN[p.env]}`, save: n => setNursery(m, p, n) });
+  const recordMine = (m, key) => D.cropFig(App.state.engine, m.c, key).mine;
+  const keptSaid = p => (p.timing && p.timing.off && p.timing.mine ? `Kept as ${p.timing.mine} days from ${FROM[p.timing.start]}.` : null);
+  const byWhom = m => (App.state.engine.varietiesOf(m.id).length ? 'Set by its varieties' : 'Its plantings carry days of their own');
+  const growingBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|growing`, value: p.bed, mine: p.timing && p.timing.mine, whole: true, min: 1, max: 730, tip: keptSaid(p), label: `${full(m)}, growing days ${IN[p.env]}`, save: n => setGrowing(m, p, n) });
+  const harvestBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|harvest`, value: p.window, mine: m.hc.days.mine, whole: true, min: 1, max: 400, label: `${full(m)}, harvest days`, save: n => setHarvest(m, p, n) });
+  const yieldBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|yield`, value: p.cell.value == null ? null : p.sellable ? p.cell.value * 100 : p.cell.value, mine: p.cell.mine, max: p.sellable ? 100 : null, ph: 'to set', tip: p.cell.rows ? `For a bed of ${plural(p.cell.rows, 'row')}: a bed of other rows gives it by its rows.` : p.cell.inRow ? `For plants ${fig(p.cell.inRow)} in apart: other spacings give the same from a foot of row.` : null, label: `${full(m)}, yield ${IN[p.env]}`, save: n => setYield(m, p, n) });
+  const priceBox = (m, at) => (traysPriced(m) ? h('button.cd-f.by', { type: 'button', title: 'Set on the Nursery’s tray plan', onclick: toTrays }, trayPrice(m)) : box({ key: `${at}|${m.id}|price`, value: m.hc.price.value || null, mine: m.hc.price.mine, money: true, ph: 'to set', label: `${full(m)}, price`, save: n => setPrice(m, n) }));
+  const toTrays = () => root.LRFTraysView.open('live');
+  const traysPriced = m => !!(m.hc.micro && m.hc.trayPrice && m.hc.trayPrice.prices.length && m.hc.trayPrice.allOwn);
+  const trayPrice = m => { const L = m.hc.trayPrice.prices; return L.length === 1 ? price(L[0]) : `${price(L[0])} to ${price(L[L.length - 1])}`; };
+  const perWord = (m, p) => (p.sellable ? '% sellable' : `${unitWord(m.hc.unit.value, p.cell.value) || 'each'} ${m.hc.basis === 'ft' ? 'a foot' : p.env === 'tower' ? 'a site' : 'a plant'}${m.hc.weekly ? ' weekly' : ''}`);
+  const daysSaid = p => (p.lo === p.hi ? String(p.lo) : `${p.lo}–${p.hi}`);
+
+  function row(m, typed) {
+    const p = m.main, found = foundVariety(m), on = ui.cur === m.id, flag = loud(m)[0], soil = !m.hc.micro && p.env !== 'tower';
+    // the wide list has one line to a crop: where it grows in more than one place, the line says whose figures it holds
+    const several = typed && m.places.filter(x => x.n).length > 1, said = !m.n ? 'Not planted' : several ? `${found || m.name[1] ? SHORT[p.env].toLowerCase() : SHORT[p.env]}, ${num(p.n)} of ${plural(m.n, 'planting')}` : plural(m.n, 'planting');
+    const under = [found ? h('em.cd-found', D.varietyName(found, m.c)) : m.name[1] ? h('em', m.name[1]) : null, h('span', said)];
+    const cell = (cls, ...kids) => h(`div.cd-n${cls}`, { role: 'cell' }, kids);
+    const pic = found && root.LRFThumbs.has(found.id) ? root.LRFThumbs.el({ varietyId: found.id, label: found.name, size: 40, cls: 'cd-im' }) : photo(m, 40);
+    const kids = [h('div.cd-who', { role: 'cell' }, h('span.cd-pic', pic, flag ? h('span.cd-pin', { role: 'img', 'aria-label': KINDS[flag.kind][0], title: flag.say }) : null),
+      h('button.cd-name', { type: 'button', 'aria-current': on ? 'true' : null, dataset: { hook: 'cd-open' }, onclick: e => { e.stopPropagation(); open(m.id); } }, h('b', m.name[0]), h('small', under)))];
+    if (typed) {
+      kids.push(cell('.c-nur', m.cover || !p.nursery && !D.raised(m.c) ? NA() : nurseryBox(m, p, 'row')),
+        cell('.c-grow', p.varies || m.hc.micro ? h('button.cd-f.by', { type: 'button', title: m.hc.micro ? 'Set on the Nursery’s tray plan' : byWhom(m), 'aria-label': `${full(m)}, ${daysSaid(p)} growing days`, onclick: e => { e.stopPropagation(); if (m.hc.micro) toTrays(); else open(m.id, { varieties: true }); } }, daysSaid(p)) : growingBox(m, p, 'row')),
+        cell('.c-harv', m.hc.micro || m.cover ? NA() : p.season ? endBox(m, p, 'row') : harvestBox(m, p, 'row')),
+        cell('.c-space', soil ? [spaceBox(m, 'inRow', 'row'), h('i', '×'), spaceBox(m, 'rowSp', 'row')] : NA()),
+        cell('.c-yield', m.hc.micro || m.cover ? NA() : [yieldBox(m, p, 'row'), h('small', perWord(m, p))]),
+        cell('.c-price', m.cover ? NA() : priceBox(m, 'row')));
+    } else kids.push(cell('.c-price', m.cover ? '' : h(`span${m.hc.price.mine != null ? '.mine' : ''}`, traysPriced(m) ? trayPrice(m).replace(' to ', '–') : m.hc.price.value ? price(m.hc.price.value) : '–')));
+    kids.push(h('div.c-tick', { role: 'cell' }, tick(m)), cell('.c-rev', m.worth ? money(m.worth) : NA()));
+    return h(`div.cd-r${on ? '.on' : ''}`, { role: 'row', dataset: { crop: m.id }, onclick: e => { if (!e.target.closest('input, select, button')) open(m.id); } }, kids);
+  }
+  const spaceBox = (m, key, at) => box({ key: `${at}|${m.id}|${key}`, value: +m.c[key] > 0 ? +m.c[key] : 12, mine: recordMine(m, key), min: 0.01, max: 2400, label: `${full(m)}, inches ${key === 'inRow' ? 'in the row' : 'between rows'}`, save: n => setSpacing(m, { [key]: n }, `${key === 'inRow' ? 'spacing in the row' : 'spacing between rows'} ${n == null ? 'back to the default' : `${fromTo(fig(m.c[key]), fig(n))} in`}`) });
+
+  const HEAD = [['name', 'Crop', ''], ['nursery', 'Nursery', 'days'], ['growing', 'Growing', 'days'], ['harvest', 'Harvest', 'days'], ['spacing', 'Spacing', 'in'], ['yield', 'Yield', ''], ['price', 'Price', ''], null, ['revenue', 'Revenue', '']];
+  const CLS = { nursery: '.c-nur', growing: '.c-grow', harvest: '.c-harv', spacing: '.c-space', yield: '.c-yield', price: '.c-price', revenue: '.c-rev' };
+  function head(typed) {
+    return h('div.cd-hd', { role: 'row' }, HEAD.map(col => {
+      if (!col) return h('span.c-tick', { role: 'columnheader', 'aria-label': 'Price confirmed' });
+      const [key, text, unit] = col, by = ui.sort === key;
+      if (!typed && !['name', 'price', 'revenue'].includes(key)) return null;
+      return h(`div${CLS[key] || ''}${by ? '.by' : ''}`, { role: 'columnheader', 'aria-sort': by ? ((ui.dir > 0) === (key === 'name') ? 'ascending' : 'descending') : null },
+        h('button', { type: 'button', dataset: { key: `sort|${key}` }, onclick: () => { ui.dir = by ? -ui.dir : 1; ui.sort = key; schedule(); } }, by ? h('i', { 'aria-hidden': 'true' }, ui.dir > 0 ? '↓' : '↑') : null, text, unit ? h('small', ` ${unit}`) : null));
+    }));
+  }
+  /** The press that mends a whole group under Check. */
+  function groupActs(kind, L) {
+    if (kind === 'end') {
+      const heated = L.filter(m => m.issues.some(i => i.kind === 'end' && i.env === 'heated'));
+      if (!heated.length) return null;
+      const md = E.d2s(D.thanksgiving(crops().year)).slice(5);
+      return h('div.cd-opts', h('button.cd-op', { type: 'button', dataset: { hook: 'cd-end-all' }, onclick: () => act(() => setFarmEnd(md)) }, h('b', day(D.thanksgiving(crops().year))), 'Thanksgiving, every heated crop'),
+        h('button.cd-op', { type: 'button', onclick: () => open('farm', { focus: 'farm|end' }) }, 'Another day'));
+    }
+    if (kind === 'from') {
+      const changes = L.map(m => ({ m, hint: (m.issues.find(i => i.kind === 'from') || {}).hint })).filter(x => x.hint).map(({ m, hint }) => startChange(m.id, hint));
+      return h('div.cd-opts', h('button.cd-op', { type: 'button', dataset: { hook: 'cd-guide-all' }, title: 'What it moves is shown first', onclick: () => act(() => App.setStarts(changes, `Published starts used for ${plural(changes.length, 'crop')}`, { ask: true })) }, 'Use them all…'));
+    }
+    return null;
+  }
+  const startChange = (cropId, hint) => ({ cropId, from: hint.from, less: hint.less != null && hint.less !== App.state.engine.START_LESS ? hint.less : null });
+  function divider(title, note, acts) {
+    return h('div.cd-dv', { role: 'row' }, h('div', { role: 'cell' }, h('h3', title), note ? h('p', note) : null), acts || null);
+  }
+  function rows(L, typed) {
+    const out = [], year = crops().year;
+    let was = null;
+    for (const m of L) {
+      const now = ui.query ? null : ui.show === 'check' ? KIND_IDS[kindOf(m)] : m.cover ? 'cover' : ui.sort === 'revenue' && ui.dir > 0 && !m.worth && !m.n ? 'idle' : null;
+      if (now && now !== was) {
+        if (now === 'cover') out.push(divider('Cover crops'));
+        else if (now === 'idle') out.push(divider(`Not in the ${year} plan`));
+        else out.push(divider(KINDS[now][0], KINDS[now][1], groupActs(now, L.filter(x => KIND_IDS[kindOf(x)] === now))));
+      }
+      was = now;
+      out.push(row(m, typed));
+    }
+    return out;
+  }
+  /** Under Check, after the crops: the plantings that keep figures of their own, and the way to the rest of the loose ends. */
+  function differs() {
+    const n = Check.count();
+    if (!n.figures && !n.guessed) return null;
+    return divider('Plantings with figures of their own', n.figures ? `${plural(n.figures, 'figure')} on plantings ${n.figures === 1 ? 'does' : 'do'} not follow the crop’s. Most can, with nothing changing.` : `${plural(n.guessed, 'planting')} count from a start guessed from a supplier’s page.`,
+      h('div.cd-opts', n.figures ? h('button.cd-op', { type: 'button', id: 'cdTidy', title: 'What can follow with no date, yield or dollar changing. Shown first.', onclick: () => act(() => Check.tidy()) }, 'Let them follow where nothing changes…') : null,
+        h('button.cd-op', { type: 'button', id: 'cdDiffer', onclick: () => Check.open() }, 'See what differs…')));
+  }
+  function drawList() {
+    const host = $('cdList'), old = host.querySelector('.cd-scroll'), at = old ? old.scrollTop : 0, all = crops(), L = shown(), typed = tableShown(), alone = typed || !ui.cur;
+    const flagged = all.list.filter(m => loud(m).length).length, unsure = all.open.reduce((n, m) => n + m.worth, 0), cur = ui.cur && ui.cur !== 'farm' ? all.get(ui.cur) : null;
+    const seg = (value, text, n) => h('button', { type: 'button', 'aria-pressed': String(ui.show === value && !ui.query), dataset: { key: `show|${value}`, show: value || 'all' }, onclick: () => { ui.show = value; ui.query = ''; schedule(); } }, text, n == null ? null : h('small', num(n)));
+    const farm = App.state.plan.settings, every = [['Germination', `${farmFig().germ}%`, farm.germ > 0], ['Spare plants', `${farmFig().spare}%`, farmFig().spareSet], ['Hardening off', `${all.eng.hardenDays()} days`, false], ['Turnover', `${farmFig().turnover} days`, farm.turnover != null]];
+    host.classList.toggle('ask', ui.show === 'ask');
+    if (quietLink) $('cdKeep').append(quietLink);
+    UI.add(clear(host),
+      h('header.cd-lh',
+        h('div.cd-ti', h('h2', { id: 'cdTitle' }, 'Crop data'),
+          h('p.cd-figs', h('span', h('b', money(all.worth)), ' projected revenue'), typed ? h('span', all.open.length ? [h('b', money(unsure)), ' of it at unconfirmed prices'] : 'every price is confirmed') : null)),
+        h('div.cd-acts',
+          WIDE.matches || PHONE.matches ? null : ui.table ? h('button.btn', { type: 'button', dataset: { hook: 'cd-table-close', key: 'table' }, onclick: () => { ui.table = false; schedule(); } }, icon(BACK), cur ? cur.name[0] : ui.cur === 'farm' ? 'Every crop' : 'One crop')
+            : h('button.btn', { type: 'button', title: 'Every crop’s figures in one table, typed in place', dataset: { hook: 'cd-table', key: 'table' }, onclick: () => { ui.table = true; schedule(); } }, 'All figures'),
+          h('button.btn.cd-add', { type: 'button', title: 'One the planner knows, or a name of your own', 'aria-label': 'Add a crop', dataset: { hook: 'cd-add', key: 'add' }, onclick: () => adder('') }, icon('M8 3v10M3 8h10'), alone ? h('span', 'Add a crop') : null)),
+        h('div.cd-tools',
+          h('label.cd-find', icon('M7 2.75a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5ZM10.2 10.2l3 3'), h('input', { type: 'search', id: 'cdFind', placeholder: 'Find a crop or variety', 'aria-label': 'Find a crop or variety', autocomplete: 'off', value: ui.query, dataset: { key: 'find' }, oninput: e => { ui.query = e.target.value; schedule(); } })),
+          h('div.seg', { role: 'group', 'aria-label': 'Which crops to list' }, seg('', 'All'), seg('ask', 'Confirm', all.open.length), seg('check', 'Check', flagged)))),
+      h(`button.cd-every${ui.cur === 'farm' ? '.on' : ''}`, { type: 'button', 'aria-current': ui.cur === 'farm' ? 'true' : null, dataset: { hook: 'cd-every', key: 'every' }, onclick: () => open('farm') }, four(40), h('span.cd-et', h('b', 'Every crop'), h('small', 'The farm’s defaults')),
+        typed ? h('span.cd-ev', every.map(([what, value, own]) => h('span', h(`i${own ? '.mine' : ''}`, value), h('small', what)))) : null),
+      h('div.cd-scroll', { role: 'table', 'aria-label': 'Crops' }, head(typed), rows(L, typed),
+        L.length ? null : h('p.cd-none', ui.query ? [`Nothing matches “${ui.query}”. `, h('button.btn.quiet.small', { type: 'button', onclick: () => adder(ui.query) }, 'Add it as a crop')] : ui.show === 'ask' ? 'Every price is confirmed.' : ui.show === 'check' ? 'Nothing to check.' : 'No crops yet. Add the first one.'),
+        ui.show === 'check' && !ui.query ? [differs(), h('p.cd-none', quietLink)] : null),
+      sheetShown() ? null : bar());
+    host.classList.toggle('typed', typed);
+    host.querySelector('.cd-scroll').scrollTop = at;
+  }
+  let quietLink = null;   // the way to Loose ends while nothing is counted (js/panels.js writes it): lent to the list under Check
+  const sheetShown = () => !!ui.cur && !(ui.table && !WIDE.matches);
+
+  // ───────────────────────── the sheet ─────────────────────────
+  function farmFig() {
+    const s = App.state.plan.settings, set = s.buffer != null && s.buffer !== '' && Number.isFinite(+s.buffer);
+    return { germ: +s.germ > 0 ? +s.germ : 85, spare: set ? +s.buffer : 10, spareSet: set, turnover: Math.max(0, Math.round(s.turnover != null && Number.isFinite(+s.turnover) ? +s.turnover : 7)) };
+  }
+  const farmLink = text => h('button.link.cd-t', { type: 'button', title: 'The farm’s, for every crop', onclick: () => open('farm') }, text);
+
+  function strip(m, p, longest) {
+    const where = m.places.length > 1 ? ` ${IN[p.env]}` : '';
+    const stage = (cls, control, name, size) => h(`label.cd-sg${cls}`, { style: { flex: `${Math.max(size, 0.5)} 1 0` } }, control, h('span', [].concat(name).map(part => h('i', part))));
+    const S = [];
+    if (D.raised(m.c) && p.timing) S.push(stage('.s1', nurseryBox(m, p, 'strip'), p.env === 'tower' ? 'Rockwool' : 'Nursery', p.nursery));
+    S.push(p.varies || m.hc.micro
+      ? stage('.s2' + (p.lo !== p.hi ? '.rg' : ''), h('button.cd-f.by', { type: 'button', title: m.hc.micro ? 'Set on the Nursery’s tray plan' : `${byWhom(m)}, at the right`, 'aria-label': `${daysSaid(p)} growing days${where}`, onclick: () => { if (m.hc.micro) toTrays(); else toVarieties(); } }, daysSaid(p)), m.hc.micro ? 'Growing' : ['Growing', App.state.engine.varietiesOf(m.id).length ? ', by variety' : ', by planting'], p.days)
+      : stage('.s2', growingBox(m, p, 'strip'), 'Growing', p.days));
+    if (!m.hc.micro && !m.cover) {
+      S.push(p.season && p.end ? stage(`.s3.dt${p.end.by === 'year' && p.env !== 'field' ? '.open' : ''}`, [endBox(m, p, 'strip'), p.once ? null : icon(CARET)], endSaid(m, p), p.window)
+        : stage('.s3', harvestBox(m, p, 'strip'), p.once ? ['Harvest', ', one cut'] : 'Harvest', p.window));
+      S.push(stage('.s4', box({ key: `strip|${m.id}|${p.env}|turnover`, value: p.turnover, mine: m.hc.turnover.mine, whole: true, max: 400, label: `${full(m)}, turnover days`, save: n => setTurnover(m, p, n) }), 'Turnover', p.turnover));
+    }
+    const left = longest - p.length;
+    return h(`div.cd-strip${S.length === 1 ? '.solo' : ''}`, { dataset: { place: p.env } }, S, left > 2 ? h('i', { style: { flex: `${left} 1 0` } }) : null);
+  }
+  const ENDS_BY = { frost: 'to first frost', cover: 'to frost, under cover', close: 'the garden closes', record: 'the crop’s own day', farm: 'the farm’s day', year: 'no end set' };
+  function endSaid(m, p) {
+    const e = p.end;
+    if (p.once) return ['Harvest', ', one cut, bed held'];
+    if (e.cut) return ['Harvest', `, ${e.cut === 'frost' ? 'first frost' : 'the closing day'} cuts ${day(e.typed)} short`];
+    if (e.mine) return +e.date === +D.thanksgiving(m.year) ? ['Harvest', ', to Thanksgiving'] : 'Harvest';
+    return ['Harvest', `, ${e.by === 'year' && p.env === 'field' ? 'to the year’s end' : ENDS_BY[e.by]}`];
+  }
+  function lineOf(m, p, longest) {
+    const e = p.earns;
+    return h(`div.cd-pl${ui.from && ui.from.env === p.env ? '.here' : ''}`, { dataset: { place: p.env } },
+      h('div.cd-pn', h('b', h('span.wide', PLACE[p.env]), h('span.slim', SHORT[p.env])), h('small', p.n ? plural(p.n, 'planting') : 'Not planted')), strip(m, p, longest),
+      m.hc.micro || m.cover ? null : [h('label.cd-py', yieldBox(m, p, 'strip'), h('span', perWord(m, p))),
+        h('div.cd-pe', e ? { title: e.planned ? `What the plantings ${IN[p.env]} come to in ${m.year}, on average, from the Forecast` : 'From its yield, price and spacing: it is not planted there' } : null, h('b', e ? (e.value >= 1000 ? money(e.value) : price(e.value)) : '–'), h('span', e ? e.per : 'a bed foot'))]);
+  }
+  /** Under the strips: seed to first pick, what the days are counted from, and what grey and bold mean. */
+  function foot(m) {
+    const sums = m.places.filter(p => p.nursery).map(p => [p.env, p.nursery + p.days]), same = new Set(sums.map(s => s[1])).size === 1;
+    const out = [];
+    if (sums.length) out.push(h('span', same ? [h('b', `${sums[0][1]} days`), ' from seed to first pick'] : ['Seed to first pick: ', sums.map(([env, n], i) => [i ? ', ' : '', h('b', `${n} days`), ` ${IN[env]}`])]));
+    out.push(counted(m), addPlace(m));
+    out.push(h('span.cd-keyline', 'Grey is a default, ', h('b', 'bold'), ' is yours'));
+    return h('p.cd-foot', out);
+  }
+  /** A line for a place the crop is not planted in yet, so that its figures there can be set first. Nothing is written by asking. */
+  function addPlace(m) {
+    if (!m.more.length) return null;
+    const add = env => {
+      ui.asked.set(m.id, [...(ui.asked.get(m.id) || []), env]);
+      cache.delete(App.state.engine);
+      ui.focus = `strip|${m.id}|${env}|growing`;
+      schedule();
+    };
+    return h('select.cd-f.cd-more-places', { 'aria-label': `Another place for ${full(m)}`, title: 'Set figures for a place it is not planted in yet', dataset: { key: `place|${m.id}`, hook: 'cd-place' }, onchange: e => { if (e.target.value) add(e.target.value); } },
+      h('option', { value: '' }, 'Add a place'), m.more.map(env => h('option', { value: env }, PLACE[env])));
+  }
+  /** "Days counted from": never changed by typing days, only here, and the answer says what moved. */
+  function counted(m) {
+    const eng = App.state.engine;
+    if (m.hc.micro || eng.startFixed(m.c)) return null;
+    const rule = eng.startRule(m.id), kept = m.places.find(p => p.timing && p.timing.off && p.timing.mine);
+    return h('span.cd-counted', { dataset: { hook: 'cd-counted' } }, h('label', 'Days counted from ',
+      pick({ key: `from|${m.id}`, value: rule.set ? rule.from : '', mine: rule.set, label: 'Days counted from', tip: 'What a typed figure is kept as. The strip always shows days in the bed.', options: [['', 'transplanting, not set'], ...Object.entries(FROM)], save: v => App.setStart(m.id, { from: v || null }, words(m, null, v ? `days counted from ${FROM[v]}` : 'where its days count from is not set')) })),
+    rule.from === 'direct' ? h('label', ', less ', box({ key: `less|${m.id}`, value: rule.less, mine: rule.lessSet ? rule.less : null, whole: true, max: 120, label: 'Days less as a transplant', save: n => App.setStart(m.id, { less: n }, words(m, null, `${n == null ? eng.START_LESS : n} days less as a transplant`)) }), ' as a transplant') : null,
+    kept ? `: ${kept.bed} in the bed is ${kept.timing.mine}` : '');
+  }
+
+  function issue(m, i) {
+    const acts = [];
+    const op = (bold, text, run, hook) => acts.push(h('button.cd-op', { type: 'button', dataset: { hook: hook || 'cd-mend' }, onclick: run }, bold ? h('b', bold) : null, text));
+    if (i.kind === 'end') {
+      const p = m.places.find(x => x.env === i.env);
+      for (const [date, name] of endDays(m.year, i.env).slice(0, 2)) op(day(date), name, () => act(() => setEnd(m, p, E.d2s(date).slice(5))), 'cd-end-day');
+      op('', 'Another day', () => { const el = document.querySelector(`#cdSheet [data-key="strip|${CSS.escape(m.id)}|${i.env}|end"]`); if (el) el.focus(); });
+    } else if (i.kind === 'from') op('', `Count from ${FROM[i.hint.from]}`, () => act(() => App.setStarts([startChange(m.id, i.hint)], words(m, null, `days counted from ${FROM[i.hint.from]}`))), 'cd-guide');
+    else if (i.kind === 'raise') op('', `Use ${i.days} days`, () => act(() => setRecord(m, { gh: i.days / 7, startDays: i.days }, `nursery ${i.days} days`)));
+    return h(`p${QUIET.has(i.kind) ? '.quiet' : ''}`, { dataset: { issue: i.kind } }, h('span', i.say), acts.length ? h('span.cd-opts', acts) : null);
+  }
+
+  // ── nursery ──
+  const how = m => line('Started as', m.how === 'live' ? fixed('Live trays') : pick({ key: `how|${m.id}`, value: m.how, mine: ['method', 'prop', 'plantingMaterial'].some(k => (D.ownRec(App.state.plan, m.id) || {})[k] != null), label: 'Started as', options: Object.entries(HOW).filter(([k]) => k !== 'live'),
+    save: to => recordStep(m, words(m, null, `started as ${HOW[to].toLowerCase()}`), D.howOps(App.state.engine, m.c, to)) }));
+  function recordBox(m, name, key, o = {}) {
+    const f = D.cropFig(App.state.engine, m.c, key, o.farm), k = o.times || 1, unit = o.unit || '';
+    return line(name, box({ key: `rec|${m.id}|${key}`, value: f.value == null ? null : f.value * k, mine: f.mine, label: `${name}${unit ? `, ${unit}` : ''}`, ph: o.ph || 'not set', ...o, save: n => setRecord(m, { [key]: n == null ? null : n / k, ...(o.with ? o.with(n) : {}) }, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fromTo(f.value == null ? null : fig(f.value * k), fig(n))}${unit ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}`) }), f.value == null ? '' : o.short || unit);
+  }
+  function nursery(m) {
+    const eng = App.state.engine, plan = App.state.plan, c = m.c, farm = farmFig(), germ = () => recordBox(m, 'Germination', 'germ', { farm: farm.germ, unit: '%', min: 0.1, max: 100 });
+    if (m.hc.micro) return trayGroup(m);
+    if (['plant', 'bulb', 'clove', 'piece'].includes(m.how)) {
+      return group('Nursery', [how(m), m.how === 'plant' ? recordBox(m, 'Spare plants', 'spare', { farm: farm.spareSet ? farm.spare : 0, unit: '%', max: 100 }) : null], 'Nothing is sown in the nursery.');
+    }
+    if (m.how === 'ds') {
+      const ft = D.cropFig(eng, c, 'seedsFt').value;
+      return group('Seeding', [how(m), recordBox(m, 'Seeds a foot of row', 'seedsFt', { max: 1000, ph: 'one a plant' }), germ()], ft ? ['100 ft of bed takes ', h('b', num(100 * D.perFoot(eng, c, m.main.env) * (+c.inRow > 0 ? +c.inRow : 12) / 12 * ft)), ' seeds.'] : 'One seed a plant.');
+    }
+    const soil = m.places.find(p => p.env !== 'tower'), tower = m.places.find(p => p.env === 'tower'), spc = D.cropFig(eng, c, 'spc'), potted = c.prop === 'potup' || c.prop === 'pot', harden = eng.hardenDays();
+    const g = D.cropFig(eng, c, 'germ', farm.germ).value, spare = D.cropFig(eng, c, 'spare', farm.spare).value;
+    const trays = root.LRFSowing.list(plan.nursery || {}).filter(x => x.active !== false && !x.sheet && x.cells > 1 && !x.invalid).map(x => x.cells), cells = +c.tray || 72;
+    const R = [how(m)];
+    if (soil && c.prop !== 'pot') R.push(line('Plug tray', pick({ key: `tray|${m.id}`, value: cells, mine: recordMine(m, 'tray') != null, label: 'Plug tray, cells', options: [...new Set([...trays, cells])].sort((a, b) => a - b).map(n => [n, n]), save: v => setRecord(m, { tray: +v }, `plug tray ${cells} to ${v} cells`) })));
+    if (tower) R.push(line('Rockwool sheet', fixed(String(root.LRFSowing.ROCKWOOL_SHEET.cells))));
+    R.push(recordBox(m, 'Seeds a cell', 'spc', { min: 0.1, max: 50 }));
+    if (spc.value > 1) R.push(line('Extra cells', pick({ key: `station|${m.id}`, value: c.station === true ? 'none' : 'germ', mine: c.station === true, label: 'Extra cells', tip: 'A cell of several seeds can be counted as one sure station, with no cells over for germination.', options: [['germ', 'For germination'], ['none', 'None']], save: v => setRecord(m, { station: v === 'none' ? true : null }, v === 'none' ? 'no extra cells for germination' : 'extra cells for germination') })));
+    R.push(germ(), recordBox(m, 'Spare plants', 'spare', { farm: farm.spare, unit: '%', max: 100 }));
+    if (soil) {
+      const after = Math.round((+c.potUpWk > 0 ? +c.potUpWk : 2) * 7), up = c.prop === 'potup', upAt = n => setRecord(m, { prop: 'potup', potUpWk: n / 7 }, `potted up at ${n} days`);
+      if (c.prop !== 'pot') R.push(line('Potted up', pick({ key: `potup|${m.id}`, value: up ? 'yes' : 'no', mine: up, label: 'Potted up', options: [['no', 'No'], ['yes', 'Yes']], save: v => (v === 'yes' ? upAt(after) : setRecord(m, { prop: null }, 'not potted up')) })));
+      if (up) R.push(line('Potted up at', box({ key: `upat|${m.id}`, value: after, mine: recordMine(m, 'potUpWk') != null ? after : null, whole: true, min: 1, max: 365, label: 'Days from seeding to potting up', save: n => (n == null ? setRecord(m, { potUpWk: null }, 'potted up at the default days') : upAt(n)) }), 'd'));
+      if (potted) {
+        const size = +c.potSize > 0 ? +c.potSize : 4.5, carrier = c.carrierSize || 0;
+        R.push(line('Pot', pick({ key: `pot|${m.id}`, value: size, mine: recordMine(m, 'potSize') != null, label: 'Pot size', options: [...new Set([4, 4.5, size])].map(n => [n, `${n} in`]), save: v => setRecord(m, { potSize: +v }, `into ${v} in pots`) })),
+          line('Pots a carrier', pick({ key: `carrier|${m.id}`, value: carrier, mine: !!carrier, label: 'Pots a carrier', options: [[0, `The farm’s${eng.carrierSize(null) ? ` ${eng.carrierSize(null)}` : ''}`], [10, 10], [15, 15]], save: v => { const ops = D.cropOps(eng, c, { carrierSize: +v || null }); return recordStep(m, words(m, null, +v ? `${v} pots a carrier` : 'pots a carrier as the farm’s'), ops && ops.concat(+v ? D.carrierOps(plan, null) || [] : [])); } })));
+      }
+      if (soil.nursery) {
+        const rule = eng.coolRules().find(x => x.cropId === m.id), heat = rule && rule.after != null ? +rule.after : Math.max(0, soil.nursery - harden);
+        R.push(line('Under heat', box({ key: `heat|${m.id}`, value: heat, mine: rule ? heat : null, whole: true, max: 60, label: 'Days under heat', tip: 'Days on the heated benches before the trays move to the unheated ones.', save: n => { const before = plan.nursery || null, after = n == null ? N.removeCool(before, m.id) : N.setCool(before, m.id, { after: n }); return recordStep(m, words(m, null, n == null ? 'under heat until hardening off' : `under heat ${fromTo(heat, n)} days, then the unheated benches`), [{ kind: 'nursery', before, after }]); } }), 'd'),
+          line('Hardening off', farmLink(String(harden)), 'd'));
+      }
+    }
+    const need = c.station === true && spc.value > 1 ? 100 * (1 + spare / 100) : 100 * (1 + spare / 100) / (g / 100);
+    return group('Nursery', R, ['For 100 plants, sow ', h('b', num(Math.ceil(need - 1e-9))), ' cells.']);
+  }
+  /** A live tray: how one is sown. Its days and its price are the tray plan's. */
+  function trayGroup(m) {
+    const eng = App.state.engine, live = eng.liveSow(m.c), own = D.ownRec(App.state.plan, m.id), rec = (own && own.liveSow) || {};
+    const set = (change, text, grams) => {
+      const after = { ...own, liveSow: { ...rec, how: live.how, ...change } };
+      for (const key of Object.keys(after.liveSow)) if (after.liveSow[key] == null) delete after.liveSow[key];
+      if (grams !== undefined) after.seedG = grams;
+      return recordStep(m, words(m, null, text), [{ kind: 'crop', before: own, after }]);
+    };
+    const figure = (name, key, value, o, save) => line(name, own ? box({ key: `live|${m.id}|${key}`, value: +value > 0 ? +value : null, mine: +value > 0 ? +value : null, ph: 'to set', label: name, ...o, save }) : fixed('–'), o.unit || '');
+    return group('Tray', [line('Tray', fixed('open 10 × 20')),
+      line('Sown in', own ? pick({ key: `live|${m.id}|how`, value: live.how, mine: !!rec.how, label: 'Sown in', options: [['open', 'An open tray'], ['cells', 'Cells']], save: v => set({ how: v }, `sown in ${v === 'open' ? 'an open tray' : 'cells'}`) }) : fixed(live.how === 'open' ? 'an open tray' : 'cells')),
+      live.how === 'cells' ? [figure('Cells a tray', 'cells', rec.cells, { whole: true, min: 1, max: 1000 }, n => set({ cells: n }, `cells a tray ${n == null ? 'emptied' : num(n)}`)), figure('Seeds a cell', 'perCell', rec.perCell, { min: 0.1, max: 1000 }, n => set({ perCell: n }, `seeds a cell ${n == null ? 'emptied' : fig(n)}`))]
+        : figure('Seed a tray', 'grams', m.c.seedG, { unit: 'g', max: 2000 }, n => set({}, `seed a tray ${n == null ? 'emptied' : `${fig(n)} g`}`, n))],
+    ['Days and prices are set on the ', h('button.link', { type: 'button', onclick: toTrays }, 'Nursery’s tray plan'), '.']);
+  }
+
+  // ── bed ──
+  function bed(m) {
+    if (m.hc.micro) return null;
+    const eng = App.state.engine, c = m.c, own = D.ownRec(App.state.plan, m.id) || {}, lib = eng.lib.fieldSeasons[m.id] || 'none', soil = m.places.some(p => p.env !== 'tower'), base = !!(D.libCrop(eng, m.id) || {}).frostTender;
+    const season = line('Season', pick({ key: `season|${m.id}`, value: eng.fieldSeasonFor(c), mine: !!own.fieldSeason, label: 'Season', tip: 'When the field opens to it: the farm’s cool-season or warm-season day.', options: [['none', 'Not set'], ['cool', 'Cool'], ['warm', 'Warm']], save: v => setRecord(m, { fieldSeason: v === lib ? null : v }, v === 'none' ? 'no field season' : `a ${v}-season crop`) }));
+    const frost = line('Frost', pick({ key: `frost|${m.id}`, value: c.frostTender ? 1 : 0, mine: own.frostTender != null && !!D.libCrop(eng, m.id), label: 'Frost', tip: 'A tender crop’s harvest ends at the first frost in open ground.', options: [[1, 'Tender'], [0, 'Hardy']],
+      save: v => { const tender = v === '1', ops = D.cropOps(eng, c, { frostTender: D.libCrop(eng, m.id) && tender === base ? null : tender }); return ops ? App.revise(words(m, null, tender ? 'frost-tender' : 'hardy to frost'), ops) : false; } }));
+    if (!soil) return group('Tower', [line('Plants a site', fixed('1')), season, frost]);
+    const ownRows = +c.rowsPerBed > 0 ? +c.rowsPerBed : null;
+    return group('Bed', [
+      h('div.cd-l.cd-sx', h('span', 'Spacing'), spaceBox(m, 'inRow', 'sheet'), h('i', '×'), spaceBox(m, 'rowSp', 'sheet'), h('span.cd-u', 'in')),
+      line('Rows a bed', box({ key: `rec|${m.id}|rowsPerBed`, value: ownRows, mine: ownRows, whole: true, min: 1, max: 1000, ph: 'by width', label: 'Rows a bed', save: n => setSpacing(m, { rowsPerBed: n }, n == null ? 'rows a bed by its width' : `rows a bed ${fromTo(ownRows, n)}`) })),
+      line('Drip lines a bed', box({ key: `rec|${m.id}|tapeLines`, value: +c.tapeLines > 0 ? +c.tapeLines : null, mine: recordMine(m, 'tapeLines'), whole: true, min: 1, max: 6, ph: 'not set', label: 'Drip lines a bed', save: n => { const ops = D.cropOps(eng, c, { tapeLines: n }); return ops ? App.revise(words(m, null, n == null ? 'drip lines a bed not set' : `drip lines a bed ${fromTo(+c.tapeLines > 0 ? c.tapeLines : null, n)}`), ops, { still: true, more: 'water and feed count by it' }) : false; } })),
+      season, frost], [h('b', fig(D.perFoot(eng, c, m.places.find(p => p.env !== 'tower').env))), ' plants a foot of bed.']);
+  }
+
+  // ── harvest and sale ──
+  function harvest(m) {
+    if (m.hc.micro || m.cover) return null;
+    const { hc } = m, season = m.main.season, R = [];
+    R.push(line('Picked', pick({ key: `picked|${m.id}`, value: hc.pattern.value, mine: hc.pattern.mine != null, label: 'Picked', tip: 'Gradually: the yield is a week’s picking. On demand: a total, spread evenly. Clear: a total, all of it the day it is ready.', options: Object.entries(PATTERN), save: v => setPattern(m, v) })));
+    if (hc.pattern.value !== 'once') R.push(line('Picking lasts', pick({ key: `span|${m.id}`, value: season ? 'season' : 'days', mine: hc.days.mine != null, label: 'Picking lasts', options: [['season', 'The season'], ['days', 'Set days']], save: v => setSpan(m, v) })));
+    if (hc.young) ['Yield, planting year', 'Yield, second year'].forEach((name, i) => { const y = hc.young[i]; R.push(line(name, box({ key: `young|${m.id}|${i}`, value: y.value, mine: y.mine, max: 100, ph: 'all of it', tip: y.source ? `Published: ${y.source}` : null, label: `${name}, percent of a full yield`, save: n => App.setSell(m.id, { young: hc.young.map((x, j) => (j === i ? n : x.mine)) }, words(m, null, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fig(n)}%`}`), { still: true }) }), y.value == null ? '' : '%')); });
+    R.push(line('Storage', box({ key: `keep|${m.id}`, value: hc.keep.value || null, mine: hc.keep.mine || null, max: 104, ph: 'none', label: 'Storage, weeks', save: n => App.setSell(m.id, { keep: n }, words(m, null, n ? `keeps ${fig(n)} week${n === 1 ? '' : 's'}` : 'does not keep'), { still: true }) }), hc.keep.value ? 'wk' : ''));
+    if (hc.house.farm) R.push(line('Personal use', box({ key: `home|${m.id}`, value: 100 - hc.house.sold, mine: hc.share.mine, max: 100, label: 'Personal use, percent', save: n => App.setSell(m.id, { share: n == null ? null : 100 - n }, words(m, null, n == null ? 'personal use back to the default' : `personal use ${fig(100 - hc.house.sold)} to ${fig(n)}%`), { still: true }) }), '%'));
+    const unit = hc.unit.value, per = hc.basis === 'ft' ? 'a foot' : 'a plant', rates = m.places.filter(p => p.cell && p.cell.value != null && !p.sellable).map(p => ({ p, n: hc.weekly ? p.cell.total : p.cell.weekly }));
+    const about = hc.pattern.value === 'once' || !rates.length ? null : ['About ', rates.map(({ p, n }, i) => [i ? ', ' : '', h('b', `${fig(n)}${i ? '' : ` ${unitWord(unit, n)}`}`.trim()), i ? '' : ` ${per} ${hc.weekly ? 'in all' : 'each week'}`, rates.length > 1 ? ` ${IN[p.env]}` : '']), '.'];
+    const sold = root.LRFThings.sold(m);
+    return h('div', group('Harvest and sale', R, sold ? [about, about ? ' ' : '', `${sold} to sell in ${m.year}.`] : about), root.LRFThings.parts(m, kit));
+  }
+
+  // ── varieties ──
+  const toVarieties = () => { const el = document.querySelector('#cdSheet .cd-vs'); if (!el) return; el.scrollIntoView({ block: 'nearest', behavior: STILL.matches ? 'auto' : 'smooth' }); const f = el.querySelector('input.cd-f'); if (f) f.focus({ preventScroll: true }); };
+  function setVarietyDays(m, v, envs, was, n) {
+    const eng = App.state.engine, label = `${m.c.name}: ${D.varietyName(v, m.c)} ${n == null ? 'back to its default days' : `growing ${fromTo(was, n)} days`}`;
+    return App.setAssumption('varieties', v.id, envs, n == null ? 0 : D.daysToKeep(eng, 'varieties', v.id, envs[0], n), label);
+  }
+  function variety(m, v) {
+    const eng = App.state.engine, used = m.used.get(v.id), places = D.varietyPlaces(eng, m, v, App.shows(eng)), name = D.varietyName(v, m.c), opened = ui.open.has(v.id), rule = eng.sellVRule(v.id);
+    // one box where it is the same figure in every place it grows, else one to a place
+    const T = places.map(env => ({ env, t: eng.timingFor(m.id, v.id, env) })), one = T.length && T.every(x => x.t.bed === T[0].t.bed && (x.t.mine || 0) === (T[0].t.mine || 0) && x.t.off === T[0].t.off);
+    const days = !T.length ? null : (one ? [{ envs: places, t: T[0].t }] : T.map(x => ({ envs: [x.env], t: x.t }))).map(x => box({ key: `variety|${v.id}|${x.envs[0]}`, value: x.t.bed, mine: x.t.mine, whole: true, min: 1, max: 730, cls: ['crop', 'crop-mine'].includes(x.t.source) ? '.d' : '.d.by', tip: one ? null : PLACE[x.envs[0]], label: `${name}, growing days${one ? '' : ` ${IN[x.envs[0]]}`}`, save: n => setVarietyDays(m, v, x.envs, x.t.bed, n) }));
+    const own = rule.unit || rule.price != null ? `, ${rule.price != null ? price(rule.price) : ''} ${rule.unit ? aUnit(rule.unit) : ''}`.replace(/\s+$/, '') : '';
+    return h(`div.cd-v${used ? '' : '.off'}${opened ? '.open' : ''}`, { dataset: { variety: v.id } },
+      root.LRFThumbs.el({ varietyId: v.id, color: eng.cropColor(m.c), label: name, size: 36, cls: 'cd-im' }),
+      h('button.cd-vn', { type: 'button', 'aria-expanded': String(opened), title: `${v.name}. Its own unit, price, yield and nursery figures.`, dataset: { key: `open|${v.id}` }, onclick: () => { if (opened) ui.open.delete(v.id); else ui.open.add(v.id); schedule(); } }, h('b', name), h('small', used ? `${plural(used.n, 'planting')}${own}` : `Not planted${own}`)),
+      h('span.cd-vd', days || ''), opened ? varietyMore(m, v, places) : null);
+  }
+  /** A variety's own figures, opened in place: each empty one follows the crop. */
+  function varietyMore(m, v, places) {
+    const eng = App.state.engine, hv = eng.harvestFor(m.id, v.id), name = D.varietyName(v, m.c), label = text => `${m.c.name}: ${name} ${text}`, R = [], farm = farmFig(), nd = D.varietyDays(v);
+    // one box where its yield is the same figure in every place, else one to a place; a share of what is planted only if the variety itself is sold so
+    const Y = places.filter(env => hv.cells[env]).map(env => ({ envs: [env], cell: hv.cells[env], k: D.sellable(hv, env) ? 100 : 1 }));
+    const alike = Y.length > 1 && Y.every(y => y.cell.value === Y[0].cell.value && y.cell.mine === Y[0].cell.mine && y.k === Y[0].k), yields = alike ? [{ ...Y[0], envs: places }] : Y;
+    const yieldLine = ({ envs, cell, k }) => {
+      const where = Y.length > 1 && !alike ? envs[0] : null, unit = k === 100 ? '%' : hv.unit.value === 'each' ? '' : hv.unit.value;
+      return line(where ? `Yield, ${SHORT[where].toLowerCase()}` : 'Yield', box({ key: `v|${v.id}|yield${where ? `|${where}` : ''}`, value: cell.value == null ? null : cell.value * k, mine: cell.mine, max: k === 100 ? 100 : null, label: `${name}, yield${where ? ` ${IN[where]}` : ''}`,
+        save: n => App.setYield('varieties', v.id, envs, n == null ? null : n / k, label(`yield${where ? ` ${IN[where]}` : ''} ${n == null ? 'as the crop’s' : `${fig(n)}${k === 100 ? '%' : unit && ` ${unitWord(unit, n)}`}`}`)) }), unit);
+    };
+    const rec = (title, key, value, fallback, o) => line(title, box({ key: `v|${v.id}|${key}`, value: value != null ? value : fallback, mine: value, label: `${name}, ${title.toLowerCase()}`, ...o, save: n => recordStep(m, label(`${title.toLowerCase()} ${n == null ? 'as the crop’s' : `${fig(n)}${{ d: ' days', '%': '%' }[o.unit] || ''}`}`), D.varietyOps(v, key, n)) }), o.unit || '');
+    if (!m.cover) {
+      R.push(line('Sold by', pick({ key: `v|${v.id}|unit`, value: hv.unit.value, mine: hv.unit.mine != null, label: `${name}, sold by`, options: [...new Set([...UNITS, hv.unit.fallback, hv.unit.value])].map(u => [u, u]), save: u => App.setSellV(v.id, { unit: u === hv.unit.fallback ? null : u }, label(u === hv.unit.fallback ? 'sold as the crop is' : `sold ${u === 'each' ? 'each' : `by the ${u}`}`)) })),
+        line('Price', box({ key: `v|${v.id}|price`, value: hv.price.value, mine: hv.price.mine, money: true, label: `${name}, price`, save: n => App.setSellV(v.id, { price: n }, label(n == null ? 'price as the crop’s' : `price ${price(n)}`)) })),
+        yields.map(yieldLine));
+    }
+    if (D.raised(m.c) && !m.places.every(p => p.env === 'tower')) R.push(nd.split ? line('Nursery', fixed(`${nd.field == null ? 'crop’s' : nd.field} field, ${nd.greenhouse == null ? 'crop’s' : nd.greenhouse} covered`)) : rec('Nursery', 'days', nd.one, m.places.find(p => p.env !== 'tower').nursery, { whole: true, max: 366, unit: 'd' }));
+    if (D.raised(m.c)) R.push(rec('Seeds a cell', 'spc', +v.spc > 0 ? +v.spc : null, +m.c.spc > 0 ? +m.c.spc : 1, { min: 0.1, max: 50 }));
+    if (['tp', 'pot', 'ds'].includes(m.how)) R.push(rec('Germination', 'germ', +v.germ > 0 ? +v.germ : null, D.cropFig(eng, m.c, 'germ', farm.germ).value, { min: 0.1, max: 100, unit: '%' }));
+    const basis = eng.STARTS.includes(v.catalogMaturityBasis) ? `Its days are kept as counted from ${FROM[v.catalogMaturityBasis]}. ` : '';
+    return h('div.cd-vm', R, h('p', basis, h('button.link', { type: 'button', dataset: { hook: 'cd-to-seeds' }, onclick: () => { root.LRFSeeds.showFound({ varietyId: v.id }); App.setView('seeds'); } }, 'Open in Seeds')));
+  }
+  function varieties(m) {
+    if (m.hc.micro) return null;
+    const eng = App.state.engine, found = foundVariety(m), all = eng.varietiesOf(m.id).slice().sort((a, b) => (b === found) - (a === found) || (m.used.get(b.id) || { n: 0 }).n - (m.used.get(a.id) || { n: 0 }).n);
+    const most = 6, L = ui.every || all.length <= most + 1 ? all : all.slice(0, most), rest = all.length - L.length;
+    const unnamed = m.places.filter(p => p.varies).map(p => h('div.cd-v.def', h('span', `${all.length ? 'No variety named' : 'The crop’s own days'}${m.places.length > 1 ? `, ${SHORT[p.env].toLowerCase()}` : ''}`), growingBox(m, p, 'none')));
+    if (!all.length) return h('section.cd-g.cd-vs', h('h3', 'Varieties', unnamed.length ? h('small', 'growing days') : null), unnamed, h('p', 'None yet. Varieties are added on ', h('button.link', { type: 'button', onclick: () => App.setView('seeds') }, 'Seeds'), '.'));
+    return h('section.cd-g.cd-vs', h('h3', 'Varieties', h('small', 'growing days')), unnamed, h('div.cd-vl', L.map(v => variety(m, v))), rest ? h('button.btn.quiet.small.cd-more', { type: 'button', dataset: { key: 'more' }, onclick: () => { ui.every = true; schedule(); } }, `${num(rest)} more`) : null);
+  }
+  function seasonGroup(m) {
+    if (!m.hc.micro) return null;
+    const n = m.units.reduce((t, u) => t + u.total, 0);
+    return group(`${m.year} season`, m.n ? [line('Plantings', fixed(num(m.n))), line('Trays to sell', fixed(num(n))), line('First sown', fixed(day(m.from))), line('Last ready', fixed(day(m.to)))] : [line('Plantings', fixed('none'))]);
+  }
+
+  // ───────────────────────── every crop ─────────────────────────
+  function farmSheet() {
+    const all = crops(), eng = all.eng, plan = all.plan, farm = farmFig(), s = plan.settings, L = all.list.filter(m => !m.hc.micro && !m.cover);
+    const own = { germ: m => D.cropFig(eng, m.c, 'germ').mine, spare: m => D.cropFig(eng, m.c, 'spare').mine, turnover: m => m.hc.turnover.mine, end: m => (m.hc.until || {}).heated, carrier: m => m.c.carrierSize };
+    const who = (key, word) => {
+      const C = own[key] ? L.filter(m => own[key](m) != null && own[key](m) !== '') : [];
+      return C.length ? [C.slice(0, 3).map(m => h('button.link', { type: 'button', onclick: () => open(m.id) }, `${full(m)}, ${word(own[key](m))}`)), C.length > 3 ? h('span', `and ${C.length - 3} more`) : null] : null;
+    };
+    const settings = (change, label) => recordStep(null, label, D.settingsOps(plan, change));
+    const R = [
+      ['Germination', 'Seeds that come up', box({ key: 'farm|germ', value: farm.germ, mine: s.germ > 0 ? s.germ : null, min: 1, max: 100, label: 'Germination, percent', save: n => settings({ germ: n }, `Every crop: germination ${fromTo(farm.germ, n == null ? 85 : fig(n))}%`) }), '%', who('germ', v => `${fig(v)}%`)],
+      ['Spare plants', 'Sown beyond what is planted', box({ key: 'farm|spare', value: farm.spare, mine: farm.spareSet ? farm.spare : null, max: 100, label: 'Spare plants, percent', save: n => settings({ buffer: n }, `Every crop: spare plants ${fromTo(farm.spare, n == null ? 10 : fig(n))}%`) }), '%', who('spare', v => `${fig(v)}%`)],
+      ['Hardening off', 'On the unheated benches, before planting', box({ key: 'farm|harden', value: eng.hardenDays(), mine: plan.nursery && plan.nursery.harden != null ? plan.nursery.harden : null, whole: true, max: 21, label: 'Hardening off, days', save: n => { const before = plan.nursery || null, after = N.setOptions(before, { harden: n == null ? 7 : n }); return recordStep(null, `Every crop: hardening off ${fromTo(eng.hardenDays(), n == null ? 7 : n)} days`, [{ kind: 'nursery', before, after }]); } }), 'days', null],
+      ['Pots a carrier', 'Potted-up plants to a carrying tray', pick({ key: 'farm|carrier', value: eng.carrierSize(null) || '', mine: !!eng.carrierSize(null), label: 'Pots a carrier', options: [...(eng.carrierSize(null) ? [] : [['', 'not set']]), ...N.POCKETS.map(n => [n, n])], save: v => recordStep(null, `Every crop: ${v} pots a carrier`, D.carrierOps(plan, +v)) }), '', who('carrier', v => v)],
+      ['Turnover', 'A bed between one crop and the next', box({ key: 'farm|turnover', value: farm.turnover, mine: s.turnover != null ? farm.turnover : null, whole: true, max: 400, label: 'Turnover, days', save: n => { const to = n == null ? 7 : n, ops = D.settingsOps(plan, { turnover: n }); return ops ? App.revise(`Every crop: turnover ${fromTo(farm.turnover, to)} days`, ops, { still: true, more: `beds are free ${plural(Math.abs(to - farm.turnover), 'day')} ${to > farm.turnover ? 'later' : 'sooner'}` }) : false; } }), 'days', who('turnover', v => `${v} days`)],
+      ['Last picking, heated greenhouse', 'For crops picked all season: tomatoes, peppers', h('span.cd-fe', farmEndBox(), icon(CARET)), '', who('end', md => day(E.monthDayDate(all.year, md)))],
+      ['Weekly overplanting', 'Added to new weekly-amount successions only', box({ key: 'farm|over', value: App.weeklyOverplanting() || 0, mine: App.weeklyOverplanting(), max: 1000, label: 'Weekly overplanting, percent', save: n => App.setWeeklyOverplanting(n) }), '%', null],
+      ['Personal use', 'Part of some crops is kept and not sold', pick({ key: 'farm|house', value: s.houseKeeps === false ? 'no' : 'yes', mine: s.houseKeeps === false, label: 'Personal use', options: [['yes', 'By crop'], ['no', 'None']], save: v => App.setHouseFarm(v === 'yes') }), '', null]
+    ];
+    const any = R.some(r => r[4]);
+    return [h('header.cd-head', ways(false), four(112), h('div.cd-tt', h('h2', 'Every crop'), h('p.cd-figs', 'The farm’s defaults. A crop follows them until it has a figure of its own.'))),
+      h('div.cd-in', h(`section.cd-farm${any ? '' : '.bare'}`, h('div.cd-fr.cd-fh', { 'aria-hidden': 'true' }, h('span', 'Default'), any ? h('span', 'Crops with their own') : null),
+        R.map(([name, what, control, unit, crop]) => h('div.cd-fr', h('label', h('span', h('b', name), h('small', what)), h('span.cd-fv', control, h('i', unit))), any ? h('div.cd-fw', crop) : null))),
+      grows()), bar()];
+  }
+  /** What kind of place each garden is: it decides which of a crop's figures its plantings take. */
+  function grows() {
+    const eng = App.state.engine, plan = App.state.plan, shows = App.shows(eng), R = [];
+    for (const g of [...plan.gardens].sort((a, b) => String(a.name).localeCompare(String(b.name)))) {
+      const spaces = plan.beds.filter(b => b.gardenId === g.id && b.active !== false && shows.bed(b));
+      if (!spaces.length || g.active === false) continue;
+      const towers = spaces.every(b => eng.isTower(b)), env = eng.envOf(spaces[0]);
+      R.push(line([g.name, h('small', plural(spaces.length, 'space'))], towers || !env ? fixed(towers ? 'Towers' : 'Live trays') : pick({ key: `garden|${g.id}`, value: g.type, label: `${g.name}, kind of place`, options: [['field', 'Field'], ['tunnel', 'Unheated tunnel'], ['greenhouse', 'Heated greenhouse']], save: v => App.setGardenType(g.id, v) })));
+    }
+    return R.length ? h('section.cd-g.cd-grows', h('h3', 'Where things grow'), h('div.cd-vl', R), h('p', 'A planting takes its crop’s figures for the kind of place its garden is.')) : null;
+  }
+
+  // ───────────────────────── the day picking ends: a short menu, or a day typed ─────────────────────────
+  let menu = null;
+  function endDays(year, env) {
+    const frost = App.farmDates().dates.frostFirst, days = [[D.thanksgiving(year), 'Thanksgiving']];
+    if (frost) days[env === 'field' ? 'unshift' : 'push']([E.monthDayDate(year, frost), 'First frost']);
+    return days.concat([[new Date(year, 11, 31), 'Year’s end']]);
+  }
+  function comboBox(key, shownText, own, label, options, title, take, cls = '') {
+    const el = h(`input.cd-f.dt${own ? '.mine' : ''}${cls}`, { type: 'text', autocomplete: 'off', value: shownText, placeholder: 'not set', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'cdEnds', 'aria-label': label, dataset: { key } });
+    const choose = md => { el.value = shownText; hideMenu(); act(() => take(md)); };
+    el.addEventListener('focus', () => showMenu(el, title, options(), choose));
+    el.addEventListener('click', () => { if (!menu) showMenu(el, title, options(), choose); });
+    el.addEventListener('blur', hideMenu);
+    el.addEventListener('change', () => {
+      const raw = el.value.trim();
+      if (raw === shownText) return;
+      el.value = shownText;
+      if (raw === '') { if (own) act(() => take(null)); return; }
+      const md = D.dayTyped(raw, crops().year);
+      if (!md) { say(`Type a day, such as Oct 15 or 10/15 · “${raw}” was not taken`); return; }
+      act(() => take(md));
+    });
+    return el;
+  }
+  function endBox(m, p, at) {
+    const e = p.end;
+    if (p.once) return box({ key: `${at}|${m.id}|${p.env}|held`, value: null, ph: `to ${day(e.date)}`, whole: true, min: 1, max: 400, cls: '.dt', tip: 'Cleared in one cut, and the bed is held to the season’s end. Type its harvest days to free it sooner.', label: `${full(m)}, harvest days, held to ${day(e.date)}`, save: n => setHarvest(m, p, n) });
+    const options = () => {
+      const L = endDays(m.year, p.env).map(([date, name]) => ({ md: E.d2s(date).slice(5), date, name })), back = e.fallback ? { md: null, date: e.fallback, name: { farm: 'The farm’s day', frost: 'First frost', cover: 'Frost, under cover', close: 'The garden closes', record: 'The crop’s own day', year: 'Year’s end' }[e.fallbackBy] } : null;
+      // the day in force without one of his is taken by following it, not by writing it down
+      const rest = L.filter(o => !back || +o.date !== +back.date);
+      return (back ? [back, ...rest] : rest).map(o => ({ ...o, on: e.mine ? o.md === e.mine : o.md === null && e.by !== 'year' }));
+    };
+    return comboBox(`${at}|${m.id}|${p.env}|end`, `to ${day(e.date)}`, !!e.mine, `${full(m)}, last picking ${IN[p.env]}`, options, `Picked ${IN[p.env]} until`, md => setEnd(m, p, md), p.end.by === 'year' && p.env !== 'field' ? '.bad' : '');
+  }
+  function farmEndBox() {
+    const year = crops().year, md = App.lastPicking('heated');
+    const options = () => endDays(year, 'heated').map(([date, name]) => ({ md: E.d2s(date).slice(5), date, name, on: E.d2s(date).slice(5) === md })).concat(md ? [{ md: null, date: null, name: 'No day for the farm', on: false }] : []);
+    return comboBox('farm|end', md ? day(E.monthDayDate(year, md)) : '', !!md, 'Last picking, heated greenhouse', options, 'Every heated crop is picked until', setFarmEnd);
+  }
+  function showMenu(el, title, options, choose) {
+    hideMenu();
+    const items = options.map((o, i) => h('button', { type: 'button', role: 'option', id: `cdEnd${i}`, tabIndex: -1, 'aria-selected': String(!!o.on), dataset: { md: o.md || '' }, onclick: () => choose(o.md) }, h('b', o.date ? day(o.date) : '–'), h('span', o.name)));
+    const box0 = h('div.cd-menu', { id: 'cdEnds', role: 'listbox', 'aria-label': title, onpointerdown: e => e.preventDefault() }, h('p', title), items, h('p', 'Or type a day'));
+    document.body.append(box0);
+    if ('showPopover' in box0) { box0.setAttribute('popover', 'manual'); box0.showPopover(); }
+    const onKey = e => {
+      const i = items.findIndex(b => b.classList.contains('at'));
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = items[Math.min(items.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+        for (const b of items) b.classList.toggle('at', b === next);
+        el.setAttribute('aria-activedescendant', next.id);
+      } else if (e.key === 'Enter' && i >= 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        choose(options[i].md);
+      } else if (e.key.length === 1) for (const b of items) b.classList.remove('at');
+    };
+    el.addEventListener('keydown', onKey);
+    el.setAttribute('aria-expanded', 'true');
+    menu = { el, box: box0, off: () => el.removeEventListener('keydown', onKey) };
+    placeMenu();
+    el.select();
+  }
+  function placeMenu() {
+    if (!menu) return;
+    const r = (menu.el.closest('.cd-sg') || menu.el).getBoundingClientRect(), w = menu.box.offsetWidth, hgt = menu.box.offsetHeight;
+    menu.box.style.left = `${Math.max(8, Math.min(root.innerWidth - w - 8, menu.el.closest('.cd-sg') ? r.left : r.right - w))}px`;
+    menu.box.style.top = `${r.bottom + 4 + hgt <= root.innerHeight ? r.bottom + 4 : Math.max(8, r.top - hgt - 4)}px`;
+  }
+  function hideMenu() {
+    if (!menu) return;
+    menu.off();
+    menu.box.remove();
+    menu.el.setAttribute('aria-expanded', 'false');
+    menu.el.removeAttribute('aria-activedescendant');
+    menu = null;
+  }
+
+  // ───────────────────────── drawing the sheet ─────────────────────────
+  const ways = step => h('div.cd-ways', h('button.cd-back', { type: 'button', onclick: close }, icon(BACK), 'All crops'), step ? [[-1, 'M4 10l4-4 4 4', 'Crop before'], [1, 'M4 6l4 4 4-4', 'Next crop']].map(([by, d, name]) => h('button.icon-btn', { type: 'button', 'aria-label': name, onclick: () => stepCrop(by) }, icon(d))) : null);
+  function priceBlock(m) {
+    if (m.cover) return null;
+    const amount = `${traysPriced(m) ? trayPrice(m) : price(m.hc.price.value)} ${m.hc.micro ? 'a tray' : aUnit(m.hc.unit.value)}`, next = crops().open.find(x => x.id !== m.id);
+    const unit = m.hc.micro ? h('span.cd-u', 'a tray') : pick({ key: `unit|${m.id}`, value: m.hc.unit.value, mine: m.hc.unit.mine != null, label: 'Sold by', options: [...new Set([...UNITS, m.hc.unit.fallback, m.hc.unit.value])].map(u => [u, aUnit(u)]), save: u => setUnit(m, u) });
+    return h('div.cd-ask', h('span.cd-sum', priceBox(m, 'sheet'), unit),
+      m.toConfirm ? h('button.btn.primary', { type: 'button', 'aria-label': `Confirm ${amount} for ${m.year}`, dataset: { hook: 'cd-confirm', key: 'confirm' }, onclick: () => act(() => confirmPrice(m, true)) }, 'Confirm price')
+        : m.confirmed ? h('span.cd-done', tick(m), next ? h('button.btn', { type: 'button', title: full(next), dataset: { hook: 'cd-next', key: 'confirm' }, onclick: () => open(next.id) }, 'Next to confirm') : 'Confirmed') : null);
+  }
+  const lum = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  /** The strip wears the crop's own colour. Its strongest part carries words, so it is deepened until they can be read on it. */
+  function paint(host, color) {
+    const c = /^#[0-9a-f]{6}$/i.test(color) ? color : '#6f8f78';
+    let d = c, l = lum(d);
+    while (l > 0.17 && l < 0.262) {
+      d = '#' + [1, 3, 5].map(i => Math.round(parseInt(d.slice(i, i + 2), 16) * 0.97).toString(16).padStart(2, '0')).join('');
+      l = lum(d);
+    }
+    host.style.setProperty('--c', c);
+    host.style.setProperty('--d', d);
+    host.style.setProperty('--on', l > 0.2 ? 'var(--ink)' : '#ffffff');
+  }
+  function cropSheet(m) {
+    const longest = Math.max(...m.places.map(p => p.length)), from = ui.from && ui.from.cropId === m.id ? ui.from : null;
+    return [h('header.cd-head', ways(true), h('span.cd-pic', photo(m, 112)),
+      h('div.cd-tt', from ? h('button.cd-from', { type: 'button', dataset: { hook: 'cd-back-card' }, onclick: goBack }, icon(BACK), from.label) : null,
+        h('h2', m.name[0], m.name[1] ? h('span', ` ${m.name[1]}`) : null, h('button.cd-rename', { type: 'button', title: 'Its name and family', 'aria-label': `Rename ${m.c.name}`, dataset: { hook: 'cd-rename' }, onclick: () => rename(m) }, icon('M10.5 3.5l2 2L6 12l-2.5.5L4 10z'))),
+        h('p.cd-figs', m.n ? [m.cover ? null : h('button', { type: 'button', title: 'Open the Forecast', onclick: () => App.setView('harvest') }, h('b', money(m.worth)), ' projected revenue'), h('button', { type: 'button', title: 'Open the Timeline', onclick: () => App.setView('timeline') }, h('b', num(m.n)), ` planting${m.n === 1 ? '' : 's'}, ${day(m.from)} to ${day(m.to)}`)] : h('span', `Not in the ${m.year} plan`))), priceBlock(m)),
+    h('div.cd-in', h('section.cd-places', h('div.cd-pl.cd-ph', { 'aria-hidden': 'true' }, h('span'), h('span', 'Days'), m.hc.micro || m.cover ? null : [h('span', 'Yield'), h('span', 'Revenue')]), m.places.map(p => lineOf(m, p, longest)), foot(m)),
+      m.issues.length ? h('div.cd-issues', m.issues.map(i => issue(m, i))) : null,
+      h(`div.cd-cols${m.hc.micro ? '.two' : ''}`, nursery(m), bed(m), harvest(m), seasonGroup(m), varieties(m))), bar()];
+  }
+  function drawSheet() {
+    const host = $('cdSheet'), old = host.querySelector('.cd-in'), same = ui.drawn === ui.cur, at = same && old ? old.scrollTop : 0;
+    host.hidden = !sheetShown();
+    clear(host);
+    if (host.hidden) { ui.drawn = null; return; }
+    const m = ui.cur === 'farm' ? null : crops().get(ui.cur);
+    if (m) paint(host, App.state.engine.cropColor(m.c));
+    UI.add(host, ui.cur === 'farm' ? farmSheet() : cropSheet(m));
+    const inner = host.querySelector('.cd-in'), stages = [...host.querySelectorAll('.cd-sg')], now = stages.map(el => +el.style.flexGrow);
+    inner.scrollTop = at;
+    inner.addEventListener('scroll', more, { passive: true });
+    if (!STILL.matches && same && ui.bar && ui.bar.length === now.length) stages.forEach((el, i) => { if (ui.bar[i] !== now[i]) el.animate([{ flexGrow: ui.bar[i] }, { flexGrow: now[i] }], { duration: 240, easing: EASE }); });
+    else if (!STILL.matches && !same) for (const el of host.children) el.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: EASE });
+    ui.bar = now;
+    ui.drawn = ui.cur;
+    more();
+  }
+  /** The foot of the sheet fades while there is more under it. */
+  function more() {
+    const el = document.querySelector('#cdSheet .cd-in');
+    if (el) $('cdSheet').classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 8);
+  }
+
+  function render() {
+    ui.frame = 0;
+    if (App.state.view !== 'assume' || !App.state.ready) { ui.dirty = true; return; }
+    if (ui.held) { ui.dirty = true; return; }   // a press is under way: the page is drawn when it is over, so that it lands
+    ui.dirty = false;
+    const host = $('cdWrap');
+    if (ui.cur && ui.cur !== 'farm' && !App.state.engine.crop(ui.cur)) ui.cur = null;
+    if (!ui.cur && !PHONE.matches) { const first = shown().find(m => !m.cover); ui.cur = first ? first.id : 'farm'; }
+    const was = document.activeElement, key = ui.focus || (host.contains(was) && was.dataset ? was.dataset.key : null), inSheet = !!was && !!was.closest && !!was.closest('#cdSheet'), caret = was && was.id === 'cdFind' ? was.selectionStart : null, picked = !!ui.focus;
+    hideMenu();
+    host.classList.toggle('open', sheetShown());
+    drawList();
+    drawSheet();
+    ui.focus = null;
+    if (!key) return;
+    const all = [...host.querySelectorAll('[data-key]')].filter(el => el.dataset.key === key), el = all.find(x => !!x.closest('#cdSheet') === inSheet) || all[0];
+    if (!el) return;
+    el.focus({ preventScroll: !picked });
+    if (caret != null && el.id === 'cdFind') el.setSelectionRange(caret, caret);
+    else if (el.matches('input.cd-f') && !el.matches('.dt')) el.select();
+  }
+  const schedule = () => { if (!ui.frame) ui.frame = root.requestAnimationFrame(render); };
+
+  // ───────────────────────── going about ─────────────────────────
+  /** Open a crop, or 'farm' for the farm's defaults. Nothing in the plan changes. */
+  function open(id, options = {}) {
+    if (id !== 'farm' && !App.state.engine.crop(id)) return false;
+    if (ui.cur !== id) { ui.every = false; ui.open.clear(); ui.said = null; }
+    if (ui.from && ui.from.cropId !== id) ui.from = null;
+    ui.cur = id;
+    if (!WIDE.matches) ui.table = false;
+    ui.focus = options.focus || null;
+    if (options.from) ui.from = { cropId: id, ...options.from };
+    if (App.state.view !== 'assume') App.setView('assume');
+    if (id !== 'farm' && !shown().some(m => m.id === id)) { ui.show = ''; ui.query = ''; }   // a crop opened from elsewhere stands in the list, whatever it was narrowed to
+    render();
+    const at = document.querySelector('#cdList .cd-r.on, #cdList .cd-every.on');
+    if (at) at.scrollIntoView({ block: 'nearest' });
+    if (options.varieties) toVarieties();
+    return true;
+  }
+  function close() {
+    ui.cur = null;
+    ui.from = null;
+    ui.said = null;
+    schedule();
+  }
+  function stepCrop(by) {
+    const L = shown(), i = L.findIndex(m => m.id === ui.cur), next = L[i + by];
+    if (next) open(next.id);
+  }
+  /** Back to the planting's card the page was opened from: the view it stood on, with the planting still picked. */
+  function goBack() {
+    const { view, sel } = ui.from;
+    ui.from = null;
+    App.setView(view);
+    App.select(sel);
+  }
+  /** The list at what wants a look: Loose ends opens it. */
+  function check() {
+    ui.show = 'check';
+    ui.query = '';
+    if (PHONE.matches) ui.cur = null;
+    if (App.state.view !== 'assume') App.setView('assume');
+    render();
+  }
+
+  /** The list at the prices to confirm: the Forecast's note opens it. */
+  function ask() {
+    const first = crops().open[0];
+    ui.show = 'ask';
+    ui.query = '';
+    if (first && !PHONE.matches) open(first.id);
+    else { ui.cur = null; App.setView('assume'); render(); }
+  }
+
+  // ── a crop's name, and a crop added ──
+  function rename(m) {
+    const c = m.c, name = h('input', { type: 'text', id: 'cdName', value: c.name, maxLength: 160, required: true }), family = h('input', { type: 'text', id: 'cdFamily', value: c.family || '', maxLength: 160 }), said = h('p.dlg-status', { role: 'status' });
+    const shut = () => { dialog.close(); dialog.remove(); };
+    const go = () => {
+      const eng = App.state.engine, to = name.value.trim(), norm = root.LRFSeedLib.norm;
+      if (!to) return;
+      if (eng.crops().some(x => x.id !== c.id && norm(x.name) === norm(to))) { said.dataset.kind = 'bad'; said.textContent = 'A crop with that name already exists.'; return; }
+      const change = { name: to === c.name ? undefined : to, family: family.value.trim() === (c.family || '') ? undefined : family.value.trim() }, ops = D.cropOps(eng, c, change);
+      shut();
+      if (ops) act(() => App.revise(change.name ? `${c.name} is now called ${to}` : `${c.name}: family ${family.value.trim() || 'cleared'}`, ops, { still: true, more: 'nothing in the plan moves' }));
+    };
+    const dialog = h('dialog.dialog', { id: 'cdRename', oncancel: e => { e.preventDefault(); shut(); } }, h('form.cd-newp', { onsubmit: e => { e.preventDefault(); go(); } }, h('h2', 'Name and family'),
+      h('label.field', h('span', 'Crop'), name), h('label.field', h('span', 'Plant family'), family), said, h('div.sheet-foot', h('button.btn', { type: 'button', onclick: shut }, 'Cancel'), h('button.btn.primary', { type: 'submit' }, 'Save'))));
+    document.body.append(dialog);
+    dialog.showModal();
+    name.select();
+  }
+  /** Add a crop: one the planner knows that is not in his list, or a new name. It is in the list, and in no bed. */
+  function adder(text) {
+    const eng = App.state.engine, mine = new Set(crops().list.map(m => m.id)), norm = root.LRFSeedLib.norm;
+    const find = h('input', { type: 'search', id: 'cdAddName', value: text, placeholder: 'Name a crop, or pick one the planner knows', 'aria-label': 'Name of the crop', autocomplete: 'off', oninput: () => fill() }), list = h('div.cd-al', { role: 'list' });
+    const shut = () => { dialog.close(); dialog.remove(); };
+    const listed = id => {
+      const before = App.state.plan.settings || {}, was = before.cropTypeList && before.cropTypeList.v === 1 ? before.cropTypeList : { v: 1, added: [], removed: [], deleted: [] };
+      return { kind: 'settings', before, after: { ...before, cropTypeList: { ...was, added: [...new Set([...(was.added || []), id])], removed: (was.removed || []).filter(x => x !== id) } } };
+    };
+    const take = (c, name) => {
+      shut();
+      const fresh = c ? null : root.LRFSeedLib.newCrop({ name, family: '', method: 'TP', material: 'seed' }, 'c_' + App.uid()), id = c ? c.id : fresh.id;
+      act(() => App.revise(`${c ? c.name : name} added to your crops`, [...(fresh ? [{ kind: 'crop', before: null, after: fresh }] : []), listed(id)], { still: true, more: fresh ? 'set its figures here; it is not planted yet' : 'it is not planted yet' })).then(done => { if (done) { const said = ui.said; ui.query = ''; ui.show = ''; open(id); ui.said = said; schedule(); } });
+    };
+    const fill = () => {
+      const q = find.value.trim(), L = eng.crops().filter(c => !mine.has(c.id) && String(c.name).toLowerCase().includes(q.toLowerCase())).sort((a, b) => String(a.name).localeCompare(String(b.name))), taken = eng.crops().some(c => norm(c.name) === norm(q));
+      UI.add(clear(list), L.map(c => h('button', { type: 'button', role: 'listitem', dataset: { add: c.id }, onclick: () => take(c) }, h('b', c.name), h('small', HOW[D.howOf(c)].toLowerCase()))),
+        q && !taken ? h('button', { type: 'button', role: 'listitem', dataset: { add: 'new' }, onclick: () => take(null, q) }, h('b', `Add “${q}”`), h('small', 'a new crop')) : null, !L.length && (!q || taken) ? h('p.cd-none', q ? 'Already in your list.' : 'Every crop the planner knows is in your list. Type a new name.') : null);
+    };
+    const dialog = h('dialog.dialog.cd-adder', { id: 'cdAdder', oncancel: e => { e.preventDefault(); shut(); } }, h('h2', 'Add a crop'), find, list, h('div.sheet-foot', h('button.btn', { type: 'button', onclick: shut }, 'Cancel')));
+    find.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = list.querySelector('button'); if (b) b.click(); } });
+    document.body.append(dialog);
+    dialog.showModal();
+    fill();
+    find.focus();
+  }
+
+  // ───────────────────────── what Loose ends lists for this page ─────────────────────────
+  /** All of it can wait: none is counted on the header's button. */
+  function loose() {
+    const n = Check.count(), L = crops().list, with_ = kinds => L.filter(m => m.issues.some(i => kinds.includes(i.kind))).length;
+    const guide = with_(['from', 'raise']), open0 = with_(['price', 'yield', 'product']), look = with_(['end', 'nursery', 'early', 'held']);
+    const row0 = (key, name, detail, word, count) => ({ key, kind: 'minute', name, detail, word, n: count, open: check });
+    return [
+      n.figures || n.guessed ? row0('differ', 'Plantings with figures of their own', 'On Crop data: what moves is shown first', n.figures ? plural(n.figures, 'figure') : plural(n.guessed, 'planting'), n.figures) : null,
+      look ? row0('look', 'Crop figures that want a look', 'On Crop data, under Check', plural(look, 'crop'), look) : null,
+      open0 ? row0('yields', 'Yields not checked, and crops with no price', 'On Crop data, under Check', plural(open0, 'crop'), open0) : null,
+      guide ? row0('guide', 'Published guidance not yet used', 'On Crop data: where days are counted from', plural(guide, 'crop'), guide) : null
+    ].filter(Boolean);
+  }
+
+  // ───────────────────────── the keyboard, and start-up ─────────────────────────
+  function onKey(e) {
+    const t = e.target, host = $('cdWrap');
+    if (App.state.view !== 'assume' || document.querySelector('dialog[open]')) return;
+    if (t.matches && t.matches('#cdWrap input.cd-f')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        t.value = t.defaultValue;
+        hideMenu();
+        t.blur();
+      } else if (e.key === 'Enter') {
+        // the next figure: down the column in the table, on to the next one on the sheet
+        const plate = t.closest('#cdList') ? $('cdList') : $('cdSheet'), tail = t.dataset.key.split('|').pop(), all = [...plate.querySelectorAll('input.cd-f')].filter(el => el.offsetParent);
+        const L = plate.id === 'cdList' ? all.filter(el => { const k = el.dataset.key.split('|').pop(); return k === tail || (['harvest', 'end'].includes(k) && ['harvest', 'end'].includes(tail)); }) : all, next = L[L.indexOf(t) + (e.shiftKey ? -1 : 1)];
+        e.preventDefault();
+        ui.focus = next ? next.dataset.key : null;
+        t.blur();
+        if (next) next.focus();
+      }
+      return;
+    }
+    if (!(t === document.body || host.contains(t)) || (t.matches && t.matches('input, select, textarea'))) return;
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ui.cur && ui.cur !== 'farm' && sheetShown()) {
+      e.preventDefault();
+      stepCrop(e.key === 'ArrowDown' ? 1 : -1);
+    }
+  }
+  function init() {
+    quietLink = $('asLoose');
+    UI.answerHere(answer);
+    App.on('plan', () => { if (ui.said && ui.said.step !== top()) ui.said = null; schedule(); });
+    App.on('view', () => { if (App.state.view === 'assume') render(); else { hideMenu(); ui.said = null; } });
+    root.LRFThumbs.on(schedule);
+    for (const q of [WIDE, PHONE]) q.addEventListener('change', schedule);
+    root.addEventListener('resize', () => { placeMenu(); more(); });
+    document.addEventListener('scroll', placeMenu, true);
+    document.addEventListener('keydown', onKey);
+    const host = $('cdWrap');
+    host.addEventListener('focusin', e => { if (e.target.matches('input.cd-f')) e.target.select(); });
+    // a press that also takes a typed figure: the page waits to be drawn until the press has landed
+    host.addEventListener('pointerdown', () => { ui.held = true; }, true);
+    const let_ = () => { if (!ui.held) return; setTimeout(() => { ui.held = false; if (ui.dirty) schedule(); }, 0); };
+    document.addEventListener('pointerup', let_, true);
+    document.addEventListener('pointercancel', let_, true);
+  }
+
+  root.LRFCropView = { init, open, check, ask, add: adder, loose, crops, focusNext: key => { ui.focus = key; schedule(); }, state: ui };
+})(window);

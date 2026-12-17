@@ -354,7 +354,7 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
   check('an unsized packet is still offered for seeds when no sized pack covers the shortfall, and never for grams', !!c4 && c4.how === 'unsized' && c4.packet && near(c4.packet.price, 3.95) && c4.cost === null && c4.text === 'packet, count not given' && c4g === null && !!c5 && c5.how === 'unsized' && c5.packet && near(c5.packet.price, 4.25), [c4 && c4.how, c4g, c5 && c5.how]);
 }
 
-// ── Assumptions #435: live-tray prices match Forecast, Clear pattern keeps ground-hold without altering Forecast total ──
+// ── #435: live-tray prices match Forecast, Clear pattern keeps ground-hold without altering Forecast total ──
 {
   const microBatchCrop = eng.crops().find(c => {
     if (!c.micro) return false;

@@ -227,39 +227,17 @@ def run(pw):
         page.mouse.move(2, WIDTH // 4 if WIDTH < 900 else 300); wait(300)
         keyed = js("const h = window.__head, away = look(hook('seeds-edit-crop', h)).strength; hook('seeds-crop-fold', h).focus(); await sleep(300); return [away, look(hook('seeds-edit-crop', h)).strength, look(hook('seeds-add-variety', h)).strength];")
         check("with the keyboard on the heading, it shows them too", keyed == [0, 1, 1], keyed)
-        # N1: Edit crop opens the crop's card on Assumptions › Starting and nursery, the one home of how it is started
+        # Edit crop opens the crop on Crop data, the one home of its figures
         edit = js("""const h = window.__head, id = h.dataset.crop, n = eng().crop(id).name; hook('seeds-edit-crop', h).click(); await sleep(500);
-          const shows = A.state.view === 'assume' && LRFAssume.mode() === 'start' && LRFStartCard.current() === id; A.setView('seeds'); await sleep(600);
+          const shows = A.state.view === 'assume' && LRFCropView.state.cur === id; A.setView('seeds'); await sleep(600);
           const head = hooks('seeds-crop-head').find(r => r.dataset.crop === id);
           return { name: n, shows, open: head && hook('seeds-crop-fold', head).getAttribute('aria-expanded'), key: A.contentKey() };""")
-        check("Edit crop opens that crop's card on Starting and nursery, and leaves its heading as it was", edit["shows"] and edit["open"] == sd["open"], edit)
+        check("Edit crop opens that crop on Crop data, and leaves its heading as it was", edit["shows"] and edit["open"] == sd["open"], edit)
         add = js("""const head = hooks('seeds-crop-head').find(r => r.dataset.crop === arg); hook('seeds-add-variety', head).click(); await sleep(500);
           const d = document.querySelector('dialog[open]'), out = { open: !!d, words: d ? d.textContent.slice(0, 200) : '', name: eng().crop(arg).name };
           if (d) { d.dispatchEvent(new Event('cancel', { cancelable: true })); const c = d.querySelector('button'); await sleep(200); if (d.open) d.close(); } return out;""", sd["crop"])
         check("Add a variety opens the window for a new variety of that crop", add["open"] and add["name"] in add["words"], add)
         js("const d = document.querySelector('dialog[open]'); if (d) d.close(); A.select(null); return 1;")
-
-    # ══ 7. a plant's yield box (E2d's card, two wording notes) ══
-    yc = js("""const e = eng(), COUNTED = ['each', 'bunch', 'head', 'stem'];
-      for (const c of e.crops()) { const hc = e.harvestFor(c.id); if (!hc || hc.micro || hc.basis !== 'plant' || (hc.pattern.value === 'once' && COUNTED.includes(hc.unit.value))) continue;
-        for (const env of Object.keys(hc.cells)) { const st = e.statedFor(c.id, env), cell = hc.cells[env]; if (!st || st.spacings > 1 || cell.mine != null || cell.fallback == null) continue;
-          return { crop: c.id, env, inRow: st.inRow, figure: Math.round(cell.fallback * 1.5 * 10) / 10 }; } }
-      return null;""")
-    check("the plan has a crop counted a plant at one spacing with no figure of his, for the check to work on", bool(yc), yc)
-    if yc:
-        spacing = "%g in apart" % yc["inRow"]
-        box = ("const box = document.querySelector(`#ycCard [data-yk=\"y|${arg.env}\"]`), td = box && box.closest('td'), of = td && hook('yield-of', td), say = td && hook('yield-say', td);"
-               "return box ? { label: box.getAttribute('aria-label'), tip: box.title, of: of ? of.textContent : '', say: say ? say.textContent : null, sayLook: look(say) } : null;")
-        js("await A.setYield('crops', arg.crop, arg.env, arg.figure, 'Typed with no spacing'); A.setView('assume'); LRFAssume.setMode('harvest', 'card', arg.crop); await sleep(700); return 1;", yc)
-        unkept = js(box, yc)
-        page.screenshot(path=str(shots / f"yield-unkept-{WIDTH}.png"))
-        check("a plant's yield typed with no spacing reads as the figure it is: its box, label and tip name no spacing, and only the offer beside it does",
-              bool(unkept) and spacing not in unkept["of"] and spacing not in unkept["label"] and spacing not in unkept["tip"] and spacing in (unkept["say"] or "") and asButtonOk(unkept["sayLook"], 28), [spacing, unkept])
-        js("A.undo(); await sleep(300); return 1;")
-        none = js("""const own = (S.plan.crops || []).find(c => c.id === arg.crop) || null, lib = eng().crop(arg.crop);
-          if (!A.commit('Empty the yield', [{ kind: 'crop', before: own, after: { ...(own || { id: arg.crop }), yield: '' } }], { unchecked: true })) return null;
-          LRFAssume.setMode('harvest', 'card', arg.crop); await sleep(600); const out = (() => { %s })(); A.undo(); await sleep(300); return out;""" % box, yc)
-        check("with no yield at all, a plant's box tip names its spacing, as its label does", bool(none) and spacing in none["label"] and spacing in none["tip"] and none["tip"].startswith("No yield is set"), [spacing, none])
 
     # ══ 8. text that carries meaning reads ══
     if sub:
@@ -279,10 +257,11 @@ def run(pw):
       A.setView('harvest'); await sleep(800); scan('forecast');
       A.setView('trays'); LRFTraysView.setTab('live'); await sleep(700); scan('live trays');
       A.setView('seeds'); await sleep(800); scan('seeds');
-      A.setView('assume'); LRFAssume.setMode('days'); await sleep(700); scan('days to harvest');
-      LRFAssume.setMode('harvest', 'list'); await sleep(700); scan('yield and price');
+      LRFCropView.open('farm'); await sleep(700); scan('crop data, every crop');
+      LRFCropView.open(LRFCropView.crops().list[0].id); await sleep(700); scan('crop data');
+      LRFCropView.check(); await sleep(700); scan('crop data, check');
       return out.slice(0, 12);""")
-    check("on the Timeline, the Forecast, the live trays, Seeds and both halves of Assumptions, no words read below 4.5:1 (disabled controls aside)", faint == [], faint)
+    check("on the Timeline, the Forecast, the live trays, Seeds and Crop data, no words read below 4.5:1 (disabled controls aside)", faint == [], faint)
 
     # ══ 9. a link goes somewhere, a button does something: everywhere ══
     sweep = js("""const seen = [];
@@ -290,7 +269,7 @@ def run(pw):
         if (l.under || LINKS.includes(b.dataset.hook)) seen.push({ where, hook: b.dataset.hook || '', text: l.text, ok: LINKS.includes(b.dataset.hook) && (TITLES.includes(b.dataset.hook) ? l.under && !l.edge && !l.ground : asLink(l)) }); } };
       const views = [['map', () => { A.setView('map'); A.select(null); }], ['timeline', () => A.setView('timeline')], ['successions', () => LRFSuccessions.open({})], ['forecast', () => A.setView('harvest')], ['tasks', () => A.setView('sow')],
         ['bench room', () => { A.setView('trays'); LRFTraysView.setTab('week'); }], ['live trays', () => LRFTraysView.setTab('live')], ['supplies', () => LRFTraysView.setTab('supplies')], ['set-up', () => LRFTraysView.setTab('setup')],
-        ['seeds', () => A.setView('seeds')], ['starting and nursery', () => { A.setView('assume'); LRFAssume.setMode('start'); }], ['days to harvest', () => LRFAssume.setMode('days')], ['yield and price', () => LRFAssume.setMode('harvest', 'list')]];
+        ['seeds', () => A.setView('seeds')], ['crop data, every crop', () => LRFCropView.open('farm')], ['crop data', () => LRFCropView.open(LRFCropView.crops().list[0].id)], ['crop data, check', () => LRFCropView.check()]];
       for (const [where, go] of views) { go(); await sleep(700); take(where); }
       A.setView('timeline'); await sleep(400); A.select({ type: 'planting', id: arg.id }); await sleep(400); take('a planting'); A.select({ type: 'bed', id: arg.bed }); await sleep(400); take('a bed');
       A.select(null); return { links: seen.filter(x => x.ok).length, bad: seen.filter(x => !x.ok).slice(0, 10) };""".replace("LINKS", json.dumps(LINKS)).replace("TITLES", json.dumps(TITLES)), sub or {"id": "", "bed": ""})

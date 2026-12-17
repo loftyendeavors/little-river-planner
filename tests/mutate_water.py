@@ -179,7 +179,7 @@ faults = {
     ],
     "page": [
         ("switch, Features: the switch does not hide the tab", "waterview.js",
-         "if (el) el.hidden = !yes;", "if (el) el.hidden = false;",
+         "if (tab) tab.hidden = !yes;", "if (tab) tab.hidden = false;",
          "Switched off in Features, for the farm"),
         ("switch, Features: switching Water and feed off deletes its records", "app.js",
          "[{ kind: 'settings', before: state.plan.settings, after }]",
@@ -210,7 +210,7 @@ faults = {
          "if (!on() || (!tanks.length && !phone)) return null;", "if (!tanks.length && !phone) return null;",
          "Unticked, the page and its lists go"),
         ("unticked, the tab stays in the header", "waterview.js",
-         "if (el) el.hidden = !yes;", "if (el) el.hidden = false;",
+         "if (tab) tab.hidden = !yes;", "if (tab) tab.hidden = false;",
          "With nothing recorded and nothing said"),
         ("a plan that holds records does not show Water by itself", "waterview.js",
          "return said === '1' || (said !== '0' && hasRecords());", "return said === '1';",

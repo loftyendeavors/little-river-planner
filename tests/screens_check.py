@@ -68,8 +68,7 @@ SCREENS = [
     ("nursery-supplies", "A.setView('trays'); LRFTraysView.setTab('supplies');", f"{VIEW} === 'trays' && LRFTraysView.tab() === 'supplies'"),
     ("nursery-set-up", "A.setView('trays'); LRFTraysView.setTab('setup');", f"{VIEW} === 'trays' && LRFTraysView.tab() === 'setup'"),
     ("seeds", "A.setView('seeds');", f"{VIEW} === 'seeds'"),
-    ("assumptions-days", "A.setView('assume'); document.querySelector('[data-as-mode=days]').click();", f"{VIEW} === 'assume' && {MODE} !== 'harvest'"),
-    ("assumptions-yield", "A.setView('assume'); document.querySelector('[data-as-mode=harvest]').click();", f"{VIEW} === 'assume' && {MODE} === 'harvest'"),
+    ("crop-data", "A.setView('assume');", f"{VIEW} === 'assume'"),   # #559: another page in the build before
 ]
 SIZES = [(1707, 960, [s[0] for s in SCREENS]), (3440, 1300, [s[0] for s in SCREENS]), (390, 800, ["tasks"])]   # a laptop, a wide desktop, a phone (which shows Tasks and nothing else)
 unknown = sorted(named - {s[0] for s in SCREENS})

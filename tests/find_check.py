@@ -6,7 +6,7 @@ day by day over three years (not from any formula of Find's): every planting's r
 shows it there ("stays planted" where it is still there at the end of the next year), and a crop with a month lists exactly that
 crop's plantings the Map shows in that month. Typing a variety the farm plants in three beds lists it first under Varieties and its
 three plantings under Plantings; Enter on one shows the Map on a day cropsAt has it, with that planting picked, and a Backspace
-straight after removes nothing. Every crop Find lists opens its row on the Assumptions list in sight, those not in the plan too.
+straight after removes nothing. Every crop Find lists opens on Crop data, those not in the plan too.
 Every jump leaves the plan byte for byte as it was and adds no step to Undo. Found by hooks throughout.
 """
 import functools, http.server, json, os, re, sys, threading, unicodedata
@@ -502,30 +502,22 @@ def run_page(page):
     check("a press on a row goes where Enter would: the planting on the Map, on a day it is in its bed, picked",
           not clicked["open"] and clicked["view"] == "map" and (clicked["sel"] or {}).get("id") == second and clicked["ground"], clicked)
 
-    # ── every crop Find lists opens its row on the Assumptions list, in sight: those not in the plan as well as those in it ──
+    # ── every crop Find lists opens on Crop data: those not in the plan as well as those in it ──
     every_crop = page.evaluate("LRFApp.state.engine.crops().map(c => ({ id: c.id, name: c.name, n: LRFApp.state.plan.plantings.filter(p => p.cropId === c.id).length })).sort((a, b) => a.name.localeCompare(b.name))")
-    # the first, a middle and the last of those not in the plan and of those in it (each jump draws the whole list again: all 81 take a minute)
-    pick3 = lambda xs: [xs[i] for i in sorted({0, len(xs) // 2, len(xs) - 1})] if xs else []
-    outside = [c for c in every_crop if not c["n"]]
-    crops = pick3(outside) + pick3([c for c in every_crop if c["n"]])
+    pick3 = lambda xs: [xs[i] for i in sorted({0, len(xs) // 2, len(xs) - 1})] if xs else []   # the first, a middle and the last
+    crops = pick3([c for c in every_crop if not c["n"]]) + pick3([c for c in every_crop if c["n"]])
     missed = []
-    page.evaluate("LRFApp.setView('assume'); LRFAssume.setMode('harvest', 'list')"); page.wait_for_timeout(200)
     for c in crops:
-        # "My crops" on before each: a crop not in the plan is hidden by it until Find opens the list to it
-        page.evaluate("(b => { if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); })(document.querySelector('[data-as-scope=\"mine\"]'))"); page.wait_for_timeout(100)
+        page.evaluate("LRFCropView.state.show = 'ask'; LRFApp.setView('map')"); page.wait_for_timeout(100)   # a list narrowed before
         find(page, c["name"])
         if not enter_on(page, "crop", c["id"], 120):
             missed.append((c["name"], "not listed"))
             continue
-        ok = page.evaluate("id => ({ v: LRFApp.state.view, s: __fd.seen(document.querySelector('#ahBody [data-crop=\"' + id + '\"]')), said: (t => t && t.classList.contains('show') ? t.textContent : '')(document.getElementById('toast')) })", c["id"])
-        # a crop not in the plan opens "All crops": said once, where it happened (rule 3)
-        if not c["n"] and not ("All crops" in ok["said"] and c["name"] in ok["said"]):
-            missed.append((c["name"], "not said", ok["said"]))
-        page.evaluate("document.getElementById('toast').classList.remove('show')")
-        if not (ok["v"] == "assume" and ok["s"]):
+        ok = page.evaluate("id => ({ v: LRFApp.state.view, cur: LRFCropView.state.cur, sheet: __fd.seen(document.querySelector('#cdSheet h2')), row: !!document.querySelector('#cdList [data-crop=\"' + id + '\"].on') })", c["id"])
+        if not (ok["v"] == "assume" and ok["cur"] == c["id"] and ok["sheet"] and ok["row"]):
             missed.append((c["name"], c["n"], ok))
     page.screenshot(path=str(shots / "find-crop-not-in-plan.png"))
-    check("a crop opens its row on the Assumptions list in sight, “My crops” on before each: three not in the plan (each saying the list now shows all crops) and three in it",
+    check("a crop opens on Crop data with its row lit in the list, whatever the list was narrowed to: three not in the plan and three in it",
           not missed and len([c for c in crops if not c["n"]]) == 3 and len([c for c in crops if c["n"]]) == 3, {"missed": missed[:6], "crops": [c["name"] for c in crops]})
 
     # ── it only looks ──

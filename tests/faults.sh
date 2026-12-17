@@ -37,7 +37,7 @@ look
 map
 screens
 numbers
-card
+crop-data
 things
 windows
 scale
@@ -46,7 +46,6 @@ f053
 typed
 room
 start
-harvest
 frost
 last-picking
 frostrule
@@ -123,7 +122,7 @@ script() {
     bedpanel) SCRIPT=$T/mutate_bp.py; ARGS="$APP $F $T" ;;
     mixed) SCRIPT=$T/mutate_mx.py; ARGS="$APP $F $T" ;;
     season) SCRIPT=$T/mutate_season.py; ARGS="$APP $F $T $REPO" ;;
-    card) SCRIPT=$T/mutate_card.py; ARGS="$APP $F $T" ;;
+    crop-data) SCRIPT=$T/mutate_cropdata.py; ARGS="$APP $F $T" ;;   # the Crop data page (page)
     things) SCRIPT=$T/mutate_things.py; ARGS="$APP $F $T $PLAN $W/old $ZIP" ;;
     ask) SCRIPT=$T/mutate_ask.py; ARGS="$APP $F $T" ;;
     cleanup) SCRIPT=$T/mutate_cleanup.py; ARGS="$APP $F $T" ;;
@@ -147,7 +146,6 @@ script() {
     typed) SCRIPT=$T/mutate_typed.py; ARGS="$APP $F $T" ;;
     room) SCRIPT=$T/mutate_room.py; ARGS="$APP $F $T" ;;
     start) SCRIPT=$T/mutate_start.py; ARGS="$APP $F $T" ;;
-    harvest) SCRIPT=$T/mutate_harvest.py; ARGS="$APP $F $T" ;;
     frost) SCRIPT=$T/mutate_frost.py; ARGS="$APP $F $T $PLAN" ;;
     last-picking) SCRIPT=$T/mutate_last_picking.py; ARGS="$APP $F $T $PLAN $W/weekly-0.112" ;;
     frostrule) SCRIPT=$T/mutate_frostrule.py; ARGS="$APP $F $T $PLAN" ;;

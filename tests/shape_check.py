@@ -60,7 +60,7 @@ TOUR = r"""
   await step('a crop\'s price and personal use set', () => sold ? A.setSell(sold.id, { price: 4.25, keep: 5 }, 'Price') : 'no subject');
   await step('a variety\'s price set', () => sold ? A.setSellV(vOf(sold).id, { price: 5.5 }, 'Price') : 'no subject');
   await step('a crop looked at', () => sold ? A.setLooked(sold.id, true) : 'no subject');
-  await step('a crop grown for sale and personal use', () => sold ? A.setHouse(sold.id, true) : 'no subject');
+  await step('a crop grown for sale and personal use', () => sold ? A.setSell(sold.id, { share: 85 }, 'Personal use 15%') : 'no subject');
   await step('something else sold from a crop, added and priced', async () => { if (!sold) return 'no subject'; const id = must(A.addThing(sold.id, { from: 'harvest', name: 'Second thing', unit: 'bunch' })); return id ? A.setThing(sold.id, id, { price: 3, share: 10 }, 'Price') : 'no subject'; });
   await step('where a crop\'s days start', () => sold ? A.setStarts([{ cropId: sold.id, from: 'seed', less: 10 }], 'Days start') : 'no subject');
   await step('a planting grown for one of the things its crop sells', async () => {

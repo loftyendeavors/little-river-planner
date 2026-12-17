@@ -7,7 +7,7 @@ copied (a new garden), an empty bed removed. Then it looks at each view:
   - Map, the plan's own: the new ground is drawn and can be picked; Whole season draws; the bed's panel shows the new size;
   - Timeline: a row for each new bed, none for the removed one;
   - Tasks, Nursery, Harvest, Seeds: word for word what they showed before, because no planting was touched;
-  - Assumptions: "Where things grow" lists the new garden;
+  - Crop data: "Where things grow", under Every crop, lists the new garden;
   - and what the engine works out for every planting is number for number what it was.
 It ends by undoing the four changes, which must give back every bed, garden and planting as it was. (The order of the plan's own
 list of beds is not compared: a record that Undo puts back is added at the end of its list, in app.js withOps, for every kind of record.
@@ -164,10 +164,10 @@ def run(page, width):
         check(tag + '%s: says word for word what it said before the layout was changed' % name, after[view] == before[view], [before[view], after[view]])
     check(tag + 'what the engine works out for every planting is number for number what it was', after['digest'] == before['digest'], [before['digest'], after['digest']])
 
-    # ── Assumptions: where things grow ──
-    js("LRFApp.setView('assume')"); page.wait_for_timeout(600)
-    places = js("(g => { const garden = LRFApp.state.plan.gardens.find(x => x.id === g), body = document.getElementById('asPlacesBody'); return { name: garden ? garden.name : null, listed: !!garden && !!body && body.textContent.includes(garden.name), rows: body ? body.querySelectorAll('tr').length : 0 }; })(%s)" % json.dumps(made['garden']))
-    check(tag + 'Assumptions: “Where things grow” lists the new garden', places['listed'], {'listed': places['listed'], 'gardens': len(gardens0)})
+    # ── Crop data: where things grow ──
+    js("LRFCropView.open('farm')"); page.wait_for_timeout(600)
+    places = js("(g => { const garden = LRFApp.state.plan.gardens.find(x => x.id === g); return { name: garden ? garden.name : null, listed: !!garden && !!document.querySelector('#cdSheet [data-key=\"garden|' + garden.id + '\"]') }; })(%s)" % json.dumps(made['garden']))
+    check(tag + 'Crop data: “Where things grow” lists the new garden', places['listed'], {'listed': places['listed'], 'gardens': len(gardens0)})
 
     # ── and back: undoing the changes gives the plan that was opened ──
     js("LRFApp.setView('map')"); page.wait_for_timeout(200)

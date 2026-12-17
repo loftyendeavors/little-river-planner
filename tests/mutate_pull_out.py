@@ -36,7 +36,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             pass
     return out, err
 
-WK, SV, PN, YC, CSS = "js/week.js", "js/sowview.js", "js/panels.js", "js/yieldcard.js", "css/app.css"
+WK, SV, PN, CSS = "js/week.js", "js/sowview.js", "js/panels.js", "css/app.css"
 
 NODE = [
     # scope: heated houses and tunnels soil beds only
@@ -89,7 +89,6 @@ PAGE = [
     ("Still picking dialog hides partial failure beds", PN, "return `${who} left where ${verb}: ${failed[0].why}`;", "return '';"),
     ("Already out dialog skips early forecast drop preview", PN, "status.textContent = `${num(n)} day${n === 1 ? '' : 's'} early.${drop ? ` The forecast drops by ${drop}.` : ''}`;", "status.textContent = 'Early.';"),
     ("Already out dialog hides partial failure beds", PN, "return `${who} left as ${verb}: ${failed[0].why}`;", "return '';"),
-    ("Yield card confirm omits Pull out row count", YC, "m.pullOuts ? h('p', { dataset: { hook: 'harvest-pullouts', n: String(m.pullOuts) } }, `${plural(m.pullOuts, 'Pull out row')} on Tasks ${m.pullOuts === 1 ? 'moves' : 'move'} with it.`) : null,", "null,"),
     ("phone Loose ends pull out buttons lose 44px touch height", CSS, "body.phone .loose-ask-acts .btn { min-height: var(--control-phone); }", "body.phone .loose-ask-acts .btn { min-height: 0; }"),
 ]
 

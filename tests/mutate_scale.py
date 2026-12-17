@@ -40,7 +40,6 @@ NODE = [
  ("the easing is another curve", CSS, "--ease: cubic-bezier(0.22, 0.9, 0.3, 1);", "--ease: ease-in-out;", NAMED),
  ("a step is named a second time, lower down", CSS, None, ".view-seeds { --corner-8: 6px; }", NAMED),
  ("a step is no longer named", CSS, " --corner-pill: 999px;", "", NAMED),
- ("a mark that is listed has lost its corner", CSS, ".yc-meter i { display: block; height: 100%; background: var(--good); border-radius: 3px; }", ".yc-meter i { display: block; height: 100%; background: var(--good); }", LEFT),
  ("a loop that is not listed", CSS, None, ".cl .fs-tree { animation: fs-wave 4s linear infinite; }", LOOP),
  ("a control that loops", CSS, None, ".btn.hot { animation: fs-twinkle 2s linear infinite; }", LOOP),
  ("a loop in the picture and on a figure at once", CSS, None, ".cl .fs-sun, .cl-dial b { animation: fs-breathe 2s linear infinite; }", LOOP),

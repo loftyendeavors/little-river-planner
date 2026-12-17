@@ -258,40 +258,26 @@ try:
 
         seen = []
         view('assume')
-        for mode in ['days', 'harvest', 'start']:
-            page.locator(f'[data-as-mode={mode}]').first.click()
-            seen += words('assumptions ' + mode)
-        for crop in farm['crops']:
-            page.evaluate(f"LRFApp.setView('assume'); document.querySelector('[data-as-mode=harvest]').click(); LRFYieldCard.open('{crop}')")
-            seen += words('yield card ' + crop)
-        check('Off, Assumptions and a crop’s yield card have no Towers column, no tower days and no rockwool', not seen, seen[:6])
+        page.evaluate("LRFCropView.open('farm')")
+        seen += words('crop data, every crop')
+        for crop in list(dict.fromkeys([*farm['crops'], 'basil'])):
+            page.evaluate(f"LRFCropView.open('{crop}')")
+            seen += words('crop data ' + crop)
+        page.evaluate("LRFCropView.check()")
+        seen += words('crop data, check')
+        check('Off, Crop data has no Towers place, no tower days, no rockwool and no crates', not seen, seen[:6])
 
-        start_seen = []
-        start_crops = list(dict.fromkeys([c for c in farm['crops'][:1] if c != 'basil'] + ['basil']))
-        for crop in start_crops:
-            page.evaluate(f"LRFApp.setView('assume'); document.querySelector('[data-as-mode=start]').click(); LRFStartCard.open('{crop}')")
-            start_seen += words('start card ' + crop, 100)
-        if page.locator('button[aria-label="What started as means"]').count():
-            page.locator('button[aria-label="What started as means"]').first.click()
-            start_seen += words('start card help', 100)
-            page.keyboard.press('Escape')
-            page.wait_for_timeout(80)
-        check('Off, Starting and nursery card and its Started-as help say nothing of towers or crates', not start_seen, start_seen[:6])
-
-        page.evaluate("LRFApp.setView('assume'); document.querySelector('[data-as-mode=harvest]').click(); LRFYieldCard.open('basil')")
+        page.evaluate("LRFCropView.open('basil')")
         page.wait_for_timeout(120)
         th_opts, th_seen = [], []
-        if page.locator('#ycAdd').count():
-            page.locator('#ycAdd').click()
+        if page.locator('[data-hook="cd-add-product"]').count():
+            page.locator('[data-hook="cd-add-product"]').click()
             th_seen = words('things add', 100)
             th_opts = page.evaluate("[...document.querySelectorAll('#thPlace option')].map(o => o.textContent)")
             page.keyboard.press('Escape')
             page.wait_for_timeout(80)
-        page.evaluate("LRFAssume.openDiffer()")
-        audit_seen = words('assume differ', 100)
-        if page.locator('#asReview').count() and not page.locator('#asReview').is_disabled():
-            page.locator('#asReview').click()
-            audit_seen += words('assume audit', 120)
+        page.evaluate("LRFCropCheck.open()")
+        audit_seen = words('what differs', 120)
         page.keyboard.press('Escape')
         page.wait_for_timeout(80)
         view('timeline')
@@ -304,7 +290,7 @@ try:
                 frost_does = page.locator('#seasonDlg .fd-row[data-key="frostLast"] .fd-does').inner_text()
             page.keyboard.press('Escape')
             page.wait_for_timeout(80)
-        check('Off, Things dialog, Assumptions differ/audit, and Farm dates say nothing of hidden towers or crates',
+        check('Off, the product window, what differs, and Farm dates say nothing of hidden towers or crates',
               not th_seen and not any('tower' in o.lower() for o in th_opts) and not audit_seen
               and not said.search(frost_does) and not season_seen,
               {'opts': th_opts, 'th': th_seen[:4], 'audit': audit_seen[:4], 'frost': frost_does, 'season': season_seen[:4]})
@@ -316,9 +302,6 @@ try:
         for crop in farm['crops']:
             page.evaluate(f"LRFApp.setView('succession'); LRFSuccessions.open({{ cropId: '{crop}' }})")
             seen += words('successions ' + crop)
-            page.evaluate(f"LRFApp.setView('seeds'); LRFSeeds.openCrop(LRFApp.state.engine.crop('{crop}'))")
-            seen += words('seeds ' + crop)
-            page.keyboard.press('Escape')
         for variety in farm['varieties']:
             page.evaluate(f"LRFApp.setView('seeds'); LRFSeeds.openVariety(LRFApp.state.engine.variety('{variety}'))")
             for row_key in ['days', 'details']:

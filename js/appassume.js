@@ -1,4 +1,4 @@
-/* Assumptions, yields, sales, things sold, audit, farm dates, features and farm/garden settings: extracted from js/app.js (#267). */
+/* Crop data's figures, yields, sales, things sold, audit, farm dates, features and farm/garden settings: extracted from js/app.js (#267). */
 (function (root) {
   'use strict';
 
@@ -50,16 +50,30 @@
       const was = pairs(before), now = pairs(after), worthOf = eng => root.LRFForecast.build(eng).rows.reduce((n, r) => n + r.worth, 0);
       return { changed, later, sooner, most, overlaps: [...now].filter(k => !was.has(k)).length, settled: [...was].filter(k => !now.has(k)).length, byCrop: [...byCrop.values()], worth: [worthOf(before), worthOf(after)] };
     }
+    /** The open Pull out rows on Tasks that a step puts on another day, or adds (js/week.js): each row is a crop, a place and a day. */
+    function pullOuts(before, after) {
+      const W = root.LRFWeek, year = planYear();
+      const rows = eng => W.lines(eng, eng.plan, year).filter(l => l.section === 'out' && l.open.length);
+      const dayIn = (eng, id) => { const p = eng.planting(id), st = p && W.step(eng, p, 'out'); return st && !st.done ? E.d2s(st.planned) : null; };
+      const seen = new Set();
+      let n = 0;
+      for (const line of rows(before)) {
+        for (const m of line.open) seen.add(m.p.id);
+        if (line.open.some(m => dayIn(after, m.p.id) !== line.date)) n++;
+      }
+      return n + rows(after).filter(line => line.open.some(m => !seen.has(m.p.id))).length;
+    }
     /** `options.shown`: whoever called has shown what the step does, worth and ground booked twice included, and he agreed. */
     async function assume(label, ops, options = {}) {
       const plan = withOps(state.plan, ops, 'do'), engine = E.create(plan, Lib), hit = impact(state.engine, engine);
-      const moves = hit.changed && !hit.most ? `${hit.changed} planting${hit.changed === 1 ? ' ends its' : 's end their'} harvest on another day` : hit.changed ? `${hit.changed} planting${hit.changed === 1 ? '' : 's'} ${hit.later && hit.sooner ? 'shift' : hit.later ? 'harvest later' : 'harvest sooner'}, by up to ${Math.abs(hit.most)} day${Math.abs(hit.most) === 1 ? '' : 's'}` : 'No planting’s dates change';
+      const moves = hit.changed && !hit.most ? `${hit.changed} planting${hit.changed === 1 ? ' ends its' : 's end their'} harvest on another day` : hit.changed ? `${hit.changed} planting${hit.changed === 1 ? '' : 's'} ${hit.later && hit.sooner ? `shift${hit.changed === 1 ? 's' : ''}` : hit.later ? `harvest${hit.changed === 1 ? 's' : ''} later` : `harvest${hit.changed === 1 ? 's' : ''} sooner`}, by up to ${Math.abs(hit.most)} day${Math.abs(hit.most) === 1 ? '' : 's'}` : 'No planting’s dates change';
       const line = row => { const c = engine.crop(row.cropId), lo = Math.min(...row.shifts), hi = Math.max(...row.shifts), days = lo === hi ? Math.abs(hi) : `${Math.min(Math.abs(lo), Math.abs(hi))} to ${Math.max(Math.abs(lo), Math.abs(hi))}`; return UI.h('li', UI.h('b', c ? c.name : 'Crop'), ` ${row.n} planting${row.n === 1 ? '' : 's'}, ${lo === 0 && hi === 0 ? 'harvest ends on another day' : `${days} day${hi === 1 || hi === -1 ? '' : 's'} ${lo < 0 && hi > 0 ? 'either way' : hi > 0 ? 'later' : 'sooner'}`}`); };
       const detail = hit.changed ? UI.h('ul.moves', { id: 'assumeMoves' }, hit.byCrop.sort((a, b) => b.n - a.n).map(line)) : null;
       // what the change does to the season's worth, and to ground booked twice, is said with it
       const worth = Math.abs(hit.worth[1] - hit.worth[0]) >= 0.5 ? `projected revenue goes from ${dollars(hit.worth[0])} to ${dollars(hit.worth[1])}` : options.shown ? `projected revenue stays ${dollars(hit.worth[0])}` : '';
       const settles = hit.settled ? `${hit.settled} double booking${hit.settled === 1 ? ' is' : 's are'} settled` : '';
-      const also = [worth, settles].filter(Boolean).join(' · ');
+      const outs = hit.changed ? pullOuts(state.engine, engine) : 0;
+      const also = [worth, settles, outs ? `${outs} Pull out row${outs === 1 ? '' : 's'} on Tasks move${outs === 1 ? 's' : ''} with it` : ''].filter(Boolean).join(' · ');
       if (hit.overlaps && !options.shown) {
         const ok = await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. ${hit.overlaps} pair${hit.overlaps === 1 ? '' : 's'} of plantings would then be booked into the same ground. They are not refused, because the plan was only ever as good as the number. They will wait under “Loose ends”.${also ? ' Also: ' + also + '.' : ''}`, detail });
         if (!ok) return false;
@@ -69,7 +83,9 @@
       }
       commit(label, ops, { unchecked: true });
       // `options.more` and `options.offers`: what else is so after the step, and what can be done about it from the answer (L3)
-      toast(`${label} · ${hit.changed || !also ? moves.charAt(0).toLowerCase() + moves.slice(1) : ''}${hit.changed && also ? ' · ' : ''}${also}${options.more ? ' · ' + options.more : ''}`, [{ label: 'Undo', run: undo }, ...(options.offers || [])]);
+      // `options.still`: a step that is not meant to move a harvest says so only when it does move one
+      const led = hit.changed || (!also && !options.still) ? moves.charAt(0).toLowerCase() + moves.slice(1) : '';
+      toast([label, led, also, options.more].filter(Boolean).join(' · '), [{ label: 'Undo', run: undo }, ...(options.offers || [])]);
       return true;
     }
     // Keep this in settings: older planners can remove the assumptions list when its last crop figure is cleared.
@@ -216,7 +232,7 @@
       const rows = [...kept.values()];
       const n = rows.length;
       const offers = [];
-      const see = root.LRFAssume && root.LRFAssume.openDiffer ? { label: 'See the plantings', run: () => root.LRFAssume.openDiffer() } : null;
+      const see = root.LRFCropCheck ? { label: 'See the plantings', run: () => root.LRFCropCheck.open() } : null;
       // the varieties' days are a step of their own: what it moves is shown first (`ask`), and its answer still offers the plantings (Codex on #93)
       if (n) {
         offers.push({
@@ -278,7 +294,7 @@
     }
     /**
      * The step setSell makes, not yet taken: for the call itself, and for whoever has to say first what it would do. `days: 'season'`
-     * is the harvest choice's other side (js/yieldcard.js): the crop is picked to the season's end. The list's days are cleared, and
+     * is the harvest choice's other side (js/cropview.js): the crop is picked to the season's end. The list's days are cleared, and
      * where the crop's own record is picked for a set number of days, that record says "to the season's end" instead (`harvestMode`,
      * the field the engine already reads), in the same step.
      */
@@ -313,8 +329,12 @@
           for (const [env, md] of Object.entries(change.until)) { if (!eng.ENVS.includes(env)) continue; if (typeof md === 'string' && /^\d{2}-\d{2}$/.test(md) && E.validDate(E.s2d('2000-' + md))) until[env] = md; else delete until[env]; }
           if (Object.keys(until).length) record.until = until; else delete record.until;
         }
-        // A tick says the crop's figures were looked at in the unit it was then sold by. With another unit they are to be looked
-        // at again: the figures stay as typed, and the tick comes off in the same step.
+        // sold in full, nothing is kept: the mark that some of it is goes with it
+        if ('share' in change && record.share === 100) delete record.house;
+        // `looked`: a price he typed is confirmed for the year; one he takes away is to be confirmed again
+        if ('looked' in change) { if (change.looked) record.looked = planYear(); else delete record.looked; }
+        // A tick says the price was confirmed in the unit the crop was then sold by. With another unit it is to be looked at again:
+        // the figures stay as typed, and the tick comes off in the same step.
         if ('unit' in change && before && before.unit.value !== (record.unit || before.unit.fallback)) delete record.looked;
         if (Object.keys(record).length) next.sell[cropId] = record; else delete next.sell[cropId];
         const weekly = (record.pattern || 'spread') === 'weekly';
@@ -354,53 +374,11 @@
     function setLooked(cropId, on, note) {
       const c = state.engine.crop(cropId), year = planYear(), ops = c ? markStep(cropId, 'looked', on ? year : null) : null;
       if (!ops) return false;
-      const label = `${c.name}: ${on ? 'looked at' : 'not looked at'} for ${year}`;
+      const hc = state.engine.harvestFor(cropId), each = hc.micro ? 'a tray' : hc.unit.value === 'each' ? 'each' : `a ${hc.unit.value}`;
+      const label = `${c.name}: $${(+hc.price.value || 0).toFixed(2)} ${each} ${on ? 'confirmed' : 'to confirm again'} for ${year}`;
       if (!commit(label, ops, { unchecked: true })) return false;
       toast(`${label}${note ? ' · ' + note : ''}`, { label: 'Undo', run: undo });
       return true;
-    }
-    /**
-     * N1: the tick of Assumptions › Starting and nursery, apart from the tick of Yield and price (assumptions.nursery.<crop>.looked:
-     * the plan's year). One step; nothing else in the plan changes. Answered on the card it was pressed on, so no message is shown.
-     */
-    function setStartLooked(cropId, on) {
-      const c = state.engine.crop(cropId), year = planYear();
-      const ops = c ? listStep(next => {
-        next.nursery = next.nursery || {};
-        const record = { ...(next.nursery[cropId] || {}) };
-        if (on) record.looked = year; else delete record.looked;
-        if (Object.keys(record).length) next.nursery[cropId] = record; else delete next.nursery[cropId];
-      }) : null;
-      return !!ops && commit(`${c.name}: ${on ? 'started as said' : 'starting not looked at'} for ${year}`, ops, { unchecked: true, page: true });
-    }
-    /**
-     * N1: one change to how a crop is started (a crop's, a variety's or the farm's figures), as one step with one Undo. The card that
-     * made it has already said what it moves, under the box, so the step is answered there: no message, no window.
-     */
-    function setStarting(label, ops) { return commit(label, ops, { unchecked: true, page: true }); }
-    /**
-     * Say whom a crop is grown for. `part` true: for sale and personal use, which marks the crop and changes no figure. `part` false:
-     * sold in full, which counts all that is packed as sold; what that does to the season's worth is shown first, and it is done
-     * only if he agrees.
-     */
-    async function setHouse(cropId, part) {
-      const eng = state.engine, c = eng.crop(cropId), hc = c ? eng.harvestFor(cropId) : null;
-      if (!hc || hc.micro || !hc.house.farm) return false;
-      if (part) {
-        const ops = hc.house.marked ? null : markStep(cropId, 'house', true);
-        if (!ops) return false;
-        commit(`${c.name}: grown for sale and personal use`, ops, { unchecked: true });
-        toast(`${c.name}: grown for sale and personal use · no figure changes: ${figure3(hc.house.sold)}% of what is packed counts as sold, as before`, { label: 'Undo', run: undo });
-        return true;
-      }
-      const ops = listStep(next => { next.sell = next.sell || {}; const record = { ...(next.sell[cropId] || {}), share: 100 }; delete record.house; next.sell[cropId] = record; });
-      if (!ops) return false;
-      const was = worthOf(eng), now = worthOf(E.create(withOps(state.plan, ops, 'do'), Lib)), label = `${c.name}: sold in full`;
-      if (hc.house.sold < 100 && !await UI.confirm({ title: `${c.name}: sold in full?`, confirmLabel: 'Sold in full',
-        body: `Today ${figure3(hc.house.sold)}% of what is packed counts as sold, and the other ${figure3(100 - hc.house.sold)}% is for personal use. Sold in full, all of it counts as sold: ${worthSaid(was, now)}. No date and no yield changes, and one undo takes it back.` })) return false;
-      commit(label, ops, { unchecked: true });
-      toast(`${label} · ${worthSaid(was, now)}`, { label: 'Undo', run: undo });
-      return { was, now };
     }
     /**
      * The farm's own switch. Off: nothing is kept for personal use, every crop is sold in full whatever its line says, and the idea is
@@ -663,10 +641,10 @@
       const view = Audit.preview(seen.plan, Lib, step.ops, seen);
       const plan = state.plan;
       // the plan as it stood is kept first; when it cannot be, nothing is changed (as for taking back a season and a join)
-      const kept = await save.snapshot('Before plantings followed the list', { plan, quiet: true });
+      const kept = await save.snapshot('Before plantings followed Crop data', { plan, quiet: true });
       if (!kept && save.snapsKept() && !isSample()) return refuse('The plan as it stands could not be kept as a snapshot first, so no planting was changed.');
-      if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Look at the list again.');
-      const label = `${n} planting${n === 1 ? '' : 's'} follow${n === 1 ? 's' : ''} the list`;
+      if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Look at it again.');
+      const label = `${n} planting${n === 1 ? '' : 's'} follow${n === 1 ? 's' : ''} Crop data`;
       if (!commit(label, step.ops, { unchecked: true })) return false;
       const moved = view.harvest || view.sowing ? `${view.harvest} harvest date${view.harvest === 1 ? '' : 's'} and ${view.sowing} sowing date${view.sowing === 1 ? '' : 's'} moved` : 'no date moved';
       const worth = Math.abs(view.worth[1] - view.worth[0]) >= 0.5 ? ` · projected revenue goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : view.yields.length ? ' · projected revenue is unchanged' : '';
@@ -783,9 +761,6 @@
       sellOps,
       setSellV,
       setLooked,
-      setStartLooked,
-      setStarting,
-      setHouse,
       setHouseFarm,
       THING_UNITS,
       thingsAfter,

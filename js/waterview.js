@@ -8,10 +8,11 @@
   // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
   // drawn, and nothing recorded is touched: the records stay in the plan and its backups, and come back when it is on again.
   const on = () => App.feature('water');
-  /** Put the page's ways in (its tab, Assumptions' button) where the switch stands, and leave the page when it goes off. */
+  /** Put the page's ways in (its tab) where the switch stands, and leave the page when it goes off. */
   function show() {
     const yes = on();
-    for (const el of [document.querySelector('[data-view-btn="water"]'), document.getElementById('wfAssumptions')]) if (el) el.hidden = !yes;
+    const tab = document.querySelector('[data-view-btn="water"]');
+    if (tab) tab.hidden = !yes;
     if (!yes) close();
     if (!yes && App.state.view === 'water') App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
     if (!yes) document.getElementById('wfWrap')?.replaceChildren();   // nothing of the part stays drawn while it is off

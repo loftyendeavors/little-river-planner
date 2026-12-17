@@ -29,7 +29,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-AP, PN, CD, BN, SD, TL, HV, YC, IX, CSS = "js/app.js", "js/panels.js", "js/card.js", "js/bench.js", "js/seeds.js", "js/timeline.js", "js/harvestview.js", "js/yieldcard.js", "index.html", "css/app.css"
+AP, PN, CD, BN, SD, TL, HV, IX, CSS = "js/app.js", "js/panels.js", "js/card.js", "js/bench.js", "js/seeds.js", "js/timeline.js", "js/harvestview.js", "index.html", "css/app.css"
 PAGE = [
  # a planting's panel
  ("the panel has no “⋯” at its head", PN, "        h('button.icon-btn.insp-more', { type: 'button', 'aria-label': 'More', 'aria-haspopup': 'menu', title: 'More', dataset: { hook: 'panel-more' }, onclick: e => root.LRFCard.menu(plantingMore(p, bed, r), e.currentTarget) }, '⋯'),\n", ""),
@@ -74,15 +74,12 @@ PAGE = [
  ("Edit crop is underlined text again", SD, "h('button.btn.small.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-edit-crop' }", "h('button.link.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-edit-crop' }"),
  ("Add a variety opens nothing", SD, "dataset: { hook: 'seeds-add-variety' }, onclick: () => openVariety(null, g.id) }", "dataset: { hook: 'seeds-add-variety' }, onclick: () => {} }"),
  # a plant's yield box
- ("a plant's box says a spacing its figure does not keep", YC, "const showsBasis = bx && (bx.bed || bx.how) && !unkept,", "const showsBasis = bx && (bx.bed || bx.how),"),
- ("with no figure the tip names no spacing", YC, "`No yield is set for this crop: type what ${of} gives${weekly ? ' each week' : ' in all'}.`", "'No yield is set for this crop.'"),
  # words that read
  ("“your day” reads faint again", CSS, "letter-spacing: 0.04em; color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink)); }   /* reads at 4.5:1 at its size (L3) */", "letter-spacing: 0.04em; color: var(--flag); }"),
  ("the counts on the pills read faint again", CSS, ".chip small { font: 500 var(--type-11) var(--mono); opacity: 0.85;", ".chip small { font: 500 var(--type-11) var(--mono); opacity: 0.7;"),
  ("the frost words read faint again", CSS, "font: 500 var(--type-11) var(--mono); color: color-mix(in srgb, var(--frost) 70%, var(--ink)); white-space: nowrap;", "font: 500 var(--type-11) var(--mono); color: var(--frost); white-space: nowrap;"),
  ("the Forecast's week reads faint again", CSS, ".hv thead th.now { color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink));", ".hv thead th.now { color: var(--flag);"),
  ("the planning week's tag reads faint again", CSS, "letter-spacing: 0.05em; color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink)); }   /* reads at 4.5:1 at its size (L3) */", "letter-spacing: 0.05em; color: var(--flag); }"),
- ("the hint's green reads faint again", CSS, "color: color-mix(in srgb, var(--good) 85%, var(--ink)); border-radius: var(--corner-pill);", "color: var(--good); border-radius: var(--corner-pill);"),
  ("the counts in a switch read faint again", CSS, ".seg button small { font: 500 var(--type-11) var(--mono); opacity: 0.85;", ".seg button small { font: 500 var(--type-11) var(--mono); opacity: 0.65;"),
  # one look for a link
  ("a link is drawn at 400 again", CSS, "button.link, .link { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: 600 var(--type-13) var(--body);", "button.link, .link { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: 400 var(--type-13) var(--body);"),
