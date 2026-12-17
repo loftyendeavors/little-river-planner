@@ -670,6 +670,42 @@ with sync_playwright() as pw:
     check("#486: on Successions, clicking Picked through after typing in Wanted a week keeps focus on Picked through and takes what is typed",
           foc.get("id") == "suTo" and foc.get("want") == "42" and typed_to.get("to") == "2027-10-15" and typed_to.get("D_to") == "2027-10-15" and outside.get("kept"),
           {"focus": foc, "typed": typed_to, "outside": outside})
+    # #613: Ctrl+Z clears the green Added line, a later change of something else leaves it, and Edit remaining plantings is off with none remaining
+    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(500)
+    added613 = js("""const btn = q('succ-add');
+      if (!btn || btn.disabled) return null;
+      const before = St.plan.plantings.length, u0 = St.undo.length;
+      btn.click();
+      return { before, u0, after: St.plan.plantings.length, runId: SU.state.UI.pick, answer: txt('succ-answer'), undoBtn: !!q('succ-undo'), editDisabled: (q('succ-edit') || {}).disabled };""")
+    wait(250)
+    page.keyboard.press("Control+z"); wait(300)
+    undone613 = js("""return { count: St.plan.plantings.length, answer: !!q('succ-answer') };""")
+    # Redo does not have to bring the line back, and a fresh run followed by another change keeps the line without Undo
+    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(500)
+    later613 = js("""const btn = q('succ-add');
+      if (!btn || btn.disabled) return null;
+      btn.click();
+      const runId = SU.state.UI.pick;
+      const origFarm = (St.plan.settings && St.plan.settings.farm) || '';
+      A.setFarmInfo({ farm: origFarm + ' check', year: A.planYear() });
+      const keepLine = txt('succ-answer');
+      const keepUndo = !!q('succ-undo');
+      const mine = S.runPlantings(St.plan, runId).map(p => p.id);
+      A.removePlantings(mine, 'Remove test succession plantings');
+      SU.state.UI.pick = runId;
+      SU.render();
+      const noneText = txt('succ-kept-none');
+      const editOff = !!(q('succ-edit') && q('succ-edit').disabled);
+      A.undo(); A.undo(); A.undo();
+      return { keepLine, keepUndo, noneText, editOff, clearedAfterUndo: !q('succ-answer') };""")
+    check("#613: Ctrl+Z removes the added succession and its green Added line; a later change of something else leaves the line without Undo",
+          bool(added613) and added613["after"] > added613["before"] and added613["answer"].startswith("Added ") and added613["undoBtn"] is True
+          and undone613["count"] == added613["before"] and undone613["answer"] is False
+          and bool(later613) and later613["keepLine"].startswith("Added ") and later613["keepUndo"] is False and later613["clearedAfterUndo"] is True,
+          [added613, undone613, later613])
+    check("#613: Edit remaining plantings is enabled while plantings remain and disabled when none remain",
+          bool(added613) and added613["editDisabled"] is False and bool(later613) and "None of its plantings" in later613["noneText"] and later613["editOff"] is True,
+          [added613, later613])
     check("the plan is as it was: nothing was added by looking", js("return A.contentKey();") == plan0.get("key"))
     check("no error on the page", not [e for e in errors if "Failed to load resource" not in e], errors[:4])
     finish()

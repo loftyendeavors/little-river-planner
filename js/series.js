@@ -106,9 +106,18 @@
     // the count in the header opens To place in the library, on the Map or the Timeline
     $('waitBadge').addEventListener('click', () => {
       if (!['map', 'timeline'].includes(App.state.view)) App.setView('timeline');
-      if (root.LRFPanels) root.LRFPanels.setScope('wait');
-      const el = $('libList'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
-      if (App.state.view === 'timeline') { const s = $('tlScroll'); if (s) s.scrollTop = 0; }
+      if (root.LRFPanels) {
+        if (root.LRFPanels.openLibrary) root.LRFPanels.openLibrary();
+        root.LRFPanels.setScope('wait');
+      }
+      const el = $('libList');
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+      if (App.state.view === 'timeline') {
+        const s = $('tlScroll');
+        if (s) s.scrollTop = 0;
+      }
     });
   }
 
