@@ -65,7 +65,7 @@ faults = {
     "page": [
         ("a pair is refilled over old stock without a word", "dosatronview.js", "(r.empty.length < r.slots.length && oldOf(r))", "false", "Refilled both, with the old mix"),
         ("another start time keeps the stock of today", "waterview.js", "else selectDosatron(ratio.get()===suggested?null:ratio.get());", "else refresh();", "With the calcium out a watering now"),
-        ("a press is over when the finger lifts", "dosatronview.js", "document.addEventListener('pointerup', () => pressLasts(400), true);", "document.addEventListener('pointerup', pressOver, true);", "By touch too"),
+        ("a press is over when the finger lifts", "dosatronview.js", "document.addEventListener('pointerup', () => pressLasts(400), true);", "document.addEventListener('pointerup', pressOver, true);", "A name typed and a garden pressed at once"),
         ("a garden with one bed on this Dosatron cannot be pressed on", "dosatronview.js", "on.every(x => !x || x === d.id)", "on.every(x => !x)", "Pressing a garden with one bed"),
         ("old stock may be topped up with the new mix", "dosatronview.js", "(old ? [[0, 'None']] : LEFT)", "LEFT", "and old stock is to be used up"),
         ("a watering is written down at the set-up's mix", "dosatrons.js", "if (filled.length) return filled.filter", "if (false) return filled.filter", "A watering is written down at the 50 ppm"),
