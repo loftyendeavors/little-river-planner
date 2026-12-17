@@ -22,6 +22,7 @@
   // an answer that asks for a decision (more than one button) stands on the card at least as long as the page's toast would hold it
   const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);
   const NARROW = root.matchMedia('(max-width: 700px)');
+  const fullHeight = () => NARROW.matches || root.innerHeight <= 500;
   const DOCKED = root.matchMedia('(min-width: 1200px)');   // the style sheet's docked card, on the Timeline only (css/app.css, "The card, part 1")
   const docked = () => DOCKED.matches && App.state.view === 'timeline';   // on the Map the card floats over a map that never changes size
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -118,7 +119,7 @@
     const feet = App.state.view === 'map'
       ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height)
       : [];
-    const foot = (NARROW.matches && bedAdd ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12) - s.top;
+    const foot = (fullHeight() ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12) - s.top;
     const hgt = saidEl.offsetHeight;
     const below = Math.round(c.bottom - s.top + 8);
     const top = Math.max(Math.round(c.top - s.top), Math.min(below, Math.round(foot - hgt)));
@@ -1159,7 +1160,7 @@
     // what stands at the map's foot: its key, or while the layout is edited the bar with Done (the key is hidden then)
     const feet = App.state.view === 'map' ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height) : [];
     const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);
-    const foot = NARROW.matches && bedAdd ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
+    const foot = fullHeight() ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
     placeSaid();
