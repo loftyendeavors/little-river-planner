@@ -58,7 +58,7 @@
 
   function fmtPrice(n) {
     if (!Number.isFinite(n)) return '—';
-    return `$${Number(n).toFixed(2)}`;
+    return Number(n).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function perUnitWord(unit, group) {
