@@ -4650,16 +4650,19 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .view-trays .tk-wk-date .wide { display: none; }
   .view-trays .tk-wk-date .slim { display: inline; }
   .view-trays .tk-step { margin-left: calc(-1 * var(--space-8)); }
-  .view-trays .tk-days { flex: 1 1 0; gap: 2px; padding: 2px; border-radius: var(--corner-pill); background: var(--track); }
-  .view-trays .tk-day { flex-direction: row; justify-content: center; gap: var(--space-4); min-height: var(--control-in); padding: 0 var(--space-4); border-radius: var(--corner-pill); white-space: nowrap; }
+  .view-trays .tk-step button { width: var(--control); height: var(--control); }
+  .view-trays .tk-week .tk-today { min-height: var(--control); }
+  .view-trays .tk-week .tk-mode button { min-height: var(--control); }
+  .view-trays .tk-days { flex: 1 1 0; grid-template-columns: repeat(7, minmax(max-content, 1fr)); gap: 2px; padding: var(--space-4); border-radius: var(--corner-pill); background: var(--track); }
+  .view-trays .tk-day { flex-direction: row; justify-content: center; gap: var(--space-4); min-height: var(--control); padding: 0 var(--space-8); border-radius: var(--corner-pill); white-space: nowrap; }
   .view-trays .tk-day:hover { background: rgb(var(--ink-a) / 0.06); }
   .view-trays .tk-day[aria-pressed="true"] { background: var(--raised); box-shadow: 0 0 0 1px rgb(var(--ink-a) / 0.05), 0 1px 2px rgb(var(--ink-a) / 0.14); }
-  .view-trays .tk-day small { font-weight: 500; }
-  .view-trays .tk-day .tk-face, .view-trays .tk-day .tk-face b { width: auto; height: auto; font-size: var(--type-13); }
+  .view-trays .tk-day small { font-size: var(--type-15); line-height: 1.2; font-weight: 500; }
+  .view-trays .tk-day .tk-face, .view-trays .tk-day .tk-face b { width: auto; height: auto; font-size: var(--type-15); line-height: 1.2; }
   .view-trays .tk-day[aria-pressed="true"] .tk-face b { background: none; color: var(--ink); }
-  .view-trays .tk-day.now .tk-face { width: 24px; height: 24px; }
-  .view-trays .tk-day.now .tk-face b { width: 20px; height: 20px; font-size: var(--type-11); background: var(--ink); color: var(--raised); }
-  .view-trays .tk-day em { display: inline-flex; align-items: center; min-height: 0; margin-left: var(--space-4); font-size: var(--type-11); }
+  .view-trays .tk-day.now .tk-face { width: 28px; height: 28px; }
+  .view-trays .tk-day.now .tk-face b { width: 24px; height: 24px; font-size: var(--type-13); background: var(--ink); color: var(--raised); }
+  .view-trays .tk-day em { display: inline-flex; align-items: center; min-height: 0; margin-left: var(--space-4); }
   .view-trays .tk-day em:empty { display: none; }
   .view-trays .tk-day em:not(.ok) { padding: 0 var(--space-8); border-radius: var(--corner-pill); background: rgb(var(--ink-a) / 0.08); color: var(--ink-2); }
   .view-trays .tk-list { border-radius: 0; background: none; box-shadow: none; overflow: visible; }
@@ -4717,7 +4720,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .view-trays .tk-day { min-height: var(--control-phone); }
 }
 /* where the line is short the days take one of their own, under the rest */
-@container page (max-width: 1080px) {
+@container page (max-width: 1200px) {
   .view-trays .tk-days { order: 1; flex-basis: 100%; }
   .view-trays .tk-wk-date { margin-right: auto; }
 }
