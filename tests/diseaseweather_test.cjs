@@ -279,6 +279,29 @@ t('worked night 2 (borderline) and Glass GH sensitivity, hour by hour (#349): al
   });
   assert.strictEqual(flatRes.hours[12].leafOffsetF, 2.0);
   assert.strictEqual(flatRes.hours[12].state, 'MAYBE');
+
+  // Leaving WET directly into DRY at RH < 85% (80%) adds NO evaporation carryover
+  const dryMorning = NIGHT_2_TABLE.map(row => [...row]);
+  dryMorning[13][3] = 80; // 07:00 drops to 80% RH (< 85%) right after 06:00 WET
+  const dryEvapRes = DW.judgeNight({
+    house: 'House A',
+    date: '2027-03-21',
+    readings: toHoursReadings(dryMorning, '2027-03-21'),
+    crops: ['tomato']
+  });
+  assert.strictEqual(dryEvapRes.counts.evapLagHours, 0);
+
+  // Saturation cap (RH >= 96%) forces WET even when nominal leaf margin M_nom > 0 (e.g. small 0.5 F offset)
+  const satNight = NIGHT_1_TABLE.map(([h, p], idx) => [h, p, 65.0, idx === 5 ? 96 : 70]);
+  const satRes = DW.judgeNight({
+    house: 'House A',
+    date: '2027-03-21',
+    readings: toHoursReadings(satNight, '2027-03-21'),
+    crops: ['tomato'],
+    offsets: { duskF: 0.5, nightF: 0.5, sunriseWarmingF: 0.5, sunriseFlatF: 0.5, dayF: 0 }
+  });
+  assert.ok(satRes.hours[5].marginNominalF > 0);
+  assert.strictEqual(satRes.hours[5].state, 'WET');
 });
 
 // ── 3. Worked Night 3 (Bad) — all 15 hourly rows, counts, and single-line speaking cap ──
