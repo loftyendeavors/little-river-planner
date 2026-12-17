@@ -752,32 +752,49 @@
       }
       let runCount = 0;
       let runMinTemp = Infinity;
-      let runMaxTemp = -Infinity;
       for (const h of observedHours) {
         if (h.tempF !== null && h.rh !== null && h.rh >= stuckRh - EPS) {
           runCount++;
           runMinTemp = Math.min(runMinTemp, h.tempF);
-          runMaxTemp = Math.max(runMaxTemp, h.tempF);
-          if (runCount >= minHours && runMaxTemp >= warmTemp - EPS && runMaxTemp - runMinTemp >= warmRise - EPS) {
+          const warmingPhase = h.phase === 'sunrise' || h.phase === 'day';
+          const tempRise = h.tempF - runMinTemp;
+          if (warmingPhase && runCount >= minHours && h.tempF >= warmTemp - EPS && tempRise >= warmRise - EPS) {
             return {
               stuck: true,
-              reason: `Humidity sensor stayed pinned at >= ${stuckRh}% through a ${round(runMaxTemp - runMinTemp, 1)} °F warm-up to ${round(runMaxTemp, 1)} °F.`
+              reason: `Humidity sensor stayed pinned at >= ${stuckRh}% through a ${round(tempRise, 1)} °F warm-up to ${round(h.tempF, 1)} °F.`
             };
           }
         } else {
           runCount = 0;
           runMinTemp = Infinity;
-          runMaxTemp = -Infinity;
         }
       }
     }
-    const middayWarmStuck = (extraDayReadings || []).filter(
-      r => r.tempF !== null && r.rh !== null && r.tempF >= warmTemp - EPS && r.rh >= stuckRh - EPS
-    );
-    if (middayWarmStuck.length >= middayMin) {
+    const middayBuckets = new Map();
+    for (const r of extraDayReadings || []) {
+      if (r.tempF === null || r.rh === null || !r.date || r.hour === null) {
+        continue;
+      }
+      const key = `${r.date} ${pad2(r.hour)}`;
+      if (!middayBuckets.has(key)) {
+        middayBuckets.set(key, { temps: [], rhs: [] });
+      }
+      const mb = middayBuckets.get(key);
+      mb.temps.push(r.tempF);
+      mb.rhs.push(r.rh);
+    }
+    let middayWarmStuckCount = 0;
+    for (const mb of middayBuckets.values()) {
+      const avgT = mb.temps.reduce((sum, v) => sum + v, 0) / mb.temps.length;
+      const avgRh = mb.rhs.reduce((sum, v) => sum + v, 0) / mb.rhs.length;
+      if (avgT >= warmTemp - EPS && avgRh >= stuckRh - EPS) {
+        middayWarmStuckCount++;
+      }
+    }
+    if (middayWarmStuckCount >= middayMin) {
       return {
         stuck: true,
-        reason: `Humidity sensor stayed pinned at >= ${stuckRh}% across ${middayWarmStuck.length} warm daytime hours (>= ${warmTemp} °F).`
+        reason: `Humidity sensor stayed pinned at >= ${stuckRh}% across ${middayWarmStuckCount} warm daytime hours (>= ${warmTemp} °F).`
       };
     }
     return { stuck: false, reason: null };
@@ -1262,7 +1279,7 @@
           if (targetIdx < 0 || targetIdx >= grid.slots.length) {
             targetIdx = -1;
           }
-        } else if (r.ms >= adjacentStartMs && r.ms <= adjacentEndMs) {
+        } else if (r.ms >= adjacentStartMs && r.ms <= adjacentEndMs && r.hour !== null && r.hour > grid.dayEndHour && r.hour < sunsetHour) {
           extraDayReadings.push(r);
         }
       } else if (r.hour !== null) {

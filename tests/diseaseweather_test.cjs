@@ -532,6 +532,45 @@ t('missing hours, stuck at 99%, silent sensor, and no humidity sensor each answe
   assert.strictEqual(notStuck.status, 'bad');
   assert.strictEqual(notStuck.dataQuality.sensorStuck, false);
   assert.strictEqual(notStuck.wouldSpeak, true);
+
+  // Cooling saturated night (72 -> 65 F at 99% RH 18:00-23:00, then 98% overnight falling to 75% at 08:00) stays Bad, NOT stuck
+  const coolingSaturated = [
+    [18, 72.0, 99], [19, 70.0, 99], [20, 68.0, 99], [21, 67.0, 99], [22, 66.0, 99], [23, 65.0, 99],
+    [0, 64.0, 98], [1, 63.0, 98], [2, 62.0, 98], [3, 61.0, 98], [4, 60.0, 98], [5, 60.5, 98],
+    [6, 63.5, 98], [7, 67.5, 90], [8, 71.0, 75]
+  ].map(([hour, tVal, rh]) => ({
+    date: hour >= 18 ? '2027-03-21' : '2027-03-22',
+    hour,
+    t: tVal,
+    rh
+  }));
+  const coolRes = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: coolingSaturated, crops: ['tomato'] });
+  assert.strictEqual(coolRes.status, 'bad');
+  assert.strictEqual(coolRes.dataQuality.sensorStuck, false);
+  assert.strictEqual(coolRes.counts.wetHours, 14);
+  assert.strictEqual(coolRes.wouldSpeak, true);
+  assert.strictEqual(coolRes.spoken.count, 1);
+
+  // Nighttime heater pulse (63 -> 70 F at 02:00 during night phase at 99% RH, then drying by 08:00) is NOT stuck
+  const nightHeaterPulse = coolingSaturated.map(r => (
+    [21, 22, 23, 0, 1].includes(r.hour) ? { ...r, t: 63.0, rh: 99 } : r.hour === 2 ? { ...r, t: 70.0, rh: 99 } : r
+  ));
+  const nightPulseRes = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: nightHeaterPulse, crops: ['tomato'] });
+  assert.strictEqual(nightPulseRes.status, 'bad');
+  assert.strictEqual(nightPulseRes.dataQuality.sensorStuck, false);
+  assert.strictEqual(nightPulseRes.wouldSpeak, true);
+
+  // Four 15-minute readings inside ONE warm midday hour count as 1 hour (< 3 h), NOT 4 hours
+  const oneHourMidday = [
+    ...toHoursReadings(NIGHT_3_TABLE, '2027-03-21'),
+    { at: '2027-03-22T15:00:00Z', tempF: 74, rh: 99 },
+    { at: '2027-03-22T15:15:00Z', tempF: 74, rh: 99 },
+    { at: '2027-03-22T15:30:00Z', tempF: 74, rh: 99 },
+    { at: '2027-03-22T15:45:00Z', tempF: 74, rh: 99 }
+  ];
+  const oneMidRes = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: oneHourMidday, crops: ['tomato'] });
+  assert.strictEqual(oneMidRes.status, 'bad');
+  assert.strictEqual(oneMidRes.dataQuality.sensorStuck, false);
 });
 
 // ── 7. Clock change nights: Spring Forward (14 h) and Fall Back (16 h) ──
