@@ -152,6 +152,72 @@ check('a watering through a pair carries both tanks: 117 ppm N, from one Dosatro
 const twoFills = D.refill(D.refill(fed, 'd1', mark('01')), 'd1', mark('08')), calcium8 = Object.values(twoFills.reports).find(r => r.tankId === 'd1' && r.at === at('08'));
 check('one tank’s refill taken back: that tank still feeds, with what was in it before', CN in D.fed({ ...twoFills, voids: { [calcium8.id]: true }, cancelled: { [calcium8.job]: true } }, d1, 'whole', 200).stock);
 
+// #667: full tank refused on weigh() and refill(); 3/4 top-up stays full strength; pre-existing zero-fresh report never logs 0 lb
+check('a full tank cannot be weighed for a top-up, while three-quarters full weighs the missing gallons',
+  refused(() => D.weigh(book, d1, 'a', 5), /already full/) &&
+  near(D.weigh(book, d1, 'a', 3.75)[CN].lb, 1.25, 1e-9),
+  D.weigh(book, d1, 'a', 3.75));
+const may1 = D.refill(fed, 'd1', { id, at: '2027-05-01T08:00:00.000Z', entered: '2027-05-01T08:00:00.000Z', left: { a: 0, b: 0 } });
+const top34 = D.refill(may1, 'd1', { id, at: '2027-05-05T08:00:00.000Z', entered: '2027-05-05T08:00:00.000Z', left: { a: 3.75, b: 3.75 } });
+const top34Fed = D.fed(top34, d1, 'whole', 200, 100, '2027-05-06T08:00:00.000Z');
+check('a full tank is refused on refill, while topping up from three-quarters full keeps full-strength stock and no old mix',
+  refused(() => D.refill(may1, 'd1', { id, at: '2027-05-05T08:00:00.000Z', entered: '2027-05-05T08:00:00.000Z', left: { a: 5, b: 5 } }), /already full/) &&
+  refused(() => D.refill(may1, 'd1', { id, at: '2027-05-05T08:00:00.000Z', entered: '2027-05-05T08:00:00.000Z', left: { a: 0, b: 5 } }), /already full/) &&
+  near(W.stockConcentration(top34Fed.stock, 200).n, 116.8, 0.2) &&
+  D.oldMix(top34, d1, 'a') === null && D.oldMix(top34, d1, 'b') === null,
+  { stock: top34Fed.stock, oldA: D.oldMix(top34, d1, 'a'), oldB: D.oldMix(top34, d1, 'b') });
+const zeroFreshId = id();
+const withZeroFresh = {
+  ...may1,
+  reports: {
+    ...may1.reports,
+    [zeroFreshId]: {
+      id: zeroFreshId,
+      job: '["d1","zf"]',
+      at: '2027-05-05T08:00:00.000Z',
+      entered: '2027-05-05T08:00:00.000Z',
+      kind: 'refill',
+      gardenId: house,
+      tankId: 'd1',
+      beds: [],
+      label: 'House A · Calcium nitrate',
+      recipe: 'Calcium nitrate',
+      gallons: 5,
+      remainder: 5,
+      reminder: false,
+      ratio: 200,
+      pair: true,
+      items: { [CN]: { name: 'Calcium nitrate', lb: 0, n: 15.5, p: 0, k: 0 } }
+    }
+  }
+};
+const zeroFreshFed = D.fed(withZeroFresh, d1, 'whole', 200, 100, '2027-05-06T08:00:00.000Z');
+check('a saved zero-fresh refill report never wipes out logged nutrient strength or locks out top-ups',
+  near(zeroFreshFed.stock[CN].lb, 1, 1e-9) &&
+  near(W.stockConcentration(zeroFreshFed.stock, 200).n, 116.8, 0.2) &&
+  D.oldMix(withZeroFresh, d1, 'a') === null,
+  { stock: zeroFreshFed.stock, oldA: D.oldMix(withZeroFresh, d1, 'a') });
+
+// #667: pair (May 1, tank A topped up May 2) -> single tank (refilled May 5) -> pair (only tank A refilled May 10) never resurrects May 1 tank B
+let switched = D.refill(may1, 'd1', { id, at: '2027-05-02T08:00:00.000Z', entered: '2027-05-02T08:00:00.000Z', slots: ['a'], left: { a: 1 } });
+switched = D.save(switched, 'd1', { name: 'House A', productId: 'cm', ppm: 100, tanks: { a: { gallons: 5 } } });
+switched = D.refill(switched, 'd1', { id, at: '2027-05-05T08:00:00.000Z', entered: '2027-05-05T08:00:00.000Z', left: { a: 0 } });
+switched = D.save(switched, 'd1', { name: 'House A', formula: 'tomato', tanks: { a: { gallons: 5 }, b: { gallons: 5 } } });
+switched = D.refill(switched, 'd1', { id, at: '2027-05-10T08:00:00.000Z', entered: '2027-05-10T08:00:00.000Z', slots: ['a'], left: { a: 0 } });
+const switchedD1 = D.one(switched, 'd1');
+const may11Fed = D.fed(switched, switchedD1, 'whole', 200, 100, '2027-05-11T08:00:00.000Z');
+const may03Fed = D.fed(switched, switchedD1, 'whole', 200, 100, '2027-05-03T08:00:00.000Z');
+const refilledB = D.refill(switched, 'd1', { id, at: '2027-05-12T08:00:00.000Z', entered: '2027-05-12T08:00:00.000Z', slots: ['b'], left: { b: 0 } });
+const may13Fed = D.fed(refilledB, switchedD1, 'whole', 200, 100, '2027-05-13T08:00:00.000Z');
+check('converting pair to single tank and back never resurrects a pre-single-tank tank B fill, while earlier and later tank B fills stand',
+  near(may11Fed.stock[CN].lb, 1, 1e-9) &&
+  !(TOMATO in may11Fed.stock) &&
+  !(EP in may11Fed.stock) &&
+  (CN in may03Fed.stock) && (TOMATO in may03Fed.stock) && (EP in may03Fed.stock) &&
+  (CN in may13Fed.stock) && (TOMATO in may13Fed.stock) && (EP in may13Fed.stock) &&
+  near(W.stockConcentration(may13Fed.stock, 200).n, 116.8, 0.2),
+  { may11: Object.keys(may11Fed.stock), may03: Object.keys(may03Fed.stock), may13: Object.keys(may13Fed.stock) });
+
 // 4. the pH tank: its own scale, and no dose that a test does not give
 const withPh = (ph, water = 'well') => D.one(D.save(fed, 'd1', { ...d1, water, ph }), 'd1'), down = withPh({ way: 'down', ratio: 500, gallons: 5 });
 let tested = D.saveWater(D.save(fed, 'd1', down), 'well', 200);

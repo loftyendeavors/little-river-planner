@@ -186,7 +186,12 @@
     const t = tanksOf(d).find(x => x.slot === slot), items = t && mixOf(book, d, slot);
     if (!items) return null;
     const kept = W.number(blank(left) ? 0 : left, 'the gallons left in the tank');
-    if (kept > t.gallons) throw Error('There is more left than the tank holds.');
+    if (kept > t.gallons) {
+      throw Error('There is more left than the tank holds.');
+    }
+    if (kept >= t.gallons) {
+      throw Error('This tank is already full, so there is nothing to mix.');
+    }
     return W.snapshot(mixed(book, t.id, tankSays(book, d, slot), items), t.id, t.gallons - kept);
   }
   /** Is a pair's second tank asked to hold more than will dissolve? */
@@ -249,16 +254,20 @@
     const { lb } = acid(book, d);
     return lb == null ? {} : { [ACID]: lb / d.ph.gallons };
   }
-  /** The stock a refill made: the scale it was mixed for and its products in a gallon, as weighed in then. */
+  /** The stock a refill made: the scale it was mixed for and its products in a gallon, as weighed in then; null when no fresh gallons were added. */
   function stockOf(fill) {
     const fresh = fill.gallons - (fill.remainder || 0);
-    return { ratio: fill.ratio, items: Object.fromEntries(Object.entries(fill.items).map(([id, x]) => [id, { ...x, lb: fresh > 0 ? x.lb / fresh : 0 }])) };
+    if (!(fresh > 0)) {
+      return null;
+    }
+    return { ratio: fill.ratio, items: Object.fromEntries(Object.entries(fill.items).map(([id, x]) => [id, { ...x, lb: x.lb / fresh }])) };
   }
   /** The scale the stock in a tank was mixed for, where that stock is not what the set-up mixes now; null where they agree. Old stock is used up before the scale is turned and the new is mixed. */
   function oldMix(book, d, slot) {
-    const fill = marks(book, 'refill', tankId(d.id, slot)).at(-1), now = goesIn(book, d, slot);
-    if (!fill || !now) return null;
-    const was = stockOf(fill), alike = id => Math.abs((was.items[id]?.lb || 0) - (now[id] || 0)) <= 0.001 * (now[id] || 0);
+    const was = marks(book, 'refill', tankId(d.id, slot)).map(stockOf).filter(Boolean).at(-1);
+    const now = goesIn(book, d, slot);
+    if (!was || !now) return null;
+    const alike = id => Math.abs((was.items[id]?.lb || 0) - (now[id] || 0)) <= 0.001 * (now[id] || 0);
     return was.ratio === (slot === 'ph' ? d.ph.ratio : d.ratio) && [...Object.keys(was.items), ...Object.keys(now)].every(alike) ? null : was.ratio;
   }
   /**
@@ -271,8 +280,11 @@
     const by = at ? Date.parse(at) + 59999 : Infinity, upTo = (kind, slot) => marks(book, kind, tankId(d.id, slot)).filter(r => time(r) <= by);
     // a pair made one tank, or one a pair, since the refill: the marks made since are on tank a
     const gone = (slot, since) => [...new Set([slot, ...(isPair(d) ? [] : ['a'])])].some(x => upTo('empty', x).some(e => time(e) > since));
-    const filled = SLOTS.map(slot => ({ slot, fill: upTo('refill', slot).at(-1) })).filter(x => x.fill), last = filled.slice().sort((x, y) => time(x.fill) - time(y.fill)).at(-1);
-    if (last) return filled.filter(x => last.fill.pair || x === last).map(x => ({ slot: x.slot, ...stockOf(x.fill), empty: gone(x.slot, time(x.fill)) }));
+    const fills = slot => upTo('refill', slot).filter(r => stockOf(r) !== null);
+    const singleAt = fills('a').filter(r => !r.pair).reduce((max, r) => Math.max(max, time(r)), -Infinity);
+    const filled = SLOTS.map(slot => ({ slot, fill: fills(slot).at(-1) })).filter(x => x.fill);
+    const last = filled.slice().sort((x, y) => time(x.fill) - time(y.fill)).at(-1);
+    if (last) return filled.filter(x => x === last || (last.fill.pair && (x.slot !== 'b' || time(x.fill) > singleAt))).map(x => ({ slot: x.slot, ...stockOf(x.fill), empty: gone(x.slot, time(x.fill)) }));
     return tanksOf(d).map(t => {
       const mix = mixOf(book, d, t.slot);
       return { slot: t.slot, ratio: d.ratio, items: mix && W.snapshot(mixed(book, t.id, '', mix), t.id, 1), empty: gone(t.slot, -Infinity) };
@@ -307,6 +319,16 @@
       if (!t) throw Error('This Dosatron has no such tank.');
       const items = goesIn(book, d, slot);   // a pH tank with no worked-out dose is still marked full: nothing is guessed about what went in
       if (!items) throw Error(`Choose what goes in ${d.name} first.`);
+      const left = opts.left?.[slot];
+      if (!blank(left)) {
+        const kept = W.number(left, 'the gallons left in the tank');
+        if (kept > t.gallons) {
+          throw Error('There is more left than the tank holds.');
+        }
+        if (kept >= t.gallons) {
+          throw Error('This tank is already full, so there is nothing to mix.');
+        }
+      }
       if (opts.left?.[slot] !== 0 && oldMix(book, d, slot) && level(book, t).state !== 'empty') throw Error('What is left was mixed another way. Use it up or tip it out before you mix the new.');
       const name = slot === 'ph' ? (d.ph.way === 'up' ? 'To raise the pH' : '35% sulfuric acid') : tankSays(book, d, slot);
       const row = W.refill(mixed(book, t.id, name, items), t, { id: opts.id(), job: jobOf(book, t.id, opts.at), at: opts.at, entered: opts.entered,
