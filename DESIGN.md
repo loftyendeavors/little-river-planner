@@ -149,6 +149,9 @@ grower looks for most, price and its unit (both set there) and revenue, and the 
 - **What a crop wants is a question on its own sheet, with its answers as buttons.** An amber dot asks; an empty ring can be left. The same crops are
   gathered under **Check**, where one press answers for all of them at once. Nothing stands over the page.
 - **What a step did is said on the page, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
+- **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its sheet, the "Sold by" table
+  under its name, on the same columns as the days, where the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch").
+  A price with no share of the harvest is kept, asked about and not counted.
 - **All figures** is the list grown wide: the same rows, with every figure in its column. From 2,200 px the list is always wide, beside the sheet.
 - A planting's card leads here ("Crop data", at its foot) and the sheet leads back to the planting.
 

@@ -43,7 +43,9 @@ NODE = [
  ("a thing sold from one place reaches every place", EN, "const there = list.find(t => t.from === 'place' && t.place === env);", "const there = list.find(t => t.from === 'place');"),
  ("the crop's own line keeps the plantings a place thing takes", EN, "if (there) return [own(there, 1)];", "if (there) return [{ ...y, thing: null, name: null }, own(there, 1)];"),
  ("what one weighs is left out of the amount", EN, "cut = weekly ? 1 : clamp(days / Math.max(1, nominal), 0, 1), k = t.counted ? t.weighs : 1;", "cut = weekly ? 1 : clamp(days / Math.max(1, nominal), 0, 1), k = 1;"),
- ("a planting with a yield of its own is given in parts too", EN, "if (!y || y.own || (r.rack && !!r.c.micro)) return null;", "if (!y || (r.rack && !!r.c.micro)) return null;"),
+ ("a planting with a yield of its own is given in parts too", EN, "(!y.own || t.from === 'harvest')", "true"),
+ ("the harvest of a planting with a yield of its own is not sold by the second unit", EN, "(!y.own || t.from === 'harvest')", "!y.own"),
+ ("the second price is said in the first unit the wrong way round", "js/cropdata.js", "return t.way === 'weighs' ? 1 / figure : figure;", "return t.way === 'weighs' ? figure : 1 / figure;"),
  ("the share sold is not taken off a thing", EN, "units: y.count * part * each * k * y.mk * cut * young, unit: t.unit,", "units: y.count * part * each * k * cut * young, unit: t.unit,"),
  # two things out of one bed
  ("a thing out of each bed takes the whole bed", EN, "for (const t of beds) parts.push(own(t, t.share / 100));", "for (const t of beds) parts.push(own(t, 1));"),

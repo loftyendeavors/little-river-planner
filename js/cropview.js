@@ -91,7 +91,7 @@
     if (!said) return null;
     // "Tomatoes: growing 70 to 72 days · 4 plantings…": the crop's name is left out on its own sheet, and the step itself is bold
     const m = ui.cur && ui.cur !== 'farm' && !tableShown() ? crops().get(ui.cur) : null;
-    const text = m && said.text.startsWith(m.c.name) ? said.text.slice(m.c.name.length).replace(/^\s*[·,:]\s*/, '') : said.text;
+    const text = m && said.text.startsWith(m.c.name) ? said.text.slice(m.c.name.length).replace(/^\s*(?:[·,:]\s*)?/, '') : said.text;
     const [head, ...rest] = text.split(' · ');
     return h('div.cd-said', { role: 'status', dataset: { hook: 'cd-said' } },
       h('p', h('b', head.replace(/^./, x => x.toUpperCase())), rest.length ? ` · ${rest.join(' · ')}` : ''),
@@ -100,7 +100,7 @@
   }
 
   // ───────────────────────── a figure, typed in place ─────────────────────────
-  const shownAs = (v, o) => (v == null ? '' : o.money ? price(v) : fig(v));
+  const shownAs = (v, o) => (v == null ? '' : o.money ? price(v) : o.percent ? `${fig(v)}%` : fig(v));
   /**
    * One figure. `value` is what is in force, `mine` the grower's own (null: a default, grey). `save(n)` writes it; null takes his
    * away. A figure equal to the one in force is not written. What cannot be read is refused in words and never half taken.
@@ -127,15 +127,17 @@
     });
     return el;
   }
+  /** A menu. Its options are [value, words]; a null is a line between two sets, and { group, options } a set under a name. */
   function pick(o) {
+    const option = ([value, text]) => h('option', { value, selected: String(value) === String(o.value) }, text);
     return h(`select.cd-f${o.mine ? '.mine' : ''}${o.cls || ''}`, { title: o.tip || null, 'aria-label': o.label, dataset: { key: o.key }, onchange: e => act(() => o.save(e.target.value)) },
-      o.options.map(([value, text]) => h('option', { value, selected: String(value) === String(o.value) }, text)));
+      o.options.map(x => (!x ? h('hr') : x.group ? h('optgroup', { label: x.group }, x.options.map(option)) : option(x))));
   }
   /** A line of a group: its name at one edge, its figure and unit at the other. Pressing the line goes to the figure. */
   const line = (name, control, unit = '') => h(control.matches('input, select') ? 'label.cd-l' : 'div.cd-l', h('span', name), control, control.matches('select') ? null : h('span.cd-u', unit));
   const fixed = text => h('b.cd-t', text);
   const group = (title, rows, note, small) => h('section.cd-g', h('h3', title, small ? h('small', small) : null), rows, note ? h('p', note) : null);
-  const kit = { line, box, pick };
+  const kit = { line, box, pick, issue };
 
   // ───────────────────────── what a press writes ─────────────────────────
   const words = (m, env, text) => `${m.c.name}${env && m.places.length > 1 ? `, ${SHORT[env].toLowerCase()}` : ''}: ${text}`;
@@ -257,18 +259,34 @@
   const yieldBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|yield`, value: p.cell.value == null ? null : p.sellable ? p.cell.value * 100 : p.cell.value, mine: p.cell.mine, max: p.sellable ? 100 : null, ph: 'to set', tip: p.cell.rows ? `For a bed of ${plural(p.cell.rows, 'row')}: a bed of other rows gives it by its rows.` : p.cell.inRow ? `For plants ${fig(p.cell.inRow)} in apart: other spacings give the same from a foot of row.` : null, label: `${full(m)}, yield ${IN[p.env]}`, save: n => setYield(m, p, n) });
   const priceBox = (m, at) => (traysPriced(m) ? h('button.cd-f.by', { type: 'button', title: 'Set on the Nursery’s tray plan', onclick: toTrays }, trayPrice(m)) : box({ key: `${at}|${m.id}|price`, value: m.hc.price.value || null, mine: m.hc.price.mine, money: true, ph: 'to set', label: `${full(m)}, price`, save: n => setPrice(m, n) }));
   const unitOf = m => (m.hc.micro ? 'tray' : m.hc.unit.value);
-  /** What a crop is sold by. `at`: 'row', in the list beside its price, or 'sheet', where it is read with the price ("$6.00 a lb"). */
+  /**
+   * What a crop is sold by. `at`: 'row', in the list beside its price, 'sold', in the sheet's table, or 'sheet', where it is read with
+   * the price ("$6.00 a lb"). The menu also sells it by one more unit, but in the table, which has "Add a unit" under it.
+   */
   function unitBox(m, at) {
-    const say = at === 'row' ? u => u : aUnit;
+    const say = at === 'sheet' ? aUnit : u => u;
     if (m.hc.micro) return h('span.cd-u', say('tray'));
-    const units = [...new Set([...UNITS, m.hc.unit.fallback, m.hc.unit.value])];
-    return pick({ key: at === 'row' ? `row|${m.id}|unit` : `unit|${m.id}`, value: m.hc.unit.value, mine: m.hc.unit.mine != null, label: at === 'row' ? `${full(m)}, sold by` : 'Sold by', options: units.map(u => [u, say(u)]), save: u => setUnit(m, u) });
+    const left = root.LRFThings.unitsLeft(m), units = [...new Set([...UNITS, m.hc.unit.fallback, m.hc.unit.value])].filter(u => u === m.hc.unit.value || left.includes(u));
+    const also = at === 'sold' ? [] : [{ group: 'Also sell it by', options: left.map(u => [`+${u}`, u]) }];
+    return pick({ key: at === 'sheet' ? `unit|${m.id}` : `${at}|${m.id}|unit`, value: m.hc.unit.value, mine: m.hc.unit.mine != null, label: at === 'row' ? `${full(m)}, sold by` : 'Sold by', options: [...units.map(u => [u, say(u)]), ...also],
+      save: u => (u.startsWith('+') ? root.LRFThings.sellAlso(m, u.slice(1), at === 'row' ? 'row' : 'sold') : setUnit(m, u)) });
   }
   const toTrays = () => root.LRFTraysView.open('live');
   const traysPriced = m => !!(m.hc.micro && m.hc.trayPrice && m.hc.trayPrice.prices.length && m.hc.trayPrice.allOwn);
   const trayPrice = m => { const L = m.hc.trayPrice.prices; return L.length === 1 ? price(L[0]) : `${price(L[0])} to ${price(L[L.length - 1])}`; };
   const perWord = (m, p) => (p.sellable ? '% sellable' : `${unitWord(m.hc.unit.value, p.cell.value) || 'each'} ${m.hc.basis === 'ft' ? 'a foot' : p.env === 'tower' ? 'a site' : 'a plant'}${m.hc.weekly ? ' weekly' : ''}`);
   const daysSaid = p => (p.lo === p.hi ? String(p.lo) : `${p.lo}–${p.hi}`);
+
+  /** The other units a crop is sold by that the list has a line for. One sold by a unit that is listed already is on its sheet alone. */
+  const listed = m => m.lines.slice(1).filter((line, i, L) => line.unit !== m.hc.unit.value && L.findIndex(x => x.unit === line.unit) === i);
+  /** A cell of the list for a crop sold by more than one unit: a line to each. Where the list has no room for units, each price says its own. */
+  function stacked(m, first, of, units) {
+    const more = listed(m);
+    if (!more.length) return first;
+    const one = (el, unit) => h('div.cd-of', units ? null : h('span.cd-ofu', unit), el);
+    return [one(first, m.hc.unit.value), ...more.map(line => one(of(line), line.unit))];
+  }
+  const prices = m => stacked(m, priceBox(m, 'row'), line => root.LRFThings.priceBox(m, line, 'row', box));
 
   function row(m, typed) {
     const p = m.main, found = foundVariety(m), on = ui.cur === m.id, flag = loud(m)[0], soil = !m.hc.micro && p.env !== 'tower';
@@ -285,18 +303,18 @@
         cell('.c-harv', m.hc.micro || m.cover ? NA() : p.season ? endBox(m, p, 'row') : harvestBox(m, p, 'row')),
         cell('.c-space', soil ? [spaceBox(m, 'inRow', 'row'), h('i', '×'), spaceBox(m, 'rowSp', 'row')] : NA()),
         cell('.c-yield', m.hc.micro || m.cover ? NA() : [yieldBox(m, p, 'row'), h('small', perWord(m, p))]),
-        cell('.c-price', m.cover ? NA() : priceBox(m, 'row')));
+        cell('.c-price', m.cover ? NA() : prices(m)));
     } else if (m.cover) {
       kids.push(cell('.c-price', ''));
     } else if (PHONE.matches || traysPriced(m)) {
       // read only: on a phone a press on the line opens the crop, and a live tray's prices are the tray plan's
-      const said = traysPriced(m) ? trayPrice(m).replace(' to ', '–') : m.hc.price.value ? price(m.hc.price.value) : '–';
-      kids.push(cell('.c-price', h(`span${m.hc.price.mine != null ? '.mine' : ''}`, said)));
+      const said = traysPriced(m) ? trayPrice(m).replace(' to ', '–') : m.hc.price.value ? price(m.hc.price.value) : '–', first = h(`span${m.hc.price.mine != null ? '.mine' : ''}`, said);
+      kids.push(cell('.c-price', stacked(m, first, line => h('span.mine', line.price == null ? '–' : price(line.price)))));
     } else {
-      kids.push(cell('.c-price', priceBox(m, 'row')));
+      kids.push(cell('.c-price', prices(m)));
     }
-    kids.push(cell('.c-unit', m.cover ? NA() : unitBox(m, 'row')), h('div.c-tick', { role: 'cell' }, tick(m)), cell('.c-rev', m.worth ? money(m.worth) : NA()));
-    return h(`div.cd-r${on ? '.on' : ''}`, { role: 'row', dataset: { crop: m.id }, onclick: e => { if (!e.target.closest('input, select, button')) open(m.id); } }, kids);
+    kids.push(cell('.c-unit', m.cover ? NA() : stacked(m, unitBox(m, 'row'), line => root.LRFThings.unitBox(m, line, 'row', pick), true)), h('div.c-tick', { role: 'cell' }, tick(m)), cell('.c-rev', m.worth ? money(m.worth) : NA()));
+    return h(`div.cd-r${on ? '.on' : ''}${listed(m).length ? '.many' : ''}`, { role: 'row', dataset: { crop: m.id }, onclick: e => { if (!e.target.closest('input, select, button')) open(m.id); } }, kids);
   }
   const spaceBox = (m, key, at) => box({ key: `${at}|${m.id}|${key}`, value: +m.c[key] > 0 ? +m.c[key] : 12, mine: recordMine(m, key), min: 0.01, max: 2400, label: `${full(m)}, inches ${key === 'inRow' ? 'in the row' : 'between rows'}`, save: n => setSpacing(m, { [key]: n }, `${key === 'inRow' ? 'spacing in the row' : 'spacing between rows'} ${n == null ? 'back to the default' : `${fromTo(fig(m.c[key]), fig(n))} in`}`) });
 
@@ -455,14 +473,19 @@
 
   function issue(m, i) {
     const acts = [];
+    let say = i.say;
     const op = (bold, text, run, hook) => acts.push(h('button.cd-op', { type: 'button', dataset: { hook: hook || 'cd-mend' }, onclick: run }, bold ? h('b', bold) : null, text));
     if (i.kind === 'end') {
       const p = m.places.find(x => x.env === i.env);
       for (const [date, name] of endDays(m.year, i.env).slice(0, 2)) op(day(date), name, () => act(() => setEnd(m, p, E.d2s(date).slice(5))), 'cd-end-day');
       op('', 'Another day', () => { const el = document.querySelector(`#cdSheet [data-key="strip|${CSS.escape(m.id)}|${i.env}|end"]`); if (el) el.focus(); });
     } else if (i.kind === 'from') op('', `Count from ${FROM[i.hint.from]}`, () => act(() => App.setStarts([startChange(m.id, i.hint)], words(m, null, `days counted from ${FROM[i.hint.from]}`))), 'cd-guide');
-    else if (i.kind === 'raise') op('', `Use ${i.days} days`, () => act(() => setRecord(m, { gh: i.days / 7, startDays: i.days }, `nursery ${i.days} days`)));
-    return h(`p${QUIET.has(i.kind) ? '.quiet' : ''}`, { dataset: { issue: i.kind } }, h('span', i.say), acts.length ? h('span.cd-opts', acts) : null);
+    else if (i.kind === 'product' && i.t) {
+      const [asks, answers] = root.LRFThings.question(m, i);
+      say = `${i.say} ${asks}`.trim();
+      for (const [bold, text, run] of answers) op(bold, text, run);
+    } else if (i.kind === 'raise') op('', `Use ${i.days} days`, () => act(() => setRecord(m, { gh: i.days / 7, startDays: i.days }, `nursery ${i.days} days`)));
+    return h(`p${QUIET.has(i.kind) ? '.quiet' : ''}`, { dataset: { issue: i.kind } }, h('span', say), acts.length ? h('span.cd-opts', acts) : null);
   }
 
   // ── nursery ──
@@ -774,10 +797,11 @@
   const ways = step => h('div.cd-ways', h('button.cd-back', { type: 'button', onclick: close }, icon(BACK), 'All crops'), step ? [[-1, 'M4 10l4-4 4 4', 'Crop before'], [1, 'M4 6l4 4 4-4', 'Next crop']].map(([by, d, name]) => h('button.icon-btn', { type: 'button', 'aria-label': name, onclick: () => stepCrop(by) }, icon(d))) : null);
   function priceBlock(m) {
     if (m.cover) return null;
+    const many = m.lines.length;
     const amount = `${traysPriced(m) ? trayPrice(m) : price(m.hc.price.value)} ${m.hc.micro ? 'a tray' : aUnit(m.hc.unit.value)}`, next = crops().open.find(x => x.id !== m.id);
-    const unit = unitBox(m, 'sheet');
-    return h('div.cd-ask', h('span.cd-sum', priceBox(m, 'sheet'), unit),
-      m.toConfirm ? h('button.btn.primary', { type: 'button', 'aria-label': `Confirm ${amount} for ${m.year}`, dataset: { hook: 'cd-confirm', key: 'confirm' }, onclick: () => act(() => confirmPrice(m, true)) }, 'Confirm price')
+    const confirm = many === 2 ? 'Confirm both prices' : many ? 'Confirm the prices' : 'Confirm price';
+    return h('div.cd-ask', many ? null : h('span.cd-sum', priceBox(m, 'sheet'), unitBox(m, 'sheet')),
+      m.toConfirm ? h('button.btn.primary', { type: 'button', 'aria-label': `Confirm ${amount} for ${m.year}`, dataset: { hook: 'cd-confirm', key: 'confirm' }, onclick: () => act(() => confirmPrice(m, true)) }, confirm)
         : m.confirmed ? h('span.cd-done', tick(m), next ? h('button.btn', { type: 'button', title: full(next), dataset: { hook: 'cd-next', key: 'confirm' }, onclick: () => open(next.id) }, 'Next to confirm') : 'Confirmed') : null);
   }
   const lum = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -799,8 +823,8 @@
       h('div.cd-tt', from ? h('button.cd-from', { type: 'button', dataset: { hook: 'cd-back-card' }, onclick: goBack }, icon(BACK), from.label) : null,
         h('h2', m.name[0], m.name[1] ? h('span', ` ${m.name[1]}`) : null, h('button.cd-rename', { type: 'button', title: 'Its name and family', 'aria-label': `Rename ${m.c.name}`, dataset: { hook: 'cd-rename' }, onclick: () => rename(m) }, icon('M10.5 3.5l2 2L6 12l-2.5.5L4 10z'))),
         h('p.cd-figs', m.n ? [m.cover ? null : h('button', { type: 'button', title: 'Open the Forecast', onclick: () => App.setView('harvest') }, h('b', money(m.worth)), ' projected revenue'), h('button', { type: 'button', title: 'Open the Timeline', onclick: () => App.setView('timeline') }, h('b', num(m.n)), ` planting${m.n === 1 ? '' : 's'}, ${day(m.from)} to ${day(m.to)}`)] : h('span', `Not in the ${m.year} plan`))), priceBlock(m)),
-    h('div.cd-in', h('section.cd-places', h('div.cd-pl.cd-ph', { 'aria-hidden': 'true' }, h('span'), h('span', 'Days'), m.hc.micro || m.cover ? null : [h('span', 'Yield'), h('span', 'Revenue')]), m.places.map(p => lineOf(m, p, longest)), foot(m)),
-      m.issues.length ? h('div.cd-issues', m.issues.map(i => issue(m, i))) : null,
+    h('div.cd-in', root.LRFThings.table(m, { ...kit, firstPrice: m.lines.length ? priceBox(m, 'sold') : null, firstUnit: m.lines.length ? unitBox(m, 'sold') : null }), h('section.cd-places', h('div.cd-pl.cd-ph', { 'aria-hidden': 'true' }, h('span'), h('span', 'Days'), m.hc.micro || m.cover ? null : [h('span', 'Yield'), h('span', 'Revenue')]), m.places.map(p => lineOf(m, p, longest)), foot(m)),
+      m.issues.some(i => !i.t) ? h('div.cd-issues', m.issues.filter(i => !i.t).map(i => issue(m, i))) : null,
       h(`div.cd-cols${m.hc.micro ? '.two' : ''}`, nursery(m), bed(m), harvest(m), seasonGroup(m), varieties(m))), bar()];
   }
   function drawSheet() {
@@ -1015,5 +1039,5 @@
     document.addEventListener('pointercancel', let_, true);
   }
 
-  root.LRFCropView = { init, open, check, ask, add: adder, loose, crops, focusNext: key => { ui.focus = key; schedule(); }, state: ui };
+  root.LRFCropView = { init, act, open, check, ask, add: adder, loose, crops, focusNext: key => { ui.focus = key; schedule(); }, state: ui };
 })(window);
