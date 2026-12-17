@@ -27,7 +27,7 @@ const core = raw.format ? IO.unpack(raw) : IO.split(raw).core;
 
 /** The app's own calls over a plan of the test's: the steps are the ones a press makes. */
 function farm(plan) {
-  const state = { plan, engine: E.create(plan, Lib) };
+  const state = { plan, engine: E.create(plan, Lib), undo: [] };
   const withOps = (p, ops) => {
     const next = { ...p };
     for (const op of ops) {
@@ -39,6 +39,7 @@ function farm(plan) {
     return next;
   };
   const take = ops => {
+    state.undo.push({ ops });
     state.plan = withOps(state.plan, ops);
     state.engine = E.create(state.plan, Lib);
     return true;
@@ -108,12 +109,23 @@ for (const p of core.plantings) {
 }
 const his = sweep(typed, 'weekly', 'spread');
 check('with yields typed for crops and varieties, the season holds in each place', !his.moved.length, his.moved);
-const near = (a, b) => JSON.stringify(a, (k, v) => (typeof v === 'number' ? +v.toFixed(5) : v)) === JSON.stringify(b, (k, v) => (typeof v === 'number' ? +v.toFixed(5) : v));
+check('and turned back they read as he typed them', !his.left.length, his.left);
+// a yield typed that is the same as the default: his before the switch, and his after it
 {
-  const f = farm(clone(typed));
-  for (const id of planted) f.press(id, 'weekly');
-  for (const id of planted) f.press(id, 'spread');
-  check('and turned back they read as he typed them', near(sorted(f.state.plan.assumptions), sorted(typed.assumptions)), null);
+  const id = planted.find(x => eng0.harvestFor(x).cells.field.value > 0 && !eng0.harvestFor(x).season && core.plantings.some(p => p.cropId === x && p.yield == null && eng0.envOf(eng0.bedOf(p.bedId)) === 'field'));
+  const other = toSeasonEnd[0];
+  const figure = E.create(bare, Lib).harvestFor(id).cells.field.value;
+  const f = farm({ ...clone(bare), assumptions: { v: 1, crops: { [id]: { field: { yield: figure } } }, varieties: {} } });
+  const stood = list(f.state.plan);
+  f.press(id, 'weekly');
+  f.press(other, 'weekly');
+  f.press(other, 'spread');
+  f.press(id, 'spread');
+  check('a yield he typed that equals the default is still his after there and back', list(f.state.plan) === stood, [id, figure, f.state.plan.assumptions]);
+  f.press(id, 'weekly');
+  f.take([{ kind: 'assume', after: { ...clone(f.state.plan.assumptions), crops: { [id]: { field: { yield: 2 } } } } }]);
+  f.press(id, 'spread');
+  check('and a week’s yield typed in between is kept, not put back', f.state.engine.harvestFor(id).cells.field.value > figure * 1.01, f.state.plan.assumptions);
 }
 
 // the example on the issue: 5 lb a plant, picked for as long as each place is
