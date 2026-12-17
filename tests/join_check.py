@@ -46,11 +46,12 @@ url = ORIGIN + '/index.html'
 sock = socket.socket(); sock.bind(('127.0.0.1', 0)); PORT = sock.getsockname()[1]; sock.close()
 SYNC = 'http://127.0.0.1:%d' % PORT
 service = subprocess.Popen(['node', os.path.join(repo, 'tools', 'sync_dev_server.mjs'), str(PORT), KEY], env={**os.environ, 'LRF_SYNC_DEV': '1'}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-for _ in range(60):
+for _ in range(300):
     try:
-        urllib.request.urlopen(urllib.request.Request(SYNC + '/__dev', method='POST', data=b'{}'), timeout=20).read(); break
+        urllib.request.urlopen(urllib.request.Request(SYNC + '/__dev', method='POST', data=b'{}'), timeout=20).read()
+        break
     except Exception:
-        time.sleep(0.25)
+        time.sleep(0.05)
 
 # a dialog or a strip that runs off the page, or a button whose words do not fit
 FIT = """(() => { const out = []; for (const d of document.querySelectorAll('dialog[open]')) { const r = d.getBoundingClientRect(); if (r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) out.push(['dialog off screen', Math.round(r.right), Math.round(r.bottom)]); for (const el of d.querySelectorAll('button')) { const e = el.getBoundingClientRect(); if (e.width && (e.right > r.right + 0.5 || el.scrollWidth > el.clientWidth + 1)) out.push(['button', el.id || el.textContent, Math.round(e.right), Math.round(r.right)]); } }
@@ -96,19 +97,40 @@ with sync_playwright() as pw:
         if sample:
             page.route('**/data/**', lambda r: r.abort())
         return page
+    def settle(page, frames=2):
+        page.evaluate(
+            "(n) => new Promise(res => { const step = k => k <= 0 ? res() : requestAnimationFrame(() => step(k - 1)); step(n); })",
+            frames,
+        )
+    def wait_until(page, expr, arg=None, timeout=10000):
+        try:
+            page.wait_for_function(expr, arg=arg, timeout=timeout)
+            return True
+        except Exception:
+            return False
     def ready(page):
         page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=40000)
         page.evaluate("LRFSync.timing.push = 250; LRFSync.timing.idle = 300")
-        page.wait_for_timeout(600)
+        wait_until(
+            page,
+            "(() => { const s = LRFApp.state; return !!s.unreadable || !!s.plan.seedInventory || s.inventoryRead === 'ready' || s.inventoryRead === 'failed'; })()",
+            timeout=15000,
+        )
+        wait_until(
+            page,
+            "(() => { const s = LRFApp.state; return !!s.unreadable || !(s.plan.lrfNext && s.plan.lrfNext.source === 'bundled' && s.bundled && s.bundled.thumbs) || (window.LRFThumbs && LRFThumbs.count() > 0); })()",
+            timeout=15000,
+        )
+        settle(page)
     def settled(page, status=None, timeout=40000):
         # "in step" is asked for with nothing unsent: the plan open here is the very one this browser noted as the cloud's
         page.wait_for_function("(want) => { const c = LRFApp.syncInfo(); return !c.busy && !['checking', 'sending', 'receiving'].includes(c.status) && (!want || c.status === want) && (want !== 'in-step' || LRFApp.contentKey() === (JSON.parse(localStorage.getItem('lrf-next:sync') || '{}').key)); }", arg=status, timeout=timeout)
-        page.wait_for_timeout(250)
+        settle(page)
         return page.evaluate("LRFApp.syncInfo()")
     def look(page, status='in-step'):
         """A look at the cloud, and whatever follows from it, until the page is in the state asked for."""
-        page.wait_for_timeout(1700)   # a pause: nothing is taken in within a moment of a press or a change
-        page.evaluate("void LRFApp.sync().run('poll')")
+        page.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+        page.evaluate("() => LRFApp.sync().run('poll')")
         return settled(page, status)
     def answer(page, yes=True):
         try:
@@ -126,13 +148,16 @@ with sync_playwright() as pw:
     try:
         A.goto(url); ready(A)
         if PLAN_FILE:
-            A.set_input_files('#importFile', PLAN_FILE); A.wait_for_function("!LRFApp.isSample()", timeout=60000)
-            A.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=180000); A.wait_for_timeout(1500)
+            A.set_input_files('#importFile', PLAN_FILE)
+            A.wait_for_function("!LRFApp.isSample()", timeout=60000)
+            A.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=180000)
+            settle(A)
         # Seed on hand is the plan's own from the first change made to it, so that both devices count from the same lots: a lot is
         # added here for a sowing that has none (the built site's plan comes with no seed on hand at all).
         A.evaluate("""(() => { const A = LRFApp, SL = LRFSeedLib; for (const p of A.state.plan.plantings) { if (p.liveTray || p.done) continue; const s = A.sowingOf(p);
           if (!s || s.kind !== 'sow' || s.stockUnit !== 'seeds' || !(s.estimate > 0) || SL.lotsFor(A.inventoryNow(), s.key).length) continue;
-          return A.editStock('Add', (inv, ctx) => SL.addLot(inv, { key: s.key, unit: 'seeds', quantity: Math.ceil(s.estimate * 3), status: 'usable' }, ctx)); } return null; })()"""); A.wait_for_timeout(300)
+          return A.editStock('Add', (inv, ctx) => SL.addLot(inv, { key: s.key, unit: 'seeds', quantity: Math.ceil(s.estimate * 3), status: 'usable' }, ctx)); } return null; })()""")
+        settle(A)
         A.evaluate("([u, k]) => LRFApp.sync().connect(u, k, 'Work laptop')", [SYNC, KEY]); settled(A, 'in-step')
         B.goto(url); ready(B)
         B.evaluate("([u, k]) => LRFApp.sync().connect(u, k, 'Phone')", [SYNC, KEY]); settled(B, 'in-step')
@@ -145,7 +170,9 @@ with sync_playwright() as pw:
 
         # ── 1. the switch ──
         where = 'the switch'
-        A.evaluate("LRFBackupUI.openSync()"); A.wait_for_timeout(300)
+        A.evaluate("LRFBackupUI.openSync()")
+        wait_until(A, "!!document.querySelector('#syncDlg[open]')")
+        settle(A)
         row = A.evaluate("({ there: !!document.getElementById('syncJoin'), on: document.getElementById('syncJoinOn').getAttribute('aria-pressed'), off: document.getElementById('syncJoinOff').getAttribute('aria-pressed'), words: document.getElementById('syncJoin').closest('.bk-row').innerText, info: LRFApp.syncInfo().join })")
         check('Cloud sync has one line, "When two devices have both changed the plan", and it starts on "Ask me which plan to keep"', row['there'] and row['on'] == 'false' and row['off'] == 'true' and row['info'] is False and 'When two devices have both changed the plan' in row['words'] and 'Keep both, record by record' in row['words'], row)
         # a choice of one of two is one switch: its sides lie in a track, the chosen one raised in white (DESIGN.md, "One switch")
@@ -157,23 +184,46 @@ with sync_playwright() as pw:
         check('the choice is one switch: its two sides in one track, side by side, the chosen one raised in white', seg['ways'] == ['syncJoinOn', 'syncJoinOff'] and seg['track'] and seg['one'] and seg['raised'] == ['true'], seg)
         check('the Cloud sync window fits at 1480 with the line in it', A.evaluate(FIT) == [], A.evaluate(FIT))
         A.screenshot(path=os.path.join(shots, 'switch-off.png'))
-        A.click('#syncJoinOn'); said = answer(A, yes=False); A.wait_for_timeout(300)
+        A.click('#syncJoinOn')
+        said = answer(A, yes=False)
+        settle(A)
         check('turning it on asks first, in words that say what it does, and Cancel leaves it off', bool(said) and 'record by record' in said and 'snapshot' in said and A.evaluate("LRFApp.syncInfo().join") is False, said)
         A.evaluate("(() => { window.__export = LRFApp.exportBackup; LRFApp.exportBackup = async () => false; })()")
-        A.click('#syncJoinOn'); answer(A, yes=True); A.wait_for_timeout(2500)
+        A.click('#syncJoinOn')
+        answer(A, yes=True)
+        wait_until(
+            A,
+            "document.getElementById('toast').textContent.includes('nothing was turned on') || LRFApp.syncInfo().join === true",
+            timeout=15000,
+        )
+        settle(A)
         nofile = A.evaluate("({ join: LRFApp.syncInfo().join, on: document.getElementById('syncJoinOn').getAttribute('aria-pressed'), toast: document.getElementById('toast').textContent })")
         check('when the backup file cannot be saved, nothing is turned on, and the page says so', nofile['join'] is False and nofile['on'] == 'false' and 'nothing was turned on' in nofile['toast'], nofile)
         A.evaluate("(() => { LRFApp.exportBackup = window.__export; })()")
         files = []
         A.on('download', lambda d: files.append(d.suggested_filename))
-        A.click('#syncJoinOn'); answer(A, yes=True)
-        A.wait_for_function("LRFApp.syncInfo().join === true", timeout=60000); A.wait_for_timeout(1500)
+        A.click('#syncJoinOn')
+        answer(A, yes=True)
+        A.wait_for_function("LRFApp.syncInfo().join === true", timeout=60000)
+        wait_until(
+            A,
+            "document.getElementById('syncJoinOn') && document.getElementById('syncJoinOn').getAttribute('aria-pressed') === 'true' && document.getElementById('syncHow') && document.getElementById('syncHow').textContent.includes('joined record by record')",
+            timeout=10000,
+        )
+        # download event fires asynchronously from exportBackup(); wait briefly so a missing download still fails the check below
+        t0 = time.monotonic()
+        while not files and time.monotonic() - t0 < 2.0:
+            A.wait_for_timeout(50)
+        settle(A)
         named = [s for s in snaps(A) if s['name'].startswith('Before joining plans from two devices') and not s['auto']]
         on = A.evaluate("({ on: document.getElementById('syncJoinOn').getAttribute('aria-pressed'), kept: JSON.parse(localStorage.getItem('lrf-next:sync')).join, how: document.getElementById('syncHow').textContent })")
         check('turned on: a named snapshot is taken and a backup file downloaded first, and the switch is kept in this browser', len(named) >= 1 and len(files) == 1 and bool(files[0]) and on['on'] == 'true' and on['kept'] is True and 'joined record by record' in on['how'], [named, files, on])
         A.screenshot(path=os.path.join(shots, 'switch-on.png'))
-        A.click('#syncDone'); A.wait_for_timeout(200)
-        B.evaluate("void LRFApp.sync().setJoin(true)"); settled(B, 'in-step')
+        A.click('#syncDone')
+        wait_until(A, "!document.querySelector('#syncDlg')")
+        settle(A)
+        B.evaluate("() => LRFApp.sync().setJoin(true)")
+        settled(B, 'in-step')
 
         # ── 2. a sowing recorded on one device, a planting changed on the other: both kept on both ──
         where = 'both kept'
@@ -205,8 +255,12 @@ with sync_playwright() as pw:
         # ── 3. not while a window is open ──
         where = 'idle'
         A.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'second laptop note' }, 'A note')", X1); settled(A, 'in-step')
-        B.evaluate("LRFBackupUI.openSnaps()"); B.wait_for_timeout(300)
-        B.evaluate("void LRFApp.sync().run('poll')"); B.wait_for_timeout(2500)
+        B.evaluate("LRFBackupUI.openSnaps()")
+        wait_until(B, "!!document.querySelector('#snapDlg[open]')")
+        settle(B)
+        B.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+        B.evaluate("() => LRFApp.sync().run('poll')")
+        B.wait_for_timeout(2000)   # proves nothing is taken in while a window stays open, past the 1500 ms touch pause and idle retries
         held = B.evaluate("({ status: LRFApp.syncInfo().status, save: document.getElementById('saveState').textContent })")
         check('with a window open on the page nothing is taken in: the indicator says changes are waiting', held['status'] == 'joining' and B.evaluate(P, X1)['note'] == 'moved on the laptop' and 'Taking in' in held['save'], held)
         B.click('#snapDone'); settled(B, 'in-step', 20000)
@@ -221,15 +275,20 @@ with sync_playwright() as pw:
         check('both changed one note: the other device\'s stands here, and a strip says something was changed on both devices', strip['note'] == 'the laptop says this' and strip['shown'] and 'Work laptop' in strip['text'] and 'changed on both devices' in strip['text'] and strip['rows'] == 1, strip)
         check('the strip fits', B.evaluate(FIT) == [], B.evaluate(FIT))
         B.screenshot(path=os.path.join(shots, 'strip.png'))
-        B.click('#stripDiffered'); B.wait_for_timeout(300)
+        B.click('#stripDiffered')
+        wait_until(B, "!!document.querySelector('#joinDlg[open]')")
+        settle(B)
         dlg = B.evaluate("({ open: !!document.querySelector('#joinDlg[open]'), rows: [...document.querySelectorAll('[data-hook=\"join-row\"]')].map(r => r.innerText), use: document.querySelectorAll('[data-hook=\"join-use\"]').length })")
         check('"See what differed" lists it: what it is, what it is now, what this device had, with "Use mine"', dlg['open'] and len(dlg['rows']) == 1 and 'the laptop says this' in dlg['rows'][0] and 'the phone says that' in dlg['rows'][0] and dlg['use'] == 1, dlg)
         check('the window fits', B.evaluate(FIT) == [], B.evaluate(FIT))
         B.screenshot(path=os.path.join(shots, 'differed.png'))
-        B.click('[data-hook="join-use"]'); B.wait_for_timeout(400)
+        B.click('[data-hook="join-use"]')
+        settle(B)
         used = B.evaluate("({ note: LRFApp.state.plan.plantings.find(p => p.id === '%s').note, use: document.querySelectorAll('[data-hook=\"join-use\"]').length, row: document.querySelector('[data-hook=\"join-row\"]').innerText, undo: LRFApp.state.undo[LRFApp.state.undo.length - 1].label })" % X3)
         check('"Use mine" puts this device\'s value back as a change of its own, and the row says so', used['note'] == 'the phone says that' and used['use'] == 0 and 'Yours is back' in used['row'] and 'Used this device' in used['undo'], used)
-        B.click('#joinDone'); B.wait_for_timeout(300)
+        B.click('#joinDone')
+        wait_until(B, "!document.querySelector('#joinDlg')")
+        settle(B)
         check('Done closes it and the strip goes', B.evaluate("!document.querySelector('#joinDlg') && document.getElementById('syncStrip').hidden && LRFApp.joined() === null"))
         settled(B, 'in-step'); look(A)
         check('and that value reaches the other device as an ordinary change', A.evaluate(P, X3)['note'] == 'the phone says that' and A.evaluate("document.getElementById('syncStrip').hidden"))
@@ -241,7 +300,8 @@ with sync_playwright() as pw:
         A.evaluate("(id) => LRFApp.updatePlanting(id, { price: 7.25 }, 'A price')", X4); settled(A, 'in-step')
         look(B)
         got = B.evaluate(P, X4)
-        B.evaluate("LRFApp.undo()"); B.wait_for_timeout(300)
+        B.evaluate("LRFApp.undo()")
+        settle(B)
         undone = { 'p': B.evaluate(P, X4), 'toast': toast(B), 'redo': B.evaluate("LRFApp.state.redo.length") }
         check('a step undone after another device changed the same planting takes out only what the step changed: the note goes, the price stays', got['note'] == 'a note to undo' and got['price'] == 7.25 and undone['p']['note'] == '' and undone['p']['price'] == 7.25 and undone['redo'] == 0, [got, undone])
         settled(B, 'in-step'); look(A)
@@ -280,11 +340,15 @@ with sync_playwright() as pw:
         told = B.evaluate("({ shown: !document.getElementById('syncStrip').hidden, rows: (LRFApp.joined() || { rows: [] }).rows.map(r => [r.where, r.note || '']) })")
         check('and the page says both: the one counted once, and the two kept with each amount to the tenth, as rows of "See what differed" with nothing to press', told['shown'] and len(told['rows']) == 2 and all(w.startswith('harvest, ') for w, n in told['rows'])
               and sum('counted once' in n for w, n in told['rows']) == 1 and sum('both are kept' in n and 'here 6.4 marketable, 0 culls' in n and 'there 6.2 marketable, 0 culls' in n for w, n in told['rows']) == 1, told)
-        B.click('#stripDiffered'); B.wait_for_timeout(300)
+        B.click('#stripDiffered')
+        wait_until(B, "!!document.querySelector('#joinDlg[open]')")
+        settle(B)
         dlg = B.evaluate("({ open: !!document.querySelector('#joinDlg[open]'), rows: document.querySelectorAll('[data-hook=\"join-row\"]').length, use: document.querySelectorAll('[data-hook=\"join-use\"]').length })")
         check('the window lists the two rows and fits', dlg == {'open': True, 'rows': 2, 'use': 0} and B.evaluate(FIT) == [], [dlg, B.evaluate(FIT)])
         B.screenshot(path=os.path.join(shots, 'picked-twice.png'))
-        B.click('#joinDone'); B.wait_for_timeout(300)
+        B.click('#joinDone')
+        wait_until(B, "!document.querySelector('#joinDlg')")
+        settle(B)
         settled(B, 'in-step'); look(A)
         check('the other device holds the same pickings, once each, and the same plan', bool(subj) and A.evaluate(PICKS, subj) == pb and A.evaluate("LRFApp.contentKey()") == B.evaluate("LRFApp.contentKey()") and A.evaluate("document.getElementById('syncStrip').hidden"), A.evaluate(PICKS, subj) if subj else None)
 
@@ -313,11 +377,19 @@ with sync_playwright() as pw:
         # the first device loses it again; on the other the joined plan cannot be saved: the record must still be there
         A.evaluate("(id) => { delete LRFApp.state.attic.rest.checkLog; LRFApp.updatePlanting(id, { note: 'and without it again' }, 'A note'); }", X1); settled(A, 'in-step')
         B.evaluate("(() => { sessionStorage.setItem('check-full', '1'); })()")
-        B.wait_for_timeout(1700); B.evaluate("void LRFApp.sync().run('poll')")
+        B.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+        B.evaluate("() => LRFApp.sync().run('poll')")
         B.wait_for_function("(() => { const c = LRFApp.syncInfo(); return !c.busy && (c.status === 'error' || c.status === 'in-step'); })()", timeout=40000)
         full = B.evaluate("LRFApp.syncInfo()")
         note_then = B.evaluate(P, X1)['note']
-        B.reload(); ready(B); B.wait_for_timeout(3000)   # opened again, its storage still full: what is kept in the browser is read afresh
+        B.reload()
+        ready(B)
+        wait_until(
+            B,
+            "(() => { const c = LRFApp.syncInfo(); return !c.busy && !['off', 'checking', 'sending', 'receiving', 'joining'].includes(c.status); })()",
+            timeout=15000,
+        )
+        B.wait_for_timeout(1000)   # proves reloading with storage still full takes nothing in and keeps the records beside the plan
         kept_beside = B.evaluate(BESIDE); note_again = B.evaluate(P, X1)['note']
         check('a joined plan that cannot be saved here is not taken in, and the records kept beside the plan are as they were: nothing of them is lost with it', full['status'] == 'error' and note_then == 'with a record beside the plan' and note_again == 'with a record beside the plan' and kept_beside is True, [full['status'], full['error'], note_then, note_again, kept_beside])
         B.evaluate("(() => { sessionStorage.removeItem('check-full'); })()")
@@ -346,11 +418,30 @@ with sync_playwright() as pw:
         def interrupted(at, edit=None):
             """The join is made again with one interruption armed; the page is then held busy and opened again: what the browser kept is read afresh."""
             B.evaluate("([at, id, note]) => { const S = sessionStorage; S.removeItem('check-noread'); S.removeItem('check-hit'); S.removeItem('check-busy'); S.setItem('check-at', at); if (id) { S.setItem('check-edit', id); S.setItem('check-edit-note', note); } }", [at, X2 if edit else None, edit])
-            B.reload(); ready(B)
+            B.reload()
+            ready(B)
             B.wait_for_function("sessionStorage.getItem('check-hit') !== null", timeout=40000)
             hit = B.evaluate("sessionStorage.getItem('check-hit')")
-            B.wait_for_timeout(2500)   # the plan open here is written back, and the records put back
-            B.reload(); ready(B); B.wait_for_timeout(2500)   # still busy: nothing is joined, and what is seen is what was kept
+            wait_until(
+                B,
+                "(() => { const c = LRFApp.syncInfo(); return !c.busy && c.status === 'joining'; })()",
+                timeout=15000,
+            )
+            want_edit = edit or 'phone, unread'
+            wait_until(
+                B,
+                "([x1, x2, n2]) => { const t = localStorage.getItem('lrf-next:plan'); if (!t) return false; const ps = JSON.parse(t).plantings, p1 = ps.find(p => p.id === x1), p2 = ps.find(p => p.id === x2); return !!p1 && p1.note === 'beside it once more' && !!p2 && p2.note === n2; }",
+                [X1, X2, want_edit],
+                timeout=3000,
+            )
+            B.reload()
+            ready(B)
+            wait_until(
+                B,
+                "(() => { const c = LRFApp.syncInfo(); return !c.busy && c.status === 'joining'; })()",
+                timeout=15000,
+            )
+            B.wait_for_timeout(1200)   # proves nothing is joined while the busy dialog stays open after reload (past timing.idle = 300 ms)
             return [hit, B.evaluate(P, X1)['note'], B.evaluate(P, X2)['note'], B.evaluate(BESIDE), B.evaluate("LRFApp.syncInfo().status")]
         got = interrupted('save')
         check('the page turned busy just as the joined plan was saved: nothing is taken in, the plan here is the one kept, and the records beside it are as they were', got[:4] == ['save', 'beside it once more', 'phone, unread', True] and got[4] != 'in-step', got)
@@ -393,15 +484,22 @@ with sync_playwright() as pw:
         wk = A.evaluate("(d) => LRFTrays.add(LRFTrays.monday(d), 7)", t0['through']) if t0 else None
         for D in (A, B): D.evaluate("LRFSync.timing.push = 600000")
         # each device sets the plan's last week a week later through the page's own save, before it has seen the other's; the second notes one of its new batches
-        WIDEN = "(d) => LRFApp.saveTrays('Last week', { ...LRFApp.state.plan.liveTrayPlans[0], through: d })"
+        WIDEN = "async (d) => await LRFApp.saveTrays('Last week', { ...LRFApp.state.plan.liveTrayPlans[0], through: d })"
         if t0:
-            A.evaluate(WIDEN, later); A.wait_for_timeout(600); B.evaluate(WIDEN, later); B.wait_for_timeout(600)
+            A.evaluate(WIDEN, later)
+            settle(A)
+            B.evaluate(WIDEN, later)
+            settle(B)
         mine_b = B.evaluate(WEEK, wk) if t0 else []
         if len(mine_b) > 1:
             B.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'checked on the bench' }, 'A note')", mine_b[0]['id'])
             B.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'picked early' }, 'A note')", mine_b[1]['id'])
-        A.evaluate("void LRFApp.sync().run('change')"); settled(A, 'in-step')
-        B.wait_for_timeout(1700); B.evaluate("void LRFApp.sync().run('change')"); settled(B, 'in-step', 60000)
+        A.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+        A.evaluate("() => LRFApp.sync().run('change')")
+        settled(A, 'in-step')
+        B.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+        B.evaluate("() => LRFApp.sync().run('change')")
+        settled(B, 'in-step', 60000)
         look(A)
         wa, wb = A.evaluate(WEEK, wk), B.evaluate(WEEK, wk)
         check('one live-tray demand plan widened alike on both devices before either saw the other: joined, each holds one batch for each crop of the new week, under the ids both made, the note the second wrote on one kept',
@@ -409,9 +507,13 @@ with sync_playwright() as pw:
         # a harvest of the second, among the records kept beside the plan on the first device (as a backup brings them): work recorded there
         if len(mine_b) > 1:
             A.evaluate("(id) => { const a = LRFApp.state.attic || { v: 1, rest: {}, varieties: {} }; LRFApp.state.attic = { ...a, rest: { ...(a.rest || {}), harvests: { ...((a.rest || {}).harvests || {}), [id]: { '2027-12-06': 1 } } } }; }", mine_b[1]['id'])
-        A.evaluate("LRFApp.undo()"); A.wait_for_timeout(800)
+        A.evaluate("LRFApp.undo()")
+        settle(A)
         undone = {'through': (A.evaluate(DEMAND) or {}).get('through'), 'week': A.evaluate(WEEK, wk), 'toast': toast(A)}
-        A.evaluate("LRFSync.timing.push = 250; void LRFApp.sync().run('change')"); settled(A, 'in-step')
+        A.evaluate("LRFSync.timing.push = 250")
+        A.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+        A.evaluate("() => LRFApp.sync().run('change')")
+        settled(A, 'in-step')
         B.evaluate("LRFSync.timing.push = 250"); look(B)
         left = [x['id'] for x in undone['week']]
         check('undo of that widening on the first device, after the join: the week goes from the demand plan and its batches with it, the other device\'s note too; the one with a harvest kept beside the plan stays, and the other device takes that in',
@@ -419,8 +521,11 @@ with sync_playwright() as pw:
         # the Delete key on a batch that follows a demand plan: it stays, and the page says where the demand is changed
         tied = A.evaluate("() => (LRFApp.state.plan.plantings.find(p => p.liveTray && (LRFApp.state.plan.liveTrayPlans || []).some(t => t.id === p.liveTray.planId)) || {}).id")
         steps = A.evaluate("LRFApp.state.undo.length")
-        A.evaluate("(id) => LRFApp.select({ type: 'planting', id })", tied); A.wait_for_timeout(300)
-        A.evaluate("document.activeElement && document.activeElement.blur && document.activeElement.blur()"); A.keyboard.press('Delete'); A.wait_for_timeout(400)
+        A.evaluate("(id) => LRFApp.select({ type: 'planting', id })", tied)
+        settle(A)
+        A.evaluate("document.activeElement && document.activeElement.blur && document.activeElement.blur()")
+        A.keyboard.press('Delete')
+        settle(A)
         kept = {'there': A.evaluate("(id) => LRFApp.state.plan.plantings.some(p => p.id === id)", tied), 'toast': toast(A), 'steps': A.evaluate("LRFApp.state.undo.length")}
         check('the Delete key on a batch that follows a weekly demand plan removes nothing: the batch stays, no step is added, and the page says the demand is changed on Live trays',
               bool(tied) and kept['there'] and kept['steps'] == steps and 'weekly demand' in kept['toast'] and 'Live trays' in kept['toast'], kept)
@@ -432,14 +537,16 @@ with sync_playwright() as pw:
             further = B.evaluate("(d) => LRFTrays.add(d, 7)", later); wk2 = B.evaluate("(d) => LRFTrays.add(LRFTrays.monday(d), 7)", later)
             B.evaluate(WIDEN, further); settled(B, 'in-step'); look(A)
             had = A.evaluate(WEEK, wk)
-            A.evaluate("LRFApp.undo()"); A.wait_for_timeout(800)
+            A.evaluate("LRFApp.undo()")
+            settle(A)
             after_undo = {'through': (A.evaluate(DEMAND) or {}).get('through'), 'week': A.evaluate(WEEK, wk), 'week2': len(A.evaluate(WEEK, wk2)), 'toast': toast(A)}
         check('the other device widened the demand plan a week further; undo of this device\'s own widening leaves the plan as the other device left it, and the week this device added keeps every batch, since the plan still lists it',
               bool(t0) and len(had) > 1 and after_undo['through'] == further and after_undo['week'] == had and after_undo['week2'] > 0, [had, after_undo] if t0 else None)
 
         # ── 6. turned off: the question it always was ──
         where = 'off'
-        B.evaluate("void LRFApp.sync().setJoin(false)"); B.wait_for_timeout(300)
+        B.evaluate("() => LRFApp.sync().setJoin(false)")
+        settle(B)
         A.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'laptop, with the phone off' }, 'A note')", X1)
         # the same run of successions planned on each device on its own (two runs, two ids), the phone set to "Ask me" (E4): the
         # laptop's goes to the cloud; the phone asks, sends nothing, and keeps its own run whole; turned on, both runs stand whole
@@ -449,14 +556,19 @@ with sync_playwright() as pw:
         B.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'phone, off' }, 'A note')", X2)
         off = settled(B, 'conflict')
         # and at its next look at the cloud (its own timer), it asks again: nothing is taken in by a device that does not join
-        B.evaluate("void LRFApp.sync().run('poll')"); B.wait_for_timeout(2500); off = settled(B)
+        B.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+        B.evaluate("() => LRFApp.sync().run('poll')")
+        B.wait_for_timeout(2000)   # proves a device on "Ask me" takes nothing in at its next look, past the 1500 ms touch pause
+        off = settled(B)
         if ra and rb:
             asked = { 'B': [B.evaluate(RUNS, ra['run']['id']), B.evaluate(RUNS, rb['run']['id'])], 'A': A.evaluate(RUNS, ra['run']['id']) }
             check('a run planned on each device, the phone set to "Ask me": the laptop\'s run goes to the cloud; the phone asks, sends nothing, and keeps its own run whole, with none of the other\'s', bool(added) and ra['run']['id'] != rb['run']['id'] and off['status'] == 'conflict' and asked['A']['runs'] == 1 and asked['A']['plantings'] == len(ra['sowings']) and asked['B'][0]['runs'] == 0 and asked['B'][0]['plantings'] == 0 and asked['B'][1]['runs'] == 1 and asked['B'][1]['plantings'] == len(rb['sowings']), asked)
         else: check('a run planned on each device, the phone set to "Ask me": the laptop\'s run goes to the cloud; the phone asks, sends nothing, and keeps its own run whole, with none of the other\'s', False, 'no run to plan')
         text = B.evaluate("document.getElementById('syncStrip').innerText")
         check('on a device set back to "Ask me", both changed is the question it always was, and nothing is sent', off['status'] == 'conflict' and 'different plans' in text and B.evaluate(P, X1)['note'] != 'laptop, with the phone off', [off['status'], text])
-        B.evaluate("LRFBackupUI.openSync()"); B.wait_for_timeout(300)
+        B.evaluate("LRFBackupUI.openSync()")
+        wait_until(B, "!!document.querySelector('#syncDlg[open]')")
+        settle(B)
         hint = B.evaluate("({ note: document.getElementById('syncNote2').innerText, fit: %s })" % FIT)
         check('the Cloud sync window says so without claiming plans are never joined, and fits', 'Both have changed' in hint['note'] and 'never merged' not in hint['note'] and hint['fit'] == [], hint)
         B.screenshot(path=os.path.join(shots, 'off-conflict.png'))
