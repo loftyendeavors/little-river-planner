@@ -1,6 +1,6 @@
 'use strict';
-// One record for each Dosatron set-up (#416, build 1), without a browser: its ratio and tanks, what it feeds, its refills and
-// empty marks (js/dosatrons.js); held to the plan's shape (plan_shape.cjs), noted by the plan guard (js/planshape.js) where it is
+// One record for each Dosatron set-up (#416), without a browser: its scale and tanks, the weights worked out from them, its pH
+// tank, what it feeds, its refills and empty marks (js/dosatrons.js); held to the plan's shape (plan_shape.cjs), noted by the plan guard (js/planshape.js) where it is
 // wrong, joined from two devices (js/merge.js) and named in a backup's summary (js/planio.js).
 // usage: node dosatrons_test.cjs <app-dir> <plan.json: a backup's>
 const path = require('path'), fs = require('fs');
@@ -32,25 +32,34 @@ const id = () => 'r' + (++n);
 const at = (day, hour = '08') => `2027-07-${day}T${hour}:00:00.000Z`;
 const mark = (day, more = {}) => ({ id, at: at(day), entered: at(day), ...more });
 
-// House A of the issue's example: two 5 gallon tanks in line at 1:200, calcium nitrate in one and the rest in the other
-const products = { cn: W.product('cn', { name: 'Calcium nitrate', bag: 50, n: 15.5, p: 0, k: 0 }), mb: W.product('mb', { name: '4-18-38', bag: 25, n: 4, p: 18, k: 38 }), ep: W.product('ep', { name: 'Epsom salt', bag: 50, n: 0, p: 0, k: 0 }) };
-let base = { products };
-base = W.put(base, 'recipes', W.recipe('rc', { name: 'Calcium', gallons: 5, items: { cn: 5 } }, base));
-base = W.put(base, 'recipes', W.recipe('rr', { name: 'Tomato', gallons: 5, items: { mb: 5, ep: 3.125 } }, base));
-const pair = { name: 'House A', gardenId: house, tanks: { a: { gallons: 5, recipeId: 'rc' }, b: { gallons: 5, recipeId: 'rr' } } };
+// House A of the issue's example: two 5 gallon tanks in line at 1:200, calcium nitrate in one and 4-18-38 with Epsom salt in the other;
+// and one tank of 17-5-17 for the front fields
+const base = { products: { cm: W.product('cm', { name: '17-5-17', bag: 25, n: 17, p: 5, k: 17 }) } };
+const pair = { name: 'House A', formula: 'tomato', tanks: { a: { gallons: 5 }, b: { gallons: 5 } } };
 let book = D.save(base, 'd1', pair);
-book = D.save(book, 'd2', { name: 'Front fields', gardenId: field, tanks: { a: { gallons: 20 } } });
+book = D.save(book, 'd2', { name: 'Front fields', productId: 'cm', ppm: 100, tanks: { a: { gallons: 20 } } });
+const CN = 'calcium-nitrate', EP = 'epsom-salt', TOMATO = 'masterblend-4-18-38';
 
-// 1. the record
-const d1 = D.one(book, 'd1');
-check('a new Dosatron starts at 1:200 and a pair names its tanks', d1.ratio === 200 && d1.tanks.a.name === 'Calcium nitrate' && d1.tanks.b.name === 'The rest' && !D.one(book, 'd2').tanks.b, d1);
+// 1. the record, and the weights worked out from it
+const d1 = D.one(book, 'd1'), d2 = D.one(book, 'd2');
+check('a new Dosatron starts at 1:200, with no pH tank and nothing said of its water', d1.ratio === 200 && d1.ph === null && d1.water === '' && !d2.tanks.b, d1);
 check('a pair holds one ratio, so a new ratio reaches both tanks', D.tanksOf(D.one(D.save(book, 'd1', { ...d1, ratio: 100 }), 'd1')).every(t => t.ratio === 100));
 check('both tanks together give the strength at the emitter: 117 ppm N at 1:200', near(D.strength(book, d1).n, 116.8, 0.2), D.strength(book, d1));
-check('a tank with no recipe leaves the strength unknown, never half', D.strength(book, D.one(book, 'd2')).n === null
-  && D.strength(book, { ...d1, tanks: { a: d1.tanks.a, b: { ...d1.tanks.b, recipeId: '' } } }).n === null);
-check('a name already used, no name, a ratio under 1 and a tank of no size are refused', refused(() => D.save(book, 'd3', { ...pair, name: ' house a ' }), /already has that name/)
+const half = D.one(D.save(book, 'd1', { ...d1, ratio: 100 }), 'd1');
+check('at 1:100 the weights halve and the strength stays', near(D.weigh(book, half, 'a')[CN].lb, 2.5, 1e-9) && near(D.weigh(book, half, 'b')[EP].lb, 1.5625, 1e-9) && near(D.strength(book, half).n, 116.8, 0.2));
+check('one tank of 17-5-17 at 100 ppm is 19.6 lb in 20 gallons at 1:200', near(D.weigh(book, d2, 'a').cm.lb, 19.64, 0.01) && near(D.strength(book, d2).n, 100, 0.01), D.weigh(book, d2, 'a'));
+const of = formula => D.one(D.save(book, 'd1', { ...d1, formula }), 'd1');
+check('each formula gives its source’s strength: 149 ppm N for 5-11-26, 110 for lettuce', near(D.strength(book, of('fruiting')).n, 148.5, 0.2) && near(D.strength(book, of('lettuce')).n, 110, 0.3), [D.strength(book, of('fruiting')), D.strength(book, of('lettuce'))]);
+check('a tank whose mix is not said leaves the strength and the weights unknown, never half', D.strength(book, of('')).n === null && D.weigh(book, of(''), 'a') === null
+  && D.strength(book, { ...d2, ppm: null }).n === null
+  && D.strength({ ...book, products: { ...book.products, [CN]: { ...book.products[CN], n: null } } }, d1).n === null);
+check('5-11-26 at 1:500 is more than will dissolve, at 1:200 it is not', D.tooThick(book, { ...of('fruiting'), ratio: 500 }) && !D.tooThick(book, of('fruiting')) && !D.tooThick(book, { ...d2, ratio: 500 }));
+check('a formula’s products join the shelf once, and the grower’s own figures for one stand', Object.keys(book.products).sort().join() === [CN, 'cm', EP, TOMATO].sort().join()
+  && near(D.strength({ ...book, products: { ...book.products, [CN]: { ...book.products[CN], n: 0 } } }, d1).n, 24, 0.2));
+check('a name already used, no name, a ratio under 1, a tank of no size and a formula or water nobody has are refused', refused(() => D.save(book, 'd3', { ...pair, name: ' house a ' }), /already has that name/)
   && refused(() => D.save(book, 'd3', { ...pair, name: '' }), /name/) && refused(() => D.save(book, 'd3', { ...pair, name: 'X', ratio: 0.5 }), /ratio/)
-  && refused(() => D.save(book, 'd3', { ...pair, name: 'X', tanks: { a: { gallons: 0 } } }), /tank size/));
+  && refused(() => D.save(book, 'd3', { ...pair, name: 'X', tanks: { a: { gallons: 0 } } }), /tank size/) && refused(() => D.save(book, 'd3', { ...pair, name: 'X', formula: 'mystery' }), /formulas/)
+  && refused(() => D.save(book, 'd3', { ...pair, name: 'X', water: 'rain' }), /town water or well/));
 
 // 2. what feeds what
 const [bed] = bedsOf(house), outside = bedsOf(field)[0];
@@ -66,15 +75,28 @@ check('a Dosatron taken away leaves its gardens unsaid, not on plain water', !D.
   && Object.keys(without.fedBy).join() === 'garden:' + house, without.fedBy);
 check('a place cannot be put on a Dosatron that is not there', refused(() => D.feedPlace(book, 'garden', house, 'gone'), /Choose one/));
 
+const beds3 = farm.gardens.map(g => bedsOf(g.id)).find(list => list.length >= 3), g3 = beds3[0].gardenId, ids3 = beds3.map(b => b.id), rest3 = ids3.slice(1);
+const split = D.feedBeds(D.feedPlace(fed, 'garden', g3, 'd1'), farm, g3, [ids3[0]], 'd2'), says = b => D.sourceOf(split, b)?.dosatron?.id;
+check('one house on two Dosatrons: the bed named moves, the rest stay', says(beds3[0]) === 'd2' && beds3.slice(1).every(b => says(b) === 'd1') && split.fedBy['garden:' + g3] === 'd1'
+  && Object.keys(split.fedBy).filter(k => k.startsWith('bed:')).length === 1, split.fedBy);
+check('beds on two things have no one source, and a house all on one has', D.sourceOfAll(split, beds3) === null && D.sourceOfAll(split, beds3.slice(1)).dosatron.id === 'd1' && D.sourceOfAll({}, beds3) === null);
+const whole = D.feedBeds(split, farm, g3, rest3, 'd2');
+check('when the last bed moves over, the garden says it and no bed has to', whole.fedBy['garden:' + g3] === 'd2' && !Object.keys(whole.fedBy).some(k => k.startsWith('bed:')), whole.fedBy);
+const partly = D.feedBeds({ ...book, fedBy: {} }, farm, g3, [ids3[0]], '');
+check('one bed put on plain water says nothing of the beds beside it', D.sourceOf(partly, beds3[0]).plain && beds3.slice(1).every(b => D.sourceOf(partly, b) === null), partly.fedBy);
+const back = D.feedBeds(D.feedPlace(fed, 'garden', g3, 'd1'), farm, g3, [ids3[0]], null);
+check('one bed taken back to not said: the rest are still fed', D.sourceOf(back, beds3[0]) === null && beds3.slice(1).every(b => D.sourceOf(back, b)?.dosatron?.id === 'd1'), back.fedBy);
+check('a Dosatron that feeds one garden counts its refills there; one that is shared counts them to none', D.gardenOf(fed, farm, 'd1') === house && D.gardenOf(shared, farm, 'd2') === '');
+
 // 3. refills and empty marks
 const [tankA, tankB] = D.tanksOf(d1);
-check('a full mix is 5 lb in each 5 gallon tank; with 1.25 gallons left it is 3.75 lb, so the mix keeps its strength', near(D.weigh(book, tankA).cn.lb, 5, 1e-9)
-  && near(D.weigh(book, tankA, 1.25).cn.lb, 3.75, 1e-9) && near(D.weigh(book, tankB, 1.25).ep.lb, 2.34375, 1e-9));
-check('more left than the tank holds is refused', refused(() => D.weigh(book, tankA, 6), /more left/));
-let run = D.refill(fed, 'd1', mark('01'));
+check('a full mix is 5 lb in each 5 gallon tank; with 1.25 gallons left it is 3.75 lb, so the mix keeps its strength', near(D.weigh(book, d1, 'a')[CN].lb, 5, 1e-9)
+  && near(D.weigh(book, d1, 'a', 1.25)[CN].lb, 3.75, 1e-9) && near(D.weigh(book, d1, 'b', 1.25)[EP].lb, 2.34375, 1e-9));
+check('more left than the tank holds is refused', refused(() => D.weigh(book, d1, 'a', 6), /more left/));
+let run = D.refill(fed, 'd1', mark('01', { plan: farm }));
 const both = Object.values(run.reports);
 check('one press refills a pair: two reports, each tank’s own weights, and the shelf is drawn once for each', both.length === 2 && W.groups(run, 'refill').length === 2
-  && near(W.stockGroups(run).filter(g => g.chosen.kind === 'refill').reduce((sum, g) => sum + (g.chosen.items.cn?.lb || 0), 0), 5, 1e-9), both);
+  && both.every(r => r.gardenId === house && r.ratio === 200) && near(W.stockGroups(run).filter(g => g.chosen.kind === 'refill').reduce((sum, g) => sum + (g.chosen.items[CN]?.lb || 0), 0), 5, 1e-9), both);
 check('a tank just refilled is full, with no mark of how long it lasts', D.level(run, tankA).state === 'full' && D.level(run, tankA).lasted.length === 0 && D.level(fed, tankA).state === 'unknown');
 run = D.empty(run, 'd1', 'a', { id: id(), at: at('06'), entered: at('06') });
 check('one tank of a pair empty and the other not is out of step', D.level(run, tankA).state === 'empty' && D.level(run, tankB).state === 'full' && D.outOfStep(run, d1));
@@ -91,24 +113,53 @@ check('a refill with nobody’s word on what was left says so, and one with 2 ga
   && Object.values(D.refill(fed, 'd1', mark('01', { slots: ['a'], left: { a: 2 } })).reports).map(r => [r.remainder, r.tankId]).join() === '2,d1');
 const taken = W.groups(run, 'empty').find(g => g.chosen.at === at('13'));
 check('an empty mark taken back leaves the tank full again', D.level({ ...run, cancelled: { [taken.id]: true } }, tankA).state === 'full');
-check('a tank with nothing chosen to go in it cannot be refilled', refused(() => D.refill(fed, 'd2', mark('01')), /Choose what goes in/));
+check('a tank with nothing chosen to go in it cannot be refilled', refused(() => D.refill({ ...fed, dosatrons: { ...fed.dosatrons, d2: { ...d2, productId: '' } } }, 'd2', mark('01')), /Choose what goes in/));
 
-// 4. the plan's shape, its guard, its join and a backup's summary
+const turned = D.save(D.refill(fed, 'd1', mark('01')), 'd1', { ...d1, ratio: 100 });
+check('a scale changed after a refill says what the tank was mixed for, until the next refill', D.mixedFor(turned, D.tankOf(turned, 'd1')) === 200 && D.mixedFor(run, tankA) === null
+  && D.mixedFor(D.refill(turned, 'd1', mark('09')), D.tankOf(turned, 'd1')) === null);
+check('a fill that lasted 9, 10 and 12 days usually lasts about 10', D.usualDays([9, 10, 12]) === 10 && D.usualDays([]) === null);
+const ran = D.fed(book, d1, 'whole', 200), alone = D.fed(book, d2, 'part', 200, 40);
+check('a watering through a pair carries both tanks: 117 ppm N, from one Dosatron', ran.tankId === 'd1' && Object.keys(ran.stock).length === 3 && near(W.stockConcentration(ran.stock, ran.ratio).n, 116.8, 0.2)
+  && alone.treated === 40 && refused(() => D.fed(book, of(''), 'whole', 200), /Choose what goes in/), ran);
+
+// 4. the pH tank: its own scale, and no dose that a test does not give
+const withPh = (ph, water = 'well') => D.one(D.save(fed, 'd1', { ...d1, water, ph }), 'd1'), down = withPh({ way: 'down', ratio: 500, gallons: 5 });
+let tested = D.saveWater(D.save(fed, 'd1', down), 'well', 200);
+const dose = D.acid(tested, down);
+check('200 ppm alkalinity, 5 gallons at 1:500: 55 fl oz of 35% sulfuric acid, 3% acid in the tank', near(dose.flOz, 55, 1e-9) && near(dose.share, 3.0, 0.02) && !dose.strong && near(dose.lb, 4.52, 0.01), dose);
+check('no test, no word on which water, and a pH to raise give no dose, and say which it is', D.acid(tested, withPh(down.ph, 'town')).why === 'untested' && D.acid(tested, withPh(down.ph, '')).why === 'water'
+  && D.acid(tested, withPh({ ...down.ph, way: 'up' })).why === 'raise' && D.acid(tested, withPh({ ...down.ph, way: 'up' })).flOz === null && D.acid(D.saveWater(tested, 'well', ''), down).why === 'untested');
+check('at 100 ppm or under no acid is needed', D.acid(D.saveWater(tested, 'well', 100), down).why === 'low' && D.acid(D.saveWater(tested, 'well', 0), down).why === 'low');
+check('over 5% acid in the tank is said to be too strong, and 1:200 mends it', D.acid(D.saveWater(tested, 'well', 300), down).strong && !D.acid(D.saveWater(tested, 'well', 300), withPh({ ...down.ph, ratio: 200 })).strong);
+check('well and town water each keep their own test', D.saveWater(tested, 'town', 60).waters.well?.alkalinity === 200 && refused(() => D.saveWater(tested, 'well', -1), /alkalinity/) && refused(() => D.saveWater(tested, 'rain', 1), /town water or well/));
+check('the pH tank’s scale is its own: the feed’s weights do not move with it', down.ratio === 200 && D.tankOf(tested, 'd1', 'ph').ratio === 500 && near(D.weigh(tested, down, 'a')[CN].lb, 5, 1e-9) && D.tanksOf(down).length === 2);
+const phFill = D.refill(tested, 'd1', mark('03', { slots: ['ph'] })), phRow = Object.values(phFill.reports)[0];
+check('refilling the pH tank marks it alone, with its acid, and feeds nothing', Object.keys(phFill.reports).length === 1 && phRow.tankId === 'd1:ph' && near(phRow.items['sulfuric-acid-35'].lb, 4.52, 0.01)
+  && W.nutrientTotals(phRow.items).n === 0 && D.level(phFill, D.tankOf(phFill, 'd1', 'ph')).state === 'full' && D.level(phFill, tankA).state === 'unknown', phRow);
+const blindFill = Object.values(D.refill(D.save(tested, 'd1', withPh({ ...down.ph, way: 'up' })), 'd1', mark('03', { slots: ['ph'] })).reports)[0];
+check('a pH tank with no worked-out dose is marked full with nothing guessed of what went in', Object.keys(blindFill.items).length === 0 && blindFill.gallons === 5, blindFill);
+check('an empty pH tank does not put a pair out of step', !D.outOfStep(D.empty(phFill, 'd1', 'ph', { id: id(), at: at('05'), entered: at('05') }), down));
+run = D.empty(D.refill(D.saveWater(D.save(run, 'd1', down), 'well', 200), 'd1', mark('20', { slots: ['ph'] })), 'd1', 'ph', { id: id(), at: at('25'), entered: at('25') });
+
+// 5. the plan's shape, its guard, its join and a backup's summary
 const plan = withBook(farm, run), opt = { crops: Lib.crops };
 const shape = SH.check(plan);
 check('every field of the record is one the plan’s shape names, with a value of its type', !shape.unknown.length && !shape.wrong.length, shape);
 check('a whole record is neither held nor noted', Shape.check(plan, opt).length === Shape.check(farm, opt).length, Shape.check(plan, opt).slice(0, 4));
-const wrong = withBook(farm, { ...run, dosatrons: { ...run.dosatrons, d9: { id: 'd9', name: 'Odd', ratio: 'fast', tanks: { a: { gallons: 5 } } } }, fedBy: { ...run.fedBy, 'garden:nowhere': 'd1', ['bed:' + bed.id]: 'gone' } });
+const wrong = withBook(farm, { ...run, dosatrons: { ...run.dosatrons, d9: { id: 'd9', name: 'Odd', ratio: 'fast', tanks: { a: { gallons: 5 } }, ph: { way: 'down' } } }, waters: { well: { alkalinity: 'hard' } }, fedBy: { ...run.fedBy, 'garden:nowhere': 'd1', ['bed:' + bed.id]: 'gone' } });
 const said = Shape.check(wrong, opt).filter(x => x.where.includes('waterFeed'));
-check('a ratio that is no number, a garden that is not there and a Dosatron that is not there are noted, not held', said.length === 3 && said.every(x => x.level === 'note'), said);
-const object = withBook(farm, { ...run, dosatrons: { d1: { ...d1, tanks: { a: { ...d1.tanks.a, name: { innerHTML: 'x' } } } } } });
-check('a tank’s name that is an object holds the plan', Shape.check(object, opt).some(x => x.level === 'hold' && x.where.endsWith('dosatrons.d1.tanks.a.name')), Shape.check(object, opt).slice(0, 3));
+check('a ratio that is no number, a pH tank of no size, a test that is no number, a garden and a Dosatron that are not there are noted, not held', said.length === 5 && said.every(x => x.level === 'note'), said);
+const object = withBook(farm, { ...run, dosatrons: { d1: { ...d1, also: { innerHTML: 'x' } } } });
+check('a Dosatron’s line that is an object holds the plan', Shape.check(object, opt).some(x => x.level === 'hold' && x.where.endsWith('dosatrons.d1.also')), Shape.check(object, opt).slice(0, 3));
 const start = withBook(farm, fed), joined = (mine, theirs) => M.merge(start, withBook(farm, mine), withBook(farm, theirs));
-const ratioHere = D.save(fed, 'd1', { ...d1, ratio: 100 }), sizeThere = D.save(fed, 'd1', { ...d1, tanks: { ...d1.tanks, a: { ...d1.tanks.a, gallons: 20 } } });
+const ratioHere = D.save(fed, 'd1', { ...d1, ratio: 100 }), sizeThere = D.save(fed, 'd1', { ...d1, tanks: { ...d1.tanks, a: { gallons: 20 } } });
 const clash = joined(ratioHere, sizeThere), kept = clash.ok && clash.plan.lrfNext.waterFeed.dosatrons.d1;
 check('a ratio changed here and a tank there: one whole Dosatron stands, the cloud’s, and it is reported', kept && kept.ratio === 200 && kept.tanks.a.gallons === 20 && clash.report.items.length > 0, clash.ok ? [kept, clash.report.items] : clash);
 const apart = joined(D.feedPlace(fed, 'garden', field, 'd1'), D.refill(fed, 'd1', mark('02')));
 check('a garden moved here and a refill there are both kept', apart.ok && apart.plan.lrfNext.waterFeed.fedBy['garden:' + field] === 'd1' && Object.keys(apart.plan.lrfNext.waterFeed.reports).length === 2, apart.ok || apart);
+const tests2 = joined(D.saveWater(fed, 'well', 180), D.saveWater(fed, 'town', 40));
+check('a well test typed here and a town test there are both kept', tests2.ok && tests2.plan.lrfNext.waterFeed.waters.well.alkalinity === 180 && tests2.plan.lrfNext.waterFeed.waters.town.alkalinity === 40, tests2.ok || tests2);
 const two = joined(D.feedPlace(fed, 'garden', field, 'd1'), D.feedPlace(fed, 'garden', field, ''));
 check('the same garden moved on both devices sits in one place, the cloud’s', two.ok && two.plan.lrfNext.waterFeed.fedBy['garden:' + field] === '', two.ok || two);
 check('a backup names its Dosatrons', /2 Dosatrons/.test(IO.waterFeedSummary(book).summary), IO.waterFeedSummary(book));
