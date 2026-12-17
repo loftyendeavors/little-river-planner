@@ -47,7 +47,7 @@ faults = {
         ("too much acid for the Dosatron is not said", "dosatrons.js", "strong: share > MOST_ACID", "strong: false", "over 5% acid"),
         ("the pH tank takes the feed's scale", "dosatrons.js", "gallons: d.ph.gallons, ratio: d.ph.ratio,", "gallons: d.ph.gallons, ratio: d.ratio,", "the pH tank’s scale"),
         ("a watering through a pair carries one tank", "dosatrons.js", "for (const t of tanks) for (const [id, x]", "for (const t of tanks.slice(0, 1)) for (const [id, x]", "a watering through a pair"),
-        ("the scale a tank was mixed for is forgotten", "dosatrons.js", "return { ...row, ratio: t.ratio };", "return row;", "one press refills a pair"),
+        ("the scale a tank was mixed for is forgotten", "dosatrons.js", "return { ...row, ratio: t.ratio, pair: isPair(d) };", "return { ...row, pair: isPair(d) };", "one press refills a pair"),
         ("an acid with no dose is put on the order", "dosatrons.js", "lb == null ? null : W.snapshot", "W.snapshot", "one full mix of every tank"),
         ("a pair's second tank is a feed of its own, counted twice beside a watering", "dosatrons.js", ".replace(/:b$/, '')", "", "a pair’s two mixes and the waterings"),
         ("a pH tank counts as a feed", "dosatrons.js", "/:ph$/.test(tid || '') ? ''", "false ? ''", "a pair’s two mixes and the waterings"),
