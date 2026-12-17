@@ -1206,38 +1206,41 @@
     const cells = [0, 1, 2, 3, 4, 5, 6].map(i => {
       const x = plus(a, i), today = x === now, dn = today ? todayDone : doneOn.get(x) || 0, open = x < now ? 0 : today ? todayOpen : openOn.get(x) || 0, lateHere = today ? late : 0;
       const said = `${FULL[d(x).getDay()]} ${day(d(x))}: ${x < now ? `${num(dn)} done` : `${num(open)} to do${dn ? `, ${num(dn)} done` : ''}${lateHere ? `, and ${num(lateHere)} late from before` : ''}`}`;
-      const ring = today ? RING(18.5, 42) : null;
+      const ring = today && !half ? RING(18.5, 42) : null;
       if (ring) { dayRing = ring; dayShare = open + dn ? dn / (open + dn) : 0; }
-      // on the Nursery the day's work is a bar as well: what is done, then what is left
+      // on the Nursery the day's work is a column over its date: what is done, then what is left
+      const dot = lateHere ? h('i.tk-late-dot', { dataset: { hook: 'tasks-day-late' }, 'aria-hidden': 'true' }) : null;
       const load = half ? h('span.tk-load', { 'aria-hidden': 'true' }, h('i.ok'), h('i')) : null;
       if (load) loads.push({ el: load, dn, open });
       return h('button.tk-day' + (today ? '.now' : '') + (x < now ? '.gone' : ''), { type: 'button', dataset: { act: 'day', day: x, hook: 'tasks-day' }, 'aria-pressed': String(x === k), 'aria-label': said, title: said },
-        h('small', wd(x)), h('span.tk-face', ring, h('b', String(d(x).getDate()))), h('em' + (!open && dn ? '.ok' : ''), open ? num(open) : dn ? (today ? '✓' : `✓ ${num(dn)}`) : '', lateHere ? h('i.tk-late-dot', { dataset: { hook: 'tasks-day-late' }, 'aria-hidden': 'true' }) : null), load);
+        h('small', wd(x)), h('span.tk-face', ring, h('b', String(d(x).getDate()))), half ? dot : h('em' + (!open && dn ? '.ok' : ''), open ? num(open) : dn ? (today ? '✓' : `✓ ${num(dn)}`) : '', dot), load);
     });
     const most = Math.max(1, ...loads.map(x => x.dn + x.open));
     for (const { el, dn, open } of loads) {
-      el.children[0].style.width = `${dn / most * 100}%`;
-      el.children[1].style.width = `${open / most * 100}%`;
+      el.children[0].style.height = `${dn / most * 100}%`;
+      el.children[1].style.height = open ? `max(2px, ${open / most * 100}%)` : '0';
     }
-    if (dayRing) fillRing(dayRing, half ? `${half}:day` : 'day', dayShare, 116.24);
+    if (dayRing) fillRing(dayRing, 'day', dayShare, 116.24);
     return cells;
   }
   /**
    * The bar both pages are led by: the week, today, a day or the whole week, a week back or on, and the seven days. On Tasks the days
-   * stand under the rest; on the Nursery it is one line, the days between the week and the switch, each with a bar of its work.
+   * stand under the rest; on the Nursery it is one line, its days a small chart of their work, and a press on a day or on "Whole week" is
+   * the switch.
    */
   function weekBar(half, now) {
     const a = ui.week, k = ui.day, id = half ? { bar: 'nuBar', date: 'nuWeekDate', today: 'nuToday', mode: 'nuMode', days: 'nuDays' } : { bar: 'tkBar', date: 'tkWeek', today: 'wkToday', mode: 'tkMode', days: 'tkDays' };
     const date = h('button.tk-wk-date', { type: 'button', id: id.date, 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', hook: 'tasks-week-date' } }, h('span.wide', span(a, MONTH)), h('span.slim', span(a, UI.MONTHS)), CARET());
     const today = k === now ? null : h('button.tk-today', { type: 'button', id: id.today, dataset: { act: 'today' } }, 'Today');
-    const mode = h('div.tk-mode', { role: 'group', 'aria-label': 'Show a day or the whole week', id: id.mode },
+    const whole = !half ? null : h('button.tk-today.tk-whole', { type: 'button', id: id.mode, 'aria-pressed': String(!k), dataset: { act: 'mode', mode: 'week', hook: 'tasks-mode' } }, 'Whole week');
+    const mode = half ? null : h('div.tk-mode', { role: 'group', 'aria-label': 'Show a day or the whole week', id: id.mode },
       h('button', { type: 'button', 'aria-pressed': String(!!k), dataset: { act: 'mode', mode: 'day', hook: 'tasks-mode' } }, 'Day'),
       h('button', { type: 'button', 'aria-pressed': String(!k), dataset: { act: 'mode', mode: 'week', hook: 'tasks-mode' } }, 'Week'));
     const arrow = (by, label, path) => h('button', { type: 'button', 'aria-label': label, dataset: { act: 'week', by, hook: 'tasks-week-step' } }, s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: path })));
     const step = h('div.tk-step', { role: 'group', 'aria-label': 'Move by a week' }, arrow('-7', 'Back one week', 'M9 2.5L4.5 7 9 11.5'), arrow('7', 'Forward one week', 'M5 2.5L9.5 7 5 11.5'));
     const week = h('div.tk-days', { id: id.days, role: 'group', 'aria-label': 'Days of the week' }, dayCells(half, now));
     return h('section.tk-week', { id: id.bar, 'aria-label': 'The week' },
-      half ? [step, date, week, today, mode] : [h('div.tk-wk-head', date, today, mode, step), week]);
+      half ? [step, date, week, whole, today] : [h('div.tk-wk-head', date, today, mode, step), week]);
   }
   /** What is on screen, named: Today, Tomorrow, a weekday; This week, Next week, Week of May 4. */
   function titleText(now) {
