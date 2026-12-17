@@ -480,7 +480,7 @@
   function printButton() {
     const { day, week } = root.LRFSowView.where();
     const days = model().days.filter(d => (day ? d === day : root.LRFTrays.monday(d) === week));
-    const none = day ? 'Nothing is sown in plug trays, pots or rockwool on this day' : 'Nothing is sown in plug trays, pots or rockwool this week';
+    const none = day ? 'Nothing to sow in plug trays or pots on this day' : 'Nothing to sow in plug trays or pots this week';
     const what = day ? 'This day on paper' : days.length === 1 ? 'This week’s sowing day on paper' : `This week’s ${num(days.length)} sowing days on paper, each starting a new sheet`;
     return h('button.btn.small.primary.tm-print', { type: 'button', disabled: !days.length, dataset: { hook: 'tray-map-print' }, onclick: () => printDays(days),
       title: days.length ? `${what}: what to get ready, then every tray with the rows each variety takes` : none }, 'Print sowing report');
