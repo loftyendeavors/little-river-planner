@@ -8,6 +8,8 @@ usage: python3 -I run_check.py <app-dir> <shots-dir>
 import functools, http.server, json, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plan_store
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -23,10 +25,10 @@ def finish():
     sys.stdout.flush(); import os; os._exit(1 if failed else 0)
 
 FAKE = "(() => { const R = Date, off = new R(2027, 2, 16, 10).getTime() - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })();"
-WORK = r"""
+WORK = (r"""
 (async () => {
   const A = LRFApp, S = A.state, SU = LRFSuccession, E = LRFEngine, eng = () => S.engine, year = A.planYear(), out = {};
-  const stored = () => { try { return JSON.parse(localStorage.getItem('lrf-next:plan')); } catch (_) { return null; } };
+  const stored = async () => { try { const t = await __READ_PLAN__(); return t ? JSON.parse(t) : null; } catch (_) { return null; } };
   const settle = () => new Promise(r => setTimeout(r, 900));
   // a crop and its field gardens where a run of four sowings two weeks apart finds a whole bed for each
   const field = c => SU.gardensFor(eng(), c).filter(g => g.kind === 'bed' && g.garden.type === 'field').map(g => g.garden.id);
@@ -40,7 +42,8 @@ WORK = r"""
   out.added = A.addRun(result);
   out.afterAdd = { steps: S.undo.length - undo0, plantings: S.plan.plantings.length - count0, ofRun: ofRun().length, n, runs: A.runs().map(r => r.id), marks: ofRun().map(p => p.run.n).join(), label: S.undo[S.undo.length - 1] && S.undo[S.undo.length - 1].label };
   await settle();
-  const st = stored();
+  const st = await stored();
+""").replace("__READ_PLAN__", plan_store.READ_TEXT_JS) + r"""
   out.stored = st ? { runs: ((st.lrfNext || {}).runs || []).map(r => r.id), ofRun: st.plantings.filter(p => p.run && p.run.id === id).length } : null;
   out.again = A.addRun(result);
   out.againSteps = S.undo.length - undo0;

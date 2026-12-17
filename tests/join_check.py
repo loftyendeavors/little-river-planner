@@ -20,6 +20,8 @@ The rules under test:
 """
 import functools, http.server, json, os, socket, socketserver, subprocess, sys, threading, time, urllib.request
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import plan_store
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots, repo = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -77,21 +79,21 @@ with sync_playwright() as pw:
         # the page's clock: late in the plan's year, so that the season's work can be recorded (work that has not happened yet is refused)
         page.add_init_script("(() => { const R = Date, off = new R(2027, 11, 20, 10).getTime() - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })();")
         # a browser whose storage is full, for as long as the check says so (it holds over a reload): the plan cannot be written, everything else can
-        page.add_init_script("(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (sessionStorage.getItem('check-full') && String(k).startsWith('lrf-next:plan')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; })();")
+        page.add_init_script(plan_store.refuse_init_js(when="sessionStorage.getItem('check-full')"))
         # a join interrupted at a named moment, for as long as the check says so: the plan changed here, or the page made busy, as the records beside the plan
         # are written ('attic') or just after the joined plan is ('save'); and a browser that cannot read the records beside the plan
-        page.add_init_script("""(() => { const S = sessionStorage, set = Storage.prototype.setItem, put = IDBObjectStore.prototype.put, get = IDBObjectStore.prototype.get;
+        page.add_init_script(("""(() => { const S = sessionStorage, put = IDBObjectStore.prototype.put, get = IDBObjectStore.prototype.get;
           const busy = () => { if (document.body && !document.querySelector('dialog.check-busy')) { const d = document.createElement('dialog'); d.className = 'check-busy bk'; d.setAttribute('open', ''); d.style.display = 'none'; document.body.appendChild(d); } };
           if (S.getItem('check-busy')) addEventListener('DOMContentLoaded', busy);
           const at = where => { if (S.getItem('check-at') !== where) return; S.removeItem('check-at'); S.setItem('check-hit', where);
             const id = S.getItem('check-edit'); S.removeItem('check-edit'); if (id) window.LRFApp.updatePlanting(id, { note: S.getItem('check-edit-note') }, 'A note');
             S.setItem('check-busy', '1'); busy(); };
-          Storage.prototype.setItem = function (k, v) { const r = set.call(this, k, v); if (this === localStorage && k === 'lrf-next:plan') { order('s'); at('save'); } return r; };
+          __WATCH_WRITE__
           IDBObjectStore.prototype.put = function (v, k) { if (this.name === 'blobs' && k === 'attic') at('attic'); return put.apply(this, arguments); };
           const order = what => S.setItem('check-order', (S.getItem('check-order') || '') + what), del = IDBObjectStore.prototype.delete;
           IDBObjectStore.prototype.delete = function (k) { if (this.name === 'blobs' && k === 'attic-new') order('c'); return del.apply(this, arguments); };
           IDBObjectStore.prototype.get = function (k) { if (this.name === 'blobs' && (k === 'attic' || k === 'attic-new') && S.getItem('check-noread')) throw new DOMException('unreadable', 'UnknownError'); return get.apply(this, arguments); };
-        })();""")
+        })();""").replace("__WATCH_WRITE__", plan_store.watch_write_snippet("order('s'); at('save');")))
         page.errors = []
         page.on('pageerror', lambda e: page.errors.append(str(e)[:300]))
         if sample:
@@ -428,11 +430,11 @@ with sync_playwright() as pw:
                 timeout=15000,
             )
             want_edit = edit or 'phone, unread'
-            wait_until(
+            plan_store.wait_for(
                 B,
-                "([x1, x2, n2]) => { const t = localStorage.getItem('lrf-next:plan'); if (!t) return false; const ps = JSON.parse(t).plantings, p1 = ps.find(p => p.id === x1), p2 = ps.find(p => p.id === x2); return !!p1 && p1.note === 'beside it once more' && !!p2 && p2.note === n2; }",
+                "(t, [x1, x2, n2]) => { if (!t) return false; const ps = JSON.parse(t).plantings, p1 = ps.find(p => p.id === x1), p2 = ps.find(p => p.id === x2); return !!p1 && p1.note === 'beside it once more' && !!p2 && p2.note === n2; }",
                 [X1, X2, want_edit],
-                timeout=3000,
+                timeout=3.0,
             )
             B.reload()
             ready(B)

@@ -21,6 +21,9 @@ itself. The pages of one browser context share storage and locks, as the windows
 import functools, gzip, http.server, json, os, socket, socketserver, subprocess, sys, threading, time, urllib.request
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import plan_store
+
 target, shots, repo = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(shots, exist_ok=True)
 results, failed = [], []
@@ -64,10 +67,10 @@ def cloud_plan():
 
 # A change that moves no date and no ground: a word in a planting's note. It says whether the window took it.
 CHANGE = "([i, word]) => { const p = LRFApp.state.plan.plantings[i]; return { id: p.id, took: LRFApp.updatePlanting(p.id, { note: word }, 'A note') === true }; }"
-STORED = "(word) => (localStorage.getItem('lrf-next:plan') || '').includes(word)"
+STORED = f"async (word) => ((await {plan_store.READ_TEXT_JS}()) || '').includes(word)"
 SHOWN = "(id) => (LRFApp.state.engine.planting(id) || {}).note || null"
 # What this browser stores of the plan and of the cloud, exactly: the plan's text, the count beside it, the note of being in step.
-KEPT = "() => ['lrf-next:plan', 'lrf-next:plan-n', 'lrf-next:sync'].map(k => localStorage.getItem(k))"
+KEPT = f"async () => [await {plan_store.READ_TEXT_JS}(), await {plan_store.READ_COUNT_JS}(), localStorage.getItem('lrf-next:sync')]"
 # The strip of a window that only shows the plan, and what the window says of itself.
 STRIP = """() => { const s = document.getElementById('windowStrip'), t = document.getElementById('windowStripText'), l = LRFApp.state.last;
   return { state: LRFApp.windowState(), shown: !!s && !s.hidden && s.getBoundingClientRect().height > 20, text: t ? t.innerText.replace(/\\s+/g, ' ').trim() : '', buttons: s ? [...s.querySelectorAll('button')].map(b => b.textContent.trim()) : [],
@@ -103,15 +106,32 @@ with sync_playwright() as pw:
     b = B.evaluate(CHANGE, [1, 'word-from-window-two']); B.wait_for_timeout(1300)
     kept = {'one took': a['took'], 'one stored': A.evaluate(STORED, 'word-from-window-one'), 'two took': b['took'], 'two stored': A.evaluate(STORED, 'word-from-window-two')}
     check("every change a window took is in the stored plan once both windows have saved", a['took'] and kept['one stored'] and (kept['two stored'] or not b['took']), kept)
+    ls_text = plan_store.read_text(A)
+    ls_count = plan_store.read_count(A)
+    copy_before_reload = plan_store.wait_for_copy(A, expected_n=ls_count, timeout=5.0)
     A.reload(); A.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=40000); A.wait_for_timeout(600)
+    copy_after_reload = plan_store.read_copy(A)
+    rec_before = copy_before_reload.get('record') or {}
+    rec_after = copy_after_reload.get('record') or {}
+    check("after an edit, the second copy in lrf-next-plan equals the stored plan, count and text, and still does after a reload",
+          copy_before_reload.get('exists') is True
+          and ls_count is not None
+          and rec_before.get('n') == int(ls_count)
+          and rec_before.get('text') == ls_text
+          and isinstance(rec_before.get('savedAt'), str)
+          and rec_after.get('n') == int(ls_count)
+          and rec_after.get('text') == ls_text,
+          {'count': ls_count, 'before_n': rec_before.get('n'), 'before_same': rec_before.get('text') == ls_text, 'after_n': rec_after.get('n'), 'after_same': rec_after.get('text') == ls_text})
     again = {'one': A.evaluate(SHOWN, a['id']), 'two': A.evaluate(SHOWN, b['id'])}
     check("and the first window, opened again, shows them", again['one'] == 'word-from-window-one' and (again['two'] == 'word-from-window-two' or not b['took']), again)
     if not b['took']:
         said = B.evaluate("document.body.innerText.includes('another')")
         check("a window that takes no changes says why", said)
-    # everything a window that only shows the plan can be asked to do: a change, undo, the manual save, a whole plan loaded over it, going
+    # everything a window that only shows the plan can be asked to do: opening on a saved plan, a change, undo, the manual save, a whole plan loaded over it, going
     # back to a snapshot, the page hidden, the store's own timer. What the browser stores is the same text after it, to the byte.
     before = B.evaluate(KEPT)
+    copy_before_reader = plan_store.read_copy(A)
+    B.reload(); B.wait_for_function(READY, timeout=40000); B.wait_for_timeout(400)
     asked = B.evaluate("""async () => { const A = LRFApp, p = A.state.plan.plantings[7], out = {};
       out.change = A.updatePlanting(p.id, { note: 'word-never-stored' }, 'A note') === true;
       A.undo(); A.redo(); out.saved = await A.saveNow();
@@ -122,8 +142,13 @@ with sync_playwright() as pw:
       await new Promise(res => setTimeout(res, 1300));
       return { ...out, n: A.state.plan.plantings.length, snaps: (await A.snapshots()).rows.length === snaps.length }; }""")
     after = B.evaluate(KEPT)
+    copy_after_reader = plan_store.read_copy(A)
     check("a reading window leaves the stored text byte for byte", before == after and before[0] is not None and len(before[0]) > 1000 and asked['change'] is False and not asked['saved'] and asked['loaded'] is False and asked['back'] in (False, 'no snapshot to go back to')
           and asked['n'] == same[0] and asked['snaps'], [asked, [len(x or '') for x in before], [len(x or '') for x in after]])
+    check("a reading window writes nothing to the second copy",
+          copy_before_reader.get('exists') is True and copy_before_reader.get('record') is not None and copy_after_reader == copy_before_reader,
+          {'before': (copy_before_reader.get('record') or {}).get('n'), 'beforeAt': (copy_before_reader.get('record') or {}).get('savedAt'),
+           'after': (copy_after_reader.get('record') or {}).get('n'), 'afterAt': (copy_after_reader.get('record') or {}).get('savedAt')})
     A.screenshot(path=os.path.join(shots, 'two-windows.png')); B.screenshot(path=os.path.join(shots, 'two-windows-second.png'))
     # the plan is handed to the second window. The first has a change still waiting to be saved: it saves it at once, lets go, and says so.
     last = A.evaluate(CHANGE, [5, 'word-just-before-handing-over'])
@@ -134,11 +159,11 @@ with sync_playwright() as pw:
         B.wait_for_function(READY, timeout=40000); B.wait_for_timeout(600)
         now_b, now_a = B.evaluate(STRIP), A.evaluate(STRIP)
         took_b = B.evaluate(CHANGE, [6, 'word-from-the-window-that-took-over']); B.wait_for_timeout(1300)
-        count = B.evaluate("localStorage.getItem('lrf-next:plan-n')")
+        count = plan_store.read_count(B)
         late = A.evaluate("""async ([i, word]) => { const p = LRFApp.state.plan.plantings[i], took = LRFApp.updatePlanting(p.id, { note: word }, 'A note') === true;
           window.dispatchEvent(new Event('pagehide')); await new Promise(res => setTimeout(res, 1300)); return took; }""", [8, 'word-from-the-window-that-let-go'])
         moved = {'asked': True, 'here': now_b, 'there': now_a, 'the change that was waiting': B.evaluate(SHOWN, last['id']), 'took here': took_b['took'], 'stored': B.evaluate(STORED, 'word-from-the-window-that-took-over'),
-                 'the first took after': late, 'and wrote': B.evaluate(STORED, 'word-from-the-window-that-let-go') or B.evaluate("localStorage.getItem('lrf-next:plan-n')") != count}
+                 'the first took after': late, 'and wrote': B.evaluate(STORED, 'word-from-the-window-that-let-go') or plan_store.read_count(B) != count}
     check("Use this window instead moves the plan to that window and the first says so", moved['asked'] and moved['here']['state'] == '' and not moved['here']['shown'] and moved['the change that was waiting'] == 'word-just-before-handing-over'
           and moved['took here'] and moved['stored'] and moved['there']['state'] == 'moved' and moved['there']['shown'] and 'now being worked on in another window' in moved['there']['text'] and moved['there']['buttons'] == ['Reload']
           and moved['the first took after'] is False and not moved['and wrote'], moved)
@@ -147,9 +172,9 @@ with sync_playwright() as pw:
     H = next((w for w in (B, A) if w.evaluate("LRFApp.windowState()") == ''), None)
     hid = {'window': H is not None}
     if H:
-        hid['at once'] = H.evaluate("""([i, word]) => { const p = LRFApp.state.plan.plantings[i]; LRFApp.updatePlanting(p.id, { note: word }, 'A note');
-          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState;
-          return (localStorage.getItem('lrf-next:plan') || '').includes(word); }""", [9, 'word-just-before-hiding'])
+        hid['at once'] = H.evaluate(f"""async ([i, word]) => {{ const p = LRFApp.state.plan.plantings[i]; LRFApp.updatePlanting(p.id, {{ note: word }}, 'A note');
+          Object.defineProperty(document, 'visibilityState', {{ configurable: true, get: () => 'hidden' }}); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState;
+          return ((await {plan_store.READ_TEXT_JS}()) || '').includes(word); }}""", [9, 'word-just-before-hiding'])
         g = H.evaluate(CHANGE, [10, 'word-just-before-putting-away']); H.reload(); H.wait_for_function(READY, timeout=40000); H.wait_for_timeout(400)
         hid.update({'took': g['took'], 'again': H.evaluate(SHOWN, g['id']), 'holds the plan again': H.evaluate("LRFApp.windowState()") == ''})
         if not hid['holds the plan again']:   # what a failing line found: who holds the lock, and how this page came to be
@@ -180,7 +205,7 @@ with sync_playwright() as pw:
     sent = 'cloud-word-from-window-one' in cloud_plan()
     check("the first window's change reaches the cloud", a['took'] and sent, {'took': a['took'], 'in the cloud': sent})
     A.wait_for_timeout(900)
-    note = A.evaluate("({ ...JSON.parse(localStorage.getItem('lrf-next:sync') || '{}'), token: undefined, count: Number(localStorage.getItem('lrf-next:plan-n')), stored: undefined, plan: JSON.parse(localStorage.getItem('lrf-next:sync') || '{}').stored })")
+    note = A.evaluate(f"async () => ({{ ...JSON.parse(localStorage.getItem('lrf-next:sync') || '{{}}'), token: undefined, count: Number(await {plan_store.READ_COUNT_JS}()), stored: undefined, plan: JSON.parse(localStorage.getItem('lrf-next:sync') || '{{}}').stored }})")
     check("the browser notes the count of the stored plan it is in step with, and that this plan is the one stored", note.get('n') == note['count'] and note['count'] > 0 and note.get('plan') is True and note.get('key') == A.evaluate("LRFApp.contentKey()"), note)
     kept = B.evaluate(KEPT)
     quiet = B.evaluate("async () => { const s = LRFApp.sync(); s.rename('The other window'); const now = await s.run('poll'); return { status: now.status, sent: await LRFApp.saveNow() }; }")
@@ -203,7 +228,7 @@ with sync_playwright() as pw:
     newest = C.evaluate(KEPT)
     C.close()
     P = ctx.new_page(); P.goto(ORIGIN + '/css/app.css')
-    P.evaluate("([plan, n]) => { localStorage.setItem('lrf-next:plan', plan); if (n === null) localStorage.removeItem('lrf-next:plan-n'); else localStorage.setItem('lrf-next:plan-n', n); }", old[:2]); P.close()
+    plan_store.write_plan_and_count(P, old[0], old[1]); P.close()
     D = window(ctx)
     status = settled(D); D.wait_for_timeout(1200); status = settled(D)
     text = cloud_plan()
@@ -214,6 +239,43 @@ with sync_playwright() as pw:
     D.screenshot(path=os.path.join(shots, 'two-windows-behind.png'))
     check("no error on the page", not C.errors and not D.errors, [C.errors, D.errors])
     ctx.close()
+
+    # ── 3. second copy in lrf-next-plan (#597): nothing opens from it yet, and database troubles change nothing ──
+    ctx = browser.new_context(viewport={'width': 1480, 'height': 900})
+    E = window(ctx)
+    ed = E.evaluate(CHANGE, [0, 'kept-in-small-store'])
+    plan_store.wait_for(E, "(t, w) => !!t && t.includes(w)", 'kept-in-small-store', timeout=10.0)
+    E.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=10000)
+    ls_count_e = plan_store.read_count(E)
+    plan_store.wait_for_copy(E, expected_n=ls_count_e, timeout=5.0)
+    fake_copy = json.loads(plan_store.read_text(E))
+    fake_copy['plantings'][0]['note'] = 'only-in-second-copy'
+    plan_store.write_copy(E, {'n': 99, 'text': json.dumps(fake_copy), 'savedAt': '2026-12-17T00:00:00.000Z'})
+    E.reload(); E.wait_for_function(READY, timeout=40000); E.wait_for_timeout(400)
+    check("nothing opens from the second copy yet: reload still opens the small store's plan",
+          E.evaluate(SHOWN, ed['id']) == 'kept-in-small-store' and not E.errors,
+          {'shown': E.evaluate(SHOWN, ed['id']), 'errors': E.errors})
+    ctx.close()
+
+    fault_seen = {}
+    for mode in ('missing', 'refuse', 'blocked', 'hang'):
+        fctx = browser.new_context(viewport={'width': 1480, 'height': 900})
+        fctx.add_init_script(plan_store.fault_copy_db_init_js(mode))
+        fp = window(fctx)
+        word = 'saved-despite-' + mode
+        changed = fp.evaluate(CHANGE, [0, word])
+        plan_store.wait_for(fp, "(t, w) => !!t && t.includes(w)", word, timeout=10.0)
+        fp.wait_for_timeout(300)
+        st = fp.evaluate("({ state: document.getElementById('saveState').dataset.state, text: document.getElementById('saveState').textContent, toast: (document.getElementById('toast') || {}).textContent || '' })")
+        stored_ok = word in (plan_store.read_text(fp) or '')
+        cnt_ok = int(plan_store.read_count(fp) or 0) >= 1
+        fp.reload(); fp.wait_for_function(READY, timeout=40000); fp.wait_for_timeout(400)
+        reloaded_word = fp.evaluate(SHOWN, changed['id'])
+        fault_seen[mode] = {'took': changed['took'], 'state': st['state'], 'stored': stored_ok, 'count': cnt_ok, 'reloaded': reloaded_word == word, 'errors': fp.errors}
+        fctx.close()
+    check("with lrf-next-plan missing, refusing, blocked or never answering, start-up and saving behave as today",
+          all(v['took'] and v['state'] == 'saved' and v['stored'] and v['count'] and v['reloaded'] and not v['errors'] for v in fault_seen.values()),
+          fault_seen)
     browser.close()
 
 service.terminate(); server.shutdown()

@@ -9,6 +9,8 @@ usage: python3 -I start_plan_check.py <app-dir-or-built-site> <shots-dir> [backu
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plan_store
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -119,9 +121,9 @@ with sync_playwright() as pw:
             c = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US"); c.add_init_script(FAKE); c.add_init_script(init)
             q = c.new_page(); q.on("pageerror", lambda e: errors.append(str(e)[:300])); q.set_default_timeout(20000); q.route("**/data/**", lambda r: r.abort())
             q.goto(url); q.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); q.wait_for_timeout(wait); return c, q
-        TRY = """async () => { const d0 = document.querySelectorAll('dialog[open]').length; const r = await Promise.race([LRFApp.startPlan({ farm: 'Another', year: 2029, frostLast: '05-01', frostFirst: '10-01' }), new Promise(done => setTimeout(() => done('asked'), 1500))]);
-          const b = document.getElementById('firstStart'); return { r, sample: LRFApp.isSample(), offered: !b.hidden && b.getClientRects().length > 0, asked: document.querySelectorAll('dialog[open]').length > d0, stored: localStorage.getItem('lrf-next:plan') }; }"""
-        c3, held = other("(() => { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); localStorage.setItem('lrf-next:plan', '{not a plan'); } })();")
+        TRY = f"""async () => {{ const d0 = document.querySelectorAll('dialog[open]').length; const r = await Promise.race([LRFApp.startPlan({{ farm: 'Another', year: 2029, frostLast: '05-01', frostFirst: '10-01' }}), new Promise(done => setTimeout(() => done('asked'), 1500))]);
+          const b = document.getElementById('firstStart'); return {{ r, sample: LRFApp.isSample(), offered: !b.hidden && b.getClientRects().length > 0, asked: document.querySelectorAll('dialog[open]').length > d0, stored: await {plan_store.READ_TEXT_JS}() }}; }}"""
+        c3, held = other(plan_store.seed_init_js('{not a plan'))
         got = held.evaluate(TRY)
         check("where the plan stored in this browser could not be opened, a new plan is not offered, starting one is refused, and what is stored is as it was", got["r"] is False and not got["offered"] and not got["asked"] and got["stored"] == "{not a plan" and held.evaluate("!!LRFApp.state.unreadable"), got)
         c3.close()
@@ -213,7 +215,7 @@ with sync_playwright() as pw:
         page.set_viewport_size({"width": WIDTH, "height": 900})
         # ── a browser that cannot write the plan: it is opened, and not said to be kept ──
         ctx2 = browser.new_context(viewport={"width": WIDTH, "height": 900}, locale="en-US"); ctx2.add_init_script(FAKE)
-        ctx2.add_init_script("(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lrf-next:plan')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; })();")
+        ctx2.add_init_script(plan_store.refuse_init_js())
         full = ctx2.new_page(); full.on("pageerror", lambda e: errors.append(str(e)[:300])); full.set_default_timeout(20000); full.route("**/data/**", lambda r: r.abort())
         full.goto(url); full.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); full.wait_for_timeout(400)
         full.click("#firstStart"); full.fill(hook("start-farm"), FARM); full.fill(hook("start-frostLast"), "2027-05-10"); full.fill(hook("start-frostFirst"), "2027-10-12"); full.click(hook("start-go")); full.wait_for_function("!LRFApp.isSample()", timeout=20000); full.wait_for_timeout(1500)

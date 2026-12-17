@@ -16,6 +16,8 @@ The rules under test:
 import re
 import http.server, json, os, socketserver, sys, threading, functools
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import plan_store
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
@@ -227,15 +229,15 @@ with sync_playwright() as pw:
         check('after a reload the plan is here, with no strip', again['n'] == kept['n'] and not again['sample'] and again['strip'], again)
 
         # ── 4. a stored plan that will not open ──
-        STORED = "localStorage.getItem('lrf-next:plan')"
+        STORED = f"({plan_store.READ_TEXT_JS})()"
         CHANGE = """async () => { const A = LRFApp, eng = A.state.engine, S = LRFSuccession, c = eng.crops().find(c => !c.micro && !eng.isCoverCrop(c) && +c.dtm > 0);
           A.commit('a try', [{ kind: 'own', key: 'waiting', before: (A.state.plan.lrfNext || {}).waiting || null, after: [{ id: 'a-try', cropId: c.id, date: A.planYear() + '-06-01', wait: { s: 'a-try', k: 1, of: 1, every: 14 } }] }]);
           await new Promise(res => setTimeout(res, 2200)); return A.waiting().length; }"""
         LOOK = "({ ready: LRFApp.state.ready, sample: LRFApp.isSample(), bad: !!LRFApp.state.unreadable, strip: !document.getElementById('firstRun').hidden, text: document.getElementById('firstRun').innerText.replace(/\\s+/g, ' '), status: document.getElementById('saveState').textContent, state: document.getElementById('saveState').dataset.state, stored: !document.getElementById('firstStored').hidden, use: !document.getElementById('firstUse').hidden, welcome: !!document.querySelector('.welcome') })"
-        whole = ev(STORED)
+        whole = plan_store.read_text(page)
         check('(setting up) the plan is stored in this browser', bool(whole) and len(whole) > 50000, len(whole or ''))
         cut = whole[:len(whole) // 2]
-        ev("s => localStorage.setItem('lrf-next:plan', s)", cut)
+        plan_store.write_text(page, cut)
         page.reload(); ready()
         look = ev(LOOK)
         check('a stored plan cut short: the page opens, and says the stored plan could not be opened and is kept as it is', look['ready'] and look['bad'] and look['strip'] and 'could not be opened' in look['text'] and 'kept exactly as it is' in look['text'], look)
@@ -266,7 +268,7 @@ with sync_playwright() as pw:
         except Exception: check('"Open my plan folder" brings the plan back from the folder (asked first), also when the folder’s copy is one this browser wrote', False, toast())
         page.locator('dialog.dialog .btn.danger').click()
         page.wait_for_function('!LRFApp.state.unreadable', timeout=30000); page.wait_for_timeout(1500)
-        back = ev("({ n: LRFApp.state.plan.plantings.length, look: " + LOOK + ", info: LRFFolder.info(), stored: (() => { try { return JSON.parse(localStorage.getItem('lrf-next:plan')).plantings.length; } catch (e) { return String(e); } })() })")
+        back = ev("async () => ({ n: LRFApp.state.plan.plantings.length, look: " + LOOK + ", info: LRFFolder.info(), stored: await (async () => { try { return JSON.parse(await " + plan_store.READ_TEXT_JS + "()).plantings.length; } catch (e) { return String(e); } })() })")
         check('"Open my plan folder" brings the plan back from the folder (asked first), also when the folder’s copy is one this browser wrote', back['n'] == kept['n'] and not back['look']['bad'] and not back['look']['strip'] and back['info']['connected'] and not back['info']['conflict'], back)
         check('and saving is on again: the plan stored in the browser is whole', back['stored'] == kept['n'] and 'Not saving' not in back['look']['status'], [back['stored'], back['look']['status']])
         # the plan guard at start-up (js/planshape.js): the plan with one planting's id twice is held as today's unreadable plan, and
@@ -274,26 +276,26 @@ with sync_playwright() as pw:
         good = json.loads(ev(STORED)); GUARD = "(LRFPlanShape.counts()['start-up'] || null)"
         dup = json.loads(json.dumps(good)); dup['plantings'][1]['id'] = dup['plantings'][0]['id']; dup = json.dumps(dup)
         ev("async () => { await LRFFolder.forget(); }"); ev(UNREMEMBER)
-        ev("s => localStorage.setItem('lrf-next:plan', s)", dup)
+        plan_store.write_text(page, dup)
         page.reload(); ready(); look = ev(LOOK); why = ev("(LRFApp.state.unreadable || {}).why || ''"); seen = ev(GUARD)
         check('stored with a planting’s id twice: held at start-up as a plan that could not be opened, in the words the join uses', look['ready'] and look['bad'] and look['sample'] and look['strip'] and 'could not be opened' in look['text'] and 'Not saving' in look['status'] and why == 'what is stored has plantings that are not records with ids, each id once' and seen and seen['holds'] == 1, [look, why, seen])
         made = ev(CHANGE)
         check('and a change made on the page is not saved over it', ev(STORED) == dup, [made, len(ev(STORED) or ''), len(dup)])
         # with js/planshape.js kept from loading, the stored plan cannot be checked: it is held, and nothing is saved over it
         whole_good = json.dumps(good)
-        ev("s => localStorage.setItem('lrf-next:plan', s)", whole_good)
+        plan_store.write_text(page, whole_good)
         page.route('**/js/planshape.js', lambda r: r.abort())
         page.reload(); ready(); look = ev(LOOK); why = ev("(LRFApp.state.unreadable || {}).why || ''"); gone = ev("typeof LRFPlanShape === 'undefined'"); made = ev(CHANGE)
         page.unroute('**/js/planshape.js')
         check('with js/planshape.js not loaded: the stored plan is held at start-up as one that could not be checked, and a change is not saved over it', gone and look['ready'] and look['bad'] and look['sample'] and 'could not be opened' in look['text'] and 'Not saving' in look['status'] and 'could not be checked' in why and ev(STORED) == whole_good, [gone, look, why, made, ev(STORED) == whole_good])
         odd = json.loads(json.dumps(good)); odd['plantings'][0]['bedId'] = 'no-such-bed'; odd = json.dumps(odd)
-        ev("s => localStorage.setItem('lrf-next:plan', s)", odd)
+        plan_store.write_text(page, odd)
         page.reload(); ready(); look = ev(LOOK); seen = ev(GUARD)
         check('stored with a planting in a bed that is not there: it opens as the plan, and the note is counted and holds nothing', look['ready'] and not look['bad'] and not look['sample'] and not look['strip'] and ev("LRFApp.state.plan.plantings.length") == len(good['plantings']) and seen and seen['holds'] == 0 and seen['notes'] == 1, [look, seen])
         # something stored that is not a plan at all, in a browser with nothing else
         for name, stored in [('an empty object', '{}'), ('the wrong shape', '{"plantings":"x","beds":3}'), ('a list', '[1,2,3]')]:
             ev("async () => { await LRFFolder.forget(); }"); ev(UNREMEMBER)
-            ev("s => localStorage.setItem('lrf-next:plan', s)", stored)
+            plan_store.write_text(page, stored)
             try: page.reload(); ready(); look = ev(LOOK); ev(CHANGE)
             except Exception as e: check('stored but not a plan (%s): the page opens on the sample, says so, and leaves it as it is' % name, False, str(e)[:160]); continue
             check('stored but not a plan (%s): the page opens on the sample, says so, and leaves it as it is' % name, look['ready'] and look['bad'] and look['sample'] and look['strip'] and 'could not be opened' in look['text'] and ev(STORED) == stored, look)
@@ -302,7 +304,7 @@ with sync_playwright() as pw:
         page.locator('dialog.dialog .btn:not(.danger)').first.click(); page.wait_for_timeout(500)
         check('"Carry on from the plan shown" asks first; cancelled, nothing changes', 'gone for good' in asked and ev(STORED) == '[1,2,3]' and ev(LOOK)['bad'], asked[:160])
         page.click('#firstUse'); page.wait_for_selector('dialog.dialog'); page.locator('dialog.dialog .btn.danger').click(); page.wait_for_timeout(1800)
-        on = ev("({ look: " + LOOK + ", stored: (() => { try { return Array.isArray(JSON.parse(localStorage.getItem('lrf-next:plan')).plantings); } catch (e) { return String(e); } })() })")
+        on = ev("async () => ({ look: " + LOOK + ", stored: await (async () => { try { return Array.isArray(JSON.parse(await " + plan_store.READ_TEXT_JS + "()).plantings); } catch (e) { return String(e); } })() })")
         check('agreed to, saving starts again from the plan shown, and the strip goes back to "no plan of yours"', on['stored'] is True and not on['look']['bad'] and on['look']['strip'] and 'No plan of yours' in on['look']['text'] and on['look']['status'] == 'Sample plan', on)
 
         # ── 5. the plan guard at every other way a whole plan comes in (#187 part B) ──
@@ -325,9 +327,9 @@ with sync_playwright() as pw:
             if kind == 'crossed ground': p['gardens'][0]['ground'] = { **(p['gardens'][0].get('ground') or {}), 'outline': [[0, 0], [10, 10], [10, 0], [0, 10]] }   # noted only where the page's map geometry is loaded
             text = json.dumps(p).replace('"__TOO_LARGE__"', '1e999')
             return text[:len(text) // 2] if kind == 'cut short' else text
-        ENTER = """async ([how, text]) => {
-          const A = LRFApp, UI = LRFUI, T = document.getElementById('toast'), stored = () => localStorage.getItem('lrf-next:plan');
-          const was = { key: A.contentKey(), stored: stored(), counts: LRFPlanShape.counts()[how] || { checks: 0, holds: 0, notes: 0 } };
+        ENTER = ("""async ([how, text]) => {
+          const A = LRFApp, UI = LRFUI, T = document.getElementById('toast'), stored = __READ_PLAN__;
+          const was = { key: A.contentKey(), stored: await stored(), counts: LRFPlanShape.counts()[how] || { checks: 0, holds: 0, notes: 0 } };
           const ask = UI.confirm; UI.confirm = async () => true; T.textContent = ''; window.__ran = 0;
           let ok = false, folderKept = null;
           try {
@@ -338,8 +340,8 @@ with sync_playwright() as pw:
           } finally { UI.confirm = ask; }
           await new Promise(res => setTimeout(res, 300));
           const now = LRFPlanShape.counts()[how] || { checks: 0, holds: 0, notes: 0 };
-          return { ok: !!ok, n: A.state.plan.plantings.length, toast: T.textContent, same: A.contentKey() === was.key, storedSame: stored() === was.stored, ran: !!window.__ran,
-            checks: now.checks - was.counts.checks, holds: now.holds - was.counts.holds, notes: now.notes - was.counts.notes, folderKept }; }"""
+          return { ok: !!ok, n: A.state.plan.plantings.length, toast: T.textContent, same: A.contentKey() === was.key, storedSame: (await stored()) === was.stored, ran: !!window.__ran,
+            checks: now.checks - was.counts.checks, holds: now.holds - was.counts.holds, notes: now.notes - was.counts.notes, folderKept }; }""").replace("__READ_PLAN__", plan_store.READ_TEXT_JS)
         whole_n = len(base['plantings'])
         for how in ['import', 'folder', 'snapshot', 'cloud']:
             got = {}
@@ -390,19 +392,19 @@ with sync_playwright() as pw:
         bad_ship['gardens'][1]['id'] = bad_ship['gardens'][0]['id']   # the compact plan writes plantings as rows, given ids as it opens: a garden's id twice instead
         page.route('**/data/plan.json', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(bad_ship)))
         page.goto('about:blank'); page.goto(url); ready(); page.wait_for_timeout(400)
-        ship = ev("({ sample: LRFApp.isSample(), seen: LRFPlanShape.counts().bundled || null, toast: document.getElementById('toast').textContent, stored: localStorage.getItem('lrf-next:plan') })")
+        ship = ev(f"async () => ({{ sample: LRFApp.isSample(), seen: LRFPlanShape.counts().bundled || null, toast: document.getElementById('toast').textContent, stored: await {plan_store.READ_TEXT_JS}() }})")
         check('the plan this copy of the page ships, with a garden’s id twice: not opened, the sample shows, it is said, and nothing of it is saved', ship['sample'] and ship['seen'] and ship['seen']['holds'] == 1 and 'came with could not be opened' in ship['toast'] and 'each id once' in ship['toast'] and not ship['stored'], ship)
         page.unroute('**/data/plan.json')
         # the newer plan the page ships, taken up over a plan stored here: held, it is not saved over it
         page.goto('about:blank'); page.goto(url); ready(); page.wait_for_timeout(400)
         page.route('**/data/plan.json', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(bad_ship)))
         # set going, not awaited: taken up, the page saves it and reloads, and what is read after is then a page that has forgotten the check
-        held_before = ev("({ stored: localStorage.getItem('lrf-next:plan'), n: LRFApp.state.plan.plantings.length })")
+        held_before = ev(f"async () => ({{ stored: await {plan_store.READ_TEXT_JS}(), n: LRFApp.state.plan.plantings.length }})")
         ev("() => { window.__lrfStay = true; LRFApp.useBundled(); }")
         page.wait_for_timeout(1500)
         try: page.wait_for_function("() => window.LRFApp && window.LRFApp.state && window.LRFApp.state.plan", timeout=15000)
         except Exception: pass
-        newer = ev("""() => ({ stayed: window.__lrfStay === true, same: localStorage.getItem('lrf-next:plan') === %s, n: LRFApp.state.plan.plantings.length === %d, seen: LRFPlanShape.counts().newer || null, toast: document.getElementById('toast').textContent })""" % (json.dumps(held_before['stored']), held_before['n']))
+        newer = ev("""async ([wantStored, wantN]) => ({ stayed: window.__lrfStay === true, same: (await __READ_PLAN__()) === wantStored, n: LRFApp.state.plan.plantings.length === wantN, seen: LRFPlanShape.counts().newer || null, toast: document.getElementById('toast').textContent })""".replace("__READ_PLAN__", plan_store.READ_TEXT_JS), [held_before['stored'], held_before['n']])
         page.unroute('**/data/plan.json')
         check('the newer plan the page ships, with a garden’s id twice: not taken up, said, and the plan here and what is stored are as they were', newer['stayed'] and newer['same'] and newer['n'] and newer['seen'] and newer['seen']['holds'] == 1 and 'newer plan was not opened' in newer['toast'], newer)
     except Exception as e:   # a step that cannot be reached is a failure with a name, not a hang

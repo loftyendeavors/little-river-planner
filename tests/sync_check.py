@@ -20,6 +20,9 @@ The rules under test:
 import functools, http.server, json, os, socket, socketserver, subprocess, sys, threading, time, urllib.request, urllib.error
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import plan_store
+
 target, shots, repo = sys.argv[1], sys.argv[2], sys.argv[3]
 PLAN_FILE = sys.argv[4] if len(sys.argv) > 4 else None
 PHOTO = sys.argv[5] if len(sys.argv) > 5 else os.path.join(target, 'data', 'farm-map.jpg')
@@ -83,7 +86,10 @@ FIT = """(() => { const out = []; for (const d of document.querySelectorAll('dia
   for (const strip of document.querySelectorAll('.first-run:not([hidden])')) { const r = strip.getBoundingClientRect(); for (const el of strip.querySelectorAll('button, p')) { const e = el.getBoundingClientRect(); if (e.right > r.right + 0.5 || el.scrollWidth > el.clientWidth + 1) out.push(['strip', el.id, Math.round(e.right), Math.round(r.right)]); } }
   return out; })()"""
 PLANTS = "(() => { let x = 2166136261; const t = JSON.stringify(LRFApp.state.plan.plantings.map(p => [p.id, p.bedId, p.date, p.cropId, p.varietyId, p.ft])); for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return (x >>> 0) + ':' + LRFApp.state.plan.plantings.length; })()"
-STORED = "(() => { const t = localStorage.getItem('lrf-next:plan'); return t ? JSON.parse(t).plantings.length : null; })()"
+STORED_PLANTINGS = "(text, n) => !!text && JSON.parse(text).plantings.length === n"
+def stored_len(page):
+    t = plan_store.read_text(page)
+    return len(json.loads(t)['plantings']) if t else None
 # The plan kept to compare with (js/kept.js), read straight from the browser's database, beside what cloud sync says of it. The database is
 # opened only where it already exists: opening it by name here first would make an empty one that the page could not then set up.
 KEPT = """async () => {
@@ -263,9 +269,10 @@ with sync_playwright() as pw:
         settle(B)
         B.fill('#syncUrl', SYNC.replace('http://', 'http://')); B.fill('#syncKey', KEY); B.fill('#syncLabel', 'Second computer'); B.click('#syncConnect')
         b1 = settled(B, 'in-step', 60000)
-        appears(B, "(%s) === %d && LRFApp.state.mapImageUrl.startsWith('blob:') && LRFThumbs.count() > 100" % (STORED, n0))
+        plan_store.wait_for(B, "(t, n) => !!t && JSON.parse(t).plantings.length === n && LRFApp.state.mapImageUrl.startsWith('blob:') && LRFThumbs.count() > 100", n0, timeout=8.0)
         settle(B)
-        got = B.evaluate("({ n: LRFApp.state.plan.plantings.length, sample: LRFApp.isSample(), strip: document.getElementById('firstRun').hidden, toast: document.getElementById('toast').textContent, map: LRFApp.state.mapImageUrl.slice(0, 5), thumbs: LRFThumbs.count(), note: document.getElementById('buildNote').textContent, undo: LRFApp.state.undo.length, stored: %s })" % STORED)
+        got = B.evaluate("({ n: LRFApp.state.plan.plantings.length, sample: LRFApp.isSample(), strip: document.getElementById('firstRun').hidden, toast: document.getElementById('toast').textContent, map: LRFApp.state.mapImageUrl.slice(0, 5), thumbs: LRFThumbs.count(), note: document.getElementById('buildNote').textContent, undo: LRFApp.state.undo.length })")
+        got['stored'] = stored_len(B)
         check('it signs in and the plan opens there: every planting, the farm photo, the variety photos', b1['status'] == 'in-step' and got['n'] == n0 and not got['sample'] and got['strip'] and got['map'] == 'blob:' and got['thumbs'] > 100 and got['stored'] == n0 and 'from the cloud' in got['note'], got)
         check('the two browsers hold the same plantings', A.evaluate(PLANTS) == B.evaluate(PLANTS), [A.evaluate(PLANTS), B.evaluate(PLANTS)])
         kb = B.evaluate(KEPT)
@@ -303,9 +310,10 @@ with sync_playwright() as pw:
         check('the window explains it and has the one button', win['open'] and 'newer plan' in (win['note'] or '') and win['btn'] == 'Open it' and 'Older than' in win['state'], win)
         B.click('#syncOpen')
         bo = settled(B, 'in-step')
-        appears(B, "(%s) === %d && document.getElementById('saveState').textContent.startsWith('Saved · cloud')" % (STORED, n0 - 2))
+        plan_store.wait_for(B, "(t, n) => !!t && JSON.parse(t).plantings.length === n && document.getElementById('saveState').textContent.startsWith('Saved · cloud')", n0 - 2, timeout=8.0)
         settle(B)
-        after = B.evaluate("({ n: LRFApp.state.plan.plantings.length, stored: %s, strip: document.getElementById('syncStrip').hidden, save: document.getElementById('saveState').textContent })" % STORED)
+        after = B.evaluate("({ n: LRFApp.state.plan.plantings.length, strip: document.getElementById('syncStrip').hidden, save: document.getElementById('saveState').textContent })")
+        after['stored'] = stored_len(B)
         check('"Open it" brings the newer plan over, with no further question since nothing here had changed', after['n'] == n0 - 2 and after['stored'] == n0 - 2 and after['strip'] and after['save'].startswith('Saved · cloud') and A.evaluate(PLANTS) == B.evaluate(PLANTS), after)
         bsn = snaps(B)
         check('the plan that was there is kept as a snapshot', any(s['auto'] and s['here'] and s['n'] == n0 and 'Before opening the plan from the cloud' in s['name'] for s in bsn), bsn)
@@ -316,9 +324,10 @@ with sync_playwright() as pw:
         e4 = state()['plan']['etag']
         change(B, 3)
         bc = settled(B, 'conflict')
-        appears(B, "(%s) === %d" % (STORED, n0 - 5))
+        plan_store.wait_for(B, STORED_PLANTINGS, n0 - 5, timeout=8.0)
         settle(B)
-        conflict = B.evaluate("({ n: LRFApp.state.plan.plantings.length, stored: %s, strip: !document.getElementById('syncStrip').hidden, bad: document.getElementById('syncStrip').classList.contains('bad'), text: document.getElementById('syncStripText').innerText.replace(/\\s+/g, ' '), buttons: [...document.querySelectorAll('#syncStrip button')].map(b => b.textContent), save: document.getElementById('saveState').textContent })" % STORED)
+        conflict = B.evaluate("({ n: LRFApp.state.plan.plantings.length, strip: !document.getElementById('syncStrip').hidden, bad: document.getElementById('syncStrip').classList.contains('bad'), text: document.getElementById('syncStripText').innerText.replace(/\\s+/g, ' '), buttons: [...document.querySelectorAll('#syncStrip button')].map(b => b.textContent), save: document.getElementById('saveState').textContent })")
+        conflict['stored'] = stored_len(B)
         kc = B.evaluate(KEPT)
         check('when both have changed, the plan kept is still the one the two computers started from', kc['etag'] == e3 and kc['etag'] == kc['base'] and kc['via'] == e3 and kc['n'] == n0 - 2 and kc['says'] is True, kc)
         check('a change on the computer that is behind is kept there and not sent: the cloud is as the other left it', bc['status'] == 'conflict' and state()['plan']['etag'] == e4 and state()['plan']['meta']['plantings'] == n0 - 3 and conflict['n'] == n0 - 5 and conflict['stored'] == n0 - 5, [bc['status'], conflict])
@@ -332,9 +341,9 @@ with sync_playwright() as pw:
                 check('the strip shows on every view (%s)' % v, False)
         check('the strip shows on every view', True)
         change(B)
-        appears(B, "(%s) === %d" % (STORED, n0 - 6))
+        plan_store.wait_for(B, STORED_PLANTINGS, n0 - 6, timeout=8.0)
         B.wait_for_timeout(500)   # proves more edits while in conflict are kept locally and still not sent (past timing.push = 250 ms)
-        check('more work there is kept and still not sent', state()['plan']['etag'] == e4 and B.evaluate(STORED) == n0 - 6 and B.evaluate("LRFApp.syncInfo().status") == 'conflict')
+        check('more work there is kept and still not sent', state()['plan']['etag'] == e4 and stored_len(B) == n0 - 6 and B.evaluate("LRFApp.syncInfo().status") == 'conflict')
         B.evaluate("LRFApp.sync().run('poll')"); settled(B, 'conflict')
         B.keyboard.press('Control+s')
         appears(B, "/Not sent to the cloud|Saved to the cloud/.test(document.getElementById('toast').textContent) && !LRFApp.syncInfo().busy")
@@ -377,18 +386,18 @@ with sync_playwright() as pw:
         e6 = state()['plan']['etag']
         # the plan guard at start-up (#218): A's stored plan, changed here and with one variety listed twice, is held. The cloud holds a
         # newer plan, which a reload below opens by itself over an unchanged plan; over a held one nothing is pulled, sent or written
-        whole = A.evaluate("localStorage.getItem('lrf-next:plan')"); dup = json.loads(whole)
+        whole = plan_store.read_text(A); dup = json.loads(whole)
         dup['plantings'][0]['note'] = 'Monday, not yet sent'; dup['varieties'].append(dict(dup['varieties'][0])); dup = json.dumps(dup)
-        A.evaluate("s => localStorage.setItem('lrf-next:plan', s)", dup)
+        plan_store.write_text(A, dup)
         A.reload()
         ready(A)
         appears(A, "!LRFApp.syncInfo().busy && LRFApp.syncInfo().status !== 'checking'", 15000)
         for why in ('start', 'poll', 'focus'):
             A.evaluate("w => LRFApp.sync() && LRFApp.sync().run(w)", why)
         A.wait_for_timeout(1000)   # proves a held stored plan triggers no pull, send or write at start-up
-        hd = A.evaluate("(s) => ({ held: !!LRFApp.state.unreadable, status: LRFApp.syncInfo().status, same: localStorage.getItem('lrf-next:plan') === s })", dup)
+        hd = A.evaluate(f"async (s) => ({{ held: !!LRFApp.state.unreadable, status: LRFApp.syncInfo().status, same: (await {plan_store.READ_TEXT_JS}()) === s }})", dup)
         check('a stored plan held at start-up (a variety listed twice) is not replaced by the cloud’s newer plan: nothing is pulled or sent, the text stored is as it was', hd['held'] and hd['status'] == 'held' and hd['same'] and state()['plan']['etag'] == e6, hd)
-        A.evaluate("s => localStorage.setItem('lrf-next:plan', s)", whole)
+        plan_store.write_text(A, whole)
         A.reload()
         ready(A)
         settled(A, 'in-step', 60000)
@@ -401,7 +410,7 @@ with sync_playwright() as pw:
         e7 = state()['plan']['etag']
         B.evaluate("LRFSync.timing.push = 600000")
         change(B, 2)
-        appears(B, "(%s) === %d" % (STORED, n0 - 9))   # changed there, and closed before it was sent
+        plan_store.wait_for(B, STORED_PLANTINGS, n0 - 9, timeout=8.0)   # changed there, and closed before it was sent
         B.reload(); ready(B); bcs = settled(B, 'conflict', 60000)
         check('opened again with unsent work, and the cloud moved on: nothing is opened over it and nothing is sent', bcs['status'] == 'conflict' and B.evaluate("LRFApp.state.plan.plantings.length") == n0 - 9 and state()['plan']['etag'] == e7 and not B.evaluate("document.getElementById('syncStrip').hidden"), bcs['status'])
         B.click('#stripOpen'); answer(B, True); settled(B, 'in-step')
@@ -410,9 +419,10 @@ with sync_playwright() as pw:
         A.route(SYNC + '/**', lambda r: r.abort())
         change(A, 1)
         aw = settled(A, 'waiting')
-        appears(A, "(%s) === %d && document.getElementById('saveState').textContent === 'Saved here · cloud waiting'" % (STORED, n0 - 9))
+        plan_store.wait_for(A, "(t, n) => !!t && JSON.parse(t).plantings.length === n && document.getElementById('saveState').textContent === 'Saved here · cloud waiting'", n0 - 9, timeout=8.0)
         settle(A)
-        off = A.evaluate("({ save: document.getElementById('saveState').textContent, state: document.getElementById('saveState').dataset.state, n: LRFApp.state.plan.plantings.length, stored: %s, strip: document.getElementById('syncStrip').hidden, fit: %s })" % (STORED, FIT))
+        off = A.evaluate("({ save: document.getElementById('saveState').textContent, state: document.getElementById('saveState').dataset.state, n: LRFApp.state.plan.plantings.length, strip: document.getElementById('syncStrip').hidden, fit: %s })" % FIT)
+        off['stored'] = stored_len(A)
         check('with no connection a change is kept here, and the indicator says the cloud is waiting, without alarm', aw['status'] == 'waiting' and off['save'] == 'Saved here · cloud waiting' and off['state'] == 'saved' and off['n'] == n0 - 9 and off['stored'] == n0 - 9 and off['strip'] and off['fit'] == [], off)
         A.reload(); ready(A); settled(A, 'waiting', 60000)
         check('the planner opens and works with no connection, the unsent change still there', A.evaluate("LRFApp.state.plan.plantings.length") == n0 - 9 and A.evaluate("LRFApp.syncInfo().status") == 'waiting')
@@ -444,7 +454,8 @@ with sync_playwright() as pw:
         check('going back asks first and says what will happen; Cancel changes nothing', asked and 'Go back to “Before releasing pins”?' in asked and str(n0 - 9) in asked and 'kept as a snapshot first' in asked and A.evaluate(PLANTS) == before_restore, asked)
         A.evaluate("[...document.querySelectorAll('#snapList .snap-row')].find(r => r.querySelector('.snap-name').textContent === 'Before releasing pins').querySelector('[data-act=restore]').click()")
         answer(A, True); appears(A, "/as it was at/.test(document.getElementById('toast').textContent)", 20000)
-        back = A.evaluate("({ n: LRFApp.state.plan.plantings.length, stored: %s, toast: document.getElementById('toast').innerText, dlg: !!document.querySelector('#snapDlg'), map: LRFApp.state.mapImageUrl.slice(0, 5), thumbs: LRFThumbs.count(), note: document.getElementById('buildNote').textContent, undo: LRFApp.state.undo.length })" % STORED)
+        back = A.evaluate("({ n: LRFApp.state.plan.plantings.length, toast: document.getElementById('toast').innerText, dlg: !!document.querySelector('#snapDlg'), map: LRFApp.state.mapImageUrl.slice(0, 5), thumbs: LRFThumbs.count(), note: document.getElementById('buildNote').textContent, undo: LRFApp.state.undo.length })")
+        back['stored'] = stored_len(A)
         check('confirmed, the plan is what it was, photos and all', back['n'] == n0 - 9 and back['stored'] == n0 - 9 and 'Before releasing pins' in back['toast'] and 'Take it back' in back['toast'] and not back['dlg'] and back['map'] == 'blob:' and back['thumbs'] > 100, back)
         A.click('#toast .toast-action'); appears(A, "LRFApp.state.plan.plantings.length === %d" % (n0 - 13), 20000); appears(A, "/Taken back/.test(document.getElementById('toast').textContent)", 30000)
         check('"Take it back" returns to the plan as it was before going back, with no second question', A.evaluate(PLANTS) == before_restore and 'Taken back' in toast(A), [A.evaluate(PLANTS), before_restore, toast(A)])
@@ -540,9 +551,10 @@ with sync_playwright() as pw:
         dev(key='another phrase entirely'); CURRENT[0] = 'another phrase entirely'; TOKEN[0] = None
         change(A, 1)
         asg = settled(A, 'signin')
-        appears(A, "(%s) === LRFApp.state.plan.plantings.length" % STORED)
+        plan_store.wait_for(A, "t => !!t && JSON.parse(t).plantings.length === LRFApp.state.plan.plantings.length", timeout=8.0)
         settle(A)
-        sg = A.evaluate("({ save: document.getElementById('saveState').textContent, n: LRFApp.state.plan.plantings.length, stored: %s, note: document.getElementById('syncNote').textContent })" % STORED)
+        sg = A.evaluate("({ save: document.getElementById('saveState').textContent, n: LRFApp.state.plan.plantings.length, note: document.getElementById('syncNote').textContent })")
+        sg['stored'] = stored_len(A)
         check('when the passphrase is changed, the browser says it needs it again, and the work is kept here', asg['status'] == 'signin' and sg['save'] == 'Cloud needs the passphrase · click' and sg['stored'] == sg['n'] and 'passphrase' in sg['note'], sg)
         A.click('#saveState')
         appears(A, "!!document.querySelector('#syncDlg[open]')")
@@ -595,13 +607,13 @@ with sync_playwright() as pw:
 
         # ── 13. a stored plan that will not open ──
         appears(A, "document.getElementById('saveState').dataset.state === 'saved'")
-        A.evaluate("localStorage.setItem('lrf-next:plan', localStorage.getItem('lrf-next:plan').slice(0, 5000))")
+        plan_store.write_text(A, (plan_store.read_text(A) or '')[:5000])
         e9 = state()['plan']['etag']
         A.reload()
         ready(A)
         appears(A, "!LRFApp.syncInfo().busy && LRFApp.syncInfo().status !== 'checking'", 15000)
         A.wait_for_timeout(1000)   # proves an unreadable stored plan sends and opens nothing at start-up
-        heldA = A.evaluate("({ unreadable: !!LRFApp.state.unreadable, status: LRFApp.syncInfo().status, stored: localStorage.getItem('lrf-next:plan').length })")
+        heldA = A.evaluate(f"async () => ({{ unreadable: !!LRFApp.state.unreadable, status: LRFApp.syncInfo().status, stored: (await {plan_store.READ_TEXT_JS}()).length }})")
         check('with a stored plan that will not open, nothing is sent and nothing is opened by itself', heldA['unreadable'] and heldA['status'] == 'held' and heldA['stored'] == 5000 and state()['plan']['etag'] == e9, heldA)
         A.evaluate("LRFBackupUI.openSync()")
         appears(A, "!!document.querySelector('#syncDlg[open]')")
