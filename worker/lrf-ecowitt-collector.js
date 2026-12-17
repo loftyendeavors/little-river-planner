@@ -810,7 +810,7 @@ export function makeWorker(deps = {}) {
     let response;
     let text;
     try {
-      response = await doFetch(url.href, { redirect: 'error', signal: stop.signal });
+      response = await doFetch(url.href, { redirect: 'manual', signal: stop.signal });   // not followed: the keys are in the address ('error' is refused by Cloudflare)
       text = await response.text();
     } catch (error) {
       const msg = redact(error && error.name === 'AbortError' ? 'Ecowitt request timed out.' : 'Ecowitt could not be reached.', secrets);

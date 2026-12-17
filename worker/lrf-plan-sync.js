@@ -493,16 +493,18 @@ function hwRoom(state, now, n, command) {
   for (let i = 0; i < n; i++) state.calls.push(now);
   if (command) state.commands.push(now);
 }
-/** One call to Hydrawise, its room already taken (hwRoom). The key goes in the address Hydrawise is asked at and nowhere else: no answer, error or log here carries it. */
+/** One call to Hydrawise, its room already taken (hwRoom). The key goes in the address Hydrawise is asked at and nowhere else: no answer, error or log here carries it,
+ *  and an answer that points to another address is not followed. ('manual', because Cloudflare refuses a fetch that says 'error', #602.) */
 async function hwCall(env, page, params) {
   const address = new URL(page, HW.api);
   address.search = new URLSearchParams({ ...params, api_key: env.HYDRAWISE_KEY }).toString();
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), HW.timeout);
   let response, text;
-  try { response = await fetch(address.href, { redirect: 'error', signal: stop.signal }); text = await response.text(); }
+  try { response = await fetch(address.href, { redirect: 'manual', signal: stop.signal }); text = await response.text(); }
   catch (_) { throw hwProblem(502, 'Hydrawise could not be reached.'); }
   finally { clearTimeout(timer); }
   if (response.status === 429) throw Object.assign(hwProblem(429, 'Hydrawise asked for a pause. Try again in a minute.'), { pause: true });
+  if (response.status >= 300 && response.status < 400) throw hwProblem(502, 'Hydrawise has moved to another address.');
   let data = null;
   try { data = JSON.parse(text); } catch (_) { data = null; }
   if (!data || typeof data !== 'object') throw hwProblem(502, /key not valid/i.test(text) ? 'Hydrawise did not accept the key set on this service (HYDRAWISE_KEY).' : 'Hydrawise did not answer as expected.');
@@ -565,7 +567,7 @@ async function hwKeep(bucket, done) {
 /** Read what is due to be read: the list of controllers a few times a day, each controller's stations no more than once a minute. */
 async function hwRefresh(env, now) {
   const bucket = env.PLAN;
-  let note = '', pause = false, list = null;
+  let note = '', fault = '', pause = false, list = null;
   const read = [];
   // what is due, with its room taken and marked as asked, so that a second request in the same moment asks for none of it
   const take = wanted => hwChange(bucket, state => {
@@ -592,10 +594,13 @@ async function hwRefresh(env, now) {
     await ask(first);
     // controllers first heard of in this read are read in it too
     if (list) { const known = new Set(((first && first.controllers) || []).map(c => c.id)), fresh = list.filter(c => !known.has(c.id)); if (fresh.length) await ask((await take(fresh)).out); }
-  } catch (error) { if (!error.hw) throw error; note = error.message; pause = !!error.pause; }
+  } catch (error) { if (!error.hw) throw error; note = error.message; fault = note; pause = !!error.pause; }
   const { state } = await hwChange(bucket, async state => {
-    if (!list && !read.length && !pause) return false;
+    if (!list && !read.length && !fault) return false;
     const done = [];
+    // why the last read failed, and since when: nobody sees a minute's read fail, so it is written down until one goes through
+    if (fault) state.fault = { since: (state.fault || {}).since || now, at: now, why: fault };
+    else delete state.fault;
     if (pause) state.wait = now + 60;
     if (list) {
       state.controllers = list; state.listAt = now;
