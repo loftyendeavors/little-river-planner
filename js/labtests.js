@@ -453,22 +453,49 @@
 
   function compareReadings(aReadings, bReadings) {
     const conflicts = [];
-    for (const ra of aReadings) {
-      const matches = bReadings.filter(rb => readingMatchesForReconcile(ra, rb));
-      if (!matches.length) {
-        continue;
+    const seen = new Set();
+    const record = (ra, rb) => {
+      const aKey = analyteKey(ra.analyte);
+      const uKey = unitKey(ra.unit, aKey);
+      const mKey = normText(ra.method) || normText(rb.method);
+      const sig = `${aKey}|${uKey}|${mKey}`;
+      if (seen.has(sig)) {
+        return;
       }
-      if (matches.some(rb => sameValue(ra.value, rb.value))) {
-        continue;
-      }
-      const other = matches[0];
+      seen.add(sig);
       conflicts.push({
-        analyte: ra.analyte || other.analyte,
+        analyte: ra.analyte || rb.analyte,
         here: ra.value,
-        there: other.value,
-        unit: ra.unit || other.unit,
-        method: ra.method || other.method,
+        there: rb.value,
+        unit: ra.unit || rb.unit,
+        method: ra.method || rb.method,
       });
+    };
+    const sameAnalyteUnit = (x, y) => {
+      const xKey = analyteKey(x.analyte);
+      const yKey = analyteKey(y.analyte);
+      return Boolean(xKey) && xKey === yKey && unitKey(x.unit, xKey) === unitKey(y.unit, yKey);
+    };
+    for (const ra of aReadings) {
+      const ma = normText(ra.method);
+      if (!ma) {
+        const matches = bReadings.filter(rb => sameAnalyteUnit(ra, rb));
+        if (matches.length && !matches.some(rb => sameValue(ra.value, rb.value))) {
+          record(ra, matches[0]);
+        }
+        continue;
+      }
+      const sameMethod = bReadings.filter(rb => sameAnalyteUnit(ra, rb) && normText(rb.method) === ma);
+      if (sameMethod.length && !sameMethod.some(rb => sameValue(ra.value, rb.value))) {
+        record(ra, sameMethod[0]);
+      }
+      const blankMethod = bReadings.filter(rb => sameAnalyteUnit(ra, rb) && !normText(rb.method));
+      for (const rb of blankMethod) {
+        const anyAgrees = aReadings.some(other => sameAnalyteUnit(other, rb) && sameValue(other.value, rb.value));
+        if (!anyAgrees) {
+          record(ra, rb);
+        }
+      }
     }
     return { conflicts };
   }
@@ -644,7 +671,7 @@
     const savedList = saved(book).map(savedView);
     const savedIds = new Set(savedList.map(t => t.id));
     const reportList = (Array.isArray(book?.labReports) ? book.labReports : [])
-      .filter(r => isObj(r) && r.id != null && !savedIds.has(String(r.id)))
+      .filter(r => isObj(r) && r.id != null && String(r.id).trim() !== '' && !savedIds.has(String(r.id)))
       .map(fromLegacyReport);
     const labGroups = groupLegacyLabs(book);
     const usedLabs = new Set();
@@ -670,15 +697,34 @@
         const otherAgreeingReports = reportList.filter((other, oi) => oi !== ri && sameReportScope(other, grp) && compareReadings(other.readings, grp.readings).conflicts.length === 0);
         return otherAgreeingReports.length === 0;
       });
-      if (chosen.length === 1) {
-        const li = chosen[0];
-        usedLabs.add(li);
-        const grp = labGroups[li];
-        const lab = grp.lab || rep.lab;
-        const reportId = rep.reportId || grp.reportId;
+      let groupsAgree = chosen.length > 0;
+      for (let a = 0; a < chosen.length && groupsAgree; a++) {
+        for (let b = a + 1; b < chosen.length && groupsAgree; b++) {
+          if (compareReadings(labGroups[chosen[a]].readings, labGroups[chosen[b]].readings).conflicts.length > 0) {
+            groupsAgree = false;
+          }
+        }
+      }
+      if (groupsAgree) {
+        let readings = rep.readings;
+        let lab = rep.lab;
+        let reportId = rep.reportId;
+        let rawSource = rep._src.rawSource;
+        let kind = rep.kind;
+        for (const li of chosen) {
+          usedLabs.add(li);
+          const grp = labGroups[li];
+          readings = mergeReadings(readings, grp.readings);
+          lab = grp.lab || lab;
+          reportId = reportId || grp.reportId;
+          rawSource = grp._src.rawSource || rawSource;
+          if (chosen.length === 1) {
+            kind = grp.kind;
+          }
+        }
         reconciledLegacy.push({
           id: rep.id,
-          kind: grp.kind,
+          kind,
           date: rep.date,
           lab,
           reportId,
@@ -687,9 +733,9 @@
           bedIds: rep.bedIds,
           baseline: true,
           note: '',
-          readings: mergeReadings(rep.readings, grp.readings),
+          readings,
           from: ['labReports', 'labs'],
-          _src: { lab, reportId, rawSource: grp._src.rawSource || rep._src.rawSource },
+          _src: { lab, reportId, rawSource },
         });
       } else {
         reconciledLegacy.push(rep);
@@ -778,6 +824,9 @@
   }
 
   function houseBaseline(book, gardenId, opts = {}) {
+    if (!gardenId) {
+      return { test: null, dueOn: null, overdue: false, tests: [] };
+    }
     const bedId = opts.bedId || '';
     const tests = forGarden(book, gardenId, { bedId }).filter(t => t.baseline);
     const latest = tests.find(t => Boolean(validDate(t.date))) || tests[0] || null;

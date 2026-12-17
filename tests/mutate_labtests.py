@@ -1,0 +1,179 @@
+"""Deliberate faults of the unified lab test record (#628, build 2 of #416): each is put into a copy of the app, and the line named for it has to fail.
+
+  python3 -I mutate_labtests.py <app> <work> <tests> <plan.json> [old-js] list | node [words…]
+
+node: legacy reconciliation, disagreement reporting, printed readings, no cross-method comparison or averaging,
+baseline renewal, remembered sample names, shape, guard, merge and backup count (labtests_test.cjs).
+A fault names the first words of the line that has to fail.
+"""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+app, work, tests, plan = map(Path, sys.argv[1:5])
+rest = sys.argv[5:]
+if rest and rest[0] not in ("list", "node"):
+    old = rest[0]
+    rest = rest[1:]
+else:
+    old = os.environ.get("OLD", "")
+mode, *terms = rest
+
+faults = {
+    "node": [
+        ("same report in labReports and labs is not merged", "labtests.js",
+         "if (groupsAgree) {",
+         "if (false && groupsAgree) {",
+         "expected example: same report in labReports and labs"),
+        ("shared reading in labReports and labs is counted twice", "labtests.js",
+         "if (idx >= 0) {\n        usedB.add(idx);",
+         "if (false && idx >= 0) {\n        usedB.add(idx);",
+         "expected example: same report in labReports and labs"),
+        ("duplicate legacy labs rows are counted twice", "labtests.js",
+         "if (sameValue(hit.value, item.value)) {\n          bucket.rowIds.push(key);",
+         "if (false && sameValue(hit.value, item.value)) {\n          bucket.rowIds.push(key);",
+         "duplicate readings in legacy labs are counted once"),
+        ("soil-extract legacy row is not paired with labReports", "labtests.js",
+         "const kindMatch = a.kind === b.kind || (isSoilFamily(a.kind) && isSoilFamily(b.kind));",
+         "const kindMatch = a.kind === b.kind;",
+         "soil and soil-extract legacy rows"),
+        ("disagreeing labReports and labs merge instead of staying two", "labtests.js",
+         "if (compareReadings(rep.readings, grp.readings).conflicts.length === 0) {",
+         "if (true) {",
+         "two reports in labReports and labs that disagree"),
+        ("disagreeing reports stay two without saying so", "labtests.js",
+         "a.disagrees.push({ withId: b.id, analyte: c.analyte, here: c.here, there: c.there, unit: c.unit, method: c.method });",
+         "void c;",
+         "two reports in labReports and labs that disagree"),
+        ("two different sample names under one lab order are flagged as disagreeing", "labtests.js",
+         "if (sa && sb && sa !== sb) {\n      return false;\n    }",
+         "if (false && sa && sb && sa !== sb) {\n      return false;\n    }",
+         "two different sample names under one lab order"),
+        ("two different labs with the same report number pair together", "labtests.js",
+         "if (aLab && bLab && aLab !== bLab) {\n      return false;\n    }",
+         "if (false && aLab && bLab && aLab !== bLab) {\n      return false;\n    }",
+         "a tissue test or another lab with the same report number"),
+        ("legacy labs-only row is treated as a house baseline", "labtests.js",
+         "baseline: false,\n          note: '',\n          readings: [item],",
+         "baseline: true,\n          note: '',\n          readings: [item],",
+         "legacy labs-only tests are not marked baseline"),
+        ("below-detection reading parses as a number", "labtests.js",
+         "if (/^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)$/.test(text)) {",
+         "if (/\\d/.test(text)) { const m = text.match(/[+-]?(?:\\d+\\.?\\d*|\\.\\d+)/); return m ? Number(m[0]) : null; } if (false) {",
+         "one record holds soil, tissue, plant sap and water tests"),
+        ("different extraction methods are compared as equal", "labtests.js",
+         "return normText(a.method) === normText(b.method);",
+         "return true;",
+         "different extraction methods or units are never compared"),
+        ("different units (mmhos/cm vs uS/cm) are compared as equal", "labtests.js",
+         "if (unitKey(a.unit, aKey) !== unitKey(b.unit, bKey)) {\n      return false;\n    }\n    return normText(a.method) === normText(b.method);",
+         "if (false) {\n      return false;\n    }\n    return normText(a.method) === normText(b.method);",
+         "different extraction methods or units are never compared"),
+        ("average combines readings from different extraction methods", "labtests.js",
+         "if (!comparable(first, r)) {\n        return null;\n      }",
+         "if (false && !comparable(first, r)) {\n        return null;\n      }",
+         "different extraction methods or units are never compared"),
+        ("series mixes saturated-media and 1:2 salts on one line", "labtests.js",
+         "const key = JSON.stringify([t.kind, aKey, mKey, uKey]);",
+         "const key = JSON.stringify([t.kind, aKey, uKey]);",
+         "series keeps saturated-media and 1:2 salts on separate lines"),
+        ("readingOf guesses one method when two methods exist on one test", "labtests.js",
+         "return hits.length === 1 ? hits[0] : null;",
+         "return hits[0] || null;",
+         "different extraction methods or units are never compared"),
+        ("non-baseline test gets a 12-month due date", "labtests.js",
+         "if (!test || !test.baseline || !validDate(test.date)) {",
+         "if (!test || !validDate(test.date)) {",
+         "house baseline reads the baseline mark"),
+        ("houseBaseline ignores the baseline mark and picks a tissue test", "labtests.js",
+         "const tests = forGarden(book, gardenId, { bedId }).filter(t => t.baseline);",
+         "const tests = forGarden(book, gardenId, { bedId });",
+         "house baseline reads the baseline mark"),
+        ("remembered sample name fails to find its garden and beds", "labtests.js",
+         "const remembered = !rawGarden ? rememberedArea(book, fields?.sampleName) : null;",
+         "const remembered = null;",
+         "a remembered sample name finds its garden and beds"),
+        ("labTest accepts two disagreeing readings of the same analyte and method", "labtests.js",
+         "if (!sameValue(existing.value, item.value)) {\n          throw Error(`Two readings in the same test disagree",
+         "if (false && !sameValue(existing.value, item.value)) {\n          throw Error(`Two readings in the same test disagree",
+         "invalid tests, bad dates, missing readings, wrong beds"),
+        ("removing an unknown test adds an empty labTests list", "labtests.js",
+         "if (!list.some(x => x.id === id)) {\n      return book;\n    }",
+         "if (false) {\n      return book;\n    }",
+         "removing a saved test drops it cleanly"),
+        ("concurrent edits to one test merge half from each device", "merge.js",
+         "'lrfNext.waterFeed.labTests[]', ",
+         "",
+         "concurrent edits to one test take the cloud"),
+        ("labTests with duplicate ids are let through by plan guard", "planshape.js",
+         "if (!idsOf(list)) {\n        out.push({ level: 'hold', where, what: 'has lab tests that are not records with ids, each id once' });",
+         "if (false) {\n        out.push({ level: 'hold', where, what: 'has lab tests that are not records with ids, each id once' });",
+         "duplicate or missing ids and non-text fields"),
+        ("labTests reading with non-text object is let through by plan guard", "planshape.js",
+         "const rk = isObj(r) ? badKeyIn(r, labReadingTextKeys) : null;",
+         "const rk = null;",
+         "duplicate or missing ids and non-text fields"),
+        ("labTests bed from another garden is not noted by plan guard", "planshape.js",
+         "} else if (given(bid) && (!given(t.gardenId) || bedGarden.get(bid) !== t.gardenId)) {",
+         "} else if (false) {",
+         "unknown kind, bad date, missing garden or bed"),
+        ("backup summary forgets to count saved labTests", "planio.js",
+         "const labs = countList(book.labTests) + countList(book.labReports) + countMap(book.labs);",
+         "const labs = countList(book.labReports) + countMap(book.labs);",
+         "a backup counts saved labTests"),
+    ],
+}
+
+if mode == "list":
+    print(json.dumps({k: len(v) for k, v in faults.items()}))
+    sys.exit()
+
+selected = [f for f in faults[mode] if not terms or any(t.lower() in f[0].lower() for t in terms)]
+selected = selected[int(os.environ.get("FROM", 0)):int(os.environ.get("TO", len(selected)))]
+missed, broken, caught = [], [], []
+work.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=work) as tmp:
+    copy = Path(tmp) / "app"
+    shutil.copytree(app, copy)
+    (copy / "tests").mkdir()
+    check = copy / "tests/labtests_test.cjs"
+    shutil.copy2(tests / check.name, check)
+    shutil.copy2(tests / "plan_shape.cjs", copy / "tests/plan_shape.cjs")
+    command = ["node", str(check), str(copy), str(plan)] + ([str(old)] if old else [])
+
+    def run():
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        last = (result.stdout.strip().splitlines() or [""])[-1]
+        try:
+            return result, json.loads(last[last.index("{"):])
+        except Exception:
+            return result, None
+
+    baseline, said = run()
+    if baseline.returncode or not said or said.get("failed") or said.get("passed") != said.get("of"):
+        raise SystemExit("The unchanged check did not pass: " + (baseline.stderr or baseline.stdout)[-600:])
+
+    for name, filename, before, after, line in selected:
+        path = copy / "js" / filename
+        original = path.read_text()
+        if original.count(before) != 1:
+            broken.append(name)
+            print("BROKEN", name, flush=True)
+            continue
+        path.write_text(original.replace(before, after))
+        try:
+            result, said = run()
+        finally:
+            path.write_text(original)
+        found = bool(said) and any(label.startswith(line) for label in said.get("failed", []))
+        (caught if found else missed).append(name)
+        print("caught" if found else "MISSED", name, flush=True)
+        if not found:
+            print((result.stderr or result.stdout)[-500:], flush=True)
+
+print(json.dumps({"faults": len(selected), "caught": len(caught), "missed": missed, "broken": broken}))

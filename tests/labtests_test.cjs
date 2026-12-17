@@ -1,0 +1,624 @@
+'use strict';
+// One record for a soil, tissue, plant sap or water test (#628, build 2 of #416), without a browser:
+// legacy reconciliation across labReports and labs, disagreement detection, printed readings, no cross-method
+// comparison or averaging, baseline 12-month renewal, remembered sample names, plan shape, plan guard,
+// two-device merge, backup summary, older-build compatibility, and unchanged content key before saving.
+// usage: node labtests_test.cjs <app-dir> <plan.json: a backup's> [old-js-dir]
+const path = require('path');
+const fs = require('fs');
+const vm = require('vm');
+const [APP, PLAN, OLD_ARG] = process.argv.slice(2);
+const OLD = OLD_ARG || process.env.OLD || '';
+const results = [];
+const fail = [];
+let finished = false;
+let stopped = '';
+process.on('uncaughtException', e => {
+  stopped = String((e && e.stack) || e).split('\n').slice(0, 4).join(' | ');
+  process.exit(1);
+});
+process.on('exit', () => {
+  if (!finished) {
+    results.push(`FAIL (the test stopped before its end) ${stopped}`);
+    fail.push('(the test stopped before its end)');
+  }
+  console.log(results.join('\n'));
+  console.log(JSON.stringify({ passed: results.length - fail.length, of: results.length, failed: fail }));
+  if (fail.length) {
+    process.exitCode = 1;
+  }
+});
+const check = (name, ok, detail) => {
+  results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ' ' + JSON.stringify(detail).slice(0, 900)}`);
+  if (!ok) {
+    fail.push(name);
+  }
+};
+const refused = (run, words) => {
+  try {
+    run();
+    return false;
+  } catch (e) {
+    return words.test(e.message);
+  }
+};
+
+global.window = global;
+require(path.join(APP, 'js/engine.js'));
+const req = name => require(path.join(APP, 'js', name));
+const IO = req('planio.js');
+const Lib = req('library.js');
+global.LRFLibrary = global.LRFLibrary || Lib;
+const W = req('waterfeed.js');
+const L = req('labtests.js');
+const Shape = req('planshape.js');
+const M = req('merge.js');
+const Store = req('store.js');
+const SH = require('./plan_shape.cjs');
+
+const backup = JSON.parse(fs.readFileSync(PLAN, 'utf8'));
+const farm = IO.split(backup).core;
+const opt = { crops: Lib.crops };
+const clone = x => JSON.parse(JSON.stringify(x));
+const withBook = (plan, book) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: book } });
+const withKeepBook = (plan, book, at = '2027-04-10T08:00:00.000Z', device = 'dev-1') => ({
+  ...plan,
+  lrfNextKeep: { v: 1, savedAt: at, device, keep: { ...((plan.lrfNextKeep && plan.lrfNextKeep.keep) || {}), waterFeed: book } },
+});
+const gardensWithBeds = farm.gardens.filter(g => farm.beds.filter(b => b.gardenId === g.id && b.active !== false).length >= 2);
+const houseA = gardensWithBeds[0].id;
+const houseB = gardensWithBeds[1].id;
+const bedsA = farm.beds.filter(b => b.gardenId === houseA && b.active !== false);
+const bedsB = farm.beds.filter(b => b.gardenId === houseB && b.active !== false);
+const near = (a, b, by = 1e-6) => Math.abs(a - b) <= by;
+
+// Mirror js/app.js contentKey exactly to test Done-when line 4 without a DOM.
+const OWN_KEYS = ['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'buyerDemand', 'harvestEntries', 'sales', 'saleItems', 'waterFeed'];
+function contentKey(plan) {
+  const mine = plan.lrfNext || {};
+  const keep = {};
+  for (const key of OWN_KEYS) {
+    if (mine[key] != null) {
+      keep[key] = mine[key];
+    }
+  }
+  const text = JSON.stringify({ ...plan, lrfNext: keep });
+  let a = 2166136261;
+  let b = 5381;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619);
+    b = (Math.imul(b, 33) ^ c) | 0;
+  }
+  return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}-${text.length.toString(36)}`;
+}
+
+// ── 1. Expected example and legacy reconciliation (Done-when line 1) ──
+const legacySame = {
+  labReports: [
+    {
+      id: 'rep-apr8',
+      gardenId: houseA,
+      bedIds: [],
+      sampleName: 'House A',
+      labNumber: 'L-408',
+      date: '2027-04-08',
+      solubleSalts: 1.4,
+      nitrate: null,
+      ammonium: null,
+      ph: 7.2,
+      organicMatter: null,
+    },
+  ],
+  labs: {
+    l1: {
+      id: 'l1',
+      gardenId: houseA,
+      kind: 'Soil',
+      date: '2027-04-08',
+      source: 'UMass #L-408',
+      method: 'Saturated media extract',
+      analyte: 'pH',
+      value: '7.2',
+      unit: 'pH',
+      beds: [],
+    },
+    l2: {
+      id: 'l2',
+      gardenId: houseA,
+      kind: 'Soil',
+      date: '2027-04-08',
+      source: 'UMass #L-408',
+      method: 'Modified Morgan',
+      analyte: 'Potassium',
+      value: '210',
+      unit: 'ppm',
+      beds: [],
+    },
+  },
+};
+const legacyBefore = JSON.stringify(legacySame);
+const mergedLegacy = L.all(legacySame);
+const oneTest = mergedLegacy[0];
+check('expected example: same report in labReports and labs comes back as one test with three readings, due next April 8',
+  mergedLegacy.length === 1
+  && oneTest.date === '2027-04-08'
+  && oneTest.gardenId === houseA
+  && oneTest.lab === 'UMass'
+  && oneTest.reportId === 'L-408'
+  && oneTest.sampleName === 'House A'
+  && oneTest.baseline === true
+  && oneTest.disagrees.length === 0
+  && oneTest.readings.length === 3
+  && L.readingOf(oneTest, 'pH')?.value === '7.2'
+  && L.readingOf(oneTest, 'pH')?.method === 'Saturated media extract'
+  && L.readingOf(oneTest, 'Soluble salts')?.value === '1.4'
+  && L.readingOf(oneTest, 'Potassium')?.value === '210'
+  && L.dueOn(oneTest) === '2028-04-08'
+  && !L.isOverdue(oneTest, '2028-04-08')
+  && L.isOverdue(oneTest, '2028-04-09'),
+  mergedLegacy);
+check('reading legacy rows never deletes, mutates or rewrites them', JSON.stringify(legacySame) === legacyBefore);
+
+const legacyDupLabsOnly = {
+  labs: {
+    l1: legacySame.labs.l1,
+    l2: legacySame.labs.l2,
+    l3: { ...legacySame.labs.l1, id: 'l3', value: '7.20' },
+  },
+};
+check('duplicate readings in legacy labs are counted once, never twice',
+  L.all(legacyDupLabsOnly).length === 1 && L.all(legacyDupLabsOnly)[0].readings.length === 2,
+  L.all(legacyDupLabsOnly));
+
+const legacyMixedSoilExtract = {
+  labReports: legacySame.labReports,
+  labs: {
+    l1: { ...legacySame.labs.l1, kind: 'Soil extract' },
+    l2: legacySame.labs.l2,
+  },
+};
+check('soil and soil-extract legacy rows of the same report merge with labReports without losing any reading or method',
+  L.all(legacyMixedSoilExtract).length === 1
+  && L.all(legacyMixedSoilExtract)[0].readings.length === 3
+  && L.readingOf(L.all(legacyMixedSoilExtract)[0], 'pH')?.method === 'Saturated media extract'
+  && L.readingOf(L.all(legacyMixedSoilExtract)[0], 'Potassium')?.method === 'Modified Morgan',
+  L.all(legacyMixedSoilExtract));
+
+const legacyDisagree = {
+  labReports: legacySame.labReports,
+  labs: {
+    l1: { ...legacySame.labs.l1, value: '6.8' },
+    l2: legacySame.labs.l2,
+  },
+};
+const disagreed = L.all(legacyDisagree);
+check('two reports in labReports and labs that disagree on a figure stay two, and both say so',
+  disagreed.length === 2
+  && disagreed.every(t => t.disagrees.length === 1 && L.analyteKey(t.disagrees[0].analyte) === 'ph')
+  && disagreed.some(t => t.disagrees[0].here === '7.2' && t.disagrees[0].there === '6.8')
+  && disagreed.some(t => t.disagrees[0].here === '6.8' && t.disagrees[0].there === '7.2'),
+  disagreed);
+
+const legacyLabsConflict = {
+  labs: {
+    a1: { ...legacySame.labs.l1, id: 'a1', value: '7.2' },
+    a2: { ...legacySame.labs.l1, id: 'a2', value: '6.5' },
+  },
+};
+const labsConflict = L.all(legacyLabsConflict);
+check('two legacy labs rows of the same report and method that disagree stay two and say so',
+  labsConflict.length === 2 && labsConflict.every(t => t.disagrees.length === 1),
+  labsConflict);
+
+const legacyTwoReportsConflict = {
+  labReports: [
+    legacySame.labReports[0],
+    { ...legacySame.labReports[0], id: 'rep-apr8-b', solubleSalts: 2.1 },
+  ],
+};
+const repConflict = L.all(legacyTwoReportsConflict);
+check('two legacy labReports with the same report ID and sample name that disagree stay two and say so',
+  repConflict.length === 2 && repConflict.every(t => t.disagrees.length === 1 && L.analyteKey(t.disagrees[0].analyte) === 'soluble-salts'),
+  repConflict);
+
+const legacyTwoSamplesSameOrder = {
+  labReports: [
+    { ...legacySame.labReports[0], id: 'rep-n', sampleName: 'House A North', ph: 7.2 },
+    { ...legacySame.labReports[0], id: 'rep-s', sampleName: 'House A South', ph: 6.4 },
+  ],
+};
+check('two different sample names under one lab order stay two with no disagreement',
+  L.all(legacyTwoSamplesSameOrder).length === 2 && L.all(legacyTwoSamplesSameOrder).every(t => t.disagrees.length === 0),
+  L.all(legacyTwoSamplesSameOrder));
+
+const legacyDifferentKindAndLab = {
+  labReports: [{ ...legacySame.labReports[0], labNumber: 'UMass #L-408' }],
+  labs: {
+    t1: { ...legacySame.labs.l1, id: 't1', kind: 'Tissue', analyte: 'pH', value: '5.5' },
+    o1: { ...legacySame.labs.l1, id: 'o1', source: 'Logan #L-408', value: '6.5' },
+  },
+};
+check('a tissue test or another lab with the same report number never pairs or conflicts with a soil report',
+  L.all(legacyDifferentKindAndLab).length === 3 && L.all(legacyDifferentKindAndLab).every(t => t.disagrees.length === 0),
+  L.all(legacyDifferentKindAndLab));
+
+const legacyLabsOnly = { labs: { l2: legacySame.labs.l2 } };
+check('legacy labs-only tests are not marked baseline and have no 12-month due date',
+  L.all(legacyLabsOnly).length === 1 && L.all(legacyLabsOnly)[0].baseline === false && L.dueOn(L.all(legacyLabsOnly)[0]) === null,
+  L.all(legacyLabsOnly));
+
+// ── 2. Saving tests, kinds (including plant sap), printed values, and no cross-method comparison ──
+let book = {};
+book = L.save(book, 't-soil', {
+  kind: 'soil',
+  date: '2027-04-08',
+  lab: 'UMass',
+  reportId: 'L-408',
+  sampleName: 'House A',
+  gardenId: houseA,
+  bedIds: [bedsA[1].id, bedsA[0].id],
+  baseline: true,
+  note: 'Spring pre-plant baseline',
+  readings: [
+    { analyte: 'pH', value: '7.2', unit: '', method: '1:1 water' },
+    { analyte: 'Soluble salts', value: '1.4', unit: 'mmhos/cm', method: 'Saturated media extract' },
+    { analyte: 'Soluble salts', value: '0.7', unit: 'mmhos/cm', method: '1:2' },
+    { analyte: 'Boron', value: '< 0.1', unit: 'ppm', method: 'Hot water' },
+    { analyte: 'Calcium', value: '1,200', unit: 'ppm', method: 'Modified Morgan' },
+  ],
+}, farm);
+
+book = L.save(book, 't-tissue', {
+  kind: 'Tissue',
+  date: '2027-06-12',
+  lab: 'Dairy One',
+  reportId: 'D-91',
+  sampleName: 'House A tomatoes',
+  gardenId: houseA,
+  bedIds: [bedsA[0].id],
+  baseline: false,
+  readings: [
+    { analyte: 'Nitrogen', value: '4.1', unit: '%', method: 'Most recently matured leaf' },
+  ],
+}, farm);
+
+book = L.save(book, 't-sap', {
+  kind: 'Plant sap',
+  date: '2027-06-20',
+  lab: 'Nova Crop Control',
+  reportId: 'NC-12',
+  sampleName: 'House A sap',
+  gardenId: houseA,
+  bedIds: [bedsA[0].id],
+  baseline: false,
+  readings: [
+    { analyte: 'Potassium', value: '3800', unit: 'ppm', method: 'New leaf' },
+    { analyte: 'Potassium', value: '4200', unit: 'ppm', method: 'Old leaf' },
+  ],
+}, farm);
+
+book = L.save(book, 't-water', {
+  kind: 'water',
+  date: '2027-03-15',
+  lab: 'UMass',
+  reportId: 'W-11',
+  sampleName: 'Well water',
+  gardenId: '',
+  baseline: false,
+  readings: [
+    { analyte: 'Alkalinity', value: '200', unit: 'ppm CaCO3', method: 'Titration' },
+    { analyte: 'pH', value: '7.6', unit: '', method: '' },
+  ],
+}, farm);
+
+const soilTest = L.one(book, 't-soil');
+const tissueTest = L.one(book, 't-tissue');
+const sapTest = L.one(book, 't-sap');
+const waterTest = L.one(book, 't-water');
+check('one record holds soil, tissue, plant sap and water tests with values, units and methods kept as printed',
+  soilTest.kind === 'soil'
+  && tissueTest.kind === 'tissue'
+  && sapTest.kind === 'sap'
+  && L.KINDS.sap === 'Plant sap'
+  && waterTest.kind === 'water'
+  && waterTest.gardenId === ''
+  && L.readingOf(soilTest, 'Boron').value === '< 0.1'
+  && L.numeric('< 0.1') === null
+  && L.numeric('1,200') === 1200
+  && soilTest.bedIds.join() === [bedsA[0].id, bedsA[1].id].sort().join(),
+  [soilTest, sapTest, waterTest]);
+
+const smeReading = L.readingOf(soilTest, 'Soluble salts', { method: 'Saturated media extract' });
+const oneTwoReading = L.readingOf(soilTest, 'Soluble salts', { method: '1:2' });
+const smeMsReading = { analyte: 'Soluble salts', value: '1.8', unit: 'mS/cm', method: 'Saturated media extract' };
+const blankMethodReading = { analyte: 'Soluble salts', value: '1.4', unit: 'mmhos/cm', method: '' };
+const usReading = { analyte: 'Soluble salts', value: '1400', unit: 'uS/cm', method: 'Saturated media extract' };
+check('different extraction methods or units are never compared or averaged',
+  !L.comparable(smeReading, oneTwoReading)
+  && !L.comparable(smeReading, blankMethodReading)
+  && !L.comparable(smeReading, usReading)
+  && !L.comparable({ ...smeReading, kind: 'soil' }, { ...smeReading, kind: 'soil-extract' })
+  && !L.comparable(sapTest.readings[0], sapTest.readings[1])
+  && L.comparable(smeReading, smeMsReading)
+  && L.average([smeReading, oneTwoReading]) === null
+  && L.average([smeReading, blankMethodReading]) === null
+  && L.average([L.readingOf(soilTest, 'Boron'), { analyte: 'Boron', value: '0.2', unit: 'ppm', method: 'Hot water' }]) === null
+  && near(L.average([smeReading, smeMsReading]), 1.6)
+  && L.readingOf(soilTest, 'Soluble salts') === null
+  && L.readingsOf(soilTest, 'Soluble salts').length === 2,
+  { smeReading, oneTwoReading });
+
+const saltsSeries = L.series(L.all(book), { gardenId: houseA, analyte: 'Soluble salts' });
+check('series keeps saturated-media and 1:2 salts on separate lines',
+  saltsSeries.length === 2
+  && saltsSeries.some(s => s.method === 'Saturated media extract' && s.points.length === 1 && s.points[0].value === '1.4')
+  && saltsSeries.some(s => s.method === '1:2' && s.points.length === 1 && s.points[0].value === '0.7'),
+  saltsSeries);
+
+// Baseline flag and 12-month renewal
+const baseInfo = L.houseBaseline(book, houseA, { asOf: '2028-04-08' });
+const baseLate = L.houseBaseline(book, houseA, { asOf: '2028-04-09' });
+const leapDue = L.dueOn({ baseline: true, date: '2028-02-29' });
+check('house baseline reads the baseline mark, ignores non-baseline tests, and clamps leap-day renewal',
+  baseInfo.test.id === 't-soil'
+  && baseInfo.dueOn === '2028-04-08'
+  && baseInfo.overdue === false
+  && baseLate.overdue === true
+  && L.dueOn(tissueTest) === null
+  && L.houseBaseline(book, houseB).test === null
+  && leapDue === '2029-02-28',
+  { baseInfo, baseLate, leapDue });
+
+// Remembered sample name (Decision 5)
+const remembered = L.rememberedArea(book, '  house   a ');
+let book2 = null;
+try {
+  book2 = L.save(book, 't-soil-2', {
+    kind: 'soil',
+    date: '2028-04-05',
+    sampleName: 'House A',
+    baseline: true,
+    readings: [{ analyte: 'pH', value: '6.9', unit: '', method: '1:1 water' }],
+  }, farm);
+} catch (_) {
+  book2 = null;
+}
+const tSoil2 = book2 ? L.one(book2, 't-soil-2') : null;
+const fromLegacySample = L.rememberedArea({ labReports: [{ id: 'r-old', gardenId: houseB, bedIds: [bedsB[0].id], sampleName: 'Tunnel South', date: '2027-03-01', ph: 6.5 }] }, 'tunnel south');
+check('a remembered sample name finds its garden and beds from labSamples, saved tests and legacy labReports',
+  Boolean(remembered) && remembered.gardenId === houseA && remembered.bedIds.length === 2
+  && Boolean(tSoil2) && tSoil2.gardenId === houseA && tSoil2.bedIds.join() === soilTest.bedIds.join()
+  && Boolean(fromLegacySample) && fromLegacySample.gardenId === houseB && fromLegacySample.bedIds[0] === bedsB[0].id,
+  { remembered, tSoil2, fromLegacySample });
+
+// Validation refusals and removal
+check('invalid tests, bad dates, missing readings, wrong beds and intra-test disagreements are refused',
+  refused(() => L.labTest('', { kind: 'soil', date: '2027-04-08', gardenId: houseA, readings: [{ analyte: 'pH', value: '7' }] }, farm), /identity/)
+  && refused(() => L.labTest('x', { kind: 'compost', date: '2027-04-08', gardenId: houseA, readings: [{ analyte: 'pH', value: '7' }] }, farm), /sample kind/)
+  && refused(() => L.labTest('x', { kind: 'soil', date: '2027-02-30', gardenId: houseA, readings: [{ analyte: 'pH', value: '7' }] }, farm), /calendar date/)
+  && refused(() => L.labTest('x', { kind: 'soil', date: '2027-04-08', gardenId: '', readings: [{ analyte: 'pH', value: '7' }] }, farm), /house or growing area/)
+  && refused(() => L.labTest('x', { kind: 'soil', date: '2027-04-08', gardenId: houseA, bedIds: [bedsB[0].id], readings: [{ analyte: 'pH', value: '7' }] }, farm), /belonging to/)
+  && refused(() => L.labTest('x', { kind: 'water', date: '2027-04-08', gardenId: '', bedIds: [bedsA[0].id], readings: [{ analyte: 'pH', value: '7' }] }, farm), /house or growing area/)
+  && refused(() => L.labTest('x', { kind: 'soil', date: '2027-04-08', gardenId: houseA, readings: [] }, farm), /at least one/)
+  && refused(() => L.labTest('x', { kind: 'soil', date: '2027-04-08', gardenId: houseA, sampleName: { innerHTML: 'x' }, readings: [{ analyte: 'pH', value: '7' }] }, farm), /text/)
+  && refused(() => L.labTest('x', { kind: 'soil', date: '2027-04-08', gardenId: houseA, readings: [{ analyte: 'pH', value: '7.2', method: '1:1' }, { analyte: 'pH', value: '6.8', method: '1:1' }] }, farm), /disagree/));
+
+const afterRemove = L.remove(book2 || book, book2 ? 't-soil-2' : 't-water');
+check('removing a saved test drops it cleanly, and removing an unknown id leaves the book untouched',
+  L.saved(afterRemove).length === (book2 ? 4 : 3) && !L.one(afterRemove, book2 ? 't-soil-2' : 't-water') && L.remove(legacySame, 'nope') === legacySame);
+
+// ── 3. Plan shape, plan guard, backup summary, and merge rules (Done-when line 2) ──
+const planWithTests = withBook(farm, book);
+const fileWithTests = withKeepBook(farm, book);
+const shapeMem = SH.check(planWithTests);
+const shapeFile = SH.check(fileWithTests, '', { attic: IO.CORE_KEYS });
+check('every field of saved labTests fits the written plan shape in memory and in a file',
+  !shapeMem.unknown.length && !shapeMem.wrong.length && !shapeFile.unknown.length && !shapeFile.wrong.length,
+  { mem: shapeMem, file: shapeFile });
+
+check('valid labTests are neither held nor noted by the plan guard in memory or in a file',
+  Shape.check(planWithTests, opt).length === 0 && Shape.check(fileWithTests, opt).length === 0,
+  [Shape.check(planWithTests, opt), Shape.check(fileWithTests, opt)]);
+
+const dupIdPlan = withBook(farm, { labTests: [book.labTests[0], book.labTests[0]] });
+const noIdFile = withKeepBook(farm, { labTests: [{ kind: 'soil', date: '2027-04-08', gardenId: houseA, readings: [{ analyte: 'pH', value: '7.2', unit: '', method: '' }] }] });
+const objFieldPlan = withBook(farm, { labTests: [{ ...book.labTests[0], sampleName: { innerHTML: '<b>x</b>' } }] });
+const objReadingFile = withKeepBook(farm, { labTests: [{ ...book.labTests[0], readings: [{ analyte: { x: 1 }, value: '7.2', unit: '', method: '' }] }] });
+check('duplicate or missing ids and non-text fields in a test or reading hold the plan and are refused by merge',
+  Shape.holds(dupIdPlan).some(x => x.where === 'lrfNext.waterFeed.labTests')
+  && Shape.holds(noIdFile).some(x => x.where === 'lrfNextKeep.keep.waterFeed.labTests')
+  && Shape.holds(objFieldPlan).some(x => x.where === 'lrfNext.waterFeed.labTests.t-soil.sampleName')
+  && Shape.holds(objReadingFile).some(x => x.where === 'lrfNextKeep.keep.waterFeed.labTests.t-soil.readings.0.analyte')
+  && !M.merge(farm, dupIdPlan, farm).ok
+  && !M.merge(farm, farm, objReadingFile).ok,
+  [Shape.holds(dupIdPlan), Shape.holds(noIdFile), Shape.holds(objFieldPlan), Shape.holds(objReadingFile)]);
+
+const badNotesPlan = withBook(farm, {
+  labTests: [
+    {
+      id: 'bad-1',
+      kind: 'mystery',
+      date: '2027-02-30',
+      lab: '',
+      reportId: '',
+      sampleName: '',
+      gardenId: 'no-such-garden',
+      bedIds: ['no-such-bed'],
+      baseline: false,
+      note: '',
+      readings: [],
+    },
+    {
+      id: 'bad-2',
+      kind: 'soil',
+      date: '2027-04-08',
+      lab: '',
+      reportId: '',
+      sampleName: '',
+      gardenId: houseA,
+      bedIds: [bedsB[0].id],
+      baseline: false,
+      note: '',
+      readings: [{ analyte: '', value: '7.2', unit: '', method: '' }],
+    },
+  ],
+});
+const noteList = Shape.check(badNotesPlan, opt);
+check('unknown kind, bad date, missing garden or bed, wrong-garden bed, empty readings and blank reading are noted, not held',
+  Shape.holds(badNotesPlan).length === 0
+  && noteList.some(x => x.where === 'lrfNext.waterFeed.labTests.bad-1.kind')
+  && noteList.some(x => x.where === 'lrfNext.waterFeed.labTests.bad-1.date')
+  && noteList.some(x => x.where === 'lrfNext.waterFeed.labTests.bad-1.gardenId')
+  && noteList.some(x => x.where === 'lrfNext.waterFeed.labTests.bad-1.bedIds')
+  && noteList.some(x => x.where === 'lrfNext.waterFeed.labTests.bad-1.readings')
+  && noteList.some(x => x.where === 'lrfNext.waterFeed.labTests.bad-2.bedIds')
+  && noteList.some(x => x.where === 'lrfNext.waterFeed.labTests.bad-2.readings.0'),
+  noteList);
+
+// Two-device merge (Done-when line 2)
+const addMine = L.save({}, 't-mine', { kind: 'soil', date: '2027-04-08', gardenId: houseA, sampleName: 'House A', baseline: true, readings: [{ analyte: 'pH', value: '7.2', unit: '', method: '1:1' }] }, farm);
+const addTheirs = L.save({}, 't-theirs', { kind: 'sap', date: '2027-06-20', gardenId: houseB, sampleName: 'House B sap', baseline: false, readings: [{ analyte: 'K', value: '3900', unit: 'ppm', method: 'New leaf' }] }, farm);
+const bothAdded = M.merge(farm, withBook(farm, addMine), withBook(farm, addTheirs));
+check('two devices that each add a test keep both tests and both sample links',
+  bothAdded.ok
+  && bothAdded.plan.lrfNext.waterFeed.labTests.length === 2
+  && bothAdded.plan.lrfNext.waterFeed.labTests.some(t => t.id === 't-mine')
+  && bothAdded.plan.lrfNext.waterFeed.labTests.some(t => t.id === 't-theirs')
+  && Object.keys(bothAdded.plan.lrfNext.waterFeed.labSamples).length === 2
+  && bothAdded.report.items.length === 0,
+  bothAdded.ok ? bothAdded.plan.lrfNext.waterFeed : bothAdded);
+
+const startOne = withBook(farm, addMine);
+const editedMine = withBook(farm, L.save(addMine, 't-mine', { ...addMine.labTests[0], note: 'Checked against lab PDF' }, farm));
+const removedMine = withBook(farm, L.remove(addMine, 't-mine'));
+const editVsCloudRemove = M.merge(startOne, editedMine, removedMine);
+const removeVsCloudEdit = M.merge(startOne, removedMine, editedMine);
+const cleanRemove = M.merge(startOne, removedMine, startOne);
+check('an edit on one device and removal on the other keeps the edited test, as the rest of the plan’s records do',
+  editVsCloudRemove.ok
+  && editVsCloudRemove.plan.lrfNext.waterFeed.labTests.length === 1
+  && editVsCloudRemove.plan.lrfNext.waterFeed.labTests[0].note === 'Checked against lab PDF'
+  && editVsCloudRemove.report.items.some(x => x.kind === 'kept' && x.id === 't-mine' && x.removedBy === 'theirs')
+  && removeVsCloudEdit.ok
+  && removeVsCloudEdit.plan.lrfNext.waterFeed.labTests.length === 1
+  && removeVsCloudEdit.plan.lrfNext.waterFeed.labTests[0].note === 'Checked against lab PDF'
+  && removeVsCloudEdit.report.items.some(x => x.kind === 'kept' && x.id === 't-mine' && x.removedBy === 'mine')
+  && cleanRemove.ok
+  && cleanRemove.plan.lrfNext.waterFeed.labTests.length === 0,
+  [editVsCloudRemove.report, removeVsCloudEdit.report, cleanRemove.ok]);
+
+const editCloud = withBook(farm, L.save(addMine, 't-mine', {
+  ...addMine.labTests[0],
+  date: '2027-04-09',
+  readings: [{ analyte: 'pH', value: '6.8', unit: '', method: '1:1' }],
+}, farm));
+const editHere = withBook(farm, L.save(addMine, 't-mine', {
+  ...addMine.labTests[0],
+  note: 'Local edit',
+  readings: [{ analyte: 'pH', value: '7.4', unit: '', method: '1:1' }],
+}, farm));
+const bothEdited = M.merge(startOne, editHere, editCloud);
+const fileEdited = M.joinTexts(
+  JSON.stringify(withKeepBook(farm, addMine, '2027-04-10T08:00:00.000Z', 'dev-s')),
+  JSON.stringify(withKeepBook(farm, editHere.lrfNext.waterFeed, '2027-04-10T09:00:00.000Z', 'dev-m')),
+  JSON.stringify(withKeepBook(farm, editCloud.lrfNext.waterFeed, '2027-04-10T10:00:00.000Z', 'dev-t'))
+);
+const keptWhole = bothEdited.ok && bothEdited.plan.lrfNext.waterFeed.labTests[0];
+const keptFileWhole = fileEdited.ok && fileEdited.plan.lrfNextKeep.keep.waterFeed.labTests[0];
+check('concurrent edits to one test take the cloud’s whole, never mixing half from each side',
+  bothEdited.ok
+  && keptWhole.date === '2027-04-09'
+  && keptWhole.note === ''
+  && keptWhole.readings[0].value === '6.8'
+  && bothEdited.report.items.some(x => x.kind === 'same-box')
+  && fileEdited.ok
+  && keptFileWhole.date === '2027-04-09'
+  && keptFileWhole.note === ''
+  && keptFileWhole.readings[0].value === '6.8',
+  [keptWhole, bothEdited.report, fileEdited.ok ? keptFileWhole : fileEdited.why]);
+
+// Backup summary count (js/planio.js)
+const testsOnlyBook = { labTests: book.labTests.slice(0, 2) };
+const summary = IO.waterFeedSummary(testsOnlyBook);
+check('a backup counts saved labTests in its water and feed summary',
+  IO.hasWaterFeed(testsOnlyBook) && summary && /2 lab reports/.test(summary.summary),
+  summary);
+
+// ── 4. Backward compatibility, unchanged content key, and older build (Done-when lines 3 & 4) ──
+const farmBefore = JSON.stringify(farm);
+const farmKeyBefore = contentKey(farm);
+const legacyPlan = withBook(farm, clone(legacySame));
+const legacyPlanBefore = JSON.stringify(legacyPlan);
+const legacyKeyBefore = contentKey(legacyPlan);
+L.all(farm.lrfNext?.waterFeed);
+L.houseBaseline(farm.lrfNext?.waterFeed, houseA, { asOf: '2027-07-01' });
+L.all(legacyPlan.lrfNext.waterFeed);
+L.forGarden(legacyPlan.lrfNext.waterFeed, houseA);
+L.houseBaseline(legacyPlan.lrfNext.waterFeed, houseA, { asOf: '2027-07-01' });
+L.rememberedArea(legacyPlan.lrfNext.waterFeed, 'House A');
+L.series(L.all(legacyPlan.lrfNext.waterFeed));
+const parts = Store.toParts(farm, {});
+const fromStore = Store.fromParts(parts.parts, parts.buckets);
+const mergedFarm = M.merge(farm, farm, farm);
+check('a plan with none of this and a plan from before keep the same content key and gain no labTests until saved',
+  JSON.stringify(farm) === farmBefore
+  && contentKey(farm) === farmKeyBefore
+  && JSON.stringify(legacyPlan) === legacyPlanBefore
+  && contentKey(legacyPlan) === legacyKeyBefore
+  && !('labTests' in (fromStore.lrfNext?.waterFeed || {}))
+  && M.same(fromStore, farm)
+  && mergedFarm.ok
+  && JSON.stringify(mergedFarm.plan) === farmBefore
+  && Shape.check(farm, opt).length === 0
+  && Shape.check(legacyPlan, opt).length === 0);
+
+if (OLD && fs.existsSync(path.join(OLD, 'planshape.js'))) {
+  const loadOld = file => {
+    const box = {
+      console,
+      URL,
+      Date,
+      Math,
+      JSON,
+      Object,
+      Array,
+      Set,
+      Map,
+      RegExp,
+      Error,
+      Number,
+      String,
+      Boolean,
+      Intl,
+      LRFLibrary: Lib,
+      LRFEngine: global.LRFEngine,
+    };
+    box.window = box;
+    box.self = box;
+    box.globalThis = box;
+    for (const f of file) {
+      vm.runInNewContext(fs.readFileSync(path.join(OLD, f), 'utf8'), box, { filename: f });
+    }
+    return box;
+  };
+  const oldBox = loadOld(['planio.js', 'planshape.js', 'merge.js', 'waterfeed.js']);
+  const exportedBackup = { ...IO.join(planWithTests, IO.split(backup).attic), lrfNextKeep: { v: 1, savedAt: '2027-04-10T08:00:00.000Z', device: 'dev-1', keep: { waterFeed: book } } };
+  const oldSplit = oldBox.LRFPlanIO.split(exportedBackup);
+  const oldCarried = oldBox.LRFPlanIO.carry(farm, oldSplit.core, exportedBackup.lrfNextKeep.keep);
+  const oldProbs = oldBox.LRFPlanShape.check(exportedBackup, opt);
+  const oldMerged = oldBox.LRFMerge.merge(exportedBackup, exportedBackup, exportedBackup);
+  const oldHasWf = oldBox.LRFPlanIO.hasWaterFeed(book);
+  const oldFarmLabs = oldBox.LRFWaterFeed.houseLabSummary(legacySame, houseA, farm, { asOf: '2027-07-01' });
+  const newFarmLabs = W.houseLabSummary(legacySame, houseA, farm, { asOf: '2027-07-01' });
+  check('a backup with labTests opened on the older build opens cleanly, keeps labTests and behaves as today',
+    oldProbs.length === 0
+    && oldMerged.ok
+    && oldHasWf === true
+    && Array.isArray(oldCarried.keep.waterFeed?.labTests)
+    && oldCarried.keep.waterFeed.labTests.length === 4
+    && JSON.stringify(oldFarmLabs) === JSON.stringify(newFarmLabs),
+    { oldProbs, oldMergedOk: oldMerged.ok, oldHasWf, count: oldCarried.keep.waterFeed?.labTests?.length });
+}
+
+finished = true;
