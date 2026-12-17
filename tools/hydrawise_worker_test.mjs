@@ -2,11 +2,21 @@
 // No controller, account or key of any grower is used or named here.
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
+import { fakeD1 } from './fake_d1.mjs';
 import { likeCloudflare } from './edge_fetch.mjs';
+import { readFileSync } from 'node:fs';
 
 const KEY = 'correct horse battery', HWKEY = 'hw-secret-key-000', SITE = 'https://loftyendeavors.github.io', base = 'https://sync.example/';
+let finished = false;
 const results = [], check = (name, ok, detail) => { results.push((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(detail))); if (!ok) process.exitCode = 1; };
-process.on('exit', () => { console.log(results.join('\n')); console.log(results.filter(x => x.startsWith('ok')).length + ' of ' + results.length + ' passed'); });
+process.on('exit', () => {
+  if (!finished) {
+    results.push('FAIL every check was run');
+    process.exitCode = 1;
+  }
+  console.log(results.join('\n'));
+  console.log(results.filter(x => x.startsWith('ok')).length + ' of ' + results.length + ' passed');
+});
 process.on('uncaughtException', error => { results.push('FAIL the test ran to its end ' + JSON.stringify(String(error && error.stack || error).slice(0, 300))); process.exitCode = 1; process.exit(); });
 let clock = Date.UTC(2026, 6, 15, 10, 0, 0);
 Date.now = () => clock;
@@ -251,4 +261,565 @@ check('an answer that points to another address is neither followed nor read', /
 globalThis.fetch = async () => { throw new Error('offline https://api.hydrawise.com/?api_key=' + HWKEY); };
 w.env = { PLAN: w.bucket, SYNC_KEY: KEY, HYDRAWISE_KEY: HWKEY }; later(61); s = await status(w, t);
 check('a failure to reach Hydrawise never carries the address it was asked at', /could not be reached/.test(s.note) && !JSON.stringify(s).includes(HWKEY), s);
+
+// ── watering history in Cloudflare D1 (binding HISTORY, #601 step 1) ──
+function makeWithHistory(opts = {}) {
+  const f = fakeBucket();
+  const hw = hydrawise();
+  const d1 = opts.withDb === false ? null : fakeD1({ migrate: opts.migrate !== false });
+  globalThis.fetch = likeCloudflare(hw.fetch);
+  const env = {
+    PLAN: f.bucket,
+    SYNC_KEY: KEY,
+    ...(opts.keyed !== false ? { HYDRAWISE_KEY: HWKEY } : {}),
+    ...(d1 ? { HISTORY: d1.db } : {}),
+    ...(opts.farms ? { SYNC_FARMS: JSON.stringify(opts.farms) } : {})
+  };
+  return { ...f, hw, d1, env };
+}
+const historyGet = async (inst, token, query = '', prefix = '') => {
+  const path = prefix + 'history/waterings' + (query ? '?' + query : '');
+  const res = await ask(inst, path, { token });
+  const textBody = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(textBody);
+  } catch (_) {
+    data = null;
+  }
+  return { status: res.status, text: textBody, data };
+};
+const historyFill = async (inst, token, prefix = '') => {
+  const res = await ask(inst, prefix + 'history/backfill', { method: 'POST', token });
+  const textBody = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(textBody);
+  } catch (_) {
+    data = null;
+  }
+  return { status: res.status, text: textBody, data };
+};
+const savePlan = async (inst, token, textBody, baseEtag) => {
+  const meta = encodeURIComponent(JSON.stringify({ savedAt: new Date(clock).toISOString(), device: 'd-one', plantings: 12 }));
+  return worker.fetch(new Request(base + 'plan', {
+    method: 'PUT',
+    headers: { origin: SITE, authorization: 'Bearer ' + token, 'x-lrf-base': baseEtag, 'x-lrf-meta': meta },
+    body: textBody
+  }), inst.env);
+};
+
+// 1. Expected farming example & Done-when 1: closed runs go into monthly file and once into D1, surviving next December and renames
+{
+  clock = Date.UTC(2026, 6, 15, 12, 50, 0);   // 2026-07-15 08:50 EDT
+  const frontNoDb = await (await ask(makeWithHistory({ withDb: false }), '', { origin: '' })).text();
+  const h = makeWithHistory();
+  h.hw.controllers = [{ controller_id: 33, name: 'Greenhouse #2' }];
+  h.hw.relays = {
+    33: [{ relay_id: 301, relay: 1, name: 'GH2 Drip', next: null, run: 0, until: 0 }]
+  };
+  const tok = await login(h);
+  const frontWithDb = await (await ask(h, '', { origin: '' })).text();
+  check('front page says whether the HISTORY database is bound',
+    /HISTORY: yes/.test(frontWithDb) && /HISTORY: no/.test(frontNoDb), { frontWithDb, frontNoDb });
+
+  await worker.scheduled({}, h.env);
+  for (const hourUtc of [13, 16, 18]) {
+    clock = Date.UTC(2026, 6, 15, hourUtc - 1, 58, 30);
+    h.hw.schedule(301, 90, 480);
+    await worker.scheduled({}, h.env);
+    later(120);
+    await worker.scheduled({}, h.env);
+    for (let step = 0; step < 9; step++) {
+      later(60);
+      await worker.scheduled({}, h.env);
+    }
+  }
+  const monthFile = JSON.parse(await (await h.bucket.get('hw/log/2026-07')).text());
+  const julDay = await historyGet(h, tok, 'from=2026-07-15&to=2026-07-15&zone=33:1');
+  check('expected example: three 8-minute Greenhouse #2 runs are in the monthly file and in D1 as 3 rows of 480 seconds',
+    monthFile.runs.length === 3 &&
+    julDay.status === 200 &&
+    julDay.data.waterings.length === 3 &&
+    julDay.data.waterings.every(x => x.seconds === 480 && x.planned === 480 && x.zone === '33:1' && x.controller === 33 && x.station === 1 && x.controllerName === 'Greenhouse #2' && x.zoneName === 'GH2 Drip' && x.by === 'schedule' && x.confirmed === true),
+    { fileCount: monthFile.runs.length, got: julDay.data });
+
+  // Jump 17 months ahead to next December (past /hw/runs's 14-month window) and rename controller & station
+  clock = Date.UTC(2027, 11, 17, 15, 0, 0);
+  const decTok = await login(h);
+  h.hw.controllers = [{ controller_id: 33, name: 'Greenhouse #2 Renamed' }];
+  h.hw.relays[33][0].name = 'Tomatoes East';
+  await worker.scheduled({}, h.env);
+  const oldHwRuns = await runs(h, decTok, '2026-07-01T00:00:00Z');
+  const nextDec = await historyGet(h, decTok, 'from=2026-07-15&to=2026-07-15&zone=33:1');
+  check('next December (past 14 months) asking for that July day still returns all 3 rows of 480 seconds with that day\'s names',
+    oldHwRuns.length === 0 &&
+    nextDec.status === 200 &&
+    nextDec.data.waterings.length === 3 &&
+    nextDec.data.waterings.every(x => x.seconds === 480 && x.controllerName === 'Greenhouse #2' && x.zoneName === 'GH2 Drip'),
+    { oldHwRuns: oldHwRuns.length, nextDec: nextDec.data });
+}
+
+// 2. Runs closed via POST /hw/command (stop) & unseen runs (confirmed=false), deduplication, and query filters/validation
+{
+  clock = Date.UTC(2026, 6, 15, 10, 0, 0);
+  const h = makeWithHistory();
+  const tok = await login(h);
+  await status(h, tok);
+  await command(h, tok, { action: 'run', controller: 11, zone: 101, seconds: 600 });
+  later(65);
+  await status(h, tok);
+  later(85);
+  const stopped = await command(h, tok, { action: 'stop', controller: 11, zone: 101 });
+  const afterStop = await historyGet(h, tok, 'zone=11:1');
+  check('a run stopped via /hw/command is written to D1 immediately beside its monthly file',
+    stopped.status === 200 &&
+    afterStop.status === 200 &&
+    afterStop.data.waterings.length === 1 &&
+    afterStop.data.waterings[0].by === 'planner' &&
+    afterStop.data.waterings[0].seconds === 150 &&
+    afterStop.data.waterings[0].confirmed === true,
+    afterStop.data);
+
+  // Unseen planner run closes with confirmed: false (proving integer 0 binding, not JS boolean)
+  later(40);
+  await command(h, tok, { action: 'run', controller: 22, zone: 201, seconds: 300 });
+  h.hw.relays[22][0].until = 0;
+  later(70);
+  await status(h, tok);
+  later(120);
+  await status(h, tok);
+  const unseen = await historyGet(h, tok, 'zone=22:1');
+  check('an unseen planner run is stored in D1 with confirmed false without type errors',
+    unseen.status === 200 &&
+    unseen.data.waterings.length === 1 &&
+    unseen.data.waterings[0].confirmed === false &&
+    unseen.data.waterings[0].zone === '22:1',
+    unseen.data);
+
+  // Same run seen twice stays one row (re-running backfill and re-inserting duplicate run in file)
+  const fileKey = 'hw/log/2026-07';
+  const existing = JSON.parse(await (await h.bucket.get(fileKey)).text());
+  await h.bucket.put(fileKey, JSON.stringify({ runs: [...existing.runs, existing.runs[0]] }), { httpMetadata: { contentType: 'application/json' } });
+  const fillDup = await historyFill(h, tok);
+  const allRows = await historyGet(h, tok);
+  check('the same run seen twice is still one row in the database',
+    fillDup.status === 200 &&
+    fillDup.data.inserted === 0 &&
+    fillDup.data.agree === true &&
+    allRows.data.waterings.length === 2,
+    { fillDup: fillDup.data, count: allRows.data.waterings.length });
+
+  // Query filtering by date, ISO timestamp with offset, zone, zone_id, and voided exclusion
+  h.d1.sqlite.prepare(
+    'INSERT INTO waterings (farm, id, source, month, started_at, seconds, planned_seconds, by, confirmed, controller_id, controller_name, station, relay_id, zone, zone_name, zone_id, beds_json, flow_json, feed_json, voided_at, replaces_id, recorded_at) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run('', 'step2-typed-1', 'planner', '2026-07', '2026-07-16T15:00:00.000Z', 360, 360, 'grower', 1, null, '', null, null, 'z-north', 'North beds', 'z-north', '["b1"]', '{"gpm":2}', '{"ec":1.2}', null, null, '2026-07-16T15:06:00.000Z');
+  h.d1.sqlite.prepare(
+    'INSERT INTO waterings (farm, id, source, month, started_at, seconds, planned_seconds, by, confirmed, controller_id, controller_name, station, relay_id, zone, zone_name, zone_id, beds_json, flow_json, feed_json, voided_at, replaces_id, recorded_at) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run('', 'step2-voided', 'planner', '2026-07', '2026-07-16T16:00:00.000Z', 300, 300, 'grower', 1, null, '', null, null, 'z-north', 'North beds', 'z-north', null, null, null, '2026-07-16T16:10:00.000Z', null, '2026-07-16T16:05:00.000Z');
+  const byZoneId = await historyGet(h, tok, 'zone=z-north');
+  const byOffset = await historyGet(h, tok, 'from=' + encodeURIComponent('2026-07-16T10:00:00-04:00') + '&to=' + encodeURIComponent('2026-07-16T12:00:00-04:00'));
+  const badFrom = await historyGet(h, tok, 'from=not-a-date');
+  const badDay = await historyGet(h, tok, 'from=2026-02-30');
+  const floatingTs = await historyGet(h, tok, 'from=2026-07-15T12:00:00');
+  const inverted = await historyGet(h, tok, 'from=2026-07-20&to=2026-07-10');
+  const wrongMethod = await ask(h, 'history/waterings', { method: 'POST', token: tok, body: {} });
+  const wrongBackfillMethod = await ask(h, 'history/backfill', { method: 'GET', token: tok });
+  const wrongPath = await ask(h, 'history/unknown', { token: tok });
+  check('query filters by zone_id, excludes voided rows, parses timezone offsets, and rejects bad bounds or methods',
+    byZoneId.status === 200 &&
+    byZoneId.data.waterings.length === 1 &&
+    byZoneId.data.waterings[0].beds[0] === 'b1' &&
+    byZoneId.data.waterings[0].flow.gpm === 2 &&
+    byZoneId.data.waterings[0].feed.ec === 1.2 &&
+    byOffset.status === 200 &&
+    byOffset.data.waterings.length === 1 &&
+    byOffset.data.waterings[0].id === 'step2-typed-1' &&
+    badFrom.status === 400 &&
+    badDay.status === 400 &&
+    floatingTs.status === 400 &&
+    inverted.status === 400 &&
+    wrongMethod.status === 404 &&
+    wrongBackfillMethod.status === 404 &&
+    wrongPath.status === 404,
+    { byZoneId: byZoneId.data, byOffset: byOffset.data, statuses: [badFrom.status, badDay.status, floatingTs.status, inverted.status, wrongMethod.status, wrongBackfillMethod.status, wrongPath.status] });
+}
+
+// 3. Done-when 2: database MISSING changes nothing for plan, clocks, or monthly file; later run puts missed rows in
+{
+  clock = Date.UTC(2026, 6, 15, 10, 0, 0);
+  const h = makeWithHistory({ withDb: false });
+  const tok = await login(h);
+  const planPut = await savePlan(h, tok, 'PLAN WITH NO DB', 'none');
+  const planBack = await (await ask(h, 'plan', { token: tok })).text();
+  await worker.scheduled({}, h.env);
+  h.hw.schedule(101, 90, 480);
+  later(60);
+  await worker.scheduled({}, h.env);
+  later(60);
+  await worker.scheduled({}, h.env);
+  for (let i = 0; i < 9; i++) {
+    later(60);
+    await worker.scheduled({}, h.env);
+  }
+  const missingRead = await historyGet(h, tok);
+  const missingFill = await historyFill(h, tok);
+  const r2Runs = JSON.parse(await (await h.bucket.get('hw/log/2026-07')).text()).runs;
+  check('database missing: plan, clocks and monthly file work unchanged, and /history answers 503',
+    planPut.status === 200 &&
+    planBack === 'PLAN WITH NO DB' &&
+    r2Runs.length === 1 &&
+    r2Runs[0].seconds === 480 &&
+    missingRead.status === 503 &&
+    missingFill.status === 503,
+    { planStatus: planPut.status, r2Count: r2Runs.length, missingRead: missingRead.status, missingFill: missingFill.status });
+
+  // Bind the database later and let a scheduled tick catch up the missed row
+  const d1 = fakeD1();
+  h.env.HISTORY = d1.db;
+  later(61);
+  await worker.scheduled({}, h.env);
+  const caughtUp = await historyGet(h, tok);
+  check('once the database is bound, a later scheduled run puts the missed row in',
+    caughtUp.status === 200 &&
+    caughtUp.data.waterings.length === 1 &&
+    caughtUp.data.waterings[0].seconds === 480 &&
+    caughtUp.data.waterings[0].zone === '11:1',
+    caughtUp.data);
+}
+
+// 4. Done-when 2: database FULL changes nothing for plan, clocks, or monthly file; later run (cron or next close) puts missed rows in
+{
+  clock = Date.UTC(2026, 6, 15, 10, 0, 0);
+  const h = makeWithHistory();
+  const tok = await login(h);
+  await status(h, tok);
+  h.d1.setMode('full');
+  const planPut = await savePlan(h, tok, 'PLAN WITH FULL DB', 'none');
+  await command(h, tok, { action: 'run', controller: 11, zone: 101, seconds: 300 });
+  later(65);
+  await status(h, tok);
+  later(60);
+  const stopFull = await command(h, tok, { action: 'stop', controller: 11, zone: 101 });
+  const fillFull = await historyFill(h, tok);
+  const r2Runs = JSON.parse(await (await h.bucket.get('hw/log/2026-07')).text()).runs;
+  check('database full: plan, clocks and monthly file work unchanged, command gives no error or late note, and D1 has 0 rows',
+    planPut.status === 200 &&
+    stopFull.status === 200 &&
+    stopFull.ok === true &&
+    !stopFull.note &&
+    r2Runs.length === 1 &&
+    h.d1.allRows().length === 0 &&
+    fillFull.status === 502 &&
+    !/SQLITE_FULL/.test(fillFull.text),
+    { stopFull, r2Count: r2Runs.length, dbCount: h.d1.allRows().length, fillFull });
+
+  // Recover DB: next scheduled run puts the missed row in
+  h.d1.setMode('ok');
+  later(61);
+  await worker.scheduled({}, h.env);
+  const afterCron = await historyGet(h, tok);
+  check('after a full database recovers, a later scheduled run puts the missed row in',
+    afterCron.status === 200 && afterCron.data.waterings.length === 1, afterCron.data);
+
+  // Now fail on run #2, recover, and close run #3 (WITHOUT running scheduled): in-month etag mismatch heals run #2 too
+  h.d1.setMode('full');
+  later(130);
+  await command(h, tok, { action: 'run', controller: 11, zone: 102, seconds: 300 });
+  later(45);
+  await command(h, tok, { action: 'stop', controller: 11, zone: 102 });
+  const rowsAfterMiss = h.d1.allRows().length;
+  h.d1.setMode('ok');
+  later(45);
+  await command(h, tok, { action: 'run', controller: 22, zone: 201, seconds: 300 });
+  later(45);
+  await command(h, tok, { action: 'stop', controller: 22, zone: 201 });
+  const afterNextClose = await historyGet(h, tok);
+  check('closing a later run in the same month after a D1 outage also catches up the missed run',
+    rowsAfterMiss === 1 && afterNextClose.status === 200 && afterNextClose.data.waterings.length === 3,
+    { rowsAfterMiss, got: afterNextClose.data });
+}
+
+// 5. Done-when 2: database SLOW (never settles) never stalls plan, clocks, commands or cron; later run catches up
+{
+  clock = Date.UTC(2026, 6, 15, 10, 0, 0);
+  const h = makeWithHistory();
+  const tok = await login(h);
+  await status(h, tok);
+  await command(h, tok, { action: 'run', controller: 11, zone: 101, seconds: 300 });
+  later(65);
+  await status(h, tok);
+  later(60);
+
+  const realTimeout = globalThis.setTimeout;
+  const waits = [];
+  globalThis.setTimeout = (run, ms) => {
+    waits.push(ms);
+    return realTimeout(run, 5);
+  };
+  h.d1.setMode('slow');
+  let planRes, stopSlow, readSlow, fillSlow;
+  try {
+    planRes = await savePlan(h, tok, 'PLAN WITH SLOW DB', 'none');
+    const waitsAfterPlan = waits.length;
+    stopSlow = await command(h, tok, { action: 'stop', controller: 11, zone: 101 });
+    readSlow = await historyGet(h, tok);
+    fillSlow = await historyFill(h, tok);
+    later(61);
+    await worker.scheduled({}, h.env);
+    check('database slow: plan has no DB wait, commands and cron finish promptly, and /history gives up with 502',
+      planRes.status === 200 &&
+      waitsAfterPlan === 0 &&
+      stopSlow.status === 200 &&
+      !stopSlow.note &&
+      readSlow.status === 502 &&
+      fillSlow.status === 502 &&
+      waits.length >= 3 &&
+      waits.every(ms => ms <= 15000),
+      { planStatus: planRes.status, waitsAfterPlan, stopSlow, readSlow: readSlow.status, fillSlow: fillSlow.status, waits });
+  } finally {
+    globalThis.setTimeout = realTimeout;
+  }
+  const r2Slow = JSON.parse(await (await h.bucket.get('hw/log/2026-07')).text()).runs;
+  h.d1.setMode('ok');
+  later(61);
+  await worker.scheduled({}, h.env);
+  const caughtSlow = await historyGet(h, tok);
+  check('a run missed while the database was slow stays in the monthly file and is caught up once it answers again',
+    r2Slow.length === 1 && caughtSlow.status === 200 && caughtSlow.data.waterings.length === 1,
+    { r2Slow: r2Slow.length, caughtSlow: caughtSlow.data });
+}
+
+// 6. Done-when 2: database FAILING (runtime error, unmigrated table, and success:false)
+{
+  clock = Date.UTC(2026, 6, 15, 10, 0, 0);
+  const h = makeWithHistory();
+  const tok = await login(h);
+  await status(h, tok);
+  h.d1.setMode('fail');
+  await command(h, tok, { action: 'run', controller: 11, zone: 101, seconds: 240 });
+  later(65);
+  await status(h, tok);
+  later(60);
+  const stopFail = await command(h, tok, { action: 'stop', controller: 11, zone: 101 });
+  const readFail = await historyGet(h, tok);
+  const fillFail = await historyFill(h, tok);
+  check('database failing: command and monthly file succeed, and /history answers 502 without leaking internal error text',
+    stopFail.status === 200 &&
+    !stopFail.note &&
+    JSON.parse(await (await h.bucket.get('hw/log/2026-07')).text()).runs.length === 1 &&
+    readFail.status === 502 &&
+    fillFail.status === 502 &&
+    !/simulated|D1_ERROR/.test(readFail.text + fillFail.text),
+    { stopFail, readFail, fillFail });
+
+  h.d1.setMode('returnFailure');
+  const readRetFalse = await historyGet(h, tok);
+  const fillRetFalse = await historyFill(h, tok);
+  check('a D1 result with success:false is treated as a failure (502), never as an empty history',
+    readRetFalse.status === 502 && fillRetFalse.status === 502,
+    { readRetFalse: readRetFalse.status, fillRetFalse: fillRetFalse.status });
+
+  h.d1.setMode('ok');
+  later(61);
+  await worker.scheduled({}, h.env);
+  const afterRecover = await historyGet(h, tok);
+  check('once a failing database recovers, a later scheduled run puts the missed row in',
+    afterRecover.status === 200 && afterRecover.data.waterings.length === 1, afterRecover.data);
+
+  // Unmigrated database (no tables yet)
+  const u = makeWithHistory({ migrate: false });
+  const ut = await login(u);
+  await status(u, ut);
+  await command(u, ut, { action: 'run', controller: 11, zone: 101, seconds: 180 });
+  later(65);
+  await status(u, ut);
+  later(60);
+  const stopUnmig = await command(u, ut, { action: 'stop', controller: 11, zone: 101 });
+  const readUnmig = await historyGet(u, ut);
+  const sql = readFileSync(new URL('../worker/migrations/0001_waterings.sql', import.meta.url), 'utf8');
+  u.d1.sqlite.exec(sql);
+  later(61);
+  await worker.scheduled({}, u.env);
+  const afterMigrate = await historyGet(u, ut);
+  check('an unmigrated database never breaks the clocks, and catches up once the migration is applied',
+    stopUnmig.status === 200 && readUnmig.status === 502 && afterMigrate.status === 200 && afterMigrate.data.waterings.length === 1,
+    { stopUnmig, readUnmig: readUnmig.status, afterMigrate: afterMigrate.data });
+}
+
+// 7. Done-when 3: filling from the files twice gives the same rows as once, counts by month agree, and steady-state cron skips unchanged months
+{
+  clock = Date.UTC(2026, 8, 1, 12, 0, 0);
+  const h = makeWithHistory();
+  const tok = await login(h);
+  const junRuns = Array.from({ length: 65 }, (_, i) => {
+    const startSec = Math.floor(Date.UTC(2026, 5, 1 + Math.floor(i / 3), 8 + (i % 3) * 3, 0, 0) / 1000);
+    return {
+      id: `11:101:${startSec}`,
+      c: 11,
+      cn: 'Barn clock',
+      relay: 1,
+      zn: 'North zone',
+      start: new Date(startSec * 1000).toISOString(),
+      seconds: 420,
+      planned: 420,
+      by: 'schedule',
+      confirmed: true
+    };
+  });
+  const julRuns = [
+    { id: '11:102:1783000000', c: 11, cn: 'Barn clock', relay: 2, zn: 'South zone', start: '2026-07-02T13:46:40.000Z', seconds: 300, planned: 300, by: 'schedule', confirmed: true },
+    { id: '11:102:1783000000', c: 11, cn: 'Barn clock', relay: 2, zn: 'South zone', start: '2026-07-02T13:46:40.000Z', seconds: 300, planned: 300, by: 'schedule', confirmed: true },
+    { id: '22:201:1783500000', c: 22, cn: 'Tunnel clock', relay: 1, zn: 'Tunnel', start: '2026-07-08T08:40:00.000Z', seconds: 600, planned: 600, by: 'planner', confirmed: true },
+    { id: '22:201:1784000000', c: 22, cn: 'Tunnel clock', relay: 1, zn: 'Tunnel', start: '2026-07-14T03:33:20.000Z', seconds: 180, planned: 0, by: 'controller', confirmed: true }
+  ];
+  const augRuns = [
+    { id: '11:101:1786000000', c: 11, cn: 'Barn clock', relay: 1, zn: 'North zone', start: '2026-08-06T07:06:40.000Z', seconds: 480, planned: 480, by: 'schedule', confirmed: true },
+    { id: '11:101:1786100000', c: 11, cn: 'Barn clock', relay: 1, zn: 'North zone', start: '2026-08-07T10:53:20.000Z', seconds: 480, planned: 480, by: 'schedule', confirmed: true },
+    { id: '', c: 11, cn: 'Bad', relay: 1, zn: 'Bad', start: 'not-a-date', seconds: 0, planned: 0, by: 'schedule', confirmed: true }
+  ];
+  await h.bucket.put('hw/log/2026-06', JSON.stringify({ runs: junRuns }), { httpMetadata: { contentType: 'application/json' } });
+  await h.bucket.put('hw/log/2026-07', JSON.stringify({ runs: julRuns }), { httpMetadata: { contentType: 'application/json' } });
+  await h.bucket.put('hw/log/2026-08', JSON.stringify({ runs: augRuns }), { httpMetadata: { contentType: 'application/json' } });
+  await h.bucket.put('hw/log/notes.txt', 'ignore me');
+
+  const fill1 = await historyFill(h, tok);
+  const rows1 = await historyGet(h, tok);
+  const fill2 = await historyFill(h, tok);
+  const rows2 = await historyGet(h, tok);
+  check('filling from monthly files (including >50 runs in one month) inserts every valid run once and counts by month agree',
+    fill1.status === 200 &&
+    fill1.data.ok === true &&
+    fill1.data.files === 3 &&
+    fill1.data.inserted === 70 &&
+    fill1.data.total === 70 &&
+    fill1.data.fileTotal === 70 &&
+    fill1.data.agree === true &&
+    fill1.data.months['2026-06'].files === 65 &&
+    fill1.data.months['2026-06'].database === 65 &&
+    fill1.data.months['2026-07'].files === 3 &&
+    fill1.data.months['2026-07'].database === 3 &&
+    fill1.data.months['2026-08'].files === 2 &&
+    fill1.data.months['2026-08'].database === 2,
+    fill1.data);
+  check('filling from the files twice gives the exact same rows as once, with 0 new rows inserted',
+    fill2.status === 200 &&
+    fill2.data.inserted === 0 &&
+    fill2.data.total === 70 &&
+    fill2.data.agree === true &&
+    JSON.stringify(rows1.data.waterings) === JSON.stringify(rows2.data.waterings),
+    { fill2: fill2.data, len1: rows1.data.waterings.length, len2: rows2.data.waterings.length });
+
+  // Steady-state scheduled() reads ZERO hw/log/ files when every month etag matches history_months
+  const logStart = h.log.length;
+  later(61);
+  await worker.scheduled({}, h.env);
+  const hwLogGets = h.log.slice(logStart).filter(([op, key]) => op === 'get' && key.startsWith('hw/log/'));
+  check('steady-state cron catch-up reads no monthly files when every etag is already synced',
+    hwLogGets.length === 0, hwLogGets);
+}
+
+// 8. Done-when 4: farm isolation & no key or token in any row, response or DB log
+{
+  clock = Date.UTC(2026, 6, 15, 10, 0, 0);
+  const FRIEND_A = 'meadow green radish four';
+  const FRIEND_B = 'hollow oak clover nine';
+  const h = makeWithHistory({ farms: { meadow: FRIEND_A, 'hollow-oak': FRIEND_B } });
+  const ownerTok = await login(h);
+  const meadowTok = (await (await ask(h, 'f/meadow/login', { method: 'POST', body: { key: FRIEND_A } })).json()).token;
+  const hollowTok = (await (await ask(h, 'f/hollow-oak/login', { method: 'POST', body: { key: FRIEND_B } })).json()).token;
+
+  // Seed owner monthly file and friend meadow's monthly file in their own R2 prefixes
+  await h.bucket.put('hw/log/2026-07', JSON.stringify({
+    runs: [{ id: '11:101:1784110000', c: 11, cn: 'Owner clock', relay: 1, zn: 'Owner zone', start: '2026-07-15T10:06:40.000Z', seconds: 480, planned: 480, by: 'schedule', confirmed: true }]
+  }), { httpMetadata: { contentType: 'application/json' } });
+  await h.bucket.put('farms/meadow/hw/log/2026-07', JSON.stringify({
+    runs: [{ id: '11:101:1784110000', c: 11, cn: 'Meadow clock', relay: 1, zn: 'Meadow zone', start: '2026-07-15T10:06:40.000Z', seconds: 300, planned: 300, by: 'schedule', confirmed: true }]
+  }), { httpMetadata: { contentType: 'application/json' } });
+
+  const ownerFill = await historyFill(h, ownerTok);
+  const meadowFill = await historyFill(h, meadowTok, 'f/meadow/');
+  const hollowFill = await historyFill(h, hollowTok, 'f/hollow-oak/');
+
+  // Also add rows with a shared zone_id across both farms to test OR-clause parenthesization
+  h.d1.sqlite.prepare('UPDATE waterings SET zone_id = ? WHERE farm = ?').run('shared-zone', '');
+  h.d1.sqlite.prepare('UPDATE waterings SET zone_id = ? WHERE farm = ?').run('shared-zone', 'farms/meadow/');
+
+  const ownerRows = await historyGet(h, ownerTok);
+  const ownerSharedZone = await historyGet(h, ownerTok, 'zone=shared-zone');
+  const meadowRows = await historyGet(h, meadowTok, '', 'f/meadow/');
+  const meadowSharedZone = await historyGet(h, meadowTok, 'zone=shared-zone', 'f/meadow/');
+  const meadowSpoofFarm = await historyGet(h, meadowTok, 'farm=&zone=11:1', 'f/meadow/');
+  const meadowSqli = await historyGet(h, meadowTok, 'zone=' + encodeURIComponent("' OR '1'='1"), 'f/meadow/');
+  const hollowRows = await historyGet(h, hollowTok, '', 'f/hollow-oak/');
+
+  const noAuth = await ask(h, 'history/waterings');
+  const badOrigin = await ask(h, 'history/waterings', { token: ownerTok, origin: 'https://evil.example' });
+  const friendOnOwner = await ask(h, 'history/waterings', { token: meadowTok });
+  const ownerOnFriend = await ask(h, 'f/meadow/history/waterings', { token: ownerTok });
+  const friendOnOtherFriend = await ask(h, 'f/hollow-oak/history/waterings', { token: meadowTok });
+  const unsetNoTok = await ask(h, 'f/nobody/history/waterings');
+  const knownNoTok = await ask(h, 'f/meadow/history/waterings');
+
+  check('each farm reads and backfills only its own watering rows, even with identical run ids, shared zone_id, farm= spoof or SQL injection',
+    ownerFill.data.total === 1 &&
+    meadowFill.data.total === 1 &&
+    hollowFill.data.total === 0 &&
+    ownerRows.data.waterings.length === 1 &&
+    ownerRows.data.waterings[0].controllerName === 'Owner clock' &&
+    ownerSharedZone.data.waterings.length === 1 &&
+    ownerSharedZone.data.waterings[0].controllerName === 'Owner clock' &&
+    meadowRows.data.waterings.length === 1 &&
+    meadowRows.data.waterings[0].controllerName === 'Meadow clock' &&
+    meadowSharedZone.data.waterings.length === 1 &&
+    meadowSharedZone.data.waterings[0].controllerName === 'Meadow clock' &&
+    meadowSpoofFarm.data.waterings.length === 1 &&
+    meadowSpoofFarm.data.waterings[0].controllerName === 'Meadow clock' &&
+    meadowSqli.status === 200 &&
+    meadowSqli.data.waterings.length === 0 &&
+    hollowRows.data.waterings.length === 0,
+    { ownerRows: ownerRows.data, meadowRows: meadowRows.data, hollowRows: hollowRows.data, meadowSharedZone: meadowSharedZone.data });
+
+  check('cross-farm tokens, missing tokens, bad origins and unset farm names are all refused',
+    noAuth.status === 401 &&
+    badOrigin.status === 403 &&
+    friendOnOwner.status === 401 &&
+    ownerOnFriend.status === 401 &&
+    friendOnOtherFriend.status === 401 &&
+    unsetNoTok.status === 401 &&
+    unsetNoTok.status === knownNoTok.status &&
+    (await unsetNoTok.text()) === (await knownNoTok.text()),
+    [noAuth.status, badOrigin.status, friendOnOwner.status, ownerOnFriend.status, friendOnOtherFriend.status, unsetNoTok.status]);
+
+  // Verify no key, passphrase or token is stored in any D1 row, query param or response
+  const dump = JSON.stringify({
+    waterings: h.d1.allRows('waterings'),
+    months: h.d1.allRows('history_months'),
+    queries: h.d1.queries,
+    responses: [ownerRows.text, meadowRows.text, ownerFill.text, meadowFill.text]
+  });
+  const secrets = [KEY, HWKEY, FRIEND_A, FRIEND_B, ownerTok, meadowTok, hollowTok];
+  const leaked = secrets.filter(sec => dump.includes(sec));
+  check('no passphrase, API key or sign-in token appears in any database row, query or response',
+    leaked.length === 0, leaked);
+}
+
+// 9. Wrangler deploy config declares the HISTORY D1 binding cleanly
+{
+  const wranglerText = readFileSync(new URL('../worker/lrf-plan-sync.wrangler.jsonc', import.meta.url), 'utf8');
+  const wrangler = JSON.parse(wranglerText.replace(/^\s*\/\/.*$/gm, ''));
+  const d1 = Array.isArray(wrangler.d1_databases) ? wrangler.d1_databases.find(x => x.binding === 'HISTORY') : null;
+  check('wrangler deploy file declares the HISTORY D1 binding for lrf-history with migrations_dir',
+    !!d1 &&
+    d1.database_name === 'lrf-history' &&
+    typeof d1.database_id === 'string' &&
+    d1.database_id.length > 0 &&
+    d1.migrations_dir === 'migrations',
+    d1);
+}
+
 globalThis.fetch = realFetch;
+finished = true;
+
