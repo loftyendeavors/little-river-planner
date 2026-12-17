@@ -105,6 +105,8 @@ FAULTS = [
  (P, 'a run taken out with its plantings leaves them', AP, "if (options.plantings) return { before, after: null };", "if (false) return { before, after: null };"),
  (P, 'a run taken out leaves its waiting planting marked (Codex on #103)', AP, "    if (held.length) ops.push(waitingOp(", "    if (false) ops.push(waitingOp("),
  (P, 'a run taken out leaves an empty list behind', AP, "after: after.length ? after : null });\n  /**\n   * Add a run", "after });\n  /**\n   * Add a run"),
+ (N, 'an amount run over a multiple of 60 days is refused as over the limit', SU, "const most = Math.max(1, Math.ceil((span + 1) / LIMIT));", "const most = Math.max(1, Math.ceil(span / LIMIT));"),
+ (N, 'an amount run over 59 or 119 days widens past 60 plantings', SU, "const most = Math.max(1, Math.ceil((span + 1) / LIMIT));", "const most = Math.max(1, Math.ceil((span + 2) / LIMIT));"),
 ]
 if mode == 'list': print(json.dumps({k: len([f for f in FAULTS if f[0] == k]) for k in (N, B, P)})); sys.exit(0)
 faults = [f for f in FAULTS if f[0] == mode and (not only or any(word in f[1] for word in only))]
