@@ -56,6 +56,8 @@
   const one = (book, id) => (id && isObj(book?.dosatrons?.[id]) ? book.dosatrons[id] : null);
   const tankId = (id, slot) => (slot === 'a' ? id : `${id}:${slot}`);
   const isPair = d => isObj(d?.tanks?.b);
+  /** The feed a refill or a watering belongs to, from the tank it names: a pair's two tanks are one feed, and a watering through them carries both. '' for a pH tank, which feeds nothing. */
+  const feedOf = tid => (/:ph$/.test(tid || '') ? '' : String(tid || '').replace(/:b$/, ''));
   const blank = x => x == null || String(x).trim() === '';
 
   const size = raw => ({ gallons: W.number(raw?.gallons, 'the tank size in gallons', 0.000001) });
@@ -282,11 +284,11 @@
     const lasted = [];
     fills.forEach((f, i) => {
       const next = fills[i + 1] ? time(fills[i + 1]) : Infinity;
-      const out = empties.find(e => time(e) >= time(f) && time(e) <= next);
+      const out = empties.find(e => time(e) > time(f) && time(e) <= next);
       if (out) lasted.push((time(out) - time(f)) / DAY);
     });
     const fill = fills.at(-1), out = empties.at(-1);
-    const state = !fill && !out ? 'unknown' : out && (!fill || time(out) >= time(fill)) ? 'empty' : 'full';
+    const state = !fill && !out ? 'unknown' : out && (!fill || time(out) > time(fill)) ? 'empty' : 'full';
     return { state, at: state === 'empty' ? out.at : fill?.at || null, gallons: state === 'empty' ? 0 : fill?.gallons ?? null, lasted: lasted.slice(-3) };
   }
   /** A pair with one tank empty and the other not: the crop gets half its food and nothing looks wrong. */
@@ -295,10 +297,18 @@
     return states.length === 2 && states.includes('empty') && !states.every(s => s === 'empty');
   }
 
+  /** One full mix of every tank, for the shelf and the order: { tank, items, empty }. A tank whose mix is not said, or whose acid has no dose, is left out. */
+  function batches(book) {
+    return all(book).flatMap(d => [...tanksOf(d), phTankOf(d)].filter(Boolean).map(tank => {
+      const lb = tank.slot === 'ph' ? acid(book, d).lb : null;
+      const items = tank.slot !== 'ph' ? weigh(book, d, tank.slot) : lb == null ? null : W.snapshot(mixed(book, tank.id, '', { [ACID]: lb }), tank.id, 1);
+      return { tank, items, empty: level(book, tank).state === 'empty' };
+    })).filter(x => x.items);
+  }
   /** How many days a fill usually lasts, from the last three that ran out; null where none has. */
-  const usualDays = lasted => (lasted?.length ? Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length) : null);
+  const usualDays = lasted => (lasted?.length ? Math.max(1, Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length)) : null);
 
   const api = { USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
-    weigh, tooThick, strength, fed, acid, saveWater, refill, mixedFor, empty, level, usualDays, outOfStep };
+    weigh, batches, feedOf, tooThick, strength, fed, acid, saveWater, refill, mixedFor, empty, level, usualDays, outOfStep };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFDosatrons = api;
 })(typeof self !== 'undefined' ? self : this);

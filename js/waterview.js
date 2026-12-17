@@ -1,9 +1,9 @@
 /* Shared Water dashboards, garden equipment, refill cards and fertilizer stock. */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed;
+  const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed, D = root.LRFDosatrons, V = root.LRFDosatronView;
   const { h, s, num } = UI;
-  let lastWateredGarden='', lens = 'Fertility', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
+  let lastWateredGarden='', lens = 'Dosatrons', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
   // drawn, and nothing recorded is touched: the records stay in the plan and its backups, and come back when it is on again.
@@ -117,51 +117,17 @@
     sheet('Fertilizer product', [title.el, bag.el, line(analysis.map(f => f.el))], 'Save product', () => {
       const ok=storeRow('products', W.product(old.id || App.uid(), { name: title.get(), bag: bag.get(), n: analysis[0].get(), p: analysis[1].get(), k: analysis[2].get() }), 'Product saved'); if(ok && afterSave) afterSave(); return ok; });
   }
-  function recipeForm(old = {}, afterSave) {
-    const products = rows('products');
-    if (!products.length) { productForm(); return; }
-    const title = field('Recipe name', old.name), batch = field('Final stock volume (gal)', old.gallons, 'number');
-    const items = products.map(p => [p.id, field(p.name + ' (lb per batch)', old.items?.[p.id], 'number')]);
-    sheet('Stock recipe', [title.el, batch.el, items.map(([,f]) => f.el)], 'Save recipe', () => {
-      const ok=storeRow('recipes', W.recipe(old.id || App.uid(), { name: title.get(), gallons: batch.get(), items: Object.fromEntries(items.map(([id,f])=>[id,f.get()])) }, book()), 'Recipe saved'); if(ok && afterSave) afterSave(); return ok; });
-  }
-  function setUsual(b, tank, on) {
-    const saved=b.constantFeed?.[tank.gardenId];
-    if(!on && saved?.tankId!==tank.id) return b;
-    if(on && !tank.ratio) throw Error('Enter the injector ratio to use constant feed.');
-    const since=new Date(Math.floor(Date.now()/60000)*60000).toISOString();
-    return {...b,constantFeed:{...b.constantFeed,[tank.gardenId]:{tankId:on?tank.id:'',since}}};
-  }
-  const constantLabel='Use constant feed for this garden';
-  function constantChoice(check) {
-    return h('label.wf-choice',check,constantLabel);
-  }
-  function setup(id, kind, old = {}) {
-    const tank = kind === 'tank', recipes = rows('recipes');
-    if (tank && !recipes.length) {
-      const makeRecipe=()=>recipeForm({},()=>setup(id,kind,old));
-      if (rows('products').length) makeRecipe(); else productForm({},makeRecipe);
-      return;
-    }
-    const title = field(tank ? 'Tank name' : 'Zone name', old.name);
-    const recipe = field('Stock recipe', old.recipeId || recipes[0]?.id, null, opts(recipes));
-    const size = field('Tank batch size (gal)', old.gallons ?? '', 'number');
-    const dilution = field('Injection ratio (optional)',old.ratio?'1:'+old.ratio:'');
+  function zoneForm(id, old = {}) {
+    const title = field('Zone name', old.name);
     const flowPerHundred = field('Tape rating (gal/min per 100 ft)',old.tapeRate,'number'), lines=field('Tape lines per served bed',old.lines,'number');
     const rate = field('Rated flow (gal/min, optional)', old.tapeRate ? '' : old.rate, 'number');
     const controller=field('Hydrawise controller name',old.controller), station=field('Hunter station number',old.station,'number');
-    const prior=book().constantFeed?.[id], usual=h('input',{type:'checkbox',checked:!!old.id && prior?.tankId===old.id});
     const beds = App.state.plan.beds.filter(b => b.gardenId === id && b.active !== false);
     const scope = beds.map(b => [b.id, h('input', { type: 'checkbox', checked: (old.beds || []).includes(b.id) })]);
-    sheet((tank ? 'Feed tank' : 'Irrigation zone') + ' · ' + gardenName(id), [title.el, tank ? [recipe.el,size.el,dilution.el,constantChoice(usual)] : [rate.el,h('details',{open:old.tapeRate!=null},h('summary','Calculate flow from bed tape'),line(flowPerHundred.el,lines.el))],
-      tank ? null : h('details',{open:!!old.controller},h('summary','Hunter controller and station'),line(controller.el,station.el)),
+    sheet('Irrigation zone · ' + gardenName(id), [title.el, rate.el, h('details',{open:old.tapeRate!=null},h('summary','Calculate flow from bed tape'),line(flowPerHundred.el,lines.el)),
+      h('details',{open:!!old.controller},h('summary','Hunter controller and station'),line(controller.el,station.el)),
       h('details', h('summary','Served beds'), note('Leave clear if the served beds are unknown.'), scope.map(([bid,c],i) => h('label.wf-choice', c, String(beds[i].bed || bid))))], 'Save equipment', () => {
       const common = { id: old.id || App.uid(), gardenId: id, name: W.name(title.get(), 'an equipment name'), beds: scope.filter(([,c])=>c.checked).map(([bid])=>bid) };
-      if (tank) {
-        const b=book(), edited={ ...common, recipeId: recipe.get(), gallons: W.number(size.get(),'tank batch size',0.000001), ratio: dilution.get()===''?null:readRatio(dilution.get()) };
-        if((old.id && JSON.stringify(b.tanks?.[old.id])!==JSON.stringify(old)) || JSON.stringify(b.constantFeed?.[id])!==JSON.stringify(prior)) throw Error('The garden setup changed. Reopen the injector to edit its current settings.');
-        return save(setUsual(W.put(b,'tanks',edited),edited,usual.checked),'Tank saved');
-      }
       const fromTape = flowPerHundred.get() !== '' || lines.get() !== '';
       if (fromTape && rate.get() !== '') throw Error('Choose one source for the zone flow: the total or the tape rating.');
       if (fromTape) W.tapeFlow(beds.filter(b=>common.beds.includes(b.id)),lines.get(),flowPerHundred.get());
@@ -171,113 +137,16 @@
       return storeRow('zones',{...common,...mapping,rate:flow,tapeRate:fromTape?Number(flowPerHundred.get()):null,lines:fromTape?Number(lines.get()):null},'Zone saved');
     });
   }
-  function addInjector(initialGarden, afterSave, dismiss=close) {
-    const garden=field('Garden for this injector',initialGarden || '',null,[['','Choose a garden'],...opts(gardens())]);
-    garden.control.disabled=!!afterSave;
-    const name=field('Injector name','Dosatron');
-    const recipes=rows('recipes'), products=rows('products');
-    const recipe=field('Fertilizer setup','ppm',null,[['ppm','Mix to a target ppm N'],['weight','Enter my stock mix by weight'],...recipes.map(r=>[r.id,'Use saved mix · '+r.name])]);
-    const product=field('Fertilizer',products.length?'':'new',null,[['','Choose a fertilizer'],...opts(products),['new','Add a fertilizer from its label']]);
-    const productName=field('Fertilizer name',''), bag=field('Bag weight (lb)','','number');
-    const analysis=nutrients.map(([,label])=>field(label+' on label (%)','','number'));
-    const pounds=field('Fertilizer in this batch (lb)','','number'), size=field('Final stock volume (gal)','5','number');
-    const ppm=field('Target ppm N','','number'), ratio=field('Injection ratio','');
-    const status=h('p.wf-result',{role:'status'}), served=h('div.wf-choice-list');
-    const usual=h('input',{type:'checkbox'}), optionName=h('details.wf-section',h('summary','Injector name and served beds'),name.el,served);
-    ratio.control.placeholder='e.g. 1:100';
-    product.el.hidden=!products.length;
-    const newProduct=h('div.wf-stack',productName.el,analysis[0].el,
-      h('details.wf-section',h('summary','Other label nutrients and bag size'),line(analysis[1].el,analysis[2].el,bag.el)));
-    const ingredients=h('div.wf-stack',product.el,newProduct);
-    const recipeId=App.uid(), productId=App.uid(), tankId=App.uid();
-    let shownMix, prior, scope=[];
-    function update() {
-      const mixed=recipe.get()==='ppm' || recipe.get()==='weight';
-      ingredients.hidden=!mixed;
-      newProduct.hidden=product.get()!=='new';
-      ppm.el.hidden=recipe.get()!=='ppm'; pounds.el.hidden=recipe.get()!=='weight';
-      try {
-        const {next,tank}=draft();
-        shownMix=JSON.stringify(W.snapshot(next,tank.recipeId,1));
-        const n=W.recipeConcentration(next,tank.recipeId,tank.ratio).n;
-        status.textContent='Mix '+amounts(W.snapshot(next,tank.recipeId,tank.gallons))+' to make '+num(tank.gallons,2)+' gal of stock · '+(n==null?'N unknown':num(n,1)+' ppm N at the emitter');
-      } catch {shownMix=null;status.textContent='';}
-    }
-    function draft() {
-      const id=garden.get(), label=W.name(name.get(),'an injector name');
-      if(!gardens().some(g=>g.id===id)) throw Error('Choose the garden this injector serves.');
-      if(rows('tanks',id).some(t=>t.name.toLowerCase()===label.toLowerCase())) throw Error('This garden already has equipment with that name. Choose another name.');
-      const gallons=W.number(size.get(),'the final stock volume',0.000001);
-      let next=book(), mix=next.recipes?.[recipe.get()];
-      if(recipe.get()==='ppm' || recipe.get()==='weight') {
-        let chosen=next.products?.[product.get()];
-        if(product.get()==='new') {
-          const [n,p,k]=analysis.map(f=>f.get());
-          chosen=W.product(productId,{name:productName.get(),bag:bag.get(),n,p,k});
-          next=W.put(next,'products',chosen);
-        }
-        if(!chosen) throw Error('Choose a fertilizer or add one from its label.');
-        const weight=recipe.get()==='ppm'?W.stockWeight(ppm.get(),chosen.n,gallons,readRatio(ratio.get())):W.number(pounds.get(),'the pounds of fertilizer in this batch',0.000001);
-        mix=W.recipe(recipeId,{name:chosen.name+' · '+(recipe.get()==='ppm'?num(Number(ppm.get()),1)+' ppm N at 1:'+num(readRatio(ratio.get()),2):num(weight,3)+' lb / '+num(gallons,2)+' gal'),gallons,items:{[chosen.id]:weight}},next);
-        next=W.put(next,'recipes',mix);
-      }
-      if(!mix) throw Error('Choose or create the stock recipe.');
-      const tank={id:tankId,name:label,gardenId:id,recipeId:mix.id,gallons,ratio:readRatio(ratio.get()),
-        beds:scope.filter(([,check])=>check.checked).map(([key])=>key)};
-      return {next:W.put(next,'tanks',tank),tank};
-    }
-    function selectGarden() {
-      const id=garden.get(); prior=book().constantFeed?.[id];
-      usual.checked=!!id && !prior?.tankId;
-      const names=new Set(rows('tanks',id).map(t=>t.name.toLowerCase()));
-      let n=1;
-      while(names.has(n===1?'dosatron':'dosatron '+n)) n++;
-      name.control.value=n===1?'Dosatron':'Dosatron '+n;
-      scope=[];
-      served.replaceChildren(...App.state.plan.beds.filter(b => b.gardenId === id && visibleBed(b)).map(b => {
-        const check = h('input', { type: 'checkbox' });
-        scope.push([b.id, check]);
-        return h('label.wf-choice', check, String(b.bed || b.id));
-      }));
-      update();
-    }
-    recipe.control.addEventListener('change',()=>{
-      const selected=book().recipes?.[recipe.get()];
-      if(selected) size.control.value=selected.gallons;
-      update();
-    });
-    for(const f of [name,product,productName,bag,...analysis,ppm,pounds,size,ratio]) f.control.addEventListener('input',update);
-    garden.control.addEventListener('change',selectGarden);
-    selectGarden();
-    sheet('Add Dosatron',[garden.el,recipe.el,ingredients,pounds.el,ppm.el,line(ratio.el,size.el),status,constantChoice(usual),optionName],
-      'Save Dosatron',()=>{
-        const {next,tank}=draft();
-        if(JSON.stringify(book().constantFeed?.[tank.gardenId])!==JSON.stringify(prior)) throw Error('The constant feed setting changed. Select the garden again to review it.');
-        if(shownMix!==JSON.stringify(W.snapshot(next,tank.recipeId,1))) {
-          update();throw Error('The stock recipe changed. Check the updated mix before saving.');
-        }
-        if(!save(setUsual(next,tank,usual.checked),'Dosatron saved')) return false;
-        if(afterSave) {afterSave(tank);return;}
-        gardenId=tank.gardenId;render();
-      },'wf-work-sheet',dismiss);
-  }
   function readRatio(value) {
-    return W.number(String(value).trim().replace(/^1\s*:\s*/,''),'the ratio shown on the injector dial (for example 1:100)',1);
+    return W.number(String(value).trim().replace(/^1\s*:\s*/,''),'the ratio on the Dosatron’s scale (for example 1:200)',1);
   }
   function library() {
-    const products = rows('products'), recipes = rows('recipes');
-    sheet('Products and recipes', [
-      board('Fertilizers', products.length, products.length ? h('div.wf-table-scroll',h('table.wf-grid-table',
+    const products = rows('products');
+    sheet('Fertilizers', [products.length ? h('div.wf-table-scroll',h('table.wf-grid-table',
         h('thead',h('tr',['Product','Bag',...nutrients.map(([,name])=>name),''].map(label=>h('th',{scope:'col'},label)))),
         h('tbody',products.map(p=>h('tr',h('th',{scope:'row'},p.name),h('td',p.bag?num(p.bag,2)+' lb':'—'),
           nutrients.map(([k])=>h('td',p[k]==null?'—':num(p[k],2)+'%')),h('td',button('Edit product',()=>productForm(p),'wf-edit-product'))))))):note('No fertilizers recorded.'),
-        button('Add product',()=>productForm(),'wf-add-product')),
-      board('Stock recipes', recipes.length, recipes.map(r=>h('div.wf-entry',h('strong',r.name),
-        note(amounts(W.snapshot(book(),r.id,1))+' per gallon of stock'),note(num(r.gallons,2)+' gal batch · '+amounts(W.snapshot(book(),r.id,r.gallons))),
-        button('Edit recipe',()=>recipeForm(r),'wf-edit-recipe'))),products.length?button('Add recipe',()=>recipeForm(),'wf-add-recipe'):note('Add a fertilizer to make a stock recipe.')),
-      note('Tanks and zones belong to their garden.'),
-      button('Open garden setup',()=>{close();lens='Fertility';fertilityView='Now';App.setView('water');render();},'wf-open-water')
-    ], 'Done', null, 'wf-wide');
+      button('Add product',()=>productForm(),'wf-add-product')], 'Done', null, 'wf-wide');
   }
   function stockForm(p,kind) {
     const delivery=kind==='delivery', bags=field('Full bags','','number'), loose=field(p.bag?'Loose pounds':'Total pounds','','number');
@@ -293,7 +162,7 @@
     }
     for(const f of [bags,loose,time]) f.control.addEventListener('input',refresh);
     sheet((delivery?'Receive delivery':'Count shelf')+' · '+p.name,[
-      note(p.bag?'Full bags weigh '+num(p.bag,3)+' lb each.':'Enter total pounds, or add a bag weight in Products and recipes.'),line(p.bag?bags.el:null,loose.el),result,
+      note(p.bag?'Full bags weigh '+num(p.bag,3)+' lb each.':'Enter total pounds, or add a bag weight in Fertilizers.'),line(p.bag?bags.el:null,loose.el),result,
       delivery?[time.el,ref.el,note('Use a unique invoice and line reference. Two reports with the same reference can be reviewed together.')]:
         note('Count what is on the shelf now. This becomes the starting balance for later work.')],delivery?'Record delivery':'Save shelf count',()=>{
       const current=book();
@@ -332,21 +201,20 @@
       }) : note('No stock movements yet.')], 'Done');
   }
   function orderSheet() {
-    const products=rows('products'), b=book(), tanks=rows('tanks');
-    const batches=tanks.map(t=>({tank:t, count:field(gardenName(t.gardenId)+' · '+t.name+' (remaining full batches)',W.reminder(b,t.id)?1:0,'number')}));
+    const products=rows('products'), b=book();
+    const batches=D.batches(b).map(x=>({...x, count:field(x.tank.name+' (fills to come)',x.empty?1:0,'number')}));
     const fieldPounds=products.map(p=>field(p.name+' (field lb)',0,'number'));
     const spare=field('Spare product (%)',10,'number'), output=h('div',{role:'status'});
-    const capturedInputs=()=>JSON.stringify([book().products,book().recipes,book().tanks]);
+    const capturedInputs=()=>JSON.stringify([book().products,book().dosatrons,book().waters]);
     const snapshot=capturedInputs();
     function figures() {
-      if(snapshot!==capturedInputs()) throw Error('Equipment, products or recipes changed. Reopen the worksheet.');
+      if(snapshot!==capturedInputs()) throw Error('The Dosatrons or products changed. Reopen the worksheet.');
       const need=Object.fromEntries(products.map((p,i)=>[p.id,W.number(fieldPounds[i].get()||0,'planned field pounds')]));
-      for(const {tank,count} of batches) {
-        const n=W.number(count.get()||0,'remaining full batches');
-        if(!Number.isSafeInteger(n)) throw Error('Enter whole batches.');
+      for(const {items,count} of batches) {
+        const n=W.number(count.get()||0,'fills to come');
+        if(!Number.isSafeInteger(n)) throw Error('Enter whole fills.');
         if(!n) continue;
-        const mix=W.snapshot(b,tank.recipeId,tank.gallons);
-        for(const [id,item] of Object.entries(mix)) need[id]+=n*item.lb;
+        for(const [id,item] of Object.entries(items)) need[id]=(need[id]||0)+n*item.lb;
       }
       const accepted=W.stockGroups(book());
       return products.map(p=>{
@@ -362,7 +230,7 @@
         const orders=figures();
         output.replaceChildren(...(orders.length?orders.map(row=>h('section.wf-task',h('strong',row.product.name+' · '+resultText(row)),
           note(num(row.need,3)+' lb planned · '+num(row.gross,3)+' lb including spare · '+balanceText(row.shelf)))):
-          [note('Enter remaining batches or field pounds to calculate an order.')]));
+          [note('Enter fills to come or field pounds to calculate an order.')]));
       } catch(ex){output.textContent=ex.message;}
     }
     function download() {
@@ -370,10 +238,10 @@
         const orders=figures();
         if(!orders.length) throw Error('Enter remaining work before downloading.');
         const title='Fertilizer order worksheet · '+App.planYear(), prepared=new Date().toLocaleDateString();
-        const batchesPlanned=batches.filter(row=>Number(row.count.get())>0).map(({tank,count})=>
-          gardenName(tank.gardenId)+' · '+tank.name+' · '+count.get()+' batch(es) × '+num(tank.gallons,3)+' gal · '+(b.recipes?.[tank.recipeId]?.name || 'Recipe missing'));
+        const batchesPlanned=batches.filter(row=>Number(row.count.get())>0).map(({tank,items,count})=>
+          tank.name+' · '+count.get()+' × '+num(tank.gallons,3)+' gal · '+amounts(items)+' each');
         const fieldPlanned=products.flatMap((p,i)=>Number(fieldPounds[i].get())>0?[p.name+' · '+num(Number(fieldPounds[i].get()),3)+' lb']:[]);
-        const lines=[title,'Prepared '+prepared+' · '+spare.get()+'% spare','', 'Remaining tank batches',...(batchesPlanned.length?batchesPlanned:['None']),
+        const lines=[title,'Prepared '+prepared+' · '+spare.get()+'% spare','', 'Tank fills to come',...(batchesPlanned.length?batchesPlanned:['None']),
           '', 'Remaining field applications',...(fieldPlanned.length?fieldPlanned:['None']),'','Shopping list',...orders.map(row=>row.product.name+' · '+resultText(row)+' · '+num(row.need,3)+' lb planned · '+num(row.gross,3)+' lb with spare · '+balanceText(row.shelf))];
         const url=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}));
         const link=h('a',{href:url,download:'fertilizer-order-'+App.planYear()+'.txt'});document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -381,8 +249,8 @@
     }
     for(const f of [spare,...fieldPounds,...batches.map(row=>row.count)]) f.control.addEventListener('input',refresh);
     refresh();
-    sheet('Plan fertilizer order · '+App.planYear(),[note('Estimate the work still ahead. One batch is filled in for each refill currently due. Download the list to keep these figures.'),
-      batches.length?h('details',{open:true},h('summary','Remaining tank batches'),batches.map(row=>row.count.el)):null,
+    sheet('Plan fertilizer order · '+App.planYear(),[note('Estimate the work still ahead. One fill is put in for each tank marked empty. Download the list to keep these figures.'),
+      batches.length?h('details',{open:true},h('summary','Tank fills to come'),batches.map(row=>row.count.el)):null,
       h('details',{open:!batches.length},h('summary','Remaining field applications'),fieldPounds.map(f=>f.el)),spare.el,output,
       button('Download order list',download,'wf-download-order')], 'Done');
     refreshSheet=refresh;
@@ -391,14 +259,14 @@
     if (!on()) return null;
     const products=rows('products'), b=book(), accepted=W.stockGroups(b);
     const due={};
-    for(const t of rows('tanks')) {
-      if(!W.reminder(b,t.id) || !b.recipes?.[t.recipeId]) continue;
-      for(const [id,item] of Object.entries(W.snapshot(b,t.recipeId,t.gallons))) due[id]=(due[id] || 0)+item.lb;
+    for(const x of D.batches(b)) {
+      if(!x.empty) continue;
+      for(const [id,item] of Object.entries(x.items)) due[id]=(due[id] || 0)+item.lb;
     }
     return h('section.wf-block',h('h3',{id:'wfSuppliesHeading',tabIndex:-1},'Fertilizer supplies'),products.map(p=>{
       const s=W.stock(b,p.id,accepted), dueBags=due[p.id]?W.purchase(p,s,due[p.id],0).bags:null;
-      return line(h('strong',p.name),balanceText(s),num(s.used,2)+' lb recorded use',due[p.id]?num(due[p.id],3)+' lb for due refills'+(dueBags==null?'':dueBags?' · buy '+dueBags+(dueBags===1?' bag':' bags'):' · covered'):null,button('Stock history',()=>stockHistory(p),'wf-stock-history'));
-    }),line(products.length?button('Plan fertilizer order',orderSheet,'wf-order'):null,button('Products and recipes',library,'wf-products')));
+      return line(h('strong',p.name),balanceText(s),num(s.used,2)+' lb recorded use',due[p.id]?num(due[p.id],3)+' lb for empty tanks'+(dueBags==null?'':dueBags?' · buy '+dueBags+(dueBags===1?' bag':' bags'):' · covered'):null,button('Stock history',()=>stockHistory(p),'wf-stock-history'));
+    }),line(products.length?button('Plan fertilizer order',orderSheet,'wf-order'):null,button('Fertilizers',library,'wf-products')));
   }
   function openSupplies() {
     if (document.body.classList.contains('phone') && root.LRFSowView?.leavePhone) {
@@ -412,61 +280,24 @@
     });
   }
   const amounts = items => Object.values(items).map(p => (p.lb == null ? 'Unknown lb' : num(p.lb,3) + ' lb')+' '+p.name).join(' + ');
-  function approved(tank) {
-    const b = book(), recipe = b.recipes?.[tank.recipeId];
-    return recipe ? W.snapshot(b, recipe.id, tank.gallons) : null;
-  }
-  function request(tank) {
-    const why = field('Reason','Confirmed empty tank',null,[['Confirmed empty tank','Confirmed empty tank'],['Approved formula change','Approved formula change']]);
-    sheet('Refill reminder · '+tank.name,[why.el], 'Add reminder', () => {
-      const b = book(); if (W.reminder(b,tank.id)) throw Error('A reminder is already open for this tank.');
-      return storeRow('requests',{id:App.uid(),tankId:tank.id,cycle:W.cycle(b,tank.id),reason:why.get(),at:now()},'Refill reminder added');
-    });
-  }
-  function recordMix(tank, task, options) {
-    const b = book(), current = b.tanks?.[tank.id], rec = b.recipes?.[tank.recipeId];
-    if (!current || !rec || JSON.stringify(current)!==JSON.stringify(tank) || !options.itemsShown || JSON.stringify(options.itemsShown)!==JSON.stringify(approved(current)) || W.cycle(b,tank.id)!==options.job) throw Error('The tank or recipe changed. Open the current refill card.');
-    const row = W.refill(b,tank,{id:App.uid(),job:options.job,at:options.at||now(),entered:now(),reminder:!!task,gallons:tank.gallons,remainder:task?.reason === 'Confirmed empty tank' ? 0 : null,...options});
-    row.job = options.at ? W.occurrence(b,tank.id,row.at,W.nextJob(b,options.job)) : W.nextJob(b,options.job);
-    return report(row,'Refill recorded · '+tank.name);
-  }
-  function mixDetails(tank) {
-    const b = book();
-    const job = W.cycle(b, tank.id);
-    const shown = approved(tank);
-    const task = W.reminder(b, tank.id);
-    if (!shown) {
-      UI.toast('Choose a stock recipe for this tank.');
-      return;
-    }
-    const time=field('Back in service at',local(),'datetime-local'), gallons=field('Actual final stock (gal, blank if unknown)','','number'), carry=field('Measured remainder (gal, blank if unknown)',task?.reason==='Confirmed empty tank'?0:'','number');
-    const items=rows('products').map(p=>[p.id,field('Fresh '+p.name+' (lb)','','number'),!!shown[p.id]]);
-    sheet('Record actual refill · '+tank.name,[time.el,gallons.el,carry.el,note('Enter the fresh pounds actually added. A blank recipe ingredient stays unknown. Enter zero if none went in.'),items.map(([,f])=>f.el)],'Record actual refill',()=>
-      recordMix(tank,task,{job,itemsShown:shown,at:whenRecorded(time.get()),gallons:gallons.get(),remainder:carry.get(),actual:Object.fromEntries(items.filter(([,f,used])=>used||f.get()!=='').map(([id,f])=>[id,f.get()]))}));
-  }
-  function openRefill(id) {
-    close(); App.setView('sow');
-    requestAnimationFrame(()=>{
-      const card=document.getElementById('wf-refill-'+id);
-      if(card) {card.focus({preventScroll:true});card.scrollIntoView({block:'center'});}
-    });
-  }
+  /** On Tasks: the tanks to see to, and on a phone the ways to the rest of the farm's water. */
   function tasks() {
-    const phone=document.body.classList.contains('phone'), tanks=rows('tanks');
-    if (!on() || (!tanks.length && !phone)) return null;
-    const b=book(), due=tanks.filter(t=>W.reminder(b,t.id));
-    const cards=due.map(t=>{
-      const task=W.reminder(b,t.id), items=approved(t), job=W.cycle(b,t.id);
-      const finish=button('Refilled as shown',()=>{try{recordMix(t,task,{job,itemsShown:items});}catch(ex){UI.toast(ex.message);}},'wf-complete',true);
-      finish.prepend(h('span.wf-tick',{'aria-hidden':'true'},'✓'));
-      return h('article.wf-task.wf-refill-card',{id:'wf-refill-'+t.id,tabIndex:-1},h('h4','Refill '+t.name+' · '+gardenName(t.gardenId)),note(task.reason),
-        items ? [h('div.wf-weights',Object.values(items).map(item=>h('p',h('strong',num(item.lb,3)+' lb'),' '+item.name))),note(b.recipes[t.recipeId].name+' · '+num(t.gallons,2)+' gal batch'),
-          line(finish,button('Actual amounts…',()=>mixDetails(t),'wf-actual'))] : note('Choose a stock recipe for this tank.'));
-    });
-    return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due.length ? cards : tanks.length?note('Nothing due'):null,
-      tanks.map(t=>{const last=W.lastMix(b,t.id);return line(t.name+' · '+gardenName(t.gardenId), last?'Last refill '+when(last.chosen.at):'No refill recorded',!W.reminder(b,t.id) && approved(t) ? button('Refill',()=>mixDetails(t),'wf-refill') : null);}),
-      phone && gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
-      phone?button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil'):null);
+    const phone=document.body.classList.contains('phone');
+    if (!on()) return null;
+    const due=V.tasks(), any=D.all(book()).length>0;
+    if (!due && !phone) return null;
+    return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),
+      phone?line(any?button('Every tank',()=>openDosatrons('tanks'),'wf-phone-tanks'):null,
+        gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
+        button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil')):null);
+  }
+  /** The Water page, at its Dosatrons: every tank, or one's set-up. */
+  function openDosatrons(which,id) {
+    close();
+    lens='Dosatrons';
+    V.open(which,id);
+    if(document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');
+    render();
   }
   const E = root.LRFEquipment;
   const nativeLink = () => h('a.link.wf-ext',{href:'https://app.hydrawise.com/',target:'_blank',rel:'noopener noreferrer'},'Open Hydrawise ↗');
@@ -902,9 +733,8 @@
     const last=lastWateredGarden || W.groups(book(),'run').at(-1)?.chosen.gardenId;
     const start=initialGarden || gardens().find(g=>g.id===last)?.id || (gardens().length===1?gardens()[0].id:'');
     const garden=field('Garden watered',start,null,[['','Choose a garden'],...opts(gardens())]);
-    const zone=field('Irrigation zone','',null,[]), injector=field('Fertilizer used','',null,[]);
-    const stockRecipe=field('Stock recipe used','',null,[]);
-    const portion=field('When was the injector on?','whole',null,[['whole','Entire watering'],['part','Part of the watering']]);
+    const zone=field('Irrigation zone','',null,[]), injector=field('Dosatron used','',null,[]);
+    const portion=field('When was the Dosatron on?','whole',null,[['whole','Entire watering'],['part','Part of the watering']]);
     const ratio=field('Ratio used',''), treated=field('Gallons with fertilizer','','number');
     const openedAt=local();
     const at=field('Run started at',openedAt,'datetime-local'), elapsed=field('Actual minutes','','number'), meter=field('Metered gallons','','number');
@@ -918,15 +748,11 @@
     const collision=h('div.wf-stack',{hidden:true},sameTime,h('label.wf-choice',sameJob,'Add another report to this same watering'));
     let collisionJob='';
     const partial=h('div.wf-stack',treated.el,note('Leave the fertilized gallons blank if unknown.'));
-    const feedFields=h('div.wf-stack',stockRecipe.el,mixInfo,line(ratio.el,portion.el),partial);
+    const feedFields=h('div.wf-stack',mixInfo,line(ratio.el,portion.el),partial);
     const feedSummary=h('strong'), editFeed=h('details.wf-section',h('summary','Change feed for this watering'));
     const timeMethod=h('details.wf-section',h('summary','Use actual minutes'),elapsed.el,rateChoice,flowNote);
-    let shownTank=null, shownStock=null, shownZone=null, automatic=false, prefAtOpen, forThisRun=false;
-    const add=button('Add Dosatron',()=>{
-      if(!garden.get()) {garden.control.focus();return;}
-      addInjector(garden.get(),tank=>{garden.control.value=tank.gardenId;loadChoices(zone.get(),tank.id);show();},show);
-    },'wf-inline-injector');
-    editFeed.append(injector.el,feedFields,add);
+    let shown=null, stock=null, shownZone=null, automatic=false, forThisRun=false;
+    editFeed.append(injector.el,feedFields);
     const feedSection=h('div.wf-stack',feedSummary,editFeed);
     // the day the run started: where the garden has a tape, its flow is the plantings in the ground that day
     function runDay() { try { return dayOfStamp(whenRecorded(at.get())); } catch { return root.LRFEngine.s2d(local().slice(0,10)); } }
@@ -943,31 +769,32 @@
       flowNote.textContent=on && on.gpm==null?on.why+': gallons unknown unless metered.':''; flowNote.hidden=!flowNote.textContent;
       return rate;
     }
+    /** What feeds the beds being watered, by the set-up of today: a watering typed in for an earlier day is asked about, not assumed. */
     function usual() {
-      if(at.get()!==openedAt || at.get().slice(0,10)!==local().slice(0,10)) return null;
-      return W.usualInjector(book(),garden.get(),shownZone,at.get());
+      if(!shownZone || at.get()!==openedAt || at.get().slice(0,10)!==local().slice(0,10)) return null;
+      const all=App.state.plan.beds.filter(b=>b.gardenId===garden.get() && visibleBed(b)), own=all.filter(b=>shownZone.beds?.includes(b.id));
+      return D.sourceOfAll(book(),own.length?own:all);
     }
     function useDefault() {
-      const t=usual();
-      automatic=!!t;forThisRun=false;
-      prefAtOpen=book().constantFeed?.[garden.get()];
-      injector.control.value=t?.id || '';
+      const source=usual(), d=source?.dosatron;
+      automatic=!!source && (source.plain || D.strength(book(),d).n!=null);forThisRun=false;
+      injector.control.value=!automatic?'':d?d.id:'plain';
       portion.control.value='whole';treated.control.value='';
       editFeed.open=false;
-      selectTank();
+      selectDosatron();
     }
     function options(f,entries,selected) {
       f.control.replaceChildren(...entries.map(([value,label])=>h('option',{value},label)));
       f.control.value=selected;
     }
-    function loadChoices(zoneId,tankId) {
+    function loadChoices(zoneId) {
       waterArea=garden.get()?acreBasis(seasonFigures(garden.get())):null;
-      const zones=garden.get()?rows('zones',garden.get()):[], tanks=garden.get()?rows('tanks',garden.get()):[];
+      const zones=garden.get()?rows('zones',garden.get()):[];
       const general={id:JSON.stringify(['garden watering',garden.get()]),name:'Garden watering',gardenId:garden.get(),beds:[]};
       const own=zones.filter(z=>z.id!==general.id);
       options(zone,[['','Choose a zone'],...opts(own),[general.id,'Garden watering · no specific zone']],
-        zones.some(z=>z.id===zoneId) || zoneId===general.id?zoneId:(own.length===1?own[0].id:own.length && !book().constantFeed?.[garden.get()]?.tankId?'':general.id));
-      options(injector,[['','Unspecified'],['plain','Water only'],...tanks.map(t=>[t.id,t.name+' · '+(book().recipes?.[t.recipeId]?.name || 'Recipe missing')])],tankId || '');
+        zones.some(z=>z.id===zoneId) || zoneId===general.id?zoneId:(own.length===1?own[0].id:own.length?'':general.id));
+      options(injector,[['','Not said'],['plain','Water only'],...opts(D.all(book()))],'');
       zone.el.hidden=!garden.get() || (!own.length && !initialZone);
       feedSection.hidden=!garden.get();
       function selectZone(keepOverride=false) {
@@ -977,23 +804,18 @@
       }
       zone.control.onchange=()=>selectZone(true);
       selectZone();
-      if(tankId && injector.get()!==tankId) {
-        injector.control.value=tankId;automatic=false;forThisRun=true;selectTank();
+    }
+    /** The stock in the tank now: after a scale is changed on Set-up, a tank still holds what was mixed for the old one. */
+    function selectDosatron() {
+      shown=D.one(book(),injector.get());
+      const dial=shown?D.mixedFor(book(),D.tankOf(book(),shown.id)) || shown.ratio:null;
+      ratio.control.value=dial?'1:'+dial:'';
+      feedFields.hidden=!shown;
+      stock=null;
+      if(shown) {
+        try {stock={dial,feed:D.fed(book(),{...shown,ratio:dial},'whole',dial)};mixInfo.textContent='Stock per gallon: '+amounts(stock.feed.stock);}
+        catch(error) {mixInfo.textContent=error.message;}
       }
-    }
-    function selectTank() {
-      shownTank=book().tanks?.[injector.get()] || null;
-      const mixes=rows('recipes');
-      options(stockRecipe,opts(mixes),shownTank?.recipeId || '');
-      stockRecipe.el.hidden=mixes.length<=1;
-      ratio.control.value=shownTank?.ratio?'1:'+shownTank.ratio:'';
-      feedFields.hidden=!shownTank;
-      add.hidden=!!shownTank;
-      readStock();
-    }
-    function readStock() {
-      shownStock=shownTank && book().recipes?.[stockRecipe.get()]?W.snapshot(book(),stockRecipe.get(),1):null;
-      mixInfo.textContent=shownStock?'Confirm the mix and dial used during this watering. Stock per gallon · '+amounts(shownStock):'';
       refresh();
     }
     function record() {
@@ -1006,12 +828,10 @@
       const flow=on && (on.gpm==null || useRate.checked || meter.get()!=='')?W.storedFlow(on,W.flowBasis(gardenFlow(garden.get()).kit)):null;
       const r=W.run({...shownZone,beds:recordedBeds,rate:on?(flow?typed:null):useRate.checked?typed:null},{id:'',at:whenRecorded(at.get()),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
       if(flow) r.flow=flow;
-      if(automatic && status.get()!=='Skipped' && (usual()?.id!==shownTank?.id ||
-          JSON.stringify(book().constantFeed?.[garden.get()])!==JSON.stringify(prefAtOpen))) throw Error('Constant feed changed. Open the feed options and choose what ran.');
+      if(automatic && status.get()!=='Skipped' && (usual()?.dosatron?.id || 'plain')!==injector.get()) throw Error('What feeds these beds changed. Open the feed options and choose what ran.');
       if(status.get()!=='Skipped' && injector.get()) {
-        if(shownTank && (!shownStock || JSON.stringify(book().tanks?.[shownTank.id])!==JSON.stringify(shownTank) ||
-            JSON.stringify(W.snapshot(book(),stockRecipe.get(),1))!==JSON.stringify(shownStock))) throw Error('The mix changed. Select the injector again to confirm it.');
-        r.feed=injector.get()==='plain'?W.injectedFeed(null,null,'plain'):W.injectedFeed(book(),{...shownTank,recipeId:stockRecipe.get()},portion.get(),readRatio(ratio.get()),treated.get());
+        if(shown && JSON.stringify(D.one(book(),shown.id))!==JSON.stringify(shown)) throw Error('The Dosatron changed. Choose it again to confirm it.');
+        r.feed=shown?D.fed(book(),{...shown,ratio:stock?.dial || shown.ratio},portion.get(),readRatio(ratio.get()),treated.get()):W.injectedFeed(null,null,'plain');
         const volume=W.water({chosen:r,reports:[r]});
         if(r.feed.mode==='part' && volume.gallons!=null && r.feed.treated>volume.gallons) throw Error('Gallons with fertilizer exceed the total water applied.');
       }
@@ -1019,18 +839,16 @@
     }
     function refresh() {
       partial.hidden=portion.get()!=='part';
-      const feedName=shownStock?Object.values(shownStock).map(p=>p.name).join(' + '):'';
-      let setting='';
-      if(shownTank && shownStock && ratio.get()) {
+      let setting=shown?shown.name:'';
+      if(stock && ratio.get()) {
         try {
-          const dial=readRatio(ratio.get());
-          const n=W.stockConcentration(shownStock,dial).n;
-          setting=feedName+' · 1:'+num(dial,2)+(n==null?'':' · '+num(n,1)+' ppm N');
-        } catch {setting=feedName;}
+          const dial=readRatio(ratio.get()), n=W.stockConcentration(stock.feed.stock,dial).n;
+          setting+=' · 1:'+num(dial,2)+(n==null?'':' · '+num(n,1)+' ppm N');
+        } catch {}
       }
-      feedSummary.textContent=shownTank?(automatic?'Constant feed · ':'')+(setting || shownTank.name)+(portion.get()==='part'?' · partial':''):injector.get()==='plain'?'Water only':'';
+      feedSummary.textContent=shown?setting+(portion.get()==='part'?' · partial':''):injector.get()==='plain'?'Water only':'';
       feedSummary.hidden=!feedSummary.textContent;
-      editFeed.querySelector('summary').textContent=automatic || forThisRun?'Change feed for this watering':('Fertilizer'+(book().constantFeed?.[garden.get()]?.tankId?' · choose what ran':' (optional)'));
+      editFeed.querySelector('summary').textContent=automatic || forThisRun?'Change feed for this watering':at.get()!==openedAt && D.all(book()).length?'Feed · choose what ran':'Feed (optional)';
       feedSection.hidden=!garden.get() || status.get()==='Skipped';
       collision.hidden=true;
       try {
@@ -1083,8 +901,7 @@
     }
     garden.control.addEventListener('change',()=>loadChoices());
     function override() {automatic=false;forThisRun=true;}
-    injector.control.addEventListener('change',()=>{override();portion.control.value='whole';treated.control.value='';selectTank();});
-    stockRecipe.control.addEventListener('change',()=>{override();readStock();});
+    injector.control.addEventListener('change',()=>{override();portion.control.value='whole';treated.control.value='';selectDosatron();});
     for(const f of [portion,ratio,treated]) f.control.addEventListener('input',()=>{override();refresh();});
     at.control.addEventListener('input',()=>{const was=rateChoice.hidden;if(rateLabel()!=null && was) useRate.checked=true;if(!forThisRun) useDefault();else refresh();});
     for(const f of [meter,elapsed,status,planned,source]) f.control.addEventListener('input',refresh);
@@ -1113,7 +930,7 @@
     const describe=r=>supply ? amounts(r.items)+(r.bagLb?' · '+num(r.bags)+' bags × '+num(r.bagLb,3)+' lb + '+num(r.loose,3)+' lb loose':'')+(r.reference?' · '+r.reference:'') : isRun ? [r.status, quantity(r.elapsed,'min')+' elapsed', (r.planned==null?'Planned time unknown':quantity(r.planned,'min')+' planned'),
       (r.meter==null?'Meter reading unknown':quantity(r.meter,'gal')+' metered'),
       r.rate==null?'No rated flow':num(r.rate,3)+' gal/min rated',
-      r.flow?(r.flow.gpm==null?'Tape flow unknown: '+(r.flow.why||'not worked out'):num(r.flow.gpm,3)+' gal/min from the beds planted that day'):group.reports.some(x=>x.flow)?'No tape flow':null,r.beds?.length?'Beds '+bedNames(r.beds):'Served beds unknown',r.source,stationText(r),r.reference,r.feed?deliveryLine(W.feedDelivery({chosen:r,reports:[r]})):'Injector use unspecified'].filter(Boolean).join(' · ') :
+      r.flow?(r.flow.gpm==null?'Tape flow unknown: '+(r.flow.why||'not worked out'):num(r.flow.gpm,3)+' gal/min from the beds planted that day'):group.reports.some(x=>x.flow)?'No tape flow':null,r.beds?.length?'Beds '+bedNames(r.beds):'Served beds unknown',r.source,stationText(r),r.reference,r.feed?deliveryLine(W.feedDelivery({chosen:r,reports:[r]})):'Feed not said'].filter(Boolean).join(' · ') :
       kind==='spread' ? amounts(r.items)+' · '+(r.beds.length?r.beds.length+' treated beds':'whole garden') : amounts(r.items)+' · '+num(r.gallons,2)+' gal final · '+(r.remainder==null?'remainder unknown':num(r.remainder,2)+' gal carried');
     function decide(r,choice) {
       const live=W.groups(book(),kind).find(g=>g.id===group.id);
@@ -1228,7 +1045,7 @@
   }
   const kitText = (kind, x) => kind==='tapes'?num(x.gpm,2)+' gpm/100 ft at '+num(x.psi)+' psi · exponent '+num(x.exponent,2)+' · '+num(x.minPsi)+'–'+num(x.maxPsi)+' psi':
     kind==='regulators'?num(x.psi)+' psi · '+num(x.minGpm,2)+'–'+num(x.maxGpm,2)+' gpm':'up to '+num(x.maxGpm,2)+' gpm · 1:'+num(x.maxRatio)+' to 1:'+num(x.minRatio);
-  /** The three lists, beside Products and recipes: the makers' rows, the grower's own, and the farm's standard of each. */
+  /** The three lists, the makers' rows, the grower's own, and the farm's standard of each. */
   function equipmentLists() {
     const b=book();
     sheet('Tape, regulators and injectors',[note('The farm’s standard of each is offered when a garden’s tape is chosen. A garden may differ.'),
@@ -1419,11 +1236,11 @@
     const partialN=knownN.length && knownN.length<deliveries.length?
       num(knownN.reduce((sum,d)=>sum+d.totals.n,0),4)+' lb N estimated from '+countOf(knownN.length,'watering')+' · '+(deliveries.length-knownN.length)+' awaiting a complete estimate':null;
     // The tank is the meter: a mix counts as fed when it is recorded. Logged waterings estimate the same fertilizer and stand
-    // in a tank's mixes' place only where they account for more, tank by tank (W.gardenFeed).
+    // in the mixes' place only where they account for more, Dosatron by Dosatron (W.gardenFeed). A pH tank feeds nothing.
     // A mix whose reports disagree is not counted until the grower has said which stands: which report came first is no
     // reason to show its pounds as the nitrogen applied (Codex on #115). It is counted among the mixes, and said.
-    const mixes=W.groups(book(),'refill').filter(g=>g.chosen.gardenId===id && new Date(g.chosen.at).getFullYear()===year)
-      .map(g=>({...(g.unsettled.length?{n:null,p:null,k:null}:W.nutrientTotals(Object.values(g.chosen.items))),at:g.chosen.at,tank:g.chosen.tankId,review:g.unsettled.length>0}));
+    const mixes=W.groups(book(),'refill').filter(g=>D.feedOf(g.chosen.tankId) && g.chosen.gardenId===id && new Date(g.chosen.at).getFullYear()===year)
+      .map(g=>({...(g.unsettled.length?{n:null,p:null,k:null}:W.nutrientTotals(Object.values(g.chosen.items))),at:g.chosen.at,tank:D.feedOf(g.chosen.tankId),review:g.unsettled.length>0}));
     const feed=W.gardenFeed(mixes,deliveries.map(d=>({n:d.totals?.n ?? null,p:d.totals?.p ?? null,k:d.totals?.k ?? null,at:d.at,tank:d.feed.tankId})));
     feed.review=mixes.filter(row=>row.review).length;
     return {garden, year, key, target, beds, areaBeds, floor, byWeek, injected, partialN, feed, applied:recorded('spread'), mixed:recorded('refill')};
@@ -1436,7 +1253,7 @@
     const floor=f.target?f.target.basis==='floor':f.floor>0;
     return {area:floor?f.floor:f.areaBeds,label:floor?'garden floor':'active bed tops'};
   }
-  function injectorRates(f) {
+  function wateringRates(f) {
     if(!f.injected) return null;
     const {area,label:basis}=acreBasis(f);
     const row=(label,totals)=>h('tr',h('th',{scope:'row'},label),nutrients.map(([k])=>
@@ -1455,12 +1272,12 @@
       h('tbody',targetLb?row('Target · '+(figures.target.basis==='floor'?num(figures.floor,2)+' sq ft floor':num(figures.areaBeds,2)+' sq ft bed tops'),targetLb):null,figures.applied?row('Field applied'+(figures.applied.disputed?' (under review)':''),figures.applied.totals):null,
         figures.mixed?row('Mixed into tanks'+(figures.mixed.disputed?' (under review)':''),figures.mixed.totals):null,
         figures.injected?row('Logged waterings (estimate)',figures.injected):null,
-        figures.mixed && figures.injected?row('Counted through injectors',figures.feed.counted):null));
+        figures.mixed && figures.injected?row('Counted as fed',figures.feed.counted):null));
   }
   /** One line on which count of the injector's feed stands, where a garden has both. */
   function feedNote(f) {
     if(!f.mixed || !f.injected) return f.mixed?note('A tank mix counts as fed when it is recorded.'):null;
-    return note('For each injector the larger of its tank mixes and its logged waterings is counted. They are two counts of the same fertilizer and are never added.');
+    return note('For each Dosatron the larger of its tank mixes and its logged waterings is counted. They are two counts of the same fertilizer and are never added.');
   }
   function seasonSheet(id) {
     const f=seasonFigures(id), {garden:g,year,key,beds,areaBeds,floor}=f, target=f.target || {};
@@ -1521,39 +1338,36 @@
   }
   function gardenCard(id) {
     const g=gardens().find(v=>v.id===id); if(!g) return;
-    const b=book(), tanks=rows('tanks',id), zones=rows('zones',id), mixes=W.groups(b,'refill').filter(x=>x.chosen.gardenId===id).reverse(), runs=runGroups(b).filter(x=>x.chosen.gardenId===id).reverse(), labs=rows('labs',id);
+    const b=book(), zones=rows('zones',id), mixes=W.groups(b,'refill').filter(x=>x.chosen.gardenId===id).reverse(), runs=runGroups(b).filter(x=>x.chosen.gardenId===id).reverse(), labs=rows('labs',id);
     const measured=g.measuredSize, legacy=g.liquidFeedProfile;
     const details=(title,body,open=false)=>h('details.wf-section',{open},h('summary',title),body);
-    const f=seasonFigures(id), due=tanks.filter(t=>W.reminder(b,t.id));
+    const f=seasonFigures(id);
     const gf=gardenFlow(id);
     const kit=W.gardenKit(b,id);
     const noTapeStatus=gf?null:W.flowStatus(b,id,null);
     const weeksRuns=runs.filter(group=>{const date=new Date(group.chosen.at);const first=new Date();first.setHours(0,0,0,0);first.setDate(first.getDate()-6);return date>=first && date<=new Date();});
     sheet(g.name,[measured?.widthFt && measured?.lengthFt ? note(num(measured.widthFt)+' × '+num(measured.lengthFt)+' ft · '+num(measured.widthFt*measured.lengthFt)+' sq ft floor') : null,
-      nitrogen(f),seasonHistory(f),due.length?line(h('strong','Refill '+due[0].name),button('Open Tasks',()=>openRefill(due[0].id),'wf-open-tasks')):null,
-      details('This week · '+countOf(due.length,'refill')+' due',[
-        tanks.map(t=>line(t.name,W.reminder(b,t.id)?'Refill due':'No refill due')),note(runLine(W.runSummary(weeksRuns))),
+      nitrogen(f),seasonHistory(f),
+      details('This week',[note(runLine(W.runSummary(weeksRuns))),
         runs.length?details('Irrigation history · '+runs.length,runs.map(x=>history(x,'run'))):null]),
       details('Season plan · '+f.year,[bedLedger(id),line(button('View full season',()=>fullSeason(id),'wf-full-season'),button('Season targets',()=>seasonSheet(id),'wf-targets'),button('Record field application',()=>spreadForm(id),'wf-spread')),
         W.groups(b,'spread').filter(x=>x.chosen.gardenId===id).reverse().map(x=>history(x,'spread')),mixes.map(x=>history(x,'refill'))]),
       details('Soil and tissue tests · '+labs.length,[labHistory(id),button('Review lab result',()=>labForm(id),'wf-lab')]),
-      details('Setup · '+countOf(tanks.length,'tank')+', '+countOf(zones.length,'zone'),[
+      details('Setup · '+countOf(zones.length,'zone'),[
         legacy?.enabled ? note('Saved feed profile · '+legacy.productName+' · '+num(legacy.ppmN)+' ppm N') : null,
         line(h('b','Floor'),measured?.widthFt && measured?.lengthFt?num(measured.widthFt)+' × '+num(measured.lengthFt)+' ft':'Not set · rates use the bed tops',
           button(measured?'Edit floor size':'Set floor size',()=>floorForm(id),'wf-floor')),
-        tanks.map(t=>line(h('b',t.name),num(t.gallons,2)+' gal',b.recipes?.[t.recipeId]?.name||'Recipe missing',
-          t.ratio && b.recipes?.[t.recipeId] ? '1:'+num(t.ratio,2)+' · recipe contributes '+quantity(W.recipeConcentration(b,t.recipeId,t.ratio).n,'ppm N (estimated)') : null,
-          button(t.ratio?'Edit injector':'Edit tank',()=>setup(id,'tank',t),'wf-edit-tank'), W.reminder(b,t.id)?'Refill due':button('Request refill',()=>request(t),'wf-request'))),
+        fedLine(id),
         line(h('b','Drip tape'),gf?gf.kit.tape.name+' · '+num(gf.gpm,3)+' gpm/100 ft · '+gf.basis:kit.missingTape?'Saved tape missing from the list · zones use their typed flow':'Not chosen · zones use their typed flow',
           button(gf?'Change tape':'Choose tape',()=>tapeSetup(id),'wf-setup-tape'),
           gf?button('Work past waterings again',()=>reflowSheet(id),'wf-reflow-open'):(kit.missingTape || noTapeStatus.other)?h('button.btn.small',{type:'button',onclick:()=>clearFlowsSheet(id),dataset:{hook:'wf-clear-flows'}},'Use the typed flow again'):null),
         gf?flowSaid(W.flowStatus(b,id,W.flowBasis(gf.kit),flowFor(b.setups[id],id)),'wf-setup-flow-status'):flowSaid(noTapeStatus,'wf-setup-flow-status',kit.missingTape?'missing':'none'),
         zones.map(z=>{
           const rate=zoneRateOn(z,root.LRFEngine.s2d(local().slice(0,10)));
-          return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+(gardenFlow(id)?' gal/min today, from the planted beds':' gal/min rated'),button('Edit zone',()=>setup(id,'zone',z),'wf-edit-zone'),button('Record run',()=>runForm(z),'wf-run'));
+          return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+(gardenFlow(id)?' gal/min today, from the planted beds':' gal/min rated'),button('Edit zone',()=>zoneForm(id,z),'wf-edit-zone'),button('Record run',()=>runForm(z),'wf-run'));
         }),
         gardenFlow(id)?W.kitWarnings(gardenFlow(id).kit,zones.map(z=>({name:z.name,gpm:zoneRateOn(z,root.LRFEngine.s2d(local().slice(0,10)))}))).map(text=>h('p.wf-note',{dataset:{hook:'wf-setup-warning'}},text)):null,
-        line(button('Add tank',()=>setup(id,'tank'),'wf-add-tank'),button('Add zone',()=>setup(id,'zone'),'wf-add-zone'))])], 'Done',null,'wf-garden-sheet');
+        line(button('Add zone',()=>zoneForm(id),'wf-add-zone'))])], 'Done',null,'wf-garden-sheet');
   }
   function insidePeriod(r) {
     if (!W.hasTime(r.at)) {
@@ -1605,46 +1419,27 @@
         const latest=records.filter(group=>group.chosen.zoneId===z.id).at(-1), r=latest?.chosen;
         const last=r ? latest.workConflict?'Run details disputed':r.status+' · '+(latest.elapsed==null?'Duration unknown':num(latest.elapsed,2)+(latest.planned==null?'':' of '+num(latest.planned,2))+' min') : '';
         return line(h('strong',z.name),stationText(z)||null,r?last+' · '+when(r.at):'No run in this period',hwZone(z),button('Record run',()=>runForm(z),'wf-run'));
-      }),probePlacementsSection(g.id),soilHistory(g.id),soilDays(g.id),line(button('Add zone',()=>setup(g.id,'zone'),'wf-add-zone'),button('Place probe',()=>placementForm(g.id),'wf-probe-place'),button('Read soil probes',()=>soilImport(g.id),'wf-soil-import')),
+      }),probePlacementsSection(g.id),soilHistory(g.id),soilDays(g.id),line(button('Add zone',()=>zoneForm(g.id),'wf-add-zone'),button('Place probe',()=>placementForm(g.id),'wf-probe-place'),button('Read soil probes',()=>soilImport(g.id),'wf-soil-import')),
       records.length ? h('details.wf-section',h('summary','Irrigation history · '+records.length),records.slice().reverse().map(x=>history(x,'run'))) : null);
   }
-  function enableConstant(tank) {
-    const current = book();
-    const recipe = current.recipes?.[tank.recipeId];
-    if (!recipe) {
-      UI.toast('Choose a stock recipe for this tank.');
-      return;
-    }
-    const prior = current.constantFeed?.[tank.gardenId];
-    const stock = W.snapshot(current, tank.recipeId, 1);
-    const detail = W.stockConcentration(stock, tank.ratio).n;
-    sheet('Use constant feed', [note(gardenName(tank.gardenId) + ' · ' + tank.name + ' · ' + recipe.name + ' · 1:' + num(tank.ratio, 2)),
-      note((detail == null ? '' : num(detail, 1) + ' ppm N estimated. ') + 'New waterings will use this injector unless you change the feed for that watering.')],
-      'Use constant feed', () => {
-        const b = book();
-        if (!b.recipes?.[tank.recipeId] || JSON.stringify(b.tanks?.[tank.id]) !== JSON.stringify(tank) || JSON.stringify(b.constantFeed?.[tank.gardenId]) !== JSON.stringify(prior) ||
-            JSON.stringify(W.snapshot(b, tank.recipeId, 1)) !== JSON.stringify(stock)) {
-          throw Error('The setup changed. Reopen the injector to see its current mix.');
-        }
-        return save(setUsual(b, tank, true), 'Constant feed saved');
-      }, 'wf-work-sheet');
+  /** What feeds a garden, and the way to change it. */
+  function fedLine(id) {
+    const b=book(), sources=App.state.plan.beds.filter(x=>x.gardenId===id && visibleBed(x)).map(x=>D.sourceOf(b,x));
+    const names=[...new Set(sources.map(x=>!x?'Not said':x.dosatron?.name || 'Plain water'))];
+    return line(h('b','Feed'),names.join(', ') || 'Not said',button('Dosatron set-up',()=>openDosatrons('setup',sources.find(x=>x?.dosatron)?.dosatron.id),'wf-dosatron-setup'));
   }
-  function fertilityGarden(g, tanks, mixes, dueByTank, selected) {
-    const latest=mixes.at(-1), f=selected?seasonFigures(g.id):null;
-    const area=f?.target?.basis==='floor'?f.floor:f?.areaBeds;
-    const target=f?.target && area>0?W.targetPounds(area,f.target):null;
+  function fertilityGarden(g, mixes) {
+    const latest=mixes.at(-1), f=seasonFigures(g.id);
+    const area=f.target?.basis==='floor'?f.floor:f.areaBeds;
+    const target=f.target && area>0?W.targetPounds(area,f.target):null;
     return h('section.wf-board.wf-garden',line(tile(g),h('h3',g.name),button('Garden details',()=>gardenCard(g.id),'wf-garden')),
-      f?nitrogen(f):null,
+      nitrogen(f),
       latest?note('Last refill '+when(latest.chosen.at)):null,
-      tanks.map(t=>line(h('strong',t.name),book().recipes?.[t.recipeId]?.name||'Recipe missing',
-        t.ratio?'1:'+num(t.ratio,2):null,book().constantFeed?.[g.id]?.tankId===t.id?'Constant feed':null,
-        t.ratio && book().recipes?.[t.recipeId] && book().constantFeed?.[g.id]?.tankId!==t.id?button('Use constant feed',()=>enableConstant(t),'wf-enable-constant'):null,button(t.ratio?'Edit injector':'Edit tank',()=>setup(g.id,'tank',t),'wf-edit-tank'),
-        dueByTank.has(t.id)?button('Refill due · Tasks',()=>openRefill(t.id),'wf-open-tasks'):button('Request refill',()=>request(t),'wf-request'))),
-      f && (target||f.applied||f.injected||f.mixed)?nutrientTable(f,target):null,f?injectorRates(f):null,
-      f?feedNote(f):null,
+      fedLine(g.id),
+      target||f.applied||f.injected||f.mixed?nutrientTable(f,target):null,wateringRates(f),
+      feedNote(f),
       houseBaselineLine(g),
-      line(button('Record field application',()=>spreadForm(g.id),'wf-spread'),button('Season targets',()=>seasonSheet(g.id),'wf-targets'),
-        (selected||!tanks.length)?button('Add tank',()=>setup(g.id,'tank'),'wf-add-tank'):null));
+      line(button('Record field application',()=>spreadForm(g.id),'wf-spread'),button('Season targets',()=>seasonSheet(g.id),'wf-targets')));
   }
   const countOf = (n, word) => n+' '+word+(n===1?'':'s');
   function board(title, meta, ...parts) {
@@ -1673,15 +1468,15 @@
       tile(g),h('span',h('strong',g.name),detail?h('small',detail):null));
   }
   function gardenTools(g) {
-    sheet('Set up '+g.name,[button('Add Dosatron',()=>addInjector(g.id),'wf-add-injector'),
-      button('Add irrigation zone',()=>setup(g.id,'zone'),'wf-add-zone'),
+    sheet('Set up '+g.name,[button('Dosatrons',()=>openDosatrons('setup'),'wf-dosatron-setup'),
+      button('Add irrigation zone',()=>zoneForm(g.id),'wf-add-zone'),
       button('Set season targets',()=>seasonSheet(g.id),'wf-targets'),
       button('Review lab result',()=>labForm(g.id),'wf-lab')],'Done',null,'wf-work-sheet');
   }
   function setupRows(list,isWater) {
     if(!list.length) return null;
     const item=g=>h('div.wf-quiet-row',gardenLink(g),note('Not set up'),button('Set up',()=>gardenTools(g),'wf-select-garden'));
-    return [note(isWater?'Choose a garden to add its first irrigation zone.':'Choose a garden to record a field application, set targets or add a feed tank.'),
+    return [note(isWater?'Choose a garden to add its first irrigation zone.':'Choose a garden to record a field application or set its targets.'),
       list.slice(0,6).map(item),list.length>6?h('details.wf-more',h('summary','Show '+(list.length-6)+' more gardens'),list.slice(6).map(item)):null];
   }
   function nitrogenFigures(f) {
@@ -1759,7 +1554,7 @@
   }
   function seasonBoard(g) {
     const f=seasonFigures(g.id), area=f.target?.basis==='floor'?f.floor:f.areaBeds;
-    return board(g.name,f.year,nitrogen(f),seasonHistory(f),f.target || f.applied || f.injected || f.mixed ? nutrientTable(f,f.target&&area>0?W.targetPounds(area,f.target):null):null,injectorRates(f),bedLedger(g.id),
+    return board(g.name,f.year,nitrogen(f),seasonHistory(f),f.target || f.applied || f.injected || f.mixed ? nutrientTable(f,f.target&&area>0?W.targetPounds(area,f.target):null):null,wateringRates(f),bedLedger(g.id),
       f.mixed?[feedNote(f),h('details.wf-section',h('summary','Recent mixes'),
         W.groups(book(),'refill').filter(x=>x.chosen.gardenId===g.id && new Date(x.chosen.at).getFullYear()===f.year).reverse().map(x=>history(x,'refill')))]:null,
       line(button('Edit season targets',()=>seasonSheet(g.id),'wf-targets'),button('Record field application',()=>spreadForm(g.id),'wf-spread'),button('Fertilizer to buy',openSupplies,'wf-open-supplies')));
@@ -1767,32 +1562,26 @@
   function fullSeason(id) {
     sheet('Season plan · '+gardenName(id),[seasonBoard(gardens().find(g=>g.id===id)),button('Back to garden',()=>gardenCard(id),'wf-return-garden')],'Done',null,'wf-wide');
   }
-  function fertilityOverview(list, due, configured) {
+  function fertilityOverview(list, configured) {
     const ready=list.filter(g=>configured.has(g.id)), waiting=list.filter(g=>!configured.has(g.id));
-    const pending=g=>due.filter(t=>t.gardenId===g.id);
     const b=book(), mixes=W.groups(b,'refill'), spreads=W.groups(b,'spread');
     const runs=W.groups(b,'run').filter(g=>g.reports.some(r=>r.feed && r.feed.mode!=='plain'));
     const reviews=[...mixes,...spreads,...runs].filter(x=>x.unsettled.length || x.overlap);
     const reviewFor=g=>reviews.filter(x=>x.chosen.gardenId===g.id);
+    const reviewButtons=list=>h('div.wf-jobs',list.map(x=>button('Review '+x.chosen.label,()=>reconcile(x,x.chosen.kind),'wf-review')));
+    const shared=reviews.filter(x=>!x.chosen.gardenId);   // a Dosatron two gardens share counts its refills to neither
     const figures=new Map(ready.map(g=>[g.id,seasonFigures(g.id)]));
-    const attention=ready.filter(g=>pending(g).length || reviewFor(g).length);
+    const attention=ready.filter(g=>reviewFor(g).length);
     const quiet=ready.filter(g=>!attention.includes(g));
-    const work=g=>{
-      const tanks=pending(g), outstanding=reviewFor(g);
-      return h('article.wf-summary-row',gardenLink(g,tanks.length?W.reminder(b,tanks[0].id).reason:'Application records need review'),nitrogen(figures.get(g.id)),
-        h('div.wf-jobs',tanks.map(t=>h('button.wf-job',{type:'button',onclick:()=>openRefill(t.id)},h('span',h('strong','Refill '+t.name),
-          h('small',num(t.gallons,2)+' gal batch · Open refill card ›')))),outstanding.map(x=>button('Review '+x.chosen.label,()=>reconcile(x,x.chosen.kind),'wf-review'))));
-    };
+    const work=g=>h('article.wf-summary-row',gardenLink(g,'Application records need review'),nitrogen(figures.get(g.id)),reviewButtons(reviewFor(g)));
     function settled(g) {
       const last=mixes.filter(r=>r.chosen.gardenId===g.id).at(-1);
-      return h('div.wf-quiet-row',gardenLink(g,last?'Last refill '+when(last.chosen.at):'No refill requested'),nitrogen(figures.get(g.id)),b.constantFeed?.[g.id]?.tankId?button('Record watering',()=>runForm(null,g.id),'wf-garden-watering'):button('View garden',()=>selectGarden(g.id),'wf-select-garden'));
+      return h('div.wf-quiet-row',gardenLink(g,last?'Last refill '+when(last.chosen.at):null),nitrogen(figures.get(g.id)),button('View garden',()=>selectGarden(g.id),'wf-select-garden'));
     }
-    const cleared=quiet.filter(g=>figures.get(g.id).injected || [...mixes,...spreads].some(r=>r.chosen.gardenId===g.id));
-    const unrecorded=quiet.filter(g=>!cleared.includes(g));
-    const pendingCount=countOf(attention.length,'garden')+' · '+countOf(due.length,'refill')+' due';
-    return [board('Needs attention',pendingCount,attention.length?attention.map(work):
-      h('div.wf-clear',h('span',{'aria-hidden':'true'},'✓'),h('div',h('strong','No refills due'),note(ready.length?'No outstanding refill requests.':'Set up a garden below to track its feed tanks and applications.')))),
-      cleared.length?board('Nothing due','No refill requested · no reports to review',cleared.map(settled)):null,
+    const recorded=quiet.filter(g=>figures.get(g.id).injected || [...mixes,...spreads].some(r=>r.chosen.gardenId===g.id));
+    const unrecorded=quiet.filter(g=>!recorded.includes(g));
+    return [reviews.length?board('Needs attention',reviews.length+' to review',attention.map(work),shared.length?h('article.wf-summary-row',h('strong','Shared by several gardens'),reviewButtons(shared)):null):null,
+      recorded.length?board('Fed this season',countOf(recorded.length,'garden'),recorded.map(settled)):null,
       unrecorded.length||waiting.length?board('Your gardens',unrecorded.length+' awaiting records · '+waiting.length+' not set up',
         unrecorded.map(g=>h('div.wf-quiet-row',gardenLink(g),note('No applications or refills recorded'),button('View garden',()=>selectGarden(g.id),'wf-select-garden'))),setupRows(waiting,false)):null];
   }
@@ -2019,212 +1808,6 @@
     return [h('span', hwState(at.station)), at.station.running ? hwButton('Stop', () => hwStop(row), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(row), { hook: 'wf-hw-start' })];
   }
 
-  function feedInjectorSheet(old = null) {
-    const b = book();
-    const plan = App.state.plan;
-    const existing = W.feedInjectors(b);
-    const usedNames = new Set(existing.map(x => String(x.name || '').trim().toLowerCase()));
-    const defaultName = [1, 2, 3].map(n => 'Injector ' + n).find(label => !usedNames.has(label.toLowerCase())) || 'Injector ' + (existing.length + 1);
-    const nameInput = h('input.field', { type: 'text', value: old ? old.name : defaultName, 'aria-required': 'true', dataset: { hook: 'wf-inj-name' } });
-    const strengthInput = h('input.field', { type: 'text', inputMode: 'decimal', value: old ? String(old.strength) : '', placeholder: '0 to 10', 'aria-required': 'true', dataset: { hook: 'wf-inj-strength' } });
-    const filterInput = h('input.field', { type: 'search', placeholder: 'Filter by crop, variety or area…', dataset: { hook: 'wf-inj-filter' } });
-    nameInput.addEventListener('input', () => nameInput.removeAttribute('aria-invalid'));
-    strengthInput.addEventListener('input', () => strengthInput.removeAttribute('aria-invalid'));
-    const bedById = new Map((plan.beds || []).map(x => [x.id, x]));
-    const plantingsByGarden = new Map();
-    for (const p of plan.plantings || []) {
-      const bed = bedById.get(p.bedId);
-      if (!p || p.failed || !visibleBed(bed)) {
-        continue;
-      }
-      const gid = bed.gardenId || '';
-      if (!plantingsByGarden.has(gid)) {
-        plantingsByGarden.set(gid, []);
-      }
-      plantingsByGarden.get(gid).push(p);
-    }
-    const sortPlantings = list => list.slice().sort((a, c) => {
-      const ba = String(bedById.get(a.bedId)?.bed || '');
-      const bb = String(bedById.get(c.bedId)?.bed || '');
-      return ba.localeCompare(bb, undefined, { numeric: true }) || String(a.date || '').localeCompare(String(c.date || '')) || App.cropLabel(a).localeCompare(App.cropLabel(c));
-    });
-    const gardenBlocks = gardens().map(g => {
-      const list = sortPlantings(plantingsByGarden.get(g.id) || []);
-      const initialGardenChecked = !!(old && (old.gardenIds || []).includes(g.id));
-      const wholeOther = existing.find(inj => (!old || inj.id !== old.id) && (inj.gardenIds || []).includes(g.id));
-      const gBox = h('input', { type: 'checkbox', checked: initialGardenChecked, dataset: { hook: 'wf-inj-garden', gardenId: g.id } });
-      const gLabel = h('label.wf-choice', gBox, h('strong', g.name), h('span.wf-note', countOf(list.length, 'planting') + (wholeOther ? ' · currently on ' + wholeOther.name : '')));
-      const pRows = list.map(p => {
-        const bed = bedById.get(p.bedId);
-        const checked = !!(old && (initialGardenChecked || (old.plantingIds || []).includes(p.id)));
-        const src = W.feedSourceOf(b, p, plan);
-        const other = src && (!old || src.id !== old.id) ? src : null;
-        const cropText = App.cropLabel(p);
-        const bedText = bed ? bedShort(bed) : 'Unplaced';
-        const text = [cropText, bedText, p.date ? UI.plainDays(p.date) : ''].filter(Boolean).join(' · ') + (other ? ' · currently on ' + other.name : '');
-        const pBox = h('input', { type: 'checkbox', checked, dataset: { hook: 'wf-inj-planting', plantingId: p.id } });
-        const rowEl = h('label.wf-choice', pBox, h('span', text));
-        pBox.onchange = () => {
-          if (!pBox.checked && gBox.checked) {
-            gBox.checked = false;
-          }
-        };
-        return { p, pBox, rowEl, search: (g.name + ' ' + cropText + ' ' + (bed?.bed || '') + ' ' + (p.date || '')).toLowerCase() };
-      });
-      gBox.onchange = () => {
-        for (const item of pRows) {
-          item.pBox.checked = gBox.checked;
-        }
-      };
-      const hasInitial = initialGardenChecked || pRows.some(r => r.pBox.checked) || gardenId === g.id;
-      const details = list.length ? h('details.wf-section', { open: hasInitial }, h('summary', g.name + ' plantings · ' + list.length), pRows.map(r => r.rowEl)) : null;
-      const block = h('div.wf-entry', gLabel, details);
-      return { g, gBox, pRows, details, block, hasInitial, gardenSearch: g.name.toLowerCase() };
-    });
-    filterInput.oninput = () => {
-      const q = filterInput.value.trim().toLowerCase();
-      for (const item of gardenBlocks) {
-        if (!q) {
-          item.block.hidden = false;
-          for (const r of item.pRows) {
-            r.rowEl.hidden = false;
-          }
-          if (item.details) {
-            item.details.open = item.hasInitial;
-          }
-          continue;
-        }
-        const gMatch = item.gardenSearch.includes(q);
-        let anyPlanting = false;
-        for (const r of item.pRows) {
-          const hit = gMatch || r.search.includes(q);
-          r.rowEl.hidden = !hit;
-          if (hit) {
-            anyPlanting = true;
-          }
-        }
-        item.block.hidden = !gMatch && !anyPlanting;
-        if (item.details && anyPlanting) {
-          item.details.open = true;
-        }
-      }
-    };
-    const removeBtn = old ? h('button.btn.small', {
-      type: 'button',
-      dataset: { hook: 'wf-inj-remove' },
-      onclick: () => {
-        if (save(W.removeFeedInjector(book(), old.id), 'Injector removed · ' + old.name)) {
-          close();
-        }
-      },
-    }, 'Remove injector') : null;
-    const removeLine = removeBtn ? h('div.wf-line', removeBtn) : null;
-    sheet(old ? 'Edit fertilizer injector' : 'Add fertilizer injector', [
-      line(h('label.wf-field', h('span', 'Injector name'), nameInput), h('label.wf-field', h('span', 'Feed strength (mS/cm)'), strengthInput)),
-      note('Strength from 0 to 10 mS/cm. Each planting sits on one injector at a time; ticking a planting under another injector moves it.'),
-      h('fieldset.wf-group', h('legend', 'What this injector feeds'), h('label.wf-field', h('span', 'Filter crops or areas'), filterInput),
-        gardenBlocks.length ? gardenBlocks.map(item => item.block) : note('Add a garden on the Map first.')),
-      removeLine,
-    ], 'Save injector', () => {
-      nameInput.removeAttribute('aria-invalid');
-      strengthInput.removeAttribute('aria-invalid');
-      const gardenIds = gardenBlocks.filter(item => item.gBox.checked).map(item => item.g.id);
-      const checkedGardens = new Set(gardenIds);
-      const plantingIds = gardenBlocks.flatMap(item => (checkedGardens.has(item.g.id) ? [] : item.pRows.filter(r => r.pBox.checked).map(r => r.p.id)));
-      try {
-        const next = W.saveFeedInjector(book(), { id: old ? old.id : App.uid(), name: nameInput.value, strength: strengthInput.value, plantingIds, gardenIds }, plan);
-        const savedName = W.name(nameInput.value, 'an injector name');
-        return save(next, (old ? 'Injector updated · ' : 'Injector saved · ') + savedName);
-      } catch (ex) {
-        if (/strength|mS\/cm/i.test(ex.message)) {
-          strengthInput.setAttribute('aria-invalid', 'true');
-          strengthInput.focus();
-        } else if (/name/i.test(ex.message)) {
-          nameInput.setAttribute('aria-invalid', 'true');
-          nameInput.focus();
-        }
-        throw ex;
-      }
-    }, 'wf-wide');
-  }
-  function plantingFeedList(garden) {
-    const plan = App.state.plan;
-    const b = book();
-    const bedById = new Map((plan.beds || []).map(x => [x.id, x]));
-    const list = (plan.plantings || []).filter(p => {
-      if (!p || p.failed) {
-        return false;
-      }
-      const bed = bedById.get(p.bedId);
-      if (!visibleBed(bed)) {
-        return false;
-      }
-      return !garden || bed.gardenId === garden.id;
-    }).slice().sort((a, c) => {
-      const ba = bedById.get(a.bedId);
-      const bb = bedById.get(c.bedId);
-      const ga = ba ? gardenName(ba.gardenId) : '';
-      const gb = bb ? gardenName(bb.gardenId) : '';
-      return ga.localeCompare(gb) || String(ba?.bed || '').localeCompare(String(bb?.bed || ''), undefined, { numeric: true }) || String(a.date || '').localeCompare(String(c.date || '')) || App.cropLabel(a).localeCompare(App.cropLabel(c));
-    });
-    if (!list.length) {
-      return note('No plantings in this area.');
-    }
-    const buildTable = () => {
-      const heads = garden ? ['Crop', 'Bed', 'Planting', 'Feed source'] : ['Garden', 'Crop', 'Bed', 'Planting', 'Feed source'];
-      return h('div.wf-table-scroll', h('table.wf-grid-table',
-        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
-        h('tbody', list.map(p => {
-          const bed = bedById.get(p.bedId);
-          const src = W.feedSourceOf(b, p, plan);
-          return h('tr', { dataset: { hook: 'wf-planting-feed', plantingId: p.id } },
-            garden ? null : h('td', bed ? gardenName(bed.gardenId) : '—'),
-            h('th', { scope: 'row' }, App.cropLabel(p)),
-            h('td', bed ? String(bed.bed || bed.id) : '—'),
-            h('td', p.date ? UI.plainDays(p.date) : '—'),
-            h('td', { dataset: { hook: 'wf-planting-feed-source', plantingId: p.id } }, W.feedLabel(src)));
-        }))));
-    };
-    if (garden) {
-      return h('div.wf-section', h('strong', 'Feed by planting'), buildTable());
-    }
-    const details = h('details.wf-section', h('summary', 'Feed by planting · ' + list.length));
-    let built = false;
-    details.addEventListener('toggle', () => {
-      if (details.open && !built) {
-        built = true;
-        details.append(buildTable());
-      }
-    });
-    return details;
-  }
-  function feedInjectorsBoard(garden) {
-    const b = book();
-    const list = W.feedInjectors(b);
-    const plan = App.state.plan;
-    const bedById = new Map((plan.beds || []).map(x => [x.id, x]));
-    const rowsEl = list.map(inj => {
-      const fed = W.injectorPlantings(b, inj, plan);
-      const fedInGarden = garden ? fed.filter(p => bedById.get(p.bedId)?.gardenId === garden.id) : fed;
-      const areaNames = (inj.gardenIds || []).map(gid => gardenName(gid));
-      const detail = garden
-        ? (fedInGarden.length ? countOf(fedInGarden.length, 'planting') + ' in ' + garden.name : fed.length ? countOf(fed.length, 'planting') + ' in other areas' : 'Nothing ticked')
-        : (areaNames.length ? areaNames.join(', ') + ' · ' : '') + (fed.length ? countOf(fed.length, 'planting') : 'Nothing ticked');
-      return h('div.wf-line', { dataset: { hook: 'wf-feed-injector-row', injectorId: inj.id } },
-        h('strong', inj.name),
-        h('span', num(inj.strength, 2) + ' mS/cm'),
-        h('span.wf-note', detail),
-        h('button.btn.small', { type: 'button', 'aria-label': 'Edit ' + inj.name, dataset: { hook: 'wf-feed-injector-edit' }, onclick: () => feedInjectorSheet(inj) }, 'Edit'));
-    });
-    const addControl = list.length < W.MAX_FEED_INJECTORS
-      ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-feed-injector-add' }, onclick: () => feedInjectorSheet() }, 'Add fertilizer injector')
-      : note('Up to three fertilizer injectors can be set up.');
-    return h('section.wf-board', { dataset: { hook: 'wf-feed-injectors' } },
-      h('header.wf-board-head', h('h3', 'Fertilizer injectors'), h('span', list.length ? list.length + ' of ' + W.MAX_FEED_INJECTORS : 'None set up')),
-      list.length ? rowsEl : note('Add an injector, set its feed strength in mS/cm, and tick what it feeds.'),
-      h('div.wf-line', addControl),
-      plantingFeedList(garden));
-  }
 
   function formatLabFigures(r) {
     const parts = [];
@@ -2902,7 +2485,8 @@
       const targetText = res.target
         ? num(res.target.rootMin, 1) + ' to ' + num(res.target.rootMax, 1) + ' · ' + (W.FERTILITY_METHOD_LABELS[res.target.judgedBy] || safeText(res.target.judgedBy))
         : 'No target';
-      const feedLine = res.feedSource && res.feedSource.kind !== 'none' ? W.feedLabel(res.feedSource) : '';
+      const source = D.sourceOf(b, bed);
+      const feedLine = !source ? '' : source.dosatron ? source.dosatron.name + (source.dosatron.ec != null ? ' · ' + num(source.dosatron.ec, 2) + ' mS/cm' : '') : 'Plain water';
       const targetSub = res.target && res.target.feedMin != null && res.target.feedMax != null
         ? 'Feed ' + num(res.target.feedMin, 1) + ' to ' + num(res.target.feedMax, 1) + ' mS/cm'
         : '';
@@ -2958,16 +2542,39 @@
       h('div.wf-line', button('Add crop target', () => cropTargetSheet('', ''), 'wf-add-crop-target')));
   }
 
+  /** The page's name, what its parts are, and the switch between them. */
+  function pageTitle() {
+    const help = UI.help('Feed, fertility and irrigation. Records stay in this plan and its backups.', null, [
+      ['Dosatrons', 'Mark a tank empty or refilled, and set up what each Dosatron feeds.'],
+      ['Fertility', 'What each garden was fed, field applications, targets and soil tests.'],
+      ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
+      ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
+    ], { label: 'What the Water page holds' });
+    return h('div.wf-title',h('h2','Water'),help,switcher('Water page',['Dosatrons','Fertility','Irrigation'],lens,x=>{lens=x;}));
+  }
+  function backToTasks() {
+    return document.body.classList.contains('phone')?h('button.btn.small',{type:'button',onclick:()=>App.setView('sow'),dataset:{hook:'wf-return-tasks'}},'Back to Tasks'):null;
+  }
+  function dosatronsPage() {
+    const phone=document.body.classList.contains('phone');
+    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Every tank')):pageTitle()),phone?backToTasks():V.pages()),V.page(),
+      phone?null:line(button('Fertilizers',library,'wf-products'),button('Fertilizer supplies',openSupplies,'wf-open-supplies'))].filter(Boolean);
+  }
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') return;
     const host=document.getElementById('wfWrap'), b=book(), all=gardens(), garden=all.find(g=>g.id===gardenId);
     if(!garden) gardenId='';
-    const isWater=lens==='Irrigation', tanks=rows('tanks',gardenId), zones=rows('zones',gardenId);
-    const dueByTank=new Set(tanks.filter(t=>W.reminder(b,t.id)).map(t=>t.id));
+    if(lens==='Dosatrons') {
+      const held=V.focused(host);
+      host.replaceChildren(...dosatronsPage());
+      held();
+      return;
+    }
+    const isWater=lens==='Irrigation', zones=rows('zones',gardenId);
     const groups=(isWater?runGroups(b):W.groups(b,'refill')).filter(r=>!gardenId||r.chosen.gardenId===gardenId);
     const records=isWater?groups.filter(g=>insidePeriod(g.chosen)):groups, total=isWater?W.runSummary(records):null;
-    const configured=new Set((isWater?zones:tanks).map(row=>row.gardenId));
+    const configured=new Set(isWater?zones.map(row=>row.gardenId):all.filter(g=>App.state.plan.beds.some(x=>x.gardenId===g.id && D.sourceOf(b,x))).map(g=>g.id));
     if(isWater) for(const r of [...activeSoil(),...activeSoil('soilDays'),...E.activePlacements(b)]) configured.add(r.gardenId);
     for (const group of groups) configured.add(group.chosen.gardenId);
     if(!isWater) {
@@ -2979,25 +2586,13 @@
     const selected=garden?[garden]:all.filter(g=>configured.has(g.id));
     const filter=field('Garden',gardenId,null,[['','All gardens'],...opts(all)]);
     filter.control.onchange=()=>selectGarden(filter.get());
-    const navigation=switcher('Water dashboard',['Fertility','Irrigation'],lens,x=>{lens=x;});
     const timeLens=isWater?switcher('Irrigation period',['Today','Last 7 days','Season'],period,x=>{period=x;}):
       switcher('Fertility view',['Now','Season','Soil tests'],fertilityView,x=>{fertilityView=x;});
-    const waterHelp = UI.help('Fertility and irrigation records by garden. Records stay in this plan and its backups.', null, [
-      ['Fertility', 'Track injector feeds, tank refills, granular field applications, and soil tests by garden.'],
-      ['Irrigation', 'Log watering runs, zone flow rates, and soil moisture readings by day, week, or season.'],
-      ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
-    ], { label: 'What Water and fertility tracks' });
-    const title=h('header.wf-dashboard-head',h('div',h('div.wf-title',h('h2','Water'),waterHelp,navigation),
-      h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':(' · '+countOf(dueByTank.size,'refill')+' due')))),timeLens);
-    const backToTasks=document.body.classList.contains('phone')?button('Back to Tasks',()=>App.setView('sow')):null;
-    if(backToTasks) backToTasks.dataset.hook='wf-return-tasks';
-    const workBtns = all.length ? [
-      button('Record watering', () => runForm(null, gardenId), 'wf-log-watering', zones.length > 0 || tanks.length > 0),
-      button('Add Dosatron', () => addInjector(gardenId), 'wf-add-injector', false)
-    ] : [];
-    const tools = line(backToTasks, filter.el, workBtns, isWater
+    const title=h('header.wf-dashboard-head',h('div',pageTitle(),
+      h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':''))),timeLens);
+    const tools = line(backToTasks(), filter.el, all.length ? button('Record watering', () => runForm(null, gardenId), 'wf-log-watering', true) : null, isWater
       ? [nativeLink(), button('Tape, regulators and injectors', equipmentLists, 'wf-kit')]
-      : [button('Products and recipes', library, 'wf-products'), button('Tape, regulators and injectors', equipmentLists, 'wf-kit'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies')]);
+      : [button('Fertilizers', library, 'wf-products'), button('Tape, regulators and injectors', equipmentLists, 'wf-kit'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies')]);
     tools.classList.add('wf-tools');
     const content = [title, tools];
     if(!all.length) content.push(board('Growing areas',null,note('Add a garden on the Map to get started.'),button('Open Map',()=>{
@@ -3039,9 +2634,9 @@
       }
       if(period==='Today') content.push(summaryBoard);
     } else if(fertilityView==='Now') {
-      if(garden) content.push(fertilityGarden(garden,tanks,records,dueByTank,true));
-      else content.push(...fertilityOverview(all,tanks.filter(t=>dueByTank.has(t.id)),configured));
-      content.push(plantingFertilityBoard(garden), cropTargetsBoard(), feedInjectorsBoard(garden));
+      if(garden) content.push(fertilityGarden(garden,records));
+      else content.push(...fertilityOverview(all,configured));
+      content.push(plantingFertilityBoard(garden), cropTargetsBoard());
     } else if(fertilityView==='Season') {
       content.push(...selected.map(seasonBoard));
       if(!garden) {
@@ -3082,5 +2677,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,on};
+  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,openDosatrons,on};
 })(window);

@@ -112,13 +112,14 @@ check('the second fill’s mark is its own: 5 days, then 6', D.level(run, tankA)
 check('a refill with nobody’s word on what was left says so, and one with 2 gallons left keeps it', both.every(r => r.remainder === null)
   && Object.values(D.refill(fed, 'd1', mark('01', { slots: ['a'], left: { a: 2 } })).reports).map(r => [r.remainder, r.tankId]).join() === '2,d1');
 const taken = W.groups(run, 'empty').find(g => g.chosen.at === at('13'));
+check('a tank marked empty and filled at the same moment is full', D.level(D.refill(D.empty(fed, 'd1', 'a', { id: id(), at: at('06'), entered: at('06') }), 'd1', mark('06')), tankA).state === 'full');
 check('an empty mark taken back leaves the tank full again', D.level({ ...run, cancelled: { [taken.id]: true } }, tankA).state === 'full');
 check('a tank with nothing chosen to go in it cannot be refilled', refused(() => D.refill({ ...fed, dosatrons: { ...fed.dosatrons, d2: { ...d2, productId: '' } } }, 'd2', mark('01')), /Choose what goes in/));
 
 const turned = D.save(D.refill(fed, 'd1', mark('01')), 'd1', { ...d1, ratio: 100 });
 check('a scale changed after a refill says what the tank was mixed for, until the next refill', D.mixedFor(turned, D.tankOf(turned, 'd1')) === 200 && D.mixedFor(run, tankA) === null
   && D.mixedFor(D.refill(turned, 'd1', mark('09')), D.tankOf(turned, 'd1')) === null);
-check('a fill that lasted 9, 10 and 12 days usually lasts about 10', D.usualDays([9, 10, 12]) === 10 && D.usualDays([]) === null);
+check('a fill that lasted 9, 10 and 12 days usually lasts about 10', D.usualDays([9, 10, 12]) === 10 && D.usualDays([0.2]) === 1 && D.usualDays([]) === null);
 const ran = D.fed(book, d1, 'whole', 200), alone = D.fed(book, d2, 'part', 200, 40);
 check('a watering through a pair carries both tanks: 117 ppm N, from one Dosatron', ran.tankId === 'd1' && Object.keys(ran.stock).length === 3 && near(W.stockConcentration(ran.stock, ran.ratio).n, 116.8, 0.2)
   && alone.treated === 40 && refused(() => D.fed(book, of(''), 'whole', 200), /Choose what goes in/), ran);
@@ -141,6 +142,17 @@ const blindFill = Object.values(D.refill(D.save(tested, 'd1', withPh({ ...down.p
 check('a pH tank with no worked-out dose is marked full with nothing guessed of what went in', Object.keys(blindFill.items).length === 0 && blindFill.gallons === 5, blindFill);
 check('an empty pH tank does not put a pair out of step', !D.outOfStep(D.empty(phFill, 'd1', 'ph', { id: id(), at: at('05'), entered: at('05') }), down));
 run = D.empty(D.refill(D.saveWater(D.save(run, 'd1', down), 'well', 200), 'd1', mark('20', { slots: ['ph'] })), 'd1', 'ph', { id: id(), at: at('25'), entered: at('25') });
+
+check('one full mix of every tank, for the shelf and the order: the acid where it has a dose, and nothing for a tank whose mix is not said', (() => {
+  const list = D.batches(D.saveWater(D.save(D.save(tested, 'd9', { name: 'Not chosen yet', tanks: { a: { gallons: 5 } } }), 'd1', down), 'well', 200)), of = id => list.find(x => x.tank.id === id);
+  return list.length === 4 && near(of('d1').items[CN].lb, 5, 1e-9) && near(of('d1:b').items[EP].lb, 3.125, 1e-9) && near(of('d2').items.cm.lb, 19.64, 0.01) && near(of('d1:ph').items['sulfuric-acid-35'].lb, 4.52, 0.01)
+    && !D.batches(D.save(tested, 'd1', withPh({ ...down.ph, way: 'up' }))).some(x => x.tank.slot === 'ph') && list.every(x => !x.empty) && D.batches(run).find(x => x.tank.id === 'd1').empty === true;
+})(), D.batches(tested).map(x => x.tank.id));
+check('a pair’s two mixes and the waterings that carried both are one feed, never added together; a pH tank is none', (() => {
+  const mixes = Object.values(D.refill(tested, 'd1', mark('03', { slots: ['a', 'b', 'ph'] })).reports).filter(r => D.feedOf(r.tankId)).map(r => ({ ...W.nutrientTotals(Object.values(r.items)), tank: D.feedOf(r.tankId) }));
+  const all = mixes.reduce((sum, m) => sum + m.n, 0), counted = W.gardenFeed(mixes, [{ n: all * 0.9, p: 0, k: 0, tank: 'd1' }]);
+  return mixes.length === 2 && near(counted.counted.n, all, 1e-9) && near(all, 0.975, 1e-9);
+})());
 
 // 5. the plan's shape, its guard, its join and a backup's summary
 const plan = withBook(farm, run), opt = { crops: Lib.crops };

@@ -19,7 +19,8 @@
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
   const F = node ? require('./farmcore.js') : root.LRFCore;
   const K = node ? require('./walklog.js') : root.LRFWalkLog;
-  if (!E || !W || !Q || !A || !F || !K) throw Error('farmweek needs js/engine.js, waterfeed.js, equipment.js, advicelog.js, farmcore.js and walklog.js loaded first.');
+  const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
+  if (!E || !W || !Q || !A || !F || !K || !D) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, equipment.js, advicelog.js, farmcore.js and walklog.js loaded first.');
 
   const finite = Number.isFinite;
   const round = (n, places) => Number(n.toFixed(places));
@@ -177,12 +178,9 @@
   }
   /** One valve's line for the week. The four figures of a schedule stay empty until #497 works them out; what the week already changes for this valve is said in the digest's own words. In a house the model does not steer there is no week: the valve runs as scheduled. */
   function valveLine(ctx, zone, { week, walk, day, seen, current, areaOf }) {
-    const { eng, book, date, opts, farmDay } = ctx;
+    const { eng, book, opts } = ctx;
     const plantings = zone.occupants.map(o => eng.planting(o.plantingId));
-    const injectors = new Map(plantings.map(p => W.feedSourceOf(book, p, eng.plan)).filter(Boolean).map(x => [x.id, { id: x.id, name: x.name }]));
-    const { since } = (book.constantFeed || {})[zone.gardenId] || {};
-    const named = farmDay(since);
-    const tank = named && named <= date ? W.usualInjector(book, zone.gardenId, book.zones[zone.id], since) : null;
+    const injectors = new Map(zone.bedIds.map(id => D.sourceOf(book, eng.bedOf(id))?.dosatron).filter(Boolean).map(d => [d.id, d]));
     const squeeze = F.feltIn(zone.id, zone.bedIds, walk && K.checkinOf(walk)).at(-1);
     const byHand = !!week && week.mode === 'hand';
     const changes = byHand || !week ? [] : F.digest(week, current).changes.filter(c => c.module === 'water' && c.unitId === zone.id);
@@ -191,11 +189,11 @@
       crops: [...new Set(zone.occupants.map(o => o.crop || o.cropId))],
       lastWeek: lastWeekOf(ctx, zone.id, areaOf),
       thisWeek: { state: byHand ? 'held' : changes.length ? 'proposed' : 'as scheduled', runsADay: null, minutesARun: null, first: null, last: null, changes },
-      feed: { injectors: [...injectors.values()], ratio: tank ? tank.ratio : null, sharedWith: [] },
+      feed: { injectors: [...injectors.values()].map(d => ({ id: d.id, name: d.name })), ratio: injectors.size === 1 ? [...injectors.values()][0].ratio : null, sharedWith: [] },
       restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, probes: probesOf(eng, seen, zone.occupants, day), forecast: !!opts.forecast,
         rootZone: checks.map(x => ({ plantingId: x.plantingId, date: x.latestCheck.date, method: x.latestCheck.method, ec: x.latestCheck.ec, status: x.status })) } };
   }
-  /** Two valves on one injector cannot be fed apart: each names the others. */
+  /** Two valves on one Dosatron cannot be fed apart: each names the others. */
   function shareFeed(valves) {
     const idsOf = v => v.feed.injectors.map(x => x.id);
     for (const v of valves) v.feed.sharedWith = valves.filter(o => o !== v && idsOf(o).some(id => idsOf(v).includes(id))).map(o => o.zoneId);

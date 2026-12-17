@@ -384,16 +384,34 @@ t('a dry squeeze is said in minutes of that valve, from its own flow over its ow
   const gallons = call.inches * W.bedBasis(bare, bare.gardenOf(bed)).areaOf(bed.id) * 144 / 231;
   assert.ok(call.run && Math.abs(call.minutes - gallons / 2) <= 2, JSON.stringify(call));
 });
-t('two valves on one injector each name the other; each carries its own root-zone check in the planner\'s own word', () => {
+/** One Dosatron on House B (and on any garden named), as Set-up saves it. */
+const FED = (more, ...others) => ({ dosatrons: { i1: { id: 'i1', name: 'House B feed', ratio: 100, tanks: { a: { gallons: 5 } }, ec: null, ph: null, ...more } }, fedBy: Object.fromEntries([HB, ...others].map(id => [`garden:${id}`, 'i1'])) });
+t('two valves on one Dosatron each name the other; each carries its own root-zone check in the planner\'s own word', () => {
   const pepper = here(HB).find(o => o.crop === 'pepper').plantingId;
-  const book = W.saveFertilityCheck({ zones: ZONES, feedInjectors: [{ id: 'i1', name: 'House B feed', strength: 2.5, plantingIds: [], gardenIds: [HB] }] }, { id: 'd1', plantingId: pepper, date: '2027-05-11', method: 'drain', ec: 5 }, plan);
+  const book = W.saveFertilityCheck({ zones: ZONES, ...FED({ ec: 2.5 }) }, { id: 'd1', plantingId: pepper, date: '2027-05-11', method: 'drain', ec: 5 }, plan);
   assert.deepStrictEqual([valve(book, 'zc').feed.sharedWith, valve(book, 'zp').feed.sharedWith, valve(book, 'zp').feed.injectors[0].name], [['zp'], ['zc'], 'House B feed']);
   assert.deepStrictEqual([valve(book, 'zp').restsOn.rootZone.map(x => [x.ec, x.status]), valve(book, 'zc').restsOn.rootZone], [[[5, 'Above target']], []]);
 });
 
-t('a valve says the ratio of the stock tank that feeds it, once the grower has named that tank; before that day it is not known', () => {
-  const tank = { zones: ZONES, recipes: { r: { id: 'r', name: 'Grow', items: {} } }, tanks: { t: { id: 't', name: 'Stock', gardenId: HB, recipeId: 'r', ratio: 100, beds: [] } }, constantFeed: { [HB]: { tankId: 't', since: at(MON) } } };
-  assert.deepStrictEqual([valve(tank).feed.ratio, week(tank, '2027-05-07').valves[HB][0].feed.ratio], [100, null]);
+t('a valve says the ratio of the Dosatron its beds are on; a bed on plain water, or on nothing said, has none', () => {
+  const peppers = ZONES.zp.beds;
+  const split = { zones: ZONES, ...FED() };
+  split.fedBy = { ...split.fedBy, ...Object.fromEntries(peppers.map(id => [`bed:${id}`, ''])) };
+  assert.deepStrictEqual([valve(split, 'zc').feed.ratio, valve(split, 'zp').feed.ratio, valve(split, 'zp').feed.injectors, valve({ zones: ZONES }, 'zc').feed.ratio], [100, null, [], null]);
+});
+t('a valve whose beds are on two Dosatrons names both and is given the scale of neither', () => {
+  const book = { zones: { zb: { ...ZONES.zc, id: 'zb', beds: [...ZONES.zc.beds, ...ZONES.zp.beds] } }, ...FED() };
+  book.dosatrons.i2 = { ...book.dosatrons.i1, id: 'i2', name: 'Peppers', ratio: 200 };
+  book.fedBy = { ...book.fedBy, ...Object.fromEntries(ZONES.zp.beds.map(id => [`bed:${id}`, 'i2'])) };
+  assert.deepStrictEqual([valve(book, 'zb').feed.injectors.map(x => x.name).sort(), valve(book, 'zb').feed.ratio], [['House B feed', 'Peppers'], null]);
+});
+t('a house\'s feeds are its Dosatrons, each with the crops on its own beds and its feed as measured; no dial is offered for one', () => {
+  const peppers = ZONES.zp.beds, book = { zones: ZONES, ...FED({ ec: 2.5 }) };
+  book.dosatrons.i2 = { ...book.dosatrons.i1, id: 'i2', name: 'Peppers', ec: null };
+  book.fedBy = { ...book.fedBy, ...Object.fromEntries(peppers.map(id => [`bed:${id}`, 'i2'])) };
+  const feeds = F.units(engOf(book), HB, DAY).feeds;
+  assert.deepStrictEqual(feeds.map(f => [f.name, f.strength, f.ratio, f.occupants.every(o => peppers.includes(o.bedId))]).sort(), [['House B feed', 2.5, null, false], ['Peppers', null, null, true]]);
+  assert.ok(F.units(engOf({ zones: ZONES }), HB, DAY).feeds.every(f => f.unknown));
 });
 t('where a house has a tape chosen, a valve\'s water goes to its planted beds alone, and its inches are over those', () => {
   const pepper = here(HB).find(o => o.crop === 'pepper');
@@ -417,7 +435,7 @@ t('a house of crops the model does not steer is given no week, never "empty", an
   for (const id of full) assert.deepStrictEqual([w.weeks[id], w.notKnown[id]], [undefined, ['steered-crop']]);
   const zone = { id: 'zg', gardenId: full[0], name: 'Greens valve', beds: [here(full[0])[0].bedId], rate: 2 };
   const run = ran('zc', '2027-05-04T12:00:00.000Z', 20, { id: 'g', zone });
-  const own = week({ zones: { ...ZONES, zg: zone }, reports: { g: { ...run, zoneId: 'zg' } }, feedInjectors: [{ id: 'i1', name: 'One feed', strength: 2, plantingIds: [], gardenIds: [HB, full[0]] }] });
+  const own = week({ zones: { ...ZONES, zg: zone }, reports: { g: { ...run, zoneId: 'zg' } }, ...FED({}, full[0]) });
   const [line] = own.valves[full[0]];
   assert.deepStrictEqual([line.thisWeek.state, line.lastWeek.runs, line.lastWeek.gallons, line.feed.sharedWith, own.weeks[full[0]]], ['as scheduled', 1, 40, ['zc', 'zp'], undefined]);
   assert.strictEqual(week({}, '2027-01-05').weeks[HA].mode, 'guard');
@@ -470,10 +488,6 @@ t('a walk on a day that is no day is passed over: every house keeps its week, it
     const odd = { ...good.walks[`${HA}|${MON}`], date };
     assert.deepStrictEqual(week({ ...good, walks: { ...good.walks, odd } }, SAT), want, String(date));
   }
-});
-t('a tank named late in the evening is known that day by the farm\'s clock, wherever the plan is opened', () => {
-  const named = since => week({ zones: ZONES, recipes: { r: { id: 'r', name: 'Grow', items: {} } }, tanks: { t: { id: 't', name: 'Stock', gardenId: HB, recipeId: 'r', ratio: 100, beds: [] } }, constantFeed: { [HB]: { tankId: 't', since } } }, '2027-05-12').valves[HB][0].feed.ratio;
-  assert.deepStrictEqual([named('2027-05-13T03:30:00.000Z'), named('2027-05-13T04:30:00.000Z')], [100, null]);
 });
 t('a plan kept later in the week is not in the season\'s lines as asked on Monday', () => {
   const book = kept(walked({}, DAY, 8), DAY);

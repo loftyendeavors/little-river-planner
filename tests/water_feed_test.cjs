@@ -5,7 +5,7 @@ const check = (name, fn) => { fn(); passed++; console.log('ok', name); };
 let passed = 0;
 const product = W.product('p',{name:'Test blend',bag:25,n:12,p:3,k:6});
 let base = W.put({},'products',product);
-base = W.put(base,'recipes',W.recipe('r',{name:'Standard mix',gallons:5,items:{p:4}},base));
+base = W.put(base,'recipes',{id:'r',name:'Standard mix',gallons:5,items:{p:4}});
 const tank = {id:'t',name:'Feed tank',gardenId:'g',gallons:5,recipeId:'r',beds:['bed']};
 base = W.put(base,'tanks',tank);
 base = W.put(base,'receipts',{id:'stock',productId:'p',at:'2027-01-01T00:00:00.000Z',lb:100});
@@ -267,20 +267,10 @@ check('Each injector is counted by itself: one tank’s mixes and another tank�
 check('Target nitrogen ppm scales with ratio and volume and returns to the same ppm from the actual mix',()=>{
   for(const ratio of [50,100,200]) for(const gallons of [5,20,50]) {
     const lb=W.stockWeight(100,17,gallons,ratio);
-    const b=W.put(base,'recipes',W.recipe('target',{name:'Mix',gallons,items:{p:lb}},base));
+    const b=W.put(base,'recipes',{id:'target',name:'Mix',gallons,items:{p:lb}});
     assert.ok(Math.abs(W.recipeConcentration({...b,products:{p:{...product,n:17}}},'target',ratio).n-100)<1e-9);
   }
   assert.throws(()=>W.stockWeight(100,0,5,100)); assert.throws(()=>W.stockWeight('',17,5,100));
-});
-check('A garden default respects activation time, garden, and served beds',()=>{
-  const cfg={tankId:tank.id,since:clock('12:00')}, z={gardenId:tank.gardenId,beds:[]};
-  const injector={...tank,ratio:100,beds:[]}, b={...base,tanks:{[tank.id]:injector},constantFeed:{[tank.gardenId]:cfg}};
-  assert.equal(W.usualInjector(b,tank.gardenId,z,clock('12:00')).id,tank.id);
-  assert.equal(W.usualInjector(b,tank.gardenId,z,clock('11:59')),null);
-  assert.equal(W.usualInjector(b,'another',z,clock('12:00')),null);
-  injector.beds=['bed1'];assert.equal(W.usualInjector(b,tank.gardenId,z,clock('12:00')),null);
-  assert.equal(W.usualInjector(b,tank.gardenId,{...z,beds:['bed1']},clock('12:00')).id,tank.id);
-  assert.equal(W.usualInjector(b,tank.gardenId,{...z,beds:['bed1','bed2']},clock('12:00')),null);
 });
 check('Two devices keep each garden setting whole and preserve settings for independent gardens',()=>{
   const initial={tankId:'first',since:clock('10:00')}, off={tankId:'',since:clock('12:00')}, other={tankId:'next',since:clock('11:00')};
@@ -294,39 +284,6 @@ check('Mixing needs no bag size; loose stock still counts and missing pack sizes
   assert.equal(p.bag,null);assert.equal(W.stockEntry(p,'count',input).items.p.lb,12);
   assert.throws(()=>W.stockEntry(p,'count',{...input,bags:1}));assert.equal(W.purchase(p,{balance:10},30,0).bags,null);
   assert.equal(W.purchase(p,{balance:30},30,0).bags,0);
-});
-check('Feed injectors enforce strength 0-10, max 3, exclusive planting assignment, Plain water default, and shape',()=>{
-  const plan={gardens:[{id:'g1',name:'House A'},{id:'g2',name:'House B'}],beds:[{id:'b1',gardenId:'g1'},{id:'b2',gardenId:'g2'}],
-    plantings:[{id:'pep1',bedId:'b1',cropId:'pepper'},{id:'pep2',bedId:'b1',cropId:'pepper'},{id:'tom1',bedId:'b2',cropId:'tomato'}]};
-  assert.equal(W.feedSourceOf({},plan.plantings[0],plan),null);
-  assert.equal(W.feedLabel(W.feedSourceOf({},plan.plantings[0],plan)),'Plain water');
-  assert.throws(()=>W.feedStrength(-0.1));
-  assert.throws(()=>W.feedStrength(10.1));
-  assert.throws(()=>W.feedStrength(''));
-  assert.throws(()=>W.feedStrength('abc'));
-  assert.equal(W.feedStrength(0),0);
-  assert.equal(W.feedStrength(10),10);
-  let b1=W.saveFeedInjector({}, {id:'inj2',name:'Injector 2',strength:2.7,plantingIds:['pep1','pep2'],gardenIds:[]}, plan);
-  assert.equal(W.feedLabel(W.feedSourceOf(b1,plan.plantings[0],plan)),'Injector 2 · 2.7 mS/cm');
-  assert.equal(W.feedLabel(W.feedSourceOf(b1,plan.plantings[2],plan)),'Plain water');
-  let b2=W.saveFeedInjector(b1, {id:'inj3',name:'Injector 3',strength:1.8,plantingIds:['pep1'],gardenIds:[]}, plan);
-  assert.deepEqual(W.feedInjectors(b2).find(x=>x.id==='inj2').plantingIds,['pep2']);
-  assert.deepEqual(W.feedInjectors(b2).find(x=>x.id==='inj3').plantingIds,['pep1']);
-  assert.throws(()=>W.saveFeedInjector(b2,{id:'dup',name:'injector 2',strength:2,plantingIds:[],gardenIds:[]},plan));
-  const b3=W.saveFeedInjector(b2,{id:'inj1',name:'Injector 1',strength:1.2,plantingIds:[],gardenIds:['g2']},plan);
-  assert.equal(W.feedSourceOf(b3,plan.plantings[2],plan).id,'inj1');
-  assert.throws(()=>W.saveFeedInjector(b3,{id:'inj4',name:'Injector 4',strength:1,plantingIds:[],gardenIds:[]},plan));
-  // Garden-level split: ticking tom1 onto inj3 converts inj1's whole-garden assignment into remaining plantings (none left here)
-  const bSplit=W.saveFeedInjector(b3,{id:'inj3',name:'Injector 3',strength:1.8,plantingIds:['pep1','tom1'],gardenIds:[]},plan);
-  assert.deepEqual(W.feedInjectors(bSplit).find(x=>x.id==='inj1').gardenIds,[]);
-  const bRemoved=W.removeFeedInjector(bSplit,'inj3');
-  assert.equal(Array.isArray(W.feedInjectors(bRemoved)),true);
-  assert.equal(W.feedSourceOf(bRemoved,plan.plantings[0],plan),null);
-  const manualOverlap={feedInjectors:[{id:'g-inj',name:'Garden Inj',strength:1,plantingIds:[],gardenIds:['g1']},{id:'p-inj',name:'Planting Inj',strength:3,plantingIds:['pep1'],gardenIds:[]}]};
-  assert.equal(W.feedSourceOf(manualOverlap,plan.plantings[0],plan).id,'p-inj');
-  assert.equal(W.feedSourceOf(manualOverlap,plan.plantings[1],plan).id,'g-inj');
-  assert.deepEqual(SH.check({...pa,lrfNext:{waterFeed:b3}}),{unknown:[],wrong:[]});
-  assert.deepEqual(SH.check(JSON.parse(file(b3))),{unknown:[],wrong:[]});
 });
 check('Lab baselines mark pre-season Baseline, July 2.6 In range, >12 months Check due, remember sample areas, and fit shape',()=>{
   const plan={

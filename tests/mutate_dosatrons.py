@@ -1,8 +1,8 @@
 """Deliberate faults of the Dosatron record (#416): each is put into a copy of the app, and the line named for it has to fail.
 
-  python3 -I mutate_dosatrons.py <app> <work> <tests> <plan.json> list | node [words…]
+  python3 -I mutate_dosatrons.py <app> <work> <tests> <plan.json> list | node | page [words…]
 
-node: the record, what it feeds, its refills and empty marks, its shape, guard and join (dosatrons_test.cjs).
+node: the record, what it feeds, its refills and empty marks, its shape, guard and join (dosatrons_test.cjs). page: its two screens (dosatron_check.py).
 A fault names the first words of the line that has to fail.
 """
 
@@ -48,7 +48,21 @@ faults = {
         ("the pH tank takes the feed's scale", "dosatrons.js", "gallons: d.ph.gallons, ratio: d.ph.ratio,", "gallons: d.ph.gallons, ratio: d.ratio,", "the pH tank’s scale"),
         ("a watering through a pair carries one tank", "dosatrons.js", "const parts = tanksOf(d).map(t => mixOf(book, d, t.slot));", "const parts = tanksOf(d).slice(0, 1).map(t => mixOf(book, d, t.slot));", "a watering through a pair"),
         ("the scale a tank was mixed for is forgotten", "dosatrons.js", "return { ...row, ratio: t.ratio };", "return row;", "one press refills a pair"),
+        ("an acid with no dose is put on the order", "dosatrons.js", "lb == null ? null : W.snapshot", "W.snapshot", "one full mix of every tank"),
+        ("a pair's second tank is a feed of its own, counted twice beside a watering", "dosatrons.js", ".replace(/:b$/, '')", "", "a pair’s two mixes and the waterings"),
+        ("a pH tank counts as a feed", "dosatrons.js", "/:ph$/.test(tid || '') ? ''", "false ? ''", "a pair’s two mixes and the waterings"),
         ("two waters' tests are joined as one", "dosatrons.js", "waters: { ...book?.waters, [key]:", "waters: { [key]:", "well and town water"),
+    ],
+    "page": [
+        ("a box left by a press is saved in the middle of it", "dosatronview.js", "const afterPress = act => (pressed ? ", "const afterPress = act => (false ? ", "A name typed and a garden pressed at once"),
+        ("a garden on another Dosatron is moved without asking", "dosatronview.js", "if (on.every(x => !x)) return feed(", "if (on[0] !== d.id) return feed(", "Pressing a garden another Dosatron feeds"),
+        ("the focus is lost each time the card is drawn", "waterview.js", "      held();\n", "", "At 1:100 the pounds halve"),
+        ("an empty pair is not asked which", "dosatronview.js", "(pair ? ask(r, 'which') : emptied(r, r.slots))", "emptied(r, r.slots)", "Empty on a pair asks which"),
+        ("Undo leaves the mark standing", "dosatronview.js", "return App.saveWaterFeed(after, label, undo);", "return App.saveWaterFeed(after, label, after);", "Undo in the row"),
+        ("what was left is not weighed", "dosatronview.js", "left: gallons })", "left: {} })", "Refilled on a tank not marked empty"),
+        ("the rows move under the thumb", "dosatronview.js", "if (!ui.order || ui.order.keys !== keys)", "if (true)", "Both empty, then Refilled once"),
+        ("the names lie on one another", "dosatronview.js", "const spot = spots.find(free);", "const spot = spots[0];", "At 1280 wide"),
+        ("the sheet does not say to turn the scale", "dosatronview.js", "was = D.mixedFor(book(), r.tanks[0])", "was = null", "After a scale is changed"),
     ],
 }
 if mode == "list":
@@ -62,11 +76,14 @@ work.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=work) as tmp:
     copy = Path(tmp) / "app"
     shutil.copytree(app, copy)
-    (copy / "tests").mkdir()
-    check = copy / "tests/dosatrons_test.cjs"
-    shutil.copy2(tests / check.name, check)
-    shutil.copy2(tests / "plan_shape.cjs", copy / "tests/plan_shape.cjs")
-    command = ["node", str(check), str(copy), str(plan)]
+    if mode == "node":
+        (copy / "tests").mkdir()
+        check = copy / "tests/dosatrons_test.cjs"
+        shutil.copy2(tests / check.name, check)
+        shutil.copy2(tests / "plan_shape.cjs", copy / "tests/plan_shape.cjs")
+        command = ["node", str(check), str(copy), str(plan)]
+    else:
+        command = ["python3", "-I", str(tests / "dosatron_check.py"), str(copy)]
 
     def run():
         result = subprocess.run(command, capture_output=True, text=True, timeout=600)
