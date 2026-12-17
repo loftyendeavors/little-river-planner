@@ -2,8 +2,8 @@
  *
  * What the plan is expected to give, by day, week or month: vegetables, microgreen trays and flower
  * stems, a row to a crop, in amounts or in dollars, with each week's total and the season's. The shade
- * of a cell says how much against that crop's own best period; the number is written in it. "Whole
- * season" fits every week of the season to the screen at one press. A list for one stretch can be
+ * of a cell says how much against that crop's own best period; the number is written in it. It opens
+ * on "Whole season", every week of the season fitted to the screen. A list for one stretch can be
  * copied, printed or downloaded to send to a chef.
  *
  * The page stands in the frame (DESIGN.md, rule 1): its title with "?" beside it, one line of figures,
@@ -20,8 +20,9 @@
   let dollarFormat = null;   // made once, at the first figure (as num, js/ui.js): never as the script loads
   const money = n => (dollarFormat || (dollarFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }))).format(Number(n || 0));
   let dirty = true, grain = 'week', group = 'all', query = '', series = 'days';   // series: what there is to sell ('days'), or what is picked ('picked')
-  // measure: amounts, or dollars (what there is to sell, at each crop's own price). fit: the whole season's weeks fitted to the screen.
-  let measure = 'amounts', fit = false;
+  // measure: amounts, or dollars (what there is to sell, at each crop's own price). fit: the whole season's weeks fitted to the screen,
+  // which is how the page opens (his word, Dec 17).
+  let measure = 'amounts', fit = true;
   // the order of the crops under each heading: by revenue for the season, highest first or lowest first, or by name (the forecast's own
   // order). Revenue in Amounts too: pounds, bunches and heads cannot be ranked against each other, revenue can (his word, Nov 20)
   let order = 'name';

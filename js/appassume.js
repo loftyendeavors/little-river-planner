@@ -352,6 +352,11 @@
       const made = yields(again);
       return made.size === today.size && [...today].every(([key, x]) => made.has(key) && made.get(key).yield === x.yield) ? back : null;
     }
+    /** Take a crop's price confirmation off when its unit changes: a typed price keeps `looked: 0` so Confirm asks for it again. */
+    function unconfirmPrice(record) {
+      if (record.price != null) record.looked = 0;
+      else delete record.looked;
+    }
     function sellList(cropId, change) {
       const eng = state.engine, before = eng.harvestFor(cropId);
       return listStep(next => {
@@ -377,11 +382,17 @@
         }
         // sold in full, nothing is kept: the mark that some of it is goes with it
         if ('share' in change && record.share === 100) delete record.house;
+        // A tick or a typed price was confirmed in the unit the crop was then sold by. With another unit it is to be looked at again:
+        // the figures stay as typed, and the confirmation comes off in the same step (`looked: 0` while a typed price stands).
+        if ('unit' in change && before && before.unit.value !== (record.unit || before.unit.fallback)) unconfirmPrice(record);
         // `looked`: a price he typed is confirmed for the year; one he takes away is to be confirmed again
-        if ('looked' in change) { if (change.looked) record.looked = planYear(); else delete record.looked; }
-        // A tick says the price was confirmed in the unit the crop was then sold by. With another unit it is to be looked at again:
-        // the figures stay as typed, and the tick comes off in the same step.
-        if ('unit' in change && before && before.unit.value !== (record.unit || before.unit.fallback)) delete record.looked;
+        if ('looked' in change) {
+          if (change.looked) record.looked = planYear();
+          else delete record.looked;
+        } else if ('price' in change && record.looked === 0) {
+          if (record.price != null) record.looked = planYear();
+          else delete record.looked;
+        }
         if (Object.keys(record).length) next.sell[cropId] = record; else delete next.sell[cropId];
         const weekly = (record.pattern || 'spread') === 'weekly';
         if (before && 'pattern' in change && weekly !== before.weekly) {
@@ -621,7 +632,7 @@
         if (unitTo) {
           x.unit = unitTo;
           if (t.from !== 'harvest') { if (eng.WEIGHED.includes(unitTo) && eng.COUNTED.includes(hc.unit.value)) x.counted = x.counted || hc.unit.value; else delete x.counted; }
-          delete record.looked;   // looked at in the unit it was then sold by: to be looked at again
+          unconfirmPrice(record);   // looked at in the unit it was then sold by: to be looked at again
         }
         things[id] = x;
       });
@@ -633,7 +644,8 @@
       const state2 = t2.counts ? (t.counts ? '' : 'counted from now on') : `not counted yet: ${waits}`;
       const typed = t.price != null || t.share != null || t.yield != null || t.weighs != null || t.holds != null;
       if (t2.counts !== t.counts || (unitTo && typed)) {
-        const unitSaid = unitTo ? `No figure is turned into the new unit: ${[t.price != null ? `the price stays $${one(t.price)} and will mean $${one(t.price)} for ${aOne(unitTo)}` : '', t.yield != null ? 'the yield stays as typed' : ''].filter(Boolean).join(', ') || 'what is typed stays as typed'}.${hc.looked === year ? ` The tick for ${year} comes off, so ${c.name} goes back among the crops to check.` : ''} ` : '';
+        const wasConfirmed = root.LRFCropData ? root.LRFCropData.priceConfirmed(hc, year) : hc.looked === year;
+        const unitSaid = unitTo ? `No figure is turned into the new unit: ${[t.price != null ? `the price stays $${one(t.price)} and will mean $${one(t.price)} for ${aOne(unitTo)}` : '', t.yield != null ? 'the yield stays as typed' : ''].filter(Boolean).join(', ') || 'what is typed stays as typed'}.${wasConfirmed ? ` The tick for ${year} comes off, so ${c.name} goes back among the crops to check.` : ''} ` : '';
         const what = !moved ? `Nothing in the forecast changes: ${name} is ${t2.counts ? 'counted as before' : 'still not counted'}.`
           : t2.counts && !t.counts ? `${name} has every figure it needs, and is counted from now on. Today the plan counts ${before.said}. With it: ${after.said}.`
           : !t2.counts && t.counts ? `${name} would no longer be counted (${waits}), and ${c.name} would be forecast as it was before ${name} was added. Today the plan counts ${before.said}. Then: ${after.said}.`
