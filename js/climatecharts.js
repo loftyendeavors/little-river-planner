@@ -583,55 +583,120 @@
     });
     s.setAttribute('aria-label', (gk ? 'Gas by day: ' : 'Heater hours by day: ') + have.map(d => d.day + ' ' + say(d.v)).join(', ') + '.');
   }
-  /** The last day on a house's card: inside, outside and the set point, with the damp hours as a ribbon along the foot. */
+  /** One scale for every house's card, so that the three can be read against each other: the air inside and outside over the last day. A set
+   * point far under all of it would press the lines flat: it is left out of the scale, and said at the foot. */
+  function sparkScale() {
+    const days = Object.values(K.S.houses).map(last24).filter(d => d.ins.length > 1),
+      air = days.flatMap(d => [...d.ins, ...d.out]).map(p => p[1]),
+      sets = Object.values(K.S.houses).flatMap(h => (days[0] ? setLine(h, days[0].a, days[0].now) : [])).map(p => p[1]);
+    if (!air.length) return null;
+    const all = [...air, ...sets.filter(v => v > minOf(air) - 6)],
+      lo = minOf(all),
+      hi = maxOf(all),
+      more = Math.max(0, 20 - (hi - lo)) / 2;   // never less than 20°: a degree or two must not look like a swing
+    return [lo - more - 1, hi + more + 1];
+  }
+  /**
+   * The last day on a house's card. Inside a thick line that ends in the air now (a dot), outside a thin one, the set point as steps that end
+   * in a ring; each named at its end, the day's highest and lowest said where they were, and under it a square for each hour the air was damp.
+   */
   function drawSpark(box, h) {
     const Wd = box.clientWidth;
     if (!Wd) return;
     clr(box);
     const d = last24(h),
+      rng = sparkScale();
+    if (d.ins.length < 2 || !rng) return;
+    const hum = h.sensors.humidity,
+      right = 76,
+      top = 16,
+      foot = 92,
+      Hh = hum ? 126 : 110,
+      xr = Wd - right,
+      P = { X: t => 2 + ((t - d.a) / (d.now - d.a)) * (xr - 2), Y: f => top + ((rng[1] - f) / (rng[1] - rng[0])) * (foot - top - 14) },
+      s = sv('svg', { viewBox: `0 0 ${Wd} ${Hh}`, width: Wd, height: Hh, role: 'img', class: 'cl-chart' }, box),
       set = setLine(h, d.a, d.now),
-      Hh = 64;
-    if (d.ins.length < 2) return;
-    const rng = axis([d.ins, d.out, set].flat().map(p => p[1]), 5),
-      plot = Hh - 14,
-      P = { X: t => ((t - d.a) / (d.now - d.a)) * (Wd - 6), Y: f => 4 + ((rng[1] - f) / (rng[1] - rng[0])) * (plot - 8) },
-      s = sv('svg', { viewBox: `0 0 ${Wd} ${Hh}`, width: Wd, height: Hh, 'aria-hidden': 'true', class: 'cl-chart' }, box);
-    for (const [a, b] of nights(d.a, d.now)) sv('rect', { x: P1(P.X(a)), y: 0, width: P1(P.X(b) - P.X(a)), height: plot, fill: 'rgb(19 36 28 / 0.04)' }, s);
-    if (set.length > 1) sv('path', { d: steps(P, set) + 'H' + P1(P.X(d.now)), fill: 'none', stroke: GOODV, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, s);
-    if (d.out.length > 1) sv('path', { d: line(P, d.out), fill: 'none', stroke: 'rgb(19 36 28 / 0.34)', 'stroke-width': 1.5 }, s);
+      low = set.length && maxOf(set.map(p => p[1])) < rng[0],
+      deg = v => Math.round(v) + '°';
+    for (const [a, b] of nights(d.a, d.now)) sv('rect', { x: P1(P.X(a)), y: 4, width: P1(P.X(b) - P.X(a)), height: foot - 4, rx: 4, fill: 'rgb(19 36 28 / 0.045)' }, s);
+    sv('line', { x1: 2, x2: P1(xr), y1: foot + 0.5, y2: foot + 0.5, stroke: 'rgb(19 36 28 / 0.14)' }, s);
+    const ends = [];
+    if (set.length > 1 && !low) {
+      const y = P.Y(set[set.length - 1][1]);
+      sv('path', { d: steps(P, set) + 'H' + P1(xr), fill: 'none', stroke: GOODV, 'stroke-width': 2, 'stroke-linejoin': 'round' }, s);
+      sv('circle', { cx: P1(xr), cy: P1(y), r: 4, fill: '#fff', stroke: GOODV, 'stroke-width': 2 }, s);
+      ends.push({ y, name: 'set to', v: deg(set[set.length - 1][1]) });
+    }
+    if (d.out.length > 1) {
+      const o = d.out[d.out.length - 1];
+      sv('path', { d: line(P, d.out), fill: 'none', stroke: 'rgb(19 36 28 / 0.42)', 'stroke-width': 1.5 }, s);
+      ends.push({ y: P.Y(o[1]), name: 'outside', v: deg(o[1]) });
+    }
     sv('path', { d: line(P, d.ins), fill: 'none', stroke: INK, 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, s);
     const l = d.ins[d.ins.length - 1];
     sv('circle', { cx: P1(P.X(l[0])), cy: P1(P.Y(l[1])), r: 4.5, fill: INK, stroke: '#fff', 'stroke-width': 2 }, s);
-    if (!d.rh.length) return;
-    sv('rect', { x: 0, y: Hh - 7, width: Wd - 6, height: 5, rx: 2.5, fill: 'rgb(19 36 28 / 0.07)' }, s);
-    for (const [a, b] of runs(TL[h.id].pts.filter(p => p.src !== 'f' && p.ms >= d.a), p => (p.rh > DAMP ? 1 : 0))) {
-      const x = P.X(Math.max(a, d.a));
-      sv('rect', { x: P1(x), y: Hh - 7, width: P1(Math.max(4, P.X(Math.min(b, d.now)) - x)), height: 5, rx: 2.5, fill: COLD }, s);
+    ends.push({ y: P.Y(l[1]), name: 'inside', v: deg(l[1]), ink: true });
+    /* the names, at the ends of their lines, kept apart */
+    ends.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 14);
+    const over = Math.max(0, ends[ends.length - 1].y - (foot - 4 - (low ? 14 : 0)));
+    for (const e of ends) {
+      const t = T(s, xr + 10, e.y - over + 4, '', 11, e.ink ? INK : MUTED, e.ink ? 700 : 500);
+      sv('tspan', { 'font-weight': 700, fill: e.ink ? INK : INK2 }, t).textContent = e.v;
+      sv('tspan', {}, t).textContent = ' ' + e.name;
     }
+    if (low) T(s, xr + 10, foot, '↓ set to ' + deg(set[set.length - 1][1]), 11, MUTED);
+    /* where the day's highest and lowest were */
+    const hi = d.ins.reduce((a, p) => (p[1] > a[1] ? p : a)),
+      lo = d.ins.reduce((a, p) => (p[1] < a[1] ? p : a));
+    if (hi[1] - lo[1] >= 3) {
+      for (const [p, dy] of [[hi, -8], [lo, 16]]) if (P.X(l[0]) - P.X(p[0]) > 24) halo(T(s, clamp(P.X(p[0]), 14, xr - 14), P.Y(p[1]) + dy, deg(p[1]), 11, INK, 700, 'middle'));
+    }
+    if (hum) {
+      const w = (xr - 2) / 24,
+        pts = TL[h.id].pts.filter(p => p.src !== 'f' && p.rh != null);
+      for (let i = 0; i < 24; i++) {
+        const a = d.a + i * HOUR,
+          p = pts.find(q => Math.abs(q.ms - a - HOUR / 2) <= HOUR / 2);
+        sv('rect', { x: P1(2 + i * w + 1), y: Hh - 10, width: P1(Math.max(2, w - 2)), height: 10, rx: 2, fill: p && p.rh > DAMP ? COLD : 'rgb(19 36 28 / 0.08)' }, s);
+      }
+    }
+    for (const [t, word] of hourTicks(d.a, d.now, 6)) if (P.X(t) > 14 && P.X(t) < xr - 24) T(s, P.X(t), foot + 15, word, 11, MUTED, 500, 'middle');
+    s.setAttribute('aria-label', `Inside over the last 24 hours: between ${deg(lo[1])} and ${deg(hi[1])}, now ${deg(l[1])}.`);
   }
   /**
-   * Tonight, the farm's houses on one scale: where each is expected to bottom out beside how cold it gets outside, with the frost marked.
-   * rows: [{ name, v, note, out, press }]; one without a figure says so.
+   * Tonight, the houses side by side over the cold outside: a bar stands on the lowest it gets out there and reaches the lowest it gets in the
+   * house, so its length is what the house keeps over the cold. Warm: a heater has to hold it there. Grey: it stays there by itself.
+   * out: { v, at }. rows: [{ name, v, held, by, from, press }]; one without a figure says why.
    */
-  function drawNight(box, rows) {
+  function drawNight(box, out, rows) {
     clr(box);
-    const known = rows.map(r => r.v).filter(isNum);
-    if (!known.length) return;
-    const lo = Math.min(20, Math.floor((minOf(known) - 4) / 10) * 10),
-      hi = Math.max(60, Math.ceil((maxOf(known) + 4) / 10) * 10),
-      at100 = v => (((v - lo) / (hi - lo)) * 100).toFixed(1) + '%';
-    box.style.setProperty('--frost-w', at100(32));
+    const known = rows.map(r => r.v).filter(isNum),
+      foot = Math.min(32, out.v, ...known),
+      span = (Math.max(46, out.v, ...known) - foot) / 0.6,   // the room over the tallest bar is its figure's, and under the lowest line its name's
+      lo = foot - span * 0.17,
+      hi = lo + span,
+      pct = v => (((v - lo) / (hi - lo)) * 100).toFixed(1) + '%',
+      under = out.v < 32;
+    box.style.setProperty('--n', rows.length);
+    const back = box.appendChild(el('div', 'cl-lows-b' + (under ? ' under' : '')));
+    back.style.setProperty('--cold-h', pct(32));
+    back.style.setProperty('--out-h', pct(out.v));
+    back.append(el('i', 'frost'), el('i', 'out'), el('span', 'frost', 'Frost 32°'), el('span', 'out', `Outside ${Math.round(out.v)}°`));
     for (const r of rows) {
-      const line = box.appendChild(el(r.press ? 'button' : 'div', 'cl-nr' + (r.out ? ' out' : '')));
-      if (r.press) {
-        line.type = 'button';
-        line.addEventListener('click', r.press);
-      }
-      const track = el('span', 'cl-nr-t');
+      const c = box.appendChild(el('button', 'cl-low-c' + (r.held ? ' held' : '') + (isNum(r.v) && r.v <= 34 ? ' cold' : ''))),
+        plot = c.appendChild(el('span', 'cl-low-p'));
+      c.type = 'button';
+      c.style.gridColumn = rows.indexOf(r) + 2;
+      c.setAttribute('aria-label', `${r.name}: ${isNum(r.v) ? `lowest about ${Math.round(r.v)} degrees, ${Math.round(r.v - out.v)} over outside. ` : ''}${r.by}${r.from ? ' ' + r.from : ''}`);
+      c.addEventListener('click', r.press);
       if (isNum(r.v)) {
-        track.appendChild(el('i', r.v <= 32 ? 'cold' : null)).style.left = at100(r.v);
-      }
-      line.append(el('b', 'cl-nr-n', r.name), track, el('b', 'cl-nr-v', isNum(r.v) ? Math.round(r.v) + '°' : '–'), el('span', 'cl-nr-w', r.note));
+        const bar = plot.appendChild(el('i'));
+        bar.style.bottom = pct(Math.min(out.v, r.v));
+        bar.style.height = (((Math.abs(r.v - out.v)) / (hi - lo)) * 100).toFixed(1) + '%';
+        plot.appendChild(el('b', null, Math.round(r.v) + '°')).style.bottom = pct(Math.max(out.v, r.v));
+      } else plot.appendChild(el('b', 'none', '–')).style.bottom = pct(out.v);
+      c.appendChild(el('span', 'cl-low-f')).append(el('b', null, r.name), el('span', null, r.by), el('span', null, r.from));
     }
   }
 

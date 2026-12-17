@@ -553,7 +553,9 @@
         warn: true,
         text: String(a.event) + (s && b ? ', ' + wxSpan(Math.max(s, nowMs), b, nowMs) : ''),
         sub: a.text ? String(a.text) : '',
+        a: s || null,
         b,
+        name: String(a.event),
         gust: wxGust(a)
       });
     });
@@ -752,7 +754,7 @@
     const d = new Date(Math.round(ms / HOUR) * HOUR),
       hr = d.getHours(),
       day = Math.round((dayStart(d.getTime()) - dayStart(Date.now())) / 864e5),
-      clock = hourText(d);
+      clock = hr === 0 ? 'midnight' : hr === 12 ? 'noon' : hourText(d);
     if (day <= 0) return (hr >= 18 && new Date().getHours() < 18 ? 'tonight around ' : 'around ') + clock;
     if (day === 1 && hr < 7) return 'around ' + clock;
     if (day === 1) return 'tomorrow around ' + clock;
