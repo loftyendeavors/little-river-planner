@@ -42,17 +42,31 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, SL = LRFSeedLib, UI = LRFU
        "const frame = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));")
 def js(page, body, arg=None):
     return page.evaluate("async (arg) => { %s %s }" % (PRE, body), arg)
-def press(page, selector, ms=400):
+def settle(page, frames=2):
+    page.evaluate(
+        "(n) => new Promise(res => { const step = k => k <= 0 ? res() : requestAnimationFrame(() => step(k - 1)); step(n); })",
+        frames,
+    )
+def wait_until(page, body, arg=None, timeout=3000):
+    try:
+        page.wait_for_function("(arg) => { %s return Boolean(%s); }" % (PRE, body), arg=arg, timeout=timeout)
+        return True
+    except Exception:
+        return False
+def press(page, selector):
     """A thing a fault has taken away is not pressed: the named line after it fails, and the check goes on."""
     hit = page.locator(selector)
-    if not hit.count() or not hit.first.is_visible(): return False
-    hit.first.click(timeout=3000); page.wait_for_timeout(ms); return True
+    if not hit.count() or not hit.first.is_visible():
+        return False
+    hit.first.click(timeout=3000)
+    settle(page)
+    return True
 def open_variety(page, vid):
-    js(page, "A.setView('seeds'); LRFSeeds.select({ type: 'variety', id: arg }); await frame(); await frame(); return null;", vid); page.wait_for_timeout(300)
+    js(page, "A.setView('seeds'); LRFSeeds.select({ type: 'variety', id: arg }); await frame(); await frame(); return null;", vid)
 def toggle(page, name, to=None):
     """Open or close a row of the card; with `to`, only if it is not so already (the rows open are kept by the browser)."""
     if to is None or is_open(page, name) != to:
-        press(page, f'[data-hook="seed-card-row"][data-row="{name}"] [data-hook="seed-card-row-head"]', 300)
+        press(page, f'[data-hook="seed-card-row"][data-row="{name}"] [data-hook="seed-card-row-head"]')
 def is_open(page, name):
     return js(page, "const r = row(arg); return !!r && r.querySelector('[data-hook=\"seed-card-row-head\"]').getAttribute('aria-expanded') === 'true';", name)
 
@@ -63,10 +77,12 @@ def run(pw):
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
     if backup and page.evaluate("LRFApp.isSample()"):
-        page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
-        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
-        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
-    page.wait_for_timeout(600)
+        page.set_input_files("#importFile", backup)
+        wait_until(page, "!!document.querySelector('dialog[open] .btn.primary') || (S.plan.plantings.length > 600 && !A.isSample())", timeout=60000)
+        if page.locator("dialog[open] .btn.primary").count():
+            page.locator("dialog[open] .btn.primary").click()
+        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
+    settle(page)
 
     # ── the subjects, by the planner's own figures ──
     pick = js(page, """A.setView('seeds'); await A.loadInventory(); await frame(); const by = rowsOf(), out = {}, rs_ok = rs => rs.every(r => r.unit === 'seeds' || !(r.toSow > 0)); let most = 0;
@@ -120,10 +136,11 @@ def run(pw):
     check("a meter under the figures shows what is on hand of what is needed", head["meter"] and head["meter"]["hand"] == head["meterWant"]["hand"], [head["meter"], head["meterWant"]])
     check("short: the answer reads Buy and the order sheet's own cover, over the shortfall and its cost, with Order sheet as its one button", head["state"] == "short" and head["lead"] == "Buy " + head["cover"]["text"] and head["why"] and head["why"][0].startswith(head["short"] + " short") and (head["cover"]["cost"] is None or head["cover"]["cost"] in head["why"][0]) and head["order"], head)
     check("the answer is the card's one tinted block", head["tinted"] == ["seed-card-answer"], head["tinted"])
-    press(page, '[data-hook="seed-card-order"]', 600)
+    press(page, '[data-hook="seed-card-order"]')
     sheet = js(page, "const d = $('orderDlg'); return !!d && d.open;")
     check("Order sheet opens the order sheet", sheet)
-    page.keyboard.press("Escape"); page.wait_for_timeout(300)
+    page.keyboard.press("Escape")
+    settle(page)
     closed = js(page, "return hooks('seed-card-row').map(r => ({ row: r.dataset.row, figs: (r.querySelector('[data-hook=\"seed-card-row-figs\"]') || {}).textContent || '', open: r.querySelector('[data-hook=\"seed-card-row-head\"]').getAttribute('aria-expanded') }));")
     check("closed, Seed lots, Sowings and plugs and Details each show their figures", [r["row"] for r in closed] == ["lots", "days", "details"] and all(r["figs"] and r["open"] == "false" for r in closed), closed)
     page.screenshot(path=str(shots / "short.png"))
@@ -131,11 +148,13 @@ def run(pw):
     # ── the card's height, with its rows closed, at 1280 and 1707, on the four kinds of variety ──
     tall = {}
     for w in (1280, 1707):
-        page.set_viewport_size({"width": w, "height": 948}); page.wait_for_timeout(300)
+        page.set_viewport_size({"width": w, "height": 948})
+        settle(page)
         for k in ("short", "plugs", "ordered", "none"):
             open_variety(page, pick[k])
             tall[f"{k}@{w}"] = js(page, "const c = card(); return c ? Math.round(c.getBoundingClientRect().height) : 9999;")
-    page.set_viewport_size({"width": WIDTH, "height": 948}); page.wait_for_timeout(300)
+    page.set_viewport_size({"width": WIDTH, "height": 948})
+    settle(page)
     check("with its rows closed the card stands under 760 px at 1280 and 1707, short, with plugs, covered on order, with no plantings", all(h < 760 for h in tall.values()), tall)
 
     # ── Sowings and plugs: a row a day, in order, the next three, All N days ──
@@ -146,7 +165,7 @@ def run(pw):
     n_days = int(re.search(r"(\d+) days?", d["figs"]).group(1)) if re.search(r"(\d+) days?", d["figs"] or "") else 0
     check("open, the next three days still to do stand in the order they are needed, each with its switch, the first reading its day and sow", d["shown"] == min(3, n_days) and d["sorted"] and all(d["sw"]) and re.match(r"^\w{3} \d+ · (sow|plant out)$", d["line"] or ""), d)
     check("the row closed reads its days, the next, and from when it is short", re.match(r"^\d+ days? · next \w{3} \d+ · short from \w{3} \d+$", d["figs"] or "") is not None, d["figs"])
-    press(page, '[data-hook="seed-days-all"]', 300)
+    press(page, '[data-hook="seed-days-all"]')
     alln = js(page, "return hooks('seed-day').length;")
     check("All N days shows them all", d["all"] == f"All {n_days} days" and alln == n_days, [d["all"], alln, n_days])
 
@@ -156,14 +175,16 @@ def run(pw):
     target_day = js(page, "const s = hooks('day-from').filter(x => x.dataset.from === 'seed').sort((a, b) => b.dataset.plantings.split(' ').length - a.dataset.plantings.split(' ').length)[0]; return s ? { day: s.closest('[data-hook=\"seed-day\"]').dataset.day, ids: s.dataset.plantings.split(' ') } : null;")
     check("a day of the short variety, with more than one planting, is sown from seed, with its switch at Seed", target_day and len(target_day["ids"]) > 1, target_day)
     if target_day:
-        js(page, "const s = hooks('day-from').find(x => x.closest('[data-hook=\"seed-day\"]').dataset.day === arg); const b = s && s.querySelector('button[data-to=\"plant\"]'); if (b) b.click(); return null;", target_day["day"]); page.wait_for_timeout(900)
+        js(page, "const s = hooks('day-from').find(x => x.closest('[data-hook=\"seed-day\"]').dataset.day === arg); const b = s && s.querySelector('button[data-to=\"plant\"]'); if (b) b.click(); return null;", target_day["day"])
+        settle(page)
         after = js(page, """const ps = arg.ids.map(id => S.engine.planting(id)); return { bought: ps.every(p => S.engine.boughtInOf(p)), own: ps.map(p => p.startedFrom || ''), undo: S.undo.length, plugs: figs().needed2 || '', want: (rowsOf()[arg.v] || []).find(r => r.unit === 'plants'),
           toast: ($('toast') || {}).textContent || '' };""", {**target_day, "v": pick["short"]})
         check("Plugs on a seed day sets every planting of that day bought in, in one step, writing each planting's own word", after["bought"] and after["undo"] == before["undo"] + 1 and all(o == "plant" for o in after["own"]), after)
         check("the card then counts plugs: a second line of plugs needed, the row's own", after["want"] and after["plugs"] == js(page, "return UI.num(arg);", after["want"]["toSow"]), after)
         check("the answer says it where it happened, with Undo", "bought in" in after["toast"] and "Undo" in after["toast"], after["toast"])
         page.screenshot(path=str(shots / "plugs-pressed.png"))
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+        js(page, "A.undo(); return null;")
+        settle(page)
         back = js(page, "return { plan: JSON.stringify(S.plan.plantings), key: A.contentKey(), undo: S.undo.length };")
         check("one Undo gives the plan back exactly (its records compared)", back["plan"] == before["plan"] and back["key"] == before["key"] and back["undo"] == before["undo"])
     else:
@@ -172,26 +193,34 @@ def run(pw):
 
     # ── one planting of a several-planting day, by its own switch: it alone is bought in (the only control that sets one planting) ──
     if target_day:
-        js(page, "const d = hooks('seed-day').find(x => x.dataset.day === arg), b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return null;", target_day["day"]); page.wait_for_timeout(400)
+        js(page, "const d = hooks('seed-day').find(x => x.dataset.day === arg), b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return null;", target_day["day"])
+        settle(page)
         one, others = target_day["ids"][0], target_day["ids"][1:]
         was = js(page, "return arg.map(id => JSON.stringify(S.engine.planting(id)));", others)
-        js(page, "const s = hooks('planting-from').find(x => x.dataset.planting === arg); const b = s && s.querySelector('button[data-to=\"plant\"]'); if (b) b.click(); return null;", one); page.wait_for_timeout(900)
+        js(page, "const s = hooks('planting-from').find(x => x.dataset.planting === arg); const b = s && s.querySelector('button[data-to=\"plant\"]'); if (b) b.click(); return null;", one)
+        settle(page)
         o = js(page, "return { bought: S.engine.boughtInOf(S.engine.planting(arg.one)), others: arg.others.map(id => JSON.stringify(S.engine.planting(id))), undo: S.undo.length, day: (hooks('day-from').find(x => x.dataset.day === arg.day) || { dataset: {} }).dataset.from };", {"one": one, "others": others, "day": target_day["day"]})
         check("Plugs on one planting of a day with several sets that planting alone bought in, in one step; the others are as they were", o["bought"] and o["others"] == was and o["undo"] == before["undo"] + 1, {k: v for k, v in o.items() if k != "others"})
         page.screenshot(path=str(shots / "one-planting.png"))
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+        js(page, "A.undo(); return null;")
+        settle(page)
     else:
         check("Plugs on one planting of a day with several sets that planting alone bought in, in one step; the others are as they were", False)
 
     # ── a planting with no day to sow (here a stand set in place, through the page's own step): still on the card, under the days ──
     k3 = js(page, "return A.contentKey();")
-    stand = js(page, """const p = S.plan.plantings.find(p => p.varietyId === arg && !p.established); A.revise('In place', [{ before: p, after: { ...p, established: true } }]); return p.id;""", pick["short"]); page.wait_for_timeout(600)
+    stand = js(page, """const p = S.plan.plantings.find(p => p.varietyId === arg && !p.established); A.revise('In place', [{ before: p, after: { ...p, established: true } }]); return p.id;""", pick["short"])
+    wait_until(page, "!!document.querySelector('dialog[open] .btn.primary') || !!S.engine.planting(arg)?.established", stand, timeout=3000)
     # a stand holds its ground all season, so the page may ask first, as it does for any change that books ground twice: Apply
-    if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click(); page.wait_for_timeout(800)
+    if page.locator("dialog[open] .btn.primary").count():
+        page.locator("dialog[open] .btn.primary").click()
+        wait_until(page, "!!S.engine.planting(arg)?.established", stand, timeout=3000)
+    settle(page)
     open_variety(page, pick["short"]); toggle(page, "days", True)
     al = js(page, "const g = hook('seed-also'), r = g && [...g.querySelectorAll('[data-hook=\"seed-planting\"]')].find(b => b.dataset.planting === arg); return { group: drawn(g), row: !!r, word: r ? r.parentElement.textContent : '' };", stand)
     check("a planting with no day to sow, a stand in place, is still on the card: in the last group under the days, as the plan's list gave it", al["group"] and al["row"] and "in place" in al["word"], al)
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); return null;")
+    settle(page)
     if js(page, "return A.contentKey();") != k3: check("the stand made for the check is taken back", False)
 
     # ── seed on hand, then on order, counted against the days in date order; "short from" names the first day short ──
@@ -202,21 +231,28 @@ def run(pw):
       A.editStock('Part on hand, part on order', (lib, ctx) => SL.addLot(SL.addLot(lib, { key: 'v:' + arg, unit: 'seeds', quantity: hand, status: 'usable', year: 2026 }, ctx), { key: 'v:' + arg, unit: 'seeds', quantity: order, status: 'ordered', year: 2027 }, ctx));
       let h = hand, o = order; const words = keys.map((k, i) => { const n = need[i], a = Math.min(h, n); h -= a; const b = Math.min(o, n - a); o -= b; const s = n - a - b; return s > 0 ? (s >= n ? 'short' : UI.num(s) + ' short') : b > 0 ? 'on order' : 'on hand'; });
       const first = keys[words.findIndex(w => /short/.test(w))];
-      return { keys, words, first: first ? UI.day(E.s2d(first)) : null };""", pick["short"]); page.wait_for_timeout(600)
+      return { keys, words, first: first ? UI.day(E.s2d(first)) : null };""", pick["short"])
+    settle(page)
     open_variety(page, pick["short"]); toggle(page, "days", True)
-    js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;"); page.wait_for_timeout(300)
+    js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;")
+    settle(page)
     seen = js(page, "return { words: hooks('seed-day').map(d => (d.querySelector('[data-hook=\"seed-day-word\"]') || {}).textContent), figs: (row('days').querySelector('[data-hook=\"seed-card-row-figs\"]') || {}).textContent };")
     check("seed on hand is counted before seed on order, against the days in date order: each day says how it is covered", seen["words"] == walk["words"] and walk["words"][0] == "on hand" and "on order" in walk["words"], [seen["words"][:6], walk["words"][:6]])
     check("“short from” names the first day that is short", walk["first"] and seen["figs"].endswith("short from " + walk["first"]), [seen["figs"], walk["first"]])
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); return null;")
+    settle(page)
     if js(page, "return A.contentKey();") != k4: check("the lots made for the check are taken back", False)
 
     # ── the rows that were open come back after a reload ──
-    page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000); page.wait_for_timeout(800)
+    page.reload()
+    page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
+    settle(page)
     if backup and page.evaluate("LRFApp.isSample()"):
-        page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
-        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
-        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
+        page.set_input_files("#importFile", backup)
+        wait_until(page, "!!document.querySelector('dialog[open] .btn.primary') || (S.plan.plantings.length > 600 && !A.isSample())", timeout=60000)
+        if page.locator("dialog[open] .btn.primary").count():
+            page.locator("dialog[open] .btn.primary").click()
+        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
     open_variety(page, pick["short"])
     check("the rows that were open come back after a reload", is_open(page, "days") and not is_open(page, "lots"))
     toggle(page, "days", False)
@@ -233,10 +269,11 @@ def run(pw):
       LRFSeeds.select({ type: 'variety', id: arg }); await frame(); await frame();
       return { seeds: Math.ceil(s.toSow) + 500, plants: Math.ceil(p.toSow) + 7, figs: (row('lots').querySelector('[data-hook="seed-card-row-figs"]') || {}).textContent || '', state: (hook('seed-card-answer') || { dataset: {} }).dataset.state, undo: S.undo.length };""", pick["plugs"])
     check("closed, Seed lots keeps seeds and plants apart: neither added to the other", both["figs"] == "2 lots · %s + %s plants on order" % (f'{both["seeds"]:,}', f'{both["plants"]:,}'), both)
-    press(page, '[data-hook="seed-card-arrived"]', 800)
+    press(page, '[data-hook="seed-card-arrived"]')
     got = js(page, "const st = A.stockNow(); return { seeds: (st['v:' + arg + '|seeds'] || {}).onOrder, plants: (st['v:' + arg + '|plants'] || {}).onOrder, undo: S.undo.length };", pick["plugs"])
     check("seed and plugs both on order: Arrived counts both as on hand, in one step", both["state"] == "covered" and got["seeds"] == 0 and got["plants"] == 0 and got["undo"] == both["undo"] + 1, [both, got])
-    js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); A.undo(); return null;")
+    settle(page)
     if js(page, "return A.contentKey();") != k2["key"]: check("the orders made for the check are taken back", False)
 
     # ── covered, with seed on order: Covered, what is on order and to spare; Arrived ──
@@ -245,10 +282,11 @@ def run(pw):
     check("covered with seed on order: Covered, over what is on order and what is to spare, with Arrived", o["state"] == "covered" and o["lead"] == "Covered" and o["why"][:1] == [o["want"]] and o["arrived"], o)
     check("the covered block is tinted otherwise than the short one", o["bg"] and o["bg"] != js(page, "const d = document.createElement('div'); d.className = 'sc-answer'; d.dataset.state = 'short'; card().append(d); const b = getComputedStyle(d).backgroundColor; d.remove(); return b;"), o["bg"])
     k0 = js(page, "return A.contentKey();")
-    press(page, '[data-hook="seed-card-arrived"]', 800)
+    press(page, '[data-hook="seed-card-arrived"]')
     rec = js(page, "const st = A.stockNow()['v:' + arg + '|seeds'] || {}; return { onOrder: st.onOrder, state: (hook('seed-card-answer') || { dataset: {} }).dataset.state, arrived: drawn(hook('seed-card-arrived')) };", pick["ordered"])
     check("Arrived counts the order as on hand: still covered, and no button", rec["onOrder"] == 0 and rec["state"] == "covered" and not rec["arrived"], rec)
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); return null;")
+    settle(page)
     check("Undo puts it back on order", js(page, "return A.contentKey();") == k0)
 
     # ── no plantings: 0 plantings, on hand, on order; Seed lots and Details; no answer ──
@@ -259,31 +297,38 @@ def run(pw):
     # ── Seed lots: Add a lot in place; Cancel adds nothing; Add adds it with Undo ──
     open_variety(page, pick["short"]); toggle(page, "lots", True)
     k1 = js(page, "return { key: A.contentKey(), lots: (A.inventoryNow().lots || []).filter(l => !l.deleted).length };")
-    press(page, '[data-hook="seeds-add-lot"]', 300)
+    press(page, '[data-hook="seeds-add-lot"]')
     form = js(page, "const f = hook('seed-lot-form'); return { form: drawn(f), inCard: !!f && !!f.closest('[data-hook=\"seed-card\"]'), focus: document.activeElement === hook('seed-lot-amount'), supplier: (hook('seed-lot-supplier') || {}).value, year: (hook('seed-lot-year') || {}).value };")
     check("Add a lot opens its boxes in place, the amount ready to type, the supplier and the year filled in", form["form"] and form["inCard"] and form["focus"] and form["year"] and form["supplier"] is not None, form)
-    press(page, '[data-hook="seed-lot-cancel"]', 300)
+    press(page, '[data-hook="seed-lot-cancel"]')
     check("Cancel closes it and adds nothing", js(page, "return !hook('seed-lot-form') && A.contentKey() === arg;", k1["key"]))
-    press(page, '[data-hook="seeds-add-lot"]', 300)
-    page.fill('[data-hook="seed-lot-amount"]', "321"); press(page, '[data-hook="seed-lot-add"]', 800)
+    press(page, '[data-hook="seeds-add-lot"]')
+    page.fill('[data-hook="seed-lot-amount"]', "321")
+    press(page, '[data-hook="seed-lot-add"]')
     lot = js(page, "const lots = (A.inventoryNow().lots || []).filter(l => !l.deleted), l = lots[lots.length - 1]; return { n: lots.length, key: l.key, q: l.quantity, life: SL.lifeOf(l), shown: hooks('seed-lot').some(x => x.dataset.lot === l.id), undo: S.undo.length, figs: (row('lots').querySelector('[data-hook=\"seed-card-row-figs\"]') || {}).textContent };")
     check("Add puts the lot on the variety, on hand, and it appears in place", lot["n"] == k1["lots"] + 1 and lot["key"] == "v:" + pick["short"] and lot["q"] == 321 and lot["life"] == "usable" and lot["shown"], lot)
     page.screenshot(path=str(shots / "lots.png"))
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); return null;")
+    settle(page)
     check("one Undo takes the lot back", js(page, "return A.contentKey();") == k1["key"])
     # one press, one step: a double press on Add adds one lot
-    press(page, '[data-hook="seeds-add-lot"]', 300)
+    press(page, '[data-hook="seeds-add-lot"]')
     page.fill('[data-hook="seed-lot-amount"]', "50"); u1 = js(page, "return S.undo.length;")
-    if page.locator('[data-hook="seed-lot-add"]').count(): page.dblclick('[data-hook="seed-lot-add"]'); page.wait_for_timeout(800)
+    if page.locator('[data-hook="seed-lot-add"]').count():
+        page.dblclick('[data-hook="seed-lot-add"]')
+        settle(page)
     dbl = js(page, "return { lots: (A.inventoryNow().lots || []).filter(l => !l.deleted).length, undo: S.undo.length };")
     check("a double press on Add adds one lot, in one step", dbl["lots"] == k1["lots"] + 1 and dbl["undo"] == u1 + 1, [dbl, k1["lots"], u1])
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); return null;")
+    settle(page)
     # a lot in a unit the plan does not count: the closed row says what counts, and names the rest as not counted
-    js(page, "A.editStock('A lot by weight', (lib, ctx) => SL.addLot(lib, { key: 'v:' + arg, unit: 'g', quantity: 12, status: 'usable', year: 2026 }, ctx)); return null;", pick["short"]); page.wait_for_timeout(500)
+    js(page, "A.editStock('A lot by weight', (lib, ctx) => SL.addLot(lib, { key: 'v:' + arg, unit: 'g', quantity: 12, status: 'usable', year: 2026 }, ctx)); return null;", pick["short"])
+    settle(page)
     open_variety(page, pick["short"])
     odd = js(page, "return { figs: (row('lots').querySelector('[data-hook=\"seed-card-row-figs\"]') || {}).textContent, onhand: figs().onhand };")
     check("a lot in a unit the plan does not count: the closed row reads none counted, and names it not counted", odd["figs"] == "None counted · 1 lot of 12 g not counted" and odd["onhand"] == "0", odd)
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); return null;")
+    settle(page)
     if js(page, "return A.contentKey();") != k1["key"]: check("the lots made for the check are taken back", False)
     toggle(page, "lots", False)
 
@@ -292,46 +337,57 @@ def run(pw):
     det = js(page, "const dd = hooks('seed-card-detail'); return { n: dd.length, own: dd.filter(x => x.dataset.held === 'own').map(x => getComputedStyle(x.querySelector('b') || x).fontWeight), follows: dd.filter(x => x.dataset.held === 'follows').map(x => x.querySelector('b') ? 'bold' : getComputedStyle(x).color), ink: getComputedStyle(document.documentElement).getPropertyValue('--muted') };")
     check("Details lists the record, a value the variety holds in bold, a value it follows in grey", det["n"] == 10 and det["own"] and all(int(w) >= 600 for w in det["own"]) and det["follows"] and len(set(det["follows"])) == 1 and "bold" not in det["follows"], det)
     v0 = js(page, "return JSON.stringify(eng.variety(arg));", pick["short"])
-    press(page, '[data-hook="seed-card-edit"]', 500)
-    press(page, '[data-hook="seed-card-form"] .btn:not(.primary)', 400)
+    press(page, '[data-hook="seed-card-edit"]')
+    press(page, '[data-hook="seed-card-form"] .btn:not(.primary)')
     check("Edit, then Cancel, changes nothing", js(page, "return JSON.stringify(eng.variety(arg));", pick["short"]) == v0 and not js(page, "return !!hook('seed-card-form');"))
     # the same edit through the variety's own form, as a sheet, as before the card: what its Save writes is what the card's must write
-    js(page, "LRFSeeds.openVariety(eng.variety(arg)); return null;", pick["short"]); page.wait_for_timeout(500)
-    page.locator('dialog[open] input[name="seedsPerPacket"]').fill("777"); page.locator('dialog[open] button[type="submit"]').click(); page.wait_for_timeout(900)
+    js(page, "LRFSeeds.openVariety(eng.variety(arg)); return null;", pick["short"])
+    wait_until(page, "!!document.querySelector('dialog[open] input[name=\"seedsPerPacket\"]')", timeout=3000)
+    settle(page)
+    page.locator('dialog[open] input[name="seedsPerPacket"]').fill("777")
+    page.locator('dialog[open] button[type="submit"]').click()
+    wait_until(page, "!document.querySelector('dialog[open]')", timeout=3000)
+    settle(page)
     by_form = js(page, "return JSON.stringify(S.engine.variety(arg));", pick["short"])
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); return null;")
+    settle(page)
     open_variety(page, pick["short"])
     if not is_open(page, "details"): toggle(page, "details", True)
-    press(page, '[data-hook="seed-card-edit"]', 500)
+    press(page, '[data-hook="seed-card-edit"]')
     u0 = js(page, "return S.undo.length;")
     page.locator('[data-hook="seed-card-form"] input[name="seedsPerPacket"]').fill("777")
-    press(page, '[data-hook="seed-card-save"]', 900)
+    press(page, '[data-hook="seed-card-save"]')
     ed = js(page, "const a = S.engine.variety(arg.v), b = JSON.parse(arg.f), keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])); return { keys, packet: a.seedsPerPacket, undo: S.undo.length, form: !!hook('seed-card-form') };", {"v": pick["short"], "f": by_form})
     check("Save changes what the variety form's Save changes and nothing else, in one step, and the rows read again", by_form != v0 and ed["keys"] == [] and ed["packet"] == 777 and ed["undo"] == u0 + 1 and not ed["form"], ed)
 
     # #431: SeedCard redraw keeps focus on the activated control, and closing returns focus to the variety row
     toggle_el = page.locator('[data-hook="seed-card-row"][data-row="details"] [data-hook="seed-card-row-head"]').first
-    toggle_el.focus(); page.keyboard.press("Enter"); page.wait_for_timeout(200)
+    toggle_el.focus()
+    page.keyboard.press("Enter")
+    settle(page)
     kept_focus = js(page, "const el = document.activeElement; return !!el && el.dataset && el.dataset.hook === 'seed-card-row-head' && el.closest('[data-row]').dataset.row === 'details';")
-    press(page, '[data-hook="seed-card-close"]', 300)
+    press(page, '[data-hook="seed-card-close"]')
     row_focus = js(page, "const el = document.activeElement; return !!el && el.dataset && el.dataset.variety === arg;", pick["short"])
     check("SeedCard preserves focus across redraw and closing returns focus to the variety row", kept_focus and row_focus, {"kept_focus": kept_focus, "row_focus": row_focus})
     open_variety(page, pick["short"])
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "A.undo(); return null;")
+    settle(page)
     check("Undo gives the record back", js(page, "return JSON.stringify(eng.variety(arg));", pick["short"]) == v0)
     toggle(page, "details", False)
 
     # ── More (⋯): its page again, the photo, the swap; Escape closes it ──
-    press(page, '[data-hook="seed-card-more"]', 300)
+    press(page, '[data-hook="seed-card-more"]')
     menu = js(page, "const m = hook('seed-card-menu'); return m ? [...m.querySelectorAll('[role=menuitem]')].map(b => b.dataset.hook) : null;")
-    page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    page.keyboard.press("Escape")
+    settle(page)
     check("⋯ holds Read its page again, the photo and Put another in its place; Escape closes it", menu and "seeds-photo" in menu and "swap-open" in menu and ("seeds-read-again" in menu) == bool(js(page, "return !!eng.variety(arg).url;", pick["short"])) and not js(page, "return !!hook('seed-card-menu');"), menu)
 
     # ── nothing spills, at 1280, 1480, 1707 and 3440, with its days open ──
     spill = {}
     toggle(page, "days", True)
     for w in (1280, 1480, 1707, 3440):
-        page.set_viewport_size({"width": w, "height": 948}); page.wait_for_timeout(300)
+        page.set_viewport_size({"width": w, "height": 948})
+        settle(page)
         spill[w] = js(page, """const c = card(), p = $('sdPanel'), cr = c.getBoundingClientRect(), pr = p.getBoundingClientRect();
           const out = [...c.querySelectorAll('*')].filter(el => el.getClientRects().length && (el.getBoundingClientRect().right > cr.right + 0.5 || el.getBoundingClientRect().left < cr.left - 0.5) && !el.closest('.card-menu')).map(el => el.dataset.hook || el.className).slice(0, 4);
           return { inside: cr.right <= pr.right + 0.5 && cr.left >= pr.left - 0.5, out, scroll: p.scrollWidth <= p.clientWidth };""")
@@ -339,14 +395,18 @@ def run(pw):
     # with a several-planting day open, no place on a day's line or a planting's row is cut ("row details must not be clipped")
     cut = {}
     if target_day:
-        js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;"); page.wait_for_timeout(300)
-        js(page, "const d = hooks('seed-day').find(x => x.dataset.day === arg), b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return null;", target_day["day"]); page.wait_for_timeout(400)
+        js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;")
+        settle(page)
+        js(page, "const d = hooks('seed-day').find(x => x.dataset.day === arg), b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return null;", target_day["day"])
+        settle(page)
         for w in (1280, 1707):
-            page.set_viewport_size({"width": w, "height": 948}); page.wait_for_timeout(300)
+            page.set_viewport_size({"width": w, "height": 948})
+            settle(page)
             cut[w] = js(page, """const els = [...hooks('seed-day-place'), ...hooks('seed-planting-place')];
               return { places: hooks('seed-day-place').length, plantings: hooks('seed-planting-place').length, cut: els.filter(el => el.scrollWidth > el.clientWidth + 0.5).map(el => el.textContent).slice(0, 4) };""")
     check("with a day of several plantings open, at 1280 and 1707, no place on a day's line or a planting's row is cut", target_day and all(c["places"] > 1 and c["plantings"] > 1 and not c["cut"] for c in cut.values()) and len(cut) == 2, cut)
-    page.set_viewport_size({"width": WIDTH, "height": 948}); page.wait_for_timeout(300)
+    page.set_viewport_size({"width": WIDTH, "height": 948})
+    settle(page)
 
     # ── #534: On hand formatted as a person writes it, no-variety rows counted in filters, filter row fits at 1366 & 390, loose() right with Seeds closed ──
     js(page, "LRFSeeds.select(null); await frame(); return null;")
@@ -394,13 +454,16 @@ def run(pw):
 
     fit = {}
     for w, h in ((1366, 900), (390, 844)):
-        page.set_viewport_size({"width": w, "height": h}); page.wait_for_timeout(350)
+        page.set_viewport_size({"width": w, "height": h})
+        settle(page)
         if w <= 700 and page.locator('#wkFull').is_visible():
-            page.locator('#wkFull').click(); page.wait_for_timeout(350)
+            page.locator('#wkFull').click()
+            settle(page)
         js(page, "A.setView('seeds'); await frame(); await frame(); return null;")
         fit[w] = js(page, """const f = $('sdFilters'), items = [...f.querySelectorAll('button, select')];
           return { rows: new Set(items.map(el => Math.round(el.getBoundingClientRect().top))).size, wide: f.scrollWidth > f.clientWidth + 1, clipped: [...f.querySelectorAll('button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), side: document.documentElement.scrollWidth > innerWidth + 1 };""")
-    page.set_viewport_size({"width": WIDTH, "height": 948}); page.wait_for_timeout(300)
+    page.set_viewport_size({"width": WIDTH, "height": 948})
+    settle(page)
     check("the Seeds filter row stays on one line with no clipped button at 1366 and 390", fit[1366]["rows"] == 1 and not fit[1366]["wide"] and not fit[1366]["clipped"] and not fit[1366]["side"] and fit[390]["rows"] == 1 and not fit[390]["clipped"] and not fit[390]["side"], fit)
 
     loose_off = js(page, """A.setView('map'); await frame();

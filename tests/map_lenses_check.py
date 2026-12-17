@@ -68,23 +68,53 @@ HELPERS = """(() => {
 })()"""
 
 
+def settle(page, frames=2):
+    page.evaluate(
+        "(n) => new Promise(res => { const step = k => k <= 0 ? res() : requestAnimationFrame(() => step(k - 1)); step(n); })",
+        frames,
+    )
+
+
+def wait_until(page, expr, arg=None, timeout=5000):
+    try:
+        page.wait_for_function("(arg) => Boolean(%s)" % expr, arg=arg, timeout=timeout)
+        return True
+    except Exception:
+        return False
+
+
+def wait_view_settled(page):
+    page.evaluate("""() => new Promise(res => {
+      let last = null, steady = 0, limit = 120;
+      const step = () => {
+        const v = LRFMap.view();
+        const same = last && Math.abs(v.x - last.x) < 0.05 && Math.abs(v.y - last.y) < 0.05 && Math.abs(v.z - last.z) < 0.0005;
+        steady = same ? steady + 1 : 0;
+        last = v;
+        if (steady >= 3 || --limit <= 0) res();
+        else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(() => requestAnimationFrame(step));
+    })""")
+
+
 def run(page, width):
     page.goto(url)
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
     if BACKUP:
         page.set_input_files('#importFile', BACKUP)
-        page.wait_for_timeout(2500)
+        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
     page.evaluate(HELPERS)
     page.evaluate('localStorage.removeItem("lrf.map.lens"); localStorage.removeItem("lrf.map.show")')
     page.reload()
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
-    page.wait_for_timeout(1200)
+    settle(page)
     page.evaluate(HELPERS)
     js = page.evaluate
     opened = js("""({ title: document.querySelector('[data-hook=lens-menu]').textContent, heading: document.querySelector('[data-hook=lens-heading]').textContent,
         bands: document.querySelectorAll('#mapBeds .bed-fill.season').length, dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length })""")
     page.evaluate('LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10)); LRFMap.fit()')
-    page.wait_for_timeout(400)
+    settle(page)
     moved = js("""({ title: document.querySelector('[data-hook=lens-menu]').textContent, bands: document.querySelectorAll('#mapBeds .bed-fill.season').length,
         dated: document.querySelectorAll('#mapBeds .bed-fill[data-planting]').length, kept: localStorage.getItem('lrf.map.show') })""")
     check('a browser that has chosen nothing opens on the Whole season, every planted space in bands',
@@ -93,17 +123,17 @@ def run(page, width):
           moved['title'] == 'On this date' and moved['bands'] == 0 and moved['dated'] > 0 and moved['kept'] is None, moved)
     def choose(key):   # through the key's heading: its menu, and the line for the one wanted
         page.locator('[data-hook=lens-menu]').click()
-        page.wait_for_timeout(150)
+        settle(page, 1)
         page.locator(f'[data-hook=lens-menu-list] [data-hook=lens-choice][data-lens="{key}"]').click()
-        page.wait_for_timeout(250)
+        settle(page)
 
     def chosen():   # what the key's menu has ticked, read with the menu open, then closed again
         page.locator('[data-hook=lens-menu]').click()
-        page.wait_for_timeout(150)
+        settle(page, 1)
         out = js("""(() => { const on = [...document.querySelectorAll('[data-hook=lens-menu-list] [data-hook=lens-choice][aria-checked=true]')];
             return on.length === 1 ? on[0].dataset.lens : on.map(e => e.dataset.lens).join(','); })()""")
         page.keyboard.press('Escape')
-        page.wait_for_timeout(100)
+        settle(page, 1)
         return out
     # what the map is drawn in: the heading, the season's bands, the lens's colours
     STATE = """(() => { const b = document.querySelector('[data-hook=lens-menu]'), k = document.querySelector('[data-hook=lens-heading]');
@@ -112,10 +142,10 @@ def run(page, width):
 
     def pick(bed):   # a click on a space opens its card
         page.keyboard.press('Escape')
-        page.wait_for_timeout(350)   # a card closed: the map glides back where a pick had moved it (240 ms, #146), then the next is aimed at
+        wait_view_settled(page)   # a card closed: the map glides back where a pick had moved it (240 ms, #146), then the next is aimed at
         box = page.locator(f'#mapBeds [data-bed="{bed}"] .bed-base').bounding_box()
         page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
-        page.wait_for_timeout(300)
+        wait_view_settled(page)
         return js('T.line()')
 
     # ── On this date, after the date moved ──
@@ -132,23 +162,23 @@ def run(page, width):
           beforeHelp: !!b.nextElementSibling && b.nextElementSibling.textContent.trim() === '?' && !b.nextElementSibling.nextElementSibling, inTools: b.parentElement === lab.parentElement,
           differs: same, chevron: after.content !== 'none' && parseFloat(after.width) > 0, heading: k ? { tag: k.tagName, text: k.textContent, controls: k.querySelectorAll('button').length } : null }; })()""")
     page.locator('[data-hook=lens-menu]').hover()
-    page.wait_for_timeout(250)
+    settle(page)
     hovered = js("getComputedStyle(document.querySelector('[data-hook=lens-menu]')).borderTopColor")
     page.mouse.move(5, 300)
-    page.wait_for_timeout(250)
+    settle(page)
     rest = js("getComputedStyle(document.querySelector('[data-hook=lens-menu]')).borderTopColor")
     check('the colours\' menu is one of the map\'s tools, right after Labels and before ?, styled as Labels with a chevron that changes under the pointer, and says it opens a menu; the key\'s heading is a plain label naming it',
           bool(head) and head['tag'] == 'BUTTON' and head['text'] == 'On this date' and head['popup'] == 'menu' and head['expanded'] == 'false' and head['afterLabels'] and head['beforeHelp'] and head['inTools']
           and not head['differs'] and head['chevron'] and hovered != rest and head['heading'] == {'tag': 'SPAN', 'text': 'On this date', 'controls': 0},
           {'head': head, 'hover': hovered, 'rest': rest})
     page.locator('[data-hook=lens-menu]').click()
-    page.wait_for_timeout(200)
+    settle(page)
     menu = js("""(() => { const m = document.querySelector('[data-hook=lens-menu-list]'), b = document.querySelector('[data-hook=lens-menu]'); if (!m) return null; const r = m.getBoundingClientRect(), br = b.getBoundingClientRect();
         const items = [...m.querySelectorAll('[data-hook=lens-choice]')];
         return { role: m.getAttribute('role'), keys: items.map(e => e.dataset.lens), names: items.map(e => e.firstChild.textContent), roles: items.map(e => e.getAttribute('role')), checked: items.filter(e => e.getAttribute('aria-checked') === 'true').map(e => e.dataset.lens),
           expanded: b.getAttribute('aria-expanded'), under: r.top >= br.bottom - 1 && Math.abs(r.right - br.right) < 2, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, focus: document.activeElement && document.activeElement.dataset.lens }; })()""")
     page.keyboard.press('Escape')
-    page.wait_for_timeout(150)
+    settle(page)
     check('the menu holds the four, one line each, On this date ticked and holding the keyboard, under its button with their right edges in line, inside the window',
           bool(menu) and menu['role'] == 'menu' and menu['keys'] == ['season', 'crop', 'revenue', 'use'] and menu['names'] == ['Whole season', 'On this date', 'Projected revenue', 'In use']
           and menu['roles'] == ['menuitemradio'] * 4 and menu['checked'] == ['crop'] and menu['expanded'] == 'true' and menu['under'] and menu['inside'] and menu['focus'] == 'crop', menu)
@@ -167,7 +197,7 @@ def run(page, width):
     # the season's bands and a lens: one value, so asking for one puts the other away, whichever way it is asked
     choose('revenue')
     js('LRFMap.wholeSeason(true)')
-    page.wait_for_timeout(300)
+    settle(page)
     a = js(STATE)
     a['ticked'] = chosen()
     choose('use')
@@ -182,10 +212,10 @@ def run(page, width):
     # and lets go of nothing else (a bed picked stays picked), Enter picks
     some = js("T.drawn()[0]")
     js(f"LRFApp.select({{ type: 'bed', id: {json.dumps(some)} }})")
-    page.wait_for_timeout(400)
+    settle(page)
     js("document.querySelector('[data-hook=lens-menu]').focus()")
     page.keyboard.press('ArrowDown')
-    page.wait_for_timeout(150)
+    settle(page, 1)
     k1 = js("({ open: !!document.querySelector('[data-hook=lens-menu-list]'), focus: document.activeElement.dataset.lens || null })")
     page.keyboard.press('ArrowDown')
     page.keyboard.press('ArrowDown')
@@ -195,17 +225,17 @@ def run(page, width):
     page.keyboard.press('ArrowUp')
     k3 = js("document.activeElement.dataset.lens || null")
     page.keyboard.press('Escape')
-    page.wait_for_timeout(150)
+    settle(page, 1)
     k4 = js("({ open: !!document.querySelector('[data-hook=lens-menu-list]'), focus: document.activeElement.dataset.hook || null, sel: (LRFApp.state.sel || {}).id || null })")
     page.keyboard.press('Enter')
-    page.wait_for_timeout(150)
+    settle(page, 1)
     page.keyboard.press('ArrowDown')
     page.keyboard.press('Enter')
-    page.wait_for_timeout(300)
+    settle(page)
     k5 = js(STATE)
     choose('crop')
     js('LRFApp.select(null)')
-    page.wait_for_timeout(300)
+    wait_view_settled(page)
     check('the menu works from the keyboard: down opens it on the line ticked, the arrows go round it, Escape closes it, keeps what is picked and gives the heading the keyboard back, Enter picks',
           k1 == {'open': True, 'focus': 'crop'} and k2 == 'use' and k3 == 'season' and k4 == {'open': False, 'focus': 'lens-menu', 'sel': some} and k5['title'] == 'Projected revenue' and k5['lensed'] > 0,
           {'down': k1, 'down twice': k2, 'up thrice': k3, 'escape': k4, 'enter': k5})
@@ -216,10 +246,12 @@ def run(page, width):
     total = js("(() => { const el = document.querySelector('[data-hook=lens-total]'); return el ? +el.dataset.total : null; })()")
     off = rev['all'] - rev['onMap']
     page.locator('[data-hook=view-tab][data-view-btn=harvest]').click()
-    page.wait_for_timeout(600)
+    wait_until(page, "LRFApp.state.view === 'harvest' && !!document.querySelector('[data-hook=fc-fig][data-fig=season] b')", timeout=5000)
+    settle(page)
     lead = js("(() => { const el = document.querySelector('[data-hook=fc-fig][data-fig=season] b'); return el ? el.textContent : null; })()")
     page.locator('[data-hook=view-tab][data-view-btn=map]').click()
-    page.wait_for_timeout(400)
+    wait_until(page, "LRFApp.state.view === 'map'", timeout=5000)
+    settle(page)
     check('Revenue: the spaces add up, to the cent, to the Forecast\'s projected revenue less what the shared benches grow',
           total is not None and abs(total - rev['onMap']) < 0.005 and lead == js(f'T.money({rev["all"]})') and abs(total + off - rev['all']) < 0.005,
           {'total': total, 'onMap': rev['onMap'], 'lead': lead, 'all': rev['all']})
@@ -229,20 +261,22 @@ def run(page, width):
     want = js(f'`Revenue ${{T.money({planted["rev"]})}} · ${{T.cents({planted["rev"] / planted["cap"]})}} per bed-foot`')
     check('Revenue: a bed\'s card says its revenue and its revenue per bed-foot', said == want, {'said': said, 'want': want})
     page.keyboard.press('Escape')
+    wait_view_settled(page)
     box = page.locator(f'#mapBeds [data-bed="{planted["id"]}"] .bed-base').bounding_box()
     page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 3)
-    page.wait_for_timeout(500)
+    settle(page)
     hint = js("(() => { const t = document.querySelector('[data-hook=lens-tip]'); return t && t.getClientRects().length ? t.textContent : null; })()")
     panel = pick(planted['id'])
     check('Revenue: the hover hint and the side panel say what the card says', hint == want and panel == want, {'hint': hint, 'panel': panel, 'want': want})
     page.keyboard.press('Escape')
+    wait_view_settled(page)
     js(f"LRFMap.fitGarden(LRFApp.state.engine.bedOf({json.dumps(planted['id'])}).gardenId)")
-    page.wait_for_timeout(700)
+    settle(page)
     fig = js(f"""(() => {{ const t = document.querySelector('#mapBeds [data-bed="{planted['id']}"] .lens-fig'); return t ? {{ text: t.textContent, w: t.getBoundingClientRect().width }} : null; }})()""")
     want = js(f'`${{T.cents({planted["rev"] / planted["cap"]})}}/ft`')
     check('Revenue: close up, a bed has its revenue per bed-foot written on it', bool(fig) and fig['w'] > 0 and fig['text'] == want, {'fig': fig, 'want': want})
     js('LRFMap.fit()')
-    page.wait_for_timeout(400)
+    settle(page)
     empty = js("""(() => { const e = LRFApp.state.engine; const b = T.drawn().map(id => e.bedOf(id)).find(b => e.isSoilBed(b) && !e.plantingsIn(b.id).length); return b ? b.id : null; })()""")
     said = pick(empty) if empty else None
     fills = js(f"""(() => {{ const e = LRFApp.state.engine, b = e.bedOf({json.dumps(empty)}), mine = T.fill(b.id);
@@ -255,7 +289,7 @@ def run(page, width):
     pick(planted['id'])
     sale = page.locator('[data-hook=card-sale]:visible').first
     sale.uncheck()
-    page.wait_for_timeout(400)
+    settle(page)
     said = js('T.line()')
     rev2 = js('T.revenue()')
     total2 = js("+document.querySelector('[data-hook=lens-total]').dataset.total")
@@ -265,7 +299,7 @@ def run(page, width):
     # a planting marked for sale in that ground earns, by the forecast's rule, and the card says the forecast's figure
     pid = js(f"LRFApp.state.engine.plantingsIn({json.dumps(planted['id'])}).filter(p => LRFApp.state.engine.calc(p))[0].id")
     js(f"LRFApp.setUse('planting', [{json.dumps(pid)}], 'commercial')")
-    page.wait_for_timeout(300)
+    settle(page)
     rev3 = js('T.revenue()')
     said = pick(planted['id'])
     want = js(f'`Revenue ${{T.money({rev3["by"].get(planted["id"], 0)})}}`')
@@ -273,10 +307,15 @@ def run(page, width):
           rev3['by'].get(planted['id'], 0) > 0 and bool(said) and said.startswith(want + ' · ') and 'for sale' in said and 'for personal use' in said,
           {'said': said, 'want': want})
     page.keyboard.press('Escape')
+    wait_view_settled(page)
+    before_undo = js('LRFApp.state.undo.length')
     page.keyboard.press('Control+z')
-    page.wait_for_timeout(300)
+    wait_until(page, 'LRFApp.state.undo.length < arg', arg=before_undo, timeout=3000)
+    settle(page)
+    before_undo = js('LRFApp.state.undo.length')
     page.keyboard.press('Control+z')
-    page.wait_for_timeout(400)
+    wait_until(page, 'LRFApp.state.undo.length < arg', arg=before_undo, timeout=3000)
+    settle(page)
 
     # ── In use ──
     choose('use')
@@ -292,12 +331,13 @@ def run(page, width):
     said = pick(full) if full else None
     check('In use: a bed planted all season reads 100%', bool(said) and said.startswith('In use 100% of the season · 0 days free'), said)
     page.keyboard.press('Escape')
+    wait_view_settled(page)
 
     # ── kept for the browser, and nowhere in the plan ──
     plan1 = js('T.planJson()')
     page.reload()
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
-    page.wait_for_timeout(1000)
+    settle(page)
     page.evaluate(HELPERS)
     kept = chosen()
     check('the lens is kept across a reload in this browser, and the plan holds no trace of it',
@@ -306,7 +346,7 @@ def run(page, width):
     def reload():
         page.reload()
         page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
-        page.wait_for_timeout(1000)
+        settle(page)
         page.evaluate(HELPERS)
     choose('season')
     reload()
@@ -316,10 +356,10 @@ def run(page, width):
           season_kept['title'] == 'Whole season' and season_kept['ticked'] == 'season' and season_kept['bands'] > 0 and season_kept['lensed'] == 0, season_kept)
     # Edit layout takes the bands away while it is open, and they come back with the heading when it closes (the choice is the one value)
     js('LRFMapEdit.open({})')
-    page.wait_for_timeout(500)
+    settle(page)
     in_layout = js(STATE)
     js('LRFMapEdit.close()')
-    page.wait_for_timeout(500)
+    settle(page)
     out_layout = js(STATE)
     out_layout['ticked'] = chosen()
     check('Whole season comes back after Edit layout: the bands go while it is open, and when it closes the bands, the heading and the tick are Whole season again',
@@ -344,7 +384,7 @@ def run(page, width):
           olds == {'crop': 'season', 'revenue': 'revenue'}, olds)
     choose('use')
     page.evaluate('LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10)); LRFMap.fit()')
-    page.wait_for_timeout(300)
+    settle(page)
 
     # ── dragging and Edit layout, in a lens ──
     choose('revenue')
@@ -359,23 +399,25 @@ def run(page, width):
     page.mouse.down()
     page.mouse.move(a['x'] + a['width'] / 2 + 8, a['y'] + a['height'] / 2 + 8, steps=3)
     page.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2, steps=12)
-    page.wait_for_timeout(100)
+    settle(page)
     shown = js("(() => { const f = document.querySelector('#mapBeds .bed-fill'); return document.getElementById('map').classList.contains('dropping') ? getComputedStyle(f).fillOpacity : 'not dropping'; })()")
     page.mouse.up()
-    page.wait_for_timeout(300)
+    settle(page)
     moved = js(f"(() => {{ const p = LRFApp.state.engine.planting({json.dumps(mover['id'])}); return {{ bed: p.bedId, date: p.date }}; }})()")
     check('in a lens a planting is dragged to another bed as on any day, and the crops show while it is carried',
           moved['bed'] == mover['to'] and moved['date'] == mover['date'] and shown == '1', {'moved': moved, 'shown': shown})
+    before_undo = js('LRFApp.state.undo.length')
     page.keyboard.press('Control+z')
-    page.wait_for_timeout(300)
+    wait_until(page, 'LRFApp.state.undo.length < arg', arg=before_undo, timeout=3000)
+    settle(page)
     page.locator('#mapEditToggle').click()
-    page.wait_for_timeout(400)
+    settle(page)
     layout = js(f"""(() => {{ const g = document.querySelector('#mapBeds [data-bed="{planted['id']}"]'), base = g.querySelector('.bed-base');
         return {{ lensFill: getComputedStyle(g).getPropertyValue('--lens').trim(), fill: getComputedStyle(base).fill,
           row: !!document.querySelector('[data-hook=lens-menu]').getClientRects().length || !!document.querySelector('[data-hook=year-open]').getClientRects().length }}; }})()""")
     check('Edit layout draws the ground as always and puts the lens away until it closes', not layout['row'] and layout['fill'] == crop0['byBed'][planted['id']], {**layout, 'crop': crop0['byBed'][planted['id']]})
     page.locator('#mapEditToggle').click()
-    page.wait_for_timeout(300)
+    settle(page)
 
     # the key names the unit of every space off the bed-foot scale, as its own card says it
     units = js("""(() => { const e = LRFApp.state.engine, key = [...document.querySelectorAll('#mapLegend [data-hook=lens-scale] .lens-unit')].map(u => u.textContent)[1] || '';
@@ -392,7 +434,7 @@ def run(page, width):
             js("document.querySelector('[data-hook=year-done]').click()"); page.wait_for_selector('[data-hook=year]', state='detached', timeout=5000)
         tries.append(js("(() => { const t = performance.now(); document.querySelector('[data-hook=year-open]').click(); return performance.now() - t; })()"))
         page.wait_for_function("document.querySelectorAll('[data-hook=year] [data-hook=year-month]').length === 12", timeout=5000)
-    page.wait_for_timeout(400)
+    settle(page)
     ms = min(tries)
     months = page.locator('[data-hook=year-month]').count()
     check('the year opens at once: twelve small maps, one a month', months == 12 and ms < 700, {'months': months, 'ms': round(ms), 'tries': [round(t) for t in tries]})
@@ -420,7 +462,9 @@ def run(page, width):
             if (!here && getComputedStyle(g.firstChild).fill !== 'rgb(251, 252, 251)') wrong.push(['fill', k, g.dataset.bed]); } }
         return { wrong: wrong.slice(0, 5), empties }; })()""")
     check('the year: a space empty on a month\'s 15th is drawn empty in that month\'s map', drawn['empties'] > 0 and not drawn['wrong'], drawn)
-    choose_year = lambda key: (page.locator(f'#mapYear [data-hook=lens-choice][data-lens="{key}"]').click(), page.wait_for_timeout(250))
+    def choose_year(key):
+        page.locator(f'#mapYear [data-hook=lens-choice][data-lens="{key}"]').click()
+        settle(page)
     choose_year('crop')
     counts = js("""(() => { const e = LRFApp.state.engine, y = LRFApp.planYear(), ids = T.drawn(), out = [];
         for (const el of document.querySelectorAll('[data-hook=year-month]')) { const d = new Date(y, +el.dataset.month, 15);
@@ -434,29 +478,30 @@ def run(page, width):
           geo['scroll'] <= 0 and abs(geo['left'] - geo['right']) < 4 and geo['cut'] == 0, geo)
     k = js('(LRFApp.state.date.getMonth() + 3) % 12')
     page.locator(f'[data-hook=year-month][data-month="{k}"]').click()
-    page.wait_for_timeout(400)
+    settle(page)
     after = js('({ month: LRFApp.state.date.getMonth(), open: !!document.querySelector("[data-hook=year]") })')
     check('a press on a month closes the year and takes the map into that month', after['month'] == k and not after['open'], after)
     # anything asked for outside the year closes it first, so what opens is there to see: Loose ends, and one of its lines
     page.locator('[data-hook=year-open]').click()
-    page.wait_for_timeout(300)
+    settle(page)
     page.locator('#settleBadge').click()
-    page.wait_for_timeout(300)
+    settle(page)
     loose = js("({ open: !!document.querySelector('[data-hook=year]'), rows: [...document.querySelectorAll('[data-loose]')].filter(e => e.getClientRects().length).length })")
     if loose['rows']:
         page.locator('[data-loose]').first.click()
-        page.wait_for_timeout(300)
+        settle(page)
     check('Loose ends, pressed while the year is open, closes the year and opens its list where it can be seen', not loose['open'] and loose['rows'] > 0, loose)
     page.keyboard.press('Escape')
     # Escape closes the year and keeps what is picked
     pick(planted['id'])
     page.locator('[data-hook=year-open]').click()
-    page.wait_for_timeout(300)
+    settle(page)
     page.keyboard.press('Escape')
-    page.wait_for_timeout(300)
+    settle(page)
     esc = js("({ open: !!document.querySelector('[data-hook=year]'), sel: (LRFApp.state.sel || {}).id || null })")
     check('Escape closes the year and keeps the bed that was picked', not esc['open'] and esc['sel'] == planted['id'], esc)
     page.keyboard.press('Escape')
+    wait_view_settled(page)
     choose('revenue')
 
     # ── the frame: one row of eight at the top right, Year beside the date, the date's own calendar ──
@@ -472,15 +517,15 @@ def run(page, width):
         const a = y.getBoundingClientRect(), b = d.getBoundingClientRect(), m = document.getElementById('mapView').getBoundingClientRect();
         return { beside: a.left > b.right && a.left - b.right < 80 && a.top < b.bottom && a.bottom > b.top, offMap: a.top >= m.bottom - 1, whole: y.scrollWidth <= y.clientWidth + 1 }; })()""")
     js("LRFApp.setView('timeline')")
-    page.wait_for_timeout(400)
+    settle(page)
     yr_tl = js("({ year: document.querySelector('[data-hook=year-open]').getClientRects().length, date: document.querySelector('[data-hook=map-date]').getClientRects().length })")
     js("LRFApp.setView('map')")
-    page.wait_for_timeout(400)
+    settle(page)
     check('Year stands beside the map\'s date, under the map, and only with the Map: on the Timeline the date stays and Year goes',
           bool(yr) and yr['beside'] and yr['offMap'] and yr['whole'] and yr_tl == {'year': 0, 'date': 1}, {'map': yr, 'timeline': yr_tl})
     # the date: the planner's calendar, over the date, each day saying what the map would show on it; a day picked is the map's date
     js("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10))")
-    page.wait_for_timeout(300)
+    settle(page)
     cal_in = js("""(() => { const d = document.querySelector('[data-hook=map-date]'); d.click(); const c = document.querySelector('[data-hook=card-cal][data-use=map-date]'); if (!c) return null;
         const r = c.getBoundingClientRect(), b = d.getBoundingClientRect();
         return { above: r.bottom <= b.top + 1, inside: r.top >= 0 && r.left >= 0 && r.right <= innerWidth, focus: document.activeElement.dataset.day || null, today: LRFEngine.d2s(LRFApp.state.date),
@@ -491,9 +536,9 @@ def run(page, width):
           bool(cal_in) and cal_in['above'] and cal_in['inside'] and cal_in['focus'] == cal_in['today'] and want_n in cal_in['says'] and cal_in['native'] == 0 and cal_in['popup'] == 'dialog', {'cal': cal_in, 'want': want_n})
     to = js("LRFEngine.d2s(new Date(LRFApp.planYear(), 7, 20))")
     js("document.querySelector('[data-hook=card-cal] .card-cal-month .icon-btn:last-child').click()")
-    page.wait_for_timeout(150)
+    settle(page, 1)
     page.locator(f'[data-hook=card-cal] [data-hook=card-cal-day][data-day="{to}"]').click()
-    page.wait_for_timeout(300)
+    settle(page)
     picked = js("({ date: LRFEngine.d2s(LRFApp.state.date), open: !!document.querySelector('[data-hook=card-cal]'), focus: document.activeElement.dataset.hook || null })")
     check('a day picked in the calendar is the map\'s date, and the calendar closes with the keyboard back on the date',
           picked['date'] == to and not picked['open'] and picked['focus'] == 'map-date', {'picked': picked, 'want': to})
@@ -501,41 +546,41 @@ def run(page, width):
     # (the card is drawn again on every change of the plan)
     bed0 = js("(() => { const id = T.drawn()[0]; return { id, l: LRFApp.state.engine.bedOf(id).l }; })()")
     js("document.querySelector('[data-hook=map-date]').click()")
-    page.wait_for_timeout(300)
+    settle(page)
     cal_a = js("!!document.querySelector('[data-hook=card-cal][data-use=map-date]')")
     changed_ = js(f"!!LRFApp.updateBeds([{json.dumps(bed0['id'])}], {{ l: {bed0['l'] + 1} }}, 'Change length')")
-    page.wait_for_timeout(400)
+    settle(page)
     cal_b = js("!!document.querySelector('[data-hook=card-cal][data-use=map-date]')")
     js('LRFApp.undo()')
-    page.wait_for_timeout(400)
+    settle(page)
     cal_c = js("!!document.querySelector('[data-hook=card-cal][data-use=map-date]')")
     page.keyboard.press('Escape')
-    page.wait_for_timeout(200)
+    settle(page)
     check('the map\'s date calendar stays open when the plan changes and when the change is taken back',
           cal_a and changed_ and cal_b and cal_c and js('T.planJson()') == crop0['plan'], {'open': cal_a, 'changed': changed_, 'after the change': cal_b, 'after undo': cal_c})
     # the side panel's planting date (the card off) is drawn again with the panel: its calendar goes with the change, and is not left on a button that is gone
     side = js("LRFApp.state.plan.plantings[0].bedId")
     js("LRFCard.turn(false)")
     js(f"LRFApp.select({{ type: 'bed', id: {json.dumps(side)} }})")
-    page.wait_for_timeout(500)
+    settle(page)
     js("document.querySelector('.bed-planting-trigger')?.click()")
-    page.wait_for_timeout(300)
+    settle(page)
     js("document.querySelector('[data-hook=bed-planting-date]')?.click()")
-    page.wait_for_timeout(300)
+    settle(page)
     side_a = js("({ open: !!document.querySelector('[data-hook=card-cal]'), map: !!document.querySelector('[data-hook=card-cal][data-use=map-date]'), inPanel: !!document.querySelector('.inspector [data-hook=bed-planting-date]') })")
     sl = js(f"LRFApp.state.engine.bedOf({json.dumps(side)}).l")
     js(f"LRFApp.updateBeds([{json.dumps(side)}], {{ l: {sl + 1} }}, 'Change length')")
-    page.wait_for_timeout(400)
+    settle(page)
     side_b = js("!!document.querySelector('[data-hook=card-cal]')")
     js('LRFApp.undo()')
-    page.wait_for_timeout(300)
+    settle(page)
     js('LRFCard.turn(true); LRFApp.select(null)')
-    page.wait_for_timeout(400)
+    settle(page)
     check('a calendar opened from the side panel\'s planting date (the card off) closes when the plan changes: none is left on a button that is gone',
           side_a['open'] and not side_a['map'] and side_a['inPanel'] and not side_b and js('T.planJson()') == crop0['plan'], {'before': side_a, 'calendar after the change': side_b})
     choose('crop')
     page.evaluate('LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10)); LRFMap.fit()')
-    page.wait_for_timeout(400)
+    settle(page)
     back = js("""({ lensed: document.querySelectorAll('#mapBeds .lensed, #mapBeds .lens-fig').length, fills: T.drawn().map(id => T.fill(id)).join('|'), plan: T.planJson() })""")
     check('back on Crop, every space is drawn as before and the plan is as it was', back['lensed'] == 0 and back['fills'] == crop0['fills'] and back['plan'] == crop0['plan'],
           {'lensed': back['lensed'], 'fills same': back['fills'] == crop0['fills'], 'plan same': back['plan'] == crop0['plan']})

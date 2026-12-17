@@ -56,16 +56,33 @@ with sync_playwright() as pw:
     def js(expr):
         return page.evaluate(f"(() => {{ const A = LRFApp, S = A.state, E = LRFEngine, T = LRFTrays, eng = S.engine; return {expr}; }})()")
 
+    def settle(frames=2):
+        page.evaluate(
+            "(n) => new Promise(res => { const step = k => k <= 0 ? res() : requestAnimationFrame(() => step(k - 1)); step(n); })",
+            frames,
+        )
+
+    def wait_until(expr, timeout=5000):
+        try:
+            page.wait_for_function(
+                f"() => {{ const A = LRFApp, S = A.state, E = LRFEngine, T = LRFTrays, eng = S.engine; return Boolean({expr}); }}",
+                timeout=timeout,
+            )
+            return True
+        except Exception:
+            return False
+
     def ready():
         page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
-        page.wait_for_timeout(700)
+        settle()
 
     def toast():
         return js("({text: document.querySelector('#toast span') ? document.querySelector('#toast span').textContent : '', action: document.querySelector('#toast .toast-action') ? document.querySelector('#toast .toast-action').textContent : null})")
 
     def tab(name):   # one of the Nursery's pages
         js(f"LRFTraysView.setTab('{name}')")
-        page.wait_for_timeout(350)
+        wait_until(f"LRFTraysView.tab() === '{name}'", timeout=3000)
+        settle()
 
     def stats():   # Live trays' figures and Week's reading of the season; the tab that was open is left open
         was = js("LRFTraysView.tab()")
@@ -79,16 +96,28 @@ with sync_playwright() as pw:
         return out
 
     def typed(selector, value):
+        before_undo = js("S.undo.length")
+        before_toast = toast()["text"]
         page.fill(selector, str(value))
         page.dispatch_event(selector, "change")
-        page.wait_for_timeout(450)
+        wait_until(f"S.undo.length !== {before_undo} || ((document.querySelector('#toast span') || {{}}).textContent || '') !== {json.dumps(before_toast)}", timeout=5000)
+        settle()
+
+    def undo_one():
+        before_undo = js("S.undo.length")
+        if before_undo <= 0:
+            return
+        page.keyboard.press("Control+z")
+        wait_until(f"S.undo.length < {before_undo}", timeout=3000)
+        settle()
 
     page.goto(url)
     ready()
     truth = js("(() => { const list = T.batches(eng, E), plan = (S.plan.liveTrayPlans || [])[0]; return {batches: list.length, trays: list.reduce((n, b) => n + b.trays, 0), revenue: list.reduce((n, b) => n + b.revenue, 0), plans: (S.plan.liveTrayPlans || []).length, rows: plan ? plan.rows.length : 0, plan: plan && plan.name, plantings: S.plan.plantings.length, crops: S.plan.crops.length}; })()")
     original = js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})")
     page.click('[data-view-btn="trays"]')
-    page.wait_for_timeout(600)
+    wait_until("S.view === 'trays' && !!document.getElementById('nuTitle')", timeout=5000)
+    settle()
     opened_on = js("({tab: LRFTraysView.tab(), title: document.getElementById('nuTitle').textContent, tabs: [...document.querySelectorAll('#nuTabs button')].map(b => b.textContent), nav: document.querySelector('[data-view-btn=\"trays\"]').textContent})")
     check("the view is the Nursery, and opens on Week with Live trays, Supplies and Set-up beside it", opened_on["tab"] == "week" and opened_on["title"] == "Nursery" and opened_on["tabs"][:3] == ["Week", "Live trays", "Supplies"] and opened_on["tabs"][-1] == "Set-up" and opened_on["nav"] == "Nursery", opened_on)
     st = stats()
@@ -108,10 +137,11 @@ with sync_playwright() as pw:
     tab("week")
     col = js("(() => { const f = LRFBench.figures(), many = w => f.shown.reduce((n, k) => n + (w.pools ? LRFBench.KINDS.filter(([s]) => w.pools[k][s] > 1e-9).length : 0), 0), n = f.weeks.map(many), best = Math.max(...n); return {i: n.indexOf(best), kinds: best + f.shown.length}; })()")
     js("document.querySelector('.tr-wrap .bn').scrollIntoView({block: 'start'})")
-    page.wait_for_timeout(200)
+    settle()
     col = js(f"(() => {{ const r = document.querySelectorAll('.bn-weeks .bn-col')[{col['i']}].querySelector('.bn-cell').getBoundingClientRect(); return {{i: {col['i']}, kinds: {col['kinds']}, x: r.left + r.width / 2, y: r.top + r.height * 0.6}}; }})()")
     page.mouse.move(col["x"], col["y"])
-    page.wait_for_timeout(200)
+    wait_until("document.querySelector('.bn-tip') && !document.querySelector('.bn-tip').hidden", timeout=3000)
+    settle()
     tip = js("({hidden: document.querySelector('.bn-tip').hidden, rows: [...document.querySelectorAll('.bn-tip .bn-tip-row')].map(e => e.textContent), head: (document.querySelector('.bn-tip b') || {}).textContent})")
     check("pointing at a week reads out everything on the benches that week", not tip["hidden"] and len(tip["rows"]) == col["kinds"] and "Week of" in tip["head"], tip)
     page.screenshot(path=str(shots / "t2-benches.png"))
@@ -128,8 +158,7 @@ with sync_playwright() as pw:
     check("two more trays a week in summer adds exactly those trays, as one step with Undo", after["trays"] == truth["trays"] + 2 * weeks_summer and after["row"] == first_row["summer"] + 2 and stats()["Trays this season"][0] == f"{after['trays']:,}" and t["action"] == "Undo" and "→" in t["text"], {"after": after, "weeks": weeks_summer, "toast": t})
     sameBatches = js("(() => { const m = T.schedule(S.plan.liveTrayPlans[0]), have = S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price].join('|')).sort(), want = m.batches.map(b => [b.key, b.sow, b.trays, b.price].join('|')).sort(); return JSON.stringify(have) === JSON.stringify(want); })()")
     check("the plantings are the batches the edited demand asks for", sameBatches)
-    page.keyboard.press("Control+z")
-    page.wait_for_timeout(400)
+    undo_one()
     check("undo restores the demand and every batch", js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})") == original and stats()["Trays this season"][0] == f"{truth['trays']:,}")
     typed(sel, "2.5")
     check("a number that makes no sense is refused and put back", js("S.plan.liveTrayPlans[0].rows[0].summer") == first_row["summer"] and page.input_value(sel) == str(first_row["summer"]) and "whole number" in toast()["text"], toast())
@@ -138,27 +167,32 @@ with sync_playwright() as pw:
     seed_sel = f'.tr-demand tr[data-row="{first_row["id"]}"] input[aria-label$="grams of seed per tray"]'
     row_trays = js(f"T.batches(eng, E).filter(b => b.p.liveTray && b.p.liveTray.rowId === '{first_row['id']}').reduce((n, b) => n + b.trays, 0)")
     # since 0.28 a tray crop with no weight is taken as sown in cells: this one is said to be broadcast in an open tray first
-    page.select_option(f'.tr-demand tr[data-row="{first_row["id"]}"] .tr-how', "open"); page.wait_for_timeout(400)
+    before_undo = js("S.undo.length")
+    page.select_option(f'.tr-demand tr[data-row="{first_row["id"]}"] .tr-how', "open")
+    wait_until(f"S.undo.length > {before_undo}", timeout=5000)
+    settle()
     typed(seed_sel, 12)
     seeded = js(f"(() => {{ const c = eng.crop('{first_row['cropId']}'), need = LRFSeedLib.required(eng).rows.find(r => r.crop && r.crop.id === c.id && r.unit === 'g'); return {{seedG: c.seedG, total: need && need.total, saved: (S.plan.crops.find(x => x.id === c.id) || {{}}).seedG}}; }})()")
     check("grams of seed per tray is saved on the crop, and the seed list counts it", seeded["saved"] == 12 and seeded["total"] == row_trays * 12 and stats()["Seed for the season"][0] != "—", {"seeded": seeded, "trays": row_trays, "stat": stats()["Seed for the season"]})
-    page.keyboard.press("Control+z")
-    page.wait_for_timeout(300)
-    page.keyboard.press("Control+z")
-    page.wait_for_timeout(300)
+    undo_one()
+    undo_one()
 
     # add a crop the planner already knows, give it demand, take it out again
     crops_before = js("S.plan.crops.length")
+    before_undo = js("S.undo.length")
     page.fill(".tr-plan .tr-add", "Pea shoots")
     page.locator(".tr-plan .tr-addwrap .btn").click()
-    page.wait_for_timeout(450)
+    wait_until(f"S.undo.length > {before_undo}", timeout=5000)
+    settle()
     added = js("(() => { const rows = S.plan.liveTrayPlans[0].rows, r = rows[rows.length - 1]; return {n: rows.length, name: r.name, cropId: r.cropId, days: r.days, price: r.price, crops: S.plan.crops.length, known: !!eng.crop(r.cropId), id: r.id}; })()")
     check("a crop the planner already keeps is added without making a second copy of it", added["n"] == truth["rows"] + 1 and added["known"] and added["crops"] == crops_before and added["days"] >= 1, added)
     typed(f'.tr-demand tr[data-row="{added["id"]}"] input[aria-label$="spring trays a week"]', 3)
     grown = js(f"S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{added['id']}').length")
     check("its weekly trays become batches", grown > 0 and js(f"S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{added['id']}').every(p => p.cropId === '{added['cropId']}' && p.trays === 3)"), {"batches": grown})
+    before_undo = js("S.undo.length")
     page.locator(f'.tr-demand tr[data-row="{added["id"]}"] .tr-x').click()
-    page.wait_for_timeout(450)
+    wait_until(f"S.undo.length > {before_undo}", timeout=5000)
+    settle()
     check("taking a crop out removes its batches", js(f"S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{added['id']}').length") == 0 and js("S.plan.liveTrayPlans[0].rows.length") == truth["rows"])
     # a shorter season
     through = js("S.plan.liveTrayPlans[0].through")
@@ -167,9 +201,7 @@ with sync_playwright() as pw:
     for _ in range(12):
         if js("S.undo.length") == 0:
             break
-        page.keyboard.press("Control+z")
-        page.wait_for_timeout(120)
-    page.wait_for_timeout(300)
+        undo_one()
     check("undoing every step gives back exactly the plan that was loaded", js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})") == original and js("S.plan.plantings.length") == truth["plantings"])
 
     # where the sheltered crates stand
@@ -178,14 +210,15 @@ with sync_playwright() as pw:
     link = page.locator("#bnCount [data-hook='bench-crates-floor']")   # L3: a square tick, "Sheltered crates stand on the floor"
     check("where the sheltered crates are counted is a choice on the Set-up tab (0.31)", link.count() == 1, link.count())
     if link.count():
+        before_undo = js("S.undo.length")
         link.click()
-        page.wait_for_timeout(400)
+        wait_until(f"S.undo.length > {before_undo}", timeout=5000)
+        settle()
         tab("week")
         on = js("({bench: eng.cratesOnBenches, own: S.plan.lrfNext.crates, kinds: LRFBench.figures().kinds.map(k => k[1])})")
         on["stat"] = stats()["Season"]
         check("counting the sheltered crates on the benches adds them to the chart; undo takes them off again", on["bench"] and on["own"] == "bench" and "Sheltered crates" in on["kinds"] and on["stat"] != before_peak, on)
-        page.keyboard.press("Control+z")
-        page.wait_for_timeout(300)
+        undo_one()
         check("crates are back on the floor", not js("eng.cratesOnBenches") and stats()["Season"] == before_peak)
     # trays open on a Monday
     tab("live")
@@ -195,28 +228,28 @@ with sync_playwright() as pw:
         sat = js("T.add(T.monday(S.plan.liveTrayPlans[0].from), 5)")
         typed(from_sel, sat)
         check("with trays wanted on Mondays, a mid-week first date opens on the Monday after it", js("S.plan.liveTrayPlans[0].from") == js(f"T.mondayOnOrAfter('{sat}')") and "Monday after" in toast()["text"], toast())
-        page.keyboard.press("Control+z")
-        page.wait_for_timeout(300)
+        undo_one()
         js("A.setOwn('trayStart', null, 'test: rule off')")
-        page.wait_for_timeout(200)
+        settle()
     sat = js("T.add(T.monday(S.plan.liveTrayPlans[0].from), -2)")
     typed(from_sel, sat)
     callout = js("({from: S.plan.liveTrayPlans[0].from, text: (document.querySelector('.tr-callout span') || {}).textContent, button: (document.querySelector('.tr-callout .btn') || {}).textContent})")
     check("without that rule a mid-week opening is kept, and the page says what it doubles", callout["from"] == sat and callout["text"] and "mid-week" in callout["text"] and callout["button"] and callout["button"].startswith("Open on Mon"), callout)
+    before_undo = js("S.undo.length")
     page.locator(".tr-callout .btn").click()
-    page.wait_for_timeout(500)
+    wait_until(f"S.undo.length > {before_undo}", timeout=5000)
+    settle()
     fixed = js("({from: S.plan.liveTrayPlans[0].from, rule: S.plan.lrfNext.trayStart, callout: !!document.querySelector('.tr-callout'), monday: new Date(S.plan.liveTrayPlans[0].from + 'T12:00:00').getDay(), batchesOk: S.plan.plantings.filter(p => p.liveTray).every(p => p.liveTray.ready >= S.plan.liveTrayPlans[0].from)})")
     check("one click opens it on the Monday and makes that the rule here", fixed["from"] == js(f"T.mondayOnOrAfter('{sat}')") and fixed["rule"] == "monday" and not fixed["callout"] and fixed["monday"] == 1 and fixed["batchesOk"], fixed)
     for _ in range(6):
         if js("S.undo.length") == 0:
             break
-        page.keyboard.press("Control+z")
-        page.wait_for_timeout(120)
+        undo_one()
     check("and it all undoes", js("S.plan.liveTrayPlans[0].from") == opened["from"] and (js("S.plan.lrfNext.trayStart || null") == opened["rule"]))
     # a sown batch is history; the rest of the plan still follows demand
     batch = js("(() => { const p = S.plan.plantings.find(p => p.liveTray && p.liveTray.rowId === S.plan.liveTrayPlans[0].rows[0].id); return {id: p.id, trays: p.trays, date: p.date}; })()")
     js(f"A.recordSowing('{batch['id']}', {{date: A.today(), quantity: 0}})")
-    page.wait_for_timeout(500)
+    settle()
     typed(sel, first_row["summer"] + 1)
     typed(f'.tr-demand tr[data-row="{first_row["id"]}"] input[aria-label$="spring trays a week"]', first_row["spring"] + 3)
     held = js(f"(() => {{ const p = S.plan.plantings.find(p => p.id === '{batch['id']}'), others = S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{first_row['id']}' && p.id !== '{batch['id']}'); return {{trays: p.trays, date: p.date, sown: !!(p.done && p.done.sow), spring: S.plan.liveTrayPlans[0].rows[0].spring, moved: others.filter(q => q.trays === {first_row['spring'] + 3}).length, note: (document.querySelector('.tr-plan .tr-note') || {{}}).textContent, inputs: document.querySelectorAll('.tr-demand input:disabled').length, sownChips: document.querySelectorAll('.tr-chip.done').length}}; }})()")
@@ -225,23 +258,24 @@ with sync_playwright() as pw:
     page.locator(".tr-plan .btn.danger").click()
     page.wait_for_selector("dialog.dialog")
     said = page.locator("dialog.dialog p").inner_text()
+    before_undo = js("S.undo.length")
     page.locator("dialog.dialog .btn.danger").click()
-    page.wait_for_timeout(500)
+    wait_until(f"S.undo.length > {before_undo}", timeout=5000)
+    settle()
     gone = js(f"(() => {{ const p = S.plan.plantings.find(p => p.id === '{batch['id']}'); return {{plans: (S.plan.liveTrayPlans || []).length, planned: S.plan.plantings.filter(p => p.liveTray).length, kept: !!p && !p.liveTray && !!(p.done && p.done.sow), batches: T.batches(eng, E).length, empty: !!document.querySelector('.tr-empty')}}; }})()")
     check("deleting the plan takes its unsown batches and leaves the sown one on the benches", gone["plans"] == truth["plans"] - 1 and gone["planned"] == 0 and gone["kept"] and gone["batches"] == 1 and "already sown stay" in said, {"gone": gone, "said": said})
     for _ in range(8):
         if js("S.undo.length") == 0:
             break
-        page.keyboard.press("Control+z")
-        page.wait_for_timeout(150)
-    page.wait_for_timeout(300)
+        undo_one()
     check("every one of those steps undoes, the sowing included", js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})") == original and not js(f"!!(S.plan.plantings.find(p => p.id === '{batch['id']}').done)"))
 
     # week by week: a week pressed opens it on Week, and is the one marked on the way back
     js("document.querySelector('.tr-weeks').scrollIntoView({block: 'start'})")
     wk = js("(() => { const rows = [...document.querySelectorAll('.tr-week tbody tr')], mid = rows[Math.floor(rows.length / 2)]; return {n: rows.length, week: mid.dataset.week, chips: document.querySelectorAll('.tr-week .tr-chip').length, batches: T.batches(eng, E).length}; })()")
     page.locator(f'.tr-week tbody tr[data-week="{wk["week"]}"] [data-hook="live-week-open"]').click()
-    page.wait_for_timeout(350)
+    wait_until("LRFTraysView.tab() === 'week'", timeout=3000)
+    settle()
     opened = js("[LRFTraysView.tab(), LRFSowView.where().week]")
     tab("live")
     now = js("({date: E.d2s(S.date), marked: (document.querySelector('.tr-week tr.now') || {dataset: {}}).dataset.week, stat: [...document.querySelectorAll('.tr-stat span')].map(e => e.textContent).find(t => t.startsWith('Week of'))})")
@@ -252,23 +286,28 @@ with sync_playwright() as pw:
     # the seed list knows the tray crops; the other views still open
     for view in ("seeds", "assume", "timeline", "harvest", "map"):
         page.click(f'[data-view-btn="{view}"]')
-        page.wait_for_timeout(500)
+        wait_until(f"S.view === '{view}'", timeout=5000)
+        settle()
     check("the other views still open", js("S.view") == "map" and js("document.querySelectorAll('#mapBeds .bed').length") > 50)
-    page.wait_for_timeout(1300)
+    if js("A.storage()") != "memory":
+        wait_until("(document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=5000)
 
     if scenario == "cloud":
         # leave one real change in place, then read the plan back out of the page database
         page.click('[data-view-btn="trays"]')
-        page.wait_for_timeout(400)
+        wait_until("S.view === 'trays'", timeout=5000)
+        settle()
         tab("live")
+        writes_before = js("window.__writes")
         typed(sel, first_row["summer"] + 1)
-        page.wait_for_timeout(1800)
+        wait_until(f"window.__writes > {writes_before} && (document.getElementById('saveState') || {{ dataset: {{}} }}).dataset.state === 'saved'", timeout=10000)
         cloud = page.evaluate("""(async () => { const deepEqual = (a, b) => { if (a === b) return true; if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return false; if (Array.isArray(a) !== Array.isArray(b)) return false; const ka = Object.keys(a), kb = Object.keys(b); return ka.length === kb.length && ka.every(k => deepEqual(a[k], b[k])); };
           const store = LRFStore.create(() => {}); await store.connect(); const again = await store.load();
           return { backend: store.backend, docs: window.__docs.size, largestDocBytes: window.__maxDoc, same: deepEqual(again, LRFApp.state.plan), plans: (again.liveTrayPlans || []).length, summer: again.liveTrayPlans[0].rows[0].summer }; })()""")
         check("the page database holds exactly the plan on screen, demand plan included", cloud["backend"] == "cloud" and cloud["same"] and cloud["plans"] == truth["plans"] and cloud["summer"] == first_row["summer"] + 1 and cloud["largestDocBytes"] < 256 * 1024, cloud)
     # a copy of the page built from a newer backup than the plan saved here says so, and switches on request
     if js("A.storage()") == "device":
+        wait_until("!!localStorage.getItem('lrf-next:plan')", timeout=5000)
         page.evaluate("localStorage.setItem('lrf.tryCard', '0')")   # the newer-plan notice is read in the side panel; the card is the default since #175
         js("(() => { const p = JSON.parse(localStorage.getItem('lrf-next:plan')); p.lrfNext = {...p.lrfNext, backup: '2026-11-01T00:00:00.000Z'}; p.plantings = p.plantings.slice(0, p.plantings.length - 100); localStorage.setItem('lrf-next:plan', JSON.stringify(p)); return true; })()")
         page.reload()
@@ -277,7 +316,7 @@ with sync_playwright() as pw:
         page.screenshot(path=str(shots / "t5-newer-plan.png"))
         check("an older plan saved in this browser is opened, with a notice that a newer one came with the page", older["plantings"] == truth["plantings"] - 100 and older["notice"] and f"{truth['plantings']}" in older["text"], older)
         page.locator(".insp-section.newer .btn", has_text="Keep this one").click()
-        page.wait_for_timeout(1500)
+        wait_until("!!((JSON.parse(localStorage.getItem('lrf-next:plan') || '{}').lrfNext || {}).passedOver) && (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=5000)
         page.reload()
         ready()
         check("'Keep this one' is remembered", not js("!!document.querySelector('.insp-section.newer')") and js("S.plan.plantings.length") == truth["plantings"] - 100)
@@ -286,8 +325,8 @@ with sync_playwright() as pw:
         ready()
         page.locator(".insp-section.newer .btn.primary").click()
         page.wait_for_selector("dialog.dialog")
-        page.locator("dialog.dialog .btn.danger").click()
-        page.wait_for_timeout(1500)
+        with page.expect_navigation(timeout=20000):
+            page.locator("dialog.dialog .btn.danger").click()
         ready()
         switched = js("({plantings: S.plan.plantings.length, notice: !!document.querySelector('.insp-section.newer'), trays: (S.plan.liveTrayPlans || []).length, source: S.plan.lrfNext.source})")
         check("'Use the newer plan' replaces it after a confirmation", switched["plantings"] == truth["plantings"] and not switched["notice"] and switched["trays"] == truth["plans"], switched)
