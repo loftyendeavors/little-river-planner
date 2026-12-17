@@ -11,6 +11,10 @@ scratch.mkdir(parents=True, exist_ok=True)
 CD, CV, TH, AA, KD = "js/cropdata.js", "js/cropview.js", "js/things.js", "js/appassume.js", "js/card.js"
 PAGE = [
  ("days typed are kept as if every crop counted from transplanting", CD, "let keep = Math.max(1, Math.round(bed + (eng.timingFor(cropId, vId, env).off || 0)));", "return bed; let keep = 1;"),
+ ("counting from transplanting is left not set when it is picked", CV, "{ from: v || null }", "{ from: v === 'transplant' ? null : v || null }"),
+ ("a variety's yield is written to every place it grows in", CV, "App.setYield('varieties', v.id, envs, n == null ? null : n / k", "App.setYield('varieties', v.id, places, n == null ? null : n / k"),
+ ("a variety's yield is read in its crop's unit", CV, "k: D.sellable(hv, env) ? 100 : 1 }));", "k: m.main.sellable ? 100 : 1 }));"),
+ ("a crop with no variety has no box for its days", CV, "h('small', 'growing days') : null), unnamed, h('p', 'None yet.", "h('small', 'growing days') : null), h('p', 'None yet."),
  ("opening a crop ticks its price", CV, "    if (ui.cur !== id) { ui.every = false;", "    if (id !== 'farm') App.setLooked(id, true, 'looked at');\n    if (ui.cur !== id) { ui.every = false;"),
  ("a price typed is not confirmed", CV, "{ price: n, looked: n != null }", "{ price: n }"),
  ("a range typed is read as its first figure", CD, "const numberTyped = text => (", "const numberTyped = text => /^[\\d.]+\\s*-/.test(text) ? parseFloat(text) : ("),

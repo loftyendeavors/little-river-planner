@@ -283,15 +283,27 @@
     line.length = line.nursery + line.days + (line.window || 0) + line.turnover;
     return line;
   }
-  /** The places a crop has a line for: where it is planted, and where he has set a figure of his own; with neither, one to set it by. */
-  function placesOf(eng, c, hc, x, shows = ALL) {
+  /** The places a crop's figures can be set for on this farm. */
+  const openTo = (eng, hc, shows = ALL) => (hc.micro ? [] : eng.ENVS.filter(env => (env !== 'tower' || shows.towers) && hc.cells[env].used));
+  /**
+   * The places a crop has a line for: where it is planted, and where he has set a figure of his own; with neither, one to set it by.
+   * `asked`: places he has asked a line for, to set a figure there before anything is planted.
+   */
+  function placesOf(eng, c, hc, x, shows = ALL, asked = []) {
     if (hc.micro) return ['tray'];
     const open = eng.ENVS.filter(env => env !== 'tower' || shows.towers);
-    const his = env => hc.cells[env].mine != null || !!(hc.until || {})[env] || !!eng.timingFor(c.id, null, env).mine;
+    const his = env => asked.includes(env) || hc.cells[env].mine != null || !!(hc.until || {})[env] || !!eng.timingFor(c.id, null, env).mine;
     const list = open.filter(env => x.places.has(env));
-    if (list.length) return list.concat(open.filter(env => !list.includes(env) && hc.cells[env].used && his(env) && !sameEverywhere(eng, c, hc, env, list)));
+    if (list.length) return list.concat(open.filter(env => !list.includes(env) && hc.cells[env].used && his(env) && (asked.includes(env) || !sameEverywhere(eng, c, hc, env, list))));
     const used = open.filter(env => hc.cells[env].used);
-    return [used.find(his) || used[0] || open[0]];
+    const set = used.filter(his);
+    return set.length ? set.filter((env, i) => !i || asked.includes(env) || !sameEverywhere(eng, c, hc, env, set.slice(0, i))) : [used[0] || open[0]];
+  }
+  /** The places a variety's own figures stand for: where it is planted, where it has one, and with neither, its crop's places. */
+  function varietyPlaces(eng, m, v, shows = ALL) {
+    const at = m.used.get(v.id), hv = eng.harvestFor(m.id, v.id);
+    const list = eng.ENVS.filter(env => (env !== 'tower' || shows.towers) && ((at && at.envs.has(env)) || eng.timingFor(m.id, v.id, env).mine || hv.cells[env].mine != null));
+    return list.length ? list : m.places.map(p => p.env).filter(env => env !== 'tray');
   }
   /** A figure typed for every place at once says nothing of a place the crop is not planted in: no line for it. */
   function sameEverywhere(eng, c, hc, env, list) {
@@ -307,14 +319,15 @@
     return !ownWindow(p) && !p.harvestEnd && !(v && v.cropId === p.cropId && ownWindow(v)) && !!b && !eng.isRack(b);
   }
   /** Everything the page shows of one crop. */
-  function crop(eng, id, shows = ALL, seen = eng) {
+  function crop(eng, id, shows = ALL, seen = eng, asked = []) {
     const c = eng.crop(id);
     if (!c) return null;
     const hc = eng.harvestFor(id), x = of(eng, id, shows, seen), year = study(eng, shows, seen).year, cover = isCover(eng, c);
-    const places = placesOf(eng, c, hc, x, shows).map(env => placeOf(eng, c, hc, env, x.places.get(env), year));
+    const places = placesOf(eng, c, hc, x, shows, asked).map(env => placeOf(eng, c, hc, env, x.places.get(env), year));
     const main = places.slice().sort((a, b) => b.n - a.n)[0];
     const priced = !cover && x.worth > 0, confirmed = priceConfirmed(hc, year);
-    return { id, c, hc, year, cover, how: howOf(c), name: nameOf(c), n: x.n, worth: x.worth, from: x.from, to: x.to, own: x.own, units: [...x.units.values()], used: x.varieties, places, main, confirmed, toConfirm: priced && !confirmed };
+    const more = cover ? [] : openTo(eng, hc, shows).filter(env => !places.some(p => p.env === env));
+    return { id, c, hc, year, cover, more, how: howOf(c), name: nameOf(c), n: x.n, worth: x.worth, from: x.from, to: x.to, own: x.own, units: [...x.units.values()], used: x.varieties, places, main, confirmed, toConfirm: priced && !confirmed };
   }
 
   // ───────────────────────── what wants a look ─────────────────────────
@@ -362,7 +375,7 @@
    * heated benches at their fullest. A figure of the nursery moves none of the dates of a harvest, so the page's answer says this.
    */
   function sowingsSaid(before, after) {
-    let moved = 0, most = 0;
+    let moved = 0, most = 0, gained = 0, lost = 0;
     const sums = { cells: [0, 0], seeds: [0, 0], buy: [0, 0] };
     for (const p of before.plan.plantings || []) {
       const a = before.calc(p), q = after.planting(p.id), b = a && q ? after.calc(q) : null;
@@ -371,6 +384,8 @@
         sums[key][0] += a[key] || 0;
         sums[key][1] += b[key] || 0;
       }
+      if (!a.sow && b.sow) gained++;
+      if (a.sow && !b.sow) lost++;
       if (a.sow && b.sow && +a.sow !== +b.sow) {
         const by = E.dayDiff(b.sow, a.sow);
         moved++;
@@ -379,6 +394,8 @@
     }
     const num = n => Math.round(n).toLocaleString('en-US'), said = [];
     if (moved) said.push(`${plural(moved, 'sowing')} ${Math.abs(most) === 1 ? '1 day' : `up to ${Math.abs(most)} days`} ${most < 0 ? 'earlier' : 'later'}`.replace(/^(1 sowing) up to/, '$1'));
+    if (gained) said.push(`${plural(gained, 'planting')} ${gained === 1 ? 'gets' : 'get'} a sowing date`);
+    if (lost) said.push(`${plural(lost, 'planting')} ${lost === 1 ? 'loses its' : 'lose their'} sowing date`);
     for (const [key, word] of [['cells', 'cells'], ['seeds', 'seed'], ['buy', 'plants to buy']]) if (Math.abs(sums[key][0] - sums[key][1]) >= 0.5) said.push(`${word} ${num(sums[key][0])} to ${num(sums[key][1])}`);
     const full = eng => { try { return N.season(eng, +eng.plan.settings.year).weeks.reduce((n, w) => Math.max(n, w.pools && w.pools.heated ? w.pools.heated.used : 0), 0); } catch (_) { return null; } };
     const was = full(before), now = full(after);
@@ -405,5 +422,5 @@
   const numberTyped = text => (/^\$?\s*(\d+\.?\d*|\.\d+)\s*%?$/.test(String(text).trim().replace(/,(?=\d{3}\b)/g, '')) ? parseFloat(String(text).replace(/[$,\s]/g, '')) : null);
 
   return { PLACE, SHORT, IN, FROM, HOW, ALL, KINDS, KIND_IDS, plural, materialOf, howOf, raised, isCover, varietyName, nameOf, ownRec, libCrop, cropFig, cropOps, howOps, varietyDays, varietyOps, settingsOps, carrierOps,
-    daysToKeep, study, crop, priceConfirmed, follows, issuesOf, perFoot, sowingsSaid, thanksgiving, dayTyped, numberTyped };
+    daysToKeep, study, crop, sellable, varietyPlaces, priceConfirmed, follows, issuesOf, perFoot, sowingsSaid, thanksgiving, dayTyped, numberTyped };
 });

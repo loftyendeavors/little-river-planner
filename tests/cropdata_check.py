@@ -125,6 +125,102 @@ def main():
         check('44 typed is 44 days in the bed whether a crop counts from transplanting, seeding in trays or direct seeding, and its start stays as it was', not moved, moved)
         check('and the plan is back as it was', page.evaluate(STATE)['key'] == before['key'])
 
+        # ── the start can be set, said again and left unset; a variety and a place not planted yet can be given figures ──
+        def back_to(steps):
+            page.evaluate("n => { while (LRFApp.state.undo.length > n) LRFApp.undo(); }", steps)
+            settle()
+
+        def agree():
+            settle()
+            if page.query_selector('dialog[open] .btn.primary'):
+                page.click('dialog[open] .btn.primary')
+                settle()
+
+        steps, kale = page.evaluate(STATE)['undo'], page.evaluate(CROP, 'Kale')
+        rule = "id => { const r = LRFApp.state.engine.startRule(id); return [r.from, r.set]; }"
+        open_crop('Kale')
+        start, starts = f'[data-key="from|{kale}"]', []
+        for choice in ('transplant', 'seed', 'transplant', ''):
+            page.select_option(start, choice)
+            agree()
+            starts.append(page.evaluate(rule, kale))
+        check('days counted from transplanting is saved when it is picked, and can be left not set', starts == [['transplant', True], ['seed', True], ['transplant', True], ['transplant', False]], starts)
+        back_to(steps)
+
+        # a variety with a yield of its own in two places: each is typed apart
+        two = page.evaluate("""async () => { const A = LRFApp, m = LRFCropView.crops().list.find(m => !m.hc.micro && !m.cover && m.used.size && m.c.method === 'TP' && m.hc.pattern.value !== 'once'), v = [...m.used.keys()][0];
+          await A.setYield('varieties', v, 'field', 0.9, 'set up'); await A.setYield('varieties', v, 'heated', 0.3, 'set up'); return { name: m.c.name, crop: m.id, v }; }""")
+        own = "([v, key]) => ['field', 'heated'].map(env => (((LRFApp.state.plan.assumptions.varieties || {})[v] || {})[env] || {})[key] ?? null)"
+        open_crop(two['name'])
+        page.evaluate("() => { const b = document.querySelector('[data-key=more]'); if (b) b.click(); }")
+        settle()
+        page.click(f'[data-key="open|{two["v"]}"]')
+        settle()
+        page.fill(f'[data-key="v|{two["v"]}|yield|field"]', '0.8')
+        page.keyboard.press('Enter')
+        agree()
+        check('a variety’s yield typed for one place is that place’s alone', page.evaluate(own, [two['v'], 'yield']) == [0.8, 0.3] and 'in the field' in said(), [page.evaluate(own, [two['v'], 'yield']), said()])
+        back_to(steps)
+
+        # a head cut once is a percent to sell; its variety sold by weight is a weight
+        by_weight = page.evaluate("""async () => { const A = LRFApp, m = LRFCropView.crops().list.find(m => m.used.size && m.places.some(p => p.env === 'field') && m.hc.basis === 'plant' && m.hc.unit.value === 'head');
+          if (!m) return null; const v = [...m.used.keys()][0]; await A.setSell(m.id, { pattern: 'once' }, 'set up'); await A.setSellV(v, { unit: 'lb' }, 'set up'); return { name: m.c.name, v, percent: LRFCropView.crops().get(m.id).main.sellable }; }""")
+        if by_weight:
+            open_crop(by_weight['name'])
+            page.evaluate("() => { const b = document.querySelector('[data-key=more]'); if (b) b.click(); }")
+            settle()
+            if not page.query_selector(f'[data-variety="{by_weight["v"]}"].open'):
+                page.click(f'[data-key="open|{by_weight["v"]}"]')
+                settle()
+            page.locator(f'[data-key^="v|{by_weight["v"]}|yield"]').first.fill('0.75')
+            page.keyboard.press('Enter')
+            agree()
+        kept = page.evaluate("v => Object.values(LRFApp.state.plan.assumptions.varieties[v] || {}).map(x => x.yield).filter(x => x != null)", by_weight['v']) if by_weight else []
+        check('a variety sold by weight, of a crop sold by the head, takes its yield as a weight', by_weight and by_weight['percent'] and kept and set(kept) == {0.75} and '%' not in said(), [by_weight, kept, said()])
+        back_to(steps)
+
+        # a crop with no variety whose planting carries its own days still has a box for the crop's
+        bare = page.evaluate("""() => { const A = LRFApp, E = A.state.engine, c = E.crops().find(c => !c.micro && c.method === 'TP' && !E.varietiesOf(c.id).length && LRFCropView.crops().get(c.id).n === 0 && !LRFCropView.crops().get(c.id).cover);
+          const before = E.plan.plantings.find(p => p.cropId === 'kohlrabi') || E.plan.plantings.find(p => E.bedOf(p.bedId) && E.envOf(E.bedOf(p.bedId)) === 'field'), after = { ...before, cropId: c.id, dtm: LRFCropView.crops().get(c.id).main.bed + 9 }; delete after.varietyId;
+          A.commit('set up', [{ kind: 'planting', before, after }], { unchecked: true }); const now = LRFCropView.crops().get(c.id); return { name: c.name, varies: now.main.varies, env: now.main.env, id: c.id }; }""")
+        if bare:
+            open_crop(bare['name'])
+        check('a crop with no variety, whose plantings carry days of their own, still has a box for the crop’s days', bare and bare['varies'] and page.query_selector(f'[data-key="none|{bare["id"]}|{bare["env"]}|growing"]') is not None, bare)
+        back_to(steps)
+
+        # a place, and a variety, with nothing planted yet
+        open_crop('Kale')
+        page.select_option(f'[data-key="place|{kale}"]', 'heated')
+        settle()
+        asked = page.evaluate(STATE)
+        page.fill(f'[data-key="strip|{kale}|heated|growing"]', '41')
+        page.keyboard.press('Enter')
+        agree()
+        check('a crop can be given a line for a place it is not planted in: asking writes nothing, and its days are kept for that place', asked['key'] == before['key'] and asked['undo'] == steps
+              and page.evaluate("id => [LRFApp.state.engine.timingFor(id, null, 'heated').mine, LRFApp.state.engine.timingFor(id, null, 'field').mine]", kale) == [41, None], said())
+        back_to(steps)
+        spare = page.evaluate("""() => { const E = LRFApp.state.engine; for (const m of LRFCropView.crops().list) { if (m.hc.micro || m.cover) continue; const v = E.varietiesOf(m.id).find(v => !m.used.get(v.id)); if (v) return { name: m.c.name, v: v.id }; } return null; }""")
+        if spare:
+            open_crop(spare['name'])
+            page.evaluate("() => { const b = document.querySelector('[data-key=more]'); if (b) b.click(); }")
+            settle()
+            page.locator(f'[data-key^="variety|{spare["v"]}|"]').first.fill('61')
+            page.keyboard.press('Enter')
+            agree()
+        check('a variety that is not planted yet can be given its days', spare and any(x.get('dtm') for x in page.evaluate("v => Object.values((LRFApp.state.plan.assumptions?.varieties || {})[v] || {})", spare['v'])), spare)
+        back_to(steps)
+
+        # nursery days that take the sowings away, and a press on the tick of a price he typed, are said as they are
+        open_crop('Kale')
+        page.fill(f'[data-key="strip|{kale}|{page.evaluate("id => LRFCropView.crops().get(id).main.env", kale)}|nursery"]', '0')
+        page.keyboard.press('Enter')
+        agree()
+        check('nursery days that leave plantings with no sowing date say so', 'sowing date' in said(), said())
+        back_to(steps)
+        page.evaluate("() => { LRFCropView.open('farm'); }")
+        settle()
+        check('and the plan is as it was after each', page.evaluate(STATE)['key'] == before['key'])
+
         # ── a price ──
         open_crop('Tomato')
         dates = page.evaluate(STATE)['dates']
@@ -261,7 +357,7 @@ def main():
                 if name == 'Basil':
                     page.click('#cdSheet .cd-vn')
                     settle()
-            keys = page.evaluate("() => [...document.querySelectorAll('#cdSheet :is(input, select).cd-f')].map(el => el.dataset.key)")
+            keys = page.evaluate("() => [...document.querySelectorAll('#cdSheet :is(input, select).cd-f')].map(el => el.dataset.key).filter(key => !/^place\\|/.test(key))")   # a line asked for a place writes nothing
             for key in keys:
                 at = f'#cdSheet [data-key="{key}"]'
                 start = page.evaluate('() => LRFApp.contentKey()')

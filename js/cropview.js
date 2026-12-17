@@ -26,7 +26,7 @@
 
   // cur: the crop picked ('farm' for Every crop; null: none, on a phone). table: "All figures". from: the planting's card the page
   // was opened from. said: the last answer. focus: the figure the keyboard goes to at the next drawing.
-  const ui = { cur: null, table: false, sort: 'revenue', dir: 1, show: '', query: '', from: null, said: null, focus: null, every: false, open: new Set(), acting: 0, dirty: true, frame: 0, bar: null, drawn: null, held: false };
+  const ui = { cur: null, table: false, sort: 'revenue', dir: 1, show: '', query: '', from: null, said: null, focus: null, every: false, open: new Set(), acting: 0, dirty: true, frame: 0, bar: null, drawn: null, held: false, asked: new Map() };   // asked: places a crop has been given a line for, to set a figure before it is planted there
 
   // ───────────────────────── the crops ─────────────────────────
   const cache = new WeakMap();
@@ -37,7 +37,7 @@
     const shows = App.shows(eng), seen = App.seenEngine(), study = D.study(eng, shows, seen), listed = plan.settings.cropTypeList || {};
     const used = new Map([...study.crops].filter(([, x]) => x.n).map(([id, x]) => [id, x.n]));
     const all = eng.crops().filter(c => root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), listed));
-    const of = id => { const m = D.crop(eng, id, shows, seen); if (m) m.issues = D.issuesOf(eng, m); return m; };
+    const of = id => { const m = D.crop(eng, id, shows, seen, ui.asked.get(id)); if (m) m.issues = D.issuesOf(eng, m); return m; };
     const list = all.map(c => of(c.id)), by = new Map(list.map(m => [m.id, m]));
     const get = id => { if (!by.has(id)) by.set(id, of(id)); return by.get(id); };
     const open = list.filter(m => m.toConfirm).sort((a, b) => b.worth - a.worth);
@@ -201,7 +201,7 @@
     return App.revise(words(m, null, text), ops, { still: true, more: Math.abs(a - b) > 1e-6 ? `${fig(a)} to ${fig(b)} plants a foot of bed` : m.n ? 'its plantings keep the spacing they were given' : '' });
   }
   const confirmPrice = (m, on) => {
-    if (!on && m.hc.looked !== m.year) { say('This price is your own, so it counts as confirmed · type another to change it'); return true; }
+    if (!on && m.hc.price.mine != null) { say('This price is your own, so it counts as confirmed · type another to change it'); return true; }
     const left = crops().open.filter(x => x.id !== m.id).length;
     return App.setLooked(m.id, on, on ? (left ? `${plural(left, 'price')} to go` : 'every price is confirmed') : '');
   };
@@ -236,6 +236,7 @@
   const nurseryBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|nursery`, value: p.nursery, mine: recordMine(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), whole: true, max: 366, label: `${full(m)}, ${p.env === 'tower' ? 'rockwool' : 'nursery'} days ${IN[p.env]}`, save: n => setNursery(m, p, n) });
   const recordMine = (m, key) => D.cropFig(App.state.engine, m.c, key).mine;
   const keptSaid = p => (p.timing && p.timing.off && p.timing.mine ? `Kept as ${p.timing.mine} days from ${FROM[p.timing.start]}.` : null);
+  const byWhom = m => (App.state.engine.varietiesOf(m.id).length ? 'Set by its varieties' : 'Its plantings carry days of their own');
   const growingBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|growing`, value: p.bed, mine: p.timing && p.timing.mine, whole: true, min: 1, max: 730, tip: keptSaid(p), label: `${full(m)}, growing days ${IN[p.env]}`, save: n => setGrowing(m, p, n) });
   const harvestBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|harvest`, value: p.window, mine: m.hc.days.mine, whole: true, min: 1, max: 400, label: `${full(m)}, harvest days`, save: n => setHarvest(m, p, n) });
   const yieldBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|yield`, value: p.cell.value == null ? null : p.sellable ? p.cell.value * 100 : p.cell.value, mine: p.cell.mine, max: p.sellable ? 100 : null, ph: 'to set', tip: p.cell.rows ? `For a bed of ${plural(p.cell.rows, 'row')}: a bed of other rows gives it by its rows.` : p.cell.inRow ? `For plants ${fig(p.cell.inRow)} in apart: other spacings give the same from a foot of row.` : null, label: `${full(m)}, yield ${IN[p.env]}`, save: n => setYield(m, p, n) });
@@ -257,7 +258,7 @@
       h('button.cd-name', { type: 'button', 'aria-current': on ? 'true' : null, dataset: { hook: 'cd-open' }, onclick: e => { e.stopPropagation(); open(m.id); } }, h('b', m.name[0]), h('small', under)))];
     if (typed) {
       kids.push(cell('.c-nur', m.cover || !p.nursery && !D.raised(m.c) ? NA() : nurseryBox(m, p, 'row')),
-        cell('.c-grow', p.varies || m.hc.micro ? h('button.cd-f.by', { type: 'button', title: m.hc.micro ? 'Set on the Nursery’s tray plan' : 'Set by its varieties', 'aria-label': `${full(m)}, ${daysSaid(p)} growing days`, onclick: e => { e.stopPropagation(); if (m.hc.micro) toTrays(); else open(m.id, { varieties: true }); } }, daysSaid(p)) : growingBox(m, p, 'row')),
+        cell('.c-grow', p.varies || m.hc.micro ? h('button.cd-f.by', { type: 'button', title: m.hc.micro ? 'Set on the Nursery’s tray plan' : byWhom(m), 'aria-label': `${full(m)}, ${daysSaid(p)} growing days`, onclick: e => { e.stopPropagation(); if (m.hc.micro) toTrays(); else open(m.id, { varieties: true }); } }, daysSaid(p)) : growingBox(m, p, 'row')),
         cell('.c-harv', m.hc.micro || m.cover ? NA() : p.season ? endBox(m, p, 'row') : harvestBox(m, p, 'row')),
         cell('.c-space', soil ? [spaceBox(m, 'inRow', 'row'), h('i', '×'), spaceBox(m, 'rowSp', 'row')] : NA()),
         cell('.c-yield', m.hc.micro || m.cover ? NA() : [yieldBox(m, p, 'row'), h('small', perWord(m, p))]),
@@ -364,10 +365,10 @@
     const S = [];
     if (D.raised(m.c) && p.timing) S.push(stage('.s1', nurseryBox(m, p, 'strip'), p.env === 'tower' ? 'Rockwool' : 'Nursery', p.nursery));
     S.push(p.varies || m.hc.micro
-      ? stage('.s2' + (p.lo !== p.hi ? '.rg' : ''), h('button.cd-f.by', { type: 'button', title: m.hc.micro ? 'Set on the Nursery’s tray plan' : 'Set by its varieties, at the right', 'aria-label': `${daysSaid(p)} growing days${where}`, onclick: () => { if (m.hc.micro) toTrays(); else toVarieties(); } }, daysSaid(p)), m.hc.micro ? 'Growing' : ['Growing', ', by variety'], p.days)
+      ? stage('.s2' + (p.lo !== p.hi ? '.rg' : ''), h('button.cd-f.by', { type: 'button', title: m.hc.micro ? 'Set on the Nursery’s tray plan' : `${byWhom(m)}, at the right`, 'aria-label': `${daysSaid(p)} growing days${where}`, onclick: () => { if (m.hc.micro) toTrays(); else toVarieties(); } }, daysSaid(p)), m.hc.micro ? 'Growing' : ['Growing', App.state.engine.varietiesOf(m.id).length ? ', by variety' : ', by planting'], p.days)
       : stage('.s2', growingBox(m, p, 'strip'), 'Growing', p.days));
     if (!m.hc.micro && !m.cover) {
-      S.push(p.season && p.end ? stage(`.s3.dt${p.end.by === 'year' && p.env !== 'field' ? '.open' : ''}`, [endBox(m, p, 'strip'), icon(CARET)], endSaid(m, p), p.window)
+      S.push(p.season && p.end ? stage(`.s3.dt${p.end.by === 'year' && p.env !== 'field' ? '.open' : ''}`, [endBox(m, p, 'strip'), p.once ? null : icon(CARET)], endSaid(m, p), p.window)
         : stage('.s3', harvestBox(m, p, 'strip'), p.once ? ['Harvest', ', one cut'] : 'Harvest', p.window));
       S.push(stage('.s4', box({ key: `strip|${m.id}|${p.env}|turnover`, value: p.turnover, mine: m.hc.turnover.mine, whole: true, max: 400, label: `${full(m)}, turnover days`, save: n => setTurnover(m, p, n) }), 'Turnover', p.turnover));
     }
@@ -394,9 +395,21 @@
     const sums = m.places.filter(p => p.nursery).map(p => [p.env, p.nursery + p.days]), same = new Set(sums.map(s => s[1])).size === 1;
     const out = [];
     if (sums.length) out.push(h('span', same ? [h('b', `${sums[0][1]} days`), ' from seed to first pick'] : ['Seed to first pick: ', sums.map(([env, n], i) => [i ? ', ' : '', h('b', `${n} days`), ` ${IN[env]}`])]));
-    out.push(counted(m));
+    out.push(counted(m), addPlace(m));
     out.push(h('span.cd-keyline', 'Grey is a default, ', h('b', 'bold'), ' is yours'));
     return h('p.cd-foot', out);
+  }
+  /** A line for a place the crop is not planted in yet, so that its figures there can be set first. Nothing is written by asking. */
+  function addPlace(m) {
+    if (!m.more.length) return null;
+    const add = env => {
+      ui.asked.set(m.id, [...(ui.asked.get(m.id) || []), env]);
+      cache.delete(App.state.engine);
+      ui.focus = `strip|${m.id}|${env}|growing`;
+      schedule();
+    };
+    return h('select.cd-f.cd-more-places', { 'aria-label': `Another place for ${full(m)}`, title: 'Set figures for a place it is not planted in yet', dataset: { key: `place|${m.id}`, hook: 'cd-place' }, onchange: e => { if (e.target.value) add(e.target.value); } },
+      h('option', { value: '' }, 'Add a place'), m.more.map(env => h('option', { value: env }, PLACE[env])));
   }
   /** "Days counted from": never changed by typing days, only here, and the answer says what moved. */
   function counted(m) {
@@ -404,7 +417,7 @@
     if (m.hc.micro || eng.startFixed(m.c)) return null;
     const rule = eng.startRule(m.id), kept = m.places.find(p => p.timing && p.timing.off && p.timing.mine);
     return h('span.cd-counted', { dataset: { hook: 'cd-counted' } }, h('label', 'Days counted from ',
-      pick({ key: `from|${m.id}`, value: rule.from, mine: rule.set, label: 'Days counted from', tip: 'What a typed figure is kept as. The strip always shows days in the bed.', options: Object.entries(FROM), save: v => App.setStart(m.id, { from: v === 'transplant' ? null : v }, words(m, null, `days counted from ${FROM[v]}`)) })),
+      pick({ key: `from|${m.id}`, value: rule.set ? rule.from : '', mine: rule.set, label: 'Days counted from', tip: 'What a typed figure is kept as. The strip always shows days in the bed.', options: [['', 'transplanting, not set'], ...Object.entries(FROM)], save: v => App.setStart(m.id, { from: v || null }, words(m, null, v ? `days counted from ${FROM[v]}` : 'where its days count from is not set')) })),
     rule.from === 'direct' ? h('label', ', less ', box({ key: `less|${m.id}`, value: rule.less, mine: rule.lessSet ? rule.less : null, whole: true, max: 120, label: 'Days less as a transplant', save: n => App.setStart(m.id, { less: n }, words(m, null, `${n == null ? eng.START_LESS : n} days less as a transplant`)) }), ' as a transplant') : null,
     kept ? `: ${kept.bed} in the bed is ${kept.timing.mine}` : '');
   }
@@ -448,8 +461,9 @@
     if (spc.value > 1) R.push(line('Extra cells', pick({ key: `station|${m.id}`, value: c.station === true ? 'none' : 'germ', mine: c.station === true, label: 'Extra cells', tip: 'A cell of several seeds can be counted as one sure station, with no cells over for germination.', options: [['germ', 'For germination'], ['none', 'None']], save: v => setRecord(m, { station: v === 'none' ? true : null }, v === 'none' ? 'no extra cells for germination' : 'extra cells for germination') })));
     R.push(germ(), recordBox(m, 'Spare plants', 'spare', { farm: farm.spare, unit: '%', max: 100 }));
     if (soil) {
-      const after = Math.round((+c.potUpWk > 0 ? +c.potUpWk : 2) * 7), now = c.prop === 'potup' ? after : 0, steps = [7, 14, 21, 28, 35, 42];
-      if (c.prop !== 'pot') R.push(line('Potted up', pick({ key: `potup|${m.id}`, value: now, mine: !!now, label: 'Potted up', options: [[0, 'No'], ...[...new Set([...steps, ...(now ? [now] : [])])].sort((a, b) => a - b).map(n => [n, `at ${n} days`])], save: v => setRecord(m, +v ? { prop: 'potup', potUpWk: +v / 7 } : { prop: null }, +v ? `potted up at ${v} days` : 'not potted up') })));
+      const after = Math.round((+c.potUpWk > 0 ? +c.potUpWk : 2) * 7), up = c.prop === 'potup', upAt = n => setRecord(m, { prop: 'potup', potUpWk: n / 7 }, `potted up at ${n} days`);
+      if (c.prop !== 'pot') R.push(line('Potted up', pick({ key: `potup|${m.id}`, value: up ? 'yes' : 'no', mine: up, label: 'Potted up', options: [['no', 'No'], ['yes', 'Yes']], save: v => (v === 'yes' ? upAt(after) : setRecord(m, { prop: null }, 'not potted up')) })));
+      if (up) R.push(line('Potted up at', box({ key: `upat|${m.id}`, value: after, mine: recordMine(m, 'potUpWk') != null ? after : null, whole: true, min: 1, max: 365, label: 'Days from seeding to potting up', save: n => (n == null ? setRecord(m, { potUpWk: null }, 'potted up at the default days') : upAt(n)) }), 'd'));
       if (potted) {
         const size = +c.potSize > 0 ? +c.potSize : 4.5, carrier = c.carrierSize || 0;
         R.push(line('Pot', pick({ key: `pot|${m.id}`, value: size, mine: recordMine(m, 'potSize') != null, label: 'Pot size', options: [...new Set([4, 4.5, size])].map(n => [n, `${n} in`]), save: v => setRecord(m, { potSize: +v }, `into ${v} in pots`) })),
@@ -502,7 +516,7 @@
     if (m.hc.micro || m.cover) return null;
     const { hc } = m, season = m.main.season, R = [];
     R.push(line('Picked', pick({ key: `picked|${m.id}`, value: hc.pattern.value, mine: hc.pattern.mine != null, label: 'Picked', tip: 'Gradually: the yield is a week’s picking. On demand: a total, spread evenly. Clear: a total, all of it the day it is ready.', options: Object.entries(PATTERN), save: v => setPattern(m, v) })));
-    if (hc.pattern.value !== 'once') R.push(line('Picking lasts', pick({ key: `span|${m.id}`, value: season ? 'season' : 'days', mine: hc.days.mine != null, label: 'Picking lasts', options: [['season', 'The season'], ['days', 'A number of days']], save: v => setSpan(m, v) })));
+    if (hc.pattern.value !== 'once') R.push(line('Picking lasts', pick({ key: `span|${m.id}`, value: season ? 'season' : 'days', mine: hc.days.mine != null, label: 'Picking lasts', options: [['season', 'The season'], ['days', 'Set days']], save: v => setSpan(m, v) })));
     if (hc.young) ['Yield, planting year', 'Yield, second year'].forEach((name, i) => { const y = hc.young[i]; R.push(line(name, box({ key: `young|${m.id}|${i}`, value: y.value, mine: y.mine, max: 100, ph: 'all of it', tip: y.source ? `Published: ${y.source}` : null, label: `${name}, percent of a full yield`, save: n => App.setSell(m.id, { young: hc.young.map((x, j) => (j === i ? n : x.mine)) }, words(m, null, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fig(n)}%`}`), { still: true }) }), y.value == null ? '' : '%')); });
     R.push(line('Storage', box({ key: `keep|${m.id}`, value: hc.keep.value || null, mine: hc.keep.mine || null, max: 104, ph: 'none', label: 'Storage, weeks', save: n => App.setSell(m.id, { keep: n }, words(m, null, n ? `keeps ${fig(n)} week${n === 1 ? '' : 's'}` : 'does not keep'), { still: true }) }), hc.keep.value ? 'wk' : ''));
     if (hc.house.farm) R.push(line('Personal use', box({ key: `home|${m.id}`, value: 100 - hc.house.sold, mine: hc.share.mine, max: 100, label: 'Personal use, percent', save: n => App.setSell(m.id, { share: n == null ? null : 100 - n }, words(m, null, n == null ? 'personal use back to the default' : `personal use ${fig(100 - hc.house.sold)} to ${fig(n)}%`), { still: true }) }), '%'));
@@ -519,7 +533,7 @@
     return App.setAssumption('varieties', v.id, envs, n == null ? 0 : D.daysToKeep(eng, 'varieties', v.id, envs[0], n), label);
   }
   function variety(m, v) {
-    const eng = App.state.engine, used = m.used.get(v.id), places = used ? [...used.envs.keys()].filter(env => env !== 'tray') : [], name = D.varietyName(v, m.c), opened = ui.open.has(v.id), rule = eng.sellVRule(v.id);
+    const eng = App.state.engine, used = m.used.get(v.id), places = D.varietyPlaces(eng, m, v, App.shows(eng)), name = D.varietyName(v, m.c), opened = ui.open.has(v.id), rule = eng.sellVRule(v.id);
     // one box where it is the same figure in every place it grows, else one to a place
     const T = places.map(env => ({ env, t: eng.timingFor(m.id, v.id, env) })), one = T.length && T.every(x => x.t.bed === T[0].t.bed && (x.t.mine || 0) === (T[0].t.mine || 0) && x.t.off === T[0].t.off);
     const days = !T.length ? null : (one ? [{ envs: places, t: T[0].t }] : T.map(x => ({ envs: [x.env], t: x.t }))).map(x => box({ key: `variety|${v.id}|${x.envs[0]}`, value: x.t.bed, mine: x.t.mine, whole: true, min: 1, max: 730, cls: ['crop', 'crop-mine'].includes(x.t.source) ? '.d' : '.d.by', tip: one ? null : PLACE[x.envs[0]], label: `${name}, growing days${one ? '' : ` ${IN[x.envs[0]]}`}`, save: n => setVarietyDays(m, v, x.envs, x.t.bed, n) }));
@@ -532,12 +546,19 @@
   /** A variety's own figures, opened in place: each empty one follows the crop. */
   function varietyMore(m, v, places) {
     const eng = App.state.engine, hv = eng.harvestFor(m.id, v.id), name = D.varietyName(v, m.c), label = text => `${m.c.name}: ${name} ${text}`, R = [], farm = farmFig(), nd = D.varietyDays(v);
-    const env = places[0] || m.main.env, cell = hv.cells[env], k = m.main.sellable ? 100 : 1;
+    // one box where its yield is the same figure in every place, else one to a place; a share of what is planted only if the variety itself is sold so
+    const Y = places.filter(env => hv.cells[env]).map(env => ({ envs: [env], cell: hv.cells[env], k: D.sellable(hv, env) ? 100 : 1 }));
+    const alike = Y.length > 1 && Y.every(y => y.cell.value === Y[0].cell.value && y.cell.mine === Y[0].cell.mine && y.k === Y[0].k), yields = alike ? [{ ...Y[0], envs: places }] : Y;
+    const yieldLine = ({ envs, cell, k }) => {
+      const where = Y.length > 1 && !alike ? envs[0] : null, unit = k === 100 ? '%' : hv.unit.value === 'each' ? '' : hv.unit.value;
+      return line(where ? `Yield, ${SHORT[where].toLowerCase()}` : 'Yield', box({ key: `v|${v.id}|yield${where ? `|${where}` : ''}`, value: cell.value == null ? null : cell.value * k, mine: cell.mine, max: k === 100 ? 100 : null, label: `${name}, yield${where ? ` ${IN[where]}` : ''}`,
+        save: n => App.setYield('varieties', v.id, envs, n == null ? null : n / k, label(`yield${where ? ` ${IN[where]}` : ''} ${n == null ? 'as the crop’s' : `${fig(n)}${k === 100 ? '%' : unit && ` ${unitWord(unit, n)}`}`}`)) }), unit);
+    };
     const rec = (title, key, value, fallback, o) => line(title, box({ key: `v|${v.id}|${key}`, value: value != null ? value : fallback, mine: value, label: `${name}, ${title.toLowerCase()}`, ...o, save: n => recordStep(m, label(`${title.toLowerCase()} ${n == null ? 'as the crop’s' : `${fig(n)}${{ d: ' days', '%': '%' }[o.unit] || ''}`}`), D.varietyOps(v, key, n)) }), o.unit || '');
     if (!m.cover) {
       R.push(line('Sold by', pick({ key: `v|${v.id}|unit`, value: hv.unit.value, mine: hv.unit.mine != null, label: `${name}, sold by`, options: [...new Set([...UNITS, hv.unit.fallback, hv.unit.value])].map(u => [u, u]), save: u => App.setSellV(v.id, { unit: u === hv.unit.fallback ? null : u }, label(u === hv.unit.fallback ? 'sold as the crop is' : `sold ${u === 'each' ? 'each' : `by the ${u}`}`)) })),
         line('Price', box({ key: `v|${v.id}|price`, value: hv.price.value, mine: hv.price.mine, money: true, label: `${name}, price`, save: n => App.setSellV(v.id, { price: n }, label(n == null ? 'price as the crop’s' : `price ${price(n)}`)) })),
-        line(places.length > 1 ? `Yield, ${SHORT[env].toLowerCase()}` : 'Yield', box({ key: `v|${v.id}|yield`, value: cell.value == null ? null : cell.value * k, mine: cell.mine, max: k === 100 ? 100 : null, label: `${name}, yield`, save: n => App.setYield('varieties', v.id, places.length ? places : [env], n == null ? null : n / k, label(n == null ? 'yield as the crop’s' : `yield ${fig(n)}${k === 100 ? '%' : ''}`)) }), k === 100 ? '%' : ''));
+        yields.map(yieldLine));
     }
     if (D.raised(m.c) && !m.places.every(p => p.env === 'tower')) R.push(nd.split ? line('Nursery', fixed(`${nd.field == null ? 'crop’s' : nd.field} field, ${nd.greenhouse == null ? 'crop’s' : nd.greenhouse} covered`)) : rec('Nursery', 'days', nd.one, m.places.find(p => p.env !== 'tower').nursery, { whole: true, max: 366, unit: 'd' }));
     if (D.raised(m.c)) R.push(rec('Seeds a cell', 'spc', +v.spc > 0 ? +v.spc : null, +m.c.spc > 0 ? +m.c.spc : 1, { min: 0.1, max: 50 }));
@@ -548,9 +569,9 @@
   function varieties(m) {
     if (m.hc.micro) return null;
     const eng = App.state.engine, found = foundVariety(m), all = eng.varietiesOf(m.id).slice().sort((a, b) => (b === found) - (a === found) || (m.used.get(b.id) || { n: 0 }).n - (m.used.get(a.id) || { n: 0 }).n);
-    if (!all.length) return group('Varieties', [h('p', 'None yet. Varieties are added on ', h('button.link', { type: 'button', onclick: () => App.setView('seeds') }, 'Seeds'), '.')]);
     const most = 6, L = ui.every || all.length <= most + 1 ? all : all.slice(0, most), rest = all.length - L.length;
-    const unnamed = m.places.filter(p => p.varies).map(p => h('div.cd-v.def', h('span', `No variety named${m.places.length > 1 ? `, ${SHORT[p.env].toLowerCase()}` : ''}`), growingBox(m, p, 'none')));
+    const unnamed = m.places.filter(p => p.varies).map(p => h('div.cd-v.def', h('span', `${all.length ? 'No variety named' : 'The crop’s own days'}${m.places.length > 1 ? `, ${SHORT[p.env].toLowerCase()}` : ''}`), growingBox(m, p, 'none')));
+    if (!all.length) return h('section.cd-g.cd-vs', h('h3', 'Varieties', unnamed.length ? h('small', 'growing days') : null), unnamed, h('p', 'None yet. Varieties are added on ', h('button.link', { type: 'button', onclick: () => App.setView('seeds') }, 'Seeds'), '.'));
     return h('section.cd-g.cd-vs', h('h3', 'Varieties', h('small', 'growing days')), unnamed, h('div.cd-vl', L.map(v => variety(m, v))), rest ? h('button.btn.quiet.small.cd-more', { type: 'button', dataset: { key: 'more' }, onclick: () => { ui.every = true; schedule(); } }, `${num(rest)} more`) : null);
   }
   function seasonGroup(m) {
@@ -622,7 +643,7 @@
   }
   function endBox(m, p, at) {
     const e = p.end;
-    if (p.once) return h('button.cd-f.by.dt', { type: 'button', title: 'Cleared in one cut: the bed is held to the season’s end. Set its harvest days to free it sooner.', onclick: () => act(() => setSpan(m, 'days')) }, `to ${day(e.date)}`);
+    if (p.once) return box({ key: `${at}|${m.id}|${p.env}|held`, value: null, ph: `to ${day(e.date)}`, whole: true, min: 1, max: 400, cls: '.dt', tip: 'Cleared in one cut, and the bed is held to the season’s end. Type its harvest days to free it sooner.', label: `${full(m)}, harvest days, held to ${day(e.date)}`, save: n => setHarvest(m, p, n) });
     const options = () => {
       const L = endDays(m.year, p.env).map(([date, name]) => ({ md: E.d2s(date).slice(5), date, name })), back = e.fallback ? { md: null, date: e.fallback, name: { farm: 'The farm’s day', frost: 'First frost', cover: 'Frost, under cover', close: 'The garden closes', record: 'The crop’s own day', year: 'Year’s end' }[e.fallbackBy] } : null;
       // the day in force without one of his is taken by following it, not by writing it down
