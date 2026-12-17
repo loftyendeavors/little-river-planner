@@ -1129,6 +1129,9 @@
     const line = topRisk.level === 'bad'
       ? `${label}: ${topRisk.crop} ${topRisk.label.toLowerCase()} weather${borrowTag} — ${counts.wetHours} wet hours last night${tempSpan}. Stop watering ${cutoff} h before sunset, run dusk and sunrise heat-and-vent purges, keep circulation fans on, and scout in ${scout[0]}–${scout[1]} days.${missingTail}`
       : `${label}: borderline damp for ${topRisk.crop} ${topRisk.label.toLowerCase()}${borrowTag} (${counts.wetHours} h wet, ${counts.maybeHours} h near dew point) — run the dusk heat-and-vent purge tonight and keep circulation fans on.${missingTail}`;
+    const borrowedRisks = risks
+      .filter(r => r.borrowed && r.nightWarning)
+      .map(r => ({ id: r.id, crop: r.crop, disease: r.disease, level: r.level, borrowedFrom: r.borrowedFrom }));
     return {
       count: 1,
       level: topRisk.level,
@@ -1138,6 +1141,7 @@
       disease: topRisk.disease,
       borrowed: topRisk.borrowed,
       borrowedFrom: topRisk.borrowedFrom,
+      borrowedRisks,
       scoutDays: scout,
       action: topRisk.action,
       line
@@ -1211,6 +1215,7 @@
       counts: null,
       risks: [],
       weeklyScouts: [],
+      borrowedRisks: [],
       topRisk: null,
       wouldSpeak: false,
       spoken: null,
@@ -1643,6 +1648,16 @@
     const activeRules = Object.values(DISEASES).filter(rule => crops.includes(rule.crop));
     const risks = activeRules.map(rule => evaluateDisease(rule, hours, { prior, events: cfg.events, rhErrorPct }));
     const weeklyScouts = risks.filter(r => r.weeklyScout);
+    const borrowedRisks = risks
+      .filter(r => r.borrowed && r.nightWarning)
+      .map(r => ({
+        id: r.id,
+        crop: r.crop,
+        disease: r.disease,
+        level: r.level,
+        borrowedFrom: r.borrowedFrom,
+        borrowedNote: r.borrowedNote
+      }));
     const topRisk = pickTopRisk(risks);
 
     const leafMold = risks.find(r => r.id === 'tomato-leaf-mold');
@@ -1675,6 +1690,7 @@
       counts,
       risks,
       weeklyScouts,
+      borrowedRisks,
       topRisk,
       wouldSpeak: spoken !== null,
       spoken,
