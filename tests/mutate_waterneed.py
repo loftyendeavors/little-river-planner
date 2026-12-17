@@ -190,7 +190,7 @@ faults = {
          "  function readRain(rainInOpt, rainShare, weatherWeek, areaSqFt, covered) {\n    if (false) {",
          "covered expected example (#638):"),
         ("trellised vine mid-season Kc adjustment disabled under cover", "waterneed.js",
-         "  function isTrellisedUnderCover(eng, bed, plantingId, kcKey, covered, trellisedOpt) {\n    if (!covered || !kcKey || !finite(TRELLISED_KC_MID[kcKey])) {\n      return false;\n    }",
+         "  function isTrellisedUnderCover(eng, bed, plantingId, kcKey, covered, trellisedOpt) {\n    if (!covered || !kcKey || !finite(trellisedKcMidFor(kcKey))) {\n      return false;\n    }",
          "  function isTrellisedUnderCover() {\n    return false;",
          "covered trellised vines"),
         ("explicit lrfTrellis none ignored on covered bed", "waterneed.js",

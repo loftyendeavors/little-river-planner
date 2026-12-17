@@ -4,8 +4,9 @@
  * Open ground uses FAO Irrigation and Drainage Paper 56 via js/farmcore.js (etoOutdoor and kcOn, never a second copy).
  * Under cover (greenhouses and tunnels) uses the published Almería Radiation Method (Bonachela et al. 2006;
  * Fernández et al. 2010; FAO Paper 217) from daily light — measured inside the house first, else outside light times
- * the cover's share, else no answer — paired with FAO-56 Kc and Table 12 Footnote 2 for vertically trained vines
- * (tomato 1.20, pepper 1.15, cucumber 1.15). This covered-bed rule stands over farmcore.etcDay for houses and tunnels.
+ * the cover's share, else no answer — paired with FAO-56 Kc and a vertically trained vine mid-season Kc of 1.20
+ * (FAO-56 Ch. 6, Table 12, Footnote 2 for 1.5–2 m trellised vines; per-crop overrides read from js/cropguide.js if set).
+ * This covered-bed rule stands over farmcore.etcDay for houses and tunnels.
  * Grow bags and crates are not soil beds and return "not worked out for bags yet".
  *
  * Got uses the bed ledger rules in js/waterfeed.js (groups, water, runBeds, ledger, bedBasis, inchesOver).
@@ -20,10 +21,11 @@
   const W = node ? require('./waterfeed.js') : root.LRFWaterFeed;
   const Q = node ? require('./equipment.js') : root.LRFEquipment;
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
+  const G = node ? require('./cropguide.js') : root.LRFCropGuide;
   const C = node ? require('./climate.js') : root.LRFClimate;
   const F = node ? require('./farmcore.js') : root.LRFCore;
-  if (!E || !W || !Q || !A || !C || !F) {
-    throw Error('waterneed needs js/engine.js, waterfeed.js, equipment.js, advicelog.js, climate.js and farmcore.js loaded first.');
+  if (!E || !W || !Q || !A || !G || !C || !F) {
+    throw Error('waterneed needs js/engine.js, waterfeed.js, equipment.js, advicelog.js, cropguide.js, climate.js and farmcore.js loaded first.');
   }
 
   /** Within ±15% of weekly need counts as on track. One named number, easy to change. */
@@ -55,12 +57,8 @@
   const MAX_SOLAR_WM2 = 1500;
   const MAX_LIGHT_MOL = 125;
   const LAT_LIMIT_DEG = 66;
-  /** Mid-season Kc for vines trained vertically to 1.5–2 m (FAO-56 Ch. 6, Table 12, Footnote 2). */
-  const TRELLISED_KC_MID = Object.freeze({
-    tomato: 1.20,
-    pepper: 1.15,
-    cucumber: 1.15
-  });
+  /** Mid-season Kc for greenhouse vines trained vertically to 1.5–2 m (FAO-56 Ch. 6, Table 12, Footnote 2). */
+  const TRELLISED_VINE_KC_MID = 1.20;
   const LIGHT_SOURCE_INSIDE = 'inside';
   const LIGHT_SOURCE_OUTSIDE_COVER = 'outside-times-cover';
   const EPS = 1e-9;
@@ -442,9 +440,19 @@
     return Object.keys(F.KC).find(k => raw.includes(k)) || null;
   }
 
-  /** Whether a covered crop is vertically trellised (FAO-56 Table 12 fn. 2 applies to tomato, pepper, cucumber). */
+  /** Mid-season Kc for a vertically trained greenhouse vine: per-crop trellisedMid from cropguide.js if set, else TRELLISED_VINE_KC_MID (1.20). */
+  function trellisedKcMidFor(kcKey) {
+    const entry = kcKey && G && G.crops && G.crops[kcKey];
+    if (!entry) {
+      return null;
+    }
+    const guideMid = entry.water && entry.water.kc && entry.water.kc.value && entry.water.kc.value.trellisedMid;
+    return finite(guideMid) ? guideMid : TRELLISED_VINE_KC_MID;
+  }
+
+  /** Whether a covered crop is vertically trellised (applies to greenhouse vine crops in cropguide.js). */
   function isTrellisedUnderCover(eng, bed, plantingId, kcKey, covered, trellisedOpt) {
-    if (!covered || !kcKey || !finite(TRELLISED_KC_MID[kcKey])) {
+    if (!covered || !kcKey || !finite(trellisedKcMidFor(kcKey))) {
       return false;
     }
     if (trellisedOpt !== null) {
@@ -465,7 +473,7 @@
     return true;
   }
 
-  /** Daily Kc reusing farmcore.kcOn directly when unmodified, and substituting FAO-56 Table 12 fn. 2 Kc_mid for trellised vines under cover. */
+  /** Daily Kc reusing farmcore.kcOn directly when unmodified, and substituting trellisedKcMidFor for trellised vines under cover. */
   function kcForDay(kcKey, planted, out, date, trellised) {
     if (!kcKey || !planted) {
       return null;
@@ -474,7 +482,8 @@
     if (!base) {
       return null;
     }
-    const mid = trellised && finite(TRELLISED_KC_MID[kcKey]) ? TRELLISED_KC_MID[kcKey] : base.mid;
+    const trellisedMid = trellised ? trellisedKcMidFor(kcKey) : null;
+    const mid = finite(trellisedMid) ? trellisedMid : base.mid;
     if (mid === base.mid) {
       return F.kcOn(kcKey, planted, out, date);
     }
@@ -1673,12 +1682,13 @@
     WM2_TO_MJ,
     MJ_TO_MM,
     ALMERIA_PEAK_DAY,
-    TRELLISED_KC_MID,
+    TRELLISED_VINE_KC_MID,
     LIGHT_SOURCE_INSIDE,
     LIGHT_SOURCE_OUTSIDE_COVER,
     gallonsFor,
     weekBounds,
     judgeWater,
+    trellisedKcMidFor,
     etoCovered,
     bedWaterNeed,
     gardenWaterNeed

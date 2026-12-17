@@ -1170,14 +1170,14 @@ t('covered trellised vines use FAO-56 Table 12 fn. 2 Kc while untrellised vines,
   const cukeEng = makeCoveredCropEng('cucumber', '2027-04-10', {}, { dtm: 55, hw: 50 });
   const cukeTrellis = WN.bedWaterNeed(cukeEng, 'm-1', juneMon, { indoorLight: light20 });
   const cukeFlat = WN.bedWaterNeed(cukeEng, 'm-1', juneMon, { indoorLight: light20, trellised: false });
-  assert.strictEqual(cukeTrellis.restsOn.kc, 1.15);
+  assert.strictEqual(cukeTrellis.restsOn.kc, 1.2);
   assert.strictEqual(cukeFlat.restsOn.kc, 1);
   assert.ok(cukeTrellis.need.inches > cukeFlat.need.inches);
 
   const pepEng = makeCoveredCropEng('pepper', '2027-03-20', {}, { dtm: 70, hw: 50 });
   const pepTrellis = WN.bedWaterNeed(pepEng, 'm-1', juneMon, { indoorLight: light20 });
   const pepFlat = WN.bedWaterNeed(pepEng, 'm-1', juneMon, { indoorLight: light20, trellised: false });
-  assert.strictEqual(pepTrellis.restsOn.kc, 1.15);
+  assert.strictEqual(pepTrellis.restsOn.kc, 1.2);
   assert.strictEqual(pepFlat.restsOn.kc, 1.05);
 
   const lettuceEng = makeCoveredCropEng('lettuce_head', '2027-04-28', {}, { dtm: 55, hw: 15 });
@@ -1345,7 +1345,7 @@ t('published greenhouse tomato water-use measurements (Yang 2022 winter and Gong
   const yangDay = WN.etoCovered({ date: '2027-12-11', indoorSolarMj: 5.5 });
   assert.strictEqual(yangDay.ok, true);
   assert.strictEqual(yangDay.method, 'almeria-radiation');
-  const yangEtcMm = yangDay.etoMmRaw * WN.TRELLISED_KC_MID.tomato;
+  const yangEtcMm = yangDay.etoMmRaw * WN.TRELLISED_VINE_KC_MID;
   assert.ok(Math.abs(yangEtcMm - 0.93) < 0.05, `Yang 2022: got ${yangEtcMm.toFixed(2)} mm/d vs 0.93 mm/d`);
 
   // Study 2: Gong et al. (2020), HortScience 55(2):244-250 — Mar 10 to Jul 15 (128 d), 2-yr mean Rs_in=11.38 MJ/m2/day
