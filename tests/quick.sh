@@ -48,6 +48,7 @@ node $T/look_a_test.cjs $APP $PLAN | named "look-a, backup"
 node $T/look_a_test.cjs $APP $SHIP | named "look-a, compact"
 node $T/things_test.cjs $APP $PLAN $OLD | named "things, backup"
 node $T/things_test.cjs $APP $SHIP $OLD | named "things, compact"
+node $T/switch_test.cjs $APP $PLAN | named "switch"   # #587: a crop turned between Gradually and On demand gives in each place what it gave; there and back the list is as it was
 node $T/frost_test.cjs $APP $PLAN | named "frost, backup"   # E2c: the first fall frost in open ground, and a last picking for each place
 node $T/frost_test.cjs $APP $SHIP | named "frost, compact"
 node $T/last_picking_test.cjs $APP $PLAN $OLD | named "last picking, backup"   # #555: farm-wide last picking per place, off until set; zero movement when unset

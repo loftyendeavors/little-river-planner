@@ -21,6 +21,8 @@ PAGE = [
  ("a step is answered in a toast as well as on the page", "js/ui.js", "    if (answerers.some(answer => answer(message, actions))) return;", "    answerers.some(answer => answer(message, actions));"),
  ("the way back from a planting's crop forgets the planting", CV, "    App.setView(view);\n    App.select(sel);", "    App.setView(view);\n    App.select(null);"),
  ("a product with figures missing is said to be in the forecast", TH, "h('p', t.counts ?", "h('p', t.counts || t.waits.length ?"),
+ ("a crop is turned by its stated harvest days, however long it is picked", CD, "tidy(sum.amount / next.each)", "tidy(sum.amount / sum.each * (weekly ? 7 / stated : stated / 7))"),
+ ("turned back, a figure stands where the default did", CD, "const same = kind === 'crops'", "const same = kind === 'none'"),
  ("another unit leaves the price confirmed", AA, "record.unit || before.unit.fallback)) delete record.looked;", "record.unit || before.unit.fallback)) record.looked = record.looked;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

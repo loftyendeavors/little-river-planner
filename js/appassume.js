@@ -285,8 +285,8 @@
     }
     /**
      * Change a crop's line: `change` may hold unit, price, pattern, days, keep, share, turnover, until and young; a null goes back to the default.
-     * Changing between a weekly figure and a total turns the yields already typed for the crop and its varieties into the other,
-     * over the crop's harvest days, so the choice of words does not by itself change what is forecast.
+     * Changing between a weekly figure and a total turns the crop's yields, and its varieties', into the other, so that each place it
+     * grows in gives in the season what it gave (js/cropdata.js, turnYields): a place that stood at the default gets a figure of its own.
      */
     function setSell(cropId, change, label, options) {
       const ops = sellOps(cropId, change);
@@ -339,9 +339,11 @@
         if (Object.keys(record).length) next.sell[cropId] = record; else delete next.sell[cropId];
         const weekly = (record.pattern || 'spread') === 'weekly';
         if (before && 'pattern' in change && weekly !== before.weekly) {
-          const turn = y => figure3(weekly ? y * 7 / before.nominal : y * before.nominal / 7), mine = new Set(eng.varietiesOf(cropId).map(v => v.id));
-          for (const [kind, ids] of [['crops', [cropId]], ['varieties', Object.keys(next.varieties || {}).filter(id => mine.has(id))]])
-            for (const id of ids) for (const [env, cell] of Object.entries((next[kind] || {})[id] || {})) if (cell && cell.yield != null) next[kind][id][env] = { ...cell, yield: turn(+cell.yield) };
+          const was = clone(next);
+          was.sell[cropId] = { ...record, pattern: before.pattern.value };
+          for (const x of root.LRFCropData.turnYields(eng, cropId, was, clone(next))) {
+            setCell(next, x.kind, x.id, x.env, 'yield', x.yield);
+          }
         }
       });
     }
@@ -559,8 +561,17 @@
           const before = t.from !== 'harvest' ? ('before' in change ? x.before || 0 : t.before || 0) : 0;
           const nominal = days || (hc.nominal + before);
           if (to) x.pattern = to; else delete x.pattern;
-          // as for a crop's own line: between a week's picking and a total the yield typed is turned into the other, over its harvest days
-          if (weekly !== (t.pattern === 'weekly') && x.yield != null) x.yield = figure3(weekly ? x.yield * 7 / nominal : x.yield * nominal / 7);
+          // as for a crop's own line: between a week's picking and a total the yield typed is turned into the other, and the season gives what
+          // it gave; a product nothing gives yet is turned over its harvest days
+          if (weekly !== (t.pattern === 'weekly') && x.yield != null) {
+            const withThing = thing => {
+              const list = clone(state.plan.assumptions);
+              list.sell[cropId].things[id] = thing;
+              return list;
+            };
+            const by = root.LRFCropData.turnProduct(eng, cropId, id, withThing({ ...x, pattern: t.pattern }), withThing(x));
+            x.yield = root.LRFCropData.tidy(x.yield * (by || (weekly ? 7 / nominal : nominal / 7)));
+          }
         }
         if (unitTo) {
           x.unit = unitTo;

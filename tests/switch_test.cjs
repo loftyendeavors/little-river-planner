@@ -1,0 +1,165 @@
+'use strict';
+// #587: turning a crop between Gradually (a week's picking) and On demand (a total) leaves what it gives in the season, place by place.
+// node switch_test.cjs <app-dir> <plan.json>
+process.env.TZ = 'America/New_York';
+const fs = require('node:fs');
+const path = require('node:path');
+const [APP, PLAN] = process.argv.slice(2);
+const at = file => path.join(APP, 'js', file);
+global.window = global;
+const E = require(at('engine.js'));
+const Lib = require(at('library.js'));
+const IO = require(at('planio.js'));
+const F = global.LRFForecast = require(at('forecast.js'));
+global.LRFEngine = E;
+global.LRFCropData = require(at('cropdata.js'));
+require(at('appassume.js'));
+
+const results = [];
+const failed = [];
+const check = (name, ok, detail) => {
+  results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ' ' + JSON.stringify(detail).slice(0, 900)}`);
+  if (!ok) failed.push(name);
+};
+const clone = x => JSON.parse(JSON.stringify(x));
+const raw = JSON.parse(fs.readFileSync(PLAN, 'utf8'));
+const core = raw.format ? IO.unpack(raw) : IO.split(raw).core;
+
+/** The app's own calls over a plan of the test's: the steps are the ones a press makes. */
+function farm(plan) {
+  const state = { plan, engine: E.create(plan, Lib) };
+  const withOps = (p, ops) => {
+    const next = { ...p };
+    for (const op of ops) {
+      if (op.kind === 'assume') next.assumptions = op.after;
+      else if (op.kind === 'settings') next.settings = op.after;
+      else throw new Error(`a step of kind ${op.kind} was not looked for here`);
+    }
+    if (next.assumptions == null) delete next.assumptions;
+    return next;
+  };
+  const take = ops => {
+    state.plan = withOps(state.plan, ops);
+    state.engine = E.create(state.plan, Lib);
+    return true;
+  };
+  const money = n => `$${n}`;
+  const ctx = { E, Lib, IO, state, clone, withOps, planYear: () => +state.plan.settings.year, commit: (label, ops) => take(ops), toast: () => {}, undo: () => {}, refuse: text => { throw new Error(text); },
+    worthOf: eng => F.build(eng).rows.reduce((n, r) => n + r.worth, 0), worthSaid: () => '', dollars: money, names: x => x.join(', '), cropLabel: () => '', bedLabel: () => '', UI: {}, save: {}, uid: () => 'x', isSample: () => true, elsewhere: () => null, FD: {} };
+  const app = global.LRFAppAssume.create(ctx);
+  return { state, take, app, press: (id, pattern) => take(app.sellOps(id, { pattern: pattern === 'spread' ? null : pattern }) || []) };
+}
+/** What the season holds: by crop, product and place, in the crop's own units. `id`: one crop alone. */
+function season(all, id) {
+  const eng = id ? E.create({ ...all.plan, plantings: all.plan.plantings.filter(p => p.cropId === id) }, Lib) : all;
+  const out = {};
+  for (const row of F.build(eng).rows) {
+    for (const q of row.plantings) {
+      const key = `${row.cropId}|${row.thing || ''}|${eng.envOf(q.r.b) || 'bench'}`;
+      out[key] = (out[key] || 0) + q.inYear;
+    }
+  }
+  return out;
+}
+const apart = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => Math.abs((a[k] || 0) - (b[k] || 0)) > 1e-5 * Math.max(1, a[k] || 0)).map(k => [k, a[k], b[k]]);
+const list = plan => JSON.stringify(sorted(plan.assumptions || null));
+function sorted(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return x;
+  return Object.fromEntries(Object.keys(x).sort().map(k => [k, sorted(x[k])]).filter(([k, v]) => !(v && typeof v === 'object' && !Object.keys(v).length)));
+}
+const eng0 = E.create(core, Lib);
+const planted = [...new Set(core.plantings.map(p => p.cropId))].filter(id => eng0.crop(id) && !eng0.crop(id).micro && !eng0.isCoverCrop(eng0.crop(id)));
+const toSeasonEnd = planted.filter(id => eng0.harvestFor(id).season);
+check('the farm has crops picked to the season’s end, and crops picked for set days', toSeasonEnd.length >= 4 && planted.length > toSeasonEnd.length + 10, [toSeasonEnd.length, planted.length]);
+
+/** Every planted crop of a plan turned to a way of picking and back, each from the plan as it stood. */
+function sweep(plan, first, back) {
+  const moved = [];
+  const left = [];
+  for (const id of planted) {
+    const f = farm(plan);
+    f.press(id, back);
+    const was = season(f.state.engine, id);
+    const stood = list(f.state.plan);
+    f.press(id, first);
+    moved.push(...apart(was, season(f.state.engine, id)));
+    f.press(id, back);
+    moved.push(...apart(was, season(f.state.engine, id)));
+    if (list(f.state.plan) !== stood) left.push([id, stood.length, list(f.state.plan).length]);
+  }
+  return { moved, left };
+}
+const bare = { ...core, assumptions: undefined };
+const there = sweep(bare, 'weekly', 'spread');
+check('On demand to Gradually: every crop gives in each place what it gave, where no yield was typed', !there.moved.length, there.moved);
+check('and turned back, the list is as it was: the defaults stand again', !there.left.length, there.left);
+const other = sweep(bare, 'spread', 'weekly');
+check('Gradually to On demand: the same', !other.moved.length, other.moved);
+check('and turned back, the list is as it was', !other.left.length, other.left);
+
+// his own yields, for each crop in each place and for every variety grown
+const typed = clone(core);
+typed.assumptions = { v: 1, crops: {}, varieties: {} };
+planted.forEach((id, i) => {
+  typed.assumptions.crops[id] = { field: { yield: 1.25 + i / 7 }, heated: { yield: 2.333, rows: 2 }, tunnel: { yield: 3 }, tower: { yield: 0.7 } };
+});
+for (const p of core.plantings) {
+  if (planted.includes(p.cropId) && p.varietyId && p.varietyId.length % 2) typed.assumptions.varieties[p.varietyId] = { field: { yield: 1.9 }, heated: { yield: 4.125 } };
+}
+const his = sweep(typed, 'weekly', 'spread');
+check('with yields typed for crops and varieties, the season holds in each place', !his.moved.length, his.moved);
+const near = (a, b) => JSON.stringify(a, (k, v) => (typeof v === 'number' ? +v.toFixed(5) : v)) === JSON.stringify(b, (k, v) => (typeof v === 'number' ? +v.toFixed(5) : v));
+{
+  const f = farm(clone(typed));
+  for (const id of planted) f.press(id, 'weekly');
+  for (const id of planted) f.press(id, 'spread');
+  check('and turned back they read as he typed them', near(sorted(f.state.plan.assumptions), sorted(typed.assumptions)), null);
+}
+
+// the example on the issue: 5 lb a plant, picked for as long as each place is
+{
+  const id = toSeasonEnd.find(x => eng0.harvestFor(x).cells.heated.used && core.plantings.some(p => p.cropId === x && p.yield == null && eng0.envOf(eng0.bedOf(p.bedId)) === 'heated') && core.plantings.some(p => p.cropId === x && p.yield == null && eng0.envOf(eng0.bedOf(p.bedId)) === 'field'));
+  const f = farm(clone(bare));
+  const before = f.state.engine.harvestFor(id);
+  const whole = season(f.state.engine);
+  f.press(id, 'weekly');
+  check('and no other crop moves', !apart(whole, season(f.state.engine)).length, apart(whole, season(f.state.engine)));
+  const after = f.state.engine.harvestFor(id);
+  const longest = Math.max(...core.plantings.filter(p => p.cropId === id).map(p => eng0.calc(p).harvestDays));
+  check('a crop picked longer in the heated house than in the field gets a smaller weekly yield there', !!id && after.cells.heated.value < after.cells.field.value && after.cells.field.value < before.cells.field.value * 7 / before.nominal && after.cells.heated.value >= before.cells.heated.value * 7 / longest - 1e-6, [id, before.cells, after.cells]);
+}
+// a place, and a crop, with nothing planted: the stated harvest days are all there is
+{
+  const f = farm(clone(bare));
+  const id = toSeasonEnd[0];
+  f.take([{ kind: 'assume', after: { v: 1, crops: { [id]: { field: { yield: 6 } } }, varieties: {} } }]);
+  f.state.plan = { ...f.state.plan, plantings: f.state.plan.plantings.filter(p => p.cropId !== id) };
+  f.state.engine = E.create(f.state.plan, Lib);
+  const days = f.state.engine.harvestFor(id).nominal;
+  f.press(id, 'weekly');
+  check('a crop in no planting is turned by its stated harvest days', Math.abs(f.state.plan.assumptions.crops[id].field.yield - 6 * 7 / days) < 1e-6, f.state.plan.assumptions);
+  f.press(id, 'spread');
+  check('and back to the figure typed', f.state.plan.assumptions.crops[id].field.yield === 6, f.state.plan.assumptions);
+}
+// a planting that carries a yield of its own follows neither
+{
+  const id = toSeasonEnd.find(x => core.plantings.filter(p => p.cropId === x).every(p => p.yield != null && p.yield !== ''));
+  const f = farm(clone(bare));
+  const was = JSON.stringify(season(f.state.engine));
+  if (id) f.press(id, 'weekly');
+  check('a crop whose plantings all carry their own yields is left alone', !!id && JSON.stringify(season(f.state.engine)) === was && !Object.keys(f.state.plan.assumptions.crops).length, id);
+}
+// another product of the crop, with a yield and a picking of its own
+(async () => {
+  const id = toSeasonEnd.find(x => core.plantings.some(p => p.cropId === x && (p.yield == null || p.yield === '') && eng0.calc(p).harvestDays > eng0.harvestFor(x).nominal));
+  const unit = eng0.harvestFor(id).unit.value;
+  const f = farm({ ...clone(bare), assumptions: { v: 1, crops: {}, varieties: {}, sell: { [id]: { things: { 't-1': { id: 't-1', n: 1, name: 'Seconds', from: 'bed', unit, price: 2, share: 25, yield: 4 } } } } } });
+  const was = season(f.state.engine);
+  await f.app.setThing(id, 't-1', { pattern: 'weekly' }, 'turned');
+  const week = f.state.engine.thingsOf(id)[0].yield;
+  check('another product of the crop gives in all what it gave', was && week < 4 && Math.abs(Object.entries(season(f.state.engine)).filter(([k]) => k.includes('|t-1|')).reduce((n, [, v]) => n + v, 0) / Object.entries(was).filter(([k]) => k.includes('|t-1|')).reduce((n, [, v]) => n + v, 0) - 1) < 1e-6, [was, week]);
+  await f.app.setThing(id, 't-1', { pattern: 'spread' }, 'turned back');
+  check('and back to the yield typed', f.state.engine.thingsOf(id)[0].yield === 4, f.state.engine.thingsOf(id)[0]);
+  console.log(results.join('\n'));
+  console.log(JSON.stringify({ passed: results.length - failed.length, of: results.length, failed }));
+})();
