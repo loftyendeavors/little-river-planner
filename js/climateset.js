@@ -11,7 +11,7 @@
  *   POST /houses/propose { house, changes, reason }   -> { ok, say, confirm, change: { id } } or { ok: false, error }
  *        shut: true closes the house up for wind (the service keeps what each thing was on), open: true puts it back;
  *        a timed run is one change: what the service writes out covers the switching off after it, and it sends both
- *   POST /houses/approve { id, confirm }              -> { ok, note, holding, change: { status } }; Hold is id "hold", allowing changes again "clear", Autopilot off "pilot"
+ *   POST /houses/approve { id, confirm }              -> { ok, note, holding, part: some of it went and the rest did not, change: { status } }; Hold is id "hold", allowing changes again "clear", Autopilot off "pilot"
  * Until /houses/status says { changes: true } nothing here can be pressed and none is asked. What a house is set to comes with its reading
  * before that (js/climateview.js), and is then only to look at: look(h).
  *
@@ -249,7 +249,9 @@
       mine.sentAt = Date.now();
       if (said.ok === true && status === 'done') mine.said = { bad: false, text: said.holding ? note : 'Done. ' + note };
       else if (said.ok === true && status === 'sent') mine.said = { bad: false, text: 'Sent, not yet confirmed. ' + note };
-      else if (said.unknown || ['sending', 'unknown', 'unconfirmed'].includes(status)) mine.said = { bad: true, text: `Not confirmed. ${note} Look at the controller in HeadGrower before trying again.` };
+      else if (said.part === true) mine.said = { bad: true, text: `Partly sent. ${note}` };
+      /* `Not sent` is said only where the service says so: an answer that is not one of its own is not knowing */
+      else if (said.unknown || said.ok !== false || ['sending', 'unknown', 'unconfirmed'].includes(status)) mine.said = { bad: true, text: `Not confirmed. ${note} Look at the controller in HeadGrower before trying again.` };
       else mine.said = { bad: true, text: 'Not sent. ' + (note || 'The greenhouse service refused it.') };
       const as = mine.as;
       mine.undo = status === 'done' && !runs && !mine.once && !as && !('pilot' in back) ? back : null;
@@ -292,7 +294,7 @@
       draw(h);
       const said = await answer('/houses/approve', { id, confirm });
       mine.busy = '';
-      mine.said = said.ok === true ? { bad: false, text: String(said.note || '') } : { bad: true, text: 'Not changed. ' + String(said.error || '') };
+      mine.said = said.ok === true ? { bad: false, text: String(said.note || '') } : { bad: true, text: (said.unknown ? 'Not confirmed. ' : 'Not changed. ') + String(said.error || '') };
       draw(h);
       view.reload();
     }

@@ -17,7 +17,7 @@ backup = sys.argv[3] if len(sys.argv) > 3 else None
 shots.mkdir(parents=True, exist_ok=True)
 NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
 passed, failed, errors = [], [], []
-service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}, "set": False, "prog1": {}, "thin": False}
+service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}, "set": False, "prog1": {}, "thin": False, "sends": None}
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
 
@@ -75,6 +75,8 @@ def reply(route, path, query=""):
         if path == "/houses/propose" and sent["changes"][0]["key"] == "prog1" and sent["changes"][0]["value"].get("nitsp", 99) < 45:
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": False, "error": "Freeze guard, as the service words it."}))
         body = {"ok": True, "say": "Night 45 to 47, as the service words it.", "confirm": "a prog1=nitsp:47", "change": {"id": "c1", "status": "proposed"}} if path == "/houses/propose" else {"ok": True, "note": "Read back.", "change": {"id": "c1", "status": "done"}}
+        if path == "/houses/approve" and service["sends"] is not None:
+            body = service["sends"]
         return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     if service["mode"] == "down":
         return route.abort()
@@ -384,6 +386,23 @@ with sync_playwright() as pw:
     service["held"].clear()
     page.wait_for_timeout(200)
     context.close()
+    # what is said of a send that did not simply go
+    told = []
+    for sends, words in (({"ok": False, "part": True, "note": "Sent h2; prog1 was refused.", "change": {"status": "refused"}}, "Partly sent. Sent h2"), ({}, "Not confirmed."), ({"ok": False, "note": "Hold is on.", "change": {"status": "refused"}}, "Not sent. Hold is on."), ({"ok": False, "note": "No answer.", "change": {"status": "unknown"}}, "Not confirmed. No answer.")):
+        service["sends"] = sends
+        context, page = opened()
+        show(page, "51°")
+        page.evaluate("() => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes('House A')).click()")
+        until(page, "() => [...document.querySelectorAll('.cl-set .cl-stepper button')].some(b => !b.disabled)")
+        page.evaluate(PRESS, "One degree higher by day")
+        page.evaluate(PRESS, "Review change")
+        wait(page, "as the service words it")
+        page.clock.run_for(2000)
+        page.evaluate(PRESS, "Send to House A")
+        told.append(bool(wait(page, words)))
+        context.close()
+    service["sends"] = None
+    check("a send that went in part, or that nobody can speak for, is never called not sent", told == [True] * 4, told)
     # what the service does not give has no line, and nothing that it does not take can be pressed
     service["thin"] = True
     was_errors = len(errors)

@@ -269,9 +269,12 @@
     const auto = h => () => { if (SET.changed(h).length) SET.check(h); };
 
     // ── closed up for wind ──
+    /** What closing a house up would send: only what the service takes. What it does not is said (caution), never left out without a word. */
+    const shutting = h => Object.fromEntries(Object.entries(HC.closeUp(now(h))).filter(([key]) => SET.sendable(h, key)));
+    const drying = h => 'dry' in HC.closeUp(now(h)) && !SET.sendable(h, 'dry');
     /** One key: close the house up; once it is, open it again. Says so when there is nothing to close. */
     function closer(h) {
-      const set = now(h), fields = HC.closeUp(set), shut = SET.settings(h).shut, wind = view.wind(), b = el('button', 'cl-shut');
+      const set = now(h), fields = shutting(h), shut = SET.settings(h).shut, wind = view.wind(), b = el('button', 'cl-shut');
       b.type = 'button';
       b.dataset.hook = 'climate-shut';
       const say = (a, c) => b.append(ico(shut ? 'vent' : 'closeup', 24), el('b', null, a), el('small', null, c));
@@ -288,7 +291,7 @@
       } else {
         say('Close up the house', wind && wind.gust >= 35 ? `Gusts to ${wind.gust} mph ahead` : 'Vents, louvers and fans');
         b.classList.toggle('windy', !!wind && wind.gust >= 35);
-        b.addEventListener('click', () => SET.whole(h, HC.closeUp(now(view.houseOf(h.id))), 'shut'));
+        b.addEventListener('click', () => SET.whole(h, shutting(view.houseOf(h.id)), 'shut'));
       }
       b.disabled = SET.still(h);
       return b;
@@ -296,7 +299,7 @@
     /** What to know before it is sent: a closed house has no cooling, and a wind may still be on its way. */
     function caution(h) {
       const as = SET.state(h.id).as, wind = view.wind(), set = now(h);
-      if (as === 'shut') return `Nothing cools the house while it is closed. The hot alarm tells you at ${set.alarm1h}°F.`;
+      if (as === 'shut') return `Nothing cools the house while it is closed. The hot alarm tells you at ${set.alarm1h}°F.${drying(h) ? ' Its drying cycle is still on and can open it again: switch that off in HeadGrower.' : ''}`;
       const moved = SET.changed(h).includes('steer') && steerOf(h), old = steerOf(h, set);
       if (moved && old.at && (moved.lean !== old.lean || moved.speed !== old.speed) && Date.now() - Date.parse(old.at) < 6.5 * 864e5) return `You steered this house on ${new Date(old.at).toLocaleDateString([], { weekday: 'long' })}. Two moves in a week make it hard to tell which one worked.`;
       if (as === 'open' && wind && wind.gust >= 35) return `Gusts to ${wind.gust} mph are still forecast${wind.calm ? `, easing about ${new Date(wind.calm).toLocaleDateString([], { weekday: 'long' })} ${hourText(new Date(wind.calm))}` : ''}.`;
@@ -304,13 +307,13 @@
     }
     /** After one house is closed up, the next one that is still open. */
     function alsoShut(h) {
-      const next = view.houses().find(q => q.id !== h.id && SET.settings(q) && !SET.still(q) && Object.keys(HC.closeUp(now(q))).length);
+      const next = view.houses().find(q => q.id !== h.id && SET.settings(q) && !SET.still(q) && Object.keys(shutting(q)).length);
       return next && button(`Close up ${viewName(next)} too`, 'main', () => {
         SET.state(h.id).said = null;
         SET.state(h.id).shut = false;
         if (view.opened()) view.open(next.id, 'controls');
         else view.focus(next.id);
-        SET.whole(view.houseOf(next.id), HC.closeUp(now(next)), 'shut');
+        SET.whole(view.houseOf(next.id), shutting(next), 'shut');
       });
     }
 
