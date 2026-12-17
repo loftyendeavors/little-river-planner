@@ -1032,14 +1032,15 @@
       ...labReportStatus(r, plan, opts),
     }));
     const latest = matching[0] || null;
-    const markedBaselines = matching.filter(x => x.baseline);
-    const baseline = matching.find(x => x.preSeason && !x.overdue)
-      || matching.find(x => x.preSeason)
+    const markedBaselines = matching.filter(x => x.baseline && Boolean(validLabDate(x.date)));
+    const baseline = markedBaselines.find(x => x.preSeason && !x.overdue)
       || markedBaselines.find(x => !x.overdue)
+      || markedBaselines.find(x => x.preSeason)
       || markedBaselines[0]
+      || matching.find(x => x.preSeason)
       || null;
     const inSeason = matching.find(x => !x.preSeason && Boolean(validLabDate(x.date))) || null;
-    const latestBaseline = markedBaselines.find(x => Boolean(validLabDate(x.date))) || null;
+    const latestBaseline = markedBaselines[0] || null;
     const dueOn = latestBaseline ? latestBaseline.dueOn : null;
     const checkDue = Boolean(latestBaseline && latestBaseline.overdue);
     const status = latest ? (checkDue && latest.id === latestBaseline.id ? 'Check due' : latest.status) : null;

@@ -269,9 +269,9 @@
 
   function reading(raw) {
     if (!isObj(raw)) {
-      throw Error('Each lab reading needs an analyte and a value.');
+      throw Error('Each lab reading needs what was tested and a value.');
     }
-    const analyte = reqText(raw.analyte, 'an analyte');
+    const analyte = reqText(raw.analyte, 'what was tested');
     let value;
     if (typeof raw.value === 'number') {
       if (!Number.isFinite(raw.value)) {

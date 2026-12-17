@@ -1,7 +1,7 @@
 /* Shared Water dashboards, garden equipment, refill cards and fertilizer stock. */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed, D = root.LRFDosatrons, V = root.LRFDosatronView;
+  const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed, D = root.LRFDosatrons, V = root.LRFDosatronView, LT = root.LRFLabTests;
   const { h, s, num } = UI;
   let lastWateredGarden='', lens = 'Dosatrons', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
@@ -972,52 +972,6 @@
       run && !group.workConflict && r.status!=='Skipped'?button('Attach Hunter meter reading',()=>attachMeter(group),'wf-hunter-meter'):null,
       line(group.reports.length>1 || group.overlap?button('Review reports',()=>reconcile(group,kind),'wf-review'):null,button('Take back entry',()=>sheet('Take back '+r.label+'?',[note('Remove this physical job from totals. Its reports stay in the plan.')],'Take back',()=>takeBack(group)),'wf-take-back')));
   }
-  function labKey(row) {
-    return JSON.stringify([row.kind,row.date,row.source,row.method,row.analyte,row.value,row.unit,[...(row.beds || [])].sort()]);
-  }
-  function labForm(id, drafts = [], previous = {}, excluded = new Set()) {
-    const kind=field('Sample type',previous.kind || 'Soil',null,['Soil','Soil extract','Tissue','Water'].map(x=>[x,x]));
-    const sampled=field('Sample date',previous.date || local().slice(0,10),'date'), lab=field('Lab and report ID',previous.source);
-    const method=field('Extraction method or tissue stage',previous.method), analyte=field('Analyte','');
-    const reading=field('Reported value',''), unit=field('Original units','');
-    const paste=h('textarea.field',{rows:4,'aria-label':'Readings from spreadsheet',placeholder:'Analyte   Value   Unit'});
-    const beds=App.state.plan.beds.filter(b=>b.gardenId===id && b.active!==false).map(b=>[b,h('input',{type:'checkbox',checked:previous.beds?.includes(b.id)})]);
-    sheet('Enter lab reading · '+gardenName(id),[line(kind.el,sampled.el),lab.el,method.el,line(analyte.el,reading.el,unit.el),
-      h('details.wf-section',h('summary','Paste readings from a spreadsheet'),note('Paste three tab-separated columns in this order: analyte, value, unit. Omit the heading.'),paste),
-      h('details.wf-section',{open:true},h('summary','Sampled beds'),beds.map(([b,c])=>h('label.wf-choice',c,String(b.bed||b.id)))),
-      drafts.length?button('Back to report',()=>reviewLab(id,drafts,excluded),'wf-lab-back'):null], 'Review reading',()=>{
-      if(!sampled.get() || sampled.get()>local().slice(0,10)) throw Error('Enter the actual sample date.');
-      const meta={gardenId:id,kind:kind.get(),date:sampled.get(),source:W.name(lab.get(),'the lab and report ID'),method:W.name(method.get(),'the method or crop stage'),beds:beds.filter(([,c])=>c.checked).map(([b])=>b.id)};
-      const input=paste.value.trim()?paste.value.trim().split(/\r?\n/).map(line=>line.split('\t')):[];
-      if(analyte.get() || reading.get() || unit.get() || !input.length) input.unshift([analyte.get(),reading.get(),unit.get()]);
-      const seen=new Set([...drafts,...rows('labs',id)].map(labKey));
-      const records=input.map(cols=>{
-        if(cols.length!==3) throw Error('Each pasted row needs three columns.');
-        const record={...meta,id:App.uid(),analyte:W.name(cols[0],'the analyte'),value:W.name(cols[1],'the original reading'),unit:W.name(cols[2],'the original units')};
-        const key=labKey(record);
-        if(seen.has(key)) throw Error('This reading is already in the report or garden history.');
-        seen.add(key);
-        return record;
-      });
-      reviewLab(id,[...drafts,...records],excluded);
-    });
-  }
-  function reviewLab(id,drafts,excluded=new Set()) {
-    const picks=drafts.map(row=>[row,h('input',{type:'checkbox',checked:!excluded.has(row.id),'aria-label':'Include '+row.analyte})]);
-    const omissions=()=>new Set(picks.filter(([,c])=>!c.checked).map(([r])=>r.id));
-    const table=h('div.wf-table-scroll',h('table.wf-grid-table',h('thead',h('tr',['Include','Analyte','As reported','Sample'].map(label=>h('th',{scope:'col'},label)))),
-      h('tbody',picks.map(([r,c])=>h('tr',h('td',c),h('th',{scope:'row'},r.analyte),h('td',r.value+' '+r.unit),
-        h('td',r.kind+' · '+r.date,note(r.source+' · '+r.method),note(r.beds.length?'Beds '+bedNames(r.beds):'Sampled beds unspecified')))))));
-    sheet('Review lab report · '+gardenName(id),[table,line(button('Add reading',()=>labForm(id,drafts,drafts.at(-1),omissions()),'wf-lab-another'),
-      button('Skip this report',close,'wf-lab-skip'))], 'Import selected readings',()=>{
-      const chosen=picks.filter(([,c])=>c.checked).map(([r])=>r);
-      if(!chosen.length) throw Error('Select at least one reading.');
-      const existing=new Set(rows('labs',id).map(labKey));
-      if(chosen.some(r=>existing.has(labKey(r)))) throw Error('A selected reading is already in this garden. Uncheck it before importing.');
-      let next=book(); for(const r of chosen) next=W.put(next,'labs',r);
-      return save(next,'Lab readings imported');
-    },'wf-wide');
-  }
   // ── H0: drip tape, regulators and injectors; a garden's tape; flow from the plantings in the ground ──
   const KINDS = [['tapes','Drip tape','tape'],['regulators','Pressure regulators','regulator'],['injectors','Injectors','injector']];
   const dayOfStamp = stamp => root.LRFEngine.s2d(local(new Date(stamp)).slice(0,10));
@@ -1348,7 +1302,7 @@
   }
   function gardenCard(id) {
     const g=gardens().find(v=>v.id===id); if(!g) return;
-    const b=book(), zones=rows('zones',id), mixes=W.groups(b,'refill').filter(x=>x.chosen.gardenId===id).reverse(), runs=runGroups(b).filter(x=>x.chosen.gardenId===id).reverse(), labs=rows('labs',id);
+    const b=book(), zones=rows('zones',id), mixes=W.groups(b,'refill').filter(x=>x.chosen.gardenId===id).reverse(), runs=runGroups(b).filter(x=>x.chosen.gardenId===id).reverse(), labs=LT.forGarden(b, id);
     const measured=g.measuredSize, legacy=g.liquidFeedProfile;
     const details=(title,body,open=false)=>h('details.wf-section',{open},h('summary',title),body);
     const f=seasonFigures(id);
@@ -1362,7 +1316,7 @@
         runs.length?details('Irrigation history · '+runs.length,runs.map(x=>history(x,'run'))):null]),
       details('Season plan · '+f.year,[bedLedger(id),line(button('View full season',()=>fullSeason(id),'wf-full-season'),button('Season targets',()=>seasonSheet(id),'wf-targets'),button('Record field application',()=>spreadForm(id),'wf-spread')),
         W.groups(b,'spread').filter(x=>x.chosen.gardenId===id).reverse().map(x=>history(x,'spread')),mixes.map(x=>history(x,'refill'))]),
-      details('Soil and tissue tests · '+labs.length,[labHistory(id),button('Review lab result',()=>labForm(id),'wf-lab')]),
+      details('Lab tests · ' + labs.length, [labHistory(id), h('button.btn.small', { type: 'button', dataset: { hook: 'wf-lab' }, onclick: () => labTestSheet(null, id) }, 'Add lab test')]),
       details('Setup · '+countOf(zones.length,'zone'),[
         legacy?.enabled ? note('Saved feed profile · '+legacy.productName+' · '+num(legacy.ppmN)+' ppm N') : null,
         line(h('b','Floor'),measured?.widthFt && measured?.lengthFt?num(measured.widthFt)+' × '+num(measured.lengthFt)+' ft':'Not set · rates use the bed tops',
@@ -1481,7 +1435,7 @@
     sheet('Set up '+g.name,[button('Dosatrons',()=>openDosatrons('setup'),'wf-dosatron-setup'),
       button('Add irrigation zone',()=>zoneForm(g.id),'wf-add-zone'),
       button('Set season targets',()=>seasonSheet(g.id),'wf-targets'),
-      button('Review lab result',()=>labForm(g.id),'wf-lab')],'Done',null,'wf-work-sheet');
+      h('button.btn.small', { type: 'button', dataset: { hook: 'wf-lab' }, onclick: () => labTestSheet(null, g.id) }, 'Add lab test')],'Done',null,'wf-work-sheet');
   }
   function setupRows(list,isWater) {
     if(!list.length) return null;
@@ -1543,24 +1497,69 @@
       weeks.some(w=>!w.known)?note('Hatched marker · amount unconfirmed'):null,
       entries.length?h('details.wf-more',h('summary','Weekly amounts'),weeks.filter(w=>w.count).map(w=>note('Week of '+UI.day(w.date)+' · '+(w.known?num(w.lb,2)+' lb N':'Unconfirmed')))):note('No fertilizer recorded this season.'));
   }
-  function labHistory(id) {
-    const readings=rows('labs',id).sort((a,b)=>b.date.localeCompare(a.date));
-    if(!readings.length) return note('No lab results recorded.');
-    const comparable=new Map();
-    for(const r of readings) {
-      const key=JSON.stringify([r.kind,r.analyte,r.method,r.unit,[...(r.beds||[])].sort()]);
-      if(!comparable.has(key)) comparable.set(key,[]);
-      comparable.get(key).push(r);
+  function labHistory(id, customTests = null) {
+    const tests = customTests || (id ? LT.forGarden(book(), id) : LT.all(book()));
+    if (!tests.length) {
+      return note('No lab tests recorded.');
     }
-    const detail=r=>note(r.date+' · '+r.source+' · '+r.method+' · '+(r.beds?.length?'Beds '+bedNames(r.beds):'Sampled beds unspecified'));
-    return h('div.wf-table-scroll',h('table.wf-grid-table',h('caption','Latest comparable readings'),
-      h('thead',h('tr',['Analyte','As reported','Sample and history'].map(label=>h('th',{scope:'col'},label)))),
-      h('tbody',[...comparable.values()].map(([r,...older])=>h('tr',h('th',{scope:'row'},r.analyte,note(r.kind)),
-        h('td',h('b',r.value+' '+r.unit)),h('td',detail(r),older.length?h('details.wf-more',h('summary','Earlier readings ('+older.length+')'),
-          older.map(v=>h('div',h('b',v.value+' '+v.unit),detail(v)))):null))))));
+    const testTable = h('div.wf-table-scroll', { dataset: { hook: 'wf-lab-history' } }, h('table.wf-grid-table',
+      h('caption', 'Recorded lab tests'),
+      h('thead', h('tr', ['Sample', 'Kind', 'Date', 'Readings', ''].map(label => h('th', { scope: 'col' }, label)))),
+      h('tbody', tests.map(t => {
+        const title = testTitle(t);
+        const meta = testMeta(t, !id);
+        const due = LT.dueOn(t);
+        const dueText = due ? 'House baseline · due again ' + plainFullDate(due) : '';
+        const disagree = labDisagreeNote(t);
+        return h('tr', { dataset: { hook: 'wf-lab-test-row', testId: t.id } },
+          h('th', { scope: 'row' },
+            title,
+            meta ? note(meta) : null,
+            dueText ? note(dueText) : null,
+            t.note ? note(t.note) : null,
+            disagree),
+          h('td', LT.KINDS[t.kind] || t.kind),
+          h('td', plainFullDate(t.date)),
+          h('td', formatLabFigures(t)),
+          h('td', h('button.btn.small', {
+            type: 'button',
+            'aria-label': 'Edit ' + title,
+            dataset: { hook: 'wf-lab-test-edit', testId: t.id },
+            onclick: () => labTestSheet(t),
+          }, 'Edit')));
+      }))));
+    const seriesList = LT.series(tests);
+    const pointDetail = pt => {
+      const source = [pt.lab, pt.reportId ? '#' + pt.reportId : ''].filter(Boolean).join(' ');
+      const scope = pt.gardenId
+        ? (pt.bedIds?.length ? 'Beds ' + bedNames(pt.bedIds) : (!id ? gardenName(pt.gardenId) : 'Whole house'))
+        : 'Whole farm';
+      const bits = [plainFullDate(pt.date), source, pt.sampleName, scope].filter(Boolean);
+      return note(bits.join(' · '));
+    };
+    const comparableSection = seriesList.length ? h('details.wf-section', { open: true, dataset: { hook: 'wf-lab-series' } },
+      h('summary', 'Comparable readings · ' + seriesList.length),
+      h('div.wf-table-scroll', h('table.wf-grid-table',
+        h('caption', 'Readings grouped by sample kind, unit and method'),
+        h('thead', h('tr', ['What was tested', 'As reported', 'Sample and history'].map(label => h('th', { scope: 'col' }, label)))),
+        h('tbody', seriesList.map(seriesRow => {
+          const latest = seriesRow.points.at(-1);
+          const older = seriesRow.points.slice(0, -1).reverse();
+          const kindMethod = [LT.KINDS[seriesRow.kind] || seriesRow.kind, seriesRow.method || 'Method not noted'].join(' · ');
+          const latestVal = [latest.value, latest.unit].filter(Boolean).join(' ');
+          return h('tr', { dataset: { hook: 'wf-lab-series-row' } },
+            h('th', { scope: 'row' }, seriesRow.analyte, note(kindMethod)),
+            h('td', h('b', latestVal)),
+            h('td', pointDetail(latest), older.length ? h('details.wf-more',
+              h('summary', 'Earlier readings (' + older.length + ')'),
+              older.map(v => h('div', h('b', [v.value, v.unit].filter(Boolean).join(' ')), pointDetail(v)))) : null));
+        }))))) : null;
+    return h('div.wf-stack', testTable, comparableSection);
   }
   function gardenTests(g) {
-    return board(g.name, 'Soil and tissue tests',labHistory(g.id),button('Review lab result',()=>labForm(g.id),'wf-lab'));
+    const tests = LT.forGarden(book(), g.id);
+    return board(g.name, countOf(tests.length, 'lab test'), labHistory(g.id),
+      h('div.wf-line', h('button.btn.small', { type: 'button', dataset: { hook: 'wf-lab' }, onclick: () => labTestSheet(null, g.id) }, 'Add lab test')));
   }
   function seasonBoard(g) {
     const f=seasonFigures(g.id), area=f.target?.basis==='floor'?f.floor:f.areaBeds;
@@ -1819,24 +1818,81 @@
   }
 
 
+  const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function plainFullDate(iso) {
+    const clean = LT.validDate(iso);
+    if (!clean) {
+      return typeof iso === 'string' && iso.trim() ? iso.trim() : 'No date';
+    }
+    const y = Number(clean.slice(0, 4));
+    const m = Number(clean.slice(5, 7));
+    const d = Number(clean.slice(8, 10));
+    return FULL_MONTHS[m - 1] + ' ' + d + ', ' + y;
+  }
+  function formatReading(item) {
+    const analyte = String(item?.analyte || '').trim();
+    const val = String(item?.value == null ? '' : item.value).trim();
+    const unit = String(item?.unit || '').trim();
+    const method = String(item?.method || '').trim();
+    const amount = [val, unit].filter(Boolean).join(' ');
+    const base = /^ph$/i.test(analyte) && !unit ? 'pH ' + val : analyte + ' ' + amount;
+    return method ? base + ' (' + method + ')' : base;
+  }
   function formatLabFigures(r) {
+    if (Array.isArray(r?.readings) && r.readings.length) {
+      return r.readings.map(formatReading).join(' · ');
+    }
     const parts = [];
-    if (r.solubleSalts != null) {
+    if (r?.solubleSalts != null) {
       parts.push(num(r.solubleSalts, 2) + ' mmhos/cm salts');
     }
-    if (r.nitrate != null) {
+    if (r?.nitrate != null) {
       parts.push(num(r.nitrate, 0) + ' ppm nitrate-N');
     }
-    if (r.ammonium != null) {
+    if (r?.ammonium != null) {
       parts.push(num(r.ammonium, 0) + ' ppm ammonium-N');
     }
-    if (r.ph != null) {
+    if (r?.ph != null) {
       parts.push('pH ' + num(r.ph, 2));
     }
-    if (r.organicMatter != null) {
+    if (r?.organicMatter != null) {
       parts.push(num(r.organicMatter, 1) + '% OM');
     }
-    return parts.join(' · ') || 'No figures entered';
+    return parts.join(' · ') || 'No readings entered';
+  }
+  function testTitle(t) {
+    if (typeof t?.sampleName === 'string' && t.sampleName.trim()) {
+      return t.sampleName.trim();
+    }
+    const kindWord = LT.KINDS[t?.kind] || t?.kind || 'Lab';
+    const source = [t?.lab, t?.reportId ? '#' + t.reportId : ''].filter(Boolean).join(' ');
+    if (source) {
+      return kindWord + ' · ' + source;
+    }
+    if (t?.gardenId) {
+      return gardenName(t.gardenId) + ' · ' + kindWord;
+    }
+    return kindWord + ' test';
+  }
+  function testMeta(t, includeGarden = false) {
+    const source = [t?.lab, t?.reportId ? '#' + t.reportId : ''].filter(Boolean).join(' ');
+    let scope = 'Whole farm';
+    if (t?.gardenId) {
+      const area = t.bedIds?.length ? 'Beds ' + bedNames(t.bedIds) : 'Whole house';
+      scope = includeGarden ? gardenName(t.gardenId) + ' · ' + area : area;
+    }
+    return [source, scope].filter(Boolean).join(' · ');
+  }
+  function labDisagreeNote(t) {
+    if (!Array.isArray(t?.disagrees) || !t.disagrees.length) {
+      return null;
+    }
+    const list = t.disagrees.map(d => {
+      const unitPart = d.unit ? ' ' + d.unit : '';
+      return d.analyte + ' (' + d.here + ' vs ' + d.there + unitPart + ')';
+    }).join('; ');
+    return h('p.wf-note.wf-lab-disagree', { dataset: { hook: 'wf-lab-disagree' } },
+      'Two old records disagree on ' + list + '. Open and save the figure that stands.');
   }
   function houseBaselineLine(g) {
     const b = book();
@@ -1844,40 +1900,84 @@
     if (!summary.reports.length) {
       return null;
     }
-    const latestDate = typeof summary.latest.date === 'string' && summary.latest.date ? summary.latest.date : 'No date';
-    const baseDate = summary.baseline && typeof summary.baseline.date === 'string' && summary.baseline.date ? summary.baseline.date : 'No date';
+    const latestDate = plainFullDate(summary.latest.date);
+    const baseDate = summary.baseline ? plainFullDate(summary.baseline.date) : 'No date';
     const baseText = summary.baseline && summary.latest && summary.latest.id !== summary.baseline.id
       ? 'Latest (' + latestDate + '): ' + formatLabFigures(summary.latest) + ' · Baseline (' + baseDate + '): ' + formatLabFigures(summary.baseline)
       : summary.baseline
         ? 'Baseline (' + baseDate + '): ' + formatLabFigures(summary.baseline)
         : 'Latest (' + latestDate + '): ' + formatLabFigures(summary.latest);
     const statusText = summary.checkDue ? 'Check due' : (summary.status || 'Recorded');
+    const duePart = summary.dueOn ? ' · due again ' + plainFullDate(summary.dueOn) : '';
     return h('div.wf-line', { dataset: { hook: 'wf-house-baseline', gardenId: g.id } },
       h('strong', statusText),
-      h('span.wf-note', baseText + (summary.dueOn ? ' · Renew by ' + summary.dueOn : '')),
+      h('span.wf-note', baseText + duePart),
       h('button.btn.small', {
         type: 'button',
         dataset: { hook: 'wf-open-soil-tests' },
         onclick: () => {
-          fertilityView = 'Soil tests';
+          fertilityView = 'Lab tests';
           selectGarden(g.id);
         },
-      }, 'Soil tests'));
+      }, 'Lab tests'));
   }
-  function labReportSheet(old = null, defaultGardenId = '') {
+  const LAB_ANALYTE_HINTS = ['pH', 'Soluble salts', 'Nitrate-N', 'Ammonium-N', 'Organic matter', 'Potassium', 'Phosphorus', 'Calcium', 'Magnesium', 'Boron', 'Iron', 'Sodium', 'Chloride', 'Bicarbonate', 'Alkalinity'];
+  const LAB_UNIT_HINTS = ['mmhos/cm', 'mS/cm', 'dS/m', 'ppm', '%', 'meq/L', 'mg/L', 'lb/acre'];
+  const LAB_METHOD_HINTS = ['SME', '1:2', 'Modified Morgan', 'Mehlich 3', 'Bray P1', 'Olsen', 'New leaf', 'Old leaf', 'Petiole'];
+  function labTestSheet(old = null, defaultGardenId = '') {
     const b = book();
     const plan = App.state.plan;
     const today = local().slice(0, 10);
+    const initialKind = old ? (LT.kindKey(old.kind) || 'soil') : 'soil';
     const initialGarden = old && typeof old.gardenId === 'string' ? old.gardenId : defaultGardenId || '';
-    const sampleInput = h('input.field', { type: 'text', value: old && typeof old.sampleName === 'string' ? old.sampleName : '', 'aria-required': 'true', dataset: { hook: 'wf-lab-sample-name' } });
-    const labNumInput = h('input.field', { type: 'text', value: old && typeof old.labNumber === 'string' ? old.labNumber : '', dataset: { hook: 'wf-lab-number' } });
-    const dateInput = h('input.field', { type: 'date', value: old && typeof old.date === 'string' ? old.date : today, 'aria-required': 'true', dataset: { hook: 'wf-lab-date' } });
-    const gardenSelect = h('select.field', { 'aria-required': 'true', dataset: { hook: 'wf-lab-garden' } },
-      h('option', { value: '' }, 'Choose a house or area'),
-      opts(gardens()).map(([gid, gname]) => h('option', { value: gid, selected: gid === initialGarden }, gname)));
+    const kindRadios = Object.entries(LT.KINDS).map(([key, label]) => {
+      const radio = h('input', {
+        type: 'radio',
+        name: 'wf-lab-kind',
+        value: key,
+        checked: key === initialKind,
+        dataset: { hook: 'wf-lab-kind', kind: key },
+      });
+      return { key, radio, el: h('label.wf-choice', radio, label) };
+    });
+    const selectedKind = () => kindRadios.find(item => item.radio.checked)?.key || 'soil';
+    const dateInput = h('input.field', {
+      type: 'date',
+      value: old && typeof old.date === 'string' ? old.date : today,
+      'aria-required': 'true',
+      dataset: { hook: 'wf-lab-date' },
+    });
+    const labInput = h('input.field', {
+      type: 'text',
+      value: old && typeof old.lab === 'string' ? old.lab : '',
+      placeholder: 'UMass Soil Lab',
+      dataset: { hook: 'wf-lab-lab' },
+    });
+    const reportIdInput = h('input.field', {
+      type: 'text',
+      value: old && typeof old.reportId === 'string' ? old.reportId : '',
+      placeholder: 'L-408',
+      dataset: { hook: 'wf-lab-number' },
+    });
+    const sampleInput = h('input.field', {
+      type: 'text',
+      value: old && typeof old.sampleName === 'string' ? old.sampleName : '',
+      placeholder: 'House A spring',
+      dataset: { hook: 'wf-lab-sample-name' },
+    });
+    const activeGardens = gardens();
+    const gardenChoices = opts(activeGardens);
+    if (initialGarden && !activeGardens.some(g => g.id === initialGarden)) {
+      gardenChoices.push([initialGarden, gardenName(initialGarden)]);
+    }
+    const emptyGardenOpt = h('option', { value: '' }, initialKind === 'water' ? 'Whole farm (water source)' : 'Choose a house or area');
+    const gardenSelect = h('select.field', {
+      'aria-required': initialKind === 'water' ? null : 'true',
+      dataset: { hook: 'wf-lab-garden' },
+    }, emptyGardenOpt, gardenChoices.map(([gid, gname]) => h('option', { value: gid, selected: gid === initialGarden }, gname)));
     gardenSelect.value = initialGarden;
     const matchedHint = h('p.wf-note', { role: 'status', dataset: { hook: 'wf-lab-matched-area' }, hidden: true });
-    const bedsHost = h('div.wf-group');
+    const bedsHost = h('div.wf-stack');
     let bedBoxes = [];
     let areaTouched = false;
     let autoMatched = false;
@@ -1896,7 +1996,10 @@
         return { bed, box, el: h('label.wf-choice', box, label) };
       });
       if (!gid) {
-        bedsHost.replaceChildren(note('Choose a house or type a previously used sample name to match it automatically.'));
+        const msg = selectedKind() === 'water'
+          ? 'Whole farm water source (optional: choose a house or area if this sample is for one house).'
+          : 'Choose a house or type a previously used sample name to match it automatically.';
+        bedsHost.replaceChildren(note(msg));
       } else if (!bedBoxes.length) {
         bedsHost.replaceChildren(note('Whole house (no active beds in this area).'));
       } else {
@@ -1907,16 +2010,16 @@
     };
     renderBeds(old ? old.bedIds : []);
     const applyRememberedArea = () => {
-      if (old || areaTouched) {
+      if (old || areaTouched || selectedKind() === 'water') {
         return;
       }
-      const match = W.rememberedLabArea(b, sampleInput.value);
-      if (match && gardens().some(g => g.id === match.gardenId)) {
+      const match = LT.rememberedArea(b, sampleInput.value);
+      if (match && activeGardens.some(g => g.id === match.gardenId)) {
         gardenSelect.value = match.gardenId;
         gardenSelect.removeAttribute('aria-invalid');
         renderBeds(match.bedIds);
         const bedsNote = match.bedIds.length ? ' (beds ' + bedNames(match.bedIds) + ')' : '';
-        matchedHint.textContent = 'Matched to ' + gardenName(match.gardenId) + bedsNote + ' (remembered from earlier report).';
+        matchedHint.textContent = 'Matched to ' + gardenName(match.gardenId) + bedsNote + ' (remembered from earlier test).';
         matchedHint.hidden = false;
         autoMatched = true;
       } else if (autoMatched) {
@@ -1928,6 +2031,22 @@
         matchedHint.hidden = true;
       }
     };
+    const syncKind = () => {
+      const isWater = selectedKind() === 'water';
+      emptyGardenOpt.textContent = isWater ? 'Whole farm (water source)' : 'Choose a house or area';
+      if (isWater) {
+        gardenSelect.removeAttribute('aria-required');
+        gardenSelect.removeAttribute('aria-invalid');
+      } else {
+        gardenSelect.setAttribute('aria-required', 'true');
+      }
+      if (!gardenSelect.value) {
+        renderBeds([]);
+      }
+    };
+    for (const item of kindRadios) {
+      item.radio.onchange = syncKind;
+    }
     sampleInput.addEventListener('input', () => {
       sampleInput.removeAttribute('aria-invalid');
       applyRememberedArea();
@@ -1941,93 +2060,262 @@
       matchedHint.hidden = true;
       renderBeds([]);
     };
-    const numField = (hook, val, ph) => {
-      const el = h('input.field', { type: 'text', inputMode: 'decimal', value: val != null ? String(val) : '', placeholder: ph, dataset: { hook } });
-      el.addEventListener('input', () => el.removeAttribute('aria-invalid'));
-      return el;
+    const baseBox = h('input', { type: 'checkbox', checked: Boolean(old?.baseline), dataset: { hook: 'wf-lab-baseline' } });
+    const noteInput = h('input.field', {
+      type: 'text',
+      value: old && typeof old.note === 'string' ? old.note : '',
+      dataset: { hook: 'wf-lab-note' },
+    });
+    const analytesList = h('datalist', { id: 'wfLabAnalytes' }, LAB_ANALYTE_HINTS.map(v => h('option', { value: v })));
+    const unitsList = h('datalist', { id: 'wfLabUnits' }, LAB_UNIT_HINTS.map(v => h('option', { value: v })));
+    const methodsList = h('datalist', { id: 'wfLabMethods' }, LAB_METHOD_HINTS.map(v => h('option', { value: v })));
+    const readingsHost = h('div.wf-lab-readings', { dataset: { hook: 'wf-lab-readings' } });
+    const readingRows = [];
+    const clearRowInvalid = row => {
+      row.analyteInput.removeAttribute('aria-invalid');
+      row.valueInput.removeAttribute('aria-invalid');
+      row.unitInput.removeAttribute('aria-invalid');
+      row.methodInput.removeAttribute('aria-invalid');
     };
-    const saltsInput = numField('wf-lab-salts', old?.solubleSalts, '2.0 to 4.0');
-    const nitrateInput = numField('wf-lab-nitrate', old?.nitrate, '100 to 200');
-    const ammoniumInput = numField('wf-lab-ammonium', old?.ammonium, '0+');
-    const phInput = numField('wf-lab-ph', old?.ph, '5.5 to 7.0');
-    const omInput = numField('wf-lab-om', old?.organicMatter, '0 to 100');
+    const rowEmpty = row => {
+      return !row.analyteInput.value.trim()
+        && !row.valueInput.value.trim()
+        && !row.unitInput.value.trim()
+        && !row.methodInput.value.trim();
+    };
+    function addReadingRow(init = {}, focus = false) {
+      const analyteInput = h('input.field', {
+        type: 'text',
+        list: 'wfLabAnalytes',
+        value: init.analyte != null ? String(init.analyte) : '',
+        placeholder: 'pH, Soluble salts, Potassium',
+        dataset: { hook: 'wf-lab-analyte' },
+      });
+      const valueInput = h('input.field', {
+        type: 'text',
+        value: init.value != null ? String(init.value) : '',
+        placeholder: '7.2 or < 0.1',
+        dataset: { hook: 'wf-lab-value' },
+      });
+      const unitInput = h('input.field', {
+        type: 'text',
+        list: 'wfLabUnits',
+        value: init.unit != null ? String(init.unit) : '',
+        placeholder: 'mmhos/cm, ppm, %',
+        dataset: { hook: 'wf-lab-unit' },
+      });
+      const methodInput = h('input.field', {
+        type: 'text',
+        list: 'wfLabMethods',
+        value: init.method != null ? String(init.method) : '',
+        placeholder: 'SME, 1:2, New leaf',
+        dataset: { hook: 'wf-lab-method' },
+      });
+      const row = { analyteInput, valueInput, unitInput, methodInput, el: null };
+      for (const input of [analyteInput, valueInput, unitInput, methodInput]) {
+        input.addEventListener('input', () => clearRowInvalid(row));
+      }
+      const removeRowBtn = h('button.btn.small', {
+        type: 'button',
+        'aria-label': 'Remove reading',
+        dataset: { hook: 'wf-lab-row-remove' },
+        onclick: () => {
+          if (readingRows.length <= 1) {
+            analyteInput.value = '';
+            valueInput.value = '';
+            unitInput.value = '';
+            methodInput.value = '';
+            clearRowInvalid(row);
+            analyteInput.focus();
+            return;
+          }
+          const idx = readingRows.indexOf(row);
+          if (idx >= 0) {
+            readingRows.splice(idx, 1);
+          }
+          row.el.remove();
+        },
+      }, 'Remove');
+      row.el = h('div.wf-lab-row', { dataset: { hook: 'wf-lab-reading-row' } },
+        h('label.wf-field', h('span', 'What was tested'), analyteInput),
+        h('label.wf-field', h('span', 'Value'), valueInput),
+        h('label.wf-field', h('span', 'Unit'), unitInput),
+        h('label.wf-field', h('span', 'Method or leaf stage'), methodInput),
+        h('div.wf-lab-row-act', removeRowBtn));
+      readingRows.push(row);
+      readingsHost.append(row.el);
+      if (focus) {
+        analyteInput.focus();
+      }
+      return row;
+    }
+    const seedReadings = Array.isArray(old?.readings) && old.readings.length ? old.readings : [{}];
+    for (const item of seedReadings) {
+      addReadingRow(item, false);
+    }
+    const addRowBtn = h('button.btn.small', {
+      type: 'button',
+      dataset: { hook: 'wf-lab-add-row' },
+      onclick: () => addReadingRow({}, true),
+    }, 'Add reading');
+    const pasteInput = h('textarea.field', {
+      rows: 4,
+      'aria-label': 'Readings from spreadsheet',
+      placeholder: 'pH\t7.2\nSoluble salts\t1.4\tmmhos/cm\tSME\nPotassium\t210\tppm\tModified Morgan',
+      dataset: { hook: 'wf-lab-paste' },
+    });
+    const pasteErr = h('p.wf-error', { role: 'alert', hidden: true });
+    const pasteStatus = h('p.wf-note', { role: 'status', dataset: { hook: 'wf-lab-paste-status' }, hidden: true });
+    pasteInput.addEventListener('input', () => {
+      pasteInput.removeAttribute('aria-invalid');
+      pasteErr.hidden = true;
+    });
+    const addPastedBtn = h('button.btn.small', {
+      type: 'button',
+      dataset: { hook: 'wf-lab-paste-add' },
+      onclick: () => {
+        pasteErr.hidden = true;
+        pasteInput.removeAttribute('aria-invalid');
+        try {
+          const parsed = LT.parsePastedReadings(pasteInput.value);
+          if (!parsed.length) {
+            throw Error('Paste at least one tab-separated row first.');
+          }
+          for (let i = readingRows.length - 1; i >= 0; i--) {
+            if (rowEmpty(readingRows[i])) {
+              readingRows[i].el.remove();
+              readingRows.splice(i, 1);
+            }
+          }
+          for (const item of parsed) {
+            addReadingRow(item, false);
+          }
+          pasteInput.value = '';
+          pasteStatus.textContent = 'Added ' + countOf(parsed.length, 'reading') + '. Check or edit them above before saving.';
+          pasteStatus.hidden = false;
+        } catch (ex) {
+          pasteInput.setAttribute('aria-invalid', 'true');
+          pasteErr.textContent = ex.message;
+          pasteErr.hidden = false;
+          pasteInput.focus();
+        }
+      },
+    }, 'Add pasted readings');
+    const pasteSection = h('details.wf-section',
+      h('summary', 'Paste readings from a spreadsheet'),
+      note('Paste two to four tab-separated columns: what was tested, value, unit (optional), method or leaf stage (optional). Omit the heading.'),
+      pasteInput,
+      pasteErr,
+      pasteStatus,
+      h('div.wf-line', addPastedBtn));
     const removeBtn = old ? h('button.btn.small', {
       type: 'button',
-      dataset: { hook: 'wf-lab-report-remove' },
+      dataset: { hook: 'wf-lab-remove' },
       onclick: () => {
-        if (save(W.removeLabReport(book(), old.id), 'Lab report removed · ' + old.sampleName)) {
+        if (save(LT.remove(book(), old.id), 'Lab test removed · ' + testTitle(old))) {
           close();
         }
       },
-    }, 'Remove report') : null;
+    }, 'Remove test') : null;
     const removeLine = removeBtn ? h('div.wf-line', removeBtn) : null;
-    sheet(old ? 'Edit soil lab report' : 'Add soil lab report', [
-      line(h('label.wf-field', h('span', 'Sample name'), sampleInput),
-        h('label.wf-field', h('span', 'Lab number'), labNumInput),
-        h('label.wf-field', h('span', 'Sample date'), dateInput)),
-      h('label.wf-field', h('span', 'House or area'), gardenSelect),
+    sheet(old ? 'Edit lab test' : 'Add lab test', [
+      old ? labDisagreeNote(old) : null,
+      h('fieldset.wf-group.wf-lab-kinds', h('legend', 'Kind'), h('div.wf-line', kindRadios.map(item => item.el))),
+      line(
+        h('label.wf-field', h('span', 'Sample date'), dateInput),
+        h('label.wf-field', h('span', 'Lab'), labInput),
+        h('label.wf-field', h('span', 'Report number'), reportIdInput)),
+      line(
+        h('label.wf-field', h('span', 'Sample name'), sampleInput),
+        h('label.wf-field', h('span', 'House or area'), gardenSelect)),
       matchedHint,
       bedsHost,
-      line(h('label.wf-field', h('span', 'Soluble salts (mmhos/cm)'), saltsInput),
-        h('label.wf-field', h('span', 'Nitrate-N (ppm)'), nitrateInput),
-        h('label.wf-field', h('span', 'Ammonium-N (ppm)'), ammoniumInput)),
-      line(h('label.wf-field', h('span', 'pH'), phInput),
-        h('label.wf-field', h('span', 'Organic matter (%)'), omInput)),
-      note('A sample taken before planting starts reads Baseline. Reports are due for renewal after 12 months.'),
+      h('label.wf-choice', baseBox, 'The house’s baseline, due again after 12 months'),
+      h('label.wf-field', h('span', 'Note (optional)'), noteInput),
+      h('fieldset.wf-group.wf-lab-readings-group',
+        h('legend', 'Readings'),
+        note('Enter each value, unit and method as the lab printed them. Different methods are never compared or averaged.'),
+        analytesList,
+        unitsList,
+        methodsList,
+        readingsHost,
+        h('div.wf-line', addRowBtn),
+        pasteSection),
       removeLine,
-    ], 'Save lab report', () => {
-      for (const el of [sampleInput, dateInput, gardenSelect, saltsInput, nitrateInput, ammoniumInput, phInput, omInput]) {
-        el.removeAttribute('aria-invalid');
+    ], 'Save lab test', () => {
+      dateInput.removeAttribute('aria-invalid');
+      gardenSelect.removeAttribute('aria-invalid');
+      pasteInput.removeAttribute('aria-invalid');
+      for (const row of readingRows) {
+        clearRowInvalid(row);
       }
+      const kind = selectedKind();
       const bedIds = bedBoxes.filter(item => item.box.checked).map(item => item.bed.id);
       try {
-        if (!gardenSelect.value) {
+        if (!gardenSelect.value && kind !== 'water') {
           throw Error('Choose the house or growing area for this sample.');
         }
-        const next = W.saveLabReport(book(), {
-          id: old ? old.id : App.uid(),
-          sampleName: sampleInput.value,
-          labNumber: labNumInput.value,
+        const collected = [];
+        for (const row of readingRows) {
+          if (rowEmpty(row)) {
+            continue;
+          }
+          if (!row.analyteInput.value.trim()) {
+            row.analyteInput.setAttribute('aria-invalid', 'true');
+            row.analyteInput.focus();
+            throw Error('Enter what was tested.');
+          }
+          if (!row.valueInput.value.trim()) {
+            row.valueInput.setAttribute('aria-invalid', 'true');
+            row.valueInput.focus();
+            throw Error('Enter a reading value.');
+          }
+          collected.push({
+            analyte: row.analyteInput.value,
+            value: row.valueInput.value,
+            unit: row.unitInput.value,
+            method: row.methodInput.value,
+          });
+        }
+        if (pasteInput.value.trim()) {
+          try {
+            const pasted = LT.parsePastedReadings(pasteInput.value);
+            collected.push(...pasted);
+          } catch (pasteEx) {
+            pasteInput.setAttribute('aria-invalid', 'true');
+            pasteInput.focus();
+            throw pasteEx;
+          }
+        }
+        if (!collected.length && readingRows.length) {
+          readingRows[0].analyteInput.setAttribute('aria-invalid', 'true');
+          readingRows[0].analyteInput.focus();
+        }
+        const next = LT.save(book(), old ? old.id : App.uid(), {
+          kind,
           date: dateInput.value,
+          lab: labInput.value,
+          reportId: reportIdInput.value,
+          sampleName: sampleInput.value,
           gardenId: gardenSelect.value,
           bedIds,
-          solubleSalts: saltsInput.value,
-          nitrate: nitrateInput.value,
-          ammonium: ammoniumInput.value,
-          ph: phInput.value,
-          organicMatter: omInput.value,
+          baseline: baseBox.checked,
+          note: noteInput.value,
+          readings: collected,
         }, plan);
-        const savedSample = W.name(sampleInput.value, 'a sample name');
-        return save(next, (old ? 'Lab report updated · ' : 'Lab report saved · ') + savedSample);
+        const label = sampleInput.value.trim() || (gardenSelect.value ? gardenName(gardenSelect.value) : LT.KINDS[kind]);
+        return save(next, (old ? 'Lab test updated · ' : 'Lab test saved · ') + label);
       } catch (ex) {
-        if (/sample name/i.test(ex.message)) {
-          sampleInput.setAttribute('aria-invalid', 'true');
-          sampleInput.focus();
-        } else if (/date/i.test(ex.message)) {
+        if (/date/i.test(ex.message)) {
           dateInput.setAttribute('aria-invalid', 'true');
           dateInput.focus();
         } else if (/house|area|beds/i.test(ex.message)) {
           gardenSelect.setAttribute('aria-invalid', 'true');
           gardenSelect.focus();
-        } else if (/soluble salts/i.test(ex.message)) {
-          saltsInput.setAttribute('aria-invalid', 'true');
-          saltsInput.focus();
-        } else if (/nitrate/i.test(ex.message)) {
-          nitrateInput.setAttribute('aria-invalid', 'true');
-          nitrateInput.focus();
-        } else if (/ammonium/i.test(ex.message)) {
-          ammoniumInput.setAttribute('aria-invalid', 'true');
-          ammoniumInput.focus();
-        } else if (/pH/i.test(ex.message)) {
-          phInput.setAttribute('aria-invalid', 'true');
-          phInput.focus();
-        } else if (/organic matter/i.test(ex.message)) {
-          omInput.setAttribute('aria-invalid', 'true');
-          omInput.focus();
         }
         throw ex;
       }
-    }, 'wf-wide');
+    }, 'wf-wide.wf-lab-sheet');
   }
   function labBaselinesBoard(garden) {
     const b = book();
@@ -2036,29 +2324,31 @@
     const addBtn = h('button.btn.small', {
       type: 'button',
       dataset: { hook: 'wf-lab-report-add' },
-      onclick: () => labReportSheet(null, garden ? garden.id : ''),
-    }, 'Add lab report');
+      onclick: () => labTestSheet(null, garden ? garden.id : ''),
+    }, 'Add lab test');
     if (garden) {
       const summary = W.houseLabSummary(b, garden.id, plan, { asOf });
       const baseNote = summary.baseline
-        ? 'Baseline · ' + summary.baseline.date + ' · ' + formatLabFigures(summary.baseline)
-        : 'No pre-season baseline recorded yet for ' + garden.name + '.';
+        ? 'Baseline · ' + plainFullDate(summary.baseline.date) + ' · ' + formatLabFigures(summary.baseline)
+        : 'No house baseline marked yet for ' + garden.name + '.';
       const dueNote = summary.dueOn
-        ? note(summary.checkDue ? 'Check due · annual renewal was due ' + summary.dueOn : 'Next annual check due ' + summary.dueOn)
+        ? note(summary.checkDue ? 'Check due · was due again ' + plainFullDate(summary.dueOn) : 'Due again ' + plainFullDate(summary.dueOn))
         : null;
       const table = summary.reports.length ? h('div.wf-table-scroll', h('table.wf-grid-table',
-        h('thead', h('tr', ['Sample', 'Date', 'Figures', 'Probe EC', 'Status', ''].map(label => h('th', { scope: 'col' }, label)))),
+        h('thead', h('tr', ['Sample', 'Date', 'Readings', 'Probe EC', 'Status', ''].map(label => h('th', { scope: 'col' }, label)))),
         h('tbody', summary.reports.map(r => {
           const pair = E.pairLabWithProbe(b, r);
-          const scopeLabel = r.bedIds?.length ? 'Beds ' + bedNames(r.bedIds) : 'Whole house';
-          const labNumText = typeof r.labNumber === 'string' && r.labNumber ? '#' + r.labNumber : '';
-          const sampleText = typeof r.sampleName === 'string' && r.sampleName ? r.sampleName : 'Untitled sample';
-          const dateText = typeof r.date === 'string' && r.date ? r.date : 'No date';
-          const metaText = [labNumText, scopeLabel].filter(Boolean).join(' · ');
+          const sampleText = testTitle(r);
+          const metaText = testMeta(r, false);
+          const dueLine = r.dueOn ? 'Due again ' + plainFullDate(r.dueOn) : '';
           const pairText = pair ? num(pair.ec, 2) + ' mS/cm · ' + when(pair.at) : 'No paired probe reading';
           return h('tr', { dataset: { hook: 'wf-lab-report-row', reportId: r.id } },
-            h('th', { scope: 'row' }, sampleText, metaText ? note(metaText) : null),
-            h('td', dateText),
+            h('th', { scope: 'row' },
+              sampleText,
+              metaText ? note(metaText) : null,
+              dueLine ? note(dueLine) : null,
+              labDisagreeNote(r)),
+            h('td', plainFullDate(r.date)),
             h('td', formatLabFigures(r)),
             h('td', { dataset: { hook: 'wf-lab-probe-pair', reportId: r.id } }, pairText),
             h('td', { dataset: { hook: 'wf-lab-report-status', reportId: r.id } }, r.status),
@@ -2066,21 +2356,21 @@
               type: 'button',
               'aria-label': 'Edit ' + sampleText,
               dataset: { hook: 'wf-lab-report-edit', reportId: r.id },
-              onclick: () => labReportSheet(r),
+              onclick: () => labTestSheet(r),
             }, 'Edit')));
         })))) : null;
       return h('section.wf-board', { dataset: { hook: 'wf-lab-baselines' } },
-        h('header.wf-board-head', h('h3', 'Soil lab baselines'), h('span', summary.status || 'No reports')),
+        h('header.wf-board-head', h('h3', 'Soil lab baselines'), h('span', summary.status || 'No soil tests')),
         h('p.wf-note', { dataset: { hook: 'wf-lab-baseline-line' } }, baseNote),
         dueNote,
         table,
         h('div.wf-line', addBtn));
     }
-    const allReports = W.labReports(b);
+    const allSoil = LT.all(b).filter(LT.isSoil);
     const byGarden = gardens().map(g => ({ g, summary: W.houseLabSummary(b, g.id, plan, { asOf }) })).filter(item => item.summary.reports.length > 0);
     const houseRows = byGarden.map(({ g, summary }) => {
-      const latestDate = typeof summary.latest.date === 'string' && summary.latest.date ? summary.latest.date : 'No date';
-      const baseDate = summary.baseline && typeof summary.baseline.date === 'string' && summary.baseline.date ? summary.baseline.date : 'No date';
+      const latestDate = plainFullDate(summary.latest.date);
+      const baseDate = summary.baseline ? plainFullDate(summary.baseline.date) : 'No date';
       const lead = summary.baseline && summary.latest && summary.latest.id !== summary.baseline.id
         ? 'Latest ' + latestDate + ': ' + formatLabFigures(summary.latest) + ' · Baseline ' + baseDate + ': ' + formatLabFigures(summary.baseline)
         : summary.baseline
@@ -2089,12 +2379,12 @@
       return h('div.wf-line', { dataset: { hook: 'wf-lab-house-row', gardenId: g.id } },
         h('strong', g.name),
         h('span', { dataset: { hook: 'wf-lab-house-status', gardenId: g.id } }, summary.status || 'Recorded'),
-        h('span.wf-note', lead + (summary.dueOn ? ' · Due ' + summary.dueOn : '')),
+        h('span.wf-note', lead + (summary.dueOn ? ' · due again ' + plainFullDate(summary.dueOn) : '')),
         h('button.btn.small', { type: 'button', onclick: () => selectGarden(g.id) }, 'View tests'));
     });
     return h('section.wf-board', { dataset: { hook: 'wf-lab-baselines' } },
-      h('header.wf-board-head', h('h3', 'Soil lab baselines'), h('span', countOf(allReports.length, 'report'))),
-      houseRows.length ? houseRows : note('Record a yearly lab test (soluble salts, nitrate, ammonium, pH, organic matter) to track each house’s baseline.'),
+      h('header.wf-board-head', h('h3', 'Soil lab baselines'), h('span', countOf(allSoil.length, 'soil test'))),
+      houseRows.length ? houseRows : note('Record a soil, tissue, plant sap or water test. Tick baseline on a yearly soil test to track when each house is due again.'),
       h('div.wf-line', addBtn));
   }
 
@@ -2310,10 +2600,10 @@
     const res = W.plantingFertility(b, planting, App.state.plan, { asOf: local().slice(0, 10) });
     const list = res.checks || [];
     const listRows = list.length ? list.map(c => {
-      const badge = c.fromLab ? 'Lab baseline report' : (c.baseline ? 'Baseline' : 'Hand check');
+      const badge = c.fromLab ? 'Lab test' : (c.baseline ? 'Baseline' : 'Hand check');
       const details = safeText(c.date) + ' · ' + (W.FERTILITY_METHOD_LABELS[c.method] || safeText(c.method)) + ' · ' + num(c.ec, 2) + ' mS/cm · ' + badge + (c.note ? ' · ' + safeText(c.note) : '');
       const actions = c.fromLab
-        ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-open-soil-tests' }, onclick: () => { close(); fertilityView = 'Soil tests'; selectGarden(safeText(c.gardenId)); } }, 'Soil tests')
+        ? h('button.btn.small', { type: 'button', dataset: { hook: 'wf-open-soil-tests' }, onclick: () => { close(); fertilityView = 'Lab tests'; selectGarden(safeText(c.gardenId)); } }, 'Lab tests')
         : line(
           h('button.btn.small', { type: 'button', dataset: { hook: 'wf-edit-check', checkId: safeText(c.id) }, onclick: () => fertilityCheckSheet(planting, c) }, 'Edit'),
           h('button.btn.small', { type: 'button', dataset: { hook: 'wf-remove-check', checkId: safeText(c.id) }, onclick: () => {
@@ -2556,7 +2846,7 @@
   function pageTitle() {
     const help = UI.help('Feed, fertility and irrigation. Records stay in this plan and its backups.', null, [
       ['Dosatrons', 'Mark a tank empty or refilled, and set up what each Dosatron feeds.'],
-      ['Fertility', 'What each garden was fed, field applications, targets and soil tests.'],
+      ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],
       ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
       ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
     ], { label: 'What the Water page holds' });
@@ -2588,16 +2878,30 @@
     if(isWater) for(const r of [...activeSoil(),...activeSoil('soilDays'),...E.activePlacements(b)]) configured.add(r.gardenId);
     for (const group of groups) configured.add(group.chosen.gardenId);
     if(!isWater) {
-      for(const table of ['labs','targets']) for(const row of rows(table)) configured.add(row.gardenId);
-      for(const row of W.labReports(b)) if(row?.gardenId) configured.add(row.gardenId);
-      for(const row of W.fertilityChecks(b)) if(row?.gardenId) configured.add(row.gardenId);
-      for(const group of W.groups(b,'spread')) configured.add(group.chosen.gardenId);
+      for (const row of rows('targets')) {
+        if (row?.gardenId) {
+          configured.add(row.gardenId);
+        }
+      }
+      for (const row of LT.all(b)) {
+        if (row?.gardenId) {
+          configured.add(row.gardenId);
+        }
+      }
+      for (const row of W.fertilityChecks(b)) {
+        if (row?.gardenId) {
+          configured.add(row.gardenId);
+        }
+      }
+      for (const group of W.groups(b,'spread')) {
+        configured.add(group.chosen.gardenId);
+      }
     }
     const selected=garden?[garden]:all.filter(g=>configured.has(g.id));
     const filter=field('Garden',gardenId,null,[['','All gardens'],...opts(all)]);
     filter.control.onchange=()=>selectGarden(filter.get());
     const timeLens=isWater?switcher('Irrigation period',['Today','Last 7 days','Season'],period,x=>{period=x;}):
-      switcher('Fertility view',['Now','Season','Soil tests'],fertilityView,x=>{fertilityView=x;});
+      switcher('Fertility view',['Now','Season','Lab tests'],fertilityView,x=>{fertilityView=x;});
     const title=h('header.wf-dashboard-head',h('div',pageTitle(),
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':''))),timeLens);
     const tools = line(backToTasks(), filter.el, all.length ? button('Record watering', () => runForm(null, gardenId), 'wf-log-watering', true) : null, isWater
@@ -2656,10 +2960,28 @@
     } else if(garden) {
       content.push(labBaselinesBoard(garden), gardenTests(garden));
     } else {
-      const labs=rows('labs'), withReports=all.filter(g=>labs.some(r=>r.gardenId===g.id));
-      content.push(labBaselinesBoard(null), board('Soil and tissue tests',labs.length+' readings',withReports.length?withReports.map(g=>
-        h('div.wf-summary-row',gardenLink(g),button('View readings',()=>selectGarden(g.id),'wf-select-garden'))):
-        note('Choose a garden to review its first lab report.')));
+      const allTests = LT.all(b);
+      const activeIds = new Set(all.map(g => g.id));
+      const farmWide = allTests.filter(t => !t.gardenId);
+      const formerTests = allTests.filter(t => t.gardenId && !activeIds.has(t.gardenId));
+      const withTests = all.filter(g => allTests.some(t => t.gardenId === g.id));
+      const byGardenRows = withTests.map(g => {
+        const ownCount = allTests.filter(t => t.gardenId === g.id).length;
+        return h('div.wf-summary-row', gardenLink(g, countOf(ownCount, 'lab test')),
+          h('button.btn.small', { type: 'button', dataset: { hook: 'wf-select-garden' }, onclick: () => selectGarden(g.id) }, 'View tests'));
+      });
+      const farmWideBlock = farmWide.length
+        ? h('details.wf-section', { open: true }, h('summary', 'Whole-farm tests · ' + farmWide.length), labHistory('', farmWide))
+        : null;
+      const formerBlock = formerTests.length
+        ? h('details.wf-section', { open: true }, h('summary', 'Former gardens · ' + formerTests.length), labHistory('', formerTests))
+        : null;
+      const hasAny = byGardenRows.length || farmWideBlock || formerBlock;
+      content.push(
+        labBaselinesBoard(null),
+        board('Lab tests', countOf(allTests.length, 'test'),
+          hasAny ? [byGardenRows, farmWideBlock, formerBlock] : note('No lab tests recorded yet. Add a soil, tissue, plant sap or water test to begin.'),
+          h('div.wf-line', h('button.btn.small', { type: 'button', dataset: { hook: 'wf-lab' }, onclick: () => labTestSheet(null, '') }, 'Add lab test'))));
     }
     host.replaceChildren(...content.filter(Boolean));
     if(isWater && !hw.timer && !hw.busy) hwLoad();
