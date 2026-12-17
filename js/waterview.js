@@ -751,7 +751,7 @@
     const feedFields=h('div.wf-stack',mixInfo,line(ratio.el,portion.el),partial);
     const feedSummary=h('strong'), editFeed=h('details.wf-section',h('summary','Change feed for this watering'));
     const timeMethod=h('details.wf-section',h('summary','Use actual minutes'),elapsed.el,rateChoice,flowNote);
-    let shown=null, stock=null, shownZone=null, automatic=false, forThisRun=false;
+    let shown=null, stock=null, suggested='', shownZone=null, automatic=false, forThisRun=false;
     editFeed.append(injector.el,feedFields);
     const feedSection=h('div.wf-stack',feedSummary,editFeed);
     // the day the run started: where the garden has a tape, its flow is the plantings in the ground that day
@@ -769,6 +769,8 @@
       flowNote.textContent=on && on.gpm==null?on.why+': gallons unknown unless metered.':''; flowNote.hidden=!flowNote.textContent;
       return rate;
     }
+    /** When the watering started, for what stood in the tanks then. */
+    function startedAt() { try { return whenRecorded(at.get()); } catch { return now(); } }
     /** What feeds the beds being watered, by the set-up of today: a watering typed in for an earlier day is asked about, not assumed. */
     function usual() {
       if(!shownZone || at.get()!==openedAt || at.get().slice(0,10)!==local().slice(0,10)) return null;
@@ -779,8 +781,8 @@
     function offered() {
       const source=usual(), d=source?.dosatron;
       if(!source) return '';
-      if(source.plain || D.ranDry(book(),d)) return 'plain';
-      try {D.fed(book(),d,'whole',d.ratio,null,true);return d.id;} catch {return '';}
+      if(source.plain || D.ranDry(book(),d,startedAt())) return 'plain';
+      try {D.fed(book(),d,'whole',d.ratio,null,startedAt());return d.id;} catch {return '';}
     }
     function useDefault() {
       const id=offered();
@@ -812,15 +814,16 @@
       zone.control.onchange=()=>selectZone(true);
       selectZone();
     }
-    /** The stock in the tanks and the scale it was mixed for: a set-up changed since the last refill has not reached them yet. */
-    function selectDosatron() {
+    /** What stood in the tanks at the start of the watering, and the scale it was mixed for. A scale typed in stands when only the time is changed. */
+    function selectDosatron(typed=null) {
       shown=D.one(book(),injector.get());
-      const dial=shown?D.scaleNow(book(),shown):null;
-      ratio.control.value=dial?'1:'+dial:'';
+      const dial=shown?D.scaleThen(book(),shown,startedAt()):null;
+      ratio.control.value=typed ?? (dial?'1:'+dial:'');
+      suggested=ratio.get();
       feedFields.hidden=!shown;
       stock=null;
       if(shown) {
-        try {stock={now:automatic,feed:D.fed(book(),shown,'whole',dial,null,automatic)};mixInfo.textContent='Stock per gallon: '+amounts(stock.feed.stock);}
+        try {stock={feed:D.fed(book(),shown,'whole',dial,null,startedAt())};mixInfo.textContent='Stock per gallon: '+amounts(stock.feed.stock);}
         catch(error) {mixInfo.textContent=error.message;}
       }
       refresh();
@@ -838,7 +841,7 @@
       if(automatic && status.get()!=='Skipped' && offered()!==injector.get()) throw Error('What feeds these beds changed. Open the feed options and choose what ran.');
       if(status.get()!=='Skipped' && injector.get()) {
         if(shown && JSON.stringify(D.one(book(),shown.id))!==JSON.stringify(shown)) throw Error('The Dosatron changed. Choose it again to confirm it.');
-        r.feed=shown?D.fed(book(),shown,portion.get(),readRatio(ratio.get()),treated.get(),!!stock?.now):W.injectedFeed(null,null,'plain');
+        r.feed=shown?D.fed(book(),shown,portion.get(),readRatio(ratio.get()),treated.get(),r.at):W.injectedFeed(null,null,'plain');
         const volume=W.water({chosen:r,reports:[r]});
         if(r.feed.mode==='part' && volume.gallons!=null && r.feed.treated>volume.gallons) throw Error('Gallons with fertilizer exceed the total water applied.');
       }
@@ -910,7 +913,7 @@
     function override() {automatic=false;forThisRun=true;}
     injector.control.addEventListener('change',()=>{override();portion.control.value='whole';treated.control.value='';selectDosatron();});
     for(const f of [portion,ratio,treated]) f.control.addEventListener('input',()=>{override();refresh();});
-    at.control.addEventListener('input',()=>{const was=rateChoice.hidden;if(rateLabel()!=null && was) useRate.checked=true;if(!forThisRun) useDefault();else refresh();});
+    at.control.addEventListener('input',()=>{const was=rateChoice.hidden;if(rateLabel()!=null && was) useRate.checked=true;if(!forThisRun) useDefault();else selectDosatron(ratio.get()===suggested?null:ratio.get());});
     for(const f of [meter,elapsed,status,planned,source]) f.control.addEventListener('input',refresh);
     useRate.addEventListener('change',refresh);
     loadChoices(initialZone?.id); show();

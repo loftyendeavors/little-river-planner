@@ -134,7 +134,7 @@
   function tankRow(r) {
     const asking = ui.ask?.key === r.key ? ui.ask.k : '', pair = r.slots.length > 1, acted = ui.last?.key === r.key && undoes(ui.last.label), empty = r.empty.length > 0;
     const fill = () => {
-      if (!empty && r.day != null) return ask(r, 'left');
+      if ((!empty && r.day != null) || (r.empty.length < r.slots.length && oldOf(r))) return ask(r, 'left');
       return refilled(r, Object.fromEntries(r.empty.map(slot => [slot, 0])));
     };
     const keys = asking ? null : [
@@ -310,7 +310,7 @@
   function card(all, d) {
     const b = book(), pair = D.isPair(d), put = (x, label = 'Dosatron set-up') => keep(() => D.save(book(), d.id, { ...D.one(book(), d.id), ...x }), label), products = W.values(b.products).filter(p => p.n > 0 && !D.PRODUCTS[p.id]);
     const box = (label, value, type, act, { hook, empty }) => h('label.dv-field', h('span', label), h('input.field', { type, value: value ?? '', min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, placeholder: empty || null, disabled: readOnly(),
-      dataset: { hook }, onchange: e => { const typed = e.target.value; afterPress(() => { if (!act(typed)) redraw(); }); } }));
+      dataset: { hook }, onchange: e => { const typed = e.target.value; afterPress(() => { if (D.one(book(), d.id) && !act(typed)) redraw(); }); } }));
     const pick = (label, value, options, act, { hook }) => { const el = h('select.field', { 'aria-label': label, disabled: readOnly(), dataset: { hook }, onchange: e => act(e.target.value) }, options.map(([v, text]) => h('option', { value: v }, text))); el.value = value; return el; };
     const sizes = (gallons, act) => switchOf('Tank size in gallons', [...new Set([...D.TANK_SIZES, gallons])].sort((x, y) => x - y).map(g => [num(g), gallons === g, () => act(g), `${num(g)} gallons`]));
     const scale = (ratio, act) => switchOf('Scale', [...new Set([...RATIOS, ratio])].sort((x, y) => x - y).map(r => [`1:${num(r)}`, ratio === r, () => act(r)]));
