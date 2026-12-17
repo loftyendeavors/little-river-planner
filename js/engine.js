@@ -1929,8 +1929,10 @@
      *                  for a stand; Infinity for a stand that stays), whatever clear or failure was recorded (plannedLast)
      *   actual         the day the bed was cleared (a recorded "flip", on any season's record of a stand) or the day the crop was
      *                  marked failed, the earlier where both are recorded; null while neither is
-     *   out            the day it comes out as things stand: actual, else planned. An older failure record is no actual day: out is
-     *                  then its failure day where that falls before the plan's last day, and the stand's planned end for a stand
+     *   out            the day it comes out as things stand: actual where it falls inside the days the engine holds the bed, else
+     *                  the engine's own day (the bed's first held day when a clear is dated before plant-out; planned or r.last
+     *                  when a failure or clear is dated after the bed is already free). An older failure record is no actual day:
+     *                  out is then its failure day where that falls before the plan's last day, and the stand's planned end for a stand
      *   cleanUpThrough the last day the bed is held, turnover days included (occupancyThrough)
      *   follows        the next planting in the same ground, whether or not the turnover days are done: the first to go in on or after
      *                  the day out, or sooner than that where it went in after this one and still holds the ground on the day after
@@ -1962,11 +1964,15 @@
       const planned = !stand ? plannedLast(p, r) : standEnds.length ? minDate(standEnds) : Infinity;
       const recorded = [...mates.map(clearDateOf), failedOn(p)].filter(validDate);
       const actual = recorded.length ? minDate(recorded) : null;
-      const out = actual || (stand ? planned : r.last);
       const cleanUpThrough = occupancyThrough(p, r);
       const clean = cleanUpThrough === Infinity ? null : addDays(cleanUpThrough, 1);
-      const near = clean && !r.rack && !r.ct ? othersOnGround(p, r, new Set(mates.map(q => q.id))) : [];
       const start = occupancyFrom(p, r);
+      const lost = failedOn(p);
+      const failedInBed = !!actual && !!lost && !!clean && +actual === +lost && +actual === +clean
+        && (cleanUpThrough < heldThrough(p, r) || (!stand && validDate(r.modeledLast) && lost <= r.modeledLast));
+      const actualInBed = !!actual && actual >= start && (actual <= cleanUpThrough || failedInBed);
+      const out = actualInBed ? actual : actual && actual < start ? start : (stand ? planned : r.last);
+      const near = clean && !r.rack && !r.ct ? othersOnGround(p, r, new Set(mates.map(q => q.id))) : [];
       const next = near.find(x => x.from >= out || (x.from > start && x.through >= clean)) || null;
       const crowded = near.some(x => x.from < clean && (x === next || x.through >= clean));
       const room = !!clean && !crowded && !(next && next.from <= clean);

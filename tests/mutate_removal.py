@@ -40,7 +40,7 @@ NODE = [
  ("actual: the later of clear and failure", EN, "const actual = recorded.length ? minDate(recorded) : null;", "const actual = recorded.length ? new Date(Math.max(...recorded)) : null;"),
  ("actual: failure not counted", EN, "const recorded = [...mates.map(clearDateOf), failedOn(p)].filter(validDate);", "const recorded = [...mates.map(clearDateOf)].filter(validDate);"),
  ("actual: a stand's other records' clears not counted", EN, "const recorded = [...mates.map(clearDateOf), failedOn(p)]", "const recorded = [clearDateOf(p), failedOn(p)]"),
- ("out ignores the record", EN, "const out = actual || (stand ? planned : r.last);", "const out = stand ? planned : r.last;"),
+ ("out ignores the record", EN, "const out = actualInBed ? actual : actual && actual < start ? start : (stand ? planned : r.last);", "const out = stand ? planned : r.last;"),
  ("never in ground has a day out", EN, "if (neverInGround(p, r)) return { planned: null", "if (false) return { planned: null"),
  # the kinds
  ("containers read as pull", EN, "r.rack ? 'bench' : r.ct ? 'containers' : stand", "r.rack ? 'bench' : stand"),
@@ -53,6 +53,11 @@ NODE = [
  ("cleared stand drops turnover days", EN, "      if (isStandingCrop(p, r)) {\n        const end = standEndDate(p);\n        if (!end) return Infinity;\n        return addDays(end, turnoverFor(p));\n      }", "      if (isStandingCrop(p, r)) {\n        const end = standEndDate(p);\n        if (!end) return Infinity;\n        const cleared = standMates(p).some(q => doneOf(q, 'flip') === d2s(end));\n        return cleared ? end : addDays(end, turnoverFor(p));\n      }"),
  ("occupiedDays drops turnover on a recorded clear", EN, "occupiedDays: actualClear ? Math.max(1, dayDiff(actualClear, field) + 1) + turnoverFor(p) : days + turnoverFor(p)", "occupiedDays: actualClear ? Math.max(1, dayDiff(actualClear, field) + 1) : days + turnoverFor(p)"),
  ("roomFor drops turnover when a clear is recorded", EN, "const proposed = candidateTurnover == null ? turnoverFor(ignore) : Math.max(0, Math.round(finite(candidateTurnover)));", "const proposed = candidateTurnover == null ? (doneOf(ignore, 'flip') ? 0 : turnoverFor(ignore)) : Math.max(0, Math.round(finite(candidateTurnover)));"),
+ # record outside held days (#548)
+ ("out takes a record outside the held days", EN, "const out = actualInBed ? actual : actual && actual < start ? start : (stand ? planned : r.last);", "const out = actual || (stand ? planned : r.last);"),
+ ("out takes a failure dated on the first free day", EN, "&& (cleanUpThrough < heldThrough(p, r) || (!stand && validDate(r.modeledLast) && lost <= r.modeledLast));", ";"),
+ ("out drops a turnover-0 failure inside held days", EN, "|| (!stand && validDate(r.modeledLast) && lost <= r.modeledLast)", ""),
+ ("out does not clamp a clear before plant-out", EN, "actual && actual < start ? start :", "actual && actual < start ? actual :"),
 ]
 if mode == "list":
     print(json.dumps({"node": len(NODE)}))
