@@ -960,6 +960,114 @@
     }
     return out.lrfNext !== plan.lrfNext || out.lrfNextKeep !== plan.lrfNextKeep ? out : plan;
   }
+  /**
+   * Two devices entering the same lab test offline give it two separate identities. Pair newly added tests whose kind,
+   * date, garden, beds, sample name, lab, report ID, baseline mark, note and readings (regardless of order) match, keep
+   * the cloud's record and drop this device's duplicate (`lab-test-twice`) so tests and baselines are never counted twice.
+   */
+  const normLabTestVal = v => {
+    const text = String(v == null ? '' : v).trim();
+    if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text)) {
+      const n = Number(text);
+      if (Number.isFinite(n)) {
+        return 'n:' + round6(n);
+      }
+    }
+    if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text)) {
+      const n = Number(text.replace(/,/g, ''));
+      if (Number.isFinite(n)) {
+        return 'n:' + round6(n);
+      }
+    }
+    return 't:' + normLabText(text);
+  };
+  const labTestReadingKeys = list => list.map(r => JSON.stringify([
+    normLabText(r.analyte),
+    normLabTestVal(r.value),
+    normLabText(r.unit),
+    normLabText(r.method),
+  ])).sort();
+  function sameLabTest(a, b) {
+    if (!isObj(a) || !isObj(b)) {
+      return false;
+    }
+    const clean = x => String(x == null ? '' : x).trim();
+    const normRef = x => normLabText(x).replace(/^#\s*/, '');
+    const sortedBeds = list => [...new Set((Array.isArray(list) ? list : []).map(clean).filter(Boolean))].sort();
+    if (normLabText(a.kind) !== normLabText(b.kind) || clean(a.date) !== clean(b.date) || clean(a.gardenId) !== clean(b.gardenId)) {
+      return false;
+    }
+    if (!same(sortedBeds(a.bedIds), sortedBeds(b.bedIds))) {
+      return false;
+    }
+    if (normLabText(a.sampleName) !== normLabText(b.sampleName) || normLabText(a.lab) !== normLabText(b.lab) || normRef(a.reportId) !== normRef(b.reportId)) {
+      return false;
+    }
+    if (Boolean(a.baseline) !== Boolean(b.baseline) || normLabText(a.note) !== normLabText(b.note)) {
+      return false;
+    }
+    if (!Array.isArray(a.readings) || !Array.isArray(b.readings) || a.readings.length !== b.readings.length) {
+      return false;
+    }
+    if (!a.readings.every(isObj) || !b.readings.every(isObj)) {
+      return false;
+    }
+    return same(labTestReadingKeys(a.readings), labTestReadingKeys(b.readings));
+  }
+  function settleLabTests(ctx, start, mine, theirs, plan) {
+    const wfOf = p => (isObj(p) && isObj(p.lrfNext) && isObj(p.lrfNext.waterFeed) ? p.lrfNext.waterFeed : null);
+    const keepWfOf = p => (isObj(p) && isObj(p.lrfNextKeep) && isObj(p.lrfNextKeep.keep) && isObj(p.lrfNextKeep.keep.waterFeed) ? p.lrfNextKeep.keep.waterFeed : null);
+    const hasTests = wf => isObj(wf) && Array.isArray(wf.labTests) && wf.labTests.length > 0;
+    if (!hasTests(wfOf(plan)) && !hasTests(keepWfOf(plan))) {
+      return plan;
+    }
+    const idSetOf = list => new Set(list.filter(isObj).map(x => x.id));
+    const addedOnly = (list, a, b) => list.filter(x => isObj(x) && !a.has(x.id) && !b.has(x.id));
+    const clean = (wf, sWf, mWf, tWf, path) => {
+      if (!isObj(wf) || !Array.isArray(wf.labTests)) {
+        return wf;
+      }
+      if (!recordLists(sWf?.labTests, mWf?.labTests, tWf?.labTests, wf.labTests)) {
+        return wf;
+      }
+      const startIds = idSetOf(listOf(sWf, 'labTests'));
+      const mineIds = idSetOf(listOf(mWf, 'labTests'));
+      const theirIds = idSetOf(listOf(tWf, 'labTests'));
+      const newMine = addedOnly(listOf(mWf, 'labTests'), startIds, theirIds);
+      const leftTheirs = addedOnly(listOf(tWf, 'labTests'), startIds, mineIds);
+      if (!newMine.length || !leftTheirs.length) {
+        return wf;
+      }
+      const gone = new Set();
+      for (const x of newMine) {
+        const idx = leftTheirs.findIndex(y => sameLabTest(x, y));
+        if (idx < 0) {
+          continue;
+        }
+        const [y] = leftTheirs.splice(idx, 1);
+        gone.add(x.id);
+        said(ctx, { kind: 'lab-test-twice', path: path.concat('#' + y.id), id: y.id, kept: [y.id], dropped: [x.id] });
+      }
+      if (!gone.size) {
+        return wf;
+      }
+      return { ...wf, labTests: wf.labTests.filter(x => !(isObj(x) && gone.has(x.id))) };
+    };
+    const out = { ...plan };
+    if (isObj(wfOf(plan))) {
+      const nextWf = clean(wfOf(plan), wfOf(start), wfOf(mine), wfOf(theirs), ['lrfNext', 'waterFeed', 'labTests']);
+      if (nextWf !== wfOf(plan)) {
+        out.lrfNext = { ...plan.lrfNext, waterFeed: nextWf };
+      }
+    }
+    if (isObj(keepWfOf(plan))) {
+      const nextKeepWf = clean(keepWfOf(plan), keepWfOf(start), keepWfOf(mine), keepWfOf(theirs), ['lrfNextKeep', 'keep', 'waterFeed', 'labTests']);
+      if (nextKeepWf !== keepWfOf(plan)) {
+        out.lrfNextKeep = { ...plan.lrfNextKeep, keep: { ...plan.lrfNextKeep.keep, waterFeed: nextKeepWf } };
+      }
+    }
+    return out.lrfNext !== plan.lrfNext || out.lrfNextKeep !== plan.lrfNextKeep ? out : plan;
+  }
   function sameFertilityCheck(a, b) {
     if (!isObj(a) || !isObj(b)) {
       return false;
@@ -1268,11 +1376,36 @@
       const keptFresh = theirIds.has(keptLab) && !startIds.has(keptLab) && !mineIds.has(keptLab);
       return isFresh && keptFresh && Boolean(after) && after.some(y => y.id === keptLab && sameLabReport(y, rec));
     };
+    const labTestOf = new Map();
+    const labTestAns = new Map();
+    for (const x of items) {
+      if (x.kind === 'lab-test-twice' && Array.isArray(x.path)) {
+        const at = x.path.slice(0, -1).join('.');
+        const keptTest = (x.kept || [])[0];
+        for (const dropId of x.dropped || []) {
+          labTestOf.set(at + '|' + dropId, keptTest);
+          labTestAns.set(at + '|' + keptTest, (labTestAns.get(at + '|' + keptTest) || 0) + 1);
+        }
+      }
+    }
+    const labTestOnce = (path, rec, after) => {
+      const at = path.join('.');
+      const keptTest = labTestOf.get(at + '|' + rec.id);
+      if (!labTestOf.has(at + '|' + rec.id) || labTestAns.get(at + '|' + keptTest) !== 1) {
+        return false;
+      }
+      const startIds = listAt(start, path);
+      const mineIds = listAt(mine, path);
+      const theirIds = listAt(theirs, path);
+      const isFresh = mineIds.has(rec.id) && !startIds.has(rec.id) && !theirIds.has(rec.id);
+      const keptFresh = theirIds.has(keptTest) && !startIds.has(keptTest) && !mineIds.has(keptTest);
+      return isFresh && keptFresh && Boolean(after) && after.some(y => y.id === keptTest && sameLabTest(y, rec));
+    };
     for (const side of [mine, theirs]) {
       eachList('', [], side, [start, plan], (pat, path, list, [before, after]) => {
         if (why) return;
         const was = before ? new Map(before.map(x => [x.id, x])) : new Map(), now = after ? new Set(after.map(x => x.id)) : null;
-        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
+        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
       });
       if (why) return why;
     }
@@ -1571,6 +1704,7 @@
       plan = settleWaiting(ctx, start, mine, theirs, settleHarvests(ctx, start, mine, theirs, settlePickings(ctx, start, mine, theirs, plan)));
       plan = settleInjectors(ctx, start, mine, theirs, plan);
       plan = settleLabReports(ctx, start, mine, theirs, plan);
+      plan = settleLabTests(ctx, start, mine, theirs, plan);
       plan = settleFertilityChecks(ctx, start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
       return why ? { ok: false, why, report } : { ok: true, plan, report };

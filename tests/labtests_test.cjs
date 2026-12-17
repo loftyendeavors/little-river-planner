@@ -538,6 +538,61 @@ check('concurrent edits to one test take the cloud’s whole, never mixing half 
   && keptFileWhole.readings[0].value === '6.8',
   [keptWhole, bothEdited.report, fileEdited.ok ? keptFileWhole : fileEdited.why]);
 
+const dupMine = L.save({}, 't-off-m', {
+  kind: 'soil',
+  date: '2027-04-08',
+  lab: '  UMass ',
+  reportId: '#l-408',
+  sampleName: 'House   A',
+  gardenId: houseA,
+  bedIds: [bedsA[1].id, bedsA[0].id],
+  baseline: true,
+  readings: [
+    { analyte: 'Potassium', value: '210', unit: 'ppm', method: 'Modified Morgan' },
+    { analyte: 'pH', value: '7.20', unit: '', method: '1:1' },
+  ],
+}, farm);
+const dupTheirs = L.save({}, 't-off-t', {
+  kind: 'soil',
+  date: '2027-04-08',
+  lab: 'UMass',
+  reportId: 'L-408',
+  sampleName: 'House A',
+  gardenId: houseA,
+  bedIds: [bedsA[0].id, bedsA[1].id],
+  baseline: true,
+  readings: [
+    { analyte: 'pH', value: '7.2', unit: '', method: '1:1' },
+    { analyte: 'Potassium', value: '210', unit: 'ppm', method: 'Modified Morgan' },
+  ],
+}, farm);
+const diffMethodMine = L.save({}, 't-diff-m', {
+  ...dupTheirs.labTests[0],
+  readings: [
+    { analyte: 'pH', value: '7.2', unit: '', method: 'SME' },
+    { analyte: 'Potassium', value: '210', unit: 'ppm', method: 'Modified Morgan' },
+  ],
+}, farm);
+const dedupMem = M.merge(farm, withBook(farm, dupMine), withBook(farm, dupTheirs));
+const dedupFile = M.joinTexts(
+  JSON.stringify(withKeepBook(farm, {}, '2027-04-10T08:00:00.000Z', 'dev-s')),
+  JSON.stringify(withKeepBook(farm, dupMine, '2027-04-10T09:00:00.000Z', 'dev-m')),
+  JSON.stringify(withKeepBook(farm, dupTheirs, '2027-04-10T10:00:00.000Z', 'dev-t'))
+);
+const distinctOff = M.merge(farm, withBook(farm, diffMethodMine), withBook(farm, dupTheirs));
+check('the same lab test typed offline on both devices is kept once (cloud stands) regardless of reading order, while distinct tests stay two',
+  dedupMem.ok
+  && dedupMem.plan.lrfNext.waterFeed.labTests.length === 1
+  && dedupMem.plan.lrfNext.waterFeed.labTests[0].id === 't-off-t'
+  && dedupMem.report.items.filter(x => x.kind === 'lab-test-twice').length === 1
+  && dedupFile.ok
+  && dedupFile.plan.lrfNextKeep.keep.waterFeed.labTests.length === 1
+  && dedupFile.plan.lrfNextKeep.keep.waterFeed.labTests[0].id === 't-off-t'
+  && distinctOff.ok
+  && distinctOff.plan.lrfNext.waterFeed.labTests.length === 2
+  && distinctOff.report.items.filter(x => x.kind === 'lab-test-twice').length === 0,
+  [dedupMem.ok ? dedupMem.report : dedupMem.why, dedupFile.ok ? dedupFile.plan.lrfNextKeep.keep.waterFeed.labTests : dedupFile.why, distinctOff.ok ? distinctOff.plan.lrfNext.waterFeed.labTests.length : distinctOff.why]);
+
 // Backup summary count (js/planio.js)
 const testsOnlyBook = { labTests: book.labTests.slice(0, 2) };
 const summary = IO.waterFeedSummary(testsOnlyBook);
