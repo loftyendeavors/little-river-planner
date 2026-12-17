@@ -118,7 +118,13 @@
       if (c.harvestMode === 'season' && hasHarvestDays(c) && c.yieldDays == null) merged.yieldDays = positive(c.hw, 1);
       cropMap.set(c.id, merged);
     }
-    const cropList = [...cropMap.values()].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    let cropListCache = null;
+    const crops = () => {
+      if (!cropListCache) {
+        cropListCache = [...cropMap.values()].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+      }
+      return cropListCache;
+    };
     const crop = id => cropMap.get(id);
     const variety = id => id ? varietyById.get(id) : null;
     const isCoverCrop = c => !!c && (/^cover_/.test(String(c.id || '')) || String(c.family || '').trim().toLowerCase() === 'cover crop');
@@ -143,7 +149,7 @@
     function shadeOf(c, g) {
       if (!shadeOrder) {
         shadeOrder = new Map();
-        for (const x of [...cropList].filter(x => !x.color).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))) {
+        for (const x of [...crops()].filter(x => !x.color).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))) {
           const id = colorGroup(x).id;
           (shadeOrder.get(id) || shadeOrder.set(id, []).get(id)).push(x.id);
         }
@@ -203,25 +209,64 @@
     const benchHolds = sp => sp.holds != null && sp.holds !== '' && Number.isFinite(+sp.holds) && +sp.holds >= 0 ? Math.floor(+sp.holds) : null;
     /** What a bench holds, in tray spaces: his own count, else its area × packing ÷ one tray. */
     const benchCap = sp => { const mine = benchHolds(sp); return mine == null ? benchEstimate(sp) : mine; };
-    /** A bench outside can be put away for part of the year: its "available from" and "through", as a month and a day. */
-    function benchOpen(sp, date) {
-      if (sp.active === false) return false;
-      if (benchKind(sp) !== 'outside') return true;
-      const part = v => validMonthDay(v) ? v : v && validDate(s2d(v)) ? String(v).slice(5) : '', md = d2s(date).slice(5), from = part(sp.from), to = part(sp.to);
-      return from && to && from > to ? (md >= from || md <= to) : (!from || md >= from) && (!to || md <= to);
+    const benchMdPart = v => (validMonthDay(v) ? v : v && validDate(s2d(v)) ? String(v).slice(5) : '');
+    const mdInRange = (md, from, to) => (from && to && from > to ? (md >= from || md <= to) : (!from || md >= from) && (!to || md <= to));
+    let benchRoomCache = null;
+    function benchRoomData() {
+      if (benchRoomCache) return benchRoomCache;
+      let heated = 0;
+      let unheated = 0;
+      let outsideAlways = 0;
+      const outsideTimed = [];
+      for (const sp of benches()) {
+        if (sp.active === false) continue;
+        const kind = benchKind(sp);
+        const cap = benchCap(sp);
+        if (kind === 'heated') {
+          heated += cap;
+        } else if (kind === 'unheated') {
+          unheated += cap;
+        } else {
+          const from = benchMdPart(sp.from);
+          const to = benchMdPart(sp.to);
+          if (!from && !to) outsideAlways += cap;
+          else outsideTimed.push({ cap, from, to });
+        }
+      }
+      benchRoomCache = { heated, unheated, outsideAlways, outsideTimed };
+      return benchRoomCache;
     }
-    const heatedTraySpaces = () => benches().filter(sp => sp.active !== false && benchKind(sp) === 'heated').reduce((n, sp) => n + benchCap(sp), 0);
+    const heatedTraySpaces = () => benchRoomData().heated;
     /** Tray spaces on each kind of bench on a day. */
-    const benchRoom = date => { const room = { heated: 0, unheated: 0, outside: 0 }; for (const sp of benches()) if (benchOpen(sp, date)) room[benchKind(sp)] += benchCap(sp); return room; };
+    function benchRoom(date) {
+      const data = benchRoomData();
+      let outside = data.outsideAlways;
+      if (data.outsideTimed.length) {
+        const md = d2s(date).slice(5);
+        for (const sp of data.outsideTimed) {
+          if (mdInRange(md, sp.from, sp.to)) outside += sp.cap;
+        }
+      }
+      return { heated: data.heated, unheated: data.unheated, outside };
+    }
     // Crops grown on without heat: `nursery.cool = [{ cropId, from: 'MM-DD', to: 'MM-DD', after: days }]`. Between those
     // dates the crop's plug trays and pots stand on the unheated benches once they have had `after` days under heat to come up.
     const coolRules = () => (Array.isArray(S.nursery && S.nursery.cool) ? S.nursery.cool.filter(x => x && typeof x === 'object' && x.cropId) : []);
-    const inSpan = (date, from, to) => { const md = d2s(date).slice(5), a = validMonthDay(from) ? from : '', b = validMonthDay(to) ? to : ''; return a && b && a > b ? (md >= a || md <= b) : (!a || md >= a) && (!b || md <= b); };
-    /** Does this planting's seedling stand on an unheated bench by rule on this day? (Tower seedlings in rockwool never do.) */
-    function coolOn(r, date) {
-      if (!r || r.tw || !r.sow) return false;
-      const rule = coolRules().find(x => x.cropId === r.planting.cropId);
-      return !!rule && inSpan(date, rule.from, rule.to) && date >= addDays(r.sow, Math.max(0, Math.round(finite(rule.after, 0))));
+    let coolRuleMapCache = null;
+    function coolRuleMap() {
+      if (coolRuleMapCache) return coolRuleMapCache;
+      const map = new Map();
+      for (const x of coolRules()) {
+        if (!map.has(x.cropId)) {
+          map.set(x.cropId, {
+            from: validMonthDay(x.from) ? x.from : '',
+            to: validMonthDay(x.to) ? x.to : '',
+            after: Math.max(0, Math.round(finite(x.after, 0)))
+          });
+        }
+      }
+      coolRuleMapCache = map;
+      return map;
     }
     /** The stand-in space live trays are filed under: it is every heated bench at once, and has no place of its own. */
     const isPool = b => !!b && b.liveTrayPool === true && isRack(b);
@@ -1120,21 +1165,54 @@
       });
       return next ? held : until;
     }
+    const standingCache = new Map();
+    function standingIn(bedId) {
+      let list = standingCache.get(bedId);
+      if (list) return list;
+      list = [];
+      for (const p of plantingsIn(bedId)) {
+        const r = calc(p);
+        if (!r) continue;
+        list.push({
+          p,
+          r,
+          from: occupancyFrom(p, r),
+          through: standsThrough(p, r),
+          occThrough: occupancyThrough(p, r),
+          estYear: p.established === true ? r.planned.getFullYear() : -Infinity,
+          sameDayTower: sameDayTowerCycle(p, r),
+          stand: standKey(p)
+        });
+      }
+      list.sort((a, b) => b.r.field - a.r.field);
+      standingCache.set(bedId, list);
+      return list;
+    }
     /** Plantings standing in a bed on a date (turnover days are not shown as crop). */
     function cropsAt(bedId, date) {
-      const matches = plantingsIn(bedId).map(p => ({ p, r: calc(p) })).filter(({ p, r }) => {
-        if (!r || !(occupancyFrom(p, r) <= date)) return false;
-        if (p.established === true && r.planned.getFullYear() > date.getFullYear()) return false;
-        return date <= standsThrough(p, r);
-      }).sort((a, b) => b.r.field - a.r.field);
+      const list = standingIn(bedId);
+      if (!list.length) return [];
+      const year = date.getFullYear();
+      const matches = [];
+      for (const x of list) {
+        if (!(x.from <= date)) continue;
+        if (x.estYear > year) continue;
+        if (date <= x.through) matches.push(x);
+      }
+      if (!matches.length) return [];
+      if (matches.length === 1 && !matches[0].sameDayTower) return [matches[0].r];
       const seen = new Set();
-      return matches.filter(({ p, r }) => {
-        if (sameDayTowerCycle(p, r) && occupancyThrough(p, r) < date && matches.some(({ p: q, r: x }) => q.id !== p.id && x.field >= r.last)) return false;
-        const key = standKey(p);
-        if (key && seen.has(key)) return false;
-        if (key) seen.add(key);
-        return true;
-      }).map(x => x.r).sort((a, b) => b.len - a.len || b.field - a.field);
+      const out = [];
+      for (const x of matches) {
+        if (x.sameDayTower && x.occThrough < date && matches.some(y => y.p.id !== x.p.id && y.r.field >= x.r.last)) continue;
+        if (x.stand) {
+          if (seen.has(x.stand)) continue;
+          seen.add(x.stand);
+        }
+        out.push(x.r);
+      }
+      if (out.length > 1) out.sort((a, b) => b.len - a.len || b.field - a.field);
+      return out;
     }
     // When each planting holds its space, worked out once per space: a crate group or a bench can hold a hundred plantings,
     // and every one of them is asked about every other.
@@ -1383,7 +1461,7 @@
       const here = cropsAt(b.id, date), cap = capOf(b);
       const used = isTower(b) ? (here.length ? cap : 0) : Math.min(cap, here.reduce((a, r) => a + (r.len || 0), 0));
       // Turnover days after the last harvest still hold the bed.
-      const resting = !here.length && plantingsIn(b.id).some(p => { const r = calc(p); return r && occupancyFrom(p, r) <= date && date <= occupancyThrough(p, r); });
+      const resting = !here.length && standingIn(b.id).some(x => x.from <= date && date <= x.occThrough);
       return { crops: here, cap, used, free: Math.max(0, cap - used), resting };
     }
     // ── heated bench room in use ──
@@ -1438,24 +1516,93 @@
       }
       return (benchItemsCache = items);
     }
+    const dayIndexKey = date => Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+    let benchIndexCache = null;
+    /** Day-bucketed index of `benchItems()` with precomputed pot-up, hardening, cool-rule and tray metadata. */
+    function benchIndex() {
+      if (benchIndexCache) return benchIndexCache;
+      const byDay = new Map();
+      const longItems = [];
+      const coolMap = coolRuleMap();
+      for (const it of benchItems()) {
+        let meta;
+        if (it.kind === 'prop') {
+          const pd = potUpDate(it.r);
+          const prePot = propOf(it.r, it.from);
+          const postPot = pd && pd < it.to ? propOf(it.r, pd) : prePot;
+          const hs = hardenStart(it.r);
+          const coolEntry = it.r.tw ? null : coolMap.get(it.p.cropId) || null;
+          const coolAfter = coolEntry ? addDays(it.r.sow, coolEntry.after) : null;
+          const plan = it.r.sowing;
+          const tray = plan && plan.tray;
+          const lotKey = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
+          const cells = positive(it.r.c.tray, 72);
+          meta = {
+            it,
+            pd,
+            prePot,
+            postPot,
+            hs,
+            coolEntry,
+            coolAfter,
+            lotKey,
+            trayName: tray ? tray.name : `${cells}-cell plug tray`,
+            trayId: tray ? tray.id : 'tray-' + cells
+          };
+        } else {
+          meta = {
+            it,
+            fixed: { kind: it.kind, n: it.n, eq: it.eq }
+          };
+        }
+        const fromDay = dayIndexKey(it.from);
+        const toDay = dayIndexKey(it.to);
+        if (!Number.isFinite(fromDay) || !Number.isFinite(toDay) || toDay - fromDay > 1500) {
+          longItems.push(meta);
+        } else {
+          for (let d = fromDay; d <= toDay; d++) {
+            let bucket = byDay.get(d);
+            if (!bucket) {
+              bucket = [];
+              byDay.set(d, bucket);
+            }
+            bucket.push(meta);
+          }
+        }
+      }
+      benchIndexCache = { byDay, longItems };
+      return benchIndexCache;
+    }
+    const benchCandidates = date => {
+      const idx = benchIndex();
+      const bucket = idx.byDay.get(dayIndexKey(date));
+      if (!idx.longItems.length) return bucket || [];
+      return bucket ? bucket.concat(idx.longItems) : idx.longItems;
+    };
+    const propFromMeta = (meta, date) => (meta.it.kind === 'prop' ? (meta.pd && date >= meta.pd ? meta.postPot : meta.prePot) : meta.fixed);
     /** Heated bench room on one day, in tray spaces: what is there by kind, the total, and what the benches hold. */
     function benchDay(date, withLocations = false) {
       const row = { date: new Date(date), cap: heatedTraySpaces(), live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0, total: 0, harden: 0, cool: 0, floorCrates: 0, items: [] };
       const hard = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 }, cool = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 };
       const woolLots = new Map();
-      for (const it of benchItems()) {
+      let md = '';
+      for (const meta of benchCandidates(date)) {
+        const it = meta.it;
         if (date < it.from || date >= it.to) continue;
         if (it.floor) { row.floorCrates += it.n; continue; }   // under cover, but standing on the floor: no bench room
-        const u = it.kind === 'prop' ? propOf(it.r, date) : { kind: it.kind, n: it.n, eq: it.eq };
+        const u = propFromMeta(meta, date);
         if (!u) continue;
         // from the day hardening off starts (planned, or recorded) a seedling can stand outside
-        const hs = it.kind === 'prop' ? hardenStart(it.r) : null, hardening = !!hs && date >= hs;
+        const hardening = Boolean(meta.hs && date >= meta.hs);
         // a crop grown on without heat stands on the unheated benches by rule, hardening or not
-        const byRule = !hardening && it.kind === 'prop' && coolOn(it.r, date);
+        let byRule = false;
+        if (!hardening && meta.coolEntry && date >= meta.coolAfter) {
+          if (!md) md = d2s(date).slice(5);
+          byRule = mdInRange(md, meta.coolEntry.from, meta.coolEntry.to);
+        }
         const entry = { p: it.p, r: it.r, kind: u.kind, n: u.n, eq: u.eq, harden: hardening, cool: byRule, ...(withLocations ? {release:it.to} : {}) };
         if (u.kind === 'rockwool') {
-          const plan = it.r.sowing;
-          const key = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
+          const key = meta.lotKey;
           let lot = woolLots.get(key);
           if (!lot) {
             lot = { n: 0, entries: [] };
@@ -1514,15 +1661,20 @@
     function traysOn(date) {
       const plug = new Map(), lots = new Map();
       let carriers = 0, live = 0;
-      for (const it of benchItems()) {
+      for (const meta of benchCandidates(date)) {
+        const it = meta.it;
         if (date < it.from || date >= it.to) continue;
         if (it.kind === 'live') { live += it.n; continue; }
         if (it.kind !== 'prop') continue;
-        const u = propOf(it.r, date), plan = it.r.sowing;
+        const u = propFromMeta(meta, date);
         if (!u || u.kind === 'pot') continue;
-        const tray = plan && plan.tray, key = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
-        const lot = lots.get(key) || { n: 0, wool: u.kind === 'rockwool', name: tray ? tray.name : `${positive(it.r.c.tray, 72)}-cell plug tray`, id: tray ? tray.id : 'tray-' + positive(it.r.c.tray, 72) };
-        lot.n += u.n; lots.set(key, lot);
+        const key = meta.lotKey;
+        let lot = lots.get(key);
+        if (!lot) {
+          lot = { n: 0, wool: u.kind === 'rockwool', name: meta.trayName, id: meta.trayId };
+          lots.set(key, lot);
+        }
+        lot.n += u.n;
       }
       for (const lot of lots.values()) {
         const n = Math.ceil(lot.n - 1e-9);
@@ -1993,7 +2145,7 @@
 
     return {
       plan: S, settings, lib,
-      crops: () => cropList, crop, variety, cropColor, colorGroup, isCoverCrop, isPerennial,
+      crops, crop, variety, cropColor, colorGroup, isCoverCrop, isPerennial,
       varietiesOf: cropId => (S.varieties || []).filter(v => v.cropId === cropId && v.active !== false && !v.deleted).sort((a, b) => String(a.name).localeCompare(String(b.name))),
       bedOf, gardenOf, isTower, isRack, isCt, isSoilBed, isPool, spaceKind, capOf, capUnit, ctOf, ctDims, sites,
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
