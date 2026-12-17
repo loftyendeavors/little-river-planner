@@ -11,6 +11,9 @@ import zipfile
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import plan_store
+
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -37,12 +40,12 @@ def check(name, ok, detail=None):
 
 
 def records(page, stored=False):
-    return page.evaluate("""stored => {
-      const plan = stored ? JSON.parse(localStorage.getItem('lrf-next:plan')) : LRFApp.state.plan;
-      const runs = (plan.lrfNext || {}).runs || [];
-      return {count: plan.plantings.length, runs, map: (plan.lrfNext || {}).mapImage,
-        made: plan.plantings.filter(p => p.run).map(p => [p.id, p.bedId, p.date, p.run.id])};
-    }""", stored)
+    return page.evaluate(f"""async stored => {{
+      const plan = stored ? JSON.parse(await {plan_store.READ_TEXT_JS}()) : LRFApp.state.plan;
+      const runs = (plan.lrfNext || {{}}).runs || [];
+      return {{count: plan.plantings.length, runs, map: (plan.lrfNext || {{}}).mapImage,
+        made: plan.plantings.filter(p => p.run).map(p => [p.id, p.bedId, p.date, p.run.id])}};
+    }}""", stored)
 
 
 with sync_playwright() as pw:
@@ -100,8 +103,8 @@ with sync_playwright() as pw:
                   and page.evaluate("window.importResult === undefined"), wanted["made"])
 
             # Let the ordinary debounced write happen before releasing the importer. Its late write must not undo this one.
-            page.wait_for_function("n => JSON.parse(localStorage.getItem('lrf-next:plan')).plantings.length === n",
-                                   arg=expected + 3)
+            plan_store.wait_for(page, "(text, n) => !!text && JSON.parse(text).plantings.length === n",
+                                arg=expected + 3, timeout=20.0, raise_on_timeout=True)
             check("the header shows an import write is still owed while the photos are held",
                   page.locator("#saveState").get_attribute("data-state") == "saving",
                   page.locator("#saveState").text_content())

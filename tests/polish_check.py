@@ -11,6 +11,9 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plan_store
+
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -162,8 +165,8 @@ def run(pw):
     words = {"waiting": "Saved here · cloud waiting", "conflict": "Cloud holds another plan · click", "newer": "Newer plan in the cloud · click", "signin": "Cloud needs the passphrase · click", "error": "Cloud sync failed · click"}
     check("4. the cloud waiting, its time and each of its troubles are said in the header in their own words, in full", all(said[k].get("shown") == w and said[k].get("text") == w for k, w in words.items()) and said["in-step"].get("shown", "").startswith("Saved · cloud ") and said["in-step"].get("shown") == said["in-step"].get("text"), said)
     # a save that fails: the browser refuses to store the plan
-    js("""const set = Storage.prototype.setItem; window.__set = set; Storage.prototype.setItem = function (k, v) { if (/^lrf-next:plan/.test(k)) throw new Error('QuotaExceededError'); return set.call(this, k, v); };
-      A.setOwn('crates', 'bench', 'A failing save'); return 1;""")
+    page.evaluate(plan_store.refuse_js(quota=False))
+    js("A.setOwn('crates', 'bench', 'A failing save'); return 1;")
     try: page.wait_for_function("document.getElementById('saveState').dataset.state === 'error'", timeout=8000)
     except Exception: pass
     bad = js("""const s = $('saveState'), cs = getComputedStyle(s), dot = getComputedStyle(s, '::before').backgroundColor, bad = getComputedStyle(document.documentElement).getPropertyValue('--bad').trim();
@@ -174,7 +177,7 @@ def run(pw):
     page.click("#dataBtn"); page.wait_for_timeout(200)
     act = js("const b = document.querySelector('#saveSaid [data-hook=\"save-act\"]'); return { said: $('saveSaid').innerText, act: b ? b.textContent : null };")
     check("4. the menu says it first, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
-    js("Storage.prototype.setItem = window.__set; return 1;")
+    page.evaluate(plan_store.allow_js())
     if page.locator("#saveSaid [data-hook='save-act']").count(): page.click("#saveSaid [data-hook='save-act']")
     else: js("A.retrySave(); return 1;")   # a fault should fail its own line, not stop the check here
     try: page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=15000)

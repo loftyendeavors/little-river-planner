@@ -136,6 +136,16 @@ PAGE = [
    "    if (elsewhere()) return refuse(elsewhere(), options.quiet);\n    // A sowing day set by hand", "    // A sowing day set by hand", 'every change a window took is in the stored plan'),
   ('nothing is saved as the page is hidden', 'js/store.js',
    "const hidden = () => { if (backend !== 'memory' && dirty && !saving) { clearTimeout(timer); flush(); } };", "const hidden = () => {};", 'within 0.2 s of the page being hidden'),
+  ('the second copy in lrf-next-plan is not written after an edit in the browser', 'js/store.js',
+   "      mirrorDevice(count, text);\n", "", 'after an edit, the second copy in lrf-next-plan equals the stored plan'),
+  ('a reading window writes to the second copy when asked to save', 'js/store.js',
+   "      if (readOnly) { status('elsewhere', readOnly); throw new Error(ELSEWHERE[readOnly]); }\n",
+   "      if (readOnly) { mirrorDevice(countNow(), JSON.stringify(core)); status('elsewhere', readOnly); throw new Error(ELSEWHERE[readOnly]); }\n",
+   'a reading window writes nothing to the second copy'),
+  ('a failing lrf-next-plan database breaks saving in the browser', 'js/store.js',
+   "        } catch (_) {\n          // A failure in the second copy changes nothing: not the save line, not the count, no message.\n",
+   "        } catch (error) {\n          failed = true; why = String((error && error.message) || error); status('error', why);\n",
+   'with lrf-next-plan missing, refusing, blocked or never answering'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)})); sys.exit(0)
 

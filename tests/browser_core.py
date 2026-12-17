@@ -14,6 +14,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plan_store
+
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 scenario = sys.argv[3] if len(sys.argv) > 3 else "device"
 shots.mkdir(parents=True, exist_ok=True)
@@ -204,7 +207,8 @@ with sync_playwright() as pw:
         seen = drag({"x": pb["x"] + 4, "y": pb["y"] + 6}, {"x": pb["x"] + 60, "y": pb["y"] + 6}, hold=lambda: js(hint), steps=6)
         check("a tray batch dragged on the timeline stays put, and says where demand is changed", js(f"eng.planting('{pid}').date") == was and seen["state"] == "blocked" and "in the Nursery view" in seen["hint"], seen)
     page.wait_for_timeout(1300)
-    final = js("({plantings: S.plan.plantings.length, save: document.getElementById('saveState').textContent, onDevice: (() => { try { return !!localStorage.getItem('lrf-next:plan'); } catch (_) { return false; } })()})")
+    final = js("({plantings: S.plan.plantings.length, save: document.getElementById('saveState').textContent})")
+    final["onDevice"] = bool(plan_store.read_text(page))
     check("the plan is kept in this browser", final["onDevice"] and "Saved" in final["save"], final)
     page.reload()
     page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)

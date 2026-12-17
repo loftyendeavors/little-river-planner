@@ -14,6 +14,9 @@ The sync service is the Worker's own code, served on this computer (tools/sync_d
 import functools, http.server, json, os, socket, socketserver, subprocess, sys, threading, time, urllib.request, urllib.error
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import plan_store
+
 target, shots, repo = sys.argv[1], sys.argv[2], sys.argv[3]
 PLAN_FILE = sys.argv[4] if len(sys.argv) > 4 else None
 PHOTO = sys.argv[5] if len(sys.argv) > 5 else os.path.join(target, 'data', 'farm-map.jpg')
@@ -56,9 +59,9 @@ def state():
     return cloud('/state', token=TOKEN[0])
 
 # what a browser shows of the farm photo, and what it has noted of it
-PHOTO_STATE = """(() => { const el = document.getElementById('mapPhoto'), info = (LRFApp.state.plan.lrfNext || {}).mapImage || null, stored = JSON.parse(localStorage.getItem('lrf-next:plan') || 'null');
-  return { href: el ? String(el.getAttribute('href') || el.getAttribute('xlink:href') || '').slice(0, 5) : 'no element', url: LRFApp.state.mapImageUrl.slice(0, 5), gap: LRFApp.photoGaps().map, note: info, storedNote: stored && stored.lrfNext ? stored.lrfNext.mapImage || null : null,
-    ref: ((LRFApp.state.plan.map || {}).imageFile || {}).sha256 || null, n: LRFApp.state.plan.plantings.length, thumbs: LRFThumbs.count(), sample: LRFApp.isSample() }; })()"""
+PHOTO_STATE = f"""(async () => {{ const el = document.getElementById('mapPhoto'), info = (LRFApp.state.plan.lrfNext || {{}}).mapImage || null, stored = JSON.parse(await {plan_store.READ_TEXT_JS}() || 'null');
+  return {{ href: el ? String(el.getAttribute('href') || el.getAttribute('xlink:href') || '').slice(0, 5) : 'no element', url: LRFApp.state.mapImageUrl.slice(0, 5), gap: LRFApp.photoGaps().map, note: info, storedNote: stored && stored.lrfNext ? stored.lrfNext.mapImage || null : null,
+    ref: ((LRFApp.state.plan.map || {{}}).imageFile || {{}}).sha256 || null, n: LRFApp.state.plan.plantings.length, thumbs: LRFThumbs.count(), sample: LRFApp.isSample() }}; }})()"""
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
@@ -153,7 +156,9 @@ with sync_playwright() as pw:
 
         # ── a browser already left without its note puts the photo back by itself ──
         key_before = B.evaluate("LRFApp.contentKey()"); stamp = state()['plan']['etag']
-        B.evaluate("(() => { const t = JSON.parse(localStorage.getItem('lrf-next:plan')); delete t.lrfNext.mapImage; localStorage.setItem('lrf-next:plan', JSON.stringify(t)); })()")
+        kept_b = plan_store.read_json(B)
+        kept_b.get('lrfNext', {}).pop('mapImage', None)
+        plan_store.write_json(B, kept_b)
         B.reload(); ready(B); settled(B); b4 = photo(B)
         check('with the note gone and the photo still kept in the browser, the next start shows it and writes the note back', b4['href'] == 'blob:' and not b4['gap'] and bool(b4['note']) and b4['note'].get('sha256') == b4['ref'] and b4['note'].get('mime') == 'image/jpeg', b4)
         B.wait_for_timeout(1200)
@@ -162,7 +167,10 @@ with sync_playwright() as pw:
         check('mending it changes nothing the plan says and sends nothing', B.evaluate("LRFApp.contentKey()") == key_before and state()['plan']['etag'] == stamp and B.evaluate("LRFApp.syncInfo().status") == 'in-step' and B.evaluate("LRFApp.state.undo.length") == 0, [key_before, B.evaluate("LRFApp.contentKey()"), stamp, state()['plan']['etag']])
 
         # ── a kept picture that is not the one the plan was drawn on is left alone ──
-        B.evaluate("(() => { const t = JSON.parse(localStorage.getItem('lrf-next:plan')); delete t.lrfNext.mapImage; t.map.imageFile = { ...t.map.imageFile, sha256: '0'.repeat(64) }; localStorage.setItem('lrf-next:plan', JSON.stringify(t)); })()")
+        kept_b2 = plan_store.read_json(B)
+        kept_b2.get('lrfNext', {}).pop('mapImage', None)
+        kept_b2['map']['imageFile'] = {**kept_b2['map']['imageFile'], 'sha256': '0' * 64}
+        plan_store.write_json(B, kept_b2)
         B.reload(); ready(B); B.wait_for_timeout(2500); b5 = photo(B, wait=False)
         check('a kept picture that is some other photo is not shown and not noted', b5['url'] == '' and b5['note'] is None and b5['storedNote'] is None and b5['gap'] is True, b5)
 

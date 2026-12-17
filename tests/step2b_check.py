@@ -13,6 +13,9 @@ checked against what the engine works out in that same page. The rules under tes
 import http.server, json, os, socketserver, sys, threading, functools, pathlib
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import plan_store
+
 target, shots = sys.argv[1], sys.argv[2]
 os.makedirs(shots, exist_ok=True)
 results, failed = [], []
@@ -143,7 +146,11 @@ with sync_playwright() as pw:
         # ── kept: a reload, and a backup file ──
         storage = ev('LRFApp.storage()')
         if storage != 'memory':
-            wait_until("(document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved' && ((JSON.parse(localStorage.getItem('lrf-next:plan') || '{}').lrfNext || {}).waiting || []).length === 4", timeout=5000)
+            plan_store.wait_for(
+                page,
+                "text => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved' && ((JSON.parse(text || '{}').lrfNext || {}).waiting || []).length === 4",
+                timeout=5.0,
+            )
             page.reload()
             page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
             settle()

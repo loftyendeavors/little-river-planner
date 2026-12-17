@@ -11,6 +11,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plan_store
+
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 scenario = sys.argv[3] if len(sys.argv) > 3 else "device"
 shots.mkdir(parents=True, exist_ok=True)
@@ -307,20 +310,29 @@ with sync_playwright() as pw:
         check("the page database holds exactly the plan on screen, demand plan included", cloud["backend"] == "cloud" and cloud["same"] and cloud["plans"] == truth["plans"] and cloud["summer"] == first_row["summer"] + 1 and cloud["largestDocBytes"] < 256 * 1024, cloud)
     # a copy of the page built from a newer backup than the plan saved here says so, and switches on request
     if js("A.storage()") == "device":
-        wait_until("!!localStorage.getItem('lrf-next:plan')", timeout=5000)
+        plan_store.wait_for(page, "text => !!text", timeout=5.0)
         page.evaluate("localStorage.setItem('lrf.tryCard', '0')")   # the newer-plan notice is read in the side panel; the card is the default since #175
-        js("(() => { const p = JSON.parse(localStorage.getItem('lrf-next:plan')); p.lrfNext = {...p.lrfNext, backup: '2026-11-01T00:00:00.000Z'}; p.plantings = p.plantings.slice(0, p.plantings.length - 100); localStorage.setItem('lrf-next:plan', JSON.stringify(p)); return true; })()")
+        older_plan = plan_store.read_json(page)
+        older_plan["lrfNext"] = {**(older_plan.get("lrfNext") or {}), "backup": "2026-11-01T00:00:00.000Z"}
+        older_plan["plantings"] = older_plan["plantings"][:len(older_plan["plantings"]) - 100]
+        plan_store.write_json(page, older_plan)
         page.reload()
         ready()
         older = js("({plantings: S.plan.plantings.length, notice: !!document.querySelector('.insp-section.newer'), text: (document.querySelector('.insp-section.newer .help') || {}).textContent})")
         page.screenshot(path=str(shots / "t5-newer-plan.png"))
         check("an older plan saved in this browser is opened, with a notice that a newer one came with the page", older["plantings"] == truth["plantings"] - 100 and older["notice"] and f"{truth['plantings']}" in older["text"], older)
         page.locator(".insp-section.newer .btn", has_text="Keep this one").click()
-        wait_until("!!((JSON.parse(localStorage.getItem('lrf-next:plan') || '{}').lrfNext || {}).passedOver) && (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=5000)
+        plan_store.wait_for(
+            page,
+            "text => !!((JSON.parse(text || '{}').lrfNext || {}).passedOver) && (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'",
+            timeout=5.0,
+        )
         page.reload()
         ready()
         check("'Keep this one' is remembered", not js("!!document.querySelector('.insp-section.newer')") and js("S.plan.plantings.length") == truth["plantings"] - 100)
-        js("(() => { const p = JSON.parse(localStorage.getItem('lrf-next:plan')); delete p.lrfNext.passedOver; localStorage.setItem('lrf-next:plan', JSON.stringify(p)); return true; })()")
+        reopened_plan = plan_store.read_json(page)
+        reopened_plan.get("lrfNext", {}).pop("passedOver", None)
+        plan_store.write_json(page, reopened_plan)
         page.reload()
         ready()
         page.locator(".insp-section.newer .btn.primary").click()

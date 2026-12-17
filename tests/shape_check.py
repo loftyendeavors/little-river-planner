@@ -11,6 +11,11 @@ usage: python3 -I shape_check.py <app-dir> <shots-dir> <repository>
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+for _d in (Path(__file__).resolve().parent, Path.cwd() / "tests"):
+    if (_d / "plan_store.py").exists():
+        sys.path.insert(0, str(_d))
+        break
+import plan_store
 target, shots, repo = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]); shots.mkdir(parents=True, exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -113,8 +118,8 @@ TOUR = r"""
 })()
 """
 PLACES = "({ planting: 'plantings[]', bed: 'beds[]', garden: 'gardens[]', crop: 'crops[]', variety: 'varieties[]', assume: 'assumptions', settings: 'settings', map: 'map', inventory: 'seedInventory', trays: 'liveTrayPlans', nursery: 'nursery' })"
-HOLD = """
-(() => {
+HOLD = ("""
+(async () => {
   const S = LRFApp.state, SH = LRFShape, at = %s, bad = [], seen = new Set();
   for (const step of S.undo) for (const op of step.ops) {
     const kind = op.kind || 'planting', place = kind === 'own' ? 'lrfNext.' + op.key : at[kind];
@@ -125,12 +130,12 @@ HOLD = """
     }
   }
   const short = r => ({ unknown: r.unknown.slice(0, 8), wrong: r.wrong.slice(0, 8) });
-  const stored = (() => { try { return JSON.parse(localStorage.getItem('lrf-next:plan')); } catch (_) { return null; } })();
+  const stored = await (async () => { try { const t = await __READ_PLAN__(); return t ? JSON.parse(t) : null; } catch (_) { return null; } })();
   const own = Object.fromEntries(['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs'].filter(k => (S.plan.lrfNext || {})[k] != null).map(k => [k, S.plan.lrfNext[k]]));
   const file = { ...LRFPlanIO.join(S.plan, { v: 1, rest: {}, varieties: {} }), lrfNextKeep: { v: 1, savedAt: new Date().toISOString(), device: 'device-1', keep: own } };
   return { steps: S.undo.length, bad: bad.slice(0, 12), held: short(SH.check(S.plan)), stored: stored ? short(SH.check(stored)) : null, file: short(SH.check(file, '', { attic: LRFPlanIO.CORE_KEYS })) };
 })()
-""" % PLACES
+""" % PLACES).replace("__READ_PLAN__", plan_store.READ_TEXT_JS)
 clean = lambda r: r is not None and not r["unknown"] and not r["wrong"]
 
 with sync_playwright() as pw:
