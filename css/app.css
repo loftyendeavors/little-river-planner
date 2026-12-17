@@ -4795,6 +4795,9 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd select.cd-f { width: auto; max-width: 208px; field-sizing: content; appearance: none; cursor: pointer; text-align: right; text-align-last: right; padding-right: var(--space-24); margin-right: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23647069' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 6px center; }
 .cd select.cd-f:hover { background-color: var(--track); }
 
+/* a price typed in the list keeps to its column, and stands on the same edge as one that is only read */
+.cd .cd-n.c-price .cd-f { max-width: calc(100% + var(--space-8)); padding-left: 0; }
+
 /* the unit stands by its price, from the left: the two are read as one */
 .cd .cd-n.c-unit, .cd-hd > .c-unit { text-align: left; }
 .cd .c-unit .cd-u { margin-left: 0; font-size: var(--type-13); }
