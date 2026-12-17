@@ -24,7 +24,7 @@ PAGE = [
  ("a crop is turned by its stated harvest days, however long it is picked", CD, "tidy(sum.amount / next.each)", "tidy(sum.amount / sum.each * (weekly ? 7 / stated : stated / 7))"),
  ("turned back, a figure stands where the default did", CD, "const same = kind === 'crops'", "const same = kind === 'none'"),
  ("the first unit's share is written as the second's", TH, "setShare(m, two, 100 - n)", "setShare(m, two, n)"),
- ("a share pressed is not the share saved", TH, "act(() => setShare(m, t, n))];", "act(() => setShare(m, t, n / 2))];"),
+ ("a share pressed is not the share saved", TH, "act(() => setShare(m, t, n))]);", "act(() => setShare(m, t, n / 2))]);"),
  ("a second unit is added at the first one's price", AA, "const id = 't-' + uid(), record = { id, n:", "const id = 't-' + uid(), record = { price: hc.price.value, id, n:"),
  ("another unit leaves the price confirmed", AA, "record.unit || before.unit.fallback)) delete record.looked;", "record.unit || before.unit.fallback)) record.looked = record.looked;"),
 ]

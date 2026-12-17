@@ -111,8 +111,8 @@
     const rest = more.map(line => {
       const t = line.t, hp = helper(t);
       return h('div.cd-sl', { role: 'row', dataset: { line: t.id, thing: t.id, counts: String(t.counts) } },
-        cell('.cd-su', [line.name ? h('b.cd-sn', line.name) : null, unitBox(m, line, 'sold', pick)], [`${hp.label} `, box({ key: `sold|${m.id}|${t.id}|helper`, value: hp.value, mine: hp.value, cls: '.cd-sh', ph: '–', label: `${t.name}: ${hp.label.toLowerCase()}, ${hp.unit}`, save: n => step(m, t, { helper: n }, n == null ? `${hp.label.toLowerCase()}: emptied` : `${hp.label.toLowerCase()} ${fig(n)} ${hp.unit}`.trim()) }), ` ${hp.unit}`]),
-        cell('.cd-sp', priceBox(m, line, 'sold', box), line.each == null ? a(t.unit) : [`${a(t.unit)}, or `, h('b', `$${line.each.toFixed(2)} ${a(unit)}`)]),
+        cell('.cd-su', [line.name ? h('b.cd-sn', line.name) : null, unitBox(m, line, 'sold', pick)], t.unit === t.source && hp.value === 1 ? 'Part of the same harvest' : [`${hp.label} `, box({ key: `sold|${m.id}|${t.id}|helper`, value: hp.value, mine: hp.value, cls: '.cd-sh', ph: '–', label: `${t.name}: ${hp.label.toLowerCase()}, ${hp.unit}`, save: n => step(m, t, { helper: n }, n == null ? `${hp.label.toLowerCase()}: emptied` : `${hp.label.toLowerCase()} ${fig(n)} ${hp.unit}`.trim()) }), ` ${hp.unit}`]),
+        cell('.cd-sp', priceBox(m, line, 'sold', box), line.each == null || t.unit === unit ? a(t.unit) : [`${a(t.unit)}, or `, h('b', `$${line.each.toFixed(2)} ${a(unit)}`)]),
         cell('.cd-ss', shareBox(line, t, { mine: line.share, save: n => setShare(m, t, n) }), t.counts ? said(line) : ''), sells(line), brings(line));
     });
     const asks = m.issues.filter(i => i.kind === 'product' && i.t).map(i => issue(m, i));

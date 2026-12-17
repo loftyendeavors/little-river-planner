@@ -347,7 +347,7 @@ def main():
         page.select_option(f'#cdList [data-key="row|{crop}|unit"]' if page.locator(f'#cdList [data-key="row|{crop}|unit"]').is_visible() else f'#cdSheet [data-key="unit|{crop}"]', '+lb')
         page.wait_for_timeout(150)
         lb = page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].id", crop)
-        check('a second unit is added from the unit’s menu, and the keyboard is on its price', page.evaluate("document.activeElement.dataset.key").endswith(f'{crop}|{lb}|price'))
+        check('a second unit is added from the unit’s menu with no price of its own yet, and the keyboard is on it', page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].price", crop) is None and page.evaluate("document.activeElement.dataset.key").endswith(f'{crop}|{lb}|price'))
         page.keyboard.type('5')
         page.keyboard.press('Enter')
         page.wait_for_timeout(150)

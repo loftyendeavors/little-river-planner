@@ -4872,7 +4872,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd-sr .cd-sv { color: var(--ink); }
 .cd .cd-su select.cd-f { height: 32px; max-width: 100%; margin-left: calc(var(--space-8) * -1); text-align: left; text-align-last: left; font-weight: 600; color: var(--ink); }
 .cd-sn { display: block; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd .cd-f.cd-sh { width: auto; min-width: 24px; max-width: 64px; field-sizing: content; height: 20px; margin: 0; padding: 0 var(--space-4); font-size: var(--type-13); text-align: center; text-decoration: underline; text-decoration-color: rgb(var(--ink-a) / 0.25); text-underline-offset: 3px; }
+.cd .cd-f.cd-sh { width: auto; min-width: 16px; max-width: 64px; field-sizing: content; height: 20px; margin: 0; padding: 0 2px; font-size: var(--type-13); text-align: center; text-decoration: underline; text-decoration-color: rgb(var(--ink-a) / 0.25); text-underline-offset: 3px; }
 .cd .cd-unit-add { font-size: var(--type-13); }
 .cd .cd-unit-add .cd-f { height: var(--control-in); margin-left: calc(var(--space-8) * -1); font-size: var(--type-13); text-align: left; text-align-last: left; text-decoration: underline; text-decoration-color: rgb(var(--ink-a) / 0.25); text-underline-offset: 3px; }
 

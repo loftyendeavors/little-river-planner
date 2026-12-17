@@ -475,6 +475,8 @@
         document.body.append(dialog); dialog.showModal(); yes.focus();
       });
     }
+    /** A thing at the head of a sentence: by its name, or, where it is the crop by another unit, by how that is sold. */
+    const calledSo = t => (root.LRFCropData.isUnit(t) ? `What is sold ${t.name}` : t.name);
     /** The plantings a thing is, or would be, fed by: those of its crop that follow the crop's line, in its place if it has one. */
     function thingPlantings(eng, cropId, t) {
       const taken = new Set(eng.thingsOf(cropId).filter(x => x.counts && x.from === 'place').map(x => x.place)), out = [];
@@ -499,9 +501,9 @@
       for (const t of eng.thingsOf(cropId)) {
         const t2 = then.get(t.id);
         if (!t2) continue;
-        if (t.counts && !t2.counts) says.push(`${t.name} would no longer be counted: ${t2.waits.length ? `it would wait on ${thingWaits(t2).join(', ')}, typed again for the new unit` : thingWhy(t2)}.`);
-        else if (!t.counts && t2.counts) says.push(`${t.name} would be counted from then on.`);
-        else if ((a.get(t.id) || 0) !== (b.get(t.id) || 0)) says.push(`${t.name} would be fed by ${b.get(t.id) || 0} planting${(b.get(t.id) || 0) === 1 ? '' : 's'}, not ${a.get(t.id) || 0}.`);
+        if (t.counts && !t2.counts) says.push(`${calledSo(t)} would no longer be counted: ${t2.waits.length ? `it would wait on ${thingWaits(t2).join(', ')}, typed again for the new unit` : thingWhy(t2)}.`);
+        else if (!t.counts && t2.counts) says.push(`${calledSo(t)} would be counted from then on.`);
+        else if ((a.get(t.id) || 0) !== (b.get(t.id) || 0)) says.push(`${calledSo(t)} would be fed by ${b.get(t.id) || 0} planting${(b.get(t.id) || 0) === 1 ? '' : 's'}, not ${a.get(t.id) || 0}.`);
       }
       if (!says.length) return null;
       const was = worthOf(eng), now = worthOf(next), before = linesOf(eng, cropId), after = linesOf(next, cropId);
@@ -536,6 +538,8 @@
       if (from === 'place' && (!eng.ENVS.includes(input.place) || have.some(t => t.from === 'place' && t.place === input.place))) return refuse('Another thing is already sold from that place.');
       const id = 't-' + uid(), record = { id, n: have.reduce((m, t) => Math.max(m, t.n), 0) + 1, name, from, unit };
       if (from === 'place') record.place = input.place;
+      // packed from the harvest and sold by the crop's own unit (seconds): one of it is one
+      if (from === 'harvest' && unit === hc.unit.value) Object.assign(record, { holds: 1, of: unit });
       // sold by weight where the crop itself is counted: its yield is typed in what is counted, and the helper row gives the weight
       if (from !== 'harvest' && eng.WEIGHED.includes(unit) && eng.COUNTED.includes(hc.unit.value)) record.counted = hc.unit.value;
       const ops = thingStep(cropId, things => { things[id] = record; }), worth = worthOf(eng), label = `${c.name}: ${root.LRFCropData.isUnit(record) ? `also sold ${name}` : `${name} added as something else it sells`}`;
@@ -560,7 +564,7 @@
       if ('share' in change && change.share != null) {
         const others = all.filter(x => x.from === t.from && x.id !== id).reduce((n, x) => n + (x.share || 0), 0), want = +change.share;
         if (!(want >= 0) || want > 100) return refuse('A share is 0 to 100.');
-        if (want + others > 100 + 1e-9) return refuse(`${t.from === 'bed' ? 'Shares of each bed' : 'Shares of the harvest'} add up to 100 with ${c.name}’s own: ${others > 0 ? `the others take ${one(others)}, so ` : ''}at most ${one(100 - others)} can go to ${t.name}.`);
+        if (want + others > 100 + 1e-9) return refuse(`${t.from === 'bed' ? 'Shares of each bed' : 'Shares of the harvest'} add up to 100 with ${c.name}’s own: ${others > 0 ? `the others take ${one(others)}, so ` : ''}at most ${one(100 - others)} can ${root.LRFCropData.isUnit(t) ? `be sold ${t.name}` : `go to ${t.name}`}.`);
       }
       if ('name' in change) {
         const name = String(change.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
