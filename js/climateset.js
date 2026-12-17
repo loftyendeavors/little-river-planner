@@ -241,21 +241,21 @@
         return;
       }
       const back = Object.fromEntries(changed(h).map(key => [key, was(h, key)])), runs = changed(h).some(key => ['ON', 'MAN'].includes((mine.d[key] || {}).mode));
-      mine.busy = 'Sending to the controller…';
+      mine.busy = 'Sending to the controller… Keep this page open until it answers.';
       mine.sentAt = Infinity;
       draw(h);
       const said = await answer('/houses/approve', { id: wait.id, confirm: wait.confirm }, SENDING), status = (said.change || {}).status, note = String(said.note || said.error || '');
       mine.busy = '';
       mine.sentAt = Date.now();
-      if (said.ok === true && status === 'done') mine.said = { bad: false, text: said.holding ? note : 'Done. ' + note };
+      if (said.part === true) mine.said = { bad: true, text: `Partly sent. ${note}` };
+      else if (said.ok === true && status === 'done') mine.said = { bad: false, text: said.holding ? note : 'Done. ' + note };
       else if (said.ok === true && status === 'sent') mine.said = { bad: false, text: 'Sent, not yet confirmed. ' + note };
-      else if (said.part === true) mine.said = { bad: true, text: `Partly sent. ${note}` };
       /* `Not sent` is said only where the service says so: an answer that is not one of its own is not knowing */
       else if (said.unknown || said.ok !== false || ['sending', 'unknown', 'unconfirmed'].includes(status)) mine.said = { bad: true, text: `Not confirmed. ${note} Look at the controller in HeadGrower before trying again.` };
       else mine.said = { bad: true, text: 'Not sent. ' + (note || 'The greenhouse service refused it.') };
       const as = mine.as;
-      mine.undo = status === 'done' && !runs && !mine.once && !as && !('pilot' in back) ? back : null;
-      Object.assign(mine, { once: false, d: {}, as: '', shut: as === 'shut' && status === 'done' });
+      mine.undo = status === 'done' && !said.part && !runs && !mine.once && !as && !('pilot' in back) ? back : null;
+      Object.assign(mine, { once: false, d: {}, as: '', shut: as === 'shut' && status === 'done' && !said.part });
       draw(h);
       view.changed(h);
       view.reload();

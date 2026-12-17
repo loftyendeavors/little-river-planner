@@ -708,7 +708,7 @@ async function askHouses(going, wait) {
     clearTimeout(timer);
   }
 }
-/** A house's settings as they stand, a change written out, or a change sent. `seen` keeps this Worker alive until a send is answered, so a page that is closed does not cut it short. */
+/** A house's settings as they stand, a change written out, or a change sent. `seen` (`ctx.waitUntil`) keeps this Worker alive for at most 30 seconds after the page closes, not the full 100 seconds `/houses/approve` allows: past 30 seconds the call into the greenhouse service is cancelled unless that service finishes it on its own (a Queue, a Workflow or an alarm), so the page asks to stay open while a send runs. */
 async function houseChange(request, env, origin, path, url, seen) {
   const { call, wait } = HOUSE_CHANGES[path];
   if (!env.HOUSES_SEND) return json(409, { error: 'Changes from the planner are not joined to the greenhouse service yet.' }, origin);
@@ -719,11 +719,11 @@ async function houseChange(request, env, origin, path, url, seen) {
     if (!ask || typeof ask !== 'object' || Array.isArray(ask)) return json(400, { error: 'That change could not be read.' }, origin);
   }
   const going = Promise.resolve().then(() => env.HOUSES_SEND[call](ask));
-  if (seen) seen(going.catch(() => null));
+  if (seen && call === 'approve') seen(going.catch(() => null));
   const answer = await askHouses(going, wait);
   // with no answer to a send nobody here knows whether it went: the page says so and points to the controller
   if (!answer || typeof answer !== 'object') return json(502, { error: 'The greenhouse service did not answer.' }, origin);
-  if (answer.ok === true && answer.data && typeof answer.data === 'object') return json(200, answer.data, origin);
+  if (answer.data && typeof answer.data === 'object' && (answer.ok === true || (call === 'approve' && answer.data.part === true))) return json(200, answer.data, origin);
   const refused = answer.status === 400 || answer.status === 409;
   return json(refused ? answer.status : 502, { error: refused ? String(answer.error).slice(0, 600) : 'The greenhouse service could not do that.' }, origin);
 }

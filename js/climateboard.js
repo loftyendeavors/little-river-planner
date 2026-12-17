@@ -269,27 +269,27 @@
     const auto = h => () => { if (SET.changed(h).length) SET.check(h); };
 
     // ── closed up for wind ──
-    /** What closing a house up would send: only what the service takes. What it does not is said (caution), never left out without a word. */
+    /** What closing a house up would send: only what the service takes. What it does not is said (closer and caution), never left out without a word. */
     const shutting = h => Object.fromEntries(Object.entries(HC.closeUp(now(h))).filter(([key]) => SET.sendable(h, key)));
     const drying = h => 'dry' in HC.closeUp(now(h)) && !SET.sendable(h, 'dry');
     /** One key: close the house up; once it is, open it again. Says so when there is nothing to close. */
     function closer(h) {
-      const set = now(h), fields = shutting(h), shut = SET.settings(h).shut, wind = view.wind(), b = el('button', 'cl-shut');
+      const set = now(h), fields = shutting(h), dry = drying(h), shut = SET.settings(h).shut, wind = view.wind(), b = el('button', 'cl-shut');
       b.type = 'button';
       b.dataset.hook = 'climate-shut';
       const say = (a, c) => b.append(ico(shut ? 'vent' : 'closeup', 24), el('b', null, a), el('small', null, c));
       const runs = Object.keys(SET.settings(h).runs || {}).filter(k => k[0] !== 'h');
       if (shut && !Object.keys(fields).length) {
-        say('Open up again', 'Closed up ' + hourText(new Date(shut.at)));
+        say('Open up again', 'Closed up ' + hourText(new Date(shut.at)) + (dry ? '; drying cycle still on in HeadGrower' : ''));
         b.classList.add('shut');
         b.addEventListener('click', () => SET.whole(h, HC.openUp(set, shut.was), 'open'));
       } else if (!Object.keys(fields).length && !runs.length) {
-        say('Closed up', 'Nothing is open');
+        say('Closed up', dry ? 'Drying cycle still on; switch off in HeadGrower' : 'Nothing is open');
         b.classList.add('done');
         b.disabled = true;
         return b;
       } else {
-        say('Close up the house', wind && wind.gust >= 35 ? `Gusts to ${wind.gust} mph ahead` : 'Vents, louvers and fans');
+        say('Close up the house', (wind && wind.gust >= 35 ? `Gusts to ${wind.gust} mph ahead` : 'Vents, louvers and fans') + (dry ? '; drying cycle stays on in HeadGrower' : ''));
         b.classList.toggle('windy', !!wind && wind.gust >= 35);
         b.addEventListener('click', () => SET.whole(h, shutting(view.houseOf(h.id)), 'shut'));
       }

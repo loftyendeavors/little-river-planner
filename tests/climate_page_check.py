@@ -17,7 +17,7 @@ backup = sys.argv[3] if len(sys.argv) > 3 else None
 shots.mkdir(parents=True, exist_ok=True)
 NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
 passed, failed, errors = [], [], []
-service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}, "set": False, "prog1": {}, "thin": False, "sends": None}
+service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}, "set": False, "prog1": {}, "prog": {}, "now_at": None, "settings_fail": False, "shut": None, "thin": False, "sends": None}
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
 
@@ -52,8 +52,8 @@ def settings(house):
         out["c1"] = {"mode": "AUTO", "offset": 25}
     if service["thin"]:   # as the greenhouse service gives it today: the drying cycle is off or on, and no timers, shade or second alarm
         out = {k: v for k, v in out.items() if k not in ("shade", "float", "timer1", "timer2")}
-        out.update({"dry": {"mode": "off"}, "clock": "09:30"})
-    return {"house": house, "set": out, "can": ["h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h"], "run": service["run"], "guardF": 34, "runs": {}, "kept": {"vent3": "2027-03-15", "c1": "2027-03-15"}, **({"prog1": {**PROG, **service["prog1"]}} if service["prog1"] else {})}
+        out.update({"dry": service["modes"].get("dry", {"mode": "off"}), "clock": "09:30"})
+    return {"house": house, "set": out, "can": ["h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h"], "run": service["run"], "guardF": 34, "runs": {}, "kept": {"vent3": "2027-03-15", "c1": "2027-03-15"}, **({"shut": service["shut"]} if service["shut"] else {}), **({"prog1": {**PROG, **service["prog1"]}} if service["prog1"] else {})}
 
 
 TEMPS = {"a": 48, "b": 51, "glass": 57}
@@ -85,8 +85,8 @@ def reply(route, path, query=""):
     if path == "/houses/status":
         body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"]}
     elif path == "/houses/now":
-        at = (NOW - timedelta(minutes=service["age"])).isoformat()
-        body = {h: {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": 45, "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE", "prog": PROG, "writes": True, "hold": service["hold"]}
+        at = (service["now_at"] or (NOW - timedelta(minutes=service["age"]))).isoformat()
+        body = {h: {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": 45, "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE", "prog": {**PROG, **service["prog"]}, "writes": True, "hold": service["hold"]}
                 for h, t in TEMPS.items() if h != service["leave"]}
         if service["set"]:   # what each controller is set to comes with its reading
             keys = ("h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h", "hc_delay", "on2auto")
@@ -98,6 +98,8 @@ def reply(route, path, query=""):
     elif path == "/houses/night":
         body = {"date": ask["date"], "complete": True, "lowF": 44, "outLowF": 25, "heaterHours": 2}
     elif path == "/houses/settings":
+        if service["settings_fail"]:
+            return route.fulfill(status=502, content_type="application/json", body=json.dumps({"error": "The greenhouse service did not answer."}))
         body = settings(ask["house"])
     elif path == "/houses/weather":
         body = None
@@ -297,6 +299,23 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('#clRead').click()")
     live = until(page, "() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join() === '45°F,47°F,47°F'")
     check("after a change the set points are the controller's own, not the older reading's", live and "Your change" not in page.evaluate(TEXT), page.evaluate("() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join()"))
+    # a newer reading beats older settings when /houses/settings fails
+    asked_ms = page.evaluate("() => Date.now()")
+    service["now_at"] = datetime.fromtimestamp((asked_ms + 120000) / 1000, tz=NOW.tzinfo)
+    service["prog"] = {"nitsp": 50, "difsp": 50}
+    service["settings_fail"] = True
+    page.clock.run_for(180000)
+    calls_before = len(service["calls"])
+    page.evaluate("() => document.querySelector('#clRead').click()")
+    for _ in range(60):
+        if sum(path == "/houses/settings" for _, path in service["calls"][calls_before:]) >= 3:
+            break
+        page.clock.run_for(100)
+        page.wait_for_timeout(20)
+    page.wait_for_timeout(200)
+    newer = page.evaluate("() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join()")
+    check("a newer reading's set points are not overwritten by older settings when reading settings fails", newer == "45°F,50°F,50°F", newer)
+    service.update({"now_at": None, "prog": {}, "settings_fail": False})
     service["prog1"] = {}
     page.evaluate("() => document.querySelector('#clRead').click()")
     until(page, "() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join() === '45°F,45°F,45°F'")
@@ -418,6 +437,35 @@ with sync_playwright() as pw:
     check("Autopilot cannot be moved where the service does not take it", page.evaluate("() => { const b = [...document.querySelectorAll('.cl-house .cl-lever button')]; return b.length === 3 && b.every(x => x.disabled); }"), None)
     context.close()
     service["thin"] = False
+    # drying cycle on while the service cannot switch it off: the close-up key says so in every state (never "Nothing is open")
+    service.update({"thin": True, "modes": {"dry": {"mode": "on"}}})
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => document.querySelector('[data-at=decka]').click()")
+    shut_closed = page.evaluate("() => { const b = document.querySelector('#clDeck [data-hook=climate-shut]'); return { disabled: b.disabled, text: b.textContent, small: b.querySelector('small').textContent }; }")
+    page.evaluate("() => document.querySelector('#clDeck [data-hook=climate-controls]').click()")
+    wait(page, "What comes on when")
+    shut_board = page.evaluate("() => document.querySelector('.cl-house [data-hook=climate-shut] small').textContent")
+    context.close()
+    service["shut"] = {"at": (NOW - timedelta(minutes=15)).isoformat(), "was": {"vent3": "5-STEP", "vent4": "5-STEP"}}
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => document.querySelector('[data-at=decka]').click()")
+    shut_after = page.evaluate("() => { const b = document.querySelector('#clDeck [data-hook=climate-shut]'); return { disabled: b.disabled, bold: b.querySelector('b').textContent, small: b.querySelector('small').textContent }; }")
+    context.close()
+    service.update({"shut": None, "open": True})
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => document.querySelector('[data-at=decka]').click()")
+    shut_open = page.evaluate("() => document.querySelector('#clDeck [data-hook=climate-shut] small').textContent")
+    context.close()
+    service.update({"thin": False, "modes": {}, "open": False})
+    check("while a drying cycle is on and cannot be switched off here, the close-up key says so instead of Nothing is open",
+          shut_closed["disabled"] and "Nothing is open" not in shut_closed["text"] and "drying cycle" in shut_closed["small"].lower() and "HeadGrower" in shut_closed["small"]
+          and "drying cycle" in shut_board.lower()
+          and not shut_after["disabled"] and shut_after["bold"] == "Open up again" and "drying cycle" in shut_after["small"].lower() and "HeadGrower" in shut_after["small"]
+          and "drying cycle" in shut_open.lower(),
+          {"closed": shut_closed, "board": shut_board, "after": shut_after, "open": shut_open})
     # the main heat found off is put in Auto and sent; putting it back would leave no heat that is known to work a heater
     service["modes"] = {"h1": {"mode": "OFF", "offset": 2}}
     service["sent"].clear()
@@ -483,6 +531,24 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('#clDeck [data-hook=climate-shut]').click()")
     wait(page, "as the service words it")
     check("closing up for wind is one change: both vents and the louvers off, though their switch is put away, and the heat not in it", service["sent"] == [["/houses/propose", {"house": "a", "changes": [{"key": "vent3", "value": {"mode": "OFF"}}, {"key": "vent4", "value": {"mode": "OFF"}}, {"key": "c1", "value": {"mode": "OFF", "offset": 25}}], "reason": "Closed up for wind", "shut": True}]], service["sent"])
+    page.clock.run_for(2000)
+    service["hold_at"] = "/houses/approve"
+    service["sends"] = {"ok": False, "part": True, "note": "Closed Vent C; Vent D and Louvers did not go.", "change": {"status": "failed"}}
+    page.evaluate(PRESS, "Send to House A")
+    for _ in range(40):
+        page.wait_for_timeout(50)
+        if service["held"]:
+            break
+    sending_text = page.evaluate("() => document.querySelector('#clAsk').innerText")
+    check("while a send runs the page says to keep it open", "Keep this page open" in sending_text, sending_text)
+    service["hold_at"] = ""
+    for route in service["held"]:
+        reply(route, "/houses/approve")
+    service["held"].clear()
+    part_shown = wait(page, "Partly sent. Closed Vent C")
+    after_part = page.evaluate("() => document.querySelector('#clAsk').innerText")
+    check("a cut-short close-up send is shown as Partly sent, not Done or Not sent", part_shown and "Done." not in after_part and "Not sent." not in after_part and "Close up" not in after_part, after_part)
+    service["sends"] = None
     context.close()
     service["open"] = False
     service["run"] = False

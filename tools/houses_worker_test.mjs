@@ -124,7 +124,28 @@ check('a change is taken from the owner\'s own sign-in on the planner\'s own pag
 got = [await s.ask('houses/settings?house=a&key=other', { token: s.token }), await s.ask('houses/propose', post({ token: s.token })), await s.ask('houses/approve', { method: 'POST', token: s.token, body: '{"id":"c1","confirm":"a prog1=daysp:40"}' })];
 check('settings, a change written out and a change sent each go to the greenhouse service as they are, and its answer comes back', got.every(x => x.status === 200) && got[0].data.run === false && got[1].data.say === 'day 38 to 40' && got[2].data.change.status === 'done'
   && JSON.stringify(s.sent) === JSON.stringify([['settings', { house: 'a' }], ['propose', CHANGE], ['approve', { id: 'c1', confirm: 'a prog1=daysp:40' }]]), [got, s.sent]);
-check('a send is seen through with the page closed', s.kept.length >= 1, s.kept.length);
+// waitUntil holds the Worker for at most 30 s after the browser goes (not the 100 s a send is allowed); check that only approve hands its own promise to waitUntil, a timed-out send returns 502 while that promise stays pending and settles cleanly, and a cut-short send with part: true comes through intact
+let cutShort;
+const sendWaits = [];
+globalThis.setTimeout = (run, ms) => { sendWaits.push(ms); return realTimeout(run, 5); };
+const slow = await sender({ approve: () => new Promise((_, reject) => { cutShort = reject; }) });
+const timed = await slow.ask('houses/approve', { method: 'POST', token: slow.token, body: '{"id":"c1","confirm":"a shut"}' });
+globalThis.setTimeout = realTimeout;
+let settled = false;
+const held = slow.kept.length === 1 && slow.kept[0].then(() => { settled = true; });
+await Promise.resolve();
+const pendingAfterTimeout = !settled;
+cutShort(new Error('cancelled after 30 s'));
+await held;
+check('only a send registers with waitUntil (up to its 30 s grace), a timed-out send returns 502 and its kept promise settles cleanly',
+  s.kept.length === 1 && timed.status === 502 && sendWaits.length === 1 && sendWaits[0] === 100000 && slow.kept.length === 1 && pendingAfterTimeout && settled,
+  { keptOnThree: s.kept.length, timed, sendWaits, slowKept: slow.kept.length, pendingAfterTimeout, settled });
+const partBody = { ok: false, part: true, note: 'Closed Vent C; Vent D and Louvers did not go.', change: { status: 'failed' } };
+const partOk = await sender({ approve: { ok: true, data: partBody } });
+const partErr = await sender({ approve: { ok: false, status: 502, data: partBody } });
+got = [await partOk.ask('houses/approve', { method: 'POST', token: partOk.token, body: '{"id":"c1","confirm":"a shut"}' }), await partErr.ask('houses/approve', { method: 'POST', token: partErr.token, body: '{"id":"c1","confirm":"a shut"}' })];
+check('a cut-short send (part: true) comes back as 200 with its note so the page shows Partly sent, never a generic 502 or Not sent',
+  got.every(x => x.status === 200 && x.data.part === true && x.data.ok === false && x.data.note === partBody.note && x.data.change.status === 'failed'), got);
 s.sent.length = 0;
 got = [await s.ask('houses/propose', { token: s.token }), await s.ask('houses/approve', { token: s.token }), await s.ask('houses/settings?house=a', post({ token: s.token })), await s.ask('houses/approve', post({ method: 'PUT', token: s.token }))];
 check('looking at an address never sends anything', got.every(x => x.status === 404) && s.sent.length === 0, got);
