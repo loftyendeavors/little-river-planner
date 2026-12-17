@@ -360,7 +360,8 @@
     for (const h of hs) {
       const w = live.now[h.id], s = live.settings[h.id];
       const kept = !SET.offered() && w && root.LRFHouseControls.whole(w.set) ? { set: w.set, can: [], runs: {}, kept: {}, at: w.readAt } : null;   // as it stood at the reading: to look at, not to change
-      h.settings = !h.now ? null : s && s.set && s.set.h1 ? s : kept;
+      h.settings = !h.now ? null : s && root.LRFHouseControls.whole(s.set) ? s : kept;
+      if (h.settings === s && s.prog1) h.controller = H.programme(s.prog1) || h.controller;   // asked of the controller just now; the reading's can be from before a change
       h.crop = (s && s.crop) || null;   // { key, name, sun, sky }: what grows there and the light ahead. The farm model gives it once it is joined (js/farmcore.js)
       h.outputs = w ? { h1: !!w.heat1, h2: !!w.heat2, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), !!on])) } : {};
       SET.read(h);

@@ -370,8 +370,9 @@
         b.type = 'button';
         b.dataset.at = 'pilot' + m;
         b.setAttribute('aria-pressed', String(p.mode === m));
-        b.disabled = SET.still(h) || (m === 'auto' && !lim);
-        if (m === 'auto' && !lim) b.title = r ? 'Vents, louvers and fans are all off, so there is nothing to steer the day with.' : 'There is no crop in this house to steer for.';
+        b.disabled = SET.still(h) || !SET.sendable(h, 'pilot') || (m === 'auto' && !lim);
+        if (!SET.sendable(h, 'pilot')) b.title = 'The greenhouse service does not take this yet: it suggests, and you decide.';
+        else if (m === 'auto' && !lim) b.title = r ? 'Vents, louvers and fans are all off, so there is nothing to steer the day with.' : 'There is no crop in this house to steer for.';
         b.addEventListener('click', () => {
           if (p.mode === m) return;
           if (m !== 'auto') SET.guard(h, 'pilot', `${h.id} ${m}`);
@@ -807,7 +808,8 @@
         faders(b, h);
         ventTune(b, h);
       });
-      const dry = look ? null : set.dry, dryWord = dry && { off: 'Off', clock: `At ${SET.clockOfText(dry.at)}${dry.repeat ? ' every day' : ''}`, damp: `Over ${dry.rh}% humidity` }[dry.mode];
+      /* the service gives what it can read: what it does not give has no line here, and is spoken of under the list */
+      const dry = !look && set.dry && set.dry.at ? set.dry : null, dryWord = dry && { off: 'Off', clock: `At ${SET.clockOfText(dry.at)}${dry.repeat ? ' every day' : ''}`, damp: `Over ${dry.rh}% humidity` }[dry.mode];
       if (dry) fold('dry', 'drop', 'Drying cycle', dryWord, b => {
         row(b, 'Starts', 'fans push the damp air out, the heat warms what came in, the fans push again', pick('dry', 'mode', [['off', 'Off'], ['clock', 'By the clock'], ['damp', 'By humidity']], 'Drying cycle starts'));
         if (dry.mode === 'damp' && !h.sensors.humidity) b.appendChild(el('p', 'cl-clash', 'No humidity reading comes from this house, so it would never start.'));
@@ -828,12 +830,12 @@
           return s;
         })());
       });
-      const timers = ['timer1', 'timer2'], on = look ? 0 : timers.filter(k => set[k].mode !== 'off').length;
-      if (!look) fold('timer', 'clock', 'Timers and misting', on ? `${on} on` : 'Off', b => {
+      const timers = ['timer1', 'timer2'].filter(k => !look && set[k]), on = timers.filter(k => set[k].mode !== 'off').length;
+      if (timers.length) fold('timer', 'clock', 'Timers and misting', on ? `${on} on` : 'Off', b => {
         if (!wired('timer1', 'timer2')) idle(b, 'Nothing is joined to either timer, by this house’s equipment.');
-        timers.forEach((k, i) => {
+        timers.forEach(k => {
           const t = set[k];
-          row(b, `Timer ${i + 1}`, '', pick(k, 'mode', [['off', 'Off'], ['timer', 'By the clock'], ['mist', 'Misting']], `Timer ${i + 1}`));
+          row(b, `Timer ${k.slice(-1)}`, '', pick(k, 'mode', [['off', 'Off'], ['timer', 'By the clock'], ['mist', 'Misting']], `Timer ${k.slice(-1)}`));
           if (t.mode === 'off') return;
           if (t.mode === 'mist') {
             row(b, 'Mist for', '', num(k, 'sec', 'Seconds of mist', ' s', 1, 99));
@@ -848,14 +850,14 @@
           }
         });
       });
-      const f = set.float, first = look ? 0 : HC.startsAt({ kind: 'heat', keys: ['h1'] }, set, spOf(h, stageOf(h)));
-      if (!look) fold('alarm', 'bell', 'A second cold alarm', f.on ? `At ${first - f.under}°F now` : 'Off', b => {
+      const f = look ? null : set.float, first = !f ? 0 : HC.startsAt({ kind: 'heat', keys: ['h1'] }, set, spOf(h, stageOf(h)));
+      if (f) fold('alarm', 'bell', 'A second cold alarm', f.on ? `At ${first - f.under}°F now` : 'Off', b => {
         row(b, 'Follows the set point', 'tells you the heat is not keeping up, long before the fixed cold alarm', flip('A second cold alarm that follows the set point', 'floaton', f.on, SET.still(h) || !SET.sendable(h, 'float'), () => SET.edit(h, 'float', { on: f.on ? 0 : 1 })));
         if (!f.on) return;
         row(b, 'This far under the heat’s start', `so at ${first - f.under}°F now`, num('float', 'under', 'Degrees under the heat’s start', '°', 1, 20));
         row(b, 'After this long', '', num('float', 'wait', 'Minutes before it goes', ' min', 0, 60));
       });
-      if (!look) fold('shade', 'shade', 'Shade', set.shade.mode === 'off' ? 'Off' : `Draws over ${set.shade.at}°F`, b => {
+      if (!look && set.shade) fold('shade', 'shade', 'Shade', set.shade.mode === 'off' ? 'Off' : `Draws over ${set.shade.at}°F`, b => {
         if (!wired('timer1')) idle(b, 'There is no shade curtain on Timer 1, by this house’s equipment.');
         row(b, 'Shade curtain', '', pick('shade', 'mode', [['off', 'Off'], ['on', 'Auto']], 'Shade curtain'));
         if (set.shade.mode === 'off') return;
@@ -873,13 +875,13 @@
           return;
         }
         const set1 = button('Set it right', 'small', () => SET.edit(h, 'clock', hourText(new Date())));
-        set1.disabled = SET.still(h) || SET.changed(h).includes('clock');
-        row(b, 'Its clock', `reads ${now(h).clock}. Day and night start by it`, set1);
+        set1.disabled = SET.still(h) || !SET.sendable(h, 'clock') || SET.changed(h).includes('clock');
+        if (has('clock')) row(b, 'Its clock', `reads ${SET.clockOfText(now(h).clock) || now(h).clock}. Day and night start by it`, set1);
       });
       fold('keys', 'lock', 'Only at the controller’s own keypad', '4 settings', b => {
         for (const [name, why] of [['Humidity sensor code', 'Menu, Configuration, Humidity Cal'], ['Where light is read from', 'Menu, Configuration, Light Sensor Source'], ['What the heat does if the thermometer fails', 'on half the time, unless changed'], ['No cooling at night', 'also stops a drying cycle at night']]) row(b, name, why, el('span'));
       });
-      if (look) box.appendChild(el('p', 'cl-cap', `${set.dry && set.dry.mode !== 'off' ? 'A drying cycle is switched on. ' : ''}The drying cycle’s times, timers, shade and the second cold alarm are not read here yet. They are in HeadGrower.`));
+      if (look || !dry || !timers.length || !f || !set.shade) box.appendChild(el('p', 'cl-cap', `${set.dry && set.dry.mode !== 'off' ? 'A drying cycle is switched on. ' : ''}The drying cycle’s times, timers, shade and the second cold alarm are not read here yet. They are in HeadGrower.`));
     }
 
     function board(h) {

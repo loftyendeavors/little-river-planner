@@ -7,6 +7,7 @@
  * gives the service's answer. Its limits and its freeze guard are the service's too; what js/housecontrols.js holds back here is only so
  * that a knob does not go where the service would refuse it.
  *   GET  /houses/settings?house=                      -> js/housecontrols.js, at its head
+ *        with prog1, the programme as the controller has it now: the reading's can be 15 minutes old
  *   POST /houses/propose { house, changes, reason }   -> { ok, say, confirm, change: { id } } or { ok: false, error }
  *        shut: true closes the house up for wind (the service keeps what each thing was on), open: true puts it back;
  *        a timed run is one change: what the service writes out covers the switching off after it, and it sends both
@@ -25,6 +26,7 @@
   const { clamp, clr, el, heatTonight, hourText, setText, stagesOf, whenWords } = K;
   const DAY = 1440, LEAST = 33, MOST = 90;   // °F: how far the buttons go; what may be sent is the service's to say
   const READ_IT = 1500;                      // ms the second button waits, so that the words are read
+  const SENDING = 110000;                    // ms a send may take: the service waits for the controller to read it back
   const KEEPS = 14 * 60000;                  // how long the service keeps what it wrote out
   /* a stage of the controller's day, as it is called here, in the order it is listed */
   const STAGE = { day: 'Day', nite: 'Night', dif: 'Pre-dawn' };
@@ -193,9 +195,9 @@
     }
 
     // ── the two presses ──
-    const answer = async (path, body) => {
+    const answer = async (path, body, wait) => {
       try {
-        return await view.ask(path, { body });
+        return await view.ask(path, { body, ...(wait && { wait }) });
       } catch (e) {
         /* refused in words is an answer; anything else is not knowing, and is said as that */
         return { ok: false, error: e.message, unknown: e.status !== 400 && e.status !== 409 };
@@ -242,7 +244,7 @@
       mine.busy = 'Sending to the controller…';
       mine.sentAt = Infinity;
       draw(h);
-      const said = await answer('/houses/approve', { id: wait.id, confirm: wait.confirm }), status = (said.change || {}).status, note = String(said.note || said.error || '');
+      const said = await answer('/houses/approve', { id: wait.id, confirm: wait.confirm }, SENDING), status = (said.change || {}).status, note = String(said.note || said.error || '');
       mine.busy = '';
       mine.sentAt = Date.now();
       if (said.ok === true && status === 'done') mine.said = { bad: false, text: said.holding ? note : 'Done. ' + note };

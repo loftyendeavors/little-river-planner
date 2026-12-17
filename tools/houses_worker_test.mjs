@@ -43,7 +43,7 @@ async function make(bound = true) {
     return { status: response.status, text, data };
   };
   const signIn = async (farm, key) => (await ask(farm + 'login', { method: 'POST', body: JSON.stringify({ key }) })).data.token;
-  return { ask, asked, houses, log, token: await signIn('', KEY), friend: await signIn('f/meadow/', FRIEND) };
+  return { ask, asked, houses, log, bucket, token: await signIn('', KEY), friend: await signIn('f/meadow/', FRIEND) };
 }
 const READS = ['status', 'now', 'weather', 'hours?house=a&date=2026-12-14&key=other', 'night?house=a&date=2026-12-14'].map(x => 'houses/' + x);
 
@@ -102,13 +102,49 @@ r = await w.ask('houses/status', { token: w.token });
 check('with no Houses Worker joined the service says so, and the rest of it works as before', r.status === 200 && r.data.configured === false && (await w.ask('houses/now', { token: w.token })).status === 503 && (await w.ask('state', { token: w.token })).status === 200, r);
 check('its front page says which it is', /HOUSES: no/.test((await w.ask('', { origin: '' })).text) && /HOUSES: yes/.test((await (await make()).ask('', { origin: '' })).text));
 
+// ── a change ──
+/** The same, with a stand-in for the entrypoint that takes changes: it notes each call and gives `answers[call]`. */
+async function sender(answers = {}, changes = true) {
+  const w = await make(), sent = [], kept = [];
+  const take = call => async (...ask) => { sent.push([call, ...ask]); const a = answers[call]; return typeof a === 'function' ? a(...ask) : a; };
+  const env = { PLAN: w.bucket, SYNC_KEY: KEY, SYNC_FARMS: JSON.stringify({ meadow: FRIEND }), HOUSES: { read: async () => ({ ok: true, data: { ...STORED.status, changes } }) }, HOUSES_SEND: { settings: take('settings'), propose: take('propose'), approve: take('approve') } };
+  const ask = async (path, { method = 'GET', token, origin = SITE, body } = {}) => {
+    const headers = { origin, ...(token ? { authorization: 'Bearer ' + token } : {}) };
+    const response = await worker.fetch(new Request(base + path, { method, headers, body }), env, { waitUntil: p => kept.push(p) }), text = await response.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (_) { data = null; }
+    return { status: response.status, text, data };
+  };
+  return { ask, sent, kept, env, token: w.token, friend: w.friend };
+}
+const CHANGE = { house: 'a', changes: [{ key: 'prog1', value: { daysp: 40 } }], reason: 'Set from the planner’s Climate page' }, post = more => ({ method: 'POST', body: JSON.stringify(CHANGE), ...more });
+let s = await sender({ settings: { ok: true, data: { house: 'a', run: false } }, propose: { ok: true, data: { ok: true, say: 'day 38 to 40', confirm: 'a prog1=daysp:40', change: { id: 'c1' } } }, approve: { ok: true, data: { ok: true, note: 'Read back.', change: { status: 'done' } } } });
+got = [await s.ask('houses/propose', post()), await s.ask('houses/propose', post({ token: s.friend })), await s.ask('f/meadow/houses/propose', post({ token: s.friend })), await s.ask('f/meadow/houses/settings?house=a', { token: s.friend }), await s.ask('houses/approve', post({ token: s.token, origin: 'https://someone-else.example' })), await s.ask('houses/settings?house=a')];
+check('a change is taken from the owner\'s own sign-in on the planner\'s own page, and from nobody else', got.map(x => x.status).join() === '401,401,404,404,403,401' && s.sent.length === 0, got);
+got = [await s.ask('houses/settings?house=a&key=other', { token: s.token }), await s.ask('houses/propose', post({ token: s.token })), await s.ask('houses/approve', { method: 'POST', token: s.token, body: '{"id":"c1","confirm":"a prog1=daysp:40"}' })];
+check('settings, a change written out and a change sent each go to the greenhouse service as they are, and its answer comes back', got.every(x => x.status === 200) && got[0].data.run === false && got[1].data.say === 'day 38 to 40' && got[2].data.change.status === 'done'
+  && JSON.stringify(s.sent) === JSON.stringify([['settings', { house: 'a' }], ['propose', CHANGE], ['approve', { id: 'c1', confirm: 'a prog1=daysp:40' }]]), [got, s.sent]);
+check('a send is seen through with the page closed', s.kept.length >= 1, s.kept.length);
+s.sent.length = 0;
+got = [await s.ask('houses/propose', { token: s.token }), await s.ask('houses/approve', { token: s.token }), await s.ask('houses/settings?house=a', post({ token: s.token })), await s.ask('houses/approve', post({ method: 'PUT', token: s.token }))];
+check('looking at an address never sends anything', got.every(x => x.status === 404) && s.sent.length === 0, got);
+got = [];
+for (const body of ['', 'no', '[]', 'null', '"a"', JSON.stringify({ ...CHANGE, reason: 'x'.repeat(9000) })]) got.push((await s.ask('houses/propose', { method: 'POST', token: s.token, body })).status);
+check('what is not a change is refused before it is passed on', got.every(x => x === 400) && s.sent.length === 0, got);
+check('the buttons are offered when the greenhouse service says so', (await s.ask('houses/status', { token: s.token })).data.changes === true && (await (async () => { const q = await sender({}, false); return q.ask('houses/status', { token: q.token }); })()).data.changes === false);
+delete s.env.HOUSES_SEND;
+check('and never where a change has nowhere to go', (await s.ask('houses/status', { token: s.token })).data.changes === false && (await s.ask('houses/propose', post({ token: s.token }))).status === 409);
+s = await sender({ propose: { ok: false, status: 409, error: 'Freeze guard.' }, approve: () => { throw new Error('grower@example.com'); }, settings: { ok: false, status: 502, error: 'grower@example.com' } });
+got = [await s.ask('houses/propose', post({ token: s.token })), await s.ask('houses/approve', post({ token: s.token })), await s.ask('houses/settings?house=a', { token: s.token })];
+check('a refusal is in the greenhouse service\'s words; a failure is this service\'s own, and is not called a refusal', got[0].status === 409 && got[0].data.error === 'Freeze guard.' && got[1].status === 502 && got[2].status === 502 && !/example\.com/.test(JSON.stringify(got)), got);
+
 // ── the file it is put up with ──
 // A deploy replaces the live service's settings with this file: a binding missing here is taken off the service that holds the plan.
 const file = readFileSync(new URL('../worker/lrf-plan-sync.wrangler.jsonc', import.meta.url), 'utf8');
 const set = JSON.parse(file.replace(/^\s*\/\/.*$/gm, ''));
-check('the deploy file keeps the plan\'s bucket, the greenhouse link that only reads, and the minute\'s read',
+check('the deploy file keeps the plan\'s bucket, the greenhouse link that only reads and the one that takes a change, and the minute\'s read',
   set.name === 'lrf-plan-sync' && set.main === 'lrf-plan-sync.js' && JSON.stringify(set.r2_buckets) === '[{"binding":"PLAN","bucket_name":"lrf-plan"}]'
-  && JSON.stringify(set.services) === '[{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
+  && JSON.stringify(set.services) === '[{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"},{"binding":"HOUSES_SEND","service":"houses-headgrower","entrypoint":"PlannerChanges"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
 check('and declares no variable, so a deploy changes none set in the dashboard', set.keep_vars === true && !('vars' in set), set);
 check('and keeps traces off: a trace would record the Hydrawise key, which goes in an address', set.observability.traces.enabled === false, set.observability);
 finished = true;

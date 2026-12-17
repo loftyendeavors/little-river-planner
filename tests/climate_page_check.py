@@ -17,7 +17,7 @@ backup = sys.argv[3] if len(sys.argv) > 3 else None
 shots.mkdir(parents=True, exist_ok=True)
 NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
 passed, failed, errors = [], [], []
-service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}, "set": False}
+service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}, "set": False, "prog1": {}, "thin": False}
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
 
@@ -50,7 +50,10 @@ def settings(house):
         for k in ("vent3", "vent4"):
             out[k] = {**out[k], "mode": "5-STEP"}
         out["c1"] = {"mode": "AUTO", "offset": 25}
-    return {"house": house, "set": out, "can": ["h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h"], "run": service["run"], "guardF": 34, "runs": {}, "kept": {"vent3": "2027-03-15", "c1": "2027-03-15"}}
+    if service["thin"]:   # as the greenhouse service gives it today: the drying cycle is off or on, and no timers, shade or second alarm
+        out = {k: v for k, v in out.items() if k not in ("shade", "float", "timer1", "timer2")}
+        out.update({"dry": {"mode": "off"}, "clock": "09:30"})
+    return {"house": house, "set": out, "can": ["h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h"], "run": service["run"], "guardF": 34, "runs": {}, "kept": {"vent3": "2027-03-15", "c1": "2027-03-15"}, **({"prog1": {**PROG, **service["prog1"]}} if service["prog1"] else {})}
 
 
 TEMPS = {"a": 48, "b": 51, "glass": 57}
@@ -137,7 +140,7 @@ with sync_playwright() as pw:
     def until(page, holds):
         for _ in range(100):
             if page.evaluate(holds):
-                return
+                return True
             page.clock.run_for(100)
             page.wait_for_timeout(20)
 
@@ -288,6 +291,14 @@ with sync_playwright() as pw:
     check("the second press sends what the service wrote out, once, and its answer is what is shown", service["sent"][1:] == [["/houses/approve", {"id": "c1", "confirm": "a prog1=nitsp:47"}]] and "Done. Read back." in page.evaluate(TEXT), service["sent"])
     service["sent"].clear()
     until(page, "() => [...document.querySelectorAll('.cl-set .cl-stepper button')].some(b => !b.disabled)")   # read again after the send
+    service["prog1"] = {"nitsp": 47, "difsp": 47}   # the controller has it; the reading, up to 15 minutes old, still says 45
+    page.evaluate("() => document.querySelector('#clRead').click()")
+    live = until(page, "() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join() === '45°F,47°F,47°F'")
+    check("after a change the set points are the controller's own, not the older reading's", live and "Your change" not in page.evaluate(TEXT), page.evaluate("() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join()"))
+    service["prog1"] = {}
+    page.evaluate("() => document.querySelector('#clRead').click()")
+    until(page, "() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join() === '45°F,45°F,45°F'")
+    until(page, "() => [...document.querySelectorAll('.cl-set .cl-stepper button')].some(b => !b.disabled)")
     page.evaluate(PRESS, "One degree lower by night")
     page.evaluate(PRESS, "Review change")
     said = wait(page, "Not sent. Freeze guard")
@@ -373,6 +384,21 @@ with sync_playwright() as pw:
     service["held"].clear()
     page.wait_for_timeout(200)
     context.close()
+    # what the service does not give has no line, and nothing that it does not take can be pressed
+    service["thin"] = True
+    was_errors = len(errors)
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate("() => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes('House A')).click()")
+    wait(page, "Controls")
+    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
+    wait(page, "What comes on when")
+    page.evaluate("() => document.querySelector('[data-at=foldbox]').click()")
+    text = page.evaluate(TEXT)
+    check("settings the service does not give are not drawn, and it is said where they are", len(errors) == was_errors and not any(w in text for w in ("Timers and misting", "Draws over", "A second cold alarm\n")) and "They are in HeadGrower." in text and "reads 9:30 am" in text, [errors[was_errors:], text[-900:]])
+    check("Autopilot cannot be moved where the service does not take it", page.evaluate("() => { const b = [...document.querySelectorAll('.cl-house .cl-lever button')]; return b.length === 3 && b.every(x => x.disabled); }"), None)
+    context.close()
+    service["thin"] = False
     # the main heat found off is put in Auto and sent; putting it back would leave no heat that is known to work a heater
     service["modes"] = {"h1": {"mode": "OFF", "offset": 2}}
     service["sent"].clear()

@@ -2,7 +2,7 @@
 // Connected on Dec 16, 2026: a merge to main that touches this file or lrf-plan-sync.js goes live on the service that holds the plan.
 //
 // A deploy replaces the service's settings with this file, so every binding it has is listed here: one left out is taken away.
-// Matched to the live service as read in the Cloudflare dashboard on Dec 15, 2026; HOUSES is the one addition.
+// Matched to the live service as read in the Cloudflare dashboard on Dec 15, 2026; HOUSES and HOUSES_SEND are the additions.
 // Secrets are never in this file. They are set in the dashboard and a deploy leaves them as they are: SYNC_KEY, HYDRAWISE_KEY, SYNC_FARMS.
 //
 // In the dashboard (the Worker, Settings, Builds):
@@ -24,8 +24,12 @@
   "keep_vars": true,
   // the plan itself
   "r2_buckets": [{ "binding": "PLAN", "bucket_name": "lrf-plan" }],
-  // the greenhouse readings: an entrypoint of the Houses Worker that can only read
-  "services": [{ "binding": "HOUSES", "service": "houses-headgrower", "entrypoint": "PlannerReads" }],
+  // the greenhouses: an entrypoint of the Houses Worker that can only read, and one that takes a change (Houses 0.8.0 or later has to be up first).
+  // Whether changes are taken at all is a switch kept there, off until the owner says so.
+  "services": [
+    { "binding": "HOUSES", "service": "houses-headgrower", "entrypoint": "PlannerReads" },
+    { "binding": "HOUSES_SEND", "service": "houses-headgrower", "entrypoint": "PlannerChanges" }
+  ],
   // each minute: the runs the irrigation controllers make by their own schedule
   "triggers": { "crons": ["* * * * *"] },
   // traces stay off: a trace records the whole address of each call, and Hydrawise takes its key in the address
