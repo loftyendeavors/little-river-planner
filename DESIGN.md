@@ -118,7 +118,8 @@ cut: once the brand steps down (`js/main.js`, `fitHeader`) the tabs stand in the
 
 Tasks was built to it. Nursery and Seeds stand in it: no eyebrow, no standing paragraph, no standing notice, the
 title at 24 with "?" beside it, and one line of figures. The Nursery's
-tabs stand on the title's line, Set-up apart from them at the right end, because it is done once and must not be hidden. Its Week page (Dec 15)
+tabs stand on the title's line, Set-up apart from them at the right end, because it is done once and must not be hidden. The sowing report, the page's
+one main button, stands there too and prints what is on screen, the day or the week; the week list is beside it. Its Week page (Dec 15)
 goes from the season to the day: how full the benches are through the season, to choose a week by; the week's bar; its jobs beside what to
 get ready and the tray of the one picked; the benches, which stand under the jobs and beside the trays where the trays run well past them. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
 sheet: a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
