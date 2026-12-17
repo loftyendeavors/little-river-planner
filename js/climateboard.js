@@ -45,8 +45,10 @@
 
     /** How a thing stands, in the fewest plain words. `look`: run, on, auto, off (left off), kept (off on purpose), stray (a run that did not switch off again) */
     function standing(h, t) {
-      const set = now(h), r = runOf(h, t), vent = t.kind === 'vent', going = vent ? h.now && h.now.ventPct > 0 : (h.outputs || {})[t.id], cold = t.kind === 'heat';
+      const set = now(h), r = runOf(h, t), vent = t.kind === 'vent', hand = SET.look(h) && t.keys.find(k => ['ON', 'MAN'].includes(set[k].mode)), going = vent ? h.now && h.now.ventPct > 0 : (h.outputs || {})[t.id], cold = t.kind === 'heat';
       if (r) return { look: 'run', word: vent ? `${set[t.keys[0]].man}% open` : t.as === 'louvers' ? 'Open' : 'Running', more: 'by hand', r };
+      if (hand) return { look: 'on', word: vent ? `${set[hand].man}% open` : t.as === 'louvers' ? 'Open' : 'On', more: 'by hand, in HeadGrower' };
+      if (SET.look(h) && HC.isOff(t, set)) return { look: 'kept', word: vent || t.as === 'louvers' ? 'Closed' : 'Not running', more: 'until it is set to Auto' };
       if (HC.isOff(t, set)) {
         const kept = keptOf(h, t), shut = SET.settings(h).shut, word = vent || t.as === 'louvers' ? 'Kept closed' : 'Off';
         if (shut && t.keys[0] in shut.was) return { look: 'kept', word: vent || t.as === 'louvers' ? 'Closed' : 'Off', more: 'closed up for wind' };
@@ -163,6 +165,12 @@
       head.appendChild(pic(t.as === 'heater' && view.gear(h).boiler && !view.gear(h).heater ? 'boiler' : t.as, { on: going, open: vent ? (st.look === 'run' ? now(h).vent3.man : h.now ? h.now.ventPct : 0) : going ? 60 : 0 }, 72));
       const x = head.appendChild(el('div'));
       x.append(el('b', 'cl-unit-n', t.name), el('span', 'cl-unit-s', st.word), el('small', null, st.more));
+      if (SET.look(h)) {
+        const m = modeWord(set[t.keys.find(k => set[k].mode !== 'OFF') || t.keys[0]].mode);
+        head.appendChild(el('span', 'cl-mode' + (m === 'Auto' ? ' auto' : ''), m));
+        if (o.full && !t.known) d.appendChild(button('Say what this is', 'small', () => view.equipment(h.id, t.id)));
+        return d;
+      }
       d.appendChild(rocker(h, t, o.at_once));
       const row = d.appendChild(el('div', 'cl-unit-r'));
       row.appendChild(runner(h, t, o.at_once));
@@ -510,6 +518,14 @@
     }
 
     // ── the panel under the picture ──
+    /** Said where a house's settings are shown and cannot be changed yet, with the way to where they can. */
+    function looking(h) {
+      const p = el('p', 'cl-look'), a = el('a', 'btn small', 'Open HeadGrower');
+      Object.assign(a, { href: 'https://headgrower.bartinst.com/', target: '_blank', rel: 'noopener' });
+      p.dataset.hook = 'climate-look';
+      p.append(ico('lock', 15), el('span', null, `As the controller was set at ${hourText(new Date(SET.settings(h).at))}. Changes can be sent from here once this house has passed its test. Until then, make them in HeadGrower.`), a);
+      return p;
+    }
     /** The set point in force on a dial: turned by its knob, or by − and +. Warm: where the heat comes on. Blue: where the house is opened. */
     function dial(h, live) {
       const d = el('section', 'cl-turn'), key = SET.running(h) || 'day', brief = h.temporary && !SET.draft(h.id), sp = live && !brief ? SET.value(h, 'prog1')[FIELD[key]] : h.now ? h.now.setF : null, LO = 32, HI = 92, R = 74, A0 = 140, SWEEP = 260;
@@ -608,6 +624,9 @@
       if (full && live) {
         const units = row.appendChild(el('div', 'cl-units'));
         fill(units, h, { at_once: auto(h), where: 'd' });
+      } else if (SET.look(h)) {
+        fill(row.appendChild(el('div', 'cl-units look')), h, {});
+        box.appendChild(looking(h));
       } else row.appendChild(el('p', 'cl-cap', SET.offered() ? SET.gate(h) || 'The greenhouse service does not give this house’s settings yet. They are in HeadGrower.' : 'Switches show here once the greenhouse service takes changes. Until then they are in HeadGrower.'));
       ask(h, full && !view.opened());
       const menu = box.querySelector('.cl-choose.arrive'), again = held && box.querySelector(`[data-at="${held}"]`);
@@ -662,7 +681,7 @@
         if (r.thing || bound[r.id]) {
           const moved = r.thing ? (r.thing.kind === 'vent' ? now(h)[key].st !== set[key].st : now(h)[key].offset !== set[key].offset) : now(h)[r.id] !== set[r.id];
           li.classList.toggle('moved', moved);
-          li.appendChild(stepper({ key: 'r-' + r.id, text: '', still: SET.still(h) || !SET.sendable(h, key), low: !!bound[r.id] && r.at <= bound[r.id][0], high: !!bound[r.id] && r.at >= bound[r.id][1], down: `${r.name}, one degree lower`, up: `${r.name}, one degree higher`, by: w => {
+          if (!SET.look(h)) li.appendChild(stepper({ key: 'r-' + r.id, text: '', still: SET.still(h) || !SET.sendable(h, key), low: !!bound[r.id] && r.at <= bound[r.id][0], high: !!bound[r.id] && r.at >= bound[r.id][1], down: `${r.name}, one degree lower`, up: `${r.name}, one degree higher`, by: w => {
             const hh = view.houseOf(h.id), s = SET.all(hh), sp2 = spOf(hh, stageOf(hh));
             if (!r.thing) SET.edit(hh, r.id, clamp(s[r.id] + w, ...bound[r.id]));
             else each(hh, r.thing, HC.startFields(r.thing, s, sp2, HC.startsAt(r.thing, s, sp2) + w, { ...SET.settings(hh), least: lowest(hh) }));
@@ -682,7 +701,7 @@
       if (off.length) d.appendChild(el('p', 'cl-cap', `Off, so not in the list: ${off.join(', ')}.`));
       return d;
     }
-    const figure = (h, key, o) => stepper({ key, text: o.text, still: SET.still(h) || !SET.sendable(h, o.of), low: o.v <= o.min, high: o.v >= o.max, moved: o.moved && 'not sent yet', down: o.name + ', less', up: o.name + ', more', by: way => o.put(clamp(o.v + way * (o.step || 1), o.min, o.max)) });
+    const figure = (h, key, o) => (SET.look(h) ? el('b', 'cl-set-v', o.text) : stepper({ key, text: o.text, still: SET.still(h) || !SET.sendable(h, o.of), low: o.v <= o.min, high: o.v >= o.max, moved: o.moved && 'not sent yet', down: o.name + ', less', up: o.name + ', more', by: way => o.put(clamp(o.v + way * (o.step || 1), o.min, o.max)) }));
     const flip = (name, at, is, still, press) => {
       const b = el('button', 'cl-flip');
       b.type = 'button';
@@ -696,7 +715,7 @@
     };
     /** How far the vents open at each of their five steps: five sliders, each under the temperature it belongs to. */
     function faders(b, h) {
-      const set = SET.all(h), sp = spOf(h, stageOf(h)), v = set.vent3, t = parts(h).things.find(q => q.kind === 'vent'), row = b.appendChild(el('div', 'cl-faders')), no = SET.still(h) || !SET.sendable(h, 'vent3');
+      const set = SET.all(h), sp = spOf(h, stageOf(h)), v = set.vent3, t = parts(h).things.find(q => q.kind === 'vent'), row = b.appendChild(el('div', 'cl-faders' + (SET.look(h) ? ' look' : ''))), no = SET.still(h) || !SET.sendable(h, 'vent3');
       for (const q of HC.steps(v, sp)) {
         const c = row.appendChild(el('div', 'cl-fader' + (now(h).vent3[q.p] !== v[q.p] ? ' moved' : ''))), i = el('input');
         Object.assign(i, { type: 'range', min: 0, max: HC.WIDEST, value: q.open, disabled: no });
@@ -721,7 +740,7 @@
       };
       const head = g.appendChild(el('div', 'cl-tuned-r head'));
       head.append(el('span'), el('span'), el('b', null, 'Vent C'), el('b', null, 'Vent D'));
-      const tick = (field, name) => key => flip(`${HC.CODE[key]}: ${name}`, key + field, set[key][field], SET.still(h), () => SET.edit(h, key, { [field]: set[key][field] ? 0 : 1 }));
+      const tick = (field, name) => key => (SET.look(h) ? el('b', 'cl-set-v', set[key][field] ? 'Yes' : 'No') : flip(`${HC.CODE[key]}: ${name}`, key + field, set[key][field], SET.still(h), () => SET.edit(h, key, { [field]: set[key][field] ? 0 : 1 })));
       row('Pulls back in rain', `to the first step, ${set.vent3.p1}%, not shut`, tick('rainOR', 'pulls back in rain'));
       row('Pulls back in wind', 'to the first step, at the weather station’s first wind alarm', tick('wind1OR', 'pulls back in wind'));
       row('Pulls back in high wind', 'at its second', tick('wind2OR', 'pulls back in high wind'));
@@ -731,7 +750,7 @@
 
     // ── under the switches: what is set once, or works by the clock ──
     function rest(box, h) {
-      const set = SET.all(h), mine = of(h.id), wrap = box.appendChild(el('section', 'cl-rest'));
+      const set = SET.all(h), mine = of(h.id), look = SET.look(h), wrap = box.appendChild(el('section', 'cl-rest'));
       const fold = (id, ic, name, says, fill) => {
         const open = mine.rest.has(id), d = wrap.appendChild(el('div', 'cl-fold' + (open ? ' open' : ''))), b = d.appendChild(el('button', 'cl-fold-h'));
         b.type = 'button';
@@ -788,8 +807,8 @@
         faders(b, h);
         ventTune(b, h);
       });
-      const dry = set.dry, dryWord = { off: 'Off', clock: `At ${SET.clockOfText(dry.at)}${dry.repeat ? ' every day' : ''}`, damp: `Over ${dry.rh}% humidity` }[dry.mode];
-      fold('dry', 'drop', 'Drying cycle', dryWord, b => {
+      const dry = look ? null : set.dry, dryWord = dry && { off: 'Off', clock: `At ${SET.clockOfText(dry.at)}${dry.repeat ? ' every day' : ''}`, damp: `Over ${dry.rh}% humidity` }[dry.mode];
+      if (dry) fold('dry', 'drop', 'Drying cycle', dryWord, b => {
         row(b, 'Starts', 'fans push the damp air out, the heat warms what came in, the fans push again', pick('dry', 'mode', [['off', 'Off'], ['clock', 'By the clock'], ['damp', 'By humidity']], 'Drying cycle starts'));
         if (dry.mode === 'damp' && !h.sensors.humidity) b.appendChild(el('p', 'cl-clash', 'No humidity reading comes from this house, so it would never start.'));
         if (dry.mode === 'clock') row(b, 'At', '', time('dry', 'at', 'Drying cycle start'));
@@ -809,8 +828,8 @@
           return s;
         })());
       });
-      const timers = ['timer1', 'timer2'], on = timers.filter(k => set[k].mode !== 'off').length;
-      fold('timer', 'clock', 'Timers and misting', on ? `${on} on` : 'Off', b => {
+      const timers = ['timer1', 'timer2'], on = look ? 0 : timers.filter(k => set[k].mode !== 'off').length;
+      if (!look) fold('timer', 'clock', 'Timers and misting', on ? `${on} on` : 'Off', b => {
         if (!wired('timer1', 'timer2')) idle(b, 'Nothing is joined to either timer, by this house’s equipment.');
         timers.forEach((k, i) => {
           const t = set[k];
@@ -829,14 +848,14 @@
           }
         });
       });
-      const f = set.float, first = HC.startsAt({ kind: 'heat', keys: ['h1'] }, set, spOf(h, stageOf(h)));
-      fold('alarm', 'bell', 'A second cold alarm', f.on ? `At ${first - f.under}°F now` : 'Off', b => {
+      const f = set.float, first = look ? 0 : HC.startsAt({ kind: 'heat', keys: ['h1'] }, set, spOf(h, stageOf(h)));
+      if (!look) fold('alarm', 'bell', 'A second cold alarm', f.on ? `At ${first - f.under}°F now` : 'Off', b => {
         row(b, 'Follows the set point', 'tells you the heat is not keeping up, long before the fixed cold alarm', flip('A second cold alarm that follows the set point', 'floaton', f.on, SET.still(h) || !SET.sendable(h, 'float'), () => SET.edit(h, 'float', { on: f.on ? 0 : 1 })));
         if (!f.on) return;
         row(b, 'This far under the heat’s start', `so at ${first - f.under}°F now`, num('float', 'under', 'Degrees under the heat’s start', '°', 1, 20));
         row(b, 'After this long', '', num('float', 'wait', 'Minutes before it goes', ' min', 0, 60));
       });
-      fold('shade', 'shade', 'Shade', set.shade.mode === 'off' ? 'Off' : `Draws over ${set.shade.at}°F`, b => {
+      if (!look) fold('shade', 'shade', 'Shade', set.shade.mode === 'off' ? 'Off' : `Draws over ${set.shade.at}°F`, b => {
         if (!wired('timer1')) idle(b, 'There is no shade curtain on Timer 1, by this house’s equipment.');
         row(b, 'Shade curtain', '', pick('shade', 'mode', [['off', 'Off'], ['on', 'Auto']], 'Shade curtain'));
         if (set.shade.mode === 'off') return;
@@ -845,9 +864,14 @@
         row(b, 'Pauses between', '', num('shade', 'pause', 'Shade pause', ' min', 0, 30));
         row(b, 'Time to draw fully', '', num('shade', 'time', 'Shade travel time', ' s', 10, 600, 10));
       });
-      fold('box', 'dial', 'The controller', `A run lasts ${set.on2auto} min`, b => {
-        row(b, 'A run lasts', 'then the controller goes back to Auto by itself', num('on2auto', '', 'Length of a run', ' min', 1, 60));
-        row(b, 'Waits between cooling and heat', '', num('hc_delay', '', 'Wait between cooling and heat', ' min', 0, 30));
+      const has = key => set[key] !== undefined;
+      fold('box', 'dial', 'The controller', has('on2auto') ? `A run lasts ${set.on2auto} min` : '', b => {
+        if (has('on2auto')) row(b, 'A run lasts', 'then the controller goes back to Auto by itself', num('on2auto', '', 'Length of a run', ' min', 1, 60));
+        if (has('hc_delay')) row(b, 'Waits between cooling and heat', '', num('hc_delay', '', 'Wait between cooling and heat', ' min', 0, 30));
+        if (look) {
+          if (has('clock')) row(b, 'Its clock', `when the house was read, at ${hourText(new Date(SET.settings(h).at))}. Day and night start by it`, el('b', 'cl-set-v', SET.clockOfText(set.clock)));
+          return;
+        }
         const set1 = button('Set it right', 'small', () => SET.edit(h, 'clock', hourText(new Date())));
         set1.disabled = SET.still(h) || SET.changed(h).includes('clock');
         row(b, 'Its clock', `reads ${now(h).clock}. Day and night start by it`, set1);
@@ -855,6 +879,7 @@
       fold('keys', 'lock', 'Only at the controller’s own keypad', '4 settings', b => {
         for (const [name, why] of [['Humidity sensor code', 'Menu, Configuration, Humidity Cal'], ['Where light is read from', 'Menu, Configuration, Light Sensor Source'], ['What the heat does if the thermometer fails', 'on half the time, unless changed'], ['No cooling at night', 'also stops a drying cycle at night']]) row(b, name, why, el('span'));
       });
+      if (look) box.appendChild(el('p', 'cl-cap', `${set.dry && set.dry.mode !== 'off' ? 'A drying cycle is switched on. ' : ''}The drying cycle’s times, timers, shade and the second cold alarm are not read here yet. They are in HeadGrower.`));
     }
 
     function board(h) {
@@ -862,28 +887,29 @@
       if (!box || !box.isConnected) return;
       const scroller = box.parentElement, stood = scroller.scrollTop;   // drawn anew: the page stays where it was
       const list = clr(box.querySelector('.cl-lines')), foot = box.querySelector('.cl-foot'), tail = clr(box.querySelector('.cl-under'));
-      if (!SET.settings(h) || !SET.offered()) {
+      if (!SET.settings(h)) {
         list.appendChild(el('p', 'cl-none', h.now ? 'The greenhouse service does not give this house’s settings yet. They are in HeadGrower.' : 'No reading from this house.'));
         clr(foot);
         return;
       }
       const hints = ideas(h), { things, lost } = parts(h);
-      list.appendChild(pilot(h, true));
-      const two = list.appendChild(el('div', 'cl-two-up')), units = two.appendChild(el('div', 'cl-units'));
+      const look = SET.look(h);
+      list.appendChild(look ? looking(h) : pilot(h, true));
+      const two = list.appendChild(el('div', 'cl-two-up')), units = two.appendChild(el('div', 'cl-units' + (look ? ' look' : '')));
       fill(units, h, { full: true, where: 'c' });
-      const pick = units.appendChild(chooser(h));
-      pick.classList.add('cl-choose-b');
-      const c = units.appendChild(closer(h));
-      c.classList.add('wide');
+      if (!look) {
+        units.appendChild(chooser(h)).classList.add('cl-choose-b');
+        units.appendChild(closer(h)).classList.add('wide');
+      }
       two.appendChild(ladder(h, hints));
       if (lost.length) {
         const p = list.appendChild(el('div', 'cl-lost'));
         p.append(ico('ask', 24), el('span', null, `Nobody has said what ${lost.map(k => HC.CODE[k]).join(', ').replace(/, ([^,]*)$/, ' and $1')} work${lost.length > 1 ? '' : 's'}. Switched off.`), button('Say what it is', 'small', () => view.equipment(h.id, lost[0])));
       }
-      rest(tail, h);
+      rest(look && !document.body.classList.contains('phone') ? units : tail, h);   // with no keys on them the switches are short: what is set once stands under them
       const says = SET.act(h, foot);
       if (says && SET.state(h.id).wait) remind(h, foot);
-      const no = says ? '' : SET.gate(h);
+      const no = says || look ? '' : SET.gate(h);
       if (no) foot.appendChild(el('p', 'cl-cap', no));
       foot.classList.toggle('on', says || !!no);
       scroller.scrollTop = stood;

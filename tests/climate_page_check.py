@@ -17,7 +17,7 @@ backup = sys.argv[3] if len(sys.argv) > 3 else None
 shots.mkdir(parents=True, exist_ok=True)
 NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
 passed, failed, errors = [], [], []
-service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}}
+service = {"mode": "", "calls": [], "sent": [], "age": 5, "leave": None, "changes": False, "hold": False, "run": False, "open": False, "hold_at": "", "held": [], "modes": {}, "set": False}
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
 
@@ -83,6 +83,10 @@ def reply(route, path, query=""):
         at = (NOW - timedelta(minutes=service["age"])).isoformat()
         body = {h: {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": 45, "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE", "prog": PROG, "writes": True, "hold": service["hold"]}
                 for h, t in TEMPS.items() if h != service["leave"]}
+        if service["set"]:   # what each controller is set to comes with its reading
+            keys = ("h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h", "hc_delay", "on2auto")
+            for h in body:
+                body[h]["set"] = {k: v for k, v in settings(h)["set"].items() if k in keys}
     elif path == "/houses/hours":
         n = 10 if ask["date"] == "2027-01-12" else 24 if ask["date"] >= "2027-01-10" else 0
         body = [{"date": ask["date"], "hour": i, "n": 30, "t": TEMPS[ask["house"]] - 2, "tmin": 40, "tmax": 60, "rh": 80, "setF": 45, "heatPct": 50 if i < 4 else 0, "heat2Pct": 0, "vent": 0, "coolPct": 0, "outF": 30} for i in range(n)]
@@ -250,6 +254,21 @@ with sync_playwright() as pw:
     wait(page, "Set point")
     check("where the service takes no changes there is nothing to change a house with", page.evaluate("() => !document.querySelector('.cl-stepper, [data-hook=climate-hold], [data-hook=climate-check]')"), None)
     context.close()
+    # what the controller is set to, read before anything can be sent: all of it in sight, and not one key that would change it
+    service.update({"set": True, "modes": {"c1": {"mode": "ON", "offset": 25}}})
+    context, page = opened()
+    show(page, "51°")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Controls")
+    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
+    wait(page, "What comes on when")
+    page.evaluate("() => document.querySelectorAll('.cl-fold-h').forEach((b, i) => document.querySelectorAll('.cl-fold-h')[i].click())")
+    text = page.evaluate(TEXT)
+    check("a house's settings are shown as read: heat from 43 and 41, the alarms at 95 and 33, what runs by hand", [page.evaluate("k => { const r = document.querySelector(`.cl-ladder [data-rung=${k}] > b`); return r ? r.textContent : null; }", k) for k in ("alarm1h", "h1", "h2", "alarm1l")] == ["95°", "43°", "41°", "33°"] and "by hand, in HeadGrower" in text and "90 s" in text, text[-2500:])
+    check("and nothing there can change or send one", page.evaluate("() => !document.querySelector('.cl-house :is(.cl-stepper, .cl-rock, .cl-run, .cl-lever, .cl-shut, .cl-flip, [data-hook=climate-hold], [data-hook=climate-check])') && [...document.querySelectorAll('.cl-house input')].every(i => i.disabled)") and not service["sent"], None)
+    check("what is off on purpose is no job for the grower while it cannot be changed here", "still switched off" not in text, None)
+    context.close()
+    service.update({"set": False, "modes": {}})
     service["changes"] = True
     context, page = opened()
     show(page, "51°")
@@ -307,8 +326,25 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('[data-at=decka]').click()")
     page.evaluate("() => document.querySelector('[data-hook=climate-equipment]').click()")
     wait(page, "The controller’s terminals")
-    said = page.evaluate("() => ['c1', 'c2', 'c3', 'timer1'].map(k => document.querySelector(`[data-port=${k}] b`)).filter(Boolean).map(b => b.textContent).join()")
-    check("what the house does not have, and the terminals that are free, stay out of sight until they are asked for", said == "Louvers,Exhaust fan to come" and page.evaluate("() => !document.querySelector('[data-kind=boiler]') && (document.querySelector('[data-hook=climate-more-all]').click(), document.querySelector('[data-hook=climate-more-ports]').click(), !!document.querySelector('[data-kind=boiler]') && !!document.querySelector('[data-port=c3]'))"), said)
+    unsaid = page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-port]')].map(b => b.dataset.port).join()")
+    page.evaluate("() => document.querySelector('[data-hook=climate-more-ports]').click()")
+    said = page.evaluate("() => ['c1', 'c2'].map(k => document.querySelector(`[data-port=${k}] b`)).filter(Boolean).map(b => b.textContent).join()")
+    check("what the house does not have, and the terminals that are known or free, stay out of sight until they are asked for", unsaid == "h2,vent4" and page.evaluate("() => !document.querySelector('[data-kind=boiler]') && (document.querySelector('[data-hook=climate-more-all]').click(), !!document.querySelector('[data-kind=boiler]') && !!document.querySelector('[data-port=c3]'))"), said)
+    # what is written down of a thing: a size and the air of a fan, never a make; and what the house's air comes to by it
+    page.evaluate("() => document.querySelector('.cl-gear [data-kind=ridge]').click()")
+    vent = page.evaluate("() => document.querySelector('.cl-gear-e').innerText")
+    page.evaluate("() => document.querySelector('[data-row=fans] [data-hook=climate-air-add]').click()")
+    page.clock.run_for(300)
+    ready = page.evaluate("() => document.activeElement.dataset.at")
+    page.keyboard.type("5,000")
+    page.keyboard.press("Enter")
+    page.clock.run_for(500)
+    sums = page.evaluate("() => document.querySelector('[data-row=fans]').innerText")
+    check("a vent is asked its opening and no make; a fan its cfm, which says how warm the house runs and how big the planned fan is", "Make" not in vent and "Always on" not in vent and ready == "ask-shutter-cfm" and all(w in sums.replace(chr(160), " ") for w in ("5,000 cfm", "wants 10,000", "16 to 20°", "planned fan of 5,000")), [vent, ready, sums])
+    page.locator("[data-at=ask-shutter-cfm]").fill("9")
+    page.keyboard.press("Enter")
+    page.clock.run_for(500)
+    check("a figure no fan can have is not taken", "5,000 cfm" in page.evaluate("() => document.querySelector('[data-row=fans]').innerText"), None)
     at = "() => document.querySelector('[data-hook=climate-safety]').innerText"
     before = page.evaluate(at)
     page.evaluate("() => document.querySelector('[data-hook=climate-safety] [data-at=gear-f1]').dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }))")
