@@ -17,13 +17,14 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=sys.argv[1]))
 threading.Thread(target=server.serve_forever, daemon=True).start()
-passed, failed, errors = [], [], []
+passed, failed, errors, details = [], [], [], []
 HOUSE, OTHER, FIELD = 'g-house-b', 'g-house-a', 'g-north-field'
 
 
 def check(name, ok, detail=None):
     (passed if ok else failed).append(name)
     if not ok:
+        details.append([name, str(detail)[:1200]])
         print('   ', name, '::', str(detail)[:700], file=sys.stderr)
 
 
@@ -246,8 +247,9 @@ try:
         browser.close()
 except Exception as ex:   # a press that finds nothing stops the walk: what was read before it is still said
     failed.append('(the check stopped before its end)')
+    details.append(['stopped', str(ex)[:700]])
     print(str(ex)[:700], file=sys.stderr)
 finally:
     server.shutdown()
-print(json.dumps({'passed': len(passed), 'of': len(passed) + len(failed), 'failed': failed}, ensure_ascii=False))
+print(json.dumps({'passed': len(passed), 'of': len(passed) + len(failed), 'failed': failed, 'details': details}, ensure_ascii=False))
 sys.exit(1 if failed else 0)
