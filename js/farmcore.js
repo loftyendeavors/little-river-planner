@@ -72,7 +72,14 @@
     levers: entry.levers.byMethod.value,
     end: { topDays: entry.end && entry.end.topDays ? entry.end.topDays.value : null }
   }]));
-  const SOURCES = { profile: START, water316: G.SOURCES.water316.url, climate: C.SOURCES, guide: G.SOURCES };
+  const SOURCES = {
+    profile: START,
+    water316: G.SOURCES.water316.url,
+    climate: C.SOURCES,
+    guide: G.SOURCES,
+    fao56Ch3: 'https://www.fao.org/4/x0490e/x0490e07.htm',
+    fao56Ch4: 'https://www.fao.org/4/x0490e/x0490e08.htm'
+  };
   const profileOf = (cropKey, overrides) => {
     const base = PROFILES[cropKey];
     if (!base) return null;
@@ -1314,15 +1321,37 @@
   /* ---------- Crop water use per day (FAO-56) ----------
      ETc = Kc × ETo (FAO Irrigation and Drainage Paper 56). Kc by stage from Table 12, stage lengths as shares of the season from
      Table 11, with the season running from the day the crop went into the ground to its day out (removalOf), so the late-season
-     Kc follows the planned end. ETo by Hargreaves (eq. 52) from the day's highest and lowest temperature and extraterrestrial
-     radiation (eqs. 21-25), the FAO-56 method when only temperatures are measured. Under cover FAO-56 gives no method: the house's
-     own temperatures are used and the light reaching the crop is scaled by the cover's transmission (START 0.65), which the soil
-     account corrects whenever a squeeze or a probe is read. */
+     Kc follows the planned end. Outdoors, etoOutdoor chooses the full FAO-56 Penman-Monteith equation (ch. 4, eq. 6) when
+     temperature, humidity, wind, wind height, light, latitude, elevation and date are all present, else falls back to Hargreaves
+     (eq. 52) and names what was missing. Impossible readings are refused, never clamped in silence, and covered beds (houses and
+     tunnels) are refused as "not for a covered bed". etoPenmanMonteith also supports FAO-56 ch. 3 missing-data estimation
+     (eqs. 48 & 50, u2 = 2 m/s, Example 20) when estimateMissing is set. */
   const KC = Object.fromEntries([
     ...Object.entries(G.crops),
     ...Object.entries(G.kcOnly || {})
   ].filter(([, entry]) => entry.water && entry.water.kc).map(([crop, entry]) => [crop, entry.water.kc.value]));
   const COVER = { transmission: 0.65 };   // START: share of outside light reaching the crop under the houses' film
+  const FT_TO_M = 0.3048;
+  const MPH_TO_MS = 0.44704;
+  const WM2_TO_MJ = 0.0864;
+  const MOL_PER_MJ = 2.06;
+  const MM_PER_IN = 25.4;
+  const STEFAN_BOLTZMANN = 4.903e-9;
+  const TEMP_LIMIT_F = [-130, 140];
+  const ELEV_LIMIT_FT = [-1500, 20000];
+  const WIND_LIMIT_MPH = [0, 250];
+  const WIND_HEIGHT_LIMIT_FT = [1, 330];
+  const LAT_LIMIT_DEG = 66;
+  const EA_MAX_KPA = 5.89;
+  const G_LIMIT_MJ = [-20, 20];
+  const COVERED_WORDS = ['heated', 'tunnel', 'greenhouse', 'house'];
+  const fToC = f => (f - 32) * 5 / 9;
+  const satVapourKpa = tempC => 0.6108 * Math.exp(17.27 * tempC / (tempC + 237.3));
+  const slopeVapourKpa = tempC => 4098 * satVapourKpa(tempC) / Math.pow(tempC + 237.3, 2);
+  const atmPressureKpa = elevM => 101.3 * Math.pow((293 - 0.0065 * elevM) / 293, 5.26);
+  const windAt2m = (uzMs, heightM) => (Math.abs(heightM - 2) < 1e-6 ? uzMs : uzMs * 4.87 / Math.log(67.8 * heightM - 5.42));
+  const isValidCalendarDate = raw => typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && E.validDate(E.s2d(raw));
+  const hasValue = v => v !== undefined && v !== null;
   function kcOn(crop, planted, out, date) {
     const k = KC[crop];
     if (!k || !planted) return null;
@@ -1335,23 +1364,461 @@
     if (f <= a + b + c) return k.mid;
     return round(k.mid + (k.end - k.mid) * (f - a - b - c) / (1 - a - b - c), 3);
   }
-  /* Extraterrestrial radiation, MJ m-2 day-1 (FAO-56 eqs. 21-25). */
-  function extraterrestrial(latDeg, date) {
+  /* Solar geometry for a latitude and calendar date (FAO-56 eqs. 21-25, 34). */
+  function solarGeometry(latDeg, date) {
     const d = asDate(date);
     const J = E.dayDiff(d, new Date(d.getFullYear(), 0, 1)) + 1;
     const phi = latDeg * Math.PI / 180;
     const dr = 1 + 0.033 * Math.cos(2 * Math.PI * J / 365);
     const dec = 0.409 * Math.sin(2 * Math.PI * J / 365 - 1.39);
     const ws = Math.acos(clamp(-Math.tan(phi) * Math.tan(dec), -1, 1));
-    return 24 * 60 / Math.PI * 0.082 * dr * (ws * Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.sin(ws));
+    const ra = 24 * 60 / Math.PI * 0.0820 * dr * (ws * Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.sin(ws));
+    const daylightHours = 24 / Math.PI * ws;
+    return { J, phi, dr, dec, ws, ra, daylightHours };
+  }
+  /* Extraterrestrial radiation, MJ m-2 day-1 (FAO-56 eqs. 21-25). */
+  function extraterrestrial(latDeg, date) {
+    return solarGeometry(latDeg, date).ra;
+  }
+  /* Whether the target bed or garden sits under a house or tunnel cover. */
+  function isCoveredPlace(input, opts) {
+    const src = opts && typeof opts === 'object' ? opts : {};
+    if ((input && input.covered === true) || src.covered === true) {
+      return true;
+    }
+    if ((input && input.cover) || src.cover) {
+      return true;
+    }
+    const rawEnv = src.env !== undefined ? src.env : (input && input.env);
+    if (typeof rawEnv === 'string' && COVERED_WORDS.includes(rawEnv.trim().toLowerCase())) {
+      return true;
+    }
+    const garden = src.garden || (input && input.garden);
+    if (garden && typeof garden.type === 'string' && COVERED_WORDS.includes(garden.type.trim().toLowerCase())) {
+      return true;
+    }
+    const directBed = src.bed || (input && input.bed);
+    if (directBed && typeof directBed.env === 'string' && COVERED_WORDS.includes(directBed.env.trim().toLowerCase())) {
+      return true;
+    }
+    const eng = src.eng || src.engine || (input && (input.eng || input.engine));
+    if (eng) {
+      const bed = directBed || (src.bedId ? eng.bedOf(src.bedId) : (input && input.bedId ? eng.bedOf(input.bedId) : null));
+      if (bed && COVERED.includes(eng.envOf(bed))) {
+        return true;
+      }
+      const gardenId = src.gardenId || (input && input.gardenId);
+      if (gardenId && COVERED.includes(gardenEnv(eng, gardenId))) {
+        return true;
+      }
+    }
+    return false;
+  }
+  /* Validate every provided weather reading in US units (refuse impossible readings, never clamp in silence)
+     and list any missing reading needed for FAO-56 Penman-Monteith. */
+  function readOutdoorWeather(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      return {
+        invalid: [{ field: 'input', value: input, reason: 'weather readings must be an object' }],
+        missing: []
+      };
+    }
+    const invalid = [];
+    const missing = [];
+    const addInvalid = (field, value, reason) => {
+      invalid.push({ field, value, reason });
+    };
+    const checkNum = (field, min, max, label, inclusiveMin = true) => {
+      if (!hasValue(input[field])) {
+        return null;
+      }
+      const v = input[field];
+      if (!finite(v)) {
+        addInvalid(field, v, `${label} must be a finite number`);
+        return undefined;
+      }
+      if ((inclusiveMin ? v < min : v <= min) || v > max) {
+        addInvalid(field, v, `${label} ${v} is outside ${min} to ${max}`);
+        return undefined;
+      }
+      return v;
+    };
+    let date = null;
+    if (!hasValue(input.date)) {
+      missing.push('date');
+    } else if (!isValidCalendarDate(input.date)) {
+      addInvalid('date', input.date, 'date must be a real YYYY-MM-DD calendar day');
+    } else {
+      date = input.date;
+    }
+    const lat = checkNum('lat', -LAT_LIMIT_DEG, LAT_LIMIT_DEG, 'latitude');
+    if (lat === null) {
+      missing.push('lat');
+    }
+    const elevationFt = checkNum('elevationFt', ELEV_LIMIT_FT[0], ELEV_LIMIT_FT[1], 'elevation (ft)');
+    if (elevationFt === null) {
+      missing.push('elevation');
+    }
+    const tmaxF = checkNum('tmaxF', TEMP_LIMIT_F[0], TEMP_LIMIT_F[1], 'high temperature (°F)');
+    if (tmaxF === null) {
+      missing.push('tmaxF');
+    }
+    const tminF = checkNum('tminF', TEMP_LIMIT_F[0], TEMP_LIMIT_F[1], 'low temperature (°F)');
+    if (tminF === null) {
+      missing.push('tminF');
+    }
+    const validTempPair = finite(tmaxF) && finite(tminF) && tmaxF >= tminF;
+    if (finite(tmaxF) && finite(tminF) && tmaxF < tminF) {
+      addInvalid('tmaxF', tmaxF, 'high temperature cannot be below low temperature');
+    }
+    const prevMonthMeanF = checkNum('prevMonthMeanF', TEMP_LIMIT_F[0], TEMP_LIMIT_F[1], 'previous month mean temperature (°F)');
+    const soilHeatFluxMj = checkNum('soilHeatFluxMj', G_LIMIT_MJ[0], G_LIMIT_MJ[1], 'soil heat flux (MJ/m²/day)');
+    if (hasValue(input.coastal) && typeof input.coastal !== 'boolean') {
+      addInvalid('coastal', input.coastal, 'coastal flag must be true or false');
+    }
+    const solar = date && finite(lat) ? solarGeometry(lat, date) : null;
+    const tmaxC = validTempPair ? fToC(tmaxF) : null;
+    const tminC = validTempPair ? fToC(tminF) : null;
+    const eTmax = validTempPair ? satVapourKpa(tmaxC) : null;
+    const eTmin = validTempPair ? satVapourKpa(tminC) : null;
+    const es = validTempPair ? (eTmax + eTmin) / 2 : null;
+    const rhMax = checkNum('rhMax', 0, 100, 'maximum relative humidity (%)', false);
+    const rhMin = checkNum('rhMin', 0, 100, 'minimum relative humidity (%)', false);
+    if (finite(rhMax) && finite(rhMin) && rhMax < rhMin) {
+      addInvalid('rhMax', rhMax, 'maximum relative humidity cannot be below minimum relative humidity');
+    }
+    const dewPointF = checkNum('dewPointF', TEMP_LIMIT_F[0], TEMP_LIMIT_F[1], 'dew point (°F)');
+    if (finite(dewPointF)) {
+      const eaFromDew = satVapourKpa(fToC(dewPointF));
+      if (finite(tmaxF) && dewPointF > tmaxF) {
+        addInvalid('dewPointF', dewPointF, 'dew point cannot exceed daily high temperature');
+      } else if (finite(es) && eaFromDew > es) {
+        addInvalid('dewPointF', dewPointF, 'dew point gives actual vapour pressure above saturation vapour pressure');
+      } else if (eaFromDew > EA_MAX_KPA) {
+        addInvalid('dewPointF', dewPointF, 'dew point gives actual vapour pressure above physical limit');
+      }
+    }
+    const eaKpa = checkNum('eaKpa', 0, EA_MAX_KPA, 'actual vapour pressure (kPa)', false);
+    if (finite(eaKpa) && finite(es) && eaKpa > es) {
+      addInvalid('eaKpa', eaKpa, 'actual vapour pressure cannot exceed saturation vapour pressure');
+    }
+    if (finite(rhMax) && finite(rhMin) && rhMax >= rhMin && validTempPair) {
+      const eaFromRh = (eTmin * rhMax / 100 + eTmax * rhMin / 100) / 2;
+      if (eaFromRh > EA_MAX_KPA) {
+        addInvalid('rhMax', rhMax, 'relative humidity and temperatures give actual vapour pressure above physical limit');
+      }
+    }
+    const hasCompleteHumidity = finite(eaKpa) || finite(dewPointF) || (finite(rhMax) && finite(rhMin));
+    const hasHumidityInvalid = eaKpa === undefined || dewPointF === undefined || rhMax === undefined || rhMin === undefined;
+    if (!hasCompleteHumidity && !hasHumidityInvalid) {
+      if (finite(rhMax) && rhMin === null) {
+        missing.push('rhMin');
+      } else if (finite(rhMin) && rhMax === null) {
+        missing.push('rhMax');
+      } else {
+        missing.push('humidity');
+      }
+    }
+    const windMph = checkNum('windMph', WIND_LIMIT_MPH[0], WIND_LIMIT_MPH[1], 'wind speed (mph)');
+    const windHeightFt = checkNum('windHeightFt', WIND_HEIGHT_LIMIT_FT[0], WIND_HEIGHT_LIMIT_FT[1], 'wind measurement height (ft)');
+    if (windMph === null) {
+      missing.push('wind');
+    } else if (finite(windMph) && windHeightFt === null) {
+      missing.push('windHeight');
+    }
+    const solarWm2 = checkNum('solarWm2', 0, 1500, 'solar irradiance (W/m²)');
+    const solarMj = checkNum('solarMj', 0, 60, 'solar radiation (MJ/m²/day)');
+    const lightMol = checkNum('lightMol', 0, 125, 'daily light integral (mol/m²/day)');
+    const sunHours = checkNum('sunHours', 0, 24, 'sunshine hours');
+    if (solar) {
+      if (finite(solarWm2) && solarWm2 * WM2_TO_MJ > solar.ra) {
+        addInvalid('solarWm2', solarWm2, 'solar radiation exceeds extraterrestrial radiation for this date and latitude');
+      }
+      if (finite(solarMj) && solarMj > solar.ra) {
+        addInvalid('solarMj', solarMj, 'solar radiation exceeds extraterrestrial radiation for this date and latitude');
+      }
+      if (finite(lightMol) && lightMol / MOL_PER_MJ > solar.ra) {
+        addInvalid('lightMol', lightMol, 'daily light integral exceeds extraterrestrial radiation for this date and latitude');
+      }
+      if (finite(sunHours) && sunHours > solar.daylightHours) {
+        addInvalid('sunHours', sunHours, 'sunshine hours exceed daylight hours for this date and latitude');
+      }
+    }
+    const hasCompleteLight = finite(solarWm2) || finite(solarMj) || finite(lightMol) || finite(sunHours);
+    const hasLightInvalid = solarWm2 === undefined || solarMj === undefined || lightMol === undefined || sunHours === undefined;
+    if (!hasCompleteLight && !hasLightInvalid) {
+      missing.push('light');
+    }
+    return {
+      invalid,
+      missing,
+      date,
+      lat,
+      elevationFt,
+      tmaxF,
+      tminF,
+      tmaxC,
+      tminC,
+      eTmax,
+      eTmin,
+      es,
+      rhMax,
+      rhMin,
+      dewPointF,
+      eaKpa,
+      windMph,
+      windHeightFt,
+      solarWm2,
+      solarMj,
+      lightMol,
+      sunHours,
+      prevMonthMeanF,
+      soilHeatFluxMj,
+      coastal: input.coastal === true,
+      solar
+    };
+  }
+  /* Daily FAO-56 Penman-Monteith reference evapotranspiration (ch. 4, eq. 6), US units in, SI inside.
+     Set opts.estimateMissing = true to apply FAO-56 ch. 3 missing-data estimates (eq. 48, eq. 50, u2 = 2 m/s; Example 20). */
+  function etoPenmanMonteith(input, opts = {}) {
+    if (isCoveredPlace(input, opts)) {
+      return {
+        ok: false,
+        status: 'covered',
+        method: null,
+        etoMm: null,
+        etoIn: null,
+        missing: [],
+        reason: 'not for a covered bed'
+      };
+    }
+    const parsed = readOutdoorWeather(input);
+    if (parsed.invalid.length) {
+      return {
+        ok: false,
+        status: 'invalid',
+        method: null,
+        etoMm: null,
+        etoIn: null,
+        missing: parsed.missing,
+        invalid: parsed.invalid,
+        reason: parsed.invalid.map(x => x.reason).join('; ')
+      };
+    }
+    const estimate = Boolean(opts && opts.estimateMissing);
+    const coreMissing = parsed.missing.filter(k => ['date', 'lat', 'elevation', 'tmaxF', 'tminF'].includes(k));
+    if ((!estimate && parsed.missing.length) || coreMissing.length) {
+      return {
+        ok: false,
+        status: 'missing',
+        method: null,
+        etoMm: null,
+        etoIn: null,
+        missing: parsed.missing,
+        reason: `missing ${parsed.missing.join(', ')}`
+      };
+    }
+    const estimated = [];
+    const tmeanC = (parsed.tmaxC + parsed.tminC) / 2;
+    const elevM = parsed.elevationFt * FT_TO_M;
+    const pKpa = atmPressureKpa(elevM);
+    const gamma = 0.665e-3 * pKpa;
+    const delta = slopeVapourKpa(tmeanC);
+    let ea;
+    let humiditySource;
+    if (finite(parsed.eaKpa)) {
+      ea = parsed.eaKpa;
+      humiditySource = 'ea';
+    } else if (finite(parsed.dewPointF)) {
+      ea = satVapourKpa(fToC(parsed.dewPointF));
+      humiditySource = 'dewPoint';
+    } else if (finite(parsed.rhMax) && finite(parsed.rhMin)) {
+      ea = (parsed.eTmin * parsed.rhMax / 100 + parsed.eTmax * parsed.rhMin / 100) / 2;
+      humiditySource = 'rh';
+    } else {
+      ea = parsed.eTmin;
+      humiditySource = 'estimated-tmin';
+      estimated.push('humidity');
+    }
+    if (ea > EA_MAX_KPA) {
+      const reason = 'actual vapour pressure exceeds physical limit for FAO-56 longwave radiation';
+      return {
+        ok: false,
+        status: 'invalid',
+        method: null,
+        etoMm: null,
+        etoIn: null,
+        missing: parsed.missing,
+        invalid: [{ field: 'humidity', value: round(ea, 3), reason }],
+        reason
+      };
+    }
+    const vpd = parsed.es - ea;
+    let u2;
+    let windSource;
+    if (finite(parsed.windMph) && finite(parsed.windHeightFt)) {
+      u2 = windAt2m(parsed.windMph * MPH_TO_MS, parsed.windHeightFt * FT_TO_M);
+      windSource = 'measured';
+    } else {
+      u2 = 2;
+      windSource = 'estimated-2ms';
+      estimated.push('wind');
+    }
+    const { J, ra, daylightHours } = parsed.solar;
+    const rso = (0.75 + 2e-5 * elevM) * ra;
+    let rs;
+    let lightSource;
+    if (finite(parsed.solarWm2)) {
+      rs = parsed.solarWm2 * WM2_TO_MJ;
+      lightSource = 'solarWm2';
+    } else if (finite(parsed.solarMj)) {
+      rs = parsed.solarMj;
+      lightSource = 'solarMj';
+    } else if (finite(parsed.lightMol)) {
+      rs = parsed.lightMol / MOL_PER_MJ;
+      lightSource = 'lightMol';
+    } else if (finite(parsed.sunHours)) {
+      rs = (0.25 + 0.50 * (parsed.sunHours / daylightHours)) * ra;
+      lightSource = 'sunHours';
+    } else {
+      const kRs = parsed.coastal ? 0.19 : 0.16;
+      rs = Math.min(rso, kRs * Math.sqrt(parsed.tmaxC - parsed.tminC) * ra);
+      lightSource = 'estimated-temp';
+      estimated.push('light');
+    }
+    const rns = 0.77 * rs;
+    const rsRatio = Math.min(1, rs / rso);
+    const sigmaTmax4 = STEFAN_BOLTZMANN * Math.pow(parsed.tmaxC + 273.16, 4);
+    const sigmaTmin4 = STEFAN_BOLTZMANN * Math.pow(parsed.tminC + 273.16, 4);
+    const cloudTerm = Math.max(0, 1.35 * rsRatio - 0.35);
+    const rnl = ((sigmaTmax4 + sigmaTmin4) / 2) * (0.34 - 0.14 * Math.sqrt(ea)) * cloudTerm;
+    const rn = rns - rnl;
+    let g = 0;
+    if (finite(parsed.soilHeatFluxMj)) {
+      g = parsed.soilHeatFluxMj;
+    } else if (finite(parsed.prevMonthMeanF)) {
+      g = 0.14 * (tmeanC - fToC(parsed.prevMonthMeanF));
+    }
+    const windFactor = 1 + 0.34 * u2;
+    const denom = delta + gamma * windFactor;
+    const radWeight = delta / denom;
+    const aeroWeight = gamma / denom;
+    const radTerm = 0.408 * (rn - g) * radWeight;
+    const aeroTerm = (900 / (tmeanC + 273)) * u2 * vpd * aeroWeight;
+    const rawEto = Math.max(0, radTerm + aeroTerm);
+    const etoMm = round(rawEto, 2);
+    const etoIn = round(rawEto / MM_PER_IN, 3);
+    return {
+      ok: true,
+      status: 'ok',
+      method: estimated.length ? 'penman-monteith-estimated' : 'penman-monteith',
+      etoMm,
+      etoIn,
+      missing: parsed.missing,
+      estimated,
+      sources: { humidity: humiditySource, wind: windSource, light: lightSource },
+      steps: {
+        J,
+        tmaxC: round(parsed.tmaxC, 2),
+        tminC: round(parsed.tminC, 2),
+        tmeanC: round(tmeanC, 2),
+        elevM: round(elevM, 2),
+        pKpa: round(pKpa, 2),
+        gamma: round(gamma, 4),
+        delta: round(delta, 4),
+        eTmaxKpa: round(parsed.eTmax, 3),
+        eTminKpa: round(parsed.eTmin, 3),
+        esKpa: round(parsed.es, 3),
+        eaKpa: round(ea, 3),
+        vpdKpa: round(vpd, 3),
+        u2Ms: round(u2, 3),
+        raMj: round(ra, 2),
+        daylightHours: round(daylightHours, 2),
+        rsMj: round(rs, 2),
+        rsoMj: round(rso, 2),
+        rsRatio: round(rsRatio, 3),
+        rnsMj: round(rns, 2),
+        sigmaTmax4: round(sigmaTmax4, 2),
+        sigmaTmin4: round(sigmaTmin4, 2),
+        rnlMj: round(rnl, 2),
+        rnMj: round(rn, 2),
+        gMj: round(g, 2),
+        radWeight: round(radWeight, 3),
+        aeroWeight: round(aeroWeight, 3),
+        radTermMm: round(radTerm, 2),
+        aeroTermMm: round(aeroTerm, 2)
+      }
+    };
   }
   /* A day's reference ET, mm, from temperatures in °F. */
   function etoHargreaves({ date, tmaxF, tminF, lat = 41.6, cover = null }) {
     if (!finite(tmaxF) || !finite(tminF) || tmaxF < tminF) return null;
-    const c = t => (t - 32) * 5 / 9;
-    const tx = c(tmaxF), tn = c(tminF);
+    const tx = fToC(tmaxF);
+    const tn = fToC(tminF);
     const ra = 0.408 * extraterrestrial(lat, date) * (cover ? (finite(cover.transmission) ? cover.transmission : COVER.transmission) : 1);
     return round(Math.max(0, 0.0023 * ((tx + tn) / 2 + 17.8) * Math.sqrt(tx - tn) * ra), 2);
+  }
+  /* One chooser for outdoor reference ET: full FAO-56 Penman-Monteith when all readings are present, else Hargreaves
+     saying which way was used and which readings were missing. Refuses covered beds and impossible readings. */
+  function etoOutdoor(input, opts = {}) {
+    if (isCoveredPlace(input, opts)) {
+      return {
+        ok: false,
+        status: 'covered',
+        method: null,
+        etoMm: null,
+        etoIn: null,
+        missing: [],
+        reason: 'not for a covered bed'
+      };
+    }
+    const parsed = readOutdoorWeather(input);
+    if (parsed.invalid.length) {
+      return {
+        ok: false,
+        status: 'invalid',
+        method: null,
+        etoMm: null,
+        etoIn: null,
+        missing: parsed.missing,
+        invalid: parsed.invalid,
+        reason: parsed.invalid.map(x => x.reason).join('; ')
+      };
+    }
+    if (!parsed.missing.length) {
+      return etoPenmanMonteith(input, opts);
+    }
+    const hargreavesMissing = parsed.missing.filter(k => ['date', 'lat', 'tmaxF', 'tminF'].includes(k));
+    if (hargreavesMissing.length) {
+      return {
+        ok: false,
+        status: 'missing',
+        method: null,
+        etoMm: null,
+        etoIn: null,
+        missing: parsed.missing,
+        reason: `missing ${parsed.missing.join(', ')}`
+      };
+    }
+    const etoMm = etoHargreaves({ date: parsed.date, tmaxF: parsed.tmaxF, tminF: parsed.tminF, lat: parsed.lat });
+    const etoIn = round(etoMm / MM_PER_IN, 3);
+    const tmeanC = (parsed.tmaxC + parsed.tminC) / 2;
+    return {
+      ok: true,
+      status: 'ok',
+      method: 'hargreaves',
+      etoMm,
+      etoIn,
+      missing: parsed.missing,
+      steps: {
+        J: parsed.solar.J,
+        tmaxC: round(parsed.tmaxC, 2),
+        tminC: round(parsed.tminC, 2),
+        tmeanC: round(tmeanC, 2),
+        raMj: round(parsed.solar.ra, 2),
+        raMm: round(0.408 * parsed.solar.ra, 2)
+      }
+    };
   }
   /* One zone's water use for a day, inches, from the crops standing in it (weighted by the ground each holds). */
   function etcDay(eng, zoneBeds, date, weather, { lat = 41.6, covered = true } = {}) {
@@ -1451,6 +1918,6 @@
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn, weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
-    KC, COVER, kcOn, extraterrestrial, etoHargreaves, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
+    KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;
 })(typeof window === 'object' ? window : globalThis);

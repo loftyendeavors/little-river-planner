@@ -573,4 +573,323 @@ t('probeState (#309 carried into #450): towers and benches carry no status; unpr
   assert.strictEqual(F.probeState(soilBed, { id: 'p1', startAt: '2027-05-12T08:00:00Z', days: ['2027-05-12', '2027-05-13'] }, { eng }).state, 'ready');
 });
 
+// ── #481 step 1: daily FAO-56 Penman-Monteith and outdoor ETo chooser ──
+const cToF = c => c * 9 / 5 + 32;
+const mToFt = m => m / 0.3048;
+const msToMph = ms => ms / 0.44704;
+const kmhToMph = kmh => kmh / 1.609344;
+const UCCLE_EX18 = {
+  date: '2027-07-06',
+  lat: 50 + 48 / 60,
+  elevationFt: mToFt(100),
+  tmaxF: cToF(21.5),
+  tminF: cToF(12.3),
+  rhMax: 84,
+  rhMin: 63,
+  windMph: kmhToMph(10),
+  windHeightFt: mToFt(10),
+  sunHours: 9.25,
+};
+const BANGKOK_EX17 = {
+  date: '2027-04-15',
+  lat: 13 + 44 / 60,
+  elevationFt: mToFt(2),
+  tmaxF: cToF(34.8),
+  tminF: cToF(25.6),
+  eaKpa: 2.85,
+  windMph: msToMph(2),
+  windHeightFt: mToFt(2),
+  sunHours: 8.5,
+  prevMonthMeanF: cToF(29.2),
+};
+const LYON_EX20 = {
+  date: '2027-07-15',
+  lat: 45 + 43 / 60,
+  elevationFt: mToFt(200),
+  tmaxF: cToF(26.6),
+  tminF: cToF(14.8),
+};
+
+t('FAO-56 Example 18 (Uccle, 6 July): every step of daily Penman-Monteith matches the paper from US units (3.88 / 3.9 mm)', () => {
+  const r = F.etoOutdoor(UCCLE_EX18);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.status, 'ok');
+  assert.strictEqual(r.method, 'penman-monteith');
+  assert.deepStrictEqual(r.missing, []);
+  assert.deepStrictEqual(r.sources, { humidity: 'rh', wind: 'measured', light: 'sunHours' });
+  const s = r.steps;
+  assert.strictEqual(s.J, 187);
+  assert.strictEqual(s.elevM, 100);
+  assert.strictEqual(Number(s.pKpa.toFixed(1)), 100.1);
+  assert.strictEqual(s.tmeanC, 16.9);
+  assert.strictEqual(Number(s.delta.toFixed(3)), 0.122);
+  assert.strictEqual(s.gamma, 0.0666);
+  assert.strictEqual(s.u2Ms, 2.078);
+  assert.strictEqual(s.radWeight, 0.518);
+  assert.strictEqual(s.aeroWeight, 0.282);
+  assert.strictEqual(s.eTmaxKpa, 2.564);
+  assert.strictEqual(s.eTminKpa, 1.431);
+  assert.strictEqual(s.esKpa, 1.997);
+  assert.strictEqual(s.eaKpa, 1.409);
+  assert.strictEqual(s.vpdKpa, 0.589);
+  assert.strictEqual(s.raMj, 41.09);
+  assert.strictEqual(Number(s.daylightHours.toFixed(1)), 16.1);
+  assert.strictEqual(s.rsMj, 22.07);
+  assert.strictEqual(s.rsoMj, 30.9);
+  assert.strictEqual(Number(s.rsRatio.toFixed(2)), 0.71);
+  assert.strictEqual(s.rnsMj, 17);
+  assert.strictEqual(s.sigmaTmax4, 36.96);
+  assert.strictEqual(s.sigmaTmin4, 32.56);
+  assert.strictEqual(s.rnlMj, 3.71);
+  assert.strictEqual(s.rnMj, 13.28);
+  assert.strictEqual(s.gMj, 0);
+  assert.strictEqual(s.radTermMm, 2.81);
+  assert.strictEqual(s.aeroTermMm, 1.07);
+  assert.strictEqual(r.etoMm, 3.88);
+  assert.strictEqual(Number(r.etoMm.toFixed(1)), 3.9);
+  assert.strictEqual(r.etoIn, 0.153);
+  // Equivalent light inputs (W/m², MJ/m²/day, and mol/m²/day DLI) reproduce the same solar radiation and ETo
+  const baseNoSun = { ...UCCLE_EX18, sunHours: undefined };
+  const fromWm2 = F.etoOutdoor({ ...baseNoSun, solarWm2: 22.07205 / 0.0864 });
+  const fromMj = F.etoOutdoor({ ...baseNoSun, solarMj: 22.07205 });
+  const fromMol = F.etoOutdoor({ ...baseNoSun, lightMol: 22.07205 * 2.06 });
+  assert.deepStrictEqual([fromWm2.etoMm, fromMj.etoMm, fromMol.etoMm], [3.88, 3.88, 3.88]);
+  assert.deepStrictEqual([fromWm2.sources.light, fromMj.sources.light, fromMol.sources.light], ['solarWm2', 'solarMj', 'lightMol']);
+  // Measured Rs slightly over Rso (but <= Ra) caps Rs/Rso at 1.0 per FAO-56 eq. 39
+  const superClear = F.etoOutdoor({ ...baseNoSun, solarMj: 32 });
+  assert.strictEqual(superClear.ok, true);
+  assert.strictEqual(superClear.steps.rsRatio, 1);
+});
+
+t('FAO-56 Example 17 (Bangkok, April): every step matches the paper via vapour pressure or dew point (5.72 / 5.7 mm)', () => {
+  const r = F.etoOutdoor(BANGKOK_EX17);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.method, 'penman-monteith');
+  assert.strictEqual(r.sources.humidity, 'ea');
+  const s = r.steps;
+  assert.strictEqual(s.J, 105);
+  assert.strictEqual(s.elevM, 2);
+  assert.strictEqual(s.tmeanC, 30.2);
+  assert.strictEqual(Number(s.pKpa.toFixed(1)), 101.3);
+  assert.strictEqual(Number(s.delta.toFixed(3)), 0.246);
+  assert.strictEqual(s.gamma, 0.0673);
+  assert.strictEqual(Number(s.gamma.toFixed(3)), 0.067);
+  assert.strictEqual(s.u2Ms, 2);
+  assert.strictEqual(s.radWeight, 0.685);
+  assert.strictEqual(s.aeroWeight, 0.188);
+  assert.strictEqual(Number(s.eTmaxKpa.toFixed(2)), 5.56);
+  assert.strictEqual(Number(s.eTminKpa.toFixed(2)), 3.28);
+  assert.strictEqual(Number(s.esKpa.toFixed(2)), 4.42);
+  assert.strictEqual(s.eaKpa, 2.85);
+  assert.strictEqual(Number(s.vpdKpa.toFixed(2)), 1.57);
+  assert.strictEqual(s.raMj, 38.06);
+  assert.strictEqual(s.daylightHours, 12.31);
+  assert.strictEqual(s.rsMj, 22.65);
+  assert.strictEqual(s.rsoMj, 28.54);
+  assert.strictEqual(Number(s.rsRatio.toFixed(2)), 0.79);
+  assert.strictEqual(s.rnsMj, 17.44);
+  assert.strictEqual(s.sigmaTmax4, 44.1);
+  assert.strictEqual(s.sigmaTmin4, 39.06);
+  assert.strictEqual(s.rnlMj, 3.11);
+  assert.strictEqual(s.rnMj, 14.33);
+  assert.strictEqual(s.gMj, 0.14);
+  assert.strictEqual(s.radTermMm, 3.97);
+  assert.strictEqual(s.aeroTermMm, 1.75);
+  assert.strictEqual(r.etoMm, 5.72);
+  assert.strictEqual(Number(r.etoMm.toFixed(1)), 5.7);
+  assert.strictEqual(r.etoIn, 0.225);
+  // Dew point in °F corresponding to ea = 2.85 kPa reproduces Example 17 identically
+  const ratio = Math.log(2.85 / 0.6108);
+  const dewC = 237.3 * ratio / (17.27 - ratio);
+  const byDew = F.etoOutdoor({ ...BANGKOK_EX17, eaKpa: undefined, dewPointF: cToF(dewC) });
+  assert.strictEqual(byDew.ok, true);
+  assert.strictEqual(byDew.sources.humidity, 'dewPoint');
+  assert.strictEqual(byDew.steps.eaKpa, 2.85);
+  assert.strictEqual(byDew.etoMm, 5.72);
+  // Daily time step (G = 0 when prevMonthMeanF is omitted)
+  const daily = F.etoOutdoor({ ...BANGKOK_EX17, prevMonthMeanF: undefined });
+  assert.strictEqual(daily.steps.gMj, 0);
+  assert.strictEqual(daily.etoMm, 5.76);
+});
+
+t('FAO-56 Example 20 (Near Lyon, July): missing-data Penman-Monteith matches every step (4.56 / 4.6 mm) and chooser falls back to Hargreaves (5.03 / 5.0 mm)', () => {
+  const pm = F.etoPenmanMonteith(LYON_EX20, { estimateMissing: true });
+  assert.strictEqual(pm.ok, true);
+  assert.strictEqual(pm.method, 'penman-monteith-estimated');
+  assert.deepStrictEqual(pm.missing, ['humidity', 'wind', 'light']);
+  assert.deepStrictEqual(pm.estimated, ['humidity', 'wind', 'light']);
+  const s = pm.steps;
+  assert.strictEqual(s.J, 196);
+  assert.strictEqual(s.elevM, 200);
+  assert.strictEqual(s.tmeanC, 20.7);
+  assert.strictEqual(Number(s.delta.toFixed(3)), 0.15);
+  assert.strictEqual(s.gamma, 0.0658);
+  assert.strictEqual(s.radWeight, 0.576);
+  assert.strictEqual(s.aeroWeight, 0.252);
+  assert.strictEqual(Number(s.eTmaxKpa.toFixed(2)), 3.48);
+  assert.strictEqual(Number(s.eTminKpa.toFixed(2)), 1.68);
+  assert.strictEqual(Number(s.esKpa.toFixed(2)), 2.58);
+  assert.strictEqual(Number(s.eaKpa.toFixed(2)), 1.68);
+  assert.strictEqual(Number(s.vpdKpa.toFixed(2)), 0.9);
+  assert.strictEqual(s.u2Ms, 2);
+  assert.strictEqual(s.raMj, 40.55);
+  assert.strictEqual(s.rsMj, 22.29);
+  assert.strictEqual(s.rsoMj, 30.58);
+  assert.strictEqual(Number(s.rsRatio.toFixed(2)), 0.73);
+  assert.strictEqual(s.rnsMj, 17.16);
+  assert.strictEqual(s.sigmaTmax4, 39.59);
+  assert.strictEqual(s.sigmaTmin4, 33.71);
+  assert.strictEqual(s.rnlMj, 3.68);
+  assert.strictEqual(s.rnMj, 13.48);
+  assert.strictEqual(s.gMj, 0);
+  assert.strictEqual(s.radTermMm, 3.17);
+  assert.strictEqual(s.aeroTermMm, 1.39);
+  assert.strictEqual(pm.etoMm, 4.56);
+  assert.strictEqual(Number(pm.etoMm.toFixed(1)), 4.6);
+  assert.strictEqual(pm.etoIn, 0.18);
+  // Coastal kRs = 0.19 increases Rs and caps at Rso when temperature spread is extreme (FAO-56 eq. 50)
+  const coastal = F.etoPenmanMonteith({ ...LYON_EX20, coastal: true }, { estimateMissing: true });
+  assert.ok(coastal.steps.rsMj > pm.steps.rsMj);
+  const wideSwing = F.etoPenmanMonteith({ ...LYON_EX20, tmaxF: cToF(40), tminF: cToF(10), coastal: true }, { estimateMissing: true });
+  assert.strictEqual(wideSwing.steps.rsMj, wideSwing.steps.rsoMj);
+  // Chooser without full readings falls back to Hargreaves (Example 20 notes Hargreaves predicts 5.0 mm/day)
+  const chosen = F.etoOutdoor(LYON_EX20);
+  assert.strictEqual(chosen.ok, true);
+  assert.strictEqual(chosen.method, 'hargreaves');
+  assert.deepStrictEqual(chosen.missing, ['humidity', 'wind', 'light']);
+  assert.strictEqual(chosen.etoMm, 5.03);
+  assert.strictEqual(Number(chosen.etoMm.toFixed(1)), 5);
+  assert.strictEqual(chosen.etoIn, 0.198);
+});
+
+t('etoOutdoor names each missing reading when falling back to Hargreaves, and stops when date, latitude or temperature is missing', () => {
+  const drop = (...keys) => {
+    const copy = { ...UCCLE_EX18 };
+    for (const k of keys) {
+      delete copy[k];
+    }
+    return copy;
+  };
+  const noWind = F.etoOutdoor(drop('windMph'));
+  assert.deepStrictEqual([noWind.ok, noWind.method, noWind.missing], [true, 'hargreaves', ['wind']]);
+  const noHeight = F.etoOutdoor(drop('windHeightFt'));
+  assert.deepStrictEqual([noHeight.ok, noHeight.method, noHeight.missing], [true, 'hargreaves', ['windHeight']]);
+  const noRhMin = F.etoOutdoor(drop('rhMin'));
+  assert.deepStrictEqual([noRhMin.ok, noRhMin.method, noRhMin.missing], [true, 'hargreaves', ['rhMin']]);
+  const noRhMax = F.etoOutdoor(drop('rhMax'));
+  assert.deepStrictEqual([noRhMax.ok, noRhMax.method, noRhMax.missing], [true, 'hargreaves', ['rhMax']]);
+  const noHum = F.etoOutdoor(drop('rhMax', 'rhMin'));
+  assert.deepStrictEqual([noHum.ok, noHum.method, noHum.missing], [true, 'hargreaves', ['humidity']]);
+  const noLight = F.etoOutdoor(drop('sunHours'));
+  assert.deepStrictEqual([noLight.ok, noLight.method, noLight.missing], [true, 'hargreaves', ['light']]);
+  const noElev = F.etoOutdoor(drop('elevationFt'));
+  assert.deepStrictEqual([noElev.ok, noElev.method, noElev.missing], [true, 'hargreaves', ['elevation']]);
+  // Strict etoPenmanMonteith refuses missing readings when estimateMissing is not set
+  const strictMissing = F.etoPenmanMonteith(drop('windMph'));
+  assert.deepStrictEqual([strictMissing.ok, strictMissing.status, strictMissing.missing], [false, 'missing', ['wind']]);
+  // Missing readings required even by Hargreaves stop cleanly
+  for (const key of ['date', 'lat', 'tmaxF', 'tminF']) {
+    const r = F.etoOutdoor(drop(key));
+    assert.strictEqual(r.ok, false, key);
+    assert.strictEqual(r.status, 'missing', key);
+    assert.strictEqual(r.method, null, key);
+    assert.strictEqual(r.etoMm, null, key);
+    assert.ok(r.missing.includes(key), `${key}: ${JSON.stringify(r.missing)}`);
+  }
+  // Leap-year date is valid (J = 60 on Feb 29, 2028)
+  const leap = F.etoOutdoor({ ...UCCLE_EX18, date: '2028-02-29', sunHours: 5 });
+  assert.strictEqual(leap.ok, true);
+  assert.strictEqual(leap.steps.J, 60);
+});
+
+t('etoOutdoor refuses readings that cannot be true instead of clamping or falling back to Hargreaves', () => {
+  const badCases = [
+    ['high below low', { ...UCCLE_EX18, tmaxF: 50, tminF: 60 }],
+    ['temperature impossibly hot', { ...UCCLE_EX18, tmaxF: 180 }],
+    ['temperature impossibly cold', { ...UCCLE_EX18, tminF: -150 }],
+    ['RH over 100%', { ...UCCLE_EX18, rhMax: 105 }],
+    ['RH zero', { ...UCCLE_EX18, rhMin: 0 }],
+    ['RH negative', { ...UCCLE_EX18, rhMin: -5 }],
+    ['RH max below min', { ...UCCLE_EX18, rhMax: 50, rhMin: 70 }],
+    ['bad partial RH does not fall back to Hargreaves', { ...UCCLE_EX18, rhMax: 120, rhMin: undefined }],
+    ['invalid reading beside missing wind does not fall back to Hargreaves', { ...UCCLE_EX18, windMph: undefined, rhMax: 120 }],
+    ['invalid dew point beside missing light does not fall back to Hargreaves', { ...LYON_EX20, dewPointF: 90 }],
+    ['dew point above daily high', { ...UCCLE_EX18, rhMax: undefined, rhMin: undefined, dewPointF: 75 }],
+    ['dew point gives ea above es', { ...UCCLE_EX18, rhMax: undefined, rhMin: undefined, tmaxF: 70, tminF: 50, dewPointF: 65 }],
+    ['actual vapour pressure above es', { ...UCCLE_EX18, rhMax: undefined, rhMin: undefined, eaKpa: 3 }],
+    ['actual vapour pressure zero', { ...UCCLE_EX18, rhMax: undefined, rhMin: undefined, eaKpa: 0 }],
+    ['negative wind speed', { ...UCCLE_EX18, windMph: -2 }],
+    ['impossible wind speed', { ...UCCLE_EX18, windMph: 300 }],
+    ['zero wind height', { ...UCCLE_EX18, windHeightFt: 0 }],
+    ['wind height inside reference grass canopy', { ...UCCLE_EX18, windHeightFt: 0.5 }],
+    ['negative sunshine hours', { ...UCCLE_EX18, sunHours: -0.5 }],
+    ['sunshine hours above daylight hours', { ...UCCLE_EX18, sunHours: 17 }],
+    ['negative solar irradiance', { ...UCCLE_EX18, sunHours: undefined, solarWm2: -5 }],
+    ['solar irradiance above extraterrestrial Ra', { ...UCCLE_EX18, sunHours: undefined, solarWm2: 500 }],
+    ['solar MJ above extraterrestrial Ra', { ...UCCLE_EX18, sunHours: undefined, solarMj: 45 }],
+    ['daily light integral above extraterrestrial Ra', { ...UCCLE_EX18, sunHours: undefined, lightMol: 90 }],
+    ['bad extra radiation field beside valid solarWm2', { ...UCCLE_EX18, solarWm2: 200, sunHours: 20 }],
+    ['latitude above polar circle', { ...UCCLE_EX18, lat: 70 }],
+    ['latitude beyond 90', { ...UCCLE_EX18, lat: -95 }],
+    ['elevation below Earth land minimum', { ...UCCLE_EX18, elevationFt: -2000 }],
+    ['elevation impossibly high', { ...UCCLE_EX18, elevationFt: 25000 }],
+    ['non-leap Feb 29 date', { ...UCCLE_EX18, date: '2027-02-29' }],
+    ['malformed date', { ...UCCLE_EX18, date: 'July 6' }],
+    ['NaN wind speed', { ...UCCLE_EX18, windMph: NaN }],
+    ['string temperature', { ...UCCLE_EX18, tmaxF: '80' }],
+    ['null input', null],
+  ];
+  for (const [label, bad] of badCases) {
+    const r = F.etoOutdoor(bad);
+    assert.strictEqual(r.ok, false, label);
+    assert.strictEqual(r.status, 'invalid', label);
+    assert.strictEqual(r.method, null, label);
+    assert.strictEqual(r.etoMm, null, label);
+    assert.ok(Array.isArray(r.invalid) && r.invalid.length > 0, label);
+  }
+  // Valid physical zeros: calm wind (0 mph) and overcast (0 sun hours) are accepted, not refused
+  const calmOvercast = F.etoOutdoor({ ...UCCLE_EX18, windMph: 0, sunHours: 0 });
+  assert.strictEqual(calmOvercast.ok, true);
+  assert.strictEqual(calmOvercast.method, 'penman-monteith');
+  assert.strictEqual(calmOvercast.steps.u2Ms, 0);
+  assert.ok(calmOvercast.etoMm > 0 && calmOvercast.etoMm < 3, String(calmOvercast.etoMm));
+});
+
+t('etoOutdoor and etoPenmanMonteith refuse houses and tunnels as not for a covered bed, and run on open-ground field beds', () => {
+  const houseBed = plan.beds.find(b => eng.envOf(b) === 'heated');
+  const tunnelBed = plan.beds.find(b => eng.envOf(b) === 'tunnel');
+  const fieldBed = plan.beds.find(b => eng.envOf(b) === 'field');
+  assert.ok(houseBed && tunnelBed && fieldBed);
+  const coveredCalls = [
+    F.etoOutdoor({ ...UCCLE_EX18, covered: true }),
+    F.etoOutdoor({ ...UCCLE_EX18, cover: F.COVER }),
+    F.etoOutdoor({ ...UCCLE_EX18, env: 'heated' }),
+    F.etoOutdoor({ ...UCCLE_EX18, env: 'tunnel' }),
+    F.etoOutdoor(UCCLE_EX18, { garden: { type: 'greenhouse' } }),
+    F.etoOutdoor(UCCLE_EX18, { garden: { type: 'tunnel' } }),
+    F.etoOutdoor(UCCLE_EX18, { eng, gardenId: A }),
+    F.etoOutdoor(UCCLE_EX18, { eng, gardenId: 'g-tunnel' }),
+    F.etoOutdoor(UCCLE_EX18, { eng, bedId: houseBed.id }),
+    F.etoOutdoor(UCCLE_EX18, { eng, bed: tunnelBed }),
+    F.etoOutdoor(LYON_EX20, { eng, gardenId: A }),
+    F.etoOutdoor({ ...LYON_EX20, env: 'tunnel' }),
+    F.etoPenmanMonteith(UCCLE_EX18, { eng, gardenId: A }),
+    F.etoPenmanMonteith(LYON_EX20, { covered: true, estimateMissing: true }),
+  ];
+  for (const r of coveredCalls) {
+    assert.strictEqual(r.ok, false, JSON.stringify(r));
+    assert.strictEqual(r.status, 'covered', JSON.stringify(r));
+    assert.strictEqual(r.method, null, JSON.stringify(r));
+    assert.strictEqual(r.etoMm, null, JSON.stringify(r));
+    assert.strictEqual(r.etoIn, null, JSON.stringify(r));
+    assert.strictEqual(r.reason, 'not for a covered bed', JSON.stringify(r));
+  }
+  const openByBed = F.etoOutdoor(UCCLE_EX18, { eng, bedId: fieldBed.id });
+  const openByGarden = F.etoOutdoor(UCCLE_EX18, { eng, gardenId: fieldBed.gardenId });
+  const openByEnv = F.etoOutdoor(UCCLE_EX18, { env: 'field' });
+  assert.deepStrictEqual([openByBed.ok, openByBed.method, openByBed.etoMm], [true, 'penman-monteith', 3.88]);
+  assert.deepStrictEqual([openByGarden.ok, openByGarden.method, openByGarden.etoMm], [true, 'penman-monteith', 3.88]);
+  assert.deepStrictEqual([openByEnv.ok, openByEnv.method, openByEnv.etoMm], [true, 'penman-monteith', 3.88]);
+});
+
 finished = true;
