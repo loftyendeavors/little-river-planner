@@ -67,7 +67,7 @@ faults = {
         ("a pair is two feeds in the season's figures", "waterview.js", "tank:D.feedOf(g.chosen.tankId)", "tank:g.chosen.tankId", "A pair filled twice"),
         ("an acid refill counts as a tank mix", "waterview.js", "filter(g=>D.feedOf(g.chosen.tankId) && ", "filter(g=>", "A pair filled twice"),
         ("a box left by a press is saved in the middle of it", "dosatronview.js", "const afterPress = act => (pressing ? ", "const afterPress = act => (false ? ", "A name typed and a garden pressed at once"),
-        ("a garden on another Dosatron is moved without asking", "dosatronview.js", "if (on.every(x => !x)) return feed(", "if (on[0] !== d.id) return feed(", "Pressing a garden another Dosatron feeds"),
+        ("a garden on another Dosatron is moved without asking", "dosatronview.js", "if (on.every(x => !x || x === d.id)) return feed(", "if (true) return feed(", "Pressing a garden another Dosatron feeds"),
         ("the focus is lost each time the card is drawn", "waterview.js", "      held();\n", "", "At 1:100 the pounds halve"),
         ("an empty pair is not asked which", "dosatronview.js", "(pair ? ask(r, 'which') : emptied(r, r.slots))", "emptied(r, r.slots)", "Empty on a pair asks which"),
         ("Undo leaves the mark standing", "dosatronview.js", "return App.saveWaterFeed(after, label, undo);", "return App.saveWaterFeed(after, label, after);", "Undo in the row"),
