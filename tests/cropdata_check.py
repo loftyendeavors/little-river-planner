@@ -369,9 +369,11 @@ def main():
         shown = page.evaluate("id => ['field', 'heated'].map(env => +[...document.querySelectorAll('#cdSheet input')].find(x => x.dataset.key && x.dataset.key.endsWith(`|${id}|${env}|yield`)).value)", cherry)
         check('a crop picked to the season’s end, turned to a yield a week, gives what it gave; each place’s box and the sheet’s line before the press say its own week',
               total > 0 and abs(page.evaluate(units, cherry) / total - 1) < 1e-6 and 0 < shown[1] < shown[0] < stood[0] and all(str(x) in about for x in shown), [total, page.evaluate(units, cherry), shown, about, said()])
+        page.evaluate("() => { LRFApp.state.undo.length = 0; }")   # as on another day
         page.select_option(f'[data-key="picked|{cherry}"]', 'spread')
         page.wait_for_timeout(120)
-        check('and turned back it reads as it did before', page.evaluate("id => [LRFApp.state.engine.harvestFor(id).cells.field.value, JSON.stringify(LRFApp.state.plan.assumptions || null)]", cherry) == stood, said())
+        check('and turned back on another day it reads as it did before', page.evaluate("id => [LRFApp.state.engine.harvestFor(id).cells.field.value, JSON.stringify(LRFApp.state.plan.assumptions || null)]", cherry) == stood, said())
+        page.evaluate("() => { LRFApp.state.undo.length = 0; }")
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
 
         # ── every figure saves, answers once, and is taken back whole ──

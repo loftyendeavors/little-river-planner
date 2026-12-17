@@ -73,8 +73,8 @@ const planted = [...new Set(core.plantings.map(p => p.cropId))].filter(id => eng
 const toSeasonEnd = planted.filter(id => eng0.harvestFor(id).season);
 check('the farm has crops picked to the season’s end, and crops picked for set days', toSeasonEnd.length >= 4 && planted.length > toSeasonEnd.length + 10, [toSeasonEnd.length, planted.length]);
 
-/** Every planted crop of a plan turned to a way of picking and back, each from the plan as it stood. */
-function sweep(plan, first, back) {
+/** Every planted crop of a plan turned to a way of picking and back, each from the plan as it stood. `later`: back on another day, with nothing left to undo. */
+function sweep(plan, first, back, later) {
   const moved = [];
   const left = [];
   for (const id of planted) {
@@ -84,6 +84,7 @@ function sweep(plan, first, back) {
     const stood = list(f.state.plan);
     f.press(id, first);
     moved.push(...apart(was, season(f.state.engine, id)));
+    if (later) f.state.undo.length = 0;
     f.press(id, back);
     moved.push(...apart(was, season(f.state.engine, id)));
     if (list(f.state.plan) !== stood) left.push([id, stood.length, list(f.state.plan).length]);
@@ -94,6 +95,8 @@ const bare = { ...core, assumptions: undefined };
 const there = sweep(bare, 'weekly', 'spread');
 check('On demand to Gradually: every crop gives in each place what it gave, where no yield was typed', !there.moved.length, there.moved);
 check('and turned back, the list is as it was: the defaults stand again', !there.left.length, there.left);
+const another = [sweep(bare, 'weekly', 'spread', true), sweep(bare, 'spread', 'weekly', true)];
+check('turned back on another day, the same', another.every(x => !x.moved.length && !x.left.length), another);
 const other = sweep(bare, 'spread', 'weekly');
 check('Gradually to On demand: the same', !other.moved.length, other.moved);
 check('and turned back, the list is as it was', !other.left.length, other.left);
