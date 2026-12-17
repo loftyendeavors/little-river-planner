@@ -189,6 +189,111 @@ with sync_playwright() as pw:
     check("the date beside the title and the week's dates both open “Go to a day”: a dot marks a day with tasks, and a pick shows that day, or its week when a whole week is on screen",
           cal["head"] == "Go to a day" and cal["sel"] == [cal["today"]] and "Today" in cal["quick"] and dots > 0 and went["where"]["day"] is None and went["where"]["week"] == js(f"return LRFTrays.monday('{far}')") and went["pop"], {"cal": cal, "dots": dots, "went": went})
 
+    # #610: a Delay calendar stays open on the right job when something else changes, and closes when its job moves or goes
+    pop_check = js("""const f = V.figures(), open = f.list.filter(l => l.state === 'open' && !l.set);
+      const t = open.find(l => l.kind === 'plugs' && l.week >= '2027-04-05');
+      return t ? { key: t.key, date: t.date, week: t.week, name: t.name } : null;""")
+    if pop_check:
+        js(f"V.show({json.dumps(pop_check['date'])})"); wait()
+        row(pop_check["key"]).locator(".tk-main").hover()
+        row(pop_check["key"]).locator(".tk-put").click(); wait(350)
+        pop_before = js("const p = document.getElementById('tkPop'); return { shown: !p.hidden, mode: V.where().pop, sub: (p.querySelector('.tk-pophead small') || {}).textContent || '' };")
+        # Unrelated change: rename the farm
+        pop_other = js("""const orig = (S.plan.settings && S.plan.settings.farm) || '';
+          A.setFarmInfo({ farm: orig + ' check', year: A.planYear() });
+          const p = document.getElementById('tkPop');
+          return { shown: !p.hidden, mode: V.where().pop, sub: (p.querySelector('.tk-pophead small') || {}).textContent || '' };""")
+        wait(200)
+        # Now move/record the job itself so its row leaves today's view
+        pop_gone = js(f"""const t = V.tasks().find(x => x.key === {json.dumps(pop_check["key"])});
+          const to = E.d2s(E.addDays(E.s2d(t.due), 3));
+          let res = A.delayWork(t.items(), to, {{ quiet: true }});
+          if (!res || res.refused) A.recordWork(t.items(), {{ date: A.today(), follow: false }});
+          const p = document.getElementById('tkPop');
+          return {{ shown: !p.hidden, mode: V.where().pop, pending: document.querySelectorAll('.tk-row.pending').length }};""")
+        wait(200)
+        js("A.undo(); A.undo()"); wait(250)
+        check("a Delay calendar stays open on the right job when something else changes, and closes when its job moves or goes",
+              pop_before["shown"] and pop_before["mode"] == "delay"
+              and pop_other["shown"] and pop_other["mode"] == "delay" and pop_other["sub"] == pop_before["sub"]
+              and not pop_gone["shown"] and pop_gone["mode"] is None and pop_gone["pending"] == 0,
+              {"before": pop_before, "other": pop_other, "gone": pop_gone})
+    else:
+        check("a task exists to test Delay calendar refresh", False)
+
+    # #610 (with page.clock.install): Done calendar closes when its late job goes, and Go to a day puts no dot on today for hidden earlier jobs
+    clk_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    clk_page = clk_ctx.new_page()
+    clk_page.on("pageerror", lambda e: errors.append("clk: " + str(e)))
+    clk_page.clock.install(time="2027-04-13T12:00:00Z")
+    clk_page.goto(url)
+    clk_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    clk_page.wait_for_timeout(500)
+    clk_page.click('[data-view-btn="sow"]')
+    clk_page.wait_for_timeout(400)
+    done_cal = clk_page.evaluate("""async () => {
+      const A = LRFApp, V = LRFSowView;
+      const lateJump = document.querySelector('[data-hook="tasks-late-jump"]');
+      if (lateJump) lateJump.click();
+      await new Promise(r => setTimeout(r, 250));
+      const row = document.querySelector('[data-hook="tasks-late-rows"] .tk-row[data-state="open"]');
+      if (!row) return { found: false };
+      const key = row.dataset.line;
+      row.querySelector('.tk-tick').click();
+      await new Promise(r => setTimeout(r, 250));
+      const pop = document.getElementById('tkPop');
+      const open1 = !pop.hidden && V.where().pop === 'done';
+      const sub1 = (pop.querySelector('.tk-pophead small') || {}).textContent || '';
+      const origFarm = (A.state.plan.settings && A.state.plan.settings.farm) || '';
+      A.setFarmInfo({ farm: origFarm + ' x', year: A.planYear() });
+      const openOther = !pop.hidden && V.where().pop === 'done' && ((pop.querySelector('.tk-pophead small') || {}).textContent || '') === sub1;
+      const t = V.tasks().find(x => x.key === key);
+      A.recordWork(t.items(), { date: A.today(), follow: false });
+      const closed = pop.hidden && V.where().pop === null && !document.querySelector('.tk-row.pending');
+      A.undo(); A.undo();
+      return { found: true, open1, openOther, closed };
+    }""")
+    check("a Done calendar on a late job stays open on unrelated changes and closes when its job is recorded",
+          done_cal["found"] and done_cal["open1"] and done_cal["openOther"] and done_cal["closed"], done_cal)
+    clk_ctx.close()
+
+    early_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    early_page = early_ctx.new_page()
+    early_page.on("pageerror", lambda e: errors.append("early: " + str(e)))
+    early_page.clock.install(time="2027-01-05T12:00:00Z")
+    early_page.goto(url)
+    early_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    early_page.wait_for_timeout(500)
+    early_page.click('[data-view-btn="sow"]')
+    early_page.wait_for_timeout(400)
+    early_cal = early_page.evaluate("""async () => {
+      const A = LRFApp, E = LRFEngine, V = LRFSowView, eng = A.state.engine;
+      const now = A.today();
+      // Confirm no regular 2027 open task is due <= now; stage an earlier 2026 planting carried onto 2027 Tasks
+      const regular = V.tasks().filter(x => (x.state === 'open' || x.state === 'part') && !x.before && x.due <= now);
+      const bed = A.state.plan.beds.find(b => b.active !== false && eng.isSoilBed(b) && (eng.gardenOf(b) || {}).active !== false);
+      const crop = eng.crops().find(c => !c.micro && c.method === 'DS' && eng.harvestFor(c.id));
+      if (!bed || !crop || regular.length) return { ready: false, regular: regular.length };
+      A.commit('Stage earlier planting for Go to a day check', [{ before: null, after: { id: 'sv610-early', cropId: crop.id, bedId: bed.id, date: '2026-12-20', ft: 10 } }], { unchecked: true });
+      await new Promise(r => setTimeout(r, 200));
+      const hasEarlierTask = V.tasks().some(x => (x.state === 'open' || x.state === 'part') && x.before && x.due < now);
+      const stripLateDot = !!document.querySelector('[data-hook="tasks-day-late"]');
+      const rowsShown = document.querySelectorAll('.view-sow .tk-list .tk-row').length;
+      document.getElementById('tkDate').click();
+      await new Promise(r => setTimeout(r, 200));
+      const cell = document.querySelector(`#tkPop .tk-cell[data-pick="${now}"]`);
+      const goHasDot = !!(cell && cell.classList.contains('has'));
+      cell.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      const hint = (document.getElementById('tkHint') || {}).textContent || '';
+      document.getElementById('tkScrim').click();
+      A.undo();
+      return { ready: true, hasEarlierTask, stripLateDot, rowsShown, goHasDot, hint };
+    }""")
+    check("Go to a day puts no dot on today and counts 0 to do for earlier jobs the list itself leaves out",
+          early_cal["ready"] and early_cal["hasEarlierTask"] and not early_cal["stripLateDot"] and early_cal["rowsShown"] == 0 and not early_cal["goHasDot"] and "0 to do" in early_cal["hint"],
+          early_cal)
+    early_ctx.close()
+
     # undo walks all of it back; a reload keeps what was recorded
     count = js("return S.undo.length") - pick["undo"]
     kept = js("return S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length")

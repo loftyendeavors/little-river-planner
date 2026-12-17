@@ -192,6 +192,77 @@ with sync_playwright() as pw:
               and len(out_check["b3"]) == 1 and out_check["b3"][0] == {"what": out_check["tomTitle"], "amount": f"{out_check['letName']} goes in Nov 26, before the 7 turnover days are over"}
               and len(out_check["b4"]) == 1 and out_check["b4"][0]["what"] == f"Clear {out_check['onceName']}",
               out_check)
+        # #610: a sowing recorded done is not printed again, and a garden switched off puts nothing on the crew sheet
+        clk_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 900}, service_workers="block")
+        clk_page = clk_ctx.new_page()
+        clk_page.set_default_timeout(20000)
+        clk_page.clock.install(time="2027-04-13T12:00:00Z")
+        clk_page.goto(url)
+        clk_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        done_check = clk_page.evaluate("""() => {
+          const A = LRFApp, E = LRFEngine, V = LRFSowView, CS = LRFCrewSheet, now = A.today(), key0 = A.contentKey();
+          const directByDate = new Map();
+          for (const l of V.figures().list) {
+            if (l.kind !== 'direct' || l.skipped || l.state !== 'open' || l.date > now) continue;
+            if (!directByDate.has(l.date)) directByDate.set(l.date, []);
+            directByDate.get(l.date).push(l);
+          }
+          const pickDay = [...directByDate.entries()].find(([, ls]) => ls.length >= 2) || [...directByDate.entries()][0];
+          if (!pickDay) return { found: false };
+          const [iso, lines] = pickDay, d = E.s2d(iso), target = lines[0];
+          const sowCount = () => CS.fieldWork(d).beds.reduce((n, b) => n + b.jobs.filter(j => j.what.startsWith('Sow ')).length, 0);
+          const before = sowCount();
+          const rec = A.recordWork(target.open.map(m => ({ id: m.p.id, kind: m.s.kind })), { date: iso, follow: false });
+          const after = sowCount();
+          A.undo();
+          const back = sowCount();
+          // Also check bench sheet omits a recorded nursery sowing
+          const benchLine = V.figures().list.find(l => l.kind !== 'direct' && !l.skipped && l.state === 'open' && l.date <= now && V.seen(l));
+          let benchBefore = 0, benchAfter = 0, benchBack = 0;
+          if (benchLine) {
+            const bd = E.s2d(benchLine.date);
+            const countBench = () => CS.benchSheet(bd).querySelectorAll('.crew-week')[0].querySelectorAll('tbody tr').length;
+            benchBefore = countBench();
+            A.recordWork(benchLine.open.map(m => ({ id: m.p.id, kind: m.s.kind })), { date: benchLine.date, follow: false });
+            benchAfter = countBench();
+            A.undo();
+            benchBack = countBench();
+          }
+          return { found: true, iso, rec: !!rec, members: target.members.length, before, after, back, benchBefore, benchAfter, benchBack, clean: A.contentKey() === key0 };
+        }""")
+        clk_ctx.close()
+        check("a direct sowing recorded done is left off the crew map sheet, and a recorded bench sowing off the bench sheet",
+              done_check["found"] and done_check["rec"] and done_check["after"] == done_check["before"] - done_check["members"] and done_check["back"] == done_check["before"]
+              and done_check["benchBefore"] > 0 and done_check["benchAfter"] == done_check["benchBefore"] - 1 and done_check["benchBack"] == done_check["benchBefore"] and done_check["clean"],
+              done_check)
+
+        garden_check = page.evaluate("""() => {
+          const A = LRFApp, E = LRFEngine, CS = LRFCrewSheet, y = A.planYear(), key0 = A.contentKey();
+          const g = A.state.plan.gardens.find(x => x.active !== false && A.state.plan.beds.some(b => b.gardenId === x.id && b.active !== false && A.state.plan.plantings.some(p => p.bedId === b.id)));
+          if (!g) return { found: false };
+          const gBeds = new Set(A.state.plan.beds.filter(b => b.gardenId === g.id).map(b => b.id));
+          const scan = () => {
+            let jobs = 0, also = 0, picking = 0;
+            for (let dt = new Date(y, 0, 1); dt.getFullYear() === y; dt = E.addDays(dt, 1)) {
+              const w = CS.fieldWork(dt);
+              for (const b of w.beds) if (gBeds.has(b.bed.id)) jobs += b.jobs.length;
+              for (const a of w.also) if (gBeds.has(a.bed.id)) also += 1;
+              if (w.picking.some(x => x.garden === g.name)) picking += 1;
+            }
+            return { jobs, also, picking };
+          };
+          const before = scan();
+          A.commit('Switch garden off for check', [{ kind: 'garden', before: g, after: { ...g, active: false } }], { unchecked: true });
+          const off = scan();
+          A.undo();
+          const back = scan();
+          return { found: true, garden: g.name, before, off, back, clean: A.contentKey() === key0 };
+        }""")
+        check("with a garden switched off, the crew sheet has no row of it; switched back on, its rows return",
+              garden_check["found"] and garden_check["before"]["jobs"] > 0
+              and garden_check["off"] == {"jobs": 0, "also": 0, "picking": 0}
+              and garden_check["back"] == garden_check["before"] and garden_check["clean"],
+              garden_check)
     except Exception as error:
         failed.append(f"stopped: {error}")
         print(error, file=sys.stderr)
