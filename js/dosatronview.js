@@ -33,12 +33,13 @@
    */
   const waiting = [];
   let pressing = null;
-  const pressOver = () => { clearTimeout(pressing); pressing = null; setTimeout(() => waiting.splice(0).forEach(act => act())); };
+  const pressOver = () => { clearTimeout(pressing); pressing = null; waiting.splice(0).forEach(act => act()); };
   const pressLasts = ms => { clearTimeout(pressing); pressing = setTimeout(pressOver, ms); };
   document.addEventListener('pointerdown', () => pressLasts(5000), true);
   document.addEventListener('pointerup', () => pressLasts(400), true);   // a press let go where it began nothing has no click
   document.addEventListener('pointercancel', pressOver, true);
-  document.addEventListener('click', pressOver, true);
+  document.addEventListener('click', () => { if (pressing) pressLasts(0); }, true);   // where a click is stopped on its way up
+  root.addEventListener('click', pressOver);   // after what the button itself does
   const afterPress = act => (pressing ? waiting.push(act) : act());
   /** The control in hand, found again once the page is drawn afresh: what gives it back, or nothing to give. */
   function focused(host) {
