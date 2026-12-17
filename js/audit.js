@@ -332,32 +332,56 @@
 
   /** The one step that carries out the choices: `choices` maps a row's key to take, follow or keep. */
   function build(plan, rows, choices) {
-    const pick = r => (choices && choices[r.key]) || r.choice, ops = [], by = new Map(plan.plantings.map(p => [p.id, p]));
-    const next = clone(plan.assumptions) || blank(), after = new Map();
-    const lines = new Set(), stays = new Set();
-    let released = 0, kept = 0, thaw = 0, waiting = 0;
+    const pick = r => (choices && choices[r.key]) || r.choice;
+    const ops = [];
+    const by = new Map(plan.plantings.map(p => [p.id, p]));
+    const next = clone(plan.assumptions) || blank();
+    const after = new Map();
+    const lines = new Set();
+    const keptIds = new Set();
+    const followIds = new Set();
+    let released = 0;
+    let thaw = 0;
+    let waiting = 0;
     for (const r of rows) {
-      const choice = pick(r) === 'take' && !r.take ? 'keep' : pick(r), later = !['days', 'weeks', 'wait'].includes(r.kind);
-      if (choice === 'keep') { if (later) r.ids.forEach(id => stays.add(id)); else kept += r.ids.length; continue; }
-      if (r.kind === 'wait') { waiting += r.ids.length; continue; }
-      if (choice === 'take' && later) { put(next, r.take); lines.add([r.take.what, r.take.level, r.take.id, r.take.env].join('|')); }
-      else if (choice === 'take') { entry(next, r.take.level, r.take.id, r.take.env, r.take.typed); lines.add([r.take.level, r.take.id, r.take.env].join('|')); }
+      const choice = pick(r) === 'take' && !r.take ? 'keep' : pick(r);
+      const later = !['days', 'weeks', 'wait'].includes(r.kind);
+      if (choice === 'keep') {
+        for (const id of r.ids) keptIds.add(id);
+        continue;
+      }
+      if (r.kind === 'wait') {
+        waiting += r.ids.length;
+        for (const id of r.ids) followIds.add(id);
+        continue;
+      }
+      if (choice === 'take' && later) {
+        put(next, r.take);
+        lines.add([r.take.what, r.take.level, r.take.id, r.take.env].join('|'));
+      } else if (choice === 'take') {
+        entry(next, r.take.level, r.take.id, r.take.env, r.take.typed);
+        lines.add([r.take.level, r.take.id, r.take.env].join('|'));
+      }
       for (const id of r.ids) {
         const p = after.get(id) || by.get(id);
         if (!p) continue;
         after.set(id, r.kind === 'weeks' ? thawed(p) : r.kind === 'days' ? freed(p) : r.kind === 'copy' ? uncopied(p, r.same ? r.fields[id] : [r.field]) : STRIP[r.kind](p));
+        followIds.add(id);
       }
-      if (r.kind === 'weeks') thaw += r.ids.length; else if (r.kind === 'days') released += r.ids.length;
+      if (r.kind === 'weeks') thaw += r.ids.length;
+      else if (r.kind === 'days') released += r.ids.length;
     }
-    // a planting counts once however many of its figures are let go; one that keeps any figure is among the kept
-    for (const id of after.keys()) stays.delete(id);
-    kept += stays.size;
+    // Each planting shown counts once: one that keeps any figure is among the kept,
+    // and one that lets all of its figures go is among those that follow.
+    for (const id of keptIds) followIds.delete(id);
+    const kept = keptIds.size;
     const taken = lines.size;   // lines of the list that take a number: two rows of one crop can share a line
     if (taken) ops.push({ kind: 'assume', before: plan.assumptions || null, after: next });
     for (const [id, to] of after) ops.push({ before: by.get(id), after: to });
-    const list = waitingOf(plan), let_go = new Set(rows.filter(r => r.kind === 'wait' && pick(r) !== 'keep').flatMap(r => r.ids));
+    const list = waitingOf(plan);
+    const let_go = new Set(rows.filter(r => r.kind === 'wait' && (pick(r) === 'take' && !r.take ? 'keep' : pick(r)) !== 'keep').flatMap(r => r.ids));
     if (let_go.size) ops.push({ kind: 'own', key: 'waiting', before: list, after: list.map(w => let_go.has(w.id) ? freed(w) : w) });
-    return { ops, taken, released, kept, thaw, waiting, plantings: after.size + let_go.size };
+    return { ops, taken, released, kept, thaw, waiting, plantings: followIds.size };
   }
   /** The plan after a step. Only the kinds of change this module makes. */
   function apply(plan, ops) {

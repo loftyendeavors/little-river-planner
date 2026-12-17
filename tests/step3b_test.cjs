@@ -208,7 +208,10 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
   const KEPT = { yield: ['yield'], window: ['hw', 'harvestMode'], turn: ['turnover'] };
   check('what it lets go no longer carries the figure', later.filter(r => r.choice !== 'keep').every(r => r.ids.every(id => { const p = e2.planting(id); return r.kind === 'yield' ? !has(p, 'yield') : r.kind === 'window' ? !has(p, 'hw') && !p.harvestMode : r.kind === 'turn' ? !has(p, 'turnover') : true; })));
   check('what it keeps is untouched', still.every(r => r.ids.every(id => r.kind === 'copy' || (KEPT[r.kind] || []).every(k => JSON.stringify(e2.planting(id)[k]) === JSON.stringify(eng.planting(id)[k])))));   // a planting can be kept in one row and let go in another: a kept row answers for its own figure
-  check('a planting is counted once, however many of its figures are let go', step.plantings === gone.size && step.plantings <= open.length);
+  const stillIds = new Set(still.flatMap(r => r.ids));
+  const followIds = new Set([...gone].filter(id => !stillIds.has(id)));
+  const shownIds = new Set(later.flatMap(r => r.ids));
+  check('a planting is counted once, however many of its figures are let go', step.plantings === followIds.size && step.kept === stillIds.size && step.plantings + step.kept === shownIds.size && step.plantings <= open.length, { plantings: step.plantings, kept: step.kept, follow: followIds.size, still: stillIds.size, shown: shownIds.size });
   check('nothing else about a planting changes', core.plantings.every(p => { const q = e2.planting(p.id), strip = x => { const y = { ...x }; for (const k of ['yield', 'hw', 'harvestMode', 'turnover', 'growingDefaults']) delete y[k]; return JSON.stringify(y); }; return strip(p) === strip(q); }));
   const st2 = A.study(after, Lib), later2 = st2.rows.filter(r => ['yield', 'window', 'turn'].includes(r.kind));
   check('afterwards only the kept rows are left to review', later2.flatMap(r => r.ids).every(id => still.some(r => r.ids.includes(id))) && later2.every(r => r.choice === 'keep'));
@@ -280,6 +283,90 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
   const all = A.build(core, st.rows, null), vAll = A.preview(core, Lib, all.ops, eng);
   check('the whole suggested review (days and yields) still moves nothing', vAll.harvest === 0 && vAll.sowing === 0 && vAll.fresh.length === 0 && vAll.yields.length === 0 && near(vAll.worth[0], vAll.worth[1], 1e-9));
   FIG.whole = { plantings: all.plantings, taken: all.taken, kept: all.kept };
+
+  // ── #640: each planting shown is counted once: kept if any figure stays, following if all are let go ──
+  const uniqueAll = new Set(st.rows.flatMap(r => r.ids));
+  const expectedCounts = (rows, ch) => {
+    const kIds = new Set();
+    const gIds = new Set();
+    for (const r of rows) {
+      const c0 = (ch && ch[r.key]) || r.choice;
+      const c = c0 === 'take' && !r.take ? 'keep' : c0;
+      for (const id of r.ids) (c === 'keep' ? kIds : gIds).add(id);
+    }
+    const fIds = new Set([...gIds].filter(id => !kIds.has(id)));
+    return { kept: kIds.size, plantings: fIds.size, shown: new Set(rows.flatMap(r => r.ids)).size };
+  };
+  const keepAllCh = Object.fromEntries(st.rows.map(r => [r.key, 'keep']));
+  const followAllCh = Object.fromEntries(st.rows.map(r => [r.key, 'follow']));
+  const partDaysCh = Object.fromEntries(st.rows.map(r => [r.key, ['days', 'weeks', 'wait'].includes(r.kind) ? 'follow' : 'keep']));
+  const partLaterCh = Object.fromEntries(st.rows.map(r => [r.key, ['days', 'weeks', 'wait'].includes(r.kind) ? 'keep' : 'follow']));
+  const sKeep = A.build(core, st.rows, keepAllCh);
+  const sFollow = A.build(core, st.rows, followAllCh);
+  const sPartDays = A.build(core, st.rows, partDaysCh);
+  const sPartLater = A.build(core, st.rows, partLaterCh);
+  const eSug = expectedCounts(st.rows, null);
+  const ePD = expectedCounts(st.rows, partDaysCh);
+  const ePL = expectedCounts(st.rows, partLaterCh);
+  check('every planting in the whole review is counted once across keep all, let all go, suggested, and partial choices (#640)',
+    sKeep.kept === uniqueAll.size && sKeep.plantings === 0 && sKeep.ops.length === 0
+    && sFollow.kept === 0 && sFollow.plantings === uniqueAll.size
+    && all.kept === eSug.kept && all.plantings === eSug.plantings && all.kept + all.plantings === uniqueAll.size
+    && sPartDays.kept === ePD.kept && sPartDays.plantings === ePD.plantings && sPartDays.kept + sPartDays.plantings === uniqueAll.size
+    && sPartLater.kept === ePL.kept && sPartLater.plantings === ePL.plantings && sPartLater.kept + sPartLater.plantings === uniqueAll.size,
+    { unique: uniqueAll.size, keep: [sKeep.kept, sKeep.plantings], follow: [sFollow.kept, sFollow.plantings], sug: [all.kept, all.plantings, eSug], pd: [sPartDays.kept, sPartDays.plantings, ePD], pl: [sPartLater.kept, sPartLater.plantings, ePL] });
+
+  // Synthetic 1, 2 (expected example: 10 plantings with days + yield), and 3 kept figures
+  const baseTen = core.plantings.filter(p => !p.liveTray && !A.recorded(p) && !A.cycle(p)).slice(0, 10);
+  const tenPlan = {
+    ...core,
+    plantings: core.plantings.map(p => (baseTen.some(x => x.id === p.id) ? { ...p, dtm: 77, timingMode: 'manual', yield: 9.5, hw: 25, harvestMode: 'window' } : p)),
+  };
+  const tenIds = baseTen.map(p => p.id);
+  const oneId = [tenIds[0]];
+  const r1Days = { key: 't|days|1', kind: 'days', ids: oneId, choice: 'keep', take: null };
+  const s1K = A.build(tenPlan, [r1Days], { [r1Days.key]: 'keep' });
+  const s1F = A.build(tenPlan, [r1Days], { [r1Days.key]: 'follow' });
+
+  const r10Days = { key: 't|days|10', kind: 'days', ids: tenIds, choice: 'keep', take: null };
+  const r10Yield = { key: 't|yield|10', kind: 'yield', ids: tenIds, choice: 'keep', take: null };
+  const s10Keep = A.build(tenPlan, [r10Days, r10Yield], { [r10Days.key]: 'keep', [r10Yield.key]: 'keep' });
+  const s10PartD = A.build(tenPlan, [r10Days, r10Yield], { [r10Days.key]: 'follow', [r10Yield.key]: 'keep' });
+  const s10PartY = A.build(tenPlan, [r10Days, r10Yield], { [r10Days.key]: 'keep', [r10Yield.key]: 'follow' });
+  const s10All = A.build(tenPlan, [r10Days, r10Yield], { [r10Days.key]: 'follow', [r10Yield.key]: 'follow' });
+  const afterPartD = A.apply(tenPlan, s10PartD.ops);
+  const partDOpsOk = s10PartD.ops.length === 10 && tenIds.every(id => {
+    const q = afterPartD.plantings.find(p => p.id === id);
+    return q && q.dtm === undefined && q.yield === 9.5;
+  });
+
+  const r3Days = { key: 't|days|3', kind: 'days', ids: oneId, choice: 'keep', take: null };
+  const r3Yield = { key: 't|yield|3', kind: 'yield', ids: oneId, choice: 'keep', take: null };
+  const r3Win = { key: 't|window|3', kind: 'window', ids: oneId, choice: 'keep', take: null };
+  const r3 = [r3Days, r3Yield, r3Win];
+  const s3K = A.build(tenPlan, r3, { [r3Days.key]: 'keep', [r3Yield.key]: 'keep', [r3Win.key]: 'keep' });
+  const s3One = A.build(tenPlan, r3, { [r3Days.key]: 'follow', [r3Yield.key]: 'keep', [r3Win.key]: 'keep' });
+  const s3Two = A.build(tenPlan, r3, { [r3Days.key]: 'follow', [r3Yield.key]: 'follow', [r3Win.key]: 'keep' });
+  const s3All = A.build(tenPlan, r3, { [r3Days.key]: 'follow', [r3Yield.key]: 'follow', [r3Win.key]: 'follow' });
+
+  check('one, two (expected example of ten plantings) and three kept figures count each planting once and keep partial releases among the kept (#640)',
+    tenIds.length === 10
+    && s1K.kept === 1 && s1K.plantings === 0 && s1F.kept === 0 && s1F.plantings === 1
+    && s10Keep.kept === 10 && s10Keep.plantings === 0 && s10Keep.ops.length === 0
+    && s10PartD.kept === 10 && s10PartD.plantings === 0 && partDOpsOk
+    && s10PartY.kept === 10 && s10PartY.plantings === 0 && s10PartY.ops.length === 10
+    && s10All.kept === 0 && s10All.plantings === 10 && s10All.ops.length === 10
+    && s3K.kept === 1 && s3K.plantings === 0
+    && s3One.kept === 1 && s3One.plantings === 0
+    && s3Two.kept === 1 && s3Two.plantings === 0
+    && s3All.kept === 0 && s3All.plantings === 1,
+    { s10Keep: [s10Keep.kept, s10Keep.plantings], s10PartD: [s10PartD.kept, s10PartD.plantings, partDOpsOk], s3: [[s3K.kept, s3K.plantings], [s3One.kept, s3One.plantings], [s3Two.kept, s3Two.plantings], [s3All.kept, s3All.plantings]] });
+
+  if (OLD && fs.existsSync(path.join(OLD, 'audit.js'))) {
+    const A0 = require(path.join(OLD, 'audit.js'));
+    const sameOps = [null, keepAllCh, followAllCh, partDaysCh, partLaterCh].every(ch => JSON.stringify(A.build(core, st.rows, ch).ops) === JSON.stringify(A0.build(core, st.rows, ch).ops));
+    check('what build() writes to the plan does not change by a letter (#640)', sameOps);
+  }
 }
 
 // ── the plan file: a list that holds only lines of this kind is still a list ──
