@@ -671,7 +671,7 @@
     const savedList = saved(book).map(savedView);
     const savedIds = new Set(savedList.map(t => t.id));
     const reportList = (Array.isArray(book?.labReports) ? book.labReports : [])
-      .filter(r => isObj(r) && r.id != null && String(r.id).trim() !== '' && !savedIds.has(String(r.id)))
+      .filter(r => isObj(r) && r.id != null && String(r.id).trim() !== '')
       .map(fromLegacyReport);
     const labGroups = groupLegacyLabs(book);
     const usedLabs = new Set();
@@ -748,7 +748,7 @@
       }
     }
 
-    const combined = [...savedList, ...reconciledLegacy];
+    const combined = [...savedList, ...reconciledLegacy.filter(t => !savedIds.has(t.id))];
     for (const test of combined) {
       test.disagrees = [];
     }
@@ -890,6 +890,9 @@
     const hasMethod = opts.method !== undefined;
     const wantMethod = hasMethod ? normText(opts.method) : '';
     return test.readings.filter(r => {
+      if (!isObj(r)) {
+        return false;
+      }
       if (analyteKey(r.analyte) !== want) {
         return false;
       }
@@ -922,16 +925,20 @@
       if (!isObj(t) || !Array.isArray(t.readings)) {
         continue;
       }
+      const beds = Array.isArray(t.bedIds) ? t.bedIds : [];
       if (wantGarden && t.gardenId !== wantGarden) {
         continue;
       }
-      if (wantBed && t.bedIds.length && !t.bedIds.includes(wantBed)) {
+      if (wantBed && beds.length && !beds.includes(wantBed)) {
         continue;
       }
       if (wantKind && t.kind !== wantKind) {
         continue;
       }
       for (const r of t.readings) {
+        if (!isObj(r)) {
+          continue;
+        }
         const aKey = analyteKey(r.analyte);
         if (wantAnalyte && aKey !== wantAnalyte) {
           continue;
@@ -950,7 +957,7 @@
           date: t.date,
           sampleName: t.sampleName,
           gardenId: t.gardenId,
-          bedIds: [...(t.bedIds || [])],
+          bedIds: [...beds],
           value: r.value,
           num: numeric(r.value),
           unit: r.unit,

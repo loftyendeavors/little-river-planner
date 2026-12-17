@@ -248,6 +248,27 @@ check('legacy labs-only tests are not marked baseline and have no 12-month due d
   L.all(legacyLabsOnly).length === 1 && L.all(legacyLabsOnly)[0].baseline === false && L.dueOn(L.all(legacyLabsOnly)[0]) === null,
   L.all(legacyLabsOnly));
 
+const editedReconciledBook = L.save(legacySame, oneTest.id, { ...oneTest, note: 'Verified PDF' }, farm);
+const editedReconciledAll = L.all(editedReconciledBook);
+const editedLabsOnlyOrig = L.one(legacyLabsOnly, 'labs:l2');
+const editedLabsOnlyBook = L.save(legacyLabsOnly, editedLabsOnlyOrig.id, {
+  ...editedLabsOnlyOrig,
+  date: '2027-04-07',
+  readings: [{ analyte: 'Potassium', value: '220', unit: 'ppm', method: 'Modified Morgan' }],
+}, farm);
+const editedLabsOnlyAll = L.all(editedLabsOnlyBook);
+const editedLabsOnlyOne = L.one(editedLabsOnlyBook, editedLabsOnlyOrig.id);
+check('saving an edit to a legacy test under its id suppresses its legacy rows without duplication or stale reads',
+  editedReconciledAll.length === 1
+  && editedReconciledAll[0].id === oneTest.id
+  && editedReconciledAll[0].note === 'Verified PDF'
+  && editedReconciledAll[0].disagrees.length === 0
+  && editedLabsOnlyAll.length === 1
+  && editedLabsOnlyOne.date === '2027-04-07'
+  && L.readingOf(editedLabsOnlyOne, 'Potassium')?.value === '220'
+  && editedLabsOnlyOne.disagrees.length === 0,
+  { editedReconciledAll, editedLabsOnlyAll });
+
 // ── 2. Saving tests, kinds (including plant sap), printed values, and no cross-method comparison ──
 let book = {};
 book = L.save(book, 't-soil', {
@@ -355,6 +376,27 @@ check('series keeps saturated-media and 1:2 salts on separate lines',
   && saltsSeries.some(s => s.method === 'Saturated media extract' && s.points.length === 1 && s.points[0].value === '1.4')
   && saltsSeries.some(s => s.method === '1:2' && s.points.length === 1 && s.points[0].value === '0.7'),
   saltsSeries);
+
+const rawStoredTest = {
+  id: 't-raw',
+  kind: 'soil',
+  date: '2027-04-08',
+  gardenId: houseA,
+  readings: [null, { analyte: 'pH', value: '6.5', unit: '', method: '' }],
+};
+let rawOk = false;
+try {
+  const rawSeries = L.series([rawStoredTest], { bedId: bedsA[0].id });
+  const rawReadings = L.readingsOf(rawStoredTest, 'pH');
+  rawOk = rawSeries.length === 1
+    && rawSeries[0].points.length === 1
+    && rawSeries[0].points[0].bedIds.length === 0
+    && rawReadings.length === 1
+    && rawReadings[0].value === '6.5';
+} catch {
+  rawOk = false;
+}
+check('series and readingsOf handle stored records missing bedIds or with non-object readings', rawOk);
 
 // Baseline flag and 12-month renewal
 const baseInfo = L.houseBaseline(book, houseA, { asOf: '2028-04-08' });
