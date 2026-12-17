@@ -2277,6 +2277,7 @@ body.phone[data-view="sow"] .toast {
   right: var(--space-8);
   max-width: calc(100vw - var(--space-8) - var(--space-32) - var(--control-phone));
   max-height: calc(100dvh - var(--toast-bottom) - var(--space-8));
+  border-radius: var(--corner-20);
   transform: translateY(-14px);
 }
 body.phone[data-view="sow"] .toast.show { transform: translateY(0); }
@@ -2287,7 +2288,7 @@ body.phone[data-view="sow"] .toast > span {
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
-body.phone[data-view="sow"] .toast-action { min-height: var(--control-phone); white-space: normal; overflow-wrap: anywhere; }
+body.phone[data-view="sow"] .toast-action { min-height: var(--control-phone); white-space: normal; overflow-wrap: break-word; }
 /* Two actions share a row under the message, leaving the full width for its text. */
 body.phone[data-view="sow"] .toast:has(.toast-action + .toast-action) {
   display: grid;
