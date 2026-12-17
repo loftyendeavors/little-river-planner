@@ -51,7 +51,7 @@ const info = new Map();
 for (const p of core.plantings) {
   const r = eng.calc(p), y = r ? eng.yieldOf(p, r) : null, x = info.get(p.cropId) || { id: p.cropId, n: 0, envs: new Map(), own: 0, least: Infinity, soil: true };
   info.set(p.cropId, x);
-  if (y && y.own && !(r.rack && r.c.micro)) x.own++;                       // carries a yield of its own: no thing reaches it
+  if (y && y.own && !(r.rack && r.c.micro)) x.own++;                       // carries a yield of its own: only what is packed from its harvest reaches it
   if (!follows(eng, p)) continue;
   x.n++; x.envs.set(eng.envOf(r.b), (x.envs.get(eng.envOf(r.b)) || 0) + 1); x.least = Math.min(x.least, r.harvestDays); if (!eng.isSoilBed(r.b)) x.soil = false;
 }
@@ -182,6 +182,25 @@ if (placed && bedded && packed) {
     const ask = extra => (bed ? SU.planRun(e, { cropId: id, by: 'amount', want: 5, datesFor: 'picking', from: `${base.year}-07-15`, to: `${base.year}-08-15`, bedIds: [bed.id], ...extra }) : { error: 'no space' });
     const run = ask({ thing: 't-c' }), runOwn = ask({});
     check('a run to an amount a week reads what a planting gives of the thing asked for, in that thing’s unit', !run.error && !runOwn.error && run.totals.unit === 'bouquet' && runOwn.totals.unit === own && run.rests.by === 'thing' && near(run.rests.units, runOwn.rests.units / 0.6 * 0.4 / 10, 1e-6), { run: run.error || [run.totals.unit, run.rests.units], own: runOwn.error || [runOwn.totals.unit, runOwn.rests.units] });
+  }
+  // ── one harvest, sold by two units (#599) ──
+  {
+    const D = require(path.join(APP, 'js/cropdata.js')), Rules = global.LRFCropData || D, id = bedded.id, own = eng.unitOf(eng.crop(id));
+    const second = { id: 't-u', n: 1, name: 'by the lb', from: 'harvest', unit: 'lb', price: 5, share: 40, weighs: 0.5, of: own };
+    const e = E.create(withThings(id, { 't-u': second }, { price: 3 }), Lib), m = F.build(e), list = partsOf(e, id).filter(x => x.y && x.y.units > 0), apart = list.filter(x => x.y.own);
+    const alone = F.build(E.create(withThings(id, {}, { price: 3 }), Lib)).rows.find(r => r.cropId === id && r.unit === own);
+    check('every planting’s harvest is split, one with a yield of its own among them: its yield stands, and 40% of it is sold by the lb',
+      apart.length > 0 && list.every(x => x.parts && x.parts.length === 2 && near(x.parts[0].units, x.y.units * 0.6) && near(x.parts[1].units, x.y.units * 0.4 * 0.5)) && apart.every(x => near(x.y.units, eng.yieldOf(x.p).units)), apart.slice(0, 1).map(x => x.parts));
+    const first = rowsOf(m, id).find(r => !r.thing && r.unit === own), other = rowsOf(m, id).find(r => r.thing === 't-u');
+    check('sold 60% by its own unit and 40% by the lb, the season is 0.6 and 0.2 lb of every one, each at its own price', near(first.total, alone.total * 0.6) && near(other.total, alone.total * 0.2) && near(other.worth / 5, first.worth / 3 / 0.6 * 0.2) && others(m, id).length === 0);
+    const both = E.create(withThings(id, { 't-u': second, 't-b': { id: 't-b', n: 2, name: 'Small ones', from: 'bed', unit: 'lb', price: 5, yield: 0.5, share: 30 } }), Lib);
+    check('a product with a yield of its own still takes nothing from a planting with one', partsOf(both, id).filter(x => x.y && x.y.own).every(x => x.parts && x.parts.every(part => part.thing !== 't-b') && near(x.parts[0].units, x.y.units * 0.6)));
+    const of = (unitOwn, t) => { const x = E.create(withThings(id, { 't-u': { ...second, ...t, of: unitOwn } }, { unit: unitOwn, price: 3 }), Lib); return Rules.crop(x, id).lines; };
+    const [a, b] = of(own, {}), [, pint] = of('lb', { unit: 'pint', name: 'by the pint', weighs: undefined, holds: 0.75, price: 4.5 });
+    check('the page’s two lines: 60 and 40% of one harvest, and the second price said in the first unit, whichever way the one is turned into the other',
+      a.share === 60 && b.share === 40 && near(a.part + b.part, a.pool) && near(a.pool, alone.total) && near(b.total, b.part * 0.5) && near(b.each, 2.5) && near(pint.each, 6) && b.name === '', [a, b, pint]);
+    const waiting = of(own, { share: undefined });
+    check('a price with no share is kept and counts for nothing: the first unit has all of it', waiting[0].share === 100 && waiting[1].price === 5 && waiting[1].worth === null && near(waiting[0].total, alone.total), waiting);
   }
   // ── the build before, given a plan that holds things ──
   {

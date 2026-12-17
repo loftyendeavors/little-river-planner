@@ -338,6 +338,42 @@ def main():
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
         check('and every step of it is taken back', page.evaluate(STATE)['key'] == before['key'])
 
+        # ── one harvest, sold by two units (#599) ──
+        one = page.evaluate("""() => { const e = LRFApp.state.engine; const m = LRFCropView.crops().list.find(m => !m.hc.micro && !m.cover && m.worth > 0 && m.hc.unit.value === 'bunch' && LRFApp.state.plan.plantings.some(p => { const y = p.cropId === m.id && e.yieldOf(p); return y && y.own; }));
+          return m && { id: m.id, worth: m.worth, price: m.hc.price.value, total: m.units[0].total }; }""")
+        crop = one['id']
+        page.evaluate("id => LRFCropView.open(id)", crop)
+        settle()
+        page.select_option(f'#cdList [data-key="row|{crop}|unit"]' if page.locator(f'#cdList [data-key="row|{crop}|unit"]').is_visible() else f'#cdSheet [data-key="unit|{crop}"]', '+lb')
+        page.wait_for_timeout(150)
+        lb = page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].id", crop)
+        check('a second unit is added from the unit’s menu, and the keyboard is on its price', page.evaluate("document.activeElement.dataset.key").endswith(f'{crop}|{lb}|price'))
+        page.keyboard.type('5')
+        page.keyboard.press('Enter')
+        page.wait_for_timeout(150)
+        held = page.evaluate("([id, t]) => { const x = LRFApp.state.engine.thingsOf(id)[0]; return [x.price, x.counts, LRFCropView.crops().get(id).worth]; }", [crop, lb])
+        check('its price alone is kept and not counted, and the page asks what it waits on', held[:2] == [5, False] and abs(held[2] - one['worth']) < 0.005 and page.locator('[data-hook="cd-sold"] [data-issue="product"]').count() == 2, held)
+        page.locator('[data-hook="cd-answer"]', has_text='25%').click()
+        page.wait_for_timeout(150)
+        quarter = page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].share", crop)
+        page.fill(f'[data-key="sold|{crop}|{lb}|helper"]', '0.5')
+        page.press(f'[data-key="sold|{crop}|{lb}|helper"]', 'Enter')
+        page.wait_for_timeout(150)
+        page.fill(f'[data-key="sold|{crop}|first|share"]', '60')
+        page.press(f'[data-key="sold|{crop}|first|share"]', 'Enter')
+        page.wait_for_timeout(150)
+        after = page.evaluate("([id, t]) => { const x = LRFApp.state.engine.thingsOf(id)[0], m = LRFCropView.crops().get(id); return { share: x.share, worth: m.worth, said: document.querySelector('[data-hook=\"cd-sold\"]').innerText }; }", [crop, lb])
+        want = one['worth'] * 0.6 + one['worth'] / one['price'] * 0.4 * 0.5 * 5
+        check('a share pressed is saved; 60% typed for the first unit leaves 40 for the second; and the crop brings both at their own prices, in every planting',
+              quarter == 25 and after['share'] == 40 and abs(after['worth'] - want) < 0.01 and '$2.50 a bunch' in after['said'] and not page.query_selector('dialog[open]'), (quarter, after, want))
+        page.select_option(f'[data-key="sold|{crop}|{lb}|unit"]', 'remove')
+        page.wait_for_timeout(150)
+        page.click('dialog[open] .btn.primary, dialog[open] .btn.danger')
+        page.wait_for_timeout(150)
+        check('taken away, the crop is sold as it was', page.evaluate("id => LRFApp.state.engine.thingsOf(id).length", crop) == 0 and abs(page.evaluate("id => LRFCropView.crops().get(id).worth", crop) - one['worth']) < 0.005)
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        check('and every step is taken back', page.evaluate(STATE)['key'] == before['key'])
+
         # ── the same price, typed in the list while another crop's sheet stands open beside it ──
         tomato = page.evaluate(CROP, 'Tomato')
         open_crop('Kale')

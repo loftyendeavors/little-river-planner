@@ -207,8 +207,9 @@
       const x = row(line.cropId);
       x.worth += line.worth;
       worth += line.worth;
-      const unit = x.units.get(line.key) || { unit: line.unit, group: line.group, total: 0, thing: line.thing || '' };
+      const unit = x.units.get(line.key) || { unit: line.unit, group: line.group, total: 0, worth: 0, thing: line.thing || '' };
       unit.total += line.total;
+      unit.worth += line.worth;
       x.units.set(line.key, unit);
       for (const q of line.plantings) {
         const env = envOf(q.p), r = env ? eng.calc(q.p) : null;
@@ -318,6 +319,33 @@
     const v = eng.variety(p.varietyId), b = eng.bedOf(p.bedId);
     return !ownWindow(p) && !p.harvestEnd && !(v && v.cropId === p.cropId && ownWindow(v)) && !!b && !eng.isRack(b);
   }
+  // ───────────────────────── one harvest, sold by more than one unit (#599) ─────────────────────────
+  // A second unit is a product packed from the crop's harvest (engine.thingsOf, `from: 'harvest'`) that has no name but its unit's.
+  // Bouquets and seconds are packed from it too, under a name of their own: all of them are lines of the one table.
+  const soldName = unit => (unit === 'each' ? 'each' : `by the ${unit}`);
+  const isUnit = t => t.from === 'harvest' && t.name === soldName(t.unit);
+  /** What one of a product comes to in the crop's own unit: a lb, where a bunch weighs half of one, is 2 bunches. Null until it is said. */
+  function inOwnUnit(t) {
+    const figure = t.of === t.source ? t[t.way] : null;
+    if (!(figure > 0)) return null;
+    return t.way === 'weighs' ? 1 / figure : figure;
+  }
+  /**
+   * The lines a crop's harvest is sold on, its own unit first: none while it is sold by that unit alone. `share` is a percent of the
+   * harvest (the first line has what the others leave), `part` and `pool` the same in the crop's own unit, over the plantings that are
+   * split, and `each` what the crop's own unit brings when it is sold this way.
+   */
+  function soldLines(eng, m) {
+    const packs = m.cover || m.hc.micro ? [] : eng.thingsOf(m.id).filter(t => t.from === 'harvest');
+    if (!packs.length) return [];
+    const row = (thing, unit) => m.units.find(u => u.thing === thing && u.unit === unit) || { total: 0, worth: 0 };
+    const unit = m.hc.unit.value, first = row('', unit), counted = packs.filter(t => t.counts), known = counted.find(t => t.share > 0);
+    const pool = known ? row(known.id, known.unit).total * inOwnUnit(known) / known.share * 100 : first.total;
+    const left = 100 - counted.reduce((n, t) => n + t.share, 0);
+    const line = (more, share, at) => ({ ...more, share, pool, part: share == null ? null : pool * share / 100, total: at.total, worth: at.worth });
+    return [line({ id: '', unit, price: m.hc.price.value, each: m.hc.price.value }, left, first),
+      ...packs.map(t => line({ id: t.id, t, unit: t.unit, name: isUnit(t) ? '' : t.name, price: t.price, each: t.price != null && inOwnUnit(t) ? t.price / inOwnUnit(t) : null }, t.share, t.counts ? row(t.id, t.unit) : { total: null, worth: null }))];
+  }
   /** Everything the page shows of one crop. */
   function crop(eng, id, shows = ALL, seen = eng, asked = []) {
     const c = eng.crop(id);
@@ -327,7 +355,9 @@
     const main = places.slice().sort((a, b) => b.n - a.n)[0];
     const priced = !cover && x.worth > 0, confirmed = priceConfirmed(hc, year);
     const more = cover ? [] : openTo(eng, hc, shows).filter(env => !places.some(p => p.env === env));
-    return { id, c, hc, year, cover, more, asked, how: howOf(c), name: nameOf(c), n: x.n, worth: x.worth, from: x.from, to: x.to, own: x.own, units: [...x.units.values()], used: x.varieties, places, main, confirmed, toConfirm: priced && !confirmed };
+    const m = { id, c, hc, year, cover, more, asked, how: howOf(c), name: nameOf(c), n: x.n, worth: x.worth, from: x.from, to: x.to, own: x.own, units: [...x.units.values()], used: x.varieties, places, main, confirmed, toConfirm: priced && !confirmed };
+    m.lines = soldLines(eng, m);
+    return m;
   }
 
   // ───────────────────────── a crop picked another way ─────────────────────────
@@ -425,7 +455,7 @@
     nursery: ['No nursery days', 'They get no sowing date until the days are typed, or they are set to bought-in plants.'],
     price: ['No price', 'They add nothing to projected revenue until they have one.'],
     yield: ['Yield not checked', 'The plan counts a starting value nobody has looked at.'],
-    product: ['A product waits on a figure', 'It is not in the forecast until every figure is in.'],
+    product: ['A unit or a product waits on a figure', 'It is not in the forecast until every figure is in.'],
     early: ['First pick looks early', 'The packet’s days may be read as counted from transplanting when they count from seeding.'],
     held: ['Bed held after one cut', 'Cleared in one cut, yet the bed stays taken.'],
     from: ['Published: where days are counted from', 'A grower’s guide says where these crops’ days start, and the plan does not use it yet.'],
@@ -445,7 +475,12 @@
     }
     if (planted.some(p => p.env !== 'tower') && raised(c) && !planted.find(p => p.env !== 'tower').nursery) out.push({ kind: 'nursery', say: 'Transplants with no nursery days get no sowing date. Type them, or set “Started as” to bought-in plants.' });
     if (m.n && hc.open.yield && planted.some(p => hc.cells[p.env].mine == null)) out.push({ kind: 'yield', say: 'The yield is a starting value nobody has checked.' });
-    if (eng.thingsOf(m.id).some(t => !t.counts)) out.push({ kind: 'product', say: 'Another product waits on a figure, below.' });
+    if (eng.thingsOf(m.id).some(t => t.from !== 'harvest' && !t.counts)) out.push({ kind: 'product', say: 'Another product waits on a figure, below.' });
+    for (const t of m.lines.map(line => line.t).filter(t => t && !t.counts)) {
+      const lead = `${!isUnit(t) ? t.name : t.unit === 'each' ? 'Sold each, it' : `The ${t.unit}`} is not in the forecast yet.`;
+      t.waits.forEach((ask, i) => out.push({ kind: 'product', t, ask, say: i ? '' : lead }));
+      if (!t.waits.length) out.push({ kind: 'product', t, ask: 'share', say: `${lead} The shares come to more than 100.` });
+    }
     const main = m.main;
     if (m.n && raised(c) && main.varies && main.days < 25 && !eng.isPerennial(c)) out.push({ kind: 'early', env: main.env, say: `First picked ${main.days} days after planting, which looks early. Its packet’s days may count from seeding.` });
     if (m.n && hc.pattern.value === 'once' && !main.season && hc.days.value > 7) out.push({ kind: 'held', say: `Cleared in one cut, yet its bed is held for ${hc.days.value} harvest days.` });
@@ -518,5 +553,5 @@
   const numberTyped = text => (/^\$?\s*(\d+\.?\d*|\.\d+)\s*%?$/.test(String(text).trim().replace(/,(?=\d{3}\b)/g, '')) ? parseFloat(String(text).replace(/[$,\s]/g, '')) : null);
 
   return { PLACE, SHORT, IN, FROM, HOW, ALL, KINDS, KIND_IDS, plural, materialOf, howOf, raised, isCover, varietyName, nameOf, ownRec, libCrop, cropFig, cropOps, howOps, varietyDays, varietyOps, settingsOps, carrierOps,
-    daysToKeep, study, crop, sellable, tidy, turnYields, turnProduct, varietyPlaces, priceConfirmed, follows, issuesOf, perFoot, sowingsSaid, thanksgiving, dayTyped, numberTyped };
+    daysToKeep, study, crop, sellable, tidy, turnYields, turnProduct, soldName, isUnit, varietyPlaces, priceConfirmed, follows, issuesOf, perFoot, sowingsSaid, thanksgiving, dayTyped, numberTyped };
 });
