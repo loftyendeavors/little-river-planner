@@ -4645,9 +4645,12 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .bn-reading[data-state="full"] i { background: var(--warn); }
   .bn-reading[data-state="over"] i { background: var(--bad); }
   .bn-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-16); margin: var(--space-12) 0 0; font-size: var(--type-13); color: var(--muted); }
-  .view-trays .tk-week { margin-top: var(--space-16); padding: var(--space-8) var(--space-16); border-radius: var(--corner-12); background: var(--look-ground); box-shadow: none; }
+  /* the week and its controls stand on the sheet, level with the page's headings; the grey bar under them holds the seven days alone */
+  .view-trays .tk-week { margin-top: var(--space-16); padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .view-trays .tk-wk-head { padding: 0; }
+  .view-trays .tk-wk-date { margin-left: 0; padding-left: 0; }
   /* a day's jobs stand beside its date, in a tag so the two numbers are not read as one; the pair is centred under its weekday */
-  .view-trays .tk-days { margin-top: var(--space-4); }
+  .view-trays .tk-days { margin-top: var(--space-8); padding: var(--space-8) var(--space-16) var(--space-4); border-radius: var(--corner-12); background: var(--look-ground); }
   .view-trays .tk-day { flex-flow: row wrap; justify-content: center; gap: 0; padding-block: 0; }
   .view-trays .tk-day small { flex: 0 0 100%; text-align: center; }
   .view-trays .tk-day .tk-face { width: 28px; height: 28px; margin-block: 3px; }
