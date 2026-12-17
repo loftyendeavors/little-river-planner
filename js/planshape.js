@@ -77,6 +77,11 @@
     ['lrfNext.waterFeed.labReports', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.labReports : undefined)],
     ['lrfNextKeep.keep.waterFeed.labReports', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.labReports : undefined)],
   ];
+  const LAB_TEST_KINDS = ['soil', 'soil-extract', 'tissue', 'sap', 'water'];
+  const LAB_TESTS = [
+    ['lrfNext.waterFeed.labTests', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.labTests : undefined)],
+    ['lrfNextKeep.keep.waterFeed.labTests', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.labTests : undefined)],
+  ];
   const LAB_SAMPLES = [
     ['lrfNext.waterFeed.labSamples', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.labSamples : undefined)],
     ['lrfNextKeep.keep.waterFeed.labSamples', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.labSamples : undefined)],
@@ -160,6 +165,39 @@
       const badLab = list.find(x => isObj(x) && badLabKey(x));
       if (badLab) {
         out.push({ level: 'hold', where: `${where}.${usable(badLab.id) ? badLab.id : list.indexOf(badLab)}.${badLabKey(badLab)}`, what: 'has lab reports with a name or a note that is not text' });
+      }
+    }
+    const labTestTextKeys = ['kind', 'date', 'lab', 'reportId', 'sampleName', 'gardenId', 'note'];
+    const labReadingTextKeys = ['analyte', 'value', 'unit', 'method'];
+    for (const [where, of] of LAB_TESTS) {
+      const list = of(plan);
+      if (list == null) {
+        continue;
+      }
+      if (!idsOf(list)) {
+        out.push({ level: 'hold', where, what: 'has lab tests that are not records with ids, each id once' });
+        continue;
+      }
+      const badTest = list.find(x => isObj(x) && badKeyIn(x, labTestTextKeys));
+      if (badTest) {
+        out.push({ level: 'hold', where: `${where}.${usable(badTest.id) ? badTest.id : list.indexOf(badTest)}.${badKeyIn(badTest, labTestTextKeys)}`, what: 'has lab tests with a field that is not text' });
+        continue;
+      }
+      let heldReading = false;
+      for (let i = 0; i < list.length && !heldReading; i++) {
+        const t = list[i];
+        if (!isObj(t) || !Array.isArray(t.readings)) {
+          continue;
+        }
+        for (let j = 0; j < t.readings.length; j++) {
+          const r = t.readings[j];
+          const rk = isObj(r) ? badKeyIn(r, labReadingTextKeys) : null;
+          if (rk) {
+            out.push({ level: 'hold', where: `${where}.${usable(t.id) ? t.id : i}.readings.${j}.${rk}`, what: 'has lab tests with a reading field that is not text' });
+            heldReading = true;
+            break;
+          }
+        }
       }
     }
     for (const [where, of] of LAB_SAMPLES) {
@@ -553,6 +591,46 @@
           }
           if (typeof val !== 'number' || (Number.isFinite(val) && (val < min || val > max))) {
             note(`${at}.${key}`, `a lab ${label} (${val})`);
+          }
+        }
+      }
+    }
+    for (const [where, of] of LAB_TESTS) {
+      const list = of(plan);
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      for (const t of list) {
+        if (!isObj(t)) {
+          continue;
+        }
+        const at = `${where}.${t.id}`;
+        if (!given(t.kind) || !LAB_TEST_KINDS.includes(t.kind)) {
+          note(`${at}.kind`, `a lab test names an unknown sample kind (${t.kind})`);
+        }
+        if (!given(t.date) || !(typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && isDay(t.date))) {
+          note(`${at}.date`, `a day that does not read as one (${t.date})`);
+        }
+        if (given(t.gardenId) && !gardens.has(t.gardenId)) {
+          note(`${at}.gardenId`, `a lab test names a garden that is not there (${t.gardenId})`);
+        }
+        if (Array.isArray(t.bedIds)) {
+          for (const bid of t.bedIds) {
+            if (given(bid) && !beds.has(bid)) {
+              note(`${at}.bedIds`, `a lab test names a bed that is not there (${bid})`);
+            } else if (given(bid) && (!given(t.gardenId) || bedGarden.get(bid) !== t.gardenId)) {
+              note(`${at}.bedIds`, `a lab test names a bed from another garden (${bid})`);
+            }
+          }
+        }
+        if (!Array.isArray(t.readings) || !t.readings.length) {
+          note(`${at}.readings`, 'a lab test with no readings');
+        } else {
+          for (let i = 0; i < t.readings.length; i++) {
+            const r = t.readings[i];
+            if (!isObj(r) || !given(r.analyte) || !given(r.value)) {
+              note(`${at}.readings.${i}`, 'a lab reading with no analyte or value');
+            }
           }
         }
       }
