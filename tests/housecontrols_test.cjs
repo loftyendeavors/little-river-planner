@@ -69,13 +69,5 @@ same('what comes on when, the warmest first, and what is off has no place in it'
 const fan = HC.things({ ...set, c2: { mode: 'AUTO', offset: 11 } }, { ...names, c2: { as: 'exhaust', name: 'Exhaust fan' } }).things, still = { ...set, c1: { mode: 'OFF', offset: 8 }, c2: { mode: 'AUTO', offset: 11 }, vent3: { ...vent, mode: 'OFF' }, vent4: { ...vent, mode: 'OFF' } };
 check('a fan in Auto with the louvers and the vents off is said, and not once either can open', !!HC.clashes(fan, still, 75, null).c2 && !HC.clashes(fan, { ...still, c1: set.c1 }, 75, null).c2, null);
 check('every terminal takes something that is known, and every output of the controls has a terminal', HC.PORTS.every(p => p.takes.every(k => HC.GEAR[k])) && [...HC.HEAT, ...HC.COOL, ...HC.VENT].every(k => HC.PORTS.some(p => p.key === k)), null);
-/* the two worked examples of the sources: eXtension's 25 by 96 ft house wants 19,200 cfm of fans, UConn's 30 by 100 ft house 6,000 of circulation */
-const air = (gear, widthFt, lengthFt) => Object.fromEntries(HC.air(gear, { widthFt, lengthFt }).rows.map(r => [r.id, r])), fans = (n, cfm, more) => ({ shutter: { by: 'c1', n, cfm, size: 24 }, ...more });
-same('the air a house wants is what the extension services work out for theirs', [air(fans(1, 5000), 25, 96).fans.want, air({ haf: { by: 'always', n: 4, cfm: 1675 } }, 30, 100).mixing.want], [19200, 6000]);
-const half = air(fans(1, 5000, { exhaust: { by: 'none', next: 'c2' }, haf: { by: 'always', n: 4, cfm: 600 }, louvers: { by: 'c1', n: 4, size: 24 }, ridge: { by: 'vent3', long: 48, gap: 36 } }), 26, 48);
-same('a house with half the air it wants runs twice as warm over outside, and the fan to come is the other half', [half.fans.have, half.fans.want, half.fans.rise, half.fans.planned, half.fans.short], [5000, 10000, [16, 20], 5000, true]);
-same('circulation fans are never counted as cooling', [half.mixing.have, half.mixing.short, air({ haf: { by: 'always', n: 4, cfm: 600 } }, 26, 48).fans], [2400, false, undefined]);
-same('openings in square feet, the roof vent as a share of the floor', [half.inlets.have, half.inlets.want, half.roof.area, half.roof.have, half.roof.low], [16, 4, 144, 12, 16]);
-same('with a figure missing nothing is worked out from it, and what is missing is named', [air({ shutter: { by: 'ask', n: 1 } }, 26, 48).fans.have, air({ shutter: { by: 'ask', n: 1 } }, 26, 48).fans.asks], [null, { kind: 'shutter', field: 'cfm' }]);
 check('a house whose settings are not all there is not drawn from them', HC.whole({ ...set, alarm1l: 33, alarm1h: 95 }) && !HC.whole({ ...set, alarm1l: 33, alarm1h: 95, c3: undefined }) && !HC.whole(undefined), null);
 console.log(JSON.stringify({ passed: passed.length, of: passed.length + failed.length, failed }));

@@ -187,7 +187,6 @@
     ['Autopilot', 'Suggest: what the rules would set, for you to use or leave. Autopilot: the set points follow the light by themselves, inside limits; everything else still asks you.'],
     ['Choose switches', 'Puts the ones you do not use out of sight. A hidden one still works, and shows itself while it runs or if something is wrong.'],
     ['Equipment', 'What stands in each house and what works it. The controls follow it.'],
-    ['Enough air for summer?', 'On the Equipment page: what the fans, louvers and vents you have written down can do, against what a house of that floor wants in full sun.'],
     ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
     ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
     ['The headline', 'What matters most now and what to do, by a fixed order: a house in trouble, wind, the night, the day. The × puts it away until something else matters more, or until tomorrow; a short line of it stays beside the figures.'],

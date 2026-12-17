@@ -1,6 +1,6 @@
 /* What stands in a greenhouse (#505): the small pictures of it, drawn as it stands now, and the Equipment page of an open house, where it is
- * said what is there, what works it, how much air it moves, and what each terminal of the controller is joined to. Nothing here is sent to a
- * controller: it is a record, and the controls, the temperatures, the night's estimate and the summer's air read it. The kinds and the terminals are js/housecontrols.js's.
+ * said what is there, what works it, how big it is, and what each terminal of the controller is joined to. Nothing here is sent to a
+ * controller: it is a record, and the controls, the temperatures and the night's estimate read it. The kinds and the terminals are js/housecontrols.js's.
  *
  * LRFClimateGear.pic(kind, state, size): state { on, open (0 to 100), none }
  * LRFClimateGear.start(view): { page, mount }. view: houseOf, gear(h) (the house's record), put(id, kind, fields), runner(h, key) (a run
@@ -110,7 +110,7 @@
 
   // ── the Equipment page ──
   function start(view) {
-    const AT = { box: null, house: '', pick: '', port: '', all: false, ports: false, type: '' };   // all, ports: what is not used, or is known already, is shown too. type: the box to put the keyboard in
+    const AT = { box: null, house: '', pick: '', port: '', all: false, ports: false };   // all, ports: what is not used, or is known already, is shown too.
     const SAFE = ['boiler', 'backup'];   // the heat that can hang on a thermostat of its own
     const portOf = key => PORTS.find(p => p.key === key), has = g => g && g.by !== 'none';
     /** What a terminal is joined to: the kinds of the record that name it, then what the controls know of it. */
@@ -179,7 +179,7 @@
       cell.append(el('span', null, a.name), box);
       return cell;
     }
-    /** One kind of thing, opened: how many, the figures the page works with, and what works it. */
+    /** One kind of thing, opened: how many, its figures, and what works it. */
     function editor(h, kind) {
       const t = GEAR[kind], g = view.gear(h)[kind] || { by: 'none' }, d = el('section', 'cl-gear-e'), there = has(g), ports = PORTS.filter(p => p.takes.includes(kind));
       const first = g.next || (ports.some(p => p.page) ? 'ask' : t.always ? 'always' : ports.length ? 'ask' : 'hand');
@@ -226,42 +226,6 @@
     function warn(h, atF) {
       const on = h.settings && h.controller.set.nite ? h.controller.set.nite - h.settings.set.h1.offset : null;
       return atF && on && atF >= on ? ` The main heat waits until ${on}° at night, so the backup does the heating and its gas is not counted. A night set point of ${atF + h.settings.set.h1.offset + 1}° or more puts the main heat first.` : '';
-    }
-    /** Whether the house has the air it wants in summer: a line for each thing that moves or lets in air, and a way to what is not written down. */
-    function summer(h) {
-      const sums = HC.air(view.gear(h), h.plan);
-      if (!sums || !sums.rows.length) return null;
-      const box = el('section', 'cl-blk cl-sum'), head = box.appendChild(el('header', 'cl-panel-h'));
-      box.dataset.hook = 'climate-air';
-      head.append(el('h4', null, 'Enough air for summer?'), el('small', null, `${said(sums.floor)} sq ft of floor`));
-      const left = r => (r.kind === r.asks.kind ? '' : GEAR[r.asks.kind].name.toLowerCase() + ', ');
-      const SAY = {
-        fans: r => [r.asks ? `Wants about ${said(r.want)} cfm to stay 8\u00a0to\u00a010° over outside.${r.plans ? ' What these do not move, the planned exhaust fan has to.' : ''}`
-          : r.have === 0 ? `Wants about ${said(r.want)} cfm to stay 8\u00a0to\u00a010° over outside. Planned: one exhaust fan of that size, or two of half.`
-            : r.rise ? `On the fans alone, about ${r.rise[0]} to ${r.rise[1]}° over outside.${r.planned ? ` A planned fan of ${said(r.planned)} cfm would bring it to 8\u00a0to\u00a010°.` : ''}` : 'Keeps the house within 8\u00a0to\u00a010° of outside.', 'Fans that draw air through'],
-        inlets: r => [r.asks ? 'Wants 1.25 times the fans’ own openings.' : r.have >= r.want ? 'Room enough for these fans to draw.' : 'Too small for these fans: they pull against it and move less.', 'Louvers for them to draw through'],
-        roof: r => [r.asks ? 'Wants 15 to 20% of the floor, and as much open low down.' : `${said(r.area)} sq ft. It draws with as much open low down: ${r.low === null ? 'the louvers’ size is not written down' : `${said(r.low)} sq ft now, and the doors make up the rest`}.`, 'Roof vent'],
-        mixing: () => ['Evens the air out and dries leaves. It takes no heat out of the house.', 'Circulation fans']
-      };
-      for (const r of sums.rows) {
-        const [why, name] = SAY[r.id](r), row = box.appendChild(el('div', 'cl-sum-r')), x = el('span', 'cl-sum-t');
-        row.dataset.row = r.id;
-        x.append(el('b', 'row-name', name), el('span', 'row-detail', why));
-        row.append(pic(r.kind, { on: true, open: 60 }, 48), x);
-        if (r.asks) {
-          const b = row.appendChild(button(`Add the ${left(r)}${ASKS[r.asks.field].name.toLowerCase().replace('air, each', 'cfm').replace('opens by', 'opening')}`, 'small', () => {
-            Object.assign(AT, { pick: r.asks.kind, port: '', come: true, type: `ask-${r.asks.kind}-${r.asks.field}` });
-            draw();
-          }));
-          b.dataset.hook = 'climate-air-add';
-          continue;
-        }
-        const f = row.appendChild(el('span', 'cl-sum-f' + (r.short ? ' short' : ''))), bar = f.appendChild(el('i'));
-        bar.style.setProperty('--at', Math.min(100, Math.round((r.have / r.want) * 100)) + '%');
-        f.append(el('b', null, r.id === 'roof' ? `${r.have}%` : `${said(r.have)} ${r.unit}`), el('small', null, r.id === 'roof' ? 'of 15 to 20% of the floor' : `wants ${said(r.want)}`));
-      }
-      box.appendChild(el('p', 'cl-cap', 'Rules of thumb from UMass, UConn and eXtension, for full sun and no shade cloth. A guide for choosing a fan, not a measurement.'));
-      return box;
     }
     /** One terminal, opened: what it does, what is on it, and what could be. */
     function socket(h, key) {
@@ -329,8 +293,6 @@
           draw(true);
         });
       }
-      const air = summer(h);
-      if (air) box.appendChild(air);
       const c = box.appendChild(el('section', 'cl-blk')), hc = c.appendChild(el('header', 'cl-panel-h'));
       /* what is known of a terminal is in the tiles above already: only what nobody has said stands here unasked */
       const open = p => (joined(h, p.key) || {}).ask, unsaid = PORTS.filter(open).length;
@@ -360,9 +322,6 @@
       const again = held && box.querySelector(`[data-at="${held}"]`);
       board.hidden = !board.firstChild;
       if (again) again.focus({ preventScroll: true });
-      const type = AT.type && box.querySelector(`[data-at="${AT.type}"]`);
-      AT.type = '';
-      if (type) type.focus({ preventScroll: true });
       const shown = (opened || AT.come) && box.querySelector('.cl-gear-e');
       AT.come = false;
       if (shown) shown.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

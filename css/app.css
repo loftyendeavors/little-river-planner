@@ -5769,17 +5769,6 @@ body.phone #clNeeds { max-height: none; }
 .cl-gear-e input.field.wide { width: 112px; }
 .cl-gear-n { font-variant-numeric: tabular-nums; }
 .cl .cl-gear-b small.cl-gear-n { color: var(--ink-2); font-weight: 600; }
-/* enough air for summer: a line for each thing that moves or lets in air, its bar as far along as it goes of what is wanted */
-.cl-sum-r { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-12); padding: var(--space-8) 0; }
-.cl-sum-r + .cl-sum-r { border-top: 1px solid var(--line-soft); }
-.cl-sum-t { display: grid; min-width: 0; }
-.cl-sum-t .row-detail { max-width: 64ch; text-wrap: pretty; }
-.cl-sum-r .btn { margin: 0; }
-.cl-sum-f { display: grid; justify-items: end; width: 152px; text-align: right; }
-.cl-sum-f > i { justify-self: stretch; height: 6px; margin-bottom: var(--space-4); border-radius: var(--corner-pill); background: linear-gradient(var(--good) 0 0) 0 / var(--at) 100% no-repeat rgb(var(--ink-a) / 0.1); }
-.cl-sum-f.short > i { background-image: linear-gradient(var(--warn) 0 0); }
-.cl-sum-f b { font-size: var(--type-15); font-variant-numeric: tabular-nums; }
-.cl-sum-f small { font-size: var(--type-11); color: var(--muted); }
 .cl-gear-e .cl-set-r { flex-wrap: wrap; }
 .cl-gear-e > :is(p, .cl-movers) { margin-top: var(--space-8); }
 .cl-pick { flex-wrap: wrap; }
@@ -5985,10 +5974,6 @@ body.phone .cl-rung .cl-stepper .icon-btn { min-width: 44px; }
 body.phone .cl-remind .seg { flex-wrap: wrap; }
 body.phone .cl-gear-e input.field { height: var(--control-phone); }
 body.phone .cl-asks { gap: var(--space-12); }
-body.phone .cl-sum-r { grid-template-columns: 44px minmax(0, 1fr); }
-body.phone .cl-sum-r > .cl-art { width: 44px; height: 33px; }
-body.phone .cl-sum-r > :is(.btn, .cl-sum-f) { grid-column: 2; justify-self: start; }
-body.phone .cl-sum-f { width: 100%; justify-items: start; text-align: left; }
 body.phone .cl-look { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-8); padding: var(--space-8) var(--space-4); }
 body.phone .cl-look .btn { grid-column: 2; justify-self: start; margin: 0; }
 body.phone .cl-units.look { grid-template-columns: minmax(0, 1fr); }
