@@ -281,6 +281,46 @@ with sync_playwright() as pw:
     check("at 1366 on the Timeline with a card open, the season strip keeps month names apart and frost labels inside the track",
           strip1366["hasSeasonRect"] and strip1366["overlaps"] == 0 and strip1366["frostOut"] == 0, strip1366)
 
+    # ── #609: Play season pauses when leaving for a page that does not show it ──
+    was_date = js("return E.d2s(S.date)")
+    play_res = js("""A.setView('map'); A.setDate(new Date(A.planYear(), 2, 1));
+      $('datePlay').click();
+      const started = { date: E.d2s(S.date), pressed: $('datePlay').getAttribute('aria-pressed') };
+      A.setView('harvest');
+      return { started, atLeave: E.d2s(S.date), pressedOnLeave: $('datePlay').getAttribute('aria-pressed'), textOnLeave: $('datePlay').textContent };""")
+    wait(900)
+    play_later = js("return { date: E.d2s(S.date), pressed: $('datePlay').getAttribute('aria-pressed') }")
+    page.evaluate("d => { LRFApp.setView('map'); LRFApp.setDate(LRFEngine.s2d(d)); }", was_date); wait(250)
+    check("Play season pauses on the day it had reached when leaving for a page that does not show it",
+          play_res["started"]["pressed"] == "true" and play_res["pressedOnLeave"] == "false" and play_res["textOnLeave"] == "Play season" and play_later["date"] == play_res["atLeave"] and play_later["pressed"] == "false",
+          [play_res, play_later])
+
+    # ── #609: "Save name and year" keeps typed unsaved dates open, and closes when none are unsaved ──
+    openwin()
+    typed_md = "04-20" if D["frostLast"] != "04-20" else "04-21"
+    orig_farm = js("return (S.plan.settings && S.plan.settings.farm) || ''")
+    setdate("frostLast", typed_md)
+    page.fill("#fdFarm", f"{orig_farm} Renamed")
+    click("#fdFarmSave", 350)
+    stay1 = js("return { open: !!($('seasonDlg') && $('seasonDlg').open), farm: S.plan.settings.farm, box: ($('fd-frostLast') || {}).value, savedFrost: FD.read(eng).dates.frostLast, undo: S.undo.length }")
+    check("with a typed date not yet saved, Save name and year saves the name, keeps the window open with the typed date in its box, and moves no plan date",
+          stay1["open"] is True and stay1["farm"] == f"{orig_farm} Renamed" and stay1["box"] == f"{year}-{typed_md}" and stay1["savedFrost"] == D["frostLast"] and stay1["undo"] == snap0["undo"] + 1, stay1)
+    page.fill("#fdYear", str(year + 1))
+    click("#fdFarmSave", 350)
+    stay2 = js("return { open: !!($('seasonDlg') && $('seasonDlg').open), yr: S.plan.settings.year, h2: ($('seasonDlg') && $('seasonDlg').querySelector('h2') || {}).textContent || '', box: ($('fd-frostLast') || {}).value, min: ($('fd-frostLast') || {}).min, max: ($('fd-frostLast') || {}).max, savedFrost: FD.read(eng).dates.frostLast }")
+    check("when the year is changed too while dates are unsaved, the window stays open and the typed day and month stay in the new year",
+          stay2["open"] is True and stay2["yr"] == year + 1 and str(year + 1) in stay2["h2"] and stay2["box"] == f"{year + 1}-{typed_md}" and stay2["min"] == f"{year + 1}-01-01" and stay2["max"] == f"{year + 1}-12-31" and stay2["savedFrost"] == D["frostLast"], stay2)
+    click("#fdReset", 300)
+    page.fill("#fdFarm", orig_farm)
+    page.fill("#fdYear", str(year))
+    click("#fdFarmSave", 350)
+    closed_clean = js("return { open: !!$('seasonDlg'), farm: S.plan.settings.farm, yr: S.plan.settings.year }")
+    check("with no unsaved dates, Save name and year closes the window as before",
+          closed_clean["open"] is False and closed_clean["farm"] == orig_farm and closed_clean["yr"] == year, closed_clean)
+    for _ in range(12):
+        if not (js("return S.undo.length") > snap0["undo"]): break
+        page.evaluate("LRFApp.undo()"); wait(120)
+
     # ── a phone has no season bar ──
     page.set_viewport_size({"width": 390, "height": 800}); wait(600)
     check("on a phone there is no season bar and so no “Season…”", js("return document.body.classList.contains('phone') && !($('seasonEdit') && $('seasonEdit').offsetParent)"))

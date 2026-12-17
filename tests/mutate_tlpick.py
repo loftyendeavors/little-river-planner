@@ -28,7 +28,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-CD, TL, AH, CSS = "js/card.js", "js/timeline.js", "js/ahead.js", "css/app.css"
+CD, TL, AH, CSS, DR = "js/card.js", "js/timeline.js", "js/ahead.js", "css/app.css", "js/drag.js"
 PAGE = [
  ("the picked bed's row has no orange along it", CSS, ".tl-row.sel::after { content: ''; position: absolute; inset: 0; border-block: 2px solid var(--flag); pointer-events: none; z-index: 5; }\n", ""),
  ("Codex on #89: the orange is drawn on the Timeline round the row, not on the row", CSS, ".tl-row.sel::after { content: ''; position: absolute; inset: 0;", ".tl-row.sel::after { content: ''; position: absolute; inset: -120px 0;"),
@@ -46,6 +46,8 @@ PAGE = [
  # with the card on, the opening stands in the card, whose head is made by js/card.js from the panel's (#130): it is there that the way back is put first
  ("the opening's way back is not first in its head", CD, "    top.prepend(...back);", "    top.append(...back);"),
  ("the way back from the bed's card goes to the bed in the side panel", AH, "onclick: () => (sel.fromBedSeason && root.LRFCard ? root.LRFCard.backToBed(o.bed.id) : App.select({ type: 'bed', id: o.bed.id })) }", "onclick: () => App.select({ type: 'bed', id: o.bed.id, fromBedSeason: true }) }"),
+ ("a drop over the sticky name column still gives the day behind it", TL, "    if (cx < nameRight) return null;\n", ""),
+ ("Alt pressed with the pointer still does not switch move to copy", DR, "    root.addEventListener('keydown', onKey);\n    root.addEventListener('keyup', onKey);\n", ""),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
