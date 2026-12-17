@@ -772,10 +772,11 @@
         render();
       },
     }, checkOpen ? 'Hide list' : `Show ${num(cf.items.length)}`);
+    const pricePart = priceIds.length ? ` · ${num(priceIds.length)} unconfirmed price${priceIds.length === 1 ? '' : 's'}` : '';
     const head = h('div.hv-check-head', { dataset: { hook: 'fc-unconfirmed' } },
       h('span.hv-check-title',
         h('b', 'Check first'),
-        h('span', `${money(cf.unconfirmedDollars)} of ${money(cf.totalRevenue)} rests on unconfirmed figures`)),
+        h('span', `${money(cf.unconfirmedDollars)} of ${money(cf.totalRevenue)} rests on unconfirmed figures${pricePart}`)),
       h('span.hv-check-acts',
         toggle,
         priceIds.length ? h('button.link', { type: 'button', dataset: { hook: 'fc-to-prices' }, onclick: () => root.LRFCropView.ask() }, 'Confirm prices on Crop data') : null));
