@@ -286,7 +286,15 @@
         cell('.c-space', soil ? [spaceBox(m, 'inRow', 'row'), h('i', '×'), spaceBox(m, 'rowSp', 'row')] : NA()),
         cell('.c-yield', m.hc.micro || m.cover ? NA() : [yieldBox(m, p, 'row'), h('small', perWord(m, p))]),
         cell('.c-price', m.cover ? NA() : priceBox(m, 'row')));
-    } else kids.push(cell('.c-price', m.cover ? '' : h(`span${m.hc.price.mine != null ? '.mine' : ''}`, traysPriced(m) ? trayPrice(m).replace(' to ', '–') : m.hc.price.value ? price(m.hc.price.value) : '–')));
+    } else if (m.cover) {
+      kids.push(cell('.c-price', ''));
+    } else if (PHONE.matches || traysPriced(m)) {
+      // read only: on a phone a press on the line opens the crop, and a live tray's prices are the tray plan's
+      const said = traysPriced(m) ? trayPrice(m).replace(' to ', '–') : m.hc.price.value ? price(m.hc.price.value) : '–';
+      kids.push(cell('.c-price', h(`span${m.hc.price.mine != null ? '.mine' : ''}`, said)));
+    } else {
+      kids.push(cell('.c-price', priceBox(m, 'row')));
+    }
     kids.push(cell('.c-unit', m.cover ? NA() : unitBox(m, 'row')), h('div.c-tick', { role: 'cell' }, tick(m)), cell('.c-rev', m.worth ? money(m.worth) : NA()));
     return h(`div.cd-r${on ? '.on' : ''}`, { role: 'row', dataset: { crop: m.id }, onclick: e => { if (!e.target.closest('input, select, button')) open(m.id); } }, kids);
   }

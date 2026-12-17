@@ -338,6 +338,20 @@ def main():
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
         check('and every step of it is taken back', page.evaluate(STATE)['key'] == before['key'])
 
+        # ── the same price, typed in the list while another crop's sheet stands open beside it ──
+        tomato = page.evaluate(CROP, 'Tomato')
+        open_crop('Kale')
+        row = page.query_selector(f'#cdList [data-key="row|{tomato}|price"]')
+        if row:
+            row.click()
+            row.fill('4.25')
+            row.press('Enter')
+            page.wait_for_timeout(120)
+        check('a price typed in the list is that crop’s, confirmed and answered by name; the sheet beside it stays, and Enter goes to the price under it',
+              page.evaluate('id => LRFApp.state.engine.harvestFor(id).price.mine', tomato) == 4.25 and page.evaluate(looked, tomato) and said().startswith('Tomato')
+              and page.evaluate('LRFCropView.state.cur') == page.evaluate(CROP, 'Kale') and page.evaluate("() => /^row[|].+[|]price$/.test(document.activeElement.dataset.key || '')"), said())
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+
         # ── sold by another unit, picked another way ──
         tomato = page.evaluate(CROP, 'Tomato')
         open_crop('Tomato')
