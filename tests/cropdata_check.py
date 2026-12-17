@@ -356,8 +356,24 @@ def main():
         total = page.evaluate(units, basil)
         page.select_option(f'[data-key="picked|{basil}"]', 'weekly')
         page.wait_for_timeout(120)
-        check('turned to a yield a week, a crop picked for a set number of days is forecast to give what it gave, and the answer says the sum',
-              total > 0 and abs(page.evaluate(units, basil) / total - 1) < 0.02 and ' in all over ' in said() and ' a week' in said(), [total, page.evaluate(units, basil), said()])
+        check('turned to a yield a week, a crop picked for a set number of days is forecast to give what it gave, and the answer says so',
+              total > 0 and abs(page.evaluate(units, basil) / total - 1) < 1e-6 and ' a week' in said() and 'in the season' in said(), [total, page.evaluate(units, basil), said()])
+        page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
+        open_crop('Cherry tomato')   # picked to the season's end, for longer in the heated house than in the field (#587)
+        cherry = page.evaluate(CROP, 'Cherry tomato')
+        stood = page.evaluate("id => [LRFApp.state.engine.harvestFor(id).cells.field.value, JSON.stringify(LRFApp.state.plan.assumptions || null)]", cherry)
+        total = page.evaluate(units, cherry)
+        about = page.evaluate("() => [...document.querySelectorAll('#cdSheet .cd-g p')].map(p => p.textContent).find(t => t.startsWith('About ')) || ''")
+        page.select_option(f'[data-key="picked|{cherry}"]', 'weekly')
+        page.wait_for_timeout(120)
+        shown = page.evaluate("id => ['field', 'heated'].map(env => +[...document.querySelectorAll('#cdSheet input')].find(x => x.dataset.key && x.dataset.key.endsWith(`|${id}|${env}|yield`)).value)", cherry)
+        check('a crop picked to the season’s end, turned to a yield a week, gives what it gave; each place’s box and the sheet’s line before the press say its own week',
+              total > 0 and abs(page.evaluate(units, cherry) / total - 1) < 1e-6 and 0 < shown[1] < shown[0] < stood[0] and all(str(x) in about for x in shown), [total, page.evaluate(units, cherry), shown, about, said()])
+        page.evaluate("() => { LRFApp.state.undo.length = 0; }")   # as on another day
+        page.select_option(f'[data-key="picked|{cherry}"]', 'spread')
+        page.wait_for_timeout(120)
+        check('and turned back on another day it reads as it did before', page.evaluate("id => [LRFApp.state.engine.harvestFor(id).cells.field.value, JSON.stringify(LRFApp.state.plan.assumptions || null)]", cherry) == stood, said())
+        page.evaluate("() => { LRFApp.state.undo.length = 0; }")
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
 
         # ── every figure saves, answers once, and is taken back whole ──

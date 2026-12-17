@@ -330,6 +330,94 @@
     return { id, c, hc, year, cover, more, asked, how: howOf(c), name: nameOf(c), n: x.n, worth: x.worth, from: x.from, to: x.to, own: x.own, units: [...x.units.values()], used: x.varieties, places, main, confirmed, toConfirm: priced && !confirmed };
   }
 
+  // ───────────────────────── a crop picked another way ─────────────────────────
+  /** A figure worked out, kept exact enough that turning it there and back gives the one he started with: 5, and not 4.9999998. */
+  function tidy(n) {
+    for (const places of [3, 6]) {
+      const short = +n.toFixed(places);
+      if (Math.abs(short - n) < 1e-10) return short;
+    }
+    return +n.toFixed(12);
+  }
+  /** The engine of one crop's plantings alone, under another list: all that is needed to say what the crop gives. */
+  function aloneWith(eng, cropId, assumptions) {
+    const plantings = (eng.plan.plantings || []).filter(p => p.cropId === cropId);
+    return E.create({ ...eng.plan, assumptions, plantings }, eng.lib);
+  }
+  /**
+   * What each yield on the list brings in the season: a map of "crops|id|place" or "varieties|id|place" to { env, amount, each }.
+   * `amount` is what the plantings that follow the yield put in the forecast, `each` what they would put there for a yield of 1.
+   * A planting with a yield of its own follows none, and neither does a product with its own.
+   */
+  function broughtBy(eng, cropId) {
+    const out = new Map();
+    const apart = new Set(eng.thingsOf(cropId).filter(t => t.from !== 'harvest').map(t => t.id));
+    for (const row of F.build(eng).rows) {
+      if (row.cropId !== cropId || apart.has(row.thing)) continue;
+      for (const q of row.plantings) {
+        const y = eng.yieldOf(q.p, q.r);
+        const env = eng.envOf(q.r.b);
+        const figure = y.pattern === 'weekly' ? y.perWeek : y.per;
+        if (y.own || !env || !(figure > 0)) continue;
+        const key = y.by === 'variety' ? `varieties|${q.p.varietyId}|${env}` : `crops|${cropId}|${env}`;
+        const sum = out.get(key) || { env, amount: 0, each: 0 };
+        sum.amount += q.inYear;
+        sum.each += q.inYear / figure;
+        out.set(key, sum);
+      }
+    }
+    return out;
+  }
+  /**
+   * A crop's yields, turned between a total and a week's picking so that each place gives in the season what it gave (#587).
+   * `was` and `now`: the list before and after, the same but for how the crop is picked. A crop picked to the season's end is
+   * picked for longer than its stated harvest days, and not for as long in one place as in another, so each place is turned by
+   * what its own plantings give. Returns [{ kind, id, env, yield }]: a place whose yield was a default is in it too, and a yield
+   * of null goes back to the default, where that gives the same. With nothing planted, the stated harvest days are all there is.
+   */
+  function turnYields(eng, cropId, was, now) {
+    const before = aloneWith(eng, cropId, was);
+    const after = aloneWith(eng, cropId, now);
+    const cellsOf = (list, kind, id) => Object.entries(((list[kind] || {})[id]) || {});
+    const bare = { ...now, crops: { ...now.crops, [cropId]: Object.fromEntries(cellsOf(now, 'crops', cropId).map(([env, cell]) => [env, { ...cell, yield: null }])) } };
+    const gave = broughtBy(before, cropId);
+    const gives = broughtBy(after, cropId);
+    const byDefault = broughtBy(aloneWith(eng, cropId, bare), cropId);
+    const stated = before.harvestFor(cropId).nominal;
+    const weekly = after.harvestFor(cropId).weekly;
+    const out = [];
+    const done = new Set();
+    for (const [key, sum] of gave) {
+      const next = gives.get(key);
+      if (!next) continue;
+      const [kind, id, env] = key.split('|');
+      const cell = ((now[kind] || {})[id] || {})[env] || {};
+      const plain = byDefault.get(key);
+      const same = kind === 'crops' && cell.rows == null && cell.inRow == null && plain && Math.abs(plain.amount / sum.amount - 1) < 1e-7;
+      out.push({ kind, id, env, yield: same ? null : tidy(sum.amount / next.each) });
+      done.add(key);
+    }
+    // a yield typed where nothing follows it yet is turned as the crop is in that place, or else by the stated days
+    const each = (map, env) => [...map.values()].filter(x => x.env === env).reduce((n, x) => n + x.each, 0);
+    const ids = [['crops', cropId], ...Object.keys(now.varieties || {}).filter(id => (eng.variety(id) || {}).cropId === cropId).map(id => ['varieties', id])];
+    for (const [kind, id] of ids) {
+      for (const [env, cell] of cellsOf(now, kind, id)) {
+        if (!given(cell && cell.yield) || done.has(`${kind}|${id}|${env}`)) continue;
+        const there = each(gave, env) / each(gives, env);
+        const by = there > 0 && Number.isFinite(there) ? there : weekly ? 7 / stated : stated / 7;
+        out.push({ kind, id, env, yield: tidy(+cell.yield * by) });
+      }
+    }
+    return out;
+  }
+  /** The same for another product of the crop, which has one yield: what to multiply it by, or null where none is forecast. */
+  function turnProduct(eng, cropId, id, was, now) {
+    const total = list => F.build(aloneWith(eng, cropId, list)).rows.filter(r => r.thing === id).reduce((n, r) => n + r.total, 0);
+    const before = total(was);
+    const after = total(now);
+    return before > 0 && after > 0 ? before / after : null;
+  }
+
   // ───────────────────────── what wants a look ─────────────────────────
   /** The kinds of thing to check, in the order they are listed. */
   const KINDS = {
@@ -430,5 +518,5 @@
   const numberTyped = text => (/^\$?\s*(\d+\.?\d*|\.\d+)\s*%?$/.test(String(text).trim().replace(/,(?=\d{3}\b)/g, '')) ? parseFloat(String(text).replace(/[$,\s]/g, '')) : null);
 
   return { PLACE, SHORT, IN, FROM, HOW, ALL, KINDS, KIND_IDS, plural, materialOf, howOf, raised, isCover, varietyName, nameOf, ownRec, libCrop, cropFig, cropOps, howOps, varietyDays, varietyOps, settingsOps, carrierOps,
-    daysToKeep, study, crop, sellable, varietyPlaces, priceConfirmed, follows, issuesOf, perFoot, sowingsSaid, thanksgiving, dayTyped, numberTyped };
+    daysToKeep, study, crop, sellable, tidy, turnYields, turnProduct, varietyPlaces, priceConfirmed, follows, issuesOf, perFoot, sowingsSaid, thanksgiving, dayTyped, numberTyped };
 });

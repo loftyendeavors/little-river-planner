@@ -169,14 +169,29 @@
     const { unit } = m.hc;
     return App.setSell(m.id, { unit: to === unit.fallback ? null : to }, words(m, null, to === 'each' ? 'sold each' : `sold by the ${to}`), { still: true, more: 'no figure is converted: check the price and the yield' });
   }
+  const patternOf = to => ({ pattern: to === 'spread' ? null : to });
+  /** How the crop's yield reads where it grows, before a switch and after it: "its yield of 5 lb in all is 0.26 lb a week in the field". */
+  function turnedSaid(m, after) {
+    const next = after.harvestFor(m.id);
+    const say = (cell, weekly) => `${fig(cell.value)} ${unitWord(m.hc.unit.value, cell.value)}`.trim() + (weekly ? ' a week' : ' in all');
+    const places = m.places.filter(p => p.cell && p.cell.value != null);
+    const planted = places.filter(p => p.n);
+    const rows = (planted.length ? planted : places.slice(0, 1)).map(p => ({ was: say(p.cell, m.hc.weekly), now: say(next.cells[p.env], next.weekly), where: places.length > 1 ? ` ${IN[p.env]}` : '' })).filter(r => r.was !== r.now);
+    if (!rows.length) return '';
+    const F = root.LRFForecast;
+    const sold = eng => F.build(eng).rows.filter(r => r.cropId === m.id && r.total > 0);
+    const before = sold(App.state.engine);
+    const then = sold(after);
+    const same = before.length && then.length === before.length && then.every((r, i) => r.key === before[i].key && Math.abs(r.total / before[i].total - 1) < 1e-6);
+    const alike = key => rows.every(r => r[key] === rows[0][key]);
+    const now = alike('now') ? rows[0].now : rows.map(r => r.now + r.where).join(', ');
+    const text = alike('was') ? `its yield of ${rows[0].was} is ${now}` : `its yield is now ${rows.map(r => `${r.now}${r.where}, was ${r.was}`).join('; ')}`;
+    return same ? `${text} · still ${before.map(r => F.amount(r.total, r.unit, r.group)).join(' and ')} in the season` : text;
+  }
   function setPattern(m, to) {
-    const eng = App.state.engine, env = m.main.env, was = m.hc.cells[env], change = { pattern: to === 'spread' ? null : to }, ops = App.sellOps(m.id, change);
+    const ops = App.sellOps(m.id, patternOf(to));
     if (!ops) return false;
-    const next = App.engineAfter(ops).harvestFor(m.id), now = next.cells[env];
-    // a total is read over the crop's stated harvest days: a planting picked for longer then gives more, and the answer says the sum
-    const unit = n => unitWord(m.hc.unit.value, n), say = (cell, weekly) => `${fig(cell.value)} ${unit(cell.value)}`.trim() + (weekly ? ' a week' : ' in all');
-    const turned = was && now && was.value != null && Math.abs(was.value - now.value) > 1e-9 ? `its yield of ${say(was, m.hc.weekly)} over ${plural(m.hc.nominal, 'day')} is ${say(now, next.weekly)}` : '';
-    return App.setSell(m.id, change, words(m, null, `picked ${PATTERN[to].toLowerCase()}`), { still: true, more: turned || eng.perSaid(m.hc.basis) });
+    return App.setSell(m.id, patternOf(to), words(m, null, `picked ${PATTERN[to].toLowerCase()}`), { still: true, more: turnedSaid(m, App.engineAfter(ops)) || App.state.engine.perSaid(m.hc.basis) });
   }
   const setSpan = (m, to) => App.setSell(m.id, { days: to === 'season' ? 'season' : Math.max(1, Math.round(+m.c.hw > 0 ? +m.c.hw : m.hc.nominal)) }, words(m, null, to === 'season' ? 'picked to the season’s end' : `picked for ${Math.max(1, Math.round(+m.c.hw > 0 ? +m.c.hw : m.hc.nominal))} days`));
   /** The rows or the spacing a yield is typed for is kept beside it, as it always was (E2d). */
@@ -512,6 +527,14 @@
   }
 
   // ── harvest and sale ──
+  /** Each place's yield said the other way, a total for a week's picking or a week's for a total: what the switch would make of it. */
+  function otherWay(m) {
+    const places = m.places.filter(p => p.cell && p.cell.value != null && !p.sellable);
+    const ops = places.length ? App.sellOps(m.id, patternOf(m.hc.weekly ? 'spread' : 'weekly')) : null;
+    if (!ops) return [];
+    const { cells } = App.engineAfter(ops).harvestFor(m.id);
+    return places.map(p => ({ p, n: cells[p.env].value }));
+  }
   function harvest(m) {
     if (m.hc.micro || m.cover) return null;
     const { hc } = m, season = m.main.season, R = [];
@@ -520,8 +543,8 @@
     if (hc.young) ['Yield, planting year', 'Yield, second year'].forEach((name, i) => { const y = hc.young[i]; R.push(line(name, box({ key: `young|${m.id}|${i}`, value: y.value, mine: y.mine, max: 100, ph: 'all of it', tip: y.source ? `Published: ${y.source}` : null, label: `${name}, percent of a full yield`, save: n => App.setSell(m.id, { young: hc.young.map((x, j) => (j === i ? n : x.mine)) }, words(m, null, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fig(n)}%`}`), { still: true }) }), y.value == null ? '' : '%')); });
     R.push(line('Storage', box({ key: `keep|${m.id}`, value: hc.keep.value || null, mine: hc.keep.mine || null, max: 104, ph: 'none', label: 'Storage, weeks', save: n => App.setSell(m.id, { keep: n }, words(m, null, n ? `keeps ${fig(n)} week${n === 1 ? '' : 's'}` : 'does not keep'), { still: true }) }), hc.keep.value ? 'wk' : ''));
     if (hc.house.farm) R.push(line('Personal use', box({ key: `home|${m.id}`, value: 100 - hc.house.sold, mine: hc.share.mine, max: 100, label: 'Personal use, percent', save: n => App.setSell(m.id, { share: n == null ? null : 100 - n }, words(m, null, n == null ? 'personal use back to the default' : `personal use ${fig(100 - hc.house.sold)} to ${fig(n)}%`), { still: true }) }), '%'));
-    const unit = hc.unit.value, per = hc.basis === 'ft' ? 'a foot' : 'a plant', rates = m.places.filter(p => p.cell && p.cell.value != null && !p.sellable).map(p => ({ p, n: hc.weekly ? p.cell.total : p.cell.weekly }));
-    const about = hc.pattern.value === 'once' || !rates.length ? null : ['About ', rates.map(({ p, n }, i) => [i ? ', ' : '', h('b', `${fig(n)}${i ? '' : ` ${unitWord(unit, n)}`}`.trim()), i ? '' : ` ${per} ${hc.weekly ? 'in all' : 'each week'}`, rates.length > 1 ? ` ${IN[p.env]}` : '']), '.'];
+    const unit = hc.unit.value, per = hc.basis === 'ft' ? 'a foot' : 'a plant', rates = hc.pattern.value === 'once' ? [] : otherWay(m);
+    const about = !rates.length ? null : ['About ', rates.map(({ p, n }, i) => [i ? ', ' : '', h('b', `${fig(n)}${i ? '' : ` ${unitWord(unit, n)}`}`.trim()), i ? '' : ` ${per} ${hc.weekly ? 'in all' : 'each week'}`, rates.length > 1 ? ` ${IN[p.env]}` : '']), '.'];
     const sold = root.LRFThings.sold(m);
     return h('div', group('Harvest and sale', R, sold ? [about, about ? ' ' : '', `${sold} to sell in ${m.year}.`] : about), root.LRFThings.parts(m, kit));
   }
