@@ -45,10 +45,24 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, V = LRFSowView, W = LRFWee
        "const figs = ids => Object.fromEntries(ids.map(id => { const e = S.engine, p = e.planting(id), r = p && e.calc(p); return [id, r ? [E.d2s(r.field), E.validDate(r.first) ? E.d2s(r.first) : null] : null]; }));")
 def js(page, body, arg=None):
     return page.evaluate("(arg) => { %s %s }" % (PRE, body), arg)
-def press(page, selector, ms=350):
+def settle(page, frames=2):
+    page.evaluate(
+        "(n) => new Promise(res => { const step = k => k <= 0 ? res() : requestAnimationFrame(() => step(k - 1)); step(n); })",
+        frames,
+    )
+def wait_until(page, body, arg=None, timeout=5000):
+    try:
+        page.wait_for_function("(arg) => { %s return Boolean(%s); }" % (PRE, body), arg=arg, timeout=timeout)
+        return True
+    except Exception:
+        return False
+def press(page, selector):
     hit = page.locator(selector)
-    if not hit.count() or not hit.first.is_visible(): return False
-    hit.first.click(timeout=3000); page.wait_for_timeout(ms); return True
+    if not hit.count() or not hit.first.is_visible():
+        return False
+    hit.first.click(timeout=3000)
+    settle(page)
+    return True
 def snap(page): return js(page, "return { plan: JSON.stringify(S.plan), undo: S.undo.length };")
 
 def run(pw):
@@ -58,10 +72,13 @@ def run(pw):
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
     if backup and page.evaluate("LRFApp.isSample()"):
-        page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
-        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
-        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
-    js(page, "A.setView('sow'); return null;"); page.wait_for_timeout(900)
+        page.set_input_files("#importFile", backup)
+        wait_until(page, "!!document.querySelector('dialog[open] .btn.primary') || (S.plan.plantings.length > 600 && !A.isSample())", timeout=60000)
+        if page.locator("dialog[open] .btn.primary").count():
+            page.locator("dialog[open] .btn.primary").click()
+        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
+    js(page, "A.setView('sow'); return null;")
+    settle(page)
     start = snap(page)
     nothing = js(page, "return !S.plan.plantings.some(p => p.done && Object.keys(p.done).length) && V.tasks().some(t => open(t) && t.due < now);")
     check("the plan holds nothing recorded, and tasks are late on the pretended day, for the check to work on", nothing)
@@ -69,7 +86,7 @@ def run(pw):
     # ── Upcoming weeks ── (a task of next week recorded done first, through the page's own step, so that what is done is seen to be left out)
     pre_up = snap(page)
     ticked = js(page, "const cur = LRFTrays.monday(now), t = V.tasks().find(t => open(t) && t.due >= plus(cur, 7) && t.due <= plus(cur, 13)); if (!t) return null; A.recordWork(t.items(), { date: now, follow: true }); return t.half;")
-    page.wait_for_timeout(500)
+    settle(page)
     check("a task of next week is recorded done through the page's own step, for the check", ticked)
     up = js(page, """const rows = hooks('tasks-upcoming-week'), cur = LRFTrays.monday(now), all = V.tasks().filter(open);
       return { card: drawn(hook('tasks-upcoming')), below: !!hook('tasks-upcoming') && (hook('tasks-upcoming').getBoundingClientRect().top >= $('tkLists').getBoundingClientRect().bottom - 1 || hook('tasks-upcoming').getBoundingClientRect().left >= $('tkLists').getBoundingClientRect().right - 1),
@@ -86,15 +103,19 @@ def run(pw):
     check("each line's trays are counted as Trays to fill counts them, trays shared by several sowings once", all(r["trays"] == r["wantTrays"] for r in up["rows"]) and any(r["shared"] for r in up["rows"]), [(r["trays"], r["wantTrays"], r["shared"]) for r in up["rows"]])
     check("a line shows the photographs of its varieties, four at most a list", any(r["pics"] > 0 for r in up["rows"]) and all(r["pics"] <= 8 for r in up["rows"]), [r["pics"] for r in up["rows"]])
     target = js(page, "return hooks('tasks-upcoming-week')[1] && hooks('tasks-upcoming-week')[1].dataset.week;")
-    page.locator('[data-hook="tasks-upcoming-week"]').nth(1).click(); page.wait_for_timeout(500)
+    page.locator('[data-hook="tasks-upcoming-week"]').nth(1).click()
+    settle(page)
     went = js(page, "return { where: V.where(), want: arg, after: hooks('tasks-upcoming-week').map(r => r.dataset.week), next: [1, 2, 3, 4].map(i => plus(arg, 7 * i)) };", target)
     check("a press on a line shows that whole week, and Upcoming weeks then lists the four weeks after it", went["where"]["day"] is None and went["where"]["week"] == went["want"] and went["after"] == went["next"], went)
     page.screenshot(path=str(shots / "upcoming.png"), full_page=True)
-    js(page, "A.undo(); V.show(now); return null;"); page.wait_for_timeout(500)
+    js(page, "A.undo(); V.show(now); return null;")
+    settle(page)
     check("Undo of that tick gives back the plan exactly", snap(page)["plan"] == pre_up["plan"])
 
     # ── Trays to fill ──  (with Late open it counts the late sowings too; folded, today's alone: today_first_check.py)
-    for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(300)
+    for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()):
+        page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click()
+        settle(page)
     fill = js(page, """const el = hook('tasks-trays-to-fill'), t = el ? el.textContent : '', inNursery = !!el && !!el.closest('[data-half="nursery"]');
       const sow = V.tasks().filter(x => open(x) && x.sow && x.id === 'plugs' && x.due <= now && !x.line.group && x.line.batch && x.line.batch.medium !== 'pots' && x.line.trays >= 1);
       const m = t.match(/(\\d+) trays?/); return { drawn: drawn(el), inNursery, first: el && el.closest('.tk-body') && el.closest('.tk-body').firstElementChild === el, trays: m ? +m[1] : null, text: t, tags: el ? el.querySelectorAll('.tk-fill-sizes span').length : 0, one: sow[0] ? { key: sow[0].key, trays: Math.ceil(sow[0].line.trays - 1e-9) } : null };""")
@@ -108,15 +129,19 @@ def run(pw):
     check("there is a sowing in plug trays on screen, of its own trays, to tick for the check", fill["one"], fill)
     if fill["one"]:
         before = snap(page)
-        js(page, "const t = V.tasks().find(x => x.key === arg); A.recordWork(t.items(), { date: t.due, follow: true }); return null;", fill["one"]["key"]); page.wait_for_timeout(600)
+        js(page, "const t = V.tasks().find(x => x.key === arg); A.recordWork(t.items(), { date: t.due, follow: true }); return null;", fill["one"]["key"])
+        settle(page)
         fell = js(page, "const el = hook('tasks-trays-to-fill'), m = el && el.textContent.match(/(\\d+) trays?/); return m ? +m[1] : null;")
         check("Trays to fill falls by that sowing's trays once it is ticked", fell == fill["trays"] - fill["one"]["trays"], {"was": fill["trays"], "now": fell, "sowing": fill["one"]})
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("Undo of that tick gives back the plan exactly", snap(page)["plan"] == before["plan"])
 
     # ── Mark all done ──
     # what is late is one line under today's work; opened, Mark all done stands on it
-    for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(300)
+    for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()):
+        page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click()
+        settle(page)
     groups = js(page, """return [...document.querySelectorAll('#swWrap .tk-sec, #swWrap [data-hook="tasks-late-group"]')].map(s => { const late = s.dataset.hook === 'tasks-late-group', head = late ? s.querySelector('[data-hook="tasks-late"]') : s;
       return { name: late ? 'Late' : (s.querySelector('.tk-sec-name') || {}).textContent, n: +((head.querySelector('.tk-sec-n') || {}).textContent || '0').split(' ')[0].replace(/,/g, ''), all: !!s.querySelector('[data-hook="tasks-mark-all"]'), half: s.closest('[data-half]') && s.closest('.tk-list').dataset.half }; });""")
     check("every Late or Today group of three or more has Mark all done, and none of fewer has it",
@@ -128,37 +153,46 @@ def run(pw):
         before = snap(page)
         ids = js(page, "return [...new Set(arg.flatMap(k => V.tasks().find(t => t.key === k).items().map(i => i.id)))];", keys)
         figs0 = js(page, "return figs(arg);", ids)
-        late.first.click(); page.wait_for_timeout(500)
+        late.first.click()
+        settle(page)
         pop = js(page, "const p = $('tkPop'); return { open: !p.hidden, title: (p.querySelector('strong') || {}).textContent, today: !!p.querySelector('.tk-quick button[data-pick=\"' + now + '\"]'), each: drawn(hook('tasks-mark-all-each')), where: V.where().pop };")
         check("Mark all done on late tasks asks one day for all of them, or each on its own day", pop["open"] and pop["where"] == "all" and pop["today"] and pop["each"] and "were they done" in (pop["title"] or ""), pop)
-        page.hover('[data-hook="tasks-mark-all-each"]'); page.wait_for_timeout(200)
+        page.hover('[data-hook="tasks-mark-all-each"]')
+        settle(page)
         hint = js(page, "return $('tkHint').textContent;")
         check("pointed at, each on its own day says that nothing moves", "nothing moves" in hint, hint)
-        page.hover('#tkPop .tk-quick button[data-pick]'); page.wait_for_timeout(300)
+        page.hover('#tkPop .tk-quick button[data-pick]')
+        settle(page)
         hint_today = js(page, "return $('tkHint').textContent;")
         pre = js(page, "const list = arg.map(k => V.tasks().find(t => t.key === k)); const p = A.previewWork(list.flatMap(t => t.items()), { date: now, follow: true }, { impact: false, firsts: true }); return { moved: p.moved.length, firsts: p.firsts.length };", keys)
         check("pointed at, today says how many plantings go out later and how many first harvests move, as the plan works it out",
               ((pre["moved"] == 0 and "go out" not in hint_today) or (str(pre["moved"]) + " planting") in hint_today) and ((pre["firsts"] == 0 and "first harvest" not in hint_today) or (str(pre["firsts"]) + " first harvest") in hint_today) and (pre["moved"] + pre["firsts"] > 0 or "nothing moves" in hint_today), {"hint": hint_today, "said": pre})
-        press(page, '[data-hook="tasks-mark-all-each"]', 800)
+        press(page, '[data-hook="tasks-mark-all-each"]')
         after = js(page, "return { figs: figs(arg.ids), done: arg.keys.map(k => { const t = V.tasks().find(x => x.key === k); return t ? [t.state, t.on, t.due] : null; }), undo: S.undo.length, toast: $('toast').textContent };", {"ids": ids, "keys": keys})
         check("each on its own day records every one of them on the day it was due", all(d and d[0] == "done" and d[1] == d[2] for d in after["done"]), after["done"][:4])
         check("and nothing moves: the day each planting goes out and its first harvest are as they were", after["figs"] == figs0, {"before": list(figs0.items())[:2], "after": list(after["figs"].items())[:2]})
         check("it is one step, said once with Undo", after["undo"] == before["undo"] + 1 and "recorded each on the day it was due" in after["toast"], after["toast"])
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("Undo gives back the plan exactly", snap(page)["plan"] == before["plan"])
         # the same on one day, today: what it moves is what it said
-        late.first.click(); page.wait_for_timeout(400); press(page, '#tkPop .tk-quick button[data-pick]', 900)
+        late.first.click()
+        settle(page)
+        press(page, '#tkPop .tk-quick button[data-pick]')
         moved = js(page, "return arg.ids.filter(id => { const a = arg.was[id], e = S.engine, p = e.planting(id), r = p && e.calc(p); return a && r && a[1] !== (E.validDate(r.first) ? E.d2s(r.first) : null); }).length;", {"ids": ids, "was": figs0})
         check("on one day, today, as many first harvests move as it said", moved == pre["firsts"], {"moved": moved, "said": pre})
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(600)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("and Undo gives that back exactly too", snap(page)["plan"] == before["plan"])
     today = page.locator('.tk-sec:not(.late) [data-hook="tasks-mark-all"]')
     if today.count():
         before = snap(page); tkeys = json.loads(today.first.get_attribute("data-keys"))
-        today.first.click(); page.wait_for_timeout(800)
+        today.first.click()
+        settle(page)
         rec = js(page, "return { pop: V.where().pop, done: arg.map(k => { const t = V.tasks().find(x => x.key === k); return t && t.state === 'done' && t.on === now; }) };", tkeys)
         check("Mark all done on Today records them at once, today, without asking", rec["pop"] is None and all(rec["done"]), rec)
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("Undo gives back the plan exactly", snap(page)["plan"] == before["plan"])
     else: check("a Today group of three or more is there for the check", False, groups)
 
@@ -170,37 +204,48 @@ def run(pw):
       } return null;""")
     check("the plan has a planting out or a sowing in the ground whose bed another planting still holds that day, for the check", held)
     if held:
-        js(page, "V.show(arg); return null;", held["due"]); page.wait_for_timeout(600)
+        js(page, "V.show(arg); return null;", held["due"])
+        settle(page)
         fl = js(page, "const r = row(arg.key), f = r && r.querySelector('.tk-flag'), cs = f && getComputedStyle(f); return { text: f ? f.textContent : '', h: f ? f.getBoundingClientRect().height : 0, lh: cs ? parseFloat(cs.lineHeight) || 17 : 0, wrap: cs ? cs.whiteSpace : '', free: arg.free, day: LRFUI.day(E.s2d(arg.free)) };", held)
         check("its row is flagged with the day its bed is free", fl["text"].startswith("Bed not free until") and fl["day"] in fl["text"], fl)
         check("the flag is one line that does not wrap", fl["wrap"] == "nowrap" and fl["h"] <= fl["lh"] * 1.5 + 1, fl)
         page.screenshot(path=str(shots / "flag.png"))
-        js(page, "V.show(now); return null;"); page.wait_for_timeout(400)
+        js(page, "V.show(now); return null;")
+        settle(page)
 
     # ── a tick a week or more ahead asks first; within a week it does not ──
     ahead = js(page, "const far = V.tasks().find(t => open(t) && t.due >= plus(now, 9) && t.due <= plus(now, 40) && t.id !== 'live'), near = V.tasks().find(t => open(t) && t.due > now && t.due <= plus(now, 5) && t.id !== 'live'); return far && near ? { far: far.key, farDue: far.due, farItems: far.items(), near: near.key, nearDue: near.due, nearItems: near.items() } : null;")
     check("the plan has a task nine days or more ahead and one within the week, for the check", ahead)
     if ahead:
         before = snap(page)
-        js(page, "V.show(arg); return null;", ahead["farDue"]); page.wait_for_timeout(500)
-        page.locator('#swWrap .tk-row[data-line="%s"] .tk-tick' % ahead["far"].replace('"', '\\"')).first.click(); page.wait_for_timeout(500)
+        js(page, "V.show(arg); return null;", ahead["farDue"])
+        settle(page)
+        page.locator('#swWrap .tk-row[data-line="%s"] .tk-tick' % ahead["far"].replace('"', '\\"')).first.click()
+        settle(page)
         asked = js(page, "const p = $('tkPop'); return { open: !p.hidden, mode: V.where().pop, text: p.textContent, recorded: S.undo.length };")
         days = js(page, "return E.dayDiff(E.s2d(arg), E.s2d(now));", ahead["farDue"])
         check("a tick a week or more ahead asks first, and says how far ahead it is", asked["open"] and asked["mode"] == "ahead" and ("in %d days" % days) in asked["text"] and asked["recorded"] == before["undo"], asked)
-        press(page, '[data-hook="tasks-ahead-no"]', 1300)
+        press(page, '[data-hook="tasks-ahead-no"]')
+        page.wait_for_timeout(1300)   # proves Not yet records nothing, even past the tick fold (480 + 300 ms)
         check("Not yet records nothing", snap(page)["plan"] == before["plan"])
-        page.locator('#swWrap .tk-row[data-line="%s"] .tk-tick' % ahead["far"].replace('"', '\\"')).first.click(); page.wait_for_timeout(400)
-        press(page, '[data-hook="tasks-ahead-yes"]', 1300)
+        page.locator('#swWrap .tk-row[data-line="%s"] .tk-tick' % ahead["far"].replace('"', '\\"')).first.click()
+        settle(page)
+        press(page, '[data-hook="tasks-ahead-yes"]')
         did = js(page, "return arg.map(i => SL.doneDate(S.engine.planting(i.id), i.kind));", ahead["farItems"])
         check("Record it today records it as done today", did and all(x == js(page, "return now;") for x in did), did)
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
-        js(page, "V.show(arg); return null;", ahead["nearDue"]); page.wait_for_timeout(500)
-        page.locator('#swWrap .tk-row[data-line="%s"] .tk-tick' % ahead["near"].replace('"', '\\"')).first.click(); page.wait_for_timeout(1300)
+        js(page, "A.undo(); return null;")
+        settle(page)
+        js(page, "V.show(arg); return null;", ahead["nearDue"])
+        settle(page)
+        page.locator('#swWrap .tk-row[data-line="%s"] .tk-tick' % ahead["near"].replace('"', '\\"')).first.click()
+        settle(page)
         near = js(page, "return { pop: V.where().pop, done: arg.map(i => SL.doneDate(S.engine.planting(i.id), i.kind)) };", ahead["nearItems"])
         check("a tick within the week records at once, without asking", near["pop"] is None and all(x == js(page, "return now;") for x in near["done"]), near)
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("Undo gives back the plan exactly", snap(page)["plan"] == before["plan"])
-        js(page, "V.show(now); return null;"); page.wait_for_timeout(400)
+        js(page, "V.show(now); return null;")
+        settle(page)
 
     # ── "⋯": take back everything recorded ──
     before = snap(page)
@@ -228,20 +273,26 @@ def run(pw):
     recorded = snap(page)
     check("the sowings recorded took seed off its lots, for the check of its return", made["seed"] != seed0)
     check("sowings, other tasks, a task put off, one skipped and a note are recorded through the page's own steps, for the check", made["n"]["sowings"] >= 1 and made["n"]["jobs"] >= 1 and made["n"]["delays"] >= 1 and made["n"]["skips"] >= 1, made["n"])
-    press(page, '[data-hook="tasks-more"]', 400)
+    press(page, '[data-hook="tasks-more"]')
     menu = js(page, "const b = hook('tasks-takeback'); return { pop: V.where().pop, drawn: drawn(b), off: b ? b.disabled : null };")
     check("\"⋯\" at the top of Tasks opens a menu with Take back everything recorded…", menu["pop"] == "more" and menu["drawn"] and menu["off"] is False, menu)
-    press(page, '[data-hook="tasks-takeback"]', 500)
+    press(page, '[data-hook="tasks-takeback"]')
     sheet = js(page, "const d = hook('tasks-takeback-sheet'); return { open: !!d && d.open, text: d ? d.textContent : '', lines: d ? [...d.querySelectorAll('li')].map(li => li.textContent) : [] };")
     n = made["n"]
     want = ["%d sowing" % n["sowings"], "%d other task" % n["jobs"], "%d task" % n["delays"], "%d skipped task" % n["skips"]]
     check("the sheet counts what goes back: sowings, other tasks, what was put off and what was skipped", sheet["open"] and all(any(w in l for l in sheet["lines"]) for w in want), {"want": want, "lines": sheet["lines"]})
     check("the sheet says notes stay, and that a snapshot is kept first", "note" in " ".join(sheet["lines"]) and "snapshot" in sheet["text"].lower(), sheet["text"][:400])
     page.screenshot(path=str(shots / "takeback-sheet.png"))
-    page.locator('[data-hook="tasks-takeback-sheet"] .btn:not(.primary)').click(); page.wait_for_timeout(400)
+    page.locator('[data-hook="tasks-takeback-sheet"] .btn:not(.primary)').click()
+    wait_until(page, "!document.querySelector('[data-hook=\"tasks-takeback-sheet\"][open]')", timeout=2000)
+    settle(page)
     check("Cancel takes nothing back", snap(page)["plan"] == recorded["plan"])
     snaps0 = page.evaluate("async () => (await LRFApp.snapshots()).rows.length")
-    press(page, '[data-hook="tasks-more"]', 400); press(page, '[data-hook="tasks-takeback"]', 500); press(page, '[data-hook="tasks-takeback-yes"]', 1500)
+    press(page, '[data-hook="tasks-more"]')
+    press(page, '[data-hook="tasks-takeback"]')
+    press(page, '[data-hook="tasks-takeback-yes"]')
+    wait_until(page, "S.undo.length > arg", recorded["undo"], timeout=8000)
+    settle(page)
     back = js(page, """const rec = S.plan.plantings.filter(p => (p.done && Object.keys(p.done).length) || (p.tasks && (p.tasks.delay || p.tasks.skip))).length;
       return { rec, n: A.seasonRecords(), notes: arg.map(id => S.engine.planting(id).tasks && S.engine.planting(id).tasks.note), seed: JSON.stringify((A.inventoryNow().lots || []).map(l => [l.id, l.quantity])), undo: S.undo.length };""", made["note"])
     snaps1 = page.evaluate("async () => (await LRFApp.snapshots()).rows.map(s => s.name)")
@@ -256,9 +307,12 @@ def run(pw):
     check("the note is kept", all(x and "kept note" in json.dumps(x) for x in back["notes"]), back["notes"])
     check("a snapshot of the plan as it stood was kept first", len(snaps1) == snaps0 + 1 and any("taken back" in s for s in snaps1), snaps1[:3])
     check("it is one step", back["undo"] == recorded["undo"] + 1)
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+    js(page, "A.undo(); return null;")
+    settle(page)
     check("Undo gives back the plan as it was recorded, exactly", snap(page)["plan"] == recorded["plan"])
-    for _ in range(recorded["undo"] - before["undo"]): js(page, "A.undo(); return null;"); page.wait_for_timeout(250)
+    for _ in range(recorded["undo"] - before["undo"]):
+        js(page, "A.undo(); return null;")
+    settle(page)
     check("and the steps before it undo back to the plan the check began on", snap(page)["plan"] == before["plan"])
 
     # ── #572: Take back everything recorded also takes back a recorded pull-out (done.flip) ──
@@ -304,13 +358,15 @@ def run(pw):
           po)
     if po:
         recorded_out = snap(page)
-        press(page, '[data-hook="tasks-more"]', 400)
-        press(page, '[data-hook="tasks-takeback"]', 500)
+        press(page, '[data-hook="tasks-more"]')
+        press(page, '[data-hook="tasks-takeback"]')
         sheet_out = js(page, "const d = hook('tasks-takeback-sheet'); return { open: !!d && d.open, lines: d ? [...d.querySelectorAll('li')].map(li => li.textContent) : [] };")
         check("#572: the take-back sheet counts the sowing and both other tasks (planting out and pull-out)",
               sheet_out["open"] and any("1 sowing" in l for l in sheet_out["lines"]) and any("2 other tasks" in l for l in sheet_out["lines"]),
               sheet_out)
-        press(page, '[data-hook="tasks-takeback-yes"]', 1500)
+        press(page, '[data-hook="tasks-takeback-yes"]')
+        wait_until(page, "S.undo.length > arg", recorded_out["undo"], timeout=8000)
+        settle(page)
         back_out = js(page, """const p = S.engine.planting(arg);
           return {
             done: p && p.done ? p.done : null,
@@ -323,9 +379,12 @@ def run(pw):
         check("#572: Take back everything clears sowing, planting out and pull-out, returns seed and original date, and includes the pull-out in the message count",
               back_out["done"] is None and back_out["date"] == po["date0"] and back_out["seed"] == po["seed0"] and back_out["n"]["sowings"] == 0 and back_out["n"]["jobs"] == 0 and "1 sowing" in back_out["toast"] and "2 other tasks" in back_out["toast"] and back_out["undo"] == recorded_out["undo"] + 1,
               back_out)
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("#572: one Undo brings sowing, planting out and pull-out back identically", snap(page)["plan"] == recorded_out["plan"])
-        for _ in range(recorded_out["undo"] - before_out["undo"]): js(page, "A.undo(); return null;"); page.wait_for_timeout(250)
+        for _ in range(recorded_out["undo"] - before_out["undo"]):
+            js(page, "A.undo(); return null;")
+        settle(page)
         # Also verify a pull-out put off ("Keep picking longer…") and then recorded is cleared cleanly (done.flip, harvestEnd, tasks.delay.out)
         po_delay = js(page, """const eng = S.engine;
           const pick = S.plan.plantings.find(p => {
@@ -355,18 +414,24 @@ def run(pw):
             check("#572: Take back everything clears both the recorded pull-out and its put-off harvestEnd",
                   bool(res_delay) and res_delay["jobs"] == 1 and res_delay["delays"] == 1 and after_delay["done"] is None and after_delay["harvestEnd"] is None and after_delay["tasks"] is None and after_delay["n"]["jobs"] == 0 and after_delay["n"]["delays"] == 0,
                   {"res": res_delay, "after": after_delay})
-            js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+            js(page, "A.undo(); return null;")
+            settle(page)
             check("#572: one Undo restores both the recorded pull-out and its put-off", snap(page)["plan"] == rec_delay["plan"])
-            for _ in range(rec_delay["undo"] - before_out["undo"]): js(page, "A.undo(); return null;"); page.wait_for_timeout(250)
+            for _ in range(rec_delay["undo"] - before_out["undo"]):
+                js(page, "A.undo(); return null;")
+            settle(page)
         check("#572: undoing the pull-out check steps leaves the plan as before", snap(page)["plan"] == before_out["plan"])
 
-    press(page, '[data-hook="tasks-more"]', 300)
+    press(page, '[data-hook="tasks-more"]')
     pop_open = js(page, "return V.where().pop;")
-    js(page, "LRFChanges.open(); return null;"); page.wait_for_timeout(200)
+    js(page, "LRFChanges.open(); return null;")
+    settle(page)
     dlg_open = js(page, "return !!document.querySelector('dialog[open]');")
-    page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    page.keyboard.press("Escape")
+    settle(page)
     after_dlg = js(page, "return { dlg: !!document.querySelector('dialog[open]'), pop: V.where().pop };")
-    page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    page.keyboard.press("Escape")
+    settle(page)
     after_pop = js(page, "return V.where().pop;")
     check("Escape closes a dialog over Tasks without closing the underlying Tasks menu until the next Escape (#431)",
           pop_open == "more" and dlg_open and not after_dlg["dlg"] and after_dlg["pop"] == "more" and after_pop is None,
@@ -380,41 +445,46 @@ def run(pw):
     check("the plan has a planting already started and still to be picked, and one not yet started, for the check", subj)
     if subj:
         before = snap(page)
-        js(page, "A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", subj["ahead"]); page.wait_for_timeout(600)
+        js(page, "A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", subj["ahead"])
+        settle(page)
         check("a planting not started yet has no Mark as failed…", not js(page, "return drawn(hook('panel-fail'));"))
         done_by = js(page, """const e = S.engine, p = S.plan.plantings.find(p => { const r = e.calc(p); if (!r || p.established) return false; const t = e.occupancyThrough(p, r); return t !== Infinity && E.d2s(t) < now && E.d2s(r.start) < E.d2s(t); });
           if (!p) return null; const r = e.calc(p), t = E.d2s(e.occupancyThrough(p, r)), range = A.failedRange(p), late = A.previewFailed(p.id, plus(t, 2));
           return { held: t, hi: range && range.hi, refused: !!late.why };""")
         check("a planting whose bed was already free can be marked failed only up to its last day there, and a later day is refused", done_by and done_by["hi"] == done_by["held"] and done_by["refused"], done_by)
-        js(page, "A.select({ type: 'planting', id: arg }); return null;", subj["id"]); page.wait_for_timeout(600)
+        js(page, "A.select({ type: 'planting', id: arg }); return null;", subj["id"])
+        settle(page)
         check("a planting already started has Mark as failed… on its panel", js(page, "return drawn(hook('panel-fail')) && !!hook('panel-fail').closest('#inspectorBody');"))
-        press(page, '[data-hook="panel-fail"]', 500)
+        press(page, '[data-hook="panel-fail"]')
         box = js(page, "const d = hook('panel-fail-date'), s = hook('panel-fail-says'), want = A.previewFailed(arg, now); return { date: d ? d.value : null, max: d ? d.max : null, min: d ? d.min : null, says: s ? s.textContent : '', want, amount: F.amount(want.units, want.unit, 'produce'), dollars: '$' + Math.round(want.worth).toLocaleString('en-US') };", subj["id"])
         check("it opens on today, and can go no later than today", box["date"] == js(page, "return now;") and box["max"] == box["date"] and box["min"] <= box["date"], box)
         check("before anything is done it says the day its bed is free, what comes off the forecast, and that it stays on record",
               "free from " in box["says"] and (box["amount"] + " comes off the forecast") in box["says"] and (box["dollars"] + " of projected revenue") in box["says"] and "on record" in box["says"] and box["want"]["units"] > 0 and box["want"]["worth"] > 0, box)
         check("nothing has changed yet", snap(page)["plan"] == before["plan"])
         w0 = js(page, "return worth(S.engine);")
-        press(page, '[data-hook="panel-fail-save"]', 900)
+        press(page, '[data-hook="panel-fail-save"]')
         did = js(page, "const p = S.engine.planting(arg), r = S.engine.calc(p); return { failed: p.failed, held: E.d2s(S.engine.occupancyThrough(p, r)), harvest: r.harvestDays, worth: worth(S.engine), panel: drawn(hook('panel-failed')), back: drawn(hook('panel-failed-back')), undo: S.undo.length };", subj["id"])
         today = js(page, "return now;")
         check("marked failed today: the day is kept on the planting", did["failed"] and did["failed"]["on"] == today, did)
         check("its bed is free from today", did["held"] == js(page, "return plus(now, -1);"), did)
         check("its harvest is off the forecast: the season's worth falls by what was said", abs((w0 - did["worth"]) - box["want"]["worth"]) < 0.5 and did["harvest"] == 0, {"was": w0, "now": did["worth"], "said": box["want"]["worth"]})
         check("its panel says it failed, with Take the mark off, and it is one step", did["panel"] and did["back"] and did["undo"] == before["undo"] + 1, did)
-        js(page, "A.setView('timeline'); return null;"); page.wait_for_timeout(900)
+        js(page, "A.setView('timeline'); return null;")
+        settle(page)
         grey = js(page, "const b = document.querySelector('.tl-bar[data-planting=\"' + arg + '\"]'); return b ? { cls: b.className, title: b.title } : null;", subj["id"])
         check("it stays on record, greyed, on the Timeline", grey and "tl-failed" in grey["cls"] and grey["title"].startswith("Failed"), grey)
-        js(page, "A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", subj["id"]); page.wait_for_timeout(500)
+        js(page, "A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", subj["id"])
+        settle(page)
         page.screenshot(path=str(shots / "failed-panel.png"))
-        press(page, '[data-hook="panel-failed-back"]', 700)
+        press(page, '[data-hook="panel-failed-back"]')
         off = js(page, "const p = S.engine.planting(arg); return { failed: p.failed || null, held: E.d2s(S.engine.occupancyThrough(p, S.engine.calc(p))) };", subj["id"])
         check("Take the mark off puts it back in its bed for its whole season", off["failed"] is None and off["held"] == subj["held"], off)
-        js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(600)
+        js(page, "A.undo(); A.undo(); return null;")
+        settle(page)
         check("Undo of both steps gives back the plan exactly", snap(page)["plan"] == before["plan"])
         # the sowing calendar on the panel stops a year short of the planned day
         cal = js(page, "const p = S.plan.plantings.find(p => { const s = SL.sowing(S.engine, p); return s && !s.done && !s.sown && E.validDate(s.planned) && E.d2s(s.planned) <= now; }); if (!p) return null; A.select({ type: 'planting', id: p.id }); const s = SL.sowing(S.engine, p); return { id: p.id, want: plus(E.d2s(s.planned), 1 - SL.YEAR_DAYS) };")
-        page.wait_for_timeout(500)
+        settle(page)
         if cal:
             got = js(page, "const i = document.querySelector('#inspectorBody [data-sow=\"date\"]'); return i ? i.min : null;")
             check("the panel's sowing calendar goes back no further than a year before its planned day", got == cal["want"], {"min": got, "want": cal["want"]})
@@ -435,7 +505,8 @@ def run(pw):
         check("a note written while Take back everything keeps its snapshot is kept, and the recorded work still goes back", race["done"] and race["rec"] == 0 and all("written while the snapshot was kept" in n for n in race["notes"]), race)
         for _ in range(6):
             if snap(page)["plan"] == before["plan"]: break
-            js(page, "A.undo(); return null;"); page.wait_for_timeout(250)
+            js(page, "A.undo(); return null;")
+        settle(page)
         check("Undo gives back the plan exactly (the race)", snap(page)["plan"] == before["plan"])
 
     # ── two jobs of one planting recorded in one step (Mark all done with its sowing and a later job both late) ──
@@ -455,12 +526,14 @@ def run(pw):
         check("and the seed the sowing used is counted on it", pair["seed"], pair)
         check("before it is done, its first harvest is said once among what moves, however many of its jobs are in the step", pair["said"] <= 1, pair)
         check("it can be marked failed from the last day work was recorded on it, and not before", pair["range"] and pair["range"]["lo"] == pair["d"] and pair["early"] and pair["onDay"] is None, pair)
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("it is one step: Undo gives back the plan exactly", snap(page)["plan"] == before["plan"])
 
     # ── the flag when another planting goes into the same bed the same day (a twin of one added for the check, then undone) ──
     before = snap(page)
-    js(page, "A.setView('sow'); return null;"); page.wait_for_timeout(700)
+    js(page, "A.setView('sow'); return null;")
+    settle(page)
     twin = js(page, """for (const t of V.tasks()) {
         if (!open(t) || (t.id !== 'plant' && t.id !== 'direct') || t.due < now || t.line.open.length !== 1) continue;
         const m = t.line.open[0]; if (S.engine.conflicts(m.p, m.r).length) continue;
@@ -471,32 +544,37 @@ def run(pw):
       } return null;""")
     check("a planting out with nothing else in its bed is there to be given a twin the same day, for the check", twin)
     if twin:
-        js(page, "V.show(arg); return null;", twin["due"]); page.wait_for_timeout(600)
+        js(page, "V.show(arg); return null;", twin["due"])
+        settle(page)
         tf = js(page, "const r = [...document.querySelectorAll('#swWrap .tk-row')].find(r => r.dataset.line === arg.key), f = r && r.querySelector('.tk-flag'); return { text: f ? f.textContent : '', day: LRFUI.day(E.s2d(arg.free)) };", twin)
         check("a bed another planting goes into the same day is flagged not free, with the day it is", tf["text"].startswith("Bed not free until") and tf["day"] in tf["text"], {**twin, **tf})
-        js(page, "A.undo(); V.show(now); return null;"); page.wait_for_timeout(500)
+        js(page, "A.undo(); V.show(now); return null;")
+        settle(page)
         check("the twin is gone again: the plan is exactly as it was", snap(page)["plan"] == before["plan"])
 
     # ── a planting marked failed in a group the Timeline draws as one bar is drawn apart, greyed: in a space of crates and in a bank of towers ──
     for where, sel in [("a space of crates", ".tl-row.tl-crop .tl-sum"), ("a bank of towers", ".tl-bank .tl-sum")]:
         before = snap(page)
-        js(page, "A.setView('timeline'); return null;"); page.wait_for_timeout(900)
+        js(page, "A.setView('timeline'); return null;")
+        settle(page)
         sub = js(page, """const el = [...document.querySelectorAll(arg + ':not(.tl-failed)')].find(el => { const p = S.engine.planting(el.dataset.first); return p && A.failedRange(p); });
           if (!el) return null; const id = el.dataset.first, key = el.dataset.sum, range = A.failedRange(S.engine.planting(id)); A.markFailed(id, range.hi); return { id, key, on: range.hi };""", sel)
         check(f"the Timeline has a bar that sums the plantings of {where}, one of them started, for the check", sub)
         if not sub: continue
-        page.wait_for_timeout(900)
+        settle(page)
         drawn_as = js(page, """const own = document.querySelector('.tl-bar[data-planting="' + arg.id + '"]'), sum = [...document.querySelectorAll('.tl-sum')].find(el => el.dataset.first === arg.id), rest = [...document.querySelectorAll('.tl-sum')].find(el => el.dataset.sum === arg.key);
           const el = own || sum; return { failed: S.engine.planting(arg.id).failed || null, greyed: !!el && el.classList.contains('tl-failed') && /^Failed/.test(el.title), rest: rest ? rest.classList.contains('tl-failed') : null };""", sub)
         check(f"a failed planting summed with others in {where} on the Timeline is drawn apart, greyed and saying it failed, and the others are not", drawn_as["failed"] and drawn_as["greyed"] and drawn_as["rest"] is not True, {**sub, **drawn_as})
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check(f"Undo gives back the plan exactly ({where})", snap(page)["plan"] == before["plan"])
 
     # ── a planting out recorded late moves its first harvest, and both calendars say so before the day is picked (#155) ──
     # the subject: a transplant late by three days or more whose first harvest moves when it is recorded three days after its day,
     # as the record itself works it out (recorded, read, and taken back at once), then each calendar is pointed at that day
     before = snap(page)
-    js(page, "A.setView('sow'); V.show(now); return null;"); page.wait_for_timeout(700)
+    js(page, "A.setView('sow'); V.show(now); return null;")
+    settle(page)
     lt = js(page, """for (const t of V.tasks()) {
         if (!open(t) || t.id !== 'plant' || t.items().length !== 1 || t.due > plus(now, -3)) continue;
         const id = t.items()[0].id, r0 = S.engine.calc(S.engine.planting(id)); if (!r0 || r0.c.method !== 'TP' || !E.validDate(r0.first)) continue;
@@ -505,44 +583,60 @@ def run(pw):
         const then = E.d2s(S.engine.calc(S.engine.planting(id)).first); A.undo();
         if (then !== was) return { key: t.key, id, due: t.due, k, was, then, want: 'first harvest ' + LRFUI.day(E.s2d(was)) + ' → ' + LRFUI.day(E.s2d(then)) };
       } return null;""")
-    page.wait_for_timeout(400)
+    settle(page)
     check("Tasks has a transplant three days late or more whose first harvest moves when it is recorded three days after its day, for the check (#155)", lt and snap(page)["plan"] == before["plan"], lt)
     if lt:
-        for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(250)
+        for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()):
+            page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click()
+            settle(page)
         tick = page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(lt["key"])}] [data-hook="tasks-tick"]')
         hint = None
         if tick.count():
-            tick.first.scroll_into_view_if_needed(); tick.first.click(); page.wait_for_timeout(300)
+            tick.first.scroll_into_view_if_needed()
+            tick.first.click()
+            settle(page)
             for _ in range(12):
                 if page.locator(f'#tkPop [data-pick="{lt["k"]}"]').count() or not page.locator('#tkPop [data-month="-1"]:not([disabled])').count(): break
-                page.click('#tkPop [data-month="-1"]'); page.wait_for_timeout(150)
+                page.click('#tkPop [data-month="-1"]')
+                settle(page, 1)
             if page.locator(f'#tkPop [data-pick="{lt["k"]}"]').count():
-                page.hover(f'#tkPop [data-pick="{lt["k"]}"]'); page.wait_for_timeout(250); hint = page.inner_text("#tkHint")
-            page.keyboard.press("Escape"); page.wait_for_timeout(300)
+                page.hover(f'#tkPop [data-pick="{lt["k"]}"]')
+                settle(page)
+                hint = page.inner_text("#tkHint")
+            page.keyboard.press("Escape")
+            settle(page)
         check("Tasks: a planting out recorded late says, before its day is picked, the first harvest it moves to as the record works it out, and not that nothing moves (#155)",
               hint is not None and lt["want"] in hint and "nothing moves" not in hint, {"hint": hint, "want": lt["want"]})
         # the card's Record… calendar on the same planting says the same
         was_on = js(page, "return LRFCard.on();")
-        js(page, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", lt["id"]); page.wait_for_timeout(700)
+        js(page, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", lt["id"])
+        settle(page)
         says = None
-        if not page.locator("[data-hook='card-job-record'][data-job='field']").count(): press(page, "[data-hook='card-row'][data-row='work'] .card-row-head", 300)
-        if press(page, "[data-hook='card-job-record'][data-job='field']", 300):
+        if not page.locator("[data-hook='card-job-record'][data-job='field']").count():
+            press(page, "[data-hook='card-row'][data-row='work'] .card-row-head")
+        if press(page, "[data-hook='card-job-record'][data-job='field']"):
             for _ in range(12):
                 if page.locator(f"[data-hook='card-cal-day'][data-day='{lt['k']}']").count() or not page.locator("[data-hook='card-cal'] [aria-label='The month before']").count(): break
-                page.click("[data-hook='card-cal'] [aria-label='The month before']"); page.wait_for_timeout(150)
+                page.click("[data-hook='card-cal'] [aria-label='The month before']")
+                settle(page, 1)
             if page.locator(f"[data-hook='card-cal-day'][data-day='{lt['k']}']").count():
-                page.hover(f"[data-hook='card-cal-day'][data-day='{lt['k']}']"); page.wait_for_timeout(250); says = page.inner_text("[data-hook='card-cal-says']")
-            page.keyboard.press("Escape"); page.wait_for_timeout(200)
+                page.hover(f"[data-hook='card-cal-day'][data-day='{lt['k']}']")
+                settle(page)
+                says = page.inner_text("[data-hook='card-cal-says']")
+            page.keyboard.press("Escape")
+            settle(page)
         check("the card: its Record calendar says the same first harvest for that day, and not that nothing after it moves (#155)",
               says is not None and lt["want"] in says and "nothing after it moves" not in says, {"says": says, "want": lt["want"]})
-        js(page, "A.select(null); LRFCard.turn(arg); return null;", was_on); page.wait_for_timeout(300)
+        js(page, "A.select(null); LRFCard.turn(arg); return null;", was_on)
+        settle(page)
         check("looking at what a day would do changes nothing (#155)", snap(page)["plan"] == before["plan"])
 
     # ── a day so late that the frost comes before the first harvest: both calendars say no harvest, never a first harvest day (#176) ──
     # the subject is made for the check: a frost-tender transplant on a bed free for it, gone out three weeks ago, with days to
     # harvest of its own so that it is first picked five days before the frost; ten days late, the record leaves it nothing to pick
     before = snap(page)
-    js(page, "A.setView('sow'); V.show(now); return null;"); page.wait_for_timeout(500)
+    js(page, "A.setView('sow'); V.show(now); return null;")
+    settle(page)
     fr = js(page, """const d0 = plus(now, -21), k = plus(d0, 10), mk = (c, bed, dtm) => { const p = { id: A.uid(), bedId: bed.id, cropId: c.id, date: d0, ...(dtm ? { dtm } : {}) }, e2 = E.create({ ...S.plan, plantings: [...S.plan.plantings, p] }, LRFLibrary), q = e2.planting(p.id); return { p, e2, q, r: q && e2.calc(q) }; };
       for (const c of S.engine.crops().filter(c => c.frostTender && c.method === 'TP')) for (const bed of S.plan.beds) {
         if (bed.active === false) continue;
@@ -555,50 +649,67 @@ def run(pw):
         const r = S.engine.calc(S.engine.planting(b.p.id)), out = { id: b.p.id, key: t.key, k, was: LRFUI.day(E.s2d(was)), then: LRFUI.day(r.first), none: !(r.harvestDays > 0), frost: r.frostCut ? LRFUI.day(r.frostCut.day) : null };
         A.undo(); return out;
       } return null;""")
-    page.wait_for_timeout(500)
+    settle(page)
     check("a transplant first picked just before the frost, that recording ten days late leaves nothing to pick, is made for the check (#176)", fr and fr["none"] and fr["frost"], fr)
     if fr and fr["none"] and fr["frost"]:
         want = "no harvest · frost " + fr["frost"]
-        for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(250)
+        for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()):
+            page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click()
+            settle(page)
         tick = page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(fr["key"])}] [data-hook="tasks-tick"]'); hint = None
         if tick.count():
-            tick.first.scroll_into_view_if_needed(); tick.first.click(); page.wait_for_timeout(300)
+            tick.first.scroll_into_view_if_needed()
+            tick.first.click()
+            settle(page)
             for _ in range(3):
                 if page.locator(f'#tkPop [data-pick="{fr["k"]}"]').count() or not page.locator('#tkPop [data-month="-1"]:not([disabled])').count(): break
-                page.click('#tkPop [data-month="-1"]'); page.wait_for_timeout(150)
+                page.click('#tkPop [data-month="-1"]')
+                settle(page, 1)
             if page.locator(f'#tkPop [data-pick="{fr["k"]}"]').count():
-                page.hover(f'#tkPop [data-pick="{fr["k"]}"]'); page.wait_for_timeout(250); hint = page.inner_text("#tkHint")
-            page.keyboard.press("Escape"); page.wait_for_timeout(300)
+                page.hover(f'#tkPop [data-pick="{fr["k"]}"]')
+                settle(page)
+                hint = page.inner_text("#tkHint")
+            page.keyboard.press("Escape")
+            settle(page)
         check("Tasks: a day that leaves it nothing to pick says no harvest and the frost's day, as its Schedule would, and no first harvest day (#176)",
               hint is not None and want in hint and ("→ " + fr["then"]) not in hint, {"hint": hint, "want": want, **fr})
         was_on = js(page, "return LRFCard.on();")
-        js(page, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", fr["id"]); page.wait_for_timeout(700)
+        js(page, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", fr["id"])
+        settle(page)
         says = None
-        if not page.locator("[data-hook='card-job-record'][data-job='field']").count(): press(page, "[data-hook='card-row'][data-row='work'] .card-row-head", 300)
-        if press(page, "[data-hook='card-job-record'][data-job='field']", 300):
+        if not page.locator("[data-hook='card-job-record'][data-job='field']").count():
+            press(page, "[data-hook='card-row'][data-row='work'] .card-row-head")
+        if press(page, "[data-hook='card-job-record'][data-job='field']"):
             for _ in range(3):
                 if page.locator(f"[data-hook='card-cal-day'][data-day='{fr['k']}']").count() or not page.locator("[data-hook='card-cal'] [aria-label='The month before']").count(): break
-                page.click("[data-hook='card-cal'] [aria-label='The month before']"); page.wait_for_timeout(150)
+                page.click("[data-hook='card-cal'] [aria-label='The month before']")
+                settle(page, 1)
             if page.locator(f"[data-hook='card-cal-day'][data-day='{fr['k']}']").count():
-                page.hover(f"[data-hook='card-cal-day'][data-day='{fr['k']}']"); page.wait_for_timeout(250); says = page.inner_text("[data-hook='card-cal-says']")
-            page.keyboard.press("Escape"); page.wait_for_timeout(200)
+                page.hover(f"[data-hook='card-cal-day'][data-day='{fr['k']}']")
+                settle(page)
+                says = page.inner_text("[data-hook='card-cal-says']")
+            page.keyboard.press("Escape")
+            settle(page)
         check("the card: its Record calendar says the same no harvest for that day, and no first harvest day (#176)",
               says is not None and want in says and ("→ " + fr["then"]) not in says, {"says": says, "want": want, **fr})
-        js(page, "A.select(null); LRFCard.turn(arg); A.undo(); return null;", was_on); page.wait_for_timeout(500)
+        js(page, "A.select(null); LRFCard.turn(arg); A.undo(); return null;", was_on)
+        settle(page)
         check("Undo gives back the plan exactly (#176)", snap(page)["plan"] == before["plan"])
 
     # ── a planting picked on one day only still has its first and last harvest in its Schedule (#153: only none is No harvest) ──
     before = snap(page)
     one = js(page, """const p = S.plan.plantings.find(p => { const r = S.engine.calc(p); return r && r.harvestDays > 1 && !r.frostCut && !r.failed && !r.tw && !r.rack && !p.liveTray && r.c.method === 'TP'; });
       if (!p) return null; A.updatePlanting(p.id, ...LRFPanels.edit.hw('1')); const r = S.engine.calc(S.engine.planting(p.id)); return { id: p.id, days: r.harvestDays, first: LRFUI.day(r.first) };""")
-    page.wait_for_timeout(400)
+    settle(page)
     check("a planting set to be picked on one day only is there for the check (#153)", one and one["days"] == 1, one)
     if one and one["days"] == 1:
-        js(page, "const on = LRFCard.on(); LRFCard.turn(false); A.setView('map'); A.select({ type: 'planting', id: arg }); window.__cardWas = on; return null;", one["id"]); page.wait_for_timeout(700)
+        js(page, "const on = LRFCard.on(); LRFCard.turn(false); A.setView('map'); A.select({ type: 'planting', id: arg }); window.__cardWas = on; return null;", one["id"])
+        settle(page)
         rows1 = js(page, "return [...document.querySelectorAll('#jobList > li')].map(li => ({ hook: li.dataset.hook || '', label: (li.querySelector('span') || {}).textContent || '', value: (li.querySelector('b') || {}).textContent || '' }));")
         own1 = [x for x in rows1 if x["hook"] == "schedule-first"]
         check("its Schedule gives its first harvest day, not No harvest (#153)", len(own1) == 1 and own1[0]["label"] in ("First harvest", "Days to harvest") and own1[0]["value"] == one["first"] and not any(x["label"] == "No harvest" for x in rows1), {"schedule": rows1, **one})
-        js(page, "A.select(null); LRFCard.turn(window.__cardWas); A.undo(); return null;"); page.wait_for_timeout(500)
+        js(page, "A.select(null); LRFCard.turn(window.__cardWas); A.undo(); return null;")
+        settle(page)
         check("Undo gives back the plan exactly (one day of picking)", snap(page)["plan"] == before["plan"])
 
     # ── a planting the frost leaves nothing to pick (#153): made for the check on a free bed, then undone ──
@@ -612,20 +723,24 @@ def run(pw):
         const s = S.engine.planting(p.id), rs = s && S.engine.calc(s); if (!rs || rs.harvestDays > 0) return null;
         return { id: p.id, frost: LRFUI.day(rs.frostCut.day), first: LRFUI.day(rs.first), free: LRFUI.day(E.addDays(S.engine.occupancyThrough(s, rs), 1)) };
       } return null;""")
-    page.wait_for_timeout(500)
+    settle(page)
     check("a planting the frost leaves nothing to pick, on a bed free for it, is made for the check (#153)", nh, nh)
     if nh:
         was_on = js(page, "return LRFCard.on();")
-        js(page, "LRFCard.turn(false); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", nh["id"]); page.wait_for_timeout(700)
+        js(page, "LRFCard.turn(false); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", nh["id"])
+        settle(page)
         sched = js(page, "return [...document.querySelectorAll('#jobList > li')].map(li => ({ hook: li.dataset.hook || '', label: (li.querySelector('span') || {}).textContent || '', value: (li.querySelector('b') || {}).textContent || '' }));")
         own = [x for x in sched if x["hook"] == "schedule-first"]
         check("its Schedule says No harvest and the frost's day, in place of a first and a last harvest day after its bed is free (#153)",
               len(own) == 1 and own[0]["label"] == "No harvest" and own[0]["value"] == "frost " + nh["frost"] and not any(x["label"] in ("First harvest", "Days to harvest", "Last harvest") or nh["first"] in x["value"] for x in sched), {"schedule": sched, **nh})
-        js(page, "LRFCard.turn(true); A.select(null); A.select({ type: 'planting', id: arg }); return null;", nh["id"]); page.wait_for_timeout(700)
+        js(page, "LRFCard.turn(true); A.select(null); A.select({ type: 'planting', id: arg }); return null;", nh["id"])
+        settle(page)
         bar = js(page, "const el = document.querySelector('[data-hook=\"card-bar\"] [data-day=\"pick\"]'); return el ? el.textContent : null;")
         check("its card says it is picked on no day (#153)", bar is not None and bar.endswith("none") and nh["first"] not in bar, {"pick": bar, **nh})
-        js(page, "A.select(null); LRFCard.turn(arg); A.setView('timeline'); return null;", was_on); page.wait_for_timeout(1000)
-        js(page, "const b = document.querySelector('.tl-bar[data-planting=\"' + arg + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return null;", nh["id"]); page.wait_for_timeout(500)
+        js(page, "A.select(null); LRFCard.turn(arg); A.setView('timeline'); return null;", was_on)
+        settle(page)
+        js(page, "const b = document.querySelector('.tl-bar[data-planting=\"' + arg + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return null;", nh["id"])
+        settle(page)
         tl = js(page, """const b = document.querySelector('.tl-bar[data-planting="' + arg + '"]'); if (!b) return null;
           const r = b.getBoundingClientRect(), part = c => { const i = b.querySelector('.' + c); if (!i) return null; const q = i.getBoundingClientRect(); return { left: q.left, right: q.right }; };
           const y = Math.round(r.top + r.height / 2), x = Math.round(r.right + 3), hit = document.elementFromPoint(x, y);
@@ -633,7 +748,8 @@ def run(pw):
         check("on the Timeline its growing tint ends with its bar, and the bar takes no click past the day its bed is free (#153)",
               tl and tl["grow"] and tl["inView"] and tl["grow"]["right"] <= tl["right"] + 0.5 and not tl["past"] and not tl["pick"] and "no harvest" in tl["title"], tl)
         check("and it grows to the frost's day, where its turnover begins (#153)", tl and tl["grow"] and tl["turn"] and abs(tl["grow"]["right"] - tl["turn"]["left"]) <= 0.5, tl)
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(500)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("Undo gives back the plan exactly (#153)", snap(page)["plan"] == before["plan"])
 
     # ── on a phone ──
@@ -641,10 +757,12 @@ def run(pw):
     pp.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     pp.goto(url); pp.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
     if backup and pp.evaluate("LRFApp.isSample()"):
-        pp.set_input_files("#importFile", backup); pp.wait_for_timeout(400)
-        if pp.locator("dialog[open] .btn.primary").count(): pp.locator("dialog[open] .btn.primary").click()
-        pp.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); pp.wait_for_timeout(1500)
-    pp.wait_for_timeout(800)
+        pp.set_input_files("#importFile", backup)
+        wait_until(pp, "!!document.querySelector('dialog[open] .btn.primary') || (S.plan.plantings.length > 600 && !A.isSample())", timeout=60000)
+        if pp.locator("dialog[open] .btn.primary").count():
+            pp.locator("dialog[open] .btn.primary").click()
+        pp.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
+    settle(pp)
     ph = pp.evaluate("""() => { const W = document.documentElement.clientWidth, wide = [...document.querySelectorAll('#swWrap *')].filter(el => el.getClientRects().length && el.getBoundingClientRect().right > W + 1).length;
       const up = document.querySelector('[data-hook="tasks-upcoming"]'), flags = [...document.querySelectorAll('.tk-flag')].map(f => [f.getBoundingClientRect().height, parseFloat(getComputedStyle(f).lineHeight) || 17]);
       return { phone: document.body.classList.contains('phone'), wide, up: !!up && up.getClientRects().length > 0, flags, more: !!document.querySelector('[data-hook="tasks-more"]') }; }""")

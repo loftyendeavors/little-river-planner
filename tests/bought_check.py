@@ -42,17 +42,34 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, SL = LRFSeedLib, UI = LRFU
        "const plantsIt = id => V.jobs().some(l => l.section === 'plant' && l.members.some(m => m.p.id === id));")
 def js(page, body, arg=None):
     return page.evaluate("(arg) => { %s %s }" % (PRE, body), arg)
-def press(page, selector, ms=400):
+def settle(page, frames=2):
+    page.evaluate(
+        "(n) => new Promise(res => { const step = k => k <= 0 ? res() : requestAnimationFrame(() => step(k - 1)); step(n); })",
+        frames,
+    )
+def wait_until(page, body, arg=None, timeout=3000):
+    try:
+        page.wait_for_function("(arg) => { %s return Boolean(%s); }" % (PRE, body), arg=arg, timeout=timeout)
+        return True
+    except Exception:
+        return False
+def press(page, selector):
     """A thing a fault has taken away is not pressed: the named line after it fails, and the check goes on."""
     hit = page.locator(selector)
-    if not hit.count() or not hit.first.is_visible(): return False
-    hit.first.click(timeout=3000); page.wait_for_timeout(ms); return True
+    if not hit.count() or not hit.first.is_visible():
+        return False
+    hit.first.click(timeout=3000)
+    settle(page)
+    return True
 def days(page, open_id=None):
     """On the variety's card, as a grower opens it: Sowings and plugs, then all its days; with open_id, the day holding that planting."""
-    js(page, "const h = document.querySelector('[data-hook=\"seed-card-row\"][data-row=\"days\"] [data-hook=\"seed-card-row-head\"]'); if (h && h.getAttribute('aria-expanded') !== 'true') h.click(); return null;"); page.wait_for_timeout(250)
-    js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;"); page.wait_for_timeout(250)
+    js(page, "const h = document.querySelector('[data-hook=\"seed-card-row\"][data-row=\"days\"] [data-hook=\"seed-card-row-head\"]'); if (h && h.getAttribute('aria-expanded') !== 'true') h.click(); return null;")
+    settle(page)
+    js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;")
+    settle(page)
     if open_id:
-        js(page, "const d = dayOf(arg), b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return null;", open_id); page.wait_for_timeout(300)
+        js(page, "const d = dayOf(arg), b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return null;", open_id)
+        settle(page)
 
 def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -61,9 +78,11 @@ def run(pw):
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
     if backup and page.evaluate("LRFApp.isSample()"):
-        page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
-        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
-        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
+        page.set_input_files("#importFile", backup)
+        wait_until(page, "!!document.querySelector('dialog[open] .btn.primary') || (S.plan.plantings.length > 600 && !A.isSample())", timeout=60000)
+        if page.locator("dialog[open] .btn.primary").count():
+            page.locator("dialog[open] .btn.primary").click()
+        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
 
     # ── the subjects, by the engine's own figures: a planting bought in whose variety names its lot and grower; a variety bought in
     # for one planting and sown for another, with no lot on file ──
@@ -86,7 +105,9 @@ def run(pw):
     check("a planting of the same variety that is sown has its sowing on Tasks", t["other"], t)
 
     # ── Seeds: the variety's panel ──
-    js(page, "A.setView('seeds'); LRFSeeds.select({ type: 'variety', id: arg.v }); return null;", pick); page.wait_for_timeout(900)
+    js(page, "A.setView('seeds'); LRFSeeds.select({ type: 'variety', id: arg.v }); return null;", pick)
+    page.evaluate("() => LRFApp.loadInventory()")
+    settle(page)
     days(page, pick["plugs"])
     panel = js(page, """const s = sw(arg.plugs), box = hook('buy-box'), lot = hook('buy-lot'), from = hook('buy-from'), help = hook('from-help');
       const pressed = s ? [...s.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent) : [];
@@ -98,41 +119,51 @@ def run(pw):
     check("a planting bought in is recorded as planted, not sown", "Planted" in panel["btn"], panel["btn"])
     check("under Bought in, the grower and the lot are the variety's own", panel["box"] and panel["lot"] == str(pick["lot"]) and panel["grower"] == pick["from"], panel)
     check("the box says how many plants are to buy, in whole lots", re.search(r"\d+ (plants|plugs) to buy, \d+ × %d plants" % pick["lot"], panel["hint"]) is not None, panel["hint"])
-    press(page, '[data-hook="from-help"]', 300)
+    press(page, '[data-hook="from-help"]')
     card = js(page, "const c = hook('from-help-card'); return c ? { dt: [...c.querySelectorAll('dt')].map(d => d.textContent), bold: [...c.querySelectorAll('dt')].every(d => parseInt(getComputedStyle(d).fontWeight, 10) >= 600) } : null;")
     check("its \"?\" gives Seed and Plugs, then a day that is mixed and one kept as planned, each term in bold", card and card["dt"] == ["Seed", "Plugs", "Mixed", "Kept as planned"] and card["bold"], card)
-    page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    page.keyboard.press("Escape")
+    settle(page)
     page.screenshot(path=str(shots / "panel.png"))
 
     # ── switched to Seed: sown again, the harvest where it was; Undo ──
-    js(page, "const s = sw(arg.plugs); const b = s && [...s.querySelectorAll('button')].find(x => x.dataset.to === 'seed'); if (b) b.click(); return null;", pick); page.wait_for_timeout(900)
+    js(page, "const s = sw(arg.plugs); const b = s && [...s.querySelectorAll('button')].find(x => x.dataset.to === 'seed'); if (b) b.click(); return null;", pick)
+    settle(page)
     a = js(page, "const p = eng.planting ? S.engine.planting(arg.plugs) : null, r = S.engine.calc(p); return { from: p.startedFrom || '', said: S.engine.startedFrom(p), sow: iso(r.plannedSow), field: iso(r.field), first: iso(r.first), undo: S.undo.length, sows: sowsIt(arg.plugs), toast: (document.querySelector('.toast') || {}).textContent || '' };", pick)
     check("Seed on a planting bought in makes it sown, in one step: its sowing is on Tasks again", a["said"] == "seed" and a["sow"] and a["sows"] and a["undo"] == start["undo"] + 1, a)
     check("its days in the bed and its harvest are where they were", a["field"] == pick["field"] and a["first"] == pick["first"], a)
     check("the answer says it, with Undo, and that no planting's dates change", "sown from seed" in a["toast"] and "dates change" in a["toast"], a["toast"])
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+    js(page, "A.undo(); return null;")
+    settle(page)
     back = js(page, "return { plan: JSON.stringify(S.plan), key: A.contentKey(), undo: S.undo.length };")
     check("Undo gives the plan back exactly", back["plan"] == start["plan"] and back["key"] == start["key"] and back["undo"] == start["undo"], {"key": [start["key"], back["key"]]})
 
     # ── a sown planting switched to Bought in ──
-    js(page, "LRFSeeds.select({ type: 'variety', id: arg.tv }); return null;", pick); page.wait_for_timeout(900); days(page, pick["sown"])
-    js(page, "const s = sw(arg.sown); const b = s && [...s.querySelectorAll('button')].find(x => x.dataset.to === 'plant'); if (b) b.click(); return null;", pick); page.wait_for_timeout(900)
+    js(page, "LRFSeeds.select({ type: 'variety', id: arg.tv }); return null;", pick)
+    settle(page)
+    days(page, pick["sown"])
+    js(page, "const s = sw(arg.sown); const b = s && [...s.querySelectorAll('button')].find(x => x.dataset.to === 'plant'); if (b) b.click(); return null;", pick)
+    settle(page)
     b = js(page, "const p = S.engine.planting(arg.sown), r = S.engine.calc(p); return { from: p.startedFrom || '', bought: !!r.boughtIn, sow: iso(r.plannedSow), sows: sowsIt(arg.sown), plants: plantsIt(arg.sown), toast: (document.querySelector('.toast') || {}).textContent || '' };", pick)
     check("Bought in on a sown planting writes its own word, and its sowing leaves Tasks; its planting out stays", b["from"] == "plant" and b["bought"] and not b["sow"] and not b["sows"] and b["plants"], b)
     check("the answer says how many plants to buy and the sowing that goes", re.search(r"bought in, \d+ (plants|plugs) to buy, no sowing on", b["toast"]) is not None, b["toast"])
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+    js(page, "A.undo(); return null;")
+    settle(page)
     check("Undo gives the plan back exactly, again", js(page, "return JSON.stringify(S.plan);") == start["plan"])
 
     # ── Bought in, then Seed, on one planting, before the panel is drawn again: each reads the planting as it stands ──
     days(page, pick["sown"])
-    js(page, "const s = sw(arg.sown); for (const to of ['plant', 'seed']) { const b = s && [...s.querySelectorAll('button')].find(x => x.dataset.to === to); if (b) b.click(); } return null;", pick); page.wait_for_timeout(900)
+    js(page, "const s = sw(arg.sown); for (const to of ['plant', 'seed']) { const b = s && [...s.querySelectorAll('button')].find(x => x.dataset.to === to); if (b) b.click(); } return null;", pick)
+    settle(page)
     q = js(page, "const p = S.engine.planting(arg.sown); return { said: S.engine.startedFrom(p), undo: S.undo.length };", pick)
     check("Bought in then Seed at once on one planting: the second reads the first, and the planting is sown again, in two steps", q["said"] == "seed" and q["undo"] == start["undo"] + 2, q)
-    js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(700)
+    js(page, "A.undo(); A.undo(); return null;")
+    settle(page)
     check("two Undos give the plan back exactly", js(page, "return JSON.stringify(S.plan);") == start["plan"])
 
     # ── the list: a variety counted two ways has a second line, in plants ──
-    js(page, "LRFSeeds.select(null); return null;"); page.wait_for_timeout(700)
+    js(page, "LRFSeeds.select(null); return null;")
+    settle(page)
     lines = js(page, """const row = document.querySelector('tr.sd-var[data-variety="' + arg.tv + '"]'), alt = hooks('seeds-alt-row').filter(r => r.dataset.altFor === arg.tv);
       const need = SL.required(eng, { today: A.today() }).rows.filter(r => r.variety && r.variety.id === arg.tv), plants = need.find(r => r.unit === 'plants');
       const pr = document.querySelector('tr.sd-var[data-variety="' + arg.v + '"]');
@@ -143,51 +174,67 @@ def run(pw):
     want = js(page, "const stock = A.stockNow(); return SL.required(eng, { today: A.today() }).rows.filter(r => r.unit === 'plants').reduce((n, r) => { const s = stock[(r.variety ? 'v:' + r.variety.id : 'c:' + r.crop.id) + '|plants'] || { onHand: 0, onOrder: 0 }; return n + Math.max(0, Math.ceil(r.toSow - s.onHand - s.onOrder)); }, 0);")
     check("the page's figures say the plants still to buy: what plants on hand and on order do not cover", re.search(r"([\d,]+) plants to buy", lines["fig"]) is not None and int(re.search(r"([\d,]+) plants to buy", lines["fig"]).group(1).replace(",", "")) == want, [lines["fig"], want])
     # a new lot of a variety all of whose plantings are bought in is in plants, even with seed of it on the shelf from before
-    js(page, "A.editStock('Seed from before', (lib, ctx) => SL.addLot(lib, { key: 'v:' + arg.v, unit: 'seeds', quantity: 10, status: 'usable' }, ctx)); return null;", pick); page.wait_for_timeout(700)
-    js(page, "const b = document.querySelector('tr.sd-var[data-variety=\"' + arg.v + '\"] .sd-addlot'); if (b) b.click(); return null;", pick); page.wait_for_timeout(600)
+    js(page, "A.editStock('Seed from before', (lib, ctx) => SL.addLot(lib, { key: 'v:' + arg.v, unit: 'seeds', quantity: 10, status: 'usable' }, ctx)); return null;", pick)
+    settle(page)
+    js(page, "const b = document.querySelector('tr.sd-var[data-variety=\"' + arg.v + '\"] .sd-addlot'); if (b) b.click(); return null;", pick)
+    settle(page)
     unit = js(page, "const a = $('lrAmount'); return a ? a.placeholder : '';")
     check("a new lot of a variety bought in for all its plantings is counted in plants", unit == "Plants", unit)
-    js(page, "const x = $('lrClose'); if (x) x.click(); A.undo(); return null;"); page.wait_for_timeout(600)
+    js(page, "const x = $('lrClose'); if (x) x.click(); A.undo(); return null;")
+    settle(page)
     check("Undo takes the seed from before back", js(page, "return A.contentKey();") == start["key"])
 
     # ── a lot typed: at once, with Undo ──
-    js(page, "LRFSeeds.select({ type: 'variety', id: arg.tv }); return null;", pick); page.wait_for_timeout(900)
-    page.locator('[data-hook="buy-lot"]').first.fill("72"); page.locator('[data-hook="buy-lot"]').first.press("Enter"); page.wait_for_timeout(900)
+    js(page, "LRFSeeds.select({ type: 'variety', id: arg.tv }); return null;", pick)
+    settle(page)
+    page.locator('[data-hook="buy-lot"]').first.fill("72")
+    page.locator('[data-hook="buy-lot"]').first.press("Enter")
+    settle(page)
     c = js(page, "const v = S.engine.variety(arg.tv), r = SL.required(S.engine, { today: A.today() }).rows.find(x => x.variety && x.variety.id === arg.tv && x.unit === 'plants'); return { lot: v.buyLot, undo: S.undo.length, cover: r ? SL.toCover(r.toSow, 'plants', v) : null };", pick)
     check("the lot typed in the panel is the variety's, in one step, and its plants are covered in lots of it", c["lot"] == 72 and c["undo"] == start["undo"] + 1 and c["cover"] and c["cover"]["total"] % 72 == 0, c)
-    js(page, "A.undo(); return null;"); page.wait_for_timeout(700)
+    js(page, "A.undo(); return null;")
+    settle(page)
     check("Undo takes the lot back", js(page, "return JSON.stringify(S.plan);") == start["plan"])
 
     # ── the grower, then the lot, typed one after the other before the panel is drawn again (Codex on #81): both are kept, and the
     # other way round too; the order sheet then lists the plants under that grower in whole lots ──
     for first, second, a1, a2 in (("buy-from", "buy-lot", "A plug grower", "72"), ("buy-lot", "buy-from", "72", "A plug grower")):
-        js(page, "LRFSeeds.select({ type: 'variety', id: arg.tv }); return null;", pick); page.wait_for_timeout(900)
+        js(page, "LRFSeeds.select({ type: 'variety', id: arg.tv }); return null;", pick)
+        settle(page)
         # both changes in one turn of the page, before it can draw the panel again: what a quick hand can do, every time
-        js(page, "for (const [n, x] of arg) { const el = hook(n); if (el) { el.value = x; el.dispatchEvent(new Event('change', { bubbles: true })); } } return null;", [[first, a1], [second, a2]]); page.wait_for_timeout(1200)
+        js(page, "for (const [n, x] of arg) { const el = hook(n); if (el) { el.value = x; el.dispatchEvent(new Event('change', { bubbles: true })); } } return null;", [[first, a1], [second, a2]])
+        settle(page)
         g = js(page, """const v = S.engine.variety(arg.tv), rows = SL.required(S.engine, { today: A.today() }).rows.map(r => ({ ...r, short: r.toSow }));
           const sheet = SL.orderSheet(rows, (a, u, x) => SL.toCover(a, u, x)), grp = sheet.groups.find(x => x.lines.some(l => l.variety.id === arg.tv && l.unit === 'plants')), line = grp && grp.lines.find(l => l.variety.id === arg.tv && l.unit === 'plants');
           return { from: v.buyFrom || '', lot: v.buyLot || 0, undo: S.undo.length, group: grp ? grp.name : '', buy: line ? line.buy : 0, amount: line ? line.amount : 0 };""", pick)
         check("the %s typed, then the %s at once: both are kept, in two steps, and the plants are listed under that grower in whole lots of 72" % (first.replace("buy-", ""), second.replace("buy-", "")),
               g["from"] == "A plug grower" and g["lot"] == 72 and g["undo"] == start["undo"] + 2 and g["group"] == "A plug grower" and g["buy"] % 72 == 0 and g["buy"] >= g["amount"] > 0, g)
-        js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(800)
+        js(page, "A.undo(); A.undo(); return null;")
+        settle(page)
         check("two Undos take both back", js(page, "return JSON.stringify(S.plan);") == start["plan"])
 
     # ── the order sheet: plants beside seed, under the grower, in whole lots; ordered, then arrived ──
-    js(page, "LRFSeeds.select(null); return null;"); page.wait_for_timeout(500)
-    js(page, "LRFSeeds.openOrder(); return null;"); page.wait_for_timeout(900)
+    js(page, "LRFSeeds.select(null); return null;")
+    settle(page)
+    js(page, "LRFSeeds.openOrder(); return null;")
+    settle(page)
     o = js(page, """const line = document.querySelector('#orderDlg tr[data-line="v:' + arg.v + '|plants"]'), group = line && line.closest('.od-group'), seed = document.querySelector('#orderDlg tr[data-line$="|seeds"]');
       return { line: !!line, text: line ? line.textContent : '', group: group ? group.querySelector('.od-head b').textContent : '', seed: !!seed };""", pick)
     check("the order sheet lists the plants under the grower the variety names, beside seed", o["line"] and o["group"] == pick["from"] and o["seed"], o)
     check("its line reads whole lots", re.search(r"\d+ × %d plants" % pick["lot"], o["text"]) is not None, o["text"])
     page.screenshot(path=str(shots / "order.png"))
-    js(page, "const g = [...document.querySelectorAll('#orderDlg .od-group')].find(x => x.querySelector('tr[data-line=\"v:' + arg.v + '|plants\"]')); const b = g && g.querySelector('[data-ordered]'); if (b) b.click(); return null;", pick); page.wait_for_timeout(900)
+    js(page, "const g = [...document.querySelectorAll('#orderDlg .od-group')].find(x => x.querySelector('tr[data-line=\"v:' + arg.v + '|plants\"]')); const b = g && g.querySelector('[data-ordered]'); if (b) b.click(); return null;", pick)
+    settle(page)
     d = js(page, "const st = SL.stock(A.inventoryNow())['v:' + arg.v + '|plants'] || { onOrder: 0, onHand: 0 }; return { onOrder: st.onOrder, undo: S.undo.length };", pick)
     check("Mark as ordered puts the lots on order, in plants", d["onOrder"] > 0 and d["onOrder"] % pick["lot"] == 0, d)
-    js(page, "const x = $('odClose'); if (x) x.click(); return null;"); page.wait_for_timeout(500)
-    js(page, "const r = document.querySelector('tr.sd-var[data-variety=\"' + arg.v + '\"] .sd-recv'); if (r) r.click(); return null;", pick); page.wait_for_timeout(900)
+    js(page, "const x = $('odClose'); if (x) x.click(); return null;")
+    settle(page)
+    js(page, "const r = document.querySelector('tr.sd-var[data-variety=\"' + arg.v + '\"] .sd-recv'); if (r) r.click(); return null;", pick)
+    settle(page)
     e = js(page, "const st = SL.stock(A.inventoryNow())['v:' + arg.v + '|plants'] || { onOrder: 0, onHand: 0 }; return { onOrder: st.onOrder, onHand: st.onHand };", pick)
     check("the order's arrival makes the plants on hand", e["onOrder"] == 0 and e["onHand"] == d["onOrder"], e)
-    js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(800)
+    js(page, "A.undo(); A.undo(); return null;")
+    settle(page)
     check("two Undos take the arrival and the order back", js(page, "return A.contentKey();") == start["key"])
     # ── a crop bought in by the library's word alone, given weeks in the nursery (Codex on #81): sown as before N2, and its switch at
     # Seed, as Tasks and the benches have it; Bought in on it is the planting's own word, and Undo gives the plan back ──
@@ -198,32 +245,43 @@ def run(pw):
       const crop = (p.growingDefaults && p.growingDefaults.crop) || {};
       window.__berry = { id: p.id, v: p.varietyId };
       A.revise('Weeks in the nursery', [{ before: p, after: { ...p, growingDefaults: { v: 1, cropId: p.cropId, crop: { ...crop, gh: { present: true, value: 4 } } } } }]); return null;""")
-    page.wait_for_timeout(900)
+    settle(page)
     berry = js(page, "return window.__berry;")
     check("the plan has a planting of a library crop bought in as plants, with a variety, for the check to work on", berry, berry)
     if berry:
-        js(page, "LRFSeeds.select({ type: 'variety', id: arg.v }); return null;", berry); page.wait_for_timeout(900); days(page, berry["id"])
+        js(page, "LRFSeeds.select({ type: 'variety', id: arg.v }); return null;", berry)
+        settle(page)
+        days(page, berry["id"])
         STATE = """const p = S.engine.planting(arg.id), r = S.engine.calc(p), s = sw(arg.id), note = hooks('planting-from-kept').find(el => !!s && el.parentElement === s.parentElement);
           const pressed = s ? [...s.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent) : [], need = SL.sowing(S.engine, p);
           return { said: p.startedFrom || '', bought: !!r.boughtIn, sow: iso(r.plannedSow), trays: r.trays, plants: Math.ceil(r.plants), seeds: r.seeds,
             steps: LRFWeek.steps(S.engine, p).map(st => st.kind).filter(x => ['sow', 'harden'].includes(x)).join(','), bench: S.engine.benchItems().some(it => it.p.id === arg.id && it.kind === 'prop'),
             from: s ? s.dataset.from : '', pressed, word: word(arg.id), note: drawn(note) ? note.textContent : '', unit: need ? need.unit : '', amount: need ? need.amount : 0, undo: S.undo.length };"""
-        press_to = lambda to: days(page, berry["id"]) or js(page, "const s = sw(arg.id); const b = s && [...s.querySelectorAll('button')].find(x => x.dataset.to === '%s'); if (b) b.click(); return null;" % to, berry) or page.wait_for_timeout(900)
+        def press_to(to):
+            days(page, berry["id"])
+            js(page, "const s = sw(arg.id); const b = s && [...s.querySelectorAll('button')].find(x => x.dataset.to === '%s'); if (b) b.click(); return null;" % to, berry)
+            settle(page)
         k = (days(page, berry['id']) or js(page, STATE, berry))
-        js(page, "const s = sw(arg.id); if (s) s.parentElement.scrollIntoView({ block: 'center' }); return null;", berry); page.wait_for_timeout(300); page.screenshot(path=str(shots / "kept.png"))
+        js(page, "const s = sw(arg.id); if (s) s.parentElement.scrollIntoView({ block: 'center' }); return null;", berry)
+        settle(page)
+        page.screenshot(path=str(shots / "kept.png"))
         check("given weeks in the nursery, a library crop bought in as plants is sown as before N2: its sowing and hardening off in its weeks, its tray on a bench, its plants counted on Seeds", not k["bought"] and k["sow"] and k["trays"] > 0 and k["steps"] == "sow,harden" and k["bench"] and k["unit"] == "plants" and k["amount"] == k["plants"] and k["undo"] == start["undo"] + 1, k)
         check("its switch says it is kept as planned: neither Seed nor Plants pressed, and a line saying it is sown here with its plants counted", k["from"] == "kept" and k["pressed"] == [] and "Kept as planned" in k["note"] and ("%d plants" % k["plants"]) in k["note"].replace(",", ""), k)
         press_to("seed"); a1 = (days(page, berry['id']) or js(page, STATE, berry))
         check("Seed on it writes the planting's own word, in one step: still sown, and Seeds counts its seed", a1["said"] == "seed" and a1["from"] == "seed" and a1["pressed"] == ["Seed"] and not a1["note"] and a1["sow"] == k["sow"] and a1["unit"] == "seeds" and a1["amount"] == a1["seeds"] > 0 and a1["undo"] == start["undo"] + 2, a1)
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(800); u1 = (days(page, berry['id']) or js(page, STATE, berry))
+        js(page, "A.undo(); return null;")
+        settle(page)
+        u1 = (days(page, berry['id']) or js(page, STATE, berry))
         check("Undo gives it back kept as planned", u1["said"] == "" and u1["from"] == "kept" and u1["unit"] == "plants" and u1["undo"] == start["undo"] + 1, u1)
         press_to("plant"); m = (days(page, berry['id']) or js(page, STATE, berry))
         check("Plants on it writes the planting's own word: bought in, no nursery work in its weeks and no bench room, in one step", m["said"] == "plant" and m["bought"] and not m["steps"] and not m["bench"] and m["pressed"] == [m["word"]] and m["undo"] == start["undo"] + 2, m)
         press_to("seed"); m2 = (days(page, berry['id']) or js(page, STATE, berry))
         check("then Seed: the planting's own word is seed, not the kept plan, and Seeds counts its seed", m2["said"] == "seed" and m2["from"] == "seed" and m2["unit"] == "seeds" and m2["undo"] == start["undo"] + 3, m2)
-        js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(800)
+        js(page, "A.undo(); A.undo(); return null;")
+        settle(page)
         check("two Undos give it back kept as planned", (days(page, berry['id']) or js(page, STATE, berry))["from"] == "kept")
-        js(page, "A.undo(); return null;"); page.wait_for_timeout(800)
+        js(page, "A.undo(); return null;")
+        settle(page)
         check("one Undo more gives the plan back exactly", js(page, "return JSON.stringify(S.plan);") == start["plan"])
     check("no error on the page", not errors, errors[:3])
     finish()
