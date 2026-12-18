@@ -412,7 +412,15 @@ async function thrown(fn) {
   const mixedSummary = PlanIO.waterFeedSummary(mixedBook);
   const setupOnlySummary = PlanIO.waterFeedSummary({ zones: { z1: { id: 'z1' }, z2: { id: 'z2' } }, tanks: { t1: { id: 't1' } } });
   const emptyBookSummary = PlanIO.waterFeedSummary({ reports: {}, walks: { 'g|2027-04-07': { gardenId: 'g', date: '2027-04-07', problems: {} } } });
-  check('PlanIO.waterFeedSummary excludes voided/cancelled runs, deduplicates jobs, and summarizes setup-only books',
+  const reconciledBook = {
+    labReports: [{ id: 'rep-1', gardenId: 'g-house-a', bedIds: [], sampleName: 'House A', labNumber: 'UMass #L-408', date: '2027-04-08', solubleSalts: 1.4, ph: 7.2 }],
+    labs: {
+      l1: { id: 'l1', gardenId: 'g-house-a', kind: 'Soil', date: '2027-04-08', source: 'UMass #L-408', method: 'SME', analyte: 'pH', value: '7.2', unit: 'pH', beds: [] },
+      l2: { id: 'l2', gardenId: 'g-house-a', kind: 'Soil', date: '2027-04-08', source: 'UMass #L-408', method: 'Modified Morgan', analyte: 'Potassium', value: '210', unit: 'ppm', beds: [] },
+    },
+  };
+  const reconciledSummary = PlanIO.waterFeedSummary(reconciledBook);
+  check('PlanIO.waterFeedSummary excludes voided/cancelled runs, deduplicates jobs, reconciles lab tests, and summarizes setup-only books',
     mixedSummary !== null
     && mixedSummary.waterings === 2
     && mixedSummary.since === 'Apr 5'
@@ -420,11 +428,13 @@ async function thrown(fn) {
     && mixedSummary.summary.includes('1 tank refill')
     && mixedSummary.summary.includes('1 farm walk')
     && mixedSummary.summary.includes('1 lab report')
+    && reconciledSummary !== null
+    && reconciledSummary.summary === '1 lab report'
     && setupOnlySummary !== null
     && setupOnlySummary.waterings === 0
     && setupOnlySummary.summary === '2 water zones, 1 feed tank'
     && emptyBookSummary === null,
-    { mixedSummary, setupOnlySummary, emptyBookSummary });
+    { mixedSummary, reconciledSummary, setupOnlySummary, emptyBookSummary });
 
   // 18. PlanIO.carry applies the existing sales/saleItems rule when backup records arrive via incomingKeep
   const carriedSalesKeep = PlanIO.carry(

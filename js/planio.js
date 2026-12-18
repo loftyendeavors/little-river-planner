@@ -7,9 +7,12 @@
  * module needs is lost while those screens do not exist yet.
  */
 (function (root, factory) {
-  const api = factory(typeof module === 'object' && module.exports ? require('./engine.js') : root.LRFEngine);
+  const api = factory(
+    typeof module === 'object' && module.exports ? require('./engine.js') : root.LRFEngine,
+    () => (typeof module === 'object' && module.exports ? require('./labtests.js') : root.LRFLabTests)
+  );
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFPlanIO = api;
-})(typeof self !== 'undefined' ? self : this, function (Engine) {
+})(typeof self !== 'undefined' ? self : this, function (Engine, labTestsApi) {
   'use strict';
 
   /** Top-level collections the core planning screens own. */
@@ -311,7 +314,8 @@
       ? Object.values(book.walks).filter(w => hasNamedEntries(w, ['gardenId', 'date'])).length
       : 0;
     const checks = countList(book.fertilityChecks);
-    const labs = countList(book.labTests) + countList(book.labReports) + countMap(book.labs);
+    const LT = labTestsApi();
+    const labs = LT ? LT.all(book).length : countList(book.labTests) + countList(book.labReports) + countMap(book.labs);
     let adviceDays = 0;
     let adviceWeeks = 0;
     if (book.weeks && typeof book.weeks === 'object' && !Array.isArray(book.weeks)) {

@@ -3363,8 +3363,8 @@ dialog.run-edit { width: min(760px, 96vw); max-height: 88vh; overflow: auto; }
 
 /* Water dashboards and their garden, season and lab sheets. */
 #wfWrap { max-width: 1040px; margin-inline: auto; padding: var(--space-24); display: grid; gap: var(--space-24); }
-.wf-dashboard-head, .wf-title, .wf-board-head, .wf-place, .wf-year-axis, .wf-time-axis, .wf-lab-figure { display: flex; align-items: center; }
-.wf-dashboard-head, .wf-board-head, .wf-year-axis, .wf-time-axis, .wf-lab-figure { justify-content: space-between; }
+.wf-dashboard-head, .wf-title, .wf-board-head, .wf-place, .wf-year-axis, .wf-time-axis { display: flex; align-items: center; }
+.wf-dashboard-head, .wf-board-head, .wf-year-axis, .wf-time-axis { justify-content: space-between; }
 .wf-dashboard-head, .wf-tools { flex-wrap: wrap; gap: var(--space-12); }
 .wf-dashboard-head > div:first-child { display: grid; justify-items: start; gap: var(--space-12); }
 .wf-title { gap: var(--space-12); flex-wrap: wrap; }
@@ -3416,7 +3416,7 @@ body.phone .wf-hw-btn { min-height: var(--control-phone); }   /* Start, Stop and
 .wf-columns i.unknown { background: repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 4px); }
 .wf-wide { width: min(960px,94vw); max-width: 94vw; }
 .wf-garden-sheet { width: min(660px,94vw); max-width: 94vw; }
-.wf-lab-reading, .wf-entry { padding: var(--space-12) 0; border-bottom: 1px solid var(--line-soft); }
+.wf-entry { padding: var(--space-12) 0; border-bottom: 1px solid var(--line-soft); }
 @media (max-width: 700px) {
   #wfWrap { padding: var(--space-12); gap: var(--space-16); }
   .wf-board { padding: var(--space-16); }
@@ -3425,7 +3425,6 @@ body.phone .wf-hw-btn { min-height: var(--control-phone); }   /* Start, Stop and
   .wf-dashboard-head { align-items: end; }
   .wf-lane, .wf-axis-wrap { grid-template-columns: minmax(72px,24%) 1fr; gap: var(--space-8); }
   .wf-time-axis span:nth-child(even) { display: none; }
-  .wf-lab-figure { gap: var(--space-12); }
 }
 
 .wf-dashboard-head > div:first-child { gap: var(--space-4); }
@@ -3480,9 +3479,28 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .wf-work-sheet { padding: var(--space-16); }
 }
 
-.wf-work-sheet .dialog-actions { position: sticky; bottom: 0; z-index: 1; background: var(--raised); border-top: 1px solid var(--line); padding-block: var(--space-8); }
-.wf-work-sheet { scroll-padding-block: var(--space-16) 64px; }
+.wf-work-sheet .dialog-actions, .wf-lab-sheet .dialog-actions { position: sticky; bottom: 0; z-index: 1; background: var(--raised); border-top: 1px solid var(--line); padding-block: var(--space-8); }
+.wf-work-sheet, .wf-lab-sheet { scroll-padding-block: var(--space-16) 64px; }
+.wf-lab-sheet .wf-choice { flex-wrap: nowrap; align-items: flex-start; }
+.wf-lab-sheet .wf-choice input { flex: 0 0 auto; }
 .wf-work-sheet .dialog-actions > :nth-last-child(3) { margin-right: auto; }
+.wf-lab-kinds .wf-line { gap: var(--space-8) var(--space-16); }
+.wf-lab-kinds .wf-choice { color: var(--ink); font-size: var(--type-15); gap: var(--space-8); align-items: center; }
+.wf-lab-readings { display: grid; gap: var(--space-12); min-width: 0; }
+.wf-lab-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 1.2fr) auto; gap: var(--space-8); align-items: end; padding-bottom: var(--space-8); border-bottom: 1px solid var(--line-soft); min-width: 0; }
+.wf-lab-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.wf-lab-row-act { display: flex; align-items: end; }
+.wf-lab-disagree { color: var(--flag); font-weight: 600; }
+@media (max-width: 700px) {
+  .wf-lab-sheet { width: calc(100vw - 16px); max-width: calc(100vw - 16px); padding: var(--space-16); }
+  .wf-lab-sheet .wf-group { padding: var(--space-12); }
+  .wf-lab-sheet :is(button, select, input:not([type="checkbox"]):not([type="radio"])) { min-height: var(--control-phone); }
+  .wf-lab-kinds .wf-choice { min-height: var(--control-phone); }
+  .wf-lab-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wf-lab-row > :first-child { grid-column: 1 / -1; }
+  .wf-lab-row > :nth-child(4) { grid-column: 1 / -1; }
+  .wf-lab-row-act { grid-column: 1 / -1; justify-content: flex-end; }
+}
 
 /* ── Nursery supplies options & Seed stock metadata/badges ── */
 .bn-sup-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin: var(--space-8) 0; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: var(--surface); border: 1px solid var(--line-soft); font-size: var(--type-13); }
@@ -4377,9 +4395,9 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 .wf-summary-row, .wf-day-lead, .wf-result, .wf-columns { background: var(--paper); }
 .wf-mono-tile[data-kind="tunnel"] { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
 .wf-mono-tile[data-kind="greenhouse"] { background: color-mix(in srgb, var(--flag) 14%, var(--surface)); }
-.wf-work-sheet .dialog-actions { bottom: calc(-1 * var(--space-24)); margin-inline: calc(-1 * var(--space-24)); margin-bottom: calc(-1 * var(--space-24)); padding: var(--space-12) var(--space-24) var(--space-16); border-top-color: var(--line-soft); }
+.wf-work-sheet .dialog-actions, .wf-lab-sheet .dialog-actions { bottom: calc(-1 * var(--space-24)); margin-inline: calc(-1 * var(--space-24)); margin-bottom: calc(-1 * var(--space-24)); padding: var(--space-12) var(--space-24) var(--space-16); border-top-color: var(--line-soft); }
 @media (max-width: 700px) {
-  .wf-work-sheet .dialog-actions { bottom: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); margin-bottom: calc(-1 * var(--space-16)); padding: var(--space-12) var(--space-16) var(--space-16); }
+  .wf-work-sheet .dialog-actions, .wf-lab-sheet .dialog-actions { bottom: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); margin-bottom: calc(-1 * var(--space-16)); padding: var(--space-12) var(--space-16) var(--space-16); }
 }
 /* Tasks and phone: drop the stray divider in Nursery/Field switch and keep all phone controls at 44 px */
 .tk-tabs button + button { border-left: 0; }

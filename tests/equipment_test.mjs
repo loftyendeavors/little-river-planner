@@ -166,6 +166,30 @@ test('pairLabWithProbe matches probe EC readings across #306 placements, moves, 
   assert.equal(pairMac.bedId,'bed-mac');
   // Unreadable calendar date (Feb 30) must never roll into March and match a probe reading
   assert.equal(E.pairLabWithProbe(book,{id:'lab-bad-date',gardenId:'g1',bedIds:[],date:'2027-02-30'}),null);
+  // Unified labTests: soil pairs with probe delta, non-soil returns null, multi-method or uS/cm leaves labSolubleSalts null
+  const soilUnified=E.pairLabWithProbe(macBook,{
+    id:'lt-soil',kind:'soil',gardenId:'g1',bedIds:['bed-mac'],date:'2027-07-10',
+    readings:[{analyte:'Soluble salts',value:'1.4',unit:'mmhos/cm',method:'SME'},{analyte:'pH',value:'7.2',unit:'',method:''}],
+  });
+  assert.equal(soilUnified.readingId,'r-mac');
+  assert.equal(soilUnified.labSolubleSalts,1.4);
+  assert.ok(Math.abs(soilUnified.delta-0.9)<1e-9);
+  assert.equal(E.pairLabWithProbe(macBook,{id:'lt-tissue',kind:'tissue',gardenId:'g1',bedIds:['bed-mac'],date:'2027-07-10',readings:[{analyte:'Soluble salts',value:'1.4',unit:'mmhos/cm',method:''}]}),null);
+  assert.equal(E.pairLabWithProbe(macBook,{id:'lt-sap',kind:'sap',gardenId:'g1',bedIds:['bed-mac'],date:'2027-07-10',readings:[{analyte:'Soluble salts',value:'1.4',unit:'mmhos/cm',method:''}]}),null);
+  assert.equal(E.pairLabWithProbe(macBook,{id:'lt-water',kind:'water',gardenId:'g1',bedIds:['bed-mac'],date:'2027-07-10',readings:[{analyte:'Soluble salts',value:'1.4',unit:'mmhos/cm',method:''}]}),null);
+  const multiMethodPair=E.pairLabWithProbe(macBook,{
+    id:'lt-multi',kind:'soil',gardenId:'g1',bedIds:['bed-mac'],date:'2027-07-10',
+    readings:[{analyte:'Soluble salts',value:'1.4',unit:'mmhos/cm',method:'SME'},{analyte:'Soluble salts',value:'0.7',unit:'mmhos/cm',method:'1:2'}],
+  });
+  assert.equal(multiMethodPair.readingId,'r-mac');
+  assert.equal(multiMethodPair.labSolubleSalts,null);
+  assert.equal(multiMethodPair.delta,null);
+  const usPair=E.pairLabWithProbe(macBook,{
+    id:'lt-us',kind:'soil',gardenId:'g1',bedIds:['bed-mac'],date:'2027-07-10',
+    readings:[{analyte:'Soluble salts',value:'1400',unit:'uS/cm',method:'SME'}],
+  });
+  assert.equal(usPair.labSolubleSalts,null);
+  assert.equal(usPair.delta,null);
 });
 
 test('probeSeriesForPlanting respects #306 placements and matchProbeToChecks keeps probe faint before 3 checks with no verdict',()=>{

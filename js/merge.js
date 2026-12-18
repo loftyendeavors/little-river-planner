@@ -1039,6 +1039,8 @@
         return wf;
       }
       const gone = new Set();
+      const keptReplaces = new Map();
+      const cleanRefs = list => (Array.isArray(list) ? list.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim()) : []);
       for (const x of newMine) {
         const idx = leftTheirs.findIndex(y => sameLabTest(x, y));
         if (idx < 0) {
@@ -1046,12 +1048,19 @@
         }
         const [y] = leftTheirs.splice(idx, 1);
         gone.add(x.id);
+        const mergedRefs = [...new Set([...cleanRefs(y.replaces), ...cleanRefs(x.replaces)])].sort();
+        if (mergedRefs.length) {
+          keptReplaces.set(y.id, mergedRefs);
+        }
         said(ctx, { kind: 'lab-test-twice', path: path.concat('#' + y.id), id: y.id, kept: [y.id], dropped: [x.id] });
       }
       if (!gone.size) {
         return wf;
       }
-      return { ...wf, labTests: wf.labTests.filter(x => !(isObj(x) && gone.has(x.id))) };
+      const nextTests = wf.labTests
+        .filter(x => !(isObj(x) && gone.has(x.id)))
+        .map(x => (isObj(x) && keptReplaces.has(x.id) ? { ...x, replaces: keptReplaces.get(x.id) } : x));
+      return { ...wf, labTests: nextTests };
     };
     const out = { ...plan };
     if (isObj(wfOf(plan))) {
@@ -1062,6 +1071,118 @@
     }
     if (isObj(keepWfOf(plan))) {
       const nextKeepWf = clean(keepWfOf(plan), keepWfOf(start), keepWfOf(mine), keepWfOf(theirs), ['lrfNextKeep', 'keep', 'waterFeed', 'labTests']);
+      if (nextKeepWf !== keepWfOf(plan)) {
+        out.lrfNextKeep = { ...plan.lrfNextKeep, keep: { ...plan.lrfNextKeep.keep, waterFeed: nextKeepWf } };
+      }
+    }
+    return out.lrfNext !== plan.lrfNext || out.lrfNextKeep !== plan.lrfNextKeep ? out : plan;
+  }
+  /**
+   * When one device moves an old lab test from labReports or labs into labTests[] (recording the moved rows in `replaces`),
+   * drop any surviving legacy labReports or labs entry only when it is unchanged from start on the side holding it (`conflict: false`).
+   * Where another device edited (or added without a common start) the old row, keep it (`conflict: true`) so no corrected figure
+   * is silently lost; js/labtests.js surfaces the kept row as a disagreement on the moved test without double-counting.
+   */
+  function settleMovedLabs(ctx, start, mine, theirs, plan) {
+    const wfOf = p => (isObj(p) && isObj(p.lrfNext) && isObj(p.lrfNext.waterFeed) ? p.lrfNext.waterFeed : null);
+    const keepWfOf = p => (isObj(p) && isObj(p.lrfNextKeep) && isObj(p.lrfNextKeep.keep) && isObj(p.lrfNextKeep.keep.waterFeed) ? p.lrfNextKeep.keep.waterFeed : null);
+    const hasMoved = wf => isObj(wf) && Array.isArray(wf.labTests) && wf.labTests.length > 0
+      && ((Array.isArray(wf.labReports) && wf.labReports.length > 0) || (isObj(wf.labs) && Object.keys(wf.labs).length > 0));
+    if (!hasMoved(wfOf(plan)) && !hasMoved(keepWfOf(plan))) {
+      return plan;
+    }
+    const byId = list => new Map((Array.isArray(list) ? list : []).filter(x => isObj(x) && x.id != null).map(x => [String(x.id), x]));
+    const unchangedRow = (sRow, mRow, tRow) => sRow !== undefined
+      && (mRow === undefined || same(sRow, mRow))
+      && (tRow === undefined || same(sRow, tRow));
+    const clean = (wf, sWf, mWf, tWf, basePath) => {
+      if (!hasMoved(wf)) {
+        return wf;
+      }
+      const replacedReports = new Map();
+      const replacedLabs = new Map();
+      for (const t of wf.labTests) {
+        if (!isObj(t) || t.id == null || String(t.id).trim() === '') {
+          continue;
+        }
+        const tid = String(t.id);
+        replacedReports.set(tid, tid);
+        if (!Array.isArray(t.replaces)) {
+          continue;
+        }
+        for (const ref of t.replaces) {
+          if (typeof ref !== 'string') {
+            continue;
+          }
+          if (ref.startsWith('labReports:')) {
+            replacedReports.set(ref.slice('labReports:'.length), tid);
+          } else if (ref.startsWith('labs:')) {
+            replacedLabs.set(ref.slice('labs:'.length), tid);
+          }
+        }
+      }
+      let nextWf = wf;
+      if (Array.isArray(wf.labReports) && wf.labReports.length > 0 && recordLists(sWf?.labReports, mWf?.labReports, tWf?.labReports, wf.labReports)) {
+        const sRep = byId(sWf?.labReports);
+        const mRep = byId(mWf?.labReports);
+        const tRep = byId(tWf?.labReports);
+        const keptReports = [];
+        let droppedAny = false;
+        for (const r of wf.labReports) {
+          const rid = isObj(r) && r.id != null ? String(r.id) : '';
+          const to = rid ? replacedReports.get(rid) : null;
+          if (!to) {
+            keptReports.push(r);
+            continue;
+          }
+          if (unchangedRow(sRep.get(rid), mRep.get(rid), tRep.get(rid))) {
+            droppedAny = true;
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labReports', '#' + r.id), id: r.id, to, dropped: [r.id], conflict: false });
+          } else {
+            keptReports.push(r);
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labReports', '#' + r.id), id: r.id, to, kept: [r.id], dropped: [], conflict: true });
+          }
+        }
+        if (droppedAny) {
+          nextWf = { ...nextWf, labReports: keptReports };
+        }
+      }
+      if (isObj(wf.labs) && replacedLabs.size > 0) {
+        const sLabs = isObj(sWf?.labs) ? sWf.labs : {};
+        const mLabs = isObj(mWf?.labs) ? mWf.labs : {};
+        const tLabs = isObj(tWf?.labs) ? tWf.labs : {};
+        let nextLabs = null;
+        for (const [k, r] of Object.entries(wf.labs)) {
+          const rid = isObj(r) && r.id != null ? String(r.id) : '';
+          const to = replacedLabs.get(k) || (rid ? replacedLabs.get(rid) : null);
+          if (!to) {
+            continue;
+          }
+          if (unchangedRow(sLabs[k], mLabs[k], tLabs[k])) {
+            if (!nextLabs) {
+              nextLabs = { ...wf.labs };
+            }
+            delete nextLabs[k];
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labs', k), id: k, to, dropped: [k], conflict: false });
+          } else {
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labs', k), id: k, to, kept: [k], dropped: [], conflict: true });
+          }
+        }
+        if (nextLabs) {
+          nextWf = { ...nextWf, labs: nextLabs };
+        }
+      }
+      return nextWf;
+    };
+    const out = { ...plan };
+    if (isObj(wfOf(plan))) {
+      const nextWf = clean(wfOf(plan), wfOf(start), wfOf(mine), wfOf(theirs), ['lrfNext', 'waterFeed']);
+      if (nextWf !== wfOf(plan)) {
+        out.lrfNext = { ...plan.lrfNext, waterFeed: nextWf };
+      }
+    }
+    if (isObj(keepWfOf(plan))) {
+      const nextKeepWf = clean(keepWfOf(plan), keepWfOf(start), keepWfOf(mine), keepWfOf(theirs), ['lrfNextKeep', 'keep', 'waterFeed']);
       if (nextKeepWf !== keepWfOf(plan)) {
         out.lrfNextKeep = { ...plan.lrfNextKeep, keep: { ...plan.lrfNextKeep.keep, waterFeed: nextKeepWf } };
       }
@@ -1597,6 +1718,14 @@
     const out = joinObject(ctx, pat, path, start, mm, tt, Object.keys(special).length ? special : undefined);
     return oneGone && !Object.values(out).some(isObj) ? undefined : out;
   }
+  /** One whole record in a map: taken whole on concurrent edits, and kept when one side took it out while the other changed it. */
+  function joinWholeKept(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) {
+      return keepChanged(ctx, path, m, t);
+    }
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return t;
+  }
   /** The whole water and feed book gone in the cloud, and changed here: gone, as ever, but for the walk's and the week's records. */
   function joinBook(ctx, pat, path, s, m, t) {
     if (isObj(m) && isObj(t) && (s == null || isObj(s))) return joinObject(ctx, pat, path, s || {}, m, t);
@@ -1617,6 +1746,8 @@
     'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,   // a lot's count is worked out afterwards, from all three plans
     'lrfNext.sales[]': joinSale,
     'lrfNext.waterFeed': joinBook,
+    'lrfNext.waterFeed.labs': joinMissing,
+    'lrfNext.waterFeed.labs.*': joinWholeKept,
     'lrfNext.waterFeed.fertilityChecks[]': joinCheck,
     'lrfNext.waterFeed.weeks': joinMissing,
     'lrfNext.waterFeed.weeks.*': joinMissing,
@@ -1705,6 +1836,7 @@
       plan = settleInjectors(ctx, start, mine, theirs, plan);
       plan = settleLabReports(ctx, start, mine, theirs, plan);
       plan = settleLabTests(ctx, start, mine, theirs, plan);
+      plan = settleMovedLabs(ctx, start, mine, theirs, plan);
       plan = settleFertilityChecks(ctx, start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
       return why ? { ok: false, why, report } : { ok: true, plan, report };

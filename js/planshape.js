@@ -186,7 +186,15 @@
       let heldReading = false;
       for (let i = 0; i < list.length && !heldReading; i++) {
         const t = list[i];
-        if (!isObj(t) || !Array.isArray(t.readings)) {
+        if (!isObj(t)) {
+          continue;
+        }
+        if (t.replaces != null && (!Array.isArray(t.replaces) || t.replaces.some(isNonTextObj))) {
+          out.push({ level: 'hold', where: `${where}.${usable(t.id) ? t.id : i}.replaces`, what: 'has lab tests with a field that is not text' });
+          heldReading = true;
+          break;
+        }
+        if (!Array.isArray(t.readings)) {
           continue;
         }
         for (let j = 0; j < t.readings.length; j++) {

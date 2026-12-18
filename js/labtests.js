@@ -1,20 +1,22 @@
-/* One record for a soil, tissue, plant sap or water test (#628, build 2 of #416): rules and saved shape only, no screen.
+/* One record for a soil, tissue, plant sap or water test (#628, #636, build 2 of #416).
  *
  * Kept in the water and feed book (plan.lrfNext.waterFeed):
  *   labTests[]      [{ id, kind, date, lab, reportId, sampleName, gardenId, bedIds, baseline, note,
- *                      readings: [{ analyte, value, unit, method }] }].
+ *                      readings: [{ analyte, value, unit, method }], replaces?: [...] }].
  *                   A list of records joined by id, each test taken whole when two devices meet (js/merge.js WHOLE), so
  *                   two devices adding tests keep both, an edit against a removal keeps the edit, and concurrent edits to
  *                   one test never mix half of one device's readings or metadata with half of the other's.
- *   labSamples.<k>  { sampleName, gardenId, bedIds } — existing remembered sample-name links, shared with labReports.
+ *   labSamples.<k>  { sampleName, gardenId, bedIds } — remembered sample-name links.
  *
  * Each reading keeps value, unit and method as the lab printed them. Readings of different extraction methods or
  * incompatible units are never compared or averaged. "The house's baseline, due again after 12 months" is the `baseline`
  * mark on a test, not a second kind of record.
  *
- * Nothing old (waterFeed.labs, waterFeed.labReports, waterFeed.labSamples) is deleted or rewritten here. all(book) reads
- * saved labTests together with the two old places without mutating the book: the same report typed in both old places comes
- * back as one test with no reading lost and none counted twice; two reports that disagree on a figure stay two, and say so.
+ * Nothing old (waterFeed.labs, waterFeed.labReports) is rewritten when a plan opens. all(book) reads saved labTests
+ * together with legacy rows without mutating the book: the same report typed in both old places comes back as one test
+ * with no reading lost and none counted twice; two reports that disagree on a figure stay two, and say so.
+ * When the grower saves an edit to an old test, save() moves it into labTests[], removes the moved legacy rows and
+ * records their identities in `replaces` so another device still holding the old rows never brings it back twice.
  */
 (function (root) {
   'use strict';
@@ -267,9 +269,9 @@
 
   function reading(raw) {
     if (!isObj(raw)) {
-      throw Error('Each lab reading needs an analyte and a value.');
+      throw Error('Each lab reading needs what was tested and a value.');
     }
-    const analyte = reqText(raw.analyte, 'an analyte');
+    const analyte = reqText(raw.analyte, 'what was tested');
     let value;
     if (typeof raw.value === 'number') {
       if (!Number.isFinite(raw.value)) {
@@ -282,6 +284,38 @@
     const unit = cleanText(raw.unit, 'the unit');
     const method = cleanText(raw.method, 'the extraction method or stage');
     return { analyte, value, unit, method };
+  }
+
+  function cleanReplaces(raw) {
+    if (raw == null) {
+      return [];
+    }
+    if (!Array.isArray(raw)) {
+      throw Error('Replaced lab records must be a list.');
+    }
+    const items = [];
+    for (const entry of raw) {
+      const text = cleanText(entry, 'replaced lab record');
+      if (text) {
+        items.push(text);
+      }
+    }
+    return [...new Set(items)].sort();
+  }
+
+  function parsePastedReadings(text) {
+    const raw = cleanText(text, 'pasted readings');
+    if (!raw) {
+      return [];
+    }
+    const lines = raw.split(/\r?\n/).filter(line => line.trim() !== '');
+    return lines.map(line => {
+      const cols = line.split('\t').map(cell => cell.trim());
+      if (cols.length < 2 || cols.length > 4) {
+        throw Error('Each pasted row needs two to four tab-separated columns: what was tested, value, unit (optional), method (optional).');
+      }
+      return reading({ analyte: cols[0], value: cols[1], unit: cols[2] || '', method: cols[3] || '' });
+    });
   }
 
   function labTest(id, fields, plan) {
@@ -339,7 +373,8 @@
       }
       readings.push(item);
     }
-    return { id: rowId, kind, date, lab, reportId, sampleName, gardenId, bedIds, baseline, note, readings };
+    const replaces = cleanReplaces(fields?.replaces);
+    return { id: rowId, kind, date, lab, reportId, sampleName, gardenId, bedIds, baseline, note, readings, ...(replaces.length ? { replaces } : {}) };
   }
 
   function saved(book) {
@@ -394,20 +429,65 @@
     };
   }
 
+  function stripLegacyRows(book, nextBook, reportIds, labKeys) {
+    if (reportIds.size && Array.isArray(book?.labReports)) {
+      const kept = book.labReports.filter(r => !(isObj(r) && reportIds.has(String(r.id))));
+      if (kept.length !== book.labReports.length) {
+        nextBook.labReports = kept;
+      }
+    }
+    if (labKeys.size && isObj(book?.labs)) {
+      let dropped = false;
+      const nextLabs = { ...book.labs };
+      for (const [k, r] of Object.entries(book.labs)) {
+        if (labKeys.has(k) || (isObj(r) && r.id != null && labKeys.has(String(r.id)))) {
+          delete nextLabs[k];
+          dropped = true;
+        }
+      }
+      if (dropped) {
+        nextBook.labs = nextLabs;
+      }
+    }
+  }
+
   function save(book, id, fields, plan) {
     const rawGarden = isNonTextObj(fields?.gardenId) ? '' : String(fields?.gardenId || '').trim();
-    const remembered = !rawGarden ? rememberedArea(book, fields?.sampleName) : null;
+    const isWater = kindKey(fields?.kind) === 'water';
+    const remembered = !rawGarden && !isWater ? rememberedArea(book, fields?.sampleName) : null;
     const keepBeds = remembered && fields?.bedIds == null
       ? (Array.isArray(plan?.beds)
         ? remembered.bedIds.filter(bid => plan.beds.some(bed => bed && bed.id === bid && bed.gardenId === remembered.gardenId))
         : remembered.bedIds)
       : fields?.bedIds;
-    const resolved = remembered ? { ...fields, gardenId: remembered.gardenId, bedIds: keepBeds } : (fields || {});
-    const row = labTest(id, resolved, plan);
     const list = saved(book);
-    const exists = list.some(x => x.id === row.id);
+    const rawId = id != null ? id : fields?.id;
+    const cleanId = isNonTextObj(rawId) ? '' : String(rawId == null ? '' : rawId).trim();
+    const prevSaved = cleanId ? list.find(x => x.id === cleanId) : null;
+    const legacy = cleanId && !prevSaved ? legacySources(book, cleanId) : { reportIds: [], labKeys: [] };
+    const prevReplaces = Array.isArray(prevSaved?.replaces) ? prevSaved.replaces : [];
+    const fieldReplaces = fields?.replaces != null ? cleanReplaces(fields.replaces) : [];
+    const movedReplaces = [
+      ...legacy.reportIds.map(x => `labReports:${x}`),
+      ...legacy.labKeys.map(x => `labs:${x}`),
+    ];
+    const mergedReplaces = cleanReplaces([...prevReplaces, ...fieldReplaces, ...movedReplaces]);
+    const baseFields = remembered ? { ...fields, gardenId: remembered.gardenId, bedIds: keepBeds } : (fields || {});
+    const resolved = mergedReplaces.length ? { ...baseFields, replaces: mergedReplaces } : baseFields;
+    const row = labTest(id, resolved, plan);
+    const exists = Boolean(prevSaved);
     const nextList = exists ? list.map(x => (x.id === row.id ? row : x)) : [...list, row];
     const nextBook = { ...(book || {}), labTests: nextList };
+    const dropReports = new Set(legacy.reportIds);
+    const dropLabs = new Set(legacy.labKeys);
+    for (const ref of mergedReplaces) {
+      if (ref.startsWith('labReports:')) {
+        dropReports.add(ref.slice('labReports:'.length));
+      } else if (ref.startsWith('labs:')) {
+        dropLabs.add(ref.slice('labs:'.length));
+      }
+    }
+    stripLegacyRows(book, nextBook, dropReports, dropLabs);
     if (row.sampleName && row.gardenId) {
       const key = sampleKey(row.sampleName);
       nextBook.labSamples = {
@@ -420,10 +500,32 @@
 
   function remove(book, id) {
     const list = saved(book);
-    if (!list.some(x => x.id === id)) {
+    const prevSaved = list.find(x => x.id === id) || null;
+    const inSaved = Boolean(prevSaved);
+    const legacy = legacySources(book, id);
+    const dropReports = new Set(legacy.reportIds);
+    const dropLabs = new Set(legacy.labKeys);
+    if (Array.isArray(prevSaved?.replaces)) {
+      for (const ref of prevSaved.replaces) {
+        if (typeof ref !== 'string') {
+          continue;
+        }
+        if (ref.startsWith('labReports:')) {
+          dropReports.add(ref.slice('labReports:'.length));
+        } else if (ref.startsWith('labs:')) {
+          dropLabs.add(ref.slice('labs:'.length));
+        }
+      }
+    }
+    if (!inSaved && !dropReports.size && !dropLabs.size) {
       return book;
     }
-    return { ...book, labTests: list.filter(x => x.id !== id) };
+    const nextBook = { ...book };
+    if (inSaved) {
+      nextBook.labTests = list.filter(x => x.id !== id);
+    }
+    stripLegacyRows(book, nextBook, dropReports, dropLabs);
+    return nextBook;
   }
 
   // ── reading saved tests together with legacy labReports and labs without mutating the book ──
@@ -552,18 +654,20 @@
       note: '',
       readings,
       from: ['labReports'],
+      _legacyReports: [String(r.id)],
+      _legacyLabs: [],
       _src: src,
     };
   }
 
-  function groupLegacyLabs(book) {
+  function groupLegacyLabs(book, replacedLabs = new Set()) {
     const map = isObj(book?.labs) ? book.labs : {};
     const rows = Object.entries(map)
-      .filter(([, r]) => isObj(r))
-      .map(([k, r]) => ({ key: String(r.id != null ? r.id : k), row: r }))
-      .sort((a, b) => a.key.localeCompare(b.key));
+      .filter(([k, r]) => isObj(r) && !replacedLabs.has(k) && !(r.id != null && replacedLabs.has(String(r.id))))
+      .map(([k, r]) => ({ mapKey: k, key: String(r.id != null ? r.id : k), row: r }))
+      .sort((a, b) => a.key.localeCompare(b.key) || a.mapKey.localeCompare(b.mapKey));
     const groups = new Map();
-    for (const { key, row } of rows) {
+    for (const { mapKey, key, row } of rows) {
       const kind = kindKey(row.kind) || 'soil';
       const gardenId = isNonTextObj(row.gardenId) ? '' : String(row.gardenId || '').trim();
       const date = isNonTextObj(row.date) ? '' : String(row.date || '').trim();
@@ -587,12 +691,12 @@
         });
         if (!hit) {
           bucket.readings.push(item);
-          bucket.rowIds.push(key);
+          bucket.rowIds.push(mapKey);
           placed = true;
           break;
         }
         if (sameValue(hit.value, item.value)) {
-          bucket.rowIds.push(key);
+          bucket.rowIds.push(mapKey);
           placed = true;
           break;
         }
@@ -611,7 +715,7 @@
           note: '',
           readings: [item],
           from: ['labs'],
-          rowIds: [key],
+          rowIds: [mapKey],
           _src: src,
         });
       }
@@ -619,6 +723,8 @@
     const out = [];
     for (const buckets of groups.values()) {
       for (const bucket of buckets) {
+        bucket._legacyReports = [];
+        bucket._legacyLabs = cleanIds(bucket.rowIds);
         delete bucket.rowIds;
         out.push(bucket);
       }
@@ -658,22 +764,80 @@
       note: isNonTextObj(t.note) ? '' : String(t.note || '').trim(),
       readings: Array.isArray(t.readings) ? t.readings.filter(isObj).map(copyReading) : [],
       from: ['labTests'],
+      _legacyReports: [],
+      _legacyLabs: [],
       _src: { lab, reportId, rawSource: reportId ? [lab, reportId].filter(Boolean).join(' ') : '' },
     };
   }
 
-  /**
-   * Every lab test the book holds: saved labTests together with legacy labReports and labs, reconciled read-only.
-   * Same report typed in both old places -> one test with all readings and none counted twice.
-   * Reports that disagree on a figure -> stay two tests, each listing the conflict in `disagrees`.
-   */
-  function all(book) {
-    const savedList = saved(book).map(savedView);
+  function replacedLegacyOwners(savedRaw, savedList) {
+    const reports = new Map();
+    const labs = new Map();
+    for (let i = 0; i < savedRaw.length; i++) {
+      const raw = savedRaw[i];
+      const view = savedList[i];
+      if (!Array.isArray(raw.replaces)) {
+        continue;
+      }
+      for (const ref of raw.replaces) {
+        if (typeof ref !== 'string') {
+          continue;
+        }
+        if (ref.startsWith('labReports:')) {
+          const rid = ref.slice('labReports:'.length);
+          if (!reports.has(rid)) {
+            reports.set(rid, view);
+          }
+        } else if (ref.startsWith('labs:')) {
+          const lkey = ref.slice('labs:'.length);
+          if (!labs.has(lkey)) {
+            labs.set(lkey, view);
+          }
+        }
+      }
+    }
+    return { reports, labs };
+  }
+
+  function reconcileAll(book) {
+    const savedRaw = saved(book);
+    const savedList = savedRaw.map(savedView);
     const savedIds = new Set(savedList.map(t => t.id));
-    const reportList = (Array.isArray(book?.labReports) ? book.labReports : [])
-      .filter(r => isObj(r) && r.id != null && String(r.id).trim() !== '')
-      .map(fromLegacyReport);
-    const labGroups = groupLegacyLabs(book);
+    const owners = replacedLegacyOwners(savedRaw, savedList);
+    const keptLegacy = new Map();
+    const noteKept = (owner, entry) => {
+      if (!keptLegacy.has(owner)) {
+        keptLegacy.set(owner, []);
+      }
+      keptLegacy.get(owner).push(entry);
+    };
+    const reportList = [];
+    for (const r of Array.isArray(book?.labReports) ? book.labReports : []) {
+      if (!isObj(r) || r.id == null || String(r.id).trim() === '') {
+        continue;
+      }
+      const rid = String(r.id);
+      const owner = owners.reports.get(rid);
+      if (owner) {
+        const parsed = fromLegacyReport(r);
+        noteKept(owner, { withId: `labReports:${rid}`, date: parsed.date, readings: parsed.readings });
+        continue;
+      }
+      reportList.push(fromLegacyReport(r));
+    }
+    const labGroups = groupLegacyLabs(book, new Set(owners.labs.keys()));
+    const labMap = isObj(book?.labs) ? book.labs : {};
+    for (const [k, r] of Object.entries(labMap)) {
+      if (!isObj(r)) {
+        continue;
+      }
+      const rid = r.id != null ? String(r.id) : '';
+      const owner = owners.labs.get(k) || (rid ? owners.labs.get(rid) : null);
+      if (owner) {
+        const date = isNonTextObj(r.date) ? '' : String(r.date || '').trim();
+        noteKept(owner, { withId: `labs:${k}`, date, readings: [copyReading(r)] });
+      }
+    }
     const usedLabs = new Set();
     const reconciledLegacy = [];
 
@@ -711,6 +875,7 @@
         let reportId = rep.reportId;
         let rawSource = rep._src.rawSource;
         let kind = rep.kind;
+        const legacyLabs = [];
         for (const li of chosen) {
           usedLabs.add(li);
           const grp = labGroups[li];
@@ -718,6 +883,7 @@
           lab = grp.lab || lab;
           reportId = reportId || grp.reportId;
           rawSource = grp._src.rawSource || rawSource;
+          legacyLabs.push(...grp._legacyLabs);
           if (chosen.length === 1) {
             kind = grp.kind;
           }
@@ -735,6 +901,8 @@
           note: '',
           readings,
           from: ['labReports', 'labs'],
+          _legacyReports: [rep.id],
+          _legacyLabs: cleanIds(legacyLabs),
           _src: { lab, reportId, rawSource },
         });
       } else {
@@ -752,6 +920,36 @@
     for (const test of combined) {
       test.disagrees = [];
     }
+    for (const [owner, legacyEntries] of keptLegacy.entries()) {
+      const seen = new Set();
+      const pushUnique = item => {
+        const ak = analyteKey(item.analyte);
+        const dk = [ak, unitKey(item.unit, ak), normText(item.method), item.here, item.there].join('|');
+        if (seen.has(dk)) {
+          return;
+        }
+        seen.add(dk);
+        owner.disagrees.push(item);
+      };
+      for (const leg of legacyEntries) {
+        if (leg.date && owner.date && leg.date !== owner.date) {
+          pushUnique({ withId: leg.withId, analyte: 'Sample date', here: owner.date, there: leg.date, unit: '', method: '' });
+        }
+        const { conflicts } = compareReadings(owner.readings, leg.readings);
+        for (const c of conflicts) {
+          pushUnique({ withId: leg.withId, analyte: c.analyte, here: c.here, there: c.there, unit: c.unit, method: c.method });
+        }
+        for (const lr of leg.readings) {
+          if (!lr.analyte) {
+            continue;
+          }
+          const present = owner.readings.some(or => readingMatchesForReconcile(or, lr));
+          if (!present) {
+            pushUnique({ withId: leg.withId, analyte: lr.analyte, here: 'not listed', there: lr.value, unit: lr.unit, method: lr.method });
+          }
+        }
+      }
+    }
     for (let i = 0; i < combined.length; i++) {
       for (let j = i + 1; j < combined.length; j++) {
         const a = combined[i];
@@ -767,10 +965,6 @@
       }
     }
 
-    for (const test of combined) {
-      delete test._src;
-    }
-
     combined.sort((a, b) => {
       const aValid = Boolean(validDate(a.date));
       const bValid = Boolean(validDate(b.date));
@@ -779,6 +973,32 @@
       }
       return String(b.date || '').localeCompare(String(a.date || '')) || String(a.id).localeCompare(String(b.id));
     });
+    return combined;
+  }
+
+  function legacySources(book, id) {
+    if (!id) {
+      return { reportIds: [], labKeys: [] };
+    }
+    const hit = reconcileAll(book).find(t => t.id === id);
+    if (!hit) {
+      return { reportIds: [], labKeys: [] };
+    }
+    return { reportIds: [...hit._legacyReports], labKeys: [...hit._legacyLabs] };
+  }
+
+  /**
+   * Every lab test the book holds: saved labTests together with legacy labReports and labs, reconciled read-only.
+   * Same report typed in both old places -> one test with all readings and none counted twice.
+   * Reports that disagree on a figure -> stay two tests, each listing the conflict in `disagrees`.
+   */
+  function all(book) {
+    const combined = reconcileAll(book);
+    for (const test of combined) {
+      delete test._src;
+      delete test._legacyReports;
+      delete test._legacyLabs;
+    }
     return combined;
   }
 
@@ -955,6 +1175,8 @@
         groups.get(key).points.push({
           testId: t.id,
           date: t.date,
+          lab: t.lab || '',
+          reportId: t.reportId || '',
           sampleName: t.sampleName,
           gardenId: t.gardenId,
           bedIds: [...beds],
@@ -973,16 +1195,72 @@
     return out;
   }
 
+  function isSoil(test) {
+    return isObj(test) && isSoilFamily(kindKey(test.kind));
+  }
+
+  /**
+   * Read the five standard soil baseline figures from a unified test (or bare legacy report) without mixing methods or
+   * units. Non-soil tests return nulls so tissue, sap or water EC never stands in for soil salts.
+   */
+  function soilFigures(test) {
+    const empty = { solubleSalts: null, nitrate: null, ammonium: null, ph: null, organicMatter: null, saltsMethod: '' };
+    if (!isObj(test)) {
+      return empty;
+    }
+    if (test.kind != null && String(test.kind).trim() !== '' && !isSoilFamily(kindKey(test.kind))) {
+      return empty;
+    }
+    if (!Array.isArray(test.readings)) {
+      const optNum = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      return {
+        solubleSalts: optNum(test.solubleSalts),
+        nitrate: optNum(test.nitrate),
+        ammonium: optNum(test.ammonium),
+        ph: optNum(test.ph),
+        organicMatter: optNum(test.organicMatter),
+        saltsMethod: '',
+      };
+    }
+    const readOne = (analyte, wantUnit) => {
+      const hit = readingOf(test, analyte);
+      if (!hit) {
+        return { value: null, method: '' };
+      }
+      const aKey = analyteKey(hit.analyte);
+      if (unitKey(hit.unit, aKey) !== wantUnit) {
+        return { value: null, method: '' };
+      }
+      const val = numeric(hit.value);
+      return { value: val, method: val === null ? '' : hit.method };
+    };
+    const salts = readOne('Soluble salts', 'ms/cm');
+    const nit = readOne('Nitrate-N', 'ppm');
+    const amm = readOne('Ammonium-N', 'ppm');
+    const phR = readOne('pH', 'ph');
+    const om = readOne('Organic matter', '%');
+    return {
+      solubleSalts: salts.value,
+      nitrate: nit.value,
+      ammonium: amm.value,
+      ph: phR.value,
+      organicMatter: om.value,
+      saltsMethod: salts.method,
+    };
+  }
+
   const api = {
     KINDS,
     RENEWAL_MONTHS,
     kindKey,
+    isSoil,
     validDate,
     addMonths,
     numeric,
     analyteKey,
     sampleKey,
     reading,
+    parsePastedReadings,
     labTest,
     saved,
     all,
@@ -994,6 +1272,7 @@
     dueOn,
     isOverdue,
     houseBaseline,
+    soilFigures,
     comparable,
     average,
     readingsOf,

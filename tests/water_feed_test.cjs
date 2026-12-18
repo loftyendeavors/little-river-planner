@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const W = require('../js/waterfeed.js'), M = require('../js/merge.js'), SH = require('./plan_shape.cjs');
+const W = require('../js/waterfeed.js'), L = require('../js/labtests.js'), M = require('../js/merge.js'), SH = require('./plan_shape.cjs');
 const check = (name, fn) => { fn(); passed++; console.log('ok', name); };
 let passed = 0;
 const product = W.product('p',{name:'Test blend',bag:25,n:12,p:3,k:6});
@@ -295,38 +295,63 @@ check('Lab baselines mark pre-season Baseline, July 2.6 In range, >12 months Che
   assert.equal(W.addLabMonths('2024-02-29',12),'2025-02-28');
   assert.equal(W.isLabOverdue('2026-03-15','2027-03-15'),false);
   assert.equal(W.isLabOverdue('2026-03-15','2027-03-16'),true);
-  assert.throws(()=>W.saveLabReport({}, {id:'bad-date',sampleName:'House A',date:'2027-02-30',gardenId:'g-house-a',solubleSalts:1.1}, plan));
-  assert.throws(()=>W.saveLabReport({}, {id:'bad-empty',sampleName:'House A',date:'2027-03-10',gardenId:'g-house-a'}, plan));
-  assert.throws(()=>W.saveLabReport({}, {id:'bad-ph',sampleName:'House A',date:'2027-03-10',gardenId:'g-house-a',ph:15}, plan));
-  let b1=W.saveLabReport({}, {id:'lab-mar',gardenId:'g-house-a',bedIds:['b-a1'],sampleName:'Tunnel A East',labNumber:'L-101',date:'2027-03-10',solubleSalts:'1.1',nitrate:'8',ammonium:'2',ph:'6.4',organicMatter:'5.2'}, plan);
-  const marStatus=W.labReportStatus(W.labReports(b1)[0],plan,{asOf:'2027-07-20'});
+  assert.throws(()=>L.save({}, 'bad-date', {kind:'soil',sampleName:'House A',date:'2027-02-30',gardenId:'g-house-a',readings:[{analyte:'Soluble salts',value:'1.1',unit:'mmhos/cm',method:''}]}, plan));
+  assert.throws(()=>L.save({}, 'bad-empty', {kind:'soil',sampleName:'House A',date:'2027-03-10',gardenId:'g-house-a',readings:[]}, plan));
+  let b1=L.save({}, 'lab-mar', {
+    kind:'soil',gardenId:'g-house-a',bedIds:['b-a1'],sampleName:'Tunnel A East',reportId:'L-101',date:'2027-03-10',baseline:true,
+    readings:[
+      {analyte:'Soluble salts',value:'1.1',unit:'mmhos/cm',method:'SME'},
+      {analyte:'Nitrate-N',value:'8',unit:'ppm',method:'SME'},
+      {analyte:'Ammonium-N',value:'2',unit:'ppm',method:'SME'},
+      {analyte:'pH',value:'6.4',unit:'',method:'1:1'},
+      {analyte:'Organic matter',value:'5.2',unit:'%',method:''},
+    ],
+  }, plan);
+  const marStatus=W.labReportStatus(L.all(b1)[0],plan,{asOf:'2027-07-20'});
   assert.equal(marStatus.status,'Baseline');
   assert.equal(marStatus.preSeason,true);
-  const rem=W.rememberedLabArea(b1,'  tunnel a   east ');
+  assert.equal(marStatus.dueOn,'2028-03-10');
+  const rem=L.rememberedArea(b1,'  tunnel a   east ');
   assert.equal(rem.gardenId,'g-house-a');
   assert.deepEqual(rem.bedIds,['b-a1']);
   // Second report omitting gardenId automatically uses the remembered house and beds for the same sample name
   let b2;
-  assert.doesNotThrow(()=>{b2=W.saveLabReport(b1,{id:'lab-jul',sampleName:'tunnel a east',labNumber:'L-204',date:'2027-07-10',solubleSalts:2.6,nitrate:140},plan);},'Second report must recall remembered area');
-  const julRow=W.labReports(b2).find(r=>r.id==='lab-jul');
+  assert.doesNotThrow(()=>{b2=L.save(b1,'lab-jul',{kind:'soil',sampleName:'tunnel a east',reportId:'L-204',date:'2027-07-10',baseline:false,readings:[{analyte:'Soluble salts',value:'2.6',unit:'mmhos/cm',method:'SME'},{analyte:'Nitrate-N',value:'140',unit:'ppm',method:'SME'}]},plan);},'Second report must recall remembered area');
+  const julRow=L.all(b2).find(r=>r.id==='lab-jul');
   assert.equal(julRow.gardenId,'g-house-a');
   assert.deepEqual(julRow.bedIds,['b-a1']);
   const julStatus=W.labReportStatus(julRow,plan,{asOf:'2027-07-20'});
   assert.equal(julStatus.status,'In range');
-  assert.equal(W.labReportStatus({...julRow,solubleSalts:1.8},plan,{asOf:'2027-07-20'}).status,'Below target');
-  assert.equal(W.labReportStatus({...julRow,solubleSalts:4.3},plan,{asOf:'2027-07-20'}).status,'Above target');
-  let b3=W.saveLabReport(b2, {id:'lab-old',gardenId:'g-house-b',sampleName:'House B soil',labNumber:'L-010',date:'2026-03-10',solubleSalts:2.6,nitrate:130}, plan);
-  const oldRow=W.labReports(b3).find(r=>r.id==='lab-old');
+  assert.equal(W.labReportStatus({...julRow,readings:[{analyte:'Soluble salts',value:'1.8',unit:'mmhos/cm',method:'SME'}]},plan,{asOf:'2027-07-20'}).status,'Below target');
+  assert.equal(W.labReportStatus({...julRow,readings:[{analyte:'Soluble salts',value:'4.3',unit:'mmhos/cm',method:'SME'}]},plan,{asOf:'2027-07-20'}).status,'Above target');
+  let b3=L.save(b2, 'lab-old', {kind:'soil',gardenId:'g-house-b',sampleName:'House B soil',reportId:'L-010',date:'2026-03-10',baseline:true,readings:[{analyte:'Soluble salts',value:'2.6',unit:'mmhos/cm',method:'SME'},{analyte:'Nitrate-N',value:'130',unit:'ppm',method:'SME'}]}, plan);
+  const oldRow=L.all(b3).find(r=>r.id==='lab-old');
   assert.equal(W.labReportStatus(oldRow,plan,{asOf:'2027-07-20'}).status,'Check due');
-  const sumA=W.houseLabSummary(b3,'g-house-a',plan,{asOf:'2027-07-20'});
+  // Non-soil tests (tissue, water) must never appear in soil baselines or alter soil figures
+  const bWithNonSoil=L.save(b3,'lab-tissue',{kind:'tissue',gardenId:'g-house-a',sampleName:'House A leaf',date:'2027-07-15',baseline:false,readings:[{analyte:'Soluble salts',value:'6.5',unit:'mmhos/cm',method:'Leaf'}]},plan);
+  const sumA=W.houseLabSummary(bWithNonSoil,'g-house-a',plan,{asOf:'2027-07-20'});
+  assert.equal(sumA.reports.length,2,'Non-soil tests must be excluded from houseLabSummary');
   assert.equal(sumA.baseline.id,'lab-mar');
   assert.equal(sumA.inSeason.id,'lab-jul');
   assert.equal(sumA.status,'In range');
   assert.equal(sumA.checkDue,false);
-  const bRemoved=W.removeLabReport(b3,'lab-jul');
-  assert.equal(Array.isArray(W.labReports(bRemoved)),true);
-  assert.equal(W.labReports(bRemoved).length,2);
-  assert.equal(W.rememberedLabArea(bRemoved,'Tunnel A East').gardenId,'g-house-a');
+  // #636 expected example: April 8 House A soil report (pH 7.2, salts 1.4 mmhos/cm, potassium 210 ppm) -> due April 8, 2028, house salts read 1.4
+  const bApr8=L.save({},'lab-apr8',{
+    kind:'soil',gardenId:'g-house-a',sampleName:'House A',lab:'UMass',reportId:'L-408',date:'2027-04-08',baseline:true,
+    readings:[
+      {analyte:'pH',value:'7.2',unit:'',method:'1:1'},
+      {analyte:'Soluble salts',value:'1.4',unit:'mmhos/cm',method:'SME'},
+      {analyte:'Potassium',value:'210',unit:'ppm',method:'Modified Morgan'},
+    ],
+  },plan);
+  const sumApr8=W.houseLabSummary(bApr8,'g-house-a',plan,{asOf:'2027-05-01'});
+  assert.equal(sumApr8.dueOn,'2028-04-08');
+  assert.equal(sumApr8.latest.solubleSalts,1.4);
+  assert.equal(sumApr8.latest.ph,7.2);
+  const bRemoved=L.remove(b3,'lab-jul');
+  assert.equal(Array.isArray(bRemoved.labTests),true);
+  assert.equal(L.all(bRemoved).length,2);
+  assert.equal(L.rememberedArea(bRemoved,'Tunnel A East').gardenId,'g-house-a');
   // Unreadable dates imported by join or file never crash status or house summaries
   assert.equal(W.isLabOverdue('2027-02-30','2028-07-20'),false);
   let badDateStatus;
@@ -339,7 +364,7 @@ check('Lab baselines mark pre-season Baseline, July 2.6 In range, >12 months Che
   assert.equal(badOnlySum.dueOn,null);
   assert.equal(badOnlySum.checkDue,false);
   assert.equal(badOnlySum.inSeason,null);
-  const mixedBadSum=W.houseLabSummary({labReports:[julRow,{id:'bad-d2',gardenId:'g-house-a',bedIds:[],date:'2027-02-30',solubleSalts:2.5}]},'g-house-a',plan,{asOf:'2027-07-20'});
+  const mixedBadSum=W.houseLabSummary({labTests:[julRow],labReports:[{id:'bad-d2',gardenId:'g-house-a',bedIds:[],date:'2027-02-30',solubleSalts:2.5}]},'g-house-a',plan,{asOf:'2027-07-20'});
   assert.equal(mixedBadSum.latest.id,'lab-jul');
   assert.equal(mixedBadSum.status,'In range');
   assert.equal(mixedBadSum.reports[1].status,'Check date');
@@ -426,10 +451,11 @@ check('Fertility targets default cleanly, judge checks in mS/cm, never judge fro
   assert.equal(W.plantingFertility(bCheck,plan.plantings[1],plan,{asOf:'2027-06-01'}).status,'In range');
   assert.equal(W.plantingFertility(bCheck,plan.plantings[2],plan,{asOf:'2027-06-01'}).status,'Above target');
   assert.equal(W.plantingFertility(bCheck,plan.plantings[5],plan,{asOf:'2027-06-01'}).status,'Below target');
-  // #313 pre-season lab baseline reads Baseline on House A tomatoes, then in-season lab reads In range
-  bCheck=W.saveLabReport(bCheck,{id:'lab-tom-spring',gardenId:'g-house-a',sampleName:'House A soil',date:'2027-03-15',solubleSalts:1.8},plan);
-  assert.equal(W.plantingFertility(bCheck,plan.plantings[0],plan,{asOf:'2027-06-01'}).status,'Baseline');
-  const bTomInSeason=W.saveLabReport(bCheck,{id:'lab-tom-jul',gardenId:'g-house-a',sampleName:'House A soil',date:'2027-07-05',solubleSalts:2.8},plan);
+  // #313 pre-season lab baseline reads Baseline on House A tomatoes, then in-season lab reads In range; non-soil test is ignored
+  bCheck=L.save(bCheck,'lab-tom-spring',{kind:'soil',gardenId:'g-house-a',sampleName:'House A soil',date:'2027-03-15',baseline:true,readings:[{analyte:'Soluble salts',value:'1.8',unit:'mmhos/cm',method:'SME'}]},plan);
+  const bCheckTissue=L.save(bCheck,'lab-tom-tissue',{kind:'tissue',gardenId:'g-house-a',sampleName:'House A leaf',date:'2027-05-15',baseline:false,readings:[{analyte:'Soluble salts',value:'6.0',unit:'mmhos/cm',method:''}]},plan);
+  assert.equal(W.plantingFertility(bCheckTissue,plan.plantings[0],plan,{asOf:'2027-06-01'}).status,'Baseline','Non-soil tests must not judge plantingFertility');
+  const bTomInSeason=L.save(bCheck,'lab-tom-jul',{kind:'soil',gardenId:'g-house-a',sampleName:'House A soil',date:'2027-07-05',baseline:false,readings:[{analyte:'Soluble salts',value:'2.8',unit:'mmhos/cm',method:'SME'}]},plan);
   assert.equal(W.plantingFertility(bTomInSeason,plan.plantings[0],plan,{asOf:'2027-07-20'}).status,'In range');
   assert.equal(W.plantingFertility(bTomInSeason,plan.plantings[0],plan,{asOf:'2028-07-20'}).status,'Check due');
   // Changing cucumber target re-judges every planting of that crop
@@ -472,7 +498,7 @@ check('#406: unplanted and failed plantings do not trigger Check due, lab nitrat
   };
   // Before planting date: Not planted (unless a pre-season lab baseline exists)
   assert.equal(W.plantingFertility({},plan.plantings[0],plan,{asOf:'2026-12-13'}).status,'Not planted');
-  const withBase=W.saveLabReport({},{id:'lab-pre',gardenId:'g-house',sampleName:'House A',date:'2027-03-10',solubleSalts:1.2},plan);
+  const withBase=L.save({},'lab-pre',{kind:'soil',gardenId:'g-house',sampleName:'House A',date:'2027-03-10',baseline:true,readings:[{analyte:'Soluble salts',value:'1.2',unit:'mmhos/cm',method:'SME'}]},plan);
   assert.equal(W.plantingFertility(withBase,plan.plantings[0],plan,{asOf:'2027-03-20'}).status,'Baseline');
   // Once planted with no checks: Check due
   assert.equal(W.plantingFertility({},plan.plantings[0],plan,{asOf:'2027-06-01'}).status,'Check due');
