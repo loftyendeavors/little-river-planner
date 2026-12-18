@@ -49,9 +49,16 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
 - **Backup heat:** Houses A and B each have a backup heater on a hardwired thermostat at 36 °F. The glass house has no second heater; its minimum is a fixed 50 °F that the control system cannot change, held by a backup thermostat on its heater. The backup thermostats and heaters run on the generator; HeadGrower does not. So in a power cut the page says plainly that a controller is offline and since when, never shows a command as sent, and never offers the glass house a minimum below 50 °F.
 - The unmerged branches `climate-page` and `climate-polish` hold an earlier Climate page; the owner sees them before they are used or retired.
 
+## The map carries information, not only crops
+
+The map is where the farm's information is laid over the ground (owner's word, Dec 18, 2026). Two kinds, kept apart:
+
+- **Lenses colour the beds by one measure, one at a time.** Today: Whole season, On this date, Projected revenue, In use (`js/maplens.js`). Next: "Needs you" (the dashboard's small map), and later crop health from the farm walk.
+- **Layers place things on top, several at once:** irrigation zones, valves, Dosatrons, sensors with their latest readings, the houses with their climate state, and walk observations. The same layers serve the first setup (draw a zone, place a Dosatron or a sensor) and daily reading (which zone is running, what a probe says). Nothing of this is on the map yet.
+
 ## Water and feed
 
-- **Irrigation on the map:** the grower draws irrigation zones and places Dosatrons and sensors on the farm map, as an easy first setup of the irrigation system.
+- **Irrigation on the map:** the grower draws irrigation zones and places Dosatrons and sensors on the farm map, as an easy first setup of the irrigation system (the map's layers, above).
 - **Hydrawise control from the planner** (owner's word, Dec 18, 2026, replacing the Dec 15 rule that the planner sends nothing to a valve): manual runs from the planner, and the farm model's autopilot suggestions applied only with the owner's approval.
 - **What Hydrawise allows:** start and stop a zone with a one-off run length, run all zones, suspend and resume zones until a date, and set a standard program's run days. No published way to create a program or change a zone's stored run time, so the autopilot works through one-off runs and suspensions. Which of Hunter's schedule or the planner is in charge is settled zone by zone, so no zone is watered twice.
 - **Every run the planner starts carries its own run length,** so a lost connection cannot leave water on, and a hard maximum per zone that the autopilot cannot exceed even after approval.
