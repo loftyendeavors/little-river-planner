@@ -314,16 +314,17 @@ def run(page, url, backup, shots, width, check):
         for motion in ('no-preference', 'reduce'):
             page.emulate_media(reduced_motion=motion)
             page.clock.run_for(15000)
-            # Put the second checkbox in the vertical band occupied by a long seed confirmation.
+            # Tap the first checkbox while it is in view, then put the second checkbox in the vertical band occupied by the seed confirmation.
+            tick(a).scroll_into_view_if_needed()
+            press_at(*center(tick(a)))
             tick(b).evaluate("""el => {
               const pane = document.getElementById('swWrap').parentElement;
               const r = el.getBoundingClientRect();
               pane.scrollTop += r.top + r.height / 2 - (innerHeight - 174);
             }""")
             next_tick = tick(b)
-            first_point, second_point = center(tick(a)), center(next_tick)
+            second_point = center(next_tick)
             next_box = next_tick.bounding_box()
-            press_at(*first_point)
             page.clock.run_for(300)
             confirmation = page.locator('#toast.show').evaluate_all("""([toast]) =>
               toast && toast.getBoundingClientRect().toJSON()""")
