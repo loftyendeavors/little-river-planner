@@ -72,6 +72,25 @@ with sync_playwright() as pw:
         js("LRFMapEdit.close()"); page.wait_for_timeout(200)
         page.click('[data-hook="lib-open"]'); page.wait_for_timeout(300)
         check('1000 wide: the strip opens it again, with the cursor in the search box', js(WIDE) == w0 and js("document.activeElement && document.activeElement.id") == 'libSearch', {'wide': js(WIDE), 'focus': js("document.activeElement && document.activeElement.id")})
+        # #613: with the library folded, pressing the number waiting (#waitBadge) opens it on those plantings, by pointer and by keyboard
+        wait_pid = js("(() => { const p = LRFApp.state.plan.plantings.find(x => x.bedId); return p ? p.id : null; })()")
+        check('the made-up farm has a placed planting to send to To place', bool(wait_pid), wait_pid)
+        if wait_pid:
+            js("LRFApp.sendToWait('%s')" % wait_pid); page.wait_for_timeout(250)
+            page.click('[data-hook="lib-shut"]'); page.wait_for_timeout(250)
+            shut_ptr = js(WIDE) == 36 and not js(SEEN + "('#libList')")
+            page.click('#waitBadge'); page.wait_for_timeout(250)
+            ptr_ok = shut_ptr and js(WIDE) > 36 and not js("document.body.hasAttribute('data-lib-shut')") and js("LRFPanels.scope()") == 'wait' and js(SEEN + "('[data-hook=\"waiting-row\"]')")
+            check('1000 wide: with the library folded, clicking the number waiting opens it on those plantings', ptr_ok,
+                  {'shut': shut_ptr, 'wide': js(WIDE), 'scope': js("LRFPanels.scope()"), 'row': js(SEEN + "('[data-hook=\"waiting-row\"]')")})
+            js("LRFPanels.setScope('mine')"); page.wait_for_timeout(150)
+            page.click('[data-hook="lib-shut"]'); page.wait_for_timeout(250)
+            shut_kbd = js(WIDE) == 36 and not js(SEEN + "('#libList')")
+            page.focus('#waitBadge'); page.keyboard.press('Enter'); page.wait_for_timeout(250)
+            kbd_ok = shut_kbd and js(WIDE) > 36 and not js("document.body.hasAttribute('data-lib-shut')") and js("LRFPanels.scope()") == 'wait' and js(SEEN + "('[data-hook=\"waiting-row\"]')")
+            check('1000 wide: with the library folded, pressing the number waiting by keyboard opens it on those plantings', kbd_ok,
+                  {'shut': shut_kbd, 'wide': js(WIDE), 'scope': js("LRFPanels.scope()"), 'row': js(SEEN + "('[data-hook=\"waiting-row\"]')")})
+            js("LRFApp.undo()"); page.wait_for_timeout(200)
         ctx.close()
         # a phone's width: the library kept folded in this browser changes nothing there (the phone has its own way of showing it)
         PHONE = "({ lib: getComputedStyle(document.querySelector('.library')).display, cols: getComputedStyle(document.querySelector('.work')).gridTemplateColumns, strip: getComputedStyle(document.querySelector('.lib-open')).display })"

@@ -110,6 +110,8 @@ PAGE = [
  ("fewer beds for want of dates is said as want of room (Back to back)", SS, "      if (u.passed) says.push(`Only", "      if (true) says.push(`Only"),
  ("the Timeline's ghost of a planting with no harvest says a harvest that ends before it starts (Back to back)", "js/timeline.js", "would go in ${day(r.field)} · ${r.harvestDays > 0 ? 'harvest ' + span(r.first, r.last) : 'no harvest'}`", "would go in ${day(r.field)} · harvest ${span(r.first, r.last)}`"),
  ("a kept Back to back run's edit offers Every", SS, "      run.reach === 'refill' ? h('div.su-pair'", "      false ? h('div.su-pair'"),
+ ("Edit remaining plantings stays enabled when none remain", SS, "disabled: !all, dataset: { hook: 'succ-edit' }", "dataset: { hook: 'succ-edit' }"),
+ ("After Ctrl+Z the green Added line stays on the page", SS, "    if (a.step && !App.state.undo.includes(a.step)) {\n      UI_STATE.answer = null;\n      return null;\n    }\n", ""),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

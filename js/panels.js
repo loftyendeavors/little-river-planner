@@ -198,6 +198,19 @@
     for (const b of document.querySelectorAll('[data-lib-scope]')) b.setAttribute('aria-pressed', String(b.dataset.libScope === scope));
     renderLibrary();
   }
+  const SHUT_KEY = 'lrf-next:lib-shut';
+  function setLibraryShut(on) {
+    document.body.toggleAttribute('data-lib-shut', on);
+    const shutBtn = $('libShut');
+    const openBtn = $('libOpen');
+    if (shutBtn) shutBtn.setAttribute('aria-expanded', String(!on));
+    if (openBtn) openBtn.setAttribute('aria-expanded', String(!on));
+    try { root.localStorage.setItem(SHUT_KEY, on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
+  }
+  function openLibrary() {
+    if (document.body.hasAttribute('data-lib-shut')) setLibraryShut(false);
+    if (libStale) renderLibrary();
+  }
   // a crop the Successions page can plan: one with a harvest, grown in beds (js/successions.js says which)
   const canSeries = (eng, c) => !!root.LRFSuccessions && root.LRFSuccessions.plans(eng, c);
   function libraryPayload(row) {
@@ -249,22 +262,20 @@
     $('libSearch').addEventListener('input', e => { lib.query = e.target.value; renderLibrary(); });
     $('libDone').addEventListener('click', () => App.arm(null));
     // the library can be put away for more room on the map; the choice is kept in this browser only
-    const SHUT_KEY = 'lrf-next:lib-shut';
-    const shut = on => {
-      document.body.toggleAttribute('data-lib-shut', on);
-      $('libShut').setAttribute('aria-expanded', String(!on)); $('libOpen').setAttribute('aria-expanded', String(!on));
-      try { root.localStorage.setItem(SHUT_KEY, on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
-    };
-    try { if (root.localStorage.getItem(SHUT_KEY) === '1') shut(true); } catch (_) { /* open, the default */ }
+    try { if (root.localStorage.getItem(SHUT_KEY) === '1') setLibraryShut(true); } catch (_) { /* open, the default */ }
     // where the fold is off (the layout edited, a phone) a press would only keep a choice for later: it does nothing (review of #257)
     const foldOff = () => !!document.body.dataset.layout || document.body.classList.contains('phone');
     $('libShut').addEventListener('click', () => {
       if (foldOff()) return;
       if (App.state.armed) App.arm(null);   // a crop in hand is put down: its Done goes with the library
-      shut(true);
-      const strip = $('libOpen'); if (strip.getClientRects().length) strip.focus();
+      setLibraryShut(true);
+      const strip = $('libOpen');
+      if (strip.getClientRects().length) strip.focus();
     });
-    $('libOpen').addEventListener('click', () => { shut(false); if (libStale) renderLibrary(); $('libSearch').focus(); });
+    $('libOpen').addEventListener('click', () => {
+      openLibrary();
+      $('libSearch').focus();
+    });
     for (const button of document.querySelectorAll('[data-lib-scope]')) {
       button.addEventListener('click', () => setScope(button.dataset.libScope));
     }
@@ -1529,7 +1540,7 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
     // The Map can switch between the details panel and the card without changing the selection.
     redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own

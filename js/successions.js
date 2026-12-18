@@ -664,12 +664,15 @@
   /** The main part for a succession the plan keeps: one row a bed, its plantings solid, each opening the planting; and Remove succession. */
   function keptView(host, eng, run) {
     const sh = App.shows(eng);
-    const crop = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId }, list = S.runPlantings(eng.plan, run.id).filter(p => sh.planting(p)).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r);
+    const crop = eng.crop(run.cropId) || { name: 'Crop', id: run.cropId };
+    const list = S.runPlantings(eng.plan, run.id).filter(p => sh.planting(p)).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r);
+    const held = App.waiting().filter(w => w.run && w.run.id === run.id);
+    const all = list.length + held.length;
     const out = h('section.card.su-out', { dataset: { hook: 'succ-kept' }, 'aria-label': 'Its plantings' });
     add(host, out);
     add(out, h('div.su-out-head',
       h('h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, `${crop.name}: original request · ${runLine(eng, run, crop).split(' · ')[0]}`),
-      h('button.btn', { type: 'button', dataset: { hook: 'succ-edit' }, onclick: () => editRun(run) }, 'Edit remaining plantings…')));
+      h('button.btn', { type: 'button', disabled: !all, dataset: { hook: 'succ-edit' }, onclick: () => editRun(run) }, 'Edit remaining plantings…')));
     add(out, h('p.frame-figs', { dataset: { hook: 'succ-kept-figs' } }, h('span', h('b', num(list.length)), list.length === 1 ? ' planting in the plan' : ' plantings in the plan'),
       h('span', 'original request from ', h('b', day(E.s2d(run.from))), ' to ', h('b', day(E.s2d(run.to)))), run.datesFor === 'picking' ? h('span', 'dates for picking') : h('span', 'dates for planting')));
     add(out, run.by === 'amount' ? weeklyOverplantingLine(crop, unitFor(eng, crop, run.thing, run.varietyId), run.want, run.margin ?? 0) : null);
@@ -703,7 +706,6 @@
     }
     if (lanes.length) add(out, bedTable(eng, crop, lanes, 'kept'));
     // a planting of it sent to To place waits with its mark of the succession: said here, and taken out with it when asked (Codex on #103)
-    const held = App.waiting().filter(w => w.run && w.run.id === run.id), all = list.length + held.length;
     if (held.length) out.append(h('p.su-note', { dataset: { hook: 'succ-kept-waiting' } }, `${plural(held.length, 'planting')} of it ${held.length === 1 ? 'waits' : 'wait'} under To place, with no bed yet.`));
     for (const w of held.sort((x, y) => x.run.n - y.run.n)) {
       const variety = eng.variety(w.varietyId), date = E.s2d(w.date);
@@ -796,7 +798,12 @@
   function answerLine() {
     const a = UI_STATE.answer;
     if (!a) return null;
-    const last = App.state.undo[App.state.undo.length - 1], can = last && last === a.step;
+    if (a.step && !App.state.undo.includes(a.step)) {
+      UI_STATE.answer = null;
+      return null;
+    }
+    const last = App.state.undo[App.state.undo.length - 1];
+    const can = last && last === a.step;
     return h('p.su-answer', { role: 'status', dataset: { hook: 'succ-answer' } }, h('i.dot.green'), a.text, can ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }, onclick: () => { App.undo(); UI_STATE.answer = null; UI_STATE.menu = null; UI_STATE.pick = a.kind === 'added' ? 'draft' : a.id; if (a.kind === 'added') UI_STATE.planning = true; render(); } }, 'Undo') : null);
   }
   let helpBtn = null;
