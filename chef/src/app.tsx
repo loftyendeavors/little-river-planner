@@ -652,7 +652,7 @@ function Category({kind,choose}){
 }
 function Period({mode,anchor,go,show}){
  const i=Math.floor(anchor/7),m=mode==='Week'?monthOf(i):monthAt(anchor),index=months.indexOf(m)
- const title=mode==='Season'?seasonLabel+' harvest calendar':mode==='Month'?monthName(m)+' '+date(m).getUTCFullYear():mode==='Week'?'Week of '+md(i):serviceLabel(anchor)
+ const title=mode==='Season'?seasonLabel+' Harvest Calendar':mode==='Month'?monthName(m)+' '+date(m).getUTCFullYear():mode==='Week'?'Week of '+md(i):serviceLabel(anchor)
  function step(k){
   if(mode==='Month')return index+k>=0&&index+k<months.length?months[index+k]*7:-1
   if(mode==='Week')return (i+k)*7
@@ -890,10 +890,10 @@ async function boot(){
   const raw=inline||await fetch(src,{cache:'no-store'}).then(r=>{if(r.status===410)throw Object.assign(Error('withdrawn'),{gone:true});if(!r.ok)throw Error(String(r.status));return r.json()})
   init(raw)
   if(!crops.length)throw Error('empty')
-  document.title=FARM+' · '+R+' | '+seasonLabel+' harvest calendar'
+  document.title=FARM+' · '+R+' | '+seasonLabel+' Harvest Calendar'
   root.render(<App/>)
  }catch(e){
-  root.render(<div className="loadingKitchen" role="alert"><Mark/> {e?.gone?'This link has been withdrawn. Text the farm for a new one.':e?.nolink?'Open the link the farm sent you to see your harvest calendar.':'The harvest calendar could not be loaded. Try again in a moment.'}</div>)
+  root.render(<div className="loadingKitchen" role="alert"><Mark/> {e?.gone?'This link has been withdrawn. Text the farm for a new one.':e?.nolink?'Open the link the farm sent you to see your Harvest Calendar.':'The Harvest Calendar could not be loaded. Try again in a moment.'}</div>)
  }
 }
 boot()
