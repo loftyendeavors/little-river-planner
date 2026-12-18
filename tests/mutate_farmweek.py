@@ -314,6 +314,18 @@ faults = {
          "      if (bed && COVERED.includes(eng.envOf(bed))) {\n        return true;\n      }",
          "      if (false) {\n        return true;\n      }",
          "etoOutdoor and etoPenmanMonteith refuse houses and tunnels"),
+        ("heldNow omits dayHeat read-back from current air targets", "farmweek.js",
+         "for (const what of ['night', 'dayHeat', 'day']) {",
+         "for (const what of ['night', 'day']) {",
+         "dayHeat read back from Houses within the week"),
+        ("heldNow lets an older timestamp in a later week overwrite a newer read-back", "farmweek.js",
+         "if (!(what in atMs) || (finite(ms) && ms >= atMs[what])) {",
+         "if (true) {",
+         "dayHeat read back from Houses within the week"),
+        ("digest drops dayHeat change even when read-back differs from target", "farmcore.js",
+         "if (c.dayHeat && finite(current.dayHeat) && current.dayHeat !== c.dayHeat.target) {",
+         "if (false && c.dayHeat && finite(current.dayHeat) && current.dayHeat !== c.dayHeat.target) {",
+         "dayHeat read back from Houses within the week"),
     ],
 }
 if mode == "list":
