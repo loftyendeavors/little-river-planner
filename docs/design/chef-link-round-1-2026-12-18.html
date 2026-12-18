@@ -27,7 +27,7 @@ h1 { font-size: 24px; margin: 0 0 4px; font-weight: 600; }
 
 /* the chef's phone */
 .phone { width: 400px; border-radius: 36px; background: #1d2a23; padding: 12px; box-shadow: var(--shadow-float); }
-.screen { background: var(--ground); border-radius: 26px; height: 820px; overflow: hidden; display: flex; flex-direction: column; }
+.screen { background: var(--ground); border-radius: 26px; height: 1080px; overflow: hidden; display: flex; flex-direction: column; }
 .ch-head { background: var(--surface); padding: 20px 18px 12px; box-shadow: 0 1px 0 var(--line); }
 .ch-farm { font-size: 13px; color: var(--muted); }
 .ch-for { font-size: 24px; font-weight: 600; line-height: 1.15; margin-top: 2px; }
@@ -47,6 +47,7 @@ h1 { font-size: 24px; margin: 0 0 4px; font-weight: 600; }
 .bar { position: relative; flex: 1; height: 8px; border-radius: 999px; background: var(--tint); }
 .bar i { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--seq); }
 .ask-btn { font: inherit; font-size: 13px; border: 0; background: var(--tint); color: var(--ink); border-radius: 999px; padding: 4px 12px; }
+.crop.sugg { box-shadow: 0 0 0 1px var(--line), var(--shadow-card); background: #fbfcfb; }
 .crop.open { box-shadow: 0 0 0 2px var(--seq), var(--shadow-card); }
 .ask { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); display: grid; gap: 8px; }
 .ask-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
@@ -60,7 +61,8 @@ h1 { font-size: 24px; margin: 0 0 4px; font-weight: 600; }
 .reqs h4 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .req { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 5px 0; border-top: 1px solid var(--line-soft); }
 .req:first-of-type { border-top: 0; }
-.req span { flex: 1; }
+.req span:first-child { flex: 1; }
+.req .st { flex: none; }
 .st { border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600; }
 .st.sent { background: var(--tint); color: var(--ink-2); }
 .st.plan { background: var(--good-soft); color: var(--good); }
@@ -102,6 +104,8 @@ table.acc td { padding: 10px 8px; border-top: 1px solid var(--line-soft); vertic
 .le-row span { flex: 1; }
 .le-row small { display: block; color: var(--muted); font-size: 13px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--flag); flex: none; }
+.sug-card { margin-top: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); padding: 12px; }
+.sug-card .who { font-size: 13px; color: var(--muted); }
 .req-card .who { font-size: 13px; color: var(--muted); }
 .req-card .what { font-size: 18px; font-weight: 600; margin: 2px 0 12px; }
 .weeks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; align-items: end; height: 120px; margin: 8px 0 4px; }
@@ -177,10 +181,17 @@ table.acc td { padding: 10px 8px; border-top: 1px solid var(--line-soft); vertic
 
       <div class="two">
         <div class="card">
-          <div class="le-head">Loose ends <span class="badge">2</span></div>
+          <div class="le-head">Loose ends <span class="badge">3</span></div>
           <div class="le-row"><i class="dot"></i><span>Wicked Oyster asks for seasoning pepper<small>4 lb a week, Jul 19 – Sep 6 · sent today 2:10 pm</small></span></div>
           <div class="le-row"><i class="dot"></i><span>Wicked Oyster asks for basil<small>3 lb a week, Jun 7 – Aug 30 · covered</small></span></div>
-          <p class="note" style="margin-left:0">A request is "needs you" until you answer it. It also shows on Forecast, on the crop's row.</p>
+          <div class="le-row"><i class="dot"></i><span>Wicked Oyster suggests a crop you don't grow<small>shishito peppers, 5 lb a week, Jul – Sep</small></span></div>
+          <div class="sug-card">
+            <div class="who">Wicked Oyster · suggested today 2:14 pm</div>
+            <div class="what" style="font-size:15px;margin:2px 0 8px">Shishito peppers, 5 lb a week, Jul – Sep</div>
+            <div class="exc" style="margin-bottom:10px"><span class="st sent">Not in your plan</span> Closest in Crop data: <b>Seasoning Pepper</b>, <b>Pepper</b></div>
+            <div class="actions" style="flex-wrap:wrap"><button class="btn dark">Add the crop and plan it</button><button class="btn">On the wish list</button><button class="btn quiet">Not this year…</button></div>
+          </div>
+          <p class="note" style="margin-left:0">A request is "needs you" until you answer it. A suggestion names something not on the sheet: <b>Add the crop and plan it</b> opens Crop data with the name filled in, then the succession planner, and the chef reads "We'll grow it"; <b>On the wish list</b> keeps it for the seed order and the chef reads "We'll look at it"; <b>Not this year</b> sends one line back.</p>
         </div>
 
         <div class="card req-card">
@@ -203,6 +214,7 @@ table.acc td { padding: 10px 8px; border-top: 1px solid var(--line-soft); vertic
     <ol>
       <li><b>The link's sheet updates itself</b> each time your plan saves to the cloud (at most once an hour), so a chef never reads an old forecast. The other way is a "Send the latest" press each time. I recommend automatic.</li>
       <li><b>Microgreens</b> come out at 0 to 1 tray a week at a 40% share, so the drawing gives them exceptions. Tell me the real split, or leave them to the usual shares.</li>
+      <li><b>The wish list:</b> suggestions kept on "On the wish list" gather in one list on Forecast, by restaurant, and show again on Seeds from October, when seed is ordered. Or they stay only in Loose ends until answered. I recommend the kept list.</li>
       <li><b>Pheasant Group's own price for Asian eggplant is $0</b> on your plan. The sheet treats a $0 account price as not set and shows the list price ($4.25). Right?</li>
     </ol>
   </div>
@@ -213,12 +225,6 @@ const crops = [
   ['Tomato (Cherry)', 'lb', '05-17', '11-22', 7.9, '$6.00'],
   ['Tomatoes (Grape)', 'lb', '05-17', '11-22', 10, '$6.00'],
   ['Pepper', 'lb', '05-31', '11-22', 18, '$4.75'],
-  ['Cucumber (Vining)', 'lb', '05-24', '10-25', 63, '$2.25'],
-  ['Lettuce', 'head', '05-17', '10-25', 105, '$2.75'],
-  ['Asian Eggplant', 'lb', '07-12', '11-01', 6.5, '$4.25'],
-  ['Basil', 'lb', '05-31', '09-20', 2.6, '$12.00'],
-  ['Carrots', 'lb', '06-14', '11-08', 11, '$3.75'],
-  ['Fennel', 'each', '07-05', '09-13', 14, '$3.25'],
 ];
 const W0 = new Date(2027, 4, 1), W1 = new Date(2027, 11, 31), span = W1 - W0;
 const pos = md => { const [m, d] = md.split('-').map(Number); return Math.max(0, (new Date(2027, m - 1, d) - W0) / span * 100); };
@@ -238,11 +244,21 @@ crops.forEach((c, i) => {
       <button class="send">Send to the farm</button><div class="ask-hint">${day(c[2])} – week of ${day(c[3])} · we answer within a few days</div></div>` : ''}`;
   list.appendChild(el);
 });
+const sg = document.createElement('div');
+sg.className = 'crop sugg';
+sg.innerHTML = `<div class="crop-top"><span class="crop-name">Something we don't grow?</span></div>
+  <div class="ask-hint" style="margin-top:2px">Suggest a crop, a variety or an item. We read every one.</div>
+  <div class="ask" style="border-top:0;padding-top:6px;margin-top:4px">
+    <div class="ask-row"><span class="chip" style="flex:1">Shishito peppers</span></div>
+    <div class="ask-row"><span class="step"><span>−</span><b>5 lb</b><span>+</span></span> a week, from <span class="chip">Jul</span> to <span class="chip">Sep</span></div>
+    <button class="send">Suggest it</button></div>`;
+list.appendChild(sg);
 const r = document.createElement('div');
 r.className = 'reqs';
 r.innerHTML = `<h4>Your requests</h4>
   <div class="req"><span>Seasoning pepper · 4 lb a week, Jul 19 – Sep 6</span><span class="st sent">Sent</span></div>
   <div class="req"><span>Basil · 3 lb a week, Jun 7 – Aug 30</span><span class="st plan">Planned</span></div>
+  <div class="req"><span>Suggested: shishito peppers · 5 lb a week, Jul – Sep</span><span class="st sent">Sent</span></div>
   <div class="req"><span>Snap pea · 5 lb a week, Jun</span><span class="st no">Can't this year</span></div>`;
 list.appendChild(r);
 // seasoning pepper: the plan's median of 2.9 lb a week drawn flat; nothing asked by others; asked 4
