@@ -36,9 +36,10 @@ if (oldDir) {
   // and the plantings bought in (N2) are left out on both sides: the build before sows them (tests/bought_held.cjs)
   const base = require('./bought_held.cjs').held(E, Lib, plan, E0.create(plan, Lib0)), eng0 = E0.create(base, Lib0);
   const now = E.create(require('./frost_held.cjs').held(E, Lib, base, eng0), Lib);
+  const normOld = require('./material_held.cjs').normalizeOld;
   const differ = [];
   for (const p of base.plantings) {
-    const q = now.planting(p.id), a = now.calc(q), b = eng0.calc(p);
+    const q = now.planting(p.id), a = now.calc(q), b = normOld(eng0, p, eng0.calc(p));
     if (!a !== !b) { differ.push(p.id); continue; }
     if (!a) continue;
     const row = (e, x, r, DD) => [r.sow, r.field, r.first, r.last].map(v => (v ? DD.d2s(new Date(v)) : '')).join(',') + '|' + [r.plants, r.seeds, r.len, r.trays].join(',') + '|' + JSON.stringify((y => y && [y.units, y.unit, y.price, y.pattern])(e.yieldOf(x, r)));

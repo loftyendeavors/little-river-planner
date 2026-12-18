@@ -34,9 +34,10 @@ const plan = raw.format ? IO.unpack(raw) : IO.split(raw).core, year = +plan.sett
 const clone = x => JSON.parse(JSON.stringify(x));
 const D = d => (d && !Number.isNaN(+d) ? E.d2s(d) : '');
 
+const normOld = require('./material_held.cjs').normalizeOld;
 /** What one planting needs in the nursery and on Seeds, as an engine reads it. */
-function sig(e, p) {
-  const r = e.calc(p);
+function sig(e, p, adjustOld = false) {
+  const r = adjustOld ? normOld(e, p, e.calc(p)) : e.calc(p);
   if (!r) return 'none';
   return [D(r.plannedSow), D(r.sow), D(e.potUpDate(r)), D(e.hardenStart(r)), D(r.field), r.cells, +(r.trays || 0).toFixed(9), r.seeds, +(r.seedG || 0).toFixed(6), r.buy || 0, r.bulbs || 0].join('|');
 }
@@ -58,8 +59,8 @@ const differ = (a, b) => { const out = []; for (let i = 0; i < Math.max(a.length
 const now = E.create(plan, Lib), was = E0.create(plan, Lib);
 const plantings = plan.plantings.filter(p => now.calc(p));
 check('the plan has plantings sown in trays, potted up, in towers, live trays and bought in', plantings.some(p => now.calc(p).sowing) && plantings.some(p => now.calc(p).c.prop === 'potup') && plantings.some(p => now.calc(p).tw) && plantings.some(p => now.calc(p).rack) && plantings.some(p => now.calc(p).boughtIn), null);
-const moved = plantings.filter(p => sig(now, p) !== sig(was, p));
-check(`nothing typed: every planting's sowing, potting-up, hardening and planting days, cells, trays, seed, plants and bulbs are the build before's (${plantings.length} plantings)`, plantings.length > 600 && !moved.length, moved.slice(0, 3).map(p => [p.id, sig(was, p), sig(now, p)]));
+const moved = plantings.filter(p => sig(now, p) !== sig(was, p, true));
+check(`nothing typed: every planting's sowing, potting-up, hardening and planting days, cells, trays, seed, plants and bulbs are the build before's (${plantings.length} plantings)`, plantings.length > 600 && !moved.length, moved.slice(0, 3).map(p => [p.id, sig(was, p, true), sig(now, p)]));
 const b1 = bench(now), b0 = bench(was);
 check(`nothing typed: the bench room of every planting, day by day, is the build before's (${b1.length} spans)`, b1.length > 100 && !differ(b0, b1).length, differ(b0, b1).slice(0, 2));
 const o1 = orders(now, SL), o0 = orders(was, SL0);
@@ -73,9 +74,9 @@ check(`nothing typed: Nursery's supplies and mix are the build before's (${s1.le
 // varieties (germination, nursery days that differ in the field and under cover), the farm's germination and spare, Supplies'
 // pots a carrier; then the farm with no germination or spare set at all; then a spare of 0.
 const D2 = d => (d && !Number.isNaN(+d) ? E.d2s(d) : '');
-function full(e, sl, n) {
+function full(e, sl, n, adjustOld = false) {
   const rows = [];
-  for (const p of e.plan.plantings) { const r = e.calc(p); rows.push(p.id + '|' + (!r ? 'none' : JSON.stringify([D2(r.plannedSow), D2(r.sow), D2(e.potUpDate(r)), D2(e.hardenStart(r)), D2(r.field), r.cells, r.trays, r.seeds, r.seedG, r.buy, r.bulbs, r.plants, r.sowing ? [r.sowing.cells, r.sowing.seeds, r.sowing.trays, r.sowing.potUpCells, r.sowing.expectedPlants, r.sowing.buffer, r.sowing.germination] : null]))); }
+  for (const p of e.plan.plantings) { const r = adjustOld ? normOld(e, p, e.calc(p)) : e.calc(p); rows.push(p.id + '|' + (!r ? 'none' : JSON.stringify([D2(r.plannedSow), D2(r.sow), D2(e.potUpDate(r)), D2(e.hardenStart(r)), D2(r.field), r.cells, r.trays, r.seeds, r.seedG, r.buy, r.bulbs, r.plants, r.sowing ? [r.sowing.cells, r.sowing.seeds, r.sowing.trays, r.sowing.potUpCells, r.sowing.expectedPlants, r.sowing.buffer, r.sowing.germination] : null]))); }
   const req = sl.required(e, { year }), date = (k, v) => (v instanceof Date ? D2(v) : v);
   const supText = (k, v) => {
     if (v instanceof Date) return D2(v);
@@ -127,7 +128,7 @@ function full(e, sl, n) {
   })();
   const typedForOld = oldSharesDiffGerm ? typed : { ...typed, lrfNext: { ...(typed.lrfNext || {}), trays: 'variety' } };
   for (const [name, pl, plOld] of [['figures typed in their old homes', typedForOld, typedForOld], ['no farm germination or spare set', bare, bare], ['a farm spare of 0', zero, zero], ['bare and field-only nursery days, materials said outright, plantings bought in, the farm\'s figures as text', odd, odd]]) {
-    const a = full(E0.create(plOld, Lib), SL0, N0), b = full(E.create(pl, Lib), SL, N);
+    const a = full(E0.create(plOld, Lib), SL0, N0, true), b = full(E.create(pl, Lib), SL, N);
     const bad = ['rows', 'bench', 'orders'].map(k => [k, differ(a[k], b[k])]).filter(x => x[1].length);
     if (a.supplies !== b.supplies) bad.push(['supplies', 1]);
     check(`${name}: every planting's days, cells, trays, seed, plants to buy, its sowing, its bench room day by day, Seeds' orders and Nursery's supplies are the build before's (${a.rows.length} plantings, ${a.bench.length} bench spans)`,

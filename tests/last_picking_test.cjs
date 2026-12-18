@@ -79,10 +79,12 @@ const withVariety = (basePlan, id, change) => E.create({
   ...basePlan,
   varieties: basePlan.varieties.map(v => (v.id === id ? { ...v, ...change } : v))
 }, Lib);
-const snapshotEngine = (e, eMod, fMod) => {
+const normOld = require('./material_held.cjs').normalizeOld;
+const snapshotEngine = (e, eMod, fMod, adjustOld = false) => {
   const rows = [];
   for (const p of e.plan.plantings) {
-    const r = e.calc(p);
+    const rawR = e.calc(p);
+    const r = adjustOld ? normOld(e, p, rawR) : rawR;
     if (!r) {
       rows.push([p.id, null]);
       continue;
@@ -118,7 +120,7 @@ if (OLD) {
   const prevE = require(path.join(OLD, 'engine.js'));
   const prevF = require(path.join(OLD, 'forecast.js'));
   const oldEng = prevE.create(core, Lib);
-  const before = snapshotEngine(oldEng, prevE, prevF);
+  const before = snapshotEngine(oldEng, prevE, prevF, true);
   const after = snapshotEngine(eng, E, F);
   const diffRow = after.rows.findIndex((row, i) => JSON.stringify(row) !== JSON.stringify(before.rows[i]));
   check('with settings.lastPicking unset, every date, yield, dollar, seed count and bed matches the build before',

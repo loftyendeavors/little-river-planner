@@ -329,7 +329,17 @@
     // closed, this planting's own seeds; where its trays are shared, it says it is a part of them, so it is never read as the open row's figure
     const sw = r.sowing, sb = sw && (sw.batch || sw), sg = sb && sb.trayGroup, tray = (sb && sb.medium === 'rockwool') || (sw && sw.medium === 'rockwool') ? 'sheet' : 'tray';
     const trays = sg ? `part of ${num(sg.trays)} shared ${tray}${sg.trays === 1 ? '' : 's'}` : sw && sw.shared && sb.trays ? `part of a batch of ${plural(sb.trays, tray)}` : plural(Math.ceil(r.trays), tray);
-    const nursery = r.cells ? `${num(r.seeds || 0)} seeds · ${r.trays ? trays : plural(r.cells, 'cell')}` : r.seeds ? `Sown in the bed · ${num(r.seeds)} seeds` : 'Planted out as it is';
+    const mat = r.bulbs ? e.startedFrom(p, r.c) : null;
+    const matWord = mat === 'piece' ? 'seed piece' : mat === 'clove' ? 'clove' : 'bulb';
+    const matLabel = mat === 'piece' ? 'Seed pieces' : mat === 'clove' ? 'Cloves' : 'Bulbs';
+    const placedWhere = r.ct ? 'Planted in containers' : 'Planted in the bed';
+    const nursery = r.cells
+      ? `${num(r.seeds || 0)} seeds · ${r.trays ? trays : plural(r.cells, 'cell')}`
+      : r.seeds
+        ? `Sown in the bed · ${num(r.seeds)} seeds`
+        : r.bulbs
+          ? `${placedWhere} · ${plural(r.bulbs, matWord)}`
+          : 'Planted out as it is';
     const canSeries = !!root.LRFSuccessions && root.LRFSuccessions.plans(e, e.crop(p.cropId), p);
     // the growing space it stands in: the panel's own list, a space of its kind in any garden
     const shows = App.shows(e);
@@ -382,7 +392,7 @@
         P.givesPart(e, p, r)]),
       fold('nursery', nursery, () => [
         h('p.card-figs', { dataset: { hook: 'card-quantities' } }, [[r.tw ? 'Sites' : 'Plants', num(r.plants)], r.tw || r.rack || r.ct ? null : ['Rows', num(r.rows)], r.tw || r.rack || r.ct ? null : ['In-row spacing', `${num(r.inRow, 1)} in`],
-          r.cells ? [r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)] : r.seeds ? ['Seeds', num(r.seeds)] : null].filter(Boolean).map(([k, x]) => h('span', `${k} `, h('b', x)))),
+          r.cells ? [r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)] : r.seeds ? ['Seeds', num(r.seeds)] : r.bulbs ? [matLabel, num(r.bulbs)] : null].filter(Boolean).map(([k, x]) => h('span', `${k} `, h('b', x)))),
         P.sowingNote(r, p) || h('p.card-note', 'Nothing to sow in trays.')]),
       canSeries ? fold('succession', 'A succession, on its own page', () => [h('p.card-note', 'Plan the next plantings of this crop and variety from this planting.'),
         h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'card-succession' }, onclick: () => App.openAhead({ mode: 'succession', sourceId: p.id }) }, 'Plan a succession of this…')]) : null,

@@ -35,7 +35,7 @@ NODE = [
  ('a number that leaves nothing for the bed gives no days at all', 'js/engine.js', "return { ...e, dtm: Math.max(1, turn.days), assumed:", "return { ...e, dtm: turn.days, assumed:"),
  ('a transplant saves 10 days, not 14', 'js/engine.js', "START_LESS = 14;", "START_LESS = 10;"),
  ('the days a transplant saves cannot be changed for a crop', 'js/engine.js', "less: less == null ? START_LESS : less, set: !!from", "less: START_LESS, set: !!from"),
- ('a bulb crop is given the choice', 'js/engine.js', "c.micro ? 'tray' : (c.plantingMaterial || c.material) === 'bulb' || c.plantingMaterial === 'plant' ? 'planted' : c.method === 'TP' ? null : 'sown';", "c.micro ? 'tray' : c.method === 'TP' ? null : 'sown';"),
+ ('a bulb crop is given the choice', 'js/engine.js', "c.micro ? 'tray' : plantedMat(c) || c.plantingMaterial === 'plant' ? 'planted' : c.method === 'TP' ? null : 'sown';", "c.micro ? 'tray' : c.method === 'TP' ? null : 'sown';"),
  ('a default is not shown from the row’s start', 'js/engine.js', "const fallback = figure === 'supplier' ? ct.printed : inBedDays + off,", "const fallback = figure === 'supplier' ? ct.printed : inBedDays,"),
  ('the list does not say what a typed number comes to in the bed', 'js/engine.js', "days = mine ? Math.max(1, mine - off) : inBedDays;", "days = mine ? mine : inBedDays;"),
  ('recorded sowing and planting-out days are not used for the nursery time', 'js/engine.js', "if (sow && field && s2d(field) >= s2d(sow)) return dayDiff(s2d(field), s2d(sow));", ""),

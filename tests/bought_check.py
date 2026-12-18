@@ -283,6 +283,62 @@ def run(pw):
         js(page, "A.undo(); return null;")
         settle(page)
         check("one Undo more gives the plan back exactly", js(page, "return JSON.stringify(S.plan);") == start["plan"])
+
+    # ── #662: planting card and inspector panel show non-seed units (seed pieces, cloves, bulbs) ──
+    mat_setup = js(page, """
+      const prevCard = localStorage.getItem('lrf.tryCard');
+      const pot = S.plan.plantings.find(p => p.cropId === 'potato' && eng.calc(p) && !p.established && !p.done);
+      const crateBulb = S.plan.plantings.find(p => { const r = eng.calc(p); return r && r.ct && r.bulbs > 0 && eng.startedFrom(p) === 'bulb' && !p.established && !p.done; });
+      const soil = S.plan.beds.find(b => eng.isSoilBed(b) && b.active !== false && eng.gardenOf(b).active !== false);
+      const gc = eng.crop('garlic'), tc = { ...LRFLibrary.crops.find(c => c.id === 'tulip'), id: 'tulip_chk_662', material: undefined, plantingMaterial: 'bulb' };
+      const bed = { id: 'chk-bed-662', gardenId: soil.gardenId, bed: 'Mat662', w: 2.5, l: 100, active: true };
+      const gp = { id: 'chk-garlic-60', bedId: bed.id, cropId: 'garlic', date: S.plan.settings.year + '-04-20', ft: (20 * gc.inRow) / 12 };
+      const tp = { id: 'chk-tulip-210', bedId: bed.id, cropId: tc.id, date: S.plan.settings.year + '-04-20', ft: (30 * tc.inRow) / 12 };
+      A.commit('check non-seed materials', [
+        { kind: 'bed', before: null, after: bed },
+        { kind: 'crop', before: null, after: tc },
+        { before: null, after: gp },
+        { before: null, after: tp }
+      ], { unchecked: true });
+      const rg = S.engine.calc(S.engine.planting(gp.id)), rt = S.engine.calc(S.engine.planting(tp.id)), rp = pot && S.engine.calc(pot), rc = crateBulb && S.engine.calc(crateBulb);
+      return { prevCard, pot: pot && pot.id, potPlants: rp && rp.bulbs, crate: crateBulb && crateBulb.id, crateBulbs: rc && rc.bulbs, gp: gp.id, gpPlants: rg && rg.bulbs, tp: tp.id, tpPlants: rt && rt.bulbs };
+    """)
+    check("potato, garlic, tulip, and container bulb subjects exist for #662 UI checks", mat_setup and mat_setup["pot"] and mat_setup["crate"] and mat_setup["potPlants"] == 108 and mat_setup["gpPlants"] == 60 and mat_setup["tpPlants"] == 210 and mat_setup["crateBulbs"] > 0, mat_setup)
+    if mat_setup and mat_setup["pot"] and mat_setup["crate"]:
+        js(page, "LRFCard.turn(true); A.setView('map'); return null;")
+        settle(page)
+        crate_bulbs = mat_setup["crateBulbs"]
+        crate_word = "bulb" if crate_bulbs == 1 else "bulbs"
+        card_cases = (
+            (mat_setup["pot"], "Planted in the bed · 108 seed pieces", "Seed pieces 108"),
+            (mat_setup["gp"], "Planted in the bed · 60 cloves", "Cloves 60"),
+            (mat_setup["tp"], "Planted in the bed · 210 bulbs", "Bulbs 210"),
+            (mat_setup["crate"], f"Planted in containers · {crate_bulbs} {crate_word}", f"Bulbs {crate_bulbs}"),
+        )
+        for pid, want_sum, want_qty in card_cases:
+            js(page, "A.select({ type: 'planting', id: arg }); return null;", pid)
+            settle(page)
+            js(page, """const row = document.querySelector('[data-hook="card-row"][data-row="nursery"]');
+              const btn = row && row.querySelector('button[aria-expanded]');
+              if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click(); return null;""")
+            settle(page)
+            ui_c = js(page, """const row = document.querySelector('[data-hook="card-row"][data-row="nursery"]');
+              const btn = row && row.querySelector('button[aria-expanded]'), q = hook('card-quantities');
+              return { sum: btn ? btn.textContent : '', qty: q ? q.textContent : '' };""")
+            check(f"planting card shows {want_sum} and {want_qty} instead of seeds", want_sum in ui_c["sum"] and want_qty in ui_c["qty"] and "Seeds" not in ui_c["qty"] and "seeds" not in ui_c["sum"], ui_c)
+        js(page, "LRFCard.turn(false); return null;")
+        settle(page)
+        for pid, want_qty in ((mat_setup["pot"], "Seed pieces"), (mat_setup["gp"], "Cloves"), (mat_setup["tp"], "Bulbs"), (mat_setup["crate"], "Bulbs")):
+            js(page, "A.select({ type: 'planting', id: arg }); return null;", pid)
+            settle(page)
+            ui_p = js(page, """const body = $('inspectorBody');
+              const sec = [...body.querySelectorAll('.insp-section')].find(s => (s.querySelector('h3') || {}).textContent === 'Quantities');
+              return { text: sec ? sec.textContent : '', heads: [...body.querySelectorAll('.insp-section h3')].map(h => h.textContent) };""")
+            check(f"inspector panel shows {want_qty} without Seeds", want_qty in ui_p["text"] and "Seeds" not in ui_p["text"] and "Planting" in ui_p["heads"] and "Sowing" not in ui_p["heads"], ui_p)
+        js(page, "A.select(null); A.undo(); if (arg === '0') LRFCard.turn(false); else if (arg === '1') LRFCard.turn(true); else { localStorage.removeItem('lrf.tryCard'); LRFCard.turn(true); } return null;", mat_setup["prevCard"])
+        settle(page)
+        check("Undo after #662 UI checks restores the plan exactly", js(page, "return JSON.stringify(S.plan);") == start["plan"])
+
     check("no error on the page", not errors, errors[:3])
     finish()
 
