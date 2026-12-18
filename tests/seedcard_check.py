@@ -452,6 +452,111 @@ def run(pw):
       return { want: plainShort.length, chip: shortBtn ? shortBtn.textContent : '', groupedNeed, flatNeed, panelShort: panelFigs.some(x => x.endsWith(' short of seed')) };""")
     check("no-variety rows that are short appear under “Short of seed or plant material” (grouped and flat) while the panel keeps “short of seed”", nv["want"] > 0 and nv["chip"].startswith("Short of seed or plant material") and nv["groupedNeed"] == nv["want"] and nv["flatNeed"] == nv["want"] and nv["panelShort"], nv)
 
+    reconcile = js(page, """const parseTitle = () => {
+        const t = $('sdTitle').textContent.trim();
+        const mAll = t.match(/^All (\\d+) (?:rows?|variet(?:y|ies))$/);
+        if (mAll) return { shown: +mAll[1], total: +mAll[1], text: t };
+        const mOf = t.match(/^(\\d+) of (\\d+) (?:rows?|variet(?:y|ies))$/);
+        return mOf ? { shown: +mOf[1], total: +mOf[2], text: t } : { shown: -1, total: -1, text: t };
+      };
+      const chips = () => [...document.querySelectorAll('#sdFilters .chip')].map(c => ({ label: c.firstChild.textContent, n: +c.querySelector('small').textContent }));
+      const chipEl = label => [...document.querySelectorAll('#sdFilters .chip')].find(b => b.firstChild.textContent === label);
+      const list = [];
+      for (const c of chips()) {
+        chipEl(c.label).click(); await frame(); await frame();
+        const rows = document.querySelectorAll('#sdBody tr.sd-var, #sdBody tr.sd-need').length;
+        const zeroGroup = [...document.querySelectorAll('#sdBody tr.sd-crop small')].filter(s => /^0 varieties\\b/.test(s.textContent)).map(s => s.textContent);
+        list.push({ label: c.label, chip: c.n, title: parseTitle(), rows, zeroGroup });
+      }
+      // flat sort under Short reconciles too
+      chipEl('Short of seed or plant material').click(); await frame(); await frame();
+      const shortPill = +chipEl('Short of seed or plant material').querySelector('small').textContent;
+      const sortEl = $('sdSort');
+      sortEl.value = 'tosow'; sortEl.dispatchEvent(new Event('change', { bubbles: true })); await frame(); await frame();
+      const flatShort = { title: parseTitle(), rows: document.querySelectorAll('#sdBody tr.sd-var, #sdBody tr.sd-need').length };
+      sortEl.value = 'crop'; sortEl.dispatchEvent(new Event('change', { bubbles: true })); await frame(); await frame();
+      // search query on a crop that has a no-variety short row reconciles title and rendered rows
+      const stNow = A.stockNow();
+      const plainNeed = SL.required(S.engine, { today: A.today() }).rows.find(r => {
+        if (r.variety || !r.crop || !(r.toSow > 0)) return false;
+        const s = stNow['c:' + r.crop.id + '|' + SL.stockUnit(r.unit)] || { onHand: 0, onOrder: 0 };
+        return r.toSow - s.onHand - s.onOrder > 0;
+      });
+      let searchCheck = { ok: true };
+      if (plainNeed) {
+        const searchEl = $('sdSearch');
+        searchEl.value = plainNeed.crop.name; searchEl.dispatchEvent(new Event('input', { bubbles: true })); await frame(); await frame();
+        const sTitle = parseTitle();
+        const sRows = document.querySelectorAll('#sdBody tr.sd-var, #sdBody tr.sd-need').length;
+        searchCheck = { ok: sRows > 0 && sTitle.shown === sRows, title: sTitle, rows: sRows };
+        searchEl.value = ''; searchEl.dispatchEvent(new Event('input', { bubbles: true })); await frame(); await frame();
+      }
+      // Order sheet reconciles with Short filter pill
+      LRFSeeds.openOrder(); await frame(); await frame();
+      const od = LRFSeeds.order(), sheet = od.sheet();
+      const odTotal = ($('odTotal') || {}).textContent || '';
+      const looseHead = (document.querySelector('#orderDlg [data-supplier="loose"] .od-head') || {}).textContent || '';
+      od.close(); await frame();
+      // cover only the seed side of a dual-unit variety so only its bought-in plant row remains short
+      const u0 = S.undo.length;
+      const dualVar = eng.variety(arg.plugs);
+      const dualSeed = rowsOf()[arg.plugs].find(x => x.unit === 'seeds');
+      const dualPlants = rowsOf()[arg.plugs].find(x => x.unit === 'plants');
+      A.editStock('Cover seed half only', (lib, ctx) => SL.setOnHand(lib, 'v:' + arg.plugs, 'seeds', dualSeed.toSow, ctx));
+      await frame(); await frame();
+      const afterPill = +chipEl('Short of seed or plant material').querySelector('small').textContent;
+      const afterRows = document.querySelectorAll('#sdBody tr.sd-var, #sdBody tr.sd-need').length;
+      const dualEls = [...document.querySelectorAll('#sdBody tr[data-variety="' + arg.plugs + '"], #sdBody tr[data-alt-for="' + arg.plugs + '"]')];
+      const dualText = dualEls[0] ? dualEls[0].textContent : '';
+      const afterTitle = parseTitle();
+      LRFSeeds.openOrder(); await frame(); await frame();
+      const afterOd = LRFSeeds.order();
+      const afterSheet = afterOd.sheet();
+      afterOd.close(); await frame();
+      // place the bought-in plant half on order: On order pill, title, table rows, and sidebar figure all agree
+      A.editStock('Order plants half only', (lib, ctx) => SL.addLot(lib, { key: 'v:' + arg.plugs, unit: 'plants', quantity: Math.ceil(dualPlants.toSow), status: 'ordered', year: 2027 }, ctx));
+      await frame(); await frame();
+      chipEl('On order').click(); await frame(); await frame();
+      const ordPill = +chipEl('On order').querySelector('small').textContent;
+      const ordTitle = parseTitle();
+      const ordRows = document.querySelectorAll('#sdBody tr.sd-var, #sdBody tr.sd-need').length;
+      const ordDual = document.querySelectorAll('#sdBody tr[data-variety="' + arg.plugs + '"], #sdBody tr[data-alt-for="' + arg.plugs + '"]').length;
+      const ordPanel = [...document.querySelectorAll('#sdFigs span')].map(s => s.textContent).find(t => t.endsWith(' on order')) || '';
+      while (S.undo.length > u0) A.undo();
+      await frame(); await frame();
+      // Gallery counts match named varieties across Short and All
+      chipEl('Short of seed or plant material').click(); await frame(); await frame();
+      document.querySelector('[data-sd-tab="gallery"]').click(); await frame(); await frame();
+      const galShort = {
+        chip: +chipEl('Short of seed or plant material').querySelector('small').textContent,
+        title: parseTitle(),
+        cards: document.querySelectorAll('#sdGallery .sd-card').length,
+      };
+      chipEl('All').click(); await frame(); await frame();
+      const galAll = {
+        chip: +chipEl('All').querySelector('small').textContent,
+        title: parseTitle(),
+        cards: document.querySelectorAll('#sdGallery .sd-card').length,
+      };
+      document.querySelector('[data-sd-tab="list"]').click(); await frame(); await frame();
+      return { list, shortPill, flatShort, searchCheck, sheetTotal: sheet.lines + sheet.loose.length, sheetLines: sheet.lines, looseLen: sheet.loose.length, odTotal, looseHead, afterPill, afterRows, dualShown: dualEls.length, dualNamed: dualText.includes(dualVar.name) && dualText.includes('Bought in as plants'), afterTitle, afterSheetTotal: afterSheet.lines + afterSheet.loose.length, ordPill, ordTitle, ordRows, ordDual, ordPanel, galShort, galAll };""", pick)
+    check("Seeds heading, filter pills, rendered rows, sidebar, and Order sheet reconcile across filters, flat sort, search, dual-unit stock, and Gallery",
+          all(x["chip"] == x["title"]["shown"] == x["rows"] and x["zeroGroup"] == [] for x in reconcile["list"])
+          and reconcile["flatShort"]["title"]["shown"] == reconcile["flatShort"]["rows"] == reconcile["shortPill"]
+          and reconcile["searchCheck"]["ok"]
+          and reconcile["shortPill"] == reconcile["sheetTotal"]
+          and str(reconcile["shortPill"]) in reconcile["odTotal"]
+          and str(reconcile["looseLen"]) in reconcile["looseHead"]
+          and reconcile["afterPill"] == reconcile["shortPill"] - 1
+          and reconcile["afterPill"] == reconcile["afterTitle"]["shown"] == reconcile["afterRows"] == reconcile["afterSheetTotal"]
+          and reconcile["dualShown"] == 1
+          and reconcile["dualNamed"]
+          and reconcile["ordPill"] == reconcile["ordTitle"]["shown"] == reconcile["ordRows"]
+          and reconcile["ordDual"] == 1
+          and reconcile["ordPanel"] == f"{reconcile['ordPill']} on order"
+          and reconcile["galShort"]["chip"] == reconcile["galShort"]["title"]["shown"] == reconcile["galShort"]["cards"]
+          and reconcile["galAll"]["chip"] == reconcile["galAll"]["title"]["shown"] == reconcile["galAll"]["cards"], reconcile)
+
     fit = {}
     for w, h in ((1366, 900), (390, 844)):
         page.set_viewport_size({"width": w, "height": h})

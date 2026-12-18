@@ -64,7 +64,7 @@ PAGE = [
  ("the box saves from the variety as the panel was drawn", SD, "const was = App.state.engine.variety(v.id) || v, after = { ...was };", "const was = v, after = { ...was };"),
  ("the switch saves from the planting as the panel was drawn", SC, "const cur = eng.planting(it.p.id), c = cur && eng.calc(cur)", "const cur = it.p, c = cur && eng.calc(cur)"),
  ("the lot typed is not kept", SD, "put('buyLot', t === '' ? '' : n,", "put('buyLot', '',"),
- ("a variety counted two ways shows one line", SD, "const alts = (r && r.alt ? r.alt : []).map(a => altRow(v, a, flat, ids));", "const alts = [];"),
+ ("a variety counted two ways shows one line", SD, "const shownAlts = altsOf(m, v, ui.filter);", "const shownAlts = [];"),
  ("no lot on file is not said", SD, "'lot not on file') : h('td.sd-num.sd-size');", "'') : h('td.sd-num.sd-size');"),
  ("the plants to buy count what is on order too", SD, "plants = m.need.rows.reduce((n, r) => n + (r.unit === 'plants' ? r.short || 0 : 0), 0)", "plants = m.need.rows.reduce((n, r) => n + (r.unit === 'plants' ? r.toSow : 0), 0)"),
  ("a new lot of a variety bought in goes by its old seed stock", SD, "on the shelf\n  const stockUnitOf = v => { const own = unitOfVariety(v), stock = App.stockNow(); return own === 'plants' ? own : SL", "on the shelf\n  const stockUnitOf = v => { const own = unitOfVariety(v), stock = App.stockNow(); return false ? own : SL"),
