@@ -83,6 +83,11 @@ PAGE = [
  ("coming back to the page draws the table again", HV, "if (App.state.view !== 'harvest') return; if (dirty || drawnFor !== dayKey()) render(); else fitHeight($('hvScroll')); });", "if (App.state.view !== 'harvest') return; render(); });"),
  ("a date changed on another page is never drawn", HV, "if (App.state.view !== 'harvest') return; if (dirty || drawnFor !== dayKey()) render(); else fitHeight($('hvScroll')); });\n    App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else", "if (App.state.view !== 'harvest') return; if (dirty) render(); else fitHeight($('hvScroll')); });\n    App.on('date', () => { if (App.state.view !== 'harvest') return; else"),
  ("\"?\" is not beside the title", HV, "h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), helpBtn, lead(m, marked)", "h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), lead(m, marked)"),
+ # #693: restaurant season-planning sheet in A list to send
+ ("the list to send drops buyerDemand names from the For selector", HV, "const buyerList = F.buyers(App.state.plan);", "const buyerList = (App.state.plan.customers || []).map(c => ({ id: c.id || '', name: c.name, key: String(c.name || '').toLowerCase() }));"),
+ ("variety notes appear open on the season sheet without clicking", HV, "const noteBox = h('div.hv-var-note', { id: noteId, hidden: true, dataset: { hook: 'fc-share-var-note', variety: v.id } }, notes.map(t => h('p', t)));", "const noteBox = h('div.hv-var-note', { id: noteId, hidden: false, dataset: { hook: 'fc-share-var-note', variety: v.id } }, notes.map(t => h('p', t)));"),
+ ("print carries the preview's expanded variety notes", HV, "framed ? null : h('button.btn', { type: 'button', id: 'hvPrint', onclick: () => print(plainText) }, 'Print'),", "framed ? null : h('button.btn', { type: 'button', id: 'hvPrint', onclick: () => print(sheet.textContent) }, 'Print'),"),
+ ("copy carries the preview's expanded variety notes", HV, "h('button.btn.primary', { type: 'button', id: 'hvCopy', onclick: () => copy(plainText, isSeasonSheet() ? null : sheet) }, 'Copy')));", "h('button.btn.primary', { type: 'button', id: 'hvCopy', onclick: () => copy(sheet.textContent, sheet) }, 'Copy')));"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

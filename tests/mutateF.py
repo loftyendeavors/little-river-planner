@@ -35,6 +35,13 @@ NODE = [
  ("a yield moved by itself", "js/engine.js", "const figure = liveTray ? 1 : nonNegative(own ? p.yield : mine != null ? mine : c.yield);", "const figure = liveTray ? 1 : nonNegative(own ? p.yield : mine != null ? mine : c.yield) * 1.01;"),
  ("the forecast moved a day by itself, its totals the same", "js/forecast.js", "if (avail[k]) { row.days[i] += avail[k];", "if (avail[k]) { row.days[Math.min(i + 1, row.days.length - 1)] += avail[k];"),
  ("the bench room moved by itself on one day", "js/engine.js", "        if (date < it.from || date >= it.to) continue;\n        if (it.floor)", "        if (date < it.from || date > it.to) continue;\n        if (it.floor)"),
+ # #693: restaurant season-planning sheet rules in js/forecast.js
+ ("season sheet uses mean instead of median for weekly amount", "js/forecast.js", "return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;", "return a.reduce((t, v) => t + v, 0) / a.length;"),
+ ("season sheet includes zero-supply weeks in the weekly median", "js/forecast.js", "if (sendShown(q, unit) <= 0) continue;", "if (false) continue;"),
+ ("season sheet drops buyers from buyerDemand who are not in customers", "js/forecast.js", "for (const x of (plan && plan.lrfNext && plan.lrfNext.buyerDemand) || []) {", "for (const x of []) {"),
+ ("season sheet mixes another restaurant's requests onto this restaurant's sheet", "js/forecast.js", "if (!sameBuyer) continue;", "if (false) continue;"),
+ ("season sheet marks a short request as covered", "js/forecast.js", "if (gap > 1e-9) shortWeeks.push({ week: e.week, col: e.col, gap });", "if (false) shortWeeks.push({ week: e.week, col: e.col, gap });"),
+ ("season sheet merges non-consecutive demand weeks into one run", "js/forecast.js", "if (consecutive && sameAmount) lastRun.push(entry);", "if (sameAmount) lastRun.push(entry);"),
 ]
 # page: the Successions page (successions_check.py), where the series tool was (about a minute and a half each)
 PAGE = [
