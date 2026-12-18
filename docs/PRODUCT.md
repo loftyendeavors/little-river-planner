@@ -4,6 +4,8 @@ The one written picture of what the Little River Farm Planner is and where it is
 
 `docs/ROADMAP.md` holds the order of work, `docs/IDEAS.md` the ideas not yet scheduled, `DESIGN.md` the screens' rules, `docs/glossary.md` the words, and `AGENTS.md` who does what.
 
+**The design rounds stay where they are.** The rounds of drawings and the owner's answers on each screen live in the claude.ai project "TLRF Crop Planner" (docs under `claude/`: the Houses and Water rounds, the irrigation module rounds, the crop health rounds, `claude/crop-steering-knowledge.md`, the Water page look of Dec 18, the Climate looks). This page does not repeat them. **A design session reads the latest round on its subject, and the owner's answers there, before it proposes anything;** what a round settles about the product's direction is copied here.
+
 Written Dec 18, 2026, from the owner's spoken walkthrough of that day.
 
 ## What it is for
@@ -43,23 +45,20 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
 
 ## Houses: climate in the same app
 
-- Houses becomes **a page of the planner, one app.** The HeadGrower connection stays its own service behind it (the private repository `loftyendeavors/houses-headgrower`).
-- **A full replica of the HeadGrower controls.** Once the in-person equipment test shows every vent, fan and heater moving as predicted, the owner's own commands go straight to HeadGrower, with no approval step. Only the autopilot's suggestions wait for his approval.
-- **Manual controls live on each house's own page,** not on the main Climate screen.
-- **Backup heat:** Houses A and B each have a backup heater on a hardwired thermostat at 36 °F. The glass house has no second heater; its minimum is a fixed 50 °F that the control system cannot change, held by a backup thermostat on its heater. The backup thermostats and heaters run on the generator; HeadGrower does not. So in a power cut the page says plainly that a controller is offline and since when, never shows a command as sent, and never offers the glass house a minimum below 50 °F.
-- The unmerged branches `climate-page` and `climate-polish` hold an earlier Climate page; the owner sees them before they are used or retired.
+- **The Climate page is already in the planner** (#505, merged Dec 16, 2026), on the Houses service behind it (the private repository `loftyendeavors/houses-headgrower`). The claude.ai Houses page is not retired.
+- **Each house has one page, "ground under the plant"** (Dec 16): the house's beds and water sit under the plant on one page; Climate is its own page with all the houses.
+- **A full replica of the HeadGrower controls.** Once the in-person test in all three houses shows every vent, fan and heater moving as predicted, all three go live together (Dec 17), and the owner's own commands go straight to HeadGrower with no approval step (Dec 18). The autopilot's suggestions wait for his approval; the approval feature is kept (Dec 15).
+- **Manual controls move onto each house's own page** (Dec 18, replacing Dec 16's separate controls widget on the Climate main screen).
+- **Backup heat:** Production Houses A and B each have a backup heater on its own thermostat, always set at 40 °F (Dec 16). The glass house's fail-safe thermostat holds a low of 50 °F that the control system cannot change. The backup thermostats and heaters run on the generator; HeadGrower does not. So in a power cut the page says plainly that a controller is offline and since when, never shows a command as sent, and never offers the glass house a minimum below 50 °F.
+- The unmerged branches `climate-page` and `climate-polish` hold earlier Climate work; the owner sees them before they are used or retired.
 
-## Putting the farm on the map: the hardest first step
+## Putting the farm on the map
 
-**Timing (owner's word, Dec 18, 2026): at the end of the pipeline.** The farm is in the middle of a large capital project (new beds and garden areas, a new greenhouse, in-ground beds becoming raised beds), and today's map, on the owner's existing image, works well enough. Until then the map keeps that image; what follows is the direction for when this work comes up.
+**At the end of the pipeline (owner's word, Dec 18, 2026).** The farm is in the middle of a large capital project (new beds and garden areas, a new greenhouse, in-ground beds becoming raised beds), and today's map works well enough. The map keeps the owner's drawn base map (made from a Google Earth capture and corrected by him in Claude Design, Dec 5, 2026).
 
-Beds have to sit on the map where they really are. Today that took the owner a hand-made, vectorised high-resolution aerial photo, scaled by hand; for a new grower it is too much (owner's word, Dec 18, 2026). The setup is to become robust and largely automatic:
-
-- **The map starts from the farm's address on real aerial imagery at true scale,** so no photo has to be made or scaled by the grower.
-- **Tracing:** the grower draws beds, houses and fields over the imagery with the map's editing tools (snap, rows, copy a block). Later, outlines suggested from the imagery, which the grower accepts or corrects; nothing is placed without the grower's word.
-- **Which imagery.** Google's terms forbid exactly this: "Customer will not create content based on Google Maps Content", naming tracing from the satellite base map, and forbid using Google Maps services with or near a non-Google map ([Google Maps Platform Terms](https://cloud.google.com/maps-platform/terms) §3.2.3(c) and (e)). So Google satellite cannot be the layer beds are traced on. For Massachusetts, MassGIS's spring 2025 leaf-off aerial imagery is 7.5 cm on Cape Cod, served as tiles, with "no restrictions" on use and acknowledgement asked ([MassGIS 2025 aerial imagery](https://www.mass.gov/info-details/massgis-data-2025-aerial-imagery)): sharper than the satellite view and free to trace. Test growers elsewhere need another source whose terms allow tracing (to be checked: USDA NAIP, Esri).
-- **But public imagery is out of date** (owner, Dec 18): the 2025 flight does not show the farm as it stands, and no public source will keep up with a farm that changes every season. **So the grower's own drone photos are the primary base:** a mapping flight over the farm (a fixed grid with heavy overlap; the owner has a DJI Air 2S) stitched into one true-to-scale, georeferenced aerial (an orthomosaic, e.g. by the open-source OpenDroneMap), which the planner takes as its base layer, placed and scaled from its own coordinates with no hand fitting. Re-flown when the farm changes. Public imagery is the fallback for a first look and for growers with no drone.
-- **Google Maps for what its terms allow,** if anything is wanted from it (an address search, directions to the farm) on a screen with no planner map; checked against the terms before it is built.
+- On Dec 17 he dismissed the state aerial photos, a drone flight, Figma and the base-map pilot as base-map ideas; on Dec 18 a drone flight came up again as something for "eventually". Neither is to be proposed again before this work comes up.
+- What stands for then: a new grower's setup is the hardest step and must become far easier; a dots outline tool for tracing irregular gardens, the dots never snapping (Dec 5); a tutorial for designing one's own farm, universal, coming last (Dec 5).
+- Any imagery a grower traces on has to allow it: Google's terms forbid creating content from Google Maps content, naming tracing from the satellite base map, and using Google Maps services with or near a non-Google map ([Google Maps Platform Terms](https://cloud.google.com/maps-platform/terms) §3.2.3(c), (e)).
 
 ## The map carries information, not only crops
 
@@ -70,15 +69,17 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 ## Water and feed
 
-- **Irrigation on the map:** the grower draws irrigation zones and places Dosatrons and sensors on the farm map, as an easy first setup of the irrigation system (the map's layers, above).
-- **Hydrawise control from the planner** (owner's word, Dec 18, 2026, replacing the Dec 15 rule that the planner sends nothing to a valve): manual runs from the planner, and the farm model's autopilot suggestions applied only with the owner's approval.
-- **What Hydrawise allows:** start and stop a zone with a one-off run length, run all zones, suspend and resume zones until a date, and set a standard program's run days. No published way to create a program or change a zone's stored run time, so the autopilot works through one-off runs and suspensions. Which of Hunter's schedule or the planner is in charge is settled zone by zone, so no zone is watered twice.
-- **Every run the planner starts carries its own run length,** so a lost connection cannot leave water on, and a hard maximum per zone that the autopilot cannot exceed even after approval.
+- **The Water page** (Dec 16): three tabs, the outside beds on a simplified field map (each bed's weekly target, soil moisture and EC, fertility against target, run times, a nudge); greenhouse crops; crates and grow bags. Manual controls on it too, parallel to Climate's. Its look is being drawn (`claude/water-page-look-round-1-2026-12-18.md` in the project).
+- **Irrigation on the map:** zones, valves, Dosatrons and sensors drawn and placed on the farm map, for setup and for daily reading (the map's layers, above). Dosatrons are assigned to gardens by the grower; several per house, one shared by two gardens, a third for pH (Dec 16, 17).
+- **Hydrawise control from the planner:** manual control of watering, and the autopilot: one click applies the farm model's recommendation, then the owner's approval, then it is sent straight to the clock (Dec 16).
+- **How approved minutes reach Hydrawise: the schedule itself is changed** (Dec 16, chosen over Claude's recommended light base schedule with the planner adding or holding runs, knowing it uses Hydrawise's unpublished connection). **A week with no new approval keeps the last schedule running** (Dec 18: watering on outdated settings is better than nothing).
+- **A hard maximum run length per zone** that approval cannot raise (proposed Dec 18).
+- Hunter clock "205": zones 1 and 2 are Berry Patch Large and Small, zone 3 the Hill Garden, zone 4 empty (Dec 16).
 - A Dosatron is always a hand job.
 
 ## Accounts and a guided start
 
-- **Trusted test growers only,** each with an account: a username and a real password, through a ready-made sign-in service, never passwords kept by the planner. This replaces the sync passphrase.
+- **Trusted test growers only,** each with an account: a username and a real password. Accounts are on Cloudflare only (Supabase dropped, Dec 5), through a sign-in service built for it rather than passwords kept by the planner's own code. This replaces the sync passphrase. The first tester is a grower friend with field and greenhouse crops (Dec 5).
 - **At sign-up a tester ticks a test-user agreement** that limits the farm's liability and says no sensitive data goes into the app; the agreement's version and the time of acceptance are kept with the account. A lawyer checks its wording before the first tester is invited.
 - **A guided start:** a new account is walked step by step through making its own farm, and can experiment freely.
 - **Saving becomes invisible to the grower:** the save, restore, backup and local-storage machinery stays underneath (the phone still works with no signal in the field) but the grower no longer manages it.
@@ -105,7 +106,8 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
-| Dec 18, 2026 | Everything above under "Houses", "Water and feed", "Accounts and a guided start", "Modules on and off" and "How the work runs". No freeze: all lines keep building. Antigravity runs on the owner's Windows PC. This page lives in the repository and is the single source of truth. |
+| Dec 18, 2026 | The chef planning sheet and chef links; the dashboard as home page; the map carrying layers; accounts with a guided start; modules on and off; the owner's commands straight to HeadGrower and manual controls on each house's page; an unapproved week keeps the last Hydrawise schedule; map setup last. Claude leads concept and design, Antigravity builds. No freeze. Antigravity runs in the cloud (remote agents), not on a computer of his. This page is the repository's single picture of the product. |
+| Dec 16–17, 2026 | Houses and Water are one design (one page per house, "ground under the plant"; Climate its own page). Irrigation autopilot sends straight to the clock after approval, by changing the Hydrawise schedule itself. The Water page's three tabs. Climate live in all three houses together after the in-person test. See the project's design rounds for the screens. |
 | Dec 15, 2026 | UI design and the farm-model core go to Claude (6 pm). Houses sends the three climate set points without an approval after commissioning; modes, alarms and out-of-bounds figures were asked (now: the owner's own commands go straight through). DESIGN.md rule 2 is not followed where it makes no sense. |
 | Dec 14, 2026 | Antigravity builds as much as possible. Water, feed and climate are one farm model (no area paused). The farm may be named in the repository; privacy is not a concern, secrets never. |
 | Dec 8, 2026 | Previews, drawings and figure checks use the owner's live plan. |
