@@ -413,6 +413,44 @@ t('a watering whose first report has no readable time takes the time of another 
   assert.deepStrictEqual([kept.runs, kept.noTime, kept.gallons, kept.first], [1, 0, 40, '09:00']);
   assert.strictEqual(settled({ ...first, entered: '2027-05-11T12:00:00.000Z' }, { ...second, at: 'noon', entered: '2027-05-02T12:00:00.000Z' }), null);
 });
+t('a watering run missing beds or with non-array beds never stops a house\'s week, leaving inches unknown', () => {
+  const haBeds = plan.beds.filter(b => b.gardenId === HA).slice(0, 2).map(b => b.id);
+  const haZone = { z1: { id: 'z1', gardenId: HA, name: 'House A valve', beds: haBeds, rate: 2 } };
+  const area = haBeds.reduce((sum, id) => sum + W.bedBasis(bare, bare.gardenOf(bare.bedOf(id))).areaOf(id), 0);
+  const base = week({ zones: haZone }, '2027-05-17');
+  const runOn = (id, more = {}) => ({ id, job: id, kind: 'run', zoneId: 'z1', gardenId: HA, at: '2027-05-12T10:00:00.000Z', entered: '2027-05-12T10:05:00.000Z', status: 'Completed', elapsed: 15, rate: 2, ...more });
+  const valid = week({ zones: haZone, reports: { r1: runOn('r1', { beds: haBeds }) } }, '2027-05-17').valves[HA][0].lastWeek;
+  assert.deepStrictEqual([valid.runs, valid.minutesARun, valid.gallons, valid.inches], [1, 15, 30, Number(W.inchesOver(30, area).toFixed(2))]);
+  for (const extra of [{}, { beds: null }, { beds: 'bad' }]) {
+    const w = week({ zones: haZone, reports: { r1: runOn('r1', extra) } }, '2027-05-17');
+    assert.deepStrictEqual(Object.keys(w.weeks).sort(), Object.keys(base.weeks).sort());
+    assert.deepStrictEqual(Object.keys(w.valves).sort(), F.houseIds(bare).sort());
+    const lw = w.valves[HA][0].lastWeek;
+    assert.deepStrictEqual([lw.runs, lw.days, lw.minutesARun, lw.gallons, lw.inches, lw.noTime], [1, 1, 15, 30, null, 0], JSON.stringify(extra));
+  }
+  const mixed = week({ zones: haZone, reports: { r1: runOn('r1', { beds: haBeds }), r2: runOn('r2', { at: '2027-05-13T10:00:00.000Z' }) } }, '2027-05-17');
+  assert.deepStrictEqual([mixed.valves[HA][0].lastWeek.runs, mixed.valves[HA][0].lastWeek.gallons, mixed.valves[HA][0].lastWeek.inches], [2, 60, null]);
+});
+t('a non-conflicting skipped run with an unreadable time is left out of noTime and never blanks the week\'s water; a conflicting one still holds sums', () => {
+  const haBeds = plan.beds.filter(b => b.gardenId === HA).slice(0, 2).map(b => b.id);
+  const haZone = { z1: { id: 'z1', gardenId: HA, name: 'House A valve', beds: haBeds, rate: 1 } };
+  const area = haBeds.reduce((sum, id) => sum + W.bedBasis(bare, bare.gardenOf(bare.bedOf(id))).areaOf(id), 0);
+  const wantIn = Number((2 * W.inchesOver(20, area)).toFixed(2));
+  const good1 = W.run(haZone.z1, { id: 'g1', at: '2027-05-11T10:00:00.000Z', entered: '2027-05-11T10:05:00.000Z', elapsed: 20, status: 'Completed', source: 'Grower observation' });
+  const good2 = W.run(haZone.z1, { id: 'g2', at: '2027-05-12T10:00:00.000Z', entered: '2027-05-12T10:05:00.000Z', elapsed: 20, status: 'Completed', source: 'Grower observation' });
+  const badSkip = { ...W.run(haZone.z1, { id: 's1', at: '2027-05-13T10:00:00.000Z', entered: '2027-05-13T10:05:00.000Z', elapsed: 0, status: 'Skipped', source: 'Grower observation' }), at: 'bad' };
+  const alone = week({ zones: haZone, reports: { s1: badSkip } }, '2027-05-17');
+  assert.strictEqual(alone.valves[HA][0].lastWeek, null);
+  for (const entered of ['2027-05-13T10:05:00.000Z', '2027-05-02T10:05:00.000Z', 'bad', undefined]) {
+    const lw = week({ zones: haZone, reports: { g1: good1, g2: good2, s1: { ...badSkip, entered } } }, '2027-05-17').valves[HA][0].lastWeek;
+    assert.deepStrictEqual([lw.noTime, lw.runs, lw.days, lw.skipped, lw.minutesARun, lw.gallons, lw.inches], [0, 2, 2, 0, 20, 40, wantIn], String(entered));
+  }
+  const conflict = { ...W.run(haZone.z1, { id: 's2', at: '2027-05-13T10:00:00.000Z', entered: '2027-05-13T10:10:00.000Z', elapsed: 20, status: 'Completed', source: 'Grower observation' }), job: badSkip.job, at: 'bad' };
+  const held = week({ zones: haZone, reports: { g1: good1, g2: good2, s1: badSkip, s2: conflict } }, '2027-05-17').valves[HA][0].lastWeek;
+  assert.deepStrictEqual([held.noTime, held.runs, held.minutesARun, held.gallons, held.inches], [1, 2, null, null, null]);
+  const resolved = week({ zones: haZone, reports: { g1: good1, g2: good2, s1: badSkip, s2: conflict }, accepted: { [badSkip.job]: 's1' }, review: { s1: 'same', s2: 'same' } }, '2027-05-17').valves[HA][0].lastWeek;
+  assert.deepStrictEqual([resolved.noTime, resolved.runs, resolved.minutesARun, resolved.gallons, resolved.inches], [0, 2, 20, 40, wantIn]);
+});
 t('a squeeze keeps its own day where the plants were read on another', () => {
   const plants = (book, day) => here(HB, day).filter(o => o.crop).reduce((b, o) => K.plant(b, HB, day, { plantingId: o.plantingId, newClusters: 2, at: at(day) }), book);
   const squeezed = day => K.soil({ zones: ZONES }, HB, day, { zoneId: 'zc', feel: 'soggy', at: at(day) });

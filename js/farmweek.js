@@ -155,9 +155,10 @@
   }
 
   // ── the valves ──
-  /** The ground of a set of beds; null where one of them has no known size or is out of use: its water is in the flow, so leaving it out would read too wet. */
+  /** The ground of a set of beds; null where beds is missing or not a list, or one of them has no known size or is out of use: its water is in the flow, so leaving it out would read too wet. */
   function groundOf(beds, areaOf) {
-    const areas = beds.map(areaOf);
+    const list = Array.isArray(beds) ? beds : [];
+    const areas = list.map(areaOf);
     return areas.length && areas.every(a => a > 0) ? areas.reduce((sum, a) => sum + a, 0) : null;
   }
   /** How fast a valve wets its beds, inches an hour, from its flow that day; null where its flow or its beds' size is not known. */
@@ -167,7 +168,7 @@
     return flow.gpm > 0 && area ? round(W.inchesOver(flow.gpm * 60, area), 3) : null;
   }
   /** The week before, Monday to Sunday in farm time, as it ran: from the waterings the plan holds. None kept is not known (null), never "did not run". A run whose reports disagree is counted apart (`disputed`), and no sum is given over it.
-   *  So is one whose time does not read in any report of it, one turned down in review included (`noTime`): the one other date it holds is the day it was first written down, which says only that it ran no later. It is counted in each week it may belong to, all but those that began after that day; with no such day either, in every week. */
+   *  So is one whose time does not read in any report of it, one turned down in review included (`noTime`, except a non-conflicting skipped run): the one other date it holds is the day it was first written down, which says only that it ran no later. It is counted in each week it may belong to, all but those that began after that day; with no such day either, in every week. */
   function lastWeekOf(ctx, zoneId, areaOf) {
     const { runs, date, timeZone, farmDay } = ctx;
     const from = addDays(mondayOf(date), -7);
@@ -176,7 +177,7 @@
     const dayOf = group => farmDay(timeOf(group));
     const ofValve = runs.filter(group => group.chosen.zoneId === zoneId);
     const mine = ofValve.filter(group => dayOf(group) >= from && dayOf(group) <= to);
-    const noTime = ofValve.filter(group => !dayOf(group) && !(farmDay(group.reports[0].entered) < from)).length;
+    const noTime = ofValve.filter(group => !dayOf(group) && (group.workConflict || group.chosen.status !== 'Skipped') && !(farmDay(group.reports[0].entered) < from)).length;
     if (!mine.length && !noTime) return null;
     const ran = mine.filter(group => !group.workConflict && group.chosen.status !== 'Skipped');
     const sum = W.runSummary(mine);
