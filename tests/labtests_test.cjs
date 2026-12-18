@@ -709,7 +709,7 @@ check('the same lab test typed offline on both devices is kept once (cloud stand
   && distinctOff.report.items.filter(x => x.kind === 'lab-test-twice').length === 0,
   [dedupMem.ok ? dedupMem.report : dedupMem.why, dedupFile.ok ? dedupFile.plan.lrfNextKeep.keep.waterFeed.labTests : dedupFile.why, distinctOff.ok ? distinctOff.plan.lrfNext.waterFeed.labTests.length : distinctOff.why]);
 
-// Two-device sync when one device moves an old test (#636 Done-when line 2)
+// Two-device sync when one device moves an old test (#636 Done-when line 2 + Claude Opus T3 review)
 const startLegacyPlan = withBook(farm, clone(legacySame));
 const movedDevA = L.save(clone(legacySame), oneTest.id, {
   ...oneTest,
@@ -720,7 +720,8 @@ const movedDevA = L.save(clone(legacySame), oneTest.id, {
   ],
 }, farm);
 const devBUnchangedLegacy = withBook(farm, clone(legacySame));
-devBUnchangedLegacy.settings = { ...devBUnchangedLegacy.settings, year: Number(devBUnchangedLegacy.settings.year) };
+devBUnchangedLegacy.settings = { ...devBUnchangedLegacy.settings, farm: 'Other device unchanged lab' };
+const devAUnchangedWithReplaces = { ...clone(legacySame), labTests: clone(movedDevA.labTests) };
 const devBEditedLegacyBook = clone(legacySame);
 devBEditedLegacyBook.labReports[0].ph = 7.3;
 devBEditedLegacyBook.labs.l2.value = '215';
@@ -739,41 +740,142 @@ devBExtraLegacyBook.labReports.push({
   organicMatter: null,
 });
 const movedClean = M.merge(startLegacyPlan, withBook(farm, movedDevA), devBUnchangedLegacy);
+const movedUnchangedKept = M.merge(startLegacyPlan, withBook(farm, devAUnchangedWithReplaces), devBUnchangedLegacy);
 const movedConflict = M.merge(startLegacyPlan, withBook(farm, movedDevA), withBook(farm, devBExtraLegacyBook));
 const movedEmptyStart = M.merge(farm, withBook(farm, movedDevA), withBook(farm, clone(legacySame)));
-const movedFile = M.joinTexts(
+const movedFileClean = M.joinTexts(
+  JSON.stringify(withKeepBook(farm, clone(legacySame), '2027-04-10T08:00:00.000Z', 'dev-s')),
+  JSON.stringify(withKeepBook(farm, movedDevA, '2027-04-10T09:00:00.000Z', 'dev-a')),
+  JSON.stringify(withKeepBook(farm, clone(legacySame), '2027-04-10T10:00:00.000Z', 'dev-b'))
+);
+const movedFileConflict = M.joinTexts(
   JSON.stringify(withKeepBook(farm, clone(legacySame), '2027-04-10T08:00:00.000Z', 'dev-s')),
   JSON.stringify(withKeepBook(farm, movedDevA, '2027-04-10T09:00:00.000Z', 'dev-a')),
   JSON.stringify(withKeepBook(farm, devBEditedLegacyBook, '2027-04-10T10:00:00.000Z', 'dev-b'))
 );
 const movedCleanWf = movedClean.ok ? movedClean.plan.lrfNext.waterFeed : null;
+const movedUnchangedWf = movedUnchangedKept.ok ? movedUnchangedKept.plan.lrfNext.waterFeed : null;
 const movedConflictWf = movedConflict.ok ? movedConflict.plan.lrfNext.waterFeed : null;
+const movedConflictAll = movedConflictWf ? L.all(movedConflictWf) : [];
+const movedConflictRep = movedConflictAll.find(t => t.id === 'rep-apr8');
+const settledAfterEdit = movedConflictWf && movedConflictRep
+  ? L.save(movedConflictWf, movedConflictRep.id, { ...movedConflictRep, readings: [
+    { analyte: 'Soluble salts', value: '1.4', unit: 'mmhos/cm', method: 'Saturated media extract' },
+    { analyte: 'pH', value: '7.3', unit: '', method: '' },
+    { analyte: 'Potassium', value: '215', unit: 'ppm', method: 'Modified Morgan' },
+  ] }, farm)
+  : null;
+const removedAfterConflict = movedConflictWf ? L.remove(movedConflictWf, 'rep-apr8') : null;
 const movedEmptyWf = movedEmptyStart.ok ? movedEmptyStart.plan.lrfNext.waterFeed : null;
-const movedFileWf = movedFile.ok ? movedFile.plan.lrfNextKeep.keep.waterFeed : null;
-check('a legacy test moved on one device never comes back twice when another device still holds or edited the old rows',
+const movedEmptyAll = movedEmptyWf ? L.all(movedEmptyWf) : [];
+const movedFileCleanWf = movedFileClean.ok ? movedFileClean.plan.lrfNextKeep.keep.waterFeed : null;
+const movedFileConflictWf = movedFileConflict.ok ? movedFileConflict.plan.lrfNextKeep.keep.waterFeed : null;
+const movedFileConflictAll = movedFileConflictWf ? L.all(movedFileConflictWf) : [];
+check('a legacy test moved on one device drops unchanged old rows, never loses concurrent edits, and surfaces edited figures as disagreements on one test',
   movedClean.ok
   && L.all(movedCleanWf).length === 1
+  && L.all(movedCleanWf)[0].disagrees.length === 0
   && movedCleanWf.labTests.length === 1
   && (movedCleanWf.labReports || []).length === 0
   && Object.keys(movedCleanWf.labs || {}).length === 0
+  && movedUnchangedKept.ok
+  && (movedUnchangedWf.labReports || []).length === 0
+  && Object.keys(movedUnchangedWf.labs || {}).length === 0
+  && movedUnchangedKept.report.items.some(x => x.kind === 'lab-test-moved' && x.id === 'rep-apr8' && x.conflict === false)
+  && movedUnchangedKept.report.items.some(x => x.kind === 'lab-test-moved' && x.id === 'l2' && x.conflict === false)
   && movedConflict.ok
   && movedConflictWf.labTests.length === 1
-  && movedConflictWf.labReports.length === 1
-  && movedConflictWf.labReports[0].id === 'lr-other'
-  && Object.keys(movedConflictWf.labs || {}).length === 0
-  && L.all(movedConflictWf).length === 2
-  && movedConflict.report.items.some(x => x.kind === 'lab-test-moved' && x.id === 'rep-apr8')
-  && movedConflict.report.items.some(x => x.kind === 'lab-test-moved' && x.id === 'l2')
+  && movedConflictWf.labReports.some(r => r.id === 'rep-apr8' && r.ph === 7.3)
+  && movedConflictWf.labReports.some(r => r.id === 'lr-other')
+  && movedConflictWf.labs?.l2?.value === '215'
+  && !movedConflictWf.labs?.l1
+  && movedConflict.report.items.some(x => x.kind === 'lab-test-moved' && x.id === 'rep-apr8' && x.conflict === true)
+  && movedConflict.report.items.some(x => x.kind === 'lab-test-moved' && x.id === 'l2' && x.conflict === true)
+  && movedConflictAll.length === 2
+  && movedConflictRep
+  && movedConflictRep.disagrees.some(d => L.analyteKey(d.analyte) === 'ph' && d.here === '7.1' && d.there === '7.3')
+  && movedConflictRep.disagrees.some(d => L.analyteKey(d.analyte) === 'potassium' && d.here === '210' && d.there === '215')
+  && settledAfterEdit
+  && L.all(settledAfterEdit).length === 2
+  && L.one(settledAfterEdit, 'rep-apr8').disagrees.length === 0
+  && !settledAfterEdit.labReports.some(r => r.id === 'rep-apr8')
+  && Object.keys(settledAfterEdit.labs || {}).length === 0
+  && removedAfterConflict
+  && L.all(removedAfterConflict).length === 1
+  && L.all(removedAfterConflict)[0].id === 'lr-other'
+  && Object.keys(removedAfterConflict.labs || {}).length === 0
   && movedEmptyStart.ok
-  && L.all(movedEmptyWf).length === 1
-  && movedEmptyWf.labReports.length === 0
-  && Object.keys(movedEmptyWf.labs || {}).length === 0
-  && movedFile.ok
-  && movedFileWf.labTests.length === 1
-  && movedFileWf.labReports.length === 0
-  && Object.keys(movedFileWf.labs || {}).length === 0
-  && L.all(movedFileWf).length === 1,
-  { movedClean: movedClean.ok ? movedCleanWf : movedClean.why, movedConflict: movedConflict.ok ? movedConflict.report : movedConflict.why, movedEmptyStart: movedEmptyStart.ok ? movedEmptyWf : movedEmptyStart.why, movedFile: movedFile.ok ? movedFileWf : movedFile.why });
+  && movedEmptyAll.length === 1
+  && movedEmptyAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'ph' && d.here === '7.1' && d.there === '7.2')
+  && movedFileClean.ok
+  && movedFileCleanWf.labTests.length === 1
+  && (movedFileCleanWf.labReports || []).length === 0
+  && Object.keys(movedFileCleanWf.labs || {}).length === 0
+  && L.all(movedFileCleanWf).length === 1
+  && movedFileConflict.ok
+  && movedFileConflictAll.length === 1
+  && movedFileConflictAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'ph' && d.here === '7.1' && d.there === '7.3')
+  && movedFileConflictAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'potassium' && d.here === '210' && d.there === '215'),
+  { movedClean: movedClean.ok ? movedCleanWf : movedClean.why, movedUnchanged: movedUnchangedKept.ok ? movedUnchangedWf : movedUnchangedKept.why, movedConflict: movedConflict.ok ? { rep: movedConflictRep, count: movedConflictAll.length, report: movedConflict.report } : movedConflict.why, movedEmptyStart: movedEmptyStart.ok ? movedEmptyAll : movedEmptyStart.why, movedFileConflict: movedFileConflict.ok ? movedFileConflictAll : movedFileConflict.why });
+
+// Whole-farm water test never adopts rememberedArea (even when reusing a sample name, editing back from a house, or matching a deleted garden)
+let waterRemBook = L.save({}, 't-soil-name', {
+  kind: 'soil', date: '2027-04-08', sampleName: 'House A', gardenId: houseA, bedIds: [bedsA[0].id], baseline: true,
+  readings: [{ analyte: 'pH', value: '6.8', unit: '', method: '1:1' }],
+}, farm);
+waterRemBook = L.save(waterRemBook, 't-water-reuse', {
+  kind: 'water', date: '2027-05-10', sampleName: 'House A', gardenId: '', bedIds: [], baseline: false,
+  readings: [{ analyte: 'pH', value: '7.6', unit: '', method: '' }],
+}, farm);
+let waterEditBook = L.save({}, 't-water-move', {
+  kind: 'water', date: '2027-05-10', sampleName: 'Main well', gardenId: houseA, bedIds: [], baseline: false,
+  readings: [{ analyte: 'pH', value: '7.6', unit: '', method: '' }],
+}, farm);
+waterEditBook = L.save(waterEditBook, 't-water-move', {
+  kind: 'water', date: '2027-05-10', sampleName: 'Main well', gardenId: '', bedIds: [], baseline: false,
+  readings: [{ analyte: 'pH', value: '7.6', unit: '', method: '' }],
+}, farm);
+const deletedGardenBook = { labSamples: { 'old well': { sampleName: 'Old well', gardenId: 'g-deleted', bedIds: [] } } };
+let waterDeletedTest = null;
+try {
+  const waterDeletedBook = L.save(deletedGardenBook, 't-water-del', {
+    kind: 'water', date: '2027-05-10', sampleName: 'Old well', gardenId: '', bedIds: [], baseline: false,
+    readings: [{ analyte: 'pH', value: '7.5', unit: '', method: '' }],
+  }, farm);
+  waterDeletedTest = L.one(waterDeletedBook, 't-water-del');
+} catch (_) {
+  waterDeletedTest = null;
+}
+check('whole-farm water tests stay whole-farm and ignore rememberedArea on save',
+  L.one(waterRemBook, 't-water-reuse').gardenId === ''
+  && L.one(waterRemBook, 't-water-reuse').bedIds.length === 0
+  && L.one(waterEditBook, 't-water-move').gardenId === ''
+  && Boolean(waterDeletedTest && waterDeletedTest.gardenId === ''),
+  [L.one(waterRemBook, 't-water-reuse'), L.one(waterEditBook, 't-water-move'), waterDeletedTest]);
+
+// Concurrent offline move on one device + fresh identical labTest + legacy edit on another preserves replaces so old edits surface on one test without double-counting
+const devBFreshWithLegacy = clone(devBEditedLegacyBook);
+devBFreshWithLegacy.labTests = [
+  L.labTest('t-dev-b-fresh', {
+    ...movedDevA.labTests[0],
+    id: 't-dev-b-fresh',
+    replaces: [],
+  }, farm),
+];
+const movedDedup = M.merge(startLegacyPlan, withBook(farm, movedDevA), withBook(farm, devBFreshWithLegacy));
+const movedDedupWf = movedDedup.ok ? movedDedup.plan.lrfNext.waterFeed : null;
+const movedDedupAll = movedDedupWf ? L.all(movedDedupWf) : [];
+check('deduplicating concurrent offline labTests carries replaces onto the kept record so kept legacy edits surface on one test',
+  movedDedup.ok
+  && movedDedupWf.labTests.length === 1
+  && movedDedupWf.labTests[0].id === 't-dev-b-fresh'
+  && Array.isArray(movedDedupWf.labTests[0].replaces)
+  && movedDedupWf.labTests[0].replaces.includes('labReports:rep-apr8')
+  && movedDedupWf.labTests[0].replaces.includes('labs:l2')
+  && movedDedupAll.length === 1
+  && movedDedupAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'ph' && d.here === '7.1' && d.there === '7.3')
+  && movedDedupAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'potassium' && d.here === '210' && d.there === '215'),
+  movedDedup.ok ? { wf: movedDedupWf, all: movedDedupAll, report: movedDedup.report } : movedDedup.why);
 
 // Backup summary count (js/planio.js)
 const testsOnlyBook = { labTests: book.labTests.slice(0, 2) };

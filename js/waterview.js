@@ -1892,7 +1892,7 @@
       return d.analyte + ' (' + d.here + ' vs ' + d.there + unitPart + ')';
     }).join('; ');
     return h('p.wf-note.wf-lab-disagree', { dataset: { hook: 'wf-lab-disagree' } },
-      'Two old records disagree on ' + list + '. Open and save the figure that stands.');
+      'Two records disagree on ' + list + '. Open and save the figure that stands.');
   }
   function houseBaselineLine(g) {
     const b = book();

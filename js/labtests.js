@@ -453,7 +453,8 @@
 
   function save(book, id, fields, plan) {
     const rawGarden = isNonTextObj(fields?.gardenId) ? '' : String(fields?.gardenId || '').trim();
-    const remembered = !rawGarden ? rememberedArea(book, fields?.sampleName) : null;
+    const isWater = kindKey(fields?.kind) === 'water';
+    const remembered = !rawGarden && !isWater ? rememberedArea(book, fields?.sampleName) : null;
     const keepBeds = remembered && fields?.bedIds == null
       ? (Array.isArray(plan?.beds)
         ? remembered.bedIds.filter(bid => plan.beds.some(bed => bed && bed.id === bid && bed.gardenId === remembered.gardenId))
@@ -499,16 +500,31 @@
 
   function remove(book, id) {
     const list = saved(book);
-    const inSaved = list.some(x => x.id === id);
+    const prevSaved = list.find(x => x.id === id) || null;
+    const inSaved = Boolean(prevSaved);
     const legacy = legacySources(book, id);
-    if (!inSaved && !legacy.reportIds.length && !legacy.labKeys.length) {
+    const dropReports = new Set(legacy.reportIds);
+    const dropLabs = new Set(legacy.labKeys);
+    if (Array.isArray(prevSaved?.replaces)) {
+      for (const ref of prevSaved.replaces) {
+        if (typeof ref !== 'string') {
+          continue;
+        }
+        if (ref.startsWith('labReports:')) {
+          dropReports.add(ref.slice('labReports:'.length));
+        } else if (ref.startsWith('labs:')) {
+          dropLabs.add(ref.slice('labs:'.length));
+        }
+      }
+    }
+    if (!inSaved && !dropReports.size && !dropLabs.size) {
       return book;
     }
     const nextBook = { ...book };
     if (inSaved) {
       nextBook.labTests = list.filter(x => x.id !== id);
     }
-    stripLegacyRows(book, nextBook, new Set(legacy.reportIds), new Set(legacy.labKeys));
+    stripLegacyRows(book, nextBook, dropReports, dropLabs);
     return nextBook;
   }
 
@@ -754,21 +770,29 @@
     };
   }
 
-  function replacedLegacySets(savedRows) {
-    const reports = new Set();
-    const labs = new Set();
-    for (const t of savedRows) {
-      if (!Array.isArray(t.replaces)) {
+  function replacedLegacyOwners(savedRaw, savedList) {
+    const reports = new Map();
+    const labs = new Map();
+    for (let i = 0; i < savedRaw.length; i++) {
+      const raw = savedRaw[i];
+      const view = savedList[i];
+      if (!Array.isArray(raw.replaces)) {
         continue;
       }
-      for (const ref of t.replaces) {
+      for (const ref of raw.replaces) {
         if (typeof ref !== 'string') {
           continue;
         }
         if (ref.startsWith('labReports:')) {
-          reports.add(ref.slice('labReports:'.length));
+          const rid = ref.slice('labReports:'.length);
+          if (!reports.has(rid)) {
+            reports.set(rid, view);
+          }
         } else if (ref.startsWith('labs:')) {
-          labs.add(ref.slice('labs:'.length));
+          const lkey = ref.slice('labs:'.length);
+          if (!labs.has(lkey)) {
+            labs.set(lkey, view);
+          }
         }
       }
     }
@@ -779,12 +803,41 @@
     const savedRaw = saved(book);
     const savedList = savedRaw.map(savedView);
     const savedIds = new Set(savedList.map(t => t.id));
-    const replaced = replacedLegacySets(savedRaw);
-    const reportList = (Array.isArray(book?.labReports) ? book.labReports : [])
-      .filter(r => isObj(r) && r.id != null && String(r.id).trim() !== '')
-      .filter(r => !replaced.reports.has(String(r.id)))
-      .map(fromLegacyReport);
-    const labGroups = groupLegacyLabs(book, replaced.labs);
+    const owners = replacedLegacyOwners(savedRaw, savedList);
+    const keptLegacy = new Map();
+    const noteKept = (owner, entry) => {
+      if (!keptLegacy.has(owner)) {
+        keptLegacy.set(owner, []);
+      }
+      keptLegacy.get(owner).push(entry);
+    };
+    const reportList = [];
+    for (const r of Array.isArray(book?.labReports) ? book.labReports : []) {
+      if (!isObj(r) || r.id == null || String(r.id).trim() === '') {
+        continue;
+      }
+      const rid = String(r.id);
+      const owner = owners.reports.get(rid);
+      if (owner) {
+        const parsed = fromLegacyReport(r);
+        noteKept(owner, { withId: `labReports:${rid}`, date: parsed.date, readings: parsed.readings });
+        continue;
+      }
+      reportList.push(fromLegacyReport(r));
+    }
+    const labGroups = groupLegacyLabs(book, new Set(owners.labs.keys()));
+    const labMap = isObj(book?.labs) ? book.labs : {};
+    for (const [k, r] of Object.entries(labMap)) {
+      if (!isObj(r)) {
+        continue;
+      }
+      const rid = r.id != null ? String(r.id) : '';
+      const owner = owners.labs.get(k) || (rid ? owners.labs.get(rid) : null);
+      if (owner) {
+        const date = isNonTextObj(r.date) ? '' : String(r.date || '').trim();
+        noteKept(owner, { withId: `labs:${k}`, date, readings: [copyReading(r)] });
+      }
+    }
     const usedLabs = new Set();
     const reconciledLegacy = [];
 
@@ -866,6 +919,36 @@
     const combined = [...savedList, ...reconciledLegacy.filter(t => !savedIds.has(t.id))];
     for (const test of combined) {
       test.disagrees = [];
+    }
+    for (const [owner, legacyEntries] of keptLegacy.entries()) {
+      const seen = new Set();
+      const pushUnique = item => {
+        const ak = analyteKey(item.analyte);
+        const dk = [ak, unitKey(item.unit, ak), normText(item.method), item.here, item.there].join('|');
+        if (seen.has(dk)) {
+          return;
+        }
+        seen.add(dk);
+        owner.disagrees.push(item);
+      };
+      for (const leg of legacyEntries) {
+        if (leg.date && owner.date && leg.date !== owner.date) {
+          pushUnique({ withId: leg.withId, analyte: 'Sample date', here: owner.date, there: leg.date, unit: '', method: '' });
+        }
+        const { conflicts } = compareReadings(owner.readings, leg.readings);
+        for (const c of conflicts) {
+          pushUnique({ withId: leg.withId, analyte: c.analyte, here: c.here, there: c.there, unit: c.unit, method: c.method });
+        }
+        for (const lr of leg.readings) {
+          if (!lr.analyte) {
+            continue;
+          }
+          const present = owner.readings.some(or => readingMatchesForReconcile(or, lr));
+          if (!present) {
+            pushUnique({ withId: leg.withId, analyte: lr.analyte, here: 'not listed', there: lr.value, unit: lr.unit, method: lr.method });
+          }
+        }
+      }
     }
     for (let i = 0; i < combined.length; i++) {
       for (let j = i + 1; j < combined.length; j++) {

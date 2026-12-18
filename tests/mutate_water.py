@@ -61,7 +61,7 @@ faults = {
          "    if (overdue && false) {\n      status = 'Check due';",
          "assert.equal(W.labReportStatus(oldRow,plan,{asOf:'2027-07-20'}).status,'Check due');"),
         ("second report with remembered sample name does not recall its area", "labtests.js",
-         "    const remembered = !rawGarden ? rememberedArea(book, fields?.sampleName) : null;",
+         "    const remembered = !rawGarden && !isWater ? rememberedArea(book, fields?.sampleName) : null;",
          "    const remembered = null;",
          "Second report must recall remembered area"),
         ("in-season July 2.6 soluble salts does not read In range", "waterfeed.js",

@@ -130,7 +130,8 @@
       .sort((a, b) => a.report.date.localeCompare(b.report.date));
     const byMethod = new Map();
     for (const p of pairs) {
-      const mKey = String(p.report.saltsMethod || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const kind = L.kindKey(p.report.kind) || 'soil';
+      const mKey = kind + '|' + String(p.report.saltsMethod || '').trim().toLowerCase().replace(/\s+/g, ' ');
       if (!byMethod.has(mKey)) {
         byMethod.set(mKey, []);
       }

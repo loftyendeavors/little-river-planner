@@ -1039,6 +1039,8 @@
         return wf;
       }
       const gone = new Set();
+      const keptReplaces = new Map();
+      const cleanRefs = list => (Array.isArray(list) ? list.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim()) : []);
       for (const x of newMine) {
         const idx = leftTheirs.findIndex(y => sameLabTest(x, y));
         if (idx < 0) {
@@ -1046,12 +1048,19 @@
         }
         const [y] = leftTheirs.splice(idx, 1);
         gone.add(x.id);
+        const mergedRefs = [...new Set([...cleanRefs(y.replaces), ...cleanRefs(x.replaces)])].sort();
+        if (mergedRefs.length) {
+          keptReplaces.set(y.id, mergedRefs);
+        }
         said(ctx, { kind: 'lab-test-twice', path: path.concat('#' + y.id), id: y.id, kept: [y.id], dropped: [x.id] });
       }
       if (!gone.size) {
         return wf;
       }
-      return { ...wf, labTests: wf.labTests.filter(x => !(isObj(x) && gone.has(x.id))) };
+      const nextTests = wf.labTests
+        .filter(x => !(isObj(x) && gone.has(x.id)))
+        .map(x => (isObj(x) && keptReplaces.has(x.id) ? { ...x, replaces: keptReplaces.get(x.id) } : x));
+      return { ...wf, labTests: nextTests };
     };
     const out = { ...plan };
     if (isObj(wfOf(plan))) {
@@ -1070,8 +1079,9 @@
   }
   /**
    * When one device moves an old lab test from labReports or labs into labTests[] (recording the moved rows in `replaces`),
-   * another device may still hold or have edited the old rows. Drop any surviving legacy labReports or labs entry that a
-   * standing labTests record already replaced (`lab-test-moved`), so a moved test never comes back twice.
+   * drop any surviving legacy labReports or labs entry only when it is unchanged from start on the side holding it (`conflict: false`).
+   * Where another device edited (or added without a common start) the old row, keep it (`conflict: true`) so no corrected figure
+   * is silently lost; js/labtests.js surfaces the kept row as a disagreement on the moved test without double-counting.
    */
   function settleMovedLabs(ctx, start, mine, theirs, plan) {
     const wfOf = p => (isObj(p) && isObj(p.lrfNext) && isObj(p.lrfNext.waterFeed) ? p.lrfNext.waterFeed : null);
@@ -1081,6 +1091,10 @@
     if (!hasMoved(wfOf(plan)) && !hasMoved(keepWfOf(plan))) {
       return plan;
     }
+    const byId = list => new Map((Array.isArray(list) ? list : []).filter(x => isObj(x) && x.id != null).map(x => [String(x.id), x]));
+    const unchangedRow = (sRow, mRow, tRow) => sRow !== undefined
+      && (mRow === undefined || same(sRow, mRow))
+      && (tRow === undefined || same(sRow, tRow));
     const clean = (wf, sWf, mWf, tWf, basePath) => {
       if (!hasMoved(wf)) {
         return wf;
@@ -1109,14 +1123,24 @@
       }
       let nextWf = wf;
       if (Array.isArray(wf.labReports) && wf.labReports.length > 0 && recordLists(sWf?.labReports, mWf?.labReports, tWf?.labReports, wf.labReports)) {
+        const sRep = byId(sWf?.labReports);
+        const mRep = byId(mWf?.labReports);
+        const tRep = byId(tWf?.labReports);
         const keptReports = [];
         let droppedAny = false;
         for (const r of wf.labReports) {
-          if (isObj(r) && r.id != null && replacedReports.has(String(r.id))) {
+          const rid = isObj(r) && r.id != null ? String(r.id) : '';
+          const to = rid ? replacedReports.get(rid) : null;
+          if (!to) {
+            keptReports.push(r);
+            continue;
+          }
+          if (unchangedRow(sRep.get(rid), mRep.get(rid), tRep.get(rid))) {
             droppedAny = true;
-            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labReports', '#' + r.id), id: r.id, to: replacedReports.get(String(r.id)), dropped: [r.id] });
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labReports', '#' + r.id), id: r.id, to, dropped: [r.id], conflict: false });
           } else {
             keptReports.push(r);
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labReports', '#' + r.id), id: r.id, to, kept: [r.id], dropped: [], conflict: true });
           }
         }
         if (droppedAny) {
@@ -1124,6 +1148,9 @@
         }
       }
       if (isObj(wf.labs) && replacedLabs.size > 0) {
+        const sLabs = isObj(sWf?.labs) ? sWf.labs : {};
+        const mLabs = isObj(mWf?.labs) ? mWf.labs : {};
+        const tLabs = isObj(tWf?.labs) ? tWf.labs : {};
         let nextLabs = null;
         for (const [k, r] of Object.entries(wf.labs)) {
           const rid = isObj(r) && r.id != null ? String(r.id) : '';
@@ -1131,11 +1158,15 @@
           if (!to) {
             continue;
           }
-          if (!nextLabs) {
-            nextLabs = { ...wf.labs };
+          if (unchangedRow(sLabs[k], mLabs[k], tLabs[k])) {
+            if (!nextLabs) {
+              nextLabs = { ...wf.labs };
+            }
+            delete nextLabs[k];
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labs', k), id: k, to, dropped: [k], conflict: false });
+          } else {
+            said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labs', k), id: k, to, kept: [k], dropped: [], conflict: true });
           }
-          delete nextLabs[k];
-          said(ctx, { kind: 'lab-test-moved', path: basePath.concat('labs', k), id: k, to, dropped: [k] });
         }
         if (nextLabs) {
           nextWf = { ...nextWf, labs: nextLabs };
@@ -1491,38 +1522,11 @@
       const keptFresh = theirIds.has(keptTest) && !startIds.has(keptTest) && !mineIds.has(keptTest);
       return isFresh && keptFresh && Boolean(after) && after.some(y => y.id === keptTest && sameLabTest(y, rec));
     };
-    const movedLabTo = new Map();
-    for (const x of items) {
-      if (x.kind === 'lab-test-moved' && Array.isArray(x.path) && x.path.length >= 2 && x.path[x.path.length - 2] === 'labReports' && x.to != null) {
-        const at = x.path.slice(0, -1).join('.');
-        for (const dropId of x.dropped || []) {
-          movedLabTo.set(at + '|' + dropId, String(x.to));
-        }
-      }
-    }
-    const labMoved = (path, rec) => {
-      const at = path.join('.');
-      const toId = movedLabTo.get(at + '|' + rec.id);
-      if (!toId) {
-        return false;
-      }
-      let cur = plan;
-      for (const seg of path.slice(0, -1)) {
-        cur = isObj(cur) ? cur[seg] : null;
-      }
-      const tests = isObj(cur) && Array.isArray(cur.labTests) ? cur.labTests : [];
-      const target = tests.find(t => isObj(t) && String(t.id) === toId);
-      if (!target) {
-        return false;
-      }
-      return String(target.id) === String(rec.id)
-        || (Array.isArray(target.replaces) && target.replaces.includes('labReports:' + rec.id));
-    };
     for (const side of [mine, theirs]) {
       eachList('', [], side, [start, plan], (pat, path, list, [before, after]) => {
         if (why) return;
         const was = before ? new Map(before.map(x => [x.id, x])) : new Map(), now = after ? new Set(after.map(x => x.id)) : null;
-        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !labMoved(path, rec) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
+        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
       });
       if (why) return why;
     }

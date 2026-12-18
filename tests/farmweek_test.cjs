@@ -269,6 +269,18 @@ t('a probe is corrected once three lab tests stand beside it: the middle factor;
     ...soil(readings),
   });
   assert.deepStrictEqual(['ec', 'source', 'from'].map(k => sameMethod.weeks[HA].rows.root[k]), [2.7, 'sensor-calibrated', '2027-05-03']);
+  // soil and soil-extract kinds are never combined into one probe calibration even when method strings match
+  const mixedKinds = week({
+    labTests: [mkTest('k0', days[0], 3, '', { kind: 'soil' }), mkTest('k1', days[1], 3.2, '', { kind: 'soil-extract' }), mkTest('k2', days[2], 2.8, '', { kind: 'soil-extract' })],
+    ...soil(readings),
+  });
+  assert.strictEqual(mixedKinds.weeks[HA].rows.root.source, 'sensor', 'Mixed soil and soil-extract kinds must not calibrate probe');
+  assert.ok(mixedKinds.notKnown[HA].includes('probe-check'), 'Mixed soil and soil-extract kinds must leave probe-check notKnown');
+  const threeExtracts = week({
+    labTests: [mkTest('e0', days[0], 3, '', { kind: 'soil-extract' }), mkTest('e1', days[1], 3.2, '', { kind: 'soil-extract' }), mkTest('e2', days[2], 2.8, '', { kind: 'soil-extract' })],
+    ...soil(readings),
+  });
+  assert.deepStrictEqual(['ec', 'source', 'from'].map(k => threeExtracts.weeks[HA].rows.root[k]), [2.7, 'sensor-calibrated', '2027-05-03']);
 });
 t('unified labTests stand for the house root zone, respect asOf, settle overdue baselines and ignore non-soil tests', () => {
   const mkSoil = (id, date, salts, baseline = false) => L.labTest(id, {

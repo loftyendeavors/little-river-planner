@@ -902,13 +902,30 @@ try:
         sync_check = page.evaluate("""startJson => {
             const start = JSON.parse(startJson);
             const moved = JSON.parse(JSON.stringify(LRFApp.state.plan));
-            const other = JSON.parse(startJson);
-            other.lrfNext.waterFeed.labReports.find(r => r.id === 'rep-628').ph = 7.3;
-            other.lrfNext.waterFeed.labs['l-628-b'].value = '215';
-            const res = LRFMerge.merge(start, moved, other);
-            const wf = res.ok ? res.plan.lrfNext.waterFeed : null;
-            const all628 = wf ? LRFLabTests.all(wf).filter(t => t.sampleName === 'Legacy 628' || t.id === 'rep-628') : [];
-            return { ok: res.ok, count: all628.length, readings: all628[0]?.readings?.length || 0, oldRep: (wf?.labReports || []).some(r => r.id === 'rep-628'), oldLabs: Boolean(wf?.labs?.['l-628-a'] || wf?.labs?.['l-628-b']) };
+            const cleanOther = JSON.parse(startJson);
+            cleanOther.settings = { ...cleanOther.settings, farm: 'Other device unchanged lab' };
+            const cleanRes = LRFMerge.merge(start, moved, cleanOther);
+            const cleanWf = cleanRes.ok ? cleanRes.plan.lrfNext.waterFeed : null;
+            const clean628 = cleanWf ? LRFLabTests.all(cleanWf).filter(t => t.sampleName === 'Legacy 628' || t.id === 'rep-628') : [];
+            const editedOther = JSON.parse(startJson);
+            editedOther.lrfNext.waterFeed.labReports.find(r => r.id === 'rep-628').ph = 7.3;
+            editedOther.lrfNext.waterFeed.labs['l-628-b'].value = '215';
+            const editRes = LRFMerge.merge(start, moved, editedOther);
+            const editWf = editRes.ok ? editRes.plan.lrfNext.waterFeed : null;
+            const edit628 = editWf ? LRFLabTests.all(editWf).filter(t => t.sampleName === 'Legacy 628' || t.id === 'rep-628') : [];
+            const editDisagrees = edit628[0]?.disagrees || [];
+            return {
+                cleanOk: cleanRes.ok,
+                cleanCount: clean628.length,
+                cleanReadings: clean628[0]?.readings?.length || 0,
+                cleanOldRep: (cleanWf?.labReports || []).some(r => r.id === 'rep-628'),
+                cleanOldLabs: Boolean(cleanWf?.labs?.['l-628-a'] || cleanWf?.labs?.['l-628-b']),
+                editOk: editRes.ok,
+                editCount: edit628.length,
+                editReadings: edit628[0]?.readings?.length || 0,
+                editHasPhConflict: editDisagrees.some(d => d.here === '7.1' && d.there === '7.3'),
+                editHasKConflict: editDisagrees.some(d => d.here === '210' && d.there === '215'),
+            };
         }""", before_legacy_snap['plan'])
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
@@ -919,7 +936,10 @@ try:
         reloaded_count = page.locator('[data-hook=wf-lab-test-row][data-test-id=rep-628]').count()
         reloaded_text = page.locator('[data-hook=wf-lab-test-row][data-test-id=rep-628]').inner_text()
         check('After editing a legacy report it stays one test on both devices and after a reload',
-              sync_check == {'ok': True, 'count': 1, 'readings': 3, 'oldRep': False, 'oldLabs': False}
+              sync_check == {
+                  'cleanOk': True, 'cleanCount': 1, 'cleanReadings': 3, 'cleanOldRep': False, 'cleanOldLabs': False,
+                  'editOk': True, 'editCount': 1, 'editReadings': 3, 'editHasPhConflict': True, 'editHasKConflict': True,
+              }
               and reloaded_count == 1 and '7.1' in reloaded_text and '1.4 mmhos/cm' in reloaded_text and '210 ppm' in reloaded_text
               and not errors,
               {'sync': sync_check, 'reloadedCount': reloaded_count, 'reloadedText': reloaded_text, 'errors': errors})
