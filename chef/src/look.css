@@ -1,0 +1,15 @@
+/* The planner's look, laid over Astra's styles (DESIGN.md). Kept to tokens so the design is unchanged:
+   the daylight-grey ground, the planner's ink and grey, white plates with a hairline ring instead of a flat shadow,
+   amber for "short of something" (orange is kept for the count of what needs you and for now), and corner 20 plates. */
+:root{
+ --bg:#eff1ee;--fg:#13241c;--ink:#13241c;--mute:#647069;--green:#2b7a4b;
+ --rest:0 0 0 1px rgb(19 36 28/.06),0 1px 1px rgb(19 36 28/.04),0 2px 5px -1px rgb(19 36 28/.06);
+ --lift:0 0 0 1px rgb(19 36 28/.05),0 1px 1px rgb(19 36 28/.03),0 4px 8px -2px rgb(19 36 28/.05),0 14px 32px -10px rgb(19 36 28/.12);
+ --amber:#855806;--amber-soft:#f6ecd2;--flag:#b83a0b;
+ background:var(--bg)
+}
+html,body{background:var(--bg)}
+.req span{background:var(--flag)}
+.planCheck.caution{background:var(--amber-soft)}
+.planCheck.caution .checkCopy b,.balanceWeek .shortage,.sheet .warn,.selection .warn{color:var(--amber)}
+.walkCard,.yearSheet,.rows,.reviewItem,.inboxEntry,.briefEmail,.balancePanel{box-shadow:var(--lift)}

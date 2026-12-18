@@ -1,5 +1,5 @@
 """The chef's page of a chef link, walked on a phone (chef link, stage 1, fixture data).
-usage: python3 tests/chef_link_check.py <base-url-of-chef/dist> [shots-dir]
+usage: python3 tests/chef_link_check.py <url-of-the-sample-page, e.g. http://127.0.0.1:8787/sample/> [shots-dir]
 Checks the flows a chef relies on: the guided first visit (21 cards, pause and resume, hidden crops come back),
 the season list against the snapshot, Month/Week/Day, a request reviewed and approved exactly once, a dated
 "Not interested", and a withdrawn link. Nothing is sent anywhere: stage 1 has no transport.
@@ -134,6 +134,12 @@ async def withdrawn():
         await pg.route('**/snapshot.json', lambda r: r.fulfill(status=410, body='{"withdrawn":true}'))
         await pg.goto(BASE); await pg.wait_for_timeout(800)
         check('[390] a withdrawn link says so and shows nothing of the farm', 'withdrawn' in await pg.inner_text('body') and await pg.locator('.yearLine, .walkCard').count() == 0)
+        site = BASE.split('/sample')[0]
+        if site != BASE:
+            await pg.goto(site + '/'); await pg.wait_for_timeout(800)
+            check('the bare address names no restaurant and shows nothing of the farm', 'Open the link' in await pg.inner_text('body') and await pg.locator('.yearLine, .walkCard').count() == 0)
+            await pg.goto(site + '/r/abcdefghijklmnop1234'); await pg.wait_for_timeout(1200)
+            check('an unknown link shows nothing of the farm', await pg.locator('.yearLine, .walkCard').count() == 0)
         await b.close()
 
 async def main():

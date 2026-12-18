@@ -459,7 +459,7 @@ function Photo({id,alt='',cls=''}){
  return err||!id?<span className={'missing '+cls} role="img" aria-label={alt||'Photo unavailable'}>{icon(Leaf)}</span>:<img className={cls} src={photoURL(id)} alt={alt} decoding="async" onError={()=>fail(true)}/>
 }
 let months:number[]=[],endDay=0,choices:any[]=[]
-const photoURL=id=>(window as any).CHEF_PHOTOS?.[id]||'./photos/'+id+'.jpg'
+const photoURL=id=>(window as any).CHEF_PHOTOS?.[id]||'/photos/'+id+'.jpg'
 const inMonth=m=>weeks.filter(i=>ym(i)===ym(m))
 const monthOf=i=>{let r=months[0];for(const m of months)if(m<=i)r=m;return r}
 // The month a service day falls in; a day before the first Monday's month belongs to the first month.
@@ -864,14 +864,19 @@ async function boot(){
  const root=createRoot(document.getElementById('root'))
  try{
   const inline=(window as any).CHEF_SNAPSHOT
-  const src=document.querySelector('meta[name="chef-snapshot"]')?.getAttribute('content')||'./snapshot.json'
+  // A restaurant's link is /r/<token>; its snapshot comes from the sync service through this app's Worker (#712).
+  // /sample shows the fixture. Anything else names no restaurant and shows nothing of the farm.
+  const token=location.pathname.match(/^\/r\/([A-Za-z0-9_-]{16,64})\/?$/)?.[1]
+  const src=token?'/api/s/'+token:location.pathname.replace(/\/$/,'')==='/sample'?'/sample/snapshot.json':''
+  if(!inline&&!src)throw Object.assign(Error('no link'),{nolink:true})
+  ;(window as any).CHEF_LINK=token||'sample'
   const raw=inline||await fetch(src,{cache:'no-store'}).then(r=>{if(r.status===410)throw Object.assign(Error('withdrawn'),{gone:true});if(!r.ok)throw Error(String(r.status));return r.json()})
   init(raw)
   if(!crops.length)throw Error('empty')
   document.title=FARM+' · '+R+' | '+seasonLabel+' harvest calendar'
   root.render(<App/>)
  }catch(e){
-  root.render(<div className="loadingKitchen" role="alert"><Mark/> {e?.gone?'This link has been withdrawn. Text the farm for a new one.':'The harvest calendar could not be loaded. Try again in a moment.'}</div>)
+  root.render(<div className="loadingKitchen" role="alert"><Mark/> {e?.gone?'This link has been withdrawn. Text the farm for a new one.':e?.nolink?'Open the link the farm sent you to see your harvest calendar.':'The harvest calendar could not be loaded. Try again in a moment.'}</div>)
  }
 }
 boot()

@@ -1,0 +1,23 @@
+// How Cloudflare puts up the chef link (chef/worker.js and the page in chef/dist), through its Git connection to this repository.
+// A Worker of its own, apart from the plan sync service: it holds no farm data but the sample fixture.
+// In the dashboard (the Worker, Settings, Builds):
+//   Build command     cd chef && npm ci && npm run build && node build-page.cjs && node ../tests/chefsnap_test.cjs
+//   Deploy command    npx wrangler@4.173.1 deploy -c chef/wrangler.jsonc
+//   Root directory    /
+//   Watch paths       chef/*, js/chefsnap.js
+// Stage 2 adds a service binding SYNC to lrf-plan-sync (its chef routes, #712), set here, never only in the dashboard.
+{
+  "name": "lrf-chef-link",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-12",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
+}
