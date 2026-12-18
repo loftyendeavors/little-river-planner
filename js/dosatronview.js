@@ -220,7 +220,7 @@
     let n = 1;
     while (names.has(n === 1 ? 'dosatron' : `dosatron ${n}`)) n++;
     const product = W.values(b.products).find(p => p.n > 0 && !D.PRODUCTS[p.id]);
-    if (!keep(() => D.save(b, id, { name: n === 1 ? 'Dosatron' : `Dosatron ${n}`, tanks: { a: { gallons: 5 } }, productId: product?.id || '', ppm: product ? 100 : null }), 'Dosatron added')) return;
+    if (!keep(() => D.save(b, id, { name: n === 1 ? 'Dosatron' : `Dosatron ${n}`, tanks: { a: { gallons: 20 } }, productId: product?.id || '', ppm: product ? 100 : null }), 'Dosatron added')) return;
     ui.at = id;
     ui.garden = '';
     ui.said = { text: 'Added. Name it, then press what it feeds.', label: 'Dosatron added' };
