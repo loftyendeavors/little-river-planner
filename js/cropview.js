@@ -26,7 +26,7 @@
 
   // cur: the crop picked ('farm' for Every crop; null: none, on a phone). table: "All figures". from: the planting's card the page
   // was opened from. said: the last answer. focus: the figure the keyboard goes to at the next drawing.
-  const ui = { cur: null, table: false, sort: 'revenue', dir: 1, show: '', query: '', from: null, said: null, focus: null, every: false, open: new Set(), acting: 0, dirty: true, frame: 0, bar: null, drawn: null, held: false, asked: new Map() };   // asked: places a crop has been given a line for, to set a figure before it is planted there
+  const ui = { cur: null, table: false, sort: 'revenue', dir: 1, show: '', kind: '', pinned: null, query: '', from: null, said: null, focus: null, every: false, open: new Set(), acting: 0, dirty: true, frame: 0, bar: null, drawn: null, held: false, asked: new Map() };   // asked: places a crop has been given a line for, to set a figure before it is planted there
 
   // ───────────────────────── the crops ─────────────────────────
   const cache = new WeakMap();
@@ -231,11 +231,26 @@
     const q = ui.query.trim().toLowerCase();
     return q && !m.c.name.toLowerCase().includes(q) && !m.hc.micro ? App.state.engine.varietiesOf(m.id).find(v => String(v.name).toLowerCase().includes(q)) || null : null;
   };
+  const cropKind = m => root.LRFForecast.groupOf(m.c, m.hc.unit.value, (App.state.plan.lrfNext || {}).groups);
+  function kindWord(kind) {
+    const hit = root.LRFForecast.GROUPS.find(([g]) => g === kind);
+    return hit ? hit[1].toLowerCase() : '';
+  }
+  function baseList() {
+    const all = crops();
+    const q = ui.query.trim().toLowerCase();
+    return all.list.filter(m => (q ? m.c.name.toLowerCase().includes(q) || foundVariety(m) : ui.show === 'ask' ? m.toConfirm : ui.show === 'check' ? m.issues.length : true));
+  }
   function shown() {
-    const all = crops(), q = ui.query.trim().toLowerCase(), key = SORT[ui.sort];
-    const L = all.list.filter(m => (q ? m.c.name.toLowerCase().includes(q) || foundVariety(m) : ui.show === 'ask' ? m.toConfirm : ui.show === 'check' ? m.issues.length : true));
-    // a crop opened by a link that is not among his is listed while it is open
-    if (!q && !ui.show && ui.cur && ui.cur !== 'farm' && !L.some(m => m.id === ui.cur) && all.get(ui.cur)) L.push(all.get(ui.cur));
+    const all = crops();
+    const q = ui.query.trim().toLowerCase();
+    const key = SORT[ui.sort];
+    const L = baseList().filter(m => !ui.kind || cropKind(m) === ui.kind);
+    // a crop opened by a link that is not among his, or outside the chosen kind, is listed while it is open
+    const keepOpen = ui.cur && ui.cur !== 'farm' && ((!q && !ui.show && !ui.kind) || ui.pinned === ui.cur);
+    if (keepOpen && !L.some(m => m.id === ui.cur) && all.get(ui.cur)) {
+      L.push(all.get(ui.cur));
+    }
     return L.sort((a, b) => {
       const x = key(a), y = key(b), group = m => (m.cover ? 2 : m.worth || m.n ? 0 : 1);
       const apart = q ? 0 : ui.show === 'check' ? kindOf(a) - kindOf(b) : ui.sort === 'revenue' ? group(a) - group(b) : group(a) === 2 ? 1 : group(b) === 2 ? -1 : 0;
@@ -371,15 +386,41 @@
       h('div.cd-opts', n.figures ? h('button.cd-op', { type: 'button', id: 'cdTidy', title: 'What can follow with no date, yield or dollar changing. Shown first.', onclick: () => act(() => Check.tidy()) }, 'Let them follow where nothing changes…') : null,
         h('button.cd-op', { type: 'button', id: 'cdDiffer', onclick: () => Check.open() }, 'See what differs…')));
   }
+  function emptyNote() {
+    if (ui.kind) {
+      const text = `No ${kindWord(ui.kind)} match.`;
+      return ui.query ? [`${text} `, h('button.btn.quiet.small', { type: 'button', onclick: () => adder(ui.query) }, 'Add it as a crop')] : text;
+    }
+    if (ui.query) return [`Nothing matches “${ui.query}”. `, h('button.btn.quiet.small', { type: 'button', onclick: () => adder(ui.query) }, 'Add it as a crop')];
+    if (ui.show === 'ask') return 'Every price is confirmed.';
+    if (ui.show === 'check') return 'Nothing to check.';
+    return 'No crops yet. Add the first one.';
+  }
   function drawList(at = null) {
     const host = $('cdList');
     if (at == null) {
       const old = host.querySelector('.cd-scroll');
       at = old ? old.scrollTop : 0;
     }
-    const all = crops(), L = shown(), typed = tableShown(), alone = typed || !ui.cur;
+    const all = crops(), base = baseList(), L = shown(), typed = tableShown(), alone = typed || !ui.cur;
     const flagged = all.list.filter(m => loud(m).length).length, unsure = all.open.reduce((n, m) => n + m.worth, 0), cur = ui.cur && ui.cur !== 'farm' ? all.get(ui.cur) : null;
-    const seg = (value, text, n) => h('button', { type: 'button', 'aria-pressed': String(ui.show === value && !ui.query), dataset: { key: `show|${value}`, show: value || 'all' }, onclick: () => { ui.show = value; ui.query = ''; schedule(); } }, text, n == null ? null : h('small', num(n)));
+    const seg = (value, text, n) => h('button', { type: 'button', 'aria-pressed': String(ui.show === value && !ui.query), dataset: { key: `show|${value}`, show: value || 'all' }, onclick: () => { ui.show = value; ui.query = ''; ui.pinned = null; schedule(); } }, text, n == null ? null : h('small', num(n)));
+    const counts = new Map();
+    for (const m of base) {
+      const k = cropKind(m);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const chip = (value, label, n) => h('button.chip', {
+      type: 'button',
+      'aria-pressed': String(ui.kind === value),
+      disabled: value !== '' && n === 0,
+      dataset: { key: `kind|${value}`, kind: value || 'all', hook: 'cd-kind' },
+      onclick: () => {
+        ui.kind = value;
+        ui.pinned = null;
+        schedule();
+      }
+    }, label, h('small', num(n)));
     const farm = App.state.plan.settings, every = [['Germination', `${farmFig().germ}%`, farm.germ > 0], ['Spare plants', `${farmFig().spare}%`, farmFig().spareSet], ['Hardening off', `${all.eng.hardenDays()} days`, false], ['Turnover', `${farmFig().turnover} days`, farm.turnover != null]];
     host.classList.toggle('ask', ui.show === 'ask');
     if (quietLink) $('cdKeep').append(quietLink);
@@ -392,12 +433,13 @@
             : h('button.btn', { type: 'button', title: 'Every crop’s figures in one table, typed in place', dataset: { hook: 'cd-table', key: 'table' }, onclick: () => { ui.table = true; schedule(); } }, 'All figures'),
           h('button.btn.cd-add', { type: 'button', title: 'One the planner knows, or a name of your own', 'aria-label': 'Add a crop', dataset: { hook: 'cd-add', key: 'add' }, onclick: () => adder('') }, icon('M8 3v10M3 8h10'), alone ? h('span', 'Add a crop') : null)),
         h('div.cd-tools',
-          h('label.cd-find', icon('M7 2.75a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5ZM10.2 10.2l3 3'), h('input', { type: 'search', id: 'cdFind', placeholder: 'Find a crop or variety', 'aria-label': 'Find a crop or variety', autocomplete: 'off', value: ui.query, dataset: { key: 'find' }, oninput: e => { ui.query = e.target.value; schedule(); } })),
-          h('div.seg', { role: 'group', 'aria-label': 'Which crops to list' }, seg('', 'All'), seg('ask', 'Confirm', all.open.length), seg('check', 'Check', flagged)))),
+          h('label.cd-find', icon('M7 2.75a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5ZM10.2 10.2l3 3'), h('input', { type: 'search', id: 'cdFind', placeholder: 'Find a crop or variety', 'aria-label': 'Find a crop or variety', autocomplete: 'off', value: ui.query, dataset: { key: 'find' }, oninput: e => { ui.query = e.target.value; ui.pinned = null; schedule(); } })),
+          h('div.seg', { role: 'group', 'aria-label': 'Which crops to list' }, seg('', 'All'), seg('ask', 'Confirm', all.open.length), seg('check', 'Check', flagged)),
+          h('div.sd-filters', { role: 'group', 'aria-label': 'Which kinds' }, chip('', 'All', base.length), root.LRFForecast.GROUPS.map(([g, short]) => chip(g, short, counts.get(g) || 0))))),
       h(`button.cd-every${ui.cur === 'farm' ? '.on' : ''}`, { type: 'button', 'aria-current': ui.cur === 'farm' ? 'true' : null, dataset: { hook: 'cd-every', key: 'every' }, onclick: () => open('farm') }, four(40), h('span.cd-et', h('b', 'Every crop'), h('small', 'The farm’s defaults')),
         typed ? h('span.cd-ev', every.map(([what, value, own]) => h('span', h(`i${own ? '.mine' : ''}`, value), h('small', what)))) : null),
       h('div.cd-scroll', { role: 'table', 'aria-label': 'Crops' }, head(typed), rows(L, typed),
-        L.length ? null : h('p.cd-none', ui.query ? [`Nothing matches “${ui.query}”. `, h('button.btn.quiet.small', { type: 'button', onclick: () => adder(ui.query) }, 'Add it as a crop')] : ui.show === 'ask' ? 'Every price is confirmed.' : ui.show === 'check' ? 'Nothing to check.' : 'No crops yet. Add the first one.'),
+        L.length ? null : h('p.cd-none', emptyNote()),
         ui.show === 'check' && !ui.query ? [differs(), h('p.cd-none', quietLink)] : null),
       sheetShown() ? null : bar());
     host.classList.toggle('typed', typed);
@@ -955,11 +997,20 @@
     if (ui.cur !== id) { ui.every = false; ui.open.clear(); ui.said = null; }
     if (ui.from && ui.from.cropId !== id) ui.from = null;
     ui.cur = id;
+    ui.pinned = null;
     if (!WIDE.matches) ui.table = false;
     ui.focus = options.focus || null;
     if (options.from) ui.from = { cropId: id, ...options.from };
     if (App.state.view !== 'assume') App.setView('assume');
-    if (id !== 'farm' && !shown().some(m => m.id === id)) { ui.show = ''; ui.query = ''; }   // a crop opened from elsewhere stands in the list, whatever it was narrowed to
+    if (id !== 'farm' && !shown().some(m => m.id === id)) {
+      if (!baseList().some(m => m.id === id)) {
+        ui.show = '';
+        ui.query = '';
+      }
+      if (!shown().some(m => m.id === id)) {
+        ui.pinned = id;
+      }
+    }
     render();
     const at = document.querySelector('#cdList .cd-r.on, #cdList .cd-every.on');
     if (at) at.scrollIntoView({ block: 'nearest' });
@@ -968,6 +1019,7 @@
   }
   function close() {
     ui.cur = null;
+    ui.pinned = null;
     ui.from = null;
     ui.said = null;
     schedule();
@@ -987,6 +1039,7 @@
   function check() {
     ui.show = 'check';
     ui.query = '';
+    ui.pinned = null;
     if (PHONE.matches) ui.cur = null;
     if (App.state.view !== 'assume') App.setView('assume');
     render();
@@ -997,6 +1050,7 @@
     const first = crops().open[0];
     ui.show = 'ask';
     ui.query = '';
+    ui.pinned = null;
     if (first && !PHONE.matches) open(first.id);
     else { ui.cur = null; App.setView('assume'); render(); }
   }
