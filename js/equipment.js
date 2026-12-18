@@ -422,7 +422,8 @@
     if (!Number.isFinite(ms) || ms < Date.UTC(2000, 0, 1)) {
       throw Error('Enter ' + label + ' as a valid timestamp.');
     }
-    if (opts && opts.now != null && ms > opts.now + 60000) {
+    const nowMs = opts ? decimal(opts.now) : NaN;
+    if (Number.isFinite(nowMs) && ms > nowMs + 60000) {
       throw Error('Enter ' + label + ' up to the current time.');
     }
     return new Date(ms).toISOString();
@@ -1000,17 +1001,23 @@
     }
     return [...byObs.values()].sort((a, b) => a.obsMs - b.obsMs);
   }
+  function optionLimit(raw, fallback, allowZero = false) {
+    const value = decimal(raw);
+    if (!Number.isFinite(value)) {
+      return fallback;
+    }
+    if (allowZero ? value < 0 : value <= 0) {
+      return fallback;
+    }
+    return value;
+  }
   function probeHealth(input) {
     const opts = input || {};
     const nowMs = Number.isFinite(opts.now) ? opts.now : Date.now();
-    const rawCadence = Number(opts.cadenceSeconds);
-    const cadenceSeconds = Number.isFinite(rawCadence) && rawCadence > 0 ? rawCadence : HEALTH_DEFAULTS.cadenceSeconds;
-    const rawJitter = Number(opts.jitterSeconds);
-    const jitterSeconds = Number.isFinite(rawJitter) && rawJitter >= 0
-      ? rawJitter
-      : Math.min(900, Math.max(180, Math.round(cadenceSeconds / 3)));
-    const rawStale = Number(opts.staleAfterSeconds);
-    const staleAfterSeconds = Number.isFinite(rawStale) && rawStale > 0 ? rawStale : cadenceSeconds + jitterSeconds;
+    const cadenceSeconds = optionLimit(opts.cadenceSeconds, HEALTH_DEFAULTS.cadenceSeconds);
+    const defaultJitter = Math.min(900, Math.max(180, Math.round(cadenceSeconds / 3)));
+    const jitterSeconds = optionLimit(opts.jitterSeconds, defaultJitter, true);
+    const staleAfterSeconds = optionLimit(opts.staleAfterSeconds, cadenceSeconds + jitterSeconds);
     let srcObj = opts.source || null;
     if (!srcObj && Array.isArray(opts.readings)) {
       srcObj = opts.readings.find(r => Boolean(safeSourceKey(r))) || null;
@@ -1120,13 +1127,11 @@
     const runs = normalizeWaterings(opts);
     const hasWateringContext = opts.waterings !== undefined || opts.book !== undefined || opts.wateringRuledOut === true;
     const jumpThresholds = {
-      soilmoisture: Number.isFinite(Number(opts.moistureJump)) ? Number(opts.moistureJump) : HEALTH_DEFAULTS.moistureJump,
-      ec: Number.isFinite(Number(opts.ecJump)) ? Number(opts.ecJump) : HEALTH_DEFAULTS.ecJump,
-      temperature: Number.isFinite(Number(opts.tempJump)) ? Number(opts.tempJump) : HEALTH_DEFAULTS.tempJump
+      soilmoisture: optionLimit(opts.moistureJump, HEALTH_DEFAULTS.moistureJump),
+      ec: optionLimit(opts.ecJump, HEALTH_DEFAULTS.ecJump),
+      temperature: optionLimit(opts.tempJump, HEALTH_DEFAULTS.tempJump)
     };
-    const maxJumpWinSec = Number.isFinite(Number(opts.maxJumpWindowSeconds))
-      ? Number(opts.maxJumpWindowSeconds)
-      : HEALTH_DEFAULTS.maxJumpWindowSeconds;
+    const maxJumpWinSec = optionLimit(opts.maxJumpWindowSeconds, HEALTH_DEFAULTS.maxJumpWindowSeconds);
     const anomaly = {
       status: 'none',
       kind: null,
@@ -1212,18 +1217,10 @@
       if (spread === 0) {
         const startMs = moistureSeries[0].obsMs;
         const endMs = moistureSeries.at(-1).obsMs;
-        const minFlatSamples = Number.isFinite(Number(opts.minFlatlineSamples))
-          ? Number(opts.minFlatlineSamples)
-          : HEALTH_DEFAULTS.minFlatlineSamples;
-        const minFlatHours = Number.isFinite(Number(opts.minFlatlineHours))
-          ? Number(opts.minFlatlineHours)
-          : HEALTH_DEFAULTS.minFlatlineHours;
-        const ctxSamples = Number.isFinite(Number(opts.contextFlatlineSamples))
-          ? Number(opts.contextFlatlineSamples)
-          : HEALTH_DEFAULTS.contextFlatlineSamples;
-        const ctxHours = Number.isFinite(Number(opts.contextFlatlineHours))
-          ? Number(opts.contextFlatlineHours)
-          : HEALTH_DEFAULTS.contextFlatlineHours;
+        const minFlatSamples = optionLimit(opts.minFlatlineSamples, HEALTH_DEFAULTS.minFlatlineSamples);
+        const minFlatHours = optionLimit(opts.minFlatlineHours, HEALTH_DEFAULTS.minFlatlineHours);
+        const ctxSamples = optionLimit(opts.contextFlatlineSamples, HEALTH_DEFAULTS.contextFlatlineSamples);
+        const ctxHours = optionLimit(opts.contextFlatlineHours, HEALTH_DEFAULTS.contextFlatlineHours);
         const wateredDuring = runs.some(run =>
           !run.workConflict &&
           wateringMatchesProbe(run, latestPlacementRes, effectiveGardenId) &&
@@ -1392,7 +1389,7 @@
     if (!Number.isFinite(midMs)) {
       return null;
     }
-    const maxHours = opts.maxHours ?? 48;
+    const maxHours = optionLimit(opts.maxHours, 48, true);
     const maxMs = maxHours * 3600000;
     const voids = book.voids || {};
     const reportBeds = Array.isArray(report.bedIds) ? report.bedIds.filter(Boolean) : [];
@@ -1471,8 +1468,8 @@
         continue;
       }
       const ecArr = d.summary.ec;
-      const latestEc = Number(ecArr[2]);
-      const epochSec = Number(ecArr[3]);
+      const latestEc = decimal(ecArr[2]);
+      const epochSec = decimal(ecArr[3]);
       if (!Number.isFinite(latestEc) || !Number.isFinite(epochSec) || epochSec <= 0) {
         continue;
       }
@@ -1522,9 +1519,38 @@
     return list.map(r => ({ report: r, probe: pairLabWithProbe(book, r, opts) }));
   }
   const MIN_PROBE_MATCH_CHECKS = 3;
+  function resolveRowGatewayId(row) {
+    const hasId = row?.gatewayId != null && String(row.gatewayId).trim() !== '';
+    const hasName = row?.gateway != null && String(row.gateway).trim() !== '';
+    if (!hasId && !hasName) {
+      return { gatewayId: null, reason: 'missing-gateway' };
+    }
+    if (hasId) {
+      try {
+        return { gatewayId: normalizeGatewayId(row.gatewayId), reason: null };
+      } catch {
+        if (!hasName) {
+          return { gatewayId: null, reason: 'invalid-gateway' };
+        }
+      }
+    }
+    if (hasName) {
+      try {
+        return { gatewayId: gatewaySlug(row.gateway), reason: null };
+      } catch {
+        return { gatewayId: null, reason: 'invalid-gateway' };
+      }
+    }
+    return { gatewayId: null, reason: 'missing-gateway' };
+  }
+  function attachSkipped(list, skipped) {
+    Object.defineProperty(list, 'skipped', { value: skipped, enumerable: false });
+    return list;
+  }
   function probeSeriesForPlanting(book, planting, plan, opts = {}) {
+    const skipped = [];
     if (!book || !planting || !planting.bedId) {
-      return [];
+      return attachSkipped([], skipped);
     }
     const beds = Array.isArray(plan?.beds) ? plan.beds : [];
     const bed = beds.find(b => b.id === planting.bedId);
@@ -1546,6 +1572,18 @@
         return false;
       }
       return Boolean(gardenId) && rowGardenId === gardenId;
+    };
+    const recordSkip = entry => {
+      if (opts.fromDay && entry.day && entry.day < opts.fromDay) {
+        return;
+      }
+      if (opts.toDay && entry.day && entry.day > opts.toDay) {
+        return;
+      }
+      skipped.push(entry);
+      if (Array.isArray(opts.skipped)) {
+        opts.skipped.push(entry);
+      }
     };
     const tz = opts.timeZone || (plan && plan.settings && plan.settings.timeZone) || DEFAULT_TIME_ZONE;
     const direct = [];
@@ -1569,13 +1607,23 @@
       } catch {
         day = r.date || atText.slice(0, 10);
       }
-      const srcKey = `${gwToken(r.gatewayId || r.gateway)}|${chToken(r.channel)}|${day}`;
+      const gw = resolveRowGatewayId(r);
+      if (!gw.gatewayId) {
+        recordSkip({
+          source: 'soil',
+          readingId: r.id || null,
+          day,
+          reason: gw.reason
+        });
+        continue;
+      }
+      const srcKey = `${gw.gatewayId}|${chToken(r.channel)}|${day}`;
       directDays.add(srcKey);
       direct.push({
         source: 'soil',
         readingId: r.id,
         gateway: r.gateway,
-        gatewayId: r.gatewayId || gatewaySlug(r.gateway || ''),
+        gatewayId: gw.gatewayId,
         channel: chToken(r.channel) || r.channel,
         day,
         at: new Date(obsMs).toISOString(),
@@ -1592,13 +1640,9 @@
       if (!d || voids[d.id] || !d.summary || !Array.isArray(d.summary.ec) || !d.date) {
         continue;
       }
-      const srcKey = `${gwToken(d.gatewayId || d.gateway)}|${chToken(d.channel)}|${d.date}`;
-      if (directDays.has(srcKey)) {
-        continue;
-      }
       const ecArr = d.summary.ec;
-      const latestEc = Number(ecArr[2]);
-      const epochSec = Number(ecArr[3]);
+      const latestEc = decimal(ecArr[2]);
+      const epochSec = decimal(ecArr[3]);
       if (!Number.isFinite(latestEc)) {
         continue;
       }
@@ -1610,11 +1654,25 @@
       if (!acceptable(resolved, d.gardenId, d)) {
         continue;
       }
+      const gw = resolveRowGatewayId(d);
+      if (!gw.gatewayId) {
+        recordSkip({
+          source: 'soilDays',
+          readingId: d.id || null,
+          day: d.date,
+          reason: gw.reason
+        });
+        continue;
+      }
+      const srcKey = `${gw.gatewayId}|${chToken(d.channel)}|${d.date}`;
+      if (directDays.has(srcKey)) {
+        continue;
+      }
       daily.push({
         source: 'soilDays',
         readingId: d.id,
         gateway: d.gateway,
-        gatewayId: d.gatewayId || gatewaySlug(d.gateway || ''),
+        gatewayId: gw.gatewayId,
         channel: chToken(d.channel) || d.channel,
         day: d.date,
         at: new Date(obsMs).toISOString(),
@@ -1628,13 +1686,15 @@
     }
     const all = [...direct, ...daily];
     const filtered = all.filter(pt => (!opts.fromDay || pt.day >= opts.fromDay) && (!opts.toDay || pt.day <= opts.toDay));
-    return filtered.sort((a, b) => a.ms - b.ms || a.at.localeCompare(b.at));
+    const sorted = filtered.sort((a, b) => a.ms - b.ms || a.at.localeCompare(b.at));
+    return attachSkipped(sorted, skipped);
   }
   function matchProbeToChecks(book, planting, checks, plan, opts = {}) {
     const series = Array.isArray(opts.series) ? opts.series : probeSeriesForPlanting(book, planting, plan, opts);
+    const skipped = Array.isArray(series.skipped) ? series.skipped : [];
     const list = Array.isArray(checks) ? checks : (Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : []);
     const voids = book?.voids || {};
-    const maxHours = opts.maxHours ?? 48;
+    const maxHours = optionLimit(opts.maxHours, 48, true);
     const maxMs = maxHours * 3600000;
     const seenIds = new Set();
     const matched = [];
@@ -1707,7 +1767,8 @@
       calibrated,
       faint,
       meanDelta,
-      verdict: null
+      verdict: null,
+      skipped
     };
   }
   const api = {
