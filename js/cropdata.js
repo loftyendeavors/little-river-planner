@@ -201,7 +201,7 @@
       if (!r.established) at.spans.push(E.dayDiff(r.first, r.field));
       if (picked) { at.firsts.push(r.first); at.lasts.push(r.last); }
     }
-    const model = F.build(seen);
+    const model = F.kept ? F.kept(seen) : F.build(seen);
     let worth = 0;
     for (const line of model.rows) {
       const x = row(line.cropId);
@@ -369,10 +369,64 @@
     }
     return +n.toFixed(12);
   }
+  const forecastOf = eng => (F.kept ? F.kept(eng) : F.build(eng));
   /** The engine of one crop's plantings alone, under another list: all that is needed to say what the crop gives. */
   function aloneWith(eng, cropId, assumptions) {
     const plantings = (eng.plan.plantings || []).filter(p => p.cropId === cropId);
     return E.create({ ...eng.plan, assumptions, plantings }, eng.lib);
+  }
+  /** Lightweight engine with no plantings, for reading crop/variety yield rules under another assumptions list. */
+  function rulesWith(eng, assumptions) {
+    return E.create({ ...eng.plan, assumptions, plantings: [] }, eng.lib);
+  }
+  /** Normalize a sell record so absent pattern reads the same as the default `'spread'`. */
+  function normSell(rec) {
+    if (!rec || typeof rec !== 'object') return { pattern: 'spread' };
+    const out = {};
+    for (const k of Object.keys(rec).sort()) {
+      if (rec[k] !== undefined) out[k] = rec[k];
+    }
+    if (!out.pattern) out.pattern = 'spread';
+    return out;
+  }
+  /** The assumptions slice that affects one crop's plantings, for checking if `was` matches `eng.plan.assumptions`. */
+  function cropAssumptionsKey(eng, cropId, list) {
+    const a = list || {};
+    const vars = {};
+    for (const [vid, rec] of Object.entries(a.varieties || {})) {
+      if ((eng.variety(vid) || {}).cropId === cropId && rec && Object.keys(rec).length) vars[vid] = rec;
+    }
+    const sellV = {};
+    for (const [vid, rec] of Object.entries(a.sellV || {})) {
+      if ((eng.variety(vid) || {}).cropId === cropId && rec && Object.keys(rec).length) sellV[vid] = rec;
+    }
+    const cropRec = (a.crops || {})[cropId];
+    return JSON.stringify([
+      cropRec && Object.keys(cropRec).length ? cropRec : null,
+      normSell((a.sell || {})[cropId]),
+      (a.starts || {})[cropId] || null,
+      (a.nursery || {})[cropId] || null,
+      vars,
+      sellV
+    ]);
+  }
+  /** Strip `pattern` and crop-level `yield` so we can verify two lists share identical dates/keep/share/timing. */
+  function cropTimingKey(eng, cropId, list) {
+    const a = list || {};
+    const cropRec = {};
+    for (const [env, cell] of Object.entries((a.crops || {})[cropId] || {})) {
+      if (!cell || typeof cell !== 'object') continue;
+      const keep = { ...cell };
+      delete keep.yield;
+      if (Object.keys(keep).length) cropRec[env] = keep;
+    }
+    const sell = { ...normSell((a.sell || {})[cropId]) };
+    delete sell.pattern;
+    const vars = {};
+    for (const [vid, rec] of Object.entries(a.varieties || {})) {
+      if ((eng.variety(vid) || {}).cropId === cropId && rec && Object.keys(rec).length) vars[vid] = rec;
+    }
+    return JSON.stringify([cropRec, sell, (a.starts || {})[cropId] || null, (a.nursery || {})[cropId] || null, vars]);
   }
   /**
    * What each yield on the list brings in the season: a map of "crops|id|place" or "varieties|id|place" to { env, amount, each }.
@@ -382,7 +436,7 @@
   function broughtBy(eng, cropId) {
     const out = new Map();
     const apart = new Set(eng.thingsOf(cropId).filter(t => t.from !== 'harvest').map(t => t.id));
-    for (const row of F.build(eng).rows) {
+    for (const row of forecastOf(eng).rows) {
       if (row.cropId !== cropId || apart.has(row.thing)) continue;
       for (const q of row.plantings) {
         const y = eng.yieldOf(q.p, q.r);
@@ -399,6 +453,37 @@
     return out;
   }
   /**
+   * Fast path for `broughtBy(target, cropId)` when `before` and `target` differ only in weekly vs spread pattern
+   * and/or crop-level yields (no date or `once` pattern change, no secondary products): each planting's in-year
+   * amount scales linearly with `target.yieldOf(p, r).units / q.units`. Returns null to fall back if any edge case applies.
+   */
+  function broughtByScaled(before, targetRules, cropId, sameTiming) {
+    if (!sameTiming || before.thingsOf(cropId).length || targetRules.thingsOf(cropId).length) return null;
+    const h0 = before.harvestFor(cropId);
+    const h1 = targetRules.harvestFor(cropId);
+    if (!h0 || !h1 || h0.pattern.value === 'once' || h1.pattern.value === 'once') return null;
+    const out = new Map();
+    for (const row of forecastOf(before).rows) {
+      if (row.cropId !== cropId) continue;
+      if (row.unset > 0) return null;
+      for (const q of row.plantings) {
+        if (q.pattern === 'once' || !(q.units > 0)) return null;
+        const y = targetRules.yieldOf(q.p, q.r);
+        if (!y || !y.set || !(y.units > 0) || y.pattern === 'once') return null;
+        const env = targetRules.envOf(q.r.b);
+        const figure = y.pattern === 'weekly' ? y.perWeek : y.per;
+        if (y.own || !env || !(figure > 0)) continue;
+        const inYear = q.inYear * (y.units / q.units);
+        const key = y.by === 'variety' ? `varieties|${q.p.varietyId}|${env}` : `crops|${cropId}|${env}`;
+        const sum = out.get(key) || { env, amount: 0, each: 0 };
+        sum.amount += inYear;
+        sum.each += inYear / figure;
+        out.set(key, sum);
+      }
+    }
+    return out;
+  }
+  /**
    * A crop's yields, turned between a total and a week's picking so that each place gives in the season what it gave (#587).
    * `was` and `now`: the list before and after, the same but for how the crop is picked. A crop picked to the season's end is
    * picked for longer than its stated harvest days, and not for as long in one place as in another, so each place is turned by
@@ -406,15 +491,26 @@
    * of null goes back to the default, where that gives the same. With nothing planted, the stated harvest days are all there is.
    */
   function turnYields(eng, cropId, was, now) {
-    const before = aloneWith(eng, cropId, was);
-    const after = aloneWith(eng, cropId, now);
+    const useEng = cropAssumptionsKey(eng, cropId, was) === cropAssumptionsKey(eng, cropId, eng.plan.assumptions);
+    const before = useEng ? eng : aloneWith(eng, cropId, was);
+    const afterRules = rulesWith(eng, now);
+    const sameTiming = cropTimingKey(eng, cropId, was) === cropTimingKey(eng, cropId, now);
     const cellsOf = (list, kind, id) => Object.entries(((list[kind] || {})[id]) || {});
-    const bare = { ...now, crops: { ...now.crops, [cropId]: Object.fromEntries(cellsOf(now, 'crops', cropId).map(([env, cell]) => [env, { ...cell, yield: null }])) } };
+    const cropCells = cellsOf(now, 'crops', cropId);
+    const hasOwnCropYield = cropCells.some(([, cell]) => cell && cell.yield != null);
     const gave = broughtBy(before, cropId);
-    const gives = broughtBy(after, cropId);
-    const byDefault = broughtBy(aloneWith(eng, cropId, bare), cropId);
+    const givesScaled = broughtByScaled(before, afterRules, cropId, sameTiming);
+    const gives = givesScaled || broughtBy(aloneWith(eng, cropId, now), cropId);
+    let byDefault;
+    if (!hasOwnCropYield) {
+      byDefault = gives;
+    } else {
+      const bare = { ...now, crops: { ...now.crops, [cropId]: Object.fromEntries(cropCells.map(([env, cell]) => [env, { ...cell, yield: null }])) } };
+      const bareScaled = givesScaled ? broughtByScaled(before, rulesWith(eng, bare), cropId, sameTiming) : null;
+      byDefault = bareScaled || broughtBy(aloneWith(eng, cropId, bare), cropId);
+    }
     const stated = before.harvestFor(cropId).nominal;
-    const weekly = after.harvestFor(cropId).weekly;
+    const weekly = afterRules.harvestFor(cropId).weekly;
     const out = [];
     const done = new Set();
     for (const [key, sum] of gave) {

@@ -181,7 +181,7 @@
     const rows = (planted.length ? planted : places.slice(0, 1)).map(p => ({ was: say(p.cell, m.hc.weekly), now: say(next.cells[p.env], next.weekly), where: places.length > 1 ? ` ${IN[p.env]}` : '' })).filter(r => r.was !== r.now);
     if (!rows.length) return '';
     const F = root.LRFForecast;
-    const sold = eng => F.build(eng).rows.filter(r => r.cropId === m.id && r.total > 0);
+    const sold = eng => (F.kept ? F.kept(eng) : F.build(eng)).rows.filter(r => r.cropId === m.id && r.total > 0);
     const before = sold(App.state.engine);
     const then = sold(after);
     const same = before.length && then.length === before.length && then.every((r, i) => r.key === before[i].key && Math.abs(r.total / before[i].total - 1) < 1e-6);
@@ -371,8 +371,13 @@
       h('div.cd-opts', n.figures ? h('button.cd-op', { type: 'button', id: 'cdTidy', title: 'What can follow with no date, yield or dollar changing. Shown first.', onclick: () => act(() => Check.tidy()) }, 'Let them follow where nothing changes…') : null,
         h('button.cd-op', { type: 'button', id: 'cdDiffer', onclick: () => Check.open() }, 'See what differs…')));
   }
-  function drawList() {
-    const host = $('cdList'), old = host.querySelector('.cd-scroll'), at = old ? old.scrollTop : 0, all = crops(), L = shown(), typed = tableShown(), alone = typed || !ui.cur;
+  function drawList(at = null) {
+    const host = $('cdList');
+    if (at == null) {
+      const old = host.querySelector('.cd-scroll');
+      at = old ? old.scrollTop : 0;
+    }
+    const all = crops(), L = shown(), typed = tableShown(), alone = typed || !ui.cur;
     const flagged = all.list.filter(m => loud(m).length).length, unsure = all.open.reduce((n, m) => n + m.worth, 0), cur = ui.cur && ui.cur !== 'farm' ? all.get(ui.cur) : null;
     const seg = (value, text, n) => h('button', { type: 'button', 'aria-pressed': String(ui.show === value && !ui.query), dataset: { key: `show|${value}`, show: value || 'all' }, onclick: () => { ui.show = value; ui.query = ''; schedule(); } }, text, n == null ? null : h('small', num(n)));
     const farm = App.state.plan.settings, every = [['Germination', `${farmFig().germ}%`, farm.germ > 0], ['Spare plants', `${farmFig().spare}%`, farmFig().spareSet], ['Hardening off', `${all.eng.hardenDays()} days`, false], ['Turnover', `${farmFig().turnover} days`, farm.turnover != null]];
@@ -396,7 +401,7 @@
         ui.show === 'check' && !ui.query ? [differs(), h('p.cd-none', quietLink)] : null),
       sheetShown() ? null : bar());
     host.classList.toggle('typed', typed);
-    host.querySelector('.cd-scroll').scrollTop = at;
+    return { scroller: host.querySelector('.cd-scroll'), at };
   }
   let quietLink = null;   // the way to Loose ends while nothing is counted (js/panels.js writes it): lent to the list under Check
   const sheetShown = () => !!ui.cur && !(ui.table && !WIDE.matches);
@@ -566,13 +571,31 @@
   }
 
   // ── harvest and sale ──
+  const otherWayCache = new WeakMap();
   /** Each place's yield said the other way, a total for a week's picking or a week's for a total: what the switch would make of it. */
   function otherWay(m) {
+    const eng = App.state.engine;
     const places = m.places.filter(p => p.cell && p.cell.value != null && !p.sellable);
-    const ops = places.length ? App.sellOps(m.id, patternOf(m.hc.weekly ? 'spread' : 'weekly')) : null;
-    if (!ops) return [];
-    const { cells } = App.engineAfter(ops).harvestFor(m.id);
-    return places.map(p => ({ p, n: cells[p.env].value }));
+    if (!places.length) return [];
+    let byCrop = otherWayCache.get(eng);
+    if (!byCrop) {
+      byCrop = new Map();
+      otherWayCache.set(eng, byCrop);
+    }
+    const key = `${m.id}|${places.map(p => p.env).join(',')}`;
+    if (byCrop.has(key)) return byCrop.get(key);
+    const ops = App.sellOps(m.id, patternOf(m.hc.weekly ? 'spread' : 'weekly'));
+    if (!ops) {
+      byCrop.set(key, []);
+      return [];
+    }
+    const after = ops.length === 1 && ops[0].kind === 'assume'
+      ? E.create({ ...App.state.plan, assumptions: ops[0].after, plantings: [] }, eng.lib)
+      : App.engineAfter(ops);
+    const { cells } = after.harvestFor(m.id);
+    const res = places.map(p => ({ p, n: cells[p.env].value }));
+    byCrop.set(key, res);
+    return res;
   }
   function harvest(m) {
     if (m.hc.micro || m.cover) return null;
@@ -827,22 +850,28 @@
       m.issues.some(i => !i.t) ? h('div.cd-issues', m.issues.filter(i => !i.t).map(i => issue(m, i))) : null,
       h(`div.cd-cols${m.hc.micro ? '.two' : ''}`, nursery(m), bed(m), harvest(m), seasonGroup(m), varieties(m))), bar()];
   }
-  function drawSheet() {
-    const host = $('cdSheet'), old = host.querySelector('.cd-in'), same = ui.drawn === ui.cur, at = same && old ? old.scrollTop : 0;
+  function drawSheet(at = null) {
+    const host = $('cdSheet');
+    const same = ui.drawn === ui.cur;
+    if (at == null) {
+      const old = host.querySelector('.cd-in');
+      at = same && old ? old.scrollTop : 0;
+    } else if (!same) {
+      at = 0;
+    }
     host.hidden = !sheetShown();
     clear(host);
-    if (host.hidden) { ui.drawn = null; return; }
+    if (host.hidden) { ui.drawn = null; return null; }
     const m = ui.cur === 'farm' ? null : crops().get(ui.cur);
     if (m) paint(host, App.state.engine.cropColor(m.c));
     UI.add(host, ui.cur === 'farm' ? farmSheet() : cropSheet(m));
     const inner = host.querySelector('.cd-in'), stages = [...host.querySelectorAll('.cd-sg')], now = stages.map(el => +el.style.flexGrow);
-    inner.scrollTop = at;
     inner.addEventListener('scroll', more, { passive: true });
     if (!STILL.matches && same && ui.bar && ui.bar.length === now.length) stages.forEach((el, i) => { if (ui.bar[i] !== now[i]) el.animate([{ flexGrow: ui.bar[i] }, { flexGrow: now[i] }], { duration: 240, easing: EASE }); });
     else if (!STILL.matches && !same) for (const el of host.children) el.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: EASE });
     ui.bar = now;
     ui.drawn = ui.cur;
-    more();
+    return { inner, at };
   }
   /** The foot of the sheet fades while there is more under it. */
   function more() {
@@ -860,11 +889,20 @@
     if (!ui.cur && !PHONE.matches) { const first = shown().find(m => !m.cover); ui.cur = first ? first.id : 'farm'; }
     const was = document.activeElement, key = ui.focus || (host.contains(was) && was.dataset ? was.dataset.key : null), inSheet = !!was && !!was.closest && !!was.closest('#cdSheet'), caret = was && was.id === 'cdFind' ? was.selectionStart : null, picked = !!ui.focus;
     const wasOpen = !!menu && menu.el === was;
+    const oldList = $('cdList').querySelector('.cd-scroll');
+    const listScroll = oldList ? oldList.scrollTop : 0;
+    const oldSheet = $('cdSheet').querySelector('.cd-in');
+    const sheetScroll = oldSheet ? oldSheet.scrollTop : 0;
     hideMenu();
     chosenBox = null;
     host.classList.toggle('open', sheetShown());
-    drawList();
-    drawSheet();
+    const listState = drawList(listScroll);
+    const sheetState = drawSheet(sheetScroll);
+    if (listState && listState.scroller && listState.at) listState.scroller.scrollTop = listState.at;
+    if (sheetState && sheetState.inner) {
+      if (sheetState.at) sheetState.inner.scrollTop = sheetState.at;
+      more();
+    }
     ui.focus = null;
     if (!key) return;
     const all = [...host.querySelectorAll('[data-key]')].filter(el => el.dataset.key === key), el = all.find(x => !!x.closest('#cdSheet') === inSheet) || all[0];

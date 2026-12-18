@@ -447,7 +447,8 @@
       const was = state.engine;
       if (!commit(label(done.length), ops, { unchecked: true })) return null;
       const total = key => Math.round(done.reduce((n, r) => n + (Array.isArray(r[key]) ? r[key].reduce((m, u) => m + u.quantity, 0) : Number(r[key]) || 0), 0) * 1e6) / 1e6;
-      return { done, failed, overlaps: mods.assume.impact(was, state.engine).overlaps, used: total('used'), untracked: total('untracked'), returned: total('returned'), lost: total('lost'),
+      const overlaps = mods.assume.overlapsBetween ? mods.assume.overlapsBetween(was, state.engine) : mods.assume.impact(was, state.engine).overlaps;
+      return { done, failed, overlaps, used: total('used'), untracked: total('untracked'), returned: total('returned'), lost: total('lost'),
         moved: done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held: done.filter(r => r.held).length, restored: done.filter(r => r.restored).length };
     }
     /** Record several sowings on one date: items [{ id, quantity? }]. Quantities left out are the plan's own. */
@@ -526,7 +527,8 @@
       const was = state.engine;
       shared.quietRefusal = null;
       if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && shared.quietRefusal ? { refused: shared.quietRefusal, failed, moved: [] } : null;
-      return { moved, failed, overlaps: mods.assume.impact(was, state.engine).overlaps };
+      const overlaps = mods.assume.overlapsBetween ? mods.assume.overlapsBetween(was, state.engine) : mods.assume.impact(was, state.engine).overlaps;
+      return { moved, failed, overlaps };
     }
     /** Skip jobs, or with no day put them back on the list, as one step: items [{ id, kind }]. The plan itself does not change. */
     function skipWork(items, on) {

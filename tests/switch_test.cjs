@@ -192,6 +192,74 @@ check('and turned back they read as he typed them', !his.left.length, his.left);
   check('another product of the crop gives in all what it gave', was && week < 4 && Math.abs(Object.entries(season(f.state.engine)).filter(([k]) => k.includes('|t-1|')).reduce((n, [, v]) => n + v, 0) / Object.entries(was).filter(([k]) => k.includes('|t-1|')).reduce((n, [, v]) => n + v, 0) - 1) < 1e-6, [was, week]);
   await f.app.setThing(id, 't-1', { pattern: 'spread' }, 'turned back');
   check('and back to the yield typed', f.state.engine.thingsOf(id)[0].yield === 4, f.state.engine.thingsOf(id)[0]);
+
+  // #647 speed regression checks: turnYields, impact and overlapsBetween stay fast and exact
+  {
+    const f = farm(clone(bare));
+    const eng = f.state.engine;
+    const countOf = cid => core.plantings.filter(p => p.cropId === cid).length;
+    const busy = planted.slice().sort((a, b) => countOf(b) - countOf(a))[0];
+    const warm = F.kept(eng);
+    const origBuild = F.build;
+    let directBuilds = 0;
+    F.build = (...args) => { directBuilds++; return origBuild(...args); };
+    const t0 = Date.now();
+    const ops = f.app.sellOps(busy, { pattern: 'weekly' });
+    const dt = Date.now() - t0;
+    F.build = origBuild;
+    check('turnYields for the busiest crop uses cached forecast without uncached F.build calls', Boolean(warm && ops) && directBuilds === 0, { busy, directBuilds, dt });
+    check('turnYields for the busiest crop stays fast (under 150 ms)', dt < 150, { busy, dt });
+  }
+  {
+    const f = farm(clone(bare));
+    const before = f.state.engine;
+    const countOf = cid => core.plantings.filter(p => p.cropId === cid).length;
+    const busy = planted.slice().sort((a, b) => countOf(b) - countOf(a))[0];
+    F.kept(before);
+    const priceOps = f.app.sellOps(busy, { price: 3.75 });
+    const afterPrice = E.create({ ...f.state.plan, assumptions: priceOps[0].after }, Lib);
+    let conflictCalls = 0;
+    const wrapConflicts = eng => {
+      const orig = eng.conflicts;
+      eng.conflicts = (...args) => { conflictCalls++; return orig(...args); };
+    };
+    wrapConflicts(before);
+    wrapConflicts(afterPrice);
+    const hit = f.app.impact(before, afterPrice);
+    check('impact on a price-only change skips bed conflict scans and caches forecast on after', conflictCalls === 0 && hit.overlaps === 0 && hit.settled === 0 && F.isKept(afterPrice), { conflictCalls, overlaps: hit.overlaps, settled: hit.settled, kept: F.isKept(afterPrice) });
+
+    // overlapsBetween and impact match brute-force conflict pairs when dates move and create overlaps
+    const brutePairs = eng => {
+      const set = new Set();
+      for (const p of eng.plan.plantings) {
+        const r = eng.calc(p);
+        if (!r) continue;
+        for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|'));
+      }
+      return set;
+    };
+    const engBefore = E.create(bare, Lib);
+    const shifted = clone(bare);
+    // Find a bed with two non-overlapping plantings and move the second onto the first's date to create a real overlap
+    const byBed = new Map();
+    for (const p of shifted.plantings) {
+      if (!p.bedId || p.liveTray || p.bedLayout) continue;
+      if (!byBed.has(p.bedId)) byBed.set(p.bedId, []);
+      byBed.get(p.bedId).push(p);
+    }
+    const pairBed = [...byBed.values()].find(list => list.length >= 2 && list[0].date !== list[1].date && !engBefore.conflicts(list[1], engBefore.calc(list[1])).some(o => !o.rest && o.p.id === list[0].id));
+    if (pairBed) pairBed[1].date = pairBed[0].date;
+    const engShifted = E.create(shifted, Lib);
+    const wasP = brutePairs(engBefore);
+    const nowP = brutePairs(engShifted);
+    const expOver = [...nowP].filter(k => !wasP.has(k)).length;
+    const expSettled = [...wasP].filter(k => !nowP.has(k)).length;
+    const gotImpact = f.app.impact(engBefore, engShifted);
+    const gotOver = f.app.overlapsBetween(engBefore, engShifted);
+    const gotBack = f.app.impact(engShifted, engBefore);
+    check('bed-scoped impact and overlapsBetween match full conflict scan when plantings shift', expOver > 0 && gotImpact.overlaps === expOver && gotImpact.settled === expSettled && gotOver === expOver && gotBack.settled === expOver && gotBack.overlaps === expSettled, { expOver, expSettled, gotImpact: [gotImpact.overlaps, gotImpact.settled], gotOver, gotBack: [gotBack.overlaps, gotBack.settled] });
+  }
+
   console.log(results.join('\n'));
   console.log(JSON.stringify({ passed: results.length - failed.length, of: results.length, failed }));
 })();
