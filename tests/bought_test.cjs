@@ -42,7 +42,7 @@ const plugs = own.find(p => { const v = eng.variety(p.varietyId); return v && v.
 const twoWay = own.find(p => p.varietyId && plan.plantings.some(q => q !== p && q.varietyId === p.varietyId && live(q) && eng.startedFrom(q) === 'seed' && sown(eng, q)));
 const byCrop = plan.plantings.find(p => !p.startedFrom && live(p) && said(eng.crop(p.cropId)) === 'plant' && eng.crop(p.cropId).method === 'TP' && eng.effective(p).gh > 0);   // raised in a nursery if it were sown
 const seedTP = plan.plantings.find(p => !p.startedFrom && live(p) && said(eng.crop(p.cropId)) === 'seed' && sown(eng, p) && !eng.calc(p).tw && !p.growingDefaults);
-const bulb = plan.plantings.find(p => live(p) && eng.calc(p).bulbs > 0);
+const bulb = plan.plantings.find(p => live(p) && eng.calc(p).bulbs > 0 && eng.startedFrom(p) === 'bulb');
 const tray = plan.plantings.find(p => p.liveTray && eng.calc(p) && eng.calc(p).rack);
 check('the plan has a planting bought in as plugs whose variety names its lot and grower, one whose variety is sown for another planting, a crop bought in as plants, a transplant sown from seed, a bulb crop and a live tray, for the check to work on',
   plugs && twoWay && byCrop && seedTP && bulb && tray, { plugs: !!plugs, twoWay: !!twoWay, byCrop: !!byCrop, seedTP: !!seedTP, bulb: !!bulb, tray: !!tray });
@@ -536,5 +536,108 @@ tryCase('the plantings left out of the comparisons with the build before are exa
   const ids = new Set(Held.bought(eng, plan)), want = plan.plantings.filter(p => { const r = eng.calc(p); return r && r.boughtIn; }).map(p => p.id);
   const held = Held.held(E, Lib, plan, { startedFrom: undefined }), kept = Held.held(E, Lib, plan, eng);
   return [ids.size === want.length && want.every(id => ids.has(id)) && held.plantings.length === plan.plantings.length - ids.size && kept === plan, [ids.size, want.length]];
+});
+
+// ── 6. #662: potatoes (pieces), garlic (cloves), and tulips (bulbs) count without seed germination markup ──
+const Sowing = req('sowing.js');
+tryCase('potato (piece) counts exact pieces in bulbs with zero seeds, planted startFixed, and identical planned dates', () => {
+  const potatoes = plan.plantings.filter(p => p.cropId === 'potato' && live(p));
+  const ok = potatoes.length > 0 && potatoes.every(p => {
+    const r = eng.calc(p);
+    const sw = SL.sowing(eng, p);
+    return r && r.bulbs === Math.ceil(r.plants) && r.seeds === 0 && r.seedG === 0 && r.cells === 0 && r.trays === 0 && r.sow === null && !r.sowing && !r.boughtIn && sw && sw.unit === 'pieces' && sw.amount === r.bulbs;
+  });
+  const fixedOk = eng.startFixed(eng.crop('potato')) === 'planted';
+  const lowGerm = E.create({ ...plan, settings: { ...plan.settings, germ: 50 } }, Lib);
+  const germOk = potatoes.every(p => lowGerm.calc(lowGerm.planting(p.id)).bulbs === eng.calc(p).bulbs && lowGerm.calc(lowGerm.planting(p.id)).seeds === 0);
+  let datesOk = true;
+  if (process.argv[4]) {
+    const E0 = require(path.join(process.argv[4], 'engine.js'));
+    const o0 = E0.create(plan, Lib);
+    datesOk = potatoes.every(p => {
+      const a = eng.calc(p);
+      const b = o0.calc(p);
+      return D(a.field) === D(b.field) && D(a.first) === D(b.first) && D(a.last) === D(b.last) && D(a.sow) === D(b.sow);
+    });
+  }
+  return [ok && fixedOk && germOk && datesOk, { ok, fixedOk, germOk, datesOk }];
+});
+
+tryCase('garlic (60 cloves) and tulip (210 bulbs, plantingMaterial only) count exact units with zero germination markup', () => {
+  const soil = plan.beds.find(b => eng.isSoilBed(b) && b.active !== false && eng.gardenOf(b).active !== false);
+  const garlicCrop = eng.crop('garlic');
+  const libTulip = Lib.crops.find(c => c.id === 'tulip');
+  const testBed = { ...soil, id: 'mat-test-bed', bed: 'MatTest', w: 2.5, l: 100 };
+  const tulipCrop = { ...libTulip, id: 'tulip_mat_only', material: undefined, plantingMaterial: 'bulb' };
+  const gp = { id: 'mat-garlic-60', bedId: testBed.id, cropId: 'garlic', date: `${year}-04-15`, ft: (20 * garlicCrop.inRow) / 12 };
+  const tp = { id: 'mat-tulip-210', bedId: testBed.id, cropId: tulipCrop.id, date: `${year}-04-15`, ft: (30 * tulipCrop.inRow) / 12 };
+  const modPlan = {
+    ...plan,
+    settings: { ...plan.settings, germ: 50 },
+    beds: [...plan.beds, testBed],
+    crops: [...(plan.crops || []).filter(c => c.id !== tulipCrop.id), tulipCrop],
+    plantings: [...plan.plantings, gp, tp],
+  };
+  const e = E.create(modPlan, Lib);
+  const rg = e.calc(e.planting(gp.id));
+  const rt = e.calc(e.planting(tp.id));
+  const sg = SL.sowing(e, e.planting(gp.id));
+  const st = SL.sowing(e, e.planting(tp.id));
+  const ok = rg && rt
+    && rg.plants === 60 && rg.bulbs === 60 && rg.seeds === 0 && rg.seedG === 0 && rg.cells === 0 && rg.trays === 0 && !rg.sowing
+    && rt.plants === 210 && rt.bulbs === 210 && rt.seeds === 0 && rt.seedG === 0 && rt.cells === 0 && rt.trays === 0 && !rt.sowing
+    && e.startFixed(e.crop('garlic')) === 'planted' && e.startFixed(tulipCrop) === 'planted'
+    && sg && sg.unit === 'cloves' && sg.amount === 60
+    && st && st.unit === 'bulbs' && st.amount === 210;
+  return [ok, { rg: rg && [rg.plants, rg.bulbs, rg.seeds], rt: rt && [rt.plants, rt.bulbs, rt.seeds], sg: sg && [sg.unit, sg.amount], st: st && [st.unit, st.amount] }];
+});
+
+tryCase('a TP crop with bulb, clove or piece plantingMaterial gets no nursery sowingPlan and established pieces count 0', () => {
+  const soil = plan.beds.find(b => eng.isSoilBed(b) && b.active !== false && eng.gardenOf(b).active !== false);
+  const baseCrop = eng.crop('potato');
+  const tpPiece = { ...baseCrop, id: 'tp-piece-test', name: 'TP Piece', method: 'TP', gh: 4, material: undefined, plantingMaterial: 'piece' };
+  const p = { id: 'mat-tp-piece', bedId: soil.id, cropId: tpPiece.id, date: `${year}-05-01`, ft: 10 };
+  const pe = { id: 'mat-est-potato', bedId: soil.id, cropId: 'potato', date: `${year}-05-01`, ft: 10, established: true };
+  const e = E.create({ ...plan, crops: [...(plan.crops || []), tpPiece], plantings: [...plan.plantings, p, pe] }, Lib);
+  const r = e.calc(e.planting(p.id));
+  const re = e.calc(e.planting(pe.id));
+  const sp = Sowing.sowingPlan({ crop: tpPiece, planting: p, plants: r.plants, settings: plan.settings, nursery: plan.nursery });
+  const ok = sp === null && r.bulbs === Math.ceil(r.plants) && r.seeds === 0 && r.cells === 0 && r.trays === 0 && r.sow === null && !r.sowing && e.startFixed(tpPiece) === 'planted'
+    && re.bulbs === 0 && re.seeds === 0;
+  return [ok, { sp, bulbs: r.bulbs, seeds: r.seeds, re: [re.bulbs, re.seeds] }];
+});
+
+tryCase('legacy material bulb counts bulbs when plantingMaterial is absent, and counts seeds when plantingMaterial is set to seed', () => {
+  const soil = plan.beds.find(b => eng.isSoilBed(b) && b.active !== false && eng.gardenOf(b).active !== false);
+  const libTulip = Lib.crops.find(c => c.id === 'tulip');
+  const legacyBulb = { ...libTulip, id: 'legacy-bulb-only', material: 'bulb', plantingMaterial: undefined };
+  const overriddenSeed = { ...libTulip, id: 'legacy-bulb-to-seed', material: 'bulb', plantingMaterial: 'seed' };
+  const pBulb = { id: 'mat-leg-bulb', bedId: soil.id, cropId: legacyBulb.id, date: `${year}-05-01`, ft: 10 };
+  const pSeed = { id: 'mat-leg-seed', bedId: soil.id, cropId: overriddenSeed.id, date: `${year}-05-01`, ft: 10 };
+  const e = E.create({ ...plan, settings: { ...plan.settings, germ: 50 }, crops: [...(plan.crops || []), legacyBulb, overriddenSeed], plantings: [...plan.plantings, pBulb, pSeed] }, Lib);
+  const rb = e.calc(e.planting(pBulb.id));
+  const rs = e.calc(e.planting(pSeed.id));
+  const ok = rb && rs
+    && rb.bulbs === Math.ceil(rb.plants) && rb.seeds === 0 && e.startFixed(legacyBulb) === 'planted'
+    && rs.bulbs === 0 && rs.seeds === Math.ceil(rs.plants / 0.5) && e.startFixed(overriddenSeed) === 'sown';
+  return [ok, { rb: rb && [rb.plants, rb.bulbs, rb.seeds], rs: rs && [rs.plants, rs.bulbs, rs.seeds] }];
+});
+
+tryCase('material_held.cjs normalizes only pre-#662 non-seed calc bugs and leaves seed crops and current builds untouched', () => {
+  const MatHeld = require('./material_held.cjs');
+  const potato = plan.plantings.find(p => p.cropId === 'potato' && live(p));
+  const seedP = plan.plantings.find(p => live(p) && eng.calc(p).seeds > 0);
+  const fakeOld = { startFixed: c => (c.plantingMaterial === 'bulb' ? 'planted' : 'sown') };
+  const rPot = eng.calc(potato);
+  const rSeed = eng.calc(seedP);
+  const oldPotRaw = { ...rPot, bulbs: 0, seeds: 128 };
+  const normPot = MatHeld.normalizeOld(fakeOld, potato, oldPotRaw);
+  const normSeed = MatHeld.normalizeOld(fakeOld, seedP, rSeed);
+  const normCurrent = MatHeld.normalizeOld(eng, potato, oldPotRaw);
+  const ok = !MatHeld.knows(fakeOld) && MatHeld.knows(eng)
+    && normPot.bulbs === Math.ceil(rPot.plants) && normPot.seeds === 0
+    && normSeed === rSeed
+    && normCurrent === oldPotRaw;
+  return [ok, { normPot: [normPot.bulbs, normPot.seeds], normSeedSame: normSeed === rSeed, normCurrentSame: normCurrent === oldPotRaw }];
 });
 finished = true;

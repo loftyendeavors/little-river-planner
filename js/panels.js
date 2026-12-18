@@ -1027,6 +1027,8 @@
     const useField = h('div.field', { id: 'fUseField' }, h('div.field-head', h('span', { dataset: { hook: 'use-label' } }, 'Grown for'), UI.help(null, null, USE_WORDS, { label: 'What Grown for means', hook: 'use-help', card: { hook: 'use-help-card' } })),
       h('div.seg', { id: 'fUse', role: 'group', 'aria-label': 'Grown for', dataset: { use: use.use, by: use.by } }, useBtn('commercial', 'Commercial'), useBtn('personal', 'Personal use')), useHelp ? h('small', { dataset: { hook: 'use-said' } }, useHelp) : null);
     const givesField = givesPart(eng, p, r);
+    const mat = r.bulbs ? eng.startedFrom(p, r.c) : null;
+    const matLabel = mat === 'piece' ? 'Seed pieces' : mat === 'clove' ? 'Cloves' : 'Bulbs';
 
     add(host,
       h('header.insp-head.planting', { style: { '--crop': color } },
@@ -1076,7 +1078,7 @@
           stat(r.tw ? 'Sites' : 'Plants', num(r.plants)),
           r.tw || r.rack || r.ct ? null : stat('Rows', num(r.rows)),
           r.tw || r.rack || r.ct ? null : stat('In-row spacing', `${num(r.inRow, 1)} in`),
-          r.cells ? stat(r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)) : r.seeds ? stat('Seeds', num(r.seeds)) : null),
+          r.cells ? stat(r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)) : r.seeds ? stat('Seeds', num(r.seeds)) : r.bulbs ? stat(matLabel, num(r.bulbs)) : null),
         sowingNote(r, p)),
       root.LRFSuccessions?.plans(eng, eng.crop(p.cropId), p) ? h('section.insp-section',
         h('h3', 'Successions'),

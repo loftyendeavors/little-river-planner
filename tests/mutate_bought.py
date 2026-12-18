@@ -50,6 +50,10 @@ NODE = [
  ("lotsToUse does not normalize display units through stockUnit, missing older seed lots", SL, "return lotsFor(inventory, key).filter(l => l.unit === su && l.life === 'usable' && l.usable === true && Number(l.quantity) > 0)", "return lotsFor(inventory, key).filter(l => l.unit === unit && l.life === 'usable' && l.usable === true && Number(l.quantity) > 0)"),
  ("seedUsed does not normalize display units through stockUnit, ignoring recorded seed use", SL, "const uses = Array.isArray(flow.seedUse) ? flow.seedUse.filter(u => u && u.unit === su && Number(u.quantity) > 0) : [];", "const uses = Array.isArray(flow.seedUse) ? flow.seedUse.filter(u => u && u.unit === unit && Number(u.quantity) > 0) : [];"),
  ("toCover invents seed packs or pounds for seed pieces", SL, "if (unit !== 'seeds' && unit !== 'g') return lotsOf(amount, unit, v);", "if (unit !== 'seeds' && unit !== 'g' && unit !== 'pieces') return lotsOf(amount, unit, v);"),
+ ("non-seed cloves and pieces count seeds divided by germination", "js/engine.js", "if (plantedMat(c) && !tw && !rack) {", "if (c.material === 'bulb' && !tw && !rack) {"),
+ ("legacy bulb crop changed to plantingMaterial seed still counts bulbs", "js/engine.js", "['bulb', 'clove', 'piece'].includes(c.plantingMaterial || (c.material === 'bulb' ? 'bulb' : 'seed'))", "['bulb', 'clove', 'piece'].includes(c.plantingMaterial) || c.material === 'bulb'"),
+ ("piece and clove crops can switch starting point to sown", "js/engine.js", "plantedMat(c) || c.plantingMaterial === 'plant'", "(c.plantingMaterial || c.material) === 'bulb' || c.plantingMaterial === 'plant'"),
+ ("sowingPlan sows plug trays for a TP bulb/clove/piece crop", "js/sowing.js", "if (options.rack === true || options.boughtIn === true || planting.established === true || crop.micro || (bulbMat && !tower) || (crop.method !== 'TP' && !tower)) return null;", "if (options.rack === true || options.boughtIn === true || planting.established === true || crop.micro || (crop.material === 'bulb' && !tower) || (crop.method !== 'TP' && !tower)) return null;"),
 ]
 PAGE = [
  ("the switch is not drawn", SC, "      sw.el, sw.note),", "      null, sw.note),"),
@@ -70,6 +74,10 @@ PAGE = [
  ("a new lot of a variety bought in goes by its old seed stock", SD, "on the shelf\n  const stockUnitOf = v => { const own = unitOfVariety(v), stock = App.stockNow(); return own === 'plants' ? own : SL", "on the shelf\n  const stockUnitOf = v => { const own = unitOfVariety(v), stock = App.stockNow(); return false ? own : SL"),
  ("the plants to buy are not among the page's figures", SD, "plants ? h('span', { dataset: { hook: 'seeds-plants-figure' } }", "false ? h('span', { dataset: { hook: 'seeds-plants-figure' } }"),
  ("a planting bought in is recorded as sown", SC, "s.kind === 'sow' ? 'Sown…' : 'Planted…'", "'Sown…'"),
+ ("planting card omits non-seed unit count in fold summary", "js/card.js", "          ? `${placedWhere} · ${plural(r.bulbs, matWord)}`", "          ? 'Planted out as it is'"),
+ ("planting card calls container bulbs planted in the bed", "js/card.js", "const placedWhere = r.ct ? 'Planted in containers' : 'Planted in the bed';", "const placedWhere = 'Planted in the bed';"),
+ ("planting card omits Bulbs/Cloves/Seed pieces quantity", "js/card.js", "r.bulbs ? [matLabel, num(r.bulbs)] : null", "null"),
+ ("inspector panel omits Bulbs/Cloves/Seed pieces quantity", "js/panels.js", "r.bulbs ? stat(matLabel, num(r.bulbs)) : null", "null"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

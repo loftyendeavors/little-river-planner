@@ -129,7 +129,9 @@
   function sowingPlan(options = {}) {
     const crop = options.crop || {}, planting = options.planting || {}, settings = options.settings || {}, nursery = options.nursery || {};
     const tower = options.tower === true;
-    if (options.rack === true || options.boughtIn === true || planting.established === true || crop.micro || (crop.material === 'bulb' && !tower) || (crop.method !== 'TP' && !tower)) return null;
+    const mat = crop.plantingMaterial || (crop.material === 'bulb' ? 'bulb' : 'seed');
+    const bulbMat = mat === 'bulb' || mat === 'clove' || mat === 'piece';
+    if (options.rack === true || options.boughtIn === true || planting.established === true || crop.micro || (bulbMat && !tower) || (crop.method !== 'TP' && !tower)) return null;
     const plants = nonnegative(options.plants);
     if (plants == null) return { error: 'Planting quantity must be a finite, nonnegative number.', warnings: [] };
     const resolved = resolve({ crop, planting, nursery, tower, sheet: options.sheet }), tray = resolved.tray, warnings = resolved.warnings.slice();

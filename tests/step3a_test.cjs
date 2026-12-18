@@ -35,9 +35,10 @@ check('a plan with no list has no starting point set for any crop', eng.crops().
 
 // ── which crops have a choice ──
 const fixedOf = c => eng.startFixed(c);
-check('a crop sown in place counts from sowing and has no choice', eng.crops().filter(c => !c.micro && c.method !== 'TP' && (c.plantingMaterial || c.material) !== 'bulb' && c.plantingMaterial !== 'plant').every(c => fixedOf(c) === 'sown'));
-check('a bulb, or a bought plant, counts from planting and has no choice', eng.crops().filter(c => !c.micro && ((c.plantingMaterial || c.material) === 'bulb' || c.plantingMaterial === 'plant')).every(c => fixedOf(c) === 'planted'));
-check('a transplanted crop grown from seed has the choice', eng.crops().filter(c => !c.micro && c.method === 'TP' && (c.plantingMaterial || c.material) !== 'bulb' && c.plantingMaterial !== 'plant').every(c => fixedOf(c) === null));
+const isPlantedMat = c => ['bulb', 'clove', 'piece', 'plant'].includes(c.plantingMaterial || (c.material === 'bulb' ? 'bulb' : 'seed'));
+check('a crop sown in place counts from sowing and has no choice', eng.crops().filter(c => !c.micro && c.method !== 'TP' && !isPlantedMat(c)).every(c => fixedOf(c) === 'sown'));
+check('a bulb, clove, piece, or bought plant counts from planting and has no choice', eng.crops().filter(c => !c.micro && isPlantedMat(c)).every(c => fixedOf(c) === 'planted'));
+check('a transplanted crop grown from seed has the choice', eng.crops().filter(c => !c.micro && c.method === 'TP' && !isPlantedMat(c)).every(c => fixedOf(c) === null));
 
 // ── a supplier's printed days, read by the crop's starting point ──
 // A planting in a soil bed, transplanted, whose variety prints days and does not itself say where they start, nothing recorded.

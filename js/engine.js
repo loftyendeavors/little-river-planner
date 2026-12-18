@@ -512,8 +512,9 @@
       const from = x && STARTS.includes(x.from) ? x.from : null, less = x && x.less != null && Number.isFinite(+x.less) && +x.less >= 0 ? Math.round(+x.less) : null;
       return { from: from || 'transplant', less: less == null ? START_LESS : less, set: !!from, lessSet: less != null };
     }
-    /** Can this crop's starting point be chosen at all? Sown in place, or planted as a bulb or a bought plant, it cannot. */
-    const startFixed = c => !c ? 'sown' : c.micro ? 'tray' : (c.plantingMaterial || c.material) === 'bulb' || c.plantingMaterial === 'plant' ? 'planted' : c.method === 'TP' ? null : 'sown';
+    /** Can this crop's starting point be chosen at all? Sown in place, or planted as a bulb, clove, piece or bought plant, it cannot. */
+    const plantedMat = c => !!c && ['bulb', 'clove', 'piece'].includes(c.plantingMaterial || (c.material === 'bulb' ? 'bulb' : 'seed'));
+    const startFixed = c => !c ? 'sown' : c.micro ? 'tray' : plantedMat(c) || c.plantingMaterial === 'plant' ? 'planted' : c.method === 'TP' ? null : 'sown';
     /** The published starting point for a crop, where a guide gives one and the crop's can be chosen. */
     const startHint = cropId => { const c = crop(cropId); return c && !startFixed(c) && lib.guide && lib.guide.startFor ? lib.guide.startFor(c) : null; };
     /** Where the numbers in a row of the list start. */
@@ -1008,7 +1009,7 @@
     const libraryMaterial = new Map((lib.crops || []).map(c => [c.id, c.plantingMaterial || (c.material === 'bulb' ? 'bulb' : 'seed')]));
     function nurseryTimed(p, c, b) {
       if (typeof p.sowOn === 'string' && validDate(s2d(p.sowOn))) return true;
-      if (!b || isRack(b) || (c.material === 'bulb' && !isTower(b))) return false;
+      if (!b || isRack(b) || (plantedMat(c) && !isTower(b))) return false;
       return isTower(b) ? c.ghDays > 0 : c.method === 'TP' && c.gh > 0;
     }
     function boughtInOf(p, given) {
@@ -1055,7 +1056,14 @@
         if (c.method === 'TP') { plugNeeds(); gh = c.gh > 0 ? addDays(planned, -nurseryDays) : null; }
         else seeds = fixedCount ? Math.ceil(plants / germ) : c.seedsFt ? Math.ceil(rows * physicalLength * c.seedsFt) : Math.ceil(plants / germ);
       }
-      if (c.material === 'bulb' && !tw && !rack) { bulbs = Math.ceil(plants); seeds = 0; seedG = 0; cells = 0; trays = 0; gh = null; }
+      if (plantedMat(c) && !tw && !rack) {
+        bulbs = Math.ceil(plants);
+        seeds = 0;
+        seedG = 0;
+        cells = 0;
+        trays = 0;
+        gh = null;
+      }
       // Bought in as plants or plugs: nothing is sown, so no sowing day, cells, trays, seed or mix, and no room on a bench. What is
       // bought is the plants the bed takes and the spare the plan's own plugs get, so a bought tray and a sown one give as many.
       const boughtIn = boughtInOf(p, c);

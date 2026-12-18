@@ -30,9 +30,10 @@ if (oldDir) {
   // the plantings the frost cuts (E2c) are held at their last day, which the build before knows no other way (tests/frost_held.cjs)
   // and the plantings bought in (N2) are left out on both sides: the build before sows them (tests/bought_held.cjs)
   const E0 = require(path.join(oldDir, 'engine.js')), SL0 = require(path.join(oldDir, 'seedlib.js')), base = require('./bought_held.cjs').held(E, Lib, plan, E0.create(plan, Lib)), eng0 = E0.create(base, Lib), now = E.create(require('./frost_held.cjs').held(E, Lib, base, eng0), Lib);
+  const normOld = require('./material_held.cjs').normalizeOld;
   const differ = [];
   for (const p of base.plantings) {
-    const a = now.calc(now.planting(p.id)), b = eng0.calc(p);
+    const a = now.calc(now.planting(p.id)), b = normOld(eng0, p, eng0.calc(p));
     if (!a !== !b) { differ.push(p.id); continue; }
     if (!a) continue;
     const row = (e, r, D) => [r.sow, r.field, r.first, r.last, e.potUpDate(r), e.hardenStart(r), r.out].map(x => (x ? D.d2s(new Date(x)) : '')).join(',') + '|' + [r.plants, r.seeds, r.seedG, r.cells, r.trays, r.bulbs].join(',');
