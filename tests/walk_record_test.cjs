@@ -240,4 +240,117 @@ check('a walk on a day that is no day is not read as a walk, but its photos are 
   });
   return [said.every(x => x === '0,ph-9'), said];
 });
+
+// ── 9. leachate check (drain), soil spot and stepping a meter out (#703) ──
+const HB = 'g-house-b';
+const JUNE28 = '2027-06-28';
+const WALK_B = `${HB}|${JUNE28}`;
+const atB = (h, m = 0) => `${JUNE28}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
+const EQ = req('equipment.js');
+
+check('leachate check keeps ounces in/out and optional EC and reads back whole percent (House B June 28 example)', () => {
+  let b = K.drain(BARE, WALK_B, 'cucumber', { inOz: 16, outOz: 1, ec: 2.3, at: atB(9) });
+  b = K.drain(b, WALK_B, 'pepper', { inOz: 16, outOz: 2, ec: 3.8, at: atB(9, 5) });
+  const got = K.drainOf(b.walks[WALK_B]);
+  const byBook = K.drainOf(b, WALK_B);
+  const chk = K.checkinOf(b.walks[WALK_B]);
+  const zeroAndNoEc = K.drain(BARE, WALK_B, 'cucumber', { inOz: 16, outOz: 0, at: atB(9) });
+  const zRead = K.drainOf(zeroAndNoEc, WALK_B);
+  const fiveArg = K.drain(BARE, HB, JUNE28, 'pepper', { inOz: 16, outOz: 16, at: atB(9) });
+  const fullRead = K.drainOf(fiveArg, WALK_B);
+  return [
+    got.cucumber.pct === 6 && got.cucumber.inOz === 16 && got.cucumber.outOz === 1 && got.cucumber.ec === 2.3
+    && got.pepper.pct === 13 && got.pepper.inOz === 16 && got.pepper.outOz === 2 && got.pepper.ec === 3.8
+    && M.same(got, byBook) && M.same(got, chk.drain)
+    && zRead.cucumber.pct === 0 && zRead.cucumber.ec === null && zeroAndNoEc.walks[WALK_B].drain.cucumber.ec === undefined
+    && fullRead.pepper.pct === 100 && fullRead.pepper.ec === null,
+    { got, zRead, fullRead }
+  ];
+});
+
+check('leachate check refuses out over in, negative or zero in, negative out, bad EC, or missing walk/crop with plain messages', () => [
+  refused(() => K.drain(BARE, WALK_B, 'cucumber', { inOz: 16, outOz: 17 }))
+  && refused(() => K.drain(BARE, WALK_B, 'cucumber', { inOz: 16, outOz: -1 }))
+  && refused(() => K.drain(BARE, WALK_B, 'cucumber', { inOz: -16, outOz: 1 }))
+  && refused(() => K.drain(BARE, WALK_B, 'cucumber', { inOz: 0, outOz: 0 }))
+  && refused(() => K.drain(BARE, WALK_B, 'cucumber', { inOz: 16, outOz: 1, ec: -0.1 }))
+  && refused(() => K.drain(BARE, WALK_B, 'cucumber', { inOz: 16, outOz: 1, ec: 21 }))
+  && refused(() => K.drain(BARE, WALK_B, 'cucumber', { inOz: true, outOz: 0 }))
+  && refused(() => K.drain(BARE, 'bad-walk-key', 'cucumber', { inOz: 16, outOz: 1 }))
+  && refused(() => K.drain(BARE, WALK_B, ' ', { inOz: 16, outOz: 1 }))
+  && refused(() => K.drain(BARE, WALK_B, 'cucumber', null))
+]);
+
+check('two phones offline on leachate check: later reading wins whole, different crops kept, and lost drain reading is refused', () => {
+  const p1 = K.drain(BARE, WALK_B, 'cucumber', { inOz: 16, outOz: 1, ec: 2.3, at: atB(9, 10) });
+  const p2 = K.drain(K.drain(BARE, WALK_B, 'cucumber', { inOz: 16, outOz: 2, at: atB(9, 20) }), WALK_B, 'pepper', { inOz: 16, outOz: 2, ec: 3.8, at: atB(9, 25) });
+  const p1More = K.drain(p1, WALK_B, 'pepper', { inOz: 16, outOz: 2, ec: 3.8, at: atB(9, 25) });
+  const corrected = K.drain(p1, WALK_B, 'cucumber', { inOz: 16, outOz: 2, at: atB(8) });
+  const planJoin = bothWays(BARE, p1, p2, (b, said) => {
+    const d = K.drainOf(b, WALK_B);
+    return d.cucumber.outOz === 2 && d.cucumber.pct === 13 && d.cucumber.ec === null && b.walks[WALK_B].drain.cucumber.ec === undefined && d.pepper.pct === 13 && d.pepper.ec === 3.8 && !said.length;
+  });
+  const fileJoin = bothWays(BARE, p1, p2, b => K.drainOf(b, WALK_B).cucumber.ec === null && K.drainOf(b, WALK_B).pepper.ec === 3.8, asFile);
+  const undoJoin = bothWays(p1, BARE, p1More, b => !b.walks[WALK_B].drain.cucumber && b.walks[WALK_B].drain.pepper.outOz === 2);
+  const keptJoin = bothWays(p1, BARE, p2, (b, said) => b.walks[WALK_B].drain.cucumber.outOz === 2 && b.walks[WALK_B].drain.pepper.outOz === 2 && said.includes('kept'));
+  const lost = M.verify(withBook(BARE), withBook(p1), withBook(p2), withBook(K.remove(p2, HB, JUNE28, 'drain', 'pepper')), { items: [] });
+  return [
+    planJoin[0] && fileJoin[0] && undoJoin[0] && keptJoin[0] && /farm walk/.test(lost)
+    && Date.parse(corrected.walks[WALK_B].drain.cucumber.at) > Date.parse(atB(9, 10))
+    && corrected.walks[WALK_B].drain.cucumber.ec === undefined,
+    { planJoin, fileJoin, undoJoin, keptJoin, lost }
+  ];
+});
+
+check('soil feel accepts optional spot in the bed and keeps spots distinct, while old walks without drain or spot read back unchanged', () => {
+  const bed3 = farm.beds.find(b => b.gardenId === A1 && b.active !== false);
+  let b = K.soil(BARE, A1, DAY, { bedId: bed3.id, spot: 'door', feel: 'wet', at: at(9) });
+  b = K.soil(b, A1, DAY, { bedId: bed3.id, spot: 'middle', feel: 'dry', at: at(9, 5) });
+  const entries = K.checkinOf(b.walks[WALK]).soil;
+  const oldWalk = K.soil(BARE, A1, DAY, { bedId: bed3.id, feel: 'moist', at: at(9) });
+  return [
+    entries.length === 2
+    && entries.some(e => e.bedId === bed3.id && e.spot === 'door' && e.feel === 'wet')
+    && entries.some(e => e.bedId === bed3.id && e.spot === 'middle' && e.feel === 'dry')
+    && M.same(K.drainOf(oldWalk.walks[WALK]), {})
+    && K.checkinOf(oldWalk.walks[WALK]).soil[0].spot === undefined
+    && refused(() => K.soil(BARE, A1, DAY, { bedId: bed3.id, spot: 'corner', feel: 'wet' }))
+    && refused(() => K.soil(BARE, A1, DAY, { zoneId: 'z1', spot: 'middle', feel: 'wet' })),
+    { entries }
+  ];
+});
+
+check('walk soil feel in a bed and spot steps out a disagreeing meter and leaves agreeing or other-spot meters alone', () => {
+  const bed3 = farm.beds.find(b => b.gardenId === A1 && b.active !== false);
+  const ctx = { plan: farm, uid: () => 'pl-walk-1' };
+  const placed = EQ.placeProbe(BARE, {
+    gateway: 'House A GW',
+    channel: 'soil_moisture_ec_ch1',
+    gardenId: A1,
+    bedId: bed3.id,
+    spot: 'middle',
+    startAt: '2027-05-01T08:00:00Z'
+  }, ctx);
+  const agreed = K.soil(placed.book, A1, JUNE28, { bedId: bed3.id, spot: 'middle', feel: 'dry', at: atB(9), meter: { value: 71, dryLine: 76, fullLine: 84 } });
+  const otherSpot = K.soil(placed.book, A1, JUNE28, { bedId: bed3.id, spot: 'door', feel: 'moist', at: atB(9), meter: { value: 71, dryLine: 76, fullLine: 84 } });
+  const stepped = K.soil(placed.book, A1, JUNE28, { bedId: bed3.id, spot: 'middle', feel: 'moist', at: atB(9), meter: { value: 71, dryLine: 76, fullLine: 84 } });
+  const reseated = EQ.reseatProbe(stepped, placed.placed.id);
+  return [
+    agreed.probePlacements[placed.placed.id].steppedOut === null
+    && otherSpot.probePlacements[placed.placed.id].steppedOut === null
+    && stepped.probePlacements[placed.placed.id].steppedOut !== null
+    && stepped.probePlacements[placed.placed.id].steppedOut.since === JUNE28
+    && /dry line/.test(stepped.probePlacements[placed.placed.id].steppedOut.why)
+    && reseated.placement.steppedOut === null,
+    { stepped: stepped.probePlacements[placed.placed.id].steppedOut }
+  ];
+});
+
+check('drain and soil spot fit the plan shape on the plan and in a saved file', () => {
+  const bed3 = farm.beds.find(b => b.gardenId === A1 && b.active !== false);
+  let b = K.drain(full, WALK_B, 'cucumber', { inOz: 16, outOz: 1, ec: 2.3, at: atB(9) });
+  b = K.soil(b, A1, DAY, { bedId: bed3.id, spot: 'middle', feel: 'moist', at: at(9) });
+  const found = [withBook(b), asFile(b)].map(p => SH.check(p));
+  return [found.every(r => !r.unknown.length && !r.wrong.length), found];
+});
 finished = true;

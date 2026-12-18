@@ -370,6 +370,11 @@
   const IMEI_RE = /\d{15}/;
   const TZ_SUFFIX_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
   const REASONS = ['placed', 'moved', 'relinked'];
+  const SPOTS = ['door', 'middle', 'back'];
+  function round2(n) {
+    const r = Math.round(n * 100) / 100;
+    return Object.is(r, -0) ? 0 : r;
+  }
   function rejectHardwareSecret(raw, what) {
     const text = String(raw || '').trim();
     if (MAC_COLON_RE.test(text) || MAC_HEX_RE.test(text) || IMEI_RE.test(text)) {
@@ -443,6 +448,71 @@
     if (text.length > 240) throw Error('Keep the placement note at 240 characters or less.');
     return text;
   }
+  function optionalSpot(raw) {
+    if (raw == null || String(raw).trim() === '') {
+      return null;
+    }
+    if (typeof raw === 'object') {
+      throw Error('Choose the spot in the bed: door, middle or back.');
+    }
+    const spot = String(raw).trim();
+    if (!SPOTS.includes(spot)) {
+      throw Error('Choose the spot in the bed: door, middle or back.');
+    }
+    return spot;
+  }
+  function optionalMapPoint(raw) {
+    if (raw == null || raw === '') {
+      return null;
+    }
+    if (typeof raw !== 'object' || Array.isArray(raw)) {
+      throw Error('Enter a map point with x and y coordinates.');
+    }
+    const x = decimal(raw.x);
+    const y = decimal(raw.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw Error('Enter a map point with finite x and y coordinates.');
+    }
+    return { x: round2(x), y: round2(y) };
+  }
+  function parseSince(raw, label, opts) {
+    if (typeof raw !== 'string') {
+      throw Error('Enter ' + label + ' as YYYY-MM-DD or a timestamp with timezone.');
+    }
+    const text = raw.trim();
+    const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (dayMatch) {
+      const y = Number(dayMatch[1]);
+      const mo = Number(dayMatch[2]);
+      const d = Number(dayMatch[3]);
+      const dt = new Date(Date.UTC(y, mo - 1, d));
+      if (y < 2000 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+        throw Error('Enter ' + label + ' as a valid calendar day.');
+      }
+      return text;
+    }
+    return parseInstant(text, label, opts);
+  }
+  function optionalSteppedOut(raw, opts) {
+    if (raw == null || raw === '') {
+      return null;
+    }
+    if (typeof raw !== 'object' || Array.isArray(raw)) {
+      throw Error('Enter stepped-out details with since and why.');
+    }
+    const since = parseSince(raw.since, 'when the meter was stepped out', opts);
+    if (raw.why == null || typeof raw.why === 'object') {
+      throw Error('Enter why the meter was stepped out.');
+    }
+    const why = String(raw.why).trim();
+    if (!why) {
+      throw Error('Enter why the meter was stepped out.');
+    }
+    if (why.length > 240) {
+      throw Error('Keep the stepped-out reason at 240 characters or less.');
+    }
+    return { since, why };
+  }
   function intervalEnd(endAt) {
     return endAt == null ? Infinity : Date.parse(endAt);
   }
@@ -509,6 +579,9 @@
       }
       zoneName = String(zone?.name || data.zoneName || zoneId).trim();
     }
+    const spot = optionalSpot(data.spot);
+    const at = optionalMapPoint(data.at);
+    const steppedOut = optionalSteppedOut(data.steppedOut, ctx);
     const depthIn = optionalMeasure(data.depthIn, 'probe depth', 72);
     const distanceTapeIn = optionalMeasure(data.distanceTapeIn, 'distance from drip tape', 120);
     const startAt = parseInstant(data.startAt, 'placement start time', ctx);
@@ -536,6 +609,9 @@
       bedLabel,
       zoneId,
       zoneName,
+      spot,
+      at,
+      steppedOut,
       depthIn,
       distanceTapeIn,
       startAt,
@@ -600,6 +676,9 @@
       gardenId: nextInput?.gardenId ?? prior.gardenId,
       bedId: nextInput?.bedId,
       zoneId: nextInput?.zoneId ?? null,
+      spot: nextInput?.spot ?? null,
+      at: nextInput?.at ?? null,
+      steppedOut: null,
       depthIn: nextInput?.depthIn ?? null,
       distanceTapeIn: nextInput?.distanceTapeIn ?? null,
       note: nextInput?.note ?? null,
@@ -694,6 +773,173 @@
       voids: { ...current.voids, [placed.id]: true }
     };
     return { book: nextBook, placed, previous: closedPrior, undoBook };
+  }
+  /** Resolve the irrigation zone serving a placement from its bed (and garden). */
+  function zoneOfPlacement(placement, bookOrZones) {
+    if (!placement || !placement.gardenId || !placement.bedId) {
+      return null;
+    }
+    const rawZones = Array.isArray(bookOrZones)
+      ? bookOrZones
+      : (bookOrZones && bookOrZones.zones !== undefined ? bookOrZones.zones : bookOrZones);
+    const { serving, unspecified } = zonesForBed(rawZones, placement.gardenId, placement.bedId);
+    if (serving.length === 1) {
+      return serving[0];
+    }
+    if (serving.length > 1) {
+      if (placement.zoneId) {
+        return serving.find(z => z.id === placement.zoneId) || null;
+      }
+      return null;
+    }
+    if (placement.zoneId) {
+      const explicit = zoneList(rawZones).find(z => z.id === placement.zoneId && z.gardenId === placement.gardenId);
+      if (explicit) {
+        return explicit;
+      }
+    }
+    if (unspecified.length === 1) {
+      return unspecified[0];
+    }
+    return null;
+  }
+  /** Set or clear a map point ({ x, y }, or null for unknown) on an active open probe placement. */
+  function placeOnMap(book, placementId, at) {
+    const current = book || {};
+    const prior = !current.voids?.[placementId] ? current.probePlacements?.[placementId] : null;
+    if (!prior) {
+      throw Error('The active probe placement could not be found.');
+    }
+    if (prior.endAt != null) {
+      throw Error('This probe placement has already ended.');
+    }
+    const point = optionalMapPoint(at);
+    const updated = { ...prior, at: point };
+    const nextBook = {
+      ...current,
+      probePlacements: { ...current.probePlacements, [prior.id]: updated }
+    };
+    return { book: nextBook, placement: updated, undoBook: current };
+  }
+  function isSteppedOut(placement) {
+    return Boolean(placement && placement.steppedOut && typeof placement.steppedOut.since === 'string' && placement.steppedOut.since.trim() !== '');
+  }
+  /** Whether the grower's walk soil feel disagrees with a meter reading (damp under dry line, or dry at full). */
+  function soilDisagreesWithMeter(feel, meter) {
+    const feltDamp = feel === 'moist' || feel === 'wet' || feel === 'soggy';
+    const feltDry = feel === 'dry';
+    if ((!feltDamp && !feltDry) || !meter || typeof meter !== 'object' || Array.isArray(meter)) {
+      return null;
+    }
+    const val = decimal(meter.value);
+    const pctFull = decimal(meter.pctFull);
+    const dryLine = decimal(meter.dryLine);
+    const fullLine = decimal(meter.fullLine);
+    const ratio = decimal(meter.ratio);
+    const hasNumericBounds = Number.isFinite(dryLine) && Number.isFinite(fullLine);
+    if (hasNumericBounds && dryLine >= fullLine) {
+      return null;
+    }
+    let underDryLine = meter.underDryLine === true || meter.feel === 'dry';
+    if (!underDryLine && Number.isFinite(ratio)) {
+      underDryLine = ratio < 0.8;
+    }
+    if (!underDryLine && Number.isFinite(val) && Number.isFinite(dryLine)) {
+      underDryLine = val < dryLine;
+    }
+    if (!underDryLine && Number.isFinite(pctFull) && Number.isFinite(dryLine)) {
+      underDryLine = pctFull < dryLine;
+    }
+    let readsFull = meter.full === true || meter.feel === 'wet' || meter.feel === 'soggy' || meter.feel === 'full';
+    if (!readsFull && Number.isFinite(ratio)) {
+      readsFull = ratio >= 0.95;
+    }
+    if (!readsFull && Number.isFinite(val) && Number.isFinite(fullLine)) {
+      readsFull = val >= fullLine;
+    }
+    if (!readsFull && Number.isFinite(pctFull)) {
+      const fullAt = Number.isFinite(fullLine) ? fullLine : 95;
+      readsFull = pctFull >= fullAt;
+    }
+    if (underDryLine && readsFull) {
+      return null;
+    }
+    if (feltDamp && underDryLine) {
+      return 'Felt ' + feel + ' where the meter read under its dry line';
+    }
+    if (feltDry && readsFull) {
+      return 'Felt dry where the meter read full';
+    }
+    return null;
+  }
+  /** Mark an active open probe placement as stepped out until reseated. */
+  function stepOutProbe(book, placementId, details, ctx = {}) {
+    const current = book || {};
+    const prior = !current.voids?.[placementId] ? current.probePlacements?.[placementId] : null;
+    if (!prior) {
+      throw Error('The active probe placement could not be found.');
+    }
+    if (prior.endAt != null) {
+      throw Error('This probe placement has already ended.');
+    }
+    const steppedOut = optionalSteppedOut(details, ctx);
+    if (!steppedOut) {
+      throw Error('Enter stepped-out details with since and why.');
+    }
+    const updated = { ...prior, steppedOut };
+    const nextBook = {
+      ...current,
+      probePlacements: { ...current.probePlacements, [prior.id]: updated }
+    };
+    return { book: nextBook, placement: updated, undoBook: current };
+  }
+  /** Mark a stepped-out active open probe placement as reseated. */
+  function reseatProbe(book, placementId) {
+    const current = book || {};
+    const prior = !current.voids?.[placementId] ? current.probePlacements?.[placementId] : null;
+    if (!prior) {
+      throw Error('The active probe placement could not be found.');
+    }
+    if (prior.endAt != null) {
+      throw Error('This probe placement has already ended.');
+    }
+    const updated = { ...prior, steppedOut: null };
+    const nextBook = {
+      ...current,
+      probePlacements: { ...current.probePlacements, [prior.id]: updated }
+    };
+    return { book: nextBook, placement: updated, undoBook: current };
+  }
+  /** Step out any active open meter in (bedId, spot) whose reading disagrees with the walk's soil feel. */
+  function stepOutFromSoil(book, input, ctx = {}) {
+    const current = book || {};
+    const data = input || {};
+    const bedId = String(data.bedId || '').trim();
+    const spot = data.spot == null ? '' : String(data.spot).trim();
+    const gardenId = String(data.gardenId || '').trim();
+    if (!bedId || !SPOTS.includes(spot) || !data.meter) {
+      return { book: current, steppedOut: [] };
+    }
+    const matches = activePlacements(current).filter(p =>
+      p.endAt == null &&
+      p.bedId === bedId &&
+      p.spot === spot &&
+      (!gardenId || p.gardenId === gardenId) &&
+      !isSteppedOut(p)
+    );
+    let nextBook = current;
+    const steppedOut = [];
+    for (const p of matches) {
+      const reading = typeof data.meter === 'function' ? data.meter(p) : data.meter;
+      const why = soilDisagreesWithMeter(data.feel, reading);
+      if (!why) {
+        continue;
+      }
+      const res = stepOutProbe(nextBook, p.id, { since: data.since, why }, ctx);
+      nextBook = res.book;
+      steppedOut.push(res.placement);
+    }
+    return { book: nextBook, steppedOut };
   }
   function placementConflicts(placements) {
     const list = Array.isArray(placements) ? placements.filter(Boolean) : activePlacements(placements);
@@ -806,6 +1052,13 @@
     const parts = [];
     if (placement.depthIn != null) parts.push(placement.depthIn + ' in deep');
     if (placement.distanceTapeIn != null) parts.push(placement.distanceTapeIn + ' in from drip tape');
+    const spot = typeof placement.spot === 'string' && SPOTS.includes(placement.spot) ? placement.spot : null;
+    const at = placement.at && typeof placement.at === 'object' && Number.isFinite(placement.at.x) && Number.isFinite(placement.at.y)
+      ? { x: placement.at.x, y: placement.at.y }
+      : null;
+    const steppedOut = isSteppedOut(placement)
+      ? { since: placement.steppedOut.since, why: String(placement.steppedOut.why || '') }
+      : null;
     return {
       gardenName,
       gardenRemoved,
@@ -815,6 +1068,9 @@
       zoneName,
       zoneRemoved,
       zoneDisplay,
+      spot,
+      at,
+      steppedOut,
       geometry: parts.join(' · ')
     };
   }
@@ -1276,6 +1532,9 @@
       if (anomaly.kind) ineligibleReasons.push(anomaly.kind);
     }
     if (anomaly.status === 'uncertain') ineligibleReasons.push('uncertain');
+    if (latestPlacementRes.status === 'matched' && isSteppedOut(latestPlacementRes.placement)) {
+      ineligibleReasons.push('stepped-out');
+    }
     const eligibleForSuggestions = ineligibleReasons.length === 0;
     const summaryBits = [label];
     if (anomaly.detail) summaryBits.push(anomaly.detail);
@@ -1632,7 +1891,9 @@
         unit: r.unit || 'mS/cm',
         scope: resolved.placement ? 'bed' : 'garden',
         placementId: resolved.placement?.id || null,
-        bedId: resolved.placement?.bedId || null
+        bedId: resolved.placement?.bedId || null,
+        spot: resolved.placement?.spot || null,
+        steppedOut: resolved.placement?.steppedOut || null
       });
     }
     const daily = [];
@@ -1681,7 +1942,9 @@
         unit: 'mS/cm',
         scope: resolved.placement ? 'bed' : 'garden',
         placementId: resolved.placement?.id || null,
-        bedId: resolved.placement?.bedId || null
+        bedId: resolved.placement?.bedId || null,
+        spot: resolved.placement?.spot || null,
+        steppedOut: resolved.placement?.steppedOut || null
       });
     }
     const all = [...direct, ...daily];
@@ -1793,6 +2056,7 @@
     measured,
     metrics,
     CHANNEL_OPTIONS,
+    SPOTS,
     normalizeGatewayId,
     gatewaySlug,
     canonicalChannel,
@@ -1800,12 +2064,19 @@
     sourceKey,
     safeSourceKey,
     zonesForBed,
+    zoneOfPlacement,
     activePlacements,
     placementRecord,
     placeProbe,
     moveProbe,
     endPlacement,
     relinkChannel,
+    placeOnMap,
+    isSteppedOut,
+    soilDisagreesWithMeter,
+    stepOutProbe,
+    reseatProbe,
+    stepOutFromSoil,
     placementConflicts,
     resolvePlacement,
     attributeReadings,

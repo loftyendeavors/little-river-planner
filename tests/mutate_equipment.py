@@ -64,6 +64,18 @@ FAULTS = {
          "const jitterSeconds = optionLimit(opts.jitterSeconds, defaultJitter, true);",
          "const jitterSeconds = optionLimit(opts.jitterSeconds, defaultJitter, false);",
          "blank limits fall back to defaults instead of being read as 0"),
+        ("health", "probeHealth treats stepped-out placement as eligible for suggestions",
+         "    if (latestPlacementRes.status === 'matched' && isSteppedOut(latestPlacementRes.placement)) {\n      ineligibleReasons.push('stepped-out');\n    }",
+         "    if (false) {\n      ineligibleReasons.push('stepped-out');\n    }",
+         "stepped-out placement is ineligible for suggestions until reseated"),
+        ("eq-tap", "probeSeriesForPlanting drops spot and steppedOut on soil readings",
+         "        bedId: resolved.placement?.bedId || null,\n        spot: resolved.placement?.spot || null,\n        steppedOut: resolved.placement?.steppedOut || null\n      });\n    }\n    const daily = [];",
+         "        bedId: resolved.placement?.bedId || null\n      });\n    }\n    const daily = [];",
+         "probeSeriesForPlanting carries placement spot and steppedOut"),
+        ("eq-tap", "probeSeriesForPlanting drops spot and steppedOut on soilDays readings",
+         "        bedId: resolved.placement?.bedId || null,\n        spot: resolved.placement?.spot || null,\n        steppedOut: resolved.placement?.steppedOut || null\n      });\n    }\n    const all = [...direct, ...daily];",
+         "        bedId: resolved.placement?.bedId || null\n      });\n    }\n    const all = [...direct, ...daily];",
+         "probeSeriesForPlanting carries placement spot and steppedOut"),
     ]
 }
 

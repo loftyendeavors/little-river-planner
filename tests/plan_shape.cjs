@@ -355,6 +355,9 @@
     'lrfNext.waterFeed.dosatrons.*.ph.way': 'text',        // 'down' or 'up'
     'lrfNext.waterFeed.dosatrons.*.ph.ratio': 'number',
     'lrfNext.waterFeed.dosatrons.*.ph.gallons': 'number',
+    'lrfNext.waterFeed.dosatrons.*.at': 'null|object',     // #703: place on the farm map, unknown until placed
+    'lrfNext.waterFeed.dosatrons.*.at.x': 'number',
+    'lrfNext.waterFeed.dosatrons.*.at.y': 'number',
     'lrfNext.waterFeed.waters': 'map',
     'lrfNext.waterFeed.waters.*': 'object whole',
     'lrfNext.waterFeed.waters.*.alkalinity': 'null|number',
@@ -481,8 +484,15 @@
     'lrfNext.waterFeed.walks.*.soil.*': 'object rule',
     'lrfNext.waterFeed.walks.*.soil.*.zoneId': 'text',
     'lrfNext.waterFeed.walks.*.soil.*.bedId': 'text',
+    'lrfNext.waterFeed.walks.*.soil.*.spot': 'text',
     'lrfNext.waterFeed.walks.*.soil.*.feel': 'text',
     'lrfNext.waterFeed.walks.*.soil.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.drain': 'map rule',
+    'lrfNext.waterFeed.walks.*.drain.*': 'object rule',
+    'lrfNext.waterFeed.walks.*.drain.*.inOz': 'number',
+    'lrfNext.waterFeed.walks.*.drain.*.outOz': 'number',
+    'lrfNext.waterFeed.walks.*.drain.*.ec': 'number',
+    'lrfNext.waterFeed.walks.*.drain.*.at': 'text',
     'lrfNext.waterFeed.walks.*.problems': 'map rule',
     'lrfNext.waterFeed.walks.*.problems.*': 'object rule',
     'lrfNext.waterFeed.walks.*.problems.*.code': 'text',
@@ -648,6 +658,13 @@
     'lrfNext.waterFeed.probePlacements.*.bedLabel': 'text',
     'lrfNext.waterFeed.probePlacements.*.zoneId': 'null|text',
     'lrfNext.waterFeed.probePlacements.*.zoneName': 'null|text',
+    'lrfNext.waterFeed.probePlacements.*.spot': 'null|text',           // #703: door | middle | back; null when unknown
+    'lrfNext.waterFeed.probePlacements.*.at': 'null|object',           // #703: optional map point for outside meters
+    'lrfNext.waterFeed.probePlacements.*.at.x': 'number',
+    'lrfNext.waterFeed.probePlacements.*.at.y': 'number',
+    'lrfNext.waterFeed.probePlacements.*.steppedOut': 'null|object',   // #703: stepped out by walk soil feel until reseated
+    'lrfNext.waterFeed.probePlacements.*.steppedOut.since': 'text',
+    'lrfNext.waterFeed.probePlacements.*.steppedOut.why': 'text',
     'lrfNext.waterFeed.probePlacements.*.depthIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.distanceTapeIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.startAt': 'text',

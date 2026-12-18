@@ -605,4 +605,232 @@ check('plan_shape.cjs validates active, ended, moved, relinked and undone placem
   }
 });
 
+check('placementRecord takes optional spot and map point, keeps old spot/point on move, and reads older placements as unknown', () => {
+  const ctx = makeCtx('spot');
+  const s1 = EQ.placeProbe(baseBook, {
+    gateway: 'Clock house',
+    channel: 'soil_moisture_ec_ch1',
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    at: { x: 412.456, y: 205.5 },
+    startAt: '2027-05-15T08:00:00Z'
+  }, ctx);
+  assert.equal(s1.placed.spot, 'middle');
+  assert.deepEqual(s1.placed.at, { x: 412.46, y: 205.5 });
+  assert.equal(s1.placed.steppedOut, null);
+
+  const s2 = EQ.moveProbe(s1.book, s1.placed.id, {
+    bedId: bedB.id,
+    spot: 'back',
+    startAt: '2027-05-15T12:00:00Z'
+  }, ctx);
+  assert.equal(s2.previous.spot, 'middle');
+  assert.deepEqual(s2.previous.at, { x: 412.46, y: 205.5 });
+  assert.equal(s2.placed.spot, 'back');
+  assert.equal(s2.placed.at, null);
+
+  const s3 = EQ.moveProbe(s2.book, s2.placed.id, {
+    bedId: bedC.id,
+    startAt: '2027-05-15T16:00:00Z'
+  }, ctx);
+  assert.equal(s3.previous.spot, 'back');
+  assert.equal(s3.placed.spot, null);
+  assert.equal(s3.placed.at, null);
+
+  const placedOnMap = EQ.placeOnMap(s3.book, s3.placed.id, { x: 0, y: -15.126 });
+  assert.deepEqual(placedOnMap.placement.at, { x: 0, y: -15.13 });
+  assert.equal(placedOnMap.undoBook.probePlacements[s3.placed.id].at, null);
+  const clearedMap = EQ.placeOnMap(placedOnMap.book, s3.placed.id, null);
+  assert.equal(clearedMap.placement.at, null);
+
+  assert.throws(() => EQ.placeProbe(baseBook, {
+    gateway: 'Clock house',
+    channel: 'soil_ch4',
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'front',
+    startAt: '2027-05-15T08:00:00Z'
+  }, ctx), /door, middle or back/);
+  for (const badAt of [{ x: 10 }, { x: NaN, y: 10 }, { x: true, y: 10 }, [10, 20], '10,20']) {
+    assert.throws(() => EQ.placeProbe(baseBook, {
+      gateway: 'Clock house',
+      channel: 'soil_ch5',
+      gardenId: g1.id,
+      bedId: bedA.id,
+      at: badAt,
+      startAt: '2027-05-15T08:00:00Z'
+    }, ctx), /map point/);
+  }
+
+  // Older backup placement without spot, at or steppedOut reads as unknown and keeps working
+  const oldPlacement = {
+    id: 'legacy-pl-1',
+    gateway: 'Clock house',
+    gatewayId: 'clock-house',
+    channel: 'soil_moisture_ec_ch9',
+    probeId: null,
+    gardenId: g1.id,
+    bedId: bedA.id,
+    bedLabel: 'Bed A',
+    zoneId: zoneA.id,
+    zoneName: 'Zone 1',
+    depthIn: 4,
+    distanceTapeIn: 6,
+    startAt: '2027-05-01T08:00:00.000Z',
+    endAt: null,
+    reason: 'placed',
+    priorPlacementId: null,
+    note: null
+  };
+  const desc = EQ.describePlacement(oldPlacement, testPlan, baseBook);
+  assert.equal(desc.spot, null);
+  assert.equal(desc.at, null);
+  assert.equal(desc.steppedOut, null);
+  assert.equal(EQ.isSteppedOut(oldPlacement), false);
+  const oldPlan = { ...testPlan, lrfNext: { ...(testPlan.lrfNext || {}), waterFeed: { ...baseBook, probePlacements: { [oldPlacement.id]: oldPlacement } } } };
+  assert.deepEqual(SH.check(oldPlan), { unknown: [], wrong: [] });
+});
+
+check('zoneOfPlacement follows the bed even when zoneId is omitted and updates when a bed moves to its own valve', () => {
+  const ctx = makeCtx('zone');
+  const s1 = EQ.placeProbe(baseBook, {
+    gateway: 'Clock house',
+    channel: 'soil_moisture_ec_ch2',
+    gardenId: g1.id,
+    bedId: bedB.id,
+    spot: 'door',
+    startAt: '2027-05-15T08:00:00Z'
+  }, ctx);
+  assert.equal(s1.placed.zoneId, null);
+  assert.equal(EQ.zoneOfPlacement(s1.placed, s1.book).id, zoneB.id);
+
+  // Bed B gets its own valve later: zone follows from the bed automatically
+  const splitBook = {
+    ...s1.book,
+    zones: {
+      [zoneA.id]: zoneA,
+      [zoneB.id]: { ...zoneB, beds: [bedC.id] },
+      'z-bed-b': { id: 'z-bed-b', gardenId: g1.id, name: 'Bed B valve', beds: [bedB.id] }
+    }
+  };
+  assert.equal(EQ.zoneOfPlacement(s1.placed, splitBook).id, 'z-bed-b');
+
+  // Garden with one whole-garden unspecified zone
+  const singleOpenBook = { ...s1.book, zones: { [zoneOpen.id]: zoneOpen } };
+  assert.equal(EQ.zoneOfPlacement(s1.placed, singleOpenBook).id, zoneOpen.id);
+
+  // No matching zone returns null without guessing
+  assert.equal(EQ.zoneOfPlacement(s1.placed, { zones: {} }), null);
+});
+
+check('soil feel disagreeing with a meter steps its placement out until reseated, and survives merge whole', () => {
+  const ctx = makeCtx('step');
+  const s1 = EQ.placeProbe(baseBook, {
+    gateway: 'Clock house',
+    channel: 'soil_moisture_ec_ch6',
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    startAt: '2027-05-15T08:00:00Z'
+  }, ctx);
+  // Felt damp where meter reads under dry line (71 vs 76 dry line)
+  const dampDisagree = EQ.stepOutFromSoil(s1.book, {
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    feel: 'moist',
+    since: '2027-06-28',
+    meter: { value: 71, dryLine: 76, fullLine: 84 }
+  });
+  assert.equal(dampDisagree.steppedOut.length, 1);
+  assert.equal(dampDisagree.steppedOut[0].steppedOut.since, '2027-06-28');
+  assert.match(dampDisagree.steppedOut[0].steppedOut.why, /dry line/);
+  assert.equal(EQ.isSteppedOut(dampDisagree.book.probePlacements[s1.placed.id]), true);
+
+  // Calling again while already stepped out preserves original since
+  const secondWalk = EQ.stepOutFromSoil(dampDisagree.book, {
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    feel: 'wet',
+    since: '2027-07-05',
+    meter: { value: 70, dryLine: 76, fullLine: 84 }
+  });
+  assert.equal(secondWalk.steppedOut.length, 0);
+  assert.equal(secondWalk.book.probePlacements[s1.placed.id].steppedOut.since, '2027-06-28');
+
+  // Reseating clears steppedOut and keeps undoBook
+  const reseated = EQ.reseatProbe(dampDisagree.book, s1.placed.id);
+  assert.equal(reseated.placement.steppedOut, null);
+  assert.equal(EQ.isSteppedOut(reseated.placement), false);
+  assert.equal(reseated.undoBook.probePlacements[s1.placed.id].steppedOut.since, '2027-06-28');
+
+  // Felt dry where meter reads full (85 vs 84 full line) steps out; felt dry where meter reads moist does not
+  const midAgree = EQ.stepOutFromSoil(reseated.book, {
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    feel: 'dry',
+    since: '2027-07-01',
+    meter: { value: 80, dryLine: 76, fullLine: 84 }
+  });
+  assert.equal(midAgree.steppedOut.length, 0);
+  const dryDisagree = EQ.stepOutFromSoil(reseated.book, {
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    feel: 'dry',
+    since: '2027-07-02',
+    meter: { value: 85, dryLine: 76, fullLine: 84 }
+  });
+  assert.equal(dryDisagree.steppedOut.length, 1);
+  assert.match(dryDisagree.steppedOut[0].steppedOut.why, /full/);
+
+  // Moving a stepped-out probe keeps steppedOut on the old placement and clears it on the new one
+  const moved = EQ.moveProbe(dryDisagree.book, s1.placed.id, {
+    bedId: bedB.id,
+    spot: 'door',
+    startAt: '2027-07-03T08:00:00Z'
+  }, ctx);
+  assert.equal(EQ.isSteppedOut(moved.previous), true);
+  assert.equal(moved.placed.steppedOut, null);
+  assert.throws(() => EQ.reseatProbe(moved.book, s1.placed.id), /already ended/);
+
+  // Plan shape and merge take placement whole with spot, at and steppedOut
+  const withPoint = EQ.placeOnMap(dryDisagree.book, s1.placed.id, { x: 100, y: 200 }).book;
+  const planOf = wf => ({ ...testPlan, lrfNext: { ...(testPlan.lrfNext || {}), waterFeed: wf } });
+  assert.deepEqual(SH.check(planOf(withPoint)), { unknown: [], wrong: [] });
+  assert.deepEqual(SH.check(asFile(planOf(withPoint)), '', { attic: IO.CORE_KEYS }), { unknown: [], wrong: [] });
+  const merged = M.merge(planOf(s1.book), planOf(withPoint), planOf(s1.book));
+  assert.equal(merged.ok, true, merged.why);
+  assert.equal(merged.plan.lrfNext.waterFeed.probePlacements[s1.placed.id].steppedOut.since, '2027-07-02');
+  assert.deepEqual(merged.plan.lrfNext.waterFeed.probePlacements[s1.placed.id].at, { x: 100, y: 200 });
+
+  // Additional meter shapes (pctFull, ratio, feel, contradictory lines) and unspotted placement never stepped out
+  assert.match(EQ.soilDisagreesWithMeter('wet', { pctFull: 20, dryLine: 35 }), /dry line/);
+  assert.match(EQ.soilDisagreesWithMeter('dry', { pctFull: 96, dryLine: 35 }), /full/);
+  assert.match(EQ.soilDisagreesWithMeter('soggy', { ratio: 0.7 }), /dry line/);
+  assert.match(EQ.soilDisagreesWithMeter('dry', { ratio: 0.96 }), /full/);
+  assert.match(EQ.soilDisagreesWithMeter('moist', { feel: 'dry' }), /dry line/);
+  assert.match(EQ.soilDisagreesWithMeter('dry', { feel: 'full' }), /full/);
+  assert.equal(EQ.soilDisagreesWithMeter('wet', { value: 70, dryLine: 80, fullLine: 75 }), null);
+  const unspotted = EQ.placeProbe(baseBook, {
+    gateway: 'Clock house',
+    channel: 'soil_moisture_ec_ch7',
+    gardenId: g1.id,
+    bedId: bedA.id,
+    startAt: '2027-05-15T08:00:00Z'
+  }, ctx);
+  const noSpotRes = EQ.stepOutFromSoil(unspotted.book, {
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    feel: 'moist',
+    since: '2027-06-28',
+    meter: { value: 71, dryLine: 76, fullLine: 84 }
+  });
+  assert.equal(noSpotRes.steppedOut.length, 0);
+});
+
 finished = true;
