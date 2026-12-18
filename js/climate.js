@@ -154,7 +154,6 @@
   const within = (v, low, high) => v !== null && v >= low && v <= high ? v : null;
   const running = raw => /^(1|on)$/i.test(String(raw || '').trim());
 
-  const DEFAULT_TIME_ZONE = 'America/New_York';
   const zoneFormatters = new Map();
   const slotOffsetCache = new Map();
   function zoneFormatter(timeZone) {
@@ -174,7 +173,13 @@
     return fmt;
   }
   function validateZone(raw) {
-    const tz = typeof raw === 'string' ? raw.trim() : '';
+    if (raw === undefined || raw === null) {
+      return null;
+    }
+    if (typeof raw !== 'string') {
+      throw Error('Choose a valid IANA time zone such as America/New_York.');
+    }
+    const tz = raw.trim();
     if (!tz) {
       return null;
     }
@@ -207,13 +212,13 @@
     return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
   }
   function wallOffsets(wallMs, tz) {
-    const slot = Math.floor(wallMs / 1800000);
+    const slot = Math.floor(wallMs / 900000);
     const cacheKey = `${tz}|${slot}`;
     let cached = slotOffsetCache.get(cacheKey);
     if (cached) {
       return cached;
     }
-    const base = slot * 1800000;
+    const base = slot * 900000;
     let guess = base;
     for (let i = 0; i < 3; i++) {
       const diff = base - wallInZone(guess, tz);
@@ -250,10 +255,10 @@
      createdAt is written month/day/year, the one order this controller's log has: a log with a month over 12 is refused
      whole, not read with its days and months changed over. Where there is no light sensor the ll column is empty, so
      254 and 255 there are light like any other; in the temperature and set point columns they mean no sensor.
-     createdAt is in the zone the log was downloaded in, and is kept as written, moved by options.offsetMinutes to the
-     farm's own clock (or converted to UTC instants when options.timeZone is given). A log taken in local time repeats an
-     hour when the clocks go back: both passes are kept in order and counted in full, while a line that repeats whole at
-     the same instant (two downloads that overlap) is dropped.
+     When options.timeZone (or options.plan.settings.timeZone) is given, createdAt is resolved to UTC instants in that
+     IANA zone so repeated hours on fall-back nights stay in order and count in full, skipped hours on spring-forward
+     nights count their true elapsed span, and overlapping downloads deduplicate by instant and line. Without a time zone,
+     createdAt is kept on wall time (moved by options.offsetMinutes) with no zone's clock-change rules assumed.
      A reading the controller has no sensor for (254, 255, a humidity of 0) is null, never a figure. */
   function readLog(text, options = {}) {
     if (typeof text !== 'string' || !text.trim()) throw Error('Choose a controller log saved as text.');
@@ -263,8 +268,7 @@
     const col = name => head.indexOf(name);
     if (col('createdAt') < 0 || col('ct1') < 0) throw Error('This is not a controller log. Its first line must name createdAt and ct1.');
     const shift = (num(options.offsetMinutes) || 0) * 60000;
-    const explicitTz = validateZone(options.timeZone);
-    const tz = explicitTz || DEFAULT_TIME_ZONE;
+    const explicitTz = validateZone(options.timeZone) || validateZone(options.plan && options.plan.settings && options.plan.settings.timeZone);
     const parsed = [];
     for (const line of lines) {
       const cell = line.split(',');
@@ -292,7 +296,7 @@
     const ordered = descSteps > ascSteps ? parsed.slice().reverse() : parsed;
     const seen = new Set();
     const rows = [];
-    const candsList = ordered.map(item => wallCandidates(item.wall, tz));
+    const candsList = explicitTz ? ordered.map(item => wallCandidates(item.wall, explicitTz)) : null;
     let prevWall = -Infinity;
     let prevLine = null;
     let prevAmbig = false;
@@ -300,36 +304,40 @@
     let runHasStepBack = false;
     for (let i = 0; i < ordered.length; i++) {
       const { line, wall, get } = ordered[i];
-      const cands = candsList[i];
-      const ambig = cands.length > 1;
-      if (!ambig) {
-        inSecondPass = false;
-        runHasStepBack = false;
-      } else if (!prevAmbig) {
-        inSecondPass = false;
-        runHasStepBack = false;
-        for (let j = i + 1; j < ordered.length && candsList[j].length > 1; j++) {
-          if (ordered[j].wall < ordered[j - 1].wall) {
-            runHasStepBack = true;
-            break;
+      let baseMs = wall;
+      let key = line;
+      if (explicitTz) {
+        const cands = candsList[i];
+        const ambig = cands.length > 1;
+        if (!ambig) {
+          inSecondPass = false;
+          runHasStepBack = false;
+        } else if (!prevAmbig) {
+          inSecondPass = false;
+          runHasStepBack = false;
+          for (let j = i + 1; j < ordered.length && candsList[j].length > 1; j++) {
+            if (ordered[j].wall < ordered[j - 1].wall) {
+              runHasStepBack = true;
+              break;
+            }
           }
+        } else if (wall < prevWall || (!runHasStepBack && wall === prevWall && line !== prevLine)) {
+          inSecondPass = true;
         }
-      } else if (wall < prevWall || (!runHasStepBack && wall === prevWall && line !== prevLine)) {
-        inSecondPass = true;
+        const utc = ambig && inSecondPass ? cands[1] : cands[0];
+        baseMs = utc;
+        key = `${utc}|${line}`;
+        prevWall = wall;
+        prevLine = line;
+        prevAmbig = ambig;
       }
-      const utc = ambig && inSecondPass ? cands[1] : cands[0];
-      const key = `${utc}|${line}`;
-      prevWall = wall;
-      prevLine = line;
-      prevAmbig = ambig;
       if (seen.has(key)) {
         continue;
       }
       seen.add(key);
       const total = within(num(get('dli')), 0, 100000);
       const row = {
-        time: (explicitTz ? utc : wall) + shift,
-        elapsed: utc + shift,
+        time: baseMs + shift,
         clock: minuteOfDay(get('time')),
         stage: STAGES.includes(get('stage')) ? get('stage') : null,
         alarm: get('alarm') || null,
@@ -347,7 +355,7 @@
       }
       rows.push(row);
     }
-    return rows.sort((a, b) => a.elapsed - b.elapsed);
+    return rows.sort((a, b) => a.time - b.time);
   }
 
   /* Each day of a log as a house lived it. A reading stands for the minutes until the next one, and for no more than
@@ -366,11 +374,10 @@
     const explicitGap = rawGap !== null && rawGap > 0 ? rawGap : null;
     const rowTz = rows.find(row => row && row.timeZone)?.timeZone || null;
     const tz = validateZone(options.timeZone) || rowTz;
-    const stepMs = row => finite(row.elapsed) ? row.elapsed : row.time;
-    const rawSteps = rows.slice(1).map((row, i) => (stepMs(row) - stepMs(rows[i])) / 60000).filter(m => m > 0 && m <= 60);
+    const rawSteps = rows.slice(1).map((row, i) => (row.time - rows[i].time) / 60000).filter(m => m > 0 && m <= 60);
     const baseStep = rawSteps.length >= 4 ? median(rawSteps) : null;
     const gap = explicitGap ?? (baseStep !== null && baseStep > 10 ? Math.min(60, Math.round(baseStep * 2)) : 10);
-    const steps = rows.slice(1).map((row, i) => (stepMs(row) - stepMs(rows[i])) / 60000).filter(m => m > 0 && m <= gap);
+    const steps = rows.slice(1).map((row, i) => (row.time - rows[i].time) / 60000).filter(m => m > 0 && m <= gap);
     const usual = median(steps) ?? 2;
     const book = new Map();
     const dayOf = row => tz ? zoneParts(row.time, tz).date : new Date(row.time).toISOString().slice(0, 10);
@@ -379,7 +386,7 @@
       if (!next) {
         return usual;
       }
-      const diff = (stepMs(next) - stepMs(row)) / 60000;
+      const diff = (next.time - row.time) / 60000;
       if (diff < 0) {
         return 0;
       }
@@ -402,12 +409,11 @@
       const next = rows[i + 1];
       const minutes = spanMinutes(row, next);
       const d = open(dayOf(row));
-      const at = stepMs(row);
-      if (row.heat) heated = at;
-      if (row.cool && at - heated <= 20 * 60000) d.fight += minutes;
+      if (row.heat) heated = row.time;
+      if (row.cool && row.time - heated <= 20 * 60000) d.fight += minutes;
       if (row.heat && next && !next.heat && next.stage === row.stage && row.set !== null) {
         let peak = null;
-        for (let j = i + 1; j < rows.length && stepMs(rows[j]) - at <= 10 * 60000; j++) {
+        for (let j = i + 1; j < rows.length && rows[j].time - row.time <= 10 * 60000; j++) {
           if (rows[j].temp !== null) peak = peak === null ? rows[j].temp : Math.max(peak, rows[j].temp);
         }
         if (peak !== null) d.coast.push(peak - row.set);

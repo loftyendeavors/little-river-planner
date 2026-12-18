@@ -294,40 +294,42 @@ function dayLines15(md, { repeatHour = null, skipHour = null, shape = () => ({})
 }
 
 test('the day the clocks go back counts both repeated hours in full (100 readings, 25 hours, and both hours of heat)', () => {
+  const ny = { timeZone: 'America/New_York' };
   const heatBothHours = (h, m) => ({ heat: h === 1 && (m === 15 || m === 30) });
   // Identical readings across both repeated 1:00 hours stay distinct and count 100 rows, 25 hours, and 1 hour of heat
   const identicalCsv = [HEAD, ...dayLines15('11/01/2026', { repeatHour: 1, shape: heatBothHours })].join('\n');
-  const identicalRows = C.readLog(identicalCsv);
+  const identicalRows = C.readLog(identicalCsv, ny);
   assert.equal(identicalRows.length, 100);
+  assert.equal(identicalRows[8].time - identicalRows[4].time, 3600000);
   const [identicalDay] = C.days(identicalRows);
   assert.deepEqual([identicalDay.date, identicalDay.hours, identicalDay.complete, identicalDay.heatHours, identicalDay.drift], ['2026-11-01', 25, true, 1, 0]);
+  // Passing plan.settings.timeZone resolves the same 100 rows and 25 hours
+  const planRows = C.readLog(identicalCsv, { plan: { settings: { timeZone: 'America/New_York' } } });
+  assert.equal(planRows.length, 100);
+  assert.deepEqual([C.days(planRows)[0].date, C.days(planRows)[0].hours, C.days(planRows)[0].heatHours], ['2026-11-01', 25, 1]);
   // Distinct temperatures across the two repeated hours are never interleaved and both weigh into the day's average
   const distinctShape = (h, m, pass) => ({
     heat: h === 1 && (m === 15 || m === 30),
     temp: h === 1 ? (pass === 0 ? 50 : 70) : 60
   });
   const distinctCsv = [HEAD, ...dayLines15('11/01/2026', { repeatHour: 1, shape: distinctShape })].join('\n');
-  const distinctRows = C.readLog(distinctCsv);
+  const distinctRows = C.readLog(distinctCsv, ny);
   assert.equal(distinctRows.length, 100);
   assert.deepEqual(distinctRows.slice(4, 12).map(r => r.temp), [50, 50, 50, 50, 70, 70, 70, 70]);
   const [distinctDay] = C.days(distinctRows, { maxGapMinutes: 20 });
   assert.deepEqual([distinctDay.date, distinctDay.hours, distinctDay.heatHours, distinctDay.mean], ['2026-11-01', 25, 1, 60]);
   // Reverse-chronological export produces the same 100 rows and 25 hours
   const reversedCsv = [HEAD, ...dayLines15('11/01/2026', { repeatHour: 1, shape: distinctShape }).reverse()].join('\n');
-  const reversedRows = C.readLog(reversedCsv);
+  const reversedRows = C.readLog(reversedCsv, ny);
   assert.equal(reversedRows.length, 100);
   assert.deepEqual(reversedRows.slice(4, 12).map(r => r.temp), [50, 50, 50, 50, 70, 70, 70, 70]);
   assert.equal(C.days(reversedRows)[0].hours, 25);
   // Two overlapping downloads spanning the fall-back day deduplicate cleanly back to 100 rows
   const nov1Lines = dayLines15('11/01/2026', { repeatHour: 1, shape: heatBothHours });
-  const overlapRows = C.readLog([HEAD, ...nov1Lines.slice(0, 20), ...nov1Lines].join('\n'));
+  const overlapRows = C.readLog([HEAD, ...nov1Lines.slice(0, 20), ...nov1Lines].join('\n'), ny);
   assert.equal(overlapRows.length, 100);
   assert.equal(C.days(overlapRows)[0].hours, 25);
-  // Explicit timeZone resolves real UTC instants and supports non-US DST dates (Europe/Berlin Oct 25, 2026)
-  const nyRows = C.readLog(identicalCsv, { timeZone: 'America/New_York' });
-  assert.equal(nyRows.length, 100);
-  assert.equal(nyRows[8].time - nyRows[4].time, 3600000);
-  assert.deepEqual([C.days(nyRows)[0].date, C.days(nyRows)[0].hours, C.days(nyRows)[0].heatHours], ['2026-11-01', 25, 1]);
+  // Non-US DST fall-back (Europe/Berlin Oct 25, 2026) counts 100 rows, 25 hours, and 1 hour of heat
   const berlinCsv = [HEAD, ...dayLines15('10/25/2026', { repeatHour: 2, shape: (h, m) => ({ heat: h === 2 && (m === 15 || m === 30) }) })].join('\n');
   const berlinRows = C.readLog(berlinCsv, { timeZone: 'Europe/Berlin' });
   assert.equal(berlinRows.length, 100);
@@ -340,35 +342,41 @@ test('the day the clocks go back counts both repeated hours in full (100 reading
       cool: h === 1 && pass === 1 && (m === 0 || m === 30)
     })
   })].join('\n');
-  assert.equal(C.days(C.readLog(fightCsv))[0].fightHours, 0.3);
+  assert.equal(C.days(C.readLog(fightCsv, ny))[0].fightHours, 0.3);
 });
 
 test('the day the clocks go forward counts 92 readings and 23 hours, and blank limits fall back to defaults', () => {
+  const ny = { timeZone: 'America/New_York' };
   const mar14Csv = [HEAD, ...dayLines15('03/14/2027', { skipHour: 2 })].join('\n');
-  const mar14Rows = C.readLog(mar14Csv);
+  const mar14Rows = C.readLog(mar14Csv, ny);
   assert.equal(mar14Rows.length, 92);
+  assert.equal(mar14Rows[8].time - mar14Rows[7].time, 15 * 60000);
   const [mar14Default] = C.days(mar14Rows);
   const [mar14Gap20] = C.days(mar14Rows, { maxGapMinutes: 20 });
+  const [mar14Gap60] = C.days(mar14Rows, { maxGapMinutes: 60 });
   assert.deepEqual([mar14Default.date, mar14Default.hours, mar14Default.complete, mar14Default.drift], ['2027-03-14', 23, true, 0]);
   assert.equal(mar14Gap20.hours, 23);
-  const mar14Ny = C.readLog(mar14Csv, { timeZone: 'America/New_York' });
-  assert.equal(mar14Ny.length, 92);
-  assert.equal(mar14Ny[8].time - mar14Ny[7].time, 15 * 60000);
-  assert.deepEqual([C.days(mar14Ny)[0].date, C.days(mar14Ny)[0].hours], ['2027-03-14', 23]);
+  assert.equal(mar14Gap60.hours, 23);
+  // Non-US spring-forward (Europe/Berlin Mar 28, 2027) counts 92 readings and 23 hours
+  const berlinSpringCsv = [HEAD, ...dayLines15('03/28/2027', { skipHour: 2 })].join('\n');
+  const berlinSpringRows = C.readLog(berlinSpringCsv, { timeZone: 'Europe/Berlin' });
+  assert.equal(berlinSpringRows.length, 92);
+  assert.deepEqual([C.days(berlinSpringRows)[0].date, C.days(berlinSpringRows)[0].hours], ['2027-03-28', 23]);
+  assert.equal(C.days(berlinSpringRows, { maxGapMinutes: 20 })[0].hours, 23);
   // Multi-day spans across both transitions give 24, 25, 24 and 24, 23, 24
   const fallSpan = C.days(C.readLog([
     HEAD,
     ...dayLines15('10/31/2026'),
     ...dayLines15('11/01/2026', { repeatHour: 1 }),
     ...dayLines15('11/02/2026')
-  ].join('\n')));
+  ].join('\n'), ny));
   assert.deepEqual(fallSpan.map(d => [d.date, d.hours]), [['2026-10-31', 24], ['2026-11-01', 25], ['2026-11-02', 24]]);
   const springSpan = C.days(C.readLog([
     HEAD,
     ...dayLines15('03/13/2027'),
     ...dayLines15('03/14/2027', { skipHour: 2 }),
     ...dayLines15('03/15/2027')
-  ].join('\n')));
+  ].join('\n'), ny));
   assert.deepEqual(springSpan.map(d => [d.date, d.hours]), [['2027-03-13', 24], ['2027-03-14', 23], ['2027-03-15', 24]]);
   // Blank limits in days() and advise() use their defaults instead of coercing to 0
   const [blankDay] = C.days(mar14Rows, { humid: '', wet: '', maxGapMinutes: '' });
@@ -376,4 +384,35 @@ test('the day the clocks go forward counts 92 readings and 23 hours, and blank l
   const calmWeek = { days: 5, night: 64, low: 61, high: 74, wetHours: 1, drift: 0 };
   const blankAdvise = C.advise({ crop: 'tomato', daysIn: 30, sun: 0.5, settings: { ...held, h1t: 2, c1t: 2, alarm1l: 45 }, measured: calmWeek, wetLimit: '' });
   assert.equal(blankAdvise.flags.some(f => f.code === 'humid'), false);
+  // Invalid timeZone values are refused clearly; blank timeZone means no zone
+  assert.throws(() => C.readLog(mar14Csv, { timeZone: 'Mars/Olympus' }), /IANA time zone/);
+  assert.throws(() => C.readLog(mar14Csv, { timeZone: 123 }), /IANA time zone/);
+});
+
+test('a log without timeZone stays on wall time so non-US farms are not misread on US clock-change days', () => {
+  // Central European farm on 03/14/2027: full 24-hour day including 02:00..02:45, never interleaved with 03:00..03:45
+  const euMar14Csv = [HEAD, ...dayLines15('03/14/2027', {
+    shape: h => ({
+      temp: h === 2 ? 52 : h === 3 ? 68 : 60,
+      heat: h === 2
+    })
+  })].join('\n');
+  const unzonedMar14 = C.readLog(euMar14Csv);
+  assert.equal(unzonedMar14.length, 96);
+  assert.equal(unzonedMar14[0].timeZone, undefined);
+  assert.deepEqual(unzonedMar14.slice(8, 16).map(r => r.temp), [52, 52, 52, 52, 68, 68, 68, 68]);
+  const [unzonedMar14Day] = C.days(unzonedMar14);
+  assert.deepEqual([unzonedMar14Day.date, unzonedMar14Day.hours, unzonedMar14Day.complete, unzonedMar14Day.heatHours, unzonedMar14Day.mean, unzonedMar14Day.drift], ['2027-03-14', 24, true, 1, 60, 0]);
+  // Central European farm on 11/01/2026: full 24-hour day with no repeated hour, never stretched past 24 hours
+  const euNov1Csv = [HEAD, ...dayLines15('11/01/2026')].join('\n');
+  const unzonedNov1 = C.readLog(euNov1Csv);
+  assert.equal(unzonedNov1.length, 96);
+  const [unzonedNov1Day] = C.days(unzonedNov1);
+  assert.deepEqual([unzonedNov1Day.date, unzonedNov1Day.hours, unzonedNov1Day.complete, unzonedNov1Day.drift], ['2026-11-01', 24, true, 0]);
+  // Same non-US logs with Europe/Berlin explicitly passed also read 96 readings and 24 hours
+  const berlinMar14 = C.readLog(euMar14Csv, { timeZone: 'Europe/Berlin' });
+  assert.deepEqual(berlinMar14.slice(8, 16).map(r => r.temp), [52, 52, 52, 52, 68, 68, 68, 68]);
+  assert.deepEqual([C.days(berlinMar14)[0].date, C.days(berlinMar14)[0].hours, C.days(berlinMar14)[0].heatHours], ['2027-03-14', 24, 1]);
+  const berlinNov1 = C.readLog(euNov1Csv, { timeZone: 'Europe/Berlin' });
+  assert.deepEqual([C.days(berlinNov1)[0].date, C.days(berlinNov1)[0].hours], ['2026-11-01', 24]);
 });
