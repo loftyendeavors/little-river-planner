@@ -41,7 +41,7 @@ PAGE = [
  ("seed no row can count is listed with what can wait, and not counted", SE, "{ key: 'lots', kind: 'needs',", "{ key: 'lots', kind: 'minute',"),
  ("seed no row can count stands in the Seeds panel with nothing picked", SE, "onOrder ? h('span', h('b', num(onOrder)), ' on order') : null),\n", "onOrder ? h('span', h('b', num(onOrder)), ' on order') : null), m.unlisted.length ? unlistedBox(m) : null,\n"),
  ("seed on order is no filter of the Seeds list", SE, "['short', 'Short of seed or plant material'], ['ordered', 'On order'], ", "['short', 'Short of seed or plant material'], "),
- ("the filter for seed on order lists what is short of seed or plant material", SE, "(id === 'ordered' && rs.some(r => r.onOrder > 0))", "(id === 'ordered' && rs.some(r => r.short > 0))"),
+ ("the filter for seed on order lists what is short of seed or plant material", SE, "if (id === 'ordered') return !!(r && r.onOrder > 0);", "if (id === 'ordered') return !!(r && r.short > 0);"),
  ("the row for supplier days opens Seeds with no filter pressed", SE, "App.setView('seeds'); ui.filter = 'open'; ui.tab = 'list'; select(null);", "App.setView('seeds'); ui.tab = 'list'; select(null);"),
  ("at the narrowest desktop width the button pushes the tabs over the year", CSS, "@media (max-width: 1340px) { .settle-badge { padding-inline: var(--space-4); gap: var(--space-4); } .settle-badge b { padding-inline: var(--space-4); } }", ""),
  ("the button stays in the header when nothing needs the grower", PN, "    badge.hidden = !n;\n", "    badge.hidden = !looseRows.length;\n"),
