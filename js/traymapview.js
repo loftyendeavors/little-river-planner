@@ -220,15 +220,18 @@
       const have = x.stock && stock[x.stock] ? stock[x.stock].onHand || 0 : 0;
       return have > 0 && have + 1e-9 < x.wants ? `Short: ${amountText(have, x.stockUnit)} on hand` : '';
     };
-    const sizes = f ? f.sizes : [], trays = sizes.reduce((n, z) => n + z[1], 0), kinds = seeds.size + unsaid.size;
+    const sizes = f ? f.sizes : [];
+    const trays = f ? f.trays : 0;
+    const sheets = f ? f.sheets : 0;
+    const kinds = f ? f.kinds : seeds.size + unsaid.size;
     const lead = (n, one, many) => (n > 0 ? h('div', h('b', num(n)), h('span', n === 1 ? one : many)) : null);
     return h('section.tm-ready', { dataset: { hook: 'tray-map-ready' }, 'aria-label': 'Get ready' },
       h('h3', 'Get ready'),
-      h('div.tm-ready-lead', lead(trays, 'tray', 'trays'), lead(mat.pots, 'pot', 'pots'), lead(bags, 'bag of mix', 'bags of mix'), lead(kinds, 'variety of seed', 'varieties of seed')),
+      h('div.tm-ready-lead', lead(trays, 'tray', 'trays'), lead(sheets, 'rockwool sheet', 'rockwool sheets'), lead(mat.pots, 'pot', 'pots'), lead(bags, 'bag of mix', 'bags of mix'), lead(kinds, 'variety of seed', 'varieties of seed')),
       sizes.length || mat.pots ? h('div.tm-ready-part', h('h4', 'Trays'), sizes.map(([label, n]) => line(/^\d+$/.test(label) ? `${label}-cell tray` : cap(label), num(n))), mat.pots ? line('Pots', num(mat.pots)) : null) : null,
       h('div.tm-ready-part', h('h4', 'Potting mix'), mix > 0 ? line(`${num(mix, mix < 10 ? 1 : 0)} cu ft, in ${num(mat.bag, 1)} cu ft bags`, plural(bags, 'bag')) : h('p.tm-detail', 'None'),
         mat.mixUnsaid ? h('p.tm-detail', `No figure for ${plural(mat.mixUnsaid, 'tray')}: say it under Supplies.`) : null),
-      kinds ? h('details.tm-ready-part', { open: seeds.size <= 14 }, h('summary', 'Seed'), [...seeds.values()].map(x => line(x.name, amountText(x.amount, x.unit), x.colour, shortOf(x))),
+      seeds.size || unsaid.size ? h('details.tm-ready-part', { open: seeds.size <= 14 }, h('summary', 'Seed'), [...seeds.values()].map(x => line(x.name, amountText(x.amount, x.unit), x.colour, shortOf(x))),
         unsaid.size ? h('p.tm-detail', { dataset: { hook: 'tray-map-seed-unsaid' } }, `No seed figure for ${plural(unsaid.size, 'live tray crop')}: say it under Live trays.`) : null) : null);
   }
   function trayCard(tray, host, step) {

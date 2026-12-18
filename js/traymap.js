@@ -59,6 +59,30 @@
     return { trays, rest };
   }
 
+  function traySlots(l) {
+    const g = l && l.group;
+    const tray = g && g.tray;
+    const per = tray && tray.rows > 0 ? tray.rows : tray && tray.cells > 0 && tray.columns > 0 ? tray.cells / tray.columns : 0;
+    if (!g || !(per > 0) || !Number.isInteger(l.rowsFrom) || l.rowsFrom < 0 || !Number.isInteger(l.rowsTo) || !(l.rowsTo > l.rowsFrom)) return null;
+    const out = [];
+    const start = Math.floor(l.rowsFrom / per);
+    const end = Math.floor((l.rowsTo - 1) / per);
+    for (let i = start; i <= end; i++) out.push(i);
+    return out;
+  }
+  /** How many physical trays or sheets a set of lines still occupies in a shared tray group. */
+  function groupTrays(g, groupLines) {
+    if (!g) return 0;
+    const slots = new Set();
+    for (const l of groupLines) {
+      const part = traySlots(l);
+      if (!part) return whole(g.trays);
+      for (const s of part) slots.add(s);
+    }
+    const n = slots.size;
+    return g.trays > 0 ? Math.min(whole(g.trays), n) : n;
+  }
+
   /**
    * What the day takes, whatever is already ticked: trays and rockwool sheets by size (those shared by several sowings once, as
    * Tasks' "Trays to fill" counts them), cubic feet and bags of mix, and seed by variety.
@@ -66,8 +90,17 @@
    */
   function materials(lines, mixEach, bagCuFt) {
     const sizes = new Map(), seen = new Set(), seeds = new Map();
+    const byGroup = new Map();
+    const active = lines.filter(x => inTrays(x) && !x.skipped);
+    for (const l of active) {
+      const b = l.batch;
+      if (!b || b.medium === 'pots' || !l.group) continue;
+      const list = byGroup.get(l.group.id) || [];
+      list.push(l);
+      byGroup.set(l.group.id, list);
+    }
     let mix = 0, unsaid = 0, trays = 0, sheets = 0, pots = 0;
-    for (const l of lines.filter(x => inTrays(x) && !x.skipped)) {
+    for (const l of active) {
       if (l.amount > 0) {
         const id = (l.variety ? 'v:' + l.variety.id : 'c:' + (l.crop && l.crop.id)) + '|' + (l.unit || 'seeds');
         const row = seeds.get(id) || { name: nameOf(l), crop: l.crop ? l.crop.name : '', amount: 0, unit: l.unit || 'seeds', key: l.key };
@@ -79,7 +112,10 @@
       const g = l.group || null, key = g ? 'g:' + g.id : 'l:' + l.key;
       if (seen.has(key)) continue;
       seen.add(key);
-      const n = whole(g ? g.trays : b.trays), cells = (g || b).tray.cells, wool = l.kind === 'rockwool', id = (wool ? 'w' : 't') + cells;
+      const n = g ? groupTrays(g, byGroup.get(g.id) || []) : whole(b.trays);
+      const cells = (g || b).tray.cells;
+      const wool = l.kind === 'rockwool';
+      const id = (wool ? 'w' : 't') + cells;
       if (!(n > 0)) continue;
       const row = sizes.get(id) || { cells, wool, n: 0 };
       row.n += n; sizes.set(id, row);
@@ -107,6 +143,6 @@
     return items;
   }
 
-  const api = { days, dayTrays, materials, place, inTrays };
+  const api = { days, dayTrays, materials, place, inTrays, groupTrays };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFTrayMap = api;
 })(typeof window !== 'undefined' ? window : globalThis);

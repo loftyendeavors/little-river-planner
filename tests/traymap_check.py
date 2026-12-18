@@ -283,6 +283,133 @@ with sync_playwright() as p:
     page.click('[data-hook="tasks-quick"]')
     page.wait_for_timeout(1300)
     check("the day said, it is recorded", page.evaluate("LRFApp.state.undo.length") == 1)
+    page.context.close()
+
+    # #676: ticking one variety done inside a shared plug-tray or rockwool-sheet group updates remaining trays, sheets, mix,
+    # varieties, and the shared-tray banner identically on Tasks and Nursery
+    page = new_page()
+    partial = page.evaluate("""(() => {
+      const all = LRFSowView.figures().list.filter(LRFTrayMap.inTrays);
+      const seen = new Set(), groups = [];
+      for (const l of all) {
+        if (!l.group || seen.has(l.group.id)) continue;
+        seen.add(l.group.id);
+        groups.push({ day: l.date, g: l.group, lines: l.groupLines });
+      }
+      const plugG = groups.find(x => x.g.medium !== 'rockwool' && x.lines.length >= 2 && LRFTrayMap.groupTrays(x.g, x.lines.slice(1)) < x.g.trays);
+      const woolG = groups.find(x => x.g.medium === 'rockwool' && x.g.trays >= 2 && x.lines.filter(l => l.rowsTo <= x.g.tray.rows).length >= 2 && x.lines.filter(l => l.rowsFrom >= x.g.tray.rows).length >= 2);
+      const pack = (x, doneLines) => {
+        const keys = new Set(doneLines.map(l => l.key));
+        const left = x.lines.filter(l => !keys.has(l.key));
+        return {
+          day: x.day,
+          doneKeys: doneLines.map(l => l.key),
+          beforeGroupTrays: x.g.trays,
+          afterGroupTrays: LRFTrayMap.groupTrays(x.g, left),
+          leftCount: left.length,
+          leftRows: left.reduce((n, l) => n + (l.rowsTo - l.rowsFrom), 0),
+          leftCrops: [...new Set(left.map(l => LRFTrays.short(l.crop.name)))],
+          droppedCrops: [...new Set(doneLines.map(l => LRFTrays.short(l.crop.name)))].filter(c => !left.some(l => LRFTrays.short(l.crop.name) === c)),
+        };
+      };
+      return {
+        plug: plugG ? pack(plugG, [plugG.lines[0]]) : null,
+        wool: woolG ? pack(woolG, woolG.lines.filter(l => l.rowsTo <= woolG.g.tray.rows)) : null,
+      };
+    })()""")
+    page.context.close()
+    check("the plan has shared plug-tray and rockwool-sheet days where ticking early varieties finishes a whole tray or sheet", bool(partial["plug"]) and bool(partial["wool"]), partial)
+
+    READ_STATE = """() => {
+      const open = LRFSowView.tasks().filter(t => t.sow && t.line.kind !== 'direct' && t.due === LRFSowView.where().day && (t.state === 'open' || t.state === 'part'));
+      const fig = LRFSowView.fillFigures(open);
+      return {
+        fig: fig ? { trays: fig.trays, sheets: fig.sheets, mix: Math.round(fig.mix * 1000) / 1000, kinds: fig.kinds, sizes: fig.sizes } : null,
+        fill: (document.querySelector('[data-hook="tasks-trays-to-fill"]') || {}).textContent || '',
+        shares: [...document.querySelectorAll('.tk-share')].map(e => e.textContent),
+        lead: [...document.querySelectorAll('[data-hook="tray-map-ready"] .tm-ready-lead > div')].map(e => [e.querySelector('b').textContent, e.querySelector('span').textContent]),
+        ready: (document.querySelector('[data-hook="tray-map-ready"]') || {}).textContent || '',
+      };
+    }"""
+
+    if partial["plug"]:
+        c = partial["plug"]
+        page = new_page(clock=c["day"] + "T10:00:00")
+        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.show(d); }", c["day"])
+        page.wait_for_timeout(200)
+        before_tk = page.evaluate(READ_STATE)
+        page.locator(f'#swWrap .tk-row[data-line="{c["doneKeys"][0]}"] .tk-tick').click()
+        page.wait_for_timeout(1000)
+        after_tk = page.evaluate(READ_STATE)
+        page.evaluate("d => { LRFTraysView.open('week'); LRFSowView.show(d); }", c["day"])
+        page.wait_for_timeout(250)
+        after_nu = page.evaluate(READ_STATE)
+        drop = c["beforeGroupTrays"] - c["afterGroupTrays"]
+        plug_ok = (
+            before_tk["fig"] and after_tk["fig"]
+            and after_tk["fig"]["trays"] == before_tk["fig"]["trays"] - drop
+            and after_tk["fig"]["mix"] < before_tk["fig"]["mix"]
+            and after_tk["fig"]["kinds"] == before_tk["fig"]["kinds"] - len(c["doneKeys"])
+            and f"{after_tk['fig']['trays']} tray" in after_tk["fill"]
+            and f"{after_tk['fig']['kinds']} variet" in after_tk["fill"]
+            and (c["leftCount"] > 1 or not after_tk["shares"])
+            and after_nu["shares"] == after_tk["shares"]
+            and any(v == str(after_tk["fig"]["trays"]) and "tray" in u for v, u in after_nu["lead"])
+            and any(v == str(after_tk["fig"]["kinds"]) and "variet" in u for v, u in after_nu["lead"])
+        )
+        check("ticking one variety in a shared plug-tray group drops finished trays, mix, varieties, and stale share header on Tasks and Nursery", plug_ok, {"case": c, "before": before_tk, "after_tk": after_tk, "after_nu": after_nu})
+        page.evaluate("LRFApp.undo()")
+        page.wait_for_timeout(250)
+        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.show(d); }", c["day"])
+        page.wait_for_timeout(200)
+        undone_tk = page.evaluate(READ_STATE)
+        check("Undo restores shared plug-tray counts and header", undone_tk["fig"] == before_tk["fig"] and undone_tk["shares"] == before_tk["shares"], {"before": before_tk, "undone": undone_tk})
+        page.context.close()
+
+    if partial["wool"]:
+        c = partial["wool"]
+        page = new_page(clock=c["day"] + "T10:00:00")
+        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.show(d); }", c["day"])
+        page.wait_for_timeout(200)
+        before_tk = page.evaluate(READ_STATE)
+        page.locator(f'#swWrap .tk-row[data-line="{c["doneKeys"][0]}"] .tk-tick').click()
+        page.wait_for_timeout(1000)
+        mid_tk = page.evaluate(READ_STATE)
+        for key in c["doneKeys"][1:]:
+            page.locator(f'#swWrap .tk-row[data-line="{key}"] .tk-tick').click()
+            page.wait_for_timeout(1000)
+        after_tk = page.evaluate(READ_STATE)
+        page.evaluate("d => { LRFTraysView.open('week'); LRFSowView.show(d); }", c["day"])
+        page.wait_for_timeout(250)
+        after_nu = page.evaluate(READ_STATE)
+        drop = c["beforeGroupTrays"] - c["afterGroupTrays"]
+        wool_mid_ok = mid_tk["fig"]["sheets"] == before_tk["fig"]["sheets"] and mid_tk["fig"]["kinds"] == before_tk["fig"]["kinds"] - 1
+        wool_ok = (
+            wool_mid_ok
+            and after_tk["fig"]["sheets"] == before_tk["fig"]["sheets"] - drop
+            and after_tk["fig"]["trays"] == before_tk["fig"]["trays"]
+            and after_tk["fig"]["kinds"] == before_tk["fig"]["kinds"] - len(c["doneKeys"])
+            and f"{after_tk['fig']['sheets']} rockwool sheet" in after_tk["fill"]
+            and f"{after_tk['fig']['kinds']} variet" in after_tk["fill"]
+            and len(after_tk["shares"]) == 1
+            and f"{c['leftCount']} sowings share {c['afterGroupTrays']} sheet" in after_tk["shares"][0]
+            and f"{c['leftRows']} rows of " in after_tk["shares"][0]
+            and all(dc not in after_tk["shares"][0] for dc in c["droppedCrops"])
+            and after_nu["shares"] == after_tk["shares"]
+            and any(v == str(after_tk["fig"]["sheets"]) and "rockwool sheet" in u for v, u in after_nu["lead"])
+            and (after_tk["fig"]["trays"] == 0 or any(v == str(after_tk["fig"]["trays"]) and u in ("tray", "trays") for v, u in after_nu["lead"]))
+            and any(v == str(after_tk["fig"]["kinds"]) and "variet" in u for v, u in after_nu["lead"])
+        )
+        check("ticking all varieties on a rockwool sheet drops that sheet and updates share banner and counts identically on Tasks and Nursery", wool_ok, {"case": c, "before": before_tk, "mid": mid_tk, "after_tk": after_tk, "after_nu": after_nu})
+        for _ in c["doneKeys"]:
+            page.evaluate("LRFApp.undo()")
+            page.wait_for_timeout(200)
+        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.show(d); }", c["day"])
+        page.wait_for_timeout(200)
+        undone_tk = page.evaluate(READ_STATE)
+        check("Undo restores shared rockwool-sheet counts and header", undone_tk["fig"] == before_tk["fig"] and undone_tk["shares"] == before_tk["shares"], {"before": before_tk, "undone": undone_tk})
+        page.context.close()
+
     check("no error on the page", not errors, errors[:3])
     browser.close()
 

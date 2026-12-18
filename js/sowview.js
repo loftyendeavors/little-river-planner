@@ -408,26 +408,50 @@
     const kids = [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? jobCount(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), withShares(rows, stock, now)];
     return onNursery() ? h('div.tk-day-jobs', kids) : kids;   // a day stays whole where the days stand in two columns
   }
-  /** The line above sowings that share trays: how many trays there are, and how they are filled. Each row then says its own tray and rows. */
-  function shareLine(line) {
-    const g = line.group, list = line.groupLines, wool = g.medium === 'rockwool', crops = [...new Set(list.map(l => T.short(l.crop.name)))];
+  const groupTrays = (g, list) => (root.LRFTrayMap ? root.LRFTrayMap.groupTrays(g, list) : whole(g.trays));
+  /** The line above sowings that share trays: how many trays remain, and how they are filled. Each row then says its own tray and rows. */
+  function shareLine(line, openLines) {
+    const g = line.group;
+    const list = openLines && openLines.length ? openLines : line.groupLines;
+    const wool = g.medium === 'rockwool';
+    const crops = [...new Set(list.map(l => T.short(l.crop.name)))];
     const crop = wool && crops.length > 1 ? crops.join(' and ') : crops[0];
-    const lead = wool ? `${crop}: ${plural(list.length, 'sowing')} share ${plural(g.trays, 'sheet')}, on ${plural(g.carriers || g.trays, 'open 1020 tray')}`
-      : `${crop}: ${plural(list.length, 'variety', 'varieties')} share ${plural(g.trays, 'tray')}`;
-    const how = `${num(g.cells / g.tray.columns)} rows of ${num(g.tray.columns)} in ${num(g.tray.cells)}-cell ${wool ? 'sheets' : 'trays'}, filled in the order listed`;
+    const trays = groupTrays(g, list);
+    const carriers = g.carriers > 0 && g.trays > 0 ? Math.ceil(trays * g.carriers / g.trays) : trays;
+    const rows = list.every(l => Number.isInteger(l.rowsFrom) && Number.isInteger(l.rowsTo) && l.rowsTo > l.rowsFrom)
+      ? list.reduce((n, l) => n + (l.rowsTo - l.rowsFrom), 0)
+      : g.cells / g.tray.columns;
+    const lead = wool ? `${crop}: ${plural(list.length, 'sowing')} share ${plural(trays, 'sheet')}, on ${plural(carriers, 'open 1020 tray')}`
+      : `${crop}: ${plural(list.length, 'variety', 'varieties')} share ${plural(trays, 'tray')}`;
+    const how = `${num(rows)} rows of ${num(g.tray.columns)} in ${num(g.tray.cells)}-cell ${wool ? 'sheets' : 'trays'}, filled in the order listed`;
     return h('div.tk-share', { dataset: { group: line.key } },
       h('b', TRAY(), h('span', lead)),
       ' ',
       h('span.tk-share-more', how));   // on a phone each row's own tray and rows say it
   }
-  const shares = t => t.sow && isOpen(t) && t.line.group && t.line.groupLines.length > 1 ? t.line.group : null;
   /** The rows, with the line above each set that shares trays; a set's own rows are marked, so a rail can hold them together. */
-  const withShares = (rows, stock, now) => rows.flatMap((t, i) => {
-    const group = shares(t), el = rowEl(t, stock, now);
-    if (!group) return [el];
-    el.classList.add('shared');
-    return !i || shares(rows[i - 1]) !== group ? [shareLine(t.line), el] : [el];
-  });
+  const withShares = (rows, stock, now) => {
+    const byGroup = new Map();
+    for (const t of rows) {
+      if (!t.sow || !isOpen(t) || !t.line.group) continue;
+      const g = t.line.group;
+      const list = byGroup.get(g) || [];
+      list.push(t.line);
+      byGroup.set(g, list);
+    }
+    const shareGroup = t => {
+      if (!t.sow || !isOpen(t) || !t.line.group) return null;
+      const list = byGroup.get(t.line.group);
+      return list && list.length > 1 ? t.line.group : null;
+    };
+    return rows.flatMap((t, i) => {
+      const group = shareGroup(t);
+      const el = rowEl(t, stock, now);
+      if (!group) return [el];
+      el.classList.add('shared');
+      return !i || shareGroup(rows[i - 1]) !== group ? [shareLine(t.line, byGroup.get(group)), el] : [el];
+    });
+  };
   /**
    * What is late stands under today's work as one line that opens: the word Late, how much it holds (as a group's line says it)
    * and how far back it goes. A press opens its rows in place, oldest first, with "Mark all done"; another folds them. Each half
@@ -538,6 +562,16 @@
   /** The trays, rockwool sheets and mix the open sowings in view take, by size, and how many varieties. Null when there is no sowing in trays. */
   function fillFigures(rows) {
     const sizes = new Map(), groups = new Set(), kinds = new Set(), own = (App.state.plan.lrfNext || {}).supplies || null, N = root.LRFNursery;
+    const byGroup = new Map();
+    for (const t of rows) {
+      const l = t.line;
+      if (!t.sow || l.kind === 'direct' || l.kind === 'live' || !isOpen(t)) continue;
+      const b = l.batch;
+      if (!b || b.medium === 'pots' || !l.group) continue;
+      const list = byGroup.get(l.group.id) || [];
+      list.push(l);
+      byGroup.set(l.group.id, list);
+    }
     let trays = 0, sheets = 0, mix = 0;
     const take = (label, n, mixId) => { if (!(n > 0)) return; sizes.set(label, (sizes.get(label) || 0) + n); const each = mixId && N ? N.mixEach(own, mixId) : null; if (each != null) mix += n * each; };
     for (const t of rows) {
@@ -550,7 +584,8 @@
       const g = l.group, key = g ? g.id : l.key;
       if (groups.has(key)) continue;   // trays shared by several sowings are counted once
       groups.add(key);
-      const n = whole(g ? g.trays : b.trays), cells = (g || b).tray.cells;
+      const n = g ? groupTrays(g, byGroup.get(g.id) || []) : whole(b.trays);
+      const cells = (g || b).tray.cells;
       if (l.kind === 'rockwool') { sheets += n; take(`${num(cells)}-cell sheet`, n, null); } else { trays += n; take(`${num(cells)}`, n, 'tray-' + cells); }
     }
     return trays + sheets ? { trays, sheets, mix, kinds: kinds.size, sizes: [...sizes].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), undefined, { numeric: true })) } : null;
