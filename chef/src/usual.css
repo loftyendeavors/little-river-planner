@@ -84,3 +84,6 @@
 .amountField input.bad{color:var(--amber)}
 .amountField span{font-size:11px;color:var(--mute);line-height:1.1}
 @media (max-width:360px){.usualStep .key{width:46px;height:46px}.amountField{width:56px}.usualStep{gap:4px}}
+/* The same keys on Request more / less, so every amount a chef sets feels the same. */
+.step button{width:48px;height:48px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px rgb(19 36 28/.12),0 3px 0 #c3ccc2,0 5px 8px rgb(19 36 28/.14);transition:transform .12s,box-shadow .12s}
+.step button:active:not(:disabled){transform:translateY(2px);box-shadow:0 0 0 1px rgb(19 36 28/.12),0 1px 0 #c3ccc2;opacity:1}
