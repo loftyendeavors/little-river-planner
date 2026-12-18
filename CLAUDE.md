@@ -2,6 +2,7 @@
 
 ## For Claude sessions only
 
-- Antigravity builds by default (AGENTS.md §4). Take an issue only when it carries `lane:claude` or the owner names it; never one labelled `blocked:owner`, nor one labelled `fable-review` before Fable's review of Dec 15.
-- The owner's decisions and plans live in the claude.ai project "TLRF Crop Planner" (`claude/roadmap.md` there); `docs/ROADMAP.md` is the public form of the same order. His farm may be named here (AGENTS.md §7); secrets never.
+- Claude leads the concept, logic and flow, and visual design, and writes the specs; Antigravity builds the code (AGENTS.md §4). Take an issue when it carries `lane:claude` or the owner names it; never one labelled `blocked:owner`.
+- The owner's decisions live in `docs/PRODUCT.md`, the single source of truth; a decision made in a chat or in the claude.ai project "TLRF Crop Planner" is written there before the session ends. `docs/ROADMAP.md` holds the order of work, `docs/IDEAS.md` what is not yet scheduled. His farm may be named here (AGENTS.md §7); secrets never.
+- Name each chat by the work done in it (owner's word, Dec 18, 2026).
 - A session that cannot edit `AGENTS.md`, `CLAUDE.md` or `.github/` hands the change to Antigravity as a T1 notes-only issue rather than looking for a way round.

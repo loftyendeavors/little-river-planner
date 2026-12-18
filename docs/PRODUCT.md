@@ -1,0 +1,114 @@
+# The product
+
+The one written picture of what the Little River Farm Planner is and where it is going. **Every design chat, every build and every reading starts here,** whichever agent or tool runs it. A decision made anywhere else (a chat, the claude.ai project, Perplexity, a comment) counts only once it is written on this page. A change of direction ends with a change to this page, in the same pull request as nothing else.
+
+`docs/ROADMAP.md` holds the order of work, `docs/IDEAS.md` the ideas not yet scheduled, `DESIGN.md` the screens' rules, `docs/glossary.md` the words, and `AGENTS.md` who does what.
+
+**The design rounds stay where they are.** The rounds of drawings and the owner's answers on each screen live in the claude.ai project "TLRF Crop Planner" (docs under `claude/`: the Houses and Water rounds, the irrigation module rounds, the crop health rounds, `claude/crop-steering-knowledge.md`, the Water page look of Dec 18, the Climate looks). This page does not repeat them. **A design session reads the latest round on its subject, and the owner's answers there, before it proposes anything;** what a round settles about the product's direction is copied here.
+
+Written Dec 18, 2026, from the owner's spoken walkthrough of that day.
+
+## What it is for
+
+One app that runs a market farm's season: what to grow where and when, what to sow and pot up this week, what to pick and record, what the restaurants can expect, and how each greenhouse and each irrigation zone is steered. Its first user is the owner, at Little River Farm; next come a few trusted test growers.
+
+What it does not do: take or track orders. Sales and invoices live in QuickBooks; the planner models demand and plans successions to meet it (Nov 14, 2026).
+
+## The jobs that must be exactly right
+
+All four, before the first sowing on January 18, 2027:
+
+1. **Bed map and successions:** what goes where, and when.
+2. **Nursery, sowing and trays.**
+3. **Field tasks and harvest recording,** on a phone in the field.
+4. **Forecast and demand for the restaurant accounts,** over the whole season.
+
+## The farm walk
+
+The weekly farm walk is the centre of the farm model (AGENTS.md §5). Observations are recorded on the phone during the walk. A scouting log (observations tied to a bed and a planting, with photos) is in `docs/IDEAS.md`.
+
+## Restaurants and chefs
+
+- **The chef planning sheet:** each restaurant gets its own sheet, made from the Forecast page, which chefs use to plan menus and, early in the season, to settle what the farm grows for them. Each crop's line: the weeks it is available, a typical weekly amount, the price; variety notes open on a click and stay off the printed sheet. (#693; chef sessions begin the week of Dec 21, 2026.)
+- **Requests come back as demand, not orders.** The owner enters a chef's wishes in Weekly buyer demand; its "Save and plan the shortfall" suggests successions to meet them, and the owner approves any change to the plan.
+- **Later: a link for each chef,** showing that restaurant's forecast only, where the chef can request crops and adjust quantities. The requests return to the planner as demand, and the planner suggests succession changes, small changes to the current plan included, for the owner to approve. The link can be withdrawn.
+
+## The farm at a glance: a dashboard
+
+The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that shows how the whole farm is running: money, crop health, trends, and what needs dealing with. The planner already collects the data (forecast, harvest records, sales read from QuickBooks, the houses' climate, water, the farm walk, Loose ends) but there is no one place to see it.
+
+- **Its own page, and the planner's home page,** not part of Forecast or Tasks: Forecast is the detail of supply, Tasks the work of the week. The dashboard sits above both and every widget opens the page where the thing is acted on.
+- **A small map of the farm on it** (Dec 18): each house and bed coloured by whether something needs the grower (a problem, something to watch, or nothing); a tap opens the full Map. The full map stays on its own page.
+- **Each widget answers a question the grower acts on** (is this week's picking on forecast, which house is off its steering goal, which restaurant is short, what is overdue); no chart is there only to be looked at.
+- **It reads, never writes:** figures come from the rules files that already compute them (`forecast.js`, `sales.js`, `farmcore.js`, `walklog.js`), never worked out again on the page.
+- Claude draws it on the owner's farm first (§ "The look"); its widgets are settled with him before any is built.
+
+## Houses: climate in the same app
+
+- **The Climate page is already in the planner** (#505, merged Dec 16, 2026), on the Houses service behind it (the private repository `loftyendeavors/houses-headgrower`). The claude.ai Houses page is not retired.
+- **Each house has one page, "ground under the plant"** (Dec 16): the house's beds and water sit under the plant on one page; Climate is its own page with all the houses.
+- **A full replica of the HeadGrower controls.** Once the in-person test in all three houses shows every vent, fan and heater moving as predicted, all three go live together (Dec 17), and the owner's own commands go straight to HeadGrower with no approval step (Dec 18). The autopilot's suggestions wait for his approval; the approval feature is kept (Dec 15).
+- **Manual controls move onto each house's own page** (Dec 18, replacing Dec 16's separate controls widget on the Climate main screen).
+- **Backup heat:** Production Houses A and B each have a backup heater on its own thermostat, always set at 40 °F (Dec 16). The glass house's fail-safe thermostat holds a low of 50 °F that the control system cannot change. The backup thermostats and heaters run on the generator; HeadGrower does not. So in a power cut the page says plainly that a controller is offline and since when, never shows a command as sent, and never offers the glass house a minimum below 50 °F.
+- The unmerged branches `climate-page` and `climate-polish` hold earlier Climate work; the owner sees them before they are used or retired.
+
+## Putting the farm on the map
+
+**At the end of the pipeline (owner's word, Dec 18, 2026).** The farm is in the middle of a large capital project (new beds and garden areas, a new greenhouse, in-ground beds becoming raised beds), and today's map works well enough. The map keeps the owner's drawn base map (made from a Google Earth capture and corrected by him in Claude Design, Dec 5, 2026).
+
+- On Dec 17 he dismissed the state aerial photos, a drone flight, Figma and the base-map pilot as base-map ideas; on Dec 18 a drone flight came up again as something for "eventually". Neither is to be proposed again before this work comes up.
+- What stands for then: a new grower's setup is the hardest step and must become far easier; a dots outline tool for tracing irregular gardens, the dots never snapping (Dec 5); a tutorial for designing one's own farm, universal, coming last (Dec 5).
+- Any imagery a grower traces on has to allow it: Google's terms forbid creating content from Google Maps content, naming tracing from the satellite base map, and using Google Maps services with or near a non-Google map ([Google Maps Platform Terms](https://cloud.google.com/maps-platform/terms) §3.2.3(c), (e)).
+
+## The map carries information, not only crops
+
+The map is where the farm's information is laid over the ground (owner's word, Dec 18, 2026). Two kinds, kept apart:
+
+- **Lenses colour the beds by one measure, one at a time.** Today: Whole season, On this date, Projected revenue, In use (`js/maplens.js`). Next: "Needs you" (the dashboard's small map), and later crop health from the farm walk.
+- **Layers place things on top, several at once:** irrigation zones, valves, Dosatrons, sensors with their latest readings, the houses with their climate state, and walk observations. The same layers serve the first setup (draw a zone, place a Dosatron or a sensor) and daily reading (which zone is running, what a probe says). Nothing of this is on the map yet.
+
+## Water and feed
+
+- **The Water page** (Dec 16): three tabs, the outside beds on a simplified field map (each bed's weekly target, soil moisture and EC, fertility against target, run times, a nudge); greenhouse crops; crates and grow bags. Manual controls on it too, parallel to Climate's. Its look is being drawn (`claude/water-page-look-round-1-2026-12-18.md` in the project).
+- **Irrigation on the map:** zones, valves, Dosatrons and sensors drawn and placed on the farm map, for setup and for daily reading (the map's layers, above). Dosatrons are assigned to gardens by the grower; several per house, one shared by two gardens, a third for pH (Dec 16, 17).
+- **Hydrawise control from the planner:** manual control of watering, and the autopilot: one click applies the farm model's recommendation, then the owner's approval, then it is sent straight to the clock (Dec 16).
+- **How approved minutes reach Hydrawise: the schedule itself is changed** (Dec 16, chosen over Claude's recommended light base schedule with the planner adding or holding runs, knowing it uses Hydrawise's unpublished connection). **A week with no new approval keeps the last schedule running** (Dec 18: watering on outdated settings is better than nothing).
+- **A hard maximum run length per zone** that approval cannot raise (proposed Dec 18).
+- Hunter clock "205": zones 1 and 2 are Berry Patch Large and Small, zone 3 the Hill Garden, zone 4 empty (Dec 16).
+- A Dosatron is always a hand job.
+
+## Accounts and a guided start
+
+- **Trusted test growers only,** each with an account: a username and a real password. Accounts are on Cloudflare only (Supabase dropped, Dec 5), through a sign-in service built for it rather than passwords kept by the planner's own code. This replaces the sync passphrase. The first tester is a grower friend with field and greenhouse crops (Dec 5).
+- **At sign-up a tester ticks a test-user agreement** that limits the farm's liability and says no sensitive data goes into the app; the agreement's version and the time of acceptance are kept with the account. A lawyer checks its wording before the first tester is invited.
+- **A guided start:** a new account is walked step by step through making its own farm, and can experiment freely.
+- **Saving becomes invisible to the grower:** the save, restore, backup and local-storage machinery stays underneath (the phone still works with no signal in the field) but the grower no longer manages it.
+- **Test accounts never send anything to real equipment.**
+- Timing: designed now; switched over after January 18, with the owner's own plan on today's saving until then.
+
+## Modules on and off
+
+Every module and feature can be turned on or off very easily, from the Features page (`js/features.js`), which grows to cover every module.
+
+## The look
+
+Claude proposes one direction, drawn on the owner's own farm, before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
+
+## How the work runs
+
+- **Claude** leads the concept, the logic and flow, and the visual design, and writes each spec. **Antigravity** (Gemini 4 Neon) builds the code and is asked for its view on design, which Claude weighs seriously.
+- **Parallel lines of work, each on its own area** (AGENTS.md §3 "Batch by area"), all starting from this page. Two lines never change the same screen at once.
+- **Readings:** saved data and planning figures by Opus inside Antigravity in a fresh session that did not build the change (or the API reviewer on Opus); smaller changes by the API reviewer; polish by none.
+
+## Decisions in force
+
+Newest first. Each was given by the owner; older ones stand unless a newer line replaces them.
+
+| Date | Decision |
+|---|---|
+| Dec 18, 2026 | The chef planning sheet and chef links; the dashboard as home page; the map carrying layers; accounts with a guided start; modules on and off; the owner's commands straight to HeadGrower and manual controls on each house's page; an unapproved week keeps the last Hydrawise schedule; map setup last. Claude leads concept and design, Antigravity builds. No freeze. Antigravity runs in the cloud (remote agents), not on a computer of his. This page is the repository's single picture of the product. |
+| Dec 16–17, 2026 | Houses and Water are one design (one page per house, "ground under the plant"; Climate its own page). Irrigation autopilot sends straight to the clock after approval, by changing the Hydrawise schedule itself. The Water page's three tabs. Climate live in all three houses together after the in-person test. See the project's design rounds for the screens. |
+| Dec 15, 2026 | UI design and the farm-model core go to Claude (6 pm). Houses sends the three climate set points without an approval after commissioning; modes, alarms and out-of-bounds figures were asked (now: the owner's own commands go straight through). DESIGN.md rule 2 is not followed where it makes no sense. |
+| Dec 14, 2026 | Antigravity builds as much as possible. Water, feed and climate are one farm model (no area paused). The farm may be named in the repository; privacy is not a concern, secrets never. |
+| Dec 8, 2026 | Previews, drawings and figure checks use the owner's live plan. |
+| Nov 14, 2026 | Orders stay in QuickBooks; the planner models demand and successions and marks harvests for yield. |
