@@ -83,11 +83,21 @@
     } catch (_) { UI.toast('Downloads are not available in this view. Copy the list instead.'); }
   }
   async function copy(text, box) {
-    try { await navigator.clipboard.writeText(text); UI.toast('Copied. Paste it into an email or a text.'); return; } catch (_) { /* fall through to selecting it */ }
-    const range = document.createRange(); range.selectNodeContents(box);
-    const sel = root.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    try { await navigator.clipboard.writeText(text); UI.toast('Copied. Paste it into an email or a text.'); return; } catch (_) { /* fall through to fallback copy */ }
     let done = false;
+    const area = h('textarea', { readOnly: true, 'aria-hidden': 'true', tabindex: -1, style: { position: 'fixed', left: '-9999px', top: '0', opacity: '0' } });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     try { done = document.execCommand('copy'); } catch (_) { done = false; }
+    area.remove();
+    if (!done && box) {
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      const sel = root.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
     UI.toast(done ? 'Copied. Paste it into an email or a text.' : 'The list is selected: press Ctrl+C (or Cmd+C) to copy it.');
   }
   function print(text) {
@@ -117,36 +127,165 @@
       }),
     };
   }
-  /** The list that goes to a chef: pick the stretch, look at it, then copy, print or download it. */
+  /** Seed-library notes and description for one variety, deduplicated when identical. */
+  function varietyNotes(eng, id) {
+    if (!id) return [];
+    const v = eng.variety(id);
+    if (!v) return [];
+    const note = String(v.notes || '').trim();
+    const desc = String(v.description || '').trim();
+    const out = [];
+    if (note) out.push(note);
+    if (desc && desc !== note) out.push(desc);
+    return out;
+  }
+  /** The list that goes to a chef: pick who it is for and the stretch, look at it, then copy, print or download it. */
   function share() {
     // what is sent is what is for sale: plantings marked for personal use are not in it
+    const eng = App.seenEngine();
     const m = model('commercial'), left = model().personal, wk = thisWeek(m), weeks = F.periods(m, 'week'), at = weeks.findIndex(c => c.key === wk.key), s = F.season(m);
-    const send = sendModel(App.seenEngine(), m);
+    const send = sendModel(eng, m);
+    const buyerList = F.buyers(App.state.plan);
     const ranges = [['this', `Week of ${day(wk.start)}`, () => ({ cols: [wk], grain: 'week' })], ['four', 'The next four weeks', () => ({ cols: weeks.slice(at, at + 4), grain: 'week' })],
       ['weeks', 'The whole season, week by week', () => ({ cols: s ? F.periods(m, 'week', s.i0, s.i1) : [], grain: 'week' })], ['months', 'The whole season, month by month', () => ({ cols: s ? F.periods(m, 'month', s.i0, s.i1) : [], grain: 'month' })]];
+    const buyerSelect = h('select', { id: 'hvShareFor', dataset: { hook: 'fc-share-for' } },
+      h('option', { value: '' }, 'Everyone'),
+      buyerList.map((b, i) => h('option', { value: String(i) }, b.name)));
+    const seasonOpt = h('option', { value: 'season' }, 'The whole season');
     const range = h('select', { id: 'hvShareRange', 'aria-label': 'Which stretch' }, ranges.map(([v, label]) => h('option', { value: v }, label)));
     const kind = h('select', { id: 'hvShareKind', 'aria-label': 'Which kinds' }, h('option', { value: '' }, 'Everything'), F.GROUPS.map(([g, short]) => h('option', { value: g }, `${short} only`)));
     const varieties = h('input', { type: 'checkbox', id: 'hvShareVar' }), prices = h('input', { type: 'checkbox', id: 'hvSharePrice' });
     const sheet = h('div.hv-sheet', { id: 'hvSheet', tabindex: 0 });
+    let lastEveryoneRange = 'this';
+    let plainText = '';
+    const pickedBuyer = () => (buyerSelect.value === '' ? null : buyerList[Number(buyerSelect.value)] || null);
+    const isSeasonSheet = () => !!pickedBuyer() && range.value === 'season';
     const current = () => {
-      const { cols, grain } = ranges.find(x => x[0] === range.value)[2]();
-      return { cols, options: { farm: App.state.plan.settings.farm || 'Farm', grain, varieties: varieties.checked, prices: prices.checked, group: kind.value || undefined } };
+      const farm = App.state.plan.settings.farm || 'Farm';
+      const buyer = pickedBuyer();
+      if (buyer && range.value === 'season') {
+        return {
+          season: true,
+          buyer,
+          options: {
+            farm,
+            buyer,
+            varieties: varieties.checked,
+            prices: prices.checked,
+            group: kind.value || undefined,
+            demand: App.state.plan.lrfNext?.buyerDemand || [],
+          },
+        };
+      }
+      const found = ranges.find(x => x[0] === range.value) || ranges[0];
+      const { cols, grain } = found[2]();
+      return {
+        season: false,
+        buyer,
+        cols,
+        options: { farm, grain, varieties: varieties.checked, prices: prices.checked, group: kind.value || undefined },
+      };
     };
-    const draw = () => { const { cols, options } = current(); sheet.textContent = F.text(send, cols, options); };
-    for (const el of [range, kind, varieties, prices]) el.addEventListener('change', draw);
+    const renderSeasonPreview = data => {
+      clear(sheet);
+      let noteSeq = 0;
+      const parts = [
+        h('div.hv-sheet-line', data.head),
+        h('div.hv-sheet-line', data.subhead),
+      ];
+      if (!data.sections.length) {
+        parts.push(h('div.hv-sheet-sec', 'Nothing forecast.'));
+      }
+      for (const sec of data.sections) {
+        parts.push(h('div.hv-sheet-sec', sec.title));
+        for (const item of sec.items) {
+          parts.push(h('div.hv-sheet-line', `  ${item.label} ${item.dots} ${item.detail}`));
+          for (const v of item.varieties) {
+            const notes = varietyNotes(eng, v.id);
+            if (notes.length) {
+              const noteId = `hvVarNote_${noteSeq++}`;
+              const noteBox = h('div.hv-var-note', { id: noteId, hidden: true, dataset: { hook: 'fc-share-var-note', variety: v.id } }, notes.map(t => h('p', t)));
+              const btn = h('button.hv-var-btn', {
+                type: 'button',
+                'aria-expanded': 'false',
+                'aria-controls': noteId,
+                dataset: { hook: 'fc-share-var', variety: v.id },
+                onclick: () => {
+                  const open = noteBox.hidden;
+                  noteBox.hidden = !open;
+                  btn.setAttribute('aria-expanded', String(open));
+                },
+              }, v.name);
+              parts.push(h('div.hv-sheet-line', '    ', btn, ` ${v.dots} ${v.detail}`));
+              parts.push(noteBox);
+            } else {
+              parts.push(h('div.hv-sheet-line', `    ${v.name} ${v.dots} ${v.detail}`));
+            }
+          }
+        }
+      }
+      if (data.requests.length) {
+        parts.push(h('div.hv-sheet-sec', 'What you have asked for'));
+        for (const req of data.requests) {
+          parts.push(h('div.hv-sheet-line', { dataset: { hook: 'fc-share-req', product: req.product } }, `  ${req.line}`));
+        }
+      }
+      UI.add(sheet, parts);
+    };
+    const draw = () => {
+      const state = current();
+      if (state.season) {
+        const data = F.seasonSheet(send, state.options);
+        plainText = F.seasonText(send, state.options);
+        renderSeasonPreview(data);
+      } else {
+        plainText = F.text(send, state.cols, state.options);
+        clear(sheet);
+        sheet.textContent = plainText;
+      }
+    };
+    buyerSelect.addEventListener('change', () => {
+      if (pickedBuyer()) {
+        if (!seasonOpt.parentNode) {
+          lastEveryoneRange = range.value || 'this';
+          range.prepend(seasonOpt);
+          range.value = 'season';
+        }
+      } else if (seasonOpt.parentNode) {
+        seasonOpt.remove();
+        range.value = lastEveryoneRange;
+      }
+      draw();
+    });
+    range.addEventListener('change', () => {
+      if (!pickedBuyer()) lastEveryoneRange = range.value;
+      draw();
+    });
+    for (const el of [kind, varieties, prices]) el.addEventListener('change', draw);
     const close = () => { dialog.close(); dialog.remove(); };
+    const slug = s0 => String(s0 || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'farm';
+    const downloadCsv = () => {
+      const state = current();
+      if (state.season) {
+        const name = `${slug(state.options.farm)}-${slug(state.buyer.name)}-season-${m.year}.csv`;
+        download(name, F.seasonCsv(send, state.options), 'text/csv');
+      } else {
+        const name = `${state.options.farm.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-availability-${m.year}.csv`;
+        download(name, F.csv(send, state.cols, state.options), 'text/csv');
+      }
+    };
     const dialog = h('dialog.dialog.wide', { id: 'hvShare', oncancel: e => { e.preventDefault(); close(); } },
       h('h2', 'A list to send'), h('p', 'What the plan expects to have, as plain text for an email or a text message. Quantities are rounded down, never up.'),
       left ? h('p.dlg-hint', { id: 'hvShareOwn' }, `${num(left)} planting${left === 1 ? '' : 's'} marked for personal use ${left === 1 ? 'is' : 'are'} left out of this list.`) : null,
-      h('div.hv-opts', range, kind, h('label', varieties, 'Name the varieties'), h('label', prices, 'Show prices')),
+      h('div.hv-opts', h('label', { htmlFor: 'hvShareFor' }, 'For', buyerSelect), range, kind, h('label', varieties, 'Name the varieties'), h('label', prices, 'Show prices')),
       sheet,
       framed ? h('p.dlg-hint', 'Here the list can be copied. Printing it or downloading a spreadsheet needs the planner opened at its own address.') : null,
       h('div.dialog-actions',
-        framed ? null : h('button.btn', { type: 'button', id: 'hvCsv', onclick: () => { const { cols, options } = current(); download(`${options.farm.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-availability-${m.year}.csv`, F.csv(send, cols, options), 'text/csv'); } }, 'Download spreadsheet'),
-        framed ? null : h('button.btn', { type: 'button', id: 'hvPrint', onclick: () => print(sheet.textContent) }, 'Print'),
+        framed ? null : h('button.btn', { type: 'button', id: 'hvCsv', onclick: downloadCsv }, 'Download spreadsheet'),
+        framed ? null : h('button.btn', { type: 'button', id: 'hvPrint', onclick: () => print(plainText) }, 'Print'),
         h('span.grow'),
         h('button.btn', { type: 'button', onclick: close }, 'Close'),
-        h('button.btn.primary', { type: 'button', id: 'hvCopy', onclick: () => copy(sheet.textContent, sheet) }, 'Copy')));
+        h('button.btn.primary', { type: 'button', id: 'hvCopy', onclick: () => copy(plainText, isSeasonSheet() ? null : sheet) }, 'Copy')));
     document.body.append(dialog); draw(); dialog.showModal();
   }
   /** A crop the Successions page can plan to a weekly amount. Tray crops follow weekly demand instead. */
