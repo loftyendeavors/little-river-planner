@@ -15,8 +15,9 @@ function WeeklyRequest({modal,save}){
  const base=weeks.slice(from,to+1).map(i=>edit&&edit.from<=i&&i<=edit.to?edit.amount:c.w[i])
  const baseLo=Math.min(...base),baseHi=Math.max(...base)
  const baseText=baseHi===baseLo?amount(c,baseLo):baseLo+'–'+amount(c,baseHi)
- const tick=c.u==='lb'&&(baseHi<10||!Number.isInteger(baseHi))?.1:1
- const [value,write]=state(String(intent==='more'?qRound(baseHi+tick):intent==='less'?qRound(Math.max(c.u==='lb'?.1:1,(baseLo||baseHi)-tick)):(edit?.amount??baseLo)))
+ // Steps a chef can feel: half a pound under 10 lb, whole units above; a typed figure may still carry one decimal.
+ const tick=c.u==='lb'&&baseHi<10?.5:1
+ const [value,write]=state(String(intent==='more'?Math.round((baseHi+tick)/tick)*tick:intent==='less'?Math.max(c.u==='lb'?.5:1,Math.round(((baseLo||baseHi)-tick)/tick)*tick):(edit?.amount??baseLo)))
  const [note,setNote]=state(edit?.note??(pref?'Prefer '+pref+' if available.':''))
  const service=edit?.service??modal.service
  const activeService=service!=null&&Math.floor(service/7)>=from&&Math.floor(service/7)<=to?service:null
@@ -28,7 +29,7 @@ function WeeklyRequest({modal,save}){
  const gaps=range.filter(i=>n>c.w[i]),no=range.filter(i=>!c.w[i])
  const conflict=modal.others?.find(r=>r.id!==edit?.id&&r.crop===c.id&&!r.reply&&r.from<=to&&r.to>=from)
  const largest=gaps.sort((a,b)=>c.w[a]-c.w[b])[0],delta=Math.round((n-c.w[largest])*10)/10
- const step=weighted&&(c.peak<10||n<=1||!Number.isInteger(n))?.1:1
+ const step=weighted&&(c.peak<10||n<=1)?.5:1
  const low=minimum(c,from,to)
  function adjust(d){write(String(Math.round(Math.min(9999,Math.max(weighted?.1:1,(ok?n:0)+step*d))*10)/10))}
  return <form onSubmit={e=>{e.preventDefault();if(ok&&!conflict)save({id:edit?.id,kind:'weekly',service:activeService,crop:c.id,name:c.n,amount:n,from,to,note:note.trim()})}}>

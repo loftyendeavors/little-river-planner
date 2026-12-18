@@ -15,3 +15,5 @@ html,body{background:var(--bg)}
 .walkCard,.yearSheet,.rows,.reviewItem,.inboxEntry,.briefEmail,.balancePanel{box-shadow:var(--lift)}
 /* Sample figures: said once, plainly, beside the restaurant's name, so a sample is never read as the farm's plan. */
 .identity .sampleTag{display:inline-block;margin-left:var(--b);padding:1px var(--b);border-radius:999px;background:#e2e6e3;color:var(--ink);font-style:normal;font-size:.6875rem;font-weight:600;letter-spacing:0;white-space:nowrap;vertical-align:1px}
+/* Round 8 polish: on a narrow phone the unit beside the weekly total ("lb") was squeezed against the box and the + key; give it room and the ink of the figure it names. */
+@media (max-width:400px){.sheet .step{gap:4px}.sheet .step span{padding:0 6px 0 2px;color:var(--fg);font-weight:600}}

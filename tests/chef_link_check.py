@@ -100,6 +100,13 @@ async def run(width):
         await pg.locator('.yearCrop', has_text='Basil').first.click(); await pg.wait_for_selector('.detailPane')
         await pg.locator('.detailPane .weekKeys button:not([disabled])').first.click()
         await pg.get_by_role('button', name='Request more').click(); await pg.wait_for_selector('dialog[open] form')
+        # round 8: more on a small crop starts half a pound up, and the keys move by half a pound, not by 0.1 lb
+        first = float(await pg.input_value('dialog[open] input[aria-label="Weekly amount"]'))
+        await pg.get_by_role('button', name='Increase').click()
+        second = float(await pg.input_value('dialog[open] input[aria-label="Weekly amount"]'))
+        check(f'[{width}] Request more on basil moves in half pounds ({first}, then {second})', first * 2 == round(first * 2) and abs(second - first - 0.5) < 1e-9, (first, second))
+        unit_box = await pg.evaluate('''() => { const s = document.querySelector('dialog[open] .step span').getBoundingClientRect(), b = document.querySelector('dialog[open] .step button[aria-label=Increase]').getBoundingClientRect(), i = document.querySelector('dialog[open] .step input').getBoundingClientRect(); return s.left >= i.right - 1 && s.right <= b.left + 1 }''')
+        check(f'[{width}] the unit beside the weekly total clears the box and the + key', unit_box)
         await pg.fill('dialog[open] input[aria-label="Weekly amount"]', '5')
         await shot(pg, f'{width}-07-request')
         await pg.get_by_role('button', name='Review request').click(); await pg.wait_for_timeout(200)
