@@ -976,7 +976,9 @@ if (OLD && fs.existsSync(path.join(OLD, 'planshape.js'))) {
     }
     return box;
   };
-  const oldBox = loadOld(['planio.js', 'planshape.js', 'merge.js', 'waterfeed.js']);
+  // since #636 the build's waterfeed.js reads its lab tests through labtests.js, so a build before that has it is loaded with it
+  const oldFiles = ['planio.js', 'planshape.js', 'merge.js', 'labtests.js', 'waterfeed.js'];
+  const oldBox = loadOld(oldFiles.filter(f => fs.existsSync(path.join(OLD, f))));
   const exportedBackup = { ...IO.join(planWithTests, IO.split(backup).attic), lrfNextKeep: { v: 1, savedAt: '2027-04-10T08:00:00.000Z', device: 'dev-1', keep: { waterFeed: book } } };
   const oldSplit = oldBox.LRFPlanIO.split(exportedBackup);
   const oldCarried = oldBox.LRFPlanIO.carry(farm, oldSplit.core, exportedBackup.lrfNextKeep.keep);
