@@ -7,6 +7,7 @@ const path = require('node:path');
 const REPO = path.resolve(__dirname, '..');
 const [APP = REPO, PLAN = path.join(REPO, 'tests/farm/data/backup-plan.json')] = process.argv.slice(2);
 const EQ = require(path.join(APP, 'js/equipment.js'));
+const K = require(path.join(APP, 'js/walklog.js'));
 const M = require(path.join(APP, 'js/merge.js'));
 const IO = require(path.join(APP, 'js/planio.js'));
 const SH = require(path.join(__dirname, 'plan_shape.cjs'));
@@ -831,6 +832,156 @@ check('soil feel disagreeing with a meter steps its placement out until reseated
     meter: { value: 71, dryLine: 76, fullLine: 84 }
   });
   assert.equal(noSpotRes.steppedOut.length, 0);
+});
+
+check('concurrent walk step-out, reseat, map point and probe move on the same placement keep both edits cleanly', () => {
+  const ctx = makeCtx('cmerge');
+  const planOf = wf => ({ ...testPlan, lrfNext: { ...(testPlan.lrfNext || {}), waterFeed: wf } });
+  const basePlaced = EQ.placeProbe(baseBook, {
+    gateway: 'Clock house',
+    channel: 'soil_moisture_ec_ch8',
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    startAt: '2027-05-15T08:00:00Z'
+  }, ctx);
+  const pid = basePlaced.placed.id;
+  const startPlan = planOf(basePlaced.book);
+
+  // 1. Phone A walks and steps out P while Office B moves P to bed B (both merge directions)
+  const phoneABook = K.soil(basePlaced.book, g1.id, '2027-06-28', {
+    bedId: bedA.id,
+    spot: 'middle',
+    feel: 'moist',
+    meter: { value: 71, dryLine: 76, fullLine: 84 },
+    at: '2027-06-28T09:00:00.000Z'
+  });
+  const officeBMove = EQ.moveProbe(basePlaced.book, pid, {
+    bedId: bedB.id,
+    spot: 'door',
+    startAt: '2027-06-28T12:00:00Z'
+  }, ctx);
+  const qid = officeBMove.placed.id;
+  for (const [mineBook, theirsBook] of [[phoneABook, officeBMove.book], [officeBMove.book, phoneABook]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0, JSON.stringify(joined.report.items));
+    const wf = joined.plan.lrfNext.waterFeed;
+    assert.equal(wf.probePlacements[pid].endAt, '2027-06-28T12:00:00.000Z');
+    assert.equal(wf.probePlacements[pid].steppedOut.since, '2027-06-28');
+    assert.match(wf.probePlacements[pid].steppedOut.why, /dry line/);
+    assert.equal(wf.probePlacements[qid].endAt, null);
+    assert.equal(wf.probePlacements[qid].steppedOut, null);
+    assert.deepEqual(EQ.placementConflicts(wf), []);
+    assert.deepEqual(SH.check(joined.plan), { unknown: [], wrong: [] });
+    assert.deepEqual(SH.check(asFile(joined.plan), '', { attic: IO.CORE_KEYS }), { unknown: [], wrong: [] });
+  }
+
+  // 2. Map point on Phone A vs probe move on Office B (both directions)
+  const phoneAMap = EQ.placeOnMap(basePlaced.book, pid, { x: 140, y: 82 }, { now: '2027-06-28T09:10:00.000Z' }).book;
+  for (const [mineBook, theirsBook] of [[phoneAMap, officeBMove.book], [officeBMove.book, phoneAMap]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const wf = joined.plan.lrfNext.waterFeed;
+    assert.equal(wf.probePlacements[pid].endAt, '2027-06-28T12:00:00.000Z');
+    assert.deepEqual(wf.probePlacements[pid].at, { x: 140, y: 82 });
+    assert.deepEqual(EQ.placementConflicts(wf), []);
+  }
+
+  // 3. Walk step-out on Phone A vs map point on Office B (both directions)
+  for (const [mineBook, theirsBook] of [[phoneABook, phoneAMap], [phoneAMap, phoneABook]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.equal(p.endAt, null);
+    assert.equal(p.steppedOut.since, '2027-06-28');
+    assert.deepEqual(p.at, { x: 140, y: 82 });
+  }
+
+  // 4. Step-out at 09:00 vs later reseat at 10:00: later stamp wins in both directions
+  const phoneBReseated = EQ.reseatProbe(phoneABook, pid, { now: '2027-06-28T10:00:00.000Z' }).book;
+  for (const [mineBook, theirsBook] of [[phoneABook, phoneBReseated], [phoneBReseated, phoneABook]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    assert.equal(joined.plan.lrfNext.waterFeed.probePlacements[pid].steppedOut, null);
+  }
+  const phoneALaterStep = EQ.stepOutProbe(basePlaced.book, pid, {
+    since: '2027-06-28',
+    why: 'Felt dry where the meter read full'
+  }, { now: '2027-06-28T11:00:00.000Z' }).book;
+  for (const [mineBook, theirsBook] of [[phoneALaterStep, phoneBReseated], [phoneBReseated, phoneALaterStep]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    assert.match(joined.plan.lrfNext.waterFeed.probePlacements[pid].steppedOut.why, /full/);
+  }
+
+  // 5. Two map points at different times: later wins, including clearing to null
+  const mapLater = EQ.placeOnMap(basePlaced.book, pid, { x: 210, y: 95 }, { now: '2027-06-28T10:00:00.000Z' }).book;
+  const mapCleared = EQ.placeOnMap(mapLater, pid, null, { now: '2027-06-28T11:00:00.000Z' }).book;
+  for (const [mineBook, theirsBook] of [[phoneAMap, mapLater], [mapLater, phoneAMap]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.deepEqual(joined.plan.lrfNext.waterFeed.probePlacements[pid].at, { x: 210, y: 95 });
+  }
+  for (const [mineBook, theirsBook] of [[mapLater, mapCleared], [mapCleared, mapLater]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.plan.lrfNext.waterFeed.probePlacements[pid].at, null);
+  }
+
+  // 6. Legacy placement without #703 fields still merges step-out and move cleanly
+  const legacyPlacement = {
+    id: 'pl-legacy-merge',
+    gateway: 'Clock house',
+    gatewayId: 'gw-1',
+    channel: 'soil_moisture_ec_ch9',
+    probeId: null,
+    gardenId: g1.id,
+    bedId: bedA.id,
+    bedLabel: bedA.bed,
+    zoneId: zoneA.id,
+    zoneName: zoneA.name,
+    depthIn: 4,
+    distanceTapeIn: 4,
+    startAt: '2027-05-01T08:00:00Z',
+    endAt: null,
+    reason: 'placed',
+    priorPlacementId: null,
+    note: null
+  };
+  const legacyBook = { ...baseBook, probePlacements: { [legacyPlacement.id]: legacyPlacement } };
+  const legacyStepped = EQ.stepOutProbe(legacyBook, legacyPlacement.id, {
+    since: '2027-06-28',
+    why: 'Felt moist where the meter read under its dry line'
+  }, { now: '2027-06-28T09:00:00.000Z' }).book;
+  const legacyMoved = EQ.moveProbe(legacyBook, legacyPlacement.id, {
+    bedId: bedB.id,
+    startAt: '2027-06-28T12:00:00Z'
+  }, ctx).book;
+  const legacyMerged = M.merge(planOf(legacyBook), planOf(legacyStepped), planOf(legacyMoved));
+  assert.equal(legacyMerged.ok, true, legacyMerged.why);
+  assert.equal(legacyMerged.plan.lrfNext.waterFeed.probePlacements[legacyPlacement.id].endAt, '2027-06-28T12:00:00.000Z');
+  assert.equal(legacyMerged.plan.lrfNext.waterFeed.probePlacements[legacyPlacement.id].steppedOut.since, '2027-06-28');
+
+  // 7. Conflicting endAt from two offline moves reports same-box; deletion vs edit keeps edited placement
+  const officeAMove = EQ.moveProbe(basePlaced.book, pid, {
+    bedId: bedC.id,
+    startAt: '2027-06-28T11:30:00Z'
+  }, ctx).book;
+  const bothMoved = M.merge(startPlan, planOf(officeAMove), planOf(officeBMove.book));
+  assert.equal(bothMoved.ok, true, bothMoved.why);
+  assert.equal(bothMoved.plan.lrfNext.waterFeed.probePlacements[pid].endAt, '2027-06-28T12:00:00.000Z');
+  assert.equal(bothMoved.report.items.some(x => x.kind === 'same-box' && x.path.includes('endAt')), true);
+
+  const removedBook = { ...basePlaced.book, probePlacements: {} };
+  const removedVsEdit = M.merge(startPlan, planOf(removedBook), planOf(phoneABook));
+  assert.equal(removedVsEdit.ok, true, removedVsEdit.why);
+  assert.equal(removedVsEdit.plan.lrfNext.waterFeed.probePlacements[pid].steppedOut.since, '2027-06-28');
+  assert.equal(removedVsEdit.report.items.some(x => x.kind === 'kept'), true);
 });
 
 finished = true;

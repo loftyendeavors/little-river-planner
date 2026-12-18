@@ -581,7 +581,9 @@
     }
     const spot = optionalSpot(data.spot);
     const at = optionalMapPoint(data.at);
+    const atUpdatedAt = optionalMarkStamp(data.atUpdatedAt, 'map point time');
     const steppedOut = optionalSteppedOut(data.steppedOut, ctx);
+    const steppedOutAt = optionalMarkStamp(data.steppedOutAt, 'step-out time');
     const depthIn = optionalMeasure(data.depthIn, 'probe depth', 72);
     const distanceTapeIn = optionalMeasure(data.distanceTapeIn, 'distance from drip tape', 120);
     const startAt = parseInstant(data.startAt, 'placement start time', ctx);
@@ -611,7 +613,9 @@
       zoneName,
       spot,
       at,
+      atUpdatedAt,
       steppedOut,
+      steppedOutAt,
       depthIn,
       distanceTapeIn,
       startAt,
@@ -678,7 +682,9 @@
       zoneId: nextInput?.zoneId ?? null,
       spot: nextInput?.spot ?? null,
       at: nextInput?.at ?? null,
+      atUpdatedAt: null,
       steppedOut: null,
+      steppedOutAt: null,
       depthIn: nextInput?.depthIn ?? null,
       distanceTapeIn: nextInput?.distanceTapeIn ?? null,
       note: nextInput?.note ?? null,
@@ -803,8 +809,29 @@
     }
     return null;
   }
+  function optionalMarkStamp(raw, what) {
+    if (raw == null || raw === '') {
+      return null;
+    }
+    const text = String(raw).trim();
+    const ms = Date.parse(text);
+    if (!Number.isFinite(ms)) {
+      throw Error('Enter a valid ' + what + '.');
+    }
+    return new Date(ms).toISOString();
+  }
+  function markStamp(previousStamp, raw) {
+    const text = raw == null || raw === '' ? new Date().toISOString() : String(raw).trim();
+    const ms = Date.parse(text);
+    if (!Number.isFinite(ms)) {
+      throw Error('Enter a valid timestamp.');
+    }
+    const prevMs = typeof previousStamp === 'string' ? Date.parse(previousStamp) : NaN;
+    const nextMs = Number.isFinite(prevMs) && prevMs >= ms ? prevMs + 1 : ms;
+    return new Date(nextMs).toISOString();
+  }
   /** Set or clear a map point ({ x, y }, or null for unknown) on an active open probe placement. */
-  function placeOnMap(book, placementId, at) {
+  function placeOnMap(book, placementId, at, ctx = {}) {
     const current = book || {};
     const prior = !current.voids?.[placementId] ? current.probePlacements?.[placementId] : null;
     if (!prior) {
@@ -814,7 +841,8 @@
       throw Error('This probe placement has already ended.');
     }
     const point = optionalMapPoint(at);
-    const updated = { ...prior, at: point };
+    const atUpdatedAt = markStamp(prior.atUpdatedAt, ctx.now);
+    const updated = { ...prior, at: point, atUpdatedAt };
     const nextBook = {
       ...current,
       probePlacements: { ...current.probePlacements, [prior.id]: updated }
@@ -886,7 +914,8 @@
     if (!steppedOut) {
       throw Error('Enter stepped-out details with since and why.');
     }
-    const updated = { ...prior, steppedOut };
+    const steppedOutAt = markStamp(prior.steppedOutAt, ctx.now);
+    const updated = { ...prior, steppedOut, steppedOutAt };
     const nextBook = {
       ...current,
       probePlacements: { ...current.probePlacements, [prior.id]: updated }
@@ -894,7 +923,7 @@
     return { book: nextBook, placement: updated, undoBook: current };
   }
   /** Mark a stepped-out active open probe placement as reseated. */
-  function reseatProbe(book, placementId) {
+  function reseatProbe(book, placementId, ctx = {}) {
     const current = book || {};
     const prior = !current.voids?.[placementId] ? current.probePlacements?.[placementId] : null;
     if (!prior) {
@@ -903,7 +932,8 @@
     if (prior.endAt != null) {
       throw Error('This probe placement has already ended.');
     }
-    const updated = { ...prior, steppedOut: null };
+    const steppedOutAt = markStamp(prior.steppedOutAt, ctx.now);
+    const updated = { ...prior, steppedOut: null, steppedOutAt };
     const nextBook = {
       ...current,
       probePlacements: { ...current.probePlacements, [prior.id]: updated }

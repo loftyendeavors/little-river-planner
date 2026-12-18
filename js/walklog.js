@@ -109,7 +109,8 @@
     const next = keep(book, gardenId, day, 'soil', id, row, fields.at);
     if (row.spot && fields.meter && Q && typeof Q.stepOutFromSoil === 'function') {
       const since = given(fields.since) ? fields.since : day;
-      return Q.stepOutFromSoil(next, { gardenId, bedId: row.bedId, spot: row.spot, feel: row.feel, since, meter: fields.meter }).book;
+      const soilAt = next.walks[keyOf(gardenId, day)].soil[id].at;
+      return Q.stepOutFromSoil(next, { gardenId, bedId: row.bedId, spot: row.spot, feel: row.feel, since, meter: fields.meter }, { now: soilAt }).book;
     }
     return next;
   }

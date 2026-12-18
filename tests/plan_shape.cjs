@@ -646,8 +646,8 @@
     'lrfNext.waterFeed.soil.*.value': 'number',
     'lrfNext.waterFeed.soil.*.unit': 'text',
     'lrfNext.waterFeed.soil.*.at': 'text',
-    'lrfNext.waterFeed.probePlacements': 'map',
-    'lrfNext.waterFeed.probePlacements.*': 'object whole',
+    'lrfNext.waterFeed.probePlacements': 'map rule',
+    'lrfNext.waterFeed.probePlacements.*': 'object rule',
     'lrfNext.waterFeed.probePlacements.*.id': 'text',
     'lrfNext.waterFeed.probePlacements.*.gateway': 'text',
     'lrfNext.waterFeed.probePlacements.*.gatewayId': 'text',
@@ -662,9 +662,11 @@
     'lrfNext.waterFeed.probePlacements.*.at': 'null|object',           // #703: optional map point for outside meters
     'lrfNext.waterFeed.probePlacements.*.at.x': 'number',
     'lrfNext.waterFeed.probePlacements.*.at.y': 'number',
+    'lrfNext.waterFeed.probePlacements.*.atUpdatedAt': 'null|text',    // #703: when map point was last set or cleared
     'lrfNext.waterFeed.probePlacements.*.steppedOut': 'null|object',   // #703: stepped out by walk soil feel until reseated
     'lrfNext.waterFeed.probePlacements.*.steppedOut.since': 'text',
     'lrfNext.waterFeed.probePlacements.*.steppedOut.why': 'text',
+    'lrfNext.waterFeed.probePlacements.*.steppedOutAt': 'null|text',   // #703: when stepped out or reseated
     'lrfNext.waterFeed.probePlacements.*.depthIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.distanceTapeIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.startAt': 'text',

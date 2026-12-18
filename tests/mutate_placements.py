@@ -113,8 +113,8 @@ FAULTS = {
          "    if (false && feltDry && readsFull) {\n      return '';\n    }",
          "soil feel disagreeing with a meter steps its placement out"),
         ("reseatProbe fails to clear steppedOut",
-         "    const updated = { ...prior, steppedOut: null };",
-         "    const updated = { ...prior };",
+         "    const updated = { ...prior, steppedOut: null, steppedOutAt };",
+         "    const updated = { ...prior, steppedOutAt };",
          "soil feel disagreeing with a meter steps its placement out"),
         ("stepOutFromSoil overwrites original steppedOut since on repeat walk",
          "      !isSteppedOut(p)",
@@ -128,6 +128,39 @@ FAULTS = {
          "      steppedOut: null,",
          "      steppedOut: prior.steppedOut ?? null,",
          "soil feel disagreeing with a meter steps its placement out"),
+        ("reseatProbe fails to stamp steppedOutAt",
+         "    const steppedOutAt = markStamp(prior.steppedOutAt, ctx.now);\n    const updated = { ...prior, steppedOut: null, steppedOutAt };",
+         "    const steppedOutAt = prior.steppedOutAt ?? null;\n    const updated = { ...prior, steppedOut: null, steppedOutAt };",
+         "concurrent walk step-out, reseat, map point and probe move"),
+        ("placeOnMap fails to stamp atUpdatedAt",
+         "    const atUpdatedAt = markStamp(prior.atUpdatedAt, ctx.now);\n    const updated = { ...prior, at: point, atUpdatedAt };",
+         "    const atUpdatedAt = prior.atUpdatedAt ?? null;\n    const updated = { ...prior, at: point, atUpdatedAt };",
+         "concurrent walk step-out, reseat, map point and probe move"),
+        ("probePlacements merge falls back to joinWholeKept and drops concurrent edit",
+         "    'lrfNext.waterFeed.probePlacements.*': joinPlacement,\n",
+         "    'lrfNext.waterFeed.probePlacements.*': joinWholeKept,\n",
+         "concurrent walk step-out, reseat, map point and probe move",
+         "merge.js"),
+        ("joinPlacementEnd drops mine endAt when theirs is open",
+         "    if (mEnd != null && tEnd == null) {\n      if (hasBase && same(sEnd, mEnd)) {\n        return tEnd;\n      }\n      return mEnd;\n    }",
+         "    if (mEnd != null && tEnd == null) {\n      return tEnd;\n    }",
+         "concurrent walk step-out, reseat, map point and probe move",
+         "merge.js"),
+        ("joinPlacementEnd drops theirs endAt when mine is open",
+         "    if (tEnd != null && mEnd == null) {\n      if (hasBase && same(sEnd, tEnd)) {\n        return mEnd;\n      }\n      return tEnd;\n    }",
+         "    if (tEnd != null && mEnd == null) {\n      return mEnd;\n    }",
+         "concurrent walk step-out, reseat, map point and probe move",
+         "merge.js"),
+        ("joinStampedField picks earlier mark instead of later",
+         "    if (mMs !== null && tMs !== null && mMs !== tMs) {\n      return mMs > tMs ? [mVal, mStamp] : [tVal, tStamp];\n    }",
+         "    if (mMs !== null && tMs !== null && mMs !== tMs) {\n      return mMs < tMs ? [mVal, mStamp] : [tVal, tStamp];\n    }",
+         "concurrent walk step-out, reseat, map point and probe move",
+         "merge.js"),
+        ("joinPlacement drops edited placement when other device removes it",
+         "  function joinPlacement(ctx, pat, path, s, m, t) {\n    if (m == null || t == null) {\n      return keepChanged(ctx, path, m, t);\n    }",
+         "  function joinPlacement(ctx, pat, path, s, m, t) {\n    if (m == null || t == null) {\n      return undefined;\n    }",
+         "concurrent walk step-out, reseat, map point and probe move",
+         "merge.js"),
     ]
 }
 
@@ -162,8 +195,10 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
     if baseline.returncode or not said or not said.get("finished") or said.get("failed") or said.get("passed") != said.get("of"):
         raise SystemExit("The unchanged placement check did not pass: " + (baseline.stderr or baseline.stdout)[-400:])
 
-    target = copy / "js/equipment.js"
-    for name, before, after, line in selected:
+    for item in selected:
+        name, before, after, line = item[:4]
+        where = item[4] if len(item) > 4 else "equipment.js"
+        target = copy / "js" / where
         original = target.read_text(encoding="utf-8")
         if original.count(before) != 1:
             broken.append(name)
