@@ -453,11 +453,13 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape"); wait(300)
     js("const d = document.querySelector('dialog[open]'); if (d) { d.close(); d.remove(); } return 1;")
 
-    # ══ #693: restaurant season-planning sheet, For selector, buyer demand verdicts, and preview-only variety notes ══
+    # ══ #693 & #711: restaurant season-planning sheet, shares, list prices, buyer demand verdicts, and preview-only variety notes ══
     u_chef = js("return S.undo.length;")
     chef_sub = js("""const eng = S.engine, m = HV.model('commercial'), weeks = F.periods(m, 'week');
       const row = m.rows.find(r => r.group === 'produce' && !r.thing && r.varieties.some(v => v.id && eng.variety(v.id)) && weeks.filter(c => F.sendShown(F.sum(r.days, c.i0, c.i1), r.unit) >= 4).length >= 4);
       if (!row) return null;
+      const otherRow = m.rows.find(r => r.key !== row.key && r.group === 'produce' && !r.thing && weeks.some(c => F.sendShown(F.sum(r.days, c.i0, c.i1), r.unit) >= 10));
+      if (!otherRow) return null;
       const vEntry = row.varieties.find(v => v.id && eng.variety(v.id) && weeks.some(c => F.sendShown(F.sum(v.days, c.i0, c.i1), row.unit) > 0));
       if (!vEntry) return null;
       const vObj = eng.variety(vEntry.id);
@@ -478,6 +480,9 @@ with sync_playwright() as pw:
       const shAmt = shMax + 5;
       const cust = (S.plan.customers || [])[0];
       if (!cust) return null;
+      const blendedRow = m.rows.find(r => r.group === 'produce' && !r.thing && r.key !== row.key && r.key !== otherRow.key && r.total > 0
+        && eng.harvestFor(r.cropId)?.price?.value > 0
+        && Math.abs(r.worth / r.total - eng.harvestFor(r.cropId).price.value) > 0.01);
       const noteText = 'Sweet crisp flavor note for chef check';
       const descText = 'Catalog description detail for chef check';
       A.commit('Variety note for chef check', [{ kind: 'variety', before: vObj, after: { ...vObj, notes: noteText, description: descText } }]);
@@ -486,10 +491,17 @@ with sync_playwright() as pw:
         ...(beforeDemand || []),
         ...cov.map(c => ({ id: JSON.stringify([c.key, row.key, cust.id]), buyerId: cust.id, buyer: cust.name, week: c.key, product: row.key, cropId: row.cropId, name: row.name, unit: row.unit, amount: covAmt })),
         ...sh.map(c => ({ id: JSON.stringify([c.key, row.key, cust.id]), buyerId: cust.id, buyer: cust.name, week: c.key, product: row.key, cropId: row.cropId, name: row.name, unit: row.unit, amount: shAmt })),
-        { id: JSON.stringify([cov[0].key, row.key, 'name/harbor kitchen']), buyerId: 'name/harbor kitchen', buyer: 'Harbor Kitchen', week: cov[0].key, product: row.key, cropId: row.cropId, name: row.name, unit: row.unit, amount: 99 },
+        { id: JSON.stringify([cov[0].key, otherRow.key, 'name/harbor kitchen']), buyerId: 'name/harbor kitchen', buyer: 'Harbor Kitchen', week: cov[0].key, product: otherRow.key, cropId: otherRow.cropId, name: otherRow.name, unit: otherRow.unit, amount: 99 },
       ];
       A.commit('Buyer demand for chef check', [{ kind: 'own', key: 'buyerDemand', before: beforeDemand, after: demand }]);
-      return { cust: cust.name, crop: row.name, key: row.key, varId: vEntry.id, varName: vEntry.name, noteText, descText, covAmt, shAmt };""")
+      return {
+        cust: cust.name, custShare: cust.share, crop: row.name, key: row.key, varId: vEntry.id, varName: vEntry.name, noteText, descText, covAmt, shAmt,
+        blended: blendedRow ? {
+          key: blendedRow.key, name: blendedRow.name, unit: blendedRow.unit,
+          listPrice: eng.harvestFor(blendedRow.cropId).price.value.toFixed(2),
+          blendPrice: (blendedRow.worth / blendedRow.total).toFixed(2),
+        } : null,
+      };""")
     wait(400)
     check("#693: a subject crop, variety note and restaurant buyerDemand staged for the season sheet check", bool(chef_sub and chef_sub["cust"]), chef_sub)
     if chef_sub:
@@ -499,7 +511,7 @@ with sync_playwright() as pw:
               for_opts and for_opts["val"] == "" and for_opts["hasSeason"] is False and chef_sub["cust"] in for_opts["opts"] and "Harbor Kitchen" in for_opts["opts"], for_opts)
         page.select_option('[data-hook="fc-share-for"]', label=chef_sub["cust"])
         wait(300)
-        chef_view = js("""const m = HV.model('commercial'), opts = { farm: S.plan.settings.farm || 'Farm', buyer: F.buyers(S.plan).find(b => b.name === arg.cust), varieties: false, prices: false, demand: S.plan.lrfNext?.buyerDemand || [] };
+        chef_view = js("""const m = HV.model('commercial'), opts = { farm: S.plan.settings.farm || 'Farm', buyer: F.buyers(S.plan).find(b => b.name === arg.cust), varieties: false, prices: false, demand: S.plan.lrfNext?.buyerDemand || [], customers: S.plan.customers || [], engine: S.engine };
           const wantText = F.seasonText(m, opts);
           const reqs = hooks('fc-share-req').map(el => el.textContent.trim());
           return { range: $('hvShareRange').value, text: $('hvSheet').textContent, head: wantText.split('\\n')[0], reqs, hasHarbor: $('hvSheet').textContent.includes('99') };""", chef_sub)
@@ -516,6 +528,21 @@ with sync_playwright() as pw:
         check("#693: variety notes stay hidden on the quiet sheet until a variety name is opened, and Show prices adds prices",
               before_note and before_note["hasBtn"] and before_note["expanded"] == "false" and before_note["hidden"] is True and before_note["noteVisible"] is False and before_note["hasPrice"] is True,
               before_note)
+        # #711: check that the restaurant's sheet uses its customer share (not 100% farm supply) and engine list price (never blended worth/qty)
+        share_price_check = js("""if (!arg.blended) return null;
+          const m = HV.model('commercial'), buyer = F.buyers(S.plan).find(b => b.name === arg.cust);
+          const sheet = F.seasonSheet(m, { farm: S.plan.settings.farm || 'Farm', buyer, varieties: false, prices: true, demand: S.plan.lrfNext?.buyerDemand || [], customers: S.plan.customers || [], engine: S.engine });
+          const item = sheet.sections.flatMap(s => s.items).find(i => i.key === arg.blended.key);
+          const fullSheet = F.seasonSheet(m, { farm: S.plan.settings.farm || 'Farm', buyer: { id: 'name/harbor kitchen', name: 'Harbor Kitchen' }, varieties: false, prices: true, demand: S.plan.lrfNext?.buyerDemand || [], customers: S.plan.customers || [], engine: S.engine });
+          const fullItem = fullSheet.sections.flatMap(s => s.items).find(i => i.key === arg.blended.key);
+          const line = [...$('hvSheet').querySelectorAll('.hv-sheet-line')].map(el => el.textContent).find(t => t.startsWith('  ' + arg.blended.name + ', '));
+          return { line, itemWeekly: item?.weekly, fullWeekly: fullItem?.weekly, listPrice: arg.blended.listPrice, blendPrice: arg.blended.blendPrice };""", chef_sub)
+        check("#711: restaurant sheet in A list to send shows that account's share (below whole farm) and list price without blended cents",
+              bool(share_price_check and share_price_check["line"] and share_price_check["itemWeekly"] < share_price_check["fullWeekly"]
+                   and f"about {share_price_check['itemWeekly']} a week" in share_price_check["line"]
+                   and f"· ${share_price_check['listPrice']}" in share_price_check["line"]
+                   and f"· ${share_price_check['blendPrice']}" not in share_price_check["line"]),
+              share_price_check)
         page.locator(f'[data-hook="fc-share-var"][data-variety="{chef_sub["varId"]}"]').first.click()
         wait(200)
         opened_note = js("""const btn = document.querySelector(`[data-hook="fc-share-var"][data-variety="${arg.varId}"]`);

@@ -142,16 +142,29 @@ if (oldDir) {
     { buyerId: 'c1', buyer: 'Corner Bistro', week: '2026-05-04', product: 'spinach|lb', cropId: 'spinach', name: 'Spinach', unit: 'lb', amount: 15 },
     { buyerId: 'c1', buyer: 'Corner Bistro', week: '2026-05-18', product: 'spinach|lb', cropId: 'spinach', name: 'Spinach', unit: 'lb', amount: 15 },
   ];
-  const sh1 = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered });
-  const txt1 = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered });
-  const txtNoPrice = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: false, demand: demandCovered });
-  const sh2 = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: false, prices: false, demand: demandShort });
-  const txt2 = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: false, prices: false, demand: demandShort });
-  const tom = sh1.sections[0].items.find(i => i.key === 'tomato|pint');
-  const spItem = sh1.sections[0].items.find(i => i.key === 'spinach|lb');
+  const synListPrices = { tomato: { unit: 'pint', price: 6 }, shishito: { unit: 'lb', price: 5 }, spinach: { unit: 'lb', price: 4 }, zinnia: { unit: 'stem', price: 1.5 } };
+  const synEng = {
+    harvestFor: cropId => {
+      const p = synListPrices[cropId];
+      return p ? { micro: false, unit: { value: p.unit }, price: { mine: p.price, value: p.price } } : null;
+    },
+    thingsOf: () => [],
+  };
+  const shNoReq = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: [], engine: synEng });
+  const txtNoReq = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: [], engine: synEng });
+  const sh1 = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered, engine: synEng });
+  const txt1 = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered, engine: synEng });
+  const txtNoPrice = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: false, demand: demandCovered, engine: synEng });
+  const sh2 = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: false, prices: false, demand: demandShort, engine: synEng });
+  const txt2 = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: false, prices: false, demand: demandShort, engine: synEng });
+  const tomNoReq = shNoReq.sections[0]?.items.find(i => i.key === 'tomato|pint');
+  const tom = sh1.sections[0]?.items.find(i => i.key === 'tomato|pint');
+  const spItem = sh1.sections[0]?.items.find(i => i.key === 'spinach|lb');
   check('#693: expected example shows Jul 13 – Aug 3 · about 40 a week using median over active weeks',
-    !!tom && tom.weekly === 40 && tom.varieties.length === 1 && tom.varieties[0].weekly === 40 && txt1.includes('Jul 13 – Aug 3 · about 40 a week · $6.00') && !txtNoPrice.includes('$6.00'),
-    { tom: tom && { weekly: tom.weekly, detail: tom.detail }, txt1 });
+    !!tomNoReq && tomNoReq.weekly === 40 && tomNoReq.varieties.length === 1 && tomNoReq.varieties[0].weekly === 40
+      && txtNoReq.includes('Jul 13 – Aug 3 · about 40 a week · $6.00') && !txtNoPrice.includes('$6.00')
+      && !!tom && tom.weekly === 20 && txt1.includes('Jul 13 – Aug 3 · about 20 a week · $6.00'),
+    { tomNoReq: tomNoReq && { weekly: tomNoReq.weekly, detail: tomNoReq.detail }, tom: tom && { weekly: tom.weekly, detail: tom.detail } });
   check('#693: crop with mid-season gap computes median over active supply weeks, not zero gap weeks',
     !!spItem && spItem.weekly === 20 && spItem.detail.includes('May 4 – Oct 12 · about 20 a week'),
     spItem && { weekly: spItem.weekly, detail: spItem.detail });
@@ -167,14 +180,14 @@ if (oldDir) {
   check('#693: 50 pint request over [30,40,45,40] reports median shortfall of 10 pints a week, and non-consecutive weeks split into separate runs',
     !!reqTom50 && reqTom50.status === 'short' && reqTom50.shortBy === 10 && txt2.includes('Forecast short by about 10 pints a week.') && reqSpin.length === 2,
     { tom50: reqTom50 && reqTom50.line, spinRuns: reqSpin.map(r => r.line) });
-  const flOnly = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', group: 'flower', demand: demandCovered });
+  const flOnly = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', group: 'flower', demand: demandCovered, engine: synEng });
   check('#693: group filter restricts both crop sections and buyer requests to the chosen kind',
     flOnly.sections.length === 1 && flOnly.sections[0].group === 'flower' && flOnly.requests.length === 0,
     { sections: flOnly.sections.map(s => s.group), requests: flOnly.requests.length });
-  const csv1 = F.seasonCsv(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered });
+  const csv1 = F.seasonCsv(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered, engine: synEng });
   check('#693: seasonCsv includes availability rows, variety rows, unit price column, and What you have asked for section',
     csv1.startsWith('"Kind","Crop","Variety","Unit","From","To","About per week","Unit price (USD)"')
-      && csv1.includes('"Vegetables","Tomatoes","Sungold","pint","2026-07-13","2026-08-03","40","6.00"')
+      && csv1.includes('"Vegetables","Tomatoes","Sungold","pint","2026-07-13","2026-08-03","20","6.00"')
       && csv1.includes('"What you have asked for","Unit","Requested per week","From","To","Forecast"')
       && csv1.includes('"Shishito","lb","10","2026-08-03","2026-09-21","Forecast short by about 4 lb a week in August."'),
     csv1);
@@ -190,6 +203,214 @@ if (oldDir) {
   check('#693: buyers() merges customers and buyerDemand without duplicates, sorted by name',
     JSON.stringify(bList.map(b => b.name)) === JSON.stringify(['Corner Bistro', 'Farm Stand', 'Harbor Kitchen']),
     bList);
+}
+
+// ── 3. restaurant share and list prices on the season sheet (#711) ──
+{
+  const y26 = 2026;
+  const start26 = new Date(y26, 0, 1);
+  const idx26 = s => Math.round(E.dayDiff(E.s2d(s), start26));
+  const mkSeries = pairs => {
+    const d = new Float64Array(365);
+    for (const [isoDay, q] of pairs) d[idx26(isoDay)] += q;
+    return d;
+  };
+  const wk1 = '2026-07-13';
+  const tomDays = mkSeries([[wk1, 107]]);
+  // Blended worth/qty = 3.61 (107 * 3.61) to ensure worth/qty is never used
+  const tomVal = mkSeries([[wk1, 107 * 3.61]]);
+  const peaDays = mkSeries([[wk1, 0.8]]);
+  const tinyDays = mkSeries([[wk1, 0.2]]);
+  const tinyHeadDays = mkSeries([[wk1, 2]]);
+  const carDays = mkSeries([[wk1, 20]]);
+  const eggDays = mkSeries([[wk1, 20]]);
+  const var1Days = mkSeries([[wk1, 60]]);
+  const var2Days = mkSeries([[wk1, 47]]);
+  const model711 = {
+    year: y26,
+    start: start26,
+    days: 365,
+    date: i => E.addDays(start26, i),
+    index: d => Math.round(E.dayDiff(d, start26)),
+    rows: [
+      { key: 'tomato|lb', cropId: 'tomato', name: 'Tomatoes (Indeterminate)', unit: 'lb', group: 'produce', days: tomDays, value: tomVal, total: 107, worth: 107 * 3.61,
+        varieties: [
+          { id: 'v-cp', name: 'Cherokee Purple', days: var1Days, value: mkSeries([[wk1, 60 * 5]]), total: 60, worth: 300 },
+          { id: 'v-eg', name: 'Early Girl', days: var2Days, value: mkSeries([[wk1, 47 * 3.5]]), total: 47, worth: 47 * 3.5 },
+        ] },
+      { key: 'pea|lb', cropId: 'pea', name: 'Snap Pea', unit: 'lb', group: 'produce', days: peaDays, value: mkSeries([[wk1, 0.8 * 6]]), total: 0.8, worth: 4.8, varieties: [] },
+      { key: 'herb|lb', cropId: 'herb', name: 'Tiny Herb', unit: 'lb', group: 'produce', days: tinyDays, value: mkSeries([[wk1, 0.2 * 8]]), total: 0.2, worth: 1.6, varieties: [] },
+      { key: 'lettuce|head', cropId: 'lettuce', name: 'Tiny Lettuce', unit: 'head', group: 'produce', days: tinyHeadDays, value: mkSeries([[wk1, 2 * 3]]), total: 2, worth: 6, varieties: [] },
+      { key: 'carrot|lb', cropId: 'carrot', name: 'Carrots', unit: 'lb', group: 'produce', days: carDays, value: mkSeries([[wk1, 20 * 4.13]]), total: 20, worth: 20 * 4.13, varieties: [] },
+      { key: 'eggplant_asian|lb', cropId: 'eggplant_asian', name: 'Asian Eggplant', unit: 'lb', group: 'produce', days: eggDays, value: mkSeries([[wk1, 20 * 3.5]]), total: 20, worth: 70, varieties: [] },
+    ],
+  };
+  const engSameVar = {
+    harvestFor: cropId => {
+      const m = { tomato: ['lb', 3.5], pea: ['lb', 6], herb: ['lb', 8], lettuce: ['head', 3], carrot: ['lb', 4], eggplant_asian: ['lb', 3.5] };
+      const x = m[cropId];
+      return x ? { micro: false, unit: { value: x[0] }, price: { mine: x[1], value: x[1] } } : null;
+    },
+    thingsOf: () => [],
+  };
+  const engDiffVar = {
+    harvestFor: (cropId, varietyId) => {
+      if (cropId === 'tomato' && varietyId === 'v-cp') return { micro: false, unit: { value: 'lb' }, price: { mine: 5, value: 5 } };
+      if (cropId === 'tomato' && varietyId === 'v-eg') return { micro: false, unit: { value: 'lb' }, price: { mine: 3.5, value: 3.5 } };
+      return engSameVar.harvestFor(cropId);
+    },
+    thingsOf: () => [],
+  };
+  const wo = { id: 'c-wo', name: 'Wicked Oyster', kind: 'wholesale', share: 40, prices: { carrot: { price: 30, unit: 'bu' }, pea: { price: 7.25, unit: 'lb' } } };
+  const pg = { id: 'c-pg', name: 'Pheasant Group', kind: 'wholesale', share: 30, prices: { eggplant_asian: { price: 0, unit: 'lb' } } };
+  const rt = { id: 'c-rt', name: 'Retail', kind: 'retail', share: 30, prices: {} };
+  const custs = [wo, pg, rt];
+  const itemOf = (sheet, key) => sheet.sections.flatMap(s => s.items).find(i => i.key === key);
+
+  // Expected example step 1: 107 lb supply, WO 40 / PG 30 / Retail 30, no requests -> WO 42, PG 32, Retail 32; snap pea 0.8 -> 0.3; 0-amount crops omitted
+  const sWo0 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: true, engine: engSameVar });
+  const sPg0 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: pg, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, engine: engSameVar });
+  const sRt0 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: rt, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, engine: engSameVar });
+  check('#711: expected example with no requests gives WO 42, PG 32, Retail 32 on 107 lb supply, snap pea 0.3 lb, and drops crops rounding to 0',
+    itemOf(sWo0, 'tomato|lb')?.weekly === 42
+      && itemOf(sPg0, 'tomato|lb')?.weekly === 32
+      && itemOf(sRt0, 'tomato|lb')?.weekly === 32
+      && itemOf(sWo0, 'pea|lb')?.weekly === 0.3
+      && !itemOf(sWo0, 'herb|lb')
+      && !itemOf(sWo0, 'lettuce|head')
+      && itemOf(sWo0, 'tomato|lb')?.varieties.find(v => v.id === 'v-cp')?.weekly === 24
+      && itemOf(sWo0, 'tomato|lb')?.varieties.find(v => v.id === 'v-eg')?.weekly === 18,
+    { wo: itemOf(sWo0, 'tomato|lb')?.weekly, pg: itemOf(sPg0, 'tomato|lb')?.weekly, rt: itemOf(sRt0, 'tomato|lb')?.weekly, pea: itemOf(sWo0, 'pea|lb')?.weekly, herb: !!itemOf(sWo0, 'herb|lb'), lettuce: !!itemOf(sWo0, 'lettuce|head') });
+
+  // Expected example step 2: WO asks for 60 lb -> WO 60, free 47, D = max(60, 100 - 40) = 60, PG 23, Retail 23
+  const dWo60 = [{ buyerId: 'c-wo', buyer: 'Wicked Oyster', week: wk1, product: 'tomato|lb', cropId: 'tomato', name: 'Tomatoes (Indeterminate)', unit: 'lb', amount: 60 }];
+  const sWo1 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: dWo60, prices: true, engine: engSameVar });
+  const sPg1 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: pg, date: 'Dec 18, 2026', customers: custs, demand: dWo60, prices: true, engine: engSameVar });
+  const sRt1 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: rt, date: 'Dec 18, 2026', customers: custs, demand: dWo60, prices: true, engine: engSameVar });
+  check('#711: expected example when WO asks 60 lb gives WO 60 (covered), PG 23, Retail 23',
+    itemOf(sWo1, 'tomato|lb')?.weekly === 60
+      && sWo1.requests.find(r => r.product === 'tomato|lb')?.status === 'covered'
+      && itemOf(sPg1, 'tomato|lb')?.weekly === 23
+      && itemOf(sRt1, 'tomato|lb')?.weekly === 23,
+    { wo: itemOf(sWo1, 'tomato|lb')?.weekly, pg: itemOf(sPg1, 'tomato|lb')?.weekly, rt: itemOf(sRt1, 'tomato|lb')?.weekly, req: sWo1.requests });
+
+  // Expected example step 3: PG asks for 60 lb too -> free 0, Retail omitted (0), WO and PG each short by about 13
+  const dBoth60 = [
+    ...dWo60,
+    { buyerId: 'c-pg', buyer: 'Pheasant Group', week: wk1, product: 'tomato|lb', cropId: 'tomato', name: 'Tomatoes (Indeterminate)', unit: 'lb', amount: 60 },
+  ];
+  const sWo2 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: dBoth60, prices: true, engine: engSameVar });
+  const sPg2 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: pg, date: 'Dec 18, 2026', customers: custs, demand: dBoth60, prices: true, engine: engSameVar });
+  const sRt2 = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: rt, date: 'Dec 18, 2026', customers: custs, demand: dBoth60, prices: true, engine: engSameVar });
+  const reqWo2 = sWo2.requests.find(r => r.product === 'tomato|lb');
+  const reqPg2 = sPg2.requests.find(r => r.product === 'tomato|lb');
+  check('#711: expected example when WO and PG both ask 60 lb leaves Retail at 0 (omitted) and marks both short by about 13 lb',
+    !itemOf(sRt2, 'tomato|lb')
+      && itemOf(sWo2, 'tomato|lb')?.weekly === 60
+      && itemOf(sPg2, 'tomato|lb')?.weekly === 60
+      && reqWo2?.status === 'short' && reqWo2?.shortBy === 13
+      && reqPg2?.status === 'short' && reqPg2?.shortBy === 13,
+    { rt: itemOf(sRt2, 'tomato|lb')?.weekly, reqWo2, reqPg2 });
+
+  // Share total over 100, under 100 (with and without request so both arms of max(notAsked, 100 - asked) are exercised), per-crop exception, share 0
+  const custsOver = [
+    { id: 'c-a', name: 'Alpha', share: 60, shares: { carrot: 0 } },
+    { id: 'c-b', name: 'Beta', share: 60 },
+  ];
+  const sAlpha = F.seasonSheet(model711, { farm: 'F', buyer: custsOver[0], date: 'Dec 18, 2026', customers: custsOver, demand: [], engine: engSameVar });
+  const sBeta = F.seasonSheet(model711, { farm: 'F', buyer: custsOver[1], date: 'Dec 18, 2026', customers: custsOver, demand: [], engine: engSameVar });
+  const custsUnder = [{ id: 'c-u1', name: 'Under A', share: 40 }, { id: 'c-u2', name: 'Under B', share: 20 }];
+  const sUnderA = F.seasonSheet(model711, { farm: 'F', buyer: custsUnder[0], date: 'Dec 18, 2026', customers: custsUnder, demand: [], engine: engSameVar });
+  const dUnderA = [{ buyerId: 'c-u1', buyer: 'Under A', week: wk1, product: 'tomato|lb', cropId: 'tomato', name: 'Tomatoes (Indeterminate)', unit: 'lb', amount: 60 }];
+  // free = 47; notAsked = 20, 100 - asked = 60 -> D = 60 -> Under B gets 47 * 20/60 = 15.66 -> 15 (not 47!)
+  const sUnderB = F.seasonSheet(model711, { farm: 'F', buyer: custsUnder[1], date: 'Dec 18, 2026', customers: custsUnder, demand: dUnderA, engine: engSameVar });
+  check('#711: shares over 100 scale down, shares under 100 leave rest unpromised (including after a request), and per-crop share 0 omits the crop',
+    itemOf(sAlpha, 'tomato|lb')?.weekly === 53 && itemOf(sBeta, 'tomato|lb')?.weekly === 53
+      && !itemOf(sAlpha, 'carrot|lb') && itemOf(sBeta, 'carrot|lb')?.weekly === 12
+      && itemOf(sUnderA, 'tomato|lb')?.weekly === 42
+      && itemOf(sUnderB, 'tomato|lb')?.weekly === 15
+      && near(F.buyerAmount(107, 'tomato', 'tomato|lb', wk1, { buyer: custsUnder[1], customers: custsUnder, demand: dUnderA }), 47 * 20 / 60),
+    { aTom: itemOf(sAlpha, 'tomato|lb')?.weekly, bTom: itemOf(sBeta, 'tomato|lb')?.weekly, aCar: itemOf(sAlpha, 'carrot|lb')?.weekly, bCar: itemOf(sBeta, 'carrot|lb')?.weekly, uTom: itemOf(sUnderA, 'tomato|lb')?.weekly, uBTom: itemOf(sUnderB, 'tomato|lb')?.weekly });
+
+  // Buyer named only in buyerDemand: gets 100% of free supply, does not dilute customer shares, and its request reduces free supply for customers
+  const dExtra = [{ buyerId: 'name/harbor kitchen', buyer: 'Harbor Kitchen', week: wk1, product: 'carrot|lb', cropId: 'carrot', name: 'Carrots', unit: 'lb', amount: 5 }];
+  const sHarbor = F.seasonSheet(model711, { farm: 'F', buyer: { id: 'name/harbor kitchen', name: 'Harbor Kitchen' }, date: 'Dec 18, 2026', customers: custs, demand: dExtra, engine: engSameVar });
+  const sWoWithExtra = F.seasonSheet(model711, { farm: 'F', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: dExtra, engine: engSameVar });
+  check('#711: buyer only in buyerDemand gets 100% of free supply, its request replaces its share and reduces free supply, without diluting customer shares',
+    itemOf(sHarbor, 'tomato|lb')?.weekly === 107
+      && itemOf(sHarbor, 'carrot|lb')?.weekly === 5
+      && itemOf(sWoWithExtra, 'tomato|lb')?.weekly === 42
+      && itemOf(sWoWithExtra, 'carrot|lb')?.weekly === 6,
+    { hTom: itemOf(sHarbor, 'tomato|lb')?.weekly, hCar: itemOf(sHarbor, 'carrot|lb')?.weekly, woTom: itemOf(sWoWithExtra, 'tomato|lb')?.weekly, woCar: itemOf(sWoWithExtra, 'carrot|lb')?.weekly });
+
+  // Prices: matching customer price wins; wrong-unit customer price ignored; $0 customer price ignored; list price used (never worth/qty); priced by variety
+  const sDiffVarOn = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: true, engine: engDiffVar });
+  const tDiffVarOn = F.seasonText(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: true, engine: engDiffVar });
+  const cDiffVarOn = F.seasonCsv(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: true, engine: engDiffVar });
+  const sDiffVarOff = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: false, engine: engDiffVar });
+  const tomDiff = itemOf(sDiffVarOn, 'tomato|lb');
+  // Variety with own unit (pint $6 while crop default is lb $4) and secondary thing (Seconds lb $2 not overridden by crop account price)
+  const extraModel = {
+    year: y26,
+    start: start26,
+    days: 365,
+    date: i => E.addDays(start26, i),
+    index: d => Math.round(E.dayDiff(d, start26)),
+    rows: [
+      { key: 'tomato_cherry|pint', cropId: 'tomato_cherry', name: 'Cherry Tomato', unit: 'pint', group: 'produce', days: mkSeries([[wk1, 40]]), value: mkSeries([[wk1, 40 * 5.73]]), total: 40, worth: 40 * 5.73,
+        varieties: [{ id: 'v-sg', name: 'Sungold', days: mkSeries([[wk1, 40]]), value: mkSeries([[wk1, 40 * 5.73]]), total: 40, worth: 40 * 5.73 }] },
+      { key: 'pea|lb|sec', cropId: 'pea', thing: 'sec', sold: 'Seconds', name: 'Snap Pea · Seconds', unit: 'lb', group: 'produce', days: mkSeries([[wk1, 30]]), value: mkSeries([[wk1, 30 * 2.33]]), total: 30, worth: 30 * 2.33, varieties: [] },
+    ],
+  };
+  const extraEng = {
+    harvestFor: (cropId, varietyId) => {
+      if (cropId === 'tomato_cherry' && varietyId === 'v-sg') return { micro: false, unit: { value: 'pint' }, price: { mine: 6, value: 6 } };
+      if (cropId === 'tomato_cherry') return { micro: false, unit: { value: 'lb' }, price: { mine: 4, value: 4 } };
+      return engSameVar.harvestFor(cropId);
+    },
+    thingsOf: cropId => (cropId === 'pea' ? [{ id: 'sec', unit: 'lb', price: 2 }] : []),
+  };
+  const sExtra = F.seasonSheet(extraModel, { farm: 'F', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: true, engine: extraEng });
+  check('#711: prices use matching positive account price, ignore $0 and other-unit account prices, never blend worth/qty, and show priced by variety when varieties differ',
+    itemOf(sWo0, 'tomato|lb')?.price === '3.50'
+      && itemOf(sWo0, 'carrot|lb')?.price === '4.00'
+      && itemOf(sWo0, 'pea|lb')?.price === '7.25'
+      && itemOf(sPg0, 'eggplant_asian|lb')?.price === '3.50'
+      && tomDiff?.price === 'priced by variety'
+      && itemOf(sDiffVarOff, 'tomato|lb')?.price === 'priced by variety'
+      && tomDiff?.varieties.find(v => v.id === 'v-cp')?.price === '5.00'
+      && tomDiff?.varieties.find(v => v.id === 'v-eg')?.price === '3.50'
+      && tDiffVarOn.includes('· priced by variety') && !tDiffVarOn.includes('$priced by variety')
+      && tDiffVarOn.includes('· $5.00') && tDiffVarOn.includes('· $3.50')
+      && cDiffVarOn.includes('"Vegetables","Tomatoes (Indeterminate)","All","lb","2026-07-13","2026-07-13","42","priced by variety"')
+      && cDiffVarOn.includes('"Vegetables","Tomatoes (Indeterminate)","Cherokee Purple","lb","2026-07-13","2026-07-13","24","5.00"')
+      && itemOf(sExtra, 'tomato_cherry|pint')?.price === '6.00'
+      && itemOf(sExtra, 'pea|lb|sec')?.price === '2.00',
+    { woTomP: itemOf(sWo0, 'tomato|lb')?.price, woCarP: itemOf(sWo0, 'carrot|lb')?.price, woPeaP: itemOf(sWo0, 'pea|lb')?.price, pgEggP: itemOf(sPg0, 'eggplant_asian|lb')?.price, tomDiffP: tomDiff?.price, tomOffP: itemOf(sDiffVarOff, 'tomato|lb')?.price, cherryP: itemOf(sExtra, 'tomato_cherry|pint')?.price, secP: itemOf(sExtra, 'pea|lb|sec')?.price });
+
+  // On Example Farm: tomato|lb has blended worth/qty $3.81 from growingDefaults, list price $3.50; Corner Bistro has 40% share
+  const farmModel = F.build(eng, { year, use: 'commercial' });
+  const farmCust = plan.customers[0];
+  const farmSheet = F.seasonSheet(farmModel, { farm: plan.settings.farm, buyer: farmCust, date: 'Dec 18, 2026', customers: plan.customers, demand: [], prices: true, varieties: true, engine: eng });
+  const farmTom = itemOf(farmSheet, 'tomato|lb');
+  const farmWeeks = F.periods(farmModel, 'week');
+  const rawTomRow = farmModel.rows.find(r => r.key === 'tomato|lb');
+  const rawTomActive = farmWeeks.map(c => F.sum(rawTomRow.days, c.i0, c.i1)).filter(q => F.sendShown(q, 'lb') > 0);
+  const rawTomMed = F.sendShown(rawTomActive.slice().sort((a, b) => a - b)[Math.floor(rawTomActive.length / 2)], 'lb');
+  check('#711: on Example Farm, Corner Bistro tomato|lb uses list price $3.50 (not blended $3.81) and 40% share of farm supply',
+    !!farmTom && farmTom.price === '3.50' && farmTom.weekly > 0 && farmTom.weekly < rawTomMed,
+    { price: farmTom && farmTom.price, weekly: farmTom && farmTom.weekly, rawTomMed });
+
+  // Everyone (text() and csv()) is unchanged byte for byte against the build before
+  if (oldDir) {
+    const F0 = require(path.join(oldDir, 'forecast.js'));
+    const s = F.season(farmModel);
+    const cols = F.periods(farmModel, 'month', s.i0, s.i1);
+    const evOpts = { farm: plan.settings.farm, grain: 'month', varieties: true, prices: true };
+    check('#711: Everyone text() and csv() are unchanged byte for byte against the build before',
+      F.text(farmModel, cols, evOpts) === F0.text(farmModel, cols, evOpts)
+        && F.csv(farmModel, cols, evOpts) === F0.csv(farmModel, cols, evOpts));
+  }
 }
 
 finished = true;

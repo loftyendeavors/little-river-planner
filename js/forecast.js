@@ -411,28 +411,195 @@
   function fmtWindow(first, last) {
     return first.key === last.key ? `Week of ${fmtMd(first.start)}` : `${fmtMd(first.start)} – ${fmtMd(last.start)}`;
   }
-  function summarizeWeekly(days, value, unit, weeks, showPrice, fallbackPrice) {
+  const normUnit = u => String(u || '').trim().toLowerCase();
+  function validShare(v) {
+    return v != null && v !== '' && Number.isFinite(+v) ? Math.max(0, +v) : null;
+  }
+  function normalizeBuyer(rawBuyer) {
+    if (typeof rawBuyer === 'string') {
+      return { id: '', name: rawBuyer.trim(), key: normBuyer(rawBuyer) };
+    }
+    return {
+      id: (rawBuyer && rawBuyer.id) || '',
+      name: String((rawBuyer && rawBuyer.name) || '').trim(),
+      key: normBuyer(rawBuyer && rawBuyer.name),
+    };
+  }
+  /** A customer's share (0..100+) for one crop: per-crop exception, else usual share, else 100. */
+  function customerShare(cust, cropId) {
+    if (!cust) return 100;
+    const shares = cust.shares;
+    if (shares && typeof shares === 'object' && Object.prototype.hasOwnProperty.call(shares, cropId)) {
+      const exc = validShare(shares[cropId]);
+      if (exc !== null) return exc;
+    }
+    const base = validShare(cust.share);
+    return base !== null ? base : 100;
+  }
+  function normalizeCustomers(list) {
+    const out = [];
+    const seenId = new Set();
+    const seenName = new Set();
+    for (const c of Array.isArray(list) ? list : []) {
+      if (!c || typeof c !== 'object') continue;
+      const id = c.id ? String(c.id) : '';
+      const key = normBuyer(c.name);
+      if (!id && !key) continue;
+      if ((id && seenId.has(id)) || (key && seenName.has(key))) continue;
+      if (id) seenId.add(id);
+      if (key) seenName.add(key);
+      out.push({ id, key, rec: c });
+    }
+    return out;
+  }
+  function findCustomerIndex(customers, id, nameKey) {
+    if (id) {
+      const byId = customers.findIndex(c => c.id && c.id === id);
+      if (byId >= 0) return byId;
+    }
+    if (nameKey) {
+      const byName = customers.findIndex(c => c.key && c.key === nameKey);
+      if (byName >= 0) return byName;
+    }
+    return -1;
+  }
+  function indexDemand(demand, customers, buyer, custRIndex) {
+    const byKey = new Map();
+    for (const x of Array.isArray(demand) ? demand : []) {
+      if (!x || !(Number(x.amount) > 0) || !x.product || !x.week) continue;
+      const amt = Number(x.amount);
+      const k = `${x.product}\0${x.week}`;
+      let slot = byKey.get(k);
+      if (!slot) {
+        slot = { total: 0, buyerAmt: 0, askedCusts: new Set() };
+        byKey.set(k, slot);
+      }
+      slot.total += amt;
+      const ci = findCustomerIndex(customers, x.buyerId || '', normBuyer(x.buyer));
+      if (ci >= 0) slot.askedCusts.add(ci);
+      const isR = custRIndex >= 0
+        ? ci === custRIndex
+        : ((buyer.id && x.buyerId === buyer.id) || (buyer.key && normBuyer(x.buyer) === buyer.key));
+      if (isR) slot.buyerAmt += amt;
+    }
+    return byKey;
+  }
+  /**
+   * Share-aware weekly amount for restaurant R on a crop row in one week:
+   * - If R asked for the product that week, R gets asked_R,w (the request replaces the share).
+   * - Otherwise R gets free_w * share_R(c) / D_w, with free_w = max(0, supply_w - sum asked_b,w)
+   *   and D_w = max(sum shares of customers that did not ask, 100 - sum shares of customers that did).
+   * - A buyer named only in buyerDemand (not in plan.customers) gets free_w (default share 100).
+   */
+  function buyerWeekAmount(supply, cropId, slot, customers, custRIndex) {
+    const buyerAsked = slot ? slot.buyerAmt : 0;
+    if (buyerAsked > 0) return buyerAsked;
+    const totalAsked = slot ? slot.total : 0;
+    const free = Math.max(0, supply - totalAsked);
+    if (!(free > 0)) return 0;
+    if (custRIndex < 0) return free;
+    const shareR = customerShare(customers[custRIndex].rec, cropId);
+    if (!(shareR > 0)) return 0;
+    let notAsked = 0;
+    let asked = 0;
+    for (let i = 0; i < customers.length; i++) {
+      const s = customerShare(customers[i].rec, cropId);
+      if (slot && slot.askedCusts.has(i)) asked += s;
+      else notAsked += s;
+    }
+    const denom = Math.max(notAsked, 100 - asked);
+    return denom > 0 ? (free * shareR) / denom : 0;
+  }
+  /**
+   * One restaurant's share-aware amount for a crop row in one week, given weekly supply,
+   * plan.customers and lrfNext.buyerDemand. Pure read; writes nothing.
+   */
+  function buyerAmount(supply, cropId, product, weekKey, options = {}) {
+    const buyer = normalizeBuyer(options.buyer);
+    const customers = normalizeCustomers(options.customers);
+    const custRIndex = findCustomerIndex(customers, buyer.id, buyer.key);
+    const byKey = indexDemand(options.demand, customers, buyer, custRIndex);
+    const slot = byKey.get(`${product}\0${weekKey}`) || null;
+    return buyerWeekAmount(supply, cropId, slot, customers, custRIndex);
+  }
+  function customerCropPrice(customer, cropId, unit) {
+    if (!customer || !customer.prices || typeof customer.prices !== 'object') return null;
+    if (!Object.prototype.hasOwnProperty.call(customer.prices, cropId)) return null;
+    const entry = customer.prices[cropId];
+    if (!entry || typeof entry !== 'object') return null;
+    const u = normUnit(entry.unit);
+    if (!u || u !== normUnit(unit)) return null;
+    const p = entry.price != null && entry.price !== '' && Number.isFinite(+entry.price) ? +entry.price : 0;
+    return p > 0 ? p : null;
+  }
+  function engineListPrice(eng, cropId, unit, varietyId) {
+    if (!eng || typeof eng.harvestFor !== 'function') return null;
+    const h = varietyId ? eng.harvestFor(cropId, varietyId) : eng.harvestFor(cropId);
+    if (!h) return null;
+    const hUnit = h.micro ? 'tray' : (h.unit && h.unit.value);
+    if (normUnit(hUnit) !== normUnit(unit)) return null;
+    if (h.micro && h.price.mine == null && h.trayPrice && h.trayPrice.allOwn && h.trayPrice.prices.length > 1) {
+      const pos = h.trayPrice.prices.filter(v => v > 0);
+      if (!pos.length) return '';
+      return pos.length === 1 ? pos[0].toFixed(2) : `${pos[0].toFixed(2)}–${pos[pos.length - 1].toFixed(2)}`;
+    }
+    const p = h.price && h.price.value != null && Number.isFinite(+h.price.value) ? +h.price.value : 0;
+    return p > 0 ? p.toFixed(2) : '';
+  }
+  function engineThingPrice(eng, cropId, thingId, unit) {
+    if (!eng || typeof eng.thingsOf !== 'function') return '';
+    const t = (eng.thingsOf(cropId) || []).find(x => x && x.id === thingId);
+    if (!t || normUnit(t.unit) !== normUnit(unit)) return '';
+    const p = t.price != null && Number.isFinite(+t.price) ? +t.price : 0;
+    return p > 0 ? p.toFixed(2) : '';
+  }
+  function resolveRowPrices(row, activeVarieties, customer, eng, showPrice) {
+    const varPrices = new Map();
+    if (!showPrice) return { price: '', varPrices };
+    if (row.thing) {
+      const tp = engineThingPrice(eng, row.cropId, row.thing, row.unit);
+      for (const v of activeVarieties) varPrices.set(v, tp);
+      return { price: tp, varPrices };
+    }
+    const custPrice = customerCropPrice(customer, row.cropId, row.unit);
+    if (custPrice !== null) {
+      const cp = custPrice.toFixed(2);
+      for (const v of activeVarieties) varPrices.set(v, cp);
+      return { price: cp, varPrices };
+    }
+    if (!eng) return { price: '', varPrices };
+    const priceSource = activeVarieties.length
+      ? activeVarieties
+      : (row.varieties || []).filter(v => v.total > 1e-9);
+    if (priceSource.length) {
+      const distinct = new Set();
+      for (const v of priceSource) {
+        const vp = engineListPrice(eng, row.cropId, row.unit, v.id || null);
+        const str = vp == null ? '' : vp;
+        distinct.add(str);
+        if (activeVarieties.includes(v)) varPrices.set(v, str);
+      }
+      if (distinct.size > 1) return { price: 'priced by variety', varPrices };
+      return { price: [...distinct][0] || '', varPrices };
+    }
+    const cp = engineListPrice(eng, row.cropId, row.unit, null);
+    return { price: cp == null ? '' : cp, varPrices };
+  }
+  function summarizeWeekly(weeklyAmounts, unit, weeks) {
     const active = [];
-    for (const c of weeks) {
-      const q = sum(days, c.i0, c.i1);
+    for (let i = 0; i < weeks.length; i++) {
+      const q = weeklyAmounts[i];
       if (sendShown(q, unit) <= 0) continue;
-      active.push({ col: c, q, worth: value ? sum(value, c.i0, c.i1) : 0 });
+      active.push({ col: weeks[i], q });
     }
     if (!active.length) return null;
     const weekly = sendShown(median(active.map(x => x.q)), unit);
-    const totalQty = active.reduce((n, x) => n + x.q, 0);
-    const totalWorth = active.reduce((n, x) => n + x.worth, 0);
-    let price = '';
-    if (showPrice) {
-      if (totalWorth > 0 && totalQty > 0) price = (totalWorth / totalQty).toFixed(2);
-      else if (!value && fallbackPrice) price = fallbackPrice;
-    }
+    if (weekly <= 0) return null;
     return {
       first: active[0].col,
       last: active[active.length - 1].col,
       weeks: active.length,
       weekly,
-      price,
     };
   }
   function formatReqAmount(n, unit, group) {
@@ -471,15 +638,18 @@
   }
   /**
    * A whole-season planning sheet for one restaurant: one line per crop (and per variety when options.varieties is on),
-   * with availability window, median weekly amount (rounded down via sendShown), optional unit price, and that restaurant's
-   * buyerDemand lines grouped into runs of weeks with forecast verdicts. Pure read; writes nothing.
+   * with that restaurant's share-aware availability window and median weekly amount (rounded down via sendShown),
+   * list or matching account unit price (never blended worth/qty), and that restaurant's buyerDemand lines grouped into
+   * runs of weeks with forecast verdicts against supply minus other buyers' demand. Pure read; writes nothing.
    */
   function seasonSheet(model, options = {}) {
     const farm = options.farm || 'Farm';
-    const rawBuyer = options.buyer;
-    const buyer = typeof rawBuyer === 'string'
-      ? { id: '', name: rawBuyer.trim(), key: normBuyer(rawBuyer) }
-      : { id: (rawBuyer && rawBuyer.id) || '', name: String((rawBuyer && rawBuyer.name) || '').trim(), key: normBuyer(rawBuyer && rawBuyer.name) };
+    const buyer = normalizeBuyer(options.buyer);
+    const customers = normalizeCustomers(options.customers);
+    const custRIndex = findCustomerIndex(customers, buyer.id, buyer.key);
+    const custR = custRIndex >= 0 ? customers[custRIndex].rec : null;
+    const eng = options.engine || null;
+    const demandByKey = indexDemand(options.demand, customers, buyer, custRIndex);
     const dateText = typeof options.date === 'string'
       ? options.date
       : fmtDateLong(options.date instanceof Date ? options.date : new Date());
@@ -492,16 +662,37 @@
       const items = [];
       for (const row of model.rows) {
         if (row.group !== g) continue;
-        const summary = summarizeWeekly(row.days, row.value, row.unit, weeks, !!options.prices, '');
+        const rowSupply = new Array(weeks.length);
+        const rowAmounts = new Array(weeks.length);
+        for (let i = 0; i < weeks.length; i++) {
+          const c = weeks[i];
+          const supply = sum(row.days, c.i0, c.i1);
+          rowSupply[i] = supply;
+          const slot = demandByKey.get(`${row.key}\0${c.key}`) || null;
+          rowAmounts[i] = buyerWeekAmount(supply, row.cropId, slot, customers, custRIndex);
+        }
+        const summary = summarizeWeekly(rowAmounts, row.unit, weeks);
         if (!summary) continue;
         const unitLabel = unitWord(1, row.unit, row.group) || 'each';
+        const needVarieties = !!(options.varieties || (options.prices && !row.thing && eng && customerCropPrice(custR, row.cropId, row.unit) === null));
+        const cand = [];
+        if (needVarieties) {
+          for (const v of row.varieties || []) {
+            const vAmounts = new Array(weeks.length);
+            for (let i = 0; i < weeks.length; i++) {
+              const c = weeks[i];
+              vAmounts[i] = rowSupply[i] > 0 ? sum(v.days, c.i0, c.i1) * (rowAmounts[i] / rowSupply[i]) : 0;
+            }
+            const vs = summarizeWeekly(vAmounts, row.unit, weeks);
+            if (vs) cand.push({ id: v.id || '', name: v.name, ...vs, price: '' });
+          }
+        }
+        const pricing = resolveRowPrices(row, cand, custR, eng, !!options.prices);
+        for (const v of cand) {
+          v.price = pricing.varPrices.get(v) || '';
+        }
         const varList = [];
         if (options.varieties) {
-          const cand = [];
-          for (const v of row.varieties || []) {
-            const vs = summarizeWeekly(v.days, v.value, row.unit, weeks, !!options.prices, summary.price);
-            if (vs) cand.push({ id: v.id || '', name: v.name, ...vs });
-          }
           const breakdown = cand.length > 1 || (cand.length === 1 && cand[0].id);
           if (breakdown) varList.push(...cand);
         }
@@ -514,6 +705,7 @@
           unitLabel,
           group: row.group,
           ...summary,
+          price: pricing.price,
           varieties: varList,
         });
       }
@@ -526,7 +718,10 @@
         if (!x || !(Number(x.amount) > 0)) continue;
         const col = weekByKey.get(x.week);
         if (!col) continue;
-        const sameBuyer = (buyer.id && x.buyerId === buyer.id) || (buyer.key && normBuyer(x.buyer) === buyer.key);
+        const ci = findCustomerIndex(customers, x.buyerId || '', normBuyer(x.buyer));
+        const sameBuyer = custRIndex >= 0
+          ? ci === custRIndex
+          : Boolean((buyer.id && x.buyerId === buyer.id) || (buyer.key && normBuyer(x.buyer) === buyer.key));
         if (!sameBuyer) continue;
         const row = rowByKey.get(x.product) || null;
         const group = (row && row.group) || groupOf({ id: x.cropId, name: x.name || '' }, x.unit);
@@ -563,7 +758,9 @@
           const shortWeeks = [];
           for (const e of entries) {
             const rawSupply = bucket.row ? sum(bucket.row.days, e.col.i0, e.col.i1) : 0;
-            const avail = sendShown(rawSupply, bucket.unit);
+            const slot = demandByKey.get(`${bucket.product}\0${e.week}`);
+            const otherAsked = slot ? Math.max(0, slot.total - e.amount) : 0;
+            const avail = sendShown(Math.max(0, rawSupply - otherAsked), bucket.unit);
             const gap = e.amount - avail;
             if (gap > 1e-9) shortWeeks.push({ week: e.week, col: e.col, gap });
           }
@@ -618,9 +815,14 @@
     const subhead = `Forecast from the crop plan, ${dateText}. Quantities are estimates and move with the weather.`;
     return { farm, year: model.year, buyer, dateText, head, subhead, padTo, sections, requests };
   }
+  function formatSheetPrice(price) {
+    if (!price) return '';
+    if (/^\d/.test(price)) return ` · $${price.replace('–', '–$')}`;
+    return ` · ${price}`;
+  }
   function seasonLineParts(label, item, padTo, indent) {
     const dots = '.'.repeat(Math.max(3, padTo - (indent.length - 2 + label.length)));
-    const price = item.price ? ` · $${item.price}` : '';
+    const price = formatSheetPrice(item.price);
     const detail = `${fmtWindow(item.first, item.last)} · about ${fmt(item.weekly)} a week${price}`;
     return { dots, detail };
   }
@@ -717,5 +919,5 @@
     return out;
   }
 
-  return { GROUPS, MONTHS, useOf, useOfBed, follows, build, kept, isKept, byMonth, sendAmount, sendShown, counted, sum, share, periods, season, available, glance, text, csv, buyers, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
+  return { GROUPS, MONTHS, useOf, useOfBed, follows, build, kept, isKept, byMonth, sendAmount, sendShown, counted, sum, share, periods, season, available, glance, text, csv, buyers, buyerAmount, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
 });
