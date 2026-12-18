@@ -987,9 +987,26 @@
       const millions = Math.round(info.size / 1e5) / 10;
       toast(`This browser may be close to full: the plan takes ${millions} million characters, and some browsers keep no more than about 2.5 million. Download a backup, then keep the plan in a folder or in the cloud.`, { label: 'Backup', run: () => exportBackup() });
     }
+    /** The save indicator status reflected by the store itself: never reports "saved" while failing, pending, held or memory-only. */
+    function storeStatus() {
+      const st = shared.store;
+      if (!st) return { backend: 'memory', state: 'unsaved' };
+      if (st.held) return { backend: st.backend, state: 'held', detail: (state.unreadable && state.unreadable.why) || '' };
+      if (st.backend === 'memory') return { backend: 'memory', state: 'unsaved' };
+      if (st.failing) return { backend: st.backend, state: 'error', detail: st.failing };
+      if (st.pending) return { backend: st.backend, state: 'pending' };
+      return { backend: st.backend, state: isSample() ? 'sample' : 'saved' };
+    }
+    function refreshStatus() {
+      showStatus(storeStatus());
+    }
     function showStatus(info) {
       const el = document.getElementById('saveState');
       if (!el) return;
+      if (shared.store && info.state === 'saved') {
+        const real = storeStatus();
+        if (real.state !== 'saved' && real.state !== 'sample') info = real;
+      }
       statusNow = info;
       if (backupApplying && info.state === 'saved') info = { ...info, state: 'saving' };
       // A window that only shows the plan says so here whatever was last reported: nothing is saved from it.
@@ -1116,6 +1133,7 @@
       startSync,
       syncInfo,
       roomNote,
+      refreshStatus,
       showStatus,
       cloudMayHoldPlan,
       retrySave,

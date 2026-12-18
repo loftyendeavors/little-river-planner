@@ -176,6 +176,216 @@ with sync_playwright() as pw:
         page.evaluate(REFUSE)
         panel = change_note(page, "planting", "a note the browser has no room for")
         check("nor does the side panel", "insp-saved" in panel.get("where", "") and panel["state"] == "unsaved" and not panel["text"].startswith("Saved") and panel["undo"], panel)
+        beside.close()
+
+        # #644: adding a photo while a plan save is pending or failing never flips the header to Saved
+        photos_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
+        photos_page = photos_ctx.new_page()
+        photos_page.set_default_timeout(20000)
+        photos_page.goto(url)
+        photos_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        photos_page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'")
+
+        pending_res = photos_page.evaluate("""async () => {
+          const v = LRFApp.state.plan.varieties.find(x => x && x.active !== false && !x.deleted && !LRFThumbs.get(x.id));
+          const p = LRFApp.state.plan.plantings.find(x => x && !x.liveTray);
+          if (!v || !p) return { none: true };
+          const c = document.createElement('canvas'); c.width = c.height = 8;
+          c.getContext('2d').fillRect(0, 0, 8, 8);
+          const uri = c.toDataURL('image/jpeg');
+          const file = new File([JSON.stringify({ [v.id]: uri })], 'pending-thumb.json', { type: 'application/json' });
+          LRFApp.updatePlanting(p.id, { note: 'pending-check' });
+          const el = document.getElementById('saveState');
+          const before = { state: el.dataset.state, text: el.textContent };
+          await LRFApp.addPhotos([file]);
+          return { before, state: el.dataset.state, text: el.textContent };
+        }""")
+        check("adding a photo while a plan save is pending does not flip the header to Saved",
+              not pending_res.get("none")
+              and pending_res.get("before", {}).get("state") == "pending"
+              and pending_res.get("state") == "pending"
+              and "Saved" not in (pending_res.get("text") or ""),
+              pending_res)
+        saved(photos_page)
+
+        photos_page.evaluate(REFUSE)
+        full_photo_res = photos_page.evaluate("""async () => {
+          const p = LRFApp.state.plan.plantings.find(x => !x.liveTray && !(x.done && Object.keys(x.done).length) && LRFApp.sowingOf(x));
+          if (!p) return { none: true };
+          LRFApp.recordSowing(p.id, { date: LRFApp.today() });
+          await new Promise(r => setTimeout(r, 1100));
+          const el = document.getElementById('saveState');
+          const before = { state: el.dataset.state, text: el.textContent };
+          const seenStates = [el.dataset.state];
+          const obs = new MutationObserver(() => seenStates.push(el.dataset.state));
+          obs.observe(el, { attributes: true, attributeFilter: ['data-state'], childList: true, subtree: true });
+          const c = document.createElement('canvas'); c.width = 40; c.height = 30;
+          c.getContext('2d').fillRect(0, 0, 40, 30);
+          const png = await new Promise(r => c.toBlob(r, 'image/png'));
+          await LRFApp.addPhotos([new File([png], 'farm.png', { type: 'image/png' })]);
+          await new Promise(r => setTimeout(r, 200));
+          const at200 = { state: el.dataset.state, text: el.textContent };
+          const host = document.getElementById('toast');
+          const toast = { text: host.textContent || '', buttons: [...host.querySelectorAll('button')].map(b => b.textContent) };
+          await new Promise(r => setTimeout(r, 900));
+          obs.disconnect();
+          const at1100 = { state: el.dataset.state, text: el.textContent };
+          return { before, seenStates, at200, at1100, toast };
+        }""")
+        check("adding a farm photo while the browser is full never flips the header to Saved",
+              not full_photo_res.get("none")
+              and full_photo_res.get("before", {}).get("state") == "error"
+              and "saved" not in (full_photo_res.get("seenStates") or [])
+              and full_photo_res.get("at200", {}).get("state") == "error"
+              and "Browser full" in (full_photo_res.get("at200", {}).get("text") or "")
+              and full_photo_res.get("at1100", {}).get("state") == "error"
+              and "Browser full" in (full_photo_res.get("at1100", {}).get("text") or "")
+              and "no room left" in (full_photo_res.get("toast", {}).get("text") or "")
+              and "Backup" in (full_photo_res.get("toast", {}).get("buttons") or []),
+              full_photo_res)
+        photos_ctx.close()
+
+        # #644: when IndexedDB blobs throws QuotaExceededError, farm photos and variety photos are not called saved/added and leave no dangling state
+        blobs_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
+        blobs_page = blobs_ctx.new_page()
+        blobs_page.set_default_timeout(20000)
+        blobs_page.goto(url)
+        blobs_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        blobs_page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'")
+
+        blobs_res = blobs_page.evaluate("""async () => {
+          const origPut = IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put = function (...args) {
+            if (this.name === 'blobs') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+            return origPut.apply(this, args);
+          };
+          const readToast = () => {
+            const host = document.getElementById('toast');
+            return { text: host.textContent || '', buttons: [...host.querySelectorAll('button')].map(b => b.textContent) };
+          };
+          try {
+            const c = document.createElement('canvas'); c.width = 40; c.height = 30;
+            c.getContext('2d').fillRect(0, 0, 40, 30);
+            const png = await new Promise(r => c.toBlob(r, 'image/png'));
+            const mapOut = await LRFApp.addPhotos([new File([png], 'full-farm.png', { type: 'image/png' })]);
+            const mapToast = readToast();
+            const mapNote = !!(LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.mapImage);
+
+            const unused = LRFApp.state.plan.varieties.filter(x => x && x.active !== false && !x.deleted && !LRFThumbs.get(x.id));
+            if (unused.length < 2) return { none: true };
+            const [v1, v2] = unused;
+            const uri = c.toDataURL('image/jpeg');
+
+            const thumbOut = await LRFApp.addPhotos([new File([JSON.stringify({ [v1.id]: uri })], 'full-thumb.json', { type: 'application/json' })]);
+            const thumbToast = readToast();
+            const hasV1 = !!LRFThumbs.get(v1.id);
+
+            document.getElementById('toast').replaceChildren();
+            const keepRes = await LRFApp.keepThumb(v2.id, uri);
+            const keepToast = readToast();
+            const hasV2 = !!LRFThumbs.get(v2.id);
+
+            return { mapOut, mapToast, mapNote, v1Id: v1.id, thumbOut, thumbToast, hasV1, v2Id: v2.id, keepRes, keepToast, hasV2 };
+          } finally {
+            IDBObjectStore.prototype.put = origPut;
+          }
+        }""")
+        blobs_page.wait_for_timeout(1000)
+        blobs_page.reload()
+        blobs_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        blobs_page.wait_for_timeout(300)
+        reloaded = blobs_page.evaluate("""([v1Id, v2Id]) => ({
+          mapNote: !!(LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.mapImage),
+          hasV1: !!LRFThumbs.get(v1Id),
+          hasV2: !!LRFThumbs.get(v2Id),
+        })""", [blobs_res.get("v1Id", ""), blobs_res.get("v2Id", "")])
+        check("a farm photo refused for room is not called set and leaves no dangling mapImage",
+              not blobs_res.get("none")
+              and blobs_res.get("mapOut", {}).get("map", {}).get("kept") is False
+              and not blobs_res.get("mapNote")
+              and not reloaded.get("mapNote")
+              and "The farm photo is set" not in (blobs_res.get("mapToast", {}).get("text") or "")
+              and "could not be saved" in (blobs_res.get("mapToast", {}).get("text") or "")
+              and "no room left" in (blobs_res.get("mapToast", {}).get("text") or "")
+              and "Backup" in (blobs_res.get("mapToast", {}).get("buttons") or []),
+              {"during": blobs_res.get("mapToast"), "mapOut": blobs_res.get("mapOut"), "mapNote": blobs_res.get("mapNote"), "reloaded": reloaded})
+        check("a variety photo refused for room via addPhotos is not called added and is not kept in memory",
+              not blobs_res.get("none")
+              and blobs_res.get("thumbOut", {}).get("added") == 0
+              and blobs_res.get("thumbOut", {}).get("notKept") == 1
+              and not blobs_res.get("hasV1")
+              and not reloaded.get("hasV1")
+              and "added" not in (blobs_res.get("thumbToast", {}).get("text") or "")
+              and "could not be saved" in (blobs_res.get("thumbToast", {}).get("text") or "")
+              and "no room left" in (blobs_res.get("thumbToast", {}).get("text") or "")
+              and "Backup" in (blobs_res.get("thumbToast", {}).get("buttons") or []),
+              {"during": blobs_res.get("thumbToast"), "thumbOut": blobs_res.get("thumbOut"), "hasV1": blobs_res.get("hasV1"), "reloaded": reloaded})
+        check("keepThumb refused for room warns plainly with Backup and does not keep the photo in memory",
+              not blobs_res.get("none")
+              and blobs_res.get("keepRes") is False
+              and not blobs_res.get("hasV2")
+              and not reloaded.get("hasV2")
+              and "could not be saved" in (blobs_res.get("keepToast", {}).get("text") or "")
+              and "no room left" in (blobs_res.get("keepToast", {}).get("text") or "")
+              and "Backup" in (blobs_res.get("keepToast", {}).get("buttons") or []),
+              {"during": blobs_res.get("keepToast"), "keepRes": blobs_res.get("keepRes"), "hasV2": blobs_res.get("hasV2"), "reloaded": reloaded})
+
+        # overlapping keepThumb calls serialize writes so neither photo is lost
+        overlap = blobs_page.evaluate("""async ([v1Id, v2Id]) => {
+          const c = document.createElement('canvas'); c.width = c.height = 8;
+          c.getContext('2d').fillRect(0, 0, 8, 8);
+          const uri = c.toDataURL('image/jpeg');
+          const [r1, r2] = await Promise.all([LRFApp.keepThumb(v1Id, uri), LRFApp.keepThumb(v2Id, uri)]);
+          return { r1, r2, mem1: !!LRFThumbs.get(v1Id), mem2: !!LRFThumbs.get(v2Id) };
+        }""", [blobs_res.get("v1Id", ""), blobs_res.get("v2Id", "")])
+        blobs_page.reload()
+        blobs_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        blobs_page.wait_for_timeout(300)
+        overlap_reloaded = blobs_page.evaluate("""([v1Id, v2Id]) => ({
+          has1: !!LRFThumbs.get(v1Id),
+          has2: !!LRFThumbs.get(v2Id),
+        })""", [blobs_res.get("v1Id", ""), blobs_res.get("v2Id", "")])
+        check("overlapping keepThumb calls keep both photos in memory and after reload",
+              overlap.get("r1") is True and overlap.get("r2") is True
+              and overlap.get("mem1") and overlap.get("mem2")
+              and overlap_reloaded.get("has1") and overlap_reloaded.get("has2"),
+              {"overlap": overlap, "reloaded": overlap_reloaded})
+        blobs_ctx.close()
+
+        # memory backend: farm and variety photos still show for the session, with an unsaved warning and unsaved header
+        mem_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
+        mem_ctx.add_init_script("Storage.prototype.setItem = function() { throw new DOMException('blocked', 'SecurityError'); };")
+        mem_page = mem_ctx.new_page()
+        mem_page.set_default_timeout(20000)
+        mem_page.goto(url)
+        mem_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        mem_res = mem_page.evaluate("""async () => {
+          const c = document.createElement('canvas'); c.width = 40; c.height = 30;
+          c.getContext('2d').fillRect(0, 0, 40, 30);
+          const png = await new Promise(r => c.toBlob(r, 'image/png'));
+          const mapOut = await LRFApp.addPhotos([new File([png], 'mem-farm.png', { type: 'image/png' })]);
+          const mapToast = document.getElementById('toast').textContent || '';
+          const mapShown = LRFApp.state.mapImageUrl.startsWith('blob:');
+          const mapNote = !!(LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.mapImage);
+          const el = document.getElementById('saveState');
+          const saveState = { state: el.dataset.state, text: el.textContent };
+          const v = LRFApp.state.plan.varieties.find(x => x && x.active !== false && !x.deleted && !LRFThumbs.get(x.id));
+          if (!v) return { none: true };
+          const thumbOut = await LRFApp.addPhotos([new File([JSON.stringify({ [v.id]: c.toDataURL('image/jpeg') })], 'mem-thumb.json', { type: 'application/json' })]);
+          const thumbToast = document.getElementById('toast').textContent || '';
+          return { backend: LRFApp.storage(), mapOut, mapToast, mapShown, mapNote, saveState, thumbOut, thumbToast, hasThumb: !!LRFThumbs.get(v.id) };
+        }""")
+        check("in memory mode, farm and variety photos show for the session with an unsaved warning and unsaved header",
+              not mem_res.get("none")
+              and mem_res.get("backend") == "memory"
+              and mem_res.get("mapShown") is True
+              and mem_res.get("mapNote") is False
+              and mem_res.get("saveState", {}).get("state") == "unsaved"
+              and "nowhere to keep" in (mem_res.get("mapToast") or "")
+              and mem_res.get("hasThumb") is True
+              and "nowhere to keep" in (mem_res.get("thumbToast") or ""),
+              mem_res)
+        mem_ctx.close()
 
     except Exception as error:
         failed.append(f"stopped: {error}")
