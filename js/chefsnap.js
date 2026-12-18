@@ -10,7 +10,7 @@
  *     mondays: ['YYYY-MM-DD', …],               every Monday of the season, in order, one week apart
  *     crops: [{ id, name, unit, price, kind: 'veg' | 'flower', photo, hint?, weekly: [amount per Monday],
  *               countWord?: [one, many] (for crops sold 'each': ['bulb', 'bulbs']), varieties?: [{ id, name, photo }] }],
- *     trays?: { price, photo },                  microgreens grown to order; no weekly amounts
+ *     trays?: { price, photo, mixes?: [{ id, name, photo }] },   microgreens grown to order, by the tray; no weekly amounts
  *     monthPhotos?: { 'YYYY-MM': photo } }
  * Amounts are this restaurant's share, never the farm's total. A price of 0 or less means "not set" and is dropped.
  */
@@ -61,7 +61,11 @@
     };
     if (snap.sample === true) out.sample = true;
     const trayPrice = Number(snap.trays && snap.trays.price);
-    if (snap.trays && Number.isFinite(trayPrice) && trayPrice > 0) out.trays = { price: Math.round(trayPrice * 100) / 100, photo: key(snap.trays.photo) };
+    if (snap.trays && Number.isFinite(trayPrice) && trayPrice > 0) {
+      out.trays = { price: Math.round(trayPrice * 100) / 100, photo: key(snap.trays.photo) };
+      const mixes = (Array.isArray(snap.trays.mixes) ? snap.trays.mixes : []).map(m => ({ id: key(m && m.id), name: text(m && m.name, 40), photo: key(m && m.photo) })).filter(m => m.id && m.name);
+      if (mixes.length) out.trays.mixes = mixes.slice(0, 12);
+    }
     if (snap.monthPhotos && typeof snap.monthPhotos === 'object') {
       const photos = {};
       for (const [k, v] of Object.entries(snap.monthPhotos)) if (/^\d{4}-\d{2}$/.test(k) && key(v)) photos[k] = v;
@@ -98,7 +102,7 @@
     return into;
   }
 
-  const ALLOWED = new Set(['v', 'sample', 'updated', 'farm', 'name', 'grower', 'restaurant', 'id', 'mondays', 'crops', 'unit', 'price', 'kind', 'photo', 'hint', 'countWord', 'weekly', 'varieties', 'trays', 'monthPhotos']);
+  const ALLOWED = new Set(['v', 'sample', 'updated', 'farm', 'name', 'grower', 'restaurant', 'id', 'mondays', 'crops', 'unit', 'price', 'kind', 'photo', 'hint', 'countWord', 'weekly', 'varieties', 'trays', 'mixes', 'monthPhotos']);
   /** Field names outside the contract, other than month keys of monthPhotos. */
   function stray(snap) {
     const months = new Set(Object.keys((snap && snap.monthPhotos) || {}));

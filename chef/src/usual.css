@@ -1,0 +1,76 @@
+/* Round 8: the chef's usual week, favourites and months (the first visit's opened card, each crop's page, the review). */
+.sections{display:flex;gap:3px;height:4px}
+.sections span{flex-basis:0;background:#e6ebe7;border-radius:999px;overflow:hidden}
+.sections i{display:block;height:100%;background:var(--ink);transition:width .17s}
+.walkProgress>.pair>span b{color:var(--ink)}
+.walkCard.opened{padding-bottom:12px}
+.walkImage.small{height:76px;border-radius:12px}
+.walkCard.opened .walkFacts{min-height:0;padding:10px 0 4px}
+.walkCard.opened .walkFacts h2{font-size:22px}
+.walkCard.opened .walkFacts strong{font-size:15px}
+.interestedChip{min-height:32px;margin-top:6px;padding:0 10px;border-radius:999px;background:#eff1ee;font-size:13px;font-weight:600;justify-content:start;width:max-content}
+.interestedChip span{color:var(--mute);font-weight:400}
+.usual{display:grid;gap:12px;padding:4px 0 12px}
+.usualRow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.usualLabel{display:grid;gap:2px;min-width:0}
+.usualLabel b{font-size:15px}
+.usualLabel small{font-size:13px;color:var(--mute);line-height:1.3}
+.usualLabel small b{font-size:13px;color:var(--ink)}
+.usualLabel small b.above{color:var(--amber)}
+.usualStep{display:flex;align-items:center;background:#eff1ee;border-radius:12px;flex:none}
+.usualStep button{width:44px;height:44px}
+.usualStep output{display:grid;justify-items:center;min-width:52px;line-height:1.1}
+.usualStep output strong{font-size:18px;color:var(--ink)}
+.usualStep output span{font-size:11px;color:var(--mute)}
+.usualNote{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;font-size:13px;margin-top:-6px}
+.usualNote .warn{color:var(--amber);font-weight:600}
+.usualNote button{min-height:32px;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.favs>b,.when>b{display:flex;align-items:baseline;gap:6px;font-size:15px}
+.favs>b small,.when>b small{font-size:13px;color:var(--mute);font-weight:400}
+.favRow{display:flex;gap:8px;overflow-x:auto;margin:6px -4px 0;padding:4px;scrollbar-width:none}
+.favRow::-webkit-scrollbar{display:none}
+.favRow button{flex-direction:column;gap:4px;width:64px;flex:none;font-size:11px;line-height:1.15;text-align:center}
+.favRow button[aria-pressed=true]{font-weight:600}
+.favPic{position:relative;display:block}
+.favPic img,.favPic .missing{width:56px;height:56px;border-radius:12px}
+.favRow button[aria-pressed=true] img{box-shadow:0 0 0 2px white,0 0 0 4px var(--now)}
+.favPic i{position:absolute;right:-5px;top:-5px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--now);color:white;box-shadow:0 0 0 2px white}
+.only{display:flex;align-items:start;gap:8px;margin-top:6px;font-size:13px;color:var(--mute);min-height:32px;cursor:pointer}
+.only input{width:18px;height:18px;min-height:0;margin:1px 0 0;accent-color:var(--ink)}
+.only b{color:var(--ink);margin-right:4px}
+.whenPick{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;margin-top:6px;background:#eff1ee;border-radius:12px}
+.whenPick button{min-height:38px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mute)}
+.whenPick [aria-pressed=true]{background:white;color:var(--ink);box-shadow:var(--rest)}
+.monthChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.monthChips button{min-height:36px;min-width:48px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:inset 0 0 0 1px #d3dad5;color:var(--mute)}
+.monthChips [aria-pressed=true]{background:var(--now-soft,#fbe3d8);color:var(--now-deep,#b83a0b);box-shadow:inset 0 0 0 2px var(--now,#e4521b)}
+.walkCard.opened .walkDecisions{position:sticky;bottom:0;background:white;padding:8px 0 4px;box-shadow:0 -10px 12px -8px white}
+.usualLine{display:block;color:var(--ink)!important;font-weight:600;font-size:12px;letter-spacing:-.01em}
+.lineCost .short{display:block;color:var(--amber);font-size:12px;font-weight:600;white-space:nowrap}
+.tapHint{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 6px 8px;padding:6px 6px 6px 14px;border-radius:12px;background:white;box-shadow:var(--rest);font-size:13px;font-weight:600}
+.tapHint button{width:36px;min-height:36px;flex:none}
+.readyFoot{display:flex;align-items:center;gap:12px}
+.readyFoot .readyLine{display:grid;gap:1px;min-width:0;font-size:13px;line-height:1.25}
+.readyFoot .readyLine b{font-size:15px}
+.readyFoot .readyLine span{color:var(--mute)}
+.readyFoot .primary{width:auto;flex:none;font-size:15px;padding:0 18px;box-shadow:var(--lift)}
+.usualTop{margin:4px 0 12px;padding:12px 14px 2px;border-radius:12px;background:#f6f8f6}
+.interestLink{margin:4px 0 12px}
+.exceptions{font-size:15px;margin-top:8px}
+.confirmCard .confirmRow{width:100%;justify-content:start;gap:10px;min-height:52px;text-align:left;border-top:1px solid #e6ebe7}
+.confirmCard .confirmRow span{display:grid;flex:1;min-width:0}
+.confirmCard .confirmRow small{color:var(--mute);font-size:12px}
+.confirmCard .thumb{--pic:36px}
+.favNote{font-size:13px;color:var(--ink)}
+.mixList{display:grid;width:100%;margin:8px 0 12px;text-align:left}
+.mixList button{justify-content:start;gap:10px;min-height:56px;border-top:1px solid #e6ebe7}
+.mixList button span{display:grid;flex:1}
+.mixList small{color:var(--mute);font-size:12px}
+.mixList .thumb{--pic:40px}
+.usualSheet{display:grid;gap:8px}
+@media (max-width:360px){.usualStep button{width:40px}.usualStep output{min-width:46px}.walkImage.small{height:60px}}
+.usual{grid-template-columns:minmax(0,1fr)}.usual>*,.usualTop,.walkFacts{min-width:0}
+.usualLabel{flex:1}
+@media (max-height:700px){.walkImage.small{height:44px}.usual{gap:8px;padding-bottom:6px}.walkCard.opened .walkFacts{padding:6px 0 0}.walkCard.opened .walkFacts h2{font-size:20px}.interestedChip{margin-top:4px;min-height:30px}.favPic img,.favPic .missing{width:50px;height:50px}.favRow button{width:58px}.walkCard.opened .walkDecisions{padding-top:6px}}
+.walkCard.opened{overflow:visible}
+.cropName small.usualLine{display:block;margin-top:2px}

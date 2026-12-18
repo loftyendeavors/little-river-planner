@@ -6,7 +6,7 @@
 const fs = require('node:fs'), path = require('node:path');
 const Snap = require('../js/chefsnap.js');
 const here = __dirname, dist = path.join(here, 'dist');
-const SHEETS = ['style', 'harvest', 'season', 'kitchen', 'setup', 'look'];
+const SHEETS = ['style', 'harvest', 'season', 'kitchen', 'setup', 'usual', 'look'];
 const css = SHEETS.map(n => fs.readFileSync(path.join(here, 'src', n + '.css'), 'utf8'));
 const font = fs.readFileSync(path.join(here, '..', 'fonts', 'instrument-sans-latin-standard-normal.woff2'));
 const snap = Snap.clean(JSON.parse(fs.readFileSync(path.join(here, 'fixture', 'wicked-oyster.json'), 'utf8')));

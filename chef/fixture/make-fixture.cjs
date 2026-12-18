@@ -23,7 +23,8 @@ const snap = {
     hint: hints[c.id], weekly: c.w, countWord: words[c.id],
     varieties: (varieties[c.id] || []).map(([photo, name]) => ({ id: photo.slice(2), name, photo })),
   })),
-  trays: { price: 24, photo: 'spicy' },
+  // Microgreens the farm grew from its 2026 Johnny's orders (round 8 drawing; the farm's own list is a stage 2 field, #712).
+  trays: { price: 24, photo: 'spicy', mixes: [['pea', 'Pea shoots', 'pea'], ['amaranth', 'Garnet Red amaranth', 'spicy'], ['cress', 'Cressida cress', 'spicy'], ['shungiku', 'Shungiku', 'spicy'], ['sorrel', 'Red-veined sorrel', 'spicy']].map(([id, name, photo]) => ({ id, name, photo })) },
   monthPhotos: { '2027-05': 'lettuce', '2027-06': 'carrot', '2027-07': 'v_mellowstar', '2027-08': 'v_marmango', '2027-09': 'blackberry', '2027-10': 'cosmos', '2027-11': 'kale', '2027-12': 'raspberry' },
 };
 const problems = Snap.audit(snap);

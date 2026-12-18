@@ -1017,7 +1017,34 @@
  "sample": true,
  "trays": {
   "price": 24,
-  "photo": "spicy"
+  "photo": "spicy",
+  "mixes": [
+   {
+    "id": "pea",
+    "name": "Pea shoots",
+    "photo": "pea"
+   },
+   {
+    "id": "amaranth",
+    "name": "Garnet Red amaranth",
+    "photo": "spicy"
+   },
+   {
+    "id": "cress",
+    "name": "Cressida cress",
+    "photo": "spicy"
+   },
+   {
+    "id": "shungiku",
+    "name": "Shungiku",
+    "photo": "spicy"
+   },
+   {
+    "id": "sorrel",
+    "name": "Red-veined sorrel",
+    "photo": "spicy"
+   }
+  ]
  },
  "monthPhotos": {
   "2027-05": "lettuce",
