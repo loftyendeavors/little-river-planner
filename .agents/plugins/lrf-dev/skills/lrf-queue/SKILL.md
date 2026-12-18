@@ -30,9 +30,19 @@ GitHub is the only channel between the agents. Nothing needs the owner, a browse
    `gh api "repos/loftyendeavors/little-river-planner/issues?labels=lane:gemini&state=open&sort=created&direction=asc"`
 3. **Skip an issue** when any of these holds:
    - it says "Depends on #N" or "after #N" and #N is still open;
-   - it was claimed in the last 24 hours by someone else and their branch has moved since;
+   - it holds a claim by someone else under 2 hours old with no state written since, or an older claim whose branch has moved in the last 2 hours;
    - an open pull request already changes a file in its context pack (parallel builders only on disjoint areas).
 4. **Claim it** with one comment: `Claimed by <agent and model>, <time ET>, branch <name>.` Then build it exactly as its latest brief says.
+
+## Many conversations at once (owner's word, Dec 18, 2026: "running as many as possible")
+
+Antigravity runs many conversations at the same time, one item each. Another run being busy is **never** a reason to stop: it only takes its own item off your list.
+
+- **One item per conversation.** Take one issue (or one reading), work it to its next stopping point, then stop. Do not run `/lrf-queue` again in the same conversation unless the brief says so; the next scheduled run takes the next item.
+- **A claim holds an issue for 2 hours.** Skip an issue whose latest claim is under 2 hours old with no state comment written after it. An older claim with no state since is abandoned: take it, and say in your claim that you took it over.
+- **Settle a claim race.** Right after posting your claim, read the issue's comments again. If another claim was posted before yours in the last 10 minutes, delete your claim and take the next item.
+- **Disjoint files only.** Skip an issue whose context pack shares an app file with an open pull request or with an issue claimed in the last 2 hours. Small issues of one area may go to one conversation, one after the other, each on its own branch.
+- **Ceiling.** If 12 or more `lane:gemini` issues and `review:gemini` pull requests are claimed under 2 hours ago with no state since, stop without taking anything: GitHub's checks are then the limit, not the builders.
 
 ## When a build is ready
 
