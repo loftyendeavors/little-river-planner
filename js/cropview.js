@@ -788,6 +788,7 @@
         e.stopPropagation();
         const next = items[Math.min(items.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))];
         for (const b of items) b.classList.toggle('at', b === next);
+        next.scrollIntoView({ block: 'nearest' });
         el.setAttribute('aria-activedescendant', next.id);
       } else if (e.key === 'Enter' && i >= 0) {
         e.preventDefault();
@@ -801,11 +802,40 @@
     placeMenu();
     el.select();
   }
-  function placeMenu() {
+  function placeMenu(e) {
     if (!menu) return;
-    const r = (menu.el.closest('.cd-sg') || menu.el).getBoundingClientRect(), w = menu.box.offsetWidth, hgt = menu.box.offsetHeight;
-    menu.box.style.left = `${Math.max(8, Math.min(root.innerWidth - w - 8, menu.el.closest('.cd-sg') ? r.left : r.right - w))}px`;
-    menu.box.style.top = `${r.bottom + 4 + hgt <= root.innerHeight ? r.bottom + 4 : Math.max(8, r.top - hgt - 4)}px`;
+    if (e && e.target === menu.box) return;
+    if (!menu.el.isConnected) {
+      hideMenu();
+      return;
+    }
+    const anchor = menu.el.closest('.cd-sg') || menu.el;
+    const r = anchor.getBoundingClientRect();
+    if ((!r.width && !r.height) || r.bottom < 0 || r.top > root.innerHeight) {
+      hideMenu();
+      return;
+    }
+    const scroller = menu.el.closest('.cd-in, .cd-scroll');
+    if (scroller) {
+      const cr = scroller.getBoundingClientRect();
+      if (r.bottom <= cr.top || r.top >= cr.bottom || r.right <= cr.left || r.left >= cr.right) {
+        hideMenu();
+        return;
+      }
+    }
+    menu.box.style.maxHeight = '';
+    const w = menu.box.offsetWidth;
+    const hgt = menu.box.scrollHeight;
+    const below = root.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const putBelow = hgt <= below || below >= above;
+    const avail = Math.max(64, Math.min(root.innerHeight - 16, Math.floor(putBelow ? below : above)));
+    menu.box.style.maxHeight = `${avail}px`;
+    const boxH = Math.min(hgt, avail);
+    const left = Math.max(8, Math.min(root.innerWidth - w - 8, anchor !== menu.el ? r.left : r.right - w));
+    const top = putBelow ? Math.min(root.innerHeight - boxH - 8, Math.max(8, r.bottom + 4)) : Math.max(8, r.top - boxH - 4);
+    menu.box.style.left = `${left}px`;
+    menu.box.style.top = `${top}px`;
   }
   function hideMenu() {
     if (!menu) return;
@@ -1051,6 +1081,21 @@
         if (next) next.focus();
       }
       return;
+    }
+    if (t.matches && t.matches('#cdWrap select.cd-f') && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (root.CSS && root.CSS.supports && root.CSS.supports('appearance', 'base-select') && !t.matches(':open')) {
+        const dir = e.key === 'ArrowDown' ? 1 : -1;
+        let idx = t.selectedIndex + dir;
+        while (idx >= 0 && idx < t.options.length && t.options[idx].disabled) {
+          idx += dir;
+        }
+        e.preventDefault();
+        if (idx >= 0 && idx < t.options.length && idx !== t.selectedIndex) {
+          t.selectedIndex = idx;
+          t.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return;
+      }
     }
     if (!(t === document.body || host.contains(t)) || (t.matches && t.matches('input, select, textarea'))) return;
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ui.cur && ui.cur !== 'farm' && sheetShown()) {
