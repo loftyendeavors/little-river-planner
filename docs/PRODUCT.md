@@ -49,6 +49,15 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
 - **Backup heat:** Houses A and B each have a backup heater on a hardwired thermostat at 36 °F. The glass house has no second heater; its minimum is a fixed 50 °F that the control system cannot change, held by a backup thermostat on its heater. The backup thermostats and heaters run on the generator; HeadGrower does not. So in a power cut the page says plainly that a controller is offline and since when, never shows a command as sent, and never offers the glass house a minimum below 50 °F.
 - The unmerged branches `climate-page` and `climate-polish` hold an earlier Climate page; the owner sees them before they are used or retired.
 
+## Putting the farm on the map: the hardest first step
+
+Beds have to sit on the map where they really are. Today that took the owner a hand-made, vectorised high-resolution aerial photo, scaled by hand; for a new grower it is too much (owner's word, Dec 18, 2026). The setup is to become robust and largely automatic:
+
+- **The map starts from the farm's address on real aerial imagery at true scale,** so no photo has to be made or scaled by the grower.
+- **Tracing:** the grower draws beds, houses and fields over the imagery with the map's editing tools (snap, rows, copy a block). Later, outlines suggested from the imagery, which the grower accepts or corrects; nothing is placed without the grower's word.
+- **Which imagery.** Google's terms forbid exactly this: "Customer will not create content based on Google Maps Content", naming tracing from the satellite base map, and forbid using Google Maps services with or near a non-Google map ([Google Maps Platform Terms](https://cloud.google.com/maps-platform/terms) §3.2.3(c) and (e)). So Google satellite cannot be the layer beds are traced on. For Massachusetts, MassGIS's spring 2025 leaf-off aerial imagery is 7.5 cm on Cape Cod, served as tiles, with "no restrictions" on use and acknowledgement asked ([MassGIS 2025 aerial imagery](https://www.mass.gov/info-details/massgis-data-2025-aerial-imagery)): sharper than the satellite view and free to trace. Test growers elsewhere need another source whose terms allow tracing (to be checked: USDA NAIP, Esri).
+- **Google Maps for what its terms allow,** if anything is wanted from it (an address search, directions to the farm) on a screen with no planner map; checked against the terms before it is built.
+
 ## The map carries information, not only crops
 
 The map is where the farm's information is laid over the ground (owner's word, Dec 18, 2026). Two kinds, kept apart:
