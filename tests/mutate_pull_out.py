@@ -61,7 +61,13 @@ NODE = [
     ("nextHere says this bed for a tower", WK, "const space = calc.tw ? 'this tower' : 'this bed';", "const space = 'this bed';"),
     # recording as done.flip
     ("record writes done.out instead of done.flip", WK, "const doneKind = kind => (kind === 'out' ? 'flip' : kind);", "const doneKind = kind => kind;"),
-    ("record allows Pull out before field date", WK, "if (r && validDate(r.field) && date < d2s(r.field)) {", "if (false) {"),
+    ("record allows Pull out before field date", WK, "if (validDate(start) && date < d2s(start)) {", "if (false) {"),
+    ("record checks r.field instead of occupancyFrom for established stands", WK, "const start = r && engine.occupancyFrom ? engine.occupancyFrom(p, r) : r && r.field;", "const start = r && r.field;"),
+    # shared standId mate clearing (#664)
+    ("steps ignores mateClearDate on shared stands", WK, "if (!st.done && st.kind === 'out' && standCleared) {\n        st.passed = true;\n      }", "if (false) {\n        st.passed = true;\n      }"),
+    ("mateClearDate clears stands in other beds", WK, "for (const q of engine.plantingsIn(p.bedId)) {", "for (const q of engine.plan.plantings) {"),
+    ("record allows recording Pull out on a mate whose stand is already cleared", WK, "if (mateOut) {\n        throw new Error(`This pull out is already recorded, on ${mateOut}.`);\n      }", "if (false) {\n        throw new Error(`This pull out is already recorded, on ${mateOut}.`);\n      }"),
+    ("lines leaves passed shared-stand mate on old planned date", WK, "if (section === 'out' && !st.done && st.passed) {\n          const mateOut = mateClearDate(engine, p);\n          if (mateOut) {\n            iso = mateOut;\n          }\n        }", "if (false) {\n          const mateOut = mateClearDate(engine, p);\n          if (mateOut) {\n            iso = mateOut;\n          }\n        }"),
     # delaying harvestEnd (and refusing perennial stands)
     ("delay writes unshaped standEnd on a stand instead of refusing", WK, "if (engine.isStandingCrop && engine.isStandingCrop(p, r)) {\n        throw new Error('A perennial stand’s end day is not moved from Tasks.');\n      }", "if (false) {\n        throw new Error('A perennial stand’s end day is not moved from Tasks.');\n      }"),
     ("delay leaves synthetic harvestEnd when returned to first day", WK, "if (date === first) {", "if (false) {"),

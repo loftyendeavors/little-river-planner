@@ -550,4 +550,151 @@ if (pickSubject) {
   check('leftIn drops a crop marked failed', afterFail.length === 0, afterFail);
 }
 
+// ── 10. Issue #664: early Pull out on established stands and shared standId mates ──
+{
+  const b1 = { id: 'st664-b1', gardenId: heatedGarden.id, bed: '71', type: 'RB', l: 50, w: 3, active: true };
+  const b2 = { id: 'st664-b2', gardenId: heatedGarden.id, bed: '72', type: 'RB', l: 50, w: 3, active: true };
+  const b3 = { id: 'st664-b3', gardenId: heatedGarden.id, bed: '73', type: 'RB', l: 50, w: 3, active: true };
+  const standP = {
+    id: 'st664-early',
+    cropId: tomCrop.id,
+    bedId: b1.id,
+    date: `${year}-05-01`,
+    ft: 50,
+    established: true,
+    standId: 'st664-one',
+    standEnd: `${year}-10-15`,
+    turnover: 7
+  };
+  const plEarly = { ...plan, beds: [...plan.beds, b1], plantings: [...plan.plantings, standP] };
+  const eEarly = E.create(plEarly, Lib);
+  const earlyDay = `${year}-04-15`;
+  let recEarly = null;
+  let earlyErr = '';
+  try {
+    recEarly = W.record(eEarly, inv0, standP, 'out', { date: earlyDay }, ctx(earlyDay));
+  } catch (err) {
+    earlyErr = err.message;
+  }
+  const pEarlyAfter = recEarly && recEarly.planting;
+  const eEarlyAfter = pEarlyAfter ? E.create(put(plEarly, pEarlyAfter), Lib) : null;
+  const remEarly = eEarlyAfter ? eEarlyAfter.removalOf(pEarlyAfter) : null;
+  check('an established stand accepts a Pull out recorded before p.date while standing in the bed and frees its bed from that day plus turnover',
+    !earlyErr && pEarlyAfter && pEarlyAfter.done && pEarlyAfter.done.flip === earlyDay &&
+    remEarly && iso(remEarly.out) === earlyDay &&
+    iso(remEarly.freeFrom) === plus(earlyDay, 8),
+    { earlyErr, done: pEarlyAfter && pEarlyAfter.done, remEarly });
+
+  let preOccErr = '';
+  try {
+    W.record(eEarly, inv0, standP, 'out', { date: `${year - 1}-12-31` }, ctx(earlyDay));
+  } catch (err) {
+    preOccErr = err.message;
+  }
+  check('an established stand still refuses a Pull out date before engine.occupancyFrom',
+    /goes into the bed/i.test(preOccErr) && preOccErr.includes(`${year}-01-01`), preOccErr);
+
+  // Shared standId: clearing mate 1 satisfies mate 2 in steps, lines, leftIn, and record; takeBack restores both
+  const mate1 = {
+    id: 'st664-m1',
+    cropId: tomCrop.id,
+    bedId: b1.id,
+    date: `${year}-04-01`,
+    ft: 50,
+    established: true,
+    standId: 'st664-shared',
+    standEnd: `${year}-10-15`,
+    turnover: 7
+  };
+  const mate2 = {
+    id: 'st664-m2',
+    cropId: tomCrop.id,
+    bedId: b1.id,
+    date: `${year}-05-01`,
+    ft: 50,
+    established: true,
+    standId: 'st664-shared',
+    standEnd: `${year}-10-15`,
+    turnover: 7
+  };
+  const otherBedP = {
+    id: 'st664-other',
+    cropId: tomCrop.id,
+    bedId: b2.id,
+    date: `${year}-05-01`,
+    ft: 50,
+    harvestEnd: `${year}-10-15`,
+    turnover: 7
+  };
+  const diffBedSameId = {
+    id: 'st664-diffbed',
+    cropId: tomCrop.id,
+    bedId: b3.id,
+    date: `${year}-05-01`,
+    ft: 50,
+    established: true,
+    standId: 'st664-shared',
+    standEnd: `${year}-10-15`,
+    turnover: 7
+  };
+  const plShared = {
+    ...plan,
+    beds: [...plan.beds, b1, b2, b3],
+    plantings: [...plan.plantings, mate1, mate2, otherBedP, diffBedSameId]
+  };
+  const eShared = E.create(plShared, Lib);
+  const clearDay = `${year}-09-10`;
+  const recMate1 = W.record(eShared, inv0, mate1, 'out', { date: clearDay }, ctx(clearDay));
+  const plAfterMate1 = put(plShared, recMate1.planting);
+  const eAfterMate1 = E.create(plAfterMate1, Lib);
+
+  const st1 = W.step(eAfterMate1, recMate1.planting, 'out');
+  const st2 = W.step(eAfterMate1, mate2, 'out');
+  const stDiff = W.step(eAfterMate1, diffBedSameId, 'out');
+  check('clearing mate 1 of a shared stand leaves 0 open Pull out steps on mate 2 while keeping a different bed open',
+    st1 && st1.done === clearDay && !st1.passed &&
+    st2 && st2.done === null && st2.passed === true &&
+    stDiff && stDiff.done === null && stDiff.passed === false,
+    { st1, st2, stDiff });
+
+  const linesAfter = W.lines(eAfterMate1, plAfterMate1, year).filter(l => l.section === 'out');
+  const clearedLine = linesAfter.find(l => l.date === clearDay && l.members.some(m => m.p.id === mate1.id));
+  const octLine = linesAfter.find(l => l.date === `${year}-10-15` && l.members.some(m => m.p.id === otherBedP.id));
+  check('a cleared stand mate joins the cleared stand line instead of polluting another bed on the old due day',
+    !!clearedLine && clearedLine.state === 'done' && clearedLine.doneOn === clearDay &&
+    clearedLine.open.length === 0 && clearedLine.members.some(m => m.p.id === mate2.id) &&
+    !!octLine && octLine.state === 'open' && !octLine.members.some(m => m.p.id === mate2.id) &&
+    !octLine.place.includes('71'),
+    { clearedLine: clearedLine && { date: clearedLine.date, state: clearedLine.state, place: clearedLine.place, ids: clearedLine.members.map(m => m.p.id) },
+      octLine: octLine && { date: octLine.date, state: octLine.state, place: octLine.place, ids: octLine.members.map(m => m.p.id) } });
+
+  const looseAfter = W.leftIn(eAfterMate1, plAfterMate1, year, `${year}-10-20`);
+  const looseMate = looseAfter.filter(x => x.members.some(m => m.p.id === mate1.id || m.p.id === mate2.id));
+  const looseOther = looseAfter.filter(x => x.members.some(m => m.p.id === otherBedP.id));
+  check('clearing mate 1 leaves 0 Loose ends for mate 1 and mate 2 while keeping other beds overdue',
+    looseMate.length === 0 && looseOther.length === 1,
+    { looseMate, looseOther: looseOther.map(x => x.place) });
+
+  let dupMateErr = '';
+  try {
+    W.record(eAfterMate1, inv0, mate2, 'out', { date: `${year}-09-12` }, ctx(`${year}-09-12`));
+  } catch (err) {
+    dupMateErr = err.message;
+  }
+  check('recording Pull out on mate 2 after mate 1 already cleared the stand is refused',
+    /already recorded/i.test(dupMateErr) && dupMateErr.includes(clearDay), dupMateErr);
+
+  const backMate1 = W.takeBack(eAfterMate1, inv0, recMate1.planting, 'out', ctx(`${year}-09-12`));
+  const plBackMate1 = put(plAfterMate1, backMate1.planting);
+  const eBackMate1 = E.create(plBackMate1, Lib);
+  const st1Back = W.step(eBackMate1, backMate1.planting, 'out');
+  const st2Back = W.step(eBackMate1, mate2, 'out');
+  const looseBack = W.leftIn(eBackMate1, plBackMate1, year, `${year}-10-20`).filter(x => x.members.some(m => m.p.id === mate2.id));
+  check('taking back mate 1 restores open Pull out steps and Loose ends for both mates',
+    st1Back && !st1Back.done && !st1Back.passed &&
+    st2Back && !st2Back.done && !st2Back.passed &&
+    looseBack.length === 1,
+    { st1Back, st2Back, looseBackCount: looseBack.length });
+}
+
 finished = true;
