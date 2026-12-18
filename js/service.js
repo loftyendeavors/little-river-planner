@@ -13,9 +13,10 @@
   };
   /**
    * Ask the service. A body makes it a POST. what: the thing reached for, as the sentences name it ("the controllers").
+   * wait: how long it may take, in ms, where that is longer than most.
    * A failure is an Error in words for the page; its status is the service's, or undefined when nothing answered.
    */
-  async function ask(path, { body, what = 'the controllers' } = {}) {
+  async function ask(path, { body, what = 'the controllers', wait = TIMEOUT } = {}) {
     const s = service();
     if (!s) throw Object.assign(Error(`Sign in to Cloud sync to reach ${what}.`), { signin: true });
     const headers = { authorization: 'Bearer ' + s.key };
@@ -25,7 +26,7 @@
       res = await fetch(s.base + path, {
         method: body ? 'POST' : 'GET',
         cache: 'no-store',
-        signal: AbortSignal.timeout(TIMEOUT),
+        signal: AbortSignal.timeout(wait),
         body: body ? JSON.stringify(body) : undefined,
         headers
       });

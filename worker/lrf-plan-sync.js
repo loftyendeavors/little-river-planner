@@ -31,6 +31,9 @@
  *   GET    /houses/status    the greenhouse controllers' service: when it last read, its errors, whether it may send changes
  *   GET    /houses/now       each house as last read; /houses/weather  the farm's forecast
  *   GET    /houses/hours?house=…&date=…   one house's day by the hour; /houses/night?house=…&date=…  its night
+ *   GET    /houses/settings?house=…   what a house's controller is set to now, and which of it may be changed from the planner
+ *   POST   /houses/propose   { house, changes, reason, shut?, open? }: the greenhouse service writes the change out in words; nothing is sent
+ *   POST   /houses/approve   { id, confirm }: send exactly that; or lock a house ("hold"), or allow changes again ("clear")
  *
  * The /hw routes need a secret named HYDRAWISE_KEY (the key from Hydrawise, Account details). Without it they answer
  * { configured: false } and nothing else changes. A Cron Trigger of one minute lets the service see the runs the controllers
@@ -39,6 +42,8 @@
  * The /houses routes need a service binding named HOUSES to the Worker that reads the greenhouse controllers, at its
  * entrypoint PlannerReads. That entrypoint only reads, has no public address and needs no key, so this Worker holds none.
  * Without the binding /houses/status answers { configured: false } and nothing else changes.
+ * The last three need a second one, HOUSES_SEND, at its entrypoint PlannerChanges. Whether a change may be sent, and every limit on
+ * it, is decided there, not here; until it is switched on there /houses/status says changes: false and the planner shows no button.
  *
  * Four rules:
  *   1. A write never lands on a plan the sender has not seen. Every PUT /plan names the stamp (etag) of the plan
@@ -686,9 +691,42 @@ async function irrigation(request, env, origin, path, url, now) {
 
 // ── greenhouse controllers (the Houses Worker, over a service binding) ──
 // What the Houses Worker last read is passed on as it gives it. Nothing is asked of a controller, kept in the bucket or written
-// anywhere by a read here, and no route here changes a setting: the entrypoint this Worker is bound to has no way to.
+// anywhere by a read here: the entrypoint HOUSES has no way to. A change goes to the other one, HOUSES_SEND, which checks it.
 const HOUSE_READS = { '/houses/status': 'status', '/houses/now': 'houses', '/houses/hours': 'hours', '/houses/night': 'night', '/houses/weather': 'weather' };
 const HOUSES_TIMEOUT = 10000;
+const HOUSE_CHANGES = { '/houses/settings': { method: 'GET', call: 'settings', wait: 15000 }, '/houses/propose': { method: 'POST', call: 'propose', wait: 25000 }, '/houses/approve': { method: 'POST', call: 'approve', wait: 100000 } };
+const HOUSE_ASK = 8 * 1024;   // bytes: the longest change is well under 2 KB
+/** Asks the greenhouse service one thing, and gives up after `wait` ms: its answer, or null when there was none. */
+async function askHouses(going, wait) {
+  let timer = null;
+  try {
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('late')), wait); });
+    return await Promise.race([going, late]);
+  } catch (_) {
+    return null;   // why is not passed on: an error of another service can carry more than the page should see
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/** A house's settings as they stand, a change written out, or a change sent. `seen` (`ctx.waitUntil`) keeps this Worker alive for at most 30 seconds after the page closes, not the full 100 seconds `/houses/approve` allows: past 30 seconds the call into the greenhouse service is cancelled unless that service finishes it on its own (a Queue, a Workflow or an alarm), so the page asks to stay open while a send runs. */
+async function houseChange(request, env, origin, path, url, seen) {
+  const { call, wait } = HOUSE_CHANGES[path];
+  if (!env.HOUSES_SEND) return json(409, { error: 'Changes from the planner are not joined to the greenhouse service yet.' }, origin);
+  let ask = { house: url.searchParams.get('house') || '' };
+  if (request.method === 'POST') {
+    const bytes = await body(request, HOUSE_ASK);
+    try { ask = JSON.parse(new TextDecoder().decode(bytes)); } catch (_) { ask = null; }
+    if (!ask || typeof ask !== 'object' || Array.isArray(ask)) return json(400, { error: 'That change could not be read.' }, origin);
+  }
+  const going = Promise.resolve().then(() => env.HOUSES_SEND[call](ask));
+  if (seen && call === 'approve') seen(going.catch(() => null));
+  const answer = await askHouses(going, wait);
+  // with no answer to a send nobody here knows whether it went: the page says so and points to the controller
+  if (!answer || typeof answer !== 'object') return json(502, { error: 'The greenhouse service did not answer.' }, origin);
+  if (answer.data && typeof answer.data === 'object' && (answer.ok === true || (call === 'approve' && answer.data.part === true))) return json(200, answer.data, origin);
+  const refused = answer.status === 400 || answer.status === 409;
+  return json(refused ? answer.status : 502, { error: refused ? String(answer.error).slice(0, 600) : 'The greenhouse service could not do that.' }, origin);
+}
 async function houses(env, origin, path, url) {
   const what = Object.hasOwn(HOUSE_READS, path) ? HOUSE_READS[path] : null;
   if (!what) return json(404, { error: 'Nothing is served at that address.' }, origin);
@@ -701,28 +739,22 @@ async function houses(env, origin, path, url) {
     const value = url.searchParams.get(name);
     if (value) ask[name] = value;
   }
-  let timer = null, answer = null;
-  try {
-    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('late')), HOUSES_TIMEOUT); });
-    answer = await Promise.race([env.HOUSES.read(what, ask), late]);
-  } catch (_) {
-    answer = null;   // why is not passed on: an error of another service can carry more than the page should see
-  } finally {
-    clearTimeout(timer);
-  }
+  const answer = await askHouses(Promise.resolve().then(() => env.HOUSES.read(what, ask)), HOUSES_TIMEOUT);
   if (!answer || typeof answer !== 'object') return json(502, { error: 'The greenhouse service did not answer. Try again shortly.' }, origin);
   if (answer.ok !== true) return json(answer.status === 400 ? 400 : 502, { error: answer.status === 400 ? String(answer.error) : 'The greenhouse service could not give that.' }, origin);
   // with no forecast stored, the weather comes as { error } and the weather service's own words: that is no reading
   if (!answer.data || typeof answer.data !== 'object' || answer.data.error) return json(502, { error: 'The greenhouse service had nothing to give.' }, origin);
-  return json(200, what === 'status' ? { ...answer.data, configured: true } : answer.data, origin);
+  // the buttons are offered only where a change has somewhere to go and the greenhouse service says it takes them
+  return json(200, what === 'status' ? { ...answer.data, configured: true, changes: !!env.HOUSES_SEND && answer.data.changes === true } : answer.data, origin);
 }
 
-async function route(request, env, bucket, origin, url, path, now) {
+async function route(request, env, bucket, origin, url, path, now, seen) {
   const method = request.method;
   // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/houses/')) {
-    if (method !== 'GET' || url.pathname.startsWith('/f/')) return json(404, { error: 'Nothing is served at that address.' }, origin);
-    return houses(env, origin, path, url);
+    const change = Object.hasOwn(HOUSE_CHANGES, path) ? HOUSE_CHANGES[path] : null;
+    if (method !== (change ? change.method : 'GET') || url.pathname.startsWith('/f/')) return json(404, { error: 'Nothing is served at that address.' }, origin);
+    return change ? houseChange(request, env, origin, path, url, seen) : houses(env, origin, path, url);
   }
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now);
@@ -766,13 +798,13 @@ async function route(request, env, bucket, origin, url, path, now) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get('origin') || '', url = new URL(request.url), now = Math.floor(Date.now() / 1000);
     const ready = !!(env && env.PLAN && typeof env.PLAN.get === 'function'), keyed = !!(env && typeof env.SYNC_KEY === 'string' && env.SYNC_KEY.length);
     const farms = parseFarms(env);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
       if (!ready) return json(503, { error: 'No bucket is bound to this Worker under the name PLAN.' }, origin);
       const scope = resolveScope(url.pathname, env, farms);
@@ -796,7 +828,7 @@ export default {
       const viaKey = scope.path === '/fetch' && !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;
       const left = await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);
       if (!left) return json(401, { error: 'signin' }, origin);
-      const response = await route(request, env, bucket, origin, url, scope.path, now);
+      const response = await route(request, env, bucket, origin, url, scope.path, now, ctx && typeof ctx.waitUntil === 'function' ? p => ctx.waitUntil(p) : null);
       // a device in regular use never has to type the passphrase again: its token is renewed as it goes
       if (response.ok && left < TOKEN.life - TOKEN.renew) response.headers.set('x-lrf-token', (await newToken(scope, now)).token);
       return response;
