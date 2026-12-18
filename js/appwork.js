@@ -73,6 +73,12 @@
     const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
     const FULL_PHOTO_WAY = 'Download a backup (Backup), then keep the plan in a folder or in the cloud';
     const backupAction = () => ({ label: 'Backup', run: () => mods.save.exportBackup() });
+    let thumbSaveQueue = Promise.resolve();
+    function queueThumbWrite(run) {
+      const job = thumbSaveQueue.then(run, run);
+      thumbSaveQueue = job.catch(() => {});
+      return job;
+    }
     async function saveThumbs(next = state.keptThumbs) {
       if (shared.store.backend === 'memory') return { ok: false, full: false, memory: true };
       try {
@@ -125,7 +131,10 @@
         state.keptThumbs = { ...state.keptThumbs, ...fresh }; Thumbs.putAll(fresh); shared.thumbsRev++;
         for (const id of ready) delete fresh[id];
         refreshRemote(); Thumbs.index(state.plan); emit('plan');
-        if (last || (since += ready.length) >= 24) { since = 0; await saveThumbs(); }
+        if (last || (since += ready.length) >= 24) {
+          since = 0;
+          await queueThumbWrite(() => saveThumbs());
+        }
       };
       const worker = async () => {
         while (next < want.length && shared.planLoads === started) {
@@ -151,37 +160,48 @@
       return { map: !!plan && !isSample() && !state.mapImageUrl && !!(ref && (ref.sha256 || ref.name)), varieties: waiting.length, shown: waiting.filter(v => photoSource(v)).length, working: photoWork.running, left: photoWork.left, service: !!fetchService() };
     }
     /** Keep (or with no picture, drop) one variety's thumbnail. */
-    async function keepThumb(id, uri) {
-      const next = { ...state.keptThumbs };
-      if (uri) next[id] = uri;
-      else delete next[id];
-      const saved = await saveThumbs(next);
-      if (!saved.ok) {
-        if (saved.memory) {
-          state.keptThumbs = next;
-          Thumbs.put(id, uri);
-          shared.thumbsRev++;
-          refreshRemote();
-          Thumbs.index(state.plan);
-          emit('plan');
+    function keepThumb(id, uri) {
+      const started = shared.planLoads;
+      return queueThumbWrite(async () => {
+        if (shared.planLoads !== started) return false;
+        const next = { ...state.keptThumbs };
+        if (uri) next[id] = uri;
+        else delete next[id];
+        const saved = await saveThumbs(next);
+        if (shared.planLoads !== started) return false;
+        if (!saved.ok) {
+          if (saved.memory) {
+            const merged = { ...state.keptThumbs };
+            if (uri) merged[id] = uri;
+            else delete merged[id];
+            state.keptThumbs = merged;
+            Thumbs.put(id, uri);
+            shared.thumbsRev++;
+            refreshRemote();
+            Thumbs.index(state.plan);
+            emit('plan');
+            return false;
+          }
+          const what = uri ? 'The photo' : 'The photo change';
+          if (saved.full) {
+            toast(`${what} could not be saved because this browser has no room left. ${FULL_PHOTO_WAY}.`, backupAction());
+          } else {
+            toast(`${what} could not be kept in this browser.`);
+          }
           return false;
         }
-        const what = uri ? 'The photo' : 'The photo change';
-        if (saved.full) {
-          toast(`${what} could not be saved because this browser has no room left. ${FULL_PHOTO_WAY}.`, backupAction());
-        } else {
-          toast(`${what} could not be kept in this browser.`);
-        }
-        return false;
-      }
-      state.keptThumbs = next;
-      Thumbs.put(id, uri);
-      shared.thumbsRev++;
-      refreshRemote();
-      Thumbs.index(state.plan);
-      emit('plan');
-      mods.save.folderSoon();
-      return true;
+        const merged = { ...state.keptThumbs };
+        if (uri) merged[id] = uri;
+        else delete merged[id];
+        state.keptThumbs = merged;
+        Thumbs.put(id, uri);
+        shared.thumbsRev++;
+        refreshRemote();
+        Thumbs.index(state.plan);
+        emit('plan');
+        mods.save.folderSoon();
+        return true;
+      });
     }
     /** Make thumbnails from the variety photos inside a full backup's zip file. */
     async function importPhotos(parsed, where) {
@@ -194,7 +214,7 @@
       }
       // pictures carried over from the plan this one replaces stay, under the backup's own
       state.keptThumbs = { ...state.keptThumbs, ...out }; Thumbs.set(state.keptThumbs); refreshRemote(); Thumbs.index(state.plan); emit('plan');
-      await saveThumbs();
+      await queueThumbWrite(() => saveThumbs());
       return list.length;
     }
 
@@ -217,53 +237,72 @@
       const ref = map.imageFile;
       const drawn = map.imgW > 0 && map.imgH > 0;
       const shape = drawn && Math.abs(size.w / size.h - map.imgW / map.imgH) > 0.02 * (map.imgW / map.imgH) ? { w: size.w, h: size.h, planW: map.imgW, planH: map.imgH } : null;
+      const memory = shared.store.backend === 'memory';
       let kept = false;
       let full = false;
-      if (shared.store.backend !== 'memory') {
+      if (!memory) {
         try {
           kept = !!(await shared.store.saveBlob('mapimage', mods.save.toBase64(bytes)));
         } catch (error) {
           kept = false;
           full = isFull(error);
         }
-      }
-      if (!kept) {
-        return { kept: false, full, same: false, known: !!(ref && ref.sha256), shape: null };
+        if (!kept) {
+          return { kept: false, memory: false, full, same: false, known: !!(ref && ref.sha256), shape: null };
+        }
       }
       if (!drawn) {
         map.imgW = size.w;
         map.imgH = size.h;
       }
       mods.save.showMapImage(bytes, mime);
-      adopt({ ...state.plan, map, lrfNext: { ...(state.plan.lrfNext || {}), mapImage: { mime, sha256: hash } } }, state.engine);
-      return { kept: true, full: false, same: !!(ref && ref.sha256 && hash && ref.sha256 === hash), known: !!(ref && ref.sha256), shape };
+      if (memory) {
+        adopt({ ...state.plan, map }, state.engine);
+      } else {
+        adopt({ ...state.plan, map, lrfNext: { ...(state.plan.lrfNext || {}), mapImage: { mime, sha256: hash } } }, state.engine);
+      }
+      return { kept, memory, full: false, same: !!(ref && ref.sha256 && hash && ref.sha256 === hash), known: !!(ref && ref.sha256), shape };
     }
     /** Add small photos for varieties of the open plan. One already kept here stays as it is unless `replace`. */
-    async function addThumbs(found, options = {}) {
-      const ids = new Set(state.plan.varieties.map(v => v.id));
-      const fresh = {};
-      let had = 0;
-      let strange = 0;
-      for (const [id, uri] of Object.entries(found || {})) {
-        if (!isThumb(uri)) continue;
-        if (!ids.has(id)) strange++;
-        else if (Thumbs.get(id) && !options.replace) had++;
-        else fresh[id] = uri;
-      }
-      const count = Object.keys(fresh).length;
-      if (!count) return { added: 0, notKept: 0, full: false, had, strange };
-      const next = { ...state.keptThumbs, ...fresh };
-      const saved = await saveThumbs(next);
-      if (!saved.ok) {
-        return { added: 0, notKept: count, full: saved.full, had, strange };
-      }
-      state.keptThumbs = { ...state.keptThumbs, ...fresh };
-      Thumbs.putAll(fresh);
-      shared.thumbsRev++;
-      refreshRemote();
-      Thumbs.index(state.plan);
-      emit('plan');
-      return { added: count, notKept: 0, full: false, had, strange };
+    function addThumbs(found, options = {}) {
+      const started = shared.planLoads;
+      return queueThumbWrite(async () => {
+        if (shared.planLoads !== started) return { added: 0, notKept: 0, session: 0, full: false, had: 0, strange: 0 };
+        const ids = new Set(state.plan.varieties.map(v => v.id));
+        const fresh = {};
+        let had = 0;
+        let strange = 0;
+        for (const [id, uri] of Object.entries(found || {})) {
+          if (!isThumb(uri)) continue;
+          if (!ids.has(id)) strange++;
+          else if (Thumbs.get(id) && !options.replace) had++;
+          else fresh[id] = uri;
+        }
+        const count = Object.keys(fresh).length;
+        if (!count) return { added: 0, notKept: 0, session: 0, full: false, had, strange };
+        const next = { ...state.keptThumbs, ...fresh };
+        const saved = await saveThumbs(next);
+        if (shared.planLoads !== started) return { added: 0, notKept: 0, session: 0, full: false, had, strange };
+        if (!saved.ok) {
+          if (saved.memory) {
+            state.keptThumbs = { ...state.keptThumbs, ...fresh };
+            Thumbs.putAll(fresh);
+            shared.thumbsRev++;
+            refreshRemote();
+            Thumbs.index(state.plan);
+            emit('plan');
+            return { added: 0, notKept: 0, session: count, full: false, had, strange };
+          }
+          return { added: 0, notKept: count, session: 0, full: saved.full, had, strange };
+        }
+        state.keptThumbs = { ...state.keptThumbs, ...fresh };
+        Thumbs.putAll(fresh);
+        shared.thumbsRev++;
+        refreshRemote();
+        Thumbs.index(state.plan);
+        emit('plan');
+        return { added: count, notKept: 0, session: 0, full: false, had, strange };
+      });
     }
     /** The pictures inside a complete backup .zip, matched to the open plan's varieties: by record, else by crop and name. */
     async function zipPictures(bytes) {
@@ -290,10 +329,11 @@
       if (!list.length) return null;
       if (isSample()) { toast('Load your plan first. Its photos can be added after that.'); return null; }
       if (elsewhere()) { refuse(elsewhere()); return null; }
-      const out = { map: null, added: 0, notKept: 0, thumbsFull: false, had: 0, strange: 0, problems: [] };
+      const out = { map: null, added: 0, notKept: 0, session: 0, thumbsFull: false, had: 0, strange: 0, problems: [] };
       const tally = r => {
         out.added += r.added;
         out.notKept += r.notKept || 0;
+        out.session += r.session || 0;
         if (r.full) out.thumbsFull = true;
         out.had += r.had;
         out.strange += r.strange;
@@ -317,7 +357,9 @@
       let action;
       let full = false;
       if (out.map) {
-        if (!out.map.kept) {
+        if (!out.map.kept && out.map.memory) {
+          said.push('The farm photo is set for this session, but this view has nowhere to keep it');
+        } else if (!out.map.kept) {
           if (out.map.full) {
             full = true;
             said.push('The farm photo could not be saved because this browser has no room left');
@@ -353,6 +395,10 @@
         }
       }
       if (out.added) said.push(`${out.added} variety photo${out.added === 1 ? '' : 's'} added`);
+      if (out.session) {
+        const one = out.session === 1;
+        said.push(`${out.session} variety photo${one ? '' : 's'} set for this session, but this view has nowhere to keep ${one ? 'it' : 'them'}`);
+      }
       if (out.notKept) {
         const one = out.notKept === 1;
         if (out.thumbsFull) {
@@ -362,13 +408,13 @@
           said.push(`${out.notKept} variety photo${one ? '' : 's'} could not be kept in this browser`);
         }
       }
-      if (out.had && !out.added && !out.notKept) said.push(`all ${out.had} variety photo${out.had === 1 ? ' was' : 's were'} here already`);
+      if (out.had && !out.added && !out.notKept && !out.session) said.push(`all ${out.had} variety photo${out.had === 1 ? ' was' : 's were'} here already`);
       if (out.strange) said.push(`${out.strange} belong${out.strange === 1 ? 's' : ''} to varieties that are not in this plan`);
       if (full) {
         said.push(FULL_PHOTO_WAY);
         action = backupAction();
       }
-      if (!out.map && !out.added && !out.notKept && !out.had && !out.strange && !out.problems.length) said.push('No photos were found in that');
+      if (!out.map && !out.added && !out.notKept && !out.session && !out.had && !out.strange && !out.problems.length) said.push('No photos were found in that');
       toast([...said, ...out.problems].join('. ') + '.', action);
       if ((out.map && out.map.kept) || out.added) mods.save.folderSoon();
       return out;

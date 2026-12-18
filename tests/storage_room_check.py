@@ -329,7 +329,63 @@ with sync_playwright() as pw:
               and "no room left" in (blobs_res.get("keepToast", {}).get("text") or "")
               and "Backup" in (blobs_res.get("keepToast", {}).get("buttons") or []),
               {"during": blobs_res.get("keepToast"), "keepRes": blobs_res.get("keepRes"), "hasV2": blobs_res.get("hasV2"), "reloaded": reloaded})
+
+        # overlapping keepThumb calls serialize writes so neither photo is lost
+        overlap = blobs_page.evaluate("""async ([v1Id, v2Id]) => {
+          const c = document.createElement('canvas'); c.width = c.height = 8;
+          c.getContext('2d').fillRect(0, 0, 8, 8);
+          const uri = c.toDataURL('image/jpeg');
+          const [r1, r2] = await Promise.all([LRFApp.keepThumb(v1Id, uri), LRFApp.keepThumb(v2Id, uri)]);
+          return { r1, r2, mem1: !!LRFThumbs.get(v1Id), mem2: !!LRFThumbs.get(v2Id) };
+        }""", [blobs_res.get("v1Id", ""), blobs_res.get("v2Id", "")])
+        blobs_page.reload()
+        blobs_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        blobs_page.wait_for_timeout(300)
+        overlap_reloaded = blobs_page.evaluate("""([v1Id, v2Id]) => ({
+          has1: !!LRFThumbs.get(v1Id),
+          has2: !!LRFThumbs.get(v2Id),
+        })""", [blobs_res.get("v1Id", ""), blobs_res.get("v2Id", "")])
+        check("overlapping keepThumb calls keep both photos in memory and after reload",
+              overlap.get("r1") is True and overlap.get("r2") is True
+              and overlap.get("mem1") and overlap.get("mem2")
+              and overlap_reloaded.get("has1") and overlap_reloaded.get("has2"),
+              {"overlap": overlap, "reloaded": overlap_reloaded})
         blobs_ctx.close()
+
+        # memory backend: farm and variety photos still show for the session, with an unsaved warning and unsaved header
+        mem_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
+        mem_ctx.add_init_script("Storage.prototype.setItem = function() { throw new DOMException('blocked', 'SecurityError'); };")
+        mem_page = mem_ctx.new_page()
+        mem_page.set_default_timeout(20000)
+        mem_page.goto(url)
+        mem_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        mem_res = mem_page.evaluate("""async () => {
+          const c = document.createElement('canvas'); c.width = 40; c.height = 30;
+          c.getContext('2d').fillRect(0, 0, 40, 30);
+          const png = await new Promise(r => c.toBlob(r, 'image/png'));
+          const mapOut = await LRFApp.addPhotos([new File([png], 'mem-farm.png', { type: 'image/png' })]);
+          const mapToast = document.getElementById('toast').textContent || '';
+          const mapShown = LRFApp.state.mapImageUrl.startsWith('blob:');
+          const mapNote = !!(LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.mapImage);
+          const el = document.getElementById('saveState');
+          const saveState = { state: el.dataset.state, text: el.textContent };
+          const v = LRFApp.state.plan.varieties.find(x => x && x.active !== false && !x.deleted && !LRFThumbs.get(x.id));
+          if (!v) return { none: true };
+          const thumbOut = await LRFApp.addPhotos([new File([JSON.stringify({ [v.id]: c.toDataURL('image/jpeg') })], 'mem-thumb.json', { type: 'application/json' })]);
+          const thumbToast = document.getElementById('toast').textContent || '';
+          return { backend: LRFApp.storage(), mapOut, mapToast, mapShown, mapNote, saveState, thumbOut, thumbToast, hasThumb: !!LRFThumbs.get(v.id) };
+        }""")
+        check("in memory mode, farm and variety photos show for the session with an unsaved warning and unsaved header",
+              not mem_res.get("none")
+              and mem_res.get("backend") == "memory"
+              and mem_res.get("mapShown") is True
+              and mem_res.get("mapNote") is False
+              and mem_res.get("saveState", {}).get("state") == "unsaved"
+              and "nowhere to keep" in (mem_res.get("mapToast") or "")
+              and mem_res.get("hasThumb") is True
+              and "nowhere to keep" in (mem_res.get("thumbToast") or ""),
+              mem_res)
+        mem_ctx.close()
 
     except Exception as error:
         failed.append(f"stopped: {error}")

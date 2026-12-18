@@ -992,9 +992,9 @@
       const st = shared.store;
       if (!st) return { backend: 'memory', state: 'unsaved' };
       if (st.held) return { backend: st.backend, state: 'held', detail: (state.unreadable && state.unreadable.why) || '' };
+      if (st.backend === 'memory') return { backend: 'memory', state: 'unsaved' };
       if (st.failing) return { backend: st.backend, state: 'error', detail: st.failing };
       if (st.pending) return { backend: st.backend, state: 'pending' };
-      if (st.backend === 'memory') return { backend: 'memory', state: 'unsaved' };
       return { backend: st.backend, state: isSample() ? 'sample' : 'saved' };
     }
     function refreshStatus() {
