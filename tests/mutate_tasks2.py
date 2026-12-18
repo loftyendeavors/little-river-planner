@@ -92,7 +92,7 @@ PAGE = [
  ("each on its own day records them all today", SV, "items = list.flatMap(t => t.items().map(i => (each ? { ...i, date: t.due } : i)));", "items = list.flatMap(t => t.items());"),
  ("Mark all done's day says nothing of first harvests", SV, "firsts.length ? `${plural(firsts.length, 'first harvest')} ${firsts.length === 1 ? 'moves' : 'move'}` : ''", "''"),
  ("the bed flag gives the last day held as the day free", SV, "`Bed not free until ${shortDay(E.d2s(E.addDays(until, 1)))}`", "`Bed not free until ${shortDay(E.d2s(until))}`"),
- ("the bed flag is never shown", SV, "    return isOpen(t) ? shortText(t, stock) || bedText(t) : '';", "    return isOpen(t) ? shortText(t, stock) : '';"),
+ ("the bed flag is never shown", SV, "    return isOpen(t) ? bedText(t) || shortText(t, stock) : '';", "    return isOpen(t) ? shortText(t, stock) : '';"),
  ("a flag wraps onto a second line", "css/app.css", "white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; }", "white-space: normal; font-variant-numeric: tabular-nums; max-width: 120px; }"),
  ("a tick a week ahead records without asking", SV, "    if (diff(t.due, now) >= AHEAD_ASK) { openPop('ahead', t); return; }\n", ""),
  ("a tick three days ahead asks first", SV, "  const AHEAD_ASK = 7;", "  const AHEAD_ASK = 1;"),

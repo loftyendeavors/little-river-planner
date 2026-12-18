@@ -282,18 +282,42 @@
       return [i ? ' ' : null, cut ? bit.slice(0, cut) : null, h('span.tk-bit', bit.slice(cut) + dot)];
     });
   }
+  const stockReady = () => !!(App.state.plan && App.state.plan.seedInventory) || App.state.inventoryRead === 'ready';
+  let stockWaiting = null;
+  function ensureStock() {
+    if (stockReady() || App.state.inventoryRead === 'failed' || !App.loadInventory) return;
+    const load = App.loadInventory();
+    if (load === stockWaiting) return;
+    stockWaiting = load;
+    load.then(() => {
+      if (stockWaiting === load) stockWaiting = null;
+      if (stockReady() && (App.state.view === 'sow' || onNursery())) refresh();
+    }).catch(() => {
+      if (stockWaiting === load) stockWaiting = null;
+    });
+  }
   /**
-   * What stands in a task's way, said only when it is so, in one line that never wraps: seed (or bulbs) on hand but short of
-   * what it takes; or, on a planting out or a sowing in the ground, a bed that another planting still holds on that day.
+   * What stands in a task's way, said only when it is so, in one line that never wraps: on a planting out or a sowing in the
+   * ground, a bed that another planting still holds on that day; or seed (or bulbs, or plants) short of what it takes, including
+   * when none is on hand or the lot is still on order.
    */
   function flagText(t, stock) {
-    return isOpen(t) ? shortText(t, stock) || bedText(t) : '';
+    return isOpen(t) ? bedText(t) || shortText(t, stock) : '';
   }
   function shortText(t, stock) {
-    const l = t.line, key = t.sow ? [l.stockKey, l.stockUnit] : l.stock ? [l.stock.key, l.stock.stockUnit] : null;
+    if (!stockReady()) return '';
+    const l = t.line;
+    const key = t.sow ? [l.stockKey, l.stockUnit] : l.stock ? [l.stock.key, l.stock.stockUnit] : null;
     if (!key || !(l.estimate > 0)) return '';
-    const have = (stock[key[0] + '|' + key[1]] || {}).onHand || 0, bare = n => amountText(n, key[1]).replace(/ seeds?$/, '');
-    return have && have + 1e-9 < l.estimate ? `${key[1] === 'seeds' || key[1] === 'g' ? 'Seed short' : 'Short'}: ${bare(have)} of ${amountText(l.estimate, key[1])}` : '';
+    const unit = t.sow ? l.unit : l.stock.unit || l.stock.stockUnit;
+    const isSeed = unit === 'seeds' || unit === 'g';
+    const entry = stock[key[0] + '|' + key[1]] || {};
+    const have = entry.onHand || 0;
+    const ordered = entry.onOrder || 0;
+    if (!(have + 1e-9 < l.estimate)) return '';
+    if (have === 0 && ordered > 0) return isSeed ? 'Seed on order: 0 on hand' : 'On order: 0 on hand';
+    const bare = unit === 'g' ? amountText(have, unit) : num(have);
+    return `${isSeed ? 'Seed short' : 'Short'}: ${bare} of ${amountText(l.estimate, unit)}`;
   }
   /** The day the ground a planting goes into is free, when another planting still holds it on the day it goes in. */
   function bedText(t) {
@@ -1336,6 +1360,7 @@
   }
   /** The Nursery's Week page: the bar, the Nursery's list, the jobs on it, and where its next job falls when it has none. */
   function nurseryParts() {
+    ensureStock();
     const now = App.today(), stock = App.stockNow(), s = onScreen('nursery'), end = ui.day || plus(ui.week, 6);
     // late work counts for the trays and the seed only while its rows are open, as under Trays to fill on Tasks
     const open = live() && !ui.shown['nursery:late'] ? s.open.filter(t => t.due >= now) : s.open, rows = [...open, ...s.done];
@@ -1382,6 +1407,7 @@
     }
     if (!App.state.ready || App.state.view !== 'sow') { dirty = true; return; }
     dirty = false;
+    ensureStock();
     if (root.LRFTraysView.tab() === 'week') clear($('trWrap'));
     const host = $('swWrap'), keep = host.parentElement.scrollTop, now = App.today(), phone = isPhone(), stock = App.stockNow(), cur = T.monday(now);
     if (!ui.week) { ui.day = now; ui.week = cur; }

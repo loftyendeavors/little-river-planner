@@ -410,6 +410,141 @@ with sync_playwright() as p:
         check("Undo restores shared rockwool-sheet counts and header", undone_tk["fig"] == before_tk["fig"] and undone_tk["shares"] == before_tk["shares"], {"before": before_tk, "undone": undone_tk})
         page.context.close()
 
+    # #677: seed-short warnings for partial lots, no lots, ordered-only lots, and depleted 0-seed lots on Tasks and Nursery Get ready
+    page = new_page()
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    short_case = page.evaluate("""() => {
+      const stock = LRFApp.stockNow();
+      const inv = LRFApp.inventoryNow();
+      const all = LRFSowView.figures().list.filter(l => l.kind !== 'direct' && (l.state === 'open' || l.state === 'part') && l.unit === 'seeds' && l.estimate > 0 && l.stockKey);
+      const weeks = [...new Set(all.map(l => l.week))].sort();
+      const hasAnyLot = l => LRFSeedLib.lotsFor(inv, l.stockKey).some(x => x.unit === l.stockUnit);
+      const info = (l, list) => {
+        const key = l.stockKey + '|' + l.stockUnit;
+        const st = stock[key] || { onHand: 0, onOrder: 0 };
+        const wants = list.filter(x => x.stockKey === l.stockKey && x.stockUnit === l.stockUnit).reduce((n, x) => n + x.estimate, 0);
+        return { key: l.key, name: l.name, estimate: l.estimate, wants, stockKey: l.stockKey, stockUnit: l.stockUnit, onHand: st.onHand || 0, onOrder: st.onOrder || 0 };
+      };
+      for (const w of weeks) {
+        const list = all.filter(l => l.week === w);
+        const partial = list.find(l => {
+          const st = stock[l.stockKey + '|' + l.stockUnit] || {};
+          return st.onHand > 0 && st.onHand + 1e-9 < l.estimate;
+        });
+        const missing = list.find(l => {
+          const st = stock[l.stockKey + '|' + l.stockUnit] || {};
+          return !(st.onHand > 0) && !(st.onOrder > 0) && !hasAnyLot(l);
+        });
+        const ordered = list.find(l => {
+          const st = stock[l.stockKey + '|' + l.stockUnit] || {};
+          return !(st.onHand > 0) && st.onOrder > 0;
+        });
+        if (partial && missing && ordered) {
+          return { week: w, partial: info(partial, list), missing: info(missing, list), ordered: info(ordered, list) };
+        }
+      }
+      return null;
+    }""")
+    check("the plan has a week with partial, no-lot, and ordered-only tray sowings for seed-short checks", bool(short_case), short_case)
+    if short_case:
+        READ_SHORT = """(c) => {
+          const tasksFlag = key => {
+            const row = [...document.querySelectorAll('#swWrap .tk-row')].find(r => r.dataset.line === key);
+            const f = row && row.querySelector('.tk-flag');
+            const cs = f && getComputedStyle(f);
+            return f ? { text: f.textContent, scrollW: Math.round(f.scrollWidth), clientW: Math.round(f.clientWidth), h: f.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) || 17 } : null;
+          };
+          const readyFlag = name => {
+            const lines = [...document.querySelectorAll('[data-hook="tray-map-ready"] details .tm-ready-line')];
+            const hit = lines.find(el => el.querySelector('span') && el.querySelector('span').childNodes[0].textContent === name);
+            const sm = hit && hit.querySelector('span small');
+            return sm ? sm.textContent : '';
+          };
+          return {
+            partial: { tasks: tasksFlag(c.partial.key), ready: readyFlag(c.partial.name) },
+            missing: { tasks: tasksFlag(c.missing.key), ready: readyFlag(c.missing.name) },
+            ordered: { tasks: tasksFlag(c.ordered.key), ready: readyFlag(c.ordered.name) },
+          };
+        }"""
+
+        def read_both(pg, case):
+            pg.evaluate("w => { LRFApp.setView('sow'); LRFSowView.showWeek(w); }", case["week"])
+            pg.wait_for_timeout(200)
+            tk = pg.evaluate(READ_SHORT, case)
+            pg.evaluate("w => { LRFTraysView.open('week'); LRFSowView.showWeek(w); }", case["week"])
+            pg.wait_for_timeout(200)
+            nu = pg.evaluate(READ_SHORT, case)
+            return {k: {"tasks": tk[k]["tasks"], "ready": nu[k]["ready"]} for k in ("partial", "missing", "ordered")}
+
+        base_short = read_both(page, short_case)
+        p_est = f"{short_case['partial']['estimate']:,}"
+        p_have = f"{short_case['partial']['onHand']:,}"
+        m_est = f"{short_case['missing']['estimate']:,}"
+        check("partial lot warns on Tasks and Nursery Get ready",
+              bool(base_short["partial"]["tasks"])
+              and base_short["partial"]["tasks"]["text"] == f"Seed short: {p_have} of {p_est} seeds"
+              and base_short["partial"]["ready"] == f"Short: {p_have} seeds on hand",
+              {"case": short_case["partial"], "got": base_short["partial"]})
+        check("variety with no seed lot warns short on Tasks and Nursery Get ready",
+              bool(base_short["missing"]["tasks"])
+              and base_short["missing"]["tasks"]["text"] == f"Seed short: 0 of {m_est} seeds"
+              and base_short["missing"]["ready"] == "No seed on hand",
+              {"case": short_case["missing"], "got": base_short["missing"]})
+        check("ordered-only lot warns on order (0 on hand), distinct from no lot, on Tasks and Nursery Get ready",
+              bool(base_short["ordered"]["tasks"])
+              and base_short["ordered"]["tasks"]["text"] == "Seed on order: 0 on hand"
+              and base_short["ordered"]["ready"] == "On order: 0 on hand"
+              and base_short["ordered"]["tasks"]["text"] != (base_short["missing"]["tasks"] or {}).get("text", "")
+              and base_short["ordered"]["ready"] != base_short["missing"]["ready"],
+              {"case": short_case["ordered"], "got": base_short["ordered"]})
+
+        # depleted 0-seed usable lot warns the same as no lot
+        page.evaluate("""(m) => {
+          LRFApp.editStock('Depleted lot for check', (inv, ctx) => LRFSeedLib.addLot(inv, { key: m.stockKey, unit: m.stockUnit, quantity: 0, status: 'usable' }, ctx), m.name);
+        }""", short_case["missing"])
+        page.wait_for_timeout(150)
+        depleted_short = read_both(page, short_case)
+        check("depleted 0-seed lot warns short on Tasks and Nursery Get ready",
+              bool(depleted_short["missing"]["tasks"])
+              and depleted_short["missing"]["tasks"]["text"] == f"Seed short: 0 of {m_est} seeds"
+              and depleted_short["missing"]["ready"] == "No seed on hand",
+              {"case": short_case["missing"], "got": depleted_short["missing"]})
+        page.evaluate("LRFApp.undo()")
+        page.wait_for_timeout(150)
+
+        # adding enough seed on hand clears the warning on both screens
+        page.evaluate("""(m) => {
+          LRFApp.editStock('Stocked lot for check', (inv, ctx) => LRFSeedLib.addLot(inv, { key: m.stockKey, unit: m.stockUnit, quantity: Math.ceil(m.wants), status: 'usable' }, ctx), m.name);
+        }""", short_case["missing"])
+        page.wait_for_timeout(150)
+        stocked_short = read_both(page, short_case)
+        check("adding enough seed on hand clears the warning on Tasks and Nursery Get ready",
+              stocked_short["missing"]["tasks"] is None and stocked_short["missing"]["ready"] == "",
+              {"case": short_case["missing"], "got": stocked_short["missing"]})
+        page.evaluate("LRFApp.undo()")
+        page.wait_for_timeout(150)
+        page.context.close()
+
+        # phone (390 px): all three warnings fit on one line without clipping
+        phone_ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        phone_page = phone_ctx.new_page()
+        phone_page.on("pageerror", lambda e: errors.append(str(e)))
+        phone_page.goto(url)
+        phone_page.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')")
+        phone_page.evaluate("w => { LRFApp.setView('sow'); LRFSowView.showWeek(w); }", short_case["week"])
+        phone_page.wait_for_timeout(250)
+        phone_flags = phone_page.evaluate(READ_SHORT, short_case)
+        phone_ok = all(
+            phone_flags[k]["tasks"]
+            and phone_flags[k]["tasks"]["scrollW"] <= phone_flags[k]["tasks"]["clientW"] + 1
+            and phone_flags[k]["tasks"]["h"] <= phone_flags[k]["tasks"]["lh"] * 1.5 + 1
+            for k in ("partial", "missing", "ordered")
+        )
+        check("on a 390 px phone, partial, no-lot, and on-order warnings fit on one line without clipping", phone_ok, phone_flags)
+        phone_ctx.close()
+    else:
+        page.context.close()
+
     check("no error on the page", not errors, errors[:3])
     browser.close()
 
