@@ -372,6 +372,36 @@
     return { summary: parts.join(', '), waterings: runs.count, since };
   }
 
+  const LAST_PICKING_PLACES = [
+    ['field', 'field'],
+    ['tunnel', 'unheated tunnel'],
+    ['heated', 'heated greenhouse'],
+    ['tower', 'towers'],
+  ];
+
+  function carriedLastPicking(lp) {
+    if (!lp || typeof lp !== 'object' || Array.isArray(lp) || lp.v !== 1) {
+      return null;
+    }
+    const out = { v: 1 };
+    const shown = [];
+    for (const [env, label] of LAST_PICKING_PLACES) {
+      const md = lp[env];
+      if (typeof md === 'string' && /^\d{2}-\d{2}$/.test(md) && Engine.validDate(Engine.s2d('2000-' + md))) {
+        out[env] = md;
+        const day = formatDay('2000-' + md);
+        shown.push(day ? `${label}: ${day}` : label);
+      }
+    }
+    if (!shown.length) {
+      return null;
+    }
+    return {
+      setting: out,
+      note: `your last picking ${shown.length === 1 ? 'date' : 'dates'} (${shown.join(', ')})`,
+    };
+  }
+
   /**
    * prev: the plan being replaced. next: the core plan read from a backup.
    * incomingKeep: optional app-saved keep map (parsed.plan.lrfNextKeep.keep) when the backup came from this app.
@@ -383,11 +413,19 @@
   function carry(prev, next, incomingKeep) {
     const mine = (prev && prev.lrfNext) || {}, plan = { ...next }, keep = {}, notes = [];
     if (!prev || mine.sample) return { plan, keep, notes, gone: [], replacedWater: null };
-    if ((figures(prev.assumptions) || marks(prev.assumptions)) && !figures(next.assumptions) && !marks(next.assumptions)) {
+    const nextHasAssumptions = !!(figures(next.assumptions) || marks(next.assumptions));
+    if ((figures(prev.assumptions) || marks(prev.assumptions)) && !nextHasAssumptions) {
       plan.assumptions = prev.assumptions; const n = figures(prev.assumptions);
       notes.push(n ? `your crop data (${n} figure${n === 1 ? '' : 's'})` : 'your ticks and marks on Crop data');
       // the farm's own switch for what is kept for personal use was thrown here, beside the list: it goes where the list goes
       if (prev.settings && prev.settings.houseKeeps === false && !(next.settings && 'houseKeeps' in next.settings)) { plan.settings = { ...(next.settings || {}), houseKeeps: false }; notes.push('the farm’s switch: everything it packs is sold'); }
+    }
+    if (!nextHasAssumptions && !(next.settings && next.settings.lastPicking !== undefined)) {
+      const carriedLP = carriedLastPicking(prev.settings && prev.settings.lastPicking);
+      if (carriedLP) {
+        plan.settings = { ...(plan.settings || {}), lastPicking: carriedLP.setting };
+        notes.push(carriedLP.note);
+      }
     }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {

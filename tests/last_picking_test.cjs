@@ -485,4 +485,100 @@ if (heatedTomato) {
     { places: conflictPlaces, version: conflictVersion });
 }
 
+// ── 7. PlanIO.carry: older backups without Crop data or settings.lastPicking (#666) ──
+{
+  const olderBackup = clone(core);
+  delete olderBackup.assumptions;
+  delete olderBackup.settings.houseKeeps;
+  delete olderBackup.settings.lastPicking;
+
+  const localWithCropData = {
+    ...clone(olderBackup),
+    assumptions: { v: 1, crops: { carrot: { field: { dtm: 71 } } }, varieties: {} },
+    settings: { ...clone(olderBackup.settings), houseKeeps: false, lastPicking: { v: 1, heated: '11-25' } }
+  };
+  const carried1 = IO.carry(localWithCropData, olderBackup);
+  const eCarried1 = E.create(carried1.plan, Lib);
+  const rBase = heatedTomato ? eng.calc(heatedTomato.p) : null;
+  const rCarried = heatedTomato ? eCarried1.calc(eCarried1.planting(heatedTomato.p.id)) : null;
+  check('PlanIO.carry keeps settings.lastPicking beside carried Crop data and houseKeeps while preserving incoming settings and reducing tomato harvest by 36 days',
+    !!carried1.plan.assumptions
+    && carried1.plan.assumptions.crops.carrot.field.dtm === 71
+    && carried1.plan.settings.houseKeeps === false
+    && JSON.stringify(carried1.plan.settings.lastPicking) === JSON.stringify({ v: 1, heated: '11-25' })
+    && carried1.plan.settings.lastPicking !== localWithCropData.settings.lastPicking
+    && carried1.plan.settings.year === olderBackup.settings.year
+    && carried1.plan.settings.farm === olderBackup.settings.farm
+    && !('lastPicking' in olderBackup.settings)
+    && carried1.notes.some(n => /last picking/i.test(n) && /Nov 25/.test(n))
+    && !!rBase && !!rCarried && iso(rCarried.last) === `${year}-11-25` && rBase.harvestDays - rCarried.harvestDays === 36,
+    { lp: carried1.plan.settings.lastPicking, notes: carried1.notes, daysBefore: rBase && rBase.harvestDays, daysAfter: rCarried && rCarried.harvestDays });
+
+  const localOnlyLP = {
+    ...clone(olderBackup),
+    settings: { ...clone(olderBackup.settings), lastPicking: { v: 1, heated: '11-25', tunnel: '11-10' } }
+  };
+  const carried2 = IO.carry(localOnlyLP, olderBackup);
+  const lp2 = carried2.plan.settings.lastPicking;
+  check('PlanIO.carry carries multi-place settings.lastPicking even when local plan has no Crop data figures',
+    carried2.plan.assumptions === undefined
+    && !!lp2 && lp2.v === 1 && lp2.heated === '11-25' && lp2.tunnel === '11-10' && !lp2.field && !lp2.tower
+    && carried2.plan.settings.year === olderBackup.settings.year
+    && carried2.plan.settings.farm === olderBackup.settings.farm
+    && carried2.notes.some(n => /last picking/i.test(n) && /Nov 25/.test(n) && /Nov 10/.test(n)),
+    { lp: lp2, notes: carried2.notes });
+
+  const nextOtherLP = {
+    ...clone(olderBackup),
+    settings: { ...clone(olderBackup.settings), lastPicking: { v: 1, heated: '11-10' } }
+  };
+  const carriedOther = IO.carry(localWithCropData, nextOtherLP);
+  const eOther = E.create(carriedOther.plan, Lib);
+  const rOther = heatedTomato ? eOther.calc(eOther.planting(heatedTomato.p.id)) : null;
+  check('PlanIO.carry respects an incoming backup with its own settings.lastPicking date',
+    JSON.stringify(carriedOther.plan.settings.lastPicking) === JSON.stringify({ v: 1, heated: '11-10' })
+    && !carriedOther.notes.some(n => /last picking/i.test(n))
+    && !!rOther && iso(rOther.last) === `${year}-11-10`,
+    { lp: carriedOther.plan.settings.lastPicking, notes: carriedOther.notes, last: rOther && iso(rOther.last) });
+
+  const nextClearedLP = {
+    ...clone(olderBackup),
+    settings: { ...clone(olderBackup.settings), lastPicking: { v: 1 } }
+  };
+  const carriedCleared = IO.carry(localWithCropData, nextClearedLP);
+  check('PlanIO.carry respects an explicit cleared { v: 1 } settings.lastPicking in the incoming backup',
+    JSON.stringify(carriedCleared.plan.settings.lastPicking) === JSON.stringify({ v: 1 })
+    && !carriedCleared.notes.some(n => /last picking/i.test(n)),
+    { lp: carriedCleared.plan.settings.lastPicking, notes: carriedCleared.notes });
+
+  const nextWithCropData = {
+    ...clone(olderBackup),
+    assumptions: { v: 1, crops: { beet: { field: { dtm: 55 } } }, varieties: {} }
+  };
+  const carriedWithCropData = IO.carry(localWithCropData, nextWithCropData);
+  check('PlanIO.carry does not carry settings.lastPicking onto a backup that already has Crop data',
+    !('lastPicking' in carriedWithCropData.plan.settings)
+    && !carriedWithCropData.notes.some(n => /last picking/i.test(n)),
+    { lp: carriedWithCropData.plan.settings.lastPicking, notes: carriedWithCropData.notes });
+
+  const carriedSample = IO.carry({ ...clone(localWithCropData), lrfNext: { sample: true } }, olderBackup);
+  const carriedEmptyStub = IO.carry({ ...clone(olderBackup), settings: { ...clone(olderBackup.settings), lastPicking: { v: 1 } } }, olderBackup);
+  const carriedFutureVer = IO.carry({ ...clone(olderBackup), settings: { ...clone(olderBackup.settings), lastPicking: { v: 2, heated: '11-25' } } }, olderBackup);
+  const carriedBadDate = IO.carry({ ...clone(olderBackup), settings: { ...clone(olderBackup.settings), lastPicking: { v: 1, heated: '13-40' } } }, olderBackup);
+  check('PlanIO.carry does not carry from sample plans, empty stubs, unknown schema versions, or invalid dates',
+    !('lastPicking' in carriedSample.plan.settings)
+    && !('lastPicking' in carriedEmptyStub.plan.settings)
+    && !('lastPicking' in carriedFutureVer.plan.settings)
+    && !('lastPicking' in carriedBadDate.plan.settings)
+    && !carriedEmptyStub.notes.some(n => /last picking/i.test(n))
+    && !carriedFutureVer.notes.some(n => /last picking/i.test(n))
+    && !carriedBadDate.notes.some(n => /last picking/i.test(n)),
+    {
+      sample: carriedSample.plan.settings.lastPicking,
+      stub: carriedEmptyStub.plan.settings.lastPicking,
+      future: carriedFutureVer.plan.settings.lastPicking,
+      badDate: carriedBadDate.plan.settings.lastPicking
+    });
+}
+
 finished = true;
