@@ -214,8 +214,8 @@ function browser({ locks = true, events = true, idb = true } = {}) {
   return b;
 }
 /** A window of that browser, with the store made and connected in it. `deaf`: it hears nothing the other windows say. */
-async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, hangLock = false, defer = false, idbMode = null } = {}) {
-  const w = { name, now: 0, timers: [], listeners: {}, docListeners: {}, said: [], asked: 0, closed: false, known: false, deliverLock: null };
+async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, hangLock = false, defer = false, idbMode = null, ask = null, say = null, skipLoad = false } = {}) {
+  const w = { name, now: 0, timers: [], listeners: {}, docListeners: {}, said: [], asked: 0, closed: false, known: false, deliverLock: null, prompts: [], notes: [] };
   const fire = (list, event) => { for (const fn of list || []) fn(event); };
   const RealDate = Date;
   class FakeDate extends RealDate {
@@ -277,15 +277,36 @@ async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, han
   w.wrote = () => b.writes.filter(x => x.by === name && (x.key === PLAN || x.key === COUNT)).map(x => x.key);
   b.windows.push(w);
   w.infos = [];
-  w.store = w.box.LRFStore.create(info => { w.infos.push(info); w.said.push(info.state + (info.detail ? ':' + info.detail : '')); });
+  const storeOpts = {};
+  if (ask) {
+    storeOpts.ask = info => {
+      w.prompts.push(info);
+      return ask(info);
+    };
+  }
+  if (say) {
+    storeOpts.say = (msg, meta) => {
+      w.notes.push({ msg, meta });
+      return say(msg, meta);
+    };
+  }
+  w.store = w.box.LRFStore.create(info => { w.infos.push(info); w.said.push(info.state + (info.detail ? ':' + info.detail : '')); }, storeOpts);
   // A window that finds the lock taken asks again for a moment before it gives up: time is let pass in it until it has its answer.
   w.connecting = w.store.connect().then(value => { w.known = true; return value; });
   await settle(); if (meanwhile) meanwhile(w);
   if (defer) return w;
   for (let i = 0; i < 12 && !w.known; i++) { await w.pass(150); }
   w.backend = await w.connecting;
-  w.plan = await w.store.load();
+  if (!skipLoad) w.plan = await w.store.load();
   return w;
+}
+function seedCopy(b, record) {
+  if (!b.idb.dbs.has('lrf-next-plan')) {
+    b.idb.dbs.set('lrf-next-plan', { stores: new Map([['plan', new Map()]]), conns: new Set() });
+  }
+  const store = b.idb.dbs.get('lrf-next-plan').stores.get('plan');
+  if (record === null) store.delete('current');
+  else store.set('current', JSON.parse(JSON.stringify(record)));
 }
 const plan = (n, word) => ({ plantings: Array.from({ length: n }, (_, i) => ({ id: `p-${i}` })), beds: [], gardens: [], word });
 const refused = async promise => { try { await promise; return null; } catch (error) { return String(error && error.message); } };
@@ -547,16 +568,15 @@ const refused = async promise => { try { await promise; return null; } catch (er
     && reloadedAttic === null,
     { cBackend, savedKeys, clearedKeys, deleteOrder, loadedOk: loadedAttic === bigAttic, reloadedAttic });
 
-  // ── #597: second copy of each saved device plan in IndexedDB (lrf-next-plan) ──
+  // ── #597 & #646: second copy in IndexedDB (lrf-next-plan) and startup recovery ──
   {
     const br = browser();
     const first = await open(br, 'snap');
-    const opensAtStart = br.idb.opens.length;
     const snapPlan = { ...plan(4, '4 trays of snapdragon sown'), nursery: { trays: 4, crop: 'snapdragon' } };
     await first.store.saveNow(snapPlan);
     await settle();
     const copy1 = br.idb.copy();
-    const tx1 = br.idb.txStarts.filter(t => t.db === 'lrf-next-plan');
+    const tx1 = br.idb.txStarts.filter(t => t.db === 'lrf-next-plan' && t.mode === 'readwrite');
     check('after an edit, the second copy in lrf-next-plan equals the stored plan, count and text, in one transaction',
       !!copy1
       && copy1.n === Number(br.count())
@@ -581,38 +601,360 @@ const refused = async promise => { try { await promise; return null; } catch (er
       && JSON.parse(copy2.text).word === 'second edit',
       { opens: br.idb.opens.length, copy2, count: br.count() });
 
-    // reload: start-up reads localStorage (not lrf-next-plan) and leaves the copy intact
+    // normal reload when both stores agree opens localStorage with no recovery message
     first.close();
     const reloaded = await open(br, 'reloaded');
     await settle();
     const copyAfterReload = br.idb.copy();
     check('after a reload, the second copy still equals the stored plan, count and text',
       reloaded.plan && reloaded.plan.word === 'second edit'
+      && reloaded.store.recovered === ''
       && !!copyAfterReload
       && copyAfterReload.n === Number(br.count())
       && copyAfterReload.text === br.text(),
-      { loadedWord: reloaded.plan && reloaded.plan.word, copyAfterReload, count: br.count() });
-
-    // mutate lrf-next-plan directly to prove load() still opens localStorage and does not open the DB at start-up
-    const opensBeforeLoad = br.idb.opens.length;
-    if (!br.idb.dbs.has('lrf-next-plan')) br.idb.dbs.set('lrf-next-plan', { stores: new Map([['plan', new Map()]]), conns: new Set() });
-    br.idb.dbs.get('lrf-next-plan').stores.get('plan').set('current', { n: 99, text: JSON.stringify(plan(1, 'from copy only')), savedAt: '2026-12-17T00:00:00.000Z' });
+      { loadedWord: reloaded.plan && reloaded.plan.word, recovered: reloaded.store.recovered, copyAfterReload, count: br.count() });
     reloaded.close();
-    const fresh = await open(br, 'fresh');
-    check('nothing opens from the second copy yet, and start-up does not touch lrf-next-plan',
-      opensAtStart === 0 && br.idb.opens.length === opensBeforeLoad && fresh.plan && fresh.plan.word === 'second edit',
-      { opensAtStart, opensBeforeLoad, opensNow: br.idb.opens.length, loadedWord: fresh.plan && fresh.plan.word });
   }
 
-  // a window that only shows the plan writes nothing to the second copy
+  // ── #646: recover what localStorage lost or fell behind on, never open older over newer, keep both and ask when unsure ──
+  {
+    // 1. Fresh profile SIGKILL: localStorage is empty (no plan, no count), lrf-next-plan holds n=2
+    const br = browser();
+    const killedPlan = {
+      ...plan(4, 'lettuce sown + watered + soil test'),
+      plantings: [{ id: 'p-0', done: { sow: { date: '2027-01-18' } } }, { id: 'p-1' }],
+      lrfNext: { waterFeed: { reports: { 'r-1': { id: 'r-1' } }, labTests: [{ id: 'lab-1' }] } }
+    };
+    const killedText = JSON.stringify(killedPlan);
+    seedCopy(br, { n: 2, text: killedText, savedAt: '2026-12-17T23:00:00.000Z' });
+    const recovered = await open(br, 'after-kill', { skipLoad: true, say: () => {} });
+    const recErr = await refused(recovered.store.load().then(p => { recovered.plan = p; }));
+    check('when localStorage is empty, startup recovers the plan from lrf-next-plan, restores localStorage and says so',
+      recErr === null
+      && !!recovered.plan
+      && recovered.plan.word === 'lettuce sown + watered + soil test'
+      && recovered.store.count === 2
+      && br.count() === '2'
+      && br.text() === killedText
+      && /Recovered your plan \(save #2\)/.test(recovered.store.recovered)
+      && recovered.notes.length === 1
+      && recovered.said.some(s => s.startsWith('recovered:')),
+      { recErr, word: recovered.plan && recovered.plan.word, count: br.count(), storeCount: recovered.store.count, recovered: recovered.store.recovered });
+    await recovered.store.saveNow(plan(5, 'edit after recovery'));
+    await settle();
+    check('saving after recovery advances the count from the recovered save without overwriting it with 1',
+      recovered.store.count === 3
+      && br.count() === '3'
+      && JSON.parse(br.text()).word === 'edit after recovery'
+      && br.idb.copy().n === 3
+      && br.idb.copy().text === br.text(),
+      { count: br.count(), copy: br.idb.copy() });
+    recovered.close();
+  }
+
+  {
+    // 2. Existing profile SIGKILL: localStorage rolled back to n=1 while lrf-next-plan holds n=2
+    const br = browser();
+    const oldPlan = { ...plan(3, 'yesterday save 1'), lrfNext: { startedAt: '2026-12-17T20:00:00.000Z' } };
+    const newPlan = { ...plan(4, 'today save 2'), lrfNext: { startedAt: '2026-12-17T20:00:00.000Z' } };
+    br.data.set(COUNT, '1');
+    br.data.set(PLAN, JSON.stringify(oldPlan));
+    seedCopy(br, { n: 2, text: JSON.stringify(newPlan), savedAt: '2026-12-17T21:00:00.000Z' });
+    const w = await open(br, 'behind', { skipLoad: true, say: () => {} });
+    const behindErr = await refused(w.store.load().then(p => { w.plan = p; }));
+    check('when localStorage is behind by count, startup recovers the newer backup copy and says so',
+      behindErr === null
+      && !!w.plan
+      && w.plan.word === 'today save 2'
+      && w.store.count === 2
+      && br.count() === '2'
+      && JSON.parse(br.text()).word === 'today save 2'
+      && /save #2/.test(w.store.recovered)
+      && /save #1/.test(w.store.recovered),
+      { behindErr, word: w.plan && w.plan.word, count: br.count(), recovered: w.store.recovered });
+    w.close();
+  }
+
+  {
+    // 3. Small store missing text with equal count (split write before flush): recovers copy at same count
+    const br = browser();
+    const copyPlan = plan(3, 'copy at n=3');
+    br.data.set(COUNT, '3');
+    seedCopy(br, { n: 3, text: JSON.stringify(copyPlan), savedAt: '2026-12-17T21:00:00.000Z' });
+    const w = await open(br, 'missing-same-n', { skipLoad: true, say: () => {} });
+    const sameErr = await refused(w.store.load().then(p => { w.plan = p; }));
+    check('when localStorage lost the plan text at the same count as lrf-next-plan, startup recovers it and says so',
+      sameErr === null && !!w.plan && w.plan.word === 'copy at n=3' && w.store.count === 3 && br.count() === '3' && br.text() === JSON.stringify(copyPlan) && /save #3/.test(w.store.recovered),
+      { sameErr, word: w.plan && w.plan.word, count: br.count(), recovered: w.store.recovered });
+    w.close();
+  }
+
+  {
+    // 4. Never open an older copy over a newer small store (lsCount > copy.n)
+    const br = browser();
+    const newerText = JSON.stringify(plan(6, 'newer in small store'));
+    const olderText = JSON.stringify(plan(2, 'older in backup copy'));
+    br.data.set(COUNT, '5');
+    br.data.set(PLAN, newerText);
+    seedCopy(br, { n: 4, text: olderText, savedAt: '2026-12-17T20:00:00.000Z' });
+    let asked = false;
+    const w = await open(br, 'newer-small', { ask: () => { asked = true; return 'copy'; }, say: () => {} });
+    check('an older backup copy is never opened over a newer small store',
+      !asked
+      && !!w.plan
+      && w.plan.word === 'newer in small store'
+      && w.store.count === 5
+      && w.store.recovered === ''
+      && br.text() === newerText
+      && br.count() === '5',
+      { asked, word: w.plan && w.plan.word, count: br.count(), recovered: w.store.recovered });
+    w.close();
+  }
+
+  {
+    // 5. Identical plan text in both stores with missing COUNT_KEY aligns count quietly without asking
+    const br = browser();
+    const sameText = JSON.stringify(plan(3, 'identical text'));
+    br.data.set(PLAN, sameText);
+    seedCopy(br, { n: 3, text: sameText, savedAt: '2026-12-17T20:00:00.000Z' });
+    let asked = false;
+    const w = await open(br, 'same-text', { ask: () => { asked = true; return 'hold'; } });
+    check('when both stores hold byte-for-byte identical text and localStorage lacked a count, startup aligns the count without asking',
+      !asked && !!w.plan && w.plan.word === 'identical text' && w.store.count === 3 && br.count() === '3' && w.store.recovered === '',
+      { asked, count: br.count(), storeCount: w.store.count, recovered: w.store.recovered });
+    w.close();
+  }
+
+  {
+    // 6. Unsure: uncounted small store vs different valid backup copy -> keep both and ask (test hold/default, small, copy)
+    const br = browser();
+    const smallText = JSON.stringify(plan(3, 'uncounted small plan'));
+    const copyText = JSON.stringify(plan(5, 'backup copy n=4'));
+    br.data.set(PLAN, smallText);
+    seedCopy(br, { n: 4, text: copyText, savedAt: '2026-12-17T20:00:00.000Z' });
+    // default (no ask hook) fails closed and keeps both untouched
+    const wDefault = await open(br, 'uncounted-default', { skipLoad: true });
+    const errDefault = await refused(wDefault.store.load());
+    check('when unsure (uncounted small store vs different backup copy) and unanswered, both copies are kept untouched and load holds',
+      errDefault !== null && /kept as they are/.test(errDefault) && br.text() === smallText && br.count() === null && br.idb.copy().n === 4 && br.idb.copy().text === copyText,
+      { errDefault, count: br.count(), copyN: br.idb.copy().n });
+    wDefault.close();
+
+    // explicit hold keeps both untouched
+    const wHold = await open(br, 'uncounted-hold', { skipLoad: true, ask: () => 'hold' });
+    const errHold = await refused(wHold.store.load());
+    check('choosing keep both untouched leaves localStorage and lrf-next-plan untouched',
+      errHold !== null && wHold.prompts.length === 1 && wHold.prompts[0].reason === 'uncounted-small' && br.text() === smallText && br.count() === null && br.idb.copy().text === copyText,
+      { errHold, prompts: wHold.prompts.map(p => p.reason) });
+    wHold.close();
+
+    // choosing small opens small plan, leaves backup copy untouched, and advances COUNT_KEY past copyN so copy never resurrects
+    const wSmall = await open(br, 'uncounted-small-pick', { ask: () => 'small' });
+    const afterSmallCopy = br.idb.copy();
+    wSmall.close();
+    let askedAgain = false;
+    const wSmallReload = await open(br, 'uncounted-small-reload', { skipLoad: true, ask: () => { askedAgain = true; return 'hold'; } });
+    const reloadErr = await refused(wSmallReload.store.load().then(p => { wSmallReload.plan = p; }));
+    check('choosing the smaller copy opens it, keeps the backup copy untouched and advances the count past it',
+      wSmall.plan && wSmall.plan.word === 'uncounted small plan'
+      && wSmall.store.count === 5
+      && br.count() === '5'
+      && afterSmallCopy.n === 4 && afterSmallCopy.text === copyText
+      && !askedAgain && reloadErr === null
+      && wSmallReload.plan && wSmallReload.plan.word === 'uncounted small plan',
+      { smallCount: wSmall.store.count, brCount: br.count(), askedAgain, reloadErr, reloadWord: wSmallReload.plan && wSmallReload.plan.word });
+    wSmallReload.close();
+
+    // choosing copy restores backup copy into localStorage and says so
+    const brCopy = browser();
+    brCopy.data.set(PLAN, smallText);
+    seedCopy(brCopy, { n: 4, text: copyText, savedAt: '2026-12-17T20:00:00.000Z' });
+    const wCopy = await open(brCopy, 'uncounted-copy-pick', { ask: () => 'copy', say: () => {} });
+    check('choosing the backup copy when asked restores it to localStorage and says so',
+      wCopy.prompts.length === 1 && wCopy.plan && wCopy.plan.word === 'backup copy n=4' && brCopy.count() === '4' && brCopy.text() === copyText && /save #4/.test(wCopy.store.recovered),
+      { word: wCopy.plan && wCopy.plan.word, count: brCopy.count(), recovered: wCopy.store.recovered });
+    wCopy.close();
+  }
+
+  {
+    // 7. Unsure: same count, different text -> keep both and ask
+    const br = browser();
+    const smallText = JSON.stringify(plan(3, 'same-count small'));
+    const copyText = JSON.stringify(plan(4, 'same-count backup'));
+    br.data.set(COUNT, '3');
+    br.data.set(PLAN, smallText);
+    seedCopy(br, { n: 3, text: copyText, savedAt: '2026-12-17T20:00:00.000Z' });
+    const wHold = await open(br, 'same-n-hold', { skipLoad: true, ask: () => 'hold' });
+    const err = await refused(wHold.store.load());
+    wHold.close();
+    const wPick = await open(br, 'same-n-copy', { ask: () => 'copy', say: () => {} });
+    check('same count with different text keeps both and asks instead of guessing',
+      err !== null
+      && wHold.prompts.length === 1
+      && wHold.prompts[0].reason === 'same-count-diff'
+      && wPick.plan && wPick.plan.word === 'same-count backup'
+      && br.text() === copyText
+      && br.count() === '3',
+      { err, reason: wHold.prompts[0] && wHold.prompts[0].reason, picked: wPick.plan && wPick.plan.word });
+    wPick.close();
+  }
+
+  {
+    // 8. Unsure: localStorage missing plan text, COUNT_KEY (5) > copy.n (4) -> older copy is NOT auto-opened
+    const br = browser();
+    const olderCopyText = JSON.stringify(plan(3, 'older backup save 4'));
+    br.data.set(COUNT, '5');
+    seedCopy(br, { n: 4, text: olderCopyText, savedAt: '2026-12-17T20:00:00.000Z' });
+    const wHold = await open(br, 'missing-older-hold', { skipLoad: true, ask: () => 'hold' });
+    const err = await refused(wHold.store.load());
+    const rawHeld = wHold.store.raw();
+    wHold.close();
+    const wOpen = await open(br, 'missing-older-open', { ask: () => 'copy', say: () => {} });
+    check('when localStorage lost the plan and the backup copy has an older count, startup asks instead of silently opening an older copy',
+      err !== null
+      && wHold.prompts.length === 1
+      && wHold.prompts[0].reason === 'small-missing-older-copy'
+      && rawHeld === olderCopyText
+      && wOpen.plan && wOpen.plan.word === 'older backup save 4'
+      && wOpen.store.count === 4
+      && br.count() === '4',
+      { err, reason: wHold.prompts[0] && wHold.prompts[0].reason, count: br.count(), storeCount: wOpen.store.count });
+    wOpen.close();
+  }
+
+  {
+    // 9. Unsure: small store has a newer importedAt timestamp than copy.savedAt even though copy.n > lsCount
+    const br = browser();
+    const newerImported = { ...plan(3, 'fresh import'), lrfNext: { importedAt: '2026-12-18T12:00:00.000Z' } };
+    const staleCopy = { ...plan(4, 'stale high-n copy'), lrfNext: { startedAt: '2026-12-10T12:00:00.000Z' } };
+    br.data.set(COUNT, '1');
+    br.data.set(PLAN, JSON.stringify(newerImported));
+    seedCopy(br, { n: 10, text: JSON.stringify(staleCopy), savedAt: '2026-12-15T12:00:00.000Z' });
+    const wHold = await open(br, 'time-conflict', { skipLoad: true, ask: () => 'hold' });
+    const err = await refused(wHold.store.load());
+    check('a small store imported after the backup copy was saved is not silently overwritten even if the backup count is higher',
+      err !== null && wHold.prompts.length === 1 && wHold.prompts[0].reason === 'small-newer-time' && JSON.parse(br.text()).word === 'fresh import' && br.count() === '1',
+      { err, reason: wHold.prompts[0] && wHold.prompts[0].reason, word: JSON.parse(br.text()).word });
+    wHold.close();
+  }
+
+  {
+    // 10. Small store unreadable + valid backup copy: auto-recovers only when copy.n > lsCount; asks when copy.n <= lsCount
+    const br1 = browser();
+    br1.data.set(COUNT, '2');
+    br1.data.set(PLAN, '{cut-short');
+    seedCopy(br1, { n: 3, text: JSON.stringify(plan(4, 'valid save 3')), savedAt: '2026-12-17T21:00:00.000Z' });
+    const w1 = await open(br1, 'corrupt-older', { say: () => {} });
+    w1.close();
+
+    const br2 = browser();
+    br2.data.set(COUNT, '3');
+    br2.data.set(PLAN, '{cut-short');
+    seedCopy(br2, { n: 3, text: JSON.stringify(plan(4, 'same-count valid')), savedAt: '2026-12-17T21:00:00.000Z' });
+    const w2 = await open(br2, 'corrupt-same', { skipLoad: true, ask: () => 'hold' });
+    const err2 = await refused(w2.store.load());
+    w2.close();
+    check('a corrupt small store auto-recovers a strictly newer backup copy, and asks when the backup copy is not newer',
+      w1.plan && w1.plan.word === 'valid save 3' && br1.count() === '3' && /save #3/.test(w1.store.recovered)
+      && err2 !== null && w2.prompts.length === 1 && w2.prompts[0].reason === 'small-unreadable' && br2.text() === '{cut-short',
+      { w1Word: w1.plan && w1.plan.word, err2, reason2: w2.prompts[0] && w2.prompts[0].reason });
+  }
+
+  {
+    // 11. Damaged backup copy in lrf-next-plan: ignored when localStorage is valid; held (never overwritten) when localStorage is empty
+    const brValid = browser();
+    brValid.data.set(COUNT, '2');
+    brValid.data.set(PLAN, JSON.stringify(plan(3, 'good small plan')));
+    seedCopy(brValid, { n: 5, text: '{corrupt-copy', savedAt: '2026-12-17T21:00:00.000Z' });
+    const wValid = await open(brValid, 'damaged-copy-good-small');
+    wValid.close();
+
+    const brEmpty = browser();
+    seedCopy(brEmpty, { n: 5, text: '{corrupt-copy', savedAt: '2026-12-17T21:00:00.000Z' });
+    const wEmpty = await open(brEmpty, 'damaged-copy-empty-small', { skipLoad: true });
+    const errEmpty = await refused(wEmpty.store.load());
+    const rawDamaged = wEmpty.store.raw();
+    wEmpty.close();
+    check('a damaged backup copy is ignored when localStorage is valid, and held with raw() downloadable when localStorage is empty',
+      wValid.plan && wValid.plan.word === 'good small plan' && wValid.store.recovered === ''
+      && errEmpty !== null && rawDamaged === '{corrupt-copy' && brEmpty.idb.copy().text === '{corrupt-copy',
+      { validWord: wValid.plan && wValid.plan.word, errEmpty, rawDamaged });
+  }
+
+  {
+    // 12. Recovery when localStorage refuses the restored write (browser full at startup): rolls back localStorage, opens plan, warns to back up
+    const br = browser();
+    const bigText = JSON.stringify(plan(30, 'too big for full localStorage'));
+    seedCopy(br, { n: 4, text: bigText, savedAt: '2026-12-17T21:00:00.000Z' });
+    br.room = 40;
+    const w = await open(br, 'full-on-recover', { say: () => {} });
+    check('if localStorage refuses the recovered plan, count and text roll back, the plan still opens and the grower is warned to back up',
+      !!w.plan && w.plan.word === 'too big for full localStorage'
+      && br.count() === null && br.text() === null
+      && w.store.count === 0
+      && w.notes.length === 1 && w.notes[0].meta && w.notes[0].meta.needBackup === true
+      && /Download a backup/.test(w.store.recovered)
+      && br.idb.copy().n === 4 && br.idb.copy().text === bigText,
+      { word: w.plan && w.plan.word, brCount: br.count(), brText: br.text(), notes: w.notes });
+    w.close();
+  }
+
+  {
+    // 13. Concurrent write by another window while the choice prompt is open stops and does not overwrite it
+    const br = browser({ locks: false, events: false });
+    const smallText = JSON.stringify(plan(2, 'initial small'));
+    const copyText = JSON.stringify(plan(3, 'initial copy'));
+    br.data.set(PLAN, smallText);
+    seedCopy(br, { n: 2, text: copyText, savedAt: '2026-12-17T20:00:00.000Z' });
+    let resolveAsk = null;
+    const w1 = await open(br, 'asking', { skipLoad: true, ask: () => new Promise(res => { resolveAsk = res; }) });
+    const loading = w1.store.load();
+    await settle();
+    br.data.set(COUNT, '9');
+    br.data.set(PLAN, JSON.stringify(plan(7, 'other window wrote during prompt')));
+    resolveAsk('copy');
+    const err = await refused(loading);
+    check('if another window writes while the recovery prompt is open, choosing a copy stops and leaves the other window’s write intact',
+      err !== null && w1.store.readOnly === 'changed' && br.count() === '9' && JSON.parse(br.text()).word === 'other window wrote during prompt',
+      { err, readOnly: w1.store.readOnly, count: br.count(), word: JSON.parse(br.text()).word });
+    w1.close();
+  }
+
+  {
+    // 14. Concurrent write by another window while readPlanCopy() is in flight stops read-only and leaves the other window's write intact
+    const br = browser({ locks: false, events: false });
+    const oldCopyText = JSON.stringify(plan(3, 'older copy while empty'));
+    seedCopy(br, { n: 4, text: oldCopyText, savedAt: '2026-12-17T20:00:00.000Z' });
+    br.idb.mode = 'hold-open';
+    const w1 = await open(br, 'reading-copy', { skipLoad: true, say: () => {} });
+    const loading = w1.store.load();
+    await settle();
+    br.data.set(COUNT, '9');
+    br.data.set(PLAN, JSON.stringify(plan(7, 'other window wrote during read')));
+    br.idb.mode = 'ok';
+    br.idb.releaseOpen();
+    const loaded = await loading;
+    check('if another window writes while lrf-next-plan is being read, start-up stops read-only and leaves the other window’s write intact',
+      w1.store.readOnly === 'changed'
+      && w1.store.count === 9
+      && w1.store.recovered === ''
+      && br.count() === '9'
+      && JSON.parse(br.text()).word === 'other window wrote during read'
+      && loaded && loaded.word === 'other window wrote during read',
+      { readOnly: w1.store.readOnly, storeCount: w1.store.count, brCount: br.count(), brWord: JSON.parse(br.text()).word, loadedWord: loaded && loaded.word });
+    w1.close();
+  }
+
+  // a window that only shows the plan writes nothing to the second copy (nor does its load touch lrf-next-plan)
   {
     const br = browser();
     const holder = await open(br, 'holder');
     await holder.store.saveNow(plan(4, 'held plan'));
     await settle();
+    const opensBeforeReader = br.idb.opens.length;
     const reader = await open(br, 'reader');
     const copyBefore = br.idb.copy();
-    const opensBefore = br.idb.opens.length;
+    const opensAfterReaderLoad = br.idb.opens.length;
     const writesBefore = br.idb.writes.length;
     reader.store.save(plan(1, 'reader queued'));
     await reader.pass(700);
@@ -624,10 +966,11 @@ const refused = async promise => { try { await promise; return null; } catch (er
     await settle();
     check('a window that only shows the plan writes nothing to the second copy',
       reader.store.readOnly === 'window'
-      && br.idb.opens.length === opensBefore
+      && opensAfterReaderLoad === opensBeforeReader
+      && br.idb.opens.length === opensBeforeReader
       && br.idb.writes.length === writesBefore
       && JSON.stringify(br.idb.copy()) === JSON.stringify(copyBefore),
-      { readOnly: reader.store.readOnly, opens: br.idb.opens.length - opensBefore, writes: br.idb.writes.length - writesBefore });
+      { readOnly: reader.store.readOnly, opens: br.idb.opens.length - opensBeforeReader, writes: br.idb.writes.length - writesBefore });
 
     // handing over with a waiting edit copies that committed edit, and writes nothing after letting go
     holder.store.save(plan(5, 'waiting before handover'));
@@ -670,15 +1013,17 @@ const refused = async promise => { try { await promise; return null; } catch (er
     br.idb.releaseTx();
     await settle();
     const copyRapid = br.idb.copy();
-    const rapidTx = br.idb.txStarts.filter(t => t.db === 'lrf-next-plan').length;
+    const rapidTx = br.idb.txStarts.filter(t => t.db === 'lrf-next-plan' && t.mode === 'readwrite').length;
     check('rapid saves coalesce so lrf-next-plan ends on the latest count and text',
       !!copyRapid && copyRapid.n === 4 && copyRapid.text === br.text() && JSON.parse(copyRapid.text).word === 'third rapid' && rapidTx === 3,
       { copyRapid, count: br.count(), rapidTx });
 
     // cross-window race: window 1 writes n=1 while its IDB open is held; window 2 takes over and commits n=2; window 1's open then resolves
     const br2 = browser({ locks: false, events: false });
-    let w1Mode = 'hold-open';
+    let w1Mode = 'ok';
     const w1 = await open(br2, 'w1', { idbMode: () => w1Mode });
+    br2.idb.versionChange();
+    w1Mode = 'hold-open';
     await w1.store.saveNow(plan(2, 'older window write'));
     await settle();
     const w2 = await open(br2, 'w2', { idbMode: 'ok' });
@@ -759,6 +1104,9 @@ const refused = async promise => { try { await promise; return null; } catch (er
     for (const mode of modes) {
       const brRef = browser();
       const wRef = await open(brRef, 'ref-' + mode);
+      if (mode === 'throw-open' || mode === 'error-open') {
+        brRef.idb.versionChange();
+      }
       if (mode === 'throw-tx') {
         await wRef.store.saveNow(plan(2, 'warm first'));
         await settle();
@@ -791,7 +1139,12 @@ const refused = async promise => { try { await promise; return null; } catch (er
     // blocked by another window
     const brBlk = browser();
     brBlk.idb.mode = 'blocked';
-    const wBlk = await open(brBlk, 'blocked');
+    const wBlk = await open(brBlk, 'blocked', { skipLoad: true });
+    let loadBlockedDone = false;
+    wBlk.store.load().then(() => { loadBlockedDone = true; });
+    await settle();
+    const loadBlockedImmediately = loadBlockedDone;
+    if (!loadBlockedDone) await wBlk.pass(2000);
     const blkErr = await refused(wBlk.store.saveNow(plan(3, 'saved while blocked')));
     await settle();
     brBlk.idb.deliverLate();
@@ -802,13 +1155,14 @@ const refused = async promise => { try { await promise; return null; } catch (er
     await settle();
     const copyUnblk = brBlk.idb.copy();
     check('with the database blocked by another window, saving behaves as today and a late open closes cleanly',
-      blkErr === null
+      loadBlockedImmediately
+      && blkErr === null
       && wBlk.said[wBlk.said.length - 1] === 'saved'
       && !wBlk.said.some(s => s.startsWith('error'))
       && wBlk.store.failing === ''
       && connsAfterLate === 0
       && !!copyUnblk && copyUnblk.n === 2 && copyUnblk.text === brBlk.text(),
-      { blkErr, said: wBlk.said, connsAfterLate, copyUnblk });
+      { loadBlockedImmediately, blkErr, said: wBlk.said, connsAfterLate, copyUnblk });
 
     // onversionchange closes cached connection and next save reopens it
     const brVc = browser();
@@ -829,10 +1183,37 @@ const refused = async promise => { try { await promise; return null; } catch (er
       && !!copyAfterVc && copyAfterVc.n === 2 && copyAfterVc.text === brVc.text(),
       { connsBeforeVc, connsAfterVc, opens: brVc.idb.opens.length, openNow: brVc.idb.openConns(), copyAfterVc });
 
-    // never answering on open
+    // never answering on open at start-up: times out cleanly after 2 s, opens localStorage, stops retrying and closes late connection
+    const brHangStart = browser();
+    brHangStart.data.set(COUNT, '2');
+    brHangStart.data.set(PLAN, JSON.stringify(plan(2, 'stored while idb hangs at start')));
+    brHangStart.idb.mode = 'hang-open';
+    const wHangStart = await open(brHangStart, 'hang-start', { skipLoad: true });
+    let loadedHang = null;
+    wHangStart.store.load().then(p => { loadedHang = p; });
+    await settle();
+    const beforeTimeout = loadedHang;
+    await wHangStart.pass(2000);
+    await wHangStart.store.saveNow(plan(3, 'saved after start hang'));
+    await settle();
+    const opensAfterStartTimeout = brHangStart.idb.opens.length;
+    brHangStart.idb.deliverLate();
+    await settle();
+    check('with lrf-next-plan never answering at start-up, load times out cleanly, opens localStorage, stops retrying and closes a late connection',
+      beforeTimeout === null
+      && !!loadedHang && loadedHang.word === 'stored while idb hangs at start'
+      && opensAfterStartTimeout === 1
+      && brHangStart.idb.openConns() === 0
+      && wHangStart.store.count === 3
+      && !wHangStart.said.some(s => s.startsWith('error')),
+      { beforeTimeout, loadedWord: loadedHang && loadedHang.word, opensAfterStartTimeout, openConns: brHangStart.idb.openConns() });
+
+    // never answering on open during save
     const brHang = browser();
-    brHang.idb.mode = 'hang-open';
     const wHang = await open(brHang, 'hang-open');
+    brHang.idb.versionChange();
+    const opensBeforeHangSave = brHang.idb.opens.length;
+    brHang.idb.mode = 'hang-open';
     const hangErr = await refused(wHang.store.saveNow(plan(3, 'saved while open hangs')));
     const immediateOk = hangErr === null
       && wHang.now === 0
@@ -845,7 +1226,7 @@ const refused = async promise => { try { await promise; return null; } catch (er
     await wHang.pass(8000);
     await wHang.store.saveNow(plan(4, 'second save after hang'));
     await settle();
-    const opensAfterTimeout = brHang.idb.opens.length;
+    const opensAfterTimeout = brHang.idb.opens.length - opensBeforeHangSave;
     brHang.idb.deliverLate();
     await settle();
     check('with the database never answering on open, saving behaves as today, times out cleanly, stops retrying and closes a late connection',
@@ -857,10 +1238,11 @@ const refused = async promise => { try { await promise; return null; } catch (er
       && wHang.store.failing === '',
       { immediateOk, opensAfterTimeout, openConns: brHang.idb.openConns(), count: wHang.store.count, said: wHang.said });
 
-    // never answering on transaction
+    // never answering on transaction during save
     const brHangTx = browser();
-    brHangTx.idb.mode = 'hang-tx';
     const wHangTx = await open(brHangTx, 'hang-tx');
+    const txStartsBefore = brHangTx.idb.txStarts.length;
+    brHangTx.idb.mode = 'hang-tx';
     const txErr = await refused(wHangTx.store.saveNow(plan(3, 'saved while tx hangs')));
     await settle();
     const txImmediateOk = txErr === null
@@ -876,10 +1258,10 @@ const refused = async promise => { try { await promise; return null; } catch (er
     check('with a transaction never answering, saving behaves as today, times out cleanly and closes the connection',
       txImmediateOk
       && brHangTx.idb.openConns() === 0
-      && brHangTx.idb.txStarts.length === 1
+      && brHangTx.idb.txStarts.length - txStartsBefore === 1
       && wHangTx.store.count === 2
       && !wHangTx.said.some(s => s.startsWith('error')),
-      { txImmediateOk, openConns: brHangTx.idb.openConns(), txStarts: brHangTx.idb.txStarts.length, count: wHangTx.store.count });
+      { txImmediateOk, openConns: brHangTx.idb.openConns(), txStarts: brHangTx.idb.txStarts.length - txStartsBefore, count: wHangTx.store.count });
   }
 
   ended = true;
