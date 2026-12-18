@@ -16,17 +16,28 @@
   const node = typeof module === 'object' && module.exports;
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
   const F = node ? require('./farmcore.js') : root.LRFCore;
+  const Q = node ? require('./equipment.js') : root.LRFEquipment;
   if (!A || !F) throw Error('walklog needs js/advicelog.js and js/farmcore.js loaded first.');
 
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const given = x => x !== undefined && x !== null && x !== '';
   const text = x => (given(x) ? String(x).trim() : '');
   const mapOf = x => (isObj(x) ? x : {});
+  const SPOTS = ['door', 'middle', 'back'];
 
   function need(raw, what) {
     const value = text(raw);
     if (!value) throw Error('Choose ' + what + '.');
     return value;
+  }
+  function decimal(raw) {
+    if (typeof raw === 'number') {
+      return raw;
+    }
+    if (typeof raw === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw.trim())) {
+      return Number(raw);
+    }
+    return NaN;
   }
   function number(raw, what, lo, hi) {
     const n = Number(raw);
@@ -43,6 +54,19 @@
     const house = need(gardenId, 'the house');
     A.weekOf(day);   // refuses a day that does not read as one
     return house + '|' + day;
+  }
+  function parseWalkKey(walkKey) {
+    if (typeof walkKey !== 'string') {
+      throw Error('Choose the walk as house|YYYY-MM-DD.');
+    }
+    const idx = walkKey.lastIndexOf('|');
+    if (idx <= 0 || idx === walkKey.length - 1) {
+      throw Error('Choose the walk as house|YYYY-MM-DD.');
+    }
+    const gardenId = walkKey.slice(0, idx);
+    const day = walkKey.slice(idx + 1);
+    keyOf(gardenId, day);
+    return { gardenId, day };
   }
   /** The book with one reading of one walk set; every other reading as it was. */
   function keep(book, gardenId, day, part, id, row, at) {
@@ -68,14 +92,60 @@
     for (const key of measured) row[key] = MEASURES[key](fields[key]);
     return keep(book, gardenId, day, 'plants', row.plantingId + '|' + row.plant, row, fields.at);
   }
-  /** The squeeze test: by water zone, or by bed where the zone is only proposed (a proposed zone has no lasting id). */
+  /** The squeeze test: by water zone, by bed where the zone is only proposed, or by bed and spot. */
   function soil(book, gardenId, day, fields) {
     const proposed = String(fields.zoneId || '').startsWith('proposed:');
     const row = { feel: word(fields.feel, Object.keys(F.FEEL), 'how the soil feels') };
     if (given(fields.zoneId) && !proposed) row.zoneId = String(fields.zoneId);
     if (given(fields.bedId)) row.bedId = String(fields.bedId);
-    const id = row.zoneId || 'bed:' + need(row.bedId, 'the water zone or the bed');
-    return keep(book, gardenId, day, 'soil', id, row, fields.at);
+    if (given(fields.spot)) {
+      row.spot = word(fields.spot, SPOTS, 'the spot in the bed');
+      if (!text(row.bedId)) {
+        throw Error('Choose the bed for that spot.');
+      }
+      row.bedId = text(row.bedId);
+    }
+    const id = row.spot ? 'bed:' + row.bedId + '|' + row.spot : (row.zoneId || 'bed:' + need(row.bedId, 'the water zone or the bed'));
+    const next = keep(book, gardenId, day, 'soil', id, row, fields.at);
+    if (row.spot && fields.meter && Q && typeof Q.stepOutFromSoil === 'function') {
+      const since = given(fields.since) ? fields.since : day;
+      const soilAt = next.walks[keyOf(gardenId, day)].soil[id].at;
+      return Q.stepOutFromSoil(next, { gardenId, bedId: row.bedId, spot: row.spot, feel: row.feel, since, meter: fields.meter }, { now: soilAt }).book;
+    }
+    return next;
+  }
+  /** The leachate check for one bag crop on one walk: ounces in from the spare dripper, ounces drained, and optional drain EC. */
+  function drain(book, walkKey, crop, fields, more) {
+    const fiveArg = isObj(more);
+    const place = fiveArg ? { gardenId: need(walkKey, 'the house'), day: crop } : parseWalkKey(walkKey);
+    if (fiveArg) {
+      keyOf(place.gardenId, place.day);
+    }
+    const cropKey = need(fiveArg ? fields : crop, 'the crop');
+    const data = fiveArg ? more : fields;
+    if (!isObj(data)) {
+      throw Error('Enter ounces in and ounces out.');
+    }
+    const inOz = decimal(data.inOz);
+    if (!Number.isFinite(inOz) || inOz <= 0) {
+      throw Error('Enter ounces in above 0.');
+    }
+    const outOz = decimal(data.outOz);
+    if (!Number.isFinite(outOz) || outOz < 0) {
+      throw Error('Enter ounces out of 0 or more.');
+    }
+    if (outOz > inOz) {
+      throw Error('Enter ounces out no higher than ounces in.');
+    }
+    const row = { inOz, outOz };
+    if (given(data.ec)) {
+      const ec = decimal(data.ec);
+      if (!Number.isFinite(ec) || ec < 0 || ec > 20) {
+        throw Error('Enter drain EC from 0 to 20 mS/cm.');
+      }
+      row.ec = ec;
+    }
+    return keep(book, place.gardenId, place.day, 'drain', cropKey, row, data.at);
   }
   function problem(book, gardenId, day, fields) {
     const row = { code: word(fields.code, Object.keys(F.PROBLEMS), 'the problem') };
@@ -146,9 +216,32 @@
       .filter(w => typeof w.date === 'string' && A.dayOf(w.date) && (!gardenId || w.gardenId === gardenId))
       .sort((a, b) => a.date.localeCompare(b.date) || String(a.gardenId).localeCompare(String(b.gardenId)));
   }
+  /** One walk's leachate checks, by crop: { crop: { pct, inOz, outOz, ec } }. Accepts a walk or (book, walkKey). */
+  function drainOf(walkOrBook, walkKey) {
+    const walk = typeof walkKey === 'string' ? mapOf(mapOf(walkOrBook && walkOrBook.walks)[walkKey]) : mapOf(walkOrBook);
+    const out = {};
+    for (const [crop, row] of Object.entries(mapOf(walk.drain))) {
+      if (!isObj(row)) {
+        continue;
+      }
+      if (typeof row.inOz !== 'number' || !Number.isFinite(row.inOz) || row.inOz <= 0) {
+        continue;
+      }
+      if (typeof row.outOz !== 'number' || !Number.isFinite(row.outOz) || row.outOz < 0 || row.outOz > row.inOz) {
+        continue;
+      }
+      out[crop] = {
+        pct: Math.round((row.outOz / row.inOz) * 100),
+        inOz: row.inOz,
+        outOz: row.outOz,
+        ec: typeof row.ec === 'number' && Number.isFinite(row.ec) ? row.ec : null
+      };
+    }
+    return out;
+  }
   /** One walk as weekPlan's `checkin`. */
   function checkinOf(walk) {
-    return { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil).map(untimed), problems: rows(walk.problems).map(untimed) };
+    return { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil).map(untimed), problems: rows(walk.problems).map(untimed), drain: drainOf(walk) };
   }
   /** One task as farmerTask made it: `done` is the day it was ticked, or null. */
   function taskOf(row) {
@@ -172,7 +265,7 @@
     return new Set(named.map(row => row.photo).filter(Boolean));
   }
 
-  const api = { keyOf, plant, soil, problem, job, step, remove, task, tick, removeTask, walks, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, keyOf, plant, soil, drain, problem, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

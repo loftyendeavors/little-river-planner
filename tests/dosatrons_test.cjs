@@ -271,4 +271,57 @@ check('the same garden moved on both devices sits in one place, the cloud’s', 
 check('a backup names its Dosatrons', /2 Dosatrons/.test(IO.waterFeedSummary(book).summary), IO.waterFeedSummary(book));
 const old = JSON.stringify(farm);
 check('a plan with no Dosatron record is untouched by the guard and the join', Shape.check(farm, opt) && M.merge(farm, farm, farm).ok && JSON.stringify(M.merge(farm, farm, farm).plan) === old);
+
+// 6. #703: a Dosatron's optional place on the farm map (at: { x, y }), never guessed
+const tryCheck = (name, run) => {
+  try {
+    const out = run();
+    check(name, Array.isArray(out) ? Boolean(out[0]) : Boolean(out), Array.isArray(out) ? out[1] : undefined);
+  } catch (e) {
+    check(name, false, String(e && e.message || e));
+  }
+};
+tryCheck('an unplaced Dosatron reads as unknown (at: null) and placing it keeps its map coordinates', () => {
+  const placed = D.placeOnMap(fed, 'd1', { x: 240.346, y: 118.5 });
+  const p1 = D.one(placed, 'd1');
+  const edited = D.one(D.save(placed, 'd1', { ...p1, ratio: 100 }), 'd1');
+  const cleared = D.one(D.placeOnMap(placed, 'd1', null), 'd1');
+  const zeroPt = D.one(D.save(fed, 'd2', { ...d2, at: { x: 0, y: -12.4 } }), 'd2');
+  return [
+    d1.at === null
+    && p1.at && p1.at.x === 240.35 && p1.at.y === 118.5
+    && edited.at && edited.at.x === 240.35 && edited.at.y === 118.5
+    && cleared.at === null
+    && zeroPt.at && zeroPt.at.x === 0 && zeroPt.at.y === -12.4,
+    { d1At: d1.at, p1At: p1.at, editedAt: edited.at, clearedAt: cleared.at, zeroAt: zeroPt.at }
+  ];
+});
+tryCheck('a Dosatron map point that is not finite x and y is refused, and placing an unknown Dosatron is refused', () =>
+  refused(() => D.placeOnMap(fed, 'd1', { x: 10 }), /map point/)
+  && refused(() => D.placeOnMap(fed, 'd1', { x: NaN, y: 10 }), /map point/)
+  && refused(() => D.placeOnMap(fed, 'd1', { x: true, y: 10 }), /map point/)
+  && refused(() => D.placeOnMap(fed, 'd1', [10, 20]), /map point/)
+  && refused(() => D.placeOnMap(fed, 'gone', { x: 10, y: 20 }), /Choose one/));
+tryCheck('a placed Dosatron fits the plan shape, merges whole, and an old Dosatron record without at opens unchanged', () => {
+  const placed = D.placeOnMap(fed, 'd1', { x: 300, y: 150 });
+  const placedPlan = withBook(farm, placed);
+  const shPlaced = SH.check(placedPlan);
+  const legacyD1 = { ...d1 };
+  delete legacyD1.at;
+  const legacyBook = { ...fed, dosatrons: { ...fed.dosatrons, d1: legacyD1 } };
+  const legacyPlan = withBook(farm, legacyBook);
+  const shLegacy = SH.check(legacyPlan);
+  const movedA = D.placeOnMap(fed, 'd1', { x: 100, y: 200 });
+  const movedB = D.placeOnMap(fed, 'd1', { x: 400, y: 500 });
+  const joinedPos = M.merge(withBook(farm, fed), withBook(farm, movedA), withBook(farm, movedB));
+  return [
+    !shPlaced.unknown.length && !shPlaced.wrong.length
+    && !shLegacy.unknown.length && !shLegacy.wrong.length
+    && Shape.check(placedPlan, opt).length === Shape.check(farm, opt).length
+    && Shape.check(legacyPlan, opt).length === Shape.check(farm, opt).length
+    && joinedPos.ok && joinedPos.plan.lrfNext.waterFeed.dosatrons.d1.at.x === 400 && joinedPos.plan.lrfNext.waterFeed.dosatrons.d1.at.y === 500
+    && joinedPos.report.items.length > 0,
+    { shPlaced, shLegacy, joinedPos }
+  ];
+});
 finished = true;

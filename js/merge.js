@@ -91,7 +91,7 @@
     'lrfNext.waterFeed.dosatrons.*',   // #416: a Dosatron's scale and what is mixed for it are one decision (js/dosatrons.js)
     'lrfNext.waterFeed.waters.*',
     'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
-    'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.probePlacements.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labTests[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
+    'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labTests[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     // #317: the season's record of advice, one week of one house joined key by key; each day's advice, run, verdict and link taken whole (js/advicelog.js)
     'lrfNext.waterFeed.weeks.*.days.*.advised', 'lrfNext.waterFeed.weeks.*.days.*.ran', 'lrfNext.waterFeed.weeks.*.days.*.after', 'lrfNext.waterFeed.weeks.*.days.*.links.*',
     'plantings[].bedLayout', 'plantings[].growingDefaults', 'plantings[].liveTray', 'varieties[].supplierPacks', 'varieties[].prices', 'varieties[].webImport',
@@ -1370,7 +1370,7 @@
     const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
     const add = (place, rec) => { if (isObj(rec)) out.set(place, rec); };
     for (const [key, walk] of mapOf(book, 'walks')) {
-      for (const part of ['plants', 'soil', 'problems', 'jobs', 'steps']) {
+      for (const part of ['plants', 'soil', 'drain', 'problems', 'jobs', 'steps']) {
         for (const [id, rec] of mapOf(walk, part)) add(['walks', key, part, id].join('.'), rec);
       }
     }
@@ -1389,6 +1389,7 @@
       }
     }
     for (const [id, rec] of mapOf(book, 'tasks')) add(['tasks', id].join('.'), rec);
+    for (const [id, rec] of mapOf(book, 'probePlacements')) add(['probePlacements', id].join('.'), rec);
     return out;
   }
   /** The place of a walk's record one side added or changed that the joined plan has not, or ''. */
@@ -1738,7 +1739,126 @@
     }
     return Object.keys(out).length ? out : t;
   }
-  const WALK_MAPS = ['weeks', 'walks', 'tasks'];
+  const PLACEMENT_PARTS = new Set(['endAt', 'steppedOut', 'steppedOutAt', 'at', 'atUpdatedAt']);
+  function isoMs(raw) {
+    const ms = typeof raw === 'string' ? Date.parse(raw) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  }
+  function corePlacement(rec) {
+    const out = {};
+    for (const key of Object.keys(rec)) {
+      if (!PLACEMENT_PARTS.has(key)) {
+        out[key] = rec[key];
+      }
+    }
+    return out;
+  }
+  function joinStampedField(ctx, path, valueKey, stampKey, base, m, t) {
+    const hasBase = isObj(base);
+    const sVal = hasBase ? base[valueKey] : undefined;
+    const sStamp = hasBase ? base[stampKey] : undefined;
+    const mVal = m[valueKey];
+    const mStamp = m[stampKey];
+    const tVal = t[valueKey];
+    const tStamp = t[stampKey];
+    const mMs = isoMs(mStamp);
+    const tMs = isoMs(tStamp);
+    if (same(mVal, tVal)) {
+      const stamp = mMs !== null && (tMs === null || mMs > tMs) ? mStamp : tStamp;
+      return [tVal, stamp];
+    }
+    const mineSame = hasBase && same(sVal, mVal) && same(sStamp, mStamp);
+    const theirsSame = hasBase && same(sVal, tVal) && same(sStamp, tStamp);
+    if (mineSame) {
+      return [tVal, tStamp];
+    }
+    if (theirsSame) {
+      return [mVal, mStamp];
+    }
+    if (mMs !== null && tMs !== null && mMs !== tMs) {
+      return mMs > tMs ? [mVal, mStamp] : [tVal, tStamp];
+    }
+    if (mMs !== null && tMs === null) {
+      return [mVal, mStamp];
+    }
+    if (mMs === null && tMs !== null) {
+      return [tVal, tStamp];
+    }
+    said(ctx, { kind: 'same-box', path: path.concat(valueKey), mine: mVal, theirs: tVal });
+    return [tVal, tStamp];
+  }
+  function joinPlacementEnd(ctx, path, base, m, t) {
+    const hasBase = isObj(base);
+    const sEnd = hasBase ? base.endAt : undefined;
+    const mEnd = m.endAt;
+    const tEnd = t.endAt;
+    if (same(mEnd, tEnd)) {
+      return tEnd;
+    }
+    if (mEnd != null && tEnd == null) {
+      if (hasBase && same(sEnd, mEnd)) {
+        return tEnd;
+      }
+      return mEnd;
+    }
+    if (tEnd != null && mEnd == null) {
+      if (hasBase && same(sEnd, tEnd)) {
+        return mEnd;
+      }
+      return tEnd;
+    }
+    if (hasBase && same(sEnd, mEnd)) {
+      return tEnd;
+    }
+    if (hasBase && same(sEnd, tEnd)) {
+      return mEnd;
+    }
+    said(ctx, { kind: 'same-box', path: path.concat('endAt'), mine: mEnd, theirs: tEnd });
+    return tEnd;
+  }
+  /** One soil-probe placement (#703): core location stays whole, a set endAt from either side stands, and steppedOut/at follow their stamp. */
+  function joinPlacement(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) {
+      return keepChanged(ctx, path, m, t);
+    }
+    if (!isObj(m) || !isObj(t)) {
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      return t;
+    }
+    const base = isObj(s) ? s : null;
+    const sCore = base ? corePlacement(base) : null;
+    const mCore = corePlacement(m);
+    const tCore = corePlacement(t);
+    let out;
+    if (same(mCore, tCore) || (base && same(sCore, mCore))) {
+      out = { ...tCore };
+    } else if (base && same(sCore, tCore)) {
+      out = { ...mCore };
+    } else {
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      out = { ...tCore };
+    }
+    const endAt = joinPlacementEnd(ctx, path, base, m, t);
+    if (endAt !== undefined) {
+      out.endAt = endAt;
+    }
+    const [atVal, atStamp] = joinStampedField(ctx, path, 'at', 'atUpdatedAt', base, m, t);
+    if (atVal !== undefined) {
+      out.at = atVal;
+    }
+    if (atStamp !== undefined) {
+      out.atUpdatedAt = atStamp;
+    }
+    const [stepVal, stepStamp] = joinStampedField(ctx, path, 'steppedOut', 'steppedOutAt', base, m, t);
+    if (stepVal !== undefined) {
+      out.steppedOut = stepVal;
+    }
+    if (stepStamp !== undefined) {
+      out.steppedOutAt = stepStamp;
+    }
+    return out;
+  }
+  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements'];
 
   // ───────────────────────────── the merge ─────────────────────────────
   const RULES = {
@@ -1748,6 +1868,8 @@
     'lrfNext.waterFeed': joinBook,
     'lrfNext.waterFeed.labs': joinMissing,
     'lrfNext.waterFeed.labs.*': joinWholeKept,
+    'lrfNext.waterFeed.probePlacements': joinMissing,
+    'lrfNext.waterFeed.probePlacements.*': joinPlacement,
     'lrfNext.waterFeed.fertilityChecks[]': joinCheck,
     'lrfNext.waterFeed.weeks': joinMissing,
     'lrfNext.waterFeed.weeks.*': joinMissing,
@@ -1769,6 +1891,8 @@
     'lrfNext.waterFeed.walks.*.plants.*': joinLater,
     'lrfNext.waterFeed.walks.*.soil': joinMissing,
     'lrfNext.waterFeed.walks.*.soil.*': joinLater,
+    'lrfNext.waterFeed.walks.*.drain': joinMissing,
+    'lrfNext.waterFeed.walks.*.drain.*': joinLater,
     'lrfNext.waterFeed.walks.*.problems': joinMissing,
     'lrfNext.waterFeed.walks.*.problems.*': joinLater,
     'lrfNext.waterFeed.walks.*.jobs': joinMissing,

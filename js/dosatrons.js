@@ -62,6 +62,33 @@
 
   const size = raw => ({ gallons: W.number(raw?.gallons, 'the tank size in gallons', 0.000001) });
   const scale = raw => W.number(raw, 'the ratio on the scale (for example 1:200)', 1);
+  function coord(raw) {
+    if (typeof raw === 'number') {
+      return raw;
+    }
+    if (typeof raw === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw.trim())) {
+      return Number(raw);
+    }
+    return NaN;
+  }
+  function round2(n) {
+    const r = Math.round(n * 100) / 100;
+    return Object.is(r, -0) ? 0 : r;
+  }
+  function mapPoint(raw) {
+    if (raw == null || raw === '') {
+      return null;
+    }
+    if (!isObj(raw)) {
+      throw Error('Enter a map point with x and y coordinates.');
+    }
+    const x = coord(raw.x);
+    const y = coord(raw.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw Error('Enter a map point with finite x and y coordinates.');
+    }
+    return { x: round2(x), y: round2(y) };
+  }
   function dosatron(id, fields, book) {
     const rowId = String(id || '').trim();
     if (!rowId || rowId.includes(':')) throw Error('Each Dosatron needs an identity of its own.');
@@ -77,7 +104,8 @@
       ppm: blank(fields?.ppm) ? null : W.number(fields.ppm, 'the nitrogen in ppm', 0.000001, 2000),
       ec: blank(fields?.ec) ? null : W.number(fields.ec, 'the feed on the meter, from 0 to 10 mS/cm', 0, 10),
       also: String(fields?.also || '').trim(), water,
-      ph: way ? { way, ratio: scale(fields.ph.ratio ?? USUAL_RATIO), gallons: size(fields.ph).gallons } : null };
+      ph: way ? { way, ratio: scale(fields.ph.ratio ?? USUAL_RATIO), gallons: size(fields.ph).gallons } : null,
+      at: mapPoint(fields?.at) };
   }
   /** The formula products a set-up weighs out, put among the book's products so that the shelf can be counted. */
   function withProducts(book, d) {
@@ -89,6 +117,14 @@
     const row = dosatron(id, fields, book);
     if (all(book).some(d => d.id !== row.id && String(d.name).trim().toLowerCase() === row.name.toLowerCase())) throw Error('Another Dosatron already has that name.');
     return W.put(withProducts(book, row), 'dosatrons', row);
+  }
+  /** Set or clear a Dosatron's place on the farm map ({ x, y }, or null for unknown). Nothing is guessed. */
+  function placeOnMap(book, id, at) {
+    const d = one(book, id);
+    if (!d) {
+      throw Error('Choose one of your Dosatrons.');
+    }
+    return save(book, id, { ...d, at });
   }
   /** Taken away: what it fed is back to "not said". Its refills stay, for the shelf and the season's totals. */
   function remove(book, id) {
@@ -379,7 +415,7 @@
   /** How many days a fill usually lasts, from the last three that ran out; null where none has. */
   const usualDays = lasted => (lasted?.length ? Math.max(1, Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length)) : null);
 
-  const api = { USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
+  const api = { USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, placeOnMap, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
     weigh, batches, feedOf, tooThick, strength, nitrogenWithout, fed, acid, saveWater, oldMix, scaleThen, ranDry, refill, empty, level, usualDays, outOfStep };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFDosatrons = api;
 })(typeof self !== 'undefined' ? self : this);

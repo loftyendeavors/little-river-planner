@@ -291,3 +291,30 @@ test('probeSeriesForPlanting skips and reports rows without a valid gateway, and
   assert.equal(E.pairLabWithProbe(book,labNextDay,{maxHours:0}),null);
 });
 
+test('probeSeriesForPlanting carries placement spot and steppedOut on soil and soilDays readings',()=>{
+  const plan={
+    settings:{timeZone:'America/New_York'},
+    gardens:[{id:'gh-a',name:'House A',type:'greenhouse'}],
+    beds:[{id:'bed-3',gardenId:'gh-a'}],
+    plantings:[{id:'p-3',bedId:'bed-3',cropId:'tomato'}],
+  };
+  const step={since:'2027-06-28',why:'Felt moist where the meter read under its dry line'};
+  const book={
+    soil:{
+      s1:{id:'s1',gardenId:'gh-a',gateway:'House GW',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.1,unit:'mS/cm',at:'2027-06-28T14:00:00Z'},
+    },
+    soilDays:{
+      d1:{id:'d1',gardenId:'gh-a',gateway:'House GW',channel:'soil_moisture_ec_ch1',date:'2027-06-29',timeZone:'America/New_York',summary:{ec:[2.0,2.3,2.2,Date.parse('2027-06-29T18:00:00Z')/1000,4]}},
+    },
+    probePlacements:{
+      pl1:{id:'pl1',gateway:'House GW',channel:'soil_moisture_ec_ch1',gardenId:'gh-a',bedId:'bed-3',spot:'middle',steppedOut:step,startAt:'2027-05-01T00:00:00Z',endAt:null},
+    },
+  };
+  const series=E.probeSeriesForPlanting(book,plan.plantings[0],plan);
+  assert.equal(series.length,2);
+  assert.equal(series[0].spot,'middle');
+  assert.deepEqual(series[0].steppedOut,step);
+  assert.equal(series[1].spot,'middle');
+  assert.deepEqual(series[1].steppedOut,step);
+});
+

@@ -603,5 +603,30 @@ check('blank limits fall back to defaults instead of being read as 0', () => {
   assert.equal(zeroJitter.freshness.staleAfterSeconds, EQ.HEALTH_DEFAULTS.cadenceSeconds);
 });
 
+check('stepped-out placement is ineligible for suggestions until reseated', () => {
+  const readings = [soilObs(45, 32), soilObs(30, 33), soilObs(15, 34), soilObs(5, 34)];
+  const stepped = makePlacement({ spot: 'middle', steppedOut: { since: '2026-06-15', why: 'Felt moist where the meter read under its dry line' } });
+  const health = EQ.probeHealth({
+    source: { gateway: 'Main barn', channel: 'soil_moisture_ec_ch1' },
+    readings,
+    placements: [stepped],
+    plan: testPlan,
+    now: NOW
+  });
+  assert.equal(health.eligibleForSuggestions, false);
+  assert.ok(health.ineligibleReasons.includes('stepped-out'));
+
+  const reseated = makePlacement({ spot: 'middle', steppedOut: null });
+  const okHealth = EQ.probeHealth({
+    source: { gateway: 'Main barn', channel: 'soil_moisture_ec_ch1' },
+    readings,
+    placements: [reseated],
+    plan: testPlan,
+    now: NOW
+  });
+  assert.equal(okHealth.eligibleForSuggestions, true);
+  assert.ok(!okHealth.ineligibleReasons.includes('stepped-out'));
+});
+
 finished = true;
 if (failed.length) process.exitCode = 1;
