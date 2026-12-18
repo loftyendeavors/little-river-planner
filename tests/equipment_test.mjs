@@ -245,3 +245,49 @@ test('probeSeriesForPlanting respects #306 placements and matchProbeToChecks kee
   assert.equal(m3.verdict,null);
 });
 
+test('probeSeriesForPlanting skips and reports rows without a valid gateway, and blank maxHours keeps the default window',()=>{
+  const plan={
+    settings:{timeZone:'America/New_York'},
+    gardens:[{id:'gh-b',name:'House B',type:'greenhouse'},{id:'gh-c',name:'House C',type:'greenhouse'}],
+    beds:[{id:'bed-1',gardenId:'gh-b'},{id:'bed-c1',gardenId:'gh-c'}],
+    plantings:[{id:'p-1',bedId:'bed-1',cropId:'cucumber'}],
+  };
+  const book={
+    soil:{
+      s1:{id:'s1',gardenId:'gh-b',gateway:'House GW',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.6,unit:'mS/cm',at:'2027-05-01T14:00:00Z'},
+      sNoGw:{id:'s-nogw',gardenId:'gh-b',gateway:'',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.2,unit:'mS/cm',at:'2027-05-02T14:00:00Z'},
+      sNoGwSameDay:{id:'s-nogw-day',gardenId:'gh-b',gateway:'   ',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.3,unit:'mS/cm',at:'2027-05-08T14:00:00Z'},
+      sBadGw:{id:'s-badgw',gardenId:'gh-b',gateway:'00:11:22:33:44:55',channel:'soil_moisture_ec_ch1',kind:'ec',value:2.4,unit:'mS/cm',at:'2027-05-03T14:00:00Z'},
+      sOtherGarden:{id:'s-other-nogw',gardenId:'gh-c',gateway:'',channel:'soil_moisture_ec_ch1',kind:'ec',value:1.8,unit:'mS/cm',at:'2027-05-02T14:00:00Z'},
+    },
+    soilDays:{
+      d3:{id:'d3',gardenId:'gh-b',gateway:'House GW',channel:'soil_moisture_ec_ch1',date:'2027-05-08',timeZone:'America/New_York',summary:{ec:[2.5,2.9,2.8,Date.parse('2027-05-08T18:00:00Z')/1000,4]}},
+      dNoGw:{id:'d-nogw',gardenId:'gh-b',gateway:'',channel:'soil_moisture_ec_ch1',date:'2027-05-04',timeZone:'America/New_York',summary:{ec:[2.0,2.2,2.1,Date.parse('2027-05-04T18:00:00Z')/1000,2]}},
+    },
+    probePlacements:{
+      pl1:{id:'pl1',gateway:'House GW',channel:'soil_moisture_ec_ch1',gardenId:'gh-b',bedId:'bed-1',startAt:'2027-05-01T00:00:00Z',endAt:null},
+    },
+  };
+  const collected=[];
+  const series=E.probeSeriesForPlanting(book,plan.plantings[0],plan,{skipped:collected});
+  assert.deepEqual(series.map(x=>x.readingId),['s1','d3']);
+  assert.deepEqual(series.skipped,collected);
+  assert.deepEqual(series.skipped,[
+    {source:'soil',readingId:'s-nogw',day:'2027-05-02',reason:'missing-gateway'},
+    {source:'soil',readingId:'s-nogw-day',day:'2027-05-08',reason:'missing-gateway'},
+    {source:'soil',readingId:'s-badgw',day:'2027-05-03',reason:'invalid-gateway'},
+    {source:'soilDays',readingId:'d-nogw',day:'2027-05-04',reason:'missing-gateway'},
+  ]);
+  const checkNextDay=[{id:'c1',plantingId:'p-1',date:'2027-05-02',method:'drain',ec:2.5}];
+  const matchedBlank=E.matchProbeToChecks(book,plan.plantings[0],checkNextDay,plan,{maxHours:''});
+  assert.equal(matchedBlank.matchedCount,1);
+  assert.equal(matchedBlank.matched[0].readingId,'s1');
+  assert.equal(matchedBlank.skipped.length,4);
+  const matchedZero=E.matchProbeToChecks(book,plan.plantings[0],checkNextDay,plan,{maxHours:0});
+  assert.equal(matchedZero.matchedCount,0);
+  const labNextDay={id:'lab-1',gardenId:'gh-b',bedIds:['bed-1'],date:'2027-05-02',solubleSalts:2.5};
+  assert.equal(E.pairLabWithProbe(book,labNextDay,{maxHours:''})?.readingId,'s1');
+  assert.equal(E.pairLabWithProbe(book,labNextDay,{maxHours:null})?.readingId,'s1');
+  assert.equal(E.pairLabWithProbe(book,labNextDay,{maxHours:0}),null);
+});
+

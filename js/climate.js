@@ -140,11 +140,12 @@
   }
 
   function stamp(raw) {
-    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T](\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(raw || '').trim());
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(raw || '').trim());
     if (!m) return NaN;
-    const [mo, d, y, h, mi] = m.slice(1).map(Number);
-    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return NaN;
-    return Date.UTC(y, mo - 1, d, h, mi);
+    const [mo, d, y, h, mi] = m.slice(1, 6).map(Number);
+    const sec = m[6] ? Number(m[6]) : 0;
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || sec > 59) return NaN;
+    return Date.UTC(y, mo - 1, d, h, mi, sec);
   }
   function minuteOfDay(raw) {
     const m = /^(\d{1,2}):(\d{2})$/.exec(String(raw || '').trim());
@@ -153,14 +154,106 @@
   const within = (v, low, high) => v !== null && v >= low && v <= high ? v : null;
   const running = raw => /^(1|on)$/i.test(String(raw || '').trim());
 
+  const DEFAULT_TIME_ZONE = 'America/New_York';
+  const zoneFormatters = new Map();
+  const slotOffsetCache = new Map();
+  function zoneFormatter(timeZone) {
+    let fmt = zoneFormatters.get(timeZone);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      });
+      zoneFormatters.set(timeZone, fmt);
+    }
+    return fmt;
+  }
+  function validateZone(raw) {
+    const tz = typeof raw === 'string' ? raw.trim() : '';
+    if (!tz) {
+      return null;
+    }
+    try {
+      zoneFormatter(tz);
+    } catch {
+      throw Error('Choose a valid IANA time zone such as America/New_York.');
+    }
+    return tz;
+  }
+  function zoneParts(utcMs, tz) {
+    const map = {};
+    for (const part of zoneFormatter(tz).formatToParts(new Date(utcMs))) {
+      map[part.type] = part.value;
+    }
+    const hour = Number(map.hour) % 24;
+    const minute = Number(map.minute);
+    return {
+      year: Number(map.year),
+      month: Number(map.month),
+      day: Number(map.day),
+      hour,
+      minute,
+      date: `${map.year}-${map.month}-${map.day}`,
+      minuteOfDay: hour * 60 + minute
+    };
+  }
+  function wallInZone(utcMs, tz) {
+    const p = zoneParts(utcMs, tz);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  }
+  function wallOffsets(wallMs, tz) {
+    const slot = Math.floor(wallMs / 1800000);
+    const cacheKey = `${tz}|${slot}`;
+    let cached = slotOffsetCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const base = slot * 1800000;
+    let guess = base;
+    for (let i = 0; i < 3; i++) {
+      const diff = base - wallInZone(guess, tz);
+      if (diff === 0) {
+        break;
+      }
+      guess += diff;
+    }
+    const probes = [
+      wallInZone(guess - 3 * 3600000, tz) - (guess - 3 * 3600000),
+      wallInZone(guess + 3 * 3600000, tz) - (guess + 3 * 3600000)
+    ];
+    const valid = [];
+    for (const off of probes) {
+      if (wallInZone(base - off, tz) === base && !valid.includes(off)) {
+        valid.push(off);
+      }
+    }
+    if (valid.length) {
+      // Larger UTC offset (e.g. -4h EDT vs -5h EST) corresponds to the earlier instant (wall - off).
+      cached = valid.sort((a, b) => b - a);
+    } else {
+      cached = [probes[0]];
+    }
+    slotOffsetCache.set(cacheKey, cached);
+    return cached;
+  }
+  function wallCandidates(wallMs, tz) {
+    return wallOffsets(wallMs, tz).map(off => wallMs - off);
+  }
+
   /* A controller's log, one line a reading: createdAt, time, stage, alarm, ct1, hum, sp1, v3p, v4p, c1..c4, h1, h2, ll, dli.
      ll is the light as it falls (µmol/m²/s); dli is the controller's own running total (hundredths of a mol).
      createdAt is written month/day/year, the one order this controller's log has: a log with a month over 12 is refused
      whole, not read with its days and months changed over. Where there is no light sensor the ll column is empty, so
      254 and 255 there are light like any other; in the temperature and set point columns they mean no sensor.
      createdAt is in the zone the log was downloaded in, and is kept as written, moved by options.offsetMinutes to the
-     farm's own clock. A log taken in local time repeats an hour when the clocks go back: those readings are kept, and
-     only a line that repeats whole (two downloads that overlap) is dropped.
+     farm's own clock (or converted to UTC instants when options.timeZone is given). A log taken in local time repeats an
+     hour when the clocks go back: both passes are kept in order and counted in full, while a line that repeats whole at
+     the same instant (two downloads that overlap) is dropped.
      A reading the controller has no sensor for (254, 255, a humidity of 0) is null, never a figure. */
   function readLog(text, options = {}) {
     if (typeof text !== 'string' || !text.trim()) throw Error('Choose a controller log saved as text.');
@@ -169,25 +262,92 @@
     const head = lines.shift().split(',').map(s => s.trim());
     const col = name => head.indexOf(name);
     if (col('createdAt') < 0 || col('ct1') < 0) throw Error('This is not a controller log. Its first line must name createdAt and ct1.');
-    const shift = (num(options.offsetMinutes) || 0) * 60000, seen = new Set(), rows = [];
+    const shift = (num(options.offsetMinutes) || 0) * 60000;
+    const explicitTz = validateZone(options.timeZone);
+    const tz = explicitTz || DEFAULT_TIME_ZONE;
+    const parsed = [];
     for (const line of lines) {
-      const cell = line.split(','), get = name => col(name) < 0 ? '' : (cell[col(name)] || '').trim();
-      if (/^(1[3-9]|[2-9]\d)\/\d{1,2}\/\d{4}\b/.test(get('createdAt'))) throw Error('This log writes its dates day first. It must write them month/day/year.');
-      const time = stamp(get('createdAt'));
-      if (!Number.isFinite(time) || seen.has(line)) continue;
-      seen.add(line);
-      const total = within(num(get('dli')), 0, 100000);
-      rows.push({
-        time: time + shift, clock: minuteOfDay(get('time')),
-        stage: STAGES.includes(get('stage')) ? get('stage') : null, alarm: get('alarm') || null,
-        temp: within(num(get('ct1')), -40, 150), hum: within(num(get('hum')), 1, 100), set: within(num(get('sp1')), 35, 120),
-        vent: Math.max(within(num(get('v3p')), 0, 100) ?? 0, within(num(get('v4p')), 0, 100) ?? 0),
-        heat: running(get('h1')) || running(get('h2')), cool: ['c1', 'c2', 'c3', 'c4'].some(name => running(get(name))),
-        flux: within(num(get('ll')), 0, 3000), light: total === null ? null : total / 100
-      });
+      const cell = line.split(',');
+      const get = name => col(name) < 0 ? '' : (cell[col(name)] || '').trim();
+      if (/^(1[3-9]|[2-9]\d)\/\d{1,2}\/\d{4}\b/.test(get('createdAt'))) {
+        throw Error('This log writes its dates day first. It must write them month/day/year.');
+      }
+      const wall = stamp(get('createdAt'));
+      if (!Number.isFinite(wall)) {
+        continue;
+      }
+      parsed.push({ line, wall, get });
     }
-    if (!rows.length) throw Error('This log has no dated readings.');
-    return rows.sort((a, b) => a.time - b.time);
+    if (!parsed.length) throw Error('This log has no dated readings.');
+    let ascSteps = 0;
+    let descSteps = 0;
+    for (let i = 1; i < parsed.length; i++) {
+      const diff = parsed[i].wall - parsed[i - 1].wall;
+      if (diff > 0) {
+        ascSteps++;
+      } else if (diff < 0) {
+        descSteps++;
+      }
+    }
+    const ordered = descSteps > ascSteps ? parsed.slice().reverse() : parsed;
+    const seen = new Set();
+    const rows = [];
+    const candsList = ordered.map(item => wallCandidates(item.wall, tz));
+    let prevWall = -Infinity;
+    let prevLine = null;
+    let prevAmbig = false;
+    let inSecondPass = false;
+    let runHasStepBack = false;
+    for (let i = 0; i < ordered.length; i++) {
+      const { line, wall, get } = ordered[i];
+      const cands = candsList[i];
+      const ambig = cands.length > 1;
+      if (!ambig) {
+        inSecondPass = false;
+        runHasStepBack = false;
+      } else if (!prevAmbig) {
+        inSecondPass = false;
+        runHasStepBack = false;
+        for (let j = i + 1; j < ordered.length && candsList[j].length > 1; j++) {
+          if (ordered[j].wall < ordered[j - 1].wall) {
+            runHasStepBack = true;
+            break;
+          }
+        }
+      } else if (wall < prevWall || (!runHasStepBack && wall === prevWall && line !== prevLine)) {
+        inSecondPass = true;
+      }
+      const utc = ambig && inSecondPass ? cands[1] : cands[0];
+      const key = `${utc}|${line}`;
+      prevWall = wall;
+      prevLine = line;
+      prevAmbig = ambig;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      const total = within(num(get('dli')), 0, 100000);
+      const row = {
+        time: (explicitTz ? utc : wall) + shift,
+        elapsed: utc + shift,
+        clock: minuteOfDay(get('time')),
+        stage: STAGES.includes(get('stage')) ? get('stage') : null,
+        alarm: get('alarm') || null,
+        temp: within(num(get('ct1')), -40, 150),
+        hum: within(num(get('hum')), 1, 100),
+        set: within(num(get('sp1')), 35, 120),
+        vent: Math.max(within(num(get('v3p')), 0, 100) ?? 0, within(num(get('v4p')), 0, 100) ?? 0),
+        heat: running(get('h1')) || running(get('h2')),
+        cool: ['c1', 'c2', 'c3', 'c4'].some(name => running(get(name))),
+        flux: within(num(get('ll')), 0, 3000),
+        light: total === null ? null : total / 100
+      };
+      if (explicitTz) {
+        row.timeZone = explicitTz;
+      }
+      rows.push(row);
+    }
+    return rows.sort((a, b) => a.elapsed - b.elapsed);
   }
 
   /* Each day of a log as a house lived it. A reading stands for the minutes until the next one, and for no more than
@@ -198,10 +358,33 @@
      largest is used. fightHours: cooling within 20 minutes of the heater. overshoot: how far past its set point the house
      coasts in the 10 minutes after the heater stops within a stage. */
   function days(rows, options = {}) {
-    const humid = options.humid ?? 85, wet = options.wet ?? 90, gap = options.maxGapMinutes ?? 10;
-    const steps = rows.slice(1).map((row, i) => (row.time - rows[i].time) / 60000).filter(m => m > 0 && m <= gap);
-    const usual = median(steps) ?? 2, book = new Map();
-    const dayOf = time => new Date(time).toISOString().slice(0, 10);
+    const rawHumid = num(options.humid);
+    const humid = rawHumid !== null && rawHumid >= 0 ? rawHumid : 85;
+    const rawWet = num(options.wet);
+    const wet = rawWet !== null && rawWet >= 0 ? rawWet : 90;
+    const rawGap = num(options.maxGapMinutes);
+    const explicitGap = rawGap !== null && rawGap > 0 ? rawGap : null;
+    const rowTz = rows.find(row => row && row.timeZone)?.timeZone || null;
+    const tz = validateZone(options.timeZone) || rowTz;
+    const stepMs = row => finite(row.elapsed) ? row.elapsed : row.time;
+    const rawSteps = rows.slice(1).map((row, i) => (stepMs(row) - stepMs(rows[i])) / 60000).filter(m => m > 0 && m <= 60);
+    const baseStep = rawSteps.length >= 4 ? median(rawSteps) : null;
+    const gap = explicitGap ?? (baseStep !== null && baseStep > 10 ? Math.min(60, Math.round(baseStep * 2)) : 10);
+    const steps = rows.slice(1).map((row, i) => (stepMs(row) - stepMs(rows[i])) / 60000).filter(m => m > 0 && m <= gap);
+    const usual = median(steps) ?? 2;
+    const book = new Map();
+    const dayOf = row => tz ? zoneParts(row.time, tz).date : new Date(row.time).toISOString().slice(0, 10);
+    const minuteAt = row => tz ? zoneParts(row.time, tz).minuteOfDay : ((Math.floor(row.time / 60000) % 1440) + 1440) % 1440;
+    const spanMinutes = (row, next) => {
+      if (!next) {
+        return usual;
+      }
+      const diff = (stepMs(next) - stepMs(row)) / 60000;
+      if (diff < 0) {
+        return 0;
+      }
+      return Math.min(diff, gap);
+    };
     const open = key => {
       if (!book.has(key)) book.set(key, { minutes: 0, sum: 0, of: 0, part: { DAY: [0, 0], NITE: [0, 0], DIF: [0, 0] }, low: null, high: null, humid: 0, wet: 0, pull: [0, 0], light: null, fell: null, heat: 0, cool: 0, fight: 0, coast: [], vent: 0, alarms: {}, sets: { DAY: {}, NITE: {}, DIF: {} }, stage: { DAY: 0, NITE: 0, DIF: 0 }, drift: [] });
       return book.get(key);
@@ -209,18 +392,24 @@
     const lit = rows.filter(row => row.flux !== null), sorted = lit.map(row => row.flux).sort((a, b) => a - b);
     const dark = lit.length ? Math.min(15, sorted[Math.floor(sorted.length * 0.05)]) : 0;
     lit.forEach((row, i) => {
-      const next = lit[i + 1], minutes = next ? Math.min((next.time - row.time) / 60000, gap) : usual, d = open(dayOf(row.time));
+      const next = lit[i + 1];
+      const minutes = spanMinutes(row, next);
+      const d = open(dayOf(row));
       d.fell = (d.fell ?? 0) + Math.max(0, row.flux - dark) * minutes * 60 / 1e6;
     });
     let heated = -Infinity;
     rows.forEach((row, i) => {
-      const next = rows[i + 1], minutes = next ? Math.min((next.time - row.time) / 60000, gap) : usual;
-      const d = open(dayOf(row.time));
-      if (row.heat) heated = row.time;
-      if (row.cool && row.time - heated <= 20 * 60000) d.fight += minutes;
+      const next = rows[i + 1];
+      const minutes = spanMinutes(row, next);
+      const d = open(dayOf(row));
+      const at = stepMs(row);
+      if (row.heat) heated = at;
+      if (row.cool && at - heated <= 20 * 60000) d.fight += minutes;
       if (row.heat && next && !next.heat && next.stage === row.stage && row.set !== null) {
         let peak = null;
-        for (let j = i + 1; j < rows.length && rows[j].time - row.time <= 10 * 60000; j++) if (rows[j].temp !== null) peak = peak === null ? rows[j].temp : Math.max(peak, rows[j].temp);
+        for (let j = i + 1; j < rows.length && stepMs(rows[j]) - at <= 10 * 60000; j++) {
+          if (rows[j].temp !== null) peak = peak === null ? rows[j].temp : Math.max(peak, rows[j].temp);
+        }
         if (peak !== null) d.coast.push(peak - row.set);
       }
       d.minutes += minutes;
@@ -242,7 +431,10 @@
       d.vent = Math.max(d.vent, row.vent);
       if (row.alarm) d.alarms[row.alarm] = (d.alarms[row.alarm] || 0) + minutes;
       if (row.stage && row.set !== null) d.sets[row.stage][row.set] = (d.sets[row.stage][row.set] || 0) + minutes;
-      if (row.clock !== null) { const now = Math.floor(row.time / 60000) % 1440; d.drift.push(((row.clock - now + 2160) % 1440) - 720); }
+      if (row.clock !== null) {
+        const now = minuteAt(row);
+        d.drift.push(((row.clock - now + 2160) % 1440) - 720);
+      }
     });
     const mean = ([sum, of]) => of ? round(sum / of) : null, hours = m => round(m / 60);
     const most = held => { const top = Object.entries(held).sort((a, b) => b[1] - a[1])[0]; return top ? Number(top[0]) : null; };
@@ -424,7 +616,11 @@
       if (finite(m.night) && m.night < recipe.drop[0]) flags.push({ code: 'too-cold', night: m.night, low: m.low ?? null, limit: recipe.drop[0] });
       if (finite(m.high) && m.high > recipe.drop[1]) flags.push({ code: 'too-hot', high: m.high, limit: recipe.drop[1] });
       else if (finite(m.high) && m.high > recipe.ceiling) flags.push({ code: 'vent-late', high: m.high, limit: recipe.ceiling });
-      if (finite(m.wetHours) && m.days && m.wetHours / m.days >= (input.wetLimit ?? 2)) flags.push({ code: 'humid', hours: m.wetHours, days: m.days, limit: recipe.humid });
+      const rawWetLimit = num(input.wetLimit);
+      const wetLimit = rawWetLimit !== null && rawWetLimit > 0 ? rawWetLimit : 2;
+      if (finite(m.wetHours) && m.days && m.wetHours / m.days >= wetLimit) {
+        flags.push({ code: 'humid', hours: m.wetHours, days: m.days, limit: recipe.humid });
+      }
       if (finite(m.drift) && Math.abs(m.drift) > 10) flags.push({ code: 'clock', minutes: m.drift });
       if (finite(m.fightHours) && m.days && m.fightHours / m.days >= 1) {
         const coast = finite(m.overshoot) ? Math.ceil(m.overshoot) : null;

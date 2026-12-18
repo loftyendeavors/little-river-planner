@@ -497,5 +497,111 @@ check('unpack extracts WH52 and WH51 battery read-only while candidates preserve
   assert.equal(checked.wrong.length, 0, JSON.stringify(checked.wrong));
 });
 
+check('blank limits fall back to defaults instead of being read as 0', () => {
+  const placement = makePlacement();
+  const normalReadings = [
+    soilObs(45, 32),
+    soilObs(30, 33),
+    soilObs(5, 34),
+    soilObs(45, 1.2, { kind: 'ec', unit: 'mS/cm' }),
+    soilObs(5, 1.3, { kind: 'ec', unit: 'mS/cm' }),
+    soilObs(45, 64, { kind: 'temperature', unit: '°F' }),
+    soilObs(5, 66, { kind: 'temperature', unit: '°F' })
+  ];
+  for (const blank of ['', '   ', null]) {
+    const healthy = EQ.probeHealth({
+      source: { gateway: 'Main barn', channel: 'soil_moisture_ec_ch1' },
+      readings: normalReadings,
+      placements: [placement],
+      waterings: [],
+      plan: testPlan,
+      now: NOW,
+      cadenceSeconds: blank,
+      jitterSeconds: blank,
+      staleAfterSeconds: blank,
+      moistureJump: blank,
+      ecJump: blank,
+      tempJump: blank,
+      maxJumpWindowSeconds: blank,
+      minFlatlineSamples: blank,
+      minFlatlineHours: blank,
+      contextFlatlineSamples: blank,
+      contextFlatlineHours: blank
+    });
+    assert.equal(healthy.status, 'healthy');
+    assert.equal(healthy.anomaly.status, 'none');
+    assert.equal(healthy.freshness.cadenceSeconds, EQ.HEALTH_DEFAULTS.cadenceSeconds);
+    assert.equal(healthy.freshness.jitterSeconds, EQ.HEALTH_DEFAULTS.jitterSeconds);
+    assert.equal(healthy.freshness.staleAfterSeconds, EQ.HEALTH_DEFAULTS.cadenceSeconds + EQ.HEALTH_DEFAULTS.jitterSeconds);
+  }
+
+  // Blank maxJumpWindowSeconds still catches a real unexplained jump instead of turning window to 0
+  const jumpReadings = [soilObs(45, 28), soilObs(30, 29), soilObs(15, 29), soilObs(5, 52)];
+  const realJump = EQ.probeHealth({
+    source: { gateway: 'Main barn', channel: 'soil_moisture_ec_ch1' },
+    readings: jumpReadings,
+    placements: [placement],
+    waterings: [],
+    plan: testPlan,
+    now: NOW,
+    maxJumpWindowSeconds: ''
+  });
+  assert.equal(realJump.status, 'suspect');
+  assert.equal(realJump.anomaly.kind, 'unexplained-jump');
+
+  // Blank flatline limits do not flag stretches that only meet one of the two thresholds
+  const longSparseFlat = EQ.probeHealth({
+    source: { gateway: 'Main barn', channel: 'soil_moisture_ec_ch1' },
+    readings: [soilObs(845, 34), soilObs(425, 34), soilObs(5, 34)],
+    placements: [placement],
+    waterings: [],
+    plan: testPlan,
+    now: NOW,
+    minFlatlineSamples: ''
+  });
+  assert.equal(longSparseFlat.status, 'healthy');
+  assert.equal(longSparseFlat.anomaly.status, 'none');
+
+  const shortDenseFlat = EQ.probeHealth({
+    source: { gateway: 'Main barn', channel: 'soil_moisture_ec_ch1' },
+    readings: Array.from({ length: 9 }, (_, i) => soilObs(125 - i * 15, 34)),
+    placements: [placement],
+    waterings: [],
+    plan: testPlan,
+    now: NOW,
+    minFlatlineHours: null
+  });
+  assert.equal(shortDenseFlat.status, 'healthy');
+  assert.equal(shortDenseFlat.anomaly.status, 'none');
+
+  const shortFlat = EQ.probeHealth({
+    source: { gateway: 'Main barn', channel: 'soil_moisture_ec_ch1' },
+    readings: [soilObs(45, 34), soilObs(25, 34), soilObs(5, 34)],
+    placements: [placement],
+    waterings: [],
+    plan: testPlan,
+    now: NOW,
+    minFlatlineSamples: '',
+    minFlatlineHours: null,
+    contextFlatlineSamples: '  ',
+    contextFlatlineHours: ''
+  });
+  assert.equal(shortFlat.status, 'healthy');
+  assert.equal(shortFlat.anomaly.status, 'none');
+
+  // Explicit numeric jitterSeconds: 0 still sets jitter to 0
+  const zeroJitter = EQ.probeHealth({
+    source: { gateway: 'Main barn', channel: 'soil_moisture_ec_ch1' },
+    readings: normalReadings,
+    placements: [placement],
+    waterings: [],
+    plan: testPlan,
+    now: NOW,
+    jitterSeconds: 0
+  });
+  assert.equal(zeroJitter.freshness.jitterSeconds, 0);
+  assert.equal(zeroJitter.freshness.staleAfterSeconds, EQ.HEALTH_DEFAULTS.cadenceSeconds);
+});
+
 finished = true;
 if (failed.length) process.exitCode = 1;
