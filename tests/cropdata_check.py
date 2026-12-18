@@ -643,8 +643,23 @@ def main():
           }
         }""")
         check('Crop data open and price edit reuse cached forecast without uncached F.build calls (#647)', bool(cd_perf) and cd_perf['ok'] and cd_perf['openBuilds'] == 0 and cd_perf['openKept'] and cd_perf['editBuilds'] == 0 and cd_perf['editKept'], cd_perf)
-        check('no script stopped', not errors, errors[:3])
+        # #736: kind chips toggle without a duplicate All chip; pressing the active kind again shows every kind
         page.click('[data-view-btn="assume"]') if page.is_visible('[data-view-btn="assume"]') else page.evaluate("() => LRFApp.setView('assume')")
+        settle()
+        chips0 = page.evaluate("""() => [...document.querySelectorAll('#cdList [data-hook="cd-kind"]')].map(b => [b.dataset.kind, b.getAttribute('aria-pressed')])""")
+        all_rows = page.locator('#cdList .cd-r').count()
+        page.click('#cdList [data-hook="cd-kind"][data-kind="produce"]')
+        settle()
+        veg_pressed = page.get_attribute('#cdList [data-hook="cd-kind"][data-kind="produce"]', 'aria-pressed')
+        veg_rows = page.locator('#cdList .cd-r').count()
+        page.click('#cdList [data-hook="cd-kind"][data-kind="produce"]')
+        settle()
+        veg_off = page.get_attribute('#cdList [data-hook="cd-kind"][data-kind="produce"]', 'aria-pressed')
+        back_rows = page.locator('#cdList .cd-r').count()
+        check('kind chips toggle without a second All chip, and pressing the active kind again shows every kind (#736)',
+              len(chips0) == 3 and all(k != 'all' and p == 'false' for k, p in chips0) and veg_pressed == 'true' and 0 < veg_rows < all_rows and veg_off == 'false' and back_rows == all_rows,
+              [chips0, all_rows, veg_pressed, veg_rows, veg_off, back_rows])
+        check('no script stopped', not errors, errors[:3])
         open_crop('Tomato')
         page.screenshot(path=str(shots / f'cropdata-{WIDTH}.png'))
         browser.close()

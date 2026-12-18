@@ -92,8 +92,12 @@ def run(pw):
     check("1. the Timeline's lengths, months and counts are in the text typeface, with tabular figures", tf == [], tf)
     view("assume")
     js("LRFCropView.open(LRFCropView.crops().list[0].id); return 1;"); page.wait_for_timeout(500)
-    af = js(EVERY, ['#cdList .c-price', '#cdSheet input.cd-f:not(.cd-tn)'])
-    check("1. Crop data is in the text typeface, with tabular figures in every column of figures", af == [], af)
+    af = js(EVERY, ['#cdList .c-price', '#cdList .c-price .cd-f'])
+    sf = js("""const els = [...document.querySelectorAll('#cdSheet input.cd-f:not(.cd-tn)')].filter(vis);
+      if (!els.length) return ['none found'];
+      const bad = els.filter(e => { const cs = getComputedStyle(e); return !cs.fontFamily.startsWith('"Instrument Sans"') || !cs.fontVariantNumeric.includes('proportional-nums') || cs.fontVariantNumeric.includes('tabular-nums'); });
+      return bad.length ? [bad.length + ' of ' + els.length, getComputedStyle(bad[0]).fontFamily.slice(0, 24), getComputedStyle(bad[0]).fontVariantNumeric] : [];""")
+    check("1. Crop data is in the text typeface, with tabular figures in every column of figures", af == [] and sf == [], [af, sf])
     arows = js("return [...document.querySelectorAll('#cdList .cd-r')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
     check("1. and its list keeps one height to a crop", len(arows) > 8 and len(set(arows)) == 1, sorted(set(arows)))
 
