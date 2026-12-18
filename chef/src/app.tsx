@@ -639,15 +639,24 @@ function UsualEditor({c,u,change}){
  const v=u.amount??est??1
  const changed=!c.mix&&u.amount!=null&&u.amount!==est
  const sel=monthsFor(c)
- const above=changed?weeks.filter(i=>c.w[i]>0&&inMonths(u,i)&&c.w[i]<v).length:0
+ const aboveList=changed?weeks.filter(i=>c.w[i]>0&&inMonths(u,i)&&c.w[i]<v):[]
+ const above=aboveList.length
+ const aboveMonths=[...new Set(aboveList.map(month))].join(', ')
  const vs=varieties[c.id]||[],favs=u.favs||[]
  const set=patch=>change({...u,...patch})
  const bump=d=>{const n=Math.max(step,Math.round((v+d*step)*10)/10);set({amount:!c.mix&&n===est?null:n})}
+ // A field to type the exact amount, between two big keys (owner's word Dec 18, 3:12 pm). It takes the figure when the chef leaves it or presses Enter.
+ const [draft,write]=state(String(v))
+ useEffect(()=>write(String(v)),[v])
+ const weighted=c.u==='lb'
+ const typed=Number(draft.trim().replace(',','.'))
+ const fits=Number.isFinite(typed)&&typed>0&&typed<=9999&&(weighted?/^\d*([.,]\d)?$/:/^\d+$/).test(draft.trim())
+ const take=()=>{if(!fits){write(String(v));return}const n=Math.round(typed*10)/10;set({amount:!c.mix&&n===est?null:n})}
  return <div className="usual">
  <div className="usualRow"><div className="usualLabel"><b>{c.mix?'Trays a week':'Your usual week'}</b>
  <small>{c.mix?'Grown to order · '+trayPrice:changed?<>Farm’s estimate {amount(c,est)} · <b className={above?'above':''}>yours {amount(c,v)}</b></>:'The farm’s estimate for you. Change it only if you need to.'}</small></div>
- <div className="usualStep"><button type="button" aria-label={'Less '+c.n} disabled={v<=step} onClick={()=>bump(-1)}>{icon(Minus)}</button><output aria-live="polite"><strong>{v}</strong><span>{unit(c,v)}</span></output><button type="button" aria-label={'More '+c.n} onClick={()=>bump(1)}>{icon(Plus)}</button></div></div>
- {changed&&<p className="usualNote">{above>0&&<span className="warn">Above plan in {above} {above===1?'week':'weeks'}. {G} will say what’s possible.</span>}<button type="button" onClick={()=>set({amount:null})}>Use the farm’s estimate</button></p>}
+ <div className="usualStep"><button type="button" className="key" aria-label={'Less '+c.n} disabled={v<=step} onClick={()=>bump(-1)}>{icon(Minus,{size:22,strokeWidth:2.2})}</button><label className="amountField"><input aria-label={c.n+', '+(c.mix?'trays a week':'your usual week')} inputMode={weighted?'decimal':'numeric'} maxLength={6} value={draft} className={fits?'':'bad'} onFocus={e=>e.target.select()} onChange={e=>write(e.target.value)} onBlur={take} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();(e.target as HTMLInputElement).blur()}}}/><span>{unit(c,fits?typed:v)}</span></label><button type="button" className="key" aria-label={'More '+c.n} onClick={()=>bump(1)}>{icon(Plus,{size:22,strokeWidth:2.2})}</button></div></div>
+ {changed&&<p className="usualNote">{above>0&&<span className="warn">More than the farm expects in {above} {above===1?'week':'weeks'} ({aboveMonths}). {G} will say what’s possible.</span>}<button type="button" onClick={()=>set({amount:null})}>Use the farm’s estimate</button></p>}
  {vs.length>1&&<div className="favs"><b>Favourite varieties <small>Tap for ♥</small></b>
  <div className="favRow">{vs.map(([id,n])=>{const on=favs.includes(n);return <button type="button" key={id} aria-pressed={on} aria-label={(on?'Unmark ':'Favourite ')+n} onClick={()=>set({favs:on?favs.filter(x=>x!==n):[...favs,n],only:on&&favs.length===1?false:u.only})}><span className="favPic"><Photo id={id}/>{on&&<i>{icon(Heart,{size:14,fill:'currentColor'})}</i>}</span><span>{n}</span></button>})}</div>
  {favs.length>0&&<label className="only"><input type="checkbox" checked={!!u.only} onChange={e=>set({only:e.target.checked})}/><span><b>Only these</b> We’ll pick these when we can</span></label>}</div>}

@@ -74,3 +74,13 @@
 @media (max-height:700px){.walkImage.small{height:44px}.usual{gap:8px;padding-bottom:6px}.walkCard.opened .walkFacts{padding:6px 0 0}.walkCard.opened .walkFacts h2{font-size:20px}.interestedChip{margin-top:4px;min-height:30px}.favPic img,.favPic .missing{width:50px;height:50px}.favRow button{width:58px}.walkCard.opened .walkDecisions{padding-top:6px}}
 .walkCard.opened{overflow:visible}
 .cropName small.usualLine{display:block;margin-top:2px}
+/* Tactile keys and a typed amount (owner's word Dec 18, 3:12 pm), the planner's Climate keys: a white key with a lip that presses down. */
+.usualStep{gap:6px;background:none;padding:2px 0 4px}
+.usualStep .key{width:52px;height:52px;border-radius:12px;background:#fff;color:var(--ink);box-shadow:0 0 0 1px rgb(19 36 28/.12),0 3px 0 #c3ccc2,0 5px 8px rgb(19 36 28/.14);transition:transform .12s,box-shadow .12s}
+.usualStep .key:active:not(:disabled){transform:translateY(2px);box-shadow:0 0 0 1px rgb(19 36 28/.12),0 1px 0 #c3ccc2,0 2px 3px rgb(19 36 28/.12);opacity:1}
+.usualStep .key:disabled{opacity:.35}
+.amountField{display:grid;justify-items:center;width:64px;padding:4px 0;border-radius:12px;background:#eff1ee;box-shadow:inset 0 1px 3px rgb(19 36 28/.18),inset 0 0 0 1px rgb(19 36 28/.05);cursor:text}
+.amountField input{width:100%;min-height:0;height:26px;text-align:center;font-size:18px;font-weight:600;color:var(--ink);background:none}
+.amountField input.bad{color:var(--amber)}
+.amountField span{font-size:11px;color:var(--mute);line-height:1.1}
+@media (max-width:360px){.usualStep .key{width:46px;height:46px}.amountField{width:56px}.usualStep{gap:4px}}
