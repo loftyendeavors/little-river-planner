@@ -404,18 +404,86 @@
       if (f.needsPermission) { await reconnectFolder(); return null; }
       if (f.conflict) { toast('The folder holds a different plan. Choose which to keep under Backup.'); return null; }
       const cloud = !!(sync && sync.info().configured);
+      const backup = { label: 'Backup', run: () => exportBackup() };
       if (!f.connected && cloud) {
         // no folder, but a cloud: the manual save sends the plan there now
-        try { await shared.store.saveNow(state.plan); } catch (_) { /* the indicator shows the browser's own trouble */ }
+        let localFailed = false;
+        try {
+          await shared.store.saveNow(state.plan);
+        } catch (_) {
+          localFailed = true;
+        }
+        if (elsewhere()) {
+          refuse(elsewhere());
+          return null;
+        }
         const c = await sync.run('save');
-        toast(c.status === 'in-step' ? `Saved to the cloud at ${clock(c.savedAt)}` : c.status === 'waiting' ? 'The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.' : 'Not sent to the cloud: see Backup, Cloud sync.');
-        return { cloud: c.status === 'in-step' };
+        if (elsewhere()) {
+          refuse(elsewhere());
+          return null;
+        }
+        const localSaved = !localFailed && !shared.store.failing && shared.store.backend !== 'memory';
+        const localFull = shared.store.failing === shared.store.full;
+        if (c.status === 'in-step') {
+          if (localSaved) {
+            toast(`Saved to the cloud at ${clock(c.savedAt)}`);
+          } else if (localFull) {
+            toast(`Saved to the cloud at ${clock(c.savedAt)}, but this browser has no room left so it is not saved here.`, backup);
+          } else {
+            toast(`Saved to the cloud at ${clock(c.savedAt)}, but it could not be saved in this browser.`, backup);
+          }
+        } else if (c.status === 'waiting') {
+          if (localSaved) {
+            toast('The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.');
+          } else if (localFull) {
+            toast('Not saved: the cloud could not be reached, and this browser has no room left. Download a backup now (Backup).', backup);
+          } else {
+            toast('Not saved: the cloud could not be reached, and the plan could not be saved in this browser. Download a backup now (Backup).', backup);
+          }
+        } else if (localSaved) {
+          toast('Not sent to the cloud: see Backup, Cloud sync.');
+        } else if (localFull) {
+          toast('Not sent to the cloud (see Backup, Cloud sync), and this browser has no room left so the plan is not saved here. Download a backup now (Backup).', backup);
+        } else {
+          toast('Not sent to the cloud (see Backup, Cloud sync), and the plan could not be saved in this browser. Download a backup now (Backup).', backup);
+        }
+        return { cloud: c.status === 'in-step', local: localSaved };
       }
       if (!f.connected) { await exportBackup(); return { downloaded: true }; }
-      try { await shared.store.saveNow(state.plan); } catch (_) { /* the folder is still written; the indicator shows the browser's own trouble */ }
+      let localFailed = false;
+      try {
+        await shared.store.saveNow(state.plan);
+      } catch (_) {
+        localFailed = true;
+      }
+      if (elsewhere()) {
+        refuse(elsewhere());
+        return null;
+      }
       const done = await saveToFolder();
+      if (elsewhere()) {
+        refuse(elsewhere());
+        return null;
+      }
       if (cloud) sync.run('save');
-      if (done.saved) toast(`Saved to the folder “${f.name}” at ${clock(done.savedAt)}`);
+      const localSaved = !localFailed && !shared.store.failing && shared.store.backend !== 'memory';
+      const localFull = shared.store.failing === shared.store.full;
+      if (done.saved) {
+        if (localSaved) {
+          toast(`Saved to the folder “${f.name}” at ${clock(done.savedAt)}`);
+        } else if (localFull) {
+          toast(`Saved to the folder “${f.name}” at ${clock(done.savedAt)}, but this browser has no room left so it is not saved here.`, backup);
+        } else {
+          toast(`Saved to the folder “${f.name}” at ${clock(done.savedAt)}, but it could not be saved in this browser.`, backup);
+        }
+      } else if (!localSaved) {
+        const whyFolder = done.error ? `the plan folder could not be written (${done.error})` : done.conflict ? 'the folder holds a different plan' : 'the plan was not written to the folder';
+        if (localFull) {
+          toast(`Not saved: ${whyFolder}, and this browser has no room left. Download a backup now (Backup).`, backup);
+        } else {
+          toast(`Not saved: ${whyFolder}, and the plan could not be saved in this browser. Download a backup now (Backup).`, backup);
+        }
+      }
       return done;
     }
     /** Choose the folder the plan is kept in. Called from a click: the browser shows its own folder window. */

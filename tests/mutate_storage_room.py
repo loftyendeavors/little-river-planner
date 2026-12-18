@@ -65,6 +65,22 @@ faults = [
      "      if (st.backend === 'memory') return { backend: 'memory', state: 'unsaved' };",
      "      if (false) return { backend: 'memory', state: 'unsaved' };",
      "in memory mode, farm and variety photos show for the session with an unsaved warning and unsaved header"),
+    ("page", "saveNow while full and offline claims the plan is saved in this browser", "appsave.js",
+     "          if (localSaved) {\n            toast('The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.');",
+     "          if (true) {\n            toast('The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.');",
+     "saveNow while full and offline warns plainly with Backup and never says saved in this browser"),
+    ("page", "saveNow while full with cloud reachable hides the local browser-full failure", "appsave.js",
+     "          if (localSaved) {\n            toast(`Saved to the cloud at ${clock(c.savedAt)}`);",
+     "          if (true) {\n            toast(`Saved to the cloud at ${clock(c.savedAt)}`);",
+     "saveNow while full with cloud reachable names that the browser has no room left and offers Backup"),
+    ("page", "saveNow to a folder while full hides the local browser-full failure", "appsave.js",
+     "        if (localSaved) {\n          toast(`Saved to the folder “${f.name}” at ${clock(done.savedAt)}`);",
+     "        if (true) {\n          toast(`Saved to the folder “${f.name}” at ${clock(done.savedAt)}`);",
+     "saveNow to a connected folder while the browser is full says the browser has no room left and offers Backup"),
+    ("page", "saveNow when both folder and browser storage fail omits Not saved with Backup", "appsave.js",
+     "      } else if (!localSaved) {\n        const whyFolder =",
+     "      } else if (false) {\n        const whyFolder =",
+     "saveNow when both folder write and browser storage fail warns Not saved with Backup"),
 ]
 mode = sys.argv[4]
 if mode == "list":

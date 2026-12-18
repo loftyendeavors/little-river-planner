@@ -6,12 +6,17 @@ import functools
 import http.server
 import json
 import os
+import socket
+import subprocess
 import sys
 import threading
+import time
 
 from playwright.sync_api import sync_playwright
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_DIR = os.path.dirname(TESTS_DIR)
+sys.path.insert(0, TESTS_DIR)
 import plan_store
 
 
@@ -386,6 +391,186 @@ with sync_playwright() as pw:
               and "nowhere to keep" in (mem_res.get("thumbToast") or ""),
               mem_res)
         mem_ctx.close()
+
+        # #645: Save now while the browser is full never claims the plan is saved in this browser
+        sync_sock = socket.socket()
+        sync_sock.bind(("127.0.0.1", 0))
+        sync_port = sync_sock.getsockname()[1]
+        sync_sock.close()
+        sync_url = f"http://127.0.0.1:{sync_port}"
+        sync_key = "two words twice two words twice"
+        sync_proc = subprocess.Popen(
+            ["node", os.path.join(REPO_DIR, "tools", "sync_dev_server.mjs"), str(sync_port), sync_key],
+            env={**os.environ, "LRF_SYNC_DEV": "1"},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            for _ in range(50):
+                try:
+                    probe = socket.create_connection(("127.0.0.1", sync_port), timeout=0.2)
+                    probe.close()
+                    break
+                except OSError:
+                    time.sleep(0.1)
+
+            sn_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
+            sn_page = sn_ctx.new_page()
+            sn_page.set_default_timeout(20000)
+            sn_page.goto(url)
+            sn_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+            sn_page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'")
+            sn_page.evaluate("([u, k]) => LRFApp.sync().connect(u, k, 'Laptop')", [sync_url, sync_key])
+            sn_page.wait_for_function("LRFApp.syncInfo().status === 'in-step'", timeout=20000)
+
+            count_before_sn = plan_store.read_count(sn_page)
+            sn_page.evaluate(REFUSE)
+            online_full = sn_page.evaluate("""async () => {
+              const p = LRFApp.state.plan.plantings.find(x => x && !x.liveTray);
+              if (!p) return { none: true };
+              LRFApp.updatePlanting(p.id, { note: 'save-now-online-full' });
+              const ret = await LRFApp.saveNow();
+              const host = document.getElementById('toast');
+              const el = document.getElementById('saveState');
+              return {
+                ret,
+                syncStatus: LRFApp.syncInfo().status,
+                saveState: { state: el.dataset.state, text: el.textContent },
+                toast: { text: host.textContent || '', buttons: [...host.querySelectorAll('button')].map(b => b.textContent) },
+              };
+            }""")
+            check("saveNow while full with cloud reachable names that the browser has no room left and offers Backup",
+                  not online_full.get("none")
+                  and online_full.get("ret", {}).get("cloud") is True
+                  and online_full.get("ret", {}).get("local") is False
+                  and online_full.get("saveState", {}).get("state") == "error"
+                  and "Browser full" in (online_full.get("saveState", {}).get("text") or "")
+                  and "Saved to the cloud" in (online_full.get("toast", {}).get("text") or "")
+                  and "no room left" in (online_full.get("toast", {}).get("text") or "")
+                  and "not saved here" in (online_full.get("toast", {}).get("text") or "")
+                  and "Backup" in (online_full.get("toast", {}).get("buttons") or []),
+                  online_full)
+
+            # Take sync service offline while browser storage is still full
+            sync_proc.terminate()
+            sync_proc.wait(timeout=5)
+            sync_proc = None
+
+            offline_full = sn_page.evaluate("""async () => {
+              const p = LRFApp.state.plan.plantings.find(x => x && !x.liveTray);
+              if (!p) return { none: true };
+              const note = 'save-now-offline-full-note';
+              LRFApp.updatePlanting(p.id, { note });
+              const ret = await LRFApp.saveNow();
+              const host = document.getElementById('toast');
+              const el = document.getElementById('saveState');
+              return {
+                ret,
+                syncStatus: LRFApp.syncInfo().status,
+                saveState: { state: el.dataset.state, text: el.textContent },
+                toast: { text: host.textContent || '', buttons: [...host.querySelectorAll('button')].map(b => b.textContent) },
+              };
+            }""")
+            stored_offline_full = plan_store.read_text(sn_page) or ""
+            count_after_sn = plan_store.read_count(sn_page)
+            check("saveNow while full and offline warns plainly with Backup and never says saved in this browser",
+                  not offline_full.get("none")
+                  and offline_full.get("ret", {}).get("cloud") is False
+                  and offline_full.get("ret", {}).get("local") is False
+                  and offline_full.get("syncStatus") == "waiting"
+                  and "save-now-offline-full-note" not in stored_offline_full
+                  and count_after_sn == count_before_sn
+                  and offline_full.get("saveState", {}).get("state") == "error"
+                  and "Browser full" in (offline_full.get("saveState", {}).get("text") or "")
+                  and "saved in this browser" not in (offline_full.get("toast", {}).get("text") or "").lower()
+                  and "Not saved" in (offline_full.get("toast", {}).get("text") or "")
+                  and "no room left" in (offline_full.get("toast", {}).get("text") or "")
+                  and "cloud could not be reached" in (offline_full.get("toast", {}).get("text") or "").lower()
+                  and "Backup" in (offline_full.get("toast", {}).get("buttons") or []),
+                  {"offline": offline_full, "countBefore": count_before_sn, "countAfter": count_after_sn})
+
+            # Once storage room is freed while still offline, Save now truthfully reports saved in this browser
+            sn_page.evaluate(plan_store.allow_js())
+            offline_ok = sn_page.evaluate("""async () => {
+              const ret = await LRFApp.saveNow();
+              const host = document.getElementById('toast');
+              return {
+                ret,
+                toast: host.textContent || '',
+              };
+            }""")
+            stored_offline_ok = plan_store.read_text(sn_page) or ""
+            check("once room is freed while offline, saveNow saves locally and says saved in this browser",
+                  offline_ok.get("ret", {}).get("local") is True
+                  and "save-now-offline-full-note" in stored_offline_ok
+                  and "The plan is saved in this browser" in (offline_ok.get("toast") or ""),
+                  offline_ok)
+            sn_ctx.close()
+        finally:
+            if sync_proc is not None:
+                sync_proc.terminate()
+                sync_proc.wait(timeout=5)
+
+        # #645 folder branch: Save now with a connected folder while browser storage is full
+        folder_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
+        folder_page = folder_ctx.new_page()
+        folder_page.set_default_timeout(20000)
+        folder_page.goto(url)
+        folder_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        folder_page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'")
+        folder_page.evaluate("""async () => {
+          const root = await navigator.storage.getDirectory();
+          const dir = await root.getDirectoryHandle('SaveNowFullFolder', { create: true });
+          await LRFFolder.use(dir, { keep: false });
+          await LRFApp.saveToFolder();
+        }""")
+        folder_page.evaluate(REFUSE)
+        folder_saved = folder_page.evaluate("""async () => {
+          const p = LRFApp.state.plan.plantings.find(x => x && !x.liveTray);
+          if (!p) return { none: true };
+          LRFApp.updatePlanting(p.id, { note: 'folder-full-check' });
+          const done = await LRFApp.saveNow();
+          const host = document.getElementById('toast');
+          const el = document.getElementById('saveState');
+          return {
+            done,
+            saveState: { state: el.dataset.state, text: el.textContent },
+            toast: { text: host.textContent || '', buttons: [...host.querySelectorAll('button')].map(b => b.textContent) },
+          };
+        }""")
+        check("saveNow to a connected folder while the browser is full says the browser has no room left and offers Backup",
+              not folder_saved.get("none")
+              and bool(folder_saved.get("done", {}).get("saved"))
+              and folder_saved.get("saveState", {}).get("state") == "error"
+              and "Browser full" in (folder_saved.get("saveState", {}).get("text") or "")
+              and "Saved to the folder" in (folder_saved.get("toast", {}).get("text") or "")
+              and "no room left" in (folder_saved.get("toast", {}).get("text") or "")
+              and "not saved here" in (folder_saved.get("toast", {}).get("text") or "")
+              and "Backup" in (folder_saved.get("toast", {}).get("buttons") or []),
+              folder_saved)
+
+        folder_both_fail = folder_page.evaluate("""async () => {
+          const realSave = LRFFolder.save;
+          LRFFolder.save = async () => ({ error: 'Disk full' });
+          try {
+            const done = await LRFApp.saveNow();
+            const host = document.getElementById('toast');
+            return {
+              done,
+              toast: { text: host.textContent || '', buttons: [...host.querySelectorAll('button')].map(b => b.textContent) },
+            };
+          } finally {
+            LRFFolder.save = realSave;
+          }
+        }""")
+        check("saveNow when both folder write and browser storage fail warns Not saved with Backup",
+              not folder_both_fail.get("done", {}).get("saved")
+              and "Not saved" in (folder_both_fail.get("toast", {}).get("text") or "")
+              and "Disk full" in (folder_both_fail.get("toast", {}).get("text") or "")
+              and "no room left" in (folder_both_fail.get("toast", {}).get("text") or "")
+              and "Backup" in (folder_both_fail.get("toast", {}).get("buttons") or []),
+              folder_both_fail)
+        folder_ctx.close()
 
     except Exception as error:
         failed.append(f"stopped: {error}")
