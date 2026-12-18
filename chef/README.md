@@ -2,7 +2,7 @@
 
 Each restaurant's private link opens this page: a guided first visit (one photo card a crop: Interested, Not interested, Decide later), then that restaurant's season (Season, Month, Week, Day), requests for more, less or none on named weeks, and one approval of the net changes. Design: ChatGPT ("Astra") from the round 5 brief, refined with Perplexity Computer; `handoff/` holds its notes. Product rules: `docs/PRODUCT.md`, "Restaurants and chefs".
 
-It is a page of its own, not part of the planner: React, bundled by esbuild into `dist/`. The planner's side (Accounts, the Successions inbox) is planner code.
+It is an app of its own, not part of the planner: React, bundled by esbuild into `dist/`, served by its own Cloudflare Worker, **`lrf-chef-link`** (`worker.js`, `wrangler.jsonc`), which holds no farm data but the sample. Cloudflare builds it from this repository (Workers Builds; production branch `chef-link/stage-1` while it is iterated, watch paths `chef/*` and `js/chefsnap.js`). Addresses: `/sample` (the fixture), `/r/<token>` (a restaurant's link, from stage 2). The planner's side (Accounts, the Successions demand review) is planner code.
 
 ## Stage 1 (this branch, fixture data only)
 
