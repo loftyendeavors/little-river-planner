@@ -539,6 +539,46 @@ t('the air targets Houses read back this week are what a change is measured from
   const old = week(read('2027-05-04', 62));
   assert.deepStrictEqual([old.current[HA], old.notKnown[HA].includes('held-now')], [{}, true]);
 });
+t('dayHeat read back from Houses within the week flows through current into digest changes', () => {
+  const day = '2027-05-17';
+  const readAll = (book, d, vals, time = '13:00') => Object.entries(vals).reduce((b, [k, value]) => A.readBack(b, HA, d, k, { value, at: at(d, time) }), book);
+  const full = week(readAll({}, day, { night: 64, dayHeat: 62, day: 75 }), day, { forecast: { sun: 0.1 } });
+  assert.deepStrictEqual(full.current[HA], { night: 64, dayHeat: 62, day: 75 });
+  assert.strictEqual(full.notKnown[HA].includes('held-now'), false);
+  const climate = F.digest(full.weeks[HA], full.current[HA]).changes
+    .filter(c => c.module === 'climate')
+    .map(c => [c.what, c.from, c.to]);
+  assert.deepStrictEqual(climate, [
+    ['night', 64, 62.7],
+    ['day', 75, 70.5],
+    ['dayHeat', 62, 66.4]
+  ]);
+  // Latest dayHeat within SAME_WEEK wins across a week boundary; stale (7 days old) or future dayHeat is ignored
+  const acrossWeeks = readAll(readAll({}, '2027-05-16', { dayHeat: 60 }, '15:00'), day, { night: 64, dayHeat: 62, day: 75 }, '13:00');
+  assert.strictEqual(week(acrossWeeks, day).current[HA].dayHeat, 62);
+  const sundayOnly = readAll(readAll({}, '2027-05-16', { dayHeat: 61 }, '15:00'), day, { night: 64, day: 75 }, '13:00');
+  assert.deepStrictEqual(week(sundayOnly, day).current[HA], { night: 64, dayHeat: 61, day: 75 });
+  const stale = readAll(readAll({}, '2027-05-10', { dayHeat: 60 }), day, { night: 64, day: 75 });
+  assert.deepStrictEqual(week(stale, day).current[HA], { night: 64, day: 75 });
+  const future = readAll(readAll({}, day, { night: 64, day: 75 }), '2027-05-18', { dayHeat: 60 });
+  assert.deepStrictEqual(week(future, day).current[HA], { night: 64, day: 75 });
+  // Out-of-order timestamp in an earlier week record does not get overwritten by an older timestamp in a later week
+  const backdated = A.readBack(A.readBack({}, HA, '2027-05-16', 'dayHeat', { value: 65, at: at(day, '15:00') }), HA, day, 'dayHeat', { value: 61, at: at(day, '13:00') });
+  assert.strictEqual(week(backdated, day).current[HA].dayHeat, 65);
+  // Existing plans with only night/day keep held-now clean; dayHeat alone still flags held-now; matching target proposes no change
+  const nightDayOnly = week(readAll({}, day, { night: 64, day: 75 }), day, { forecast: { sun: 0.1 } });
+  assert.strictEqual(nightDayOnly.notKnown[HA].includes('held-now'), false);
+  assert.deepStrictEqual(F.digest(nightDayOnly.weeks[HA], nightDayOnly.current[HA]).changes.filter(c => c.what === 'dayHeat'), []);
+  const heatOnly = week(readAll({}, day, { dayHeat: 62 }), day, { forecast: { sun: 0.1 } });
+  assert.deepStrictEqual([heatOnly.current[HA], heatOnly.notKnown[HA].includes('held-now')], [{ dayHeat: 62 }, true]);
+  const onTarget = week(readAll({}, day, { night: 62.7, dayHeat: 66.4, day: 70.5 }), day, { forecast: { sun: 0.1 } });
+  assert.deepStrictEqual(F.digest(onTarget.weeks[HA], onTarget.current[HA]).changes.filter(c => c.module === 'climate'), []);
+  // A house whose crops have no dayHeat target (House B peppers/cucumbers) never proposes a dayHeat change even if one was read back
+  const hbRead = A.readBack(A.readBack(A.readBack({}, HB, day, 'night', { value: 64, at: at(day) }), HB, day, 'dayHeat', { value: 62, at: at(day) }), HB, day, 'day', { value: 75, at: at(day) });
+  const hbWeek = week(hbRead, day, { forecast: { sun: 0.1 } });
+  assert.strictEqual(hbWeek.current[HB].dayHeat, 62);
+  assert.deepStrictEqual(F.digest(hbWeek.weeks[HB], hbWeek.current[HB]).changes.filter(c => c.what === 'dayHeat'), []);
+});
 t('what it gives is what the map, Tasks and Loose ends read; nothing in the plan is changed by asking', () => {
   const book = K.problem(walked({}, MON, 8), HA, MON, { code: 'leafMold', plantingId: tomatoes[2].plantingId, at: at(MON) });
   const eng = engOf(book);

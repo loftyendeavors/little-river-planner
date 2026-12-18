@@ -284,14 +284,21 @@
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
   }
-  /** The air targets Houses holds now, as last read back within the week: `night` and `day` must be air targets, set points go under names of their own (#480). */
+  /** The air targets Houses holds now, as last read back within the week: `night`, `dayHeat` and `day` must be air targets, set points go under names of their own (#480, #665). */
   function heldNow(season, date, farmDay) {
     const out = {};
+    const atMs = {};
     for (const rec of season) {
-      for (const what of ['night', 'day']) {
+      for (const what of ['night', 'dayHeat', 'day']) {
         const row = rec.houses && rec.houses[what];
         const on = row && finite(row.value) ? farmDay(row.at) : null;
-        if (on && on <= date && on > addDays(date, -SAME_WEEK)) out[what] = row.value;
+        if (on && on <= date && on > addDays(date, -SAME_WEEK)) {
+          const ms = typeof row.at === 'number' ? row.at : row.at instanceof Date ? row.at.getTime() : Date.parse(String(row.at).trim());
+          if (!(what in atMs) || (finite(ms) && ms >= atMs[what])) {
+            out[what] = row.value;
+            atMs[what] = ms;
+          }
+        }
       }
     }
     return out;
