@@ -423,5 +423,92 @@ if (micro.length) {
     rockBad.length === 0,
     rockBad.slice(0, 3));
 }
+
+// ── 9c. #647: day-bucketed bench index and per-bed standing cache keep edge cases and stay O(1) on quiet days ──
+{
+  const { performance } = require('perf_hooks');
+  const potItem = eng.benchItems().find(it => {
+    if (it.kind !== 'prop') return false;
+    const pd = eng.potUpDate(it.r);
+    return pd && pd > it.from && pd < it.to;
+  });
+  let potOk = false;
+  let potDetail = null;
+  if (potItem) {
+    const pd = eng.potUpDate(potItem.r);
+    const beforeDay = E.addDays(pd, -1);
+    const beforeEntry = eng.benchDay(beforeDay).items.find(x => x.p.id === potItem.p.id);
+    const onEntry = eng.benchDay(pd).items.find(x => x.p.id === potItem.p.id);
+    potOk = Boolean(beforeEntry && beforeEntry.kind === 'tray' && onEntry && onEntry.kind === 'pot');
+    potDetail = { id: potItem.p.id, pd: iso(pd), before: beforeEntry && beforeEntry.kind, on: onEntry && onEntry.kind };
+  }
+  check('#647: cached bench metadata switches from plug tray to pot on pot-up day', potOk, potDetail);
+
+  const propItem = eng.benchItems().find(it => it.kind === 'prop' && E.dayDiff(it.to, it.from) >= 2);
+  let edgeOk = false;
+  let edgeDetail = null;
+  if (propItem) {
+    const lastDay = E.addDays(propItem.to, -1);
+    const afternoon = new Date(lastDay.getFullYear(), lastDay.getMonth(), lastDay.getDate(), 14, 30);
+    const onLast = eng.benchDay(lastDay).items.some(x => x.p.id === propItem.p.id);
+    const onNoon = eng.benchDay(afternoon).items.some(x => x.p.id === propItem.p.id);
+    const onRelease = eng.benchDay(propItem.to).items.some(x => x.p.id === propItem.p.id);
+    edgeOk = onLast && onNoon && !onRelease;
+    edgeDetail = { id: propItem.p.id, lastDay: iso(lastDay), release: iso(propItem.to), onLast, onNoon, onRelease };
+  }
+  check('#647: day-bucketed bench index holds an item through the day before release, including non-midnight timestamps, and drops it on release day', edgeOk, edgeDetail);
+
+  const soilBed = plan.beds.find(b => eng.isSoilBed(b) && b.active !== false);
+  const perCrop = Lib.crops.find(c => eng.isPerennial(c) && !c.micro);
+  const dsCrop = Lib.crops.find(c => c.method === 'DS' && !c.micro && !eng.isPerennial(c));
+  const estP0 = { id: 'p647-est0', cropId: perCrop.id, bedId: soilBed.id, date: `${year}-05-01`, standId: 'st647' };
+  const estP = { id: 'p647-est', cropId: perCrop.id, bedId: soilBed.id, date: `${year + 1}-05-01`, established: true, standId: 'st647' };
+  const turnP = { id: 'p647-turn', cropId: dsCrop.id, bedId: soilBed.id, date: `${year}-06-01`, turnover: 5 };
+  const eBed = E.create({ ...plan, plantings: [estP0, estP, turnP] }, Lib);
+  const turnR = eBed.calc(turnP);
+  const standEnd = eBed.standsThrough(turnP, turnR);
+  const restDay = E.addDays(standEnd, 1);
+  const restStatus = E.create({ ...plan, plantings: [turnP] }, Lib).bedStatus(soilBed, restDay);
+  const estBefore = eBed.cropsAt(soilBed.id, new Date(year, 6, 1)).some(r => r.planting.id === estP.id);
+  const estInYear = eBed.cropsAt(soilBed.id, new Date(year + 1, 6, 1)).some(r => r.planting.id === estP.id);
+  check('#647: per-bed standing cache hides future-year established stands and keeps turnover resting days',
+    !estBefore && estInYear && restStatus.crops.length === 0 && restStatus.resting === true,
+    { estBefore, estInYear, restCrops: restStatus.crops.length, resting: restStatus.resting });
+
+  const smallEng = E.create({ ...plan, plantings: plan.plantings.slice(0, 10) }, Lib);
+  const bigEng = E.create(plan, Lib);
+  const quietDay = new Date(year + 2, 6, 1);
+  for (let i = 0; i < 100; i++) {
+    smallEng.benchDay(quietDay);
+    smallEng.traysOn(quietDay);
+    bigEng.benchDay(quietDay);
+    bigEng.traysOn(quietDay);
+  }
+  const smallRuns = [];
+  const bigRuns = [];
+  for (let round = 0; round < 3; round++) {
+    const t0 = performance.now();
+    for (let i = 0; i < 1000; i++) {
+      smallEng.benchDay(quietDay);
+      smallEng.traysOn(quietDay);
+    }
+    smallRuns.push(performance.now() - t0);
+    const t1 = performance.now();
+    for (let i = 0; i < 1000; i++) {
+      bigEng.benchDay(quietDay);
+      bigEng.traysOn(quietDay);
+    }
+    bigRuns.push(performance.now() - t1);
+  }
+  smallRuns.sort((a, b) => a - b);
+  bigRuns.sort((a, b) => a - b);
+  const medSmall = smallRuns[1];
+  const medBig = bigRuns[1];
+  const ratio = medBig / Math.max(medSmall, 0.5);
+  check('#647: benchDay and traysOn stay O(1) on empty days regardless of planting count',
+    ratio < 5,
+    { smallMs: +medSmall.toFixed(2), bigMs: +medBig.toFixed(2), ratio: +ratio.toFixed(2) });
+}
 finished = true;
+
 
