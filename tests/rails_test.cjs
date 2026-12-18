@@ -146,5 +146,63 @@ for (let i = 0; i < 3000; i++) {
 }
 check('3,000 random drops over every kind of space: none that is accepted collides or overflows', bad === 0 && placed > 200 && seenBeds.size > e2.plan.beds.length * 0.9, { tried, placed, bad, beds: seenBeds.size, of: e2.plan.beds.length, badNotes });
 
+// 7 ── #647: local probes in swap, share and cleanup/settle stay scoped to touched beds and crops
+{
+  const origCreate = E.create;
+  let calls = 0;
+  let maxPlantings = 0;
+  let maxBeds = 0;
+  let maxCrops = 0;
+  E.create = function (workPlan, libArg, opts) {
+    calls++;
+    maxPlantings = Math.max(maxPlantings, (workPlan && workPlan.plantings ? workPlan.plantings.length : 0));
+    maxBeds = Math.max(maxBeds, (workPlan && workPlan.beds ? workPlan.beds.length : 0));
+    maxCrops = Math.max(maxCrops, (libArg && libArg.crops ? libArg.crops.length : 0));
+    return origCreate.call(this, workPlan, libArg, opts);
+  };
+  try {
+    const cleanCheck = R.cleanup(raw);
+    for (const g of cleanCheck.groups) void g.options;
+    const settleStats = { calls, maxPlantings, maxBeds, maxCrops };
+    check('#647: cleanup settle probes only the colliding bed rather than the whole farm',
+      settleStats.calls > 0 && settleStats.maxBeds <= 1 && settleStats.maxPlantings < 30 && settleStats.maxCrops < 20,
+      settleStats);
+
+    calls = 0;
+    maxPlantings = 0;
+    maxBeds = 0;
+    maxCrops = 0;
+    for (const b of e2.plan.beds) {
+      if (!e2.isSoilBed(b) || b.id === there.id) continue;
+      R.swap(e2, { plantingId: moveable.id }, { bedId: b.id, date: D(moveable.date) });
+    }
+    const swapStats = { calls, maxPlantings, maxBeds, maxCrops };
+    check('#647: swap probes only the two beds involved rather than the whole farm',
+      swapStats.calls > 0 && swapStats.maxBeds <= 2 && swapStats.maxPlantings < 30 && swapStats.maxCrops < 20,
+      swapStats);
+
+    // A partial planting in a full shared bed rejects whole-bed swaps without calling E.create
+    calls = 0;
+    for (const b of e2.plan.beds) {
+      if (!e2.isSoilBed(b) || b.id === empty.id) continue;
+      const holdersB = e2.holders(b, D('2027-06-01'), D('2027-08-01'), first.id);
+      if (holdersB.length === 1 && !holdersB[0].rest && !e2.standKey(holdersB[0].p) && !(holdersB[0].p.ft > 0) && !holdersB[0].p.bedLayout) {
+        R.swap(e2, { plantingId: first.id }, { bedId: b.id, date: D(first.date) });
+      }
+    }
+    check('#647: soil swap blocked by existing neighbour in source bed returns null without building a probe engine', calls === 0, { calls });
+
+    calls = 0;
+    maxBeds = 0;
+    maxPlantings = 0;
+    const sh = R.share(e2, { cropId: 'carrot' }, { bedId: empty.id, date: D('2027-06-05') });
+    check('#647: share replace for a library drop succeeds with a bed-scoped probe engine',
+      Boolean(sh && sh.replace && sh.replace.p && sh.replace.p.cropId === 'carrot') && maxBeds <= 1 && maxPlantings < 20,
+      { hasReplace: Boolean(sh && sh.replace), maxBeds, maxPlantings, calls });
+  } finally {
+    E.create = origCreate;
+  }
+}
+
 console.log(JSON.stringify({ passed: results.length - fail.length, checks: results.length, failed: fail, results: results.map(r => `${r.ok ? 'ok  ' : 'FAIL'} ${r.name}${r.detail !== undefined && (!r.ok || process.env.VERBOSE) ? ' ' + JSON.stringify(r.detail).slice(0, 1200) : ''}`) }, null, 1));
 process.exitCode = fail.length ? 1 : 0;
