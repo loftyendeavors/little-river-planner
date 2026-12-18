@@ -5,6 +5,7 @@
 //   Deploy command    npx wrangler@4.173.1 deploy -c chef/wrangler.jsonc
 //   Root directory    /
 //   Watch paths       chef/*, js/chefsnap.js
+// The photos live in the R2 bucket lrf-chef-photos (made Dec 18, 2026), bound here as PHOTOS (photos.js).
 // Stage 2 adds a service binding SYNC to lrf-plan-sync (its chef routes, #712), set here, never only in the dashboard.
 {
   "name": "lrf-chef-link",
@@ -13,6 +14,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "send_metrics": false,
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "lrf-chef-photos" }],
   "assets": {
     "directory": "dist",
     "binding": "ASSETS",
