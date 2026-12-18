@@ -287,7 +287,124 @@ with sync_playwright() as pw:
           bed1280["found"] and bed1280["barTop"] is not None and bed1280["bottom"] <= bed1280["barTop"] + 1,
           bed1280)
 
+    # Desktop non-regression (#226 / #658): opening Record a harvest on desktop keeps an active toast visible at top
+    page_p.evaluate("LRFApp.setView('sow')")
+    page_p.wait_for_timeout(250)
+    page_p.evaluate("LRFUI.toast('Desktop harvest check')")
+    page_p.locator('[data-hook="task-pick"]').click()
+    page_p.wait_for_timeout(200)
+    desk_toast = page_p.evaluate("(() => {" + HOOKS + """
+      const dlg = document.querySelector('dialog.pick-sheet[open]');
+      const t = document.getElementById('toast');
+      const tr = t && drawn(t) ? t.getBoundingClientRect() : null;
+      return { phone: document.body.classList.contains('phone'), dlg: !!dlg, shown: !!tr && tr.width > 0 && tr.height > 0 && t.classList.contains('show') };
+    })()""")
+    if desk_toast["dlg"]:
+        page_p.keyboard.press("Escape"); page_p.wait_for_timeout(150)
+    check("at 1280x900 desktop opening Record a harvest keeps an active toast visible (#226)",
+          not desk_toast["phone"] and desk_toast["dlg"] and desk_toast["shown"], desk_toast)
+
     ctx_p.close()
+
+    # ── #658: on a phone (390x844 and 430x932), a toast never covers Record harvest, Close, Culls, or Recorded on this day ──
+    PICK_CLEAR = "(() => {" + HOOKS + """
+      const dlg = document.querySelector('dialog.pick-sheet[open]');
+      if (!dlg) return { open: false };
+      const t = document.getElementById('toast');
+      const tr = t && drawn(t) && t.classList.contains('show') ? t.getBoundingClientRect() : null;
+      const ov = el => {
+        if (!el || !tr || tr.width <= 0 || tr.height <= 0) return 0;
+        const r = el.getBoundingClientRect();
+        const x = Math.max(0, Math.min(r.right, tr.right) - Math.max(r.left, tr.left));
+        const y = Math.max(0, Math.min(r.bottom, tr.bottom) - Math.max(r.top, tr.top));
+        const a = r.width * r.height;
+        return a > 0 ? Math.round((x * y / a) * 100) : 0;
+      };
+      const hitOk = el => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return false;
+        const h = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
+        return !!h && (el.contains(h) || h.closest('dialog.pick-sheet') === dlg);
+      };
+      const closeBtn = [...dlg.querySelectorAll('.dialog-actions button')].find(b => b.textContent.trim() === 'Close');
+      const saveBtn = hook('pick-save', dlg);
+      const culls = dlg.querySelector('input[aria-label="Cull quantity"]');
+      const histHead = dlg.querySelector('h3');
+      const histRow = histHead ? histHead.nextElementSibling : null;
+      return {
+        open: true,
+        toastDrawn: !!tr && tr.width > 0 && tr.height > 0,
+        closeOv: ov(closeBtn),
+        saveOv: ov(saveBtn),
+        cullsOv: ov(culls),
+        histOv: Math.max(ov(histHead), ov(histRow)),
+        closeHit: hitOk(closeBtn),
+        saveHit: hitOk(saveBtn),
+        cullsHit: hitOk(culls)
+      };
+    })()"""
+
+    for (pw_w, pw_h) in ((390, 844), (430, 932)):
+        ctx_h, pg_h = open_page(pw_w, pw_h)
+        pg_h.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'", timeout=20000)
+        # Flow 1: tick a Field task (raises two-button toast), then immediately open Record harvest…
+        pg_h.locator('#tkTabs [data-half="field"]').click()
+        pg_h.wait_for_timeout(200)
+        pg_h.locator('.tk-list[data-half="field"] [data-hook="tasks-tick"]').first.click()
+        pg_h.wait_for_timeout(250)
+        had_tick_toast = pg_h.evaluate("(() => { const t = document.getElementById('toast'); return !!t && t.classList.contains('show'); })()")
+        pg_h.locator('[data-hook="task-pick"]').click()
+        pg_h.wait_for_timeout(250)
+        after_tick = pg_h.evaluate(PICK_CLEAR)
+        # Also verify a toast raised while Record a harvest is already open stays clear
+        pg_h.evaluate("LRFUI.toast('Background notice', [{ label: 'Undo', run: () => {} }, { label: 'More', run: () => {} }])")
+        pg_h.wait_for_timeout(150)
+        during_open = pg_h.evaluate(PICK_CLEAR)
+        pg_h.locator('dialog.pick-sheet .dialog-actions button', has_text="Close").click()
+        pg_h.wait_for_timeout(200)
+        pg_h.evaluate("LRFApp.undo()")
+        pg_h.wait_for_timeout(200)
+        check(f"at {pw_w}x{pw_h} on a phone, opening Record a harvest right after ticking a Field task has 0% toast overlap",
+              had_tick_toast and after_tick["open"] and not after_tick["toastDrawn"]
+              and after_tick["closeOv"] == 0 and after_tick["saveOv"] == 0 and after_tick["cullsOv"] == 0
+              and after_tick["closeHit"] and after_tick["saveHit"] and after_tick["cullsHit"]
+              and during_open["open"] and not during_open["toastDrawn"] and during_open["closeOv"] == 0 and during_open["saveOv"] == 0,
+              {"hadTickToast": had_tick_toast, "afterTick": after_tick, "duringOpen": during_open})
+
+        # Flow 2: record 5 lb marketable, immediately reopen Record harvest… within 9 s, check 0% overlap, and save 3 lb on one tap
+        pg_h.locator('[data-hook="task-pick"]').click()
+        pg_h.wait_for_timeout(200)
+        pg_h.locator('dialog.pick-sheet input[aria-label="Marketable quantity"]').fill("5")
+        pg_h.locator('[data-hook="pick-save"]').click()
+        pg_h.wait_for_timeout(250)
+        first_toast = pg_h.evaluate("(() => { const t = document.getElementById('toast'); return !!t && t.classList.contains('show') && /Harvest recorded/.test(t.textContent); })()")
+        pg_h.locator('[data-hook="task-pick"]').click()
+        pg_h.wait_for_timeout(250)
+        reopen = pg_h.evaluate(PICK_CLEAR)
+        pg_h.locator('dialog.pick-sheet input[aria-label="Marketable quantity"]').fill("3")
+        pg_h.locator('[data-hook="pick-save"]').click()
+        pg_h.wait_for_timeout(250)
+        saved = pg_h.evaluate("""() => {
+          const dlg = document.querySelector('dialog.pick-sheet[open]');
+          const entries = LRFApp.harvestEntries().filter(x => x.date === LRFApp.today());
+          const t = document.getElementById('toast');
+          return {
+            closed: !dlg,
+            count: entries.length,
+            amounts: entries.map(x => x.marketable),
+            toastAfter: !!t && t.classList.contains('show') && /Harvest recorded/.test(t.textContent)
+          };
+        }""")
+        pg_h.evaluate("LRFApp.undo(); LRFApp.undo();")
+        pg_h.wait_for_timeout(150)
+        check(f"at {pw_w}x{pw_h} on a phone, back-to-back harvest recording has 0% toast overlap and saves the second pick on one tap",
+              first_toast and reopen["open"] and not reopen["toastDrawn"]
+              and reopen["closeOv"] == 0 and reopen["saveOv"] == 0 and reopen["cullsOv"] == 0 and reopen["histOv"] == 0
+              and reopen["closeHit"] and reopen["saveHit"] and reopen["cullsHit"]
+              and saved["closed"] and saved["count"] == 2 and saved["amounts"] == [5, 3] and saved["toastAfter"],
+              {"firstToast": first_toast, "reopen": reopen, "saved": saved})
+        ctx_h.close()
 
     check("no page or console errors across 1280, 1024, and 390 px", not errors, errors[:5])
     browser.close()

@@ -1234,6 +1234,15 @@
 
   function harvestSheet() {
     if (completion) render();
+    if (isPhone()) {
+      const t = $('toast');
+      if (t) {
+        t.classList.remove('show');
+        try {
+          if ('hidePopover' in t && t.matches(':popover-open')) t.hidePopover();
+        } catch (_) {}
+      }
+    }
     const eng = App.state.engine, today = App.today(), chosen = ui.day && ui.day <= today ? ui.day : today;
     const date = h('input', {type:'date',value:chosen,max:today,'aria-label':'Harvest date'});
     const search = h('input', {type:'search', placeholder:'Crop, variety, or bed', 'aria-label':'Find planting'});

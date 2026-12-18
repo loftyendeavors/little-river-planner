@@ -2308,6 +2308,9 @@ body.phone[data-view="sow"] .toast:has(.toast-action + .toast-action) {
   row-gap: var(--space-8);
 }
 body.phone[data-view="sow"] .toast:has(.toast-action + .toast-action) > span { grid-column: 1 / -1; }
+/* On a phone, a toast never covers Record a harvest's buttons or fields (DESIGN.md, rule 3; #658). */
+body.phone:has(dialog.pick-sheet[open]) .toast,
+body.phone[data-view="sow"]:has(dialog.pick-sheet[open]) .toast:has(.toast-action + .toast-action) { display: none; }
 
 /* a planting's jobs, ticked where the planting is */
 .schedule li { align-items: baseline; gap: var(--space-8); }
