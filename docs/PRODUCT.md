@@ -51,6 +51,8 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
 
 ## Putting the farm on the map: the hardest first step
 
+**Timing (owner's word, Dec 18, 2026): at the end of the pipeline.** The farm is in the middle of a large capital project (new beds and garden areas, a new greenhouse, in-ground beds becoming raised beds), and today's map, on the owner's existing image, works well enough. Until then the map keeps that image; what follows is the direction for when this work comes up.
+
 Beds have to sit on the map where they really are. Today that took the owner a hand-made, vectorised high-resolution aerial photo, scaled by hand; for a new grower it is too much (owner's word, Dec 18, 2026). The setup is to become robust and largely automatic:
 
 - **The map starts from the farm's address on real aerial imagery at true scale,** so no photo has to be made or scaled by the grower.
