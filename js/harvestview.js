@@ -14,7 +14,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast, W = root.LRFWhy;
   const { h, s: svg, clear, num, day } = UI;
   const $ = UI.$;
   let dollarFormat = null;   // made once, at the first figure (as num, js/ui.js): never as the script loads
@@ -22,7 +22,7 @@
   let dirty = true, grain = 'week', group = 'all', query = '', series = 'days';   // series: what there is to sell ('days'), or what is picked ('picked')
   // measure: amounts, or dollars (what there is to sell, at each crop's own price). fit: the whole season's weeks fitted to the screen,
   // which is how the page opens (his word, Dec 17).
-  let measure = 'amounts', fit = true;
+  let measure = 'amounts', fit = true, checkOpen = true;
   // the order of the crops under each heading: by revenue for the season, highest first or lowest first, or by name (the forecast's own
   // order). Revenue in Amounts too: pounds, bunches and heads cannot be ranked against each other, revenue can (his word, Nov 20)
   let order = 'name';
@@ -593,9 +593,261 @@
       grain === 'week' ? h('button.btn.small', {type:'button',onclick:() => { close(); openBuyerDemand(row,col.key); }}, 'Weekly buyer demand…') : null,
       h('div.dialog-actions',
         planning?.button,
+        W ? h('button.btn', { type: 'button', dataset: { hook: 'fc-from-why' }, onclick: () => { close(); openWhyRow(row, { col, part, picked, dollarsOnly: dollars() }); } }, 'How it was made') : null,
         h('span.grow'),
         h('button.btn.primary', { type: 'button', onclick: close }, 'Done')));
     document.body.append(dialog); dialog.showModal();
+  }
+
+  // ── how a Forecast figure was made, and which figures to check first (#639 preview) ──
+  function goToWhere(where, close) {
+    if (close) close();
+    if (!where) return;
+    if (where.view === 'assume') {
+      if (where.cropId === 'farm') {
+        root.LRFCropView.open('farm', { focus: where.focus || null });
+      } else if (where.varietyId) {
+        root.LRFCropView.open(where.cropId, { varieties: true });
+      } else {
+        root.LRFCropView.open(where.cropId, { focus: where.focus || null });
+      }
+      return;
+    }
+    if (where.view === 'trays' && root.LRFTraysView) {
+      root.LRFTraysView.open(where.tab || 'live');
+      return;
+    }
+    if (where.view === 'map' && where.plantingId) {
+      const eng = App.state.engine;
+      const p = eng.planting(where.plantingId);
+      const r = p && eng.calc(p);
+      if (r) {
+        const cur = App.state.date;
+        const inWindow = E.dayDiff(cur, r.first) >= 0 && E.dayDiff(cur, r.last) <= 0;
+        if (!inWindow) App.setDate(r.first);
+      }
+      App.setView('map');
+      App.select({ type: 'planting', id: where.plantingId });
+    }
+  }
+  function attachLightDismiss(dialog, close) {
+    if ('closedBy' in root.HTMLDialogElement.prototype) return;
+    const outside = e => {
+      const box = dialog.getBoundingClientRect();
+      return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    };
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', e => {
+      pressedOutside = outside(e);
+    });
+    dialog.addEventListener('pointerup', e => {
+      if (pressedOutside && outside(e)) close();
+      pressedOutside = false;
+    });
+  }
+  function sourceNode(src, close) {
+    const cls = src && src.confirmed === false ? '.hv-why-unconf' : '';
+    if (src && src.where) {
+      return h(`button.link.hv-why-src${cls}`, {
+        type: 'button',
+        title: 'Open where this figure is set',
+        onclick: () => goToWhere(src.where, close),
+      }, src.label);
+    }
+    return h(`small.hv-why-src${cls}`, src ? src.label : 'Not recorded');
+  }
+  function openWhyRow(row, options = {}) {
+    if (!W || !row) return;
+    const eng = App.seenEngine();
+    const m = shownModel();
+    const col = options.col || null;
+    const part = options.part;
+    const picked = !!options.picked;
+    const ex = W.explainRow(eng, m, row, {
+      part,
+      picked,
+      dollarsOnly: !!options.dollarsOnly,
+      ...(col ? { i0: col.i0, i1: col.i1 } : {}),
+    });
+    const close = () => {
+      dialog.close();
+      dialog.remove();
+    };
+    const titleParts = [row.name];
+    if (part === 'carried') {
+      const from = (row.carriedFrom && row.carriedFrom.length ? row.carriedFrom : [m.year - 1]).join(' and ');
+      titleParts.push(`carried in from ${from}`);
+    }
+    if (col) titleParts.push(colTitle(col));
+    const shownAmtText = F.amount(ex.targetAmount, row.unit, row.group);
+    const exactAmtUnit = F.unitWord(ex.computedAmount, row.unit, row.group) || W.perUnitWord(row.unit, row.group);
+    const leadParts = [
+      `${shownAmtText} ${picked ? 'picked' : 'to sell'}`,
+      picked ? null : `${money(ex.targetDollars)} revenue`,
+      `${num(ex.plantings)} planting${ex.plantings === 1 ? '' : 's'}`,
+      ex.keeps ? `keeps ${num(ex.keeps, 1)} wk` : null,
+    ].filter(Boolean);
+
+    const heads = ['Count', 'Yield'];
+    if (ex.hasAdjustments) heads.push('Adjustments');
+    heads.push('Sold share', 'Amount', 'Price', 'Revenue');
+
+    const cell = (label, cls, ...kids) => h(`td${cls}`, { dataset: { label } }, kids);
+    const rowsDom = ex.lines.map(line => {
+      const countText = `${W.fmtNum(line.count, 2)} ${W.basisWord(line.basis, line.count)}`;
+      const countSub = `${num(line.plantings)} planting${line.plantings === 1 ? '' : 's'}${line.bedSlice ? ` · ${W.fmtPct(line.bedSlice)} of bed` : ''} · ${line.countSource.label}`;
+      const yUnitWord = F.unitWord(line.yieldRate, line.yieldUnit, row.group) || W.perUnitWord(line.yieldUnit, row.group);
+      const yieldText = `${W.fmtNum(line.yieldRate, 3)} ${yUnitWord}/${W.basisWord(line.basis, 1)}${line.isWeekly ? '/wk' : ''}`;
+      const amtUnit = F.unitWord(line.amount, row.unit, row.group) || W.perUnitWord(row.unit, row.group);
+      const amtText = `${W.fmtNum(line.amount, 2)} ${amtUnit}`.trim();
+      const priceText = line.personal ? '$0.00' : `${W.fmtPrice(line.price)}/${W.perUnitWord(row.unit, row.group)}`;
+      const revText = picked ? '—' : W.fmtPrice(line.dollars);
+      const adjNodes = line.adjustments.length
+        ? line.adjustments.map(a => h('div.hv-why-adj',
+            h('span', a.label),
+            a.where ? sourceNode({ label: a.source, where: a.where, confirmed: a.confirmed }, close) : h('small.hv-why-src', a.source)))
+        : h('span.hv-why-dash', '—');
+      const cells = [
+        h('th', { scope: 'row', dataset: { label: 'Count' } }, h('b', countText), h('small.hv-why-src', countSub)),
+        cell('Yield', '', h('b', yieldText), sourceNode(line.yieldSource, close)),
+      ];
+      if (ex.hasAdjustments) {
+        cells.push(cell('Adjustments', '', adjNodes));
+      }
+      cells.push(
+        cell('Sold share', '', h('b', W.fmtPct(line.mk)), sourceNode(line.shareSource, close)),
+        cell('Amount', '.num', h('b', amtText)),
+        cell('Price', '', h('b', priceText), sourceNode(line.priceSource, close)),
+        cell('Revenue', '.num', h('b', revText))
+      );
+      return h('tr', { dataset: { hook: 'fc-why-line' } }, cells);
+    });
+
+    const totalExactAmt = `${W.fmtNum(ex.computedAmount, 2)} ${exactAmtUnit}`.trim();
+    const totalColSpan = ex.hasAdjustments ? 4 : 3;
+    const footRow = h('tr.hv-why-total',
+      h('th', { scope: 'row', colSpan: totalColSpan },
+        h('b', 'Total'),
+        h('small.hv-why-src', ex.matches ? 'Parts multiply to the Forecast figure · read only' : 'Parts do not match the Forecast figure')),
+      h('td.num', { dataset: { label: 'Amount' } },
+        h('b', totalExactAmt),
+        totalExactAmt !== shownAmtText ? h('small.hv-why-src', `Forecast shows ${shownAmtText}`) : null),
+      h('td', { dataset: { label: 'Price' } }, ''),
+      h('td.num', { dataset: { label: 'Revenue' } },
+        h('b', picked ? '—' : W.fmtPrice(ex.computedDollars)),
+        !picked ? h('small.hv-why-src', `Forecast shows ${money(ex.targetDollars)}`) : null)
+    );
+
+    const isMicro = row.group === 'micro';
+    const openTarget = isMicro
+      ? { view: 'trays', tab: 'live', cropId: row.cropId }
+      : { view: 'assume', cropId: row.cropId, focus: null };
+
+    const dialog = h('dialog.dialog.wide.hv-why-dlg', {
+      id: 'hvWhy',
+      closedby: 'any',
+      'aria-labelledby': 'hvWhyTitle',
+      dataset: { hook: 'fc-why', crop: row.cropId },
+      oncancel: e => {
+        e.preventDefault();
+        close();
+      },
+    },
+    h('h2', { id: 'hvWhyTitle' }, titleParts.join(', ')),
+    h('div.hv-why-lead', { dataset: { hook: 'fc-why-lead' } }, leadParts.join(' · ')),
+    !ex.matches
+      ? h('div.hv-why-finding', { role: 'alert', dataset: { hook: 'fc-why-finding' } },
+          h('b', 'Finding: '),
+          ex.findings.join(' '))
+      : null,
+    h('div.hv-why-scroll', { tabindex: 0, role: 'region', 'aria-label': `How ${row.name} was calculated` },
+      h('table.hv-why-tbl',
+        h('thead', h('tr', heads.map(label => h('th', { scope: 'col', className: (label === 'Amount' || label === 'Revenue') ? 'num' : '' }, label)))),
+        h('tbody', rowsDom),
+        h('tfoot', footRow))),
+    h('div.sheet-foot',
+      options.back ? h('button.btn.quiet.back', { type: 'button', onclick: () => { close(); options.back.open(); } }, `← ${options.back.label}`) : null,
+      h('button.btn.quiet', { type: 'button', dataset: { hook: 'fc-why-edit' }, onclick: () => goToWhere(openTarget, close) }, isMicro ? 'Open Live trays' : 'Open on Crop data'),
+      h('span.grow'),
+      h('button.btn.primary', { type: 'button', dataset: { hook: 'fc-why-done' }, onclick: close }, 'Done')));
+
+    attachLightDismiss(dialog, close);
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function openWhyTotal(options = {}) {
+    if (!W) return;
+    const eng = App.seenEngine();
+    const m = shownModel();
+    const title = options.title || 'Projected revenue';
+    const ex = W.explainTotal(eng, m, options);
+    const close = () => {
+      dialog.close();
+      dialog.remove();
+    };
+    const leadText = [
+      `${money(ex.targetDollars)} across ${num(ex.rows.length)} row${ex.rows.length === 1 ? '' : 's'}`,
+      ex.unconfirmedDollars > 0 ? `${money(ex.unconfirmedDollars)} rests on unconfirmed figures` : 'all prices and yields confirmed',
+    ].join(' · ');
+
+    const bodyRows = ex.rows.map(item => {
+      const status = item.unconfirmedKinds.length ? `Unconfirmed ${item.unconfirmedKinds.join(', ')}` : 'Confirmed';
+      return h('tr.hv-why-pick', {
+        dataset: { hook: 'fc-why-crop', crop: item.cropId },
+        onclick: () => {
+          close();
+          openWhyRow(item.row, {
+            col: options.col || null,
+            back: { label: title, open: () => openWhyTotal(options) },
+          });
+        },
+      },
+      h('th', { scope: 'row', dataset: { label: 'Crop' } },
+        h('button.hv-why-drill', { type: 'button' }, item.name)),
+      h('td.num', { dataset: { label: 'Amount' } }, F.amount(item.amount, item.unit, item.group)),
+      h('td.num', { dataset: { label: 'Revenue' } }, h('b', money(item.dollars))),
+      h('td', { dataset: { label: 'Status' } },
+        h(`small.hv-why-src${item.unconfirmedKinds.length ? '.hv-why-unconf' : ''}`, status)));
+    });
+
+    const dialog = h('dialog.dialog.wide.hv-why-dlg', {
+      id: 'hvWhy',
+      closedby: 'any',
+      'aria-labelledby': 'hvWhyTitle',
+      dataset: { hook: 'fc-why', scope: 'total' },
+      oncancel: e => {
+        e.preventDefault();
+        close();
+      },
+    },
+    h('h2', { id: 'hvWhyTitle' }, title),
+    h('div.hv-why-lead', { dataset: { hook: 'fc-why-lead' } }, leadText),
+    !ex.matches
+      ? h('div.hv-why-finding', { role: 'alert', dataset: { hook: 'fc-why-finding' } },
+          h('b', 'Finding: '),
+          ex.findings.join(' '))
+      : null,
+    h('div.hv-why-scroll', { tabindex: 0, role: 'region', 'aria-label': `${title} by crop` },
+      h('table.hv-why-tbl.hv-why-sum',
+        h('thead', h('tr',
+          h('th', { scope: 'col' }, 'Crop'),
+          h('th.num', { scope: 'col' }, 'Amount'),
+          h('th.num', { scope: 'col' }, 'Revenue'),
+          h('th', { scope: 'col' }, 'Figures'))),
+        h('tbody', bodyRows),
+        h('tfoot', h('tr.hv-why-total',
+          h('th', { scope: 'row' }, h('b', 'Total'), h('small.hv-why-src', 'Press any crop to see how it was made · read only')),
+          h('td', ''),
+          h('td.num', { dataset: { label: 'Revenue' } }, h('b', money(ex.computedDollars))),
+          h('td', ''))))),
+    h('div.sheet-foot',
+      h('span.grow'),
+      h('button.btn.primary', { type: 'button', dataset: { hook: 'fc-why-done' }, onclick: close }, 'Done')));
+
+    attachLightDismiss(dialog, close);
+    document.body.append(dialog);
+    dialog.showModal();
   }
 
   // ── the page ──
@@ -606,7 +858,9 @@
    * accountant's: revenue, peak week, harvest (his, Nov 20: technical or financial, brief, and making sense).
    */
   const fig = (name, word, value, after, opts = {}) => h('span.fc-fig' + (opts.cls ? '.' + opts.cls : ''), { dataset: { hook: 'fc-fig', fig: name }, title: opts.title || null },
-    word ? h('span', word + ' ') : null, h('b', value), after ? h('span', ' ' + after) : null);
+    word ? h('span', word + ' ') : null,
+    opts.onclick ? h('button.hv-fig-btn', { type: 'button', onclick: opts.onclick, title: opts.btnTitle || 'Press to see how this figure was made' }, h('b', value)) : h('b', value),
+    after ? h('span', ' ' + after) : null);
   /** What the figures say beyond their line, for "?": the week's kinds in harvest, its trays and stems, the peak week, the year's edges. */
   let figNotes = [];
   const GROSS = 'Gross: marketable yield × sold share × each crop’s price, before costs';
@@ -635,14 +889,53 @@
     const hc = eng.harvestFor(cropId);
     return !!hc && !root.LRFCropData.priceConfirmed(hc, year);
   }
-  /** Under the figures: how much of the revenue stands on library prices nobody has looked at, and the way to look. The total counts it as ever. */
+  /** Under the figures: which unconfirmed figures carry the most dollars, sorted highest first, without double-counting (#639 preview). */
   function unconfirmedNote(m) {
-    const eng = App.state.engine, unsure = m.rows.filter(r => r.worth >= 0.5 && !r.thing && priceUnconfirmed(eng, r.cropId, m.year));
-    const ids = [...new Set(unsure.map(r => r.cropId))], worth = unsure.reduce((n, r) => n + r.worth, 0);
-    if (!ids.length) return null;
-    return h('div.hv-note', { dataset: { hook: 'fc-unconfirmed' }, title: `The price of ${ids.length === 1 ? 'this crop is' : 'these crops are'} the library's and ${ids.length === 1 ? 'has' : 'have'} not been looked at for ${m.year}. The total above counts ${ids.length === 1 ? 'it' : 'them'} as it always did.` },
-      `${money(worth)} of this is at ${num(ids.length)} unconfirmed price${ids.length === 1 ? '' : 's'}. `,
-      h('button.link', { type: 'button', dataset: { hook: 'fc-to-prices' }, onclick: () => root.LRFCropView.ask() }, 'Confirm them on Crop data'));
+    const eng = App.seenEngine();
+    const cf = W ? W.checkFirst(eng, m, { limit: 10 }) : null;
+    const unsure = m.rows.filter(r => r.worth >= 0.5 && !r.thing && priceUnconfirmed(eng, r.cropId, m.year));
+    const priceIds = [...new Set(unsure.map(r => r.cropId))];
+    if ((!cf || !cf.items.length) && !priceIds.length) return null;
+    if (!cf || !cf.items.length) {
+      const worth = unsure.reduce((n, r) => n + r.worth, 0);
+      return h('div.hv-note', { dataset: { hook: 'fc-unconfirmed' } },
+        `${money(worth)} of this is at ${num(priceIds.length)} unconfirmed price${priceIds.length === 1 ? '' : 's'}. `,
+        h('button.link', { type: 'button', dataset: { hook: 'fc-to-prices' }, onclick: () => root.LRFCropView.ask() }, 'Confirm them on Crop data'));
+    }
+    const toggle = h('button.btn.quiet.small.hv-check-toggle', {
+      type: 'button',
+      'aria-expanded': String(checkOpen),
+      dataset: { hook: 'fc-check-toggle' },
+      onclick: () => {
+        checkOpen = !checkOpen;
+        render();
+      },
+    }, checkOpen ? 'Hide list' : `Show ${num(cf.items.length)}`);
+    const pricePart = priceIds.length ? ` · ${num(priceIds.length)} unconfirmed price${priceIds.length === 1 ? '' : 's'}` : '';
+    const head = h('div.hv-check-head', { dataset: { hook: 'fc-unconfirmed' } },
+      h('span.hv-check-title',
+        h('b', 'Check first'),
+        h('span', `${money(cf.unconfirmedDollars)} of ${money(cf.totalRevenue)} rests on unconfirmed figures${pricePart}`)),
+      h('span.hv-check-acts',
+        toggle,
+        priceIds.length ? h('button.link', { type: 'button', dataset: { hook: 'fc-to-prices' }, onclick: () => root.LRFCropView.ask() }, 'Confirm prices on Crop data') : null));
+    const list = checkOpen
+      ? h('ol.hv-check-list', { dataset: { hook: 'fc-check-list' } },
+          cf.items.map((item, idx) => h('li',
+            h('button.hv-check-row', {
+              type: 'button',
+              dataset: { hook: 'fc-check-row', kind: item.kind, crop: item.cropId },
+              title: `${item.cropName}, ${item.what}: ${item.valueText} (${item.sourceText}). Open where it is typed.`,
+              onclick: () => goToWhere(item.where),
+            },
+            h('span.hv-check-rank', String(idx + 1)),
+            h('span.hv-check-main',
+              h('b', item.cropName),
+              h('span.hv-check-what', item.what),
+              h('small', `${item.valueText} · ${item.sourceText}`)),
+            h('b.hv-check-dol', money(item.dollars))))))
+      : null;
+    return h('section.hv-check', { 'aria-label': 'Figures to check first', dataset: { hook: 'fc-check' } }, head, list);
   }
   function figures(m, noYield) {
     // the harvest season starts with the year's own harvest: stock carried in from the year before is sold in the year, not picked in it
@@ -671,15 +964,15 @@
     const byKind = F.GROUPS.map(([g, short]) => ({ g, short, worth: m.rows.filter(r => r.group === g).reduce((n, r) => n + r.worth, 0) })).filter(k => k.worth >= 1);
     const trays = F.shown(all.trays), stems = F.shown(all.stems);
     return h('p.frame-figs.fc-figs', { id: 'hvFigs', dataset: { hook: 'fc-figs', use: marked ? m.use : '' } },
-      fig('season', '', money(season), `projected revenue${worthSays ? ' · ' + worthSays : ''}`, { cls: 'lead', title: GROSS }),
+      fig('season', '', money(season), `projected revenue${worthSays ? ' · ' + worthSays : ''}`, { cls: 'lead', title: GROSS, onclick: W && season > 0 ? () => openWhyTotal({ title: 'Projected revenue' }) : null }),
       // the season's revenue week by week, and the week in hand, which the stepper under it moves: its revenue and the crops in harvest
       spark(weeks, wk, best),
-      fig('week', `Week of ${day(wk.start)}`, money(weekWorth), m.use === 'all' ? worthSays : which, { cls: weekWorth >= 1 ? 'now.keyed' : 'now', title: `Revenue the week of ${day(wk.start)}, at each crop’s price` }),
+      fig('week', `Week of ${day(wk.start)}`, money(weekWorth), m.use === 'all' ? worthSays : which, { cls: weekWorth >= 1 ? 'now.keyed' : 'now', title: `Revenue the week of ${day(wk.start)}, at each crop’s price`, onclick: W && weekWorth > 0 ? () => openWhyTotal({ title: `Week of ${day(wk.start)}`, i0: wk.i0, i1: wk.i1, col: wk }) : null }),
       fig('ready', '', `${num(now.crops)} crop${now.crops === 1 ? '' : 's'}`, `in harvest${m.use === 'all' && which ? ' · ' + which : ''}`),
       h('span.fc-break', { 'aria-hidden': 'true' }),
-      byKind.length > 1 ? byKind.map(k => fig('kind', k.short, money(k.worth), '', { title: `${k.short}: projected revenue for the season` })) : null,
+      byKind.length > 1 ? byKind.map(k => fig('kind', k.short, money(k.worth), '', { title: `${k.short}: projected revenue for the season`, onclick: W ? () => openWhyTotal({ title: k.short, group: k.g }) : null })) : null,
       fig('picking', 'Harvest', s ? UI.span(m.date(s.i0), m.date(s.i1)) : '—'),
-      best && best.worth > 0 ? fig('peak', 'Peak week', `${day(best.c.start)}, ${money(best.worth)}`, '', { title: 'The week of the highest projected revenue' }) : null,
+      best && best.worth > 0 ? fig('peak', 'Peak week', `${day(best.c.start)}, ${money(best.worth)}`, '', { title: 'The week of the highest projected revenue', onclick: W ? () => openWhyTotal({ title: `Peak week · ${day(best.c.start)}`, i0: best.c.i0, i1: best.c.i1, col: best.c }) : null }) : null,
       trays ? fig('trays-season', '', num(trays), 'microgreen trays') : null,
       stems ? fig('stems-season', '', num(stems), 'flower stems') : null,
       // a planting the forecast can say nothing for: amber, a dot and a word (DESIGN.md, colour), where it is mended named in its title
@@ -717,6 +1010,8 @@
       }));
     };
     const plain = (cls, label, total, value) => h('tr' + cls, label, total, cols.map(c => { const n = value(c), v = cash(n); return h('td' + (isNow(c) ? '.now' : ''), { title: v ? `${colTitle(c)}: ${v}` : null }, say(v, n) || ''); }));
+    const whyCell = (text, title, run, extra) => h('td.hv-total', { title, ...(extra || {}) },
+      W && run ? h('button.hv-why-btn', { type: 'button', dataset: { hook: 'fc-why-open' }, onclick: run }, text) : text);
     for (const [g, , long] of F.GROUPS) {
       const part = ordered(rows.filter(r => r.group === g));
       if (!part.length) continue;
@@ -730,9 +1025,12 @@
           : plannable(row) ? h('button.hv-plan', { type: 'button', dataset: { crop: row.cropId }, 'aria-label': `Plan a succession of ${row.name}`, title: `A succession of ${row.name.toLowerCase()} to an amount a week: opens the Successions page`, onclick: () => App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId }) }, 'plan…') : null);
         // with stock carried in from the year before, the crop's line is the year's own and the carried stock is the line under it
         const carry = carries(m, row), cut = carry ? row.carriedTotal : 0, cutWorth = carry ? row.carriedWorth : 0;
+        const pickedMode = !cash$ && series === 'picked' && m.keeps;
         const whole = series === 'picked' && m.keeps ? row.pickedTotal : row.total - cut, worth = row.worth - cutWorth;
-        const season = cash$ ? h('td.hv-total', { title: `${whole > 1e-9 ? F.amount(whole, row.unit, row.group) : '—'} to sell over the season` }, money(worth))
-          : h('td.hv-total', { title: `${money(worth)} at its own price${row.keeps ? ` · keeps ${num(row.keeps, 1)} week${row.keeps === 1 ? '' : 's'} after picking` : ''}` }, whole > 1e-9 ? F.amount(whole, row.unit, row.group) : '—');
+        const openRow = () => openWhyRow(row, { part: carry ? 'own' : undefined, picked: pickedMode });
+        const season = cash$
+          ? whyCell(money(worth), `${whole > 1e-9 ? F.amount(whole, row.unit, row.group) : '—'} to sell over the season · press to see how this figure was made`, openRow)
+          : whyCell(whole > 1e-9 ? F.amount(whole, row.unit, row.group) : '—', `${money(worth)} at its own price${row.keeps ? ` · keeps ${num(row.keeps, 1)} week${row.keeps === 1 ? '' : 's'} after picking` : ''} · press to see how this figure was made`, whole > 1e-9 ? openRow : null);
         const peak = Math.max(0, ...cols.map(c => F.sum(seriesOf(m, row), c.i0, c.i1)));
         body.push(line('.hv-row', name, season, ownOf(m, row), row, carry ? peak : null, row, carry ? 'own' : undefined));
         body[body.length - 1].dataset.crop = row.cropId;
@@ -742,7 +1040,7 @@
         if (carry) {
           const from = `Carried in from ${(row.carriedFrom.length ? row.carriedFrom : [m.year - 1]).join(' and ')}`;
           body.push(line('.hv-var', h('td.hv-name', { title: `${row.name}: picked before Jan 1 and still to sell` }, from),
-            h('td.hv-total', cash$ ? money(row.carriedWorth) : F.amount(row.carriedTotal, row.unit, row.group)), carriedOf(row), row, peak, row, 'carried'));
+            whyCell(cash$ ? money(row.carriedWorth) : F.amount(row.carriedTotal, row.unit, row.group), `${row.name}, carried in · press to see how this figure was made`, () => openWhyRow(row, { part: 'carried' })), carriedOf(row), row, peak, row, 'carried'));
           Object.assign(body[body.length - 1].dataset, { hook: 'fc-carried', crop: row.cropId });
         }
         if (many && isOpen) {
@@ -754,13 +1052,19 @@
       if (cash$ ? part.length > 0 : g !== 'produce' && part.length > 1) {
         const all = new Float64Array(m.days); for (const r of part.filter(r => cash$ || g !== 'flower' || F.inStems(r))) { const src = seriesOf(m, r); for (let k = 0; k < m.days; k++) all[k] += src[k]; }
         const word = cash$ ? { produce: 'All vegetables', micro: 'All microgreens', flower: 'All flowers' }[g] : g === 'micro' ? 'All trays' : 'All stems';
-        body.push(line('.hv-sum', h('td.hv-name', word), h('td.hv-total', cash$ ? money(part.reduce((n, r) => n + r.worth, 0)) : num(F.shown(F.sum(all, 0, m.days - 1)))), all, null, null, cash$ ? null : { unit: g === 'micro' ? 'tray' : 'stem', group: g }));
+        const kindTotal = cash$
+          ? whyCell(money(part.reduce((n, r) => n + r.worth, 0)), `${word} · press to see how this figure was made`, () => openWhyTotal({ title: word, group: g, rows: part }))
+          : h('td.hv-total', num(F.shown(F.sum(all, 0, m.days - 1))));
+        body.push(line('.hv-sum', h('td.hv-name', word), kindTotal, all, null, null, cash$ ? null : { unit: g === 'micro' ? 'tray' : 'stem', group: g }));
         body[body.length - 1].dataset.hook = 'fc-kind-total';
         body[body.length - 1].dataset.group = g;
       }
     }
     // each week's revenue, and the season's: in amounts and in dollars alike, the foot is in dollars
-    const foot = plain('', h('td.hv-name', { title: GROSS, dataset: { hook: 'fc-revenue-label' } }, model().personal > 0 ? 'Revenue, commercial only' : 'Revenue'), h('td.hv-total', { dataset: { hook: 'fc-season-total' } }, money(rows.reduce((n, r) => n + r.worth, 0))), c => rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0));
+    const seasonWorth = rows.reduce((n, r) => n + r.worth, 0);
+    const foot = plain('', h('td.hv-name', { title: GROSS, dataset: { hook: 'fc-revenue-label' } }, model().personal > 0 ? 'Revenue, commercial only' : 'Revenue'),
+      whyCell(money(seasonWorth), `${GROSS} · press to see how this figure was made`, seasonWorth > 0 ? () => openWhyTotal({ title: 'Projected revenue', rows }) : null, { dataset: { hook: 'fc-season-total' } }),
+      c => rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0));
     foot.dataset.hook = 'fc-week-totals';
     return h('div.hv-scroll' + (fit ? '.fit' : ''), { id: 'hvScroll', dataset: { hook: 'fc-scroll' } }, h('table.hv' + (fit ? '.fit' : ''), { id: 'hvTable', dataset: { hook: 'fc-table', measure, fit: fit ? 'season' : '' } }, h('thead', head), h('tbody', body), h('tfoot', foot)));
   }
@@ -878,5 +1182,6 @@
     root.addEventListener('resize', () => { fitHeight($('hvScroll')); if (!fit) return; if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
   root.LRFHarvestView = { init, render, model, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
-    tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
+    tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); },
+    openWhyRow, openWhyTotal, checkOpen: () => checkOpen, setCheckOpen(on) { checkOpen = !!on; render(); } };
 })(window);
