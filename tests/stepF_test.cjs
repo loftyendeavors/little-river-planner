@@ -83,4 +83,112 @@ if (oldDir) {
   figures.unchanged = { plantings: base.plantings.length, rows: m1.rows.length, days: m1.rows.reduce((n, r) => n + r.days.length, 0) };
 } else check('the build before was given, to prove nothing moves by itself', false, 'give the folder of the previous js as the third argument');
 
+// ── 2. season-planning sheet for a restaurant (#693) ──
+{
+  const y26 = 2026;
+  const start26 = new Date(y26, 0, 1);
+  const idx26 = s => Math.round(E.dayDiff(E.s2d(s), start26));
+  const mkSeries = pairs => {
+    const d = new Float64Array(365);
+    for (const [isoDay, q] of pairs) d[idx26(isoDay)] += q;
+    return d;
+  };
+  const mkVal = (pairs, price) => mkSeries(pairs.map(([isoDay, q]) => [isoDay, q * price]));
+  // Expected example from #693: 0, 30, 40, 45, 40, 0 pints across six weeks (Jul 6 .. Aug 10, 2026) -> Jul 13 – Aug 3 · about 40 a week
+  // Note: mean of [30, 40, 45, 40] is 38.75 (floors to 38), median is 40 — distinguishes median from mean!
+  const sgPairs = [['2026-07-13', 30], ['2026-07-20', 40], ['2026-07-27', 45], ['2026-08-03', 40]];
+  const sgDays = mkSeries(sgPairs);
+  const sgVal = mkVal(sgPairs, 6);
+  // Shishito: 6 lb/wk in August (4 weeks), 12 lb/wk in September (4 weeks) -> request 10 lb/wk is short by 4 lb/wk in August only
+  const shPairs = [
+    ['2026-08-03', 6], ['2026-08-10', 6], ['2026-08-17', 6], ['2026-08-24', 6],
+    ['2026-08-31', 12], ['2026-09-07', 12], ['2026-09-14', 12], ['2026-09-21', 12],
+  ];
+  const shDays = mkSeries(shPairs);
+  const shVal = mkVal(shPairs, 5);
+  // Spinach with a mid-season gap: 20, 20 in May, 0 in summer, 20, 20 in Oct -> median over active weeks is 20 (not 0)
+  const spPairs = [['2026-05-04', 20], ['2026-05-11', 20], ['2026-10-05', 20], ['2026-10-12', 20]];
+  const spDays = mkSeries(spPairs);
+  const spVal = mkVal(spPairs, 4);
+  // Cut flower for group filter check
+  const flPairs = [['2026-07-13', 25], ['2026-07-20', 25]];
+  const flDays = mkSeries(flPairs);
+  const flVal = mkVal(flPairs, 1.5);
+  const synModel = {
+    year: y26,
+    start: start26,
+    days: 365,
+    date: i => E.addDays(start26, i),
+    index: d => Math.round(E.dayDiff(d, start26)),
+    rows: [
+      { key: 'tomato|pint', cropId: 'tomato', name: 'Tomatoes', unit: 'pint', group: 'produce', days: sgDays, value: sgVal, total: 155, worth: 930, varieties: [{ id: 'v-sg', name: 'Sungold', days: sgDays, value: sgVal, total: 155, worth: 930 }] },
+      { key: 'shishito|lb', cropId: 'shishito', name: 'Shishito', unit: 'lb', group: 'produce', days: shDays, value: shVal, total: 72, worth: 360, varieties: [] },
+      { key: 'spinach|lb', cropId: 'spinach', name: 'Spinach', unit: 'lb', group: 'produce', days: spDays, value: spVal, total: 80, worth: 320, varieties: [] },
+      { key: 'zinnia|stem', cropId: 'zinnia', name: 'Zinnia', unit: 'stem', group: 'flower', days: flDays, value: flVal, total: 50, worth: 75, varieties: [] },
+    ],
+  };
+  const fourWeeks = ['2026-07-13', '2026-07-20', '2026-07-27', '2026-08-03'];
+  const eightWeeks = ['2026-08-03', '2026-08-10', '2026-08-17', '2026-08-24', '2026-08-31', '2026-09-07', '2026-09-14', '2026-09-21'];
+  const demandCovered = [
+    ...fourWeeks.map(w => ({ buyerId: 'c1', buyer: 'Corner Bistro', week: w, product: 'tomato|pint', cropId: 'tomato', name: 'Tomatoes', unit: 'pint', amount: 20 })),
+    ...eightWeeks.map(w => ({ buyerId: 'c1', buyer: 'Corner Bistro', week: w, product: 'shishito|lb', cropId: 'shishito', name: 'Shishito', unit: 'lb', amount: 10 })),
+    // Separate restaurant must not leak onto Corner Bistro's sheet
+    { buyerId: 'c2', buyer: 'Harbor Kitchen', week: '2026-07-13', product: 'spinach|lb', cropId: 'spinach', name: 'Spinach', unit: 'lb', amount: 100 },
+  ];
+  const demandShort = [
+    ...fourWeeks.map(w => ({ buyerId: 'c1', buyer: 'Corner Bistro', week: w, product: 'tomato|pint', cropId: 'tomato', name: 'Tomatoes', unit: 'pint', amount: 50 })),
+    // Non-consecutive weeks split into two separate runs
+    { buyerId: 'c1', buyer: 'Corner Bistro', week: '2026-05-04', product: 'spinach|lb', cropId: 'spinach', name: 'Spinach', unit: 'lb', amount: 15 },
+    { buyerId: 'c1', buyer: 'Corner Bistro', week: '2026-05-18', product: 'spinach|lb', cropId: 'spinach', name: 'Spinach', unit: 'lb', amount: 15 },
+  ];
+  const sh1 = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered });
+  const txt1 = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered });
+  const txtNoPrice = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: false, demand: demandCovered });
+  const sh2 = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: false, prices: false, demand: demandShort });
+  const txt2 = F.seasonText(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: false, prices: false, demand: demandShort });
+  const tom = sh1.sections[0].items.find(i => i.key === 'tomato|pint');
+  const spItem = sh1.sections[0].items.find(i => i.key === 'spinach|lb');
+  check('#693: expected example shows Jul 13 – Aug 3 · about 40 a week using median over active weeks',
+    !!tom && tom.weekly === 40 && tom.varieties.length === 1 && tom.varieties[0].weekly === 40 && txt1.includes('Jul 13 – Aug 3 · about 40 a week · $6.00') && !txtNoPrice.includes('$6.00'),
+    { tom: tom && { weekly: tom.weekly, detail: tom.detail }, txt1 });
+  check('#693: crop with mid-season gap computes median over active supply weeks, not zero gap weeks',
+    !!spItem && spItem.weekly === 20 && spItem.detail.includes('May 4 – Oct 12 · about 20 a week'),
+    spItem && { weekly: spItem.weekly, detail: spItem.detail });
+  const reqTom20 = sh1.requests.find(r => r.product === 'tomato|pint');
+  const reqShi = sh1.requests.find(r => r.product === 'shishito|lb');
+  const reqTom50 = sh2.requests.find(r => r.product === 'tomato|pint');
+  const reqSpin = sh2.requests.filter(r => r.product === 'spinach|lb');
+  check('#693: covered request says The forecast covers it, partial-month shortfall names August, and another restaurant is excluded',
+    !!reqTom20 && reqTom20.status === 'covered' && reqTom20.line.includes('20 pints a week, Jul 13 – Aug 3. The forecast covers it.')
+      && !!reqShi && reqShi.status === 'short' && reqShi.shortBy === 4 && reqShi.line.includes('10 lb a week, Aug 3 – Sep 21. Forecast short by about 4 lb a week in August.')
+      && !sh1.requests.some(r => r.product === 'spinach|lb'),
+    sh1.requests.map(r => r.line));
+  check('#693: 50 pint request over [30,40,45,40] reports median shortfall of 10 pints a week, and non-consecutive weeks split into separate runs',
+    !!reqTom50 && reqTom50.status === 'short' && reqTom50.shortBy === 10 && txt2.includes('Forecast short by about 10 pints a week.') && reqSpin.length === 2,
+    { tom50: reqTom50 && reqTom50.line, spinRuns: reqSpin.map(r => r.line) });
+  const flOnly = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', group: 'flower', demand: demandCovered });
+  check('#693: group filter restricts both crop sections and buyer requests to the chosen kind',
+    flOnly.sections.length === 1 && flOnly.sections[0].group === 'flower' && flOnly.requests.length === 0,
+    { sections: flOnly.sections.map(s => s.group), requests: flOnly.requests.length });
+  const csv1 = F.seasonCsv(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, date: 'Dec 18, 2026', varieties: true, prices: true, demand: demandCovered });
+  check('#693: seasonCsv includes availability rows, variety rows, unit price column, and What you have asked for section',
+    csv1.startsWith('"Kind","Crop","Variety","Unit","From","To","About per week","Unit price (USD)"')
+      && csv1.includes('"Vegetables","Tomatoes","Sungold","pint","2026-07-13","2026-08-03","40","6.00"')
+      && csv1.includes('"What you have asked for","Unit","Requested per week","From","To","Forecast"')
+      && csv1.includes('"Shishito","lb","10","2026-08-03","2026-09-21","Forecast short by about 4 lb a week in August."'),
+    csv1);
+  const bList = F.buyers({
+    customers: [{ id: 'c1', name: 'Corner Bistro' }, { id: 'c2', name: 'Farm Stand' }],
+    lrfNext: {
+      buyerDemand: [
+        { buyerId: 'c1', buyer: 'corner bistro', week: '2026-07-13', product: 'tomato|pint', amount: 10 },
+        { buyerId: 'name/harbor kitchen', buyer: 'Harbor Kitchen', week: '2026-07-13', product: 'tomato|pint', amount: 5 },
+      ],
+    },
+  });
+  check('#693: buyers() merges customers and buyerDemand without duplicates, sorted by name',
+    JSON.stringify(bList.map(b => b.name)) === JSON.stringify(['Corner Bistro', 'Farm Stand', 'Harbor Kitchen']),
+    bList);
+}
+
 finished = true;

@@ -453,6 +453,112 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape"); wait(300)
     js("const d = document.querySelector('dialog[open]'); if (d) { d.close(); d.remove(); } return 1;")
 
+    # ══ #693: restaurant season-planning sheet, For selector, buyer demand verdicts, and preview-only variety notes ══
+    u_chef = js("return S.undo.length;")
+    chef_sub = js("""const eng = S.engine, m = HV.model('commercial'), weeks = F.periods(m, 'week');
+      const row = m.rows.find(r => r.group === 'produce' && !r.thing && r.varieties.some(v => v.id && eng.variety(v.id)) && weeks.filter(c => F.sendShown(F.sum(r.days, c.i0, c.i1), r.unit) >= 4).length >= 4);
+      if (!row) return null;
+      const vEntry = row.varieties.find(v => v.id && eng.variety(v.id) && weeks.some(c => F.sendShown(F.sum(v.days, c.i0, c.i1), row.unit) > 0));
+      if (!vEntry) return null;
+      const vObj = eng.variety(vEntry.id);
+      const active = weeks.filter(c => F.sendShown(F.sum(row.days, c.i0, c.i1), row.unit) >= 4);
+      // Pick 2 consecutive weeks for a covered run and 2 later consecutive weeks for a short run
+      let cov = null, sh = null;
+      for (let i = 0; i < active.length - 1; i++) {
+        if (Math.round(E.dayDiff(E.s2d(active[i + 1].key), E.s2d(active[i].key))) === 7) {
+          const pair = [active[i], active[i + 1]];
+          if (!cov) { cov = pair; i++; }
+          else if (!sh && Math.round(E.dayDiff(E.s2d(pair[0].key), E.s2d(cov[1].key))) > 7) { sh = pair; break; }
+        }
+      }
+      if (!cov || !sh) return null;
+      const covMin = Math.min(...cov.map(c => F.sendShown(F.sum(row.days, c.i0, c.i1), row.unit)));
+      const shMax = Math.max(...sh.map(c => F.sendShown(F.sum(row.days, c.i0, c.i1), row.unit)));
+      const covAmt = Math.max(1, Math.floor(covMin / 2));
+      const shAmt = shMax + 5;
+      const cust = (S.plan.customers || [])[0];
+      if (!cust) return null;
+      const noteText = 'Sweet crisp flavor note for chef check';
+      const descText = 'Catalog description detail for chef check';
+      A.commit('Variety note for chef check', [{ kind: 'variety', before: vObj, after: { ...vObj, notes: noteText, description: descText } }]);
+      const beforeDemand = (S.plan.lrfNext && S.plan.lrfNext.buyerDemand) || null;
+      const demand = [
+        ...(beforeDemand || []),
+        ...cov.map(c => ({ id: JSON.stringify([c.key, row.key, cust.id]), buyerId: cust.id, buyer: cust.name, week: c.key, product: row.key, cropId: row.cropId, name: row.name, unit: row.unit, amount: covAmt })),
+        ...sh.map(c => ({ id: JSON.stringify([c.key, row.key, cust.id]), buyerId: cust.id, buyer: cust.name, week: c.key, product: row.key, cropId: row.cropId, name: row.name, unit: row.unit, amount: shAmt })),
+        { id: JSON.stringify([cov[0].key, row.key, 'name/harbor kitchen']), buyerId: 'name/harbor kitchen', buyer: 'Harbor Kitchen', week: cov[0].key, product: row.key, cropId: row.cropId, name: row.name, unit: row.unit, amount: 99 },
+      ];
+      A.commit('Buyer demand for chef check', [{ kind: 'own', key: 'buyerDemand', before: beforeDemand, after: demand }]);
+      return { cust: cust.name, crop: row.name, key: row.key, varId: vEntry.id, varName: vEntry.name, noteText, descText, covAmt, shAmt };""")
+    wait(400)
+    check("#693: a subject crop, variety note and restaurant buyerDemand staged for the season sheet check", bool(chef_sub and chef_sub["cust"]), chef_sub)
+    if chef_sub:
+        click("#hvShareBtn", 500)
+        for_opts = js("const sel = hook('fc-share-for'); return sel ? { val: sel.value, opts: [...sel.options].map(o => o.textContent), hasSeason: [...$('hvShareRange').options].some(o => o.value === 'season') } : null;")
+        check("#693: For defaults to Everyone with today's list, and lists both plan.customers and buyers from buyerDemand",
+              for_opts and for_opts["val"] == "" and for_opts["hasSeason"] is False and chef_sub["cust"] in for_opts["opts"] and "Harbor Kitchen" in for_opts["opts"], for_opts)
+        page.select_option('[data-hook="fc-share-for"]', label=chef_sub["cust"])
+        wait(300)
+        chef_view = js("""const m = HV.model('commercial'), opts = { farm: S.plan.settings.farm || 'Farm', buyer: F.buyers(S.plan).find(b => b.name === arg.cust), varieties: false, prices: false, demand: S.plan.lrfNext?.buyerDemand || [] };
+          const wantText = F.seasonText(m, opts);
+          const reqs = hooks('fc-share-req').map(el => el.textContent.trim());
+          return { range: $('hvShareRange').value, text: $('hvSheet').textContent, head: wantText.split('\\n')[0], reqs, hasHarbor: $('hvSheet').textContent.includes('99') };""", chef_sub)
+        check("#693: picking a restaurant switches to The whole season with header, weekly amounts, and that restaurant's covered and short requests only",
+              chef_view and chef_view["range"] == "season" and chef_view["head"] in chef_view["text"] and "about " in chef_view["text"] and "a week" in chef_view["text"]
+              and any("The forecast covers it." in r for r in chef_view["reqs"]) and any("Forecast short by about" in r for r in chef_view["reqs"]) and not chef_view["hasHarbor"],
+              chef_view)
+        page.check("#hvShareVar")
+        page.check("#hvSharePrice")
+        wait(300)
+        before_note = js("""const btn = document.querySelector(`[data-hook="fc-share-var"][data-variety="${arg.varId}"]`);
+          const note = document.querySelector(`[data-hook="fc-share-var-note"][data-variety="${arg.varId}"]`);
+          return { hasBtn: !!btn, expanded: btn ? btn.getAttribute('aria-expanded') : null, hidden: note ? note.hidden : null, noteVisible: note ? seen(note) : null, hasPrice: $('hvSheet').textContent.includes('· $') };""", chef_sub)
+        check("#693: variety notes stay hidden on the quiet sheet until a variety name is opened, and Show prices adds prices",
+              before_note and before_note["hasBtn"] and before_note["expanded"] == "false" and before_note["hidden"] is True and before_note["noteVisible"] is False and before_note["hasPrice"] is True,
+              before_note)
+        page.locator(f'[data-hook="fc-share-var"][data-variety="{chef_sub["varId"]}"]').first.click()
+        wait(200)
+        opened_note = js("""const btn = document.querySelector(`[data-hook="fc-share-var"][data-variety="${arg.varId}"]`);
+          const note = document.querySelector(`[data-hook="fc-share-var-note"][data-variety="${arg.varId}"]`);
+          return { expanded: btn ? btn.getAttribute('aria-expanded') : null, hidden: note ? note.hidden : null, visible: note ? seen(note) : null, text: note ? note.textContent : '' };""", chef_sub)
+        check("#693: opening a variety name shows its seed-library notes and description in place",
+              opened_note and opened_note["expanded"] == "true" and opened_note["hidden"] is False and opened_note["visible"] is True
+              and chef_sub["noteText"] in opened_note["text"] and chef_sub["descText"] in opened_note["text"],
+              opened_note)
+        # While the note is open in the preview, Copy, Print and Download spreadsheet must all stay free of notes
+        page.click("#hvCopy")
+        wait(200)
+        copied_txt = page.evaluate("async () => { try { return await navigator.clipboard.readText(); } catch (_) { return ''; } }")
+        printed_txt = js("""const wasPrint = window.print; window.print = () => {}; $('hvPrint').click(); window.print = wasPrint;
+          const t = $('printSheet') ? $('printSheet').textContent : ''; document.body.classList.remove('printing'); return t;""")
+        chef_csv = download_rows()
+        csv_joined = "\n".join(",".join(r) for r in chef_csv)
+        check("#693: Copy, Print and Download spreadsheet carry the season sheet and never carry variety notes, even while a note is open in the preview",
+              chef_sub["cust"] in copied_txt and chef_sub["varName"] in copied_txt and chef_sub["noteText"] not in copied_txt and chef_sub["descText"] not in copied_txt
+              and copied_txt == printed_txt
+              and len(chef_csv) > 2 and chef_csv[0][:7] == ["Kind", "Crop", "Variety", "Unit", "From", "To", "About per week"] and chef_csv[0][7] == "Unit price (USD)"
+              and "What you have asked for" in csv_joined and chef_sub["noteText"] not in csv_joined and chef_sub["descText"] not in csv_joined,
+              {"copied_has_note": chef_sub["noteText"] in copied_txt, "same_print": copied_txt == printed_txt, "csv_head": chef_csv[0] if chef_csv else None, "csv_has_note": chef_sub["noteText"] in csv_joined})
+        page.locator(f'[data-hook="fc-share-var"][data-variety="{chef_sub["varId"]}"]').first.click()
+        wait(150)
+        closed_note = js("""const btn = document.querySelector(`[data-hook="fc-share-var"][data-variety="${arg.varId}"]`);
+          const note = document.querySelector(`[data-hook="fc-share-var-note"][data-variety="${arg.varId}"]`);
+          return { expanded: btn ? btn.getAttribute('aria-expanded') : null, hidden: note ? note.hidden : null };""", chef_sub)
+        check("#693: clicking the variety name again closes its notes", closed_note == {"expanded": "false", "hidden": True}, closed_note)
+        page.select_option('[data-hook="fc-share-for"]', value="")
+        wait(250)
+        back_ev = js("return { hasSeason: [...$('hvShareRange').options].some(o => o.value === 'season'), range: $('hvShareRange').value, text: $('hvSheet').textContent, undo: S.undo.length };")
+        check("#693: switching back to Everyone restores today's list unchanged and writes nothing to the plan",
+              back_ev and back_ev["hasSeason"] is False and "— what is available" in back_ev["text"] and back_ev["undo"] == u_chef + 2, back_ev)
+        page.keyboard.press("Escape")
+        wait(200)
+        js("const d = document.querySelector('dialog[open]'); if (d) { d.close(); d.remove(); } return 1;")
+    for _ in range(3):
+        if js("return S.undo.length;") > u_chef:
+            js("A.undo(); return 1;")
+            wait(400)
+    check("#693: temporary chef check records are undone cleanly", js("return S.undo.length;") == u_chef)
+
     # ══ a crop's forecast sold amount by month, in one call ══
     bm = js("""const m = F.build(S.engine, { year: A.planYear(), use: 'commercial' }), row = m.rows.filter(r => r.total > 0).sort((a, b) => b.worth - a.worth)[0], got = F.byMonth(S.engine, row.cropId), line = got.rows.find(r => r.key === row.key);
       return { n: line ? line.sold.length : 0, sold: line ? line.sold.reduce((a, b) => a + b, 0) : -1, worth: line ? line.worth.reduce((a, b) => a + b, 0) : -1, total: row.total, value: row.worth, rows: got.rows.length === m.rows.filter(r => r.cropId === row.cropId).length };""")

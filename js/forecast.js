@@ -362,6 +362,346 @@
     }
     return out.map(r => r.map(cell).join(',')).join('\r\n');
   }
+  const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const REQ_FMT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+  const normBuyer = s => String(s || '').trim().toLowerCase();
+  /** Buyers a season sheet can be addressed to: plan.customers plus any extra buyer named in lrfNext.buyerDemand. */
+  function buyers(plan) {
+    const out = [];
+    const byId = new Map();
+    const byName = new Map();
+    for (const c of (plan && plan.customers) || []) {
+      const name = String((c && c.name) || '').trim();
+      if (!name) continue;
+      const key = normBuyer(name);
+      if (byName.has(key)) continue;
+      const rec = { id: (c && c.id) || '', name, key };
+      out.push(rec);
+      byName.set(key, rec);
+      if (rec.id) byId.set(rec.id, rec);
+    }
+    for (const x of (plan && plan.lrfNext && plan.lrfNext.buyerDemand) || []) {
+      const name = String((x && x.buyer) || '').trim();
+      if (!name) continue;
+      const key = normBuyer(name);
+      if ((x.buyerId && byId.has(x.buyerId)) || byName.has(key)) continue;
+      const rec = { id: x.buyerId || 'name/' + key, name, key };
+      out.push(rec);
+      byName.set(key, rec);
+      if (rec.id) byId.set(rec.id, rec);
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function median(values) {
+    const a = values.slice().sort((x, y) => x - y);
+    const mid = Math.floor(a.length / 2);
+    return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+  }
+  function fmtMonthList(months) {
+    if (months.length <= 1) return months[0] || '';
+    if (months.length === 2) return `${months[0]} and ${months[1]}`;
+    return `${months.slice(0, -1).join(', ')} and ${months[months.length - 1]}`;
+  }
+  function fmtDateLong(d) {
+    return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  }
+  function fmtMd(d) {
+    return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  }
+  function fmtWindow(first, last) {
+    return first.key === last.key ? `Week of ${fmtMd(first.start)}` : `${fmtMd(first.start)} – ${fmtMd(last.start)}`;
+  }
+  function summarizeWeekly(days, value, unit, weeks, showPrice, fallbackPrice) {
+    const active = [];
+    for (const c of weeks) {
+      const q = sum(days, c.i0, c.i1);
+      if (sendShown(q, unit) <= 0) continue;
+      active.push({ col: c, q, worth: value ? sum(value, c.i0, c.i1) : 0 });
+    }
+    if (!active.length) return null;
+    const weekly = sendShown(median(active.map(x => x.q)), unit);
+    const totalQty = active.reduce((n, x) => n + x.q, 0);
+    const totalWorth = active.reduce((n, x) => n + x.worth, 0);
+    let price = '';
+    if (showPrice) {
+      if (totalWorth > 0 && totalQty > 0) price = (totalWorth / totalQty).toFixed(2);
+      else if (!value && fallbackPrice) price = fallbackPrice;
+    }
+    return {
+      first: active[0].col,
+      last: active[active.length - 1].col,
+      weeks: active.length,
+      weekly,
+      price,
+    };
+  }
+  function formatReqAmount(n, unit, group) {
+    const w = unitWord(n, unit, group);
+    return `${REQ_FMT.format(Number(n))} ${w || 'each'}`;
+  }
+  function formatShortVerdict(entries, shortWeeks, unit, group) {
+    if (!shortWeeks.length) return { status: 'covered', shortBy: 0, text: 'The forecast covers it.' };
+    const medGap = median(shortWeeks.map(w => w.gap));
+    let shortBy = sendShown(medGap, unit);
+    if (shortBy <= 0) shortBy = counted(unit) ? 1 : 0.1;
+    const shortAmt = sendAmount(shortBy, unit, group);
+    if (entries.length === 1) {
+      return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt}.` };
+    }
+    if (shortWeeks.length === 1) {
+      return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt} the week of ${fmtMd(shortWeeks[0].col.start)}.` };
+    }
+    if (shortWeeks.length === entries.length) {
+      return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt} a week.` };
+    }
+    const runMonths = [];
+    for (const e of entries) {
+      const m = MONTHS_LONG[e.col.start.getMonth()];
+      if (!runMonths.includes(m)) runMonths.push(m);
+    }
+    const shortMonths = [];
+    for (const w of shortWeeks) {
+      const m = MONTHS_LONG[w.col.start.getMonth()];
+      if (!shortMonths.includes(m)) shortMonths.push(m);
+    }
+    if (shortMonths.length < runMonths.length) {
+      return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt} a week in ${fmtMonthList(shortMonths)}.` };
+    }
+    return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt} a week (${shortWeeks.length} of ${entries.length} weeks).` };
+  }
+  /**
+   * A whole-season planning sheet for one restaurant: one line per crop (and per variety when options.varieties is on),
+   * with availability window, median weekly amount (rounded down via sendShown), optional unit price, and that restaurant's
+   * buyerDemand lines grouped into runs of weeks with forecast verdicts. Pure read; writes nothing.
+   */
+  function seasonSheet(model, options = {}) {
+    const farm = options.farm || 'Farm';
+    const rawBuyer = options.buyer;
+    const buyer = typeof rawBuyer === 'string'
+      ? { id: '', name: rawBuyer.trim(), key: normBuyer(rawBuyer) }
+      : { id: (rawBuyer && rawBuyer.id) || '', name: String((rawBuyer && rawBuyer.name) || '').trim(), key: normBuyer(rawBuyer && rawBuyer.name) };
+    const dateText = typeof options.date === 'string'
+      ? options.date
+      : fmtDateLong(options.date instanceof Date ? options.date : new Date());
+    const weeks = periods(model, 'week');
+    const weekByKey = new Map(weeks.map(c => [c.key, c]));
+    const rowByKey = new Map(model.rows.map(r => [r.key, r]));
+    const sections = [];
+    for (const [g, shortTitle, title] of GROUPS) {
+      if (options.group && g !== options.group) continue;
+      const items = [];
+      for (const row of model.rows) {
+        if (row.group !== g) continue;
+        const summary = summarizeWeekly(row.days, row.value, row.unit, weeks, !!options.prices, '');
+        if (!summary) continue;
+        const unitLabel = unitWord(1, row.unit, row.group) || 'each';
+        const varList = [];
+        if (options.varieties) {
+          const cand = [];
+          for (const v of row.varieties || []) {
+            const vs = summarizeWeekly(v.days, v.value, row.unit, weeks, !!options.prices, summary.price);
+            if (vs) cand.push({ id: v.id || '', name: v.name, ...vs });
+          }
+          const breakdown = cand.length > 1 || (cand.length === 1 && cand[0].id);
+          if (breakdown) varList.push(...cand);
+        }
+        items.push({
+          row,
+          cropId: row.cropId,
+          key: row.key,
+          name: row.name,
+          unit: row.unit,
+          unitLabel,
+          group: row.group,
+          ...summary,
+          varieties: varList,
+        });
+      }
+      if (items.length) sections.push({ group: g, short: shortTitle, title, items });
+    }
+    const requests = [];
+    if (buyer.name && Array.isArray(options.demand) && options.demand.length) {
+      const byProduct = new Map();
+      for (const x of options.demand) {
+        if (!x || !(Number(x.amount) > 0)) continue;
+        const col = weekByKey.get(x.week);
+        if (!col) continue;
+        const sameBuyer = (buyer.id && x.buyerId === buyer.id) || (buyer.key && normBuyer(x.buyer) === buyer.key);
+        if (!sameBuyer) continue;
+        const row = rowByKey.get(x.product) || null;
+        const group = (row && row.group) || groupOf({ id: x.cropId, name: x.name || '' }, x.unit);
+        if (options.group && group !== options.group) continue;
+        let bucket = byProduct.get(x.product);
+        if (!bucket) {
+          bucket = {
+            product: x.product,
+            row,
+            name: (row && row.name) || x.name || x.product,
+            unit: (row && row.unit) || x.unit || 'each',
+            group,
+            byWeek: new Map(),
+          };
+          byProduct.set(x.product, bucket);
+        }
+        const prev = bucket.byWeek.get(x.week);
+        if (prev) prev.amount += Number(x.amount);
+        else bucket.byWeek.set(x.week, { week: x.week, col, amount: Number(x.amount) });
+      }
+      const buckets = [...byProduct.values()].sort((a, b) => a.name.localeCompare(b.name));
+      for (const bucket of buckets) {
+        const ordered = [...bucket.byWeek.values()].sort((a, b) => a.week.localeCompare(b.week));
+        const runs = [];
+        for (const entry of ordered) {
+          const lastRun = runs[runs.length - 1];
+          const prevEntry = lastRun && lastRun[lastRun.length - 1];
+          const consecutive = prevEntry && Math.round(E.dayDiff(E.s2d(entry.week), E.s2d(prevEntry.week))) === 7;
+          const sameAmount = prevEntry && Math.abs(entry.amount - prevEntry.amount) < 1e-9;
+          if (consecutive && sameAmount) lastRun.push(entry);
+          else runs.push([entry]);
+        }
+        for (const entries of runs) {
+          const shortWeeks = [];
+          for (const e of entries) {
+            const rawSupply = bucket.row ? sum(bucket.row.days, e.col.i0, e.col.i1) : 0;
+            const avail = sendShown(rawSupply, bucket.unit);
+            const gap = e.amount - avail;
+            if (gap > 1e-9) shortWeeks.push({ week: e.week, col: e.col, gap });
+          }
+          const v = formatShortVerdict(entries, shortWeeks, bucket.unit, bucket.group);
+          const first = entries[0].col;
+          const last = entries[entries.length - 1].col;
+          const amtText = formatReqAmount(entries[0].amount, bucket.unit, bucket.group);
+          const spanText = entries.length === 1
+            ? `${amtText}, week of ${fmtMd(first.start)}`
+            : `${amtText} a week, ${fmtMd(first.start)} – ${fmtMd(last.start)}`;
+          requests.push({
+            product: bucket.product,
+            name: bucket.name,
+            unit: bucket.unit,
+            group: bucket.group,
+            amount: entries[0].amount,
+            first,
+            last,
+            weeks: entries.length,
+            shortWeeks: shortWeeks.length,
+            status: v.status,
+            shortBy: v.shortBy,
+            verdict: v.text,
+            line: `${bucket.name}: ${spanText}. ${v.text}`,
+          });
+        }
+      }
+    }
+    const labels = [];
+    for (const sec of sections) {
+      for (const item of sec.items) {
+        item.label = `${item.name}, ${item.unitLabel}`;
+        labels.push(item.label);
+        for (const v of item.varieties) labels.push(`  ${v.name}`);
+      }
+    }
+    const maxLabel = labels.reduce((m, s) => Math.max(m, s.length), 0);
+    const padTo = Math.min(44, Math.max(24, maxLabel + 3));
+    for (const sec of sections) {
+      for (const item of sec.items) {
+        const parts = seasonLineParts(item.label, item, padTo, '  ');
+        item.dots = parts.dots;
+        item.detail = parts.detail;
+        for (const v of item.varieties) {
+          const vp = seasonLineParts(v.name, v, padTo, '    ');
+          v.dots = vp.dots;
+          v.detail = vp.detail;
+        }
+      }
+    }
+    const head = `${farm}, ${model.year} season${buyer.name ? `, for ${buyer.name}` : ''}`;
+    const subhead = `Forecast from the crop plan, ${dateText}. Quantities are estimates and move with the weather.`;
+    return { farm, year: model.year, buyer, dateText, head, subhead, padTo, sections, requests };
+  }
+  function seasonLineParts(label, item, padTo, indent) {
+    const dots = '.'.repeat(Math.max(3, padTo - (indent.length - 2 + label.length)));
+    const price = item.price ? ` · $${item.price}` : '';
+    const detail = `${fmtWindow(item.first, item.last)} · about ${fmt(item.weekly)} a week${price}`;
+    return { dots, detail };
+  }
+  /** Plain-text season-planning sheet for one restaurant (email, copy, print). Never includes variety notes. */
+  function seasonText(model, options = {}) {
+    const data = seasonSheet(model, options);
+    const lines = [data.head, data.subhead];
+    if (!data.sections.length) {
+      lines.push('', 'Nothing forecast.');
+    }
+    for (const sec of data.sections) {
+      lines.push('', sec.title);
+      for (const item of sec.items) {
+        lines.push(`  ${item.label} ${item.dots} ${item.detail}`);
+        for (const v of item.varieties) {
+          lines.push(`    ${v.name} ${v.dots} ${v.detail}`);
+        }
+      }
+    }
+    if (data.requests.length) {
+      lines.push('', 'What you have asked for');
+      for (const req of data.requests) {
+        lines.push(`  ${req.line}`);
+      }
+    }
+    return lines.join('\n');
+  }
+  /** Spreadsheet (CSV) of the season-planning sheet for one restaurant. Never includes variety notes. */
+  function seasonCsv(model, options = {}) {
+    const cell = v => {
+      let s = String(v == null ? '' : v);
+      if (/^\s*[=+\-@]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+    const data = seasonSheet(model, options);
+    const showPrices = !!options.prices;
+    const out = [
+      ['Kind', 'Crop', 'Variety', 'Unit', 'From', 'To', 'About per week', ...(showPrices ? ['Unit price (USD)'] : [])],
+    ];
+    for (const sec of data.sections) {
+      for (const item of sec.items) {
+        out.push([
+          sec.short,
+          item.name,
+          'All',
+          item.unit,
+          E.d2s(item.first.start),
+          E.d2s(item.last.start),
+          item.weekly,
+          ...(showPrices ? [item.price] : []),
+        ]);
+        for (const v of item.varieties) {
+          out.push([
+            sec.short,
+            item.name,
+            v.name,
+            item.unit,
+            E.d2s(v.first.start),
+            E.d2s(v.last.start),
+            v.weekly,
+            ...(showPrices ? [v.price] : []),
+          ]);
+        }
+      }
+    }
+    if (data.requests.length) {
+      out.push([]);
+      out.push(['What you have asked for', 'Unit', 'Requested per week', 'From', 'To', 'Forecast']);
+      for (const req of data.requests) {
+        out.push([
+          req.name,
+          req.unit,
+          req.amount,
+          E.d2s(req.first.start),
+          E.d2s(req.last.start),
+          req.verdict,
+        ]);
+      }
+    }
+    return out.map(r => r.map(cell).join(',')).join('\r\n');
+  }
   /** Weeks, between the first and last harvest of some rows, in which nothing is picked: the gaps a succession would fill. */
   function gaps(model, rows) {
     const s = season(model, rows);
@@ -377,5 +717,5 @@
     return out;
   }
 
-  return { GROUPS, MONTHS, useOf, useOfBed, follows, build, kept, isKept, byMonth, sendAmount, sendShown, counted, sum, share, periods, season, available, glance, text, csv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
+  return { GROUPS, MONTHS, useOf, useOfBed, follows, build, kept, isKept, byMonth, sendAmount, sendShown, counted, sum, share, periods, season, available, glance, text, csv, buyers, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
 });
