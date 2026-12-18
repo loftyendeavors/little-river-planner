@@ -1341,7 +1341,7 @@
     const kept = [];
     const plateBoxes = plateWorld.map(p => ({ id: p.id, l: p.x0 * z + view.x, r: p.x1 * z + view.x, t: p.y0 * z + view.y, b: p.y1 * z + view.y }));
     if (useCanvas) {
-      const PILL_TEXT_H = 13.75;
+      const PILL_TEXT_H = 14;
       if (layers.labels) {
         for (const g of gardenDraw) {
           g.sw = measureBodyEm(g.name, 650) * 11 + 12;

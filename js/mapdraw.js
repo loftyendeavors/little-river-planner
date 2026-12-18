@@ -54,6 +54,28 @@
     return out;
   }
 
+  function measureCentralRatio(family, weight) {
+    if (typeof document === 'undefined') {
+      return 0.36;
+    }
+    if (!resolveCtx) {
+      const cv = document.createElement('canvas');
+      cv.width = 1;
+      cv.height = 1;
+      resolveCtx = cv.getContext('2d');
+    }
+    if (!resolveCtx) {
+      return 0.36;
+    }
+    resolveCtx.font = `${weight} 100px ${family}`;
+    resolveCtx.textBaseline = 'alphabetic';
+    const m = resolveCtx.measureText('Mg');
+    if (typeof m.fontBoundingBoxAscent === 'number' && typeof m.fontBoundingBoxDescent === 'number') {
+      return (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 200;
+    }
+    return 0.36;
+  }
+
   function readTheme() {
     const cs = root.getComputedStyle(document.documentElement);
     const tok = (name, fb) => resolveColor(cs.getPropertyValue(name).trim(), fb);
@@ -72,6 +94,9 @@
     for (const name of names) {
       lensVars[`var(${name})`] = tok(name, '#fbfcfb');
     }
+    const body = rawFont('--body', '"Instrument Sans", sans-serif');
+    const display = rawFont('--display', '"Instrument Sans", sans-serif');
+    const mono = rawFont('--mono', '"Instrument Sans", sans-serif');
     theme = {
       paper: tok('--paper', '#eff1ee'),
       surface: tok('--surface', '#ffffff'),
@@ -86,9 +111,12 @@
       bad: tok('--bad', '#b43a2a'),
       willPlantFill: resolveColor(`color-mix(in srgb, ${flagHex} 16%, transparent)`, 'rgba(228, 82, 27, 0.16)'),
       dropPartialStroke: resolveColor(`color-mix(in srgb, ${inkHex} 70%, transparent)`, 'rgba(19, 36, 28, 0.70)'),
-      body: rawFont('--body', '"Instrument Sans", sans-serif'),
-      display: rawFont('--display', '"Instrument Sans", sans-serif'),
-      mono: rawFont('--mono', '"Instrument Sans", sans-serif'),
+      body,
+      display,
+      mono,
+      bodyCentral: measureCentralRatio(body, 600),
+      displayCentral: measureCentralRatio(display, 650),
+      monoCentral: measureCentralRatio(mono, 600),
       lensVars,
     };
     hatchPatterns.clear();
@@ -179,8 +207,8 @@
   //               0 2px 4px rgb(19 36 28 / 0.22),
   //               0 14px 28px -6px rgb(19 36 28 / 0.26),
   //               0 40px 80px -24px rgb(19 36 28 / 0.4)
-  const SHEET_PAD = 112;
-  const SHEET_CORE = 80;
+  const SHEET_PAD = 128;
+  const SHEET_CORE = 260;
   const SHEET_RADIUS = 12;
   let sheetShadowSprite = null;
 
@@ -297,8 +325,6 @@
     c.beginPath();
     c.moveTo(0, 0);
     c.lineTo(0, size);
-    c.moveTo(size, 0);
-    c.lineTo(size, size);
     c.stroke();
     const pat = ctx.createPattern(tile, 'repeat');
     if (pat && typeof DOMMatrix !== 'undefined' && pat.setTransform) {
@@ -380,10 +406,10 @@
       return;
     }
 
-    // Soft plate drop shadow rendered once on a downscaled buffer (eliminates full-res CPU blur cost).
+    // Soft plate drop shadow rendered once on an offscreen buffer (0.25x while moving, 1x when settled).
     // CSS drop-shadow(0 1px 1px ...) + drop-shadow(0 5px 9px ...) on photo,
     // or drop-shadow(0 1px 1px ...) + drop-shadow(0 5px 10px ...) without photo.
-    const scale = moving ? 0.25 : 0.5;
+    const scale = moving ? 0.25 : 1;
     const sw = Math.max(1, Math.ceil(cssW * scale));
     const sh = Math.max(1, Math.ceil(cssH * scale));
     const sctx = ensurePlateShadowCanvas(sw, sh);
@@ -743,7 +769,7 @@
     const lensShow = lensOn && !armed && !dropping;
 
     ctx.save();
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
 
@@ -770,8 +796,9 @@
         ctx.lineWidth = 10.5 * 0.3;
         ctx.strokeStyle = lf.light ? 'rgba(19, 36, 28, 0.72)' : 'rgba(255, 255, 255, 0.86)';
         ctx.fillStyle = lf.light ? '#ffffff' : '#10201a';
-        ctx.strokeText(lf.text, 0, 0);
-        ctx.fillText(lf.text, 0, 0);
+        const ly = 10.5 * T.monoCentral;
+        ctx.strokeText(lf.text, 0, ly);
+        ctx.fillText(lf.text, 0, ly);
         ctx.restore();
         continue;
       }
@@ -794,6 +821,7 @@
         const sx = wx * z + vx;
         const sy = wy * z + vy;
         const px = draw.px;
+        const yOff = px * T.bodyCentral;
         const strokeStyle = part.dark ? 'rgba(10, 22, 16, 0.36)' : 'rgba(255, 255, 255, 0.42)';
         const fillStyle = part.dark ? '#ffffff' : '#13241c';
 
@@ -811,12 +839,12 @@
         if (draw.mode === '2') {
           ctx.textAlign = 'center';
           ctx.font = fontSpec(600, px, T.body);
-          const y1 = -0.46 * px;
+          const y1 = -0.46 * px + yOff;
           ctx.strokeText(draw.line1, 0, y1);
           ctx.fillText(draw.line1, 0, y1);
           ctx.globalAlpha = baseAlpha * 0.82;
           ctx.font = fontSpec(400, px, T.body);
-          const y2 = (-0.46 + 1.14) * px;
+          const y2 = (-0.46 + 1.14) * px + yOff;
           ctx.strokeText(draw.line2, 0, y2);
           ctx.fillText(draw.line2, 0, y2);
         } else if (draw.mode === 'cv') {
@@ -828,17 +856,17 @@
           const w2 = ctx.measureText(suffix).width;
           const x0 = -(w1 + w2) / 2;
           ctx.font = fontSpec(600, px, T.body);
-          ctx.strokeText(draw.line1, x0, 0);
-          ctx.fillText(draw.line1, x0, 0);
+          ctx.strokeText(draw.line1, x0, yOff);
+          ctx.fillText(draw.line1, x0, yOff);
           ctx.globalAlpha = baseAlpha * 0.82;
           ctx.font = fontSpec(400, px, T.body);
-          ctx.strokeText(suffix, x0 + w1, 0);
-          ctx.fillText(suffix, x0 + w1, 0);
+          ctx.strokeText(suffix, x0 + w1, yOff);
+          ctx.fillText(suffix, x0 + w1, yOff);
         } else {
           ctx.textAlign = 'center';
           ctx.font = fontSpec(600, px, T.body);
-          ctx.strokeText(draw.line1, 0, 0);
-          ctx.fillText(draw.line1, 0, 0);
+          ctx.strokeText(draw.line1, 0, yOff);
+          ctx.fillText(draw.line1, 0, yOff);
         }
         ctx.restore();
       }
@@ -859,9 +887,10 @@
     }
 
     ctx.save();
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
+    const tagYOff = 9 * T.bodyCentral;
 
     for (let i = 0; i < visible.length; i++) {
       const item = visible[i];
@@ -876,7 +905,7 @@
       const wx = geo.x + tag.lx * cos - tag.ly * sin;
       const wy = geo.y + tag.lx * sin + tag.ly * cos;
       const sx = wx * z + vx;
-      const sy = wy * z + vy;
+      const sy = wy * z + vy + tagYOff;
       const active = item.sel || item.hasSel || hoveredBedId === item.id;
 
       ctx.globalAlpha = item.dim ? 0.2 : 1;
@@ -908,8 +937,9 @@
     ctx.save();
     ctx.font = fontSpec(650, 11, T.display);
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = 'alphabetic';
     ctx.lineWidth = 1;
+    const gYOff = 11 * T.displayCentral;
 
     for (let i = 0; i < gardens.length; i++) {
       const g = gardens[i];
@@ -943,7 +973,7 @@
       ctx.stroke();
 
       ctx.fillStyle = hovered || onPhoto ? '#ffffff' : T.ink;
-      ctx.fillText(g.name, sx, sy);
+      ctx.fillText(g.name, sx, sy + gYOff);
     }
 
     ctx.restore();
