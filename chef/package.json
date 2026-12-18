@@ -1,0 +1,11 @@
+{
+  "name": "lrf-chef-link",
+  "private": true,
+  "description": "The chef's page of a restaurant's chef link. Separate from the planner; built to chef/dist.",
+  "scripts": {
+    "build": "esbuild src/app.tsx --bundle --minify --target=es2020,safari15 --outfile=dist/app.js",
+    "fixture": "node fixture/make-fixture.cjs"
+  },
+  "dependencies": { "react": "19.2.0", "react-dom": "19.2.0", "lucide-react": "1.94.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
