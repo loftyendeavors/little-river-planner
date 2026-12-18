@@ -133,8 +133,20 @@
     return h(`select.cd-f${o.mine ? '.mine' : ''}${o.cls || ''}`, { title: o.tip || null, 'aria-label': o.label, dataset: { key: o.key }, onchange: e => act(() => o.save(e.target.value)) },
       o.options.map(x => (!x ? h('hr') : x.group ? h('optgroup', { label: x.group }, x.options.map(option)) : option(x))));
   }
+  const daysWord = n => (n === 1 ? 'day' : 'days');
+  const weeksWord = n => (n === 1 ? 'week' : 'weeks');
+  const unitLabel = (unit, value) => {
+    const n = Number(value);
+    if (unit === 'd') return daysWord(n);
+    if (unit === 'wk') return weeksWord(n);
+    return unit;
+  };
   /** A line of a group: its name at one edge, its figure and unit at the other. Pressing the line goes to the figure. */
-  const line = (name, control, unit = '') => h(control.matches('input, select') ? 'label.cd-l' : 'div.cd-l', h('span', name), control, control.matches('select') ? null : h('span.cd-u', unit));
+  const line = (name, control, unit = '') => {
+    const u = unitLabel(unit, control.value);
+    const wide = u.length > 4 || u === 'head' || u === 'stem';
+    return h(control.matches('input, select') ? 'label.cd-l' : 'div.cd-l', h('span', name), control, control.matches('select') ? null : h(`span.cd-u${wide ? '.wide' : ''}`, u));
+  };
   const fixed = text => h('b.cd-t', text);
   const group = (title, rows, note, small) => h('section.cd-g', h('h3', title, small ? h('small', small) : null), rows, note ? h('p', note) : null);
   const kit = { line, box, pick, issue };
@@ -410,17 +422,20 @@
       const k = cropKind(m);
       counts.set(k, (counts.get(k) || 0) + 1);
     }
-    const chip = (value, label, n) => h('button.chip', {
-      type: 'button',
-      'aria-pressed': String(ui.kind === value),
-      disabled: value !== '' && n === 0,
-      dataset: { key: `kind|${value}`, kind: value || 'all', hook: 'cd-kind' },
-      onclick: () => {
-        ui.kind = value;
-        ui.pinned = null;
-        schedule();
-      }
-    }, label, h('small', num(n)));
+    const chip = (value, label, n) => {
+      const pressed = ui.kind === value;
+      return h('button.chip', {
+        type: 'button',
+        'aria-pressed': String(pressed),
+        disabled: n === 0 && !pressed,
+        dataset: { key: `kind|${value}`, kind: value, hook: 'cd-kind' },
+        onclick: () => {
+          ui.kind = pressed ? '' : value;
+          ui.pinned = null;
+          schedule();
+        }
+      }, label, h('small', num(n)));
+    };
     const farm = App.state.plan.settings, every = [['Germination', `${farmFig().germ}%`, farm.germ > 0], ['Spare plants', `${farmFig().spare}%`, farmFig().spareSet], ['Hardening off', `${all.eng.hardenDays()} days`, false], ['Turnover', `${farmFig().turnover} days`, farm.turnover != null]];
     host.classList.toggle('ask', ui.show === 'ask');
     if (quietLink) $('cdKeep').append(quietLink);
@@ -435,7 +450,7 @@
         h('div.cd-tools',
           h('label.cd-find', icon('M7 2.75a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5ZM10.2 10.2l3 3'), h('input', { type: 'search', id: 'cdFind', placeholder: 'Find a crop or variety', 'aria-label': 'Find a crop or variety', autocomplete: 'off', value: ui.query, dataset: { key: 'find' }, oninput: e => { ui.query = e.target.value; ui.pinned = null; schedule(); } })),
           h('div.seg', { role: 'group', 'aria-label': 'Which crops to list' }, seg('', 'All'), seg('ask', 'Confirm', all.open.length), seg('check', 'Check', flagged)),
-          h('div.sd-filters', { role: 'group', 'aria-label': 'Which kinds' }, chip('', 'All', base.length), root.LRFForecast.GROUPS.map(([g, short]) => chip(g, short, counts.get(g) || 0))))),
+          h('div.sd-filters', { role: 'group', 'aria-label': 'Which kinds' }, root.LRFForecast.GROUPS.map(([g, short]) => chip(g, short, counts.get(g) || 0))))),
       h(`button.cd-every${ui.cur === 'farm' ? '.on' : ''}`, { type: 'button', 'aria-current': ui.cur === 'farm' ? 'true' : null, dataset: { hook: 'cd-every', key: 'every' }, onclick: () => open('farm') }, four(40), h('span.cd-et', h('b', 'Every crop'), h('small', 'The farm’s defaults')),
         typed ? h('span.cd-ev', every.map(([what, value, own]) => h('span', h(`i${own ? '.mine' : ''}`, value), h('small', what)))) : null),
       h('div.cd-scroll', { role: 'table', 'aria-label': 'Crops' }, head(typed), rows(L, typed),
@@ -488,12 +503,16 @@
   }
   /** Under the strips: seed to first pick, what the days are counted from, and what grey and bold mean. */
   function foot(m) {
-    const sums = m.places.filter(p => p.nursery).map(p => [p.env, p.nursery + p.days]), same = new Set(sums.map(s => s[1])).size === 1;
+    const sums = m.places.filter(p => p.nursery).map(p => [p.env, p.nursery + p.days]);
+    const same = new Set(sums.map(s => s[1])).size === 1;
     const out = [];
-    if (sums.length) out.push(h('span', same ? [h('b', `${sums[0][1]} days`), ' from seed to first pick'] : ['Seed to first pick: ', sums.map(([env, n], i) => [i ? ', ' : '', h('b', `${n} days`), ` ${IN[env]}`])]));
-    out.push(counted(m), addPlace(m));
-    out.push(h('span.cd-keyline', 'Grey is a default, ', h('b', 'bold'), ' is yours'));
-    return h('p.cd-foot', out);
+    if (sums.length) {
+      out.push(h('p.cd-foot-line', same ? [h('b', `${sums[0][1]} days`), ' from seed to first pick'] : ['Seed to first pick: ', sums.map(([env, n], i) => [i ? ', ' : '', h('b', `${n} days`), ` ${IN[env]}`])]));
+    }
+    const cnt = counted(m);
+    if (cnt) out.push(cnt);
+    out.push(h('div.cd-foot-bar', addPlace(m), h('span.cd-keyline', 'Grey is a default, ', h('b', 'bold'), ' is yours')));
+    return h('div.cd-foot', out);
   }
   /** A line for a place the crop is not planted in yet, so that its figures there can be set first. Nothing is written by asking. */
   function addPlace(m) {
@@ -504,15 +523,17 @@
       ui.focus = `strip|${m.id}|${env}|growing`;
       schedule();
     };
-    return h('select.cd-f.cd-more-places', { 'aria-label': `Another place for ${full(m)}`, title: 'Set figures for a place it is not planted in yet', dataset: { key: `place|${m.id}`, hook: 'cd-place' }, onchange: e => { if (e.target.value) add(e.target.value); } },
-      h('option', { value: '' }, 'Add a place'), m.more.map(env => h('option', { value: env }, PLACE[env])));
+    return h('span.cd-unit-add',
+      h('select.cd-f.cd-more-places', { 'aria-label': `Another place for ${full(m)}`, title: 'Set figures for a place it is not planted in yet', dataset: { key: `place|${m.id}`, hook: 'cd-place' }, onchange: e => { if (e.target.value) add(e.target.value); } },
+        h('option', { value: '' }, 'Add a place'), m.more.map(env => h('option', { value: env }, PLACE[env]))));
   }
   /** "Days counted from": never changed by typing days, only here, and the answer says what moved. */
   function counted(m) {
     const eng = App.state.engine;
     if (m.hc.micro || eng.startFixed(m.c)) return null;
-    const rule = eng.startRule(m.id), kept = m.places.find(p => p.timing && p.timing.off && p.timing.mine);
-    return h('span.cd-counted', { dataset: { hook: 'cd-counted' } }, h('label', 'Days counted from ',
+    const rule = eng.startRule(m.id);
+    const kept = m.places.find(p => p.timing && p.timing.off && p.timing.mine);
+    return h('p.cd-counted', { dataset: { hook: 'cd-counted' } }, h('label', 'Days counted from ',
       pick({ key: `from|${m.id}`, value: rule.set ? rule.from : '', mine: rule.set, label: 'Days counted from', tip: 'What a typed figure is kept as. The strip always shows days in the bed.', options: [['', 'transplanting, not set'], ...Object.entries(FROM)], save: v => App.setStart(m.id, { from: v || null }, words(m, null, v ? `days counted from ${FROM[v]}` : 'where its days count from is not set')) })),
     rule.from === 'direct' ? h('label', ', less ', box({ key: `less|${m.id}`, value: rule.less, mine: rule.lessSet ? rule.less : null, whole: true, max: 120, label: 'Days less as a transplant', save: n => App.setStart(m.id, { less: n }, words(m, null, `${n == null ? eng.START_LESS : n} days less as a transplant`)) }), ' as a transplant') : null,
     kept ? `: ${kept.bed} in the bed is ${kept.timing.mine}` : '');
@@ -564,7 +585,7 @@
     if (soil) {
       const after = Math.round((+c.potUpWk > 0 ? +c.potUpWk : 2) * 7), up = c.prop === 'potup', upAt = n => setRecord(m, { prop: 'potup', potUpWk: n / 7 }, `potted up at ${n} days`);
       if (c.prop !== 'pot') R.push(line('Potted up', pick({ key: `potup|${m.id}`, value: up ? 'yes' : 'no', mine: up, label: 'Potted up', options: [['no', 'No'], ['yes', 'Yes']], save: v => (v === 'yes' ? upAt(after) : setRecord(m, { prop: null }, 'not potted up')) })));
-      if (up) R.push(line('Potted up at', box({ key: `upat|${m.id}`, value: after, mine: recordMine(m, 'potUpWk') != null ? after : null, whole: true, min: 1, max: 365, label: 'Days from seeding to potting up', save: n => (n == null ? setRecord(m, { potUpWk: null }, 'potted up at the default days') : upAt(n)) }), 'd'));
+      if (up) R.push(line('Potted up at', box({ key: `upat|${m.id}`, value: after, mine: recordMine(m, 'potUpWk') != null ? after : null, whole: true, min: 1, max: 365, label: 'Days from seeding to potting up', save: n => (n == null ? setRecord(m, { potUpWk: null }, 'potted up at the default days') : upAt(n)) }), daysWord(after)));
       if (potted) {
         const size = +c.potSize > 0 ? +c.potSize : 4.5, carrier = c.carrierSize || 0;
         R.push(line('Pot', pick({ key: `pot|${m.id}`, value: size, mine: recordMine(m, 'potSize') != null, label: 'Pot size', options: [...new Set([4, 4.5, size])].map(n => [n, `${n} in`]), save: v => setRecord(m, { potSize: +v }, `into ${v} in pots`) })),
@@ -572,8 +593,8 @@
       }
       if (soil.nursery) {
         const rule = eng.coolRules().find(x => x.cropId === m.id), heat = rule && rule.after != null ? +rule.after : Math.max(0, soil.nursery - harden);
-        R.push(line('Under heat', box({ key: `heat|${m.id}`, value: heat, mine: rule ? heat : null, whole: true, max: 60, label: 'Days under heat', tip: 'Days on the heated benches before the trays move to the unheated ones.', save: n => { const before = plan.nursery || null, after = n == null ? N.removeCool(before, m.id) : N.setCool(before, m.id, { after: n }); return recordStep(m, words(m, null, n == null ? 'under heat until hardening off' : `under heat ${fromTo(heat, n)} days, then the unheated benches`), [{ kind: 'nursery', before, after }]); } }), 'd'),
-          line('Hardening off', farmLink(String(harden)), 'd'));
+        R.push(line('Under heat', box({ key: `heat|${m.id}`, value: heat, mine: rule ? heat : null, whole: true, max: 60, label: 'Days under heat', tip: 'Days on the heated benches before the trays move to the unheated ones.', save: n => { const before = plan.nursery || null, after = n == null ? N.removeCool(before, m.id) : N.setCool(before, m.id, { after: n }); return recordStep(m, words(m, null, n == null ? 'under heat until hardening off' : `under heat ${fromTo(heat, n)} days, then the unheated benches`), [{ kind: 'nursery', before, after }]); } }), daysWord(heat)),
+          line('Hardening off', farmLink(String(harden)), daysWord(harden)));
       }
     }
     const need = c.station === true && spc.value > 1 ? 100 * (1 + spare / 100) : 100 * (1 + spare / 100) / (g / 100);
@@ -645,7 +666,7 @@
     R.push(line('Picked', pick({ key: `picked|${m.id}`, value: hc.pattern.value, mine: hc.pattern.mine != null, label: 'Picked', tip: 'Gradually: the yield is a week’s picking. On demand: a total, spread evenly. Clear: a total, all of it the day it is ready.', options: Object.entries(PATTERN), save: v => setPattern(m, v) })));
     if (hc.pattern.value !== 'once') R.push(line('Picking lasts', pick({ key: `span|${m.id}`, value: season ? 'season' : 'days', mine: hc.days.mine != null, label: 'Picking lasts', options: [['season', 'The season'], ['days', 'Set days']], save: v => setSpan(m, v) })));
     if (hc.young) ['Yield, planting year', 'Yield, second year'].forEach((name, i) => { const y = hc.young[i]; R.push(line(name, box({ key: `young|${m.id}|${i}`, value: y.value, mine: y.mine, max: 100, ph: 'all of it', tip: y.source ? `Published: ${y.source}` : null, label: `${name}, percent of a full yield`, save: n => App.setSell(m.id, { young: hc.young.map((x, j) => (j === i ? n : x.mine)) }, words(m, null, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fig(n)}%`}`), { still: true }) }), y.value == null ? '' : '%')); });
-    R.push(line('Storage', box({ key: `keep|${m.id}`, value: hc.keep.value || null, mine: hc.keep.mine || null, max: 104, ph: 'none', label: 'Storage, weeks', save: n => App.setSell(m.id, { keep: n }, words(m, null, n ? `keeps ${fig(n)} week${n === 1 ? '' : 's'}` : 'does not keep'), { still: true }) }), hc.keep.value ? 'wk' : ''));
+    R.push(line('Storage', box({ key: `keep|${m.id}`, value: hc.keep.value || null, mine: hc.keep.mine || null, max: 104, ph: 'none', label: 'Storage, weeks', save: n => App.setSell(m.id, { keep: n }, words(m, null, n ? `keeps ${fig(n)} week${n === 1 ? '' : 's'}` : 'does not keep'), { still: true }) }), hc.keep.value ? weeksWord(hc.keep.value) : ''));
     if (hc.house.farm) R.push(line('Personal use', box({ key: `home|${m.id}`, value: 100 - hc.house.sold, mine: hc.share.mine, max: 100, label: 'Personal use, percent', save: n => App.setSell(m.id, { share: n == null ? null : 100 - n }, words(m, null, n == null ? 'personal use back to the default' : `personal use ${fig(100 - hc.house.sold)} to ${fig(n)}%`), { still: true }) }), '%'));
     const unit = hc.unit.value, per = hc.basis === 'ft' ? 'a foot' : 'a plant', rates = hc.pattern.value === 'once' ? [] : otherWay(m);
     const about = !rates.length ? null : ['About ', rates.map(({ p, n }, i) => [i ? ', ' : '', h('b', `${fig(n)}${i ? '' : ` ${unitWord(unit, n)}`}`.trim()), i ? '' : ` ${per} ${hc.weekly ? 'in all' : 'each week'}`, rates.length > 1 ? ` ${IN[p.env]}` : '']), '.'];
@@ -659,18 +680,37 @@
     const eng = App.state.engine, label = `${m.c.name}: ${D.varietyName(v, m.c)} ${n == null ? 'back to its default days' : `growing ${fromTo(was, n)} days`}`;
     return App.setAssumption('varieties', v.id, envs, n == null ? 0 : D.daysToKeep(eng, 'varieties', v.id, envs[0], n), label);
   }
-  function variety(m, v) {
-    const eng = App.state.engine, used = m.used.get(v.id), places = D.varietyPlaces(eng, m, v, App.shows(eng)), name = D.varietyName(v, m.c), opened = ui.open.has(v.id), rule = eng.sellVRule(v.id);
-    // where its crop has lines for several places, a figure that stands for one of them says which
-    const placed = (envs, el) => h('label.cd-vp', el, m.places.length > 1 && envs.length === 1 ? h('i', SHORT[envs[0]].toLowerCase()) : null);
-    // one box where it is the same figure in every place it grows, else one to a place
-    const T = places.map(env => ({ env, t: eng.timingFor(m.id, v.id, env) })), one = T.length && !places.some(env => m.asked.includes(env)) && T.every(x => x.t.bed === T[0].t.bed && (x.t.mine || 0) === (T[0].t.mine || 0) && x.t.off === T[0].t.off);
-    const days = !T.length ? null : (one ? [{ envs: places, t: T[0].t }] : T.map(x => ({ envs: [x.env], t: x.t }))).map(x => placed(x.envs, box({ key: `variety|${v.id}|${x.envs[0]}`, value: x.t.bed, mine: x.t.mine, whole: true, min: 1, max: 730, cls: ['crop', 'crop-mine'].includes(x.t.source) ? '.d' : '.d.by', tip: one ? null : PLACE[x.envs[0]], label: `${name}, growing days${one ? '' : ` ${IN[x.envs[0]]}`}`, save: n => setVarietyDays(m, v, x.envs, x.t.bed, n) })));
+  function variety(m, v, cols) {
+    const eng = App.state.engine;
+    const used = m.used.get(v.id);
+    const places = D.varietyPlaces(eng, m, v, App.shows(eng));
+    const has = new Set(places);
+    const name = D.varietyName(v, m.c);
+    const opened = ui.open.has(v.id);
+    const rule = eng.sellVRule(v.id);
+    const cells = cols.map(env => {
+      if (!has.has(env)) {
+        return h('span.cd-na', { 'aria-label': `not in ${PLACE[env].toLowerCase()}` }, '–');
+      }
+      const t = eng.timingFor(m.id, v.id, env);
+      return box({
+        key: `variety|${v.id}|${env}`,
+        value: t.bed,
+        mine: t.mine,
+        whole: true,
+        min: 1,
+        max: 730,
+        cls: ['crop', 'crop-mine'].includes(t.source) ? '.d' : '.d.by',
+        tip: cols.length > 1 ? PLACE[env] : null,
+        label: `${name}, growing days${cols.length > 1 ? ` ${IN[env]}` : ''}`,
+        save: n => setVarietyDays(m, v, [env], t.bed, n)
+      });
+    });
     const own = rule.unit || rule.price != null ? `, ${rule.price != null ? price(rule.price) : ''} ${rule.unit ? aUnit(rule.unit) : ''}`.replace(/\s+$/, '') : '';
     return h(`div.cd-v${used ? '' : '.off'}${opened ? '.open' : ''}`, { dataset: { variety: v.id } },
       root.LRFThumbs.el({ varietyId: v.id, color: eng.cropColor(m.c), label: name, size: 36, cls: 'cd-im' }),
       h('button.cd-vn', { type: 'button', 'aria-expanded': String(opened), title: `${v.name}. Its own unit, price, yield and nursery figures.`, dataset: { key: `open|${v.id}` }, onclick: () => { if (opened) ui.open.delete(v.id); else ui.open.add(v.id); schedule(); } }, h('b', name), h('small', used ? `${plural(used.n, 'planting')}${own}` : `Not planted${own}`)),
-      h('span.cd-vd', days || ''), opened ? varietyMore(m, v, places) : null);
+      h('span.cd-vd', cells), opened ? varietyMore(m, v, places) : null);
   }
   /** A variety's own figures, opened in place: each empty one follows the crop. */
   function varietyMore(m, v, places) {
@@ -683,13 +723,17 @@
       return line(where ? `Yield, ${SHORT[where].toLowerCase()}` : 'Yield', box({ key: `v|${v.id}|yield${where ? `|${where}` : ''}`, value: cell.value == null ? null : cell.value * k, mine: cell.mine, max: k === 100 ? 100 : null, label: `${name}, yield${where ? ` ${IN[where]}` : ''}`,
         save: n => App.setYield('varieties', v.id, envs, n == null ? null : n / k, label(`yield${where ? ` ${IN[where]}` : ''} ${n == null ? 'as the crop’s' : `${fig(n)}${k === 100 ? '%' : unit && ` ${unitWord(unit, n)}`}`}`)) }), unit);
     };
-    const rec = (title, key, value, fallback, o) => line(title, box({ key: `v|${v.id}|${key}`, value: value != null ? value : fallback, mine: value, label: `${name}, ${title.toLowerCase()}`, ...o, save: n => recordStep(m, label(`${title.toLowerCase()} ${n == null ? 'as the crop’s' : `${fig(n)}${{ d: ' days', '%': '%' }[o.unit] || ''}`}`), D.varietyOps(v, key, n)) }), o.unit || '');
+    const rec = (title, key, value, fallback, o) => line(title, box({ key: `v|${v.id}|${key}`, value: value != null ? value : fallback, mine: value, label: `${name}, ${title.toLowerCase()}`, ...o, save: n => recordStep(m, label(`${title.toLowerCase()} ${n == null ? 'as the crop’s' : `${fig(n)}${{ d: ' days', day: ' day', days: ' days', '%': '%' }[o.unit] || ''}`}`), D.varietyOps(v, key, n)) }), o.unit || '');
     if (!m.cover) {
       R.push(line('Sold by', pick({ key: `v|${v.id}|unit`, value: hv.unit.value, mine: hv.unit.mine != null, label: `${name}, sold by`, options: [...new Set([...UNITS, hv.unit.fallback, hv.unit.value])].map(u => [u, u]), save: u => App.setSellV(v.id, { unit: u === hv.unit.fallback ? null : u }, label(u === hv.unit.fallback ? 'sold as the crop is' : `sold ${u === 'each' ? 'each' : `by the ${u}`}`)) })),
         line('Price', box({ key: `v|${v.id}|price`, value: hv.price.value, mine: hv.price.mine, money: true, label: `${name}, price`, save: n => App.setSellV(v.id, { price: n }, label(n == null ? 'price as the crop’s' : `price ${price(n)}`)) })),
         yields.map(yieldLine));
     }
-    if (D.raised(m.c) && !m.places.every(p => p.env === 'tower')) R.push(nd.split ? line('Nursery', fixed(`${nd.field == null ? 'crop’s' : nd.field} field, ${nd.greenhouse == null ? 'crop’s' : nd.greenhouse} covered`)) : rec('Nursery', 'days', nd.one, m.places.find(p => p.env !== 'tower').nursery, { whole: true, max: 366, unit: 'd' }));
+    if (D.raised(m.c) && !m.places.every(p => p.env === 'tower')) {
+      const soilNursery = m.places.find(p => p.env !== 'tower').nursery;
+      const nDays = nd.one != null ? nd.one : soilNursery;
+      R.push(nd.split ? line('Nursery', fixed(`${nd.field == null ? 'crop’s' : nd.field} field, ${nd.greenhouse == null ? 'crop’s' : nd.greenhouse} covered`)) : rec('Nursery', 'days', nd.one, soilNursery, { whole: true, max: 366, unit: daysWord(nDays) }));
+    }
     if (D.raised(m.c)) R.push(rec('Seeds a cell', 'spc', +v.spc > 0 ? +v.spc : null, +m.c.spc > 0 ? +m.c.spc : 1, { min: 0.1, max: 50 }));
     if (['tp', 'pot', 'ds'].includes(m.how)) R.push(rec('Germination', 'germ', +v.germ > 0 ? +v.germ : null, D.cropFig(eng, m.c, 'germ', farm.germ).value, { min: 0.1, max: 100, unit: '%' }));
     const basis = eng.STARTS.includes(v.catalogMaturityBasis) ? `Its days are kept as counted from ${FROM[v.catalogMaturityBasis]}. ` : '';
@@ -697,11 +741,37 @@
   }
   function varieties(m) {
     if (m.hc.micro) return null;
-    const eng = App.state.engine, found = foundVariety(m), all = eng.varietiesOf(m.id).slice().sort((a, b) => (b === found) - (a === found) || (m.used.get(b.id) || { n: 0 }).n - (m.used.get(a.id) || { n: 0 }).n);
-    const most = 6, L = ui.every || all.length <= most + 1 ? all : all.slice(0, most), rest = all.length - L.length;
-    const unnamed = m.places.filter(p => p.varies).map(p => h('div.cd-v.def', h('span', `${all.length ? 'No variety named' : 'The crop’s own days'}${m.places.length > 1 ? `, ${SHORT[p.env].toLowerCase()}` : ''}`), growingBox(m, p, 'none')));
-    if (!all.length) return h('section.cd-g.cd-vs', h('h3', 'Varieties', unnamed.length ? h('small', 'growing days') : null), unnamed, h('p', 'None yet. Varieties are added on ', h('button.link', { type: 'button', onclick: () => App.setView('seeds') }, 'Seeds'), '.'));
-    return h('section.cd-g.cd-vs', h('h3', 'Varieties', h('small', 'growing days')), unnamed, h('div.cd-vl', L.map(v => variety(m, v))), rest ? h('button.btn.quiet.small.cd-more', { type: 'button', dataset: { key: 'more' }, onclick: () => { ui.every = true; schedule(); } }, `${num(rest)} more`) : null);
+    const eng = App.state.engine;
+    const shows = App.shows(eng);
+    const found = foundVariety(m);
+    const all = eng.varietiesOf(m.id).slice().sort((a, b) => (b === found) - (a === found) || (m.used.get(b.id) || { n: 0 }).n - (m.used.get(a.id) || { n: 0 }).n);
+    const most = 6;
+    const L = ui.every || all.length <= most + 1 ? all : all.slice(0, most);
+    const rest = all.length - L.length;
+    const baseCols = m.places.map(p => p.env).filter(env => env !== 'tray');
+    const extraCols = new Set();
+    for (const v of all) {
+      for (const env of D.varietyPlaces(eng, m, v, shows)) {
+        if (!baseCols.includes(env)) extraCols.add(env);
+      }
+    }
+    const cols = extraCols.size ? eng.ENVS.filter(env => baseCols.includes(env) || extraCols.has(env)) : baseCols;
+    const varying = m.places.filter(p => p.varies);
+    const byPlace = new Map(varying.map(p => [p.env, p]));
+    const unnamed = varying.length ? h('div.cd-v.def',
+      h('span', all.length ? 'No variety named' : 'The crop’s own days'),
+      h('span.cd-vd', cols.map(env => {
+        const p = byPlace.get(env);
+        return p ? growingBox(m, p, 'none') : h('span.cd-na', { 'aria-label': `not in ${PLACE[env].toLowerCase()}` }, '–');
+      }))) : null;
+    const colHead = (cls = '') => h(`div.cd-vh-c${cls}`, h('span.cd-vd', cols.map(env => h('span', SHORT[env]))));
+    const rows = [unnamed, ...L.map(v => variety(m, v, cols))].filter(Boolean);
+    const subhead = cols.length > 1 ? h('div.cd-vh', { 'aria-hidden': 'true' }, colHead(), rows.length > 1 ? colHead('.cd-vh-2') : null) : null;
+    const attrs = { dataset: { places: String(cols.length) }, style: { '--cols': String(cols.length) } };
+    if (!all.length) {
+      return h('section.cd-g.cd-vs', attrs, h('h3', 'Varieties', varying.length ? h('small', 'growing days') : null), varying.length ? subhead : null, unnamed, h('p', 'None yet. Varieties are added on ', h('button.link', { type: 'button', onclick: () => App.setView('seeds') }, 'Seeds'), '.'));
+    }
+    return h('section.cd-g.cd-vs', attrs, h('h3', 'Varieties', h('small', 'growing days')), subhead, h('div.cd-vl', rows), rest ? h('button.btn.quiet.small.cd-more', { type: 'button', dataset: { key: 'more' }, onclick: () => { ui.every = true; schedule(); } }, `${num(rest)} more`) : null);
   }
   function seasonGroup(m) {
     if (!m.hc.micro) return null;
