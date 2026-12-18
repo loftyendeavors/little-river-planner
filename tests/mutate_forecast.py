@@ -88,6 +88,9 @@ PAGE = [
  ("variety notes appear open on the season sheet without clicking", HV, "const noteBox = h('div.hv-var-note', { id: noteId, hidden: true, dataset: { hook: 'fc-share-var-note', variety: v.id } }, notes.map(t => h('p', t)));", "const noteBox = h('div.hv-var-note', { id: noteId, hidden: false, dataset: { hook: 'fc-share-var-note', variety: v.id } }, notes.map(t => h('p', t)));"),
  ("print carries the preview's expanded variety notes", HV, "framed ? null : h('button.btn', { type: 'button', id: 'hvPrint', onclick: () => print(plainText) }, 'Print'),", "framed ? null : h('button.btn', { type: 'button', id: 'hvPrint', onclick: () => print(sheet.textContent) }, 'Print'),"),
  ("copy carries the preview's expanded variety notes", HV, "h('button.btn.primary', { type: 'button', id: 'hvCopy', onclick: () => copy(plainText, isSeasonSheet() ? null : sheet) }, 'Copy')));", "h('button.btn.primary', { type: 'button', id: 'hvCopy', onclick: () => copy(sheet.textContent, sheet) }, 'Copy')));"),
+ # #711: restaurant shares and engine list prices wired into A list to send
+ ("the season sheet does not pass plan.customers so restaurant shares are ignored", HV, "customers: App.state.plan.customers || [],", "customers: [],"),
+ ("the season sheet does not pass engine so list prices disappear", HV, "engine: eng,", "engine: null,"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

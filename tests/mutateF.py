@@ -42,6 +42,19 @@ NODE = [
  ("season sheet mixes another restaurant's requests onto this restaurant's sheet", "js/forecast.js", "if (!sameBuyer) continue;", "if (false) continue;"),
  ("season sheet marks a short request as covered", "js/forecast.js", "if (gap > 1e-9) shortWeeks.push({ week: e.week, col: e.col, gap });", "if (false) shortWeeks.push({ week: e.week, col: e.col, gap });"),
  ("season sheet merges non-consecutive demand weeks into one run", "js/forecast.js", "if (consecutive && sameAmount) lastRun.push(entry);", "if (sameAmount) lastRun.push(entry);"),
+ # #711: per-restaurant harvest share allocation and list prices in js/forecast.js
+ ("season sheet ignores restaurant share and shows whole farm supply", "js/forecast.js", "return denom > 0 ? (free * shareR) / denom : 0;", "return free;"),
+ ("season sheet ignores per-crop share exception", "js/forecast.js", "if (exc !== null) return exc;", "if (false && exc !== null) return exc;"),
+ ("season sheet ignores entered request replacing restaurant share", "js/forecast.js", "if (buyerAsked > 0) return buyerAsked;", "if (false && buyerAsked > 0) return buyerAsked;"),
+ ("season sheet does not subtract other buyers' demand from free supply", "js/forecast.js", "const free = Math.max(0, supply - totalAsked);", "const free = Math.max(0, supply);"),
+ ("season sheet drops 100 - asked floor when shares sum under 100", "js/forecast.js", "const denom = Math.max(notAsked, 100 - asked);", "const denom = notAsked;"),
+ ("season sheet does not scale down shares summing over 100", "js/forecast.js", "const denom = Math.max(notAsked, 100 - asked);", "const denom = 100 - asked;"),
+ ("season sheet ignores other buyers' demand in request coverage verdict", "js/forecast.js", "const otherAsked = slot ? Math.max(0, slot.total - e.amount) : 0;", "const otherAsked = 0;"),
+ ("season sheet ignores matching customer account price", "js/forecast.js", "if (custPrice !== null) {", "if (false && custPrice !== null) {"),
+ ("season sheet applies $0 customer price instead of falling back to list price", "js/forecast.js", "return p > 0 ? p : null;", "return p >= 0 ? p : null;"),
+ ("season sheet applies customer price for a different unit", "js/forecast.js", "if (!u || u !== normUnit(unit)) return null;", "if (false && (!u || u !== normUnit(unit))) return null;"),
+ ("season sheet omits priced by variety when varieties carry different prices", "js/forecast.js", "if (distinct.size > 1) return { price: 'priced by variety', varPrices };", "if (false && distinct.size > 1) return { price: 'priced by variety', varPrices };"),
+ ("season sheet formats priced by variety with a dollar sign", "js/forecast.js", "if (/^\\d/.test(price)) return ` · $${price.replace('–', '–$')}`;", "return ` · $${price}`;"),
 ]
 # page: the Successions page (successions_check.py), where the series tool was (about a minute and a half each)
 PAGE = [

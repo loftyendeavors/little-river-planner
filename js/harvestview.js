@@ -174,6 +174,8 @@
             prices: prices.checked,
             group: kind.value || undefined,
             demand: App.state.plan.lrfNext?.buyerDemand || [],
+            customers: App.state.plan.customers || [],
+            engine: eng,
           },
         };
       }
