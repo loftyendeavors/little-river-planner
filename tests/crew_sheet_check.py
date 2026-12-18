@@ -199,6 +199,8 @@ with sync_playwright() as pw:
         clk_page.clock.install(time="2027-04-13T12:00:00Z")
         clk_page.goto(url)
         clk_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        # seed stock is read after the page is ready, and a sowing ticked before it is in is refused on purpose ("still loading")
+        clk_page.wait_for_function("(() => { const s = LRFApp.state; return !!s.plan.seedInventory || s.inventoryRead === 'ready'; })()")
         done_check = clk_page.evaluate("""() => {
           const A = LRFApp, E = LRFEngine, V = LRFSowView, CS = LRFCrewSheet, now = A.today(), key0 = A.contentKey();
           const directByDate = new Map();
