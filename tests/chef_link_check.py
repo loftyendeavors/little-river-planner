@@ -165,10 +165,39 @@ async def real_link():
         check('[390] a restaurant\'s own link offers no farm preview', await pg.locator('dialog[open] .sampleLink').count() == 0)
         await b.close()
 
+async def in_season():
+    # Owner's word, Dec 18 (round 7): from the first harvest on the page opens on this week; a first pick under a tenth of
+    # the crop's peak reads "First picks", not a figure no kitchen can plan on.
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        pg = await b.new_page(viewport={'width': 390, 'height': 844})
+        await pg.clock.install(time='2027-07-12T07:00:00-04:00')
+        await pg.goto(BASE); await pg.wait_for_selector('.walkCard')
+        await pg.get_by_role('button', name='Skip setup').click(); await pg.wait_for_timeout(300)
+        check('[390] on a Monday in season the page opens on this week', 'Week of Jul 12' in await pg.inner_text('.timeTitle'))
+        await b.close()
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        pg = await b.new_page(viewport={'width': 390, 'height': 844})
+        await pg.goto(BASE); await pg.wait_for_selector('.walkCard')
+        await pg.get_by_role('button', name='Skip setup').click(); await pg.wait_for_selector('.yearSheet')
+        check('[390] before the season the page opens on the season', await pg.locator('.yearSheet').count() == 1)
+        small = [c for c in snap['crops'] if any(0 < a < max(c['weekly']) / 10 and (i == 0 or not c['weekly'][i-1]) for i, a in enumerate(c['weekly']))]
+        await pg.get_by_role('button', name='Month', exact=True).click(); await pg.wait_for_timeout(300)
+        c = small[0]
+        first = next(i for i, a in enumerate(c['weekly']) if a)
+        while await pg.locator('.tableHead .columnDates button', has_text=md(first)).count() == 0:
+            await pg.get_by_role('button', name='Next month').click(); await pg.wait_for_timeout(150)
+        row = pg.locator('.entry', has=pg.locator('.lineInfo b', has_text=c['name'])).first
+        text = await row.inner_text()
+        figure = f"{c['weekly'][first]:g}"
+        check(f"[390] a first pick under a tenth of the peak reads as words ({c['name']}, {figure})", 'First picks' in text and f'\n{figure}\n' not in '\n' + text + '\n', text[:120])
+        await b.close()
+
 async def main():
     try:
         for w in (390, 320): await run(w)
         await real_link()
+        await in_season()
         await withdrawn()
     except Exception as e:
         check('the walk reached its end', False, repr(e)[:300])

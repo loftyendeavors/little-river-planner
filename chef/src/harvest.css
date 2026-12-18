@@ -53,8 +53,11 @@ html,body{background:var(--bg)}
 .constant:hover,.picked .constant{background:#e5f1e7}
 .absent .constant{background:#f5f6f5}
 .mobileAmt{display:none}
-.numbers button:disabled{opacity:1;background:#f5f6f5;color:#7d8880}
-.dash{font-size:var(--md)}
+/* A week with nothing is left blank (a short rule), the unit is said once on the row, a first or last pick reads as a word. */
+.numbers button:disabled{opacity:1;background:transparent;color:#7d8880}
+.numbers .dash{display:block;width:40%;height:2px;border-radius:999px;background:#dfe3e0}
+.numbers .trickle{font-size:.6875rem;font-weight:600;color:#276c42;line-height:1.15;text-align:center}
+.unitOnce{color:var(--mute);font-weight:400}
 .entry .monthKeys{flex:1;min-width:0;margin:0}
 .entry .monthKeys button span{height:40px}
 .entry.absent .thumb{filter:grayscale(.55);opacity:.65}
@@ -167,9 +170,8 @@ html,body{background:var(--bg)}
  .entry .lineCost span{text-align:right}
  .entry .numbers{padding-top:var(--b)}
  .entry .numbers button{min-height:48px;background:#eef5ef}
- .entry .numbers button:disabled{background:#f3f4f3}
+ .entry .numbers button:disabled{background:transparent}
  .entry .numbers strong{font-size:var(--sm)}
- .entry .numbers button span:not(.dash){font-size:.6875rem}
  .entry .monthKeys{margin:var(--a) 0 -4px}
  .entry .monthKeys button span{height:34px}
  .end{margin-inline:0}

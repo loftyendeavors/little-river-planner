@@ -404,7 +404,7 @@ function App(){
 }
 let crops:Crop[]=[],SNAP:any,R='',FARM='',G='',seasonLabel='',updatedLabel='',trayPrice=''
 let varieties:Record<string,[string,string][]>={},hints:Record<string,string>={}
-let weeks:number[]=[],mondayDates:Date[]=[],monthNames:string[]=[],august=0
+let weeks:number[]=[],mondayDates:Date[]=[],monthNames:string[]=[],august=0,inSeason=false
 const filters=['Vegetables','Flowers','Microgreens']
 // The snapshot is the only source. Week indices exist only inside this page; requests leave it with real Mondays (stage 2).
 function init(raw){
@@ -422,6 +422,9 @@ function init(raw){
  trayPrice=SNAP.trays?'About '+dollars(SNAP.trays.price)+'/tray':''
  const today=Date.now(),current=weeks.find(i=>mondayDates[i].getTime()+7*864e5>today)
  august=current!=null&&current>0?current:Math.min(...crops.map(c=>c.first))
+ // From the first harvest on, the page opens on this week; before it, on the season (owner's word, Dec 18, round 7).
+ const opening=Math.min(...crops.map(c=>c.first))
+ inSeason=current!=null&&today>=mondayDates[opening].getTime()
  months=weeks.filter(i=>!i||ym(i)!==ym(i-1))
  endDay=weeks.length*7-1
  choices=[...crops.filter(c=>c.kind!=='flower'),...(SNAP.trays?[{id:'tray',n:'Microgreens',photo:SNAP.trays.photo}]:[]),...crops.filter(c=>c.kind==='flower')]
@@ -493,18 +496,20 @@ function Dates({c,d}){
  const switchTo=k=>{if(m===k)return;change(k);if(!waiting)pick([])}
  const selectWeek=i=>pick(waiting&&selection[0]!==i?[selection[0],i]:[i])
  const soon=next(c,d.blocked?d.week:inMonth(m).at(-1))
- const low=minimum(c,from,to)
+ const firsts=range.filter(i=>trickle(c,i))
+ const full=range.filter(i=>!trickle(c,i))
+ const low=full.length&&firsts.length?Math.min(...full.map(i=>c.w[i])):minimum(c,from,to)
  const high=Math.max(...c.w.slice(from,to+1))
  const cost=dollars(low*c.p)
  return <div className="calendar">
  <MonthKeys c={c} active={m} select={switchTo}/>
  <div className="pair monthTitle"><b>{monthName(m)}</b><span>Weeks starting Monday</span></div>
- <div className="weekKeys">{inMonth(m).map(i=><button key={i} type="button" disabled={!c.w[i]} aria-label={md(i)+', '+(c.w[i]?amount(c,c.w[i]):'none planned')} aria-pressed={!d.blank&&i>=from&&i<=to&&!!c.w[i]} onClick={()=>selectWeek(i)}><span>{md(i)}</span><strong>{c.w[i]||'–'}</strong><span>{c.w[i]?unit(c,c.w[i]):'None'}</span></button>)}</div>
+ <div className="weekKeys">{inMonth(m).map(i=><button key={i} type="button" disabled={!c.w[i]} aria-label={md(i)+', '+(c.w[i]?amount(c,c.w[i]):'none planned')} aria-pressed={!d.blank&&i>=from&&i<=to&&!!c.w[i]} onClick={()=>selectWeek(i)}><span>{md(i)}</span>{trickle(c,i)?<strong className="trickle">{trickleWord(c,i).split(' ')[0]}</strong>:<strong>{c.w[i]||'–'}</strong>}<span>{!c.w[i]?'None':trickle(c,i)?'picks':unit(c,c.w[i])}</span></button>)}</div>
  {!d.blank&&<div className="hint">{waiting?'Starts '+md(from)+'. Tap another Monday to extend.':'Choose one Monday, or the first and last.'}</div>}
  {d.blank?<div className="selection gapInfo"><b>{d.blocked?'None planned for '+md(d.week):!high?'None planned in '+monthName(m):'Available '+range.filter(i=>c.w[i]).map(md).join(' and ')}</b>
  {(!high||d.blocked)?soon!=null?<button type="button" className="adjust" onClick={()=>{change(monthOf(soon));pick([soon])}}>Next available: {md(soon)} {icon(ArrowRight,{size:16})}</button>:<p>The season ended {md(c.last)}.</p>:<p>Choose a Monday to skip the break in harvest.</p>}</div>:<div className="selection" aria-live="polite"><div className="pair"><b>{span(from,to)} · {range.length} week{range.length>1?'s':''}</b>{selection.length>0&&<button type="button" onClick={()=>pick([])}>Reset</button>}</div>
- {missing.length>0?<span className="warn">No harvest: {missing.map(md).join(', ')}</span>:<div className="portion"><div><strong>{amount(c,low)}</strong>{range.length>1?(high>low?' or more each week':' each week'):''}</div><span>Est. {high>low?'from ':''}<b>{cost}</b>{range.length>1?'/wk':''}</span></div>}
- {high>low&&low>0&&<span>Up to {amount(c,high)} on some weeks.</span>}
+ {missing.length>0?<span className="warn">No harvest: {missing.map(md).join(', ')}</span>:<div className="portion"><div><strong>{amount(c,low)}</strong>{range.length>1?(high>low?' or more each week':' each week')+(firsts.length&&full.length?' from '+md(full[0]):''):''}</div><span>Est. {high>low?'from ':''}<b>{cost}</b>{range.length>1?'/wk':''}</span></div>}
+ {high>low&&low>0&&<span>Up to {amount(c,high)} on some weeks.</span>}{full.length>0&&firsts.length>0&&<span>{' '}{trickleWord(c,firsts[0])} {firsts.map(md).join(', ')}: a small amount.</span>}
  </div>}</div>
 }
 function DemandActions({d,c,show,requests,pref='',decline,preferenceOnly=false}){
@@ -724,13 +729,17 @@ function Produce({c,mode,w,m,onPick,selected,activeWeek,hasRequest,highlight}){
  const steady=monthly&&inMonth(m).every(j=>c.w[j]===c.w[m])
  return <article data-crop={c.id} className={'entry'+(selected?' picked':'')+(highlight?' matchCrop':'')+(off?' absent':'')+(steady?' steady':'')}>
  <button className="item" aria-label={'Open '+c.n+', '+price(c)+', '+label+(steady&&!off?', '+amount(c,c.w[m])+' every week':'')+(single&&!off?', '+amount(c,c.w[w]):'')+(hasRequest?', saved request':'')} onClick={()=>onPick(c)}>
- <Thumb c={c}/><div className="lineInfo"><b>{c.n}{hasRequest&&icon(Check,{size:16,className:'savedMark'})}</b><span className={single&&!off&&(!c.w[w+1]||!c.w[w-1])?'timely':''}>{label}</span>{!single&&<span className="per">{price(c)}</span>}</div>
- <div className="lineCost">{single&&<strong>{off?'None':amount(c,c.w[w])}</strong>}<span><Price c={c}/></span>{steady&&<span className="mobileAmt">{off?'None planned':<><strong>{amount(c,c.w[m])}</strong> every week</>}</span>}</div>
+ <Thumb c={c}/><div className="lineInfo"><b>{c.n}{hasRequest&&icon(Check,{size:16,className:'savedMark'})}</b><span className={single&&!off&&(!c.w[w+1]||!c.w[w-1])?'timely':''}>{label}{monthly&&!steady&&!off?<span className="unitOnce"> · {unit(c,2)} a week</span>:''}</span>{!single&&<span className="per">{price(c)}</span>}</div>
+ <div className="lineCost">{single&&<strong>{off?'None':trickle(c,w)?trickleWord(c,w):amount(c,c.w[w])}</strong>}<span><Price c={c}/></span>{steady&&<span className="mobileAmt">{off?'None planned':<><strong>{amount(c,c.w[m])}</strong> every week</>}</span>}</div>
  </button>
  {steady?<button className="constant" onClick={()=>onPick(c)}>{off?'None planned':<><strong>{amount(c,c.w[m])}</strong> every week</>}</button>:monthly&&<div className="numbers">{inMonth(m).map(j=><button key={j} aria-pressed={selected&&activeWeek===j} disabled={!c.w[j]} aria-label={c.n+', '+md(j)+', '+(c.w[j]?amount(c,c.w[j]):'none')} onClick={()=>onPick(c,m,j)}>
- {c.w[j]?<><strong>{c.w[j]}</strong><span>{unit(c,c.w[j])}</span></>:<span className="dash">–</span>}</button>)}</div>}
+ {!c.w[j]?<span className="dash" aria-hidden="true"/>:trickle(c,j)?<span className="trickle">{trickleWord(c,j)}</span>:<strong>{c.w[j]}</strong>}</button>)}</div>}
  </article>
 }
+// A first or last pick under a tenth of the crop's peak reads as a word, not as 0.1 lb; its amount stays in the label and in every check.
+const edgeOf=(c,j)=>!c.w[j-1]||!c.w[j+1]||j<=c.first+1||j>=c.last-1
+const trickle=(c,j)=>c.w[j]>0&&c.w[j]<c.peak/10&&edgeOf(c,j)
+const trickleWord=(c,j)=>j-c.first<=c.last-j?'First picks':'Last picks'
 const isTurning=(c,w)=>c.w[w]&&(!c.w[w-1]||!c.w[w+1])
 function TableHead({mode,m,w,go,anchor}){
  if(mode==='Week')return <div className="tableHead weekStrip"><span className="desktopNote">Choose a service day</span><div className="columnDates">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((day,i)=>{
@@ -779,7 +788,7 @@ function CropDetail({c,k,chosen,show,requests,service,close,initialPref,report,d
  {!d.blank&&<div className="foot"><DemandActions {...{d,c,show,requests,pref,decline}}/></div>}</>
 }
 function Harvest({show,unread,modal,requests,update,approved,changes,receipts,approve,decisions,decide,setup,openGuide,limited,limit,temporary}){
- const [mode,setMode]=state('Season'),[anchor,move]=state(august*7)
+ const [mode,setMode]=state(inSeason?'Week':'Season'),[anchor,move]=state(august*7)
  const [kind,category]=state(-1),[choice,choose]=state(null)
  const [spot,spotlight]=state(null)
  const homeY=useRef(0),restore=useRef(false)
