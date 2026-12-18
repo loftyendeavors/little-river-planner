@@ -1,0 +1,47 @@
+Asian Eggplant|eggplant_asian|lb|produce|4.25|28|1.9,6.5,6.5,6.5,6.5,6.5,6.5,6.5,6.5,6.5,6.5,6.5,6.5,6.5,6.5,6.5,0.9|Turkish Delight~4.25~28~44~6.5
+Basil|basil|lb|produce|12.00|22|2.4,2.6,2.6,2.6,2.6,2.6,2.6,2.6,2.6,2.6,2.6,2.6,2.6,2.4,2.3,2.3,2.3|Renee Prospera® Active DMR~12.00~22~38~2.2;Doron Prospera® Active DMR~12.00~22~35~0.3
+Blackberry|blackberry|lb|produce|7.00|34|2.8,4,4,4,4,4,4,4,3.4|Ouachita Thornless Blackberry~7.00~34~42~1.3;Prime-Ark® Freedom Primocane Blackberry~7.00~34~42~1.3;Sweet-Ark™ Ponca Blackberry~7.00~34~42~1.3
+Bok Choy|c_1a14830d-051c-4f85-b1ec-41ee51ee7d80|each|produce|2.00|43|10.3,18,18,7.7|Nabai Spring Pak Choi~2.00~43~46~14
+Bush bean|bean_bush|lb|produce|5.00|27|0.4,2.9,2.9,2.5,0,0,0,0,0.4,8.2,8.6,8.2,0.4|Dragon's Tongue~5.00~27~39~2.6;Affirmed~5.00~36~38~2.8;Bean Dawson Seed~5.00~35~38~2.6
+Cabbage|cabbage|head|produce|4.00|41|8.8,25.9,41.9,33.1,16|Caraflex~4.00~41~44~13;Rosé~4.00~43~45~16;Mini Napa #2~4.00~41~44~7
+Carrots|carrot|lb|produce|3.75|24|3.7,5.2,17.1,20.8,18.6,15.6,8.2,0,0,0,0,0,0,5.2,6.7,13.4,16.4,17.1,15.6,8.9,5.2,0.7|Evening Star~3.75~26~42~5.2;Gold Star~3.75~24~41~5.2;Honeysnax~3.75~26~43~5.2;Glow Stix Moonrise Mix~3.75~40~45~5.2;Glow Stix Sunrise Mix~3.75~26~30~5.2
+Cucumber (Vining)|cucumber|lb|produce|2.25|21|38.9,54.4,54.4,57,63.5,117.9,79,63.5,63.5,60.9,101.7,77.1,77.1,77.1,77.1,77.1,76.4,54.4,54.4,54.4,54.4,54.4,7.8|Katrina Mini Cucumber Seed | Non-Treated | Paramount~2.25~21~37~54;Cucumber Snack F1 Seed~2.25~37~43~54;Deltastar F1 Mini Cucumber~2.25~26~31~54;Bristol F1~2.25~31~37~9;Quirk~2.25~24~30~9;Cucumber Sweet Success F1 Seed~2.25~31~37~6.8;Samurai 252~2.25~31~37~6.8
+Fennel|fennel|each|produce|3.25|27|14.6,17,17,2.4,14.6,17,17,12.9,12.2,12.2,1.7|Dragon~3.25~27~37~14
+Kale|kale|bunch|produce|3.00|18|4.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,9.6,0,0,0,4.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,16.8,9.6|Chameleon Kale~3.00~18~48~16
+Kohlrabi|kohlrabi|lb|produce|2.00|39|1.2,8.6,7.4|Terek~2.00~39~41~7.4
+Lettuce|lettuce_head|head|produce|2.75|20|105.8,105.8,105.8,105.8,105.8,105.8,105.8,105.8,105.8,105.8,140.4,140.4,105.8,105.8,105.8,105.8,105.8,105.8,105.8,105.8,105.8,105.8,105.8,105.8|Expertise Salanova® – Hydroponic Green Sweet Crisp~2.75~20~43~105;Gatsbi~2.75~31~31~34;Lettuce~2.75~30~30~34
+Onion (bulb)|onion|lb|produce|2.00|29|14.4,19,19.8,5.4,15.2,14.4,14.4,0,14.4,14.4,14.4|Red Long of Tropea~2.00~29~39~14;Cuisse de Poulet Shallot~2.00~30~33~5
+Parsley|parsley|bunch|produce|2.50|19|1,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8,6.8|Laica~2.50~20~36~4;Wega~2.50~20~36~2
+Pepper|pepper|lb|produce|4.75|22|6.2,6.2,6.2,6.2,6.2,11.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,18.5,7.9,6.2,6.2,6.2,6.2,6.2,6.2,6.2,4.4|Mellow Star~4.75~22~52~15;Cornito Rosso~4.75~22~52~1.5;Oranos F1~4.75~22~52~1.5
+Potato|potato|lb|produce|2.25|28|10.7,74.9,64.2|Adirondack Blue~2.25~28~30~16;AmaRosa~2.25~28~30~16;Banana~2.25~28~30~16;Pinto~2.25~28~30~16
+Radish|radish|lb|produce|5.00|18|11,20,0.9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1.5,13.8,14.8,9.7,3.6|Donato~5.00~18~39~6.6;KN-Bravo~5.00~37~41~2.5;Purple Heart~5.00~38~41~3.3;Blushella~5.00~18~20~1.7;French Breakfast~5.00~18~19~4.4
+Raspberry|raspberry|lb|produce|8.00|33|1,2.2,2.2,2.2,2.2,3.1,3.4,3.4,3.4,3.4,3.4,3.4,3.4,2.1,1.2,1.2,1.2,1.2,0.2|Raspberry~8.00~33~46~1.2;Joan J~8.00~38~51~1.1;Anne~8.00~33~46~0.5;Polka~8.00~33~46~0.5
+Seasoning Pepper|c_8aeb1b26-f6f0-4b1e-8245-e03f0852288c|lb|produce|8.00|29|0.5,1.2,1.2,1.2,1.2,1.2,1.2,1.2,1.2,0.2|Aji Dulce 1 Pepper Seeds~8.00~29~38~1.1
+Snap pea|pea|lb|produce|6.00|24|0.1,0.4,0.4,0.3|Super Sugar Snap~6.00~24~27~0.3
+Tomato (Cherry)|tomato_cherry|lb|produce|6.00|20|0.2,2.3,3.2,3.2,3.2,3.9,4.7,7.9,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,10.1,4.2,3.2,3.2,3.2,3.2,3.2,3.2,3.2,2.3|Orange Sparky XSL F1~6.00~20~52~2.5;Sunorange F1~6.00~27~44~2.3;Sunpeach~6.00~21~52~1;Attracta~6.00~21~52~1;Honey Bee~6.00~27~44~1.4;Queen Bee~6.00~27~44~1.4
+Tomato (Determinate)|c_2010156e-3864-45ae-af87-e6b2b21fa368|each|produce|2.00|29|6.1,13.2,13.2,13.2,13.2,13.2,13.2,13.2,13.2,13.2,7.5|Amalfi~2.00~29~39~7;Black Angel~2.00~29~39~5
+Tomatoes (Grape)|c_a0188cb1-45e0-4e42-9660-8922f0d42dd3|lb|produce|6.00|20|0.2,2,3.3,3.3,3.3,3.3,6.5,10.6,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,12.7,4.6,3.3,3.3,3.3,3.3,3.3,3.3,3.3,2.3|Amai~6.00~21~52~3.3;Deco Jaune~6.00~21~52~3.4;HoneyCrisp F1~6.00~20~52~1.4;GrapeBurst F1~6.00~27~44~2.3
+Tomatoes (Indeterminate)|tomato|lb|produce|4.00|23|22.9,30.5,30.5,30.5,32.1,42.6,43.6,49.7,49.7,49.7,49.7,49.7,49.7,49.7,49.7,49.7,49.7,49.7,49.7,49.7,49.7,33.2,30.5,30.5,30.5,30.5,30.5,30.5,30.5,21.8|Kardinata~4.00~23~52~10;Mocha~4.00~23~52~10;Bucanero F1~4.00~23~52~5.1;Hot Streak~4.00~23~52~3.4;Contessa~4.00~29~44~7.1;Darkstar~4.00~28~44~6.3;Gold Fever~4.00~23~52~3;Marmango~4.00~23~52~3
+Turnips|c_18ba18c1-38e6-4111-b929-e038b1474f29|lb|produce|4.50|19|2.5,5.8,5.8,5.8,5.8,5.8,3.3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.8,5.8,5.8,5.8,5.8,5.8,4.9|Hakurei~4.50~19~49~5.7
+Marigold|c_a3f31567-790d-4b22-a8a8-ca629073f3f8|tray|micro|26.00|18|0.8,0.8,0.8,0.8,0.8,0.8,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6|
+Purple Basil|c_61038239-6585-4357-ba54-5655a9670552|tray|micro|26.00|18|0.8,0.8,0.8,0.8,0.8,0.8,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8|
+Red Vein Sorrel|32e6e6ad-1540-4753-8c48-a4b136d55ea6|tray|micro|26.00|18|0.8,0.8,0.8,0.8,0.8,0.8,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8|
+Spicy Greens|c_2cae0767-eeab-4046-9bae-e0d30e83551b|tray|micro|24.00|18|4,4,4,4,4,4,8.8,8.8,8.8,8.8,8.8,8.8,8.8,8.8,8.8,8.8,8.8,8.8,8.8,8.8,3.2,3.2,3.2,3.2,3.2,3.2,3.2,3.2,3.2,3.2|
+Thai Basil|c_0059675c-d69e-4d59-a7fa-f3ada900750d|tray|micro|26.00|18|0.8,0.8,0.8,0.8,0.8,0.8,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8|
+Bachelor’s Button|c_934fe240-bea7-47cc-9caf-9f6902cfc4d6|stem|flower|2.00|27|11.3,15.9,15.9,15.9,15.9,15.9,15.9,15.9,13.6|Red Button~2.00~27~35~7;Pink Button~2.00~27~35~3;White Button~2.00~27~35~3
+Black Eyed Susan|c_6ccbc31a-921c-4c05-be87-7059c18cf209|each|flower|2.00|26|9.3,32.4,32.4,23.1,3.1,21.6,21.6,18.5|Tall Dark Sahara~2.00~26~29~27;Prairie Sun~2.00~30~33~20
+Calla|c_crate_calla_2027|stem|flower|3.00|17|2,2,2,2,0,2,2,2,2,2,2,2,2,0,2,2,2,2|
+Cosmos|cosmos|stem|flower|0.50|26|21.8,38.1,38.1,38.1,38.1,38.1,38.1,70.7,76.2,76.2,76.2,43.5,38.1,38.1,38.1,38.1,38.1,32.6|Double Click Mix~0.50~26~43~38
+Dahlia|dahlia|stem|flower|1.50|30|22.4,52.3,52.3,52.3,52.3,52.3,52.3,52.3,52.3,7.5|
+Daucus|c_a9bf4fdb-9815-4137-bdf8-d28248f7c712|each|flower|2.00|29|18.1,63.4,63.4,45.3|Purple Kisses~2.00~29~32~54
+Gladiolus|c_crate_gladiolus_2027|stem|flower|1.75|20|16.3,28.6,12.2,0,0,16.3,28.6,12.2,0,16.3,28.6,12.2|Charm~1.75~20~31~3;Charming Beauty~1.75~20~31~3;Halley~1.75~20~31~3;Nathaly~1.75~20~31~3;Prima Verde~1.75~20~31~2
+Lily|c_aaca3841-160f-4b52-8c0b-fd5ad2818dd7|each|flower|3.00|19|2.9,12.6,0.8,4.6,3.1,9.5,23.4,5.4,5.4,6,19.2,11.6,9.3,3.9,9.5,23.4,5.4,5.4,3.1,6.6,10.8,4.6,0.8|Belvedere~3.00~20~34~5;Captain Tricolore~3.00~24~38~5;Floretta~3.00~25~39~5;Joella~3.00~26~40~4;Ludwina~3.00~25~39~5;Slipstream~3.00~22~36~4;Must See~3.00~19~34~2;Red Twin~3.00~19~34~2;Tropical Dragon~3.00~23~38~2
+Lisianthus|c_309d2681-0600-4360-8893-62c9e875b2e9|each|flower|2.00|24|61.2,61.2,61.2,0,39.6,39.6,39.6|Viviana™ Pink~2.00~24~30~18;Lisianthus - Macheriena White~2.00~24~26~21;Macherie Violet~2.00~24~26~21;Solo® White~2.00~28~30~21
+Marigold|c_0550a677-5f69-4820-bfb1-479744f0f5e0|each|flower|2.00|29|12.2,14.3,14.3,14.3,14.3,14.3,14.3,14.3,10.2|Coco™ Mix~2.00~29~37~14
+Snapdragon|snapdragon|stem|flower|1.00|17|2.9,18.7,21.6,5.8,0,2.9,18.7,21.6,5.8,2.9,18.7,21.6,5.8,0,0,0,0,0,0,0,0,0,0,2.9,18.7,21.6,5.8|Cannes Mix II-III~1.00~18~42~12;Double Frappe Apricot 2~1.00~17~42~2;Madame Butterfly Rose~1.00~18~43~2;Potomac Mix Custom~1.00~18~43~2
+Stock|stock|stem|flower|1.50|15|2.1,14.4,12.3,0,0,2.1,14.4,12.3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2.1,14.4,12.3|StoX Deep Rose~1.50~16~39~4;StoX Rose Pink~1.50~16~39~4;StoX® Silver~1.50~16~39~4
+Strawflower|c_d69cac29-7474-403d-b1d8-9dc467a729f9|stem|flower|2.00|25|1.9,13.4,13.4,13.4,13.4,13.4,13.4,13.4,13.4,5.8|Monstrosum Tall Mix~2.00~25~34~13
+Sunflower (Branching)|c_509bd618-2833-4bd4-a9fa-e6e5e5cda500|each|flower|2.00|25|13.1,15.3,15.3,15.3,2.2|Always Sunny Gold~2.00~25~29~15
+Sunflower (Single)|sunflower|stem|flower|1.25|25|35,5.8,0,0,0,35,5.8,0,0,35,5.8,0,0,35,5.8,0,0,0,35,5.8|SunFill™ Green~1.25~25~44~8;ProCut® Red~1.25~25~44~4;ProCut® White Lite~1.25~25~44~4;Vincent®s Fresh DMR~1.25~25~44~4
+Yarrow|c_44af61a6-b65a-4414-a030-549fe3aebec5|each|flower|2.00|28|0.9,6.5,17.4,21.8,21.8,20.8,15.2,4.4|Flowerburst™ Red Shades~2.00~30~35~15;Noblessa~2.00~29~33~6
+Zinnia|zinnia|stem|flower|0.60|26|2,13.7,13.7,13.7,13.7,13.7,13.7,13.7,13.7,15.7,27.4,21.5,13.7,13.7,13.7,13.7,13.7,13.7,2|Birthday Party Mix~0.60~26~44~13
