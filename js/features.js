@@ -22,8 +22,11 @@
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   /** True where this browser is signed in to a friend's farm of the sync service: its address ends /f/<name>. */
   function friends(url) {
+    if (!url) return false;
+    const raw = typeof url === 'string' ? url : String(url);
+    if (!raw.includes('f/')) return false;
     let path = '';
-    try { path = new URL(String(url || '')).pathname; } catch (_) { return false; }
+    try { path = new URL(raw).pathname; } catch (_) { return false; }
     return /(^|\/)f\/[^/]+\/?$/.test(path);
   }
   const ownerOnly = key => LIST.some(f => f.key === key && f.owner);

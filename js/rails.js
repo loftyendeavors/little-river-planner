@@ -77,6 +77,64 @@
   }
   // An engine made only to ask whether something fits: dates and ground are all it is asked, so it skips working out sowing batches.
   const PROBE = { sowing: false };
+  const libCropMaps = new WeakMap();
+  const planCropMaps = new WeakMap();
+  function cropLookup(cache, key, list) {
+    let map = cache.get(key);
+    if (!map) {
+      map = new Map();
+      for (const c of list || []) {
+        if (!c || !c.id) continue;
+        let arr = map.get(c.id);
+        if (!arr) {
+          arr = [];
+          map.set(c.id, arr);
+        }
+        arr.push(c);
+      }
+      cache.set(key, map);
+    }
+    return map;
+  }
+  /** Build a probe engine scoped to only the beds, crops, plantings and varieties a local check touches. */
+  function probeFor(eng, bedIds, plantings, extra = []) {
+    const beds = [];
+    const seenBeds = new Set();
+    for (const id of bedIds) {
+      if (!id || seenBeds.has(id)) continue;
+      const b = eng.bedOf(id);
+      if (!b) continue;
+      seenBeds.add(id);
+      beds.push(b);
+    }
+    const varieties = [];
+    const seenVars = new Set();
+    const cropIds = new Set();
+    const note = p => {
+      if (!p) return;
+      if (p.cropId) cropIds.add(p.cropId);
+      if (!p.varietyId || seenVars.has(p.varietyId)) return;
+      const v = eng.variety(p.varietyId);
+      if (!v) return;
+      seenVars.add(v.id);
+      varieties.push(v);
+    };
+    for (const p of plantings) note(p);
+    for (const p of extra) note(p);
+    const libById = cropLookup(libCropMaps, eng.lib, eng.lib && eng.lib.crops);
+    const planById = cropLookup(planCropMaps, eng.plan, eng.plan && eng.plan.crops);
+    const libCrops = [];
+    const planCrops = [];
+    for (const id of cropIds) {
+      const lc = libById.get(id);
+      if (lc) libCrops.push(...lc);
+      const pc = planById.get(id);
+      if (pc) planCrops.push(...pc);
+    }
+    const work = { ...eng.plan, beds, crops: planCrops, varieties, plantings };
+    const scopedLib = { ...eng.lib, crops: libCrops };
+    return E.create(work, scopedLib, PROBE);
+  }
   const plain = p => { const q = { ...p }; delete q.bedLayout; delete q.startFt; delete q.ft; delete q.trays; return q; };
 
   /**
@@ -184,16 +242,63 @@
     const others = eng.holders(B, eng.occupancyFrom(probe, r), eng.occupancyThrough(probe, r), p.id);
     if (!others.length || others.length > 6 || others.some(o => o.rest || eng.standKey(o.p))) return null;
     const moving = new Set([p.id, ...others.map(o => o.p.id)]);
-    let work = { ...eng.plan, plantings: eng.plan.plantings.filter(q => !moving.has(q.id)) };
+    const bedIds = [A.id, B.id];
+    const sortedOthers = others.slice().sort((a, b) => a.from - b.from);
+    let workPlantings;
+    if (eng.isSoilBed(A)) {
+      const lenA = eng.capOf(A);
+      const keepA = new Map();
+      for (const o of sortedOthers) {
+        const draft = plain(baseDraft(eng, { plantingId: o.p.id }, o.p, A.id, E.s2d(o.p.date)));
+        const rA = eng.evaluate(draft);
+        if (!rA) return null;
+        const holdA = eng.holders(A, eng.occupancyFrom(draft, rA), eng.occupancyThrough(draft, rA), p.id);
+        if (holdA.length) {
+          const oR0 = o.r || eng.calc(o.p);
+          const oRect = oR0 && eng.isSoilBed(oR0.b) ? eng.footprint(o.p, oR0) : null;
+          const rowSplit = Boolean(oRect && oRect.rows && !fullWidth(oRect));
+          if (rowSplit) {
+            if (holdA.some(h => h.rest || (h.rect.a0 <= EPS && h.rect.a1 >= lenA - EPS && fullWidth(h.rect)))) return null;
+          } else {
+            const oOwnLen = oRect && oR0.physicalLength < oR0.cap - EPS ? Math.min(oR0.physicalLength, lenA) : null;
+            const needLen = oOwnLen || lenA;
+            const usedA = holdA.map(h => h.rect);
+            const fitsA = freeRects(lenA, usedA).some(rc => fullWidth(rc) && lengthOf(rc) >= needLen - EPS);
+            if (!fitsA) return null;
+          }
+          for (const h of holdA) {
+            if (h.p && !moving.has(h.p.id)) {
+              keepA.set(h.p.id, h.p);
+              const sk = eng.standKey(h.p);
+              if (sk) {
+                for (const q of eng.plantingsIn(A.id)) {
+                  if (!moving.has(q.id) && eng.standKey(q) === sk) keepA.set(q.id, q);
+                }
+              }
+            }
+          }
+        }
+      }
+      workPlantings = [...keepA.values()];
+    } else {
+      workPlantings = [
+        ...eng.plantingsIn(A.id).filter(q => !moving.has(q.id)),
+        ...eng.plantingsIn(B.id).filter(q => !moving.has(q.id))
+      ];
+    }
+    const extra = [p, ...others.map(o => o.p)];
+    let workEng = probeFor(eng, bedIds, workPlantings, extra);
+    const mine = propose(workEng, payload, { bedId: B.id, date: target.date }, { source: p, noShrink: true });
+    if (mine.state !== 'ok') return null;
     const ops = [];
-    for (const o of others.slice().sort((a, b) => a.from - b.from)) {
-      const res = propose(E.create(work, eng.lib, PROBE), { plantingId: o.p.id }, { bedId: A.id, date: E.s2d(o.p.date) }, { source: o.p, noShrink: true });
+    for (let i = 0; i < sortedOthers.length; i++) {
+      const o = sortedOthers[i];
+      if (i > 0) workEng = probeFor(eng, bedIds, workPlantings, extra);
+      const res = propose(workEng, { plantingId: o.p.id }, { bedId: A.id, date: E.s2d(o.p.date) }, { source: o.p, noShrink: true });
       if (res.state !== 'ok') return null;
-      work = { ...work, plantings: [...work.plantings, res.p] };
+      workPlantings = [...workPlantings, res.p];
       ops.push({ before: o.p, after: res.p });
     }
-    const mine = propose(E.create(work, eng.lib, PROBE), payload, { bedId: B.id, date: target.date }, { source: p, noShrink: true });
-    if (mine.state !== 'ok') return null;
     return { ...mine, state: 'swap', ops: [{ before: p, after: mine.p }, ...ops], traded: others.map(o => o.p) };
   }
 
@@ -281,8 +386,26 @@
   const spanOf = (o, L) => [o.rect.a0, Math.min(o.rect.a1, L)];
   /** The edits, tried on a copy: null when the guard rails would refuse them. Otherwise the copy's engine and what each planting comes to. */
   function tried(eng, ops, L) {
-    const gone = new Set(ops.filter(op => op.before).map(op => op.before.id)), added = ops.filter(op => op.after).map(op => op.after);
-    const trial = E.create({ ...eng.plan, plantings: [...eng.plan.plantings.filter(q => !gone.has(q.id)), ...added] }, eng.lib, PROBE);
+    const gone = new Set(ops.filter(op => op.before).map(op => op.before.id));
+    const added = ops.filter(op => op.after).map(op => op.after);
+    const bedIds = [];
+    const seen = new Set();
+    const addBed = id => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      bedIds.push(id);
+    };
+    for (const op of ops) {
+      if (op.before) addBed(op.before.bedId);
+      if (op.after) addBed(op.after.bedId);
+    }
+    const kept = [];
+    for (const id of bedIds) {
+      for (const q of eng.plantingsIn(id)) {
+        if (!gone.has(q.id)) kept.push(q);
+      }
+    }
+    const trial = probeFor(eng, bedIds, [...kept, ...added], ops.map(op => op.before).filter(Boolean));
     if (refusal(eng, trial, added.map(q => q.id))) return null;
     const shares = [];
     for (const op of ops) {
@@ -402,7 +525,15 @@
     // ── in their place ──
     if (!options.by || options.by === 'replace') {
       const leaving = new Set(others.map(o => o.p.id));
-      const without = E.create({ ...eng.plan, plantings: eng.plan.plantings.filter(q => !leaving.has(q.id)) }, eng.lib, PROBE);
+      const bedIds = source && source.bedId && source.bedId !== bed.id ? [bed.id, source.bedId] : [bed.id];
+      const kept = [];
+      for (const id of bedIds) {
+        for (const q of eng.plantingsIn(id)) {
+          if (!leaving.has(q.id)) kept.push(q);
+        }
+      }
+      const extra = source ? [source, payload] : [payload];
+      const without = probeFor(eng, bedIds, kept, extra);
       const got = propose(without, payload, target, { source });
       if (got.state === 'blocked' || !got.p) out.no.replace = { why: 'fit' };
       else {
@@ -526,9 +657,16 @@
   }
   function settle(eng, g) {
     const options = [], late = g.late, earlyIds = new Set(g.early.map(o => o.p.id));
+    const bedId = g.bed.id;
+    const bedPlantings = eng.plantingsIn(bedId);
+    const probeBed = ops => {
+      const byId = new Map();
+      for (const op of ops) byId.set(op.before.id, op.after);
+      const next = bedPlantings.map(q => (byId.has(q.id) ? byId.get(q.id) : q));
+      return probeFor(eng, [bedId], next);
+    };
     const offer = (id, ops, info) => {
-      const work = { ...eng.plan, plantings: eng.plan.plantings.map(q => { const op = ops.find(x => x.before.id === q.id); return op ? op.after : q; }) };
-      const after = E.create(work, eng.lib, PROBE);
+      const after = probeBed(ops);
       if (after.conflicts(after.planting(late.id)).some(o => !o.rest && earlyIds.has(o.p.id))) return;
       if (refusal(eng, after, ops.map(op => op.after.id))) return;   // must pass the same gate as any edit
       options.push({ id, ops, ...info });
@@ -538,7 +676,7 @@
       // Plant it once the ground is clear. Whatever it would then run into is pushed back in turn.
       const date = E.addDays(new Date(lastThrough), 1), ops = [{ before: late, after: { ...late, date: E.d2s(date) } }], also = [];
       for (let i = 0; i < 8; i++) {
-        const work = { ...eng.plan, plantings: eng.plan.plantings.map(q => { const op = ops.find(x => x.before.id === q.id); return op ? op.after : q; }) }, after = E.create(work, eng.lib, PROBE);
+        const after = probeBed(ops);
         let pushed = false;
         for (const op of ops.slice()) {
           const now = after.planting(op.after.id), r = after.calc(now), mineFrom = +after.occupancyFrom(now, r), through = +after.occupancyThrough(now, r);

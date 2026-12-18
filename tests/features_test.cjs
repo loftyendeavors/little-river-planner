@@ -67,4 +67,31 @@ const seenPlan = Feat.seenPlan(bothOff, offView);
 check('the plan as drawn leaves out their spaces and plantings, and the plan itself is the very one', seenPlan !== bothOff && seenPlan.beds.length === farm.beds.length - hidIds.size
   && seenPlan.plantings.every(p => !hidIds.has(p.bedId)) && bothOff.beds === farm.beds && bothOff.plantings === farm.plantings && bothOff.gardens === farm.gardens);
 check('with every part on, the plan as drawn is the plan itself', Feat.seenPlan(farm, onAll) === farm);
+
+// #647: friends() skips URL construction (and exception throwing) for empty and non-/f/ addresses
+{
+  const OrigURL = global.URL;
+  let urlCalls = 0;
+  global.URL = function (...args) {
+    urlCalls++;
+    return new OrigURL(...args);
+  };
+  let okFast = false;
+  let okEdge = false;
+  try {
+    const fastNone = !Feat.friends('') && !Feat.friends(null) && !Feat.friends(undefined)
+      && !Feat.friends('https://sync.example.test') && !Feat.friends('not an address')
+      && !Feat.friends('https://sync.example.test/farm') && !Feat.friends('https://sync.example.test/F/meadow');
+    okFast = fastNone && urlCalls === 0;
+    okEdge = Feat.friends('https://sync.example.test/f/meadow')
+      && Feat.friends('https://sync.example.test/base/f/meadow/')
+      && !Feat.friends('https://sync.example.test/f/a/b')
+      && Feat.friends(new OrigURL('https://sync.example.test/f/bob'));
+  } finally {
+    global.URL = OrigURL;
+  }
+  check('#647: friends() returns false without constructing URL for empty and non-/f/ strings while keeping /f/ matching exact',
+    okFast && okEdge,
+    { okFast, okEdge, urlCalls });
+}
 finished = true;
