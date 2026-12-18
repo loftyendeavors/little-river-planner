@@ -818,6 +818,38 @@ check('a legacy test moved on one device drops unchanged old rows, never loses c
   && movedFileConflictAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'potassium' && d.here === '210' && d.there === '215'),
   { movedClean: movedClean.ok ? movedCleanWf : movedClean.why, movedUnchanged: movedUnchangedKept.ok ? movedUnchangedWf : movedUnchangedKept.why, movedConflict: movedConflict.ok ? { rep: movedConflictRep, count: movedConflictAll.length, report: movedConflict.report } : movedConflict.why, movedEmptyStart: movedEmptyStart.ok ? movedEmptyAll : movedEmptyStart.why, movedFileConflict: movedFileConflict.ok ? movedFileConflictAll : movedFileConflict.why });
 
+// Reverse cloud-sync order: moving device synced to cloud first (theirs), offline device edited legacy labs.* (mine)
+const revReconciled = M.merge(startLegacyPlan, withBook(farm, devBEditedLegacyBook), withBook(farm, movedDevA));
+const revReconciledWf = revReconciled.ok ? revReconciled.plan.lrfNext.waterFeed : null;
+const revReconciledAll = revReconciledWf ? L.all(revReconciledWf) : [];
+const startLabsOnlyPlan = withBook(farm, clone(legacyLabsOnly));
+const devBLabsOnlyEdited = clone(legacyLabsOnly);
+devBLabsOnlyEdited.labs.l2.value = '215';
+const revLabsOnly = M.merge(startLabsOnlyPlan, withBook(farm, devBLabsOnlyEdited), withBook(farm, editedLabsOnlyBook));
+const revLabsOnlyWf = revLabsOnly.ok ? revLabsOnly.plan.lrfNext.waterFeed : null;
+const revLabsOnlyAll = revLabsOnlyWf ? L.all(revLabsOnlyWf) : [];
+const devBLabsWholeM = clone(legacyLabsOnly);
+devBLabsWholeM.labs.l2.value = '215';
+devBLabsWholeM.labs.l2.method = 'Mehlich-3';
+const devBLabsWholeT = clone(legacyLabsOnly);
+devBLabsWholeT.labs.l2.value = '225';
+const revLabsWhole = M.merge(startLabsOnlyPlan, withBook(farm, devBLabsWholeM), withBook(farm, devBLabsWholeT));
+const revLabsWholeRow = revLabsWhole.ok ? revLabsWhole.plan.lrfNext.waterFeed.labs?.l2 : null;
+check('reverse cloud-sync order keeps edited legacy labs.* entries as disagreements and takes concurrent labs.* edits whole',
+  revReconciled.ok
+  && revReconciledWf.labs?.l2?.value === '215'
+  && revReconciledAll.length === 1
+  && revReconciledAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'ph' && d.here === '7.1' && d.there === '7.3')
+  && revReconciledAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'potassium' && d.here === '210' && d.there === '215')
+  && revLabsOnly.ok
+  && revLabsOnlyWf.labs?.l2?.value === '215'
+  && revLabsOnlyAll.length === 1
+  && revLabsOnlyAll[0].disagrees.some(d => L.analyteKey(d.analyte) === 'potassium' && d.here === '220' && d.there === '215')
+  && revLabsWhole.ok
+  && revLabsWholeRow?.value === '225'
+  && revLabsWholeRow?.method === 'Modified Morgan',
+  { revReconciled: revReconciled.ok ? revReconciledAll : revReconciled.why, revLabsOnly: revLabsOnly.ok ? revLabsOnlyAll : revLabsOnly.why, revLabsWholeRow });
+
 // Whole-farm water test never adopts rememberedArea (even when reusing a sample name, editing back from a house, or matching a deleted garden)
 let waterRemBook = L.save({}, 't-soil-name', {
   kind: 'soil', date: '2027-04-08', sampleName: 'House A', gardenId: houseA, bedIds: [bedsA[0].id], baseline: true,

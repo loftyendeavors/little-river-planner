@@ -1718,6 +1718,14 @@
     const out = joinObject(ctx, pat, path, start, mm, tt, Object.keys(special).length ? special : undefined);
     return oneGone && !Object.values(out).some(isObj) ? undefined : out;
   }
+  /** One whole record in a map: taken whole on concurrent edits, and kept when one side took it out while the other changed it. */
+  function joinWholeKept(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) {
+      return keepChanged(ctx, path, m, t);
+    }
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return t;
+  }
   /** The whole water and feed book gone in the cloud, and changed here: gone, as ever, but for the walk's and the week's records. */
   function joinBook(ctx, pat, path, s, m, t) {
     if (isObj(m) && isObj(t) && (s == null || isObj(s))) return joinObject(ctx, pat, path, s || {}, m, t);
@@ -1738,6 +1746,8 @@
     'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,   // a lot's count is worked out afterwards, from all three plans
     'lrfNext.sales[]': joinSale,
     'lrfNext.waterFeed': joinBook,
+    'lrfNext.waterFeed.labs': joinMissing,
+    'lrfNext.waterFeed.labs.*': joinWholeKept,
     'lrfNext.waterFeed.fertilityChecks[]': joinCheck,
     'lrfNext.waterFeed.weeks': joinMissing,
     'lrfNext.waterFeed.weeks.*': joinMissing,
