@@ -1020,24 +1020,24 @@
   "photo": "spicy",
   "mixes": [
    {
-    "id": "pea",
-    "name": "Pea shoots",
-    "photo": "pea"
-   },
-   {
-    "id": "amaranth",
-    "name": "Garnet Red amaranth",
+    "id": "spicy",
+    "name": "Spicy greens",
     "photo": "spicy"
    },
    {
-    "id": "cress",
-    "name": "Cressida cress",
+    "id": "marigold",
+    "name": "Marigold",
     "photo": "spicy"
    },
    {
-    "id": "shungiku",
-    "name": "Shungiku",
-    "photo": "spicy"
+    "id": "purplebasil",
+    "name": "Purple basil",
+    "photo": "basil"
+   },
+   {
+    "id": "thaibasil",
+    "name": "Thai basil",
+    "photo": "basil"
    },
    {
     "id": "sorrel",
