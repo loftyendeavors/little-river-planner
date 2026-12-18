@@ -315,6 +315,7 @@ with sync_playwright() as pw:
 
     # 3a. Whole-browser SIGKILL 200 ms after "Saved on this device" (fresh persistent profile)
     prof = tempfile.mkdtemp(prefix='lrf-kill-646-')
+    name_3a = "a browser killed 200 ms after Saved recovers the planting edit, sowing tick (seed drawn once), watering and soil test from lrf-next-plan"
     try:
         kctx1 = pw.chromium.launch_persistent_context(prof, executable_path='/usr/bin/google-chrome', args=['--no-sandbox'], viewport={'width': 1280, 'height': 900})
         kctx1.add_init_script(CLOCK_2027)
@@ -349,7 +350,7 @@ with sync_playwright() as pw:
         next_n = plan_store.read_count(kp2)
         next_copy = plan_store.wait_for_copy(kp2, expected_n=next_n, timeout=5.0).get('record') or {}
         kctx2.close()
-        check("a browser killed 200 ms after Saved recovers the planting edit, sowing tick (seed drawn once), watering and soil test from lrf-next-plan",
+        check(name_3a,
               work['sowId'] is not None
               and raw_idb.get('n') == int(pre_n)
               and 'sigkill-646' in (raw_idb.get('text') or '')
@@ -366,6 +367,8 @@ with sync_playwright() as pw:
               and next_copy.get('n') == int(next_n)
               and not kp2.errors,
               {'pre_n': pre_n, 'raw_ls_missing': raw_ls_missing, 'raw_idb_n': raw_idb.get('n'), 'reopened': reopened, 'after_n': after_n, 'next_n': next_n, 'errors': kp2.errors})
+    except Exception as exc:
+        check(name_3a, False, str(exc)[:300])
     finally:
         shutil.rmtree(prof, ignore_errors=True)
 
@@ -380,99 +383,114 @@ with sync_playwright() as pw:
     plan_store.wait_for(E, "(t, w) => !!t && t.includes(w)", 'save-two-newer', timeout=10.0)
     E.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=10000)
     snap2_text, snap2_n = plan_store.read_text(E), plan_store.read_count(E)
-    plan_store.wait_for_copy(E, expected_n=snap2_n, timeout=5.0)
+    snap2_copy = plan_store.wait_for_copy(E, expected_n=snap2_n, timeout=5.0)
+    snap2_at = (snap2_copy.get('record') or {}).get('savedAt') or '2099-01-01T00:00:00.000Z'
 
     # Simulate localStorage rolled back to save #1 while lrf-next-plan holds save #2
-    plan_store.write_plan_and_count(E, snap1_text, snap1_n, keep_copy=True)
-    E.reload(); E.wait_for_function(READY, timeout=40000); E.wait_for_timeout(400)
-    rec_behind = {
-        'shown': E.evaluate(SHOWN, ed2['id']),
-        'lsN': plan_store.read_count(E),
-        'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
-    }
-    check("when localStorage is behind by count, reload recovers the newer plan from lrf-next-plan and says so",
-          rec_behind['shown'] == 'save-two-newer'
-          and rec_behind['lsN'] == snap2_n
-          and 'Recovered a newer plan' in rec_behind['toast']
-          and f'save #{snap2_n}' in rec_behind['toast']
-          and not E.errors,
-          rec_behind)
+    name_3b_rec = "when localStorage is behind by count, reload recovers the newer plan from lrf-next-plan and says so"
+    try:
+        plan_store.write_plan_and_count(E, snap1_text, snap1_n, keep_copy=True)
+        E.reload(); E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(400)
+        rec_behind = {
+            'shown': E.evaluate(SHOWN, ed2['id']),
+            'lsN': plan_store.read_count(E),
+            'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
+        }
+        check(name_3b_rec,
+              rec_behind['shown'] == 'save-two-newer'
+              and rec_behind['lsN'] == snap2_n
+              and 'Recovered a newer plan' in rec_behind['toast']
+              and f'save #{snap2_n}' in rec_behind['toast']
+              and not E.errors,
+              rec_behind)
+    except Exception as exc:
+        check(name_3b_rec, False, str(exc)[:300])
 
     # Put an older plan (n = snap2_n - 1) in lrf-next-plan while localStorage holds snap2_n -> must NEVER open the older copy
-    plan_store.write_copy(E, {'n': int(snap2_n) - 1, 'text': snap1_text, 'savedAt': '2026-12-17T00:00:00.000Z'})
-    E.reload(); E.wait_for_function(READY, timeout=40000); E.wait_for_timeout(400)
-    older_ignored = {
-        'shown': E.evaluate(SHOWN, ed2['id']),
-        'lsN': plan_store.read_count(E),
-        'dialog': E.evaluate("!!document.querySelector('[data-hook=\"recover-dialog\"]')"),
-        'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
-    }
-    check("an older copy in lrf-next-plan is never opened over a newer plan in localStorage",
-          older_ignored['shown'] == 'save-two-newer'
-          and older_ignored['lsN'] == snap2_n
-          and not older_ignored['dialog']
-          and 'Recovered' not in older_ignored['toast']
-          and not E.errors,
-          older_ignored)
+    name_3b_old = "an older copy in lrf-next-plan is never opened over a newer plan in localStorage"
+    try:
+        plan_store.write_plan_and_count(E, snap2_text, snap2_n, keep_copy=True)
+        plan_store.write_copy(E, {'n': int(snap2_n) - 1, 'text': snap1_text, 'savedAt': snap2_at})
+        E.reload(); E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(400)
+        older_ignored = {
+            'shown': E.evaluate(SHOWN, ed2['id']),
+            'lsN': plan_store.read_count(E),
+            'dialog': E.evaluate("!!document.querySelector('[data-hook=\"recover-dialog\"]')"),
+            'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
+        }
+        check(name_3b_old,
+              older_ignored['shown'] == 'save-two-newer'
+              and older_ignored['lsN'] == snap2_n
+              and not older_ignored['dialog']
+              and 'Recovered' not in older_ignored['toast']
+              and not E.errors,
+              older_ignored)
+    except Exception as exc:
+        check(name_3b_old, False, str(exc)[:300])
 
     # 3c. Unsure (uncounted localStorage vs different backup copy in lrf-next-plan): keep both and ask, at desktop & phone widths
-    plan_store.write_copy(E, {'n': 5, 'text': snap2_text, 'savedAt': '2026-12-17T23:00:00.000Z'})
-    plan_store.write_plan_and_count(E, snap1_text, None, keep_copy=True)
-    E.set_viewport_size({'width': 390, 'height': 844})
-    E.reload()
-    E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=20000)
-    dlg_info = E.evaluate("""() => {
-      const d = document.querySelector('[data-hook="recover-dialog"]');
-      const btns = ['recover-hold', 'recover-small', 'recover-copy'].map(k => {
-        const b = d.querySelector(`[data-hook="${k}"]`);
-        const r = b ? b.getBoundingClientRect() : null;
-        return { hook: k, visible: !!r && r.width > 0 && r.height > 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 };
-      });
-      return { text: d.innerText, btns, lsText: localStorage.getItem('lrf-next:plan'), lsCount: localStorage.getItem('lrf-next:plan-n') };
-    }""")
-    # Click 'Keep both untouched': page holds saving, neither copy is touched
-    E.click('[data-hook="recover-hold"]')
-    E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(300)
-    held_both = {
-        'unreadable': E.evaluate("!!LRFApp.state.unreadable"),
-        'lsSame': plan_store.read_text(E) == snap1_text and plan_store.read_count(E) is None,
-        'copySame': (plan_store.read_copy(E).get('record') or {}).get('text') == snap2_text,
-    }
-    # Reload and choose 'Open smaller copy': opens save-one-older, keeps backup copy, advances count past 5 so next reload does not ask again
-    E.set_viewport_size({'width': 1480, 'height': 900})
-    E.reload()
-    E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=20000)
-    E.click('[data-hook="recover-small"]')
-    E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(300)
-    picked_small = {
-        'shown': E.evaluate(SHOWN, ed1['id']),
-        'lsN': plan_store.read_count(E),
-        'copyKept': (plan_store.read_copy(E).get('record') or {}).get('text') == snap2_text,
-    }
-    E.reload(); E.wait_for_function(READY, timeout=40000); E.wait_for_timeout(300)
-    reloaded_small = E.evaluate(SHOWN, ed1['id'])
+    name_3c = "when unsure which copy is newer, the page keeps both untouched and asks (hold, smaller copy, backup copy)"
+    try:
+        plan_store.write_copy(E, {'n': 5, 'text': snap2_text, 'savedAt': snap2_at})
+        plan_store.write_plan_and_count(E, snap1_text, None, keep_copy=True)
+        E.set_viewport_size({'width': 390, 'height': 844})
+        E.reload()
+        E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=10000)
+        dlg_info = E.evaluate("""() => {
+          const d = document.querySelector('[data-hook="recover-dialog"]');
+          const btns = ['recover-hold', 'recover-small', 'recover-copy'].map(k => {
+            const b = d.querySelector(`[data-hook="${k}"]`);
+            const r = b ? b.getBoundingClientRect() : null;
+            return { hook: k, visible: !!r && r.width > 0 && r.height > 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 };
+          });
+          return { text: d.innerText, btns, lsText: localStorage.getItem('lrf-next:plan'), lsCount: localStorage.getItem('lrf-next:plan-n') };
+        }""")
+        # Click 'Keep both untouched': page holds saving, neither copy is touched
+        E.click('[data-hook="recover-hold"]')
+        E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(300)
+        held_both = {
+            'unreadable': E.evaluate("!!LRFApp.state.unreadable"),
+            'lsSame': plan_store.read_text(E) == snap1_text and plan_store.read_count(E) is None,
+            'copySame': (plan_store.read_copy(E).get('record') or {}).get('text') == snap2_text,
+        }
+        # Reload and choose 'Open smaller copy': opens save-one-older, keeps backup copy, advances count past 5 so next reload does not ask again
+        E.set_viewport_size({'width': 1480, 'height': 900})
+        E.reload()
+        E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=10000)
+        E.click('[data-hook="recover-small"]')
+        E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(300)
+        picked_small = {
+            'shown': E.evaluate(SHOWN, ed1['id']),
+            'lsN': plan_store.read_count(E),
+            'copyKept': (plan_store.read_copy(E).get('record') or {}).get('text') == snap2_text,
+        }
+        E.reload(); E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(300)
+        reloaded_small = E.evaluate(SHOWN, ed1['id'])
 
-    # Same-count different text: asks and clicking 'Open backup copy' restores it and says so
-    plan_store.write_copy(E, {'n': 6, 'text': snap2_text, 'savedAt': '2026-12-17T23:05:00.000Z'})
-    plan_store.write_plan_and_count(E, snap1_text, '6', keep_copy=True)
-    E.reload()
-    E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=20000)
-    E.click('[data-hook="recover-copy"]')
-    E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(400)
-    picked_copy = {
-        'shown': E.evaluate(SHOWN, ed2['id']),
-        'lsN': plan_store.read_count(E),
-        'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
-    }
-    check("when unsure which copy is newer, the page keeps both untouched and asks (hold, smaller copy, backup copy)",
-          all(b['visible'] for b in dlg_info['btns'])
-          and dlg_info['lsText'] == snap1_text and dlg_info['lsCount'] is None
-          and held_both['unreadable'] and held_both['lsSame'] and held_both['copySame']
-          and picked_small['shown'] == 'save-one-older' and picked_small['lsN'] == '6' and picked_small['copyKept']
-          and reloaded_small == 'save-one-older'
-          and picked_copy['shown'] == 'save-two-newer' and picked_copy['lsN'] == '6' and 'backup copy (save #6)' in picked_copy['toast']
-          and not E.errors,
-          {'dlgBtns': dlg_info['btns'], 'held_both': held_both, 'picked_small': picked_small, 'reloaded_small': reloaded_small, 'picked_copy': picked_copy, 'errors': E.errors})
+        # Same-count different text: asks and clicking 'Open backup copy' restores it and says so
+        plan_store.write_copy(E, {'n': 6, 'text': snap2_text, 'savedAt': snap2_at})
+        plan_store.write_plan_and_count(E, snap1_text, '6', keep_copy=True)
+        E.reload()
+        E.wait_for_selector('[data-hook="recover-dialog"][open]', timeout=10000)
+        E.click('[data-hook="recover-copy"]')
+        E.wait_for_function(READY, timeout=20000); E.wait_for_timeout(400)
+        picked_copy = {
+            'shown': E.evaluate(SHOWN, ed2['id']),
+            'lsN': plan_store.read_count(E),
+            'toast': E.evaluate("(document.getElementById('toast') || {}).textContent || ''"),
+        }
+        check(name_3c,
+              all(b['visible'] for b in dlg_info['btns'])
+              and 'no save count' in dlg_info['text']
+              and dlg_info['lsText'] == snap1_text and dlg_info['lsCount'] is None
+              and held_both['unreadable'] and held_both['lsSame'] and held_both['copySame']
+              and picked_small['shown'] == 'save-one-older' and picked_small['lsN'] == '6' and picked_small['copyKept']
+              and reloaded_small == 'save-one-older'
+              and picked_copy['shown'] == 'save-two-newer' and picked_copy['lsN'] == '6' and 'backup copy (save #6)' in picked_copy['toast']
+              and not E.errors,
+              {'dlgBtns': dlg_info['btns'], 'dlgText': dlg_info['text'][:200], 'held_both': held_both, 'picked_small': picked_small, 'reloaded_small': reloaded_small, 'picked_copy': picked_copy, 'errors': E.errors})
+    except Exception as exc:
+        check(name_3c, False, str(exc)[:300])
     ctx.close()
 
     fault_seen = {}

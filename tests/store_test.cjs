@@ -920,6 +920,31 @@ const refused = async promise => { try { await promise; return null; } catch (er
     w1.close();
   }
 
+  {
+    // 14. Concurrent write by another window while readPlanCopy() is in flight stops read-only and leaves the other window's write intact
+    const br = browser({ locks: false, events: false });
+    const oldCopyText = JSON.stringify(plan(3, 'older copy while empty'));
+    seedCopy(br, { n: 4, text: oldCopyText, savedAt: '2026-12-17T20:00:00.000Z' });
+    br.idb.mode = 'hold-open';
+    const w1 = await open(br, 'reading-copy', { skipLoad: true, say: () => {} });
+    const loading = w1.store.load();
+    await settle();
+    br.data.set(COUNT, '9');
+    br.data.set(PLAN, JSON.stringify(plan(7, 'other window wrote during read')));
+    br.idb.mode = 'ok';
+    br.idb.releaseOpen();
+    const loaded = await loading;
+    check('if another window writes while lrf-next-plan is being read, start-up stops read-only and leaves the other window’s write intact',
+      w1.store.readOnly === 'changed'
+      && w1.store.count === 9
+      && w1.store.recovered === ''
+      && br.count() === '9'
+      && JSON.parse(br.text()).word === 'other window wrote during read'
+      && loaded && loaded.word === 'other window wrote during read',
+      { readOnly: w1.store.readOnly, storeCount: w1.store.count, brCount: br.count(), brWord: JSON.parse(br.text()).word, loadedWord: loaded && loaded.word });
+    w1.close();
+  }
+
   // a window that only shows the plan writes nothing to the second copy (nor does its load touch lrf-next-plan)
   {
     const br = browser();

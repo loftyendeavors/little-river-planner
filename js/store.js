@@ -254,8 +254,8 @@
       saved = next.parts; buckets = next.buckets;
     }
 
-    // Second copy of the device plan in IndexedDB (#597): written after localStorage succeeds so a later build can move
-    // there without running out of room mid-season. Nothing opens from it yet, and any failure here changes nothing.
+    // Second copy of the device plan in IndexedDB (#597): written after localStorage succeeds, and consulted on start-up
+    // only to recover what localStorage lost or fell behind on (#646). Any failure writing it changes nothing.
     let planDb = null;
     let copyOff = false;
     let copyWanted = null;
@@ -555,7 +555,7 @@
             dl.dataset.hook = dlHook;
             dl.textContent = 'Download';
             dl.addEventListener('click', () => downloadCopyText(doc, rawText, filename));
-            row.append(dl);
+            row.append(doc.createTextNode(' '), dl);
           }
           return row;
         };
@@ -633,7 +633,15 @@
         read = true;
         return text ? JSON.parse(text) : null;
       }
+      const movedWhileAsking = () => countNow() !== startCount || root.localStorage.getItem(DEVICE_KEY) !== text;
       const copy = await readPlanCopy();
+      if (movedWhileAsking()) {
+        stop('changed');
+        const latest = root.localStorage.getItem(DEVICE_KEY);
+        count = countNow();
+        read = true;
+        return latest ? JSON.parse(latest) : null;
+      }
       const hasCopy = !!(copy && typeof copy === 'object' && typeof copy.text === 'string' && copy.text.length > 0);
       if (!hasCopy) {
         read = true;
@@ -641,6 +649,25 @@
       }
       const copyN = Number.isInteger(copy.n) && copy.n > 0 ? copy.n : 0;
       const hasSmall = typeof text === 'string' && text.length > 0;
+
+      if (hasSmall && text === copy.text) {
+        if (copyN > startCount) {
+          const valid = parseValidPlan(text);
+          if (valid) {
+            try {
+              root.localStorage.setItem(COUNT_KEY, String(copyN));
+              count = copyN;
+            } catch (_) { /* keep startCount if storage refuses */ }
+            size = text.length;
+            read = true;
+            return valid;
+          }
+        }
+        size = text.length;
+        read = true;
+        return JSON.parse(text);
+      }
+
       const copyPlan = copyN > 0 ? parseValidPlan(copy.text) : null;
 
       if (!copyPlan) {
@@ -655,20 +682,6 @@
         }
         throw new Error('The backup copy stored in this browser could not be opened.');
       }
-
-      if (hasSmall && text === copy.text) {
-        if (copyN > startCount) {
-          try {
-            root.localStorage.setItem(COUNT_KEY, String(copyN));
-            count = copyN;
-          } catch (_) { /* keep startCount if storage refuses */ }
-        }
-        size = text.length;
-        read = true;
-        return JSON.parse(text);
-      }
-
-      const movedWhileAsking = () => countNow() !== startCount || root.localStorage.getItem(DEVICE_KEY) !== text;
 
       if (!hasSmall) {
         if (startCount === 0 || copyN >= startCount) {
