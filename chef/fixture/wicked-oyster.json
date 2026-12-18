@@ -1017,7 +1017,34 @@
  "sample": true,
  "trays": {
   "price": 24,
-  "photo": "spicy"
+  "photo": "spicy",
+  "mixes": [
+   {
+    "id": "spicy",
+    "name": "Spicy greens",
+    "photo": "spicy"
+   },
+   {
+    "id": "marigold",
+    "name": "Marigold",
+    "photo": "spicy"
+   },
+   {
+    "id": "purplebasil",
+    "name": "Purple basil",
+    "photo": "basil"
+   },
+   {
+    "id": "thaibasil",
+    "name": "Thai basil",
+    "photo": "basil"
+   },
+   {
+    "id": "sorrel",
+    "name": "Red-veined sorrel",
+    "photo": "spicy"
+   }
+  ]
  },
  "monthPhotos": {
   "2027-05": "lettuce",

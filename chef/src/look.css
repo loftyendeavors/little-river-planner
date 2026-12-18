@@ -17,3 +17,30 @@ html,body{background:var(--bg)}
 .identity .sampleTag{display:inline-block;margin-left:var(--b);padding:1px var(--b);border-radius:999px;background:#e2e6e3;color:var(--ink);font-style:normal;font-size:.6875rem;font-weight:600;letter-spacing:0;white-space:nowrap;vertical-align:1px}
 /* Round 8 polish: on a narrow phone the unit beside the weekly total ("lb") was squeezed against the box and the + key; give it room and the ink of the figure it names. */
 @media (max-width:400px){.sheet .step{gap:4px}.sheet .step span{padding:0 6px 0 2px;color:var(--fg);font-weight:600}}
+/* Round 8: the planner's mark and its colours (owner's word Dec 18, 2:34 pm, "a bit more consistent with the planner").
+   The mark is the planner's orange pin (css/app.css .brand-mark). Green is kept for "done, room to spare" only:
+   dates, figures and quiet buttons are ink, the one main button is ink, and what the chef has picked (a week, a month,
+   a day, a favourite) is the planner's orange, as a tint with a ring, never a fill of ink. */
+:root{--now:#e4521b;--now-deep:#b83a0b;--now-soft:#fbe3d8;--green:var(--ink)}
+.mark,.walkHeader .mark,.mast .mark{width:13px;height:13px;border-radius:50% 50% 50% 0;background:var(--now);transform:rotate(-45deg) translate(-1px,1px);margin:0 var(--b) 0 var(--a)}
+.mark:after{display:none}
+.identity b{font-weight:600;letter-spacing:-.025em}
+.exitWalk,.walkBack,.walkReview,.later,.setupLine button,.restoreList,.walkFacts strong{color:var(--ink)}
+.walk progress{color:var(--ink)}.walk progress::-webkit-progress-value{background:var(--ink)}.walk progress::-moz-progress-bar{background:var(--ink)}
+:is(.weekKeys,.detailPane .weekKeys,.picker,.days,.jumpGrid,.entry .numbers) [aria-pressed=true],
+.entry.picked .numbers button[aria-pressed=true]:hover{background:var(--now-soft);color:var(--now-deep);box-shadow:inset 0 0 0 2px var(--now)}
+.entry.picked img,.entry.matchCrop .thumb{box-shadow:0 0 0 2px white,0 0 0 4px var(--now)}
+.varieties button[aria-pressed=true] img,.detailPane .varieties button[aria-pressed=true] img{box-shadow:0 0 0 2px white,0 0 0 4px var(--now)}
+.choicePair button[aria-pressed=true]{outline-color:var(--now)}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline-color:var(--now)}
+:root{--leaf:var(--ink);--pressed:#243e2f;--softGreen:#eceeeb}
+.numbers strong,.constant strong,.numbers .trickle,.portion strong,.seasonMonths button,.serviceInfo{color:var(--ink)}
+.constant:hover,.picked .constant,.entry.picked .numbers button:enabled,.jumpGrid button,.serviceInfo,.deskLayout nav button[aria-pressed=true],.weekTotal:hover,.selection{background:#eff1ee}
+.weekKeys button{background:#eff1ee;color:var(--ink)}
+.monthKeys .all span,.legend .all:before{background:#dde3de;color:var(--ink)}
+.monthKeys .some span,.legend .some:before{background:#eff1ee;color:var(--ink)}
+.monthKeys button:not(:disabled):hover span,.weekKeys button:not(:disabled):hover{box-shadow:0 0 0 2px var(--ink)}
+.monthKeys button[aria-pressed=true] span,.detailPane .monthKeys button[aria-pressed=true] span{background:var(--now-soft);color:var(--now-deep);box-shadow:inset 0 0 0 2px var(--now)}
+.detailPane .weekKeys button[aria-pressed=true]{background:var(--now-soft);color:var(--now-deep);box-shadow:inset 0 0 0 2px var(--now)}
+.harvest.season .find:hover,.harvest .less:hover{background:#e2e6e3}
+.yearCrop:hover .cropDates{color:var(--ink)}

@@ -6,11 +6,11 @@
 const fs = require('node:fs'), path = require('node:path');
 const Snap = require('../js/chefsnap.js');
 const here = __dirname, dist = path.join(here, 'dist');
-const SHEETS = ['style', 'harvest', 'season', 'kitchen', 'setup', 'look'];
+const SHEETS = ['style', 'harvest', 'season', 'kitchen', 'setup', 'usual', 'look'];
 const css = SHEETS.map(n => fs.readFileSync(path.join(here, 'src', n + '.css'), 'utf8'));
 const font = fs.readFileSync(path.join(here, '..', 'fonts', 'instrument-sans-latin-standard-normal.woff2'));
 const snap = Snap.clean(JSON.parse(fs.readFileSync(path.join(here, 'fixture', 'wicked-oyster.json'), 'utf8')));
-const photoIds = new Set([...snap.crops.flatMap(c => [c.photo, ...(c.varieties || []).map(v => v.photo)]), snap.trays && snap.trays.photo, ...Object.values(snap.monthPhotos || {})].filter(Boolean));
+const photoIds = new Set([...snap.crops.flatMap(c => [c.photo, ...(c.varieties || []).map(v => v.photo)]), snap.trays && snap.trays.photo, ...((snap.trays && snap.trays.mixes) || []).map(m => m.photo), ...Object.values(snap.monthPhotos || {})].filter(Boolean));
 const html = fs.readFileSync(path.join(here, 'src', 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(dist, 'app.js'), 'utf8');
 if (process.argv.includes('--inline')) {

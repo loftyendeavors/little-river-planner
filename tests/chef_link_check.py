@@ -46,24 +46,55 @@ async def run(width):
         pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'favicon' not in m.text else None)
         await pg.goto(BASE); await pg.wait_for_selector('.walkCard')
-        total = len(snap['crops']) + (1 if snap.get('trays') else 0)
-        check(f'[{width}] the first visit opens on crop 1 of {total}', await pg.get_by_text(f'Crop 1 of {total}').count() == 1)
+        trays = snap.get('trays') or {}
+        mixes = len(trays.get('mixes') or []) or (1 if trays else 0)
+        veg = sum(1 for c in snap['crops'] if c['kind'] != 'flower'); flowers = len(snap['crops']) - veg
+        total = veg + flowers + mixes
+        check(f'[{width}] the first visit opens on Vegetables 1 of {veg}', 'Vegetables 1 of ' + str(veg) in await pg.inner_text('.walkProgress'))
         first = snap['crops'][0]
         check(f'[{width}] the first card shows its harvest window and price', windows(first['weekly'])[0] in await pg.inner_text('.walkFacts') and f"${first['price']:.2f}" in await pg.inner_text('.walkFacts'))
         await shot(pg, f'{width}-01-first-card')
         overflow = await pg.evaluate('document.documentElement.scrollWidth > innerWidth + 1')
         check(f'[{width}] nothing runs off the side of the phone', not overflow)
+        async def yes():
+            await answer(pg, 'Interested'); await pg.locator('.walkDecisions .primary').click(); await pg.wait_for_timeout(60)
+        async def say(label):
+            if label == 'yes': await yes()
+            else: await answer(pg, label)
         # pause after five, come back later
-        for label in ['Not interested', 'Interested', 'Decide later', 'Interested', 'Not interested']: await answer(pg, label)
+        for label in ['Not for us', 'yes', 'Decide later', 'yes', 'Not for us']: await say(label)
         await pg.reload(); await pg.wait_for_selector('.walkCard')
-        check(f'[{width}] coming back resumes at crop 6', await pg.get_by_text(f'Crop 6 of {total}').count() == 1)
+        check(f'[{width}] coming back resumes at the sixth card', 'Vegetables 6 of' in await pg.inner_text('.walkProgress'))
         await pg.get_by_role('button', name='Back').first.click(); await pg.wait_for_timeout(60)
-        check(f'[{width}] Back returns to crop 5 with its answer shown', await pg.get_by_text(f'Crop 5 of {total}').count() == 1 and await pg.locator('.choicePair button[aria-pressed=true]').count() == 1)
-        await answer(pg, 'Not interested')
-        for k in range(5, total): await answer(pg, ['Interested', 'Decide later'][k % 2])
-        check(f'[{width}] after the last card the kitchen list is shown', await pg.get_by_text('Your kitchen’s list').count() == 1)
-        await shot(pg, f'{width}-02-review')
-        await pg.get_by_role('button', name='Open my calendar').click(); await pg.wait_for_selector('.yearSheet')
+        check(f'[{width}] Back returns to the fifth card with its answer shown', 'Vegetables 5 of' in await pg.inner_text('.walkProgress') and await pg.locator('.choicePair button[aria-pressed=true]').count() == 1)
+        await answer(pg, 'Not for us')
+        # Interested opens the same card: the usual week at the farm's estimate, typed or keyed, favourites, months
+        c6 = snap['crops'][5]
+        await answer(pg, 'Interested')
+        label = await pg.inner_text('.usualLabel')
+        check(f"[{width}] Interested opens the card on the farm's estimate ({c6['name']})", "farm’s estimate" in label and await pg.locator('.walkDecisions .primary', has_text='Next crop').count() == 1, label)
+        field = pg.locator('.amountField input')
+        est = float(await field.input_value())
+        await field.fill(f'{est + 2:g}'); await field.press('Enter'); await pg.wait_for_timeout(80)
+        check(f'[{width}] a typed usual week reads against the estimate', 'yours' in await pg.inner_text('.usualLabel'))
+        next_box = await pg.evaluate("document.querySelector('.walkDecisions .primary').getBoundingClientRect().bottom <= innerHeight + 1")
+        check(f'[{width}] Next crop stays on screen on the opened card', next_box)
+        await pg.get_by_role('button', name='Next crop').click(); await pg.wait_for_timeout(60)
+        seen = {}
+        for k in range(6, total):
+            head = await pg.inner_text('.walkProgress')
+            if k == veg: seen['flowers'] = f'Flowers 1 of {flowers}' in head
+            if k == veg + flowers: seen['micro'] = f'Microgreens 1 of {mixes}' in head
+            await say(['yes', 'Decide later'][k % 2])
+        check(f'[{width}] flowers and microgreens are sections of their own', seen.get('flowers') and seen.get('micro'), seen)
+        await pg.wait_for_selector('.mast')
+        check(f'[{width}] the walk ends on the calendar by itself, no summary to press through', await pg.locator('.walkCard').count() == 0)
+        bar = await pg.inner_text('.readyFoot')
+        check(f'[{width}] one bar offers the usual weeks for one approval', 'crops chosen' in bar and 'Review & send' in bar, bar)
+        await shot(pg, f'{width}-02-calendar')
+        await pg.reload(); await pg.wait_for_selector('.mast')
+        check(f'[{width}] a finished first visit opens on the calendar next time', await pg.locator('.walkCard').count() == 0)
+        await pg.get_by_role('button', name='Season', exact=True).click(); await pg.wait_for_selector('.yearSheet')
         hidden = [snap['crops'][0]['name'], snap['crops'][4]['name']]
         names = await pg.locator('.yearLine .cropName b').all_inner_texts()
         check(f'[{width}] Not interested hides those crops from the season', not any(n in names for n in hidden), names)
@@ -200,9 +231,25 @@ async def in_season():
         check(f"[390] a first pick under a tenth of the peak reads as words ({c['name']}, {figure})", 'First picks' in text and f'\n{figure}\n' not in '\n' + text + '\n', text[:120])
         await b.close()
 
+async def arrival():
+    # Owner's word, Dec 18, 3:28 pm: the interview opens on arrival until the chef has finished it.
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        pg = await b.new_page(viewport={'width': 390, 'height': 844})
+        await pg.goto(BASE); await pg.wait_for_selector('.walkCard')
+        await pg.get_by_role('button', name='Skip setup').click(); await pg.wait_for_selector('.mast')
+        await pg.reload(); await pg.wait_for_timeout(600)
+        check('[390] a skipped interview opens again on the next visit', await pg.locator('.walkCard').count() == 1)
+        await answer(pg, 'Decide later'); await answer(pg, 'Decide later')
+        await pg.get_by_role('button', name='Finish later').click(); await pg.wait_for_selector('.mast')
+        await pg.reload(); await pg.wait_for_selector('.walkCard')
+        check('[390] a paused interview opens where it was left', 'Vegetables 3 of' in await pg.inner_text('.walkProgress'))
+        await b.close()
+
 async def main():
     try:
         for w in (390, 320): await run(w)
+        await arrival()
         await real_link()
         await in_season()
         await withdrawn()
