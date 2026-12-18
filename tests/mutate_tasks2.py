@@ -30,7 +30,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-EN, WK, SLB, AP, SV, PN, TL, MG, RL, NS = "js/engine.js", "js/week.js", "js/seedlib.js", "js/app.js", "js/sowview.js", "js/panels.js", "js/timeline.js", "js/merge.js", "js/rails.js", "js/nursery.js"
+EN, WK, SLB, AP, AW, SV, PN, TL, MG, RL, NS = "js/engine.js", "js/week.js", "js/seedlib.js", "js/app.js", "js/appwork.js", "js/sowview.js", "js/panels.js", "js/timeline.js", "js/merge.js", "js/rails.js", "js/nursery.js"
 NODE = [
  ("this device's failed mark is kept over later work recorded on the other", MG, " && !markGoes) { said(ctx, { kind: 'failed-before-work'", " && false) { said(ctx, { kind: 'failed-before-work'"),
  ("this device's work after the cloud's failed mark is kept", MG, "if (markWho === 't' && markOn(ft)) for (const kind of kinds) {", "if (false) for (const kind of kinds) {"),
@@ -84,9 +84,9 @@ PAGE = [
  ("Upcoming weeks starts at this week", SV, "const a = plus(from, 7 * i), z = plus(a, 6), w", "const a = plus(from, 7 * (i - 1)), z = plus(a, 6), w"),
  ("a press on a week opens its first day only", SV, "    else if (act === 'upweek') { viewWeek(el.dataset.week);", "    else if (act === 'upweek') { viewDay(el.dataset.week);"),
  ("Trays to fill counts trays shared by several sowings once for each", SV, "      if (groups.has(key)) continue;   // trays shared by several sowings are counted once\n", ""),
- ("Trays to fill stands under the lists", SV, "id === 'nursery' ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null, k ? dayBody", "null, k ? dayBody"),
+ ("Trays to fill stands under the lists", SV, "h('div.tk-body' + (swapped ? '.swap' : ''), fill, k ? dayBody", "h('div.tk-body' + (swapped ? '.swap' : ''), null, k ? dayBody"),
  ("Upcoming weeks rounds every share of shared trays up", SV, "    const fig = fillFigures(list), trays = fig ? fig.trays : 0, by = new Map()", "    const trays = list.reduce((n, t) => n + (t.sow && t.id !== 'direct' ? whole(t.line.trays) : 0), 0), by = new Map()"),
- ("a failure may be marked after its bed was already free", AP, "hi = held !== Infinity && E.d2s(held) < today ? E.d2s(held) : today;", "hi = today;"),
+ ("a failure may be marked after its bed was already free", AW, "hi = held !== Infinity && E.d2s(held) < today ? E.d2s(held) : today;", "hi = today;"),
  ("Mark all done is on a group of two", SV, "  const ALL_FROM = 3;", "  const ALL_FROM = 2;"),
  ("Mark all done on late tasks records today without asking", SV, "    if (list.some(t => t.due < now)) { openPop('all', null, el && el.id, list.map(t => t.key)); return; }", "    if (false) { openPop('all', null, el && el.id, list.map(t => t.key)); return; }"),
  ("each on its own day records them all today", SV, "items = list.flatMap(t => t.items().map(i => (each ? { ...i, date: t.due } : i)));", "items = list.flatMap(t => t.items());"),
@@ -98,24 +98,24 @@ PAGE = [
  ("a tick three days ahead asks first", SV, "  const AHEAD_ASK = 7;", "  const AHEAD_ASK = 1;"),
  ("Not yet records it all the same", SV, "dataset: { close: '1', hook: 'tasks-ahead-no' } }, 'Not yet')", "dataset: { ahead: 'yes', hook: 'tasks-ahead-no' } }, 'Not yet')"),
  ("the take-back sheet does not count what was skipped", SV, "n.skips ? `${plural(n.skips, 'skipped task')} back on the list` : ''].filter(Boolean);", "''].filter(Boolean);"),
- ("Take back everything undoes what was put off before the late work under it", AP, "          if (standing) {", "          if (standing && false) {"),
- ("a failed planting's put-off is cleared and not taken back", AP, "      let p = p0.failed ? Week.fail(p0, null) : p0, inv = inventory,", "      let p = p0, inv = inventory,"),
- ("Take back everything clears the notes too", AP, "        for (const kind of Object.keys(t.skip || {})) { p = Week.withTask(p, 'skip', kind, null); back.skips++; }", "        for (const kind of Object.keys(t.skip || {})) { p = Week.withTask(p, 'skip', kind, null); back.skips++; }\n        delete p.tasks;"),
- ("Take back everything keeps no snapshot", AP, "    const kept = await snapshot(`Before everything recorded in ${w.year} was taken back`, { plan });\n    if (!kept && Snaps && !isSample()) { toast('The snapshot could not be kept, so nothing was taken back.'); return null; }\n", "    const kept = null;\n"),
- ("Take back everything is a step for each planting", AP, "    if (!commit(`Everything recorded in ${w.year} taken back`, w.ops, { unchecked: true })) return null;", "    for (const op of w.ops) commit(`Everything recorded in ${w.year} taken back`, [op], { unchecked: true });"),
- ("Mark as failed is offered before a planting has started", AP, "    return lo <= hi ? { lo, hi } : null;", "    return { lo, hi: hi < lo ? lo : hi };"),
+ ("Take back everything undoes what was put off before the late work under it", AW, "          if (standing) {", "          if (standing && false) {"),
+ ("a failed planting's put-off is cleared and not taken back", AW, "      let p = p0.failed ? Week.fail(p0, null) : p0, inv = inventory,", "      let p = p0, inv = inventory,"),
+ ("Take back everything clears the notes too", AW, "        for (const kind of Object.keys(t.skip || {})) { p = Week.withTask(p, 'skip', kind, null); back.skips++; }", "        for (const kind of Object.keys(t.skip || {})) { p = Week.withTask(p, 'skip', kind, null); back.skips++; }\n        delete p.tasks;"),
+ ("Take back everything keeps no snapshot", AW, "      const kept = await mods.save.snapshot(`Before everything recorded in ${w.year} was taken back`, { plan });\n      if (!kept && mods.save.snapsKept() && !isSample()) { toast('The snapshot could not be kept, so nothing was taken back.'); return null; }\n", "      const kept = null;\n"),
+ ("Take back everything is a step for each planting", AW, "    if (!commit(`Everything recorded in ${w.year} taken back`, w.ops, { unchecked: true })) return null;", "    for (const op of w.ops) commit(`Everything recorded in ${w.year} taken back`, [op], { unchecked: true });"),
+ ("Mark as failed is offered before a planting has started", AW, "    return lo <= hi ? { lo, hi } : null;", "    return { lo, hi: hi < lo ? lo : hi };"),
  ("marking failed says nothing of the forecast first", PN, "x.units > 0 ? `${F.amount(x.units, x.unit, 'produce')} comes off the forecast", "false ? `${F.amount(x.units, x.unit, 'produce')} comes off the forecast"),
  ("the panel's day for a failure opens on its start", PN, "h('input', { type: 'date', value: range.hi, min: range.lo,", "h('input', { type: 'date', value: range.lo, min: range.lo,"),
  ("a failed planting is not greyed on the Timeline", TL, "(r.failed ? '.tl-failed' : '')", "''"),
  ("Take the mark off is not on the panel", PN, "dataset: { hook: 'panel-failed-back' }, onclick", "hidden: true, dataset: { hook: 'panel-failed-back' }, onclick"),
- ("two jobs of one planting in one step: the later is worked on the plan as it was, and the first is lost", AP, "      const was = at.has(item.id) ? ops[at.get(item.id)].after : state.engine.planting(item.id);", "      const was = state.engine.planting(item.id);"),
- ("two jobs of one planting in one step give two changes, and the second undoes the first", AP, "        if (at.has(item.id)) ops[at.get(item.id)].after = result.planting; else { at.set(item.id, ops.length); ops.push({ before: was, after: result.planting }); }", "        at.set(item.id, ops.length); ops.push({ before: was, after: result.planting });"),
- ("a planting with two of its jobs in one step has its first harvest said twice", AP, "      for (const id of new Set(done.map(r => r.id))) {", "      for (const id of done.map(r => r.id)) {"),
- ("a failure may be marked before the last work recorded on it", AP, "    const lo = days.length && days[days.length - 1] > first ? days[days.length - 1] : first;", "    const lo = first;"),
+ ("two jobs of one planting in one step: the later is worked on the plan as it was, and the first is lost", AW, "      const was = at.has(item.id) ? ops[at.get(item.id)].after : state.engine.planting(item.id);", "      const was = state.engine.planting(item.id);"),
+ ("two jobs of one planting in one step give two changes, and the second undoes the first", AW, "        if (at.has(item.id)) ops[at.get(item.id)].after = result.planting; else { at.set(item.id, ops.length); ops.push({ before: was, after: result.planting }); }", "        at.set(item.id, ops.length); ops.push({ before: was, after: result.planting });"),
+ ("a planting with two of its jobs in one step has its first harvest said twice", AW, "      for (const id of new Set(done.map(r => r.id))) {", "      for (const id of done.map(r => r.id)) {"),
+ ("a failure may be marked before the last work recorded on it", AW, "    const lo = days.length && days[days.length - 1] > first ? days[days.length - 1] : first;", "    const lo = first;"),
  ("a failed planting is summed on the Timeline with the others that went in that day", TL, "+ (item.ghost ? '|ghost' : '') + (item.r.failed ? '|failed' : '');", "+ (item.ghost ? '|ghost' : '');"),
  ("a bar of failed plantings on the Timeline is not greyed", TL, "+ (holdsSel ? '.sel' : '') + (failed ? '.tl-failed' : '')", "+ (holdsSel ? '.sel' : '')"),
  ("a bed another planting goes into the same day is not flagged", SV, "!(o.from <= m.r.field) || !(o.through >= m.r.field)) continue;", "!(o.from < m.r.field) || !(o.through >= m.r.field)) continue;"),
- ("Take back everything commits what it worked out before its snapshot, over a change made meanwhile", AP, "    if (state.plan !== plan) { if (elsewhere())", "    if (false) { if (elsewhere())"),
+ ("Take back everything commits what it worked out before its snapshot, over a change made meanwhile", AW, "    if (state.plan !== plan) { if (elsewhere())", "    if (false) { if (elsewhere())"),
  ("the panel's sowing calendar goes back further than a year", PN, "min: E.validDate(s.planned) ? E.d2s(E.addDays(s.planned, 1 - SL.YEAR_DAYS)) : undefined,", "min: undefined,"),
  # a planting out recorded late moves its first harvest, said before (#155); a planting with no harvest shows none (#153)
  ("Tasks' calendar says nothing moves for a planting out recorded late", SV, "{ impact: false, firsts: true }), moved = pre.moved || [], pairs", "{ impact: false }), moved = pre.moved || [], pairs"),
@@ -125,7 +125,7 @@ PAGE = [
  ("the Timeline's growing tint of a planting with no harvest runs to the day before its first harvest, past its bar", TL, "seg('ph-grow', x.field, grownTo > to ? to : grownTo)", "seg('ph-grow', x.field, E.addDays(x.first, -1))"),
  ("the Timeline draws a planting with no harvest growing over its turnover", TL, "grownTo = x.last < beforePick ? x.last : beforePick;", "grownTo = beforePick;"),
  # a day so late that the frost comes first is said as no harvest, never as a first harvest day (#176, the review's finding 1)
- ("a day that leaves nothing to pick is previewed as a first harvest after the frost", AP, "const none = !(b.harvestDays > 0), lost = none && a.harvestDays > 0;", "const none = false, lost = false;"),
+ ("a day that leaves nothing to pick is previewed as a first harvest after the frost", AW, "const none = !(b.harvestDays > 0), lost = none && a.harvestDays > 0;", "const none = false, lost = false;"),
  ("Tasks' calendar names a first harvest day for a planting the frost leaves nothing", SV, "const list = (firsts || []).filter(f => !f.none), pairs", "const list = (firsts || []).filter(f => true), pairs"),
  ("the card's Record calendar names a first harvest day for a planting the frost leaves nothing", "js/card.js", "f.none ? `no harvest · ", "false ? `no harvest · "),
  # the review's own faults (B) and (C)

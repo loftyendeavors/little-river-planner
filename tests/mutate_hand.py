@@ -27,14 +27,14 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-AP, MP, PN, DR, CSS = "js/app.js", "js/map.js", "js/panels.js", "js/drag.js", "css/app.css"
+AP, PL, MP, PN, DR, CSS = "js/app.js", "js/appplace.js", "js/map.js", "js/panels.js", "js/drag.js", "css/app.css"
 PAGE = [
  ("a drop leaves the crop carried (the grower's case)", DR, "t.bedId, t.date, { along: t.along, across: t.across, putDown: true });", "t.bedId, t.date, { along: t.along, across: t.across });"),
  ("a click on the map plants and leaves the crop carried", MP, "putDown: !e.shiftKey }", "putDown: false }"),
  ("a Shift-click puts the crop down as well", MP, "putDown: !e.shiftKey }", "putDown: true }"),
- ("a shared bed leaves the crop carried once a way is chosen", AP, ".then(p => { if (p) down(); });", ".then(() => {});"),
- ("a shared bed puts the crop down even when Shift is held", AP, "const { putDown, ...at } = aim, down = () => { if (putDown && state.armed", "const { putDown, ...at } = aim, down = () => { if (state.armed"),
- ("nothing is ever put down after it is planted", AP, "if (putDown && state.armed && !payload.plantingId && !payload.waitingId) arm(null);", "if (false) arm(null);"),
+ ("a shared bed leaves the crop carried once a way is chosen", PL, ".then(p => { if (p) down(); });", ".then(() => {});"),
+ ("a shared bed puts the crop down even when Shift is held", PL, "const { putDown, ...at } = aim, down = () => { if (putDown && state.armed", "const { putDown, ...at } = aim, down = () => { if (state.armed"),
+ ("nothing is ever put down after it is planted", PL, "if (putDown && state.armed && !payload.plantingId && !payload.waitingId) arm(null);", "if (false) arm(null);"),
  ("the map does not name the carried crop", PN, "    for (const kind of ['armed', 'view', 'mixing', 'plan']) App.on(kind, drawHand);\n", ""),
  ("the pill has no Done", PN, "      h('button.btn.primary', { type: 'button', dataset: { hook: 'hand-done' }", "      h('button.btn.primary', { type: 'button', hidden: true, dataset: { hook: 'hand-done' }"),
  ("Done on the map puts nothing down", PN, "onclick: () => App.arm(null) }, 'Done'));\n    placePills();", "onclick: () => {} }, 'Done'));\n    placePills();"),

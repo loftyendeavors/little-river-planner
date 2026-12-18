@@ -29,7 +29,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-AP, MP, PN, TL, UI, BN, NU, CSS = "js/app.js", "js/map.js", "js/panels.js", "js/timeline.js", "js/ui.js", "js/bench.js", "js/nursery.js", "css/app.css"
+AP, PL, AS, MP, PN, TL, UI, BN, NU, CSS = "js/app.js", "js/appplace.js", "js/appassume.js", "js/map.js", "js/panels.js", "js/timeline.js", "js/ui.js", "js/bench.js", "js/nursery.js", "css/app.css"
 # The panel's order put back as it was: the boxes first, the schedule after. Read from the app's own panel, so that the fault is the
 # order and nothing else.
 def panel_order():
@@ -42,10 +42,10 @@ def panel_order():
     return s[a:c], s[b:c] + sched
 ORDER_WAS, ORDER_NEW = panel_order()
 PAGE = [
- ("a drag says only where it went, not how far", AP, "const moved = result.state !== 'swap' && r0 ? movedSaid(r0.field, r.field) : '';", "const moved = '';"),
- ("the days a drag moved are counted the wrong way", AP, "const n = was && now ? E.dayDiff(now, was) : 0;", "const n = was && now ? E.dayDiff(was, now) : 0;"),
- ("a drop turned down names no day", AP, "return `${bedLabel(bed)}: ${result.text.charAt(0).toLowerCase()}${result.text.slice(1)} · ${when}`;", "return `${bedLabel(bed)}: ${result.text.charAt(0).toLowerCase()}${result.text.slice(1)}`;"),
- ("a planting turned down is said to be judged on the map's date", AP, "own = !!payload.waitingId || (!!source && E.d2s(date) === source.date);", "own = !!payload.waitingId;"),
+ ("a drag says only where it went, not how far", PL, "const moved = result.state !== 'swap' && r0 ? movedSaid(r0.field, r.field) : '';", "const moved = '';"),
+ ("the days a drag moved are counted the wrong way", PL, "const n = was && now ? E.dayDiff(now, was) : 0;", "const n = was && now ? E.dayDiff(was, now) : 0;"),
+ ("a drop turned down names no day", PL, "return `${bedLabel(bed)}: ${result.text.charAt(0).toLowerCase()}${result.text.slice(1)} · ${when}`;", "return `${bedLabel(bed)}: ${result.text.charAt(0).toLowerCase()}${result.text.slice(1)}`;"),
+ ("a planting turned down is said to be judged on the map's date", PL, "own = !!payload.waitingId || (!!source && E.d2s(date) === source.date);", "own = !!payload.waitingId;"),
  ("no Done while a crop is carried", PN, "    $('libDone').hidden = !App.state.armed;\n  }", "    $('libDone').hidden = true;\n  }"),
  ("Done does not put the crop down", PN, "    $('libDone').addEventListener('click', () => App.arm(null));\n", ""),
  ("a resize says only that it was a resize", MP, "    return `Resize ${App.cropLabel(cur.p)}: ${ft(was)} → ${ft(res.len)} ft, feet ${ft(res.a0)}–${ft(res.a1)} of ${ft(cap)}`;", "    return `Resize ${App.cropLabel(cur.p)}`;"),
@@ -54,14 +54,14 @@ PAGE = [
  ("the tip prints null again", MP, "    UI.add(clear(tip), nodes);", "    clear(tip).append(...nodes);"),
  ("Pinned is back", PN, "'Its own days. Empty the box to follow Crop data.'", "'Pinned: this planting keeps its own days. Clear the field and it follows the assumptions list.'"),
  ("the panel's boxes come before its schedule again", PN, ORDER_WAS, ORDER_NEW),
- ("what it is expected to give goes back among the boxes", PN, "          h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),\n        yieldLine(eng, p, r)),", "          h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1)))))),"),
+ ("what it is expected to give goes back among the boxes", PN, "          h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),\n        yieldLine(eng, p, r),", "          h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),"),
  ("a click on a bare Timeline row moves the date without a word", TL, "        if (+App.state.date !== +was) UI.toast(", "        if (false) UI.toast("),
  ("Undo after a click on a bare row leaves the date where it went", TL, "{ label: 'Undo', run: () => App.setDate(was) });", "{ label: 'Undo', run: () => {} });"),
- ("his own days typed for a crop offer nothing", AP, "kind === 'crops' && days > 0 ? keptOwn(id, env, Math.round(days), label, ops) : {}", "{}"),
- ("Codex on #93: setting the varieties too moves dates without showing them first", AP, "more, { ask: true, offers: see ? [see] : [] });", "more, { offers: see ? [see] : [] });"),
- ("Codex on #93: setting the varieties too no longer offers the plantings", AP, "more, { ask: true, offers: see ? [see] : [] });", "more, { ask: true });"),
- ("Set its varieties too sets only one", AP, "for (const v of list) setCell(next, 'varieties', v.id, env, 'dtm', days);", "for (const v of list.slice(0, 1)) setCell(next, 'varieties', v.id, env, 'dtm', days);"),
- ("See the plantings is not offered", AP, "    if (see) offers.push(see);\n", ""),
+ ("his own days typed for a crop offer nothing", AS, "kind === 'crops' && val ? keptOwn(id, list, val, label, ops) : {}", "{}"),
+ ("Codex on #93: setting the varieties too moves dates without showing them first", AS, "more, { ask: true, offers: see ? [see] : [] });", "more, { offers: see ? [see] : [] });"),
+ ("Codex on #93: setting the varieties too no longer offers the plantings", AS, "more, { ask: true, offers: see ? [see] : [] });", "more, { ask: true });"),
+ ("Set its varieties too sets only one", AS, "              for (const row of rows) {\n                for (const e of row.envs) setCell(next, 'varieties', row.v.id, e, 'dtm', days);", "              for (const row of rows.slice(0, 1)) {\n                for (const e of row.envs) setCell(next, 'varieties', row.v.id, e, 'dtm', days);"),
+ ("See the plantings is not offered", AS, "    if (see) offers.push(see);\n", ""),
  ("an answer with more than Undo shows only the first", UI, "    for (const a of actions) host.append(", "    for (const a of actions.slice(0, 1)) host.append("),
  ("the map's key keeps to one line again", CSS, ".map-legend { position: relative; flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap;", ".map-legend { position: relative; flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: nowrap;"),
  ("the map's key hides its second line", MP, "if (chip.offsetTop - top > step * 1.5)", "if (chip.offsetTop - top > step * 0.5)"),
@@ -72,7 +72,7 @@ PAGE = [
  ("the last unheated bench date says from instead of through", BN, "${f === 'from' ? 'from' : 'through'}", "${f === 'from' ? 'from' : 'from'}"),
  ("a crop added is said to be grown on without heat again", BN, "change(`${cropName(id)} is on the unheated benches, all year until its days are set`", "change(`${cropName(id)} is grown on without heat, all year until its days are set`"),
  ("a crop's first day is said in the old words again", BN, "change(`${name} is on the unheated benches ${f === 'from' ? 'from' : 'through'}", "change(`${name} is grown on without heat ${f === 'from' ? 'from' : 'through'}"),
- ("Edit benches names growing on without heat again", BN, "what stands on the unheated benches are on the Set-up tab", "what is grown on without heat are on the Set-up tab"),
+ # Retired (#614): "Edit benches names growing on without heat again" — the "Edit benches and rules" button and its title were removed from js/bench.js in #496 (7501711) when benches moved to the Week/Set-up tabs.
  ("no crop chosen is refused in the old words", NU, "throw Error('Choose the crop to put on the unheated benches.')", "throw Error('Choose the crop that is grown on without heat.')"),
  ("a celled tray with no cells set is named in the old words", NU, "'Celled tray, cells a tray not set'", "'Celled tray, cells not yet said'"),
  ("a celled tray with no cells set does not say where they are set", NU, "'go out as live trays; set the cells a tray under Live trays, in the Sown column'", "'go out as live trays; say the cells a tray in the demand table'"),
