@@ -57,7 +57,7 @@
 .detailPane .varieties button[aria-pressed=true] img{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--green)}
 .preferOnly:hover{text-decoration:underline}
 .demandPair{display:flex;gap:var(--b)}
-.demandPair button{flex:1;min-height:50px;font-weight:600;letter-spacing:-.01em;font-size:var(--sm);border-radius:15px;gap:6px}
+.demandPair button{flex:1;min-height:50px;font-weight:600;letter-spacing:-.01em;font-size:var(--sm);border-radius:12px;gap:6px}
 .more{background:var(--ink);color:white}
 .less{background:var(--softGreen);color:var(--leaf)}
 .skipWeeks{margin:0 auto;width:100%;font-size:var(--xs);font-weight:600;min-height:44px;gap:var(--a);color:#42554a}
@@ -85,7 +85,7 @@
 .month .columnDates button{color:var(--leaf)}
 .month .columnDates button svg{color:var(--leaf)}
 @media(min-width:1000px){
- .harvest.season .find{width:auto;gap:var(--b);background:white;box-shadow:var(--rest);border-radius:28px;padding:0 var(--d);color:var(--mute)}
+ .harvest.season .find{width:auto;gap:var(--b);background:white;box-shadow:var(--rest);border-radius:999px;padding:0 var(--d);color:var(--mute)}
  .season .find span{display:inline;font-size:var(--sm)}
  .season .mast{padding-top:var(--e);padding-bottom:var(--b)}
  .season .tools{gap:var(--c)}
@@ -98,7 +98,7 @@
  .harvest.season:not(.trays){--gutter:16px;--photo:50px;--cols:var(--photo) minmax(0,1fr) 1.1fr 16% 14% 14px}
  .yearCrop .cropDates{font-size:var(--sm)}
  .yearCrop .cropPeak{font-size:var(--xs)}
- .cropName small{font-size:.75rem}
+ .cropName small{font-size:var(--xs)}
  .yearCrop .cropDates>span:not(:first-child){font-size:var(--xs)}
 }
 @media(max-width:740px){
@@ -133,7 +133,7 @@
  .season .seasonMonths button{height:auto;border-radius:0;color:var(--leaf);background:transparent;flex-direction:column;gap:6px;overflow:visible;min-height:55px}
  .season .seasonMonths button:after{display:none}
  .season .seasonMonths{gap:var(--a);margin:var(--c) 0 var(--b)}
- .seasonMonths button img,.seasonMonths .missing{position:relative;width:100%;height:clamp(34px,10.5vw,56px);border-radius:9px}
+ .seasonMonths button img,.seasonMonths .missing{position:relative;width:100%;height:clamp(34px,10.5vw,56px);border-radius:8px}
  .seasonMonths button .monthWord{background:none;text-shadow:none;padding:0 0 var(--a);height:auto}
  .season .seasonMonths button:focus-visible{outline-color:var(--green);outline-offset:0}
  .season .subNav{height:52px}
@@ -147,9 +147,9 @@
 }
 @media(max-width:385px){
  .harvest.season:not(.trays){--photo:44px;--gutter:10px;--gap:var(--b)}
- .yearCrop .cropPeak{font-size:.75rem}
- .yearCrop .cropDates{font-size:.875rem}
- .yearCrop .cropDates>span:not(:first-child){font-size:.75rem}
+ .yearCrop .cropPeak{font-size:var(--xs)}
+ .yearCrop .cropDates{font-size:var(--sm)}
+ .yearCrop .cropDates>span:not(:first-child){font-size:var(--xs)}
  .yearCrop .cropDates>span{white-space:normal}
  .yearCrop .cropDates .then{font-size:inherit}
  .yearCrop .priceUnit{font-size:var(--xs)}

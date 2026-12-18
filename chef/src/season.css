@@ -79,18 +79,16 @@
 @media(max-width:379px){
  .harvest.season:not(.trays){--gutter:10px;--photo:42px;--gap:var(--b);padding-inline:var(--b)}
  .yearPrice{font-size:var(--xs)}
- .cropPeak,.cropDates{font-size:.75rem}
+ .cropPeak,.cropDates{font-size:var(--xs)}
 }
 @media(max-width:345px){
- .cropPeak>span:first-child{display:none}
- .cropPeak:before{content:"Max "}
  .cropDates>span{white-space:normal}
  .yearCrop{grid-template-columns:var(--photo) minmax(0,1fr) auto}
 }
 @media(max-height:550px){
  .yearHead{top:0}
  .yearCrop,.yearTray{scroll-margin-top:66px}
- .season .seasonMonths{position:static;margin-bottom:0;border-radius:14px}
+ .season .seasonMonths{position:static;margin-bottom:0;border-radius:12px}
  .season .subNav{height:auto;padding-bottom:var(--c)}
 }
 @media(max-width:740px) and (max-height:550px){
@@ -127,17 +125,17 @@
 .requestTail,.pendingFoot{display:flex;align-items:center;justify-content:space-between;gap:var(--b)}
 .requestTail{color:var(--mute);font-size:var(--xs)}
 .requestTail b{display:block;color:#a53a10;margin-top:var(--a)}
-.another{width:100%;margin-bottom:var(--b);background:var(--bg);border-radius:14px}
+.another{width:100%;margin-bottom:var(--b);background:var(--bg);border-radius:12px}
 .approveBar{position:sticky;bottom:0;background:white;padding-top:var(--a);box-shadow:0 -5px 12px -7px #152b1f24}
 .approveBar p.fine{margin:var(--b) 0;text-align:center}
 .approveBar .primary,.receipt .primary{font-size:var(--sm)}
 .sampleLink{width:100%;margin-top:var(--b)}
 .pendingFoot{width:min(100%,540px);margin-inline:auto}
 .pendingFoot .primary{box-shadow:var(--lift)}
-.draftText{width:50px;height:50px;flex:none;border-radius:16px;background:white;box-shadow:var(--lift)}
+.draftText{width:50px;height:50px;flex:none;border-radius:20px;background:white;box-shadow:var(--lift)}
 .farmPreview h3{display:flex;align-items:center;gap:var(--b);margin-top:var(--e);margin-bottom:var(--b);font-size:var(--sm)}
 .farmPreview .pair{color:var(--mute);font-size:var(--xs)}
-.inboxEntry,.briefEmail{background:var(--bg);border-radius:16px;padding:var(--d);overflow-wrap:anywhere}
+.inboxEntry,.briefEmail{background:var(--bg);border-radius:20px;padding:var(--d);overflow-wrap:anywhere}
 .inboxEntry p,.briefEmail p{margin:var(--b) 0 0;color:var(--fg);font-size:var(--sm);line-height:1.4}
 .inboxEntry{padding-bottom:var(--a)}
 .briefEmail>span{display:block;font-size:var(--xs);margin-top:var(--c);color:var(--mute)}
@@ -174,7 +172,7 @@
 .balancePanel h3{font-size:var(--lg)}
 .balancePanel h4{font-size:var(--md);font-weight:600;margin:var(--e) 0 var(--b);letter-spacing:-.02em}
 .balancePanel p{line-height:1.4;margin:var(--b) 0}
-.incoming{margin:var(--b) 0;padding:var(--c) var(--d);border-radius:14px;background:var(--bg);overflow-wrap:anywhere}
+.incoming{margin:var(--b) 0;padding:var(--c) var(--d);border-radius:12px;background:var(--bg);overflow-wrap:anywhere}
 .incoming p{margin:var(--a) 0 0;font-size:var(--sm)}
 .balanceWeeks{display:grid;gap:var(--a);max-height:420px;overflow:auto;scrollbar-color:#9db3a5 transparent}
 .balanceWeek{background:#f2f5f2;border-radius:12px}
@@ -188,7 +186,7 @@
 .runLines{display:flex;flex-wrap:wrap;gap:var(--a) var(--d);color:var(--fg)}
 .balanceWeek .pair span,.balanceWeek .labels,.supply label,.proposal label{color:var(--mute);font-size:var(--xs)}
 .balanceWeek .shortage{color:#a83e0c}
-.balanceWeek input,.proposal select{background:white;padding:var(--b);border-radius:10px;width:100%;font-size:1rem;min-width:0;box-shadow:var(--rest);color:var(--fg)}
+.balanceWeek input,.proposal select{background:white;padding:var(--b);border-radius:12px;width:100%;font-size:1rem;min-width:0;box-shadow:var(--rest);color:var(--fg)}
 .balanceWeek input{text-align:right;appearance:textfield}
 .balanceWeek input::-webkit-inner-spin-button{appearance:none}
 .supply{display:grid;grid-template-columns:1fr 1fr;gap:var(--b);margin:var(--c) 0 var(--d)}
@@ -202,8 +200,8 @@
 .proposal .run b{color:#9e350b}
 .proposal label{display:block;margin-top:var(--c)}
 .farmActions{display:flex;gap:var(--c);margin:var(--c) 0 0}
-.farmActions .primary{font-size:var(--sm);border-radius:14px}
-.farmActions button:first-child{padding:0 var(--d);border-radius:14px;font-weight:600}
+.farmActions .primary{font-size:var(--sm);border-radius:12px}
+.farmActions button:first-child{padding:0 var(--d);border-radius:12px;font-weight:600}
 .staged{display:grid;gap:var(--a);padding:var(--c);font-size:var(--xs);color:#225738;background:#e6f2e8;border-radius:12px;margin:var(--b) 0}
 @media(max-width:680px){
  .balanceDialog{width:100vw}
@@ -218,6 +216,6 @@
  .balancePanel .pair{flex-wrap:wrap}
  .balanceWeeks{max-height:380px}
  .balanceHead,.weekTotal{gap:3px;font-size:.8125rem;padding-inline:var(--b);grid-template-columns:1fr .7fr 1fr 1.5fr 16px}
- .balanceWeek .labels{font-size:.75rem}
+ .balanceWeek .labels{font-size:var(--xs)}
  .balanceWeek .splitRow{grid-template-columns:1fr 25% 25%;gap:var(--a)}
 }

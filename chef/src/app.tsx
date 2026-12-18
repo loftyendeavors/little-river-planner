@@ -46,7 +46,7 @@ function WeeklyRequest({modal,save}){
  {gaps.length>0&&low>0&&intent!=='more'&&<button type="button" className="adjust" onClick={()=>write(String(low))}>Use {amount(c,low)} per week instead {icon(ArrowRight,{size:16})}</button>}
  {count>1&&<details className="checks"><summary>Check each week {icon(ChevronDown)}</summary><div><b>Monday</b><b>Planned</b><b>Extra needed</b></div>{range.map(i=><div key={i}><span>{md(i)}</span><span>{amount(c,c.w[i])}</span><b>{n>c.w[i]?amount(c,Math.round((n-c.w[i])*10)/10):'None'}</b></div>)}</details>}
  </div>}
- <label className="field">Note to Joshua (optional)<textarea maxLength={320} rows={2} placeholder="Variety, size, a special dinner…" value={note} onChange={e=>setNote(e.target.value)}/></label>
+ <label className="field">Note to {G} (optional)<textarea maxLength={320} rows={2} placeholder="Variety, size, a special dinner…" value={note} onChange={e=>setNote(e.target.value)}/></label>
  {conflict&&<p className="warn" role="status">This overlaps your {span(conflict.from,conflict.to)} request. Change the dates or edit the saved request in Requests.</p>}
  <CTA type="submit" disabled={!ok||!!conflict}>Review request {icon(ArrowRight)}</CTA>
  </form>
@@ -55,19 +55,19 @@ function Idea({modal,save}){
  const tray=modal.type==='tray'
  const [note,change]=state(modal.edit?.note??modal.initial??(modal.service!=null?'For service on '+serviceLabel(modal.service)+': ':''))
  return <form onSubmit={e=>{e.preventDefault();if(note.trim())save({id:modal.edit?.id,name:tray?'Microgreens':'Crop suggestion',kind:modal.type,note:note.trim()})}}>
- <label className="field">{tray?'Which greens, how many trays and when?':'What would you like Joshua to grow?'}<textarea rows={4} maxLength={320} placeholder={tray?'A tray of spicy greens for Friday service…':'A crop or variety, how much and when…'} value={note} onChange={e=>change(e.target.value)}/></label>
+ <label className="field">{tray?'Which greens, how many trays and when?':'What would you like '+G+' to grow?'}<textarea rows={4} maxLength={320} placeholder={tray?'A tray of spicy greens for Friday service…':'A crop or variety, how much and when…'} value={note} onChange={e=>change(e.target.value)}/></label>
  <CTA type="submit" disabled={!note.trim()}>Review request {icon(ArrowRight)}</CTA>
  </form>
 }
 function TextDraft({t,service}){
- const [msg,write]=state('Hi Joshua, it’s '+R+'. '+(service!=null?'Could you confirm what’s available for service on '+serviceLabel(service)+'? ':'For the week of '+md(t)+', '))
+ const [msg,write]=state('Hi '+(SNAP.farm.grower||'there')+', it’s '+R+'. '+(service!=null?'Could you confirm what’s available for service on '+serviceLabel(service)+'? ':'For the week of '+md(t)+', '))
  const [result,status]=state('')
  const field=useRef(null)
  async function copy(){
-  try{await navigator.clipboard.writeText(msg);status('Copied. Paste into your message to Joshua.')}
-  catch{field.current.focus();field.current.select();let success=false;try{success=document.execCommand('copy')}catch{}status(success?'Copied. Paste into your message to Joshua.':'Text selected. Use Copy, then paste it in Messages.')}
+  try{await navigator.clipboard.writeText(msg);status('Copied. Paste it into your message to '+G+'.')}
+  catch{field.current.focus();field.current.select();let success=false;try{success=document.execCommand('copy')}catch{}status(success?'Copied. Paste it into your message to '+G+'.':'Text selected. Use Copy, then paste it in Messages.')}
  }
- return <><p>Orders go directly to Joshua by text. This preview has no phone number connected.</p>
+ return <><p>Orders go directly to {G} by text. This preview has no phone number connected.</p>
  <label className="field">Your message<textarea ref={field} rows={5} value={msg} onChange={e=>{write(e.target.value);status('')}}/></label>
  <CTA disabled={!msg.trim()} onClick={copy}>{icon(Copy)} Copy message</CTA><p role="status">{result}</p></>
 }
@@ -149,7 +149,7 @@ function RequestCard({delta,show,revert,history=false}:any){
  {b&&a&&b.note!==a.note&&b.note&&<p className="old">Was: {short(b.note)}</p>}
  {r.note&&<p className="usertext">{r.note}</p>}
  {b&&a&&b.note&&!a.note&&<p>Note removed</p>}
- {r.reply?<p className="reply"><b>Joshua</b><br/>{r.reply}</p>:<div className="requestTail">
+ {r.reply?<p className="reply"><b>{G}</b><br/>{r.reply}</p>:<div className="requestTail">
  <span>{cost?'Est. '+cost+(a.from!==a.to?'/week':''):''}{!!extra.length&&<b>Above plan · {extra.length} {extra.length===1?'week':'weeks'}</b>}</span>
  {history?<button onClick={()=>show({type:'remove',r,approved:true})}>{declined(r)?'Restore interest':'Withdraw'}</button>:<button onClick={()=>revert(delta)}>{icon(b||declined(r)?Undo2:Trash2,{size:15})}{b||declined(r)?'Undo':'Remove'}</button>}</div>}
  </article>
@@ -164,7 +164,7 @@ function Review({show,requests,approved,changes,update,confirm,browse,receipts,h
   update(b?[b,...rest]:rest)
  }
  if(reviewing)return <div className="reviewPage">
- <p>For Joshua · Not an order</p>
+ <p>For {G} · Not an order</p>
  {changes.map(delta=><RequestCard key={(delta.after||delta.before).id} {...{delta,show,revert:undo}}/>)}
  <button className="another" onClick={browse}>{icon(Plus,{size:16})} Add another crop</button>
  <div className="approveBar">
@@ -175,10 +175,10 @@ function Review({show,requests,approved,changes,update,confirm,browse,receipts,h
  </div>
  return <div className="reviewPage">
  {changes.length>0&&<button className="secondary" onClick={()=>show({type:'requests'})}>Review {changes.length} pending {changes.length===1?'change':'changes'} {icon(ArrowRight)}</button>}
- {!changes.length&&<p>{approved.length>1?'No pending changes.':'Your requests and Joshua’s replies appear here.'}</p>}
+ {!changes.length&&<p>{approved.length>1?'No pending changes.':'Your requests and '+G+'’s replies appear here.'}</p>}
  {approved.filter(r=>!changes.some(d=>d.before?.id===r.id)).map(r=><RequestCard key={r.id} delta={{after:r}} history show={show}/>)}
  <button className="secondary" onClick={()=>show({type:'idea'})}>{icon(Plus)} Suggest another crop</button>
- <button className="sampleLink" onClick={()=>show({type:'farm'})}>Successions inbox preview {icon(ArrowRight,{size:16})}</button>
+ {SNAP.sample&&<button className="sampleLink" onClick={()=>show({type:'farm'})}>Successions inbox preview {icon(ArrowRight,{size:16})}</button>}
  </div>
 }
 function FarmPreview({receipts,show}){
@@ -196,7 +196,7 @@ function FarmPreview({receipts,show}){
  {b&&<p>Before: {[requestLine(b),serviceLine(b),b.note].filter(Boolean).join(' · ')}</p>}
  {a&&<p>{[requestLine(a),serviceLine(a),a.note].filter(Boolean).join(' · ')}</p>}</div>)}</details></div>
  <button className="secondary balanceLink" onClick={()=>show({type:'balance'})}>Review demand in Successions {icon(ArrowRight)}</button>
- <h3>{icon(Mail)} Email to Joshua</h3>
+ <h3>{icon(Mail)} Email to {G}</h3>
  <div className="briefEmail"><b>{batch.subject}</b>{batch.lines.slice(0,3).map((s,i)=><p key={i}>{s}</p>)}
  {batch.lines.length>3&&<p>+ {batch.lines.length-3} more in the planner</p>}
  <span>Review in Successions.</span></div>
@@ -329,10 +329,13 @@ function ReviewCrop({group,decision,save}){
 }
 function Modal({m,show,t,requests,update,approved,changes,receipts,approve,browse,decisions,decide}){
  const ref=useRef(null),type=m.type
+ // A double tap on Approve must not land on Done in the receipt that replaces it.
+ const opened=useRef(performance.now())
+ const late=f=>()=>{if(performance.now()-opened.current>600)f()}
  useLayoutEffect(()=>{let d=ref.current;d.showModal();d.querySelector('input[type=search]')?.focus();return ()=>d.close()},[])
  const close=()=>show(m.returnTo?{type:m.returnTo}:null)
  const save=r=>{r.id??=Date.now();update([r,...requests.filter(x=>x.id!==r.id)]);show({type:'requests'})}
- const titles={find:'Find a crop',date:'Pick a service date',jump:m.weeks?'Choose a week':'Choose a month',text:'Text Joshua',requests:changes.length&&!m.history?(changes.some(x=>x.before)?'Review changes':changes.length===1?'Review request':'Review requests'):'Your requests',idea:'Suggest a crop',tray:'Request trays',weekly:m.intent==='more'?'Request more':m.intent==='less'?'Request less':m.intent==='preference'?'Request variety':'Edit request',remove:declined(m.r)?'Restore interest?':'Withdraw request?',farm:'Farm preview',receipt:'Approved in preview'}
+ const titles={find:'Find a crop',date:'Pick a service date',jump:m.weeks?'Choose a week':'Choose a month',text:'Text '+G,requests:changes.length&&!m.history?(changes.some(x=>x.before)?'Review changes':changes.length===1?'Review request':'Review requests'):'Your requests',idea:'Suggest a crop',tray:'Request trays',weekly:m.intent==='more'?'Request more':m.intent==='less'?'Request less':m.intent==='preference'?'Request variety':'Edit request',remove:declined(m.r)?'Restore interest?':'Withdraw request?',farm:'Farm preview',receipt:'Approved in preview'}
  const balance=type==='balance'||(type==='farm'&&!receipts.length)
  return <dialog className={balance?'balanceDialog':''} ref={ref} aria-labelledby="dialogName" onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===ref.current)close()}}>
  <div className="sheet"><div className="pair dialogHead"><h2 id="dialogName">{balance?'Successions inbox':titles[type]}</h2><button aria-label="Close" onClick={close}>{icon(X,{size:21})}</button></div>
@@ -344,7 +347,7 @@ function Modal({m,show,t,requests,update,approved,changes,receipts,approve,brows
  {type==='date'&&<DayPicker m={m}/>}
  {type==='remove'&&<><p>{m.r.name} · {requestLine(m.r)||m.r.note}</p><CTA onClick={()=>{update(requests.filter(r=>r.id!==m.r.id));show({type:'requests'})}}>{declined(m.r)?'Review restored interest':'Review withdrawal'}</CTA><button className="cancel" onClick={()=>show({type:'requests'})}>Keep request</button></>}
  {type==='requests'&&<Review {...{show,requests,approved,changes,update,browse,receipts,history:m.history,confirm:approve}}/>}
- {type==='receipt'&&<div className="receipt"><p><b>{receipts[0].subject}</b></p><p>Preview complete. No live email or planner update was sent.</p><CTA onClick={browse}>Done</CTA><button className="sampleLink" onClick={()=>show({type:'farm'})}>View farm inbox &amp; email {icon(ArrowRight,{size:16})}</button></div>}
+ {type==='receipt'&&<div className="receipt"><p><b>{receipts[0].subject}</b></p><p>Preview complete. No live email or planner update was sent.</p><CTA onClick={late(browse)}>Done</CTA>{SNAP.sample&&<button className="sampleLink" onClick={late(()=>show({type:'farm'}))}>View farm inbox &amp; email {icon(ArrowRight,{size:16})}</button>}</div>}
  {type==='farm'&&receipts.length>0&&<FarmPreview receipts={receipts} show={show}/>}
  {balance&&<FarmInbox {...{receipts,show,decisions,decide}}/>}
  </div></dialog>
@@ -399,14 +402,14 @@ function App(){
  if(guiding)return <Walkthrough {...{setup,persist,finish,temporary,note,writeNote}}/>
  return <Harvest {...{show,unread,modal,requests,update,approved,changes,receipts,approve,decisions,decide,setup,openGuide,limited,limit,temporary}}/>
 }
-let crops:Crop[]=[],SNAP:any,R='',FARM='',seasonLabel='',updatedLabel='',trayPrice=''
+let crops:Crop[]=[],SNAP:any,R='',FARM='',G='',seasonLabel='',updatedLabel='',trayPrice=''
 let varieties:Record<string,[string,string][]>={},hints:Record<string,string>={}
 let weeks:number[]=[],mondayDates:Date[]=[],monthNames:string[]=[],august=0
 const filters=['Vegetables','Flowers','Microgreens']
 // The snapshot is the only source. Week indices exist only inside this page; requests leave it with real Mondays (stage 2).
 function init(raw){
  SNAP=Snap.clean(raw)
- R=SNAP.restaurant.name;FARM=SNAP.farm.name||'Little River Farm'
+ R=SNAP.restaurant.name;FARM=SNAP.farm.name||'Little River Farm';G=SNAP.farm.grower||FARM
  mondayDates=SNAP.mondays.map(d=>new Date(d+'T00:00:00Z'))
  weeks=mondayDates.map((_,i)=>i)
  monthNames=mondayDates.map(d=>d.toLocaleString('en-US',{month:'long',timeZone:'UTC'}))
@@ -500,7 +503,7 @@ function Dates({c,d}){
  {!d.blank&&<div className="hint">{waiting?'Starts '+md(from)+'. Tap another Monday to extend.':'Choose one Monday, or the first and last.'}</div>}
  {d.blank?<div className="selection gapInfo"><b>{d.blocked?'None planned for '+md(d.week):!high?'None planned in '+monthName(m):'Available '+range.filter(i=>c.w[i]).map(md).join(' and ')}</b>
  {(!high||d.blocked)?soon!=null?<button type="button" className="adjust" onClick={()=>{change(monthOf(soon));pick([soon])}}>Next available: {md(soon)} {icon(ArrowRight,{size:16})}</button>:<p>The season ended {md(c.last)}.</p>:<p>Choose a Monday to skip the break in harvest.</p>}</div>:<div className="selection" aria-live="polite"><div className="pair"><b>{span(from,to)} · {range.length} week{range.length>1?'s':''}</b>{selection.length>0&&<button type="button" onClick={()=>pick([])}>Reset</button>}</div>
- {missing.length>0?<span className="warn">No harvest: {missing.map(md).join(', ')}</span>:<div className="portion"><div><strong>{amount(c,low)}</strong>{range.length>1?' each week':''}</div><span>Est. <b>{cost}</b>{range.length>1?'/wk':''}</span></div>}
+ {missing.length>0?<span className="warn">No harvest: {missing.map(md).join(', ')}</span>:<div className="portion"><div><strong>{amount(c,low)}</strong>{range.length>1?(high>low?' or more each week':' each week'):''}</div><span>Est. {high>low?'from ':''}<b>{cost}</b>{range.length>1?'/wk':''}</span></div>}
  {high>low&&low>0&&<span>Up to {amount(c,high)} on some weeks.</span>}
  </div>}</div>
 }
@@ -569,7 +572,7 @@ function Walkthrough({setup,persist,finish,temporary,note,writeNote}){
   lastTap.current=performance.now();pick(answer)
  }
  return <main className="walk">
- <header className="walkHeader"><div className="identity"><Mark/><div><b>{FARM}</b><span>{R}</span></div></div>
+ <header className="walkHeader"><div className="identity"><Mark/><div><b>{FARM}</b><span>{R}{SNAP.sample&&<em className="sampleTag">Sample figures</em>}</span></div></div>
  <button className="exitWalk" onClick={()=>finish(false)}>{done||setup.status==='done'?'Calendar':step?'Finish later':'Skip setup'} {icon(ArrowRight,{size:16})}</button></header>
  {!done&&!review?<section className="walkCard">
  <div className="walkProgress"><div className="pair">
@@ -595,7 +598,7 @@ function Walkthrough({setup,persist,finish,temporary,note,writeNote}){
  <button className="groupTitle" aria-expanded={openGroup===key} onClick={()=>group(openGroup===key?'':key)}><b>{label}</b><span className="stack">{items.slice(0,4).map(r=><Photo key={r.id} id={r.photo}/>)}</span><b>{items.length}</b>{icon(ChevronDown,{size:16})}</button>
  {openGroup===key&&<div className="groupRows">{items.length?items.map(r=><button key={r.id} onClick={()=>{remember(step);edit(true);setReview(false);jump(choices.indexOf(r))}}><Thumb c={r}/>{r.n}{icon(Pencil,{size:16})}</button>):<p>No crops here yet.</p>}</div>}
  </div>)}</div>
- {done?<><label className="wish"><b>Anything missing?</b><span>Request a crop or variety from Joshua (optional).</span>
+ {done?<><label className="wish"><b>Anything missing?</b><span>Request a crop or variety from {G} (optional).</span>
  <textarea value={note} rows={3} maxLength={320} onChange={e=>writeNote(e.target.value)} placeholder="For example, lemon basil for July…"/></label>
  <CTA onClick={()=>finish(true,note)}>{note.trim()?'Review suggestion':'Open my calendar'} {icon(ArrowRight)}</CTA>
  </>:<><CTA onClick={()=>setReview(false)}>Continue choosing {icon(ArrowRight)}</CTA>
@@ -616,7 +619,7 @@ function FindCrop({m,show}){
  }).filter(x=>x.hit||x.match)
  return <div className="finder"><label>{icon(Search)}<input type="search" aria-label="Crop or variety" placeholder="Try Mocha, shishito, kale…" value={term} onChange={e=>write(e.target.value)}/></label>
  <div className="matches">{options.map(({c,hit})=><button key={c.id} onClick={()=>m.open(c,hit?.[1]||'')}><Photo id={hit?.[0]||c.photo} cls="thumb"/><span><b>{hit?hit[1]+' · '+c.n:c.n}</b><small>{c===tray?'Grown to order':price(c)+' · '+(m.single?(c.w[m.w]?amount(c,c.w[m.w])+' for '+md(m.w):cue(c,m.w)):seasons(c))}</small></span>{icon(ChevronRight,{size:16})}</button>)}
- {!options.length&&<><p>No matching crop or variety. Try a different name or suggest it to Joshua.</p><button className="secondary" onClick={()=>show({type:'idea',initial:term.trim()})}>Suggest a crop {icon(ArrowRight)}</button></>}</div></div>
+ {!options.length&&<><p>No matching crop or variety. Try a different name or suggest it to {G}.</p><button className="secondary" onClick={()=>show({type:'idea',initial:term.trim()})}>Suggest a crop {icon(ArrowRight)}</button></>}</div></div>
 }
 function MonthJump({m}){
  if(m.weeks)return <div className="picker"><p>{seasonLabel} · Weeks beginning Monday</p>{months.map(k=><div key={k}><b>{month(k)}</b>{inMonth(k).map(i=><button key={i} aria-label={md(i)} aria-pressed={i===Math.floor(m.anchor/7)} onClick={()=>m.go('Week',i*7)}>{day(i)}</button>)}</div>)}</div>
@@ -634,7 +637,7 @@ function DayPicker({m}){
  <div className="days">{['Mo','Tu','We','Th','Fr','Sa','Su'].map(day=><b key={day}>{day}</b>)}{Array.from({length:count},(_,i)=>{
   const n=start+i
   return <button key={n} style={i===0?{gridColumnStart:1+((n%7)+7)%7}:undefined} disabled={n<0||n>endDay} aria-label={n<0?String(i+1):serviceLabel(n)} aria-pressed={m.anchor===n} onClick={()=>m.go('Day',n)}>{i+1}</button>
- })}</div><p className="fine">Pick the day you need the produce. You’ll see that week’s estimate, and Joshua can confirm the date.</p></div>
+ })}</div><p className="fine">Pick the day you need the produce. You’ll see that week’s estimate, and {G} can confirm the date.</p></div>
 }
 function Category({kind,choose}){
  return <div className="filters" role="group" aria-label="Crop type">{['All',...filters].map((name,i)=><button key={name} aria-pressed={kind===i-1} onClick={()=>choose(i-1)}>{name}</button>)}</div>
@@ -657,7 +660,7 @@ function Period({mode,anchor,go,show}){
  </div>
  <div className="modes" role="group" aria-label="Time period">{modes.map(v=><button key={v} aria-pressed={mode===v} onClick={()=>v==='Day'?show({type:'date',go,anchor}):go(v,anchor)}>{v==='Day'&&icon(CalendarDays,{size:16})}{v}</button>)}</div>
  </div>
- {mode==='Day'&&<p className="dayMessage">Weekly estimates for {md(i)} – {weekEnd(i)}. Confirm {serviceLabel(anchor)} with Joshua.</p>}
+ {mode==='Day'&&<p className="dayMessage">Weekly estimates for {md(i)} – {weekEnd(i)}. Confirm {serviceLabel(anchor)} with {G}.</p>}
  </>
 }
 function Thumb({c}){
@@ -821,7 +824,8 @@ function Harvest({show,unread,modal,requests,update,approved,changes,receipts,ap
  }})}
  const hidden=Object.values(setup.picks).filter(x=>x==='no').length
  const hideTray=limited&&setup.picks.tray==='no'
- const listed=crops.filter(c=>(!limited||setup.picks[c.id]!=='no')&&(kind===-1||(c.kind==='flower')===(kind===1)))
+ // Every view lists crops in the Season's order, by first harvest.
+ const listed=crops.filter(c=>(!limited||setup.picks[c.id]!=='no')&&(kind===-1||(c.kind==='flower')===(kind===1))).sort((a,b)=>a.first-b.first||a.n.localeCompare(b.n))
  if(spot)listed.sort((a,b)=>Number(b.id===spot.id)-Number(a.id===spot.id))
  const ready=c=>mode==='Season'||(single?c.w[w]>0:available(c,m).length>0)
  const list=[...listed.filter(ready),...listed.filter(c=>!ready(c))]
@@ -838,7 +842,7 @@ function Harvest({show,unread,modal,requests,update,approved,changes,receipts,ap
  return <main className={'harvest '+mode.toLowerCase()+(kind===2?' trays':'')}>
  <a className="skip" href="#produce">Skip to crops</a>
  <div className="mainBody" inert={mobileDetail?true:undefined}>
- <header className="mast pair"><div className="identity"><Mark/><div><b>{FARM}</b><span>{R}</span></div></div>
+ <header className="mast pair"><div className="identity"><Mark/><div><b>{FARM}</b><span>{R}{SNAP.sample&&<em className="sampleTag">Sample figures</em>}</span></div></div>
  <div className="pair tools"><button className="find" aria-label="Find a crop or variety" title="Find a crop or variety" onClick={find}>{icon(Search,{size:19})}<span>Find a crop or variety</span></button><button className="req" onClick={()=>show({type:'requests',history:true})}>{icon(Inbox)} Requests{unread&&<span aria-label="1 unread reply">1</span>}</button></div></header>
  <div className="setupLine"><button onClick={openGuide}>{icon(Pencil,{size:15})}{setup.status==='done'?'Edit crop choices':setup.step?'Resume setup':'Choose my crops'}</button>{!!hidden&&<button onClick={()=>{limit(!limited);setKind(-1)}}>{limited?'Show '+hidden+' hidden':'My crops'}</button>}{temporary&&<small>Preferences for this visit only</small>}</div>
  <div className="calendarTop">
@@ -848,12 +852,12 @@ function Harvest({show,unread,modal,requests,update,approved,changes,receipts,ap
  {home?<span className="context">By first harvest</span>:kind!==2&&<span className="context">{mode==='Month'?'Compare Mondays · select a week':'Estimates for '+R}</span>}</div></div>
  <div className="rows" id="produce">
  {!list.length&&kind!==2&&<button className="restoreList" onClick={()=>limit(false)}>No matches in your list. Show hidden crops</button>}
- {home?<SeasonHome {...{list,go,onPick,requests,kind,setKind,hideTray}}/>:kind===2?<article className="micro"><Photo id={SNAP.trays?.photo} alt="Microgreens"/><h2>Microgreens</h2><strong>Grown to order · {trayPrice}</strong><p>Tell Joshua what you need and when. He’ll confirm the timing and price.</p><CTA onClick={()=>show({type:'tray',service})}>Request trays</CTA></article>:!list.length?null:<>
+ {home?<SeasonHome {...{list,go,onPick,requests,kind,setKind,hideTray}}/>:kind===2?<article className="micro"><Photo id={SNAP.trays?.photo} alt="Microgreens"/><h2>Microgreens</h2><strong>Grown to order · {trayPrice}</strong><p>Say what you need and when. {G} will confirm the timing and price.</p><CTA onClick={()=>show({type:'tray',service})}>Request trays</CTA></article>:!list.length?null:<>
  <TableHead {...{mode,m,w,go,anchor}}/>
  {single?<WeeklyList key={kind+':'+w} {...{list,w,row,go}}/>:list.map((r,i)=><React.Fragment key={r.id}>{i===count&&<h3 className="notweek">Not available in {monthName(m)}</h3>}{row(r)}</React.Fragment>)}</>}
  </div>
  <footer className="end"><button className="secondary" onClick={()=>show({type:'idea'})}>{icon(Plus)} Suggest another crop</button><small>{R} · {seasonLabel} plan · Updated {updatedLabel}{SNAP.sample?' · Sample figures':''}</small></footer>
- {pending>0?<div className="foot textFoot pendingFoot"><CTA onClick={()=>show({type:'requests'})}>Review {pending} {pending===1?'change':'changes'} {icon(ArrowRight)}</CTA>{quick&&<button className="draftText" onClick={()=>show({type:'text',service})} aria-label="Text Joshua" title="Text Joshua">{icon(MessageCircle)}</button>}</div>:quick&&<div className="foot textFoot"><CTA onClick={()=>show({type:'text',service})}>{icon(MessageCircle)} Text Joshua <span>for orders or questions</span></CTA></div>}
+ {pending>0?<div className="foot textFoot pendingFoot"><CTA onClick={()=>show({type:'requests'})}>Review {pending} {pending===1?'change':'changes'} {icon(ArrowRight)}</CTA>{quick&&<button className="draftText" onClick={()=>show({type:'text',service})} aria-label={'Text '+G} title={'Text '+G}>{icon(MessageCircle)}</button>}</div>:quick&&<div className="foot textFoot"><CTA onClick={()=>show({type:'text',service})}>{icon(MessageCircle)} Text {G} <span>for orders or questions</span></CTA></div>}
  </div>
  {home&&mobileDetail&&!small&&<div aria-hidden="true" className="curtain" onClick={close}/>}
  {kind!==2&&!!list.length&&((!small&&!home)||mobileDetail)&&<aside className="detailPane" ref={detail} aria-label={c.n+' detail'} key={[c.id,k,chosen,mode,anchor,choice?.rev].join(':')}><CropDetail {...{c,k,chosen,show,requests,service,close,report,decline,initialPref:choice?.pref}}/></aside>}

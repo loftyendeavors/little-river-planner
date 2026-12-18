@@ -111,6 +111,12 @@ async def run(width):
         await pg.wait_for_timeout(300)
         text = await pg.inner_text('dialog[open]')
         check(f'[{width}] approving says nothing was sent in stage 1', 'No live email or planner update was sent' in text)
+        # a real double tap: the second tap lands after the receipt has replaced the review, where Done and the farm link stand
+        for sel in ['dialog[open] .receipt button.primary', 'dialog[open] .receipt .sampleLink']:
+            await pg.locator(sel).click()
+        await pg.wait_for_timeout(100)
+        check(f'[{width}] the second tap of a double tap leaves the receipt open', await pg.locator('dialog[open] .receipt').count() == 1)
+        await pg.wait_for_timeout(600)
         await pg.get_by_role('button', name='View farm inbox & email').click(); await pg.wait_for_timeout(200)
         inbox = await pg.inner_text('dialog[open]')
         check(f'[{width}] one approval makes one inbox item, even on a double tap', '1 of 2' not in inbox and inbox.count('Basil:') >= 1, inbox[:200])
@@ -142,9 +148,27 @@ async def withdrawn():
             check('an unknown link shows nothing of the farm', await pg.locator('.yearLine, .walkCard').count() == 0)
         await b.close()
 
+async def real_link():
+    # A restaurant's own snapshot (not the sample): no farm preview, no sample tag, and the grower's name from the snapshot.
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        pg = await b.new_page(viewport={'width': 390, 'height': 844})
+        own = dict(snap); own.pop('sample', None); own['farm'] = {**snap['farm'], 'grower': 'Sam'}
+        await pg.route('**/snapshot.json', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(own)))
+        await pg.goto(BASE); await pg.wait_for_selector('.walkCard')
+        await pg.get_by_role('button', name='Skip setup').click(); await pg.wait_for_selector('.yearSheet')
+        body = await pg.inner_text('body')
+        check('[390] a restaurant\'s own link carries no sample tag', 'Sample figures' not in body)
+        await pg.get_by_role('button', name='Week', exact=True).click(); await pg.wait_for_timeout(200)
+        check('[390] the grower named on the link is the snapshot\'s', await pg.get_by_role('button', name='Text Sam').count() >= 1 and 'Joshua' not in await pg.inner_text('body'))
+        await pg.get_by_role('button', name='Requests').click(); await pg.wait_for_selector('dialog[open]')
+        check('[390] a restaurant\'s own link offers no farm preview', await pg.locator('dialog[open] .sampleLink').count() == 0)
+        await b.close()
+
 async def main():
     try:
         for w in (390, 320): await run(w)
+        await real_link()
         await withdrawn()
     except Exception as e:
         check('the walk reached its end', False, repr(e)[:300])

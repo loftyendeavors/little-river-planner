@@ -20,8 +20,8 @@ html,body{background:var(--bg)}
 .timeTitle h1 button{font-size:clamp(1.5rem,2.36vw,2rem);letter-spacing:-.035em;font-weight:600;line-height:1.1}
 .timeTitle h1 svg{color:var(--mute)}
 .arrow{width:44px;border-radius:50%;background:white;box-shadow:var(--rest)}
-.modes{background:#e0e6e0;border-radius:30px;padding:var(--a);gap:2px}
-.modes button{border-radius:30px;padding:0 var(--d);font-size:var(--sm);gap:var(--a);font-weight:600;min-height:40px;color:#46584e}
+.modes{background:#e0e6e0;border-radius:999px;padding:var(--a);gap:2px}
+.modes button{border-radius:999px;padding:0 var(--d);font-size:var(--sm);gap:var(--a);font-weight:600;min-height:40px;color:#46584e}
 .modes [aria-pressed=true]{background:white;color:var(--fg);box-shadow:var(--lift)}
 .subNav{height:60px;padding-bottom:var(--b)}
 .subNav .filters button{padding:0 var(--d)}
@@ -35,7 +35,7 @@ html,body{background:var(--bg)}
 .columnDates button,.numbers button{flex:1;min-width:0;gap:2px;font-weight:600;color:var(--fg);font-size:var(--xs);border-radius:12px}
 .columnDates svg{color:var(--mute)}
 .weeklyHead{min-height:44px;justify-content:space-between}
-.entry{display:flex;align-items:center;position:relative;min-height:96px;border-radius:16px}
+.entry{display:flex;align-items:center;position:relative;min-height:96px;border-radius:20px}
 .entry+.entry:before{content:"";position:absolute;inset:0 var(--a) auto;height:1px;background:#192b2110}
 .entry .item{display:flex;width:var(--col);min-width:0;flex:none;gap:var(--c);text-align:left;justify-content:flex-start;min-height:92px;padding:var(--c) var(--b) var(--c) 0}
 .entry .thumb{width:60px;height:60px}
@@ -64,7 +64,7 @@ html,body{background:var(--bg)}
 .entry.picked img{box-shadow:0 0 0 2px white,0 0 0 4px var(--green)}
 .entry.picked .numbers button:enabled{background:#e5f1e7}
 .entry.picked .numbers strong{color:#1c6439}
-.detailPane{position:sticky;top:var(--f);border-radius:24px;overflow:auto;max-height:calc(100dvh - 48px);scrollbar-width:none;container-type:inline-size;display:flex;flex-direction:column;background:white;box-shadow:var(--lift);overscroll-behavior:contain}
+.detailPane{position:sticky;top:var(--f);border-radius:20px;overflow:auto;max-height:calc(100dvh - 48px);scrollbar-width:none;container-type:inline-size;display:flex;flex-direction:column;background:white;box-shadow:var(--lift);overscroll-behavior:contain}
 .detailPane>*{flex:none}
 .detailPane .cover{height:clamp(112px,18vh,160px)}
 .detailPane .circle{display:none}
@@ -107,7 +107,7 @@ html,body{background:var(--bg)}
  .harvest .entry .thumb{width:48px;height:48px}
  .harvest .entry .item{gap:var(--b)}
  .harvest .lineInfo b{font-size:var(--sm)}
- .harvest .legend{font-size:.75rem}
+ .harvest .legend{font-size:var(--xs)}
  .seasonHead .legend span:before{width:9px;height:9px}
  .harvest .timeTitle h1 button{font-size:var(--lg)}
 }
@@ -169,7 +169,7 @@ html,body{background:var(--bg)}
  .entry .numbers button{min-height:48px;background:#eef5ef}
  .entry .numbers button:disabled{background:#f3f4f3}
  .entry .numbers strong{font-size:var(--sm)}
- .entry .numbers button span:not(.dash){font-size:.75rem}
+ .entry .numbers button span:not(.dash){font-size:.6875rem}
  .entry .monthKeys{margin:var(--a) 0 -4px}
  .entry .monthKeys button span{height:34px}
  .end{margin-inline:0}
@@ -185,7 +185,7 @@ html,body{background:var(--bg)}
  .entry .item{gap:var(--b)}
  .entry .thumb{width:44px;height:44px}
  .entry .lineInfo b,.entry .lineCost>span:first-child{font-size:var(--sm)}
- .season .lineCost span,.seasonHead .legend,.monthKeys button,.columnDates button{font-size:.75rem}
+ .season .lineCost span,.seasonHead .legend,.monthKeys button,.columnDates button{font-size:var(--xs)}
  .days{gap:2px}
  .detailPane .varieties{grid-template-columns:repeat(4,1fr)}
 }
@@ -199,7 +199,7 @@ button,select,textarea,summary,input{scroll-margin-block:72px 18px}
 .harvest .find{width:44px;border-radius:50%}
 .tools{gap:var(--b)}
 .find:hover,.req:hover:before,.secondary:hover{background:#e1e9e2}
-.finder label{display:flex;align-items:center;gap:var(--b);padding:0 var(--c);border-radius:14px;background:var(--bg);margin:var(--c) 0 var(--b)}
+.finder label{display:flex;align-items:center;gap:var(--b);padding:0 var(--c);border-radius:12px;background:var(--bg);margin:var(--c) 0 var(--b)}
 .finder input{width:100%;min-height:48px;font-size:1rem}
 .finder input:focus-visible{outline:0}
 .finder label:focus-within{outline:2px solid var(--green)}
@@ -239,7 +239,7 @@ button,select,textarea,summary,input{scroll-margin-block:72px 18px}
 .detailPane .details{scroll-padding-bottom:90px}
 .detailPane .foot{background:white;box-shadow:0 -8px 12px -6px #ffffffeb}
 .detailPane .foot .primary{font-size:clamp(.9375rem,4.5cqw,1.125rem)}
-.planCheck{padding:var(--c) var(--d);border-radius:16px;background:#eaf3eb}
+.planCheck{padding:var(--c) var(--d);border-radius:20px;background:#eaf3eb}
 .planCheck.caution{background:#fdf0e9}
 .planCheck.caution .checkCopy b{color:#9d3914}
 .checkCopy{line-height:1.45;font-size:var(--xs);margin-top:var(--b)}
@@ -263,7 +263,7 @@ button,select,textarea,summary,input{scroll-margin-block:72px 18px}
  .detailPane .cover.single+.details .calendar{padding-top:var(--b)}
 }
 @media(max-width:639px){
- dialog{margin:auto auto 0;border-radius:24px 24px 0 0;max-height:95dvh;width:100%}
+ dialog{margin:auto auto 0;border-radius:20px 24px 0 0;max-height:95dvh;width:100%}
  .tools{gap:0}
  .mast .req{padding:0 var(--c)}
  .mast .req svg{display:none}
@@ -286,7 +286,7 @@ button,select,textarea,summary,input{scroll-margin-block:72px 18px}
  .detailPane .varieties{grid-template-columns:repeat(3,minmax(0,1fr))}
  .detailPane .details h2{font-size:var(--lg)}
  .entry .thumb{width:42px;height:42px}
- .lineInfo span,.lineCost span{font-size:.75rem}
+ .lineInfo span,.lineCost span{font-size:var(--xs)}
  .sheet .step{gap:0}
  .step input{width:60px}
 }

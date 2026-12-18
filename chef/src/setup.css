@@ -6,36 +6,36 @@
 .walkHeader button{white-space:nowrap}
 .walkHeader .mark{width:32px;height:32px}
 body:has(.walk){min-height:100svh;background:var(--bg)}
-.exitWalk,.walkBack,.walkReview,.later,.setupLine button,.restoreList{color:#275f41;font-weight:600;font-size:14px;gap:4px}
-.walkCard{background:white;border-radius:24px;box-shadow:var(--lift);padding:8px 20px;overflow:hidden}
-.walkProgress,.walkSummary>.pair{font-size:14px;color:var(--mute);font-weight:600}
+.exitWalk,.walkBack,.walkReview,.later,.setupLine button,.restoreList{color:#275f41;font-weight:600;font-size:var(--sm);gap:4px}
+.walkCard{background:white;border-radius:20px;box-shadow:var(--lift);padding:8px 20px;overflow:hidden}
+.walkProgress,.walkSummary>.pair{font-size:var(--sm);color:var(--mute);font-weight:600}
 .walkProgress button{width:64px;justify-content:start}
 .walkProgress .walkReview{justify-content:end}
-.walk progress{display:block;appearance:none;border:none;width:100%;height:4px;background:#e6ebe7;border-radius:6px;overflow:hidden;color:var(--green)}
+.walk progress{display:block;appearance:none;border:none;width:100%;height:4px;background:#e6ebe7;border-radius:999px;overflow:hidden;color:var(--green)}
 .walk progress::-webkit-progress-bar{background:#e6ebe7}
 .walk progress::-webkit-progress-value{background:var(--green);transition:width .17s}
 .walk h1{font-size:clamp(19px,5.4vw,25px);letter-spacing:-.035em;line-height:1.15;margin:18px 0 16px;text-wrap:balance}
-.walkImage{height:clamp(130px,32svh,330px);display:flex;gap:2px;border-radius:16px;overflow:hidden;background:var(--bg)}
+.walkImage{height:clamp(130px,32svh,330px);display:flex;gap:2px;border-radius:20px;overflow:hidden;background:var(--bg)}
 .walkImage>*{height:100%;flex:1;min-width:0;width:100%;object-fit:cover}
 .walkFacts{padding:16px 0;min-height:148px}
 .walkFacts h2{font-size:clamp(22px,6vw,30px);letter-spacing:-.035em}
-.walkFacts b{font-size:16px;white-space:nowrap}
+.walkFacts b{font-size:var(--sm);white-space:nowrap}
 .walkDates{display:flex;flex-wrap:wrap;gap:0 12px}
 .walkFacts strong{display:block;color:#226943;font-size:clamp(18px,4.8vw,22px);letter-spacing:-.02em}
-.walkFacts p,.walkSummary p,.wish span,.walkHint{color:var(--mute);font-size:14px;margin-top:5px}
+.walkFacts p,.walkSummary p,.wish span,.walkHint{color:var(--mute);font-size:var(--sm);margin-top:5px}
 .walkFacts p{font-size:15px}
 .walkFacts h2{font-size:clamp(20px,5.7vw,28px)}
 .walkFacts .pair{gap:4px}
 .walkFacts b{font-size:15px}
 .choicePair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.choicePair button{font-weight:650;min-height:54px;background:var(--bg);border-radius:14px;font-size:16px;gap:6px}
+.choicePair button{font-weight:600;min-height:54px;background:var(--bg);border-radius:12px;font-size:var(--sm);gap:6px}
 .choicePair button:last-child{color:white;background:var(--ink)}
 .choicePair button[aria-pressed=true]{outline:2px solid var(--green);outline-offset:2px}
 .choicePair button:hover{box-shadow:var(--lift);filter:brightness(.94)}
 .later{width:100%;margin-top:4px}
 .walkHint{text-align:center;text-wrap:balance;margin:16px auto 0;max-width:370px}
 .walkSummary{padding-bottom:20px}
-.walkSummary h1{font-size:28px;margin:10px 0}
+.walkSummary h1{font-size:var(--lg);margin:10px 0}
 .choiceGroups{margin:18px 0 24px;border-block:1px solid #dee5df}
 .choiceGroups>div+div{border-top:1px solid #dee5df}
 .groupTitle,.groupRows button{width:100%;justify-content:start;min-height:60px}
@@ -45,11 +45,11 @@ body:has(.walk){min-height:100svh;background:var(--bg)}
 .groupRows p{padding-bottom:14px}
 .groupTitle[aria-expanded=true] svg{transform:rotate(180deg)}
 .wish{display:grid;gap:3px;margin-bottom:16px}
-.wish b{font-size:20px;letter-spacing:-.02em}
+.wish b{font-size:var(--md);letter-spacing:-.02em}
 .wish textarea{border:1px solid #b6c4bb;padding:12px;border-radius:12px;font-size:16px;margin-top:6px;width:100%;resize:vertical}
 .setupLine{flex-wrap:wrap;padding:0 6px}
 .setupLine small{color:var(--mute)}
 .restoreList{width:100%;padding:18px}
 @media(max-height:740px),(max-width:380px){
- .walk{padding:6px 10px}.walkHeader{margin-bottom:7px}.walkCard{padding-inline:14px}.walk h1{margin:12px 0;font-size:18px}.walkImage{height:29svh}.walkFacts{min-height:118px;padding:12px 0}.choicePair button{min-height:48px;font-size:14px}.walkHint{margin-top:8px;font-size:13px}.walk .identity b{font-size:14px}.exitWalk{font-size:13px}
+ .walk{padding:6px 10px}.walkHeader{margin-bottom:7px}.walkCard{padding-inline:14px}.walk h1{margin:12px 0;font-size:var(--md)}.walkImage{height:29svh}.walkFacts{min-height:118px;padding:12px 0}.choicePair button{min-height:48px;font-size:var(--sm)}.walkHint{margin-top:8px;font-size:13px}.walk .identity b{font-size:var(--sm)}.exitWalk{font-size:13px}
 }

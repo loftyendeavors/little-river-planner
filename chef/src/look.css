@@ -13,3 +13,5 @@ html,body{background:var(--bg)}
 .planCheck.caution{background:var(--amber-soft)}
 .planCheck.caution .checkCopy b,.balanceWeek .shortage,.sheet .warn,.selection .warn{color:var(--amber)}
 .walkCard,.yearSheet,.rows,.reviewItem,.inboxEntry,.briefEmail,.balancePanel{box-shadow:var(--lift)}
+/* Sample figures: said once, plainly, beside the restaurant's name, so a sample is never read as the farm's plan. */
+.identity .sampleTag{display:inline-block;margin-left:var(--b);padding:1px var(--b);border-radius:999px;background:#e2e6e3;color:var(--ink);font-style:normal;font-size:.6875rem;font-weight:600;letter-spacing:0;white-space:nowrap;vertical-align:1px}
