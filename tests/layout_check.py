@@ -195,6 +195,98 @@ with sync_playwright() as pw:
           targets["total"] >= 15 and targets["ticks"] >= 1 and not targets["bad"] and phone_menu_btn and phone_wc["open"] and phone_wc["lead"] and phone_wc["builds"] >= 1,
           {"targets": targets, "menuBtn": phone_menu_btn, "dialog": phone_wc})
     page_p.screenshot(path=str(shots / "layout-390-tasks.png"))
+
+    # ── #659: Bed and planting cards use full height on phone portrait & short landscape; desktop stays above mapBar ──
+    def open_bed_and_planting(pg, view="map"):
+        if pg.locator('[data-hook="full-planner"]').is_visible():
+            pg.locator('[data-hook="full-planner"]').click()
+            pg.wait_for_timeout(300)
+        pg.evaluate(f"LRFApp.setView({json.dumps(view)})")
+        pg.wait_for_timeout(300)
+        pg.evaluate("""() => {
+          const plan = LRFApp.state.plan;
+          const eng = LRFApp.state.engine;
+          const bed = plan.beds.find(b => b.active !== false && eng.isSoilBed(b) && plan.plantings.filter(p => p.bedId === b.id).length >= 4);
+          if (bed) LRFApp.select({ type: 'bed', id: bed.id });
+        }""")
+        pg.wait_for_timeout(300)
+        bed_m = pg.evaluate("(() => {" + HOOKS + """
+          const card = hook('card');
+          const r = card ? card.getBoundingClientRect() : null;
+          const rows = card ? hooks('card-planting', card).filter(el => {
+            const cr = el.getBoundingClientRect();
+            return cr.height > 0 && r && cr.top >= r.top - 1 && cr.bottom <= r.bottom + 1;
+          }).length : 0;
+          const bar = document.getElementById('mapBar');
+          const br = bar && !bar.hidden ? bar.getBoundingClientRect() : null;
+          return {
+            found: !!r,
+            h: r ? Math.round(r.height) : 0,
+            bottom: r ? Math.round(r.bottom) : 0,
+            vh: innerHeight,
+            visibleRows: rows,
+            barTop: br ? Math.round(br.top) : null
+          };
+        })()""")
+        pg.locator('[data-hook="card-planting"]').first.click()
+        pg.wait_for_timeout(300)
+        p_m = pg.evaluate("(() => {" + HOOKS + """
+          const card = hook('card');
+          const r = card ? card.getBoundingClientRect() : null;
+          const inputs = card ? [...card.querySelectorAll('input, select, [data-hook="card-date"]')].filter(el => {
+            const ir = el.getBoundingClientRect();
+            return ir.height > 0 && r && ir.top >= r.top - 1 && ir.bottom <= r.bottom + 1;
+          }).length : 0;
+          return { found: !!r, h: r ? Math.round(r.height) : 0, bottom: r ? Math.round(r.bottom) : 0, vh: innerHeight, visibleInputs: inputs };
+        })()""")
+        said_m = None
+        if pg.locator('[data-hook="card-sale"]').count():
+            pg.locator('[data-hook="card-sale"]').click()
+            pg.wait_for_timeout(300)
+            said_m = pg.evaluate("(() => {" + HOOKS + """
+              const s = hook('card-said');
+              const sr = s && drawn(s) ? s.getBoundingClientRect() : null;
+              const card = hook('card');
+              const inputs = card ? [...card.querySelectorAll('input, select, [data-hook="card-date"]')].map(el => el.getBoundingClientRect()).filter(r => r.height > 0) : [];
+              const covers = !!(sr && inputs.some(ir => ir.top < sr.bottom && ir.bottom > sr.top && ir.left < sr.right && ir.right > sr.left));
+              return { drawn: !!sr, inVp: !!sr && sr.top >= 0 && sr.bottom <= innerHeight + 1, covers };
+            })()""")
+            pg.evaluate("LRFApp.undo()")
+            pg.wait_for_timeout(200)
+        return bed_m, p_m, said_m
+
+    bed390_map, p390_map, said390_map = open_bed_and_planting(page_p, "map")
+    check("at 390x844 on Map, Bed and Planting cards use full height with visible rows, editable controls, and visible answer strip",
+          bed390_map["h"] >= 500 and bed390_map["bottom"] <= 844 and bed390_map["visibleRows"] >= 1 and
+          p390_map["h"] >= 500 and p390_map["visibleInputs"] >= 2 and
+          bool(said390_map) and said390_map["drawn"] and said390_map["inVp"] and not said390_map["covers"],
+          {"bed": bed390_map, "planting": p390_map, "said": said390_map})
+
+    bed390_tl, p390_tl, said390_tl = open_bed_and_planting(page_p, "timeline")
+    check("at 390x844 on Timeline, Bed and Planting cards use full height with visible rows and editable controls",
+          bed390_tl["h"] >= 500 and bed390_tl["bottom"] <= 844 and bed390_tl["visibleRows"] >= 1 and
+          p390_tl["h"] >= 500 and p390_tl["visibleInputs"] >= 2 and
+          bool(said390_tl) and said390_tl["drawn"] and said390_tl["inVp"] and not said390_tl["covers"],
+          {"bed": bed390_tl, "planting": p390_tl, "said": said390_tl})
+
+    page_p.set_viewport_size({"width": 430, "height": 932}); page_p.wait_for_timeout(300)
+    bed430, p430, _ = open_bed_and_planting(page_p, "map")
+    check("at 430x932 on Map, Bed and Planting cards use full height with visible plantings",
+          bed430["h"] >= 600 and bed430["bottom"] <= 932 and bed430["visibleRows"] >= 2 and p430["h"] >= 600,
+          {"bed": bed430, "planting": p430})
+
+    page_p.set_viewport_size({"width": 844, "height": 390}); page_p.wait_for_timeout(300)
+    bed844, p844, _ = open_bed_and_planting(page_p, "map")
+    check("at 844x390 landscape on Map, Bed and Planting cards extend to the viewport foot instead of crushing to 160 px",
+          bed844["h"] > 200 and bed844["bottom"] <= 390 and p844["h"] > 200,
+          {"bed": bed844, "planting": p844})
+
+    page_p.set_viewport_size({"width": 1280, "height": 900}); page_p.wait_for_timeout(300)
+    bed1280, _, _ = open_bed_and_planting(page_p, "map")
+    check("at 1280x900 desktop on Map, the floating Bed card stays above the map footer bar",
+          bed1280["found"] and bed1280["barTop"] is not None and bed1280["bottom"] <= bed1280["barTop"] + 1,
+          bed1280)
+
     ctx_p.close()
 
     check("no page or console errors across 1280, 1024, and 390 px", not errors, errors[:5])
