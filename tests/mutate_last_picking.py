@@ -14,6 +14,7 @@ words = [w.lower() for w in sys.argv[7:]]
 
 EN = "js/engine.js"
 MG = "js/merge.js"
+PL = "js/planio.js"
 AA = "js/appassume.js"
 AP = "js/app.js"
 
@@ -113,6 +114,54 @@ NODE = [
         MG,
         "'settings.weeklyOverplanting', 'settings.lastPicking', ",
         "'settings.weeklyOverplanting', ",
+    ),
+    (
+        "PlanIO.carry drops settings.lastPicking when opening an older backup",
+        PL,
+        "if (carriedLP) {",
+        "if (false && carriedLP) {",
+    ),
+    (
+        "PlanIO.carry skips settings.lastPicking when local plan has no Crop data",
+        PL,
+        "if (!nextHasAssumptions && !(next.settings && next.settings.lastPicking !== undefined)) {",
+        "if ((figures(prev.assumptions) || marks(prev.assumptions)) && !nextHasAssumptions && !(next.settings && next.settings.lastPicking !== undefined)) {",
+    ),
+    (
+        "PlanIO.carry overwrites an incoming backup's own settings.lastPicking",
+        PL,
+        "if (!nextHasAssumptions && !(next.settings && next.settings.lastPicking !== undefined)) {",
+        "if (!nextHasAssumptions) {",
+    ),
+    (
+        "PlanIO.carry overwrites settings.lastPicking onto a backup that already has Crop data",
+        PL,
+        "if (!nextHasAssumptions && !(next.settings && next.settings.lastPicking !== undefined)) {",
+        "if (!(next.settings && next.settings.lastPicking !== undefined)) {",
+    ),
+    (
+        "PlanIO.carry drops other settings fields or houseKeeps when carrying lastPicking",
+        PL,
+        "plan.settings = { ...(plan.settings || {}), lastPicking: carriedLP.setting };",
+        "plan.settings = { lastPicking: carriedLP.setting };",
+    ),
+    (
+        "PlanIO.carry omits the carry note for settings.lastPicking",
+        PL,
+        "notes.push(carriedLP.note);",
+        "void carriedLP.note;",
+    ),
+    (
+        "PlanIO.carry carries an empty lastPicking stub with no dates",
+        PL,
+        "if (!shown.length) {\n      return null;\n    }",
+        "if (false) {\n      return null;\n    }",
+    ),
+    (
+        "PlanIO.carry carries an unknown schema version of lastPicking",
+        PL,
+        "if (!lp || typeof lp !== 'object' || Array.isArray(lp) || lp.v !== 1) {",
+        "if (!lp || typeof lp !== 'object' || Array.isArray(lp)) {",
     ),
 ]
 
