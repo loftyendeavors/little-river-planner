@@ -214,11 +214,16 @@
     }
     const mix = f ? f.mix : 0, bags = mix > 0 ? Math.ceil(mix / mat.bag - 1e-9) : 0;
     const line = (name, value, colour, flag) => h('div.tm-ready-line', colour ? h('i', { style: { background: colour } }) : null, h('span', name, flag ? h('small', flag) : null), h('b', value));
-    // what is on hand for a variety, said where the sowings listed take more of it
+    // what is on hand for a variety, said where the sowings listed take more of it (including 0 on hand or on order)
     const stock = App.stockNow();
+    const stockReady = !!(App.state.plan && App.state.plan.seedInventory) || App.state.inventoryRead === 'ready';
     const shortOf = x => {
-      const have = x.stock && stock[x.stock] ? stock[x.stock].onHand || 0 : 0;
-      return have > 0 && have + 1e-9 < x.wants ? `Short: ${amountText(have, x.stockUnit)} on hand` : '';
+      if (!stockReady || !x.stock || !(x.wants > 0)) return '';
+      const entry = stock[x.stock] || {};
+      const have = entry.onHand || 0;
+      if (!(have + 1e-9 < x.wants)) return '';
+      if (have > 0) return `Short: ${amountText(have, x.stockUnit)} on hand`;
+      return entry.onOrder > 0 ? 'On order: 0 on hand' : 'No seed on hand';
     };
     const sizes = f ? f.sizes : [];
     const trays = f ? f.trays : 0;

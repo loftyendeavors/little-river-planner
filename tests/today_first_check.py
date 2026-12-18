@@ -916,6 +916,8 @@ def run(pw):
             settle(pp)
             ph = js(pp, """const box = $('swWrap').parentElement; box.scrollTop = 0; const l = list(arg.half), H = innerHeight;
               const sec = [...l.querySelectorAll('.tk-sec')].find(s => s.querySelector('.tk-sec-name').textContent === 'Today'), rows = [...l.querySelectorAll('[data-hook="tasks-row"]')].slice(0, arg.n), b = r => Math.round(r.getBoundingClientRect().bottom);
+              // a row carrying a single-line warning flag (seed short / on order / bed held) adds one ~21 px line under its detail (#677); on 375 × 667 check the row's own body stays on the first screen
+              const rowBottom = r => { const f = r.querySelector('.tk-flag'); return Math.round(r.getBoundingClientRect().bottom - (f ? f.getBoundingClientRect().height + 4 : 0)); };
               // what a grower reads, on any machine: each figure of Trays to fill and of the Late line lies whole on one line; the label is
               // on the first line; the sizes start after a break of their own. (Wholeness and order, no bound in pixels.)
               const one = e => { const r = [...e.getClientRects()].filter(x => x.width > 0); return r.length > 0 && r.every(x => Math.abs(x.top - r[0].top) < 1); };
@@ -932,7 +934,7 @@ def run(pw):
                 const hb = Math.max(0, ...headFigs.flatMap(e => [...e.getClientRects()].map(r => r.bottom)), name ? name.getBoundingClientRect().bottom : 0), wide = fill.getBoundingClientRect().width;
                 ownBreak = wide > 1000 && headFigs.every(e => Math.abs(e.getClientRects()[0].top - headFigs[0].getClientRects()[0].top) < 1) && sizes.getBoundingClientRect().top >= hb - 1; fill.style.width = w; fill.style.maxWidth = mw; }
               const flows = (!fill || (figs.length > 1 && figs.every(one) && squeezed && ownBreak && !!sizes && sizes.getBoundingClientRect().top >= headBottom - 1)) && lateOk;
-              return { phone: document.body.classList.contains('phone'), jobs: dueOf(arg.half).length, title: b($('wkTitle')), week: b($('tkBar')), today: sec ? b(sec) : null, rows: rows.map(b), H, label: nh, flows };""", {"half": half, "n": rows_wanted})
+              return { phone: document.body.classList.contains('phone'), jobs: dueOf(arg.half).length, title: b($('wkTitle')), week: b($('tkBar')), today: sec ? b(sec) : null, rows: rows.map(rowBottom), H, label: nh, flows };""", {"half": half, "n": rows_wanted})
             check(f"on a {tag} phone, {half} ({ph['jobs']} jobs today): the title, the week, Today and its first {'row' if rows_wanted == 1 else 'two rows'} are on the first screen; every figure of Trays to fill and of the Late line is whole on one line (squeezed too), the label first, the sizes after a break, the Late line one line with no trays",
                   ph["phone"] and ph["today"] is not None and len(ph["rows"]) == rows_wanted and max([ph["title"], ph["week"], ph["today"], *ph["rows"]]) <= ph["H"] and ph["label"] <= 1 and ph["flows"], ph)
             pp.screenshot(path=str(shots / f"phone-{pw_w}-{half}.png"))
