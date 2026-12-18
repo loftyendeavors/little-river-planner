@@ -1,6 +1,6 @@
 # For agents that work on this repository
 
-This page and `CLAUDE.md` are loaded on every turn, so they hold rules only. Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens), `docs/ROADMAP.md` (the order of work) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
+This page and `CLAUDE.md` are loaded on every turn, so they hold rules only. **What the planner is and where it is going is `docs/PRODUCT.md`: read it before designing or building anything.** Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens), `docs/ROADMAP.md` (the order of work), `docs/IDEAS.md` (ideas not yet scheduled) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
 
 ## 1. Tier every issue when it is written
 
@@ -39,9 +39,11 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 ## 4. Who does what
 
-- **Antigravity (Gemini) builds by default, at every tier** (owner's word, Dec 14, 2026: as much as possible on Antigravity). It runs Gemini 4 Neon at High (never Flash), or Opus 5.5 there; its readings begin "Review by Gemini" and name the model and commit. It works the labels through `.agents/rules/queue.md`.
-- **Claude sessions** take an issue only when it carries `lane:claude` or the owner names it: batch planning, readings of T3 heads, and work that needs the owner's Chrome when Antigravity cannot reach it.
-- **No change reviews itself:** the reading comes from an agent or the API reviewer that did not build it. For T1 and T2 the API reviewer is the default reader; for T3, `review:claude` or the API reviewer on Opus.
+- **Claude leads the concept, the logic and flow, and the visual design** (owner's word, Dec 18, 2026, extending Dec 15): it writes the spec of every new screen, layout or flow, with its drawing (§3), and keeps `docs/PRODUCT.md`. A design question met while building goes on the issue with `lane:claude`; Claude weighs Antigravity's view seriously.
+- **Antigravity (Gemini) builds the code by default, at every tier** (owner's word, Dec 14, 2026), from the spec. It runs Gemini 4 Neon at High (never Flash), or Opus 5.5 there; its readings begin "Review by Gemini" (or "Review by Opus in Antigravity") and name the model and commit. It works the labels through `.agents/rules/queue.md`.
+- **Claude sessions** take an issue when it carries `lane:claude` or the owner names it: design and specs, batch planning, readings of T3 heads, and work that needs the owner's Chrome when Antigravity cannot reach it.
+- **Parallel lines are welcome when their areas are disjoint** (§3): each line owns its area, and all start from `docs/PRODUCT.md`.
+- **No change reviews itself:** the reading comes from an agent or the API reviewer that did not build it. For T1 and T2 the API reviewer is the default reader. For T3, **Opus inside Antigravity in a fresh session that did not build it** (on Google's allowance, owner's word Dec 18), or `review:claude`, or the API reviewer on Opus.
 - **The API reviewer** (`.github/claude/review.mjs`) is asked for by commenting `@claude review` on a ready pull request after its last push (its automatic start on opening fails on GitHub). Sonnet; Opus when a T3 file changes. It reports blocking defects only, and reads once for T1/T2 and at most twice for T3; beyond the cap it says so and reads nothing.
 - **The API builder** (`@claude build` on an issue with a tier and a context pack) builds T1 and T2 on the CI credit and opens a ready pull request; it never merges or touches `.github/`.
 - **The owner is brought only material product choices,** each as one decision with a recommendation.
@@ -51,7 +53,8 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **No area is paused** (owner's word, Dec 14, 2026, 1:57 pm, lifting the pause of that morning). Water, feed and climate are built as one farm model with the weekly farm walk at its centre: one rules file (`js/farmcore.js`) reads the plan through `js/engine.js` and `js/climate.js`; screens read only what it gives them. One steering move a house a week; following the light, in temperature and in water, is the baseline and is not a move.
 - **Fable reviewed the whole model on Dec 15, 2026** (`claude/fable-review-2026-12-15.md` in the project stands as the design note, the exception to §1's "Fable only when Opus has stalled"); `fable-review` is off every issue.
 - `js/climate.js` may be extended for the farm model. Houses' Worker lives in the private repository `loftyendeavors/houses-headgrower`, where a merge to `main` deploys; its code meets the T3 rule (tests, a reading of the exact head by an agent that did not build it) before it sends unattended.
-- **What sends and what asks (owner's word, Dec 15, 2026):** Houses sends the three climate set points without an approval once the commissioning test is passed; modes, alarms and any figure outside its bounds are always asked, and each house has "Ask me first" and Hold. Hydrawise keeps its schedule: the planner proposes water changes weekly and sends nothing to a valve on its own. A Dosatron is always a hand job.
+- **What sends and what asks (owner's word, Dec 18, 2026, replacing Dec 15):** Houses becomes a page of the planner. Once the in-person commissioning test has shown every vent, fan and heater moving as predicted, **the owner's own commands go straight to HeadGrower** with no approval; the autopilot's suggestions always wait for his approval; manual controls sit on each house's own page; each house keeps "Ask me first" and Hold. The glass house's minimum is a fixed 50 °F that no screen offers to lower. HeadGrower is not on the generator (the backup thermostats and heaters are), so a controller that cannot be reached is shown as offline since a time, never as sent.
+- **Hydrawise (owner's word, Dec 18, 2026, replacing Dec 15's "sends nothing to a valve"):** the planner may run valves: manual runs, and autopilot suggestions applied only with his approval. Every run it starts carries its own run length, under a hard maximum per zone that approval cannot raise. Whether Hunter's schedule or the planner is in charge is set zone by zone, so no zone is watered twice. Test accounts never send to equipment. A Dosatron is always a hand job.
 - Features (`js/features.js`) keeps water and climate off on a new farm.
 
 ## 6. Zoom Out
@@ -103,6 +106,6 @@ All app code is in `js/`, one file per area. Rules sit apart from their screens;
 | Measure | Target | On Dec 14, 2026 |
 |---|---|---|
 | Push to merge, median | T1 under 30 min, T2 under 2 h | not measured |
-| Full "All checks" run time | Under 10 min | about 55 to 75 min |
+| Full "All checks" run time | Under 10 min | about 55 to 75 min (under 15 min after #427) |
 | T2 changes reverted or fixed after merge | Fewer than 1 in 5 | not measured |
 | Share of commits to main that change the app | At least 70% | not measured |
