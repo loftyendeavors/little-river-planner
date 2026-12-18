@@ -44,3 +44,33 @@ button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visi
 .detailPane .weekKeys button[aria-pressed=true]{background:var(--now-soft);color:var(--now-deep);box-shadow:inset 0 0 0 2px var(--now)}
 .harvest.season .find:hover,.harvest .less:hover{background:#e2e6e3}
 .yearCrop:hover .cropDates{color:var(--ink)}
+/* The first visit's three sections (owner's word Dec 18, 2:36 pm): one bar in three parts, the section named over the card. */
+.sections{display:flex;gap:3px;height:4px}
+.sections span{flex-basis:0;background:#e6ebe7;border-radius:999px;overflow:hidden}
+.sections i{display:block;height:100%;background:var(--ink);transition:width .17s}
+.walkProgress>.pair>span b{color:var(--ink)}
+/* Tactile keys on the weekly amount (owner's word Dec 18, 3:12 pm): white keys with a lip that press down, the planner's Climate keys. */
+.step{gap:6px;background:none}
+.step button{width:48px;height:48px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px rgb(19 36 28/.12),0 3px 0 #c3ccc2,0 5px 8px rgb(19 36 28/.14);transition:transform .12s,box-shadow .12s}
+.step button:active:not(:disabled){transform:translateY(2px);box-shadow:0 0 0 1px rgb(19 36 28/.12),0 1px 0 #c3ccc2;opacity:1}
+.step input{background:#eff1ee;border-radius:12px;box-shadow:inset 0 1px 3px rgb(19 36 28/.18);height:48px}
+.demandActions .primary{width:100%}
+/* Favourite varieties (owner's word Dec 18, 5:18 pm): small tiles under the crop's photo on the interview card; an opening list on the crop's page. */
+.varTiles{display:flex;gap:8px;overflow-x:auto;margin:8px -4px 0;padding:4px;scrollbar-width:none}
+.varTiles::-webkit-scrollbar{display:none}
+.varTiles button{flex:none;flex-direction:column;gap:4px;width:60px;min-height:0;font-size:11px;line-height:1.15;text-align:center;color:var(--mute)}
+.varTiles button[aria-pressed=true]{color:var(--ink);font-weight:600}
+.tilePic{position:relative;display:block}
+.tilePic img,.tilePic .missing{display:block;width:52px;height:52px;border-radius:12px}
+.varTiles button[aria-pressed=true] img{box-shadow:0 0 0 2px white,0 0 0 4px var(--now)}
+.tilePic i{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:white;color:var(--now);box-shadow:0 1px 3px rgb(19 36 28/.25)}
+.varTiles small{font-size:11px}
+.varList{margin:16px 0 4px;border-top:1px solid #e6ebe7;border-bottom:1px solid #e6ebe7}
+.varList summary{justify-content:start;gap:8px;min-height:52px;list-style:none}
+.varList summary span{color:var(--mute);font-size:13px;flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.varList button{width:100%;justify-content:start;gap:12px;min-height:52px;border-top:1px solid #f0f2ef}
+.varList button span{flex:1;text-align:left}
+.varList button i{color:var(--now);display:grid;place-items:center;width:44px;height:44px}
+.varList .thumb{--pic:40px;width:40px;height:40px}
+.walkCard:has(.varTiles) .walkImage{height:clamp(110px,26svh,300px)}
+@media(max-height:740px),(max-width:380px){.walkCard:has(.varTiles) .walkImage{height:20svh}.walkCard:has(.varTiles) .walkFacts{min-height:0}.varTiles img,.varTiles .missing{width:44px!important;height:44px!important}.varTiles button{width:52px}}

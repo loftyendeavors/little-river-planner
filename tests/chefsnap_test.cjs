@@ -41,5 +41,8 @@ check('a good snapshot passes the audit', Snap.audit(base()).length === 0, Snap.
 const fixture = require(path.join(__dirname, '..', 'chef', 'fixture', 'wicked-oyster.json'));
 check('the stage-1 fixture is marked as sample figures', fixture.sample === true);
 check('the stage-1 fixture is already clean', JSON.stringify(Snap.clean(fixture)) === JSON.stringify(fixture));
+// Owner's word, Dec 18, 5:14 pm: the farm chooses which kinds a restaurant is offered.
+{ const s2 = base(); s2.crops.push({ id: 'dahlia', name: 'Dahlias', unit: 'stem', price: 1.5, kind: 'flower', photo: 'dahlia', weekly: [10, 10, 0] }); s2.trays = { price: 24, photo: 'spicy' }; s2.kinds = ['veg'];
+  const c2 = Snap.clean(s2); check('a restaurant offered vegetables only sees no flowers and no microgreens', c2.crops.every(c => c.kind === 'veg') && !c2.trays, c2); }
 if (fail.length) { console.error(fail.length + ' failed'); process.exit(1); }
 console.log('all passed');
