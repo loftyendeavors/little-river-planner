@@ -1,0 +1,18 @@
+# Ideas backlog
+
+Future features for the planner that are not scheduled. Nothing here is work yet: an idea becomes work only as an issue with a tier and a context pack (AGENTS.md §1), placed by `docs/ROADMAP.md`. This page exists so that no idea is lost between sessions.
+
+Any agent or the owner may add a row. Keep each row to one line of notes; an idea that needs research gets its own brief, linked from the row. The same list is kept as a doc in the claude.ai project "TLRF Crop Planner".
+
+| Idea | Area | Status | Added | Notes |
+|---|---|---|---|---|
+| Scouting log with observation capture | Field data | Researching | Dec 2026 | Observations tied to a bed and a planting: date, place, category (pest, disease, nutrition, irrigation, stand, harvest readiness), severity, note, photos, source. Phone capture first (voice memo and photos), then camera glasses (Ray-Ban Meta Gen 3 chosen Dec 18, 2026: Meta's toolkit reaches iPhone apps; Google's glasses SDK needs an Android phone), then camera-watched sticky traps in the houses. Brief: https://claude.ai/artifact/TX4ZH4awwqFap9V5kxzAq5 |
+| Observation intake endpoint | Integrations | Idea | Dec 2026 | One entry point any source can post an observation to (an iPhone Shortcut, the glasses, Claude, Gemini). Through an API, never a script driving a browser tab. |
+| Dock drone for outdoor sweeps | Field data | Parked | Dec 2026 | Self-launching, self-charging drone. About $24,000 with the dock (DJI Dock 3, Sept 2026 US listings), needs an FAA waiver to fly unwatched, and carries no multispectral camera. Revisit only if acreage grows past a daily walk and the FAA's Part 108 rule is final. Flights would feed the scouting log as draft observations to confirm on the next walk. |
+| Irrigation tracking with Hydrawise | Water | Parked | Nov 2026 | Water applied as inches per week, seasonal adjustment; drip tape type and number of lines entered by the grower. |
+| Fertility per week and per season | Feed | Parked | Nov 2026 | Dosatron injection tied to applied water, in lbs/acre equivalents. |
+| In-ground moisture sensor logging | Water | Parked | Nov 2026 | Long-term goal. |
+
+## Ruled out
+
+- **Orders inside the planner.** Sales live in QuickBooks. The planner models demand and successions for each customer and marks harvests for yield; it does not generate or track orders (owner's decision, Nov 14, 2026).
