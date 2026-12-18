@@ -1578,7 +1578,7 @@ body.print-landscape #printSheet { page: crewland; }
 @media print {
   body:not(.printing) { display: block; overflow: visible; height: auto; background: #fff; }
   body:not(.printing) .top, body:not(.printing) .library, body:not(.printing) .inspector, body:not(.printing) .season,
-  body:not(.printing) .map-tools, body:not(.printing) .map-bar, body:not(.printing) .toast, body:not(.printing) .first-run { display: none !important; }
+  body:not(.printing) .map-tools, body:not(.printing) .map-bar, body:not(.printing) .toast, body:not(.printing) .first-run, .map-canvas { display: none !important; }
   body:not(.printing) .work, body:not(.printing) .stage { display: block; overflow: visible; height: auto; }
   body:not(.printing) .view { overflow: visible; height: auto; }
   body.printing { display: block; overflow: visible; background: #fff; }
@@ -4016,6 +4016,13 @@ body[data-view="map"], body[data-view="timeline"] { background: var(--look-groun
 /* a garden's name: the same dark tag, in the text face and sentence case where capitals stood */
 .garden-label { font-family: var(--display); font-weight: 650; letter-spacing: 0; }
 .garden-pill { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.28)); }
+/* canvas map renderer (#671 preview): the canvas paints the photo sheet, plates, beds and names on screen;
+   SVG stays at zero opacity for hit-testing, Edit layout and checks, and skips layout/paint while zooming or panning */
+.map-canvas { position: absolute; left: 0; top: 0; pointer-events: none; display: block; }
+.view-map:has(> #map.canvas-on) > .map-sheet { opacity: 0; }
+.view-map:has(> #map.canvas-on.canvas-moving) > .map-sheet { display: none; }
+#map.canvas-on #mapPhoto, #map.canvas-on #mapPlates, #map.canvas-on #mapBeds, #map.canvas-on #mapGardens { opacity: 0; }
+#map.canvas-on.canvas-moving #mapPlates, #map.canvas-on.canvas-moving #mapBeds, #map.canvas-on.canvas-moving #mapGardens { display: none; }
 
 /* the season: a plate under the map */
 .season { margin: 0 var(--gap-plate) var(--gap-plate); border: 0; border-radius: var(--corner-20); background: var(--raised); box-shadow: var(--shadow-plate); padding: var(--space-8) var(--space-16) var(--space-8) var(--space-8); position: relative; z-index: 20; }
