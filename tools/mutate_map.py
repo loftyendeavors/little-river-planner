@@ -182,6 +182,13 @@ GROUND = [
     ('a moved garden’s ground loses its outline', 'js/mapedit.js', "ground: { ...garden.ground, x: round2(shape.x), y: round2(shape.y), rot: round2(shape.rot) }", "ground: { w: garden.ground.w, l: garden.ground.l, x: round2(shape.x), y: round2(shape.y), rot: round2(shape.rot) }", 'keeps its outline'),
     ('a dragged dot moves another dot too', 'js/mapedit.js', "j === d.i ? at : q", "j === d.i ? at : [q[0] + (j ? 0 : 0.01), q[1]]", 'others unchanged'),
     ('a turned garden leaves its ground', 'js/mapedit.js', "Geo.turnAbout(list, cx, cy, angle - first.rot), true, true);", "Geo.turnAbout(list, cx, cy, angle - first.rot), true);", 'turned carries its ground'),
+    # Edit layout typing, partial numbering, ground bounds on add/copy, netFit turn (#641)
+    ('a blank Crates across snaps back instead of clearing', 'js/mapedit.js', "if (allowBlank) onset(null);", "if (false) onset(null);", 'blank Crates across'),
+    ('Number in order on some beds repeats numbers from 1', 'js/mapedit.js', "if (/^\\d+$/.test(text)) high = Math.max(high, +text);", "if (false) high = Math.max(high, +text);", 'Number in order on some'),
+    ('a bed added past its garden’s ground is not refused', 'js/mapedit.js', "const bad = groundHit(shape, last.gardenId, null);", "const bad = null;", 'Add a bed past its garden’s ground'),
+    ('Copy beside a bed does not check its garden’s ground', 'js/mapedit.js', "const gBad = [...at].map(([id, x]) => {", "const gBad = [].map(([id, x]) => {", 'Copy beside a bed cannot land outside'),
+    ('Alt-drag copy of a one-bed garden skips its ground', 'js/mapedit.js', "const whole = (!copy || after.size > 1) && ratios.length > 0", "const whole = ratios.length > 0", 'Alt-drag copy cannot land outside'),
+    ('netFit leaves out the garden’s turn', 'js/mapedit.js', "const swap = swapFor(g.rot, rowsOf(bed));", "const swap = rowsOf(bed) === 'ew';", 'Lay out under nets agrees'),
 ]
 
 

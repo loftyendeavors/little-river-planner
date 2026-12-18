@@ -246,9 +246,180 @@ def run(page, width):
     for _ in range(js('LRFApp.state.undo.length')): js('LRFApp.undo()')
     page.wait_for_timeout(250)
     check(tag + 'every step taken back, the plan is the one it was at the start', js('LRFApp.contentKey()') == key0 and js('T.digest()') == digest0)
+    layout_edits_part(page, js, tag, drag, key0)
     outline_part(page, js, tag, drag)
     check(tag + 'no error on the page', not errors, errors[:3])
     return errors
+
+
+def layout_edits_part(page, js, tag, drag, key0):
+    """#641: blank Crates across clears to a plain grid, partial Number in order continues after unpicked beds,
+    add/copy/Alt-drag stay inside a garden's ground, and netFit agrees with Lay out under nets on turned gardens."""
+    def clear_undos():
+        js("LRFMapEdit.close()"); page.wait_for_timeout(80)
+        for _ in range(js('LRFApp.state.undo.length')):
+            js('LRFApp.undo()')
+        page.wait_for_timeout(150)
+
+    # ── 1. blank Crates across: stays blank while typing, clears to one plain grid on leave, one Undo restores ──
+    blank_ok, blank_info = True, {}
+    for rot in (0, 30):
+        gid = js("""(rot => {
+          const A = LRFApp, M = LRFMap, G = LRFMapGeo, fpp = M.feetPerPx(), plan = A.state.plan;
+          const ct = (plan.containers || []).find(c => c.shape !== 'round') || (plan.containers || [])[0];
+          if (!ct) return null;
+          let east = -Infinity, mid = 0, n = 0;
+          for (const id of M.spaces()) { const s = M.shapeOf(id); for (const [x, y] of G.corners(s)) { east = Math.max(east, x); mid += y; n++; } }
+          const x0 = east + 140 / fpp, y0 = mid / n, kind = LRFLibrary.gardenTypes.field;
+          const g = { id: 'chk-le-ct-' + rot, name: 'Check crates ' + rot, type: 'field', active: true, order: 910, ...kind, notes: '',
+            ground: { x: x0, y: y0, rot, w: 24, l: 24 } };
+          const b = { id: 'chk-le-g-' + rot, bed: '1', gardenId: g.id, type: 'CT', orient: 'NS', note: '', active: true, ct: ct.id, count: 6, w: 0, l: 0, potLayout: { columns: 3, gapFt: 0.5 }, px: { x: x0, y: y0, rot } };
+          A.commit('Check: crates garden', [{ kind: 'garden', before: null, after: g }, { kind: 'bed', before: null, after: b }]);
+          return b.id;
+        })(%d)""" % rot)
+        js("LRFMapEdit.open({}); LRFMapEdit.pick(['%s'])" % gid); page.wait_for_timeout(150)
+        page.fill('#leAcross', '2'); page.press('#leAcross', 'Tab'); page.wait_for_timeout(150)
+        page.click('#leAcross'); page.keyboard.press('Control+a'); page.keyboard.press('Backspace'); page.wait_for_timeout(120)
+        typing = js("({ val: document.getElementById('leAcross')?.value, active: document.activeElement?.id })")
+        page.press('#leAcross', 'Tab'); page.wait_for_timeout(150)
+        cleared = js("({ across: (LRFApp.state.engine.bedOf('%s').potLayout || {}).across ?? null, val: document.getElementById('leAcross')?.value, cols: !!document.getElementById('leColumns') })" % gid)
+        js('LRFApp.undo()'); page.wait_for_timeout(150)
+        undone = js("(LRFApp.state.engine.bedOf('%s').potLayout || {}).across ?? null" % gid)
+        blank_info[rot] = {'typing': typing, 'cleared': cleared, 'undone': undone}
+        if not (typing['val'] == '' and typing['active'] == 'leAcross' and cleared['across'] is None and cleared['val'] == '' and cleared['cols'] and undone == 2):
+            blank_ok = False
+        clear_undos()
+    check(tag + 'blank Crates across stays blank while typing, clears to one plain grid on leave, and one Undo puts it back (straight and 30° turned)', blank_ok, blank_info)
+
+    # ── 2. Number in order on a subset of a garden's beds carries on after the highest unpicked number ──
+    num_ok, num_info = True, {}
+    for rot in (0, 30):
+        ids = js("""(rot => {
+          const A = LRFApp, M = LRFMap, G = LRFMapGeo, fpp = M.feetPerPx();
+          let east = -Infinity, mid = 0, n = 0;
+          for (const id of M.spaces()) { const s = M.shapeOf(id); for (const [x, y] of G.corners(s)) { east = Math.max(east, x); mid += y; n++; } }
+          const x0 = east + 140 / fpp, y0 = mid / n, kind = LRFLibrary.gardenTypes.field;
+          const g = { id: 'chk-le-num-' + rot, name: 'Check num ' + rot, type: 'field', active: true, order: 911, ...kind, notes: '' };
+          const names = ['1', '2', '3', '4', '5', '12', '10', '11'];
+          const beds = names.map((nm, i) => {
+            const [dx, dy] = G.outOf(rot, i * 6 / fpp, 0);
+            return { id: 'chk-le-nb-' + rot + '-' + i, bed: nm, gardenId: g.id, type: 'IG', orient: 'NS', w: 4, l: 10, note: '', active: true, px: { x: x0 + dx, y: y0 + dy, rot } };
+          });
+          A.commit('Check: number garden', [{ kind: 'garden', before: null, after: g }, ...beds.map(b => ({ kind: 'bed', before: null, after: b }))]);
+          return beds.map(b => b.id);
+        })(%d)""" % rot)
+        js("LRFMapEdit.open({}); LRFMapEdit.pick(%s)" % json.dumps([ids[7], ids[5], ids[6]])); page.wait_for_timeout(120)
+        page.click('#leNumber'); page.wait_for_timeout(150)
+        after = js("({ names: %s.map(id => LRFApp.state.engine.bedOf(id).bed), toast: T.toast() })" % json.dumps(ids))
+        js('LRFApp.undo()'); page.wait_for_timeout(150)
+        back = js("%s.map(id => LRFApp.state.engine.bedOf(id).bed)" % json.dumps(ids[5:]))
+        num_info[rot] = {'after': after, 'back': back}
+        if not (after['names'] == ['1', '2', '3', '4', '5', '6', '7', '8'] and '6 to 8' in after['toast'] and back == ['12', '10', '11']):
+            num_ok = False
+        clear_undos()
+    check(tag + 'Number in order on some of a garden’s beds continues after the highest unpicked number (6, 7, 8) and one Undo puts them back (straight and 30° turned)', num_ok, num_info)
+
+    # ── 3. Add, Copy (Ctrl+D) and Alt-drag copy stay inside the garden's ground (straight and 30° turned) ──
+    add_ok, dup_ok, alt_ok = True, True, True
+    add_info, dup_info, alt_info = {}, {}, {}
+    for rot in (0, 30):
+        setup = js("""(rot => {
+          const A = LRFApp, M = LRFMap, G = LRFMapGeo, fpp = M.feetPerPx(), path = LRFMapEdit.typical().pathFt;
+          let east = -Infinity, mid = 0, n = 0;
+          for (const id of M.spaces()) { const s = M.shapeOf(id); for (const [x, y] of G.corners(s)) { east = Math.max(east, x); mid += y; n++; } }
+          const x0 = east + 140 / fpp, y0 = mid / n, kind = LRFLibrary.gardenTypes.field;
+          const [dx2, dy2] = G.outOf(rot, (4 + path) / fpp, 0);
+          const g = { id: 'chk-le-gnd-' + rot, name: 'Check bounds ' + rot, type: 'field', active: true, order: 912, ...kind, notes: '',
+            ground: { x: x0, y: y0, rot, w: 14 + 2 * path, l: 12 } };
+          const b1 = { id: 'chk-le-b1-' + rot, bed: '1', gardenId: g.id, type: 'IG', orient: 'NS', w: 4, l: 10, note: '', active: true, px: { x: x0, y: y0, rot } };
+          const b2 = { id: 'chk-le-b2-' + rot, bed: '2', gardenId: g.id, type: 'IG', orient: 'NS', w: 4, l: 10, note: '', active: true, px: { x: x0 + dx2, y: y0 + dy2, rot } };
+          const g1 = { id: 'chk-le-one-' + rot, name: 'Check lone ' + rot, type: 'field', active: true, order: 913, ...kind, notes: '',
+            ground: { x: x0, y: y0 + 40 / fpp, rot, w: 6, l: 12 } };
+          const lone = { id: 'chk-le-l1-' + rot, bed: '1', gardenId: g1.id, type: 'IG', orient: 'NS', w: 4, l: 10, note: '', active: true, px: { x: x0, y: y0 + 40 / fpp, rot } };
+          A.commit('Check: bounded gardens', [
+            { kind: 'garden', before: null, after: g }, { kind: 'bed', before: null, after: b1 }, { kind: 'bed', before: null, after: b2 },
+            { kind: 'garden', before: null, after: g1 }, { kind: 'bed', before: null, after: lone },
+          ]);
+          return { g: g.id, b1: b1.id, b2: b2.id, g1: g1.id, lone: lone.id, path };
+        })(%d)""" % rot)
+        # 3a: Add past Bed 2 lands outside ground -> refused; widen ground -> Add succeeds and one Undo takes it back
+        js("LRFMapEdit.open({}); LRFMapEdit.pick(['%s'])" % setup['b2']); page.wait_for_timeout(100)
+        n0 = js("LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length" % setup['g'])
+        page.click('#leAdd'); page.wait_for_timeout(150)
+        add_ref = js("({ n: LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length, toast: T.toast() })" % setup['g'])
+        if add_ref['n'] > n0:
+            js('LRFApp.undo()'); page.wait_for_timeout(120)
+        js("(() => { const A = LRFApp, g = A.state.plan.gardens.find(x => x.id === '%s'); A.commit('Check: widen', [{ kind: 'garden', before: g, after: { ...g, ground: { ...g.ground, w: g.ground.w + 20 } } }]); })()" % setup['g'])
+        js("LRFMapEdit.pick(['%s'])" % setup['b2']); page.wait_for_timeout(80)
+        page.click('#leAdd'); page.wait_for_timeout(150)
+        add_good = js("({ n: LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length, holds: LRFMapGeo.holds(LRFMap.groundOf(T.garden('%s')), [LRFMap.shapeOf(LRFMapEdit.picked()[0])], 0.15 / LRFMap.feetPerPx()) })" % (setup['g'], setup['g']))
+        if add_good['n'] > n0:
+            js('LRFApp.undo()'); page.wait_for_timeout(120)
+        add_back = js("LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length" % setup['g'])
+        js('LRFApp.undo()'); page.wait_for_timeout(120)   # undo widen
+        add_info[rot] = {'ref': add_ref, 'good': add_good, 'back': add_back}
+        if not (add_ref['n'] == n0 and 'would go outside' in add_ref['toast'] and add_good['n'] == n0 + 1 and add_good['holds'] and add_back == n0):
+            add_ok = False
+
+        # 3b: Copy (duplicate) on Bed 2 has no room inside ground -> refused with same words; Copy on Bed 1 finds the room on -u inside ground and one Undo takes it back
+        js("LRFMapEdit.pick(['%s'])" % setup['b2']); page.wait_for_timeout(100)
+        page.click('#leCopy'); page.wait_for_timeout(150)
+        dup_ref = js("({ n: LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length, toast: T.toast() })" % setup['g'])
+        if dup_ref['n'] > n0:
+            js('LRFApp.undo()'); page.wait_for_timeout(120)
+        js("LRFMapEdit.pick(['%s'])" % setup['b1']); page.wait_for_timeout(100)
+        page.click('#leCopy'); page.wait_for_timeout(150)
+        dup_good = js("({ n: LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length, holds: LRFMapGeo.holds(LRFMap.groundOf(T.garden('%s')), [LRFMap.shapeOf(LRFMapEdit.picked()[0])], 0.15 / LRFMap.feetPerPx()) })" % (setup['g'], setup['g']))
+        if dup_good['n'] > n0:
+            js('LRFApp.undo()'); page.wait_for_timeout(120)
+        dup_back = js("LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length" % setup['g'])
+        dup_info[rot] = {'ref': dup_ref, 'good': dup_good, 'back': dup_back}
+        if not (dup_ref['n'] == n0 and 'would go outside' in dup_ref['toast'] and dup_good['n'] == n0 + 1 and dup_good['holds'] and dup_back == n0):
+            dup_ok = False
+
+        # 3c: Alt-drag copy on a lone-bed garden outside its ground shows red refusal while dragging and refuses on drop
+        js("LRFMapEdit.pick(['%s']); LRFMap.fitSpaces(['%s'], false, 2.5)" % (setup['lone'], setup['lone'])); page.wait_for_timeout(200)
+        a = js("(() => { const s = LRFMap.shapeOf('%s'); return T.on(s, 0, 0); })()" % setup['lone'])
+        b = js("(() => { const s = LRFMap.shapeOf('%s'); return T.on(s, 0, 0, 12, 0, T.k('%s')); })()" % (setup['lone'], setup['g1']))
+        seen = drag(a, b, keys=('Alt', 'Control'), hold=lambda: js("({ bad: document.querySelectorAll('#mapEdit .le-pick.bad').length, read: document.querySelector('.le-read').textContent })"))
+        alt_after = js("({ n: LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').length, toast: T.toast() })" % setup['g1'])
+        alt_info[rot] = {'seen': seen, 'after': alt_after}
+        if not (seen['bad'] == 1 and 'would go outside' in seen['read'] and alt_after['n'] == 1 and 'would go outside' in alt_after['toast']):
+            alt_ok = False
+        clear_undos()
+    check(tag + 'Add a bed past its garden’s ground is refused with the same words, succeeds inside it, and one Undo takes it back (straight and 30° turned)', add_ok, add_info)
+    check(tag + 'Copy beside a bed cannot land outside its garden’s ground, uses an open side inside it when one exists, and one Undo takes it back (straight and 30° turned)', dup_ok, dup_info)
+    check(tag + 'Alt-drag copy cannot land outside its garden’s ground, even on a one-bed garden (straight and 30° turned)', alt_ok, alt_info)
+
+    # ── 4. netFit takes the garden's turn into account so Lay out under nets matches its preview on straight and turned gardens ──
+    net_ok, net_info = True, {}
+    for rot in (0, 30, 60, 90):
+        res = js("""(rot => {
+          const A = LRFApp, M = LRFMap, G = LRFMapGeo, fpp = M.feetPerPx(), plan = A.state.plan;
+          const ct = (plan.containers || []).find(c => c.shape !== 'round') || (plan.containers || [])[0];
+          if (!ct) return null;
+          let east = -Infinity, mid = 0, n = 0;
+          for (const id of M.spaces()) { const s = M.shapeOf(id); for (const [x, y] of G.corners(s)) { east = Math.max(east, x); mid += y; n++; } }
+          const x0 = east + 140 / fpp, y0 = mid / n, kind = LRFLibrary.gardenTypes.field;
+          const g = { id: 'chk-le-net-' + rot, name: 'Check net ' + rot, type: 'field', active: true, order: 914, ...kind, notes: '',
+            ground: { x: x0, y: y0, rot, w: 12, l: 30 } };
+          const b = { id: 'chk-le-nb-' + rot, bed: '1', gardenId: g.id, type: 'CT', orient: 'NS', note: '', active: true, ct: ct.id, count: 6, w: 0, l: 0, potLayout: { columns: 3, gapFt: 0.5 }, px: { x: x0, y: y0, rot } };
+          A.commit('Check: net garden', [{ kind: 'garden', before: null, after: g }, { kind: 'bed', before: null, after: b }]);
+          LRFMapEdit.open({});
+          LRFMapEdit.pick([b.id]);
+          const title = document.getElementById('leNetLay')?.title || '';
+          document.getElementById('leNetLay')?.click();
+          const after = A.state.engine.bedOf(b.id).count;
+          A.undo();
+          const undone = A.state.engine.bedOf(b.id).count;
+          return { title, after, undone };
+        })(%d)""" % rot)
+        net_info[rot] = res
+        if not (res and ('→ %d ' % res['after']) in res['title'] and res['after'] != 6 and res['undone'] == 6):
+            net_ok = False
+        clear_undos()
+    check(tag + 'Lay out under nets agrees with its preview count on straight and turned gardens (0°, 30°, 60°, 90°) and one Undo puts it back', net_ok, net_info)
+    check(tag + 'after #641 checks and their Undos the plan is the one it was at the start', js('LRFApp.contentKey()') == key0)
 
 
 def outline_part(page, js, tag, drag):

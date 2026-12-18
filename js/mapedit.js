@@ -224,7 +224,7 @@
    * Would this change lay a space on top of another? after: Map id -> shape as it would be drawn. Returns the first
    * clash as { id, on } or null. Spaces that already overlapped are left alone, and so are spaces moving together.
    */
-  function clash(after, together = true) {
+  function clash(after, together = true, copy = false) {
     const moving = new Set(after.keys()), still = allPlacedShapes().filter(x => !moving.has(x.id)), slack = 0.15 / M.feetPerPx();
     for (const [id, shape] of after) {
       const hit = Geo.newOverlaps(shape, shapeOfAny(id), still, slack);
@@ -243,9 +243,9 @@
         const b = shapeOfAny(id);
         return a && b ? [a.W / b.W, a.L / b.L] : null;
       });
-      const whole = ratios.length > 0 && ratios.every(Boolean) && ratios.flat().every(r => Math.abs(r - ratios[0][0]) < 1e-6);
+      const whole = (!copy || after.size > 1) && ratios.length > 0 && ratios.every(Boolean) && ratios.flat().every(r => Math.abs(r - ratios[0][0]) < 1e-6);
       for (const [id, shape] of after) {
-        const was = shapeOfAny(id);
+        const was = copy ? null : shapeOfAny(id);
         if (own.has(id)) { if (!whole && !Geo.holds(ground, [shape], slack) && (!was || Geo.holds(ground, [was], slack))) return { id, ground: g.id, out: true }; }
         else if (Geo.overlaps(ground, shape, slack) && !(was && Geo.overlaps(ground, was, slack))) return { id, ground: g.id };
       }
@@ -258,10 +258,26 @@
     }
     return null;
   }
+  /** Would a new or copied space land outside its garden's ground or on another garden's ground? */
+  function groundHit(shape, gardenId, id) {
+    const slack = 0.15 / M.feetPerPx();
+    for (const g of plan().gardens) {
+      const ground = M.groundOf(g);
+      if (!ground) continue;
+      if (g.id === gardenId) {
+        if (!Geo.holds(ground, [shape], slack)) {
+          return { id, ground: g.id, out: true };
+        }
+      } else if (Geo.overlaps(ground, shape, slack)) {
+        return { id, ground: g.id };
+      }
+    }
+    return null;
+  }
   const clashText = c => {
     const a = bedOf(c.id);
     const ga = a ? gardenOf(a) : null;
-    const name = a ? (M.shapeOf(a.id) ? nameOf(a) : App.shows().garden(ga) ? `A space in ${ga.name}` : 'A space') : 'That';
+    const name = a ? (M.shapeOf(a.id) ? nameOf(a) : App.shows().garden(ga) ? `A space in ${ga.name}` : 'A space') : c.name || 'That';
     if (c.ground) {
       const g = plan().gardens.find(x => x.id === c.ground) || {};
       const gName = g.name && App.shows().garden(g) ? `${g.name}’s ground` : c.out ? 'its garden’s ground' : 'another garden’s ground';
@@ -322,6 +338,15 @@
     for (const id of ids) {
       const bed = bedOf(id), p = at.get(id);
       if (!bed || !p) continue;
+      const orig = M.shapeOf(id);
+      if (orig) {
+        const targetGarden = whole ? gardenId : bed.gardenId;
+        const bad = groundHit({ ...orig, x: p.x, y: p.y, rot: p.rot }, targetGarden, id);
+        if (bad) {
+          toast(`${clashText(bad)}: nothing was changed.`);
+          return false;
+        }
+      }
       let name = bed.bed;
       if (!whole) {
         const taken = names.get(bed.gardenId) || names.set(bed.gardenId, plan().beds.filter(b => b.gardenId === bed.gardenId).map(b => String(b.bed))).get(bed.gardenId);
@@ -353,6 +378,11 @@
     }
     const name = Geo.nextNames(plan().beds.filter(b => b.gardenId === last.gardenId).map(b => String(b.bed)), 1, String(last.bed))[0];
     const after = { ...last, id: App.uid(), bed: name, px: spot(at.x, at.y, at.rot), orient: orient(at.rot) };
+    const bad = groundHit(shape, last.gardenId, null);
+    if (bad) {
+      toast(`${clashText({ ...bad, name: nameOf(after) })}: nothing was changed.`);
+      return;
+    }
     if (App.commit(`Add ${nameOf(after)} to ${gardenOf(last).name}`, [{ kind: 'bed', before: null, after }])) { pick([after.id]); undoable(`${nameOf(after)} added to ${gardenOf(last).name}, ${sizeText(after)}.`); }
   }
   async function remove(ids = S.picked) {
@@ -560,7 +590,7 @@
       dx += sx; dy += sy; d.lines = found.lines;
     }
     d.after = shifted(dx, dy); d.copy = e.altKey;
-    d.bad = clash(d.copy ? d.after : withCarried(d.ids, d.before, d.after));
+    d.bad = clash(d.copy ? d.after : withCarried(d.ids, d.before, d.after), true, d.copy);
     document.body.classList.add('le-dragging');
     show(d.copy ? d.before : d.after);
     paint();
@@ -893,8 +923,33 @@
   }
   function numberInOrder() {
     const list = Geo.reading(shapes(S.picked), frameNow()), changes = new Map();
-    list.forEach((x, i) => changes.set(x.id, { bed: String(i + 1) }));
-    if (change(`Number ${describe(S.picked)} in order`, changes)) undoable(`Numbered 1 to ${list.length}, as they read on the map. Plantings stay with their beds.`);
+    if (!list.length) return;
+    const pickedIds = new Set(list.map(x => x.id));
+    const nextByGarden = new Map();
+    const startOf = gardenId => {
+      if (nextByGarden.has(gardenId)) return nextByGarden.get(gardenId);
+      let high = 0;
+      for (const b of allInGarden(gardenId)) {
+        if (pickedIds.has(b.id)) continue;
+        const text = String(b.bed).trim();
+        if (/^\d+$/.test(text)) high = Math.max(high, +text);
+      }
+      nextByGarden.set(gardenId, high + 1);
+      return high + 1;
+    };
+    const firstGarden = (bedOf(list[0].id) || {}).gardenId;
+    const firstStart = startOf(firstGarden);
+    for (const x of list) {
+      const b = bedOf(x.id);
+      if (!b) continue;
+      const n = startOf(b.gardenId);
+      nextByGarden.set(b.gardenId, n + 1);
+      changes.set(x.id, { bed: String(n) });
+    }
+    const range = nextByGarden.size === 1 ? `${firstStart} to ${firstStart + list.length - 1}` : 'in order';
+    if (change(`Number ${describe(S.picked)} in order`, changes)) {
+      undoable(`Numbered ${range}, as they read on the map. Plantings stay with their beds.`);
+    }
   }
   function turnTo(angle) {
     const first = M.shapeOf(S.picked[0]);
@@ -1076,14 +1131,23 @@
     const whole = S.picked.length > 1 ? wholeGarden() : null, ground = whole && M.groundOf(whole);   // one space alone is copied as a space, into its own garden
     const frame = Geo.upright(list[0].rot), box = Geo.boxAll(ground ? [...list, ground] : list, frame), first = bedOf(S.picked[0]), gap = typical().pathFt * pxPerFt(first);
     const tries = [[box.u1 - box.u0 + gap, 0], [0, box.v1 - box.v0 + gap], [-(box.u1 - box.u0 + gap), 0], [0, -(box.v1 - box.v0 + gap)]];
+    let groundRefusal = null;
     for (const [du, dv] of tries) {
       const [dx, dy] = Geo.outOf(frame, du, dv), at = new Map(list.map(x => [x.id, { ...x, id: 'copy-' + x.id, x: x.x + dx, y: x.y + dy }]));
       if ([...at.values()].some(x => allPlacedShapes().some(o => Geo.overlaps(x, o, 0.15 / M.feetPerPx())))) continue;
       if (ground && groundBad({ ...ground, x: ground.x + dx, y: ground.y + dy }, null, [], false)) continue;
+      const gBad = [...at].map(([id, x]) => {
+        const b = bedOf(id);
+        return groundHit(x, whole ? null : (b && b.gardenId), id);
+      }).find(Boolean);
+      if (gBad) {
+        if (!groundRefusal) groundRefusal = gBad;
+        continue;
+      }
       if (copyTo(S.picked, new Map([...at].map(([id, x]) => [id, { x: x.x, y: x.y, rot: x.rot }])))) undoable(`Copied beside the original. Drag the copy where it belongs.`);
       return;
     }
-    toast('No open ground beside it for a copy. Alt-drag it to where the copy should go.');
+    toast(groundRefusal ? `${clashText(groundRefusal)}: nothing was changed.` : 'No open ground beside it for a copy. Alt-drag it to where the copy should go.');
   }
 
   // ── what is drawn over the map ──
@@ -1231,7 +1295,30 @@
   // ── the panel on the right ──
   const field = (label, control, help) => h('label.field', h('span', label), control, help ? h('small', help) : null);
   const stat = (label, value, id) => h('div.stat', id ? { id } : {}, h('span', label), h('b', value));
-  const number = (id, value, onset, attrs = {}) => h('input', { type: 'number', id, value: value == null ? '' : value, step: 0.5, ...attrs, onchange: e => { const n = +e.target.value; if (e.target.value === '' || !Number.isFinite(n)) refresh(); else onset(n); } });
+  const number = (id, value, onset, attrs = {}) => {
+    const { allowBlank, ...rest } = attrs;
+    return h('input', {
+      type: 'number',
+      id,
+      value: value == null ? '' : value,
+      step: 0.5,
+      ...rest,
+      onchange: e => {
+        if (e.target.validity && e.target.validity.badInput) {
+          refresh();
+          return;
+        }
+        if (e.target.value === '') {
+          if (allowBlank) onset(null);
+          else refresh();
+          return;
+        }
+        const n = +e.target.value;
+        if (!Number.isFinite(n)) refresh();
+        else onset(n);
+      },
+    });
+  };
   const act = (id, title, small, run, cls = '') => h('button.fix-btn' + cls, { type: 'button', id, onclick: run }, h('b', title), small ? h('small', small) : null);
   const head = (eyebrow, title, onClose, closeLabel) => h('header.insp-head', h('p.eyebrow', eyebrow), h('h2', title), h('button.icon-btn.close', { type: 'button', id: 'leClose', 'aria-label': closeLabel, title: closeLabel, onclick: onClose }, '×'));
   /** Six small pictures for lining up: three bars against a line. */
@@ -1454,7 +1541,7 @@
       return h('div.cc-line', h('span', 'Turned'), h('span.cc-val', spin(-1, 'Turn 90° to the left', '⟲', { hook: 'turn-left' }), val('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), unit('°'), spin(1, 'Turn 90° to the right', '⟳', { hook: 'turn-right' })));
     })() : null;
     const rows = h('div.cc-group', h('div.cc-line', h('span', 'Rows run'), seg),
-      line('Crates across', val('leAcross', across || null, n => setGroup(one, { across: n > 0 ? n : 0 }), { min: 0, max: 50, step: 1, placeholder: '—', title: 'Crates under one net; blank for one plain grid' })),
+      line('Crates across', val('leAcross', across || null, n => setGroup(one, { across: n != null && n > 0 ? n : 0 }), { min: 0, max: 50, step: 1, placeholder: '—', title: 'Crates under one net; blank for one plain grid', allowBlank: true })),
       across ? null : line('Side by side', val('leColumns', cells.columns, n => setGroup(one, { columns: n }), { min: 1, max: 500, step: 1 })),
       line('Net width', val('leNetIn', net, n => setGroup(one, { netIn: n }), { min: 6, max: 600, step: 1 }), 'in'),
       line('In-row spacing', val('leGap', gap, n => setGroup(one, { gapFt: n }), { min: 0, max: 100, step: 0.25 }), 'ft'),
@@ -1542,9 +1629,13 @@
   /** What Lay out under nets would make of a group over its garden's rectangle ground: the count, or null without such a ground. */
   function netFit(bed, across, aisle) {
     const garden = gardenOf(bed);
-    if (!M.groundOf(garden) || (garden.ground && garden.ground.outline)) return null;
-    const [cw, cl] = eng().ctDims(eng().ctOf(bed)), ew = rowsOf(bed) === 'ew', gw = +garden.ground.w, gl = +garden.ground.l;
-    return Geo.netRowsFit(ew ? gl : gw, ew ? gw : gl, cw, cl, +((bed.potLayout || {}).gapFt) || 0, across, aisle);
+    const g = M.groundOf(garden);
+    if (!g || (garden.ground && garden.ground.outline)) return null;
+    const [cw, cl] = eng().ctDims(eng().ctOf(bed));
+    const swap = swapFor(g.rot, rowsOf(bed));
+    const gw = +garden.ground.w;
+    const gl = +garden.ground.l;
+    return Geo.netRowsFit(swap ? gl : gw, swap ? gw : gl, cw, cl, +((bed.potLayout || {}).gapFt) || 0, across, aisle);
   }
   /** The crops of a group that, at their busiest, have fewer crates than they need. */
   function shortOf(bed) {
