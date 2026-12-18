@@ -349,26 +349,111 @@ t('typed weekly target wins over FAO-56 need, names source as typed, and works e
   assert.strictEqual(noWeather.restsOn.daysWithoutWeather, 7);
 });
 
-// ── 6. Open ground only: houses and tunnels say "not worked out under cover yet", typed target still honoured ──
-t('open ground only: greenhouse and tunnel beds return "not worked out under cover yet", while a typed target is still honoured', () => {
-  const houseBed = farmPlan.beds.find(b => b.gardenId === 'g-house-a' && farmEng.isSoilBed(b));
+// ── 6. Covered expected example (#638): 650 sq ft floor share, 0.15 in/day -> 1.05 in (~425 gal), same shape as open ground ──
+t('covered expected example (#638): 650 sq ft floor share, 0.15 in/day -> 1.05 in (~425 gal), same answer shape as open ground', () => {
+  const juneMon = '2027-06-14';
+  const juneDays = WN.weekBounds(juneMon).days;
+  const housePlan = {
+    v: 3,
+    settings: { timeZone: 'America/New_York' },
+    gardens: [
+      { id: 'g-ha', name: 'House A', type: 'greenhouse', measuredSize: { v: 1, widthFt: 26, lengthFt: 100 } }
+    ],
+    beds: [
+      { id: 'ha-1', gardenId: 'g-ha', bed: 'Bed 1', w: 3, l: 100, type: 'IG', active: true, lrfTrellis: { v: 1, type: 'vertical' } },
+      { id: 'ha-2', gardenId: 'g-ha', bed: 'Bed 2', w: 3, l: 100, type: 'IG', active: true, lrfTrellis: { v: 1, type: 'vertical' } },
+      { id: 'ha-3', gardenId: 'g-ha', bed: 'Bed 3', w: 3, l: 100, type: 'IG', active: true, lrfTrellis: { v: 1, type: 'vertical' } },
+      { id: 'ha-4', gardenId: 'g-ha', bed: 'Bed 4', w: 3, l: 100, type: 'IG', active: true, lrfTrellis: { v: 1, type: 'vertical' } }
+    ],
+    plantings: [
+      { id: 'p-ha-1', bedId: 'ha-1', cropId: 'tomato', date: '2027-03-18', dtm: 75, hw: 60, tapeLines: 2, tapeLinesAt: '2027-03-18T12:00:00Z' }
+    ],
+    crops: [],
+    varieties: [],
+    lrfNext: {
+      waterFeed: {
+        zones: {
+          zha: { id: 'zha', gardenId: 'g-ha', name: 'House A Drip', beds: ['ha-1'], rate: 2.0 }
+        },
+        reports: {
+          rha1: makeRun('rha1', 'zha', 'g-ha', ['ha-1'], '2027-06-15T12:00:00.000Z', {
+            rate: 2.0,
+            elapsed: 100,
+            flow: { gpm: 2.0, beds: { 'ha-1': 2.0 } }
+          }),
+          rha2: makeRun('rha2', 'zha', 'g-ha', ['ha-1'], '2027-06-18T12:00:00.000Z', {
+            rate: 2.0,
+            elapsed: 110,
+            flow: { gpm: 2.0, beds: { 'ha-1': 2.0 } }
+          })
+        }
+      }
+    }
+  };
+  const before = JSON.stringify(housePlan);
+  const haEng = E.create(housePlan, Lib);
+  const insideWeek = juneDays.map(date => ({ date, lightMol: 26.4 }));
+  const res = WN.bedWaterNeed(haEng, 'ha-1', juneMon, {
+    indoorLight: insideWeek,
+    location: PM_LOC
+  });
+
+  // Ground share: 26 * 100 / 4 = 650 sq ft; 26.4 mol/m2/day inside -> 0.1500 in/day -> 1.05 in / 425.4 gal
+  assert.strictEqual(res.covered, true);
+  assert.strictEqual(res.status, 'ok');
+  assert.strictEqual(res.areaSqFt, 650);
+  assert.strictEqual(res.areaBasis, 'its share of the floor');
+  assert.strictEqual(res.need.source, 'almeria-radiation');
+  assert.strictEqual(res.need.inches, 1.05);
+  assert.strictEqual(res.need.gallons, 425.4);
+  assert.strictEqual(res.restsOn.kc, 1.2);
+  assert.strictEqual(res.restsOn.crops[0].trellised, true);
+  assert.strictEqual(res.restsOn.crops[0].kcSource, 'fao-56-table-12-fn2');
+  assert.strictEqual(res.restsOn.etoMethod, 'almeria-radiation');
+  assert.strictEqual(res.restsOn.daysWithLight, 7);
+  assert.strictEqual(res.restsOn.daysWithoutLight, 0);
+  assert.strictEqual(res.restsOn.lightSource, 'inside');
+  assert.strictEqual(res.irrigation.gallons, 420);
+  assert.strictEqual(res.rain.countedIn, 0);
+  assert.strictEqual(res.rain.share, 0);
+  assert.strictEqual(res.verdict, 'on-track');
+  assert.strictEqual(JSON.stringify(housePlan), before);
+
+  // Same answer shape as open ground (top-level keys, restsOn keys, and daily breakdown keys match)
+  const openEng = E.create(examplePlan(), Lib);
+  const openRes = WN.bedWaterNeed(openEng, 'b-tom', WEEK_MON, {
+    weather: pmWeek(),
+    location: PM_LOC,
+    rainIn: 0
+  });
+  assert.deepStrictEqual(Object.keys(res), Object.keys(openRes));
+  assert.deepStrictEqual(Object.keys(res.restsOn), Object.keys(openRes.restsOn));
+  assert.deepStrictEqual(Object.keys(res.restsOn.days[0]), Object.keys(openRes.restsOn.days[0]));
+
+  // Outdoor rain does not enter a covered bed or block its verdict as 'rain share not set'
+  const rainyRes = WN.bedWaterNeed(haEng, 'ha-1', juneMon, {
+    indoorLight: insideWeek,
+    rainIn: 0.75
+  });
+  assert.strictEqual(rainyRes.status, 'ok');
+  assert.strictEqual(rainyRes.rain.totalIn, 0.75);
+  assert.strictEqual(rainyRes.rain.share, 0);
+  assert.strictEqual(rainyRes.rain.countedIn, 0);
+  assert.strictEqual(rainyRes.got.gallons, 420);
+
+  // Typed target still wins under cover (both with light present and with no light at all)
+  const typedWithLight = WN.bedWaterNeed(haEng, 'ha-1', juneMon, {
+    indoorLight: insideWeek,
+    targetIn: 1.50
+  });
+  assert.strictEqual(typedWithLight.status, 'ok');
+  assert.strictEqual(typedWithLight.need.source, 'typed');
+  assert.strictEqual(typedWithLight.need.inches, 1.5);
+  assert.strictEqual(typedWithLight.verdict, 'short');
+  assert.strictEqual(typedWithLight.restsOn.daysWithLight, 7);
+
   const tunnelBed = farmPlan.beds.find(b => b.gardenId === 'g-tunnel' && farmEng.isSoilBed(b));
-  assert.ok(houseBed && tunnelBed);
-
-  const houseNoTarget = WN.bedWaterNeed(farmEng, houseBed.id, '2027-05-13', { weather: pmWeek(), location: PM_LOC });
-  assert.strictEqual(houseNoTarget.covered, true);
-  assert.strictEqual(houseNoTarget.status, 'covered');
-  assert.strictEqual(houseNoTarget.reason, 'not worked out under cover yet');
-  assert.strictEqual(houseNoTarget.need.inches, null);
-  assert.strictEqual(houseNoTarget.verdict, null);
-
-  const tunnelNoTarget = WN.bedWaterNeed(farmEng, tunnelBed.id, '2027-05-13');
-  assert.strictEqual(tunnelNoTarget.covered, true);
-  assert.strictEqual(tunnelNoTarget.status, 'covered');
-  assert.strictEqual(tunnelNoTarget.reason, 'not worked out under cover yet');
-  assert.strictEqual(tunnelNoTarget.verdict, null);
-
-  // Tunnel bed WITH a typed target and a logged run: uses floor-share basis and honours typed target
+  assert.ok(tunnelBed);
   const tFlow = { gpm: 1.0, beds: { [tunnelBed.id]: 1.0 } };
   const tBook = {
     zones: { zt: { id: 'zt', gardenId: 'g-tunnel', name: 'Tunnel Valve', beds: [tunnelBed.id], rate: 1.0 } },
@@ -382,12 +467,14 @@ t('open ground only: greenhouse and tunnel beds return "not worked out under cov
   });
   assert.strictEqual(tunnelTyped.covered, true);
   assert.strictEqual(tunnelTyped.status, 'ok');
-  assert.strictEqual(tunnelTyped.note, 'not worked out under cover yet');
+  assert.strictEqual(tunnelTyped.note, null);
   assert.strictEqual(tunnelTyped.need.source, 'typed');
   assert.strictEqual(tunnelTyped.need.inches, 1);
   assert.strictEqual(tunnelTyped.areaBasis, 'its share of the floor');
   assert.strictEqual(tunnelTyped.irrigation.gallons, 60);
   assert.strictEqual(tunnelTyped.verdict, 'short');
+  assert.strictEqual(tunnelTyped.restsOn.daysWithLight, 0);
+  assert.strictEqual(tunnelTyped.restsOn.daysWithoutLight, 7);
   assert.ok(tunnelTyped.diff.minutes < 0);
 });
 
@@ -832,7 +919,7 @@ t('valve resolution handles typed zone tapeRate/lines, single-bed rate, ambiguou
 });
 
 // ── 12. gardenWaterNeed across real gardens on the made-up farm ──
-t('gardenWaterNeed evaluates every active soil bed in Kitchen Garden (with path), North Field (no path), and House A (covered)', () => {
+t('gardenWaterNeed evaluates every active soil bed in Kitchen Garden (with path), North Field (no path), House A, and Caterpillar Tunnel', () => {
   const before = JSON.stringify(farmPlan);
   const kitchen = WN.gardenWaterNeed(farmEng, 'g-kitchen-garden', WEEK_MON, {
     weather: pmWeek(),
@@ -851,17 +938,461 @@ t('gardenWaterNeed evaluates every active soil bed in Kitchen Garden (with path)
   assert.strictEqual(north.areaBasis, 'bed length × bed width (no path set)');
   assert.ok(north.beds.some(b => b.status === 'ok' && b.need.source === 'fao-56'));
 
-  const houseA = WN.gardenWaterNeed(farmEng, 'g-house-a', '2027-05-13', {
+  // House A with inside light + typed override on house-a-1
+  const juneDays = WN.weekBounds('2027-06-14').days;
+  const houseA = WN.gardenWaterNeed(farmEng, 'g-house-a', '2027-06-14', {
+    indoorLight: juneDays.map(date => ({ date, lightMol: 26.4 })),
     targetsByBed: { 'house-a-1': 1.2 }
   });
   assert.strictEqual(houseA.covered, true);
   const b1 = houseA.beds.find(b => b.bedId === 'house-a-1');
-  const b2 = houseA.beds.find(b => b.bedId !== 'house-a-1');
+  const b2 = houseA.beds.find(b => b.bedId === 'house-a-2');
   assert.strictEqual(b1.need.source, 'typed');
   assert.strictEqual(b1.need.inches, 1.2);
-  assert.strictEqual(b2.status, 'covered');
-  assert.strictEqual(b2.reason, 'not worked out under cover yet');
+  assert.strictEqual(b2.status, 'ok');
+  assert.strictEqual(b2.need.source, 'almeria-radiation');
+  assert.strictEqual(b2.restsOn.lightSource, 'inside');
+  assert.ok(b2.need.inches > 0);
+
+  // Caterpillar Tunnel with outside light x coverShare (floor-share basis)
+  const tunnel = WN.gardenWaterNeed(farmEng, 'g-tunnel', '2027-06-14', {
+    weather: juneDays.map(date => ({ date, solarMj: 20 })),
+    coverShare: 0.70
+  });
+  assert.strictEqual(tunnel.covered, true);
+  assert.strictEqual(tunnel.areaBasis, 'its share of the floor');
+  const tCuke = tunnel.beds.find(b => b.restsOn.crops.some(c => c.kcKey === 'cucumber'));
+  assert.ok(tCuke);
+  assert.strictEqual(tCuke.status, 'ok');
+  assert.strictEqual(tCuke.need.source, 'almeria-radiation');
+  assert.strictEqual(tCuke.restsOn.lightSource, 'outside-times-cover');
+  assert.strictEqual(tCuke.restsOn.coverShare, 0.7);
   assert.strictEqual(JSON.stringify(farmPlan), before);
+});
+
+// ── 13. Covered light priority: inside first, else outside x cover share, else no answer ──
+t('covered light priority: inside light beats outside x cover share, cover share comes from given/lightPairs/garden, and missing share or light gives no answer', () => {
+  const juneMon = '2027-06-14';
+  const juneDays = WN.weekBounds(juneMon).days;
+  const makeHouseEng = (gardenExtra = {}) => E.create({
+    v: 3,
+    settings: { timeZone: 'America/New_York' },
+    gardens: [{ id: 'g-h', name: 'House A', type: 'greenhouse', measuredSize: { v: 1, widthFt: 26, lengthFt: 100 }, ...gardenExtra }],
+    beds: [
+      { id: 'hb-1', gardenId: 'g-h', bed: 'Bed 1', w: 3, l: 100, type: 'IG', active: true },
+      { id: 'hb-2', gardenId: 'g-h', bed: 'Bed 2', w: 3, l: 100, type: 'IG', active: true },
+      { id: 'hb-3', gardenId: 'g-h', bed: 'Bed 3', w: 3, l: 100, type: 'IG', active: true },
+      { id: 'hb-4', gardenId: 'g-h', bed: 'Bed 4', w: 3, l: 100, type: 'IG', active: true }
+    ],
+    plantings: [{ id: 'p-1', bedId: 'hb-1', cropId: 'tomato', date: '2027-03-18', dtm: 75, hw: 60 }],
+    crops: [],
+    varieties: [],
+    lrfNext: { waterFeed: { zones: {}, reports: {} } }
+  }, Lib);
+  const hEng = makeHouseEng();
+
+  // 1) Inside light wins over outside light + coverShare (never multiplied by coverShare)
+  const both = WN.bedWaterNeed(hEng, 'hb-1', juneMon, {
+    indoorLight: juneDays.map(date => ({ date, solarMj: 10 })),
+    weather: juneDays.map(date => ({ date, solarMj: 24 })),
+    coverShare: 0.65
+  });
+  assert.strictEqual(both.status, 'ok');
+  assert.strictEqual(both.restsOn.lightSource, 'inside');
+  assert.deepStrictEqual(both.restsOn.lightSources, ['inside']);
+  assert.strictEqual(both.restsOn.days[0].lightMj, 10);
+  assert.strictEqual(both.restsOn.days[0].lightSource, 'inside');
+
+  // 2) Outside light x given coverShare (20 MJ x 0.50 = 10 MJ inside -> identical need to 10 MJ inside!)
+  const outsideGiven = WN.bedWaterNeed(hEng, 'hb-1', juneMon, {
+    weather: juneDays.map(date => ({ date, solarMj: 20 })),
+    coverShare: 0.50
+  });
+  assert.strictEqual(outsideGiven.status, 'ok');
+  assert.strictEqual(outsideGiven.restsOn.lightSource, 'outside-times-cover');
+  assert.deepStrictEqual(outsideGiven.restsOn.lightSources, ['outside-times-cover']);
+  assert.strictEqual(outsideGiven.restsOn.coverShare, 0.5);
+  assert.strictEqual(outsideGiven.restsOn.coverShareSource, 'given');
+  assert.strictEqual(outsideGiven.restsOn.days[0].lightMj, 10);
+  assert.strictEqual(outsideGiven.need.inches, both.need.inches);
+
+  // 3) Outside light x climate.lightFactor(lightPairs) when >= 3 pairs; < 3 pairs refuses
+  const pairsOk = [
+    { indoor: 13, outdoor: 20 },
+    { indoor: 6.5, outdoor: 10 },
+    { indoor: 19.5, outdoor: 30 }
+  ];
+  const fromPairs = WN.bedWaterNeed(hEng, 'hb-1', juneMon, {
+    outdoorLight: juneDays.map(date => ({ date, solarMj: 20 })),
+    lightPairs: pairsOk
+  });
+  assert.strictEqual(fromPairs.status, 'ok');
+  assert.strictEqual(fromPairs.restsOn.lightSource, 'outside-times-cover');
+  assert.strictEqual(fromPairs.restsOn.coverShare, 0.65);
+  assert.strictEqual(fromPairs.restsOn.coverShareSource, 'measured-pairs');
+  assert.strictEqual(fromPairs.restsOn.days[0].lightMj, 13);
+
+  const tooFewPairs = WN.bedWaterNeed(hEng, 'hb-1', juneMon, {
+    outdoorLight: juneDays.map(date => ({ date, solarMj: 20 })),
+    lightPairs: pairsOk.slice(0, 2)
+  });
+  assert.strictEqual(tooFewPairs.status, 'missing-weather');
+  assert.strictEqual(tooFewPairs.verdict, null);
+  assert.strictEqual(tooFewPairs.need.inches, null);
+  assert.ok(tooFewPairs.reason.includes('fewer than 3 paired light days'));
+
+  // 4) Garden-stored transmission when no explicit opt or pairs
+  const gardenEng = makeHouseEng({ transmission: 0.72 });
+  const fromGarden = WN.bedWaterNeed(gardenEng, 'hb-1', juneMon, {
+    weather: juneDays.map(date => ({ date, solarWm2: 250 }))
+  });
+  assert.strictEqual(fromGarden.status, 'ok');
+  assert.strictEqual(fromGarden.restsOn.coverShare, 0.72);
+  assert.strictEqual(fromGarden.restsOn.coverShareSource, 'garden');
+
+  // 5) Outside light with NO cover share anywhere -> refuses (never silently assumes 65%)
+  const noShare = WN.bedWaterNeed(hEng, 'hb-1', juneMon, {
+    weather: juneDays.map(date => ({ date, solarMj: 20 }))
+  });
+  assert.strictEqual(noShare.status, 'missing-weather');
+  assert.strictEqual(noShare.verdict, null);
+  assert.strictEqual(noShare.need.inches, null);
+  assert.strictEqual(noShare.reason, 'cover light share not set');
+  assert.strictEqual(noShare.restsOn.daysWithLight, 0);
+  assert.strictEqual(noShare.restsOn.daysWithoutLight, 7);
+
+  // 6) climate.days()-shaped houseDays ({ date, light, complete }) + mixed week fallback
+  const mixed = WN.bedWaterNeed(hEng, 'hb-1', juneMon, {
+    houseDays: [
+      { date: juneDays[0], light: 26.4, complete: true },
+      { date: juneDays[1], light: 26.4, complete: true },
+      { date: juneDays[2], light: 26.4, complete: true },
+      { date: juneDays[3], light: 12.0, complete: false },
+      { date: juneDays[4], light: null, complete: true }
+    ],
+    weather: juneDays.map(date => ({ date, lightMol: 40.6 })),
+    coverShare: 0.65
+  });
+  assert.strictEqual(mixed.status, 'ok');
+  assert.strictEqual(mixed.restsOn.daysWithLight, 7);
+  assert.strictEqual(mixed.restsOn.lightSource, 'mixed');
+  assert.deepStrictEqual(mixed.restsOn.lightSources.sort(), ['inside', 'outside-times-cover']);
+  assert.strictEqual(mixed.restsOn.days[0].lightSource, 'inside');
+  assert.strictEqual(mixed.restsOn.days[3].lightSource, 'outside-times-cover');
+  assert.strictEqual(mixed.restsOn.days[4].lightSource, 'outside-times-cover');
+
+  // 7) Temperature-only weather under cover does NOT fall back to Hargreaves -> no answer
+  const tempOnly = WN.bedWaterNeed(hEng, 'hb-1', juneMon, {
+    weather: juneDays.map(date => ({ date, lat: 41.6, tmaxF: 82, tminF: 62 })),
+    coverShare: 0.65
+  });
+  assert.strictEqual(tempOnly.status, 'missing-weather');
+  assert.strictEqual(tempOnly.verdict, null);
+  assert.strictEqual(tempOnly.need.inches, null);
+  assert.strictEqual(tempOnly.restsOn.daysWithLight, 0);
+  assert.strictEqual(tempOnly.restsOn.daysWithoutLight, 7);
+});
+
+// ── 14. Covered monotonicity: each Done-when check is its own named test ──
+function makeCoveredCropEng(cropId, plantedDate, extraBed = {}, extraPlant = {}) {
+  return E.create({
+    v: 3,
+    settings: { timeZone: 'America/New_York' },
+    gardens: [{ id: 'g-m', name: 'House A', type: 'greenhouse', measuredSize: { v: 1, widthFt: 26, lengthFt: 100 } }],
+    beds: [
+      { id: 'm-1', gardenId: 'g-m', bed: 'Bed 1', w: 3, l: 100, type: 'IG', active: true, ...extraBed },
+      { id: 'm-2', gardenId: 'g-m', bed: 'Bed 2', w: 3, l: 100, type: 'IG', active: true },
+      { id: 'm-3', gardenId: 'g-m', bed: 'Bed 3', w: 3, l: 100, type: 'IG', active: true },
+      { id: 'm-4', gardenId: 'g-m', bed: 'Bed 4', w: 3, l: 100, type: 'IG', active: true }
+    ],
+    plantings: cropId ? [{ id: 'pm-1', bedId: 'm-1', cropId, date: plantedDate, dtm: 75, hw: 60, ...extraPlant }] : [],
+    crops: [],
+    varieties: [],
+    lrfNext: { waterFeed: { zones: {}, reports: {} } }
+  }, Lib);
+}
+
+t('covered water need rises with light', () => {
+  const juneMon = '2027-06-14';
+  const juneDays = WN.weekBounds(juneMon).days;
+  const matureEng = makeCoveredCropEng('tomato', '2027-03-18');
+  const lowLight = WN.bedWaterNeed(matureEng, 'm-1', juneMon, { indoorLight: juneDays.map(date => ({ date, lightMol: 10 })) });
+  const midLight = WN.bedWaterNeed(matureEng, 'm-1', juneMon, { indoorLight: juneDays.map(date => ({ date, lightMol: 20 })) });
+  const hiLight = WN.bedWaterNeed(matureEng, 'm-1', juneMon, { indoorLight: juneDays.map(date => ({ date, lightMol: 30 })) });
+  assert.ok(lowLight.need.inches < midLight.need.inches);
+  assert.ok(midLight.need.inches < hiLight.need.inches);
+  assert.ok(Math.abs(hiLight.need.inches / lowLight.need.inches - 3) < 0.05);
+});
+
+t('covered water need rises with crop size (growth stage Kc)', () => {
+  const juneMon = '2027-06-14';
+  const juneDays = WN.weekBounds(juneMon).days;
+  const light20 = juneDays.map(date => ({ date, lightMol: 20 }));
+  const youngRes = WN.bedWaterNeed(makeCoveredCropEng('tomato', '2027-06-10'), 'm-1', juneMon, { indoorLight: light20 });
+  const devRes = WN.bedWaterNeed(makeCoveredCropEng('tomato', '2027-04-28'), 'm-1', juneMon, { indoorLight: light20 });
+  const matureRes = WN.bedWaterNeed(makeCoveredCropEng('tomato', '2027-03-18'), 'm-1', juneMon, { indoorLight: light20 });
+  assert.strictEqual(youngRes.restsOn.kc, 0.6);
+  assert.ok(youngRes.restsOn.kc < devRes.restsOn.kc);
+  assert.ok(devRes.restsOn.kc < matureRes.restsOn.kc);
+  assert.strictEqual(matureRes.restsOn.kc, 1.2);
+  assert.ok(youngRes.need.inches < devRes.need.inches);
+  assert.ok(devRes.need.inches < matureRes.need.inches);
+  assert.ok(Math.abs(matureRes.need.inches / youngRes.need.inches - 2) < 0.03);
+});
+
+t('covered dull week needs less water than a bright week', () => {
+  const marchMon = '2027-03-15';
+  const marchDays = WN.weekBounds(marchMon).days;
+  const julyMon = '2027-07-12';
+  const julyDays = WN.weekBounds(julyMon).days;
+  const marchMatureEng = makeCoveredCropEng('tomato', '2027-01-01');
+  const dullMarch = WN.bedWaterNeed(marchMatureEng, 'm-1', marchMon, { indoorLight: marchDays.map(date => ({ date, lightMol: 8 })) });
+  const brightMarch = WN.bedWaterNeed(marchMatureEng, 'm-1', marchMon, { indoorLight: marchDays.map(date => ({ date, lightMol: 24 })) });
+  const julyMatureEng = makeCoveredCropEng('tomato', '2027-04-15');
+  const brightJuly = WN.bedWaterNeed(julyMatureEng, 'm-1', julyMon, { indoorLight: julyDays.map(date => ({ date, lightMol: 34.8 })) });
+  assert.ok(dullMarch.need.inches < brightMarch.need.inches);
+  assert.ok(brightMarch.need.inches < brightJuly.need.inches);
+});
+
+t('covered trellised vines use FAO-56 Table 12 fn. 2 Kc while untrellised vines, lettuce, empty, and missing-Kc beds behave cleanly', () => {
+  const juneMon = '2027-06-14';
+  const juneDays = WN.weekBounds(juneMon).days;
+  const light20 = juneDays.map(date => ({ date, lightMol: 20 }));
+
+  const trellisedTom = WN.bedWaterNeed(makeCoveredCropEng('tomato', '2027-03-18'), 'm-1', juneMon, { indoorLight: light20 });
+  const flatTom = WN.bedWaterNeed(makeCoveredCropEng('tomato', '2027-03-18', { lrfTrellis: { v: 1, type: 'none' } }), 'm-1', juneMon, { indoorLight: light20 });
+  assert.strictEqual(trellisedTom.restsOn.kc, 1.2);
+  assert.strictEqual(flatTom.restsOn.kc, 1.15);
+  assert.strictEqual(flatTom.restsOn.crops[0].trellised, false);
+  assert.strictEqual(flatTom.restsOn.crops[0].kcSource, 'fao-56-table-12');
+  assert.ok(trellisedTom.need.inches > flatTom.need.inches);
+
+  const cukeEng = makeCoveredCropEng('cucumber', '2027-04-10', {}, { dtm: 55, hw: 50 });
+  const cukeTrellis = WN.bedWaterNeed(cukeEng, 'm-1', juneMon, { indoorLight: light20 });
+  const cukeFlat = WN.bedWaterNeed(cukeEng, 'm-1', juneMon, { indoorLight: light20, trellised: false });
+  assert.strictEqual(cukeTrellis.restsOn.kc, 1.2);
+  assert.strictEqual(cukeFlat.restsOn.kc, 1);
+  assert.ok(cukeTrellis.need.inches > cukeFlat.need.inches);
+
+  const pepEng = makeCoveredCropEng('pepper', '2027-03-20', {}, { dtm: 70, hw: 50 });
+  const pepTrellis = WN.bedWaterNeed(pepEng, 'm-1', juneMon, { indoorLight: light20 });
+  const pepFlat = WN.bedWaterNeed(pepEng, 'm-1', juneMon, { indoorLight: light20, trellised: false });
+  assert.strictEqual(pepTrellis.restsOn.kc, 1.2);
+  assert.strictEqual(pepFlat.restsOn.kc, 1.05);
+
+  const lettuceEng = makeCoveredCropEng('lettuce_head', '2027-04-28', {}, { dtm: 55, hw: 15 });
+  const lettuceRes = WN.bedWaterNeed(lettuceEng, 'm-1', juneMon, { indoorLight: light20 });
+  assert.strictEqual(lettuceRes.restsOn.kc, 1);
+  assert.strictEqual(lettuceRes.restsOn.crops[0].trellised, false);
+  assert.strictEqual(lettuceRes.restsOn.crops[0].kcSource, 'fao-56-table-12');
+
+  // Empty covered bed gives 0 need, status 'empty', no verdict
+  const emptyHouse = WN.bedWaterNeed(makeCoveredCropEng(null, null), 'm-1', juneMon, { indoorLight: light20 });
+  assert.strictEqual(emptyHouse.status, 'empty');
+  assert.strictEqual(emptyHouse.need.inches, 0);
+  assert.strictEqual(emptyHouse.verdict, null);
+
+  // Made-up farm House B Bed 3 (basil, no Kc) refuses to guess Kc under cover
+  const basilRes = WN.bedWaterNeed(farmEng, 'house-b-3', juneMon, { indoorLight: light20 });
+  assert.strictEqual(basilRes.status, 'missing-kc');
+  assert.strictEqual(basilRes.verdict, null);
+  assert.strictEqual(basilRes.need.inches, null);
+});
+
+// ── 15. Covered missing & invalid light days (> 2 missing days gives no verdict) ──
+t('covered missing light days: 1–2 missing days scale explicitly; more than two missing or invalid days give no verdict', () => {
+  const juneMon = '2027-06-14';
+  const juneDays = WN.weekBounds(juneMon).days;
+  const eng = E.create({
+    v: 3,
+    settings: { timeZone: 'America/New_York' },
+    gardens: [{ id: 'g-m', name: 'House A', type: 'greenhouse', measuredSize: { v: 1, widthFt: 26, lengthFt: 100 } }],
+    beds: [
+      { id: 'm-1', gardenId: 'g-m', bed: 'Bed 1', w: 3, l: 100, type: 'IG', active: true },
+      { id: 'm-2', gardenId: 'g-m', bed: 'Bed 2', w: 3, l: 100, type: 'IG', active: true },
+      { id: 'm-3', gardenId: 'g-m', bed: 'Bed 3', w: 3, l: 100, type: 'IG', active: true },
+      { id: 'm-4', gardenId: 'g-m', bed: 'Bed 4', w: 3, l: 100, type: 'IG', active: true }
+    ],
+    plantings: [{ id: 'pm-1', bedId: 'm-1', cropId: 'tomato', date: '2027-03-18', dtm: 75, hw: 60 }],
+    crops: [],
+    varieties: [],
+    lrfNext: { waterFeed: { zones: {}, reports: {} } }
+  }, Lib);
+  const fullLight = juneDays.map(date => ({ date, lightMol: 26.4 }));
+
+  // 1 missing day: scales explicitly from the 6 lit days
+  const miss1 = WN.bedWaterNeed(eng, 'm-1', juneMon, { indoorLight: fullLight.slice(0, 6) });
+  assert.strictEqual(miss1.status, 'ok');
+  assert.strictEqual(miss1.restsOn.daysWithLight, 6);
+  assert.strictEqual(miss1.restsOn.daysWithoutLight, 1);
+  assert.deepStrictEqual(miss1.restsOn.missingLightDates, ['2027-06-20']);
+  assert.strictEqual(miss1.restsOn.weatherGapFilled, true);
+  assert.strictEqual(miss1.restsOn.estimatedWeatherDays, 1);
+  assert.strictEqual(miss1.restsOn.days[6].estimated, true);
+  assert.ok(miss1.restsOn.measuredNeedIn > 0.85 && miss1.restsOn.estimatedNeedIn > 0.14);
+  assert.strictEqual(miss1.need.inches, 1.05);
+
+  // 2 missing days: still allowed and explicitly gap-filled
+  const miss2 = WN.bedWaterNeed(eng, 'm-1', juneMon, { indoorLight: fullLight.slice(0, 5) });
+  assert.strictEqual(miss2.status, 'ok');
+  assert.strictEqual(miss2.restsOn.daysWithLight, 5);
+  assert.strictEqual(miss2.restsOn.daysWithoutLight, 2);
+  assert.strictEqual(miss2.restsOn.weatherGapFilled, true);
+  assert.strictEqual(miss2.restsOn.estimatedWeatherDays, 2);
+  assert.strictEqual(miss2.need.inches, 1.05);
+
+  // 3 missing days (> 2): NO verdict and NO weekly need
+  const miss3 = WN.bedWaterNeed(eng, 'm-1', juneMon, { indoorLight: fullLight.slice(0, 4) });
+  assert.strictEqual(miss3.status, 'missing-weather');
+  assert.strictEqual(miss3.verdict, null);
+  assert.strictEqual(miss3.need.inches, null);
+  assert.strictEqual(miss3.need.gallons, null);
+  assert.strictEqual(miss3.diff, null);
+  assert.strictEqual(miss3.restsOn.daysWithLight, 4);
+  assert.strictEqual(miss3.restsOn.daysWithoutLight, 3);
+  assert.strictEqual(miss3.restsOn.missingLightDates.length, 3);
+  assert.strictEqual(miss3.restsOn.weatherGapFilled, false);
+  assert.ok(miss3.reason.includes('3 light days missing'));
+
+  // Impossible light readings (negative, above extraterrestrial Ra) are refused, never clamped or masked by outside light
+  const badThree = fullLight.map((d, i) => (i === 0 ? { date: d.date, lightMol: -5 } : i === 1 ? { date: d.date, solarMj: 55 } : i === 2 ? { date: d.date, lightMol: 130 } : d));
+  const invRes = WN.bedWaterNeed(eng, 'm-1', juneMon, {
+    indoorLight: badThree,
+    weather: juneDays.map(date => ({ date, solarMj: 20 })),
+    coverShare: 0.65,
+    location: PM_LOC
+  });
+  assert.strictEqual(invRes.status, 'missing-weather');
+  assert.strictEqual(invRes.verdict, null);
+  assert.strictEqual(invRes.restsOn.daysWithoutLight, 3);
+  assert.strictEqual(invRes.restsOn.invalidWeatherDays.length, 3);
+
+  // Invalid covered options throw instead of clamping silently
+  assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { coverShare: 0 }));
+  assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { coverShare: 1.2 }));
+  assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { coverShare: 0.65, transmission: 0.70 }));
+  assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { media: 'hydro' }));
+  assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { trellised: 'yes' }));
+});
+
+// ── 16. Grow bags and crates are not soil beds: "not worked out for bags yet" ──
+t('grow bags and crates are not soil beds and return "not worked out for bags yet"', () => {
+  const juneMon = '2027-06-14';
+  const juneDays = WN.weekBounds(juneMon).days;
+  const light = juneDays.map(date => ({ date, lightMol: 26.4 }));
+
+  // Crates and pots (CT) on the made-up farm
+  const crate = farmPlan.beds.find(b => farmEng.isCt(b));
+  assert.ok(crate);
+  const crateRes = WN.bedWaterNeed(farmEng, crate.id, juneMon, { indoorLight: light, targetIn: 1.0 });
+  assert.strictEqual(crateRes.status, 'not-soil-bed');
+  assert.strictEqual(crateRes.reason, 'not worked out for bags yet');
+  assert.strictEqual(crateRes.reason, WN.BAGS_REASON);
+  assert.strictEqual(crateRes.verdict, null);
+  assert.strictEqual(crateRes.need.inches, null);
+
+  // Soil-type beds grown in bags or containers (bed.media, legacy bed.use, house link, opts.media)
+  const bagPlan = {
+    v: 3,
+    settings: { timeZone: 'America/New_York' },
+    gardens: [{ id: 'g-bag', name: 'Bag House', type: 'greenhouse' }],
+    beds: [
+      { id: 'bg-media', gardenId: 'g-bag', bed: 'Bag 1', w: 3, l: 48, type: 'IG', active: true, media: 'bag' },
+      { id: 'bg-cont', gardenId: 'g-bag', bed: 'Bag 2', w: 3, l: 48, type: 'IG', active: true, media: 'container' },
+      { id: 'bg-use', gardenId: 'g-bag', bed: 'Bag 3', w: 3, l: 48, type: 'IG', active: true, use: 'tomato grow bags' },
+      { id: 'bg-soil', gardenId: 'g-bag', bed: 'Soil 4', w: 3, l: 48, type: 'IG', active: true }
+    ],
+    plantings: [
+      { id: 'p-1', bedId: 'bg-media', cropId: 'tomato', date: '2027-03-18', dtm: 75, hw: 60 },
+      { id: 'p-4', bedId: 'bg-soil', cropId: 'tomato', date: '2027-03-18', dtm: 75, hw: 60 }
+    ],
+    crops: [],
+    varieties: [],
+    lrfNext: { waterFeed: { zones: {}, reports: {} } }
+  };
+  const bagEng = E.create(bagPlan, Lib);
+
+  for (const id of ['bg-media', 'bg-cont', 'bg-use']) {
+    const r = WN.bedWaterNeed(bagEng, id, juneMon, { indoorLight: light });
+    assert.strictEqual(r.status, 'not-soil-bed');
+    assert.strictEqual(r.reason, 'not worked out for bags yet');
+    assert.strictEqual(r.verdict, null);
+    assert.strictEqual(r.need.inches, null);
+  }
+  const viaLink = WN.bedWaterNeed(bagEng, 'bg-soil', juneMon, { indoorLight: light, link: { method: 'bag' } });
+  assert.strictEqual(viaLink.status, 'not-soil-bed');
+  assert.strictEqual(viaLink.reason, 'not worked out for bags yet');
+
+  const viaOpt = WN.bedWaterNeed(bagEng, 'bg-soil', juneMon, { indoorLight: light, media: 'bag' });
+  assert.strictEqual(viaOpt.status, 'not-soil-bed');
+  assert.strictEqual(viaOpt.reason, 'not worked out for bags yet');
+
+  // Soil bed in the same house still works cleanly; towers keep 'only soil beds are supported'
+  const soilOk = WN.bedWaterNeed(bagEng, 'bg-soil', juneMon, { indoorLight: light });
+  assert.strictEqual(soilOk.status, 'ok');
+  assert.strictEqual(soilOk.need.source, 'almeria-radiation');
+
+  const tower = farmPlan.beds.find(b => farmEng.isTower(b));
+  const towerRes = WN.bedWaterNeed(farmEng, tower.id, juneMon);
+  assert.strictEqual(towerRes.status, 'not-soil-bed');
+  assert.strictEqual(towerRes.reason, 'only soil beds are supported');
+});
+
+// ── 17. Published greenhouse tomato measurements (Yang 2022 winter, Gong 2020 spring-summer) & hemisphere shift ──
+t('published greenhouse tomato water-use measurements (Yang 2022 winter and Gong 2020 spring-summer) match within stated bounds', () => {
+  // Study 1: Yang et al. (2022), Water 14(15):2410 — winter Dec (J=345), Rs_in=5.5 MJ/m2/day, 1.5 m trellised tomato
+  // Measured December transpiration: 0.9, 1.0, 0.9 mm/day (3-year mean 0.93 mm/day)
+  const yangDay = WN.etoCovered({ date: '2027-12-11', indoorSolarMj: 5.5 });
+  assert.strictEqual(yangDay.ok, true);
+  assert.strictEqual(yangDay.method, 'almeria-radiation');
+  const yangEtcMm = yangDay.etoMmRaw * WN.TRELLISED_VINE_KC_MID;
+  assert.ok(Math.abs(yangEtcMm - 0.93) < 0.05, `Yang 2022: got ${yangEtcMm.toFixed(2)} mm/d vs 0.93 mm/d`);
+
+  // Study 2: Gong et al. (2020), HortScience 55(2):244-250 — Mar 10 to Jul 15 (128 d), 2-yr mean Rs_in=11.38 MJ/m2/day
+  // Measured seasonal ETc: 345 mm; measured mid-season ETc: 3.75 mm/day (3.98 & 3.52)
+  const stages = [31, 33, 37, 27];
+  const totalDays = 128;
+  const f1 = stages[0] / totalDays;
+  const f2 = stages[1] / totalDays;
+  const f3 = stages[2] / totalDays;
+  let gongSeasonMm = 0;
+  let gongMidMm = 0;
+  let gongMidDays = 0;
+  for (let i = 0; i < totalDays; i++) {
+    const iso = E.d2s(E.addDays(E.s2d('2027-03-10'), i));
+    const f = i / totalDays;
+    let kc;
+    if (f <= f1) {
+      kc = 0.60;
+    } else if (f <= f1 + f2) {
+      kc = 0.60 + (1.20 - 0.60) * (f - f1) / f2;
+    } else if (f <= f1 + f2 + f3) {
+      kc = 1.20;
+    } else {
+      kc = 1.20 + (0.80 - 1.20) * (f - f1 - f2 - f3) / (1 - f1 - f2 - f3);
+    }
+    const dayEto = WN.etoCovered({ date: iso, indoorSolarMj: 11.38 });
+    assert.strictEqual(dayEto.ok, true);
+    const etc = dayEto.etoMmRaw * kc;
+    gongSeasonMm += etc;
+    if (f > f1 + f2 && f <= f1 + f2 + f3) {
+      gongMidMm += etc;
+      gongMidDays++;
+    }
+  }
+  const seasonRelDiff = (gongSeasonMm - 345) / 345;
+  const midDailyMm = gongMidMm / gongMidDays;
+  const midRelDiff = (midDailyMm - 3.75) / 3.75;
+  // Stated difference in #638 design note: -11.0% seasonal (-37.9 mm) and -14.3% mid-season at flat mean light
+  assert.ok(Math.abs(seasonRelDiff) < 0.15, `Gong 2020 seasonal diff ${(seasonRelDiff * 100).toFixed(1)}%`);
+  assert.ok(Math.abs(midRelDiff) < 0.15, `Gong 2020 mid-season diff ${(midRelDiff * 100).toFixed(1)}%`);
+
+  // Southern hemisphere shifts Almería seasonal peak from August (J=220) to austral summer (Feb)
+  const northJan = WN.etoCovered({ date: '2027-01-15', indoorSolarMj: 10, lat: 41.6 });
+  const southJan = WN.etoCovered({ date: '2027-01-15', indoorSolarMj: 10, lat: -36.8 });
+  const southJul = WN.etoCovered({ date: '2027-07-15', indoorSolarMj: 10, lat: -36.8 });
+  assert.ok(southJan.etoMmRaw > northJan.etoMmRaw);
+  assert.ok(southJan.etoMmRaw > southJul.etoMmRaw);
 });
 
 finished = true;
