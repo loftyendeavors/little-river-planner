@@ -935,7 +935,7 @@
     const bench = anchor === 'bnDate';   // the calendar of the Nursery's benches: the day picked is the day they are drawn on
     const at = bench ? E.d2s(App.state.date) : mode === 'go' ? (ui.day || ui.week) : mode === 'delay' ? (t.due > now ? t.due : now) : now, view = d(at < first && mode === 'delay' ? first : at);
     const back = focusMark(listHost());   // where the keyboard was, given back when the answer is in
-    ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
+    ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
     const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
@@ -964,6 +964,46 @@
     else { left = Math.max(12, Math.min(r.left, W - w - 12)); top = r.bottom + 8; if (top + ht > H - 12) top = Math.max(12, r.top - ht - 8); }
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
   }
+  /** Keep an open calendar on its job when something else changed, and close it when its job moved or went. */
+  function syncPop() {
+    const p = ui.pop;
+    if (!p || $('tkPop').hidden) return;
+    let alive = true;
+    if (p.key) {
+      const t = byKey(p.key);
+      alive = !!(t && isOpen(t) && t.due === p.due && rowOf(p.key));
+    } else if (p.mode === 'all') {
+      const left = (p.keys || []).filter(k => {
+        const t = byKey(k);
+        return !!(t && isOpen(t) && rowOf(k));
+      });
+      if (!left.length) alive = false;
+      else p.keys = left;
+    }
+    if (!alive) {
+      const pop = $('tkPop');
+      const inPop = document.activeElement && pop.contains(document.activeElement);
+      const { back } = p;
+      ui.pop = null;
+      pop.hidden = true;
+      $('tkScrim').hidden = true;
+      for (const r of listHost().querySelectorAll('.tk-row.pending')) r.classList.remove('pending');
+      if (inPop) focusBack(listHost(), back);
+      return;
+    }
+    const pop = $('tkPop');
+    const active = document.activeElement && pop.contains(document.activeElement) ? document.activeElement : null;
+    const attrs = ['pick', 'month', 'ahead', 'more', 'close'];
+    const heldAttr = active && active.dataset ? attrs.find(k => active.dataset[k] != null) : null;
+    const heldVal = heldAttr ? active.dataset[heldAttr] : null;
+    drawPop();
+    if (!ui.pop) return;
+    placePop();
+    if (heldAttr) {
+      const same = pop.querySelector(`[data-${heldAttr}="${CSS.escape(heldVal)}"]`);
+      if (same && !same.disabled) same.focus({ preventScroll: true });
+    }
+  }
   /** What a day would mean, said before it is chosen. */
   function dayHint(k) {
     const p = ui.pop, now = App.today(), t = p.key ? byKey(p.key) : null, head = h('b', k === now ? 'Today' : shortDay(k));
@@ -971,7 +1011,10 @@
     const sown = p.mode === 'all' || p.mode === 'done' ? sownWith(p.keys ? p.keys.map(byKey).filter(Boolean).flatMap(x => x.items()) : t ? t.items() : []).length : 0;
     if (k === 'each') return [h('b', 'Each on the day it was due'), ` · ${sown ? `nothing moves · ${sownText(sown, true)}` : 'nothing moves'}`];
     if (p.bench) return [head, ` · ${Bench.dayWords(k)}`];
-    if (p.mode === 'go') { const n = k < now ? tasks().filter(x => x.on === k).length : tasks().filter(x => isOpen(x) && (k === now ? x.due <= now : x.due === k)).length; return [head, ` · ${k < now ? `${num(n)} done` : `${num(n)} ${k === now ? 'to do' : 'planned'}`}`]; }
+    if (p.mode === 'go') {
+      const n = k < now ? tasks().filter(x => x.on === k).length : tasks().filter(x => isOpen(x) && (ui.shown.earlier || !isEarlier(x, now)) && (k === now ? x.due <= now : x.due === k)).length;
+      return [head, ` · ${k < now ? `${num(n)} done` : `${num(n)} ${k === now ? 'to do' : 'planned'}`}`];
+    }
     if (p.mode === 'all') {
       // what one day for all of them moves: plantings pushed out later by late sowing or hardening off, and harvests counted from a later day in the ground
       const list = p.keys.map(byKey).filter(Boolean), pre = App.previewWork(list.flatMap(x => x.items()), { date: k, follow: true }, { impact: false, firsts: true }), moved = pre.moved || [], firsts = (pre.firsts || []).filter(f => !f.none);
@@ -1031,7 +1074,7 @@
   }
   function drawPop() {
     const p = ui.pop, pop = $('tkPop'), now = App.today(), t = p.key ? byKey(p.key) : null;
-    if (p.key && !t) { closePop(); return; }
+    if (p.key && (!t || !isOpen(t))) { closePop(); return; }
     const head = (title, small) => [h('span.tk-grab', { 'aria-hidden': 'true' }), h('div.tk-pophead', h('div', h('strong', title), h('small', small)), h('button.tk-x', { type: 'button', 'aria-label': 'Close', dataset: { close: '1' } }, '×'))];
     if (p.mode === 'ahead') {
       clear(pop);
@@ -1052,7 +1095,7 @@
     // put off from where the task stands: from today for one due today or late, from its own day for one planned later
     const quick = p.mode === 'delay' ? (t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]).find(q => inRange(q[0])) : [now, 'Today'];
     const first = new Date(p.y, p.m, 1), blanks = (first.getDay() + 6) % 7, n = new Date(p.y, p.m + 1, 0).getDate(), cells = [];
-    const busy = p.mode === 'go' ? new Set(tasks().flatMap(x => (isOpen(x) ? [x.due < now ? now : x.due] : x.on ? [x.on] : []))) : null;
+    const busy = p.mode === 'go' ? new Set(tasks().flatMap(x => (isOpen(x) ? (ui.shown.earlier || !isEarlier(x, now) ? [x.due < now ? now : x.due] : []) : x.on ? [x.on] : []))) : null;
     for (let b = 0; b < blanks; b++) cells.push(h('i'));
     for (let i = 1; i <= n; i++) {
       const k = E.d2s(new Date(p.y, p.m, i)), ok = inRange(k), due = p.mode === 'done' && !!t && k === t.due, cur = p.mode === 'delay' && k === t.due;
@@ -1299,7 +1342,7 @@
       dirty = true;
       clear($('swWrap'));   // the list is on one page at a time
       root.LRFTraysView.render();
-      if (ui.pop && !$('tkPop').hidden) placePop();
+      syncPop();
       return;
     }
     if (!App.state.ready || App.state.view !== 'sow') { dirty = true; return; }
@@ -1343,7 +1386,7 @@
       phone ? null : Bench.line(ui.week));
     swapped = false;
     host.parentElement.scrollTop = keep;
-    if (ui.pop && !$('tkPop').hidden) placePop();
+    syncPop();
   }
 
   // ── what a press does ──

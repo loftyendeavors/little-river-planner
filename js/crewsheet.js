@@ -30,28 +30,37 @@
   /** The day's field work, by bed: [{ bed, jobs: [{ what, amount }] }], in garden order then bed number; and the jobs with a bed that are not field work. */
   function fieldWork(date) {
     const e = App.state.engine, key = E.d2s(date), byBed = new Map(), also = [];
+    const shows = App.shows(e);
+    const activeBed = bed => {
+      if (!bed || bed.active === false || !shows.bed(bed)) return false;
+      const g = e.gardenOf(bed);
+      return (!g || g.active !== false) && shows.garden(g);
+    };
     const add = (bedId, what, amount) => {
       const bed = e.bedOf(bedId);
-      if (!bed || bed.active === false || !App.shows(e).bed(bed)) return;   // #355: nor its field work
+      if (!activeBed(bed)) return;   // #355: nor its field work
       if (!byBed.has(bed.id)) byBed.set(bed.id, { bed, jobs: [] });
       byBed.get(bed.id).jobs.push({ what, amount });
     };
     const Tasks = root.LRFSowView;
     if (Tasks) {
       for (const line of Tasks.figures().list) {
-        if (line.kind !== 'direct' || line.date !== key || line.skipped) continue;
-        for (const m of line.members || []) {
+        if (line.kind !== 'direct' || line.date !== key || line.skipped || line.state === 'done') continue;
+        for (const m of line.open || []) {
           const r = e.calc(m.p);
           if (r) add(m.p.bedId, `Sow ${nameOf(r)}`, ft(r.physicalLength || r.len || m.p.ft || 0));
         }
       }
       for (const job of Tasks.jobs()) {
-        if (job.date !== key || job.skipped || job.passed) continue;
-        for (const m of job.members || []) {
+        if (job.date !== key || job.skipped || job.passed || job.state === 'done') continue;
+        for (const m of job.open || []) {
           const r = e.calc(m.p);
           if (!r) continue;
           if (job.section === 'plant') add(m.p.bedId, `Transplant ${nameOf(r)}`, r.plants ? `${num(r.plants)} plants` : ft(r.physicalLength || r.len || 0));
-          else if (job.section === 'move') { const bed = e.bedOf(m.p.bedId); if (bed && App.shows(e).bed(bed)) also.push({ bed, what: `Move out ${nameOf(r)}` }); }
+          else if (job.section === 'move') {
+            const bed = e.bedOf(m.p.bedId);
+            if (activeBed(bed)) also.push({ bed, what: `Move out ${nameOf(r)}` });
+          }
         }
       }
     }
@@ -60,11 +69,11 @@
     const picking = new Map(), pulls = new Map(), ongoing = new Map();
     const Week = root.LRFWeek;
     for (const p of App.state.plan.plantings) {
-      if (!App.shows(e).planting(p)) continue;   // #355: a part switched off in Features is not on the sheet
+      if (!shows.planting(p)) continue;   // #355: a part switched off in Features is not on the sheet
       const r = e.calc(p);
-      if (!r) continue;
+      if (!r || !activeBed(r.b)) continue;
       const rem = e.removalOf ? e.removalOf(p, r) : null;
-      const outOnDay = !!(rem && rem.kind !== 'never-in-ground' && rem.kind !== 'bench' && E.validDate(rem.out) && E.d2s(rem.out) === key);
+      const outOnDay = !!(rem && !rem.actual && rem.kind !== 'never-in-ground' && rem.kind !== 'bench' && E.validDate(rem.out) && E.d2s(rem.out) === key);
       const hasPick = r.harvestDays > 0 && e.pickingOn(p, r, date);
       const windows = hasPick ? e.pickWindows(p, r) : [];
       const starts = windows.some(([a]) => E.d2s(a) === key);
@@ -109,7 +118,7 @@
     const still = new Map();
     for (const bedId of ongoing.keys()) {
       const bed = e.bedOf(bedId);
-      if (!bed || bed.active === false || byBed.has(bed.id)) continue;
+      if (!activeBed(bed) || byBed.has(bed.id)) continue;
       const g = (e.gardenOf(bed) || {}).name || 'Garden';
       still.set(g, (still.get(g) || 0) + 1);
     }
@@ -212,8 +221,8 @@
     // a sowing's trays in ink, its own rows black, as on the week's sheet and the sowing report (js/traymapview.js)
     const trayInk = r => (r.key && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(r.key, { print: true }) : null);
     if (Tasks) {
-      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped && Tasks.seen(l)) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: Tasks.handling(l) });
-      for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && Tasks.seen(j) && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
+      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped && l.state !== 'done' && Tasks.seen(l)) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: Tasks.handling(l) });
+      for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && !j.passed && j.state !== 'done' && Tasks.seen(j) && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
         if (j.section === 'plant' && !j.members.some(m => m.r.plannedSow && m.r.sowing)) continue;   // bulbs, canes and bought-in plants never stood on a bench
         const where = j.section === 'plant' && j.garden ? `to ${j.garden.name}` : j.section === 'harden' ? 'harden off' : 'pot up';
         out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [Tasks.handling(j), where].filter(Boolean).join(' · ') });
