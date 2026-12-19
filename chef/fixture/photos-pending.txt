@@ -3,8 +3,8 @@
 # The owner's word (round 9): a variety Johnny's does not sell shows no photo until he confirms a source he has rights to.
 # Once he confirms a source, its lines move to photos.txt, after photos.js learns to take a full image URL (it takes Johnny's paths only today).
 # Columns: photo id, true size of the largest file the source serves (width x height), image URL, product page, note.
-# Sizes: 11 reach 1280 px wide. The rest are smaller, and the page would show them softer on a big screen.
-# A crop with no photo of its own takes its first variety's (Bok choy from Nabai, Kale from Chameleon, Seasoning peppers from Aji Dulce, Gladiolus from Charm, Lilies from Belvedere).
+# Checked by eye at full size (Dec 18, 8:55 pm): no packets, banners, badges or watermarks left in the 30 below. Sizes: 11 reach 1280 px wide. The rest are smaller, and the page would show them softer on a big screen.
+# A crop with no photo of its own takes its first variety's (Seasoning peppers from Aji Dulce, Gladiolus from Charm, Lilies from Belvedere).
 
 # Reach 1280 px wide
 v_cuisse_de_poulet_shallot  3024x4032  https://cdn.shopify.com/s/files/1/0556/1247/3482/files/cuissedepoulet_2.jpg  https://annapolisseeds.com/products/cuisse-de-poulet-du-poitou-shallot  Annapolis Seeds
@@ -22,9 +22,6 @@ v_bucanero                  1280x854   https://cdn.shopify.com/s/files/1/0570/13
 # Smaller than 1280 px
 v_must_see                  1250x1250  https://cdn.shopify.com/s/files/1/0864/6839/5323/files/60288.webp  https://www.brecks.com/products/must-see-lily  Breck's (Berbee's is 555 px)
 v_captain_tricolore         1250x1250  https://cdn.shopify.com/s/files/1/0864/6839/5323/files/62796.webp  https://www.brecks.com/products/captain-tricolore-lily  Breck's
-v_nabai                     1222x1222  https://cdn.shopify.com/s/files/1/2016/2681/files/cabbage-seeds-pak-choi-nabai-spring-hybrid-Comp.jpg  https://www.trueleafmarket.com/products/cabbage-seeds-pak-choi-nabai-spring-hybrid  True Leaf / Kitazawa; small Kitazawa mark in a corner
-v_mini_napa_2               1222x1222  https://cdn.shopify.com/s/files/1/2016/2681/files/chinese-cabbage-seeds-mini-napa-2-hybrid-comp.jpg  https://www.trueleafmarket.com/products/chinese-cabbage-seeds-mini-napa-2-hybrid  True Leaf / Kitazawa; small Kitazawa mark in a corner
-v_sweet_success             1222x1222  https://cdn.shopify.com/s/files/1/2016/2681/files/Cucumber-Sweet-Success-Hybrid-Seed-Comp_8185ddbc-2c18-4c31-8363-668e4cad6064.jpg  https://www.trueleafmarket.com/products/cucumber-sweet-success-hybrid  True Leaf; small logo in a corner (Park Seed's is 900 px, clean)
 v_belvedere                 1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LATBEL.media.01.jpg  https://www.berbeeus.com/Lily-Belvedere-LA-Hybrid-Double-14-16  Leo Berbee
 v_floretta                  1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LROFLO.media.01.jpg  https://www.berbeeus.com/Lily-Floretta-Oriental-Roselily-Double-14-16  Leo Berbee
 v_joella                    1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LROJOE.media.01.jpg  https://www.berbeeus.com/ORIENTAL-DOUBLE-ROSELILY-Joella-14-16  Leo Berbee
@@ -32,7 +29,7 @@ v_ludwina                   1200x1200  https://www.berbeeus.com/Spring%20Product
 v_slipstream                1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LATSLI.media.01.jpg  https://www.berbeeus.com/Lily-Slipstream-LA-Hybrid-Double-14-16  Leo Berbee
 v_red_twin                  1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LLADRE.media.01.jpg  https://www.berbeeus.com/PERENNIAL-OUTDOOR-DOUBLE-Red-Twin-16-18  Leo Berbee
 v_tropical_dragon           1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LTOTRD.media.01.jpg  https://www.berbeeus.com/Lily-Tropical-Dragon-OT-Hybrid-18-20  Leo Berbee; stems in a vase
-v_bristol                   1016x682   https://cdn.shopify.com/s/files/1/0745/1957/6886/products/bristol-cucumber.jpg  https://growhoss.com/products/bristol-cucumber  Hoss
+v_bristol                   1016x682   https://cdn.shopify.com/s/files/1/0745/1957/6886/products/bristol-cucumber.jpg  https://growhoss.com/products/bristol-cucumber  Hoss; may be a stock cucumber shot, not Bristol itself
 v_darkstar                  1000x1000  https://cdn.shopify.com/s/files/1/1862/4989/products/TM822_2.jpg  https://territorialseed.com/products/darkstar  Territorial (its 2000-2626 px files are text graphics or the packet)
 v_tall_dark_sahara          1000x1000  https://cdn.shopify.com/s/files/1/1862/4989/files/FL2089.jpg  https://territorialseed.com/products/tall-dark-sahara-rudbeckia  Territorial (Wild Garden Seed breeds it)
 v_halley                    1000x1000  https://cdn11.bigcommerce.com/s-i7i23daso6/images/stencil/original/products/11397/18516/Gladioli_nanus_Halley_0011724__58277.1624452149.jpg  https://www.jparkers.co.uk/15-gladioli-nanus-halley-1010042c  J Parker's (UK)
@@ -42,9 +39,12 @@ v_dawson                    800x800    https://cdn.shopify.com/s/files/1/1537/55
 v_snack                     800x800    https://cdn.shopify.com/s/files/1/1537/5553/files/13418_1.jpg  https://www.harrisseeds.com/products/cucumber-snack-f1-seed  Harris (his seed source)
 v_aji_dulce                 800x800    https://www.fruitionseeds.com/wp-content/uploads/organic-heirloom-Aji-Dulce-sweet-pepper-1-3111368-1.png  https://www.fruitionseeds.com/  Fruition Seeds
 v_sunorange                 600x600    https://cdn.shopify.com/s/files/1/0557/1464/4034/files/78752-1_79a45168-76f7-444a-84c9-a999af183a8c.jpg  https://www.osborneseed.com/products/sunorange-f1-untreated-tomato-seeds  Osborne
-v_chameleon                 600x600    https://www.highmowingseeds.com/media/catalog/product/c/h/chameleon-kale---092221---002-_web-new__6.jpg  https://www.highmowingseeds.com/organic-non-gmo-chameleon-kale.html  High Mowing; red "new" badge in a corner
 
 # No usable photo found: best to take his own
 # v_charming_beauty   no US or UK seller with a clean photo of it found
 # v_prima_verde       Harding & Bloom's is an AI upscale; RHS's is theirs alone
 # v_macherie_violet   Farmer Bailey shows "Photo coming soon"; Sumika has none public
+# v_nabai            rejected: Kitazawa Seed Co. watermark across the corner (True Leaf, 1222 px); no clean copy found
+# v_mini_napa_2      rejected: Kitazawa Seed Co. watermark across the corner (True Leaf, 1222 px); no clean copy found
+# v_sweet_success    rejected: True Leaf logo stamped on it; Hoss's has an AAS badge; Park Seed's 900 px is the one left to check
+# v_chameleon        rejected: High Mowing's only photo (600 px) has a red "new" badge
