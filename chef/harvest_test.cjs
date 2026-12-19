@@ -126,3 +126,15 @@ async function checkNabai(){
   console.log('The Worker serves Nabai directly from page assets.')
 }
 checkNabai().catch(err=>{console.error(err);process.exitCode=1})
+
+const localPhotos=require('./src/originals.json')
+const sample=require('./fixture/wicked-oyster.json')
+for(const p of localPhotos){
+  const crop=sample.crops.find(row=>row.name===p.crop)
+  const row=mod.exports.withPhotos(crop,[p.id])
+  assert.equal(row.varieties.find(v=>v.name===p.variety).photo,p.id)
+  assert.equal(row.photo,p.id)
+  assert.equal(mod.exports.withPhotos({...crop,name:'Unrelated crop'},[p.id]).photo,'')
+}
+assert.equal(mod.exports.withPhotos({...sampleRow,varieties:[{name:'Nabai',photo:'own'}]},['own','v_nabai']).varieties[0].photo,'own')
+console.log('Bundled originals resolve on the matching crop only. Existing photos win.')

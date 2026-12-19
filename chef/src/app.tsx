@@ -1,3 +1,4 @@
+import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -203,7 +204,7 @@ function fits(input:any,requests:Req[]){
     (input.amount>0 || !shown(r,i,requests)?.amount))
 }
 
-// ---------- photos (only from the store; none means a plain tile) ----------
+// ---------- photos (catalog and bundled originals) ----------
 // Source margins measured once from the approved files, in 1280px coordinates.
 const margins: Record<string, [number,number]> = {"v_always_sunny_gold":[217,207],"v_red_long_of_tropea":[200,230],"v_prospera_renee":[197,197],"v_prairie_sun":[195,239],"v_viviana_pink":[209,209],"v_stox_deep_rose":[26,161],"v_cannes_mix_ii_iii":[199,256],"v_hakurei":[195,195],"v_coco_mix":[163,163],"v_sunpeach":[226,274],"v_evening_star":[0,59],"v_joan_j":[139,158],"v_kardinata":[182,182],"v_mellow_star":[334,249],"v_amalfi":[0,47],"daucus":[186,211],"v_birthday_party_mix":[209,209],"v_gold_star":[32,0],"v_blushella":[196,158],"v_double_frappe_apricot_2":[70,166],"v_contessa":[148,148],"v_purple_kisses":[180,180],"v_glow_stix_sunrise_mix":[118,118],"v_sweet_ark_ponca":[94,0],"v_vincent_s_fresh":[18,0],"v_prime_ark_freedom":[136,136],"v_stox_silver":[182,182],"v_samurai_252":[56,0],"v_stox_rose_pink":[230,172],"v_white_button":[144,144],"v_deco_jaune":[0,36],"v_noblessa":[156,198],"v_honeysnax":[206,180],"v_rose":[202,202],"v_mocha":[46,0],"v_solo_white":[144,210],"v_attracta":[188,188]}
 function usable(id: string) {
@@ -246,7 +247,7 @@ function PhotoArea({photo,name}: {photo: string, name: string}) {
 const Mark = () => <i className="mark" aria-hidden="true"/>
 
 function Brand() {
-  return <div className="brand"><Mark/><b>{SNAP.farm.name || 'The farm'}</b><span className="who">{SNAP.restaurant.name}</span></div>
+  return <div className="brand"><Mark/><b>{SNAP.sample?'Little River · Test':SNAP.farm.name || 'The farm'}</b><span className="who">{SNAP.restaurant.name}</span></div>
 }
 
 // One line said once, while it holds: no signal, or a phone that cannot keep choices.
@@ -1065,20 +1066,26 @@ function HelpKey({topic}:{topic:string}){
     {visible&&<HelpSheet topic={topic} active={active} read={read} close={()=>show(false)}/>}
   </>
 }
+function helpCopy(name:string,body:string){
+  if(!SNAP.sample)return body
+  if(name==='Crop choices')return 'Try a menu for your kitchen. Nothing is sent to the farm. '+body
+  if(name==='Review and share'||name==='Your plan')return 'This is a test. Check dates, amounts and questions in Review. Tap Copy plan, then paste it into a message to the farm. Nothing is sent automatically.'
+  return body
+}
 function HelpSheet({topic,active,read,close}:any){
   useEffect(()=>{shelf.help=true;return ()=>{shelf.help=false}},[])
   return createPortal(<Sheet title="How it works" close={close}>
     <div className="helpTopics">{[...topics].sort(([a],[b])=>Number(b===topic)-Number(a===topic)).map(([name,body])=>
       <div key={name}>
         <button aria-expanded={active===name} onClick={()=>read(active===name?'':name)}>{name}<ChevronDown size={18}/></button>
-        {active===name&&<p>{body}</p>}
+        {active===name&&<p>{helpCopy(name,body)}</p>}
       </div>)}</div>
   </Sheet>,document.body)
 }
 
 
 const sheetTips:Record<string,string>={
-  'Your plan':'Tap an item to edit a date or remove it. The estimate includes planned amounts only. Send the plan once for review. To make changes, edit and resend. Preview sends stay on this device.',
+  'Your plan':'Tap an item to edit a date or remove it. The estimate includes planned amounts only. To share, tap Send plan and confirm. To make changes, edit and resend.',
   'Want more?':'Pick a date, then a variety if you want one. If your share is 2 lb and you need 3 lb, enter 3. Your question will ask for 3 lb total when you share your plan.',
   'My choices':'Mark Yes to include a crop in My picks. Maybe leaves it visible. No thanks hides it unless you have a request.',
   'Suggest a new variety':'Name the crop or variety, dates and quantities that would work for your kitchen. It appears in Review as a question outside your estimate.',
@@ -1117,7 +1124,7 @@ function Sheet({ title, close, children, photo, desc, compact }: any) {
         <button className="key" aria-label="Close" onClick={close}><X size={18}/></button>
         {sheetTips[title]&&<button className="key tipKey" aria-label={'Help for '+title} aria-expanded={help} onClick={()=>showHelp(!help)}><CircleHelp size={19}/></button>}
       </div>
-      {help&&<div className="sheetTip">{sheetTips[title]}</div>}
+      {help&&<div className="sheetTip">{helpCopy(title,sheetTips[title])}</div>}
       {children}
     </div>
   </div>
@@ -1169,7 +1176,7 @@ function planFor(requests:Req[]){
   return {groups,questions,estimate,dates:dates.size,count:groups.length+questions.length}
 }
 function planText(plan:ReturnType<typeof planFor>){
-  const lines=[SNAP.restaurant.name+' · '+harvestYear()+' harvest plan',SNAP.farm.name]
+  const lines=[SNAP.restaurant.name+' · '+harvestYear()+(SNAP.sample?' test plan':' harvest plan'),SNAP.farm.name]
   for(const g of plan.groups)lines.push('',g.title,...g.lines.map(line=>line.quantity+' · '+line.dates))
   if(plan.estimate)lines.push('','Estimated total '+money(plan.estimate))
   if(plan.questions.length)lines.push('','Questions for the farm',...plan.questions.map(q=>q.text||''))
@@ -1226,7 +1233,7 @@ function SendPlan({data,set,close}:any){
   const unchanged=previous&&sameItems(previous.items,items)
   const clear=items.length===0
   const changedElsewhere=!!data.conflict
-  if(SNAP.sample)return <p className="notice">Sample only. You can try the controls and copy a plan here.</p>
+  if(SNAP.sample)return <p className="notice">Test plan only. Nothing is sent or reserved.</p>
   if(!previous&&!items.length&&!changedElsewhere)return null
   if(!shelf.send)return <p className="notice">Sending is unavailable. You can still copy your plan.</p>
   const submit=async()=>{
@@ -1282,7 +1289,7 @@ function CopyPlan({text}:{text:string}){
       <button className="btn main wide" onClick={copy}>{state==='copied'?<Check size={18}/>:<Copy size={17}/>}{state==='copied'?'Plan copied':'Copy plan'}</button>
       {phone&&<a className="btn" href={'sms:'+(phone.length===10?'+1':'')+phone+'?&body='+encodeURIComponent(text)}>Open Messages</a>}
     </div>
-    <small role="status">{state==='copied'?'Ready to paste into a message.':shelf.send?'':'Your plan is saved on this device only.'}</small>
+    <small role="status">{state==='copied'?'Ready to paste into a message.':SNAP.sample?'Paste a copy into a message to share it with the farm.':shelf.send?'':'Your plan is saved on this device only.'}</small>
   </div>
 }
 function ChangedHarvest({data,set}:any){
@@ -1734,11 +1741,17 @@ export function mergeReceipt(saved:Saved, batch?:Receipt):Saved {
 export { retake, sendItems, fromReceipt, sameItems, monthTotal, coverage }
 const shelf:any={}
 let pulse=()=>{}
-const shot=(id:string,w:number)=>id==='v_nabai'?'/nabai.jpg':'/photos/'+id+'-'+w+'.jpg'
+// Prefer the shared photo catalog. Match older sheets with blank photo IDs
+// by crop AND variety, so a shared variety name never picks another crop.
+const localPhotos=new Map<string,string>()
+const shot=(id:string,w:number)=>localPhotos.get(id)||'/photos/'+id+'-'+w+'.jpg'
+const keyFor=(crop:string,name:string)=>(crop+'|'+name).toLowerCase()
+const originalId=new Map(originals.map(p=>[keyFor(p.crop,p.variety),p.id] as const))
 export function withPhotos(c:any,ids:string[]){
   const varieties=c.varieties?.map((v:any)=>{
-    const nabai=(c.id==='bok_choy'||c.photo==='bok_choy'||/^bok choy$/i.test(c.name))&&/^nabai$/i.test(v.name.trim())
-    return nabai?{...v,photo:'v_nabai'}:v
+    if(ids.includes(v.photo))return v
+    const id=originalId.get(keyFor(c.name.trim(),v.name.trim()))
+    return id&&ids.includes(id)?{...v,photo:id}:v
   })
   const photo=ids.includes(c.photo)?c.photo:varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
   return {...c,photo,varieties,category:c.photo}
@@ -1805,7 +1818,11 @@ async function boot(){
   for(const [id,sizes] of Object.entries<any>((catalog as any)?.photos||{})){
     if(sizes['640']&&sizes['1280'])nativePhoto[id]=[sizes['1280'][0]||1280,sizes['1280'][1]||850]
   }
-  nativePhoto.v_nabai=[1222,1222]
+  for(const p of originals){
+    if(nativePhoto[p.id])continue
+    nativePhoto[p.id]=[p.width,p.height]
+    localPhotos.set(p.id,'/'+p.file)
+  }
   if(sample){
     const res=await fetch('/sample/snapshot.json',{cache:'no-store'})
     if(!res.ok)throw Error()
