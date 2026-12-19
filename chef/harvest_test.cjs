@@ -58,6 +58,17 @@ assert.deepEqual(items[3],{kind:'suggest',text:'Shiso, please'})
 const receipt={items,id:'a',at:'2026-12-19'}
 assert.ok(sameItems(items,sendItems(fromReceipt(receipt))))
 assert.equal(monthTotal(coverage(rowById('basil'),questions),{weeks:[0,1,2,3]}),16)
+{
+  const {seasonFigure,plannedQuantity}=mod.exports
+  const basil=rowById('basil')
+  const partial=[{n:0.5},{n:0.5},{n:2.5}]
+  assert.equal(seasonFigure(basil,monthTotal(partial,{weeks:[0,1]})),'1')
+  assert.equal(seasonFigure(basil,monthTotal(partial,{weeks:[0,1,2]})),'3')
+  assert.equal(seasonFigure(basil,0.5),'<1')
+  assert.equal(plannedQuantity(basil,0.5,false),'8 oz')
+  assert.equal(plannedQuantity(basil,2.5,false),'2 lb 8 oz')
+  assert.equal(plannedQuantity(basil,2.5,true),'2.5 lb')
+}
 const one=mergeReceipt({requests:[]},receipt)
 assert.equal(one.receipt.id,'a')
 const changed={...one,requests:[mix]}
