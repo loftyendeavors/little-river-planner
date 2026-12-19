@@ -6,7 +6,7 @@
  *
  * Shape (v 1):
  *   { v: 1, sample?: true, updated: 'YYYY-MM-DD',
- *     farm: { name, grower }, restaurant: { id, name },
+ *     farm: { name, grower, phone? }, restaurant: { id, name },   phone: the farm's number for "Text Joshua", digits only
  *     mondays: ['YYYY-MM-DD', …],               every Monday of the season, in order, one week apart
  *     crops: [{ id, name, unit, price, kind: 'veg' | 'flower', photo, weekly: [amount per Monday],
  *               min?: the smallest weekly amount worth promising (owner's word Dec 18, 3:28 pm), countWord?: [one, many]
@@ -62,6 +62,8 @@
       mondays,
       crops,
     };
+    const phone = String((snap.farm && snap.farm.phone) || '').replace(/\D/g, '');
+    if (phone.length >= 10 && phone.length <= 15) out.farm.phone = phone;
     if (snap.sample === true) out.sample = true;
     const kinds = (Array.isArray(snap.kinds) ? snap.kinds : []).filter(k => ['veg', 'flower', 'micro'].includes(k));
     if (kinds.length) {
@@ -110,7 +112,7 @@
     return into;
   }
 
-  const ALLOWED = new Set(['v', 'sample', 'updated', 'farm', 'name', 'grower', 'restaurant', 'id', 'mondays', 'crops', 'unit', 'price', 'kind', 'photo', 'min', 'countWord', 'weekly', 'varieties', 'trays', 'mixes', 'monthPhotos', 'kinds']);
+  const ALLOWED = new Set(['v', 'sample', 'updated', 'farm', 'name', 'grower', 'phone', 'restaurant', 'id', 'mondays', 'crops', 'unit', 'price', 'kind', 'photo', 'min', 'countWord', 'weekly', 'varieties', 'trays', 'mixes', 'monthPhotos', 'kinds']);
   /** Field names outside the contract, other than month keys of monthPhotos. */
   function stray(snap) {
     const months = new Set(Object.keys((snap && snap.monthPhotos) || {}));

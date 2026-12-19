@@ -43,7 +43,7 @@ const minimum = (unit, id) => unit === 'lb' ? (HERBS.has(id) ? 0.5 : 1) : unit =
 const down = (n, unit) => unit === 'lb' ? (n < 10 ? Math.floor(n * 2) / 2 : Math.floor(n)) : Math.floor(n + 1e-9);
 
 // Photos come from Johnny's (fixture/photos.txt): a crop shows its own line if it has one, else its first variety's photo.
-const PHOTOS = new Set(require('../fetch-photos.cjs').list().map(p => p.id));
+const PHOTOS = new Set(fs.readFileSync(path.join(here, 'photos.txt'), 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => l.split(/\s+/)[0]));
 const lines = fs.readFileSync(path.join(here, 'plan-2026-12-18.txt'), 'utf8').normalize('NFC').trim().split('\n');
 const rows = lines.map(line => {
   const f = line.split('|');

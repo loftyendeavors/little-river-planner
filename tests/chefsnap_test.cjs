@@ -42,7 +42,13 @@ const fixture = require(path.join(__dirname, '..', 'chef', 'fixture', 'wicked-oy
 check('the stage-1 fixture is marked as sample figures', fixture.sample === true);
 check('the stage-1 fixture is already clean', JSON.stringify(Snap.clean(fixture)) === JSON.stringify(fixture));
 // Owner's word, Dec 18, 5:14 pm: the farm chooses which kinds a restaurant is offered.
-{ const s2 = base(); s2.crops.push({ id: 'dahlia', name: 'Dahlias', unit: 'stem', price: 1.5, kind: 'flower', photo: 'dahlia', weekly: [10, 10, 0] }); s2.trays = { price: 24, photo: 'spicy' }; s2.kinds = ['veg'];
+{ const s2 = base(); s2.crops.push({ id: 'dahlia', name: 'Dahlias', unit: 'stem', price: 1.5, kind: 'flower', photo: 'dahlia', weekly: [10, 10, 0] }); s2.trays = { mixes: [{ id: 'm_spicy', name: 'Spicy greens', photo: 'm_spicy', price: 24, weekly: [2, 2, 0] }] }; s2.kinds = ['veg'];
+  check('microgreens offered keep each mix\'s price and trays a week', JSON.stringify(Snap.clean({ ...s2, kinds: ['veg', 'micro'] }).trays.mixes[0].weekly) === '[2,2,0]');
   const c2 = Snap.clean(s2); check('a restaurant offered vegetables only sees no flowers and no microgreens', c2.crops.every(c => c.kind === 'veg') && !c2.trays, c2); }
+// Owner's word, Dec 18, ~7:00 pm: "Text Joshua" opens Messages with the farm's phone from the link's data, digits only.
+{ const s3 = base(); s3.farm.phone = '(508) 555-0142 ext';
+  check('the farm\'s phone survives as digits only', Snap.clean(s3).farm.phone === '5085550142', Snap.clean(s3).farm);
+  s3.farm.phone = '555-01'; check('a number too short to dial is dropped', !('phone' in Snap.clean(s3).farm));
+  check('no phone set means none on the link', !('phone' in Snap.clean(base()).farm)); }
 if (fail.length) { console.error(fail.length + ' failed'); process.exit(1); }
 console.log('all passed');

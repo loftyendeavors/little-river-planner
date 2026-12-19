@@ -1,6 +1,6 @@
 # Photos for the chef link: one line a photo id, then Johnny's image path (after Sites-jss-master/default/) and its product page (after johnnyseeds.com/).
 # Found in Johnny's image sitemap (sitemap_1-image.xml), Dec 18, 2026. The owner holds Johnny's permission (Dec 18, 2:55 pm).
-# The build (fetch-photos.cjs) takes each at 1280 and 640 px through Johnny's own resizer and fails on one that comes back smaller.
+# The Worker (photos.js) takes each once at 1280 and 640 px through Johnny's own resizer, refuses one that comes back smaller, and keeps it in R2.
 # A variety Johnny's does not sell has no line: its tile shows its name until the owner confirms another source (round 9).
 v_kardinata        dw257e5a6d/images/products/vegetables/5578g_01_kardinata_tomato.jpg              vegetables/tomatoes/beefsteak-tomatoes/kardinata-organic-f1-tomato-seed-5578G.html
 v_mocha            dw9d4de981/images/products/vegetables/05576_01_mocha_tomato.jpg                  vegetables/tomatoes/hyloom-tomatoes/mocha-f1-tomato-seed-5576.html
