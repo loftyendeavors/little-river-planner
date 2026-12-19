@@ -20,7 +20,7 @@ Each `*.dc.html` is one board. It is self-contained apart from `support.js` (the
 | `Dashboard.dc.html` | The farm at a glance |
 | `TheMap.dc.html` | The map's lenses and layers at bed level |
 | `PhoneWater`, `PhoneFeed`, `PhoneHouse`, `PhoneClock`, `PhonePush` | The phone pages and the push notification |
-| `ClockPage.dc.html`, `PhoneClockPage.dc.html` | Round 22: one clock's control page, its day as a dial, Run, Stop, Suspend, Resume, Status, every zone. Its look is to follow Hunter's touchscreen closely (owner, Dec 19, 6:22 pm): round 23 redraws it |
+| `ClockPage.dc.html`, `PhoneClockPage.dc.html` | Round 22: one clock's control page, its day as a dial, Run, Stop, Suspend, Resume, Status, every zone. Its look is to follow Hunter's touchscreen closely in its screens and their order, drawn in the planner's own shapes and colours with nothing of Hunter's copied (owner, Dec 19, 6:22 and 6:23 pm): round 23 redraws it |
 | `Leaks.dc.html` | Round 22: leak inference, the leak card, how each line is set, a leak open, fixed and after |
 | `PhoneWalk.dc.html` | Round 22: the walk's leak check and the midday turgor check |
 | `R22.dc.html` | Round 22's board: the two decisions, the walk rules, what "keep it" covered |
