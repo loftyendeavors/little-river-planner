@@ -175,6 +175,12 @@
     // library's reader the service's address and its own token (never the passphrase); `v` is the version the service last said.
     const noteVersion = remote => { const v = remote && Number.isInteger(remote.v) ? remote.v : 0; if (v && v !== cfg.v) keep({ v }); };
     const linkService = () => (configured() && cfg.token ? { base: cfg.url, key: cfg.token, v: cfg.v || 0 } : null);
+    // Never publish a pending local edit, an older cloud copy or a sample.
+    function chefBase() {
+      if (!configured() || st.busy || st.status !== 'in-step' || host.mode() !== 'plan') return null;
+      if (!cfg.base || cfg.base !== st.cloud?.etag || host.key() !== cfg.key) return null;
+      return cfg.base;
+    }
     async function call(method, path, { body, headers, raw, at, token } = {}) {
       const ctl = typeof AbortController === 'function' ? new AbortController() : null, t = later(() => ctl && ctl.abort(), timing.timeout), bearer = token === undefined ? cfg.token : token;
       let res;
@@ -658,7 +664,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
+    return { info, linkService, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

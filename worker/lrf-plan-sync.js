@@ -748,6 +748,154 @@ async function houses(env, origin, path, url) {
   return json(200, what === 'status' ? { ...answer.data, configured: true, changes: !!env.HOUSES_SEND && answer.data.changes === true } : answer.data, origin);
 }
 
+// Read-only chef links. Public reads are confined to a single scoped sheet.
+// Only a signed-in planner can publish, enumerate its own links or withdraw one.
+const chefKey = /^[A-Za-z0-9_-]{43}$/;
+const chefPath = /^\/chef\/s\/([A-Za-z0-9_-]{43})$/;
+const chefPrefix = 'chef/links/';
+const chefGone = origin => json(410, { withdrawn: true }, origin);
+const chefUnknown = origin => json(404, { error: 'Nothing is served at that address.' }, origin);
+const chefFile = token => chefPrefix + token + '.json';
+
+// This Worker is deployed as one unbundled file. Rebuild every level of the
+// outgoing sheet here as well as in the planner. No passthrough or plan keys.
+function chefFood(s) {
+  const requireField = truth => {
+    if (!truth) throw new Error('Invalid restaurant sheet');
+  };
+  const label = (v, len = 60) => {
+    requireField(typeof v === 'string' && v.trim() && v.length <= len);
+    return v.trim();
+  };
+  const id = value => {
+    requireField(typeof value === 'string' && /^[a-zA-Z0-9_-]{1,60}$/.test(value));
+    return value;
+  };
+  const price = n => {
+    requireField(Number.isFinite(n) && n > 0);
+    return n;
+  };
+  const checkDate = d => {
+    requireField(typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && new Date(d).toISOString().startsWith(d));
+    return d;
+  };
+  requireField(s.v === 1 && !s.sample && Array.isArray(s.mondays) && s.mondays.length >= 1 && s.mondays.length <= 54);
+  const mondays = s.mondays.map(checkDate);
+  requireField(new Date(mondays[0]).getUTCDay() === 1 && mondays.every((d, i) => Date.parse(d) === Date.parse(mondays[0]) + i * 604800000));
+  const unique = list => {
+    requireField(new Set(list.map(item => item.id)).size === list.length);
+    return list;
+  };
+  const line = item => {
+    requireField(Array.isArray(item.weekly) && item.weekly.length === mondays.length);
+    requireField(item.weekly.every(q => Number.isFinite(q) && q >= 0));
+    return { id: id(item.id), name: label(item.name, 40), price: price(item.price),
+      photo: item.photo ? id(item.photo) : '', weekly: item.weekly };
+  };
+  const crops = s.crops.map(c => {
+    requireField(c.kind === 'veg' && ['lb','each','head','bunch','pint','oz'].includes(c.unit));
+    const out = { ...line(c), kind: 'veg', unit: c.unit, min: price(c.min) };
+    out.varieties = unique((c.varieties || []).map(v => {
+      requireField(Array.isArray(v.weeks) && v.weeks.length && v.weeks.every((w,i) =>
+        Number.isInteger(w) && w >= 0 && w < mondays.length && c.weekly[w] > 0 && (!i || w > v.weeks[i-1])));
+      return { id: id(v.id), name: label(v.name, 40), photo: v.photo ? id(v.photo) : '', weeks: v.weeks };
+    }));
+    return out;
+  });
+  const mixes = s.trays ? s.trays.mixes.map(line) : [];
+  unique([...crops, ...mixes]);
+  requireField(mixes.every(m => m.weekly.every(Number.isInteger)));
+  const sheet = { v: 1, updated: checkDate(s.updated), farm: { name: label(s.farm.name) },
+    restaurant: { id: id(s.restaurant.id), name: label(s.restaurant.name) }, mondays, crops, kinds: ['veg','micro'] };
+  if (mixes.length) sheet.trays = { mixes };
+  return sheet;
+}
+
+async function chefRead(bucket, token, origin) {
+  try {
+    const record = await bucket.get(chefFile(token));
+    if (!record) return chefUnknown(origin);
+    if (record.customMetadata?.withdrawn) return chefGone(origin);
+    if (record.customMetadata?.paused) return json(410, { paused: true }, origin);
+    const sheet = chefFood(await record.json());
+    return json(200, { sheet }, origin);
+  } catch (_) {
+    return json(503, { error: 'Harvest unavailable.' }, origin);
+  }
+}
+
+async function chefLinks(request, bucket, origin, path) {
+  try {
+    const method = request.method;
+    if (path === '/chef/links' && method === 'GET') {
+      const records = await listAll(bucket, chefPrefix);
+      const links = [];
+      for (const row of records) {
+        const token = row.key.slice(chefPrefix.length, -5);
+        const m = row.customMetadata;
+        if (chefKey.test(token) && row.key === chefFile(token) && m?.account && !m.withdrawn) {
+          links.push({ token, account: m.account, base: m.base, year: m.year });
+        }
+      }
+      return json(200, { links }, origin);
+    }
+    const token = path.slice('/chef/links/'.length);
+    if (!chefKey.test(token) || !['PUT','DELETE'].includes(method)) return chefUnknown(origin);
+    const key = chefFile(token);
+    const old = await bucket.head(key);
+    if (old?.customMetadata?.withdrawn) return chefGone(origin);
+    if (method === 'DELETE') {
+      if (!old) return chefUnknown(origin);
+      // A tombstone also prevents an older device recreating this link.
+      await bucket.put(key, '{"withdrawn":true}', { customMetadata: { withdrawn: '1' } });
+      return json(200, { withdrawn: true }, origin);
+    }
+    const bytes = await body(request, 65536);
+    if (!bytes) return json(413, { error: 'The sheet is empty or too large.' }, origin);
+    let sheet, create, pause;
+    try {
+      const payload = JSON.parse(new TextDecoder().decode(bytes));
+      pause = payload.pause === true;
+      if (!pause) sheet = chefFood(payload.sheet);
+      create = payload.create === true;
+    } catch (_) {
+      return json(400, { error: 'Check the restaurant sheet.' }, origin);
+    }
+    const base = request.headers.get('x-lrf-base');
+    const plan = await bucket.head('plan');
+    if (!base || base !== plan?.etag) return json(412, { error: 'Refresh the saved plan.' }, origin);
+    if (pause) {
+      if (!old) return chefUnknown(origin);
+      const paused = await bucket.put(key, '{}', {
+        onlyIf: { etagMatches: old.etag },
+        customMetadata: { ...old.customMetadata, base, paused: '1' }
+      });
+      return paused ? json(200, { paused: true }, origin) : json(412, { error: 'The link changed.' }, origin);
+    }
+    const account = sheet.restaurant.id;
+    const year = sheet.mondays[Math.floor(sheet.mondays.length/2)].slice(0, 4);
+    if (!old && !create) return chefUnknown(origin);
+    if (old && (create || old.customMetadata.account !== account || old.customMetadata.year !== year)) {
+      return json(409, { error: 'Use the original restaurant and season.' }, origin);
+    }
+    if (create) {
+      const entries = await listAll(bucket, chefPrefix);
+      if (entries.some(r => r.customMetadata?.account === account && r.customMetadata?.year === year)) {
+        return json(409, { error: 'Open the current link for this restaurant.' }, origin);
+      }
+    }
+    const put = await bucket.put(key, JSON.stringify(sheet), {
+      onlyIf: old ? { etagMatches: old.etag } : new Headers({ 'if-none-match': '*' }),
+      customMetadata: { account, year, base },
+      httpMetadata: { contentType: 'application/json' }
+    });
+    if (!put) return json(412, { error: 'The link changed.' }, origin);
+    return json(200, { ok: true }, origin);
+  } catch (_) {
+    return json(503, { error: 'The restaurant sheet could not be updated.' }, origin);
+  }
+}
+
 async function route(request, env, bucket, origin, url, path, now, seen) {
   const method = request.method;
   // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them
@@ -759,6 +907,7 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
+  if (path === '/chef/links' || path.startsWith('/chef/links/')) return chefLinks(request, bucket, origin, path);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
     return json(200, { v: VERSION, plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
@@ -805,6 +954,16 @@ export default {
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
       if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      // Only a GET for an exact chef path from the chef service binding can
+      // omit Origin. No other route gains that exception or a planner session.
+      if (request.method === 'GET' && (allowedOrigin(origin) || (!origin && url.hostname === 'sync'))) {
+        const chef = resolveScope(url.pathname, env, farms);
+        const match = chef.path?.match(chefPath);
+        if (match) {
+          if (!ready || !chef.key || chef.unset) return chefUnknown(origin);
+          return chefRead(scopeBucket(env.PLAN, chef.prefix), match[1], origin);
+        }
+      }
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
       if (!ready) return json(503, { error: 'No bucket is bound to this Worker under the name PLAN.' }, origin);
       const scope = resolveScope(url.pathname, env, farms);
