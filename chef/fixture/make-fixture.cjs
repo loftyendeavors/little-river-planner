@@ -84,7 +84,7 @@ while (!used(a)) a++;
 while (!used(z)) z--;
 const snap = {
   v: 1, sample: true, updated: '2026-12-18',
-  farm: { name: 'Little River Farm', grower: 'Joshua' },
+  farm: { name: 'Little River Farm', grower: '' },
   restaurant: { id: 'wicked-oyster', name: 'Wicked Oyster' },
   kinds: ['veg', 'flower', 'micro'],
   mondays: Array.from({ length: z - a + 1 }, (_, k) => monday(a + k)),

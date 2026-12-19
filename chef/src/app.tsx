@@ -246,7 +246,7 @@ function PhotoArea({photo,name}: {photo: string, name: string}) {
 const Mark = () => <i className="mark" aria-hidden="true"/>
 
 function Brand() {
-  return <div className="brand"><Mark/><b>{SNAP.farm.name || 'The farm'}</b><span className="who">{SNAP.restaurant.name}</span></div>
+  return <div className="brand"><Mark/><b>{SNAP.sample?'Little River · Test':SNAP.farm.name || 'The farm'}</b><span className="who">{SNAP.restaurant.name}</span></div>
 }
 
 // One line said once, while it holds: no signal, or a phone that cannot keep choices.
@@ -1065,20 +1065,26 @@ function HelpKey({topic}:{topic:string}){
     {visible&&<HelpSheet topic={topic} active={active} read={read} close={()=>show(false)}/>}
   </>
 }
+function helpCopy(name:string,body:string){
+  if(!SNAP.sample)return body
+  if(name==='Crop choices')return 'Try a menu for your kitchen. Nothing is sent to the farm. '+body
+  if(name==='Review and share'||name==='Your plan')return 'This is a test. Check dates, amounts and questions in Review. Tap Copy plan, then paste it into a message to the farm. Nothing is sent automatically.'
+  return body
+}
 function HelpSheet({topic,active,read,close}:any){
   useEffect(()=>{shelf.help=true;return ()=>{shelf.help=false}},[])
   return createPortal(<Sheet title="How it works" close={close}>
     <div className="helpTopics">{[...topics].sort(([a],[b])=>Number(b===topic)-Number(a===topic)).map(([name,body])=>
       <div key={name}>
         <button aria-expanded={active===name} onClick={()=>read(active===name?'':name)}>{name}<ChevronDown size={18}/></button>
-        {active===name&&<p>{body}</p>}
+        {active===name&&<p>{helpCopy(name,body)}</p>}
       </div>)}</div>
   </Sheet>,document.body)
 }
 
 
 const sheetTips:Record<string,string>={
-  'Your plan':'Tap an item to edit a date or remove it. The estimate includes planned amounts only. Send the plan once for review. To make changes, edit and resend. Preview sends stay on this device.',
+  'Your plan':'Tap an item to edit a date or remove it. The estimate includes planned amounts only. To share, tap Send plan and confirm. To make changes, edit and resend.',
   'Want more?':'Pick a date, then a variety if you want one. If your share is 2 lb and you need 3 lb, enter 3. Your question will ask for 3 lb total when you share your plan.',
   'My choices':'Mark Yes to include a crop in My picks. Maybe leaves it visible. No thanks hides it unless you have a request.',
   'Suggest a new variety':'Name the crop or variety, dates and quantities that would work for your kitchen. It appears in Review as a question outside your estimate.',
@@ -1117,7 +1123,7 @@ function Sheet({ title, close, children, photo, desc, compact }: any) {
         <button className="key" aria-label="Close" onClick={close}><X size={18}/></button>
         {sheetTips[title]&&<button className="key tipKey" aria-label={'Help for '+title} aria-expanded={help} onClick={()=>showHelp(!help)}><CircleHelp size={19}/></button>}
       </div>
-      {help&&<div className="sheetTip">{sheetTips[title]}</div>}
+      {help&&<div className="sheetTip">{helpCopy(title,sheetTips[title])}</div>}
       {children}
     </div>
   </div>
@@ -1169,7 +1175,7 @@ function planFor(requests:Req[]){
   return {groups,questions,estimate,dates:dates.size,count:groups.length+questions.length}
 }
 function planText(plan:ReturnType<typeof planFor>){
-  const lines=[SNAP.restaurant.name+' · '+harvestYear()+' harvest plan',SNAP.farm.name]
+  const lines=[SNAP.restaurant.name+' · '+harvestYear()+(SNAP.sample?' test plan':' harvest plan'),SNAP.farm.name]
   for(const g of plan.groups)lines.push('',g.title,...g.lines.map(line=>line.quantity+' · '+line.dates))
   if(plan.estimate)lines.push('','Estimated total '+money(plan.estimate))
   if(plan.questions.length)lines.push('','Questions for the farm',...plan.questions.map(q=>q.text||''))
@@ -1226,7 +1232,7 @@ function SendPlan({data,set,close}:any){
   const unchanged=previous&&sameItems(previous.items,items)
   const clear=items.length===0
   const changedElsewhere=!!data.conflict
-  if(SNAP.sample)return <p className="notice">Sample only. You can try the controls and copy a plan here.</p>
+  if(SNAP.sample)return <p className="notice">Test plan only. Nothing is sent or reserved.</p>
   if(!previous&&!items.length&&!changedElsewhere)return null
   if(!shelf.send)return <p className="notice">Sending is unavailable. You can still copy your plan.</p>
   const submit=async()=>{
@@ -1282,7 +1288,7 @@ function CopyPlan({text}:{text:string}){
       <button className="btn main wide" onClick={copy}>{state==='copied'?<Check size={18}/>:<Copy size={17}/>}{state==='copied'?'Plan copied':'Copy plan'}</button>
       {phone&&<a className="btn" href={'sms:'+(phone.length===10?'+1':'')+phone+'?&body='+encodeURIComponent(text)}>Open Messages</a>}
     </div>
-    <small role="status">{state==='copied'?'Ready to paste into a message.':shelf.send?'':'Your plan is saved on this device only.'}</small>
+    <small role="status">{state==='copied'?'Ready to paste into a message.':SNAP.sample?'Paste a copy into a message to share it with the farm.':shelf.send?'':'Your plan is saved on this device only.'}</small>
   </div>
 }
 function ChangedHarvest({data,set}:any){
