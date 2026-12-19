@@ -820,12 +820,226 @@ def run_header(context):
     page.close()
 
 
+def run_actions(page):
+    """Grower actions and buyer names (#756): open destinations without writing, sending or printing; isolate buyers per farm."""
+    load(page)
+    plan0, undo0 = page.evaluate("__fd.plan()"), page.evaluate("__fd.undo()")
+    page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
+
+    # controls: North Field 1, Openings, and the flower crop Stock stay first
+    nf = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine;
+      const b = P.beds.find(x => e.spaceKind(x) === 'bed' && e.gardenOf(x) && /^north field$/i.test(e.gardenOf(x).name) && String(x.bed) === '1')
+        || P.beds.find(x => e.spaceKind(x) === 'bed' && e.gardenOf(x));
+      return b ? { id: b.id, q: e.gardenOf(b).name + ' ' + b.bed } : null; })()""")
+    nf_rows = find(page, nf["q"]) if nf else []
+    op_rows = find(page, "Openings")
+    stock_crop = page.evaluate("(() => { const c = LRFApp.state.engine.crops().find(x => /^stock$/i.test(x.name)); return c ? c.id : null; })()")
+    stock_rows = find(page, "Stock")
+    page.keyboard.press("Escape")
+    check("controls stay first: North Field 1, Openings, and the crop Stock (#756)",
+          bool(nf) and bool(nf_rows) and nf_rows[0]["kind"] == "bed" and nf_rows[0]["id"] == nf["id"]
+          and bool(op_rows) and op_rows[0]["kind"] == "view" and op_rows[0]["id"] == "view:openings"
+          and bool(stock_crop) and bool(stock_rows) and stock_rows[0]["kind"] == "crop" and stock_rows[0]["id"] == stock_crop,
+          {"nf": nf_rows[:2], "op": op_rows[:2], "stock": stock_rows[:3]})
+
+    # Record harvest -> opens existing harvest form on Tasks; "harvest" keeps Forecast first with Record harvest as alternative
+    page.evaluate("LRFApp.setView('map')")
+    rh_rows = find(page, "Record harvest")
+    rh_first = bool(rh_rows) and rh_rows[0]["kind"] == "action" and rh_rows[0]["id"] == "action:record-harvest"
+    rh_go = enter_on(page, "action", "action:record-harvest", 250)
+    rh_open = page.evaluate("""(() => { const d = document.querySelector('dialog[open][aria-label="Record a harvest"]');
+      return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    rh_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.dataset.hook })")
+    harv_rows = find(page, "harvest")
+    page.keyboard.press("Escape")
+    check("Record harvest opens the existing harvest form on Tasks without recording, and “harvest” preserves Forecast and Record harvest (#756)",
+          rh_first and rh_go and rh_open == {"view": "sow", "open": True, "focus": True, "prints": 0}
+          and rh_esc == {"closed": True, "focus": "task-pick"} and bool(harv_rows) and harv_rows[0]["id"] == "view:harvest"
+          and any(r["id"] == "action:record-harvest" for r in harv_rows),
+          {"rh_rows": rh_rows[:3], "rh_open": rh_open, "rh_esc": rh_esc, "harv_rows": [(r["kind"], r["id"]) for r in harv_rows[:5]]})
+
+    # Buyer demand -> opens Weekly buyer demand on Forecast without saving
+    page.evaluate("LRFApp.setView('map')")
+    bd_rows = find(page, "buyer demand")
+    bd_first = bool(bd_rows) and bd_rows[0]["kind"] == "action" and bd_rows[0]["id"] == "action:buyer-demand"
+    bd_go = enter_on(page, "action", "action:buyer-demand", 250)
+    bd_open = page.evaluate("""(() => { const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+      return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    bd_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.dataset.hook })")
+    check("buyer demand opens Weekly buyer demand on Forecast with focus inside and Escape returns focus (#756)",
+          bd_first and bd_go and bd_open == {"view": "harvest", "open": True, "focus": True, "prints": 0}
+          and bd_esc == {"closed": True, "focus": "fc-buyers"},
+          {"bd_rows": bd_rows[:3], "bd_open": bd_open, "bd_esc": bd_esc})
+
+    # Crew sheet -> field and nursery print choices, never starts printing
+    page.evaluate("LRFApp.setView('seeds')")
+    cs_rows = find(page, "crew sheet")
+    cs_ids = [r["id"] for r in cs_rows if r["kind"] == "action"]
+    cs_field_go = enter_on(page, "action", "action:print-crew", 250)
+    cs_field = page.evaluate("""(() => { const b = document.getElementById('crewPrintMap');
+      return { view: LRFApp.state.view, visible: !!b && !b.hidden, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
+    find(page, "crew sheet")
+    cs_nursery_go = enter_on(page, "action", "action:print-week-list", 300)
+    cs_nursery = page.evaluate("""(() => { const b = document.querySelector('[data-hook="crew-print-bench"]');
+      return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
+    check("crew sheet lists field and nursery print choices and focuses each print button without starting a print job (#756)",
+          bool(cs_rows) and cs_rows[0]["id"] == "action:print-crew" and "action:print-week-list" in cs_ids
+          and cs_field_go and cs_field == {"view": "map", "visible": True, "focus": True, "prints": 0}
+          and cs_nursery_go and cs_nursery == {"view": "trays", "tab": "week", "visible": True, "focus": True, "prints": 0},
+          {"cs_ids": cs_ids, "cs_field": cs_field, "cs_nursery": cs_nursery})
+
+    # Print -> available print choices (Map, Nursery, Tasks, plus printable preview dialogs), never calls window.print()
+    page.evaluate("LRFApp.setView('map')")
+    pr_rows = find(page, "print")
+    pr_ids = [r["id"] for r in pr_rows if r["kind"] == "action"]
+    pr_week_go = enter_on(page, "action", "action:print-week", 250)
+    pr_week = page.evaluate("""(() => { const b = document.getElementById('wkPrint');
+      return { view: LRFApp.state.view, visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
+    find(page, "print")
+    pr_sow_go = enter_on(page, "action", "action:print-sowing-report", 300)
+    pr_sow = page.evaluate("""(() => { const b = document.querySelector('[data-hook="tray-map-print"]'), any = document.querySelector('#trWrap .nu-print button:not(:disabled)');
+      return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === (b && !b.disabled ? b : any), prints: window.__fdPrintCount }; })()""")
+    find(page, "print")
+    pr_share_go = enter_on(page, "action", "action:list-to-send", 250)
+    pr_share = page.evaluate("""(() => { const d = document.querySelector('#hvShare[open]');
+      return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
+    page.keyboard.press("Escape"); page.wait_for_timeout(150)
+    find(page, "print")
+    pr_order_go = enter_on(page, "action", "action:order-sheet", 250)
+    pr_order = page.evaluate("""(() => { const d = document.querySelector('#orderDlg[open]');
+      return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
+    page.keyboard.press("Escape"); page.wait_for_timeout(150)
+    check("print lists available print choices and opens each destination without calling window.print (#756)",
+          {"action:print-crew", "action:print-week-list", "action:print-sowing-report", "action:print-week", "action:list-to-send", "action:order-sheet"} <= set(pr_ids)
+          and pr_week_go and pr_week == {"view": "sow", "visible": True, "focus": True, "prints": 0}
+          and pr_sow_go and pr_sow == {"view": "trays", "tab": "week", "visible": True, "focus": True, "prints": 0}
+          and pr_share_go and pr_share == {"view": "harvest", "open": True, "focus": True, "prints": 0}
+          and pr_order_go and pr_order == {"view": "seeds", "open": True, "focus": True, "prints": 0},
+          {"pr_ids": pr_ids, "pr_week": pr_week, "pr_sow": pr_sow, "pr_share": pr_share, "pr_order": pr_order})
+
+    # Seed stock -> opens Seed inventory (Seeds List tab) above flower varieties of Stock
+    page.evaluate("LRFApp.setView('seeds')"); page.wait_for_timeout(200)
+    page.click('[data-sd-tab="gallery"]'); page.wait_for_timeout(150)
+    page.fill("#sdSearch", "zzzz"); page.wait_for_timeout(150)
+    page.evaluate("LRFApp.setView('map')")
+    ss_rows = find(page, "Seed stock")
+    ss_first = bool(ss_rows) and ss_rows[0]["kind"] == "action" and ss_rows[0]["id"] == "action:seed-stock"
+    ss_go = enter_on(page, "action", "action:seed-stock", 300)
+    ss_there = page.evaluate("""(() => { const tab = document.querySelector('[data-sd-tab="list"]'), tbl = document.querySelector('[data-hook="seeds-table"]'), box = document.getElementById('sdSearch');
+      return { view: LRFApp.state.view, listPressed: tab && tab.getAttribute('aria-pressed'), tableShown: !!tbl && !tbl.hidden, query: box && box.value, focus: document.activeElement === box, prints: window.__fdPrintCount }; })()""")
+    check("Seed stock ranks above Stock flower varieties and opens Seed inventory (Seeds List) with search cleared (#756)",
+          ss_first and ss_go and ss_there == {"view": "seeds", "listPressed": "true", "tableShown": True, "query": "", "focus": True, "prints": 0},
+          {"ss_rows": [(r["kind"], r["id"], r["name"]) for r in ss_rows[:4]], "ss_there": ss_there})
+
+    # Active buyer name (Corner Bistro) -> opens existing Weekly buyer demand view while Accounts (#713) is unavailable
+    buyer = page.evaluate("""(() => { const cs = (LRFApp.state.plan.customers || []).filter(c => c && c.active !== false && !c.deleted && c.name);
+      const cb = cs.find(c => /corner bistro/i.test(c.name)) || cs[0]; return cb ? { id: cb.id, name: cb.name } : null; })()""")
+    page.evaluate("LRFApp.setView('map')")
+    cb_rows = find(page, buyer["name"]) if buyer else []
+    cb_first = bool(buyer) and bool(cb_rows) and cb_rows[0]["kind"] == "buyer" and cb_rows[0]["name"] == buyer["name"]
+    cb_go = enter_on(page, "buyer", cb_rows[0]["id"], 250) if cb_first else False
+    cb_open = page.evaluate("""(() => { const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+      return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    check("an active buyer name (Corner Bistro) ranks first and opens Weekly buyer demand without a dead link (#756)",
+          bool(buyer) and cb_first and cb_go and cb_open == {"view": "harvest", "open": True, "focus": True, "prints": 0},
+          {"buyer": buyer, "cb_rows": cb_rows[:3], "cb_open": cb_open})
+
+    # Accessibility: inaccessible destinations hidden when their view tab is hidden
+    page.evaluate("document.querySelector('[data-view-btn=\"sow\"]').hidden = true")
+    hid_rows = find(page, "Record harvest")
+    page.keyboard.press("Escape")
+    page.evaluate("document.querySelector('[data-view-btn=\"sow\"]').hidden = false")
+    check("actions whose view is inaccessible are not listed in Find (#756)",
+          not any(r["id"] == "action:record-harvest" for r in hid_rows), hid_rows[:3])
+
+    # Every action and buyer jump left plan, undo, and print count untouched
+    check("opening every grower action and buyer result leaves plan data, Undo, and print state unchanged (#756)",
+          page.evaluate("__fd.plan()") == plan0 and page.evaluate("__fd.undo()") == undo0 and page.evaluate("window.__fdPrintCount") == 0,
+          {"undo_diff": page.evaluate("__fd.undo()") - undo0, "prints": page.evaluate("window.__fdPrintCount")})
+
+    # Farm isolation: switching plans never exposes the previous farm's buyers (including in Recent) or inactive accounts,
+    # and a buyer with saved demand opens Weekly buyer demand on that product and week
+    saved_slot = page.evaluate("""(() => {
+      const next = JSON.parse(JSON.stringify(LRFApp.state.plan));
+      next.customers = [
+        { id: 'c-harbor', name: 'Harbor Cafe', kind: 'wholesale', share: 50, prices: {} },
+        { id: 'c-retired', name: 'Retired Bistro', kind: 'wholesale', share: 0, active: false, prices: {} },
+      ];
+      const eng = LRFEngine.create(next, LRFLibrary);
+      const m = LRFForecast.kept(eng, { year: LRFApp.planYear(), use: 'commercial' });
+      const row = m.rows.find(r => r.total > 0);
+      const wk = LRFForecast.periods(m, 'week')[20] || LRFForecast.periods(m, 'week')[0];
+      next.lrfNext = next.lrfNext || {};
+      if (row && wk) {
+        next.lrfNext.buyerDemand = [{ id: JSON.stringify([wk.key, row.key, 'c-harbor']), buyerId: 'c-harbor', buyer: 'Harbor Cafe', week: wk.key, product: row.key, cropId: row.cropId, name: row.name, unit: row.unit, amount: 12 }];
+      } else delete next.lrfNext.buyerDemand;
+      LRFApp.state.plan = next;
+      LRFApp.state.engine = eng;
+      LRFApp.emit('plan');
+      return row && wk ? { product: row.key, week: wk.key } : null;
+    })()""")
+    page.wait_for_timeout(150)
+    rec_after = find(page, "")
+    old_buyer = find(page, buyer["name"]) if buyer else []
+    inactive_buyer = find(page, "Retired Bistro")
+    new_buyer = find(page, "Harbor Cafe")
+    hb_go = enter_on(page, "buyer", "buyer:c-harbor", 250)
+    hb_open = page.evaluate("""(() => { const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+      if (!d) return null;
+      const p = d.querySelector('select[aria-label="Demand product"]'), w = d.querySelector('select[aria-label="Demand week"]');
+      const b = d.querySelector('input[aria-label="Buyer"]');
+      return { product: p && p.value, week: w && w.value, buyer: b && b.value }; })()""")
+    page.keyboard.press("Escape")
+    check("switching farms drops the previous farm's buyers from search and Recent, hides inactive accounts, and opens saved buyer demand on its week (#756)",
+          bool(buyer) and not any(r["kind"] == "buyer" and r["name"] == buyer["name"] for r in rec_after)
+          and not old_buyer and not inactive_buyer
+          and bool(new_buyer) and new_buyer[0]["kind"] == "buyer" and new_buyer[0]["name"] == "Harbor Cafe"
+          and hb_go and bool(saved_slot) and hb_open == {"product": saved_slot["product"], "week": saved_slot["week"], "buyer": "Harbor Cafe"},
+          {"rec_buyers": [r["name"] for r in rec_after if r["kind"] == "buyer"], "old": old_buyer[:2], "inactive": inactive_buyer[:2], "new": new_buyer[:2], "saved_slot": saved_slot, "hb_open": hb_open})
+
+
+def run_touch_actions(context):
+    """Touch selection where Find is available (tablet/desktop width with touch enabled, #756)."""
+    page = context.new_page()
+    load(page)
+    page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
+    page.evaluate("__fd.tab('timeline').focus()")
+    page.locator(hook("find-open")).tap()
+    page.wait_for_timeout(150)
+    opened = page.evaluate("__fd.open()")
+    page.fill(hook("find-box"), "Record harvest")
+    page.wait_for_timeout(100)
+    row = page.locator(f'{hook("find-row")}[data-kind="action"][data-id="action:record-harvest"]')
+    tapped = row.count() > 0
+    if tapped:
+        row.tap()
+        page.wait_for_timeout(250)
+    state = page.evaluate("""(() => { const d = document.querySelector('dialog[open][aria-label="Record a harvest"]');
+      return { findOpen: __fd.open(), view: LRFApp.state.view, dlgOpen: !!d, prints: window.__fdPrintCount }; })()""")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    check("touch opens Find and selects an action row cleanly where Find is available (#756)",
+          opened and tapped and state == {"findOpen": False, "view": "sow", "dlgOpen": True, "prints": 0},
+          {"opened": opened, "tapped": tapped, "state": state})
+    page.close()
+
+
 def run():
     chrome = os.environ.get("CHROME", "/usr/bin/google-chrome")
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
         with browser.new_context(viewport={"width": int(os.environ.get("WIDTH", "1707")), "height": 960}) as context:
             run_page(context.new_page())
+        with browser.new_context(viewport={"width": int(os.environ.get("WIDTH", "1707")), "height": 960}) as context:
+            run_actions(context.new_page())
+        with browser.new_context(viewport={"width": 1024, "height": 768}, has_touch=True) as context:
+            run_touch_actions(context)
         with browser.new_context(viewport={"width": 1281, "height": 840}) as context:
             run_header(context)
         browser.close()
