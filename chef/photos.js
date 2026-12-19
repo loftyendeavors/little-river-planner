@@ -6,6 +6,13 @@
 // checked to be at least as wide as its size, stored, and served from the bucket from then on. Only ids listed in fixture/photos.txt
 // are fetched; a photo that comes back narrower than its size is refused and never stored, so nothing pixelated is served.
 import LIST from './fixture/photos.txt';
+import originals from './src/originals.json';
+
+// Both sources belong to one approved directory. No supplier URLs,
+// restaurant data or farm uploads are returned in the directory.
+const bundled = originals.map(({ id, crop, variety, file, width, height, sha256 }) =>
+  ({ id, crop, variety, file, width, height, revision: sha256 }));
+const approved = new Set(bundled.map(p => p.id));
 
 const SOURCE = 'https://www.johnnyseeds.com/dw/image/v2/BJGJ_PRD/on/demandware.static/-/Sites-jss-master/default/';
 const SIZES = [1280, 640];
@@ -63,15 +70,21 @@ export async function photo(env, id, size) {
 /** What the bucket holds, and what on the list it does not hold yet. */
 export async function index(env) {
   const held = {};
+  const versions = {};
   let cursor;
   do {
     const page = await env.PHOTOS.list({ cursor, include: ['customMetadata'], limit: 1000 });
     for (const o of page.objects) {
       const m = o.key.match(/^([a-z0-9_]+)-(\d+)\.jpg$/);
-      if (m) (held[m[1]] ||= {})[m[2]] = [Number(o.customMetadata?.width), Number(o.customMetadata?.height)];
+      if (!m || (!MANIFEST.has(m[1]) && !approved.has(m[1])) || !SIZES.includes(Number(m[2]))) continue;
+      const [, id, size] = m;
+      (held[id] ||= {})[size] = [Number(o.customMetadata?.width), Number(o.customMetadata?.height)];
+      // A replaced image can have the same dimensions. Version both URLs
+      // so the browser can keep using immutable caching for unchanged files.
+      if (o.etag) (versions[id] ||= {})[size] = o.etag;
     }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   const missing = [...MANIFEST.keys()].flatMap(id => SIZES.filter(s => !held[id]?.[s]).map(s => id + '-' + s));
-  return Response.json({ photos: held, missing }, { headers: { 'Cache-Control': 'no-cache' } });
+  return Response.json({ photos: held, versions, bundled, missing }, { headers: { 'Cache-Control': 'no-cache' } });
 }
