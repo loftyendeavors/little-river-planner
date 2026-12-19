@@ -1175,6 +1175,48 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const s = file(FARM, []), r = M.merge(s, file(FARM, [pick('here-1')]), file(FARM, [pick('there-1')]));
     return [ok(r) && got(r).length === 1 && got(r)[0].id === 'there-1' && twice(r).length === 1 && twice(r)[0].path[0] === 'lrfNextKeep' && twice(r)[0].path[2] === 'harvestEntries', [r.why, got(r), r.report]];
   });
+  // #739: taking back the last row takes the key out of the plan (js/app.js, an 'own' op whose after is null)
+  tryCase('a harvest or buyer demand added offline is kept alone when the other device takes back the last row, in both join orders, in a plan and in a file', () => {
+    const order = (id, week, amount) => ({ id, buyerId: 'name/harbor market', buyer: 'Harbor Market', week, product: 'lettuce_head|head', cropId: 'lettuce_head', name: 'Head lettuce', unit: 'head', amount });
+    const lists = { harvestEntries: [pick('X', { marketable: 5 }), pick('Y', { date: '2027-07-07', marketable: 8 })], buyerDemand: [order('X', '2027-05-31', 5), order('Y', '2027-06-07', 8)] };
+    const own = (key, rows) => (rows === undefined ? {} : { [key]: rows });
+    const asPlan = (key, rows) => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), ...own(key, rows) } });
+    const asFile = (key, rows) => JSON.stringify({ ...FARM, lrfNextKeep: { v: 1, savedAt: '2027-06-08T08:00:00.000Z', device: 'd', keep: own(key, rows) } });
+    const rowsOf = (key, plan) => (((plan.lrfNextKeep && plan.lrfNextKeep.keep) || plan.lrfNext || {})[key] || []).map(x => x.id + ':' + (x.marketable === undefined ? x.amount : x.marketable));
+    const bad = [];
+    for (const key of Object.keys(lists)) {
+      const [x, y] = lists[key];
+      const changedX = { ...x, ...(key === 'harvestEntries' ? { marketable: 6 } : { amount: 6 }) };
+      for (const cleared of [undefined, []]) {
+        for (const whoCleared of ['mine', 'theirs']) {
+          const pair = (base, added, gone) => (whoCleared === 'mine' ? [base, gone, added] : [base, added, gone]);
+          // a plan as the page holds it
+          const [ps, pm, pt] = pair(asPlan(key, [x]), asPlan(key, [x, y]), asPlan(key, cleared));
+          const r = M.merge(ps, pm, pt);
+          const took = r.ok ? M.merge(whoCleared === 'mine' ? pm : pt, whoCleared === 'mine' ? pm : pt, r.plan) : r;
+          if (!ok(r) || !same(rowsOf(key, r.plan), ['Y:8']) || r.report.items.length || !ok(took) || !same(rowsOf(key, took.plan), ['Y:8'])) bad.push({ key, cleared, whoCleared, as: 'plan', why: r.why, got: r.ok && rowsOf(key, r.plan), report: r.report.items });
+          // a file as the cloud, a snapshot or a backup holds it; the joined text read back is the same rows
+          const [fs, fm, ft] = pair(asFile(key, [x]), asFile(key, [x, y]), asFile(key, cleared));
+          const f = M.joinTexts(fs, fm, ft, { order: SL.DONE_ORDER });
+          if (!ok(f) || !same(rowsOf(key, JSON.parse(f.text)), ['Y:8']) || f.report.items.length) bad.push({ key, cleared, whoCleared, as: 'file', why: f.why, got: f.ok && rowsOf(key, JSON.parse(f.text)), report: f.report.items });
+          // the row taken back on one device and changed on the other stays, as changed, and the report says so
+          const [cs, cm, ct] = pair(asFile(key, [x]), asFile(key, [changedX]), asFile(key, cleared));
+          const c = M.joinTexts(cs, cm, ct, { order: SL.DONE_ORDER });
+          const kept = c.ok ? items(c, 'kept') : [];
+          if (!ok(c) || !same(rowsOf(key, JSON.parse(c.text)), ['X:6']) || kept.length !== 1 || kept[0].id !== 'X' || kept[0].removedBy !== whoCleared) bad.push({ key, cleared, whoCleared, as: 'changed', why: c.why, got: c.ok && rowsOf(key, JSON.parse(c.text)), report: c.report.items });
+        }
+      }
+      // a side whose record of its own is missing, or whose key holds null, is not read as every row taken back: said, as before
+      const noKeep = JSON.stringify({ ...FARM, lrfNextKeep: { v: 1, savedAt: '2027-06-08T08:00:00.000Z', device: 'd' } });
+      const nulled = JSON.stringify({ ...FARM, lrfNextKeep: { v: 1, savedAt: '2027-06-08T08:00:00.000Z', device: 'd', keep: { [key]: null } } });
+      for (const odd of [noKeep, nulled]) {
+        for (const r of [M.joinTexts(asFile(key, [x]), asFile(key, [x, y]), odd), M.joinTexts(asFile(key, [x]), odd, asFile(key, [x, y]))]) {
+          if (r.ok && !items(r, 'same-box').length) bad.push({ key, as: 'odd', got: rowsOf(key, JSON.parse(r.text)), report: r.report.items });
+        }
+      }
+    }
+    return [bad.length === 0, bad];
+  });
   tryCase('the five tests hold the rule: a picking of this device\'s that is gone is excused only while the cloud\'s record of it is in the joined plan, alike', () => {
     const m = with_(S0, [pick('here-1')]), t = with_(S0, [pick('there-1')]), r = M.merge(S0, m, t);
     const none = with_(r.plan, []), other = with_(r.plan, [pick('there-1', { marketable: 3 })]), unsaid = M.verify(S0, m, t, r.plan, { items: [] });

@@ -197,6 +197,17 @@
     }
     return null;
   }
+  /**
+   * #739: taking back the last harvest record, or the last buyer demand, takes its key out of the plan with it (js/app.js). Where the
+   * start held a list of records and a side leaves the key out, that side took back every row: it holds an empty list. Only these two
+   * lists, and only a key left out. The key is reached only where both sides' record of their own is an object (joinObject), so a
+   * side whose record is missing or unreadable, or a key that holds null, is said as a box changed on both sides, as before.
+   */
+  const EMPTIED = new Set(['lrfNext.harvestEntries', 'lrfNext.buyerDemand']);
+  function emptied(pat, s, v) {
+    if (v !== undefined || !idsOf(s)) return v;
+    return alike(pat).some(p => EMPTIED.has(p)) ? [] : v;
+  }
   function join(ctx, pat, path, s, m, t) {
     if (same(m, t) || same(s, m)) return t;
     if (same(s, t)) return m;
@@ -215,7 +226,9 @@
     if (alike(pat).some(p => QUIET.has(p))) return t;
     if (!wholeAt(pat)) {
       if (isObj(m) && isObj(t) && (s === undefined || s === null || isObj(s))) return joinObject(ctx, pat, path, s || {}, m, t, groupsOf(pat) ? together(ctx, pat, path, s || {}, m, t, {}) : undefined);
-      if (recordLists(s, m, t) && Array.isArray(m) && Array.isArray(t)) return joinRecords(ctx, pat, path, s || [], m, t);
+      const mList = emptied(pat, s, m);
+      const tList = emptied(pat, s, t);
+      if (recordLists(s, mList, tList) && Array.isArray(mList) && Array.isArray(tList)) return joinRecords(ctx, pat, path, s || [], mList, tList);
     }
     // a thing taken whole that the two sides changed to the same thing, each stamping it at its own moment: the later, and nothing is said
     if (isObj(m) && isObj(t)) {
