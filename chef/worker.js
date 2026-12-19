@@ -14,8 +14,7 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
-const TOKEN = /^\/(?:r|api\/s)\/([A-Za-z0-9_-]{16,64})\/?$/;
-
+const TOKEN = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/(r|api\/s)\/([A-Za-z0-9_-]{43})\/?$/;
 function withHeaders(res, extra = {}) {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries({ ...HEADERS, ...extra })) out.headers.set(k, v);
@@ -30,16 +29,22 @@ export default {
     const pic = path.match(PHOTO);
     if (pic) return withHeaders(await photo(env, pic[1], Number(pic[2])));
     if (path === '/photos/index.json') return withHeaders(await index(env));
-    if (path.startsWith('/api/s/')) {
-      const token = path.match(TOKEN)?.[1];
-      if (!token) return withHeaders(Response.json({ error: 'not found' }, { status: 404 }));
-      if (!env.SYNC) return withHeaders(Response.json({ error: 'not connected yet' }, { status: 503 }), { 'Cache-Control': 'no-store' });
-      const upstream = await env.SYNC.fetch(new Request('https://sync/chef/s/' + token + url.search, request));
-      return withHeaders(upstream, { 'Cache-Control': 'no-store' });
+    const match = path.match(TOKEN);
+    if (match?.[2] === 'api/s') {
+      const noStore = { 'Cache-Control': 'no-store' };
+      if (request.method !== 'GET') return withHeaders(new Response(null, { status: 405 }), noStore);
+      if (!env.SYNC) return withHeaders(new Response(null, { status: 503 }), noStore);
+      try {
+        // Never forward a browser's cookies, query string, referrer or authentication.
+        const upstream = await env.SYNC.fetch(new Request('https://sync' + (match[1] || '') + '/chef/s/' + match[3]));
+        return withHeaders(upstream, noStore);
+      } catch (_) {
+        return withHeaders(new Response(null, { status: 503 }), noStore);
+      }
     }
-    if (path === '/' || path === '/sample' || path === '/sample/' || TOKEN.test(path)) {
+    if (path === '/' || path === '/sample' || path === '/sample/' || match?.[2] === 'r') {
       const page = await env.ASSETS.fetch(new Request(new URL('/', url), request));
-      return withHeaders(page, { 'Cache-Control': 'no-cache' });
+      return withHeaders(page, { 'Cache-Control': 'no-store' });
     }
     return withHeaders(await env.ASSETS.fetch(request));
   },
