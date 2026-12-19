@@ -1,7 +1,7 @@
 // Orders live beside the chef's calendar. No access to interview answers,
 // planning drafts, credentials or another restaurant's offer.
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c => '&#'+c.charCodeAt(0)+';')
-const sum = items => items.reduce((n,l) => n+Math.floor(((l.final ?? l.amount ?? l.requested)*l.cents+500)/1000),0)
+const sum = items => items.reduce((n,l) => n+Math.floor(((l.final ?? l.approved ?? l.amount ?? l.requested)*l.cents+500)/1000),0)
 const cash = n => '$'+(n/100).toFixed(2)
 const dateLabel = day => new Date(day+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})
 const mon = day => {
@@ -11,13 +11,13 @@ const mon = day => {
 }
 const stateLabel = {pending:'Waiting for the farm',reserved:'Approved · awaiting packing',final:'Final quantities',declined:'Declined by the farm'}
 const detail = lines => lines.map(l => `<div class="co-line"><div><b>${esc(l.name)}</b>
-  <small>${l.variety ? esc(l.variety)+' · ' : ''}${(l.final ?? l.amount ?? l.requested)/1000} ${esc(l.unit)} × ${cash(l.cents)}
-  ${l.final != null && l.final !== l.requested ? ' · asked for '+l.requested/1000 : ''}</small></div><b>${cash(sum([l]))}</b></div>`).join('')
+  <small>${l.variety ? esc(l.variety)+' · ' : ''}${(l.final ?? l.approved ?? l.amount ?? l.requested)/1000} ${esc(l.unit)} × ${cash(l.cents)}
+  ${l.approved!=null && l.approved!==l.requested || l.final!=null && l.final!==l.requested ? ' · requested '+l.requested/1000+' '+esc(l.unit) : ''}</small></div><b>${cash(sum([l]))}</b></div>`).join('')
 
-export function mountOrders(host,api,photo,initialDay) {
+export function mountOrders(host,api,photo,initialDay,preferred) {
   host.classList.add('co')
   let data, day, phase = 'shop', cart = [], note = '', busy = false, error = '', receipt = ''
-  let pending = null
+  let pending = null, focusRow = preferred?.row
   const variant = new Map()
   const rows = () => data?.weeks.find(w => w.week === mon(day))?.items || []
   const remaining = row => row.remaining - cart.filter(x => x.row === row.row).reduce((n,x) => n+x.amount,0)
@@ -81,7 +81,10 @@ export function mountOrders(host,api,photo,initialDay) {
       content = `<div class="co-center"><div class="co-top"><h2>My orders</h2>${button('shop','New order')}</div>
         ${data.orders.length?'':'<p>No order requests yet.</p>'}
         ${data.orders.map(o => `<section class="co-bag"><div class="co-title"><h3>${dateLabel(o.day)}</h3><b>${cash(sum(o.lines))}</b></div>
-        <p class="co-status">${o.id===receipt?'Request received · ':''}${stateLabel[o.state]}</p>${detail(o.lines)}
+        <p class="co-status">${o.id===receipt?'Request received · ':''}${stateLabel[o.state]}</p>
+        ${o.lines.some(l=>(l.final ?? l.approved ?? l.requested)<l.requested)
+          ? '<p class="co-short">Harvest shortfall · '+(o.state==='reserved'?'These amounts are set aside. Your total will update after packing.':'Only the packed amounts are billed.')+'</p>' : ''}
+        ${detail(o.lines)}
         ${o.note ? `<p>${esc(o.note)}</p>`:''}</section>`).join('')}${button('orders','Refresh status')}</div>`
     }
     host.innerHTML = `<div role="status" class="co-error">${esc(error)} ${error?button('reload','Refresh orders'):''}</div>`+content
@@ -123,6 +126,13 @@ export function mountOrders(host,api,photo,initialDay) {
       if (!data.dates.includes(day)) {
         day = data.dates.includes(initialDay) ? initialDay : data.dates.find(d => data.weeks.some(w => w.week===mon(d) && w.items.length)) || data.dates[0]
       }
+      // A calendar tap carries no amount, price or approval. Re-read the fresh menu.
+      if (preferred) {
+        const match = firstDelivery(data,preferred.week,preferred.row)
+        if (match && match.offer.unit===preferred.unit) day = match.day
+        else { focusRow = null; error = 'This week’s offer changed. Check dates and quantities before ordering.' }
+        preferred = null
+      }
       phase = next
       move()
     } catch (e) {
@@ -134,6 +144,16 @@ export function mountOrders(host,api,photo,initialDay) {
       host.inert = false
       host.removeAttribute('aria-busy')
       paint()
+      if (focusRow && data && phase==='shop') {
+        const i = rows().findIndex(l=>l.row===focusRow)
+        const field = $(`[data-i="${i}"] input`)
+        if (field) {
+          field.closest('article').scrollIntoView({block:'center'})
+          field.focus({preventScroll:true})
+          field.select()
+        }
+        focusRow = null
+      }
     }
   }
   host.oninput = e => {
@@ -209,25 +229,34 @@ export function mountOrders(host,api,photo,initialDay) {
   host.innerHTML = '<p role="status">Checking this week’s harvest…</p>'
   return run({action:'menu'},'shop')
 }
-export function openOrders(restaurant) {
+export function firstDelivery(menu,week,row) {
+  const day = menu.dates.find(d=>mon(d)===week)
+  const offer = menu.weeks.find(w=>w.week===week)?.items.find(l=>l.row===row)
+  return day && offer && offer.remaining>=offer.min ? {day,offer} : null
+}
+
+export async function orderMenu(input={action:'menu'}) {
   const match = location.pathname.match(/^\/r\/([A-Za-z0-9_-]{43})\/?$/)
-  if (!match) return
+  if (!match) throw Error('Open the restaurant link.')
+  const r = await fetch('/api/s/'+match[1]+'/orders',{method:'POST',credentials:'omit',redirect:'error',
+    referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({input}),
+    signal:AbortSignal.timeout(20000)})
+  const data = await r.json().catch(()=>null)
+  if (!r.ok || !data?.weeks) {
+    const problem = Error(data?.error || 'Could not confirm. Refresh to check this order.')
+    throw Object.assign(problem,{rejected:[400,409,412,413,429].includes(r.status)})
+  }
+  return data
+}
+
+export function openOrders(restaurant,preferred,onClose) {
+  if (!/^\/r\/[A-Za-z0-9_-]{43}\/?$/.test(location.pathname)) return
   const dialog = document.createElement('dialog')
   dialog.className = 'co-dialog'
   dialog.setAttribute('aria-label',restaurant+' orders')
   dialog.innerHTML = '<form method="dialog"><button class="btn">Back to calendar</button></form><section></section>'
   document.body.append(dialog)
-  dialog.onclose = () => dialog.remove()
+  dialog.onclose = () => { dialog.remove(); onClose?.() }
   dialog.showModal()
-  mountOrders(dialog.querySelector('section'),async input => {
-    const r = await fetch('/api/s/'+match[1]+'/orders',{method:'POST',credentials:'omit',redirect:'error',
-      referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({input}),
-      signal:AbortSignal.timeout(20000)})
-    const data = await r.json().catch(()=>null)
-    if (!r.ok || !data?.weeks) {
-      const problem = Error(data?.error || 'Could not confirm. Refresh to check this order.')
-      throw Object.assign(problem,{rejected:[400,409,412,413,429].includes(r.status)})
-    }
-    return data
-  },id => id==='v_nabai'?'/nabai.jpg':id?'/photos/'+encodeURIComponent(id)+'-640.jpg':'')
+  mountOrders(dialog.querySelector('section'),orderMenu,id => id==='v_nabai'?'/nabai.jpg':id?'/photos/'+encodeURIComponent(id)+'-640.jpg':'',undefined,preferred)
 }

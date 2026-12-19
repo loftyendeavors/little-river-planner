@@ -2488,7 +2488,12 @@ html{scroll-padding-top:125px}
   .calendarBar .retakeInterview svg{display:none}
 }
 /* This sheet has no shared controls or mutable state with the seasonal calendar. */
-.freshOrders{margin:12px 0}
+.deliveryControls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.deliveryControls small{width:100%;font-size:13px}
+.deliveryControls .btn{min-height:44px;font-size:13px}
+.deliveryControls [aria-pressed=true],.dateCell.liveSlot,.dateCell.liveSlot .dayName,.dateCell.liveSlot .amountOpen,.dateCell.liveSlot .amountOpen small{background:#195839;color:white}
+.dateCell.liveSlot{cursor:pointer;padding:0;border-radius:0}
+.dateCell.liveSlot strong{font-size:13px;flex:1;min-height:44px;display:grid;place-items:center;border-top:1px solid #ffffff40}
 .co-dialog{width:min(1160px,100%);max-width:100%;max-height:96dvh;padding:24px;border:0;border-radius:20px;background:#eff1ee;color:#13241c;overscroll-behavior:contain}
 .co-dialog::backdrop{background:rgb(19 36 28/.48)}
 .co{--co-rule:0 0 0 1px rgb(19 36 28/.07),0 4px 12px -8px rgb(19 36 28/.17);font:400 15px/1.4 "Instrument Sans",system-ui,sans-serif;color:#13241c;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -2564,3 +2569,12 @@ html{scroll-padding-top:125px}
  .co .co-link{padding:4px}
 }
 @media(max-width:360px){.co-card{grid-template-columns:26% minmax(0,1fr)}.co-step input{width:44px}.co-step label{font-size:13px}}
+
+.co-short{padding:12px;border-radius:12px;background:#f8eee8;color:#813b23;font-size:14px}
+.co .co-status{font-weight:600}
+@media(max-width:600px){
+  .deliveryControls .btn{flex:1;padding:8px;font-size:13px}
+  .co .co-bag input,.co .co-card input,.co textarea,.co select{font-size:16px}
+  .co .co-step button{min-height:44px;min-width:44px}
+  .co .co-line small{line-height:1.45}
+}

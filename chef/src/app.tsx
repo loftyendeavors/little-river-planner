@@ -1,4 +1,4 @@
-import { openOrders } from './ordering'
+import { firstDelivery, openOrders, orderMenu } from './ordering'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -820,8 +820,20 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
   return {cell,detail}
 }
 
+// A grower plan and a delivery request stay independent. The kitchen must explicitly
+// open order weeks. No draft amount is copied from a planning cell.
+const DeliveryContext=React.createContext<any>(null)
 function WeekBand({r,v,tools}: {r:Row,v?:Variety,tools:FillTools}){
-  const fields=tools.month.weeks.map(i=>weekField(r,v,i,tools,!v))
+  const delivery=React.useContext(DeliveryContext)
+  const fields=tools.month.weeks.map(i=>{
+    const week=SNAP.mondays[i]
+    const match=!v&&delivery&&firstDelivery(delivery.menu,week,r.id)
+    if(!match||match.offer.unit!==r.unit)return weekField(r,v,i,tools,!v)
+    return {detail:null,cell:<button key={i} className="dateCell liveSlot" aria-label={'Order '+r.name+' for the week of '+md(i)}
+      onClick={()=>delivery.open({row:r.id,week,unit:r.unit})}>
+      <span className="dayName">{md(i)}</span><span className="amountOpen"><Amount r={r} n={match.offer.remaining/1000}/></span>
+      <strong>Order</strong></button>}
+  })
   const name=v?.name||foodName(r)
   return <div className={'dateBand'+(r.unit==='lb'?' weightBand':'')} role="group" aria-label={name+' by date'}>
     <div className="dateTrack">{fields.map(w=>w.cell)}</div>
@@ -1509,6 +1521,17 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
   const [focus,setFocus]=useState(data.calendar?.focus??-1)
   const [extra,setExtra]=useState<{r:Row,initial?:More}|null>(null)
   const [monthAway,setMonthAway]=useState(false)
+  const [menu,setMenu]=useState<any>(null)
+  const [checking,setChecking]=useState(false)
+  const [menuError,setMenuError]=useState('')
+  const loadOffers=async()=>{
+    if(checking)return
+    setChecking(true);setMenuError('');setMenu(null)
+    try{setMenu(await orderMenu())}
+    catch{setMenuError('Ordering unavailable. Your seasonal plan is still here.')}
+    finally{setChecking(false)}
+  }
+  const open=(preferred?:{row:string,week:string,unit:string})=>openOrders(SNAP.restaurant.name,preferred,menu?loadOffers:undefined)
   const [sheet,setSheet]=useState<''|'review'|'suggest'|'choices'|'find'|'more'>('')
   const [suggestion,prefill]=useState('')
   const [jump,pointAt]=useState<{spot:string,i?:number}|null>(null)
@@ -1642,10 +1665,14 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       </span>
     </header>
     <Notice durable={durable}/>
-    {!SNAP.sample && !location.pathname.startsWith('/f/') &&
-      <button className="btn freshOrders" onClick={() => openOrders(SNAP.restaurant.name)}>
-        <ShoppingBasket size={17}/>Order for delivery
-      </button>}
+    {!SNAP.sample && !SNAP.planning && /^\/r\/[A-Za-z0-9_-]{43}\/?$/.test(location.pathname) &&
+      <div className="deliveryControls">
+        <button className="btn" onClick={()=>open()}><ShoppingBasket size={17}/>Order for delivery</button>
+        {mode==='Month'&&<button className="btn" disabled={checking} aria-pressed={!!menu}
+          onClick={()=>menu?setMenu(null):loadOffers()}>{checking?'Checking…':menu?'Back to planning':'Show order weeks'}</button>}
+        {mode==='Month'&&menu&&<small>Dark green opens an order. Other dates are for planning.</small>}
+        {menuError&&<small role="status">{menuError}</small>}
+      </div>}
     {!!data.changes?.length&&<button className="changedAlert" onClick={()=>changeSheet('review')}>Harvest changed · Review {data.changes.length} {data.changes.length===1?'date':'dates'}<ChevronRight size={16}/></button>}
     <div className="calendarBar">
       <h1>{season?'Season guide':MONTH[month.m]+' '+month.y}{season&&<small> {year}</small>}</h1>
@@ -1674,8 +1701,8 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
         rows={rows.filter(r=>selectedFor(r,data,scope))}/>:
         !rows.length?<p className="emptyList">{hiddenCount?'You passed on these crops.':peakOnly?'No peak harvests this month.':'No harvests in this month.'}</p>:
         peakOnly?<PeakGallery {...{month,rows,locate,data,monthAway,showMonths}}/>:
-        <MonthGrid key={kind+'-'+mi} {...{commit,apply,report,jump,rows,month,data,heart,peakOnly}} review={()=>changeSheet('review')}
-          want={(r:Row,initial?:More)=>{setExtra({r,initial});changeSheet('more')}}/>}
+        <DeliveryContext.Provider value={menu?{menu,open}:null}><MonthGrid key={kind+'-'+mi} {...{commit,apply,report,jump,rows,month,data,heart,peakOnly}} review={()=>changeSheet('review')}
+          want={(r:Row,initial?:More)=>{setExtra({r,initial});changeSheet('more')}}/></DeliveryContext.Provider>}
       {hiddenCount>0&&<button className="quiet passed" onClick={()=>setShowPassed(!showPassed)}>{showPassed?'Hide passed items':'Show '+hiddenCount+(hiddenCount===1?' item':' items')+' you passed on'}</button>}
     </div>
     {sheet==='more'&&extra&&<WantMore {...extra} {...{month,close,apply}} requests={data.requests}/>}

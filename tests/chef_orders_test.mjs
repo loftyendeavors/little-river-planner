@@ -41,3 +41,18 @@ test('the chef relay accepts same-origin JSON posts only for order submission',a
   assert.equal((await go('/orders',{headers:{...headers,'content-length':'80000'}})).status,413);
   assert.equal(sent.length,0);
 });
+
+test('the calendar opens the first current delivery date with a remaining share',async()=>{
+  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
+  const {firstDelivery} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const offer={row:'leaf',min:1000,remaining:1000};
+  const menu={weeks:[{week:'2027-08-09',items:[offer]}],dates:['2027-08-12','2027-08-13']};
+  assert.deepEqual(firstDelivery(menu,'2027-08-09','leaf'),{day:'2027-08-12',offer});
+  assert.equal(firstDelivery(menu,'2027-08-16','leaf'),null);
+  assert.equal(firstDelivery(menu,'2027-08-09','other'),null);
+  offer.remaining=500;
+  assert.equal(firstDelivery(menu,'2027-08-09','leaf'),null);
+  offer.remaining=1000;
+  menu.dates=['2027-08-16'];
+  assert.equal(firstDelivery(menu,'2027-08-09','leaf'),null);
+});
