@@ -1,4 +1,5 @@
-import { refreshSheet, followSheet } from './harvest'
+import { followSheet, readPublished } from './harvest'
+import { load, save } from './store'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, SlidersHorizontal, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Pencil, X } from 'lucide-react'
@@ -1174,7 +1175,7 @@ function Finder({month,go,close,suggest}:any){
           {(!k||here!==hits[k-1].here)&&<h3>{here?MONTH[month.m]+' harvest':'Other months'}</h3>}
           <button className="findMatch" onClick={()=>go(hit)}>
             <span className="thumb"><Pic id={v?.photo||r.photo}/></span>
-            <span><b>{v?v.name+' · '+r.name:foodName(r)}</b><small>{priceOf(r)} · {weeksText(dates)}</small></span>
+            <span><b>{v?.id===MIX?v.name:v?v.name+' · '+r.name:foodName(r)}</b><small>{priceOf(r)} · {weeksText(dates)}</small></span>
             <ChevronRight size={18}/>
           </button>
         </React.Fragment>
@@ -1380,17 +1381,10 @@ function App({ first, durable }: { first: Saved, durable: boolean }) {
     const step=firstUnanswered(first)
     return {...first,step,status:'picking'}
   })
-  const [,refresh]=useState(0)
-  useEffect(()=>shelf.linked?undefined:followSheet(()=>!shelf.monthEditing&&!shelf.cal?.sheet&&!shelf.cal?.sel,raw=>{
-    const next=refreshSheet(SNAP,raw,shelf.data.requests)
-    if(!next)return
-    init(next)
-    refresh(version=>version+1)
-  }),[])
   const [view, setView] = useState<'interview' | 'calendar'>(shelf.view || (first.status === 'done' ? 'calendar' : 'interview'))
   const set = (f: (d: Saved) => Saved) => setData(d => f(d))
   React.useLayoutEffect(() => { shelf.data = data; shelf.view=view; if(view==='interview'&&shelf.cal) {shelf.cal.sel=null;shelf.cal.sheet=''}; pulse() }, [data,view])
-  useEffect(() => { scrollTo(0, 0) }, [view])
+  useEffect(() => { scrollTo(0, shelf.resumeY||0); shelf.resumeY=0 }, [view])
   const redo = () => { setData(d => ({ ...d, step: Math.max(0,firstUnanswered(d)), status: 'picking' })); setView('interview') }
   if(!cards.length)return <div className="plain"><Brand/><p>There are no harvests scheduled yet. This page updates automatically.</p><ChangedHarvest data={data} set={set}/></div>
   if (view === 'interview') return <Interview data={data} set={set} done={() => setView('calendar')}/>
@@ -1408,12 +1402,12 @@ export function mount(raw,ids) {
  return App
 }
 
-import { load, save } from './store'
-import { readPublished } from './harvest'
-
-const shelf:any={linked:true}
+const shelf:any={}
+let pulse=()=>{}
 const shot=(id:string,w:number)=>'/photos/'+id+'-'+w+'.jpg'
 const nativePhoto:Record<string,[number,number]>={}
+export { mixFor, rowById, planFor, fits, readPublished, followSheet }
+function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')
 statusLine.setAttribute('role','status')
@@ -1426,7 +1420,7 @@ let release=0
 let closed=false
 let durable=true
 let stop=()=>{}
-function pulse(){
+pulse=()=>{
   if(!closed&&shelf.data&&localKey&&durable&&!save(localKey,SNAP,shelf.data)){
     durable=false
     statusLine.hidden=false
@@ -1438,6 +1432,7 @@ function display(raw:any){
   const hash=JSON.stringify(raw)
   if(hash===currentHash)return
   const prev=shelf.data
+  shelf.resumeY=prev&&shelf.view==='calendar'?window.scrollY:0
   const previousRow=prev&&cardsOf()[prev.step]?.key
   const ids=Object.keys(nativePhoto)
   const prepared={...raw,crops:raw.crops.map((c:any)=>{
@@ -1503,3 +1498,5 @@ async function boot(){
   },endpoint,state)
 }
 boot().catch(()=>root.render(<Plain text="The calendar could not load. Reopen your link to try again."/>))
+}
+if(typeof document!=='undefined')runPage()
