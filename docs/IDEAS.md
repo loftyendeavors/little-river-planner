@@ -16,6 +16,7 @@ Any agent or the owner may add a row. Keep each row to one line of notes; an ide
 | Irrigation tracking with Hydrawise | Water | Parked | Nov 2026 | Water applied as inches per week, seasonal adjustment; drip tape type and number of lines entered by the grower. |
 | Fertility per week and per season | Feed | Parked | Nov 2026 | Dosatron injection tied to applied water, in lbs/acre equivalents. |
 | In-ground moisture sensor logging | Water | Parked | Nov 2026 | Long-term goal. |
+| Soil temperature sets first planting dates | Planning | Idea | Dec 2026 | Owner's word, Dec 19: soil temperature is a very important indicator, and the Ecowitt WH52s read it. Each crop gets a minimum soil temperature to sow or set out; the earliest field date becomes the later of the frost rule and the date a garden's soil holds that minimum at planting depth for several mornings. Before the season, from past seasons' readings (regional figures the first year); in season, from the meter live, as a To do ("Front Field: soil 50 °F for five mornings, peas and beets can go in"). Needs a WH52 in each field garden (all 12 owned go to House A). Brief: `claude/soil-temperature-planting-dates-2026-12-19.md` in the project. |
 
 ## Ruled out
 
