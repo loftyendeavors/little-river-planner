@@ -319,7 +319,7 @@ body.armed #map, body.armed #map * { cursor: crosshair; }
 .tool-btn.lens-btn::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); flex: none; }
 .tool-btn.lens-btn[aria-expanded="true"] { border-color: var(--ink); }
 .tool-btn.lens-btn[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(225deg); }
-body[data-layout] #mapLensBtn { display: none; }
+body[data-layout] #mapLensBtn, body:not([data-view="map"]) #mapLensBtn { display: none; }
 /* its menu opens under it, its right edge on the button's */
 .menu-pop.lens-menu { position: fixed; right: auto; width: 300px; z-index: 60; }
 body.phone .menu-pop.lens-menu { right: auto; }
@@ -1654,7 +1654,7 @@ body.print-landscape #printSheet { page: crewland; }
 @media (max-width: 1400px) {
   /* and the map's tools, which gained "?", keep clear of the scale at the map's other corner */
   .map-tools .tool-btn { padding-inline: var(--space-8); }
-  .map-tools .tool-btn.lens-btn { gap: var(--space-4); }   /* Labels ▾ and Whole season ▾ keep their arrows and the tools stay clear of the scale marker (#294) */
+  .map-tools .tool-btn.lens-btn { gap: var(--space-4); }   /* Labels ▾ keeps its arrow and the tools stay clear of the scale marker (#294) */
 }
 
 /* a seed lot in one line, at the top of the seed library */

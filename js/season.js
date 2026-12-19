@@ -66,7 +66,12 @@
     const foot = document.querySelector('footer.season');
     const w = foot ? foot.clientWidth : 0;
     if (!w) return;
-    foot.classList.toggle('stacked', w < 900 && w >= 600);
+    // the track stands beside the date and its buttons only while it keeps a readable width there (the map's "Whole season ▾"
+    // joined them on Dec 19, 2026); else it drops under them, at full width
+    const TRACK_MIN = 360;
+    foot.classList.remove('stacked', 'slim');
+    const beside = w - foot.querySelector('.season-date').scrollWidth - 48;
+    foot.classList.toggle('stacked', w >= 600 && (w < 900 || beside < TRACK_MIN));
     foot.classList.toggle('slim', w < 600);
     // beside the date and its buttons the peak has what room is left: it drops its week, then itself, sooner than be cut off
     const peak = $('seasonPeak');

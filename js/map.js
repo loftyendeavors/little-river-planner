@@ -2234,7 +2234,7 @@
       ['Zoom and pan', 'Wheel · drag · Space and drag · click a garden’s name.'],
       ['Colours', 'Pale: growing · Full: being picked · Hatched: turnover. Click a group in the bar under the map to show only that group.'],
       ['Labels ▾', 'Off, Names, or Names and call-outs. Call-outs naming crop and variety appear once you zoom in to work on a few beds. Kept in this browser.'],
-      ['Whole season ▾', 'Chooses what the map shows: the Whole season (the default), On this date, Projected revenue or In use. Moving the date shows that day. Kept in this browser.'],
+      ['Whole season ▾', 'Chooses what the map shows: the Whole season (the default), On this date, Projected revenue or In use. On the date strip, beside the date. Moving the date shows that day. The map opens on the Whole season.'],
       ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : [])
     ], { id: 'mapHelp', label: 'What can be done on the map', cols: true }));
     // A window that changes size (dragged to the other monitor, made full screen) is fitted again, unless the grower has moved the view since.
