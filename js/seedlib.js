@@ -771,7 +771,10 @@
     }
     const entries = used.map(u => ({ lotId: u.lotId, quantity: u.quantity, unit, date, batchId, source: 'sowing' }));
     if (left > 1e-9) entries.push({ lotId: null, quantity: left, unit, date, batchId, source: 'sowing', untracked: true });
-    const workflow = { ...flow, history: [...history, { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: s.kind, previousActual: null, sowingReview: { v: 1, batchId, unit } }] };
+    const planned = s.kind === 'sow' && s.planned instanceof Date && !Number.isNaN(+s.planned) ? isoOf(s.planned) : null;
+    const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: s.kind, previousActual: null, sowingReview: { v: 1, batchId, unit } };
+    if (planned) entry.planned = planned;
+    const workflow = { ...flow, history: [...history, entry] };
     if (entries.length) workflow.seedUse = [...uses, ...entries];
     return { planting: { ...p, done, workflow }, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, batchId };
   }

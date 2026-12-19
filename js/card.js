@@ -436,7 +436,9 @@
     const figs = failedOn ? `Failed ${day(E.s2d(failedOn))}` : !steps.length ? 'Nothing to record' : next ? `${done ? `${done} of ${steps.length} done · ` : ''}${jobWords(p, r, next)[0]} ${day(next.planned)}` : `All ${num(steps.length)} done`;
     const today = App.today(), lowOf = planned => E.d2s(E.addDays(planned, 1 - root.LRFSeedLib.YEAR_DAYS));
     const line = st => {
-      const w = jobWords(p, r, st), late = st.done ? (st.late > 0 ? `${num(st.late)} d late` : st.late < 0 ? `${num(-st.late)} d early` : '') : '';
+      const w = jobWords(p, r, st);
+      const late = st.done ? (st.lateUncertain ? 'planned day unknown' : st.late > 0 ? `${num(st.late)} d late` : st.late < 0 ? `${num(-st.late)} d early` : '') : '';
+      const lateTitle = st.done && st.lateUncertain ? 'The original planned sowing day was not recorded for this older entry.' : null;
       const pushed = !st.done && st.kind !== 'sow' && st.kind !== 'potup' && (Week.pushed(p, 'sow') || Week.pushed(p, 'harden'));
       const record = ev => pickDay(ev.currentTarget, { title: `${w[1]} on`, sub: App.cropLabel(p), value: today, min: lowOf(st.planned), max: today,
         says: value => workSays(p, [{ id: p.id, kind: st.kind }], value, st.planned),
@@ -449,7 +451,7 @@
       return h('li' + (st.done ? '.done' : st.passed ? '.passed' : ''), { dataset: { hook: 'card-job', job: st.kind, state: st.done ? 'done' : st.passed ? 'passed' : 'open' } },
         h('span', st.done ? w[1] : w[0],
           st.kind === 'sow' && r.sowSet && !st.done ? h('button.btn.quiet.small.sow-own', { type: 'button', dataset: { hook: 'card-own-day' }, title: `You set this day. The plan works out ${day(r.sowDefault)}. Click to use the plan’s day.`, onclick: () => App.planSowings([p.id], null) }, 'your day') : null,
-          late ? h('small.job-late', late) : null,
+          late ? h('small.job-late', lateTitle ? { title: lateTitle } : null, late) : null,
           pushed ? h('small.job-late', { title: 'Its seedlings were sown or hardened off late, so the day moved with them. Change its date to choose another day.' }, `${num(pushed.days)} d later`) : null,
           st.passed ? h('small.job-late', 'no day recorded') : null,
           !st.done && !st.passed && !st.seed ? h('button.btn.small.job-tick', { type: 'button', dataset: { hook: 'card-job-record', job: st.kind }, 'aria-haspopup': 'dialog', onclick: record }, 'Record…') : null,

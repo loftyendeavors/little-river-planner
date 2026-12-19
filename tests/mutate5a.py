@@ -74,6 +74,11 @@ NODE = [
  ("harden-off says pots even before a crop is potted up", "js/week.js", "return !!(pd && pd <= at);", "return true;"),
  ("potting up loses its source trays when harden-off switches to pots", "js/week.js", "if (line.section === 'potup' || m.r.tw || m.r.c.prop !== 'potup') return false;", "if (m.r.tw || m.r.c.prop !== 'potup') return false;"),
  ("plant-out loses pots for a potted-up crop when only harden-off is checked", "js/week.js", "if (line.section === 'potup' || m.r.tw || m.r.c.prop !== 'potup') return false;", "if (line.section !== 'harden' || m.r.tw || m.r.c.prop !== 'potup') return false;"),
+ ("recording a sowing drops its planned baseline (#675)", "js/seedlib.js", "if (planned) entry.planned = planned;", "if (false) entry.planned = planned;"),
+ ("changing nursery days still shifts already-sown plannedSow (#675)", "js/engine.js", "const plannedGh = sowRec ? sowRec.planned : (sowOwn || gh);", "const plannedGh = sowOwn || gh;"),
+ ("recorded sowing baseline ignores active push shift (#675)", "js/engine.js", "return { planned: pushShift ? addDays(recPlanned, pushShift) : recPlanned, baseline: 'recorded' };", "return { planned: recPlanned, baseline: 'recorded' };"),
+ ("older sowing record without baseline invents lateness (#675)", "js/week.js", "else if (st.kind === 'sow' && r.sowBaseline === 'unknown') {", "else if (false && st.kind === 'sow' && r.sowBaseline === 'unknown') {"),
+ ("older pushed sowing without history.planned forgets push baseline (#675)", "js/engine.js", "if (sowPush) {\n        return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'pushed' };", "if (false && sowPush) {\n        return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'pushed' };"),
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),

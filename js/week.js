@@ -255,6 +255,9 @@
       st.pushed = st.done ? pushed(p, st.kind) : null;
       if (!st.done) {
         st.late = null;
+      } else if (st.kind === 'sow' && r.sowBaseline === 'unknown') {
+        st.late = null;
+        st.lateUncertain = true;
       } else if (st.kind === 'sow' && !r.sowSet && sowOrigin) {
         st.late = dayDiff(s2d(st.done), s2d(sowOrigin.sowOn));
       } else {
@@ -355,7 +358,9 @@
       }
       const flow = objectOr(p.workflow, {}), history = flow.history;
       if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
-      result = { planting: { ...p, done: dates, workflow: { ...flow, history: [...(history || []), { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null }] } },
+      const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null };
+      if (kind === 'sow' && validDate(st.planned)) entry.planned = d2s(st.planned);
+      result = { planting: { ...p, done: dates, workflow: { ...flow, history: [...(history || []), entry] } },
         inventory: null, used: [], untracked: 0, quantity: 0, kind: dk, unit: null, stockUnit: null };
     }
     result.moved = null; result.held = false;

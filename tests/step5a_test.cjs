@@ -287,4 +287,210 @@ if (shared) {
   const packed = IO.unpack(IO.pack(withP(plan, noted)));
   check('what is put off, skipped and noted survives the plan being packed and read back', same((packed.plantings.find(x => x.id === noted.id) || {}).tasks, noted.tasks), (packed.plantings.find(x => x.id === noted.id) || {}).tasks);
 }
+// ── 13. #675: changing nursery days never moves a planting that is already sown ──
+{
+  const D = req(app, 'js/cropdata.js');
+  const applyCropOps = (pl, ops) => {
+    let next = pl;
+    for (const op of ops || []) {
+      if (op.kind === 'crop') {
+        const list = (next.crops || []).filter(x => x.id !== (op.after ? op.after.id : op.before.id));
+        if (op.after) list.push(op.after);
+        next = { ...next, crops: list };
+      }
+    }
+    return next;
+  };
+  const pLet = eng.planting('p0001') || all.find(x => x.p.cropId === 'lettuce_head' && x.r.plannedSow && !x.r.tw && !x.p.sowOn).p;
+  const rLet0 = eng.calc(pLet);
+  const letDue = iso(rLet0.plannedSow);
+  const letRec = W.record(eng, inv0, pLet, 'sow', { date: letDue }, ctx());
+  const letSownPlan = { ...withP(plan, letRec.planting), seedInventory: letRec.inventory || inv0 };
+  const eLetSown = E.create(letSownPlan, Lib);
+  const letOps = D.cropOps(eLetSown, eLetSown.crop('lettuce_head'), { gh: 5, startDays: 35 });
+  const letAfterPlan = applyCropOps(letSownPlan, letOps);
+  const eLetAfter = E.create(letAfterPlan, Lib);
+  const stLetAfter = W.step(eLetAfter, eLetAfter.planting(pLet.id), 'sow');
+  const rLetAfter = eLetAfter.calc(eLetAfter.planting(pLet.id));
+  check('#675 review 07: recorded lettuce sowing keeps original planned date and zero days late after nursery days 28 to 35',
+    !!stLetAfter
+      && stLetAfter.done === letDue
+      && iso(stLetAfter.planned) === letDue
+      && stLetAfter.late === 0
+      && !stLetAfter.lateUncertain
+      && iso(rLetAfter.sow) === letDue
+      && iso(rLetAfter.plannedSow) === letDue,
+    stLetAfter && { due: letDue, done: stLetAfter.done, planned: iso(stLetAfter.planned), late: stLetAfter.late, uncertain: stLetAfter.lateUncertain });
+
+  const unsownLet = plan.plantings.filter(p => {
+    if (p.id === pLet.id || p.cropId !== 'lettuce_head' || p.sowOn) return false;
+    const r0 = eng.calc(p);
+    if (!r0 || !r0.plannedSow || r0.tw || r0.rack || r0.boughtIn || p.established === true) return false;
+    const snap = p.growingDefaults;
+    if (snap && snap.v === 1 && snap.cropId === p.cropId && snap.crop && Object.prototype.hasOwnProperty.call(snap.crop, 'gh')) return false;
+    const v = eng.variety(p.varietyId);
+    const ed = v && v.environmentDefaults;
+    if (ed && ((ed.field && Object.prototype.hasOwnProperty.call(ed.field, 'gh')) || (ed.greenhouse && Object.prototype.hasOwnProperty.call(ed.greenhouse, 'gh')))) return false;
+    return true;
+  });
+  check('#675 review 07: eligible unsown lettuce plantings move seven days earlier when nursery days change 28 to 35',
+    unsownLet.length > 0 && unsownLet.every(p => {
+      const a = eng.calc(p);
+      const b = eLetAfter.calc(eLetAfter.planting(p.id));
+      return iso(b.plannedSow) === plus(iso(a.plannedSow), -7) && iso(b.sow) === plus(iso(a.sow), -7);
+    }),
+    unsownLet.slice(0, 3).map(p => [p.id, iso(eng.calc(p).plannedSow), iso(eLetAfter.calc(eLetAfter.planting(p.id)).plannedSow)]));
+
+  const pTomSown = eng.planting('p0135');
+  const pTomOpen1 = eng.planting('p0134');
+  const pTomOpen2 = eng.planting('p0132');
+  const pTomOpen3 = eng.planting('p0133');
+  if (pTomSown && pTomOpen1 && pTomOpen2 && pTomOpen3) {
+    const tomDue = iso(eng.calc(pTomSown).plannedSow);
+    const tomRec1 = W.record(eng, inv0, pTomSown, 'sow', { date: tomDue }, ctx());
+    const tomPlan1 = withP(plan, tomRec1.planting);
+    const eTom1 = E.create(tomPlan1, Lib);
+    const tomOps = D.cropOps(eTom1, eTom1.crop('tomato'), { gh: 7, startDays: 49 });
+    const eTomAfter = E.create(applyCropOps(tomPlan1, tomOps), Lib);
+    const stTom = W.step(eTomAfter, eTomAfter.planting(pTomSown.id), 'sow');
+    check('#675: tomato 42 to 49 days keeps already-sown planting on time while shifting unsown plantings 7 days earlier',
+      !!stTom
+        && stTom.done === tomDue
+        && iso(stTom.planned) === tomDue
+        && stTom.late === 0
+        && iso(eTomAfter.calc(eTomAfter.planting(pTomOpen1.id)).plannedSow) === plus(iso(eng.calc(pTomOpen1).plannedSow), -7)
+        && iso(eTomAfter.calc(eTomAfter.planting(pTomOpen2.id)).plannedSow) === plus(iso(eng.calc(pTomOpen2).plannedSow), -7)
+        && iso(eTomAfter.calc(eTomAfter.planting(pTomOpen3.id)).plannedSow) === plus(iso(eng.calc(pTomOpen3).plannedSow), -7),
+      { sown: stTom && { done: stTom.done, planned: iso(stTom.planned), late: stTom.late }, open1: iso(eTomAfter.calc(eTomAfter.planting(pTomOpen1.id)).plannedSow) });
+
+    const tomRec2 = W.record(eTom1, tomRec1.inventory || inv0, eTom1.planting(pTomOpen1.id), 'sow', { date: tomDue }, ctx());
+    const tomBothPlan = withP(tomPlan1, tomRec2.planting);
+    const eTomBoth0 = E.create(tomBothPlan, Lib);
+    const rA0 = eTomBoth0.calc(eTomBoth0.planting(pTomSown.id));
+    const rB0 = eTomBoth0.calc(eTomBoth0.planting(pTomOpen1.id));
+    const eTomBoth1 = E.create(applyCropOps(tomBothPlan, D.cropOps(eTomBoth0, eTomBoth0.crop('tomato'), { gh: 7, startDays: 49 })), Lib);
+    const rA1 = eTomBoth1.calc(eTomBoth1.planting(pTomSown.id));
+    const rB1 = eTomBoth1.calc(eTomBoth1.planting(pTomOpen1.id));
+    check('#675: two tomato varieties both sown on the same day keep their shared tray share after nursery days change',
+      Math.abs(rA1.trays - rA0.trays) < 1e-9
+        && Math.abs(rB1.trays - rB0.trays) < 1e-9
+        && !!rA1.sowing.trayGroup
+        && rA1.sowing.trayGroup === rB1.sowing.trayGroup
+        && W.step(eTomBoth1, eTomBoth1.planting(pTomSown.id), 'sow').late === 0
+        && W.step(eTomBoth1, eTomBoth1.planting(pTomOpen1.id), 'sow').late === 0,
+      { before: [rA0.trays, rB0.trays], after: [rA1.trays, rB1.trays] });
+  }
+
+  // early sowing, pushed late sowing, unpushed late sowing, manual sowOn, intentional delay, seedUse, pack/unpack, takeBack
+  const earlyRec = W.record(eng, inv0, pLet, 'sow', { date: plus(letDue, -5) }, ctx());
+  const eEarlyAfter = E.create(applyCropOps(withP(plan, earlyRec.planting), letOps), Lib);
+  const stEarlyAfter = W.step(eEarlyAfter, eEarlyAfter.planting(pLet.id), 'sow');
+  check('#675: an early sowing keeps its early lateness and planned date after nursery days change',
+    stEarlyAfter.done === plus(letDue, -5) && iso(stEarlyAfter.planned) === letDue && stEarlyAfter.late === -5,
+    stEarlyAfter && { done: stEarlyAfter.done, planned: iso(stEarlyAfter.planned), late: stEarlyAfter.late });
+
+  const latePushRec = W.record(eng, inv0, pLet, 'sow', { date: plus(letDue, 4) }, ctx());
+  const eLatePushAfter = E.create(applyCropOps(withP(plan, latePushRec.planting), letOps), Lib);
+  const stLatePushAfter = W.step(eLatePushAfter, eLatePushAfter.planting(pLet.id), 'sow');
+  check('#675: a late pushed sowing stays 4 days late (not 11) after nursery days change',
+    stLatePushAfter.done === plus(letDue, 4) && stLatePushAfter.late === 4 && !stLatePushAfter.lateUncertain,
+    stLatePushAfter && { done: stLatePushAfter.done, planned: iso(stLatePushAfter.planned), late: stLatePushAfter.late });
+
+  const lateKeepRec = W.record(eng, inv0, pLet, 'sow', { date: plus(letDue, 4), follow: false }, ctx());
+  const eLateKeepAfter = E.create(applyCropOps(withP(plan, lateKeepRec.planting), letOps), Lib);
+  const stLateKeepAfter = W.step(eLateKeepAfter, eLateKeepAfter.planting(pLet.id), 'sow');
+  check('#675: a late sowing with follow false stays 4 days late after nursery days change',
+    stLateKeepAfter.done === plus(letDue, 4) && iso(stLateKeepAfter.planned) === letDue && stLateKeepAfter.late === 4,
+    stLateKeepAfter && { done: stLateKeepAfter.done, planned: iso(stLateKeepAfter.planned), late: stLateKeepAfter.late });
+
+  const manualP = { ...pLet, sowOn: plus(letDue, -3) };
+  const eManualAfter = E.create(applyCropOps(withP(plan, manualP), letOps), Lib);
+  check('#675: an unsown planting with a manual sowOn date stays on its manual date after nursery days change',
+    iso(eManualAfter.calc(eManualAfter.planting(pLet.id)).plannedSow) === plus(letDue, -3) && eManualAfter.calc(eManualAfter.planting(pLet.id)).sowSet === true);
+
+  const delayed = W.delay(eng, pLet, 'sow', plus(letDue, 3));
+  const eDelayed = E.create(withP(plan, delayed.planting), Lib);
+  const delayedRec = W.record(eDelayed, inv0, delayed.planting, 'sow', { date: plus(letDue, 3) }, ctx());
+  const eDelayedAfter = E.create(applyCropOps(withP(plan, delayedRec.planting), letOps), Lib);
+  const stDelayedAfter = W.step(eDelayedAfter, eDelayedAfter.planting(pLet.id), 'sow');
+  check('#675: an intentionally delayed sowing recorded on its delayed day stays on time after nursery days change',
+    stDelayedAfter.done === plus(letDue, 3) && iso(stDelayedAfter.planned) === plus(letDue, 3) && stDelayedAfter.late === 0,
+    stDelayedAfter && { done: stDelayedAfter.done, planned: iso(stDelayedAfter.planned), late: stDelayedAfter.late });
+
+  const packedAfter = IO.unpack(IO.pack(letAfterPlan));
+  const ePacked = E.create(packedAfter, Lib);
+  const pPacked = ePacked.planting(pLet.id);
+  const stPacked = W.step(ePacked, pPacked, 'sow');
+  check('#675: recorded baseline and seed deductions survive pack/unpack reload',
+    !!stPacked
+      && stPacked.late === 0
+      && iso(stPacked.planned) === letDue
+      && JSON.stringify((pPacked.workflow && pPacked.workflow.seedUse) || []) === JSON.stringify((letRec.planting.workflow && letRec.planting.workflow.seedUse) || []),
+    { stPacked: stPacked && { planned: iso(stPacked.planned), late: stPacked.late } });
+
+  const takenBack = W.takeBack(eLetAfter, letAfterPlan.seedInventory || inv0, eLetAfter.planting(pLet.id), 'sow', ctx());
+  const eTakenBack = E.create(withP(letAfterPlan, takenBack.planting), Lib);
+  check('#675: taking a sowing back lets the planting follow the updated nursery days again',
+    iso(eTakenBack.calc(takenBack.planting).plannedSow) === plus(letDue, -7) && !(takenBack.planting.done && takenBack.planting.done.sow));
+
+  // older records without a reliable baseline show uncertainty instead of inventing lateness
+  const legacySown = {
+    ...pLet,
+    done: { sow: letDue },
+    workflow: {
+      history: [{ action: 'complete', date: letDue, note: '', at: '2027-03-17T12:00:00.000Z', kind: 'sow', previousActual: null }]
+    }
+  };
+  const eLegacyAfter = E.create(applyCropOps(withP(plan, legacySown), letOps), Lib);
+  const stLegacyAfter = W.step(eLegacyAfter, eLegacyAfter.planting(pLet.id), 'sow');
+  check('#675 review 07: an older sowing record without a reliable baseline shows uncertainty instead of inventing lateness',
+    !!stLegacyAfter
+      && stLegacyAfter.done === letDue
+      && iso(stLegacyAfter.planned) === letDue
+      && stLegacyAfter.late === null
+      && stLegacyAfter.lateUncertain === true,
+    stLegacyAfter && { done: stLegacyAfter.done, planned: iso(stLegacyAfter.planned), late: stLegacyAfter.late, uncertain: stLegacyAfter.lateUncertain });
+
+  // older pushed sowing record (has follow.days but no history.planned) still knows its exact lateness after nursery edit
+  const legacyPushed = {
+    ...pLet,
+    date: plus(pLet.date, 4),
+    done: { sow: plus(letDue, 4) },
+    workflow: {
+      history: [{
+        action: 'complete',
+        date: plus(letDue, 4),
+        note: '',
+        at: '2027-03-21T12:00:00.000Z',
+        kind: 'sow',
+        previousActual: null,
+        follow: { days: 4, from: pLet.date, to: plus(pLet.date, 4) }
+      }]
+    }
+  };
+  const eLegacyPushAfter = E.create(applyCropOps(withP(plan, legacyPushed), letOps), Lib);
+  const stLegacyPushAfter = W.step(eLegacyPushAfter, eLegacyPushAfter.planting(pLet.id), 'sow');
+  check('#675: an older pushed sowing record without history.planned still reads its recorded push lateness after nursery edit',
+    !!stLegacyPushAfter
+      && stLegacyPushAfter.done === plus(letDue, 4)
+      && stLegacyPushAfter.late === 4
+      && !stLegacyPushAfter.lateUncertain,
+    stLegacyPushAfter && { done: stLegacyPushAfter.done, planned: iso(stLegacyPushAfter.planned), late: stLegacyPushAfter.late, uncertain: stLegacyPushAfter.lateUncertain });
+
+  // two-device merge: one device edits nursery days while another records the sowing on time
+  const M = req(app, 'js/merge.js');
+  const devA = applyCropOps(plan, D.cropOps(eng, eng.crop('lettuce_head'), { gh: 5, startDays: 35 }));
+  const devB = letSownPlan;
+  const merged = M.merge(plan, devA, devB);
+  const eMerged = merged.ok ? E.create(merged.plan, Lib) : null;
+  const stMerged = eMerged ? W.step(eMerged, eMerged.planting(pLet.id), 'sow') : null;
+  check('#675: merging a crop nursery-days edit from one device with a recorded sowing from another keeps the sowing on time',
+    !!merged.ok
+      && !!stMerged
+      && stMerged.done === letDue
+      && iso(stMerged.planned) === letDue
+      && stMerged.late === 0
+      && unsownLet.every(p => iso(eMerged.calc(eMerged.planting(p.id)).plannedSow) === plus(iso(eng.calc(p).plannedSow), -7)),
+    merged.ok ? (stMerged && { done: stMerged.done, planned: iso(stMerged.planned), late: stMerged.late }) : merged.why);
+}
 finished = true;
