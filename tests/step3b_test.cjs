@@ -425,6 +425,43 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
     const sheetOff = SL.orderSheet(reqOff.rows.map(r => ({ ...r, short: r.toSow })), coverFor);
     check('a variety planted only in a switched-off garden asks for no seed and stays off the order sheet', reqOn.rows.some(r => r.variety && r.variety.id === vOnly.id) && !reqOff.rows.some(r => r.variety && r.variety.id === vOnly.id) && !sheetOff.groups.some(g => g.lines.some(l => l.variety.id === vOnly.id)));
   }
+  // A grower buys whole packs. Only the printed weight can be rounded (#744).
+  const gramOrder = (amount, supplierPacks) => SL.toCover(amount, 'g', { supplierPacks });
+  const weighs = order => order.items.reduce((sum, item) => sum + item.n * item.pack.grams, 0);
+  const quarter = { label: '1/4 oz', price: 2 };
+  const eighth = { label: '1/8 oz', price: 1.25 };
+  const byWeight = [[70.9, quarter, 11], [99.2, eighth, 28]];
+  const ten = 10 * SL.sizeOf(quarter.label).grams;
+  byWeight.push([ten - 0.000001, quarter, 10], [ten, quarter, 10], [ten + 0.000001, quarter, 11]);
+  check('the fewest whole packs of one weight actually cover the order, even just across a boundary', byWeight.every(([amount, pack, count]) => {
+    const order = gramOrder(amount, [pack]);
+    return order.items[0].n === count && weighs(order) >= amount && near(order.total, weighs(order), 1e-14);
+  }));
+  const mixed = gramOrder(70.9, [quarter, eighth]);
+  check('ten quarter ounces still need an eighth, cheaper than an eleventh quarter', mixed.items.length === 2 &&
+    mixed.items[0].n === 10 && mixed.items[1].n === 1 && mixed.cost === 21.25 && near(mixed.total, weighs(mixed), 1e-14));
+  const decimal = gramOrder(7.2, [{ grams: 1.2 }, { grams: 0.3 }]);
+  check('six 1.2 g packs cover 7.2 g without a rounding surplus', decimal.items.length === 1 && decimal.items[0].n === 6 && decimal.total === 7.2);
+  const sum = gramOrder(0.1 + 0.2, [{ grams: 0.1 }, { grams: 0.3 }]);
+  check('a computed decimal target still prefers one pack to three', sum.items.length === 1 && sum.items[0].n === 1 && sum.items[0].pack.grams === 0.3);
+  const close = gramOrder(1.004, [{ grams: 1.001 }, { grams: 1.004 }]);
+  check('distinct supplier weights stay distinct even when printed alike', close.total === 1.004 && close.items[0].n === 1);
+  const blend = gramOrder(12.08, [{ grams: 2 }, { grams: 3 }, { label: '1/4 oz' }]);
+  check('two metric packs and a quarter ounce cover more closely than any pair of sizes', blend.items.length === 3 &&
+    blend.total >= 12.08 && near(blend.total, 5 + SL.sizeOf(quarter.label).grams));
+  const bulk = gramOrder(70.9, [{ grams: 1, price: 1 }, quarter]);
+  check('the cheaper metric top-up beats a spare quarter ounce', bulk.cost === 21 && bulk.items.length === 2 && bulk.total >= 70.9);
+  const sizes = [40, 60].map(seeds => ({ seeds }));
+  check('unknown prices stay unknown when two different packs avoid surplus seed', [sizes, sizes.slice().reverse()].every(supplierPacks => {
+    const order = SL.toCover(100, 'seeds', { supplierPacks });
+    return order.total === 100 && order.cost === null && order.items.length === 2 && order.items.every(i => i.n === 1);
+  }));
+  const tied = SL.toCover(120, 'seeds', { supplierPacks: [{ seeds: 30 }, { seeds: 50 }, { seeds: 70 }] });
+  check('an exact unpriced mix of two packs wins over four smaller packs', tied.total === 120 && tied.items.reduce((n, i) => n + i.n, 0) === 2);
+  const pricedMix = SL.toCover(100, 'seeds', { supplierPacks: [{ seeds: 40, price: 2 }, { seeds: 60, price: 3 }] });
+  const cheaper = SL.toCover(100, 'seeds', { supplierPacks: [{ seeds: 40, price: 1 }, { seeds: 60, price: 2.5 }] });
+  check('priced packs minimize cost first, even when the cheaper order leaves seed over', pricedMix.cost === 5 && pricedMix.total === 100 &&
+    cheaper.cost === 3 && cheaper.total === 120);
   // an unsized packet never outbids a sized pack that covers the shortfall
   const vBulk = { id: 'v_t417_bulk', name: 'Test Bulk', supplier: "Johnny's", supplierPacks: [{ label: 'Packet', price: 4.95 }, { label: '500 seeds', price: 12 }, { label: '5,000 seeds', price: 28 }] };
   const c1 = SL.toCover(250, 'seeds', vBulk), c2 = SL.toCover(4000, 'seeds', vBulk);

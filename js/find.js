@@ -24,16 +24,24 @@
   const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   // the kinds in the order a tie between groups is settled in; a variety stands above its plantings
   const KINDS = [
-    ['view', 'Views', 'View'], ['garden', 'Gardens', 'Garden'], ['bed', 'Beds', 'Bed'], ['crop', 'Crops', 'Crop'],
+    ['action', 'Actions', 'Action'], ['view', 'Views', 'View'], ['buyer', 'Buyers', 'Buyer'], ['garden', 'Gardens', 'Garden'], ['bed', 'Beds', 'Bed'], ['crop', 'Crops', 'Crop'],
     ['variety', 'Varieties', 'Variety'], ['planting', 'Plantings', 'Planting'], ['supplier', 'Suppliers', 'Supplier']
   ];
   const ORDER = Object.fromEntries(KINDS.map((k, i) => [k[0], i]));
-  const SHOWN = { view: 6, garden: 4, bed: 6, crop: 4, variety: 6, planting: 8, supplier: 3 };   // a group's first rows; the rest are counted
+  const SHOWN = { action: 6, view: 6, buyer: 4, garden: 4, bed: 6, crop: 4, variety: 6, planting: 8, supplier: 3 };   // a group's first rows; the rest are counted
   const ALL = 40;      // the plantings of a variety or a crop named: the first 40, and the row that opens the rest
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
   const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
     ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']]];
+  // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
+  const framed = (() => {
+    try {
+      return root.self !== root.top;
+    } catch (_) {
+      return true;
+    }
+  })();
 
   let index = null, names = new Set(), pairs = new Set();   // [thing], every word of a name or a place on the farm, and each word with the one before it there
   let card = null, box = null, list = null, none = null, status = null;
@@ -46,6 +54,10 @@
     return { kind, id, name: show.name || what, detail: show.detail || '', word: show.word || KINDS[ORDER[kind]][2], nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))], pairs: [what, ...where].flatMap(x => { const w = wordsOf(x); return w.slice(1).map((y, i) => w[i] + ' ' + y); }), kinds: (show.kinds || []).map(fold),
       months: show.months || null, folded: fold(what).trim(), thumb: show.thumb || null, go: show.go, rank: show.rank || 0, date: show.date || 0, span: show.span || null, owner: show.owner || '' };
   }
+  function viewOpen(id) {
+    const tab = document.querySelector(`[data-view-btn="${id}"]`);
+    return !!tab && !tab.hidden;
+  }
   /** The views as the header names them, Water and Climate only while their tabs are shown; and Openings, which is a list over the Timeline. */
   function views() {
     const out = [];
@@ -57,6 +69,130 @@
     if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed where something on your crop list fits', thumb: { glyph: true },
       go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
     return out;
+  }
+  /** Common grower actions whose destinations are accessible now; selecting one opens the destination without writing, sending or printing. */
+  function actions() {
+    const out = [];
+    if (viewOpen('sow')) {
+      out.push(thing('action', 'action:record-harvest', 'Record harvest', ['pick', 'picking', 'log', 'tasks'], {
+        detail: 'On Tasks · open the harvest form',
+        thumb: { glyph: true },
+        go: () => goRecordHarvest(),
+        rank: 0
+      }));
+    }
+    if (viewOpen('harvest')) {
+      out.push(thing('action', 'action:recorded-harvest', 'Recorded harvest', ['pick', 'picking', 'log', 'forecast'], {
+        detail: 'On Forecast · compare recorded picking with forecast',
+        thumb: { glyph: true },
+        go: () => goForecastDialog('recorded harvest'),
+        rank: 1
+      }));
+      out.push(thing('action', 'action:buyer-demand', 'Buyer demand', ['weekly', 'buyers', 'restaurant', 'restaurants', 'customer', 'customers', 'account', 'accounts', 'forecast'], {
+        detail: 'On Forecast · Weekly buyer demand',
+        thumb: { glyph: true },
+        go: () => goBuyerDemand(null),
+        rank: 0
+      }));
+    }
+    if (viewOpen('map') && document.getElementById('crewPrintMap')) {
+      out.push(thing('action', 'action:print-crew', 'Print for the crew', ['crew sheet', 'field', 'map', 'sheet'], {
+        detail: 'On Map · field crew sheet for the map’s day',
+        thumb: { glyph: true },
+        go: () => goMapPrint(),
+        rank: 0
+      }));
+    }
+    if (viewOpen('trays') && root.LRFTraysView && root.LRFCrewSheet) {
+      out.push(thing('action', 'action:print-week-list', 'Print week list', ['crew sheet', 'nursery', 'bench', 'benches', 'sheet'], {
+        detail: 'On Nursery › Week · benches, sowings and trays for the week',
+        thumb: { glyph: true },
+        go: () => goNurseryPrint('.nu-print .crew-print'),
+        rank: 1
+      }));
+    }
+    if (viewOpen('trays') && root.LRFTraysView && root.LRFTrayMapView) {
+      out.push(thing('action', 'action:print-sowing-report', 'Print sowing report', ['nursery', 'trays', 'tray', 'sheet'], {
+        detail: 'On Nursery › Week · pull list and tray maps on paper',
+        thumb: { glyph: true },
+        go: () => goNurseryPrint('.nu-print .tm-print'),
+        rank: 2
+      }));
+    }
+    if (viewOpen('sow') && !framed) {
+      out.push(thing('action', 'action:print-week', 'Print the week', ['tasks', 'checklist', 'sheet', 'crew'], {
+        detail: 'On Tasks · this week’s nursery and field checklist',
+        thumb: { glyph: true },
+        go: () => goTasksPrint(),
+        rank: 3
+      }));
+    }
+    if (viewOpen('harvest')) {
+      const shareAlso = ['chef', 'availability', 'share', 'copy', 'export'];
+      if (!framed) shareAlso.push('print');
+      out.push(thing('action', 'action:list-to-send', 'A list to send', shareAlso, {
+        detail: 'On Forecast · availability or chef planning sheet',
+        thumb: { glyph: true },
+        go: () => goListToSend(),
+        rank: 4
+      }));
+    }
+    if (viewOpen('seeds') && root.LRFSeeds) {
+      out.push(thing('action', 'action:seed-stock', 'Seed stock', ['seeds', 'inventory', 'lots', 'on hand'], {
+        detail: 'On Seeds · seed inventory, on hand and on order',
+        thumb: { glyph: true },
+        go: () => goSeedStock(),
+        rank: 0
+      }));
+      if (root.LRFSeeds.openOrder) {
+        const orderAlso = ['seed', 'seeds', 'buy', 'shortfall'];
+        if (!framed) orderAlso.push('print');
+        out.push(thing('action', 'action:order-sheet', 'Order sheet', orderAlso, {
+          detail: 'On Seeds · seed short today by supplier',
+          thumb: { glyph: true },
+          go: () => goOrderSheet(),
+          rank: 5
+        }));
+      }
+    }
+    return out;
+  }
+  /** Active buyers in the open plan: active plan.customers plus any extra buyer named in lrfNext.buyerDemand. */
+  function activeBuyers(plan) {
+    const out = [];
+    const byId = new Map();
+    const byName = new Map();
+    const inactiveIds = new Set();
+    const inactiveNames = new Set();
+    for (const c of (plan && plan.customers) || []) {
+      if (!c || typeof c !== 'object') continue;
+      const id = c.id ? String(c.id) : '';
+      const name = String(c.name || '').trim();
+      const key = fold(name).trim();
+      if (c.active === false || c.deleted) {
+        if (id) inactiveIds.add(id);
+        if (key) inactiveNames.add(key);
+        continue;
+      }
+      if (!name || byName.has(key) || (id && byId.has(id))) continue;
+      const rec = { id: id || 'name/' + key, name, key, kind: String(c.kind || '').trim() };
+      out.push(rec);
+      byName.set(key, rec);
+      if (id) byId.set(id, rec);
+    }
+    for (const x of (plan && plan.lrfNext && plan.lrfNext.buyerDemand) || []) {
+      if (!x || typeof x !== 'object') continue;
+      const id = x.buyerId ? String(x.buyerId) : '';
+      const name = String(x.buyer || '').trim();
+      const key = fold(name).trim();
+      if (!name || inactiveIds.has(id) || inactiveNames.has(key)) continue;
+      if ((id && byId.has(id)) || byName.has(key)) continue;
+      const rec = { id: id || 'name/' + key, name, key, kind: '' };
+      out.push(rec);
+      byName.set(key, rec);
+      if (id) byId.set(id, rec);
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
   }
   /** The days the Map shows a planting in its bed: from its first, through its last (Infinity: it stays planted). */
   const spanOf = (eng, p, r) => ({ from: eng.occupancyFrom(p, r), through: eng.shownThrough(p, r) });
@@ -116,6 +252,16 @@
         months: [...months], thumb: { varietyId: p.varietyId || '', cropId: p.cropId, color: c ? eng.cropColor(c) : '' }, go: () => (bench ? goNursery(p) : goPlanting(p.id)), date: +span.from || 0, span,
         owner: [p.varietyId ? 'variety ' + p.varietyId : '', 'crop ' + p.cropId].join('|') }));
     }
+    // active buyers of the open plan only: while Accounts (#713) is unavailable, each opens Weekly buyer demand
+    for (const b of activeBuyers(plan)) {
+      const detail = b.kind ? `${b.kind.charAt(0).toUpperCase() + b.kind.slice(1)} · Weekly buyer demand` : 'Weekly buyer demand';
+      out.push(thing('buyer', 'buyer:' + b.id, b.name, [], {
+        kinds: ['buyer', 'customer', 'account'],
+        detail,
+        thumb: { letter: b.name },
+        go: () => goBuyerDemand(b)
+      }));
+    }
     names = new Set(out.flatMap(t => [...t.nameWords, ...t.words]));
     pairs = new Set(out.flatMap(t => t.pairs));
     timing.built = performance.now() - t0;
@@ -172,6 +318,7 @@
       }
       if (s < 0) continue;
       if (t.folded === whole) s += 100; else if (t.folded.startsWith(whole)) s += 50;
+      else if (t.kind === 'view' && !alone && t.words.includes(whole)) s += 3;
       out.push({ t, s, named });
     }
     return out;
@@ -249,6 +396,98 @@
   }
   function goVariety(id) { root.LRFSeeds.showFound({ varietyId: id }); if (App.state.view !== 'seeds') App.setView('seeds'); }
   function goSupplier(name) { root.LRFSeeds.showFound({ query: name }); if (App.state.view !== 'seeds') App.setView('seeds'); }
+  function goRecordHarvest() {
+    if (App.state.view !== 'sow') App.setView('sow');
+    else if (root.LRFSowView && root.LRFSowView.dirty) root.LRFSowView.render();
+    const btn = document.querySelector('#swWrap .tk-pick');
+    if (!btn) return;
+    btn.focus({ preventScroll: true });
+    btn.click();
+  }
+  function forecastAction(prefix) {
+    if (App.state.view !== 'harvest') App.setView('harvest');
+    else if (root.LRFHarvestView && root.LRFHarvestView.dirty) root.LRFHarvestView.render();
+    return [...document.querySelectorAll('#hvWrap .hv-head-acts button')].find(b => b.textContent.trim().toLowerCase().startsWith(prefix)) || null;
+  }
+  function goForecastDialog(prefix) {
+    const btn = forecastAction(prefix);
+    if (!btn) return;
+    btn.focus({ preventScroll: true });
+    btn.click();
+  }
+  function selectBuyerDemand(buyer) {
+    const raw = App.state.plan.lrfNext && App.state.plan.lrfNext.buyerDemand;
+    const entries = Array.isArray(raw) ? raw : [];
+    const key = fold(buyer.name).trim();
+    const mine = entries.filter(x => (buyer.id && x.buyerId === buyer.id) || fold(x.buyer).trim() === key);
+    if (!mine.length) return;
+    const dlg = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+    if (!dlg) return;
+    const prod = dlg.querySelector('select[aria-label="Demand product"]');
+    const week = dlg.querySelector('select[aria-label="Demand week"]');
+    if (!prod || !week) return;
+    const prodVals = new Set([...prod.options].map(o => o.value));
+    const weekVals = new Set([...week.options].map(o => o.value));
+    const shown = mine.filter(x => prodVals.has(x.product) && weekVals.has(x.week));
+    if (!shown.length) return;
+    const today = E.d2s(App.state.date);
+    const sorted = shown.slice().sort((a, b) => String(a.week).localeCompare(String(b.week)));
+    const pick = sorted.find(x => x.week >= today) || sorted[sorted.length - 1];
+    if (prod.value !== pick.product || week.value !== pick.week) {
+      prod.value = pick.product;
+      week.value = pick.week;
+      week.dispatchEvent(new Event('change'));
+    }
+  }
+  function goBuyerDemand(buyer) {
+    goForecastDialog('buyer demand');
+    if (buyer) selectBuyerDemand(buyer);
+  }
+  function goListToSend() {
+    if (App.state.view !== 'harvest') App.setView('harvest');
+    else if (root.LRFHarvestView && root.LRFHarvestView.dirty) root.LRFHarvestView.render();
+    const btn = document.getElementById('hvShareBtn');
+    if (!btn) return;
+    btn.focus({ preventScroll: true });
+    btn.click();
+  }
+  function goMapPrint() {
+    toMap();
+    const btn = document.getElementById('crewPrintMap');
+    if (btn && !btn.hidden) btn.focus({ preventScroll: true });
+  }
+  function goNurseryPrint(sel) {
+    if (!root.LRFTraysView) return;
+    root.LRFTraysView.open('week');
+    const btn = document.querySelector('#trWrap ' + sel);
+    if (btn && !btn.disabled) {
+      btn.focus({ preventScroll: true });
+      return;
+    }
+    const fallback = document.querySelector('#trWrap .nu-print button:not(:disabled)');
+    if (fallback) fallback.focus({ preventScroll: true });
+  }
+  function goTasksPrint() {
+    if (App.state.view !== 'sow') App.setView('sow');
+    else if (root.LRFSowView && root.LRFSowView.dirty) root.LRFSowView.render();
+    const btn = document.getElementById('wkPrint');
+    if (btn) btn.focus({ preventScroll: true });
+  }
+  function goSeedStock() {
+    const listBtn = document.querySelector('[data-sd-tab="list"]');
+    if (listBtn && listBtn.getAttribute('aria-pressed') !== 'true') listBtn.click();
+    if (root.LRFSeeds && root.LRFSeeds.showFound) root.LRFSeeds.showFound({ query: '' });
+    if (App.state.view !== 'seeds') App.setView('seeds');
+    const search = document.getElementById('sdSearch');
+    if (search) search.focus({ preventScroll: true });
+  }
+  function goOrderSheet() {
+    if (!root.LRFSeeds || !root.LRFSeeds.openOrder) return;
+    if (App.state.view !== 'seeds') App.setView('seeds');
+    const btn = document.getElementById('sdOrder');
+    if (btn) btn.focus({ preventScroll: true });
+    root.LRFSeeds.openOrder();
+  }
 
   // ── the card ──
   const SVG = 'http://www.w3.org/2000/svg';
@@ -287,18 +526,37 @@
     card.addEventListener('cancel', e => { e.preventDefault(); close(true); });
     // a press outside the card (on its backdrop) closes it, as Esc does
     card.addEventListener('pointerdown', e => { if (e.target === card) { const r = card.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { e.preventDefault(); close(true); } } });
-    list.addEventListener('pointerdown', e => e.preventDefault());   // the box keeps the keyboard
+    list.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') e.preventDefault(); });   // the box keeps the keyboard
     list.addEventListener('click', e => { const el = e.target.closest('[role="option"]'); if (el) go(+el.dataset.at); });
-    list.addEventListener('pointermove', e => { const el = e.target.closest('[role="option"]'); if (el && +el.dataset.at !== at) hand(+el.dataset.at, false); });
+    list.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const el = e.target.closest('[role="option"]'); if (el && +el.dataset.at !== at) hand(+el.dataset.at, false); });
     document.body.append(card);
   }
 
   /** What was picked lately, as the plan now has it: drawn afresh from the index where it is built, else as it was kept. */
   function lately() {
-    const known = index ? new Map(index.map(t => [t.kind + ' ' + t.id, t])) : null, eng = App.state.engine, viewsNow = new Map(views().map(t => [t.kind + ' ' + t.id, t]));
-    const alive = t => (t.kind === 'planting' ? !!eng.planting(t.id) : t.kind === 'bed' ? !!eng.bedOf(t.id) : t.kind === 'crop' ? !!eng.crop(t.id) : t.kind === 'variety' ? !!eng.variety(t.id)
-      : t.kind === 'garden' ? (App.state.plan.gardens || []).some(g => g.id === t.id) : t.kind !== 'view');
-    return recent.map(t => viewsNow.get(t.kind + ' ' + t.id) || (known ? known.get(t.kind + ' ' + t.id) : alive(t) ? t : null)).filter(Boolean);
+    const known = index ? new Map(index.map(t => [t.kind + ' ' + t.id, t])) : null;
+    const eng = App.state.engine;
+    const live = new Map([...views(), ...actions()].map(t => [t.kind + ' ' + t.id, t]));
+    const buyersOpen = viewOpen('harvest');
+    const buyersNow = buyersOpen ? new Map(activeBuyers(App.state.plan).map(b => ['buyer:' + b.id, b.name])) : null;
+    const alive = t => {
+      if (t.kind === 'planting') return !!eng.planting(t.id);
+      if (t.kind === 'bed') return !!eng.bedOf(t.id);
+      if (t.kind === 'crop') return !!eng.crop(t.id);
+      if (t.kind === 'variety') return !!eng.variety(t.id);
+      if (t.kind === 'garden') return (App.state.plan.gardens || []).some(g => g.id === t.id);
+      return true;
+    };
+    return recent.map(t => {
+      const k = t.kind + ' ' + t.id;
+      if (live.has(k)) return live.get(k);
+      if (t.kind === 'view' || t.kind === 'action') return null;
+      if (t.kind === 'buyer') {
+        if (!buyersOpen || !buyersNow || buyersNow.get(t.id) !== t.name) return null;
+        return known ? known.get(k) : t;
+      }
+      return known ? known.get(k) : alive(t) ? t : null;
+    }).filter(Boolean);
   }
   function draw() {
     const t0 = performance.now(), q = box.value;
@@ -306,7 +564,12 @@
     if (!q.trim()) {
       const picked = lately();
       groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Views', items: views(), more: 0 }];
-    } else { ensure(); groups = grouped(match(q, [...views(), ...index])); }
+    } else {
+      ensure();
+      const buyersOpen = viewOpen('harvest');
+      const indexed = buyersOpen ? index : index.filter(t => t.kind !== 'buyer');
+      groups = grouped(match(q, [...views(), ...actions(), ...indexed]));
+    }
     rows = [];
     const parts = [];
     groups.forEach((g, gi) => {
@@ -364,15 +627,16 @@
     recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);
     close(false);
     t.go();
-    settle();
+    settle(t);
   }
   /** After a jump the keyboard goes to what was opened (the card of what is picked). Where a planting is picked, a Backspace or
    *  Delete typed in the moment after (a slip of the typing just done) removes nothing; the moment ends after a second and a half,
    *  or at another key or the pointer. */
   const GUARD = 1500;   // the moment after a jump in which a Backspace or Delete is taken for a slip of the typing just done
-  function settle() {
+  function settle(t) {
+    const keepFocus = t && (t.kind === 'action' || t.kind === 'buyer');
     const held = document.querySelector('.lrf-card:not(.leaving)');
-    if (held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
+    if (!keepFocus && held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
     if (guard) guard();
     if (!App.state.sel || App.state.sel.type !== 'planting') return;   // only a planting picked can be removed by those keys
     let timer = 0;
@@ -434,7 +698,11 @@
       // "/" where no box has the focus; on Seeds it stays the page's own, which puts the keyboard in its search box
       if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && App.state.view !== 'seeds') { if (open()) e.preventDefault(); }
     });
-    App.on('plan', () => { index = null; if (card && card.open && box.value.trim()) draw(); else soon(); });
+    App.on('plan', () => {
+      index = null;
+      if (card && card.open) draw();
+      if (!index) soon();
+    });
   }
 
   root.LRFFind = { init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };

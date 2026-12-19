@@ -354,6 +354,24 @@ with sync_playwright() as pw:
         settled(B, 'in-step'); look(A)
         check('the other device holds the same pickings, once each, and the same plan', bool(subj) and A.evaluate(PICKS, subj) == pb and A.evaluate("LRFApp.contentKey()") == B.evaluate("LRFApp.contentKey()") and A.evaluate("document.getElementById('syncStrip').hidden"), A.evaluate(PICKS, subj) if subj else None)
 
+        # ── 5a3. #739: the laptop takes back every picking, the last one taking the list out of the plan; the phone, which has not looked, records a new one ──
+        where = 'the last picking taken back'
+        TAKE_ALL = "() => LRFApp.harvestEntries().map(x => x.id).every(id => LRFApp.takeBackHarvest(id)) && !('harvestEntries' in (LRFApp.state.plan.lrfNext || {}))"
+        JOINS = "() => LRFSnaps.list().then(l => (l.find(s => s.join) || {}).id || null)"
+        day3 = '2027-09-21'
+        joins_was = B.evaluate(JOINS)
+        emptied = bool(subj) and A.evaluate(TAKE_ALL)
+        settled(A, 'in-step')
+        made_c = bool(subj) and B.evaluate(PICK, [subj, day3, 3.5])
+        try: settled(B, 'in-step')
+        except Exception as e: made_c = False
+        pc = B.evaluate("() => LRFApp.harvestEntries().map(x => [x.date, x.marketable])")
+        check('every picking taken back on one device while the other records a new one: the new one alone is kept, and nothing is said', emptied and bool(made_c) and pc == [[day3, 3.5]] and B.evaluate("document.getElementById('syncStrip').hidden"), [emptied, made_c, pc])
+        before_c = B.evaluate("LRFSnaps.list().then(async l => { const s = l.find(x => x.join); const t = s && await LRFSnaps.text(s.id); const keep = t ? (JSON.parse(t).lrfNextKeep || {}).keep || {} : null; return keep && (keep.harvestEntries || []).length; })")
+        check('and the plan as it stood on that device is kept as a snapshot first, with its four pickings', B.evaluate(JOINS) not in (None, joins_was) and before_c == 4, [joins_was, B.evaluate(JOINS), before_c])
+        look(A)
+        check('the device that took them back takes the new one in, and the two hold the same plan', A.evaluate("() => LRFApp.harvestEntries().map(x => [x.date, x.marketable])") == pc and A.evaluate("LRFApp.contentKey()") == B.evaluate("LRFApp.contentKey()"), A.evaluate("() => LRFApp.harvestEntries().map(x => [x.date, x.marketable])"))
+
         # ── 5b. the plan here cannot be kept first: nothing is taken in ──
         where = 'kept first'
         B.evaluate("(() => { window.__add = LRFSnaps.add; LRFSnaps.add = () => Promise.reject(new Error('The database is full.')); })()")

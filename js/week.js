@@ -255,6 +255,9 @@
       st.pushed = st.done ? pushed(p, st.kind) : null;
       if (!st.done) {
         st.late = null;
+      } else if (st.kind === 'sow' && r.sowBaseline === 'unknown') {
+        st.late = null;
+        st.lateUncertain = true;
       } else if (st.kind === 'sow' && !r.sowSet && sowOrigin) {
         st.late = dayDiff(s2d(st.done), s2d(sowOrigin.sowOn));
       } else {
@@ -356,6 +359,7 @@
       const flow = objectOr(p.workflow, {}), history = flow.history;
       if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
       const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null };
+      if (kind === 'sow' && validDate(st.planned)) entry.planned = d2s(st.planned);
       const planting = { ...p, done: dates, workflow: { ...flow, history: [...(history || []), entry] } };
       if (kind === 'sow' && typeof engine.traySlotFor === 'function') {
         const traySlot = engine.traySlotFor(planting, date);

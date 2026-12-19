@@ -1074,6 +1074,7 @@
     'plantings[].workflow.history[].follow.to': 'text',
     'plantings[].workflow.history[].kind': 'text',
     'plantings[].workflow.history[].note': 'text',
+    'plantings[].workflow.history[].planned': 'text',
     'plantings[].workflow.history[].previousActual': 'null|text',
     'plantings[].workflow.history[].sowingReview': 'object',
     'plantings[].workflow.history[].sowingReview.batchId': 'text',
