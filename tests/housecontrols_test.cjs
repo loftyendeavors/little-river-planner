@@ -70,4 +70,17 @@ const fan = HC.things({ ...set, c2: { mode: 'AUTO', offset: 11 } }, { ...names, 
 check('a fan in Auto with the louvers and the vents off is said, and not once either can open', !!HC.clashes(fan, still, 75, null).c2 && !HC.clashes(fan, { ...still, c1: set.c1 }, 75, null).c2, null);
 check('every terminal takes something that is known, and every output of the controls has a terminal', HC.PORTS.every(p => p.takes.every(k => HC.GEAR[k])) && [...HC.HEAT, ...HC.COOL, ...HC.VENT].every(k => HC.PORTS.some(p => p.key === k)), null);
 check('a house whose settings are not all there is not drawn from them', HC.whole({ ...set, alarm1l: 33, alarm1h: 95 }) && !HC.whole({ ...set, alarm1l: 33, alarm1h: 95, c3: undefined }) && !HC.whole(undefined), null);
+same('the glass house floor is 50 F even if the service still reports 38, and heat-start controls stop at 50', [HC.heatFloor('glass', { guardF: 38 }), HC.startFields(h1, set, 60, 40, { house: 'glass', guardF: 38, least: 52 }).offset], [50, 2]);
+const glassSet = { ...set, h1: { mode: 'AUTO', offset: 2 }, h2: { mode: 'OFF', offset: 4 } };
+const glassProg40 = { daysp: 40, nitsp: 40, difsp: 40, dayst: '06:00', nitst: '18:00', difst: '04:00' };
+const glassProg52 = { daysp: 60, nitsp: 52, difsp: 56, dayst: '06:00', nitst: '18:00', difst: '04:00' };
+check('on Glass GH at 40 F, a non-heat change (vents or cooling) goes through while a partial set-point edit leaving heat under 50 F is refused',
+  HC.freezeAfter('glass', glassSet, { ...glassSet, c1: { mode: 'OFF', offset: 8 } }, glassProg40, glassProg40, { guardF: 38 }) === ''
+  && HC.freezeAfter('glass', glassSet, glassSet, glassProg40, { ...glassProg40, dayst: '07:00' }, { guardF: 38 }) === ''
+  && HC.freezeAfter('glass', glassSet, glassSet, glassProg40, { ...glassProg40, daysp: 60 }, { guardF: 38 }) !== ''
+  && HC.freezeAfter('glass', glassSet, glassSet, glassProg52, { ...glassProg52, nitsp: 51 }, { guardF: 38 }) !== ''
+  && HC.freezeAfter('glass', glassSet, glassSet, glassProg52, { ...glassProg52, nitsp: 52 }, { guardF: 38 }) === ''
+  && HC.freezeAfter('glass', glassSet, { ...glassSet, h2: { mode: 'AUTO', offset: 4 } }, glassProg52, glassProg52, { guardF: 38 }) !== ''
+  && HC.freezeAfter('glass', glassSet, glassSet, { daysp: 60 }, { daysp: 62 }, { guardF: 38 }) !== '',
+  null);
 console.log(JSON.stringify({ passed: passed.length, of: passed.length + failed.length, failed }));

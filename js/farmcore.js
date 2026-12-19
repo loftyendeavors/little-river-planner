@@ -3085,8 +3085,8 @@
   /* ---------- Houses (the climate module) ----------
      Houses gets air targets, never set points: it turns them into set points with its own offsets, asks a quick approval and
      makes the change (owner, Dec 15; the contract is #480's). freezeGuard is Houses' own rule as an early check (every heat
-     stage in AUTO on at 34 °F or warmer in Houses A and B, 38 °F in the Glass GH, one stage at least in AUTO); Houses' stands. */
-  const HOUSES = { heatOnFloor: { a: 34, b: 34, glass: 38 } };
+     stage in AUTO on at 34 °F or warmer in Houses A and B, 50 °F in the Glass GH, one stage at least in AUTO); Houses' stands. */
+  const HOUSES = { heatOnFloor: { a: 34, b: 34, glass: 50 } };
   /* The week's air targets (°F): night and day by the week's light, the light step's range, the lean and pace steps, the crops'
      floor and ceiling. Nothing without a climate proposal. */
   function toHouses(week) {
@@ -3116,15 +3116,57 @@
     }
     return out;
   }
-  /* The freeze guard on a set of set points. heat: the house's heat stages as Houses reads them, [{ mode, offset }]. */
-  function freezeGuard(houseId, set, heat) {
+  /* The freeze guard on a set of set points (optional current holds the full existing programme for partial edits).
+     heat: the house's heat stages as Houses reads them, [{ mode, offset }]. */
+  function freezeGuard(houseId, set, heat, current) {
     const floor = HOUSES.heatOnFloor[houseId];
-    if (!finite(floor)) return `No freeze floor known for house ${houseId}.`;
-    const auto = (heat || []).filter(h => h && h.mode === 'AUTO' && finite(h.offset));
-    if (!auto.length) return 'No heat stage in AUTO: Houses refuses that.';
-    const points = ['difsp1', 'daysp1', 'nitsp1'].map(k => set[k]).filter(finite);
+    if (!finite(floor)) {
+      return `No freeze floor known for house ${houseId}.`;
+    }
+    const auto = (Array.isArray(heat) ? heat : []).filter(h => h && h.mode === 'AUTO');
+    if (!auto.length) {
+      return 'No heat stage in AUTO: Houses refuses that.';
+    }
+    if (auto.some(h => !finite(h.offset))) {
+      return 'Effective heat start is unknown: every AUTO heat stage needs a finite offset.';
+    }
+    if (!set || typeof set !== 'object') {
+      return 'Effective minimum set point is unknown: complete settings are required.';
+    }
+    const hasCurrent = !!current && typeof current === 'object';
+    const readStage = (obj, k) => {
+      if (Object.prototype.hasOwnProperty.call(obj, k + 'sp1')) {
+        return { present: true, value: obj[k + 'sp1'] };
+      }
+      if (Object.prototype.hasOwnProperty.call(obj, k + 'sp')) {
+        return { present: true, value: obj[k + 'sp'] };
+      }
+      return { present: false, value: undefined };
+    };
+    const points = [];
+    for (const k of ['dif', 'day', 'nit']) {
+      const s = readStage(set, k);
+      if (s.present) {
+        if (!finite(s.value)) {
+          return 'Effective minimum set point is unknown: every set point must be finite.';
+        }
+        points.push(s.value);
+      } else if (hasCurrent) {
+        const c = readStage(current, k);
+        if (!c.present || !finite(c.value)) {
+          return 'Effective minimum set point is unknown: complete effective settings are required.';
+        }
+        points.push(c.value);
+      }
+    }
+    if (!points.length) {
+      return 'Effective minimum set point is unknown: no finite set points supplied.';
+    }
     const lowest = Math.min(...points) - Math.max(...auto.map(h => h.offset));
-    return lowest < floor ? `Heat would come on at ${lowest} °F, under the ${floor} °F freeze floor.` : null;
+    if (lowest < floor) {
+      return `Heat would come on at ${lowest} °F, under the ${floor} °F freeze floor.`;
+    }
+    return null;
   }
 
   /* ---------- The walk's time ----------
