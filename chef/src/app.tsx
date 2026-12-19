@@ -51,7 +51,7 @@ const kitchen = [
   ['Leafy greens', ['bok_choy','cabbage','kale','lettuce']],
   ['Herbs', ['basil','parsley']],
   ['Roots & bulbs', ['carrots','fennel','kohlrabi','onions','potatoes','radishes','turnips']],
-  ['Summer vegetables', ['asian_eggplant','bush_beans','cucumbers','peppers','seasoning_peppers']],
+  ['Summer vegetables', ['asian_eggplant','bush_beans','cucumbers','peppers','seasoning_peppers','snap_peas']],
   ['Tomatoes', ['tomatoes','field_tomatoes','cherry_tomatoes','grape_tomatoes']],
   ['Berries', ['blackberries','raspberries']]
 ] as const
@@ -573,20 +573,21 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:an
 
 function PeakGallery({rows,month,locate,data,monthAway,showMonths}:any){
   return <div className="peakBoard">
-    <div className="peakHeading"><Sun size={19}/><span>Each crop’s highest weekly supply</span>{monthAway&&<button onClick={showMonths}><CalendarDays size={16}/>{MON[month.m]}</button>}</div>
+    <div className="peakHeading"><Sun size={19}/><span>Each square is a week. Green marks peak.</span>{monthAway&&<button onClick={showMonths}><CalendarDays size={16}/>{MON[month.m]}</button>}</div>
     <div className="peakGallery">
       {rows.map((r:Row,j:number)=>{
         const high=peakWeeks(r,month)
         const plan=high.filter(i=>shown(r,i,data.requests)?.amount)
         return <article key={r.id} className="peakTile">
-          <button className="peakPicture" aria-label={'Plan '+foodName(r)+', '+quantity(r,peak(r))+' at peak on '+weeksText(high)}
+          <button className="peakPicture" aria-label={'Plan '+foodName(r)+', '+quantity(r,peak(r))+' at peak for weeks starting '+weeksText(high)}
             onClick={()=>locate({r,dates:high})}>
             <span className="peakImage"><Pic id={r.photo} eager={j<6}/>{!!plan.length&&<span className="plannedFlag"><Pencil size={13}/>In plan</span>}</span>
             <span className="peakTitle"><b>{r.name}</b><span>{quantity(r,peak(r))} <small>per week</small></span></span>
           </button>
-          <div className="peakBand" role="group" aria-label={MONTH[month.m]+' peak dates for '+foodName(r)}>
+          <span className="peakWeeks">Weeks starting in {MON[month.m]}</span>
+          <div className="peakBand" role="group" aria-label={MONTH[month.m]+' peak weeks for '+foodName(r)}>
             {month.weeks.map((i:number)=>high.includes(i)?
-              <button key={i} aria-label={'Plan '+foodName(r)+' on '+md(i)} className={plan.includes(i)?'plannedDay':''} onClick={()=>locate({r,i})}>{Number(SNAP.mondays[i].slice(8))}</button>:
+              <button key={i} aria-label={'Plan '+foodName(r)+' for the week starting '+md(i)} className={plan.includes(i)?'plannedDay':''} onClick={()=>locate({r,i})}>{Number(SNAP.mondays[i].slice(8))}</button>:
               <span key={i}>{Number(SNAP.mondays[i].slice(8))}</span>)}
           </div>
         </article>
@@ -774,13 +775,15 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
   const prior=booked>0&&!amount&&!active
   const showUnit=prior||!!value||((active||!showSupply)&&!full&&!skipped)
   const size=String(Math.max(1,Math.min(4,value.length)))+'ch'
+  const empty = !active&&!value&&!prior&&!full&&!skipped
   const cell=<label key={i} htmlFor={editable?inputId:undefined}
     className={'dateCell'+(!editable?' isOff':'')+(active?' writing':'')+(amount||booked?' filled':'')+(over||error?' over':'')}>
     <span className="dayName">{md(i)}</span>
     {showSupply&&<span className="amountOpen" aria-label={editable?quantity(r,left)+' available':'Unavailable'}>
       {editable||total?<Amount r={r} n={left}/>: '–'}
     </span>}
-    {editable?<span className={'amountField'+(!active&&!value&&!prior&&!full&&!skipped?' unset':'')+(prior?' previous':'')} style={{'--num':size} as React.CSSProperties}>
+    {editable?<span className={'amountField'+(empty?' unset':'')+(prior?' previous':'')} style={{'--num':size} as React.CSSProperties}>
+      {empty&&<Pencil aria-hidden="true" size={15}/>}
       <input id={inputId} type="text" inputMode={r.unit==='lb'?'decimal':'numeric'} enterKeyHint="done" autoComplete="off"
         aria-label={label} aria-describedby={active?'weekFeedback':undefined} aria-invalid={!!error||over}
         value={value} placeholder={prior?fig(booked):skipped?'Skip':full?'Ask':'0'} onFocus={e=>{start();e.currentTarget.select()}}
@@ -1050,10 +1053,10 @@ function WantMore({r,month,requests,close,apply,initial}:any){
 
 const topics=[
   ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. Your answers, hearts and amounts stay in place until you edit them.'],
-  ['Month','Choose a month. Each date shows the amount still available in green. Tap the number field below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
+  ['Month','Choose a month. Each date shows the amount still available in green. Tap the pencil below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
   ['Season','The amount above each bar is your total available that month. Orange marks the dates in your plan. Tap a row for exact dates and varieties. Tap a month for weekly amounts, then a number to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
-  ['At peak','Dark dates show when the farm expects the largest weekly amount for that crop. Tap a photo to open the crop in Month or a dark date to enter an amount.'],
+  ['At peak','Each square shows the Monday that starts a harvest week. Green marks the weeks with the highest supply for that crop. Tap a green square to enter an amount or the photo to open the crop in Month.'],
   ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],
   ['Changes and suggestions','The calendar updates from the farm’s plan. If dates change, check Review before sharing your plan. To ask for a crop or date you can’t find, choose Suggest a new variety at the bottom of the calendar.']
@@ -1746,6 +1749,7 @@ let photoByLabel=new Map<string,string>()
 // The sample shortens supplier labels in make-fixture.cjs. The planner
 // removes trademarks and F1, then caps labels at 40 characters. Register
 // exact spellings only. A new variety must never inherit a partial match.
+const expertiseLabel = 'Expertise Salanova – Hydroponic Green Sweet Crisp'
 const supplierPhotos = [
   ['Bok choy','Nabai Spring Pak Choi','v_nabai'],
   ['Kale','Chameleon Kale','v_chameleon'],
@@ -1755,7 +1759,8 @@ const supplierPhotos = [
   ['Blackberries','Prime-Ark Freedom Primocane Blackberry','v_prime_ark_freedom'],
   ['Blackberries','Sweet-Ark Ponca Blackberry','v_sweet_ark_ponca'],
   ['Seasoning peppers','Aji Dulce 1 Pepper Seeds','v_aji_dulce'],
-  ['Lettuce','Expertise Salanova – Hydroponic Green Sweet Crisp','v_salanova_green_sweet_crisp'],
+  ['Lettuce',expertiseLabel,'v_salanova_green_sweet_crisp'],
+  ['Snap peas','Super Sugar Snap','v_super_sugar_snap'],
   ['Bush beans','Bean Dawson Seed','v_dawson'],
   ['Cucumbers','Katrina Mini Cucumber Seed | Non-Treated | Paramount','v_katrina'],
   ['Cucumbers','Cucumber Snack Seed','v_snack'],
@@ -1765,9 +1770,15 @@ const supplierPhotos = [
 ]
 export function withPhotos(c:any,ids:string[]){
   const varieties=c.varieties?.map((v:any)=>{
-    if(ids.includes(v.photo))return v
-    const id=photoByLabel.get(keyFor(c.name,v.name))
-    return id&&ids.includes(id)?{...v,photo:id}:v
+    // The sheet cuts this label in the middle of "Sweet". Only expand
+    // the exact crop, published label and corresponding planner photo key.
+    // Keep the original sheet intact, even if the photo store is offline.
+    const clipped = c.name==='Lettuce' && v.name===expertiseLabel.slice(0,40) &&
+      (v.photo==='v_expertise_salanova_hydroponic_green_swee'||v.photo==='v_salanova_green_sweet_crisp')
+    const item = clipped ? {...v,name:expertiseLabel} : v
+    if(ids.includes(item.photo))return item
+    const id=photoByLabel.get(keyFor(c.name,item.name))
+    return id&&ids.includes(id)?{...item,photo:id}:item
   })
   const photo=ids.includes(c.photo)?c.photo:varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
   return {...c,photo,varieties,category:c.photo}

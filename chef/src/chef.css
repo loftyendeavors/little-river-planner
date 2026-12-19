@@ -95,7 +95,7 @@ small{font-size:13px}
 .tile[aria-pressed=true] .tilePic:after{box-shadow:inset 0 0 0 3px var(--now)}
 .tile[aria-pressed=true]{color:var(--ink);font-weight:600}
 .heart{position:absolute;right:4px;bottom:4px;display:grid;place-items:center;width:24px;height:24px;border-radius:var(--pill);background:#fff;color:var(--now);box-shadow:0 1px 3px rgb(19 36 28/.25)}
-.tileName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tileName{display:block;max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
 .tilePrice{color:var(--ink);font-weight:600}
 .dots{display:flex;justify-content:center;gap:4px;padding-top:4px}
 .dots i{width:12px;height:4px;border-radius:var(--pill);background:var(--tint)}
@@ -111,7 +111,9 @@ small{font-size:13px}
   .askBody{flex-direction:row;align-items:flex-start;gap:24px;padding-top:16px}
   .hero{flex:0 0 52%;aspect-ratio:3/2;min-height:0}
   .askSide{flex:1;min-width:0;gap:12px}
-  .tiles{grid-auto-flow:row;grid-template-columns:repeat(4,1fr);grid-auto-columns:auto;overflow:visible;scroll-snap-type:none}
+  .tiles{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-columns:auto;overflow:visible;scroll-snap-type:none}
+  .tiles:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tiles:has(>:nth-child(2):last-child) .tilePic{height:112px;width:100%}
 }
 
 /* ---------- The calendar ---------- */
@@ -1226,7 +1228,8 @@ html{scroll-padding-top:164px}
   .qDays:has(>:nth-child(5)) button small{font-size:14px;font-weight:600}
   .qDays:has(>:nth-child(5)) button small span{font-size:12px;font-weight:400}
   .ask .tiles{grid-auto-columns:calc((100% - 24px)/4);scroll-padding-inline:4px}
-  .ask .tiles:has(>:nth-child(2):last-child){grid-auto-columns:min(104px,calc((100% - 8px)/2))}
+  .ask .tiles:has(>:nth-child(2):last-child){grid-auto-columns:min(172px,calc((100% - 8px)/2))}
+  .ask .tiles:has(>:nth-child(2):last-child) .tilePic{max-height:100px}
   .ask .tiles:has(>:nth-child(3):last-child){grid-auto-columns:min(104px,calc((100% - 16px)/3))}
   .ask .tileName{font-size:13px}
   .ask .tilePic{width:100%}
@@ -2203,9 +2206,10 @@ html{scroll-padding-top:125px}
 .calendar .monthKey svg{stroke-width:2.25}
 .calendar .calendarKey .monthKey span:nth-child(2){color:#994418}
 .amountField input{width:calc(var(--num) + .22ch);max-width:calc(100% - 16px);text-align:center}
-.amountField.unset input:placeholder-shown{max-width:30px;width:26px;color:#795d42;line-height:1.3;border-bottom:1px solid #dcbfa8}
-.amountField.unset input::placeholder{color:#9b795e}
-.amountField.unset{gap:2px}
+.amountField.unset{position:relative;gap:3px;color:#9b4c22}
+.amountField.unset svg{pointer-events:none;flex:none}
+.dateBand .amountField.unset input:placeholder-shown{position:absolute;inset:0;width:100%;height:100%;max-width:none;cursor:text}
+.amountField.unset input::placeholder{color:transparent}
 .amountField.previous{flex-direction:column;gap:1px}
 .amountField.previous input:placeholder-shown{width:100%;text-align:center}
 .amountField.previous input::placeholder{color:#93461f;font-weight:630}
@@ -2218,8 +2222,6 @@ html{scroll-padding-top:125px}
 @media(max-width:969px){
   .dateBand:not(.weightBand) .amountField input{max-width:100%;text-align:center}
   .dateBand:not(.weightBand) .amountField{min-height:48px}
-  .dateBand:not(.weightBand) .amountField.unset input{height:24px}
-  .dateBand:not(.weightBand) .amountField.unset:has(small) input{border:none}
   .amountField input:is([placeholder="Ask"],[placeholder="Skip"]):placeholder-shown{width:100%;max-width:100%}
   .dateBand .amountField small{font-size:12px}
 }
@@ -2324,6 +2326,7 @@ html{scroll-padding-top:125px}
 .peakTitle{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:11px 14px 6px;font-size:16px;font-weight:600;color:#20523a}
 .peakTitle b{color:var(--ink);font-size:21px;line-height:1.08;letter-spacing:-.03em;overflow-wrap:anywhere}
 .peakTitle small{font-weight:500;color:var(--mute);font-size:14px}
+.peakWeeks{margin:3px 12px 4px;font-size:13px;font-weight:550;color:#506653}
 .peakBand{display:flex;align-items:stretch;min-height:44px;margin:2px 12px 11px;overflow:hidden;border-radius:8px;background:#eff2ed}
 .peakBand>*{flex:1;display:grid;place-items:center;font-size:15px;color:#626d63;font-variant-numeric:tabular-nums}
 .peakBand button{position:relative;color:white;background:var(--peak);font-weight:650;box-shadow:inset 1px 0 #ffffff28}
@@ -2359,6 +2362,7 @@ html{scroll-padding-top:125px}
   .peakGallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .peakTitle{padding:11px 11px 5px;font-size:15px}
   .peakTitle b{font-size:19px}
+  .peakWeeks{margin-inline:10px;font-size:12px}
   .peakBand{margin:2px 9px 9px}
   .peakTitle small{font-size:13px}
   .seasonMap{--label:135px;--gut:9px}
@@ -2396,6 +2400,7 @@ html{scroll-padding-top:125px}
   .guideKey,.extraDates button{font-size:13px}
   .peakTitle{font-size:14px;padding:9px 8px 5px}
   .peakTitle b{font-size:16px}
+  .peakWeeks{margin-inline:7px}
   .peakBand{margin:1px 5px 6px}
   .calendar .calMode button{font-size:14px;gap:4px}
   .top .brand b{font-size:12px}

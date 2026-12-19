@@ -151,6 +151,7 @@ const cases = [
   ['Blackberries','Sweet-Ark Ponca Blackberry','v_sweet_ark_ponca'],
   ['Seasoning peppers','Aji Dulce 1 Pepper Seeds','v_aji_dulce'],
   ['Lettuce','Expertise Salanova – Hydroponic Green Sweet Crisp','v_salanova_green_sweet_crisp'],
+  ['Snap peas','Super Sugar Snap','v_super_sugar_snap'],
   ['Bush beans','Bean Dawson Seed','v_dawson'],
   ['Cucumbers','Katrina Mini Cucumber Seed | Non-Treated | Paramount','v_katrina'],
   ['Cucumbers','Cucumber Snack Seed','v_snack'],
@@ -174,6 +175,15 @@ for(const [name,label,expected] of cases){
   assert.equal(v.photo,'unlisted')
 }
 console.log('Published supplier labels match the approved photos, including both shortened labels.')
+
+const fullName = 'Expertise Salanova – Hydroponic Green Sweet Crisp'
+const clipped = {id:'green',name:fullName.slice(0,40),photo:'v_expertise_salanova_hydroponic_green_swee',weeks:[0]}
+const lettuce = {name:'Lettuce',photo:'lettuce',varieties:[clipped]}
+const expandedLettuce = mod.exports.withPhotos(lettuce,known)
+assert.deepEqual(expandedLettuce.varieties,[{...clipped,name:fullName,photo:'v_salanova_green_sweet_crisp'}])
+assert.equal(mod.exports.withPhotos(lettuce,[]).varieties[0].name,fullName)
+assert.equal(mod.exports.withPhotos({...lettuce,name:'Other'},known).varieties[0].name,fullName.slice(0,40))
+assert.equal(clipped.name,fullName.slice(0,40))
 
 async function checkLiveLibrary(){
   const {useCatalog,shot}=mod.exports
