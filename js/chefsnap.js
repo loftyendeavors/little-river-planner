@@ -10,7 +10,7 @@
  *     mondays: ['YYYY-MM-DD', …],               every Monday of the season, in order, one week apart
  *     crops: [{ id, name, unit, price, kind: 'veg' | 'flower', photo, weekly: [amount per Monday],
  *               min?: the smallest weekly amount worth promising (owner's word Dec 18, 3:28 pm), countWord?: [one, many]
-               (for crops sold 'each': ['bulb', 'bulbs']), varieties?: [{ id, name, photo }] }],
+               (for crops sold 'each': ['bulb', 'bulbs']), varieties?: [{ id, name, photo, weeks?: number[] }] }],
  *     trays?: { photo, mixes: [{ id, name, photo, price, weekly: [trays per Monday] }] },   microgreens by the tray, each with its price
                and this restaurant's trays a week (owner's word Dec 18, 5:27 pm)
  *     monthPhotos?: { 'YYYY-MM': photo },
@@ -43,8 +43,20 @@
     const min = Number(c.min);
     if (Number.isFinite(min) && min > 0) out.min = Math.round(min * 10) / 10;
     if (Array.isArray(c.countWord) && c.countWord.length === 2 && c.countWord.every(w => text(w, 20))) out.countWord = c.countWord.map(w => text(w, 20));
-    const varieties = (Array.isArray(c.varieties) ? c.varieties : []).map(v => ({ id: key(v.id), name: text(v.name, 40), photo: key(v.photo) })).filter(v => v.id && v.name);
-    if (varieties.length) out.varieties = varieties.slice(0, 12);
+    const varieties = [];
+    for (const v of Array.isArray(c.varieties) ? c.varieties : []) {
+      if (!v || !key(v.id) || !text(v.name, 40)) continue;
+      const item = { id: key(v.id), name: text(v.name, 40), photo: key(v.photo) };
+      // Week indexes are relative to this season's fixed Monday list.
+      // Publish presence, never yields. A second planting can leave a gap.
+      if (v.weeks != null) {
+        if (!Array.isArray(v.weeks)) continue;
+        item.weeks = [...new Set(v.weeks.filter(i => Number.isInteger(i) && i >= 0 && i < weeks && weekly[i] > 0))].sort((a, b) => a - b);
+        if (!item.weeks.length) continue;
+      }
+      varieties.push(item);
+    }
+    if (varieties.length) out.varieties = varieties;
     return out;
   }
 
@@ -75,7 +87,7 @@
       return { id: key(m && m.id), name: text(m && m.name, 40), photo: key(m && m.photo), price: Number.isFinite(price) && price > 0 ? Math.round(price * 100) / 100 : 0,
         weekly: Array.from({ length: mondays.length }, (_, i) => Math.floor(amount(Number(((m && m.weekly) || [])[i])))) };
     }).filter(m => m.id && m.name && m.price > 0 && m.weekly.some(Boolean));
-    if (mixes.length && (!out.kinds || out.kinds.includes('micro'))) out.trays = { photo: key(snap.trays.photo) || mixes[0].photo, mixes: mixes.slice(0, 12) };
+    if (mixes.length && (!out.kinds || out.kinds.includes('micro'))) out.trays = { photo: key(snap.trays.photo) || mixes[0].photo, mixes };
     if (snap.monthPhotos && typeof snap.monthPhotos === 'object') {
       const photos = {};
       for (const [k, v] of Object.entries(snap.monthPhotos)) if (/^\d{4}-\d{2}$/.test(k) && key(v)) photos[k] = v;
@@ -112,7 +124,7 @@
     return into;
   }
 
-  const ALLOWED = new Set(['v', 'sample', 'updated', 'farm', 'name', 'grower', 'phone', 'restaurant', 'id', 'mondays', 'crops', 'unit', 'price', 'kind', 'photo', 'min', 'countWord', 'weekly', 'varieties', 'trays', 'mixes', 'monthPhotos', 'kinds']);
+  const ALLOWED = new Set(['v', 'sample', 'updated', 'farm', 'name', 'grower', 'phone', 'restaurant', 'id', 'mondays', 'crops', 'unit', 'price', 'kind', 'photo', 'min', 'countWord', 'weekly', 'weeks', 'varieties', 'trays', 'mixes', 'monthPhotos', 'kinds']);
   /** Field names outside the contract, other than month keys of monthPhotos. */
   function stray(snap) {
     const months = new Set(Object.keys((snap && snap.monthPhotos) || {}));

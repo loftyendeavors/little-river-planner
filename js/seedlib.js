@@ -527,7 +527,7 @@
       if (!seeds && !grams) { if (isPacket(label) && price != null) unsized.push({ label, price }); continue; }
       const stated = seeds ? 'count' : 'weight';
       if (!seeds && rate) { seeds = Math.round(grams * rate); worked = 'seeds'; } else if (!grams && rate) { grams = seeds / rate; worked = 'grams'; }
-      const key = `${stated === 'count' ? seeds : Math.round(grams * 100) + 'cg'}|${price}`;
+      const key = `${stated === 'count' ? seeds : grams + 'g'}|${price}`;
       if (seen.has(key)) continue;
       seen.add(key);
       list.push({ label, price, seeds: seeds || null, grams: grams || null, worked, stated });
@@ -558,39 +558,105 @@
    * prices is covered with the least left over.
    */
   function cover(amount, list, unit) {
-    const dim = unit === 'g' ? 'grams' : 'seeds', scale = unit === 'g' ? 100 : 1, need = Math.ceil(amount * scale - 1e-9);
-    if (!(need > 0) || !Number.isFinite(need) || need > Number.MAX_SAFE_INTEGER) return null;
-    const usable = (list || []).map(p => ({ pack: p, size: Math.round(p[dim] * scale), price: p.price })).filter(x => x.size >= 1);
-    const priced = usable.filter(x => x.price > 0), sizes = priced.length ? priced : usable;
+    const dim = unit === 'g' ? 'grams' : 'seeds';
+    const target = Number(amount);
+    if (!(target > 0) || target > Number.MAX_SAFE_INTEGER) return null;
+    const usable = (list || []).filter(p => Number.isFinite(p[dim]) && p[dim] > 0);
+    const priced = usable.filter(p => p.price > 0);
+    const sizes = (priced.length ? priced : usable).sort((a, b) => b[dim] - a[dim]);
     if (!sizes.length) return null;
-    let best = null;
-    const offer = items => {
-      const total = items.reduce((n, i) => n + i.n * i.x.size, 0), cost = priced.length ? items.reduce((n, i) => n + i.n * i.x.price, 0) : 0, count = items.reduce((n, i) => n + i.n, 0);
-      if (total < need) return;
-      if (!best || cost < best.cost - 0.00001 || (Math.abs(cost - best.cost) < 0.00001 && (total < best.total || (!priced.length && total === best.total && count < best.count)))) best = { items, total, cost, count };
-    };
-    for (const x of sizes) offer([{ n: Math.ceil(need / x.size), x }]);
-    if (priced.length > 1) {
-      const gcd = (a, b) => (b ? gcd(b, a % b) : a), step = sizes.reduce((g, x) => gcd(g, x.size), 0), goal = Math.ceil(need / step);
-      if (goal <= 250000) {
-        const cost = new Float64Array(goal + 1).fill(Infinity), previous = new Int32Array(goal + 1), choice = new Int32Array(goal + 1).fill(-1), quantity = new Float64Array(goal + 1);
-        cost[0] = 0;
-        for (let q = 0; q < goal; q++) {
-          if (!Number.isFinite(cost[q])) continue;
-          for (let i = 0; i < sizes.length; i++) {
-            const x = sizes[i], next = Math.min(goal, q + x.size / step), value = cost[q] + x.price, qty = quantity[q] + x.size;
-            if (value < cost[next] - 0.00001 || (Math.abs(value - cost[next]) < 0.00001 && qty < quantity[next])) { cost[next] = value; previous[next] = q; choice[next] = i; quantity[next] = qty; }
-          }
-        }
-        if (choice[goal] >= 0) { const counts = new Map(); for (let q = goal; q > 0; q = previous[q]) counts.set(choice[q], (counts.get(choice[q]) || 0) + 1); offer([...counts].map(([i, n]) => ({ n, x: sizes[i] }))); }
-      } else {
-        for (let i = 0; i < sizes.length; i++) for (let j = i + 1; j < sizes.length; j++) {
-          const a = sizes[i], b = sizes[j], limit = Math.min(2000, Math.ceil(need / a.size));
-          for (let n = 0; n <= limit; n++) { const m = Math.max(0, Math.ceil((need - n * a.size) / b.size)); offer([{ n, x: a }, { n: m, x: b }].filter(k => k.n)); }
+
+    // Six 1.2 g packs cover 7.2 g. Use integer units only if every original quantity round-trips exactly.
+    let scale = 1;
+    if (unit === 'g') {
+      const weights = [target, ...sizes.map(p => p.grams)];
+      for (let factor = 1; factor <= 1e15; factor *= 10) {
+        if (weights.every(g => Number.isSafeInteger(Math.round(g * factor)) && Math.round(g * factor) / factor === g)) {
+          scale = factor;
+          break;
         }
       }
     }
-    return { items: best.items.map(i => ({ n: i.n, pack: i.x.pack })).sort((a, b) => (b.pack[dim] || 0) - (a.pack[dim] || 0)), total: best.total / scale, cost: priced.length ? best.cost : null };
+    const unitsOf = value => scale === 1 ? value : Math.round(value * scale);
+    const need = unitsOf(target);
+    const sizeOfPack = pack => unitsOf(pack[dim]);
+    // When a converted weight cannot use integer units, two equivalent sums can differ by a floating-point step.
+    const atTarget = value => unit === 'g' && scale === 1 && Math.abs(value - need) <= Number.EPSILON * need ? need : value;
+    // Check the product as well as the quotient. Dividing an exact multiple can land just above an integer.
+    function toFinish(total, size) {
+      const n = Math.floor((need - total) / size);
+      return atTarget(total + n * size) >= need ? n : n + 1;
+    }
+    const better = (cost, total, count, current) => !current || cost < current.cost - 0.00001 ||
+      (Math.abs(cost - current.cost) < 0.00001 && (total < current.total ||
+        (!priced.length && total === current.total && count < current.count)));
+    let best = null;
+    function offer(items) {
+      const total = atTarget(items.reduce((sum, i) => sum + i.n * sizeOfPack(i.pack), 0));
+      if (total < need || !Number.isFinite(total)) return;
+      const cost = priced.length ? items.reduce((sum, i) => sum + i.n * i.pack.price, 0) : 0;
+      const count = items.reduce((sum, i) => sum + i.n, 0);
+      if (better(cost, total, count, best)) best = { items, total, cost, count };
+    }
+    for (const pack of sizes) offer([{ n: toFinish(0, sizeOfPack(pack)), pack }]);
+
+    const searchLimit = 250000;
+    if (sizes.length > 1) {
+      // Only index by a common step that divides the actual sizes. Never round a pack to make it fit the table.
+      const gcd = (a, b) => b ? gcd(b, a % b) : a;
+      const step = sizes.reduce((g, p) => gcd(g, sizeOfPack(p)), 0);
+      const goal = toFinish(0, step);
+      if (goal <= searchLimit) {
+        const orders = new Array(goal + 1);
+        orders[0] = { cost: 0, total: 0, count: 0 };
+        for (let q = 0; q < goal; q++) {
+          const order = orders[q];
+          if (!order) continue;
+          for (const pack of sizes) {
+            const units = q + sizeOfPack(pack) / step;
+            const next = Math.min(goal, units);
+            const total = atTarget(units * step);
+            const cost = order.cost + (priced.length ? pack.price : 0);
+            const count = order.count + 1;
+            if (better(cost, total, count, orders[next])) orders[next] = { cost, total, count, pack, previous: q };
+          }
+        }
+        const counts = new Map();
+        for (let q = goal; q > 0; q = orders[q].previous) {
+          const pack = orders[q].pack;
+          counts.set(pack, (counts.get(pack) || 0) + 1);
+        }
+        offer(sizes.filter(pack => counts.has(pack)).map(pack => ({ n: counts.get(pack), pack })));
+      } else {
+        // Mixed metric and ounce packs can have a tiny common step. Work in whole packs instead.
+        let remaining = searchLimit;
+        const items = [];
+        const rates = [];
+        for (let i = sizes.length - 1; i >= 0; i--) {
+          rates[i] = Math.min(rates[i + 1] ?? Infinity, sizes[i].price / sizeOfPack(sizes[i]));
+        }
+        function mix(index, total, cost, count) {
+          const pack = sizes[index];
+          const n = toFinish(total, sizeOfPack(pack));
+          // Even buying the rest at the best unit price, or in the largest remaining packs, must be able to help.
+          if (priced.length && best && cost + (need - total) * rates[index] > best.cost + 0.00001) return;
+          if (!priced.length && best && best.total === need && count + n >= best.count) return;
+          if (n > 0 && items.length) offer([...items, { n, pack }]);
+          if (index + 1 === sizes.length) return;
+          const limit = priced.length && best ? Math.min(n - 1, Math.floor((best.cost - cost + 0.00001) / pack.price)) : n - 1;
+          for (let k = limit; k >= 0 && remaining > 0; k--) {
+            const nextCost = cost + (priced.length ? k * pack.price : 0);
+            remaining--;
+            if (k) items.push({ n: k, pack });
+            mix(index + 1, total + k * sizeOfPack(pack), nextCost, count + k);
+            if (k) items.pop();
+          }
+        }
+        mix(0, 0, 0, 0);
+      }
+    }
+    if (!best) return null;
+    return { items: best.items, total: best.total / scale, cost: priced.length ? best.cost : null };
   }
   /**
    * What covers a shortfall of one variety, in its vendor's own sizes: { how: 'sizes', text, items, total, cost, sizes }
@@ -771,7 +837,10 @@
     }
     const entries = used.map(u => ({ lotId: u.lotId, quantity: u.quantity, unit, date, batchId, source: 'sowing' }));
     if (left > 1e-9) entries.push({ lotId: null, quantity: left, unit, date, batchId, source: 'sowing', untracked: true });
-    const workflow = { ...flow, history: [...history, { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: s.kind, previousActual: null, sowingReview: { v: 1, batchId, unit } }] };
+    const planned = s.kind === 'sow' && s.planned instanceof Date && !Number.isNaN(+s.planned) ? isoOf(s.planned) : null;
+    const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: s.kind, previousActual: null, sowingReview: { v: 1, batchId, unit } };
+    if (planned) entry.planned = planned;
+    const workflow = { ...flow, history: [...history, entry] };
     if (entries.length) workflow.seedUse = [...uses, ...entries];
     return { planting: { ...p, done, workflow }, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, batchId };
   }
