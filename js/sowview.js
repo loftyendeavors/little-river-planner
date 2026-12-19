@@ -155,7 +155,7 @@
     if (!line || !line.members || !line.members.length) return [];
     if (line.state === 'part' && line.open && line.open.length) return line.open;
     if (line.state === 'done') {
-      const dated = line.members.filter(m => (m.s ? m.s.done : m.st && m.st.done));
+      const dated = line.members.filter(m => (m.st ? m.st.done : m.s && (m.s.done || m.s.sown)));
       if (dated.length > 0 && dated.length < line.members.length) return dated;
     }
     return line.members;

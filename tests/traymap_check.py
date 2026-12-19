@@ -730,6 +730,26 @@ with sync_playwright() as p:
               and part_short_nu["readyAmt"] == "49 seeds" and part_short_nu["readyFlag"] == "Short: 21 seeds on hand",
               {"short_both_tk": short_both_tk, "short_both_nu": short_both_nu, "skip_tk": skip_tk, "skip_nu": skip_nu, "part_short_tk": part_short_tk, "part_short_nu": part_short_nu})
         sp3.context.close()
+
+        # Round-1 T3 review (not-blocking note): finished sowing line with one member ticked and the other closed only by later work keeps both locations to match doneAmount
+        sp4 = new_page(clock="2027-04-19T10:00:00")
+        sp4.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+        sp4.evaluate("""() => {
+          LRFApp.recordSowing('p0148', { date: '2027-03-29' });
+          LRFApp.recordWork([{ id: 'p0155', kind: 'field' }], { date: '2027-04-19', follow: true });
+          LRFApp.setView('sow');
+          LRFSowView.show('2027-03-29');
+        }""")
+        sp4.wait_for_timeout(200)
+        later_sow = sp4.evaluate(READ_SOW_PART, sow_case)
+        check("#679 sowing: finished sowing line with one member ticked and one closed by later work names both towers to match its 98-seed doneAmount",
+              later_sow["state"] == "done"
+              and later_sow["doneAmount"] == 98
+              and "Tower Line A 1, 2" in later_sow["tkSub"]
+              and "98 seeds" in later_sow["wkText"]
+              and "Tower Line A 1, 2" in later_sow["wkText"],
+              later_sow)
+        sp4.context.close()
     else:
         sp.context.close()
 

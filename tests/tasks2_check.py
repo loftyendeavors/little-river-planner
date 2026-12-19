@@ -1048,6 +1048,113 @@ def run(pw):
                   {"tk_pot": tk_pot, "nu_pot": nu_pot, "nu_map": nu_map, "po": po})
             js(pp2, "A.undo(); return null;")
             settle(pp2)
+
+        # Round-1 T3 review: finished job row must check the job step's done record (m.st.done), not the sowing's (m.s.done)
+        done_meta = js(pp2, """const pa = S.engine.planting(arg.a.id);
+          const pb = S.engine.planting(arg.b.id);
+          const sa = pa && SL.sowing(S.engine, pa);
+          const ra = pa && S.engine.calc(pa);
+          const l = V.jobs().find(x => x.key === arg.key);
+          const gName = l && l.garden ? l.garden.name : '';
+          const beds = [arg.a.bed, arg.b.bed].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+          return {
+            sowDate: sa && E.validDate(sa.planned) ? E.d2s(sa.planned) : null,
+            unit: ra && ra.tw ? 'tower' : 'bed',
+            bothPlace: `${gName}${/\\d$/.test(gName) ? ':' : ''} ${beds.join(', ')}`,
+          };""", pl)
+        check("#679 finished job: grouped planting-out line carries a planned sowing date for mixed-sowing checks",
+              bool(done_meta and done_meta["sowDate"]), done_meta)
+        if done_meta and done_meta["sowDate"]:
+            # Case 1 (regression from main): Tower 1 sowing ticked, Tower 2 sowing never ticked (closed by later work), both planted out
+            js(pp2, """A.recordSowing(arg.pl.a.id, { date: arg.meta.sowDate });
+              A.recordWork([{ id: arg.pl.a.id, kind: 'field' }, { id: arg.pl.b.id, kind: 'field' }], { date: arg.pl.date, follow: true });
+              A.setView('sow');
+              V.show(arg.pl.date);
+              return null;""", {"pl": pl, "meta": done_meta})
+            settle(pp2)
+            done_both_job = js(pp2, """const l = V.jobs().find(x => x.key === arg.pl.key);
+              const r = row(arg.pl.key);
+              const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+              const hand = l ? V.handling(l) : '';
+              const wk = document.createElement('div');
+              wk.append(V.sheet());
+              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bplants?\\b/.test(tr.textContent));
+              return {
+                state: l && l.state,
+                plants: l && l.plants,
+                sowDone: l ? l.members.map(m => Boolean(m.s && m.s.done)) : [],
+                sub,
+                hand,
+                sheetText: sheetRow ? sheetRow.textContent : '',
+              };""", {"pl": pl})
+            u = done_meta["unit"]
+            both_place = done_meta["bothPlace"]
+            check("#679 finished job: both locations planted with only one sowing ticked shows full plants, 2 locations, and both beds on Tasks, handling, and printed week sheet",
+                  done_both_job["state"] == "done"
+                  and done_both_job["plants"] == pl["totalPlants"]
+                  and done_both_job["sowDone"].count(True) == 1
+                  and f"{full_n} plant" in done_both_job["sub"]
+                  and f"2 {u}s" in done_both_job["sub"]
+                  and f"1 {u}" not in done_both_job["sub"]
+                  and both_place in done_both_job["sub"]
+                  and f"{full_n} plant" in done_both_job["hand"]
+                  and f"2 {u}s" in done_both_job["hand"]
+                  and f"1 {u}" not in done_both_job["hand"]
+                  and f"{full_n} plant" in done_both_job["sheetText"]
+                  and f"2 {u}s" in done_both_job["sheetText"]
+                  and both_place in done_both_job["sheetText"],
+                  {"done_both_job": done_both_job, "both_place": both_place, "unit": u})
+            js(pp2, "A.undo(); A.undo(); return null;")
+            settle(pp2)
+            check("#679 finished job: undoing partly-ticked-sowing finished job restores clean plan", snap(pp2)["plan"] == base2["plan"])
+
+            # Case 2 (other way round): both sowings ticked, Tower 1 planted out, Tower 2 plant-out skipped
+            js(pp2, """A.recordWork([{ id: arg.pl.a.id, kind: 'sow' }, { id: arg.pl.b.id, kind: 'sow' }], { date: arg.meta.sowDate, follow: true });
+              A.recordWork([{ id: arg.pl.a.id, kind: 'field' }], { date: arg.pl.date, follow: true });
+              A.skipWork([{ id: arg.pl.b.id, kind: 'field' }], arg.pl.date);
+              A.setView('sow');
+              V.show(arg.pl.date);
+              return null;""", {"pl": pl, "meta": done_meta})
+            settle(pp2)
+            done_skip_job = js(pp2, """const l = V.jobs().find(x => x.key === arg.pl.key);
+              const r = row(arg.pl.key);
+              const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+              const hand = l ? V.handling(l) : '';
+              const wk = document.createElement('div');
+              wk.append(V.sheet());
+              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bplants?\\b/.test(tr.textContent));
+              return {
+                state: l && l.state,
+                plants: l && l.plants,
+                sowDone: l ? l.members.map(m => Boolean(m.s && m.s.done)) : [],
+                stepDone: l ? l.members.map(m => Boolean(m.st && m.st.done)) : [],
+                sub,
+                hand,
+                sheetText: sheetRow ? sheetRow.textContent : '',
+              };""", {"pl": pl})
+            check("#679 finished job: both sowings ticked with one location planted and one skipped shows only recorded plants, 1 location, and recorded bed on Tasks, handling, and printed week sheet",
+                  done_skip_job["state"] == "done"
+                  and done_skip_job["plants"] == pl["a"]["plants"]
+                  and done_skip_job["sowDone"] == [True, True]
+                  and done_skip_job["stepDone"].count(True) == 1
+                  and f"{want_a_n} plant" in done_skip_job["sub"]
+                  and f"1 {u}" in done_skip_job["sub"]
+                  and f"2 {u}s" not in done_skip_job["sub"]
+                  and pl["a"]["place"] in done_skip_job["sub"]
+                  and both_place not in done_skip_job["sub"]
+                  and pl["b"]["place"] not in done_skip_job["sub"]
+                  and f"{want_a_n} plant" in done_skip_job["hand"]
+                  and f"1 {u}" in done_skip_job["hand"]
+                  and f"2 {u}s" not in done_skip_job["hand"]
+                  and f"{want_a_n} plant" in done_skip_job["sheetText"]
+                  and f"1 {u}" in done_skip_job["sheetText"]
+                  and f"2 {u}s" not in done_skip_job["sheetText"]
+                  and pl["a"]["place"] in done_skip_job["sheetText"]
+                  and both_place not in done_skip_job["sheetText"],
+                  {"done_skip_job": done_skip_job, "both_place": both_place, "unit": u})
+            js(pp2, "A.undo(); A.undo(); A.undo(); return null;")
+            settle(pp2)
+            check("#679 finished job: undoing partly-skipped finished job restores clean plan", snap(pp2)["plan"] == base2["plan"])
         pctx2.close()
     pctx.close()
     browser.close()
