@@ -640,6 +640,11 @@
         if (mine.d.prog1 && !mine.d.steer && view.piloted(h)) line('cl-cap', 'Autopilot leaves the set points alone until tomorrow after a change of yours.');
         if (view.caution(h)) line('cl-clash', view.caution(h));
         hourlyLine(h, box, list.length);
+        if (runs.length) {
+          const s = box.appendChild(el('div', 'cl-then'));
+          const ends = new Date(Date.now() + settings(h).set.on2auto * 60000);
+          s.append(el('b', 'on', 'On now'), el('i'), el('b', null, `Off again ${clockAt(ends.getTime())}`), el('span', null, 'One Send covers both'));
+        }
         if (mine.said) line('cl-said' + (mine.said.bad ? ' bad' : ''), mine.said.text);
         if (needsReview(h)) {
           const go = button('Review change' + (list.length > 1 ? 's' : ''), 'main', () => check(h));
