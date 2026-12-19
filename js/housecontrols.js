@@ -114,7 +114,7 @@
   const FLOORS = { a: 34, b: 34, glass: 50 };
   /** The coldest temperature any AUTO heat stage may start at for a house: the stricter of the planner's rule and the service's guardF. */
   function heatFloor(houseId, settings) {
-    const fc = root.LRFFarmCore && root.LRFFarmCore.HOUSES && root.LRFFarmCore.HOUSES.heatOnFloor;
+    const fc = root.LRFCore && root.LRFCore.HOUSES && root.LRFCore.HOUSES.heatOnFloor;
     const base = fc && Number.isFinite(fc[houseId]) ? fc[houseId] : FLOORS[houseId];
     const svc = settings && Number.isFinite(settings.guardF) ? settings.guardF : null;
     if (Number.isFinite(base) && svc !== null) {
@@ -188,7 +188,7 @@
         }
       }
     }
-    const fc = root.LRFFarmCore && root.LRFFarmCore.freezeGuard;
+    const fc = root.LRFCore && root.LRFCore.freezeGuard;
     if (fc) {
       const err = fc(houseId, editProg, heatStages, wasProg);
       if (err) {
