@@ -483,7 +483,7 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 
 /* ── season ribbon ── */
 .season { background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-8) var(--space-12) var(--space-4); display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-16); align-items: center; }
-.season-date { display: flex; align-items: center; gap: var(--space-8); }
+.season-date { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }   /* wraps only where the column is narrow, so the strip never holds the page open */
 .date-read { display: grid; min-width: 132px; justify-items: start; text-align: left; padding: 0 var(--space-8); border: 1px solid transparent; border-radius: var(--corner-8); background: none; color: var(--ink); cursor: pointer; transition: border-color var(--speed-press) var(--ease), background var(--speed-press) var(--ease); }
 .date-read:hover { border-color: var(--line); background: var(--raised); }
 /* the date opens the planner's calendar: its chevron says it can be pressed */
@@ -2580,6 +2580,11 @@ body.phone .bn-line { display: none; }
 /* ── "Season…": the farm's dates (0.37) ── */
 .season.stacked.tight .season-peak span:last-child { display: none; }
 .season.stacked.bare .season-peak { visibility: hidden; }
+/* beside the date and its buttons the peak keeps to one line, shortened by js/season.js (fit) where the track is narrow */
+.season:not(.stacked):not(.slim) .season-peak { white-space: nowrap; overflow: hidden; }
+.season.short .season-peak .mid { display: none; }
+.season.short.tight .season-peak span:last-child { display: none; }
+.season.short.bare .season-peak { visibility: hidden; }
 .dialog.bk.fd { width: min(760px, calc(100vw - 32px)); }
 .dialog.bk.fd .dialog-actions { position: sticky; bottom: calc(-1 * var(--space-24)); margin: var(--space-16) calc(-1 * var(--space-24)) calc(-1 * var(--space-24)); padding: var(--space-12) var(--space-24) var(--space-16); background: var(--raised); border-top: 1px solid var(--line-soft); }
 .fd-group, .fd-farm { margin-top: 14px; }
@@ -4051,7 +4056,9 @@ body[data-view="map"], body[data-view="timeline"] { background: var(--look-groun
 /* the season: a plate under the map */
 .season { margin: 0 var(--gap-plate) var(--gap-plate); border: 0; border-radius: var(--corner-20); background: var(--raised); box-shadow: var(--shadow-plate); padding: var(--space-8) var(--space-16) var(--space-8) var(--space-8); position: relative; z-index: 20; }
 .date-big { font: 700 var(--type-24)/1 var(--display); letter-spacing: -0.03em; }
-.date-sub { font: 500 var(--type-11) var(--body); color: var(--muted); }
+/* in the body face its longest day ("Wednesday · week 52 · 2027") is about 12.6em, so 13.5em keeps the date steady while it is
+   dragged without the mono face's wider room (Dec 19, 2026: the room went to the map's "Whole season ▾" beside it) */
+.date-sub { font: 500 var(--type-11) var(--body); color: var(--muted); min-width: 13.5em; }
 .date-read:hover { border-color: transparent; background: var(--tint); }
 .season .icon-btn { box-shadow: none; background: none; border-radius: var(--corner-pill); }
 .season .icon-btn:hover { background: var(--tint); }

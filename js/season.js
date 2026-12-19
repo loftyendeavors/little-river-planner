@@ -66,17 +66,15 @@
     const foot = document.querySelector('footer.season');
     const w = foot ? foot.clientWidth : 0;
     if (!w) return;
-    // the track stands beside the date and its buttons only while it keeps a readable width there (the map's "Whole season ▾"
-    // joined them on Dec 19, 2026); else it drops under them, at full width
-    const TRACK_MIN = 360;
-    foot.classList.remove('stacked', 'slim');
-    const beside = w - foot.querySelector('.season-date').scrollWidth - 48;
-    foot.classList.toggle('stacked', w >= 600 && (w < 900 || beside < TRACK_MIN));
+    foot.classList.toggle('stacked', w < 900 && w >= 600);
     foot.classList.toggle('slim', w < 600);
     // beside the date and its buttons the peak has what room is left: it drops its week, then itself, sooner than be cut off
     const peak = $('seasonPeak');
-    foot.classList.remove('tight', 'bare');
-    if (foot.classList.contains('stacked') && peak.scrollWidth > peak.clientWidth + 1) { foot.classList.add('tight'); if (peak.scrollWidth > peak.clientWidth + 1) foot.classList.add('bare'); }
+    foot.classList.remove('short', 'tight', 'bare');
+    const over = () => peak.scrollWidth > peak.clientWidth + 1;
+    // under the track, beside the buttons, the line keeps to one: it drops "of spaces planted", then its week, then itself
+    if (!foot.classList.contains('stacked') && !foot.classList.contains('slim') && over()) foot.classList.add('short');
+    if ((foot.classList.contains('stacked') || foot.classList.contains('short')) && over()) { foot.classList.add('tight'); if (over()) foot.classList.add('bare'); }
     const track = $('seasonMarks').clientWidth;
     // where a month has under 30 px its name is its first letter, so twelve names never run into each other
     for (const el of document.querySelectorAll('.season-month')) el.textContent = track / 12 < 30 ? el.dataset.full.charAt(0) : el.dataset.full;

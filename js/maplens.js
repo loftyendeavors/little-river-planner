@@ -307,6 +307,7 @@
     const below = r.bottom + 6 + menu.offsetHeight <= root.innerHeight - 8;
     menu.style.left = Math.round(Math.max(8, Math.min(r.left, root.innerWidth - menu.offsetWidth - 8))) + 'px';
     menu.style.top = Math.round(below ? r.bottom + 6 : Math.max(8, r.top - 6 - menu.offsetHeight)) + 'px';
+    menu.style.transformOrigin = below ? 'top left' : 'bottom left';   // it grows out of its button
     btn.setAttribute('aria-expanded', 'true');
     const items = [...menu.querySelectorAll('button')];
     (focusFirst === 'last' ? items[items.length - 1] : items.find(el => el.dataset.lens === choice) || items[0]).focus({ preventScroll: true });

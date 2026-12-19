@@ -176,7 +176,7 @@ def run(page, width):
     menu = js("""(() => { const m = document.querySelector('[data-hook=lens-menu-list]'), b = document.querySelector('[data-hook=lens-menu]'); if (!m) return null; const r = m.getBoundingClientRect(), br = b.getBoundingClientRect();
         const items = [...m.querySelectorAll('[data-hook=lens-choice]')];
         return { role: m.getAttribute('role'), keys: items.map(e => e.dataset.lens), names: items.map(e => e.firstChild.textContent), roles: items.map(e => e.getAttribute('role')), checked: items.filter(e => e.getAttribute('aria-checked') === 'true').map(e => e.dataset.lens),
-          expanded: b.getAttribute('aria-expanded'), over: r.bottom <= br.top + 1 && Math.abs(r.left - br.left) < 2, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, focus: document.activeElement && document.activeElement.dataset.lens }; })()""")
+          expanded: b.getAttribute('aria-expanded'), over: r.bottom <= br.top + 1 && Math.abs(r.left - br.left) < 2, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, focus: document.activeElement && document.activeElement.dataset.lens, at: [r.left, r.top, r.bottom, br.left, br.top].map(Math.round) }; })()""")
     page.keyboard.press('Escape')
     settle(page)
     check('the menu holds the four, one line each, On this date ticked and holding the keyboard, over its button with their left edges in line, inside the window',
@@ -498,7 +498,7 @@ def run(page, width):
           more: [...view.querySelectorAll('button')].filter(b => b.getClientRects().length && !tools.contains(b) && !b.closest('#mapBar, #mapBeds, .lrf-card')).map(b => b.textContent.trim()).slice(0, 6),
           words: ['Colour by', 'Whole season', 'Grown for'].filter(w => view.innerText.includes(w)) }; })()""")
     check('the map\'s top right is one row of seven: Edit layout, +, −, Fit farm, Photo, Labels and ?, whole and inside the map; no Colour by, Whole season or Grown for over the map',
-          len(top['names']) == 7 and top['names'][0] == 'Edit layout' and top['names'][3:6] == ['Fit farm', 'Photo', 'Labels'] and top['names'][6] == '?' and top['row'] and top['inside'] and top['whole'] and not top['more'] and not top['words'], top)
+          len(top['names']) == 7 and top['names'][0] == 'Edit layout' and top['names'][3:6] == ['Fit farm', 'Photo', 'Labels'] and top['names'][6] == 'What can be done on the map' and top['row'] and top['inside'] and top['whole'] and not top['more'] and not top['words'], top)
     yr = js("""(() => { const y = document.querySelector('[data-hook=year-open]'), d = document.querySelector('[data-hook=lens-menu]'); if (!y || !d) return null;
         const a = y.getBoundingClientRect(), b = d.getBoundingClientRect(), m = document.getElementById('mapView').getBoundingClientRect();
         return { beside: a.left > b.right && a.left - b.right < 80 && a.top < b.bottom && a.bottom > b.top, offMap: a.top >= m.bottom - 1, whole: y.scrollWidth <= y.clientWidth + 1 }; })()""")
