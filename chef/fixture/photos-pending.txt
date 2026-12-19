@@ -1,0 +1,50 @@
+# Photos for varieties Johnny's does not sell: found, measured and checked by eye on Dec 18, 2026, and kept OFF.
+# Nothing reads this file: the Worker (photos.js) and make-fixture.cjs read only photos.txt, so none of these is fetched or shown.
+# The owner's word (round 9): a variety Johnny's does not sell shows no photo until he confirms a source he has rights to.
+# Once he confirms a source, its lines move to photos.txt, after photos.js learns to take a full image URL (it takes Johnny's paths only today).
+# Columns: photo id, true size of the largest file the source serves (width x height), image URL, product page, note.
+# Sizes: 11 reach 1280 px wide. The rest are smaller, and the page would show them softer on a big screen.
+# A crop with no photo of its own takes its first variety's (Bok choy from Nabai, Kale from Chameleon, Seasoning peppers from Aji Dulce, Gladiolus from Charm, Lilies from Belvedere).
+
+# Reach 1280 px wide
+v_cuisse_de_poulet_shallot  3024x4032  https://cdn.shopify.com/s/files/1/0556/1247/3482/files/cuissedepoulet_2.jpg  https://annapolisseeds.com/products/cuisse-de-poulet-du-poitou-shallot  Annapolis Seeds
+v_oranos                    2994x2994  https://cdn.shopify.com/s/files/1/1862/4989/products/PP721.jpg  https://territorialseed.com/products/pepper-oranos  Territorial
+v_honeycrisp                3024x3024  https://cdn.shopify.com/s/files/1/0745/1957/6886/files/Honey_Crisp_Grape_Tomatoes.jpg  https://growhoss.com/products/honeycrisp-hybrid-tomato-f1  Hoss
+v_grapeburst                3024x3024  https://cdn.shopify.com/s/files/1/0745/1957/6886/files/Cream_of_the_Crop_-_Grape_Burst_Tomato.jpg  https://growhoss.com/products/grapeburst-hybrid-tomato-f1  Hoss
+v_pinto                     2400x2400  https://res.cloudinary.com/fedcloud/image/upload/w_2400,h_2400,f_auto,c_limit/fedcoseeds.com/moose/moose_images/7106.jpg  https://fedcoseeds.com/seeds?item=7106  Fedco
+v_polka                     2392x1709  https://cdn.shopify.com/s/files/1/0869/3261/9585/files/Polka_final.png  https://www.noursefarms.com/products/polka-raspberry  Nourse Farms
+v_charm                     2048x1638  https://cdn.shopify.com/s/files/1/1308/3047/products/gladiolus-charm-3.jpg  https://farmergracy.co.uk/products/gladiolus-charm-bulbs-uk  Farmer Gracy (UK)
+v_deltastar                 1800x1216  https://cdn.shopify.com/s/files/1/1109/3566/products/860cd185-8e42-4ea0-acb9-f225f602d8df_comp_98a3facb-4b6d-4517-bed2-2de12230304c.jpg  https://justseed.com/products/rjkcucdel001  JustSeed (Paramount's is 450 px)
+v_orange_sparky             1600x1920  https://cdn.shopify.com/s/files/1/0590/8860/1279/files/orangesparky.jpg  https://www.neseed.com/products/orange-sparky-xsl-f1-tomato  NE Seed
+v_banana                    1500x1500  https://cdn.shopify.com/s/files/1/1862/4989/files/XP731.jpg  https://territorialseed.com/products/banana  Territorial
+v_bucanero                  1280x854   https://cdn.shopify.com/s/files/1/0570/1366/5974/products/Bucanero.jpg  https://paramountseeds.com/products/bucanero-beefsteak-tomato  Paramount (his seed source)
+
+# Smaller than 1280 px
+v_must_see                  1250x1250  https://cdn.shopify.com/s/files/1/0864/6839/5323/files/60288.webp  https://www.brecks.com/products/must-see-lily  Breck's (Berbee's is 555 px)
+v_captain_tricolore         1250x1250  https://cdn.shopify.com/s/files/1/0864/6839/5323/files/62796.webp  https://www.brecks.com/products/captain-tricolore-lily  Breck's
+v_nabai                     1222x1222  https://cdn.shopify.com/s/files/1/2016/2681/files/cabbage-seeds-pak-choi-nabai-spring-hybrid-Comp.jpg  https://www.trueleafmarket.com/products/cabbage-seeds-pak-choi-nabai-spring-hybrid  True Leaf / Kitazawa; small Kitazawa mark in a corner
+v_mini_napa_2               1222x1222  https://cdn.shopify.com/s/files/1/2016/2681/files/chinese-cabbage-seeds-mini-napa-2-hybrid-comp.jpg  https://www.trueleafmarket.com/products/chinese-cabbage-seeds-mini-napa-2-hybrid  True Leaf / Kitazawa; small Kitazawa mark in a corner
+v_sweet_success             1222x1222  https://cdn.shopify.com/s/files/1/2016/2681/files/Cucumber-Sweet-Success-Hybrid-Seed-Comp_8185ddbc-2c18-4c31-8363-668e4cad6064.jpg  https://www.trueleafmarket.com/products/cucumber-sweet-success-hybrid  True Leaf; small logo in a corner (Park Seed's is 900 px, clean)
+v_belvedere                 1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LATBEL.media.01.jpg  https://www.berbeeus.com/Lily-Belvedere-LA-Hybrid-Double-14-16  Leo Berbee
+v_floretta                  1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LROFLO.media.01.jpg  https://www.berbeeus.com/Lily-Floretta-Oriental-Roselily-Double-14-16  Leo Berbee
+v_joella                    1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LROJOE.media.01.jpg  https://www.berbeeus.com/ORIENTAL-DOUBLE-ROSELILY-Joella-14-16  Leo Berbee
+v_ludwina                   1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LROLUD.media.01.jpg  https://www.berbeeus.com/ORIENTAL-DOUBLE-ROSELILY-Ludwina-14-16  Leo Berbee (Breck's has 1250 px)
+v_slipstream                1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LATSLI.media.01.jpg  https://www.berbeeus.com/Lily-Slipstream-LA-Hybrid-Double-14-16  Leo Berbee
+v_red_twin                  1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LLADRE.media.01.jpg  https://www.berbeeus.com/PERENNIAL-OUTDOOR-DOUBLE-Red-Twin-16-18  Leo Berbee
+v_tropical_dragon           1200x1200  https://www.berbeeus.com/Spring%20Product%20Images/07LTOTRD.media.01.jpg  https://www.berbeeus.com/Lily-Tropical-Dragon-OT-Hybrid-18-20  Leo Berbee; stems in a vase
+v_bristol                   1016x682   https://cdn.shopify.com/s/files/1/0745/1957/6886/products/bristol-cucumber.jpg  https://growhoss.com/products/bristol-cucumber  Hoss
+v_darkstar                  1000x1000  https://cdn.shopify.com/s/files/1/1862/4989/products/TM822_2.jpg  https://territorialseed.com/products/darkstar  Territorial (its 2000-2626 px files are text graphics or the packet)
+v_tall_dark_sahara          1000x1000  https://cdn.shopify.com/s/files/1/1862/4989/files/FL2089.jpg  https://territorialseed.com/products/tall-dark-sahara-rudbeckia  Territorial (Wild Garden Seed breeds it)
+v_halley                    1000x1000  https://cdn11.bigcommerce.com/s-i7i23daso6/images/stencil/original/products/11397/18516/Gladioli_nanus_Halley_0011724__58277.1624452149.jpg  https://www.jparkers.co.uk/15-gladioli-nanus-halley-1010042c  J Parker's (UK)
+v_nathaly                   1000x1000  https://cdn11.bigcommerce.com/s-i7i23daso6/images/stencil/original/products/15574/32863/Gladiolus_Nanus_Nathalie_0014287__06046.1670853138.jpg  https://www.jparkers.co.uk/gladiolus-nanus-nathalie/  J Parker's (UK), sold as Nathalie
+v_macheriena_white          900x675    https://cdn.shopify.com/s/files/1/1635/9355/files/2023072712324964c1e561a0d43.jpg  https://farmerbailey.com/products/lisianthus-sumika-singles-gns  Farmer Bailey (the Macheriena White option's own photo)
+v_dawson                    800x800    https://cdn.shopify.com/s/files/1/1537/5553/files/14059_2.jpg  https://www.harrisseeds.com/products/bean-dawson-seed  Harris (his seed source; shows yellow pods)
+v_snack                     800x800    https://cdn.shopify.com/s/files/1/1537/5553/files/13418_1.jpg  https://www.harrisseeds.com/products/cucumber-snack-f1-seed  Harris (his seed source)
+v_aji_dulce                 800x800    https://www.fruitionseeds.com/wp-content/uploads/organic-heirloom-Aji-Dulce-sweet-pepper-1-3111368-1.png  https://www.fruitionseeds.com/  Fruition Seeds
+v_sunorange                 600x600    https://cdn.shopify.com/s/files/1/0557/1464/4034/files/78752-1_79a45168-76f7-444a-84c9-a999af183a8c.jpg  https://www.osborneseed.com/products/sunorange-f1-untreated-tomato-seeds  Osborne
+v_chameleon                 600x600    https://www.highmowingseeds.com/media/catalog/product/c/h/chameleon-kale---092221---002-_web-new__6.jpg  https://www.highmowingseeds.com/organic-non-gmo-chameleon-kale.html  High Mowing; red "new" badge in a corner
+
+# No usable photo found: best to take his own
+# v_charming_beauty   no US or UK seller with a clean photo of it found
+# v_prima_verde       Harding & Bloom's is an AI upscale; RHS's is theirs alone
+# v_macherie_violet   Farmer Bailey shows "Photo coming soon"; Sumika has none public
