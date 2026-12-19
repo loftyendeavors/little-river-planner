@@ -110,3 +110,19 @@ assert.deepEqual(revisited.receipt,one.receipt)
 assert.deepEqual(revisited.picks,{basil:'yes'})
 assert.deepEqual(revisited.hearts,{basil:['green']})
 console.log('Retake preserves answers, amounts and receipts. Both Nabai photo slots resolve.')
+
+// The photo must ship with the Worker. The supplier need not be reachable
+// when a chef opens a card, even if the shared photo store is empty.
+async function checkNabai(){
+  const photo=require('node:fs').readFileSync(path.join(__dirname,'src/nabai.jpg'))
+  const url='https://example.test/nabai.jpg'
+  const response=await runtime.exports.default.fetch(new Request(url),{ASSETS:{async fetch(req){
+    assert.equal(req.url,url)
+    return new Response(photo,{headers:{'Content-Type':'image/jpeg'}})
+  }}})
+  assert.equal(response.status,200)
+  assert.equal(response.headers.get('content-type'),'image/jpeg')
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),photo)
+  console.log('The Worker serves Nabai directly from page assets.')
+}
+checkNabai().catch(err=>{console.error(err);process.exitCode=1})
