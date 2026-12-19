@@ -498,9 +498,23 @@ function guideMonths(months:Month[],rows:Row[]){
 function monthTotal(weeks:ReturnType<typeof coverage>,m:Month){
   return m.weeks.reduce((sum,i)=>sum+weeks[i].n,0)
 }
-function MonthAmount({r,n}:{r:Row,n:number}){
+// Format the sum, so two half-pound weeks still count as a pound.
+function seasonFigure(r:Row,n:number){
+  if(r.unit!=='lb'&&r.unit!=='oz')return fig(n)
+  return n>0&&n<1?'<1':String(Math.floor(n))
+}
+function seasonQuantity(r:Row,n:number){
+  const value=seasonFigure(r,n)
+  return (value==='<1'?'under 1':value)+' '+unitOf(r,n)
+}
+function plannedQuantity(r:Row,n:number,weekly:boolean){
+  // Keep the actual order exact even in the expanded Season row.
+  if(!weekly&&r.unit==='lb'&&n%1===0.5)return (n>=1?Math.floor(n)+' lb ':'')+'8 oz'
+  return quantity(r,n)
+}
+function MonthAmount({r,n,weekly=false}:{r:Row,n:number,weekly?:boolean}){
   if(!n)return null
-  const value=String(n).replace('.5','½').replace(/^0½$/,'½')
+  const value=weekly?String(n).replace('.5','½').replace(/^0½$/,'½'):seasonFigure(r,n)
   const unit=unitOf(r,n)
   const compact=r.unit==='bunch'?'bu':unit==='each'?'ea':unit
   return <span className="mapAmount" data-digits={value.length}>
@@ -536,7 +550,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
       const weeks=coverage(r,data.requests)
       const dates=weeks.flatMap((w,i)=>w.n?[i]:[])
       const totals=months.map((m:Month)=>monthTotal(weeks,m))
-      const amounts=months.flatMap((m:Month,k:number)=>totals[k]?[MON[m.m]+' '+quantity(r,totals[k])]:[]).join(', ')
+      const amounts=months.flatMap((m:Month,k:number)=>totals[k]?[MON[m.m]+' '+seasonQuantity(r,totals[k])]:[]).join(', ')
       const highs=dates.filter(i=>weeks[i].high)
       const expanded=open===r.id
       const name=foodName(r)
@@ -552,7 +566,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
               return w.n?<button key={i} className="mapChunk supplySpot"
                 aria-label={name+', '+md(i)+', '+quantity(r,w.n)+' available'+(w.high?', at peak':'')+(w.planned?', '+quantity(r,w.planned)+' planned':'')+', edit amount'}
                 onClick={()=>locate({r,i})}>
-                  <MonthAmount r={r} n={w.n}/>
+                  <MonthAmount r={r} n={w.n} weekly/>
                   <span className={'mapMark on'+(w.high?' isPeak':'')+(w.planned?' hasPlan':'')+(!weeks[i-1]?.n?' starts':'')+(!weeks[i+1]?.n?' ends':'')}/>
                 </button>:<span key={i} className="mapChunk noSpot"><span className="mapMark"/></span>
             })}
@@ -572,9 +586,9 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
           <div className="mapInfoTop"><b>{name}</b><span>{priceOf(r)}</span></div>
           <p><span>Available</span><b>{weeksText(dates)}</b></p>
           <p><span>{zoom?'Month total':'By month'}</span><b>{zoom?quantity(r,totals[index]):amounts}</b></p>
-          <p><span>At peak</span><b>{weeksText(highs)} · {quantity(r,peak(r))} per week</b></p>
+          <p><span>At peak</span><b>{weeksText(highs)} · {zoom?quantity(r,peak(r)):seasonQuantity(r,peak(r))} per week</b></p>
           {data.requests.filter((q:Req)=>q.row===r.id&&hasAmount(q)).map((q:Req)=>
-            <p className="infoOrder" key={q.id}><span>Your plan</span><b>{titleFor(r,q)} · {quantity(r,q.amount)} · {weeksText(q.weeks)}</b></p>)}
+            <p className="infoOrder" key={q.id}><span>Your plan</span><b>{titleFor(r,q)} · {plannedQuantity(r,q.amount,weekly)} · {weeksText(q.weeks)}</b></p>)}
           <button className="openPlan" onClick={()=>ask(r,undefined,focusMonth)}><CalendarDays size={17}/>Plan {r.name.toLowerCase()}</button>
           {!!r.varieties.length&&<VarietyList r={r} data={data} heart={heart} ask={(crop:Row,v:Variety)=>ask(crop,v,focusMonth)}/>}
         </div>}
@@ -1067,7 +1081,7 @@ const topics=[
   ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. Your answers, hearts and amounts stay in place until you edit them.'],
   ['Month','Choose a month. Each date shows the amount still available in green. Tap the pencil below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
-  ['Season','Each bar shows a monthly total. Weeks belong to the month of their Monday. In Weekly, each column is one week. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for exact dates and varieties. Tap a month for weekly amounts, then a number to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
+  ['Season','Each bar shows a monthly total. Weights round down to whole units. Tap a month to see exact weekly amounts. Weeks belong to the month of their Monday. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
   ['At peak','Each square shows the Monday that starts a harvest week. Green marks the weeks with the highest supply for that crop. Tap a green square to enter an amount or the photo to open the crop in Month.'],
   ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],
@@ -1895,7 +1909,7 @@ export function mergeReceipt(saved:Saved, batch?:Receipt):Saved {
   }
   return {...saved,requests:fromReceipt(batch),receipt:batch,conflict:undefined}
 }
-export { extraQuote, unitOf, retake, sendItems, fromReceipt, sameItems, monthTotal, coverage }
+export { extraQuote, unitOf, retake, sendItems, fromReceipt, sameItems, monthTotal, coverage, seasonFigure, plannedQuantity }
 const shelf:any={}
 let pulse=()=>{}
 // Prefer a supplied, available photo. Fallbacks always match both crop
