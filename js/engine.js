@@ -1031,7 +1031,6 @@
         const plan = b.plan;
         if (!plan || plan.legacy || plan.medium === 'pots' || !plan.cells) continue;
         const slot = batchLockedSlot(b);
-        if (slot && !slot.shared) continue;
         if (slot && slot.shared) {
           b._lockedSlot = slot;
           if (!groups.has(slot.group)) groups.set(slot.group, []);
@@ -1156,6 +1155,78 @@
     }
     /** Every sowing batch in the plan: the rounded plan, and the plantings it is raised for. */
     const sowingBatches = () => sowingOn ? (sowBuilt || sowBuild()).batches : [];
+    /** Physical tray slot for a tray/rockwool sowing recorded on `date` (#678).
+     *  Decides sharing from the tray group this planting falls into once sown on `date`,
+     *  and marks it shared only when every partner already recorded in that group was sown on `date`. */
+    function traySlotFor(draft, date) {
+      if (!sowingOn || !draft || typeof draft !== 'object' || !isIsoDay(date)) return null;
+      const baseDraft = calcRaw(draft);
+      if (!baseDraft || baseDraft.rack || !baseDraft.sow || baseDraft.b.active === false || baseDraft.g.active === false) return null;
+      const cleanHistory = draft.workflow && Array.isArray(draft.workflow.history)
+        ? draft.workflow.history.map((x, i, arr) => {
+            if (i === arr.length - 1 && x && x.action === 'complete' && x.kind === 'sow' && own(x, 'traySlot')) {
+              const copyEntry = { ...x };
+              delete copyEntry.traySlot;
+              return copyEntry;
+            }
+            return x;
+          })
+        : null;
+      const simP = cleanHistory ? { ...draft, workflow: { ...draft.workflow, history: cleanHistory } } : draft;
+      const isWool = baseDraft.tw;
+      const scopePlantings = [];
+      let found = false;
+      for (const q of S.plantings || []) {
+        if (q.id === simP.id) {
+          scopePlantings.push(simP);
+          found = true;
+          continue;
+        }
+        if (isWool) {
+          const qb = plantingBed(q);
+          if (qb && isTower(qb)) scopePlantings.push(q);
+        } else if (q.cropId === simP.cropId) {
+          scopePlantings.push(q);
+        }
+      }
+      if (!found) scopePlantings.push(simP);
+      const simToday = isIsoDay(options.today) && options.today > date ? options.today : date;
+      const sim = create({ ...S, plantings: scopePlantings }, lib, { ...options, today: simToday });
+      const r = sim.calc(simP);
+      if (!r || r.rack || !r.sowing) return null;
+      const w = r.sowing;
+      const b = w.batch || w;
+      const tray = b && ((w.trayGroup && w.trayGroup.tray) || b.tray);
+      if (!b || b.legacy || b.medium === 'pots' || !tray) return null;
+      if (!Number.isInteger(b.rowsSown) || !(b.rowsSown > 0) || !(tray.rows > 0) || !(tray.columns > 0)) return null;
+      const g = w.trayGroup || null;
+      let shared = !!(g && Number.isInteger(w.rowsFrom) && w.rowsFrom >= 0 && Number.isInteger(w.rowsTo) && w.rowsTo > w.rowsFrom);
+      if (shared) {
+        const selfIds = new Set(w.memberIds || [simP.id]);
+        for (const q of scopePlantings) {
+          if (selfIds.has(q.id)) continue;
+          const qr = sim.calc(q);
+          const qw = qr && qr.sowing;
+          if (!qw || !qw.trayGroup || qw.trayGroup.id !== g.id) continue;
+          const qDone = doneOf(q, 'sow');
+          if (qDone && qDone !== date) {
+            shared = false;
+            break;
+          }
+        }
+      }
+      const firstId = (w.memberIds && w.memberIds[0]) || simP.id || '';
+      return {
+        from: shared ? w.rowsFrom : 0,
+        to: shared ? w.rowsTo : b.rowsSown,
+        rows: tray.rows,
+        cols: tray.columns,
+        cells: tray.cells,
+        medium: b.medium,
+        shared,
+        group: shared ? g.id : `own:${firstId}|${date}`
+      };
+    }
     function plannedOutDate(p, r) {
       const b = r.b, sh = b.shelter;
       if (!shelterValid(b)) return null;
@@ -2356,7 +2427,7 @@
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
-      sowingBatches, sowingOn, shareTrays, base: baseOf,
+      sowingBatches, sowingOn, shareTrays, traySlotFor, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,

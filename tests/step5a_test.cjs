@@ -432,6 +432,122 @@ if (shared) {
     check('#678: an older sowing record without traySlot still keeps unsown Quill Gold off the already-sown tray',
       slotOf(eLegacy, pQuill.id).groupId === null && slotOf(eLegacy, pQuill.id).trays === 1,
       { e: slotOf(eLegacy, pEmber.id), q: slotOf(eLegacy, pQuill.id) });
+
+    // Round-1 review finding: all three snapdragons recorded together one day late (due + 1) stay on 1 shared tray
+    const late1 = plus(due, 1);
+    const early1 = plus(due, -1);
+    const recordSeq = (order, day, extra = {}) => {
+      let pl = plan;
+      let inv = inv0;
+      for (const id of order) {
+        const eNow = E.create(pl, Lib);
+        const rec = W.record(eNow, inv, eNow.planting(id), 'sow', { date: day, ...extra }, ctx());
+        pl = withP(pl, rec.planting);
+        inv = rec.inventory || inv;
+      }
+      return { pl, eng: E.create(pl, Lib) };
+    };
+    const nonOverlapping = spans => {
+      const sorted = spans.slice().sort((a, b) => a.from - b.from);
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].from < sorted[i - 1].to) return false;
+      }
+      return true;
+    };
+
+    const allLate1 = recordSeq([pEmber.id, pOrchard.id, pQuill.id], late1);
+    const l1E = slotOf(allLate1.eng, pEmber.id);
+    const l1O = slotOf(allLate1.eng, pOrchard.id);
+    const l1Q = slotOf(allLate1.eng, pQuill.id);
+    const l1Sum = (l1E ? l1E.trays : 0) + (l1O ? l1O.trays : 0) + (l1Q ? l1Q.trays : 0);
+    const l1Renamed = E.create(IO.unpack(IO.pack(renameVariety(allLate1.pl, pQuill.varietyId, 'AAA Quill'))), Lib);
+    check('#678: recording all three snapdragons together one day late (due+1) keeps them on 1 shared tray',
+      !!l1E && !!l1O && !!l1Q
+        && !!l1E.groupId && l1E.groupId === l1O.groupId && l1O.groupId === l1Q.groupId
+        && l1E.groupTrays === 1 && Math.abs(l1Sum - 1) < 1e-9
+        && l1E.from === 0 && l1E.to === 3
+        && l1O.from === 3 && l1O.to === 6
+        && l1Q.from === 6 && l1Q.to === 12
+        && slotOf(l1Renamed, pQuill.id).from === 6 && slotOf(l1Renamed, pQuill.id).to === 12
+        && slotOf(l1Renamed, pQuill.id).groupTrays === 1,
+      { l1E, l1O, l1Q, l1Sum, renamed: slotOf(l1Renamed, pQuill.id) });
+
+    const revLate1 = recordSeq([pQuill.id, pEmber.id, pOrchard.id], late1);
+    const r1E = slotOf(revLate1.eng, pEmber.id);
+    const r1O = slotOf(revLate1.eng, pOrchard.id);
+    const r1Q = slotOf(revLate1.eng, pQuill.id);
+    const r1Sum = (r1E ? r1E.trays : 0) + (r1O ? r1O.trays : 0) + (r1Q ? r1Q.trays : 0);
+    check('#678: recording all three snapdragons on due+1 in reverse order still keeps 1 non-overlapping tray',
+      !!r1E && !!r1O && !!r1Q
+        && !!r1E.groupId && r1E.groupId === r1O.groupId && r1O.groupId === r1Q.groupId
+        && r1E.groupTrays === 1 && Math.abs(r1Sum - 1) < 1e-9
+        && nonOverlapping([r1E, r1O, r1Q]),
+      { r1E, r1O, r1Q, r1Sum });
+
+    const keepLate1 = recordSeq([pEmber.id, pOrchard.id, pQuill.id], late1, { follow: false });
+    const k1E = slotOf(keepLate1.eng, pEmber.id);
+    const k1O = slotOf(keepLate1.eng, pOrchard.id);
+    const k1Q = slotOf(keepLate1.eng, pQuill.id);
+    const earlyAll = recordSeq([pEmber.id, pOrchard.id, pQuill.id], early1);
+    const e1E = slotOf(earlyAll.eng, pEmber.id);
+    const e1O = slotOf(earlyAll.eng, pOrchard.id);
+    const e1Q = slotOf(earlyAll.eng, pQuill.id);
+    check('#678: recording all three snapdragons together with follow false or one day early keeps 1 shared tray',
+      !!k1E && !!k1O && !!k1Q && !!k1E.groupId && k1E.groupId === k1O.groupId && k1O.groupId === k1Q.groupId && k1E.groupTrays === 1
+        && !!e1E && !!e1O && !!e1Q && !!e1E.groupId && e1E.groupId === e1O.groupId && e1O.groupId === e1Q.groupId && e1E.groupTrays === 1,
+      { keepLate1: [k1E, k1O, k1Q], earlyAll: [e1E, e1O, e1Q] });
+
+    // Batch recording (as App.recordWork / Mark all done calls Week.record against one pre-edit engine)
+    const bRecE = W.record(eng, inv0, pEmber, 'sow', { date: late1 }, ctx());
+    const bRecO = W.record(eng, bRecE.inventory || inv0, pOrchard, 'sow', { date: late1 }, ctx());
+    const bRecQ = W.record(eng, bRecO.inventory || inv0, pQuill, 'sow', { date: late1 }, ctx());
+    const eBatchLate1 = E.create(withP(withP(withP(plan, bRecE.planting), bRecO.planting), bRecQ.planting), Lib);
+    const blE = slotOf(eBatchLate1, pEmber.id);
+    const blO = slotOf(eBatchLate1, pOrchard.id);
+    const blQ = slotOf(eBatchLate1, pQuill.id);
+    check('#678: batch-recording all three snapdragons on due+1 against one engine shares 1 non-overlapping tray',
+      !!blE && !!blO && !!blQ
+        && !!blE.groupId && blE.groupId === blO.groupId && blO.groupId === blQ.groupId
+        && blE.groupTrays === 1 && blE.from === 0 && blE.to === 3 && blO.from === 3 && blO.to === 6 && blQ.from === 6 && blQ.to === 12,
+      { blE, blO, blQ });
+
+    // Mixed days: Ember Tide on due, then Orchard Lace + Quill Gold both on due+3 -> 2 trays total (1 on due, 1 shared on due+3)
+    const recQ3AfterEO = W.record(eEO, recO3.inventory || inv0, eEO.planting(pQuill.id), 'sow', { date: late3 }, ctx());
+    const eMixed = E.create(withP(plEO, recQ3AfterEO.planting), Lib);
+    const mE = slotOf(eMixed, pEmber.id);
+    const mO = slotOf(eMixed, pOrchard.id);
+    const mQ = slotOf(eMixed, pQuill.id);
+    check('#678: two varieties recorded together on due+3 share one fresh tray apart from a partner sown on due',
+      !!mE && !!mO && !!mQ
+        && mE.from === 0 && mE.to === 3 && mE.trays === 1
+        && !!mO.groupId && mO.groupId === mQ.groupId && mO.groupId !== mE.groupId
+        && mO.groupTrays === 1 && Math.abs(mO.trays + mQ.trays - 1) < 1e-9
+        && mO.from === 0 && mO.to === 3 && mQ.from === 3 && mQ.to === 9,
+      { mE, mO, mQ });
+
+    // Cross-day guard: if a tray group already holds a partner recorded on another day, a sowing on due does not mark shared with it
+    const dueGroup = s0E.groupId;
+    const crossPartner = {
+      ...pEmber,
+      done: { sow: early1 },
+      workflow: {
+        history: [{
+          action: 'complete',
+          date: early1,
+          note: '',
+          at: '2027-02-14T12:00:00.000Z',
+          kind: 'sow',
+          previousActual: null,
+          traySlot: { from: 0, to: 3, rows: 16, cols: 8, cells: 128, medium: 'plugs', shared: true, group: dueGroup }
+        }]
+      }
+    };
+    const eCross = E.create(withP(plan, crossPartner), Lib);
+    const recCrossO = W.record(eCross, inv0, eCross.planting(pOrchard.id), 'sow', { date: due }, ctx());
+    const crossSlot = recCrossO.planting.workflow.history[recCrossO.planting.workflow.history.length - 1].traySlot;
+    check('#678: recording into a group whose recorded partner was sown on another day never marks traySlot shared',
+      !!crossSlot && crossSlot.shared === false,
+      { crossSlot });
   }
 }
 finished = true;

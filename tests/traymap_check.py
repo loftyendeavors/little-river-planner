@@ -643,6 +643,31 @@ with sync_playwright() as p:
           base_read)
     page.context.close()
 
+    page = new_page(clock="2027-02-16T10:00:00")
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    late1_read = page.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0374', kind: 'sow' }], { date: '2027-02-16' });
+      LRFApp.recordWork([{ id: 'p0373', kind: 'sow' }], { date: '2027-02-16' });
+      LRFApp.recordWork([{ id: 'p0372', kind: 'sow' }], { date: '2027-02-16' });
+      const list = LRFSowView.figures().list;
+      const by = id => {
+        const l = list.find(x => x.members.some(m => m.p.id === id));
+        return l ? { date: l.date, state: l.state, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, group: l.group ? l.group.id : null, trays: l.trays } : null;
+      };
+      const feb16 = list.filter(l => l.date === '2027-02-16');
+      const snapTrays = LRFTrayMap.dayTrays(feb16).trays.filter(t => t.crops.includes('Snapdragon'));
+      return { ember: by('p0374'), orchard: by('p0373'), quill: by('p0372'), snapTrayCount: snapTrays.length, snapParts: snapTrays[0] ? snapTrays[0].parts.map(p => [p.name, p.from, p.to]) : [] };
+    }""")
+    check("#678 round 1 (browser): recording all three snapdragons together one day late (Feb 16) keeps 1 shared tray",
+          late1_read["ember"] and late1_read["orchard"] and late1_read["quill"]
+          and late1_read["ember"]["group"] is not None
+          and late1_read["ember"]["group"] == late1_read["orchard"]["group"] == late1_read["quill"]["group"]
+          and abs((late1_read["ember"]["trays"] or 0) + (late1_read["orchard"]["trays"] or 0) + (late1_read["quill"]["trays"] or 0) - 1) < 1e-9
+          and late1_read["snapTrayCount"] == 1
+          and len(late1_read["snapParts"]) == 3,
+          late1_read)
+    page.context.close()
+
     check("no error on the page", not errors, errors[:3])
     browser.close()
 
