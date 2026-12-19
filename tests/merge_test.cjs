@@ -1647,25 +1647,32 @@ const recorded = START.plantings.filter(p => p.done && p.done.sow).map(p => p.id
 const POOL = [A1, A2, T1, T2, ...sowable.filter(y => ![A1, A2, A3, T1, T2].includes(y) && !recorded.includes(y.id)).slice(0, 10)];
 const LOTS = [...new Set([...POOL, ...sowable.filter(x => recorded.includes(x.id))].map(x => x.lots[0].id))];
 const keyOfLot = new Map(START.seedInventory.lots.map(l => [l.id, l.key])), keyOfPlanting = new Map(sowable.map(x => [x.id, x.key]));
+const startEng = eng(START);
+const trayOfPlanting = new Map((START.plantings || []).map(p => {
+  const r = startEng.calc(p);
+  const g = r && r.sowing && r.sowing.trayGroup;
+  return g ? [p.id, 'tg:' + g.id] : null;
+}).filter(Boolean));
+const tgKey = id => (trayOfPlanting.has(id) ? [trayOfPlanting.get(id)] : []);
 /** One edit, chosen by chance: (plan, device) -> plan, with what it touches, so that two runs that touch nothing in common can be told. */
 function pick(rand, near) {
   const of = list => { const from = near ? list.slice(0, 3) : list; return from[Math.floor(rand() * from.length)]; }, n = Math.floor(rand() * 15), shift = Math.floor(rand() * 9) - 4;
-  // a sowing draws what the plan works out with the farm's germination and spare, so it has those two settings in common with a run that changes them
-  if (n === 0 || n === 1) { const x = of(POOL); return { keys: ['p:' + x.id, 'k:' + x.key, 's:germ', 's:buffer'], run: (plan, d) => record(plan, x.id, 'sow', E.d2s(E.addDays(E.s2d(x.planned), Math.max(0, shift))), d) }; }
-  if (n === 2) { const id = of(recorded); return { keys: ['p:' + id, 'k:' + keyOfPlanting.get(id)], run: (plan, d) => takeBack(plan, id, 'sow', d) }; }
-  if (n === 3) { const id = of([...POOL.map(x => x.id), ...plain]); return { keys: ['p:' + id], run: plan => setP(plan, id, { date: E.d2s(E.addDays(E.s2d(planting(plan, id).date), shift || 3)) }) }; }
-  if (n === 4) { const id = of([...POOL.map(x => x.id), ...plain]), bed = of(FARM.beds).id; return { keys: ['p:' + id], run: plan => setP(plan, id, { bedId: bed, startFt: 2 }) }; }
+  // a sowing draws what the plan works out with the farm's germination and spare, and locks its slot in any shared tray (#678)
+  if (n === 0 || n === 1) { const x = of(POOL); return { keys: ['p:' + x.id, 'k:' + x.key, 's:germ', 's:buffer', ...tgKey(x.id)], run: (plan, d) => record(plan, x.id, 'sow', E.d2s(E.addDays(E.s2d(x.planned), Math.max(0, shift))), d) }; }
+  if (n === 2) { const id = of(recorded); return { keys: ['p:' + id, 'k:' + keyOfPlanting.get(id), ...tgKey(id)], run: (plan, d) => takeBack(plan, id, 'sow', d) }; }
+  if (n === 3) { const id = of([...POOL.map(x => x.id), ...plain]); return { keys: ['p:' + id, ...tgKey(id)], run: plan => setP(plan, id, { date: E.d2s(E.addDays(E.s2d(planting(plan, id).date), shift || 3)) }) }; }
+  if (n === 4) { const id = of([...POOL.map(x => x.id), ...plain]), bed = of(FARM.beds).id; return { keys: ['p:' + id, ...tgKey(id)], run: plan => setP(plan, id, { bedId: bed, startFt: 2 }) }; }
   if (n === 5) { const id = of([...POOL.map(x => x.id), ...plain, ...recorded]), note = 'note ' + Math.floor(rand() * 1000); return { keys: ['p:' + id], run: plan => setP(plan, id, { note }) }; }
-  if (n === 6) { const id = of(plain); return { keys: ['p:' + id], run: plan => { if (!planting(plan, id)) throw new Error('gone'); return { ...plan, plantings: plan.plantings.filter(p => p.id !== id) }; } }; }
-  if (n === 7) { const from = of(plain); return { keys: [], run: (plan, d) => ({ ...plan, plantings: [...plan.plantings, { ...planting(FARM, from), id: 'new-' + d.uid() }] }) }; }
+  if (n === 6) { const id = of(plain); return { keys: ['p:' + id, ...tgKey(id)], run: plan => { if (!planting(plan, id)) throw new Error('gone'); return { ...plan, plantings: plan.plantings.filter(p => p.id !== id) }; } }; }
+  if (n === 7) { const from = of(plain); return { keys: [...tgKey(from)], run: (plan, d) => ({ ...plan, plantings: [...plan.plantings, { ...planting(FARM, from), id: 'new-' + d.uid() }] }) }; }
   if (n === 8) { const id = of(LOTS), by = 1 + Math.floor(rand() * 5); return { keys: ['k:' + keyOfLot.get(id)], run: (plan, d) => countLot(plan, id, Math.max(0, lot(plan, id).quantity - by), d) }; }
   if (n === 9) { const x = of(POOL), q = 10 + Math.floor(rand() * 90); return { keys: ['k:' + x.key], run: (plan, d) => addLot(plan, x.key, q, d) }; }
   if (n === 10) { const bed = of(FARM.beds.filter(b => b.px)).id, dx = 1 + Math.floor(rand() * 20); return { keys: ['b:' + bed], run: plan => ({ ...plan, beds: plan.beds.map(b => (b.id === bed ? { ...b, px: { ...b.px, x: b.px.x + dx } } : b)) }) }; }
   if (n === 11) { const key = of(['germ', 'buffer', 'turnover', 'trayCost']), by = 1 + Math.floor(rand() * 3); return { keys: ['s:' + key], run: plan => ({ ...plan, settings: { ...plan.settings, [key]: plan.settings[key] + by } }) }; }
   if (n === 12) { const x = of(POOL), on = '2027-03-0' + (1 + Math.floor(rand() * 8)); return { keys: ['p:' + x.id], run: plan => putPlanting(plan, W.skip(planting(plan, x.id), 'sow', on)) }; }
   // a sowing recorded and taken back in one run; a planting, sown or not, taken out of the plan (its seed stays used)
-  if (n === 13) { const x = of(POOL); return { keys: ['p:' + x.id, 'k:' + x.key, 's:germ', 's:buffer'], run: (plan, d) => takeBack(record(plan, x.id, 'sow', x.planned, d), x.id, 'sow', d) }; }
-  const id = of([...recorded, ...POOL.map(x => x.id)]); return { keys: ['p:' + id], run: plan => { if (!planting(plan, id)) throw new Error('gone'); return { ...plan, plantings: plan.plantings.filter(p => p.id !== id) }; } };
+  if (n === 13) { const x = of(POOL); return { keys: ['p:' + x.id, 'k:' + x.key, 's:germ', 's:buffer', ...tgKey(x.id)], run: (plan, d) => takeBack(record(plan, x.id, 'sow', x.planned, d), x.id, 'sow', d) }; }
+  const id = of([...recorded, ...POOL.map(x => x.id)]); return { keys: ['p:' + id, ...tgKey(id)], run: plan => { if (!planting(plan, id)) throw new Error('gone'); return { ...plan, plantings: plan.plantings.filter(p => p.id !== id) }; } };
 }
 /** Run a list of edits on a plan as one device. An edit that cannot be made there (already sown, already gone) is left out. */
 function runAll(plan, edits, dev) { const made = []; for (const e of edits) { try { const next = e.run(plan, dev); if (next && !M.same(next, plan)) { plan = next; made.push(e); } } catch (_) { /* not possible on this plan */ } } return { plan, made }; }

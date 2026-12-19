@@ -287,4 +287,267 @@ if (shared) {
   const packed = IO.unpack(IO.pack(withP(plan, noted)));
   check('what is put off, skipped and noted survives the plan being packed and read back', same((packed.plantings.find(x => x.id === noted.id) || {}).tasks, noted.tasks), (packed.plantings.find(x => x.id === noted.id) || {}).tasks);
 }
+// ── 13. #678: shared trays never re-pack already-sown rows or pair later work into them ──
+{
+  const pEmber = eng.planting('p0374');
+  const pOrchard = eng.planting('p0373');
+  const pQuill = eng.planting('p0372');
+  if (pEmber && pOrchard && pQuill) {
+    const M = req(app, 'js/merge.js');
+    const due = iso(eng.calc(pQuill).plannedSow);
+    const slotOf = (e, id) => {
+      const r = e.calc(e.planting(id));
+      const w = r && r.sowing;
+      return w ? { from: w.rowsFrom, to: w.rowsTo, trays: r.trays, groupId: w.trayGroup ? w.trayGroup.id : null, groupTrays: w.trayGroup ? w.trayGroup.trays : null } : null;
+    };
+    const renameVariety = (pl, varId, name) => ({
+      ...pl,
+      varieties: (pl.varieties || []).map(v => (v.id === varId ? { ...v, name } : v))
+    });
+
+    // Baseline: unsown same-day sharing packs Ember Tide 0-3, Orchard Lace 3-6, Quill Gold 6-12 on 1 tray
+    const s0E = slotOf(eng, pEmber.id);
+    const s0O = slotOf(eng, pOrchard.id);
+    const s0Q = slotOf(eng, pQuill.id);
+    check('#678: unsown snapdragons on the same day share one tray with canonical row spans 0-3, 3-6, 6-12',
+      !!s0E && !!s0O && !!s0Q
+        && s0E.from === 0 && s0E.to === 3
+        && s0O.from === 3 && s0O.to === 6
+        && s0Q.from === 6 && s0Q.to === 12
+        && s0E.groupId && s0E.groupId === s0O.groupId && s0O.groupId === s0Q.groupId
+        && s0E.groupTrays === 1,
+      { s0E, s0O, s0Q });
+
+    // Review 05 Step 1: record Quill Gold (p0372) on Feb 15 -> Quill Gold stays rows 7-12 (6..12), Orchard Lace open on rows 4-6 (3..6)
+    const recQ = W.record(eng, inv0, pQuill, 'sow', { date: due }, ctx());
+    const plQ = withP(plan, recQ.planting);
+    const eQ = E.create(plQ, Lib);
+    const s1E = slotOf(eQ, pEmber.id);
+    const s1O = slotOf(eQ, pOrchard.id);
+    const s1Q = slotOf(eQ, pQuill.id);
+    check('#678 review 05 step 1: recording Quill Gold on Feb 15 locks rows 7-12 while Orchard Lace stays open on rows 4-6',
+      s1Q.from === 6 && s1Q.to === 12
+        && s1O.from === 3 && s1O.to === 6
+        && s1E.from === 0 && s1E.to === 3,
+      { s1E, s1O, s1Q });
+
+    // Review 05 Step 2: record Ember Tide (p0374) late on Feb 17 -> Quill Gold stays on rows 7-12, Ember Tide and Orchard Lace are separate
+    const late2 = plus(due, 2);
+    const recE2 = W.record(eQ, recQ.inventory || inv0, eQ.planting(pEmber.id), 'sow', { date: late2 }, ctx());
+    const plQE = withP(plQ, recE2.planting);
+    const eQE = E.create(plQE, Lib);
+    const s2E = slotOf(eQE, pEmber.id);
+    const s2O = slotOf(eQE, pOrchard.id);
+    const s2Q = slotOf(eQE, pQuill.id);
+    check('#678 review 05 step 2: recording Ember Tide late on Feb 17 keeps Quill Gold on rows 7-12 and keeps later work separate',
+      s2Q.from === 6 && s2Q.to === 12
+        && s2E.groupId === null && s2E.trays === 1 && s2E.from === 0 && s2E.to === 3
+        && s2O.groupId === null && s2O.trays === 1 && s2O.from === 0 && s2O.to === 3
+        && s2Q.groupId !== s2O.groupId && s2Q.groupId !== s2E.groupId,
+      { s2E, s2O, s2Q });
+
+    // Review 05 rename invariance: renaming Quill Gold to sort first never moves its recorded rows 7-12
+    const plQRenamed = renameVariety(plQ, pQuill.varietyId, 'AAA Quill');
+    const eQRenamed = E.create(plQRenamed, Lib);
+    const plQERenamed = renameVariety(plQE, pQuill.varietyId, 'AAA Quill');
+    const eQERenamed = E.create(plQERenamed, Lib);
+    check('#678 review 05: renaming Quill Gold so it sorts first keeps recorded rows 7-12 untouched',
+      slotOf(eQRenamed, pQuill.id).from === 6 && slotOf(eQRenamed, pQuill.id).to === 12
+        && slotOf(eQRenamed, pEmber.id).from === 0 && slotOf(eQRenamed, pEmber.id).to === 3
+        && slotOf(eQRenamed, pOrchard.id).from === 3 && slotOf(eQRenamed, pOrchard.id).to === 6
+        && slotOf(eQERenamed, pQuill.id).from === 6 && slotOf(eQERenamed, pQuill.id).to === 12,
+      { sameDay: [slotOf(eQRenamed, pQuill.id), slotOf(eQRenamed, pEmber.id), slotOf(eQRenamed, pOrchard.id)], afterLate: slotOf(eQERenamed, pQuill.id) });
+
+    // Review 05 reload (pack/unpack) and two-device sync (M.merge)
+    const ePacked = E.create(IO.unpack(IO.pack(plQERenamed)), Lib);
+    check('#678 review 05: recorded tray slot 7-12 and separate open tray survive pack/unpack reload',
+      slotOf(ePacked, pQuill.id).from === 6 && slotOf(ePacked, pQuill.id).to === 12
+        && slotOf(ePacked, pOrchard.id).groupId === null && slotOf(ePacked, pOrchard.id).trays === 1
+        && slotOf(ePacked, pEmber.id).groupId === null && slotOf(ePacked, pEmber.id).trays === 1,
+      { q: slotOf(ePacked, pQuill.id), o: slotOf(ePacked, pOrchard.id), e: slotOf(ePacked, pEmber.id) });
+
+    const devA = plQ;
+    const recEOnBase = W.record(eng, inv0, pEmber, 'sow', { date: late2 }, ctx());
+    const devB = renameVariety(withP(plan, recEOnBase.planting), pQuill.varietyId, 'AAA Quill');
+    const merged = M.merge(plan, devA, devB);
+    const eMerged = merged.ok ? E.create(merged.plan, Lib) : null;
+    check('#678 review 05: two-device merge keeps Quill Gold on rows 7-12 across concurrent rename and late Ember Tide',
+      !!merged.ok && !!eMerged
+        && slotOf(eMerged, pQuill.id).from === 6 && slotOf(eMerged, pQuill.id).to === 12
+        && slotOf(eMerged, pEmber.id).groupId === null && slotOf(eMerged, pEmber.id).trays === 1
+        && slotOf(eMerged, pOrchard.id).groupId === null && slotOf(eMerged, pOrchard.id).trays === 1,
+      merged.ok ? { q: slotOf(eMerged, pQuill.id), o: slotOf(eMerged, pOrchard.id), e: slotOf(eMerged, pEmber.id) } : merged.why);
+
+    // Issue #678 body: Ember Tide sown Feb 15, Orchard Lace sown late Feb 18 -> unsown Quill Gold gets its own fresh 6-row tray (NOT rows 4-9 of Ember Tide's tray)
+    const late3 = plus(due, 3);
+    const recE0 = W.record(eng, inv0, pEmber, 'sow', { date: due }, ctx());
+    const plE0 = withP(plan, recE0.planting);
+    const eE0 = E.create(plE0, Lib);
+    const recO3 = W.record(eE0, recE0.inventory || inv0, eE0.planting(pOrchard.id), 'sow', { date: late3 }, ctx());
+    const plEO = withP(plE0, recO3.planting);
+    const eEO = E.create(plEO, Lib);
+    const bE = slotOf(eEO, pEmber.id);
+    const bO = slotOf(eEO, pOrchard.id);
+    const bQ = slotOf(eEO, pQuill.id);
+    check('#678 baseline: Ember Tide Feb 15 + Orchard Lace late Feb 18 leaves unsown Quill Gold on its own fresh 6-row tray, not rows 4-9 of Ember Tide',
+      bE.from === 0 && bE.to === 3
+        && bO.groupId === null && bO.trays === 1 && bO.from === 0 && bO.to === 3
+        && bQ.groupId === null && bQ.trays === 1 && bQ.from === 0 && bQ.to === 6,
+      { bE, bO, bQ });
+
+    // Same baseline with follow: false on Orchard Lace
+    const recO3Keep = W.record(eE0, recE0.inventory || inv0, eE0.planting(pOrchard.id), 'sow', { date: late3, follow: false }, ctx());
+    const eEOKeep = E.create(withP(plE0, recO3Keep.planting), Lib);
+    check('#678: recording Orchard Lace late with follow false still separates both Orchard Lace and unsown Quill Gold from Ember Tide',
+      slotOf(eEOKeep, pEmber.id).from === 0 && slotOf(eEOKeep, pEmber.id).to === 3
+        && slotOf(eEOKeep, pOrchard.id).groupId === null && slotOf(eEOKeep, pOrchard.id).trays === 1
+        && slotOf(eEOKeep, pQuill.id).groupId === null && slotOf(eEOKeep, pQuill.id).trays === 1,
+      { e: slotOf(eEOKeep, pEmber.id), o: slotOf(eEOKeep, pOrchard.id), q: slotOf(eEOKeep, pQuill.id) });
+
+    // Same-day vs later-day (options.today): on Feb 15 Ember Tide shares with open Orchard Lace + Quill Gold; on Feb 18 open varieties share a fresh tray apart from Ember Tide
+    const eSameDay = E.create(plE0, Lib, { today: due });
+    const eLaterDay = E.create(plE0, Lib, { today: late3 });
+    check('#678: same-day bench work preserves tray sharing while a later day separates unsown varieties onto their own fresh tray',
+      slotOf(eSameDay, pEmber.id).groupId === slotOf(eSameDay, pOrchard.id).groupId
+        && slotOf(eSameDay, pOrchard.id).from === 3 && slotOf(eSameDay, pQuill.id).from === 6
+        && slotOf(eLaterDay, pEmber.id).from === 0 && slotOf(eLaterDay, pEmber.id).to === 3
+        && slotOf(eLaterDay, pOrchard.id).groupId && slotOf(eLaterDay, pOrchard.id).groupId === slotOf(eLaterDay, pQuill.id).groupId
+        && slotOf(eLaterDay, pOrchard.id).groupId !== slotOf(eLaterDay, pEmber.id).groupId
+        && slotOf(eLaterDay, pOrchard.id).from === 0 && slotOf(eLaterDay, pOrchard.id).to === 3
+        && slotOf(eLaterDay, pQuill.id).from === 3 && slotOf(eLaterDay, pQuill.id).to === 9,
+      { same: [slotOf(eSameDay, pEmber.id), slotOf(eSameDay, pOrchard.id), slotOf(eSameDay, pQuill.id)], later: [slotOf(eLaterDay, pEmber.id), slotOf(eLaterDay, pOrchard.id), slotOf(eLaterDay, pQuill.id)] });
+
+    // Taking back Quill Gold restores normal unsown sharing
+    const tbQ = W.takeBack(eQ, recQ.inventory || inv0, eQ.planting(pQuill.id), 'sow', ctx());
+    const eTB = E.create(withP(plQ, tbQ.planting), Lib);
+    check('#678: taking back a recorded sowing clears its locked slot and restores normal same-day sharing',
+      slotOf(eTB, pEmber.id).groupId === slotOf(eTB, pQuill.id).groupId
+        && slotOf(eTB, pEmber.id).from === 0 && slotOf(eTB, pOrchard.id).from === 3 && slotOf(eTB, pQuill.id).from === 6,
+      { e: slotOf(eTB, pEmber.id), o: slotOf(eTB, pOrchard.id), q: slotOf(eTB, pQuill.id) });
+
+    // Older plan record without traySlot still separates unsown Quill Gold after late Orchard Lace
+    const legacyEmber = { ...pEmber, done: { sow: due }, workflow: { history: [{ action: 'complete', date: due, note: '', at: '2027-02-15T12:00:00.000Z', kind: 'sow', previousActual: null }] } };
+    const legacyOrchard = { ...pOrchard, date: plus(pOrchard.date, 3), done: { sow: late3 }, workflow: { history: [{ action: 'complete', date: late3, note: '', at: '2027-02-18T12:00:00.000Z', kind: 'sow', previousActual: null }] } };
+    const eLegacy = E.create(withP(withP(plan, legacyEmber), legacyOrchard), Lib);
+    check('#678: an older sowing record without traySlot still keeps unsown Quill Gold off the already-sown tray',
+      slotOf(eLegacy, pQuill.id).groupId === null && slotOf(eLegacy, pQuill.id).trays === 1,
+      { e: slotOf(eLegacy, pEmber.id), q: slotOf(eLegacy, pQuill.id) });
+
+    // Round-1 review finding: all three snapdragons recorded together one day late (due + 1) stay on 1 shared tray
+    const late1 = plus(due, 1);
+    const early1 = plus(due, -1);
+    const recordSeq = (order, day, extra = {}) => {
+      let pl = plan;
+      let inv = inv0;
+      for (const id of order) {
+        const eNow = E.create(pl, Lib);
+        const rec = W.record(eNow, inv, eNow.planting(id), 'sow', { date: day, ...extra }, ctx());
+        pl = withP(pl, rec.planting);
+        inv = rec.inventory || inv;
+      }
+      return { pl, eng: E.create(pl, Lib) };
+    };
+    const nonOverlapping = spans => {
+      const sorted = spans.slice().sort((a, b) => a.from - b.from);
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].from < sorted[i - 1].to) return false;
+      }
+      return true;
+    };
+
+    const allLate1 = recordSeq([pEmber.id, pOrchard.id, pQuill.id], late1);
+    const l1E = slotOf(allLate1.eng, pEmber.id);
+    const l1O = slotOf(allLate1.eng, pOrchard.id);
+    const l1Q = slotOf(allLate1.eng, pQuill.id);
+    const l1Sum = (l1E ? l1E.trays : 0) + (l1O ? l1O.trays : 0) + (l1Q ? l1Q.trays : 0);
+    const l1Renamed = E.create(IO.unpack(IO.pack(renameVariety(allLate1.pl, pQuill.varietyId, 'AAA Quill'))), Lib);
+    check('#678: recording all three snapdragons together one day late (due+1) keeps them on 1 shared tray',
+      !!l1E && !!l1O && !!l1Q
+        && !!l1E.groupId && l1E.groupId === l1O.groupId && l1O.groupId === l1Q.groupId
+        && l1E.groupTrays === 1 && Math.abs(l1Sum - 1) < 1e-9
+        && l1E.from === 0 && l1E.to === 3
+        && l1O.from === 3 && l1O.to === 6
+        && l1Q.from === 6 && l1Q.to === 12
+        && slotOf(l1Renamed, pQuill.id).from === 6 && slotOf(l1Renamed, pQuill.id).to === 12
+        && slotOf(l1Renamed, pQuill.id).groupTrays === 1,
+      { l1E, l1O, l1Q, l1Sum, renamed: slotOf(l1Renamed, pQuill.id) });
+
+    const revLate1 = recordSeq([pQuill.id, pEmber.id, pOrchard.id], late1);
+    const r1E = slotOf(revLate1.eng, pEmber.id);
+    const r1O = slotOf(revLate1.eng, pOrchard.id);
+    const r1Q = slotOf(revLate1.eng, pQuill.id);
+    const r1Sum = (r1E ? r1E.trays : 0) + (r1O ? r1O.trays : 0) + (r1Q ? r1Q.trays : 0);
+    check('#678: recording all three snapdragons on due+1 in reverse order still keeps 1 non-overlapping tray',
+      !!r1E && !!r1O && !!r1Q
+        && !!r1E.groupId && r1E.groupId === r1O.groupId && r1O.groupId === r1Q.groupId
+        && r1E.groupTrays === 1 && Math.abs(r1Sum - 1) < 1e-9
+        && nonOverlapping([r1E, r1O, r1Q]),
+      { r1E, r1O, r1Q, r1Sum });
+
+    const keepLate1 = recordSeq([pEmber.id, pOrchard.id, pQuill.id], late1, { follow: false });
+    const k1E = slotOf(keepLate1.eng, pEmber.id);
+    const k1O = slotOf(keepLate1.eng, pOrchard.id);
+    const k1Q = slotOf(keepLate1.eng, pQuill.id);
+    const earlyAll = recordSeq([pEmber.id, pOrchard.id, pQuill.id], early1);
+    const e1E = slotOf(earlyAll.eng, pEmber.id);
+    const e1O = slotOf(earlyAll.eng, pOrchard.id);
+    const e1Q = slotOf(earlyAll.eng, pQuill.id);
+    check('#678: recording all three snapdragons together with follow false or one day early keeps 1 shared tray',
+      !!k1E && !!k1O && !!k1Q && !!k1E.groupId && k1E.groupId === k1O.groupId && k1O.groupId === k1Q.groupId && k1E.groupTrays === 1
+        && !!e1E && !!e1O && !!e1Q && !!e1E.groupId && e1E.groupId === e1O.groupId && e1O.groupId === e1Q.groupId && e1E.groupTrays === 1,
+      { keepLate1: [k1E, k1O, k1Q], earlyAll: [e1E, e1O, e1Q] });
+
+    // Batch recording (as App.recordWork / Mark all done calls Week.record against one pre-edit engine)
+    const bRecE = W.record(eng, inv0, pEmber, 'sow', { date: late1 }, ctx());
+    const bRecO = W.record(eng, bRecE.inventory || inv0, pOrchard, 'sow', { date: late1 }, ctx());
+    const bRecQ = W.record(eng, bRecO.inventory || inv0, pQuill, 'sow', { date: late1 }, ctx());
+    const eBatchLate1 = E.create(withP(withP(withP(plan, bRecE.planting), bRecO.planting), bRecQ.planting), Lib);
+    const blE = slotOf(eBatchLate1, pEmber.id);
+    const blO = slotOf(eBatchLate1, pOrchard.id);
+    const blQ = slotOf(eBatchLate1, pQuill.id);
+    check('#678: batch-recording all three snapdragons on due+1 against one engine shares 1 non-overlapping tray',
+      !!blE && !!blO && !!blQ
+        && !!blE.groupId && blE.groupId === blO.groupId && blO.groupId === blQ.groupId
+        && blE.groupTrays === 1 && blE.from === 0 && blE.to === 3 && blO.from === 3 && blO.to === 6 && blQ.from === 6 && blQ.to === 12,
+      { blE, blO, blQ });
+
+    // Mixed days: Ember Tide on due, then Orchard Lace + Quill Gold both on due+3 -> 2 trays total (1 on due, 1 shared on due+3)
+    const recQ3AfterEO = W.record(eEO, recO3.inventory || inv0, eEO.planting(pQuill.id), 'sow', { date: late3 }, ctx());
+    const eMixed = E.create(withP(plEO, recQ3AfterEO.planting), Lib);
+    const mE = slotOf(eMixed, pEmber.id);
+    const mO = slotOf(eMixed, pOrchard.id);
+    const mQ = slotOf(eMixed, pQuill.id);
+    check('#678: two varieties recorded together on due+3 share one fresh tray apart from a partner sown on due',
+      !!mE && !!mO && !!mQ
+        && mE.from === 0 && mE.to === 3 && mE.trays === 1
+        && !!mO.groupId && mO.groupId === mQ.groupId && mO.groupId !== mE.groupId
+        && mO.groupTrays === 1 && Math.abs(mO.trays + mQ.trays - 1) < 1e-9
+        && mO.from === 0 && mO.to === 3 && mQ.from === 3 && mQ.to === 9,
+      { mE, mO, mQ });
+
+    // Cross-day guard: if a tray group already holds a partner recorded on another day, a sowing on due does not mark shared with it
+    const dueGroup = s0E.groupId;
+    const crossPartner = {
+      ...pEmber,
+      done: { sow: early1 },
+      workflow: {
+        history: [{
+          action: 'complete',
+          date: early1,
+          note: '',
+          at: '2027-02-14T12:00:00.000Z',
+          kind: 'sow',
+          previousActual: null,
+          traySlot: { from: 0, to: 3, rows: 16, cols: 8, cells: 128, medium: 'plugs', shared: true, group: dueGroup }
+        }]
+      }
+    };
+    const eCross = E.create(withP(plan, crossPartner), Lib);
+    const recCrossO = W.record(eCross, inv0, eCross.planting(pOrchard.id), 'sow', { date: due }, ctx());
+    const crossSlot = recCrossO.planting.workflow.history[recCrossO.planting.workflow.history.length - 1].traySlot;
+    check('#678: recording into a group whose recorded partner was sown on another day never marks traySlot shared',
+      !!crossSlot && crossSlot.shared === false,
+      { crossSlot });
+  }
+}
 finished = true;
