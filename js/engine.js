@@ -298,6 +298,66 @@
     // A planting marked failed (its panel's "Mark as failed…"): from that day its bed is free and nothing more is picked. It stays on record.
     const failedOn = p => { const f = p && p.failed, v = f && typeof f === 'object' && !Array.isArray(f) ? f.on : null; return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && validDate(s2d(v)) ? s2d(v) : null; };
     const sowDateOf = (p, planned) => { const d = doneOf(p, 'sow'); return d ? s2d(d) : (validDate(planned) ? new Date(planned) : null); };
+    const isIsoDay = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && validDate(s2d(x));
+    function lastWorkRecord(p, kind) {
+      const history = p && p.workflow && Array.isArray(p.workflow.history) ? p.workflow.history : null;
+      if (!history) return null;
+      for (let i = history.length - 1; i >= 0; i--) {
+        const x = history[i];
+        if (!x || typeof x !== 'object' || x.kind !== kind) continue;
+        return x.action === 'complete' ? x : null;
+      }
+      return null;
+    }
+    function sowPushState(p) {
+      let at = p && p.date;
+      let sowPush = null;
+      let hardenPush = null;
+      for (const kind of ['harden', 'sow']) {
+        const rec = lastWorkRecord(p, kind);
+        const f = rec && rec.follow;
+        if (f && typeof f === 'object' && f.to === at && isIsoDay(f.from) && Number.isFinite(f.days)) {
+          if (kind === 'harden') hardenPush = f;
+          else sowPush = f;
+          at = f.from;
+        }
+      }
+      return { sowPush, hardenPush };
+    }
+    function hasFrozenNursery(p, tw) {
+      if (tw) {
+        const cyc = p && p.towerCycle;
+        return !!(cyc && cyc.v === 1 && Number.isInteger(cyc.nurseryDays) && cyc.nurseryDays >= 0 && cyc.nurseryDays <= 366);
+      }
+      const snap = p && p.growingDefaults;
+      return !!(snap && snap.v === 1 && snap.cropId === p.cropId && snap.crop && own(snap.crop, 'gh'));
+    }
+    /** Planned sowing baseline for a transplant already recorded sown, immune to later crop nursery-day edits (#675). */
+    function recordedSowBaseline(p, gh, sowOwn, tw) {
+      const doneSow = doneOf(p, 'sow');
+      if (!doneSow) return null;
+      const rec = lastWorkRecord(p, 'sow');
+      const recPlanned = rec && isIsoDay(rec.planned) ? s2d(rec.planned) : null;
+      const { sowPush, hardenPush } = sowPushState(p);
+      const pushShift = (sowPush ? sowPush.days : 0) + (hardenPush ? hardenPush.days : 0);
+      const sowOrigin = [hardenPush, sowPush].find(f => f && isIsoDay(f.sowOn) && f.sowOn < f.from);
+      if (sowOrigin && !sowOwn) {
+        return { planned: s2d(sowOrigin.sowOn), baseline: 'manual' };
+      }
+      if (recPlanned) {
+        return { planned: pushShift ? addDays(recPlanned, pushShift) : recPlanned, baseline: 'recorded' };
+      }
+      if (sowOwn) {
+        return { planned: sowOwn, baseline: 'manual' };
+      }
+      if (sowPush) {
+        return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'pushed' };
+      }
+      if (hasFrozenNursery(p, tw) && gh) {
+        return { planned: gh, baseline: 'frozen' };
+      }
+      return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'unknown' };
+    }
 
     // ── which crop / variety numbers apply to this planting ──
     // A planting may carry a snapshot of library values (growingDefaults) so a
@@ -453,6 +513,16 @@
       if (sow && field && s2d(field) >= s2d(sow)) return dayDiff(s2d(field), s2d(sow));
       const baseDays = isTower(b) ? Math.max(0, Math.round(e.ghDays ?? c.rockwoolDays ?? 21)) : Math.max(0, Math.round((e.gh || 0) * 7));
       const planned = s2d(p.date);
+      if (sow && validDate(planned)) {
+        const rec = lastWorkRecord(p, 'sow');
+        const recPlanned = rec && isIsoDay(rec.planned) ? s2d(rec.planned) : null;
+        if (recPlanned) {
+          const { sowPush, hardenPush } = sowPushState(p);
+          const pushShift = (sowPush ? sowPush.days : 0) + (hardenPush ? hardenPush.days : 0);
+          const anchor = pushShift ? addDays(recPlanned, pushShift) : recPlanned;
+          if (anchor < planned) return dayDiff(planned, anchor);
+        }
+      }
       if (baseDays > 0 && typeof p.sowOn === 'string' && validDate(s2d(p.sowOn)) && validDate(planned) && s2d(p.sowOn) < planned) {
         const sowOwn = s2d(p.sowOn);
         const target = field && validDate(s2d(field)) ? s2d(field) : planned;
@@ -1071,8 +1141,13 @@
       if (boughtIn) { seeds = 0; seedG = 0; cells = 0; trays = 0; gh = null; }
       if (p.established === true) { seeds = 0; seedG = 0; cells = 0; trays = 0; bulbs = 0; gh = null; }
       // The day a transplant is sown can be set by hand. It holds while it falls before the day the planting goes out.
-      const sowDefault = gh, sowOwn = gh && typeof p.sowOn === 'string' && validDate(s2d(p.sowOn)) && s2d(p.sowOn) < planned ? s2d(p.sowOn) : null;
-      const plannedGh = sowOwn || gh; gh = plannedGh ? sowDateOf(p, plannedGh) : null;
+      const sowDefault = gh;
+      const sowOwnAny = typeof p.sowOn === 'string' && validDate(s2d(p.sowOn)) && s2d(p.sowOn) < planned ? s2d(p.sowOn) : null;
+      const sowOwn = gh ? sowOwnAny : null;
+      const canHaveSow = !rack && !boughtIn && !plantedMat(c) && p.established !== true && (tw || c.method === 'TP');
+      const sowRec = canHaveSow ? recordedSowBaseline(p, gh, sowOwnAny, tw) : null;
+      const plannedGh = sowRec ? sowRec.planned : (sowOwn || gh);
+      gh = plannedGh ? sowDateOf(p, plannedGh) : null;
 
       const shelteredTill = shelterValid(b) && (tw || ct) ? outDate(p, { b, planned, field }) : null;
       const period = harvestPeriod(c, b, field, p, shelteredTill), { first } = period;
@@ -1102,6 +1177,7 @@
         ...(frostCut ? { frostCut } : {}),
         // bought in as plants or plugs (startedFrom): how many to buy, the spare in it. Only such a planting carries the keys.
         ...(boughtIn ? { boughtIn: true, buy } : {}),
+        ...(sowRec && sowRec.baseline === 'unknown' ? { sowBaseline: 'unknown' } : {}),
         area: tw || rack || ct ? 0 : (+b.w || 0) * len, days, blackoutDays,
         occupiedDays: actualClear ? Math.max(1, dayDiff(actualClear, field) + 1) + turnoverFor(p) : days + turnoverFor(p)
       };

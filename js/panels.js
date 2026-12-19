@@ -690,8 +690,11 @@
     const words = st => st.kind === 'sow' ? ['Sow in nursery', 'Sown in nursery'] : st.kind === 'field' ? (c.method === 'TP' ? ['Transplant', 'Transplanted'] : seedDirect ? ['Direct sow', 'Direct sown'] : ['Plant', 'Planted']) : JOB_WORDS[st.kind];
     const list = Week.steps(eng, p).filter(st => (onlyOut === true ? st.kind === 'out' : onlyOut === false ? st.kind !== 'out' : true));
     return list.map(st => {
-      const w = words(st), open = jobOpen && jobOpen.id === p.id && jobOpen.kind === st.kind && !st.done;
-      const late = st.done ? (st.late > 0 ? `${num(st.late)} d late` : st.late < 0 ? `${num(-st.late)} d early` : '') : '', pushed = !st.done && st.kind !== 'sow' && st.kind !== 'potup' && st.kind !== 'out' && (Week.pushed(p, 'sow') || Week.pushed(p, 'harden'));
+      const w = words(st);
+      const open = jobOpen && jobOpen.id === p.id && jobOpen.kind === st.kind && !st.done;
+      const late = st.done ? (st.lateUncertain ? 'planned day unknown' : st.late > 0 ? `${num(st.late)} d late` : st.late < 0 ? `${num(-st.late)} d early` : '') : '';
+      const lateTitle = st.done && st.lateUncertain ? 'The original planned sowing day was not recorded for this older entry.' : null;
+      const pushed = !st.done && st.kind !== 'sow' && st.kind !== 'potup' && st.kind !== 'out' && (Week.pushed(p, 'sow') || Week.pushed(p, 'harden'));
       const save = input => {
         // a later step closes a sowing never recorded: said, and its seed offered, as Tasks does (one reading: js/sowview.js)
         const closes = root.LRFSowView.closesSowings([{ id: p.id, kind: st.kind, date: input.value }]), done = App.recordWork([{ id: p.id, kind: st.kind }], { date: input.value });
@@ -704,7 +707,7 @@
       return h('li' + (st.done ? '.done' : st.passed ? '.passed' : ''), { dataset: { job: st.kind, state: st.done ? 'done' : st.passed ? 'passed' : 'open' } },
         h('span', st.done ? w[1] : w[0],
           st.kind === 'sow' && r.sowSet && !st.done ? h('button.btn.quiet.small.sow-own', { type: 'button', dataset: { hook: 'job-own-day' }, title: `You set this day. The plan works out ${day(r.sowDefault)}. Click to use the plan’s day.`, onclick: () => App.planSowings([p.id], null) }, 'your day') : null,
-          late ? h('small.job-late', late) : null,
+          late ? h('small.job-late', lateTitle ? { title: lateTitle } : null, late) : null,
           pushed ? h('small.job-late', { title: 'Its seedlings were sown or hardened off late, so the day moved with them. Edit “Transplant date” to choose another day.' }, `${num(pushed.days)} d later`) : null,
           st.passed ? h('small.job-late', 'no day recorded') : null,
           // the job that uses the seed, the bulbs or the plants is recorded below, with what was used
