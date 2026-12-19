@@ -41,7 +41,10 @@ for (const sha of commits) {
   if (!files.some(f => SERVED.test(f) && !WRITTEN.has(f))) continue;
   const [subject, when] = git('show', '-s', '--format=%s%n%cI', sha).split('\n');
   label = next(label);
-  since.unshift({ label, on: day(when), did: subject.replace(/\s*\(#\d+\)\s*$/, '').trim() || 'A build.', steps: [] });
+  // Some older branch titles are whole paragraphs. Keep the public line within the sheet's limit.
+  const title = subject.replace(/\s*\(#\d+\)\s*$/, '').trim() || 'A build.';
+  const did = title.length > 260 ? title.slice(0, 257).trimEnd() + '…' : title;
+  since.unshift({ label, on: day(when), did, steps: [] });
 }
 const builds = [...since, ...before.builds];
 

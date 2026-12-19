@@ -1,10 +1,11 @@
 // Pause while a chef is editing so an update cannot change a choice under their finger.
 export function followSheet(idle:()=>boolean, receive:(sheet:any)=>void,
-  url:string,status:(value:'offline'|'gone'|'ok')=>void){
+  url:string,status:(value:'offline'|'gone'|'ok')=>void,revision=()=>0){
   let active=true
   let pending=false
   const read=async()=>{
     if(!active||pending||document.hidden||!navigator.onLine)return
+    const started=revision()
     pending=true
     const ac=new AbortController()
     const deadline=setTimeout(()=>ac.abort(),9000)
@@ -17,7 +18,7 @@ export function followSheet(idle:()=>boolean, receive:(sheet:any)=>void,
       }
       if(!res.ok)throw Error()
       const sheet=await res.json()
-      if(active&&idle()&&!document.hidden){
+      if(active&&started===revision()&&idle()&&!document.hidden){
         receive(sheet)
         status('ok')
       }

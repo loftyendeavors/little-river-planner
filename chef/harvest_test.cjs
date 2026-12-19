@@ -46,3 +46,53 @@ assert.equal(readPublished({sheet:{...moved,restaurant:{id:'b',name:'Other'}}},s
 moved.crops[0].varieties[0].weeks = [4]
 assert.equal(readPublished({sheet:moved},sheet),undefined)
 console.log('Harvest dates, mix shares, saved amounts and invalid updates passed.')
+
+mount(sheet,[])
+const {sendItems,fromReceipt,sameItems,mergeReceipt,monthTotal,coverage}=mod.exports
+const questions=[mix,named,{...named,row:'',more:{row:'basil',variant:'purple',weeks:[0],desired:6}},
+  {...mix,row:'',text:'Shiso, please'}, {...named,state:'withdrawn'}]
+const items=sendItems(questions)
+assert.equal(items.length,4)
+assert.deepEqual(items[2],{kind:'more',row:'basil',variant:'purple',unit:'lb',dates:['2027-08-02'],amount:6})
+assert.deepEqual(items[3],{kind:'suggest',text:'Shiso, please'})
+const receipt={items,id:'a',at:'2026-12-19'}
+assert.ok(sameItems(items,sendItems(fromReceipt(receipt))))
+assert.equal(monthTotal(coverage(rowById('basil'),questions),{weeks:[0,1,2,3]}),16)
+const one=mergeReceipt({requests:[]},receipt)
+assert.equal(one.receipt.id,'a')
+const changed={...one,requests:[mix]}
+const withdrawal={items:[],id:'b'}
+assert.equal(mergeReceipt(changed,withdrawal).conflict.id,'b')
+assert.deepEqual(mergeReceipt(one,withdrawal).requests,[])
+assert.equal(mergeReceipt(changed,receipt),changed)
+console.log('Passed monthly totals, request contents, withdrawal and multi-device edits.')
+const proxy=buildSync({entryPoints:[path.join(__dirname,'worker.js')],platform:'node',bundle:true,
+  write:false,format:'cjs',loader:{'.txt':'text'}})
+const runtime={exports:{}}
+new Function('module','exports','require',proxy.outputFiles[0].text)(runtime,runtime.exports,require)
+async function checkProxy(){
+  const key='a'.repeat(43)
+  const origin='https://example.test'
+  const path='/f/demo/api/s/'+key+'/batches'
+  const payload=JSON.stringify({items})
+  let seen=0
+  const env={SYNC:{async fetch(req){
+    seen++
+    assert.equal(req.url,'https://sync/f/demo/chef/s/'+key+'/batches')
+    assert.equal(req.method,'POST')
+    assert.equal(await req.text(),payload)
+    for(const name of ['authorization','cookie','origin','referer'])assert.equal(req.headers.get(name),null)
+    return Response.json({ok:true})
+  }}}
+  const send=(originHeader,method='POST')=>runtime.exports.default.fetch(new Request(origin+path+'?discard=this',{
+    method,headers:{origin:originHeader,'content-length':String(payload.length),'content-type':'application/json'},
+    body:method==='POST'?payload:undefined}),env)
+  assert.equal((await send('https://elsewhere.test')).status,403)
+  assert.equal((await send(origin,'GET')).status,405)
+  const response=await send(origin)
+  assert.equal(response.status,200)
+  assert.equal(response.headers.get('cache-control'),'no-store')
+  assert.equal(seen,1)
+  console.log('Passed the chef Worker handoff to sync.')
+}
+checkProxy().catch(err=>{console.error(err);process.exitCode=1})
