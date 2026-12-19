@@ -32,7 +32,6 @@
       ticket++;
       say('');
       const name = h('input', { type: 'text', style: field, maxLength: 60 });
-      const type = h('select', { style: field }, h('option', 'Restaurant'), h('option', 'Chef'));
       const save = () => {
         const label = name.value.trim();
         if (!label || /^(retail|farm stand|farmstand)\b/i.test(label) ||
@@ -40,11 +39,11 @@
           say('Use a unique chef or restaurant name.');
           return;
         }
-        const buyer = { id: App.uid(), name: label, kind: 'wholesale', share: 0, prices: {}, contactType: type.value };
+        const buyer = { id: App.uid(), name: label, kind: 'wholesale', share: 0, prices: {} };
         if (App.commit('Add kitchen for season planning', [{ kind: 'customer', before: null, after: buyer }])) load(buyer.id);
         else say('The account could not be saved. Check the open plan.');
       };
-      add(clear(body), h('h3', 'New kitchen'), h('label.fld', 'Account type', type), h('label.fld', 'Name', name),
+      add(clear(body), h('h3', 'New kitchen'), h('label.fld', 'Restaurant or chef name', name),
         hint('This adds a buyer with a 0% share. Choose their planning sheet before creating a link.'),
         line(btn('Cancel', () => load(initial)), btn('Save kitchen', save, true)));
       name.focus();
