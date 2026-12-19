@@ -235,8 +235,8 @@
   function readPlant(entry, history, profile) {
     const p = profile && profile.plant;
     const pace = readPace(entry, history, p);
-    if (p && (!p.measure || !finite(entry[p.measure])) && finite(entry.headScale)) {
-      const eye = p.measure ? eyeBias(history, entry.varietyId, p) : null;
+    if (p && p.measure && !finite(entry[p.measure]) && finite(entry.headScale)) {
+      const eye = eyeBias(history, entry.varietyId, p);
       const s = round(entry.headScale - (eye ? eye.bias : 0), 2);
       return { balance: s <= -1 ? 'fruity' : s >= 1 ? 'leafy' : 'balanced', basis: eye ? 'eye, caliper-checked' : 'eye', scale: s, raw: entry.headScale, eyeBias: eye ? eye.bias : null, ...pace };
     }
@@ -1925,7 +1925,7 @@
       restsSet.add('dripFlow');
     }
 
-    // House air and weather forecast (house air takes precedence over outdoor forecast for inside high and light).
+    // House air and weather forecast: only the house's own reading sets inside high; outdoor forecast supplies light and the next bright day.
     const houseAir = input.houseAir || input.week || null;
     const forecast = input.forecast || null;
     const weekDays = [];
@@ -1943,18 +1943,6 @@
     } else if (houseAir && finite(houseAir.high)) {
       high = houseAir.high;
       highSource = 'houseAir';
-    } else if (forecast && finite(forecast.highF)) {
-      high = forecast.highF;
-      highSource = 'forecast';
-    } else if (forecast && finite(forecast.high)) {
-      high = forecast.high;
-      highSource = 'forecast';
-    } else {
-      const highs = forecastDays.map(d => (finite(d.highF) ? d.highF : finite(d.high) ? d.high : null)).filter(finite);
-      if (highs.length) {
-        high = Math.max(...highs);
-        highSource = 'forecast';
-      }
     }
     let light = classifyLight(houseAir);
     let lightSource = light ? 'houseAir' : null;
@@ -1974,7 +1962,7 @@
     if (highSource === 'houseAir' || lightSource === 'houseAir') {
       restsSet.add('houseAir');
     }
-    if (highSource === 'forecast' || lightSource === 'forecast' || forecastDays.length > 0) {
+    if (lightSource === 'forecast' || forecastDays.length > 0) {
       restsSet.add('forecast');
     }
 

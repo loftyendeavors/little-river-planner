@@ -958,9 +958,15 @@ t('houseMove case 1: a crop speaks only on two signs the same week or the same s
   assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, { tomato: { headScale: -1, headMm: 8 }, cherry: { headScale: 0 } }) }).kind, 'watch');
   assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, { tomato: { headScale: -1, headMm: 7.5 }, cherry: { headScale: 0 } }) }).kind, 'move');
 
-  // Peppers and cucumbers have their own signs, never the tomato's; readPlant reads their headScale
+  // Peppers and cucumbers have their own signs, never the tomato's; readPlant leaves unmeasured crops at balance: null
   const pepEntry = moveOcc(eng, B, JUN28).find(o => F.moveCropOf(eng, o) === 'pepper');
-  assert.strictEqual(F.readPlant({ plantingId: pepEntry.plantingId, headScale: 1 }, [], F.profileOf('pepper')).balance, 'leafy');
+  const cukeEntry = moveOcc(eng, B, JUN28).find(o => F.moveCropOf(eng, o) === 'cucumber');
+  const pepRead = F.readPlant({ plantingId: pepEntry.plantingId, headScale: 2 }, [], F.profileOf('pepper'));
+  const cukeRead = F.readPlant({ plantingId: cukeEntry.plantingId, headScale: 2 }, [], F.profileOf('cucumber'));
+  assert.strictEqual(pepRead.balance, null);
+  assert.strictEqual(pepRead.basis, 'not measured');
+  assert.strictEqual(cukeRead.balance, null);
+  assert.strictEqual(cukeRead.basis, 'not measured');
   assert.deepStrictEqual(F.asks('pepper', 2, ['curl', 'pale'], 0, 15), { speaks: false, dir: 1, again: false, now: 0, gauge: false });
   const wPep1 = walkFor(eng, B, JUN28, { pepper: { headScale: 2, signs: ['curl', 'pale'] }, cucumber: { headScale: 0 } });
   const mPep1 = F.houseMove({ engine: eng, gardenId: B, date: JUN28, checkin: wPep1 });
@@ -1464,6 +1470,134 @@ t('houseMove amendment: all 14 engine inputs and their precedence (hand > meter 
   assert.ok(/topped/i.test(topped.ways.find(w => w.id === 'more').ruledOut));
   assert.strictEqual('harvest' in topped, false);
   assert.strictEqual('yield' in topped, false);
+});
+
+t('weekPlan House B eye-scale readings leave existing lean, mode, direction, lever and climate unchanged while move still runs', () => {
+  const prevB = walkFor(eng, B, '2027-05-06', { pepper: { headScale: 2 }, cucumber: { headScale: 2 } });
+  const currB = walkFor(eng, B, DATE, { pepper: { headScale: 2 }, cucumber: { headScale: 2 } });
+  const wPrev = F.weekPlan({ engine: eng, gardenId: B, date: '2027-05-06', checkin: prevB, forecast: { sun: 0.5 } });
+  const wCurr = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkin: currB, checkins: [prevB], state: wPrev.state, forecast: { sun: 0.5 } });
+  assert.strictEqual(wPrev.lean, 0);
+  assert.strictEqual(wPrev.mode, 'follow');
+  assert.strictEqual(wPrev.direction, null);
+  assert.strictEqual(wPrev.lever, null);
+  assert.strictEqual(wCurr.lean, 0);
+  assert.strictEqual(wCurr.mode, 'follow');
+  assert.strictEqual(wCurr.direction, null);
+  assert.strictEqual(wCurr.lever, null);
+  assert.strictEqual(wCurr.rows.climate.lean, 0);
+  assert.strictEqual(wCurr.state.lean, 0);
+  assert.deepStrictEqual(wCurr.state.leanByCrop, {});
+  assert.strictEqual(wCurr.move.kind, 'move');
+  assert.strictEqual(wCurr.move.first.id, 'nights');
+});
+
+t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out climate ways; only houseAir sets the house high', () => {
+  const prevBull = walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const currBull = walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+
+  // Outdoor forecast with highF: 86 (farmweek.houseWeek shape) and no houseAir must not fire hotHouseReason
+  const wpOutdoor = F.weekPlan({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: currBull,
+    checkins: [prevBull],
+    forecast: { sun: 0.8, highF: 86, dewRisk: false }
+  });
+  assert.strictEqual(wpOutdoor.move.kind, 'move');
+  assert.strictEqual(wpOutdoor.move.ways[0].id, 'days');
+  assert.strictEqual(wpOutdoor.move.ways[0].ruledOut, '');
+  assert.strictEqual(wpOutdoor.move.first.id, 'days');
+  assert.ok(wpOutdoor.move.rests.includes('forecast'));
+  assert.ok(!wpOutdoor.move.rests.includes('houseAir'));
+
+  // Outdoor forecast with only high (no sun/light/days) neither fires hotHouseReason nor claims forecast decided the move
+  const mHighOnly = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: currBull,
+    checkins: [prevBull],
+    forecast: { high: 90 }
+  });
+  assert.strictEqual(mHighOnly.ways[0].ruledOut, '');
+  assert.strictEqual(mHighOnly.first.id, 'days');
+  assert.ok(!mHighOnly.rests.includes('houseAir'));
+  assert.ok(!mHighOnly.rests.includes('forecast'));
+
+  // Outdoor forecast.days keeps brightDay for Drier beds lands.days, but its daily highF never fires hotHouseReason
+  const hotDaysForecast = {
+    days: [
+      { date: JUN28, light: 'mixed', highF: 90 },
+      { date: JUL01, light: 'bright', highF: 92 }
+    ]
+  };
+  const mDaysOnly = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: currBull,
+    checkins: [prevBull],
+    forecast: hotDaysForecast
+  });
+  assert.strictEqual(mDaysOnly.ways[0].ruledOut, '');
+  assert.strictEqual(mDaysOnly.first.id, 'days');
+  assert.deepStrictEqual(mDaysOnly.ways.find(w => w.id === 'drier').lands.days, [JUL01]);
+  assert.ok(mDaysOnly.rests.includes('forecast'));
+  assert.ok(!mDaysOnly.rests.includes('houseAir'));
+
+  // Lean tomato: outdoor forecast supplies light (rules out cooler when bright, picks cooler when dull), never hotHouseReason for close
+  const prevLean = walkFor(eng, A, JUN21, { tomato: { headScale: -1 }, cherry: { headScale: 0 } });
+  const currLean = walkFor(eng, A, JUN28, { tomato: { headScale: -1 }, cherry: { headScale: 0 } });
+  const mBrightHotOutdoor = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: currLean,
+    checkins: [prevLean],
+    forecast: { sun: 0.8, highF: 90 }
+  });
+  assert.ok(mBrightHotOutdoor.ways.find(w => w.id === 'cooler').ruledOut.length > 0);
+  assert.strictEqual(mBrightHotOutdoor.ways.find(w => w.id === 'close').ruledOut, '');
+  assert.strictEqual(mBrightHotOutdoor.first.id, 'close');
+  const mDullHotOutdoor = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: currLean,
+    checkins: [prevLean],
+    forecast: { sun: 0.2, highF: 90 }
+  });
+  assert.strictEqual(mDullHotOutdoor.first.id, 'cooler');
+
+  // Lean cucumber: outdoor forecast highF never rules out Warmer days (wide)
+  const mCukeOutdoor = F.houseMove({
+    engine: eng,
+    gardenId: B,
+    date: JUN28,
+    checkin: walkFor(eng, B, JUN28, { cucumber: { headScale: -1 }, pepper: { headScale: 0 } }),
+    checkins: [walkFor(eng, B, JUN21, { cucumber: { headScale: -1 }, pepper: { headScale: 0 } })],
+    forecast: { highF: 92 }
+  });
+  assert.strictEqual(mCukeOutdoor.ways.find(w => w.id === 'wide').ruledOut, '');
+
+  // House's own reading (houseAir.highF or houseAir.high) still fires hotHouseReason even when outdoor forecast is cool
+  for (const houseAir of [{ highF: 86 }, { high: 86 }]) {
+    const mHouseHot = F.houseMove({
+      engine: eng,
+      gardenId: A,
+      date: JUN28,
+      checkin: currBull,
+      checkins: [prevBull],
+      houseAir,
+      forecast: { sun: 0.8, highF: 72 }
+    });
+    assert.ok(/86/.test(mHouseHot.ways[0].ruledOut), mHouseHot.ways[0].ruledOut);
+    assert.strictEqual(mHouseHot.first.id, 'drier');
+    assert.ok(mHouseHot.rests.includes('houseAir'));
+    assert.ok(mHouseHot.rests.includes('forecast'));
+  }
 });
 
 finished = true;
