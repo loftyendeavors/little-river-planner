@@ -5411,16 +5411,11 @@ body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plat
 .cl .flow-nav.next { right: 12px; }
 .cl .flow-nav .icon-btn { border-radius: var(--corner-pill); background: rgb(255 255 255 / 0.9); box-shadow: var(--shadow-rest); }
 .cl .scene:is(.open, .flying) .flow-nav { opacity: 0; pointer-events: none; }
-/* the panel of switches: one house at a time. A key stands on a lip that it sinks into when it is pressed */
+/* Autopilot and crop steering under the picture; manual controls sit on each house's page. A key stands on a lip that it sinks into when it is pressed */
 .cl { --cl-warm: #e3a23c; --cl-air: #8fb9cf; --cl-lip: #c3ccc2; --cl-key: 0 0 0 1px rgb(var(--ink-a) / 0.1), 0 3px 0 var(--cl-lip), 0 5px 8px rgb(var(--ink-a) / 0.14); --cl-well: inset 0 1px 3px rgb(var(--ink-a) / 0.22), inset 0 0 0 1px rgb(var(--ink-a) / 0.05); --cl-slab: color-mix(in srgb, var(--look-ground) 55%, #fff); }
-.cl-deck { grid-column: 1 / -1; display: grid; gap: var(--space-12); padding: var(--space-12) var(--space-16) var(--space-12); min-width: 0; }
-.cl-deck-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
-.cl-deck-h h3 { font: 700 var(--type-18)/1.25 var(--body); letter-spacing: -0.022em; }
-.cl-deck-w button { padding-inline: var(--space-16); white-space: nowrap; }
-.cl-deck-l { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-left: auto; }
-.cl-deck-l .btn { margin: 0; }
-.cl-deck-b { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: var(--space-16); align-items: stretch; }
-.cl-deck-b > .cl-cap { grid-column: 2 / -1; align-self: center; max-width: 48ch; font-size: var(--type-15); }
+.cl-autopilot { grid-column: 1 / -1; display: grid; gap: var(--space-12); padding: var(--space-12) var(--space-16); min-width: 0; }
+.cl-autopilot-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
+.cl-autopilot-w button { padding-inline: var(--space-16); white-space: nowrap; }
 /* what is changed and not sent: it takes the place of the bar of hours, so that it lies over none of the switches. The one orange edge of the page */
 .cl > :is(.cl-time, .cl-ask) { grid-area: 3 / 1; }
 .cl .cl-ask { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: var(--space-8) var(--space-16); width: calc(100% - 2 * var(--gap-plate)); margin: 0 auto var(--gap-plate); padding: var(--space-12) var(--space-16); }
@@ -5541,6 +5536,8 @@ body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plat
 /* what would be set, and how much of it goes by itself */
 .cl-pilot { display: grid; min-width: 0; border-radius: var(--corner-12); box-shadow: inset 0 0 0 1px var(--line); }
 .cl-pilot > header { display: grid; grid-template-columns: auto auto minmax(0, 288px); justify-content: start; align-items: center; gap: var(--space-8); }
+.cl-pilot > header:has(.cl-mode) { grid-template-columns: auto auto auto; }
+.cl-pilot > header > .cl-mode { justify-self: start; align-self: center; }
 .cl-pilot > header > svg { color: var(--ink-2); }
 .cl-pilot.auto > header > svg { color: var(--good); }
 .cl-lever { position: relative; display: grid; min-width: 264px; margin-left: var(--space-8); grid-template-columns: repeat(3, 1fr); height: 40px; padding: var(--space-4); border-radius: var(--corner-12); background: rgb(var(--ink-a) / 0.1); box-shadow: var(--cl-well); }
@@ -5608,8 +5605,6 @@ body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plat
 .cl-then b.on { background: var(--good); color: #fff; }
 .cl-then i { width: 32px; height: 2px; background: rgb(var(--ink-a) / 0.3); }
 .cl-then span { color: var(--muted); }
-.cl-once { justify-self: start; }
-.cl-once button { padding-inline: var(--space-16); }
 .cl-set-act > .cl-set-go { order: 4; }
 .cl-moves { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
 .cl-move { display: inline-flex; gap: var(--space-8); padding: var(--space-4) var(--space-12); border: 0; border-radius: var(--corner-pill); background: var(--flag-soft); color: var(--ink); font: 600 var(--type-13)/1.4 var(--body); white-space: nowrap; }
@@ -5870,13 +5865,19 @@ body.phone #clNeeds { max-height: none; }
 .cl-hoursb.moved { color: var(--flag-deep); }
 .cl-starts { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin-top: -4px; padding: var(--space-4) var(--space-12); }
 .cl-starts .cl-set-v { min-width: 72px; font-size: var(--type-13); }
+.cl-was { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-4) var(--space-12); border-radius: var(--corner-8); background: var(--tint); font-size: var(--type-13); color: var(--ink-2); }
+.cl-was .btn { margin: 0; }
+.cl-failsafe { font-weight: 600; color: var(--ink-2); }
 
-/* an open house's controls: the same switches, the order things come on in, and what is set once under them */
+/* an open house's controls: its set point dial, switches, the order things come on in, and what is set once under them */
 .cl-house.ctl .cl-scroll { padding-bottom: 0; }
+.cl-set + .cl-board { margin-top: var(--space-12); }
 .cl-board, .cl-lines { display: grid; gap: var(--space-12); }
 .cl-clash { display: flex; gap: var(--space-8); max-width: 84ch; font-size: var(--type-13); color: var(--ink-2); }
 .cl-clash::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: var(--corner-pill); background: var(--warn); }
 .cl-two-up { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 0.72fr); align-items: start; gap: var(--space-12); }
+.cl-ctl-main { display: grid; gap: var(--space-12); align-content: start; min-width: 0; }
+.cl-ctl-main > .cl-turn { padding: var(--space-12); border-radius: var(--corner-12); background: var(--cl-slab); box-shadow: inset 0 0 0 1px var(--line-soft); }
 .cl-two-up .cl-units { grid-template-columns: repeat(auto-fit, minmax(224px, 1fr)); }
 .cl-lost { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-12) var(--space-16); border-radius: var(--corner-12); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
 .cl-lost .btn { margin: 0 0 0 auto; }
@@ -6084,10 +6085,10 @@ body.phone #clNeeds { max-height: none; }
   .cl-say { font-size: var(--type-18); }
 }
 @media (max-width: 1180px) {
-  .cl-deck .cl-steer { grid-template-columns: minmax(0, 1fr) auto; }
-  .cl-deck .cl-steer > .cl-stops { grid-column: 1 / -1; }
-  .cl-deck .cl-pilot { grid-template-columns: minmax(0, 1fr) auto; }
-  .cl-deck .cl-pilot > header { grid-column: 1 / -1; }
+  .cl-autopilot .cl-steer { grid-template-columns: minmax(0, 1fr) auto; }
+  .cl-autopilot .cl-steer > .cl-stops { grid-column: 1 / -1; }
+  .cl-autopilot .cl-pilot { grid-template-columns: minmax(0, 1fr) auto; }
+  .cl-autopilot .cl-pilot > header { grid-column: 1 / -1; }
   .cl-date { width: 176px; }
 }
 @media (max-width: 860px) {
@@ -6096,8 +6097,6 @@ body.phone #clNeeds { max-height: none; }
   .cl-aside { display: contents; }
   .cl-night, #clNeed[hidden] + .cl-night { order: 9; grid-row: auto; }
   .cl-lows { grid-template-rows: 140px auto; }
-  .cl-deck-b { grid-template-columns: minmax(0, 1fr); }
-  .cl-deck-b > .cl-cap { grid-column: 1; }
   .cl-house { grid-template-columns: minmax(0, 1fr); }
   .cl-house > :not(.cl-side) { grid-column: 1; }
   .cl-side, .cl .scene.open { display: none; }
@@ -6116,15 +6115,7 @@ body.phone .cl-slot { min-height: 188px; }
 body.phone .cl-house-h { flex-wrap: wrap; }
 body.phone .cl-house-h p > span + span { display: none; }
 body.phone .cl-tabs { order: 3; flex: 1 0 100%; margin: 0; }
-/* the house, closing it up, its set point, Autopilot, its switches two abreast, and the ways to the rest last */
-body.phone .cl-deck-b { display: contents; }
-body.phone .cl-turn { order: -1; }
-body.phone .cl-deck-h { display: contents; }
-body.phone .cl-deck-h h3 { display: none; }
-body.phone .cl-deck-w { order: -2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
-body.phone .cl-deck-h > .cl-shut { order: -1; min-height: 52px; }
-body.phone .cl-deck-l { order: 1; display: grid; grid-auto-flow: column; margin: 0; }
-body.phone .cl-deck-l .btn { padding-inline: var(--space-8); white-space: nowrap; }
+body.phone .cl-autopilot-w { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
 body.phone .cl-ask { max-height: 60vh; overflow: auto; }
 body.phone .cl .cl-ask .cl-set-go { flex: 1 0 100%; }
 body.phone .cl-ask .cl-set-go .btn { flex: 1; }
@@ -6147,6 +6138,7 @@ body.phone .cl-stops-t { height: 52px; }
 body.phone .cl-limits { gap: var(--space-16); }
 body.phone .cl-pilot { grid-template-columns: minmax(0, 1fr); }
 body.phone .cl-pilot > header { grid-template-columns: auto minmax(0, 1fr); }
+body.phone .cl-pilot > header:has(.cl-mode) { grid-template-columns: auto auto auto; justify-content: start; }
 body.phone .cl-lever { grid-column: 1 / -1; margin: 0; }
 body.phone .cl-pilot-go .btn { flex: 1; }
 body.phone .cl-pilot { position: relative; }

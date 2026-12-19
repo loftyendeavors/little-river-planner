@@ -446,7 +446,15 @@ t('Houses gets the week\'s air targets, never set points; the freeze guard is an
   assert.strictEqual(F.toHouses(F.weekPlan({ engine: eng, gardenId: A, date: '2027-01-05', forecast: {} })), null, 'an empty house: nothing to hand over');
   assert.strictEqual(F.freezeGuard('a', { nitsp1: 38 }, [{ mode: 'AUTO', offset: 2 }]), null, 'the winter guard in force (38, heat on 36) passes');
   assert.ok(F.freezeGuard('a', { nitsp1: 35 }, [{ mode: 'AUTO', offset: 2 }]), 'heat on at 33 in House A is refused');
-  assert.ok(F.freezeGuard('glass', { nitsp1: 39 }, [{ mode: 'AUTO', offset: 2 }]), 'the Glass GH floor is 38');
+  assert.ok(F.freezeGuard('glass', { nitsp1: 51 }, [{ mode: 'AUTO', offset: 2 }]), 'Glass GH heat start at 49 F is refused under the 50 F floor');
+  assert.strictEqual(F.freezeGuard('glass', { nitsp1: 52 }, [{ mode: 'AUTO', offset: 2 }]), null, 'Glass GH heat start at 50 F is allowed');
+  assert.ok(F.freezeGuard('glass', {}, [{ mode: 'AUTO', offset: 2 }]), 'empty set points have an unknown effective minimum and are refused');
+  assert.ok(F.freezeGuard('glass', null, [{ mode: 'AUTO', offset: 2 }]), 'missing set object is refused');
+  assert.ok(F.freezeGuard('glass', { nitsp1: 52 }, [{ mode: 'AUTO', offset: 2 }, { mode: 'AUTO', offset: NaN }]), 'AUTO heat stage with non-finite offset is refused');
+  assert.ok(F.freezeGuard('glass', { daysp1: 60 }, [{ mode: 'AUTO', offset: 2 }], { difsp1: 40, daysp1: 40, nitsp1: 40 }), 'partial edit on Glass GH is checked against full effective settings (40 - 2 = 38 < 50)');
+  assert.strictEqual(F.freezeGuard('glass', { nitsp1: 52 }, [{ mode: 'AUTO', offset: 2 }], { difsp1: 56, daysp1: 60, nitsp1: 40 }), null, 'partial edit bringing effective minimum to 50 F passes');
+  assert.ok(F.freezeGuard('glass', { nitsp1: 51 }, [{ mode: 'AUTO', offset: 2 }], { difsp1: 56, daysp1: 60, nitsp1: 54 }), 'partial edit lowering effective heat start to 49 F is refused');
+  assert.ok(F.freezeGuard('glass', { daysp1: 60 }, [{ mode: 'AUTO', offset: 2 }], { difsp1: 56, daysp1: 60 }), 'partial edit against incomplete current settings is refused');
   assert.ok(F.freezeGuard('b', { nitsp1: 60 }, [{ mode: 'OFF', offset: 2 }]), 'no heat stage in AUTO');
   assert.ok(F.freezeGuard('a', { nitsp1: 60 }, [{ mode: 'AUTO', offset: 2 }, { mode: 'AUTO', offset: 27 }]), 'the deepest AUTO offset counts');
 });

@@ -1,9 +1,11 @@
-"""Deliberate faults of the Climate page (#505): each is put into a copy of the app, and the line named for it has to fail.
+"""Deliberate faults of the Climate page (#505, #696): each is put into a copy of the app, and the line named for it has to fail.
 
   python3 -I mutate_houses.py <app> <work> <tests> list | node [words…] | page [words…]
 
-node: what is said of a house (js/houses.js), by houses_test.cjs. page: when the service is asked and what the page says when it
-cannot show a house (js/climateview.js, css/app.css), and what a press on the set point asks of it (js/climateset.js), by climate_page_check.py. A fault names the first words of the line that has to fail.
+node: what is said of a house (js/houses.js, js/climatekit.js) and house control rules (js/housecontrols.js), by houses_test.cjs and
+housecontrols_test.cjs. page: when the service is asked and what the page says (js/climateview.js, css/app.css), one-press owner sends,
+two-press Autopilot suggestions, 30-minute offline gate, and Glass GH 50 °F floor (js/climateset.js, js/farmcore.js), by climate_page_check.py.
+A fault names the first words of the line that has to fail.
 """
 import json
 import os
@@ -18,6 +20,7 @@ mode, *terms = sys.argv[4:]
 faults = {
     "node": [
         ("a reading is new for an hour", "houses.js", "OLD = 45", "OLD = 60", "a reading 44 minutes old"),
+        ("a 40-minute-old reading is still online", "houses.js", "OFFLINE = 30", "OFFLINE = 60", "a reading past 30 minutes"),
         ("an old reading is judged as if it were new", "houses.js", "The controllers are read every 15 minutes.`);\n        continue;", "The controllers are read every 15 minutes.`);", "an old reading is never read"),
         ("a house the service leaves out is dropped", "houses.js", "[...known.keys(), ...Object.keys(now)", "[...Object.keys(now)", "a controller silent"),
         ("the set point is judged to the degree", "houses.js", "if (under(h) > UNDER) add", "if (under(h) > 0) add", "three degrees under"),
@@ -35,6 +38,7 @@ faults = {
         ("the hours before the first stage belong to it", "climatekit.js", "|| stages[stages.length - 1])[1]", "|| stages[0])[1]", "ahead, the set point is the stage"),
         ("a backup heater under the controller's is said to hold the house", "climatekit.js", "&& !(other.atF <= point(p.ms))", "", "a backup heater set under"),
         ("a day is judged damp from its average", "climatekit.js", "wet.filter(p => p.rh > damp)", "wet.filter(p => p.rh >= 70)", "the last day"),
+        ("a glass-house heat start of 49 F is allowed in controls", "housecontrols.js", "glass: 50", "glass: 38", "the glass house floor is 50 F"),
     ],
     "page": [
         ("the page asks with Climate off", "climateview.js", "if (!yes && App.state.view === 'climate') {", "if (false) {", "with Climate off"),
@@ -44,35 +48,45 @@ faults = {
         ("another hour is led by the sentence about now", "climateview.js", "setText(B.say, near ?", "setText(B.say, true ?", "with the page on another hour"),
         ("a failure is not said", "climateview.js", "if (e) return { text: e.message + kept, act: 'again' };", "", "said in words: the service not reached"),
         ("a house can be changed before the service takes changes", "climateset.js", "(view.status() || {}).changes === true", "true", "where the service takes no changes"),
-        ("the first press sends", "climateset.js", "    async function check(h) {\n", "    async function check(h) {\n      setTimeout(() => answer('/houses/approve', { id: 'c1', confirm: 'a prog1=nitsp:47' }), 0);\n", "the first press only asks"),
-        ("the second press can follow at once", "climateset.js", "READ_IT = 1500", "READ_IT = 0", "the first press only asks"),
-        ("the page says done on its own account", "climateset.js", "text: said.holding ? note : 'Done. ' + note", "text: 'Done.'", "the second press sends"),
+        ("an Autopilot suggestion sends in one press", "climateset.js", "const needsReview = h => of(h.id).suggested.size > 0 || 'pilot' in of(h.id).d;", "const needsReview = () => false;", "an Autopilot suggestion still takes two presses"),
+        ("the first press sends on Autopilot", "climateset.js", "    async function check(h) {\n", "    async function check(h) {\n      setTimeout(() => answer('/houses/approve', { id: 'c1', confirm: 'a prog1=daysp:72' }), 0);\n", "an Autopilot suggestion still takes two presses"),
+        ("the second press can follow at once", "climateset.js", "READ_IT = 1500", "READ_IT = 0", "an Autopilot suggestion still takes two presses"),
+        ("the page says done on its own account", "climateset.js", "mine.said = { bad: false, text: note ? `${say} ${note}` : say };", "mine.said = { bad: false, text: 'Done.' };", "an owner change sends in one press"),
+        ("a send goes out with a 40-minute-old reading", "climateset.js", "if (!isOffline(h)) return false;", "return false;", "a 40-minute-old reading sends nothing"),
+        ("a glass-house heat start of 49 F is allowed", "farmcore.js", "glass: 50", "glass: 38", "the glass house refuses a heat start of 49 F"),
         ("a reading goes on after the window is hidden", "climateview.js", "    if (!busy) return;\n", "    if (busy || !busy) return;\n", "a reading under way when the window is hidden"),
-        ("undoing may switch the last known heat off", "climateset.js", "if (!why) return false;", "if (why || !why) return false;", "undoing cannot switch off"),
+        ("undoing may switch the last known heat off", "climateset.js", "const why = HC.coldAfter(settings(h).set, all(h), h.drives);\n      if (!why) return false;", "const why = HC.coldAfter(settings(h).set, all(h), h.drives);\n      if (why || !why) return false;", "undoing cannot switch off"),
         ("a change is judged by what was read before the last one", "climateset.js", "!((settings(h) || {}).askedAt >= of(h.id).sentAt);", "false;", "after a change is sent"),
         ("a held house can be stepped", "climateset.js", "if (h.hold) return 'Settings are locked: nothing can be sent to this house until you unlock them. It keeps running as it is.';", "", "a held house cannot be stepped"),
         ("on a phone the open house goes under the planner's header", "../css/app.css", "width: 100%; position: absolute; border-radius: 0; }", "width: 100%; border-radius: 0; }", "an open house can be closed there"),
     ],
 }
-CHECK = {"node": ["node", "houses_test.cjs"], "page": ["python3", "-I", "climate_page_check.py"]}
+CHECKS = {
+    "node": [["node", "houses_test.cjs"], ["node", "housecontrols_test.cjs"]],
+    "page": [["python3", "-I", "climate_page_check.py"]],
+}
 if mode == "list":
     print(json.dumps({k: len(v) for k, v in faults.items()}))
     sys.exit()
 
-selected = [f for f in faults[mode] if not terms or any(t.lower() in f[0] for t in terms)]
+selected = [f for f in faults[mode] if not terms or any(t.lower() in f[0].lower() for t in terms)]
 selected = selected[int(os.environ.get("FROM", 0)):int(os.environ.get("TO", len(selected)))]
 missed, broken, caught = [], [], []
 work.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=work) as tmp:
     copy = Path(tmp) / "app"
     shutil.copytree(app, copy)
-    *how, script = CHECK[mode]
 
     def run():
-        result = subprocess.run([*how, str(tests / script), str(copy), str(Path(tmp) / "shots")], capture_output=True, text=True, timeout=600)
-        last = (result.stdout.strip().splitlines() or [""])[-1]
-        try: return json.loads(last[last.index("{"):])
-        except Exception: return {"failed": [{"name": "no result: " + (result.stderr or result.stdout)[-300:]}]}
+        all_failed = []
+        for *how, script in CHECKS[mode]:
+            result = subprocess.run([*how, str(tests / script), str(copy), str(Path(tmp) / "shots")], capture_output=True, text=True, timeout=600)
+            last = (result.stdout.strip().splitlines() or [""])[-1]
+            try:
+                all_failed.extend(json.loads(last[last.index("{"):])["failed"])
+            except Exception:
+                all_failed.append({"name": "no result: " + (result.stderr or result.stdout)[-300:]})
+        return {"failed": all_failed}
 
     baseline = run()
     if baseline["failed"]:
