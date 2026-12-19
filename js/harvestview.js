@@ -234,7 +234,67 @@
       }
       UI.add(sheet, parts);
     };
+    // Link activation is always explicit and only for the selected account.
+    const chef = h('div.hv-opts', { hidden: true });
+    const drawChef = () => {
+      const buyer = pickedBuyer();
+      const links = root.LRFChefLinks;
+      clear(chef);
+      chef.hidden = framed || !isSeasonSheet() || !links?.eligible(buyer) || !App.syncInfo().configured;
+      if (chef.hidden) return;
+      const action = h('button.btn', { type: 'button' }, 'Chef link');
+      const note = h('span.dlg-hint', { role: 'status' });
+      const busy = async (fn, button = action) => {
+        button.disabled = true;
+        try {
+          await fn();
+        } catch (_) {
+          note.textContent = button === action
+            ? 'Check Cloud sync, the restaurant’s share and the crop prices. Then try again.'
+            : 'Withdrawal failed. The link may still work. Check your connection to this farm and try again.';
+        } finally {
+          button.disabled = false;
+        }
+      };
+      const ready = link => {
+        if (pickedBuyer() !== buyer || !action.isConnected) return;
+        const field = h('input', { type: 'text', readOnly: true, value: link.url, 'aria-label': 'Private chef link' });
+        field.onclick = () => field.select();
+        action.textContent = 'Copy chef link';
+        action.onclick = () => busy(async () => {
+          try {
+            await navigator.clipboard.writeText(link.url);
+            note.textContent = 'Link copied.';
+          } catch (_) {
+            field.focus();
+            field.select();
+            note.textContent = 'Copy the selected link.';
+          }
+        });
+        const withdraw = h('button.btn', { type: 'button' }, 'Withdraw');
+        withdraw.onclick = () => {
+          if (!root.confirm('Stop sharing this harvest with ' + buyer.name + '? The old link will stop working.')) return;
+          busy(async () => {
+            await link.withdraw();
+            drawChef();
+            if (!chef.hidden) UI.add(chef, [h('span.dlg-hint', { role: 'status' }, 'Link withdrawn.')]);
+          }, withdraw);
+        };
+        clear(chef);
+        UI.add(chef, [field, action, withdraw, note]);
+        note.textContent = 'Updates after Cloud sync. Share only with ' + buyer.name + '.';
+      };
+      action.onclick = () => busy(async () => {
+        const link = await links.manage(buyer);
+        if (link.url) return ready(link);
+        note.textContent = 'Anyone with the link can see the food harvest, prices and share for ' + buyer.name + ' as the plan changes.';
+        action.textContent = 'Create chef link';
+        action.onclick = () => busy(async () => ready(await link.create()));
+      });
+      UI.add(chef, [action, note]);
+    };
     const draw = () => {
+      drawChef();
       const state = current();
       if (state.season) {
         const data = F.seasonSheet(send, state.options);
@@ -280,6 +340,7 @@
       h('h2', 'A list to send'), h('p', 'What the plan expects to have, as plain text for an email or a text message. Quantities are rounded down, never up.'),
       left ? h('p.dlg-hint', { id: 'hvShareOwn' }, `${num(left)} planting${left === 1 ? '' : 's'} marked for personal use ${left === 1 ? 'is' : 'are'} left out of this list.`) : null,
       h('div.hv-opts', h('label', { htmlFor: 'hvShareFor' }, 'For', buyerSelect), range, kind, h('label', varieties, 'Name the varieties'), h('label', prices, 'Show prices')),
+      chef,
       sheet,
       framed ? h('p.dlg-hint', 'Here the list can be copied. Printing it or downloading a spreadsheet needs the planner opened at its own address.') : null,
       h('div.dialog-actions',

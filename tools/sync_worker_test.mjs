@@ -761,3 +761,157 @@ for (const wildcard of [true, false, 'throws']) {
       { raceA: raceA && raceA.status, rB: rB.status, day: bodyText(d.store, 'day/2026-11-12'), plan: bodyText(d.store, 'plan') });
   }
 }
+
+// A chef can read one restaurant's share of a saved plan. No grower actions,
+// account list, other customer's quantities, cost or private notes travel.
+{
+  const { default: links } = await import('../js/cheflinks.js');
+  const site = make();
+  const farm = await login(site);
+  const freshPlan = async (tag, rev) => (await (await putPlan(site, farm.token, tag, rev)).json()).plan.etag;
+  let revision = await freshPlan('a saved plan', 'none');
+  const plan = {
+    settings: { farm: 'Test farm', year: 2027 },
+    customers: [{ id: 'a', name: 'First', share: 40 }, { id: 'b', name: 'Second', share: 30 },
+      { id: 'x', name: 'Not assigned' }],
+    plantings: [{ cropId: 'basil', varietyId: 'green', amount: 10, date: 2, use: 'commercial' },
+      { cropId: 'basil', varietyId: 'home', amount: 70, date: 2, use: 'personal' }],
+    lrfNext: { buyerDemand: [{ buyerId: 'a', product: 'basil|lb', amount: 40, week: '2027-08-02' }] }
+  };
+  const engine = () => ({
+    plan, crop: id => ({ id, name: 'Basil' }), cropColor: () => '',
+    yieldOf: p => ({ set: true, price: 5, units: p.amount, unit: 'lb', pattern: 'once' }),
+    variety: id => ({ id, name: id }), pickedOn: () => true,
+    harvestFor: () => ({ unit: { value: 'lb' }, price: { value: 5 } }),
+    calc: p => ({ b: {}, g: {}, harvestDays: 1, first: new Date(2027, 7, p.date), last: new Date(2027, 7, p.date) })
+  });
+  const state = { plan, engine: engine() };
+  const readOrigin = async () => (await (await ask(site, 'state', { token: farm.token })).json()).chefOrigin;
+  check('the chef page is optional', !await readOrigin());
+  site.env.CHEF_ORIGIN = 'https://chef.example/unsupported';
+  check('an invalid chef page is ignored', !await readOrigin());
+  let service = 'https://sync.example';
+  let page;
+  const app = { state, sync: () => ({ chefBase: () => revision, chefOrigin: () => page }),
+    linkService: () => ({ base: service, key: farm.token }) };
+  const sendToFarm = (url, options) => worker.fetch(new Request(url, { ...options, headers: { ...options.headers, origin: SITE } }), site.env);
+  const updates = links.connect(app, sendToFarm, () => { throw new Error('Publication failed.'); });
+  check('the control is hidden until a chef page is configured', !updates.eligible(plan.customers[0]));
+  site.env.CHEF_ORIGIN = 'https://chef.example/';
+  page = await readOrigin();
+  const before = JSON.stringify(plan);
+  const initial = await (await updates.manage(plan.customers[0])).create();
+  const other = await (await updates.manage(plan.customers[1])).create();
+  check('links use the configured chef page', updates.eligible(plan.customers[0]) && initial.url.startsWith('https://chef.example/r/'));
+  const tokenOf = link => link.url.split('/').at(-1);
+  const feed = (link, prefix = '') => worker.fetch(new Request('https://sync/' + prefix + 'chef/s/' + tokenOf(link)), site.env);
+  const getSheet = async link => (await (await feed(link)).json()).sheet;
+  const sheet = await getSheet(initial);
+  const week = sheet.mondays.indexOf('2027-08-02');
+  const row = sheet.crops[0];
+  check('10 lb of commercial basil at 40% offers 4 lb despite 40 lb requested and 70 lb for home',
+    row.weekly[week] === 4 && row.varieties.length === 1 && row.varieties[0].weeks.join() === String(week));
+  check('a second restaurant gets 3 lb and an account without a share sees no offer',
+    (await getSheet(other)).crops[0].weekly[week] === 3 && !links.buildSheet(plan, state.engine, 'x').crops.length);
+  check('making links changes no plan record', JSON.stringify(plan) === before);
+  check('a chef sees no other account', !JSON.stringify(sheet).includes('Second'));
+  const readLog = site.log.length;
+  await feed(initial);
+  check('a public read touches only its own sheet', site.log.length === readLog + 1 && site.log[readLog][1] === 'chef/links/' + tokenOf(initial) + '.json');
+  check('no public list and no unauthenticated publication', (await ask(site, 'chef/links')).status === 401 &&
+    (await ask(site, 'chef/links/' + tokenOf(initial), { method: 'PUT', body: '{}' })).status === 401);
+  site.env.SYNC_FARMS = JSON.stringify({ demo: 'fictional different farm' });
+  check('the same chef link cannot be read from another farm', (await feed(initial, 'f/demo/')).status === 404);
+  const put = (value, rev) => ask(site, 'chef/links/' + tokenOf(initial),
+    { method: 'PUT', token: farm.token, body: JSON.stringify({ sheet: value }), headers: { 'x-lrf-base': rev } });
+  const bad = structuredClone(sheet);
+  bad.farm.note = 'private';
+  bad.crops[0].cost = 'private';
+  bad.crops[0].varieties[0].stock = 'private';
+  bad.customers = ['private'];
+  check('the service rebuilds the sheet through an allowlist', (await put(bad, revision)).ok &&
+    !JSON.stringify(await getSheet(initial)).includes('private'));
+  check('a link cannot be retargeted to another restaurant', (await put(await getSheet(other), revision)).status === 409);
+  bad.crops[0].varieties[0].weeks = [200];
+  check('an impossible week leaves the current sheet in place', (await put(bad, revision)).status === 400 &&
+    (await getSheet(initial)).crops[0].weekly[week] === 4);
+  const past = revision;
+  plan.plantings[0].date = 9;
+  plan.plantings.push({ ...plan.plantings[0], date: 23 });
+  for (let i = 0; i < 13; i++) plan.plantings.push({ ...plan.plantings[0], varietyId: 'new-' + i, amount: 1 });
+  state.engine = engine();
+  revision = await freshPlan('new date and new varieties', revision);
+  await updates.publish();
+  const changed = (await getSheet(initial)).crops[0];
+  check('one saved change moves the harvest, keeps a gap and includes the thirteenth addition',
+    changed.weekly[week] === 0 && changed.weekly[week+1] === 9 && !changed.weekly[week+2] &&
+    changed.varieties.length === 14 && changed.varieties.some(v => v.id === 'new-12' && v.weeks.join() === String(week+1)) && changed.varieties.find(v => v.id === 'green').weeks.join() === [week+1,week+3].join());
+  check('a stale device cannot overwrite the new dates', (await put(sheet, past)).status === 412);
+  check('the other link gets its own updated quantity', (await getSheet(other)).crops[0].weekly[week+1] === 6.5);
+  service = 'https://sync.example/f/demo';
+  let refused = false;
+  try { await initial.withdraw(); } catch (_) { refused = true; }
+  check('a dialog for the original farm cannot withdraw on a different farm', refused && (await feed(initial)).ok);
+  service = 'https://sync.example';
+  await initial.withdraw();
+  check('a dialog opened before another save still withdraws its link', (await feed(initial)).status === 410);
+  check('withdrawal survives a late update', (await feed(initial)).status === 410 && (await put(sheet, revision)).status === 410);
+  plan.plantings.length = 0;
+  state.engine = engine();
+  revision = await freshPlan('harvest removed', revision);
+  await updates.publish();
+  check('removing the final harvest clears stale availability', (await getSheet(other)).crops.length === 0);
+  // Go through the real sync client and its event, including an unsaved local change.
+  const { default: syncClient } = await import('../js/sync.js');
+  let content = 'local-1';
+  let mode = 'plan';
+  const host = {
+    mode: () => mode, device: () => 'test-device', loads: () => 1, key: () => content,
+    extrasKey: () => 'no-photos', extras: async () => ({}),
+    payload: async () => ({ key: content, text: JSON.stringify(plan), savedAt: new Date().toISOString(),
+      year: 2027, plantings: plan.plantings.length, waiting: 0 })
+  };
+  const settings = JSON.stringify({ base: revision, url: 'https://sync.example', key: content, token: farm.token, extrasKey: 'no-photos' });
+  const sync = syncClient.create(host, {
+    supported: true, fetch: sendToFarm, storage: { get: () => settings, set: () => {} }
+  });
+  await sync.start();
+  check('a synced restaurant page gets the saved revision', sync.chefBase() === revision && sync.chefOrigin() === page);
+  mode = 'sample';
+  check('a sample cannot publish', !sync.chefBase());
+  mode = 'plan';
+  let resolveSaved;
+  const saved = new Promise(resolve => { resolveSaved = resolve; });
+  const live = links.connect({ state, sync: () => sync, linkService: sync.linkService },
+    async (...args) => {
+      const response = await sendToFarm(...args);
+      if (args[1].method === 'PUT' && response.ok) resolveSaved(true);
+      return response;
+    }, () => resolveSaved(false));
+  sync.on(() => live.schedule(1));
+  plan.plantings.push({ cropId: 'basil', varietyId: 'purple', amount: 20, date: 16, use: 'commercial' });
+  state.engine = engine();
+  content = 'local-2';
+  check('a local edit does not publish', !sync.chefBase() && !(await getSheet(other)).crops.length);
+  await sync.run('change');
+  let timer;
+  const sent = await Promise.race([saved, new Promise(resolve => { timer = setTimeout(() => resolve(false), 2500); })]);
+  clearTimeout(timer);
+  check('cloud save alone republishes a changed harvest to a linked restaurant',
+    sent && (await getSheet(other)).crops[0]?.weekly[week+2] === 6);
+  const temporarilyMissing = plan.customers.splice(1, 1)[0];
+  state.engine = engine();
+  revision = await freshPlan('customer missing', sync.chefBase());
+  await updates.publish();
+  check('a removed account leaves no offer behind', (await feed(other)).status === 410);
+  plan.customers.push(temporarilyMissing);
+  state.engine = engine();
+  revision = await freshPlan('same customer restored', revision);
+  await updates.publish();
+  check('a temporary pause does not destroy the original link', (await getSheet(other)).crops[0]?.weekly[week+2] === 6);
+  const original = await updates.manage(temporarilyMissing);
+  check('a second lookup keeps the existing link', original.url === other.url);
+  revision = null;
+  await original.withdraw();
+  check('a local edit waiting for sync cannot prevent withdrawal', (await feed(other)).status === 410);
+}
