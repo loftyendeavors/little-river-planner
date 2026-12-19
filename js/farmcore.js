@@ -1971,8 +1971,8 @@
     const handSqueezes = soilZone
       ? feltIn(soilZone.id, a.bedIds, checkin)
       : ((checkin && checkin.soil) || [])
-        .filter(x => x && x.bedId && a.bedIds.includes(x.bedId))
-        .map(x => ({ ...x, date: x.date || checkin.date }))
+        .filter(s => s && s.bedId && a.bedIds.includes(s.bedId))
+        .map(s => ({ ...s, date: s.date || checkin.date }))
         .sort((a2, b2) => day(a2.date) - day(b2.date));
     let handFeel = handSqueezes.length ? handSqueezes[handSqueezes.length - 1].feel : null;
     if (!handFeel && typeof input.soilFeel === 'string' && FEEL[input.soilFeel] !== undefined) {
