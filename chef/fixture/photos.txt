@@ -75,3 +75,16 @@ m_thai_basil       dwdb8e50d5/images/products/herbs/00945_01_sweetthaibas.jpg   
 dahlias            dwd891f1ac/images/products/flowers/03397_01_giant_hybrid_mix.jpg                 flowers/dahlia/giant-hybrid-mix-dahlia-seed-3397.html
 daucus             dwd07b075d/images/products/flowers/01968_01_dara.jpg                             flowers/daucus-queen-annes-lace/dara-daucus-seed-1968.html
 bachelor_s_buttons dw328b5053/images/products/flowers/04678_01_classicromantic.jpg                  flowers/centaurea-bachelors-button/classic-romantic-centaurea-seed-4678.html
+# Added Dec 18, 2026 (round 10): Johnny's sells these after all; round 9's sitemap match missed them. Paths read from each product page.
+v_ouachita         dw30197771/images/products/fruit/5238_01_ouachita_vendor_blackberry.jpg          fruits/blackberry/ouachita-blackberry-plants-5238.html
+v_sweet_ark_ponca  dw9a22f318/images/products/fruit/5239_01_ponca_vendor_blackberry.jpg             fruits/blackberry/ponca-blackberry-plants-5239.html
+v_prime_ark_freedom dw04e68125/images/products/fruit/3287_01_primearkfreedom.jpg                    fruits/blackberry/prime-ark-freedom-blackberry-plants-3287.13.html
+v_joan_j           dw62349712/images/products/fruit/05038_01_joan_j_raspberry_vendor.jpg            fruits/raspberry/joan-j-raspberry-plants-5038.html
+v_anne             dw0206b0b6/images/products/fruit/00134_01_anne.jpg                               fruits/raspberry/anne-raspberry-plants-134.html
+v_adirondack_blue  dwbac67f30/images/products/vegetables/02715_01_adirondackblue.jpg                vegetables/potatoes/adirondack-blue-seed-potatoes-2715.html
+v_amarosa          dwb098a485/images/products/vegetables/05667g_01_amarosa_potato.jpg               vegetables/potatoes/amarosa-organic-seed-potatoes-5667G.html
+v_rose             dwf66b0f9e/images/products/vegetables/5420_01_rose_caggabe.jpg                   vegetables/cabbage/fresh-market-cabbage/rose%CC%81-f1-cabbage-seed-5420.html
+v_red_button       dw960957cc/images/products/flowers/5582_01_red_button_centaurea.jpg              flowers/centaurea-bachelors-button/red-button-centaurea-seed-5582.html
+v_pink_button      dw36665bdb/images/products/flowers/5581_01_pink_button_centaurea.jpg             flowers/centaurea-bachelors-button/pink-button-centaurea-seed-5581.html
+v_white_button     dw7a17e496/images/products/flowers/5583_01_white_button_centaurea.jpg            flowers/centaurea-bachelors-button/white-button-centaurea-seed-5583.html
+v_purple_kisses    dwbd653e7a/images/products/flowers/4954_01_purple_kissed_flower.jpg              flowers/daucus-queen-annes-lace/purple-kisses-daucus-seed-4954.html

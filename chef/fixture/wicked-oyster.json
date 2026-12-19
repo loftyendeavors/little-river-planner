@@ -173,7 +173,7 @@
    "unit": "lb",
    "price": 7,
    "kind": "veg",
-   "photo": "",
+   "photo": "v_ouachita",
    "weekly": [
     0,
     0,
@@ -219,17 +219,17 @@
     {
      "id": "ouachita",
      "name": "Ouachita",
-     "photo": ""
+     "photo": "v_ouachita"
     },
     {
      "id": "prime_ark_freedom",
      "name": "Prime-Ark Freedom",
-     "photo": ""
+     "photo": "v_prime_ark_freedom"
     },
     {
      "id": "sweet_ark_ponca",
      "name": "Sweet-Ark Ponca",
-     "photo": ""
+     "photo": "v_sweet_ark_ponca"
     }
    ]
   },
@@ -412,7 +412,7 @@
     {
      "id": "rose",
      "name": "Rosé",
-     "photo": ""
+     "photo": "v_rose"
     },
     {
      "id": "mini_napa_2",
@@ -1006,7 +1006,7 @@
    "unit": "lb",
    "price": 2.25,
    "kind": "veg",
-   "photo": "",
+   "photo": "v_adirondack_blue",
    "weekly": [
     0,
     0,
@@ -1052,12 +1052,12 @@
     {
      "id": "adirondack_blue",
      "name": "Adirondack Blue",
-     "photo": ""
+     "photo": "v_adirondack_blue"
     },
     {
      "id": "amarosa",
      "name": "AmaRosa",
-     "photo": ""
+     "photo": "v_amarosa"
     },
     {
      "id": "banana",
@@ -1153,7 +1153,7 @@
    "unit": "lb",
    "price": 8,
    "kind": "veg",
-   "photo": "",
+   "photo": "v_joan_j",
    "weekly": [
     0,
     0,
@@ -1199,12 +1199,12 @@
     {
      "id": "joan_j",
      "name": "Joan J",
-     "photo": ""
+     "photo": "v_joan_j"
     },
     {
      "id": "anne",
      "name": "Anne",
-     "photo": ""
+     "photo": "v_anne"
     },
     {
      "id": "polka",
@@ -1681,17 +1681,17 @@
     {
      "id": "red_button",
      "name": "Red Button",
-     "photo": ""
+     "photo": "v_red_button"
     },
     {
      "id": "pink_button",
      "name": "Pink Button",
-     "photo": ""
+     "photo": "v_pink_button"
     },
     {
      "id": "white_button",
      "name": "White Button",
-     "photo": ""
+     "photo": "v_white_button"
     }
    ]
   },
@@ -1913,7 +1913,7 @@
     {
      "id": "purple_kisses",
      "name": "Purple Kisses",
-     "photo": ""
+     "photo": "v_purple_kisses"
     }
    ]
   },
