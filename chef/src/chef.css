@@ -2250,7 +2250,6 @@ html{scroll-padding-top:125px}
 .calendar .calMode button{justify-content:center;gap:7px;padding-inline:15px;min-width:0;min-height:42px}
 .calMode button svg{flex:none;stroke-width:1.8}
 .calMode button[aria-pressed=true] svg{color:#216f45}
-.calMode button:last-child[aria-pressed=true] svg{color:#b45114;fill:#ffe6ab}
 .calendarBar h1 small{margin-left:10px;letter-spacing:0;font-size:.68em;color:#536b59;font-weight:500}
 .calendar .monthList .monthLine .monthCrop .head{grid-template-columns:auto minmax(0,1fr)}
 .rateAction{display:grid;flex:none;justify-items:end;align-items:center;align-content:center;gap:2px}
@@ -2296,7 +2295,6 @@ html{scroll-padding-top:125px}
 .weekLine .weekAmounts .mapChunk{display:flex;align-items:center;min-height:72px;padding-top:22px}
 .weekLine .supplySpot:hover,.weekLine .supplySpot:focus-visible{background:#edf4eb}
 .weekLine .supplySpot{cursor:pointer}
-.weekLine .supplySpot .mapMark{box-shadow:inset -1px 0 #fff6}
 .mapInfo{padding:14px var(--gut);background:#f7faf5;box-shadow:inset 0 -1px #d5e3d4}
 .mapInfoTop{justify-content:space-between;margin-bottom:8px;font-size:16px}
 .mapInfo p{display:grid;grid-template-columns:80px 1fr;gap:7px;margin:7px 0;font-size:14px}
@@ -2312,8 +2310,11 @@ html{scroll-padding-top:125px}
 .mapInfo .variety button{min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:center;gap:3px}
 .mapInfo .variety .addVar{font-size:14px;color:#195637;font-weight:620;background:none;padding:0}
 .peakHeading{gap:7px;font-weight:550;font-size:15px;min-height:50px;color:#375642}
-.peakHeading svg{color:#b45114;fill:#ffe6ab}
+.peakHeading svg{color:var(--peak)}
 .peakGallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+/* Keep five Monday targets at least 44px wide at the grid breakpoints. */
+@media(min-width:941px) and (max-width:1069px){.peakGallery:has(.peakBand>:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:731px) and (max-width:799px){.peakGallery:has(.peakBand>:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 .peakTile{border-radius:16px;overflow:hidden;background:#fff;display:flex;flex-direction:column;box-shadow:var(--cardEdge)}
 .peakPicture{width:100%;text-align:left;display:flex;flex-direction:column;flex:auto}
 .peakPicture:focus-visible,.supplySpot:focus-visible,.peakBand button:focus-visible{outline-offset:-3px}
@@ -2326,10 +2327,21 @@ html{scroll-padding-top:125px}
 .peakTitle small{font-weight:500;color:var(--mute);font-size:14px}
 .peakWeeks{margin:3px 12px 4px;font-size:13px;font-weight:550;color:#506653}
 .peakBand{display:flex;align-items:stretch;min-height:44px;margin:2px 12px 11px;overflow:hidden;border-radius:8px;background:#eff2ed}
-.peakBand>*{flex:1;display:grid;place-items:center;font-size:15px;color:#626d63;font-variant-numeric:tabular-nums}
-.peakBand button{position:relative;color:white;background:var(--peak);font-weight:650;box-shadow:inset 1px 0 #ffffff28}
-.peakBand button:hover{background:#103f2d}
-.peakBand button.plannedDay:after{content:'';position:absolute;bottom:4px;width:60%;background:#ffa364;border-radius:4px;height:3px}
+.peakBand>*{flex:1;min-width:0;display:grid;place-items:center;align-content:center;gap:1px;container-type:inline-size;padding:3px 0 6px;font-size:15px;color:#626d63;font-variant-numeric:tabular-nums}
+.peakBand b{font-weight:550;line-height:18px}
+.peakBand button{position:relative;color:#314f40;background:#e8efe7;box-shadow:inset 1px 0 #fff8}
+.peakBand .bestWeek{color:white;background:var(--peak);box-shadow:inset 1px 0 #ffffff28}
+.peakBand .bestWeek b{font-weight:700}
+.peakBand button:hover{background:#dae8dc}
+.peakBand .bestWeek:hover{background:#103f2d}
+.peakBand button.plannedDay:after{content:'';position:absolute;bottom:2px;width:60%;background:#ce5019;border-radius:4px;height:3px}
+.peakBand .bestWeek.plannedDay:after{background:#ffa364}
+.peakBand .peakQty,.peakEmpty span{color:inherit;font-size:13px;line-height:16px;font-weight:550;letter-spacing:-.015em}
+.peakQty small{font-size:12px;font-weight:500}
+@container (max-width:55px){
+  .peakBand .peakQty{font-size:12px}
+  .peakQty small{font-size:11px}
+}
 .peakHolder>.passed,.guideHolder>.passed{display:flex;min-height:44px;margin:10px auto}
 .peakTile:hover{box-shadow:var(--lift)}
 .extraForm{padding-top:12px;display:grid;gap:16px}
@@ -2450,7 +2462,7 @@ html{scroll-padding-top:125px}
   .mapAmount .fullUnit{display:none}
   .mapAmount .shortUnit{display:block}
 }
-@container (max-width:69px){
+@container (max-width:76px){
   .seasonRow .mapAmount{flex-direction:column;align-items:center;gap:0;top:calc(50% - 29px);font-size:13px;line-height:14px}
   .mapAmount .shortUnit{font-size:11px;line-height:12px}
 }
