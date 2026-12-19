@@ -355,7 +355,32 @@
       }
       const flow = objectOr(p.workflow, {}), history = flow.history;
       if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
-      result = { planting: { ...p, done: dates, workflow: { ...flow, history: [...(history || []), { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null }] } },
+      const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null };
+      if (kind === 'sow') {
+        const r = engine.calc(p);
+        if (r && !r.rack && r.sowing) {
+          const w = r.sowing;
+          const b = w.batch || w;
+          const tray = b && ((w.trayGroup && w.trayGroup.tray) || b.tray);
+          if (b && !b.legacy && b.medium !== 'pots' && tray && Number.isInteger(b.rowsSown) && b.rowsSown > 0 && tray.rows > 0 && tray.columns > 0) {
+            const sameDay = validDate(st.planned) && date === d2s(st.planned);
+            const g = sameDay ? w.trayGroup : null;
+            const hasSpan = !!(g && Number.isInteger(w.rowsFrom) && w.rowsFrom >= 0 && Number.isInteger(w.rowsTo) && w.rowsTo > w.rowsFrom);
+            const firstId = (w.memberIds && w.memberIds[0]) || p.id || '';
+            entry.traySlot = {
+              from: hasSpan ? w.rowsFrom : 0,
+              to: hasSpan ? w.rowsTo : b.rowsSown,
+              rows: tray.rows,
+              cols: tray.columns,
+              cells: tray.cells,
+              medium: b.medium,
+              shared: hasSpan,
+              group: hasSpan ? g.id : `own:${firstId}|${date}`
+            };
+          }
+        }
+      }
+      result = { planting: { ...p, done: dates, workflow: { ...flow, history: [...(history || []), entry] } },
         inventory: null, used: [], untracked: 0, quantity: 0, kind: dk, unit: null, stockUnit: null };
     }
     result.moved = null; result.held = false;

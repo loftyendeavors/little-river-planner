@@ -74,6 +74,11 @@ NODE = [
  ("harden-off says pots even before a crop is potted up", "js/week.js", "return !!(pd && pd <= at);", "return true;"),
  ("potting up loses its source trays when harden-off switches to pots", "js/week.js", "if (line.section === 'potup' || m.r.tw || m.r.c.prop !== 'potup') return false;", "if (m.r.tw || m.r.c.prop !== 'potup') return false;"),
  ("plant-out loses pots for a potted-up crop when only harden-off is checked", "js/week.js", "if (line.section === 'potup' || m.r.tw || m.r.c.prop !== 'potup') return false;", "if (line.section !== 'harden' || m.r.tw || m.r.c.prop !== 'potup') return false;"),
+ ("recording a sowing drops its physical traySlot (#678)", "js/seedlib.js", "if (traySlot) entry.traySlot = traySlot;", "if (false) entry.traySlot = traySlot;"),
+ ("late sowing still marks traySlot shared on the earlier tray (#678)", "js/seedlib.js", "const sameDay = !!(planned && date === planned);", "const sameDay = true;"),
+ ("shareOut ignores locked traySlot and repacks completed varieties (#678)", "js/engine.js", "if (slot && slot.shared) {\n          b._lockedSlot = slot;", "if (false && slot && slot.shared) {\n          b._lockedSlot = slot;"),
+ ("shareOut still pairs unsown varieties into an already-sown earlier tray (#678)", "js/engine.js", "const sealed = doneList.length > 0 && openList.length > 0 && !!(cutoff && doneDay && cutoff > doneDay);", "const sealed = false;"),
+ ("shareOut drops a single remaining locked variety's row slot (#678)", "js/engine.js", "if (list.length < 2 && !hasLockedShared) return;", "if (list.length < 2) return;"),
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),

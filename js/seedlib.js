@@ -771,9 +771,36 @@
     }
     const entries = used.map(u => ({ lotId: u.lotId, quantity: u.quantity, unit, date, batchId, source: 'sowing' }));
     if (left > 1e-9) entries.push({ lotId: null, quantity: left, unit, date, batchId, source: 'sowing', untracked: true });
-    const workflow = { ...flow, history: [...history, { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: s.kind, previousActual: null, sowingReview: { v: 1, batchId, unit } }] };
+    const traySlot = traySlotFor(s, date);
+    const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: s.kind, previousActual: null, sowingReview: { v: 1, batchId, unit } };
+    if (traySlot) entry.traySlot = traySlot;
+    const workflow = { ...flow, history: [...history, entry] };
     if (entries.length) workflow.seedUse = [...uses, ...entries];
     return { planting: { ...p, done, workflow }, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, batchId };
+  }
+  /** Physical tray slot recorded with a tray/rockwool sowing so later work or renames never rewrite its rows (#678). */
+  function traySlotFor(s, date) {
+    if (!s || s.kind !== 'sow' || !s.r || s.r.rack) return null;
+    const w = s.r.sowing;
+    const b = w && (w.batch || w);
+    const tray = b && ((w.trayGroup && w.trayGroup.tray) || b.tray);
+    if (!b || b.legacy || b.medium === 'pots' || !tray) return null;
+    if (!Number.isInteger(b.rowsSown) || !(b.rowsSown > 0) || !(tray.rows > 0) || !(tray.columns > 0)) return null;
+    const planned = s.planned instanceof Date && !Number.isNaN(+s.planned) ? isoOf(s.planned) : null;
+    const sameDay = !!(planned && date === planned);
+    const g = sameDay ? w.trayGroup : null;
+    const hasSpan = !!(g && Number.isInteger(w.rowsFrom) && w.rowsFrom >= 0 && Number.isInteger(w.rowsTo) && w.rowsTo > w.rowsFrom);
+    const firstId = (w.memberIds && w.memberIds[0]) || (s.r.planting && s.r.planting.id) || '';
+    return {
+      from: hasSpan ? w.rowsFrom : 0,
+      to: hasSpan ? w.rowsTo : b.rowsSown,
+      rows: tray.rows,
+      cols: tray.columns,
+      cells: tray.cells,
+      medium: b.medium,
+      shared: hasSpan,
+      group: hasSpan ? g.id : `own:${firstId}|${date}`
+    };
   }
   /**
    * Take a recorded sowing back: the date is cleared (a "clear-work" entry in its history), and the seed that came off counted lots goes
