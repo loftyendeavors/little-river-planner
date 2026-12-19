@@ -15,6 +15,7 @@
   "preview_urls": false,
   "send_metrics": false,
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "lrf-chef-photos" }],
+  "services": [{ "binding": "SYNC", "service": "lrf-plan-sync" }],
   "assets": {
     "directory": "dist",
     "binding": "ASSETS",

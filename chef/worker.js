@@ -16,8 +16,7 @@ const HEADERS = {
 };
 // The planner reads only the public photo collection across origins.
 const PHOTO_HEADERS = { 'Access-Control-Allow-Origin': 'https://loftyendeavors.github.io' };
-const TOKEN = /^\/(?:r|api\/s)\/([A-Za-z0-9_-]{16,64})\/?$/;
-
+const TOKEN = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/(r|api\/s)\/([A-Za-z0-9_-]{43})(\/batches)?\/?$/;
 function withHeaders(res, extra = {}) {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries({ ...HEADERS, ...extra })) out.headers.set(k, v);
@@ -28,22 +27,41 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    if (request.method !== 'GET' && request.method !== 'HEAD' && !path.startsWith('/api/')) return new Response('Method not allowed', { status: 405 });
+    const match = path.match(TOKEN);
+    const batch = match?.[2] === 'api/s' && match[4];
+    if (request.method !== 'GET' && request.method !== 'HEAD' && !batch) return new Response('Method not allowed', { status: 405 });
     const pic = path.match(PHOTO);
     if (pic) return withHeaders(await photo(env, pic[1], pic[2].split('.')[0]), PHOTO_HEADERS);
     if (path === '/photos/index.json') return withHeaders(await index(env), PHOTO_HEADERS);
-    if (path.startsWith('/api/s/')) {
-      const token = path.match(TOKEN)?.[1];
-      if (!token) return withHeaders(Response.json({ error: 'not found' }, { status: 404 }));
-      if (!env.SYNC) return withHeaders(Response.json({ error: 'not connected yet' }, { status: 503 }), { 'Cache-Control': 'no-store' });
-      const upstream = await env.SYNC.fetch(new Request('https://sync/chef/s/' + token + url.search, request));
-      return withHeaders(upstream, { 'Cache-Control': 'no-store' });
+    if (match?.[2] === 'api/s') {
+      const noStore = { 'Cache-Control': 'no-store' };
+      if (request.method !== (batch ? 'POST' : 'GET')) return withHeaders(new Response(null, { status: 405 }), noStore);
+      if (!env.SYNC) return withHeaders(new Response(null, { status: 503 }), noStore);
+      try {
+        // Never forward a browser's cookies, query string, referrer or authentication.
+        const endpoint = 'https://sync' + (match[1] || '') + '/chef/s/' + match[3];
+        let options;
+        if (batch) {
+          if (request.headers.get('origin') !== url.origin ||
+              request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
+            return withHeaders(new Response(null, { status: 403 }), noStore);
+          }
+          const length = Number(request.headers.get('content-length'));
+          if (!Number.isSafeInteger(length) || length < 1 || length > 65536) {
+            return withHeaders(new Response(null, { status: 413 }), noStore);
+          }
+          options = { method: 'POST', headers: { 'content-type': 'application/json' }, body: await request.arrayBuffer() };
+        }
+        const upstream = await env.SYNC.fetch(new Request(endpoint + (batch || ''), options));
+        return withHeaders(upstream, noStore);
+      } catch (_) {
+        return withHeaders(new Response(null, { status: 503 }), noStore);
+      }
     }
-    if (path === '/' || path === '/sample' || path === '/sample/' || TOKEN.test(path)) {
+    if (path === '/' || path === '/sample' || path === '/sample/' || (match?.[2] === 'r' && !match[4])) {
       const page = await env.ASSETS.fetch(new Request(new URL('/', url), request));
-      return withHeaders(page, { 'Cache-Control': 'no-cache' });
+      return withHeaders(page, { 'Cache-Control': 'no-store' });
     }
     return withHeaders(await env.ASSETS.fetch(request));
   },
 };
-

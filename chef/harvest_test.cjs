@@ -1,0 +1,176 @@
+// Run with node chef/harvest_test.cjs after npm ci in chef.
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const {buildSync} = require('esbuild')
+const bundle = buildSync({
+  entryPoints: [path.join(__dirname, 'src/app.tsx')],
+  platform: 'node', bundle: true, write: false, format: 'cjs', packages: 'external'
+})
+const mod = {exports:{}}
+new Function('module','exports','require',bundle.outputFiles[0].text)(mod,mod.exports,require)
+const {mount, readPublished, mixFor, rowById, fits, reconcile, planFor} = mod.exports
+
+const sheet = {
+  v:1, farm:{name:'Test farm'}, restaurant:{id:'a',name:'Kitchen'}, updated:'2027-07-05',
+  kinds:['veg'], mondays:['2027-08-02','2027-08-09','2027-08-16','2027-08-23'],
+  crops:[{id:'basil',name:'Basil',kind:'veg',price:5,min:0.5,unit:'lb',photo:'',
+    weekly:[4,4,4,4],varieties:[
+      {id:'green',name:'Green',photo:'',weeks:[0,1,3]},
+      {id:'purple',name:'Purple',photo:'',weeks:[0,3]}
+    ]}]
+}
+mount(readPublished({sheet}),[])
+assert.deepEqual(mixFor(rowById('basil')).weeks,[0,3])
+const mix = {id:'q',row:'basil',state:'draft',variant:'@mix',product:'Basil mix',unit:'lb',weeks:[0,3],amount:1}
+const named = {...mix,id:'p',variant:'purple',product:'Purple basil'}
+assert.ok(fits(mix,[]))
+assert.ok(fits({...named,amount:3},[mix]))
+assert.ok(!fits({...named,amount:3.5},[mix]))
+assert.ok(!fits({...mix,weeks:[1]},[]))
+
+const moved = structuredClone(sheet)
+moved.crops[0].varieties[1].weeks = [2,3]
+moved.crops[0].varieties.push({id:'red',name:'Red',photo:'',weeks:[1]})
+mount(readPublished({sheet:moved},sheet),[])
+assert.deepEqual(mixFor(rowById('basil')).weeks,[1,3])
+assert.ok(fits({...named,variant:'red',weeks:[1]},[]))
+assert.ok(!fits({...named,variant:'red',weeks:[2]},[]))
+assert.ok(fits({...named,weeks:[2]},[]))
+assert.ok(!fits({...named,weeks:[0]},[]))
+const saved = reconcile({requests:[mix,named]})
+assert.deepEqual(saved.requests.map(q=>q.weeks),[[3],[3]])
+assert.deepEqual(saved.changes,['Basil mix · Aug 2 · 1 lb','Purple basil · Aug 2 · 1 lb'])
+assert.equal(planFor(saved.requests).estimate,10)
+assert.deepEqual(reconcile(saved),saved)
+assert.equal(readPublished({sheet:{...moved,restaurant:{id:'b',name:'Other'}}},sheet),undefined)
+moved.crops[0].varieties[0].weeks = [4]
+assert.equal(readPublished({sheet:moved},sheet),undefined)
+console.log('Harvest dates, mix shares, saved amounts and invalid updates passed.')
+
+mount(sheet,[])
+const {sendItems,fromReceipt,sameItems,mergeReceipt,monthTotal,coverage}=mod.exports
+const questions=[mix,named,{...named,row:'',more:{row:'basil',variant:'purple',weeks:[0],desired:6}},
+  {...mix,row:'',text:'Shiso, please'}, {...named,state:'withdrawn'}]
+const items=sendItems(questions)
+assert.equal(items.length,4)
+assert.deepEqual(items[2],{kind:'more',row:'basil',variant:'purple',unit:'lb',dates:['2027-08-02'],amount:6})
+assert.deepEqual(items[3],{kind:'suggest',text:'Shiso, please'})
+const receipt={items,id:'a',at:'2026-12-19'}
+assert.ok(sameItems(items,sendItems(fromReceipt(receipt))))
+assert.equal(monthTotal(coverage(rowById('basil'),questions),{weeks:[0,1,2,3]}),16)
+const one=mergeReceipt({requests:[]},receipt)
+assert.equal(one.receipt.id,'a')
+const changed={...one,requests:[mix]}
+const withdrawal={items:[],id:'b'}
+assert.equal(mergeReceipt(changed,withdrawal).conflict.id,'b')
+assert.deepEqual(mergeReceipt(one,withdrawal).requests,[])
+assert.equal(mergeReceipt(changed,receipt),changed)
+console.log('Passed monthly totals, request contents, withdrawal and multi-device edits.')
+const proxy=buildSync({entryPoints:[path.join(__dirname,'worker.js')],platform:'node',bundle:true,
+  write:false,format:'cjs',loader:{'.txt':'text'}})
+const runtime={exports:{}}
+new Function('module','exports','require',proxy.outputFiles[0].text)(runtime,runtime.exports,require)
+async function checkProxy(){
+  const key='a'.repeat(43)
+  const origin='https://example.test'
+  const path='/f/demo/api/s/'+key+'/batches'
+  const payload=JSON.stringify({items})
+  let seen=0
+  const env={SYNC:{async fetch(req){
+    seen++
+    assert.equal(req.url,'https://sync/f/demo/chef/s/'+key+'/batches')
+    assert.equal(req.method,'POST')
+    assert.equal(await req.text(),payload)
+    for(const name of ['authorization','cookie','origin','referer'])assert.equal(req.headers.get(name),null)
+    return Response.json({ok:true})
+  }}}
+  const send=(originHeader,method='POST')=>runtime.exports.default.fetch(new Request(origin+path+'?discard=this',{
+    method,headers:{origin:originHeader,'content-length':String(payload.length),'content-type':'application/json'},
+    body:method==='POST'?payload:undefined}),env)
+  assert.equal((await send('https://elsewhere.test')).status,403)
+  assert.equal((await send(origin,'GET')).status,405)
+  const response=await send(origin)
+  assert.equal(response.status,200)
+  assert.equal(response.headers.get('cache-control'),'no-store')
+  assert.equal(seen,1)
+  console.log('Passed the chef Worker handoff to sync.')
+}
+checkProxy().catch(err=>{console.error(err);process.exitCode=1})
+
+const sampleRow={id:'bok_choy',name:'Bok choy',photo:'',varieties:[{id:'nabai',name:'Nabai',photo:''}]}
+const restored=mod.exports.withPhotos(sampleRow,['v_nabai'])
+assert.equal(restored.photo,'v_nabai')
+assert.equal(restored.varieties[0].photo,'v_nabai')
+assert.equal(mod.exports.withPhotos({...sampleRow,varieties:[]},['v_nabai']).photo,'')
+const revisited=mod.exports.retake({...one,picks:{basil:'yes'},hearts:{basil:['green']},status:'done',step:3})
+assert.equal(revisited.step,0)
+assert.equal(revisited.retaking,true)
+assert.deepEqual(revisited.requests,one.requests)
+assert.deepEqual(revisited.receipt,one.receipt)
+assert.deepEqual(revisited.picks,{basil:'yes'})
+assert.deepEqual(revisited.hearts,{basil:['green']})
+console.log('Retake preserves answers, amounts and receipts. Both Nabai photo slots resolve.')
+
+// The photo must ship with the Worker. The supplier need not be reachable
+// when a chef opens a card, even if the shared photo store is empty.
+async function checkNabai(){
+  const photo=require('node:fs').readFileSync(path.join(__dirname,'src/nabai.jpg'))
+  const url='https://example.test/nabai.jpg'
+  const response=await runtime.exports.default.fetch(new Request(url),{ASSETS:{async fetch(req){
+    assert.equal(req.url,url)
+    return new Response(photo,{headers:{'Content-Type':'image/jpeg'}})
+  }}})
+  assert.equal(response.status,200)
+  assert.equal(response.headers.get('content-type'),'image/jpeg')
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),photo)
+  console.log('The Worker serves Nabai directly from page assets.')
+}
+checkNabai().catch(err=>{console.error(err);process.exitCode=1})
+
+const localPhotos=require('./src/originals.json')
+const sample=require('./fixture/wicked-oyster.json')
+for(const p of localPhotos){
+  const crop=sample.crops.find(row=>row.name===p.crop)
+  const row=mod.exports.withPhotos(crop,[p.id])
+  assert.equal(row.varieties.find(v=>v.name===p.variety).photo,p.id)
+  assert.equal(row.photo,p.id)
+  assert.equal(mod.exports.withPhotos({...crop,name:'Unrelated crop'},[p.id]).photo,'')
+}
+assert.equal(mod.exports.withPhotos({...sampleRow,varieties:[{name:'Nabai',photo:'own'}]},['own','v_nabai']).varieties[0].photo,'own')
+console.log('Bundled originals resolve on the matching crop only. Existing photos win.')
+
+// The planner sends supplier labels and a generated photo key even when
+// there is no file under that key. Exercise the actual 40-character limit.
+const cases = [
+  ['Bok choy','Nabai Spring Pak Choi','v_nabai'],
+  ['Kale','Chameleon Kale','v_chameleon'],
+  ['Basil','Renee Prospera Active DMR','v_prospera_renee'],
+  ['Basil','Doron Prospera Active DMR','v_prospera_doron'],
+  ['Blackberries','Ouachita Thornless Blackberry','v_ouachita'],
+  ['Blackberries','Prime-Ark Freedom Primocane Blackberry','v_prime_ark_freedom'],
+  ['Blackberries','Sweet-Ark Ponca Blackberry','v_sweet_ark_ponca'],
+  ['Seasoning peppers','Aji Dulce 1 Pepper Seeds','v_aji_dulce'],
+  ['Lettuce','Expertise Salanova – Hydroponic Green Sweet Crisp','v_salanova_green_sweet_crisp'],
+  ['Bush beans','Bean Dawson Seed','v_dawson'],
+  ['Cucumbers','Katrina Mini Cucumber Seed | Non-Treated | Paramount','v_katrina'],
+  ['Cucumbers','Cucumber Snack Seed','v_snack'],
+  ['Cucumbers','Deltastar Mini Cucumber','v_deltastar'],
+  ['Cucumbers','Cucumber Sweet Success Seed','v_sweet_success'],
+  ['Cherry tomatoes','Orange Sparky XSL','v_orange_sparky']
+]
+const catalog = require('node:fs').readFileSync(path.join(__dirname,'fixture/photos.txt'),'utf8')
+const known = [...localPhotos.map(p=>p.id), ...catalog.split('\n').map(s=>s.split(/\s+/)[0])]
+for(const [name,label,expected] of cases){
+  const v={id:'variety',name:label.slice(0,40),weeks:[2],photo:'unlisted'}
+  const crop={name,photo:'category',varieties:[v]}
+  const resolved=mod.exports.withPhotos(crop,known)
+  assert.equal(resolved.photo,expected,label)
+  assert.equal(resolved.category,'category')
+  assert.deepEqual(resolved.varieties,[{...v,photo:expected}])
+  assert.equal(mod.exports.withPhotos({...crop,name:'Other crop'},known).photo,'')
+  assert.equal(mod.exports.withPhotos({...crop,varieties:[{...v,name:v.name+' II'}]},known).photo,'')
+  assert.equal(mod.exports.withPhotos(crop,[]).photo,'')
+  assert.equal(mod.exports.withPhotos(crop,[...known,'unlisted']).photo,'unlisted')
+  assert.equal(v.photo,'unlisted')
+}
+console.log('Published supplier labels match the approved photos, including both shortened labels.')
