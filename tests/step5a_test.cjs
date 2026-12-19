@@ -287,4 +287,127 @@ if (shared) {
   const packed = IO.unpack(IO.pack(withP(plan, noted)));
   check('what is put off, skipped and noted survives the plan being packed and read back', same((packed.plantings.find(x => x.id === noted.id) || {}).tasks, noted.tasks), (packed.plantings.find(x => x.id === noted.id) || {}).tasks);
 }
+// ── 13. #679: a partly recorded or partly skipped job line counts only the members still left to do ──
+{
+  const findLine = (e, pl, sec, id) => W.lines(e, pl, year).find(l => l.section === sec && l.members.some(m => m.p.id === id));
+
+  // Review 06: Tower Line A lettuce plant line (p0148 Tower 1 + p0155 Tower 2, 36 + 36 = 72 plants)
+  const pT1 = eng.planting('p0148');
+  const pT2 = eng.planting('p0155');
+  if (pT1 && pT2) {
+    const l0 = findLine(eng, plan, 'plant', pT1.id);
+    const rec1 = W.record(eng, inv0, pT1, 'field', { date: l0.date }, ctx());
+    const pl1 = withP(plan, rec1.planting);
+    const e1 = E.create(pl1, Lib);
+    const l1 = findLine(e1, pl1, 'plant', pT2.id);
+    check('#679 review 06: recording Tower 1 (p0148) leaves Tower 2 (p0155) open with 36 plants (not 72) and both members kept in history',
+      !!l1
+        && l1.state === 'part'
+        && l1.open.length === 1
+        && l1.open[0].p.id === pT2.id
+        && l1.members.length === 2
+        && l1.plants === 36
+        && l1.trays < l0.trays,
+      l1 && { state: l1.state, open: l1.open.map(m => m.p.id), members: l1.members.length, plants: l1.plants, trays: [l0.trays, l1.trays] });
+
+    // Opposite completion order: record Tower 2 (p0155) first -> Tower 1 (p0148) stays open with 36 plants
+    const rec2 = W.record(eng, inv0, pT2, 'field', { date: l0.date }, ctx());
+    const pl2 = withP(plan, rec2.planting);
+    const e2 = E.create(pl2, Lib);
+    const l2 = findLine(e2, pl2, 'plant', pT1.id);
+    check('#679: opposite completion order (p0155 recorded) leaves Tower 1 (p0148) open with 36 plants',
+      !!l2 && l2.state === 'part' && l2.open.length === 1 && l2.open[0].p.id === pT1.id && l2.plants === 36,
+      l2 && { state: l2.state, open: l2.open.map(m => m.p.id), plants: l2.plants });
+
+    // Taking back Tower 1 restores both towers and 72 plants
+    const back1 = W.takeBack(e1, inv0, e1.planting(pT1.id), 'field', ctx());
+    const plBack = withP(pl1, back1.planting);
+    const eBack = E.create(plBack, Lib);
+    const lBack = findLine(eBack, plBack, 'plant', pT1.id);
+    check('#679 review 06: taking back Tower 1 restores open state, both towers, and 72 plants',
+      !!lBack && lBack.state === 'open' && lBack.open.length === 2 && lBack.plants === 72,
+      lBack && { state: lBack.state, open: lBack.open.length, plants: lBack.plants });
+
+    // Skipping Tower 1 leaves Tower 2 open with 36 plants
+    const sk1 = W.skip(pT1, 'field', l0.date);
+    const plSk = withP(plan, sk1);
+    const eSk = E.create(plSk, Lib);
+    const lSk = findLine(eSk, plSk, 'plant', pT2.id);
+    check('#679 review 06: skipping Tower 1 leaves Tower 2 open with 36 plants and both members in the line',
+      !!lSk && lSk.state === 'part' && lSk.open.length === 1 && lSk.open[0].p.id === pT2.id && lSk.members.length === 2 && lSk.plants === 36,
+      lSk && { state: lSk.state, open: lSk.open.map(m => m.p.id), plants: lSk.plants });
+
+    // Recording both completes the line with full 72 plants
+    const recBoth = W.record(e1, inv0, e1.planting(pT2.id), 'field', { date: l0.date }, ctx());
+    const plBoth = withP(pl1, recBoth.planting);
+    const eBoth = E.create(plBoth, Lib);
+    const lBoth = findLine(eBoth, plBoth, 'plant', pT1.id);
+    check('#679: completed multi-bed line still reports the full recorded plant count (72)',
+      !!lBoth && lBoth.state === 'done' && lBoth.plants === 72,
+      lBoth && { state: lBoth.state, plants: lBoth.plants });
+
+    // One recorded + one skipped completes the line with only the recorded member's count (36)
+    const sk2 = W.skip(e1.planting(pT2.id), 'field', l0.date);
+    const plDoneSkip = withP(pl1, sk2);
+    const eDoneSkip = E.create(plDoneSkip, Lib);
+    const lDoneSkip = findLine(eDoneSkip, plDoneSkip, 'plant', pT1.id);
+    check('#679: a line with one member recorded and one skipped reports only the recorded member count (36)',
+      !!lDoneSkip && lDoneSkip.state === 'done' && lDoneSkip.plants === 36,
+      lDoneSkip && { state: lDoneSkip.state, plants: lDoneSkip.plants });
+  }
+
+  // Issue #679 baseline: Tomato (Bush) Gable Moon potup/harden/plant (p0092 Kitchen Garden 1: 10 plants / 11 pots, p0093 Kitchen Garden 2: 9 plants / 10 pots)
+  const pG1 = eng.planting('p0092');
+  const pG2 = eng.planting('p0093');
+  if (pG1 && pG2) {
+    const pot0 = findLine(eng, plan, 'potup', pG1.id);
+    const recPot1 = W.record(eng, inv0, pG1, 'potup', { date: pot0.date }, ctx());
+    const plPot1 = withP(plan, recPot1.planting);
+    const ePot1 = E.create(plPot1, Lib);
+    const pot1 = findLine(ePot1, plPot1, 'potup', pG2.id);
+    check('#679 baseline: recording pot up on p0092 leaves p0093 open with 10 pots (not 21) and 9 plants',
+      !!pot1 && pot1.state === 'part' && pot1.open.length === 1 && pot1.open[0].p.id === pG2.id && pot1.pots === 10 && pot1.plants === 9,
+      pot1 && { state: pot1.state, pots: pot1.pots, plants: pot1.plants, trays: pot1.trays });
+
+    const hard0 = findLine(eng, plan, 'harden', pG1.id);
+    const recHard1 = W.record(eng, inv0, pG1, 'harden', { date: hard0.date }, ctx());
+    const plHard1 = withP(plan, recHard1.planting);
+    const eHard1 = E.create(plHard1, Lib);
+    const hard1 = findLine(eHard1, plHard1, 'harden', pG2.id);
+    check('#679: recording harden off on p0092 leaves p0093 open with 10 pots and 9 plants',
+      !!hard1 && hard1.state === 'part' && hard1.open.length === 1 && hard1.pots === 10 && hard1.plants === 9,
+      hard1 && { state: hard1.state, pots: hard1.pots, plants: hard1.plants });
+  }
+
+  // Multi-member move line (containers) and multi-member out line (place + beds)
+  const move0 = lines.find(l => l.section === 'move' && l.members.length >= 2);
+  if (move0) {
+    const mFirst = move0.members[0];
+    const recM = W.record(eng, inv0, mFirst.p, 'move', { date: move0.date }, ctx());
+    const plM = withP(plan, recM.planting);
+    const eM = E.create(plM, Lib);
+    const move1 = findLine(eM, plM, 'move', move0.members[1].p.id);
+    const expectContainers = move0.members.slice(1).reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
+    const expectPlants = move0.members.slice(1).reduce((n, m) => n + (m.r.plants || 0), 0);
+    check('#679: partly recorded move-out line counts only open containers and plants',
+      !!move1 && move1.state === 'part' && move1.containers === expectContainers && move1.plants === expectPlants,
+      move1 && { state: move1.state, containers: move1.containers, expectContainers, plants: move1.plants, expectPlants });
+  }
+
+  const out0 = lines.find(l => l.section === 'out' && l.members.length >= 2 && new Set(l.members.map(m => m.r.b.bed)).size >= 2)
+    || lines.find(l => l.section === 'out' && l.members.length >= 2);
+  if (out0) {
+    const oPick = out0.members.find(m => out0.members.filter(x => x.r.b.bed === m.r.b.bed).length === 1) || out0.members[0];
+    const oRest = out0.members.filter(m => m.p.id !== oPick.p.id);
+    const recO = W.record(eng, inv0, oPick.p, 'out', { date: out0.date }, ctx());
+    const plO = withP(plan, recO.planting);
+    const eO = E.create(plO, Lib);
+    const out1 = findLine(eO, plO, 'out', oRest[0].p.id);
+    const expectPlace = W.placeText(out0.garden ? out0.garden.name : '', oRest.map(m => m.r.b.bed));
+    const expectPlants = oRest.reduce((n, m) => n + (m.r.plants || 0), 0);
+    check('#679: partly recorded pull-out line names only open beds and counts only open plants',
+      !!out1 && out1.state === 'part' && out1.place === expectPlace && out1.place !== out0.place && out1.plants === expectPlants,
+      out1 && { state: out1.state, place: out1.place, wasPlace: out0.place, expectPlace, plants: out1.plants, expectPlants });
+  }
+}
 finished = true;
