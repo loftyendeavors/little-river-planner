@@ -96,3 +96,17 @@ async function checkProxy(){
   console.log('Passed the chef Worker handoff to sync.')
 }
 checkProxy().catch(err=>{console.error(err);process.exitCode=1})
+
+const sampleRow={id:'bok_choy',name:'Bok choy',photo:'',varieties:[{id:'nabai',name:'Nabai',photo:''}]}
+const restored=mod.exports.withPhotos(sampleRow,['v_nabai'])
+assert.equal(restored.photo,'v_nabai')
+assert.equal(restored.varieties[0].photo,'v_nabai')
+assert.equal(mod.exports.withPhotos({...sampleRow,varieties:[]},['v_nabai']).photo,'')
+const revisited=mod.exports.retake({...one,picks:{basil:'yes'},hearts:{basil:['green']},status:'done',step:3})
+assert.equal(revisited.step,0)
+assert.equal(revisited.retaking,true)
+assert.deepEqual(revisited.requests,one.requests)
+assert.deepEqual(revisited.receipt,one.receipt)
+assert.deepEqual(revisited.picks,{basil:'yes'})
+assert.deepEqual(revisited.hearts,{basil:['green']})
+console.log('Retake preserves answers, amounts and receipts. Both Nabai photo slots resolve.')

@@ -21,6 +21,30 @@ function withHeaders(res, extra = {}) {
   return out;
 }
 
+// Nabai is supplied at 1222 pixels, below the 1280-pixel catalog threshold.
+// Serve the approved original at its actual size, with no R2 or farm writes.
+// Source page: https://trueleafmarket.com/products/cabbage-seeds-pak-choi-nabai-spring-hybrid
+async function nabai() {
+  try {
+    const response = await fetch('https://cdn.shopify.com/s/files/1/2016/2681/files/cabbage-seeds-pak-choi-nabai-spring-hybrid-Comp.jpg?v=1762447132', {
+      redirect: 'error', signal: AbortSignal.timeout(8000)
+    });
+    if (response.ok) {
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength === 135628) {
+        const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        const digest = Array.from(sum, v => v.toString(16).padStart(2, '0')).join('');
+        if (digest === '299a30faee7ec8953dbce1e1a31e5f134be187f9ec06e5a78031327a5c0a5131') {
+          return new Response(bytes, { headers: {
+            'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400'
+          } });
+        }
+      }
+    }
+  } catch (_) { /* Let the card show its fallback if the supplier is offline. */ }
+  return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -28,6 +52,7 @@ export default {
     const match = path.match(TOKEN);
     const batch = match?.[2] === 'api/s' && match[4];
     if (request.method !== 'GET' && request.method !== 'HEAD' && !batch) return new Response('Method not allowed', { status: 405 });
+    if (path === '/nabai.jpg') return withHeaders(await nabai());
     const pic = path.match(PHOTO);
     if (pic) return withHeaders(await photo(env, pic[1], Number(pic[2])));
     if (path === '/photos/index.json') return withHeaders(await index(env));
