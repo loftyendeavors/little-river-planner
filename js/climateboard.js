@@ -512,7 +512,11 @@
     function logged(h, e, brief) {
       const r = el('div', 'cl-log'), at = new Date(e.at), today = at.getDate() === new Date().getDate();
       r.append(el('small', null, (today ? '' : 'Yesterday ') + SET.clockAt(at.getTime())), el('span', null, brief ? e.say.split('. ')[0] : e.say + '.'));
-      if (e.back && today) {
+      const cur = e.back && SET.was(h, 'prog1');
+      const backOk = !!e.back && today
+        && Object.values(FIELD).every(k => !Number.isFinite(e.back[k]) || e.back[k] >= SET.minSetF(h))
+        && (!cur || !HC.freezeAfter(h.id, now(h), now(h), cur, { ...cur, ...e.back }, SET.settings(h)));
+      if (backOk) {
         const b = r.appendChild(button('Take it back', 'small', () => {
           SET.edit(h, 'prog1', e.back);
           SET.apply(view.houseOf(h.id));

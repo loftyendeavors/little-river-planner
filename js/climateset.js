@@ -495,8 +495,11 @@
       } else {
         mine.said = { bad: true, text: 'Not sent. ' + (note || 'The greenhouse service refused it.') };
       }
+      const afterSet = all(h);
+      const afterProg = draftProg || wasProg;
       const onlyProgSet = !isAutopilot && keys.length === 1 && keys[0] === 'prog1' && draftProg && ORDER.some(k => draftProg[FIELD[k]] !== wasProg[FIELD[k]]);
-      mine.undo = status === 'done' && !said.part && !runs && !as && !('pilot' in back) && !onlyProgSet && !puttingBack ? back : null;
+      const undoOk = status === 'done' && !said.part && !runs && !as && !('pilot' in back) && !onlyProgSet && !puttingBack && canUndo(h, back, afterSet, afterProg);
+      mine.undo = undoOk ? back : null;
       mine.suggested.clear();
       Object.assign(mine, { d: {}, as: '', puttingBack: null, shut: as === 'shut' && status === 'done' && !said.part });
       draw(h);
@@ -511,6 +514,42 @@
       Object.assign(mine, { d: { pilot: 'auto' }, said: null, undo: null, as: '', puttingBack: null, limits: words });
       check(h);
     }
+    /** Whether a recorded set point change can be put back without falling under the house's minimum or freeze floor. */
+    function canPutBack(h, stageKey, rec) {
+      if (!rec || !Number.isFinite(rec.was) || rec.was < minSetF(h)) {
+        return false;
+      }
+      const s = settings(h);
+      const cur = was(h, 'prog1');
+      if (s && cur) {
+        const base = Number.isFinite(rec.to)
+          ? { ...cur, [FIELD[stageKey]]: rec.to, ...(rec.tied ? { difsp: rec.to } : {}) }
+          : cur;
+        const next = { ...cur, [FIELD[stageKey]]: rec.was, ...(rec.tied ? { difsp: rec.was } : {}) };
+        if (HC.freezeAfter(h.id, s.set, s.set, base, next, s)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    /** Whether undoing a just-sent draft is allowed under the house's minimum and freeze floor. */
+    function canUndo(h, back, afterSet, afterProg) {
+      if (!back) {
+        return false;
+      }
+      if (back.prog1 && ORDER.some(k => Number.isFinite(back.prog1[FIELD[k]]) && back.prog1[FIELD[k]] < minSetF(h))) {
+        return false;
+      }
+      const s = settings(h);
+      if (s) {
+        const undoSet = { ...afterSet, ...back };
+        const undoProg = back.prog1 || afterProg;
+        if (HC.freezeAfter(h.id, afterSet, undoSet, afterProg, undoProg, s)) {
+          return false;
+        }
+      }
+      return true;
+    }
     /** Put a previously changed set point back in one press. */
     function putBack(h, stageKey) {
       const mine = of(h.id);
@@ -518,6 +557,7 @@
       if (!rec || mine.busy || mine.wait) return;
       if (offlineGuard(h)) return;
       if (gate(h)) return;
+      if (!canPutBack(h, stageKey, rec)) return;
       const cur = was(h, 'prog1');
       if (!cur) return;
       mine.suggested.clear();
@@ -761,9 +801,11 @@
           const w = body.appendChild(el('div', 'cl-was'));
           w.dataset.hook = 'climate-was';
           w.append(el('span', null, `${STAGE[key]} set point ${rec.to} °F, was ${rec.was} until ${clockAt(rec.at)}`));
-          const back = w.appendChild(button('Put back', 'small', () => putBack(DRAWN.house, key)));
-          back.dataset.hook = 'climate-put-back';
-          back.disabled = no;
+          if (canPutBack(h, key, rec)) {
+            const back = w.appendChild(button('Put back', 'small', () => putBack(DRAWN.house, key)));
+            back.dataset.hook = 'climate-put-back';
+            back.disabled = no;
+          }
         }
       }
       if (!stages.length && h.now && h.now.setF !== null) {

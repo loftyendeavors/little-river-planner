@@ -467,6 +467,60 @@ with sync_playwright() as pw:
     non_heat_ok = wait(page, "Read back.")
     check("on Glass GH at 40 F, a change unrelated to heat goes through", non_heat_ok and len(service["sent"]) == 2 and service["sent"][0][0] == "/houses/propose" and service["sent"][1][0] == "/houses/approve", service["sent"])
     context.close()
+    # Glass GH raised from 40 F to 52 F: history says "was 40", no "Put back" below 50 F; a further raise from 52 -> 54 offers Put back for Day only
+    service.update({"prog_by_house": {"glass": {"daysp": 40, "nitsp": 40, "difsp": 40}}, "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, "guard_by_house": {"glass": 38}})
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "57°")
+    open_house_controls(page, "Glass GH")
+    for _ in range(3):
+        page.evaluate(PRESS, "One degree higher by day")
+    for _ in range(3):
+        page.evaluate(PRESS, "One degree higher by night")
+    service["prog_by_house"]["glass"] = {"daysp": 52, "nitsp": 52, "difsp": 52}
+    page.evaluate(PRESS, "Send to Glass GH")
+    wait(page, "Read back.")
+    until(page, "() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join() === '52°F,52°F,52°F'")
+    until(page, "() => [...document.querySelectorAll('.cl-set .cl-stepper button')].some(b => !b.disabled)")
+    after_40_to_52 = page.evaluate("() => ({ was: [...document.querySelectorAll('[data-hook=climate-was]')].map(w => w.innerText), putBack: document.querySelectorAll('[data-hook=climate-put-back]').length, anyBackBtn: [...document.querySelectorAll('.cl-house button')].some(b => /put (it )?back/i.test(b.textContent)) })")
+    for _ in range(2):
+        page.evaluate(PRESS, "One degree higher by day")
+    service["prog_by_house"]["glass"] = {"daysp": 54, "nitsp": 52, "difsp": 52}
+    page.evaluate(PRESS, "Send to Glass GH")
+    wait(page, "Read back.")
+    until(page, "() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join() === '54°F,52°F,52°F'")
+    until(page, "() => [...document.querySelectorAll('.cl-set .cl-stepper button')].some(b => !b.disabled)")
+    after_52_to_54 = page.evaluate("() => ({ rows: [...document.querySelectorAll('[data-hook=climate-was]')].map(w => ({ text: w.innerText, hasBack: !!w.querySelector('[data-hook=climate-put-back]') })) })")
+    check("the glass house shows no Put back below 50 after a change from 40",
+          len(after_40_to_52["was"]) == 2
+          and any("Day set point 52 °F, was 40 until" in t for t in after_40_to_52["was"])
+          and any("Night set point 52 °F, was 40 until" in t for t in after_40_to_52["was"])
+          and after_40_to_52["putBack"] == 0 and not after_40_to_52["anyBackBtn"]
+          and len(after_52_to_54["rows"]) == 2
+          and any("Day set point 54 °F, was 52 until" in r["text"] and r["hasBack"] for r in after_52_to_54["rows"])
+          and any("Night set point 52 °F, was 40 until" in r["text"] and not r["hasBack"] for r in after_52_to_54["rows"]),
+          {"after_40_to_52": after_40_to_52, "after_52_to_54": after_52_to_54})
+    context.close()
+    # Glass GH combined edit from 40 F (set points + vents): neither Put back nor Put it back is offered
+    service.update({"prog_by_house": {"glass": {"daysp": 40, "nitsp": 40, "difsp": 40}}, "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, "guard_by_house": {"glass": 38}})
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "57°")
+    open_house_controls(page, "Glass GH")
+    for _ in range(3):
+        page.evaluate(PRESS, "One degree higher by day")
+    for _ in range(3):
+        page.evaluate(PRESS, "One degree higher by night")
+    page.evaluate("() => document.querySelector('.cl-house .cl-unit[data-id=vent] .cl-rock .auto').click()")
+    service["prog_by_house"]["glass"] = {"daysp": 52, "nitsp": 52, "difsp": 52}
+    page.evaluate(PRESS, "Send to Glass GH")
+    wait(page, "Read back.")
+    until(page, "() => [...document.querySelectorAll('.cl-set output')].map(o => o.textContent).join() === '52°F,52°F,52°F'")
+    until(page, "() => [...document.querySelectorAll('.cl-set .cl-stepper button')].some(b => !b.disabled)")
+    combined_back = page.evaluate("() => ({ putBack: document.querySelectorAll('[data-hook=climate-put-back]').length, anyBackBtn: [...document.querySelectorAll('.cl-house button')].some(b => /put (it )?back/i.test(b.textContent)) })")
+    check("on Glass GH, a combined change from 40 F offers neither Put back nor Put it back",
+          combined_back["putBack"] == 0 and not combined_back["anyBackBtn"], combined_back)
+    context.close()
     # Glass GH at 52 F (50 F heat start): 51 -> 49 F heat start refused; 52 -> 50 F heat start allowed; ladder heat-start stops at 50
     service.update({"prog_by_house": {"glass": {"daysp": 56, "nitsp": 52, "difsp": 52}}, "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, "guard_by_house": {"glass": 38}})
     service["sent"].clear()

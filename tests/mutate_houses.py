@@ -54,6 +54,8 @@ faults = {
         ("the page says done on its own account", "climateset.js", "mine.said = { bad: false, text: note ? `${say} ${note}` : say };", "mine.said = { bad: false, text: 'Done.' };", "an owner change sends in one press"),
         ("a send goes out with a 40-minute-old reading", "climateset.js", "if (!isOffline(h)) return false;", "return false;", "a 40-minute-old reading sends nothing"),
         ("a glass-house heat start of 49 F is allowed", "farmcore.js", "glass: 50", "glass: 38", "the glass house refuses a heat start of 49 F"),
+        ("the glass house is offered Put back below 50 F", "climateset.js", "if (canPutBack(h, key, rec)) {", "if (true) {", "the glass house shows no Put back below 50"),
+        ("the glass house is offered Put it back below 50 F on a combined change", "climateset.js", "&& canUndo(h, back, afterSet, afterProg);", ";", "on Glass GH, a combined change from 40 F offers neither Put back nor Put it back"),
         ("a reading goes on after the window is hidden", "climateview.js", "    if (!busy) return;\n", "    if (busy || !busy) return;\n", "a reading under way when the window is hidden"),
         ("undoing may switch the last known heat off", "climateset.js", "const why = HC.coldAfter(settings(h).set, all(h), h.drives);\n      if (!why) return false;", "const why = HC.coldAfter(settings(h).set, all(h), h.drives);\n      if (why || !why) return false;", "undoing cannot switch off"),
         ("a change is judged by what was read before the last one", "climateset.js", "!((settings(h) || {}).askedAt >= of(h.id).sentAt);", "false;", "after a change is sent"),
