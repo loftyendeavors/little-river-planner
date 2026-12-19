@@ -44,11 +44,25 @@ export default {
               request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
             return withHeaders(new Response(null, { status: 403 }), noStore);
           }
-          const length = Number(request.headers.get('content-length'));
+          const length = Number(request.headers.get('content-length') ?? 1);
           if (!Number.isSafeInteger(length) || length < 1 || length > 65536) {
             return withHeaders(new Response(null, { status: 413 }), noStore);
           }
-          options = { method: 'POST', headers: { 'content-type': 'application/json' }, body: await request.arrayBuffer() };
+          const reader = request.body?.getReader();
+          const bytes = new Uint8Array(65536);
+          let count = 0;
+          while (reader) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            if (count + chunk.value.length > bytes.length) {
+              reader.cancel().catch(() => {});
+              return withHeaders(new Response(null, { status: 413 }), noStore);
+            }
+            bytes.set(chunk.value, count);
+            count += chunk.value.length;
+          }
+          if (!count) return withHeaders(new Response(null, { status: 413 }), noStore);
+          options = { method: 'POST', headers: { 'content-type': 'application/json' }, body: bytes.slice(0, count) };
         }
         const upstream = await env.SYNC.fetch(new Request(endpoint + (batch || ''), options));
         return withHeaders(upstream, noStore);
