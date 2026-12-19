@@ -45,7 +45,7 @@
     ['out', 'Pull out', 'Crops coming out of heated houses and tunnels at the end of picking.']
   ];
   // What is on screen: a day (or, with no day, the whole week), the row that is opened, the list a phone shows, the popup.
-  const ui = { day: null, week: null, open: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null };
+  const ui = { day: null, week: null, open: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, mapPick: {} };
   // The two halves of the list. Nursery is the raising of the plant. Field is planting, wherever the plant goes, and seed sown in place.
   const GROUPS = [
     ['nursery', 'Nursery', 'Raising the plant: sowing in trays and rockwool, live trays, potting up, hardening off.', ['plugs', 'rockwool', 'live'], ['potup', 'harden']],
@@ -100,24 +100,34 @@
       const key = kind === 'live' ? 'live:' + p.id : kind === 'direct' ? ['direct', s.key, iso, r.g.id].join('|') : w ? 'batch:' + (w.memberIds || [p.id])[0] + '|' + iso : 'own:' + p.id;
       let line = lines.get(key);
       if (!line) {
-        lines.set(key, line = { key, kind, date: iso, week: T.monday(iso), crop: r.c, variety: s.variety, unit: s.unit, stockUnit: s.stockUnit, stockKey: s.key, members: [], amount: 0, estimate: 0,
+        lines.set(key, line = { key, kind, date: iso, week: T.monday(iso), crop: r.c, variety: s.variety, unit: s.unit, stockUnit: s.stockUnit, stockKey: s.key, members: [], amount: 0, openAmount: 0, doneAmount: 0, skippedAmount: 0, openCells: 0, estimate: 0,
           batch: w ? (w.batch || w) : null, garden: r.g, field: r.field, demand: p.liveTray ? demand.get(p.liveTray.planId) : null });
       }
       line.members.push({ p, s, r });
       line.amount = round6(line.amount + s.amount);
-      if (!s.done && !s.sown) line.estimate = round6(line.estimate + s.estimate);
     }
     const list = [...lines.values()];
     for (const line of list) {
-      const skipOn = m => (!m.s.done && !m.s.sown ? Week.skipOf(m.p, m.s.kind) : null), left = line.members.map(skipOn).filter(Boolean);
-      const open = line.members.filter(m => !m.s.done && !m.s.sown && !skipOn(m)), done = line.members.filter(m => m.s.done);
-      line.open = open; line.state = !open.length ? 'done' : open.length === line.members.length ? 'open' : 'part';
+      const skipOn = m => (!m.s.done && !m.s.sown ? Week.skipOf(m.p, m.s.kind) : null);
+      const left = line.members.map(skipOn).filter(Boolean);
+      const open = line.members.filter(m => !m.s.done && !m.s.sown && !skipOn(m));
+      const done = line.members.filter(m => m.s.done);
+      const closed = line.members.filter(m => m.s.done || m.s.sown);
+      const skipped = line.members.filter(m => !!skipOn(m));
+      line.open = open;
+      line.state = !open.length ? 'done' : open.length === line.members.length ? 'open' : 'part';
       line.skipped = !open.length && !done.length && left.length ? left.sort().pop() : null;   // the day it was skipped on, when nothing of it was sown
       line.delayedFrom = open.map(m => { const put = Week.delayOf(m.p, m.s.kind); return put && put.to === line.date ? put.from : null; }).filter(Boolean).sort()[0] || null;
       line.doneOn = done.length ? done.map(m => m.s.done).sort().pop() : null;
+      line.openAmount = round6(open.reduce((n, m) => n + (m.s.amount || 0), 0));
+      line.doneAmount = round6(closed.reduce((n, m) => n + (m.s.amount || 0), 0));
+      line.skippedAmount = round6(skipped.reduce((n, m) => n + (m.s.amount || 0), 0));
+      line.estimate = round6(open.reduce((n, m) => n + (m.s.estimate || 0), 0));
+      line.openCells = open.reduce((n, m) => n + (m.r.cells || 0), 0);
       line.name = line.variety ? line.variety.name : T.short(line.crop.name);
       line.sub = line.kind === 'live' ? (line.demand ? line.demand.name : '') : line.variety ? T.short(line.crop.name) : 'no variety chosen';
-      line.trays = line.kind === 'live' ? line.members.reduce((n, m) => n + m.r.len, 0) : line.batch && line.batch.medium !== 'pots' ? line.batch.trays : 0;
+      const shown = shownMembers(line);
+      line.trays = line.kind === 'live' ? shown.reduce((n, m) => n + m.r.len, 0) : line.batch && line.batch.medium !== 'pots' ? line.batch.trays : 0;
     }
     const kindAt = l => KINDS.findIndex(k => k[0] === l.kind), groupOf = l => (l.batch && l.batch.trayGroup) || null;
     // Rockwool sheets are shared by different crops, so those lines keep together by their sheets first; everything else by crop.
@@ -140,16 +150,50 @@
   }
 
   // ── what a line says ──
+  /** The members shown for counts, beds, notes, and Map: unfinished open members on a partial line, recorded members on a partly-skipped done line, else all members. */
+  function shownMembers(line) {
+    if (!line || !line.members || !line.members.length) return [];
+    if (line.state === 'part' && line.open && line.open.length) return line.open;
+    if (line.state === 'done') {
+      const dated = line.members.filter(m => (m.s ? m.s.done : m.st && m.st.done));
+      if (dated.length > 0 && dated.length < line.members.length) return dated;
+    }
+    return line.members;
+  }
+  function memberPlace(m) {
+    const g = m && m.r && m.r.g ? String(m.r.g.name || '') : '';
+    const b = m && m.r && m.r.b && m.r.b.bed != null ? String(m.r.b.bed) : '';
+    if (!g) return b || (m && m.p ? m.p.id : '');
+    return b ? `${g}${/\d$/.test(g) ? ':' : ''} ${b}` : g;
+  }
+  function mapTargetsOf(t) {
+    const shown = shownMembers(t.line);
+    const v = App.shows();
+    const visible = shown.filter(m => v.planting(m.p));
+    const list = visible.length ? visible : shown;
+    return [...list].sort((a, b) =>
+      String((a.r.g && a.r.g.name) || '').localeCompare(String((b.r.g && b.r.g.name) || ''), undefined, { numeric: true }) ||
+      String((a.r.b && a.r.b.bed) || '').localeCompare(String((b.r.b && b.r.b.bed) || ''), undefined, { numeric: true }) ||
+      String(a.p.id).localeCompare(String(b.p.id))
+    );
+  }
+  function sheetSeedText(l) {
+    if (!(l.amount > 0)) return '';
+    if (l.state === 'part') return l.openAmount > 0 ? `${amountText(l.openAmount, l.unit)} left` : '';
+    if (l.state === 'done') return amountText(l.doneAmount > 0 && l.doneAmount < l.amount ? l.doneAmount : l.amount, l.unit);
+    return amountText(l.estimate, l.unit);
+  }
   /** How the sowing is done: rows of a tray, a number of trays, or rows in the ground. */
   function howText(line) {
+    const shown = shownMembers(line);
     if (line.kind === 'live') { const how = App.state.engine.liveSow(line.crop), g = !how.set ? '' : how.how === 'cells' ? ` · ${num(how.cells)} cells, ${num(how.perCell, 1)} seed${how.perCell === 1 ? '' : 's'} a cell` : ` · ${num(how.grams, 1)} g a tray`; return `${plural(line.trays, 'tray')}${g}`; }
     if (line.kind === 'direct') {
-      const rowFt = line.members.reduce((n, m) => n + (m.r.ct ? 0 : m.r.rows * m.r.physicalLength), 0), crates = line.members.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
-      return [rowFt ? `${num(rowFt)} row-ft` : '', crates && App.shows().crates ? plural(crates, 'container') : ''].filter(Boolean).join(' · ') || plural(line.members.reduce((n, m) => n + m.r.plants, 0), 'plant');
+      const rowFt = shown.reduce((n, m) => n + (m.r.ct ? 0 : m.r.rows * m.r.physicalLength), 0), crates = shown.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
+      return [rowFt ? `${num(rowFt)} row-ft` : '', crates && App.shows().crates ? plural(crates, 'container') : ''].filter(Boolean).join(' · ') || plural(shown.reduce((n, m) => n + m.r.plants, 0), 'plant');
     }
     const b = line.batch;
-    if (!b) return `${num(line.members.reduce((n, m) => n + m.r.cells, 0))} cells`;
-    if (b.medium === 'pots') return `${plural(b.cells, 'pot')}`;
+    if (!b) return `${num(shown.reduce((n, m) => n + m.r.cells, 0))} cells`;
+    if (b.medium === 'pots') return `${plural(line.state === 'part' ? line.openCells : b.cells, 'pot')}`;
     const rows = b.mode === 'row' && Number.isInteger(b.rowsSown) ? `${plural(b.rowsSown, 'row')} of ${num(b.tray.columns)}` : `${num(b.cells)} cells`;
     if (line.group) return rows;                                        // shared trays are counted on the group's own row
     // a rockwool sheet, whole or part, rides in one open 10 × 20 tray
@@ -173,37 +217,48 @@
     return [...byGarden].map(([garden, beds]) => { const uniq = [...new Set(beds)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); return `${garden}${/\d$/.test(garden) ? ':' : ''} ${uniq.length > 6 ? uniq.slice(0, 5).join(', ') + ` +${uniq.length - 5}` : uniq.join(', ')}`; }).join('; ');
   }
   function whereText(line) {
-    if (line.kind === 'live') return `ready ${dayName(line.members[0].r.first)}`;
-    const places = placesText(line.members);
-    return line.kind === 'direct' ? places : `${places} · out ${day(line.field)}`;
+    const shown = shownMembers(line);
+    if (line.kind === 'live') {
+      const first = shown[0] || line.members[0];
+      return `ready ${dayName(first.r.first)}`;
+    }
+    const places = placesText(shown);
+    const outDay = shown.length ? new Date(Math.min(...shown.map(m => +m.r.field))) : line.field;
+    return line.kind === 'direct' ? places : `${places} · out ${day(outDay)}`;
   }
   // ── what a job's line says ──
   const whole = n => Math.ceil(n - 1e-9);
-  const outPlace = line => line.place || Week.placeText(line.garden ? line.garden.name : '', line.members.map(m => m.r.b.bed));
-  const outNext = line => (line.next != null ? line.next : line.members[0] ? Week.nextHere(App.state.engine, line.members[0].p, line.members[0].r) : '');
+  const outPlace = line => line.place || Week.placeText(line.garden ? line.garden.name : '', shownMembers(line).map(m => m.r.b.bed));
+  const outNext = line => {
+    if (line.next != null) return line.next;
+    const m = shownMembers(line)[0] || line.members[0];
+    return m ? Week.nextHere(App.state.engine, m.p, m.r) : '';
+  };
   /** How much there is to handle, and of what: [figure, note]. */
   function jobHow(line) {
+    const shown = shownMembers(line);
     const trays = whole(line.trays);
     if (line.section === 'potup') return [plural(line.pots, 'pot'), trays ? `from ${plural(trays, 'tray')}` : ''];
     if (line.section === 'harden') return [trays ? plural(trays, 'tray') : plural(line.pots, 'pot'), `${num(line.plants)} plants`];
     if (line.section === 'move') return [plural(line.containers, 'container'), `${num(line.plants)} plants`];
     if (line.section === 'out') {
-      const beds = new Set(line.members.map(m => m.r.b.id)).size;
+      const beds = new Set(shown.map(m => m.r.b.id)).size;
       return [beds ? plural(beds, 'bed') : '', ''];
     }
-    const beds = new Set(line.members.filter(m => !m.r.ct && !m.r.tw).map(m => m.r.b.id)).size, towers = line.members.filter(m => m.r.tw).length;
+    const beds = new Set(shown.filter(m => !m.r.ct && !m.r.tw).map(m => m.r.b.id)).size, towers = shown.filter(m => m.r.tw).length;
     const v = App.shows();   // a kind of space a part switched off hides is not counted in words (#355); the plants are all there
     return [amountText(whole(line.plants), line.stock ? line.stock.unit : 'plants'), [beds ? plural(beds, 'bed') : '', towers && v.towers ? plural(towers, 'tower') : '', line.containers && v.crates ? plural(line.containers, 'container') : ''].filter(Boolean).join(' · ')];
   }
   /** How much a line is to handle, said as its row and the week's sheet say it: for the crew's sheet. */
-  const handling = line => (line.section ? jobHow(line) : [howText(line), howNote(line)]).filter(Boolean).join(' · ');
+  const handling = line => (line.section ? jobHow(line) : [howText(line), howNote(line), line.state === 'part' && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
   /** Where the work is, or what it is for. */
   function jobWhere(line) {
     if (line.section === 'out') return [outPlace(line), outNext(line)].filter(Boolean).join(' · ');
-    const places = placesText(line.members);
+    const shown = shownMembers(line);
+    const places = placesText(shown);
     if (line.section === 'plant') return places;
     if (line.section === 'move') return `to ${places}`;
-    return `${places} · out ${day(new Date(Math.min(...line.members.map(m => +m.r.field))))}`;
+    return `${places} · out ${day(new Date(Math.min(...shown.map(m => +m.r.field))))}`;
   }
 
   // ── one list of everything: a sowing or another job is a task with its day ──
@@ -245,7 +300,21 @@
   const byKey = key => tasks().find(t => t.key === key) || null;
   /** The plantings a task stands for, with the kind of job each one records. */
   const membersOf = t => t.line.members.map(m => ({ p: m.p, kind: t.sow ? m.s.kind : t.line.kind }));
-  const noteOf = t => { const m = membersOf(t).find(x => Week.noteOf(x.p, x.kind)); return m ? Week.noteOf(m.p, m.kind) : ''; };
+  const shownOf = t => shownMembers(t.line).map(m => ({ p: m.p, r: m.r, kind: t.sow ? m.s.kind : t.line.kind }));
+  const noteOf = t => {
+    const m = shownOf(t).find(x => Week.noteOf(x.p, x.kind));
+    return m ? Week.noteOf(m.p, m.kind) : '';
+  };
+  function partNote(t) {
+    const l = t.line;
+    if (l.state !== 'part') return '';
+    const total = l.members.length;
+    const skipped = l.members.filter(m => (t.sow ? (!m.s.done && !m.s.sown && Week.skipOf(m.p, m.s.kind)) : m.st && m.st.skipped)).length;
+    const recorded = total - l.open.length - skipped;
+    if (recorded > 0 && skipped > 0) return `${num(recorded)} of ${num(total)} recorded · ${num(skipped)} skipped`;
+    if (skipped > 0) return `${num(skipped)} of ${num(total)} skipped`;
+    return `${num(recorded)} of ${num(total)} recorded`;
+  }
 
   // ── what a row says ──
   /**
@@ -262,13 +331,14 @@
   /** The line under a task's name: the variety, how much, where; then anything that sets it apart. It wraps, and is never cut. */
   function detail(t) {
     const l = t.line, bits = [];
+    const remainSow = t.sow && l.state === 'part' && l.openAmount > 0 ? `${amountText(l.openAmount, l.unit)} left to sow` : '';
     // where a sowing's trays are drawn beside its words, with their number and size, the words say what, how it is sown in them, and where
     if (t.id === 'out') bits.push(outPlace(l), outNext(l));
-    else if (pictured(t)) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', filledText(l), ...parts(whereText(l)));
-    else if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), ...parts(whereText(l)));
+    else if (pictured(t)) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', filledText(l), remainSow, ...parts(whereText(l)));
+    else if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), remainSow, ...parts(whereText(l)));
     else { const how = jobHow(l); bits.push(l.variety ? l.name : 'no variety chosen', how[0], how[1], ...parts(jobWhere(l))); }
     bits.push(yearText(t));
-    if (l.state === 'part') bits.push(`${num(l.members.length - l.open.length)} of ${num(l.members.length)} recorded`);
+    if (l.state === 'part') bits.push(partNote(t));
     if (isOpen(t) && l.delayedFrom) bits.push(`${t.id === 'out' ? 'kept from' : 'delayed from'} ${shortDay(l.delayedFrom)}`);
     else if (isOpen(t) && t.sow && l.set) bits.push('its day set by hand');
     if (isOpen(t) && !t.sow && t.id !== 'out' && l.pushed.length) bits.push(`${days(Math.max(...l.pushed.map(f => f.days)))} later than first planned`);
@@ -371,6 +441,24 @@
     if (was !== share) root.requestAnimationFrame(() => root.requestAnimationFrame(() => set(share)));
   }
 
+  function mapWrap(t, btn) {
+    if (!btn) return null;
+    const targets = mapTargetsOf(t);
+    if (targets.length <= 1) return btn;
+    const labels = targets.map(memberPlace);
+    const dup = new Map();
+    for (const x of labels) dup.set(x, (dup.get(x) || 0) + 1);
+    const chosen = targets.some(m => m.p.id === ui.mapPick[t.key]) ? ui.mapPick[t.key] : targets[0].p.id;
+    const sel = h('select.tk-map-pick', { 'aria-label': 'Location to show on the map', dataset: { mapPick: t.key, hook: 'tasks-map-pick' } },
+      targets.map((m, i) => {
+        const place = labels[i];
+        const extra = m.r.plants ? `${num(m.r.plants)} plants` : `${num(m.r.physicalLength || m.r.len)} ft`;
+        const label = dup.get(place) > 1 ? `${place} (${extra})` : place;
+        return h('option', { value: m.p.id, selected: m.p.id === chosen }, label);
+      }));
+    sel.value = chosen;
+    return h('span.tk-map-group', sel, btn);
+  }
   function rowEl(t, stock, now) {
     const l = t.line, open = isOpen(t), late = open && t.due < now ? diff(now, t.due) : 0, shown = open && ui.open === t.key;
     const isOut = t.id === 'out';
@@ -392,7 +480,7 @@
       h('div.tk-drawer', h('div', shown ? h('div.tk-inner',
         h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${labelWho}`, dataset: { note: t.key } }),
         h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, isOut ? 'Keep picking longer…' : 'Delay…'), isOut ? null : h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
-          isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))) : null)));
+          mapWrap(t, isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map')))) : null)));
   }
   /**
    * The trays a sowing fills, drawn small at the right of its row with their number and size under them; a button to its tray in the
@@ -1486,7 +1574,15 @@
     }
     else if (act === 'delay') { if (t && isOpen(t)) openPop('delay', t); }
     else if (act === 'skip') { if (t && isOpen(t) && t.id !== 'out') skipTask(t); }
-    else if (act === 'map') { if (t) showOnMap(t.line.members[0]); }
+    else if (act === 'map') {
+      if (t) {
+        const targets = mapTargetsOf(t);
+        const pick = row && row.querySelector('[data-map-pick]');
+        const wanted = (pick && pick.value) || ui.mapPick[t.key];
+        const target = targets.find(m => m.p.id === wanted) || targets[0] || t.line.members[0];
+        if (target) showOnMap(target);
+      }
+    }
     else if (act === 'fold') {
       const on = !ui.shown[el.dataset.half]; ui.shown[el.dataset.half] = on;
       if (completion) render();
@@ -1553,8 +1649,14 @@
   }
   /** A note is kept when the box is left, and Enter leaves it. */
   function onChange(e) {
-    const key = e.target && e.target.dataset && e.target.dataset.note, t = key ? byKey(key) : null;
-    if (t && isOpen(t)) App.noteWork(membersOf(t).map(m => ({ id: m.p.id, kind: m.kind })), e.target.value);
+    const pick = e.target && e.target.dataset && e.target.dataset.mapPick;
+    if (pick) {
+      ui.mapPick[pick] = e.target.value;
+      return;
+    }
+    const key = e.target && e.target.dataset && e.target.dataset.note;
+    const t = key ? byKey(key) : null;
+    if (t && isOpen(t)) App.noteWork(t.items(), e.target.value);
   }
   function onKey(e) {
     if (App.state.view !== 'sow' && !onNursery()) return;
@@ -1638,7 +1740,7 @@
     const body = [];
     for (const [id, title, , kinds, jobKinds] of GROUPS) {
       const rows = [
-        ...KINDS.filter(k => kinds.includes(k[0])).map(([kind, name]) => sheetRows(kind === 'direct' ? 'Sow in the ground' : `Sow: ${name.toLowerCase()}`, sow.filter(l => l.kind === kind && seen(l)), l => [when(l), [howText(l), howNote(l), l.amount ? amountText(l.state === 'done' ? l.amount : l.estimate, l.unit) : ''].filter(Boolean).join(' · '), whereText(l)])),
+        ...KINDS.filter(k => kinds.includes(k[0])).map(([kind, name]) => sheetRows(kind === 'direct' ? 'Sow in the ground' : `Sow: ${name.toLowerCase()}`, sow.filter(l => l.kind === kind && seen(l)), l => [when(l), [howText(l), howNote(l), sheetSeedText(l)].filter(Boolean).join(' · '), whereText(l)])),
         ...JOBS.filter(k => jobKinds.includes(k[0])).map(([job, name]) => sheetRows(name, other.filter(l => l.section === job && !l.passed && seen(l)), l => [when(l), jobHow(l).filter(Boolean).join(' · '), jobWhere(l)]))].filter(Boolean);
       if (!rows.length) continue;
       body.push(h('tr.wkp-half', { dataset: { half: id } }, h('th', { colSpan: 6 }, title)));

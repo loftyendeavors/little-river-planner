@@ -46,8 +46,30 @@
         for (const p of set.parts) {
           if (p.to <= a || p.from >= b) continue;
           const from = Math.max(p.from, a) - a + 1, to = Math.min(p.to, b) - a, rows = to - from + 1, l = p.line, all = (p.to - p.from) * cols;
-          parts.push({ key: l.key, line: l, name: nameOf(l), crop: l.crop ? l.crop.name : '', from, to, cells: rows * cols,
-            amount: all > 0 && l.amount > 0 ? l.amount * rows * cols / all : 0, unit: l.unit || 'seeds', state: stateOf(l), before: p.from < a, after: p.to > b });
+          const share = all > 0 ? rows * cols / all : 0;
+          const st = stateOf(l);
+          const amt = l.amount > 0 ? l.amount * share : 0;
+          const openAmt = l.openAmount != null ? l.openAmount * share : (st === 'open' ? amt : 0);
+          const doneAmt = l.doneAmount != null ? l.doneAmount * share : (st === 'done' ? amt : 0);
+          const skipAmt = l.skippedAmount != null ? l.skippedAmount * share : (st === 'skipped' ? amt : 0);
+          parts.push({
+            key: l.key,
+            line: l,
+            name: nameOf(l),
+            crop: l.crop ? l.crop.name : '',
+            from,
+            to,
+            cells: rows * cols,
+            amount: amt,
+            openAmount: openAmt,
+            doneAmount: doneAmt,
+            skippedAmount: skipAmt,
+            partial: l.state === 'part',
+            unit: l.unit || 'seeds',
+            state: st,
+            before: p.from < a,
+            after: p.to > b,
+          });
         }
         if (!parts.length) continue;
         parts.sort((x, y) => x.from - y.from);
@@ -101,14 +123,21 @@
     }
     let mix = 0, unsaid = 0, trays = 0, sheets = 0, pots = 0;
     for (const l of active) {
-      if (l.amount > 0) {
+      const seedAmt = l.state === 'part' && l.openAmount != null ? l.openAmount
+        : l.state === 'done' && l.doneAmount > 0 && l.doneAmount < l.amount ? l.doneAmount
+          : l.amount;
+      if (seedAmt > 0) {
         const id = (l.variety ? 'v:' + l.variety.id : 'c:' + (l.crop && l.crop.id)) + '|' + (l.unit || 'seeds');
         const row = seeds.get(id) || { name: nameOf(l), crop: l.crop ? l.crop.name : '', amount: 0, unit: l.unit || 'seeds', key: l.key };
-        row.amount += l.amount; seeds.set(id, row);
+        row.amount += seedAmt;
+        seeds.set(id, row);
       }
       const b = l.batch;
       if (!b) continue;
-      if (b.medium === 'pots') { pots += whole(b.cells); continue; }
+      if (b.medium === 'pots') {
+        pots += whole(l.state === 'part' && l.openCells != null ? l.openCells : b.cells);
+        continue;
+      }
       const g = l.group || null, key = g ? 'g:' + g.id : 'l:' + l.key;
       if (seen.has(key)) continue;
       seen.add(key);
