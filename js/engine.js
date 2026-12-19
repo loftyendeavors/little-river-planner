@@ -1016,10 +1016,11 @@
         const plan = b.plan;
         const tray = plan && plan.tray;
         if (!tray) return null;
+        const need = Number.isInteger(plan.rowsSown) && plan.rowsSown > 0 ? plan.rowsSown : Math.ceil(plan.cells / (tray.columns || 1));
         for (const m of b.members) {
           const slot = recordedTraySlot(m.p);
           if (!slot) continue;
-          if (slot.rows === tray.rows && slot.cols === tray.columns && slot.cells === tray.cells && slot.medium === plan.medium) {
+          if (slot.rows === tray.rows && slot.cols === tray.columns && slot.cells === tray.cells && slot.medium === plan.medium && slot.to - slot.from === need) {
             return slot;
           }
         }
@@ -1036,6 +1037,9 @@
           if (!groups.has(slot.group)) groups.set(slot.group, []);
           groups.get(slot.group).push(b);
           continue;
+        }
+        if (slot && !slot.shared) {
+          b._lockedSlot = slot;
         }
         let outer;
         try { outer = JSON.parse(b.id); } catch (_) { continue; }
@@ -1055,12 +1059,30 @@
         const tray = list[0].plan.tray;
         const wool = list[0].plan.medium === 'rockwool';
         const occupied = [];
+        const ownLocked = [];
         const unlocked = [];
         for (const b of list) {
-          if (b._lockedSlot) {
+          if (b._lockedSlot && b._lockedSlot.shared) {
             b._rowsFrom = b._lockedSlot.from;
             b._rowsTo = b._lockedSlot.to;
             occupied.push({ from: b._rowsFrom, to: b._rowsTo });
+          } else if (b._lockedSlot) {
+            ownLocked.push(b);
+          } else {
+            unlocked.push(b);
+          }
+        }
+        ownLocked.sort((a, b) => a._lockedSlot.from - b._lockedSlot.from
+          || a._lockedSlot.to - b._lockedSlot.to
+          || String((a.memberIds && a.memberIds[0]) || '').localeCompare(String((b.memberIds && b.memberIds[0]) || '')));
+        for (const b of ownLocked) {
+          const from = b._lockedSlot.from;
+          const to = b._lockedSlot.to;
+          const clashes = occupied.some(o => from < o.to && to > o.from);
+          if (!clashes) {
+            b._rowsFrom = from;
+            b._rowsTo = to;
+            occupied.push({ from, to });
           } else {
             unlocked.push(b);
           }
@@ -1175,11 +1197,11 @@
       const simP = cleanHistory ? { ...draft, workflow: { ...draft.workflow, history: cleanHistory } } : draft;
       const isWool = baseDraft.tw;
       const scopePlantings = [];
-      let found = false;
+      let origP = null;
       for (const q of S.plantings || []) {
         if (q.id === simP.id) {
+          origP = q;
           scopePlantings.push(simP);
-          found = true;
           continue;
         }
         if (isWool) {
@@ -1189,7 +1211,7 @@
           scopePlantings.push(q);
         }
       }
-      if (!found) scopePlantings.push(simP);
+      if (!origP) scopePlantings.push(simP);
       const simToday = isIsoDay(options.today) && options.today > date ? options.today : date;
       const sim = create({ ...S, plantings: scopePlantings }, lib, { ...options, today: simToday });
       const r = sim.calc(simP);
@@ -1215,10 +1237,38 @@
           }
         }
       }
+      let from = shared ? w.rowsFrom : 0;
+      let to = shared ? w.rowsTo : b.rowsSown;
+      if (!g && origP) {
+        // When a shared tray is ticked late/early in one step against one pre-edit engine, each item is alone in `sim`
+        // while partners still sit on the planned day; preserve its pre-edit row span (apart from partners already sown
+        // on another day) so partners recorded together on `date` stay locked in their rows (#678).
+        const prePlantings = [];
+        for (const q of scopePlantings) {
+          const item = q === simP ? origP : q;
+          if (item !== origP) {
+            const otherDone = doneOf(item, 'sow');
+            if (otherDone && otherDone !== date) continue;
+          }
+          prePlantings.push(item);
+        }
+        const pre = create({ ...S, plantings: prePlantings }, lib, { ...options, today: simToday });
+        const pr = pre.calc(origP);
+        const pw = pr && pr.sowing;
+        const pb = pw && (pw.batch || pw);
+        const pTray = pb && ((pw.trayGroup && pw.trayGroup.tray) || pb.tray);
+        if (pw && pw.trayGroup && pb && !pb.legacy && pb.medium === b.medium && pTray
+          && pTray.rows === tray.rows && pTray.columns === tray.columns && pTray.cells === tray.cells
+          && Number.isInteger(pw.rowsFrom) && pw.rowsFrom >= 0
+          && Number.isInteger(pw.rowsTo) && pw.rowsTo > pw.rowsFrom) {
+          from = pw.rowsFrom;
+          to = pw.rowsTo;
+        }
+      }
       const firstId = (w.memberIds && w.memberIds[0]) || simP.id || '';
       return {
-        from: shared ? w.rowsFrom : 0,
-        to: shared ? w.rowsTo : b.rowsSown,
+        from,
+        to,
         rows: tray.rows,
         cols: tray.columns,
         cells: tray.cells,

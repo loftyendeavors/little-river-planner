@@ -668,6 +668,42 @@ with sync_playwright() as p:
           late1_read)
     page.context.close()
 
+    page = new_page(clock="2027-02-16T10:00:00")
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    page.evaluate("""() => {
+      LRFApp.recordWork([
+        { id: 'p0374', kind: 'sow' },
+        { id: 'p0373', kind: 'sow' },
+        { id: 'p0372', kind: 'sow' }
+      ], { date: '2027-02-16', follow: true });
+      const v = LRFApp.state.plan.varieties.find(x => x.id === LRFApp.state.engine.planting('p0372').varietyId);
+      LRFApp.revise('Rename Quill Gold', [{ kind: 'variety', before: v, after: { ...v, name: 'AAA Quill' } }]);
+    }""")
+    page.wait_for_timeout(200)
+    page.reload()
+    page.wait_for_function("() => window.LRFApp && LRFApp.state.ready")
+    late1_batch_reload = page.evaluate("""() => {
+      const list = LRFSowView.figures().list;
+      const by = id => {
+        const l = list.find(x => x.members.some(m => m.p.id === id));
+        return l ? { date: l.date, state: l.state, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, group: l.group ? l.group.id : null, trays: l.trays } : null;
+      };
+      const feb16 = list.filter(l => l.date === '2027-02-16');
+      const snapTrays = LRFTrayMap.dayTrays(feb16).trays.filter(t => t.crops.includes('Snapdragon'));
+      return { ember: by('p0374'), orchard: by('p0373'), quill: by('p0372'), snapTrayCount: snapTrays.length, snapParts: snapTrays[0] ? snapTrays[0].parts.map(p => [p.name, p.from, p.to]) : [] };
+    }""")
+    check("#678 round 2 (browser): ticking all three snapdragons in one step on Feb 16 keeps rows 1-3, 4-6, 7-12 locked across rename and reload",
+          late1_batch_reload["ember"] and late1_batch_reload["orchard"] and late1_batch_reload["quill"]
+          and late1_batch_reload["ember"]["group"] is not None
+          and late1_batch_reload["ember"]["group"] == late1_batch_reload["orchard"]["group"] == late1_batch_reload["quill"]["group"]
+          and late1_batch_reload["ember"]["from"] == 0 and late1_batch_reload["ember"]["to"] == 3
+          and late1_batch_reload["orchard"]["from"] == 3 and late1_batch_reload["orchard"]["to"] == 6
+          and late1_batch_reload["quill"]["from"] == 6 and late1_batch_reload["quill"]["to"] == 12
+          and late1_batch_reload["snapTrayCount"] == 1
+          and late1_batch_reload["snapParts"] == [["Ember Tide", 1, 3], ["Orchard Lace", 4, 6], ["AAA Quill", 7, 12]],
+          late1_batch_reload)
+    page.context.close()
+
     check("no error on the page", not errors, errors[:3])
     browser.close()
 

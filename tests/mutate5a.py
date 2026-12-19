@@ -81,6 +81,10 @@ NODE = [
  ("shareOut ignores locked traySlot and repacks completed varieties (#678)", "js/engine.js", "if (slot && slot.shared) {\n          b._lockedSlot = slot;", "if (false && slot && slot.shared) {\n          b._lockedSlot = slot;"),
  ("shareOut still pairs unsown varieties into an already-sown earlier tray (#678)", "js/engine.js", "const sealed = doneList.length > 0 && openList.length > 0 && !!(cutoff && doneDay && cutoff > doneDay);", "const sealed = false;"),
  ("shareOut drops a single remaining locked variety's row slot (#678)", "js/engine.js", "if (list.length < 2 && !hasLockedShared) return;", "if (list.length < 2) return;"),
+ ("traySlotFor drops pre-edit row span on a one-step late shared-tray tick (#678)", "js/engine.js", "if (!g && origP) {", "if (false && !g && origP) {"),
+ ("shareOut ignores unshared locked traySlot on a one-step late tick (#678)", "js/engine.js", "if (slot && !slot.shared) {", "if (false && slot && !slot.shared) {"),
+ ("traySlotFor pre-edit span keeps partners already sown on another day (#678)", "js/engine.js", "if (otherDone && otherDone !== date) continue;", "if (false && otherDone && otherDone !== date) continue;"),
+ ("packGroup lets colliding unshared locked slots overlap (#678)", "js/engine.js", "if (!clashes) {", "if (true) {"),
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),

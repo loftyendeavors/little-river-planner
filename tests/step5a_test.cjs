@@ -501,7 +501,8 @@ if (shared) {
     const bRecE = W.record(eng, inv0, pEmber, 'sow', { date: late1 }, ctx());
     const bRecO = W.record(eng, bRecE.inventory || inv0, pOrchard, 'sow', { date: late1 }, ctx());
     const bRecQ = W.record(eng, bRecO.inventory || inv0, pQuill, 'sow', { date: late1 }, ctx());
-    const eBatchLate1 = E.create(withP(withP(withP(plan, bRecE.planting), bRecO.planting), bRecQ.planting), Lib);
+    const plBatchLate1 = withP(withP(withP(plan, bRecE.planting), bRecO.planting), bRecQ.planting);
+    const eBatchLate1 = E.create(plBatchLate1, Lib);
     const blE = slotOf(eBatchLate1, pEmber.id);
     const blO = slotOf(eBatchLate1, pOrchard.id);
     const blQ = slotOf(eBatchLate1, pQuill.id);
@@ -510,6 +511,71 @@ if (shared) {
         && !!blE.groupId && blE.groupId === blO.groupId && blO.groupId === blQ.groupId
         && blE.groupTrays === 1 && blE.from === 0 && blE.to === 3 && blO.from === 3 && blO.to === 6 && blQ.from === 6 && blQ.to === 12,
       { blE, blO, blQ });
+
+    // Round-2 review finding: ticking all three snapdragons in one step on Feb 16 (due+1), renaming Quill Gold, and reloading keeps rows 1-3, 4-6, 7-12 locked
+    const plBatchLate1Renamed = renameVariety(plBatchLate1, pQuill.varietyId, 'AAA Quill');
+    const eBatchLate1Renamed = E.create(IO.unpack(IO.pack(plBatchLate1Renamed)), Lib);
+    const brE = slotOf(eBatchLate1Renamed, pEmber.id);
+    const brO = slotOf(eBatchLate1Renamed, pOrchard.id);
+    const brQ = slotOf(eBatchLate1Renamed, pQuill.id);
+    const brSum = (brE ? brE.trays : 0) + (brO ? brO.trays : 0) + (brQ ? brQ.trays : 0);
+    const bKeepE = W.record(eng, inv0, pEmber, 'sow', { date: late1, follow: false }, ctx());
+    const bKeepO = W.record(eng, bKeepE.inventory || inv0, pOrchard, 'sow', { date: late1, follow: false }, ctx());
+    const bKeepQ = W.record(eng, bKeepO.inventory || inv0, pQuill, 'sow', { date: late1, follow: false }, ctx());
+    const plBatchKeepRenamed = renameVariety(withP(withP(withP(plan, bKeepE.planting), bKeepO.planting), bKeepQ.planting), pQuill.varietyId, 'AAA Quill');
+    const eBatchKeepRenamed = E.create(IO.unpack(IO.pack(plBatchKeepRenamed)), Lib);
+    const bkrE = slotOf(eBatchKeepRenamed, pEmber.id);
+    const bkrO = slotOf(eBatchKeepRenamed, pOrchard.id);
+    const bkrQ = slotOf(eBatchKeepRenamed, pQuill.id);
+    check('#678 round 2: ticking all three snapdragons in one step on due+1 keeps rows 1-3, 4-6, 7-12 locked after renaming Quill Gold and reloading',
+      !!brE && !!brO && !!brQ
+        && !!brE.groupId && brE.groupId === brO.groupId && brO.groupId === brQ.groupId
+        && brE.groupTrays === 1 && Math.abs(brSum - 1) < 1e-9
+        && brE.from === 0 && brE.to === 3 && brO.from === 3 && brO.to === 6 && brQ.from === 6 && brQ.to === 12
+        && !!bkrE && !!bkrO && !!bkrQ
+        && !!bkrE.groupId && bkrE.groupId === bkrO.groupId && bkrO.groupId === bkrQ.groupId
+        && bkrE.groupTrays === 1 && bkrE.from === 0 && bkrE.to === 3 && bkrO.from === 3 && bkrO.to === 6 && bkrQ.from === 6 && bkrQ.to === 12,
+      { follow: { brE, brO, brQ, brSum }, keep: { bkrE, bkrO, bkrQ } });
+
+    // Mixed-day batch tick: Ember Tide sown on due, then Orchard Lace + Quill Gold ticked together in one step on due+3 (or due-1) -> fresh tray rows 0-3 and 3-9 stay locked across rename and reload
+    const mbRecO = W.record(eE0, recE0.inventory || inv0, eE0.planting(pOrchard.id), 'sow', { date: late3 }, ctx());
+    const mbRecQ = W.record(eE0, mbRecO.inventory || inv0, eE0.planting(pQuill.id), 'sow', { date: late3 }, ctx());
+    const plMixedBatch = renameVariety(withP(withP(plE0, mbRecO.planting), mbRecQ.planting), pQuill.varietyId, 'AAA Quill');
+    const eMixedBatch = E.create(IO.unpack(IO.pack(plMixedBatch)), Lib);
+    const mbE = slotOf(eMixedBatch, pEmber.id);
+    const mbO = slotOf(eMixedBatch, pOrchard.id);
+    const mbQ = slotOf(eMixedBatch, pQuill.id);
+    const ebRecO = W.record(eE0, recE0.inventory || inv0, eE0.planting(pOrchard.id), 'sow', { date: early1 }, ctx());
+    const ebRecQ = W.record(eE0, ebRecO.inventory || inv0, eE0.planting(pQuill.id), 'sow', { date: early1 }, ctx());
+    const plEarlyMixedBatch = renameVariety(withP(withP(plE0, ebRecO.planting), ebRecQ.planting), pQuill.varietyId, 'AAA Quill');
+    const eEarlyMixedBatch = E.create(IO.unpack(IO.pack(plEarlyMixedBatch)), Lib);
+    const ebO = slotOf(eEarlyMixedBatch, pOrchard.id);
+    const ebQ = slotOf(eEarlyMixedBatch, pQuill.id);
+    check('#678 round 2: batch-ticking Orchard Lace and Quill Gold on due+3 or due-1 after Ember Tide on due locks a fresh tray at rows 1-3 and 4-9 across rename and reload',
+      !!mbE && !!mbO && !!mbQ
+        && mbE.from === 0 && mbE.to === 3 && mbE.trays === 1
+        && !!mbO.groupId && mbO.groupId === mbQ.groupId && mbO.groupId !== mbE.groupId
+        && mbO.groupTrays === 1 && mbO.from === 0 && mbO.to === 3 && mbQ.from === 3 && mbQ.to === 9
+        && !!ebO && !!ebQ
+        && !!ebO.groupId && ebO.groupId === ebQ.groupId
+        && ebO.groupTrays === 1 && ebO.from === 0 && ebO.to === 3 && ebQ.from === 3 && ebQ.to === 9,
+      { late: { mbE, mbO, mbQ }, early: { ebO, ebQ } });
+
+    // Two-device merge where colliding unshared late slots meet on due+1 (Device A records Ember Tide at 0-3; Device B renames Quill Gold first and records it at 0-6) never overlaps rows
+    const devLateA = withP(plan, bRecE.planting);
+    const plRenBase = renameVariety(plan, pQuill.varietyId, 'AAA Quill');
+    const eRenBase = E.create(plRenBase, Lib);
+    const recQRen = W.record(eRenBase, inv0, eRenBase.planting(pQuill.id), 'sow', { date: late1 }, ctx());
+    const devLateB = withP(plRenBase, recQRen.planting);
+    const mergedLate = M.merge(plan, devLateA, devLateB);
+    const eMergedLate = mergedLate.ok ? E.create(mergedLate.plan, Lib) : null;
+    const mlE = eMergedLate && slotOf(eMergedLate, pEmber.id);
+    const mlQ = eMergedLate && slotOf(eMergedLate, pQuill.id);
+    check('#678 round 2: two-device merge with colliding unshared late traySlots still packs non-overlapping rows on 1 tray',
+      !!mergedLate.ok && !!mlE && !!mlQ
+        && !!mlE.groupId && mlE.groupId === mlQ.groupId && mlE.groupTrays === 1
+        && nonOverlapping([mlE, mlQ]),
+      mergedLate.ok ? { mlE, mlQ } : mergedLate.why);
 
     // Mixed days: Ember Tide on due, then Orchard Lace + Quill Gold both on due+3 -> 2 trays total (1 on due, 1 shared on due+3)
     const recQ3AfterEO = W.record(eEO, recO3.inventory || inv0, eEO.planting(pQuill.id), 'sow', { date: late3 }, ctx());
