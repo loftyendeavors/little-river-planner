@@ -821,7 +821,7 @@ def run_label_fit(browser):
           const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
           const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
           const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
-          const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
+          const pad = Math.max(0.15, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);   // a floor low enough that a map shortened by a two-row date strip still brings the beds to 48 px
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
             const labels = ids.map(id => [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] [data-hook="bed-label"]`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).map(e => e.textContent.trim()));
@@ -865,7 +865,7 @@ def run_label_fit(browser):
           const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
           const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
           const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
-          const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
+          const pad = Math.max(0.15, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);   // a floor low enough that a map shortened by a two-row date strip still brings the beds to 48 px
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
             const pills = [...document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]')].filter(p => ids.includes(p.dataset.bed));
@@ -906,7 +906,7 @@ def run_label_fit(browser):
           const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
           const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
           const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
-          const pad = Math.max(0.3, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);
+          const pad = Math.max(0.15, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);   // a floor low enough that a map shortened by a two-row date strip still brings the beds to 48 px
           LRFMap.fitSpaces(ids, false, pad);
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
             const pills = [...document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]')].filter(p => ids.includes(p.dataset.bed));
