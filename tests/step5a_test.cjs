@@ -492,5 +492,85 @@ if (shared) {
       && stMerged.late === 0
       && unsownLet.every(p => iso(eMerged.calc(eMerged.planting(p.id)).plannedSow) === plus(iso(eng.calc(p).plannedSow), -7)),
     merged.ok ? (stMerged && { done: stMerged.done, planned: iso(stMerged.planned), late: stMerged.late }) : merged.why);
+
+  // nursery maturity span stays stable for a catalog seed-basis sowing when nursery days change (js/engine.js nurseryOf)
+  const seedBasisLet = unsownLet.filter(p => {
+    const r = eng.calc(p);
+    const ct = r && r.c && r.c.catalogTiming;
+    return !!(r && !r.frostCut && ct && ct.activeMode === 'catalog' && ct.basis === 'seed' && r.days > 15);
+  });
+  const pSeed = seedBasisLet[0] || null;
+  const pSeedOpen = seedBasisLet[1] || null;
+  if (pSeed && pSeedOpen) {
+    const rSeedBase = eng.calc(pSeed);
+    const rSeedOpenBase = eng.calc(pSeedOpen);
+    const seedDue = iso(rSeedBase.plannedSow);
+    const seedRec = W.record(eng, inv0, pSeed, 'sow', { date: seedDue }, ctx());
+    const seedSownPlan = { ...withP(plan, seedRec.planting), seedInventory: seedRec.inventory || inv0 };
+    const eSeedSown = E.create(seedSownPlan, Lib);
+    const rSeedBefore = eSeedSown.calc(eSeedSown.planting(pSeed.id));
+    const seedOps = D.cropOps(eSeedSown, eSeedSown.crop('lettuce_head'), { gh: 5, startDays: 35 });
+    const seedAfterPlan = applyCropOps(seedSownPlan, seedOps);
+    const eSeedAfter = E.create(seedAfterPlan, Lib);
+    const rSeedAfter = eSeedAfter.calc(eSeedAfter.planting(pSeed.id));
+    const rSeedOpenAfter = eSeedAfter.calc(eSeedAfter.planting(pSeedOpen.id));
+    check('#675: recorded seed-basis sowing keeps first, last and days in bed when nursery days change while unsown sibling shifts',
+      iso(rSeedAfter.first) === iso(rSeedBefore.first)
+        && iso(rSeedAfter.last) === iso(rSeedBefore.last)
+        && rSeedAfter.days === rSeedBefore.days
+        && rSeedAfter.c.catalogTiming.nurseryDays === rSeedBefore.c.catalogTiming.nurseryDays
+        && iso(rSeedOpenAfter.first) === plus(iso(rSeedOpenBase.first), -7)
+        && iso(rSeedOpenAfter.last) === plus(iso(rSeedOpenBase.last), -7)
+        && rSeedOpenAfter.days === rSeedOpenBase.days - 7,
+      {
+        sownBefore: { id: pSeed.id, first: iso(rSeedBefore.first), last: iso(rSeedBefore.last), days: rSeedBefore.days, nursery: rSeedBefore.c.catalogTiming.nurseryDays },
+        sownAfter: { id: pSeed.id, first: iso(rSeedAfter.first), last: iso(rSeedAfter.last), days: rSeedAfter.days, nursery: rSeedAfter.c.catalogTiming.nurseryDays },
+        openAfter: { id: pSeedOpen.id, first: iso(rSeedOpenAfter.first), last: iso(rSeedOpenAfter.last), days: rSeedOpenAfter.days }
+      });
+
+    const seedLateRec = W.record(eng, inv0, pSeed, 'sow', { date: plus(seedDue, 4) }, ctx());
+    const seedLatePlan = { ...withP(plan, seedLateRec.planting), seedInventory: seedLateRec.inventory || inv0 };
+    const eSeedLate0 = E.create(seedLatePlan, Lib);
+    const rSeedLate0 = eSeedLate0.calc(eSeedLate0.planting(pSeed.id));
+    const eSeedLate1 = E.create(applyCropOps(seedLatePlan, D.cropOps(eSeedLate0, eSeedLate0.crop('lettuce_head'), { gh: 5, startDays: 35 })), Lib);
+    const rSeedLate1 = eSeedLate1.calc(eSeedLate1.planting(pSeed.id));
+    check('#675: late pushed seed-basis sowing keeps nursery span and harvest days before and after nursery days change',
+      rSeedLate0.days === rSeedBefore.days
+        && rSeedLate0.c.catalogTiming.nurseryDays === rSeedBefore.c.catalogTiming.nurseryDays
+        && iso(rSeedLate1.first) === iso(rSeedLate0.first)
+        && iso(rSeedLate1.last) === iso(rSeedLate0.last)
+        && rSeedLate1.days === rSeedLate0.days
+        && rSeedLate1.c.catalogTiming.nurseryDays === rSeedLate0.c.catalogTiming.nurseryDays,
+      {
+        baseDays: rSeedBefore.days,
+        lateBefore: { first: iso(rSeedLate0.first), last: iso(rSeedLate0.last), days: rSeedLate0.days, nursery: rSeedLate0.c.catalogTiming.nurseryDays },
+        lateAfter: { first: iso(rSeedLate1.first), last: iso(rSeedLate1.last), days: rSeedLate1.days, nursery: rSeedLate1.c.catalogTiming.nurseryDays }
+      });
+
+    const movedSeedP = { ...seedRec.planting, date: plus(seedRec.planting.date, 14) };
+    const movedSeedPlan = withP(seedSownPlan, movedSeedP);
+    const eSeedMoved = E.create(movedSeedPlan, Lib);
+    const rSeedMoved = eSeedMoved.calc(eSeedMoved.planting(pSeed.id));
+    const recSeedField = W.record(eSeedMoved, inv0, eSeedMoved.planting(pSeed.id), 'field', { date: movedSeedP.date }, ctx());
+    const eSeedField = E.create(withP(movedSeedPlan, recSeedField.planting), Lib);
+    const rSeedField = eSeedField.calc(eSeedField.planting(pSeed.id));
+    check('#675: moving a sown planting transplant day 14 days later updates days in bed to match recording that transplant',
+      rSeedMoved.c.catalogTiming.nurseryDays === rSeedBefore.c.catalogTiming.nurseryDays + 14
+        && rSeedMoved.days === rSeedBefore.days - 14
+        && iso(rSeedMoved.first) === iso(rSeedBefore.first)
+        && iso(rSeedMoved.last) === iso(rSeedBefore.last)
+        && rSeedMoved.days === rSeedField.days
+        && iso(rSeedMoved.first) === iso(rSeedField.first)
+        && iso(rSeedMoved.last) === iso(rSeedField.last),
+      {
+        before: { days: rSeedBefore.days, first: iso(rSeedBefore.first), last: iso(rSeedBefore.last), nursery: rSeedBefore.c.catalogTiming.nurseryDays },
+        moved: { days: rSeedMoved.days, first: iso(rSeedMoved.first), last: iso(rSeedMoved.last), nursery: rSeedMoved.c.catalogTiming.nurseryDays },
+        recorded: { days: rSeedField.days, first: iso(rSeedField.first), last: iso(rSeedField.last), nursery: rSeedField.c.catalogTiming.nurseryDays }
+      });
+  } else {
+    check('#675: recorded seed-basis sowing keeps first, last and days in bed when nursery days change while unsown sibling shifts', false, 'no two catalog seed-basis lettuce plantings found');
+    check('#675: late pushed seed-basis sowing keeps nursery span and harvest days before and after nursery days change', false, 'no catalog seed-basis lettuce planting found');
+    check('#675: moving a sown planting transplant day 14 days later updates days in bed to match recording that transplant', false, 'no catalog seed-basis lettuce planting found');
+  }
 }
 finished = true;

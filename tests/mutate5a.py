@@ -79,6 +79,8 @@ NODE = [
  ("recorded sowing baseline ignores active push shift (#675)", "js/engine.js", "return { planned: pushShift ? addDays(recPlanned, pushShift) : recPlanned, baseline: 'recorded' };", "return { planned: recPlanned, baseline: 'recorded' };"),
  ("older sowing record without baseline invents lateness (#675)", "js/week.js", "else if (st.kind === 'sow' && r.sowBaseline === 'unknown') {", "else if (false && st.kind === 'sow' && r.sowBaseline === 'unknown') {"),
  ("older pushed sowing without history.planned forgets push baseline (#675)", "js/engine.js", "if (sowPush) {\n        return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'pushed' };", "if (false && sowPush) {\n        return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'pushed' };"),
+ ("changing nursery days shifts already-sown harvest days (#675)", "js/engine.js", "if (anchor < planned) return dayDiff(planned, anchor);", "if (false) return dayDiff(planned, anchor);"),
+ ("nursery maturity span ignores active push shift (#675)", "js/engine.js", "const anchor = pushShift ? addDays(recPlanned, pushShift) : recPlanned;", "const anchor = recPlanned;"),
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),
