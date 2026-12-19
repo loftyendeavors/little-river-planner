@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = sys.argv[1]
 ids = [l.split()[0] for l in open(os.path.join(ROOT, 'chef', 'fixture', 'photos.txt')) if l.strip() and not l.startswith('#')]
+PADDED = {'v_kardinata', 'v_mellow_star', 'v_contessa'}
 tmp = tempfile.mkdtemp()
 img = os.path.join(tmp, 'img')
 os.mkdir(img)
@@ -20,6 +21,10 @@ for n, pid in enumerate(ids):
         for k in range(0, w, 40):
             d.line([(k, 0), (k, h)], fill=(255, 255, 255), width=1)
         d.text((16, 16), pid, fill=(255, 255, 255))
+        if pid in PADDED:   # like Johnny's square shots set on a 3:2 canvas: white bands at the sides
+            band = (w - h) // 2
+            d.rectangle([0, 0, band, h], fill=(255, 255, 255))
+            d.rectangle([w - band, 0, w, h], fill=(255, 255, 255))
         im.save(os.path.join(img, f'{pid}-{w}.jpg'), quality=80)
 script = """
 const { getPlatformProxy } = require('wrangler');

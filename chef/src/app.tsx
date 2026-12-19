@@ -79,12 +79,62 @@ function shown(r: Row, i: number, reqs: Req[]) {
 }
 
 // ---------- photos (only from the store; none means a plain tile) ----------
+// Many of Johnny's photos are square shots set on a 3:2 canvas with white bands at the sides (30 of 72, Dec 18).
+// Each photo's bands are found once from the loaded image, and the photo is zoomed past them so it fills its box.
+const BANDS = new Map<string, [number, number]>()
+function bandsOf(img: HTMLImageElement): [number, number] {
+  const w = 64, h = Math.max(1, Math.round(64 * img.naturalHeight / img.naturalWidth))
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const g = c.getContext('2d', { willReadFrequently: true })
+  if (!g) return [0, 0]
+  g.drawImage(img, 0, 0, w, h)
+  const d = g.getImageData(0, 0, w, h).data
+  const white = (x: number) => {
+    let n = 0
+    for (let y = 0; y < h; y++) {
+      const i = (y * w + x) * 4
+      if (d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235) n++
+    }
+    return n / h > 0.97
+  }
+  let l = 0
+  while (l < w / 3 && white(l)) l++
+  let r = 0
+  while (r < w / 3 && white(w - 1 - r)) r++
+  return [l > 1 ? (l + 1) / w : 0, r > 1 ? (r + 1) / w : 0]
+}
+function fit(img: HTMLImageElement, id: string) {
+  if (!BANDS.has(id)) {
+    try { BANDS.set(id, bandsOf(img)) } catch { BANDS.set(id, [0, 0]) }
+  }
+  const [l, r] = BANDS.get(id)!
+  const box = img.parentElement!.getBoundingClientRect()
+  if (!(l + r) || !box.width) { img.style.transform = ''; return }
+  const s0 = Math.max(box.width / img.naturalWidth, box.height / img.naturalHeight)
+  const content = img.naturalWidth * (1 - l - r) * s0
+  const k = Math.max(1, box.width / content)
+  const dx = (l - r) / 2 * img.naturalWidth * s0
+  img.style.transform = 'translateX(' + (-dx * k).toFixed(1) + 'px) scale(' + k.toFixed(3) + ')'
+  img.dataset.bands = l.toFixed(3) + ' ' + r.toFixed(3)
+}
 function Pic({ id, alt = '', card = false, eager = false }: { id?: string, alt?: string, card?: boolean, eager?: boolean }) {
   const [broken, setBroken] = useState(false)
+  const ref = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    const img = ref.current
+    if (!img || !id) return
+    const again = () => { if (img.complete && img.naturalWidth) fit(img, id) }
+    const ro = new ResizeObserver(again)
+    ro.observe(img.parentElement!)
+    return () => ro.disconnect()
+  }, [id, broken])
   if (!id || !HAVE.has(id) || broken) return <span className="pic none" aria-hidden="true"/>
   const small = '/photos/' + id + '-640.jpg'
-  if (!card) return <img className="pic" src={small} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)}/>
-  return <img className="pic" src={'/photos/' + id + '-1280.jpg'} srcSet={small + ' 640w, /photos/' + id + '-1280.jpg 1280w'} sizes="(min-width: 900px) 560px, 100vw" alt={alt} loading="eager" decoding="async" onError={() => setBroken(true)}/>
+  const common = { ref, className: 'pic', alt, decoding: 'async' as const, onError: () => setBroken(true), onLoad: (e: any) => fit(e.currentTarget, id) }
+  if (!card) return <img {...common} src={small} loading={eager ? 'eager' : 'lazy'}/>
+  return <img {...common} src={'/photos/' + id + '-1280.jpg'} srcSet={small + ' 640w, /photos/' + id + '-1280.jpg 1280w'} sizes="(min-width: 900px) 560px, 100vw" loading="eager"/>
 }
 const Mark = () => <i className="mark" aria-hidden="true"/>
 

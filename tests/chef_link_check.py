@@ -86,8 +86,10 @@ MEASURE = r"""
     if (el.matches('.nowrap, .cell b, .cell small, .figs b, .price, .cols span') && lines(el) > 1) out.split.push(name(el));
     if (el.matches('.btn, .quiet, .chip, .switch button, .key, .cell b') && el.innerText.trim() && lines(el) > 1) out.wrap.push(name(el));
     if (el.tagName === 'IMG' && el.complete && el.naturalWidth) {
-      const need = Math.max(r.width / el.naturalWidth, r.height / el.naturalHeight) * (phone ? 2 : 1);
-      if (need > 1.001) out.pixels.push(name(el) + ' ' + el.currentSrc.split('/').pop() + ' shown ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' from ' + el.naturalWidth + 'x' + el.naturalHeight);
+      // the file's own pixels (a srcset image reports a density-corrected naturalWidth), and the drawn size, zoom included
+      const realW = +(el.currentSrc.match(/-(\d+)\.jpg$/) || [0, el.naturalWidth])[1], realH = realW * el.naturalHeight / el.naturalWidth;
+      const need = Math.max(r.width / realW, r.height / realH) * (phone ? 2 : 1);
+      if (need > 1.001) out.pixels.push(name(el) + ' ' + el.currentSrc.split('/').pop() + ' shown ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' from ' + realW + 'x' + Math.round(realH));
     }
     if (el.tagName === 'IMG' && r.top > innerHeight && el.loading !== 'lazy') out.lazy.push(el.currentSrc.split('/').pop());
     if (text && !el.closest(':disabled') && parseFloat(s.opacity) === 1) {
@@ -160,6 +162,11 @@ def interview(b, w, h):
                 keyboard.append(focus_style != 'none')
             if name == 'Microgreens':
                 check(f'[{w}x{h}] Microgreens is one card, its {len(mixes)} mixes as tiles each with a price', count == len(mixes) and all('$' in t for t in tiles.all_inner_texts()), tiles.all_inner_texts())
+            if name == 'Tomatoes':
+                covered = pg.evaluate("""() => { const img = document.querySelector('.hero img'), box = img.parentElement.getBoundingClientRect(), r = img.getBoundingClientRect();
+                  const [l, rt] = (img.dataset.bands || '0 0').split(' ').map(Number); const s = Math.max(r.width / img.naturalWidth, r.height / img.naturalHeight), dw = img.naturalWidth * s;
+                  const left = r.left + r.width / 2 - dw / 2; return [left + l * dw <= box.left + 1, left + dw - rt * dw >= box.right - 1, l + rt > 0] }""")
+                check(f'[{w}x{h}] a photo with white side bands is zoomed past them to fill the card', all(covered), covered)
             if n == 10 or name == 'Tomatoes':
                 tiles.first.click(); pg.wait_for_timeout(80)
                 check(f'[{w}x{h}] a heart on a tile is kept and the card does not move on', tiles.first.get_attribute('aria-pressed') == 'true' and pg.inner_text('#cardName').strip() == name)
