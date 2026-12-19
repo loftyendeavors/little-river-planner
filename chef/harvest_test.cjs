@@ -138,3 +138,39 @@ for(const p of localPhotos){
 }
 assert.equal(mod.exports.withPhotos({...sampleRow,varieties:[{name:'Nabai',photo:'own'}]},['own','v_nabai']).varieties[0].photo,'own')
 console.log('Bundled originals resolve on the matching crop only. Existing photos win.')
+
+// The planner sends supplier labels and a generated photo key even when
+// there is no file under that key. Exercise the actual 40-character limit.
+const cases = [
+  ['Bok choy','Nabai Spring Pak Choi','v_nabai'],
+  ['Kale','Chameleon Kale','v_chameleon'],
+  ['Basil','Renee Prospera Active DMR','v_prospera_renee'],
+  ['Basil','Doron Prospera Active DMR','v_prospera_doron'],
+  ['Blackberries','Ouachita Thornless Blackberry','v_ouachita'],
+  ['Blackberries','Prime-Ark Freedom Primocane Blackberry','v_prime_ark_freedom'],
+  ['Blackberries','Sweet-Ark Ponca Blackberry','v_sweet_ark_ponca'],
+  ['Seasoning peppers','Aji Dulce 1 Pepper Seeds','v_aji_dulce'],
+  ['Lettuce','Expertise Salanova – Hydroponic Green Sweet Crisp','v_salanova_green_sweet_crisp'],
+  ['Bush beans','Bean Dawson Seed','v_dawson'],
+  ['Cucumbers','Katrina Mini Cucumber Seed | Non-Treated | Paramount','v_katrina'],
+  ['Cucumbers','Cucumber Snack Seed','v_snack'],
+  ['Cucumbers','Deltastar Mini Cucumber','v_deltastar'],
+  ['Cucumbers','Cucumber Sweet Success Seed','v_sweet_success'],
+  ['Cherry tomatoes','Orange Sparky XSL','v_orange_sparky']
+]
+const catalog = require('node:fs').readFileSync(path.join(__dirname,'fixture/photos.txt'),'utf8')
+const known = [...localPhotos.map(p=>p.id), ...catalog.split('\n').map(s=>s.split(/\s+/)[0])]
+for(const [name,label,expected] of cases){
+  const v={id:'variety',name:label.slice(0,40),weeks:[2],photo:'unlisted'}
+  const crop={name,photo:'category',varieties:[v]}
+  const resolved=mod.exports.withPhotos(crop,known)
+  assert.equal(resolved.photo,expected,label)
+  assert.equal(resolved.category,'category')
+  assert.deepEqual(resolved.varieties,[{...v,photo:expected}])
+  assert.equal(mod.exports.withPhotos({...crop,name:'Other crop'},known).photo,'')
+  assert.equal(mod.exports.withPhotos({...crop,varieties:[{...v,name:v.name+' II'}]},known).photo,'')
+  assert.equal(mod.exports.withPhotos(crop,[]).photo,'')
+  assert.equal(mod.exports.withPhotos(crop,[...known,'unlisted']).photo,'unlisted')
+  assert.equal(v.photo,'unlisted')
+}
+console.log('Published supplier labels match the approved photos, including both shortened labels.')

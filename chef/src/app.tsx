@@ -1741,16 +1741,40 @@ export function mergeReceipt(saved:Saved, batch?:Receipt):Saved {
 export { retake, sendItems, fromReceipt, sameItems, monthTotal, coverage }
 const shelf:any={}
 let pulse=()=>{}
-// Prefer the shared photo catalog. Match older sheets with blank photo IDs
-// by crop AND variety, so a shared variety name never picks another crop.
+// Prefer a supplied, available photo. Fallbacks always match both crop
+// and variety so two crops sharing a cultivar name cannot trade photos.
 const localPhotos=new Map<string,string>()
 const shot=(id:string,w:number)=>localPhotos.get(id)||'/photos/'+id+'-'+w+'.jpg'
-const keyFor=(crop:string,name:string)=>(crop+'|'+name).toLowerCase()
-const originalId=new Map(originals.map(p=>[keyFor(p.crop,p.variety),p.id] as const))
+const keyFor=(crop:string,name:string)=>JSON.stringify([crop.trim().toLowerCase(),name.trim().toLowerCase()])
+const photoByLabel=new Map(originals.map(p=>[keyFor(p.crop,p.variety),p.id] as const))
+// The sample shortens supplier labels in make-fixture.cjs. The planner
+// removes trademarks and F1, then caps labels at 40 characters. Register
+// exact spellings only. A new variety must never inherit a partial match.
+const supplierPhotos = [
+  ['Bok choy','Nabai Spring Pak Choi','v_nabai'],
+  ['Kale','Chameleon Kale','v_chameleon'],
+  ['Basil','Renee Prospera Active DMR','v_prospera_renee'],
+  ['Basil','Doron Prospera Active DMR','v_prospera_doron'],
+  ['Blackberries','Ouachita Thornless Blackberry','v_ouachita'],
+  ['Blackberries','Prime-Ark Freedom Primocane Blackberry','v_prime_ark_freedom'],
+  ['Blackberries','Sweet-Ark Ponca Blackberry','v_sweet_ark_ponca'],
+  ['Seasoning peppers','Aji Dulce 1 Pepper Seeds','v_aji_dulce'],
+  ['Lettuce','Expertise Salanova – Hydroponic Green Sweet Crisp','v_salanova_green_sweet_crisp'],
+  ['Bush beans','Bean Dawson Seed','v_dawson'],
+  ['Cucumbers','Katrina Mini Cucumber Seed | Non-Treated | Paramount','v_katrina'],
+  ['Cucumbers','Cucumber Snack Seed','v_snack'],
+  ['Cucumbers','Deltastar Mini Cucumber','v_deltastar'],
+  ['Cucumbers','Cucumber Sweet Success Seed','v_sweet_success'],
+  ['Cherry tomatoes','Orange Sparky XSL','v_orange_sparky']
+]
+for(const [crop,label,id] of supplierPhotos){
+  photoByLabel.set(keyFor(crop,label),id)
+  photoByLabel.set(keyFor(crop,label.slice(0,40)),id)
+}
 export function withPhotos(c:any,ids:string[]){
   const varieties=c.varieties?.map((v:any)=>{
     if(ids.includes(v.photo))return v
-    const id=originalId.get(keyFor(c.name.trim(),v.name.trim()))
+    const id=photoByLabel.get(keyFor(c.name,v.name))
     return id&&ids.includes(id)?{...v,photo:id}:v
   })
   const photo=ids.includes(c.photo)?c.photo:varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
