@@ -121,7 +121,7 @@ function weeksText(weeks: number[]) {
 const fig = (n: number) => String(Math.round(n * 10) / 10)
 const money = (n: number) => '$' + n.toFixed(2)
 const UNIT: Record<string, [string, string]> = { lb: ['lb', 'lb'], head: ['head', 'heads'], bunch: ['bunch', 'bunches'], stem: ['stem', 'stems'], each: ['each', 'each'], pint: ['pint', 'pints'], oz: ['oz', 'oz'], tray: ['tray', 'trays'] }
-const COUNTS:Record<string,[string,string]>={bok_choy:['head','heads'],fennel:['bulb','bulbs'],field_tomatoes:['tomato','tomatoes']}
+const COUNTS:Record<string,[string,string]>={bok_choy:['head','heads'],fennel:['bulb','bulbs']}
 const unitOf = (r: Row, n: number) => (r.countWord || (r.unit==='each'&&COUNTS[r.id]) || UNIT[r.unit] || [r.unit, r.unit])[n === 1 ? 0 : 1]
 const priceOf = (r: Row) => r.unit === 'each' ? money(r.price) + ' each' : money(r.price) + '/' + (UNIT[r.unit] || [r.unit])[0]
 const peak = (r: Row) => Math.max(...r.weekly)
@@ -488,6 +488,15 @@ function guideMonths(months:Month[],rows:Row[]){
 function monthTotal(weeks:ReturnType<typeof coverage>,m:Month){
   return m.weeks.reduce((sum,i)=>sum+weeks[i].n,0)
 }
+function MonthAmount({r,n}:{r:Row,n:number}){
+  if(!n)return null
+  const value=String(n).replace('.5','½').replace(/^0½$/,'½')
+  const unit=unitOf(r,n)
+  const compact=r.unit==='each'&&unit==='each'?'ea':unitOf(r,1)
+  return <span className="mapAmount" data-digits={value.length}>
+    <b>{value}</b><span className="fullUnit">{unit}</span><span className="shortUnit">{compact}</span>
+  </span>
+}
 function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:any){
   const [open,expand]=useState('')
   const focusMonth=months.find((m:Month)=>m.weeks[0]===focus)
@@ -521,7 +530,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:an
       const highs=dates.filter(i=>weeks[i].high)
       const expanded=open===r.id
       const name=foodName(r)
-      const title=<> <span className="thumb"><Pic id={r.photo}/></span><span>{r.name}<small>{unitOf(r,2)}</small></span></>
+      const title=<> <span className="thumb"><Pic id={r.photo}/></span><span>{r.name}{zoom&&<small>{unitOf(r,2)}</small>}</span></>
       const toggleRow=()=>expand(expanded?'':r.id)
       return <React.Fragment key={r.id}>
         {(!j||groupOf(r)!==groupOf(visible[j-1]))&&<h2 className="mapGroup">{groupOf(r)}</h2>}
@@ -540,7 +549,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:an
           <span className="mapName">{title}</span>
           <span className="mapColumns" aria-hidden="true">{months.map((m:Month,k:number)=>
             <span className="mapChunk" key={m.weeks[0]}>
-              {totals[k]>0&&<b className="mapAmount" data-digits={String(totals[k]).replace('.5','½').length}>{String(totals[k]).replace('.5','½').replace(/^0½$/,'½')}</b>}
+              <MonthAmount r={r} n={totals[k]}/>
               {m.weeks.map(i=>{
               const w=weeks[i]
               return <span key={i} className={'mapMark'+(w.n?' on':'')+(w.high?' isPeak':'')+(w.planned?' hasPlan':'')+(!weeks[i-1]?.high?' peakStart':'')+(!weeks[i+1]?.high?' peakEnd':'')+(!weeks[i-1]?.n?' starts':'')+(!weeks[i+1]?.n?' ends':'')}/>
@@ -1042,7 +1051,7 @@ const topics=[
   ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. Your answers, hearts and amounts stay in place until you edit them.'],
   ['Month','Choose a month. Each date shows the amount still available in green. Tap the number field below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
-  ['Season','Numbers above each bar show your total available that month. Orange marks the dates in your plan. Tap a row for exact dates and varieties. Tap a month for weekly amounts, then a number to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
+  ['Season','The amount above each bar is your total available that month. Orange marks the dates in your plan. Tap a row for exact dates and varieties. Tap a month for weekly amounts, then a number to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
   ['At peak','Dark dates show when the farm expects the largest weekly amount for that crop. Tap a photo to open the crop in Month or a dark date to enter an amount.'],
   ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],

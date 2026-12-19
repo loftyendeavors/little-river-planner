@@ -2437,15 +2437,40 @@ html{scroll-padding-top:125px}
 .calendar .moreKey{border:1px solid #eecfb8}
 .calendar .moreKey:focus-visible{outline-offset:2px}
 @media(max-width:430px){.sheet .delivery .btn{font-size:15px}.delivery+.planFoot{padding-bottom:2px}.mapLine .mapName{line-height:1.2}}
-/* Reserve separate space for the quantity, the weekly bars and plan marks. */
-.seasonRow .mapChunk{container-type:inline-size;min-height:56px;padding-top:12px;box-sizing:border-box}
-.seasonRow .mapAmount{position:absolute;top:calc(50% - 21px);left:0;right:0;text-align:center;line-height:16px;font-size:14px;font-weight:600;color:#254e38;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
-.seasonRow .mapName small{margin-top:2px}
-@container (max-width:39px){.seasonRow .mapAmount{font-size:12px}}
-@container (max-width:29px){.seasonRow .mapAmount{font-size:11px}.seasonRow .mapAmount[data-digits="4"]{display:none}}
-@container (max-width:21px){.seasonRow .mapAmount[data-digits="3"]{display:none}}
-@container (max-width:15px){.seasonRow .mapAmount[data-digits="2"]{display:none}}
-
+/* One quantity and its selling unit over each monthly segment. */
+.seasonRow .mapChunk{container-type:inline-size;min-height:60px;padding-top:14px;box-sizing:border-box}
+.seasonRow .mapAmount{position:absolute;top:calc(50% - 21px);inset-inline:0;display:flex;justify-content:center;align-items:baseline;gap:3px;line-height:16px;font-size:14px;color:#254e38;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mapAmount b{font-weight:650}
+.mapAmount .fullUnit,.mapAmount .shortUnit{font-size:13px;color:#46634f;font-weight:500}
+.mapAmount .shortUnit{display:none}
+@container (max-width:85px){
+  .mapAmount .fullUnit{display:none}
+  .mapAmount .shortUnit{display:block}
+}
+@container (max-width:69px){
+  .seasonRow .mapAmount{flex-direction:column;align-items:center;gap:0;top:calc(50% - 29px);font-size:13px;line-height:14px}
+  .mapAmount .shortUnit{font-size:11px;line-height:12px}
+}
+@container (max-width:32px){
+  .seasonRow .mapAmount{font-size:12px}
+  .seasonRow .mapAmount[data-digits="4"]{font-size:11px;letter-spacing:-.05em}
+  .mapAmount .shortUnit{font-size:10px;letter-spacing:-.035em}
+}
+@media(max-width:710px){
+  .seasonMap:not(.closeMap) .mapChunk{min-height:68px;padding-top:22px}
+  .seasonMap:not(.closeMap) .mapName .thumb{display:none}
+  .seasonMap:not(.closeMap){--label:104px}
+}
+@media(max-width:520px){
+  .seasonMap.longMap:not(.closeMap) .mapLine{display:block}
+  .seasonMap.longMap:not(.closeMap) .mapName{min-height:28px;padding:8px 0 0}
+  .seasonMap.longMap:not(.closeMap) .axisTitle{display:none}
+}
+@media(max-width:370px){
+  .seasonMap:not(.closeMap) .mapLine{display:block}
+  .seasonMap:not(.closeMap) .mapName{min-height:28px;padding:8px 0 0}
+  .seasonMap:not(.closeMap) .axisTitle{display:none}
+}
 .calendar .calendarBar{flex-wrap:wrap;column-gap:12px}
 .calendarBar .retakeInterview{min-height:44px;display:inline-flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;font-weight:560;font-size:14px;color:#315b44;padding:0 5px;border-radius:8px}
 .calendarBar .retakeInterview:hover{background:#e1ebdf}

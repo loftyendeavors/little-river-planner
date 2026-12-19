@@ -6,6 +6,10 @@ const fs = require('node:fs'), path = require('node:path');
 const Snap = require('../js/chefsnap.js');
 const here = __dirname, dist = path.join(here, 'dist');
 const snap = Snap.clean(JSON.parse(fs.readFileSync(path.join(here, 'fixture', 'wicked-oyster.json'), 'utf8')));
+// The grower confirmed that this line in the older sample already measures
+// pounds. Retain the exact figures and price. Live sheets use the farm's unit.
+const field = snap.crops.find(row => row.id === 'field_tomatoes');
+if (field?.unit === 'each') field.unit = 'lb';
 for (const stale of ['photos', 'style.css', 'harvest.css', 'season.css', 'kitchen.css', 'setup.css', 'look.css', 'snapshot.json']) fs.rmSync(path.join(dist, stale), { recursive: true, force: true });
 fs.mkdirSync(path.join(dist, 'sample'), { recursive: true });
 fs.copyFileSync(path.join(here, 'src', 'index.html'), path.join(dist, 'index.html'));
