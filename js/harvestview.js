@@ -244,14 +244,16 @@
       if (chef.hidden) return;
       const action = h('button.btn', { type: 'button' }, 'Chef link');
       const note = h('span.dlg-hint', { role: 'status' });
-      const busy = async fn => {
-        action.disabled = true;
+      const busy = async (fn, button = action) => {
+        button.disabled = true;
         try {
           await fn();
         } catch (_) {
-          note.textContent = 'Check Cloud sync, the restaurant’s share and the crop prices. Then try again.';
+          note.textContent = button === action
+            ? 'Check Cloud sync, the restaurant’s share and the crop prices. Then try again.'
+            : 'Withdrawal failed. The link may still work. Check your connection to this farm and try again.';
         } finally {
-          action.disabled = false;
+          button.disabled = false;
         }
       };
       const ready = link => {
@@ -275,7 +277,8 @@
           busy(async () => {
             await link.withdraw();
             drawChef();
-          });
+            if (!chef.hidden) UI.add(chef, [h('span.dlg-hint', { role: 'status' }, 'Link withdrawn.')]);
+          }, withdraw);
         };
         clear(chef);
         UI.add(chef, [field, action, withdraw, note]);

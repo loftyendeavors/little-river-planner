@@ -103,27 +103,44 @@
     let inFlight = false;
     let retry = 0;
     let last = '';
+    const page = () => {
+      const origin = app.sync()?.chefOrigin?.();
+      if (!origin) return '';
+      try {
+        const url = new URL(origin);
+        return url.protocol === 'https:' && url.origin === origin ? origin : '';
+      } catch (_) {
+        return '';
+      }
+    };
     const current = () => {
-      const base = app.sync()?.chefBase?.();
+      const origin = page();
+      const base = origin && app.sync()?.chefBase?.();
       const service = base && app.linkService();
       if (!service) return null;
       const url = new URL(service.base);
       if (!/^\/(?:f\/[a-z0-9-]+\/?)?$/.test(url.pathname)) return null;
-      return { ...service, stamp: base, prefix: url.pathname.replace(/\/$/, '') };
+      return { ...service, origin, stamp: base, prefix: url.pathname.replace(/\/$/, '') };
     };
     const valid = ctx => {
       const now = current();
-      return !!now && now.base === ctx.base && now.stamp === ctx.stamp && now.key === ctx.key;
+      return !!now && now.base === ctx.base && now.origin === ctx.origin && now.stamp === ctx.stamp && now.key === ctx.key;
     };
     async function call(ctx, method, token = '', data) {
-      if (!ctx || !valid(ctx)) throw new Error('Wait for Cloud sync to finish.');
+      // Withdrawal depends only on the signed-in farm. Re-read the service
+      // here in case the token renewed, or the dialog outlasted a save.
+      if (method === 'DELETE') {
+        const service = app.linkService();
+        if (!service?.key || service.base !== ctx.base) throw new Error('Reconnect to the original farm.');
+        ctx = service;
+      } else if (!ctx || !valid(ctx)) throw new Error('Wait for Cloud sync to finish.');
       if (token && !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Invalid link.');
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 15000);
       try {
         const response = await send(ctx.base.replace(/\/$/, '') + '/chef/links' + (token ? '/' + token : ''), {
           method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
-          headers: { authorization: 'Bearer ' + ctx.key, 'x-lrf-base': ctx.stamp, 'content-type': 'application/json' },
+          headers: { authorization: 'Bearer ' + ctx.key, ...(ctx.stamp ? { 'x-lrf-base': ctx.stamp } : {}), 'content-type': 'application/json' },
           body: data ? JSON.stringify(data) : undefined
         });
         if (!response.ok) throw new Error('The chef link could not be updated.');
@@ -132,7 +149,7 @@
         clearTimeout(timeout);
       }
     }
-    const address = (ctx, token) => 'https://lrf-chef-link.thelittleriverfarmcapecod.workers.dev' + ctx.prefix + '/r/' + token;
+    const address = (ctx, token) => ctx.origin + ctx.prefix + '/r/' + token;
     const yearOf = model => String(model.year);
     async function publish() {
       const ctx = current();
@@ -194,7 +211,7 @@
         return open(token);
       } };
     };
-    return { publish, schedule, manage, eligible: buyer => buyer && restaurant(customersFor(app.state.plan), buyer.id) };
+    return { publish, schedule, manage, eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }
   if (node) module.exports = { buildSheet, connect };
   else {

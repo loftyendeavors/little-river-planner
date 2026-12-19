@@ -786,13 +786,23 @@ for (const wildcard of [true, false, 'throws']) {
     calc: p => ({ b: {}, g: {}, harvestDays: 1, first: new Date(2027, 7, p.date), last: new Date(2027, 7, p.date) })
   });
   const state = { plan, engine: engine() };
-  const app = { state, sync: () => ({ chefBase: () => revision }),
-    linkService: () => ({ base: 'https://sync.example', key: farm.token }) };
+  const readOrigin = async () => (await (await ask(site, 'state', { token: farm.token })).json()).chefOrigin;
+  check('the chef page is optional', !await readOrigin());
+  site.env.CHEF_ORIGIN = 'https://chef.example/unsupported';
+  check('an invalid chef page is ignored', !await readOrigin());
+  let service = 'https://sync.example';
+  let page;
+  const app = { state, sync: () => ({ chefBase: () => revision, chefOrigin: () => page }),
+    linkService: () => ({ base: service, key: farm.token }) };
   const sendToFarm = (url, options) => worker.fetch(new Request(url, { ...options, headers: { ...options.headers, origin: SITE } }), site.env);
   const updates = links.connect(app, sendToFarm, () => { throw new Error('Publication failed.'); });
+  check('the control is hidden until a chef page is configured', !updates.eligible(plan.customers[0]));
+  site.env.CHEF_ORIGIN = 'https://chef.example/';
+  page = await readOrigin();
   const before = JSON.stringify(plan);
   const initial = await (await updates.manage(plan.customers[0])).create();
   const other = await (await updates.manage(plan.customers[1])).create();
+  check('links use the configured chef page', updates.eligible(plan.customers[0]) && initial.url.startsWith('https://chef.example/r/'));
   const tokenOf = link => link.url.split('/').at(-1);
   const feed = (link, prefix = '') => worker.fetch(new Request('https://sync/' + prefix + 'chef/s/' + tokenOf(link)), site.env);
   const getSheet = async link => (await (await feed(link)).json()).sheet;
@@ -838,7 +848,13 @@ for (const wildcard of [true, false, 'throws']) {
     changed.varieties.length === 14 && changed.varieties.some(v => v.id === 'new-12' && v.weeks.join() === String(week+1)) && changed.varieties.find(v => v.id === 'green').weeks.join() === [week+1,week+3].join());
   check('a stale device cannot overwrite the new dates', (await put(sheet, past)).status === 412);
   check('the other link gets its own updated quantity', (await getSheet(other)).crops[0].weekly[week+1] === 6.5);
-  await (await updates.manage(plan.customers[0])).withdraw();
+  service = 'https://sync.example/f/demo';
+  let refused = false;
+  try { await initial.withdraw(); } catch (_) { refused = true; }
+  check('a dialog for the original farm cannot withdraw on a different farm', refused && (await feed(initial)).ok);
+  service = 'https://sync.example';
+  await initial.withdraw();
+  check('a dialog opened before another save still withdraws its link', (await feed(initial)).status === 410);
   check('withdrawal survives a late update', (await feed(initial)).status === 410 && (await put(sheet, revision)).status === 410);
   plan.plantings.length = 0;
   state.engine = engine();
@@ -860,7 +876,7 @@ for (const wildcard of [true, false, 'throws']) {
     supported: true, fetch: sendToFarm, storage: { get: () => settings, set: () => {} }
   });
   await sync.start();
-  check('a synced restaurant page gets the saved revision', sync.chefBase() === revision);
+  check('a synced restaurant page gets the saved revision', sync.chefBase() === revision && sync.chefOrigin() === page);
   mode = 'sample';
   check('a sample cannot publish', !sync.chefBase());
   mode = 'plan';
@@ -895,4 +911,7 @@ for (const wildcard of [true, false, 'throws']) {
   check('a temporary pause does not destroy the original link', (await getSheet(other)).crops[0]?.weekly[week+2] === 6);
   const original = await updates.manage(temporarilyMissing);
   check('a second lookup keeps the existing link', original.url === other.url);
+  revision = null;
+  await original.withdraw();
+  check('a local edit waiting for sync cannot prevent withdrawal', (await feed(other)).status === 410);
 }

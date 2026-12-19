@@ -173,7 +173,13 @@
 
     // The service also reads seed suppliers' pages for the seed library, from its version 2 on. A device that is signed in hands the
     // library's reader the service's address and its own token (never the passphrase); `v` is the version the service last said.
-    const noteVersion = remote => { const v = remote && Number.isInteger(remote.v) ? remote.v : 0; if (v && v !== cfg.v) keep({ v }); };
+    const noteVersion = remote => {
+      const v = remote && Number.isInteger(remote.v) ? remote.v : 0;
+      if (v && v !== cfg.v) keep({ v });
+      // Keep this optional address in memory for this connection only.
+      st.chefOrigin = remote?.chefOrigin || '';
+    };
+    const chefOrigin = () => configured() ? st.chefOrigin : '';
     const linkService = () => (configured() && cfg.token ? { base: cfg.url, key: cfg.token, v: cfg.v || 0 } : null);
     // Never publish a pending local edit, an older cloud copy or a sample.
     function chefBase() {
@@ -605,13 +611,13 @@
       catch (error) { if (error.kind === 'locked') st.until = error.detail && error.detail.until; throw error; }
       if (!got || typeof got.token !== 'string') throw problem('server', 'That address did not answer like the plan sync service.');
       const sameHome = cfg.url === at;
-      if (!sameHome) { cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
+      if (!sameHome) { st.chefOrigin = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
       keep({ url: at, token: got.token, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
       keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });
       st.until = null; st.status = 'checking'; st.loads = host.loads();
       return run('connect');
     }
-    function disconnect() { cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0 }); emit(); }
+    function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0 }); emit(); }
     const rename = label => { keep({ label: String(label || '').trim().slice(0, 40) }); emit(); };
     /** The user's answer to "which plan": the cloud's. */
     function openCloud() {
@@ -664,7 +670,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
+    return { info, linkService, chefOrigin, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

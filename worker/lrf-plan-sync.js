@@ -13,7 +13,13 @@
  * token, so nobody can learn from the answers which names exist. Its wrong passphrases are counted in one of a few
  * shared records (nofarm/<n>/guard), so a guess at an unknown name locks the same way and the bucket never grows.
  *
- * What it answers (everything but the first two needs a token from /login):
+ * Optional: CHEF_ORIGIN is the deployed chef page's HTTPS origin, with no path or token.
+ * Only the signed-in planner receives this setting. Leave it unset to hide link creation.
+ *
+ * What it answers (the chef reader uses its own link, other private routes need a token from /login):
+ *   GET    /chef/s/<link>    the single published restaurant sheet
+ *   GET    /chef/links      this farm's links
+ *   PUT or DELETE /chef/links/<link>   publish from a saved plan or withdraw
  *
  *   GET    /                 says whether it is set up
  *   POST   /login            { key }  ->  { token, exp }           the passphrase is checked here and nowhere else
@@ -755,6 +761,15 @@ const chefPath = /^\/chef\/s\/([A-Za-z0-9_-]{43})$/;
 const chefPrefix = 'chef/links/';
 const chefGone = origin => json(410, { withdrawn: true }, origin);
 const chefUnknown = origin => json(404, { error: 'Nothing is served at that address.' }, origin);
+function chefOrigin(value) {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && (value === url.origin || value === url.origin + '/') ? url.origin : undefined;
+  } catch (_) {
+    return undefined;
+  }
+}
 const chefFile = token => chefPrefix + token + '.json';
 
 // This Worker is deployed as one unbundled file. Rebuild every level of the
@@ -910,7 +925,7 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   if (path === '/chef/links' || path.startsWith('/chef/links/')) return chefLinks(request, bucket, origin, path);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
-    return json(200, { v: VERSION, plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
+    return json(200, { v: VERSION, chefOrigin: chefOrigin(env.CHEF_ORIGIN), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
   if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now);
