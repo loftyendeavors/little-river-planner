@@ -1,3 +1,4 @@
+import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -203,7 +204,7 @@ function fits(input:any,requests:Req[]){
     (input.amount>0 || !shown(r,i,requests)?.amount))
 }
 
-// ---------- photos (only from the store; none means a plain tile) ----------
+// ---------- photos (catalog and bundled originals) ----------
 // Source margins measured once from the approved files, in 1280px coordinates.
 const margins: Record<string, [number,number]> = {"v_always_sunny_gold":[217,207],"v_red_long_of_tropea":[200,230],"v_prospera_renee":[197,197],"v_prairie_sun":[195,239],"v_viviana_pink":[209,209],"v_stox_deep_rose":[26,161],"v_cannes_mix_ii_iii":[199,256],"v_hakurei":[195,195],"v_coco_mix":[163,163],"v_sunpeach":[226,274],"v_evening_star":[0,59],"v_joan_j":[139,158],"v_kardinata":[182,182],"v_mellow_star":[334,249],"v_amalfi":[0,47],"daucus":[186,211],"v_birthday_party_mix":[209,209],"v_gold_star":[32,0],"v_blushella":[196,158],"v_double_frappe_apricot_2":[70,166],"v_contessa":[148,148],"v_purple_kisses":[180,180],"v_glow_stix_sunrise_mix":[118,118],"v_sweet_ark_ponca":[94,0],"v_vincent_s_fresh":[18,0],"v_prime_ark_freedom":[136,136],"v_stox_silver":[182,182],"v_samurai_252":[56,0],"v_stox_rose_pink":[230,172],"v_white_button":[144,144],"v_deco_jaune":[0,36],"v_noblessa":[156,198],"v_honeysnax":[206,180],"v_rose":[202,202],"v_mocha":[46,0],"v_solo_white":[144,210],"v_attracta":[188,188]}
 function usable(id: string) {
@@ -1740,11 +1741,17 @@ export function mergeReceipt(saved:Saved, batch?:Receipt):Saved {
 export { retake, sendItems, fromReceipt, sameItems, monthTotal, coverage }
 const shelf:any={}
 let pulse=()=>{}
-const shot=(id:string,w:number)=>id==='v_nabai'?'/nabai.jpg':'/photos/'+id+'-'+w+'.jpg'
+// Prefer the shared photo catalog. Match older sheets with blank photo IDs
+// by crop AND variety, so a shared variety name never picks another crop.
+const localPhotos=new Map<string,string>()
+const shot=(id:string,w:number)=>localPhotos.get(id)||'/photos/'+id+'-'+w+'.jpg'
+const keyFor=(crop:string,name:string)=>(crop+'|'+name).toLowerCase()
+const originalId=new Map(originals.map(p=>[keyFor(p.crop,p.variety),p.id] as const))
 export function withPhotos(c:any,ids:string[]){
   const varieties=c.varieties?.map((v:any)=>{
-    const nabai=(c.id==='bok_choy'||c.photo==='bok_choy'||/^bok choy$/i.test(c.name))&&/^nabai$/i.test(v.name.trim())
-    return nabai?{...v,photo:'v_nabai'}:v
+    if(ids.includes(v.photo))return v
+    const id=originalId.get(keyFor(c.name.trim(),v.name.trim()))
+    return id&&ids.includes(id)?{...v,photo:id}:v
   })
   const photo=ids.includes(c.photo)?c.photo:varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
   return {...c,photo,varieties,category:c.photo}
@@ -1811,7 +1818,11 @@ async function boot(){
   for(const [id,sizes] of Object.entries<any>((catalog as any)?.photos||{})){
     if(sizes['640']&&sizes['1280'])nativePhoto[id]=[sizes['1280'][0]||1280,sizes['1280'][1]||850]
   }
-  nativePhoto.v_nabai=[1222,1222]
+  for(const p of originals){
+    if(nativePhoto[p.id])continue
+    nativePhoto[p.id]=[p.width,p.height]
+    localPhotos.set(p.id,'/'+p.file)
+  }
   if(sample){
     const res=await fetch('/sample/snapshot.json',{cache:'no-store'})
     if(!res.ok)throw Error()
