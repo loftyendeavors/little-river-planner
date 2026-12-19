@@ -126,7 +126,7 @@
       const now = current();
       return !!now && now.base === ctx.base && now.origin === ctx.origin && now.stamp === ctx.stamp && now.key === ctx.key;
     };
-    async function call(ctx, method, token = '', data) {
+    async function call(ctx, method, token = '', data, inbox = false) {
       // Withdrawal depends only on the signed-in farm. Re-read the service
       // here in case the token renewed, or the dialog outlasted a save.
       if (method === 'DELETE') {
@@ -138,7 +138,7 @@
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 15000);
       try {
-        const response = await send(ctx.base.replace(/\/$/, '') + '/chef/links' + (token ? '/' + token : ''), {
+        const response = await send(ctx.base.replace(/\/$/, '') + (inbox ? '/chef/requests' : '/chef/links') + (token ? '/' + token : ''), {
           method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
           headers: { authorization: 'Bearer ' + ctx.key, ...(ctx.stamp ? { 'x-lrf-base': ctx.stamp } : {}), 'content-type': 'application/json' },
           body: data ? JSON.stringify(data) : undefined
@@ -211,7 +211,16 @@
         return open(token);
       } };
     };
-    return { publish, schedule, manage, eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
+    async function inbox() {
+      if (!page()) throw Object.assign(new Error('Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.'), { code: 'setup' });
+      await publish();
+      const ctx = current();
+      if (!ctx) throw Object.assign(new Error('Finish saving and syncing the plan, then tap Refresh.'), { code: 'setup' });
+      const { batches } = await call(ctx, 'GET', '', null, true);
+      if (!valid(ctx) || !Array.isArray(batches)) throw new Error('Reload the inbox.');
+      return { batches, valid: () => valid(ctx), signature: JSON.stringify(batches) };
+    }
+    return { publish, schedule, manage, inbox, eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }
   if (node) module.exports = { buildSheet, connect };
   else {

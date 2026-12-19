@@ -809,6 +809,83 @@ for (const wildcard of [true, false, 'throws']) {
   const sheet = await getSheet(initial);
   const week = sheet.mondays.indexOf('2027-08-02');
   const row = sheet.crops[0];
+  const { default: inbox } = await import('../js/chefinbox.js');
+  const { default: forecast } = await import('../js/forecast.js');
+  const versionOf = async link => (await (await feed(link)).json()).version;
+  const request = (link, version, items, id = crypto.randomUUID(), prefix = '') =>
+    worker.fetch(new Request('https://sync/' + prefix + 'chef/s/' + tokenOf(link) + '/batches', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ version, items, id })
+    }), site.env);
+  const offer = { kind: 'amount', unit: 'lb', amount: 4, row: 'basil', variant: 'green', dates: ['2027-08-02'] };
+  const more = { ...offer, kind: 'more', amount: 6 };
+  const oldVersion = await versionOf(initial);
+  const firstId = crypto.randomUUID();
+  const first = [offer, more, { kind: 'suggest', text: 'Try shiso', picks: 'local' }];
+  const send = (items, id) => request(initial, oldVersion, items, id);
+  const sibling = await worker.fetch(new Request('https://lrf-plan-sync.test-account.workers.dev/state', {
+    headers: { origin: SITE, authorization: 'Bearer ' + farm.token }
+  }), { ...site.env, CHEF_ORIGIN: undefined });
+  check('the default chef service belongs to the same Worker account',
+    (await sibling.json()).chefOrigin === 'https://lrf-chef-link.test-account.workers.dev');
+  check('the forecast inbox needs the farm login', (await ask(site, 'chef/requests')).status === 401);
+  check('the inbox refuses an old copy of the farm plan', (await ask(site, 'chef/requests', {
+    token: farm.token, headers: { 'x-lrf-base': 'stale' }
+  })).status === 412);
+  for (const [name, patch] of Object.entries({ type: { kind: 'order' }, unit: { unit: 'tray' }, product: { row: 'other' },
+    week: { dates: ['2027-08-09'] }, duplicate: { dates: [...offer.dates, ...offer.dates] },
+    variety: { variant: 'wrong' }, mix: { variant: '@mix' }, step: { amount: 0.7 }, share: { amount: 6 } })) {
+    check('the link rejects an invalid ' + name, (await send([{ ...offer, ...patch }])).status === 400);
+  }
+  check('the share is shared by all varieties', (await send([offer, { ...offer, variant: '' }])).status === 400);
+  check('an oversized confirmation is rejected', (await send([{ kind: 'suggest', text: 'z'.repeat(65536) }])).status === 413);
+  check('the public planner endpoint cannot submit', (await ask(site, 'chef/s/' + tokenOf(initial) + '/batches',
+    { method: 'POST', body: '{}' })).status !== 200);
+  const startLog = site.log.length;
+  const response = await send(first, firstId);
+  const receipt = await response.json();
+  check('a confirmed plan touches only its own link and drops unknown fields', response.ok &&
+    !JSON.stringify(receipt).includes('local') && site.log.slice(startLog).every(x => x[1] === 'chef/links/' + tokenOf(initial) + '.json'), receipt);
+  check('a retry returns the same receipt', (await (await send(first, firstId)).json()).version === receipt.version);
+  check('an older edit cannot erase a newer plan', (await send([])).status === 412);
+  check('another kitchen sees none of the first plan', !(await (await feed(other)).json()).batch);
+  const second = [{ ...offer, amount: 3 }, { ...more, amount: 7 }];
+  check('the second kitchen can ask for 7 lb against a 3 lb share', (await request(other, await versionOf(other), second)).ok);
+  const received = await updates.inbox();
+  check('the signed-in farm sees both plans without access links', received.batches.length === 2 &&
+    !JSON.stringify(received.batches).includes(tokenOf(other)));
+  const model = forecast.kept(state.engine, { use: 'commercial' });
+  const sampleSupply = (m, r, w) => ({ available: forecast.sum(r.days, m.index(w.start), m.index(w.end)) });
+  const compare = (entries = [], batches = received.batches) => inbox.compare(batches,
+    { ...plan, lrfNext: { buyerDemand: entries } }, model, sampleSupply);
+  const result = compare();
+  const line = result.lines[0];
+  check('4 + 3 planned, 6 + 7 wanted, 10 commercial, 3 short and one suggestion',
+    result.lines.length === 1 && result.notes[0].text === 'Try shiso' && line.selected === 7 &&
+    line.wanted === 13 && line.available === 10 && line.gap === 3 && line.attention.length === 1);
+  const engineForReview = { ...state.engine, unitOf: () => 'lb' };
+  const proposal = inbox.succession(line, engineForReview, () => true);
+  check('succession targets only the gap for this Monday through Sunday',
+    proposal.want === 3 && proposal.from === '2027-08-02' && proposal.to === '2027-08-08' && proposal.cropId === 'basil');
+  check('no proposal for trays, a disabled crop, another unit or sufficient stock',
+    !inbox.succession({ ...line, row: { ...line.row, group: 'micro' } }, engineForReview, () => true) &&
+    !inbox.succession(line, engineForReview, () => false) &&
+    !inbox.succession(line, { ...engineForReview, unitOf: () => 'each' }, () => true) &&
+    !inbox.succession({ ...line, gap: 0 }, engineForReview, () => true));
+  const order = { product: line.row.key, week: line.week.key, buyer: 'First', buyerId: 'a', amount: 4 };
+  check('a smaller existing order is counted once and a larger one is preserved',
+    compare([order]).lines[0].gap === 3 && compare([{ ...order, amount: 8 }]).lines[0].gap === 5);
+  check('orders for other buyers are included and other weeks excluded',
+    compare([{ ...order, buyer: 'Else', buyerId: 'c' }, { ...order, week: '2027-08-09' }]).lines[0].gap === 7);
+  check('a previous season never contributes', !compare([], received.batches.map(b => ({ ...b, year: '2026' }))).lines.length);
+  check('the same submission cannot double demand', compare([], [...received.batches, ...received.batches]).lines[0].gap === 3);
+  check('a replacement replaces the old amount, it does not add a second order',
+    (await request(other, await versionOf(other), [{ ...offer, amount: 2 }])).ok &&
+    compare([], (await updates.inbox()).batches).lines[0].wanted === 8);
+  check('withdrawal removes only the selected plan',
+    (await request(other, await versionOf(other), [])).ok && (await updates.inbox()).batches.length === 1);
+  check('submission and review leave the saved plan alone', JSON.stringify(plan) === before);
+
+
   check('10 lb of commercial basil at 40% offers 4 lb despite 40 lb requested and 70 lb for home',
     row.weekly[week] === 4 && row.varieties.length === 1 && row.varieties[0].weeks.join() === String(week));
   check('a second restaurant gets 3 lb and an account without a share sees no offer',
@@ -842,6 +919,14 @@ for (const wildcard of [true, false, 'throws']) {
   state.engine = engine();
   revision = await freshPlan('new date and new varieties', revision);
   await updates.publish();
+  check('republishing preserves the plan on its original date',
+    (await updates.inbox()).batches[0].batch.items[0].dates[0] === '2027-08-02');
+  const movedOffer = { ...offer, dates: ['2027-08-09'], variant: '@mix' };
+  const mixVersion = await versionOf(initial);
+  check('mixed and named quantities draw from one share', (await request(initial, mixVersion,
+    [movedOffer, { ...movedOffer, variant: 'green', amount: 6 }])).status === 400);
+  check('a mix and named variety are accepted within the same 9 lb share', (await request(initial, mixVersion,
+    [movedOffer, { ...movedOffer, variant: 'green', amount: 5 }])).ok);
   const changed = (await getSheet(initial)).crops[0];
   check('one saved change moves the harvest, keeps a gap and includes the thirteenth addition',
     changed.weekly[week] === 0 && changed.weekly[week+1] === 9 && !changed.weekly[week+2] &&
@@ -855,6 +940,8 @@ for (const wildcard of [true, false, 'throws']) {
   service = 'https://sync.example';
   await initial.withdraw();
   check('a dialog opened before another save still withdraws its link', (await feed(initial)).status === 410);
+  check('withdrawn links disappear from the inbox and reject late submissions',
+    !(await updates.inbox()).batches.length && (await request(initial, mixVersion, [movedOffer])).status === 410);
   check('withdrawal survives a late update', (await feed(initial)).status === 410 && (await put(sheet, revision)).status === 410);
   plan.plantings.length = 0;
   state.engine = engine();

@@ -423,7 +423,7 @@
     return Math.abs(difference) < 1e-9 ? 'matches ' + against :
       num(Math.abs(difference),3) + ' ' + unit + (difference < 0 ? ' below ' : ' above ') + against;
   }
-  function openBuyerDemand(initial, initialWeek) {
+  function openBuyerDemand(initial, initialWeek, chefRequests) {
     const engine = App.state.engine, commercial = model('commercial');
     const weeks = F.periods(commercial, 'week').map(({key}) => {
       const start = E.s2d(key), end = E.addDays(start, 6);
@@ -537,7 +537,11 @@
         action.button.addEventListener('click', e => { if (!storeDemand()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
       }
       const commitChoice = h('button.btn', {type:'button', onclick:() => line()}, 'Add buyer');
-      UI.add(clear(body), lines, commitChoice, comparison, action?.variety,
+      const reference = chefRequests && initial?.key === row.key && initialWeek === col.key ?
+        h('section', { 'aria-label': 'Chef requests' }, h('h3', 'Requested for review'),
+          chefRequests.map(x => h('div', x.buyer.name + ' · ' + num(x.total, 3) + ' ' + row.unit)),
+          h('p', 'Only enter orders you’ve agreed to fill.')) : null;
+      UI.add(clear(body), reference, lines, commitChoice, comparison, action?.variety,
         h('div.dialog-actions', h('button.btn',{type:'button',onclick:close},'Cancel'), action?.button,save));
       update();
     }
@@ -882,8 +886,11 @@
     UI.add(clear(host),
       // the title and "?", and beside them the two things done from the page: plan more of a crop, send what is there
       h('header.as-head.hv-head', h('div.hv-head-text', h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), helpBtn, lead(m, marked)),
-        h('div.hv-head-acts',
+        h('div.hv-head-acts', { style: { flexWrap: 'wrap', maxWidth: '100%', flexShrink: '1' } },
           h('button.btn', {type:'button', dataset:{hook:'fc-recorded'},onclick:recordedHarvest},'Recorded harvest…'),
+          root.LRFChefInbox && App.syncInfo().configured && !framed ? h('button.btn', { type:'button', dataset:{hook:'fc-inbox'},
+            onclick: () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand })
+          }, 'Chef inbox…') : null,
           h('button.btn', { type:'button', dataset:{hook:'fc-buyers'}, onclick:()=>openBuyerDemand() }, 'Buyer demand…'),
           h('button.btn.primary', { type: 'button', id: 'hvShareBtn', onclick: share }, 'A list to send…'))),
       figures(m, noYield),
