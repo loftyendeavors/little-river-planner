@@ -2293,12 +2293,10 @@ html{scroll-padding-top:125px}
 .mapZoom button{color:var(--peak);font-size:14px;font-weight:650;min-height:44px;min-width:44px;justify-content:center;gap:5px}
 .mapZoom .zoomNav:first-of-type,.mapZoom button:first-child{margin-right:auto}
 .mapZoom b{font-size:16px}
-.weekLine .mapColumns{padding-block:4px;gap:4px}
-.weekLine .mapColumns button,.noSpot{display:grid;align-content:center;justify-items:center;color:#849287;font-variant-numeric:tabular-nums;min-height:44px}
-.weekLine .mapColumns .supplySpot{background:#d6edd0;color:#143e2e;border-radius:8px;font-size:16px}
-.weekLine .mapColumns .supplySpot.isPeak{background:var(--peak);color:#fff}
-.weekLine .supplySpot span{border-radius:4px;font-size:13px;color:#833712;background:#ffe2cb;width:88%;font-weight:650}
-.weekLine .supplySpot:hover{box-shadow:inset 0 0 0 2px #ffa36e}
+.weekLine .weekAmounts .mapChunk{display:flex;align-items:center;min-height:72px;padding-top:22px}
+.weekLine .supplySpot:hover,.weekLine .supplySpot:focus-visible{background:#edf4eb}
+.weekLine .supplySpot{cursor:pointer}
+.weekLine .supplySpot .mapMark{box-shadow:inset -1px 0 #fff6}
 .mapInfo{padding:14px var(--gut);background:#f7faf5;box-shadow:inset 0 -1px #d5e3d4}
 .mapInfoTop{justify-content:space-between;margin-bottom:8px;font-size:16px}
 .mapInfo p{display:grid;grid-template-columns:80px 1fr;gap:7px;margin:7px 0;font-size:14px}
@@ -2491,4 +2489,82 @@ html{scroll-padding-top:125px}
 @media(max-width:370px){
   .calendarBar .retakeInterview{font-size:13px}
   .calendarBar .retakeInterview svg{display:none}
+}
+
+/* The date scale and the crop filter are independent. */
+.calendar .calMode button,.calendar .moreKey{min-height:44px}
+.calendar .calMode button:before,.moreKey:before{content:none}
+.scopeBar{display:flex;align-items:center;gap:4px;margin:4px 0 8px;border-bottom:1px solid #cedbce}
+.scopeBar button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 16px;font-size:15px;color:#455f50;font-weight:550}
+.scopeBar button[aria-pressed=true]{color:#173f2d;box-shadow:inset 0 -3px #226045;font-weight:700}
+.scopeBar button[aria-label]{margin-left:auto}
+.guideCaption,.mapZoom{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#3b5645;font-size:14px;padding:12px var(--gut) 4px}
+.guideCaption strong{color:#163b29;font-size:16px}
+.mapZoom{padding-block:4px}
+.mapZoom span{font-weight:600}
+.mapZoom .zoomNav:first-of-type{margin:0 0 0 auto}
+.guideCaption+.guideKey{padding-top:8px}
+.dateCell.isOff>span,.weekLine .mapColumns .noSpot{color:#58675c}
+.sheet .planCopy{position:static;box-shadow:none;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.sheet .sendCheck{scroll-margin-bottom:16px}
+@media(max-width:700px){
+  .calendar .calMode button{padding:0 5px;gap:4px}
+  .scopeBar button{flex:1 0 auto;padding-inline:8px;font-size:14px}
+  .scopeBar button[aria-label]{flex:0 0 44px}
+  .calendar .cropModes{overflow-x:auto;gap:8px;scrollbar-width:thin}
+  .calendar .cropModes .categoryKey{padding-inline:6px;font-size:14px}
+  .guideCaption{font-size:13px}
+  .guideCaption strong{font-size:15px}
+  .closeMap .mapLine{display:block}
+  .closeMap .mapName{min-height:44px}
+  .closeMap .mapName small{display:inline;margin-left:6px}
+  .closeMap .axisTitle{display:none}
+  .closeMap .mapColumns{gap:0}
+  .closeMap .mapAxis b{font-size:14px;display:grid;place-items:center;min-height:32px}
+  .weekLine .mapColumns button{min-height:48px}
+  .seasonMap:not(.closeMap) .mapLine{display:block}
+  .seasonMap:not(.closeMap) .axisTitle{display:none}
+  .seasonMap:not(.closeMap) .mapName{min-height:32px;padding-top:8px}
+  .calendar .peakGallery{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+}
+@media(max-width:430px){
+  .calendar .calMode button svg{display:none}
+  .calendar .calMode button{font-size:14px}
+  .guideCaption{flex-wrap:wrap}
+  .scopeBar button{padding-inline:4px}
+}
+.farmNotes,.liveMode,.planMode,.planSearch,.planCards button,.notePair{display:flex;align-items:center;gap:8px}
+.liveMode{justify-content:space-between;color:#28593a;font-size:14px;font-weight:600}
+.farmNotes{font-weight:600;min-height:44px;color:#30543d;font-size:15px;padding:0 8px}
+.planningPage main{max-width:960px;margin:auto;padding:16px 0 40px}
+.planningPage .planMode{color:#944315;font-size:15px;font-weight:650}
+.planningPage h1{font-size:clamp(26px,4vw,36px);letter-spacing:-.04em;margin:8px 0}
+.planningPage main>p,.noteForm p{font-size:16px;font-weight:400;line-height:1.45;margin:0;color:#395144}
+.planSearch{border-radius:12px;padding:0 12px;background:#fff;box-shadow:var(--cardEdge);margin:16px 0 8px}
+.planSearch input{font:inherit;background:none;border:none;width:100%;min-height:48px}
+.planCards{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));margin-top:12px}
+.planCards button{min-height:88px;box-shadow:var(--cardEdge);border-radius:12px;background:#fff;padding:12px;text-align:left;gap:12px}
+.planCards button:hover{background:#f7fcf6}
+.planCards .thumb{height:64px;width:64px;border-radius:8px;flex:none}
+.planCards button>span:nth-child(2){flex:1;overflow-wrap:anywhere;font-size:17px}
+.planCards small,.noteLog small{display:block;font-size:14px;color:#516556;margin-top:4px}
+.planningPage .scopeBar{overflow:auto}
+.noteForm,.noteForm label,.noteLog{display:grid;gap:12px;font-size:16px;font-weight:600;color:#1c3628}
+.noteForm label{gap:6px;min-width:0}
+.noteForm fieldset{border:none;padding:0;margin:0;min-width:0}
+.noteForm legend{padding:0 0 8px}
+.noteForm input,.noteForm select,.noteForm textarea,.requestMonths button{font:inherit;font-weight:400;min-height:44px;padding:8px;min-width:0;width:100%;border:1px solid #bbc9bb;background:#fff;color:#173c2b;border-radius:8px}
+.notePair label{flex:1}
+.requestMonths{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.requestMonths button[aria-pressed=true]{background:#17462f;color:#fff}
+.noteLog{overflow:auto;max-height:36dvh;gap:8px}
+.noteLog>div{border-radius:12px;padding:8px 12px;background:#eff3ed;white-space:pre-wrap;overflow-wrap:anywhere}
+.noteLog .chef{background:#ffefe3}
+.noteForm [role=alert]{color:#923f13}
+
+@media(max-width:700px){
+  .calendar .seasonMap .mapAmount .fullUnit{display:none}
+  .calendar .seasonMap .mapAmount .shortUnit{display:block}
+  .calendar .seasonMap:not(.longMap) .mapAxis button span{display:block}
+  .calendar .seasonMap:not(.longMap) .mapAxis button b{display:none}
 }

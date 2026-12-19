@@ -70,11 +70,17 @@ export function readPublished(payload:any,prior?:any) {
   if(!s.mondays.every((m:string,i:number)=>date(m)&&Date.parse(m)===Date.parse(s.mondays[0])+604800000*i))return
   if(prior&&(prior.restaurant.id!==s.restaurant.id||JSON.stringify(s.mondays)!==JSON.stringify(prior.mondays)))return
   if(!Array.isArray(s.crops)||(s.trays&&!Array.isArray(s.trays.mixes)))return
+  if(s.planning){
+    const {catalog,mode}=s.planning
+    if(!['planned','library'].includes(mode)||s.crops.length||s.trays?.mixes?.length||!Array.isArray(catalog))return
+    if(!catalog.every((c:any)=>c&&name(c.name)&&['veg','micro','flower'].includes(c.kind)&&
+      Array.isArray(c.varieties)&&c.varieties.every(name)&&(mode==='library'||c.scheduled===true)))return
+  }
   const all=[...s.crops,...(s.trays?.mixes||[])]
   if(!all.every(r=>r&&id(r.id)&&name(r.name)&&Number.isFinite(r.price)&&r.price>0&&
     Array.isArray(r.weekly)&&r.weekly.length===s.mondays.length&&r.weekly.every((n:number)=>Number.isFinite(n)&&n>=0))||!unique(all))return
   for(const r of s.crops){
-    if(r.kind!=='veg'||!['lb','head','each','pint','oz','bunch'].includes(r.unit)||!(r.min>0)||!Number.isFinite(r.min))return
+    if((r.kind==='flower'?!['stem','bunch','each'].includes(r.unit):r.kind!=='veg'||!['lb','head','each','pint','oz','bunch'].includes(r.unit))||!(r.min>0)||!Number.isFinite(r.min))return
     if(!Array.isArray(r.varieties))return
     for(const v of r.varieties){
       if(!v||!id(v.id)||!name(v.name)||!Array.isArray(v.weeks)||!v.weeks.length||

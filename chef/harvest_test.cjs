@@ -66,6 +66,27 @@ assert.equal(mergeReceipt(changed,withdrawal).conflict.id,'b')
 assert.deepEqual(mergeReceipt(one,withdrawal).requests,[])
 assert.equal(mergeReceipt(changed,receipt),changed)
 console.log('Passed monthly totals, request contents, withdrawal and multi-device edits.')
+const unmatched=fromReceipt({id:'outside',items:[
+  {...items[0],dates:['2027-07-26','2027-08-02']},
+  {...items[2],dates:['2027-09-06']}
+]})
+const revised=reconcile({requests:unmatched})
+assert.deepEqual(revised.requests[0].weeks,[0])
+assert.equal(revised.changes.length,2)
+assert.match(revised.changes.join(' '),/2027-07-26/)
+assert.match(revised.changes.join(' '),/2027-09-06/)
+const cropAsk=mod.exports.extraQuote(rowById('basil'),'',0,[named,{...mix,amount:3}],'6')
+assert.equal(cropAsk.room,4)
+assert.equal(cropAsk.entered,4)
+assert.equal(cropAsk.extra,2)
+assert.equal(mod.exports.unitOf({id:'c_42',category:'bok_choy',unit:'each'},3),'heads')
+const planning={...sheet,crops:[],planning:{mode:'library',catalog:[
+  {kind:'veg',name:'Shiso',scheduled:false,varieties:['Green']}
+]}}
+assert.ok(readPublished({sheet:planning},sheet))
+assert.ok(readPublished({sheet},planning))
+assert.equal(readPublished({sheet:{...planning,crops:sheet.crops}}),undefined)
+assert.equal(readPublished({sheet:{...planning,planning:{...planning.planning,mode:'planned'}}}),undefined)
 const proxy=buildSync({entryPoints:[path.join(__dirname,'worker.js')],platform:'node',bundle:true,
   write:false,format:'cjs',loader:{'.txt':'text'}})
 const runtime={exports:{}}
@@ -92,7 +113,12 @@ async function checkProxy(){
   const response=await send(origin)
   assert.equal(response.status,200)
   assert.equal(response.headers.get('cache-control'),'no-store')
-  assert.equal(seen,1)
+  const post = body => runtime.exports.default.fetch(new Request(origin+path, {
+    method:'POST',headers:{origin,'content-type':'application/json'},body
+  }),env)
+  assert.equal((await post(payload)).status,200)
+  assert.equal((await post('x'.repeat(65537))).status,413)
+  assert.equal(seen,2)
   console.log('Passed the chef Worker handoff to sync.')
 }
 checkProxy().catch(err=>{console.error(err);process.exitCode=1})
