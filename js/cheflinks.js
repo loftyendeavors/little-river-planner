@@ -36,10 +36,41 @@
       if (c.id) identities.add('id:' + c.id);
     }
     const key = c => c.name.trim().toLowerCase();
-    if (buyer.retail || /^(retail|farm stand|farmstand)\b/i.test(key(buyer))) return null;
+    if (buyer.active === false || buyer.kind === 'retail' || buyer.retail || /^(retail|farm stand|farmstand)\b/i.test(key(buyer))) return null;
     return buyer;
   }
-  function buildSheet(plan, engine, account, model = F.kept(engine, { use: 'commercial' })) {
+  // Public planning rows contain labels only. Commercial harvests determine
+  // what is on the plan, even for a kitchen with no assigned share yet.
+  const kindOf = group => group === 'produce' ? 'veg' : group;
+  function catalog(plan, engine, model, mode) {
+    const list = [];
+    const planted = new Map();
+    for (const row of model.rows) {
+      if (!planted.has(row.cropId)) planted.set(row.cropId, new Set());
+      for (const v of row.varieties || []) if (v.id) planted.get(row.cropId).add(v.id);
+    }
+    for (const c of engine.crops()) {
+      if (!safeKey(c.id) || !c.name || c.deleted || c.active === false || engine.isCoverCrop?.(c)) continue;
+      const ids = planted.get(c.id);
+      if (mode !== 'library' && !ids) continue;
+      const kind = kindOf(F.groupOf(c, engine.unitOf(c), plan.lrfNext?.groups));
+      const varieties = engine.varietiesOf(c.id).filter(v => safeKey(v.id) && v.name && (mode === 'library' || ids?.has(v.id)));
+      const name = Object.hasOwn(names, c.name) ? names[c.name] : c.name;
+      list.push({ id: c.id, kind, name, scheduled: !!ids, varieties: varieties.map(v => ({ id: v.id, name: v.name })),
+        photo: (kind === 'micro' ? 'm_' : '') + slug(name) });
+    }
+    return list;
+  }
+  function selected(list, setup) {
+    const hide = new Set(setup.hidden);
+    return list.flatMap(c => {
+      if (hide.has(c.id) || !setup.kinds.includes(c.kind)) return [];
+      const varieties = c.varieties.filter(v => !hide.has(v.id));
+      if (c.varieties.length && !varieties.length) return [];
+      return [{ ...c, varieties, photo: varieties.length === c.varieties.length ? c.photo : '' }];
+    });
+  }
+  function buildSheet(plan, engine, account, model = F.kept(engine, { use: 'commercial' }), setup = null) {
     if (model.use !== 'commercial') throw new Error('Only commercial harvests may be shared.');
     const customers = customersFor(plan);
     const buyer = restaurant(customers, account);
@@ -48,26 +79,42 @@
     // share, exceptions, oversubscribed splits, customer price and list price.
     const options = { buyer, customers, demand: [], engine, prices: true, varieties: true };
     const periods = F.periods(model, 'week');
+    if (setup && setup.mode !== 'live') {
+      const list = selected(catalog(plan, engine, model, setup.mode), setup);
+      const sheet = Snap.clean({ farm: { name: plan.settings?.farm || 'Farm' }, restaurant: { id: buyer.id, name: buyer.name },
+        updated: new Date().toISOString().slice(0, 10), mondays: periods.map(col => col.key), crops: [] });
+      sheet.planning = { mode: setup.mode, catalog: list.map(c => ({
+        name: c.name.slice(0, 100), scheduled: c.scheduled, kind: c.kind, photo: c.photo,
+        varieties: c.varieties.map(v => v.name.slice(0, 120))
+      })) };
+      return sheet;
+    }
     const data = F.seasonSheet(model, options);
     const crops = [];
     const mixes = [];
-    const offered = buyer.chef?.kinds;
+    const offered = setup?.kinds || buyer.chef?.kinds || ['veg', 'micro'];
+    const hidden = new Set(setup?.hidden || []);
+    const permitted = setup && new Set(selected(catalog(plan, engine, model, 'live'), setup).map(c => c.id));
     for (const { items } of data.sections) {
       for (const item of items) {
         const row = item.row;
         const micro = row.group === 'micro';
-        if (!micro && (row.group !== 'produce' || row.unit === 'stem')) continue;
-        if (Array.isArray(offered) && !offered.includes(micro ? 'micro' : 'veg')) continue;
+        const kind = kindOf(row.group);
+        if (!offered.includes(kind) || (permitted && !permitted.has(row.cropId))) continue;
+        if (kind === 'flower' ? !['stem', 'each', 'bunch'].includes(row.unit) : row.unit === 'stem') continue;
         if (micro ? row.unit !== 'tray' : !Snap.UNITS.includes(row.unit)) continue;
         const name = Object.hasOwn(names, row.name) ? names[row.name] : row.name;
-        const photo = (micro ? 'm_' : '') + slug(name);
+        const restricted = (row.varieties || []).some(v => hidden.has(v.id));
+        const photo = restricted ? '' : (micro ? 'm_' : '') + slug(name);
         const unit = row.unit;
         const price = Number(item.price);
         if (!(price > 0)) continue;
-        const min = micro ? 1 : unit === 'lb' ? (photo === 'basil' ? 0.5 : 1) : 2;
+        const min = micro ? 1 : unit === 'stem' ? 10 : unit === 'lb' ? (photo === 'basil' ? 0.5 : 1) : 2;
         const quantity = (series, col) => F.sum(series, col.i0, col.i1);
         const weekly = periods.map(col => {
-          const share = F.buyerAmount(quantity(row.days, col), row.cropId, row.key, col.key, options);
+          const supply = restricted ? row.varieties.reduce((total, v) =>
+            total + (hidden.has(v.id) ? 0 : quantity(v.days, col)), 0) : quantity(row.days, col);
+          const share = F.buyerAmount(supply, row.cropId, row.key, col.key, options);
           const n = roundDown(share, unit);
           return n >= min ? n : 0;
         });
@@ -80,19 +127,19 @@
         }
         const varieties = [];
         for (const v of row.varieties || []) {
-          if (!v.id || !v.name || !engine.variety(v.id)?.name) continue;
+          if (hidden.has(v.id) || !v.id || !v.name || !engine.variety(v.id)?.name) continue;
           const weeks = periods.flatMap((col, i) => weekly[i] && quantity(v.days, col) > 1e-9 ? [i] : []);
           if (!weeks.length) continue;
           if (!safeKey(v.id)) throw new Error('A variety needs a stable identifier.');
           const label = v.name.replace(/[®™]/g, '').replace(/\s+F1\b/g, '').trim();
           varieties.push({ id: v.id, name: label, photo: 'v_' + slug(label), weeks });
         }
-        crops.push({ id, name, unit, price, min, photo, kind: 'veg', weekly, varieties });
+        crops.push({ id, name, unit, price, min, photo, kind, weekly, varieties });
       }
     }
     const sheet = Snap.clean({ v: 1, farm: { name: plan.settings?.farm || 'Farm' },
       restaurant: { id: buyer.id, name: buyer.name }, updated: new Date().toISOString().slice(0, 10),
-      mondays: periods.map(col => col.key), kinds: ['veg','micro'], crops, trays: { mixes } });
+      mondays: periods.map(col => col.key), kinds: offered, crops, trays: { mixes } });
     if (Snap.stray(sheet).length || Snap.audit(sheet).length || sheet.crops.length !== crops.length ||
         (sheet.trays?.mixes.length || 0) !== mixes.length) throw new Error('Check the restaurant forecast.');
     return sheet;
@@ -100,7 +147,7 @@
 
   function connect(app, send, warn) {
     let timer;
-    let inFlight = false;
+    let inFlight = null;
     let retry = 0;
     let last = '';
     const page = () => {
@@ -152,9 +199,13 @@
     const address = (ctx, token) => ctx.origin + ctx.prefix + '/r/' + token;
     const yearOf = model => String(model.year);
     async function publish() {
+      if (inFlight) return inFlight;
       const ctx = current();
-      if (!ctx || inFlight || last === ctx.base + '|' + ctx.stamp) return;
-      inFlight = true;
+      if (!ctx || last === ctx.base + '|' + ctx.stamp) return;
+      inFlight = refresh(ctx).finally(() => { inFlight = null; });
+      return inFlight;
+    }
+    async function refresh(ctx) {
       try {
         const { links } = await call(ctx, 'GET');
         if (!valid(ctx)) return;
@@ -167,11 +218,11 @@
             if (!restaurant(customersFor(app.state.plan), link.account)) {
               // Clear an obsolete offer without permanently revoking the link
               // on a temporary lookup failure. Only the grower can withdraw it.
-              await call(ctx, 'PUT', link.token, { pause: true });
+              await call(ctx, 'PUT', link.token, { pause: true, version: link.version });
               continue;
             }
-            const sheet = buildSheet(app.state.plan, app.state.engine, link.account, model);
-            await call(ctx, 'PUT', link.token, { sheet });
+            const sheet = buildSheet(app.state.plan, app.state.engine, link.account, model, link.setup);
+            await call(ctx, 'PUT', link.token, { sheet, setup: link.setup, version: link.version });
           } catch (_) {
             failed = true;
           }
@@ -183,7 +234,6 @@
         if (!retry) warn('Chef links are waiting for an update. Your plan is saved.');
         retry = Math.min(5, retry + 1);
       } finally {
-        inFlight = false;
         if (!valid(ctx)) schedule();
         else if (retry) schedule(3000 * 2 ** retry);
       }
@@ -192,37 +242,48 @@
       clearTimeout(timer);
       if (current()) timer = setTimeout(publish, delay);
     }
-    const manage = async buyer => {
+    async function ready() {
+      const service = app.linkService();
+      if (!current() && page() && service) await app.sync()?.run?.('change');
       const ctx = current();
-      if (!ctx) throw new Error('Wait for Cloud sync to finish.');
+      if (!ctx || ctx.base !== service?.base) throw Object.assign(new Error('Finish Cloud sync, then try again.'), { code: 'setup' });
+      return ctx;
+    }
+    async function manage(buyer) {
+      const ctx = await ready();
+      await publish();
       const { links } = await call(ctx, 'GET');
       if (!valid(ctx)) throw new Error('The plan changed.');
       const model = F.kept(app.state.engine, { use: 'commercial' });
       const found = links.find(x => x.account === buyer.id && x.year === yearOf(model));
       const open = token => ({ url: address(ctx, token), withdraw: () => call(ctx, 'DELETE', token) });
-      if (found) return open(found.token);
-      return { create: async () => {
-        if (!valid(ctx)) throw new Error('The plan changed.');
-        const sheet = buildSheet(app.state.plan, app.state.engine, buyer.id, model);
-        if (!sheet.crops.length && !sheet.trays?.mixes.length) throw new Error('Set a share and prices first.');
-        const bytes = crypto.getRandomValues(new Uint8Array(32));
-        const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-        await call(ctx, 'PUT', token, { sheet, create: true });
+      const save = async setup => {
+        const now = await ready();
+        if (now.base !== ctx.base || now.origin !== ctx.origin) throw new Error('The farm changed.');
+        const fresh = F.kept(app.state.engine, { use: 'commercial' });
+        if (fresh.year !== model.year || (setup && fresh !== model)) throw new Error('Reopen the saved season.');
+        const sheet = buildSheet(app.state.plan, app.state.engine, buyer.id, fresh, setup);
+        if (!sheet.crops.length && !sheet.trays?.mixes.length && !sheet.planning?.catalog.length) throw new Error('Select a crop or check shares and prices.');
+        const token = found?.token || btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+          .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        await call(now, 'PUT', token, { sheet, create: !found, version: found?.version, setup });
         return open(token);
-      } };
-    };
+      };
+      if (found) return { ...open(found.token), setup: found.setup, paused: found.paused, save,
+        reply: note => call(ctx, 'PUT', found.token, { note, id: crypto.randomUUID(), version: found.version }) };
+      return { create: () => save(null), save };
+    }
     async function inbox() {
       if (!page()) throw Object.assign(new Error('Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.'), { code: 'setup' });
+      const ctx = await ready();
       await publish();
-      const ctx = current();
-      if (!ctx) throw Object.assign(new Error('Finish saving and syncing the plan, then tap Refresh.'), { code: 'setup' });
-      const { batches } = await call(ctx, 'GET', '', null, true);
+      const { batches, conversations } = await call(ctx, 'GET', '', null, true);
       if (!valid(ctx) || !Array.isArray(batches)) throw new Error('Reload the inbox.');
-      return { batches, valid: () => valid(ctx), signature: JSON.stringify(batches) };
+      return { batches, conversations: conversations || [], supportsSetup: Array.isArray(conversations), valid: () => valid(ctx), signature: JSON.stringify([batches, conversations]) };
     }
-    return { publish, schedule, manage, inbox, eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
+    return { publish, schedule, manage, inbox, catalog, selected, buildSheet, eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }
-  if (node) module.exports = { buildSheet, connect };
+  if (node) module.exports = { buildSheet, connect, catalog, selected };
   else {
     const links = connect(root.LRFApp, (...args) => root.fetch(...args), root.LRFUI.toast);
     root.LRFApp.on('sync', () => links.schedule());

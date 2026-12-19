@@ -282,7 +282,7 @@
         };
         clear(chef);
         UI.add(chef, [field, action, withdraw, note]);
-        note.textContent = 'Updates after Cloud sync. Share only with ' + buyer.name + '.';
+        note.textContent = (link.setup && link.setup.mode !== 'live' ? 'Season planning' : 'Live harvest') + ' · Share only with ' + buyer.name + '.';
       };
       action.onclick = () => busy(async () => {
         const link = await links.manage(buyer);
@@ -888,6 +888,9 @@
       h('header.as-head.hv-head', h('div.hv-head-text', h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), helpBtn, lead(m, marked)),
         h('div.hv-head-acts', { style: { flexWrap: 'wrap', maxWidth: '100%', flexShrink: '1' } },
           h('button.btn', {type:'button', dataset:{hook:'fc-recorded'},onclick:recordedHarvest},'Recorded harvest…'),
+          root.LRFChefSetup && App.syncInfo().configured && !framed ? h('button.btn', {
+            type: 'button', onclick: () => root.LRFChefSetup.open()
+          }, 'Chef links…') : null,
           root.LRFChefInbox && App.syncInfo().configured && !framed ? h('button.btn', { type:'button', dataset:{hook:'fc-inbox'},
             onclick: () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand })
           }, 'Chef inbox…') : null,
