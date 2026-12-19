@@ -1,5 +1,20 @@
+// Fetch only the same-origin directory of approved photos. A slow or
+// unavailable directory never substitutes data for a restaurant sheet.
+async function loadCatalog(){
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),2500)
+  try{
+    const res=await fetch('/photos/index.json',{cache:'no-store',mode:'same-origin',credentials:'omit',
+      redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal})
+    return res.ok?await res.json():null
+  }catch{
+    return null
+  }finally{
+    clearTimeout(timer)
+  }
+}
 // Pause while a chef is editing so an update cannot change a choice under their finger.
-export function followSheet(idle:()=>boolean, receive:(sheet:any)=>void,
+export function followSheet(idle:()=>boolean, receive:(sheet:any,catalog:any)=>void,
   url:string,status:(value:'offline'|'gone'|'ok')=>void,revision=()=>0){
   let active=true
   let pending=false
@@ -10,6 +25,7 @@ export function followSheet(idle:()=>boolean, receive:(sheet:any)=>void,
     const ac=new AbortController()
     const deadline=setTimeout(()=>ac.abort(),9000)
     try{
+      const photos=loadCatalog()
       const res=await fetch(url,{cache:'no-store',mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:ac.signal})
       if(!active)return
       if(res.status===410||res.status===404){
@@ -17,9 +33,9 @@ export function followSheet(idle:()=>boolean, receive:(sheet:any)=>void,
         return
       }
       if(!res.ok)throw Error()
-      const sheet=await res.json()
+      const [sheet,catalog]=await Promise.all([res.json(),photos])
       if(active&&started===revision()&&idle()&&!document.hidden){
-        receive(sheet)
+        receive(sheet,catalog)
         status('ok')
       }
     }catch{
@@ -49,7 +65,7 @@ export function readPublished(payload:any,prior?:any) {
   const id=(v:any)=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(v)
   const name=(v:any)=>typeof v==='string'&&!!v.trim()
   const unique=(rows:any[])=>new Set(rows.map(r=>r.id)).size===rows.length
-  if(!s||s.v!==1||s.sample||!date(s.updated)||!name(s.farm?.name)||!name(s.restaurant?.name)||!id(s.restaurant?.id))return
+  if(!s||s.v!==1||s.sample||payload.sample||!date(s.updated)||!name(s.farm?.name)||!name(s.restaurant?.name)||!id(s.restaurant?.id))return
   if(!Array.isArray(s.mondays)||!s.mondays.length||s.mondays.length>54||new Date(s.mondays[0]).getUTCDay()!==1)return
   if(!s.mondays.every((m:string,i:number)=>date(m)&&Date.parse(m)===Date.parse(s.mondays[0])+604800000*i))return
   if(prior&&(prior.restaurant.id!==s.restaurant.id||JSON.stringify(s.mondays)!==JSON.stringify(prior.mondays)))return

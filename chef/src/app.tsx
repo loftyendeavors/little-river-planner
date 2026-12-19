@@ -247,7 +247,7 @@ function PhotoArea({photo,name}: {photo: string, name: string}) {
 const Mark = () => <i className="mark" aria-hidden="true"/>
 
 function Brand() {
-  return <div className="brand"><Mark/><b>{SNAP.sample?'Little River · Test':SNAP.farm.name || 'The farm'}</b><span className="who">{SNAP.restaurant.name}</span></div>
+  return <div className="brand"><Mark/><b>{SNAP.farm.name}</b><span className="who">{SNAP.restaurant.name}</span></div>
 }
 
 // One line said once, while it holds: no signal, or a phone that cannot keep choices.
@@ -1056,7 +1056,7 @@ const topics=[
   ['At peak','Dark dates show when the farm expects the largest weekly amount for that crop. Tap a photo to open the crop in Month or a dark date to enter an amount.'],
   ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],
-  ['Changes and suggestions','If dates change, check Review before sharing your plan. To ask for a crop or date you can’t find, choose Suggest a new variety at the bottom of the calendar.']
+  ['Changes and suggestions','The calendar updates from the farm’s plan. If dates change, check Review before sharing your plan. To ask for a crop or date you can’t find, choose Suggest a new variety at the bottom of the calendar.']
 ]
 function HelpKey({topic}:{topic:string}){
   const [visible,show]=useState(false)
@@ -1066,19 +1066,13 @@ function HelpKey({topic}:{topic:string}){
     {visible&&<HelpSheet topic={topic} active={active} read={read} close={()=>show(false)}/>}
   </>
 }
-function helpCopy(name:string,body:string){
-  if(!SNAP.sample)return body
-  if(name==='Crop choices')return 'Try a menu for your kitchen. Nothing is sent to the farm. '+body
-  if(name==='Review and share'||name==='Your plan')return 'This is a test. Check dates, amounts and questions in Review. Tap Copy plan, then paste it into a message to the farm. Nothing is sent automatically.'
-  return body
-}
 function HelpSheet({topic,active,read,close}:any){
   useEffect(()=>{shelf.help=true;return ()=>{shelf.help=false}},[])
   return createPortal(<Sheet title="How it works" close={close}>
     <div className="helpTopics">{[...topics].sort(([a],[b])=>Number(b===topic)-Number(a===topic)).map(([name,body])=>
       <div key={name}>
         <button aria-expanded={active===name} onClick={()=>read(active===name?'':name)}>{name}<ChevronDown size={18}/></button>
-        {active===name&&<p>{helpCopy(name,body)}</p>}
+        {active===name&&<p>{body}</p>}
       </div>)}</div>
   </Sheet>,document.body)
 }
@@ -1086,7 +1080,7 @@ function HelpSheet({topic,active,read,close}:any){
 
 const sheetTips:Record<string,string>={
   'Your plan':'Tap an item to edit a date or remove it. The estimate includes planned amounts only. To share, tap Send plan and confirm. To make changes, edit and resend.',
-  'Want more?':'Pick a date, then a variety if you want one. If your share is 2 lb and you need 3 lb, enter 3. Your question will ask for 3 lb total when you share your plan.',
+  'Want more?':'Pick a date, then a variety if you want one. Enter the total you need, including any amount you already requested. The farm will review the extra.',
   'My choices':'Mark Yes to include a crop in My picks. Maybe leaves it visible. No thanks hides it unless you have a request.',
   'Suggest a new variety':'Name the crop or variety, dates and quantities that would work for your kitchen. It appears in Review as a question outside your estimate.',
   'Find a crop':'Search by crop or variety. Tap a result to open it in Month and enter an amount for a date.'
@@ -1124,7 +1118,7 @@ function Sheet({ title, close, children, photo, desc, compact }: any) {
         <button className="key" aria-label="Close" onClick={close}><X size={18}/></button>
         {sheetTips[title]&&<button className="key tipKey" aria-label={'Help for '+title} aria-expanded={help} onClick={()=>showHelp(!help)}><CircleHelp size={19}/></button>}
       </div>
-      {help&&<div className="sheetTip">{helpCopy(title,sheetTips[title])}</div>}
+      {help&&<div className="sheetTip">{sheetTips[title]}</div>}
       {children}
     </div>
   </div>
@@ -1176,7 +1170,7 @@ function planFor(requests:Req[]){
   return {groups,questions,estimate,dates:dates.size,count:groups.length+questions.length}
 }
 function planText(plan:ReturnType<typeof planFor>){
-  const lines=[SNAP.restaurant.name+' · '+harvestYear()+(SNAP.sample?' test plan':' harvest plan'),SNAP.farm.name]
+  const lines=[SNAP.restaurant.name+' · '+harvestYear()+' harvest plan',SNAP.farm.name]
   for(const g of plan.groups)lines.push('',g.title,...g.lines.map(line=>line.quantity+' · '+line.dates))
   if(plan.estimate)lines.push('','Estimated total '+money(plan.estimate))
   if(plan.questions.length)lines.push('','Questions for the farm',...plan.questions.map(q=>q.text||''))
@@ -1229,12 +1223,14 @@ function SendPlan({data,set,close}:any){
   const [pending,busy]=useState(false)
   const [failure,explain]=useState('')
   const items=sendItems(data.requests)
+  // A withdrawal is a confirmation for the person who just sent it.
+  // A new visitor sees a clean plan, even when an empty receipt is stored.
+  const [withdrawnHere,acknowledge]=useState('')
   const previous:Receipt|undefined=data.receipt
   const unchanged=previous&&sameItems(previous.items,items)
   const clear=items.length===0
   const changedElsewhere=!!data.conflict
-  if(SNAP.sample)return <p className="notice">Test plan only. Nothing is sent or reserved.</p>
-  if(!previous&&!items.length&&!changedElsewhere)return null
+  if(clear&&!previous?.items.length&&!changedElsewhere&&(!withdrawnHere||withdrawnHere!==previous?.id))return null
   if(!shelf.send)return <p className="notice">Sending is unavailable. You can still copy your plan.</p>
   const submit=async()=>{
     if(pending||shelf.sending)return
@@ -1242,6 +1238,7 @@ function SendPlan({data,set,close}:any){
     busy(true);shelf.sending=true;explain('')
     try{
       const receipt=await shelf.send(batch)
+      acknowledge(clear?receipt.id:'')
       set((d:Saved)=>({...d,receipt,conflict:undefined}))
       ask(false)
     }catch(e){
@@ -1289,7 +1286,7 @@ function CopyPlan({text}:{text:string}){
       <button className="btn main wide" onClick={copy}>{state==='copied'?<Check size={18}/>:<Copy size={17}/>}{state==='copied'?'Plan copied':'Copy plan'}</button>
       {phone&&<a className="btn" href={'sms:'+(phone.length===10?'+1':'')+phone+'?&body='+encodeURIComponent(text)}>Open Messages</a>}
     </div>
-    <small role="status">{state==='copied'?'Ready to paste into a message.':SNAP.sample?'Paste a copy into a message to share it with the farm.':shelf.send?'':'Your plan is saved on this device only.'}</small>
+    <small role="status">{state==='copied'?'Ready to paste into a message.':shelf.send?'':'Your plan is saved on this device only.'}</small>
   </div>
 }
 function ChangedHarvest({data,set}:any){
@@ -1743,10 +1740,9 @@ const shelf:any={}
 let pulse=()=>{}
 // Prefer a supplied, available photo. Fallbacks always match both crop
 // and variety so two crops sharing a cultivar name cannot trade photos.
-const localPhotos=new Map<string,string>()
-const shot=(id:string,w:number)=>localPhotos.get(id)||'/photos/'+id+'-'+w+'.jpg'
+const shot=(id:string,w:number)=>localPhotos.get(id)||'/photos/'+id+'-'+w+'.jpg'+(photoVersion.get(id)||'')
 const keyFor=(crop:string,name:string)=>JSON.stringify([crop.trim().toLowerCase(),name.trim().toLowerCase()])
-const photoByLabel=new Map(originals.map(p=>[keyFor(p.crop,p.variety),p.id] as const))
+let photoByLabel=new Map<string,string>()
 // The sample shortens supplier labels in make-fixture.cjs. The planner
 // removes trademarks and F1, then caps labels at 40 characters. Register
 // exact spellings only. A new variety must never inherit a partial match.
@@ -1767,10 +1763,6 @@ const supplierPhotos = [
   ['Cucumbers','Cucumber Sweet Success Seed','v_sweet_success'],
   ['Cherry tomatoes','Orange Sparky XSL','v_orange_sparky']
 ]
-for(const [crop,label,id] of supplierPhotos){
-  photoByLabel.set(keyFor(crop,label),id)
-  photoByLabel.set(keyFor(crop,label.slice(0,40)),id)
-}
 export function withPhotos(c:any,ids:string[]){
   const varieties=c.varieties?.map((v:any)=>{
     if(ids.includes(v.photo))return v
@@ -1780,7 +1772,55 @@ export function withPhotos(c:any,ids:string[]){
   const photo=ids.includes(c.photo)?c.photo:varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
   return {...c,photo,varieties,category:c.photo}
 }
-const nativePhoto:Record<string,[number,number]>={}
+// Only the farm sheet defines products. The index describes files, never stock.
+type Size=[number,number]
+let nativePhoto:Record<string,Size>={}
+let photoVersion=new Map<string,string>()
+let localPhotos=new Map<string,string>()
+let photoStamp=''
+export function useCatalog(catalog:any){
+  // A failed index read should not erase a working set of photos. An
+  // authoritative empty index, on the other hand, removes old store entries.
+  if(!catalog?.photos||typeof catalog.photos!=='object'||Array.isArray(catalog.photos))return
+  const dimensions:Record<string,Size>=Object.create(null)
+  const revisions=new Map<string,string>()
+  const files=new Map<string,string>()
+  const valid=(size:any)=>Array.isArray(size)&&size.length===2&&size.every(n=>Number.isSafeInteger(n)&&n>0)
+  for(const id of Object.keys(catalog.photos).sort()){
+    if(!/^[a-z0-9_]{1,60}$/.test(id))continue
+    const sizes=catalog.photos[id]
+    if(!valid(sizes?.['640'])||!valid(sizes?.['1280']))continue
+    dimensions[id]=sizes['1280']
+    const rev=catalog.versions?.[id]
+    const tag=[rev?.['640'],rev?.['1280']].filter(s=>typeof s==='string'&&s).join('-')
+    if(tag)revisions.set(id,'?v='+encodeURIComponent(tag))
+  }
+  // A fresh directory can add or retire an approved original even while
+  // a calendar is open. The installed list covers a cold start offline.
+  const labels=new Map<string,string>()
+  for(const [crop,label,id] of supplierPhotos){
+    labels.set(keyFor(crop,label),id)
+    labels.set(keyFor(crop,label.slice(0,40)),id)
+  }
+  for(const p of Array.isArray(catalog.bundled)?catalog.bundled:originals){
+    if(!p||typeof p.id!=='string'||!/^v_[a-z0-9_]+$/.test(p.id)||
+      typeof p.crop!=='string'||typeof p.variety!=='string'||!valid([p.width,p.height]))continue
+    if(p.file!=='nabai.jpg'&&p.file!=='originals/'+p.id+'.jpg'&&p.file!=='originals/'+p.id+'.png')continue
+    if(p.file==='nabai.jpg'&&p.id!=='v_nabai')continue
+    labels.set(keyFor(p.crop,p.variety),p.id)
+    if(dimensions[p.id])continue
+    dimensions[p.id]=[p.width,p.height]
+    const revision=p.revision||p.sha256
+    files.set(p.id,'/'+p.file+(revision?'?v='+encodeURIComponent(revision):''))
+  }
+  photoByLabel=labels
+  nativePhoto=dimensions
+  localPhotos=files
+  photoVersion=revisions
+  photoStamp=JSON.stringify([dimensions,[...files],[...revisions],[...labels]])
+}
+useCatalog({photos:{}})
+export {shot}
 export { mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
@@ -1805,7 +1845,7 @@ pulse=()=>{
 }
 function display(raw:any,batch?:Receipt){
   if(closed)return
-  const hash=JSON.stringify([raw,batch?.id])
+  const hash=JSON.stringify([raw,batch?.id,photoStamp])
   if(hash===currentHash)return
   currentRaw=raw
   const prev=shelf.data
@@ -1827,33 +1867,14 @@ function display(raw:any,batch?:Receipt){
 }
 async function boot(){
   const match=location.pathname.match(/^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/r\/([A-Za-z0-9_-]{43})\/?$/)
-  const sample=/^\/sample\/?$/.test(location.pathname)
-  if(!match&&!sample){
-    root.render(<Plain text="Open the chef link from the farm to see your harvest."/>)
+  if(!match){
+    root.render(<Plain text="Open the private chef link from the farm to see your harvest."/>)
     return
   }
-  const photos=fetch('/photos/index.json',{credentials:'omit'}).then(r=>r.ok?r.json():null).catch(()=>null)
-  const key=match?match[2]:'sample'
-  if(match){
-    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
-    localKey=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
-  }else localKey=key
-  const catalog=await Promise.race([photos,new Promise(resolve=>setTimeout(()=>resolve(null),2500))])
-  for(const [id,sizes] of Object.entries<any>((catalog as any)?.photos||{})){
-    if(sizes['640']&&sizes['1280'])nativePhoto[id]=[sizes['1280'][0]||1280,sizes['1280'][1]||850]
-  }
-  for(const p of originals){
-    if(nativePhoto[p.id])continue
-    nativePhoto[p.id]=[p.width,p.height]
-    localPhotos.set(p.id,'/'+p.file)
-  }
-  if(sample){
-    const res=await fetch('/sample/snapshot.json',{cache:'no-store'})
-    if(!res.ok)throw Error()
-    display({...await res.json(),sample:true})
-    return
-  }
-  const endpoint=(match![1]||'')+'/api/s/'+key
+  const key=match[2]
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
+  localKey=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+  const endpoint=(match[1]||'')+'/api/s/'+key
   let version=''
   let submitted=0
   const submit=async(batch:any)=>{
@@ -1876,7 +1897,7 @@ async function boot(){
       }
       submitted++
       version=result.version
-      currentHash=JSON.stringify([currentRaw,result.batch.id])
+      currentHash=JSON.stringify([currentRaw,result.batch.id,photoStamp])
       return result.batch
     }finally{clearTimeout(timer)}
   }
@@ -1896,9 +1917,10 @@ async function boot(){
     }else if(durable)statusLine.hidden=true
   }
   if(!navigator.onLine)state('offline')
-  stop=followSheet(idle,body=>{
+  stop=followSheet(idle,(body,catalog)=>{
     const next=readPublished(body,SNAP)
     if(!next)throw Error()
+    useCatalog(catalog)
     version=typeof body.version==='string'?body.version:''
     shelf.send=version?submit:undefined
     display(next,body.batch)

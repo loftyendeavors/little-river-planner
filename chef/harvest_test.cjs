@@ -174,3 +174,42 @@ for(const [name,label,expected] of cases){
   assert.equal(v.photo,'unlisted')
 }
 console.log('Published supplier labels match the approved photos, including both shortened labels.')
+
+async function checkLiveLibrary(){
+  const {useCatalog,shot}=mod.exports
+  assert.equal(readPublished({sheet:{...sheet,sample:true}}),undefined)
+  assert.equal(readPublished({sheet,sample:true}),undefined)
+  const ask=(name,env={})=>runtime.exports.default.fetch(new Request('https://example.test/'+name),env)
+  for(const route of ['sample','sample/','sample/snapshot.json']){
+    const res=await ask(route,{ASSETS:{fetch(){throw Error('Must not open a preview asset')}}})
+    assert.equal(res.status,410)
+    assert.equal(res.headers.get('cache-control'),'no-store')
+  }
+  let revision='first'
+  const env={PHOTOS:{async list(){
+    return {objects:['v_amalfi','v_nabai','unlisted'].flatMap(id=>[1280,640].map(width=>({
+      key:id+'-'+width+'.jpg',etag:revision+width,customMetadata:{width,height:width/2}
+    })))}
+  }}}
+  const current=async()=>await (await ask('photos/index.json',env)).json()
+  const library=await current()
+  assert.ok(library.bundled.some(p=>p.id==='v_nabai'))
+  assert.ok(!library.bundled.some(p=>p.source))
+  assert.equal(library.photos.unlisted,undefined)
+  useCatalog(library)
+  assert.match(shot('v_nabai',1280),/^\/photos\/v_nabai-1280.jpg\?v=/)
+  const before=shot('v_amalfi',640)
+  revision='next'
+  useCatalog(await current())
+  assert.notEqual(shot('v_amalfi',640),before)
+  const latest=shot('v_amalfi',640)
+  useCatalog(null)
+  assert.equal(shot('v_amalfi',640),latest)
+  useCatalog({photos:{},bundled:library.bundled})
+  assert.match(shot('v_nabai',1280),/^\/nabai.jpg\?v=/)
+  useCatalog({photos:{},bundled:[]})
+  assert.doesNotMatch(shot('v_nabai',640),/^\/nabai.jpg/)
+  useCatalog({photos:{}})
+  console.log('Live-only calendars, approved versions, same-size replacements and removal passed.')
+}
+checkLiveLibrary().catch(err=>{console.error(err);process.exitCode=1})
