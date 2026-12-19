@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Rails = root.LRFRails, Geo = root.LRFMapGeo;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Rails = root.LRFRails, Geo = root.LRFMapGeo, Draw = root.LRFMapDraw;
   const { s, h, clear, day, span, num } = UI;
   const $ = UI.$;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -34,6 +34,22 @@
   const gardenSize = new Map(); // gardenId -> number of spaces drawn
   const gardenBoxes = new Map(); // gardenId -> { id, name, count, box, items }
   let plateWorld = [];           // [{ id, x0, x1, y0, y1 }] in world coordinates, filled by build()
+  let bedList = [];              // plain array mirror of beds.values() for zero-allocation frame rendering
+  let plateDraw = [];            // plain plate geometry for js/mapdraw.js
+  let gardenDraw = [];           // plain garden label entries for js/mapdraw.js
+  let photoInfo = { w: 2000, h: 1200 };
+  let canvasEl = null;
+  let useCanvas = false;
+  let mapFocused = false;
+  let hoveredGardenId = null;
+  let cachedMapRect = null;
+  let svgViewDirty = false;
+  let svgLabelsDirty = false;
+  let wasMoving = false;
+  let editObserver = null;
+  let zRows = false;
+  let zTags = false;
+  let photoOpacity = 1;
   let notesEl = null, lastNoteKey = '', paintGen = 0, lastLabelState = '', hoveredBedId = null;
   const DIM_KEY = 'lrf.map.dimPhoto';
   // Labels: Off, Names, or Names and call-outs (the owner's word, Dec 10, #294), kept in this browser. Call-outs come only once the
@@ -47,6 +63,54 @@
   let locked = false;
   const watchers = [];
   const tell = (what, detail) => { for (const fn of watchers) fn(what, detail); };
+  const isMoving = () => !!(gliding || chase.raf || (gesture && (gesture.kind === 'pan' || gesture.kind === 'pinch')));
+
+  function drawCanvas() {
+    if (!useCanvas || !canvasEl || !Draw || App.state.view !== 'map') {
+      return;
+    }
+    const moving = isMoving();
+    if (!moving || !cachedMapRect) {
+      cachedMapRect = $('map').getBoundingClientRect();
+    }
+    if (!cachedMapRect || !(cachedMapRect.width > 0) || !(cachedMapRect.height > 0)) {
+      return;
+    }
+    const map = $('map');
+    const Lens = root.LRFMapLens;
+    const onPhoto = !!(App.state.mapImageUrl && layers.photo);
+    const scene = {
+      mapRect: cachedMapRect,
+      cardOn: document.body.dataset.card === 'on',
+      view,
+      photo: {
+        w: photoInfo.w,
+        h: photoInfo.h,
+        opacity: photoOpacity,
+      },
+      plates: plateDraw,
+      beds: bedList,
+      gardens: gardenDraw,
+      flags: {
+        onPhoto,
+        dim: layers.dim,
+        labels: layers.labels,
+        layout: !!document.body.dataset.layout,
+        lensOn: !!Lens && Lens.lens() !== 'crop',
+        armed: document.body.classList.contains('armed'),
+        dropping: map.classList.contains('dropping'),
+        wholeSeason: seasonOn(),
+        zRows,
+        zTags,
+        hoveredBedId,
+        hoveredGardenId,
+        mapFocused,
+        keyBed,
+        moving,
+      },
+    };
+    Draw.render(canvasEl, scene);
+  }
 
   // ── geometry: saved map pixels, real feet ──
   /** How large a garden is drawn against its real size: 1, or its own scale where its drawing was matched to the photo. */
@@ -104,10 +168,18 @@
     const plan = App.state.plan, eng = App.state.engine, map = plan.map || {}, world = $('mapBeds'), labels = $('mapGardens'), plates = $('mapPlates');
     const hasPhoto = !!App.state.mapImageUrl;
     feetPerPx = +map.ftPerPx > 0 ? +map.ftPerPx : eng.lib.blankFeetPerPx;
-    clear(world); clear(labels); clear(plates); clear($('mapOver')); beds.clear(); gardenSize.clear(); gardenBoxes.clear(); plateWorld = []; seated.clear(); lastNoteKey = ''; lastLabelState = ''; lastTipKey = ''; hoveredBedId = null; paintGen++;
+    clear(world); clear(labels); clear(plates); clear($('mapOver')); beds.clear(); gardenSize.clear(); gardenBoxes.clear(); plateWorld = []; bedList = []; plateDraw = []; gardenDraw = []; seated.clear(); lastNoteKey = ''; lastLabelState = ''; lastTipKey = ''; hoveredBedId = null; hoveredGardenId = null; paintGen++;
     const photo = $('mapPhoto');
-    if (hasPhoto) { photo.setAttribute('href', App.state.mapImageUrl); photo.setAttribute('width', map.imgW || 2000); photo.setAttribute('height', map.imgH || 1200); }
+    photoInfo = { w: +(map.imgW || 2000), h: +(map.imgH || 1200) };
+    if (hasPhoto) { photo.setAttribute('href', App.state.mapImageUrl); photo.setAttribute('width', photoInfo.w); photo.setAttribute('height', photoInfo.h); }
     photo.style.display = hasPhoto && layers.photo ? '' : 'none';
+    if (useCanvas && Draw) {
+      Draw.setPhoto(hasPhoto && layers.photo ? App.state.mapImageUrl : '', () => {
+        if (App.state.view === 'map') {
+          drawCanvas();
+        }
+      });
+    }
     // the photo lies on the page as a sheet: a crisp edge with a soft shadow under it, the planner's own paper around it (his word, Dec 3)
     $('mapSheet').style.display = photo.style.display;
     $('map').classList.toggle('on-photo', hasPhoto && layers.photo);
@@ -125,7 +197,24 @@
       const tag = s('text.bed-tag', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, String(bed.bed));
       g.append(base, fills, edge, tag);
       world.append(g);
-      beds.set(bed.id, { bed, geo, g, base, fills, tag, parts: [] });
+      const item = {
+        id: bed.id,
+        bed,
+        geo,
+        halfDiag: Math.hypot(geo.W, geo.L) / 2,
+        g,
+        base,
+        fills,
+        tag,
+        parts: [],
+        shapes: [],
+        rows: [],
+        tagDraw: null,
+        lensDraw: null,
+        liveGeo: null,
+      };
+      beds.set(bed.id, item);
+      bedList.push(item);
     }
     // A plate under each garden lifts its beds off the photo; the name sits cleanly above its plate.
     for (const garden of plan.gardens) {
@@ -148,31 +237,51 @@
         plateRightX = Math.max(...traced.map(p => p[0]));
         plateTopY = Math.min(...traced.map(p => p[1]));
         plateBotY = Math.max(...traced.map(p => p[1]));
+        plateDraw.push({ id: garden.id, kind: 'poly', pts: traced, x0: plateLeftX, x1: plateRightX, y0: plateTopY, y1: plateBotY });
       } else if (ground) {
-        plates.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: Math.min(pad * 0.9, ground.W / 4, ground.L / 4), 'data-garden': garden.id }));
+        const rxCorner = Math.min(pad * 0.9, ground.W / 4, ground.L / 4);
+        plates.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: rxCorner, 'data-garden': garden.id }));
         const gPts = corners(ground);
         plateLeftX = Math.min(...gPts.map(p => p[0]));
         plateRightX = Math.max(...gPts.map(p => p[0]));
         plateTopY = Math.min(...gPts.map(p => p[1]));
         plateBotY = Math.max(...gPts.map(p => p[1]));
+        plateDraw.push({ id: garden.id, kind: 'rect', tx: ground.x, ty: ground.y, rot: ground.rot, x: -ground.W / 2, y: -ground.L / 2, w: ground.W, h: ground.L, rxCorner, x0: plateLeftX, x1: plateRightX, y0: plateTopY, y1: plateBotY });
       } else {
-        plates.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: pad * 0.9, 'data-garden': garden.id }));
+        const rxCorner = pad * 0.9;
+        plates.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: rxCorner, 'data-garden': garden.id }));
         const c = Math.cos(theta * Math.PI / 180), sn = Math.sin(theta * Math.PI / 180);
         const platePts = [[x0 - pad, y0 - pad], [x1 + pad, y0 - pad], [x0 - pad, y1 + pad], [x1 + pad, y1 + pad]].map(([u, v]) => [u * c - v * sn, u * sn + v * c]);
         plateLeftX = Math.min(...platePts.map(p => p[0]));
         plateRightX = Math.max(...platePts.map(p => p[0]));
         plateTopY = Math.min(...platePts.map(p => p[1]));
         plateBotY = Math.max(...platePts.map(p => p[1]));
+        plateDraw.push({ id: garden.id, kind: 'rect', tx: 0, ty: 0, rot: theta, x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad, rxCorner, x0: plateLeftX, x1: plateRightX, y0: plateTopY, y1: plateBotY });
       }
       plateWorld.push({ id: garden.id, x0: plateLeftX, x1: plateRightX, y0: plateTopY, y1: plateBotY });
       const box = bounds(own);
       gardenBoxes.set(garden.id, { id: garden.id, name: garden.name, count: own.length, box, items: own });
-      const gl = s('g.garden-label', { 'data-garden': garden.id, 'data-gx': ((box.x0 + box.x1) / 2).toFixed(2), 'data-gy': plateTopY.toFixed(2), 'data-gb': plateBotY.toFixed(2) },
+      const gx = (box.x0 + box.x1) / 2;
+      const gl = s('g.garden-label', { 'data-garden': garden.id, 'data-gx': gx.toFixed(2), 'data-gy': plateTopY.toFixed(2), 'data-gb': plateBotY.toFixed(2) },
         s('title', `Zoom to ${garden.name}`),
         s('rect.garden-pill'),
         s('text', { 'text-anchor': 'middle' }, garden.name));
       labels.append(gl);
+      gardenDraw.push({
+        id: garden.id,
+        name: garden.name,
+        count: own.length,
+        gx,
+        gy: plateTopY,
+        gb: plateBotY,
+        ty: plateTopY,
+        sw: 80,
+        sh: 18,
+        show: false,
+        el: gl,
+      });
     }
+    gardenDraw.sort((a, b) => b.count - a.count);
     // The photo kept in the browser is read after the plan is ready: the first fit frames the spaces alone. When it comes (or goes,
     // or changes shape) the farm is framed again with it, unless the grower has moved the map since; then it is only held to it.
     const photoNow = hasPhoto ? `${map.imgW || 2000}x${map.imgH || 1200}` : '', photoCame = view.fitted && photoSeen !== null && photoNow !== photoSeen;
@@ -351,7 +460,7 @@
     const eng = App.state.engine, counts = new Map(), sel = App.state.sel, selPlanting = sel && sel.type === 'planting' ? sel.id : null;
     for (const item of beds.values()) {
       const { bed, geo, g, fills } = item, runs = seasonOf(eng, bed);
-      clear(fills); item.parts = []; item.status = eng.bedStatus(bed, App.state.date); item.season = runs;
+      clear(fills); item.parts = []; item.shapes = []; item.rows = []; item.resting = false; item.status = eng.bedStatus(bed, App.state.date); item.season = runs;
       const holdsSel = !!selPlanting && runs.some(x => x.list.some(p => p.id === selPlanting));
       // where the bed's own starting end points on the page: down or right means the bands run from the other end
       const turn = (geo.rot || 0) * Math.PI / 180, flip = -Math.sin(turn) + Math.cos(turn) > 0;
@@ -363,19 +472,35 @@
         const a0 = at, a1 = k === runs.length - 1 ? 1 : at + run.part;
         at = a1;
         if (geo.shape === 'circle') {
-          fills.append(runs.length === 1 ? s('circle', { ...attrs, r: geo.W / 2 }) : s('path', { ...attrs, d: wedge(geo.W / 2, a0 * 2 * Math.PI, a1 * 2 * Math.PI) }));
-          if (runs.length === 1) item.parts.push({ id: `season-${k}`, crop, shortCrop, variety: '', short: String(bed.bed), dark, w: geo.W, l: geo.L, cx: 0, cy: 0, along: false });
+          if (runs.length === 1) {
+            fills.append(s('circle', { ...attrs, r: geo.W / 2 }));
+            item.shapes.push({ kind: 'circle', fill: color, r: geo.W / 2 });
+            item.parts.push({ id: `season-${k}`, crop, shortCrop, variety: '', short: String(bed.bed), dark, w: geo.W, l: geo.L, cx: 0, cy: 0, along: false });
+          } else {
+            fills.append(s('path', { ...attrs, d: wedge(geo.W / 2, a0 * 2 * Math.PI, a1 * 2 * Math.PI) }));
+            item.shapes.push({ kind: 'wedge', fill: color, r: geo.W / 2, a0: a0 * 2 * Math.PI, a1: a1 * 2 * Math.PI });
+          }
           return;
         }
         if (geo.cells) {
           const c = geo.cells, i0 = Math.round(a0 * c.count), i1 = Math.max(i0 + (k === runs.length - 1 ? 0 : 1), Math.round(a1 * c.count)), group = s('g', { 'data-crop': run.c.id });
           const idxs = [];
+          const pts = [];
           for (let i = i0; i < Math.min(c.count, i1); i++) {
             idxs.push(i);
             const [gx, gy] = c.grid.pos(i), x = -geo.W / 2 + gx, y = -geo.L / 2 + gy;
-            group.append(c.round ? s('circle', { ...attrs, cx: x + c.w / 2, cy: y + c.l / 2, r: c.w * 0.46 }) : s('rect', { ...attrs, x: x + c.w * 0.04, y: y + c.l * 0.04, width: c.w * 0.92, height: c.l * 0.92, rx: c.w * 0.08 }));
+            if (c.round) {
+              group.append(s('circle', { ...attrs, cx: x + c.w / 2, cy: y + c.l / 2, r: c.w * 0.46 }));
+              pts.push([x + c.w / 2, y + c.l / 2]);
+            } else {
+              group.append(s('rect', { ...attrs, x: x + c.w * 0.04, y: y + c.l * 0.04, width: c.w * 0.92, height: c.l * 0.92, rx: c.w * 0.08 }));
+              pts.push([x + c.w * 0.04, y + c.l * 0.04]);
+            }
           }
           fills.append(group);
+          if (pts.length) {
+            item.shapes.push({ kind: 'cells', fill: color, round: c.round, cells: pts, cw: c.w * 0.92, ch: c.l * 0.92, r: c.round ? c.w * 0.46 : c.w * 0.08 });
+          }
           const singleVar = run.varieties.size === 1 ? [...run.varieties][0] : '';
           if (runs.length === 1) item.parts.push({ id: `season-${k}`, crop, shortCrop, variety: singleVar, color, dark, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
           else {
@@ -389,6 +514,7 @@
         // a band along the bed: the first crop at the end nearer the top or left of the page, so every bed reads the same way
         const hgt = geo.L * (a1 - a0), y = flip ? -geo.L / 2 + geo.L * a0 : geo.L / 2 - geo.L * a1;
         fills.append(s('rect', { ...attrs, x: -geo.W / 2, y, width: geo.W, height: hgt }));
+        item.shapes.push({ kind: 'rect', fill: color, x: -geo.W / 2, y, w: geo.W, h: hgt });
         item.parts.push({ id: `season-${k}`, crop, shortCrop, variety: '', color, dark, w: geo.W, l: hgt, cx: 0, cy: y + hgt / 2, along: hgt >= geo.W });
       });
       for (const part of item.parts) {
@@ -396,16 +522,27 @@
         part.el = s('text.bed-label' + (part.dark ? '.light' : ''), { transform: `translate(${part.cx} ${part.cy}) rotate(${base})`, 'text-anchor': 'middle', 'dominant-baseline': 'central', dataset: { hook: 'bed-label' } });
         fills.append(part.el);
       }
+      const isDim = !shownAlone(runs.map(x => x.c));
+      const isSel = !!(sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)));
+      const isSettle = !!(root.LRFCard && root.LRFCard.ringed(bed.id));
       item.planted = runs.length > 0;
+      item.dim = isDim;
+      item.sel = isSel;
+      item.hasSel = holdsSel;
+      item.willPlant = false;
+      item.named = false;
+      item.toSettle = isSettle;
+      item.mixing = g.hasAttribute('data-mixing');
       g.setAttribute('class', ['bed', geo.shape === 'circle' ? 'tower' : geo.shape === 'cells' ? 'pots' : '', runs.length ? 'is-planted' : 'is-empty',
-        shownAlone(runs.map(x => x.c)) ? '' : 'dim', sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)) ? 'sel' : '', holdsSel ? 'has-sel' : '', item.drop || '',
-        root.LRFCard && root.LRFCard.ringed(bed.id) ? 'to-settle' : ''].filter(Boolean).join(' '));
+        isDim ? 'dim' : '', isSel ? 'sel' : '', holdsSel ? 'has-sel' : '', item.drop || '',
+        isSettle ? 'to-settle' : ''].filter(Boolean).join(' '));
     }
     paintLens();
     if (root.LRFCard) root.LRFCard.keyFigure(true);   // the plan's figure in the key, with the card tried (#130)
     paintLegend(counts);
     paintHandles();
     paintGen++;
+    drawCanvas();
     scheduleLabels();
   }
   /** Once the "Whole season" button; kept for its callers: on chooses Whole season, off goes to On this date. */
@@ -429,7 +566,7 @@
     const Runs = root.LRFSuccessions, ghosts = Runs ? Runs.ghosts() : null, willPlant = new Set(((ghosts && ghosts.placed) || []).map(x => x.bed.id)), named = new Set((ghosts && ghosts.named) || []);
     for (const item of beds.values()) {
       const { bed, geo, g, fills } = item, status = eng.bedStatus(bed, date), cap = status.cap || 1;
-      clear(fills); item.parts = []; item.status = status;
+      clear(fills); item.parts = []; item.shapes = []; item.rows = []; item.resting = !!status.resting; item.status = status;
       const here = [...status.crops].sort((a, b) => a.field - b.field || String(a.planting.id).localeCompare(String(b.planting.id)));
       let used = 0, picking = false, holdsSel = false;
       for (const r of here) {
@@ -441,17 +578,33 @@
         picking = picking || ripe; holdsSel = holdsSel || id === selPlanting;
         tally(counts, r.c.id, bed.id);
         if (r.tw) {   // a tower is held whole
-          fills.append(geo.shape === 'circle' ? s('circle', { ...attrs, r: geo.W / 2 }) : s('rect', { ...attrs, x: -geo.W / 2, y: -geo.L / 2, width: geo.W, height: geo.L }));
+          if (geo.shape === 'circle') {
+            fills.append(s('circle', { ...attrs, r: geo.W / 2 }));
+            item.shapes.push({ kind: 'circle', fill, r: geo.W / 2 });
+          } else {
+            fills.append(s('rect', { ...attrs, x: -geo.W / 2, y: -geo.L / 2, width: geo.W, height: geo.L }));
+            item.shapes.push({ kind: 'rect', fill, x: -geo.W / 2, y: -geo.L / 2, w: geo.W, h: geo.L });
+          }
           item.parts.push({ id, crop, shortCrop, variety, short: String(bed.bed), dark, w: geo.W, l: geo.L, cx: 0, cy: 0, along: false }); break;
         }
         if (geo.cells) {
           // each crop in the containers that are its own for the season
           const c = geo.cells, mine = seatsOf(bed, c.count).get(id) || [], group = s('g', { 'data-planting': id });
+          const pts = [];
           for (const i of mine) {
             const [gx, gy] = c.grid.pos(i), x = -geo.W / 2 + gx, y = -geo.L / 2 + gy;
-            group.append(c.round ? s('circle', { ...attrs, cx: x + c.w / 2, cy: y + c.l / 2, r: c.w * 0.46 }) : s('rect', { ...attrs, x: x + c.w * 0.04, y: y + c.l * 0.04, width: c.w * 0.92, height: c.l * 0.92, rx: c.w * 0.08 }));
+            if (c.round) {
+              group.append(s('circle', { ...attrs, cx: x + c.w / 2, cy: y + c.l / 2, r: c.w * 0.46 }));
+              pts.push([x + c.w / 2, y + c.l / 2]);
+            } else {
+              group.append(s('rect', { ...attrs, x: x + c.w * 0.04, y: y + c.l * 0.04, width: c.w * 0.92, height: c.l * 0.92, rx: c.w * 0.08 }));
+              pts.push([x + c.w * 0.04, y + c.l * 0.04]);
+            }
           }
           fills.append(group); used += mine.length;
+          if (pts.length) {
+            item.shapes.push({ kind: 'cells', fill, round: c.round, cells: pts, cw: c.w * 0.92, ch: c.l * 0.92, r: c.round ? c.w * 0.46 : c.w * 0.08 });
+          }
           const run = longestRun(mine, c);
           if (mine.length >= c.count) item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, seats: mine, w: geo.W, l: geo.L, cx: 0, cy: 0, along: geo.L >= geo.W });
           else if (run) {
@@ -465,9 +618,21 @@
         const b = geo.ft ? boxOf(geo, f) : { x: -geo.W / 2, y: geo.L / 2 - geo.L * f.a1 / cap, w: geo.W, h: geo.L * (f.a1 - f.a0) / cap };
         if (b.h <= 0) continue;
         fills.append(s('rect', { ...attrs, x: b.x, y: b.y, width: b.w, height: b.h }));
+        item.shapes.push({ kind: 'rect', fill, x: b.x, y: b.y, w: b.w, h: b.h });
         // Rows, as they run down the bed.
         const rows = geo.ft && r.rows >= 1 && r.rows <= 16 ? r.rows : 0;
-        if (rows) { let d = ''; for (let i = 0; i < rows; i++) { const x = b.x + (i + 0.5) / rows * b.w; d += `M${x} ${b.y}V${b.y + b.h}`; } fills.append(s('path.bed-rows', { d, stroke: shade(fill, ROWS) })); }
+        if (rows) {
+          let d = '';
+          const xs = [];
+          const rowStroke = shade(fill, ROWS);
+          for (let i = 0; i < rows; i++) {
+            const x = b.x + (i + 0.5) / rows * b.w;
+            d += `M${x} ${b.y}V${b.y + b.h}`;
+            xs.push(x);
+          }
+          fills.append(s('path.bed-rows', { d, stroke: rowStroke }));
+          item.rows.push({ stroke: rowStroke, xs, y0: b.y, y1: b.y + b.h });
+        }
         item.parts.push({ id, crop, shortCrop, variety, color: fill, dark, w: b.w, l: b.h, cx: b.x + b.w / 2, cy: b.y + b.h / 2, along: b.h >= b.w, f });
       }
       // Containers: one name a crop, not one a planting (owner's word, Dec 9). Its successions and varieties share the crop's largest
@@ -492,16 +657,29 @@
         fills.append(part.el);
       }
       const planted = here.length > 0;
+      const isDim = !shownAlone(here.map(r => r.c));
+      const isSel = !!(sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)));
+      const isWill = willPlant.has(bed.id);
+      const isNamed = named.has(bed.id);
+      const isSettle = !!(root.LRFCard && root.LRFCard.ringed(bed.id));
       item.planted = planted;
+      item.dim = isDim;
+      item.sel = isSel;
+      item.hasSel = holdsSel;
+      item.willPlant = isWill;
+      item.named = isNamed;
+      item.toSettle = isSettle;
+      item.mixing = g.hasAttribute('data-mixing');
       g.setAttribute('class', ['bed', geo.shape === 'circle' ? 'tower' : geo.shape === 'cells' ? 'pots' : '', planted ? 'is-planted' : status.resting ? 'is-resting' : 'is-empty', picking ? 'is-picking' : '',
-        shownAlone(here.map(r => r.c)) ? '' : 'dim', sel && ((sel.type === 'bed' && sel.id === bed.id) || (sel.type === 'opening' && sel.bedId === bed.id)) ? 'sel' : '', holdsSel ? 'has-sel' : '',
-        willPlant.has(bed.id) ? 'will-plant' : '', named.has(bed.id) ? 'named' : '', item.drop || '', root.LRFCard && root.LRFCard.ringed(bed.id) ? 'to-settle' : ''].filter(Boolean).join(' '));
+        isDim ? 'dim' : '', isSel ? 'sel' : '', holdsSel ? 'has-sel' : '',
+        isWill ? 'will-plant' : '', isNamed ? 'named' : '', item.drop || '', isSettle ? 'to-settle' : ''].filter(Boolean).join(' '));
     }
     paintLens();
     if (root.LRFCard) root.LRFCard.keyFigure(false);   // the plan's figure in the key, with the card tried (#130)
     paintLegend(counts);
     paintHandles();
     paintGen++;
+    drawCanvas();
     scheduleLabels();
   }
   /**
@@ -514,12 +692,19 @@
     $('map').classList.toggle('lens-on', on);
     for (const item of beds.values()) {
       if (item.lensEl) { item.lensEl.remove(); item.lensEl = null; }
+      item.lensFill = null;
+      item.lensPersonal = false;
+      item.lensLight = false;
+      item.lensDraw = null;
       if (!on) { item.g.style.removeProperty('--lens'); continue; }
       const look = Lens.look(item.bed);
       if (!look) continue;
       item.g.style.setProperty('--lens', look.fill);
       item.g.setAttribute('class', item.g.getAttribute('class') + ' lensed ' + look.cls);
       item.lensText = look.label;
+      item.lensFill = look.fill;
+      item.lensPersonal = /\blens-personal\b/.test(look.cls);
+      item.lensLight = /\blens-(rev-5|use-4|use-5|for-sale)\b/.test(look.cls);
       item.lensEl = s('text.lens-fig', { 'text-anchor': 'middle', 'dominant-baseline': 'central' });
       item.g.append(item.lensEl);
     }
@@ -616,19 +801,26 @@
         if (on) holdsSel = true;
       }
       if (!holdsSel && selPlanting && item.season) holdsSel = item.season.some(x => x.list.some(p => p.id === selPlanting));
-      g.classList.toggle('sel', !!selBed && selBed === bed.id);
+      const isSel = !!selBed && selBed === bed.id;
+      const isSettle = !!(root.LRFCard && root.LRFCard.ringed(bed.id));
+      item.sel = isSel;
+      item.hasSel = holdsSel;
+      item.toSettle = isSettle;
+      g.classList.toggle('sel', isSel);
       g.classList.toggle('has-sel', holdsSel);
-      g.classList.toggle('to-settle', !!(root.LRFCard && root.LRFCard.ringed(bed.id)));
+      g.classList.toggle('to-settle', isSettle);
     }
     paintHandles();
+    drawCanvas();
   }
 
   // ── view transform ──
-  let lastZ = 0, lastPillZ = 0;
-  function applyView() {
-    const map = $('map'), ftPx = view.z / feetPerPx, rel = view.z / (view.home || view.z);
-    const zChanged = view.z !== lastZ;
-    lastZ = view.z;
+  let lastZ = 0, lastPillZ = 0, lastSvgZ = 0;
+  function syncSvgView(forceZ) {
+    const map = $('map');
+    const zDiff = forceZ || view.z !== lastSvgZ;
+    lastSvgZ = view.z;
+    svgViewDirty = false;
     $('mapWorld').setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.z})`);
     const sheet = $('mapSheet'), photo = $('mapPhoto');
     if (sheet.style.display !== 'none') {
@@ -640,29 +832,72 @@
       }
       sheet.style.transform = `translate(${view.x}px, ${view.y}px)`;   // the map's svg stands at the sheet's own origin, the view's top left
     }
-    if (zChanged) {
+    if (zDiff) {
       map.style.setProperty('--label-size', (10.5 / view.z) + 'px');
       map.style.setProperty('--tag-size', (9 / view.z) + 'px');
       map.style.setProperty('--garden-size', (11 / view.z) + 'px');
       map.style.setProperty('--sheet-corner', (8 / view.z) + 'px');   // the sheet's corner (css/app.css, .map-sheet) in the map's own measure
-      map.classList.toggle('z-rows', ftPx >= 4.2);
-      map.classList.toggle('z-tags', ftPx >= 2.6);
+      map.classList.toggle('z-rows', zRows);
+      map.classList.toggle('z-tags', zTags);
       // Close in, the photo is only a blur: let it fall back so the beds read.
-      $('mapPhoto').style.opacity = clamp(1 - (rel - 1.6) * 0.16, 0.34, 1);
+      photo.style.opacity = photoOpacity;
+    }
+  }
+  function setMovingState(moving) {
+    if (!useCanvas || moving === wasMoving) {
+      return;
+    }
+    wasMoving = moving;
+    $('map').classList.toggle('canvas-moving', moving);
+    if (moving) {
+      cachedMapRect = $('map').getBoundingClientRect();
+      return;
+    }
+    if (svgViewDirty) {
+      syncSvgView(true);
+    }
+    if (svgLabelsDirty) {
+      syncSvgLabels();
+    }
+    drawCanvas();
+  }
+  function applyView() {
+    const ftPx = view.z / feetPerPx, rel = view.z / (view.home || view.z);
+    const zChanged = view.z !== lastZ;
+    lastZ = view.z;
+    zRows = ftPx >= 4.2;
+    zTags = ftPx >= 2.6;
+    photoOpacity = clamp(1 - (rel - 1.6) * 0.16, 0.34, 1);
+    if (zChanged) {
       const bar = $('mapScale'), nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(n => n * ftPx >= 64) || 1000;   // 1 and 2 ft zoomed right in (#252)
       bar.style.width = (nice * ftPx) + 'px'; bar.textContent = `${nice} ft`;
       paintHandles();
     }
+    if (useCanvas) {
+      const moving = isMoving();
+      if (moving !== wasMoving) {
+        setMovingState(moving);
+      }
+      if (!moving) {
+        syncSvgView(zChanged);
+      } else {
+        svgViewDirty = true;
+        $('mapWorld').setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.z})`);
+      }
+      drawCanvas();
+    } else {
+      syncSvgView(zChanged);
+    }
     scheduleLabels();
     tell('view');
   }
-  // While the view is in motion (a glide, the wheel's chase) the names keep their size but are not fitted and set against each other
+  // While the view is in motion (a glide, the wheel's chase, a drag pan) the names keep their size but are not fitted and set against each other
   // on every frame: once in a while, and once when it stops.
   let labelsLater = 0, labelsAt = 0;
   function scheduleLabels() {
     cancelAnimationFrame(raf); clearTimeout(labelsLater);
     const now = performance.now();
-    if ((gliding || chase.raf) && now - labelsAt < 120) { labelsLater = setTimeout(scheduleLabels, 120); return; }
+    if (isMoving() && now - labelsAt < 120) { labelsLater = setTimeout(scheduleLabels, 120); return; }
     labelsAt = now; raf = requestAnimationFrame(updateLabels);
   }
   const fitStr = (str, room) => (str.length <= room ? str : str.slice(0, Math.max(1, room - 1)) + '…');
@@ -778,8 +1013,89 @@
     if (sp >= 4) return cut.slice(0, sp) + '…';
     return fitStr(str, maxChars);
   }
+  function syncSvgLabels() {
+    const z = view.z;
+    svgLabelsDirty = false;
+    for (const item of bedList) {
+      for (const part of item.parts) {
+        if (!part.el) {
+          continue;
+        }
+        const d = part.draw;
+        const k = d && d.show ? `${d.mode}|${Math.round(d.px * 4)}|${Math.round(z * 1000)}|${d.line1}|${d.line2}` : '0';
+        if (part._svgK === k) {
+          continue;
+        }
+        part._svgK = k;
+        if (!d || !d.show) {
+          part.el.style.display = 'none';
+          continue;
+        }
+        part.el.style.display = '';
+        part.el.style.setProperty('--label-size', (d.px / z) + 'px');
+        if (d.mode === '2') {
+          clear(part.el);
+          part.el.append(s('tspan', { x: 0, dy: '-0.46em' }, d.line1), s('tspan.lbl-var', { x: 0, dy: '1.14em' }, d.line2));
+        } else if (d.mode === 'cv') {
+          clear(part.el);
+          part.el.append(s('tspan', {}, d.line1), s('tspan.lbl-var', {}, ' · ' + d.line2));
+        } else {
+          part.el.textContent = d.line1;
+        }
+      }
+      if (item.lensEl) {
+        const lf = item.lensDraw;
+        const show = !!(lf && lf.show);
+        item.lensEl.style.display = show ? '' : 'none';
+        if (show) {
+          item.lensEl.textContent = lf.text;
+          item.lensEl.setAttribute('transform', `rotate(${lf.rot})`);
+        }
+      }
+      const td = item.tagDraw;
+      if (td && td.show) {
+        item.tag.style.display = '';
+        item.tag.setAttribute('text-anchor', td.anchor);
+        item.tag.setAttribute('transform', td.xform);
+      } else {
+        item.tag.style.display = 'none';
+      }
+    }
+    $('mapGardens').style.display = layers.labels ? '' : 'none';
+    if (layers.labels) {
+      const rePill = z !== lastPillZ;
+      lastPillZ = z;
+      for (const g of gardenDraw) {
+        const el = g.el;
+        if (!el) {
+          continue;
+        }
+        if (el._ty !== g.ty) {
+          el.setAttribute('transform', `translate(${g.gx} ${g.ty})`);
+          el._ty = g.ty;
+        }
+        const vis = g.show ? '' : 'hidden';
+        if (el.style.visibility !== vis) {
+          el.style.visibility = vis;
+        }
+        if (rePill || !el._pillSized) {
+          const pill = el.querySelector('.garden-pill');
+          if (pill) {
+            const pw = g.sw / z;
+            const ph = g.sh / z;
+            pill.setAttribute('x', (-pw / 2).toFixed(2));
+            pill.setAttribute('y', (-ph / 2).toFixed(2));
+            pill.setAttribute('width', pw.toFixed(2));
+            pill.setAttribute('height', ph.toFixed(2));
+            pill.setAttribute('rx', (4 / z).toFixed(2));
+            el._pillSized = true;
+          }
+        }
+      }
+    }
+  }
   function updateBedTags(gardenPills, uiObs) {
-    const z = view.z, tagsOn = $('map').classList.contains('z-tags'), farZoom = view.home > 0 && z < view.home * 1.25;
+    const z = view.z, tagsOn = useCanvas ? zTags : $('map').classList.contains('z-tags'), farZoom = view.home > 0 && z < view.home * 1.25;
     const picked = pickedBedId(), hoverId = hoveredBedId, eng = App.state.engine;
     const TAG_PX = 9, TAG_H = 10.5, GAP = 3, CLEAR = 2;
     const shownTagBoxes = [];
@@ -797,7 +1113,10 @@
     const hitsAnyBed = tBox => allBeds.some(b => overlaps(tBox, b.box, CLEAR, CLEAR) && boxHitsGeo(tBox, b.item.geo, z, CLEAR));
     for (const { items } of gardenBoxes.values()) {
       if (!layers.labels || !items.length) {
-        for (const it of items) it.tag.style.display = 'none';
+        for (const it of items) {
+          it.tagDraw = null;
+          if (!useCanvas) it.tag.style.display = 'none';
+        }
         continue;
       }
       const rects = items.filter(it => it.geo.shape !== 'circle');
@@ -869,7 +1188,7 @@
           const a = -geo.rot * Math.PI / 180, dxW = wx - geo.x, dyW = wy - geo.y;
           const lx = dxW * Math.cos(a) - dyW * Math.sin(a), ly = dxW * Math.sin(a) + dyW * Math.cos(a);
           const xform = `translate(${lx.toFixed(2)} ${ly.toFixed(2)}) rotate(${-geo.rot})`;
-          placed.push({ it, tBox, xform, focus: it.bed.id === picked || it.bed.id === hoverId, tiny: Math.min(geo.W, geo.L) * z < 8 });
+          placed.push({ it, tBox, lx, ly, xform, focus: it.bed.id === picked || it.bed.id === hoverId, tiny: Math.min(geo.W, geo.L) * z < 8 });
         }
       }
       let gardenFits = !farZoom && tagsOn && placed.every(e => !e.tiny && !hitsAnyBed(e.tBox));
@@ -883,10 +1202,15 @@
       }
       for (const e of placed) {
         const show = e.focus ? !hitsObstacle(e.tBox) : (gardenFits && !hitsObstacle(e.tBox));
-        e.it.tag.style.display = show ? '' : 'none';
+        e.it.tagDraw = show ? { show: true, text: String(e.it.bed.bed || ''), lx: e.lx, ly: e.ly, anchor, xform: e.xform } : null;
+        if (!useCanvas) {
+          e.it.tag.style.display = show ? '' : 'none';
+          if (show) {
+            e.it.tag.setAttribute('text-anchor', anchor);
+            e.it.tag.setAttribute('transform', e.xform);
+          }
+        }
         if (show) {
-          e.it.tag.setAttribute('text-anchor', anchor);
-          e.it.tag.setAttribute('transform', e.xform);
           shownTagBoxes.push(e.tBox);
         }
       }
@@ -894,21 +1218,22 @@
     return shownTagBoxes;
   }
   function updateLabels() {
-    const z = view.z, tagsOn = $('map').classList.contains('z-tags');
+    const z = view.z, tagsOn = useCanvas ? zTags : $('map').classList.contains('z-tags');
     // pots give their names to call-outs only while call-outs can stand; otherwise they keep them, as with Names
     const potting = notesCanShow();
     const labelState = `${z}|${layers.labels ? 1 : 0}|${tagsOn ? 1 : 0}|${paintGen}|${potting ? 1 : 0}`;
     if (labelState !== lastLabelState) {
       lastLabelState = labelState;
-      for (const { geo, parts, lensEl, lensText } of beds.values()) {
+      for (const item of bedList) {
+        const { geo, parts, lensEl, lensText } = item;
         // a row of pots drawn one by one: a name written across the pots cannot be read, so with call-outs chosen it is a call-out
         const potted = potting && !!geo.cells;
         for (const part of parts) {
           const along = (part.along ? part.l : part.w) * z, across = (part.along ? part.w : part.l) * z;
           const room = layers.labels && ((across >= 8.2 && along >= 22) || (tagsOn && across >= 7.2 && along >= 42));
           if (!room) {
-            part._shown = false; part._varShown = false; part._canClip = false; part._fallback = false;
-            if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
+            part._shown = false; part._varShown = false; part._canClip = false; part._fallback = false; part.draw = null;
+            if (!useCanvas && part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
             continue;
           }
           const crop = part.crop || '', shortCrop = part.shortCrop || crop, variety = part.variety || part.sub || '';
@@ -924,13 +1249,14 @@
             part._clipAvail = avail;
             part._clipCrop = shortCrop || crop;
             part._fallback = false;
-            if (part._k !== '0') {
+            part.draw = null;
+            if (!useCanvas && part._k !== '0') {
               part.el.style.display = 'none';
               part._k = '0';
             }
             continue;
           }
-          let modeKey = '', line1 = '', line2 = '', usePx = px, varShown = false;
+          let modeKey = '', mode = '1', line1 = '', line2 = '', usePx = px, varShown = false;
           if (twoLine) {
             const cPx = fitPxFor(crop, px, minPx, avail, 600);
             const sPx = !cPx ? fitPxFor(shortCrop, px, minPx, avail, 600) : 0;
@@ -946,16 +1272,17 @@
               if (vPx && measureBodyEm(line1, 600) * vPx <= avail) {
                 line2 = variety; usePx = vPx; varShown = true;
               }
+              mode = line2 ? '2' : '1';
               modeKey = line2 ? `2|${Math.round(usePx * 4)}|${line1}|${line2}` : `1|${Math.round(usePx * 4)}|${line1}`;
             }
           } else {
             const cvPx = variety ? fitPairPxFor(crop, variety, px, minPx, avail) : 0;
             const scvPx = !cvPx && variety && shortCrop ? fitPairPxFor(shortCrop, variety, px, minPx, avail) : 0;
             if (cvPx) {
-              line1 = crop; line2 = variety; usePx = cvPx; varShown = true;
+              line1 = crop; line2 = variety; usePx = cvPx; varShown = true; mode = 'cv';
               modeKey = `cv|${Math.round(usePx * 4)}|${line1}|${line2}`;
             } else if (scvPx) {
-              line1 = shortCrop; line2 = variety; usePx = scvPx; varShown = true;
+              line1 = shortCrop; line2 = variety; usePx = scvPx; varShown = true; mode = 'cv';
               modeKey = `cv|${Math.round(usePx * 4)}|${line1}|${line2}`;
             } else {
               const cPx = fitPxFor(crop, px, minPx, avail, 600);
@@ -967,13 +1294,14 @@
                 usePx = line1 ? px : minPx;
                 if (!line1) line1 = wholeWordFit(shortCrop, avail, minPx, 600);
               }
+              mode = '1';
               if (line1) modeKey = `1|${Math.round(usePx * 4)}|${line1}`;
             }
           }
           if (!line1) {
-            part._shown = false; part._varShown = false;
+            part._shown = false; part._varShown = false; part.draw = null;
             part._canClip = true; part._clipPx = minPx; part._clipAvail = avail; part._clipCrop = shortCrop || crop; part._fallback = false;
-            if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
+            if (!useCanvas && part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
             continue;
           }
           part._shown = true; part._varShown = varShown; part._canClip = false; part._fallback = false;
@@ -982,7 +1310,8 @@
             : line2 ? (measureBodyEm(line1, 600) + measureBodyEm(' · ' + line2, 400)) * usePx
             : measureBodyEm(line1, 600) * usePx;
           part._hPx = (twoLine && line2 ? 2.25 : 1.15) * usePx;
-          if (part._k !== modeKey) {
+          part.draw = { show: true, mode, line1, line2, px: usePx, rot: part._rot };
+          if (!useCanvas && part._k !== modeKey) {
             part._k = modeKey;
             part.el.style.display = '';
             part.el.style.setProperty('--label-size', (usePx / z) + 'px');
@@ -999,57 +1328,89 @@
         }
         if (lensEl) {
           const along = Math.max(geo.W, geo.L) * z, across = Math.min(geo.W, geo.L) * z, show = layers.labels && !!lensText && across >= 12 && along >= lensText.length * 6.6 + 6;
-          lensEl.style.display = show ? '' : 'none';
-          if (show) { lensEl.textContent = lensText; lensEl.setAttribute('transform', `rotate(${geo.shape === 'circle' ? -geo.rot : upright(geo.rot, geo.L >= geo.W ? -90 : 0)})`); }
-        }
-      }
-    }
-    $('mapGardens').style.display = layers.labels ? '' : 'none';
-    const names = [...$('mapGardens').children].sort((a, b) => (gardenSize.get(b.dataset.garden) || 0) - (gardenSize.get(a.dataset.garden) || 0));
-    const rePill = z !== lastPillZ;
-    if (layers.labels) {
-      lastPillZ = z;
-      for (const el of names) {
-        const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
-        if (rePill || !el.getAttribute('transform')) { el.setAttribute('transform', `translate(${gx} ${gy - 12 / z})`); el._ty = gy - 12 / z; }
-        const pill = el.querySelector('.garden-pill'), txt = el.querySelector('text');
-        if (pill && txt && (rePill || !el._sw)) {
-          const bb = txt.getBBox(), px = 6 / z, py = 2.5 / z, pw = bb.width + 2 * px, ph = bb.height + 2 * py;
-          pill.setAttribute('x', (bb.x - px).toFixed(2));
-          pill.setAttribute('y', (bb.y - py).toFixed(2));
-          pill.setAttribute('width', pw.toFixed(2));
-          pill.setAttribute('height', ph.toFixed(2));
-          pill.setAttribute('rx', (4 / z).toFixed(2));
-          el._sw = pw * z;
-          el._sh = ph * z;
+          const lRot = geo.shape === 'circle' ? -geo.rot : upright(geo.rot, geo.L >= geo.W ? -90 : 0);
+          item.lensDraw = show ? { show: true, text: lensText, rot: lRot, light: item.lensLight } : null;
+          if (!useCanvas) {
+            lensEl.style.display = show ? '' : 'none';
+            if (show) { lensEl.textContent = lensText; lensEl.setAttribute('transform', `rotate(${lRot})`); }
+          }
         }
       }
     }
     const { m, top, foot } = overlays(), obs = document.body.dataset.layout ? [] : [...top, ...foot];
     const kept = [];
     const plateBoxes = plateWorld.map(p => ({ id: p.id, l: p.x0 * z + view.x, r: p.x1 * z + view.x, t: p.y0 * z + view.y, b: p.y1 * z + view.y }));
-    if (layers.labels) {
-      for (const el of names) {
-        const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0, gb = el.dataset.gb ? +el.dataset.gb : gy;
-        const sw = el._sw || 80, sh = el._sh || 18, cx = gx * z + view.x;
-        const at = cy => ({ cy, l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 });
-        const crosses = box => kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
-          obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4) ||
-          plateBoxes.some(p => p.id !== el.dataset.garden && box.l < p.r && p.l < box.r && box.t < p.b && p.t < box.b);
-        // a name sits over its garden; where that would cross another garden or name it steps under its own garden, and where both would it is left out
-        const above = at(gy * z - 12 + view.y), below = at(gb * z + 12 + view.y);
-        const box = !crosses(above) ? above : !crosses(below) ? below : null, shown = box || above;
-        const off = shown.r < 0 || shown.l > m.width || shown.b < 0 || shown.t > m.height;
-        const ty = shown === below ? gb + 12 / z : gy - 12 / z;
-        if (el._ty !== ty) { el.setAttribute('transform', `translate(${gx} ${ty})`); el._ty = ty; }
-        const vis = box || off ? '' : 'hidden';
-        if (el.style.visibility !== vis) el.style.visibility = vis;
-        if (box && !off) kept.push(box);
+    if (useCanvas) {
+      const PILL_TEXT_H = 14;
+      if (layers.labels) {
+        for (const g of gardenDraw) {
+          g.sw = measureBodyEm(g.name, 650) * 11 + 12;
+          g.sh = PILL_TEXT_H + 5;
+          const cx = g.gx * z + view.x;
+          const at = cy => ({ cy, l: cx - g.sw / 2, r: cx + g.sw / 2, t: cy - g.sh / 2, b: cy + g.sh / 2 });
+          const crosses = box => kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
+            obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4) ||
+            plateBoxes.some(p => p.id !== g.id && box.l < p.r && p.l < box.r && box.t < p.b && p.t < box.b);
+          const above = at(g.gy * z - 12 + view.y), below = at(g.gb * z + 12 + view.y);
+          const box = !crosses(above) ? above : !crosses(below) ? below : null, shown = box || above;
+          const off = shown.r < 0 || shown.l > m.width || shown.b < 0 || shown.t > m.height;
+          g.ty = shown === below ? g.gb + 12 / z : g.gy - 12 / z;
+          g.show = !!(box || off);
+          if (box && !off) kept.push(box);
+        }
+      } else {
+        for (const g of gardenDraw) {
+          g.show = false;
+        }
+      }
+    } else {
+      $('mapGardens').style.display = layers.labels ? '' : 'none';
+      const names = [...$('mapGardens').children].sort((a, b) => (gardenSize.get(b.dataset.garden) || 0) - (gardenSize.get(a.dataset.garden) || 0));
+      const rePill = z !== lastPillZ;
+      if (layers.labels) {
+        lastPillZ = z;
+        for (const el of names) {
+          const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0;
+          if (rePill || !el.getAttribute('transform')) { el.setAttribute('transform', `translate(${gx} ${gy - 12 / z})`); el._ty = gy - 12 / z; }
+          const pill = el.querySelector('.garden-pill'), txt = el.querySelector('text');
+          if (pill && txt && (rePill || !el._sw)) {
+            const bb = txt.getBBox(), px = 6 / z, py = 2.5 / z, pw = bb.width + 2 * px, ph = bb.height + 2 * py;
+            pill.setAttribute('x', (bb.x - px).toFixed(2));
+            pill.setAttribute('y', (bb.y - py).toFixed(2));
+            pill.setAttribute('width', pw.toFixed(2));
+            pill.setAttribute('height', ph.toFixed(2));
+            pill.setAttribute('rx', (4 / z).toFixed(2));
+            el._sw = pw * z;
+            el._sh = ph * z;
+          }
+        }
+        for (const el of names) {
+          const gx = +el.dataset.gx || 0, gy = +el.dataset.gy || 0, gb = el.dataset.gb ? +el.dataset.gb : gy;
+          const sw = el._sw || 80, sh = el._sh || 18, cx = gx * z + view.x;
+          const at = cy => ({ cy, l: cx - sw / 2, r: cx + sw / 2, t: cy - sh / 2, b: cy + sh / 2 });
+          const crosses = box => kept.some(k => box.l < k.r + 6 && k.l < box.r + 6 && box.t < k.b + 4 && k.t < box.b + 4) ||
+            obs.some(o => box.l < o.r + 4 && o.l < box.r + 4 && box.t < o.b + 4 && o.t < box.b + 4) ||
+            plateBoxes.some(p => p.id !== el.dataset.garden && box.l < p.r && p.l < box.r && box.t < p.b && p.t < box.b);
+          // a name sits over its garden; where that would cross another garden or name it steps under its own garden, and where both would it is left out
+          const above = at(gy * z - 12 + view.y), below = at(gb * z + 12 + view.y);
+          const box = !crosses(above) ? above : !crosses(below) ? below : null, shown = box || above;
+          const off = shown.r < 0 || shown.l > m.width || shown.b < 0 || shown.t > m.height;
+          const ty = shown === below ? gb + 12 / z : gy - 12 / z;
+          if (el._ty !== ty) { el.setAttribute('transform', `translate(${gx} ${ty})`); el._ty = ty; }
+          const vis = box || off ? '' : 'hidden';
+          if (el.style.visibility !== vis) el.style.visibility = vis;
+          if (box && !off) kept.push(box);
+        }
       }
     }
     const tagBoxes = updateBedTags(kept, obs);
     if (!layers.labels) {
       if (notesEl) { notesEl.hidden = true; lastNoteKey = ''; }
+      if (useCanvas) {
+        if (!isMoving()) syncSvgLabels();
+        else svgLabelsDirty = true;
+        drawCanvas();
+      }
       return;
     }
     const bedLabelBoxes = [];
@@ -1069,6 +1430,14 @@
       }
     }
     updateNotes(kept, tagBoxes, bedLabelBoxes);
+    if (useCanvas) {
+      if (!isMoving()) {
+        syncSvgLabels();
+      } else {
+        svgLabelsDirty = true;
+      }
+      drawCanvas();
+    }
   }
   /**
    * Zoomed in to work: past Fit farm, and the middle soil bed in view at least CALLOUT_PX long on screen. Where no soil bed is in
@@ -1116,7 +1485,7 @@
   }
   function syncClipFallback(allowBeds, noted) {
     const z = view.z;
-    for (const { bed, parts } of beds.values()) {
+    for (const { bed, geo, parts } of beds.values()) {
       const wantBed = allowBeds && allowBeds.has(bed.id);
       for (const part of parts) {
         if (part._shown) continue;
@@ -1126,7 +1495,9 @@
           const text = fitStr(part._clipCrop, chars);
           const k = `clip|${Math.round(part._clipPx * 4)}|${text}`;
           part._fallback = true;
-          if (part._k !== k) {
+          const rot = geo.shape === 'circle' ? -geo.rot : upright(geo.rot, part.along ? -90 : 0);
+          part.draw = { show: true, mode: 'clip', line1: text, line2: '', px: part._clipPx, rot };
+          if (!useCanvas && part._k !== k) {
             part._k = k;
             part.el.style.display = '';
             part.el.style.setProperty('--label-size', (part._clipPx / z) + 'px');
@@ -1134,7 +1505,8 @@
           }
         } else if (part._fallback) {
           part._fallback = false;
-          if (part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
+          part.draw = null;
+          if (!useCanvas && part._k !== '0') { part.el.style.display = 'none'; part._k = '0'; }
         }
       }
     }
@@ -1157,9 +1529,13 @@
   function focusBed(item) {
     for (const x of beds.values()) x.g.classList.remove('key-focus');
     keyBed = item ? item.bed.id : null;
-    if (!item) return;
+    if (!item) {
+      drawCanvas();
+      return;
+    }
     item.g.classList.add('key-focus');
     $('mapSay').textContent = sayBed(item);
+    drawCanvas();
     const r = $('map').getBoundingClientRect(), box = item.g.getBoundingClientRect();
     if (box.right < r.left || box.left > r.right || box.bottom < r.top || box.top > r.bottom) reveal(item.bed.id);
   }
@@ -1168,8 +1544,21 @@
     svg.setAttribute('tabindex', '0');
     svg.setAttribute('aria-label', 'Farm map. Arrow keys go from bed to bed, Enter opens a bed, Escape comes back to the map.');
     svg.after(h('p.map-say', { id: 'mapSay', 'aria-live': 'polite' }));
-    svg.addEventListener('focus', () => { if (!keyBed) { const first = keyOrder()[0]; if (first) focusBed(first); } else if (beds.get(keyBed)) focusBed(beds.get(keyBed)); });
-    svg.addEventListener('blur', () => { for (const x of beds.values()) x.g.classList.remove('key-focus'); });
+    svg.addEventListener('focus', () => {
+      mapFocused = true;
+      if (!keyBed) {
+        const first = keyOrder()[0];
+        if (first) focusBed(first);
+      } else if (beds.get(keyBed)) {
+        focusBed(beds.get(keyBed));
+      }
+      drawCanvas();
+    });
+    svg.addEventListener('blur', () => {
+      mapFocused = false;
+      for (const x of beds.values()) x.g.classList.remove('key-focus');
+      drawCanvas();
+    });
     svg.addEventListener('keydown', e => {
       const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (step) {
@@ -1622,6 +2011,9 @@
       const held = bounded(view);
       if (held.z !== view.z) { view.x = held.x; view.y = held.y; view.z = held.z; applyView(); }
     }
+    if (useCanvas && !isMoving()) {
+      setMovingState(false);
+    }
   }
   /**
    * Take the view to `to` in one eased motion. The point in the middle of the map is carried in a straight line while the
@@ -1916,11 +2308,13 @@
     if (e.button === 1) e.preventDefault();   // no browser auto-scroll on a middle-button pan
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     $('map').setPointerCapture(e.pointerId);
+    const movingBefore = isMoving();
     hideTip(); settle(); revealDue = false;
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: view.z }; return; }
     if (pointers.size !== 1) return;
-    const start = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, target: e.target }, mouse = e.pointerType !== 'touch', free = e.button === 0 && !spaceDown && !locked;
-    const grip = free && e.target.closest('[data-handle]'), fill = free && mouse && !App.state.armed && e.target.closest('#mapBeds [data-planting]');
+    const hit = movingBefore && useCanvas ? (document.elementFromPoint(e.clientX, e.clientY) || e.target) : e.target;
+    const start = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, target: hit }, mouse = e.pointerType !== 'touch', free = e.button === 0 && !spaceDown && !locked;
+    const grip = free && hit.closest('[data-handle]'), fill = free && mouse && !App.state.armed && hit.closest('#mapBeds [data-planting]');
     const cur = grip && selected();
     if (cur) { gesture = { ...start, kind: 'stretch', edge: grip.dataset.handle, cur, result: null }; $('map').classList.add('stretching'); return; }
     if (fill) {
@@ -1968,6 +2362,12 @@
     const done = gesture; if (!pointers.size) gesture = null;
     $('map').classList.remove('panning', 'stretching');
     if (done && done.kind === 'pan') coast(e.type === 'pointercancel' ? null : done.trail);   // let go or cancelled alike (Codex on #146)
+    if (useCanvas && !isMoving()) {
+      setMovingState(false);
+      if (done && (done.kind === 'pan' || done.kind === 'pinch')) {
+        scheduleLabels();
+      }
+    }
     if (!done || e.type === 'pointercancel') { paintHandles(); return; }
     if (done.kind === 'stretch') {
       hideTip();
@@ -2070,10 +2470,23 @@
     return next ? `Comes out ${day(rem.out)} · ${next}` : `Comes out ${day(rem.out)}`;
   }
   function hover(e) {
+    const gEl = !locked && e.target.closest && e.target.closest('.garden-label');
+    const nextGarden = gEl ? gEl.dataset.garden || null : null;
+    if (nextGarden !== hoveredGardenId) {
+      hoveredGardenId = nextGarden;
+      drawCanvas();
+    }
     const el = !locked && e.target.closest && e.target.closest('[data-bed]');
-    if (!el) { hideTip(); return; }
+    if (!el) {
+      hideTip(!!nextGarden);
+      return;
+    }
     const nextHover = el.dataset.bed || null;
-    if (nextHover !== hoveredBedId) { hoveredBedId = nextHover; scheduleLabels(); }
+    if (nextHover !== hoveredBedId) {
+      hoveredBedId = nextHover;
+      drawCanvas();
+      scheduleLabels();
+    }
     const item = beds.get(el.dataset.bed), eng = App.state.engine;
     if (!item || !item.status) return;
     const { bed, status } = item, date = App.state.date, unit = eng.capUnit(bed), over = e.target.closest('[data-planting]');
@@ -2115,9 +2528,22 @@
     } else if (over && e.pointerType !== 'touch') nodes.push(h('div.tip-hint', 'Drag to move · Alt-drag to copy'));
     showTip(e, nodes, tipKey);
   }
-  const hideTip = () => {
-    $('tip').hidden = true; lastTipKey = '';
-    if (hoveredBedId) { hoveredBedId = null; scheduleLabels(); }
+  const hideTip = keepGarden => {
+    $('tip').hidden = true;
+    lastTipKey = '';
+    let changed = false;
+    if (hoveredBedId) {
+      hoveredBedId = null;
+      changed = true;
+      scheduleLabels();
+    }
+    if (keepGarden !== true && hoveredGardenId) {
+      hoveredGardenId = null;
+      changed = true;
+    }
+    if (changed) {
+      drawCanvas();
+    }
   };
 
   // ── drop targets (used by the drag controller) ──
@@ -2158,10 +2584,17 @@
     for (const [id, item] of beds) {
       const st = states ? states.get(id) : null;
       item.drop = st ? `drop-${st}${id === targetId ? ' drop-target' : ''}` : '';
+      item.dropOk = st === 'ok';
+      item.dropPartial = st === 'partial';
+      item.dropSwap = st === 'swap';
+      item.dropSplit = st === 'split';
+      item.dropBlocked = st === 'blocked';
+      item.dropTarget = !!st && id === targetId;
       const base = item.g.getAttribute('class').split(' ').filter(c => !c.startsWith('drop-'));
       item.g.setAttribute('class', base.concat(item.drop ? item.drop.split(' ') : []).join(' '));
     }
     $('map').classList.toggle('dropping', !!states);
+    drawCanvas();
     const over = $('mapOver');
     for (const el of over.querySelectorAll('.drop-layer')) el.remove();
     const item = target && beds.get(targetId), res = target && target.preview;
@@ -2184,17 +2617,48 @@
   let mixPill = null;
   function drawMixing() {
     const m = App.mixing && App.mixing(), eng = App.state.engine, bed = m && eng.bedOf(m.bedId), on = !!bed && App.state.view === 'map' && !document.body.dataset.layout;
-    if (!mixPill) { if (!on) return; mixPill = h('div.le-pill.mix-pill', { id: 'mixPill' }); $('mapView').append(mixPill); }
+    for (const item of bedList) {
+      item.mixing = false;
+    }
+    if (!mixPill) {
+      if (!on) {
+        return;
+      }
+      mixPill = h('div.le-pill.mix-pill', { id: 'mixPill' });
+      $('mapView').append(mixPill);
+    }
     mixPill.hidden = !on;
     for (const el of document.querySelectorAll('#mapBeds .bed[data-mixing]')) el.removeAttribute('data-mixing');   // an attribute, not a class: the map writes a bed's classes afresh each time it is painted
-    if (!on) return;
-    const item = beds.get(bed.id); if (item) item.g.setAttribute('data-mixing', '');
+    if (!on) {
+      drawCanvas();
+      return;
+    }
+    const item = beds.get(bed.id);
+    if (item) {
+      item.g.setAttribute('data-mixing', '');
+      item.mixing = true;
+    }
+    drawCanvas();
     const here = eng.cropsAt(bed.id, App.state.date), n = here.length, same = n > 1 && here.every(r => Math.abs(r.physicalLength - here[0].physicalLength) < 0.01);
     UI.clear(mixPill).append(h('b', 'Mixing'), h('span', { id: 'mixPillText' }, `${App.bedLabel(bed)} · ${num(n)} planting${n === 1 ? '' : 's'}${m.by === 'rows' ? ' · sharing the rows' : same ? ` · ${num(here[0].physicalLength, 1)} ft each` : ''} · drop the next one in`),
       h('button.btn.primary', { type: 'button', id: 'mixDone', title: 'Stop mixing this bed: the next drop on it asks again (Escape)', onclick: () => App.endMixing() }, 'Done'));
   }
   function init() {
     const svg = $('map');
+    if (Draw) {
+      canvasEl = document.createElement('canvas');
+      canvasEl.id = 'mapCanvas';
+      canvasEl.className = 'map-canvas';
+      canvasEl.setAttribute('aria-hidden', 'true');
+      const sheet = $('mapSheet');
+      if (sheet) {
+        sheet.before(canvasEl);
+      } else {
+        svg.before(canvasEl);
+      }
+      useCanvas = !!(canvasEl.getContext && canvasEl.getContext('2d'));
+      svg.classList.toggle('canvas-on', useCanvas);
+    }
     svg.addEventListener('pointerdown', onDown);
     svg.addEventListener('pointermove', onMove);
     svg.addEventListener('pointerup', onUp);
@@ -2242,12 +2706,22 @@
     // the map holds its zoom and place as after a move by hand, only held to the farm's bounds, and the card moves a space it would
     // cover (revealBed). Fit farm frames it again.
     new ResizeObserver(() => {
+      cachedMapRect = null;
       if (root.LRFCard && (root.LRFCard.docked() || cardOnMap())) view.moved = true;
       if (App.state.ready && App.state.view === 'map' && (!view.fitted || !view.moved)) fit();
       else if (App.state.ready && App.state.view === 'map') rebound(false);   // moved by hand: kept, only held to the farm (Codex on #146)
       if (App.state.ready && cardOnMap()) revealPick();   // a window made larger or smaller keeps what is picked clear of the card
       if (App.state.ready) fitLegend();
+      if (App.state.ready && App.state.view === 'map') {
+        drawCanvas();
+      }
     }).observe(svg);
+    root.addEventListener('resize', () => {
+      cachedMapRect = null;
+      if (App.state.ready && App.state.view === 'map') {
+        drawCanvas();
+      }
+    });
     $('legendMore').addEventListener('click', () => { legendOpen = !legendOpen; fitLegend(); scheduleLabels(); });
     const repaintIfShown = () => {
       if (App.state.view !== 'map') {
@@ -2270,6 +2744,7 @@
     });
     App.on('view', () => {
       if (App.state.view !== 'map') return;
+      cachedMapRect = null;
       if (mapStale) {
         ensureBuilt();
       } else if (paintStale || ghostsStale) {
@@ -2280,8 +2755,15 @@
       } else if (selStale) {
         paintSelection();
         scheduleLabels();
+      } else {
+        drawCanvas();
       }
       if (legendStale) fitLegend();
+    });
+    App.on('armed', () => {
+      if (App.state.view === 'map') {
+        drawCanvas();
+      }
     });
     // after the map is built again, not before: building draws every bed afresh, and the bed being mixed must keep its outline
     App.on('plan', drawMixing); App.on('mixing', drawMixing); App.on('date', drawMixing); App.on('view', drawMixing);
@@ -2311,7 +2793,22 @@
       scheduleLabels();
       if (App.state.sel) revealPick();
     });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measureCache.clear(); measureBodyFont = ''; lastPillZ = 0; lastLabelState = ''; lastNoteKey = ''; if (App.state.view === 'map') scheduleLabels(); });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        measureCache.clear();
+        measureBodyFont = '';
+        lastPillZ = 0;
+        lastLabelState = '';
+        lastNoteKey = '';
+        if (Draw) {
+          Draw.resetTheme();
+        }
+        if (App.state.view === 'map') {
+          scheduleLabels();
+          drawCanvas();
+        }
+      });
+    }
     App.on('view', () => { if (App.state.view === 'map' && backDue && !App.state.sel) requestAnimationFrame(goBack); });
     App.on('view', () => { if (App.state.view === 'map' && !view.fitted) requestAnimationFrame(() => fit()); });
     if (root.LRFMapLens) root.LRFMapLens.init();   // the key's heading as a menu, and Year beside the map's date (js/maplens.js)
@@ -2324,7 +2821,60 @@
   const toWorld = (cx, cy) => { const rect = $('map').getBoundingClientRect(); return [(cx - rect.left - view.x) / view.z, (cy - rect.top - view.y) / view.z]; };
   /** A map point on the page, measured from the map's own top left corner. */
   const toScreen = (x, y) => [x * view.z + view.x, y * view.z + view.y];
-  function lock(on) { locked = !!on; hideTip(); $('map').classList.toggle('locked', locked); if (!locked) rebound(true); scheduleLabels(); }   // Done in Edit layout: held to the farm again (the reviewer of #146)
+  function syncEditTransform(el) {
+    const id = el && el.dataset ? el.dataset.bed : '';
+    const item = id ? beds.get(id) : null;
+    if (!item) {
+      return false;
+    }
+    const tr = el.getAttribute('transform') || '';
+    const m = tr.match(/translate\(\s*([-\d.eE+]+)[\s,]+([-\d.eE+]+)\s*\)(?:\s*rotate\(\s*([-\d.eE+]+)\s*\))?/);
+    if (!m) {
+      return false;
+    }
+    const x = +m[1];
+    const y = +m[2];
+    const rot = m[3] !== undefined ? +m[3] : 0;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(rot)) {
+      return false;
+    }
+    item.liveGeo = { ...item.geo, x, y, rot };
+    return true;
+  }
+  function lock(on) {
+    locked = !!on;
+    hideTip();
+    $('map').classList.toggle('locked', locked);
+    if (useCanvas) {
+      if (locked && !editObserver && typeof MutationObserver !== 'undefined') {
+        editObserver = new MutationObserver(list => {
+          let moved = false;
+          for (const rec of list) {
+            if (syncEditTransform(rec.target)) {
+              moved = true;
+            }
+          }
+          if (moved) {
+            drawCanvas();
+          }
+        });
+        editObserver.observe($('mapBeds'), { attributes: true, attributeFilter: ['transform'], subtree: true });
+      } else if (!locked) {
+        if (editObserver) {
+          editObserver.disconnect();
+          editObserver = null;
+        }
+        for (const item of bedList) {
+          item.liveGeo = null;
+        }
+      }
+    }
+    if (!locked) {
+      rebound(true);
+    }
+    scheduleLabels();
+    drawCanvas();
+  }   // Done in Edit layout: held to the farm again (the reviewer of #146)
 
   root.LRFMap = { init, targetAt, showDrop, fit, fitFarm, fitGarden, revealBed, repaint: () => paint(), chosen, wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return seasonOn(); }, seasonOf,
     lock, watch: fn => { watchers.push(fn); }, shapeOf, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
