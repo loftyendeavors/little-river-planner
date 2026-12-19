@@ -7,6 +7,7 @@
 (function (root) {
   'use strict';
   const HOUR = 3600000;
+  const OFFLINE = 30;     // minutes: past this a controller is treated as offline before any send
   const OLD = 45;         // minutes: past this a reading is called old (the Worker reads every 15)
   const SILENT = 180;     // minutes: past this the house is taken to have gone quiet
   const UNDER = 3;        // °F under the set point that is worth a word: a heater cycles within it
@@ -140,7 +141,6 @@
         sensors: { humidity: sensed },
         now: read,
         controller: prog || { set: {}, stageStart: {} },
-        temporary: isObj(w) && w.temp === true ? { until: w.tempUntil || null } : null,
         hold: isObj(w) && w.hold === true,
         sends: isObj(w) && w.writes === true,
         stopped: isObj(w) && isObj(w.block) ? { why: String(w.block.why || ''), at: w.block.at || null } : null,
@@ -152,6 +152,7 @@
 
   /** Minutes since a house was read; null with no reading. */
   const age = (h, now) => (h.now ? (now - Date.parse(h.now.at)) / 60000 : null);
+  const isOffline = (h, now) => h.now === null || age(h, now) > OFFLINE;
   const isOld = (h, now) => h.now === null || age(h, now) > OLD;
   const isSilent = (h, now) => h.now === null || age(h, now) > SILENT;
   const under = h => (h.now && fin(h.now.setF) ? h.now.setF - h.now.tempF : 0);
@@ -163,7 +164,6 @@
     if (isOld(h, now)) return { level: 'watch', word: 'Old reading' };
     if (under(h) > UNDER) return { level: 'alert', word: 'Below set point' };
     if (h.stopped) return { level: 'alert', word: 'Changes stopped' };
-    if (h.temporary) return { level: 'watch', word: 'Temporary set point' };
     if (h.hold) return { level: 'watch', word: 'Settings locked' };
     if (h.now.heatOn) return { level: 'ok', word: 'Heating' };
     return { level: 'ok', word: fin(h.now.setF) ? `Set point ${h.now.setF}°F` : 'Read' };
@@ -222,5 +222,5 @@
     const other = isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Other heat ran about ${hoursWord(n.otherHeat.estBurnerHours)}, estimated.` : '';
     return `${low} ${heat}${other}`;
   }
-  root.LRFHouses = { OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOld, isSilent, state, needs, nightWords, short };
+  root.LRFHouses = { OFFLINE, OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOffline, isOld, isSilent, state, needs, nightWords, short };
 })(typeof window !== 'undefined' ? window : globalThis);
