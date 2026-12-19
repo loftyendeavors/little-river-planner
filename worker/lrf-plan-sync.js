@@ -18,6 +18,8 @@
  *
  * What it answers (the chef reader uses its own link, other private routes need a token from /login):
  *   GET    /chef/s/<link>    the single published restaurant sheet
+ *   GET    /chef/requests   latest chef plans for the signed-in farm
+ *   POST   /chef/s/<link>/batches   replace one request via the chef Worker binding
  *   GET    /chef/links      this farm's links
  *   PUT or DELETE /chef/links/<link>   publish from a saved plan or withdraw
  *
@@ -761,6 +763,13 @@ const chefPath = /^\/chef\/s\/([A-Za-z0-9_-]{43})$/;
 const chefPrefix = 'chef/links/';
 const chefGone = origin => json(410, { withdrawn: true }, origin);
 const chefUnknown = origin => json(404, { error: 'Nothing is served at that address.' }, origin);
+// The two production Workers share an account. Resolve the sibling only on
+// the standard sync hostname. Custom domains require an explicit setting.
+function chefPage(url, env) {
+  if (env.CHEF_ORIGIN !== undefined) return chefOrigin(env.CHEF_ORIGIN);
+  const match = /^lrf-plan-sync\.([a-z0-9-]+)\.workers\.dev$/.exec(url.hostname);
+  if (url.protocol === 'https:' && match) return 'https://lrf-chef-link.' + match[1] + '.workers.dev';
+}
 function chefOrigin(value) {
   if (!value) return undefined;
   try {
@@ -826,14 +835,115 @@ function chefFood(s) {
   return sheet;
 }
 
+// Each restaurant has one current request for its season. Use the very same
+// conditional object as publication and revocation. No separate order ledger.
+function chefItems(sheet, input) {
+  const require = ok => { if (!ok) throw new Error('Invalid request'); };
+  require(Array.isArray(input) && input.length <= 512);
+  const products = new Map([...sheet.crops, ...(sheet.trays?.mixes || [])].map(r => [r.id, r]));
+  const seen = new Set(), totals = new Map();
+  let count = 0;
+  return input.map(item => {
+    if (item.kind === 'suggest') {
+      require(typeof item.text === 'string' && item.text.trim() && item.text.length <= 280);
+      return { kind: 'suggest', text: item.text.trim() };
+    }
+    const { kind, row, variant, unit, dates, amount } = item;
+    const r = products.get(row);
+    require(r && (kind === 'amount' || kind === 'more') && unit === (r.unit || 'tray'));
+    require(typeof variant === 'string' && Array.isArray(dates) && dates.length && dates.length <= sheet.mondays.length);
+    require(Number.isFinite(amount) && amount >= 0 && amount <= 1000000);
+    const step = unit === 'lb' && amount < 10 ? 0.5 : 1;
+    require(Number.isInteger(amount / step) && (!amount || amount >= (r.min || 1)));
+    const varieties = r.varieties || [];
+    const named = varieties.find(v => v.id === variant);
+    for (const date of dates) {
+      const i = sheet.mondays.indexOf(date);
+      require(++count <= 4096 && i >= 0 && r.weekly[i] > 0);
+      require(!variant || (variant === '@mix' ? varieties.filter(v => v.weeks.includes(i)).length >= 2 : named?.weeks.includes(i)));
+      const key = row + '/' + date;
+      const line = key + '/' + variant + '/' + kind;
+      require(!seen.has(line));
+      seen.add(line);
+      if (kind === 'amount') {
+        const total = (totals.get(key) || 0) + amount;
+        require(total <= r.weekly[i]);
+        totals.set(key, total);
+      }
+    }
+    return { kind, row, variant, unit, dates, amount, name: r.name,
+      variantName: variant === '@mix' ? 'Mix' : named?.name || '' };
+  });
+}
+
+async function chefSubmit(request, bucket, token) {
+  const reply = (status, data) => json(status, data, null);
+  try {
+    const key = chefFile(token);
+    const record = await bucket.get(key);
+    if (!record) return chefUnknown(null);
+    const meta = record.customMetadata;
+    if (meta?.withdrawn || meta?.paused) return chefGone(null);
+    const bytes = await body(request, 65536);
+    if (!bytes) return reply(413, { error: 'Check the plan size.' });
+    const raw = await record.json();
+    const sheet = chefFood(raw);
+    let id, items;
+    try {
+      const input = JSON.parse(new TextDecoder().decode(bytes));
+      id = input.id;
+      if (typeof id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw Error();
+      if (raw._batch?.id !== id && input.version !== record.etag) return reply(412, { changed: true });
+      items = chefItems(sheet, input.items);
+    } catch (_) {
+      return reply(400, { error: 'Check the amounts and dates.' });
+    }
+    if (raw._batch?.id === id) {
+      if (JSON.stringify(items) !== JSON.stringify(raw._batch.items)) return reply(409, { changed: true });
+      return reply(200, { batch: raw._batch, version: record.etag });
+    }
+    const at = new Date().toISOString(), day = at.slice(0, 10);
+    const count = (raw._rate?.day === day ? raw._rate.count : 0) + 1;
+    if (count > 30) return reply(429, { error: 'Try tomorrow.' });
+    const batch = { id, at, items };
+    const updated = await bucket.put(key, JSON.stringify({ ...sheet, _batch: batch, _rate: { day, count } }), {
+      onlyIf: { etagMatches: record.etag }, customMetadata: meta, httpMetadata: { contentType: 'application/json' }
+    });
+    return updated ? reply(200, { batch, version: updated.etag }) : reply(412, { changed: true });
+  } catch (_) {
+    return reply(503, { error: 'Could not confirm the plan.' });
+  }
+}
+
+async function chefRequests(request, bucket, origin) {
+  const base = request.headers.get('x-lrf-base');
+  const plan = await bucket.head('plan');
+  if (!base || base !== plan?.etag) return json(412, { changed: true }, origin);
+  const batches = [];
+  for (const entry of await listAll(bucket, chefPrefix)) {
+    const token = entry.key.slice(chefPrefix.length, -5);
+    if (!chefKey.test(token) || entry.key !== chefFile(token) || entry.customMetadata?.withdrawn) continue;
+    const record = await bucket.get(entry.key);
+    const meta = record?.customMetadata;
+    if (!meta?.account || meta.withdrawn || meta.paused) continue;
+    const raw = await record.json();
+    if (!raw._batch?.items?.length) continue;
+    const { restaurant } = chefFood(raw);
+    batches.push({ restaurant, year: meta.year, current: meta.base === base, batch: raw._batch });
+  }
+  batches.sort((a, b) => b.batch.at.localeCompare(a.batch.at));
+  return json(200, { batches }, origin);
+}
+
+
 async function chefRead(bucket, token, origin) {
   try {
     const record = await bucket.get(chefFile(token));
     if (!record) return chefUnknown(origin);
     if (record.customMetadata?.withdrawn) return chefGone(origin);
     if (record.customMetadata?.paused) return json(410, { paused: true }, origin);
-    const sheet = chefFood(await record.json());
-    return json(200, { sheet }, origin);
+    const raw = await record.json();
+    return json(200, { sheet: chefFood(raw), version: record.etag, batch: raw._batch || null }, origin);
   } catch (_) {
     return json(503, { error: 'Harvest unavailable.' }, origin);
   }
@@ -857,7 +967,7 @@ async function chefLinks(request, bucket, origin, path) {
     const token = path.slice('/chef/links/'.length);
     if (!chefKey.test(token) || !['PUT','DELETE'].includes(method)) return chefUnknown(origin);
     const key = chefFile(token);
-    const old = await bucket.head(key);
+    const old = await bucket.get(key);
     if (old?.customMetadata?.withdrawn) return chefGone(origin);
     if (method === 'DELETE') {
       if (!old) return chefUnknown(origin);
@@ -879,9 +989,11 @@ async function chefLinks(request, bucket, origin, path) {
     const base = request.headers.get('x-lrf-base');
     const plan = await bucket.head('plan');
     if (!base || base !== plan?.etag) return json(412, { error: 'Refresh the saved plan.' }, origin);
+    const previous = old && await old.json();
+    const keep = { _batch: previous?._batch, _rate: previous?._rate, _revision: base };
     if (pause) {
       if (!old) return chefUnknown(origin);
-      const paused = await bucket.put(key, '{}', {
+      const paused = await bucket.put(key, JSON.stringify(keep), {
         onlyIf: { etagMatches: old.etag },
         customMetadata: { ...old.customMetadata, base, paused: '1' }
       });
@@ -899,7 +1011,7 @@ async function chefLinks(request, bucket, origin, path) {
         return json(409, { error: 'Open the current link for this restaurant.' }, origin);
       }
     }
-    const put = await bucket.put(key, JSON.stringify(sheet), {
+    const put = await bucket.put(key, JSON.stringify({ ...sheet, ...keep }), {
       onlyIf: old ? { etagMatches: old.etag } : new Headers({ 'if-none-match': '*' }),
       customMetadata: { account, year, base },
       httpMetadata: { contentType: 'application/json' }
@@ -922,10 +1034,11 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
+  if (path === '/chef/requests' && method === 'GET') return chefRequests(request, bucket, origin);
   if (path === '/chef/links' || path.startsWith('/chef/links/')) return chefLinks(request, bucket, origin, path);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
-    return json(200, { v: VERSION, chefOrigin: chefOrigin(env.CHEF_ORIGIN), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
+    return json(200, { v: VERSION, chefOrigin: chefPage(url, env), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
   if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now);
@@ -971,6 +1084,13 @@ export default {
       if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       // Only a GET for an exact chef path from the chef service binding can
       // omit Origin. No other route gains that exception or a planner session.
+      if (request.method === 'POST' && !origin && url.hostname === 'sync') {
+        const chef = resolveScope(url.pathname, env, farms);
+        const suffix = '/batches';
+        const match = chef.path?.endsWith(suffix) && chef.path.slice(0, -suffix.length).match(chefPath);
+        if (!match || !ready || !chef.key || chef.unset) return chefUnknown(origin);
+        return chefSubmit(request, scopeBucket(env.PLAN, chef.prefix), match[1]);
+      }
       if (request.method === 'GET' && (allowedOrigin(origin) || (!origin && url.hostname === 'sync'))) {
         const chef = resolveScope(url.pathname, env, farms);
         const match = chef.path?.match(chefPath);
