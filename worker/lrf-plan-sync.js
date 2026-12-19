@@ -1023,6 +1023,48 @@ async function chefLinks(request, bucket, origin, path) {
   }
 }
 
+// Orders use the same published restaurant identity as planning, with separate
+// storage and commands. Only the owner's service has a QuickBooks company.
+async function orderBridge(request, env, bucket, origin, token) {
+  const reply = (status,data) => json(status,data,origin,{'cache-control':'no-store'});
+  if (!env.ORDERS) return reply(503,{error:'Ordering is not connected.'});
+  try {
+    const bytes = await body(request,token ? 16384 : 524288);
+    if (!bytes) return reply(413,{error:'Check the order size.'});
+    const {input,harvest} = JSON.parse(new TextDecoder().decode(bytes));
+    if (!input || typeof input.action !== 'string') return reply(400,{error:'Check the order.'});
+    const plan = await bucket.head('plan');
+    if (!plan || (!token && request.headers.get('x-lrf-base') !== plan.etag)) {
+      return reply(412,{error:'Finish syncing and refresh orders.'});
+    }
+    let sheet;
+    if (token || ['approve','reserve'].includes(input.action)) {
+      let key;
+      if (token) key = chefFile(token);
+      else {
+        const entries = await listAll(bucket,chefPrefix);
+        const choices = entries.filter(e => e.customMetadata?.account === input.buyer &&
+          e.customMetadata?.year === input.year && !e.customMetadata?.paused && !e.customMetadata?.withdrawn);
+        if (choices.length !== 1) return reply(412,{error:'Check this restaurant link in Forecast.'});
+        key = choices[0].key;
+      }
+      const obj = await bucket.get(key);
+      if (!obj) return chefUnknown(origin);
+      const meta = obj.customMetadata;
+      if (meta?.withdrawn || meta?.paused) return chefGone(origin);
+      if (meta?.base !== plan.etag) return reply(412,{error:'The harvest changed. Refresh the link in a moment.'});
+      sheet = chefFood(await obj.json());
+      if (meta.account !== sheet.restaurant.id) return chefUnknown(origin);
+    }
+    const result = await env.ORDERS.fetch('https://orders/' + (token ? 'kitchen' : 'farm'),{
+      method:'POST',body:JSON.stringify({input,sheet,harvest:token ? undefined : harvest})
+    });
+    return reply(result.status,await result.json());
+  } catch {
+    return reply(503,{error:'Could not confirm. Refresh orders before trying again.'});
+  }
+}
+
 async function route(request, env, bucket, origin, url, path, now, seen) {
   const method = request.method;
   // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them
@@ -1034,6 +1076,9 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
+  if (path === '/orders' && method === 'POST' && !url.pathname.startsWith('/f/')) {
+    return orderBridge(request,env,bucket,origin,null);
+  }
   if (path === '/chef/requests' && method === 'GET') return chefRequests(request, bucket, origin);
   if (path === '/chef/links' || path.startsWith('/chef/links/')) return chefLinks(request, bucket, origin, path);
   if (path === '/state' && method === 'GET') {
@@ -1086,6 +1131,8 @@ export default {
       // omit Origin. No other route gains that exception or a planner session.
       if (request.method === 'POST' && !origin && url.hostname === 'sync') {
         const chef = resolveScope(url.pathname, env, farms);
+        const order = url.pathname.match(/^\/chef\/s\/([A-Za-z0-9_-]{43})\/orders$/);
+        if (order && ready && keyed) return orderBridge(request,env,env.PLAN,null,order[1]);
         const suffix = '/batches';
         const match = chef.path?.endsWith(suffix) && chef.path.slice(0, -suffix.length).match(chefPath);
         if (!match || !ready || !chef.key || chef.unset) return chefUnknown(origin);

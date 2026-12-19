@@ -1,0 +1,43 @@
+# Chef orders · #814
+
+The chef calendar's Order for delivery button and Forecast's Orders button work on the same requests. The independent planner and chef branches must be reviewed together. Neither requires a new login for a chef. This is a first pass for review. No production connection is provisioned by this change.
+
+## What belongs where
+
+| Surface | Source and action |
+| --- | --- |
+| Chef calendar | Keep interviews, favourites, season estimates, suggestions and planning batches as they are. Only Send order request posts to the new route. A chef gets the current sheet for their link, their own remaining offer and their own order history for that season. |
+| Forecast | Orders is beside Chef inbox. A grower may reserve, approve final quantities or decline. The same restaurant share, allowed varieties, unit and published price apply. A changed price, expired link or stale plan blocks a new approval. |
+| Harvest and packing | Existing commercial marketable picks for the delivery week set the maximum available. Remove reservations, final quantities, packing losses and recorded other use once. An unfilled amount is released by default. The pack list combines reservations by delivery day, crop, variety and unit, with a direct route to each kitchen. |
+| QuickBooks Online | A final approval or completed pack stores the invoice job with the order. The private Worker attempts it and the minute schedule recovers interrupted work. The sales reader in js/sales.js stays the source of sold quantities when invoices are imported. Reading a sale never consumes more produce. |
+| Demand and Successions | No order writes buyer demand, recalculates a succession or changes the plan. For a future shortfall prompt, compare final plus reserved amounts against the existing buyer and week in the inbox. Show the difference without adding the full order to an existing plan. |
+| Home and Tasks | The next read-only additions can use the same farm view. Show pending count, earliest packing date and invoices needing attention on Home. Open the existing pack list from Tasks. Neither surface should send a second approval or store another copy. |
+
+The trial uses a rolling 14-day request window in New York time. Any listed date is a request. It does not promise a delivery route. Availability has a Monday boundary and no carryover. An order may be requested ahead of harvest but can only be approved once the commercial log covers the delivery week. Whole units are counted exactly. Weight requests use half-unit steps, packing supports thousandths, and line totals round once to cents. Prices must resolve to cents. One confirmation finishes one order. There is no partial backorder, automatic customer email, inventory recount, or automated credit or void.
+
+## Private service
+
+The chef Worker passes same-origin JSON to the existing SYNC binding. The planner's own farm uses the signed-in sync endpoint with the current plan stamp. The sync Worker forwards only to the private ORDERS binding. It supplies a validated, active restaurant sheet for the kitchen or a new approval. An order cannot come from a planning batch, the sample page, a friend's farm or the static preview. A withdrawal cuts off further access, while the farm keeps existing order records.
+
+The owner client recomputes the commercial harvest projection from the synced plan using the forecast rules. As with recording a harvest, the signed-in grower is trusted for those figures. No plan bytes or link tokens go to the order service. The dedicated BOOK binding holds a single conditional order book and separate OAuth state. This suits one small farm. Test R2 contention and add archival before scaling to a larger history. A conflict requires a refresh. Check coverage again after changes to the harvest log. Do not use the weekly view as a perpetual cooler count.
+
+## Configuration and verification before rollout
+
+1. Review both commits and the screen flow. Keep the service private with no public route. Create a dedicated **sandbox** bucket and Worker first, with different bindings and names from production. The sync deployment requires the service named in its configuration to exist. Test the private binding before deploying either screen.
+2. Use a QuickBooks Online Accounting app already authorized by its owner for the sandbox company. The initial authorization and reauthorization are external setup steps. Keep QBO_CLIENT_ID, QBO_CLIENT_SECRET and QBO_REFRESH_TOKEN in the order Worker's secret store. The service saves rotated tokens in its own private bucket. On reauthorization, replace only that client's saved OAuth record in the correct environment with the job runner paused. Never expose the bucket publicly or include it in plan restores.
+3. Configure QBO_MAP as a private JSON object binding with mode set to sandbox, realm as a string, customers keyed by stable planner restaurant ID, and items keyed by the exact crop|unit or crop|unit|thing SKU. Values are **string IDs** from the same company. Verify names, units, tax settings and account mappings independently before allowing writes. Missing mappings hold the invoice for review. There is no name matching or automatic item creation.
+4. Run the checks below, then test both paths against the actual sandbox, including a short pack, a changed offer, a missing mapping, duplicate taps, a dropped acknowledgement and a failed authorization. Verify one invoice and no email, validate customer, currency, line units, tax, rounding and transaction date, then compare a sales read. Confirm the farm's timezone and delivery windows with the grower. Use a fresh, separately provisioned book for production. Only production mode **and** a matching LIVE_COMPANY allow a live destination. A sandbox job cannot switch companies.
+5. Each job keeps the same request ID and frozen body across retries. A timeout retries with backoff. After repeated failures inspect the books before retrying. An existing invoice with an unexpected customer or total requires manual reconciliation. Never generate a replacement request identifier to clear an error. If a mapping was wrong on a submitted job, reconcile it in QuickBooks before any further action. The grower's numbers are pre-tax amounts.
+
+Run from the planner repository root.
+
+```sh
+node --test tools/orders_test.mjs
+python3 tools/orders_faults.py
+node tools/sync_worker_test.mjs
+node tools/hydrawise_worker_test.mjs
+node tools/houses_worker_test.mjs
+node tools/scale.mjs check
+```
+
+On the chef branch run `node --test tests/chef_orders_test.mjs` and the normal chef build and device checks. Keep browser testing separate from the private example, which uses in-memory receipts. [Invoice workflow](https://static.developer.intuit.com/output_html/qbo/docs/workflows/create-an-invoice.html) · [Request IDs](https://static.developer.intuit.com/output_html/qbo/docs/learn/learn-basic-field-definitions.html) · [OAuth lifecycle](https://static.developer.intuit.com/output_html/qbo/docs/develop/authentication-and-authorization/faq.html).

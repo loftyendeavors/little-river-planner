@@ -1,0 +1,41 @@
+"""Each deliberate order defect must fail a test that passes on the original."""
+from pathlib import Path
+from shutil import copytree
+from subprocess import run
+from tempfile import TemporaryDirectory
+
+root = Path(__file__).resolve().parents[1]
+faults = [
+    ("book.mjs", "row.remaining -= n;", "row.remaining -= 0;"),
+    ("book.mjs", "if (o.state === 'reserved') s.held += l.requested;", ""),
+    ("book.mjs", "s.out += l.final;", "s.out += l.requested;"),
+    ("quickbooks.mjs", "Qty:l.final/1000", "Qty:l.requested/1000"),
+    ("quickbooks.mjs", " + job.requestId;", " + crypto.randomUUID();"),
+    ("service.mjs", "onlyIf:etag ? {etagMatches:etag} : new Headers({'if-none-match':'*'})", "onlyIf:undefined"),
+    ("book.mjs", "o.buyer === sheet.restaurant.id && o.season", "o.season"),
+]
+
+def test(folder):
+    return run(["node", "--test", "tools/orders_test.mjs"], cwd=folder,
+               text=True, capture_output=True, timeout=45)
+
+if test(root).returncode:
+    raise SystemExit("Original failed. Run node --test tools/orders_test.mjs first.")
+with TemporaryDirectory() as temp:
+    scratch = Path(temp)
+    for directory in ["tools", "js", "worker"]:
+        copytree(root / directory, scratch / directory, ignore=lambda d, names: [
+            n for n in names if n not in ["fake_r2.mjs", "orders_test.mjs", "orders.js",
+                "sales.js", "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "service.mjs"]])
+    if test(scratch).returncode:
+        raise SystemExit("Test fixture incomplete")
+    for name, old, new in faults:
+        file = scratch / "worker" / "orders" / name
+        source = file.read_text()
+        assert source.count(old) == 1, old
+        file.write_text(source.replace(old, new))
+        result = test(scratch)
+        file.write_text(source)
+        if not result.returncode or "AssertionError" not in result.stdout:
+            raise SystemExit("Check the fault: " + old)
+        print("caught", old)

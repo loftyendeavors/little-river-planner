@@ -1,0 +1,253 @@
+// Run with node --test tools/orders_test.mjs. No requests leave the process.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeBucket } from './fake_r2.mjs';
+import worker from '../worker/lrf-plan-sync.js';
+import { handle, drain } from '../worker/orders/service.mjs';
+import { target } from '../worker/orders/quickbooks.mjs';
+import { monday } from '../worker/orders/book.mjs';
+import ui from '../js/orders.js';
+import Sales from '../js/sales.js';
+const now = Date.parse('2027-08-11T01:00:00Z');
+const day = '2027-08-10';
+const week = '2027-08-09';
+const sheet = id => ({
+  v:1,restaurant:{ id,name:'Kitchen '+id },updated:day,farm:{name:'Farm'},mondays:[week],
+  crops:[{id:'tom',kind:'veg',name:'Tomato',unit:'lb',min:1,price:2,weekly:[18],photo:'',
+    varieties:[{id:'red',name:'Red',weeks:[0]}]}],
+  trays:{mixes:[{id:'micro_pea',name:'Pea',weekly:[4],price:8}]}
+});
+const harvest = [{row:'tom',sku:'tom|lb',unit:'lb',week,picked:24000},
+  {row:'micro_pea',sku:'micro|tray|pea',unit:'tray',week,picked:4000}];
+const item = (amount=12000) => ({row:'tom',variant:'',unit:'lb',amount,cents:200});
+const cart = (...items) => ({action:'submit',id:crypto.randomUUID(),day,items:items.length?items:[item()]});
+function setup() {
+  const env = {BOOK:fakeBucket().bucket,QBO_MAP:{realm:'100',mode:'sandbox',customers:{a:'10',b:'11'},items:{'tom|lb':'22','micro|tray|pea':'23'}},
+    QBO_CLIENT_ID:'test',QBO_CLIENT_SECRET:'test',QBO_REFRESH_TOKEN:'test'};
+  const chef = (input={action:'menu'},id='a') => handle(env,'/kitchen',{input,sheet:sheet(id)},now);
+  const farm = (input={action:'list'},h=harvest,s=sheet('a')) => handle(env,'/farm',{input,harvest:h,sheet:s},now);
+  const act = (view,action,more={}) => ({action,key:view.orders[0].key,revision:view.revision,...more});
+  const saved = async () => (await env.BOOK.get('orders/v1')).json();
+  const posts = [];
+  const send = async (url,options) => {
+    if (url.includes('/tokens/')) return Response.json({access_token:'valid',refresh_token:'rotated',expires_in:3600});
+    posts.push({url,body:JSON.parse(options.body)});
+    const b = posts.at(-1).body;
+    return Response.json({Invoice:{Id:'5',DocNumber:'202',CustomerRef:b.CustomerRef,TotalAmt:b.Line.reduce((n,l)=>n+l.Amount,0)}});
+  };
+  return {env,chef,farm,act,saved,posts,send,run:(fn=send,at=now) => drain(env,fn,at)};
+}
+
+test('seasonal interest cannot order, fresh orders are separate by restaurant and retry once',async () => {
+  const {chef,farm} = setup();
+  await assert.rejects(chef({action:'amount',amount:12}));
+  const input = cart();
+  await chef(input);
+  const mine = await chef(input);
+  assert.equal(mine.orders.length,1);
+  assert.equal(mine.weeks[0].items[0].remaining,6000);
+  assert.equal((await chef(undefined,'b')).orders.length,0);
+  assert.equal((await farm()).orders[0].state,'pending');
+  await assert.rejects(chef({...input,note:'Changed'}));
+  assert.equal((await farm()).stock[0].free,24000);
+  assert.equal(mine.dates[0],day);
+  assert.equal(monday('2027-01-01'),'2026-12-28');
+});
+test('one weekly limit across varieties, dates and orders, a whole tray and exact account price',async () => {
+  const {chef} = setup();
+  const red = {...item(8000),variant:'red'};
+  await assert.rejects(chef(cart(item(),red)));
+  await chef(cart(item(9000),red));
+  await assert.rejects(chef({...cart(item(2000)),day:'2027-08-11'}));
+  for (const line of [{...item(),unit:'each'},{...item(),cents:1},{...item(),variant:'unknown'},item(-1),
+    {row:'micro_pea',unit:'tray',amount:1500,variant:'',cents:800}]) await assert.rejects(chef(cart(line)));
+  await assert.rejects(chef({...cart(),day:'2027-02-30'}));
+  await assert.rejects(chef({...cart(),day:'2027-08-09'}));
+});
+test('approval of a final 12 lb makes one $24 invoice for the mapped restaurant and crop',async () => {
+  const {chef,farm,act,posts,run,saved} = setup();
+  await chef(cart());
+  const input = act(await farm(),'approve');
+  const approved = await farm(input);
+  assert.equal(approved.stock[0].free,12000);
+  assert.equal((await saved()).orders[0].invoice.state,'queued');
+  await assert.rejects(farm(input));
+  await run();
+  await run();
+  assert.equal(posts.length,1);
+  const {body,url} = posts[0];
+  assert.match(url,/^https:\/\/sandbox-quickbooks.api.intuit.com\/v3\/company\/100\/invoice\?requestid=[a-f0-9-]{36}$/);
+  assert.equal(body.TxnDate,day);
+  assert.equal(body.CustomerRef.value,'10');
+  assert.equal(body.Line[0].Amount,24);
+  assert.deepEqual(body.Line[0].SalesItemLineDetail,{ItemRef:{value:'22'},Qty:12,UnitPrice:2});
+  assert.equal((await farm()).orders[0].invoice.number,'202');
+  assert.equal((await chef()).orders[0].invoice,undefined);
+  assert.equal((await chef()).orders[0].lines[0].sku,undefined);
+  const invoice = {...body,Id:'5',Line:[{...body.Line[0],Id:'1'}]};
+  const records = Sales.read([], [invoice], []).records;
+  assert.equal(Sales.read(records,[invoice],[]).records.length,1);
+  assert.equal((await farm()).stock[0].free,12000);
+});
+for (const loss of [false,true]) {
+  test('reserve 12 lb, pack 10 lb, charge $20 and '+(loss?'lose':'release')+' 2 lb',async () => {
+    const {chef,farm,act,run,posts} = setup();
+    await chef(cart());
+    const v = await farm(act(await farm(),'reserve'));
+    await run();
+    assert.equal(posts.length,0);
+    assert.equal(v.stock[0].held,12000);
+    for (const amount of [0,13000,-1,NaN]) await assert.rejects(farm(act(v,'pack',{packed:[{amount}]})));
+    const end = await farm(act(v,'pack',{packed:[{amount:10000,loss}]}));
+    assert.equal(end.stock[0].free,loss?12000:14000);
+    assert.equal(end.stock[0].held,0);
+    await run();
+    assert.equal(posts[0].body.Line[0].Amount,20);
+    assert.equal(posts[0].body.Line[0].SalesItemLineDetail.Qty,10);
+    assert.equal((await chef()).orders[0].lines[0].final,10000);
+    await assert.rejects(farm(act(await farm(),'pack',{packed:[{amount:10000}]})));
+  });
+}
+test('one invoice for a mixed basket, zero packed lines omitted, fractional pounds rounded to cents', async () => {
+  const {chef,farm,act,run,posts} = setup();
+  await chef(cart(item(),{...item(2000),variant:'red'},{row:'micro_pea',unit:'tray',variant:'',cents:800,amount:2000}));
+  const v = await farm(act(await farm(),'reserve'));
+  await farm(act(v,'pack',{packed:[{amount:9999},{amount:0},{amount:2000}]}));
+  await run();
+  assert.deepEqual(posts[0].body.Line.map(l=>l.Amount),[20,16]);
+  assert.equal(posts[0].body.Line[1].SalesItemLineDetail.ItemRef.value,'23');
+});
+test('no silent approval on a changed price, ambiguous unit, unpicked or insufficient harvest',async () => {
+  const {chef,farm,act} = setup();
+  await chef(cart());
+  const input = act(await farm(),'approve');
+  const other = sheet('a');
+  other.crops[0].price=3;
+  await assert.rejects(farm(input,harvest,other));
+  await assert.rejects(farm(input,[]));
+  await assert.rejects(farm(input,[{...harvest[0],sku:'tom|each'}]));
+  await assert.rejects(farm(input,[{...harvest[0],picked:11999}]));
+  assert.equal((await farm()).orders[0].state,'pending');
+});
+test('competing decisions and simultaneous submissions have one winner',async () => {
+  const {chef,farm,act} = setup();
+  const accepted = async jobs => (await Promise.allSettled(jobs)).filter(r=>r.status==='fulfilled').length;
+  assert.equal(await accepted([chef(cart()),chef(cart())]),1);
+  const v = await farm();
+  assert.equal(await accepted([farm(act(v,'reserve')),farm(act(v,'approve'))]),1);
+  assert.equal((await farm()).stock[0].free,12000);
+});
+test('other use respects holds, declining releases produce and never bills',async () => {
+  const {chef,farm,act,run,posts} = setup();
+  await chef(cart());
+  const v = await farm(act(await farm(),'reserve'));
+  const used = {...harvest[0],action:'other',reason:'Donation',revision:v.revision};
+  await assert.rejects(farm({...used,amount:12500}));
+  const after = await farm({...used,amount:2500});
+  const end = await farm(act(after,'decline'));
+  await run();
+  assert.equal(end.stock[0].free,21500);
+  assert.equal(posts.length,0);
+  assert.equal((await chef()).weeks[0].items[0].remaining,18000);
+});
+test('lost QuickBooks reply retries the same persisted request without remapping or double billing',async () => {
+  const {chef,farm,act,run,send,posts,env} = setup();
+  await chef(cart());
+  await farm(act(await farm(),'approve'));
+  await run(async (...args) => {
+    const res = await send(...args);
+    if (posts.length) throw Error('Connection lost after receipt');
+    return res;
+  });
+  assert.equal((await farm()).orders[0].invoice.state,'queued');
+  env.QBO_MAP.items['tom|lb']='99';
+  await run(send,now+150000);
+  assert.equal(posts.length,2);
+  assert.deepEqual(posts[0],posts[1]);
+  assert.equal((await farm()).orders[0].invoice.state,'created');
+});
+test('unmapped items hold the invoice, production requires the exact company and cannot take sandbox jobs',async () => {
+  const {env,chef,farm,act,run,posts} = setup();
+  await chef(cart());
+  env.QBO_MAP.items={};
+  let v = await farm(act(await farm(),'approve'));
+  assert.equal(v.orders[0].invoice.state,'check');
+  env.QBO_MAP.items={'tom|lb':'22'};
+  v = await farm(act(v,'retry'));
+  env.QBO_MAP.mode='production';
+  assert.equal(target(env),'');
+  env.LIVE_COMPANY='100';
+  await run();
+  assert.equal(posts.length,0);
+  assert.equal((await farm()).orders[0].invoice.state,'check');
+});
+test('a confirmed invoice with a different total is flagged and never posted again',async () => {
+  const {chef,farm,act,run,send,posts} = setup();
+  await chef(cart());
+  await farm(act(await farm(),'approve'));
+  await run(async (...args) => {
+    const r = await send(...args);
+    return posts.length ? Response.json({Invoice:{Id:'9',TotalAmt:29,CustomerRef:{value:'10'}}}) : r;
+  });
+  const v = await farm();
+  assert.equal(v.orders[0].invoice.state,'check');
+  await assert.rejects(farm(act(v,'retry')));
+  assert.equal(posts.length,1);
+});
+test('saved commercial marketable harvest alone feeds order availability',() => {
+  const entry = {date:day,plantingId:'1',cropId:'tom',marketable:7.25,culls:6,unit:'lb'};
+  const rows = [{cropId:'tom',unit:'lb'}];
+  const app = {state:{engine:{planting:id=>id==='3'?null:{id}}},
+    harvestEntries:()=>[entry,{...entry,plantingId:'2'},{...entry,plantingId:'3'}]};
+  const source = {kept:()=>({rows}),useOf:(_,p)=>({personal:p.id==='2'})};
+  assert.deepEqual(ui.harvestOf(app,source),[{...harvest[0],picked:7250}]);
+});
+test('planner session and restaurant link reach different actions, paused or withdrawn links stop',async () => {
+  const {env:privateEnv} = setup();
+  const {bucket} = fakeBucket();
+  const service = (await import('../worker/orders/service.mjs')).default;
+  const env = {PLAN:bucket,SYNC_KEY:crypto.randomUUID(),SYNC_FARMS:JSON.stringify({test:crypto.randomUUID()}),
+    ORDERS:{fetch:(url,options)=>service.fetch(new Request(url,options),privateEnv,{waitUntil:()=>{}})}};
+  const stamp = (await bucket.put('plan','no order writes here')).etag;
+  const site = 'https://loftyendeavors.github.io';
+  const link = 'a'.repeat(43);
+  const path = 'chef/links/'+link+'.json';
+  const headers = {origin:site,'content-type':'application/json','x-lrf-base':stamp};
+  const post = (path,body,headers={})=>worker.fetch(new Request('https://sync/'+path,{method:'POST',headers,body:JSON.stringify(body)}),env);
+  const login = async (prefix,key) => (await (await post(prefix+'login',{key},headers)).json()).token;
+  const token = await login('',env.SYNC_KEY);
+  const owner = {...headers,authorization:'Bearer '+token};
+  const fake = await login('f/test/',JSON.parse(env.SYNC_FARMS).test);
+  assert.ok(fake);
+  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
+  const current = {...sheet('a'),mondays:[monday(today)]};
+  const stock = harvest.map(s=>({...s,week:monday(today)}));
+  const put = (extra={})=>bucket.put(path,JSON.stringify(current),{customMetadata:{account:'a',year:today.slice(0,4),base:stamp,...extra}});
+  await put();
+  const chef = input=>post('chef/s/'+link+'/orders',{input,harvest:stock});
+  const list = {input:{action:'list'},harvest:stock};
+  assert.equal((await post('orders',list,headers)).status,401);
+  assert.equal((await post('f/test/orders',list,{...headers,authorization:'Bearer '+fake})).status,404);
+  assert.equal((await post('orders',list,{...owner,'x-lrf-base':'old'})).status,412);
+  assert.equal((await chef({action:'approve'})).status,400);
+  const response = await chef({...cart(),day:today,buyer:'b'});
+  assert.equal(response.status,200);
+  const out = await response.json();
+  assert.equal(out.orders.length,1);
+  assert.equal(out.stock,undefined);
+  const view = await (await post('orders',list,owner)).json();
+  assert.equal(view.orders[0].buyer,'a');
+  assert.deepEqual(await (await bucket.get(path)).json(),current);
+  const decision = {input:{action:'reserve',buyer:'a',year:today.slice(0,4),revision:view.revision,key:view.orders[0].key},harvest:stock};
+  const reserve = await post('orders',decision,owner);
+  assert.equal(reserve.status,200);
+  assert.equal((await reserve.json()).stock[0].held,12000);
+  assert.equal((await (await chef({action:'menu'})).json()).orders[0].state,'reserved');
+  await put({base:'stale'});
+  assert.equal((await chef({action:'menu'})).status,412);
+  await put({paused:'1'});
+  assert.equal((await chef({action:'menu'})).status,410);
+  await put({withdrawn:'1'});
+  assert.equal((await chef({...cart(),day:today})).status,410);
+  assert.equal((await bucket.head('plan')).etag,stamp);
+});
