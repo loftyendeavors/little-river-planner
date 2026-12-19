@@ -512,6 +512,13 @@ function plannedQuantity(r:Row,n:number,weekly:boolean){
   if(!weekly&&r.unit==='lb'&&n%1===0.5)return (n>=1?Math.floor(n)+' lb ':'')+'8 oz'
   return quantity(r,n)
 }
+function GuideMark({weeks,i}:{weeks:ReturnType<typeof coverage>,i:number}){
+  const w=weeks[i]
+  const classes=['mapMark',w.n&&'on',w.high&&'isPeak',w.planned&&'hasPlan',
+    !weeks[i-1]?.high&&'peakStart',!weeks[i+1]?.high&&'peakEnd',
+    !weeks[i-1]?.n&&'starts',!weeks[i+1]?.n&&'ends']
+  return <span className={classes.filter(Boolean).join(' ')}/>
+}
 function MonthAmount({r,n,weekly=false}:{r:Row,n:number,weekly?:boolean}){
   if(!n)return null
   const value=weekly?String(n).replace('.5','½').replace(/^0½$/,'½'):seasonFigure(r,n)
@@ -567,7 +574,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
                 aria-label={name+', '+md(i)+', '+quantity(r,w.n)+' available'+(w.high?', at peak':'')+(w.planned?', '+quantity(r,w.planned)+' planned':'')+', edit amount'}
                 onClick={()=>locate({r,i})}>
                   <MonthAmount r={r} n={w.n} weekly/>
-                  <span className={'mapMark on'+(w.high?' isPeak':'')+(w.planned?' hasPlan':'')+(!weeks[i-1]?.n?' starts':'')+(!weeks[i+1]?.n?' ends':'')}/>
+                  <GuideMark weeks={weeks} i={i}/>
                 </button>:<span key={i} className="mapChunk noSpot"><span className="mapMark"/></span>
             })}
           </div>
@@ -577,10 +584,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
           <span className="mapColumns" aria-hidden="true">{months.map((m:Month,k:number)=>
             <span className="mapChunk" key={m.weeks[0]}>
               <MonthAmount r={r} n={totals[k]}/>
-              {m.weeks.map(i=>{
-              const w=weeks[i]
-              return <span key={i} className={'mapMark'+(w.n?' on':'')+(w.high?' isPeak':'')+(w.planned?' hasPlan':'')+(!weeks[i-1]?.high?' peakStart':'')+(!weeks[i+1]?.high?' peakEnd':'')+(!weeks[i-1]?.n?' starts':'')+(!weeks[i+1]?.n?' ends':'')}/>
-            })}</span>)}</span>
+              {m.weeks.map(i=><GuideMark key={i} weeks={weeks} i={i}/>)}</span>)}</span>
         </button>}
         {expanded&&<div className="mapInfo">
           <div className="mapInfoTop"><b>{name}</b><span>{priceOf(r)}</span></div>
@@ -597,13 +601,23 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
   </div>
 }
 
+const smallUnits:Record<string,string>={bunch:'bu',head:'hd',stem:'st',each:'ea',pint:'pt'}
+function peakDays(r:Row,month:Month){
+  const available=harvest(r)
+  const high=peak(r)
+  const unit=unitOf(r,1)
+  return month.weeks.map(i=>({
+    i,n:available[i],unit:smallUnits[unit]||unit,highest:available[i]>0&&available[i]===high
+  }))
+}
 function PeakGallery({rows,month,locate,data,monthAway,showMonths}:any){
   return <div className="peakBoard">
-    <div className="peakHeading"><Sun size={19}/><span>Each square is a week. Green marks peak.</span>{monthAway&&<button onClick={showMonths}><CalendarDays size={16}/>{MON[month.m]}</button>}</div>
+    <div className="peakHeading"><Sun size={19} aria-hidden="true"/><span>Dark green marks peak weeks.</span>{monthAway&&<button onClick={showMonths}><CalendarDays size={16}/>{MON[month.m]}</button>}</div>
     <div className="peakGallery">
       {rows.map((r:Row,j:number)=>{
         const high=peakWeeks(r,month)
-        const plan=high.filter(i=>shown(r,i,data.requests)?.amount)
+        const days=peakDays(r,month)
+        const plan=days.filter(d=>d.n&&shown(r,d.i,data.requests)?.amount).map(d=>d.i)
         return <article key={r.id} className="peakTile">
           <button className="peakPicture" aria-label={'Plan '+foodName(r)+', '+quantity(r,peak(r))+' at peak for weeks starting '+weeksText(high)}
             onClick={()=>locate({r,dates:high})}>
@@ -611,10 +625,19 @@ function PeakGallery({rows,month,locate,data,monthAway,showMonths}:any){
             <span className="peakTitle"><b>{r.name}</b><span>{quantity(r,peak(r))} <small>per week</small></span></span>
           </button>
           <span className="peakWeeks">Weeks starting in {MON[month.m]}</span>
-          <div className="peakBand" role="group" aria-label={MONTH[month.m]+' peak weeks for '+foodName(r)}>
-            {month.weeks.map((i:number)=>high.includes(i)?
-              <button key={i} aria-label={'Plan '+foodName(r)+' for the week starting '+md(i)} className={plan.includes(i)?'plannedDay':''} onClick={()=>locate({r,i})}>{Number(SNAP.mondays[i].slice(8))}</button>:
-              <span key={i}>{Number(SNAP.mondays[i].slice(8))}</span>)}
+          <div className="peakBand" role="group" aria-label={'Weekly supply of '+foodName(r)+' in '+MONTH[month.m]}>
+            {days.map(({i,n,unit,highest})=>{
+              const date=Number(SNAP.mondays[i].slice(8))
+              const label=foodName(r)+', week of '+md(i)
+              if(!n)return <span key={i} className="peakEmpty" role="img" aria-label={label+', unavailable'}><b>{date}</b><span>—</span></span>
+              const planned=plan.includes(i)
+              return <button key={i} className={(highest?'bestWeek':'')+(planned?' plannedDay':'')}
+                aria-label={'Plan '+label+', '+quantity(r,n)+' available'+(highest?', highest supply':'')+(planned?', in your plan':'')}
+                onClick={()=>locate({r,i})}>
+                <b>{date}</b>
+                <span className="peakQty">{fig(n)} <small>{unit}</small></span>
+              </button>
+            })}
           </div>
         </article>
       })}
@@ -1082,7 +1105,7 @@ const topics=[
   ['Month','Choose a month. Each date shows the amount still available in green. Tap the pencil below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
   ['Season','Each bar shows a monthly total. Weights round down to whole units. Tap a month to see exact weekly amounts. Weeks belong to the month of their Monday. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
-  ['At peak','Each square shows the Monday that starts a harvest week. Green marks the weeks with the highest supply for that crop. Tap a green square to enter an amount or the photo to open the crop in Month.'],
+  ['At peak','Each block shows the Monday and the harvest for that week. Dark green marks the highest supply of the season for that crop, including ties. Orange marks your plan. Tap any available week to enter an amount or the photo to open the crop in Month.'],
   ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],
   ['Changes and suggestions','The calendar updates from the farm’s plan. If dates change, check Review before sharing your plan. To ask for a crop or date you can’t find, choose Suggest a new variety at the bottom of the calendar.']
@@ -1529,7 +1552,7 @@ function Finder({month,go,close,suggest}:any){
   </Sheet>
 }
 
-type ViewMode='Month'|'Season'|'Weekly'|'Peak'
+type ViewMode='Month'|'Weekly'|'Season'|'Peak'
 function initialCalendar(data:Saved){
   const kinds=offered()
   const old=(data as any).calendar||{}
@@ -1697,8 +1720,8 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       <button className="retakeInterview" onClick={()=>redo(true)}><Repeat2 size={16} aria-hidden="true"/>Retake interview</button>
       <div className="calMode" role="group" aria-label="Calendar view">
         <button aria-pressed={mode==='Month'} onClick={()=>navigate('Month')}><CalendarDays size={17}/>Month</button>
-        <button aria-pressed={mode==='Season'} onClick={()=>navigate('Season')}><ChartNoAxesGantt size={18}/>Season</button>
         <button aria-pressed={weekly} onClick={()=>navigate('Weekly')}><CalendarRange size={17}/>Weekly</button>
+        <button aria-pressed={mode==='Season'} onClick={()=>navigate('Season')}><ChartNoAxesGantt size={18}/>Season</button>
         <button aria-pressed={peakOnly} onClick={()=>navigate('Peak')}><Sun size={18}/>At peak</button>
       </div>
     </div>
@@ -1909,7 +1932,7 @@ export function mergeReceipt(saved:Saved, batch?:Receipt):Saved {
   }
   return {...saved,requests:fromReceipt(batch),receipt:batch,conflict:undefined}
 }
-export { extraQuote, unitOf, retake, sendItems, fromReceipt, sameItems, monthTotal, coverage, seasonFigure, plannedQuantity }
+export { extraQuote, unitOf, retake, sendItems, fromReceipt, sameItems, monthTotal, coverage, seasonFigure, plannedQuantity, peakDays }
 const shelf:any={}
 let pulse=()=>{}
 // Prefer a supplied, available photo. Fallbacks always match both crop
