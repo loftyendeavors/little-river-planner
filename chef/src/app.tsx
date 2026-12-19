@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { ChartNoAxesGantt, Sun, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, SlidersHorizontal, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Pencil, X } from 'lucide-react'
 import type { Answer, Req as StoredRequest, Saved as StoredData } from './store'
 type Req = StoredRequest & {variant?:string,more?:More,section?:Row['kind'],product?:string,unit?:string}
-type Saved = Omit<StoredData,'requests'> & {requests:Req[],receipt?:Receipt,conflict?:Receipt,changes?:string[],calendar?:{kind:Row['kind'],mode:ViewMode,month:string,scope?:Scope,focus?:number}}
+type Saved = Omit<StoredData,'requests'> & {requests:Req[],retaking?:boolean,receipt?:Receipt,conflict?:Receipt,changes?:string[],calendar?:{kind:Row['kind'],mode:ViewMode,month:string,scope?:Scope,focus?:number}}
 
 // ---------- the snapshot, made into rows ----------
 type Variety = { id: string, name: string, photo: string, price?: number, plan?: number[], weeks?:number[] }
@@ -366,6 +366,9 @@ function firstUnanswered(saved:Saved){
   return cardsOf().findIndex(c=>!['yes','no','maybe','later'].includes(saved.picks[c.key]))
 }
 
+function retake(data:Saved):Saved{
+  return {...data,step:0,retaking:true,status:'picking'}
+}
 function Interview({ data, set, done }: { data: Saved, set: (f: (d: Saved) => Saved) => void, done: () => void }) {
   const cards = cardsOf()
   const index = Math.min(data.step, cards.length - 1)
@@ -376,9 +379,9 @@ function Interview({ data, set, done }: { data: Saved, set: (f: (d: Saved) => Sa
   const answerWith = (a: Answer) => {
     const picks = { ...data.picks, [card.key]: a }
     const missing = cards.findIndex(c=>!['yes','no','maybe','later'].includes(picks[c.key]))
-    const complete = missing<0 && (!answer || index===cards.length-1)
-    const next = missing>=0 ? missing : index+1
-    set(d=>({...d,picks,step:complete?0:next,status:complete?'done':'picking'}))
+    const complete = data.retaking?index===cards.length-1:missing<0 && (!answer || index===cards.length-1)
+    const next = data.retaking?index+1:missing>=0 ? missing : index+1
+    set(d=>({...d,picks,retaking:!!data.retaking&&!complete,step:complete?0:next,status:complete?'done':'picking'}))
     if (complete) done()
   }
   const back = () => set(d => ({ ...d, step: Math.max(0, index - 1) }))
@@ -412,7 +415,7 @@ function Interview({ data, set, done }: { data: Saved, set: (f: (d: Saved) => Sa
     <header className="top">
       <Brand/>
       <HelpKey topic="Crop choices"/>
-      <button className="browseKey" onClick={()=>{set(d=>({...d,status:'done'}));done()}}>Browse harvest<ArrowRight size={16}/></button>
+      <button className="browseKey" onClick={()=>{set(d=>({...d,retaking:false,status:'done'}));done()}}>Browse harvest<ArrowRight size={16}/></button>
     </header>
     <main className={'card ask' + (!picture ? ' typeCard' : '') + (items.length > 4 ? ' manyTiles' : '')} aria-labelledby="cardName">
       <div className="askBar">
@@ -1036,7 +1039,7 @@ function WantMore({r,month,requests,close,apply,initial}:any){
 }
 
 const topics=[
-  ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Change answers in My choices or Edit picks.'],
+  ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. Your answers, hearts and amounts stay in place until you edit them.'],
   ['Month','Choose a month. Each date shows the amount still available in green. Tap the number field below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
   ['Season','Numbers above each bar show your total available that month. Orange marks the dates in your plan. Tap a row for exact dates and varieties. Tap a month for weekly amounts, then a number to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
@@ -1485,7 +1488,7 @@ function initialCalendar(data:Saved){
   const mi=months.findIndex(m=>m.y+'-'+m.m===old.month)
   return {kind,mi:mi>=0?mi:start>=0?start:Math.max(0,other),mode:old.mode==='Season'||old.mode==='Peak'?old.mode:'Month'}
 }
-function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Saved) => Saved) => void, redo: () => void, durable: boolean }) {
+function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Saved) => Saved) => void, redo: (again?:boolean) => void, durable: boolean }) {
   const kinds=offered()
   const months=useMemo(monthsOf,[])
   const start=initialCalendar(data)
@@ -1632,6 +1635,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     {!!data.changes?.length&&<button className="changedAlert" onClick={()=>changeSheet('review')}>Harvest changed · Review {data.changes.length} {data.changes.length===1?'date':'dates'}<ChevronRight size={16}/></button>}
     <div className="calendarBar">
       <h1>{season?'Season guide':MONTH[month.m]+' '+month.y}{season&&<small> {year}</small>}</h1>
+      <button className="retakeInterview" onClick={()=>redo(true)}><Repeat2 size={16} aria-hidden="true"/>Retake interview</button>
       <div className="calMode" role="group" aria-label="Calendar view">
         <button aria-pressed={mode==='Month'} onClick={()=>navigate('Month')}><CalendarDays size={17}/>Month</button>
         <button aria-pressed={season} onClick={()=>navigate('Season')}><ChartNoAxesGantt size={18}/>Season</button>
@@ -1669,7 +1673,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     <p className="foot">{SNAP.farm.name} · {year} plan{SNAP.updated?' · Updated '+md2(SNAP.updated):''}</p>
     {!sheet&&feedback}
     {sheet==='review'&&<Review {...{data,set,close,remove,feedback}} editWeek={(g:PlanLine,i:number)=>locate({r:g.r,v:g.v,i})} find={()=>changeSheet('find')}/>}
-    {sheet==='choices'&&<Choices {...{data,set,close}} resume={redo}/>}
+    {sheet==='choices'&&<Choices {...{data,set,close}} resume={()=>redo()}/>}
     {sheet==='find'&&<Finder month={month} close={close} go={locate} suggest={suggest}/>}
     {sheet==='suggest'&&<Suggest initial={suggestion} kind={kind} set={set} close={()=>{close();notice({message:'Suggestion added to Review'})}} cancel={close}/>}
   </div>
@@ -1681,7 +1685,7 @@ const md2 = (iso: string) => MON[+iso.slice(5, 7) - 1] + ' ' + +iso.slice(8, 10)
 function App({ first, durable }: { first: Saved, durable: boolean }) {
   const cards = cardsOf()
   const [data, setData] = useState<Saved>(() => {
-    if (first.status==='done'||answered(cards,first)) return first
+    if (first.retaking||first.status==='done'||answered(cards,first)) return first
     const step=firstUnanswered(first)
     return {...first,step,status:'picking'}
   })
@@ -1689,7 +1693,10 @@ function App({ first, durable }: { first: Saved, durable: boolean }) {
   const set = (f: (d: Saved) => Saved) => setData(d => f(d))
   React.useLayoutEffect(() => { shelf.data = data; shelf.view=view; if(view==='interview'&&shelf.cal) {shelf.cal.sel=null;shelf.cal.sheet=''}; pulse() }, [data,view])
   useEffect(() => { scrollTo(0,shelf.resumeY||0);shelf.resumeY=0 }, [view])
-  const redo = () => { setData(d => ({ ...d, step: Math.max(0,firstUnanswered(d)), status: 'picking' })); setView('interview') }
+  const redo = (again=false) => {
+    setData(d=>again?retake(d):{...d,retaking:false,step:Math.max(0,firstUnanswered(d)),status:'picking'})
+    setView('interview')
+  }
   if(!cards.length)return <div className="plain"><Brand/><p>There are no harvests scheduled yet. This page updates automatically.</p><ChangedHarvest data={data} set={set}/><SendPlan data={data} set={set}/></div>
   if (view === 'interview') return <Interview data={data} set={set} done={() => setView('calendar')}/>
   return <Calendar data={data} set={set} redo={redo} durable={durable}/>
@@ -1715,10 +1722,18 @@ export function mergeReceipt(saved:Saved, batch?:Receipt):Saved {
   }
   return {...saved,requests:fromReceipt(batch),receipt:batch,conflict:undefined}
 }
-export { sendItems, fromReceipt, sameItems, monthTotal, coverage }
+export { retake, sendItems, fromReceipt, sameItems, monthTotal, coverage }
 const shelf:any={}
 let pulse=()=>{}
-const shot=(id:string,w:number)=>'/photos/'+id+'-'+w+'.jpg'
+const shot=(id:string,w:number)=>id==='v_nabai'?'/nabai.jpg':'/photos/'+id+'-'+w+'.jpg'
+export function withPhotos(c:any,ids:string[]){
+  const varieties=c.varieties?.map((v:any)=>{
+    const nabai=(c.id==='bok_choy'||c.photo==='bok_choy'||/^bok choy$/i.test(c.name))&&/^nabai$/i.test(v.name.trim())
+    return nabai?{...v,photo:'v_nabai'}:v
+  })
+  const photo=ids.includes(c.photo)?c.photo:varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
+  return {...c,photo,varieties,category:c.photo}
+}
 const nativePhoto:Record<string,[number,number]>={}
 export { mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
@@ -1751,10 +1766,7 @@ function display(raw:any,batch?:Receipt){
   shelf.resumeY=prev&&shelf.view==='calendar'?window.scrollY:0
   const previousRow=prev&&cardsOf()[prev.step]?.key
   const ids=Object.keys(nativePhoto)
-  const prepared={...raw,crops:raw.crops.map((c:any)=>{
-    const photo=ids.includes(c.photo)?c.photo:c.varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
-    return {...c,photo,category:c.photo}
-  })}
+  const prepared={...raw,crops:raw.crops.map((c:any)=>withPhotos(c,ids))}
   const Page=mount(prepared,ids)
   const stored=prev?{data:prev,durable}:load(localKey,SNAP)
   durable=stored.durable
@@ -1784,6 +1796,7 @@ async function boot(){
   for(const [id,sizes] of Object.entries<any>((catalog as any)?.photos||{})){
     if(sizes['640']&&sizes['1280'])nativePhoto[id]=[sizes['1280'][0]||1280,sizes['1280'][1]||850]
   }
+  nativePhoto.v_nabai=[1222,1222]
   if(sample){
     const res=await fetch('/sample/snapshot.json',{cache:'no-store'})
     if(!res.ok)throw Error()
