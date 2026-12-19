@@ -835,7 +835,7 @@ for (const wildcard of [true, false, 'throws']) {
   const changed = (await getSheet(initial)).crops[0];
   check('one saved change moves the harvest, keeps a gap and includes the thirteenth addition',
     changed.weekly[week] === 0 && changed.weekly[week+1] === 9 && !changed.weekly[week+2] &&
-    changed.varieties.some(v => v.id === 'new-12') && changed.varieties.find(v => v.id === 'green').weeks.join() === [week+1,week+3].join());
+    changed.varieties.length === 14 && changed.varieties.some(v => v.id === 'new-12' && v.weeks.join() === String(week+1)) && changed.varieties.find(v => v.id === 'green').weeks.join() === [week+1,week+3].join());
   check('a stale device cannot overwrite the new dates', (await put(sheet, past)).status === 412);
   check('the other link gets its own updated quantity', (await getSheet(other)).crops[0].weekly[week+1] === 6.5);
   await (await updates.manage(plan.customers[0])).withdraw();
