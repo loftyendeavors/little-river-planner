@@ -1,3 +1,4 @@
+import { openOrders } from './ordering'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -1641,6 +1642,10 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       </span>
     </header>
     <Notice durable={durable}/>
+    {!SNAP.sample && !location.pathname.startsWith('/f/') &&
+      <button className="btn freshOrders" onClick={() => openOrders(SNAP.restaurant.name)}>
+        <ShoppingBasket size={17}/>Order for delivery
+      </button>}
     {!!data.changes?.length&&<button className="changedAlert" onClick={()=>changeSheet('review')}>Harvest changed · Review {data.changes.length} {data.changes.length===1?'date':'dates'}<ChevronRight size={16}/></button>}
     <div className="calendarBar">
       <h1>{season?'Season guide':MONTH[month.m]+' '+month.y}{season&&<small> {year}</small>}</h1>
