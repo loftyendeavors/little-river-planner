@@ -892,4 +892,579 @@ t('etoOutdoor and etoPenmanMonteith refuse houses and tunnels as not for a cover
   assert.deepStrictEqual([openByEnv.ok, openByEnv.method, openByEnv.etoMm], [true, 'penman-monteith', 3.88]);
 });
 
+// ── #701: one move a house a week, ruled-out reasons, leachate rule, lands, sameValve and rests ──
+const JUN21 = '2027-06-21';
+const JUN28 = '2027-06-28';
+const JUL01 = '2027-07-01';
+const moveOcc = (e, g, date = JUN28) => F.units(e, g, date).climate.occupants.filter(o => F.moveCropOf(e, o));
+const walkFor = (e, g, date, byCrop, more = {}) => {
+  const entries = moveOcc(e, g, date).map(o => {
+    const mc = F.moveCropOf(e, o);
+    const cfg = byCrop[mc] || {};
+    const row = { plantingId: o.plantingId, varietyId: o.varietyId };
+    if (cfg.headScale !== undefined) {
+      row.headScale = cfg.headScale;
+    }
+    if (cfg.headMm !== undefined) {
+      row.headMm = cfg.headMm;
+    }
+    if (cfg.signs) {
+      row.signs = cfg.signs;
+    }
+    if (cfg.fruitSet !== undefined) {
+      row.fruitSet = cfg.fruitSet;
+    }
+    return row;
+  });
+  return { id: `${g}|${date}`, date, gardenId: g, entries, soil: [], problems: [], ...more };
+};
+const bedsOfMoveCrop = (e, g, crop, date = JUN28) => [...new Set(moveOcc(e, g, date).filter(o => F.moveCropOf(e, o) === crop).map(o => o.bedId))];
+
+t('houseMove case 1: a crop speaks only on two signs the same week or the same side two walks running; first week slightly bullish is watch', () => {
+  const fullBeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const cherryBeds = bedsOfMoveCrop(eng, A, 'cherry', JUN28);
+  assert.ok(fullBeds.length > cherryBeds.length && cherryBeds.length >= 1, 'House A holds more full-size tomato beds than cherry beds');
+
+  // First week slightly bullish, no second sign -> watch, no move
+  const w1 = walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const mWatch = F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: w1 });
+  assert.strictEqual(mWatch.kind, 'watch');
+  assert.strictEqual(mWatch.lead, null);
+  assert.strictEqual(mWatch.first, null);
+  assert.deepStrictEqual(mWatch.ways, []);
+  assert.deepStrictEqual(mWatch.off, [{ crop: 'tomato', look: 1, dir: 1, needsSigns: true }]);
+  assert.deepStrictEqual(mWatch.rests, ['walkBalance']);
+
+  // Cluster suckers (shoot) were set ~45 days earlier and never count alone
+  const wShootOnly = walkFor(eng, A, JUN28, { tomato: { headScale: 1, signs: ['shoot'] }, cherry: { headScale: 0 } });
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: wShootOnly }).kind, 'watch');
+  assert.strictEqual(F.asks('tomato', 2, ['shoot'], 0, null).speaks, false);
+
+  // Slightly bullish needs 2 counting signs (or caliper gauge); strong bullish (+2) needs 1 counting sign
+  const wOneSign = walkFor(eng, A, JUN28, { tomato: { headScale: 1, signs: ['curl'] }, cherry: { headScale: 0 } });
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: wOneSign }).kind, 'watch');
+  const wTwoSigns = walkFor(eng, A, JUN28, { tomato: { headScale: 1, signs: ['curl', 'pale'] }, cherry: { headScale: 0 } });
+  const mTwoSigns = F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: wTwoSigns });
+  assert.strictEqual(mTwoSigns.kind, 'move');
+  assert.deepStrictEqual(mTwoSigns.lead, { crop: 'tomato', look: 1, dir: 1 });
+  const wStrongOne = walkFor(eng, A, JUN28, { tomato: { headScale: 2, signs: ['curl'] }, cherry: { headScale: 0 } });
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: wStrongOne }).kind, 'move');
+  const wStrongNone = walkFor(eng, A, JUN28, { tomato: { headScale: 2 }, cherry: { headScale: 0 } });
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: wStrongNone }).kind, 'watch');
+
+  // Vermont stem caliper gauge: >12 mm leafy, <8 mm lean (12 and 8 exact do not trigger)
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 1, headMm: 12 }, cherry: { headScale: 0 } }) }).kind, 'watch');
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 1, headMm: 12.5 }, cherry: { headScale: 0 } }) }).kind, 'move');
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, { tomato: { headScale: -1, headMm: 8 }, cherry: { headScale: 0 } }) }).kind, 'watch');
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, { tomato: { headScale: -1, headMm: 7.5 }, cherry: { headScale: 0 } }) }).kind, 'move');
+
+  // Peppers and cucumbers have their own signs, never the tomato's; readPlant reads their headScale
+  const pepEntry = moveOcc(eng, B, JUN28).find(o => F.moveCropOf(eng, o) === 'pepper');
+  assert.strictEqual(F.readPlant({ plantingId: pepEntry.plantingId, headScale: 1 }, [], F.profileOf('pepper')).balance, 'leafy');
+  assert.deepStrictEqual(F.asks('pepper', 2, ['curl', 'pale'], 0, 15), { speaks: false, dir: 1, again: false, now: 0, gauge: false });
+  const wPep1 = walkFor(eng, B, JUN28, { pepper: { headScale: 2, signs: ['curl', 'pale'] }, cucumber: { headScale: 0 } });
+  const mPep1 = F.houseMove({ engine: eng, gardenId: B, date: JUN28, checkin: wPep1 });
+  assert.strictEqual(mPep1.kind, 'watch');
+  assert.strictEqual(mPep1.off[0].needsSigns, false);
+  const wPepPrev = walkFor(eng, B, JUN21, { pepper: { headScale: 1 }, cucumber: { headScale: 0 } });
+  const mPep2 = F.houseMove({ engine: eng, gardenId: B, date: JUN28, checkin: wPep1, checkins: [wPepPrev] });
+  assert.strictEqual(mPep2.kind, 'move');
+  assert.deepStrictEqual(mPep2.lead, { crop: 'pepper', look: 2, dir: 1 });
+
+  // Balanced walk -> none; problem-only mid-week entry between week 1 and week 2 does not mask week 1's look; >14 days resets
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 0 }, cherry: { headScale: 0 } }) }).kind, 'none');
+  const wPrevTom = walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const midProblem = { date: '2027-06-23', gardenId: A, entries: [], problems: [{ code: 'leafRoll' }] };
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: w1, checkins: [wPrevTom, midProblem] }).kind, 'move');
+  const tooOld = walkFor(eng, A, '2027-06-07', { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  assert.strictEqual(F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: w1, checkins: [tooOld] }).kind, 'watch');
+
+  // Farmcore's eyeBias corrects eye-scale readings inside houseMove too
+  const biasedHistory = moveOcc(eng, A, JUN28).filter(o => F.moveCropOf(eng, o) === 'tomato').flatMap(o => [
+    { varietyId: o.varietyId, headMm: 11, headScale: 1 },
+    { varietyId: o.varietyId, headMm: 11, headScale: 1 }
+  ]);
+  const mBiased = F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: w1, history: biasedHistory });
+  assert.strictEqual(mBiased.kind, 'none');
+});
+
+t('houseMove case 2 and expected example: second week bullish at 82 F picks Warmer days; at 86 F rules it out and picks Drier beds in canonical order', () => {
+  const allABeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28).concat(bedsOfMoveCrop(eng, A, 'cherry', JUN28));
+  const sharedEng = withWater({ zones: { 'z-ha-1': { id: 'z-ha-1', gardenId: A, name: 'Greenhouse #2 zone 1', beds: allABeds } } });
+  const prev = walkFor(sharedEng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const curr = walkFor(sharedEng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const weekForecast = {
+    days: [
+      { date: '2027-06-28', light: 'mixed', highF: 78 },
+      { date: '2027-06-29', light: 'dull', highF: 74 },
+      { date: '2027-06-30', light: 'mixed', highF: 80 },
+      { date: JUL01, light: 'bright', highF: 84 }
+    ]
+  };
+
+  // At 82 F: first way is climate "Warmer days"
+  const cool = F.houseMove({ engine: sharedEng, gardenId: A, date: JUN28, checkin: curr, checkins: [prev], houseAir: { highF: 82 }, forecast: weekForecast });
+  assert.strictEqual(cool.kind, 'move');
+  assert.deepStrictEqual(cool.lead, { crop: 'tomato', look: 1, dir: 1 });
+  assert.strictEqual(cool.first.id, 'days');
+  assert.strictEqual(cool.first.lever, 'climate');
+  assert.strictEqual(cool.first.label, 'Warmer days');
+  assert.strictEqual(cool.first.ruledOut, '');
+  assert.deepStrictEqual(cool.first.lands, { where: 'climate' });
+
+  // At 86 F, beds 82% full, no fruit problems: expected example from #701 + 11:15 am amendment
+  const hotInput = {
+    engine: sharedEng,
+    gardenId: A,
+    date: JUN28,
+    checkin: curr,
+    checkins: [prev],
+    houseAir: { highF: 86 },
+    soilMeter: { 'z-ha-1': { pctFull: 82, ready: true } },
+    forecast: weekForecast
+  };
+  const hot = F.houseMove(hotInput);
+  assert.strictEqual(hot.kind, 'move');
+  assert.deepStrictEqual(hot.lead, { crop: 'tomato', look: 1, dir: 1 });
+  assert.deepStrictEqual(hot.ways.map(w => w.id), ['days', 'drier', 'more', 'leaf', 'feed']);
+  assert.ok(/86/.test(hot.ways[0].ruledOut), hot.ways[0].ruledOut);
+  assert.deepStrictEqual(hot.ways[0].alsoReaches, ['cherry']);
+  assert.deepStrictEqual(hot.ways[0].sameValve, []);
+  assert.strictEqual(hot.first.id, 'drier');
+  assert.strictEqual(hot.first.lever, 'water');
+  assert.strictEqual(hot.first.label, 'Drier beds');
+  assert.strictEqual(hot.first.ruledOut, '');
+  assert.strictEqual(hot.first.slow, false);
+  assert.deepStrictEqual(hot.first.sameValve, ['cherry']);
+  assert.deepStrictEqual(hot.first.alsoReaches, ['cherry']);
+  assert.deepStrictEqual(hot.first.lands, { where: 'water', zoneId: 'z-ha-1', days: [JUL01] });
+  assert.strictEqual(hot.ways[2].how, 'Leave 6 per new cluster, not 5.');
+  assert.strictEqual(hot.ways[2].slow, true);
+  assert.deepStrictEqual(hot.ways[2].lands, { where: 'todo' });
+  assert.strictEqual(hot.ways[3].id, 'leaf');
+  assert.strictEqual(hot.ways[3].slow, false);
+  assert.deepStrictEqual(hot.ways[3].lands, { where: 'todo' });
+  assert.strictEqual(hot.ways[4].id, 'feed');
+  assert.strictEqual(hot.ways[4].slow, true);
+  assert.deepStrictEqual(hot.ways[4].alsoReaches, ['cherry']);
+  assert.deepStrictEqual(hot.ways[4].lands, { where: 'tank' });
+  for (const key of ['forecast', 'houseAir', 'cropStage', 'dripFlow', 'soilMeter', 'walkBalance', 'pastMoves']) {
+    assert.ok(hot.rests.includes(key), `missing ${key} in ${JSON.stringify(hot.rests)}`);
+  }
+  // weekPlan(...).move matches standalone houseMove(...)
+  assert.deepStrictEqual(F.weekPlan(hotInput).move, hot);
+
+  // Tomato lean in a dull warm week: speed fault -> cool day and night first; bright week rules out cooler
+  const prevLean = walkFor(eng, A, JUN21, { tomato: { headScale: -1 }, cherry: { headScale: 0 } });
+  const currLean = walkFor(eng, A, JUN28, { tomato: { headScale: -1 }, cherry: { headScale: 0 } });
+  const dullLean = F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: currLean, checkins: [prevLean], houseAir: { light: 'dull', highF: 78 } });
+  assert.strictEqual(dullLean.first.id, 'cooler');
+  const brightLean = F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: currLean, checkins: [prevLean], houseAir: { light: 'bright', highF: 78 } });
+  assert.ok(brightLean.ways[0].ruledOut.length > 0 && brightLean.first.id === 'close');
+});
+
+t('houseMove case 3: blossom-end rot or split fruit rules out both water ways', () => {
+  const prevBull = walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const prevLean = walkFor(eng, A, JUN21, { tomato: { headScale: -1 }, cherry: { headScale: 0 } });
+  for (const code of ['blossomEndRot', 'cracking', 'ber', 'split']) {
+    const bull = F.houseMove({
+      engine: eng,
+      gardenId: A,
+      date: JUN28,
+      checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } }, { problems: [{ code }] }),
+      checkins: [prevBull],
+      houseAir: { highF: 86 }
+    });
+    const drier = bull.ways.find(w => w.id === 'drier');
+    assert.ok(/blossom-end rot or split fruit/i.test(drier.ruledOut), `${code} drier: ${drier.ruledOut}`);
+    assert.strictEqual(bull.first.id, 'more', `${code} skips drier to more`);
+
+    const lean = F.houseMove({
+      engine: eng,
+      gardenId: A,
+      date: JUN28,
+      checkin: walkFor(eng, A, JUN28, { tomato: { headScale: -1 }, cherry: { headScale: 0 } }, { problems: [{ code }] }),
+      checkins: [prevLean],
+      houseAir: { light: 'bright', highF: 78 }
+    });
+    const fuller = lean.ways.find(w => w.id === 'fuller');
+    assert.ok(/blossom-end rot or split fruit/i.test(fuller.ruledOut), `${code} fuller: ${fuller.ruledOut}`);
+  }
+  // Peppers also keep water steering off when BER is found
+  const pepPrev = walkFor(eng, B, JUN21, { pepper: { headScale: 1 }, cucumber: { headScale: 0 } });
+  const pepBer = F.houseMove({
+    engine: eng,
+    gardenId: B,
+    date: JUN28,
+    checkin: walkFor(eng, B, JUN28, { pepper: { headScale: 1 }, cucumber: { headScale: 0 } }, { problems: [{ code: 'blossomEndRot' }] }),
+    checkins: [pepPrev]
+  });
+  assert.ok(/blossom-end rot or split fruit/i.test(pepBer.ways.find(w => w.id === 'bagdry').ruledOut));
+});
+
+t('houseMove case 4: cherry rules out More fruit and Less fruit; blossom drop rules out More fruit', () => {
+  const chPrevBull = walkFor(eng, A, JUN21, { tomato: { headScale: 0 }, cherry: { headScale: 1 } });
+  const chBull = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 0 }, cherry: { headScale: 1 } }),
+    checkins: [chPrevBull]
+  });
+  assert.deepStrictEqual(chBull.lead, { crop: 'cherry', look: 1, dir: 1 });
+  assert.ok(/cherry clusters/i.test(chBull.ways.find(w => w.id === 'more').ruledOut));
+
+  const chPrevLean = walkFor(eng, A, JUN21, { tomato: { headScale: 0 }, cherry: { headScale: -1 } });
+  const chLean = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 0 }, cherry: { headScale: -1 } }),
+    checkins: [chPrevLean]
+  });
+  assert.deepStrictEqual(chLean.lead, { crop: 'cherry', look: -1, dir: -1 });
+  assert.ok(/cherry clusters/i.test(chLean.ways.find(w => w.id === 'fewer').ruledOut));
+
+  // Blossom drop rules out More fruit on full-size tomato
+  const fullPrev = walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  for (const extra of [{ problems: [{ code: 'drop' }] }, { problems: [{ code: 'blossomDrop' }] }]) {
+    const m = F.houseMove({
+      engine: eng,
+      gardenId: A,
+      date: JUN28,
+      checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } }, extra),
+      checkins: [fullPrev]
+    });
+    assert.ok(/blossoms are dropping/i.test(m.ways.find(w => w.id === 'more').ruledOut));
+    assert.ok(m.rests.includes('fruitLoad'));
+  }
+});
+
+t('houseMove case 5 and sameValve: opposite-leaning crops rule out air and shared tanks; separate valves stay while a shared valve rules out water', () => {
+  const fullBeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const cherryBeds = bedsOfMoveCrop(eng, A, 'cherry', JUN28);
+  const sepEng = withWater({
+    zones: {
+      'z-full': { id: 'z-full', gardenId: A, name: 'Full size', beds: fullBeds },
+      'z-cherry': { id: 'z-cherry', gardenId: A, name: 'Cherry', beds: cherryBeds }
+    }
+  });
+  const sharedEng = withWater({
+    zones: {
+      'z-all': { id: 'z-all', gardenId: A, name: 'House A zone 1', beds: fullBeds.concat(cherryBeds) }
+    }
+  });
+
+  // Full size lean, cherry bullish (separate valves): climate out, water & hand stay
+  const sepLean = F.houseMove({
+    engine: sepEng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(sepEng, A, JUN28, { tomato: { headScale: -1 }, cherry: { headScale: 1 } }),
+    checkins: [walkFor(sepEng, A, JUN21, { tomato: { headScale: -1 }, cherry: { headScale: 1 } })],
+    houseAir: { light: 'dull', highF: 76 }
+  });
+  assert.strictEqual(sepLean.kind, 'move');
+  assert.deepStrictEqual(sepLean.lead, { crop: 'tomato', look: -1, dir: -1 });
+  assert.ok(/cherry tomatoes further off/i.test(sepLean.ways.find(w => w.id === 'cooler').ruledOut));
+  assert.ok(/cherry tomatoes further off/i.test(sepLean.ways.find(w => w.id === 'close').ruledOut));
+  assert.strictEqual(sepLean.ways.find(w => w.id === 'fewer').ruledOut, '');
+  assert.strictEqual(sepLean.ways.find(w => w.id === 'fuller').ruledOut, '');
+  assert.deepStrictEqual(sepLean.ways.find(w => w.id === 'fuller').sameValve, []);
+  assert.strictEqual(sepLean.first.id, 'fewer');
+
+  // Full size bullish, cherry lean (separate valves): climate and shared feed tanks out; water and hand stay
+  const sepBull = F.houseMove({
+    engine: sepEng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(sepEng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: -1 } }),
+    checkins: [walkFor(sepEng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: -1 } })],
+    houseAir: { highF: 80 }
+  });
+  assert.ok(/cherry tomatoes further off/i.test(sepBull.ways.find(w => w.id === 'days').ruledOut));
+  assert.ok(/cherry tomatoes further off/i.test(sepBull.ways.find(w => w.id === 'feed').ruledOut));
+  assert.strictEqual(sepBull.ways.find(w => w.id === 'drier').ruledOut, '');
+  assert.strictEqual(sepBull.ways.find(w => w.id === 'more').ruledOut, '');
+  assert.strictEqual(sepBull.ways.find(w => w.id === 'leaf').ruledOut, '');
+  assert.strictEqual(sepBull.first.id, 'drier');
+
+  // Same clash on ONE SHARED valve (House A zone 1): water way is ruled out too, with sameValve naming cherry
+  const sharedBull = F.houseMove({
+    engine: sharedEng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(sharedEng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: -1 } }),
+    checkins: [walkFor(sharedEng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: -1 } })],
+    houseAir: { highF: 80 }
+  });
+  const sharedDrier = sharedBull.ways.find(w => w.id === 'drier');
+  assert.deepStrictEqual(sharedDrier.sameValve, ['cherry']);
+  assert.deepStrictEqual(sharedDrier.alsoReaches, ['cherry']);
+  assert.ok(/cherry tomatoes further off/i.test(sharedDrier.ruledOut));
+  assert.strictEqual(sharedBull.first.id, 'more');
+
+  // Without configured real zones, proposed zone never populates sameValve/zoneId or falsely rules out Drier beds
+  const unzonedBull = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: -1 } }),
+    checkins: [walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: -1 } })],
+    houseAir: { highF: 80 }
+  });
+  const unzonedDrier = unzonedBull.ways.find(w => w.id === 'drier');
+  assert.deepStrictEqual(unzonedDrier.sameValve, []);
+  assert.strictEqual(unzonedDrier.lands.zoneId, null);
+  assert.strictEqual(unzonedDrier.ruledOut, '');
+  assert.strictEqual(unzonedBull.first.id, 'drier');
+
+  // House B shared air: pepper bullish (2nd week) while cucumber lean (1st week) rules out climate (Warmer nights); separate valves keep Drier bags
+  const hbSep = withWater(ZONES_B());
+  const hbClash = F.houseMove({
+    engine: hbSep,
+    gardenId: B,
+    date: JUN28,
+    checkin: walkFor(hbSep, B, JUN28, { pepper: { headScale: 1 }, cucumber: { headScale: -1 } }),
+    checkins: [walkFor(hbSep, B, JUN21, { pepper: { headScale: 1 }, cucumber: { headScale: 0 } })]
+  });
+  assert.deepStrictEqual(hbClash.lead, { crop: 'pepper', look: 1, dir: 1 });
+  assert.ok(/cucumbers further off/i.test(hbClash.ways.find(w => w.id === 'nights').ruledOut));
+  assert.strictEqual(hbClash.first.id, 'bagdry');
+  assert.deepStrictEqual(hbClash.first.sameValve, []);
+});
+
+t('houseMove case 6: when every way is ruled out, kind is stuck with every reason and no made-up move', () => {
+  // Cherry lean on a bright hot week with blossom-end rot: cooler (bright), close (86 F), fewer (cherry), fuller (BER) all out
+  const stuckA = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 0 }, cherry: { headScale: -1 } }, { problems: [{ code: 'blossomEndRot' }] }),
+    checkins: [walkFor(eng, A, JUN21, { tomato: { headScale: 0 }, cherry: { headScale: -1 } })],
+    houseAir: { light: 'bright', highF: 86 }
+  });
+  assert.strictEqual(stuckA.kind, 'stuck');
+  assert.strictEqual(stuckA.first, null);
+  assert.deepStrictEqual(stuckA.lead, { crop: 'cherry', look: -1, dir: -1 });
+  assert.strictEqual(stuckA.ways.length, 4);
+  assert.ok(stuckA.ways.every(w => typeof w.ruledOut === 'string' && w.ruledOut.length > 0), JSON.stringify(stuckA.ways));
+
+  // House B pepper bullish (2nd week) with cucumber lean (air clash) + salty drain (bagdry ruled out) -> stuck
+  const stuckB = F.houseMove({
+    engine: withWater(ZONES_B()),
+    gardenId: B,
+    date: JUN28,
+    checkin: walkFor(eng, B, JUN28, { pepper: { headScale: 1 }, cucumber: { headScale: -1 } }, { drain: { pepper: { inOz: 16, outOz: 3, ec: 4.5 } } }),
+    checkins: [walkFor(eng, B, JUN21, { pepper: { headScale: 1 }, cucumber: { headScale: 0 } })]
+  });
+  assert.strictEqual(stuckB.kind, 'stuck');
+  assert.strictEqual(stuckB.first, null);
+  assert.deepStrictEqual(stuckB.lead, { crop: 'pepper', look: 1, dir: 1 });
+  assert.ok(stuckB.ways.every(w => w.ruledOut.length > 0));
+});
+
+t('houseMove case 7: one crop leads, the one asking, most beds first, stronger look breaks bed-count ties', () => {
+  // Both asking in House A: full size (3 beds, look +1) beats cherry (1 bed, look +2)
+  const bothA = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 2 } }),
+    checkins: [walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 2 } })]
+  });
+  assert.strictEqual(bothA.kind, 'move');
+  assert.deepStrictEqual(bothA.lead, { crop: 'tomato', look: 1, dir: 1 });
+
+  // Only cherry asks (full size is first-week watch): cherry leads
+  const cherryOnly = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 1 } }),
+    checkins: [walkFor(eng, A, JUN21, { tomato: { headScale: 0 }, cherry: { headScale: 1 } })]
+  });
+  assert.strictEqual(cherryOnly.kind, 'move');
+  assert.deepStrictEqual(cherryOnly.lead, { crop: 'cherry', look: 1, dir: 1 });
+
+  // House B tie on bed count (1 bed cucumber, 1 bed pepper): stronger look (-2 vs +1) breaks the tie
+  const tieB = F.houseMove({
+    engine: eng,
+    gardenId: B,
+    date: JUN28,
+    checkin: walkFor(eng, B, JUN28, { cucumber: { headScale: -2 }, pepper: { headScale: 1 } }),
+    checkins: [walkFor(eng, B, JUN21, { cucumber: { headScale: -1 }, pepper: { headScale: 1 } })]
+  });
+  assert.strictEqual(tieB.kind, 'move');
+  assert.deepStrictEqual(tieB.lead, { crop: 'cucumber', look: -2, dir: -1 });
+  assert.strictEqual(tieB.first.id, 'small');
+  assert.deepStrictEqual(tieB.first.lands, { where: 'todo' });
+});
+
+t('leach case 8: drain share (10 to 20%) decides first, EC speaks when share is right or too much and salty; a salty bag never gets less water', () => {
+  // Cucumber band [2.0, 2.8], Pepper band [3.5, 4.0] read from js/waterfeed.js
+  // 1. Under 10% drained: always more water, regardless of EC (high, low, in band, null)
+  for (const ecVal of [null, 1.5, 2.4, 3.5]) {
+    const r = F.leach('cucumber', { inOz: 16, outOz: 1, ec: ecVal });
+    assert.deepStrictEqual([r.pct, r.at, r.waterDeltaMin, r.word], [6, -1, 1, 'Too little']);
+    assert.ok(Array.isArray(r.job) && /1 minute longer/.test(r.job[0]));
+  }
+  // 2. Over 20% drained, not salty (null, low, in band): less water
+  for (const ecVal of [null, 1.5, 2.8]) {
+    const r = F.leach('cuke', { in: 16, out: 4, ec: ecVal });
+    assert.deepStrictEqual([r.crop, r.pct, r.at, r.waterDeltaMin, r.word], ['cucumber', 25, 1, -1, 'Too much']);
+    assert.ok(/1 minute less/.test(r.job[0]));
+  }
+  // 3. Over 20% drained AND salty: NEVER less water (waterDeltaMin === 0), check feed strength
+  const cukeSaltyHigh = F.leach('cucumber', { inOz: 16, outOz: 4, ec: 3.2 });
+  assert.deepStrictEqual([cukeSaltyHigh.pct, cukeSaltyHigh.at, cukeSaltyHigh.salt, cukeSaltyHigh.waterDeltaMin, cukeSaltyHigh.word], [25, 1, 1, 0, 'Too much, and salty']);
+  assert.ok(/feed strength/i.test(cukeSaltyHigh.job[0]));
+  const pepSaltyHigh = F.leach('pepper', { inOz: 16, outOz: 5, ec: 4.4 });
+  assert.deepStrictEqual([pepSaltyHigh.pct, pepSaltyHigh.at, pepSaltyHigh.salt, pepSaltyHigh.waterDeltaMin, pepSaltyHigh.word], [31, 1, 1, 0, 'Too much, and salty']);
+
+  // 4. Right share (10 to 20%, inclusive boundaries) + salty -> rinse
+  const pepRightSalty = F.leach('pepper', { inOz: 10, outOz: 1, ec: 4.3 });
+  assert.deepStrictEqual([pepRightSalty.pct, pepRightSalty.at, pepRightSalty.salt, pepRightSalty.waterDeltaMin, pepRightSalty.word], [10, 0, 1, 0, 'Right, but salty']);
+  assert.ok(/rinse/i.test(pepRightSalty.job[0]));
+
+  // 5. Right share + weak EC -> check feed
+  const pepRightWeak = F.leach('pepper', { inOz: 10, outOz: 2, ec: 3.1 });
+  assert.deepStrictEqual([pepRightWeak.pct, pepRightWeak.at, pepRightWeak.salt, pepRightWeak.waterDeltaMin, pepRightWeak.word], [20, 0, -1, 0, 'Right, but weak']);
+  assert.ok(/feed strength/i.test(pepRightWeak.job[0]));
+
+  // 6. Right share + in band (or null EC) -> Right, no job
+  const rightOk = F.leach('pepper', { inOz: 16, outOz: 2, ec: 3.8 });
+  assert.deepStrictEqual([rightOk.pct, rightOk.at, rightOk.salt, rightOk.waterDeltaMin, rightOk.word, rightOk.job], [13, 0, 0, 0, 'Right', null]);
+  assert.strictEqual(F.leach('cucumber', { inOz: 16, outOz: 2 }).word, 'Right');
+
+  // Custom cropTargets override from book respected; invalid inputs return null
+  const custom = F.leach('cucumber', { inOz: 16, outOz: 2, ec: 3.0 }, { book: { cropTargets: { cucumber_grow_bags: { rootMin: 2.0, rootMax: 3.2 } } } });
+  assert.strictEqual(custom.word, 'Right');
+  assert.strictEqual(F.leach('cucumber', null), null);
+  assert.strictEqual(F.leach('cucumber', { inOz: 0, outOz: 0 }), null);
+  assert.strictEqual(F.leach('cucumber', { inOz: 10, outOz: 12 }), null);
+  assert.strictEqual(F.leach('tomato', { inOz: 16, outOz: 2 }), null);
+});
+
+t('houseMove amendment: all 14 engine inputs and their precedence (hand > meter > account, stepped-out meter ignored, EC never cuts water, leaf/sap changes tank only)', () => {
+  assert.strictEqual(F.ENGINE_INPUTS.length, 14);
+  const fullBeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const cherryBeds = bedsOfMoveCrop(eng, A, 'cherry', JUN28);
+  const zoned = withWater({
+    zones: {
+      'z-full': { id: 'z-full', gardenId: A, name: 'Full size', beds: fullBeds },
+      'z-cherry': { id: 'z-cherry', gardenId: A, name: 'Cherry', beds: cherryBeds }
+    },
+    dosatrons: { d1: { id: 'd1', name: 'House A feed', ratio: 100, ec: 2.2, tanks: { a: { gallons: 5 } } } },
+    fedBy: { [`garden:${A}`]: 'd1' }
+  });
+  const prev = walkFor(zoned, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const base = {
+    engine: zoned,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(zoned, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } }),
+    checkins: [prev],
+    houseAir: { highF: 86 }
+  };
+
+  // Grower's hand beats the soil meter both ways
+  const handMoistWins = F.houseMove({
+    ...base,
+    checkin: walkFor(zoned, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } }, { soil: [{ zoneId: 'z-full', feel: 'moist' }] }),
+    soilMeter: { 'z-full': { pctFull: 45, ready: true } }
+  });
+  assert.strictEqual(handMoistWins.first.id, 'drier');
+  assert.ok(handMoistWins.rests.includes('walkSoilDrain') && !handMoistWins.rests.includes('soilMeter'));
+
+  const handDryWins = F.houseMove({
+    ...base,
+    checkin: walkFor(zoned, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } }, { soil: [{ zoneId: 'z-full', feel: 'dry' }] }),
+    soilMeter: { 'z-full': { pctFull: 85, ready: true } }
+  });
+  assert.ok(/dry soil/i.test(handDryWins.ways.find(w => w.id === 'drier').ruledOut));
+  assert.strictEqual(handDryWins.first.id, 'more');
+
+  // Stepped-out or unready soil meter is ignored; ready meter beats worked-out account
+  const steppedOut = F.houseMove({
+    ...base,
+    soilMeter: { 'z-full': { pctFull: 40, steppedOut: true } }
+  });
+  assert.strictEqual(steppedOut.first.id, 'drier');
+  assert.ok(!steppedOut.rests.includes('soilMeter'));
+
+  const readyMeter = F.houseMove({
+    ...base,
+    soilMeter: { 'z-full': { pctFull: 50, dryLine: 60, ready: true } },
+    pastWater: { pctFull: 85 }
+  });
+  assert.ok(/soil meter/i.test(readyMeter.ways.find(w => w.id === 'drier').ruledOut));
+  assert.ok(readyMeter.rests.includes('soilMeter') && !readyMeter.rests.includes('pastWater'));
+
+  // With no hand and no meter, pastWater decides soil state (and never claims a soil meter)
+  const accountDry = F.houseMove({
+    ...base,
+    pastWater: { state: 'dry' }
+  });
+  const acctReason = accountDry.ways.find(w => w.id === 'drier').ruledOut;
+  assert.ok(/past water/i.test(acctReason) && !/soil meter/i.test(acctReason), acctReason);
+  assert.ok(accountDry.rests.includes('pastWater'));
+
+  // Squeeze with zoneId: null on cherry bed never leaks onto full-size tomatoes
+  const cherrySqueeze = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } }, { soil: [{ zoneId: null, bedId: cherryBeds[0], feel: 'dry' }] }),
+    checkins: [walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } })],
+    houseAir: { highF: 86 }
+  });
+  assert.strictEqual(cherrySqueeze.first.id, 'drier');
+
+  // Confirmed SME soil test with high EC never cuts water and rules out Stronger feed; unconfirmed PDF does not
+  const unreadSme = F.houseMove({
+    ...base,
+    evidence: { sme: [{ date: '2027-06-25', ec: 5.0, status: 'read' }] }
+  });
+  assert.strictEqual(unreadSme.first.id, 'drier');
+  assert.ok(!unreadSme.rests.includes('soilTest'));
+
+  const highSme = F.houseMove({
+    ...base,
+    evidence: { sme: [{ date: '2027-06-25', ec: 5.0, status: 'confirmed' }] }
+  });
+  assert.ok(/EC is high/i.test(highSme.ways.find(w => w.id === 'drier').ruledOut));
+  assert.ok(/EC is already high/i.test(highSme.ways.find(w => w.id === 'feed').ruledOut));
+  assert.ok(highSme.rests.includes('soilTest') && highSme.rests.includes('ec'));
+
+  // Leaf/sap test with high N changes the next tank (rules out Stronger feed), NEVER cuts or blocks water
+  const highNLeaf = F.houseMove({
+    ...base,
+    evidence: { tissue: { date: '2027-06-25', values: { N: 6.2 }, status: 'confirmed' }, ranges: { N: [3.5, 5.0] } }
+  });
+  assert.strictEqual(highNLeaf.first.id, 'drier', 'leaf/sap test never blocks this week water move');
+  assert.ok(/nitrogen is already high/i.test(highNLeaf.ways.find(w => w.id === 'feed').ruledOut));
+  assert.ok(highNLeaf.rests.includes('leafSapTest') && highNLeaf.rests.includes('tankStrength'));
+
+  // Tank strength already at crop band ceiling rules out Stronger feed; custom keep changes More fruit wording
+  const atMaxTank = F.houseMove({
+    ...base,
+    tankStrength: { ec: 3.0, maxEc: 3.0 },
+    fruitLoad: { keep: 4 }
+  });
+  assert.ok(/top of the crop band/i.test(atMaxTank.ways.find(w => w.id === 'feed').ruledOut));
+  assert.strictEqual(atMaxTank.ways.find(w => w.id === 'more').how, 'Leave 5 per new cluster, not 4.');
+  assert.ok(atMaxTank.rests.includes('tankStrength') && atMaxTank.rests.includes('fruitLoad'));
+
+  // Topped crop rules out cluster moves; no harvest prediction fields exist anywhere on the result
+  const topped = F.houseMove({
+    ...base,
+    workDone: ['topPlants:tomato']
+  });
+  assert.ok(/topped/i.test(topped.ways.find(w => w.id === 'more').ruledOut));
+  assert.strictEqual('harvest' in topped, false);
+  assert.strictEqual('yield' in topped, false);
+});
+
 finished = true;
+

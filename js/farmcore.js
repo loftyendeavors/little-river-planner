@@ -235,8 +235,8 @@
   function readPlant(entry, history, profile) {
     const p = profile && profile.plant;
     const pace = readPace(entry, history, p);
-    if (p && p.measure && !finite(entry[p.measure]) && finite(entry.headScale)) {
-      const eye = eyeBias(history, entry.varietyId, p);
+    if (p && (!p.measure || !finite(entry[p.measure])) && finite(entry.headScale)) {
+      const eye = p.measure ? eyeBias(history, entry.varietyId, p) : null;
       const s = round(entry.headScale - (eye ? eye.bias : 0), 2);
       return { balance: s <= -1 ? 'fruity' : s >= 1 ? 'leafy' : 'balanced', basis: eye ? 'eye, caliper-checked' : 'eye', scale: s, raw: entry.headScale, eyeBias: eye ? eye.bias : null, ...pace };
     }
@@ -968,13 +968,1260 @@
     .map(x => ({ ...x, date: x.date || checkin.date }))
     .sort((a, b) => day(a.date) - day(b.date));
 
+  /* ---------- One move a week, with the reason each other way is out (#701) ----------
+     Reads the walk's look (-2 lean to +2 bullish), second signs, Vermont stem thresholds (>12 mm leafy, <8 mm lean),
+     and every engine input (#702 amendment B). One crop leads (most beds first); one move a house a week; every other
+     way stays in order with its ruled-out reason, slow flag, other crops reached, shared valve crops and where it lands.
+     No harvest prediction anywhere. */
+  const LOOK_SCALE = {
+    '-2': 'Lean',
+    '-1': 'Slightly lean',
+    0: 'Right',
+    1: 'Slightly bullish',
+    2: 'Bullish'
+  };
+  /* Second signs asked only for a tomato that is off and was not off the same side last week.
+     counts: false for cluster shoots (set about 45 days earlier when buds formed; never count alone). */
+  const SECOND_SIGNS = {
+    tomato: {
+      bullish: [
+        { id: 'curl', label: 'Tops curled tight', counts: true },
+        { id: 'pale', label: 'Oversized pale flowers', counts: true },
+        { id: 'shoot', label: 'Suckers on clusters', counts: false }
+      ],
+      lean: [
+        { id: 'small', label: 'Small weak flowers', counts: true },
+        { id: 'pale2', label: 'Pale new leaves', counts: true }
+      ]
+    }
+  };
+  const STEM_LEAN_MM = 8;   // Vermont, crop-steering-knowledge.md §6a (leafy bound comes from G.crops.tomato.plant.stem.value[1] = 12 mm)
+  const LEACH_SHARE = [10, 20];   // Florida HS1274: 10 to 20% drained for soilless bags
+  const ENGINE_INPUTS = [
+    'forecast',
+    'houseAir',
+    'cropStage',
+    'dripFlow',
+    'pastWater',
+    'soilMeter',
+    'ec',
+    'walkSoilDrain',
+    'walkBalance',
+    'pastMoves',
+    'fruitLoad',
+    'tankStrength',
+    'soilTest',
+    'leafSapTest'
+  ];
+  const MOVE_CROP_ALIAS = {
+    full: 'tomato',
+    tomato_cherry: 'cherry',
+    cuke: 'cucumber'
+  };
+  const MOVE_CROP_LABELS = {
+    tomato: { short: 'Full size', plural: 'full-size tomatoes' },
+    cherry: { short: 'Cherry', plural: 'cherry tomatoes' },
+    pepper: { short: 'Peppers', plural: 'peppers' },
+    cucumber: { short: 'Cucumbers', plural: 'cucumbers' }
+  };
+  const DEFAULT_FRUIT_KEEP = 5;
+
+  function normalizeMoveCrop(raw) {
+    if (!raw || typeof raw !== 'string') {
+      return null;
+    }
+    const key = raw.trim().toLowerCase();
+    const mapped = MOVE_CROP_ALIAS[key] || key;
+    return MOVE_CROP_LABELS[mapped] ? mapped : null;
+  }
+
+  function isTomatoCrop(crop) {
+    const k = normalizeMoveCrop(crop);
+    return k === 'tomato' || k === 'cherry';
+  }
+
+  function profileKeyOfMoveCrop(crop) {
+    const k = normalizeMoveCrop(crop);
+    if (!k) {
+      return null;
+    }
+    return k === 'cherry' ? 'tomato' : k;
+  }
+
+  function moveCropOf(eng, occ) {
+    if (!occ || !occ.crop) {
+      return null;
+    }
+    if (occ.crop === 'tomato') {
+      const c = eng && typeof eng.crop === 'function' ? eng.crop(occ.cropId) : null;
+      const raw = `${occ.cropId || ''} ${(c && c.id) || ''} ${(c && c.name) || ''} ${(c && c.kind) || ''}`.toLowerCase();
+      return /cherry/.test(raw) ? 'cherry' : 'tomato';
+    }
+    return normalizeMoveCrop(occ.crop);
+  }
+
+  function bedWhere(eng, bedIds) {
+    const ids = [...new Set(bedIds || [])];
+    if (!ids.length) {
+      return 'the house';
+    }
+    const labels = ids.map(id => {
+      const bed = eng && typeof eng.bedOf === 'function' ? eng.bedOf(id) : null;
+      if (bed && bed.bed != null && String(bed.bed).trim() !== '') {
+        return { raw: String(bed.bed).trim(), numeric: /^\d+$/.test(String(bed.bed).trim()) };
+      }
+      const fallback = (bed && bed.name) || id;
+      return { raw: String(fallback), numeric: false };
+    });
+    if (labels.every(x => x.numeric)) {
+      const nums = labels.map(x => Number(x.raw)).sort((a, b) => a - b);
+      if (nums.length === 1) {
+        return `bed ${nums[0]}`;
+      }
+      if (nums.length === 2) {
+        return `beds ${nums[0]} and ${nums[1]}`;
+      }
+      const consecutive = nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+      if (consecutive) {
+        return `beds ${nums[0]} to ${nums[nums.length - 1]}`;
+      }
+      return `beds ${nums.slice(0, -1).join(', ')} and ${nums[nums.length - 1]}`;
+    }
+    const names = labels.map(x => x.raw);
+    if (names.length === 1) {
+      return names[0];
+    }
+    if (names.length === 2) {
+      return `${names[0]} and ${names[1]}`;
+    }
+    return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  }
+
+  /* Are second signs worth asking? Only for a tomato that is off and was not off the same side last week. */
+  function needsSigns(crop, look, lastWeek) {
+    if (!isTomatoCrop(crop)) {
+      return false;
+    }
+    if (!look) {
+      return false;
+    }
+    return Math.sign(lastWeek || 0) !== Math.sign(look);
+  }
+
+  /* Does this crop ask for a move? One look is one sign; it takes two signs the same week (or stem gauge),
+     or the same side two walks running (crop-steering-knowledge.md 6a, 7e). Peppers and cucumbers never use tomato signs. */
+  function asks(crop, look, signs = [], lastWeek = 0, stem = null) {
+    const k = normalizeMoveCrop(crop);
+    if (!k || !look) {
+      return { speaks: false, dir: 0, again: false, now: 0, gauge: false };
+    }
+    const dir = Math.sign(look);
+    const tom = isTomatoCrop(k);
+    const list = Array.isArray(signs) ? signs : [];
+    const set = tom ? SECOND_SIGNS.tomato[dir > 0 ? 'bullish' : 'lean'] : [];
+    const now = set.filter(s => s.counts && list.includes(s.id)).length;
+    const again = Math.sign(lastWeek || 0) === dir;
+    const leafyMm = G.crops.tomato.plant.stem.value[1];
+    const gauge = tom && finite(stem) && stem > 0 ? (dir > 0 ? stem > leafyMm : stem < STEM_LEAN_MM) : false;
+    const needed = Math.abs(look) >= 2 ? 1 : 2;
+    const second = now >= needed || gauge;
+    return {
+      speaks: tom ? (again || second) : again,
+      dir,
+      again,
+      now,
+      gauge
+    };
+  }
+
+  /* Leachate EC target band from js/waterfeed.js (single source of truth; no inline crop figure table). */
+  function leachBandOf(crop, opts = {}) {
+    if (Array.isArray(opts.band) && opts.band.length === 2 && finite(opts.band[0]) && finite(opts.band[1]) && opts.band[0] <= opts.band[1]) {
+      return [opts.band[0], opts.band[1]];
+    }
+    const k = normalizeMoveCrop(crop);
+    const targetId = k === 'cucumber' ? 'cucumber_grow_bags' : k === 'pepper' ? 'pepper_grow_bags' : null;
+    if (!targetId) {
+      return null;
+    }
+    const map = opts.book && typeof W.cropTargetsMap === 'function' ? W.cropTargetsMap(opts.book) : null;
+    const fromBook = map && map[targetId];
+    const target = fromBook || (W.DEFAULT_CROP_TARGETS || []).find(t => t.id === targetId) || null;
+    if (!target || !finite(target.rootMin) || !finite(target.rootMax)) {
+      return null;
+    }
+    return [target.rootMin, target.rootMax];
+  }
+
+  /* The leachate check for one soilless-bag crop. Drain share decides first (10 to 20%, Florida HS1274);
+     EC speaks only when the share is right or when a lot drains and it is still salty. A salty bag never gets less water. */
+  function leach(crop, drain, opts = {}) {
+    if (!drain || typeof drain !== 'object') {
+      return null;
+    }
+    const k = normalizeMoveCrop(crop);
+    const band = leachBandOf(k, opts);
+    if (!k || !band) {
+      return null;
+    }
+    const inOz = finite(drain.inOz) ? drain.inOz : drain.in;
+    const outOz = finite(drain.outOz) ? drain.outOz : drain.out;
+    if (!finite(inOz) || inOz <= 0 || !finite(outOz) || outOz < 0 || outOz > inOz) {
+      return null;
+    }
+    const pct = Math.round((outOz / inOz) * 100);
+    const [lo, hi] = band;
+    const ec = finite(drain.ec) ? drain.ec : null;
+    const salt = ec === null ? 0 : ec > hi ? 1 : ec < lo ? -1 : 0;
+    const name = MOVE_CROP_LABELS[k].short;
+    const ecText = ec === null ? '' : `drain EC ${ec.toFixed(1)}, aim for ${lo.toFixed(1)} to ${hi.toFixed(1)}`;
+    const feedJob = opts.houseName ? `Check the ${opts.houseName} feed strength` : 'Check the feed strength';
+    if (pct < LEACH_SHARE[0]) {
+      return {
+        crop: k,
+        pct,
+        at: -1,
+        salt,
+        ec,
+        band,
+        waterDeltaMin: 1,
+        action: 'more-water',
+        word: 'Too little',
+        say: 'Salt builds up in the bag. Water 1 minute longer.',
+        job: [`${name}: water 1 minute longer`, `${pct}% drained, aim for ${LEACH_SHARE[0]} to ${LEACH_SHARE[1]}%`]
+      };
+    }
+    if (pct > LEACH_SHARE[1] && salt <= 0) {
+      return {
+        crop: k,
+        pct,
+        at: 1,
+        salt,
+        ec,
+        band,
+        waterDeltaMin: -1,
+        action: 'less-water',
+        word: 'Too much',
+        say: 'It washes feed out. Water 1 minute less.',
+        job: [`${name}: water 1 minute less`, `${pct}% drained, aim for ${LEACH_SHARE[0]} to ${LEACH_SHARE[1]}%`]
+      };
+    }
+    if (pct > LEACH_SHARE[1]) {
+      return {
+        crop: k,
+        pct,
+        at: 1,
+        salt,
+        ec,
+        band,
+        waterDeltaMin: 0,
+        action: 'check-feed',
+        word: 'Too much, and salty',
+        say: 'Plenty drains and it is still salty, so the feed is too strong.',
+        job: [feedJob, ecText]
+      };
+    }
+    if (salt > 0) {
+      return {
+        crop: k,
+        pct,
+        at: 0,
+        salt,
+        ec,
+        band,
+        waterDeltaMin: 0,
+        action: 'rinse',
+        word: 'Right, but salty',
+        say: 'Give one long watering to rinse the bags.',
+        job: [`${name}: one long watering to rinse the bags`, ecText]
+      };
+    }
+    if (salt < 0) {
+      return {
+        crop: k,
+        pct,
+        at: 0,
+        salt,
+        ec,
+        band,
+        waterDeltaMin: 0,
+        action: 'check-feed',
+        word: 'Right, but weak',
+        say: 'The feed may be too weak. Check it.',
+        job: [feedJob, ecText]
+      };
+    }
+    return {
+      crop: k,
+      pct,
+      at: 0,
+      salt,
+      ec,
+      band,
+      waterDeltaMin: 0,
+      action: 'hold',
+      word: 'Right',
+      say: `${LEACH_SHARE[0]} to ${LEACH_SHARE[1]}% is right.`,
+      job: null
+    };
+  }
+
+  function waterProblemReason(c) {
+    return c.hasWaterProblem ? 'Not with blossom-end rot or split fruit.' : '';
+  }
+
+  function hotHouseReason(c) {
+    if (finite(c.high) && finite(c.ceiling) && c.high >= c.ceiling) {
+      return `The house already hits ${c.high}°.`;
+    }
+    return '';
+  }
+
+  function settlingReason(c) {
+    return c.settling ? 'Young plants are still settling in.' : '';
+  }
+
+  function dryWaterReason(c) {
+    const waterProb = waterProblemReason(c);
+    if (waterProb) {
+      return waterProb;
+    }
+    if (c.soilState === 'dry') {
+      if (c.soilSource === 'walkSoilDrain') {
+        return 'You found dry soil.';
+      }
+      if (c.soilSource === 'soilMeter') {
+        return 'Soil meter already reads dry.';
+      }
+      return 'Beds are already running dry from past water.';
+    }
+    if (c.saltyDrain) {
+      return 'Drain EC is high: a salty bag never gets less water.';
+    }
+    if (c.highEC) {
+      return 'Root-zone EC is high: never cut water on salty ground.';
+    }
+    if (c.lowDrainShare) {
+      return 'Too little drains (under 10%): do not run the bags drier.';
+    }
+    return '';
+  }
+
+  function wetWaterReason(c) {
+    if (c.soilState === 'wet') {
+      if (c.soilSource === 'walkSoilDrain') {
+        return 'You found wet soil.';
+      }
+      if (c.soilSource === 'soilMeter') {
+        return 'Soil meter already reads wet.';
+      }
+      return 'Beds are already running wet from past water.';
+    }
+    if (c.hasEdema) {
+      return 'Not with edema or roots on the stems.';
+    }
+    return waterProblemReason(c);
+  }
+
+  /* Canonical steering ways per crop and direction. Fewer leaves and stronger feed stay last (owner, Dec 16-17). */
+  const MOVE_LEVERS = {
+    tomFruit: [
+      {
+        id: 'days',
+        lever: 'climate',
+        label: 'Warmer days',
+        how: () => 'Vents open 2° later. Nights the same.',
+        why: 'A wider gap between day and night pushes a tomato to fruit.',
+        slow: false,
+        scope: 'air',
+        off: c => settlingReason(c) || hotHouseReason(c)
+      },
+      {
+        id: 'drier',
+        lever: 'water',
+        label: 'Drier beds',
+        how: c => `Skip water on the next bright day, ${c.where}.`,
+        why: 'Letting the bed run down once, and holding it there, pushes to fruit.',
+        slow: false,
+        scope: 'valve',
+        daysKind: 'bright',
+        off: dryWaterReason
+      },
+      {
+        id: 'more',
+        lever: 'hand',
+        label: 'More fruit',
+        how: c => `Leave ${c.keep + 1} per new cluster, not ${c.keep}.`,
+        why: 'More fruit pulls sugar away from the leaves.',
+        slow: true,
+        scope: 'crop',
+        off: c => {
+          if (c.crop === 'cherry') {
+            return 'Cherry clusters are not pruned.';
+          }
+          if (c.hasDrop) {
+            return 'Blossoms are dropping. Keep every fruit that sets.';
+          }
+          if (c.topped) {
+            return 'Plants are topped for the end of the crop: no new clusters.';
+          }
+          return '';
+        }
+      },
+      {
+        id: 'leaf',
+        lever: 'hand',
+        label: 'Fewer leaves',
+        how: () => 'Take 2 extra leaves per plant, this week only.',
+        why: 'Less leaf for the same fruit leans the plant to fruit. It costs some growth.',
+        slow: false,
+        scope: 'crop',
+        off: () => ''
+      },
+      {
+        id: 'feed',
+        lever: 'feed',
+        label: 'Stronger feed',
+        how: () => 'One step up at the next fill.',
+        why: 'Stronger feed makes water harder to take up, which slows leaf.',
+        slow: true,
+        scope: 'tank',
+        off: c => {
+          if (c.noFeedInjector) {
+            return 'No Dosatron feeds these beds.';
+          }
+          if (c.highEC) {
+            return 'Root-zone EC is already high.';
+          }
+          if (c.tankAtMax) {
+            return 'Feed strength is already at the top of the crop band.';
+          }
+          if (c.highLeafN) {
+            return 'Leaf or sap test shows nitrogen is already high.';
+          }
+          return '';
+        }
+      }
+    ],
+    tomLeaf: [
+      {
+        id: 'cooler',
+        lever: 'climate',
+        label: 'Cooler, day and night',
+        how: () => '2° lower all round.',
+        why: 'The week was dull and the house ran warm for it. That makes thin plants.',
+        slow: false,
+        scope: 'air',
+        off: c => {
+          const settled = settlingReason(c);
+          if (settled) {
+            return settled;
+          }
+          if (c.light !== 'dull') {
+            return c.light === 'bright'
+              ? 'The week was bright. They are not short of light.'
+              : 'The week was not dull. They are not short of light.';
+          }
+          return '';
+        }
+      },
+      {
+        id: 'close',
+        lever: 'climate',
+        label: 'Cooler days',
+        how: () => 'Vents open 2° sooner. Nights the same.',
+        why: 'Day and night closer together puts more into leaf and stem.',
+        slow: false,
+        scope: 'air',
+        off: c => settlingReason(c) || hotHouseReason(c)
+      },
+      {
+        id: 'fewer',
+        lever: 'hand',
+        label: 'Less fruit',
+        how: c => `Leave ${Math.max(1, c.keep - 1)} per new cluster, not ${c.keep}.`,
+        why: 'A lighter load leaves more for the top of the plant.',
+        slow: true,
+        scope: 'crop',
+        off: c => {
+          if (c.crop === 'cherry') {
+            return 'Cherry clusters are not pruned.';
+          }
+          if (c.topped) {
+            return 'Plants are topped for the end of the crop: no new clusters.';
+          }
+          if (c.keep <= 1) {
+            return 'Already down to 1 fruit per cluster.';
+          }
+          return '';
+        }
+      },
+      {
+        id: 'fuller',
+        lever: 'water',
+        label: 'Fuller beds',
+        how: c => `Same minutes in more, shorter runs, ${c.where}.`,
+        why: 'Beds that never run down push to leaf.',
+        slow: false,
+        scope: 'valve',
+        daysKind: 'week',
+        off: wetWaterReason
+      }
+    ],
+    pepperFruit: [
+      {
+        id: 'nights',
+        lever: 'climate',
+        label: 'Warmer nights',
+        how: () => '3° warmer. Days the same.',
+        why: 'Big flowers on thick stalks mean nights are too cool.',
+        slow: false,
+        scope: 'air',
+        off: settlingReason
+      },
+      {
+        id: 'bagdry',
+        lever: 'water',
+        label: 'Drier bags',
+        how: () => 'Fewer, longer waterings, peppers only.',
+        why: 'A drier bag slows leaf.',
+        slow: false,
+        scope: 'valve',
+        daysKind: 'week',
+        off: dryWaterReason
+      }
+    ],
+    pepperLeaf: [
+      {
+        id: 'cool3',
+        lever: 'climate',
+        label: 'Cooler, day and night',
+        how: () => '3° lower all round.',
+        why: 'Small weak flowers mean the plant is running too fast.',
+        slow: false,
+        scope: 'air',
+        off: settlingReason
+      },
+      {
+        id: 'bagwet',
+        lever: 'water',
+        label: 'Wetter bags',
+        how: () => 'More, shorter waterings, peppers only.',
+        why: 'A moist bag pushes to leaf.',
+        slow: false,
+        scope: 'valve',
+        daysKind: 'week',
+        off: wetWaterReason
+      }
+    ],
+    cucumberFruit: [
+      {
+        id: 'nights',
+        lever: 'climate',
+        label: 'Warmer nights',
+        how: () => '3° warmer. Days the same.',
+        why: 'A thick, bunched tip comes from cool nights.',
+        slow: false,
+        scope: 'air',
+        off: settlingReason
+      },
+      {
+        id: 'bagdryc',
+        lever: 'water',
+        label: 'Drier bags',
+        how: () => 'Fewer, longer waterings, cucumbers only.',
+        why: 'A drier bag slows leaf.',
+        slow: false,
+        scope: 'valve',
+        daysKind: 'week',
+        off: dryWaterReason
+      }
+    ],
+    cucumberLeaf: [
+      {
+        id: 'small',
+        lever: 'hand',
+        label: 'Pick smaller',
+        how: () => 'And take off bent fruit, for a week.',
+        why: 'Less fruit hanging lets the tip catch up.',
+        slow: false,
+        scope: 'crop',
+        off: () => ''
+      },
+      {
+        id: 'wide',
+        lever: 'climate',
+        label: 'Warmer days',
+        how: () => '3° warmer for three days, then back.',
+        why: 'A thin tip can mean day and night are too close.',
+        slow: false,
+        scope: 'air',
+        off: c => settlingReason(c) || hotHouseReason(c)
+      }
+    ]
+  };
+
+  function leverListFor(crop, dir) {
+    const k = normalizeMoveCrop(crop);
+    if (!k || !dir) {
+      return [];
+    }
+    const side = dir > 0 ? 'Fruit' : 'Leaf';
+    if (isTomatoCrop(k)) {
+      return MOVE_LEVERS[`tom${side}`];
+    }
+    return MOVE_LEVERS[`${k}${side}`] || [];
+  }
+
+  function readCropMapValue(map, crop) {
+    if (!map || typeof map !== 'object') {
+      return undefined;
+    }
+    if (crop in map) {
+      return map[crop];
+    }
+    if (crop === 'tomato' && 'full' in map) {
+      return map.full;
+    }
+    if (crop === 'cucumber' && 'cuke' in map) {
+      return map.cuke;
+    }
+    return undefined;
+  }
+
+  function snapPlantScale(scale) {
+    if (!finite(scale) || Math.abs(scale) < 1) {
+      return 0;
+    }
+    return Math.sign(scale) * (Math.abs(scale) >= 1.5 ? 2 : 1);
+  }
+
+  function snapCropLook(mean) {
+    if (!finite(mean) || Math.abs(mean) < 0.34) {
+      return 0;
+    }
+    return Math.sign(mean) * (Math.abs(mean) >= 1.5 ? 2 : 1);
+  }
+
+  function readWalkCropLook(eng, walk, crop, occupantsOfCrop, history, overrides, directLooks) {
+    const byPlanting = new Map(occupantsOfCrop.map(o => [o.plantingId, o]));
+    const overrideLook = readCropMapValue(directLooks, crop);
+    const walkLook = walk && readCropMapValue(walk.looks, crop);
+    const signs = new Set();
+    const stems = [];
+    const points = [];
+    const profileKey = profileKeyOfMoveCrop(crop);
+    const profile = profileOf(profileKey, overrides);
+    for (const e of (walk && walk.entries) || []) {
+      const o = byPlanting.get(e.plantingId);
+      if (!o) {
+        continue;
+      }
+      if (Array.isArray(e.signs)) {
+        for (const s of e.signs) {
+          signs.add(s);
+        }
+      }
+      if (finite(e.headMm)) {
+        stems.push(e.headMm);
+      }
+      if (finite(e.headScale)) {
+        const eye = profile && profile.plant && profile.plant.measure ? eyeBias(history, e.varietyId, profile.plant) : null;
+        const adjusted = round(e.headScale - (eye ? eye.bias : 0), 2);
+        points.push({ id: o.plantingId, v: snapPlantScale(adjusted), w: o.weight });
+      } else if (finite(e.headMm)) {
+        const r = readPlant(e, history, profile);
+        if (r.balance) {
+          const v = r.balance === 'fruity' ? -1 : r.balance === 'leafy' ? 1 : 0;
+          points.push({ id: o.plantingId, v, w: o.weight });
+        }
+      }
+    }
+    const walkSigns = walk && readCropMapValue(walk.signs, crop);
+    if (Array.isArray(walkSigns)) {
+      for (const s of walkSigns) {
+        signs.add(s);
+      }
+    }
+    let look = 0;
+    let readAny = false;
+    if (finite(overrideLook)) {
+      look = clamp(Math.round(overrideLook), -2, 2);
+      readAny = true;
+    } else if (finite(walkLook)) {
+      look = clamp(Math.round(walkLook), -2, 2);
+      readAny = true;
+    } else if (points.length) {
+      const sharedMean = weightedMean(points.map(x => ({
+        v: x.v,
+        w: x.w / points.filter(y => y.id === x.id).length
+      })));
+      look = snapCropLook(sharedMean);
+      readAny = true;
+    }
+    // Keep farmcore's problemSignals rule: a bullish problem counts as leafy on tomato if look was not already off.
+    if (look === 0 && isTomatoCrop(crop) && walk && Array.isArray(walk.problems)) {
+      const hasBullish = walk.problems.some(p => {
+        if (!p || p.code !== 'bullish') {
+          return false;
+        }
+        if (p.plantingId) {
+          return byPlanting.has(p.plantingId);
+        }
+        if (p.bedId) {
+          return occupantsOfCrop.some(o => o.bedId === p.bedId);
+        }
+        return true;
+      });
+      if (hasBullish) {
+        look = 1;
+        readAny = true;
+      }
+    }
+    return {
+      look,
+      readAny,
+      stem: stems.length ? median(stems) : null,
+      signs: [...signs]
+    };
+  }
+
+  function classifyLight(obj) {
+    if (!obj || typeof obj !== 'object') {
+      return null;
+    }
+    if (obj.light === 'dull' || obj.light === 'mixed' || obj.light === 'bright') {
+      return obj.light;
+    }
+    if (finite(obj.sun)) {
+      return obj.sun < 1 / 3 ? 'dull' : obj.sun >= 2 / 3 ? 'bright' : 'mixed';
+    }
+    return null;
+  }
+
+  function extractProblemCodes(checkin, input) {
+    const codes = [];
+    for (const p of (checkin && checkin.problems) || []) {
+      if (typeof p === 'string') {
+        codes.push(p);
+      } else if (p && typeof p.code === 'string') {
+        codes.push(p.code);
+      }
+    }
+    for (const p of (input && input.found) || []) {
+      if (typeof p === 'string') {
+        codes.push(p);
+      } else if (p && typeof p.code === 'string') {
+        codes.push(p.code);
+      }
+    }
+    return codes;
+  }
+
+  function readSoilMeter(input, primaryZone, crop, profileKey, waterRow) {
+    let meter = null;
+    const raw = input && input.soilMeter;
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const hasDirect = 'pctFull' in raw || 'feel' in raw || 'ratio' in raw || 'ready' in raw || 'steppedOut' in raw || 'silent' in raw;
+      if (hasDirect) {
+        meter = raw;
+      } else {
+        meter = (primaryZone && raw[primaryZone.id]) || readCropMapValue(raw, crop) || null;
+      }
+    }
+    if (meter) {
+      if (meter.steppedOut || meter.silent || meter.ready === false) {
+        return { used: false, feel: null };
+      }
+      if (typeof meter.feel === 'string' && FEEL[meter.feel] !== undefined) {
+        return { used: true, feel: meter.feel };
+      }
+      if (finite(meter.pctFull)) {
+        const dryLine = finite(meter.dryLine) ? meter.dryLine : Math.round((1 - depletionP(profileKey)) * 100);
+        const feel = meter.pctFull <= dryLine ? 'dry' : meter.pctFull >= 95 ? 'wet' : 'moist';
+        return { used: true, feel };
+      }
+      if (finite(meter.ratio)) {
+        return { used: true, feel: probeFeel(meter.ratio) };
+      }
+      return { used: false, feel: null };
+    }
+    const acct = primaryZone && input && input.soil && input.soil[primaryZone.id];
+    const probeObs = ((acct && acct.obs) || []).filter(o => o && o.from === 'probe' && FEEL[o.feel] !== undefined);
+    if (probeObs.length) {
+      return { used: true, feel: probeObs[probeObs.length - 1].feel };
+    }
+    if (waterRow && waterRow.soil && waterRow.soil.source === 'probe') {
+      const st = waterRow.soil.state;
+      return { used: true, feel: st === 'saturated' ? 'soggy' : st === 'ok' ? 'moist' : st };
+    }
+    return { used: false, feel: null };
+  }
+
+  /* One move a house a week, with the reason each other way is out, where each way lands, shared-valve crops,
+     and which of the 14 engine inputs decided it (#701 + Dec 18 11:15 am amendment). Pure function; no screen, no saving. */
+  function houseMove(input) {
+    const eng = input && input.engine;
+    if (!eng || !input.gardenId || !input.date) {
+      return { kind: 'none', lead: null, first: null, ways: [], off: [], rests: [] };
+    }
+    const u = input.units || units(eng, input.gardenId, input.date, input.links);
+    const modeName = typeof input.mode === 'string' ? input.mode : null;
+    if (modeName === 'guard' || modeName === 'hand') {
+      return { kind: 'none', lead: null, first: null, ways: [], off: [], rests: [] };
+    }
+    const byCrop = new Map();
+    for (const o of u.climate.occupants) {
+      const mc = moveCropOf(eng, o);
+      if (!mc) {
+        continue;
+      }
+      if (!byCrop.has(mc)) {
+        byCrop.set(mc, []);
+      }
+      byCrop.get(mc).push(o);
+    }
+    if (!byCrop.size) {
+      return { kind: 'none', lead: null, first: null, ways: [], off: [], rests: [] };
+    }
+    const checkin = input.checkin || null;
+    const directLooks = input.looks || null;
+    if (!checkin && !directLooks) {
+      return { kind: 'none', lead: null, first: null, ways: [], off: [], rests: [] };
+    }
+    const validIsoDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+    const past = Array.isArray(input.past)
+      ? input.past
+      : (input.checkins || []).filter(c => c && (c.gardenId === undefined || c.gardenId === input.gardenId) && (!c.date || c.date < input.date));
+    const sortedPast = past.filter(c => c && validIsoDay(c.date)).sort((a, b) => day(a.date) - day(b.date));
+    const history = Array.isArray(input.history)
+      ? input.history
+      : (input.history || []).concat(sortedPast.flatMap(c => (c.entries || []).map(e => ({ ...e, date: c.date }))));
+    // Recent prior walks within 14 days (two missed walks reset the house, matching modeOf).
+    const recentPast = sortedPast.filter(c => daysBetween(c.date, input.date) > 0 && daysBetween(c.date, input.date) <= 14);
+    const prevMeta = recentPast.map(w => ({
+      walk: w,
+      history: sortedPast.filter(c => c.date < w.date).flatMap(c => (c.entries || []).map(e => ({ ...e, date: c.date }))),
+      occ: units(eng, input.gardenId, w.date, input.links).climate.occupants
+    }));
+    const directLastLooks = input.lastLooks || (input.last && typeof input.last === 'object' && !('lever' in input.last) ? input.last : null);
+    const houseBedOrder = new Map(gardenBeds(eng, input.gardenId).map((id, i) => [id, i]));
+    const restsSet = new Set();
+    let anyBalanceRead = false;
+    let anyPastRead = false;
+    const evaluated = [];
+    for (const [crop, occ] of byCrop.entries()) {
+      const bedIds = [...new Set(occ.map(o => o.bedId))].sort((a, b) => (houseBedOrder.get(a) ?? 999) - (houseBedOrder.get(b) ?? 999));
+      const weight = occ.reduce((sum, o) => sum + o.weight, 0);
+      const profileKey = profileKeyOfMoveCrop(crop);
+      const current = readWalkCropLook(eng, checkin, crop, occ, history, input.overrides, directLooks);
+      if (current.readAny) {
+        anyBalanceRead = true;
+      }
+      const extraSigns = readCropMapValue(input.signs, crop);
+      const signs = [...new Set(current.signs.concat(Array.isArray(extraSigns) ? extraSigns : []))];
+      let lastWeek = 0;
+      const explicitLast = readCropMapValue(directLastLooks, crop);
+      if (finite(explicitLast)) {
+        lastWeek = clamp(Math.round(explicitLast), -2, 2);
+        anyPastRead = true;
+      } else {
+        for (let i = prevMeta.length - 1; i >= 0; i--) {
+          const pm = prevMeta[i];
+          const prevCropOcc = pm.occ.filter(o => moveCropOf(eng, o) === crop);
+          if (!prevCropOcc.length) {
+            continue;
+          }
+          const prevRead = readWalkCropLook(eng, pm.walk, crop, prevCropOcc, pm.history, input.overrides, null);
+          if (prevRead.readAny) {
+            lastWeek = prevRead.look;
+            anyPastRead = true;
+            break;
+          }
+        }
+      }
+      const stem = crop === 'tomato' ? (finite(current.stem) ? current.stem : finite(input.stem) ? input.stem : null) : null;
+      const ask = asks(crop, current.look, signs, lastWeek, stem);
+      const ageDays = groundAge(occ);
+      const settleSpec = G.crops[profileKey] && G.crops[profileKey].stages && G.crops[profileKey].stages.settle && G.crops[profileKey].stages.settle.value;
+      const settling = settleSpec ? C.settleTemp(settleSpec, ageDays) !== null : false;
+      const topDays = PROFILES[profileKey] && PROFILES[profileKey].end && PROFILES[profileKey].end.topDays;
+      const maxDaysToOut = occ.every(o => o.out) ? Math.max(...occ.map(o => daysBetween(input.date, o.out))) : Infinity;
+      const ending = Boolean(topDays && maxDaysToOut >= 0 && maxDaysToOut <= topDays);
+      evaluated.push({
+        crop,
+        profileKey,
+        occ,
+        bedIds,
+        bedsCount: bedIds.length,
+        weight,
+        where: bedWhere(eng, bedIds),
+        look: current.look,
+        lastWeek,
+        signs,
+        stem,
+        settling,
+        ending,
+        ...ask
+      });
+    }
+    if (anyBalanceRead) {
+      restsSet.add('walkBalance');
+    }
+    if (anyPastRead || (input.pastMoves && input.pastMoves.length) || (input.last && typeof input.last === 'object' && 'lever' in input.last)) {
+      restsSet.add('pastMoves');
+    }
+    const off = evaluated.filter(x => x.look !== 0).map(x => ({
+      crop: x.crop,
+      look: x.look,
+      dir: x.dir,
+      needsSigns: needsSigns(x.crop, x.look, x.lastWeek)
+    }));
+    const up = evaluated
+      .filter(x => x.speaks)
+      .sort((a, b) => (b.bedsCount - a.bedsCount) || (Math.abs(b.look) - Math.abs(a.look)) || (b.weight - a.weight) || a.crop.localeCompare(b.crop));
+    if (!up.length) {
+      return {
+        kind: off.length ? 'watch' : 'none',
+        lead: null,
+        first: null,
+        ways: [],
+        off,
+        rests: ENGINE_INPUTS.filter(k => restsSet.has(k))
+      };
+    }
+
+    const a = up[0];
+    restsSet.add('cropStage');
+    const others = evaluated.filter(x => x.crop !== a.crop);
+    const clashingOf = list => list.filter(mc => others.some(x => x.crop === mc && x.look !== 0 && Math.sign(x.look) === -a.dir));
+
+    // Shared air: every other steered crop in the house.
+    const airReaches = others.map(x => x.crop);
+
+    // Shared feed tanks (Dosatrons): other steered crops on any feed unit that feeds the lead crop.
+    const leadFeeds = u.feeds.filter(f => f.occupants.some(o => moveCropOf(eng, o) === a.crop));
+    const feedReaches = [...new Set(
+      leadFeeds.flatMap(f => f.occupants.map(o => moveCropOf(eng, o))).filter(mc => mc && mc !== a.crop)
+    )];
+    const hasConfiguredFeeds = u.feeds.some(f => !f.unknown);
+    const noFeedInjector = hasConfiguredFeeds && !leadFeeds.length && !input.tankStrength;
+    const hasRealTank = leadFeeds.some(f => !f.unknown) || noFeedInjector || Boolean(input.tankStrength);
+
+    // Shared water valve: only real configured zones (!z.proposed); proposed zones never imply shared plumbing.
+    const realZones = u.zones.filter(z => !z.proposed);
+    const leadZones = realZones
+      .filter(z => z.occupants.some(o => moveCropOf(eng, o) === a.crop))
+      .sort((x, y) => {
+        const xBeds = new Set(x.occupants.filter(o => moveCropOf(eng, o) === a.crop).map(o => o.bedId)).size;
+        const yBeds = new Set(y.occupants.filter(o => moveCropOf(eng, o) === a.crop).map(o => o.bedId)).size;
+        return (yBeds - xBeds) || x.id.localeCompare(y.id);
+      });
+    const primaryZone = leadZones[0] || null;
+    const sameValve = [...new Set(
+      leadZones.flatMap(z => z.occupants.map(o => moveCropOf(eng, o))).filter(mc => mc && mc !== a.crop)
+    )];
+    if (primaryZone || input.dripFlow || (primaryZone && input.soil && input.soil[primaryZone.id] && input.soil[primaryZone.id].zone && finite(input.soil[primaryZone.id].zone.inPerHour))) {
+      restsSet.add('dripFlow');
+    }
+
+    // House air and weather forecast (house air takes precedence over outdoor forecast for inside high and light).
+    const houseAir = input.houseAir || input.week || null;
+    const forecast = input.forecast || null;
+    const weekDays = [];
+    for (let i = 0; i < 7; i++) {
+      weekDays.push(addDays(input.date, i));
+    }
+    const forecastDays = Array.isArray(forecast && forecast.days)
+      ? [...forecast.days].filter(d => d && typeof d.date === 'string' && d.date >= input.date && d.date <= weekDays[6]).sort((x, y) => x.date.localeCompare(y.date))
+      : [];
+    let high = null;
+    let highSource = null;
+    if (houseAir && finite(houseAir.highF)) {
+      high = houseAir.highF;
+      highSource = 'houseAir';
+    } else if (houseAir && finite(houseAir.high)) {
+      high = houseAir.high;
+      highSource = 'houseAir';
+    } else if (forecast && finite(forecast.highF)) {
+      high = forecast.highF;
+      highSource = 'forecast';
+    } else if (forecast && finite(forecast.high)) {
+      high = forecast.high;
+      highSource = 'forecast';
+    } else {
+      const highs = forecastDays.map(d => (finite(d.highF) ? d.highF : finite(d.high) ? d.high : null)).filter(finite);
+      if (highs.length) {
+        high = Math.max(...highs);
+        highSource = 'forecast';
+      }
+    }
+    let light = classifyLight(houseAir);
+    let lightSource = light ? 'houseAir' : null;
+    if (!light) {
+      light = classifyLight(forecast);
+      if (light) {
+        lightSource = 'forecast';
+      } else if (forecastDays.length) {
+        const brightCount = forecastDays.filter(d => d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)).length;
+        const dullCount = forecastDays.filter(d => d.light === 'dull' || (finite(d.sun) && d.sun < 1 / 3)).length;
+        light = dullCount > forecastDays.length / 2 ? 'dull' : brightCount > forecastDays.length / 2 ? 'bright' : 'mixed';
+        lightSource = 'forecast';
+      }
+    }
+    const brightDayObj = forecastDays.find(d => d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)) || null;
+    const brightDay = brightDayObj ? brightDayObj.date : null;
+    if (highSource === 'houseAir' || lightSource === 'houseAir') {
+      restsSet.add('houseAir');
+    }
+    if (highSource === 'forecast' || lightSource === 'forecast' || forecastDays.length > 0) {
+      restsSet.add('forecast');
+    }
+
+    // Soil state precedence (#702 amendment B): grower's hand beats meter; ready meter beats worked-out account.
+    const soilZone = primaryZone || u.zones.find(z => z.occupants.some(o => moveCropOf(eng, o) === a.crop)) || null;
+    const handSqueezes = soilZone
+      ? feltIn(soilZone.id, a.bedIds, checkin)
+      : ((checkin && checkin.soil) || [])
+        .filter(x => x && x.bedId && a.bedIds.includes(x.bedId))
+        .map(x => ({ ...x, date: x.date || checkin.date }))
+        .sort((a2, b2) => day(a2.date) - day(b2.date));
+    let handFeel = handSqueezes.length ? handSqueezes[handSqueezes.length - 1].feel : null;
+    if (!handFeel && typeof input.soilFeel === 'string' && FEEL[input.soilFeel] !== undefined) {
+      handFeel = input.soilFeel;
+    }
+    const waterRow = input.rows && Array.isArray(input.rows.water)
+      ? input.rows.water.find(r => soilZone && r.unitId === soilZone.id) || null
+      : null;
+    const meter = readSoilMeter(input, soilZone, a.crop, a.profileKey, waterRow);
+    const zoneAcct = soilZone && input.soil && input.soil[soilZone.id];
+    let accountFeel = null;
+    if (input.pastWater && typeof input.pastWater === 'object') {
+      if (typeof input.pastWater.feel === 'string' && FEEL[input.pastWater.feel] !== undefined) {
+        accountFeel = input.pastWater.feel;
+      } else if (input.pastWater.state === 'saturated' || input.pastWater.state === 'wet' || input.pastWater.state === 'dry') {
+        accountFeel = input.pastWater.state === 'saturated' ? 'soggy' : input.pastWater.state;
+      } else if (finite(input.pastWater.pctFull)) {
+        const dryLine = finite(input.pastWater.dryLine) ? input.pastWater.dryLine : Math.round((1 - depletionP(a.profileKey)) * 100);
+        accountFeel = input.pastWater.pctFull <= dryLine ? 'dry' : input.pastWater.pctFull >= 95 ? 'wet' : 'moist';
+      }
+    } else if (waterRow && waterRow.soil && waterRow.soil.source === 'account') {
+      const st = waterRow.soil.state;
+      accountFeel = st === 'saturated' ? 'soggy' : st === 'ok' ? 'moist' : st;
+    } else if (zoneAcct && Array.isArray(zoneAcct.days) && zoneAcct.days.length) {
+      const method = (a.occ[0] && a.occ[0].method) || 'soil';
+      const sw = soilWater({ ...(zoneAcct.zone || {}), crop: a.profileKey, method }, zoneAcct.days, []);
+      accountFeel = sw.state === 'saturated' ? 'soggy' : sw.state === 'ok' ? 'moist' : sw.state;
+    }
+
+    let soilState = null;
+    let soilSource = null;
+    if (handFeel) {
+      soilState = handFeel === 'soggy' ? 'wet' : handFeel;
+      soilSource = 'walkSoilDrain';
+      restsSet.add('walkSoilDrain');
+    } else if (meter.used && meter.feel) {
+      soilState = meter.feel === 'soggy' ? 'wet' : meter.feel;
+      soilSource = 'soilMeter';
+      restsSet.add('soilMeter');
+    } else if (accountFeel) {
+      soilState = accountFeel === 'soggy' ? 'wet' : accountFeel;
+      soilSource = 'pastWater';
+      restsSet.add('pastWater');
+    }
+
+    // Walk leachate drain check, EC, soil SME test, and leaf/sap test.
+    const wf = waterFeedOf(eng);
+    const drainRaw = readCropMapValue(checkin && checkin.drain, a.crop) || readCropMapValue(input.drain, a.crop) || null;
+    const drainResult = drainRaw ? leach(a.crop, drainRaw, { book: wf }) : null;
+    if (drainResult) {
+      restsSet.add('walkSoilDrain');
+    }
+    const countsReport = r => r && r.status !== 'read';
+    const ev0 = input.evidence || {};
+    const confirmedSme = (ev0.sme || []).filter(countsReport);
+    const confirmedTissue = countsReport(ev0.tissue) ? ev0.tissue : null;
+    const hasSoilTest = confirmedSme.length > 0 || Boolean(input.soilTest && input.soilTest.status !== 'read');
+    const targets = input.targets || targetsOf(eng, u.climate.occupants);
+    let rootRow = input.rows && input.rows.root ? input.rows.root : null;
+    if (!rootRow && (confirmedSme.length || finite(ev0.probe))) {
+      rootRow = rootZoneEC({ date: input.date, sme: confirmedSme, probe: ev0.probe, calibration: ev0.calibration || null });
+      const rootBand = bandOf(a.occ, targets, 'root');
+      if (rootRow.ec !== null && rootBand) {
+        rootRow.band = rootBand;
+        rootRow.status = rootRow.ec > rootBand[1] ? 'high' : rootRow.ec < rootBand[0] ? 'low' : 'in band';
+      }
+    }
+    const soilTestHigh = Boolean(input.soilTest && input.soilTest.status === 'high');
+    const ecInput = input.ec || null;
+    const ecInputHigh = Boolean(ecInput && ecInput.status === 'high');
+    const saltyDrain = Boolean(drainResult && drainResult.salt > 0);
+    const lowDrainShare = Boolean(drainResult && drainResult.at < 0);
+    const rootHighTrusted = Boolean(rootRow && rootRow.status === 'high' && rootRow.trust !== TRUST.sensor);
+    const highEC = saltyDrain || rootHighTrusted || soilTestHigh || ecInputHigh;
+
+    // Walk problems (reusing problemSignals + prototype short codes ber, split, drop).
+    const cropOfPlanting = id => (u.climate.occupants.find(o => o.plantingId === id) || {}).crop;
+    const sig = input.problemsSignal || problemSignals(((checkin && checkin.problems) || []).map(p => (typeof p === 'string' ? { code: p } : { ...p, crop: p.crop || cropOfPlanting(p.plantingId) })));
+    const rawCodes = extractProblemCodes(checkin, input);
+    const hasWaterProblem = Boolean(sig.steadier || rawCodes.some(code => code === 'ber' || code === 'split' || code === 'blossomEndRot' || code === 'cracking'));
+    const hasEdema = Boolean(sig.soilDrier || rawCodes.some(code => code === 'edema' || code === 'aerialRoots'));
+    const hasDrop = Boolean(
+      rawCodes.some(code => code === 'drop' || code === 'blossomDrop')
+      || (checkin && (checkin.set || checkin.blossomDrop))
+      || (input.fruitLoad && input.fruitLoad.drop)
+    );
+    if (hasWaterProblem || hasEdema || hasDrop) {
+      restsSet.add('walkBalance');
+    }
+
+    // Fruit load (clusters kept, blossom drop, first fruit set).
+    const keepRaw = input.fruitLoad && finite(input.fruitLoad.keep)
+      ? input.fruitLoad.keep
+      : input.fruitLoad && finite(input.fruitLoad.perCluster)
+        ? input.fruitLoad.perCluster
+        : finite(input.keep)
+          ? input.keep
+          : readCropMapValue(input.keep, a.crop);
+    const keep = finite(keepRaw) && keepRaw > 0 ? Math.round(keepRaw) : DEFAULT_FRUIT_KEEP;
+    const events = input.events || deriveEvents(sortedPast.concat(checkin ? [checkin] : []), u.climate.occupants);
+    const hasFruitLoad = Boolean(
+      input.fruitLoad != null
+      || input.keep != null
+      || hasDrop
+      || (isTomatoCrop(a.crop) && events && events[`${a.profileKey}:firstFruitSet`])
+    );
+    if (hasFruitLoad) {
+      restsSet.add('fruitLoad');
+    }
+
+    // Feed tank strength and leaf/sap test (leaf/sap only affects the next tank, never this week's water minutes).
+    const feedBand = bandOf(a.occ, targets, 'feed');
+    const knownFeedStrength = input.tankStrength && finite(input.tankStrength.ec)
+      ? input.tankStrength.ec
+      : (leadFeeds.find(f => !f.unknown && finite(f.strength)) || {}).strength;
+    const feedMax = input.tankStrength && finite(input.tankStrength.maxEc)
+      ? input.tankStrength.maxEc
+      : (feedBand ? feedBand[1] : null);
+    const tankAtMax = Boolean(
+      (input.tankStrength && input.tankStrength.atMax)
+      || (finite(knownFeedStrength) && finite(feedMax) && knownFeedStrength >= feedMax)
+    );
+    const hasLeafSap = Boolean(confirmedTissue || (input.leafSapTest && input.leafSapTest.status !== 'read'));
+    const tissueHighN = Boolean(
+      confirmedTissue
+      && confirmedTissue.values
+      && finite(confirmedTissue.values.N)
+      && ev0.ranges
+      && Array.isArray(ev0.ranges.N)
+      && confirmedTissue.values.N > ev0.ranges.N[1]
+    );
+    const highLeafN = Boolean(tissueHighN || (input.leafSapTest && input.leafSapTest.highN));
+
+    const workDone = Array.isArray(input.workDone) ? input.workDone : [];
+    const topped = a.ending || workDone.includes(`topPlants:${a.profileKey}`);
+    const ceiling = G.crops[a.profileKey] && G.crops[a.profileKey].bounds && G.crops[a.profileKey].bounds.dayCeiling
+      ? G.crops[a.profileKey].bounds.dayCeiling.value
+      : null;
+
+    const ctx = {
+      crop: a.crop,
+      where: a.where,
+      high,
+      ceiling,
+      light,
+      soilState,
+      soilSource,
+      hasWaterProblem,
+      hasEdema,
+      hasDrop,
+      saltyDrain,
+      lowDrainShare,
+      highEC,
+      keep,
+      settling: a.settling,
+      topped,
+      noFeedInjector,
+      tankAtMax,
+      highLeafN
+    };
+
+    const leverDefs = leverListFor(a.crop, a.dir);
+    const checksEC = leverDefs.some(m => m.id === 'drier' || m.id === 'bagdry' || m.id === 'bagdryc' || m.lever === 'feed');
+    if (checksEC && hasSoilTest) {
+      restsSet.add('soilTest');
+    }
+    if ((checksEC && ((rootRow && rootRow.ec !== null) || Boolean(ecInput))) || (drainResult && drainResult.ec !== null)) {
+      restsSet.add('ec');
+    }
+    if (leverDefs.some(m => m.lever === 'feed')) {
+      if (hasRealTank) {
+        restsSet.add('tankStrength');
+      }
+      if (hasLeafSap) {
+        restsSet.add('leafSapTest');
+      }
+    }
+
+    const ways = leverDefs.map(m => {
+      const reaches = m.scope === 'air'
+        ? [...airReaches]
+        : m.scope === 'tank'
+          ? [...feedReaches]
+          : m.scope === 'valve'
+            ? [...sameValve]
+            : [];
+      const valvePeers = m.scope === 'valve' ? [...sameValve] : [];
+      let ruledOut = m.off ? m.off(ctx) : '';
+      if (!ruledOut && reaches.length) {
+        const clashing = clashingOf(reaches);
+        if (clashing.length) {
+          ruledOut = `It would push the ${MOVE_CROP_LABELS[clashing[0]].plural} further off.`;
+        }
+      }
+      let lands;
+      if (m.lever === 'water') {
+        const days = m.daysKind === 'bright' ? (brightDay ? [brightDay] : []) : [...weekDays];
+        lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days };
+      } else if (m.lever === 'climate') {
+        lands = { where: 'climate' };
+      } else if (m.lever === 'feed') {
+        lands = { where: 'tank' };
+      } else {
+        lands = { where: 'todo' };
+      }
+      return {
+        id: m.id,
+        lever: m.lever,
+        label: m.label,
+        how: m.how(ctx),
+        why: m.why,
+        ruledOut,
+        slow: Boolean(m.slow),
+        alsoReaches: reaches,
+        sameValve: valvePeers,
+        lands
+      };
+    });
+
+    const first = ways.find(w => !w.ruledOut) || null;
+    return {
+      kind: first ? 'move' : 'stuck',
+      lead: { crop: a.crop, look: a.look, dir: a.dir },
+      first,
+      ways,
+      off,
+      rests: ENGINE_INPUTS.filter(k => restsSet.has(k))
+    };
+  }
+
   /* ---------- The week's plan for one house ----------
      input: engine, gardenId, date (the walk's), links, checkin, checkins, history, state, forecast { sun, highF, dewRisk }, events,
      last, limits ({ night, day } °F), overrides, levers, soil, feedWeek, evidence ({ sme, tissue, probe, calibration, problem,
      ranges }), labOverdue (from main's waterfeed.labReportStatus; false once any test has been taken after `date`), labSince (the day
      of a lab test with a salts figure taken after `date`, where the week is asked for later than its walk: no sample is asked for
      again, and no figure of the week changes), leafCount, lastAnswers, workDone, referenceMinutes, waterEC.
-     Returns rows for climate, water and feed, the lever, the range to approve, the house's end, the tasks and the jobs. */
+     Returns rows for climate, water and feed, the lever, the range to approve, the house's end, the tasks, the jobs and the week's move. */
   function weekPlan(input) {
     const eng = input.engine;
     const u = units(eng, input.gardenId, input.date, input.links);
@@ -1111,7 +2358,18 @@
     const jobs = mode.mode === 'guard' ? [] : cropWork({ read, state, flags, problems: sig }, { leafCount: input.leafCount, lastAnswers: input.lastAnswers, daysToOut, done: input.workDone });
     const paceLever = pace ? 'climate' : null;   // a pace step moves day and night: the record judges it as the climate's
     const measured = crops.length ? crops.some(c => PROFILES[c].plant.measure) : null;
-    return { jobs, gardenId: input.gardenId, date: input.date, mode: mode.mode, note: mode.note, missed: mode.missed || 0, lean: mode.lean, leans, pace, paceLever, measured, agree, events, direction, lever, read, end,
+    const move = houseMove({
+      ...input,
+      units: u,
+      mode: mode.mode,
+      past,
+      history,
+      problemsSignal: sig,
+      rows: { climate, water, feed, root: rootRow },
+      targets,
+      events
+    });
+    return { jobs, gardenId: input.gardenId, date: input.date, mode: mode.mode, note: mode.note, missed: mode.missed || 0, lean: mode.lean, leans, pace, paceLever, measured, agree, events, direction, lever, move, read, end,
       rows: { climate, water, feed, root: rootRow }, problems: sig, envelope: limited, tasks, flags, state: { ...state, mode: mode.mode, lean: mode.lean, pace, followUps: sig.followUps } };
   }
 
@@ -1918,7 +3176,9 @@
   }
 
   const api = { PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
-    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn, weekPlan, removalRecord, answered, digest,
+    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
+    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
+    weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
