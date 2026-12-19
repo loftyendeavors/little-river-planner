@@ -7,7 +7,8 @@ from tempfile import TemporaryDirectory
 root = Path(__file__).resolve().parents[1]
 faults = [
     ("book.mjs", "row.remaining -= n;", "row.remaining -= 0;"),
-    ("book.mjs", "if (o.state === 'reserved') s.held += l.requested;", ""),
+    ("book.mjs", "if (o.state === 'reserved') s.held += l.approved ?? l.requested;", ""),
+    ("book.mjs", "check(q <= ceiling &&", "check(q <= l.requested &&"),
     ("book.mjs", "s.out += l.final;", "s.out += l.requested;"),
     ("quickbooks.mjs", "Qty:l.final/1000", "Qty:l.requested/1000"),
     ("quickbooks.mjs", " + job.requestId;", " + crypto.randomUUID();"),

@@ -251,3 +251,66 @@ test('planner session and restaurant link reach different actions, paused or wit
   assert.equal((await chef({...cart(),day:today})).status,410);
   assert.equal((await bucket.head('plan')).etag,stamp);
 });
+
+test('three kitchens share a short pick, retaining the first hold and billing just the final weight',async()=>{
+  const {chef,farm,act,saved,posts,run}=setup();
+  const picked=[{...harvest[0],picked:23000}];
+  const view=()=>farm({action:'list'},picked);
+  await chef(cart(item(8000)),'c');
+  await farm(act(await view(),'reserve'),picked,sheet('c'));
+  await chef(cart(item(8000)),'b');
+  await chef(cart(item(12000)));
+  const pending=await view();
+  assert.equal(pending.stock[0].free,15000);
+  const proposal=act(pending,'reserve',{amounts:[9000]});
+  const first=await farm(proposal,picked);
+  assert.equal(first.stock[0].held,17000);
+  assert.equal(first.orders[0].lines[0].requested,12000);
+  assert.equal(first.orders[0].lines[0].approved,9000);
+  assert.equal(first.orders[0].invoice,undefined);
+  await assert.rejects(farm(proposal,picked));
+  const request={key:first.orders[1].key,revision:first.revision,action:'reserve'};
+  await assert.rejects(farm({...request,amounts:[7000]},picked,sheet('b')));
+  const held=await farm({...request,amounts:[6000]},picked,sheet('b'));
+  assert.equal(held.stock[0].free,0);
+  assert.equal(held.orders[2].lines[0].approved,8000);
+  const own=(await chef()).orders;
+  assert.equal(own.length,1);
+  assert.equal(own[0].lines[0].approved,9000);
+  assert.equal(own[0].lines[0].requested,12000);
+  const extra=[{...picked[0],picked:30000}];
+  await assert.rejects(farm(act(held,'pack',{packed:[{amount:10000}]}),extra));
+  const packed=await farm(act(held,'pack',{packed:[{amount:8500,loss:false}]}),picked);
+  assert.equal(packed.stock[0].free,500);
+  assert.equal(packed.stock[0].held,14000);
+  assert.equal((await saved()).orders[0].invoice.total,1700);
+  await run();await run();
+  assert.equal(posts.length,1);
+  assert.equal(posts[0].body.Line[0].SalesItemLineDetail.Qty,8.5);
+});
+test('a partial hold can skip a missing line, never bill it, and lose only held weight',async()=>{
+  const {farm,chef,act,run,posts}=setup();
+  await chef(cart(item(),{row:'micro_pea',unit:'tray',amount:2000,variant:'',cents:800}));
+  const v=await farm();
+  for(const amounts of [[],[0,0],[12300,0],[10,250],[5000,-1000],[9000,null]]) {
+    await assert.rejects(farm(act(v,'reserve',{amounts})));
+  }
+  await assert.rejects(farm(act(v,'approve',{amounts:[9000,0]})));
+  const reserved=await farm(act(v,'reserve',{amounts:[9000,0]}));
+  const done=await farm(act(reserved,'pack',{packed:[{amount:8000,loss:true},{amount:0}]}));
+  assert.equal(done.stock[0].other,1000);
+  assert.equal(done.stock[0].free,15000);
+  await run();
+  assert.equal(posts[0].body.Line.length,1);
+});
+test('a planning sheet may not submit or approve new orders',async()=>{
+  const {env,farm,chef,act}=setup();
+  const plan={...sheet('a'),planning:true};
+  await assert.rejects(handle(env,'/kitchen',{input:cart(),sheet:plan},now));
+  await chef(cart());
+  const v=await farm();
+  await assert.rejects(farm(act(v,'reserve'),harvest,plan));
+  const read=await handle(env,'/kitchen',{input:{action:'menu'},sheet:plan},now);
+  assert.ok(read.weeks.every(w=>!w.items.length));
+  assert.equal(read.orders[0].state,'pending');
+});

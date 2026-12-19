@@ -25,12 +25,13 @@ export function monday(day) {
 }
 const seasonOf = sheet => sheet.mondays[Math.floor(sheet.mondays.length/2)].slice(0,4);
 const slot = (line, week) => [line.row, line.unit, week].join('|');
-const used = (order, line) => order.state === 'declined' ? 0 : line.final ?? line.requested;
+const used = (order, line) => order.state === 'declined' ? 0 : line.final ?? line.approved ?? line.requested;
 function claimed(book, buyer, line, week) {
   return book.orders.filter(o => o.buyer === buyer && o.week === week)
     .reduce((sum, o) => sum + o.lines.reduce((n, l) => n + (l.row === line.row && l.unit === line.unit ? used(o,l) : 0), 0), 0);
 }
 export function offers(book, sheet, week) {
+  if (sheet.planning) return [];
   const i = sheet.mondays.indexOf(week);
   if (i < 0) return [];
   return [...sheet.crops, ...(sheet.trays?.mixes || [])].flatMap(c => {
@@ -51,10 +52,11 @@ export function kitchen(book, sheet, today) {
   const weeks = [...new Set(dates.map(monday))].map(week => ({ week, items:offers(book,sheet,week) }));
   const orders = book.orders.filter(o => o.buyer === sheet.restaurant.id && o.season === seasonOf(sheet))
     .map(o => ({ id:o.id, day:o.day, state:o.state, note:o.note,
-      lines:o.lines.map(({ name, unit, variety, requested, final, cents }) => ({ name, unit, variety, requested, final, cents })) }));
+      lines:o.lines.map(({ name, unit, variety, requested, approved, final, cents }) => ({ name, unit, variety, requested, approved, final, cents })) }));
   return { restaurant:sheet.restaurant.name, dates, weeks, orders };
 }
 export function submit(book, sheet, input, today, now) {
+  check(!sheet.planning, 'This link is in season planning. Ordering is paused.', 409);
   const { id, day, items, note = '' } = input;
   check(typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id), 'Start this order again.');
   check(Array.isArray(items) && items.length && items.every(x => x && typeof x === 'object') && items.length <= 48 && typeof note === 'string' && note.length <= 280, 'Check the order.');
@@ -113,7 +115,7 @@ export function availability(book, harvest, except) {
     if (o.key === except) continue;
     for (const l of o.lines) {
       const s = ensure(l,o.week);
-      if (o.state === 'reserved') s.held += l.requested;
+      if (o.state === 'reserved') s.held += l.approved ?? l.requested;
       if (o.state === 'final') {
         s.out += l.final;
         s.other += l.loss;
@@ -163,17 +165,24 @@ export function decide(book, input, harvest, today, now, sheet) {
   }
   const stock = availability(book,harvest,key);
   if (packing) check(Array.isArray(input.packed) && input.packed.length === o.lines.length, 'Check every line.');
+  const amounts = input.amounts;
+  if (amounts !== undefined) {
+    check(action === 'reserve' && Array.isArray(amounts) && amounts.length === o.lines.length,
+      'Review the amount for each line before reserving.');
+  }
   let total = 0;
   const lines = o.lines.map((l,i) => {
-    const q = packing ? quantity(input.packed[i]?.amount,l.unit) : l.requested;
-    check(q <= l.requested && (!q || lineCents(l,q) > 0), 'Check the packed amount.');
-    const loss = packing && input.packed[i].loss === true ? l.requested - q : 0;
+    // Original requests stay visible. A reduction is a hold until the grower packs it.
+    const ceiling = packing ? l.approved ?? l.requested : l.requested;
+    const q = quantity(packing ? input.packed[i]?.amount : amounts === undefined ? ceiling : amounts[i],l.unit);
+    check(q <= ceiling && (!q || lineCents(l,q) > 0), 'Check the packed amount.');
+    const loss = packing && input.packed[i].loss === true ? ceiling - q : 0;
     const s = stock.get(slot(l,o.week));
     check((!q && !loss) || (s?.sku && s.free >= q + loss && (!l.sku || l.sku === s.sku)),
       'Not enough marketable harvest this week. Check the harvest log and reservations.', 409);
     if (s) s.free -= q + loss;
     total += lineCents(l,q);
-    return action === 'reserve' ? {...l,sku:s.sku} : {...l,sku:l.sku || s?.sku,final:q,loss};
+    return action === 'reserve' ? {...l,approved:q,sku:s?.sku} : {...l,sku:l.sku || s?.sku,approved:ceiling,final:q,loss};
   });
   check(total > 0, 'Decline an empty order.');
   o.lines = lines;
