@@ -5154,6 +5154,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd .cd-counted label { display: inline-flex; align-items: baseline; flex-wrap: wrap; }
 .cd .cd-counted .cd-f { height: var(--control-in); font-size: var(--type-13); margin: 0; padding: 0 var(--space-4); text-decoration: none; }
 .cd .cd-counted select.cd-f { text-align: left; text-align-last: left; }
+.cd .cd-counted .cd-origin { font-size: var(--type-11); margin-inline: var(--space-4); }
 .cd .cd-counted input.cd-f { width: 36px; text-align: center; margin: 0 2px; }
 .cd-issues { display: grid; gap: var(--space-12); font-size: var(--type-13); line-height: 1.5; color: var(--ink-2); }
 .cd-issues p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); padding-left: var(--space-24); }
@@ -5395,6 +5396,12 @@ label.cd-l:has(select) { cursor: pointer; }
 /* on a short window the plates stand as close under the header as every other page's */
 @media (max-height: 860px) {
   .cd { padding-top: var(--space-4); }
+}
+/* Short landscape windows need the filters and sheet header to scroll away with their rows. */
+@media (max-height: 640px) {
+  .cd-plate { overflow: auto; scrollbar-width: thin; }
+  .cd-scroll, .cd-in { flex: none; overflow: visible; }
+  .cd-said { position: sticky; bottom: 0; z-index: 3; max-height: 40%; overflow: auto; }
 }
 /* a phone: one plate at a time, and every figure as high as a finger */
 @media (max-width: 680px) {

@@ -107,7 +107,6 @@
     const scope = o.key.split('|')[0];
     if (scope === 'farm') return own ? 'Farm setting' : 'Default';
     if (scope === 'v' || scope === 'variety') return own ? 'Variety setting' : 'Crop';
-    if (scope === 'live') return 'Tray plan';
     if (o.key.endsWith('|first|share')) return 'Calculated';
     if (own) return 'Crop setting';
     if (o.farm != null) return 'Farm';
@@ -349,16 +348,25 @@
       onclick: e => { e.stopPropagation(); act(() => confirmPrice(m, !m.confirmed)); } }, h('i'));
   }
   /** The days of a place as its three figures, for the strip and for the table. `at`: 'strip' or 'row', which names the box. */
-  const timingBase = t => ({ guide: 'Guide', library: 'Library', supplier: 'Supplier', crop: 'Crop', 'crop-mine': 'Crop' })[t?.source];
-  const nurseryBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|nursery`, value: p.nursery, base: 'Library', reset: 'Use default', mine: recordMine(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), whole: true, max: 366, label: `${full(m)}, ${p.env === 'tower' ? 'rockwool' : 'nursery'} days ${IN[p.env]}`, save: n => setNursery(m, p, n) });
+  // Timing calls the base "library" even for a crop created on the farm. Check the actual record.
+  function recordBase(m, key) {
+    const f = D.cropFig(App.state.engine, m.c, key);
+    if (f.mine != null) return 'Crop record';
+    return f.fallback != null ? 'Library' : 'Default';
+  }
+  function timingBase(m, t, env) {
+    if (t?.source === 'library') return recordBase(m, env === 'tower' && m.c.towerDays > 0 ? 'towerDays' : 'dtm');
+    return { guide: 'Guide', supplier: 'Supplier', crop: 'Crop', 'crop-mine': 'Crop' }[t?.source];
+  }
+  const nurseryBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|nursery`, value: p.nursery, base: recordBase(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), reset: 'Use default', mine: recordMine(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), whole: true, max: 366, label: `${full(m)}, ${p.env === 'tower' ? 'rockwool' : 'nursery'} days ${IN[p.env]}`, save: n => setNursery(m, p, n) });
   const recordMine = (m, key) => D.cropFig(App.state.engine, m.c, key).mine;
   const keptSaid = p => (p.timing && p.timing.off && p.timing.mine ? `Kept as ${p.timing.mine} days from ${FROM[p.timing.start]}.` : null);
   const daysSource = m => m.hc.micro ? 'Tray plan' : App.state.engine.varietiesOf(m.id).length ? 'Variety' : 'Planting';
   const byWhom = m => (App.state.engine.varietiesOf(m.id).length ? 'Set by its varieties' : 'Its plantings carry days of their own');
-  const growingBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|growing`, value: p.bed, base: timingBase(p.timing), reset: 'Use default', mine: p.timing && p.timing.mine, whole: true, min: 1, max: 730, tip: keptSaid(p), label: `${full(m)}, growing days ${IN[p.env]}`, save: n => setGrowing(m, p, n) });
-  const harvestBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|harvest`, value: p.window, base: 'Library', reset: 'Use default', mine: m.hc.days.mine, whole: true, min: 1, max: 400, label: `${full(m)}, harvest days`, save: n => setHarvest(m, p, n) });
-  const yieldBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|yield`, value: p.cell.value == null ? null : p.sellable ? p.cell.value * 100 : p.cell.value, mine: p.cell.mine, base: p.cell.fallback == null ? 'Not set' : 'Crop record', reset: 'Use default', max: p.sellable ? 100 : null, ph: 'to set', tip: p.cell.rows ? `For a bed of ${plural(p.cell.rows, 'row')}: a bed of other rows gives it by its rows.` : p.cell.inRow ? `For plants ${fig(p.cell.inRow)} in apart: other spacings give the same from a foot of row.` : null, label: `${full(m)}, yield ${IN[p.env]}`, save: n => setYield(m, p, n) });
-  const priceBox = (m, at) => (traysPriced(m) ? h('button.cd-f.by', { type: 'button', title: 'Set on the Nursery’s tray plan', dataset: { source: 'Tray plan' }, onclick: toTrays }, trayPrice(m)) : box({ key: `${at}|${m.id}|price`, value: m.hc.price.value || null, mine: m.hc.price.mine, base: recordMine(m, 'price') != null ? 'Crop record' : 'Library', reset: m.hc.price.fallback ? `Use ${price(m.hc.price.fallback)}` : 'Clear price', money: true, ph: 'to set', label: `${full(m)}, price`, save: n => setPrice(m, n) }));
+  const growingBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|growing`, value: p.bed, base: timingBase(m, p.timing, p.env), reset: 'Use default', mine: p.timing && p.timing.mine, whole: true, min: 1, max: 730, tip: keptSaid(p), label: `${full(m)}, growing days ${IN[p.env]}`, save: n => setGrowing(m, p, n) });
+  const harvestBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|harvest`, value: p.window, base: recordBase(m, 'hw'), reset: 'Use default', mine: m.hc.days.mine, whole: true, min: 1, max: 400, label: `${full(m)}, harvest days`, save: n => setHarvest(m, p, n) });
+  const yieldBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|yield`, value: p.cell.value == null ? null : p.sellable ? p.cell.value * 100 : p.cell.value, mine: p.cell.mine, base: p.cell.fallback == null ? 'Not set' : recordBase(m, 'yield'), reset: 'Use default', max: p.sellable ? 100 : null, ph: 'to set', tip: p.cell.rows ? `For a bed of ${plural(p.cell.rows, 'row')}: a bed of other rows gives it by its rows.` : p.cell.inRow ? `For plants ${fig(p.cell.inRow)} in apart: other spacings give the same from a foot of row.` : null, label: `${full(m)}, yield ${IN[p.env]}`, save: n => setYield(m, p, n) });
+  const priceBox = (m, at) => (traysPriced(m) ? h('button.cd-f.by', { type: 'button', title: 'Set on the Nursery’s tray plan', dataset: { source: 'Tray plan' }, onclick: toTrays }, trayPrice(m)) : box({ key: `${at}|${m.id}|price`, value: m.hc.price.value || null, mine: m.hc.price.mine, base: m.hc.price.value ? recordBase(m, 'price') : 'Not set', reset: m.hc.price.fallback ? `Use ${price(m.hc.price.fallback)}` : 'Clear price', money: true, ph: 'to set', label: `${full(m)}, price`, save: n => setPrice(m, n) }));
   const unitOf = m => (m.hc.micro ? 'tray' : m.hc.unit.value);
   /**
    * What a crop is sold by. `at`: 'row', in the list beside its price, 'sold', in the sheet's table, or 'sheet', where it is read with
@@ -530,7 +538,10 @@
       at = old ? old.scrollTop : 0;
     }
     const all = crops(), base = baseList(), L = shown(), typed = tableShown(), alone = typed || !ui.cur;
-    if (host.classList.contains('typed') !== typed) at = 0;
+    if (host.classList.contains('typed') !== typed) {
+      at = 0;
+      host.scrollTop = 0;
+    }
     const flagged = all.list.filter(m => loud(m).length).length, unsure = all.open.reduce((n, m) => n + m.worth, 0), cur = ui.cur && ui.cur !== 'farm' ? all.get(ui.cur) : null;
     const seg = (value, text, n) => h('button', { type: 'button', 'aria-pressed': String(ui.show === value && !ui.query), dataset: { key: `show|${value}`, show: value || 'all' }, onclick: () => { ui.show = value; ui.query = ''; ui.pinned = null; schedule(); } }, text, n == null ? null : h('small', num(n)));
     const counts = new Map();
@@ -702,7 +713,7 @@
     const g = D.cropFig(eng, c, 'germ', farm.germ).value, spare = D.cropFig(eng, c, 'spare', farm.spare).value;
     const trays = root.LRFSowing.list(plan.nursery || {}).filter(x => x.active !== false && !x.sheet && x.cells > 1 && !x.invalid).map(x => x.cells), cells = +c.tray || 72;
     const R = [how(m)];
-    if (soil && c.prop !== 'pot') R.push(line('Plug tray', pick({ key: `tray|${m.id}`, value: cells, base: 'Library', mine: recordMine(m, 'tray') != null, label: 'Plug tray, cells', options: [...new Set([...trays, cells])].sort((a, b) => a - b).map(n => [n, n]), save: v => setRecord(m, { tray: +v }, `plug tray ${cells} to ${v} cells`) })));
+    if (soil && c.prop !== 'pot') R.push(line('Plug tray', pick({ key: `tray|${m.id}`, value: cells, base: recordBase(m, 'tray'), mine: recordMine(m, 'tray') != null, label: 'Plug tray, cells', options: [...new Set([...trays, cells])].sort((a, b) => a - b).map(n => [n, n]), save: v => setRecord(m, { tray: +v }, `plug tray ${cells} to ${v} cells`) })));
     if (tower) R.push(line('Rockwool sheet', fixed(String(root.LRFSowing.ROCKWOOL_SHEET.cells))));
     R.push(recordBox(m, 'Seeds per cell', 'spc', { min: 0.1, max: 50 }));
     if (spc.value > 1) R.push(line('Extra cells', pick({ key: `station|${m.id}`, value: c.station === true ? 'none' : 'germ', mine: c.station === true, label: 'Extra cells', tip: 'A cell of several seeds can be counted as one sure station, with no cells over for germination.', options: [['germ', 'For germination'], ['none', 'None']], save: v => setRecord(m, { station: v === 'none' ? true : null }, v === 'none' ? 'no extra cells for germination' : 'extra cells for germination') })));
@@ -823,7 +834,7 @@
         key: `variety|${v.id}|${env}`,
         value: t.bed,
         mine: t.mine,
-        source: t.mine != null ? 'Variety setting' : timingBase(t) || 'Variety',
+        source: t.mine != null ? 'Variety setting' : timingBase(m, t, env) || 'Variety',
         reset: 'Use default',
         whole: true,
         min: 1,
@@ -929,7 +940,7 @@
     const any = R.some(r => r[4]);
     return [h('header.cd-head', ways(false), four(72), h('div.cd-tt', h('h2', 'Every crop'), h('p.cd-figs', 'The farm’s defaults. A crop follows them until it has a figure of its own.'))),
       h('div.cd-in', h('div.cd-section', h('h3', 'Farm defaults'), sourceButton()), h(`section.cd-farm${any ? '' : '.bare'}`, h('div.cd-fr.cd-fh', { 'aria-hidden': 'true' }, h('span', 'Default'), any ? h('span', 'Crops with their own') : null),
-        R.map(([name, what, control, unit, crop]) => h('div.cd-fr', h('label', h('span', h('b', name), h('small', what), sourceLabel(control)), h('span.cd-fv', control, h('i', unit))), any ? h('div.cd-fw', crop) : null))),
+        R.map(([name, what, control, unit, crop]) => h('div.cd-fr', h('label', h('span', h('b', name), h('small', what), sourceLabel(control.querySelector('[data-source]') || control)), h('span.cd-fv', control, h('i', unit))), any ? h('div.cd-fw', crop) : null))),
       grows()), bar()];
   }
   /** What kind of place each garden is: it decides which of a crop's figures its plantings take. */
@@ -1130,6 +1141,7 @@
     } else if (!same) {
       at = 0;
     }
+    if (!same) host.scrollTop = 0;
     host.hidden = !sheetShown();
     clear(host);
     if (host.hidden) { ui.drawn = null; return null; }
@@ -1137,7 +1149,7 @@
     if (m) paint(host, App.state.engine.cropColor(m.c));
     UI.add(host, ui.cur === 'farm' ? farmSheet() : cropSheet(m));
     if (ui.sources) {
-      for (const field of host.querySelectorAll('.cd-sl > div > [data-source]')) field.after(sourceLabel(field));
+      for (const field of host.querySelectorAll('.cd-sl > div > [data-source], .cd-counted [data-source]')) field.after(sourceLabel(field));
     }
     const inner = host.querySelector('.cd-in'), stages = [...host.querySelectorAll('.cd-sg')], now = stages.map(el => +el.style.flexGrow);
     inner.addEventListener('scroll', more, { passive: true });
