@@ -44,7 +44,7 @@
     const rowsOf = part => Object.fromEntries(Object.entries(walk[part] || {}).filter(([, row]) => isRow(row)));
     const plants = rowsOf('plants');
     const read = F.plantsRead(Object.values(plants), F.units(eng, walk.gardenId, walk.date, links).climate.occupants);
-    return { ...walk, plants, soil: rowsOf('soil'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
+    return { ...walk, plants, soil: rowsOf('soil'), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
   }
   /** The walks of one week read as one: the later reading of a plant, a zone, a problem or a job stands. Its day is the last one plants were read on; each squeeze keeps its own. */
   function joined(walks) {
@@ -53,7 +53,13 @@
     const read = walks.filter(w => w.read);
     const { gardenId, date } = (read.length ? read : walks).at(-1);
     const soil = Object.assign({}, ...walks.map(w => Object.fromEntries(Object.entries(w.soil).map(([id, row]) => [id, { ...row, date: w.date }]))));
-    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, problems: part('problems'), jobs: part('jobs') };
+    const turgor = {};
+    for (const walk of walks) {
+      for (const [crop, row] of Object.entries(walk.turgor)) {
+        if (F.TURGOR.includes(row.answer)) turgor[crop] = { ...row, date: walk.date };
+      }
+    }
+    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, turgor, problems: part('problems'), jobs: part('jobs') };
   }
   /** A walk in weekPlan's shape, each plant and problem with its variety: the plan's own where the reading does not say. */
   function checkin(eng, walk) {
@@ -204,6 +210,7 @@
     const plantings = zone.occupants.map(o => eng.planting(o.plantingId));
     const injectors = new Map(zone.bedIds.map(id => D.sourceOf(book, eng.bedOf(id))?.dosatron).filter(Boolean).map(d => [d.id, d]));
     const squeeze = F.feltIn(zone.id, zone.bedIds, walk && K.checkinOf(walk)).at(-1);
+    const turgor = week?.rows.water.find(r => r.unitId === zone.id)?.turgor;
     const byHand = !!week && week.mode === 'hand';
     const changes = byHand || !week ? [] : F.digest(week, current).changes.filter(c => c.module === 'water' && c.unitId === zone.id);
     const checks = plantings.map(p => ({ plantingId: p.id, ...W.plantingFertility(seen, p, eng.plan, { asOf: day }) })).filter(x => x.latestCheck);
@@ -212,7 +219,8 @@
       lastWeek: lastWeekOf(ctx, zone.id, areaOf),
       thisWeek: { state: byHand ? 'held' : changes.length ? 'proposed' : 'as scheduled', runsADay: null, minutesARun: null, first: null, last: null, changes },
       feed: { injectors: [...injectors.values()].map(d => ({ id: d.id, name: d.name })), ratio: injectors.size === 1 ? [...injectors.values()][0].ratio : null, sharedWith: [] },
-      restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, probes: probesOf(eng, seen, zone.occupants, day), forecast: !!opts.forecast,
+      restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, ...(turgor ? { turgor } : {}),
+        probes: probesOf(eng, seen, zone.occupants, day), forecast: !!opts.forecast,
         rootZone: checks.map(x => ({ plantingId: x.plantingId, date: x.latestCheck.date, method: x.latestCheck.method, ec: x.latestCheck.ec, status: x.status })) } };
   }
   /** Two valves on one Dosatron cannot be fed apart: each names the others. */
@@ -279,7 +287,7 @@
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: kept.walk ? checkin(eng, kept.walk) : undefined, checkins: kept.past.map(w => checkin(eng, w)),
-      state, last, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      state, last, asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };

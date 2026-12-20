@@ -17,6 +17,21 @@ app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
 faults = {
     "node": [
+        ("midday asks at exactly 85", "farmcore.js", "d.highF > 85).sort", "d.highF >= 85).sort", "midday heat"),
+        ("midday reaches back a fourth day", "farmcore.js", "d?.date >= addDays(date, -2)", "d?.date >= addDays(date, -3)", "midday heat"),
+        ("midday ignores a one band disagreement", "farmcore.js", "meter.band !== balance", "false", "midday disagreement"),
+        ("midday ignores a dry-back", "farmcore.js", "steering || opts.dryBack?.includes(zoneId)", "steering", "midday disagreement"),
+        ("midday ignores a leak", "farmcore.js", "if (leak) reasons.push(", "if (false) reasons.push(", "a suspected leak asks"),
+        ("midday flagged plants on a hot day ask for water", "farmcore.js", "return hot ? { ...row, action:", "return false ? { ...row, action:", "midday answers"),
+        ("midday limp plants on wet ground ask for water", "farmcore.js", "reading: 'less', roots: true", "reading: 'more', roots: false", "midday answers"),
+        ("midday getting dry is too wet", "farmcore.js", " || meter.band === 'Getting dry'", "", "midday answers"),
+        ("midday skips a run on two evenings", "farmcore.js", "meter.wetEvenings >= 3", "meter.wetEvenings >= 2", "midday answers"),
+        ("midday sizes a leaking line", "farmcore.js", "if (!use || row.status === 'as-approved')", "if (!use)", "three wet evenings"),
+        ("midday loses a root check", "farmcore.js", "tasks.push({ kind: 'roots'", "tasks.push({ kind: 'other'", "three wet evenings"),
+        ("midday one-off repeats through Sunday", "farmcore.js", "r.reading === 'more' && r.date === date", "r.reading === 'more'", "a midweek wilt"),
+        ("midday loses the date of a midweek answer", "farmweek.js", "turgor[crop] = { ...row, date: walk.date }", "turgor[crop] = { ...row, date }", "a midweek wilt"),
+        ("midday allows a wetter steer on damp ground", "farmcore.js", "if (wetter && midday.some(r => r.roots))", "if (false)", "roots on an ideal meter"),
+        ("midday ignores the second meter", "farmcore.js", "if (meters?.length) return middayPriority(", "if (false) return middayPriority(", "midday answers"),
         ("leak forgets the first five draws", "farmcore.js", "history.length < 6", "history.length < 5", "leak draw"),
         ("leak shared injector double counts a sign", "farmcore.js", "if (shared) pending.set", "if (false) pending.set", "leak draw"),
         ("leak ignores the learned spread", "farmcore.js", "center + 3 * spread, floor);", "100, floor);", "leak limits"),
