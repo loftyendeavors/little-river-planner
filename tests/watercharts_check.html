@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Water screens: shared pieces check (#857)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/app.css">
+<style>
+  body.wc-demo {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: var(--w-ground);
+    color: var(--w-ink);
+    font-family: var(--body);
+    padding: 20px 24px 48px;
+  }
+  .wc-demo-wrap {
+    max-width: 1380px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .wc-demo-head h1 {
+    margin: 0;
+    font-size: 30px;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .wc-demo-head p {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--w-soft);
+  }
+  .wc-demo-sec {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .wc-demo-sec h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.25;
+    font-weight: 700;
+  }
+  .wc-demo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .wc-demo-grid--charts {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  }
+  .wc-demo-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .wc-demo-card h3 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.3;
+    font-weight: 700;
+  }
+  .wc-demo-sub {
+    margin: 0;
+    font-size: 13px;
+    color: var(--w-mute);
+  }
+  .wc-demo-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+  }
+  .wc-demo-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  @media (max-width: 600px) {
+    body.wc-demo {
+      padding: 14px 12px 36px;
+    }
+    .wc-demo-head h1 {
+      font-size: 24px;
+    }
+  }
+</style>
+</head>
+<body class="wc-demo">
+<div class="wc-demo-wrap" id="demoRoot"></div>
+<script src="../js/watercharts.js"></script>
+<script>
+(function () {
+  'use strict';
+  const W = window.LRFWaterCharts;
+
+  function makeSection(title, subtitle) {
+    const sec = document.createElement('section');
+    sec.className = 'wc-demo-sec';
+    const h2 = document.createElement('h2');
+    h2.textContent = title;
+    sec.appendChild(h2);
+    if (subtitle) {
+      const p = document.createElement('p');
+      p.className = 'wc-demo-sub';
+      p.textContent = subtitle;
+      sec.appendChild(p);
+    }
+    return sec;
+  }
+
+  function makeCard(title, subtitle, selected) {
+    const card = document.createElement('div');
+    card.className = 'wc-card wc-demo-card' + (selected ? ' wc-card--selected' : '');
+    if (title) {
+      const h3 = document.createElement('h3');
+      h3.textContent = title;
+      card.appendChild(h3);
+    }
+    if (subtitle) {
+      const p = document.createElement('p');
+      p.className = 'wc-demo-sub';
+      p.textContent = subtitle;
+      card.appendChild(p);
+    }
+    return card;
+  }
+
+  const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S', 'M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  function makeDays(levels, mins, opts) {
+    const o = opts || {};
+    return DAYS.map(function (label, i) {
+      return {
+        label: label,
+        level: levels[i],
+        mins: mins[i],
+        meter: o.meters && o.meters[i] != null ? o.meters[i] : null,
+        autopilotLevel: o.apLevels && o.apLevels[i] != null ? o.apLevels[i] : null,
+        autopilotMins: o.apMins && o.apMins[i] != null ? o.apMins[i] : null
+      };
+    });
+  }
+
+  function renderAll() {
+    const root = document.getElementById('demoRoot');
+    root.replaceChildren();
+    const vw = window.innerWidth;
+    const phone = vw < 600;
+    const stripW = phone ? Math.min(330, vw - 56) : 380;
+    const chartW = phone ? Math.min(334, vw - 56) : 620;
+    const ppmW = phone ? Math.min(334, vw - 56) : 470;
+    const arrowW = phone ? Math.min(320, vw - 56) : 340;
+
+    const head = document.createElement('header');
+    head.className = 'wc-demo-head';
+    const h1 = document.createElement('h1');
+    h1.textContent = 'Water and crop steering: shared pieces';
+    const sub = document.createElement('p');
+    sub.textContent = 'Sample figures at ' + vw + ' px — strip, pills, direction badge, zone chart, forecast arrow, ppm chart and small parts.';
+    head.append(h1, sub);
+    root.appendChild(head);
+
+    /* ── 1. The strip ── */
+    const s1 = makeSection('1 · The strip', 'Too dry · Ideal · Too wet, drawn key marks, straight arrows above');
+    const g1 = document.createElement('div');
+    g1.className = 'wc-demo-grid';
+
+    const cStrip1 = makeCard('Normal week and drawn key', 'Hollow dot for now, solid dot for Sunday');
+    cStrip1.appendChild(W.stripKey());
+    cStrip1.appendChild(W.strip({
+      width: stripW,
+      refill: 50,
+      now: 62,
+      end: 78,
+      ghost: 48,
+      showKey: true
+    }));
+    g1.appendChild(cStrip1);
+
+    const cStrip2 = makeCard('Steer week and one-off run', 'Purple straight arrow with planned low tick; green straight arrow for one-off');
+    cStrip2.appendChild(W.strip({
+      width: stripW,
+      refill: 60,
+      now: 82,
+      end: 76,
+      low: 62,
+      lowLabel: 'Thu 62%',
+      kind: 'steer'
+    }));
+    cStrip2.appendChild(W.strip({
+      width: stripW,
+      refill: 50,
+      now: 54,
+      beforeFix: 42,
+      end: 75,
+      kind: 'oneoff'
+    }));
+    cStrip2.appendChild(W.strip({
+      width: stripW,
+      refill: 55,
+      end: 78,
+      endLabel: 'Ideal by Sunday',
+      landed: true
+    }));
+    g1.appendChild(cStrip2);
+
+    s1.appendChild(g1);
+    root.appendChild(s1);
+
+    /* ── 2. The pills ── */
+    const s2 = makeSection('2 · The pills', 'Grey last week, green this week with chevrons, purple steer, amber words at its max, bag runs');
+    const cPills = makeCard('Farm row and bag zone pills', 'No lid bar, no number badge');
+    const stackPills = document.createElement('div');
+    stackPills.className = 'wc-demo-stack';
+    stackPills.appendChild(W.pillPair({
+      last: { mins: 28 },
+      next: { mins: 40, chevrons: 2, dir: 'up' }
+    }));
+    stackPills.appendChild(W.pillPair({
+      last: { mins: 30 },
+      next: { mins: 22, chevrons: 1, dir: 'down' }
+    }));
+    stackPills.appendChild(W.pillPair({
+      last: { mins: 42 },
+      next: { kind: 'steer', mins: 42, skipDay: 'Thu' }
+    }));
+    stackPills.appendChild(W.pillPair({
+      last: { mins: 30, runs: 10 },
+      next: { mins: 27, runs: 9, chevrons: 1, dir: 'down' }
+    }));
+    stackPills.appendChild(W.pillPair({
+      last: { mins: 40 },
+      next: { deltaMins: 60, chevrons: 2, dir: 'up', atMax: true },
+      oneoff: true
+    }));
+    stackPills.appendChild(W.pillPair({
+      last: { mins: 36 },
+      next: { kind: 'nochange' }
+    }));
+    cPills.appendChild(stackPills);
+    s2.appendChild(cPills);
+    root.appendChild(s2);
+
+    /* ── 3. The direction badge ── */
+    const s3 = makeSection('3 · The direction badge', 'Water drop or element letter with chevrons; solid when readings agree, pale fill + solid edge on one reading');
+    const cBadges = makeCard('Water and feed badges', 'Plain words beside each badge, never an orange 1 seal');
+    const rowBadges = document.createElement('div');
+    rowBadges.className = 'wc-demo-row';
+    rowBadges.appendChild(W.directionBadge({
+      glyph: 'drop',
+      dir: 'up',
+      amount: 'little',
+      basis: 'one',
+      detail: '+0.24 in a week',
+      basisNote: 'One drain reading, 6% on the walk'
+    }));
+    rowBadges.appendChild(W.directionBadge({
+      glyph: 'drop',
+      dir: 'up',
+      amount: 'lot',
+      basis: 'agree',
+      detail: '+0.48 in a week'
+    }));
+    rowBadges.appendChild(W.directionBadge({
+      glyph: 'drop',
+      dir: 'down',
+      amount: 'little',
+      basis: 'agree',
+      detail: '−0.22 in a week'
+    }));
+    rowBadges.appendChild(W.directionBadge({
+      glyph: 'drop',
+      dir: 'hold',
+      basis: 'agree',
+      detail: 'same as last week'
+    }));
+    rowBadges.appendChild(W.directionBadge({
+      glyph: 'K',
+      dir: 'up',
+      amount: 'lot',
+      basis: 'agree',
+      detail: 'K 184 → 218 ppm'
+    }));
+    rowBadges.appendChild(W.directionBadge({
+      glyph: 'Ca',
+      dir: 'down',
+      amount: 'little',
+      basis: 'one',
+      detail: 'Ca 126 → 114 ppm'
+    }));
+    cBadges.appendChild(rowBadges);
+    s3.appendChild(cBadges);
+    root.appendChild(s3);
+
+    /* ── 4. The zone chart ── */
+    const s4 = makeSection('4 · The zone chart', '% of usable water against bands, scale chips inside chart, meter dots, day bars to hard max');
+    const g4 = document.createElement('div');
+    g4.className = 'wc-demo-grid wc-demo-grid--charts';
+
+    const cZone1 = makeCard('House A full size · steer week', 'Monday June 28 · Thursday off · estimated refill point');
+    cZone1.appendChild(W.zoneChart({
+      name: 'House A full size',
+      width: chartW,
+      refill: 60,
+      estimated: true,
+      todayIndex: 6,
+      maxDayMins: 90,
+      clock: { mins: 42, skipDay: 'Thursday' },
+      inchesDay: 0.18,
+      inchesWeek: 1.10,
+      days: makeDays(
+        [82, 81, 80, 79, 77, 79, 82, 81, 79, 76, 62, 68, 72, 76],
+        [42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 0, 42, 42, 42],
+        { meters: [83, 82, 80, 81, 79, 78, 82] }
+      )
+    }));
+    g4.appendChild(cZone1);
+
+    const cZone2 = makeCard('House B cucumbers · autopilot branch', 'Monday June 28 · bag zone · calibrated March 14');
+    cZone2.appendChild(W.zoneChart({
+      name: 'House B cucumbers',
+      width: chartW,
+      refill: 55,
+      calibratedOn: 'March 14',
+      todayIndex: 6,
+      maxDayMins: 60,
+      clock: { perRun: 4, runs: 10 },
+      inchesDay: 0.29,
+      inchesWeek: 2.01,
+      days: makeDays(
+        [86, 82, 78, 73, 66, 61, 58, 54, 51, 48, 45, 43, 41, 39],
+        [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+        {
+          meters: [88, 84, 79, 74, 67, 62, 57],
+          apLevels: [null, null, null, null, null, null, 58, 63, 67, 71, 74, 76, 78, 80],
+          apMins: [null, null, null, null, null, null, null, 40, 40, 40, 40, 40, 40, 40]
+        }
+      )
+    }));
+    g4.appendChild(cZone2);
+
+    const cZone3 = makeCard('Front Field South · Friday one-off', 'Friday July 2 · Saturday +60 min extra run');
+    cZone3.appendChild(W.zoneChart({
+      name: 'Front Field South',
+      width: chartW,
+      refill: 50,
+      estimated: true,
+      todayIndex: 11,
+      maxDayMins: 60,
+      clock: { mins: 40 },
+      inchesDay: 0.30,
+      inchesWeek: 2.10,
+      days: makeDays(
+        [72, 68, 63, 59, 55, 52, 50, 52, 51, 49, 47, 45, 42, 39],
+        [28, 28, 28, 28, 28, 28, 28, 40, 40, 40, 40, 40, 40, 40],
+        {
+          meters: [71, 66, 60, 55, 50, 46, 45],
+          apLevels: [null, null, null, null, null, null, null, null, null, null, null, 45, 74, 71],
+          apMins: [null, null, null, null, null, null, null, null, null, null, null, null, 60, 40]
+        }
+      )
+    }));
+    g4.appendChild(cZone3);
+
+    s4.appendChild(g4);
+    root.appendChild(s4);
+
+    /* ── 5. The forecast arrow ── */
+    const s5 = makeSection('5 · The forecast arrow', 'Straight arrow labelled forecast above upcoming days, solid lighter line beneath');
+    const cArrow = makeCard('Wide and narrow forecast arrows', 'Straight horizontal shaft with solid lighter line beneath');
+    const rowArrows = document.createElement('div');
+    rowArrows.className = 'wc-demo-row';
+    rowArrows.appendChild(W.forecastArrow({ width: arrowW }));
+    rowArrows.appendChild(W.forecastArrow({ width: Math.min(180, arrowW), x0: 76, x1: Math.min(168, arrowW - 10) }));
+    cArrow.appendChild(rowArrows);
+    s5.appendChild(cArrow);
+    root.appendChild(s5);
+
+    /* ── 6. The ppm chart (Feed option B) ── */
+    const s6 = makeSection('6 · The ppm chart (Feed option B)', 'One ppm axis, crop aim bands at least 9 px tall, ppm now and readings underneath');
+    const g6 = document.createElement('div');
+    g6.className = 'wc-demo-grid';
+
+    const cPpm1 = makeCard('House A pair · readings agree', 'Folded into one picture with aim bands and readings', true);
+    cPpm1.appendChild(W.ppmChart({
+      width: ppmW,
+      basis: 'agree',
+      elements: [
+        { symbol: 'N', before: 117, after: 127, aim: [120, 150], trend: 'steady' },
+        { symbol: 'P', before: 47, after: 47, aim: [40, 60], trend: 'steady' },
+        { symbol: 'K', before: 184, after: 218, aim: [180, 240], trend: 'rising' },
+        { symbol: 'Ca', before: 114, after: 114, aim: [100, 140], trend: 'steady' },
+        { symbol: 'Mg', before: 40, after: 40, aim: [40, 60], trend: 'disagree' }
+      ]
+    }));
+    g6.appendChild(cPpm1);
+
+    const cPpm2 = makeCard('House B pair · one reading', 'Pale green cap with solid edge, decrease ghost cap, no test');
+    cPpm2.appendChild(W.ppmChart({
+      width: ppmW,
+      basis: 'one',
+      elements: [
+        { symbol: 'N', before: 152, after: 140, aim: [120, 150], trend: 'falling' },
+        { symbol: 'P', before: 48, after: 48, aim: [40, 60], trend: 'none' },
+        { symbol: 'K', before: 170, after: 190, aim: [180, 240], trend: 'rising' },
+        { symbol: 'Ca', before: 118, after: 118, aim: [100, 140], trend: 'steady' },
+        { symbol: 'Mg', before: 52, after: 52, aim: [40, 60], trend: 'steady' }
+      ]
+    }));
+    g6.appendChild(cPpm2);
+
+    s6.appendChild(g6);
+    root.appendChild(s6);
+
+    /* ── 7. Small parts ── */
+    const s7 = makeSection('7 · Small parts', 'Needs you numbers, offline chip, dark one-press key and white secondary key');
+    const cSmall = makeCard('Needs you, offline and keys', 'Tap targets at least 44 px tall on phone');
+    const rowNums = document.createElement('div');
+    rowNums.className = 'wc-demo-row';
+    rowNums.appendChild(W.needsBadge(1));
+    rowNums.appendChild(W.needsBadge(2, { ring: true }));
+    rowNums.appendChild(W.needsBadge(3, { count: true }));
+    rowNums.appendChild(W.offlineChip({ since: '5:12 am' }));
+    rowNums.appendChild(W.offlineChip({ clock: '205', since: '5:12 am', waiting: 2, onClick: function () {} }));
+    cSmall.appendChild(rowNums);
+
+    const rowKeys = document.createElement('div');
+    rowKeys.className = 'wc-demo-row';
+    rowKeys.appendChild(W.actionKey({ label: 'Approve the week · 11 zones', kind: 'primary', fullWidth: phone }));
+    rowKeys.appendChild(W.actionKey({ label: 'Mark full', kind: 'primary' }));
+    rowKeys.appendChild(W.actionKey({ label: 'Mark refill point', kind: 'secondary' }));
+    rowKeys.appendChild(W.actionKey({ label: 'Approved · Undo', kind: 'approved' }));
+    cSmall.appendChild(rowKeys);
+
+    s7.appendChild(cSmall);
+    root.appendChild(s7);
+  }
+
+  renderAll();
+  window.addEventListener('resize', renderAll);
+})();
+</script>
+</body>
+</html>
