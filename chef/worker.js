@@ -4,7 +4,7 @@
 //   /r/<token>        a restaurant's page; it reads /api/s/<token>
 //   /api/s/<token>    stage 2: passed to the plan sync service's chef routes (#712) through a service binding.
 //                     Until that binding exists it answers 503 and the page says it could not load.
-//   /photos/<id>-1280.jpg, /photos/<id>-640.jpg, /photos/index.json   the photos, kept in R2 (photos.js)
+//   /photos/<id>-original, /photos/<id>-1280.jpg, /photos/<id>-640.jpg, /photos/index.json   the photos, kept in R2 (photos.js)
 // No restaurant snapshots ship with this Worker or its assets.
 import { SHORT } from './shortcut.js';
 import { returnRoute } from './return.js';
@@ -16,6 +16,8 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
+// The planner reads only the public photo collection across origins.
+const PHOTO_HEADERS = { 'Access-Control-Allow-Origin': 'https://loftyendeavors.github.io' };
 const TOKEN = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/(r|api\/s)\/([A-Za-z0-9_-]{43})(\/(?:batches|orders))?\/?$/;
 function withHeaders(res, extra = {}) {
   const out = new Response(res.body, res);
@@ -32,8 +34,8 @@ export default {
     const api = match?.[2] === 'api/s';
     if (request.method !== 'GET' && request.method !== 'HEAD' && !returning && !api) return new Response('Method not allowed', { status: 405 });
     const pic = path.match(PHOTO);
-    if (pic) return withHeaders(await photo(env, pic[1], Number(pic[2])));
-    if (path === '/photos/index.json') return withHeaders(await index(env));
+    if (pic) return withHeaders(await photo(env, pic[1], pic[2].split('.')[0]), PHOTO_HEADERS);
+    if (path === '/photos/index.json') return withHeaders(await index(env), PHOTO_HEADERS);
     const noStore = { 'Cache-Control': 'no-store' };
     async function proxy(farm, key, submission) {
       if (request.method !== (submission ? 'POST' : 'GET')) return withHeaders(new Response(null, { status: 405 }), noStore);

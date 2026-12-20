@@ -12,6 +12,16 @@ The public preview and its snapshot are retired. Only the private route can load
 
 The photo index contains approved supplier files in the shared store and the approved originals bundled with the chef app. A replacement changes the image address even when its dimensions are unchanged. An unavailable index can be retried without losing the last good photos. A successful index replaces the previous directory. Images do not create crops or weeks. A variety without a matching photo keeps its name and icon. Farm uploads stay private.
 
+### Shared photos
+
+The planner and the chef link use the same R2 bucket, `lrf-chef-photos`. Only the public photo routes allow cross-origin reads from the planner at `https://loftyendeavors.github.io`. Never replace a grower’s own picture with a catalog thumbnail.
+
+Read `/photos/index.json` for the files actually present. Each entry in `photos[id]` gives the width and height in pixels. Prefer `/photos/<id>-640.jpg` for a thumbnail and `/photos/<id>-1280.jpg` for a large card. If the named size is absent, use `/photos/<id>-original` when the index lists `original`. Keep the original proportions, respect supplier marks and limit the displayed size to the source pixels. A missing photo stays blank.
+
+`fixture/photos.txt` holds Johnny’s image paths and approved full URLs for other suppliers. Each full URL has checked dimensions, format, byte count and SHA-256. Only those exact bytes can enter the bucket. A changed file needs another visual check. Keep unapproved files in `fixture/photos-pending.txt`. A new or changed image needs a fresh id to avoid replacing a cached object.
+
+After deployment, run `node chef/fill-photos.cjs` to fetch the missing entries once through the Worker and verify the index. It reads only public photo routes. For local checks, pass `http://127.0.0.1:8787` as the argument. Test the storage rules with `node tests/chef_photos_test.cjs` after installing chef dependencies.
+
 ## Requests
 
 Interview answers and favorite varieties stay on the device. Only sending from Review writes requests to the farm. Sending again replaces that restaurant’s previous plan. Withdrawing clears demand without disabling the link. Requests and extra amounts are for planning and require the grower’s review.
@@ -27,6 +37,7 @@ npm run build
 node build-page.cjs
 node harvest_test.cjs
 node ../tests/chefsnap_test.cjs
+node ../tests/chef_photos_test.cjs
 ```
 
 Use isolated test sheets for automated input and withdrawal checks. The published Worker uses the SYNC service binding and the PHOTOS bucket. Its production branch is `chef-link/stage-1`. After deployment check the retired preview routes, a permitted private calendar and the corresponding Forecast inbox.
