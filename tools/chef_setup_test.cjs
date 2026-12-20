@@ -217,6 +217,28 @@ async function exercise() {
   assert.deepEqual(puts, ['rev-2']);
   assert.equal(reqStamp, 'rev-2');
 
+  // #908: friend farms (/f/<slug>) and absent chefOrigin are never available or eligible.
+  const friendLinks = C.connect({
+    state: { plan, engine },
+    sync: () => ({ chefOrigin: () => 'https://chef.example', chefBase: () => 'rev-2', run: async () => {} }),
+    linkService: () => ({ base: 'https://farm.example/f/meadow', key: 'test' })
+  }, assert.fail, assert.fail);
+  assert.equal(friendLinks.available(), false);
+  assert.equal(friendLinks.eligible(customer), false);
+  assert.equal(await friendLinks.publish(), false);
+  await assert.rejects(() => friendLinks.inbox());
+  await assert.rejects(() => friendLinks.manage(customer));
+
+  const unconfiguredLinks = C.connect({
+    state: { plan, engine },
+    friendsFarm: () => false,
+    sync: () => ({ chefOrigin: () => '', chefBase: () => 'rev-2', run: async () => {} }),
+    linkService: () => ({ base: 'https://farm.example', key: 'test' })
+  }, assert.fail, assert.fail);
+  assert.equal(unconfiguredLinks.available(), false);
+  assert.equal(unconfiguredLinks.eligible(customer), false);
+  assert.equal(await unconfiguredLinks.publish(), false);
+
   console.log('Chef scopes, hidden varieties, crop totals, cloud save, pricing, units, herbs and inbox publish sync passed.');
 }
 exercise().catch(error => {

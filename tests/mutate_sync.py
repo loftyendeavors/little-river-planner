@@ -122,6 +122,12 @@ NODE = [
   ('client: #530 photosUp overwrites a variety photo added while merged thumbnails were uploading', 'js/sync.js', "if (applyThumbs != null && (exBefore !== exAfter || (await host.extrasKey()) !== exAfter)) {", "if (false) {", 'client'),
   ('client: #530 photosUp marks a photo added during host.photos as already sent', 'js/sync.js', "change.extrasKey = await syncedExtrasKey({ ...cfg, ...change });", "change.extrasKey = await host.extrasKey();", 'client'),
   ('client: #530 photosUp marks a photo added during host.extras read as already sent', 'js/sync.js', "change.extrasKey = exBefore === exAfter && matchesNext(ex, { ...cfg, ...change }) ? exAfter : null;", "change.extrasKey = exAfter;", 'client'),
+  ('worker: #908 friend farm /state leaks chefOrigin', 'worker/lrf-plan-sync.js', "chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),", "chefOrigin: chefPage(url, env),", 'worker'),
+  ('worker: #908 friend farm can reach /chef/links', 'worker/lrf-plan-sync.js', "if ((path === '/chef/links' || path.startsWith('/chef/links/')) && !url.pathname.startsWith('/f/')) return chefLinks(request, bucket, origin, path);", "if (path === '/chef/links' || path.startsWith('/chef/links/')) return chefLinks(request, bucket, origin, path);", 'worker'),
+  ('worker: #908 friend farm can reach /chef/requests', 'worker/lrf-plan-sync.js', "if (path === '/chef/requests' && method === 'GET' && !url.pathname.startsWith('/f/')) return chefRequests(request, bucket, origin);", "if (path === '/chef/requests' && method === 'GET') return chefRequests(request, bucket, origin);", 'worker'),
+  ('client: #908 cheflinks accepts /f/<slug> friend farm paths', 'js/cheflinks.js', "return new URL(service.base).pathname === '/' ? service : null;", "return /^\\/(?:f\\/[a-z0-9-]+\\/?)?$/.test(new URL(service.base).pathname) ? service : null;", 'worker'),
+  ('client: #908 cheflinks ignores friendsFarm()', 'js/cheflinks.js', "if (app.friendsFarm?.()) return null;", "if (false && app.friendsFarm?.()) return null;", 'worker'),
+  ('client: #908 cheflinks fabricates chefOrigin when absent', 'js/cheflinks.js', "if (!origin) return '';", "if (!origin) return 'https://chef.example';", 'worker'),
 ]
 PAGE = [
   ('app: a stored plan held at start-up is not held from sync', 'js/appsave.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),
@@ -143,6 +149,8 @@ PAGE = [
   ('kept: the plan is kept under a stamp of its own making, not the cloud\'s', 'js/kept.js', "const note = { etag: record.etag, key:", "const note = { etag: 'x' + record.etag, key:"),
   ('kept: the text is not written with its stamp', 'js/kept.js', "store.put(record.text, 'text'); return store.put(note, 'note');", "return store.put(note, 'note');"),
   ('app: a stored plan that will not open: sync is not even started', 'js/app.js', "      save.startSync();   // nothing is sent or opened by itself in this state; the cloud's plan can be asked for\n", ""),
+  ('page: #908 Forecast shows Chef links and Chef inbox without chefOrigin or on friend farms', 'js/harvestview.js', "const chefReady = () => !framed && App.syncInfo().configured && !App.friendsFarm() && !!App.sync()?.chefOrigin?.() && (!root.LRFChefLinks || root.LRFChefLinks.available());", "const chefReady = () => !framed && App.syncInfo().configured;"),
+  ('page: #908 Forecast ignores sync updates when chefOrigin arrives', 'js/harvestview.js', "if (syncKey() === drawnSync) return;", "if (true || syncKey() === drawnSync) return;"),
 ]
 
 def run(cmd, timeout, env=None):
@@ -166,8 +174,7 @@ for fault in ([(None, None, None, None)] if faults else []) + faults:
     name, rel, a, b = fault[:4]
     if mode == 'node':
         work = os.path.join(scratch, 'mut-node'); shutil.rmtree(work, ignore_errors=True)
-        os.makedirs(os.path.join(work, 'js')); shutil.copytree(os.path.join(repo, 'worker'), os.path.join(work, 'worker')); shutil.copytree(os.path.join(repo, 'tools'), os.path.join(work, 'tools'), ignore=shutil.ignore_patterns('reader', '*.py'))
-        for script in ('sync.js', 'merge.js', 'planshape.js'): shutil.copy(os.path.join(app, 'js', script), os.path.join(work, 'js', script))
+        shutil.copytree(os.path.join(app, 'js'), os.path.join(work, 'js')); shutil.copytree(os.path.join(repo, 'worker'), os.path.join(work, 'worker')); shutil.copytree(os.path.join(repo, 'tools'), os.path.join(work, 'tools'), ignore=shutil.ignore_patterns('reader', '*.py'))
     else:
         work = os.path.join(scratch, 'mut-page'); shutil.rmtree(work, ignore_errors=True); shutil.copytree(app, work)
     if name is not None:
