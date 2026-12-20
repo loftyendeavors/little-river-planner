@@ -15,10 +15,10 @@
   };
 
   function compare(batches, plan, model, supply) {
-    const buyers = (plan.customers || []).filter(x => x.name && !x.retail);
+    const buyers = (plan.customers || []).filter(x => x.name && !x.retail && x.kind !== 'retail' && x.active !== false);
     const periods = new Map(F.periods(model, 'week').map(w => [w.key, w]));
     const latest = new Map(), groups = new Map(), notes = [];
-    const rows = model.rows.filter(r => r.group === 'micro' || r.group === 'produce');
+    const rows = model.rows.filter(r => ['micro', 'produce', 'flower'].includes(r.group));
     for (const entry of batches) {
       if (String(entry.year) !== String(model.year)) continue;
       const id = entry.restaurant.id;
@@ -35,7 +35,8 @@
       }
       for (const item of entry.batch.items) {
         if (item.kind === 'suggest') { note(item.text); continue; }
-        const candidates = rows.filter(r => code(r) === item.row && r.unit === item.unit);
+        const exact = rows.filter(r => code(r) === item.row && r.unit === item.unit);
+        const candidates = exact.length ? exact : rows.filter(r => code(r) + '__' + r.unit === item.row && r.unit === item.unit);
         const row = candidates.length === 1 && candidates[0];
         for (const date of item.dates) {
           const period = periods.get(date);
@@ -68,7 +69,7 @@
         let total = 0;
         for (const part of parts.values()) {
           // "Want more?" is the total for this selection, including its original amount.
-          const desired = Math.max(part.amount, part.more || 0);
+          const desired = part.id ? Math.max(part.amount, part.more || 0) : part.amount;
           selected += part.amount;
           total += desired;
           if (part.more === 0) attention.push('Ask ' + buyer.name + ' how much more they need.');
@@ -78,6 +79,8 @@
             varieties.set(part.id, v);
           }
         }
+        // A whole-crop question already includes every named and mixed amount.
+        total = Math.max(total, parts.get('')?.more || 0);
         wanted += total;
         const same = orders.filter(x => x.buyerId === id ||
           ((!x.buyerId || x.buyerId.startsWith('name/')) && norm(x.buyer) === norm(buyer.name)));
@@ -131,7 +134,7 @@
     const button = (text, action, primary) => h(primary ? 'button.btn.primary' : 'button.btn',
       { type: 'button', onclick: action, style: { minHeight: '44px' } }, text);
     const flex = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px' };
-    const pair = (...children) => h('div', { style: flex }, ...children);
+    const pair = (...children) => h('div', { style: flex }, children.map(c => typeof c === 'string' ? h('span', c) : c));
     const section = (...children) => h('section', { style: { padding: '16px 0', borderTop: '1px solid var(--line)',
       overflowWrap: 'anywhere', display: 'grid', gap: '8px' } }, ...children);
     const main = h('div');
@@ -170,6 +173,17 @@
         status.textContent = (next ? 'Demand changed. Review the updated figures. ' : '') +
           (kitchens ? [model.year, kitchens + (kitchens === 1 ? ' kitchen' : ' kitchens'), shortages + (shortages === 1 ? ' shortage' : ' shortages')].join(' · ')
             : 'No requests for ' + model.year + ' yet. Sent plans will appear here.');
+        const threads = snapshot.conversations.filter(c => String(c.year) === String(model.year));
+        if (threads.length) {
+          if (!kitchens) status.textContent = 'Planning notes are separate from live harvest requests.';
+          add(main, h('h3', 'Notes and planning requests'));
+          for (const thread of threads) {
+            const last = thread.notes[thread.notes.length - 1];
+            add(main, section(pair(h('b', thread.restaurant.name), button('Open conversation', () =>
+              root.LRFChefSetup.open(thread.restaurant.id, true))),
+              h('div', { style: { whiteSpace: 'pre-wrap' } }, (last.side === 'farm' ? 'You · ' : '') + last.text)));
+          }
+        }
         const filters = h('div');
         const cards = [];
         if (lines.length > 1) {
@@ -186,7 +200,7 @@
         }
         for (const line of lines) {
           const { row, week, requests, available, target, gap, attention, wanted, extra, priorGap } = line;
-          const amount = n => num(n, 3) + ' ' + row.unit;
+          const amount = n => num(n, 3) + ' ' + (F.unitWord(n, row.unit, row.group) || 'each');
           const proposal = succession(line, engine, plannable);
           const key = JSON.stringify([row.key, week.key]);
           const text = gap ? amount(gap) + ' short' : attention.length ? 'Review' : 'Covered';

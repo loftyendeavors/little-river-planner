@@ -31,6 +31,10 @@ PAGE = [
  ("no pocket picker", "js/bench.js", "if (r.pockets) {", "if (r.pockets && false) {"),
  ("crates not said", "js/bench.js", "m.crates.n ? h('small', `Crates take", "false ? h('small', `Crates take"),
  ("a label too long for its place", "css/app.css", ".bn-supplies td.bn-how { white-space: normal;", ".bn-supplies td.bn-how { white-space: nowrap; min-width: 1400px;"),
+ ("the bag-size correction link shown with no stock", "js/bench.js", "const hasStock = m.haveCuFt > 0 && m.have > 0;", "const hasStock = true;"),
+ ("potting mix need displayed with 0 decimals", "js/bench.js", "const mixNeed = n => (n > 0 && n < 10 ? cuft(n) : num(n, 0));", "const mixNeed = n => num(n, 0);"),
+ ("potting mix on-hand field rejects fractions", "js/bench.js", "unit ? 'any' : 1", "1"),
+ ("the bag-size correction link stays after another edit", "js/bench.js", "if (bagNotice && bagNotice.plan && bagNotice.plan !== App.state.plan) {", "if (false) {"),
 ]
 IMP = [
  ("the copied-text route shown before any failure", "js/seeds.js", "h('section.sd-fallback', { id: 'sdFallback', hidden: true,", "h('section.sd-fallback', { id: 'sdFallback', hidden: false,"),

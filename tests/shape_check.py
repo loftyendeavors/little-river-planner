@@ -1,6 +1,6 @@
 """The plan's shape (tests/plan_shape.cjs) held to what the page itself writes, in a real browser.
 The page changes a plan in one place, app.js withOps, and each change is a step of kinds: a planting, a bed, a garden, a
-crop, a variety, the list of assumptions, the settings, the map, the seed on hand, the live-tray plans, the nursery and the
+crop, a variety, a customer, the list of assumptions, the settings, the map, the seed on hand, the live-tray plans, the nursery and the
 planner's own record kept beside the plan. This check takes a tour of the page's own functions that make those steps (each
 called as a screen calls it), on the made-up farm, on a pretended day in the season, and then holds to the written shape
 every record each step wrote, the plan as the page holds it, the plan as the browser stores it and the plan as a file holds
@@ -36,7 +36,7 @@ body = app_js[app_js.find("function withOps("):app_js.find("function adopt(")]
 listed = re.search(r"\{ ([^{}]*) \}\[op\.kind\]", body)
 KINDS = sorted(set(re.findall(r"op\.kind === '(\w+)'", body)) | set(re.findall(r"(\w+): '\w+'", listed.group(1)) if listed else []) | {"planting"})
 PLACE = {"planting": "plantings[]", "bed": "beds[]", "garden": "gardens[]", "crop": "crops[]", "variety": "varieties[]", "assume": "assumptions", "settings": "settings",
-         "map": "map", "inventory": "seedInventory", "trays": "liveTrayPlans", "nursery": "nursery"}   # and own: lrfNext.<its key>
+         "customer": "customers[]", "map": "map", "inventory": "seedInventory", "trays": "liveTrayPlans", "nursery": "nursery"}   # and own: lrfNext.<its key>
 check("the kinds of step the page applies can be read from withOps, and the shape knows where each is written", len(KINDS) >= 10 and all(k in PLACE or k == "own" for k in KINDS), KINDS)
 
 FAKE = "(() => { const R = Date, off = new R(2027, 5, 16, 10).getTime() - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })();"
@@ -65,6 +65,17 @@ TOUR = r"""
   await step('a crop\'s price and personal use set', () => sold ? A.setSell(sold.id, { price: 4.25, keep: 5 }, 'Price') : 'no subject');
   await step('a variety\'s price set', () => sold ? A.setSellV(vOf(sold).id, { price: 5.5 }, 'Price') : 'no subject');
   await step('a crop looked at', () => sold ? A.setLooked(sold.id, true) : 'no subject');
+  await step('a new kitchen starts at zero and gets a share without adding a planting', () => {
+    const id = A.uid();
+    const buyer = { id, name: 'Tour kitchen', kind: 'wholesale', share: 0, prices: {} };
+    const find = () => S.plan.customers.find(c => c.id === id);
+    const count = P().length;
+    must(A.commit('Add kitchen', [{ kind: 'customer', before: null, after: buyer }]));
+    const before = find();
+    if (before?.share !== 0) return false;
+    must(A.commit('Share', [{ kind: 'customer', before, after: { ...before, share: 5 } }]));
+    return find()?.share === 5 && P().length === count;
+  });
   await step('a crop grown for sale and personal use', () => sold ? A.setSell(sold.id, { share: 85 }, 'Personal use 15%') : 'no subject');
   await step('something else sold from a crop, added and priced', async () => { if (!sold) return 'no subject'; const id = must(A.addThing(sold.id, { from: 'harvest', name: 'Second thing', unit: 'bunch' })); return id ? A.setThing(sold.id, id, { price: 3, share: 10 }, 'Price') : 'no subject'; });
   await step('where a crop\'s days start', () => sold ? A.setStarts([{ cropId: sold.id, from: 'seed', less: 10 }], 'Days start') : 'no subject');
@@ -117,7 +128,7 @@ TOUR = r"""
   return { out, kinds };
 })()
 """
-PLACES = "({ planting: 'plantings[]', bed: 'beds[]', garden: 'gardens[]', crop: 'crops[]', variety: 'varieties[]', assume: 'assumptions', settings: 'settings', map: 'map', inventory: 'seedInventory', trays: 'liveTrayPlans', nursery: 'nursery' })"
+PLACES = json.dumps(PLACE)
 HOLD = ("""
 (async () => {
   const S = LRFApp.state, SH = LRFShape, at = %s, bad = [], seen = new Set();

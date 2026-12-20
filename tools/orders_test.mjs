@@ -224,6 +224,9 @@ test('planner session and restaurant link reach different actions, paused or wit
   const stock = harvest.map(s=>({...s,week:monday(today)}));
   const put = (extra={})=>bucket.put(path,JSON.stringify(current),{customMetadata:{account:'a',year:today.slice(0,4),base:stamp,...extra}});
   await put();
+  const readSheet = async e => (await worker.fetch(new Request("https://sync/chef/s/"+link),e)).json();
+  assert.equal((await readSheet(env)).ordersEnabled,true);
+  assert.equal((await readSheet({...env,ORDERS:null})).ordersEnabled,undefined);
   const chef = input=>post('chef/s/'+link+'/orders',{input,harvest:stock});
   const list = {input:{action:'list'},harvest:stock};
   assert.equal((await post('orders',list,headers)).status,401);
@@ -440,4 +443,72 @@ test('a returned invoice in an unexpected currency is held with its receipt for 
   assert.equal(view.orders[0].invoice.id,'5');
   assert.equal(view.orders[0].invoice.state,'check');
   await assert.rejects(farm(act(view,'retry')),{status:409});
+});
+
+test('one accepted message per event, single private destination and no billing side effects',async()=>{
+  const {chef,farm,act,run,env,posts,saved}=setup();
+  const seen=[];
+  Object.assign(env,{ORDER_NOTIFY_TO:'desk@example.invalid',ORDER_FROM:'orders@example.invalid',
+    EMAIL:{send:async m=>{seen.push(m);return {messageId:'accepted'};}}});
+  const req={...cart(),note:'Private text',to:'other@example.invalid'};
+  await chef(req);
+  const receipt=await chef(req);
+  assert.doesNotMatch(JSON.stringify(receipt),/desk@|outbox|notices/);
+  const v=await farm();
+  await farm(act(v,'reserve'));
+  const w=await farm();
+  await farm(act(w,'pack',{packed:[{amount:9750}]}));
+  await run();
+  const {sendPending}=await import('../worker/orders/service.mjs');
+  const before=await saved();
+  await sendPending(env);
+  await sendPending(env);
+  assert.equal(seen.length,4);
+  assert.equal(posts.length,1);
+  assert.equal((await farm()).mail.accepted,4);
+  assert.equal((await saved()).revision,before.revision);
+  assert.match(seen[2].text,/9.75 lb \(requested 12 lb\)/);
+  assert.match(seen[3].text,/Invoice #202/);
+  assert.match(seen[3].text,/Total · \$19.50/);
+  for (const m of seen) {
+    assert.equal(m.to,env.ORDER_NOTIFY_TO);
+    assert.deepEqual(Object.keys(m).sort(),['from','subject','text','to']);
+    assert.doesNotMatch(m.text,/Private text|other@example/);
+  }
+});
+
+test('a private sender claims a snapshot once, even with racing polls and a lost acknowledgment',async()=>{
+  const {chef,farm,env}=setup();
+  const service=(await import('../worker/orders/service.mjs')).default;
+  const key='a'.repeat(43);
+  const pin=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+  env.MAIL_SENDER_SHA256=Buffer.from(pin).toString('hex');
+  env.ORDER_NOTIFY_TO='farm@example.invalid';
+  const relay=(action,receipt='',secret=key,inbox=env.ORDER_NOTIFY_TO)=>worker.fetch(new Request('https://sync/order-mail',{
+    method:'POST',headers:{'x-order-mail':secret,'x-order-action':action,'x-order-inbox':inbox,'x-order-receipt':receipt}
+  }),{ORDERS:{fetch:(u,init)=>service.fetch(new Request(u,init),env,{})}});
+  await chef(cart());
+  assert.equal((await relay('claim','','x'.repeat(43))).status,403);
+  assert.equal((await relay('claim','',key,'other@example.invalid')).status,403);
+  assert.equal((await relay('verify')).status,200);
+  const results=await Promise.all(Array.from({length:8},async()=>await (await relay('claim')).json()));
+  const claims=results.filter(x=>x.receipt);
+  assert.equal(claims.length,1);
+  assert.match(claims[0].text,/Order requested/);
+  assert.equal((await relay('accepted','unknown')).status,409);
+  assert.equal((await relay('accepted',claims[0].receipt)).status,200);
+  assert.equal((await relay('accepted',claims[0].receipt)).status,409);
+  assert.equal((await farm()).mail.accepted,1);
+  assert.equal((await farm()).mail.pending,0);
+});
+
+test('secondary harvest units match the published crop without counting the same weekly SKU twice',async()=>{
+  const {farm}=setup();
+  const entry={date:day,plantingId:'row',cropId:'tom',marketable:7.25,unit:'lb'};
+  const app={state:{engine:{planting:()=>({}),crop:()=>({}),unitOf:()=>'each'}},harvestEntries:()=>[entry]};
+  const source={kept:()=>({rows:[entry]}),useOf:()=>({personal:false})};
+  const stock=ui.harvestOf(app,source);
+  assert.deepEqual(stock,[{...harvest[0],row:'tom__lb',picked:7250}]);
+  assert.equal((await farm({action:'list'},stock)).stock[0].free,7250);
+  await assert.rejects(farm({action:'list'},[...stock,harvest[0]]));
 });

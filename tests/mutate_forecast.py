@@ -91,6 +91,10 @@ PAGE = [
  # #711: restaurant shares and engine list prices wired into A list to send
  ("the season sheet does not pass plan.customers so restaurant shares are ignored", HV, "customers: App.state.plan.customers || [],", "customers: [],"),
  ("the season sheet does not pass engine so list prices disappear", HV, "engine: eng,", "engine: null,"),
+ # #740: named buyer scope and stretch menu in A list to send
+ ("a named buyer keeps farm-wide ranges in the stretch menu", HV, "range.replaceChildren(seasonOpt);", "range.replaceChildren(seasonOpt, ...rangeOpts);"),
+ ("a named buyer falls back to the whole farm when range is not season", HV, "const buyer = pickedBuyer();\n      if (buyer) {\n        return {\n          season: true,", "const buyer = pickedBuyer();\n      if (buyer && range.value === 'season') {\n        return {\n          season: true,"),
+ ("switching back to Everyone loses the previously selected farm-wide range", HV, "range.value = ranges.some(([v]) => v === lastEveryoneRange) ? lastEveryoneRange : 'this';", "range.value = 'this';"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

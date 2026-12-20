@@ -97,7 +97,7 @@ export function submit(book, sheet, input, today, now) {
 // Harvest comes from the synced commercial log. An order occupies one slot only
 // once, either as a reservation or as final produce. Sales reads never feed it.
 export function availability(book, harvest, except) {
-  const slots = new Map();
+  const slots = new Map(), seen = new Set();
   function ensure(line,week) {
     const id = slot(line,week);
     if (!slots.has(id)) slots.set(id,{ row:line.row, unit:line.unit, week, picked:0, held:0, out:0, other:0 });
@@ -106,8 +106,11 @@ export function availability(book, harvest, except) {
   for (const h of harvest) {
     const s = ensure(h,h.week);
     const parts = typeof h.sku === 'string' ? h.sku.split('|') : [];
-    check(!s.sku && [2,3].includes(parts.length) && parts[1] === h.unit &&
-      [parts[0],parts[2]].filter(Boolean).join('_') === h.row, 'Check crop and unit mappings.');
+    const id = JSON.stringify([h.week,h.sku]);
+    const row = [parts[0],parts[2]].filter(Boolean).join('_');
+    check(!s.sku && !seen.has(id) && [2,3].includes(parts.length) && parts.every(Boolean) && parts[1] === h.unit &&
+      (row === h.row || (parts.length===2 && row+'__'+h.unit===h.row)), 'Check crop and unit mappings.');
+    seen.add(id);
     s.sku = h.sku;
     s.picked = quantity(h.picked,h.unit);
   }

@@ -2,15 +2,18 @@
 import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target } from './quickbooks.mjs';
 
+import { queueNotice, queueDecision, noticeStatus, flushNotices, mailRelay } from './notifications.mjs';
 const key = 'orders/v1';
+const trial = env => !target(env).startsWith('production/');
+export const sendPending = env => flushNotices(env,()=>read(env),s=>write(env,s,false));
 const day = now => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date(now));
 async function read(env) {
   const obj = await env.BOOK.get(key);
   return { etag:obj?.etag, book:obj ? await obj.json() : newBook() };
 }
-async function write(env, snapshot) {
+async function write(env, snapshot, change=true) {
   const { etag,book } = snapshot;
-  book.revision++;
+  if (change) book.revision++;
   const saved = await env.BOOK.put(key,JSON.stringify(book),{
     onlyIf:etag ? {etagMatches:etag} : new Headers({'if-none-match':'*'})
   });
@@ -32,6 +35,7 @@ export async function drain(env, send, now = Date.now()) {
   if (expired(job,now)) {
     job.state = 'check';
     job.reason = 'Check the original invoice in QuickBooks. The retry window has closed.';
+    queueNotice(snapshot.book,snapshot.book.orders.find(o=>o.invoice===job),'check',trial(env));
     await write(env,snapshot);
     return;
   }
@@ -55,6 +59,7 @@ export async function drain(env, send, now = Date.now()) {
     if (!item || item.state !== 'posting') return;
     Object.assign(item,outcome);
     delete item.lease;
+    queueNotice(current.book,current.book.orders.find(o=>o.invoice===item),outcome.state,trial(env));
     try {
       await write(env,current);
       return;
@@ -82,7 +87,10 @@ export async function handle(env, path, payload, now = Date.now()) {
   const today = day(now);
   if (path === '/kitchen') {
     if (input.action === 'submit') {
-      if (submit(book,sheet,input,today,now)) await write(env,snap);
+      if (submit(book,sheet,input,today,now)) {
+        queueNotice(book,book.orders[0],'submit',trial(env));
+        await write(env,snap);
+      }
     } else if (input.action !== 'menu') throw new OrderError('Choose an order.');
     return kitchen(book,sheet,today);
   }
@@ -91,6 +99,7 @@ export async function handle(env, path, payload, now = Date.now()) {
   const current = () => book.orders.find(o => o.key === input.key);
   if (input.action === 'reserve-group') {
     reserveWeek(book,input,harvest,today,now,payload.sheets);
+    queueDecision(book,input,trial(env));
     await write(env,snap);
   } else if (input.action === 'retry') {
     const job = current()?.invoice;
@@ -105,23 +114,28 @@ export async function handle(env, path, payload, now = Date.now()) {
       throw new OrderError('Connect the correct QuickBooks company first.',409);
     }
     decide(book,input,harvest,today,now,sheet);
+    queueDecision(book,input,trial(env));
     if (['approve','pack'].includes(input.action)) {
       current().invoice.target = target(env);
       prepare(env,current());
+      if (current().invoice.state==='check') queueNotice(book,current(),'check',trial(env));
     }
     await write(env,snap);
   }
-  return { ...farmView(book,harvest), groupReservations:true, summary:workSummary(book), mode:target(env).split('/')[0] || 'off' };
+  return { ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:workSummary(book), mode:target(env).split('/')[0] || 'off' };
 }
 export default {
   async fetch(req,env,ctx) {
     try {
       if (req.method !== 'POST' || new URL(req.url).hostname !== 'orders') return new Response(null,{status:404});
-      const payload = await req.json();
       const path = new URL(req.url).pathname;
+      if (path==='/mail') return await mailRelay(req,env,()=>read(env),s=>write(env,s,false));
+      const payload = await req.json();
       const result = await handle(env,path,payload);
       if (path === '/farm' && ['approve','pack','retry'].includes(payload.input.action)) {
-        ctx.waitUntil(drain(env).catch(() => {}));
+        ctx.waitUntil(drain(env).finally(()=>sendPending(env)).catch(() => {}));
+      } else if (path==='/farm' || payload.input.action==='submit') {
+        ctx.waitUntil(sendPending(env).catch(()=>{}));
       }
       return Response.json(result);
     } catch (err) {
@@ -130,6 +144,6 @@ export default {
     }
   },
   async scheduled(event,env) {
-    await drain(env);
+    try { await drain(env); } finally { await sendPending(env); }
   }
 };

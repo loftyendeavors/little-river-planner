@@ -49,7 +49,7 @@
   const kindOf = m => { const at = m.issues.map(i => KIND_IDS.indexOf(i.kind)); return at.length ? Math.min(...at) : 99; };
   const full = m => `${m.name[0]}${m.name[1] ? `, ${m.name[1]}` : ''}`;
   const unitWord = (unit, n) => (unit === 'each' ? '' : unit === 'lb' || n === 1 ? unit : unit === 'bunch' ? 'bunches' : `${unit}s`);
-  const aUnit = unit => (unit === 'each' ? 'each' : `a ${unit}`);
+  const aUnit = unit => (unit === 'each' ? 'each' : `per ${unit}`);
   const price = n => `$${Number(n || 0).toFixed(2)}`;
   const photo = (m, size) => root.LRFThumbs.el({ cropId: m.id, color: App.state.engine.cropColor(m.c), label: m.name[0], size, cls: 'cd-im' });
   /** Every crop is pictured by four of them. */
@@ -139,6 +139,7 @@
     const n = Number(value);
     if (unit === 'd') return daysWord(n);
     if (unit === 'wk') return weeksWord(n);
+    if (unit === 'inches' && n === 1) return 'inch';
     return unit;
   };
   /** A line of a group: its name at one edge, its figure and unit at the other. Pressing the line goes to the figure. */
@@ -177,7 +178,7 @@
   const setTurnover = (m, p, n) => App.setSell(m.id, { turnover: n }, words(m, null, n == null ? 'turnover back to the farm’s' : `turnover ${fromTo(p.turnover, n)} days`), { still: true, more: n == null ? '' : `each bed is free ${plural(Math.abs(n - p.turnover), 'day')} ${n > p.turnover ? 'later' : 'sooner'}` });
   function setPrice(m, n) {
     const unit = m.hc.unit.value;
-    return App.setSell(m.id, { price: n, looked: n != null }, words(m, null, n == null ? 'price back to the default' : `price ${fromTo(m.hc.price.value ? price(m.hc.price.value) : null, price(n))} ${m.hc.micro ? 'a tray' : aUnit(unit)}, confirmed for ${m.year}`), { still: true });
+    return App.setSell(m.id, { price: n, looked: n != null }, words(m, null, n == null ? 'price back to the default' : `price ${fromTo(m.hc.price.value ? price(m.hc.price.value) : null, price(n))} ${m.hc.micro ? 'per tray' : aUnit(unit)}, confirmed for ${m.year}`), { still: true });
   }
   function setUnit(m, to) {
     const { unit } = m.hc;
@@ -227,7 +228,7 @@
     const ops = D.cropOps(App.state.engine, m.c, change);
     if (!ops) return false;
     const a = D.perFoot(App.state.engine, m.c, m.main.env), next = App.engineAfter(ops), b = D.perFoot(next, next.crop(m.id), m.main.env);
-    return App.revise(words(m, null, text), ops, { still: true, more: Math.abs(a - b) > 1e-6 ? `${fig(a)} to ${fig(b)} plants a foot of bed` : m.n ? 'its plantings keep the spacing they were given' : '' });
+    return App.revise(words(m, null, text), ops, { still: true, more: Math.abs(a - b) > 1e-6 ? `${fig(a)} to ${fig(b)} plants per foot of bed` : m.n ? 'its plantings keep the spacing they were given' : '' });
   }
   const confirmPrice = (m, on) => {
     if (!on && m.hc.price.mine != null) { say('This price is your own, so it counts as confirmed · type another to change it'); return true; }
@@ -272,7 +273,7 @@
   const NA = () => h('span.cd-na', { 'aria-label': 'does not apply' }, '–');
   function tick(m) {
     if (!m.toConfirm && !m.confirmed) return h('span');
-    const what = `${price(m.hc.price.value)} ${m.hc.micro ? 'a tray' : aUnit(m.hc.unit.value)}`;
+    const what = `${price(m.hc.price.value)} ${m.hc.micro ? 'per tray' : aUnit(m.hc.unit.value)}`;
     return h(`button.cd-tick${m.confirmed ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(m.confirmed), 'aria-label': `${m.c.name}: ${what}, ${m.confirmed ? 'confirmed' : 'not confirmed'}`, title: m.confirmed ? `${what} is confirmed for ${m.year}` : `Confirm ${what} for ${m.year}`, dataset: { hook: 'cd-tick' },
       onclick: e => { e.stopPropagation(); act(() => confirmPrice(m, !m.confirmed)); } }, h('i'));
   }
@@ -288,7 +289,7 @@
   const unitOf = m => (m.hc.micro ? 'tray' : m.hc.unit.value);
   /**
    * What a crop is sold by. `at`: 'row', in the list beside its price, 'sold', in the sheet's table, or 'sheet', where it is read with
-   * the price ("$6.00 a lb"). The menu also sells it by one more unit, but in the table, which has "Add a unit" under it.
+   * the price ("$6.00 per lb"). The menu also sells it by one more unit, but in the table, which has "Add a unit" under it.
    */
   function unitBox(m, at) {
     const say = at === 'sheet' ? aUnit : u => u;
@@ -301,7 +302,7 @@
   const toTrays = () => root.LRFTraysView.open('live');
   const traysPriced = m => !!(m.hc.micro && m.hc.trayPrice && m.hc.trayPrice.prices.length && m.hc.trayPrice.allOwn);
   const trayPrice = m => { const L = m.hc.trayPrice.prices; return L.length === 1 ? price(L[0]) : `${price(L[0])} to ${price(L[L.length - 1])}`; };
-  const perWord = (m, p) => (p.sellable ? '% sellable' : `${unitWord(m.hc.unit.value, p.cell.value) || 'each'} ${m.hc.basis === 'ft' ? 'a foot' : p.env === 'tower' ? 'a site' : 'a plant'}${m.hc.weekly ? ' weekly' : ''}`);
+  const perWord = (m, p) => (p.sellable ? '% sellable' : `${unitWord(m.hc.unit.value, p.cell.value) || 'each'} per ${m.hc.basis === 'ft' ? 'ft' : p.env === 'tower' ? 'site' : 'plant'}${m.hc.weekly ? ' weekly' : ''}`);
   const daysSaid = p => (p.lo === p.hi ? String(p.lo) : `${p.lo}–${p.hi}`);
 
   /** The other units a crop is sold by that the list has a line for. One sold by a unit that is listed already is on its sheet alone. */
@@ -328,7 +329,7 @@
       kids.push(cell('.c-nur', m.cover || !p.nursery && !D.raised(m.c) ? NA() : nurseryBox(m, p, 'row')),
         cell('.c-grow', p.varies || m.hc.micro ? h('button.cd-f.by', { type: 'button', title: m.hc.micro ? 'Set on the Nursery’s tray plan' : byWhom(m), 'aria-label': `${full(m)}, ${daysSaid(p)} growing days`, onclick: e => { e.stopPropagation(); if (m.hc.micro) toTrays(); else open(m.id, { varieties: true }); } }, daysSaid(p)) : growingBox(m, p, 'row')),
         cell('.c-harv', m.hc.micro || m.cover ? NA() : p.season ? endBox(m, p, 'row') : harvestBox(m, p, 'row')),
-        cell('.c-space', soil ? [spaceBox(m, 'inRow', 'row'), h('i', '×'), spaceBox(m, 'rowSp', 'row')] : NA()),
+        cell('.c-space', soil ? [spaceCell(m, 'inRow'), spaceCell(m, 'rowSp')] : NA()),
         cell('.c-yield', m.hc.micro || m.cover ? NA() : [yieldBox(m, p, 'row'), h('small', perWord(m, p))]),
         cell('.c-price', m.cover ? NA() : prices(m)));
     } else if (m.cover) {
@@ -341,19 +342,40 @@
       kids.push(cell('.c-price', prices(m)));
     }
     kids.push(cell('.c-unit', m.cover ? NA() : stacked(m, unitBox(m, 'row'), line => root.LRFThings.unitBox(m, line, 'row', pick), true)), h('div.c-tick', { role: 'cell' }, tick(m)), cell('.c-rev', m.worth ? money(m.worth) : NA()));
-    return h(`div.cd-r${on ? '.on' : ''}${listed(m).length ? '.many' : ''}`, { role: 'row', dataset: { crop: m.id }, onclick: e => { if (!e.target.closest('input, select, button')) open(m.id); } }, kids);
+    return h(`div.cd-r${on ? '.on' : ''}${listed(m).length ? '.many' : ''}`, { role: 'row', dataset: { crop: m.id }, onclick: e => { if (!e.target.closest('input, select, button, label')) open(m.id); } }, kids);
   }
-  const spaceBox = (m, key, at) => box({ key: `${at}|${m.id}|${key}`, value: +m.c[key] > 0 ? +m.c[key] : 12, mine: recordMine(m, key), min: 0.01, max: 2400, label: `${full(m)}, inches ${key === 'inRow' ? 'in the row' : 'between rows'}`, save: n => setSpacing(m, { [key]: n }, `${key === 'inRow' ? 'spacing in the row' : 'spacing between rows'} ${n == null ? 'back to the default' : `${fromTo(fig(m.c[key]), fig(n))} in`}`) });
+  function spaceBox(m, key, at) {
+    const name = key === 'inRow' ? 'In-row spacing' : 'Spacing between rows';
+    return box({
+      key: `${at}|${m.id}|${key}`,
+      value: +m.c[key] > 0 ? +m.c[key] : 12,
+      mine: recordMine(m, key),
+      min: 0.01,
+      max: 2400,
+      label: `${full(m)}, ${name.toLowerCase()} in inches`,
+      save: n => setSpacing(m, { [key]: n }, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fromTo(fig(m.c[key]), fig(n))} in`}`)
+    });
+  }
+  const spaceCell = (m, key) => h('label', spaceBox(m, key, 'row'), h('span', { 'aria-hidden': 'true' }, '″'));
 
-  const HEAD = [['name', 'Crop', ''], ['nursery', 'Nursery', 'days'], ['growing', 'Growing', 'days'], ['harvest', 'Harvest', 'days'], ['spacing', 'Spacing', 'in'], ['yield', 'Yield', ''], ['price', 'Price', ''], ['unit', 'Unit', ''], null, ['revenue', 'Revenue', '']];
+  const HEAD = [['name', 'Crop', ''], ['nursery', 'Nursery', 'days'], ['growing', 'Growing', 'days'], ['harvest', 'Harvest', 'days or date'], ['spacing', 'Spacing (inches)', ''], ['yield', 'Yield', ''], ['price', 'Price', ''], ['unit', 'Unit', ''], null, ['revenue', 'Revenue', '']];
   const CLS = { nursery: '.c-nur', growing: '.c-grow', harvest: '.c-harv', spacing: '.c-space', yield: '.c-yield', price: '.c-price', unit: '.c-unit', revenue: '.c-rev' };
   function head(typed) {
     return h('div.cd-hd', { role: 'row' }, HEAD.map(col => {
       if (!col) return h('span.c-tick', { role: 'columnheader', 'aria-label': 'Price confirmed' });
       const [key, text, unit] = col, by = ui.sort === key;
       if (!typed && !['name', 'price', 'unit', 'revenue'].includes(key)) return null;
+      const detail = key === 'spacing'
+        ? h('small', ' ', h('span', 'In-row'), ' ', h('span', 'Between rows'))
+        : unit ? h('small', ` ${unit}`) : null;
+      const sort = () => {
+        ui.dir = by ? -ui.dir : 1;
+        ui.sort = key;
+        schedule();
+      };
       return h(`div${CLS[key] || ''}${by ? '.by' : ''}`, { role: 'columnheader', 'aria-sort': by ? ((ui.dir > 0) === (key === 'name' || key === 'unit') ? 'ascending' : 'descending') : null },
-        h('button', { type: 'button', dataset: { key: `sort|${key}` }, onclick: () => { ui.dir = by ? -ui.dir : 1; ui.sort = key; schedule(); } }, by ? h('i', { 'aria-hidden': 'true' }, ui.dir > 0 ? '↓' : '↑') : null, text, unit ? h('small', ` ${unit}`) : null));
+        h('button', { type: 'button', dataset: { key: `sort|${key}` }, title: key === 'spacing' ? 'Sort by in-row spacing' : null, onclick: sort },
+          by ? h('i', { 'aria-hidden': 'true' }, ui.dir > 0 ? '↓' : '↑') : null, text, detail));
     }));
   }
   /** The press that mends a whole group under Check. */
@@ -499,7 +521,7 @@
     return h(`div.cd-pl${ui.from && ui.from.env === p.env ? '.here' : ''}`, { dataset: { place: p.env } },
       h('div.cd-pn', h('b', h('span.wide', PLACE[p.env]), h('span.slim', SHORT[p.env])), h('small', p.n ? plural(p.n, 'planting') : 'Not planted')), strip(m, p, longest),
       m.hc.micro || m.cover ? null : [h('label.cd-py', yieldBox(m, p, 'strip'), h('span', perWord(m, p))),
-        h('div.cd-pe', e ? { title: e.planned ? `What the plantings ${IN[p.env]} come to in ${m.year}, on average, from the Forecast` : 'From its yield, price and spacing: it is not planted there' } : null, h('b', e ? (e.value >= 1000 ? money(e.value) : price(e.value)) : '–'), h('span', e ? e.per : 'a bed foot'))]);
+        h('div.cd-pe', e ? { title: e.planned ? `What the plantings ${IN[p.env]} come to in ${m.year}, on average, from the Forecast` : 'From its yield, price and spacing: it is not planted there' } : null, h('b', e ? (e.value >= 1000 ? money(e.value) : price(e.value)) : '–'), h('span', e ? e.per.replace(/^a /, 'per ') : 'per bed foot'))]);
   }
   /** Under the strips: seed to first pick, what the days are counted from, and what grey and bold mean. */
   function foot(m) {
@@ -507,11 +529,11 @@
     const same = new Set(sums.map(s => s[1])).size === 1;
     const out = [];
     if (sums.length) {
-      out.push(h('p.cd-foot-line', same ? [h('b', `${sums[0][1]} days`), ' from seed to first pick'] : ['Seed to first pick: ', sums.map(([env, n], i) => [i ? ', ' : '', h('b', `${n} days`), ` ${IN[env]}`])]));
+      out.push(h('p.cd-foot-line', same ? [h('b', `${sums[0][1]} days`), ' from seed to first pick'] : ['Seed to first pick · ', sums.map(([env, n], i) => [i ? ', ' : '', h('b', `${n} days`), ` ${IN[env]}`])]));
     }
     const cnt = counted(m);
     if (cnt) out.push(cnt);
-    out.push(h('div.cd-foot-bar', addPlace(m), h('span.cd-keyline', 'Grey is a default, ', h('b', 'bold'), ' is yours')));
+    out.push(h('div.cd-foot-bar', addPlace(m), h('span.cd-keyline', 'Defaults in grey · ', h('b', 'Your entries in bold'))));
     return h('div.cd-foot', out);
   }
   /** A line for a place the crop is not planted in yet, so that its figures there can be set first. Nothing is written by asking. */
@@ -571,7 +593,7 @@
     }
     if (m.how === 'ds') {
       const ft = D.cropFig(eng, c, 'seedsFt').value;
-      return group('Seeding', [how(m), recordBox(m, 'Seeds a foot of row', 'seedsFt', { max: 1000, ph: 'one a plant' }), germ()], ft ? ['100 ft of bed takes ', h('b', num(100 * D.perFoot(eng, c, m.main.env) * (+c.inRow > 0 ? +c.inRow : 12) / 12 * ft)), ' seeds.'] : 'One seed a plant.');
+      return group('Seeding', [how(m), recordBox(m, 'Seeds per foot of row', 'seedsFt', { max: 1000, ph: 'one per plant' }), germ()], ft ? ['100 ft of bed takes ', h('b', num(100 * D.perFoot(eng, c, m.main.env) * (+c.inRow > 0 ? +c.inRow : 12) / 12 * ft)), ' seeds.'] : 'One seed a plant.');
     }
     const soil = m.places.find(p => p.env !== 'tower'), tower = m.places.find(p => p.env === 'tower'), spc = D.cropFig(eng, c, 'spc'), potted = c.prop === 'potup' || c.prop === 'pot', harden = eng.hardenDays();
     const g = D.cropFig(eng, c, 'germ', farm.germ).value, spare = D.cropFig(eng, c, 'spare', farm.spare).value;
@@ -579,7 +601,7 @@
     const R = [how(m)];
     if (soil && c.prop !== 'pot') R.push(line('Plug tray', pick({ key: `tray|${m.id}`, value: cells, mine: recordMine(m, 'tray') != null, label: 'Plug tray, cells', options: [...new Set([...trays, cells])].sort((a, b) => a - b).map(n => [n, n]), save: v => setRecord(m, { tray: +v }, `plug tray ${cells} to ${v} cells`) })));
     if (tower) R.push(line('Rockwool sheet', fixed(String(root.LRFSowing.ROCKWOOL_SHEET.cells))));
-    R.push(recordBox(m, 'Seeds a cell', 'spc', { min: 0.1, max: 50 }));
+    R.push(recordBox(m, 'Seeds per cell', 'spc', { min: 0.1, max: 50 }));
     if (spc.value > 1) R.push(line('Extra cells', pick({ key: `station|${m.id}`, value: c.station === true ? 'none' : 'germ', mine: c.station === true, label: 'Extra cells', tip: 'A cell of several seeds can be counted as one sure station, with no cells over for germination.', options: [['germ', 'For germination'], ['none', 'None']], save: v => setRecord(m, { station: v === 'none' ? true : null }, v === 'none' ? 'no extra cells for germination' : 'extra cells for germination') })));
     R.push(germ(), recordBox(m, 'Spare plants', 'spare', { farm: farm.spare, unit: '%', max: 100 }));
     if (soil) {
@@ -589,7 +611,7 @@
       if (potted) {
         const size = +c.potSize > 0 ? +c.potSize : 4.5, carrier = c.carrierSize || 0;
         R.push(line('Pot', pick({ key: `pot|${m.id}`, value: size, mine: recordMine(m, 'potSize') != null, label: 'Pot size', options: [...new Set([4, 4.5, size])].map(n => [n, `${n} in`]), save: v => setRecord(m, { potSize: +v }, `into ${v} in pots`) })),
-          line('Pots a carrier', pick({ key: `carrier|${m.id}`, value: carrier, mine: !!carrier, label: 'Pots a carrier', options: [[0, `The farm’s${eng.carrierSize(null) ? ` ${eng.carrierSize(null)}` : ''}`], [10, 10], [15, 15]], save: v => { const ops = D.cropOps(eng, c, { carrierSize: +v || null }); return recordStep(m, words(m, null, +v ? `${v} pots a carrier` : 'pots a carrier as the farm’s'), ops && ops.concat(+v ? D.carrierOps(plan, null) || [] : [])); } })));
+          line('Pots per carrier', pick({ key: `carrier|${m.id}`, value: carrier, mine: !!carrier, label: 'Pots per carrier', options: [[0, `The farm’s${eng.carrierSize(null) ? ` ${eng.carrierSize(null)}` : ''}`], [10, 10], [15, 15]], save: v => { const ops = D.cropOps(eng, c, { carrierSize: +v || null }); return recordStep(m, words(m, null, +v ? `${v} pots a carrier` : 'pots a carrier as the farm’s'), ops && ops.concat(+v ? D.carrierOps(plan, null) || [] : [])); } })));
       }
       if (soil.nursery) {
         const rule = eng.coolRules().find(x => x.cropId === m.id), heat = rule && rule.after != null ? +rule.after : Math.max(0, soil.nursery - harden);
@@ -612,8 +634,8 @@
     const figure = (name, key, value, o, save) => line(name, own ? box({ key: `live|${m.id}|${key}`, value: +value > 0 ? +value : null, mine: +value > 0 ? +value : null, ph: 'to set', label: name, ...o, save }) : fixed('–'), o.unit || '');
     return group('Tray', [line('Tray', fixed('open 10 × 20')),
       line('Sown in', own ? pick({ key: `live|${m.id}|how`, value: live.how, mine: !!rec.how, label: 'Sown in', options: [['open', 'An open tray'], ['cells', 'Cells']], save: v => set({ how: v }, `sown in ${v === 'open' ? 'an open tray' : 'cells'}`) }) : fixed(live.how === 'open' ? 'an open tray' : 'cells')),
-      live.how === 'cells' ? [figure('Cells a tray', 'cells', rec.cells, { whole: true, min: 1, max: 1000 }, n => set({ cells: n }, `cells a tray ${n == null ? 'emptied' : num(n)}`)), figure('Seeds a cell', 'perCell', rec.perCell, { min: 0.1, max: 1000 }, n => set({ perCell: n }, `seeds a cell ${n == null ? 'emptied' : fig(n)}`))]
-        : figure('Seed a tray', 'grams', m.c.seedG, { unit: 'g', max: 2000 }, n => set({}, `seed a tray ${n == null ? 'emptied' : `${fig(n)} g`}`, n))],
+      live.how === 'cells' ? [figure('Cells per tray', 'cells', rec.cells, { whole: true, min: 1, max: 1000 }, n => set({ cells: n }, `cells a tray ${n == null ? 'emptied' : num(n)}`)), figure('Seeds per cell', 'perCell', rec.perCell, { min: 0.1, max: 1000 }, n => set({ perCell: n }, `seeds a cell ${n == null ? 'emptied' : fig(n)}`))]
+        : figure('Seed per tray', 'grams', m.c.seedG, { unit: 'g', max: 2000 }, n => set({}, `seed a tray ${n == null ? 'emptied' : `${fig(n)} g`}`, n))],
     ['Days and prices are set on the ', h('button.link', { type: 'button', onclick: toTrays }, 'Nursery’s tray plan'), '.']);
   }
 
@@ -624,13 +646,14 @@
     const season = line('Season', pick({ key: `season|${m.id}`, value: eng.fieldSeasonFor(c), mine: !!own.fieldSeason, label: 'Season', tip: 'When the field opens to it: the farm’s cool-season or warm-season day.', options: [['none', 'Not set'], ['cool', 'Cool'], ['warm', 'Warm']], save: v => setRecord(m, { fieldSeason: v === lib ? null : v }, v === 'none' ? 'no field season' : `a ${v}-season crop`) }));
     const frost = line('Frost', pick({ key: `frost|${m.id}`, value: c.frostTender ? 1 : 0, mine: own.frostTender != null && !!D.libCrop(eng, m.id), label: 'Frost', tip: 'A tender crop’s harvest ends at the first frost in open ground.', options: [[1, 'Tender'], [0, 'Hardy']],
       save: v => { const tender = v === '1', ops = D.cropOps(eng, c, { frostTender: D.libCrop(eng, m.id) && tender === base ? null : tender }); return ops ? App.revise(words(m, null, tender ? 'frost-tender' : 'hardy to frost'), ops) : false; } }));
-    if (!soil) return group('Tower', [line('Plants a site', fixed('1')), season, frost]);
+    if (!soil) return group('Tower', [line('Plants per site', fixed('1')), season, frost]);
     const ownRows = +c.rowsPerBed > 0 ? +c.rowsPerBed : null;
     return group('Bed', [
-      h('div.cd-l.cd-sx', h('span', 'Spacing'), spaceBox(m, 'inRow', 'sheet'), h('i', '×'), spaceBox(m, 'rowSp', 'sheet'), h('span.cd-u', 'in')),
-      line('Rows a bed', box({ key: `rec|${m.id}|rowsPerBed`, value: ownRows, mine: ownRows, whole: true, min: 1, max: 1000, ph: 'by width', label: 'Rows a bed', save: n => setSpacing(m, { rowsPerBed: n }, n == null ? 'rows a bed by its width' : `rows a bed ${fromTo(ownRows, n)}`) })),
-      line('Drip lines a bed', box({ key: `rec|${m.id}|tapeLines`, value: +c.tapeLines > 0 ? +c.tapeLines : null, mine: recordMine(m, 'tapeLines'), whole: true, min: 1, max: 6, ph: 'not set', label: 'Drip lines a bed', save: n => { const ops = D.cropOps(eng, c, { tapeLines: n }); return ops ? App.revise(words(m, null, n == null ? 'drip lines a bed not set' : `drip lines a bed ${fromTo(+c.tapeLines > 0 ? c.tapeLines : null, n)}`), ops, { still: true, more: 'water and feed count by it' }) : false; } })),
-      season, frost], [h('b', fig(D.perFoot(eng, c, m.places.find(p => p.env !== 'tower').env))), ' plants a foot of bed.']);
+      line('In-row spacing', spaceBox(m, 'inRow', 'sheet'), 'inches'),
+      line('Between rows', spaceBox(m, 'rowSp', 'sheet'), 'inches'),
+      line('Rows per bed', box({ key: `rec|${m.id}|rowsPerBed`, value: ownRows, mine: ownRows, whole: true, min: 1, max: 1000, ph: 'by width', label: 'Rows per bed', save: n => setSpacing(m, { rowsPerBed: n }, n == null ? 'rows per bed by its width' : `rows per bed ${fromTo(ownRows, n)}`) })),
+      line('Drip lines per bed', box({ key: `rec|${m.id}|tapeLines`, value: +c.tapeLines > 0 ? +c.tapeLines : null, mine: recordMine(m, 'tapeLines'), whole: true, min: 1, max: 6, ph: 'not set', label: 'Drip lines per bed', save: n => { const ops = D.cropOps(eng, c, { tapeLines: n }); return ops ? App.revise(words(m, null, n == null ? 'drip lines per bed not set' : `drip lines per bed ${fromTo(+c.tapeLines > 0 ? c.tapeLines : null, n)}`), ops, { still: true, more: 'water and feed count by it' }) : false; } })),
+      season, frost], [h('b', fig(D.perFoot(eng, c, m.places.find(p => p.env !== 'tower').env))), ' plants per foot of bed.']);
   }
 
   // ── harvest and sale ──
@@ -664,11 +687,11 @@
     if (m.hc.micro || m.cover) return null;
     const { hc } = m, season = m.main.season, R = [];
     R.push(line('Picked', pick({ key: `picked|${m.id}`, value: hc.pattern.value, mine: hc.pattern.mine != null, label: 'Picked', tip: 'Gradually: the yield is a week’s picking. On demand: a total, spread evenly. Clear: a total, all of it the day it is ready.', options: Object.entries(PATTERN), save: v => setPattern(m, v) })));
-    if (hc.pattern.value !== 'once') R.push(line('Picking lasts', pick({ key: `span|${m.id}`, value: season ? 'season' : 'days', mine: hc.days.mine != null, label: 'Picking lasts', options: [['season', 'The season'], ['days', 'Set days']], save: v => setSpan(m, v) })));
+    if (hc.pattern.value !== 'once') R.push(line('Harvest period', pick({ key: `span|${m.id}`, value: season ? 'season' : 'days', mine: hc.days.mine != null, label: 'Harvest period', options: [['season', 'The season'], ['days', 'Set days']], save: v => setSpan(m, v) })));
     if (hc.young) ['Yield, planting year', 'Yield, second year'].forEach((name, i) => { const y = hc.young[i]; R.push(line(name, box({ key: `young|${m.id}|${i}`, value: y.value, mine: y.mine, max: 100, ph: 'all of it', tip: y.source ? `Published: ${y.source}` : null, label: `${name}, percent of a full yield`, save: n => App.setSell(m.id, { young: hc.young.map((x, j) => (j === i ? n : x.mine)) }, words(m, null, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fig(n)}%`}`), { still: true }) }), y.value == null ? '' : '%')); });
     R.push(line('Storage', box({ key: `keep|${m.id}`, value: hc.keep.value || null, mine: hc.keep.mine || null, max: 104, ph: 'none', label: 'Storage, weeks', save: n => App.setSell(m.id, { keep: n }, words(m, null, n ? `keeps ${fig(n)} week${n === 1 ? '' : 's'}` : 'does not keep'), { still: true }) }), hc.keep.value ? weeksWord(hc.keep.value) : ''));
     if (hc.house.farm) R.push(line('Personal use', box({ key: `home|${m.id}`, value: 100 - hc.house.sold, mine: hc.share.mine, max: 100, label: 'Personal use, percent', save: n => App.setSell(m.id, { share: n == null ? null : 100 - n }, words(m, null, n == null ? 'personal use back to the default' : `personal use ${fig(100 - hc.house.sold)} to ${fig(n)}%`), { still: true }) }), '%'));
-    const unit = hc.unit.value, per = hc.basis === 'ft' ? 'a foot' : 'a plant', rates = hc.pattern.value === 'once' ? [] : otherWay(m);
+    const unit = hc.unit.value, per = hc.basis === 'ft' ? 'per ft' : 'per plant', rates = hc.pattern.value === 'once' ? [] : otherWay(m);
     const about = !rates.length ? null : ['About ', rates.map(({ p, n }, i) => [i ? ', ' : '', h('b', `${fig(n)}${i ? '' : ` ${unitWord(unit, n)}`}`.trim()), i ? '' : ` ${per} ${hc.weekly ? 'in all' : 'each week'}`, rates.length > 1 ? ` ${IN[p.env]}` : '']), '.'];
     const sold = root.LRFThings.sold(m);
     return h('div', group('Harvest and sale', R, sold ? [about, about ? ' ' : '', `${sold} to sell in ${m.year}.`] : about), root.LRFThings.parts(m, kit));
@@ -734,7 +757,7 @@
       const nDays = nd.one != null ? nd.one : soilNursery;
       R.push(nd.split ? line('Nursery', fixed(`${nd.field == null ? 'crop’s' : nd.field} field, ${nd.greenhouse == null ? 'crop’s' : nd.greenhouse} covered`)) : rec('Nursery', 'days', nd.one, soilNursery, { whole: true, max: 366, unit: daysWord(nDays) }));
     }
-    if (D.raised(m.c)) R.push(rec('Seeds a cell', 'spc', +v.spc > 0 ? +v.spc : null, +m.c.spc > 0 ? +m.c.spc : 1, { min: 0.1, max: 50 }));
+    if (D.raised(m.c)) R.push(rec('Seeds per cell', 'spc', +v.spc > 0 ? +v.spc : null, +m.c.spc > 0 ? +m.c.spc : 1, { min: 0.1, max: 50 }));
     if (['tp', 'pot', 'ds'].includes(m.how)) R.push(rec('Germination', 'germ', +v.germ > 0 ? +v.germ : null, D.cropFig(eng, m.c, 'germ', farm.germ).value, { min: 0.1, max: 100, unit: '%' }));
     const basis = eng.STARTS.includes(v.catalogMaturityBasis) ? `Its days are kept as counted from ${FROM[v.catalogMaturityBasis]}. ` : '';
     return h('div.cd-vm', R, h('p', basis, h('button.link', { type: 'button', dataset: { hook: 'cd-to-seeds' }, onclick: () => { root.LRFSeeds.showFound({ varietyId: v.id }); App.setView('seeds'); } }, 'Open in Seeds')));
@@ -792,7 +815,7 @@
       ['Germination', 'Seeds that come up', box({ key: 'farm|germ', value: farm.germ, mine: s.germ > 0 ? s.germ : null, min: 1, max: 100, label: 'Germination, percent', save: n => settings({ germ: n }, `Every crop: germination ${fromTo(farm.germ, n == null ? 85 : fig(n))}%`) }), '%', who('germ', v => `${fig(v)}%`)],
       ['Spare plants', 'Sown beyond what is planted', box({ key: 'farm|spare', value: farm.spare, mine: farm.spareSet ? farm.spare : null, max: 100, label: 'Spare plants, percent', save: n => settings({ buffer: n }, `Every crop: spare plants ${fromTo(farm.spare, n == null ? 10 : fig(n))}%`) }), '%', who('spare', v => `${fig(v)}%`)],
       ['Hardening off', 'On the unheated benches, before planting', box({ key: 'farm|harden', value: eng.hardenDays(), mine: plan.nursery && plan.nursery.harden != null ? plan.nursery.harden : null, whole: true, max: 21, label: 'Hardening off, days', save: n => { const before = plan.nursery || null, after = N.setOptions(before, { harden: n == null ? 7 : n }); return recordStep(null, `Every crop: hardening off ${fromTo(eng.hardenDays(), n == null ? 7 : n)} days`, [{ kind: 'nursery', before, after }]); } }), 'days', null],
-      ['Pots a carrier', 'Potted-up plants to a carrying tray', pick({ key: 'farm|carrier', value: eng.carrierSize(null) || '', mine: !!eng.carrierSize(null), label: 'Pots a carrier', options: [...(eng.carrierSize(null) ? [] : [['', 'not set']]), ...N.POCKETS.map(n => [n, n])], save: v => recordStep(null, `Every crop: ${v} pots a carrier`, D.carrierOps(plan, +v)) }), '', who('carrier', v => v)],
+      ['Pots per carrier', 'Potted-up plants to a carrying tray', pick({ key: 'farm|carrier', value: eng.carrierSize(null) || '', mine: !!eng.carrierSize(null), label: 'Pots per carrier', options: [...(eng.carrierSize(null) ? [] : [['', 'not set']]), ...N.POCKETS.map(n => [n, n])], save: v => recordStep(null, `Every crop: ${v} pots a carrier`, D.carrierOps(plan, +v)) }), '', who('carrier', v => v)],
       ['Turnover', 'A bed between one crop and the next', box({ key: 'farm|turnover', value: farm.turnover, mine: s.turnover != null ? farm.turnover : null, whole: true, max: 400, label: 'Turnover, days', save: n => { const to = n == null ? 7 : n, ops = D.settingsOps(plan, { turnover: n }); return ops ? App.revise(`Every crop: turnover ${fromTo(farm.turnover, to)} days`, ops, { still: true, more: `beds are free ${plural(Math.abs(to - farm.turnover), 'day')} ${to > farm.turnover ? 'later' : 'sooner'}` }) : false; } }), 'days', who('turnover', v => `${v} days`)],
       ['Last picking, heated greenhouse', 'For crops picked all season: tomatoes, peppers', h('span.cd-fe', farmEndBox(), icon(CARET)), '', who('end', md => day(E.monthDayDate(all.year, md)))],
       ['Weekly overplanting', 'Added to new weekly-amount successions only', box({ key: 'farm|over', value: App.weeklyOverplanting() || 0, mine: App.weeklyOverplanting(), max: 1000, label: 'Weekly overplanting, percent', save: n => App.setWeeklyOverplanting(n) }), '%', null],
@@ -963,7 +986,7 @@
   function priceBlock(m) {
     if (m.cover) return null;
     const many = m.lines.length;
-    const amount = `${traysPriced(m) ? trayPrice(m) : price(m.hc.price.value)} ${m.hc.micro ? 'a tray' : aUnit(m.hc.unit.value)}`, next = crops().open.find(x => x.id !== m.id);
+    const amount = `${traysPriced(m) ? trayPrice(m) : price(m.hc.price.value)} ${m.hc.micro ? 'per tray' : aUnit(m.hc.unit.value)}`, next = crops().open.find(x => x.id !== m.id);
     const confirm = many === 2 ? 'Confirm both prices' : many ? 'Confirm the prices' : 'Confirm price';
     return h('div.cd-ask', many ? null : h('span.cd-sum', priceBox(m, 'sheet'), unitBox(m, 'sheet')),
       m.toConfirm ? h('button.btn.primary', { type: 'button', 'aria-label': `Confirm ${amount} for ${m.year}`, dataset: { hook: 'cd-confirm', key: 'confirm' }, onclick: () => act(() => confirmPrice(m, true)) }, confirm)

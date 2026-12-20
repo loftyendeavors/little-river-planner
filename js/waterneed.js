@@ -931,6 +931,7 @@
       const inFlow = Boolean(r.flow && r.flow.beds && Object.prototype.hasOwnProperty.call(r.flow.beds, bedId));
       return inBeds || inFlow;
     });
+    let notCounted = 0;
     const ledgerRuns = [];
     const storedFlows = [];
     let runs = 0;
@@ -955,6 +956,10 @@
       }
       if (!group.workConflict && group.chosen.status === 'Skipped') {
         skipped++;
+        continue;
+      }
+      if (F.lostWater(book, group.chosen.zoneId, timeOf(group))) {
+        notCounted++;
         continue;
       }
       const isDisputed = Boolean(
@@ -1031,7 +1036,8 @@
       inchesRaw,
       gallonsRaw,
       known: inchesRaw !== null,
-      status: inchesRaw !== null ? 'known' : NOT_KNOWN,
+      status: notCounted ? 'not counted' : inchesRaw !== null ? 'known' : NOT_KNOWN,
+      notCounted,
       runs,
       skipped,
       disputed,
@@ -1335,6 +1341,7 @@
       gallons: irr.gallons,
       known: irr.known,
       status: irr.status,
+      ...(irr.notCounted ? { notCounted: irr.notCounted } : {}),
       runs: irr.runs,
       skipped: irr.skipped,
       disputed: irr.disputed,

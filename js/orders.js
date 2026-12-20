@@ -11,19 +11,27 @@
   const units = (l,n) => (n/1000)+' '+esc(l.unit==='head'&&n!==1000?'heads':l.unit);
   const button = (key,text,extra='') => `<button type="button" data-go="${key}" ${extra}>${text}</button>`;
   const sku = h => h.cropId+'|'+h.unit+(h.thing?'|'+h.thing:'');
+  // Match the stable secondary-unit IDs published by the chef sheet.
+  function stockRow(eng,h) {
+    if (h.thing) return h.cropId+'_'+h.thing;
+    const crop = eng?.crop?.(h.cropId);
+    const raw = crop && typeof eng.unitOf==='function' ? eng.unitOf(crop) : eng?.harvestFor?.(h.cropId)?.unit?.value;
+    const base = String(raw || '').trim().toLowerCase();
+    return base && h.unit!=='tray' && h.unit!==base ? h.cropId+'__'+h.unit : h.cropId;
+  }
   function harvestOf(app,F) {
     const eng = app.state.engine;
     const weekly = new Map();
     const mapped = new Map();
     const rows = F.kept(eng,{use:'commercial'}).rows;
     for (const r of rows) {
-      const code = r.cropId+(r.thing?'_'+r.thing:'')+'|'+r.unit;
+      const code = stockRow(eng,r)+'|'+r.unit;
       mapped.set(code,mapped.has(code) && mapped.get(code)!==sku(r) ? null : sku(r));
     }
     for (const h of app.harvestEntries()) {
       const p = eng.planting(h.plantingId);
       if (!p || F.useOf(eng,p).personal || !h.marketable) continue;
-      const row = h.cropId+(h.thing?'_'+h.thing:'');
+      const row = stockRow(eng,h);
       if (mapped.get(row+'|'+h.unit) !== sku(h)) continue;
       const d = new Date(h.date);
       d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
@@ -125,7 +133,7 @@
     if (!(age >= 0 && age < 7)) return [];
     const eng = app.state.engine;
     const rows = F.kept(eng,{use:'commercial'}).rows.filter(r =>
-      r.unit===g.unit && r.cropId+(r.thing?'_'+r.thing:'')===g.row);
+      r.unit===g.unit && stockRow(eng,r)===g.row);
     if (rows.length!==1) return [];
     const r = rows[0], sources = new Map();
     for (const {p} of r.plantings) {
@@ -176,7 +184,7 @@
     if (!found.length) return 'draft';
     const h = found[0];
     const same = found.length===1 && h.plantingId===d.choice.plantingId && h.date===d.day &&
-      h.cropId+(h.thing?'_'+h.thing:'')===d.group.row && (h.thing||'')===d.choice.thing &&
+      stockRow(app.state?.engine,h)===d.group.row && (h.thing||'')===d.choice.thing &&
       h.unit===d.group.unit && h.marketable===d.marketable && h.culls===d.culls;
     return same ? 'local' : 'conflict';
   }
@@ -499,7 +507,7 @@
       const j = o.invoice;
       if (!j) return '';
       return `<div class="fo-invoice"><b>${summary(o)}</b>
-        <small>${j.reason ? esc(j.reason) : j.state==='created'?'Created in QuickBooks · no email sent':'Waiting for QuickBooks confirmation'}</small>
+        <small>${j.reason ? esc(j.reason) : j.state==='created'?'Created in QuickBooks · no customer email':'Waiting for QuickBooks confirmation'}</small>
         ${j.state==='check' && !j.id && data.mode!=='off'?button('retry','Retry same invoice'):''}</div>`;
     }
 
@@ -793,6 +801,9 @@
       host.innerHTML = `<div class="fo-row fo-top"><div><h2>Restaurant orders</h2>
         <small>${count('pending')} to review · ${count('reserved')} to pack · ${data.orders.filter(x => x.invoice?.state==='created').length} invoiced</small></div>
         ${button('refresh','Refresh')}</div><p class="fo-result" role="status" data-changes hidden>Orders changed. Refresh before confirming.</p>${nav}${errorBar}
+        ${data.mail?'<small class="fo-sandbox">'+(data.mail.ready?'Farm email on':'Farm email waiting for sender')+
+          (data.mail.pending?' · '+data.mail.pending+' queued':'')+(data.mail.review?' · '+data.mail.review+' need review':'')+
+          (data.mail.accepted?' · '+data.mail.accepted+' accepted':'')+'</small>':''}
         ${data.mode==='off'?'<p>Connect QuickBooks before final approval. Reservations still work.</p>':data.mode==='sandbox'?'<small class="fo-sandbox">QuickBooks sandbox</small>':''}
         ${confirmed?`<p role="status" class="fo-result">${esc(confirmed)}</p>`:''}
         ${deficits()}
@@ -933,7 +944,7 @@
       }
       if (k==='record-task' && source) {
         source.app.setView('sow');
-        document.querySelector('#swWrap [data-hook="task-pick"]')?.click();
+        document.querySelector('#swWrap .tk-pick')?.click();
         return;
       }
       if (k==='review-group') {

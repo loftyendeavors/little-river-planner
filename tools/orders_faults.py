@@ -35,7 +35,7 @@ with TemporaryDirectory() as temp:
     for directory in ["tools", "js", "worker"]:
         copytree(root / directory, scratch / directory, ignore=lambda d, names: [
             n for n in names if n not in ["fake_r2.mjs", "orders_test.mjs", "orders.js",
-                "sales.js", "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "service.mjs"]])
+                "sales.js", "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "service.mjs", "notifications.mjs"]])
     if test(scratch).returncode:
         raise SystemExit("Test fixture incomplete")
     for name, old, new in faults:
