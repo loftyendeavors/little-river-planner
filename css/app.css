@@ -4373,7 +4373,21 @@ dialog.chef-setup[open] { animation-name: lrf-fade; }
 .chef-status input { width: 100%; padding-inline: var(--space-8); }
 .chef-kitchen, .chef-kitchen .field, .chef-options .field { flex: 1; min-width: 0; }
 .chef-actions:empty { display: none; }
-.chef-actions .chef-short { max-width: 28ch; overflow-wrap: anywhere; }
+.chef-actions { position: relative; }
+.chef-setup .chef-copy .menu-pop { position: absolute; inset: calc(100% + 6px) 0 auto auto; width: min(344px, 100vw - 48px); }
+.chef-copy .menu-pop button { gap: var(--space-4); padding: var(--space-12); min-width: 0; font-size: var(--type-13); }
+.chef-copy .menu-pop button + button { border-top: 1px solid var(--line-soft); }
+.chef-copy .menu-pop small { font-weight: 400; line-height: 1.4; }
+.chef-copy span { margin-left: var(--space-4); }
+.chef-tools > .btn { margin-left: auto; }
+.chef-thread { max-height: clamp(120px, 100dvh - 440px, 360px); overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.chef-entry { padding-block: var(--space-12); border-top: 1px solid var(--line-soft); }
+.chef-entry > div, .chef-note-label { display: flex; align-items: baseline; gap: var(--space-8); flex-wrap: wrap; }
+.chef-entry time, .chef-entry small, .chef-note-label small { color: var(--muted); font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; }
+.chef-entry time, .chef-note-label small { margin-left: auto; }
+.chef-entry p { margin: var(--space-4) 0 0; white-space: pre-wrap; line-height: 1.5; }
+.chef-setup textarea { resize: vertical; font-size: var(--type-13); padding: var(--space-8); }
+.chef-setup .sheet-foot > .btn { flex-shrink: 0; }
 .chef-options { align-items: end; gap: var(--space-16); margin-bottom: var(--space-4); }
 .chef-filters, .chef-tools { gap: var(--space-12); }
 .chef-setup .hv-bar { flex: 1; margin: 0; }
@@ -4418,7 +4432,10 @@ dialog.chef-setup[open] { animation-name: lrf-fade; }
   .chef-meta .frame-figs b { display: block; }
   .chef-setup .btn, .chef-setup .seg button { padding-inline: var(--space-8); }
   .chef-actions .btn { flex: 1 0 auto; }
-  .chef-actions .chef-short { flex-shrink: 1; max-width: none; }
+  .chef-actions .chef-copy { flex: 1 0 auto; }
+  .chef-copy > .btn { width: 100%; }
+  .chef-setup .sheet-foot > span.dlg-hint { order: -1; }
+  .chef-thread { max-height: clamp(112px, 100dvh - 408px, 368px); }
   .chef-options { flex-direction: column; align-items: stretch; gap: var(--space-8); margin: 0; }
   .chef-section { padding-top: var(--space-12); }
   .chef-filters, .chef-setup .sheet-foot { position: sticky; z-index: 1; background: var(--raised); }
@@ -6786,6 +6803,62 @@ button.lk-title:hover b, .lk-more:hover { text-decoration: underline; }
   .lk-marks { gap: var(--space-8); }
   .lk-marks > span { gap: var(--space-4); }
   .lk-corner { max-height: calc(100% - 12px); overflow: auto; top: 6px; }
+}
+
+/* ── Water: house season chart (js/waterseason.js, #862) ── */
+.ws-host { grid-column: 1 / -1; min-width: 0; }
+.ws-host[hidden] { display: none; }
+.ws-section { display: grid; gap: var(--space-12); min-width: 0; }
+.ws-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4) var(--space-12); padding: var(--space-4) var(--space-4) 0; }
+.ws-section-title { margin: 0; font-size: var(--type-15); line-height: 1.25; font-weight: 700; color: var(--w-ink); letter-spacing: -0.015em; }
+.ws-section-sub { font-size: var(--type-13); line-height: 1.3; color: var(--w-mute); }
+.ws-zones { display: grid; gap: var(--space-12); min-width: 0; }
+.ws-card { display: grid; gap: var(--space-12); min-width: 0; }
+.ws-zone-title { margin: 0; font-size: var(--type-13); line-height: 1.3; color: var(--w-ink); }
+.ws-zone-sub { color: var(--w-mute); font-weight: 500; }
+.ws-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); }
+.ws-lead { display: flex; align-items: baseline; gap: var(--space-12); min-width: 0; }
+.ws-pct { font-size: var(--type-32); line-height: 1; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--w-ideal); }
+.ws-lead-copy { display: grid; gap: 2px; min-width: 0; }
+.ws-lead-title { font-size: var(--type-15); line-height: 1.25; font-weight: 700; color: var(--w-ink); }
+.ws-lead-sub { font-size: var(--type-13); line-height: 1.3; color: var(--w-mute); font-variant-numeric: tabular-nums; }
+.ws-counts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.ws-count { display: inline-flex; align-items: center; padding: var(--space-4) var(--space-12); border-radius: var(--corner-pill); font-size: var(--type-13); line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ws-count--wet { background: #e4eef9; color: var(--w-wet); }
+.ws-count--near { background: #f4ecd3; color: var(--w-near); }
+.ws-count--dry { background: #f6e1cf; color: var(--w-dry); }
+.ws-svg { width: 100%; height: auto; }
+.ws-foot { margin: 0; font-size: var(--type-13); line-height: 1.4; color: var(--w-mute); }
+.ws-est { display: inline-block; padding: 1px var(--space-8); border-radius: var(--corner-pill); background: var(--w-row-pale); color: var(--w-soft); font-size: var(--type-11); font-weight: 700; vertical-align: baseline; }
+.ws-empty { display: grid; gap: var(--space-8); padding: var(--space-8) 0; }
+.ws-empty-lead { margin: 0; font-size: var(--type-15); line-height: 1.35; font-weight: 600; color: var(--w-ink); }
+.ws-details { border-top: 1px solid var(--w-line); padding-top: var(--space-8); }
+.ws-summary { display: flex; align-items: center; min-height: 36px; padding: var(--space-4) var(--space-8); border-radius: var(--corner-8); font-size: var(--type-13); font-weight: 700; color: var(--w-soft); cursor: pointer; list-style: none; transition: background var(--speed-press) var(--ease); }
+.ws-summary::-webkit-details-marker { display: none; }
+.ws-summary::before { content: "▸"; margin-right: var(--space-8); color: var(--w-mute); transition: transform var(--speed-press) var(--ease); }
+.ws-details[open] > .ws-summary::before { transform: rotate(90deg); }
+.ws-summary:hover { background: var(--w-row-pale); color: var(--w-ink); }
+.ws-summary:focus-visible { outline: 2px solid var(--w-ink); outline-offset: 2px; }
+.ws-details-body { display: grid; gap: var(--space-12); padding: var(--space-8) 0 0; overflow-x: auto; }
+.ws-table { width: 100%; border-collapse: collapse; font-size: var(--type-13); font-variant-numeric: tabular-nums; }
+.ws-table caption { text-align: left; font-size: var(--type-11); font-weight: 700; color: var(--w-mute); padding: 0 0 var(--space-4); }
+.ws-table th, .ws-table td { padding: var(--space-4) var(--space-8) var(--space-4) 0; border-bottom: 1px solid var(--w-line); text-align: left; color: var(--w-ink); }
+.ws-table th { font-size: var(--type-11); font-weight: 700; color: var(--w-mute); }
+.ws-oneoff-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-8); font-size: var(--type-13); color: var(--w-amber); font-weight: 600; }
+.ws-oneoff-list li { padding: var(--space-4) var(--space-8); border-radius: var(--corner-pill); background: var(--w-amber-pale); }
+.ws-card.ws-card--narrow { padding: var(--space-12); gap: var(--space-8); }
+.ws-card--narrow .ws-pct { font-size: var(--type-24); }
+.ws-card--narrow .ws-lead { gap: var(--space-8); }
+.ws-card--narrow .ws-counts { gap: var(--space-4); }
+.ws-card--narrow .ws-count { padding: var(--space-4) var(--space-8); }
+
+@media (max-width: 760px), (pointer: coarse) {
+  .ws-summary { min-height: var(--control-phone); }
+}
+body.phone .ws-summary { min-height: var(--control-phone); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-summary, .ws-summary::before { transition: none; }
 }
 
 /* ── Water, Feed: Dosatron cards, fill panel, tanks and recipe record (js/feedview.js, #860) ── */

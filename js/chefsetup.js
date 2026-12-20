@@ -95,38 +95,70 @@
     const status = h('div.chef-status', { role: 'status' });
     const header = h('div.chef-meta');
     const actions = h('div.chef-actions');
+    // Keep unfinished notes in this dialog only, separate for each private link.
+    const drafts = new Map();
+    const sending = new Map();
+    let activeMenu;
+    function closeMenu(restore = false) {
+      if (!activeMenu) return;
+      const { trigger, list } = activeMenu;
+      activeMenu = null;
+      list.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      if (restore) trigger.focus({ preventScroll: true });
+    }
+    function dropdown(cls, trigger, list) {
+      const host = h('div.' + cls, trigger, list);
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.onclick = () => {
+        const opening = list.hidden;
+        closeMenu();
+        if (!opening) return;
+        activeMenu = { host, trigger, list };
+        list.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+      };
+      return host;
+    }
     const options = h('div.menu-pop', { hidden: true });
-    const more = h('button.btn.quiet', {
-      type: 'button', 'aria-label': 'More kitchen actions', 'aria-expanded': 'false',
-      onclick: () => showMenu(options.hidden)
-    }, '⋯');
-    const menu = h('div.chef-menu', more, options);
-    function showMenu(open) {
-      options.hidden = !open;
-      more.setAttribute('aria-expanded', String(open));
+    const more = h('button.btn.quiet', { type: 'button', 'aria-label': 'More kitchen actions' }, '⋯');
+    const menu = dropdown('chef-menu', more, options);
+    function copyMenu(url, name) {
+      const shortcut = returnAddress(url, name);
+      const trigger = h('button.btn', { type: 'button' }, 'Copy link ', h('span', { 'aria-hidden': 'true' }, '▾'));
+      function item(label, detail, address, confirmation) {
+        return h('button', { type: 'button', onclick: () => {
+          closeMenu(true);
+          copyAddress(address, confirmation);
+        } }, h('b', label), h('small', detail));
+      }
+      const choices = h('div.menu-pop', { hidden: true },
+        item('Copy private invitation', 'First visit or new browser. Send this link if you’re unsure.', url,
+          'Private invitation copied. Send it only to ' + name + '.'),
+        item('Copy return link · ' + shortcut.path, 'Only works for 30 days in the browser where the chef chose “Remember on this browser”.',
+          shortcut.url, 'Return link copied. A new browser needs the private invitation.'));
+      return dropdown('chef-copy', trigger, choices);
     }
     const close = () => panel.close();
     const cancel = () => btn('Cancel', close);
     const guide = help('Create or update the link to publish your crop choices.', null, [
-      ['Copy invite', 'Send this private link for a first visit or a new browser.'],
-      ['Copy shortcut', 'For return visits on the same browser. Open the invite, tap the kitchen name and choose “Remember on this browser” for 30 days.'],
+      ['Copy link', 'Send the private invitation first. For a shorter address, the chef can tap the kitchen name and choose “Remember on this browser” for 30 days.'],
       ['Edit share', 'Set this kitchen’s usual share of the harvest. Crop exceptions stay in place.'],
       ['Season planning', 'Offer planned crops or the full seed library. Requests reserve no harvest.'],
       ['Live harvest', 'Show priced quantities for the kitchen’s share each week.'],
       ['Crops & varieties', 'Turn off a category to hide it. Open a crop to choose varieties. A dash means some are selected. Search leaves your choices intact.'],
-      ['Notes', 'Read or send a note. Back returns to your crop choices.']
+      ['Notes', 'Notes appear on this kitchen’s private link. Refresh checks for replies. Back keeps your draft while you edit crop choices.']
     ], { label: 'How chef links work', cols: true });
     const panel = h('dialog.dialog.wide.chef-setup', { 'aria-label': 'Chef links' },
       h('div.chef-head', h('h2', { tabIndex: -1, autofocus: true }, 'Chef links'), guide, header), status, body);
-    options.addEventListener('click', () => showMenu(false));
-    const dismiss = e => { if (!options.hidden && !menu.contains(e.target)) showMenu(false); };
+    options.addEventListener('click', () => closeMenu());
+    const dismiss = e => { if (activeMenu && !activeMenu.host.contains(e.target)) closeMenu(); };
     panel.addEventListener('pointerdown', dismiss);
     panel.addEventListener('focusin', dismiss);
     panel.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !options.hidden) {
+      if (e.key === 'Escape' && activeMenu) {
         e.preventDefault();
-        showMenu(false);
-        more.focus();
+        closeMenu(true);
       }
     });
     const narrow = root.matchMedia('(max-width: 880px)');
@@ -179,7 +211,7 @@
       const view = h('div.chef-stack');
       clear(header);
       clear(actions);
-      showMenu(false);
+      closeMenu();
       const newKitchen = btn('New kitchen…', () => create(buyer?.id));
       const kitchen = h('div.chef-kitchen', buyers.length ? h('label.field', select) : hint('No kitchens yet.'),
         buyer ? null : newKitchen);
@@ -192,7 +224,12 @@
       add(view, foot(cancel()));
       say('Checking Cloud sync and the private link…');
       try {
-        const link = await Links.manage(buyer);
+        // Switching away and back must not restore a note while its send is in flight.
+        if (sending.has(buyer.id)) {
+          await sending.get(buyer.id);
+          if (!panel.open || current !== ticket) return;
+        }
+        let link = await Links.manage(buyer);
         if (!panel.open || current !== ticket) return;
         const snapshot = await Links.inbox();
         if (!panel.open || current !== ticket) return;
@@ -200,7 +237,9 @@
         say('');
         const { engine, plan } = App.state;
         const model = root.LRFForecast.kept(engine, { use: 'commercial' });
-        const thread = snapshot.conversations.find(c => c.restaurant.id === buyer.id && String(c.year) === String(model.year));
+        const notesFor = inbox => inbox.conversations.find(c =>
+          c.restaurant.id === buyer.id && String(c.year) === String(model.year))?.notes || [];
+        let entries = notesFor(snapshot);
         const setup = link.setup || { mode: link.url ? 'live' : 'planned', hidden: [], kinds: buyer.chef?.kinds || ['veg','micro'] };
         const draft = { ...setup };
         const scope = () => draft.mode === 'library' ? 'library' : 'planned';
@@ -228,7 +267,7 @@
         let query = '';
         const expanded = new Set();
         const state = link.url ? (link.paused ? 'Paused' : title(setup.mode)) : 'New link';
-        const refresh = btn('Refresh', () => load(buyer.id, notes));
+        const refresh = btn('Refresh', () => notes ? refreshNotes() : load(buyer.id));
         const withdraw = btn('Withdraw…', () => {
           if (!root.confirm('Disable this link and remove its requests and notes for ' + buyer.name + '?')) return;
           run(withdraw, async () => {
@@ -240,29 +279,125 @@
         add(header, h('p.frame-figs', h('span', model.year + ' · ',
           link.url && !link.paused ? 'Published ' : '', h('b', state))), menu);
         const shareButton = btn('Edit share · ' + (Number(buyer.share) || 0) + '%', allocation);
-        const reply = h('textarea', { rows: 3, maxLength: 1200 });
+        const reply = h('textarea', { rows: 3, maxLength: 1200, placeholder: 'Write a note…' });
+        // A write may have succeeded even if the response never reached this browser.
+        function reconcileDraft() {
+          const saved = drafts.get(link.url);
+          if (!saved?.id || !entries.some(n => n.side === 'farm' && n.id === saved.id)) return false;
+          drafts.delete(link.url);
+          reply.value = '';
+          return true;
+        }
+        reconcileDraft();
+        reply.value = drafts.get(link.url)?.text || '';
+        const history = h('div.chef-thread', { role: 'log', 'aria-label': 'Notes with ' + buyer.name, tabIndex: 0 });
+        const delivery = h('span.dlg-hint', { role: 'status' });
+        const counter = h('small', { 'aria-hidden': 'true' });
+        const messages = btn('', conversation);
+        const send = btn('Send note', sendNote, true);
+        const back = btn('Back', draw);
+        back.classList.add('back', 'quiet');
+        const updateCount = () => {
+          messages.textContent = reply.value.trim() ? 'Notes · Draft' : entries.length ? 'Notes (' + entries.length + ')' : 'Notes';
+        };
+        updateCount();
+        function showHistory() {
+          updateCount();
+          clear(history);
+          if (!entries.length) {
+            add(history, hint('No notes yet. Ask about a variety, quantity or pickup date.'));
+            return;
+          }
+          for (const note of entries) {
+            const date = new Date(note.at);
+            const time = date.toLocaleString(undefined, {
+              month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+              year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+            });
+            add(history, h('div.chef-entry',
+              h('div', h('b', note.side === 'farm' ? 'You' : buyer.name),
+                note.planning ? h('small', 'Season planning') : null, h('time', time)),
+              h('p', note.text)));
+          }
+          history.scrollTop = history.scrollHeight;
+        }
+        let needsRefresh = false;
+        const uncertain = 'Couldn’t confirm delivery. Refresh notes before sending again.';
+        function compose() {
+          counter.textContent = reply.value.length + ' / ' + reply.maxLength;
+          send.disabled = needsRefresh || reply.readOnly || !reply.value.trim() || !!link.paused;
+        }
+        function noteState(busy, message) {
+          refresh.disabled = busy;
+          reply.readOnly = busy;
+          delivery.textContent = message;
+          compose();
+        }
+        reply.oninput = () => {
+          if (reply.value) drafts.set(link.url, { text: reply.value });
+          else drafts.delete(link.url);
+          compose();
+          updateCount();
+        };
+        function sendNote() {
+          if (send.disabled || current !== ticket || sending.has(buyer.id)) return;
+          const pending = postNote(drafts.get(link.url)).finally(() => sending.delete(buyer.id));
+          sending.set(buyer.id, pending);
+        }
+        async function postNote(outgoing) {
+          noteState(true, 'Sending…');
+          try {
+            outgoing.id ||= crypto.randomUUID();
+            const result = await link.reply(outgoing.text.trim(), outgoing.id);
+            if (!Array.isArray(result?.notes)) throw new Error();
+            if (drafts.get(link.url) === outgoing) drafts.delete(link.url);
+            if (current !== ticket || !panel.open) return;
+            entries = result.notes;
+            reply.value = '';
+            showHistory();
+            noteState(false, 'Sent to the chef’s link.');
+          } catch (_) {
+            needsRefresh = true;
+            if (current === ticket) noteState(false, uncertain);
+          }
+        }
+        async function refreshNotes() {
+          if (refresh.disabled || current !== ticket) return;
+          noteState(true, 'Checking for replies…');
+          try {
+            const latest = await Links.manage(buyer);
+            if (!panel.open || current !== ticket) return;
+            const inbox = await Links.inbox();
+            if (!panel.open || current !== ticket) return;
+            // A newer note changes the revision. Never rebase a draft onto a different offer.
+            if (!snapshot.valid() || !inbox.valid() || !inbox.supportsSetup || App.state.engine !== engine ||
+                latest.url !== link.url || latest.paused !== link.paused ||
+                JSON.stringify(latest.setup) !== JSON.stringify(link.setup)) {
+              noteState(false, 'The link changed. Reopen Chef links to review it.');
+              return;
+            }
+            link = latest;
+            needsRefresh = false;
+            const fresh = notesFor(inbox);
+            const added = fresh.length > entries.length;
+            entries = fresh;
+            const delivered = reconcileDraft();
+            showHistory();
+            noteState(false, delivered ? 'Sent to the chef’s link.' : added ? 'New notes loaded.' : 'Notes are up to date.');
+          } catch (_) {
+            if (current === ticket) noteState(false, 'Couldn’t check for replies. Your draft is still here.');
+          }
+        }
         function conversation() {
           notes = true;
+          say('');
           clear(actions);
           shareButton.remove();
-          const send = btn('Send note', async () => {
-            if (!reply.value.trim() || reply.readOnly) return;
-            reply.readOnly = true;
-            await run(send, async () => {
-              await link.reply(reply.value.trim());
-              await load(buyer.id, true);
-            });
-            reply.readOnly = false;
-          }, true);
-          send.disabled = !reply.value.trim();
-          reply.oninput = () => { send.disabled = !reply.value.trim(); };
-          const back = btn('Back', draw);
-          back.classList.add('back', 'quiet');
-          add(clear(view), group(h('h3', 'Kitchen notes'),
-            thread?.notes.length ? [...thread.notes].reverse().map(n => group(h('b', (n.side === 'farm' ? 'You' : buyer.name) +
-              (n.planning ? ' · Season planning' : '')), hint(new Date(n.at).toLocaleString()),
-              h('div', { style: { whiteSpace: 'pre-wrap' } }, n.text))) : hint('No notes yet.'),
-            h('label.fld', (thread?.notes.length ? 'Reply to ' : 'Note to ') + buyer.name, reply)), foot(back, send));
+          add(clear(view), group(h('div.chef-tools', h('h3', 'Kitchen notes'), refresh),
+            history, h('label.fld', h('span.chef-note-label', 'Note to ' + buyer.name, counter), reply)),
+            foot(back, delivery, send));
+          if (!reply.readOnly) noteState(false, needsRefresh ? uncertain : link.paused ? 'Resume this link to send notes.' : 'Visible on this kitchen’s private link.');
+          showHistory();
         }
         function allocation() {
           clear(actions);
@@ -294,6 +429,8 @@
         }
         function draw() {
           notes = false;
+          closeMenu();
+          if (refresh.parentNode !== options) options.prepend(refresh);
           const live = draft.mode === 'live';
           const list = Links.catalog(plan, engine, model, draft.mode);
           const hidden = new Set(draft.hidden);
@@ -356,16 +493,7 @@
           };
           clear(view);
           if (link.url) {
-            const shortcut = returnAddress(link.url, buyer.name);
-            const copy = btn('Copy invite', () => copyAddress(link.url,
-              'Private invitation copied. Send it to ' + buyer.name + ' for their first visit.'));
-            copy.title = 'Send this private invitation for a first visit or a new browser';
-            const copyShortcut = btn('Copy shortcut ' + shortcut.path, () => copyAddress(shortcut.url,
-              'Shortcut copied. It works only in a browser that remembers this kitchen. For a new browser, use Copy invite.'));
-            copyShortcut.classList.add('chef-short');
-            copyShortcut.title = 'For a browser that already remembers this kitchen';
-            const messages = btn('Notes' + (thread?.notes.length ? ' (' + thread.notes.length + ')' : '') + '…', conversation);
-            add(clear(actions), copy, copyShortcut, messages);
+            add(clear(actions), copyMenu(link.url, buyer.name), messages);
             if (link.paused) add(view, hint('Paused. Publish a sheet to resume this link.'));
           }
           const filters = h('div.sd-filters', { role: 'group', 'aria-label': 'Categories shown to chef' });

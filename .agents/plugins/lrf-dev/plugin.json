@@ -8,6 +8,7 @@
     "Run /lrf-spec-review on an issue or design note before implementing",
     "Run /lrf-build to update generated site files and verify fast checks",
     "Run /lrf-t3-gate to check plan_shape.cjs, merge rules, and deliberate faults",
-    "Run /lrf-queue to take the next labelled issue or pull request reading"
+    "Run /lrf-queue to take the next labelled issue or pull request reading",
+    "Run /lrf-design-round when preparing visual drawings or previews for the owner"
   ]
 }
