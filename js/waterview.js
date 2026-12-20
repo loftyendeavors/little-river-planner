@@ -14,6 +14,7 @@
     const tab = document.querySelector('[data-view-btn="water"]');
     if (tab) tab.hidden = !yes;
     if (!yes) close();
+    if (!yes && root.LRFClocksView) root.LRFClocksView.leave();
     if (!yes && App.state.view === 'water') App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
     if (!yes) document.getElementById('wfWrap')?.replaceChildren();   // nothing of the part stays drawn while it is off
   }
@@ -289,7 +290,8 @@
     return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),
       phone?line(any?button('Every tank',()=>openDosatrons('tanks'),'wf-phone-tanks'):null,
         gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
-        button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil')):null);
+        button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil'),
+        h('button.btn.small',{type:'button',onclick:()=>{lens='Clocks';root.LRFSowView.openWater();},dataset:{hook:'wf-phone-clocks'}},'Clocks')):null);
   }
   /** The Water page, at its Dosatrons: every tank, or one's set-up. */
   function openDosatrons(which,id) {
@@ -2848,9 +2850,10 @@
       ['Dosatrons', 'Mark a tank empty or refilled, and set up what each Dosatron feeds.'],
       ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],
       ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
+      ['Clocks', 'Hunter irrigation clocks, stations, hard maximums and manual controls.'],
       ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
     ], { label: 'What the Water page holds' });
-    return h('div.wf-title',h('h2','Water'),help,switcher('Water page',['Dosatrons','Fertility','Irrigation'],lens,x=>{lens=x;}));
+    return h('div.wf-title',h('h2','Water'),help,switcher('Water page',['Dosatrons','Fertility','Irrigation','Clocks'],lens,x=>{lens=x;}));
   }
   function backToTasks() {
     return document.body.classList.contains('phone')?h('button.btn.small',{type:'button',onclick:()=>App.setView('sow'),dataset:{hook:'wf-return-tasks'}},'Back to Tasks'):null;
@@ -2865,6 +2868,11 @@
     if (!App.state.ready || App.state.view!=='water') return;
     const host=document.getElementById('wfWrap'), b=book(), all=gardens(), garden=all.find(g=>g.id===gardenId);
     if(!garden) gardenId='';
+    if(lens==='Clocks' && root.LRFClocksView) {
+      root.LRFClocksView.render(host, { head: pageTitle(), back: backToTasks() });
+      return;
+    }
+    if(root.LRFClocksView) root.LRFClocksView.leave();
     if(lens==='Dosatrons') {
       const held=V.focused(host);
       host.replaceChildren(...dosatronsPage());
@@ -2989,6 +2997,9 @@
   function init() {
     App.on('view', () => {
       close();
+      if (App.state.view !== 'water' && root.LRFClocksView) {
+        root.LRFClocksView.leave();
+      }
       if (!hwShown()) {
         clearTimeout(hw.timer);
         hw.timer = null;
@@ -3003,6 +3014,9 @@
     });
     App.on('sync', () => {
       show();
+      if (App.state.view === 'water' && lens === 'Clocks') {
+        render();
+      }
       if (hwResetIfChanged() && hwShown()) {
         render();
         hwLoad(true);
