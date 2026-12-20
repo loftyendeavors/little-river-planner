@@ -1623,6 +1623,32 @@ body.print-landscape #printSheet { page: crewland; }
 
 .ah-actions { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; margin-top: 16px; }
 .ah-actions small { color: var(--muted); font-size: var(--type-13); }
+.ah-size-toggle { justify-self: start; }
+.ah-size-panel, .su-size-panel { display: grid; gap: var(--space-12); padding: var(--space-12); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); min-width: 0; }
+.su-size-bar { display: flex; align-items: center; }
+.su-size-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-12); }
+.su-size-controls .fld { max-width: 140px; }
+.ah-size-mode { align-items: center; }
+.ah-size-opts { display: grid; gap: var(--space-8); border: 0; padding: 0; margin: 0; min-width: 0; }
+.ah-size-opts legend { font-size: var(--type-13); font-weight: 600; color: var(--ink); padding: 0; margin-bottom: var(--space-4); }
+.ah-size-opt { display: grid; gap: var(--space-4); padding: var(--space-8) var(--space-12); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--surface); cursor: pointer; min-width: 0; }
+.ah-size-opt:hover:not(.off) { border-color: var(--ink-2); }
+.ah-size-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ah-size-opt.sel { border-color: var(--ink); background: color-mix(in srgb, var(--good) 7%, var(--surface)); }
+.ah-size-opt.off { opacity: 0.72; cursor: default; }
+.ah-size-opt-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
+.ah-size-opt-title { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--type-13); color: var(--ink); }
+.ah-size-opt-title input { margin: 0; accent-color: var(--ink); }
+.ah-size-opt-len { font: 600 var(--type-13) var(--mono); color: var(--ink); }
+.ah-size-meta { margin: 0; font-size: var(--type-11); color: var(--ink-2); overflow-wrap: anywhere; }
+.ah-size-bal { margin: 0; font-size: var(--type-11); font-weight: 600; }
+.ah-size-bal.ok { color: var(--good); }
+.ah-size-bal.warn { color: var(--bad); }
+.ah-size-weeks, .ah-size-warns { margin: 0; padding-left: var(--space-16); display: grid; gap: var(--space-4); font-size: var(--type-11); color: var(--ink-2); }
+.ah-size-weeks li.gap, .ah-size-warns li.warn { color: var(--bad); font-weight: 600; }
+.ah-size-warns li.info { color: var(--muted); }
+.ah-size-err { margin: 0; font-size: var(--type-13); font-weight: 600; color: var(--bad); }
+.ah-size-note { margin: 0; }
 
 /* the timeline shows where the ground is open */
 .tl-open { position: absolute; top: 3px; bottom: 3px; border: 1.5px dashed color-mix(in srgb, var(--good) 70%, var(--line)); border-radius: 5px; background: color-mix(in srgb, var(--good) 7%, transparent); color: var(--good); font: 600 var(--type-11)/1 var(--body); display: flex; align-items: center; padding: 0 6px; overflow: hidden; white-space: nowrap; cursor: pointer; z-index: 0; }

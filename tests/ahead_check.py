@@ -291,6 +291,77 @@ with sync_playwright() as pw:
     check('and the plan is back as it was', page.evaluate('LRFApp.state.plan.plantings.length') == n0 and page.evaluate('LRFApp.waiting().length') == 0)
     page.evaluate("LRFApp.select(null)"); page.wait_for_timeout(100)
 
+    # ── #750: optional inline weekly-target sizing on a soil bed opening ──
+    sz750 = page.evaluate("""() => {
+      const A = LRFApp, S = LRFSuccession, E = LRFEngine, eng = A.state.engine, year = A.planYear();
+      const ng = (A.state.plan.gardens || []).find(g => /new ground/i.test(g.name));
+      const cil = eng.crop('cilantro');
+      if (!ng || !cil) return null;
+      const bed = S.spaces(eng, cil, [ng.id]).find(b => eng.isSoilBed(b));
+      const op = bed && S.openings(eng, { bedId: bed.id, empty: true }).find(o => o.from <= E.s2d(year + '-08-06') && o.to >= E.s2d(year + '-08-06'));
+      if (!op) return null;
+      A.setView('timeline');
+      A.select({ type: 'opening', id: op.id, bedId: bed.id });
+      LRFAhead.state.O.pick = { cropId: cil.id, varietyId: '', date: '', ft: '', sizing: null };
+      A.select({ type: 'opening', id: op.id, bedId: bed.id });
+      return { bedId: bed.id, opId: op.id, year, panelOpenByDefault: !!document.getElementById('ahSizePanel'), toggleText: (document.getElementById('ahSizeToggle') || {}).textContent || '', expandedDefault: (document.getElementById('ahSizeToggle') || {}).getAttribute('aria-expanded'), ftDefault: (document.getElementById('ahFt') || {}).value };
+    }""")
+    check('#750: opening review keeps weekly-target sizing collapsed and optional by default',
+          bool(sz750) and not sz750['panelOpenByDefault'] and sz750['expandedDefault'] == 'false' and sz750['ftDefault'] == '', sz750)
+    if sz750:
+        page.click('#ahSizeToggle')
+        page.wait_for_selector('#ahSizePanel')
+        y750 = sz750['year']
+        page.evaluate("""y => {
+          const set = (id, val) => { const el = document.getElementById(id); el.value = val; el.dispatchEvent(new Event('change')); };
+          set('ahTargetFrom', y + '-09-20');
+          set('ahTargetTo', y + '-09-26');
+          set('ahTargetWant', '10');
+          set('ahTargetMargin', '20');
+        }""", y750)
+        page.wait_for_timeout(150)
+        opts750 = page.evaluate("""() => {
+          const panel = document.getElementById('inspectorBody');
+          const opts = [...document.querySelectorAll('#ahSizePanel [data-hook="size-option"]')].map(el => ({
+            id: el.dataset.option, feasible: el.dataset.feasible === 'true', ft: el.dataset.ft,
+            len: (el.querySelector('[data-hook="size-option-len"]') || {}).textContent,
+            figs: (el.querySelector('[data-hook="size-option-figs"]') || {}).textContent,
+            bal: (el.querySelector('[data-hook="size-option-balance"]') || {}).textContent,
+          }));
+          return { opts, n: LRFApp.state.plan.plantings.length, ftBeforePick: document.getElementById('ahFt').value, wide: panel.scrollWidth > panel.clientWidth + 1 };
+        }""")
+        check('#750: opening sizing compares Meet demand (15 ft), Meet demand plus buffer (18 ft), and Fill the bed (40 ft) inline without modifying the plan',
+              opts750['n'] == n0 and opts750['ftBeforePick'] == '' and not opts750['wide']
+              and [(o['id'], o['ft']) for o in opts750['opts']] == [('meet', '15'), ('buffer', '18'), ('full', '40')]
+              and '4,050 seeds' in opts750['opts'][0]['figs'] and '25 ft left' in opts750['opts'][0]['len'], opts750)
+        # Infeasible target disables Meet demand and shows shortfall
+        page.evaluate("""() => { const el = document.getElementById('ahTargetWant'); el.value = '40'; el.dispatchEvent(new Event('change')); }""")
+        page.wait_for_timeout(120)
+        infeas = page.evaluate("""() => {
+          const r = document.querySelector('#ahSizePanel [data-hook="size-option-radio"][data-option="meet"]');
+          const bal = document.querySelector('#ahSizePanel [data-hook="size-option"][data-option="meet"] [data-hook="size-option-balance"]');
+          return { disabled: !!(r && r.disabled), bal: bal ? bal.textContent : '' };
+        }""")
+        check('#750: infeasible target disables Meet demand radio and explains the shortfall', infeas['disabled'] and 'short by' in infeas['bal'].lower(), infeas)
+        # Restore 10, pick Meet demand radio (populates #ahFt without adding), then confirm via #ahAdd and Undo
+        page.evaluate("""() => { const el = document.getElementById('ahTargetWant'); el.value = '10'; el.dispatchEvent(new Event('change')); }""")
+        page.wait_for_timeout(120)
+        page.click('#ahSizePanel [data-hook="size-option-radio"][data-option="meet"]')
+        page.wait_for_timeout(120)
+        staged = page.evaluate("""() => ({ n: LRFApp.state.plan.plantings.length, ft: (document.getElementById('ahFt') || {}).value || '', date: (document.getElementById('ahDate') || {}).value || '' })""")
+        check('#750: choosing Meet demand populates Length and Date without adding a planting yet',
+              staged['n'] == n0 and staged['ft'] == '15' and staged['date'] == f'{y750}-08-06', staged)
+        if page.query_selector('#ahAdd'):
+            page.click('#ahAdd')
+            page.wait_for_timeout(250)
+        added750 = page.evaluate("""() => { const P = LRFApp.state.plan.plantings, p = P[P.length - 1], eng = LRFApp.state.engine; return { n: P.length, crop: p.cropId, ft: p.ft, date: p.date, clash: eng.conflicts(p).length }; }""")
+        check('#750: pressing Add planting adds the chosen 15 ft planting cleanly',
+              added750['n'] == n0 + 1 and added750['crop'] == 'cilantro' and added750['ft'] == 15 and added750['date'] == f'{y750}-08-06' and added750['clash'] == 0, added750)
+        if added750['n'] > n0:
+            page.evaluate('LRFApp.undo()'); page.wait_for_timeout(150)
+        check('#750: one Undo removes the shorter opening planting', page.evaluate('LRFApp.state.plan.plantings.length') == n0)
+        page.evaluate("LRFApp.select(null)"); page.wait_for_timeout(100)
+
     # narrower, and wider again
     for (w, hgt, name) in [(1280, 720, '1280'), (1480, 900, '1480')]:
         page.set_viewport_size({'width': w, 'height': hgt})
