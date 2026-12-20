@@ -512,10 +512,10 @@ function plannedQuantity(r:Row,n:number,weekly:boolean){
   if(!weekly&&r.unit==='lb'&&n%1===0.5)return (n>=1?Math.floor(n)+' lb ':'')+'8 oz'
   return quantity(r,n)
 }
-function GuideMark({weeks,i}:{weeks:ReturnType<typeof coverage>,i:number}){
+function GuideMark({weeks,i,top}:{weeks:ReturnType<typeof coverage>,i:number,top:number}){
   const w=weeks[i]
-  const classes=['mapMark',w.n&&'on',w.high&&'isPeak',w.planned&&'hasPlan',
-    !weeks[i-1]?.high&&'peakStart',!weeks[i+1]?.high&&'peakEnd',
+  const classes=['mapMark',w.n&&'on',w.high&&'isPeak',w.planned&&'hasPlan',w.n&&w.n===top&&'raised',
+    weeks[i-1]?.n!==top&&'peakStart',weeks[i+1]?.n!==top&&'peakEnd',
     !weeks[i-1]?.n&&'starts',!weeks[i+1]?.n&&'ends']
   return <span className={classes.filter(Boolean).join(' ')}/>
 }
@@ -555,6 +555,9 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
     {!visible.length&&<p className="emptyList">{!rows.length&&scope==='My plan'?'Amounts you enter in Month appear here.':!rows.length&&scope==='My picks'?'Say Yes to a crop or save a variety with the heart to see it here.':'No harvests for this selection.'}</p>}
     {visible.map((r:Row,j:number)=>{
       const weeks=coverage(r,data.requests)
+      // Height follows the visible dates. Dark green always means the season high.
+      const marks:typeof weeks=zoom?focusMonth.weeks.map((i:number)=>weeks[i]):weeks
+      const top=Math.max(...marks.map(w=>w.n))
       const dates=weeks.flatMap((w,i)=>w.n?[i]:[])
       const totals=months.map((m:Month)=>monthTotal(weeks,m))
       const amounts=months.flatMap((m:Month,k:number)=>totals[k]?[MON[m.m]+' '+seasonQuantity(r,totals[k])]:[]).join(', ')
@@ -568,13 +571,13 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
         {zoom?<div className={'mapLine weekLine seasonRow'+(expanded?' opened':'')}>
           <button className="mapName" aria-expanded={expanded} aria-label={name+' details'} onClick={toggleRow}>{title}</button>
           <div className="mapColumns weekAmounts">
-            {focusMonth.weeks.map((i:number)=>{
+            {focusMonth.weeks.map((i:number,k:number)=>{
               const w=weeks[i]
               return w.n?<button key={i} className="mapChunk supplySpot"
-                aria-label={name+', '+md(i)+', '+quantity(r,w.n)+' available'+(w.high?', at peak':'')+(w.planned?', '+quantity(r,w.planned)+' planned':'')+', edit amount'}
+                aria-label={name+', '+md(i)+', '+quantity(r,w.n)+' available'+(w.high?', at peak':w.n===top?', highest this month':'')+(w.planned?', '+quantity(r,w.planned)+' planned':'')+', edit amount'}
                 onClick={()=>locate({r,i})}>
                   <MonthAmount r={r} n={w.n} weekly/>
-                  <GuideMark weeks={weeks} i={i}/>
+                  <GuideMark weeks={marks} i={k} top={top}/>
                 </button>:<span key={i} className="mapChunk noSpot"><span className="mapMark"/></span>
             })}
           </div>
@@ -584,7 +587,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
           <span className="mapColumns" aria-hidden="true">{months.map((m:Month,k:number)=>
             <span className="mapChunk" key={m.weeks[0]}>
               <MonthAmount r={r} n={totals[k]}/>
-              {m.weeks.map(i=><GuideMark key={i} weeks={weeks} i={i}/>)}</span>)}</span>
+              {m.weeks.map(i=><GuideMark key={i} weeks={weeks} i={i} top={top}/>)}</span>)}</span>
         </button>}
         {expanded&&<div className="mapInfo">
           <div className="mapInfoTop"><b>{name}</b><span>{priceOf(r)}</span></div>
@@ -1104,7 +1107,7 @@ const topics=[
   ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. Your answers, hearts and amounts stay in place until you edit them.'],
   ['Month','Choose a month. Each date shows the amount still available in green. Tap the pencil below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
-  ['Season','Each bar shows a monthly total. Weights round down to whole units. Tap a month to see exact weekly amounts. Weeks belong to the month of their Monday. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
+  ['Season','Season shows monthly totals. Weights round down to whole units. Tap a month to see exact weekly amounts. Weeks belong to the month of their Monday. In Weekly, the tallest section shows the most available that month. Dark green marks the season high. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
   ['At peak','Each block shows the Monday and the harvest for that week. Dark green marks the highest supply of the season for that crop, including ties. Orange marks your plan. Tap any available week to enter an amount or the photo to open the crop in Month.'],
   ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],
