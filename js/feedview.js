@@ -657,6 +657,23 @@
     }).join(' · ');
   }
 
+  function safeOldMix(b, d, t) {
+    if (!D.mixOf(b, d, t.slot)) {
+      return null;
+    }
+    const reports = b.reports || {};
+    let clean = null;
+    for (const [id, r] of Object.entries(reports)) {
+      if (r && r.kind === 'refill' && r.tankId === t.id && !r.items) {
+        if (!clean) {
+          clean = Object.assign({}, reports);
+        }
+        delete clean[id];
+      }
+    }
+    return D.oldMix(clean ? Object.assign({}, b, { reports: clean }) : b, d, t.slot);
+  }
+
   function buildModel(d, b) {
     const pair = D.isPair(d);
     const tanks = D.tanksOf(d);
@@ -695,7 +712,7 @@
         elapsed: elapsed,
         daysToFill: daysToFill,
         pct: pct,
-        oldRatio: D.oldMix(b, d, t.slot)
+        oldRatio: safeOldMix(b, d, t)
       };
     });
 
