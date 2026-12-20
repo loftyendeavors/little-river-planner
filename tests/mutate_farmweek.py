@@ -17,6 +17,19 @@ app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
 faults = {
     "node": [
+        ("leak forgets the first five draws", "farmcore.js", "history.length < 6", "history.length < 5", "leak draw"),
+        ("leak shared injector double counts a sign", "farmcore.js", "if (shared) pending.set", "if (false) pending.set", "leak draw"),
+        ("leak ignores the learned spread", "farmcore.js", "center + 3 * spread, floor);", "100, floor);", "leak limits"),
+        ("leak dismissal loses the learned floor", "advicelog.js", "percent: figure(a.to) || 0", "percent: 0", "leak limits"),
+        ("leak high current becomes a leak", "farmcore.js", "tasks.push({ kind: 'zone-off', zoneId: z.id", "items.push({ kind: 'zone-off', zoneId: z.id", "leak limits"),
+        ("leak counts a rise in the rain", "farmcore.js", "if (!dry(start.ms, end.ms)) break;", "", "leak rise"),
+        ("leak counts a normal rise after a run", "farmcore.js", "r.end >= start.ms - 2 * HOUR_MS", "false", "leak rise"),
+        ("leak uses a single weak run", "farmcore.js", "if (first) weak =", "if (true) weak =", "leak weak"),
+        ("leak forgets measured gallons", "farmcore.js", "if (!d || hasMeter)", "if (!d)", "leak metered"),
+        ("leak autopilot sizes the damaged line", "farmcore.js", "if (leak?.held) continue;", "", "leak open"),
+        ("leak counts lost inches", "farmcore.js", "return lost ? { ...x, appliedIn: 0 } : x;", "return x;", "leak open"),
+        ("leak credits a run before repair", "waterneed.js", "if (F.lostWater(book,", "if (false && F.lostWater(book,", "leak open"),
+        ("leak sizes too soon after repair", "farmcore.js", "!!open || !!day && date < nextMonday", "!!open", "leak open"),
         ("an old plan steers on past a walk made since", "farmweek.js",
          " || (was && walk && weekOfWalk(walk) > was.week)", "", "a plan kept weeks ago"),
         ("a house set by hand is let go by a later walk", "farmweek.js",
