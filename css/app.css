@@ -4750,7 +4750,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 /* ══ Crop data (js/cropview.js): the list of crops, and the sheet of the one picked, as two plates side by side ══
    Each plate lays itself out by its own width, not the window's. A figure is plain type until the pointer is on it. */
 .view-assume { overflow: hidden; background: none; }
-.cd { height: 100%; width: 100%; max-width: 1480px; margin: 0 auto; padding: var(--space-12); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: var(--gap-plate); font-size: var(--type-15); font-variant-numeric: lining-nums tabular-nums; }
+.cd { height: 100%; width: 100%; max-width: 1480px; margin: 0 auto; padding: var(--space-12); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: var(--gap-plate); font-size: var(--type-15); font-variant-numeric: lining-nums proportional-nums; }
 .cd.open { max-width: 1844px; grid-template-columns: 540px minmax(0, 1fr); }
 .cd :is(h2, h3, p) { margin: 0; }
 .cd :is(i, em) { font-style: normal; }
@@ -4812,6 +4812,10 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd-n { text-align: right; white-space: nowrap; color: var(--muted); min-width: 0; }
 .cd-n .mine { color: var(--ink); font-weight: 600; }
 .cd-n.c-rev { color: var(--ink); }
+.cd-list :is(.c-price, .c-rev),
+.cd-list :is(.c-price, .c-rev) .cd-f,
+.cd-list.typed .cd-n,
+.cd-list.typed .cd-f { font-variant-numeric: tabular-nums; }
 .cd-na { color: var(--muted); }
 .c-tick { display: grid; place-items: center; }
 .cd-tick { width: 32px; height: 32px; padding: 0; border: 0; background: none; display: grid; place-items: center; border-radius: var(--corner-pill); cursor: pointer; }
@@ -4833,7 +4837,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd-none:has(#asLoose[hidden]) { display: none; }
 
 /* a figure: plain type until the pointer is on it */
-.cd .cd-f { border: 0; background: transparent; border-radius: var(--corner-8); height: var(--control); width: 72px; padding: 0 var(--space-8); margin-right: calc(var(--space-8) * -1); font: 400 var(--type-15) var(--body); font-variant-numeric: lining-nums tabular-nums; text-align: right; color: var(--muted); transition: background var(--speed-press) var(--ease); box-shadow: none; }
+.cd .cd-f { border: 0; background: transparent; border-radius: var(--corner-8); height: var(--control); width: 72px; padding: 0 var(--space-8); margin-right: calc(var(--space-8) * -1); font: 400 var(--type-15) var(--body); font-variant-numeric: lining-nums proportional-nums; text-align: right; color: var(--muted); transition: background var(--speed-press) var(--ease); box-shadow: none; }
 .cd .cd-f.mine { color: var(--ink); font-weight: 600; }
 .cd .cd-f.by { color: var(--ink); }
 .cd .cd-f.bad { color: var(--warn); }
@@ -5074,7 +5078,7 @@ label.cd-l:has(select) { cursor: pointer; }
 .cd .cd-l:hover .cd-f:focus { background-color: var(--raised); }
 .cd-u { flex: none; color: var(--muted); font-size: var(--type-13); white-space: nowrap; }
 .cd-l > .cd-u { width: var(--cd-slot, 28px); margin-left: var(--space-4); text-align: left; }
-.cd .cd-l .cd-t { flex: none; padding: 0; margin: 0; font-size: var(--type-15); font-weight: 400; font-variant-numeric: lining-nums tabular-nums; color: var(--muted); white-space: nowrap; text-align: right; }
+.cd .cd-l .cd-t { flex: none; padding: 0; margin: 0; font-size: var(--type-15); font-weight: 400; font-variant-numeric: lining-nums proportional-nums; color: var(--muted); white-space: nowrap; text-align: right; }
 .cd .cd-l button.link.cd-t:hover { color: var(--ink); }
 .cd-g > p, .cd-vm > p { padding-top: var(--space-8); font-size: var(--type-13); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
 .cd-g p b { color: var(--ink); }
