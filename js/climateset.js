@@ -168,11 +168,14 @@
       const p = of(id).d.prog1;
       return p ? { ...Object.fromEntries(ORDER.map(k => [k, p[FIELD[k]]])), start: Object.fromEntries(ORDER.map(k => [k, p[START[k]]])) } : null;
     }
-    /** The lowest set point offered on a house's dials and steppers: 50 °F on the glass house, 33 °F elsewhere. */
+    /** The lowest set point offered on a house's dials and steppers: the glass house must start heating at 50 °F or warmer, after offsets. */
     function minSetF(h) {
       const floor = HC.heatFloor(h.id, settings(h));
       if (h.id === 'glass') {
-        return Number.isFinite(floor) ? Math.max(LEAST, floor) : 50;
+        const set = all(h);
+        const offsets = [set.h1, set.h2].filter(x => x && x.mode === 'AUTO').map(x => x.offset);
+        if (!offsets.every(Number.isFinite)) return MOST;
+        return Math.max(50, Number.isFinite(floor) ? floor : 50) + Math.max(0, ...offsets);
       }
       return LEAST;
     }

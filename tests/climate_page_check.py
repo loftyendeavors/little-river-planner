@@ -12,7 +12,7 @@ changes the plan; and where the service says it takes changes:
   - no temporary set point and no non-sendable control is offered;
   - readings older than 30 minutes (or HeadGrower not answering) send nothing and say "<House> offline since <time>";
   - unconfirmed ("may or may not have reached HeadGrower") sends block the house with two-press recovery;
-  - Glass GH shows its actual programme with "Fail-safe holds 50 °F", stops its dial and heat-start controls at 50 °F, allows non-heat
+  - Glass GH shows its actual programme with "Fail-safe holds 50 °F", stops its dial at 50 °F plus the largest AUTO offset, allows non-heat
     edits at 40 °F, and refuses any heat edit leaving heat start below 50 °F (49 °F refused, 50 °F allowed);
   - the 24-setting hourly limit is visible before a send that would pass it.
 """
@@ -442,7 +442,7 @@ with sync_playwright() as pw:
     context.close()
     service.update({"age": 5, "propose": None})
 
-    # #696: Glass GH 50 °F floor, "Fail-safe holds 50 °F", dial stops at 50, non-heat allowed at 40 °F, 49 °F refused, 50 °F allowed
+    # #696: Glass GH 50 °F floor, "Fail-safe holds 50 °F", dial stops at 52 with a 2 F offset, non-heat allowed at 40 °F, 49 °F refused, 50 °F allowed
     service.update({"prog_by_house": {"glass": {"daysp": 40, "nitsp": 40, "difsp": 40}}, "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, "guard_by_house": {"glass": 38}})
     service["sent"].clear()
     context, page = opened()
@@ -452,9 +452,9 @@ with sync_playwright() as pw:
     dial_at_40 = page.evaluate("() => { const d = document.querySelector('[data-hook=climate-dial]'); const minus = d.querySelector('[data-at=\"g-sp-1\"]'); return { text: d.textContent, minusDisabled: minus && minus.disabled }; }")
     page.evaluate(PRESS, "Raise the set point one degree")
     dial_after_plus = page.evaluate("() => { const d = document.querySelector('[data-hook=climate-dial]'); const minus = d.querySelector('[data-at=\"g-sp-1\"]'); return { text: d.textContent, minusDisabled: minus && minus.disabled }; }")
-    check("the glass house shows 40 as read with Fail-safe holds 50 F and its dial stops at 50",
+    check("the glass house shows 40 as read with Fail-safe holds 50 F and its dial stops at 52 with a 2 F offset",
           "Fail-safe holds 50 °F" in glass_text and "40°" in dial_at_40["text"] and dial_at_40["minusDisabled"]
-          and "50°" in dial_after_plus["text"] and dial_after_plus["minusDisabled"],
+          and "52°" in dial_after_plus["text"] and dial_after_plus["minusDisabled"],
           {"at40": dial_at_40, "afterPlus": dial_after_plus})
     # partial edit leaving Night/Pre-dawn at 40 -> refused locally before propose
     page.evaluate(PRESS, "Send to Glass GH")
@@ -473,10 +473,8 @@ with sync_playwright() as pw:
     context, page = opened()
     show(page, "57°")
     open_house_controls(page, "Glass GH")
-    for _ in range(3):
-        page.evaluate(PRESS, "One degree higher by day")
-    for _ in range(3):
-        page.evaluate(PRESS, "One degree higher by night")
+    page.evaluate(PRESS, "One degree higher by day")
+    page.evaluate(PRESS, "One degree higher by night")
     service["prog_by_house"]["glass"] = {"daysp": 52, "nitsp": 52, "difsp": 52}
     page.evaluate(PRESS, "Send to Glass GH")
     wait(page, "Read back.")
@@ -507,10 +505,8 @@ with sync_playwright() as pw:
     context, page = opened()
     show(page, "57°")
     open_house_controls(page, "Glass GH")
-    for _ in range(3):
-        page.evaluate(PRESS, "One degree higher by day")
-    for _ in range(3):
-        page.evaluate(PRESS, "One degree higher by night")
+    page.evaluate(PRESS, "One degree higher by day")
+    page.evaluate(PRESS, "One degree higher by night")
     page.evaluate("() => document.querySelector('.cl-house .cl-unit[data-id=vent] .cl-rock .auto').click()")
     service["prog_by_house"]["glass"] = {"daysp": 52, "nitsp": 52, "difsp": 52}
     page.evaluate(PRESS, "Send to Glass GH")
@@ -522,18 +518,19 @@ with sync_playwright() as pw:
           combined_back["putBack"] == 0 and not combined_back["anyBackBtn"], combined_back)
     context.close()
     # Glass GH at 52 F (50 F heat start): 51 -> 49 F heat start refused; 52 -> 50 F heat start allowed; ladder heat-start stops at 50
-    service.update({"prog_by_house": {"glass": {"daysp": 56, "nitsp": 52, "difsp": 52}}, "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, "guard_by_house": {"glass": 38}})
+    service.update({"prog_by_house": {"glass": {"daysp": 52, "nitsp": 52, "difsp": 52}}, "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, "guard_by_house": {"glass": 38}})
     service["sent"].clear()
     context, page = opened()
     show(page, "57°")
     open_house_controls(page, "Glass GH")
     page.evaluate("() => document.querySelector('[data-at=stagenite]').click()")
     ladder_floor = page.evaluate("() => { const r = document.querySelector('.cl-ladder [data-rung=h1]'); return { temp: r.querySelector('b').textContent, minusDisabled: r.querySelector('[data-at=\"r-h1-1\"]').disabled }; }")
-    page.evaluate(PRESS, "One degree lower by night")
-    page.evaluate(PRESS, "Send to Glass GH")
-    refused_49 = wait(page, "49 °F")
+    refused_49 = page.evaluate("""() => {
+        const b = document.querySelector('[aria-label="One degree lower by night"]');
+        const d = document.querySelector('[data-hook=climate-dial] [data-at="g-sp-1"]');
+        return !!b && b.disabled && !!d && d.disabled;
+    }""")
     after_49 = list(service["sent"])
-    page.evaluate(PRESS, "Cancel")
     page.evaluate(PRESS, "One degree higher by day")
     page.evaluate(PRESS, "Send to Glass GH")
     allowed_50 = wait(page, "Read back.")
