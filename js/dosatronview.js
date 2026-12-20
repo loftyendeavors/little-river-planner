@@ -10,7 +10,7 @@
   const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed, D = root.LRFDosatrons;
   const { h, s, num } = UI;
   const DAY = 86400000, RATIOS = [100, 150, 200, 300, 500], LEFT = [[0, 'None'], [0.25, '¼'], [0.5, '½'], [0.75, '¾']];
-  const ui = { page: 'tanks', at: '', garden: '', ask: null, last: null, order: null, said: null };
+  const ui = { page: 'feed', at: '', garden: '', ask: null, last: null, order: null, said: null };
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   const now = () => new Date().toISOString();
   const clock = at => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -189,13 +189,6 @@
   }
   const noDose = (a, d) => ({ raise: 'No dose is worked out for raising pH: alkalinity alone does not give one. Ask the water lab.', water: 'Say on Set-up which water this Dosatron is on.',
     untested: `No dose until the ${d.water} water is tested for alkalinity.`, low: 'The water is low enough. No acid needed.' })[a.why];
-  function tanksPage() {
-    const all = rows();
-    if (!all.length) return h('section.dv-card.dv-tanks', h('p', onPhone() ? 'No Dosatron is set up yet. Set them up on a computer, on the Water page.' : 'No Dosatron is set up yet.'), onPhone() ? null : h('button.btn.primary', { type: 'button', onclick: () => { ui.page = 'setup'; add(); }, disabled: readOnly(), dataset: { hook: 'dv-first' } }, 'Set up the first one'));
-    const unmarked = all.every(r => r.day == null && !r.empty.length);
-    return [h('ul.dv-card.dv-tanks', { 'aria-label': 'Every tank' }, inOrder(all).map(tankRow)),
-      h('p.dv-foot', unmarked ? 'Press Refilled the next time you fill each one. Once one has run out, it can say how long a fill lasts.' : 'Press a tank for its weights.')];
-  }
 
   // ── set-up ──
   /** A row of choices, the chosen one raised: [text, chosen, act, said aloud]. */
@@ -366,22 +359,31 @@
   }
 
   // ── what the other pages ask for ──
-  /** The switch between the two pages. A phone has the first alone: it is in the hand of whoever is at the tanks. */
-  const pages = () => h('div.seg', { role: 'group', 'aria-label': 'Dosatrons' }, [['tanks', 'Every tank'], ['setup', 'Set-up']].map(([key, text]) =>
+  /** The switch between Feed and Set-up. A phone shows Feed alone: Set-up stays on a computer. */
+  const pages = () => h('div.seg', { role: 'group', 'aria-label': 'Dosatrons and set-up' }, [['feed', 'Dosatrons'], ['setup', 'Set-up']].map(([key, text]) =>
     h('button', { type: 'button', 'aria-pressed': String(ui.page === key), dataset: { hook: `dv-page-${key}` }, onclick: () => { open(key); ui.ask = null; redraw(); } }, text)));
-  const page = () => h('div.dv', { dataset: { hook: 'dv' } }, ui.page === 'setup' && !onPhone() ? setupPage() : tanksPage());
+  const page = () => h('div.dv', { dataset: { hook: 'dv' } }, ui.page === 'setup' && !onPhone() ? setupPage() : root.LRFFeedView.page());
   /** On Tasks: the tanks that are empty or near the end of a usual fill, and the way to them all on a phone. */
   function tasks() {
     const due = inOrder(rows()).filter(r => r.due || (ui.last?.key === r.key && undoes(ui.last.label)) || ui.ask?.key === r.key);
     return due.length ? h('ul.dv-tanks', { 'aria-label': 'Tanks to see to' }, due.map(tankRow)) : null;
   }
   const dueCount = () => rows().filter(r => r.due).length;
-  /** Opens the Water page's Dosatrons at one of its two pages. */
+  /** Opens the Water page's Feed screen or a Dosatron's Set-up. */
   function open(which, id) {
-    ui.page = which === 'setup' ? 'setup' : 'tanks';
-    if (id) ui.at = id;
+    ui.page = which === 'setup' ? 'setup' : 'feed';
+    if (id) {
+      ui.at = id;
+      if (ui.page === 'feed' && root.LRFFeedView?.select) {
+        root.LRFFeedView.select(id);
+      }
+    }
     ui.order = null;
   }
+  function startFirst() {
+    ui.page = 'setup';
+    add();
+  }
   App.on('view', () => { ui.order = null; ui.ask = null; ui.last = null; ui.said = null; });
-  root.LRFDosatronView = { pages, page, focused, tasks, dueCount, open };
+  root.LRFDosatronView = { pages, page, focused, tasks, dueCount, open, startFirst };
 })(window);

@@ -1,12 +1,16 @@
-"""The Dosatrons' two screens (#416) in a real browser, on the made-up farm: setting one up on the farm's map, splitting a house
-between two, the pH tank, marking tanks empty and refilled on a computer and on a phone.
-usage: python3 -I dosatron_check.py <app-dir>
+"""The Dosatrons' Set-up and Water -> Feed screens (#416, #860) in a real browser, on the made-up farm:
+setting one up on the farm's map, splitting a house between two, the pH tank, the Option B Feed cards,
+fill panel with ppm chart, what goes in the tanks, recipe record, #856 feedGuide Accept/Deny recording,
+STYLE.md section 6 layout checks at 1440 px and 390 px, and returning to Tasks on a phone.
+usage: python3 -I dosatron_check.py <app-dir> [shots-dir]
 """
 import functools
 import http.server
 import json
+import re
 import sys
 import threading
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
@@ -17,8 +21,9 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=sys.argv[1]))
 threading.Thread(target=server.serve_forever, daemon=True).start()
+SHOT_DIR = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 passed, failed, errors, details = [], [], [], []
-HOUSE, OTHER, FIELD = 'g-house-b', 'g-house-a', 'g-north-field'
+HOUSE, OTHER, FIELD, EXTRA = 'g-house-b', 'g-house-a', 'g-north-field', 'g-south-field'
 
 
 def check(name, ok, detail=None):
@@ -28,22 +33,208 @@ def check(name, ok, detail=None):
         print('   ', name, '::', str(detail)[:700], file=sys.stderr)
 
 
+OLD_WORDS = [
+    r'\bfullness\b',
+    r'dry line',
+    r'how full the ground',
+    r'\bHold\b',
+    r'Hold back',
+    r'7-day',
+    r'last 7 days',
+    r'Water soon',
+    r'\bmoves?\b',
+    r'\bMoves?\b',
+    r'\b[Dd]ashed\b',
+    r'\b[Dd]otted\b',
+    r'\bahead\b',
+    r'\bkeeps\b(?! running)',
+    r'That’s full',
+    r"That's full",
+    r'\b[Ii]nputs?\b',
+    r'(?<![\w-])4×10\b',
+    r'Keep it here',
+    r'scale ›',
+    r'Set its strength',
+    r'days left',
+]
+
+AUDIT_FEED_JS = r"""(width) => {
+  const host = document.querySelector('#wfWrap');
+  const out = {
+    overlaps: [],
+    clips: [],
+    dashes: [],
+    smallSvgText: [],
+    smallTargets: [],
+    aimBandsTooThin: [],
+    leakRedUsed: [],
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+    text: ''
+  };
+  if (!host) return out;
+  const svgs = [...host.querySelectorAll('svg')];
+  for (const sv of svgs) {
+    const q = sv.getBoundingClientRect();
+    if (q.width === 0 || q.height === 0) continue;
+    const vb = sv.viewBox && sv.viewBox.baseVal;
+    const scale = vb && vb.width ? q.width / vb.width : 1;
+    const texts = [...sv.querySelectorAll('text')]
+      .filter(t => t.textContent.trim())
+      .map(t => ({
+        text: t.textContent.trim(),
+        rect: t.getBoundingClientRect(),
+        fs: parseFloat(t.getAttribute('font-size') || getComputedStyle(t).fontSize || '0') * scale
+      }))
+      .filter(o => o.rect.width > 0 && o.rect.height > 0);
+    for (let i = 0; i < texts.length; i++) {
+      for (let j = i + 1; j < texts.length; j++) {
+        const a = texts[i].rect;
+        const b = texts[j].rect;
+        const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (ix > 2 && iy > 3) {
+          out.overlaps.push(texts[i].text + ' | ' + texts[j].text);
+        }
+      }
+    }
+    for (const item of texts) {
+      const r = item.rect;
+      if (q.width >= 60 && (r.left < q.left - 3 || r.right > q.right + 3 || r.top < q.top - 3 || r.bottom > q.bottom + 3)) {
+        out.clips.push(item.text.slice(0, 40));
+      }
+      const minFs = width <= 420 ? 10.45 : 9.95;
+      if (item.fs > 0 && item.fs < minFs) {
+        out.smallSvgText.push(item.text.slice(0, 24) + ' ' + item.fs.toFixed(1) + 'px');
+      }
+    }
+    for (const el of sv.querySelectorAll('*')) {
+      const d = el.getAttribute('stroke-dasharray');
+      const st = el.getAttribute('stroke');
+      const sw = parseFloat(el.getAttribute('stroke-width') || '0');
+      if (d && d !== 'none' && d.trim() && st && st !== 'none' && sw > 0) {
+        out.dashes.push('svg ' + el.tagName + ' ' + d);
+      }
+      const fill = (el.getAttribute('fill') || '').toLowerCase();
+      const stroke = (st || '').toLowerCase();
+      if (fill === '#d92d20' || stroke === '#d92d20') {
+        out.leakRedUsed.push('svg ' + el.tagName);
+      }
+    }
+    if (sv.classList.contains('wc-ppm-chart')) {
+      const bands = [...sv.querySelectorAll('rect')].filter(r => (r.getAttribute('fill') || '').toLowerCase() === '#d7ecdd');
+      for (const band of bands) {
+        const rect = band.getBoundingClientRect();
+        if (rect.width > 20 && rect.height < 8.8) {
+          out.aimBandsTooThin.push(rect.height.toFixed(1) + 'px');
+        }
+      }
+    }
+  }
+  for (const el of host.querySelectorAll('*')) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    const cs = getComputedStyle(el);
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      if (/dash|dot/i.test(cs['border' + side + 'Style']) && parseFloat(cs['border' + side + 'Width']) > 0) {
+        out.dashes.push('border ' + el.tagName + ' ' + (el.className || ''));
+      }
+    }
+    if (/dash|dot/i.test(cs.outlineStyle) && parseFloat(cs.outlineWidth) > 0) {
+      out.dashes.push('outline ' + el.tagName + ' ' + (el.className || ''));
+    }
+    if (cs.color === 'rgb(217, 45, 32)' || cs.backgroundColor === 'rgb(217, 45, 32)') {
+      out.leakRedUsed.push('css ' + el.tagName + ' ' + (el.className || ''));
+    }
+  }
+  if (width <= 420) {
+    const controls = host.querySelectorAll('.fd button, .fd label.fd-weigh-item');
+    for (const el of controls) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      if (rect.height < 43.5) {
+        out.smallTargets.push((el.textContent || '').trim().slice(0, 30) + ' ' + rect.height.toFixed(1) + 'px');
+      }
+      if (rect.right > width + 1) {
+        out.clips.push('control past edge: ' + (el.textContent || '').trim().slice(0, 30));
+      }
+    }
+  }
+  const svgTexts = [...host.querySelectorAll('svg text')].map(t => t.textContent.trim()).join(' ');
+  out.text = (host.innerText || '') + ' ' + svgTexts;
+  return out;
+}"""
+
 BOOK = "LRFApp.state.plan.lrfNext.waterFeed"
-# two Dosatrons whose last fills lasted 10 and 21 days, filled 8 and 2 days ago
-SEED = """([house, field]) => { const D = LRFDosatrons, W = LRFWaterFeed, plan = LRFApp.state.plan; let n = 0;
+# Three Dosatrons:
+#   d1 House B pair (5-11-26, 20 gal + 20 gal, filled 8 days ago, usual 10 days -> 2 days to the next fill)
+#   d2 Front fields (17-5-17, 50 ppm, 20 gal, filled 2 days ago, usual 21 days -> 19 days to the next fill)
+#   d3 Glass gardens (17-5-17, strength not set, 20 gal)
+# Plus one sap test on House B for Potassium so press-for-why reads real recorded readings.
+SEED = """([house, field, extra]) => {
+  const D = LRFDosatrons, W = LRFWaterFeed, LT = LRFLabTests, plan = LRFApp.state.plan;
+  let n = 0;
   let b = W.put(plan.lrfNext?.waterFeed || {}, 'products', W.product('cm', { name: '17-5-17', bag: 25, n: 17, p: 5, k: 17 }));
   b = D.save(b, 'd1', { name: 'House B', formula: 'tomato', tanks: { a: { gallons: 5 }, b: { gallons: 5 } } });
   b = D.save(b, 'd2', { name: 'Front fields', productId: 'cm', ppm: 50, tanks: { a: { gallons: 20 } } });
-  b = D.feedPlace(D.feedPlace(b, 'garden', house, 'd1'), 'garden', field, 'd2');
-  const ago = days => new Date(Date.now() - days * 864e5).toISOString(), mark = days => ({ id: () => 's' + (++n), at: ago(days), entered: ago(days), plan });
+  b = D.save(b, 'd3', { name: 'Glass gardens', productId: 'cm', ppm: null, tanks: { a: { gallons: 20 } } });
+  b = D.feedPlace(D.feedPlace(D.feedPlace(b, 'garden', house, 'd1'), 'garden', field, 'd2'), 'garden', extra, 'd3');
+  const ago = days => new Date(Date.now() - days * 864e5).toISOString();
+  const mark = days => ({ id: () => 's' + (++n), at: ago(days), entered: ago(days), plan });
   for (const [id, first, last] of [['d1', 18, 8], ['d2', 23, 2]]) {
     b = D.refill(b, id, mark(first));
-    for (const t of D.tanksOf(D.one(b, id))) b = D.empty(b, id, t.slot, { ...mark(last + 0.01), id: 's' + (++n) });
+    for (const t of D.tanksOf(D.one(b, id))) {
+      b = D.empty(b, id, t.slot, { ...mark(last + 0.01), id: 's' + (++n) });
+    }
     b = D.refill(b, id, mark(last));
   }
-  LRFApp.saveWaterFeed(b, 'Seed'); }"""
+  const sapDate = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+  b = LT.save(b, 'sap-k-1', {
+    kind: 'sap', date: sapDate, gardenId: house, lab: 'NovaCrop', reportId: 'S-1',
+    readings: [{ analyte: 'Potassium', value: 2800, unit: 'ppm', method: 'Sap' }]
+  }, plan);
+  LRFApp.saveWaterFeed(b, 'Seed');
+}"""
+
+STUB_FEED_GUIDE = """() => {
+  window.__origFeedGuide = LRFCore.feedGuide;
+  LRFCore.feedGuide = (ctx, dosatronId, day) => {
+    if (dosatronId !== 'd1') return null;
+    return {
+      ratio: 200,
+      fillDay: day,
+      elements: [
+        { el: 'N', ppm: 149, aim: [140, 230], heading: 'rising', basis: [{ kind: 'sap', date: day, text: 'One sap test' }] },
+        { el: 'P', ppm: 47, aim: [40, 60], heading: 'steady', basis: [{ kind: 'sap', date: day, text: 'One sap test' }] },
+        { el: 'K', ppm: 210, aim: [180, 300], heading: 'falling', basis: [{ kind: 'sap', date: day, text: 'One sap test, potassium falling' }] },
+        { el: 'Ca', ppm: 122, aim: [130, 190], heading: 'disagree', basis: [{ kind: 'walk', date: day, text: 'Walk and drain EC point opposite ways' }] },
+        { el: 'Mg', ppm: 58, aim: [40, 60], heading: 'no test', basis: [] }
+      ],
+      suggestion: {
+        atFill: day,
+        basis: 'one',
+        recipe: [{ tank: 2, product: 'Potassium nitrate', lbPerGal: 0.0625, lbFullTank: 1.25 }],
+        change: [{ el: 'K', ppm: 14 }, { el: 'N', ppm: 5 }],
+        backsIt: 'Potassium points down on one sap test, and nothing else has measured it since. So half the usual step.'
+      }
+    };
+  };
+  LRFWaterView.render();
+}"""
+
+CLEAR_FEED_GUIDE = """() => {
+  if (window.__origFeedGuide) {
+    LRFCore.feedGuide = window.__origFeedGuide;
+  } else {
+    delete LRFCore.feedGuide;
+  }
+  delete window.__origFeedGuide;
+  LRFWaterView.render();
+}"""
 
 try:
+    if SHOT_DIR:
+        SHOT_DIR.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
 
@@ -54,17 +245,17 @@ try:
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.wait_for_function('window.LRFApp?.state.ready')
             if seed:
-                page.evaluate(SEED, [HOUSE, FIELD])
+                page.evaluate(SEED, [HOUSE, FIELD, EXTRA])
             return page
 
-        # ── the first Dosatron, set up on the map ──
+        # ── 1. Set-up on the farm map (unchanged #416 workflow) ──
         page = opened(1440, 900)
         hook = lambda name, more='': page.locator(f'#wfWrap [data-hook={name}]{more}')
         garden = lambda gid: hook('dv-garden', f'[data-garden={gid}]')
         named = lambda name: page.evaluate(f"name => Object.values({BOOK}.dosatrons).find(d => d.name === name) || null", name)
         press = lambda name: page.locator('#wfWrap').get_by_role('button', name=name, exact=True).first.click()
         page.evaluate("LRFApp.setView('water')")
-        check('The Water page opens on the Dosatrons, and with none set up it offers the first', hook('dv-first').is_visible())
+        check('The Water page opens on Feed, and with none set up it offers the first', hook('dv-first').is_visible())
         hook('dv-first').click()
         hook('dv-name').fill('House B')
         garden(HOUSE).click()   # straight from the name: leaving the box saves it, and the press still counts
@@ -135,53 +326,163 @@ try:
             check(f'At {width} wide the gardens’ names stand clear of one another inside the map', seen['gardens'] >= 14 and seen['shown'] >= seen['gardens'] - 1 and not (seen['over'] or seen['out'] or seen['wide']), seen)
         page.close()
 
-        # ── every tank ──
+        # ── 2. Feed screen at 1440 px: cards, D14MZ2, ppm chart (Option B), tanks, recipe record, and watering standing stock ──
         page = opened(1440, 900, True)
         page.evaluate("LRFApp.setView('water')")
-        row = lambda key: page.locator(f'#wfWrap [data-hook=dv-tank][data-dosatron="{key}|feed"]')
+        card_of = lambda did: page.locator(f'#wfWrap [data-hook=feed-card][data-dosatron="{did}"]')
         fills = lambda: page.evaluate(f"LRFWaterFeed.groups({BOOK}, 'refill').length")
-        order = page.locator('#wfWrap .dv-tank strong').all_inner_texts()
-        check('The tank nearest its usual end stands first, and each says its day', order == ['House B', 'Front fields'] and 'Day 8 of about 10' in row('d1').inner_text() and 'Day 2 of about 21' in row('d2').inner_text(), [order, row('d1').inner_text(), row('d2').inner_text()])
+
+        names = page.locator('#wfWrap [data-hook=feed-card] .fd-card-name').all_inner_texts()
+        d14_count = page.locator('#wfWrap svg.fd-d14-svg').count()
+        check('Feed gives every Dosatron a card with a D14MZ2 drawing, nearest fill first',
+              names == ['House B', 'Front fields', 'Glass gardens']
+              and d14_count >= 4
+              and '2 days' in card_of('d1').inner_text()
+              and 'to the next fill' in card_of('d1').inner_text()
+              and '19 days' in card_of('d2').inner_text(),
+              [names, d14_count, card_of('d1').inner_text()])
+
+        if SHOT_DIR:
+            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-1440-main.png'))
+
+        # Strength not set -> says so, no ppm chart, offers Equipment / Set-up
+        card_of('d3').click()
+        unset_text = page.locator('#wfWrap [data-hook=feed-detail]').inner_text()
+        check('A Dosatron with no strength set says so, shows no ppm chart, and links to Equipment',
+              'Strength not set' in unset_text
+              and page.locator('#wfWrap [data-hook=wc-ppm-chart]').count() == 0
+              and page.locator('#wfWrap [data-hook=feed-open-setup]').is_visible(),
+              unset_text[:400])
+
+        if SHOT_DIR:
+            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-1440-unset.png'))
+
+        # Strength set -> Option B ppm chart, readings disclosure, pounds toggle, tanks table, recipe record
+        card_of('d1').click()
+        detail_text = page.locator('#wfWrap [data-hook=feed-detail]').inner_text()
+        check('A pressed Dosatron opens its fill with ppm chart, What goes in the tanks, and Recipe record',
+              page.locator('#wfWrap [data-hook=wc-ppm-chart]').count() == 1
+              and '117 ppm' in page.locator('#wfWrap [data-hook=feed-ppm-card]').inner_text()
+              and 'What goes in the tanks' in detail_text
+              and 'Calcium nitrate' in detail_text
+              and 'Masterblend 4-18-38' in detail_text
+              and 'Recipe record' in detail_text
+              and 'Set by you' in detail_text,
+              detail_text[:600])
+
+        # Press-for-why readings drawer reads recorded sap test on main
+        page.locator('#wfWrap [data-hook=feed-el-why][data-element="K"]').click()
+        why_text = page.locator('#wfWrap [data-hook=feed-why-panel]').inner_text()
+        check('Pressing an element opens the readings behind it, including recorded lab tests',
+              'Potassium' in why_text and '2,800 ppm' in why_text,
+              why_text)
+
+        # Pounds of each element this week, by crop
+        page.locator('#wfWrap [data-hook=feed-pounds-toggle]').click()
+        check('Pounds of each element this week, by crop toggles cleanly',
+              page.locator('#wfWrap [data-hook=feed-pounds-panel]').is_visible())
+
+        # Left in tank halves weights cleanly
+        tanks_before = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        page.locator('#wfWrap [data-hook=feed-left][data-slot="a"]').get_by_text('½', exact=True).click()
+        tanks_half = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        check('Picking half left in Tank 1 halves its water to add and calcium nitrate weight',
+              '5 gal' in tanks_before and '5 lb' in tanks_before and '2.5 gal' in tanks_half and '2.5 lb' in tanks_half,
+              [tanks_before, tanks_half])
+        page.locator('#wfWrap [data-hook=feed-left][data-slot="a"]').get_by_text('None', exact=True).click()
+
+        # Mark empty on a pair asks which tank, shows what crop misses, and Undo restores it
+        page.locator('#wfWrap [data-hook=feed-empty]').click()
+        asked_which = page.locator('#wfWrap [data-hook=feed-empty-which]').all_inner_texts()
+        check('Mark empty on a pair asks which tank', asked_which == ['Calcium nitrate', '4-18-38', 'Both'], asked_which)
+        page.locator('#wfWrap [data-hook=feed-empty-which]').first.click()
+        after_empty = page.locator('#wfWrap [data-hook=feed-detail]').inner_text()
+        check('With calcium nitrate empty the header says what the crop is missing',
+              'no calcium, and only 21% of the nitrogen' in after_empty.lower(),
+              after_empty[:350])
+        page.locator('#wfWrap [data-hook=feed-undo]').click()
+        check('Undo takes the empty mark back cleanly',
+              page.evaluate(f"LRFDosatrons.level({BOOK}, LRFDosatrons.tankOf({BOOK}, 'd1')).state") == 'full')
+
+        # Mixed and filled records both tanks with remainder and appends to Recipe record
         was = fills()
-        row('d1').locator('[data-hook=dv-empty]').click()
-        asked = row('d1').locator('[data-hook=dv-which]').all_inner_texts()
-        check('Empty on a pair asks which', asked == ['Calcium', 'The rest', 'Both'], asked)
-        row('d1').locator('[data-hook=dv-which]').first.click()
-        check('With the calcium gone the row says what the crop is missing', 'Calcium is empty' in row('d1').inner_text() and 'No calcium, and only 21% of the nitrogen' in row('d1').inner_text(), row('d1').inner_text())
-        row('d1').locator('[data-hook=dv-undo]').click()
-        check('Undo in the row takes the mark back', 'Day 8 of about 10' in row('d1').inner_text() and page.evaluate(f"LRFDosatrons.level({BOOK}, LRFDosatrons.tankOf({BOOK}, 'd1')).state") == 'full', row('d1').inner_text())
-        row('d1').locator('[data-hook=dv-empty]').click()
-        row('d1').locator('[data-hook=dv-which]').nth(2).click()
-        row('d1').locator('[data-hook=dv-refilled]').click()
-        full = page.evaluate(f"LRFDosatrons.tanksOf(LRFDosatrons.one({BOOK}, 'd1')).map(t => LRFWaterFeed.lastMix({BOOK}, t.id).chosen.remainder)")
-        check('Both empty, then Refilled once: two tanks filled, nothing left in either, and the row stays where it was', fills() == was + 2 and full == [0, 0] and 'Full, ' in row('d1').inner_text() and page.locator('#wfWrap .dv-tank strong').first.inner_text() == 'House B', [full, row('d1').inner_text()])
-        row('d2').locator('[data-hook=dv-refilled]').click()
-        row('d2').get_by_role('button', name='¼ of a tank was left').click()
-        topped = page.evaluate(f"(() => {{ const r = LRFWaterFeed.lastMix({BOOK}, 'd2').chosen; return [r.remainder, Object.values(r.items)[0].lb]; }})()")
-        check('Refilled on a tank not marked empty asks what was left: ¼ of 20 gallons weighs in three quarters', topped[0] == 5 and abs(topped[1] - 7.36) < 0.02, topped)
-        row('d2').locator('[data-hook=dv-open]').click()
-        sheet = page.get_by_role('dialog')
-        before = sheet.inner_text()
-        sheet.get_by_role('button', name='½ of the tank').click()
-        check('Its weights: 9 lb 13 oz for a full tank, half that with half left', '9 lb 13 oz' in before and '4 lb 15 oz' in sheet.inner_text() and 'null' not in before, before)
-        sheet.get_by_role('button', name='Close').click()
+        page.locator('#wfWrap [data-hook=feed-left][data-slot="a"]').get_by_text('¼', exact=True).click()
+        page.locator('#wfWrap [data-hook=feed-filled]').click()
+        rec_after = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
+        rem_a = page.evaluate(f"LRFWaterFeed.lastMix({BOOK}, 'd1').chosen.remainder")
+        check('Mixed and filled records both tanks with chosen remainder and appears in Recipe record',
+              fills() == was + 2 and abs(rem_a - 1.25) < 0.01 and 'Same recipe' in rec_after,
+              [fills(), was, rem_a, rec_after[:300]])
+        page.locator('#wfWrap [data-hook=feed-undo]').click()
+        check('Undo takes the fill back cleanly', fills() == was)
+
+        # #856 feedGuide integration: all 5 elements in ppm chart, direction badge, +1.25 lb row, Accept & Deny recorded
+        page.evaluate(STUB_FEED_GUIDE)
+        guide_detail = page.locator('#wfWrap [data-hook=feed-detail]').inner_text()
+        check('With #856 feedGuide present: card badge, 5-element ppm chart, one-reading basis, and full-tank suggestion pounds show',
+              page.locator('#wfWrap [data-hook=wc-badge]').count() >= 1
+              and 'Based on one reading' in guide_detail
+              and '+ Potassium nitrate, if you accept' in guide_detail
+              and '1.25 lb' in guide_detail
+              and 'Waiting for you' in guide_detail
+              and 'Backed by:' in guide_detail,
+              guide_detail[:800])
+
+        if SHOT_DIR:
+            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-1440-guide.png'))
+
+        # STYLE.md section 6 layout audit at 1440 px (with full 5-element ppm chart + suggestion active!)
+        audit_1440 = page.evaluate(AUDIT_FEED_JS, 1440)
+        old_1440 = [pat for pat in OLD_WORDS if re.search(pat, audit_1440['text'])]
+        check('At 1440 px: zero dashes, zero overlaps, zero clips, SVG text >= 10 px, aim bands >= 9 px, zero retired words, no sideways scroll',
+              not audit_1440['dashes']
+              and not audit_1440['overlaps']
+              and not audit_1440['clips']
+              and not audit_1440['smallSvgText']
+              and not audit_1440['aimBandsTooThin']
+              and not audit_1440['leakRedUsed']
+              and not old_1440
+              and audit_1440['scrollWidth'] <= 1441,
+              {'audit': {k: v for k, v in audit_1440.items() if k != 'text'}, 'old': old_1440})
+
+        # Accept at the fill & Keep the recipe are recorded in Recipe record (hand job: nothing sent)
+        page.locator('#wfWrap [data-hook=feed-accept]').click()
+        rec_accepted = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
+        check('Accept at the fill records Accepted in the recipe record',
+              'Accepted' in rec_accepted and page.locator('#wfWrap [data-hook=feed-accept]').count() == 0,
+              rec_accepted[:400])
+        page.evaluate("LRFApp.undo()")
+        page.locator('#wfWrap [data-hook=feed-deny]').click()
+        rec_denied = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
+        check('Keep the recipe records Denied in the recipe record with new-evidence note',
+              'Denied' in rec_denied and 'New evidence:' in rec_denied,
+              rec_denied[:400])
+        page.evaluate("LRFApp.undo()")
+        page.evaluate(CLEAR_FEED_GUIDE)
+
+        # Scale change & old-mix guard
         page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd1', {{ ...LRFDosatrons.one({BOOK}, 'd1'), ratio: 100 }}), 'Scale')")
-        row('d1').locator('[data-hook=dv-open]').click()
-        check('After a scale is changed the sheet says to turn both at the refill, and what the tanks were mixed for', 'Turn both scales to 1:100 as you refill' in sheet.inner_text() and 'mixed for 1:200' in sheet.inner_text(), sheet.inner_text())
-        check('and old stock is to be used up, not topped up with the new mix', 'Use it up or tip it out first' in sheet.inner_text() and sheet.get_by_role('button', name='½ of the tank').count() == 0 and sheet.get_by_role('button', name='Nothing left').count() == 2)
-        page.keyboard.press('Escape')
+        old_text = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        check('After a scale is changed Feed says to turn both scales at the refill and use up old stock first',
+              'Turn both scales to 1:100 as you refill' in old_text
+              and 'mixed for 1:200' in old_text
+              and 'Use it up or tip it out first' in old_text
+              and page.locator('#wfWrap [data-hook=feed-left]').get_by_text('½', exact=True).count() == 0,
+              old_text)
+
+        # Standing stock in Record watering (waterview.js + dosatrons.js)
         page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd2', {{ ...LRFDosatrons.one({BOOK}, 'd2'), ppm: 100 }}), 'Stronger')")
         page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
         page.locator('[data-hook=wf-log-watering]').click()
+        sheet = page.get_by_role('dialog')
         page.get_by_label('Garden watered').select_option(FIELD)
-        check('A watering is written down at the 50 ppm that stands in the tank, not the 100 the set-up now mixes', 'Front fields · 1:200 · 50 ppm N' in sheet.inner_text(), sheet.inner_text())
+        check('A watering is written down at the 50 ppm that stands in the tank, not the 100 the set-up now mixes',
+              'Front fields · 1:200 · 50 ppm N' in sheet.inner_text(), sheet.inner_text())
         page.keyboard.press('Escape')
-        page.locator('#wfWrap').get_by_role('button', name='Dosatrons', exact=True).click()
-        row('d1').locator('[data-hook=dv-empty]').click()
-        row('d1').locator('[data-hook=dv-which]').first.click()
-        was = fills()
-        row('d1').locator('[data-hook=dv-refilled]').click()
-        check('Refilled both, with the old mix still in the second tank, asks before it is taken as new', fills() == was and 'It holds the old mix' in row('d1').inner_text() and row('d1').locator('[data-hook=dv-left]').all_inner_texts() == ['None'], row('d1').inner_text())
+        page.locator('#wfWrap').get_by_role('button', name='Feed', exact=True).click()
+        card_of('d1').click()
+        page.locator('#wfWrap [data-hook=feed-empty]').click()
+        page.locator('#wfWrap [data-hook=feed-empty-which]').first.click()
         page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
         page.locator('[data-hook=wf-log-watering]').click()
         page.get_by_label('Garden watered').select_option(HOUSE)
@@ -194,21 +495,25 @@ try:
         ago = lambda days: page.evaluate("days => new Date(Date.now() - days * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)", days)
         page.get_by_label('Run started at').fill(ago(1))
         yesterday = sheet.inner_text()
-        check('With the calcium out a watering now is 24 ppm, offered or chosen by hand; one that started yesterday is 117', '1:200 · 24 ppm N' in offered and '1:200 · 24 ppm N' in chosen and '1:200 · 116.8 ppm N' in yesterday, [offered[-400:], chosen[:500], yesterday[:500]])
+        check('With the calcium out a watering now is 24 ppm, offered or chosen by hand; one that started yesterday is 117',
+              '1:200 · 24 ppm N' in offered and '1:200 · 24 ppm N' in chosen and '1:200 · 116.8 ppm N' in yesterday,
+              [offered[-400:], chosen[:500], yesterday[:500]])
         page.get_by_label('Ratio used').fill('1:400')
         page.get_by_label('Run started at').fill(ago(2))
         page.get_by_label('Run started at').fill(ago(3))
-        check('A scale typed in stands while the time is put right, change after change', page.get_by_label('Ratio used').input_value() == '1:400' and '1:400 · 58.4 ppm N' in sheet.inner_text(), sheet.inner_text()[:500])
+        check('A scale typed in stands while the time is put right, change after change',
+              page.get_by_label('Ratio used').input_value() == '1:400' and '1:400 · 58.4 ppm N' in sheet.inner_text(),
+              sheet.inner_text()[:500])
         page.keyboard.press('Escape')
         page.close()
 
-        # ── a pair in the season's figures, in the plan's own year ──
+        # ── 3. A pair in the season's figures, in the plan's own year ──
         page = browser.new_page(viewport={'width': 1440, 'height': 900}, timezone_id='America/New_York')
         page.on('pageerror', lambda err: errors.append(str(err)))
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f"{page.evaluate('LRFApp.planYear()')}-07-19T14:00:00Z")
-        page.evaluate(SEED, [HOUSE, FIELD])
+        page.evaluate(SEED, [HOUSE, FIELD, EXTRA])
         page.evaluate(f'''gid => {{ const D = LRFDosatrons, W = LRFWaterFeed, plan = LRFApp.state.plan, at = new Date().toISOString(); let b = {BOOK}; const d = D.one(b, 'd1');
           const run = W.run({{ id: 'z', gardenId: gid, name: 'Garden watering', beds: [] }}, {{ id: 'ran', at, elapsed: '', meter: 1800, planned: '', status: 'Completed', source: 'Grower observation' }});
           b = W.put(b, 'reports', {{ ...run, entered: at, feed: D.fed(b, d, 'whole', 200) }});
@@ -219,10 +524,12 @@ try:
         page.get_by_label('Garden', exact=True).select_option(HOUSE)
         table, said = page.locator('.wf-garden .wf-nutrients').first.inner_text(), page.locator('[data-hook=wf-nitrogen]').first.inner_text()
         row_of = lambda name: next((line for line in table.split('\n') if line.startswith(name)), '')
-        check('A pair filled twice and 1,800 gallons through it: the 1.95 lb mixed is counted once, and the acid is no feed', '1.95 lb' in row_of('Counted as fed') and '1.755 lb' in row_of('Logged waterings') and '4 tank mixes' in said, [table, said])
+        check('A pair filled twice and 1,800 gallons through it: the 1.95 lb mixed is counted once, and the acid is no feed',
+              '1.95 lb' in row_of('Counted as fed') and '1.755 lb' in row_of('Logged waterings') and '4 tank mixes' in said,
+              [table, said])
         page.close()
 
-        # ── by touch, on a tablet ──
+        # ── 4. By touch, on a tablet ──
         page = opened(1180, 820, has_touch=True)
         page.evaluate("LRFApp.setView('water')")
         page.locator('[data-hook=dv-first]').tap()
@@ -231,23 +538,54 @@ try:
         page.locator(f'[data-hook=dv-garden][data-garden={OTHER}]').tap()
         page.wait_for_timeout(700)
         touched = page.evaluate(BOOK)
-        check('By touch too, a name typed and a garden pressed at once are both kept', [d['name'] for d in touched['dosatrons'].values()] == ['By touch'] and f'garden:{OTHER}' in (touched.get('fedBy') or {}), touched)
+        check('By touch too, a name typed and a garden pressed at once are both kept',
+              [d['name'] for d in touched['dosatrons'].values()] == ['By touch'] and f'garden:{OTHER}' in (touched.get('fedBy') or {}),
+              touched)
         page.close()
 
-        # ── on a phone ──
+        # ── 5. On a phone (390 × 844) ──
         page = opened(390, 844, True)
         page.locator('[data-hook=wf-phone-tanks]').click()
         page.wait_for_timeout(200)
-        small = page.evaluate("""() => { const at = [...document.querySelectorAll('#wfWrap .dv-tank button')].map(b => b.getBoundingClientRect());
-          return { n: at.length, low: at.filter(r => r.height < 43.5).length, out: at.some(r => r.right > innerWidth), wide: document.documentElement.scrollWidth > innerWidth, setup: document.querySelectorAll('[data-hook=dv-page-setup]').length }; }""")
-        check('The phone shows every tank, with room for a thumb, and no set-up', small == {'n': 6, 'low': 0, 'out': False, 'wide': False, 'setup': 0}, small)
-        page.locator('#wfWrap [data-hook=dv-open]').first.click()
-        page.wait_for_timeout(500)   # it has finished opening
-        box = page.get_by_role('dialog').bounding_box()
-        check('Its weights stand at the foot of the phone and reach no further than its edges', abs(box['y'] + box['height'] - 844) <= 1 and box['x'] >= 0 and box['x'] + box['width'] <= 390.5, box)
-        page.keyboard.press('Escape')
+        page.evaluate(STUB_FEED_GUIDE)
+        page.wait_for_timeout(150)
+
+        if SHOT_DIR:
+            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-fill.png'))
+
+        audit_390 = page.evaluate(AUDIT_FEED_JS, 390)
+        old_390 = [pat for pat in OLD_WORDS if re.search(pat, audit_390['text'])]
+        check('At 390 px: zero dashes, zero overlaps, zero clips, SVG text >= 10.5 px, 44 px targets, zero sideways scroll, no set-up tab',
+              not audit_390['dashes']
+              and not audit_390['overlaps']
+              and not audit_390['clips']
+              and not audit_390['smallSvgText']
+              and not audit_390['smallTargets']
+              and not audit_390['aimBandsTooThin']
+              and not audit_390['leakRedUsed']
+              and not old_390
+              and audit_390['scrollWidth'] <= 391
+              and page.locator('[data-hook=dv-page-setup]').count() == 0,
+              {'audit': {k: v for k, v in audit_390.items() if k != 'text'}, 'old': old_390})
+
+        page.locator('#wfWrap [data-hook=feed-phone-tab][data-tab="readings"]').click()
+        check('Phone Readings tab opens cleanly with zero sideways scroll',
+              page.locator('#wfWrap [data-hook=feed-readings]').is_visible()
+              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+        if SHOT_DIR:
+            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-readings.png'))
+
+        page.locator('#wfWrap [data-hook=feed-phone-tab][data-tab="record"]').click()
+        check('Phone Record tab opens cleanly with recipe record entries',
+              'Waiting for you' in page.locator('#wfWrap [data-hook=feed-record]').inner_text()
+              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+        if SHOT_DIR:
+            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-record.png'))
+
+        page.evaluate(CLEAR_FEED_GUIDE)
         page.locator('[data-hook=wf-return-tasks]').click()
-        check('Back to Tasks leads back, with the tank that is nearly due', page.evaluate("LRFApp.state.view") == 'sow' and page.locator('[data-hook=wf-tasks] [data-hook=dv-tank]').count() == 1)
+        check('Back to Tasks leads back, with the tank that is nearly due',
+              page.evaluate("LRFApp.state.view") == 'sow' and page.locator('[data-hook=wf-tasks] [data-hook=dv-tank]').count() == 1)
         check('Nothing raised an error', not errors, errors)
         browser.close()
 except Exception as ex:   # a press that finds nothing stops the walk: what was read before it is still said

@@ -3,7 +3,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed, D = root.LRFDosatrons, V = root.LRFDosatronView, LT = root.LRFLabTests;
   const { h, s, num } = UI;
-  let lastWateredGarden='', lens = 'Dosatrons', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
+  let lastWateredGarden='', lens = 'Feed', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
   // drawn, and nothing recorded is touched: the records stay in the plan and its backups, and come back when it is on again.
@@ -287,14 +287,14 @@
     const due=V.tasks(), any=D.all(book()).length>0;
     if (!due && !phone) return null;
     return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),
-      phone?line(any?button('Every tank',()=>openDosatrons('tanks'),'wf-phone-tanks'):null,
+      phone?line(any?button('Feed',()=>openDosatrons('feed'),'wf-phone-tanks'):null,
         gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
         button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil')):null);
   }
-  /** The Water page, at its Dosatrons: every tank, or one's set-up. */
+  /** The Water page, at its Feed screen or a Dosatron's set-up. */
   function openDosatrons(which,id) {
     close();
-    lens='Dosatrons';
+    lens='Feed';
     V.open(which,id);
     if(document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');
     render();
@@ -2845,19 +2845,19 @@
   /** The page's name, what its parts are, and the switch between them. */
   function pageTitle() {
     const help = UI.help('Feed, fertility and irrigation. Records stay in this plan and its backups.', null, [
-      ['Dosatrons', 'Mark a tank empty or refilled, and set up what each Dosatron feeds.'],
+      ['Feed', 'Dosatron cards, fills, ppm chart, what goes in the tanks and the recipe record.'],
       ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],
       ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
       ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
     ], { label: 'What the Water page holds' });
-    return h('div.wf-title',h('h2','Water'),help,switcher('Water page',['Dosatrons','Fertility','Irrigation'],lens,x=>{lens=x;}));
+    return h('div.wf-title',h('h2','Water'),help,switcher('Water page',['Feed','Fertility','Irrigation'],lens,x=>{lens=x;}));
   }
   function backToTasks() {
     return document.body.classList.contains('phone')?h('button.btn.small',{type:'button',onclick:()=>App.setView('sow'),dataset:{hook:'wf-return-tasks'}},'Back to Tasks'):null;
   }
   function dosatronsPage() {
     const phone=document.body.classList.contains('phone');
-    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Every tank')):pageTitle()),phone?backToTasks():V.pages()),V.page(),
+    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Water'),h('span.fd-phone-date',root.LRFFeedView?.todayFull?root.LRFFeedView.todayFull():UI.dayLong(new Date()))):pageTitle()),phone?backToTasks():V.pages()),V.page(),
       phone?null:line(button('Fertilizers',library,'wf-products'),button('Fertilizer supplies',openSupplies,'wf-open-supplies'))].filter(Boolean);
   }
   function render() {
@@ -2865,7 +2865,7 @@
     if (!App.state.ready || App.state.view!=='water') return;
     const host=document.getElementById('wfWrap'), b=book(), all=gardens(), garden=all.find(g=>g.id===gardenId);
     if(!garden) gardenId='';
-    if(lens==='Dosatrons') {
+    if(lens==='Feed') {
       const held=V.focused(host);
       host.replaceChildren(...dosatronsPage());
       held();
