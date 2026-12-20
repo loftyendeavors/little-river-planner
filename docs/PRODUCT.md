@@ -157,6 +157,8 @@ Every module and feature can be turned on or off very easily, from the Features 
 
 Claude proposes one direction, drawn on the owner's own farm, before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
 
+**Keep the planner cohesive as it improves** (owner’s direction, Dec 20, 2026). Start each preview and build from the shared parts in `DESIGN.md` and `css/app.css`. Check the result beside a related page on desktop and phone. The same action should look and behave the same wherever it appears. When a clearer way to show a figure or edit a setting would help across pages, improve the shared part so other screens can use it too.
+
 ## How the work runs
 
 - **ChatGPT (Astra) may lead design and development independently while Claude's credits are low** (owner's word, Dec 19, 2026, 10:11 pm and 10:27 pm, superseding #763 and the proposal in #773). ChatGPT can plan and tier work, write specs, draw previews, build at any tier and merge under `AGENTS.md` §§1–4 without waiting for a Claude session. The owner still approves new screens, layouts and looks before they are built.
