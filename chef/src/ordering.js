@@ -10,9 +10,38 @@ const mon = day => {
   return d.toISOString().slice(0,10)
 }
 const stateLabel = {pending:'Waiting for the farm',reserved:'Approved · awaiting packing',final:'Final quantities',declined:'Declined by the farm'}
-const detail = lines => lines.map(l => `<div class="co-line"><div><b>${esc(l.name)}</b>
-  <small>${l.variety ? esc(l.variety)+' · ' : ''}${(l.final ?? l.approved ?? l.amount ?? l.requested)/1000} ${esc(l.unit)} × ${cash(l.cents)}
-  ${l.approved!=null && l.approved!==l.requested || l.final!=null && l.final!==l.requested ? ' · requested '+l.requested/1000+' '+esc(l.unit) : ''}</small></div><b>${cash(sum([l]))}</b></div>`).join('')
+const amountLabel = (l,n) => (n/1000)+' '+(l.unit==='head' && n!==1000 ? 'heads' : l.unit)
+export function orderProgress(o) {
+  const adjusted = o.lines.some(l=>(l.approved ?? l.requested)<l.requested)
+  const weighed = o.lines.some(l=>l.final!=null && l.final!==(l.approved ?? l.requested))
+  if (o.state==='declined') return {label:stateLabel.declined,step:-1}
+  const step = o.state==='final' ? o.dispatchedAt ? 3 : 2 : o.state==='reserved' ? 1 : 0
+  const label = ['Waiting for the farm','Reserved for you','Ready to go','On the way'][step]
+  const note = step===0 ? 'The farm will confirm what it can fill.' :
+    step===1 ? (adjusted?'Short harvest. These quantities are set aside for you. ':'')+'Your total will update after packing.' :
+    (adjusted||weighed) ? 'Quantities changed. Only the packed amounts are billed.' : ''
+  return {label,step,note,changed:adjusted||weighed}
+}
+const detail = lines => lines.map(l => {
+  const n = l.final ?? l.approved ?? l.amount ?? l.requested
+  const changes = l.requested!=null && n!==l.requested
+  const history = changes ? 'Requested '+amountLabel(l,l.requested)+
+    (l.approved!=null && l.approved!==l.requested && l.approved!==n?' · Reserved '+amountLabel(l,l.approved):'') : ''
+  return `<div class="co-line"><div><b>${esc(l.name)}</b>
+    <small>${l.variety ? esc(l.variety)+' · ' : ''}${n ? esc(amountLabel(l,n))+' × '+cash(l.cents):'Unavailable'}</small>
+    ${history?`<small>${esc(history)}</small>`:''}</div><b>${cash(sum([l]))}</b></div>`
+}).join('')
+function receiptView(o,received) {
+  const status = orderProgress(o)
+  return `<section class="co-bag"><div class="co-title"><h3>${dateLabel(o.day)}</h3>
+    ${status.step<0?'':`<b>${cash(sum(o.lines))}</b>`}</div>
+    <p class="co-status">${received && status.step===0?'Request received · ':''}${status.label}</p>
+    ${status.step<0?'':`<div class="co-steps" aria-label="Delivery progress">
+      ${['Requested','Approved','Packed','Sent'].map((t,i)=>`<span class="${i<=status.step?'co-reached':''}" ${i===status.step?'aria-current="step"':''}>${t}</span>`).join('')}</div>`}
+    ${status.note?`<p class="${status.changed?'co-short':'co-info'}">${status.note}</p>`:''}
+    ${detail(o.lines)}
+    ${o.note ? `<p>${esc(o.note)}</p>`:''}</section>`
+}
 
 export function mountOrders(host,api,photo,initialDay,preferred) {
   host.classList.add('co')
@@ -80,12 +109,7 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
     if (data && phase === 'orders') {
       content = `<div class="co-center"><div class="co-top"><h2>My orders</h2>${button('shop','New order')}</div>
         ${data.orders.length?'':'<p>No order requests yet.</p>'}
-        ${data.orders.map(o => `<section class="co-bag"><div class="co-title"><h3>${dateLabel(o.day)}</h3><b>${cash(sum(o.lines))}</b></div>
-        <p class="co-status">${o.id===receipt?'Request received · ':''}${stateLabel[o.state]}</p>
-        ${o.lines.some(l=>(l.final ?? l.approved ?? l.requested)<l.requested)
-          ? '<p class="co-short">Harvest shortfall · '+(o.state==='reserved'?'These amounts are set aside. Your total will update after packing.':'Only the packed amounts are billed.')+'</p>' : ''}
-        ${detail(o.lines)}
-        ${o.note ? `<p>${esc(o.note)}</p>`:''}</section>`).join('')}${button('orders','Refresh status')}</div>`
+        ${data.orders.map(o=>receiptView(o,o.id===receipt)).join('')}${button('orders','Refresh status')}</div>`
     }
     host.innerHTML = `<div role="status" class="co-error">${esc(error)} ${error?button('reload','Refresh orders'):''}</div>`+content
     if (oldI != null && oldAction) $(`[data-i="${oldI}"] [data-do="${oldAction}"]`)?.focus({preventScroll:true})

@@ -2578,3 +2578,12 @@ html{scroll-padding-top:125px}
   .co .co-step button{min-height:44px;min-width:44px}
   .co .co-line small{line-height:1.45}
 }
+
+.co-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:16px 0}
+.co-steps span{padding-top:8px;border-top:5px solid #e1e9e3;color:#627267;font-size:13px;text-align:center}
+.co-steps .co-reached{border-color:#26734e;color:#225237;font-weight:600}
+.co-steps [aria-current]{border-color:#163c2d;color:#13241c}
+.co .co-info{color:#506258;font-size:15px}
+.co .co-line small+small{color:#943c1d}
+.co .co-short{line-height:1.5;color:#80351b;background:#f9ede5}
+@media(max-width:380px){.co-steps span{font-size:11px;letter-spacing:-.02em}}

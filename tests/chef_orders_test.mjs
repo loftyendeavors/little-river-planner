@@ -56,3 +56,21 @@ test('the calendar opens the first current delivery date with a remaining share'
   menu.dates=['2027-08-16'];
   assert.equal(firstDelivery(menu,'2027-08-09','leaf'),null);
 });
+
+test('the chef sees their own stage and a changed total through packing and dispatch',async()=>{
+  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
+  const {orderProgress}=await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const o={state:'pending',lines:[{requested:12000}]};
+  assert.equal(orderProgress(o).step,0);
+  o.state='reserved';
+  o.lines[0].approved=9000;
+  assert.ok(orderProgress(o).changed);
+  assert.equal(orderProgress(o).step,1);
+  o.state='final';
+  o.lines[0].final=8500;
+  assert.equal(orderProgress(o).step,2);
+  o.dispatchedAt=1;
+  assert.equal(orderProgress(o).step,3);
+  o.state='declined';
+  assert.equal(orderProgress(o).step,-1);
+});
