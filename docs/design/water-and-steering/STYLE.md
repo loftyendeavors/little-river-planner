@@ -17,12 +17,14 @@ The drawings in this folder are the reference. Where this page and a drawing dif
 | A steer (a deliberate move) | violet `#6b4fa0`, pale `#efeaf7` |
 | Needs you | red-orange `#c2410c` numbers 1, 2, 3 on the card and the map: the only numbered badges |
 | Water runs | blue `#3f7fc0` / `#1d4f8a` |
+| A leak | true red `#d92d20` (words `#b42318`, pale `#fdecea`) with a white drop, **only for leaks** (owner's choice, Dec 19, 2026, 8:23 pm). On the map: Possible a red ring, Likely solid and pulsing (a soft ring growing and fading every 2 s, still under reduce motion), Found solid with square corners. It is never a number |
 
 - **Nothing dashed or dotted, anywhere** (Dec 19, 1:07 pm). Forecast is a **straight arrow above** the days it covers, never a curve.
 - **No orange seal or count on a badge**: "one reading" is said in words beside it.
 - The direction badge (water drop or element letter with chevrons) says which way and how much: one chevron a little, two a lot, a bar for no change. Its word sits beside it ("More, a little · one reading").
 - The Dosatron is drawn as a D14MZ2 (blue bell housing, ported body, injector with its ratio ring) over its stock tanks, level in %.
-- Real plant pictures (the crop balance strips) stay photographic. Everything else is drawn flat.
+- Real plant pictures (the crop balance strips, the turgor tomato) and the walk's leak pictures are photographic, rendered with the plant kit in the same light. Everything else is drawn flat.
+- The only thing that moves on a map at rest is a Likely leak's pulse.
 
 ## 2. Type
 
