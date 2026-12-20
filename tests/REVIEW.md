@@ -66,3 +66,4 @@ Walk the affected job end to end across screens, calculations, saving, reopening
 Post the verdict as a comment on the issue or pull request (for a batch, an issue that names its builds): **Ready**, **Revise** or **Needs an owner decision**, with the example walked, the most important findings and what should happen next. Carry forward open issues with an owner or a linked follow-up. No secrets or account details in it (`AGENTS.md` §7).
 
 <!-- throwaway proof #796 commit 1 -->
+<!-- throwaway proof #796 commit 2 -->
