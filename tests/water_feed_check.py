@@ -988,6 +988,68 @@ try:
               and off_lab_count == saved_lab_count
               and not errors,
               {'parts': off_parts, 'view': off_view, 'before': saved_lab_count, 'after': off_lab_count, 'errors': errors})
+        # #875 The tank and the bed meter agree on a leak. Find it from the
+        # water page and the phone, then distinguish a walk finding from a suspicion.
+        page = browser.new_page(viewport={'width': 1280, 'height': 840}, timezone_id='UTC')
+        page.on('pageerror', lambda err: errors.append(str(err)))
+        page.goto(f'http://127.0.0.1:{server.server_port}/')
+        page.wait_for_function('window.LRFApp?.state.ready')
+        page.clock.set_fixed_time('2027-05-13T14:00:00Z')
+        page.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a';
+            const bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                const id = 'fill' + day;
+                reports[id] = { id, job: id, kind: 'refill', at: at(day, 9), entered: at(day, 9),
+                    tankId: 'd', gallons: 20, ratio: 50, remainder: day === 7 ? 18.59 : 19 };
+                if (day < 7) reports['r' + day] = LRFWaterFeed.run(east, { id: 'r' + day, status: 'Completed',
+                    at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports, fedBy: { ['garden:' + gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil: {
+                    a: { ...p, id: 'a', at: at(8, 12), kind: 'soilmoisture', pctUsable: 50 },
+                    b: { ...p, id: 'b', at: at(8, 17), kind: 'soilmoisture', pctUsable: 62 }
+                } }, 'Record a fill and bed meter readings');
+        }""")
+        press('Water')
+        marker = page.locator('[data-hook="wf-leak-marker"]')
+        marker.hover()
+        check('A likely leak pulses at the identified bed and points to the walk',
+              marker.get_attribute('data-bed') == 'house-a-3'
+              and marker.evaluate("b => getComputedStyle(b,'::before').animationDuration") == '2s'
+              and shown('[data-hook="wf-leak-corner"]')
+              and shown('[data-hook="wf-check-leak"]'))
+        page.emulate_media(reduced_motion='reduce')
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.locator('[data-hook=wf-phone-soil]').click()
+        marker.click()
+        corner_shown = shown('[data-hook="wf-leak-corner"]')
+        page.locator('[data-hook="wf-leak-why"]').click()
+        signs = page.locator('[data-hook="wf-leak-signs"]')
+        check('On a phone the still marker opens the card and Why gives the four checks and the bed meter',
+              corner_shown and marker.evaluate("b => getComputedStyle(b,'::before').animationName") == 'none'
+              and signs.is_visible() and signs.get_by_role('listitem').count() == 4
+              and signs.get_by_role('img').is_visible()
+              and page.locator('[data-hook="wf-needs"]').evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+        page.locator('[data-hook="wf-leak-dismiss"]').click()
+        check('A dismissal takes the suspected leak off the map and stays in the record',
+              marker.count() == 0 and page.evaluate('LRFAdviceLog.leakAnswers(LRFApp.state.plan.lrfNext.waterFeed).length') == 1)
+        page.emulate_media(reduced_motion='no-preference')
+        page.evaluate("""() => {
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            const found = { result: 'found', foundAt: '2027-05-13T14:00:00Z', zoneId: 'east', bedId: 'house-a-3', spot: 'middle' };
+            LRFApp.saveWaterFeed({ ...b, walks: { 'g-house-a|2027-05-13': { gardenId: 'g-house-a',
+                date: '2027-05-13', leaks: { east: found } } } }, 'Leak found on the walk');
+        }""")
+        check('A confirmed leak stays still and cannot be dismissed as a false alarm',
+              marker.evaluate("""b => getComputedStyle(b,'::before').animationName === 'none'
+                  && parseFloat(getComputedStyle(b).borderTopLeftRadius) < b.offsetWidth / 2""")
+              and not page.locator('[data-hook="wf-leak-dismiss"]').count() and not errors, errors)
         browser.close()
 except Exception as exc:
     failed.append(str(exc))
