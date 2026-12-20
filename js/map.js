@@ -2331,3 +2331,5 @@
     zoom: () => view.z, view: () => ({ x: view.x, y: view.y, z: view.z }), isFitted: () => view.fitted, allInView, feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
     cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; }, groundOf, outlineOf };
 })(window);
+
+// throwaway proof #798 (T2 Sonnet effort=medium, max_tokens=16000, 2026-10-21)
