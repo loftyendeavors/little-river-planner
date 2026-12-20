@@ -152,9 +152,10 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 ## How the work runs
 
-- **Claude** leads the concept, the logic and flow, and the visual design, and writes each spec. **Antigravity** (Gemini 4 Neon) builds T1 and T2 and is asked for its view on design, which Claude weighs seriously; **ChatGPT (Astra)** builds T3, the more complicated tasks (owner's word, Dec 18, 2026, 8:44 and 8:47 pm, replacing Dec 14's "Antigravity at every tier"; #763). The rules files follow through #773.
+- **ChatGPT (Astra) may lead design and development independently while Claude's credits are low** (owner's word, Dec 19, 2026, 10:11 pm and 10:27 pm, superseding #763 and the proposal in #773). ChatGPT can plan and tier work, write specs, draw previews, build at any tier and merge under `AGENTS.md` §§1–4 without waiting for a Claude session. The owner still approves new screens, layouts and looks before they are built.
+- **Antigravity and ChatGPT** share the queue. Antigravity usually takes simpler work and ChatGPT harder work. ChatGPT starts with `lane:gpt`, then unclaimed issues. The first claim comment wins. When the owner says Claude's credits are back, Claude resumes the lead on design and specs. Each builder finishes the work already claimed.
 - **Parallel lines of work, each on its own area** (AGENTS.md §3 "Batch by area"), all starting from this page. Two lines never change the same screen at once.
-- **Readings:** saved data and planning figures by Opus inside Antigravity in a fresh session that did not build the change (or the API reviewer on Opus); smaller changes by the API reviewer; polish by none. Claude reads last, its credit being short (Dec 18, 2026; #763); whether Claude reads every T3 instead is the owner's open question on #773.
+- **Independent review** follows `AGENTS.md` §§1 and 4. A T3 change needs a review of the exact commit by the Opus API reviewer, a fresh Opus session in Antigravity or a fresh ChatGPT session. The reviewer must be independent of the builder. ChatGPT and Antigravity may review each other's work at any tier. A separate Claude session is optional.
 
 ## Decisions in force
 
@@ -162,6 +163,7 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 19, 2026 | While Claude's credits are low, ChatGPT may lead design and development at every tier under the existing approval and review rules (10:11 pm and 10:27 pm). Supersedes the Dec 18 role split in #763. See "How the work runs". |
 | Dec 19, 2026 | Water build plan (6:25 pm): the re-line To do dropped; a WH52 in every garden. See "Water and feed"; order in `docs/ROADMAP.md`. |
 | Dec 19, 2026 | Water and crop steering, round 21 (5:20 pm): the polish kept; final drawings in `docs/design/water-and-steering/`; "one reading" in words, Needs you numbers stay; crop balance Spindly · Lean · Balanced · Lush · Bullish; Feed's "What's in the water" folded into the chart. Its look is the module's style standard (5:22 pm, `STYLE.md`). See "Water and feed". |
 | Dec 19, 2026 | Water and crop steering: the build pause of 11:16 am is lifted (3:43 pm). Rules amended and built now; screens from the polished drawings once round 21 is kept; Hydrawise sending last. See "Water and feed". |
