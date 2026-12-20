@@ -34,6 +34,7 @@ const MARKS = [
   // the swatch of a key is the mark it explains
   '.tl-key i', '.map-key i', '.legend-chip i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before', '.lens-scale > .lens-step', '.year-key > .lens-step', '.lens-swatch',
   '.brand-mark',                          // the planner's own mark: a drawing
+  '.lkm.found',                           // round 23: the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
 const SIZED = ['.garden-label', '.bed-label', '.bed-tag', '.lens-fig', '.thumb.none span', '.thumb.fill.none span'];
@@ -49,8 +50,10 @@ const LOOPS = [
   'fs-mist',                              // the air of a damp house
   'fs-spin',                              // a fan that the controller has on
   'fs-breathe', 'fs-puff',                // a heater that is on: its glow, its warm air
+  'lkp',                                  // only the ring behind a likely leak on the Water map
 ];
 const LOOP_IN = /^\.cl \.fs-/;
+const LEAK_RING = '.lkm.likely::before';
 // Sizes in points are the printed sheets' and are left: paper is not a screen.
 // Space inside the parts DESIGN.md says to leave alone: the Timeline, the Harvest table, the bench chart and the supplies table,
 // the seed gallery, the printed week. Their density is their own.
@@ -222,9 +225,13 @@ export function check(folder) {
   line('the steps are named once, in :root, with the values DESIGN.md gives', named(css));
   const loops = seen.filter(s => s.left === 'loop'), nameOf = s => split(bare(s.d.value), ' ')[0];
   const still = rules(css).some(r => r.within.some(w => /prefers-reduced-motion: reduce/.test(w)) && split(r.sel, ',').includes('.cl *') && /animation:\s*none\s*!important/.test(r.body));
+  const stillLeak = rules(css).some(r => r.sel === LEAK_RING && r.within.some(w => /prefers-reduced-motion:\s*reduce/.test(w)) &&
+    /animation:\s*none\b/.test(r.body) && /opacity:\s*0\b/.test(r.body));
   line('what moves without end is listed, stands in a picture and nowhere else, and stops when the computer asks for reduced motion', [
     ...loops.filter(s => !LOOPS.includes(nameOf(s))).map(s => `${s.rule.sel.slice(0, 70)} loops "${nameOf(s)}", which is not listed`),
-    ...loops.filter(s => split(s.rule.sel, ',').some(sel => !LOOP_IN.test(sel))).map(s => `${s.rule.sel.slice(0, 70)} loops outside a picture`),
+    ...loops.filter(s => nameOf(s) === 'lkp' ? s.rule.sel !== LEAK_RING || bare(s.d.value) !== 'lkp 2s ease-out infinite'
+      : split(s.rule.sel, ',').some(sel => !LOOP_IN.test(sel))).map(s => `${s.rule.sel.slice(0, 70)} has an unexpected loop`),
+    ...(!stillLeak ? ['the leak ring must stop under prefers-reduced-motion'] : []),
     ...rules(css).filter(r => /animation-iteration-count\s*:/.test(r.body)).map(r => `${r.sel.slice(0, 70)} gives a count apart from its animation, where this check cannot hold it`),
     ...(loops.length && !still ? ['nothing stops the loops under prefers-reduced-motion'] : [])]);
   // a list of what is left alone that names something no longer there would hide a new fault behind an old excuse
