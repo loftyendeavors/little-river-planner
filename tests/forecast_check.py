@@ -586,6 +586,212 @@ with sync_playwright() as pw:
             wait(400)
     check("#693: temporary chef check records are undone cleanly", js("return S.undo.length;") == u_chef)
 
+    # ══ #740: buyer scope in A list to send — every buyer choice, season vs week-by-week, exports, personal crops and account prices ══
+    u_scope = js("return S.undo.length;")
+    scope_sub = js("""const eng = S.engine, m = HV.model('commercial'), weeks = F.periods(m, 'week');
+      const custs = (S.plan.customers || []).filter(c => c && c.name && Number(c.share) > 0).sort((a, b) => Number(b.share) - Number(a.share));
+      const custA = custs[0], custB = custs.find(c => c.id !== custA?.id && Number(c.share) !== Number(custA?.share));
+      if (!custA || !custB) return null;
+      const sendOf = (eng0, m0) => {
+        const real = v => !!v.id && !!eng0.variety(v.id)?.name?.trim();
+        return { ...m0, rows: m0.rows.map(row => {
+          if (!row.varieties.some(real)) return { ...row, varieties: [] };
+          const plain = row.varieties.filter(v => !real(v)).length === 1;
+          return { ...row, varieties: row.varieties.map(v => (real(v) ? v : { ...v, ...(plain ? { id: '' } : {}), name: row.name })) };
+        }) };
+      };
+      const send = sendOf(eng, m);
+      const sheetA = F.seasonSheet(send, { farm: S.plan.settings.farm || 'Farm', buyer: custA, prices: true, customers: S.plan.customers || [], demand: S.plan.lrfNext?.buyerDemand || [], engine: eng });
+      const sheetB = F.seasonSheet(send, { farm: S.plan.settings.farm || 'Farm', buyer: custB, prices: true, customers: S.plan.customers || [], demand: S.plan.lrfNext?.buyerDemand || [], engine: eng });
+      const itemsA = sheetA.sections.flatMap(s => s.items), itemsB = sheetB.sections.flatMap(s => s.items);
+      let priceRow = null, itemA = null, itemB = null;
+      for (const row of m.rows) {
+        if (row.group !== 'produce' || row.thing) continue;
+        const a = itemsA.find(x => x.key === row.key), b = itemsB.find(x => x.key === row.key);
+        const lp = eng.harvestFor(row.cropId)?.price?.value;
+        if (a && b && a.weekly > b.weekly && lp > 0 && /^\d/.test(a.price) && /^\d/.test(b.price)) {
+          priceRow = row; itemA = a; itemB = b; break;
+        }
+      }
+      if (!priceRow) return null;
+      const personalRow = m.rows.find(r => r.key !== priceRow.key && r.group === 'produce' && !r.thing && r.plantings.length > 0 && !r.name.includes(priceRow.name) && !priceRow.name.includes(r.name));
+      if (!personalRow) return null;
+      const personalIds = [...new Set(personalRow.plantings.map(x => x.p.id))];
+      const acctPrice = +(Number(itemA.price) + 1.37).toFixed(2);
+      window.__scopeOrigPrices = { id: custA.id, had: Object.prototype.hasOwnProperty.call(custA, 'prices'), prices: custA.prices ? JSON.parse(JSON.stringify(custA.prices)) : undefined };
+      custA.prices = { ...(custA.prices || {}), [priceRow.cropId]: { unit: priceRow.unit, price: acctPrice } };
+      A.setUse('planting', personalIds, 'personal');
+      const wk0 = weeks.find(c => F.sendShown(F.sum(priceRow.days, c.i0, c.i1), priceRow.unit) > 0) || weeks[0];
+      const beforeDemand = (S.plan.lrfNext && S.plan.lrfNext.buyerDemand) || null;
+      const demand = [...(beforeDemand || []), { id: JSON.stringify([wk0.key, priceRow.key, 'name/harbor kitchen']), buyerId: 'name/harbor kitchen', buyer: 'Harbor Kitchen', week: wk0.key, product: priceRow.key, cropId: priceRow.cropId, name: priceRow.name, unit: priceRow.unit, amount: 5 }];
+      A.commit('Demand buyer for buyer-scope check', [{ kind: 'own', key: 'buyerDemand', before: beforeDemand, after: demand }]);
+      return {
+        farm: S.plan.settings.farm || 'Farm',
+        year: m.year,
+        custA: custA.name,
+        custB: custB.name,
+        priceKey: priceRow.key,
+        priceCrop: priceRow.name,
+        priceUnit: priceRow.unit,
+        listPrice: itemB.price,
+        acctPrice: acctPrice.toFixed(2),
+        personalCrop: personalRow.name,
+      };""")
+    wait(500); settle_dialogs()
+    check("#740: staged two distinct share accounts, a custom account price, a personal-use crop and a demand-only buyer", bool(scope_sub and scope_sub["custA"] and scope_sub["custB"]), scope_sub)
+    if scope_sub:
+        def download_csv():
+            try:
+                with page.expect_download(timeout=20000) as dl: page.click("#hvCsv")
+                with open(dl.value.path(), encoding="utf-8", newline="") as f:
+                    return dl.value.suggested_filename, list(csv.reader(f))
+            except Exception as e:
+                errors.append("spreadsheet740: " + str(e)[:160])
+                return "", []
+        def read_share_state():
+            info = js("""const r = $('hvShareRange'), sc = hook('fc-share-scope');
+              return {
+                buyerVal: hook('fc-share-for')?.value,
+                rangeVal: r ? r.value : null,
+                rangeOpts: r ? [...r.options].map(o => o.value) : [],
+                describedBy: r ? r.getAttribute('aria-describedby') : null,
+                scopeVisible: sc ? (!sc.hidden && seen(sc)) : false,
+                scopeText: sc ? txt(sc) : '',
+                preview: $('hvSheet') ? $('hvSheet').textContent : '',
+              };""")
+            page.click("#hvCopy"); wait(150)
+            copied = page.evaluate("async () => { try { return await navigator.clipboard.readText(); } catch (_) { return ''; } }")
+            printed = js("""const wasPrint = window.print; window.print = () => {}; $('hvPrint').click(); window.print = wasPrint;
+              const t = $('printSheet') ? $('printSheet').textContent : ''; document.body.classList.remove('printing'); return t;""")
+            csv_name, csv_rows = download_csv()
+            return {**info, "copied": copied, "printed": printed, "csvName": csv_name, "csvRows": csv_rows}
+        try:
+            click("#hvShareBtn", 500)
+            page.check("#hvSharePrice"); wait(200)
+            ev_init = js("return { opts: [...$('hvShareRange').options].map(o => o.value), val: $('hvShareRange').value, scopeHidden: hook('fc-share-scope')?.hidden };")
+            page.select_option("#hvShareRange", "weeks"); wait(250)
+            ev_weeks = read_share_state()
+            ev_want = js("""const eng = S.engine, m = HV.model('commercial'), s = F.season(m), cols = s ? F.periods(m, 'week', s.i0, s.i1) : [];
+              const real = v => !!v.id && !!eng.variety(v.id)?.name?.trim();
+              const send = { ...m, rows: m.rows.map(row => !row.varieties.some(real) ? { ...row, varieties: [] } : row) };
+              const opts = { farm: arg.farm, grain: 'week', varieties: false, prices: true };
+              const slug = s0 => String(s0 || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'farm';
+              return { text: F.text(send, cols, opts), csv: F.csv(send, cols, opts), csvName: `${slug(arg.farm)}-availability-${m.year}.csv` };""", scope_sub)
+            ev_csv_want = list(csv.reader(ev_want["csv"].splitlines())) if ev_want and ev_want["csv"] else []
+            ev_csv_joined = "\n".join(",".join(r) for r in ev_weeks["csvRows"])
+            check("#740: Everyone offers the four farm-wide ranges and week-by-week agrees across preview, Copy, Print and CSV without personal crops or account prices",
+                  ev_init["opts"] == ["this", "four", "weeks", "months"] and ev_init["scopeHidden"] is True
+                  and ev_weeks["rangeVal"] == "weeks" and ev_weeks["scopeVisible"] is False
+                  and ev_weeks["preview"] == ev_want["text"] and ev_weeks["copied"] == ev_want["text"] and ev_weeks["printed"] == ev_want["text"]
+                  and ev_weeks["csvName"] == ev_want["csvName"] and ev_weeks["csvRows"] == ev_csv_want
+                  and scope_sub["personalCrop"] not in ev_weeks["copied"] and scope_sub["personalCrop"] not in ev_csv_joined
+                  and f"@ ${scope_sub['acctPrice']}" not in ev_weeks["copied"],
+                  {"init": ev_init, "range": ev_weeks["rangeVal"], "csvName": ev_weeks["csvName"], "wantCsvName": ev_want["csvName"], "sameText": ev_weeks["copied"] == ev_want["text"], "sameCsv": ev_weeks["csvRows"] == ev_csv_want})
+
+            buyer_options = js("return [...hook('fc-share-for').options].filter(o => o.value !== '').map(o => ({ val: o.value, label: o.textContent }));")
+            buyer_results = {}
+            all_buyers_ok = True
+            buyer_bad = []
+            for opt in buyer_options:
+                page.select_option('[data-hook="fc-share-for"]', value=opt["val"])
+                wait(250)
+                st = read_share_state()
+                want = js("""const eng = S.engine, m = HV.model('commercial'), buyer = F.buyers(S.plan)[Number(arg.val)];
+                  const real = v => !!v.id && !!eng.variety(v.id)?.name?.trim();
+                  const send = { ...m, rows: m.rows.map(row => !row.varieties.some(real) ? { ...row, varieties: [] } : row) };
+                  const opts = { farm: arg.farm, buyer, varieties: false, prices: true, demand: S.plan.lrfNext?.buyerDemand || [], customers: S.plan.customers || [], engine: eng };
+                  const sheet = F.seasonSheet(send, opts), item = sheet.sections.flatMap(s => s.items).find(i => i.key === arg.priceKey);
+                  const slug = s0 => String(s0 || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'farm';
+                  return {
+                    head: sheet.head,
+                    text: F.seasonText(send, opts),
+                    csv: F.seasonCsv(send, opts),
+                    csvName: `${slug(arg.farm)}-${slug(buyer.name)}-season-${m.year}.csv`,
+                    weekly: item ? item.weekly : null,
+                    price: item ? item.price : null,
+                  };""", {**scope_sub, "val": opt["val"]})
+                want_csv_rows = list(csv.reader(want["csv"].splitlines())) if want and want["csv"] else []
+                csv_text_joined = "\n".join(",".join(r) for r in st["csvRows"])
+                ok = (st["rangeOpts"] == ["season"] and st["rangeVal"] == "season"
+                      and st["describedBy"] == "hvShareScope" and st["scopeVisible"] is True and opt["label"] in st["scopeText"]
+                      and want["head"] in st["preview"] and "— what is available" not in st["preview"] and "— what is available" not in st["copied"]
+                      and st["copied"] == want["text"] and st["printed"] == want["text"]
+                      and st["csvName"] == want["csvName"] and st["csvRows"] == want_csv_rows
+                      and scope_sub["personalCrop"] not in st["preview"] and scope_sub["personalCrop"] not in st["copied"] and scope_sub["personalCrop"] not in csv_text_joined)
+                if not ok:
+                    all_buyers_ok = False
+                    buyer_bad.append({"buyer": opt["label"], "rangeOpts": st["rangeOpts"], "rangeVal": st["rangeVal"], "csvName": st["csvName"], "wantCsvName": want["csvName"], "sameCopy": st["copied"] == want["text"], "samePrint": st["printed"] == want["text"], "sameCsv": st["csvRows"] == want_csv_rows, "scopeText": st["scopeText"]})
+                buyer_results[opt["label"]] = {"state": st, "want": want}
+            check("#740: every named buyer offers only The whole season and matches preview, Copy, Print and CSV for that buyer without personal crops",
+                  len(buyer_options) >= 3 and all_buyers_ok, buyer_bad[:3])
+
+            resA = buyer_results.get(scope_sub["custA"])
+            resB = buyer_results.get(scope_sub["custB"])
+            rowA_csv = next((r for r in (resA["state"]["csvRows"] if resA else []) if len(r) >= 8 and r[1] == scope_sub["priceCrop"] and r[2] == "All"), None)
+            rowB_csv = next((r for r in (resB["state"]["csvRows"] if resB else []) if len(r) >= 8 and r[1] == scope_sub["priceCrop"] and r[2] == "All"), None)
+            check("#740: distinct buyer accounts show distinct share quantities and account-specific prices vs list prices across preview, Copy, Print and CSV",
+                  bool(resA and resB and rowA_csv and rowB_csv
+                       and resA["want"]["weekly"] > resB["want"]["weekly"]
+                       and f"about {resA['want']['weekly']} a week · ${scope_sub['acctPrice']}" in resA["state"]["copied"]
+                       and f"about {resA['want']['weekly']} a week · ${scope_sub['acctPrice']}" in resA["state"]["preview"]
+                       and rowA_csv[6] == str(resA["want"]["weekly"]) and rowA_csv[7] == scope_sub["acctPrice"]
+                       and f"about {resB['want']['weekly']} a week · ${scope_sub['listPrice']}" in resB["state"]["copied"]
+                       and f"· ${scope_sub['acctPrice']}" not in resB["state"]["copied"]
+                       and rowB_csv[6] == str(resB["want"]["weekly"]) and rowB_csv[7] == scope_sub["listPrice"]
+                       and resA["state"]["copied"] != resB["state"]["copied"] and resA["state"]["copied"] != ev_weeks["copied"]),
+                  {"rowA": rowA_csv, "rowB": rowB_csv, "wantA": resA and resA["want"]["weekly"], "wantB": resB and resB["want"]["weekly"]})
+
+            # Defensive fallback guard: even if range is programmatically forced to weeks while a named buyer stays selected, exports and change never fall back to the whole farm
+            page.select_option('[data-hook="fc-share-for"]', label=scope_sub["custA"])
+            wait(200)
+            js("""const r = $('hvShareRange');
+              const opt = document.createElement('option');
+              opt.value = 'weeks';
+              opt.textContent = 'The whole season, week by week';
+              r.append(opt);
+              r.value = 'weeks';""")
+            forced_csv_name, forced_csv_rows = download_csv()
+            js("$('hvShareRange').dispatchEvent(new Event('change', { bubbles: true }));")
+            wait(200)
+            after_forced = read_share_state()
+            check("#740: a named buyer never falls back to the whole farm even if week-by-week is forced on the range control",
+                  forced_csv_name == resA["want"]["csvName"] and forced_csv_rows == resA["state"]["csvRows"]
+                  and after_forced["rangeOpts"] == ["season"] and after_forced["rangeVal"] == "season"
+                  and after_forced["copied"] == resA["want"]["text"] and after_forced["printed"] == resA["want"]["text"]
+                  and after_forced["csvName"] == resA["want"]["csvName"],
+                  {"forcedCsv": forced_csv_name, "wantCsv": resA and resA["want"]["csvName"], "afterOpts": after_forced["rangeOpts"], "afterVal": after_forced["rangeVal"]})
+
+            # Switching back to Everyone restores the general ranges and the previously selected week-by-week stretch; switching through months and back preserves months
+            page.select_option('[data-hook="fc-share-for"]', value="")
+            wait(250)
+            back_weeks = read_share_state()
+            page.select_option("#hvShareRange", "months"); wait(200)
+            page.select_option('[data-hook="fc-share-for"]', label=scope_sub["custB"]); wait(200)
+            mid_b = js("return { opts: [...$('hvShareRange').options].map(o => o.value), val: $('hvShareRange').value };")
+            page.select_option('[data-hook="fc-share-for"]', value=""); wait(200)
+            back_months = js("return { opts: [...$('hvShareRange').options].map(o => o.value), val: $('hvShareRange').value, scopeHidden: hook('fc-share-scope')?.hidden };")
+            check("#740: switching back to Everyone restores the four farm-wide ranges and remembers the last Everyone stretch across buyer switches",
+                  back_weeks["rangeOpts"] == ["this", "four", "weeks", "months"] and back_weeks["rangeVal"] == "weeks"
+                  and back_weeks["scopeVisible"] is False and back_weeks["copied"] == ev_weeks["copied"] and back_weeks["csvName"] == ev_weeks["csvName"]
+                  and mid_b == {"opts": ["season"], "val": "season"}
+                  and back_months == {"opts": ["this", "four", "weeks", "months"], "val": "months", "scopeHidden": True},
+                  {"back_weeks_val": back_weeks["rangeVal"], "back_weeks_opts": back_weeks["rangeOpts"], "mid_b": mid_b, "back_months": back_months})
+        finally:
+            page.keyboard.press("Escape"); wait(200)
+            js("""const d = document.querySelector('dialog[open]'); if (d) { d.close(); d.remove(); }
+              const saved = window.__scopeOrigPrices;
+              if (saved) {
+                const c = (S.plan.customers || []).find(x => x.id === saved.id);
+                if (c) { if (saved.had) c.prices = saved.prices; else delete c.prices; }
+                delete window.__scopeOrigPrices;
+              }
+              return 1;""")
+    for _ in range(4):
+        if js("return S.undo.length;") > u_scope:
+            js("A.undo(); return 1;")
+            wait(400)
+    check("#740: temporary buyer-scope check records are undone cleanly", js("return S.undo.length;") == u_scope)
+
     # ══ a crop's forecast sold amount by month, in one call ══
     bm = js("""const m = F.build(S.engine, { year: A.planYear(), use: 'commercial' }), row = m.rows.filter(r => r.total > 0).sort((a, b) => b.worth - a.worth)[0], got = F.byMonth(S.engine, row.cropId), line = got.rows.find(r => r.key === row.key);
       return { n: line ? line.sold.length : 0, sold: line ? line.sold.reduce((a, b) => a + b, 0) : -1, worth: line ? line.worth.reduce((a, b) => a + b, 0) : -1, total: row.total, value: row.worth, rows: got.rows.length === m.rows.filter(r => r.cropId === row.cropId).length };""")
