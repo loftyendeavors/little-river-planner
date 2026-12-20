@@ -935,6 +935,21 @@ def run_actions(page):
           ss_first and ss_go and ss_there == {"view": "seeds", "listPressed": "true", "tableShown": True, "query": "", "focus": True, "prints": 0},
           {"ss_rows": [(r["kind"], r["id"], r["name"]) for r in ss_rows[:4]], "ss_there": ss_there})
 
+    # River previews a recount, then opens the real variety. Nothing goes to Recent, the seed ledger or Undo.
+    page.evaluate("LRFApp.setView('map')")
+    river_before = page.evaluate("[JSON.stringify(LRFApp.inventoryNow()), LRFFind.recent()]")
+    river_rows = find(page, "River count 30 seeds Sable Sprite")
+    river_go = enter_on(page, "river", "river-0", 400)
+    river_open = page.evaluate("""() => {
+      const v = LRFApp.state.plan.varieties.find(v => v.name === 'Sable Sprite');
+      return LRFApp.state.view === 'seeds' && !!v &&
+        document.querySelector('[data-hook="seed-card"]')?.dataset.variety === v.id;
+    }""")
+    check("River previews a count and opens the matching variety without changing stock or remembering the draft",
+          len(river_rows) == 2 and "30" in river_rows[0]["name"] and river_go and river_open
+          and river_before == page.evaluate("[JSON.stringify(LRFApp.inventoryNow()), LRFFind.recent()]")
+          and page.evaluate("__fd.plan()") == plan0 and page.evaluate("__fd.undo()") == undo0, river_rows)
+
     # Active buyer name (Corner Bistro) -> opens existing Weekly buyer demand view while Accounts (#713) is unavailable
     buyer = page.evaluate("""(() => { const cs = (LRFApp.state.plan.customers || []).filter(c => c && c.active !== false && !c.deleted && c.name);
       const cb = cs.find(c => /corner bistro/i.test(c.name)) || cs[0]; return cb ? { id: cb.id, name: cb.name } : null; })()""")

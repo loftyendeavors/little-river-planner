@@ -139,7 +139,7 @@
     }
     if (viewOpen('seeds') && root.LRFSeeds) {
       out.push(thing('action', 'action:seed-stock', 'Seed stock', ['seeds', 'inventory', 'lots', 'on hand'], {
-        detail: 'On Seeds · seed inventory, on hand and on order',
+        detail: 'On Seeds · try “River stock” followed by a variety',
         thumb: { glyph: true },
         go: () => goSeedStock(),
         rank: 0
@@ -558,10 +558,62 @@
       return known ? known.get(k) : alive(t) ? t : null;
     }).filter(Boolean);
   }
+  // River uses the current Seeds records. Fetch a bundled inventory before answering,
+  // and never keep a proposed count in Find's recent items.
+  const river = root.LRFRiver?.create(() => {
+    if (!App.state.ready || App.state.unreadable || !viewOpen('seeds') || App.stockBlock()) return null;
+    return { engine: App.state.engine, today: App.today(), inventory: App.inventoryNow() };
+  });
+  let reading = null;
+  function riverGroup(q) {
+    if (!river || !root.LRFSeeds || !viewOpen('seeds') || !/^river[,:]?\s+(?:stock|seed stock|how much|how many|count|i have|i counted)\b/i.test(q.trim())) return null;
+    const request = root.LRFRiver.parse(q);
+    const pending = !App.state.plan.seedInventory && App.state.inventoryRead !== 'ready';
+    let answer;
+    if (!request) {
+      const packets = /\bpackets?\b/i.test(q);
+      answer = [{
+        name: packets ? 'How many seeds or grams are in each packet?' : 'Use a variety and a count in seeds or grams',
+        detail: 'River stock Genovese · River count 14 g Genovese lot A7'
+      }];
+    } else if (pending && !App.state.unreadable && App.state.inventoryRead !== 'failed') {
+      if (!reading) {
+        reading = App.loadInventory().finally(() => {
+          reading = null;
+          if (card?.open && App.state.inventoryRead !== 'loading') draw();
+        });
+      }
+      answer = [{ name: 'Reading seed inventory…', detail: 'Open Seeds to review' }];
+    } else if (pending) {
+      answer = root.LRFRiver.results({ status: 'unavailable' });
+    } else {
+      answer = root.LRFRiver.results(river.call(request.name, request.args));
+    }
+    const items = answer.map((a, i) => ({
+      kind: 'river', id: 'river-' + i, name: a.name, detail: a.detail, word: a.lot ? 'Choose' : 'Seeds',
+      go() {
+        if (a.lot) {
+          box.value = q.trim().replace(/[?.!]$/, '').replace(/\s+left$/i, '') + ' lot ' + a.lot;
+          draw();
+          box.focus();
+          return;
+        }
+        if (!viewOpen('seeds')) return draw();
+        close(false);
+        goSeedStock();
+        if (a.varietyId && App.state.engine.variety(a.varietyId)) goVariety(a.varietyId);
+        settle({ kind: 'action' });
+      }
+    }));
+    return { kind: 'river', label: 'River · seed inventory', items, more: 0 };
+  }
   function draw() {
     const t0 = performance.now(), q = box.value;
+    const answer = riverGroup(q);
     let groups;
-    if (!q.trim()) {
+    if (answer) {
+      groups = [answer];
+    } else if (!q.trim()) {
       const picked = lately();
       groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Views', items: views(), more: 0 }];
     } else {
@@ -623,7 +675,7 @@
   function go(i) {
     const t = rows[i];
     if (!t) return;
-    if (t.kind === 'more') { t.go(); return; }
+    if (t.kind === 'more' || t.kind === 'river') { t.go(); return; }
     recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);
     close(false);
     t.go();

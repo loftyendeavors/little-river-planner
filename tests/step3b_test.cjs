@@ -377,6 +377,67 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
   check('a list holding only a price is carried onto a newer backup', !!carried.plan.assumptions && carried.plan.assumptions.sell[sub.cropId].price === 9);
 }
 
+// River reads the same seed ledger for Find and for a structured request. No saved draft.
+{
+  const River = require(path.join(APP, 'js/river.js'));
+  const basil = { id: 'basil-g', name: 'Genovese', cropId: 'basil' };
+  const planting = (date, amount, extra) => ({ date, amount, cropId: 'basil', varietyId: basil.id, ...extra });
+  const plan = {
+    settings: { year: 2027 }, varieties: [basil],
+    plantings: [
+      planting('2027-01-15', 8, { done: { sow: '2027-01-15' } }),
+      planting('2027-01-25', 30),
+      planting('2027-01-18', 14, { workflow: { seedUse: [{ unit: 'g', quantity: 2 }] } }),
+      planting('2027-01-18', 10)
+    ]
+  };
+  const crop = () => ({ id: 'basil', name: 'Basil' });
+  const engine = {
+    plan, crop, variety: () => basil,
+    calc: p => ({ rack: true, c: crop(), b: {}, sow: E.s2d(p.date), seedG: p.amount })
+  };
+  const lot = (id, quantity, status = 'usable', unit = 'g') => ({
+    id, lotNumber: id, key: 'v:basil-g', unit, quantity, status, usable: status === 'usable'
+  });
+  const inventory = { lots: [lot('A7', 18), lot('B2', 6), lot('C', 10, 'ordered'), lot('D', 50, 'excluded'), lot('E', 40, 'usable', 'seeds')] };
+  const today = '2027-01-17';
+  let ctx = { engine, inventory, today };
+  const river = River.create(() => ctx);
+  const before = JSON.stringify(ctx);
+  const stock = river.call('seed_stock', { variety: 'Genovese' });
+  const grams = stock.summary?.find(s => s.unit === 'g');
+  check('River separates grams, seed counts, excluded lots and pending deliveries',
+    grams?.onHand === 24 && grams.onOrder === 10 && stock.summary.find(s => s.unit === 'seeds')?.onHand === 40, stock);
+  const req = River.parse('River, I have 14 grams of Genovese basil left.');
+  const choose = river.call(req.name, req.args);
+  check('River asks which usable gram lot to recount', choose.status === 'lot' && choose.choices?.join() === 'A7,B2', choose);
+  const preview = patch => river.call(req.name, { ...req.args, lot: 'a7', ...patch });
+  const dry = preview();
+  check('River replaces only A7 in the preview, never adding the recount or pending delivery',
+    dry.status === 'preview' && dry.lotId === 'A7' && dry.before === 18 && dry.delta === -4 && dry.onHand === 20 && dry.onOrder === 10, dry);
+  check('River groups the next day, subtracts prior use and skips both completed and later sowings',
+    dry.next?.day === '2027-01-18' && dry.next.need === 22 && dry.next.short === 2, dry);
+  check('River keeps zero and fractional grams distinct from missing quantities',
+    preview({ quantity: 0 }).onHand === 6 && preview({ quantity: 14.25 }).onHand === 20.25);
+  check('River refuses order, excluded, missing and wrong-unit lots',
+    ['C', 'D', 'E', 'X'].every(id => preview({ lot: id }).status === 'missing_lot'));
+  check('River requires known units and a valid count without a save instruction',
+    [{ unit: 'packets' }, { quantity: null }, { quantity: -1 }, { unit: 'seeds', quantity: 1.5 }, { save: true }]
+      .every(patch => preview(patch).status === 'invalid') && !River.parse('River count 2 packets Genovese'));
+  check('River does not offer a write action or silently accept a different version',
+    river.call('save', req.args).status === 'invalid' && river.call(req.name, req.args, 2).status === 'invalid' &&
+    !River.parse('River received 10 g Genovese') && !River.parse('River sowed 10 g Genovese'));
+  check('River leaves every lot and planting untouched', JSON.stringify(ctx) === before);
+  ctx = { engine, today, inventory: { lots: [lot('A7', 18), lot('A7', 6)] } };
+  check('River stops on a duplicate lot ID', preview().status === 'check_lots');
+  ctx = { engine, today, inventory: { lots: [lot('A7', 18), { ...lot('other', 2), lotNumber: 'a7' }] } };
+  check('River stops when two lots share a printed number', preview().status === 'check_lots');
+  ctx = { engine: { ...engine, plan: { ...plan, varieties: [basil, { ...basil, id: 'other' }] } }, today, inventory };
+  check('River does not guess between two matching varieties', preview().status === 'variety');
+  ctx = null;
+  check('River drops the previous result when stock is unavailable', preview().status === 'unavailable');
+}
+
 // ── the seed order sheet ──
 {
   const need = SL.required(eng), stock = SL.stock(core.seedInventory);

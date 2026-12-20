@@ -27,6 +27,9 @@ def alone(cmd, timeout, env=None, cwd=None):
         except OSError: pass
     return out, err
 NODE = [
+ ('River includes an open order on the shelf', 'js/river.js', 'existing.onHand + delta', 'existing.onHand + existing.onOrder + delta'),
+ ('River picks a lot without asking', 'js/river.js', 'if (options.length !== 1)', 'if (options.length < 1)'),
+ ('River drops one sowing on the same day', 'js/river.js', '(days.get(day) || 0) + job.estimate', 'job.estimate'),
  ('a crop line’s unit is ignored', 'js/engine.js', "String((v && v.cropId === c.id && sellVRule(v.id).unit) || sellRule(c.id).unit || recordUnit(c));", "String((v && v.cropId === c.id && sellVRule(v.id).unit) || recordUnit(c));"),
  ('a variety’s own unit is ignored', 'js/engine.js', "String((v && v.cropId === c.id && sellVRule(v.id).unit) || sellRule(c.id).unit || recordUnit(c));", "String(sellRule(c.id).unit || recordUnit(c));"),
  ('the crop’s price beats the variety’s', 'js/engine.js', "return mine != null ? mine : crops != null ? crops : nonNegative(c.price);", "return crops != null ? crops : mine != null ? mine : nonNegative(c.price);"),
