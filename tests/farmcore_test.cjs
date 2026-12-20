@@ -1839,5 +1839,221 @@ t('roots on an ideal meter prevent a wetter steer even when the balance asks for
   assert.ok(!week.rows.water[0].call.run && !week.rows.water[0].timing.lean);
   assert.ok(!F.digest(week).changes.some(change => change.what === 'last run'));
 });
+
+// ── #799: per-bed soil water balance and valveConsensus ──
+const W799 = req('waterfeed.js');
+const TORO_034 = W799.BUILT_IN.tapes.find(x => x.gpm === 0.34).id;
+const ffPlan = (gardenId, bedCount, plantingSpecs, cropDefaults = {}, extraWater = {}) => {
+  const garden = { id: gardenId, name: gardenId, type: 'field', active: true, order: 99, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const beds = Array.from({ length: bedCount }, (_, i) => ({
+    id: `${gardenId}-b${i + 1}`,
+    bed: String(i + 1),
+    gardenId,
+    type: 'IG',
+    orient: 'NS',
+    w: 3.5,
+    l: 20,
+    active: true
+  }));
+  const plantings = plantingSpecs.map((s, i) => ({
+    id: `${gardenId}-p${i + 1}`,
+    bedId: `${gardenId}-b${s.bed}`,
+    cropId: s.cropId,
+    date: s.date,
+    ...(s.method ? { method: s.method } : {}),
+    ...(s.tapeLines != null ? { tapeLines: s.tapeLines, tapeLinesAt: '2027-06-20T12:00:00.000Z' } : {})
+  }));
+  const baseCrops = (plan.crops || []).slice();
+  for (const [cid, lines] of Object.entries(cropDefaults)) {
+    const idx = baseCrops.findIndex(c => c.id === cid);
+    if (idx >= 0) {
+      baseCrops[idx] = { ...baseCrops[idx], tapeLines: lines };
+    } else {
+      baseCrops.push({ id: cid, tapeLines: lines });
+    }
+  }
+  const book = {
+    setups: { [gardenId]: { tape: TORO_034 } },
+    ...extraWater
+  };
+  const nextPlan = {
+    ...plan,
+    gardens: [...plan.gardens, garden],
+    beds: [...plan.beds, ...beds],
+    plantings: [...plan.plantings, ...plantings],
+    crops: baseCrops,
+    lrfNext: { ...(plan.lrfNext || {}), waterFeed: book }
+  };
+  return { eng: E.create(nextPlan, Lib), book, beds };
+};
+t('valveConsensus (#799 Done when 1): one-crop valve gives the same minutes as the inPerHour route within a minute', () => {
+  const { eng: e1, book, beds } = ffPlan('g-one-crop', 2, [
+    { bed: 1, cropId: 'tomato', date: '2027-05-01', tapeLines: 4 },
+    { bed: 2, cropId: 'tomato', date: '2027-05-01', tapeLines: 4 }
+  ]);
+  const zone = { id: 'z-one', gardenId: 'g-one-crop', name: 'Tomatoes', beds: beds.map(b => b.id) };
+  const day = '2027-07-02';
+  const et0In = 0.245;
+  const c = F.valveConsensus(e1, book, zone, day, { et0In });
+  const flow = W799.zoneRateOn(book, e1, zone, E.s2d(day));
+  const basis = W799.bedBasis(e1, e1.plan.gardens.find(g => g.id === 'g-one-crop'));
+  const totalArea = flow.beds.reduce((sum, id) => sum + basis.areaOf(id), 0);
+  const zoneInPerHr = W799.inchesOver(flow.gpm * 60, totalArea);
+  const directMin = Math.round((et0In * c.lead.kc) / zoneInPerHr * 60);
+  assert.ok(Math.abs(c.minutes - directMin) <= 1, JSON.stringify({ minutes: c.minutes, directMin }));
+  assert.strictEqual(c.spread, 1);
+  assert.strictEqual(c.inTune, true);
+  assert.strictEqual(c.capped, false);
+  assert.ok(c.beds.every(b => b.assumed === false));
+});
+t('valveConsensus (#799 Done when 2): a valve with one unset bed is sized and marks that bed assumed', () => {
+  const { eng: e2, book, beds } = ffPlan('g-unset-799', 2, [
+    { bed: 1, cropId: 'tomato', date: '2027-05-01', tapeLines: 4 },
+    { bed: 2, cropId: 'tomato', date: '2027-05-01' }
+  ]);
+  const zone = { id: 'z-unset', gardenId: 'g-unset-799', name: 'Tomatoes', beds: beds.map(b => b.id) };
+  assert.strictEqual(W799.zoneFlowOn(e2, zone, 0.34, E.s2d('2027-07-02')).gpm, null);
+  const c = F.valveConsensus(e2, book, zone, '2027-07-02', { et0In: 0.245 });
+  assert.ok(Number.isFinite(c.minutes) && c.minutes > 0);
+  const b1 = c.beds.find(b => b.bedId === beds[0].id);
+  const b2 = c.beds.find(b => b.bedId === beds[1].id);
+  assert.strictEqual(b1.assumed, false);
+  assert.strictEqual(b2.assumed, true);
+  assert.strictEqual(b2.lines, 4);
+});
+t('valveConsensus (#799 Front Field North): lettuce 3 lines beside pea, cucumber and bean on 2 gives spread > 2, inTune false, capped at 60 min, no To do', () => {
+  const { eng: eN, book, beds } = ffPlan('g-ff-north', 4, [
+    { bed: 1, cropId: 'lettuce_head', date: '2027-06-15', method: 'tp', tapeLines: 3 },
+    { bed: 2, cropId: 'pea', date: '2027-04-19', method: 'ds' },
+    { bed: 3, cropId: 'cucumber', date: '2027-05-15', method: 'tp' },
+    { bed: 4, cropId: 'bean_bush', date: '2027-05-15', method: 'ds' }
+  ], { pea: 2, cucumber: 2, bean_bush: 2 });
+  const zone = { id: 'z-ffn', gardenId: 'g-ff-north', name: 'Front Field North', beds: beds.map(b => b.id), maxMinutes: 60 };
+  const c = F.valveConsensus(eN, book, zone, '2027-07-02', { et0In: 0.20 });
+  const byBed = n => c.beds.find(b => b.bed === String(n));
+  assert.strictEqual(Math.round(byBed(1).wantMin), 30);
+  assert.strictEqual(Math.round(byBed(2).wantMin), 74);
+  assert.strictEqual(Math.round(byBed(3).wantMin), 62);
+  assert.strictEqual(Math.round(byBed(4).wantMin), 65);
+  assert.strictEqual(byBed(1).assumed, false);
+  assert.strictEqual(byBed(2).assumed, true);
+  assert.strictEqual(c.lead.bed, '2');
+  assert.strictEqual(c.low.bed, '1');
+  assert.strictEqual(c.rawMinutes, 74);
+  assert.strictEqual(c.minutes, 60);
+  assert.strictEqual(c.capped, true);
+  assert.strictEqual(c.runsADay, 1);
+  assert.ok(c.spread > 2 && Math.abs(c.spread - 2.46) <= 0.02, String(c.spread));
+  assert.strictEqual(c.inTune, false);
+  const uncapped = F.valveConsensus(eN, book, { ...zone, maxMinutes: null }, '2027-07-02', { et0In: 0.20 });
+  assert.strictEqual(uncapped.minutes, 74);
+  assert.strictEqual(uncapped.capped, false);
+  const wk = F.weekPlan({ engine: eN, gardenId: 'g-ff-north', date: '2027-07-02' });
+  assert.strictEqual(wk.tasks.some(x => /re-?line|out of tune|spread/i.test(x.text || '')), false);
+});
+t('valveConsensus (#799 Front Field South): bed 4 sets 41 min, bed 9 lettuce RAW 0.18 in sets 2 runs a day, spread 1.15 in tune, hard max scales with runsADay', () => {
+  const { eng: eS, book, beds } = ffPlan('g-ff-south', 9, [
+    { bed: 1, cropId: 'tomato', date: '2027-05-11', method: 'tp', tapeLines: 4 },
+    { bed: 2, cropId: 'tomato', date: '2027-05-11', method: 'tp', tapeLines: 4 },
+    { bed: 3, cropId: 'tomato', date: '2027-05-11', method: 'tp', tapeLines: 4 },
+    { bed: 4, cropId: 'tomato', date: '2027-05-01', method: 'tp' },
+    { bed: 5, cropId: 'tomato', date: '2027-05-01', method: 'tp' },
+    { bed: 7, cropId: 'tomato', date: '2027-05-01', method: 'tp' },
+    { bed: 8, cropId: 'tomato', date: '2027-05-01', method: 'tp' },
+    { bed: 9, cropId: 'lettuce_head', date: '2027-06-15', method: 'tp' }
+  ], { lettuce_head: 3 });
+  const zone = { id: 'z-ffs', gardenId: 'g-ff-south', name: 'Front Field South', beds: beds.map(b => b.id), maxMinutes: 60 };
+  const c = F.valveConsensus(eS, book, zone, '2027-07-02', { et0In: 0.245, hotEt0In: 0.28 });
+  assert.strictEqual(c.beds.length, 8);
+  assert.deepStrictEqual(c.emptyBeds, ['g-ff-south-b6']);
+  assert.strictEqual(c.lead.bed, '4');
+  assert.strictEqual(c.lead.kc, 1.04);
+  assert.strictEqual(c.lead.assumed, true);
+  assert.strictEqual(c.minutes, 41);
+  assert.strictEqual(c.rawMin.bed, '9');
+  assert.ok(Math.abs(c.rawMin.rawIn - 0.176) <= 0.005, String(c.rawMin.rawIn));
+  assert.strictEqual(c.runsADay, 2);
+  assert.ok(Math.abs(c.spread - 1.15) <= 0.02, String(c.spread));
+  assert.strictEqual(c.inTune, true);
+  assert.strictEqual(c.capped, false);
+  const tight = F.valveConsensus(eS, book, { ...zone, maxMinutes: 15 }, '2027-07-02', { et0In: 0.245, hotEt0In: 0.28 });
+  assert.strictEqual(tight.hardMax, 30);
+  assert.strictEqual(tight.minutes, 30);
+  assert.strictEqual(tight.capped, true);
+});
+t('bedSoilWater (#799 Rules 5 & 6): keeps daily per-bed levels, takes driest of several meters, ignores unmarked raw sensor %, respects squeeze precedence and crop boundaries', () => {
+  const days = [
+    { date: '2027-06-30', etcIn: 0.20, appliedIn: 0, rainIn: 0 },
+    { date: '2027-07-01', etcIn: 0.20, appliedIn: 0.10, rainIn: 0 },
+    { date: '2027-07-02', etcIn: 0.20, appliedIn: 0, rainIn: 0 }
+  ];
+  const marks = {
+    full: { reading: 27, at: '2027-06-25T10:00:00.000Z' },
+    refill: { reading: 17, at: '2027-06-25T10:00:00.000Z' }
+  };
+  const meters = [
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'door', spot: 'door', value: 24, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'mid', spot: 'middle', value: 18, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'back', spot: 'back', value: 22, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'out', spot: 'out', pctUsable: 10, steppedOut: true },
+    { date: '2027-07-02', at: '2027-07-02T14:00:00.000Z', meterId: 'raw', value: 12 }
+  ];
+  const res = F.bedSoilWater({ bedId: 'b1', crop: 'tomato', tawIn: 1.5, p: 0.4, startLevel: 90 }, days, [], meters);
+  assert.strictEqual(res.daily.length, 3);
+  assert.strictEqual(res.daily[0].source, 'account');
+  assert.strictEqual(res.daily[1].source, 'meter');
+  assert.strictEqual(res.daily[1].meterId, 'mid');
+  assert.strictEqual(res.daily[1].level, 64);
+  assert.strictEqual(res.daily[1].band, 'Getting dry');
+  assert.strictEqual(res.daily[1].meterCount, 3);
+  assert.strictEqual(res.daily[1].meterSpread, 24);
+  assert.strictEqual(res.daily[2].source, 'account');
+  assert.ok(res.daily[2].level > 40 && res.daily[2].level < 64, JSON.stringify(res.daily[2]));
+  const withSqueeze = F.bedSoilWater({ bedId: 'b1', crop: 'tomato', tawIn: 1.5, p: 0.4, startLevel: 90 }, days, [{ date: '2027-07-01', feel: 'soggy' }], meters);
+  assert.strictEqual(withSqueeze.daily[1].source, 'feel');
+  assert.strictEqual(withSqueeze.daily[1].level, 100);
+  const unmarkedRatio = F.bedSoilWater({ bedId: 'b1', crop: 'tomato', tawIn: 1.5, p: 0.4 }, [], [], [{ date: '2027-07-01', ratio: 0.75 }]);
+  assert.strictEqual(unmarkedRatio.source, 'meter');
+  assert.strictEqual(unmarkedRatio.bandSource, 'table');
+  assert.strictEqual(unmarkedRatio.band, 'Too dry');
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'cover_oats' }), null);
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'mg_pea' }), null);
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'pea' }), 'pea');
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'bean_bush' }), 'bean');
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'salanova' }), 'lettuce');
+});
+t('valveConsensus (#799 Rules 5 & 6): reads placed soil meters from book.soil, takes the driest meter per bed, ignores readings before marks, and breaks equal-want ties toward the drier bed', () => {
+  const marks = {
+    full: { reading: 27, at: '2027-07-01T12:00:00.000Z' },
+    refill: { reading: 17, at: '2027-07-01T12:00:00.000Z' }
+  };
+  const probePlacements = {
+    pDoor: { id: 'pDoor', gateway: 'Barn', channel: 'soil_ch1', gardenId: 'g-meter-799', bedId: 'g-meter-799-b2', spot: 'door', startAt: '2027-06-01T00:00:00.000Z', marks },
+    pMid: { id: 'pMid', gateway: 'Barn', channel: 'soil_ch2', gardenId: 'g-meter-799', bedId: 'g-meter-799-b2', spot: 'middle', startAt: '2027-06-01T00:00:00.000Z', marks }
+  };
+  const soil = {
+    rBefore: { id: 'rBefore', kind: 'soilmoisture', gateway: 'Barn', channel: 'soil_ch2', observedAt: '2027-07-01T10:00:00.000Z', value: 17 },
+    rDoor: { id: 'rDoor', kind: 'soilmoisture', gateway: 'Barn', channel: 'soil_ch1', observedAt: '2027-07-02T14:00:00.000Z', value: 25 },
+    rMid: { id: 'rMid', kind: 'soilmoisture', gateway: 'Barn', channel: 'soil_ch2', observedAt: '2027-07-02T14:00:00.000Z', value: 18 }
+  };
+  const { eng: eM, book, beds } = ffPlan('g-meter-799', 2, [
+    { bed: 1, cropId: 'tomato', date: '2027-05-01', method: 'tp', tapeLines: 4 },
+    { bed: 2, cropId: 'tomato', date: '2027-05-01', method: 'tp', tapeLines: 4 }
+  ], {}, { probePlacements, soil });
+  const zone = { id: 'z-m799', gardenId: 'g-meter-799', name: 'Metered', beds: beds.map(b => b.id) };
+  const days = [
+    { date: '2027-07-01', et0In: 0.20, appliedMinutes: 60, rainIn: 0 },
+    { date: '2027-07-02', et0In: 0.20, appliedMinutes: 0, rainIn: 0 }
+  ];
+  const c = F.valveConsensus(eM, book, zone, '2027-07-02', { et0In: 0.20, days });
+  const b1 = c.beds.find(b => b.bed === '1');
+  const b2 = c.beds.find(b => b.bed === '2');
+  assert.strictEqual(b2.soil.daily[0].source, 'account');
+  assert.strictEqual(b2.soil.daily[1].source, 'meter');
+  assert.strictEqual(b2.soil.daily[1].meterId, 'pMid');
+  assert.strictEqual(b2.level, 64);
+  assert.strictEqual(b1.source, 'account');
+  assert.strictEqual(c.lead.bed, '2');
+});
 finished = true;
 

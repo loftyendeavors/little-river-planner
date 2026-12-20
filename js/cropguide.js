@@ -392,6 +392,16 @@
           source: 'Starting value, no source',
           checked: '2026-12-15',
           kind: 'starting'
+        },
+        rootDepth: {
+          label: 'Full root depth under drip',
+          value: 1.5,
+          unit: 'ft',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
         }
       },
       feed: {
@@ -583,6 +593,16 @@
           source: 'Starting value, no source',
           checked: '2026-12-15',
           kind: 'starting'
+        },
+        rootDepth: {
+          label: 'Full root depth under drip',
+          value: 1.25,
+          unit: 'ft',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
         }
       },
       feed: {
@@ -771,6 +791,16 @@
           source: 'Starting value, no source',
           checked: '2026-12-15',
           kind: 'starting'
+        },
+        rootDepth: {
+          label: 'Full root depth under drip',
+          value: 1.5,
+          unit: 'ft',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
         }
       },
       feed: {
@@ -805,6 +835,16 @@
     lettuce: {
       name: 'Lettuce',
       water: {
+        depletionP: {
+          label: 'Share of available water before it slows',
+          value: { p: 0.30, refEtcMm: 5, slope: 0.04 },
+          unit: 'share',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 at ETc about 5 mm a day',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
+        },
         kc: {
           label: 'Crop coefficient (Kc) and stage days',
           value: { ini: 0.7, mid: 1.0, end: 0.95, stages: [20, 30, 15, 10] },
@@ -812,6 +852,86 @@
           source: ['fao56Tables'],
           sourceDetail: 'Table 12 and Table 11',
           checked: '2026-12-15',
+          kind: 'sourced',
+          opened: false
+        },
+        rootDepth: {
+          label: 'Full root depth under drip',
+          value: 0.75,
+          unit: 'ft',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
+        }
+      }
+    },
+    pea: {
+      name: 'Snap pea',
+      water: {
+        depletionP: {
+          label: 'Share of available water before it slows',
+          value: { p: 0.35, refEtcMm: 5, slope: 0.04 },
+          unit: 'share',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 at ETc about 5 mm a day',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
+        },
+        kc: {
+          label: 'Crop coefficient (Kc) and stage days',
+          value: { ini: 0.5, mid: 1.15, end: 1.1, stages: [15, 25, 35, 15] },
+          unit: 'Kc / days',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 12 and Table 11',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
+        },
+        rootDepth: {
+          label: 'Full root depth under drip',
+          value: 1.5,
+          unit: 'ft',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
+        }
+      }
+    },
+    bean: {
+      name: 'Bush bean',
+      water: {
+        depletionP: {
+          label: 'Share of available water before it slows',
+          value: { p: 0.45, refEtcMm: 5, slope: 0.04 },
+          unit: 'share',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 at ETc about 5 mm a day',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
+        },
+        kc: {
+          label: 'Crop coefficient (Kc) and stage days',
+          value: { ini: 0.5, mid: 1.05, end: 0.9, stages: [20, 30, 30, 10] },
+          unit: 'Kc / days',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 12 and Table 11',
+          checked: '2026-12-20',
+          kind: 'sourced',
+          opened: false
+        },
+        rootDepth: {
+          label: 'Full root depth under drip',
+          value: 1.25,
+          unit: 'ft',
+          source: ['fao56Tables'],
+          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-20',
           kind: 'sourced',
           opened: false
         }
