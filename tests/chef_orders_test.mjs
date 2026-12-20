@@ -152,3 +152,20 @@ test('a remembered address requires the invited browser and keeps ordering separ
   assert.equal(sent[0].headers.has('authorization'),false);
   assert.equal(await sent[0].text(),body);
 });
+
+test('denied produce remains on the kitchen receipt with its reason and no charge',async()=>{
+  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
+  const {receiptLines,orderProgress}=await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const order={state:'reserved',lines:[
+    {requested:12000,approved:12000,cents:200},
+    {requested:2000,approved:0,cents:800,reservationReason:'Below quality standards'}
+  ]};
+  const total=()=>receiptLines(order).reduce((sum,l)=>sum+(l.final??l.approved??l.requested)*l.cents/1000,0);
+  assert.equal(total(),2400);
+  assert.ok(orderProgress(order).changed);
+  assert.equal(receiptLines(order)[1].reservationReason,'Below quality standards');
+  order.state='declined';
+  assert.equal(total(),0);
+  assert.deepEqual(receiptLines(order).map(l=>l.requested),[12000,2000]);
+  assert.equal(order.lines[0].final,undefined);
+});
