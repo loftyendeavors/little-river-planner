@@ -20,10 +20,11 @@ Each `*.dc.html` is one board. It is self-contained apart from `support.js` (the
 | `Dashboard.dc.html` | The farm at a glance |
 | `TheMap.dc.html` | The map's lenses and layers at bed level |
 | `PhoneWater`, `PhoneFeed`, `PhoneHouse`, `PhoneClock`, `PhonePush` | The phone pages and the push notification |
-| `ClockPage.dc.html`, `PhoneClockPage.dc.html` | Round 22: one clock's control page, its day as a dial, Run, Stop, Suspend, Resume, Status, every zone. Its look is to follow Hunter's touchscreen closely in its screens and their order, drawn in the planner's own shapes and colours with nothing of Hunter's copied (owner, Dec 19, 6:22 and 6:23 pm): round 23 redraws it |
-| `Leaks.dc.html` | Round 22: leak inference, the leak card, how each line is set, a leak open, fixed and after |
-| `PhoneWalk.dc.html` | Round 22: the walk's leak check and the midday turgor check |
+| `ClockPage.dc.html`, `PhoneClockPage.dc.html` | Round 23: one clock's control page in Hunter's order, Home, Zones (a tile and a Run button each), a zone (Run now, run time, Stop), Status, and the flow-meter version. No dial |
+| `Leaks.dc.html` | Round 23: Needs you, the leak marker on the map, the leak card (verdict and one picture; Why behind a key), the flow-meter version, open, fixed and after |
+| `PhoneWalk.dc.html` | Round 23: the walk's leak check and midday check, with photographic leak and tomato pictures |
 | `R22.dc.html` | Round 22's board: the two decisions, the walk rules, what "keep it" covered |
+| `R23.dc.html` | Round 23's board: the leak red, Hunter's order, the dial dropped, before and after for each board, mismatches with round 21 fixed. `Water`, `PhoneWater` and `TheMap` carry the leak marker as a patch (`source/round23/mappatch.py`) |
 | `R21.dc.html` | Round 21's board: the word sheet and type sizes, the pieces at each width, the Feed choice, and what "keep it" covered |
 
 `pictures/round-21-board.png` is the R21 board as a picture.
