@@ -4349,6 +4349,10 @@ td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-va
 .hv-bar .seg button { padding-inline: var(--space-8); }
 
 /* Forecast • Chef links. Reuse its filter bar, family marks and variety rows. */
+/* The help card uses viewport coordinates. A retained scale on the sheet
+   would offset it by the sheet's position a second time. */
+dialog.chef-setup[open] { animation-name: lrf-fade; }
+.chef-setup > .hint.cols { width: min(520px, 100vw - 24px); overscroll-behavior: contain; }
 .dialog.chef-setup { --chef-hit: var(--control-in); width: min(960px, 100vw - 32px); max-height: calc(100dvh - 32px); overflow-wrap: anywhere; font-size: var(--type-13); }
 .chef-setup :is(.btn, .chip, .seg button) { min-height: var(--chef-hit); white-space: normal; }
 .chef-setup :is(input:not([type="checkbox"]), select) { height: var(--chef-hit); min-width: 0; }
@@ -4369,7 +4373,7 @@ td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-va
 .chef-status input { width: 100%; padding-inline: var(--space-8); }
 .chef-kitchen, .chef-kitchen .field, .chef-options .field { flex: 1; min-width: 0; }
 .chef-actions:empty { display: none; }
-.chef-actions .chef-short { max-width: 20ch; overflow-wrap: anywhere; }
+.chef-actions .chef-short { max-width: 28ch; overflow-wrap: anywhere; }
 .chef-options { align-items: end; gap: var(--space-16); margin-bottom: var(--space-4); }
 .chef-filters, .chef-tools { gap: var(--space-12); }
 .chef-setup .hv-bar { flex: 1; margin: 0; }
@@ -4427,6 +4431,10 @@ td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-va
   .chef-column + .chef-column .chef-crop:first-child { border-top: 1px solid var(--line-soft); }
   .chef-setup .sheet-foot { bottom: calc(-1 * var(--space-16)); padding-block: var(--space-12) var(--space-16); margin-bottom: calc(-1 * var(--space-16)); border-top: 1px solid var(--line); flex-wrap: wrap; }
   .chef-setup .sheet-foot .dlg-hint { width: 100%; }
+}
+@media (max-width: 520px) {
+  .chef-setup > .hint.cols dl { display: block; }
+  .chef-setup > .hint.cols dd + dt { margin-top: var(--space-8); }
 }
 @media (max-width: 359px) {
   .chef-setup .sd-filters .chip, .chef-setup .chef-actions .btn { padding-inline: var(--space-4); }
