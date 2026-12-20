@@ -18,7 +18,11 @@ mode, *terms = sys.argv[5:]
 faults = {
     "node": [
         ("a repair only ticks the task", "walklog.js",
-         "if (row.on) repair.fixedAt = row.at;", "if (false) repair.fixedAt = row.at;", "one repair closes"),
+         "if (row.on) {\n      repair.fixedAt = row.at;\n      repair.fixedOn = row.on;\n    }", "if (false) {\n      repair.fixedAt = row.at;\n      repair.fixedOn = row.on;\n    }", "one repair closes"),
+        ("a backdated repair drops fixedOn", "walklog.js",
+         "      repair.fixedOn = row.on;", "      /* dropped fixedOn */", "a backdated leak repair"),
+        ("unticking a repair leaves fixedOn behind", "walklog.js",
+         "      delete repair.fixedOn;", "      /* kept fixedOn */", "a backdated leak repair"),
         ("the leak photo is forgotten when its task goes", "walklog.js",
          ".concat(rows(w.leaks))", "", "one repair closes"),
         ("a clear check replaces the original find", "walklog.js",
@@ -27,6 +31,8 @@ faults = {
          "if (!zone.beds?.includes(bedId))", "if (false)", "the walk refuses a leak"),
         ("a repair before a find is not noted", "planshape.js",
          "if (found && given(row.fixedAt)", "if (false && given(row.fixedAt)", "a repaired leak and a midday"),
+        ("a repair day before a find is not noted", "planshape.js",
+         "if (found && given(row.fixedOn)", "if (false && given(row.fixedOn)", "a repaired leak and a midday"),
         ("a lost midday reading is allowed through", "merge.js",
          "'drain', 'leaks', 'turgor', 'problems'", "'drain', 'leaks', 'problems'", "a lost midday answer"),
         ("a lost find is allowed through", "merge.js",

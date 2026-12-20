@@ -749,21 +749,61 @@
   }
   // A confirmed leak belongs to the walk. Keep the interval even after the repair:
   // re-reading last week must never turn lost water back into irrigation.
-  function leakIntervals(book, zoneId) {
+  function isDayStr(text) {
+    if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+    return E.d2s(asDate(text)) === text;
+  }
+  function endOfFarmDay(dayStr, farmDay) {
+    const next = addDays(dayStr, 1);
+    let lo = Date.parse(next + 'T00:00:00Z') - 15 * 3600000;
+    let hi = Date.parse(next + 'T00:00:00Z') + 15 * 3600000;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (farmDay(mid) < next) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo - 1;
+  }
+  function leakRepairDay(book, walkDay, row, startDay) {
+    const tick = row.fixedAt && row.id ? book.tasks?.[row.id]?.tick : null;
+    const raw = isDayStr(row.fixedOn) ? row.fixedOn
+      : (tick && tick.at === row.fixedAt && isDayStr(tick.on) ? tick.on : null);
+    if (!raw) return null;
+    const floor = isDayStr(walkDay) ? walkDay : startDay;
+    return raw >= floor ? raw : null;
+  }
+  function resolveLeakEnd(book, walkDay, row, start, farmDay) {
+    const rawEnd = Date.parse(row.fixedAt);
+    const hasFixedAt = row.fixedAt != null && row.fixedAt !== '';
+    const fixedOn = leakRepairDay(book, walkDay, row, farmDay(start));
+    if (fixedOn && (!hasFixedAt || rawEnd >= start)) {
+      if (finite(rawEnd) && rawEnd >= start && farmDay(rawEnd) === fixedOn) return rawEnd;
+      return endOfFarmDay(fixedOn, farmDay);
+    }
+    return rawEnd >= start ? rawEnd : Infinity;
+  }
+  function leakIntervals(book, zoneId, farmDay, tz) {
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const zone = tz || (typeof farmDay === 'function' ? null : Q.farmTimeZone());
+    const dayOf = typeof farmDay === 'function' ? farmDay : (ms => Q.farmDayOf(ms, zone));
     const intervals = [];
     for (const walk of Object.values(book.walks || {})) {
       for (const row of Object.values(walk?.leaks || {})) {
         if (!row || row.zoneId !== zoneId || row.result !== 'found') continue;
         const start = Date.parse(row.foundAt);
-        const end = Date.parse(row.fixedAt);
-        if (finite(start)) intervals.push({ ...row, start, end: end >= start ? end : Infinity });
+        if (!finite(start)) continue;
+        const walkDay = typeof walk?.date === 'string' ? walk.date : null;
+        const end = resolveLeakEnd(book, walkDay, row, start, dayOf);
+        intervals.push({ ...row, walkDay, start, end, tz: zone });
       }
     }
     return intervals.sort((a, b) => a.start - b.start);
   }
-  function lostWater(book, zoneId, at) {
+  function lostWater(book, zoneId, at, timeZone) {
     const ms = Date.parse(at);
-    return leakIntervals(book, zoneId).some(i => ms >= i.start && ms < i.end);
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const tz = Q.farmTimeZone(timeZone);
+    return leakIntervals(book, zoneId, t => Q.farmDayOf(t, tz), tz).some(i => ms >= i.start && ms < i.end);
   }
   // A day may straddle discovery or repair. Apportion its irrigation by the
   // recorded gallons, leaving rain, crop use and probe readings untouched.
@@ -773,11 +813,14 @@
     const tz = Q.farmTimeZone(eng.plan);
     const farmDay = ms => Q.farmDayOf(ms, tz);
     const book = waterFeedOf(eng);
+    const active = intervals.map(i => (i.tz && i.tz !== tz
+      ? { ...i, end: resolveLeakEnd(book, i.walkDay, i, i.start, farmDay), tz }
+      : i));
     let runs;
     return days.map(x => {
-      const overlaps = intervals.some(i => x.date >= farmDay(i.start) && (!finite(i.end) || x.date <= farmDay(i.end)));
+      const overlaps = active.some(i => x.date >= farmDay(i.start) && (!finite(i.end) || x.date <= farmDay(i.end)));
       if (!overlaps || !x.appliedIn) return x;
-      if (finite(Date.parse(x.at))) return lostWater(book, zoneId, x.at) ? { ...x, appliedIn: 0 } : x;
+      if (finite(Date.parse(x.at))) return lostWater(book, zoneId, x.at, tz) ? { ...x, appliedIn: 0 } : x;
       runs ??= W.groups(book, 'run').filter(g => g.chosen.zoneId === zoneId && g.chosen.status !== 'Skipped');
       let total = 0;
       let kept = 0;
@@ -787,14 +830,14 @@
         const { gallons } = W.water(group);
         if (!finite(gallons)) return { ...x, appliedIn: 0 };
         total += gallons;
-        if (!lostWater(book, zoneId, at)) kept += gallons;
+        if (!lostWater(book, zoneId, at, tz)) kept += gallons;
       }
       return { ...x, appliedIn: total > 0 ? x.appliedIn * kept / total : 0 };
     });
   }
 
   function leakState(book, zoneId, date, farmDay) {
-    const intervals = leakIntervals(book, zoneId).filter(i => farmDay(i.start) <= date);
+    const intervals = leakIntervals(book, zoneId, farmDay).filter(i => farmDay(i.start) <= date);
     const open = intervals.find(i => !finite(i.end) || farmDay(i.end) > date);
     const fixed = Math.max(-Infinity, ...intervals.filter(i => finite(i.end) && farmDay(i.end) <= date).map(i => i.end));
     const day = finite(fixed) ? farmDay(fixed) : null;

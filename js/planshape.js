@@ -774,6 +774,9 @@
             if (found && given(row.fixedAt) && !(Date.parse(row.fixedAt) >= Date.parse(row.foundAt))) {
               note(`${here}.fixedAt`, 'a repair without a time at or after the find');
             }
+            if (found && given(row.fixedOn) && !(typeof row.fixedOn === 'string' && row.fixedOn.length === 10 && isDay(row.fixedOn) && (!dated || row.fixedOn >= walk.date))) {
+              note(`${here}.fixedOn`, 'a repair day that is not on or after the find');
+            }
             if (part === 'turgor' && (!['firm', 'flagged', 'limp'].includes(row.answer) || !Array.isArray(row.meters))) {
               note(here, 'a midday check without an answer or meter list');
             }
