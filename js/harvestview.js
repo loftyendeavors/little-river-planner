@@ -922,6 +922,9 @@
           root.LRFChefInbox && App.syncInfo().configured && !framed ? h('button.btn', { type:'button', dataset:{hook:'fc-inbox'},
             onclick: () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand })
           }, 'Chef inbox…') : null,
+          root.LRFOrders && !framed && root.LRFOrders.enabled(App) ? h('button.btn', {
+            type:'button', onclick:() => root.LRFOrders.open(App)
+          }, 'Orders') : null,
           h('button.btn', { type:'button', dataset:{hook:'fc-buyers'}, onclick:()=>openBuyerDemand() }, 'Buyer demand…'),
           h('button.btn.primary', { type: 'button', id: 'hvShareBtn', onclick: share }, 'A list to send…'))),
       figures(m, noYield),

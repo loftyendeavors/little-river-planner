@@ -6446,6 +6446,175 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .dv-remove { justify-self: start; margin-top: var(--space-8); }
 @media (max-width: 1100px) { .dv-two { grid-template-columns: minmax(0, 1fr); } .dv-setup { max-width: 480px; } }
 
+/* Restaurant orders, inside Forecast */
+.fo{font:var(--type-15)/1.4 var(--body);font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere}
+.fo *{box-sizing:border-box}
+.fo h2,.fo h3,.fo p{margin:0}
+.fo b,.fo h2,.fo h3{font-weight:600}
+.fo h2{font-size:var(--type-32);letter-spacing:-.04em}
+.fo h3{font-size:var(--type-24);letter-spacing:-.03em}
+.fo small{font-size:var(--type-13);color:var(--muted);display:block;margin-top:4px}
+.fo-row,.fo-tabs,.fo-pack,.fo form{display:flex;align-items:center;justify-content:space-between;gap:var(--space-8)}
+.fo-row>b{flex:none}
+.fo-top{margin:16px 0}
+.fo-top small{font-size:var(--type-15)}
+.fo button,.fo select,.fo input,.fo summary{font:inherit;color:inherit;padding:var(--space-8) var(--space-12);cursor:pointer;border:0;box-shadow:0 0 0 1px #dbe2dd;border-radius:var(--corner-8);background:white;min-height:44px}
+.fo button:not(:disabled):hover{box-shadow:0 0 0 1px var(--ink)}
+.fo button{font-weight:600}
+.fo button:disabled{cursor:default;opacity:.45}
+.fo .fo-quiet,.fo summary{box-shadow:none;background:transparent;font-size:var(--type-13);text-decoration:underline;text-underline-offset:4px}
+.fo .fo-main{background:var(--ink);box-shadow:none;color:white}
+.fo-tabs{justify-content:flex-start;margin:16px 0 24px;flex-wrap:wrap;gap:var(--space-4)}
+.fo-tabs button{box-shadow:none;background:none}
+.fo-tabs [aria-pressed=true]{background:white;box-shadow:0 1px 4px #13241c18}
+.fo-grid{display:grid;grid-template-columns:34% minmax(0,1fr);gap:var(--space-24);align-items:start}
+.fo-list,.fo-actions{display:grid;gap:var(--space-12)}
+.fo-list button{padding:var(--space-16);text-align:left;border-radius:var(--corner-12);font-weight:400;box-shadow:0 0 0 1px #13241c10}
+.fo-list button[aria-pressed=true]{box-shadow:0 0 0 2px var(--flag)}
+.fo-panel{padding:var(--space-24);background:white;box-shadow:0 0 0 1px #13241c0d,0 8px 24px -12px #13241c1f;border-radius:var(--corner-20)}
+.fo-panel .fo-item,.fo-total,.fo-actions,.fo-invoice,.fo-note{margin-top:16px;padding-top:var(--space-16);border-top:1px solid #e3e7e3}
+.fo .fo-state,.fo-warn,.fo .fo-warn{font-size:var(--type-13);color:#995009}
+.fo-warn:not(:empty){font-size:var(--type-15);margin:16px 0}
+.fo-note{color:var(--muted)}
+.fo-invoice{color:#276344}
+.fo-invoice button{margin-top:12px}
+.fo-total{font-size:var(--type-18)}
+.fo-actions:empty{display:none}
+.fo-pack,.fo form{margin-top:8px;justify-content:flex-start;flex-wrap:wrap}
+.fo-pack label{display:flex;align-items:center;gap:var(--space-8);font-size:var(--type-13)}
+.fo-pack label[hidden]{display:none}
+.fo input[type=number]{width:108px;font-weight:600}
+.fo input[type=checkbox]{box-shadow:none;min-height:20px;width:20px}
+@media(max-width:680px){
+ .fo-panel{padding:var(--space-16)}
+ .fo-grid{grid-template-columns:minmax(0,1fr);gap:var(--space-16)}
+ .fo-list{display:flex;overflow:auto;padding:var(--space-4)}
+ .fo-list button{min-width:min(236px,90%);flex:none}
+ .fo h2{font-size:var(--type-24)}
+ .fo h3{font-size:var(--type-18)}
+ .fo-top small{font-size:var(--type-13)}
+ .fo-tabs button{padding:var(--space-4) var(--space-8);font-size:var(--type-13)}
+ .fo-tabs{margin-bottom:16px;gap:0}
+ .fo-row{flex-wrap:wrap}
+}
+
+/* Restaurant orders in Forecast. */
+.fo-batches{display:grid;gap:var(--space-16)}
+.fo-meter{display:flex;height:12px;margin:var(--space-12) 0;overflow:hidden;border-radius:var(--corner-pill)}
+.fo-meter i{background:var(--ink)}
+.fo-meter i:nth-child(2){background:#80ac90}
+.fo-meter i:last-child{background:repeating-linear-gradient(-55deg,#fbe7dc 0 4px,#edc4ae 4px 8px)}
+.fo .fo-short{color:var(--flag-deep)}
+.fo .fo-covered{color:var(--good)}
+.fo-portion{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--space-8);padding:var(--space-12) 0;border-bottom:1px solid var(--line-soft)}
+.fo-portion label{font-weight:600}
+.fo-portion small,.fo .fo-crate small{font-weight:400}
+.fo-portion input[type=number]{width:84px;text-align:center;font-size:var(--type-18);background:var(--surface);padding:var(--space-4)}
+.fo .fo-portion+small{margin:var(--space-12) 0}
+.fo-batches details{margin-top:var(--space-12)}
+.fo-batches .fo-pack button{flex:1 1 240px}
+.fo-toggle{display:grid;grid-template-columns:1fr 1fr;background:var(--paper);border-radius:var(--corner-12);margin:var(--space-16) 0;padding:var(--space-4)}
+.fo-toggle button[aria-pressed=false]{background:transparent;box-shadow:none;color:var(--muted)}
+.fo .fo-crate{padding:var(--space-16);text-align:left;border-radius:var(--corner-12)}
+.fo-crate>span:last-child{display:block;margin-top:var(--space-8);font-weight:400}
+@media(max-width:680px){
+ .fo-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--paper);border-radius:var(--corner-12);padding:var(--space-4)}
+ .fo input[type=number],.fo select{font-size:var(--type-18)}
+ .fo .fo-pack label{min-height:var(--control-phone)}
+}
+.fo .fo-sandbox{margin:var(--space-8) 0}
+.fo-batches .fo-pack{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.fo .fo-pack label{column-gap:var(--space-8)}
+.fo .fo-pack label input{margin-left:var(--space-4)}
+.fo .fo-item .fo-pack{row-gap:var(--space-8)}
+
+/* Delivery day. Totals and pack progress stay with the selected delivery date. */
+.fo-day{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-16);align-items:start}
+.fo-day .fo-batches{gap:var(--space-12);min-width:0}
+.fo-route{min-width:0}
+.fo-route>.fo-row>div{text-align:right}
+.fo-route>.fo-row>div b{font-size:var(--type-24);letter-spacing:-.03em}
+.fo-route .fo-meter i:last-child{background:var(--line-soft)}
+.fo .fo-crate>span+span{display:block;font-weight:400;line-height:1.4;margin-top:var(--space-8)}
+.fo .fo-day .fo-crate>span:last-child{display:flex;font-size:var(--type-13);border-top:1px solid var(--line-soft);padding-top:var(--space-8)}
+.fo-day .fo-crate small{margin:0}
+.fo-day .fo-crate:first-child{box-shadow:0 0 0 1px #b1c7bb,0 4px 12px #13241c0a}
+.fo-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;margin-top:var(--space-16)}
+.fo-counts b{font-size:var(--type-18)}
+.fo-counts small{margin-top:0}
+.fo-counts>div+div{border-left:1px solid var(--line-soft)}
+.fo .fo-result,.fo-deficit{background:#deece1;color:#204d32;margin:0 0 var(--space-12);padding:var(--space-12);border-radius:var(--corner-12)}
+.fo-deficit{background:#fff2eb;color:#913b1a}
+.fo .fo-weights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-12)}
+.fo form[data-pick]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-12)}
+.fo form[data-pick] select,.fo form[data-pick] input{width:100%;display:block;max-width:100%;margin-top:var(--space-4);font-size:var(--type-18);background:var(--surface)}
+.fo form[data-pick] select{font-size:var(--type-15)}
+.fo form[data-pick] small:empty{display:none}
+.fo form[data-pick] small{font-size:var(--type-15);color:var(--ink);padding:var(--space-12);background:var(--paper);border-radius:var(--corner-8)}
+.fo [data-delivery]{font-weight:600;background:var(--surface);max-width:100%}
+.fo-tabs{margin:var(--space-12) 0}
+.fo .fo-sandbox{font-size:var(--type-13)}
+.fo .fo-main{background:#153f2f;color:white}
+.fo-panel .fo-actions .fo-actions{margin:0;border-top:0;padding:0}
+.fo .fo-top h2{letter-spacing:-.03em}
+.fo-day .fo-route .fo-short{margin:var(--space-8) 0}
+.fo .fo-route .fo-item .fo-short{margin:0}
+@media(max-width:780px){
+ .fo-day{grid-template-columns:minmax(0,1fr)}
+ .fo .fo-top{margin:var(--space-8) 0}
+ .fo .fo-top h2{font-size:var(--type-18)}
+ .fo .fo-top small{font-size:var(--type-13)}
+ .fo .fo-top button{font-size:var(--type-13)}
+ .fo .fo-tabs{display:flex;overflow:auto;flex-wrap:nowrap;gap:var(--space-4);padding:var(--space-4);scrollbar-width:thin}
+ .fo .fo-tabs button{white-space:nowrap;flex:1 0 auto;padding:var(--space-8);font-size:var(--type-13)}
+ .fo .fo-tabs button[aria-pressed=true]{background:white}
+ .fo .fo-counts{margin-top:var(--space-8)}
+ .fo .fo-weights label{font-size:var(--type-13)}
+ .fo .fo-day .fo-panel{padding:var(--space-16)}
+}
+.fo #fo-more[hidden]{display:none}
+.fo .fo-tabs [aria-expanded=true]{color:#174f33;box-shadow:inset 0 0 0 1px var(--line)}
+.fo .fo-batches summary{background:#e8f1ea;color:#184731;font-size:var(--type-15);text-decoration:none;font-weight:600;padding:var(--space-12);min-height:var(--control-phone)}
+.fo [data-pick]>label{font-size:var(--type-13)}
+.fo [data-pick]>label select{font-size:var(--type-15)}
+.fo .fo-route select{font-size:var(--type-15);padding:var(--space-8)}
+.fo .fo-route .fo-row>div b{font-size:var(--type-18)}
+.fo .fo-pack label{min-height:var(--control-phone)}
+@media(max-width:780px){
+ .fo .fo-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:var(--space-4);background:#e3ebe4;gap:var(--space-4)}
+ .fo .fo-tabs button{padding:var(--space-4);white-space:normal}
+ .fo .fo-tabs+.fo-tabs{margin-top:var(--space-4)}
+ .fo .fo-top button{padding:var(--space-8)}
+ .fo .fo-top>div{flex:1}
+ .fo .fo-day .fo-crate{padding:var(--space-12)}
+ .fo .fo-sandbox{font-size:var(--type-11)}
+ .fo button.fo-crate{width:100%;min-width:0}
+}
+
+.fo .fo-pack small[role=status]{flex-basis:100%;color:var(--ink-2)}
+.fo .fo-pack small[role=status]:empty{display:none}
+.fo .fo-deficit summary{padding:var(--space-12) 0 var(--space-4)}
+.fo .fo-deficit small{color:#72452e}
+.fo [data-go=pack]{min-height:var(--control-phone)}
+
+/* Restaurant orders share the planner frame and the phone's working area. */
+body[data-view="orders"] :is(.library,.inspector,.season,.view-sow) { display: none; }
+body[data-view="orders"] .work { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
+body[data-view="orders"] .stage { grid-template-rows: minmax(0,1fr); }
+body[data-view="orders"] .view-orders { display: block; overflow: auto; background: var(--paper); overscroll-behavior: contain; }
+.view-orders > .fo { width: min(100%,1080px); margin: auto; padding: var(--space-12) var(--space-24) var(--space-32); }
+.stage .order-switch { display: none; }
+body.phone:is([data-view="sow"],[data-view="orders"]) .stage:has(.order-switch:not([hidden])) { grid-template-rows: auto minmax(0,1fr); }
+body.phone:is([data-view="sow"],[data-view="orders"]) .stage .order-switch:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; margin: var(--space-4) var(--space-8); }
+.stage .order-switch button { min-height: var(--control-phone); font-size: var(--type-15); }
+:is(.order-switch,.views) [data-pending]::after { content: attr(data-pending); display: inline-block; margin-left: var(--space-4); padding: 0 var(--space-8); border-radius: var(--corner-pill); color: var(--raised); background: var(--ink); font-size: var(--type-13); }
+@media (max-width: 720px) {
+  .view-orders > .fo { padding: 0 var(--space-12) calc(var(--space-24) + env(safe-area-inset-bottom)); }
+  .view-orders .fo-top { margin-top: var(--space-8); }
+  .view-orders .fo h2 { font-size: var(--type-24); }
+  .view-orders .fo .fo-top small { font-size: var(--type-13); }
+}
+
 /* ── water, feed and crop steering: shared pieces (js/watercharts.js, docs/design/water-and-steering/STYLE.md, #857) ── */
 :root {
   --w-ground: #e6ece8;
