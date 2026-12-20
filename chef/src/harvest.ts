@@ -15,7 +15,7 @@ async function loadCatalog(){
 }
 // Pause while a chef is editing so an update cannot change a choice under their finger.
 export function followSheet(idle:()=>boolean, receive:(sheet:any,catalog:any)=>void,
-  url:string,status:(value:'offline'|'gone'|'ok')=>void,revision=()=>0){
+  url:string,status:(value:'offline'|'gone'|'ok')=>void,revision=()=>0,credentials:RequestCredentials='omit'){
   let active=true
   let pending=false
   const read=async()=>{
@@ -26,7 +26,7 @@ export function followSheet(idle:()=>boolean, receive:(sheet:any,catalog:any)=>v
     const deadline=setTimeout(()=>ac.abort(),9000)
     try{
       const photos=loadCatalog()
-      const res=await fetch(url,{cache:'no-store',mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:ac.signal})
+      const res=await fetch(url,{cache:'no-store',mode:'same-origin',credentials,redirect:'error',referrerPolicy:'no-referrer',signal:ac.signal})
       if(!active)return
       if(res.status===410||res.status===404){
         status('gone')

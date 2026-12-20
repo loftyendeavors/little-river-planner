@@ -2581,3 +2581,17 @@ html{scroll-padding-top:125px}
   .calendar .seasonMap:not(.longMap) .mapAxis button span{display:block}
   .calendar .seasonMap:not(.longMap) .mapAxis button b{display:none}
 }
+
+/* The short address belongs to this kitchen on this browser. */
+button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px 0 0; background:none; color:inherit; border:0; min-height:44px; }
+.kitchenAddress > svg:last-child { position:absolute; right:0; bottom:4px; color:var(--mute); }
+.shortLink { display:grid; gap:16px; padding:16px; font-size:15px; line-height:1.45; }
+.shortAddress { display:grid; gap:4px; min-width:0; }
+.shortLink b { overflow-wrap:anywhere; color:var(--mute); font-size:13px; font-weight:500; }
+.shortLink strong { overflow-wrap:anywhere; color:var(--ink); font-size:24px; line-height:1.2; font-weight:700; }
+.shortLink p { margin:0; }
+@media(max-width:370px) {
+  .top button.brand.kitchenAddress { padding-right:0; }
+  .top .kitchenAddress > svg:last-child { width:12px; height:12px; bottom:auto; top:4px; }
+  .top button.kitchenAddress b { padding-right:16px; }
+}
