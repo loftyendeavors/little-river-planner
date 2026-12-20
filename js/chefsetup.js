@@ -107,13 +107,14 @@
     }
     const close = () => panel.close();
     const cancel = () => btn('Cancel', close);
-    const guide = help('Set what each kitchen can request. Changes appear when you update its link.', null, [
-      ['Copy invite', 'Send this private link for a first visit or a new device.'],
-      ['Short link', 'The chef taps the kitchen name and chooses “Remember on this browser” for 30 days.'],
-      ['Season planning', 'Offer planned crops or the full library. Requests arrive in Chef inbox as notes.'],
-      ['Live harvest', 'Offer the kitchen’s priced share by week. Earlier planning notes stay available.'],
-      ['Categories', 'The number beside each category counts available choices. Turn a category off to hide it from this kitchen.'],
-      ['Varieties', 'Open a crop to choose varieties. A dash means some are included. Search only narrows this list.']
+    const guide = help('Create or update the link to publish your crop choices.', null, [
+      ['Copy invite', 'Send this private link for a first visit or a new browser.'],
+      ['Copy shortcut', 'For return visits on the same browser. Open the invite, tap the kitchen name and choose “Remember on this browser” for 30 days.'],
+      ['Edit share', 'Set this kitchen’s usual share of the harvest. Crop exceptions stay in place.'],
+      ['Season planning', 'Offer planned crops or the full seed library. Requests reserve no harvest.'],
+      ['Live harvest', 'Show priced quantities for the kitchen’s share each week.'],
+      ['Crops & varieties', 'Turn off a category to hide it. Open a crop to choose varieties. A dash means some are selected. Search leaves your choices intact.'],
+      ['Notes', 'Read or send a note. Back returns to your crop choices.']
     ], { label: 'How chef links work', cols: true });
     const panel = h('dialog.dialog.wide.chef-setup', { 'aria-label': 'Chef links' },
       h('div.chef-head', h('h2', { tabIndex: -1, autofocus: true }, 'Chef links'), guide, header), status, body);
@@ -238,26 +239,30 @@
         add(clear(options), refresh, newKitchen, link.url ? withdraw : null);
         add(header, h('p.frame-figs', h('span', model.year + ' · ',
           link.url && !link.paused ? 'Published ' : '', h('b', state))), menu);
-        const shareButton = btn('Share ' + (Number(buyer.share) || 0) + '%', allocation);
+        const shareButton = btn('Edit share · ' + (Number(buyer.share) || 0) + '%', allocation);
+        const reply = h('textarea', { rows: 3, maxLength: 1200 });
         function conversation() {
           notes = true;
           clear(actions);
           shareButton.remove();
-          const reply = h('textarea', { rows: 3, maxLength: 1200 });
-          const send = btn('Send note', () => {
-            if (!reply.value.trim()) return;
-            run(send, async () => {
+          const send = btn('Send note', async () => {
+            if (!reply.value.trim() || reply.readOnly) return;
+            reply.readOnly = true;
+            await run(send, async () => {
               await link.reply(reply.value.trim());
               await load(buyer.id, true);
             });
+            reply.readOnly = false;
           }, true);
-          const back = btn('Sheet settings', draw);
+          send.disabled = !reply.value.trim();
+          reply.oninput = () => { send.disabled = !reply.value.trim(); };
+          const back = btn('Back', draw);
           back.classList.add('back', 'quiet');
           add(clear(view), group(h('h3', 'Kitchen notes'),
             thread?.notes.length ? [...thread.notes].reverse().map(n => group(h('b', (n.side === 'farm' ? 'You' : buyer.name) +
               (n.planning ? ' · Season planning' : '')), hint(new Date(n.at).toLocaleString()),
               h('div', { style: { whiteSpace: 'pre-wrap' } }, n.text))) : hint('No notes yet.'),
-            h('label.fld', 'Reply to ' + buyer.name, reply)), foot(back, cancel(), send));
+            h('label.fld', (thread?.notes.length ? 'Reply to ' : 'Note to ') + buyer.name, reply)), foot(back, send));
         }
         function allocation() {
           clear(actions);
@@ -281,9 +286,9 @@
             }
             await load(buyer.id);
           }, true);
-          add(clear(view), group(h('h3', buyer.name),
+          add(clear(view), group(h('h3', 'Harvest share'),
             h('label.fld', 'Usual share (%)', input),
-            hint('This changes the saved forecast for this kitchen. Crop exceptions stay in place. If shares exceed 100%, the farm divides the harvest proportionally.'),
+            hint('Saving updates this kitchen’s forecast and keeps crop exceptions. If shares total more than 100%, the harvest is divided proportionally.'),
             foot(btn('Cancel', draw), save)));
           input.focus();
         }
@@ -354,13 +359,13 @@
             const shortcut = returnAddress(link.url, buyer.name);
             const copy = btn('Copy invite', () => copyAddress(link.url,
               'Private invitation copied. Send it to ' + buyer.name + ' for their first visit.'));
-            const back = btn('Copy ' + shortcut.path, () => copyAddress(shortcut.url,
-              'Return link copied. It works on a browser that has remembered this kitchen. Send the private invite to a new device.'));
-            back.classList.add('chef-short');
-            back.title = 'Copy ' + shortcut.url + ' for a returning chef';
-            back.setAttribute('aria-label', 'Copy return link ' + shortcut.path);
+            copy.title = 'Send this private invitation for a first visit or a new browser';
+            const copyShortcut = btn('Copy shortcut ' + shortcut.path, () => copyAddress(shortcut.url,
+              'Shortcut copied. It works only in a browser that remembers this kitchen. For a new browser, use Copy invite.'));
+            copyShortcut.classList.add('chef-short');
+            copyShortcut.title = 'For a browser that already remembers this kitchen';
             const messages = btn('Notes' + (thread?.notes.length ? ' (' + thread.notes.length + ')' : '') + '…', conversation);
-            add(clear(actions), copy, back, messages);
+            add(clear(actions), copy, copyShortcut, messages);
             if (link.paused) add(view, hint('Paused. Publish a sheet to resume this link.'));
           }
           const filters = h('div.sd-filters', { role: 'group', 'aria-label': 'Categories shown to chef' });
