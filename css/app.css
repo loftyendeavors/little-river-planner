@@ -7633,8 +7633,16 @@ body.phone .top.river-active .brand { visibility: hidden; }
   body.phone #settleBadge { width: var(--control-phone); min-width: var(--control-phone); overflow: hidden; justify-content: flex-end; text-indent: -100vw; }
   body.phone #settleBadge b { text-indent: 0; margin: auto; }
 }
-@media (max-width: 1140px) {
-  body:not(.phone) .top[data-tight] #pvoice { display: none; }
+@media (max-width: 1340px) {
   body:not(.phone) .top[data-tight] #settleBadge { overflow: hidden; text-indent: -100vw; width: var(--control); justify-content: flex-end; }
   body:not(.phone) .top[data-tight] #settleBadge b { margin: auto; text-indent: 0; }
+}
+/* Leave the farm name intact before shortening it to make room for River.
+   At tight widths the microphone stays available inside the field. */
+@media (min-width: 1500px) and (max-width: 1850px) {
+  .top:not([data-brand]) .views button { padding-inline: var(--space-8); }
+}
+@media (max-width: 1340px) {
+  body:not(.phone) .top[data-brand="short"] .views button { padding-inline: var(--space-4); }
+  body:not(.phone) .top[data-tight] #pvoice { display: none; }
 }
