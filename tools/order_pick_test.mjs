@@ -70,3 +70,12 @@ test('split preserves each unit, returns the exact available amount and caps eac
   }
   assert.deepEqual(ui.shareAvailable([{amount:12000},{amount:8000}],15000,'lb'),[9000,6000]);
 });
+
+test('review accepts a manual split and rejects excess, wrong units and invalid inputs',()=>{
+  const g={unit:'lb',parts:[{amount:12000},{amount:8000}],free:15000};
+  assert.equal(ui.splitBalance(g,[10000,5000]),0);
+  assert.equal(ui.splitBalance(g,[9000,5500]),500);
+  assert.equal(ui.splitBalance(g,[10000,6000]),-1000);
+  assert.equal(ui.splitBalance({...g,unit:'head'},[9500,5500]),null);
+  for(const xs of [[0],[13000,2000],[-1,8000],[NaN,1000],[0.5,2000]]) assert.equal(ui.splitBalance(g,xs),null);
+});
