@@ -1719,7 +1719,23 @@
     render();
   }
   function init() {
-    App.on('plan', refresh); App.on('view', onView); App.on('nursery', refresh);
+    const syncShown = () => `${App.friendsFarm() ? 1 : 0}${root.LRFWaterView && root.LRFWaterView.on() ? 1 : 0}${root.LRFClimateView && root.LRFClimateView.on() ? 1 : 0}`;
+    let shownSync = '';
+    const onPlan = () => {
+      if (App.state.ready) shownSync = syncShown();
+      refresh();
+    };
+    const onSync = () => {
+      if (!App.state.ready) return;
+      const now = syncShown();
+      if (now === shownSync) return;
+      shownSync = now;
+      refresh();
+    };
+    App.on('plan', onPlan);
+    App.on('view', onView);
+    App.on('nursery', refresh);
+    App.on('sync', onSync);
     const redrawn = samePlanYear();
     App.on('date', detail => {
       if (!redrawn(detail)) dateMoved = App.state.view === 'sow';   // the planner's date set while Tasks is on screen is the one the Nursery opens on

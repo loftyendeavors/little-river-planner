@@ -1,4 +1,5 @@
 """Exercise first setup, the phone refill card and the irrigation dashboard on the made-up farm."""
+import base64
 import functools
 import http.server
 import json
@@ -1070,6 +1071,65 @@ try:
         check('Water shows a quiet note while a placed soil meter is unmarked and clears it once marked full and refill point',
               shown_unmarked and unmarked_note.count() == 0 and not errors,
               {'shown_unmarked': shown_unmarked, 'after_count': unmarked_note.count(), 'errors': errors})
+        # #910: on a 390x844 phone, joining an empty friend farm (/f/<slug>) removes owner-only Greenhouses
+        # and Water and feed cards from Tasks immediately, without clobbering Tasks on routine sync polls.
+        phone_ctx = browser.new_context(viewport={'width': 390, 'height': 844}, timezone_id='UTC')
+        phone_join = phone_ctx.new_page()
+        phone_join.on('pageerror', lambda err: errors.append(str(err)))
+        phone_join.route('**/data/plan-info.json', lambda r: r.fulfill(status=404, body=''))
+        def handle_friend_sync(route):
+            req = route.request
+            cors = {
+                'access-control-allow-origin': '*',
+                'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'access-control-allow-headers': 'content-type, authorization, x-lrf-meta',
+            }
+            if req.method == 'OPTIONS':
+                return route.fulfill(status=204, headers=cors)
+            if req.url.endswith('/login'):
+                return route.fulfill(status=200, content_type='application/json', headers=cors, body=json.dumps({'token': 'tok-cedar'}))
+            if req.url.endswith('/state'):
+                return route.fulfill(status=200, content_type='application/json', headers=cors, body=json.dumps({'plan': None, 'files': {}}))
+            return route.fulfill(status=404, headers=cors, body='{}')
+        phone_join.route('http://127.0.0.1:9/**', handle_friend_sync)
+        invite_tok = base64.urlsafe_b64encode(json.dumps({
+            'v': 1, 'u': 'http://127.0.0.1:9/f/cedar', 'k': 'cedar-pass', 'n': 'Cedar Farm'
+        }).encode('utf-8')).decode('ascii').rstrip('=')
+        phone_join.goto(f'http://127.0.0.1:{server.server_port}/#join={invite_tok}')
+        phone_join.wait_for_function('window.LRFApp?.state.ready')
+        join_btn = phone_join.get_by_role('button', name='Join', exact=True)
+        join_btn.wait_for()
+        phone_cards = """() => ({
+            view: LRFApp.state.view,
+            phone: document.body.classList.contains('phone'),
+            friend: LRFApp.friendsFarm(),
+            water: LRFApp.feature('water'),
+            climate: LRFApp.feature('climate'),
+            wf: document.querySelectorAll('#swWrap [data-hook="wf-tasks"]').length,
+            climateCard: document.querySelectorAll('#swWrap [data-hook="climate-phone"]').length,
+        })"""
+        before_join = phone_join.evaluate(phone_cards)
+        join_btn.click()
+        phone_join.wait_for_function("LRFApp.friendsFarm() && LRFApp.syncInfo().status === 'empty'")
+        after_join_before_cancel = phone_join.evaluate(phone_cards)
+        start_cancel = phone_join.locator('[data-hook="start-dialog"] button:has-text("Cancel")')
+        if start_cancel.is_visible():
+            start_cancel.click()
+        after_cancel = phone_join.evaluate(phone_cards)
+        phone_join.evaluate("() => { const h2 = document.querySelector('#swWrap h2'); if (h2) h2._keep910 = true; }")
+        phone_join.evaluate("() => LRFApp.sync().run('poll')")
+        same_heading = phone_join.evaluate("() => Boolean(document.querySelector('#swWrap h2')?._keep910)")
+        phone_join.evaluate("() => LRFApp.sync().disconnect()")
+        after_disconnect = phone_join.evaluate(phone_cards)
+        check('On a 390 px phone, joining a friend’s farm removes owner-only Water and feed and Greenhouses cards from Tasks at once without redrawing on routine sync polls',
+              before_join == {'view': 'sow', 'phone': True, 'friend': False, 'water': True, 'climate': True, 'wf': 1, 'climateCard': 1}
+              and after_join_before_cancel == {'view': 'sow', 'phone': True, 'friend': True, 'water': False, 'climate': False, 'wf': 0, 'climateCard': 0}
+              and after_cancel == {'view': 'sow', 'phone': True, 'friend': True, 'water': False, 'climate': False, 'wf': 0, 'climateCard': 0}
+              and same_heading is True
+              and after_disconnect == {'view': 'sow', 'phone': True, 'friend': False, 'water': True, 'climate': True, 'wf': 1, 'climateCard': 1}
+              and not errors,
+              {'before': before_join, 'afterJoin': after_join_before_cancel, 'afterCancel': after_cancel, 'sameHeading': same_heading, 'afterDisconnect': after_disconnect, 'errors': errors})
+        phone_ctx.close()
         browser.close()
 except Exception as exc:
     failed.append(str(exc))
