@@ -363,10 +363,12 @@ const wilt = (book, answer, hour, meters) => K.turgor(book, A1, DAY, { crop: 'to
 check('one repair closes both the leak and its To do, keeps the photo and never changes the book used for Undo', () => {
   const open = findLeak();
   const repaired = K.fixLeak(open, 'split', DAY, at(14));
+  const withoutTask = K.fixLeak(K.removeTask(open, 'split'), 'split', DAY, at(14));
   const row = repaired.walks[WALK].leaks.split;
   const clear = K.leak(repaired, A1, DAY, { zoneId: 'east', result: 'none', at: at(15) });
   return [K.tasks(open)[0].done === null && !open.walks[WALK].leaks.split.fixedAt && K.tasks(repaired)[0].done === DAY
-    && K.photoIds(K.removeTask(repaired, 'split')).has('ph-drip') && row.photo === 'ph-drip'
+    && K.photoIds(withoutTask).has('ph-drip') && row.photo === 'ph-drip'
+    && withoutTask.walks[WALK].leaks.split.fixedAt === at(14) && !K.tasks(withoutTask).length
     && row.spot === 'middle' && row.kind === 'tape' && row.bedId === dripBed && row.zoneId === 'east'
     && row.foundAt === at(13) && row.fixedAt === at(14) && K.checkinOf(clear.walks[WALK]).leaks.length === 2
     && K.fixLeak(clear, 'split', DAY, at(16)) === clear && !drip.walks, row];

@@ -1692,6 +1692,8 @@ t('leak weak response needs two consecutive long runs on the same probe', () => 
   assert.equal(add(2, 1, 9), 0);
   assert.equal(add(3, 3), 0);
   assert.equal(add(4, 3), 1);
+  const stop = F.walkRoute(withWater(x.book), DATE, { readings }).stops.find(s => s.gardenId === A);
+  assert.ok(stop.turgor.some(q => q.reasons.some(r => r.kind === 'leak' && r.signs.some(sign => sign.kind === 'weak'))));
 });
 t('leak metered gallons replace the stock estimate and learn separately', () => {
   const x = drip([2.2]);
@@ -1793,6 +1795,8 @@ t('midday answers against every meter band distinguish heat, thirst, and roots',
     assert.notEqual(read('limp').action, 'Skip a run');
   }
   assert.equal(F.turgorReading('limp', {}).reading, null);
+  const mixed = F.turgorReading('limp', { meters: [{ band: 'Too dry' }, { band: 'Too wet', wetEvenings: 3 }] });
+  assert.ok(mixed.roots && !mixed.oneOff && mixed.reading === 'less');
 });
 t('three wet evenings and limp plants overrule a dry balance but never size a leaking valve', () => {
   const K = req('walklog.js');
@@ -1812,6 +1816,20 @@ t('three wet evenings and limp plants overrule a dry balance but never size a le
   assert.equal(week(open).rows.water[0].call, undefined);
   points.splice(1, 1);
   assert.equal(question().meter.wetEvenings, 1);
+});
+t('roots on an ideal meter prevent a wetter steer even when the balance asks for water', () => {
+  const beds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const e = withWater({ zones: { east: { id: 'east', name: 'East', gardenId: A, beds } } });
+  const meter = { zoneId: 'east', bedId: beds[0], band: 'Ideal', wetEvenings: 0 };
+  const turgor = [{ crop: 'tomato', answer: 'limp', date: JUN28, meters: [meter] }];
+  const looks = { tomato: { headScale: -1 }, cherry: { headScale: 0 } };
+  const input = { engine: e, gardenId: A, date: JUN28, checkin: walkFor(e, A, JUN28, looks, { turgor }),
+    checkins: [walkFor(e, A, JUN21, looks)], pastWater: { feel: 'dry' }, levers: ['water'] };
+  const week = F.weekPlan(input);
+  assert.ok(week.move.ways.find(w => w.id === 'fuller').ruledOut);
+  assert.deepStrictEqual(F.houseMove(input), week.move);
+  assert.ok(!week.rows.water[0].call.run && !week.rows.water[0].timing.lean);
+  assert.ok(!F.digest(week).changes.some(change => change.what === 'last run'));
 });
 finished = true;
 

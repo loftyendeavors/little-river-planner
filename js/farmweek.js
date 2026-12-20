@@ -210,6 +210,7 @@
     const plantings = zone.occupants.map(o => eng.planting(o.plantingId));
     const injectors = new Map(zone.bedIds.map(id => D.sourceOf(book, eng.bedOf(id))?.dosatron).filter(Boolean).map(d => [d.id, d]));
     const squeeze = F.feltIn(zone.id, zone.bedIds, walk && K.checkinOf(walk)).at(-1);
+    const turgor = week?.rows.water.find(r => r.unitId === zone.id)?.turgor;
     const byHand = !!week && week.mode === 'hand';
     const changes = byHand || !week ? [] : F.digest(week, current).changes.filter(c => c.module === 'water' && c.unitId === zone.id);
     const checks = plantings.map(p => ({ plantingId: p.id, ...W.plantingFertility(seen, p, eng.plan, { asOf: day }) })).filter(x => x.latestCheck);
@@ -218,7 +219,8 @@
       lastWeek: lastWeekOf(ctx, zone.id, areaOf),
       thisWeek: { state: byHand ? 'held' : changes.length ? 'proposed' : 'as scheduled', runsADay: null, minutesARun: null, first: null, last: null, changes },
       feed: { injectors: [...injectors.values()].map(d => ({ id: d.id, name: d.name })), ratio: injectors.size === 1 ? [...injectors.values()][0].ratio : null, sharedWith: [] },
-      restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, probes: probesOf(eng, seen, zone.occupants, day), forecast: !!opts.forecast,
+      restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, ...(turgor ? { turgor } : {}),
+        probes: probesOf(eng, seen, zone.occupants, day), forecast: !!opts.forecast,
         rootZone: checks.map(x => ({ plantingId: x.plantingId, date: x.latestCheck.date, method: x.latestCheck.method, ec: x.latestCheck.ec, status: x.status })) } };
   }
   /** Two valves on one Dosatron cannot be fed apart: each names the others. */

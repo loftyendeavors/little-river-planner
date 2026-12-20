@@ -1262,8 +1262,15 @@
     }
     return questions;
   }
+  // If a crop has several meters, show the strongest warning first. Never show a
+  // watering prompt on the walk when wet roots would veto it on that valve.
+  function middayPriority(list) {
+    return list.find(r => r.action === 'Skip a run') || list.find(r => r.roots) ||
+      list.find(r => r.oneOff) || list.find(r => r.agrees) || list[0];
+  }
   /** The same reading for the walk preview and the week. Without a meter, no diagnosis. */
-  function turgorReading(answer, { crop, hot, meter }) {
+  function turgorReading(answer, { crop, hot, meter, meters }) {
+    if (meters?.length) return middayPriority(meters.map(m => turgorReading(answer, { crop, hot, meter: m })));
     const row = { answer, crop, meter, reading: null, action: null, agrees: false, roots: false, oneOff: false };
     if (!TURGOR.includes(answer) || answer === 'firm' || !WATER_BANDS.includes(meter?.band)) return row;
     const dry = meter.band === 'Too dry' || meter.band === 'Getting dry';
@@ -1295,9 +1302,7 @@
   // Two agreeing readings take precedence over a calculated balance. Never
   // manufacture minutes from a band, repeat a one-off tomorrow or size a leak.
   function middayCall(row, date) {
-    const roots = row.turgor.find(r => r.action === 'Skip a run') || row.turgor.find(r => r.roots);
-    const thirst = row.turgor.filter(r => r.agrees && r.reading === 'more' && r.date === date);
-    const use = roots || thirst.find(r => r.oneOff) || thirst[0];
+    const use = middayPriority(row.turgor.filter(r => r.roots || (r.agrees && r.reading === 'more' && r.date === date)));
     if (!use || row.status === 'as-approved') return;
     row.call = { zoneId: row.unitId, why: 'turgor', run: !use.roots, action: use.action, oneOff: use.oneOff, date: use.date };
     if (use.roots) row.minutes = null;
@@ -2394,7 +2399,7 @@
     const waterRow = input.rows && Array.isArray(input.rows.water)
       ? input.rows.water.find(r => soilZone && r.unitId === soilZone.id) || null
       : null;
-    const midday = waterRow?.turgor || [];
+    const midday = waterRow?.turgor || (soilZone ? middayOn(eng, soilZone, checkin, input.asOf || input.date) : []);
     if (midday.some(r => r.roots || r.agrees)) {
       restsSet.add('walkSoilDrain');
       restsSet.add('soilMeter');
@@ -2894,6 +2899,11 @@
     else if (week.direction && week.lever) say = { plant: `Your ${named(leaning)} are ${doing[week.direction === 'leaf' ? 'fruity' : 'leafy']}`, action: plainAct[week.lever][week.direction] };
     else if (week.pace) say = { plant: paced.length ? `Your ${named(paced)} are growing a little ${week.pace > 0 ? 'slowly' : 'fast'}` : 'Carrying on from last week', action: week.pace > 0 ? 'A touch warmer, day and night' : 'A touch cooler, day and night' };
     else say = { plant: plant.length ? `Your ${named(plant)} are growing evenly` : 'All steady', action: 'Nothing to change this week' };
+    const midday = week.rows.water.find(z => z.call?.why === 'turgor');
+    if (midday && (!week.lever || week.lever === 'water')) {
+      headline = midday.call.action;
+      say = { plant: midday.call.run ? 'The plants flagged and the meter is low' : 'Still limp by evening on damp ground', action: headline };
+    }
     const act = changes.length > 0 && !['hand', 'guard'].includes(week.mode) && !cantTell;
     const status = cantTell ? 'cant-tell' : act ? 'act' : needsYou.length ? 'needs-you' : week.mode === 'hand' ? 'held' : 'ok';
     const jobs = (week.jobs || []).map(j => ({ id: j.id, crop: j.crop, label: j.label, how: j.how, why: j.why, picture: j.picture, again: !!j.again, end: !!j.end, replies: Object.keys(REPLIES) }));

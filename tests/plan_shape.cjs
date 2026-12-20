@@ -510,7 +510,7 @@
     'lrfNext.waterFeed.walks.*.turgor.*.crop': 'text',
     'lrfNext.waterFeed.walks.*.turgor.*.answer': 'text',
     'lrfNext.waterFeed.walks.*.turgor.*.hot': 'bool',
-    'lrfNext.waterFeed.walks.*.turgor.*.meters': 'list',
+    'lrfNext.waterFeed.walks.*.turgor.*.meters': 'lines one',
     'lrfNext.waterFeed.walks.*.turgor.*.meters[]': 'object',
     'lrfNext.waterFeed.walks.*.turgor.*.meters[].zoneId': 'text',
     'lrfNext.waterFeed.walks.*.turgor.*.meters[].bedId': 'text',

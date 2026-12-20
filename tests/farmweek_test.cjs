@@ -633,6 +633,7 @@ t('a midweek wilt and low meter overrule the account on that bed for one day onl
   const water = day => houseA(b, day).rows.water[0];
   assert.ok(!water(MON).turgor && !water(SAT).call);
   assert.ok(water(DAY).call.run && water(DAY).call.oneOff);
+  assert.equal(week(b, DAY).valves[HA][0].restsOn.turgor[0].meter.bedId, bedId);
   assert.equal(houseA(b, DAY).date, MON);
   assert.ok(!water('2027-05-17').turgor);
   b = K.turgor(b, HA, SAT, { crop: 'tomato', answer: 'firm', meter, at: at(SAT) });

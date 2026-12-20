@@ -238,13 +238,14 @@
   /** Ticked on a day, or with no day unticked: said outright, so that the later tap stands on every device. */
   function tick(book, id, day, at) {
     const tasks = mapOf(book && book.tasks);
-    if (!isObj(tasks[id])) throw Error('That task is no longer there.');
     if (given(day)) A.weekOf(day);
     const walk = walks(book).find(w => w.leaks?.[id]?.result === 'found');
     const found = walk?.leaks[id];
+    // A deleted To do does not erase the find or prevent a repair from its card.
+    if (!isObj(tasks[id]) && !found) throw Error('That task is no longer there.');
     if (found && given(day) && day < walk.date) throw Error('Enter the day the leak was fixed.');
-    const row = { on: given(day) ? day : null, at: A.stampAfter(tasks[id].tick || found, at) };
-    const next = { ...book, tasks: { ...tasks, [id]: { ...tasks[id], tick: row } } };
+    const row = { on: given(day) ? day : null, at: A.stampAfter(tasks[id]?.tick || found, at) };
+    const next = tasks[id] ? { ...book, tasks: { ...tasks, [id]: { ...tasks[id], tick: row } } } : book;
     if (!found) return next;
     const repair = { ...found };
     if (row.on) repair.fixedAt = row.at;
