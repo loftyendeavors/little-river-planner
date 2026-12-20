@@ -1383,7 +1383,7 @@
     const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
     const add = (place, rec) => { if (isObj(rec)) out.set(place, rec); };
     for (const [key, walk] of mapOf(book, 'walks')) {
-      for (const part of ['plants', 'soil', 'drain', 'problems', 'jobs', 'steps']) {
+      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'jobs', 'steps']) {
         for (const [id, rec] of mapOf(walk, part)) add(['walks', key, part, id].join('.'), rec);
       }
     }
@@ -1906,6 +1906,10 @@
     'lrfNext.waterFeed.walks.*.soil.*': joinLater,
     'lrfNext.waterFeed.walks.*.drain': joinMissing,
     'lrfNext.waterFeed.walks.*.drain.*': joinLater,
+    'lrfNext.waterFeed.walks.*.leaks': joinMissing,
+    'lrfNext.waterFeed.walks.*.leaks.*': joinLater,
+    'lrfNext.waterFeed.walks.*.turgor': joinMissing,
+    'lrfNext.waterFeed.walks.*.turgor.*': joinLater,
     'lrfNext.waterFeed.walks.*.problems': joinMissing,
     'lrfNext.waterFeed.walks.*.problems.*': joinLater,
     'lrfNext.waterFeed.walks.*.jobs': joinMissing,

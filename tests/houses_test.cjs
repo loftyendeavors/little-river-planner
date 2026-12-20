@@ -43,6 +43,15 @@ t('a reading 44 minutes old is new, one of 46 is said to be old', () => {
   assert.deepEqual(needs(read(old(46))), ['The reading is old']);
   assert.equal(H.state(house(read(old(46))), NOW).word, 'Old reading');
 });
+t('a reading past 30 minutes is offline before any send, and temporary set points are not carried', () => {
+  assert.equal(H.isOffline(house(read(old(30))), NOW), false);
+  assert.equal(H.isOffline(house(read(old(31))), NOW), true);
+  assert.equal(H.isOffline(house(read(old(40))), NOW), true);
+  assert.equal(H.isOffline(house(null), NOW), true);
+  const tempHouse = house(read({ temp: true, tempUntil: '18:00' }));
+  assert.equal('temporary' in tempHouse, false);
+  assert.equal(H.state(tempHouse, NOW).word, 'Set point 45°F');
+});
 t('a controller silent for three hours is said, and a house the service left out stays on the page with no reading', () => {
   assert.deepEqual(needs(read(old(181))), ['No reading from the controller']);
   assert.equal(house(null).now, null);

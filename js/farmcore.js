@@ -730,6 +730,269 @@
     const feel = finite(probe.ratio) ? probeFeel(probe.ratio) : (probe.feel || null);
     return { state: 'ready', label: PROBE_STATES.ready, method, ready: true, feel };
   }
+  // A confirmed leak belongs to the walk. Keep the interval even after the repair:
+  // re-reading last week must never turn lost water back into irrigation.
+  function leakIntervals(book, zoneId) {
+    const intervals = [];
+    for (const walk of Object.values(book.walks || {})) {
+      for (const row of Object.values(walk?.leaks || {})) {
+        if (!row || row.zoneId !== zoneId || row.result !== 'found') continue;
+        const start = Date.parse(row.foundAt);
+        const end = Date.parse(row.fixedAt);
+        if (finite(start)) intervals.push({ ...row, start, end: end >= start ? end : Infinity });
+      }
+    }
+    return intervals.sort((a, b) => a.start - b.start);
+  }
+  function lostWater(book, zoneId, at) {
+    const ms = Date.parse(at);
+    return leakIntervals(book, zoneId).some(i => ms >= i.start && ms < i.end);
+  }
+  // A day may straddle discovery or repair. Apportion its irrigation by the
+  // recorded gallons, leaving rain, crop use and probe readings untouched.
+  function countedDays(eng, zoneId, days, intervals) {
+    if (!intervals?.length) return days;
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const tz = Q.farmTimeZone(eng.plan);
+    const farmDay = ms => Q.farmDayOf(ms, tz);
+    const book = waterFeedOf(eng);
+    let runs;
+    return days.map(x => {
+      const overlaps = intervals.some(i => x.date >= farmDay(i.start) && (!finite(i.end) || x.date <= farmDay(i.end)));
+      if (!overlaps || !x.appliedIn) return x;
+      if (finite(Date.parse(x.at))) return lostWater(book, zoneId, x.at) ? { ...x, appliedIn: 0 } : x;
+      runs ??= W.groups(book, 'run').filter(g => g.chosen.zoneId === zoneId && g.chosen.status !== 'Skipped');
+      let total = 0;
+      let kept = 0;
+      for (const group of runs) {
+        const at = group.chosen.at;
+        if (!finite(Date.parse(at)) || farmDay(Date.parse(at)) !== x.date) continue;
+        const { gallons } = W.water(group);
+        if (!finite(gallons)) return { ...x, appliedIn: 0 };
+        total += gallons;
+        if (!lostWater(book, zoneId, at)) kept += gallons;
+      }
+      return { ...x, appliedIn: total > 0 ? x.appliedIn * kept / total : 0 };
+    });
+  }
+
+  function leakState(book, zoneId, date, farmDay) {
+    const intervals = leakIntervals(book, zoneId).filter(i => farmDay(i.start) <= date);
+    const open = intervals.find(i => !finite(i.end) || farmDay(i.end) > date);
+    const fixed = Math.max(-Infinity, ...intervals.filter(i => finite(i.end) && farmDay(i.end) <= date).map(i => i.end));
+    const day = finite(fixed) ? farmDay(fixed) : null;
+    const nextMonday = day && addDays(day, 7 - (asDate(day).getDay() + 6) % 7);
+    return { open, fixed, held: !!open || !!day && date < nextMonday, nextMonday, intervals };
+  }
+
+  // Each draw is judged against earlier draws only. The median absolute deviation
+  // resists an isolated bad fill. A dismissed reading explicitly extends the limit.
+  function drawSign(history, measured, floor) {
+    const last = history.at(-1);
+    if (!last) return null;
+    const past = history.slice(0, -1).map(x => x.percent);
+    const center = median(past);
+    const spread = median(past.map(x => Math.abs(x - center)));
+    const learning = !measured && history.length < 6;
+    const learned = Math.max(measured ? 110 : 125, center + 3 * spread, floor);
+    const upper = learning ? Math.max(150, floor) : learned;
+    const lower = learning ? 75 : 200 - learned;
+    return { ...last, upper, lower, measured, learning, history, kind: 'draw',
+      high: last.percent > upper, low: last.percent < lower, strong: last.percent > 100 + 2 * (upper - 100) };
+  }
+  const HOUR_MS = 3600000;
+  function meterSigns(points, runs, dry) {
+    let rise = null;
+    const ordered = points.slice().sort((a, b) => a.ms - b.ms);
+    for (let i = 1; i < ordered.length; ++i) {
+      const end = ordered[i];
+      for (let j = i - 1; j >= 0; --j) {
+        const start = ordered[j];
+        if (end.ms - start.ms > 6 * HOUR_MS) break;
+        const gain = end.value - start.value;
+        if (gain < 8 || start.ms === end.ms) continue;
+        if (runs.some(r => r.ms <= end.ms && r.end >= start.ms - 2 * HOUR_MS)) break;
+        if (!dry(start.ms, end.ms)) break;
+        if (!rise || Date.parse(rise.at) < end.ms || gain > rise.gain) rise = { kind: 'rise', gain, at: end.at, strong: gain > 16, points: ordered.slice(j, i + 1) };
+      }
+    }
+    // Compare consecutive runs with the same meter's history, normalized to a minute.
+    // One isolated poor run must not lower the baseline for the very next run.
+    const usual = [];
+    let first = null;
+    let weak = null;
+    for (const [i, r] of runs.entries()) {
+      const before = ordered.filter(p => p.ms <= r.ms && p.ms >= r.ms - 2 * HOUR_MS && p.ms >= (runs[i - 1]?.end || 0)).at(-1);
+      const after = ordered.filter(p => p.ms >= r.end && p.ms <= r.end + 2 * HOUR_MS && p.ms < (runs[i + 1]?.ms || Infinity));
+      if (!before || !after.length || r.minutes < 10 || r.disputed || !dry(before.ms, after.at(-1).ms)) {
+        first = null;
+        continue;
+      }
+      const gain = Math.max(...after.map(p => p.value)) - before.value;
+      const expected = median(usual) * r.minutes;
+      if (expected > 0 && gain < expected / 3) {
+        if (first) weak = { kind: 'weak', at: after.at(-1).at, gain, expected, minutes: r.minutes, points: [first, before, ...after] };
+        first = before;
+      } else {
+        first = null;
+        if (gain > 0) usual.push(gain / r.minutes);
+      }
+    }
+    return [rise, weak].filter(Boolean);
+  }
+
+  // A raw Ecowitt % is not a point of usable water. Until the scale is marked
+  // (#801) accept only explicit usable-water readings, never raw sensor jumps.
+  function leakMeters(eng, book, opts, farmDay, date, Q) {
+    const series = new Map();
+    const placements = Q.activePlacements(book);
+    for (const r of [...Object.values(book.soil || {}), ...(opts.readings || [])]) {
+      if (!r || book.voids?.[r.id] || r.kind !== 'soilmoisture') continue;
+      const at = r.observedAt || r.at;
+      const ms = Date.parse(at);
+      if (!finite(ms) || farmDay(ms) > date) continue;
+      const { placement: p } = Q.resolvePlacement(placements, r, at);
+      if (!p || Q.isSteppedOut(p)) continue;
+      const zone = Q.zoneOfPlacement(p, book);
+      if (!zone) continue;
+      let value = r.pctUsable;
+      const full = p.marks?.full;
+      const refill = p.marks?.refill;
+      if (!finite(value) && finite(r.value) && finite(full?.reading) && finite(refill?.reading) && full.reading > refill.reading &&
+          Date.parse(full.at) <= ms && Date.parse(refill.at) <= ms) {
+        const crop = occupants(eng, [p.bedId], farmDay(ms)).find(o => o.crop)?.crop;
+        const share = opts.depletion?.[p.id] ?? depletionP(crop, 0.15 * 25.4);
+        value = 100 * (1 - share * (full.reading - r.value) / (full.reading - refill.reading));
+      }
+      if (!finite(value)) continue;
+      if (!series.has(p.id)) series.set(p.id, { zoneId: zone.id, bedId: p.bedId, spot: p.spot, depletion: opts.depletion?.[p.id], points: [] });
+      series.get(p.id).points.push({ at, ms, value });
+    }
+    return [...series.values()];
+  }
+
+  function leakRuns(eng, book, date, farmDay) {
+    const runs = [];
+    for (const group of W.groups(book, 'run')) {
+      const r = group.chosen;
+      const zone = book.zones?.[r.zoneId];
+      const ms = Date.parse(r.at);
+      if (!zone || !finite(ms) || farmDay(ms) > date || (!group.workConflict && r.status === 'Skipped')) continue;
+      const minutes = group.elapsed ?? r.elapsed;
+      const allowed = group.planned ?? minutes;
+      const feed = group.pending.find(x => x.feed)?.feed;
+      const rate = r.flow ? r.flow.gpm : W.gardenFlow(book, zone.gardenId) || !finite(r.rate)
+        ? W.zoneRateOn(book, eng, zone, asDate(farmDay(ms))).gpm : r.rate;
+      const water = W.water(group);
+      const disputed = group.workConflict || group.unsettled.length > 0 || !(allowed > 0) || !(rate > 0);
+      runs.push({ zoneId: zone.id, at: r.at, ms, end: ms + (minutes || 0) * 60000, minutes, disputed,
+        expected: allowed * rate, measured: water.basis === 'Metered' ? water.gallons : null, feed });
+    }
+    return runs.sort((a, b) => a.ms - b.ms);
+  }
+
+  function stockDraws(book, d, runs, date, farmDay) {
+    const history = [];
+    const empty = W.groups(book, 'empty').map(g => g.chosen);
+    const fills = W.groups(book, 'refill').filter(g => D.feedOf(g.chosen.tankId) === d.id && finite(Date.parse(g.chosen.at)) && farmDay(Date.parse(g.chosen.at)) <= date);
+    for (const tank of D.tanksOf(d)) {
+      const series = fills.filter(g => g.chosen.tankId === tank.id);
+      for (let i = 1; i < series.length; ++i) {
+        const previous = series[i - 1];
+        const current = series[i];
+        const start = previous.chosen;
+        const fill = current.chosen;
+        const from = Date.parse(start.at);
+        const to = Date.parse(fill.at);
+        const ranOut = empty.some(x => x.tankId === tank.id && Date.parse(x.at) > from && Date.parse(x.at) <= to);
+        const left = fill.remainder ?? (ranOut ? 0 : null);
+        if (previous.unsettled.length || current.unsettled.length || !finite(left) || !(start.gallons >= left)) continue;
+        const inPeriod = runs.filter(r => r.ms >= from && r.ms < to && (!r.feed || D.feedOf(r.feed.tankId) === d.id));
+        if (inPeriod.some(r => r.disputed || r.feed?.mode === 'part' && !finite(r.feed.treated))) continue;
+        const expected = inPeriod.reduce((sum, r) => sum + (r.feed?.mode === 'part' ? r.feed.treated : r.expected) / (r.feed?.ratio || start.ratio || d.ratio), 0);
+        if (!(expected > 0) || !finite(expected)) continue;
+        const actual = start.gallons - left;
+        history.push({ at: fill.at, from: start.at, actual, expected, percent: round(actual / expected * 100, 6), tank: tank.name });
+      }
+    }
+    // The two tanks of a pair are one fill, never two independent signs.
+    history.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || b.percent - a.percent);
+    return history.filter((h, i) => !i || h.at !== history[i - 1].at);
+  }
+
+  function leakReport(eng, date, opts = {}) {
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
+    const book = waterFeedOf(eng);
+    const zones = Object.values(book.zones || {}).filter(z => z?.id);
+    const items = [];
+    const tasks = [];
+    const states = {};
+    if (!zones.length) return { items, tasks, states };
+    const tz = Q.farmTimeZone(eng.plan);
+    const farmDay = ms => Q.farmDayOf(ms, tz);
+    const runs = leakRuns(eng, book, date, farmDay);
+    const meters = leakMeters(eng, book, opts, farmDay, date, Q);
+    const dismissed = A.leakAnswers(book).filter(a => farmDay(a.ms) <= date);
+    const pending = new Map();
+    function consider(zone, draw, signs, source, zoneIds) {
+      const state = states[zone.id];
+      const relevant = dismissed.filter(a => a.source === source || a.source === zone.id);
+      const repaired = Math.max(...zoneIds.map(id => states[id].fixed));
+      const since = Math.max(repaired, ...relevant.map(a => a.ms));
+      const evidence = signs.filter(s => Date.parse(s.at) > Math.max(state.fixed, ...relevant.map(a => a.ms)));
+      if (draw && Date.parse(draw.at) > since) {
+        if (draw.low && zone.id === zoneIds[0]) tasks.push({ kind: 'blockage', zoneId: zone.id, gardenId: zone.gardenId, text: zone.name + ' · Less than its minutes allow. Check the valve, blockage and Dosatron.' });
+        if (draw.high) evidence.unshift(draw);
+      }
+      if (!state.open && !evidence.length) return;
+      const meter = evidence.find(s => s.bedId);
+      const shared = zoneIds.length > 1 && !meter && !state.open;
+      const name = shared ? eng.plan.gardens.find(g => g.id === zone.gardenId)?.name || source : zone.name;
+      const verdict = state.open ? 'Found' : new Set(evidence.map(s => s.kind)).size >= 2 || evidence.some(s => s.strong) ? 'Likely' : 'Possible';
+      const action = state.open ? 'Mark fixed' : 'Check it on the walk';
+      const item = { kind: 'leak', zoneId: shared ? null : zone.id, zoneIds: shared ? zoneIds : [zone.id], gardenId: zone.gardenId,
+        name, source, verdict, action, draw, signs: evidence, open: state.open, bedId: state.open?.bedId || meter?.bedId,
+        spot: state.open?.spot || meter?.spot, text: name + ' · ' + verdict + ' leak · ' + action };
+      if (shared) pending.set(source, item);
+      else items.push(item);
+    }
+    const floor = source => Math.max(0, ...dismissed.filter(a => a.source === source).map(a => a.percent));
+    const injectors = new Map();
+    for (const z of zones) {
+      states[z.id] = leakState(book, z.id, date, farmDay);
+      const mine = runs.filter(r => r.zoneId === z.id);
+      const metered = mine.filter(r => !r.disputed && finite(r.measured));
+      const hasMeter = metered.length || opts.meteredClocks?.includes(z.controller);
+      const history = metered.map(r => ({ at: r.at, actual: r.measured, expected: r.expected, percent: round(100 * r.measured / r.expected, 6) }));
+      const dry = (from, to) => {
+        if (COVERED.includes(gardenEnv(eng, z.gardenId))) return true;
+        if (typeof opts.countedRain === 'function') return opts.countedRain(z, from, to) === 0;
+        return opts.rainIn?.[farmDay(from)] === 0 && opts.rainIn?.[farmDay(to)] === 0;
+      };
+      const signs = meters.filter(m => m.zoneId === z.id).flatMap(m =>
+        meterSigns(m.points.filter(p => p.ms > states[z.id].fixed), mine, dry).map(s => ({ ...s, bedId: m.bedId, spot: m.spot })));
+      const d = D.sourceOfAll(book, (z.beds || []).map(id => eng.bedOf(id)))?.dosatron;
+      if (!d || hasMeter) consider(z, drawSign(history, true, floor(z.id)), signs, z.id, [z.id]);
+      else {
+        if (!injectors.has(d.id)) injectors.set(d.id, { d, members: [] });
+        injectors.get(d.id).members.push({ z, signs });
+      }
+      if ((opts.alerts || []).some(a => a.zoneId === z.id && /^high[ _-]?current$/i.test(a.kind || a.type || a.name))) {
+        tasks.push({ kind: 'zone-off', zoneId: z.id, gardenId: z.gardenId, text: z.name + ' · High current. Check the solenoid and wire.' });
+      }
+    }
+    for (const { d, members } of injectors.values()) {
+      const ids = members.map(m => m.z.id);
+      const all = zones.filter(z => D.sourceOfAll(book, (z.beds || []).map(id => eng.bedOf(id)))?.dosatron?.id === d.id);
+      const history = stockDraws(book, d, runs.filter(r => all.some(z => z.id === r.zoneId)), date, farmDay);
+      const draw = drawSign(history, false, floor(d.id));
+      for (const { z, signs } of members) consider(z, draw, signs, d.id, ids);
+    }
+    for (const [source, item] of pending) if (!items.some(x => x.source === source)) items.push(item);
+    return { items, tasks, states, meters };
+  }
+
   function soilWater(zone, days, obs = []) {
     const d0 = SOIL_DEFAULTS[zone.method] || SOIL_DEFAULTS.soil;
     const taw = finite(zone.tawIn) ? zone.tawIn : d0.tawIn;
@@ -896,7 +1159,156 @@
      water and fertility: a quick stop (soil, feed, tasks) where a water zone or feed source is set. Towers, benches and empty
      gardens are left off. Each stop also lists what comes out within two weeks. His own tasks are kept apart from the app's
      and never move a setting or a steer. */
+  const LEAK_KINDS = {
+    tape: { label: 'Tape split', task: 'Mend the tape' },
+    fitting: { label: 'Fitting', task: 'Mend the fitting' },
+    emitter: { label: 'Emitter', task: 'Mend the emitter' },
+    header: { label: 'Header', task: 'Mend the header' }
+  };
+  const TURGOR = ['firm', 'flagged', 'limp'];
+  const WATER_BANDS = ['Too dry', 'Getting dry', 'Ideal', 'Too wet'];
+  function waterBand(level, refill) {
+    if (!finite(level) || !finite(refill)) return null;
+    return level >= 100 ? 'Too wet' : level < refill ? 'Too dry' : level < refill + 8 ? 'Getting dry' : 'Ideal';
+  }
+  // Use the same placed, usable-water series as the leak report. One day's last
+  // evening reading counts once. A gap breaks the run, as does a drier morning.
+  function walkMeter(series, date, timeZone, crop) {
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' });
+    const farmDay = ms => Q.farmDayOf(ms, timeZone);
+    const points = series.points.slice().sort((a, b) => b.ms - a.ms);
+    const last = points[0];
+    if (!last || farmDay(last.ms) < addDays(date, -1)) return null;
+    const refill = 100 * (1 - (series.depletion ?? depletionP(crop, 0.15 * 25.4)));
+    const band = waterBand(last.value, refill);
+    let wetEvenings = 0;
+    if (band === 'Too wet') {
+      const evenings = new Map();
+      for (const point of points) {
+        const day = farmDay(point.ms);
+        if (day < addDays(date, -3)) break;
+        if (!evenings.has(day) && Number(clock.format(point.ms)) >= 17) evenings.set(day, point.value);
+      }
+      let day = evenings.has(date) ? date : addDays(date, -1);
+      while (wetEvenings < 3 && evenings.get(day) >= 100) {
+        wetEvenings++;
+        day = addDays(day, -1);
+      }
+    }
+    return { zoneId: series.zoneId, bedId: series.bedId, band, wetEvenings };
+  }
+  /** One question per crop, keeping cherry and full size apart, even on a shared valve.
+   * houseAir[gardenId].days takes the dated highs from Houses or climate. Never use an outdoor forecast. */
+  function middayQuestions(eng, u, date, opts, report, leaks) {
+    const book = waterFeedOf(eng);
+    const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const tz = Q.farmTimeZone(eng.plan);
+    const intent = book.weeks?.[A.keyOf(u.gardenId, date)]?.intent;
+    const steering = intent?.lever === 'water' && intent.direction === 'fruit' && finite(Date.parse(intent.at)) && Q.farmDayOf(Date.parse(intent.at), tz) <= date;
+    const air = opts.houseAir?.[u.gardenId];
+    const highs = Object.values(air?.days || {}).filter(d => d?.date >= addDays(date, -2) && d.date <= date)
+      .map(d => ({ kind: 'heat', date: d.date, highF: d.highF ?? d.maxF ?? d.high }))
+      .filter(d => finite(d.highF) && d.highF > 85).sort((a, b) => b.highF - a.highF);
+    const byCrop = new Map();
+    for (const o of u.climate.occupants) {
+      const crop = moveCropOf(eng, o) || o.crop || o.cropId;
+      if (!crop) continue;
+      if (!byCrop.has(crop)) byCrop.set(crop, new Set());
+      byCrop.get(crop).add(o.bedId);
+    }
+    const questions = [];
+    for (const [crop, beds] of byCrop) {
+      const profile = profileKeyOfMoveCrop(crop) || crop;
+      const reasons = highs.slice(0, 1);
+      const meters = [];
+      for (const z of u.zones) {
+        const here = z.bedIds.filter(id => beds.has(id));
+        if (!here.length || z.proposed) continue;
+        const zoneId = z.id;
+        if (steering || opts.dryBack?.includes(zoneId)) reasons.push({ kind: 'dryBack', zoneId });
+        const leak = leaks.find(item => item.zoneIds.includes(zoneId));
+        if (leak) reasons.push({ kind: 'leak', zoneId, signs: leak.signs });
+        const direct = opts.soilMeter?.[zoneId];
+        const band = direct && !direct.steppedOut && !direct.silent && direct.ready !== false &&
+          waterBand(direct.pctFull, direct.dryLine ?? 100 * (1 - depletionP(profile)));
+        if (band && here.includes(direct.bedId)) {
+          meters.push({ zoneId, bedId: direct.bedId, band, wetEvenings: Math.min(3, direct.wetEvenings || 0) });
+        } else if (!direct) {
+          for (const series of report.meters || []) {
+            if (series.zoneId !== zoneId || !here.includes(series.bedId)) continue;
+            const meter = walkMeter(series, date, tz, profile);
+            if (meter) meters.push(meter);
+          }
+        }
+        const acct = opts.soil?.[zoneId];
+        const past = opts.pastWater?.[zoneId];
+        let balance = waterBand(past?.pctFull, past?.dryLine ?? 100 * (1 - depletionP(profile)));
+        if (!balance && acct?.days?.length) {
+          const days = countedDays(eng, zoneId, acct.days.filter(d => d.date <= date), report.states[zoneId]?.intervals);
+          if (days.length) {
+            const soil = soilWater({ ...acct.zone, crop: profile }, days);
+            balance = waterBand(100 * (1 - soil.drIn / soil.tawIn), 100 * (1 - soil.p));
+          }
+        }
+        for (const meter of meters) {
+          if (balance && meter.zoneId === zoneId && meter.band !== balance) reasons.push({ kind: 'bands', zoneId, meter, balance });
+        }
+      }
+      if (!reasons.length) continue;
+      const label = MOVE_CROP_LABELS[crop]?.short || eng.crop(crop)?.name || crop;
+      questions.push({ crop, label, reasons, hot: !!highs.length, meters, meter: meters[0] || null });
+    }
+    return questions;
+  }
+  // If a crop has several meters, show the strongest warning first. Never show a
+  // watering prompt on the walk when wet roots would veto it on that valve.
+  function middayPriority(list) {
+    return list.find(r => r.action === 'Skip a run') || list.find(r => r.roots) ||
+      list.find(r => r.oneOff) || list.find(r => r.agrees) || list[0];
+  }
+  /** The same reading for the walk preview and the week. Without a meter, no diagnosis. */
+  function turgorReading(answer, { crop, hot, meter, meters }) {
+    if (meters?.length) return middayPriority(meters.map(m => turgorReading(answer, { crop, hot, meter: m })));
+    const row = { answer, crop, meter, reading: null, action: null, agrees: false, roots: false, oneOff: false };
+    if (!TURGOR.includes(answer) || answer === 'firm' || !WATER_BANDS.includes(meter?.band)) return row;
+    const dry = meter.band === 'Too dry' || meter.band === 'Getting dry';
+    if (dry) {
+      const oneOff = answer === 'limp';
+      return { ...row, reading: 'more', agrees: true, oneOff, action: oneOff ? 'Water today' : 'Water by today' };
+    }
+    if (answer === 'flagged') return hot ? { ...row, action: 'No change' } : { ...row, reading: 'more' };
+    const skip = meter.band === 'Too wet' && meter.wetEvenings >= 3;
+    return { ...row, reading: 'less', roots: true, agrees: meter.band === 'Too wet', action: skip ? 'Skip a run' : 'Hold back' };
+  }
+  // Recheck bed and crop when reading a saved answer. A changed planting or valve
+  // cannot inherit another crop's wilt. No reading of its own on an unmetered bed.
+  function middayOn(eng, zone, checkin, date) {
+    const out = [];
+    const monday = addDays(date, -((asDate(date).getDay() + 6) % 7));
+    for (const row of checkin?.turgor || []) {
+      const on = row?.date || checkin.date;
+      if (!(on >= monday && on <= date) || !Array.isArray(row.meters)) continue;
+      for (const meter of row.meters) {
+        if (meter?.zoneId !== zone.id || !WATER_BANDS.includes(meter.band)) continue;
+        if (!zone.occupants.some(o => o.bedId === meter.bedId && (moveCropOf(eng, o) || o.crop || o.cropId) === row.crop)) continue;
+        const result = turgorReading(row.answer, { crop: row.crop, hot: row.hot, meter });
+        out.push({ ...result, date: on });
+      }
+    }
+    return out;
+  }
+  // Two agreeing readings take precedence over a calculated balance. Never
+  // manufacture minutes from a band, repeat a one-off tomorrow or size a leak.
+  function middayCall(row, date) {
+    const use = middayPriority(row.turgor.filter(r => r.roots || (r.agrees && r.reading === 'more' && r.date === date)));
+    if (!use || row.status === 'as-approved') return;
+    row.call = { zoneId: row.unitId, why: 'turgor', run: !use.roots, action: use.action, oneOff: use.oneOff, date: use.date };
+    if (use.roots) row.minutes = null;
+  }
   function walkRoute(eng, date, opts = {}) {
+    const report = opts.leaks || leakReport(eng, date, opts);
     const order = opts.order || (eng.plan.gardens || []).map(g => g.id);
     const named = new Map((eng.plan.gardens || []).map(g => [g.id, g]));
     const stops = [];
@@ -905,7 +1317,8 @@
       const covered = COVERED.includes(env);
       if (!covered && env !== 'field') continue;
       const u = units(eng, gid, date, opts.links || {});
-      if (!u.climate.occupants.length) continue;
+      const leaks = report.items.filter(item => item.zoneIds.some(id => u.zones.some(z => z.id === id)));
+      if (!u.climate.occupants.length && !leaks.length) continue;
       const managed = u.zones.some(z => !z.proposed) || u.feeds.some(f => !f.unknown);
       if (!covered && !managed) continue;
       const crops = [...new Set(u.climate.occupants.map(o => o.crop || o.cropId).filter(Boolean))];
@@ -915,8 +1328,13 @@
         return { crop, varietyId, plantings: u.climate.occupants.filter(o => o.crop === crop && (o.varietyId || 'mixed') === varietyId).map(o => o.plantingId) };
       }) : [];
       const end = houseEnd(eng, gid, date);
+      const turgor = covered ? middayQuestions(eng, u, date, opts, report, leaks) : [];
+      const steps = covered ? ['plants', 'soil', 'look', 'jobs', 'tasks'] : ['soil', 'feed', 'tasks'];
+      const suspected = leaks.filter(item => !item.open);
+      if (turgor.length) steps.splice(1, 0, 'turgor');
+      if (suspected.length) steps.splice(1, 0, 'leaks');
       stops.push({ gardenId: gid, name: (named.get(gid) || {}).name || gid, kind: covered ? 'house' : 'field', env, crops,
-        steps: covered ? ['plants', 'soil', 'look', 'jobs', 'tasks'] : ['soil', 'feed', 'tasks'], plants,
+        steps, plants, leaks: suspected, turgor,
         zones: u.zones.filter(z => covered || !z.proposed).map(z => z.id), feeds: u.feeds.filter(f => !f.unknown).map(f => f.id),
         comingOut: end.comingOut, empties: end.empties });
     }
@@ -1981,6 +2399,11 @@
     const waterRow = input.rows && Array.isArray(input.rows.water)
       ? input.rows.water.find(r => soilZone && r.unitId === soilZone.id) || null
       : null;
+    const midday = waterRow?.turgor || (soilZone ? middayOn(eng, soilZone, checkin, input.asOf || input.date) : []);
+    if (midday.some(r => r.roots || r.agrees)) {
+      restsSet.add('walkSoilDrain');
+      restsSet.add('soilMeter');
+    }
     const meter = readSoilMeter(input, soilZone, a.crop, a.profileKey, waterRow);
     const zoneAcct = soilZone && input.soil && input.soil[soilZone.id];
     let accountFeel = null;
@@ -2161,6 +2584,12 @@
             : [];
       const valvePeers = m.scope === 'valve' ? [...sameValve] : [];
       let ruledOut = m.off ? m.off(ctx) : '';
+      if (m.lever === 'water' && midday.length) {
+        const wetter = m.id === 'fuller' || m.id === 'bagwet';
+        if (wetter && midday.some(r => r.roots)) ruledOut = 'Look at the roots before giving more water.';
+        if (!wetter && midday.some(r => r.agrees && r.reading === 'more')) ruledOut = 'The plants flagged and the meter is low.';
+      }
+      if (m.lever === 'water' && waterRow?.status === 'as-approved') ruledOut = 'This zone runs as approved until the Monday after repair.';
       if (!ruledOut && reaches.length) {
         const clashing = clashingOf(reaches);
         if (clashing.length) {
@@ -2267,24 +2696,53 @@
     const climate = hasCrop && mode.mode !== 'hand' ? climateFor(u.climate, { sun: f.sun, lean: unitLean('climate', u.climate.occupants), pace }) : { lever: 'climate', status: mode.mode };
     const envelope = climate.status === 'ok' ? climateEnvelope(u.climate, { lean: unitLean('climate', u.climate.occupants), pace }) : null;
     const limited = envelope && input.limits ? Object.fromEntries(Object.entries(envelope).map(([k, [lo, hi]]) => [k, input.limits[k] ? [Math.max(lo, input.limits[k][0]), Math.min(hi, input.limits[k][1])] : [lo, hi]])) : envelope;
-    const water = u.zones.map(z => waterFor({ ...z, referenceMinutes: (input.referenceMinutes || {})[z.id] }, { sun: f.sun, highF: f.highF, dewRisk: f.dewRisk, noLater: sig.noLater, lean: unitLean('water', z.occupants), enabled }));
+    const leaks = input.leaks || leakReport(eng, input.asOf || input.date, input);
+    const today = input.asOf || input.date;
+    const water = u.zones.map(z => {
+      const turgor = middayOn(eng, z, input.checkin, today);
+      const lean = unitLean('water', z.occupants);
+      const blocked = lean < 0 ? turgor.some(r => r.roots) : turgor.some(r => r.agrees && r.reading === 'more');
+      const row = waterFor({ ...z, referenceMinutes: (input.referenceMinutes || {})[z.id] },
+        { sun: f.sun, highF: f.highF, dewRisk: f.dewRisk, noLater: sig.noLater, lean: blocked ? 0 : lean, enabled });
+      if (turgor.length) row.turgor = turgor;
+      return row;
+    });
     // the soil account per zone: the days given plus what he felt on the walk (or a probe) on the walk's date
     for (const row of water) {
       const z = u.zones.find(q => q.id === row.unitId) || {};
       const acct = (input.soil || {})[row.unitId] || {};
+      const leak = leaks.states[row.unitId];
+      if (leak?.held) {
+        row.status = 'as-approved';
+        row.minutes = null;
+        row.inches = leak.open ? 'not counted' : null;
+        row.nextMonday = leak.nextMonday;
+      }
       const obs = (acct.obs || []).concat(feltIn(row.unitId, z.bedIds, input.checkin));
       if (!(acct.days || []).length && !obs.length) continue;
       const crop = (z.occupants || []).map(o => o.crop).find(Boolean);
       const method = ((z.occupants || [])[0] || {}).method || 'soil';
       const days = (acct.days || []).length ? acct.days : [{ date: obs.at(-1).date, etcIn: 0, appliedIn: 0 }];
-      row.soil = soilWater({ ...acct.zone, crop, method }, days, obs);
+      const counted = countedDays(eng, row.unitId, days, leak?.intervals);
+      row.soil = soilWater({ ...acct.zone, crop, method }, counted, obs);
+      if (leak?.held) continue;
       const zoneLean = sig.soilDrier ? Math.max(1, unitLean('water', z.occupants)) : unitLean('water', z.occupants);
       row.call = irrigationCall({ id: row.unitId, method, inPerHour: (acct.zone || {}).inPerHour }, row.soil, { lean: zoneLean, etcIn: (acct.days || []).slice(-1).map(d => d.etcIn)[0] });
     }
     const events = { ...deriveEvents(past.concat(input.checkin ? [input.checkin] : []), u.climate.occupants), ...(input.events || {}) };
     const targets = targetsOf(eng, u.climate.occupants);
     const feed = u.feeds.map(s => feedFor(s, { lean: unitLean('feed', s.occupants), enabled, targets, events, waterEC: input.waterEC }));
-    const tasks = [];
+    const tasks = [...leaks.items, ...leaks.tasks].filter(t => t.gardenId === input.gardenId);
+    for (const row of water) {
+      if (!row.turgor) continue;
+      if (!steerless) middayCall(row, today);
+      for (const reading of row.turgor.filter(r => r.roots)) {
+        const bedId = reading.meter.bedId;
+        if (tasks.some(t => t.kind === 'roots' && t.bedId === bedId)) continue;
+        tasks.push({ kind: 'roots', gardenId: input.gardenId, zoneId: row.unitId, crop: reading.crop, bedId,
+          text: `Pull one limp plant at the end of ${bedWhere(eng, [bedId])} and look at the roots.` });
+      }
+    }
     for (const z of water) if (z.proposedZone && z.status === 'ok') tasks.push({ kind: 'zone', text: `Set up a Hydrawise zone for ${z.unitId.split(':').pop()}, or tell the plan which zone it is on.` });
     for (const s of feed) if (s.task) tasks.push({ kind: 'dial', text: `Turn ${s.unitId} from ${s.task.from} to ${s.task.to}.`, ...s.task });
     for (const s of feed) if (s.recipeTask) tasks.push({ text: `Mix the ${s.recipeTask.to} recipe for ${s.unitId} (was ${s.recipeTask.from}).`, ...s.recipeTask });
@@ -2387,7 +2845,7 @@
      anything to approve. Numbers ride along under `why`. current: the air targets (°F) Houses holds now ({ night, day }); with none
      given, only a lever or a pace step makes a climate change. */
   const cap = w => w.charAt(0).toUpperCase() + w.slice(1);
-  const NEEDS_YOU = ['lab-review', 'zone', 'lab', 'nutrient', 'scout', 'problem', 'house-empties', 'zone-off'];
+  const NEEDS_YOU = ['leak', 'roots', 'blockage', 'lab-review', 'zone', 'lab', 'nutrient', 'scout', 'problem', 'house-empties', 'zone-off'];
   function digest(week, current = {}) {
     const words = { fruity: 'running to fruit', leafy: 'running to leaf', balanced: 'on track' };
     const plant = ((week.read && week.read.crops) || []).filter(c => c.score !== null).map(c => ({ crop: c.crop, position: c.score, word: words[c.balance] }));
@@ -2406,6 +2864,10 @@
     for (const z of week.rows.water) if (z.status === 'ok' && week.lever === 'water' && z.timing && z.timing.lean) changes.push({ module: 'water', what: 'last run', unitId: z.unitId, to: z.lastRunHoursBeforeSunset, shift: z.timing.lean, picture: 'clock' });
     for (const t of week.tasks) if (t.kind === 'dial' || t.kind === 'recipe') changes.push({ module: 'feed', what: t.kind, from: t.from, to: t.to, picture: 'jug' });
     for (const z of week.rows.water) if (z.call && z.call.why === 'too-wet') changes.push({ module: 'water', what: 'hold', unitId: z.unitId, days: z.call.nextRunDays, picture: 'drop-off' });
+    for (const z of week.rows.water) {
+      if (z.call?.why !== 'turgor') continue;
+      changes.push({ module: 'water', what: z.call.action, unitId: z.unitId, oneOff: z.call.oneOff, date: z.call.date, picture: z.call.run ? 'drop' : 'drop-off' });
+    }
     const needsYou = week.tasks.filter(t => NEEDS_YOU.includes(t.kind)).map(t => t.text);
     const split = week.flags.find(f => f.code === 'crops-disagree');
     let headline;
@@ -2437,6 +2899,11 @@
     else if (week.direction && week.lever) say = { plant: `Your ${named(leaning)} are ${doing[week.direction === 'leaf' ? 'fruity' : 'leafy']}`, action: plainAct[week.lever][week.direction] };
     else if (week.pace) say = { plant: paced.length ? `Your ${named(paced)} are growing a little ${week.pace > 0 ? 'slowly' : 'fast'}` : 'Carrying on from last week', action: week.pace > 0 ? 'A touch warmer, day and night' : 'A touch cooler, day and night' };
     else say = { plant: plant.length ? `Your ${named(plant)} are growing evenly` : 'All steady', action: 'Nothing to change this week' };
+    const midday = week.rows.water.find(z => z.call?.why === 'turgor');
+    if (midday && (!week.lever || week.lever === 'water')) {
+      headline = midday.call.action;
+      say = { plant: midday.call.run ? 'The plants flagged and the meter is low' : 'Still limp by evening on damp ground', action: headline };
+    }
     const act = changes.length > 0 && !['hand', 'guard'].includes(week.mode) && !cantTell;
     const status = cantTell ? 'cant-tell' : act ? 'act' : needsYou.length ? 'needs-you' : week.mode === 'hand' ? 'held' : 'ok';
     const jobs = (week.jobs || []).map(j => ({ id: j.id, crop: j.crop, label: j.label, how: j.how, why: j.why, picture: j.picture, again: !!j.again, end: !!j.end, replies: Object.keys(REPLIES) }));
@@ -2485,7 +2952,8 @@
     const held = week.rows.water.find(z => z.call && z.call.why === 'too-wet');
     const proposed = week.rows.water.some(z => z.proposedZone && z.status === 'ok');
     const nextRun = week.rows.water.map(z => z.call && z.call.nextRunDays).filter(finite).sort((a, b) => a - b)[0];
-    const waterWord = held ? `too wet: held about ${held.call.nextRunDays} days` : proposed ? 'zone not set' : week.lever === 'water' ? 'watering time steered' : finite(nextRun) ? `next run in ${nextRun} days` : 'by light';
+    const midday = week.rows.water.find(z => z.call?.why === 'turgor');
+    const waterWord = midday ? midday.call.action : held ? `too wet: held about ${held.call.nextRunDays} days` : proposed ? 'zone not set' : week.lever === 'water' ? 'watering time steered' : finite(nextRun) ? `next run in ${nextRun} days` : 'by light';
     const dial = week.tasks.find(t => t.kind === 'dial');
     const recipe = week.tasks.find(t => t.kind === 'recipe');
     const feedOn = week.rows.feed.some(f => f.status === 'ok');
@@ -3085,8 +3553,8 @@
   /* ---------- Houses (the climate module) ----------
      Houses gets air targets, never set points: it turns them into set points with its own offsets, asks a quick approval and
      makes the change (owner, Dec 15; the contract is #480's). freezeGuard is Houses' own rule as an early check (every heat
-     stage in AUTO on at 34 °F or warmer in Houses A and B, 38 °F in the Glass GH, one stage at least in AUTO); Houses' stands. */
-  const HOUSES = { heatOnFloor: { a: 34, b: 34, glass: 38 } };
+     stage in AUTO on at 34 °F or warmer in Houses A and B, 50 °F in the Glass GH, one stage at least in AUTO); Houses' stands. */
+  const HOUSES = { heatOnFloor: { a: 34, b: 34, glass: 50 } };
   /* The week's air targets (°F): night and day by the week's light, the light step's range, the lean and pace steps, the crops'
      floor and ceiling. Nothing without a climate proposal. */
   function toHouses(week) {
@@ -3116,15 +3584,57 @@
     }
     return out;
   }
-  /* The freeze guard on a set of set points. heat: the house's heat stages as Houses reads them, [{ mode, offset }]. */
-  function freezeGuard(houseId, set, heat) {
+  /* The freeze guard on a set of set points (optional current holds the full existing programme for partial edits).
+     heat: the house's heat stages as Houses reads them, [{ mode, offset }]. */
+  function freezeGuard(houseId, set, heat, current) {
     const floor = HOUSES.heatOnFloor[houseId];
-    if (!finite(floor)) return `No freeze floor known for house ${houseId}.`;
-    const auto = (heat || []).filter(h => h && h.mode === 'AUTO' && finite(h.offset));
-    if (!auto.length) return 'No heat stage in AUTO: Houses refuses that.';
-    const points = ['difsp1', 'daysp1', 'nitsp1'].map(k => set[k]).filter(finite);
+    if (!finite(floor)) {
+      return `No freeze floor known for house ${houseId}.`;
+    }
+    const auto = (Array.isArray(heat) ? heat : []).filter(h => h && h.mode === 'AUTO');
+    if (!auto.length) {
+      return 'No heat stage in AUTO: Houses refuses that.';
+    }
+    if (auto.some(h => !finite(h.offset))) {
+      return 'Effective heat start is unknown: every AUTO heat stage needs a finite offset.';
+    }
+    if (!set || typeof set !== 'object') {
+      return 'Effective minimum set point is unknown: complete settings are required.';
+    }
+    const hasCurrent = !!current && typeof current === 'object';
+    const readStage = (obj, k) => {
+      if (Object.prototype.hasOwnProperty.call(obj, k + 'sp1')) {
+        return { present: true, value: obj[k + 'sp1'] };
+      }
+      if (Object.prototype.hasOwnProperty.call(obj, k + 'sp')) {
+        return { present: true, value: obj[k + 'sp'] };
+      }
+      return { present: false, value: undefined };
+    };
+    const points = [];
+    for (const k of ['dif', 'day', 'nit']) {
+      const s = readStage(set, k);
+      if (s.present) {
+        if (!finite(s.value)) {
+          return 'Effective minimum set point is unknown: every set point must be finite.';
+        }
+        points.push(s.value);
+      } else if (hasCurrent) {
+        const c = readStage(current, k);
+        if (!c.present || !finite(c.value)) {
+          return 'Effective minimum set point is unknown: complete effective settings are required.';
+        }
+        points.push(c.value);
+      }
+    }
+    if (!points.length) {
+      return 'Effective minimum set point is unknown: no finite set points supplied.';
+    }
     const lowest = Math.min(...points) - Math.max(...auto.map(h => h.offset));
-    return lowest < floor ? `Heat would come on at ${lowest} °F, under the ${floor} °F freeze floor.` : null;
+    if (lowest < floor) {
+      return `Heat would come on at ${lowest} °F, under the ${floor} °F freeze floor.`;
+    }
+    return null;
   }
 
   /* ---------- The walk's time ----------
@@ -3132,7 +3642,7 @@
      once there are three of a step, else a starting value. Over the target, the steps that change the fewest decisions are put
      on alternate weeks, in this order: flower clusters on peppers and cucumbers, then the look at a stop where nothing was seen
      last walk. Plants and soil are never cut. */
-  const STEP_MIN = { plants: 1.5, soil: 1, look: 1, jobs: 0.5, tasks: 0, feed: 1, pace: 0.5, walkBetween: 1 };   // START
+  const STEP_MIN = { plants: 1.5, soil: 1, look: 1, leaks: 1, turgor: 0.5, jobs: 0.5, tasks: 0, feed: 1, pace: 0.5, walkBetween: 1 };   // START
   function walkBudget(route, { history = [], target = 20, jobs = {}, quiet = [] } = {}) {
     const own = k => {
       const m = median(history.filter(h => h.step === k).map(h => h.seconds / 60));
@@ -3145,6 +3655,7 @@
           parts.push({ step: 'plants', crop: pl.crop, min: own('plants') });
           parts.push({ step: 'pace', crop: pl.crop, min: own('pace') });
         } else if (k === 'jobs') parts.push({ step: 'jobs', min: own('jobs') * (jobs[s.gardenId] || 0) });
+        else if (k === 'turgor' || k === 'leaks') parts.push({ step: k, min: own(k) * s[k].length });
         else parts.push({ step: k, min: own(k) });
       }
       return { gardenId: s.gardenId, name: s.name, parts };
@@ -3163,12 +3674,12 @@
     return { minutes, target, over: minutes > target, cut, stops: stops.map(s => ({ gardenId: s.gardenId, name: s.name, minutes: Math.round(s.parts.reduce((a, p) => a + (p.cut ? 0 : p.min), 0)) })) };
   }
 
-  const api = { PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
+  const api = { leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
     weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
-    CROP_WORK, REPLIES, cropWork, answerWork, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
+    CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;
 })(typeof window === 'object' ? window : globalThis);

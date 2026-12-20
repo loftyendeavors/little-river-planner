@@ -28,6 +28,7 @@ for n in "$@"; do
     dosatrons) python3 -I $T/dosatron_check.py $APP 2>&1 | tally dosatrons ;;   # #416: the Dosatrons' two screens
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
+    watercharts) python3 -I $T/watercharts_check.py $REPO $S/watercharts 2>&1 | tally watercharts ;;   # #857: shared water and steering drawing pieces at 1440 and 390
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record
     advice) python3 -I $T/advice_record_check.py $APP 2>&1 | tally advice ;;   # #317: the season's record of advice on the Water page, through a backup, and hidden with Water and feed off
     climate-page) python3 -I $T/climate_page_check.py $APP $S/climate-page 2>&1 | tally climate-page ;;   # the Climate page (#505): the houses as read, the controls only where the service takes changes, two presses to send; Climate off makes no call
@@ -101,6 +102,8 @@ for n in "$@"; do
     room-site) python3 -I $T/room_check.py $SITE $S/room-site $ZIP 2>&1 | tally room-for-a-crop-built-site ;;
     trycard) python3 -I $T/trycard_check.py $APP $S/trycard 2>&1 | tally try-the-card ;;   # the card, part 1, behind its tick
     trycard-site) python3 -I $T/trycard_check.py $SITE $S/trycard-site $ZIP 2>&1 | tally try-the-card-built-site ;;
+    failed-buyer-risk) python3 -I $T/failed_buyer_risk_check.py $APP $S/failed-buyer-risk 2>&1 | tally failed-buyer-risk ;;   # #767: buyer requests/approvals at risk when marking a crop failed
+    failed-buyer-risk-site) python3 -I $T/failed_buyer_risk_check.py $SITE $S/failed-buyer-risk-site $ZIP 2>&1 | tally failed-buyer-risk-built-site ;;
     forecast) python3 -I $T/forecast_check.py $APP $S/forecast 2>&1 | tally forecast-page ;;   # E3: the Forecast page, amounts and dollars, the whole season at one press, the popup, the list to send, the kept forecast
     forecast-site) python3 -I $T/forecast_check.py $SITE $S/forecast-site $ZIP 2>&1 | tally forecast-page-built-site ;;
     year-edge) python3 -I $T/year_edge_check.py $APP $S/year-edge 2>&1 | tally year-edge ;;   # the year's edge: a December sowing for January's trays on Tasks and in Seeds, earlier work in one line, stock carried in on the Forecast

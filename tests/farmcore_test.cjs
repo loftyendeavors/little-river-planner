@@ -446,7 +446,15 @@ t('Houses gets the week\'s air targets, never set points; the freeze guard is an
   assert.strictEqual(F.toHouses(F.weekPlan({ engine: eng, gardenId: A, date: '2027-01-05', forecast: {} })), null, 'an empty house: nothing to hand over');
   assert.strictEqual(F.freezeGuard('a', { nitsp1: 38 }, [{ mode: 'AUTO', offset: 2 }]), null, 'the winter guard in force (38, heat on 36) passes');
   assert.ok(F.freezeGuard('a', { nitsp1: 35 }, [{ mode: 'AUTO', offset: 2 }]), 'heat on at 33 in House A is refused');
-  assert.ok(F.freezeGuard('glass', { nitsp1: 39 }, [{ mode: 'AUTO', offset: 2 }]), 'the Glass GH floor is 38');
+  assert.ok(F.freezeGuard('glass', { nitsp1: 51 }, [{ mode: 'AUTO', offset: 2 }]), 'Glass GH heat start at 49 F is refused under the 50 F floor');
+  assert.strictEqual(F.freezeGuard('glass', { nitsp1: 52 }, [{ mode: 'AUTO', offset: 2 }]), null, 'Glass GH heat start at 50 F is allowed');
+  assert.ok(F.freezeGuard('glass', {}, [{ mode: 'AUTO', offset: 2 }]), 'empty set points have an unknown effective minimum and are refused');
+  assert.ok(F.freezeGuard('glass', null, [{ mode: 'AUTO', offset: 2 }]), 'missing set object is refused');
+  assert.ok(F.freezeGuard('glass', { nitsp1: 52 }, [{ mode: 'AUTO', offset: 2 }, { mode: 'AUTO', offset: NaN }]), 'AUTO heat stage with non-finite offset is refused');
+  assert.ok(F.freezeGuard('glass', { daysp1: 60 }, [{ mode: 'AUTO', offset: 2 }], { difsp1: 40, daysp1: 40, nitsp1: 40 }), 'partial edit on Glass GH is checked against full effective settings (40 - 2 = 38 < 50)');
+  assert.strictEqual(F.freezeGuard('glass', { nitsp1: 52 }, [{ mode: 'AUTO', offset: 2 }], { difsp1: 56, daysp1: 60, nitsp1: 40 }), null, 'partial edit bringing effective minimum to 50 F passes');
+  assert.ok(F.freezeGuard('glass', { nitsp1: 51 }, [{ mode: 'AUTO', offset: 2 }], { difsp1: 56, daysp1: 60, nitsp1: 54 }), 'partial edit lowering effective heat start to 49 F is refused');
+  assert.ok(F.freezeGuard('glass', { daysp1: 60 }, [{ mode: 'AUTO', offset: 2 }], { difsp1: 56, daysp1: 60 }), 'partial edit against incomplete current settings is refused');
   assert.ok(F.freezeGuard('b', { nitsp1: 60 }, [{ mode: 'OFF', offset: 2 }]), 'no heat stage in AUTO');
   assert.ok(F.freezeGuard('a', { nitsp1: 60 }, [{ mode: 'AUTO', offset: 2 }, { mode: 'AUTO', offset: 27 }]), 'the deepest AUTO offset counts');
 });
@@ -1600,5 +1608,236 @@ t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out
   }
 });
 
+// #866. Two valves on one injector on the made-up farm. A fill is 20 gal,
+// and each 50 min at 1 gpm through 1:50 should draw 1 gal per valve.
+function drip(draws = [], shared = false) {
+  const W = req('waterfeed.js');
+  const beds = [...new Set(F.units(eng, A, DATE).climate.occupants.map(o => o.bedId))];
+  const zone = (id, bed) => ({ id, name: id, gardenId: A, rate: 1, beds: [bed] });
+  const zones = { east: zone('east', beds[0]) };
+  if (shared) zones.west = zone('west', beds[1]);
+  const reports = {};
+  const add = r => { reports[r.id] = r; };
+  const time = (i, h = 12) => new Date(Date.UTC(2027, 4, i + 1, h)).toISOString();
+  const run = (i, minutes, meter, z = zones.east) => add(W.run(z, { at: time(i), entered: time(i), id: z.id + i, elapsed: minutes, planned: minutes, status: 'Completed', meter }));
+  const meter = { id: 'p', gateway: 'Barn', channel: 'soil_ch1', gardenId: A, startAt: time(-2), bedId: beds[0], spot: 'middle' };
+  const point = (i, h, pctUsable) => ({ ...meter, id: i + '-' + h, kind: 'soilmoisture', at: time(i, h), pctUsable });
+  const book = { zones, reports, probePlacements: { p: meter }, fedBy: { ['garden:' + A]: 'd' },
+    dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } } };
+  for (let i = 0; i <= draws.length; i++) {
+    const id = 'fill' + i;
+    add({ id, job: id, kind: 'refill', at: time(i, 9), entered: time(i, 9), tankId: 'd', gallons: 20, ratio: 50,
+      remainder: i ? 20 - draws[i - 1] * Object.keys(zones).length : 0 });
+    if (i < draws.length) for (const z of Object.values(zones)) run(i, 50, null, z);
+  }
+  const read = (opts = {}) => F.leakReport(withWater(book), DATE, opts);
+  return { book, read, run, point, time, beds };
+}
+t('leak draw learns on fill six and names a shared house only once until a meter locates it', () => {
+  assert.equal(drip([1, 1, 1, 1, 1.41]).read().items.length, 0);
+  const x = drip([1, 1, 1, 1, 1, 1.41], true);
+  const first = x.read().items;
+  assert.equal(first.length, 1);
+  assert.equal(first[0].verdict, 'Possible');
+  assert.equal(first[0].zoneId, null);
+  assert.equal(first[0].draw.expected, 2);
+  assert.equal(first[0].draw.upper, 125);
+  const readings = [x.point(6, 13, 50), x.point(6, 18, 62)];
+  const items = x.read({ readings }).items;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].verdict, 'Likely');
+  assert.equal(items[0].bedId, x.beds[0]);
+  assert.equal(items[0].zoneId, 'east');
+  assert.equal(items[0].draw.measured, false);
+  assert.equal(F.digest(F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A, readings })).needsYou.filter(v => v === items[0].text).length, 1);
+});
+t('leak limits widen with scatter and a dismissal, while a blockage and high current have their own jobs', () => {
+  assert.equal(drip([0.8, 1.2, 1, 0.8, 1.2, 1.4]).read().items.length, 0);
+  assert.equal(drip([1.6]).read().items[0].verdict, 'Possible');
+  assert.equal(drip([2.1]).read().items[0].verdict, 'Likely');
+  const x = drip([1, 1, 1, 1, 1, 1.45]);
+  const kept = req('advicelog.js').notALeak(x.book, x.read().items[0], DATE, x.time(12));
+  assert.equal(F.leakReport(withWater(kept), DATE).items.length, 0);
+  const later = drip([1, 1, 1, 1, 1, 1.45, 1.43]);
+  later.book.weeks = req('advicelog.js').notALeak(x.book, x.read().items[0], '2027-05-07', x.time(6)).weeks;
+  assert.equal(later.read().items.length, 0);
+  const low = drip([0.74]).read({ alerts: [{ zoneId: 'east', kind: 'High Current' }] });
+  assert.deepEqual(low.tasks.map(t => t.kind).sort(), ['blockage', 'zone-off']);
+  assert.equal(low.items.length, 0);
+});
+t('leak rise needs eight usable points in six hours, away from rain and runs', () => {
+  const x = drip();
+  const points = [x.point(2, 12, 22), x.point(2, 18, 30)];
+  const test = readings => x.read({ readings }).items.length;
+  assert.equal(test(points), 1);
+  assert.equal(test([points[0], x.point(2, 19, 40)]), 0);
+  assert.equal(test([points[0], x.point(2, 16, 29)]), 0);
+  assert.equal(test(points.map(p => ({ ...p, value: p.pctUsable, pctUsable: undefined }))), 0);
+  const garden = plan.gardens.find(g => eng.envOf(plan.beds.find(b => b.gardenId === g.id) || {}) === 'field');
+  assert.ok(garden);
+  {
+    const bed = plan.beds.find(b => b.gardenId === garden.id);
+    const y = drip();
+    Object.assign(y.book.zones.east, { gardenId: garden.id, beds: [bed.id] });
+    Object.assign(y.book.probePlacements.p, { gardenId: garden.id, bedId: bed.id });
+    const readings = points.map(r => ({ ...r, gardenId: garden.id }));
+    assert.equal(y.read({ readings, countedRain: () => 0 }).items.length, 1);
+    assert.equal(y.read({ readings, countedRain: () => 0.1 }).items.length, 0);
+  }
+  x.run(2, 10);
+  assert.equal(test(points), 0);
+});
+t('leak weak response needs two consecutive long runs on the same probe', () => {
+  const x = drip();
+  const readings = [];
+  const add = (i, rise, minutes = 10) => {
+    x.run(i, minutes);
+    readings.push(x.point(i, 11, 50), x.point(i, 13, 50 + rise));
+    return x.read({ readings }).items.length;
+  };
+  assert.equal(add(0, 12), 0);
+  assert.equal(add(1, 3), 0);
+  assert.equal(add(2, 1, 9), 0);
+  assert.equal(add(3, 3), 0);
+  assert.equal(add(4, 3), 1);
+  const stop = F.walkRoute(withWater(x.book), DATE, { readings }).stops.find(s => s.gardenId === A);
+  assert.ok(stop.turgor.some(q => q.reasons.some(r => r.kind === 'leak' && r.signs.some(sign => sign.kind === 'weak'))));
+});
+t('leak metered gallons replace the stock estimate and learn separately', () => {
+  const x = drip([2.2]);
+  x.run(3, 20, 20);
+  assert.equal(x.read().items.length, 0);
+  x.run(4, 20, 28);
+  const [item] = x.read().items;
+  assert.equal(item.draw.actual, 28);
+  assert.equal(item.draw.measured, true);
+  assert.equal(item.draw.history.length, 2);
+});
+t('leak open keeps probes and the approved schedule, counts water again from repair and sizes next Monday', () => {
+  const x = drip();
+  const found = { result: 'found', zoneId: 'east', bedId: x.beds[0], foundAt: x.time(10) };
+  x.book.walks = { w: { gardenId: A, date: '2027-05-11', leaks: { east: found } } };
+  const row = (date, obs = []) => F.weekPlan({ engine: withWater(x.book), date, gardenId: A, referenceMinutes: { east: 40 },
+    soil: { east: { days: [{ date: DATE, appliedIn: 1, etcIn: 0.2 }], obs } } }).rows.water[0];
+  assert.equal(x.read().items[0].verdict, 'Found');
+  assert.equal(row(DATE).minutes, null);
+  assert.equal(row(DATE).call, undefined);
+  assert.ok(row(DATE).soil.drIn > 0.2);
+  assert.equal(row(DATE, [{ date: DATE, feel: 'dry', from: 'probe' }]).soil.source, 'probe');
+  x.run(11, 20, 20);
+  const irrigation = () => req('waterneed.js').bedWaterNeed(withWater(x.book), x.beds[0], DATE).irrigation;
+  assert.equal(irrigation().notCounted, 1);
+  found.fixedAt = x.time(12, 10);
+  x.run(12, 20, 20);
+  assert.equal(irrigation().gallons, 20);
+  assert.equal(x.read().items.length, 0);
+  assert.equal(row(DATE).minutes, null);
+  assert.ok(row('2027-05-17').minutes > 0);
+});
+
+t('leak repair day credits only water run outside the broken interval even without a time on the daily row', () => {
+  const x = drip();
+  const found = { result: 'found', zoneId: 'east', bedId: x.beds[0], foundAt: x.time(10), fixedAt: x.time(12, 14) };
+  x.book.walks = { w: { gardenId: A, date: '2027-05-11', leaks: { east: found } } };
+  const balance = (appliedIn, at) => F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A,
+    soil: { east: { days: [{ date: DATE, appliedIn, etcIn: 0.2, at }] } } }).rows.water[0].soil.drIn;
+  x.run(12, 20, 20);
+  const dry = balance(0);
+  assert.equal(balance(0.2), dry);
+  assert.equal(balance(0.2, x.time(12, 12)), dry);
+  const run = x.book.reports.east12;
+  x.book.reports.repaired = { ...run, job: 'repaired', id: 'repaired', at: x.time(12, 15) };
+  assert.equal(balance(0.4), balance(0.2, x.time(12, 15)));
+  assert.ok(balance(0.4) < dry);
+});
+// #867. The walk uses real crops, bed assignments, house highs and #866's signs.
+const walkAt = (engine, options = {}, date = DATE) => F.walkRoute(engine, date, options).stops.find(s => s.gardenId === A);
+t('midday heat is strictly over 85 in this house and only the last three days, once each for full size and cherry', () => {
+  const days = [{ date: '2027-07-02', maxF: 99 }, { date: '2027-07-05', maxF: 85 }, { date: '2027-07-06', maxF: 93 }];
+  const opts = { forecast: { highF: 90 }, houseAir: { [A]: { days }, [B]: { days: [{ date: '2027-07-04', maxF: 98 }] } } };
+  const ask = () => walkAt(eng, opts, '2027-07-05').turgor;
+  assert.deepStrictEqual(ask(), []);
+  days.push({ date: '2027-07-03', maxF: 88 });
+  assert.deepStrictEqual(ask().map(q => [q.crop, q.reasons[0].highF]), [['tomato', 88], ['cherry', 88]]);
+});
+t('midday disagreement by one band and a dry-back each ask on just their own valve, silent meters tell nothing', () => {
+  const x = drip();
+  const e = withWater(x.book);
+  const direct = { bedId: x.beds[0], pctFull: 67, dryLine: 60 };
+  const opts = { soilMeter: { east: direct }, pastWater: { east: { pctFull: 68, dryLine: 60 } } };
+  const ask = options => walkAt(e, options).turgor.map(q => [q.crop, q.reasons[0].kind]);
+  assert.deepStrictEqual(ask(opts), [['tomato', 'bands']]);
+  direct.pctFull = 68;
+  assert.deepStrictEqual(ask(opts), []);
+  direct.pctFull = 52;
+  direct.steppedOut = true;
+  assert.deepStrictEqual(ask(opts), []);
+  assert.deepStrictEqual(ask({ dryBack: ['east'] }), [['tomato', 'dryBack']]);
+});
+t('a suspected leak asks with the reason, a clear walk leaves it, found and fixed opens and closes the same card', () => {
+  const K = req('walklog.js');
+  const x = drip([1.6]);
+  const route = () => walkAt(withWater(x.book));
+  assert.ok(route().steps.includes('leaks') && route().leaks[0].draw.high);
+  assert.deepStrictEqual(route().turgor.map(q => q.crop), ['tomato']);
+  x.book = K.leak(x.book, A, DATE, { zoneId: 'east', result: 'none', at: x.time(12, 11) });
+  assert.equal(F.leakReport(withWater(x.book), DATE).items[0].verdict, 'Possible');
+  x.book = K.leak(x.book, A, DATE, { zoneId: 'east', id: 'splice', result: 'found', bedId: x.beds[0], spot: 'door', kind: 'tape', at: x.time(12) });
+  assert.equal(F.leakReport(withWater(x.book), DATE).items[0].verdict, 'Found');
+  assert.ok(F.lostWater(x.book, 'east', x.time(12, 13)) && !route().leaks.length && route().turgor.length);
+  x.book = K.fixLeak(x.book, 'splice', DATE, x.time(12, 14));
+  assert.ok(!F.leakReport(withWater(x.book), DATE).items.length && !F.lostWater(x.book, 'east', x.time(12, 15)) && !route().turgor.length);
+});
+t('midday answers against every meter band distinguish heat, thirst, and roots', () => {
+  for (const band of ['Too dry', 'Getting dry', 'Ideal', 'Too wet']) {
+    const dry = band === 'Too dry' || band === 'Getting dry';
+    const read = (answer, hot = false) => F.turgorReading(answer, { meter: { band, wetEvenings: 2 }, hot });
+    assert.equal(read('firm').reading, null);
+    assert.equal(read('flagged', true).reading, dry ? 'more' : null);
+    assert.equal(read('flagged').reading, 'more');
+    assert.equal(read('flagged').agrees, dry);
+    assert.equal(read('flagged').oneOff, false);
+    assert.equal(read('limp').reading, dry ? 'more' : 'less');
+    assert.equal(read('limp').roots, !dry);
+    assert.equal(read('limp').oneOff, dry);
+    assert.notEqual(read('limp').action, 'Skip a run');
+  }
+  assert.equal(F.turgorReading('limp', {}).reading, null);
+  const mixed = F.turgorReading('limp', { meters: [{ band: 'Too dry' }, { band: 'Too wet', wetEvenings: 3 }] });
+  assert.ok(mixed.roots && !mixed.oneOff && mixed.reading === 'less');
+});
+t('three wet evenings and limp plants overrule a dry balance but never size a leaking valve', () => {
+  const K = req('walklog.js');
+  const x = drip();
+  const points = [9, 10, 11].map(i => x.point(i, 23, 100));
+  const opts = { readings: points, dryBack: ['east'] };
+  const question = () => walkAt(withWater(x.book), opts).turgor[0];
+  assert.equal(question().meter.wetEvenings, 3);
+  const book = K.turgor(x.book, A, DATE, { ...question(), answer: 'limp', at: x.time(12) });
+  const week = b => F.weekPlan({ engine: withWater(b), date: DATE, gardenId: A, checkin: K.checkinOf(K.walks(b)[0]),
+    soil: { east: { days: [{ date: DATE, etcIn: 2 }] } }, referenceMinutes: { east: 40 } });
+  const wet = week(book);
+  assert.ok(wet.tasks.some(t => t.kind === 'roots' && t.bedId === x.beds[0]));
+  const row = wet.rows.water[0];
+  assert.deepStrictEqual([row.call.run, row.call.action, row.minutes], [false, 'Skip a run', null]);
+  const open = K.leak(book, A, DATE, { zoneId: 'east', id: 'splice', result: 'found', bedId: x.beds[0], spot: 'door', kind: 'tape', at: x.time(12) });
+  assert.equal(week(open).rows.water[0].call, undefined);
+  points.splice(1, 1);
+  assert.equal(question().meter.wetEvenings, 1);
+});
+t('roots on an ideal meter prevent a wetter steer even when the balance asks for water', () => {
+  const beds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const e = withWater({ zones: { east: { id: 'east', name: 'East', gardenId: A, beds } } });
+  const meter = { zoneId: 'east', bedId: beds[0], band: 'Ideal', wetEvenings: 0 };
+  const turgor = [{ crop: 'tomato', answer: 'limp', date: JUN28, meters: [meter] }];
+  const looks = { tomato: { headScale: -1 }, cherry: { headScale: 0 } };
+  const input = { engine: e, gardenId: A, date: JUN28, checkin: walkFor(e, A, JUN28, looks, { turgor }),
+    checkins: [walkFor(e, A, JUN21, looks)], pastWater: { feel: 'dry' }, levers: ['water'] };
+  const week = F.weekPlan(input);
+  assert.ok(week.move.ways.find(w => w.id === 'fuller').ruledOut);
+  assert.deepStrictEqual(F.houseMove(input), week.move);
+  assert.ok(!week.rows.water[0].call.run && !week.rows.water[0].timing.lean);
+  assert.ok(!F.digest(week).changes.some(change => change.what === 'last run'));
+});
 finished = true;
 

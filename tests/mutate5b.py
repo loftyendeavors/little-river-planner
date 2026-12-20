@@ -100,6 +100,11 @@ NODE = [
  ("benchDay falls back to scanning every item on every day", "js/engine.js", "      const bucket = idx.byDay.get(dayIndexKey(date));", "      const bucket = idx._all || (idx._all = [...new Set([...idx.byDay.values()].flat())]);"),
  ("standing cache shows future-year established stands early", "js/engine.js", "        if (x.estYear > year) continue;", "        if (false) continue;"),
  ("bedStatus drops resting turnover days from standing cache", "js/engine.js", "      const resting = !here.length && standingIn(b.id).some(x => x.from <= date && date <= x.occThrough);", "      const resting = false;"),
+ ("potting mix rounds need to bags before subtracting", "js/nursery.js", "const buy = counted.length ? (Math.ceil(left / bagCuFt - 1e-9) || 0) : 0;", "const buy = counted.length ? Math.max(0, Math.ceil(bags - haveBags - 1e-9)) : 0;"),
+ ("potting mix reinterprets stock at the new bag size by default", "js/nursery.js", "next.bagCuFt = newBag;", "next.bagCuFt = newBag; if (next.have && Number(next.have.mixCuFt) > 0) next.have.mixCuFt = Math.round(Number(next.have.mixCuFt) / oldBag * newBag * 100) / 100;"),
+ ("legacy potting mix bags are reinterpreted when bag size changes", "js/nursery.js", "if (newBag !== oldBag && next.have && next.have.mixCuFt == null && Number(next.have.bags) > 0) {", "if (false) {"),
+ ("potting mix saves bag count instead of cubic feet", "js/nursery.js", "if (cuft > 0) put('have', 'mixCuFt', cuft); else drop('have', 'mixCuFt');", "if (cuft > 0) put('have', 'bags', Math.round(n * 100) / 100); else drop('have', 'mixCuFt');"),
+ ("potting mix bags to buy is not clamped at zero", "js/nursery.js", "const left = Math.max(0, need - haveCuFt);", "const left = need - haveCuFt;"),
 ]
 PAGE = [
  ("a change to the benches says nothing of the room", "js/bench.js", "UI.toast(room ? `${label} · ${room}` : label, { label: 'Undo', run: App.undo });", "UI.toast(label, { label: 'Undo', run: App.undo });"),

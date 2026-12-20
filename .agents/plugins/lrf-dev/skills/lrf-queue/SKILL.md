@@ -17,7 +17,7 @@ GitHub is the only channel between the agents. Nothing needs the owner, a browse
 | `lane:gemini` | Antigravity (Gemini) takes it |
 | `lane:claude` | A Claude session takes it |
 | `review:gemini` | A ready pull request waits for a Gemini reading |
-| `review:claude` | A ready pull request waits for a Claude reading |
+| `review:claude` | Retired Dec 19, 2026: ask the API reviewer (`@claude review`, `@claude review opus` for T3) instead |
 | `blocked:owner` | Waits on the owner; nobody takes it |
 | `paused` | Halted by the owner (water and feed since Dec 14, 2026); nobody takes it |
 | `climate-module` | Built in the separate climate module; nobody takes it here |
@@ -46,7 +46,7 @@ Antigravity runs many conversations at the same time, one item each. Another run
 
 ## When a build is ready
 
-- Mark the pull request ready. Ask for its reading from the other agent: add `review:claude` if Gemini built it, `review:gemini` if Claude built it. For T1/T2 you may instead comment `@claude review` (the API reviewer); one reading is enough.
+- Mark the pull request ready. Ask for its reading at once: comment `@claude review` (T1/T2) or `@claude review opus` (T3) with the full head SHA; the API reviewer answers in about 3 minutes. If Claude built it, `review:gemini` also works. T1/T2: one reading; T3: at most two rounds.
 - Merge on the tier's gates and a green "All checks". Then remove the issue's lane label and go back to "When you are idle".
 
 ## When you stop without finishing

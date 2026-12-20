@@ -152,18 +152,20 @@
       h('option', { value: '' }, 'Everyone'),
       buyerList.map((b, i) => h('option', { value: String(i) }, b.name)));
     const seasonOpt = h('option', { value: 'season' }, 'The whole season');
-    const range = h('select', { id: 'hvShareRange', 'aria-label': 'Which stretch' }, ranges.map(([v, label]) => h('option', { value: v }, label)));
+    const rangeOpts = ranges.map(([v, label]) => h('option', { value: v }, label));
+    const range = h('select', { id: 'hvShareRange', 'aria-label': 'Which stretch' }, rangeOpts);
+    const scopeNote = h('p.dlg-hint', { id: 'hvShareScope', hidden: true, dataset: { hook: 'fc-share-scope' } });
     const kind = h('select', { id: 'hvShareKind', 'aria-label': 'Which kinds' }, h('option', { value: '' }, 'Everything'), F.GROUPS.map(([g, short]) => h('option', { value: g }, `${short} only`)));
     const varieties = h('input', { type: 'checkbox', id: 'hvShareVar' }), prices = h('input', { type: 'checkbox', id: 'hvSharePrice' });
     const sheet = h('div.hv-sheet', { id: 'hvSheet', tabindex: 0 });
     let lastEveryoneRange = 'this';
     let plainText = '';
     const pickedBuyer = () => (buyerSelect.value === '' ? null : buyerList[Number(buyerSelect.value)] || null);
-    const isSeasonSheet = () => !!pickedBuyer() && range.value === 'season';
+    const isSeasonSheet = () => !!pickedBuyer();
     const current = () => {
       const farm = App.state.plan.settings.farm || 'Farm';
       const buyer = pickedBuyer();
-      if (buyer && range.value === 'season') {
+      if (buyer) {
         return {
           season: true,
           buyer,
@@ -183,7 +185,7 @@
       const { cols, grain } = found[2]();
       return {
         season: false,
-        buyer,
+        buyer: null,
         cols,
         options: { farm, grain, varieties: varieties.checked, prices: prices.checked, group: kind.value || undefined },
       };
@@ -282,7 +284,7 @@
         };
         clear(chef);
         UI.add(chef, [field, action, withdraw, note]);
-        note.textContent = 'Updates after Cloud sync. Share only with ' + buyer.name + '.';
+        note.textContent = (link.setup && link.setup.mode !== 'live' ? 'Season planning' : 'Live harvest') + ' · Share only with ' + buyer.name + '.';
       };
       action.onclick = () => busy(async () => {
         const link = await links.manage(buyer);
@@ -306,21 +308,35 @@
         sheet.textContent = plainText;
       }
     };
-    buyerSelect.addEventListener('change', () => {
-      if (pickedBuyer()) {
+    const syncRange = () => {
+      const buyer = pickedBuyer();
+      if (buyer) {
         if (!seasonOpt.parentNode) {
-          lastEveryoneRange = range.value || 'this';
-          range.prepend(seasonOpt);
-          range.value = 'season';
+          lastEveryoneRange = ranges.some(([v]) => v === range.value) ? range.value : 'this';
         }
-      } else if (seasonOpt.parentNode) {
-        seasonOpt.remove();
-        range.value = lastEveryoneRange;
+        range.replaceChildren(seasonOpt);
+        range.value = 'season';
+        range.setAttribute('aria-describedby', 'hvShareScope');
+        scopeNote.textContent = `Season sheet for ${buyer.name}. Choose Everyone for a farm-wide week-by-week or month-by-month list.`;
+        scopeNote.hidden = false;
+      } else {
+        range.replaceChildren(...rangeOpts);
+        range.value = ranges.some(([v]) => v === lastEveryoneRange) ? lastEveryoneRange : 'this';
+        range.removeAttribute('aria-describedby');
+        scopeNote.textContent = '';
+        scopeNote.hidden = true;
       }
+    };
+    buyerSelect.addEventListener('change', () => {
+      syncRange();
       draw();
     });
     range.addEventListener('change', () => {
-      if (!pickedBuyer()) lastEveryoneRange = range.value;
+      if (pickedBuyer()) {
+        syncRange();
+      } else {
+        lastEveryoneRange = range.value;
+      }
       draw();
     });
     for (const el of [kind, varieties, prices]) el.addEventListener('change', draw);
@@ -332,7 +348,7 @@
         const name = `${slug(state.options.farm)}-${slug(state.buyer.name)}-season-${m.year}.csv`;
         download(name, F.seasonCsv(send, state.options), 'text/csv');
       } else {
-        const name = `${state.options.farm.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-availability-${m.year}.csv`;
+        const name = `${slug(state.options.farm)}-availability-${m.year}.csv`;
         download(name, F.csv(send, state.cols, state.options), 'text/csv');
       }
     };
@@ -340,6 +356,7 @@
       h('h2', 'A list to send'), h('p', 'What the plan expects to have, as plain text for an email or a text message. Quantities are rounded down, never up.'),
       left ? h('p.dlg-hint', { id: 'hvShareOwn' }, `${num(left)} planting${left === 1 ? '' : 's'} marked for personal use ${left === 1 ? 'is' : 'are'} left out of this list.`) : null,
       h('div.hv-opts', h('label', { htmlFor: 'hvShareFor' }, 'For', buyerSelect), range, kind, h('label', varieties, 'Name the varieties'), h('label', prices, 'Show prices')),
+      scopeNote,
       chef,
       sheet,
       framed ? h('p.dlg-hint', 'Here the list can be copied. Printing it or downloading a spreadsheet needs the planner opened at its own address.') : null,
@@ -429,6 +446,14 @@
       const start = E.s2d(key), end = E.addDays(start, 6);
       return { key, start, end, i0:commercial.index(start), i1:commercial.index(end) };
     });
+    if (typeof initialWeek === 'string' && !weeks.some(w => w.key === initialWeek)) {
+      const extraStart = E.s2d(initialWeek);
+      if (E.validDate(extraStart) && E.d2s(extraStart) === initialWeek) {
+        const extraEnd = E.addDays(extraStart, 6);
+        weeks.push({ key: initialWeek, start: extraStart, end: extraEnd, i0: commercial.index(extraStart), i1: commercial.index(extraEnd) });
+        weeks.sort((a, b) => a.key.localeCompare(b.key));
+      }
+    }
     const products = new Map(commercial.rows.map(r => [r.key, r]));
     const productKey = (cropId, unit, thing) => cropId + '|' + unit + (thing ? '|' + thing : '');
     const commercialHarvest = App.harvestEntries().filter(entry => {
@@ -453,7 +478,10 @@
       const cropName = engine.crop(cropId)?.name, name = thing && cropName ? cropName + ' · ' + entry.name : entry.name;
       if (!products.has(key)) products.set(key, { key, cropId, thing, unit, name });
     }
-    if (initial) products.set(initial.key,initial);
+    const initKey = typeof initial === 'string' ? initial : initial?.key;
+    if (initial && typeof initial === 'object' && initial.key && !products.has(initial.key)) {
+      products.set(initial.key, initial);
+    }
     const options = [...products.values()].sort((a,b) => a.name.localeCompare(b.name));
     if (!options.length) return;
     // what the season's forecast has to sell comes first, in the table's own words for its unit; the rest of the library after it
@@ -462,7 +490,7 @@
     const select = h('select', { 'aria-label': 'Demand product' }, mine.length && rest.length ? [h('optgroup', { label: 'In this season’s forecast' }, mine.map(option)), h('optgroup', { label: 'Not in the forecast' }, rest.map(option))] : options.map(option));
     // an option may be a product with no forecast line of its own: the week's stock is read from the forecast's row of that key
     const here = thisWeek(commercial), stock = r => commercial.rows.find(x => x.key === r.key), ready = mine.find(r => { const row = stock(r); return !!row && F.sum(row.days, here.i0, here.i1) > 1e-9; });
-    select.value = initial?.key || (ready || mine[0] || options[0]).key;
+    select.value = (initKey && products.has(initKey) ? initKey : (ready || mine[0] || options[0]).key);
     const week = h('select', { 'aria-label': 'Demand week' }, weeks.map(w => h('option', { value: w.key },
       w.start.getFullYear() === w.end.getFullYear() ? 'Week of ' + day(w.start) :
         day(w.start) + ', ' + w.start.getFullYear() + ' – ' + day(w.end) + ', ' + w.end.getFullYear())));
@@ -888,9 +916,15 @@
       h('header.as-head.hv-head', h('div.hv-head-text', h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), helpBtn, lead(m, marked)),
         h('div.hv-head-acts', { style: { flexWrap: 'wrap', maxWidth: '100%', flexShrink: '1' } },
           h('button.btn', {type:'button', dataset:{hook:'fc-recorded'},onclick:recordedHarvest},'Recorded harvest…'),
+          root.LRFChefSetup && App.syncInfo().configured && !framed ? h('button.btn', {
+            type: 'button', onclick: () => root.LRFChefSetup.open()
+          }, 'Chef links…') : null,
           root.LRFChefInbox && App.syncInfo().configured && !framed ? h('button.btn', { type:'button', dataset:{hook:'fc-inbox'},
             onclick: () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand })
           }, 'Chef inbox…') : null,
+          root.LRFOrders && !framed && root.LRFOrders.enabled(App) ? h('button.btn', {
+            type:'button', onclick:() => root.LRFOrders.open(App)
+          }, 'Orders') : null,
           h('button.btn', { type:'button', dataset:{hook:'fc-buyers'}, onclick:()=>openBuyerDemand() }, 'Buyer demand…'),
           h('button.btn.primary', { type: 'button', id: 'hvShareBtn', onclick: share }, 'A list to send…'))),
       figures(m, noYield),
@@ -947,6 +981,6 @@
     let soon = 0;
     root.addEventListener('resize', () => { fitHeight($('hvScroll')); if (!fit) return; if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
-  root.LRFHarvestView = { init, render, model, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
+  root.LRFHarvestView = { init, render, model, openBuyerDemand, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
 })(window);

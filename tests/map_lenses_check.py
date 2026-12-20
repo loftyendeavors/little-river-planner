@@ -3,18 +3,18 @@
 usage: python3 -I map_lenses_check.py <app-dir-or-built-site-dir> <shots-dir> [backup.zip]
 Everything is found by its hook (data-hook) or by the space it is drawn for (data-bed); every subject is found on the plan.
 The rules under test:
-  - one control among the map's tools, after Labels, says what the map shows ("Whole season ▾", #139 build 1; placed there by
-    the owner's word of Dec 5): a menu of four, Whole season, On this date, Projected revenue and In use, one at a time; it
-    works from the keyboard; the key's heading names the one in hand; a kept value it does not know (once "for", Grown for) is
-    Whole season; the season's bands and a lens can never both be on;
-  - the map's top right is one row of eight tools; Year stands beside the map's date; the date opens the planner's calendar;
+  - one control on the date strip, after the date and before Year, says what the map shows ("Whole season ▾", #139 build 1;
+    moved there from the map's tools by the owner's word of Dec 19, 2026): a menu of four, Whole season, On this date, Projected revenue and In use, one at a time; it
+    works from the keyboard; the key's heading names the one in hand; the season's bands and a lens can never both be on;
+  - the map's top right is one row of seven tools; Year stands beside the colours' menu on the date strip; the date opens the planner's calendar;
   - Whole season is the default (the owner's word, Dec 12, 2026); moving the map's date shows that day, On this date, for the
     visit only; On this date is the map as it always was (no lens class, no figure drawn on a space);
   - Revenue: the spaces' season figures add up, to the cent, to the Forecast page's projected revenue less what grows on the
     shared benches the map does not draw; a space's card says its own revenue and revenue per bed-foot; empty ground reads $0;
     ground marked for personal use earns nothing and reads so, and the map's total follows the Forecast's;
   - In use: a space's share of the season is the days a crop stands in it; empty ground reads 0%, ground planted all season 100%;
-  - the choice is kept for the browser across a reload, Whole season too, and the plan holds no trace of it;
+  - every load opens on the Whole season, whatever was chosen before or kept by an earlier build (the owner's word, Dec 19,
+    2026), and the plan holds no trace of the choice;
   - picking, dragging and Edit layout work in a lens as on any day;
   - the year: twelve months, quick to open, each space drawn empty in the months it is empty; a press on a month takes the map
     there; it fits at 1280 with no sideways scrolling and stands centred at 3440.
@@ -154,12 +154,12 @@ def run(page, width):
     crop0['pressed'] = chosen()
     check('On this date, with no space coloured or written on by a lens', crop0['pressed'] == 'crop' and crop0['lensed'] == 0, crop0['pressed'])
 
-    # ── the menu among the map's tools, after Labels and before "?", as Photo and Labels are; the key's heading names its choice ──
-    head = js("""(() => { const b = document.querySelector('[data-hook=lens-menu]'), lab = document.getElementById('mapLabelToggle'); if (!b || !lab) return null;
-        const after = getComputedStyle(b, '::after'), cs = getComputedStyle(b), ls = getComputedStyle(lab), k = document.querySelector('[data-hook=lens-heading]');
-        const same = ['height', 'borderTopWidth', 'borderTopStyle', 'borderTopLeftRadius', 'fontSize', 'fontWeight', 'fontFamily', 'paddingLeft'].filter(p => cs[p] !== ls[p]);
-        return { tag: b.tagName, text: b.textContent, popup: b.getAttribute('aria-haspopup'), expanded: b.getAttribute('aria-expanded'), afterLabels: lab.nextElementSibling === b,
-          beforeHelp: !!b.nextElementSibling && b.nextElementSibling.textContent.trim() === '?' && !b.nextElementSibling.nextElementSibling, inTools: b.parentElement === lab.parentElement,
+    # ── the menu on the date strip, after the date's › and before Year, as Year and Play season are; the key's heading names its choice ──
+    head = js("""(() => { const b = document.querySelector('[data-hook=lens-menu]'), yr = document.querySelector('[data-hook=year-open]'), next = document.getElementById('dateNext'); if (!b || !yr || !next) return null;
+        const after = getComputedStyle(b, '::after'), cs = getComputedStyle(b), ys = getComputedStyle(yr), k = document.querySelector('[data-hook=lens-heading]');
+        const same = ['height', 'borderTopWidth', 'borderTopStyle', 'borderTopLeftRadius', 'fontSize', 'fontWeight', 'fontFamily', 'paddingLeft'].filter(p => cs[p] !== ys[p]);
+        return { tag: b.tagName, text: b.textContent, popup: b.getAttribute('aria-haspopup'), expanded: b.getAttribute('aria-expanded'), afterNext: next.nextElementSibling === b,
+          beforeYear: b.nextElementSibling === yr, onStrip: !!b.closest('footer.season'), notInTools: !b.closest('.map-tools'),
           differs: same, chevron: after.content !== 'none' && parseFloat(after.width) > 0, heading: k ? { tag: k.tagName, text: k.textContent, controls: k.querySelectorAll('button').length } : null }; })()""")
     page.locator('[data-hook=lens-menu]').hover()
     settle(page)
@@ -167,8 +167,8 @@ def run(page, width):
     page.mouse.move(5, 300)
     settle(page)
     rest = js("getComputedStyle(document.querySelector('[data-hook=lens-menu]')).borderTopColor")
-    check('the colours\' menu is one of the map\'s tools, right after Labels and before ?, styled as Labels with a chevron that changes under the pointer, and says it opens a menu; the key\'s heading is a plain label naming it',
-          bool(head) and head['tag'] == 'BUTTON' and head['text'] == 'On this date' and head['popup'] == 'menu' and head['expanded'] == 'false' and head['afterLabels'] and head['beforeHelp'] and head['inTools']
+    check('the colours\' menu stands on the date strip, after the date and before Year, styled as Year with a chevron that changes under the pointer, and says it opens a menu; the key\'s heading is a plain label naming it',
+          bool(head) and head['tag'] == 'BUTTON' and head['text'] == 'On this date' and head['popup'] == 'menu' and head['expanded'] == 'false' and head['afterNext'] and head['beforeYear'] and head['onStrip'] and head['notInTools']
           and not head['differs'] and head['chevron'] and hovered != rest and head['heading'] == {'tag': 'SPAN', 'text': 'On this date', 'controls': 0},
           {'head': head, 'hover': hovered, 'rest': rest})
     page.locator('[data-hook=lens-menu]').click()
@@ -176,12 +176,12 @@ def run(page, width):
     menu = js("""(() => { const m = document.querySelector('[data-hook=lens-menu-list]'), b = document.querySelector('[data-hook=lens-menu]'); if (!m) return null; const r = m.getBoundingClientRect(), br = b.getBoundingClientRect();
         const items = [...m.querySelectorAll('[data-hook=lens-choice]')];
         return { role: m.getAttribute('role'), keys: items.map(e => e.dataset.lens), names: items.map(e => e.firstChild.textContent), roles: items.map(e => e.getAttribute('role')), checked: items.filter(e => e.getAttribute('aria-checked') === 'true').map(e => e.dataset.lens),
-          expanded: b.getAttribute('aria-expanded'), under: r.top >= br.bottom - 1 && Math.abs(r.right - br.right) < 2, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, focus: document.activeElement && document.activeElement.dataset.lens }; })()""")
+          expanded: b.getAttribute('aria-expanded'), over: r.bottom <= br.top + 1 && Math.abs(r.left - br.left) < 2, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, focus: document.activeElement && document.activeElement.dataset.lens, at: [r.left, r.top, r.bottom, br.left, br.top].map(Math.round) }; })()""")
     page.keyboard.press('Escape')
     settle(page)
-    check('the menu holds the four, one line each, On this date ticked and holding the keyboard, under its button with their right edges in line, inside the window',
+    check('the menu holds the four, one line each, On this date ticked and holding the keyboard, over its button with their left edges in line, inside the window',
           bool(menu) and menu['role'] == 'menu' and menu['keys'] == ['season', 'crop', 'revenue', 'use'] and menu['names'] == ['Whole season', 'On this date', 'Projected revenue', 'In use']
-          and menu['roles'] == ['menuitemradio'] * 4 and menu['checked'] == ['crop'] and menu['expanded'] == 'true' and menu['under'] and menu['inside'] and menu['focus'] == 'crop', menu)
+          and menu['roles'] == ['menuitemradio'] * 4 and menu['checked'] == ['crop'] and menu['expanded'] == 'true' and menu['over'] and menu['inside'] and menu['focus'] == 'crop', menu)
     # each of the four, one at a time: the heading says it, the menu ticks it alone, and the map is drawn in it and in nothing else
     WANT = {'season': ('Whole season', True, False), 'revenue': ('Projected revenue', False, True), 'use': ('In use', False, True), 'crop': ('On this date', False, False)}
     seen = {}
@@ -333,27 +333,23 @@ def run(page, width):
     page.keyboard.press('Escape')
     wait_view_settled(page)
 
-    # ── kept for the browser, and nowhere in the plan ──
+    # ── every load opens on the Whole season, and the plan holds no trace of the choice ──
     plan1 = js('T.planJson()')
     page.reload()
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
     settle(page)
     page.evaluate(HELPERS)
-    kept = chosen()
-    check('the lens is kept across a reload in this browser, and the plan holds no trace of it',
-          kept == 'use' and plan1 == crop0['plan'] and 'lrf.map.lens' not in plan1 and '"lens"' not in plan1, {'kept': kept, 'same plan': plan1 == crop0['plan']})
+    reopened = js(STATE)
+    reopened['ticked'] = chosen()
+    check('a reload after In use opens on the Whole season, bands drawn, and the plan holds no trace of the choice',
+          reopened['title'] == 'Whole season' and reopened['ticked'] == 'season' and reopened['bands'] > 0 and reopened['lensed'] == 0
+          and plan1 == crop0['plan'] and 'lrf.map.lens' not in plan1 and '"lens"' not in plan1, {'state': reopened, 'same plan': plan1 == crop0['plan']})
 
     def reload():
         page.reload()
         page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
         settle(page)
         page.evaluate(HELPERS)
-    choose('season')
-    reload()
-    season_kept = js(STATE)
-    season_kept['ticked'] = chosen()
-    check('Whole season is kept across a reload too: the heading says it and the bands are drawn',
-          season_kept['title'] == 'Whole season' and season_kept['ticked'] == 'season' and season_kept['bands'] > 0 and season_kept['lensed'] == 0, season_kept)
     # Edit layout takes the bands away while it is open, and they come back with the heading when it closes (the choice is the one value)
     js('LRFMapEdit.open({})')
     settle(page)
@@ -364,24 +360,14 @@ def run(page, width):
     out_layout['ticked'] = chosen()
     check('Whole season comes back after Edit layout: the bands go while it is open, and when it closes the bands, the heading and the tick are Whole season again',
           in_layout['bands'] == 0 and out_layout['title'] == 'Whole season' and out_layout['ticked'] == 'season' and out_layout['bands'] > 0 and out_layout['lensed'] == 0, {'in layout': in_layout, 'after': out_layout})
-    # a value this build does not know, as an older build kept it (Grown for, "for"), or one no build wrote: Whole season
-    falls = {}
-    for value in ['for', 'grown', '']:
-        js(f'localStorage.setItem("lrf.map.show", {json.dumps(value)})')
-        reload()
-        st = js(STATE)
-        st['ticked'] = chosen()
-        falls[value or 'empty'] = st
-    check('a kept value this build does not know ("for", once Grown for) opens on the Whole season',
-          all(st['title'] == 'Whole season' and st['ticked'] == 'season' and st['bands'] > 0 and st['lensed'] == 0 and st['figs'] == 0 for st in falls.values()), falls)
-    # a browser that chose before Dec 12, 2026, under the old key: its In the ground gives way to the Whole season, a lens is kept
+    # whatever an earlier build kept in the browser, under either key: the Whole season
     olds = {}
-    for value in ['crop', 'revenue']:
-        js(f'localStorage.removeItem("lrf.map.show"); localStorage.setItem("lrf.map.lens", {json.dumps(value)})')
+    for key, value in [('lrf.map.show', 'crop'), ('lrf.map.show', 'revenue'), ('lrf.map.show', 'for'), ('lrf.map.lens', 'revenue')]:
+        js(f'localStorage.removeItem("lrf.map.show"); localStorage.removeItem("lrf.map.lens"); localStorage.setItem({json.dumps(key)}, {json.dumps(value)})')
         reload()
-        olds[value] = chosen()
-    check('a choice kept by an earlier build: In the ground opens on the Whole season, Projected revenue stays',
-          olds == {'crop': 'season', 'revenue': 'revenue'}, olds)
+        olds[f'{key}={value}'] = chosen()
+    check('a choice kept by an earlier build, of any of the four or one this build does not know, opens on the Whole season',
+          set(olds.values()) == {'season'}, olds)
     choose('use')
     page.evaluate('LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10)); LRFMap.fit()')
     settle(page)
@@ -504,25 +490,25 @@ def run(page, width):
     wait_view_settled(page)
     choose('revenue')
 
-    # ── the frame: one row of eight at the top right, Year beside the date, the date's own calendar ──
+    # ── the frame: one row of seven at the top right, Year beside the colours' menu on the date strip, the date's own calendar ──
     top = js("""(() => { const tools = document.querySelector('.map-tools'), shown = [...tools.children].filter(e => e.getClientRects().length), map = document.getElementById('mapView').getBoundingClientRect();
         const r = shown.map(e => e.getBoundingClientRect()), view = document.getElementById('mapView');
         return { names: shown.map(e => e.getAttribute('aria-label') || e.textContent.trim()), row: r.every(x => Math.abs(x.top - r[0].top) < 2), inside: r.every(x => x.left >= map.left && x.right <= map.right + 1),
           whole: shown.every(b => b.scrollWidth <= b.clientWidth + 1),
           more: [...view.querySelectorAll('button')].filter(b => b.getClientRects().length && !tools.contains(b) && !b.closest('#mapBar, #mapBeds, .lrf-card')).map(b => b.textContent.trim()).slice(0, 6),
           words: ['Colour by', 'Whole season', 'Grown for'].filter(w => view.innerText.includes(w)) }; })()""")
-    check('the map\'s top right is one row of eight: Edit layout, +, −, Fit farm, Photo, Labels, the colours\' menu and ?, whole and inside the map; no Colour by, Whole season or Grown for over the map',
-          len(top['names']) == 8 and top['names'][0] == 'Edit layout' and top['names'][3:6] == ['Fit farm', 'Photo', 'Labels'] and top['names'][6] == 'Projected revenue' and top['row'] and top['inside'] and top['whole'] and not top['more'] and not top['words'], top)
-    yr = js("""(() => { const y = document.querySelector('[data-hook=year-open]'), d = document.querySelector('[data-hook=map-date]'); if (!y || !d) return null;
+    check('the map\'s top right is one row of seven: Edit layout, +, −, Fit farm, Photo, Labels and ?, whole and inside the map; no Colour by, Whole season or Grown for over the map',
+          len(top['names']) == 7 and top['names'][0] == 'Edit layout' and top['names'][3:6] == ['Fit farm', 'Photo', 'Labels'] and top['names'][6] == 'What can be done on the map' and top['row'] and top['inside'] and top['whole'] and not top['more'] and not top['words'], top)
+    yr = js("""(() => { const y = document.querySelector('[data-hook=year-open]'), d = document.querySelector('[data-hook=lens-menu]'); if (!y || !d) return null;
         const a = y.getBoundingClientRect(), b = d.getBoundingClientRect(), m = document.getElementById('mapView').getBoundingClientRect();
         return { beside: a.left > b.right && a.left - b.right < 80 && a.top < b.bottom && a.bottom > b.top, offMap: a.top >= m.bottom - 1, whole: y.scrollWidth <= y.clientWidth + 1 }; })()""")
     js("LRFApp.setView('timeline')")
     settle(page)
-    yr_tl = js("({ year: document.querySelector('[data-hook=year-open]').getClientRects().length, date: document.querySelector('[data-hook=map-date]').getClientRects().length })")
+    yr_tl = js("({ year: document.querySelector('[data-hook=year-open]').getClientRects().length, menu: document.querySelector('[data-hook=lens-menu]').getClientRects().length, date: document.querySelector('[data-hook=map-date]').getClientRects().length })")
     js("LRFApp.setView('map')")
     settle(page)
-    check('Year stands beside the map\'s date, under the map, and only with the Map: on the Timeline the date stays and Year goes',
-          bool(yr) and yr['beside'] and yr['offMap'] and yr['whole'] and yr_tl == {'year': 0, 'date': 1}, {'map': yr, 'timeline': yr_tl})
+    check('Year stands beside the colours\' menu on the date strip, under the map, and both only with the Map: on the Timeline the date stays and they go',
+          bool(yr) and yr['beside'] and yr['offMap'] and yr['whole'] and yr_tl == {'year': 0, 'menu': 0, 'date': 1}, {'map': yr, 'timeline': yr_tl})
     # the date: the planner's calendar, over the date, each day saying what the map would show on it; a day picked is the map's date
     js("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 10))")
     settle(page)

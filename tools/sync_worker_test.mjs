@@ -998,7 +998,89 @@ for (const wildcard of [true, false, 'throws']) {
   check('a temporary pause does not destroy the original link', (await getSheet(other)).crops[0]?.weekly[week+2] === 6);
   const original = await updates.manage(temporarilyMissing);
   check('a second lookup keeps the existing link', original.url === other.url);
+  // A planning sheet can include a crop without a harvest or share. Keep its
+  // conversation independent from the live receipt, even across a switch back.
+  const previousSheet = await getSheet(other);
+  const planning = { ...previousSheet, crops: [], planning: { mode: 'library', catalog: [
+    { name: 'Shiso', kind: 'veg', scheduled: false, varieties: ['Green'], cost: 500, ownerNotes: 'private' }
+  ] } };
+  const configure = (data, version) => ask(site, 'chef/links/' + tokenOf(other), {
+    method: 'PUT', token: farm.token, headers: { 'x-lrf-base': revision }, body: JSON.stringify({ ...data, version })
+  });
+  const setup = { mode: 'library', kinds: ['veg'], hidden: ['hidden-crop'] };
+  const planningChange = { sheet: planning, setup };
+  const beforeSetup = await versionOf(other);
+  const originalReceipt = (await (await feed(other)).json()).batch;
+  check('planning cannot include live stock', (await configure({ sheet: { ...previousSheet, planning: planning.planning }, setup }, beforeSetup)).status === 400);
+  check('library scope is explicit', (await configure({ ...planningChange, setup: { ...setup, mode: 'planned' } }, beforeSetup)).status === 400);
+  check('the same address changes to planning', (await configure(planningChange, beforeSetup)).ok);
+  const planningPage = await (await feed(other)).json();
+  check('planning exposes only labels, no costs, filters or previous plan',
+    planningPage.sheet.planning.catalog[0].varieties[0] === 'Green' && !planningPage.batch &&
+    !/cost|hidden-crop|private/.test(JSON.stringify(planningPage)));
+  check('an old app cannot undo a planning switch', (await configure({ sheet: previousSheet })).status === 412);
+  check('no live plan changes while planning', (await request(other, planningPage.version, [])).status === 409);
+  const noteFromChef = { id: crypto.randomUUID(), version: planningPage.version, side: 'farm', note: 'Shiso · September · 6 lb per week' };
+  const note = data => worker.fetch(new Request('https://sync/chef/s/' + tokenOf(other) + '/batches', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
+  }), site.env);
+  const savedNote = await (await note(noteFromChef)).json();
+  check('a retry cannot double a note or impersonate the farm', savedNote.notes[0].side === 'chef' &&
+    (await (await note(noteFromChef)).json()).notes.length === 1);
+  check('stale replies require a fresh read', (await configure({ note: 'Late', id: crypto.randomUUID() }, planningPage.version)).status === 412);
+  check('the farm can answer in the same thread', (await configure({ note: 'We can trial this.', id: crypto.randomUUID() }, savedNote.version)).ok);
+  const threads = await (await ask(site, 'chef/requests', { token: farm.token, headers: { 'x-lrf-base': revision } })).json();
+  check('planning notes reach the farm separately from demand and contain no access link',
+    !threads.batches.length && threads.conversations[0].notes[1].side === 'farm' && !JSON.stringify(threads).includes(tokenOf(other)));
+  check('switching back restores the receipt and retains the conversation',
+    (await configure({ sheet: previousSheet, setup: { ...setup, mode: 'live' } }, await versionOf(other))).ok &&
+    (await (await feed(other)).json()).batch?.id === originalReceipt.id && (await (await feed(other)).json()).notes.length === 2);
   revision = null;
   await original.withdraw();
   check('a local edit waiting for sync cannot prevent withdrawal', (await feed(other)).status === 410);
+
+  // Two-unit crop rows stay distinct through publish, chef submission and inbox comparison (#831),
+  // and non-basil lb herbs use the 0.5 lb minimum (#837).
+  const multiPlan = {
+    settings: { farm: 'Test farm', year: 2027 },
+    customers: [{ id: 'a', name: 'First', share: 50 }],
+    plantings: [
+      { cropId: 'eggplant_asian', varietyId: 'long', amount: 10, date: 2, use: 'commercial', unit: 'lb' },
+      { cropId: 'eggplant_asian', varietyId: 'mini', amount: 8, date: 2, use: 'commercial', unit: 'pint' },
+      { cropId: 'parsley', varietyId: 'flat', amount: 1.2, date: 2, use: 'commercial', unit: 'lb' }
+    ]
+  };
+  const multiEngine = {
+    plan: multiPlan,
+    crop: id => id === 'parsley' ? { id, name: 'Parsley', family: 'Umbel', baseUnit: 'lb' } : { id, name: 'Asian eggplant', family: 'Solanaceae', baseUnit: 'lb' },
+    unitOf: c => c.baseUnit,
+    cropColor: () => '',
+    yieldOf: p => ({ set: true, price: p.unit === 'pint' ? 6 : 5, units: p.amount, unit: p.unit, pattern: 'once' }),
+    variety: id => ({ id, name: id }),
+    pickedOn: () => true,
+    harvestFor: (id, vid) => vid === 'mini' ? { unit: { value: 'pint' }, price: { value: 6 } } : { unit: { value: 'lb' }, price: { value: 5 } },
+    calc: p => ({ b: {}, g: {}, harvestDays: 1, first: new Date(2027, 7, p.date), last: new Date(2027, 7, p.date) })
+  };
+  revision = await freshPlan('two-unit crop and lb herb', sync.chefBase());
+  const multiState = { plan: multiPlan, engine: multiEngine };
+  const multiUpdates = links.connect({
+    state: multiState,
+    sync: () => ({ chefBase: () => revision, chefOrigin: () => page }),
+    linkService: () => ({ base: 'https://sync.example', key: farm.token })
+  }, sendToFarm, () => { throw new Error('Publication failed.'); });
+  const multiLink = await (await multiUpdates.manage(multiPlan.customers[0])).create();
+  const multiSheet = await getSheet(multiLink);
+  const pintCrop = multiSheet.crops.find(c => c.id === 'eggplant_asian__pint' && c.unit === 'pint');
+  const lbCrop = multiSheet.crops.find(c => c.id === 'eggplant_asian' && c.unit === 'lb');
+  const parsleyCrop = multiSheet.crops.find(c => c.id === 'parsley' && c.unit === 'lb');
+  const multiWeek = multiSheet.mondays.indexOf('2027-08-02');
+  check('a crop sold in two units publishes distinct ids and lb herbs keep the 0.5 lb minimum',
+    Boolean(lbCrop && pintCrop && parsleyCrop) && parsleyCrop.min === 0.5 && parsleyCrop.weekly[multiWeek] === 0.5);
+  const pintReq = [{ kind: 'amount', row: 'eggplant_asian__pint', variant: 'mini', unit: 'pint', dates: ['2027-08-02'], amount: 3 }];
+  const pintSent = await request(multiLink, await versionOf(multiLink), pintReq);
+  const multiModel = forecast.kept(multiEngine, { use: 'commercial' });
+  const multiInbox = inbox.compare((await multiUpdates.inbox()).batches, multiPlan, multiModel, sampleSupply);
+  check('chef requests for a second-unit row validate and match the right row in Chef inbox',
+    pintSent.ok && multiInbox.lines.length === 1 && multiInbox.lines[0].row.unit === 'pint' && multiInbox.lines[0].wanted === 3);
+  await multiLink.withdraw();
 }
