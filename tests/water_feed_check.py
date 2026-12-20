@@ -1099,6 +1099,25 @@ try:
               }"""))
         walk_press('Undo')
         check('Undo of the repair restores the leak card', marker.count() == 1 and not errors, errors)
+        # The inspection is still owed tomorrow even if no midday check is due.
+        page.locator('[data-hook="wf-check-leak"]').click()
+        walk_press('Done')
+        tomorrow = '2027-05-14'
+        page.clock.set_fixed_time(tomorrow + 'T14:00:00Z')
+        page.locator('[data-hook="wf-walk"]').click()
+        job = page.evaluate('LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).find(t => !t.done)')
+        inspection = stop.locator('[data-task="' + job['id'] + '"]')
+        check('The next walk still lists the inspection at the house without a new midday question',
+              inspection.is_visible() and job['text'] in inspection.inner_text()
+              and not stop.get_by_role('button', name=re.compile('^How do')).count())
+        inspection.get_by_role('button').click()
+        recorded = page.evaluate('id => LRFApp.state.plan.lrfNext.waterFeed.tasks[id].tick.on', job['id'])
+        check('Finishing the inspection records its own day and takes it off the walk',
+              recorded == tomorrow and inspection.count() == 0)
+        walk_press('Undo')
+        page.locator('[data-hook="wf-walk"]').click()
+        check('One Undo restores the inspection without reopening the leak',
+              inspection.is_visible() and not marker.count() and not errors, errors)
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

@@ -158,6 +158,15 @@
     const kept = stop => book().walks?.[K.keyOf(stop.gardenId, day)];
     function list() {
       const stops = route(day, gardenId);
+      // A root inspection stays on the bed after the question falls off the
+      // route. A leak has its own repair card, with the same ID as its task.
+      const repairs = new Set(K.walks(book()).flatMap(w => Object.keys(w.leaks || {})));
+      const openBeds = K.tasks(book()).filter(t => t.bedId && !t.done && !repairs.has(t.id));
+      const tasksAt = id => openBeds.filter(t => t.gardenId === id).map(task => {
+        const done = () => save(() => K.tick(book(), task.id, day, stamp()), 'To do finished', list);
+        return h('div.walk-line', { dataset: { task: task.id } },
+          h('span', h('b', 'To do'), h('span.walk-note', task.text)), button('key', done, 'Mark done'));
+      });
       const cards = stops.map(stop => {
         const record = kept(stop);
         const leaks = K.walks(book(), stop.gardenId).flatMap(w => Object.values(w.leaks || {}))
@@ -165,12 +174,21 @@
         return h('section.walk-card', { dataset: { garden: stop.gardenId } }, h('h3', stop.name),
           stop.leaks.map(row => choice('Any leaks?', row.name + (row.zoneIds.every(id => record?.leaks?.['none|' + id]) ? ' · No leak' : ''), () => ask(stop, row))),
           leaks.map(row => choice(row.fixedAt ? 'Fixed' : 'To do', place(row) + ' · ' + F.LEAK_KINDS[row.kind]?.label, () => todo(row))),
+          tasksAt(stop.gardenId),
           stop.turgor.map(q => {
             const answer = answers[record?.turgor?.[q.crop]?.answer];
             return choice('How do they hold up?', q.label + (answer ? ' · ' + answer[0] : ''), () => midday(stop, q));
           }),
           choice('Anything new?', 'Drip and water', () => anything(stop)));
       });
+      // The last crop can leave the house while an inspection is still open.
+      for (const garden of App.state.plan.gardens) {
+        if (garden.active === false || (gardenId && garden.id !== gardenId) || stops.some(stop => stop.gardenId === garden.id)) continue;
+        const tasks = tasksAt(garden.id);
+        if (tasks.length && App.shows().garden(garden)) {
+          cards.push(h('section.walk-card', { dataset: { garden: garden.id } }, h('h3', garden.name), tasks));
+        }
+      }
       show(null, ...(cards.length ? cards : [h('section.walk-card', 'No stops on the walk today.')]));
     }
 
@@ -360,7 +378,8 @@
           const tasks = root.LRFFarmWeek.farmWeek(App.state.engine, day).weeks[garden]?.tasks || [];
           const jobs = tasks.filter(t => t.kind === 'roots' && t.crop === q.crop);
           const keptTasks = K.tasks(book()).filter(t => t.gardenId === garden && (!t.done || t.done === day));
-          const missing = jobs.filter(job => !keptTasks.some(t => t.bedId === job.bedId && t.text === job.text));
+          const taskFor = job => keptTasks.find(t => t.bedId === job.bedId && t.text === job.text);
+          const missing = jobs.filter(job => !taskFor(job));
           const add = () => save(() => {
             let next = book();
             for (const { text, bedId } of missing) {
@@ -372,7 +391,8 @@
             h('span.walk-chip', bed(result.meter.bedId) + ' meter · ' + result.meter.band),
             h('span', 'The roots aren’t taking up water from the wet ground. More water makes it worse.'),
             h('span.walk-note', h('b', 'Less water, one reading'), ' · ' + result.action),
-            missing.length ? button('key', add, 'Add a To do: look at the roots') : jobs.map(job => h('span.walk-note', 'To do · ' + job.text))));
+            missing.length ? button('key', add, 'Add a To do: look at the roots') :
+              jobs.map(job => h('span.walk-note', taskFor(job).done ? 'Done · ' : 'To do · ', job.text))));
         } else {
           means.push(h('span.walk-note', result.action || (result.reading === 'more' ? 'More water, one reading' : 'No reading of its own')));
         }
