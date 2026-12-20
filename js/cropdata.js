@@ -594,7 +594,7 @@
    * heated benches at their fullest. A figure of the nursery moves none of the dates of a harvest, so the page's answer says this.
    */
   function sowingsSaid(before, after) {
-    let moved = 0, most = 0, gained = 0, lost = 0, potted = 0, hardened = 0;
+    let moved = 0, most = 0, gained = 0, lost = 0, potted = 0, hardened = 0, added = 0, skipped = 0;
     const same = (x, y) => (x ? +x : 0) === (y ? +y : 0);
     const sums = { cells: [0, 0], seeds: [0, 0], buy: [0, 0] };
     for (const p of before.plan.plantings || []) {
@@ -607,7 +607,10 @@
       // the nursery jobs after a sowing that stays where it is: they are said on their own
       if (a.sow && b.sow && same(a.sow, b.sow)) {
         if (!same(before.potUpPlanned(a), after.potUpPlanned(b))) potted++;
-        if (!same(before.hardenPlanned(a), after.hardenPlanned(b))) hardened++;
+        const was = before.hardenStart(a), now = after.hardenStart(b);
+        if (was && !now) skipped++;
+        else if (!was && now) added++;
+        else if (!same(was, now)) hardened++;
       }
       if (!a.sow && b.sow) gained++;
       if (a.sow && !b.sow) lost++;
@@ -622,6 +625,8 @@
     if (gained) said.push(`${plural(gained, 'planting')} ${gained === 1 ? 'gets' : 'get'} a sowing date`);
     if (lost) said.push(`${plural(lost, 'planting')} ${lost === 1 ? 'loses its' : 'lose their'} sowing date`);
     if (potted) said.push(`${plural(potted, 'planting')} ${potted === 1 ? 'is' : 'are'} potted up on another day`);
+    if (added) said.push(`hardening off added for ${plural(added, 'planting')}`);
+    if (skipped) said.push(`hardening off skipped for ${plural(skipped, 'planting')}`);
     if (hardened) said.push(`${plural(hardened, 'planting')} ${hardened === 1 ? 'starts' : 'start'} hardening off on another day`);
     for (const [key, word] of [['cells', 'cells'], ['seeds', 'seed'], ['buy', 'plants to buy']]) if (Math.abs(sums[key][0] - sums[key][1]) >= 0.5) said.push(`${word} ${num(sums[key][0])} to ${num(sums[key][1])}`);
     const full = eng => { try { return N.season(eng, +eng.plan.settings.year).weeks.reduce((n, w) => Math.max(n, w.pools && w.pools.heated ? w.pools.heated.used : 0), 0); } catch (_) { return null; } };

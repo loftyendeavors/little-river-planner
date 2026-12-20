@@ -563,7 +563,7 @@
         }
       }, label, h('small', num(n)));
     };
-    const farm = App.state.plan.settings, every = [['Germination', `${farmFig().germ}%`, farm.germ > 0], ['Spare plants', `${farmFig().spare}%`, farmFig().spareSet], ['Hardening off', `${all.eng.hardenDays()} days`, all.plan.nursery?.harden != null], ['Turnover', `${farmFig().turnover} days`, farm.turnover != null]];
+    const farm = App.state.plan.settings, every = [['Germination', `${farmFig().germ}%`, farm.germ > 0], ['Spare plants', `${farmFig().spare}%`, farmFig().spareSet], ['Hardening off', plural(all.eng.hardenDays(), 'day'), all.plan.nursery?.harden != null], ['Turnover', `${farmFig().turnover} days`, farm.turnover != null]];
     host.classList.toggle('ask', ui.show === 'ask');
     host.dataset.columns = ui.columns;
     if (quietLink) $('cdKeep').append(quietLink);
@@ -597,7 +597,6 @@
     const s = App.state.plan.settings, set = s.buffer != null && s.buffer !== '' && Number.isFinite(+s.buffer);
     return { germ: +s.germ > 0 ? +s.germ : 85, spare: set ? +s.buffer : 10, spareSet: set, turnover: Math.max(0, Math.round(s.turnover != null && Number.isFinite(+s.turnover) ? +s.turnover : 7)) };
   }
-  const farmLink = text => h('button.link', { type: 'button', title: 'Set hardening off for every crop', onclick: () => open('farm', { focus: 'farm|harden' }) }, text);
 
   function strip(m, p, longest) {
     const where = m.places.length > 1 ? ` ${IN[p.env]}` : '';
@@ -709,7 +708,7 @@
       const ft = D.cropFig(eng, c, 'seedsFt').value;
       return group('Seeding', [how(m), recordBox(m, 'Seeds per foot of row', 'seedsFt', { max: 1000, ph: 'one per plant' }), germination(m)], ft ? ['100 ft of bed takes ', h('b', num(100 * D.perFoot(eng, c, m.main.env) * (+c.inRow > 0 ? +c.inRow : 12) / 12 * ft)), ' seeds.'] : 'One seed a plant.');
     }
-    const soil = m.places.find(p => p.env !== 'tower'), tower = m.places.find(p => p.env === 'tower'), spc = D.cropFig(eng, c, 'spc'), potted = c.prop === 'potup' || c.prop === 'pot', harden = eng.hardenDays();
+    const soil = m.places.find(p => p.env !== 'tower'), tower = m.places.find(p => p.env === 'tower'), spc = D.cropFig(eng, c, 'spc'), potted = c.prop === 'potup' || c.prop === 'pot', harden = eng.hardenDays(c);
     const g = D.cropFig(eng, c, 'germ', farm.germ).value, spare = D.cropFig(eng, c, 'spare', farm.spare).value;
     const trays = root.LRFSowing.list(plan.nursery || {}).filter(x => x.active !== false && !x.sheet && x.cells > 1 && !x.invalid).map(x => x.cells), cells = +c.tray || 72;
     const R = [how(m)];
@@ -728,9 +727,25 @@
           line('Pots per carrier', pick({ key: `carrier|${m.id}`, value: carrier, mine: !!carrier, label: 'Pots per carrier', options: [[0, `The farm’s${eng.carrierSize(null) ? ` ${eng.carrierSize(null)}` : ''}`], [10, 10], [15, 15]], save: v => { const ops = D.cropOps(eng, c, { carrierSize: +v || null }); return recordStep(m, words(m, null, +v ? `${v} pots a carrier` : 'pots a carrier as the farm’s'), ops && ops.concat(+v ? D.carrierOps(plan, null) || [] : [])); } })));
       }
       if (soil.nursery) {
-        const rule = eng.coolRules().find(x => x.cropId === m.id), heat = rule && rule.after != null ? +rule.after : Math.max(0, soil.nursery - harden);
-        R.push(line('Under heat', box({ key: `heat|${m.id}`, value: heat, base: 'Calculated', reset: 'Use default', mine: rule ? heat : null, whole: true, max: 60, label: 'Days under heat', tip: 'Days on the heated benches before the trays move to the unheated ones.', save: n => { const before = plan.nursery || null, after = n == null ? N.removeCool(before, m.id) : N.setCool(before, m.id, { after: n }); return recordStep(m, words(m, null, n == null ? 'under heat until hardening off' : `under heat ${fromTo(heat, n)} days, then the unheated benches`), [{ kind: 'nursery', before, after }]); } }), daysWord(heat)),
-          line(['Hardening off ', farmLink('Every crop')], fixed(String(harden)), daysWord(harden)));
+        const outside = c.raisedOutside === true;
+        R.push(line('Seedling bench', pick({
+          key: `bench|${m.id}`, value: outside ? 'outside' : 'cover', mine: outside, label: 'Seedling bench',
+          options: [['cover', 'Under cover'], ['outside', 'Outdoor']],
+          save: v => setRecord(m, { raisedOutside: v === 'outside' ? true : null }, v === 'outside' ? 'raised outdoors from sowing' : 'raised under cover')
+        })));
+        if (outside) R.push(line('Hardening off', fixed('Not needed')));
+        else {
+          const mine = eng.hardenOverride(c), farmDays = eng.hardenDays();
+          const rule = eng.coolRules().find(x => x.cropId === m.id), heat = rule && rule.after != null ? +rule.after : Math.max(0, soil.nursery - harden);
+          R.push(line('Under heat', box({ key: `heat|${m.id}`, value: heat, base: 'Calculated', reset: 'Use default', mine: rule ? heat : null, whole: true, max: 60, label: 'Days under heat', tip: 'Days on the heated benches before the trays move to the unheated ones.', save: n => { const before = plan.nursery || null, after = n == null ? N.removeCool(before, m.id) : N.setCool(before, m.id, { after: n }); return recordStep(m, words(m, null, n == null ? 'under heat until hardening off' : `under heat ${fromTo(heat, n)} days, then the unheated benches`), [{ kind: 'nursery', before, after }]); } }), daysWord(heat)),
+            line('Hardening off', pick({
+              key: `harden|${m.id}`, value: mine ?? 'farm', mine: mine != null, farm: farmDays, label: 'Hardening off, days',
+              tip: 'Days before planting out. Set the farm default under Every crop.',
+              options: [['farm', `Farm · ${plural(farmDays, 'day')}`], [0, 'Skip'], ...Array.from({ length: 21 }, (_, i) => [i + 1, plural(i + 1, 'day')])],
+              save: v => setRecord(m, { hardenDays: v === 'farm' ? null : +v },
+                v === 'farm' ? `hardening off follows the farm default (${plural(farmDays, 'day')})` : +v ? `harden off for ${plural(+v, 'day')}` : 'skip hardening off')
+            })));
+        }
       }
     }
     const need = c.station === true && spc.value > 1 ? 100 * (1 + spare / 100) : 100 * (1 + spare / 100) / (g / 100);
@@ -921,7 +936,7 @@
   // ───────────────────────── every crop ─────────────────────────
   function farmSheet() {
     const all = crops(), eng = all.eng, plan = all.plan, farm = farmFig(), s = plan.settings, L = all.list.filter(m => !m.hc.micro && !m.cover);
-    const own = { germ: m => D.cropFig(eng, m.c, 'germ').mine, spare: m => D.cropFig(eng, m.c, 'spare').mine, turnover: m => m.hc.turnover.mine, end: m => (m.hc.until || {}).heated, carrier: m => m.c.carrierSize };
+    const own = { harden: m => m.c.raisedOutside ? 'outside' : eng.hardenOverride(m.c), germ: m => D.cropFig(eng, m.c, 'germ').mine, spare: m => D.cropFig(eng, m.c, 'spare').mine, turnover: m => m.hc.turnover.mine, end: m => (m.hc.until || {}).heated, carrier: m => m.c.carrierSize };
     const who = (key, word) => {
       const C = own[key] ? L.filter(m => own[key](m) != null && own[key](m) !== '') : [];
       return C.length ? [C.slice(0, 3).map(m => h('button.link', { type: 'button', onclick: () => open(m.id) }, `${full(m)}, ${word(own[key](m))}`)), C.length > 3 ? h('span', `and ${C.length - 3} more`) : null] : null;
@@ -930,7 +945,7 @@
     const R = [
       ['Germination', 'Seeds that come up', box({ key: 'farm|germ', value: farm.germ, reset: 'Use 85%', mine: s.germ > 0 ? s.germ : null, min: 1, max: 100, label: 'Germination, percent', save: n => settings({ germ: n }, `Every crop: germination ${fromTo(farm.germ, n == null ? 85 : fig(n))}%`) }), '%', who('germ', v => `${fig(v)}%`)],
       ['Spare plants', 'Sown beyond what is planted', box({ key: 'farm|spare', value: farm.spare, reset: 'Use 10%', mine: farm.spareSet ? farm.spare : null, max: 100, label: 'Spare plants, percent', save: n => settings({ buffer: n }, `Every crop: spare plants ${fromTo(farm.spare, n == null ? 10 : fig(n))}%`) }), '%', who('spare', v => `${fig(v)}%`)],
-      ['Hardening off', 'On the unheated benches, before planting', box({ key: 'farm|harden', value: eng.hardenDays(), reset: 'Use 7 days', mine: plan.nursery && plan.nursery.harden != null ? plan.nursery.harden : null, whole: true, max: 21, label: 'Hardening off, days', save: n => { const before = plan.nursery || null, after = N.setOptions(before, { harden: n == null ? 7 : n }); return recordStep(null, `Every crop: hardening off ${fromTo(eng.hardenDays(), n == null ? 7 : n)} days`, [{ kind: 'nursery', before, after }]); } }), 'days', null],
+      ['Hardening off', 'Days before planting out unless a crop has its own setting', box({ key: 'farm|harden', value: eng.hardenDays(), reset: 'Use 7 days', mine: plan.nursery && plan.nursery.harden != null ? plan.nursery.harden : null, whole: true, max: 21, label: 'Hardening off, days', save: n => { const before = plan.nursery || null, after = N.setOptions(before, { harden: n == null ? 7 : n }); return recordStep(null, `Farm default for hardening off changed from ${eng.hardenDays()} to ${plural(n ?? 7, 'day')}`, [{ kind: 'nursery', before, after }]); } }), 'days', who('harden', v => v === 'outside' ? 'Outdoor' : v ? plural(v, 'day') : 'Skip')],
       ['Pots per carrier', 'Potted-up plants to a carrying tray', pick({ key: 'farm|carrier', value: eng.carrierSize(null) || '', mine: !!eng.carrierSize(null), label: 'Pots per carrier', options: [...(eng.carrierSize(null) ? [] : [['', 'not set']]), ...N.POCKETS.map(n => [n, n])], save: v => recordStep(null, `Every crop: ${v} pots a carrier`, D.carrierOps(plan, +v)) }), '', who('carrier', v => v)],
       ['Turnover', 'A bed between one crop and the next', box({ key: 'farm|turnover', value: farm.turnover, reset: 'Use 7 days', mine: s.turnover != null ? farm.turnover : null, whole: true, max: 400, label: 'Turnover, days', save: n => { const to = n == null ? 7 : n, ops = D.settingsOps(plan, { turnover: n }); return ops ? App.revise(`Every crop: turnover ${fromTo(farm.turnover, to)} days`, ops, { still: true, more: `beds are free ${plural(Math.abs(to - farm.turnover), 'day')} ${to > farm.turnover ? 'later' : 'sooner'}` }) : false; } }), 'days', who('turnover', v => `${v} days`)],
       ['Last picking, heated greenhouse', 'For crops picked all season: tomatoes, peppers', h('span.cd-fe', farmEndBox(), icon(CARET)), '', who('end', md => day(E.monthDayDate(all.year, md)))],

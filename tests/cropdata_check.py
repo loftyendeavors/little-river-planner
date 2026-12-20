@@ -237,6 +237,30 @@ def main():
         back_to(steps)
         check('and the plan is as it was after each', page.evaluate(STATE)['key'] == before['key'])
 
+        # Explicitly choosing the current default must still pin it to the crop.
+        open_crop('Kale')
+        harden, bench = f'[data-key="harden|{kale}"]', f'[data-key="bench|{kale}"]'
+        page.select_option(harden, '7')
+        agree()
+        page.evaluate("() => LRFCropView.open('farm')")
+        settle()
+        page.fill('[data-key="farm|harden"]', '5')
+        page.keyboard.press('Enter')
+        agree()
+        open_crop('Kale')
+        check('a crop set to seven days keeps seven when the farm changes to five', page.input_value(harden) == '7')
+        page.select_option(bench, 'outside')
+        agree()
+        check('outdoor seedlings need no choice of hardening days', not page.query_selector(harden))
+        page.select_option(bench, 'cover')
+        agree()
+        check('returning under cover restores the crop’s own days', page.input_value(harden) == '7')
+        page.select_option(harden, 'farm')
+        agree()
+        check('the crop can follow the new farm default again', page.evaluate("id => { const e = LRFApp.state.engine; return e.hardenDays(e.crop(id)); }", kale) == 5)
+        back_to(steps)
+        check('undoing the bench and days choices restores the whole plan', page.evaluate(STATE)['key'] == before['key'])
+
         # ── a price ──
         open_crop('Tomato')
         dates = page.evaluate(STATE)['dates']

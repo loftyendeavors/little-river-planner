@@ -230,6 +230,14 @@ tryCase('a crop added to the library by the planner\'s own function fits', () =>
   return [!!c && !!c.id && !r.unknown.length && !r.wrong.length, short(r)];
 });
 
+tryCase('crop hardening days and a planting raised on a different bench fit the plan and its backup', () => {
+  const p = FARM.plantings[0], crop = FARM.crops.find(c => c.id === p.cropId) || { id: p.cropId };
+  const plan = { ...FARM, crops: [...FARM.crops.filter(c => c.id !== p.cropId), { ...crop, hardenDays: 0, raisedOutside: true }],
+    plantings: [{ ...p, raisedOutside: false }, ...FARM.plantings.slice(1)] };
+  const a = fitsPlan(plan), b = fitsFile(plan);
+  return [a[0] && b[0], { plan: a[1], file: b[1] }];
+});
+
 // a run of successions (E4): worked out by the planner's own solver and kept as the step that adds it keeps it (app.js addRun)
 tryCase('a run of successions, worked out by the planner\'s own solver and kept as its step keeps it, fits, as the planner holds it and as a file holds it', () => {
   const S = require(path.join(APP, 'js/succession.js')), e = eng(FARM), year = +FARM.settings.year;
