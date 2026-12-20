@@ -438,15 +438,15 @@
       min: 0.01,
       max: 2400,
       label: `${full(m)}, ${name.toLowerCase()} in inches`,
-      save: n => setSpacing(m, { [key]: n }, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fromTo(fig(m.c[key]), fig(n))} in`}`)
+      save: n => setSpacing(m, { [key]: n }, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fromTo(fig(m.c[key]), fig(n))} ${unitLabel('inches', n)}`}`)
     });
   }
   function spaceCell(m, key) {
     const field = spaceBox(m, key, 'row');
-    return h('label', field, h('span', { 'aria-hidden': 'true' }, '″'), sourceLabel(field, true));
+    return h('label', h('span.cd-measure', field, h('span.cd-u', { 'aria-hidden': 'true' }, 'in.')), sourceLabel(field, true));
   }
 
-  const HEAD = [['name', 'Crop', ''], ['nursery', 'Nursery', 'days'], ['growing', 'Growing', 'days'], ['harvest', 'Harvest', 'days or date'], ['spacing', 'Spacing (inches)', ''], ['yield', 'Yield', ''], ['price', 'Price', ''], ['unit', 'Unit', ''], null, ['revenue', 'Revenue', '']];
+  const HEAD = [['name', 'Crop', ''], ['nursery', 'Nursery', 'days'], ['growing', 'Growing', 'days'], ['harvest', 'Harvest', 'days or date'], ['spacing', 'Spacing', ''], ['yield', 'Yield', ''], ['price', 'Price', ''], ['unit', 'Unit', ''], null, ['revenue', 'Revenue', '']];
   const CLS = { germ: '.c-germ', nursery: '.c-nur', growing: '.c-grow', harvest: '.c-harv', spacing: '.c-space', yield: '.c-yield', price: '.c-price', unit: '.c-unit', revenue: '.c-rev' };
   function head(typed) {
     const fields = typed && PHONE.matches ? [...HEAD.slice(0, 2), ['germ', 'Germination', '%'], ...HEAD.slice(2)] : HEAD;
