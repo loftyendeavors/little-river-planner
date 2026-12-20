@@ -6,6 +6,9 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 faults = [
+    ("book.mjs", "o.dispatchedAt = now;", "o.dispatchedAt = undefined;"),
+    ("book.mjs", "stock.get(slot(l,o.week))?.free >= 0", "true"),
+    ("book.mjs", "o.state === 'final' && !o.dispatchedAt", "!o.dispatchedAt"),
     ("book.mjs", "row.remaining -= n;", "row.remaining -= 0;"),
     ("book.mjs", "if (o.state === 'reserved') s.held += l.approved ?? l.requested;", ""),
     ("book.mjs", "check(q <= ceiling &&", "check(q <= l.requested &&"),

@@ -51,13 +51,17 @@
         g.parts.push({day:o.day,key:o.key,index:o.lines.indexOf(l),name:o.name,variety:l.variety,amount:l.requested});
       }
     }
+    // A corrected pick can expose a shortfall even with no open requests.
+    for (const s of uncovered(view)) {
+      const key = JSON.stringify([s.week,s.row,s.unit]);
+      if (!groups.has(key)) groups.set(key,{...s,requested:0,parts:[]});
+    }
     return [...groups.values()].map(g => ({...g,need:Math.max(0,g.requested-g.free),
       parts:g.parts.sort((a,b)=>a.day.localeCompare(b.day))})).sort((a,b) =>
-      a.parts[0].day.localeCompare(b.parts[0].day) || a.name.localeCompare(b.name));
+      (a.parts[0]?.day || a.week).localeCompare(b.parts[0]?.day || b.week) || a.name.localeCompare(b.name));
   }
   function localDay() {
-    const now = new Date();
-    return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
   }
 
   // Allocate whole selling increments by largest remainder. The grower must still confirm.
@@ -82,6 +86,33 @@
     if (amounts.length!==group.parts.length || amounts.some((n,i)=>
       !Number.isSafeInteger(n) || n<0 || n%step || n>group.parts[i].amount)) return null;
     return group.free-amounts.reduce((n,x)=>n+x,0);
+  }
+
+  function deliveryDays(view) {
+    const days = new Map();
+    for (const o of view.orders) {
+      if (o.state==='declined') continue;
+      if (!days.has(o.day)) days.set(o.day,{day:o.day,orders:[],pending:0,reserved:0,ready:0,sent:0,cents:0,issues:0});
+      const d = days.get(o.day);
+      d.orders.push(o);
+      if (o.state==='final') {
+        if (o.dispatchedAt) d.sent++;
+        else d.ready++;
+        if (o.invoice?.state==='check') d.issues++;
+      } else if (o.state==='reserved') d.reserved++;
+      else d.pending++;
+      d.cents += total(o);
+    }
+    return [...days.values()].sort((a,b)=>a.day.localeCompare(b.day));
+  }
+  function uncovered(view) {
+    return view.stock.filter(s=>s.free<0).map(s=>{
+      const orders = view.orders.filter(o=>o.week===s.week && o.lines.some(l=>
+        l.row===s.row && l.unit===s.unit && (o.state==='reserved' && holdOf(l)>0 ||
+          o.state==='final' && (l.final>0 || l.loss>0))));
+      const name = orders.flatMap(o=>o.lines).find(l=>l.row===s.row && l.unit===s.unit)?.name;
+      return {...s,name:name || s.row.replace(/_/g,' '),orders};
+    });
   }
 
   function pickSources(app,F,g,today) {
@@ -114,6 +145,71 @@
     const service = app.linkService?.();
     return !!service?.key && new URL(service.base).pathname === '/' && !!app.sync()?.chefOrigin?.();
   }
+  // Phone and field capture share this confirmation. A draft never changes availability.
+  function basketWeights(unit,amount,culls,basis) {
+    if (!['total','marketable'].includes(basis)) return null;
+    const scale = ['lb','oz'].includes(unit) ? 1000 : 1;
+    const valid = n => Number.isFinite(n) && n>=0 && n<=100000 &&
+      Math.abs(Math.round(n*scale)-n*scale)<1e-7;
+    if (!valid(amount) || !valid(culls)) return null;
+    const good = Math.round(amount*scale) - (basis==='total' ? Math.round(culls*scale) : 0);
+    if (good<0 || (!good && !culls)) return null;
+    return {marketable:good/scale,culls:Math.round(culls*scale)/scale};
+  }
+  function planStamp(source) {
+    const app = source.app;
+    return visible(app) && app.linkService().base===source.base && app.sync()?.chefBase?.() || null;
+  }
+  function basketDraft(source,g,choice,amount,culls,basis,id,today=localDay()) {
+    const weights = basketWeights(g.unit,amount,culls,basis);
+    if (!weights || !choice || !id || choice.unit!==g.unit) return null;
+    const {week,row,unit} = g;
+    return {id,base:source.base,stamp:planStamp(source),day:today,choice:{...choice},group:{week,row,unit},...weights};
+  }
+  function basketState(app,d) {
+    const found = app.harvestEntries().filter(x=>x.id===d.id);
+    if (!found.length) return 'draft';
+    const h = found[0];
+    const same = found.length===1 && h.plantingId===d.choice.plantingId && h.date===d.day &&
+      h.cropId+(h.thing?'_'+h.thing:'')===d.group.row && (h.thing||'')===d.choice.thing &&
+      h.unit===d.group.unit && h.marketable===d.marketable && h.culls===d.culls;
+    return same ? 'local' : 'conflict';
+  }
+  function commitBasket(source,d,today=localDay()) {
+    const {app,F} = source;
+    const result = status => ({id:d.id,status});
+    if (!d.id || !source.base || source.base!==d.base || app.linkService()?.base!==d.base) return result('conflict');
+    const before = basketState(app,d);
+    if (before!=='draft') return result(before);
+    if (d.day!==today || !d.stamp || planStamp(source)!==d.stamp) return result('draft');
+    try {
+      savePick(app,F,d.group,d.choice,d.marketable,d.culls,d.id,today);
+    } catch (error) {
+      // An interrupted save can still have reached the local plan. Read back by ID.
+      if (basketState(app,d)==='draft') throw error;
+    }
+    return result(basketState(app,d));
+  }
+  async function refreshBasket(source,d,read=input=>orderCall(source,input)) {
+    const {app} = source;
+    const pending = {id:d.id,status:'local'};
+    if (source.base!==d.base || app.linkService()?.base!==d.base || basketState(app,d)!=='local') {
+      return {id:d.id,status:'conflict'};
+    }
+    const stamp = planStamp(source);
+    if (!stamp || stamp===d.stamp) return pending;
+    const view = await read({action:'list'});
+    if (planStamp(source)!==stamp || basketState(app,d)!=='local') return pending;
+    const same = x => x.week===d.group.week && x.unit===d.group.unit && x.row===d.group.row;
+    const entry = view.stock.find(same);
+    const expected = harvestOf(app,source.F).find(same);
+    if (!Number.isSafeInteger(view.revision) || !entry || entry.picked!==(expected?.picked ?? 0) ||
+        (d.marketable>0 && !expected) || !Number.isSafeInteger(entry.free)) return pending;
+    const g = pickTotals(view).find(same);
+    return {id:d.id,status:'synced',stamp,revision:view.revision,view,
+      free:entry.free,requested:g?.requested ?? 0,need:Math.max(0,(g?.requested ?? 0)-entry.free)};
+  }
+
   function open(app,F) {
     if (!visible(app)) return;
     const base = app.linkService().base;
@@ -124,25 +220,179 @@
     document.body.append(dialog);
     dialog.onclose = () => dialog.remove();
     dialog.showModal();
-    mount(dialog.querySelector('section'),async input => {
-      const stamp = app.sync()?.chefBase?.();
-      if (!stamp || !visible(app) || app.linkService().base !== base) throw Error('Finish Cloud sync, then refresh orders.');
-      const response = await fetch(base.replace(/\/$/,'')+'/orders',{method:'POST',cache:'no-store',redirect:'error',credentials:'omit',
-        headers:{authorization:'Bearer '+app.linkService().key,'x-lrf-base':stamp,'content-type':'application/json'},
-        signal:AbortSignal.timeout(20000),body:JSON.stringify({input,harvest:harvestOf(app,F)})});
-      const result = await response.json().catch(()=>null);
-      if (!response.ok || !result?.orders || app.sync()?.chefBase?.() !== stamp || app.linkService()?.base !== base) {
-        throw Error(result?.error || 'Refresh to confirm this order.');
-      }
-      return result;
-    },{app,F,base});
+    const source = {app,F,base};
+    mount(dialog.querySelector('section'),input=>orderCall(source,input),source);
+  }
+  async function orderCall({app,F,base},input) {
+    const stamp = app.sync()?.chefBase?.();
+    if (!stamp || !visible(app) || app.linkService().base !== base) throw Error('Finish Cloud sync, then refresh orders.');
+    const response = await fetch(base.replace(/\/$/,'')+'/orders',{method:'POST',cache:'no-store',redirect:'error',credentials:'omit',
+      headers:{authorization:'Bearer '+app.linkService().key,'x-lrf-base':stamp,'content-type':'application/json'},
+      signal:AbortSignal.timeout(20000),body:JSON.stringify({input,harvest:harvestOf(app,F)})});
+    const result = await response.json().catch(()=>null);
+    if (!response.ok || !result?.orders || app.sync()?.chefBase?.() !== stamp || app.linkService()?.base !== base) {
+      throw Error(result?.error || 'Refresh to confirm this order.');
+    }
+    return result;
   }
   function mount(host,call,source) {
     host.classList.add('fo');
-    let data, selected, busy = false, error = '', filter = 'work', confirm = '', timer;
+    let data, selected, busy = false, error = '', filter = 'day', confirm = '', timer;
     const active = () => data?.orders.find(o => o.key === selected);
     const $ = s => host.querySelector(s);
     const stock = (o,l) => data.stock.find(s => s.week===o.week && s.row===l.row && s.unit===l.unit);
+    let selectedDay = '';
+    const packEdits = new Map();
+    let waiting = null;
+    let confirmed = '';
+    function dayView() {
+      const days = deliveryDays(data);
+      const d = days.find(x=>x.day===selectedDay) ||
+        days.find(x=>x.sent!==x.orders.length || x.issues) || days[days.length-1];
+      if (!d) return '<section class="fo-panel"><h3>No deliveries yet</h3><p>Refresh when a restaurant sends a request.</p></section>';
+      selectedDay = d.day;
+      const asks = new Set(d.orders.map(o=>o.key));
+      const outstanding = pickTotals(data).filter(g=>g.need>0 && g.parts.some(p=>asks.has(p.key)));
+      const ready = d.sent+d.ready;
+      const n = d.orders.length;
+      const options = days.map(x=>`<option value="${x.day}" ${d.day===x.day?'selected':''}>${date(x.day)} · ${x.orders.length} ${x.orders.length===1?'order':'orders'}</option>`).join('');
+      const dates = `<select data-delivery aria-label="Delivery date">${options}</select>`;
+      const missing = uncovered(data).some(s=>s.orders.some(o=>asks.has(o.key)));
+      const actions = outstanding.length || missing ? button('picks','Review harvest','class="fo-main"') :
+        d.pending ? button('inspect','Review next order',`data-key="${esc(d.orders.find(o=>o.state==='pending').key)}" class="fo-main"`) :
+        d.reserved ? button('packlist','Open pack list','class="fo-main"') :
+        d.ready ? button('inspect','Check next crate',`data-key="${esc(d.orders.find(o=>o.state==='final' && !o.dispatchedAt).key)}" class="fo-main"`) :
+        button('books','Check invoices');
+      const crop = g=>`<div class="fo-item"><div class="fo-row"><b>${esc(g.name)}</b>
+        <b class="fo-short">${units(g,g.need)} short</b></div>
+        <small>${units(g,g.requested)} pending · ${units(g,g.free)} free${g.held?' · '+units(g,g.held)+' held':''}</small></div>`;
+      const overview = `<section class="fo-panel fo-route"><div class="fo-row">${dates}
+        <div><b>${cash(d.cents)}</b><small>${d.pending||d.reserved?'Estimated':'Final'} total</small></div></div>
+        <div class="fo-meter" aria-hidden="true"><i style="flex:${d.sent}"></i><i style="flex:${d.ready}"></i><i style="flex:${n-ready}"></i></div>
+        <div class="fo-counts">${[[d.pending,'Review'],[d.reserved,'To pack'],[d.ready,'Ready'],[d.sent,'Sent']].map(([count,label])=>`<div><b>${count}</b><small>${label}</small></div>`).join('')}</div>
+        ${outstanding.map(crop).join('')}
+        ${d.issues?`<p class="fo-short">${d.issues} to check in QuickBooks</p>`:''}
+        <div class="fo-actions">${actions}</div></section>`;
+      const next = o => o.dispatchedAt?'Sent':o.state==='final'?'Ready':o.state==='reserved'?'To pack':'Review';
+      const rank = o => ['Review','To pack','Ready','Sent'].indexOf(next(o));
+      const row = o=>button('inspect',
+        `<span class="fo-row"><b>${esc(o.name)}</b><b>${cash(total(o))}</b></span>
+        <span>${o.lines.map(l=>esc(l.name)+' '+units(l,l.final ?? holdOf(l))).join(' · ')}</span>
+        <span class="fo-row"><small>${o.invoice?summary(o):o.note?'Packing note':'Order details'}</small><b class="fo-covered">${next(o)} ›</b></span>`,
+        `class="fo-crate" data-key="${esc(o.key)}"`);
+      return `<div class="fo-day">${overview}<section class="fo-batches">${d.orders.sort((a,b)=>rank(a)-rank(b)).map(row).join('')}</section></div>`;
+    }
+    function deficits() {
+      return uncovered(data).map(s=>`<section class="fo-deficit"><b>Check ${esc(s.name)} · ${units(s,-s.free)} uncovered</b>
+        <small>Week of ${date(s.week)}. Check recorded picks and other use. Holds and invoices have not changed.</small>
+        ${s.orders.length?`<details><summary>Review affected orders (${s.orders.length})</summary>
+          <div class="fo-pack">${s.orders.map(o=>button('inspect',esc(o.name)+' · '+(o.state==='final'?'Final':'Held'),`data-key="${esc(o.key)}"`)).join('')}</div></details>`:''}</section>`).join('');
+    }
+    function readyCard(o) {
+      const heldUp = uncovered(data).some(s=>s.orders.includes(o));
+      const action = o.dispatchedAt?'<b class="fo-covered">Dispatched</b>':heldUp?button('picks','Check uncovered stock'):
+        confirm==='dispatch' ? `<p>Confirm ${esc(o.name)} has left the farm. The chef will see “On the way”.</p>
+          ${button('yes','Confirm dispatch','class="fo-main"')}${button('back','Go back')}` :
+          button('dispatch','Mark dispatched','class="fo-main"');
+      const next = data.orders.find(x=>x.state==='reserved' && x.day===o.day);
+      return `<div class="fo-actions">${action}
+        ${next ? button('inspect','Pack '+esc(next.name)+' next',`data-key="${esc(next.key)}"`):''}
+        ${button('day','Back to delivery day')}</div>`;
+    }
+    // Keep unfinished checks only in this open dialog. A server refresh resets the check marks.
+    function saveEdits() {
+      const o = active();
+      if (o?.state!=='reserved' || !$('[data-pack]')) return;
+      const fields = [...host.querySelectorAll('[data-pack]')];
+      packEdits.set(o.key,fields.map((el,i)=>({
+        value:el.value,checked:$(`[data-checked="${i}"]`).checked,loss:$(`[data-loss="${i}"]`).checked
+      })));
+    }
+    function restoreEdits(o) {
+      const edits = packEdits.get(o.key);
+      if (!edits || edits.length!==o.lines.length) return;
+      edits.forEach((entry,i)=>{
+        $(`[data-pack="${i}"]`).value=entry.value;
+        $(`[data-checked="${i}"]`).checked=entry.checked;
+        $(`[data-loss="${i}"]`).checked=entry.loss;
+      });
+    }
+
+    function editPick(form) {
+      const entry = forms[+form.dataset.pick];
+      if (!entry) return;
+      entry.draft = null;
+      form.querySelector('[role="status"]').textContent = '';
+      form.querySelector('[type="submit"]').textContent = 'Review basket';
+    }
+    function capturePick(form) {
+      const entry = forms[+form.dataset.pick];
+      const select = form.querySelector('select');
+      const choice = select.value==='' ? null : entry?.options[+select.value];
+      const [n,c] = [...form.querySelectorAll('input')].map(x=>x.valueAsNumber);
+      const basis = form.querySelector('[data-basis]').value;
+      const status = form.querySelector('[role="status"]');
+      const submit = form.querySelector('[type="submit"]');
+      const draft = basketDraft(source,entry.g,choice,n,c,basis,entry.id,localDay());
+      if (!draft) {
+        status.textContent = 'Check the planting and both quantities. Culls cannot exceed the total.';
+        return;
+      }
+      if (!entry.draft || JSON.stringify(entry.draft)!==JSON.stringify(draft)) {
+        entry.draft = draft;
+        const format = amount=>units(entry.g,Math.round(amount*1000));
+        status.textContent = choice.label+' · '+format(draft.marketable)+' good · '+format(c)+' culled.';
+        submit.textContent = 'Confirm and save basket';
+        return;
+      }
+      let saved;
+      try {
+        saved = commitBasket(source,draft,localDay());
+      } catch {
+        status.textContent = 'Save uncertain. Check the harvest log before retrying this basket.';
+        return;
+      }
+      if (saved.status!=='local') {
+        status.textContent = saved.status==='draft'?'Draft only. Check sync and the planting before saving.':
+          'Check this basket in the harvest log. Its saved quantities or planting differ.';
+        return;
+      }
+      waiting = draft;
+      data = null;
+      drafts.clear();
+      forms = [];
+      error = '';
+      confirmed = '';
+      paint();
+      host.closest('.fo-dialog')?.scrollTo(0,0);
+    }
+    async function checkBasket() {
+      if (busy || !waiting) return;
+      busy = true;
+      host.inert = true;
+      error = '';
+      try {
+        const result = await refreshBasket(source,waiting,call);
+        if (result.status==='synced') {
+          data = result.view;
+          const g = waiting.group;
+          const message = result.need>0?'Pick '+units(g,result.need)+' more.':'Weekly quantity covered.';
+          confirmed = units(g,Math.round(waiting.marketable*1000))+' marketable saved. '+message;
+          waiting = null;
+          filter = pickTotals(data).length ? 'picks' : 'day';
+        } else if (result.status==='conflict') {
+          waiting = null;
+          error = 'The harvest record changed. Check the original entry and refresh orders.';
+        } else error = 'Sync is still pending. Keep this basket out of the next entry.';
+      } catch {
+        error = 'Could not refresh orders. Check sync and try again.';
+      } finally {
+        busy = false;
+        host.inert = false;
+        paint();
+      }
+    }
+
     function list() {
       return data.orders.filter(o => filter==='all' || (filter==='work' && (o.state==='pending' || o.state==='reserved')) ||
         (filter==='books' && o.invoice));
@@ -216,12 +466,13 @@
           units(l,n)+' × '+cash(l.cents)+(n!==l.requested?' · requested '+units(l,l.requested):'')}</small>
         ${pack||pending?`<small class="${shortage?'fo-warn':''}">${units(l,remains)} available for this order</small>`:''}
         </div><b id="fo-value-${i}">${cash(line(l,n))}</b></div>
-        ${pending?`<div class="fo-pack"><label>Reserve (${esc(l.unit)})
+        ${pending&&!confirm?`<div class="fo-pack"><label>Reserve (${esc(l.unit)})
           <input type="number" required min="0" max="${n/1000}" step="${['lb','oz'].includes(l.unit)?'0.001':'1'}" value="${n/1000}" data-offer="${i}" inputmode="decimal"></label></div>`:''}
-        ${pack?`<div class="fo-pack"><label>Packed (${esc(l.unit)}) <input data-pack="${i}" type="number" required min="0" max="${n/1000}"
+        ${pack&&!confirm?`<div class="fo-pack"><label>Packed (${esc(l.unit)}) <input data-pack="${i}" type="number" required min="0" max="${n/1000}"
           step="${['lb','oz'].includes(l.unit)?'0.001':'1'}" value="${n/1000}" inputmode="decimal"></label>
         <label><input type="checkbox" data-checked="${i}"> Packed</label>
-        <label hidden id="fo-left-${i}"><input type="checkbox" data-loss="${i}"> Record the rest as loss</label></div>`:''}</div>`;
+        <label hidden id="fo-left-${i}"><input type="checkbox" data-loss="${i}"> Record the rest as loss</label>
+        <small role="status" id="fo-return-${i}"></small></div>`:''}</div>`;
       };
       const allow = data.mode!=='off';
       const controls = pending ? `${competing.length?`<div class="fo-note">
@@ -233,9 +484,9 @@
         pack ? `<p>Check each packed line. Unpacked quantities return to stock unless marked as loss.</p>
           ${button('pack','Finish packing & invoice',`class="fo-main" ${allow?'':'disabled'}`)}` : '';
       const ask = confirm==='decline'?'Decline and release this order?' : 'Create the '+cash(total(o))+' invoice in QuickBooks?';
-      const action = confirm ? `<p>${ask}</p>${button('yes',confirm==='decline'?'Confirm decline':'Approve & invoice','class="fo-main"')}${button('back','Go back')}` :
+      const action = o.state==='final' ? readyCard(o) : confirm ? `<p>${ask}</p>${button('yes',confirm==='decline'?'Confirm decline':'Approve & invoice','class="fo-main"')}${button('back','Go back')}` :
         controls + (pending||pack ? button('decline','Decline order','class="fo-quiet"') : '');
-      return `<section class="fo-panel"><div class="fo-row"><h3>${esc(o.name)}</h3><b class="fo-state">${label[o.state]}</b></div>
+      return `<section class="fo-panel"><div class="fo-row"><h3>${esc(o.name)}</h3><b class="fo-state">${o.dispatchedAt?'Sent':label[o.state]}</b></div>
         <small>Delivery requested for ${date(o.day)}</small>${note}
         ${pending&&reviewingSplit?'<p class="fo-note">Check the split below. Only this order will be reserved.</p>':''}
         ${o.lines.map(item).join('')}<div class="fo-row fo-total"><b>${pack?'Packed total':pending?'Proposed total':o.state==='declined'?'Declined total':'Final total'}</b>
@@ -304,26 +555,34 @@
             <small>Week of ${date(g.week)} · ${units(g,g.requested)} pending · ${units(g,g.free)} free</small>
             <div class="fo-meter" aria-hidden="true"><i style="flex:${g.held}"></i><i style="flex:${Math.max(0,g.free)}"></i><i style="flex:${g.need}"></i></div>
             ${locked}
-            <div class="fo-item">${g.free>0 && (g.need || g.parts.some(p=>drafts.has(draftKey(p)))) ? drawSplit(g,i) :
-              `<div class="fo-pack">${g.parts.map(p=>button('fromPack',esc(p.name)+' · '+date(p.day)+' · '+units(g,p.amount)+(p.variety?' · '+esc(p.variety):''),`data-key="${esc(p.key)}"`)).join('')}</div>`}
-            </div>
             ${options.length?`<details><summary>Record today’s harvest</summary>
               <form data-pick="${i}">
                 <select aria-label="Harvest planting" style="max-width:100%" required>
                   <option value="">Choose a bed and planting</option>
                   ${options.map((p,j)=>`<option value="${j}">${esc(p.label)}</option>`).join('')}
                 </select>
-                ${['Marketable','Culls'].map((label,j)=>`<label>${label} (${esc(g.unit)}) <input type="number" inputmode="decimal" required min="0" max="100000" step="${source.F.counted(g.unit)?1:0.001}" value="${j?'0':''}"></label>`).join('')}
-                <button type="submit" class="fo-main">Save harvest</button>
+                <label>Quantity entered as<select data-basis><option value="marketable">Marketable only</option>
+                  <option value="total">Total including culls</option></select></label>
+                <div class="fo-weights">${['Quantity','Culls'].map((label,j)=>`<label>${label} (${esc(g.unit)}) <input type="number" inputmode="decimal" required min="0" max="100000" step="${source.F.counted(g.unit)?1:0.001}" value="${j?'0':''}"></label>`).join('')}</div>
                 <small role="status"></small>
+                <button type="submit" class="fo-main">Review basket</button>
               </form></details>`:g.need?'<small>Check the delivery week and commercial planting in Forecast before recording a pick.</small>':''}
+            <div class="fo-item">${g.free>0 && (g.need || g.parts.some(p=>drafts.has(draftKey(p)))) ? drawSplit(g,i) :
+              `<div class="fo-pack">${g.parts.map(p=>button('fromPack',esc(p.name)+' · '+date(p.day)+' · '+units(g,p.amount)+(p.variety?' · '+esc(p.variety):''),`data-key="${esc(p.key)}"`)).join('')}</div>`}
+            </div>
           </section>`;
         }).join('')||'<p>No requests waiting for approval.</p>'}
         </div>`;
     }
     function packingList() {
       const groups = new Map();
-      for (const o of data.orders.filter(x => x.state==='reserved')) {
+      const days = deliveryDays(data).filter(d=>d.reserved);
+      const current = days.find(d=>d.day===selectedDay) || days[0];
+      const crates = current?.orders.filter(o=>o.state==='reserved') || [];
+      if (current) selectedDay = current.day;
+      const chooseDate = days.length ? `<select data-delivery aria-label="Packing date">${days.map(d=>
+        `<option value="${d.day}" ${d===current?'selected':''}>${date(d.day)} · ${d.reserved} to pack</option>`).join('')}</select>` : '';
+      for (const o of crates) {
         for (const l of o.lines) {
           if (!holdOf(l)) continue;
           const key = [o.day,l.row,l.variant,l.unit].join('|');
@@ -334,13 +593,16 @@
         }
       }
       const rows = [...groups.values()].sort((a,b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name));
-      const crates = data.orders.filter(o=>o.state==='reserved').sort((a,b)=>a.day.localeCompare(b.day));
-      const switcher = `<div class="fo-row"><h3>Pack list</h3><b>${crates.length} to pack</b></div>
+      if (!crates.length) {
+        return `<section class="fo-panel"><h3>No crates waiting to pack</h3>
+          <div class="fo-actions">${button('day','Check deliveries','class="fo-main"')}</div></section>`;
+      }
+      const switcher = `<div class="fo-row"><h3>Pack list</h3>${chooseDate}</div>
         <div class="fo-toggle">${button('kitchens','By kitchen',`aria-pressed="${!byCrop}"`)}${button('crops','By crop',`aria-pressed="${byCrop}"`)}</div>`;
       if (!byCrop) return `<div class="fo-panel">${switcher}
         <div class="fo-actions">${crates.map(o=>
           button('fromPack',`<span class="fo-row"><b>${esc(o.name)}</b><b>${cash(total(o))}</b></span>
-            <small>${date(o.day)} · ${o.lines.some(l=>holdOf(l)<l.requested)?'Adjusted · ':''}${o.lines.length} to check</small>
+            <small>${date(o.day)} · ${o.lines.some(l=>holdOf(l)<l.requested)?'Adjusted · ':''}${packEdits.get(o.key)?.filter(x=>x.checked).length || 0} of ${o.lines.length} checked</small>
             <span>${o.lines.map(l=>esc(l.name)+' '+units(l,holdOf(l))).join(' · ')}</span>`,`class="fo-crate" data-key="${esc(o.key)}"`)).join('')||'<p>No crates waiting.</p>'}</div></div>`;
       return `<div class="fo-panel">${switcher}<small>Choose a kitchen to finish packing.</small>
         ${rows.map(g => `<div class="fo-item"><div class="fo-row"><b>${esc(g.name)}${g.variety?' · '+esc(g.variety):''}</b>
@@ -351,7 +613,7 @@
     function supply() {
       const rows = data.stock.filter(s => s.picked || s.held || s.out || s.other).sort((a,b) => b.week.localeCompare(a.week));
       return `<div class="fo-panel"><h3>Marketable harvest</h3><small>Monday through Sunday. Record farm stand sales and other use once. No carryover between weeks.</small>
-        ${rows.map(s => `<div class="fo-item"><div class="fo-row"><b>${esc(s.row.replaceAll('_',' '))} · ${date(s.week)}</b><b>${units(s,s.free)} free</b></div>
+        ${rows.map(s => `<div class="fo-item"><div class="fo-row"><b>${esc(s.row.replace(/_/g,' '))} · ${date(s.week)}</b><b>${units(s,s.free)} free</b></div>
         <small>${units(s,s.picked)} harvested · ${units(s,s.held)} held · ${units(s,s.out)} final · ${units(s,s.other)} other</small>
         ${s.free>0?`<details><summary>Record other use</summary><form data-stock="${data.stock.indexOf(s)}">
           <select aria-label="Reason"><option>Farm stand</option><option>Donation</option><option>Spoilage</option><option>Farm use</option></select>
@@ -359,7 +621,15 @@
           <button type="submit">Record</button></form></details>`:''}</div>`).join('') || '<p>No marketable harvest recorded yet.</p>'}</div>`;
     }
     function paint() {
-      const errorBar = `<div class="fo-warn" role="status">${esc(error)}</div>`;
+      const errorBar = error ? `<p class="fo-warn" role="status">${esc(error)}</p>` : '';
+      if (waiting) {
+        host.innerHTML = `<section class="fo-panel"><h3>Basket saved on this device</h3>
+          <p>${esc(waiting.choice.label)}</p>
+          <p>${units(waiting.group,Math.round(waiting.marketable*1000))} good · ${units(waiting.group,Math.round(waiting.culls*1000))} culled</p>
+          <small>Waiting for Cloud sync. Orders will update when the new harvest is confirmed.</small>
+          ${errorBar}<div class="fo-actions">${button('refresh','Check sync and orders','class="fo-main"')}</div></section>`;
+        return;
+      }
       if (!data) {
         host.innerHTML = errorBar+button('refresh','Refresh orders');
         return;
@@ -367,15 +637,22 @@
       const orders = list();
       const o = active();
       const count = state => data.orders.filter(x => x.state===state).length;
-      const tabs = [['work','Open'],['picks','Pick list'],['packlist','Pack list'],['books','Invoices'],['all','All orders'],['stock','Harvest']];
-      const nav = tabs.map(([k,t]) => button(k,t,`aria-pressed="${filter===k}"`)).join('');
+      const primary = [['day','Delivery'],['picks','Pick list'],['packlist','Pack list']];
+      const more = [['work','Open'],['books','Invoices'],['stock','Harvest'],['all','All orders']];
+      const expanded = more.some(([k])=>filter===k);
+      const tabButton = ([k,t])=>button(k,t,`aria-pressed="${filter===k}"`);
+      const nav = `<div class="fo-tabs">${primary.map(tabButton).join('')}
+        ${button('more','More',`aria-expanded="${expanded}" aria-controls="fo-more"`)}</div>
+        <div id="fo-more" class="fo-tabs" ${expanded?'':'hidden'}>${more.map(tabButton).join('')}</div>`;
       const rows = orders.map(x => `<button data-go="choose" data-key="${x.key}" aria-pressed="${selected===x.key}">
         <div class="fo-row"><b>${esc(x.name)}</b><b>${cash(total(x))}</b></div><small>${date(x.day)} · ${summary(x)}</small></button>`).join('');
       host.innerHTML = `<div class="fo-row fo-top"><div><h2>Restaurant orders</h2>
         <small>${count('pending')} to review · ${count('reserved')} to pack · ${data.orders.filter(x => x.invoice?.state==='created').length} invoiced</small></div>
-        ${button('refresh','Refresh')}</div><div class="fo-tabs">${nav}</div>${errorBar}
+        ${button('refresh','Refresh')}</div>${nav}${errorBar}
         ${data.mode==='off'?'<p>Connect QuickBooks before final approval. Reservations still work.</p>':data.mode==='sandbox'?'<small class="fo-sandbox">QuickBooks sandbox</small>':''}
-        ${filter==='picks'?pickList():filter==='stock'?supply():filter==='packlist'?packingList():`<div class="fo-grid"><div class="fo-list">${rows}</div>${review(o)}</div>`}`;
+        ${confirmed?`<p role="status" class="fo-result">${esc(confirmed)}</p>`:''}
+        ${deficits()}
+        ${filter==='day'?dayView():filter==='picks'?pickList():filter==='stock'?supply():filter==='packlist'?packingList():`<div class="fo-grid"><div class="fo-list">${rows}</div>${review(o)}</div>`}`;
       if (selected) {
         const chosen = host.querySelector('.fo-list [aria-pressed="true"]');
         if (chosen?.parentElement) chosen.parentElement.scrollLeft = chosen.offsetLeft - chosen.parentElement.offsetLeft;
@@ -385,7 +662,10 @@
         if (reviewingSplit) fillSplit(o);
         else offersFor(o);
       }
-      if (o?.state==='reserved' && !['picks','stock','packlist'].includes(filter) && !confirm) updatePack();
+      if (o?.state==='reserved' && $('[data-pack]') && !confirm) {
+        restoreEdits(o);
+        updatePack();
+      }
     }
     function packed() {
       return [...host.querySelectorAll('[data-pack]')].map((input,i) => ({
@@ -402,6 +682,10 @@
         const field = $(`[data-pack="${i}"]`);
         const q = quantities[i];
         $(`#fo-left-${i}`).hidden = !(q.amount < holdOf(l));
+        if (q.amount===holdOf(l)) $(`[data-loss="${i}"]`).checked = false;
+        const rest = holdOf(l)-q.amount;
+        $(`#fo-return-${i}`).textContent = field.validity.valid && rest>0 ?
+          units(l,rest)+(q.loss?' counts as packing loss.':' returns to free stock.') : '';
         const n = line(l,q.amount);
         $(`#fo-value-${i}`).textContent = field.validity.valid ? cash(n) : '—';
         amount += n;
@@ -410,7 +694,9 @@
         if (!field.validity.valid || (q.amount>0 && !n)) valid = false;
       });
       $('#fo-total').textContent = valid ? cash(amount) : '—';
-      $('[data-go="pack"]').disabled = !valid ||
+      const finish = $('[data-go="pack"]');
+      finish.textContent = 'Finish packing & invoice'+(valid && amount>0?' · '+cash(amount):'');
+      finish.disabled = !valid ||
         o.lines.some((l,i)=>!$(`[data-checked="${i}"]`).checked) || amount<=0 || data.mode==='off' || [...free.values()].some(n => n<0);
     }
     async function run(input) {
@@ -421,13 +707,25 @@
       error = '';
       confirm = '';
       try {
+        confirmed = '';
         data = await call({...input,revision:data?.revision});
+        if (input.action==='list') {
+          for (const saved of packEdits.values()) {
+            for (const line of saved) line.checked = false;
+          }
+        }
+        else packEdits.delete(input.key);
+        if (input.action==='dispatch') {
+          filter = 'day';
+          confirmed = 'Dispatch saved. The chef can see it under My orders.';
+        }
         if (input.action==='reserve' && reviewingSplit) {
           filter = data.orders.some(o=>o.state==='pending') ? 'picks' : 'packlist';
         } else drafts.clear();
         reviewingSplit = false;
         if (['approve','pack','retry'].includes(input.action)) filter = 'books';
         if (input.action==='decline') filter = 'all';
+        if (input.action==='reserve' && filter==='work') filter = 'packlist';
         if (!list().some(x => x.key===selected)) selected = list()[0]?.key;
         if (active()?.invoice && ['queued','posting'].includes(active().invoice.state) && input.action!=='list') {
           timer = setTimeout(() => {
@@ -444,38 +742,28 @@
         if (input.action!=='list') host.closest('.fo-dialog')?.scrollTo(0,0);
       }
     }
+    host.onchange = e => {
+      if (e.target.matches('[data-delivery]')) {
+        selectedDay = e.target.value;
+        paint();
+      }
+      if (e.target.closest('[data-pick]')) editPick(e.target.form);
+    };
     host.oninput = e => {
+      if (e.target.closest('[data-pick]')) editPick(e.target.form);
       if (e.target.matches('[data-split]')) checkSplits();
       if (e.target.matches('[data-offer]')) offersFor(active());
-      if (e.target.matches('[data-pack]')) $(`[data-checked="${e.target.dataset.pack}"]`).checked = false;
+      if (e.target.matches('[data-pack],[data-loss]')) {
+        const i = e.target.dataset.pack ?? e.target.dataset.loss;
+        $(`[data-checked="${i}"]`).checked = false;
+      }
       if (e.target.matches('[data-pack],[data-loss],[data-checked]')) updatePack();
     };
     host.onsubmit = e => {
       e.preventDefault();
       const form = e.target;
       if (busy || !data) return;
-      if (form.dataset.pick!=null) {
-        const entry = forms[+form.dataset.pick];
-        const select = form.querySelector('select');
-        const choice = select.value==='' ? null : entry?.options[+select.value];
-        const [good,culls] = [...form.querySelectorAll('input')].map(x=>x.valueAsNumber);
-        const status = form.querySelector('[role="status"]');
-        if (!choice || !source || !visible(source.app) || source.app.linkService().base!==source.base ||
-            !source.app.sync()?.chefBase?.()) {
-          status.textContent = 'Select a planting and finish syncing before recording a pick.';
-          return;
-        }
-        if (!savePick(source.app,source.F,entry.g,choice,good,culls,entry.id,localDay())) {
-          status.textContent = 'Harvest not saved. Check the planting and quantities.';
-          return;
-        }
-        data = null;
-        drafts.clear();
-        forms = [];
-        error = 'Harvest saved. Once Cloud sync finishes, refresh orders to check coverage.';
-        paint();
-        return;
-      }
+      if (form.dataset.pick!=null) return capturePick(form);
       const {row,unit,week} = data.stock[+form.dataset.stock];
       run({action:'other',row,unit,week,amount:Math.round(form.querySelector('input').valueAsNumber*1000),reason:form.querySelector('select').value});
     };
@@ -483,8 +771,25 @@
       const b = e.target.closest('[data-go]');
       if (!b || b.disabled || busy) return;
       const k = b.dataset.go;
+      if (k==='more') {
+        const group = $('#fo-more');
+        group.hidden = !group.hidden;
+        b.setAttribute('aria-expanded',String(!group.hidden));
+        return;
+      }
       if (k==='share') return suggest(active());
-      if (k==='refresh') return run({action:'list'});
+      if (k==='refresh') {
+        saveEdits();
+        return waiting?checkBasket():run({action:'list'});
+      }
+      confirmed = '';
+      saveEdits();
+      if (k==='inspect') {
+        selected = b.dataset.key;
+        selectedDay = active().day;
+        filter = active().state==='final'?'books':'work';
+        reviewingSplit = false;
+      }
       if (k==='resetSplit') {
         const g = forms[+b.dataset.i].g;
         const shares = shareAvailable(g.parts,g.free,g.unit);
@@ -497,12 +802,16 @@
         if (b.disabled) return;
         reviewingSplit = true;
         selected = b.dataset.key;
+        selectedDay = active().day;
         filter = 'work';
       }
-      if (k==='fromPack' || k==='choose' || ['work','picks','packlist','books','all','stock'].includes(k)) reviewingSplit = false;
+      if (k==='fromPack' || k==='choose' || ['day','work','picks','packlist','books','all','stock'].includes(k)) reviewingSplit = false;
       if (k==='fromPack') filter = 'work';
-      if (k==='choose' || k==='fromPack') selected = b.dataset.key;
-      if (['work','picks','packlist','books','all','stock'].includes(k)) {
+      if (k==='choose' || k==='fromPack') {
+        selected = b.dataset.key;
+        selectedDay = active().day;
+      }
+      if (['day','work','picks','packlist','books','all','stock'].includes(k)) {
         filter = k;
         selected = list()[0]?.key;
       }
@@ -513,14 +822,15 @@
         if (action==='reserve' && !amounts) return;
         return run({action,amounts,key:o.key,buyer:o.buyer,year:o.season,packed:action==='pack'?packed():undefined});
       }
-      confirm = ['approve','decline'].includes(k) ? k : '';
+      confirm = ['approve','decline','dispatch'].includes(k) ? k : '';
       paint();
-      if (['reviewSplit','fromPack','picks','packlist'].includes(k)) host.closest('.fo-dialog')?.scrollTo(0,0);
+      if (['day','work','books','all','stock','reviewSplit','fromPack','picks','packlist','inspect'].includes(k)) host.closest('.fo-dialog')?.scrollTo(0,0);
     };
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {visible,open,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance};
+  const api = {visible,open,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
+    basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFOrders = api;
 })(globalThis);

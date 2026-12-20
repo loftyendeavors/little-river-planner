@@ -314,3 +314,45 @@ test('a planning sheet may not submit or approve new orders',async()=>{
   assert.ok(read.weeks.every(w=>!w.items.length));
   assert.equal(read.orders[0].state,'pending');
 });
+
+test('dispatch is grower only, after packing, one status change with no new invoice',async()=>{
+  const {farm,chef,act,run,saved,posts}=setup();
+  await chef(cart());
+  let v=await farm();
+  await assert.rejects(farm(act(v,'dispatch')));
+  v=await farm(act(v,'reserve'));
+  await assert.rejects(farm(act(v,'dispatch')));
+  v=await farm(act(v,'pack',{packed:[{amount:8500,loss:false}]}));
+  await run();
+  v=await farm();
+  const order=(await saved()).orders[0];
+  const command=act(v,'dispatch');
+  await assert.rejects(chef(command));
+  const out=await farm(command);
+  await assert.rejects(farm(command));
+  await assert.rejects(farm(act(out,'dispatch')));
+  await run();
+  assert.equal(posts.length,1);
+  assert.equal(posts[0].body.Line[0].Amount,17);
+  assert.deepEqual((await saved()).orders[0].invoice,order.invoice);
+  assert.equal(out.orders[0].dispatchedAt,now);
+  const mine=(await chef()).orders[0];
+  assert.equal(mine.dispatchedAt,now);
+  assert.equal(mine.lines[0].final,8500);
+  assert.equal(mine.invoice,undefined);
+  assert.equal((await chef(undefined,'b')).orders.length,0);
+  assert.deepEqual(out.stock,v.stock);
+});
+test('a corrected harvest reveals a shortfall on a final order without rewriting the invoice',async()=>{
+  const {farm,chef,act,saved}=setup();
+  await chef(cart());
+  const done=await farm(act(await farm(),'approve'));
+  const original=await saved();
+  const corrected=[{...harvest[0],picked:10000}];
+  const view=await farm(undefined,corrected);
+  assert.equal(ui.pickTotals(view)[0].need,2000);
+  assert.equal(ui.uncovered(view)[0].orders[0].key,done.orders[0].key);
+  await assert.rejects(farm(act(view,'dispatch'),corrected));
+  assert.deepEqual(await saved(),original);
+  assert.equal((await farm(act(view,'dispatch'))).orders[0].dispatchedAt,now);
+});

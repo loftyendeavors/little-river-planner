@@ -51,7 +51,7 @@ export function kitchen(book, sheet, today) {
   const dates = Array.from({length:14}, (_,i) => new Date(Date.parse(today) + dayMs*i).toISOString().slice(0,10));
   const weeks = [...new Set(dates.map(monday))].map(week => ({ week, items:offers(book,sheet,week) }));
   const orders = book.orders.filter(o => o.buyer === sheet.restaurant.id && o.season === seasonOf(sheet))
-    .map(o => ({ id:o.id, day:o.day, state:o.state, note:o.note,
+    .map(o => ({ id:o.id, day:o.day, state:o.state, note:o.note, dispatchedAt:o.dispatchedAt,
       lines:o.lines.map(({ name, unit, variety, requested, approved, final, cents }) => ({ name, unit, variety, requested, approved, final, cents })) }));
   return { restaurant:sheet.restaurant.name, dates, weeks, orders };
 }
@@ -129,7 +129,7 @@ export function availability(book, harvest, except) {
 export function farmView(book,harvest) {
   const stock = [...availability(book,harvest).values()];
   const orders = book.orders.map(o => ({
-    key:o.key, buyer:o.buyer, season:o.season, day:o.day, week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines,
+    key:o.key, buyer:o.buyer, season:o.season, day:o.day, week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
     invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id }
   }));
   return { revision:book.revision, stock, orders };
@@ -146,6 +146,18 @@ export function decide(book, input, harvest, today, now, sheet) {
   }
   const o = book.orders.find(x => x.key === key);
   check(o, 'Refresh to see this order.', 404);
+  // Leaving the farm is independent of invoice delivery. Never enqueue a second job.
+  if (action === 'dispatch') {
+    check(o.state === 'final' && !o.dispatchedAt, 'Check this crate before dispatch.',409);
+    const stock = availability(book,harvest);
+    for (const l of o.lines) {
+      if (l.final || l.loss) {
+        check(stock.get(slot(l,o.week))?.free >= 0, 'Reconcile the harvest before dispatch.',409);
+      }
+    }
+    o.dispatchedAt = now;
+    return;
+  }
   if (action === 'decline') {
     check(['pending','reserved'].includes(o.state), 'Already decided.', 409);
     o.state = 'declined';
