@@ -9,6 +9,19 @@ const bundle = buildSync({
 const mod = {exports:{}}
 new Function('module','exports','require',bundle.outputFiles[0].text)(mod,mod.exports,require)
 const {mount, readPublished, mixFor, rowById, fits, reconcile, planFor} = mod.exports
+{
+  const {peakDays}=mod.exports
+  const kale={unit:'bunch',min:2,weekly:[6,8,16,16,9,0,12,5]}
+  const may=peakDays(kale,{weeks:[1,2,3,4,5]})
+  assert.deepEqual(may.map(d=>d.n),[8,16,16,9,0])
+  assert.deepEqual(may.filter(d=>d.highest).map(d=>d.i),[2,3])
+  assert.equal(may[1].unit,'bu')
+  assert.ok(!peakDays(kale,{weeks:[6,7]}).some(d=>d.highest))
+  const basil=peakDays({unit:'lb',min:0.5,weekly:[0,0.5,1.5]},{weeks:[0,1,2]})
+  assert.deepEqual(basil.map(d=>d.n),[0,0.5,1.5])
+  assert.equal(basil[2].unit,'lb')
+  assert.equal(peakDays({unit:'each',id:'bok_choy',weekly:[24]},{weeks:[0]})[0].unit,'hd')
+}
 
 const sheet = {
   v:1, farm:{name:'Test farm'}, restaurant:{id:'a',name:'Kitchen'}, updated:'2027-07-05',
@@ -58,6 +71,17 @@ assert.deepEqual(items[3],{kind:'suggest',text:'Shiso, please'})
 const receipt={items,id:'a',at:'2026-12-19'}
 assert.ok(sameItems(items,sendItems(fromReceipt(receipt))))
 assert.equal(monthTotal(coverage(rowById('basil'),questions),{weeks:[0,1,2,3]}),16)
+{
+  const {seasonFigure,plannedQuantity}=mod.exports
+  const basil=rowById('basil')
+  const partial=[{n:0.5},{n:0.5},{n:2.5}]
+  assert.equal(seasonFigure(basil,monthTotal(partial,{weeks:[0,1]})),'1')
+  assert.equal(seasonFigure(basil,monthTotal(partial,{weeks:[0,1,2]})),'3')
+  assert.equal(seasonFigure(basil,0.5),'<1')
+  assert.equal(plannedQuantity(basil,0.5,false),'8 oz')
+  assert.equal(plannedQuantity(basil,2.5,false),'2 lb 8 oz')
+  assert.equal(plannedQuantity(basil,2.5,true),'2.5 lb')
+}
 const one=mergeReceipt({requests:[]},receipt)
 assert.equal(one.receipt.id,'a')
 const changed={...one,requests:[mix]}
@@ -66,6 +90,27 @@ assert.equal(mergeReceipt(changed,withdrawal).conflict.id,'b')
 assert.deepEqual(mergeReceipt(one,withdrawal).requests,[])
 assert.equal(mergeReceipt(changed,receipt),changed)
 console.log('Passed monthly totals, request contents, withdrawal and multi-device edits.')
+const unmatched=fromReceipt({id:'outside',items:[
+  {...items[0],dates:['2027-07-26','2027-08-02']},
+  {...items[2],dates:['2027-09-06']}
+]})
+const revised=reconcile({requests:unmatched})
+assert.deepEqual(revised.requests[0].weeks,[0])
+assert.equal(revised.changes.length,2)
+assert.match(revised.changes.join(' '),/2027-07-26/)
+assert.match(revised.changes.join(' '),/2027-09-06/)
+const cropAsk=mod.exports.extraQuote(rowById('basil'),'',0,[named,{...mix,amount:3}],'6')
+assert.equal(cropAsk.room,4)
+assert.equal(cropAsk.entered,4)
+assert.equal(cropAsk.extra,2)
+assert.equal(mod.exports.unitOf({id:'c_42',category:'bok_choy',unit:'each'},3),'heads')
+const planning={...sheet,crops:[],planning:{mode:'library',catalog:[
+  {kind:'veg',name:'Shiso',scheduled:false,varieties:['Green']}
+]}}
+assert.ok(readPublished({sheet:planning},sheet))
+assert.ok(readPublished({sheet},planning))
+assert.equal(readPublished({sheet:{...planning,crops:sheet.crops}}),undefined)
+assert.equal(readPublished({sheet:{...planning,planning:{...planning.planning,mode:'planned'}}}),undefined)
 const proxy=buildSync({entryPoints:[path.join(__dirname,'worker.js')],platform:'node',bundle:true,
   write:false,format:'cjs',loader:{'.txt':'text'}})
 const runtime={exports:{}}
@@ -92,7 +137,12 @@ async function checkProxy(){
   const response=await send(origin)
   assert.equal(response.status,200)
   assert.equal(response.headers.get('cache-control'),'no-store')
-  assert.equal(seen,1)
+  const post = body => runtime.exports.default.fetch(new Request(origin+path, {
+    method:'POST',headers:{origin,'content-type':'application/json'},body
+  }),env)
+  assert.equal((await post(payload)).status,200)
+  assert.equal((await post('x'.repeat(65537))).status,413)
+  assert.equal(seen,2)
   console.log('Passed the chef Worker handoff to sync.')
 }
 checkProxy().catch(err=>{console.error(err);process.exitCode=1})
@@ -151,6 +201,7 @@ const cases = [
   ['Blackberries','Sweet-Ark Ponca Blackberry','v_sweet_ark_ponca'],
   ['Seasoning peppers','Aji Dulce 1 Pepper Seeds','v_aji_dulce'],
   ['Lettuce','Expertise Salanova – Hydroponic Green Sweet Crisp','v_salanova_green_sweet_crisp'],
+  ['Snap peas','Super Sugar Snap','v_super_sugar_snap'],
   ['Bush beans','Bean Dawson Seed','v_dawson'],
   ['Cucumbers','Katrina Mini Cucumber Seed | Non-Treated | Paramount','v_katrina'],
   ['Cucumbers','Cucumber Snack Seed','v_snack'],
@@ -174,3 +225,113 @@ for(const [name,label,expected] of cases){
   assert.equal(v.photo,'unlisted')
 }
 console.log('Published supplier labels match the approved photos, including both shortened labels.')
+
+const fullName = 'Expertise Salanova – Hydroponic Green Sweet Crisp'
+const clipped = {id:'green',name:fullName.slice(0,40),photo:'v_expertise_salanova_hydroponic_green_swee',weeks:[0]}
+const lettuce = {name:'Lettuce',photo:'lettuce',varieties:[clipped]}
+const expandedLettuce = mod.exports.withPhotos(lettuce,known)
+assert.deepEqual(expandedLettuce.varieties,[{...clipped,name:fullName,photo:'v_salanova_green_sweet_crisp'}])
+assert.equal(mod.exports.withPhotos(lettuce,[]).varieties[0].name,fullName)
+assert.equal(mod.exports.withPhotos({...lettuce,name:'Other'},known).varieties[0].name,fullName.slice(0,40))
+assert.equal(clipped.name,fullName.slice(0,40))
+
+async function checkLiveLibrary(){
+  const {useCatalog,shot}=mod.exports
+  assert.equal(readPublished({sheet:{...sheet,sample:true}}),undefined)
+  assert.equal(readPublished({sheet,sample:true}),undefined)
+  const ask=(name,env={})=>runtime.exports.default.fetch(new Request('https://example.test/'+name),env)
+  for(const route of ['sample','sample/','sample/snapshot.json']){
+    const res=await ask(route,{ASSETS:{fetch(){throw Error('Must not open a preview asset')}}})
+    assert.equal(res.status,410)
+    assert.equal(res.headers.get('cache-control'),'no-store')
+  }
+  let revision='first'
+  const env={PHOTOS:{async list(){
+    return {objects:['v_amalfi','v_nabai','unlisted'].flatMap(id=>[1280,640].map(width=>({
+      key:id+'-'+width+'.jpg',etag:revision+width,customMetadata:{width,height:width/2}
+    })))}
+  }}}
+  const current=async()=>await (await ask('photos/index.json',env)).json()
+  const library=await current()
+  assert.ok(library.bundled.some(p=>p.id==='v_nabai'))
+  assert.ok(!library.bundled.some(p=>p.source))
+  assert.equal(library.photos.unlisted,undefined)
+  useCatalog(library)
+  assert.match(shot('v_nabai',1280),/^\/photos\/v_nabai-1280.jpg\?v=/)
+  const before=shot('v_amalfi',640)
+  revision='next'
+  useCatalog(await current())
+  assert.notEqual(shot('v_amalfi',640),before)
+  const latest=shot('v_amalfi',640)
+  useCatalog(null)
+  assert.equal(shot('v_amalfi',640),latest)
+  useCatalog({photos:{},bundled:library.bundled})
+  assert.match(shot('v_nabai',1280),/^\/nabai.jpg\?v=/)
+  useCatalog({photos:{},bundled:[]})
+  assert.doesNotMatch(shot('v_nabai',640),/^\/nabai.jpg/)
+  useCatalog({photos:{}})
+  console.log('Live-only calendars, approved versions, same-size replacements and removal passed.')
+}
+checkLiveLibrary().catch(err=>{console.error(err);process.exitCode=1})
+
+// A short name is local to the browser that opted in. Use only the made-up
+// service below. No private invitation or calendar is part of the test.
+async function checkReturns(){
+  const app=runtime.exports.default
+  const origin='https://example.test'
+  const api='/f/demo/api/return/corner'
+  const a='x'.repeat(43)
+  const b='y'.repeat(43)
+  const seen=[]
+  let gone=false
+  const env={SYNC:{async fetch(req){
+    assert.equal(req.headers.get('cookie'),null)
+    assert.equal(req.headers.get('authorization'),null)
+    const path=new URL(req.url).pathname
+    seen.push(path)
+    if(gone)return Response.json(gone,{status:410})
+    if(path.endsWith('/batches'))return Response.json({saved:true})
+    return Response.json({sheet:{restaurant:{name:'The Corner Café'}}})
+  }}}
+  const call=(path,method='GET',headers={},body)=>app.fetch(new Request(origin+path,{
+    method,headers:{origin,'x-chef-return':'1',...headers},body
+  }),env)
+  assert.equal((await call(api)).status,404)
+  assert.equal(seen.length,0)
+  const response=await call(api,'PUT',{authorization:'Bearer '+a})
+  assert.equal(response.status,204)
+  const saved=response.headers.get('set-cookie')
+  for(const attr of ['HttpOnly','Secure','SameSite=Strict','Path='+api,'Max-Age=2592000'])assert.ok(saved.includes(attr))
+  assert.equal(response.headers.get('cache-control'),'no-store')
+  const headers={cookie:saved.split(';')[0]}
+  const {id}=await (await call(api,'GET',headers)).json()
+  assert.equal(id,require('node:crypto').createHash('sha256').update(a).digest('hex'))
+  assert.equal((await call(api,'PUT',{...headers,authorization:'Bearer '+b})).status,409)
+  assert.equal((await call(api+'/'+id,'GET',headers)).status,200)
+  assert.equal(seen.at(-1),'/f/demo/chef/s/'+a)
+  const action=api+'/'+id+'/batches'
+  assert.equal((await call(action,'POST',{...headers,'content-type':'application/json'},'{}')).status,200)
+  assert.equal(seen.at(-1),'/f/demo/chef/s/'+a+'/batches')
+  const next=await call(api,'PUT',{authorization:'Bearer '+b})
+  const changed={cookie:next.headers.get('set-cookie').split(';')[0]}
+  assert.equal((await call(api+'/'+id,'GET',changed)).status,404)
+  assert.equal((await call(api+'/'+id,'DELETE',changed)).status,404)
+  assert.match((await call(api+'/'+id,'DELETE',headers)).headers.get('set-cookie'),/Max-Age=0/)
+  // Sync reports both a pause and a withdrawal as withdrawn on a batch write.
+  gone={withdrawn:true}
+  const rejected=await call(action,'POST',{...headers,'content-type':'application/json'},'{}')
+  assert.equal(rejected.status,410)
+  assert.equal(rejected.headers.get('set-cookie'),null)
+  gone={paused:true}
+  const paused=await call(api+'/'+id,'GET',headers)
+  assert.equal(paused.status,410)
+  assert.equal(paused.headers.get('set-cookie'),null)
+  gone=false
+  assert.equal((await call(api+'/'+id,'GET',headers)).status,200)
+  gone={withdrawn:true}
+  const closed=await call(api+'/'+id,'GET',headers)
+  assert.equal(closed.status,410)
+  assert.match(closed.headers.get('set-cookie'),/Max-Age=0/)
+  console.log('Remember, return, submit, forget, withdrawal and separate invitations passed.')
+}
+checkReturns().catch(err=>{console.error(err);process.exitCode=1})

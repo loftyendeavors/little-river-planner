@@ -81,8 +81,32 @@ test('one approved file serves both readers, including when its source goes away
   assert.equal(cached.headers.get('Access-Control-Allow-Origin'), origin);
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), origin);
   assert.deepEqual((await res.json()).photos.v_test, { original: [1, 1] });
-  const page = await worker.fetch(new Request('https://chef.invalid/sample'), {
+  const retired = await worker.fetch(new Request('https://chef.invalid/sample'), {
     ASSETS: { fetch: async () => new Response('page') },
   });
+  assert.equal(retired.status, 410);
+  assert.equal(retired.headers.has('Access-Control-Allow-Origin'), false);
+  const page = await worker.fetch(new Request('https://chef.invalid/'), {
+    ASSETS: { fetch: async () => new Response('page') },
+  });
+  assert.equal(page.status, 200);
   assert.equal(page.headers.has('Access-Control-Allow-Origin'), false);
+  const fetchesBeforeOverride = fetches;
+  assert.equal((await get('/photos/v_nabai-1280.jpg')).status, 404);
+  assert.equal(fetches, fetchesBeforeOverride);
+  objects.set('v_nabai-1280.jpg', {
+    key: 'v_nabai-1280.jpg',
+    body: 'img',
+    etag: 'rev1',
+    httpEtag: '"rev1"',
+    httpMetadata: { contentType: 'image/jpeg' },
+    customMetadata: { width: '1280', height: '850' },
+  });
+  const override = await get('/photos/v_nabai-1280.jpg');
+  assert.equal(override.status, 200);
+  assert.equal(override.headers.get('Access-Control-Allow-Origin'), origin);
+  assert.equal(await override.text(), 'img');
+  const idx = await (await get('/photos/index.json')).json();
+  assert.deepEqual(idx.photos.v_nabai, { 1280: [1280, 850] });
+  assert.deepEqual(idx.versions.v_nabai, { 1280: 'rev1' });
 });

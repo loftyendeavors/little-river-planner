@@ -6,6 +6,13 @@
 // Use /photos/<id>-640.jpg for a thumbnail where available, otherwise use the original.
 // Images are read from the fixed manifest only. No supplier URL comes from a request.
 import LIST from './fixture/photos.txt';
+import originals from './src/originals.json';
+
+// Both sources belong to one approved directory. No supplier URLs,
+// restaurant data or farm uploads are returned in the directory.
+const bundled = originals.map(({ id, crop, variety, file, width, height, sha256 }) =>
+  ({ id, crop, variety, file, width, height, revision: sha256 }));
+const approved = new Set(bundled.map(p => p.id));
 
 const SOURCE = 'https://www.johnnyseeds.com/dw/image/v2/BJGJ_PRD/on/demandware.static/-/Sites-jss-master/default/';
 
@@ -81,15 +88,19 @@ async function fetchFromSource(entry, size) {
 
 /** Serves one photo from the bucket, filling the bucket from the source the first time. */
 export async function photo(env, id, size) {
+  const sizeKey = String(size);
   const entry = MANIFEST.get(id);
-  if (!entry || !entry.sizes.includes(String(size))) return new Response('No photo', { status: 404 });
-  const key = id + '-' + size + (size === 'original' ? '' : '.jpg');
+  const listed = entry?.sizes.includes(sizeKey);
+  const bundledOverride = approved.has(id) && (sizeKey === '1280' || sizeKey === '640');
+  if (!listed && !bundledOverride) return new Response('No photo', { status: 404 });
+  const key = id + '-' + sizeKey + (sizeKey === 'original' ? '' : '.jpg');
   const kept = await env.PHOTOS.get(key);
   if (kept) {
     const type = kept.httpMetadata?.contentType || 'image/jpeg';
     return new Response(kept.body, { headers: { ...LONG, 'Content-Type': type, ETag: kept.httpEtag } });
   }
-  const got = await fetchFromSource(entry, size);
+  if (!listed) return new Response('No photo', { status: 404 });
+  const got = await fetchFromSource(entry, sizeKey);
   if (got.problem) return new Response('No photo: ' + got.problem, { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Photo-Problem': got.problem } });
   await env.PHOTOS.put(key, got.bytes, {
     onlyIf: { etagDoesNotMatch: '*' },
@@ -105,19 +116,26 @@ export async function photo(env, id, size) {
 /** What the bucket holds, and what on the list it does not hold yet. */
 export async function index(env) {
   const held = {};
+  const versions = {};
   let cursor;
   do {
     const page = await env.PHOTOS.list({ cursor, include: ['customMetadata'], limit: 1000 });
     for (const o of page.objects) {
       const m = o.key.match(/^([a-z0-9_]+)-(original|640\.jpg|1280\.jpg)$/);
       if (!m) continue;
+      const id = m[1];
       const size = m[2].split('.')[0];
-      if (!MANIFEST.get(m[1])?.sizes.includes(size)) continue;
-      (held[m[1]] ||= {})[size] = [Number(o.customMetadata?.width), Number(o.customMetadata?.height)];
+      const listed = MANIFEST.get(id)?.sizes.includes(size);
+      const bundledOverride = approved.has(id) && (size === '1280' || size === '640');
+      if (!listed && !bundledOverride) continue;
+      (held[id] ||= {})[size] = [Number(o.customMetadata?.width), Number(o.customMetadata?.height)];
+      // A replaced image can have the same dimensions. Version both URLs
+      // so the browser can keep using immutable caching for unchanged files.
+      if (o.etag) (versions[id] ||= {})[size] = o.etag;
     }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   const missing = [...MANIFEST].flatMap(([id, entry]) => entry.sizes.filter(s => !held[id]?.[s]).map(s => id + '-' + s));
-  return Response.json({ photos: held, missing }, { headers: { 'Cache-Control': 'no-cache' } });
+  return Response.json({ photos: held, versions, bundled, missing }, { headers: { 'Cache-Control': 'no-cache' } });
 }
 

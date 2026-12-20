@@ -88,6 +88,8 @@ v_red_button       dw960957cc/images/products/flowers/5582_01_red_button_centaur
 v_pink_button      dw36665bdb/images/products/flowers/5581_01_pink_button_centaurea.jpg             flowers/centaurea-bachelors-button/pink-button-centaurea-seed-5581.html
 v_white_button     dw7a17e496/images/products/flowers/5583_01_white_button_centaurea.jpg            flowers/centaurea-bachelors-button/white-button-centaurea-seed-5583.html
 v_purple_kisses    dwbd653e7a/images/products/flowers/4954_01_purple_kissed_flower.jpg              flowers/daucus-queen-annes-lace/purple-kisses-daucus-seed-4954.html
+# Super Sugar Snap, supplier product 2855. The planner generates this id from the variety name.
+v_super_sugar_snap dwc5c7f5c2/images/products/vegetables/02855_01_super_sugar.jpg vegetables/peas/snap-peas/super-sugar-snap-pea-seed-2855.html
 
 # Additional approved supplier photos (owner, Dec 18, 2026). Source bytes stay in R2.
 # id  image URL  page  width  height  MIME  bytes  SHA-256  [640 URL  width  height  MIME  bytes  SHA-256]
