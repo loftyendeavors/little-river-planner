@@ -22,7 +22,3 @@ Any agent or the owner may add a row. Keep each row to one line of notes; an ide
 | Leak inference | Water | Kept in rounds 22 and 23 (Dec 19); building, #875 (rules #866) | Dec 2026 | Owner's word, Dec 19, 5:21 pm: flag when water use runs over what was predicted, or is aberrant past a set degree. No clock has a flow meter today, so gallons are not measured; proxies are Dosatron stock drawn against minutes run, meters rising with no run or rain, and Hydrawise's zone current. A Hunter HC flow meter per clock would give Hydrawise's own high-flow and leak alerts: a decision for him. Round 22. |
 | Leaks on the walk | Walk | Kept in rounds 22 and 23 (Dec 19); building, #876 (rules #867) | Dec 2026 | Owner's word, Dec 19, 5:21 pm: a walk check for leaks in the drip, reported as a problem, then marked fixed. Round 22. |
 | Turgor on the walk | Walk | Kept in rounds 22 and 23 (Dec 19); building, #876 (rules #867) | Dec 2026 | Owner's word, Dec 19, 5:11 pm: the plants' turgor or wilt is an important walk check. Claude's proposal: one midday question a crop (firm / flags at midday, recovers by evening / still limp by evening), counted on the water side. Round 22. |
-
-## Ruled out
-
-- **Orders inside the planner.** Sales live in QuickBooks. The planner models demand and successions for each customer and marks harvests for yield; it does not generate or track orders (owner's decision, Nov 14, 2026).

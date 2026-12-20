@@ -291,6 +291,245 @@
         gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
         button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil')):null);
   }
+  // Water, round 23. The farm model owns the verdict and supplies the points
+  // behind it. The map and the list open the same card for that report.
+  const farmToday = () => E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan));
+  const leakVerdict = item => item.open ? 'Leak found' : item.verdict + ' leak';
+  const leakPlace = item => [bedShort(App.state.engine.bedOf(item.bedId)), item.spot].filter(Boolean).join(', ');
+  const leakName = item => [item.name, leakPlace(item)].filter(Boolean).join(' · ');
+  const leakDrop = verdict => s('svg', { viewBox: '0 0 12 14', 'aria-hidden': 'true' },
+    s('path', { d: 'M6 0.6C6 0.6 1 6.4 1 9.2A5 5 0 0 0 11 9.2C11 6.4 6 0.6 6 0.6Z', fill: verdict === 'Possible' ? '#d92d20' : '#fff' }));
+  const leakMark = verdict => h('span.lk-mark.' + verdict.toLowerCase(), leakDrop(verdict));
+
+  // #876 takes the report as event.detail and calls preventDefault to open
+  // the walk (or its repair step for an open leak) at the right bed.
+  function checkLeak(item) {
+    if (!root.dispatchEvent(new CustomEvent('lrf:leak-walk', { detail: item, cancelable: true }))) return;
+    sheet(leakName(item), [h('strong', leakVerdict(item)), note(item.open
+      ? 'Check the repair on the next run. The inches stay out of the balance until the fix is recorded on the walk.'
+      : 'Check the tape, fittings, emitters and header on the walk. The zone runs as approved.')], 'Done');
+  }
+
+  function leakFigure(item) {
+    const d = item.draw;
+    if (item.open) return ['Not counted', 'Inches while the leak is open'];
+    if (d?.measured) return [num(d.actual, 2) + ' gal', 'Measured · ' + num(d.expected, 2) + ' gal allowed by its minutes'];
+    if (d) return [num(d.percent, 1) + '%', 'of what its minutes allow · estimated'];
+    const meter = item.signs[0];
+    return [(meter.gain > 0 ? '+' : '') + num(meter.gain, 1) + ' points', 'of usable water at the bed meter'];
+  }
+
+  function leakReason(item) {
+    if (item.open) return 'Found on the walk · ' + whenInZone(item.open.foundAt, E.farmTimeZone(App.state.plan));
+    const meter = item.signs.find(x => x.points);
+    const d = item.draw;
+    const line = d?.measured ? 'Flow meter' : d?.tank;
+    const change = meter && (meter.kind === 'rise' ? 'Meter up ' + num(meter.gain, 1) + ' points with no run or rain' :
+      'Two runs with less than a third of the usual rise');
+    return [line, d && 'Line ' + num(d.upper, 1) + '%', change].filter(Boolean).join(' · ');
+  }
+
+  // Keep labels outside the SVG so that an axis stays legible on the phone.
+  function leakChart(d, signal) {
+    const meter = !!signal;
+    const measured = !meter && d.measured;
+    const rows = meter ? signal.points : d.history.slice(-12);
+    const caption = meter ? leakPlace(signal) + ' meter · % of usable water' : measured
+      ? 'Measured gallons per run · dark line shows what the minutes allow'
+      : 'Stock drawn at each fill · amber line at ' + num(d.upper, 1) + '% of what the minutes allow';
+    const values = rows.map(r => meter ? r.value : measured ? r.actual : r.percent);
+    const target = rows.map(r => measured ? r.expected : d?.upper);
+    const scale = meter ? values : [...values, ...target];
+    const ceiling = Math.max(...scale, measured ? 1 : meter ? 100 : 160);
+    const floor = Math.min(...scale, measured ? 0 : meter ? 40 : 60);
+    const step = Math.max(measured ? 1 : 20, Math.ceil((ceiling - floor) / 50) * 10);
+    const low = Math.floor(floor / step) * step;
+    const high = Math.ceil(ceiling / step) * step;
+    const unit = measured ? ' gal' : '%';
+    const timeZone = E.farmTimeZone(App.state.plan);
+    const date = r => new Date(r.at).toLocaleString('en-US', { timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      .replace(':00 ', ' ').replace('AM', 'am').replace('PM', 'pm');
+    const x = i => (i + 0.5) * 300 / rows.length;
+    const y = v => 124 - 116 * (v - low) / (high - low);
+    const path = data => data.map((v, i) => x(i) + ',' + y(v)).join(' ');
+    const plot = s('svg', { viewBox: '0 0 300 132', role: 'img', 'aria-label': caption + ', latest ' + num(values.at(-1), 2) + unit });
+    const labels = [];
+    for (let v = high; v >= low; v -= step) {
+      labels.push(h('span', num(v) + unit));
+      plot.append(s('line', { x1: 0, x2: 300, y1: y(v), y2: y(v), stroke: '#d9e2dc' }));
+    }
+    if (!meter && !measured) plot.append(s('line', { x1: 0, x2: 300, y1: y(d.upper), y2: y(d.upper), stroke: '#a8650f', 'stroke-width': 2 }));
+    if (meter) plot.append(s('polyline', { points: path(values), stroke: '#1f5a99', 'stroke-width': 3, fill: 'none' }));
+    for (const [i, v] of values.entries()) {
+      const title = s('title', date(rows[i]) + ' · ' + num(v, 2) + unit);
+      const hot = i === values.length - 1 && (meter || d.high);
+      const fill = hot ? '#d92d20' : '#3f7fc0';
+      const width = 175 / rows.length;
+      plot.append(measured
+        ? s('rect', { x: x(i) - width / 2, y: y(v), width, height: y(0) - y(v), rx: 2, fill }, title)
+        : s('circle', { cx: x(i), cy: y(v), r: hot ? 5 : 3, fill }, title));
+    }
+    if (measured) plot.append(s('polyline', { points: '0,' + y(target[0]) + ' ' + path(target) + ' 300,' + y(target.at(-1)), stroke: '#13241c', 'stroke-width': 2, fill: 'none' }));
+    return h('figure.lk-chart', h('div.lk-axis', labels), plot,
+      h('div.lk-dates', h('span', date(rows[0])), rows.length > 1 ? h('span', date(rows.at(-1))) : null),
+      h('figcaption', caption));
+  }
+
+  function leakReasons(item) {
+    const d = item.draw;
+    const sign = kind => item.signs.find(x => x.kind === kind);
+    const reading = d ? num(d.percent, 1) + '% of what its minutes allow' : 'No draw to compare';
+    const row = (title, hit, said, limit) => h('li', { className: hit ? 'lk-hit' : '' },
+      h('strong', title), h('p', said), note(limit));
+    const rise = sign('rise');
+    const weak = sign('weak');
+    const upper = d ? 'Line ' + num(d.upper, 1) + '% · ' : '';
+    const lower = d ? 'Line ' + num(d.lower, 1) + '% · ' : '';
+    return h('div.lk-pair.lk-reasons', { hidden: true, dataset: { hook: 'wf-leak-signs' } },
+      h('ul',
+        row('More than its minutes allow', sign('draw'), reading, upper + (d?.measured
+          ? 'Learned from metered runs' : '150% until six fills, then 125% or wider if the fills vary more')),
+        row('Rise with no run', rise, rise ? leakPlace(rise) + ' · +' + num(rise.gain, 1) + ' points' : 'No sign recorded',
+          '8 points in 6 hours, no run in the 2 hours before and no rain'),
+        row('Run with no rise', weak, weak ? leakPlace(weak) + ' · ' + num(weak.gain, 1) + ' points after ' + num(weak.minutes, 1) + ' min' : 'No sign recorded',
+          'Less than a third of its usual rise twice running, after runs of at least 10 min'),
+        row('Less than its minutes allow', false, d?.low ? reading : 'No sign recorded', lower + 'Check for a blockage, closed valve or stalled Dosatron')),
+      h('div', item.signs.filter(x => x.points).map(signal => leakChart(null, signal)),
+        !rise && !weak ? note('No bed meter sign for this leak.') : null, note('High current is a wire or solenoid check.')));
+  }
+
+  function leakCard(item) {
+    const [figure, unit] = leakFigure(item);
+    const why = leakReasons(item);
+    const toggle = h('button.btn', { type: 'button', 'aria-expanded': 'false', dataset: { hook: 'wf-leak-why' }, onclick: () => {
+      why.hidden = !why.hidden;
+      toggle.setAttribute('aria-expanded', String(!why.hidden));
+    } }, 'Why');
+    const dismiss = () => save(root.LRFAdviceLog.notALeak(book(), item, farmToday(), now()), 'Marked as not a leak');
+    const marks = ['Possible', 'Likely', 'Found'].map(v => h('span', { className: v === item.verdict ? 'lk-current' : '' }, leakMark(v), v));
+    return h('section.lk-box', { tabIndex: -1, dataset: { hook: 'wf-leak-card' } }, h('div.lk-pair',
+      h('div', h('b.lk-place', leakName(item)), h('h3.lk-verdict', leakMark(item.verdict), leakVerdict(item)),
+        h('div.lk-marks', marks), h('div.lk-figure', h('strong', figure), h('span', unit)), h('p', leakReason(item)),
+        h('div.lk-actions', button(item.action, () => checkLeak(item), 'wf-leak-walk', true),
+          !item.open && h('button.btn', { type: 'button', onclick: dismiss, dataset: { hook: 'wf-leak-dismiss' } }, 'Not a leak'), toggle),
+        note(item.open ? 'These inches leave the balance. The zone runs as approved.' : 'Until it’s checked the zone runs as approved.')),
+      item.draw ? leakChart(item.draw) : null), why);
+  }
+
+  // The main Map can still be waiting for its first visit on a phone.
+  // Use the bed's saved centre and turn even if its drawing is still pending.
+  function waterShape(bed) {
+    const drawn = root.LRFMap.shapeOf(bed.id);
+    const px = bed.px;
+    if (!px || !Number.isFinite(+px.x) || !Number.isFinite(+px.y)) return drawn;
+    const { plan, engine } = App.state;
+    const k = (engine.gardenOf(bed)?.mapScale || 1) / (+plan.map?.ftPerPx || engine.lib.blankFeetPerPx);
+    return { id: bed.id, x: +px.x, y: +px.y, rot: +px.rot || 0, round: drawn?.round,
+      W: drawn?.W || (+bed.w || 1) * k, L: drawn?.L || (+bed.l || 1) * k };
+  }
+
+  function waterMap(items, select) {
+    const { plan, mapImageUrl } = App.state;
+    const geo = root.LRFMapGeo;
+    const shapes = plan.beds.filter(visibleBed).map(waterShape).filter(Boolean);
+    if (!shapes.length) return null;
+    const view = geo.boxAll(shapes, 0);
+    const width = Math.max(view.u1 - view.u0, (view.v1 - view.v0) * 1.7) * 1.14;
+    const height = width / 1.7;
+    const x0 = view.u - width / 2;
+    const y0 = view.v - height / 2;
+    const beds = item => item.zoneIds.flatMap(id => book().zones[id]?.beds || []);
+    const attention = new Set(items.flatMap(item => [item.bedId, ...beds(item)]));
+    const image = s('svg.lk-photo', { viewBox: [x0, y0, width, height].join(' '), 'aria-hidden': 'true' },
+      mapImageUrl && s('image', { href: mapImageUrl, width: plan.map?.imgW || 2000, height: plan.map?.imgH || 1200, opacity: 0.65 }));
+    for (const shape of shapes) {
+      const { x, y, rot, W, L, round, id } = shape;
+      const attrs = round ? { r: W / 2 } : { x: -W / 2, y: -L / 2, width: W, height: L, rx: W / 12 };
+      image.append(s(round ? 'circle' : 'rect', { ...attrs, transform: 'translate(' + x + ' ' + y + ') rotate(' + rot + ')',
+        fill: attention.has(id) ? '#ee913c' : '#f6f9f6', stroke: '#66756d', 'vector-effect': 'non-scaling-stroke', 'stroke-width': 0.6 }));
+    }
+    const corner = h('aside.lk-corner', { hidden: true, dataset: { hook: 'wf-leak-corner' } });
+    const map = h('div.lk-map', { onkeydown: e => {
+      if (e.key === 'Escape') corner.hidden = true;
+    } }, image, corner);
+    for (const item of items) {
+      const where = item.bedId ? [item.bedId] : beds(item);
+      const own = shapes.filter(p => where.includes(p.id));
+      if (!own.length) continue;
+      const box = geo.boxAll(own, 0);
+      const offset = item.spot === 'door' ? 1 / 3 : item.spot === 'back' ? -1 / 3 : 0;
+      const [dx, dy] = geo.outOf(own[0].rot, 0, own[0].L * offset);
+      const left = (box.u + dx - x0) * 100 / width;
+      const top = (box.v + dy - y0) * 100 / height;
+      const showCard = () => {
+        select(item);
+        const [figure, unit] = leakFigure(item);
+        corner.replaceChildren(h('button.lk-close', { type: 'button', 'aria-label': 'Close leak card', onclick: () => {
+          corner.hidden = true;
+          marker.focus({ preventScroll: true });
+        } }, '×'), h('b.lk-place', leakName(item)), h('strong', leakVerdict(item)),
+          h('p', figure + ' ' + unit), h('p', leakReason(item)),
+          h('button.lk-more', { type: 'button', onclick: () => checkLeak(item) }, item.action + ' ›'));
+        corner.classList.toggle('lk-left', left > 50);
+        corner.hidden = false;
+      };
+      const marker = h('button.lkm.' + item.verdict.toLowerCase(), { type: 'button', 'aria-label': leakVerdict(item) + ', ' + leakName(item),
+        dataset: { hook: 'wf-leak-marker', bed: item.bedId || '' }, style: { left: left + '%', top: top + '%' },
+        onmouseenter: showCard, onclick: showCard }, leakDrop(item.verdict));
+      map.append(marker);
+    }
+    if (!map.querySelector('button')) return null;
+    return h('figure.lk-box.lk-farm', map, h('figcaption', leakMark('Likely'), 'Leak', h('span', 'Point at a drop or press it for its card.')));
+  }
+
+  function waterTask(item) {
+    const added = root.LRFWalkLog.tasks(book()).some(t => !t.done && t.gardenId === item.gardenId && t.text === item.text);
+    const add = () => save(root.LRFWalkLog.task(book(), { id: App.uid(), text: item.text,
+      gardenId: item.gardenId, date: farmToday(), at: now() }), 'Added a To do');
+    return [h('span.lk-title', h('b', item.kind === 'zone-off' ? 'Zone off' : 'Check the flow'), note(item.text)),
+      added ? h('strong', 'On To do') : button('Add a To do', add, 'wf-water-todo')];
+  }
+
+  function waterAlerts() {
+    const alerts = Array.isArray(hw.status?.alerts) ? hw.status.alerts.filter(Boolean) : [];
+    for (const { station, zone } of H.stations(hw.status, rows('zones'))) {
+      if (!zone || !Array.isArray(station.alerts)) continue;
+      for (const alert of station.alerts) alerts.push({ ...alert, zoneId: zone.id });
+    }
+    return root.LRFCore.leakReport(App.state.engine, farmToday(), { alerts });
+  }
+
+  function waterNeeds(report, garden) {
+    const included = item => !garden || item.gardenId === garden.id;
+    const leaks = report.items.filter(included);
+    const all = [...leaks, ...report.tasks.filter(included)];
+    const fixed = rows('zones', garden?.id).filter(z => report.states[z.id]?.held && !report.states[z.id].open);
+    if (!all.length && !fixed.length) return null;
+    const detail = h('div');
+    let selected;
+    function select(item, focus) {
+      if (selected !== item) {
+        detail.replaceChildren(leakCard(item));
+        selected = item;
+      }
+      if (focus) {
+        detail.firstChild.focus({ preventScroll: true });
+        detail.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    if (leaks.length) select(leaks[0]);
+    const needs = all.length && h('section.lk-box', h('h3', 'Needs you'),
+      all.map((item, i) => h('div.lk-row', h('span.lk-index', String(i + 1)), item.kind !== 'leak' ? waterTask(item) : [
+        leakMark(item.verdict),
+        h('button.lk-title', { type: 'button', onclick: () => select(item, true) },
+          h('b', leakVerdict(item) + ' · ' + item.name), h('span', leakPlace(item)), item.open && h('span', 'Not counted · runs as approved')),
+        h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-check-leak' } }, item.action)])));
+    return h('div.lk-needs', { dataset: { hook: 'wf-needs' } },
+      all.length ? h('div' + (leaks.length ? '.lk-pair' : ''), needs, leaks.length ? waterMap(leaks, select) : null) : null,
+      leaks.length ? detail : null,
+      fixed.map(z => h('div.lk-box', h('b', z.name + ' · Fixed'), note('Inches count again from the repair. Autopilot sizes this zone next Monday.'))));
+  }
+
   /** The Water page, at its Dosatrons: every tank, or one's set-up. */
   function openDosatrons(which,id) {
     close();
@@ -1375,14 +1614,15 @@
     sheet('Run evidence to review',groups.slice().reverse().map(group=>line(h('b',group.chosen.label),
       gardenName(group.chosen.gardenId),when(group.chosen.at),button('Review reports',()=>reconcile(group,'run'),'wf-review'))),'Done');
   }
-  function irrigationGarden(g, zones, records) {
+  function irrigationGarden(g, zones, records, states) {
     const total=W.runSummary(records);
     return h('section.wf-board.wf-garden',line(tile(g),h('h3',g.name),button('Garden details',()=>gardenCard(g.id),'wf-garden')),
       records.length?note(volumeLine(total)+' · '+runLine(total)):note(zones.length?'No runs recorded in this period.':'No irrigation zones set up.'),
       zones.map(z=>{
         const latest=records.filter(group=>group.chosen.zoneId===z.id).at(-1), r=latest?.chosen;
         const last=r ? latest.workConflict?'Run details disputed':r.status+' · '+(latest.elapsed==null?'Duration unknown':num(latest.elapsed,2)+(latest.planned==null?'':' of '+num(latest.planned,2))+' min') : '';
-        return line(h('strong',z.name),stationText(z)||null,r?last+' · '+when(r.at):'No run in this period',hwZone(z),button('Record run',()=>runForm(z),'wf-run'));
+        const leak = states[z.id]?.open ? h('strong', 'Leak open · Not counted · runs as approved') : null;
+        return line(h('strong',z.name),leak,stationText(z)||null,r?last+' · '+when(r.at):'No run in this period',hwZone(z),button('Record run',()=>runForm(z),'wf-run'));
       }),probePlacementsSection(g.id),soilHistory(g.id),soilDays(g.id),line(button('Add zone',()=>zoneForm(g.id),'wf-add-zone'),button('Place probe',()=>placementForm(g.id),'wf-probe-place'),button('Read soil probes',()=>soilImport(g.id),'wf-soil-import')),
       records.length ? h('details.wf-section',h('summary','Irrigation history · '+records.length),records.slice().reverse().map(x=>history(x,'run'))) : null);
   }
@@ -2857,7 +3097,8 @@
   }
   function dosatronsPage() {
     const phone=document.body.classList.contains('phone');
-    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Every tank')):pageTitle()),phone?backToTasks():V.pages()),V.page(),
+    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Every tank')):pageTitle()),phone?backToTasks():V.pages()),
+      waterNeeds(waterAlerts()), V.page(),
       phone?null:line(button('Fertilizers',library,'wf-products'),button('Fertilizer supplies',openSupplies,'wf-open-supplies'))].filter(Boolean);
   }
   function render() {
@@ -2914,6 +3155,8 @@
       App.setView('map');
     },'wf-open-map')));
     else if(isWater) {
+      const alerts = waterAlerts();
+      content.push(waterNeeds(alerts, garden));
       if(period==='Today') content.push(todayRuns(garden?[garden]:all,groups,zones));
       content.push(hwBoard(garden));
       const allRuns = W.runSummary(groups);
@@ -2930,7 +3173,7 @@
         period==='Today'?button('Season totals',()=>{period='Season';render();},'wf-season-totals'):null);
       if(period!=='Today') content.push(summaryBoard);
       if(period==='Season') content.push(adviceBoard(garden));
-      if(garden) content.push(irrigationGarden(garden,zones,records));
+      if(garden) content.push(irrigationGarden(garden,zones,records,alerts.states));
       else {
         const quiet=selected.filter(g=>!reviews.some(r=>r.chosen.gardenId===g.id));
         const waiting=all.filter(g=>!configured.has(g.id));
