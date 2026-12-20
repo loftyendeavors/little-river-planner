@@ -103,7 +103,7 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
         <div class="co-cards">${items.map(card).join('')}</div>
         ${items.length?'':'<p class="co-empty">No offers for this week. Try a different delivery date.</p>'}</div>
         ${basket(false)}</div>
-        ${cart.length ? button('review','Review order · '+cash(sum(cart))+' →','class="co-main co-mobile"') : ''}`
+        ${cart.length ? button('review','Review order · '+cash(sum(cart)),'class="co-main co-mobile"') : ''}`
     }
     if (data && phase === 'review') content = `<div class="co-center">${basket(true)}</div>`
     if (data && phase === 'orders') {

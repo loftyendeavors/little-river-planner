@@ -2494,8 +2494,9 @@ html{scroll-padding-top:125px}
 .deliveryControls [aria-pressed=true],.dateCell.liveSlot,.dateCell.liveSlot .dayName,.dateCell.liveSlot .amountOpen,.dateCell.liveSlot .amountOpen small{background:#195839;color:white}
 .dateCell.liveSlot{cursor:pointer;padding:0;border-radius:0}
 .dateCell.liveSlot strong{font-size:13px;flex:1;min-height:44px;display:grid;place-items:center;border-top:1px solid #ffffff40}
-.co-dialog{width:min(1160px,100%);max-width:100%;max-height:96dvh;padding:24px;border:0;border-radius:20px;background:#eff1ee;color:#13241c;overscroll-behavior:contain}
+.co-dialog{width:min(1160px,100%);max-width:100%;max-height:96vh;max-height:96dvh;overflow:auto;padding:24px;border:0;border-radius:20px;background:#eff1ee;color:#13241c;overscroll-behavior:contain}
 .co-dialog::backdrop{background:rgb(19 36 28/.48)}
+html:has(.co-dialog[open]){overflow:hidden}
 .co{--co-rule:0 0 0 1px rgb(19 36 28/.07),0 4px 12px -8px rgb(19 36 28/.17);font:400 15px/1.4 "Instrument Sans",system-ui,sans-serif;color:#13241c;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .co *{box-sizing:border-box}
 .co h2,.co h3,.co p{margin:0}
@@ -2551,11 +2552,31 @@ html{scroll-padding-top:125px}
  .co-card img,.co-blank{height:156px}
 }
 @media(max-width:540px){
- .co-dialog{padding:12px;border-radius:12px}
+ /* Use the whole phone for the basket and the receipt, including on older browsers. */
+ .co-dialog{
+   position:fixed;top:0;left:0;right:0;bottom:0;margin:0 auto;
+   height:100vh;max-height:100vh;height:100dvh;max-height:100dvh;
+   border-radius:0;padding:12px;
+   padding-top:max(12px,env(safe-area-inset-top));
+   padding-bottom:max(16px,env(safe-area-inset-bottom));
+ }
+ .co-dialog>form .btn{box-shadow:none;background:transparent;padding:0 8px 0 4px}
+ .co-dialog>form .btn:before,.co .co-mobile:after{
+   content:"";display:inline-block;width:7px;height:7px;
+   border-top:2px solid currentColor;border-right:2px solid currentColor;
+   transform:rotate(-135deg);margin:0 8px 0 4px
+ }
+ .co .co-mobile:after{transform:rotate(45deg);margin:0 0 1px 8px}
+ .co .co-mobile{bottom:max(12px,env(safe-area-inset-bottom))}
+ .co-dialog .co-center{margin:12px auto}
+ .co-dialog .co-date{display:flex;justify-content:space-between}
+ .co-dialog .co-date select{margin:0}
+ .co-dialog .co-link{margin-top:4px}
+ .co-dialog .co-top small{margin-top:0}
  .co h2{font-size:24px}
  .co-top{margin:16px 0}
  .co-top button{font-size:13px;padding:8px}
- .co-cards{display:flex;flex-direction:column}
+ .co-cards{grid-template-columns:minmax(0,1fr)}
  .co-card{display:grid;grid-template-columns:32% minmax(0,1fr);border-radius:12px}
  .co-card img,.co-blank{height:100%;min-height:144px}
  .co-pad{padding:12px;gap:4px}
@@ -2573,7 +2594,11 @@ html{scroll-padding-top:125px}
 .co-short{padding:12px;border-radius:12px;background:#f8eee8;color:#813b23;font-size:14px}
 .co .co-status{font-weight:600}
 @media(max-width:600px){
-  .deliveryControls .btn{flex:1;padding:8px;font-size:13px}
+  .deliveryControls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr))}
+  .deliveryControls .btn{padding:8px 4px;font-size:13px;white-space:normal}
+  .deliveryControls small{grid-column:1/-1}
+  .deliveryControls .btn:first-child{background:#e2ebe3;color:#103d28;box-shadow:0 0 0 1px #d1dfd4;gap:0}
+  .deliveryControls svg{margin-right:4px;flex:none}
   .co .co-bag input,.co .co-card input,.co textarea,.co select{font-size:16px}
   .co .co-step button{min-height:44px;min-width:44px}
   .co .co-line small{line-height:1.45}
