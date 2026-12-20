@@ -353,4 +353,62 @@ check('drain and soil spot fit the plan shape on the plan and in a saved file', 
   const found = [withBook(b), asFile(b)].map(p => SH.check(p));
   return [found.every(r => !r.unknown.length && !r.wrong.length), found];
 });
+// #867. Find, repair, a clear check and a crop answer must survive as separate readings.
+const dripBed = tomatoes[2].bedId;
+const drip = { zones: { east: { id: 'east', gardenId: A1, name: 'East', beds: [dripBed] } } };
+const leakFields = { id: 'split', result: 'found', zoneId: 'east', bedId: dripBed, spot: 'middle', kind: 'tape', photo: 'ph-drip', at: at(13) };
+const findLeak = () => K.leak(drip, A1, DAY, leakFields);
+const meter = { zoneId: 'east', bedId: dripBed, band: 'Too wet', wetEvenings: 3 };
+const wilt = (book, answer, hour, meters) => K.turgor(book, A1, DAY, { crop: 'tomato', answer, at: at(hour), hot: true, meters });
+check('one repair closes both the leak and its To do, keeps the photo and never changes the book used for Undo', () => {
+  const open = findLeak();
+  const repaired = K.fixLeak(open, 'split', DAY, at(14));
+  const withoutTask = K.fixLeak(K.removeTask(open, 'split'), 'split', DAY, at(14));
+  const row = repaired.walks[WALK].leaks.split;
+  const clear = K.leak(repaired, A1, DAY, { zoneId: 'east', result: 'none', at: at(15) });
+  return [K.tasks(open)[0].done === null && !open.walks[WALK].leaks.split.fixedAt && K.tasks(repaired)[0].done === DAY
+    && K.photoIds(withoutTask).has('ph-drip') && row.photo === 'ph-drip'
+    && withoutTask.walks[WALK].leaks.split.fixedAt === at(14) && !K.tasks(withoutTask).length
+    && row.spot === 'middle' && row.kind === 'tape' && row.bedId === dripBed && row.zoneId === 'east'
+    && row.foundAt === at(13) && row.fixedAt === at(14) && K.checkinOf(clear.walks[WALK]).leaks.length === 2
+    && K.fixLeak(clear, 'split', DAY, at(16)) === clear && !drip.walks, row];
+});
+check('two finds on one valve keep their own repairs, even after syncing a tick with new task words', () => {
+  const open = K.leak(findLeak(), A1, DAY, { ...leakFields, id: 'two', kind: 'header', spot: 'door', at: at(15) });
+  const next = '2027-05-25';
+  const ticked = K.tick(open, 'split', next, next + 'T15:00:00.000Z');
+  const renamed = K.task(open, { id: 'split', text: 'Bring a splice', at: at(16) });
+  return bothWays(open, ticked, renamed, b => b.tasks.split.body.text === 'Bring a splice' && b.tasks.split.tick.on === next
+    && !!b.walks[WALK].leaks.split.fixedAt && !b.walks[WALK].leaks.two.fixedAt && F.lostWater(b, 'east', next + 'T17:00:00Z'));
+});
+check('the two drip observations, dry spot and puddle, survive without declaring a leak', () => {
+  const kept = ['drySpot', 'puddle'].reduce((b, code) => K.problem(b, A1, DAY, { code, bedId: dripBed, at: at(12) }), drip);
+  return K.checkinOf(kept.walks[WALK]).problems.length === 2 && !F.lostWater(kept, 'east', at(13));
+});
+check('the walk refuses a leak on the wrong bed, an unknown location or kind, and a bad midday answer', () =>
+  [{ zoneId: 'west' }, { bedId: tomatoes[0].bedId }, { spot: 'somewhere' }, { kind: 'wire' }].every(bad =>
+    refused(() => K.leak(drip, A1, DAY, { ...leakFields, ...bad }))) && refused(() => wilt(drip, 'maybe', 13, [meter])));
+check('a later crop answer stands whole with its own meters when two phones join, in either order', () => {
+  const early = wilt(drip, 'limp', 13, [meter]);
+  const late = wilt(findLeak(), 'firm', 14, []);
+  return bothWays(drip, late, early, b => {
+    const [reading] = K.checkinOf(b.walks[WALK]).turgor;
+    return reading.answer === 'firm' && !reading.meters.length && !!b.walks[WALK].leaks.split;
+  }, asFile);
+});
+check('a lost midday answer or a lost find stops the joined plan', () => {
+  const kept = wilt(findLeak(), 'limp', 13, [meter]);
+  return ['leaks', 'turgor'].every(part => {
+    const lost = { ...kept, walks: { [WALK]: { ...kept.walks[WALK], [part]: {} } } };
+    return M.verify(withBook(drip), withBook(kept), withBook(drip), withBook(lost), { items: [] }).includes(part);
+  });
+});
+check('a repaired leak and a midday check fit saved and in-memory plans and only an impossible repair is noted', () => {
+  const next = '2027-05-25';
+  const book = K.fixLeak(wilt(findLeak(), 'limp', 13, [meter]), 'split', next, next + 'T15:00:00.000Z');
+  const found = [withBook(book), asFile(book)].map(p => SH.check(p));
+  const clean = !guard(withBook(book)).length;
+  book.walks[WALK].leaks.split.fixedAt = at(11);
+  return [clean && found.every(r => !r.unknown.length && !r.wrong.length) && guard(asFile(book)).some(x => x.where.endsWith('.fixedAt')), found];
+});
 finished = true;
