@@ -798,7 +798,7 @@
       line('In-row spacing', spaceBox(m, 'inRow', 'sheet'), 'inches'),
       line('Between rows', spaceBox(m, 'rowSp', 'sheet'), 'inches'),
       line('Rows per bed', box({ key: `rec|${m.id}|rowsPerBed`, value: ownRows, mine: ownRows, base: 'Bed width', reset: 'Use bed width', whole: true, min: 1, max: 1000, ph: 'by width', label: 'Rows per bed', save: n => setSpacing(m, { rowsPerBed: n }, n == null ? 'rows per bed by its width' : `rows per bed ${fromTo(ownRows, n)}`) })),
-      line('Drip lines per bed', box({ key: `rec|${m.id}|tapeLines`, value: +c.tapeLines > 0 ? +c.tapeLines : null, mine: recordMine(m, 'tapeLines'), reset: 'Clear setting', whole: true, min: 1, max: 6, ph: 'not set', label: 'Drip lines per bed', save: n => { const ops = D.cropOps(eng, c, { tapeLines: n }); return ops ? App.revise(words(m, null, n == null ? 'drip lines per bed not set' : `drip lines per bed ${fromTo(+c.tapeLines > 0 ? c.tapeLines : null, n)}`), ops, { still: true, more: 'water and feed count by it' }) : false; } })),
+      line('Drip lines per bed', box({ key: `rec|${m.id}|tapeLines`, value: +c.tapeLines > 0 ? +c.tapeLines : null, mine: recordMine(m, 'tapeLines'), reset: 'Clear setting', whole: true, min: 1, max: 6, ph: 'not set', label: 'Drip lines per bed', save: n => { const ops = D.cropOps(eng, c, { tapeLines: n }); return ops ? App.revise(words(m, null, n == null ? 'drip lines per bed not set' : `drip lines per bed ${fromTo(+c.tapeLines > 0 ? c.tapeLines : null, n)}`), ops, { still: true, more: App.feature('water') ? 'water and feed count by it' : '' }) : false; } })),
       season, frost], [h('b', fig(D.perFoot(eng, c, m.places.find(p => p.env !== 'tower').env))), ' plants per foot of bed.']);
   }
 

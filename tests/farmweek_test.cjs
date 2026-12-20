@@ -709,4 +709,22 @@ t('a short summary cannot replace a full sample day or fill absent humidity and 
   assert.deepStrictEqual([full.h1h, full.max, full.omax, full.lmrun], [6, 91, 65, null]);
   assert.strictEqual(day(samples.map(r => ({ ...r, h1: undefined }))).h1h, null);
 });
+t('a routine cannot shut a real door or replace a later hand check, and inference never chooses an end', () => {
+  const at = Date.parse('2027-05-13T13:00Z');
+  const context = (changes, more = {}) => F.doorContext({ house: 'a', at, changes, ...more });
+  const schedule = ['north', 'south'].map(end => ({ house: 'a', end, open: true, source: 'schedule', at: at - 3600000 }));
+  const report = { ...schedule[0], source: 'manual', at: at - 600000 };
+  assert.strictEqual(context(schedule, { lowF: 40 }).marked, 2);
+  const unsafe = context([...schedule, report], { lowF: 39 });
+  assert.ok(unsafe.action && unsafe.marked === 1 && unsafe.states[0].open && !unsafe.canSend);
+  assert.ok(context(schedule, { windWarning: true }).action);
+  const swing = { house: 'a', from: at - 540000, at: at - 60000, open: true };
+  const score = { house: 'a', qualified: true, until: at - 720000 };
+  assert.strictEqual(context([], { swing }).open, null);
+  assert.strictEqual(context([], { swing, score: { ...score, until: at } }).open, null);
+  const seen = context([], { swing, score });
+  assert.ok(seen.question && seen.open && seen.marked === 0 && seen.states.every(s => s.open === null));
+  const answered = context([{ ...report, open: false, at }], { swing, score });
+  assert.ok(!answered.question && !answered.counted);
+});
 finished = true;

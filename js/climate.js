@@ -944,6 +944,79 @@
       liftPerHour: lift.length >= 7 ? lift[Math.floor(lift.length / 2)] : null };
   }
 
-  const api = { houseWeather, nightSignature, nightEvidence, tomatoMean, dawnProfile, sampleDay, climateModel, climateEstimate, vpd, dewPoint, readLog, days, week, clearSky, sunniness, skyShare, lightFactor, lean, balanceFromStem, advise, sendBlocker, settleTemp, recipes, SOURCES };
+  // #824. One probe can suggest a change in air exchange, never which end
+  // moved. Match time-aligned outside readings only. No actuator is inferred
+  // from a missing channel, even if another output stayed off.
+  const swingMs = 10 * 60000;
+  const doorHouses = ['a', 'b'];
+  function doorSwings(house, samples) {
+    if (!doorHouses.includes(house)) return [];
+    const found = [], rows = samples.filter(x => x?.house === house && Number.isSafeInteger(x.createdAt))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    const outputs = ['h1', 'h2', 'c1', 'c2', 'c3', 'c4', 'v3p', 'v4p'];
+    const valid = r => finite(r.ct1) && r.ct1 >= -40 && r.ct1 <= 150 && damp(r.hum) &&
+      finite(r.outF) && r.outF >= -80 && r.outF <= 140 && damp(r.outRH) &&
+      outputs.every(k => k[0] === 'v' ? finite(r[k]) && r[k] >= 0 && r[k] <= 100 : r[k] === 0 || r[k] === 1);
+    let start = 0, blockedUntil = -Infinity;
+    for (let i = 0; i < rows.length; i++) {
+      const end = rows[i], prev = rows[i - 1];
+      if (!valid(end)) {
+        start = i + 1;
+        blockedUntil = end.createdAt + swingMs;
+        continue;
+      }
+      if (prev && (end.createdAt - prev.createdAt > 180000 || end.createdAt <= prev.createdAt ||
+        outputs.some(k => prev[k] !== end[k]))) {
+        start = i;
+        blockedUntil = end.createdAt + swingMs;
+      }
+      if (end.createdAt <= blockedUntil) continue;
+      while (start < i && end.createdAt - rows[start].createdAt > swingMs) start++;
+      if (i === start || (found.length && end.createdAt - found.at(-1).at <= swingMs)) continue;
+      for (let j = start; j < i; j++) {
+        const first = rows[j];
+        const delta = end.ct1 - first.ct1;
+        if (Math.abs(delta) < 3 || end.ct1 < end.outF || first.ct1 < first.outF) continue;
+        const open = delta <= -3;
+        const gap = end.ct1 - end.outF - (first.ct1 - first.outF);
+        const rh = Math.abs(end.hum - end.outRH) - Math.abs(first.hum - first.outRH);
+        const movement = Math.abs(end.hum - first.outRH) - Math.abs(first.hum - first.outRH);
+        if (open ? first.ct1 - first.outF < 10 || gap >= 0 || rh >= 0 || movement >= 0 :
+          end.ct1 - end.outF < 10 || gap <= 0 || rh <= 0 || movement <= 0) continue;
+        found.push({ house, at: end.createdAt, from: first.createdAt, open, delta: round(delta),
+          basis: 'Temperature and humidity moved together with steady outputs', canSend: false });
+        break;
+      }
+    }
+    return found;
+  }
+
+  // Only score a period with a kept door log. Each manual change and
+  // each candidate can be used once. A missed change AND a false alarm
+  // both reduce the score. An unlabelled old season can never qualify.
+  function doorAccuracy(house, swings, changes, from, until) {
+    const events = list => list.filter(x => doorHouses.includes(house) && x.house === house &&
+      typeof x.open === 'boolean' && finite(x.at) && x.at >= from && x.at < until).sort((a, b) => a.at - b.at);
+    const actual = events(changes.filter(x => x.source === 'manual'));
+    const guesses = events(swings);
+    let hits = 0;
+    for (const open of [false, true]) {
+      const times = actual.filter(x => x.open === open);
+      let i = 0;
+      for (const guess of guesses.filter(x => x.open === open)) {
+        while (i < times.length && times[i].at < guess.at - swingMs) i++;
+        if (i < times.length && times[i].at <= guess.at + swingMs) {
+          hits++;
+          i++;
+        }
+      }
+    }
+    const total = actual.length + guesses.length - hits;
+    const ratio = actual.length ? hits / total : null;
+    return { house, from, until, hits, missed: actual.length - hits, extra: guesses.length - hits, ratio,
+      qualified: actual.length >= 5 && ratio >= 0.8 };
+  }
+
+  const api = { doorSwings, doorAccuracy, houseWeather, nightSignature, nightEvidence, tomatoMean, dawnProfile, sampleDay, climateModel, climateEstimate, vpd, dewPoint, readLog, days, week, clearSky, sunniness, skyShare, lightFactor, lean, balanceFromStem, advise, sendBlocker, settleTemp, recipes, SOURCES };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFClimate = api;
 })(typeof window === 'object' ? window : globalThis);
