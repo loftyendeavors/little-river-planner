@@ -39,6 +39,7 @@
  *   GET    /houses/status    the greenhouse controllers' service: when it last read, its errors, whether it may send changes
  *   GET    /houses/now       each house as last read; /houses/weather  the farm's forecast
  *   GET    /houses/hours?house=…&date=…   one house's day by the hour; /houses/night?house=…&date=…  its night
+ *   GET    /houses/history?house=…&date=… one archived farm day through the owner-only read binding
  *   GET    /houses/settings?house=…   what a house's controller is set to now, and which of it may be changed from the planner
  *   POST   /houses/propose   { house, changes, reason, shut?, open? }: the greenhouse service writes the change out in words; nothing is sent
  *   POST   /houses/approve   { id, confirm }: send exactly that; or lock a house ("hold"), or allow changes again ("clear")
@@ -700,7 +701,7 @@ async function irrigation(request, env, origin, path, url, now) {
 // ── greenhouse controllers (the Houses Worker, over a service binding) ──
 // What the Houses Worker last read is passed on as it gives it. Nothing is asked of a controller, kept in the bucket or written
 // anywhere by a read here: the entrypoint HOUSES has no way to. A change goes to the other one, HOUSES_SEND, which checks it.
-const HOUSE_READS = { '/houses/status': 'status', '/houses/now': 'houses', '/houses/hours': 'hours', '/houses/night': 'night', '/houses/weather': 'weather' };
+const HOUSE_READS = { '/houses/status': 'status', '/houses/now': 'houses', '/houses/hours': 'hours', '/houses/night': 'night', '/houses/weather': 'weather', '/houses/history': 'history' };
 const HOUSES_TIMEOUT = 10000;
 const HOUSE_CHANGES = { '/houses/settings': { method: 'GET', call: 'settings', wait: 15000 }, '/houses/propose': { method: 'POST', call: 'propose', wait: 25000 }, '/houses/approve': { method: 'POST', call: 'approve', wait: 100000 } };
 const HOUSE_ASK = 8 * 1024;   // bytes: the longest change is well under 2 KB
@@ -747,7 +748,19 @@ async function houses(env, origin, path, url) {
     const value = url.searchParams.get(name);
     if (value) ask[name] = value;
   }
+  if (what === 'history' && (url.searchParams.getAll('house').length !== 1 || url.searchParams.getAll('date').length !== 1 ||
+      !['a', 'b', 'glass'].includes(ask.house) || !/^\d{4}-\d\d-\d\d$/.test(ask.date) ||
+      !Number.isFinite(Date.parse(ask.date)) || new Date(ask.date).toISOString().slice(0, 10) !== ask.date)) {
+    return json(400, { error: 'Choose one house and one farm date.' }, origin);
+  }
   const answer = await askHouses(Promise.resolve().then(() => env.HOUSES.read(what, ask)), HOUSES_TIMEOUT);
+  if (what === 'history') {
+    const d = answer?.data;
+    if (answer?.ok !== true || d?.house !== ask.house || d.date !== ask.date || !Array.isArray(d.samples) || !Array.isArray(d.reference)) {
+      return json(502, { error: 'History is unavailable for this house and day.' }, origin);
+    }
+    return json(200, { house: ask.house, date: ask.date, samples: d.samples, reference: d.reference }, origin);
+  }
   if (!answer || typeof answer !== 'object') return json(502, { error: 'The greenhouse service did not answer. Try again shortly.' }, origin);
   if (answer.ok !== true) return json(answer.status === 400 ? 400 : 502, { error: answer.status === 400 ? String(answer.error) : 'The greenhouse service could not give that.' }, origin);
   // with no forecast stored, the weather comes as { error } and the weather service's own words: that is no reading
