@@ -587,7 +587,7 @@
     } }, String(n)));
     const by = now.by && now.by.id !== p.id ? App.cropLabel(now.by) : '';
     const says = now.from === 'planting' ? (mates ? 'Set on this planting. One header: the plantings in the bed at the same time show this count.' : 'Set on this planting.')
-      : now.from === 'bed' ? `As set on ${by}, in the bed at the same time.` : now.from === 'crop' ? `The usual count of ${by && by !== App.cropLabel(p) ? by : 'its crop'}.` : 'Not set: the bed’s water is not worked out until it is.';
+      : now.from === 'bed' ? `As set on ${by}, in the bed at the same time.` : now.from === 'crop' ? `The usual count of ${by && by !== App.cropLabel(p) ? by : 'its crop'}.` : App.feature('water') ? 'Not set: the bed’s water is not worked out until it is.' : 'Not set.';
     return h('div', { dataset: { hook: 'card-lines', from: now.from || 'none' } }, wrap('Tape lines', seg, says));
   }
   const LINES_FIELD = (label, control, says) => h('div.field', h('span', label), control, h('small', says));
