@@ -1013,7 +1013,8 @@ try:
                 dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
                 probePlacements: { p }, soil: {
                     a: { ...p, id: 'a', at: at(8, 12), kind: 'soilmoisture', pctUsable: 50 },
-                    b: { ...p, id: 'b', at: at(8, 17), kind: 'soilmoisture', pctUsable: 62 }
+                    b: { ...p, id: 'b', at: at(8, 17), kind: 'soilmoisture', pctUsable: 62 },
+                    wet: { ...p, id: 'wet', at: at(12, 23), kind: 'soilmoisture', pctUsable: 105 }
                 } }, 'Record a fill and bed meter readings');
         }""")
         press('Water')
@@ -1036,20 +1037,68 @@ try:
               and signs.is_visible() and signs.get_by_role('listitem').count() == 4
               and signs.get_by_role('img').is_visible()
               and page.locator('[data-hook="wf-needs"]').evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+        # A clear check on the walk leaves the inference for the next fill.
+        walk = page.locator('[data-hook="walk"]')
+        def walk_press(label):
+            walk.get_by_role('button', name=re.compile('^' + re.escape(label))).first.click()
+        page.locator('[data-hook="wf-leak-walk"]').click()
+        walk_press('No leak')
+        walk_press('Done')
+        check('A clear walk reading keeps the suspected leak on the map',
+              marker.count() == 1 and page.evaluate("""() => {
+                  const b = LRFApp.state.plan.lrfNext.waterFeed;
+                  return LRFWalkLog.walks(b).some(w => w.leaks?.['none|east']?.result === 'none');
+              }"""))
         page.locator('[data-hook="wf-leak-dismiss"]').click()
         check('A dismissal takes the suspected leak off the map and stays in the record',
               marker.count() == 0 and page.evaluate('LRFAdviceLog.leakAnswers(LRFApp.state.plan.lrfNext.waterFeed).length') == 1)
         page.emulate_media(reduced_motion='no-preference')
-        page.evaluate("""() => {
-            const b = LRFApp.state.plan.lrfNext.waterFeed;
-            const found = { result: 'found', foundAt: '2027-05-13T14:00:00Z', zoneId: 'east', bedId: 'house-a-3', spot: 'middle' };
-            LRFApp.saveWaterFeed({ ...b, walks: { 'g-house-a|2027-05-13': { gardenId: 'g-house-a',
-                date: '2027-05-13', leaks: { east: found } } } }, 'Leak found on the walk');
-        }""")
+        # #876 With no suspicion, find a leak from Anything new and attach
+        # the grower's own picture. The task and the leak share its reference.
+        page.locator('[data-hook="wf-walk"]').click()
+        stop = walk.locator('[data-garden="g-house-a"]')
+        stop.get_by_role('button', name=re.compile('^Anything')).click()
+        walk_press('Leak')
+        walk.locator('[data-bed="house-a-3"][data-spot=middle]').click()
+        walk_press('Next')
+        walk.locator('[data-kind=tape]').click()
+        walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures/r23-leak-tape.webp')
+        walk_press('Add to To do')
+        walk_press('Done')
+        check('The bed, spot, kind and photo go on the walk with a single repair task',
+              page.evaluate("""() => {
+                  const b = LRFApp.state.plan.lrfNext.waterFeed;
+                  const [task] = LRFWalkLog.tasks(b);
+                  const leak = LRFWalkLog.walks(b)[0].leaks[task?.id];
+                  return leak?.bedId === 'house-a-3' && leak.spot === 'middle' && leak.kind === 'tape'
+                      && leak.photo === task.photo && !!LRFThumbs.get(task.photo);
+              }"""))
         check('A confirmed leak stays still and cannot be dismissed as a false alarm',
               marker.evaluate("""b => getComputedStyle(b,'::before').animationName === 'none'
                   && parseFloat(getComputedStyle(b).borderTopLeftRadius) < b.offsetWidth / 2""")
               and not page.locator('[data-hook="wf-leak-dismiss"]').count() and not errors, errors)
+        page.locator('[data-hook="wf-walk"]').click()
+        stop.get_by_role('button', name=re.compile('^How do')).click()
+        walk.locator('[data-answer=limp]').click()
+        walk_press('Add a To do')
+        check('A limp crop over wet ground gives the grower a separate root check on that bed',
+              walk.evaluate('d => d.scrollWidth <= d.clientWidth + 1') and page.evaluate("""() => {
+                  const b = LRFApp.state.plan.lrfNext.waterFeed;
+                  const answer = LRFWalkLog.walks(b)[0].turgor.tomato;
+                  const tasks = LRFWalkLog.tasks(b);
+                  return answer.answer === 'limp' && answer.meters[0].band === 'Too wet'
+                      && tasks.length === 2 && tasks.every(t => t.bedId === 'house-a-3' && !t.done);
+              }"""))
+        walk_press('Done')
+        page.locator('[data-hook="wf-check-leak"]').click()
+        check('One press closes the leak and its task while the root check stays open',
+              not marker.count() and page.evaluate("""() => {
+                  const b = LRFApp.state.plan.lrfNext.waterFeed;
+                  return LRFWalkLog.tasks(b).filter(t => t.done).length === 1
+                      && Object.values(LRFWalkLog.walks(b)[0].leaks).some(row => row.fixedAt);
+              }"""))
+        walk_press('Undo')
+        check('Undo of the repair restores the leak card', marker.count() == 1 and not errors, errors)
         browser.close()
 except Exception as exc:
     failed.append(str(exc))
