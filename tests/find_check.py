@@ -809,14 +809,40 @@ def run_header(context):
     check("Escape closes Find or Changes without dismissing the page ? hint behind it, and a second Escape closes the hint (#431)",
           help_ok and both_open["find"] and both_open["hint"] and not after_first["find"] and after_first["hint"] and not after_second and chg_open["chg"] and chg_open["hint"] and not chg_first["chg"] and chg_first["hint"] and not chg_second,
           [help_ok, both_open, after_first, after_second, chg_open, chg_first, chg_second])
-    # a phone: no button, and no Find
+    # The existing phone layout keeps field work in place. A wider view is a separate, labelled choice.
     page.set_viewport_size({"width": 390, "height": 800})
     page.wait_for_timeout(400)
-    phone = page.evaluate("({ phone: document.body.classList.contains('phone'), shown: (b => !!b && b.getBoundingClientRect().width > 0)(document.querySelector('[data-hook=\"find-open\"]')) })")
-    page.keyboard.press("Control+k")
+    page.evaluate(HELP)
+    before = page.evaluate("[__fd.plan(), __fd.undo()]")
+    button = page.locator(hook("find-open"))
+    exposed = button.is_visible() and (button.bounding_box() or {}).get("width", 0) >= 44
+    if exposed:
+        button.click()
+    ready = page.evaluate("__fd.open()")
+    rows = find(page, "River, show me tomorrow’s field tasks") if ready else []
+    went = enter_on(page, "action", "tasks:tomorrow:field", 250) if rows else False
+    field = page.evaluate("""() => {
+      const due = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(LRFApp.today()), 1));
+      return document.body.classList.contains('phone') && LRFApp.state.view === 'sow'
+        && LRFSowView.where().day === due && LRFSowView.where().tab === 'field' && !__fd.open();
+    }""")
+    check("River takes a phone to tomorrow’s field work and keeps the phone layout",
+          exposed and ready and went and field and before == page.evaluate("[__fd.plan(), __fd.undo()]"), rows)
+    rows = find(page, "River, where do I record a harvest?") if ready else []
+    went = enter_on(page, "action", "action:record-harvest", 250) if rows else False
+    picking = page.evaluate("""() => document.body.classList.contains('phone')
+        && !!document.querySelector('dialog[open][aria-label="Record a harvest"]')""")
+    page.keyboard.press("Escape")
     page.wait_for_timeout(150)
-    check("on the phone's layout there is no find button and Ctrl+K opens nothing",
-          phone["phone"] and not phone["shown"] and not page.evaluate("(d => !!d && d.open)(document.querySelector('[data-hook=\"find\"]'))"), phone)
+    check("a phone reaches the harvest form without recording a pick",
+          went and picking and before == page.evaluate("[__fd.plan(), __fd.undo()]"), rows)
+    rows = find(page, "River take me to nursery supplies") if ready else []
+    holds = page.evaluate("document.body.classList.contains('phone')")
+    went = enter_on(page, "action", "nursery:supplies", 300) if rows else False
+    opened = page.evaluate("""() => !document.body.classList.contains('phone') && LRFApp.state.view === 'trays'
+        && LRFTraysView.tab() === 'supplies' && !__fd.open()""")
+    check("a phone opens the full planner for supplies only after the grower chooses it",
+          holds and went and opened and before == page.evaluate("[__fd.plan(), __fd.undo()]"), rows)
     page.close()
 
 
@@ -949,6 +975,90 @@ def run_actions(page):
           len(river_rows) == 2 and "30" in river_rows[0]["name"] and river_go and river_open
           and river_before == page.evaluate("[JSON.stringify(LRFApp.inventoryNow()), LRFFind.recent()]")
           and page.evaluate("__fd.plan()") == plan0 and page.evaluate("__fd.undo()") == undo0, river_rows)
+
+    # The same destination lookup works from the other views. It stages a choice and never navigates on its own.
+    route = page.evaluate("""() => {
+      const current = LRFApp.state.view;
+      const nav = query => LRFFind.river.call('find_destination', { query }).choices;
+      const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden);
+      const misses = tabs.filter(b => !nav('River, take me to ' + b.textContent.trim()).some(t =>
+        t.id === 'view:' + b.dataset.viewBtn || (b.dataset.viewBtn === 'sow' && t.id === 'tasks:today:all')));
+      const bed = nav("River, take me to " + LRFApp.bedLabel(LRFApp.state.plan.beds[0]));
+      const stale = LRFFind.river.call('find_destination', { query: 'Seeds', save: true });
+      return { misses: misses.map(b => b.dataset.viewBtn), same: current === LRFApp.state.view, stale: stale.status,
+        named: bed.some(r => r.kind === 'bed' && !r.go), today: nav('What do I need to do today?')[0]?.id };
+    }""")
+    check("River resolves every visible planner tab, a named bed and today's list without executing a tool",
+          route == {"misses": [], "same": True, "stale": "invalid", "named": True, "today": "tasks:today:all"}, route)
+    page.evaluate("LRFApp.setView('map')")
+    staged = page.evaluate("LRFFind.ask('Show me nursery supplies')")
+    entered = enter_on(page, "action", "nursery:supplies", 250)
+    nursery = page.evaluate("LRFApp.state.view === 'trays' && LRFTraysView.tab() === 'supplies'")
+    back = find(page, "River, go back")
+    returned = enter_on(page, "view", "view:map", 250)
+    check("River opens Nursery at Supplies and goes back to the previous page",
+          staged and entered and nursery and returned and page.evaluate("LRFApp.state.view === 'map'"), back)
+    page.evaluate("LRFFind.ask('River, show me live trays')")
+    page.evaluate("__fd.tab('trays').hidden = true")
+    page.keyboard.press("Enter")
+    held = page.evaluate("__fd.open() && LRFApp.state.view === 'map' && !__fd.rows().length")
+    page.evaluate("__fd.tab('trays').hidden = false")
+    page.keyboard.press("Escape")
+    check("a hidden destination drops out between asking and choosing", held)
+    ai = page.evaluate("""async () => {
+      const routes = [{ id: 'view:map', name: 'Map' }];
+      const model = answer => ({
+        availability: async () => 'available',
+        create: async () => ({ prompt: async () => JSON.stringify({ id: answer }), destroy() {} })
+      });
+      const suggest = (m, signal = new AbortController().signal) => LRFRiverNav.suggest(m, 'find a location', routes, signal);
+      const cancel = new AbortController();
+      const later = suggest(model('view:map'), cancel.signal);
+      cancel.abort();
+      let started = false;
+      const offline = { availability: async () => 'downloadable', create: () => { started = true; } };
+      return [await suggest(model('view:map')), await suggest(model('view:climate')), await later, await suggest(offline), started];
+    }""")
+    check("a model can only suggest an available destination and never starts a download", ai == ["view:map", None, None, None, False], ai)
+
+    # Walk by a named bed, then by short follow-ups. Inputs are final transcripts from a local test double.
+    walk = page.evaluate("""async () => {
+      const engine = LRFApp.seenEngine();
+      const beds = engine.plan.beds.filter(b => b.active !== false && engine.isSoilBed(b) && engine.gardenOf(b)?.active !== false);
+      const garden = engine.gardenOf(beds[0]);
+      const list = beds.filter(b => b.gardenId === garden.id).sort((a, b) => String(a.bed).localeCompare(String(b.bed), undefined, { numeric: true }));
+      const resolve = (query, id) => LRFRiverWalk.resolve(query, engine, id, LRFApp.state.date);
+      const first = resolve('Start a walk in ' + garden.name);
+      const next = resolve('Next bed', first.id);
+      const last = resolve('Next bed', list.at(-1).id);
+      const back = resolve('Previous bed', next.id);
+      const duplicate = beds.find(b => beds.some(other => b.id !== other.id && b.bed === other.bed));
+      const ambiguous = duplicate && resolve('bed ' + duplicate.bed);
+      LRFFind.ask('River, walk ' + garden.name);
+      const row = document.querySelector('[data-hook="find-row"][data-kind="river"]');
+      row?.click();
+      const moved = __fd.open() && __fd.rows()[0]?.id === next.id;
+      LRFFind.close(true);
+      let heard = '', local = false, done = false, mic;
+      class Speech {
+        get processLocally() { return local; }
+        set processLocally(on) { local = on; }
+        start() { mic = this; }
+        abort() {}
+        static async available() { return 'available'; }
+      }
+      const supported = await LRFRiverWalk.supported(Speech);
+      const stop = LRFRiverWalk.listen(Speech, q => { heard = q; return ''; }, () => { done = true; });
+      await Promise.resolve();
+      const result = Object.assign([{ transcript: 'Next bed' }], { isFinal: true });
+      mic.onresult({ resultIndex: 0, results: [result] });
+      mic.onend();
+      stop();
+      return [first.id === list[0].id, next.id === list[1].id, back.id === first.id, !last.id && !!last.message,
+        !!ambiguous && !ambiguous.id, !resolve('Next bed', null).id, moved, supported && local && done && heard === 'Next bed'];
+    }""")
+    check("a walk follows bed numbers, needs a clear location and ends at the garden boundary without changing the plan",
+          all(walk) and page.evaluate("__fd.plan()") == plan0 and page.evaluate("__fd.undo()") == undo0, walk)
 
     # Active buyer name (Corner Bistro) -> opens existing Weekly buyer demand view while Accounts (#713) is unavailable
     buyer = page.evaluate("""(() => { const cs = (LRFApp.state.plan.customers || []).filter(c => c && c.active !== false && !c.deleted && c.name);

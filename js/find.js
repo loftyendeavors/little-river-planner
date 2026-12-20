@@ -32,8 +32,8 @@
   const ALL = 40;      // the plantings of a variety or a crop named: the first 40, and the row that opens the rest
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
-  const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
-    ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']]];
+  const VIEWS = new Map([['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
+    ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']]]);
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
   const framed = (() => {
     try {
@@ -61,12 +61,13 @@
   /** The views as the header names them, Water and Climate only while their tabs are shown; and Openings, which is a list over the Timeline. */
   function views() {
     const out = [];
-    for (const [id, also] of VIEWS) {
-      const tab = document.querySelector(`[data-view-btn="${id}"]`);
+    for (const tab of document.querySelectorAll('nav.views [data-view-btn]')) {
+      const id = tab.dataset.viewBtn;
+      const also = VIEWS.get(id) || [];
       if (!tab || tab.hidden) continue;
       out.push(thing('view', 'view:' + id, tab.textContent.trim(), also, { detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
     }
-    if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed where something on your crop list fits', thumb: { glyph: true },
+    if (viewOpen('timeline') && root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed where something on your crop list fits', thumb: { glyph: true },
       go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
     return out;
   }
@@ -509,6 +510,79 @@
     return pic;
   }
 
+  const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
+  let stopVoice = null;
+  let walkAt = null;
+  let voiceButton;
+  function voiceAnswer(text) {
+    if (!card.open || document.hidden) {
+      stopVoice?.();
+      return '';
+    }
+    if (/^(?:river[, ]+)?open (?:it|that)[.!]?$/i.test(text)) {
+      if (!rows[0]?.walk && (rows.length !== 1 || rows[0].kind === 'river')) return 'Name one destination first.';
+      go(0);
+      return '';
+    }
+    box.value = text;
+    opened = new Set();
+    draw();
+    if (rows[0]?.walk) {
+      walkAt = rows[0].id;
+      return rows[0].name + '. ' + rows[0].detail;
+    }
+    if (!rows.length) return none.textContent;
+    if (rows[0].kind === 'river') return rows[0].name + '. ' + rows[0].detail;
+    if (rows.length === 1) return rows[0].name + '. Say open it to go there.';
+    return 'Several matches. Please be more specific.';
+  }
+  function toggleVoice() {
+    if (stopVoice) return stopVoice();
+    voiceButton.textContent = 'Stop';
+    voiceButton.setAttribute('aria-pressed', 'true');
+    box.placeholder = 'Listening…';
+    status.textContent = 'Listening. Say a garden and bed number.';
+    stopVoice = root.LRFRiverWalk.listen(Recognition, voiceAnswer, reason => {
+      stopVoice = null;
+      voiceButton.textContent = 'Talk';
+      voiceButton.setAttribute('aria-pressed', 'false');
+      box.placeholder = box.dataset.hint;
+      if (reason && card.open) {
+        status.textContent = reason;
+        box.placeholder = reason;
+      }
+    });
+  }
+  function walkAnswer(q) {
+    if (!viewOpen('map') || App.state.unreadable) return null;
+    const spoken = stopVoice || /^(?:(?:hey )?river\b|(?:start )?(?:a |my |the )?(?:farm )?walk\b)/i.test(q.trim());
+    if (!spoken && /\bbed\s+\w+/i.test(q)) return null;
+    const eng = App.seenEngine();
+    const sel = ['map', 'timeline'].includes(App.state.view) && App.state.sel;
+    const anchor = sel?.type === 'planting' ? eng.planting(sel.id)?.bedId : sel?.type === 'bed' ? sel.id : null;
+    return root.LRFRiverWalk.resolve(q, eng, walkAt || anchor, App.state.date);
+  }
+  function walkRows(bed) {
+    if (!bed.id) return [];
+    const items = [{ ...bed, kind: 'bed', word: 'Map', walk: true, go: () => goBed(bed.id) }];
+    for (const command of ['Next bed', 'Previous bed']) {
+      const step = root.LRFRiverWalk.resolve(command, App.seenEngine(), bed.id, App.state.date);
+      if (!step.id) continue;
+      items.push({
+        kind: 'river', id: 'walk:' + step.id, name: command, detail: step.name, stay: true, word: 'Walk',
+        go() {
+          if (!viewOpen('map') || !App.seenEngine().bedOf(step.id)) return draw();
+          stopVoice?.();
+          walkAt = step.id;
+          box.value = 'This bed';
+          draw();
+          box.select();
+        }
+      });
+    }
+    return items;
+  }
+
   function make() {
     box = h('input.find-box', { type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'findList',
       'aria-label': 'Find in the plan', placeholder: 'A bed, crop, variety, planting, month, garden or supplier', dataset: { hook: 'find-box' } });
@@ -516,12 +590,27 @@
     none = h('p.find-none', { dataset: { hook: 'find-none' }, hidden: true });
     status = h('p.find-status', { role: 'status', 'aria-live': 'polite' });
     const esc = h('button.find-key', { type: 'button', tabIndex: -1, 'aria-label': 'Close Find', title: 'Close (Esc)', dataset: { hook: 'find-close' }, onclick: () => close(true) }, 'Esc');
+    box.dataset.hint = box.placeholder;
+    voiceButton = h('button.btn.find-talk', {
+      type: 'button', hidden: true, 'aria-pressed': 'false', title: 'Listen on this device until Stop or silence',
+      dataset: { hook: 'river-talk' }, onclick: toggleVoice
+    }, 'Talk');
+    root.LRFRiverWalk.supported(Recognition).then(ok => {
+      voiceButton.hidden = !ok;
+    });
     card = h('dialog.card.float.find', { 'aria-label': 'Find', dataset: { hook: 'find' } },
-      h('div.find-head', h('span.find-lens', lens()), box, esc),
+      h('div.find-head', h('span.find-lens', lens()), h('strong.find-river', 'River'), box, voiceButton, esc),
       list, none,
-      h('div.find-foot', { 'aria-hidden': 'true' }, h('span', h('kbd', '↑'), h('kbd', '↓'), ' move'), h('span', h('kbd', '↵'), ' go'), h('span', h('kbd', 'Esc'), ' close')),
+      h('div.find-foot', { 'aria-hidden': 'true' }, h('span', h('kbd', '↑'), h('kbd', '↓'), ' move'), h('span', h('kbd', '↵'), ' go'), h('span', h('kbd', 'Esc'), ' close'), h('span.find-try', 'Try “What do I need to do today?”')),
       status);
-    box.addEventListener('input', () => { opened = new Set(); draw(); });
+    box.addEventListener('input', () => {
+      stopVoice?.();
+      opened = new Set();
+      draw();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopVoice?.();
+    });
     box.addEventListener('keydown', onKey);
     card.addEventListener('cancel', e => { e.preventDefault(); close(true); });
     // a press outside the card (on its backdrop) closes it, as Esc does
@@ -536,7 +625,7 @@
   function lately() {
     const known = index ? new Map(index.map(t => [t.kind + ' ' + t.id, t])) : null;
     const eng = App.state.engine;
-    const live = new Map([...views(), ...actions()].map(t => [t.kind + ' ' + t.id, t]));
+    const live = new Map(destinations().map(t => [t.kind + ' ' + t.id, t]));
     const buyersOpen = viewOpen('harvest');
     const buyersNow = buyersOpen ? new Map(activeBuyers(App.state.plan).map(b => ['buyer:' + b.id, b.name])) : null;
     const alive = t => {
@@ -558,14 +647,112 @@
       return known ? known.get(k) : alive(t) ? t : null;
     }).filter(Boolean);
   }
+  // Only real, currently enabled destinations are offered. Full planner on a phone is
+  // a deliberate choice, identified before the tap, just like the header control.
+  const phone = () => document.body.classList.contains('phone');
+  const here = id => String(id).startsWith('tasks:') ||
+    ['view:sow', 'view:climate', 'view:water', 'action:record-harvest'].includes(id);
+  const navGroup = (items, label = 'River · destinations') => ({ kind: 'action', label, items, more: 0 });
+  let previous = null;
+  function destinations() {
+    const out = [...views(), ...actions()];
+    function add(id, name, detail, go) {
+      out.push(thing('action', id, name, [], { detail, go, thumb: { glyph: true } }));
+    }
+    const sow = root.LRFSowView;
+    if (viewOpen('sow') && sow) {
+      for (const [when, title, offset] of [['today', 'Today', 0], ['tomorrow', 'Tomorrow', 1], ['this-week', 'This week', 0], ['next-week', 'Next week', 7]]) {
+        for (const [scope, label] of [['all', 'Tasks'], ['field', 'Field tasks'], ['nursery', 'Nursery tasks']]) {
+          add('tasks:' + when + ':' + scope, title + ' · ' + label, 'Open the work list on Tasks', () => {
+            const date = E.d2s(E.addDays(E.s2d(App.today()), offset));
+            if (App.state.view !== 'sow') App.setView('sow');
+            if (sow.scope() !== scope) sow.setScope(scope);
+            if (when.endsWith('week')) sow.showWeek(date);
+            else sow.show(date);
+          });
+        }
+      }
+    }
+    if (viewOpen('trays') && root.LRFTraysView) {
+      for (const [id, title] of root.LRFTraysView.TABS) {
+        add('nursery:' + id, title, 'Open in Nursery', () => root.LRFTraysView.open(id));
+      }
+    }
+    if (root.LRFFeaturesView && document.getElementById('featuresBtn')?.hidden === false) {
+      add('action:features', 'Features', 'Parts of the planner available on this farm', () => root.LRFFeaturesView.open());
+    }
+    return out;
+  }
+
+  const home = ['tasks:today:all', 'tasks:tomorrow:field', 'tasks:today:nursery', 'action:record-harvest', 'view:water', 'view:climate'];
+  function shortcuts(menu) {
+    return home.map(id => menu.find(r => r.id === id)).filter(Boolean);
+  }
+  function navigation(q) {
+    const menu = destinations();
+    const { query, id, onMap, crop } = root.LRFRiverNav.request(q);
+    if (!query && /^\s*(?:hey )?river[,:]?\s*$/i.test(q)) return [navGroup(shortcuts(menu))];
+    const target = id === 'back' ? 'view:' + previous : id;
+    if (target) {
+      const route = menu.find(t => t.id === target);
+      return route ? [navGroup([route])] : [];
+    }
+    // Use the same index, ranking and month rules as Find for named places and records.
+    ensure();
+    const indexed = viewOpen('harvest') ? index : index.filter(t => t.kind !== 'buyer');
+    const standard = menu.filter(t => t.id.startsWith('view:') || t.id.startsWith('action:'));
+    const things = [...standard, ...indexed];
+    if (onMap) {
+      const places = match(query, indexed.filter(t => ['planting', 'bed', 'garden'].includes(t.kind)));
+      return grouped(places);
+    }
+    if (crop) return grouped(match(query, indexed.filter(t => t.kind === 'crop')));
+    const hits = match(query, things);
+    if (query !== q.trim()) {
+      // A real name can start with "River", "Open" or another request word.
+      const exact = indexed.filter(t => t.folded === fold(q).trim());
+      if (exact.length) return grouped(match(q, things));
+    }
+    return grouped(hits);
+  }
+  function findDestination(query) {
+    if (!App.state.ready || App.state.unreadable) return null;
+    const bed = walkAnswer(query);
+    if (bed) return bed.id ? [{ ...bed, kind: 'bed' }] : [];
+    return navigation(query).flatMap(g => g.items);
+  }
+
+  // A local model may suggest one listed route for an unfamiliar question. A newer
+  // keystroke, closed card or refreshed plan cancels it. Nothing navigates on arrival.
+  let pending = null;
+  function cancelSuggestion() {
+    if (pending) pending.abort();
+    pending = null;
+  }
+  function trySuggestion(q) {
+    if (!root.LanguageModel || wordsOf(q).length < 3 || q.length > 300 || App.state.unreadable) return;
+    const controller = new AbortController();
+    pending = controller;
+    const { signal } = controller;
+    const timer = setTimeout(async () => {
+      if (signal.aborted) return;
+      const limit = setTimeout(() => controller.abort(), 8000);
+      const id = await root.LRFRiverNav.suggest(root.LanguageModel, q, destinations(), signal);
+      clearTimeout(limit);
+      if (id && !signal.aborted && card?.open && box.value === q) draw(id);
+    }, 450);
+    signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  }
+
   // River uses the current Seeds records. Fetch a bundled inventory before answering,
   // and never keep a proposed count in Find's recent items.
   const river = root.LRFRiver?.create(() => {
     if (!App.state.ready || App.state.unreadable || !viewOpen('seeds') || App.stockBlock()) return null;
     return { engine: App.state.engine, today: App.today(), inventory: App.inventoryNow() };
-  });
+  }, findDestination);
   let reading = null;
   function riverGroup(q) {
+    if (/^river[,:]?\s+seed stock[?.!]?$/i.test(q.trim())) return null;
     if (!river || !root.LRFSeeds || !viewOpen('seeds') || !/^river[,:]?\s+(?:stock|seed stock|how much|how many|count|i have|i counted)\b/i.test(q.trim())) return null;
     const request = root.LRFRiver.parse(q);
     const pending = !App.state.plan.seedInventory && App.state.inventoryRead !== 'ready';
@@ -590,7 +777,7 @@
       answer = root.LRFRiver.results(river.call(request.name, request.args));
     }
     const items = answer.map((a, i) => ({
-      kind: 'river', id: 'river-' + i, name: a.name, detail: a.detail, word: a.lot ? 'Choose' : 'Seeds',
+      kind: 'river', id: 'river-' + i, name: a.name, detail: a.detail, word: a.lot ? 'Choose' : 'Seeds', stay: !!a.lot,
       go() {
         if (a.lot) {
           box.value = q.trim().replace(/[?.!]$/, '').replace(/\s+left$/i, '') + ' lot ' + a.lot;
@@ -600,6 +787,7 @@
         }
         if (!viewOpen('seeds')) return draw();
         close(false);
+        if (phone()) root.LRFSowView.leavePhone();
         goSeedStock();
         if (a.varietyId && App.state.engine.variety(a.varietyId)) goVariety(a.varietyId);
         settle({ kind: 'action' });
@@ -607,20 +795,28 @@
     }));
     return { kind: 'river', label: 'River · seed inventory', items, more: 0 };
   }
-  function draw() {
+  function draw(suggestion) {
+    cancelSuggestion();
     const t0 = performance.now(), q = box.value;
     const answer = riverGroup(q);
+    const bed = !answer && q.trim() && walkAnswer(q);
     let groups;
     if (answer) {
       groups = [answer];
+    } else if (bed) {
+      const items = walkRows(bed);
+      groups = items.length ? [navGroup(items, 'River · planned crops')] : [];
+    } else if (suggestion) {
+      const item = destinations().find(t => t.id === suggestion);
+      groups = item ? [navGroup([item], 'River · suggested on this device')] : [];
+    } else if (!q.trim() && phone()) {
+      groups = [navGroup(shortcuts(destinations()), 'River · on this phone'), navGroup(views().filter(t => !here(t.id)), 'Full planner')];
     } else if (!q.trim()) {
       const picked = lately();
       groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Views', items: views(), more: 0 }];
     } else {
-      ensure();
-      const buyersOpen = viewOpen('harvest');
-      const indexed = buyersOpen ? index : index.filter(t => t.kind !== 'buyer');
-      groups = grouped(match(q, [...views(), ...actions(), ...indexed]));
+      groups = navigation(q);
+      if (!groups.length && !root.LRFRiverNav.request(q).id) trySuggestion(q);
     }
     rows = [];
     const parts = [];
@@ -628,10 +824,11 @@
       const head = h('div.find-group-name', { id: 'findG' + gi, dataset: { hook: 'find-group-name' } }, g.label);
       const items = g.items.map(t => {
         const i = rows.push(t) - 1;
+        const full = phone() && !here(t.id) && !t.stay;
         return h('div.row.find-row', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', dataset: { hook: 'find-row', at: i, kind: t.kind, id: t.id } },
           thumbOf(t),
           h('span.find-text', h('span.row-name', { dataset: { hook: 'find-name' } }, t.name), h('span.row-detail', { dataset: { hook: 'find-detail' } }, t.detail)),
-          h('span.row-word', { dataset: { hook: 'find-word' } }, t.word));
+          h('span.row-word', { dataset: { hook: 'find-word' } }, full ? 'Full planner' : t.word));
       });
       let more = null;
       if (g.more) {   // the rest of a group: a row of its own, opened in place (review of #128: never "type more" where nothing more can be typed)
@@ -646,6 +843,7 @@
     box.setAttribute('aria-expanded', String(!!rows.length));
     none.hidden = !!rows.length;
     none.textContent = rows.length ? '' : `Nothing in the plan matches “${q.trim()}”.`;
+    if (bed?.message) none.textContent = bed.message;
     status.textContent = q.trim() ? (rows.length ? `${rows.length} found` : none.textContent) : '';
     at = -1;
     hand(rows.length ? 0 : -1, true);
@@ -661,6 +859,11 @@
     else box.removeAttribute('aria-activedescendant');
   }
   function onKey(e) {
+    if (e.key === 'Tab' && !voiceButton.hidden) {
+      e.preventDefault();
+      voiceButton.focus();
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!rows.length) return;
@@ -676,7 +879,18 @@
     const t = rows[i];
     if (!t) return;
     if (t.kind === 'more' || t.kind === 'river') { t.go(); return; }
+    if (t.kind === 'view' || t.kind === 'action') {
+      if (!destinations().some(row => row.id === t.id)) return draw();
+    }
+    if (t.walk && (!viewOpen('map') || !App.seenEngine().bedOf(t.id))) return draw();
+    if (t.kind === 'buyer' && !viewOpen('harvest')) return draw();
+    if (phone() && !here(t.id)) root.LRFSowView.leavePhone();
     recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);
+    if (phone() && t.kind === 'view') {
+      close(false);
+      root.LRFSowView.openPage(t.id.slice(5));
+      return;
+    }
     close(false);
     t.go();
     settle(t);
@@ -704,9 +918,13 @@
   }
 
   // ── open and close ──
-  const able = () => App.state.ready && !document.body.classList.contains('phone') && !document.querySelector('dialog[open]:not(.find)');
+  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.find)');
   /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
   const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
+  function fitKeyboard() {
+    if (!card || !root.visualViewport) return;
+    card.style.setProperty('--find-room', Math.max(120, root.visualViewport.height - 16) + 'px');
+  }
   function open() {
     if (!able()) return false;
     if (card && card.open) { box.select(); return true; }
@@ -716,6 +934,9 @@
     box.value = '';
     opened = new Set();
     card.showModal();
+    box.placeholder = phone() ? 'Where to?' : box.dataset.hint;
+    fitKeyboard();
+    root.visualViewport?.addEventListener('resize', fitKeyboard);
     root.addEventListener('keydown', escape, true);
     draw();   // the views and what was picked lately: no index is needed for them
     box.focus();
@@ -728,7 +949,11 @@
   /** Closed: by Esc or a press outside, the focus goes back where it was; by a result, it goes where the result took it. */
   function close(back) {
     if (!card || !card.open) return;
+    stopVoice?.();
+    walkAt = null;
+    cancelSuggestion();
     card.close();
+    root.visualViewport?.removeEventListener('resize', fitKeyboard);
     root.removeEventListener('keydown', escape, true);
     const button = document.getElementById('findBtn');
     if (button) button.setAttribute('aria-expanded', 'false');
@@ -737,10 +962,19 @@
   }
 
   function init() {
+    let last = App.state.view;
+    App.on('view', () => {
+      if (App.state.view !== last) previous = last;
+      last = App.state.view;
+    });
     const button = document.getElementById('findBtn');
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
     if (button) {
-      button.replaceChildren(lens());
+      button.replaceChildren(lens(), h('span.find-phone', 'River'));
+      const label = () => button.setAttribute('aria-label', phone() ? 'River · Find' : 'Find');
+      App.on('view', label);
+      root.addEventListener('resize', label);
+      label();
       button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;
       button.addEventListener('click', () => { if (card && card.open) close(true); else open(); });
     }
@@ -751,11 +985,23 @@
       if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && App.state.view !== 'seeds') { if (open()) e.preventDefault(); }
     });
     App.on('plan', () => {
+      walkAt = null;
+      stopVoice?.();
       index = null;
       if (card && card.open) draw();
       if (!index) soon();
     });
   }
 
-  root.LRFFind = { init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };
+  // Text and future voice clients can stage a request. Only a pick in the
+  // current dialog can take the grower anywhere.
+  function ask(text) {
+    if (typeof text !== 'string' || !text.trim() || text.length > 300 || !open()) return false;
+    stopVoice?.();
+    box.value = text.trim();
+    opened = new Set();
+    draw();
+    return true;
+  }
+  root.LRFFind = { init, ask, river, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };
 })(window);

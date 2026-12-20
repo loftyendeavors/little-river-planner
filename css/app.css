@@ -2816,7 +2816,21 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 .find-btn { border-radius: var(--corner-pill); color: var(--ink-2); }
 .find-btn svg, .find-lens svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .find-btn[aria-expanded="true"] { border-color: var(--ink-2); color: var(--ink); }
-body.phone .find-btn { display: none; }
+.find-phone, .find-talk[hidden] { display: none; }
+.find-talk[aria-pressed="true"] { background: var(--ink); color: var(--raised); }
+body.phone .find-talk { min-height: var(--control-phone); }
+.find-river { font: 600 var(--type-15) var(--body); }
+.find-try { margin-left: auto; }
+body.phone .top .brand, body.phone .find-btn svg, body.phone .find-lens, body.phone .find-foot { display: none; }
+body.phone .find-btn { width: var(--control-phone); height: var(--control-phone); flex: none; }
+body.phone .find-phone { display: inline; font: 600 var(--type-13) var(--body); }
+body.phone dialog.find { inset: var(--space-8) 0 auto; width: calc(100vw - 16px); max-height: min(78dvh, var(--find-room, 78dvh)); }
+body.phone .find-head { gap: var(--space-8); padding: var(--space-8) var(--space-12); }
+body.phone .find-key { min-width: var(--control-phone); min-height: var(--control-phone); }
+body.phone .find .find-row { min-height: var(--control-phone); }
+body.phone .find .row-name { white-space: normal; overflow-wrap: anywhere; }
+body.phone .find .row-word { font-size: var(--type-11); }
+@media (max-width: 540px) { .find-try { display: none; } }
 dialog.find { position: fixed; inset: 12vh 0 auto; margin: 0 auto; width: min(640px, calc(100vw - 32px)); max-height: 76vh; padding: 0; border: 0; color: var(--ink); overflow: hidden; display: none; flex-direction: column; }
 dialog.find[open] { display: flex; animation: find-in var(--speed-move) var(--ease); }
 dialog.find::backdrop { background: transparent; }

@@ -1,5 +1,5 @@
-/* River · Local seed tools. The caller supplies a fresh, permitted view of one open plan.
-   No saving, navigation, network, conversation history or access to another farm here. */
+/* River · The caller supplies a fresh, permitted view of one open plan.
+   Only the planner can open a suggested destination after the grower chooses it. */
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
@@ -36,8 +36,17 @@
     }
   ];
 
-  function validate(name, args) {
-    const tool = tools.find(t => t.name === name);
+  const destination = {
+    name: 'find_destination', version: 1,
+    description: 'Find pages, forms and farm records. Offer the choices to the grower. Does not open or change anything.',
+    parameters: {
+      type: 'object', properties: { query: { type: 'string', maxLength: 200 } },
+      required: ['query'], additionalProperties: false
+    }
+  };
+
+  function validate(available, name, args) {
+    const tool = available.find(t => t.name === name);
     if (!tool || !args || typeof args !== 'object' || Array.isArray(args)) return false;
     const { properties, required } = tool.parameters;
     if (!required.every(k => Object.hasOwn(args, k))) return false;
@@ -138,14 +147,21 @@
     };
   }
 
-  function create(current) {
+  function create(current, find) {
+    const available = find ? [destination, ...tools] : tools;
     function call(name, args, version = 1) {
-      if (version !== 1 || !validate(name, args)) return { status: 'invalid' };
+      if (version !== 1 || !validate(available, name, args)) return { status: 'invalid' };
+      if (name === destination.name) {
+        const matches = find(args.query);
+        if (!matches) return { status: 'unavailable' };
+        const choices = matches.slice(0, 10).map(({ id, kind, name, detail }) => ({ id, kind, name, detail }));
+        return { status: 'destinations', choices, more: matches.length > choices.length };
+      }
       const ctx = current();
       if (!ctx) return { status: 'unavailable' };
       return read(ctx, args, name === 'preview_seed_count');
     }
-    return { tools: () => JSON.parse(JSON.stringify(tools)), call };
+    return { tools: () => JSON.parse(JSON.stringify(available)), call };
   }
 
   // A deliberately small local vocabulary for Find. Voice clients can call the same tools directly.
