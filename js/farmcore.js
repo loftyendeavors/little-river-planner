@@ -4624,11 +4624,12 @@
     const earlier = models.house === house && models.before <= now?.date;
     const checked = earlier && finite(models.liftPerHour) ? models.liftPerHour : null;
     const weak = finite(checked) && checked > 0 ? count(night, x => x < checked / 2) : null;
-    const door = now?.doors;
+    const evidence = live && now?.doorContext?.house === house ? now.doorContext : null;
+    const door = evidence ? (evidence.open ? Math.max(1, evidence.marked) : evidence.open === false ? 0 : null) : now?.doors;
     add('delivery', future ? [] : night, '°F/h', future ? null : live ? night[0]?.value : weak, live ? '°F/h' : 'nights',
       live ? 'Tonight’s lift per heat hour depends on the doors and delivered heat.' : weak + ' nights had less than half the house’s usual lift per heat hour.',
-      weak > 0 ? live && door > 0 ? 'Check the open door first.' : live && door === 0 ? 'Check heat delivery.' : 'Was a door open?' : null,
-      'A heat call does not prove delivery. ' + (live && Number.isInteger(door) ? door + ' doors recorded open' : 'Door state unknown'));
+      evidence?.action || (weak > 0 ? live && door > 0 ? 'Check the open door first.' : live && door === 0 ? 'Check heat delivery.' : 'Was a door open?' : null),
+      'A heat call does not prove delivery. ' + (evidence?.counted ? 'Inferred change, confirm by hand' : live && Number.isInteger(door) ? 'Open doors recorded or scheduled, ' + door : 'Door state unknown'));
     const passive = future ? [] : points(d => C.nightEvidence(d).passive);
     const lift = peak(passive);
     const unusual = earlier && finite(lift) && finite(models.passiveUpper) && lift > models.passiveUpper;
@@ -4714,7 +4715,34 @@
       profile: profile ? { ...profile, house, date } : null };
   }
 
-  const api = { climateReadings, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
+  // Resolve hand reports and the routine at one instant. The caller
+  // supplies dated changes, including the routine's open AND close events.
+  // A safety override changes the plan, never a door reported open.
+  function doorContext({ house, at, changes = [], swing, score, windWarning, lowF }) {
+    if (!['a', 'b'].includes(house) || !finite(at)) return null;
+    const unsafe = windWarning === true || (finite(lowF) && lowF < 40);
+    const states = ['north', 'south'].map(end => {
+      const event = changes.filter(c => c.house === house && c.end === end && finite(c.at) && c.at <= at &&
+        (c.source === 'manual' || c.source === 'schedule') && typeof c.open === 'boolean')
+        .sort((a, b) => b.at - a.at || Number(b.source === 'manual') - Number(a.source === 'manual'))[0];
+      if (!event || (event.until != null && (!finite(event.until) || event.until <= at))) return { end, open: null };
+      const override = unsafe && event.source === 'schedule' && event.open;
+      return { end, open: override ? false : event.open, source: event.source, since: event.at, override };
+    });
+    const marked = states.filter(s => s.open).length;
+    const known = states.every(s => s.open !== null);
+    const last = Math.max(...states.map(s => s.since ?? -Infinity));
+    const candidate = swing?.house === house && finite(swing.at) && typeof swing.open === 'boolean' &&
+      swing.at <= at && swing.at > last && at - swing.at <= 10 * 60000;
+    const counted = candidate && score?.house === house && score.qualified === true && score.until <= swing.from;
+    // Evidence of a closing cannot establish that BOTH ends are closed.
+    const open = marked > 0 || (counted && swing.open) ? true : known && !states.some(s => s.override) ? false : null;
+    return { house, states, open, marked, counted: !!counted, canSend: false,
+      question: candidate ? (swing.open ? 'Did a door open?' : 'Did a door close?') : null,
+      action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
+  }
+
+  const api = { doorContext, climateReadings, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
     weekPlan, removalRecord, answered, digest,

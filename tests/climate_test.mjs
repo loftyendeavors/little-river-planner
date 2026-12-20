@@ -480,3 +480,36 @@ test('passive lift needs both heat channels, closed-door records and a separate 
   assert.deepEqual([sig.passiveMean,sig.unheated,sig.passiveUpper],[6,11,6]);
   assert.equal(C.nightEvidence({...quiet,heatNight:3}).perHour,2);
 });
+
+test('sudden change requires both sensors and unchanged outputs throughout the approach to outside air', () => {
+  const series = [70,69,69,68,65,65].map((ct1,i) => ({ house:'a', createdAt:start+120000*i,
+    ct1, hum:60+i, outF:54, outRH:80, h1:1, h2:0, c1:0, c2:0, c3:0, c4:0, v3p:20, v4p:0 }));
+  const detect = xs => C.doorSwings('a',xs);
+  const swings = detect(series);
+  assert.equal(swings.length,1);
+  assert.deepEqual([swings[0].open,swings[0].delta,swings[0].canSend],[true,-5,false]);
+  assert.equal(detect(series.map((r,i)=>({...r,ct1:65+i,hum:65-i})))[0].open,false);
+  for (const field of ['h1','c4','v3p','v4p']) {
+    const changed = series.map((r,i)=>i===3 ? {...r,[field]:1-r[field]} : r);
+    assert.deepEqual(detect(changed),[]);
+  }
+  assert.deepEqual(detect(series.filter((_,i)=>i!==3)),[]);
+  assert.deepEqual(detect(series.map((r,i)=>i ? {...r,v3p:40} : r)),[]);
+  assert.deepEqual(detect(series.map(r=>({...r,hum:61}))),[]);
+  assert.deepEqual(detect(series.map(r=>({...r,outF:63}))),[]);
+  assert.deepEqual(detect(series.map(r=>({...r,v3p:null}))),[]);
+  assert.deepEqual(C.doorSwings('b',series),[]);
+});
+
+test('unlabelled history, missed changes, false alarms and future confirmations cannot validate a door swing', () => {
+  const log = Array.from({length:5},(_,i)=>({house:'a',source:'manual',at:start+i*3600000,open:i%2===0}));
+  const guesses = log.slice(0,4).map(x=>({house:x.house,at:x.at+120000,open:x.open}));
+  const score = (changes, candidates=guesses) => C.doorAccuracy('a',candidates,changes,start,start+5*3600000);
+  assert.strictEqual(score([]).ratio,null);
+  assert.equal(score(log.slice(0,4)).qualified,false);
+  assert.equal(score(log.map(c=>({...c,source:'schedule'}))).qualified,false);
+  assert.equal(score([...log,{...log[0],at:start+6*3600000}]).ratio,0.8);
+  assert.equal(score(log).qualified,true);
+  const duplicate = score(log,[...guesses,guesses[0]]);
+  assert.deepEqual([duplicate.hits, duplicate.missed, duplicate.extra, duplicate.qualified],[4,1,1,false]);
+});
