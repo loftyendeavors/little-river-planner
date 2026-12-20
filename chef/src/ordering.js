@@ -52,7 +52,7 @@ export async function receiptKey(path) {
   return 'lrf-pending:'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
 }
 
-export function mountOrders(host,api,photo,initialDay,preferred) {
+export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   host.classList.add('co')
   let data, day, phase = 'shop', cart = [], note = '', busy = false, error = '', receipt = ''
   let pending = null, focusRow = preferred?.row
@@ -71,7 +71,8 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
     if (checked) return
     checked = true
     try {
-      recoveryKey = await receiptKey(globalThis.location?.pathname)
+      recoveryKey = /^[0-9a-f]{64}$/.test(kitchenId || '') ? 'lrf-pending:'+kitchenId :
+        await receiptKey(globalThis.location?.pathname)
       if (!recoveryKey) return
       const saved = JSON.parse(sessionStorage.getItem(recoveryKey)||'null')
       const order = saved?.request
@@ -317,10 +318,11 @@ export function firstDelivery(menu,week,row) {
   return day && offer && offer.remaining>=offer.min ? {day,offer} : null
 }
 
-export async function orderMenu(input={action:'menu'}) {
-  const match = location.pathname.match(/^\/r\/([A-Za-z0-9_-]{43})\/?$/)
-  if (!match) throw Error('Open the restaurant link.')
-  const r = await fetch('/api/s/'+match[1]+'/orders',{method:'POST',credentials:'omit',redirect:'error',
+// Reuse the resolved calendar endpoint, pinned to this invitation across tabs.
+export async function orderMenu(kitchen,input={action:'menu'}) {
+  const {endpoint,credentials} = kitchen
+  if (!endpoint.startsWith('/api/')) throw Error('Open the restaurant link.')
+  const r = await fetch(endpoint+'/orders',{method:'POST',mode:'same-origin',credentials,redirect:'error',
     referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({input}),
     signal:AbortSignal.timeout(20000)})
   const data = await r.json().catch(()=>null)
@@ -331,8 +333,8 @@ export async function orderMenu(input={action:'menu'}) {
   return data
 }
 
-export function openOrders(restaurant,preferred,onClose) {
-  if (!/^\/r\/[A-Za-z0-9_-]{43}\/?$/.test(location.pathname)) return
+export function openOrders(kitchen,restaurant,preferred,onClose) {
+  if (!kitchen?.endpoint?.startsWith('/api/')) return
   const dialog = document.createElement('dialog')
   dialog.className = 'co-dialog'
   dialog.setAttribute('aria-label',restaurant+' orders')
@@ -340,5 +342,6 @@ export function openOrders(restaurant,preferred,onClose) {
   document.body.append(dialog)
   dialog.onclose = () => { dialog.remove(); onClose?.() }
   dialog.showModal()
-  mountOrders(dialog.querySelector('section'),orderMenu,id => id==='v_nabai'?'/nabai.jpg':id?'/photos/'+encodeURIComponent(id)+'-640.jpg':'',undefined,preferred)
+  mountOrders(dialog.querySelector('section'),input=>orderMenu(kitchen,input),
+    id=>id?'/photos/'+encodeURIComponent(id)+'-640.jpg':'',undefined,preferred,kitchen.id)
 }

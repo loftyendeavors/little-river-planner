@@ -4,7 +4,9 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 const text = await readFile(new URL('../chef/worker.js',import.meta.url),'utf8');
-const relay = text.replace("import { PHOTO, photo, index } from './photos.js';","const PHOTO = /^never$/;");
+const relay = text.replace("import { PHOTO, photo, index } from './photos.js';","const PHOTO = /^never$/;")
+  .replace("'./shortcut.js'","'"+new URL('../chef/shortcut.js',import.meta.url).href+"'")
+  .replace("'./return.js'","'"+new URL('../chef/return.js',import.meta.url).href+"'");
 const {default:worker} = await import('data:text/javascript;base64,'+Buffer.from(relay).toString('base64'));
 const origin = 'https://kitchen.example';
 const link = 'a'.repeat(43);
@@ -19,7 +21,7 @@ function context() {
   }}};
   const go = (suffix,settings={})=>worker.fetch(new Request(origin+path+suffix,
     {method:'POST',headers,body,...settings}),env);
-  return {sent,go};
+  return {sent,go,env};
 }
 test('orders and planning take separate paths and the relay passes only the intended body',async () => {
   const {sent,go} = context();
@@ -128,4 +130,25 @@ test('reopening a basket after a lost reply only resolves that link’s receipt'
   await reopen();
   assert.doesNotMatch(host.innerHTML,/For lunch/);
   assert.equal(store.size,0);
+});
+
+test('a remembered address requires the invited browser and keeps ordering separate from planning', async()=>{
+  const {env,sent}=context();
+  const {linkId}=await import('../chef/shortcut.js');
+  const id=await linkId(link);
+  const suffix='/api/return/market/'+id+'/orders';
+  const cookie='__Secure-lrf-return='+link;
+  const post=(extra,path=suffix)=>worker.fetch(new Request(origin+path,{
+    method:'POST',body,headers:{...headers,...extra}
+  }),env);
+  assert.equal((await post({})).status,404);
+  assert.equal((await post({cookie:'__Secure-lrf-return='+'b'.repeat(43)})).status,404);
+  assert.equal((await post({cookie,origin:'https://other.example'})).status,403);
+  assert.equal((await post({cookie},'/api/return/market/orders')).status,404);
+  assert.equal(sent.length,0);
+  assert.equal((await post({cookie})).status,200);
+  assert.equal(sent[0].url,'https://sync/chef/s/'+link+'/orders');
+  assert.equal(sent[0].headers.has('cookie'),false);
+  assert.equal(sent[0].headers.has('authorization'),false);
+  assert.equal(await sent[0].text(),body);
 });
