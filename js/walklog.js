@@ -5,6 +5,7 @@
  *   walks."<gardenId>|<day>"   one house on one day:
  *     plants    by planting and marked plant (1, or 2 for a second one)      soil    by water zone, or by bed where no zone is set
  *     problems  by problem and where it was seen                             jobs    his one-tap answer, by job and crop
+ *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
  *   tasks."<id>"   his own tasks: the words (body) and the tick, each with its own time, so a tick and a rewording both stand
  * Each reading is one record with the time it was taken (`at`). Two phones on one walk: js/merge.js takes each reading whole from
@@ -148,10 +149,53 @@
     return keep(book, place.gardenId, place.day, 'drain', cropKey, row, data.at);
   }
   function problem(book, gardenId, day, fields) {
-    const row = { code: word(fields.code, Object.keys(F.PROBLEMS), 'the problem') };
+    const row = { code: word(fields.code, [...Object.keys(F.PROBLEMS), 'drySpot', 'puddle'], 'the problem') };
     for (const key of ['plantingId', 'bedId', 'varietyId', 'note', 'photo']) if (text(fields[key])) row[key] = text(fields[key]);
     if (given(fields.severity)) row.severity = word(fields.severity, Object.keys(F.SEVERITY), 'how much of it');
     return keep(book, gardenId, day, 'problems', row.code + '|' + (row.plantingId || row.bedId || 'house'), row, fields.at);
+  }
+  // A clear check is not a dismissal. It must never replace a find, even on the same valve and day.
+  function leak(book, gardenId, day, fields) {
+    const zoneId = need(fields.zoneId, 'the water zone');
+    const zone = book?.zones?.[zoneId];
+    if (!zone || zone.gardenId !== gardenId) throw Error('Choose a zone in this garden.');
+    const result = word(fields.result, ['none', 'found'], 'the leak check');
+    if (result === 'none') return keep(book, gardenId, day, 'leaks', 'none|' + zoneId, { result, zoneId }, fields.at);
+    const bedId = need(fields.bedId, 'the bed');
+    if (!zone.beds?.includes(bedId)) throw Error('Choose a bed on this zone.');
+    const spot = word(fields.spot, SPOTS, 'the spot in the bed');
+    const kind = word(fields.kind, Object.keys(F.LEAK_KINDS), 'the kind of leak');
+    const foundAt = A.stampAfter(null, fields.at);
+    const photo = text(fields.photo);
+    const job = F.farmerTask({ id: text(fields.id), text: F.LEAK_KINDS[kind].task, gardenId, bedId, photo, date: day });
+    const id = job.id;
+    if (book.tasks?.[id] || id.startsWith('none|') || walks(book).some(w => w.leaks?.[id])) throw Error('Choose a new id for the leak.');
+    const row = { id, result, zoneId, bedId, spot, kind, foundAt };
+    if (photo) row.photo = photo;
+    const next = keep(book, gardenId, day, 'leaks', id, row, foundAt);
+    return task(next, { ...job, date: day, at: foundAt });
+  }
+  /** One tap from either the leak card or its To do. Even a repair weeks later belongs to the original find. */
+  function fixLeak(book, id, day, at) {
+    const walk = walks(book).find(w => w.leaks?.[id]?.result === 'found');
+    if (!walk || !given(day)) throw Error('Choose a leak and the day it was fixed.');
+    if (walk.leaks[id].fixedAt) return book;
+    return tick(book, id, day, at);
+  }
+  /** Save the walk's meter bands, not the next day's readings. The answer still stands without a meter. */
+  function turgor(book, gardenId, day, fields) {
+    const crop = need(fields.crop, 'the crop');
+    const answer = word(fields.answer, F.TURGOR, 'how the plants held up');
+    const meters = (fields.meters || (fields.meter ? [fields.meter] : [])).map(m => {
+      const zoneId = need(m.zoneId, 'the water zone');
+      const bedId = need(m.bedId, 'the meter bed');
+      const zone = book?.zones?.[zoneId];
+      if (zone?.gardenId !== gardenId || !zone.beds?.includes(bedId)) throw Error('Choose a meter bed in this zone.');
+      const band = word(m.band, F.WATER_BANDS, 'the meter band');
+      const wetEvenings = number(m.wetEvenings ?? 0, 'wet evenings', 0, 3);
+      return { zoneId, bedId, band, wetEvenings };
+    });
+    return keep(book, gardenId, day, 'turgor', crop, { crop, answer, hot: fields.hot === true, meters }, fields.at);
   }
   /** His answer to one suggested job. */
   function job(book, gardenId, day, fields) {
@@ -173,7 +217,8 @@
     if (!readings[id]) return book;
     const left = { ...readings };
     delete left[id];
-    return { ...book, walks: { ...walks, [key]: { ...walks[key], [part]: left } } };
+    const next = { ...book, walks: { ...walks, [key]: { ...walks[key], [part]: left } } };
+    return part === 'leaks' && readings[id].result === 'found' ? removeTask(next, id) : next;
   }
 
   // ── his tasks ──
@@ -195,8 +240,16 @@
     const tasks = mapOf(book && book.tasks);
     if (!isObj(tasks[id])) throw Error('That task is no longer there.');
     if (given(day)) A.weekOf(day);
-    const row = { on: given(day) ? day : null, at: A.stampAfter(tasks[id].tick, at) };
-    return { ...book, tasks: { ...tasks, [id]: { ...tasks[id], tick: row } } };
+    const walk = walks(book).find(w => w.leaks?.[id]?.result === 'found');
+    const found = walk?.leaks[id];
+    if (found && given(day) && day < walk.date) throw Error('Enter the day the leak was fixed.');
+    const row = { on: given(day) ? day : null, at: A.stampAfter(tasks[id].tick || found, at) };
+    const next = { ...book, tasks: { ...tasks, [id]: { ...tasks[id], tick: row } } };
+    if (!found) return next;
+    const repair = { ...found };
+    if (row.on) repair.fixedAt = row.at;
+    else delete repair.fixedAt;
+    return keep(next, walk.gardenId, walk.date, 'leaks', id, repair, row.at);
   }
   function removeTask(book, id) {
     const left = { ...mapOf(book && book.tasks) };
@@ -241,7 +294,9 @@
   }
   /** One walk as weekPlan's `checkin`. */
   function checkinOf(walk) {
-    return { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil).map(untimed), problems: rows(walk.problems).map(untimed), drain: drainOf(walk) };
+    const turgor = rows(walk.turgor).filter(r => F.TURGOR.includes(r.answer)).map(r => ({ ...untimed(r), date: r.date || walk.date }));
+    return { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil).map(untimed),
+      problems: rows(walk.problems).map(untimed), drain: drainOf(walk), leaks: rows(walk.leaks).map(untimed), turgor };
   }
   /** One task as farmerTask made it: `done` is the day it was ticked, or null. */
   function taskOf(row) {
@@ -261,11 +316,11 @@
   }
   /** The photos a walk or a task names, a walk whose date does not read included: a plan opened over this one must not take them out (js/appsave.js). */
   function photoIds(book) {
-    const named = rows(book && book.walks).flatMap(w => rows(w.problems)).concat(rows(book && book.tasks).map(row => mapOf(row.body)));
+    const named = rows(book && book.walks).flatMap(w => rows(w.problems).concat(rows(w.leaks))).concat(rows(book && book.tasks).map(row => mapOf(row.body)));
     return new Set(named.map(row => row.photo).filter(Boolean));
   }
 
-  const api = { SPOTS, keyOf, plant, soil, drain, problem, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, keyOf, plant, soil, drain, problem, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -624,4 +624,18 @@ t('a plan kept later in the week is not in the season\'s lines as asked on Monda
 });
 t('a day that does not read is refused', () => assert.throws(() => week({}, '2027-02-30')));
 
+t('a midweek wilt and low meter overrule the account on that bed for one day only, without moving the plant walk', () => {
+  const bedId = tomatoes[2].bedId;
+  const zones = { east: { id: 'east', gardenId: HA, name: 'East', beds: [bedId], rate: 2 } };
+  const meter = { zoneId: 'east', bedId, band: 'Getting dry' };
+  let b = walked({ zones }, MON, 11);
+  b = K.turgor(b, HA, DAY, { crop: 'tomato', answer: 'limp', meter, at: at(DAY) });
+  const water = day => houseA(b, day).rows.water[0];
+  assert.ok(!water(MON).turgor && !water(SAT).call);
+  assert.ok(water(DAY).call.run && water(DAY).call.oneOff);
+  assert.equal(houseA(b, DAY).date, MON);
+  assert.ok(!water('2027-05-17').turgor);
+  b = K.turgor(b, HA, SAT, { crop: 'tomato', answer: 'firm', meter, at: at(SAT) });
+  assert.equal(water(SAT).turgor[0].reading, null);
+});
 finished = true;
