@@ -1608,5 +1608,145 @@ t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out
   }
 });
 
+// #866. Two valves on one injector on the made-up farm. A fill is 20 gal,
+// and each 50 min at 1 gpm through 1:50 should draw 1 gal per valve.
+function drip(draws = [], shared = false) {
+  const W = req('waterfeed.js');
+  const beds = [...new Set(F.units(eng, A, DATE).climate.occupants.map(o => o.bedId))];
+  const zone = (id, bed) => ({ id, name: id, gardenId: A, rate: 1, beds: [bed] });
+  const zones = { east: zone('east', beds[0]) };
+  if (shared) zones.west = zone('west', beds[1]);
+  const reports = {};
+  const add = r => { reports[r.id] = r; };
+  const time = (i, h = 12) => new Date(Date.UTC(2027, 4, i + 1, h)).toISOString();
+  const run = (i, minutes, meter, z = zones.east) => add(W.run(z, { at: time(i), entered: time(i), id: z.id + i, elapsed: minutes, planned: minutes, status: 'Completed', meter }));
+  const meter = { id: 'p', gateway: 'Barn', channel: 'soil_ch1', gardenId: A, startAt: time(-2), bedId: beds[0], spot: 'middle' };
+  const point = (i, h, pctUsable) => ({ ...meter, id: i + '-' + h, kind: 'soilmoisture', at: time(i, h), pctUsable });
+  const book = { zones, reports, probePlacements: { p: meter }, fedBy: { ['garden:' + A]: 'd' },
+    dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } } };
+  for (let i = 0; i <= draws.length; i++) {
+    const id = 'fill' + i;
+    add({ id, job: id, kind: 'refill', at: time(i, 9), entered: time(i, 9), tankId: 'd', gallons: 20, ratio: 50,
+      remainder: i ? 20 - draws[i - 1] * Object.keys(zones).length : 0 });
+    if (i < draws.length) for (const z of Object.values(zones)) run(i, 50, null, z);
+  }
+  const read = (opts = {}) => F.leakReport(withWater(book), DATE, opts);
+  return { book, read, run, point, time, beds };
+}
+t('leak draw learns on fill six and names a shared house only once until a meter locates it', () => {
+  assert.equal(drip([1, 1, 1, 1, 1.41]).read().items.length, 0);
+  const x = drip([1, 1, 1, 1, 1, 1.41], true);
+  const first = x.read().items;
+  assert.equal(first.length, 1);
+  assert.equal(first[0].verdict, 'Possible');
+  assert.equal(first[0].zoneId, null);
+  assert.equal(first[0].draw.expected, 2);
+  assert.equal(first[0].draw.upper, 125);
+  const readings = [x.point(6, 13, 50), x.point(6, 18, 62)];
+  const items = x.read({ readings }).items;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].verdict, 'Likely');
+  assert.equal(items[0].bedId, x.beds[0]);
+  assert.equal(items[0].zoneId, 'east');
+  assert.equal(items[0].draw.measured, false);
+  assert.equal(F.digest(F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A, readings })).needsYou.filter(v => v === items[0].text).length, 1);
+});
+t('leak limits widen with scatter and a dismissal, while a blockage and high current have their own jobs', () => {
+  assert.equal(drip([0.8, 1.2, 1, 0.8, 1.2, 1.4]).read().items.length, 0);
+  assert.equal(drip([1.6]).read().items[0].verdict, 'Possible');
+  assert.equal(drip([2.1]).read().items[0].verdict, 'Likely');
+  const x = drip([1, 1, 1, 1, 1, 1.45]);
+  const kept = req('advicelog.js').notALeak(x.book, x.read().items[0], DATE, x.time(12));
+  assert.equal(F.leakReport(withWater(kept), DATE).items.length, 0);
+  const later = drip([1, 1, 1, 1, 1, 1.45, 1.43]);
+  later.book.weeks = req('advicelog.js').notALeak(x.book, x.read().items[0], '2027-05-07', x.time(6)).weeks;
+  assert.equal(later.read().items.length, 0);
+  const low = drip([0.74]).read({ alerts: [{ zoneId: 'east', kind: 'High Current' }] });
+  assert.deepEqual(low.tasks.map(t => t.kind).sort(), ['blockage', 'zone-off']);
+  assert.equal(low.items.length, 0);
+});
+t('leak rise needs eight usable points in six hours, away from rain and runs', () => {
+  const x = drip();
+  const points = [x.point(2, 12, 22), x.point(2, 18, 30)];
+  const test = readings => x.read({ readings }).items.length;
+  assert.equal(test(points), 1);
+  assert.equal(test([points[0], x.point(2, 19, 40)]), 0);
+  assert.equal(test([points[0], x.point(2, 16, 29)]), 0);
+  assert.equal(test(points.map(p => ({ ...p, value: p.pctUsable, pctUsable: undefined }))), 0);
+  const garden = plan.gardens.find(g => eng.envOf(plan.beds.find(b => b.gardenId === g.id) || {}) === 'field');
+  assert.ok(garden);
+  {
+    const bed = plan.beds.find(b => b.gardenId === garden.id);
+    const y = drip();
+    Object.assign(y.book.zones.east, { gardenId: garden.id, beds: [bed.id] });
+    Object.assign(y.book.probePlacements.p, { gardenId: garden.id, bedId: bed.id });
+    const readings = points.map(r => ({ ...r, gardenId: garden.id }));
+    assert.equal(y.read({ readings, countedRain: () => 0 }).items.length, 1);
+    assert.equal(y.read({ readings, countedRain: () => 0.1 }).items.length, 0);
+  }
+  x.run(2, 10);
+  assert.equal(test(points), 0);
+});
+t('leak weak response needs two consecutive long runs on the same probe', () => {
+  const x = drip();
+  const readings = [];
+  const add = (i, rise, minutes = 10) => {
+    x.run(i, minutes);
+    readings.push(x.point(i, 11, 50), x.point(i, 13, 50 + rise));
+    return x.read({ readings }).items.length;
+  };
+  assert.equal(add(0, 12), 0);
+  assert.equal(add(1, 3), 0);
+  assert.equal(add(2, 1, 9), 0);
+  assert.equal(add(3, 3), 0);
+  assert.equal(add(4, 3), 1);
+});
+t('leak metered gallons replace the stock estimate and learn separately', () => {
+  const x = drip([2.2]);
+  x.run(3, 20, 20);
+  assert.equal(x.read().items.length, 0);
+  x.run(4, 20, 28);
+  const [item] = x.read().items;
+  assert.equal(item.draw.actual, 28);
+  assert.equal(item.draw.measured, true);
+  assert.equal(item.draw.history.length, 2);
+});
+t('leak open keeps probes and the approved schedule, counts water again from repair and sizes next Monday', () => {
+  const x = drip();
+  const found = { result: 'found', zoneId: 'east', bedId: x.beds[0], foundAt: x.time(10) };
+  x.book.walks = { w: { gardenId: A, date: '2027-05-11', leaks: { east: found } } };
+  const row = (date, obs = []) => F.weekPlan({ engine: withWater(x.book), date, gardenId: A, referenceMinutes: { east: 40 },
+    soil: { east: { days: [{ date: DATE, appliedIn: 1, etcIn: 0.2 }], obs } } }).rows.water[0];
+  assert.equal(x.read().items[0].verdict, 'Found');
+  assert.equal(row(DATE).minutes, null);
+  assert.equal(row(DATE).call, undefined);
+  assert.ok(row(DATE).soil.drIn > 0.2);
+  assert.equal(row(DATE, [{ date: DATE, feel: 'dry', from: 'probe' }]).soil.source, 'probe');
+  x.run(11, 20, 20);
+  const irrigation = () => req('waterneed.js').bedWaterNeed(withWater(x.book), x.beds[0], DATE).irrigation;
+  assert.equal(irrigation().notCounted, 1);
+  found.fixedAt = x.time(12, 10);
+  x.run(12, 20, 20);
+  assert.equal(irrigation().gallons, 20);
+  assert.equal(x.read().items.length, 0);
+  assert.equal(row(DATE).minutes, null);
+  assert.ok(row('2027-05-17').minutes > 0);
+});
+
+t('leak repair day credits only water run outside the broken interval even without a time on the daily row', () => {
+  const x = drip();
+  const found = { result: 'found', zoneId: 'east', bedId: x.beds[0], foundAt: x.time(10), fixedAt: x.time(12, 14) };
+  x.book.walks = { w: { gardenId: A, date: '2027-05-11', leaks: { east: found } } };
+  const balance = (appliedIn, at) => F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A,
+    soil: { east: { days: [{ date: DATE, appliedIn, etcIn: 0.2, at }] } } }).rows.water[0].soil.drIn;
+  x.run(12, 20, 20);
+  const dry = balance(0);
+  assert.equal(balance(0.2), dry);
+  assert.equal(balance(0.2, x.time(12, 12)), dry);
+  const run = x.book.reports.east12;
+  x.book.reports.repaired = { ...run, job: 'repaired', id: 'repaired', at: x.time(12, 15) };
+  assert.equal(balance(0.4), balance(0.2, x.time(12, 15)));
+  assert.ok(balance(0.4) < dry);
+});
 finished = true;
 

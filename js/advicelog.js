@@ -199,6 +199,32 @@
   const propose = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'proposal', { from: plainValue(fields.from), to: plainValue(fields.to) });
   /** His answer, with the figure it was given for. */
   const answerChange = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'answer', { fate: word(fields.fate, ANSWERS, 'an answer'), to: plainValue(fields.to) });
+  // A dismissal is an answer to a specific reading. Use the existing per-change
+  // merge and backup rules, keeping each source and reading separate.
+  function notALeak(book, item, day, at) {
+    if (!item?.gardenId || !item.source || !['Possible', 'Likely'].includes(item.verdict)) throw Error('Choose a suspected leak.');
+    const percent = item.draw?.high ? item.draw.percent : 0;
+    const evidence = item.draw?.high ? item.draw : item.signs?.[0];
+    const observed = Date.parse(evidence?.at);
+    if (!Number.isFinite(observed)) throw Error('Choose a dated leak reading.');
+    const unitId = observed + '|' + (evidence.kind || 'draw') + '|' + item.source;
+    return answerChange(book, item.gardenId, day, { module: 'water', what: 'leak', unitId,
+      fate: 'declined', to: percent, at });
+  }
+  function leakAnswers(book) {
+    const answers = [];
+    for (const week of Object.values(book?.weeks || {})) {
+      for (const [key, change] of Object.entries(week?.changes || {})) {
+        const a = change?.answer;
+        if (!key.startsWith('water|leak|') || a?.fate !== 'declined' || !Number.isFinite(Date.parse(a.at))) continue;
+        const source = key.split('|').slice(4).join('|');
+        if (!source) continue;
+        answers.push({ source, ms: Date.parse(a.at), percent: figure(a.to) || 0 });
+      }
+    }
+    return answers;
+  }
+
   /** How a change stands: his answer, where it was given for the figure now proposed; else it is only proposed. */
   function fateOf(change) {
     if (!isObj(change) || !isObj(change.answer)) return 'proposed';
@@ -262,7 +288,7 @@
   }
   const linkName = key => (LINKS.find(l => l.key === key) || { name: key }).name;
 
-  const api = { LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, dayOf, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
+  const api = { notALeak, leakAnswers, LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, dayOf, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
     CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, weekBefore, propose, answerChange, fateOf, readBack };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.LRFAdviceLog = api;
