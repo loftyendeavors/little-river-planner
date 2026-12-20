@@ -16,19 +16,24 @@ export function orderProgress(o) {
   const weighed = o.lines.some(l=>l.final!=null && l.final!==(l.approved ?? l.requested))
   if (o.state==='declined') return {label:stateLabel.declined,step:-1}
   const step = o.state==='final' ? o.dispatchedAt ? 3 : 2 : o.state==='reserved' ? 1 : 0
-  const label = ['Waiting for the farm','Reserved for you','Ready to go','On the way'][step]
+  const label = ['Waiting for the farm','Approved','Ready to go','On the way'][step]
   const note = step===0 ? 'The farm will confirm what it can fill.' :
-    step===1 ? (adjusted?'Short harvest. These quantities are set aside for you. ':'')+'Your total will update after packing.' :
+    step===1 ? (adjusted?'The farm adjusted your order. ':'')+'Your total will update after packing.' :
     (adjusted||weighed) ? 'Quantities changed. Only the packed amounts are billed.' : ''
   return {label,step,note,changed:adjusted||weighed}
+}
+// Keep a denied item on the receipt as a record of the request only.
+export function receiptLines(o) {
+  return o.lines.map(l=>o.state==='declined'?{...l,final:0}:l)
 }
 const detail = lines => lines.map(l => {
   const n = l.final ?? l.approved ?? l.amount ?? l.requested
   const changes = l.requested!=null && n!==l.requested
   const history = changes ? 'Requested '+amountLabel(l,l.requested)+
     (l.approved!=null && l.approved!==l.requested && l.approved!==n?' · Reserved '+amountLabel(l,l.approved):'') : ''
+  const reason = !n && (l.declineReason || l.reservationReason)
   return `<div class="co-line"><div><b>${esc(l.name)}</b>
-    <small>${l.variety ? esc(l.variety)+' · ' : ''}${n ? esc(amountLabel(l,n))+' × '+cash(l.cents):'Unavailable'}</small>
+    <small>${l.variety ? esc(l.variety)+' · ' : ''}${n ? esc(amountLabel(l,n))+' × '+cash(l.cents):esc(reason || 'Unavailable')}</small>
     ${history?`<small>${esc(history)}</small>`:''}</div><b>${cash(sum([l]))}</b></div>`
 }).join('')
 function receiptView(o,received) {
@@ -39,7 +44,7 @@ function receiptView(o,received) {
     ${status.step<0?'':`<div class="co-steps" aria-label="Delivery progress">
       ${['Requested','Approved','Packed','Sent'].map((t,i)=>`<span class="${i<=status.step?'co-reached':''}" ${i===status.step?'aria-current="step"':''}>${t}</span>`).join('')}</div>`}
     ${status.note?`<p class="${status.changed?'co-short':'co-info'}">${status.note}</p>`:''}
-    ${detail(o.lines)}
+    ${detail(receiptLines(o))}
     ${o.note ? `<p>${esc(o.note)}</p>`:''}</section>`
 }
 
