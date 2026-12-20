@@ -504,7 +504,10 @@
     const leaks = report.items.filter(included);
     const all = [...leaks, ...report.tasks.filter(included)];
     const fixed = rows('zones', garden?.id).filter(z => report.states[z.id]?.held && !report.states[z.id].open);
-    if (!all.length && !fixed.length) return null;
+    const unmarked = (report.unmarkedMeters || []).filter(included);
+    if (!all.length && !fixed.length && !unmarked.length) {
+      return null;
+    }
     const detail = h('div');
     let selected;
     function select(item, focus) {
@@ -524,10 +527,15 @@
         h('button.lk-title', { type: 'button', onclick: () => select(item, true) },
           h('b', leakVerdict(item) + ' · ' + item.name), h('span', leakPlace(item)), item.open && h('span', 'Not counted · runs as approved')),
         h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-check-leak' } }, item.action)])));
+    const unmarkedNote = unmarked.length
+      ? h('p.wf-note', { dataset: { hook: 'wf-meter-rise-off' } },
+        'Meter-rise leak check is off until ' + (unmarked.length === 1 ? 'the soil meter is' : unmarked.length + ' soil meters are') + ' marked full and refill point.')
+      : null;
     return h('div.lk-needs', { dataset: { hook: 'wf-needs' } },
       all.length ? h('div' + (leaks.length ? '.lk-pair' : ''), needs, leaks.length ? waterMap(leaks, select) : null) : null,
       leaks.length ? detail : null,
-      fixed.map(z => h('div.lk-box', h('b', z.name + ' · Fixed'), note('Inches count again from the repair. Autopilot sizes this zone next Monday.'))));
+      fixed.map(z => h('div.lk-box', h('b', z.name + ' · Fixed'), note('Inches count again from the repair. Autopilot sizes this zone next Monday.'))),
+      unmarkedNote);
   }
 
   /** The Water page, at its Dosatrons: every tank, or one's set-up. */

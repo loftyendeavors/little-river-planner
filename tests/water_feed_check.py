@@ -1050,6 +1050,26 @@ try:
               marker.evaluate("""b => getComputedStyle(b,'::before').animationName === 'none'
                   && parseFloat(getComputedStyle(b).borderTopLeftRadius) < b.offsetWidth / 2""")
               and not page.locator('[data-hook="wf-leak-dismiss"]').count() and not errors, errors)
+        page.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a';
+            const bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            LRFApp.saveWaterFeed({ zones: { east }, probePlacements: { p },
+                soil: { r1: { ...p, id: 'r1', at: at(8, 12), kind: 'soilmoisture', value: 21 } } }, 'Unmarked soil meter');
+        }""")
+        unmarked_note = page.locator('[data-hook="wf-meter-rise-off"]')
+        shown_unmarked = unmarked_note.is_visible() and 'marked full and refill point' in unmarked_note.inner_text()
+        page.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            const p = { ...b.probePlacements.p, marks: { full: { reading: 27, at: at(1, 8) }, refill: { reading: 17, at: at(1, 9) } } };
+            LRFApp.saveWaterFeed({ ...b, probePlacements: { ...b.probePlacements, p } }, 'Mark meter full and refill');
+        }""")
+        check('Water shows a quiet note while a placed soil meter is unmarked and clears it once marked full and refill point',
+              shown_unmarked and unmarked_note.count() == 0 and not errors,
+              {'shown_unmarked': shown_unmarked, 'after_count': unmarked_note.count(), 'errors': errors})
         browser.close()
 except Exception as exc:
     failed.append(str(exc))
