@@ -1552,6 +1552,13 @@ body.phone .dialog .hv-var-btn { min-height: var(--control-phone); display: inli
 .dialog ul.hv-from li { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--type-13); }
 .dialog ul.hv-from li b { flex: 1; min-width: 0; font-weight: 600; }
 .dialog ul.hv-from li span { font: 500 var(--type-13) var(--mono); color: var(--ink-2); white-space: nowrap; }
+.dialog .hv-demand-row { display: grid; gap: var(--space-4); margin-bottom: var(--space-8); }
+.dialog .hv-demand-row .su-pair[hidden], .dialog .hv-demand-note[hidden] { display: none; }
+.dialog .hv-demand-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); padding: var(--space-8) var(--space-12); border-radius: var(--corner-8); background: var(--warn-soft); color: var(--ink); font-size: var(--type-13); }
+.dialog .hv-demand-note.removed { background: var(--surface); border: 1px solid var(--line-soft); color: var(--ink-2); }
+.dialog .hv-demand-note .btn.small { margin-left: 0; }
+.dialog .hv-demand-row input[aria-invalid="true"] { border-color: var(--bad); }
+body.phone .dialog .hv-demand-note .btn { min-height: var(--control-phone); }
 #printSheet { display: none; }
 /* the crew's sheets (#269): ink on white, nothing carried by colour alone; landscape letter for the map, portrait for the benches */
 .crew-print[hidden] { display: none; }
