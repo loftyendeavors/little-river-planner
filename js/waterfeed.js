@@ -537,6 +537,215 @@
     const on = zoneFlowOn(eng, zone, flow.gpm, date);
     return { gpm: on.gpm, beds: on.beds.filter(x => x.gpm > 0).map(x => x.bed.id) };
   }
+  const validLines = n => (Number.isInteger(n) && n >= 1 && n <= 6 ? n : null);
+  function parseLocalDate(raw) {
+    if (raw instanceof Date) {
+      return Number.isFinite(raw.getTime()) ? raw : null;
+    }
+    const text = String(raw || '').trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!m) {
+      return null;
+    }
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const dayNum = Number(m[3]);
+    const dt = new Date(y, mo - 1, dayNum);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== dayNum) {
+      return null;
+    }
+    return dt;
+  }
+  function modeCount(entries) {
+    if (!entries.length) {
+      return null;
+    }
+    const buckets = new Map();
+    for (const entry of entries) {
+      const lines = validLines(entry.lines);
+      if (lines == null) {
+        continue;
+      }
+      const cur = buckets.get(lines) || { lines, count: 0, latestAt: -Infinity, by: null };
+      cur.count += 1;
+      const at = Number.isFinite(entry.at) ? entry.at : -Infinity;
+      if (cur.by == null || at > cur.latestAt) {
+        cur.latestAt = at;
+        cur.by = entry.by || cur.by;
+      }
+      buckets.set(lines, cur);
+    }
+    const ranked = [...buckets.values()].sort((a, b) => (b.count - a.count) || (b.latestAt - a.latestAt) || (a.lines - b.lines));
+    return ranked[0] || null;
+  }
+  /** A bed's lines on a day, with fallback where unset (#799): same crop in the same garden, else Crop data default, else the garden's most common. */
+  function assumedBedLinesOn(eng, bed, date) {
+    const d = parseLocalDate(date);
+    if (!bed || !d) {
+      return { lines: null, assumed: false, from: null, by: null, plantings: [] };
+    }
+    const here = eng.plantingsIn(bed.id)
+      .map(p => ({ p, r: eng.calc(p) }))
+      .filter(o => o.r && inGround(eng, o.p, o.r, d))
+      .sort((a, b) => {
+        const diff = Number(eng.occupancyFrom(a.p, a.r)) - Number(eng.occupancyFrom(b.p, b.r));
+        return diff || String(a.p.id).localeCompare(String(b.p.id));
+      })
+      .map(o => o.p);
+    if (!here.length) {
+      return { lines: 0, assumed: false, from: null, by: null, plantings: [] };
+    }
+    const own = resolveLines(eng, here);
+    if (own.from === 'planting' && validLines(own.lines) != null) {
+      return { lines: own.lines, assumed: false, from: 'planting', by: own.by, plantings: here };
+    }
+    const peers = (eng.plan.beds || []).filter(b => b && b.id !== bed.id && b.gardenId === bed.gardenId && b.active !== false && eng.isSoilBed(b));
+    const peerVotes = (matchCropId, inGroundOnly) => {
+      const votes = [];
+      for (const peer of peers) {
+        const list = eng.plantingsIn(peer.id)
+          .map(p => ({ p, r: eng.calc(p) }))
+          .filter(o => {
+            if (!o.r) {
+              return false;
+            }
+            if (matchCropId && o.p.cropId !== matchCropId) {
+              return false;
+            }
+            if (inGroundOnly) {
+              return inGround(eng, o.p, o.r, d);
+            }
+            return !o.p.failed && o.p.workflow?.outcome !== 'failed';
+          })
+          .map(o => o.p);
+        if (!list.length) {
+          continue;
+        }
+        const resolved = resolveLines(eng, list);
+        if (resolved.from === 'planting' && validLines(resolved.lines) != null) {
+          votes.push({ lines: resolved.lines, at: setAt(resolved.by), by: resolved.by });
+        }
+      }
+      return votes;
+    };
+    const cropIds = [...new Set(here.map(p => p.cropId).filter(Boolean))];
+    for (const cropId of cropIds) {
+      const standing = peerVotes(cropId, true);
+      const picked = modeCount(standing.length ? standing : peerVotes(cropId, false));
+      if (picked) {
+        return { lines: picked.lines, assumed: true, from: 'garden-crop', by: picked.by, plantings: here };
+      }
+    }
+    const cropDefault = here.find(p => validLines(eng.crop(p.cropId)?.tapeLines) != null);
+    if (cropDefault) {
+      return { lines: eng.crop(cropDefault.cropId).tapeLines, assumed: true, from: 'crop', by: cropDefault, plantings: here };
+    }
+    const gardenStanding = peerVotes(null, true);
+    const gardenPicked = modeCount(gardenStanding.length ? gardenStanding : peerVotes(null, false));
+    if (gardenPicked) {
+      return { lines: gardenPicked.lines, assumed: true, from: 'garden', by: gardenPicked.by, plantings: here };
+    }
+    const cropVotes = [];
+    for (const peer of peers) {
+      const list = eng.plantingsIn(peer.id)
+        .map(p => ({ p, r: eng.calc(p) }))
+        .filter(o => o.r && inGround(eng, o.p, o.r, d))
+        .map(o => o.p);
+      if (!list.length) {
+        continue;
+      }
+      const resolved = resolveLines(eng, list);
+      if (resolved.from === 'crop' && validLines(resolved.lines) != null) {
+        cropVotes.push({ lines: resolved.lines, at: null, by: resolved.by });
+      }
+    }
+    const cropGardenPicked = modeCount(cropVotes);
+    if (cropGardenPicked) {
+      return { lines: cropGardenPicked.lines, assumed: true, from: 'garden', by: cropGardenPicked.by, plantings: here };
+    }
+    return { lines: null, assumed: false, from: null, by: null, plantings: here };
+  }
+  /** Sibling of zoneFlowOn (#799): every bed's rate in gpm and in/hr, assuming lines where unset instead of returning gpm: null for the whole valve. */
+  function zoneBedRatesOn(book, eng, zone, date) {
+    const d = parseLocalDate(date);
+    const bedIds = Array.isArray(zone?.beds) ? zone.beds : Array.isArray(zone?.bedIds) ? zone.bedIds : [];
+    if (!bedIds.length || !d) {
+      return { gpm: null, beds: [], perHundred: null, basis: null, source: null, why: 'No served beds' };
+    }
+    const firstBed = bedIds.map(id => eng.bedOf(id)).find(Boolean);
+    const gardenId = zone.gardenId || firstBed?.gardenId || '';
+    const garden = (eng.plan.gardens || []).find(g => g.id === gardenId) || null;
+    const basis = garden ? bedBasis(eng, garden) : null;
+    const areaOf = basis ? basis.areaOf : () => 0;
+    const flow = gardenId && gardenFlow(book, gardenId);
+    const buildTapeRows = (perHundred, resolveBed, source, basisLabel) => {
+      const rows = [];
+      for (const id of bedIds) {
+        const bed = eng.bedOf(id);
+        if (!bed || bed.active === false) {
+          rows.push({ bed: bed || null, bedId: id, planted: false, lines: null, assumed: false, from: null, gpm: null, area: 0, inPerHour: null, why: 'Bed ' + (bed ? bed.bed : id) + ' is out of use' });
+          continue;
+        }
+        if (!eng.isSoilBed(bed)) {
+          continue;
+        }
+        const area = areaOf(bed.id);
+        const on = resolveBed(bed);
+        if (!on.plantings.length) {
+          rows.push({ bed, bedId: bed.id, planted: false, lines: 0, assumed: false, from: null, gpm: 0, area, inPerHour: 0, why: '' });
+          continue;
+        }
+        if (!(bed.l > 0) || !(bed.w > 0) || !(area > 0)) {
+          rows.push({ bed, bedId: bed.id, planted: true, lines: on.lines, assumed: on.assumed, from: on.from, gpm: null, area, inPerHour: null, why: 'Bed ' + bed.bed + ' has no size' });
+          continue;
+        }
+        if (on.lines == null) {
+          rows.push({ bed, bedId: bed.id, planted: true, lines: null, assumed: false, from: null, gpm: null, area, inPerHour: null, why: 'Lines not set in bed ' + bed.bed });
+          continue;
+        }
+        const gpm = bedGpm(perHundred, bed.l, on.lines);
+        const inPerHour = gpm != null && area > 0 ? inchesOver(gpm * 60, area) : null;
+        rows.push({ bed, bedId: bed.id, planted: true, lines: on.lines, assumed: on.assumed, from: on.from, gpm, area, inPerHour, why: '' });
+      }
+      if (!rows.length) {
+        return { gpm: null, beds: rows, perHundred, basis: basisLabel, source, why: 'No served beds' };
+      }
+      const bad = rows.find(x => x.gpm == null);
+      if (bad) {
+        return { gpm: null, beds: rows, perHundred, basis: basisLabel, source, why: bad.why };
+      }
+      const total = rows.reduce((sum, x) => sum + x.gpm, 0);
+      return { gpm: total > 0 ? total : null, beds: rows, perHundred, basis: basisLabel, source, why: total > 0 ? '' : NOTHING };
+    };
+    if (flow) {
+      return buildTapeRows(flow.gpm, bed => assumedBedLinesOn(eng, bed, d), 'tape', flow.basis);
+    }
+    if (zone.tapeRate != null && Number.isFinite(Number(zone.tapeRate)) && Number(zone.tapeRate) > 0 && validLines(zone.lines) != null) {
+      const rate = Number(zone.tapeRate);
+      const count = zone.lines;
+      return buildTapeRows(rate, bed => {
+        const on = bedLinesOn(eng, bed, d);
+        return { lines: on.plantings.length ? count : 0, assumed: false, from: on.plantings.length ? 'zone' : null, plantings: on.plantings };
+      }, 'zone-tape', 'Typed tape rate');
+    }
+    if (Number.isFinite(zone.rate) && zone.rate > 0) {
+      const areas = bedIds.map(id => areaOf(id));
+      const validAll = areas.length > 0 && areas.every(a => a > 0);
+      const totalArea = validAll ? areas.reduce((sum, a) => sum + a, 0) : 0;
+      const rateInPerHour = validAll ? inchesOver(zone.rate * 60, totalArea) : null;
+      const rows = bedIds.map((id, i) => {
+        const bed = eng.bedOf(id);
+        const area = areas[i];
+        const planted = Boolean(bed && bed.active !== false && eng.isSoilBed(bed) && bedLinesOn(eng, bed, d).plantings.length > 0);
+        if (!bed || bed.active === false || !(area > 0)) {
+          return { bed: bed || null, bedId: id, planted, lines: null, assumed: false, from: null, gpm: null, area, inPerHour: null, why: 'Bed ' + (bed ? bed.bed : id) + ' has no size' };
+        }
+        return { bed, bedId: bed.id, planted, lines: null, assumed: false, from: null, gpm: validAll ? zone.rate * area / totalArea : null, area, inPerHour: rateInPerHour, why: '' };
+      });
+      return { gpm: validAll ? zone.rate : null, beds: rows, perHundred: null, basis: 'Rated flow', source: 'zone-rate', why: validAll ? '' : 'A bed in this zone has no known size' };
+    }
+    return { gpm: null, beds: [], perHundred: null, basis: null, source: null, why: 'Zone flow not set' };
+  }
   /** The ground each bed's water is counted over: its share of the house's floor under cover, else its length by its spacing. */
   function bedBasis(eng, garden) {
     const beds = eng.plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && eng.isSoilBed(b));
@@ -1459,7 +1668,7 @@
 
   const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
-    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
+    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, assumedBedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, zoneBedRatesOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     LAB_TUNNEL_TARGET, labDate, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
     FERTILITY_METHODS, FERTILITY_METHOD_LABELS, DEFAULT_CROP_TARGETS, cropTargetsMap, cropTargetsList, cropTargetKey, cropTargetFor, cropTarget, saveCropTarget, resetCropTarget, fertilityChecks, fertilityCheck, saveFertilityCheck, removeFertilityCheck, plantingChecks, plantingFertility };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;

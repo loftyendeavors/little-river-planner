@@ -44,7 +44,7 @@
     const rowsOf = part => Object.fromEntries(Object.entries(walk[part] || {}).filter(([, row]) => isRow(row)));
     const plants = rowsOf('plants');
     const read = F.plantsRead(Object.values(plants), F.units(eng, walk.gardenId, walk.date, links).climate.occupants);
-    return { ...walk, plants, soil: rowsOf('soil'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
+    return { ...walk, plants, soil: rowsOf('soil'), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
   }
   /** The walks of one week read as one: the later reading of a plant, a zone, a problem or a job stands. Its day is the last one plants were read on; each squeeze keeps its own. */
   function joined(walks) {
@@ -53,7 +53,13 @@
     const read = walks.filter(w => w.read);
     const { gardenId, date } = (read.length ? read : walks).at(-1);
     const soil = Object.assign({}, ...walks.map(w => Object.fromEntries(Object.entries(w.soil).map(([id, row]) => [id, { ...row, date: w.date }]))));
-    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, problems: part('problems'), jobs: part('jobs') };
+    const turgor = {};
+    for (const walk of walks) {
+      for (const [crop, row] of Object.entries(walk.turgor)) {
+        if (F.TURGOR.includes(row.answer)) turgor[crop] = { ...row, date: walk.date };
+      }
+    }
+    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, turgor, problems: part('problems'), jobs: part('jobs') };
   }
   /** A walk in weekPlan's shape, each plant and problem with its variety: the plan's own where the reading does not say. */
   function checkin(eng, walk) {
@@ -199,11 +205,12 @@
       inches: !whole || inches.includes(null) ? null : round(inches.reduce((total, x) => total + x, 0), 2) };
   }
   /** One valve's line for the week. The four figures of a schedule stay empty until #497 works them out; what the week already changes for this valve is said in the digest's own words. In a house the model does not steer there is no week: the valve runs as scheduled. */
-  function valveLine(ctx, zone, { week, walk, day, seen, current, areaOf }) {
+  function valveLine(ctx, zone, { week, walk, day, seen, current, areaOf, consensus }) {
     const { eng, book, opts } = ctx;
     const plantings = zone.occupants.map(o => eng.planting(o.plantingId));
     const injectors = new Map(zone.bedIds.map(id => D.sourceOf(book, eng.bedOf(id))?.dosatron).filter(Boolean).map(d => [d.id, d]));
     const squeeze = F.feltIn(zone.id, zone.bedIds, walk && K.checkinOf(walk)).at(-1);
+    const turgor = week?.rows.water.find(r => r.unitId === zone.id)?.turgor;
     const byHand = !!week && week.mode === 'hand';
     const changes = byHand || !week ? [] : F.digest(week, current).changes.filter(c => c.module === 'water' && c.unitId === zone.id);
     const checks = plantings.map(p => ({ plantingId: p.id, ...W.plantingFertility(seen, p, eng.plan, { asOf: day }) })).filter(x => x.latestCheck);
@@ -211,8 +218,10 @@
       crops: [...new Set(zone.occupants.map(o => o.crop || o.cropId))],
       lastWeek: lastWeekOf(ctx, zone.id, areaOf),
       thisWeek: { state: byHand ? 'held' : changes.length ? 'proposed' : 'as scheduled', runsADay: null, minutesARun: null, first: null, last: null, changes },
+      consensus: consensus || null,
       feed: { injectors: [...injectors.values()].map(d => ({ id: d.id, name: d.name })), ratio: injectors.size === 1 ? [...injectors.values()][0].ratio : null, sharedWith: [] },
-      restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, probes: probesOf(eng, seen, zone.occupants, day), forecast: !!opts.forecast,
+      restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, ...(turgor ? { turgor } : {}),
+        probes: probesOf(eng, seen, zone.occupants, day), forecast: !!opts.forecast,
         rootZone: checks.map(x => ({ plantingId: x.plantingId, date: x.latestCheck.date, method: x.latestCheck.method, ec: x.latestCheck.ec, status: x.status })) } };
   }
   /** Two valves on one Dosatron cannot be fed apart: each names the others. */
@@ -258,7 +267,21 @@
     const here = units.climate.occupants;
     const zones = units.zones.filter(z => !z.proposed);
     const areaOf = areaFor(gardenId);
-    const linesFor = (week, current) => zones.map(z => valveLine(ctx, z, { week, walk: kept.walk, day, seen, current, areaOf }));
+    const walkCheckin = kept.walk ? checkin(eng, kept.walk) : undefined;
+    const consensuses = {};
+    for (const z of zones) {
+      if ((z.bedIds || []).length <= 1) {
+        continue;
+      }
+      consensuses[z.id] = F.valveConsensus(eng, seen, book.zones[z.id], day, {
+        checkin: walkCheckin,
+        link: links[gardenId],
+        forecastDays: opts.forecast && Array.isArray(opts.forecast.days) ? opts.forecast.days : undefined,
+        et0In: opts.forecast && finite(opts.forecast.et0In) ? opts.forecast.et0In : undefined,
+        hotEt0In: opts.forecast && finite(opts.forecast.hotEt0In) ? opts.forecast.hotEt0In : undefined
+      });
+    }
+    const linesFor = (week, current) => zones.map(z => valveLine(ctx, z, { week, walk: kept.walk, day, seen, current, areaOf, consensus: consensuses[z.id] || null }));
     if (here.length && !here.some(o => o.crop)) return { season: kept.season, valves: linesFor(), notKnown: ['steered-crop'] };   // no week, and never "empty": something stands here that the model does not steer
     const current = heldNow(kept.season, date, farmDay);
     const { state, last } = startOf(kept, book, gardenId, day);
@@ -273,13 +296,23 @@
     const soil = {};
     for (const z of zones) {
       const rate = inPerHour(eng, book, book.zones[z.id], day, areaOf);
-      if (rate) soil[z.id] = { zone: { inPerHour: rate } };
+      const consensus = consensuses[z.id] || null;
+      const plantedBeds = consensus ? consensus.beds.length : 0;
+      const distinctCrops = consensus ? new Set(consensus.beds.map(b => b.crop || b.cropId).filter(Boolean)).size : 0;
+      const hasAssumed = consensus ? consensus.beds.some(b => b.assumed) : false;
+      const varyingRates = consensus && consensus.beds.length > 1 && new Set(consensus.beds.map(b => b.inPerHour).filter(finite)).size > 1;
+      const leadRate = consensus && consensus.lead && finite(consensus.lead.inPerHour) ? round(consensus.lead.inPerHour, 3) : null;
+      const useConsensusRate = Boolean(consensus && (distinctCrops > 1 || hasAssumed || varyingRates || (plantedBeds > 1 && !rate)) && leadRate > 0);
+      const effectiveRate = useConsensusRate ? leadRate : rate;
+      if (effectiveRate) {
+        soil[z.id] = { zone: { inPerHour: effectiveRate } };
+      }
     }
     const daysIn = crop => Math.max(...here.filter(o => o.crop === crop).map(o => o.ageDays), -1);
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
-    const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: kept.walk ? checkin(eng, kept.walk) : undefined, checkins: kept.past.map(w => checkin(eng, w)),
-      state, last, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+    const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
+      state, last, asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
@@ -333,7 +366,61 @@
     return out;
   }
 
-  const api = { farmWeek, NO_PLACE };
+  // Read-only preview. Recompute age and neighbours on each forecast day.
+  // Read the lean chosen for CLIMATE by the walk, never the overall lean,
+  // which may have gone to water instead. Do not carry it into another week.
+  function climateOutlook(eng, gardenId, date, days, opts = {}) {
+    const current = farmWeek(eng, date, opts).weeks[gardenId];
+    const row = current?.rows?.climate;
+    const link = opts.links?.[gardenId]?.climate;
+    const controller = opts.house || (typeof link === 'string' ? link : link?.house);
+    const unit = d => F.units(eng, gardenId, d, opts.links || {}).climate;
+    const key = u => JSON.stringify(u.occupants.map(o => [o.plantingId, o.crop, o.weight]).sort());
+    const start = current && key(unit(current.date));
+    const result = [];
+    for (let i = 0; i < 7; i++) {
+      const on = addDays(date, i);
+      const matches = days.filter(d => d.date === on && (!d.house || d.house === controller) && (!d.gardenId || d.gardenId === gardenId));
+      const forecast = matches.length === 1 ? matches[0] : null;
+      const sun = forecast?.sun;
+      const hold = status => result.push({ date: on, status, canSend: false });
+      if (!current || row?.status !== 'ok') {
+        hold(row?.status || 'unknown-crop');
+        continue;
+      }
+      const here = unit(on);
+      if (here.occupants.some(o => !o.crop) || key(here) !== start) {
+        hold('check-crops');
+        continue;
+      }
+      if (mondayOf(on) !== mondayOf(current.date)) {
+        hold('next-walk');
+        continue;
+      }
+      if (!finite(sun) || sun < 0 || sun > 1) {
+        hold('missing-light');
+        continue;
+      }
+      const projected = F.climateFor(here, { sun, lean: row.lean, pace: row.pace });
+      if (projected.status !== 'ok') {
+        hold(projected.status);
+        continue;
+      }
+      const beyond = Object.entries(current.envelope || {}).some(([k, [lo, hi]]) =>
+        projected[k] && (projected[k].target < lo || projected[k].target > hi));
+      if (beyond || projected.settling !== row.settling) {
+        hold('review-band');
+        continue;
+      }
+      result.push({ date: on, status: 'preview', canSend: false, sun, lean: projected.lean, pace: projected.pace,
+        dayF: projected.day.target, nightF: projected.night.target, dayHeatF: projected.dayHeat?.target ?? null,
+        floor: projected.floor, ceiling: projected.ceiling, settling: projected.settling, blockedBy: projected.blockedBy,
+        basis: forecast.basis || 'Forecast light and this week’s crop band' });
+    }
+    return result;
+  }
+
+  const api = { climateOutlook, farmWeek, NO_PLACE };
   if (node) module.exports = api;
   root.LRFFarmWeek = api;
 })(typeof self !== 'undefined' ? self : globalThis);

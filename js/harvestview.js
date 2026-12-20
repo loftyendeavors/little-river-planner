@@ -152,18 +152,20 @@
       h('option', { value: '' }, 'Everyone'),
       buyerList.map((b, i) => h('option', { value: String(i) }, b.name)));
     const seasonOpt = h('option', { value: 'season' }, 'The whole season');
-    const range = h('select', { id: 'hvShareRange', 'aria-label': 'Which stretch' }, ranges.map(([v, label]) => h('option', { value: v }, label)));
+    const rangeOpts = ranges.map(([v, label]) => h('option', { value: v }, label));
+    const range = h('select', { id: 'hvShareRange', 'aria-label': 'Which stretch' }, rangeOpts);
+    const scopeNote = h('p.dlg-hint', { id: 'hvShareScope', hidden: true, dataset: { hook: 'fc-share-scope' } });
     const kind = h('select', { id: 'hvShareKind', 'aria-label': 'Which kinds' }, h('option', { value: '' }, 'Everything'), F.GROUPS.map(([g, short]) => h('option', { value: g }, `${short} only`)));
     const varieties = h('input', { type: 'checkbox', id: 'hvShareVar' }), prices = h('input', { type: 'checkbox', id: 'hvSharePrice' });
     const sheet = h('div.hv-sheet', { id: 'hvSheet', tabindex: 0 });
     let lastEveryoneRange = 'this';
     let plainText = '';
     const pickedBuyer = () => (buyerSelect.value === '' ? null : buyerList[Number(buyerSelect.value)] || null);
-    const isSeasonSheet = () => !!pickedBuyer() && range.value === 'season';
+    const isSeasonSheet = () => !!pickedBuyer();
     const current = () => {
       const farm = App.state.plan.settings.farm || 'Farm';
       const buyer = pickedBuyer();
-      if (buyer && range.value === 'season') {
+      if (buyer) {
         return {
           season: true,
           buyer,
@@ -183,7 +185,7 @@
       const { cols, grain } = found[2]();
       return {
         season: false,
-        buyer,
+        buyer: null,
         cols,
         options: { farm, grain, varieties: varieties.checked, prices: prices.checked, group: kind.value || undefined },
       };
@@ -282,7 +284,7 @@
         };
         clear(chef);
         UI.add(chef, [field, action, withdraw, note]);
-        note.textContent = 'Updates after Cloud sync. Share only with ' + buyer.name + '.';
+        note.textContent = (link.setup && link.setup.mode !== 'live' ? 'Season planning' : 'Live harvest') + ' · Share only with ' + buyer.name + '.';
       };
       action.onclick = () => busy(async () => {
         const link = await links.manage(buyer);
@@ -306,21 +308,35 @@
         sheet.textContent = plainText;
       }
     };
-    buyerSelect.addEventListener('change', () => {
-      if (pickedBuyer()) {
+    const syncRange = () => {
+      const buyer = pickedBuyer();
+      if (buyer) {
         if (!seasonOpt.parentNode) {
-          lastEveryoneRange = range.value || 'this';
-          range.prepend(seasonOpt);
-          range.value = 'season';
+          lastEveryoneRange = ranges.some(([v]) => v === range.value) ? range.value : 'this';
         }
-      } else if (seasonOpt.parentNode) {
-        seasonOpt.remove();
-        range.value = lastEveryoneRange;
+        range.replaceChildren(seasonOpt);
+        range.value = 'season';
+        range.setAttribute('aria-describedby', 'hvShareScope');
+        scopeNote.textContent = `Season sheet for ${buyer.name}. Choose Everyone for a farm-wide week-by-week or month-by-month list.`;
+        scopeNote.hidden = false;
+      } else {
+        range.replaceChildren(...rangeOpts);
+        range.value = ranges.some(([v]) => v === lastEveryoneRange) ? lastEveryoneRange : 'this';
+        range.removeAttribute('aria-describedby');
+        scopeNote.textContent = '';
+        scopeNote.hidden = true;
       }
+    };
+    buyerSelect.addEventListener('change', () => {
+      syncRange();
       draw();
     });
     range.addEventListener('change', () => {
-      if (!pickedBuyer()) lastEveryoneRange = range.value;
+      if (pickedBuyer()) {
+        syncRange();
+      } else {
+        lastEveryoneRange = range.value;
+      }
       draw();
     });
     for (const el of [kind, varieties, prices]) el.addEventListener('change', draw);
@@ -332,7 +348,7 @@
         const name = `${slug(state.options.farm)}-${slug(state.buyer.name)}-season-${m.year}.csv`;
         download(name, F.seasonCsv(send, state.options), 'text/csv');
       } else {
-        const name = `${state.options.farm.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-availability-${m.year}.csv`;
+        const name = `${slug(state.options.farm)}-availability-${m.year}.csv`;
         download(name, F.csv(send, state.cols, state.options), 'text/csv');
       }
     };
@@ -340,6 +356,7 @@
       h('h2', 'A list to send'), h('p', 'What the plan expects to have, as plain text for an email or a text message. Quantities are rounded down, never up.'),
       left ? h('p.dlg-hint', { id: 'hvShareOwn' }, `${num(left)} planting${left === 1 ? '' : 's'} marked for personal use ${left === 1 ? 'is' : 'are'} left out of this list.`) : null,
       h('div.hv-opts', h('label', { htmlFor: 'hvShareFor' }, 'For', buyerSelect), range, kind, h('label', varieties, 'Name the varieties'), h('label', prices, 'Show prices')),
+      scopeNote,
       chef,
       sheet,
       framed ? h('p.dlg-hint', 'Here the list can be copied. Printing it or downloading a spreadsheet needs the planner opened at its own address.') : null,
@@ -407,16 +424,8 @@
   }
   // Orders have one Monday key even across New Year. Add the two calendar slices before rounding a selling unit.
   function weeklySupply(commercial, row, week) {
-    let available = 0, picking = 0;
-    for (let year = week.start.getFullYear(); year <= week.end.getFullYear(); year++) {
-      const m = year === commercial.year ? commercial : F.kept(App.seenEngine(), { year, use: 'commercial' });
-      const stock = m.rows.find(r => r.key === row.key);
-      if (!stock) continue;
-      const from = m.index(week.start), to = m.index(week.end);
-      available += F.sum(stock.days, from, to);
-      picking += F.sum(stock.picked, from, to);
-    }
-    return { available:F.sendShown(available, row.unit), picking };
+    const { available, picking } = F.spanSupply(commercial, App.seenEngine(), row.key, week.start, week.end, { use: 'commercial' });
+    return { available: F.sendShown(available, row.unit), picking };
   }
   function pickingBalance(picked, target, unit, against) {
     const difference = picked - target;
@@ -429,6 +438,14 @@
       const start = E.s2d(key), end = E.addDays(start, 6);
       return { key, start, end, i0:commercial.index(start), i1:commercial.index(end) };
     });
+    if (typeof initialWeek === 'string' && !weeks.some(w => w.key === initialWeek)) {
+      const extraStart = E.s2d(initialWeek);
+      if (E.validDate(extraStart) && E.d2s(extraStart) === initialWeek) {
+        const extraEnd = E.addDays(extraStart, 6);
+        weeks.push({ key: initialWeek, start: extraStart, end: extraEnd, i0: commercial.index(extraStart), i1: commercial.index(extraEnd) });
+        weeks.sort((a, b) => a.key.localeCompare(b.key));
+      }
+    }
     const products = new Map(commercial.rows.map(r => [r.key, r]));
     const productKey = (cropId, unit, thing) => cropId + '|' + unit + (thing ? '|' + thing : '');
     const commercialHarvest = App.harvestEntries().filter(entry => {
@@ -453,7 +470,10 @@
       const cropName = engine.crop(cropId)?.name, name = thing && cropName ? cropName + ' · ' + entry.name : entry.name;
       if (!products.has(key)) products.set(key, { key, cropId, thing, unit, name });
     }
-    if (initial) products.set(initial.key,initial);
+    const initKey = typeof initial === 'string' ? initial : initial?.key;
+    if (initial && typeof initial === 'object' && initial.key && !products.has(initial.key)) {
+      products.set(initial.key, initial);
+    }
     const options = [...products.values()].sort((a,b) => a.name.localeCompare(b.name));
     if (!options.length) return;
     // what the season's forecast has to sell comes first, in the table's own words for its unit; the rest of the library after it
@@ -462,7 +482,7 @@
     const select = h('select', { 'aria-label': 'Demand product' }, mine.length && rest.length ? [h('optgroup', { label: 'In this season’s forecast' }, mine.map(option)), h('optgroup', { label: 'Not in the forecast' }, rest.map(option))] : options.map(option));
     // an option may be a product with no forecast line of its own: the week's stock is read from the forecast's row of that key
     const here = thisWeek(commercial), stock = r => commercial.rows.find(x => x.key === r.key), ready = mine.find(r => { const row = stock(r); return !!row && F.sum(row.days, here.i0, here.i1) > 1e-9; });
-    select.value = initial?.key || (ready || mine[0] || options[0]).key;
+    select.value = (initKey && products.has(initKey) ? initKey : (ready || mine[0] || options[0]).key);
     const week = h('select', { 'aria-label': 'Demand week' }, weeks.map(w => h('option', { value: w.key },
       w.start.getFullYear() === w.end.getFullYear() ? 'Week of ' + day(w.start) :
         day(w.start) + ', ' + w.start.getFullYear() + ' – ' + day(w.end) + ', ' + w.end.getFullYear())));
@@ -480,9 +500,16 @@
       const rows = buyerDemand(row, col.key);
       const { available, picking } = weeklySupply(commercial, row, col);
       const customers = App.state.plan.customers || [], fields = [];
-      const lines = h('div',{oninput:() => { dirtyDemand = true; }}), summary = h('p', {role:'status'}), action = planFromPeriod(row, col, close, available);
+      const lines = h('div',{oninput:() => { dirtyDemand = true; }}), summary = h('p', {role:'status'}), action = planFromPeriod(row, col, close, available, () => storeDemand());
       const save = h('button.btn.primary', { type:'button' }, 'Save demand');
-      const total = () => fields.reduce((v, f) => v + (Number(f.amount.value) || 0), 0);
+      const savedUnit = n => num(n, 3) + ' ' + (F.unitWord(n, row.unit, row.group) || 'each');
+      const isBlankSaved = f => !!f.saved && !f.removed && !f.amount.validity.badInput && f.amount.value === '';
+      const total = () => fields.reduce((v, f) => {
+        if (f.removed) return v;
+        if (isBlankSaved(f)) return v + f.saved.amount;
+        if (f.amount.validity.badInput || !f.amount.validity.valid) return v;
+        return v + (Number(f.amount.value) || 0);
+      }, 0);
       const start = E.d2s(col.start), end = E.d2s(col.end);
       const entries = commercialHarvest.filter(x => x.cropId === row.cropId && x.unit === row.unit &&
         (x.thing || '') === (row.thing || '') && x.date >= start && x.date <= end);
@@ -498,30 +525,174 @@
         const sum = total(), gap = Math.max(0,sum - available);
         const surplus = available - sum;
         const forecastBalance = gap > 1e-9 ? num(gap,3) + ' more needed' : surplus > 1e-9 ? num(surplus,3) + ' above orders' : 'matches orders';
-        summary.textContent = num(sum,3) + ' ordered · ' + num(available,3) + ' forecast available · ' + forecastBalance;
+        const blanks = fields.filter(isBlankSaved);
+        const base = num(sum,3) + ' ordered · ' + num(available,3) + ' forecast available · ' + forecastBalance;
+        summary.textContent = blanks.length
+          ? base + ' · ' + (blanks.length === 1
+            ? blanks[0].saved.buyer + '’s saved ' + savedUnit(blanks[0].saved.amount) + ' is blank. Restore or remove it before saving.'
+            : num(blanks.length) + ' saved requests are blank. Restore or remove each before saving.')
+          : base;
         harvestBalance.textContent = entries.length && sum > 0 ? ' · ' + pickingBalance(marketable, sum, row.unit, 'orders') : '';
         if (action) {
           action.target.value = String(sum); action.update();
           action.button.disabled ||= gap <= 1e-9;
         }
       }
+      let rowSeq = 0;
       function line(entry) {
-        const buyer = h('input', {type:'text', value:entry?.buyer || '', placeholder:'Buyer name', 'aria-label':'Buyer', list:'seasonBuyerNames', maxLength:120});
-        const amount = h('input', {type:'number', min:0, max:1000000, step:F.counted(row.unit) ? '1' : 'any', value:entry?.amount ?? '', 'aria-label':'Ordered quantity', oninput:update});
-        const item = h('div.su-pair', h('label.fld','Buyer',buyer), h('label.fld','Quantity (' + row.unit + ')',amount));
-        fields.push({buyer,amount}); lines.append(item);
+        const saved = entry ? { ...entry } : null;
+        const seq = ++rowSeq;
+        const blankId = 'hvDemandBlank' + seq;
+        const buyer = h('input', {
+          type: 'text',
+          value: saved?.buyer || '',
+          placeholder: 'Buyer name',
+          'aria-label': 'Buyer',
+          'aria-invalid': 'false',
+          list: 'seasonBuyerNames',
+          maxLength: 120,
+          oninput: () => {
+            buyer.setAttribute('aria-invalid', 'false');
+          },
+        });
+        const amount = h('input', {
+          type: 'number',
+          min: 0,
+          max: 1000000,
+          step: F.counted(row.unit) ? '1' : 'any',
+          value: saved?.amount ?? '',
+          'aria-label': 'Ordered quantity',
+          'aria-invalid': 'false',
+        });
+        const pair = h('div.su-pair', h('label.fld', 'Buyer', buyer), h('label.fld', 'Quantity (' + row.unit + ')', amount));
+        const field = { buyer, amount, saved, removed: false, sync: () => {} };
+        let blankNote = null;
+        let removedNote = null;
+        if (saved) {
+          const savedLabel = savedUnit(saved.amount);
+          const restore = () => {
+            field.removed = false;
+            pair.hidden = false;
+            amount.value = String(saved.amount);
+            if (!buyer.value.trim()) {
+              buyer.value = saved.buyer;
+            }
+            buyer.setAttribute('aria-invalid', 'false');
+            dirtyDemand = true;
+            sync();
+            update();
+            amount.focus();
+          };
+          const remove = () => {
+            field.removed = true;
+            pair.hidden = true;
+            dirtyDemand = true;
+            sync();
+            update();
+            removedRestore.focus();
+          };
+          const restoreBtn = h('button.btn.small', {
+            type: 'button',
+            dataset: { hook: 'fc-demand-restore' },
+            onclick: restore,
+          }, 'Restore ' + savedLabel);
+          const removeBtn = h('button.btn.small.danger', {
+            type: 'button',
+            dataset: { hook: 'fc-demand-remove' },
+            onclick: remove,
+          }, 'Remove');
+          blankNote = h('div.hv-demand-note', {
+            id: blankId,
+            hidden: true,
+            dataset: { hook: 'fc-demand-blank' },
+          },
+            h('span', saved.buyer + '’s saved ' + savedLabel + ' is blank.'),
+            restoreBtn,
+            removeBtn);
+          const removedRestore = h('button.btn.small', {
+            type: 'button',
+            dataset: { hook: 'fc-demand-restore-removed' },
+            onclick: restore,
+          }, 'Restore ' + savedLabel);
+          removedNote = h('div.hv-demand-note.removed', {
+            hidden: true,
+            dataset: { hook: 'fc-demand-removed' },
+          },
+            h('span', saved.buyer + ' (' + savedLabel + ') will be removed when you save.'),
+            removedRestore);
+        }
+        const sync = () => {
+          const blank = isBlankSaved(field);
+          const bad = !field.removed && (amount.validity.badInput || !amount.validity.valid);
+          amount.setAttribute('aria-invalid', blank || bad ? 'true' : 'false');
+          if (blankNote) {
+            blankNote.hidden = !blank;
+            if (blank) {
+              amount.setAttribute('aria-describedby', blankId);
+            } else {
+              amount.removeAttribute('aria-describedby');
+            }
+          }
+          if (removedNote) {
+            removedNote.hidden = !field.removed;
+          }
+        };
+        field.sync = sync;
+        amount.addEventListener('input', () => {
+          sync();
+          update();
+        });
+        const item = h('div.hv-demand-row', { dataset: { hook: 'fc-demand-row' } }, pair, blankNote, removedNote);
+        fields.push(field);
+        lines.append(item);
       }
       if (rows.length) rows.forEach(line); else line();
       function storeDemand() {
         const list = [], seen = new Set();
         for (const f of fields) {
+          if (f.removed) continue;
           const buyer = f.buyer.value.trim(), amount = f.amount.valueAsNumber;
-          if (f.amount.validity.badInput || !f.amount.validity.valid) { summary.textContent = F.counted(row.unit) ? 'Enter a whole quantity from zero to 1,000,000.' : 'Enter a quantity from zero to 1,000,000.'; return false; }
-          if (f.amount.value === '' || amount === 0) continue;
-          if (!buyer || !f.amount.validity.valid || !Number.isFinite(amount)) { summary.textContent = 'Enter a buyer and a positive quantity for each order.'; return false; }
+          if (f.amount.validity.badInput || !f.amount.validity.valid) {
+            f.amount.setAttribute('aria-invalid', 'true');
+            f.amount.focus();
+            summary.textContent = F.counted(row.unit) ? 'Enter a whole quantity from zero to 1,000,000.' : 'Enter a quantity from zero to 1,000,000.';
+            return false;
+          }
+          if (isBlankSaved(f)) {
+            f.sync();
+            f.amount.focus();
+            summary.textContent = f.saved.buyer + '’s saved ' + savedUnit(f.saved.amount) + ' is blank. Restore it or remove it before saving.';
+            return false;
+          }
+          if (f.amount.value === '') {
+            if (!buyer) continue;
+            f.amount.setAttribute('aria-invalid', 'true');
+            f.amount.focus();
+            summary.textContent = 'Enter a buyer and a positive quantity for each order.';
+            return false;
+          }
+          if (amount === 0) continue;
+          if (!buyer || !Number.isFinite(amount)) {
+            if (!buyer) {
+              f.buyer.setAttribute('aria-invalid', 'true');
+              f.buyer.focus();
+            } else {
+              f.amount.setAttribute('aria-invalid', 'true');
+              f.amount.focus();
+            }
+            summary.textContent = 'Enter a buyer and a positive quantity for each order.';
+            return false;
+          }
           const normalized = buyer.toLowerCase(), customer = customers.find(c => c.name?.trim().toLowerCase() === normalized);
-          const buyerId = customer?.id || 'name/' + normalized, id = JSON.stringify([col.key,row.key,buyerId]);
-          if (seen.has(id)) { summary.textContent = 'Combine the two quantities for ' + buyer + '.'; return false; }
+          const sameSaved = f.saved && String(f.saved.buyer || '').trim().toLowerCase() === normalized;
+          const buyerId = customer?.id || (sameSaved && f.saved.buyerId) || ('name/' + normalized);
+          const id = JSON.stringify([col.key,row.key,buyerId]);
+          if (seen.has(id)) {
+            f.buyer.setAttribute('aria-invalid', 'true');
+            f.buyer.focus();
+            summary.textContent = 'Combine the two quantities for ' + buyer + '.';
+            return false;
+          }
           seen.add(id);
           list.push({id, buyerId, buyer, week:col.key, product:row.key, cropId:row.cropId, name:row.name, unit:row.unit, ...(row.thing ? {thing:row.thing} : {}), amount});
         }
@@ -534,7 +705,6 @@
       save.onclick = () => { if (storeDemand()) { close(); UI.toast('Weekly buyer demand saved.'); } };
       if (action) {
         action.button.textContent = 'Save and plan the shortfall…';
-        action.button.addEventListener('click', e => { if (!storeDemand()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
       }
       const commitChoice = h('button.btn', {type:'button', onclick:() => line()}, 'Add buyer');
       const reference = chefRequests && initial?.key === row.key && initialWeek === col.key ?
@@ -557,7 +727,7 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     show(); document.body.append(dialog); dialog.showModal();
   }
-  function planFromPeriod(row, col, close, weeklyAvailable) {
+  function planFromPeriod(row, col, close, weeklyAvailable, beforePlan) {
     if (!plannable(row)) return null;
     const eng = App.state.engine, crop = eng.crop(row.cropId);
     // An old sale form stays in the records. A new succession must yield the very product and unit ordered.
@@ -575,6 +745,7 @@
       choices.map(v => h('option', { value: v.id }, v.name))) : null;
     const weekly = () => Math.max(0, target.valueAsNumber - available) * 7 / (col.i1 - col.i0 + 1);
     const button = h('button.btn', { type: 'button', id: 'hvPlan', dataset: { hook: 'fc-succession' }, onclick: () => {
+      if (beforePlan && !beforePlan()) return;
       const want = target.value === '' ? null : Number(weekly().toFixed(6));
       close();
       App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, thing: row.thing || '',
@@ -888,9 +1059,15 @@
       h('header.as-head.hv-head', h('div.hv-head-text', h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), helpBtn, lead(m, marked)),
         h('div.hv-head-acts', { style: { flexWrap: 'wrap', maxWidth: '100%', flexShrink: '1' } },
           h('button.btn', {type:'button', dataset:{hook:'fc-recorded'},onclick:recordedHarvest},'Recorded harvest…'),
+          root.LRFChefSetup && App.syncInfo().configured && !framed ? h('button.btn', {
+            type: 'button', onclick: () => root.LRFChefSetup.open()
+          }, 'Chef links…') : null,
           root.LRFChefInbox && App.syncInfo().configured && !framed ? h('button.btn', { type:'button', dataset:{hook:'fc-inbox'},
             onclick: () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand })
           }, 'Chef inbox…') : null,
+          root.LRFOrders && !framed && root.LRFOrders.enabled(App) ? h('button.btn', {
+            type:'button', onclick:() => root.LRFOrders.open(App)
+          }, 'Orders') : null,
           h('button.btn', { type:'button', dataset:{hook:'fc-buyers'}, onclick:()=>openBuyerDemand() }, 'Buyer demand…'),
           h('button.btn.primary', { type: 'button', id: 'hvShareBtn', onclick: share }, 'A list to send…'))),
       figures(m, noYield),
@@ -947,6 +1124,6 @@
     let soon = 0;
     root.addEventListener('resize', () => { fitHeight($('hvScroll')); if (!fit) return; if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
-  root.LRFHarvestView = { init, render, model, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
+  root.LRFHarvestView = { init, render, model, openBuyerDemand, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
 })(window);

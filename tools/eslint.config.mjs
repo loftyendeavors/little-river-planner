@@ -15,6 +15,27 @@ for (const file of fs.readdirSync('js')) {
   for (const name of fs.readFileSync(`js/${file}`, 'utf8').match(/\b(?:window|self|globalThis|root)\.(LRF[A-Za-z]+)\s*=/g) || []) own[name.replace(/^.*\.(LRF[A-Za-z]+).*$/, '$1')] = 'writable';
 }
 
+// Existing files written before max-statements-per-line was enforced stay warning-only so already-merged code passes lint (#797).
+// Any newly created file (and every already-clean file) under js/ or worker/ gets 'error' from the base rule below.
+const LEGACY_MULTI_STATEMENT_FILES = [
+  'js/advicelog.js', 'js/ahead.js', 'js/app.js', 'js/appassume.js', 'js/appplace.js', 'js/appsave.js',
+  'js/appwork.js', 'js/audit.js', 'js/backupui.js', 'js/bench.js', 'js/card.js', 'js/changes.js',
+  'js/chefinbox.js', 'js/chefsetup.js', 'js/chefsnap.js', 'js/climate.js', 'js/climateboard.js',
+  'js/climategear.js', 'js/climateset.js', 'js/climateview.js', 'js/crewsheet.js', 'js/cropcheck.js',
+  'js/cropdata.js', 'js/cropview.js', 'js/dosatrons.js', 'js/dosatronview.js', 'js/drag.js',
+  'js/engine.js', 'js/equipment.js', 'js/farmcore.js', 'js/farmdates.js', 'js/features.js',
+  'js/featuresview.js', 'js/find.js', 'js/folder.js', 'js/forecast.js', 'js/guide.js',
+  'js/harvestview.js', 'js/housecontrols.js', 'js/hydrawise.js', 'js/invite.js', 'js/kept.js',
+  'js/library.js', 'js/main.js', 'js/map.js', 'js/mapedit.js', 'js/mapgeo.js', 'js/maplens.js',
+  'js/merge.js', 'js/nursery.js', 'js/openings.js', 'js/orders.js', 'js/panels.js', 'js/planio.js',
+  'js/planshape.js', 'js/rails.js', 'js/season.js', 'js/seedcard.js', 'js/seedlib.js', 'js/seeds.js',
+  'js/series.js', 'js/snapshots.js', 'js/sowing.js', 'js/sowview.js', 'js/store.js', 'js/succession.js',
+  'js/successions.js', 'js/swap.js', 'js/sync.js', 'js/things.js', 'js/thumbs.js', 'js/timeline.js',
+  'js/traymap.js', 'js/traymapview.js', 'js/trays.js', 'js/traysview.js', 'js/ui.js', 'js/waterfeed.js',
+  'js/waterview.js', 'js/week.js', 'worker/lrf-order-import.js', 'worker/lrf-plan-sync.js',
+  'worker/lrf-variety-fetch.js', 'worker/orders/service.mjs',
+];
+
 export default [
   // not written here: the variety reader is built by tools/build_reader.cjs from tools/reader, and zip.js is a library
   { ignores: ['js/reader.js', 'js/zip.js'] },
@@ -28,9 +49,11 @@ export default [
       'no-unreachable-loop': 'error',
       'no-constant-binary-expression': 'error',
       'no-self-compare': 'error',
+      'max-statements-per-line': ['error', { max: 1 }],
     },
   },
-  // The two Cloudflare Workers are modules (export default { fetch }), not page scripts: read as scripts they could not be parsed,
+  // The Cloudflare Workers and their order modules use imports and exports. Reading them as page scripts fails during parsing,
   // so they were not read at all. They run in a worker, with no window and none of the planner's own objects.
-  { files: ['worker/**/*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.serviceworker } } },
+  { files: ['worker/**/*.js', 'worker/**/*.mjs'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.serviceworker } } },
+  { files: LEGACY_MULTI_STATEMENT_FILES, rules: { 'max-statements-per-line': ['warn', { max: 1 }] } },
 ];

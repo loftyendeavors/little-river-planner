@@ -357,6 +357,7 @@
     return [
       head(c.vname || c.name, [c.vname ? `${c.name} · ` : '', backLink(bed)], root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color, label: c.vname || c.name, size: 40 }), () => plantingMenu(p)),
       failedOn ? h('div.card-failed', { dataset: { hook: 'card-failed' } }, h('p', h('b', `Failed ${UI.dayLong(E.s2d(failedOn)).replace(/, \d{4}$/, '')}`), ' · its bed is free from that day, nothing after it is picked, and its work is off Tasks.'),
+        root.LRFPanels.failBuyerRiskNow(p),
         h('button.btn.small', { type: 'button', dataset: { hook: 'card-failed-back' }, onclick: () => {
           const done = App.markFailed(p.id, null);
           if (done) UI.toast(`${App.cropLabel(p)} is no longer marked failed${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}`, { label: 'Undo', run: App.undo });
@@ -522,7 +523,7 @@
     const range = App.failedRange(p);
     if (!range) return;
     pickDay(anchor, { title: 'Failed on', sub: App.cropLabel(p), value: range.hi, min: range.lo, max: range.hi, hook: 'card-fail-cal',
-      says: value => [h('p', h('b', WD(E.s2d(value)))), h('p', { dataset: { hook: 'card-fail-says' } }, root.LRFPanels.failSays(p, value))],
+      says: value => [h('p', h('b', WD(E.s2d(value)))), h('p', { dataset: { hook: 'card-fail-says' } }, root.LRFPanels.failSays(p, value))].concat(root.LRFPanels.failBuyerRisk(p, value, { onReview: dismissCalendar }) || []),
       pick: value => {
         const x = App.markFailed(p.id, value);
         if (x) UI.toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(x.date))} · its bed is free from then${x.units > 0 ? ` · ${root.LRFForecast.amount(x.units, x.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
@@ -1390,6 +1391,7 @@
       if (above) { const t = anchor.getBoundingClientRect().top - 6 - r.height; if (Math.abs(r.top - t) > 0.5) popAt(cal, r.left, t); return; }   // it grows upward, clear of its anchor
       if (r.bottom > root.innerHeight - 8) popAt(cal, r.left, r.top);
     };
+    says.addEventListener('toggle', keepInView, true);
     const tell = value => {
       clear(says);
       if (!value) add(says, h('span', 'Point at a day to see what it would do.'));

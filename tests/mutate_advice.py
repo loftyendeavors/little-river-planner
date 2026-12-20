@@ -17,6 +17,14 @@ app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
 faults = {
     "node": [
+        ("leak answers overwrite each other in one week", "advicelog.js",
+         "const unitId = observed + '|' + (evidence.kind || 'draw') + '|' + item.source;",
+         "const unitId = '1|draw|' + item.source;",
+         "both leak dismissals"),
+        ("leak answers drop observed timestamp", "advicelog.js",
+         "const observed = Number.isFinite(rawObserved) ? rawObserved : null;",
+         "const observed = null;",
+         "leak answers keep the dismissed observation time"),
         ("a day's run is kept over its advice", "advicelog.js",
          "return keep(book, gardenId, day, today => ({ ...today, ran: row }));",
          "return keep(book, gardenId, day, today => ({ ran: row }));",

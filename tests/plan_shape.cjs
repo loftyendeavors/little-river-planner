@@ -154,6 +154,8 @@
     'crops[].firstSafeField': 'text',
     'crops[].frostTender': 'bool',
     'crops[].germ': 'null|number',
+    'crops[].hardenDays': 'number',             // Days before planting. Zero skips the job, absence follows the farm. Joined independently by field.
+    'crops[].raisedOutside': 'bool',            // Starting bench, joined independently so the indoor duration is retained.
     'crops[].gh': 'number together',
     'crops[].startDays': 'number together',
     'crops[].harvestMode': 'text',
@@ -493,6 +495,30 @@
     'lrfNext.waterFeed.walks.*.drain.*.outOz': 'number',
     'lrfNext.waterFeed.walks.*.drain.*.ec': 'number',
     'lrfNext.waterFeed.walks.*.drain.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.leaks': 'map rule',
+    'lrfNext.waterFeed.walks.*.leaks.*': 'object rule',
+    'lrfNext.waterFeed.walks.*.leaks.*.id': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.zoneId': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.result': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.bedId': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.spot': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.kind': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.photo': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.foundAt': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.fixedAt': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.turgor': 'map rule',
+    'lrfNext.waterFeed.walks.*.turgor.*': 'object rule',
+    'lrfNext.waterFeed.walks.*.turgor.*.crop': 'text',
+    'lrfNext.waterFeed.walks.*.turgor.*.answer': 'text',
+    'lrfNext.waterFeed.walks.*.turgor.*.hot': 'bool',
+    'lrfNext.waterFeed.walks.*.turgor.*.meters': 'lines one',
+    'lrfNext.waterFeed.walks.*.turgor.*.meters[]': 'object',
+    'lrfNext.waterFeed.walks.*.turgor.*.meters[].zoneId': 'text',
+    'lrfNext.waterFeed.walks.*.turgor.*.meters[].bedId': 'text',
+    'lrfNext.waterFeed.walks.*.turgor.*.meters[].band': 'text',
+    'lrfNext.waterFeed.walks.*.turgor.*.meters[].wetEvenings': 'number',
+    'lrfNext.waterFeed.walks.*.turgor.*.at': 'text',
     'lrfNext.waterFeed.walks.*.problems': 'map rule',
     'lrfNext.waterFeed.walks.*.problems.*': 'object rule',
     'lrfNext.waterFeed.walks.*.problems.*.code': 'text',
@@ -1039,6 +1065,7 @@
     'plantings[].sowOn': 'text time',
     'plantings[].startFt': 'number place',
     'plantings[].startedFrom': 'text',   // N2: 'seed' or 'plant' (bought in) for this planting, over its crop's Planted from; a fact of its own, by shape
+    'plantings[].raisedOutside': 'bool',        // Joined by field. False starts under cover, absence follows the crop.
     'plantings[].tapeLines': 'number together',  // H0: lines of drip tape, 1 to 6, this planting's own; a bed's count on a day is resolved from its plantings then
     'plantings[].tapeLinesAt': 'text together',  // H0: when tapeLines was set: the latest set stands in a bed; one value with tapeLines
     'plantings[].tasks': 'object',

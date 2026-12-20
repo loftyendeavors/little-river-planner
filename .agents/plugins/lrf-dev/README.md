@@ -12,6 +12,7 @@ Workspace Antigravity plugin for `loftyendeavors/little-river-planner`. Antigrav
   - `/lrf-build`: Build steps (`tests/setup.sh`, `tools/shared.cjs`, `tests/run.sh node`, `tests/verdict.py`), the PR title as the grower's line in "What changed", and the one-at-a-time line to `main`.
   - `/lrf-t3-gate`: T3 verification checklist (`tests/plan_shape.cjs`, `js/merge.js`, `tests/faults.sh`, anonymized before/after table, `@claude review` on the exact head, at most two readings).
   - `/lrf-zoom-out`: Read-only end-to-end Zoom Out protocol from `tests/REVIEW.md`.
+  - `/lrf-design-round`: Step-by-step visual design-round procedure (files sent in chat, not artifacts, per `AGENTS.md` §3).
 - **Subagent (`agents/lrf-reviewer.md`)**:
   - Fresh-context read-only reviewer enforcing `tests/REVIEW.md` and `AGENTS.md`.
 

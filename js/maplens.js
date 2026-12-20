@@ -1,7 +1,7 @@
 /* Little River Farm Planner — the map's lenses, and the year in twelve maps.
  *
- * A menu among the map's tools ("Whole season ▾", build 1 of the look, #139; after Labels, the owner's word of Dec 5): what the
- * map shows, one of four. The key's heading names the one in hand.
+ * A menu on the map's date strip ("Whole season ▾", build 1 of the look, #139; in the tool row after Labels from Dec 5, moved
+ * beside the date and Year by the owner's word of Dec 19, 2026): what the map shows, one of four. The key's heading names the one in hand.
  *   Whole season         every crop each space grows this year, in bands (js/map.js, paintSeason): the default (Dec 12, 2026)
  *   On this date         the crops standing on the map's date. Moving the date while Whole season is on shows that day, for the
  *                        visit only: the choice kept in the browser stays Whole season
@@ -12,8 +12,8 @@
  *   In use               the share of the farm's season (the first day of field planting to the first fall frost, the farm's
  *                        dates) on which the space holds a crop, as the map draws it on that day (engine.cropsAt).
  * One value for the four, so the season's bands and a lens can never both be asked for. The two last are lenses: the space's
- * card and the map's hint say the figure the colour stands for. The choice is how this browser likes to see the map: it is
- * kept in the browser and nowhere else, never in the plan. A value this build does not know (once "for", Grown for) is Whole season.
+ * card and the map's hint say the figure the colour stands for. The choice lasts the visit and is never in the plan: every
+ * load opens on Whole season (the owner's word, Dec 19, 2026: a map opened on one date looks empty).
  *
  * "Year", beside the map's date, opens the farm as twelve small maps, one a month, each drawn in the lens in hand for the 15th of
  * its month, with the month's figure under it. A press on a month closes the year and takes the map to that day.
@@ -25,7 +25,6 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast, FD = root.LRFFarmDates;
   const { h, s, clear, num, day } = UI;
   const $ = UI.$;
-  const KEY = 'lrf.map.show', OLD_KEY = 'lrf.map.lens';
   // the four ways the map is coloured, in the order the menu lists them: [value, heading, what it shows]
   const CHOICES = [
     ['season', 'Whole season', 'Every crop each space grows this year, in bands'],
@@ -38,14 +37,10 @@
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const STEPS = 5;   // a scale in five steps above nothing: a step can be told from its neighbour over the photo and on the plates
 
-  // Whole season is the default (the owner's word, Dec 12, 2026). A browser that chose before then is asked again under a new key:
-  // the old key's lenses are kept, its In the ground (once the default, rarely chosen) is not.
+  // Every load opens on the Whole season (the owner's word, Dec 19, 2026; the default since Dec 12): a choice is for the visit,
+  // so a browser that last showed one date does not open on an empty-looking map. What earlier builds kept is cleared.
   let choice = 'season', lens = 'crop';
-  try {
-    const kept = root.localStorage.getItem(KEY), old = root.localStorage.getItem(OLD_KEY);
-    const start = known(kept) ? kept : old === 'revenue' || old === 'use' ? old : null;
-    if (start) { choice = start; lens = lensOf(start); }
-  } catch (_) { /* a browser that keeps nothing: Whole season */ }
+  try { root.localStorage.removeItem('lrf.map.show'); root.localStorage.removeItem('lrf.map.lens'); } catch (_) { /* a browser that keeps nothing */ }
 
   const money = UI.dollars;
   const cents = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -270,10 +265,8 @@
         title: says, onclick: () => onPick(key) }, label)));
   }
   /** One of the four chosen: kept in this browser, the map drawn in it, the key's heading and every figure line said again. */
-  function setChoice(key, opts) {
+  function setChoice(key) {
     if (!known(key)) return;
-    const passing = !!(opts && opts.passing);
-    if (!passing) try { root.localStorage.setItem(KEY, key); } catch (_) { /* as above */ }   // a pick of the one in hand after a date move is kept too
     if (key === choice) return;
     choice = key; lens = lensOf(key);
     for (const el of document.querySelectorAll('.lens-seg button')) el.setAttribute('aria-pressed', String(el.dataset.lens === lens));
@@ -309,9 +302,12 @@
       if (e.key === 'Tab') closeMenu(true);   // the focus goes back to the button, and Tab goes on from there
     });
     document.body.append(menu);
+    // on the date strip at the foot of the page: the menu opens upward, its left edge on the button's, kept on the screen
     const r = btn.getBoundingClientRect();
-    menu.style.left = Math.round(Math.max(8, Math.min(r.right - menu.offsetWidth, root.innerWidth - menu.offsetWidth - 8))) + 'px';
-    menu.style.top = Math.round(r.bottom + 6) + 'px';
+    const below = r.bottom + 6 + menu.offsetHeight <= root.innerHeight - 8;
+    menu.style.left = Math.round(Math.max(8, Math.min(r.left, root.innerWidth - menu.offsetWidth - 8))) + 'px';
+    menu.style.top = Math.round(below ? r.bottom + 6 : Math.max(8, r.top - 6 - menu.offsetHeight)) + 'px';
+    menu.style.transformOrigin = below ? 'top left' : 'bottom left';   // it grows out of its button
     btn.setAttribute('aria-expanded', 'true');
     const items = [...menu.querySelectorAll('button')];
     (focusFirst === 'last' ? items[items.length - 1] : items.find(el => el.dataset.lens === choice) || items[0]).focus({ preventScroll: true });
@@ -448,16 +444,16 @@
     year.style.setProperty('--year-span', (best.cols * w + GAP * (best.cols - 1) + 48) + 'px');
   }
   function pickMonth(k) {
-    if (choice === 'season') setChoice('crop', { passing: true });   // a month is one day of the map
+    if (choice === 'season') setChoice('crop');   // a month is one day of the map
     App.setDate(new Date(App.planYear(), k, 15));
     closeYear();
   }
 
   function init() {
-    // the menu is one of the map's tools, styled as Photo and Labels (#139, build 1; placed after Labels, the owner's word of Dec 5)
+    // the menu stands on the date strip, after the date and before Year, styled as its buttons (#139; moved there from the map's
+    // tool row by the owner's word of Dec 19, 2026): what the map shows through time sits with the map's date
     const btn = h('button.tool-btn.lens-btn', { type: 'button', id: 'mapLensBtn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'mapLensMenu',
       dataset: { hook: 'lens-menu' }, title: 'What the map shows: the whole season, one date, projected revenue or use' }, TITLE[choice]);
-    $('mapLabelToggle').after(btn);   // its place: after Labels, before "?". Left of Edit layout instead: $('mapEditToggle').before(btn)
     btn.addEventListener('click', () => openMenu());
     btn.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!menu) openMenu(e.key === 'ArrowUp' ? 'last' : null); }
@@ -465,7 +461,7 @@
     // Year moves the map through time, so it stands beside the map's date (shown with the Map only)
     const yearBtn = h('button.tool-btn', { type: 'button', id: 'mapYearBtn', dataset: { hook: 'year-open' }, 'aria-pressed': 'false',
       title: 'The farm as twelve small maps, one a month, in the colours in hand', onclick: () => (year ? closeYear() : openYear()) }, 'Year');
-    $('dateNext').after(yearBtn);
+    $('dateNext').after(btn, yearBtn);
     // Escape closes the menu or the year and does nothing else: heard first (capture), so the page's own Escape does not also let go of what is picked
     root.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
@@ -481,6 +477,6 @@
     App.on('view', () => { if (App.state.view !== 'map') { closeYear(); closeMenu(false); } for (const el of document.querySelectorAll('.lens-line')) fillLine(el); });
   }
 
-  root.LRFMapLens = { init, lens: () => lens, choice: () => choice, set: setChoice, toDate: () => { if (choice === 'season') setChoice('crop', { passing: true }); }, title: () => TITLE[choice], look: b => look(App.state.engine, b), said: b => said(App.state.engine, b), bedLine, tip, legend,
+  root.LRFMapLens = { init, lens: () => lens, choice: () => choice, set: setChoice, toDate: () => { if (choice === 'season') setChoice('crop'); }, title: () => TITLE[choice], look: b => look(App.state.engine, b), said: b => said(App.state.engine, b), bedLine, tip, legend,
     figures: () => figures(App.state.engine), months: () => months(figures(App.state.engine)), openYear, closeYear, yearOpen: () => !!year };
 })(window);

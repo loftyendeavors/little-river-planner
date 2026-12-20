@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Water, Clocks: what waits for 205 goes when it’s back, however late</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#13241c}a:hover{color:#36453d}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #13241c;outline-offset:2px}
+.k{border-radius:12px;box-shadow:0 0 0 1px rgba(19,36,28,.12),0 3px 0 #c3ccc2;font-weight:600;text-align:center;background:#fff;transition:transform .12s,background .2s,color .2s}
+.k:active{transform:translateY(2px)}
+.ink{background:#13241c;color:#fff;box-shadow:0 3px 0 #04100a}
+.card{background:#fff;border-radius:20px;box-shadow:0 1px 2px rgba(19,36,28,.05),0 10px 30px rgba(19,36,28,.08);box-sizing:border-box;min-width:0}
+.lab{font-size:12px;line-height:16px;color:#4c5e54}
+.kick{font-size:11px;line-height:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#4c5e54}
+.big{font-size:30px;line-height:34px;font-weight:700;letter-spacing:-.02em}
+.tab{height:36px;display:flex;align-items:center;gap:6px;padding:0 16px;border-radius:10px;font-weight:600;text-decoration:none;color:#13241c}
+.tab.on{background:#fff;box-shadow:0 1px 3px rgba(19,36,28,.2)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
+.tile{transition:box-shadow .15s,transform .15s}
+.tile:hover{box-shadow:0 0 0 2px #13241c}
+.more{font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.peek{transition:opacity .15s}
+.off{opacity:.45;pointer-events:none}
+.step{width:36px;height:36px;border-radius:10px;font-size:18px;font-weight:700;background:#eef2ef}
+@keyframes land{0%{transform:translateY(4px);opacity:.3}100%{transform:none;opacity:1}}
+.land{animation:land .3s ease-out}
+@keyframes draw{from{stroke-dashoffset:600}}
+.drawn{stroke-dasharray:600;animation:draw 1s ease-out}
+@media (prefers-reduced-motion:reduce){.land,.drawn{animation:none;stroke-dasharray:none}.tile,.peek{transition:none}}
+@media (max-width:760px){[style*="grid-template-columns: repeat("],[style*="grid-template-columns: minmax(0px, 1"],[style*="grid-template-columns: minmax(0px, 2"],[style*="grid-template-columns: 1fr 1fr"]{grid-template-columns:minmax(0,1fr)!important}}
+</style>
+<style>
+.lab{color:#66756d}
+.kick{color:#66756d}
+b[style*="font-size:15px"],b[style*="font-size:16px"]{font-size:17px!important;line-height:22px!important}
+b[style*="font-size:14px"]{font-size:15.5px!important}
+button.k,a.k{font-weight:700}
+button.k.ink,a.k.ink{font-size:15px}
+</style>
+</helmet>
+<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false"><defs><linearGradient id="rzFull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9ddf3"/><stop offset="1" stop-color="#e3eefa"/></linearGradient><linearGradient id="rzOpt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6f1e8"/><stop offset="1" stop-color="#dcebe0"/></linearGradient><linearGradient id="rzNear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef0e2"/><stop offset="1" stop-color="#f3eedb"/></linearGradient><linearGradient id="rzDry" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e8cc"/><stop offset="1" stop-color="#e9cf9f"/></linearGradient><linearGradient id="rzWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4f8a" stop-opacity=".34"/><stop offset=".55" stop-color="#3f7fc0" stop-opacity=".14"/><stop offset="1" stop-color="#3f7fc0" stop-opacity=".02"/></linearGradient><linearGradient id="rzWaterF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f7fc0" stop-opacity=".16"/><stop offset="1" stop-color="#3f7fc0" stop-opacity="0"/></linearGradient><linearGradient id="rzRun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f7fc0"/><stop offset="1" stop-color="#1d4f8a"/></linearGradient><linearGradient id="rzRunF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe0f2"/><stop offset="1" stop-color="#b3cbe6"/></linearGradient><linearGradient id="rzBarDry" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e6c690"/><stop offset="1" stop-color="#f4e6c6"/></linearGradient><linearGradient id="rzBarOpt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e9f1e3"/><stop offset=".5" stop-color="#d7eadc"/><stop offset="1" stop-color="#d4e5ee"/></linearGradient><linearGradient id="rzBarFull" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c9ddf3"/><stop offset="1" stop-color="#9fc2ea"/></linearGradient><linearGradient id="rzSheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".7"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient><pattern id="rzSoil" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#c9a66a" fill-opacity=".45"/><circle cx="6.5" cy="6" r=".7" fill="#b98f4f" fill-opacity=".35"/></pattern><radialGradient id="rzGlow"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient><linearGradient id="nzWet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb6e4"/><stop offset="1" stop-color="#c3d9f2"/></linearGradient><linearGradient id="nzIdeal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dff0e3"/><stop offset=".5" stop-color="#cde9d4"/><stop offset="1" stop-color="#e2f0e5"/></linearGradient><linearGradient id="nzNear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4ecd3"/><stop offset="1" stop-color="#f3e0b9"/></linearGradient><linearGradient id="nzDry" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1d3a3"/><stop offset=".6" stop-color="#e2ad72"/><stop offset="1" stop-color="#cf8a52"/></linearGradient><linearGradient id="nzBarDry" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c8662a"/><stop offset="1" stop-color="#eab97a"/></linearGradient><linearGradient id="nzBarIdeal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#bfe2c8"/><stop offset=".5" stop-color="#8fd0a2"/><stop offset="1" stop-color="#bfe2c8"/></linearGradient><linearGradient id="nzBarWet" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7fa9dc"/><stop offset="1" stop-color="#2f6fb3"/></linearGradient></defs></svg>

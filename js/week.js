@@ -231,7 +231,12 @@
       if (!out.length) return [];
     } else if (r.rack) push('sow', r.planned);
     else {
-      if (r.plannedSow) { push('sow', r.plannedSow); push('potup', engine.potUpPlanned(r)); push('harden', engine.hardenPlanned(r)); }
+      if (r.plannedSow) {
+        push('sow', r.plannedSow);
+        push('potup', engine.potUpPlanned(r));
+        // A completed job stays on the record even if future seedlings now skip it.
+        push('harden', engine.hardenPlanned(r) || engine.hardenStart(r));
+      }
       push('field', r.planned);
       push('move', engine.outPlanned(p, r));
       push('out', pullOutPlanned(engine, p, r));

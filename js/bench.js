@@ -27,7 +27,7 @@
     const cur = T.monday(App.today()), plus = n => E.d2s(E.addDays(d(cur), n));
     return monday === cur ? 'this week' : monday === plus(7) ? 'next week' : monday === plus(-7) ? 'last week' : `week of ${day(d(monday))}`;
   }
-  let tipTimer = null, refocus = null, newHouse = null;
+  let tipTimer = null, refocus = null, newHouse = null, bagNotice = null;
   /** Words joined as a list: "a", "a and b", "a, b and c". */
   const and = list => { const w = list.filter(Boolean); return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0] || ''; };
 
@@ -170,21 +170,21 @@
     if (!t || !(t.used > 1e-9)) reading = 'Nothing stands here this season.';
     else if (!pool.cap) reading = `No room to measure against. The most wanted on one day is ${num(t.used, 1)} tray spaces, on ${dayName(t.date)}.`;
     else if (pool.over.length) { state = 'over'; reading = `Over in ${plural(pool.over.length, 'week')}, worst on ${dayName(t.date)}: ${num(t.used, 1)} tray spaces wanted, ${num(t.cap)} there${kind === 'heated' && t.live ? `. Live trays are ${share('live')}% of that day’s load` : ''}.`; }
-    else if (t.cap - t.used < 0.05) { state = 'full'; reading = `Full at its fullest, on ${dayName(t.date)}: ${num(t.used, 1)} of ${num(t.cap)} tray spaces${kind === 'outside' ? '. What does not fit stays under heat' : kind === 'unheated' ? '. What hardens off and does not fit goes outside, or stays under heat' : ''}.`; }
+    else if (t.cap - t.used < 0.05) { state = 'full'; reading = `Full at its fullest, on ${dayName(t.date)}: ${num(t.used, 1)} of ${num(t.cap)} tray spaces${kind === 'outside' ? '. Trays hardening off stay under heat if there is no room' : kind === 'unheated' ? '. What hardens off and does not fit goes outside, or stays under heat' : ''}.`; }
     else { state = 'ok'; reading = `Room to spare all season. The fullest day is ${dayName(t.date)}: ${num(t.used, 1)} of ${num(t.cap)} tray spaces.`; }
     return h('li', { dataset: { pool: kind, state } }, h('b', N.kindName(kind)), h('span.bn-pool-room', benches), h('span.bn-pool-reading', reading));
   }
   /** Hardening off: how long, how much at the most, and where it stands. */
   function hardenLine(fig) {
     const hd = fig.hardening, days = fig.hardenDays;
-    if (!days) return h('li', { dataset: { pool: 'harden' } }, h('b', 'Hardening off'), h('span.bn-pool-room', 'not planned'), h('span.bn-pool-reading', 'Seedlings stay under cover until they are planted. Set the days under Benches.'));
+    if (!days && !hd.most) return h('li', { dataset: { pool: 'harden' } }, h('b', 'Hardening off'), h('span.bn-pool-room', 'not planned'), h('span.bn-pool-reading', 'Set the farm default under Benches or choose days in Crop data.'));
     if (!(hd.most > 1e-9)) return null;
     const out = fig.room.outside, cool = fig.room.unheated;
     const takers = cool && out ? 'The unheated benches, then those outside,' : cool ? 'The unheated benches' : 'The benches outside';
     const where = !out && !cool ? 'No bench is listed outside or without heat, so they are counted under heat until they are planted.'
       : hd.inside > 0.05 ? `${takers} take what they have room for; up to ${num(hd.inside, 1)} tray spaces stay under heat (${dayName(hd.insideOn)}).`
       : `${takers} take all of it.`;
-    return h('li', { dataset: { pool: 'harden' } }, h('b', 'Hardening off'), h('span.bn-pool-room', `${plural(days, 'day')} before planting out`), h('span.bn-pool-reading', `Up to ${num(hd.most, 1)} tray spaces at once, on ${dayName(hd.on)}. ${where}`));
+    return h('li', { dataset: { pool: 'harden' } }, h('b', 'Hardening off'), h('span.bn-pool-room', days ? `Farm default · ${plural(days, 'day')} before planting out` : 'By crop'), h('span.bn-pool-reading', `Up to ${num(hd.most, 1)} tray spaces at once, on ${dayName(hd.on)}. ${where}`));
   }
 
   // ── the benches themselves, edited in place ──
@@ -293,7 +293,7 @@
       h('div.bn-edit-foot', pick, h('button.btn', { type: 'button', id: 'bnCoolAdd', onclick: addCool }, '+ Add a crop')));
     return h('div.bn-edit.bn-rules', { id: 'bnRules', role: 'group', 'aria-label': 'Hardening off and growing on' },
       h('div.bn-edit-head', h('h3', 'Hardening off and growing on'), UI.help(null, null, [['Hardening off and growing on', 'Neither moves a sowing, planting or harvest day. They say where trays stand, and when the task to harden off falls.']], { label: 'What these rules change', hook: 'bench-help', card: { hook: 'bench-help-card' } })),
-      h('div.bn-edit-foot', option('bnHarden', fig.hardenDays, 'Hardening off', 'days before planting out', 'harden', v => `Hardening off starts ${v} days before planting out`, 0, 21)),
+      h('div.bn-edit-foot', option('bnHarden', fig.hardenDays, 'Hardening off', 'days before planting out by default', 'harden', v => `Farm default for hardening off · ${plural(+v, 'day')}`, 0, 21)),
       coolBox);
   }
   /** How trays and crates are counted: two choices that change what the room and the sowing lists add up to. Each is a square tick
@@ -734,6 +734,8 @@
     const eng = App.seenEngine(), fig = figures(), sup = N.supplies(eng, App.planYear(), (App.state.plan.lrfNext || {}).supplies || null, fig);
     if (!sup.any) return null;
     const cuft = n => num(n, n > 0 && n < 0.1 ? 3 : 2);
+    const mixNeed = n => (n > 0 && n < 10 ? cuft(n) : num(n, 0));
+    const mixCol = n => (n > 0 && n < 10 ? cuft(n) : num(n, 1));
     // one figure of his: shown is what he typed ('' where the page shows the round figure or nothing), said is the toast for what he types now
     const cell = (r, kind, shown, label, step, placeholder, said) => {
       const input = h('input.tr-n', { type: 'number', min: 0, max: 1000000, step, value: shown, placeholder, 'aria-label': `${r.name}: ${label}`, inputMode: step === 1 ? 'numeric' : 'decimal', dataset: { f: kind } });
@@ -749,7 +751,7 @@
       });
       return input;
     };
-    const onHand = (r, unit) => cell(r, 'have', r.have ? String(r.have) : '', unit ? `${unit} on hand` : 'on hand', 1, '0', text => `${num(+text || 0, unit ? 2 : 0)}${unit ? ` ${+text === 1 ? unit.replace(/s$/, '') : unit}` : ''} on hand`);
+    const onHand = (r, unit) => cell(r, 'have', r.have ? String(r.have) : '', unit ? `${unit} on hand` : 'on hand', unit ? 'any' : 1, '0', text => `${num(+text || 0, unit ? 2 : 0)}${unit ? ` ${+text === 1 ? unit.replace(/s$/, '') : unit}` : ''} on hand`);
     const mixEach = r => cell(r, 'mix', r.mixOwn ? String(r.mixEach) : '', 'cubic feet of mix one takes', 'any', r.mixDefault != null ? cuft(r.mixDefault) : 'cu ft',
       text => text === '' ? (r.mixDefault != null ? `back to ${cuft(r.mixDefault)} cu ft of mix each` : 'no figure for mix') : +text === 0 ? 'no mix counted' : `${cuft(+text)} cu ft of mix each`);
     const how = r => {
@@ -763,17 +765,25 @@
     for (const r of sup.rows) body.append(h('tr', { dataset: { supply: r.id } },
       h('td', h('b', r.name)), h('td.tr-fig', num(r.need)), h('td.bn-how', how(r)),
       h('td', onHand(r)), h('td.tr-fig.bn-buy', r.buy ? [num(r.buy), r.pack ? h('small.bn-pack', `${plural(r.pack.n, 'case')} of ${r.pack.size}`) : null] : h('span.tr-unset', '—')),
-      h('td.bn-each', r.fills > 0 ? [mixEach(r), r.perBag ? h('small.bn-bag', { title: `One ${num(sup.mix.bag, 1)} cu ft bag fills about this many` }, `about ${num(r.perBag)} a bag`) : null] : null),
-      h('td.tr-fig', r.fills > 0 ? (r.mixCuFt != null ? num(r.mixCuFt, 1) : h('span.tr-unset', '—')) : null)));
-    const m = sup.mix, bag = `${num(m.bag, 1)} cu ft`;
+      h('td.bn-each', r.fills > 0 ? [mixEach(r), r.perBag ? h('small.bn-bag', { title: `One ${num(sup.mix.bag, 2)} cu ft bag fills about this many` }, `about ${num(r.perBag)} a bag`) : null] : null),
+      h('td.tr-fig', r.fills > 0 ? (r.mixCuFt != null ? mixCol(r.mixCuFt) : h('span.tr-unset', '—')) : null)));
+    const m = sup.mix;
+    const bag = `${num(m.bag, 2)} cu ft`;
+    if (bagNotice && bagNotice.plan && bagNotice.plan !== App.state.plan) {
+      bagNotice = null;
+    }
+    if (bagNotice && !bagNotice.plan) {
+      bagNotice.plan = App.state.plan;
+    }
+    const notice = bagNotice && Math.abs(m.bag - bagNotice.to) < 1e-9 ? bagNotice : null;
     const mixHow = !m.of ? [h('span', 'Nothing in this plan takes mix.')] : !m.counted ? [h('span', 'Say how much mix one of each takes, in the column to the right, and it is added up here.')] : [
       h('span', `${plural(m.bags, 'bag')} of ${bag} (${m.product}, loose fill)`),
-      m.crates.n ? h('small', `Crates take ${num(m.crates.cuFt, 0)} cu ft of it: ${plural(m.crates.n, 'crate')} counted, each filled fresh.`) : null,
+      m.crates.n ? h('small', `Crates take ${mixNeed(m.crates.cuFt)} cu ft of it: ${plural(m.crates.n, 'crate')} counted, each filled fresh.`) : null,
       m.missing.length ? h('small', `Not counted, for want of a figure: ${m.missing.join(', ')}.`) : null];
     body.append(h('tr.bn-mix', { dataset: { supply: 'mix' } },
-      h('td', h('b', 'Potting mix')), h('td.tr-fig', m.counted ? `${num(m.need, 0)} cu ft` : h('span.tr-unset', '—')), h('td.bn-how', mixHow),
+      h('td', h('b', 'Potting mix')), h('td.tr-fig', m.counted ? `${mixNeed(m.need)} cu ft` : h('span.tr-unset', '—')), h('td.bn-how', mixHow),
       h('td', onHand({ id: 'mix', name: 'Potting mix', have: m.have }, 'bags')), h('td.tr-fig.bn-buy', m.counted && m.buy > 0 ? plural(m.buy, 'bag') : h('span.tr-unset', '—')),
-      h('td'), h('td.tr-fig', m.counted ? num(m.need, 1) : h('span.tr-unset', '—'))));
+      h('td'), h('td.tr-fig', m.counted ? mixCol(m.need) : h('span.tr-unset', '—'))));
     const reuseBox = h('label.bn-sup-check',
       h('input', { type: 'checkbox', checked: !!sup.reuseTrays, onchange: e => {
         const done = App.setSupply('reuseTrays', null, e.target.checked);
@@ -781,16 +791,40 @@
         if (done.changed) UI.toast(e.target.checked ? 'Plug trays & pots counted at peak concurrent use (reused).' : 'Plug trays & pots counted once per fill.', { label: 'Undo', run: App.undo });
       } }),
       h('span', h('b', 'Reuse plug trays & pots'), ' (count peak concurrent use; mix still counts every fill)'));
-    const bagSizeIn = h('input.tr-n', { type: 'number', min: 0.1, max: 100, step: 0.1, value: m.bagOwn ? String(m.bag) : '', placeholder: String(N.BAG_CUFT), 'aria-label': 'Potting mix bag or bale size in cubic feet', title: 'Loose cubic feet per bag or compressed bale (e.g. 2.8, 3.8, or 6.5)', inputMode: 'decimal' });
+    const bagSizeIn = h('input.tr-n', { type: 'number', min: 0.1, max: 100, step: 'any', value: m.bagOwn ? String(m.bag) : '', placeholder: String(N.BAG_CUFT), 'aria-label': 'Potting mix bag or bale size in cubic feet', title: 'Loose cubic feet per bag or compressed bale (e.g. 2.8, 3.8, or 6.5)', inputMode: 'decimal', dataset: { hook: 'supply-bag-size' } });
     bagSizeIn.addEventListener('focus', () => bagSizeIn.select());
     bagSizeIn.addEventListener('keydown', e => { if (e.key === 'Enter') bagSizeIn.blur(); else if (e.key === 'Escape') { bagSizeIn.value = m.bagOwn ? String(m.bag) : ''; bagSizeIn.blur(); } });
     bagSizeIn.addEventListener('change', () => {
-      const text = bagSizeIn.value.trim(), cur = m.bagOwn ? String(m.bag) : '';
+      const text = bagSizeIn.value.trim();
+      const cur = m.bagOwn ? String(m.bag) : '';
       if (text === cur || (text !== '' && cur !== '' && +text === +cur)) return;
+      const prevNotice = bagNotice;
+      const nextBag = text === '' ? N.BAG_CUFT : Math.round(+text * 100) / 100;
+      const hasStock = m.haveCuFt > 0 && m.have > 0;
+      const wantNotice = hasStock && Number.isFinite(nextBag) && nextBag >= 0.1 && nextBag <= 100 && Math.abs(nextBag - m.bag) > 1e-9;
+      bagNotice = wantNotice ? { bags: m.have, cuFt: m.haveCuFt || 0, to: nextBag, plan: null } : null;
       const done = App.setSupply('bagCuFt', null, text);
-      if (!done) { bagSizeIn.value = cur; return; }
-      if (done.changed) UI.toast(text ? `Potting mix bag size set to ${num(+text, 2)} cu ft.` : `Potting mix bag size back to ${N.BAG_CUFT} cu ft.`, { label: 'Undo', run: App.undo });
+      if (!done) {
+        bagNotice = prevNotice;
+        bagSizeIn.value = cur;
+        return;
+      }
+      if (!done.changed) {
+        bagNotice = prevNotice;
+        return;
+      }
+      UI.toast(text ? `Potting mix bag size set to ${num(+text, 2)} cu ft.` : `Potting mix bag size back to ${N.BAG_CUFT} cu ft.`, { label: 'Undo', run: App.undo });
     });
+    const bagNoticeEl = notice ? h('p.bn-bag-kept', { role: 'status', dataset: { hook: 'supply-bag-kept' }, style: { flexBasis: '100%', margin: 0, color: 'var(--muted)' } },
+      `${num(notice.bags, 2)} ${notice.bags === 1 ? 'bag' : 'bags'} on hand kept as ${cuft(notice.cuFt)} cu ft · `,
+      h('button.link', { type: 'button', dataset: { hook: 'supply-bag-reinterpret' }, onclick: () => {
+        bagNotice = null;
+        const done = App.setSupply('have', 'mix', String(notice.bags));
+        if (done && done.changed) {
+          const cuftNow = Math.round(notice.bags * notice.to * 100) / 100;
+          UI.toast(`Potting mix: ${num(notice.bags, 2)} ${notice.bags === 1 ? 'bag' : 'bags'} on hand set to ${cuft(cuftNow)} cu ft (${num(notice.to, 2)} cu ft each).`, { label: 'Undo', run: App.undo });
+        }
+      } }, `They are ${num(notice.to, 2)} cu ft bags too`)) : null;
     const bagNameIn = h('input.bn-bag-name', { type: 'text', maxLength: 80, value: m.productOwn ? m.product : '', placeholder: N.BAG_NAME, 'aria-label': 'Potting mix name', title: 'Potting mix brand or blend (e.g. Pro-Mix BX, Vermont Compost)' });
     bagNameIn.addEventListener('keydown', e => { if (e.key === 'Enter') bagNameIn.blur(); else if (e.key === 'Escape') { bagNameIn.value = m.productOwn ? m.product : ''; bagNameIn.blur(); } });
     bagNameIn.addEventListener('change', () => {
@@ -804,7 +838,8 @@
       h('div.bn-sup-opts',
         reuseBox,
         h('label.bn-sup-field', h('span', 'Mix bag, cu ft'), bagSizeIn),
-        h('label.bn-sup-field', h('span', 'Mix blend'), bagNameIn)),
+        h('label.bn-sup-field', h('span', 'Mix blend'), bagNameIn),
+        bagNoticeEl),
       h('ul.bn-sup-notes',
         sup.reuseTrays
           ? h('li', h('b', 'Plug trays and pots'), ` are washed and reused, so they are counted at the most in use on one day. ${wool ? 'Live trays and rockwool are' : 'Live trays are'} still counted once.`)

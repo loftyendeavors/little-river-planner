@@ -28,6 +28,7 @@ const STORED = {
   houses: { a: { house: 'a', name: 'North house', t: 58, setF: 38 }, b: null },
   hours: [{ date: '2026-12-14', hour: 5, t: 41 }],
   night: { date: '2026-12-14', complete: true, lowF: 37 },
+  history: { house: 'a', date: '2026-12-14', samples: Array.from({ length: 12 }, (_, i) => ({ createdAt: Date.UTC(2026, 11, 14, 8, i * 2), ct1: 62 })), reference: [] },
   weather: { readAt: '2026-12-15T22:00:00Z', hours: [] }
 };
 /** A signed-in planner, the service, and a stand-in Houses Worker that notes what it is asked. */
@@ -40,12 +41,12 @@ async function make(bound = true) {
     const response = await worker.fetch(new Request(base + path, { method, headers, body }), env), text = await response.text();
     let data = null;
     try { data = JSON.parse(text); } catch (_) { data = null; }
-    return { status: response.status, text, data };
+    return { status: response.status, text, data, cache: response.headers.get('cache-control') };
   };
   const signIn = async (farm, key) => (await ask(farm + 'login', { method: 'POST', body: JSON.stringify({ key }) })).data.token;
   return { ask, asked, houses, log, bucket, token: await signIn('', KEY), friend: await signIn('f/meadow/', FRIEND) };
 }
-const READS = ['status', 'now', 'weather', 'hours?house=a&date=2026-12-14&key=other', 'night?house=a&date=2026-12-14'].map(x => 'houses/' + x);
+const READS = ['status', 'now', 'weather', 'hours?house=a&date=2026-12-14&key=other', 'night?house=a&date=2026-12-14', 'history?house=a&date=2026-12-14&read=other'].map(x => 'houses/' + x);
 
 // ── who is answered ──
 let w = await make();
@@ -69,8 +70,20 @@ for (const path of READS) all[path.slice(7).split('?')[0]] = await w.ask(path, {
 check('each address gives its own reading, as the Houses Worker gives it', Object.values(all).every(x => x.status === 200) && all.status.data.configured === true && all.status.data.writesEnabled === false && all.now.data.a.t === 58
   && all.weather.data.readAt === STORED.weather.readAt && all.hours.data[0].t === 41 && all.night.data.lowF === 37, all);
 const told = w.asked.map(x => [x.what, x.ask, x.more]);
-check('the house and the day are passed on, and nothing else: no token, no other word of the address', JSON.stringify(told) === JSON.stringify([['status', {}, []], ['houses', {}, []], ['weather', {}, []], ['hours', { house: 'a', date: '2026-12-14' }, []], ['night', { house: 'a', date: '2026-12-14' }, []]]), told);
+check('the house and the day are passed on, and nothing else: no token, no other word of the address', JSON.stringify(told) === JSON.stringify([['status', {}, []], ['houses', {}, []], ['weather', {}, []], ['hours', { house: 'a', date: '2026-12-14' }, []], ['night', { house: 'a', date: '2026-12-14' }, []], ['history', { house: 'a', date: '2026-12-14' }, []]]), told);
 check('reading asks nothing of the bucket and keeps nothing in it', w.log.length === before, w.log.slice(before));
+
+check('only the requested private day, never cached', all.history.cache === 'no-store' && all.history.data?.samples?.length === 12 && all.history.data.date === '2026-12-14');
+const historyPath = 'houses/history?house=a&date=2026-12-14';
+const owner = { token: w.token };
+const calls = w.asked.length;
+const invalid = await Promise.all(['houses/history', 'houses/history?house=b&date=2026-02-30', historyPath + '&house=b', historyPath + '&date=2026-12-15'].map(path => w.ask(path, owner)));
+check('history requires one house and one real day before the service is called', invalid.every(x => x.status === 400) && w.asked.length === calls);
+for (const wrong of [{ house: 'b' }, { date: '2026-12-15' }, { samples: {} }]) {
+  w.houses.answer = () => ({ ok: true, data: { ...STORED.history, ...wrong } });
+  const result = await w.ask(historyPath, owner);
+  check('a mismatched ' + Object.keys(wrong)[0] + ' cannot return another day', result.status === 502 && !result.data?.samples);
+}
 
 // ── nothing here can change a house ──
 w = await make();
@@ -113,7 +126,7 @@ async function sender(answers = {}, changes = true) {
     const response = await worker.fetch(new Request(base + path, { method, headers, body }), env, { waitUntil: p => kept.push(p) }), text = await response.text();
     let data = null;
     try { data = JSON.parse(text); } catch (_) { data = null; }
-    return { status: response.status, text, data };
+    return { status: response.status, text, data, cache: response.headers.get('cache-control') };
   };
   return { ask, sent, kept, env, token: w.token, friend: w.friend };
 }
@@ -165,7 +178,7 @@ const file = readFileSync(new URL('../worker/lrf-plan-sync.wrangler.jsonc', impo
 const set = JSON.parse(file.replace(/^\s*\/\/.*$/gm, ''));
 check('the deploy file keeps the plan\'s bucket, the greenhouse link that only reads and the one that takes a change, and the minute\'s read',
   set.name === 'lrf-plan-sync' && set.main === 'lrf-plan-sync.js' && JSON.stringify(set.r2_buckets) === '[{"binding":"PLAN","bucket_name":"lrf-plan"}]'
-  && JSON.stringify(set.services) === '[{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"},{"binding":"HOUSES_SEND","service":"houses-headgrower","entrypoint":"PlannerChanges"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
+  && JSON.stringify(set.services) === '[{"binding":"ORDERS","service":"lrf-orders"},{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"},{"binding":"HOUSES_SEND","service":"houses-headgrower","entrypoint":"PlannerChanges"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
 check('and declares no variable, so a deploy changes none set in the dashboard', set.keep_vars === true && !('vars' in set), set);
 check('and keeps traces off: a trace would record the Hydrawise key, which goes in an address', set.observability.traces.enabled === false, set.observability);
 finished = true;

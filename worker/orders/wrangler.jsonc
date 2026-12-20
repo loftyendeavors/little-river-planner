@@ -1,0 +1,11 @@
+{
+  "name": "lrf-orders",
+  "main": "service.mjs",
+  "compatibility_date": "2026-11-12",
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": { "enabled": false },
+  "r2_buckets": [{ "binding": "BOOK", "bucket_name": "lrf-orders" }],
+  "triggers": { "crons": ["* * * * *"] }
+}

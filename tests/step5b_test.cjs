@@ -83,7 +83,7 @@ const add = (n, change) => { const made = N.addBench(n, { uid }); return N.setBe
   const small = Math.max(1, Math.floor(most / 3)), cool = Math.max(1, Math.floor(most / 4));
   const n1 = add(plan.nursery, { kind: 'outside', holds: small, name: 'Table outside' }), e1 = withNursery(n1), r1 = e1.benchDay(mostDay), r0 = eng.benchDay(mostDay);
   check('a bench outside takes what hardens off, up to what it holds, and that much leaves the heat', near(r1.pools.outside.used, Math.min(most, small)) && near(r1.pools.heated.used, r0.total - Math.min(most, small)) && r1.pools.outside.over === 0 && near(r1.total, r0.total), { out: r1.pools.outside.used, small, most });
-  check('nothing but hardening seedlings ever stands outside', [...days()].every(d => { const r = e1.benchDay(d); return r.pools.outside.used <= r.harden + 1e-9 && r.pools.outside.live === 0 && r.pools.outside.rockwool === 0 && r.pools.outside.used <= r.pools.outside.cap + 1e-9; }));
+  check('without outdoor starts only hardening seedlings stand outside', [...days()].every(d => { const r = e1.benchDay(d); return r.pools.outside.used <= r.harden + 1e-9 && r.pools.outside.live === 0 && r.pools.outside.rockwool === 0 && r.pools.outside.used <= r.pools.outside.cap + 1e-9; }));
   const n2 = add(n1, { kind: 'unheated', holds: cool, name: 'Cold bench' }), e2 = withNursery(n2), r2 = e2.benchDay(mostDay);
   check('with unheated benches too, what hardens off goes there first, then outside, and only what fits on neither stays under heat', near(r2.pools.unheated.used, Math.min(most, cool)) && near(r2.pools.outside.used, Math.min(most - cool, small)) && near(r2.pools.heated.used, r0.total - Math.min(most, cool) - Math.min(most - cool, small)) && near(r2.hardenIn, most - cool - Math.min(most - cool, small)) && most > cool + small, { r2: r2.pools, most, small, cool });
   {
@@ -138,6 +138,45 @@ const add = (n, change) => { const made = N.addBench(n, { uid }); return N.setBe
   const sameDates = e => P.every(p => { const a = eng.calc(p), b = e.calc(e.planting(p.id)); return (!a && !b) || (iso(a.field) === iso(b.field) && iso(a.first) === iso(b.first) && iso(a.last) === iso(b.last) && (a.sow ? iso(a.sow) : '') === (b.sow ? iso(b.sow) : '') && a.seeds === b.seeds); });
   const hardened = P.map(p => eng.calc(p)).filter(r => r && eng.hardenStart(r));
   check('the days of hardening off move the day hardening starts and nothing else: no sowing, planting or harvest day, no seed', sameDates(h3) && sameDates(h0) && hardened.length > 0 && h3.hardenDays() === 3 && hardened.every(r => { const b = h3.calc(h3.planting(r.planting.id)), hs = h3.hardenStart(b); return hs && E.dayDiff(b.field, hs) <= 3; }) && P.every(p => { const b = h0.calc(h0.planting(p.id)); return !b || !h0.hardenStart(b); }) && throws(() => N.setOptions(n0, { harden: 22 })) && throws(() => N.setOptions(n0, { harden: 2.5 })));
+}
+
+// A crop may follow the farm, keep the same number explicitly, or skip hardening altogether.
+{
+  const eligible = P.map(p => eng.calc(p)).filter(r => r && !r.planting.done && eng.hardenStart(r) && r.cells && E.dayDiff(r.field, r.sow) > 10);
+  const a = eligible[0], b = eligible.find(r => r.c.id !== a.c.id);
+  const run = (farm, days) => {
+    const crops = plan.crops.filter(c => c.id !== a.c.id);
+    crops.push({ ...plan.crops.find(c => c.id === a.c.id), id: a.c.id, hardenDays: days });
+    const saved = IO.pack({ ...plan, crops, nursery: N.setOptions(plan.nursery, { harden: farm }) });
+    return E.create(IO.unpack(JSON.parse(JSON.stringify(saved))), Lib);
+  };
+  const lead = (e, r) => {
+    const job = W.step(e, e.planting(r.planting.id), 'harden');
+    return job ? E.dayDiff(r.field, job.planned) : 0;
+  };
+  const custom = run(5, 10), off = run(7, 0), farmOff = run(0, 10);
+  check('ten days for one crop and five for another survive saving the plan', lead(custom, a) === 10 && lead(custom, b) === 5);
+  check('zero skips only the chosen crop and a crop can still harden with the farm default off', lead(off, a) === 0 && lead(off, b) === 7 && lead(farmOff, a) === 10 && lead(farmOff, b) === 0);
+  const onBench = (e, days) => e.benchDay(E.addDays(a.field, -days)).items.find(it => it.p.id === a.planting.id)?.harden;
+  check('trays start hardening on the crop’s day, never a day early', onBench(custom, 10) && onBench(custom, 11) === false && onBench(off, 1) === false);
+}
+
+// Indoor and outdoor sowings of the same crop, even when neither needs a hardening job.
+{
+  const r = P.map(p => eng.calc(p)).find(x => x && !x.planting.done && eng.hardenStart(x) && x.sowing?.medium === 'plugs' && E.dayDiff(x.field, x.sow) > 10);
+  const first = r.planting, second = { ...first, id: uid(), raisedOutside: false };
+  const nursery = add(plan.nursery, { kind: 'outside', holds: 1 });
+  const run = (days, outside, a, b) => E.create({ ...plan, nursery, plantings: [a, b],
+    crops: [...plan.crops.filter(c => c.id !== first.cropId), { ...eng.crop(first.cropId), hardenDays: days, raisedOutside: outside }] }, Lib);
+  const e = run(10, true, first, second), day = E.addDays(r.field, -5), row = e.benchDay(day, true);
+  const outdoor = row.items.find(x => x.p.id === first.id), indoor = row.items.find(x => x.p.id === second.id);
+  check('an outdoor start skips hardening while its indoor sibling keeps ten days', !W.step(e, first, 'harden') && E.dayDiff(r.field, W.step(e, second, 'harden')?.planned) === 10 && !outdoor.harden && indoor.harden);
+  check('outdoor starts take space from sowing and leave only the remaining outdoor room for hardening', e.benchDay(r.sow).pools.outside.used > 0 && near(outdoor.space.outside, outdoor.eq) && near(indoor.space.outside, Math.min(indoor.eq, Math.max(0, 1 - outdoor.eq))) && near(row.pools.heated.used, indoor.space.heated) && near(row.pools.outside.used, outdoor.eq + indoor.space.outside));
+  const a = { ...first, raisedOutside: true }, b = { ...second, raisedOutside: undefined }, split = run(0, false, a, b);
+  const x = split.calc(a).sowing, y = split.calc(b).sowing;
+  check('an outdoor planting never shares a tray with one under cover even when both skip hardening', split.raisedOutside(split.calc(a)) && !split.raisedOutside(split.calc(b)) && x.batchId !== y.batchId && !x.trayGroup && !y.trayGroup);
+  const done = { ...first, done: { sow: iso(r.sow), harden: iso(day) } }, saved = run(0, true, done, second);
+  check('changing the crop after hardening keeps the completed job and its actual move', W.step(saved, done, 'harden')?.done === iso(day) && !saved.raisedOutside(saved.calc(done)) && +saved.hardenStart(saved.calc(done)) === +day);
 }
 
 // ── 4. recorded days feed the room ──
@@ -212,7 +251,7 @@ if (micro.length) {
   check('what is on hand comes off what is to buy, never below nothing', r2.have === Math.max(1, some.need - 3) && r2.buy === some.need - r2.have && N.supplies(eng, year, N.setSupply(null, 'have', some.id, String(some.need + 99)), fig).rows.find(r => r.id === some.id).buy === 0);
   check('mix is what is filled × what one takes, in cubic feet, his figure over the round one, and bags on hand come off the bags (0.33)', near(r2.mixCuFt, some.fills * 3.5) && r2.mixOwn && near(s2.mix.need, sup.mix.need + some.fills * (3.5 - some.mixEach)) && s2.mix.own === 1 && s2.mix.have === 40 && s2.mix.buy === Math.max(0, s2.mix.bags - 40) && (!other || !row(other.id).mixOwn), s2.mix);
   check('a cubic foot is 25.7 dry quarts', Math.abs(N.DRY_QT_PER_CUFT - 25.714) < 0.01);
-  check('a figure cleared is forgotten, and an empty record is no record', N.setSupply(N.setSupply(null, 'have', 'x', '4'), 'have', 'x', '') === null && N.setSupply(N.setSupply(null, 'mix', 'x', '2'), 'mix', 'x', '') === null && JSON.stringify(own) === JSON.stringify({ have: { [some.id]: Math.max(1, some.need - 3), bags: 40 }, cuft: { [some.id]: 3.5 } }));
+  check('a figure cleared is forgotten, and an empty record is no record', N.setSupply(N.setSupply(null, 'have', 'x', '4'), 'have', 'x', '') === null && N.setSupply(N.setSupply(null, 'mix', 'x', '2'), 'mix', 'x', '') === null && JSON.stringify(own) === JSON.stringify({ have: { [some.id]: Math.max(1, some.need - 3), mixCuFt: 112 }, cuft: { [some.id]: 3.5 } }));
   const bad = [throws(() => N.setSupply(null, 'have', 'x', '-1')), throws(() => N.setSupply(null, 'have', 'x', '1.5')), throws(() => N.setSupply(null, 'mix', 'x', 'lots')), throws(() => N.setSupply(null, 'price', 'x', '1'))];
   check('a count on hand is a whole number, mix is a number, and neither is less than nothing', bad.every(m => typeof m === 'string' && m.length > 8) && !throws(() => N.setSupply(null, 'have', 'mix', '12.5')), bad);
   check('supplies count this year\'s plantings and no others', N.supplies(E.create({ ...plan, settings: { ...plan.settings, year: year + 5 } }, Lib), year + 5, null).rows.length === 0);
@@ -327,6 +366,110 @@ if (micro.length) {
   const refusedOpts = [throws(() => N.setSupply(null, 'bagCuFt', null, '0')), throws(() => N.setSupply(null, 'bagCuFt', null, '101')), throws(() => N.setSupply(null, 'bagCuFt', null, 'big')), throws(() => N.setSupply(null, 'bagName', null, 'x'.repeat(81)))];
   check('a bag of no size, of more than 100 cu ft, not a number, or a name over 80 letters is refused in words, and the bag size keeps two places', refusedOpts.every(m => typeof m === 'string' && m.length > 10) && N.setSupply(null, 'bagCuFt', null, '2.456').bagCuFt === 2.46 && !throws(() => N.setSupply(null, 'bagName', null, 'x'.repeat(80))), refusedOpts);
   check('the options keep what else is on the record, and go with it when it is cleared', JSON.stringify(N.setSupply(N.setSupply(own, 'reuseTrays', null, true), 'bagCuFt', null, '3')) === JSON.stringify({ ...own, reuseTrays: true, bagCuFt: 3 }) && JSON.stringify(N.setSupply(N.setSupply({ ...own, reuseTrays: true }, 'reuseTrays', null, false), 'bagName', null, '')) === JSON.stringify(own));
+
+  // #785: potting mix stock kept as volume (have.mixCuFt), buy rounded once after subtracting on-hand volume
+  {
+    let base785 = null;
+    for (const r of bare) base785 = N.setSupply(base785, 'mix', r.id, '0.10');
+    const sup785 = N.supplies(eng, year, base785, fig);
+    const diff785 = sup785.mix.need - 238.63;
+    let exactBase = base785;
+    if (Math.abs(diff785) > 1e-6) {
+      const adj = sup785.rows.find(r => r.fills > 0 && r.mixEach != null && r.mixCuFt >= diff785 && Math.abs(Math.round((r.mixEach - diff785 / r.fills) * 1000) / 1000 * r.fills - (r.mixCuFt - diff785)) < 1e-6);
+      if (adj) exactBase = N.setSupply(exactBase, 'mix', adj.id, String(Math.round((adj.mixEach - diff785 / adj.fills) * 1000) / 1000));
+    }
+    const sZero = N.supplies(eng, year, exactBase, fig);
+    const halfRec = N.setSupply(exactBase, 'have', 'mix', '0.5');
+    const sHalf = N.supplies(eng, year, halfRec, fig);
+    check('#785: half a bag of 2.8 cu ft saves mixCuFt 1.4, drops have.bags, and buys 85 bags on 238.63 cu ft (not 86)',
+      near(sZero.mix.need, 238.63, 1e-6) && halfRec.have && halfRec.have.mixCuFt === 1.4 && !('bags' in halfRec.have)
+      && sHalf.mix.haveCuFt === 1.4 && sHalf.mix.have === 0.5 && sHalf.mix.buy === 85,
+      { need: sZero.mix.need, halfRec, mix: sHalf.mix });
+    const tenRec = N.setSupply(exactBase, 'have', 'mix', '10');
+    const sTen = N.supplies(eng, year, tenRec, fig);
+    const bigKeepRec = N.setSupply(tenRec, 'bagCuFt', null, '3.8');
+    const sBigKeep = N.supplies(eng, year, bigKeepRec, fig);
+    const bigFixRec = N.setSupply(bigKeepRec, 'have', 'mix', String(sTen.mix.have));
+    const sBigFix = N.supplies(eng, year, bigFixRec, fig);
+    check('#785: 10 bags of 2.8 buys 76; switching to 3.8 keeps 28 cu ft and buys 56; correcting to 3.8 bags sets 38 cu ft and buys 53',
+      tenRec.have.mixCuFt === 28 && sTen.mix.have === 10 && sTen.mix.buy === 76
+      && bigKeepRec.have.mixCuFt === 28 && bigKeepRec.bagCuFt === 3.8 && sBigKeep.mix.haveCuFt === 28 && sBigKeep.mix.have === 7.37 && sBigKeep.mix.buy === 56
+      && bigFixRec.have.mixCuFt === 38 && sBigFix.mix.haveCuFt === 38 && sBigFix.mix.have === 10 && sBigFix.mix.buy === 53,
+      { sTen: sTen.mix, sBigKeep: sBigKeep.mix, sBigFix: sBigFix.mix });
+    // repeated size changes keep the shed volume intact
+    const repRec = N.setSupply(N.setSupply(bigKeepRec, 'bagCuFt', null, '6.5'), 'bagCuFt', null, '');
+    const sRep = N.supplies(eng, year, repRec, fig);
+    check('#785: repeated bag size changes keep the shed volume unchanged',
+      repRec.have.mixCuFt === 28 && !('bagCuFt' in repRec) && sRep.mix.haveCuFt === 28 && sRep.mix.have === 10 && sRep.mix.buy === 76,
+      { repRec, mix: sRep.mix });
+    // small positive need (0.40 cu ft from four 288-cell trays)
+    let smallRec = null;
+    for (const r of sup.rows.filter(x => x.fills > 0)) {
+      smallRec = N.setSupply(smallRec, 'mix', r.id, bare.some(b => b.id === r.id) ? '0.10' : '0');
+    }
+    const sSmall = N.supplies(eng, year, smallRec, fig);
+    check('#785: 0 on hand with 0.40 cu ft needed buys 1 bag of 2.8 cu ft',
+      near(sSmall.mix.need, 0.4, 1e-6) && sSmall.mix.bags === 1 && sSmall.mix.buy === 1, sSmall.mix);
+    // exact, excess stock and uncounted mix clamp cleanly at zero (never negative or -0)
+    const exactStockRec = { ...exactBase, have: { mixCuFt: sZero.mix.need } };
+    const over28 = N.setSupply(exactBase, 'have', 'mix', '100');
+    const over38 = N.setSupply(N.setSupply(exactBase, 'bagCuFt', null, '3.8'), 'have', 'mix', '100');
+    const sExactStock = N.supplies(eng, year, exactStockRec, fig);
+    const sOver28 = N.supplies(eng, year, over28, fig);
+    const sOver38 = N.supplies(eng, year, over38, fig);
+    const bareIds = new Set(bare.map(b => b.id));
+    const onlyBare = E.create({ ...plan, plantings: P.filter(p => { const r = eng.calc(p); return r && r.sow && !r.tw && r.sowing && r.sowing.tray && bareIds.has('tray-' + r.sowing.tray.cells); }) }, Lib);
+    const sUncounted = N.supplies(onlyBare, year, null);
+    check('#785: exact, excess stock, or uncounted mix gives 0 bags to buy for any bag size',
+      Object.is(sExactStock.mix.buy, 0) && Object.is(sOver28.mix.buy, 0) && Object.is(sOver38.mix.buy, 0)
+      && sUncounted.mix.of > 0 && sUncounted.mix.counted === 0 && Object.is(sUncounted.mix.buy, 0),
+      { exact: sExactStock.mix.buy, over28: sOver28.mix.buy, over38: sOver38.mix.buy, uncounted: sUncounted.mix });
+    // old plans: have.bags alone gives the same buy as main, preserves volume on size change, and drops have.bags on re-entry; have.mix quarts path stays working
+    const legacyBags = { have: { bags: 10 } };
+    const sLegacy = N.supplies(eng, year, legacyBags, fig);
+    const oldN = oldDir ? require(path.join(oldDir, 'nursery.js')) : null;
+    const oldBuy = oldN ? oldN.supplies(eng, year, legacyBags, fig).mix.buy : Math.max(0, sup.mix.bags - 10);
+    const legacyResized = N.setSupply(legacyBags, 'bagCuFt', null, '3.8');
+    const sLegacyResized = N.supplies(eng, year, legacyResized, fig);
+    const legacyRetyped = N.setSupply(legacyBags, 'have', 'mix', '5');
+    const legacyQuarts = { have: { mix: 72 } };
+    const sQuarts28 = N.supplies(eng, year, legacyQuarts, fig);
+    const sQuarts38 = N.supplies(eng, year, N.setSupply(legacyQuarts, 'bagCuFt', null, '3.8'), fig);
+    check('#785: old plans with have.bags match main buy, preserve shed volume on size change, drop have.bags when edited, and keep the have.mix quart path',
+      sLegacy.mix.have === 10 && near(sLegacy.mix.haveCuFt, 28, 1e-6) && sLegacy.mix.buy === oldBuy
+      && legacyResized.have && legacyResized.have.mixCuFt === 28 && !('bags' in legacyResized.have)
+      && sLegacyResized.mix.buy === Math.ceil(Math.max(0, sup.mix.need - 28) / 3.8 - 1e-9)
+      && legacyRetyped.have && legacyRetyped.have.mixCuFt === 14 && !('bags' in legacyRetyped.have)
+      && near(sQuarts28.mix.haveCuFt, 72 / N.DRY_QT_PER_CUFT, 1e-6) && near(sQuarts38.mix.haveCuFt, sQuarts28.mix.haveCuFt, 1e-6),
+      { sLegacy: sLegacy.mix, oldBuy, legacyResized, sLegacyResized: sLegacyResized.mix, legacyRetyped, sQuarts28: sQuarts28.mix, sQuarts38: sQuarts38.mix });
+    // reuse plug trays & pots on: tray need drops, mix need and bags to buy still count every fill
+    const reuseHalf = N.supplies(eng, year, N.setSupply(halfRec, 'reuseTrays', null, true), fig);
+    const reuseKeep = N.supplies(eng, year, N.setSupply(bigKeepRec, 'reuseTrays', null, true), fig);
+    check('#785: with Reuse plug trays & pots on, mix still counts every fill and keeps the same buy',
+      reuseHalf.reuseTrays === true && plugs.some(id => reuseHalf.rows.find(r => r.id === id).need < sHalf.rows.find(r => r.id === id).need)
+      && near(reuseHalf.mix.need, sHalf.mix.need) && reuseHalf.mix.buy === 85
+      && near(reuseKeep.mix.need, sBigKeep.mix.need) && reuseKeep.mix.buy === 56 && reuseKeep.mix.haveCuFt === 28,
+      { reuseHalf: reuseHalf.mix, reuseKeep: reuseKeep.mix });
+    // pack/unpack, backup round trip (IO.join/IO.split/IO.carry) and merge keep mixCuFt
+    const M = req(app, 'js/merge.js');
+    const withVol = { ...plan, lrfNext: { ...(plan.lrfNext || {}), supplies: bigKeepRec } };
+    const cleanNext = IO.split(JSON.parse(JSON.stringify(IO.join(plan, {})))).core;
+    const carried = IO.carry(withVol, cleanNext);
+    const fileForm = { ...IO.join(withVol, {}), lrfNextKeep: { v: 1, savedAt: '2027-03-01T10:00:00.000Z', keep: { supplies: bigKeepRec } } };
+    const backRound = JSON.parse(JSON.stringify(fileForm));
+    const backSplit = IO.split(backRound);
+    const packRound = IO.unpack(JSON.parse(JSON.stringify(IO.pack(fileForm))));
+    const baseM = { ...plan, lrfNext: { ...(plan.lrfNext || {}) } };
+    const mineM = { ...plan, lrfNext: { ...(plan.lrfNext || {}), supplies: bigKeepRec } };
+    const theirsM = { ...plan, lrfNext: { ...(plan.lrfNext || {}), supplies: N.setSupply(null, 'reuseTrays', null, true) } };
+    const joinedM = M.merge(baseM, mineM, theirsM);
+    check('#785: pack/unpack, backup round trip, carry and merge keep have.mixCuFt and bagCuFt',
+      carried.keep.supplies && carried.keep.supplies.have && carried.keep.supplies.have.mixCuFt === 28 && carried.keep.supplies.bagCuFt === 3.8
+      && backRound.lrfNextKeep.keep.supplies.have.mixCuFt === 28 && backSplit.core.plantings.length === plan.plantings.length
+      && packRound.lrfNextKeep && packRound.lrfNextKeep.keep.supplies.have.mixCuFt === 28 && packRound.lrfNextKeep.keep.supplies.bagCuFt === 3.8
+      && joinedM.ok && joinedM.plan.lrfNext.supplies.have.mixCuFt === 28 && joinedM.plan.lrfNext.supplies.bagCuFt === 3.8 && joinedM.plan.lrfNext.supplies.reuseTrays === true,
+      { carried: carried.keep.supplies, packKeep: packRound.lrfNextKeep && packRound.lrfNextKeep.keep.supplies, merged: joinedM.ok ? joinedM.plan.lrfNext.supplies : joinedM.why });
+  }
 }
 
 // ── 7. what travels and what stays ──

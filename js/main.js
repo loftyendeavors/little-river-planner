@@ -50,6 +50,7 @@
   root.LRFTraysView.init();
   root.LRFSowView.init();
   root.LRFHarvestView.init();
+  root.LRFOrders.init(App,root.LRFForecast);
   root.LRFAhead.init();
   root.LRFSeries.init();
   root.LRFSuccessions.init();

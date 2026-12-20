@@ -1,8 +1,8 @@
 /* The Climate page: the greenhouses as they stand, read through the farm's sync service (#505). It is the owner's Houses page moved
  * into the planner, its look kept as far as the planner's scale allows (his word, Dec 16, 2026): the flat scene, the dials, the charts.
  * It asks the service five things (/houses/status, /now, /hours, /night, /weather), and a sixth, /settings, where the service says it takes
- * changes; until then what a controller is set to comes with its reading (/now, `set`) and is only shown; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, and the two presses that send) and
- * js/climateboard.js (the panel of switches under the picture and an open house's controls); what stands in a house is js/climategear.js. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
+ * changes; until then what a controller is set to comes with its reading (/now, `set`) and is only shown; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, one-press owner sends, and two-press Autopilot suggestions) and
+ * js/climateboard.js (Autopilot on the main page and each open house's controls); what stands in a house is js/climategear.js. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
  * It asks every 5 minutes while the page is on screen and not at all when it is hidden, behind another tab, or switched off.
  * It stands on the planner's own parts and scale (DESIGN.md); what is its own is under "Climate" in css/app.css.
  */
@@ -165,7 +165,7 @@
             <div class="cl-lows" id="clNights"></div>
           </section>
         </div>
-        <section class="card cl-deck" id="clDeck" aria-label="Controls"></section>
+        <section class="card cl-autopilot" id="clPilot" aria-label="Autopilot" data-hook="climate-autopilot" hidden></section>
         <section class="cl-cards" id="clCards" aria-label="The greenhouses"></section>
       </div>
     </div>
@@ -182,7 +182,7 @@
   const HELP = [
     ['The picture', 'The greenhouses at the time shown at the foot of the page. Press one to open it, and press it again to see inside.'],
     ['Set point', 'The controller’s heat keeps the house from falling below this temperature. A backup heater, or the boiler’s own thermostat, can keep it warmer.'],
-    ['Switches', 'Auto: the controller starts and stops it by temperature. Off stays off until you turn it back on. A run ends by itself, and goes back to what it was.'],
+    ['Switches', 'Auto: the controller starts and stops it by temperature. Off stays off until you turn it back on. Open a house to reach its switches and set point.'],
     ['Close up the house', 'For wind: vents, louvers and fans off in one press, and a drying cycle with them. The heat is not touched. It stays closed until you open it up again.'],
     ['Autopilot', 'Suggest: what the rules would set, for you to use or leave. Autopilot: the set points follow the light by themselves, inside limits; everything else still asks you.'],
     ['Choose switches', 'Puts the ones you do not use out of sight. A hidden one still works, and shows itself while it runs or if something is wrong.'],
@@ -235,11 +235,11 @@
         FREED.put(id, output, true);
         heed();
       },
-      runner: (h, key) => (h.settings && !SET.look(h) ? BOARD.runner(h, { id: key, kind: key[0] === 'h' ? 'heat' : 'cool', keys: [key], name: root.LRFHouseControls.CODE[key] }, () => turnTo('controls')) : null)
+      runner: (h, key) => (h.settings && h.settings.run && !SET.look(h) ? BOARD.runner(h, { id: key, kind: key[0] === 'h' ? 'heat' : 'cool', keys: [key], name: root.LRFHouseControls.CODE[key] }, () => turnTo('controls')) : null)
     });
     BOARD = root.LRFClimateBoard.start({
       set: SET,
-      deck: $('#clDeck'),
+      pilot: $('#clPilot'),
       ask: $('#clAsk'),
       houseOf,
       houses: sortedHouses,
@@ -402,12 +402,12 @@
       fillHouse(houseOf(CD.id));
       if (CD.tab === 'gear') GEAR.page(houseOf(CD.id));
     }
-    drawDeck();
+    drawAutopilot();
     dirty = true;
     kick();
   }
-  const drawDeck = () => {
-    if (houseOf(FOCUS.id)) BOARD.deck(houseOf(FOCUS.id));
+  const drawAutopilot = () => {
+    if (houseOf(FOCUS.id)) BOARD.autopilot(houseOf(FOCUS.id));
   };
   const stateOf = h => H.state(h, Date.now());
   function fillRead() {
@@ -849,7 +849,7 @@
     else if (CD.tab === 'controls') home.prepend(CD.setBox);
     else CD.lead.after(CD.setBox);
   }
-  const behind = yes => { for (const id of ['#clCards', '#clAside', '#clDeck']) $(id).inert = yes; };
+  const behind = yes => { for (const id of ['#clCards', '#clAside', '#clPilot']) $(id).inert = yes; };
   /** Which of the house's three pages is in front: its readings, its controls, or what stands in it. */
   function turnTo(tab) {
     const B = CD;
@@ -944,7 +944,7 @@
       if (pic) SCN.close(!!instant);
     }
     behind(false);
-    drawDeck();
+    drawAutopilot();
     dirty = true;
     kick();
     const gone = () => {
@@ -1035,6 +1035,12 @@
       B.gasBox = chart(p, drawGas);
       B.gasFoot = p.appendChild(el('p', 'cl-cap'));
     }
+    B.season = grid.appendChild(el('div', 'ws-host'));
+    B.season.hidden = true;
+    B.boxes.push(B.season);
+    observe(B.season, () => {
+      if (house() && root.LRFWaterSeason) root.LRFWaterSeason.resize(B.season, house());
+    });
   }
   function drawHumidity(box, h) {
     if (hasHum(h)) {
@@ -1070,6 +1076,7 @@
     fillGas(h);
     fillTonight(h);
     fillTodo(h);
+    if (root.LRFWaterSeason) root.LRFWaterSeason.mount(B.season, h);
   }
   /** The day's chart, and the names of its lines. */
   function fillDay(h) {
@@ -1260,7 +1267,7 @@
     if (was === id) return;
     FOCUS.id = id;
     placeCards();
-    drawDeck();
+    drawAutopilot();
     WEATHER.bar();
     for (const h of sortedHouses()) fillLabel(LB[h.id], h);
     dirty = true;

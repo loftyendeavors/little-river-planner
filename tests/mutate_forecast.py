@@ -91,6 +91,20 @@ PAGE = [
  # #711: restaurant shares and engine list prices wired into A list to send
  ("the season sheet does not pass plan.customers so restaurant shares are ignored", HV, "customers: App.state.plan.customers || [],", "customers: [],"),
  ("the season sheet does not pass engine so list prices disappear", HV, "engine: eng,", "engine: null,"),
+ # #740: named buyer scope and stretch menu in A list to send
+ ("a named buyer keeps farm-wide ranges in the stretch menu", HV, "range.replaceChildren(seasonOpt);", "range.replaceChildren(seasonOpt, ...rangeOpts);"),
+ ("a named buyer falls back to the whole farm when range is not season", HV, "const buyer = pickedBuyer();\n      if (buyer) {\n        return {\n          season: true,", "const buyer = pickedBuyer();\n      if (buyer && range.value === 'season') {\n        return {\n          season: true,"),
+ ("switching back to Everyone loses the previously selected farm-wide range", HV, "range.value = ranges.some(([v]) => v === lastEveryoneRange) ? lastEveryoneRange : 'this';", "range.value = 'this';"),
+ # #769: clearing a saved buyer request keeps it safe with inline Restore / Remove across save actions
+ ("blank saved buyer quantity is silently dropped on save", HV, "if (isBlankSaved(f)) {", "if (isBlankSaved(f)) continue;\n          if (false) {"),
+ ("Save and plan the shortfall navigates even when storeDemand fails", HV, "if (beforePlan && !beforePlan()) return;", "if (beforePlan) beforePlan();"),
+ ("Restore button does not put back the saved buyer amount", HV, "amount.value = String(saved.amount);", "amount.value = '';"),
+ ("Remove button fails to mark the saved buyer removed", HV, "field.removed = true;", "field.removed = false;"),
+ ("deliberate zero on a buyer row is rejected instead of removing", HV, "if (amount === 0) continue;", "if (amount === 0) return false;"),
+ ("an unused blank new row blocks saving buyer demand", HV, "if (!buyer) continue;", "if (!buyer) return false;"),
+ ("live total drops an unresolved blank saved request", HV, "if (isBlankSaved(f)) return v + f.saved.amount;", "if (isBlankSaved(f)) return v;"),
+ # #743: Weekly buyer demand shares cross-year full-week supply across both year views
+ ("Weekly buyer demand slices New Year supply to one calendar year", HV, "const { available, picking } = F.spanSupply(commercial, App.seenEngine(), row.key, week.start, week.end, { use: 'commercial' });", "const { available, picking } = F.spanSupply(commercial, null, row.key, week.start, week.end, { use: 'commercial' });"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

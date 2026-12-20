@@ -198,11 +198,11 @@ tryCase('the supplies options (reused trays and pots, a bag of his size, a blend
   const lots = FARM.seedInventory.lots.filter(l => l.deleted !== true);
   if (!lots.length) return [false, 'the farm has no seed lot'];
   let own = (FARM.lrfNext || {}).supplies || null;
-  own = N.setSupply(own, 'reuseTrays', null, true); own = N.setSupply(own, 'bagCuFt', null, '3.8'); own = N.setSupply(own, 'bagName', null, 'A blend');
+  own = N.setSupply(own, 'reuseTrays', null, true); own = N.setSupply(own, 'bagCuFt', null, '3.8'); own = N.setSupply(own, 'bagName', null, 'A blend'); own = N.setSupply(own, 'have', 'mix', '0.5');
   let inv = SL.updateLot(FARM.seedInventory, lots[0].id, { lotNumber: 'L-1', storageNote: 'Fridge' }, 'details', ctx) || FARM.seedInventory;
   inv = SL.addLot(inv, { key: lots[0].key, unit: 'seeds', quantity: 9, status: 'usable', lotNumber: 'L-2', storageNote: 'Bin 4' }, ctx);
   const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), supplies: own }, seedInventory: inv }, a = fitsPlan(plan), b = fitsFile(plan);
-  return [own.reuseTrays === true && own.bagCuFt === 3.8 && own.bagName === 'A blend' && inv.lots.some(l => l.storageNote === 'Bin 4') && a[0] && b[0], { own, plan: a[1], file: b[1] }];
+  return [own.reuseTrays === true && own.bagCuFt === 3.8 && own.bagName === 'A blend' && own.have && own.have.mixCuFt === 1.9 && inv.lots.some(l => l.storageNote === 'Bin 4') && a[0] && b[0], { own, plan: a[1], file: b[1] }];
 });
 
 // the variety editor and the crop editor: the screens that call them are not on the page's tour, so their own functions are called here
@@ -228,6 +228,14 @@ tryCase('a crop added to the library by the planner\'s own function fits', () =>
   const c = SL.newCrop({ name: 'A New Crop', family: 'Asteraceae', method: 'TP', material: 'seed' }, 'c_shape-new-crop');
   const r = SH.check(c, 'crops[]');
   return [!!c && !!c.id && !r.unknown.length && !r.wrong.length, short(r)];
+});
+
+tryCase('crop hardening days and a planting raised on a different bench fit the plan and its backup', () => {
+  const p = FARM.plantings[0], crop = FARM.crops.find(c => c.id === p.cropId) || { id: p.cropId };
+  const plan = { ...FARM, crops: [...FARM.crops.filter(c => c.id !== p.cropId), { ...crop, hardenDays: 0, raisedOutside: true }],
+    plantings: [{ ...p, raisedOutside: false }, ...FARM.plantings.slice(1)] };
+  const a = fitsPlan(plan), b = fitsFile(plan);
+  return [a[0] && b[0], { plan: a[1], file: b[1] }];
 });
 
 // a run of successions (E4): worked out by the planner's own solver and kept as the step that adds it keeps it (app.js addRun)

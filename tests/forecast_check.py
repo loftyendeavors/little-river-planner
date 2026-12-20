@@ -586,6 +586,212 @@ with sync_playwright() as pw:
             wait(400)
     check("#693: temporary chef check records are undone cleanly", js("return S.undo.length;") == u_chef)
 
+    # ══ #740: buyer scope in A list to send — every buyer choice, season vs week-by-week, exports, personal crops and account prices ══
+    u_scope = js("return S.undo.length;")
+    scope_sub = js("""const eng = S.engine, m = HV.model('commercial'), weeks = F.periods(m, 'week');
+      const custs = (S.plan.customers || []).filter(c => c && c.name && Number(c.share) > 0).sort((a, b) => Number(b.share) - Number(a.share));
+      const custA = custs[0], custB = custs.find(c => c.id !== custA?.id && Number(c.share) !== Number(custA?.share));
+      if (!custA || !custB) return null;
+      const sendOf = (eng0, m0) => {
+        const real = v => !!v.id && !!eng0.variety(v.id)?.name?.trim();
+        return { ...m0, rows: m0.rows.map(row => {
+          if (!row.varieties.some(real)) return { ...row, varieties: [] };
+          const plain = row.varieties.filter(v => !real(v)).length === 1;
+          return { ...row, varieties: row.varieties.map(v => (real(v) ? v : { ...v, ...(plain ? { id: '' } : {}), name: row.name })) };
+        }) };
+      };
+      const send = sendOf(eng, m);
+      const sheetA = F.seasonSheet(send, { farm: S.plan.settings.farm || 'Farm', buyer: custA, prices: true, customers: S.plan.customers || [], demand: S.plan.lrfNext?.buyerDemand || [], engine: eng });
+      const sheetB = F.seasonSheet(send, { farm: S.plan.settings.farm || 'Farm', buyer: custB, prices: true, customers: S.plan.customers || [], demand: S.plan.lrfNext?.buyerDemand || [], engine: eng });
+      const itemsA = sheetA.sections.flatMap(s => s.items), itemsB = sheetB.sections.flatMap(s => s.items);
+      let priceRow = null, itemA = null, itemB = null;
+      for (const row of m.rows) {
+        if (row.group !== 'produce' || row.thing) continue;
+        const a = itemsA.find(x => x.key === row.key), b = itemsB.find(x => x.key === row.key);
+        const lp = eng.harvestFor(row.cropId)?.price?.value;
+        if (a && b && a.weekly > b.weekly && lp > 0 && /^\d/.test(a.price) && /^\d/.test(b.price)) {
+          priceRow = row; itemA = a; itemB = b; break;
+        }
+      }
+      if (!priceRow) return null;
+      const personalRow = m.rows.find(r => r.key !== priceRow.key && r.group === 'produce' && !r.thing && r.plantings.length > 0 && !r.name.includes(priceRow.name) && !priceRow.name.includes(r.name));
+      if (!personalRow) return null;
+      const personalIds = [...new Set(personalRow.plantings.map(x => x.p.id))];
+      const acctPrice = +(Number(itemA.price) + 1.37).toFixed(2);
+      window.__scopeOrigPrices = { id: custA.id, had: Object.prototype.hasOwnProperty.call(custA, 'prices'), prices: custA.prices ? JSON.parse(JSON.stringify(custA.prices)) : undefined };
+      custA.prices = { ...(custA.prices || {}), [priceRow.cropId]: { unit: priceRow.unit, price: acctPrice } };
+      A.setUse('planting', personalIds, 'personal');
+      const wk0 = weeks.find(c => F.sendShown(F.sum(priceRow.days, c.i0, c.i1), priceRow.unit) > 0) || weeks[0];
+      const beforeDemand = (S.plan.lrfNext && S.plan.lrfNext.buyerDemand) || null;
+      const demand = [...(beforeDemand || []), { id: JSON.stringify([wk0.key, priceRow.key, 'name/harbor kitchen']), buyerId: 'name/harbor kitchen', buyer: 'Harbor Kitchen', week: wk0.key, product: priceRow.key, cropId: priceRow.cropId, name: priceRow.name, unit: priceRow.unit, amount: 5 }];
+      A.commit('Demand buyer for buyer-scope check', [{ kind: 'own', key: 'buyerDemand', before: beforeDemand, after: demand }]);
+      return {
+        farm: S.plan.settings.farm || 'Farm',
+        year: m.year,
+        custA: custA.name,
+        custB: custB.name,
+        priceKey: priceRow.key,
+        priceCrop: priceRow.name,
+        priceUnit: priceRow.unit,
+        listPrice: itemB.price,
+        acctPrice: acctPrice.toFixed(2),
+        personalCrop: personalRow.name,
+      };""")
+    wait(500); settle_dialogs()
+    check("#740: staged two distinct share accounts, a custom account price, a personal-use crop and a demand-only buyer", bool(scope_sub and scope_sub["custA"] and scope_sub["custB"]), scope_sub)
+    if scope_sub:
+        def download_csv():
+            try:
+                with page.expect_download(timeout=20000) as dl: page.click("#hvCsv")
+                with open(dl.value.path(), encoding="utf-8", newline="") as f:
+                    return dl.value.suggested_filename, list(csv.reader(f))
+            except Exception as e:
+                errors.append("spreadsheet740: " + str(e)[:160])
+                return "", []
+        def read_share_state():
+            info = js("""const r = $('hvShareRange'), sc = hook('fc-share-scope');
+              return {
+                buyerVal: hook('fc-share-for')?.value,
+                rangeVal: r ? r.value : null,
+                rangeOpts: r ? [...r.options].map(o => o.value) : [],
+                describedBy: r ? r.getAttribute('aria-describedby') : null,
+                scopeVisible: sc ? (!sc.hidden && seen(sc)) : false,
+                scopeText: sc ? txt(sc) : '',
+                preview: $('hvSheet') ? $('hvSheet').textContent : '',
+              };""")
+            page.click("#hvCopy"); wait(150)
+            copied = page.evaluate("async () => { try { return await navigator.clipboard.readText(); } catch (_) { return ''; } }")
+            printed = js("""const wasPrint = window.print; window.print = () => {}; $('hvPrint').click(); window.print = wasPrint;
+              const t = $('printSheet') ? $('printSheet').textContent : ''; document.body.classList.remove('printing'); return t;""")
+            csv_name, csv_rows = download_csv()
+            return {**info, "copied": copied, "printed": printed, "csvName": csv_name, "csvRows": csv_rows}
+        try:
+            click("#hvShareBtn", 500)
+            page.check("#hvSharePrice"); wait(200)
+            ev_init = js("return { opts: [...$('hvShareRange').options].map(o => o.value), val: $('hvShareRange').value, scopeHidden: hook('fc-share-scope')?.hidden };")
+            page.select_option("#hvShareRange", "weeks"); wait(250)
+            ev_weeks = read_share_state()
+            ev_want = js("""const eng = S.engine, m = HV.model('commercial'), s = F.season(m), cols = s ? F.periods(m, 'week', s.i0, s.i1) : [];
+              const real = v => !!v.id && !!eng.variety(v.id)?.name?.trim();
+              const send = { ...m, rows: m.rows.map(row => !row.varieties.some(real) ? { ...row, varieties: [] } : row) };
+              const opts = { farm: arg.farm, grain: 'week', varieties: false, prices: true };
+              const slug = s0 => String(s0 || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'farm';
+              return { text: F.text(send, cols, opts), csv: F.csv(send, cols, opts), csvName: `${slug(arg.farm)}-availability-${m.year}.csv` };""", scope_sub)
+            ev_csv_want = list(csv.reader(ev_want["csv"].splitlines())) if ev_want and ev_want["csv"] else []
+            ev_csv_joined = "\n".join(",".join(r) for r in ev_weeks["csvRows"])
+            check("#740: Everyone offers the four farm-wide ranges and week-by-week agrees across preview, Copy, Print and CSV without personal crops or account prices",
+                  ev_init["opts"] == ["this", "four", "weeks", "months"] and ev_init["scopeHidden"] is True
+                  and ev_weeks["rangeVal"] == "weeks" and ev_weeks["scopeVisible"] is False
+                  and ev_weeks["preview"] == ev_want["text"] and ev_weeks["copied"] == ev_want["text"] and ev_weeks["printed"] == ev_want["text"]
+                  and ev_weeks["csvName"] == ev_want["csvName"] and ev_weeks["csvRows"] == ev_csv_want
+                  and scope_sub["personalCrop"] not in ev_weeks["copied"] and scope_sub["personalCrop"] not in ev_csv_joined
+                  and f"@ ${scope_sub['acctPrice']}" not in ev_weeks["copied"],
+                  {"init": ev_init, "range": ev_weeks["rangeVal"], "csvName": ev_weeks["csvName"], "wantCsvName": ev_want["csvName"], "sameText": ev_weeks["copied"] == ev_want["text"], "sameCsv": ev_weeks["csvRows"] == ev_csv_want})
+
+            buyer_options = js("return [...hook('fc-share-for').options].filter(o => o.value !== '').map(o => ({ val: o.value, label: o.textContent }));")
+            buyer_results = {}
+            all_buyers_ok = True
+            buyer_bad = []
+            for opt in buyer_options:
+                page.select_option('[data-hook="fc-share-for"]', value=opt["val"])
+                wait(250)
+                st = read_share_state()
+                want = js("""const eng = S.engine, m = HV.model('commercial'), buyer = F.buyers(S.plan)[Number(arg.val)];
+                  const real = v => !!v.id && !!eng.variety(v.id)?.name?.trim();
+                  const send = { ...m, rows: m.rows.map(row => !row.varieties.some(real) ? { ...row, varieties: [] } : row) };
+                  const opts = { farm: arg.farm, buyer, varieties: false, prices: true, demand: S.plan.lrfNext?.buyerDemand || [], customers: S.plan.customers || [], engine: eng };
+                  const sheet = F.seasonSheet(send, opts), item = sheet.sections.flatMap(s => s.items).find(i => i.key === arg.priceKey);
+                  const slug = s0 => String(s0 || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'farm';
+                  return {
+                    head: sheet.head,
+                    text: F.seasonText(send, opts),
+                    csv: F.seasonCsv(send, opts),
+                    csvName: `${slug(arg.farm)}-${slug(buyer.name)}-season-${m.year}.csv`,
+                    weekly: item ? item.weekly : null,
+                    price: item ? item.price : null,
+                  };""", {**scope_sub, "val": opt["val"]})
+                want_csv_rows = list(csv.reader(want["csv"].splitlines())) if want and want["csv"] else []
+                csv_text_joined = "\n".join(",".join(r) for r in st["csvRows"])
+                ok = (st["rangeOpts"] == ["season"] and st["rangeVal"] == "season"
+                      and st["describedBy"] == "hvShareScope" and st["scopeVisible"] is True and opt["label"] in st["scopeText"]
+                      and want["head"] in st["preview"] and "— what is available" not in st["preview"] and "— what is available" not in st["copied"]
+                      and st["copied"] == want["text"] and st["printed"] == want["text"]
+                      and st["csvName"] == want["csvName"] and st["csvRows"] == want_csv_rows
+                      and scope_sub["personalCrop"] not in st["preview"] and scope_sub["personalCrop"] not in st["copied"] and scope_sub["personalCrop"] not in csv_text_joined)
+                if not ok:
+                    all_buyers_ok = False
+                    buyer_bad.append({"buyer": opt["label"], "rangeOpts": st["rangeOpts"], "rangeVal": st["rangeVal"], "csvName": st["csvName"], "wantCsvName": want["csvName"], "sameCopy": st["copied"] == want["text"], "samePrint": st["printed"] == want["text"], "sameCsv": st["csvRows"] == want_csv_rows, "scopeText": st["scopeText"]})
+                buyer_results[opt["label"]] = {"state": st, "want": want}
+            check("#740: every named buyer offers only The whole season and matches preview, Copy, Print and CSV for that buyer without personal crops",
+                  len(buyer_options) >= 3 and all_buyers_ok, buyer_bad[:3])
+
+            resA = buyer_results.get(scope_sub["custA"])
+            resB = buyer_results.get(scope_sub["custB"])
+            rowA_csv = next((r for r in (resA["state"]["csvRows"] if resA else []) if len(r) >= 8 and r[1] == scope_sub["priceCrop"] and r[2] == "All"), None)
+            rowB_csv = next((r for r in (resB["state"]["csvRows"] if resB else []) if len(r) >= 8 and r[1] == scope_sub["priceCrop"] and r[2] == "All"), None)
+            check("#740: distinct buyer accounts show distinct share quantities and account-specific prices vs list prices across preview, Copy, Print and CSV",
+                  bool(resA and resB and rowA_csv and rowB_csv
+                       and resA["want"]["weekly"] > resB["want"]["weekly"]
+                       and f"about {resA['want']['weekly']} a week · ${scope_sub['acctPrice']}" in resA["state"]["copied"]
+                       and f"about {resA['want']['weekly']} a week · ${scope_sub['acctPrice']}" in resA["state"]["preview"]
+                       and rowA_csv[6] == str(resA["want"]["weekly"]) and rowA_csv[7] == scope_sub["acctPrice"]
+                       and f"about {resB['want']['weekly']} a week · ${scope_sub['listPrice']}" in resB["state"]["copied"]
+                       and f"· ${scope_sub['acctPrice']}" not in resB["state"]["copied"]
+                       and rowB_csv[6] == str(resB["want"]["weekly"]) and rowB_csv[7] == scope_sub["listPrice"]
+                       and resA["state"]["copied"] != resB["state"]["copied"] and resA["state"]["copied"] != ev_weeks["copied"]),
+                  {"rowA": rowA_csv, "rowB": rowB_csv, "wantA": resA and resA["want"]["weekly"], "wantB": resB and resB["want"]["weekly"]})
+
+            # Defensive fallback guard: even if range is programmatically forced to weeks while a named buyer stays selected, exports and change never fall back to the whole farm
+            page.select_option('[data-hook="fc-share-for"]', label=scope_sub["custA"])
+            wait(200)
+            js("""const r = $('hvShareRange');
+              const opt = document.createElement('option');
+              opt.value = 'weeks';
+              opt.textContent = 'The whole season, week by week';
+              r.append(opt);
+              r.value = 'weeks';""")
+            forced_csv_name, forced_csv_rows = download_csv()
+            js("$('hvShareRange').dispatchEvent(new Event('change', { bubbles: true }));")
+            wait(200)
+            after_forced = read_share_state()
+            check("#740: a named buyer never falls back to the whole farm even if week-by-week is forced on the range control",
+                  forced_csv_name == resA["want"]["csvName"] and forced_csv_rows == resA["state"]["csvRows"]
+                  and after_forced["rangeOpts"] == ["season"] and after_forced["rangeVal"] == "season"
+                  and after_forced["copied"] == resA["want"]["text"] and after_forced["printed"] == resA["want"]["text"]
+                  and after_forced["csvName"] == resA["want"]["csvName"],
+                  {"forcedCsv": forced_csv_name, "wantCsv": resA and resA["want"]["csvName"], "afterOpts": after_forced["rangeOpts"], "afterVal": after_forced["rangeVal"]})
+
+            # Switching back to Everyone restores the general ranges and the previously selected week-by-week stretch; switching through months and back preserves months
+            page.select_option('[data-hook="fc-share-for"]', value="")
+            wait(250)
+            back_weeks = read_share_state()
+            page.select_option("#hvShareRange", "months"); wait(200)
+            page.select_option('[data-hook="fc-share-for"]', label=scope_sub["custB"]); wait(200)
+            mid_b = js("return { opts: [...$('hvShareRange').options].map(o => o.value), val: $('hvShareRange').value };")
+            page.select_option('[data-hook="fc-share-for"]', value=""); wait(200)
+            back_months = js("return { opts: [...$('hvShareRange').options].map(o => o.value), val: $('hvShareRange').value, scopeHidden: hook('fc-share-scope')?.hidden };")
+            check("#740: switching back to Everyone restores the four farm-wide ranges and remembers the last Everyone stretch across buyer switches",
+                  back_weeks["rangeOpts"] == ["this", "four", "weeks", "months"] and back_weeks["rangeVal"] == "weeks"
+                  and back_weeks["scopeVisible"] is False and back_weeks["copied"] == ev_weeks["copied"] and back_weeks["csvName"] == ev_weeks["csvName"]
+                  and mid_b == {"opts": ["season"], "val": "season"}
+                  and back_months == {"opts": ["this", "four", "weeks", "months"], "val": "months", "scopeHidden": True},
+                  {"back_weeks_val": back_weeks["rangeVal"], "back_weeks_opts": back_weeks["rangeOpts"], "mid_b": mid_b, "back_months": back_months})
+        finally:
+            page.keyboard.press("Escape"); wait(200)
+            js("""const d = document.querySelector('dialog[open]'); if (d) { d.close(); d.remove(); }
+              const saved = window.__scopeOrigPrices;
+              if (saved) {
+                const c = (S.plan.customers || []).find(x => x.id === saved.id);
+                if (c) { if (saved.had) c.prices = saved.prices; else delete c.prices; }
+                delete window.__scopeOrigPrices;
+              }
+              return 1;""")
+    for _ in range(4):
+        if js("return S.undo.length;") > u_scope:
+            js("A.undo(); return 1;")
+            wait(400)
+    check("#740: temporary buyer-scope check records are undone cleanly", js("return S.undo.length;") == u_scope)
+
     # ══ a crop's forecast sold amount by month, in one call ══
     bm = js("""const m = F.build(S.engine, { year: A.planYear(), use: 'commercial' }), row = m.rows.filter(r => r.total > 0).sort((a, b) => b.worth - a.worth)[0], got = F.byMonth(S.engine, row.cropId), line = got.rows.find(r => r.key === row.key);
       return { n: line ? line.sold.length : 0, sold: line ? line.sold.reduce((a, b) => a + b, 0) : -1, worth: line ? line.worth.reduce((a, b) => a + b, 0) : -1, total: row.total, value: row.worth, rows: got.rows.length === m.rows.filter(r => r.cropId === row.cropId).length };""")
@@ -781,6 +987,331 @@ with sync_playwright() as pw:
       return { view: S.view, line: [Math.round(a.left), Math.round(a.right)], bars: [Math.round(b.left), Math.round(b.right)], width: Math.round(b.width), height: Math.round(b.height), weeks: hooks('fc-spark-week').length };""")
     check("in a narrow window the weekly bars shrink with their line, keep their shape, and stay inside it", narrow["view"] == "harvest" and narrow["weeks"] > 10 and narrow["bars"][0] >= narrow["line"][0] - 1 and narrow["bars"][1] <= narrow["line"][1] + 1 and narrow["width"] > 0 and narrow["width"] < narrow["weeks"] * 7 - 2 and abs(narrow["height"] / narrow["width"] - 28 / (narrow["weeks"] * 7 - 2)) < 0.02, narrow)
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(300)
+
+    # ══ #769: clearing a saved buyer request keeps it safe with inline Restore / Remove across both save actions and reload ══
+    bd_sub = js("""const m = HV.model('commercial'), eng = S.engine, weeks = F.periods(m, 'week');
+      const okRow = r => r.total > 0 && !r.thing && r.group === 'produce'
+        && !!window.LRFSuccessions && LRFSuccessions.plans(eng, eng.crop(r.cropId))
+        && r.unit === eng.unitOf(eng.crop(r.cropId));
+      const row = m.rows.find(r => r.key === 'basil|lb' && okRow(r))
+        || m.rows.find(r => okRow(r) && !F.counted(r.unit))
+        || m.rows.find(okRow);
+      const otherProd = m.rows.find(r => r.key !== row?.key && okRow(r) && F.counted(r.unit))
+        || m.rows.find(r => r.key !== row?.key && r.total > 0);
+      const cust = (S.plan.customers || []).find(c => c && c.id && c.name);
+      if (!row || !otherProd || !cust) return null;
+      const fullWeeks = weeks.filter(w => w.i1 - w.i0 === 6 && F.sendShown(F.sum(row.days, w.i0, w.i1), row.unit) >= 1);
+      const wk = fullWeeks.find(w => w.key === '2027-06-21') || fullWeeks[0];
+      const otherWk = fullWeeks.find(w => w.key !== wk?.key) || weeks.find(w => w.key !== wk?.key);
+      if (!wk || !otherWk) return null;
+      const avail = F.sendShown(F.sum(row.days, wk.i0, wk.i1), row.unit);
+      const unitWord = F.unitWord(6, row.unit, row.group) || 'each';
+      return {
+        key: row.key, cropId: row.cropId, name: row.name, unit: row.unit, unitWord,
+        week: wk.key, otherWeek: otherWk.key,
+        otherKey: otherProd.key, otherUnit: otherProd.unit, otherCounted: F.counted(otherProd.unit),
+        avail, custId: cust.id, custName: cust.name,
+        origDemand: S.plan.lrfNext?.buyerDemand ? JSON.parse(JSON.stringify(S.plan.lrfNext.buyerDemand)) : null,
+        plantingsBefore: JSON.stringify(S.plan.plantings),
+      };""")
+    check("#769: staged commercial plannable crop, second week, second product and customer for blank saved-request checks",
+          bool(bd_sub and bd_sub["key"] and bd_sub["week"] and bd_sub["custId"]), bd_sub)
+    if bd_sub:
+        def reload_and_read(wk_key, prod_key):
+            wait(900)
+            page.reload()
+            page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=30000)
+            wait(400)
+            js("A.setView('harvest'); return 1;"); wait(300)
+            return js("""const list = S.plan.lrfNext?.buyerDemand || [];
+              return {
+                all: list,
+                here: list.filter(x => x.product === arg.prod && x.week === arg.wk),
+                otherWk: list.filter(x => x.product === arg.prod && x.week === arg.otherWk),
+                otherProd: list.filter(x => x.product === arg.otherProd && x.week === arg.wk),
+              };""", {"prod": prod_key, "wk": wk_key, "otherWk": bd_sub["otherWeek"], "otherProd": bd_sub["otherKey"]})
+
+        def open_bd(prod_key, wk_key):
+            js("""for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); }
+              HV.openBuyerDemand(arg.prod, arg.wk); return 1;""", {"prod": prod_key, "wk": wk_key})
+            wait(250)
+
+        def bd_dlg():
+            return page.locator('dialog[open][aria-label="Weekly buyer demand"]').last
+
+        T = 4000
+        try:
+            # Stage sentinel records in another week and another product, plus Corner Bistro 6 + Lake Cafe 4 in target week
+            open_bd(bd_sub["key"], bd_sub["otherWeek"])
+            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("5", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+
+            open_bd(bd_sub["otherKey"], bd_sub["week"])
+            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("7", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("6", timeout=T)
+            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+            bd_dlg().get_by_label("Buyer", exact=True).last.fill("Lake Cafe", timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("4", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+
+            # Reopen, clear saved 6 to blank, change Lake Cafe 4 -> 3; inline Restore/Remove shown, Save demand blocked
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("", timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("3", timeout=T)
+            wait(150)
+            blank_ui = js("""const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+              const blanks = hooks('fc-demand-blank', d).filter(el => !el.hidden);
+              const restores = hooks('fc-demand-restore', d).filter(el => seen(el));
+              const removes = hooks('fc-demand-remove', d).filter(el => seen(el));
+              const inputs = [...d.querySelectorAll('input[aria-label="Ordered quantity"]')];
+              const status = txt(d.querySelector('[role="status"]'));
+              return {
+                dialogs: document.querySelectorAll('dialog[open]').length,
+                blankVisible: blanks.length === 1 && seen(blanks[0]),
+                restoreLabel: restores[0] ? txt(restores[0]) : null,
+                removeLabel: removes[0] ? txt(removes[0]) : null,
+                firstInvalid: inputs[0]?.getAttribute('aria-invalid'),
+                secondVal: inputs[1]?.value,
+                status,
+              };""")
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(150)
+            blocked_save = js("""const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+              const firstAmt = d ? d.querySelector('input[aria-label="Ordered quantity"]') : null;
+              const here = (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week);
+              return {
+                stillOpen: !!d,
+                focusedFirst: !!firstAmt && document.activeElement === firstAmt,
+                here: here.map(x => [x.buyerId, x.amount]),
+                status: d ? txt(d.querySelector('[role="status"]')) : null,
+              };""", bd_sub)
+            want_restore = f"Restore 6 {bd_sub['unitWord']}"
+            check("#769: clearing a saved buyer quantity shows inline Restore and Remove, keeps other edits and blocks Save demand without dropping the saved row",
+                  blank_ui["dialogs"] == 1 and blank_ui["blankVisible"] is True
+                  and blank_ui["restoreLabel"] == want_restore and blank_ui["removeLabel"] == "Remove"
+                  and blank_ui["firstInvalid"] == "true" and blank_ui["secondVal"] == "3"
+                  and "9 ordered" in str(blank_ui["status"])
+                  and blocked_save["stillOpen"] is True and blocked_save["focusedFirst"] is True
+                  and sorted(blocked_save["here"]) == sorted([[bd_sub["custId"], 6], ["name/lake cafe", 4]]),
+                  {"blank_ui": blank_ui, "blocked_save": blocked_save})
+
+            # Restore, save and reload -> 6 + 3 = 9
+            if blocked_save["stillOpen"]:
+                bd_dlg().locator('[data-hook="fc-demand-restore"]:visible').click(timeout=T); wait(150)
+                bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            after_restore = reload_and_read(bd_sub["week"], bd_sub["key"])
+            check("#769: Restore, Save demand and reload keeps 6 + 3 = 9 with buyer identity and leaves other weeks and products untouched",
+                  sorted([x["buyerId"], x["amount"]] for x in after_restore["here"]) == sorted([[bd_sub["custId"], 6], ["name/lake cafe", 3]])
+                  and sum(x["amount"] for x in after_restore["here"]) == 9
+                  and len(after_restore["otherWk"]) == 1 and after_restore["otherWk"][0]["amount"] == 5
+                  and len(after_restore["otherProd"]) == 1 and after_restore["otherProd"][0]["amount"] == 7,
+                  after_restore)
+
+            # Explicit Remove, save and reload -> 3
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("", timeout=T); wait(100)
+            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T); wait(150)
+            rem_ui = js("""const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+              const rem = hooks('fc-demand-removed', d).find(el => !el.hidden);
+              const undoBtn = hooks('fc-demand-restore-removed', d).find(el => seen(el));
+              return { removedVisible: !!rem && seen(rem), undoLabel: undoBtn ? txt(undoBtn) : null, status: txt(d.querySelector('[role="status"]')) };""")
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            after_remove = reload_and_read(bd_sub["week"], bd_sub["key"])
+            check("#769: explicit Remove, Save demand and reload saves only 3 and drops the removed buyer",
+                  rem_ui["removedVisible"] is True and rem_ui["undoLabel"] == want_restore and "3 ordered" in str(rem_ui["status"])
+                  and [[x["buyerId"], x["amount"]] for x in after_remove["here"]] == [["name/lake cafe", 3]]
+                  and len(after_remove["otherWk"]) == 1 and len(after_remove["otherProd"]) == 1,
+                  {"rem_ui": rem_ui, "after_remove": after_remove})
+
+            # Cancel with no save -> 6 + 4 = 10
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("4", timeout=T)
+            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+            bd_dlg().get_by_label("Buyer", exact=True).last.fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("6", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("", timeout=T)
+            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("3", timeout=T)
+            bd_dlg().get_by_role("button", name="Cancel", exact=True).click(timeout=T); wait(200)
+            after_cancel = reload_and_read(bd_sub["week"], bd_sub["key"])
+            check("#769: Cancel without saving preserves 6 + 4 = 10 after reload",
+                  sorted([x["buyerId"], x["amount"]] for x in after_cancel["here"]) == sorted([[bd_sub["custId"], 6], ["name/lake cafe", 4]])
+                  and sum(x["amount"] for x in after_cancel["here"]) == 10,
+                  after_cancel)
+
+            # Deliberate zero (0) removes separately from blank, and an unused blank new row may stay blank
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").nth(1).fill("0", timeout=T); wait(100)
+            zero_blanks = js("const d = document.querySelector('dialog[open][aria-label=\"Weekly buyer demand\"]'); return hooks('fc-demand-blank', d).filter(el => !el.hidden).length;")
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            after_zero = reload_and_read(bd_sub["week"], bd_sub["key"])
+            check("#769: deliberate zero removes that buyer cleanly without a blank prompt and an unused blank new row may stay blank",
+                  zero_blanks == 0 and [[x["buyerId"], x["amount"]] for x in after_zero["here"]] == [["name/lake cafe", 4]],
+                  {"zero_blanks": zero_blanks, "after_zero": after_zero})
+
+            # Last remaining buyer: blank blocks save, invalid blocks save, Remove empties the week while keeping other week/product
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(150)
+            last_blank_blocked = js("return !!document.querySelector('dialog[open][aria-label=\"Weekly buyer demand\"]') && (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week).length === 1;", bd_sub)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("-2", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(150)
+            last_invalid_blocked = js("return !!document.querySelector('dialog[open][aria-label=\"Weekly buyer demand\"]') && (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week).length === 1;", bd_sub)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("", timeout=T); wait(100)
+            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T); wait(100)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            after_last = reload_and_read(bd_sub["week"], bd_sub["key"])
+            check("#769: last remaining buyer blocks blank and invalid input, and explicit Remove empties the week without disturbing other weeks or products",
+                  last_blank_blocked is True and last_invalid_blocked is True
+                  and len(after_last["here"]) == 0
+                  and len(after_last["otherWk"]) == 1 and len(after_last["otherProd"]) == 1,
+                  {"last_blank_blocked": last_blank_blocked, "last_invalid_blocked": last_invalid_blocked, "after_last": after_last})
+
+            # Counted unit invalid decimal blocked too
+            counted_invalid_ok = True
+            if bd_sub["otherCounted"]:
+                open_bd(bd_sub["otherKey"], bd_sub["week"])
+                bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("1.5", timeout=T)
+                bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(150)
+                counted_invalid_ok = js("const d = document.querySelector('dialog[open][aria-label=\"Weekly buyer demand\"]'); const ok = !!d && (S.plan.lrfNext?.buyerDemand || []).find(x => x.product === arg.otherKey && x.week === arg.week)?.amount === 7; if (d) d.close(); return ok;", bd_sub)
+            check("#769: counted unit rejects fractional quantity and keeps the saved request", counted_invalid_ok)
+
+            # Save and plan the shortfall… with uncapped grower entry and gap large enough to enable it
+            over_base = int(bd_sub["avail"]) + 6
+            over_edit = int(bd_sub["avail"]) + 4
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("6", timeout=T)
+            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+            bd_dlg().get_by_label("Buyer", exact=True).last.fill("Lake Cafe", timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill(str(over_base), timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("", timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill(str(over_edit), timeout=T)
+            wait(150)
+            plan_btn = bd_dlg().get_by_role("button", name="Save and plan the shortfall")
+            btn_enabled = plan_btn.is_enabled()
+            plan_btn.click(timeout=T); wait(250)
+            shortfall_blocked = js("""const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+              const here = (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week);
+              return { stillOpen: !!d, view: S.view, here: here.map(x => [x.buyerId, x.amount]) };""", bd_sub)
+            check("#769: Save and plan the shortfall is blocked by an unresolved blank, keeps the saved row and does not send a false total to Successions",
+                  btn_enabled is True and shortfall_blocked["stillOpen"] is True and shortfall_blocked["view"] == "harvest"
+                  and sorted(shortfall_blocked["here"]) == sorted([[bd_sub["custId"], 6], ["name/lake cafe", over_base]]),
+                  {"btn_enabled": btn_enabled, "shortfall_blocked": shortfall_blocked})
+
+            # Restore then Save and plan the shortfall -> opens Successions with true shortfall (6 + over_edit - avail)
+            want_gap_restored = round(6 + over_edit - bd_sub["avail"], 6)
+            if shortfall_blocked["stillOpen"]:
+                bd_dlg().locator('[data-hook="fc-demand-restore"]:visible').click(timeout=T); wait(150)
+                plan_btn.click(timeout=T); wait(400)
+            after_plan_restore = js("""return {
+              view: S.view,
+              want: $('suWant') ? Number($('suWant').value) : null,
+              here: (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week).map(x => [x.buyerId, x.amount]),
+            };""", bd_sub)
+            check("#769: after Restore, Save and plan the shortfall saves both buyers and sends the full shortfall to Successions",
+                  after_plan_restore["view"] == "succession" and abs((after_plan_restore["want"] or 0) - want_gap_restored) < 1e-6
+                  and sorted(after_plan_restore["here"]) == sorted([[bd_sub["custId"], 6], ["name/lake cafe", over_edit]]),
+                  {"want": want_gap_restored, "got": after_plan_restore})
+
+            # Explicit Remove then Save and plan the shortfall -> sends reduced shortfall (over_edit - avail)
+            js("A.setView('harvest'); return 1;"); wait(300)
+            open_bd(bd_sub["key"], bd_sub["week"])
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("", timeout=T); wait(100)
+            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T); wait(150)
+            bd_dlg().get_by_role("button", name="Save and plan the shortfall").click(timeout=T); wait(400)
+            want_gap_removed = round(over_edit - bd_sub["avail"], 6)
+            after_plan_remove = js("""return {
+              view: S.view,
+              want: $('suWant') ? Number($('suWant').value) : null,
+              here: (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week).map(x => [x.buyerId, x.amount]),
+              plantingsSame: JSON.stringify(S.plan.plantings) === arg.plantingsBefore,
+            };""", bd_sub)
+            check("#769: after explicit Remove, Save and plan the shortfall sends the remaining shortfall and never modifies plantings",
+                  after_plan_remove["view"] == "succession" and abs((after_plan_remove["want"] or 0) - want_gap_removed) < 1e-6
+                  and after_plan_remove["here"] == [["name/lake cafe", over_edit]]
+                  and after_plan_remove["plantingsSame"] is True,
+                  {"want": want_gap_removed, "got": after_plan_remove})
+        except Exception as exc:
+            check("#769: buyer demand checks completed without dialog error", False, str(exc))
+        finally:
+            js("""for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); }
+              const before = S.plan.lrfNext?.buyerDemand || null;
+              const after = Array.isArray(arg.origDemand) && arg.origDemand.length ? arg.origDemand : null;
+              A.commit('Restore buyer demand after #769 check', [{ kind: 'own', key: 'buyerDemand', before, after }]);
+              A.setView('harvest'); return 1;""", bd_sub)
+            wait(900)
+
+    # ══ #743: both buyer views (Weekly buyer demand and Chef season sheet) agree across both year views on a New Year commitment ══
+    ny743 = js("""const y0 = A.planYear(), y1 = y0 + 1;
+      const nyMon = F.monday(new Date(y1, 0, 1)), nyKey = E.d2s(nyMon), nySun = E.addDays(nyMon, 6);
+      const cust = (S.plan.customers || []).find(c => c && c.id && c.name);
+      const m0 = F.build(S.engine, { year: y0, use: 'commercial' }), m1 = F.build(S.engine, { year: y1, use: 'commercial' });
+      const r0 = m0.rows.find(r => r.key === 'kale|bunch'), r1 = m1.rows.find(r => r.key === 'kale|bunch');
+      if (!cust || !r0 || !r1 || nyMon.getFullYear() !== y0 || nySun.getFullYear() !== y1) return null;
+      const dec = F.sum(r0.days, m0.index(nyMon), m0.index(new Date(y0, 11, 31)));
+      const jan = F.sum(r1.days, m1.index(new Date(y1, 0, 1)), m1.index(nySun));
+      return {
+        y0, y1, nyKey, fullWhole: F.sendShown(dec + jan, 'bunch'),
+        custId: cust.id, custName: cust.name, farm: S.plan.settings.farm || '',
+        origYear: y0, origDemand: S.plan.lrfNext?.buyerDemand ? JSON.parse(JSON.stringify(S.plan.lrfNext.buyerDemand)) : null,
+        monLabel: F.MONTHS[nyMon.getMonth()] + ' ' + nyMon.getDate(),
+      };""")
+    if ny743:
+        try:
+            res743 = js("""const before = S.plan.lrfNext?.buyerDemand || null;
+              const entry = { id: JSON.stringify([arg.nyKey, 'kale|bunch', arg.custId]), buyerId: arg.custId, buyer: arg.custName, week: arg.nyKey, product: 'kale|bunch', cropId: 'kale', name: 'Kale', unit: 'bunch', amount: 40 };
+              A.commit('Stage #743 New Year buyer request', [{ kind: 'own', key: 'buyerDemand', before, after: [...(before || []).filter(x => !(x.product === 'kale|bunch' && x.week === arg.nyKey)), entry] }]);
+              const readYear = yr => {
+                A.setFarmInfo({ farm: arg.farm, year: yr });
+                for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); }
+                HV.openBuyerDemand('kale|bunch', arg.nyKey);
+                const bd = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+                const bdStatus = bd ? txt(bd.querySelector('[role="status"]')) : null;
+                if (bd) { bd.close(); bd.remove(); }
+                const shareBtn = $('hvShareBtn');
+                if (shareBtn) shareBtn.click();
+                const sd = document.querySelector('dialog#hvShare[open]');
+                let sheetLine = null;
+                if (sd) {
+                  const sel = $('hvShareFor');
+                  const opt = [...sel.options].find(o => o.textContent.trim() === arg.custName);
+                  if (opt) { sel.value = opt.value; sel.dispatchEvent(new Event('change')); }
+                  const reqEl = sd.querySelector('[data-hook="fc-share-req"][data-product="kale|bunch"]');
+                  sheetLine = reqEl ? txt(reqEl) : null;
+                  sd.close(); sd.remove();
+                }
+                return { bdStatus, sheetLine };
+              };
+              return { yr0: readYear(arg.y0), yr1: readYear(arg.y1) };""", ny743)
+            want_avail = f"{ny743['fullWhole']} forecast available"
+            want_sheet = f"Kale: 40 bunches, week of {ny743['monLabel']}. The forecast covers it."
+            check("#743: Weekly buyer demand and Chef season sheet both show the 40-bunch New Year request covered by the full 7-day week from both year views",
+                  bool(res743)
+                  and want_avail in str(res743["yr0"]["bdStatus"]) and "40 ordered" in str(res743["yr0"]["bdStatus"])
+                  and want_avail in str(res743["yr1"]["bdStatus"]) and "40 ordered" in str(res743["yr1"]["bdStatus"])
+                  and res743["yr0"]["sheetLine"] == want_sheet and res743["yr1"]["sheetLine"] == want_sheet,
+                  {"want_avail": want_avail, "want_sheet": want_sheet, "got": res743})
+        finally:
+            js("""for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); }
+              A.setFarmInfo({ farm: arg.farm, year: arg.origYear });
+              const before = S.plan.lrfNext?.buyerDemand || null;
+              const after = Array.isArray(arg.origDemand) && arg.origDemand.length ? arg.origDemand : null;
+              A.commit('Restore plan after #743 check', [{ kind: 'own', key: 'buyerDemand', before, after }]);
+              A.setView('harvest'); return 1;""", ny743)
+            wait(300)
 
     check("the page raised no error", not errors, errors[:4])
     browser.close()

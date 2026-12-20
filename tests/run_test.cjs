@@ -419,6 +419,260 @@ tryCase('a run to an amount over 60, 120, 180, 240, 300 or 360 days is planned a
   return [bad.length === 0, bad.slice(0, 4)];
 });
 
+// ── New Year full-week and partial-window succession targets (#743) ──
+tryCase('#743: seven-day New Year picking window keeps 7 days and 7-bunch target across both year views, matching an ordinary week', () => {
+  const house = (core.gardens || []).find(g => g.id === 'g-house-a') || (core.gardens || []).find(g => g.type === 'greenhouse' && g.active !== false);
+  const kale = eng.crop('kale');
+  if (!house || !kale) return [false, 'fixture lacks kale or greenhouse'];
+  const nyMon = F.monday(new Date(year + 1, 0, 1));
+  const nySun = E.addDays(nyMon, 6);
+  const ordMon = E.addDays(nyMon, -7);
+  const ordSun = E.addDays(nyMon, -1);
+  const dec31 = new Date(year, 11, 31);
+  const jan1 = new Date(year + 1, 0, 1);
+  const full27 = S.planRun(eng, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(nyMon), to: iso(nySun), gardenIds: [house.id] });
+  const engNext = E.create({ ...core, settings: { ...core.settings, year: year + 1 } }, Lib);
+  const full28 = S.planRun(engNext, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(nyMon), to: iso(nySun), gardenIds: [house.id] });
+  const ord = S.planRun(eng, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(ordMon), to: iso(ordSun), gardenIds: [house.id] });
+  const lastPart = S.planRun(eng, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(nyMon), to: iso(dec31), gardenIds: [house.id] });
+  const firstPart = S.planRun(engNext, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(jan1), to: iso(nySun), gardenIds: [house.id] });
+  const crossPart = S.planRun(eng, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(E.addDays(dec31, -1)), to: iso(jan1), gardenIds: [house.id] });
+  const w27 = full27.weeks && full27.weeks[0];
+  const w28 = full28.weeks && full28.weeks[0];
+  const wo = ord.weeks && ord.weeks[0];
+  const wl = lastPart.weeks && lastPart.weeks[0];
+  const wf = firstPart.weeks && firstPart.weeks[0];
+  const wc = crossPart.weeks && crossPart.weeks[0];
+  const decDays = Math.round(E.dayDiff(dec31, nyMon)) + 1;
+  const janDays = Math.round(E.dayDiff(nySun, jan1)) + 1;
+  // Leap-year check: 2028 Feb 28..Mar 5 (7 days across Feb 29) and 2024-12-30..2025-01-05 (crossing out of 366-day leap year)
+  const leapFeb = S.planRun(engNext, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: '2028-02-28', to: '2028-03-05', gardenIds: [house.id] });
+  const eng24 = E.create({ ...core, settings: { ...core.settings, year: 2024 }, plantings: [] }, Lib);
+  const leapNY = S.planRun(eng24, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: '2024-12-30', to: '2025-01-05', gardenIds: [house.id] });
+  const ok = !full27.error && !full28.error && !ord.error && !lastPart.error && !firstPart.error && !crossPart.error && !leapFeb.error && !leapNY.error
+    && full27.weeks.length === 1 && w27.days === 7 && Math.abs(w27.wanted - 7) < EPS
+    && full28.weeks.length === 1 && w28.days === 7 && Math.abs(w28.wanted - 7) < EPS
+    && Math.abs(w27.have - w28.have) < 1e-6 && Math.abs(w27.run - w28.run) < 1e-6
+    && Math.abs(w27.have - (wl.have + wf.have)) < 1e-6
+    && Math.abs(w27.run - (wl.run + wf.run)) < 1e-6
+    && wo.days === 7 && Math.abs(wo.wanted - 7) < EPS
+    && wl.days === decDays && Math.abs(wl.wanted - decDays) < EPS && iso(wl.from) === iso(nyMon) && iso(wl.to) === iso(dec31)
+    && wf.days === janDays && Math.abs(wf.wanted - janDays) < EPS && iso(wf.from) === iso(jan1) && iso(wf.to) === iso(nySun)
+    && wc.days === 3 && Math.abs(wc.wanted - 3) < EPS && iso(wc.from) === iso(E.addDays(dec31, -1)) && iso(wc.to) === iso(jan1)
+    && leapFeb.weeks.length === 1 && leapFeb.weeks[0].days === 7 && Math.abs(leapFeb.weeks[0].wanted - 7) < EPS
+    && leapNY.weeks.length === 1 && leapNY.weeks[0].days === 7 && Math.abs(leapNY.weeks[0].wanted - 7) < EPS;
+  return [ok, { w27, w28, wo, wl, wf, wc, leapFeb: leapFeb.weeks && leapFeb.weeks[0], leapNY: leapNY.weeks && leapNY.weeks[0] }];
+});
+
+// ── Optional shorter bed planting comparison (#750) ──
+tryCase('#750: Cilantro 10-bunch example gives 15 ft Meet demand (vs 14.5 ft = 9), 18 ft at 20% buffer, and 40 ft Fill the bed', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
+  const cil = eng.crop('cilantro');
+  if (!ng || !cil) return [false, 'fixture lacks New Ground or cilantro'];
+  const wholeRun = S.planRun(eng, { cropId: cil.id, by: 'amount', want: 10, datesFor: 'picking', from: `${year}-09-20`, to: `${year}-09-26`, gardenIds: [ng.id] });
+  const s0 = wholeRun.sowings && wholeRun.sowings[0];
+  if (!s0) return [false, { error: wholeRun.error }];
+  const res = S.sizeBedOptions(eng, {
+    bedId: s0.bed.id,
+    cropId: cil.id,
+    date: s0.p.date,
+    from: `${year}-09-20`,
+    to: `${year}-09-26`,
+    want: 10,
+    margin: 20,
+    targetMode: 'additional',
+  });
+  const [meet, buf, full] = res.options || [];
+  // Verify 14.5 ft yields 9.7875 -> 9 whole bunches (below 10), 3,915 seeds, 25.5 ft left
+  const op = res.opening;
+  const t145 = S.tryCrop(eng, op, cil, { date: s0.p.date, ft: 14.5 });
+  const w145 = E.create({ ...core, plantings: [...core.plantings, t145.p] }, Lib);
+  const m145 = F.build(w145, { year, use: 'commercial' });
+  const add145 = F.spanSupply(m145, w145, `${cil.id}|${res.unit}`, E.s2d(`${year}-09-20`), E.s2d(`${year}-09-26`), { use: 'commercial' }).available;
+  const ok = res.ok === true
+    && s0.p.date === `${year}-08-06`
+    && Math.abs(add145 - 9.7875) < 1e-4 && F.sendShown(add145, res.unit) === 9 && t145.r.seeds === 3915
+    && meet && meet.feasible && meet.ft === 15 && meet.feetLeft === 25 && Math.abs(meet.weeklyRaw - 10.125) < 1e-4 && meet.weeklyMarketable === 10 && meet.seeds === 4050 && meet.shortfall === 0 && meet.excess === 0
+    && buf && buf.feasible && buf.ft === 18 && buf.feetLeft === 22 && Math.abs(buf.weeklyRaw - 12.15) < 1e-4 && buf.weeklyMarketable === 12 && buf.seeds === 4860 && buf.shortfall === 0 && buf.excess === 2
+    && full && full.feasible && full.ft === 40 && full.feetLeft === 0 && Math.abs(full.weeklyRaw - 27) < 1e-4 && full.weeklyMarketable === 27 && full.seeds === 10800 && full.shortfall === 0 && full.excess === 17;
+  return [ok, { s0Date: s0.p.date, add145, seeds145: t145.r.seeds, meet, buf, full }];
+});
+
+tryCase('#750: exact full-bed boundary and existing commercial supply counted exactly once in total and additional modes', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
+  const cil = eng.crop('cilantro');
+  const beds = ng ? S.spaces(eng, cil, [ng.id]).filter(b => eng.isSoilBed(b)) : [];
+  if (beds.length < 2) return [false, 'fixture lacks two New Ground soil beds'];
+  const bed1 = beds[0];
+  const bed2 = beds[1];
+  // Exact boundary: 27 bunches on a 40 ft bed (39.5 ft gives 26, 40 ft gives 27)
+  const exact = S.sizeBedOptions(eng, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 27, margin: 0, targetMode: 'additional',
+  });
+  const exMeet = exact.options && exact.options[0];
+  // Add an existing 6 ft cilantro planting on bed2 (6 * 27 / 40 = 4.05 -> 4 bunches in Sep 20-26)
+  const withExisting = {
+    ...core,
+    plantings: [...core.plantings, { id: 'p-existing-cil-750', bedId: bed2.id, cropId: cil.id, date: `${year}-08-06`, ft: 6 }],
+  };
+  const engEx = E.create(withExisting, Lib);
+  const tot = S.sizeBedOptions(engEx, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 10, margin: 20, targetMode: 'total',
+  });
+  const add = S.sizeBedOptions(engEx, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 10, margin: 0, targetMode: 'additional',
+  });
+  const already = S.sizeBedOptions(engEx, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 4, margin: 50, targetMode: 'total',
+  });
+  const tMeet = tot.options && tot.options[0];
+  const tBuf = tot.options && tot.options[1];
+  const aMeet = add.options && add.options[0];
+  const alMeet = already.options && already.options[0];
+  const alBuf = already.options && already.options[1];
+  // 4.05 existing + 9.0 ft (6.075) = 10.125 -> 10 total (8.5 ft gives 4.05 + 5.7375 = 9.7875 -> 9)
+  // 4.05 existing + 12.0 ft (8.10) = 12.15 -> 12 buffered total (11.5 ft gives 4.05 + 7.7625 = 11.8125 -> 11)
+  const ok = exact.ok && exMeet.feasible && exMeet.ft === 40 && exMeet.shortfall === 0 && exMeet.excess === 0
+    && tot.ok && tMeet.feasible && tMeet.ft === 9 && tMeet.haveMarketable === 4 && tMeet.weeklyMarketable === 6 && tMeet.totalMarketable === 10 && tMeet.shortfall === 0 && tMeet.excess === 0
+    && tBuf.feasible && tBuf.ft === 12 && tBuf.totalMarketable === 12 && tBuf.excess === 2
+    && add.ok && aMeet.feasible && aMeet.ft === 15 && aMeet.haveMarketable === 4 && aMeet.weeklyMarketable === 10 && aMeet.totalMarketable === 14
+    && already.ok && already.alreadyCovered === true && alMeet.needed === false && alMeet.ft === 0 && alBuf.feasible && alBuf.needed === true && alBuf.ft === 3;
+  return [ok, { exMeet, tMeet, tBuf, aMeet, alMeet, alBuf }];
+});
+
+tryCase('#750: multiple requested weeks report remaining gaps individually', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
+  const cil = eng.crop('cilantro');
+  const bed1 = ng ? S.spaces(eng, cil, [ng.id]).find(b => eng.isSoilBed(b)) : null;
+  if (!bed1) return [false, 'fixture lacks New Ground bed'];
+  const res = S.sizeBedOptions(eng, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-10-10`, want: 10, margin: 0, targetMode: 'additional',
+  });
+  const meet = res.options && res.options[0];
+  const ok = res.ok && meet && meet.feasible && meet.ft === 15
+    && meet.weeks.length === 3
+    && meet.weeks[0].key === `${year}-09-20` && meet.weeks[0].gap === 0 && meet.weeks[0].active === true
+    && meet.weeks[1].key === `${year}-09-27` && meet.weeks[1].gap === 0 && meet.weeks[1].active === true
+    && meet.weeks[2].key === `${year}-10-04` && meet.weeks[2].gap === 10 && meet.weeks[2].active === false
+    && meet.coversAllWeeks === false && meet.remainingGaps.length === 1 && meet.remainingGaps[0].key === `${year}-10-04`;
+  return [ok, { meet }];
+});
+
+tryCase('#750: no feasible fit, unsupported spaces, row splits, turnover, and partial openings are enforced', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
+  const cil = eng.crop('cilantro');
+  const bed1 = ng ? S.spaces(eng, cil, [ng.id]).find(b => eng.isSoilBed(b)) : null;
+  const tower = (core.beds || []).find(b => eng.isTower(b));
+  const rack = (core.beds || []).find(b => eng.isRack(b));
+  const ct = (core.beds || []).find(b => eng.isCt(b));
+  if (!bed1 || !tower || !rack || !ct) return [false, 'fixture lacks space kinds'];
+  const tooMuch = S.sizeBedOptions(eng, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 40, margin: 10, targetMode: 'additional',
+  });
+  const wrongWeek = S.sizeBedOptions(eng, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-07-05`, to: `${year}-07-11`, want: 10, margin: 0, targetMode: 'additional',
+  });
+  const resTower = S.sizeBedOptions(eng, { bedId: tower.id, cropId: cil.id, from: `${year}-09-20`, want: 10 });
+  const resRack = S.sizeBedOptions(eng, { bedId: rack.id, cropId: cil.id, from: `${year}-09-20`, want: 10 });
+  const resCt = S.sizeBedOptions(eng, { bedId: ct.id, cropId: cil.id, from: `${year}-09-20`, want: 10 });
+  // Row-split bed on bed1 overlapping Aug-Oct
+  const splitPlan = {
+    ...core,
+    plantings: [...core.plantings, {
+      id: 'p-rsplit-750', bedId: bed1.id, cropId: cil.id, date: `${year}-08-01`,
+      bedLayout: { groupId: 'grp-750', totalRows: 4, rowStart: 0, rowCount: 2 },
+    }],
+  };
+  const resSplit = S.sizeBedOptions(E.create(splitPlan, Lib), {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 10,
+  });
+  // Turnover collision: another planting starts right before cilantro's turnover finishes
+  const turnPlan = {
+    ...core,
+    plantings: [...core.plantings, { id: 'p-turn-750', bedId: bed1.id, cropId: cil.id, date: `${year}-10-05` }],
+  };
+  const resTurn = S.sizeBedOptions(E.create(turnPlan, Lib), {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 10,
+  });
+  // Partial opening: another planting occupies 0..20 ft, leaving 20..40 ft usable
+  const partPlan = {
+    ...core,
+    plantings: [...core.plantings, { id: 'p-part-750', bedId: bed1.id, cropId: 'radish', date: `${year}-08-01`, ft: 20, startFt: 0 }],
+  };
+  const engPart = E.create(partPlan, Lib);
+  const resPart = S.sizeBedOptions(engPart, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 10, margin: 0, targetMode: 'additional',
+  });
+  const pMeet = resPart.options && resPart.options[0];
+  const pFull = resPart.options && resPart.options[2];
+  const ok = tooMuch.ok && !tooMuch.options[0].feasible && !tooMuch.options[1].feasible && tooMuch.options[2].feasible && tooMuch.options[2].shortfall === 13
+    && wrongWeek.ok && !wrongWeek.options[0].feasible && wrongWeek.options[2].weeklyMarketable === 0
+    && !resTower.ok && resTower.unsupported === true
+    && !resRack.ok && resRack.unsupported === true
+    && !resCt.ok && resCt.unsupported === true
+    && !resSplit.ok && resSplit.unsupported === true && resSplit.rowSplit === true
+    && !resTurn.ok
+    && resPart.ok && pMeet.feasible && pMeet.ft === 15 && pMeet.feetLeft === 5 && pMeet.p.startFt === 20 && engPart.fit(pMeet.p).ok === true && pFull.ft === 20;
+  return [ok, { tooMuch: tooMuch.options.map(x => [x.id, x.feasible, x.shortfall]), resTower, resRack, resCt, resSplit, resTurn, pMeet, pFull }];
+});
+
+tryCase('#750: stock checks distinguish ok, short and untracked; nursery and summer warnings surface per option', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
+  const cil = eng.crop('cilantro');
+  const bed1 = ng ? S.spaces(eng, cil, [ng.id]).find(b => eng.isSoilBed(b)) : null;
+  if (!bed1) return [false, 'fixture lacks New Ground bed'];
+  const withStock = S.sizeBedOptions(eng, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 10, margin: 20, targetMode: 'additional',
+    stock: { 'c:cilantro|seeds': { onHand: 5000, onOrder: 0, lots: 1 } },
+  });
+  const untracked = S.sizeBedOptions(eng, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-08-06`,
+    from: `${year}-09-20`, to: `${year}-09-26`, want: 10, margin: 0, targetMode: 'additional',
+    stock: {},
+  });
+  // Summer cilantro picking in July carries the engine's summer gap warning
+  const summer = S.sizeBedOptions(eng, {
+    bedId: bed1.id, cropId: cil.id, date: `${year}-06-04`,
+    from: `${year}-07-19`, to: `${year}-07-25`, want: 10, margin: 0, targetMode: 'additional',
+  });
+  // Transplant crop with today after nursery sow date triggers a nursery timing warning
+  const tpDate = `${year}-06-15`;
+  const tpOp = S.openings(eng, { bedId: bed1.id, empty: true }).find(o => o.from <= E.s2d(tpDate) && o.to >= E.s2d(tpDate));
+  const tpCrop = tpOp && eng.crops().find(c => {
+    if (c.method !== 'TP' || c.micro || eng.isPerennial(c) || !(+c.dtm > 0) || !S.suits(eng, c, bed1)) return false;
+    const t = S.tryCrop(eng, tpOp, c, { date: tpDate });
+    return t.ok && t.r && t.r.sow && t.units > 0;
+  });
+  const tpPick = tpCrop && S.tryCrop(eng, tpOp, tpCrop, { date: tpDate }).r.first;
+  const tpRes = tpCrop && tpPick ? S.sizeBedOptions(eng, {
+    bedId: bed1.id, cropId: tpCrop.id, date: tpDate,
+    from: iso(F.monday(tpPick)), to: iso(E.addDays(F.monday(tpPick), 6)), want: 5, margin: 0, targetMode: 'additional',
+    today: `${year}-06-14`,
+  }) : null;
+  const sMeet = withStock.options && withStock.options[0];
+  const sFull = withStock.options && withStock.options[2];
+  const uMeet = untracked.options && untracked.options[0];
+  const sumMeet = summer.options && summer.options[0];
+  const tpFull = tpRes && tpRes.ok && tpRes.options[2];
+  const ok = withStock.ok && sMeet.stock.state === 'ok' && !sMeet.warnings.some(w => w.kind === 'stock')
+    && sFull.stock.state === 'short' && sFull.stock.shortBy === 5800 && sFull.warnings.some(w => w.kind === 'stock' && w.severity === 'warn')
+    && untracked.ok && uMeet.stock.state === 'untracked' && uMeet.warnings.some(w => w.kind === 'stock' && w.severity === 'info')
+    && summer.ok && sumMeet && sumMeet.warnings.some(w => w.kind === 'season' && /summer gap/i.test(w.text))
+    && Boolean(tpFull && tpFull.sow && tpFull.warnings.some(w => w.kind === 'nursery' && /has passed/i.test(w.text)));
+  return [ok, { sMeetStock: sMeet && sMeet.stock, sFullStock: sFull && sFull.stock, uStock: uMeet && uMeet.stock, sumWarn: sumMeet && sumMeet.warnings, tpCrop: tpCrop && tpCrop.id, tpWarn: tpFull && tpFull.warnings }];
+});
+
 // ── nothing changes ──
 check('the solver changes nothing in the plan it is given', JSON.stringify(core) === before && JSON.stringify(eng.plan) === before);
 check('a plan with no run has no runs, and a run\'s plantings are read by its id', S.runs(core).length === 0 && S.runs({ lrfNext: { runs: [B.run, { nothing: 1 }] } }).length === 1 && S.runPlantings({ plantings: B.sowings.map(x => x.p).reverse() }, B.run.id).map(p => p.run.n).join() === B.sowings.map(x => x.n).join());

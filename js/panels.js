@@ -730,10 +730,124 @@
       x.tasks ? `${num(x.tasks)} task${x.tasks === 1 ? '' : 's'} leave${x.tasks === 1 ? 's' : ''} Tasks` : '',
       'it stays on record, greyed'].filter(Boolean).join(' · ') + '.';
   }
+  function failWeekSpan(startStr, endStr) {
+    const a = E.s2d(startStr);
+    const b = E.s2d(endStr);
+    if (!E.validDate(a) || !E.validDate(b)) return '—';
+    if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) {
+      return `${day(a)}–${b.getDate()}`;
+    }
+    if (a.getFullYear() === b.getFullYear()) {
+      return `${day(a)}–${day(b)}`;
+    }
+    return `${day(a)}, ${a.getFullYear()}–${day(b)}, ${b.getFullYear()}`;
+  }
+  function failRiskAmount(n, item) {
+    const F = root.LRFForecast;
+    const w = F.unitWord(n, item.unit, item.group) || 'each';
+    return `${num(n, 3)} ${w}`;
+  }
+  function failRiskSummaryNodes(item) {
+    const lead = `${item.name} · ${failWeekSpan(item.week, item.end)}`;
+    const demandParts = [];
+    if (item.approved > 0) {
+      demandParts.push(`${failRiskAmount(item.approved, item)} approved`);
+    }
+    if (item.requested > 0 || !demandParts.length) {
+      demandParts.push(`${failRiskAmount(item.requested, item)} requested`);
+    }
+    const forecastText = `${failRiskAmount(item.forecast, item)} forecast`;
+    const shortBase = `${failRiskAmount(item.gap, item)} short`;
+    let shortSuffix = '';
+    if (item.approved > 0 && item.requested > 0 && item.approvedLostCoverage) {
+      shortSuffix = ` (${failRiskAmount(item.approvedGap, item)} approved short)`;
+    } else if (item.beforeGap > 1e-9) {
+      shortSuffix = ` (was ${failRiskAmount(item.beforeGap, item)})`;
+    }
+    const out = [h('b', lead)];
+    for (const part of demandParts) {
+      out.push(' · ', h('span.dpart', part));
+    }
+    out.push(' · ', h('span.dpart', forecastText), ' · ', h('span.fail-risk-short', h('span.dpart', shortBase), shortSuffix || null));
+    return out;
+  }
+  function openRiskBuyers(item, onReview) {
+    if (typeof onReview === 'function') onReview();
+    if (!root.LRFHarvestView || typeof root.LRFHarvestView.openBuyerDemand !== 'function') return;
+    const product = {
+      key: item.product,
+      cropId: item.cropId,
+      name: item.name,
+      unit: item.unit,
+      group: item.group,
+      ...(item.thing ? { thing: item.thing } : {})
+    };
+    root.LRFHarvestView.openBuyerDemand(product, item.week);
+  }
+  function failRiskReviewButton(item, provisional, onReview) {
+    const title = provisional
+      ? 'Preview only: reviewing buyers does not mark this planting failed'
+      : 'Review weekly buyer demand for this crop and week';
+    return h('button.link.fail-risk-review', {
+      type: 'button',
+      title,
+      dataset: { hook: 'fail-buyer-review', product: item.product, week: item.week },
+      onclick: () => openRiskBuyers(item, onReview)
+    }, 'Review buyers');
+  }
+  function failRiskBlock(risks, options = {}) {
+    if (!Array.isArray(risks) || !risks.length) return null;
+    const provisional = options.provisional !== false;
+    const onReview = options.onReview;
+    const first = risks[0];
+    const rest = risks.slice(1);
+    const harvestedNote = item => (item.harvested > 0
+      ? h('p.fail-risk-note', { dataset: { hook: 'fail-buyer-harvested' } },
+        `${failRiskAmount(item.harvested, item)} marketable harvested this week (separate from forecast).`)
+      : null);
+    let more = null;
+    if (rest.length) {
+      const extraWeeks = new Set(rest.map(x => x.week)).size;
+      const moreLabel = extraWeeks === rest.length
+        ? `+ ${num(rest.length)} more week${rest.length === 1 ? '' : 's'} at risk`
+        : `+ ${num(rest.length)} more gap${rest.length === 1 ? '' : 's'} at risk`;
+      const items = rest.map(item => h('li.fail-risk-item', {
+        dataset: { hook: 'fail-buyer-risk-item', product: item.product, week: item.week }
+      },
+      h('p.fail-risk-line', h('span', failRiskSummaryNodes(item))),
+      harvestedNote(item),
+      failRiskReviewButton(item, provisional, onReview)));
+      more = h('details.fail-risk-more', { dataset: { hook: 'fail-buyer-more' } },
+        h('summary', { dataset: { hook: 'fail-buyer-more-summary' } }, moreLabel),
+        h('ul.fail-risk-list', items));
+    }
+    return h('div.fail-risk', {
+      dataset: { hook: 'fail-buyer-risk', provisional: provisional ? 'true' : 'false' }
+    },
+    h('p.fail-risk-line', { dataset: { hook: 'fail-buyer-risk-first' } },
+      h('span.fail-risk-dot', { 'aria-hidden': 'true' }),
+      h('span', provisional ? h('span.fail-risk-tag', 'Preview · ') : null, failRiskSummaryNodes(first))),
+    harvestedNote(first),
+    h('div.fail-risk-acts', failRiskReviewButton(first, provisional, onReview)),
+    more);
+  }
+  /** Provisional buyer-commitment gaps for a failure preview, or null when no commitment falls short. */
+  function failBuyerRisk(p, date, options = {}) {
+    const x = App.previewFailed(p.id, date);
+    if (!x || x.why || !x.buyerRisks || !x.buyerRisks.length) return null;
+    return failRiskBlock(x.buyerRisks, { ...options, provisional: true });
+  }
+  /** Current buyer-commitment gaps on an already-failed planting, or null when covered. */
+  function failBuyerRiskNow(p, options = {}) {
+    const risks = App.failedBuyerRisks ? App.failedBuyerRisks(p.id) : [];
+    if (!risks || !risks.length) return null;
+    return failRiskBlock(risks, { ...options, provisional: false });
+  }
   function failSection(p) {
     if (p.failed && p.failed.on) {
       return h('section.insp-section.fail', { dataset: { hook: 'panel-failed' } },
         h('p.fail-said', h('b', `Failed ${UI.dayLong(E.s2d(p.failed.on)).replace(/, \d{4}$/, '')}`), ' · its bed is free from that day, nothing after it is picked, and its work is off Tasks.'),
+        failBuyerRiskNow(p),
         h('button.btn.small', { type: 'button', dataset: { hook: 'panel-failed-back' }, onclick: () => {
           const done = App.markFailed(p.id, null);
           if (done) toast(`${App.cropLabel(p)} is no longer marked failed${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}`, { label: 'Undo', run: App.undo });
@@ -743,8 +857,15 @@
     if (!range) return null;
     if (failOpen !== p.id) return h('div.insp-actions.fail-way', h('button.btn', { type: 'button', dataset: { hook: 'panel-fail' }, title: 'It failed: its bed is free from the day you choose, and its harvest comes off the forecast. It stays on record.', onclick: () => { failOpen = p.id; render(); } }, 'Mark as failed…'));
     const says = h('p.help', { dataset: { hook: 'panel-fail-says' } });
-    const date = h('input', { type: 'date', value: range.hi, min: range.lo, max: range.hi, 'aria-label': 'Failed on', dataset: { hook: 'panel-fail-date' }, oninput: e => { says.textContent = failSays(p, e.target.value); } });
-    says.textContent = failSays(p, range.hi);
+    const riskHost = h('div.fail-risk-slot');
+    const updateFail = value => {
+      says.textContent = failSays(p, value);
+      clear(riskHost);
+      const risk = failBuyerRisk(p, value);
+      if (risk) riskHost.append(risk);
+    };
+    const date = h('input', { type: 'date', value: range.hi, min: range.lo, max: range.hi, 'aria-label': 'Failed on', dataset: { hook: 'panel-fail-date' }, oninput: e => updateFail(e.target.value) });
+    updateFail(range.hi);
     return h('section.insp-section.fail', { dataset: { hook: 'panel-fail-box' } },
       h('h3', 'Mark as failed'),
       h('div.sow-row', h('label', h('span', 'Failed on'), date),
@@ -755,7 +876,8 @@
           toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(done.date))} · its bed is free from then${done.units > 0 ? ` · ${root.LRFForecast.amount(done.units, done.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
         } }, 'Mark failed'),
         h('button.btn.quiet', { type: 'button', onclick: () => { failOpen = null; render(); } }, 'Cancel')),
-      says);
+      says,
+      riskHost);
   }
 
   /**
@@ -777,7 +899,15 @@
     const others = g ? g.parts.length - 1 : 0;
     const trays = p && root.LRFTrayMapView ? root.LRFTrayMapView.plantingTrays(p.id) : null;
     const rounding = batch.mode === 'row' ? 'whole rows' : batch.mode === 'half' ? 'half trays' : batch.mode === 'tray' ? 'whole trays' : '';
+    const bench = p && !r.tw && r.sow && !r.established && !p.done?.harden && r.field > r.sow;
+    const choice = p?.raisedOutside == null ? 'crop' : p.raisedOutside ? 'outside' : 'cover';
+    const location = bench && field('Seedling bench', h('select', { onchange: ev => {
+      const v = ev.target.value, outside = v === 'crop' ? null : v === 'outside';
+      if (!App.updatePlanting(p.id, { raisedOutside: outside }, v === 'crop' ? 'Use the crop’s seedling bench' : outside ? 'Raise outdoors from sowing' : 'Raise under cover')) ev.target.value = choice;
+    } }, [['crop', `Crop · ${r.c.raisedOutside ? 'Outdoor' : 'Under cover'}`], ['cover', 'Under cover'], ['outside', 'Outdoor']].map(([value, label]) => h('option', { value, selected: choice === value }, label))),
+    App.state.engine.raisedOutside(r) ? 'Raised outdoors from sowing. No hardening off needed.' : null);
     return h('div.sow-how', { id: 'sowHow' },
+      location,
       h('p.sow-head', h('b', pots ? 'Sown in pots' : batch.tray.name), w.shared ? h('span.sow-tag', `one batch · ${num(members)} plantings of this variety`) : null),
       h('div.sow-figs', figs),
       // where its rows stand in the day's trays, as the Nursery's tray map draws them; a button to that tray
@@ -1549,5 +1679,5 @@
     // The Map can switch between the details panel and the card without changing the selection.
     redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
-    failSays, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };
+    failSays, failBuyerRisk, failBuyerRiskNow, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };
 })(window);

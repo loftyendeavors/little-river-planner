@@ -32,10 +32,11 @@ What a reviewing agent flags on a pull request, and what it does not. `AGENTS.md
   and sync, with the rules above.
 
 ## Privacy
-- Flag any added line holding a real name, address, email, passphrase,
-  service address, or a garden or variety name from a real farm.
-  Tests use the made-up farm under tests/farm. Work on the owner's
-  plan stays out of the repository and out of public comments.
+- Flag any added line holding a password, token, API key, the sync
+  passphrase, the HeadGrower login, an invite link, or anything else that
+  opens an account. Garden, variety and figure names from the owner's farm
+  are allowed (`AGENTS.md` §7). Automated checks still use the made-up farm
+  under `tests/farm`.
 
 ## Checks
 - Test by what could break. Flag a change that can affect a planning
@@ -49,9 +50,6 @@ What a reviewing agent flags on a pull request, and what it does not. `AGENTS.md
   thing has a hook (data-hook), and a style rule or a planner script that
   reads a hook. Why: hooks are what let a change of look leave the checks
   alone (tests/README.md, "Hooks").
-- Flag js/built.js or sw.js added to the pull request: they are written
-  when the site is built (tools/shared.cjs) and never committed. A build's
-  line in "What changed" is its pull request title.
 
 ## Not to flag
 - Style, naming and formatting: the linter owns these.
@@ -65,4 +63,4 @@ A read-only walk of a whole grower job on a running build, never by the agent th
 
 Walk the affected job end to end across screens, calculations, saving, reopening, Undo and the relevant devices. Derive the figures independently; keep planned, estimated, measured and recorded quantities distinct. Check that terminology and figures agree across views, that the next action is clear under field conditions, and that mistakes are visible and reversible. Look for duplicate controls, extra steps, missing handoffs and interactions with nearby builds. Check only the data, sync and devices the change or batch touches.
 
-Post the verdict as a comment on the issue or pull request (for a batch, an issue that names its builds): **Ready**, **Revise** or **Needs an owner decision**, with the example walked, the most important findings and what should happen next. Carry forward open issues with an owner or a linked follow-up. No private farm data in it.
+Post the verdict as a comment on the issue or pull request (for a batch, an issue that names its builds): **Ready**, **Revise** or **Needs an owner decision**, with the example walked, the most important findings and what should happen next. Carry forward open issues with an owner or a linked follow-up. No secrets or account details in it (`AGENTS.md` §7).
