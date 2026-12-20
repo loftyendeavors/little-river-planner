@@ -204,7 +204,11 @@
   function notALeak(book, item, day, at) {
     if (!item?.gardenId || !item.source || !['Possible', 'Likely'].includes(item.verdict)) throw Error('Choose a suspected leak.');
     const percent = item.draw?.high ? item.draw.percent : 0;
-    return answerChange(book, item.gardenId, day, { module: 'water', what: 'leak', unitId: item.source,
+    const evidence = item.draw?.high ? item.draw : item.signs?.[0];
+    const observed = Date.parse(evidence?.at);
+    if (!Number.isFinite(observed)) throw Error('Choose a dated leak reading.');
+    const unitId = observed + '|' + (evidence.kind || 'draw') + '|' + item.source;
+    return answerChange(book, item.gardenId, day, { module: 'water', what: 'leak', unitId,
       fate: 'declined', to: percent, at });
   }
   function leakAnswers(book) {
@@ -213,7 +217,9 @@
       for (const [key, change] of Object.entries(week?.changes || {})) {
         const a = change?.answer;
         if (!key.startsWith('water|leak|') || a?.fate !== 'declined' || !Number.isFinite(Date.parse(a.at))) continue;
-        answers.push({ source: key.slice('water|leak|'.length), ms: Date.parse(a.at), percent: figure(a.to) || 0 });
+        const source = key.split('|').slice(4).join('|');
+        if (!source) continue;
+        answers.push({ source, ms: Date.parse(a.at), percent: figure(a.to) || 0 });
       }
     }
     return answers;

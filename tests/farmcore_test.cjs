@@ -1725,5 +1725,20 @@ t('leak open keeps probes and the approved schedule, counts water again from rep
   assert.ok(row('2027-05-17').minutes > 0);
 });
 
+t('leak repair day credits only water run outside the broken interval even without a time on the daily row', () => {
+  const x = drip();
+  const found = { result: 'found', zoneId: 'east', bedId: x.beds[0], foundAt: x.time(10), fixedAt: x.time(12, 14) };
+  x.book.walks = { w: { gardenId: A, date: '2027-05-11', leaks: { east: found } } };
+  const balance = (appliedIn, at) => F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A,
+    soil: { east: { days: [{ date: DATE, appliedIn, etcIn: 0.2, at }] } } }).rows.water[0].soil.drIn;
+  x.run(12, 20, 20);
+  const dry = balance(0);
+  assert.equal(balance(0.2), dry);
+  assert.equal(balance(0.2, x.time(12, 12)), dry);
+  const run = x.book.reports.east12;
+  x.book.reports.repaired = { ...run, job: 'repaired', id: 'repaired', at: x.time(12, 15) };
+  assert.equal(balance(0.4), balance(0.2, x.time(12, 15)));
+  assert.ok(balance(0.4) < dry);
+});
 finished = true;
 

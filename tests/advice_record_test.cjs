@@ -101,4 +101,12 @@ check('a day corrected on one device and removed on the other stays as corrected
   && keepA.report.items.some(x => x.kind === 'kept' && x.removedBy === 'mine')
   && keepB.report.items.some(x => x.kind === 'kept' && x.removedBy === 'theirs'),
   { dayA, dayB, a: keepA.report && keepA.report.items, b: keepB.report && keepB.report.items, why: [keepA.why, keepB.why] });
+const draw = { gardenId: G, source: 'shared', verdict: 'Possible', draw: { high: true, percent: 145, at: MON + 'T09:00:00Z' } };
+const rise = { gardenId: G, source: 'shared', verdict: 'Possible', signs: [{ kind: 'rise', at: at('09') }] };
+const firstDismissal = A.notALeak({}, draw, MON, MON + 'T10:00:00Z');
+const secondDismissal = A.notALeak({}, rise, WED, at('10'));
+const dismissals = (a, b) => M.merge(start, withBook(farm, a), withBook(farm, b)).plan.lrfNext.waterFeed;
+check('both leak dismissals survive in one week on one device or two and keep the wider limit',
+  [A.notALeak(firstDismissal, rise, WED, at('10')), dismissals(firstDismissal, secondDismissal), dismissals(secondDismissal, firstDismissal)]
+    .every(b => A.leakAnswers(b).filter(x => x.source === 'shared').map(x => x.percent).sort().join() === '0,145'));
 finished = true;

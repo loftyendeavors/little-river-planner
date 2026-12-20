@@ -748,6 +748,34 @@
     const ms = Date.parse(at);
     return leakIntervals(book, zoneId).some(i => ms >= i.start && ms < i.end);
   }
+  // A day may straddle discovery or repair. Apportion its irrigation by the
+  // recorded gallons, leaving rain, crop use and probe readings untouched.
+  function countedDays(eng, zoneId, days, intervals) {
+    if (!intervals?.length) return days;
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const tz = Q.farmTimeZone(eng.plan);
+    const farmDay = ms => Q.farmDayOf(ms, tz);
+    const book = waterFeedOf(eng);
+    let runs;
+    return days.map(x => {
+      const overlaps = intervals.some(i => x.date >= farmDay(i.start) && (!finite(i.end) || x.date <= farmDay(i.end)));
+      if (!overlaps || !x.appliedIn) return x;
+      if (finite(Date.parse(x.at))) return lostWater(book, zoneId, x.at) ? { ...x, appliedIn: 0 } : x;
+      runs ??= W.groups(book, 'run').filter(g => g.chosen.zoneId === zoneId && g.chosen.status !== 'Skipped');
+      let total = 0;
+      let kept = 0;
+      for (const group of runs) {
+        const at = group.chosen.at;
+        if (!finite(Date.parse(at)) || farmDay(Date.parse(at)) !== x.date) continue;
+        const { gallons } = W.water(group);
+        if (!finite(gallons)) return { ...x, appliedIn: 0 };
+        total += gallons;
+        if (!lostWater(book, zoneId, at)) kept += gallons;
+      }
+      return { ...x, appliedIn: total > 0 ? x.appliedIn * kept / total : 0 };
+    });
+  }
+
   function leakState(book, zoneId, date, farmDay) {
     const intervals = leakIntervals(book, zoneId).filter(i => farmDay(i.start) <= date);
     const open = intervals.find(i => !finite(i.end) || farmDay(i.end) > date);
@@ -2396,6 +2424,7 @@
             : [];
       const valvePeers = m.scope === 'valve' ? [...sameValve] : [];
       let ruledOut = m.off ? m.off(ctx) : '';
+      if (m.lever === 'water' && waterRow?.status === 'as-approved') ruledOut = 'This zone runs as approved until the Monday after repair.';
       if (!ruledOut && reaches.length) {
         const clashing = clashingOf(reaches);
         if (clashing.length) {
@@ -2520,13 +2549,7 @@
       const crop = (z.occupants || []).map(o => o.crop).find(Boolean);
       const method = ((z.occupants || [])[0] || {}).method || 'soil';
       const days = (acct.days || []).length ? acct.days : [{ date: obs.at(-1).date, etcIn: 0, appliedIn: 0 }];
-      const counted = leak?.intervals.length ? days.map(x => {
-        const Q = node ? require('./equipment.js') : root.LRFEquipment;
-        const farmDay = ms => Q.farmDayOf(ms, Q.farmTimeZone(eng.plan));
-        const lost = leak.intervals.some(i => x.at ? Date.parse(x.at) >= i.start && Date.parse(x.at) < i.end :
-          x.date >= farmDay(i.start) && (!finite(i.end) || x.date < farmDay(i.end)));
-        return lost ? { ...x, appliedIn: 0 } : x;
-      }) : days;
+      const counted = countedDays(eng, row.unitId, days, leak?.intervals);
       row.soil = soilWater({ ...acct.zone, crop, method }, counted, obs);
       if (leak?.held) continue;
       const zoneLean = sig.soilDrier ? Math.max(1, unitLean('water', z.occupants)) : unitLean('water', z.occupants);
