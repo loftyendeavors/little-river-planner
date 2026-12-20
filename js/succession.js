@@ -348,15 +348,39 @@
   }
   /** The weeks between two picking days: wanted, what the plan already gives, and what the run gives, read off the forecast. */
   function runWeeks(eng, o, base, work, unit, a, z) {
-    const year = planYear(eng), after = work === eng.plan ? base : F.build(E.create(work, eng.lib), { year, use: 'commercial' });
-    const i0 = Math.max(0, base.index(a)), i1 = Math.min(base.days - 1, base.index(z));
-    if (!(i1 >= i0)) return { weeks: [], days: 0 };
+    if (!E.validDate(a) || !E.validDate(z) || z < a) {
+      return { weeks: [], days: 0 };
+    }
+    const workEng = work === eng.plan ? eng : E.create(work, eng.lib);
+    const baseOf = y => (y === base.year ? base : F.kept(eng, { year: y, use: 'commercial' }));
+    const afterOf = y => (work === eng.plan ? baseOf(y) : F.kept(workEng, { year: y, use: 'commercial' }));
     const mine = row => row.cropId === o.crop.id && row.unit === unit && (row.thing || '') === (o.thing || '');
-    const now = base.rows.filter(mine), then = after.rows.filter(mine), qty = (rows, c) => rows.reduce((n, row) => n + F.sum(row.days, Math.max(c.i0, i0), Math.min(c.i1, i1)), 0);
-    const weeks = F.periods(base, 'week', i0, i1).map(c => {
-      const days = Math.min(c.i1, i1) - Math.max(c.i0, i0) + 1, have = qty(now, c), run = Math.max(0, qty(then, c) - have), wanted = o.wanted == null ? null : o.wanted * days / 7;
-      return { start: c.start, key: c.key, days, wanted, have, run, total: have + run, need: wanted, short: wanted != null && run < wanted * (1 - NEAR) };
-    });
+    const qtySpan = (modelOf, from, to) => {
+      let total = 0;
+      for (let y = from.getFullYear(); y <= to.getFullYear(); y++) {
+        const m = modelOf(y);
+        const i0 = m.index(from);
+        const i1 = m.index(to);
+        for (const row of m.rows) {
+          if (mine(row)) {
+            total += F.sum(row.days, i0, i1);
+          }
+        }
+      }
+      return total;
+    };
+    const weeks = [];
+    for (let mon = F.monday(a); mon <= z; mon = E.addDays(mon, 7)) {
+      const sun = E.addDays(mon, 6);
+      const from = mon < a ? a : mon;
+      const to = sun > z ? z : sun;
+      const days = Math.round(E.dayDiff(to, from)) + 1;
+      const have = qtySpan(baseOf, from, to);
+      const run = Math.max(0, qtySpan(afterOf, from, to) - have);
+      const wanted = o.wanted == null ? null : o.wanted * days / 7;
+      const item = { start: mon, from, to, key: E.d2s(mon), days, wanted, have, run, total: have + run, need: wanted, short: wanted != null && run < wanted * (1 - NEAR) };
+      weeks.push(item);
+    }
     return { weeks, days: weeks.reduce((n, w) => n + w.days, 0) };
   }
   const sumOf = (list, key) => list.reduce((n, x) => n + (x[key] || 0), 0);

@@ -103,6 +103,8 @@ PAGE = [
  ("deliberate zero on a buyer row is rejected instead of removing", HV, "if (amount === 0) continue;", "if (amount === 0) return false;"),
  ("an unused blank new row blocks saving buyer demand", HV, "if (!buyer) continue;", "if (!buyer) return false;"),
  ("live total drops an unresolved blank saved request", HV, "if (isBlankSaved(f)) return v + f.saved.amount;", "if (isBlankSaved(f)) return v;"),
+ # #743: Weekly buyer demand shares cross-year full-week supply across both year views
+ ("Weekly buyer demand slices New Year supply to one calendar year", HV, "const { available, picking } = F.spanSupply(commercial, App.seenEngine(), row.key, week.start, week.end, { use: 'commercial' });", "const { available, picking } = F.spanSupply(commercial, null, row.key, week.start, week.end, { use: 'commercial' });"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

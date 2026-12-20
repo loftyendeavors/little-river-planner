@@ -245,6 +245,71 @@
   }
   const sum = (days, i0, i1) => { let total = 0; for (let i = Math.max(0, i0); i <= i1 && i < days.length; i++) total += days[i]; return total; };
   const monday = d => E.addDays(d, -((d.getDay() + 6) % 7));
+  const fullEngine = eng => !!(eng && eng.plan && typeof eng.calc === 'function');
+  const supplyUseOf = (model, options) => {
+    if (options && (options.use === 'commercial' || options.use === 'personal')) return options.use;
+    return model && (model.use === 'commercial' || model.use === 'personal') ? model.use : 'all';
+  };
+  /**
+   * Unrounded supply and picking for one product across [from, to], summing across calendar years
+   * when a week or span crosses Dec 31 / Jan 1. Each calendar day is counted once.
+   */
+  function spanSupply(model, eng, productKey, from, to, options = {}) {
+    if (!model || !productKey || !E.validDate(from) || !E.validDate(to) || to < from) {
+      return { available: 0, picking: 0 };
+    }
+    const use = supplyUseOf(model, options);
+    const canBuild = fullEngine(eng);
+    let available = 0;
+    let picking = 0;
+    for (let year = from.getFullYear(); year <= to.getFullYear(); year++) {
+      const m = year === model.year ? model : (canBuild ? kept(eng, { year, use }) : null);
+      if (!m) continue;
+      const stock = m.rows.find(r => r.key === productKey);
+      if (!stock) continue;
+      const i0 = m.index(from);
+      const i1 = m.index(to);
+      available += sum(stock.days, i0, i1);
+      if (stock.picked) {
+        picking += sum(stock.picked, i0, i1);
+      }
+    }
+    return { available, picking };
+  }
+  /**
+   * Full Monday–Sunday supply for one product and Monday key (YYYY-MM-DD), summing across calendar
+   * years before rounding so New Year commitments count all seven days once.
+   */
+  function weekSupply(model, eng, productKey, weekKey, options = {}) {
+    const start = E.s2d(weekKey);
+    if (!E.validDate(start)) {
+      return { available: 0, picking: 0 };
+    }
+    return spanSupply(model, eng, productKey, start, E.addDays(start, 6), options);
+  }
+  function weekVarietySupply(model, eng, productKey, varietyId, weekKey, options = {}) {
+    const start = E.s2d(weekKey);
+    if (!E.validDate(start)) return 0;
+    const end = E.addDays(start, 6);
+    const use = supplyUseOf(model, options);
+    const canBuild = fullEngine(eng);
+    const wantId = varietyId || '';
+    let total = 0;
+    for (let year = start.getFullYear(); year <= end.getFullYear(); year++) {
+      const m = year === model.year ? model : (canBuild ? kept(eng, { year, use }) : null);
+      if (!m) continue;
+      const stock = m.rows.find(r => r.key === productKey);
+      if (!stock) continue;
+      const i0 = m.index(start);
+      const i1 = m.index(end);
+      for (const v of stock.varieties || []) {
+        if ((v.id || '') === wantId) {
+          total += sum(v.days, i0, i1);
+        }
+      }
+    }
+    return total;
+  }
   /** The columns of a table: days, weeks (Monday to Sunday) or months, each with the days of the year it covers. */
   function periods(model, grain, from, to) {
     const out = [], lo = Math.max(0, from == null ? 0 : from), hi = Math.min(model.days - 1, to == null ? model.days - 1 : to);
@@ -649,6 +714,8 @@
     const custRIndex = findCustomerIndex(customers, buyer.id, buyer.key);
     const custR = custRIndex >= 0 ? customers[custRIndex].rec : null;
     const eng = options.engine || null;
+    const canBuild = fullEngine(eng);
+    const supplyUse = model.use === 'personal' ? 'personal' : 'commercial';
     const demandByKey = indexDemand(options.demand, customers, buyer, custRIndex);
     const dateText = typeof options.date === 'string'
       ? options.date
@@ -664,11 +731,17 @@
         if (row.group !== g) continue;
         const rowSupply = new Array(weeks.length);
         const rowAmounts = new Array(weeks.length);
+        const rowCross = new Array(weeks.length);
         for (let i = 0; i < weeks.length; i++) {
           const c = weeks[i];
-          const supply = sum(row.days, c.i0, c.i1);
-          rowSupply[i] = supply;
+          const slice = sum(row.days, c.i0, c.i1);
           const slot = demandByKey.get(`${row.key}\0${c.key}`) || null;
+          const cross = canBuild && c.i1 - c.i0 < 6 && (slice > 1e-9 || (slot && slot.total > 0));
+          rowCross[i] = cross;
+          const supply = cross
+            ? weekSupply(model, eng, row.key, c.key, { use: supplyUse }).available
+            : slice;
+          rowSupply[i] = supply;
           rowAmounts[i] = buyerWeekAmount(supply, row.cropId, slot, customers, custRIndex);
         }
         const summary = summarizeWeekly(rowAmounts, row.unit, weeks);
@@ -681,7 +754,10 @@
             const vAmounts = new Array(weeks.length);
             for (let i = 0; i < weeks.length; i++) {
               const c = weeks[i];
-              vAmounts[i] = rowSupply[i] > 0 ? sum(v.days, c.i0, c.i1) * (rowAmounts[i] / rowSupply[i]) : 0;
+              const vSupply = rowCross[i]
+                ? weekVarietySupply(model, eng, row.key, v.id, c.key, { use: supplyUse })
+                : sum(v.days, c.i0, c.i1);
+              vAmounts[i] = rowSupply[i] > 0 ? vSupply * (rowAmounts[i] / rowSupply[i]) : 0;
             }
             const vs = summarizeWeekly(vAmounts, row.unit, weeks);
             if (vs) cand.push({ id: v.id || '', name: v.name, ...vs, price: '' });
@@ -738,9 +814,11 @@
           };
           byProduct.set(x.product, bucket);
         }
+        const mon = E.s2d(x.week);
+        const reqCol = E.validDate(mon) ? { ...col, start: mon, end: E.addDays(mon, 6) } : col;
         const prev = bucket.byWeek.get(x.week);
         if (prev) prev.amount += Number(x.amount);
-        else bucket.byWeek.set(x.week, { week: x.week, col, amount: Number(x.amount) });
+        else bucket.byWeek.set(x.week, { week: x.week, col: reqCol, amount: Number(x.amount) });
       }
       const buckets = [...byProduct.values()].sort((a, b) => a.name.localeCompare(b.name));
       for (const bucket of buckets) {
@@ -757,7 +835,9 @@
         for (const entries of runs) {
           const shortWeeks = [];
           for (const e of entries) {
-            const rawSupply = bucket.row ? sum(bucket.row.days, e.col.i0, e.col.i1) : 0;
+            const rawSupply = canBuild && e.col.i1 - e.col.i0 < 6
+              ? weekSupply(model, eng, bucket.product, e.week, { use: supplyUse }).available
+              : (bucket.row ? sum(bucket.row.days, e.col.i0, e.col.i1) : 0);
             const slot = demandByKey.get(`${bucket.product}\0${e.week}`);
             const otherAsked = slot ? Math.max(0, slot.total - e.amount) : 0;
             const avail = sendShown(Math.max(0, rawSupply - otherAsked), bucket.unit);
@@ -919,5 +999,5 @@
     return out;
   }
 
-  return { GROUPS, MONTHS, useOf, useOfBed, follows, build, kept, isKept, byMonth, sendAmount, sendShown, counted, sum, share, periods, season, available, glance, text, csv, buyers, buyerAmount, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
+  return { GROUPS, MONTHS, useOf, useOfBed, follows, build, kept, isKept, byMonth, sendAmount, sendShown, counted, sum, spanSupply, weekSupply, share, periods, season, available, glance, text, csv, buyers, buyerAmount, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
 });

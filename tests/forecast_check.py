@@ -1254,6 +1254,65 @@ with sync_playwright() as pw:
               A.setView('harvest'); return 1;""", bd_sub)
             wait(900)
 
+    # ══ #743: both buyer views (Weekly buyer demand and Chef season sheet) agree across both year views on a New Year commitment ══
+    ny743 = js("""const y0 = A.planYear(), y1 = y0 + 1;
+      const nyMon = F.monday(new Date(y1, 0, 1)), nyKey = E.d2s(nyMon), nySun = E.addDays(nyMon, 6);
+      const cust = (S.plan.customers || []).find(c => c && c.id && c.name);
+      const m0 = F.build(S.engine, { year: y0, use: 'commercial' }), m1 = F.build(S.engine, { year: y1, use: 'commercial' });
+      const r0 = m0.rows.find(r => r.key === 'kale|bunch'), r1 = m1.rows.find(r => r.key === 'kale|bunch');
+      if (!cust || !r0 || !r1 || nyMon.getFullYear() !== y0 || nySun.getFullYear() !== y1) return null;
+      const dec = F.sum(r0.days, m0.index(nyMon), m0.index(new Date(y0, 11, 31)));
+      const jan = F.sum(r1.days, m1.index(new Date(y1, 0, 1)), m1.index(nySun));
+      return {
+        y0, y1, nyKey, fullWhole: F.sendShown(dec + jan, 'bunch'),
+        custId: cust.id, custName: cust.name, farm: S.plan.settings.farm || '',
+        origYear: y0, origDemand: S.plan.lrfNext?.buyerDemand ? JSON.parse(JSON.stringify(S.plan.lrfNext.buyerDemand)) : null,
+        monLabel: F.MONTHS[nyMon.getMonth()] + ' ' + nyMon.getDate(),
+      };""")
+    if ny743:
+        try:
+            res743 = js("""const before = S.plan.lrfNext?.buyerDemand || null;
+              const entry = { id: JSON.stringify([arg.nyKey, 'kale|bunch', arg.custId]), buyerId: arg.custId, buyer: arg.custName, week: arg.nyKey, product: 'kale|bunch', cropId: 'kale', name: 'Kale', unit: 'bunch', amount: 40 };
+              A.commit('Stage #743 New Year buyer request', [{ kind: 'own', key: 'buyerDemand', before, after: [...(before || []).filter(x => !(x.product === 'kale|bunch' && x.week === arg.nyKey)), entry] }]);
+              const readYear = yr => {
+                A.setFarmInfo({ farm: arg.farm, year: yr });
+                for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); }
+                HV.openBuyerDemand('kale|bunch', arg.nyKey);
+                const bd = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
+                const bdStatus = bd ? txt(bd.querySelector('[role="status"]')) : null;
+                if (bd) { bd.close(); bd.remove(); }
+                const shareBtn = $('hvShareBtn');
+                if (shareBtn) shareBtn.click();
+                const sd = document.querySelector('dialog#hvShare[open]');
+                let sheetLine = null;
+                if (sd) {
+                  const sel = $('hvShareFor');
+                  const opt = [...sel.options].find(o => o.textContent.trim() === arg.custName);
+                  if (opt) { sel.value = opt.value; sel.dispatchEvent(new Event('change')); }
+                  const reqEl = sd.querySelector('[data-hook="fc-share-req"][data-product="kale|bunch"]');
+                  sheetLine = reqEl ? txt(reqEl) : null;
+                  sd.close(); sd.remove();
+                }
+                return { bdStatus, sheetLine };
+              };
+              return { yr0: readYear(arg.y0), yr1: readYear(arg.y1) };""", ny743)
+            want_avail = f"{ny743['fullWhole']} forecast available"
+            want_sheet = f"Kale: 40 bunches, week of {ny743['monLabel']}. The forecast covers it."
+            check("#743: Weekly buyer demand and Chef season sheet both show the 40-bunch New Year request covered by the full 7-day week from both year views",
+                  bool(res743)
+                  and want_avail in str(res743["yr0"]["bdStatus"]) and "40 ordered" in str(res743["yr0"]["bdStatus"])
+                  and want_avail in str(res743["yr1"]["bdStatus"]) and "40 ordered" in str(res743["yr1"]["bdStatus"])
+                  and res743["yr0"]["sheetLine"] == want_sheet and res743["yr1"]["sheetLine"] == want_sheet,
+                  {"want_avail": want_avail, "want_sheet": want_sheet, "got": res743})
+        finally:
+            js("""for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); }
+              A.setFarmInfo({ farm: arg.farm, year: arg.origYear });
+              const before = S.plan.lrfNext?.buyerDemand || null;
+              const after = Array.isArray(arg.origDemand) && arg.origDemand.length ? arg.origDemand : null;
+              A.commit('Restore plan after #743 check', [{ kind: 'own', key: 'buyerDemand', before, after }]);
+              A.setView('harvest'); return 1;""", ny743)
+            wait(300)
+
     check("the page raised no error", not errors, errors[:4])
     browser.close()
 finish()

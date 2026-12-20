@@ -383,18 +383,21 @@
   function weeksChart(eng, crop, result) {
     const unit = result.totals.unit, weeks = result.weeks, w2 = n => word(n, crop, unit), amt = n => F.amount(n, unit, groupOf(crop, unit));
     const pct = (n, top) => `${Math.min(100, (n / top) * 100).toFixed(2)}%`;
+    const partialDates = w => (w.days < 7 && w.from && w.to ? (w.days === 1 ? day(w.from) : UI.span(w.from, w.to)) : null);
+    const weekHeading = w => partialDates(w) || `Week of ${day(w.start)}`;
+    const tickLabel = w => partialDates(w) || day(w.start);
     if (D.by === 'amount') {
       const want = result.average.wanted, asked = want != null, top = Math.max(want || 0, ...weeks.map(w => w.run), 1) * 1.22;
       const short = result.short, firstShort = short[0];
       const says = [`Averages ${num(result.average.run, 0)}.`];
-      if (firstShort) says.push(short.length === 1 ? `${firstShort === weeks[0] ? 'The first week' : `The week of ${day(firstShort.start)}`} gives ${num(firstShort.run, 0)}.` : `${plural(short.length, 'week')} ${short.length === 1 ? 'gives' : 'give'} less: ${short.slice(0, 3).map(w => `${day(w.start)} (${num(w.run, 0)})`).join(', ')}${short.length > 3 ? `, and ${num(short.length - 3)} more` : ''}.`);
+      if (firstShort) says.push(short.length === 1 ? `${firstShort === weeks[0] ? 'The first week' : (partialDates(firstShort) || `The week of ${day(firstShort.start)}`)} gives ${num(firstShort.run, 0)}.` : `${plural(short.length, 'week')} ${short.length === 1 ? 'gives' : 'give'} less: ${short.slice(0, 3).map(w => `${tickLabel(w)} (${num(w.run, 0)})`).join(', ')}${short.length > 3 ? `, and ${num(short.length - 3)} more` : ''}.`);
       const have = result.average.have;
       return h('div.su-weeks', { dataset: { hook: 'succ-weeks' } },
         h('div.su-weeks-head', h('h4', asked ? `${w2(2)} a week, against ${num(want, 1)}` : `${w2(2)} a week`), h('p', { dataset: { hook: 'succ-average' } }, says.join(' '))),
         h('div.su-bars' + (asked ? '' : '.no-line'), { role: 'img', 'aria-label': `${w2(2)} a week from this succession: ${weeks.map(w => num(w.run, 0)).join(', ')}${asked ? `, against ${num(want, 1)} wanted` : ''}`, style: { '--n': String(weeks.length), '--line': `${(((want || 0) / top) * 100).toFixed(2)}%` } },
-          weeks.map(w => h('div.su-bar' + (w.short ? '.short' : ''), { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), have: String(w.have), total: String(w.run), short: String(!!w.short) }, title: `Week of ${day(w.start)}: ${amt(w.run)} from this succession${asked ? `, ${amt(w.wanted)} wanted` : ''}${w.have > 1e-9 ? `; the plan already gives ${amt(w.have)}` : ''}` },
+          weeks.map(w => h('div.su-bar' + (w.short ? '.short' : ''), { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), have: String(w.have), total: String(w.run), short: String(!!w.short) }, title: `${weekHeading(w)}: ${amt(w.run)} from this succession${asked ? `, ${amt(w.wanted)} wanted` : ''}${w.have > 1e-9 ? `; the plan already gives ${amt(w.have)}` : ''}` },
             h('b', num(w.run, 0)), h('i.su-mine', { style: { height: pct(w.run, top) } })))),
-        h('div.su-ticks', { style: { '--n': String(weeks.length) } }, weeks.map(w => h('span', day(w.start)))),
+        h('div.su-ticks', { style: { '--n': String(weeks.length) } }, weeks.map(w => h('span', { dataset: { hook: 'succ-tick', week: w.key, days: String(w.days) } }, tickLabel(w)))),
         asked ? h('p.su-key', h('span', { dataset: { hook: 'succ-want-line' } }, h('i.su-k-line'), `${num(want, 1)} a week wanted`), short.length ? h('span', h('i.su-k-short'), 'a short week') : null) : null,
         h('p.su-note', { dataset: { hook: 'succ-have' } }, have > 1e-9 ? `The plan already gives about ${amt(have)} a week of ${lower(crop)} in these weeks, besides this succession; it is not taken off the amount.` : `The plan gives no ${lower(crop)} in these weeks today.`,
           // what the plan gives is what is grown to sell (the forecast's commercial count): said where the crop has plantings for personal use
@@ -405,9 +408,9 @@
       h('div.su-weeks-head', h('h4', `${crop.name} a week, ${w2(2)}`), h('p', { dataset: { hook: 'succ-average' } }, `This succession adds about ${num(result.average.run, 0)} a week.`)),
       h('div.su-bars.no-line', { role: 'img', 'aria-label': `${w2(2)} a week, this succession and what the plan already gives: ${weeks.map(w => num(w.have + w.run, 0)).join(', ')}`, style: { '--n': String(weeks.length) } },
         weeks.map(w => h('div.su-bar', { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), have: String(w.have), total: String(w.have + w.run), short: 'false' },
-          title: `Week of ${day(w.start)}: ${amt(w.have + w.run)} in all, ${amt(w.run)} from this succession and ${amt(w.have)} already in the plan` },
+          title: `${weekHeading(w)}: ${amt(w.have + w.run)} in all, ${amt(w.run)} from this succession and ${amt(w.have)} already in the plan` },
           h('b', num(w.have + w.run, 0)), h('i.su-mine', { style: { height: pct(w.run, top) } }), h('i.su-have', { style: { height: pct(w.have, top) } })))),
-      h('div.su-ticks', { style: { '--n': String(weeks.length) } }, weeks.map(w => h('span', day(w.start)))),
+      h('div.su-ticks', { style: { '--n': String(weeks.length) } }, weeks.map(w => h('span', { dataset: { hook: 'succ-tick', week: w.key, days: String(w.days) } }, tickLabel(w)))),
       h('p.su-key', { dataset: { hook: 'succ-weeks-key' } }, h('span', h('i.su-k-mine'), 'this succession'), h('span', h('i.su-k-have'), `${lower(crop)} already in the plan${personal ? ', not counting plantings for personal use' : ''}`)));
   }
 

@@ -413,4 +413,123 @@ if (oldDir) {
   }
 }
 
+// ── 4. New Year full-week commitments across both year views, leap years and partial periods (#743) ──
+{
+  const y0 = year;
+  const y1 = year + 1;
+  const m0 = F.build(eng, { year: y0, use: 'commercial' });
+  const m1 = F.build(eng, { year: y1, use: 'commercial' });
+  const r0 = m0.rows.find(r => r.key === 'kale|bunch');
+  const r1 = m1.rows.find(r => r.key === 'kale|bunch');
+  const cust = (plan.customers || [])[0];
+  const cust2 = (plan.customers || [])[1];
+  const nyWeek = E.d2s(F.monday(new Date(y1, 0, 1)));
+  const nyMon = E.s2d(nyWeek);
+  const nySun = E.addDays(nyMon, 6);
+  const dec31 = new Date(y0, 11, 31);
+  const jan1 = new Date(y1, 0, 1);
+  const decPart = r0 ? F.sum(r0.days, m0.index(nyMon), m0.index(dec31)) : 0;
+  const janPart = r1 ? F.sum(r1.days, m1.index(jan1), m1.index(nySun)) : 0;
+  const fullFrom0 = F.weekSupply(m0, eng, 'kale|bunch', nyWeek, { use: 'commercial' });
+  const fullFrom1 = F.weekSupply(m1, eng, 'kale|bunch', nyWeek, { use: 'commercial' });
+  const fullWhole = F.sendShown(decPart + janPart, 'bunch');
+  const roundedSplit = F.sendShown(decPart, 'bunch') + F.sendShown(janPart, 'bunch');
+  check('#743: shared weekSupply sums Dec and Jan slices before rounding and agrees from both year views',
+    !!cust && nyMon.getFullYear() === y0 && nySun.getFullYear() === y1
+      && decPart > 1 && janPart > 1 && fullWhole > roundedSplit
+      && Math.abs(fullFrom0.available - (decPart + janPart)) < 1e-6
+      && Math.abs(fullFrom1.available - (decPart + janPart)) < 1e-6,
+    { nyWeek, decPart, janPart, fullFrom0, fullFrom1, fullWhole, roundedSplit });
+
+  // 40-bunch request (and exact sum-before-rounding 51 vs 52 boundary) agrees in both year views
+  const mkReq = (week, amount) => [{ id: `ny-${week}`, buyerId: cust.id, buyer: cust.name, week, product: 'kale|bunch', cropId: 'kale', name: 'Kale', unit: 'bunch', amount }];
+  const sh40_0 = F.seasonSheet(m0, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(nyWeek, 40), engine: eng });
+  const sh40_1 = F.seasonSheet(m1, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(nyWeek, 40), engine: eng });
+  const shExact_0 = F.seasonSheet(m0, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(nyWeek, fullWhole), engine: eng });
+  const shExact_1 = F.seasonSheet(m1, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(nyWeek, fullWhole), engine: eng });
+  const shOver_0 = F.seasonSheet(m0, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(nyWeek, fullWhole + 1), engine: eng });
+  const shOver_1 = F.seasonSheet(m1, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(nyWeek, fullWhole + 1), engine: eng });
+  const csv40_0 = F.seasonCsv(m0, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(nyWeek, 40), engine: eng });
+  const csv40_1 = F.seasonCsv(m1, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(nyWeek, 40), engine: eng });
+  const wantLine40 = `Kale: 40 bunches, week of ${F.MONTHS[nyMon.getMonth()]} ${nyMon.getDate()}. The forecast covers it.`;
+  check('#743: 40-bunch New Year request and sum-before-rounding boundary agree in both 2027 and 2028 season sheets and CSV',
+    sh40_0.requests[0]?.status === 'covered' && sh40_1.requests[0]?.status === 'covered'
+      && sh40_0.requests[0]?.line === wantLine40 && sh40_1.requests[0]?.line === wantLine40
+      && csv40_0.includes(`"Kale","bunch","40","${nyWeek}","${nyWeek}","The forecast covers it."`)
+      && csv40_1.includes(`"Kale","bunch","40","${nyWeek}","${nyWeek}","The forecast covers it."`)
+      && shExact_0.requests[0]?.status === 'covered' && shExact_1.requests[0]?.status === 'covered'
+      && shOver_0.requests[0]?.status === 'short' && shOver_0.requests[0]?.shortBy === 1
+      && shOver_1.requests[0]?.status === 'short' && shOver_1.requests[0]?.shortBy === 1,
+    { l0: sh40_0.requests[0]?.line, l1: sh40_1.requests[0]?.line, exact0: shExact_0.requests[0]?.line, over0: shOver_0.requests[0]?.line, over1: shOver_1.requests[0]?.line });
+
+  // No January double counting: the first full January week does not borrow Jan 1-2, and a 2-week run across New Year evaluates each day once
+  const janNextWeek = E.d2s(E.addDays(nyMon, 7));
+  const janNextSupply = F.weekSupply(m1, eng, 'kale|bunch', janNextWeek, { use: 'commercial' }).available;
+  const janNextWhole = F.sendShown(janNextSupply, 'bunch');
+  const shJanNextOver = F.seasonSheet(m1, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(janNextWeek, janNextWhole + 1), engine: eng });
+  const shTwoWeeks = F.seasonSheet(m1, {
+    farm: plan.settings.farm,
+    buyer: cust,
+    customers: plan.customers,
+    demand: [...mkReq(nyWeek, 40), ...mkReq(janNextWeek, 40)],
+    engine: eng,
+  });
+  const ordWeek = E.d2s(E.addDays(nyMon, -7));
+  const ordSupply = F.weekSupply(m0, eng, 'kale|bunch', ordWeek, { use: 'commercial' }).available;
+  const ordWhole = F.sendShown(ordSupply, 'bunch');
+  const shOrd = F.seasonSheet(m0, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(ordWeek, ordWhole), engine: eng });
+  const shOrdOver = F.seasonSheet(m0, { farm: plan.settings.farm, buyer: cust, customers: plan.customers, demand: mkReq(ordWeek, ordWhole + 1), engine: eng });
+  check('#743: January week after New Year does not double-count Jan 1-2, and an ordinary week keeps its exact supply',
+    shJanNextOver.requests[0]?.status === 'short' && shJanNextOver.requests[0]?.shortBy === 1
+      && shTwoWeeks.requests.length === 1 && shTwoWeeks.requests[0]?.weeks === 2 && shTwoWeeks.requests[0]?.status === 'covered'
+      && shOrd.requests[0]?.status === 'covered' && shOrdOver.requests[0]?.status === 'short' && shOrdOver.requests[0]?.shortBy === 1,
+    { janNextWhole, janNextReq: shJanNextOver.requests[0]?.line, twoWks: shTwoWeeks.requests[0]?.line, ordWhole, ordOver: shOrdOver.requests[0]?.line });
+
+  // Second buyer's share on the New Year week sees full-week free supply (51.24 - 40 = 11.24) from both year views
+  const shOther0 = cust2 ? F.seasonSheet(m0, { farm: plan.settings.farm, buyer: cust2, customers: plan.customers, demand: mkReq(nyWeek, 40), engine: eng }) : null;
+  const shOther1 = cust2 ? F.seasonSheet(m1, { farm: plan.settings.farm, buyer: cust2, customers: plan.customers, demand: mkReq(nyWeek, 40), engine: eng }) : null;
+  // First and last partial calendar slices remain intact in periods() and annual totals/worth/byMonth stay strictly within each year
+  const p0 = F.periods(m0, 'week');
+  const p1 = F.periods(m1, 'week');
+  const bm0 = F.byMonth(eng, 'kale', { year: y0 }).rows.find(r => r.key === 'kale|bunch');
+  const bm1 = F.byMonth(eng, 'kale', { year: y1 }).rows.find(r => r.key === 'kale|bunch');
+  const sumArr = a => a.reduce((t, v) => t + v, 0);
+  check('#743: annual production, revenue and byMonth stay strictly within each calendar year with exact first/last partial periods',
+    p0[p0.length - 1].key === nyWeek && (p0[p0.length - 1].i1 - p0[p0.length - 1].i0 + 1) === 5
+      && p1[0].key === nyWeek && (p1[0].i1 - p1[0].i0 + 1) === 2
+      && Math.abs(r0.after - r1.total) < 1e-6
+      && Math.abs(sumArr(bm0.sold) - r0.total) < 1e-6 && Math.abs(sumArr(bm0.worth) - r0.worth) < 1e-6
+      && Math.abs(sumArr(bm1.sold) - r1.total) < 1e-6 && Math.abs(sumArr(bm1.worth) - r1.worth) < 1e-6
+      && !!shOther0 && !!shOther1,
+    { last0: p0[p0.length - 1], first1: p1[0], after0: r0.after, tot1: r1.total });
+
+  // Leap year crossing OUT of a leap year (2024 has 366 days: Dec 30-31, 2024 + Jan 1-5, 2025)
+  const leapPlan = JSON.parse(JSON.stringify(plan));
+  leapPlan.settings = { ...leapPlan.settings, year: 2024 };
+  const houseBed = (leapPlan.beds || []).find(b => b.gardenId === 'g-house-a' && b.active !== false);
+  const kaleCrop = leapPlan.crops.find(c => c.id === 'kale');
+  if (houseBed && kaleCrop) {
+    leapPlan.plantings = [{ id: 'leap-kale', bedId: houseBed.id, cropId: 'kale', date: '2024-10-25', ft: 40 }];
+    const leapEng = E.create(leapPlan, Lib);
+    const m24 = F.build(leapEng, { year: 2024, use: 'commercial' });
+    const m25 = F.build(leapEng, { year: 2025, use: 'commercial' });
+    const l24 = m24.rows.find(r => r.key === 'kale|bunch');
+    const l25 = m25.rows.find(r => r.key === 'kale|bunch');
+    const d24 = l24 ? F.sum(l24.days, m24.index(E.s2d('2024-12-30')), m24.index(E.s2d('2024-12-31'))) : 0;
+    const d25 = l25 ? F.sum(l25.days, m25.index(E.s2d('2025-01-01')), m25.index(E.s2d('2025-01-05'))) : 0;
+    const w24 = F.weekSupply(m24, leapEng, 'kale|bunch', '2024-12-30', { use: 'commercial' }).available;
+    const w25 = F.weekSupply(m25, leapEng, 'kale|bunch', '2024-12-30', { use: 'commercial' }).available;
+    const leapWhole = F.sendShown(d24 + d25, 'bunch');
+    const leapDemand = [{ id: 'ld1', buyerId: cust.id, buyer: cust.name, week: '2024-12-30', product: 'kale|bunch', cropId: 'kale', name: 'Kale', unit: 'bunch', amount: leapWhole }];
+    const ls24 = F.seasonSheet(m24, { farm: 'Leap Farm', buyer: cust, customers: leapPlan.customers, demand: leapDemand, engine: leapEng });
+    const ls25 = F.seasonSheet(m25, { farm: 'Leap Farm', buyer: cust, customers: leapPlan.customers, demand: leapDemand, engine: leapEng });
+    check('#743: leap-year boundary (2024-12-30..2025-01-05, 366-day year) sums Dec 30-31 and Jan 1-5 across both year views',
+      m24.days === 366 && m25.days === 365 && d24 > 0 && d25 > 0
+        && Math.abs(w24 - (d24 + d25)) < 1e-6 && Math.abs(w25 - (d24 + d25)) < 1e-6
+        && ls24.requests[0]?.status === 'covered' && ls25.requests[0]?.status === 'covered'
+        && ls24.requests[0]?.line === ls25.requests[0]?.line,
+      { d24, d25, w24, w25, l24: ls24.requests[0]?.line, l25: ls25.requests[0]?.line });
+  }
+}
+
 finished = true;

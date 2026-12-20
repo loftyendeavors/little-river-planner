@@ -107,6 +107,10 @@ FAULTS = [
  (P, 'a run taken out leaves an empty list behind', AP, "after: after.length ? after : null });\n  /**\n   * Add a run", "after });\n  /**\n   * Add a run"),
  (N, 'an amount run over a multiple of 60 days is refused as over the limit', SU, "const most = Math.max(1, Math.ceil((span + 1) / LIMIT));", "const most = Math.max(1, Math.ceil(span / LIMIT));"),
  (N, 'an amount run over 59 or 119 days widens past 60 plantings', SU, "const most = Math.max(1, Math.ceil((span + 1) / LIMIT));", "const most = Math.max(1, Math.ceil((span + 2) / LIMIT));"),
+ # #743: New Year full-week and partial-window succession targets
+ (N, 'New Year picking window clamps supply to base year and drops January days', SU, "for (let y = from.getFullYear(); y <= to.getFullYear(); y++) {", "for (let y = base.year; y <= base.year; y++) {"),
+ (N, 'New Year picking window stops at Dec 31 instead of counting all 7 days', SU, "const to = sun > z ? z : sun;", "const to = sun > z ? z : (sun.getFullYear() > base.year ? new Date(base.year, 11, 31) : sun);"),
+ (N, 'partial succession window keeps Monday start instead of exact from date', SU, "const from = mon < a ? a : mon;", "const from = mon;"),
 ]
 if mode == 'list': print(json.dumps({k: len([f for f in FAULTS if f[0] == k]) for k in (N, B, P)})); sys.exit(0)
 faults = [f for f in FAULTS if f[0] == mode and (not only or any(word in f[1] for word in only))]
