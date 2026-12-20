@@ -35,7 +35,8 @@
       }
       for (const item of entry.batch.items) {
         if (item.kind === 'suggest') { note(item.text); continue; }
-        const candidates = rows.filter(r => code(r) === item.row && r.unit === item.unit);
+        const exact = rows.filter(r => code(r) === item.row && r.unit === item.unit);
+        const candidates = exact.length ? exact : rows.filter(r => code(r) + '__' + r.unit === item.row && r.unit === item.unit);
         const row = candidates.length === 1 && candidates[0];
         for (const date of item.dates) {
           const period = periods.get(date);

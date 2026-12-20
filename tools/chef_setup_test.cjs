@@ -75,7 +75,126 @@ async function exercise() {
   const draft = await links.manage(customer);
   stamp = 'newer';
   assert.ok((await draft.create()).url);
-  console.log('Chef scopes, hidden varieties, crop totals, cloud save and concurrent inbox passed.');
+
+  // #830: crops priced by variety and microgreens with a tray-price range stay on the link.
+  const pricedPlan = structuredClone(plan);
+  const pricedCrop = live.crops.find(c => c.varieties?.length >= 2);
+  pricedPlan.assumptions = pricedPlan.assumptions || {};
+  pricedPlan.assumptions.sellV = { ...(pricedPlan.assumptions.sellV || {}), [pricedCrop.varieties[0].id]: { price: pricedCrop.price + 2 } };
+  const pricedEng = E.create(pricedPlan, library);
+  const pricedMod = F.kept(pricedEng, { use: 'commercial' });
+  const pricedSheet = C.buildSheet(pricedPlan, pricedEng, kitchen, pricedMod);
+  const keptPriced = pricedSheet.crops.find(c => c.id === pricedCrop.id);
+  assert.equal(keptPriced?.price, pricedCrop.price);
+  const onlyOther = C.buildSheet(pricedPlan, pricedEng, kitchen, pricedMod, { mode: 'live', hidden: pricedCrop.varieties.slice(1).map(v => v.id), kinds: ['veg', 'micro'] });
+  const keptOverride = onlyOther.crops.find(c => c.id === pricedCrop.id);
+  assert.equal(keptOverride?.price, pricedCrop.price + 2);
+  const microMix = live.trays?.mixes?.[0];
+  assert.ok(microMix);
+  const rangePlan = structuredClone(plan);
+  let idx = 0;
+  for (const p of rangePlan.plantings) {
+    if (p.cropId === microMix.id) p.price = idx++ % 2 === 0 ? 24 : 30;
+  }
+  if (rangePlan.assumptions?.sell?.[microMix.id]) delete rangePlan.assumptions.sell[microMix.id].price;
+  const rangeEng = E.create(rangePlan, library);
+  const rangeSheet = C.buildSheet(rangePlan, rangeEng, kitchen, F.kept(rangeEng, { use: 'commercial' }));
+  assert.equal(rangeSheet.trays?.mixes.find(m => m.id === microMix.id)?.price, 24);
+
+  // #831: selling one variety of a crop in a second unit does not crash buildSheet and matches in Chef inbox.
+  const dualPlan = structuredClone(plan);
+  const dualCrop = live.crops.find(c => c.unit === 'lb' && c.varieties?.length >= 2);
+  const dualVar = dualCrop.varieties[0];
+  dualPlan.assumptions = dualPlan.assumptions || {};
+  dualPlan.assumptions.sellV = { ...(dualPlan.assumptions.sellV || {}), [dualVar.id]: { unit: 'pint', price: 6 } };
+  const dualEng = E.create(dualPlan, library);
+  const dualMod = F.kept(dualEng, { use: 'commercial' });
+  const dualSheet = C.buildSheet(dualPlan, dualEng, kitchen, dualMod);
+  const lbRow = dualSheet.crops.find(c => c.id === dualCrop.id && c.unit === 'lb');
+  const pintRow = dualSheet.crops.find(c => c.id === dualCrop.id + '__pint' && c.unit === 'pint');
+  assert.ok(lbRow && pintRow && pintRow.price === 6);
+  const pintWeek = dualSheet.mondays[pintRow.weekly.findIndex(n => n > 0)];
+  const dualCompare = Inbox.compare([{
+    restaurant: { id: kitchen, name: customer.name },
+    current: true,
+    year: dualMod.year,
+    batch: { items: [{ row: pintRow.id, variant: dualVar.id, unit: 'pint', kind: 'amount', dates: [pintWeek], amount: 2 }] }
+  }], dualPlan, dualMod, () => ({ available: 10 }));
+  assert.equal(dualCompare.lines.length, 1);
+  assert.equal(dualCompare.lines[0].row.unit, 'pint');
+  assert.equal(dualCompare.lines[0].wanted, 2);
+
+  // #837: all culinary herbs sold by lb get the 0.5 lb minimum, even non-basil herbs and restricted basil.
+  const herbPlan = structuredClone(plan);
+  herbPlan.assumptions = herbPlan.assumptions || {};
+  herbPlan.assumptions.sell = { ...(herbPlan.assumptions.sell || {}), parsley: { ...(herbPlan.assumptions.sell?.parsley || {}), unit: 'lb', price: 16 } };
+  herbPlan.customers.push({ id: 'c-tiny', name: 'Tiny Bistro', kind: 'wholesale', share: 2, prices: {} });
+  const herbEng = E.create(herbPlan, library);
+  const herbMod = F.kept(herbEng, { use: 'commercial' });
+  const tinySheet = C.buildSheet(herbPlan, herbEng, 'c-tiny', herbMod);
+  const parsley = tinySheet.crops.find(c => c.id === 'parsley');
+  assert.ok(parsley && parsley.min === 0.5 && parsley.weekly.some(n => n === 0.5));
+  const basil = live.crops.find(c => c.id === 'basil' && c.varieties?.length >= 2);
+  if (basil) {
+    const restrictedBasil = sheet('live', [basil.varieties[0].id]).crops.find(c => c.id === 'basil');
+    assert.ok(restrictedBasil && restrictedBasil.photo === '' && restrictedBasil.min === 0.5);
+  }
+
+  // #833: inbox() fails if link publishing failed, and catches up if an older publish was in flight.
+  let failPut = true;
+  let failRequests = 0;
+  const failLinks = C.connect({
+    state: { plan, engine },
+    sync: () => ({ chefOrigin: () => 'https://chef.example', chefBase: () => 'rev-fail', run: async () => {} }),
+    linkService: () => ({ base: 'https://farm.example', key: 'test' })
+  }, async (url, opts) => {
+    if (url.endsWith('/requests')) {
+      failRequests++;
+      return Response.json({ batches: [], conversations: [] });
+    }
+    if (opts.method === 'GET') {
+      return Response.json({ links: [{ token: 'a'.repeat(43), account: kitchen, base: 'rev-old', year: String(model.year) }] });
+    }
+    if (failPut) return new Response(null, { status: 500 });
+    return Response.json({ ok: true });
+  }, () => {});
+  await assert.rejects(() => failLinks.inbox(), /could not be updated/);
+  assert.equal(failRequests, 0);
+  failPut = false;
+  await failLinks.inbox();
+  assert.equal(failRequests, 1);
+
+  let rev = 'rev-1';
+  let releaseOld;
+  const oldGate = new Promise(resolve => { releaseOld = resolve; });
+  const puts = [];
+  let reqStamp = '';
+  const raceLinks = C.connect({
+    state: { plan, engine },
+    sync: () => ({ chefOrigin: () => 'https://chef.example', chefBase: () => rev, run: async () => {} }),
+    linkService: () => ({ base: 'https://farm.example', key: 'test' })
+  }, async (url, opts) => {
+    if (url.endsWith('/requests')) {
+      reqStamp = opts.headers['x-lrf-base'];
+      return Response.json({ batches: [], conversations: [] });
+    }
+    if (opts.method === 'GET') {
+      if (opts.headers['x-lrf-base'] === 'rev-1') await oldGate;
+      return Response.json({ links: [{ token: 'b'.repeat(43), account: kitchen, base: 'rev-0', year: String(model.year) }] });
+    }
+    puts.push(opts.headers['x-lrf-base']);
+    return Response.json({ ok: true });
+  }, assert.fail);
+  const bg = raceLinks.publish();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  rev = 'rev-2';
+  const ib = raceLinks.inbox();
+  releaseOld();
+  await Promise.all([bg, ib]);
+  assert.deepEqual(puts, ['rev-2']);
+  assert.equal(reqStamp, 'rev-2');
+
+  console.log('Chef scopes, hidden varieties, crop totals, cloud save, pricing, units, herbs and inbox publish sync passed.');
 }
 exercise().catch(error => {
   console.error(error);
