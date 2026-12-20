@@ -6371,7 +6371,6 @@ body.phone .cl-house-h { padding-left: var(--space-16); }
 
 /* ── the Dosatrons (js/dosatronview.js): every tank, and the set-up on the farm's own map (drawn with the grower, Dec 17) ── */
 .dv-card { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
-section.dv-tanks { display: grid; justify-items: start; gap: var(--space-12); padding: var(--space-16); }
 ul.dv-tanks { max-width: 620px; padding: var(--space-4) var(--space-12); }
 .wf-block ul.dv-tanks { padding: 0; }
 .dv-tank + .dv-tank { border-top: 1px solid var(--line-soft); }
