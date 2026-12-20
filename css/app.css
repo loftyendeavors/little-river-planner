@@ -3245,6 +3245,19 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 .card-failed { display: grid; gap: var(--space-8); justify-items: start; }
 .card-failed p { margin: 0; font-size: var(--type-13); color: var(--muted); }
 .card-failed b { color: var(--ink); }
+.fail-risk { display: grid; gap: var(--space-4); margin-top: var(--space-8); padding-top: var(--space-8); border-top: 1px solid var(--line-soft); font-size: var(--type-13); color: var(--ink-2); }
+.card-failed .fail-risk { width: 100%; margin-top: 0; }
+.fail-risk-line { display: flex; align-items: flex-start; gap: var(--space-8); margin: 0; color: var(--ink-2); }
+.fail-risk-dot { flex: none; width: 8px; height: 8px; margin-top: var(--space-4); border-radius: var(--corner-pill); background: var(--warn); }
+.fail-risk-tag { color: var(--muted); font-weight: 600; }
+.fail-risk-short { color: var(--warn); font-weight: 600; }
+.fail-risk-note { margin: 0; font-size: var(--type-11); color: var(--muted); }
+.fail-risk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.fail-risk-more { display: grid; gap: var(--space-4); }
+.fail-risk-more summary { cursor: pointer; font-size: var(--type-13); font-weight: 600; color: var(--muted); }
+.fail-risk-more summary:hover { color: var(--ink); }
+.fail-risk-list { list-style: none; margin: 0; padding: var(--space-4) 0 0; display: grid; gap: var(--space-8); }
+.fail-risk-item { display: grid; gap: var(--space-4); justify-items: start; }
 .card-warn, .insp-warn { display: grid; gap: var(--space-4); padding: var(--space-8) var(--space-12); border-radius: var(--corner-8); background: var(--warn-soft); color: var(--warn); font-size: var(--type-13); font-weight: 600; }
 .insp-warn { margin-top: var(--space-8); }
 .card-warn p, .insp-warn p { margin: 0; }
@@ -3275,7 +3288,8 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
   .card-cal-day, .card-cal-month .icon-btn { width: var(--control-phone); height: var(--control-phone); }
   .card-cal { width: min(340px, calc(100vw - 16px)); }
   .lrf-card .card-use .help-btn, .lrf-card .bed-season-use .help-btn { width: var(--control-phone); height: var(--control-phone); }   /* Codex on #85 */
-  .lrf-card .card-foot .link { display: inline-flex; align-items: center; min-height: var(--control-phone); }
+  .lrf-card .card-foot .link, .fail-risk-review { display: inline-flex; align-items: center; min-height: var(--control-phone); }
+  .fail-risk-more summary { min-height: var(--control-phone); padding: var(--space-8) 0; }
 }
 
 /* ───────────────────────────── The Forecast page in the frame (DESIGN.md, rule 1) ─────────────────────────────

@@ -723,17 +723,243 @@
       if (date < range.lo) return `That is before ${SL.doneDate(p, 'sow') === range.lo || E.d2s(state.engine.calc(p).start) === range.lo ? 'it was started' : 'the last work recorded on it'} (${day(E.s2d(range.lo))}).`;
       return null;
     }
+    const roundQty = n => Math.round(n * 1e6) / 1e6;
+    const normBuyerName = s => String(s || '').replace(/\u00a0/g, ' ').trim().replace(/\s+/g, ' ').toLowerCase();
+    const shortCropName = name => String(name || '').replace(/^micro\s*[·-]?\s*/i, '').trim() || String(name || '');
+    const posQty = v => {
+      if (v === null || v === undefined || v === '' || typeof v === 'boolean') return 0;
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const INACTIVE_DEMAND_STATUS = new Set(['declined', 'withdrawn', 'cancelled', 'canceled', 'skipped', 'rejected']);
+    const APPROVED_DEMAND_STATUS = new Set(['approved', 'allocated', 'planned', 'committed']);
+    const APPROVED_DEMAND_KIND = new Set(['allocation', 'approval', 'approved']);
+    function buyerSlotKey(entry, customers) {
+      const rawId = entry && (entry.buyerId || entry.customerId) ? String(entry.buyerId || entry.customerId) : '';
+      const rawName = normBuyerName(entry && (entry.buyer || entry.buyerName));
+      if (rawId) {
+        const byId = customers.find(c => c && c.id === rawId);
+        if (byId) return 'id:' + byId.id;
+      }
+      if (rawName) {
+        const byName = customers.find(c => c && normBuyerName(c.name) === rawName);
+        if (byName) return 'id:' + byName.id;
+      }
+      if (rawId && !rawId.startsWith('name/')) return 'id:' + rawId;
+      return 'name:' + (rawName || rawId.replace(/^name\//, ''));
+    }
+    function commitmentRecords(plan) {
+      const own = plan && plan.lrfNext;
+      if (!own || typeof own !== 'object') return [];
+      const out = [];
+      for (const x of Array.isArray(own.buyerDemand) ? own.buyerDemand : []) {
+        if (x && typeof x === 'object') out.push({ entry: x, fromAlloc: false });
+      }
+      for (const key of ['buyerAllocations', 'allocations']) {
+        for (const x of Array.isArray(own[key]) ? own[key] : []) {
+          if (x && typeof x === 'object') out.push({ entry: x, fromAlloc: true });
+        }
+      }
+      return out;
+    }
+    function seenFor(plan, eng) {
+      const v = mods.assume.shows(eng);
+      if (v.all) return eng;
+      if (eng === state.engine) return mods.assume.seenEngine();
+      return E.create(root.LRFFeatures.seenPlan(plan, v), Lib);
+    }
+    function weeklyCommercialAvail(eng, productKey, unit, start, end, cache) {
+      const F = root.LRFForecast;
+      let total = 0;
+      for (let year = start.getFullYear(); year <= end.getFullYear(); year++) {
+        let model = cache.get(year);
+        if (!model) {
+          model = F.kept(eng, { year, use: 'commercial' });
+          cache.set(year, model);
+        }
+        const stock = model.rows.find(row => row.key === productKey);
+        if (!stock) continue;
+        total += F.sum(stock.days, model.index(start), model.index(end));
+      }
+      return F.sendShown(total, unit);
+    }
+    function commercialHarvested(plan, eng, cropId, unit, thing, startStr, endStr) {
+      const F = root.LRFForecast;
+      const entries = plan && plan.lrfNext && Array.isArray(plan.lrfNext.harvestEntries) ? plan.lrfNext.harvestEntries : [];
+      let total = 0;
+      for (const entry of entries) {
+        if (!entry || entry.cropId !== cropId || entry.unit !== unit) continue;
+        if ((entry.thing || '') !== (thing || '')) continue;
+        if (typeof entry.date !== 'string' || entry.date < startStr || entry.date > endStr) continue;
+        const hp = eng.planting(entry.plantingId);
+        if (!hp || F.useOf(eng, hp).personal) continue;
+        total += posQty(entry.marketable);
+      }
+      return roundQty(total);
+    }
+    /** Weekly buyer commitments newly short or made shorter by losing planting `p` between two engines. Pure read. */
+    function buyerRisksBetween(beforePlan, beforeEngine, afterPlan, afterEngine, p) {
+      const F = root.LRFForecast;
+      if (!F || !p) return [];
+      if (F.useOf(beforeEngine, p).personal) return [];
+      const records = commitmentRecords(beforePlan);
+      if (!records.length) return [];
+      const beforeSeen = seenFor(beforePlan, beforeEngine);
+      const bp = beforeSeen.planting(p.id);
+      const br = bp && beforeSeen.calc(bp);
+      if (!br || br.b.active === false || br.g.active === false) return [];
+      const y0 = beforeSeen.yieldOf(bp, br);
+      if (!y0) return [];
+      const parts = (beforeSeen.soldOf && beforeSeen.soldOf(bp, br, y0)) || [y0];
+      const products = new Map();
+      const ownGroups = (beforePlan.lrfNext && beforePlan.lrfNext.groups) || null;
+      const crop = beforeSeen.crop(p.cropId) || br.c;
+      for (const part of parts) {
+        const key = p.cropId + '|' + part.unit + (part.thing ? '|' + part.thing : '');
+        const name = shortCropName(crop.name || br.c.name || 'Crop') + (part.thing ? ' · ' + part.name : '');
+        const group = F.groupOf(crop, part.thing ? beforeSeen.unitOf(crop) : part.unit, ownGroups);
+        products.set(key, { key, cropId: p.cropId, name, unit: part.unit, thing: part.thing || '', group });
+      }
+      const customers = Array.isArray(beforePlan.customers) ? beforePlan.customers : [];
+      const slots = new Map();
+      for (const { entry, fromAlloc } of records) {
+        const prodKey = entry.product || (entry.cropId && entry.unit ? entry.cropId + '|' + entry.unit + (entry.thing ? '|' + entry.thing : '') : '');
+        const prod = products.get(prodKey);
+        if (!prod) continue;
+        const weekKey = entry.week;
+        if (!SL.realDay(weekKey)) continue;
+        const status = String(entry.status || '').trim().toLowerCase();
+        if (INACTIVE_DEMAND_STATUS.has(status)) continue;
+        const explicitApproved = posQty(entry.approvedAmount) || posQty(entry.allocatedAmount) || posQty(entry.allocation) || posQty(entry.approved) || posQty(entry.allocated);
+        const explicitRequested = posQty(entry.requestedAmount) || posQty(entry.requested);
+        const amt = posQty(entry.amount);
+        const kind = String(entry.kind || '').trim().toLowerCase();
+        const isApproved = fromAlloc || entry.approved === true || entry.allocated === true || APPROVED_DEMAND_STATUS.has(status) || APPROVED_DEMAND_KIND.has(kind);
+        let appAdd = 0;
+        let reqAdd = 0;
+        if (explicitApproved > 0) {
+          appAdd = explicitApproved;
+          reqAdd = Math.max(explicitRequested, amt);
+        } else if (isApproved) {
+          appAdd = amt;
+          reqAdd = explicitRequested;
+        } else {
+          reqAdd = Math.max(explicitRequested, amt);
+        }
+        if (!(appAdd > 0) && !(reqAdd > 0)) continue;
+        const slotId = prodKey + '\0' + weekKey;
+        let bucket = slots.get(slotId);
+        if (!bucket) {
+          bucket = { prod, week: weekKey, buyers: new Map() };
+          slots.set(slotId, bucket);
+        }
+        const bKey = buyerSlotKey(entry, customers);
+        let buyerRec = bucket.buyers.get(bKey);
+        if (!buyerRec) {
+          buyerRec = { demandApproved: 0, allocApproved: 0, requested: 0 };
+          bucket.buyers.set(bKey, buyerRec);
+        }
+        if (fromAlloc) {
+          buyerRec.allocApproved = roundQty(buyerRec.allocApproved + appAdd);
+        } else {
+          buyerRec.demandApproved = roundQty(buyerRec.demandApproved + appAdd);
+        }
+        buyerRec.requested = roundQty(buyerRec.requested + reqAdd);
+      }
+      if (!slots.size) return [];
+      const afterSeen = seenFor(afterPlan, afterEngine);
+      const beforeCache = new Map();
+      const afterCache = new Map();
+      const risks = [];
+      for (const bucket of slots.values()) {
+        let approved = 0;
+        let requested = 0;
+        let total = 0;
+        for (const buyerRec of bucket.buyers.values()) {
+          const bApp = Math.max(buyerRec.demandApproved, buyerRec.allocApproved);
+          const bExtraReq = Math.max(0, roundQty(buyerRec.requested - bApp));
+          approved = roundQty(approved + bApp);
+          requested = roundQty(requested + bExtraReq);
+          total = roundQty(total + Math.max(buyerRec.requested, bApp));
+        }
+        if (!(total > 1e-9)) continue;
+        const start = E.s2d(bucket.week);
+        const end = E.addDays(start, 6);
+        const beforeAvail = weeklyCommercialAvail(beforeSeen, bucket.prod.key, bucket.prod.unit, start, end, beforeCache);
+        const afterAvail = weeklyCommercialAvail(afterSeen, bucket.prod.key, bucket.prod.unit, start, end, afterCache);
+        if (!(afterAvail < beforeAvail - 1e-9)) continue;
+        const beforeGap = Math.max(0, roundQty(total - beforeAvail));
+        const afterGap = Math.max(0, roundQty(total - afterAvail));
+        if (!(afterGap > 1e-9 && afterGap > beforeGap + 1e-9)) continue;
+        const beforeApprovedGap = Math.max(0, roundQty(approved - beforeAvail));
+        const afterApprovedGap = Math.max(0, roundQty(approved - afterAvail));
+        const endStr = E.d2s(end);
+        const harvested = commercialHarvested(beforePlan, beforeEngine, bucket.prod.cropId, bucket.prod.unit, bucket.prod.thing, bucket.week, endStr);
+        risks.push({
+          product: bucket.prod.key,
+          cropId: bucket.prod.cropId,
+          name: bucket.prod.name,
+          unit: bucket.prod.unit,
+          thing: bucket.prod.thing,
+          group: bucket.prod.group,
+          week: bucket.week,
+          end: endStr,
+          total,
+          approved,
+          requested,
+          beforeForecast: beforeAvail,
+          forecast: afterAvail,
+          beforeGap,
+          gap: afterGap,
+          approvedGap: afterApprovedGap,
+          approvedLostCoverage: afterApprovedGap > 1e-9 && afterApprovedGap > beforeApprovedGap + 1e-9,
+          harvested
+        });
+      }
+      risks.sort((a, b) => a.week.localeCompare(b.week) || a.name.localeCompare(b.name));
+      return risks;
+    }
+    let lastFailPreview = null;
     /**
      * What marking a planting failed on a day would do, with nothing changed: the day its bed is free (and the day it was free
-     * before), what comes off the forecast (its amount and the season's worth), and the tasks that leave the list.
+     * before), what comes off the forecast (its amount and the season's worth), the tasks that leave the list, and any buyer
+     * commitments that become newly short or shorter.
      */
     function previewFailed(id, date) {
       const p = state.engine.planting(id), why = p ? failedRefusal(p, date) : 'That planting is not in the plan.';
       if (why) return { why };
-      const r = state.engine.calc(p), after = failedTo(p, date), engine = E.create(withOps(state.plan, [{ before: p, after }], 'do'), Lib), q = engine.planting(id), a = engine.calc(q);
+      const seen = mods.assume.seenEngine();
+      if (lastFailPreview && lastFailPreview.plan === state.plan && lastFailPreview.seen === seen && lastFailPreview.id === id && lastFailPreview.date === date) {
+        return lastFailPreview.result;
+      }
+      const r = state.engine.calc(p), after = failedTo(p, date);
+      const afterPlan = withOps(state.plan, [{ before: p, after }], 'do');
+      const engine = E.create(afterPlan, Lib), q = engine.planting(id), a = engine.calc(q);
       const was = state.engine.occupancyThrough(p, r), y0 = state.engine.yieldOf(p, r), y1 = engine.yieldOf(q, a), worth = mods.assume.impact(state.engine, engine).worth;
-      return { date, freeFrom: date, wasFree: was === Infinity ? null : E.d2s(E.addDays(was, 1)), unit: y0 ? y0.unit : null, units: y0 && y1 ? Math.max(0, y0.units - y1.units) : 0,
-        worth: Math.max(0, worth[0] - worth[1]), tasks: Week.steps(state.engine, p).filter(st => !st.done && !st.skipped).length, lastPick: a.harvestDays > 0 ? E.d2s(a.last) : null };
+      const buyerRisks = buyerRisksBetween(state.plan, state.engine, afterPlan, engine, p);
+      const result = {
+        date,
+        freeFrom: date,
+        wasFree: was === Infinity ? null : E.d2s(E.addDays(was, 1)),
+        unit: y0 ? y0.unit : null,
+        units: y0 && y1 ? Math.max(0, y0.units - y1.units) : 0,
+        worth: Math.max(0, worth[0] - worth[1]),
+        tasks: Week.steps(state.engine, p).filter(st => !st.done && !st.skipped).length,
+        lastPick: a.harvestDays > 0 ? E.d2s(a.last) : null,
+        buyerRisks
+      };
+      lastFailPreview = { plan: state.plan, seen, id, date, result };
+      return result;
+    }
+    /** Current buyer-commitment gaps created or worsened by an already-failed planting. Pure read. */
+    function failedBuyerRisks(id) {
+      const p = state.engine.planting(id);
+      if (!p || !p.failed || !p.failed.on) return [];
+      if (!commitmentRecords(state.plan).length) return [];
+      const beforePlan = withOps(state.plan, [{ before: p, after: Week.fail(p, null) }], 'do');
+      const beforeEngine = E.create(beforePlan, Lib);
+      const bp = beforeEngine.planting(id);
+      return buyerRisksBetween(beforePlan, beforeEngine, state.plan, state.engine, bp);
     }
     /** Mark a planting failed on a day, or with no day take the mark off: one step, with Undo. Taking it off puts it back in its bed, and says what that overlaps. */
     function markFailed(id, date) {
@@ -1027,6 +1253,7 @@
       noteWork,
       failedRange,
       previewFailed,
+      failedBuyerRisks,
       markFailed,
       seasonRecords,
       takeBackSeason,
