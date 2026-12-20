@@ -763,10 +763,20 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'problems', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
-            timed(here, row, dated ? walk.date : null);
+            const found = part === 'leaks' && row.result === 'found';
+            timed(here, row, dated && !found ? walk.date : null);
+            if (found && (!Number.isFinite(Date.parse(row.foundAt)) || !row.zoneId || !row.bedId)) {
+              note(here, 'a leak without a time, a zone or a bed');
+            }
+            if (found && given(row.fixedAt) && !(Date.parse(row.fixedAt) >= Date.parse(row.foundAt))) {
+              note(`${here}.fixedAt`, 'a repair without a time at or after the find');
+            }
+            if (part === 'turgor' && (!['firm', 'flagged', 'limp'].includes(row.answer) || !Array.isArray(row.meters))) {
+              note(here, 'a midday check without an answer or meter list');
+            }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
             outside(`${here}.headMm`, row.headMm, 0, 40, 'a head in millimetres');
             outside(`${here}.headScale`, row.headScale, -2, 2, 'a head against the pictures');

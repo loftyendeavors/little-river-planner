@@ -1700,6 +1700,8 @@ t('leak weak response needs two consecutive long runs on the same probe', () => 
   assert.equal(add(2, 1, 9), 0);
   assert.equal(add(3, 3), 0);
   assert.equal(add(4, 3), 1);
+  const stop = F.walkRoute(withWater(x.book), DATE, { readings }).stops.find(s => s.gardenId === A);
+  assert.ok(stop.turgor.some(q => q.reasons.some(r => r.kind === 'leak' && r.signs.some(sign => sign.kind === 'weak'))));
 });
 t('leak metered gallons replace the stock estimate and learn separately', () => {
   const x = drip([2.2]);
@@ -1747,6 +1749,95 @@ t('leak repair day credits only water run outside the broken interval even witho
   x.book.reports.repaired = { ...run, job: 'repaired', id: 'repaired', at: x.time(12, 15) };
   assert.equal(balance(0.4), balance(0.2, x.time(12, 15)));
   assert.ok(balance(0.4) < dry);
+});
+// #867. The walk uses real crops, bed assignments, house highs and #866's signs.
+const walkAt = (engine, options = {}, date = DATE) => F.walkRoute(engine, date, options).stops.find(s => s.gardenId === A);
+t('midday heat is strictly over 85 in this house and only the last three days, once each for full size and cherry', () => {
+  const days = [{ date: '2027-07-02', maxF: 99 }, { date: '2027-07-05', maxF: 85 }, { date: '2027-07-06', maxF: 93 }];
+  const opts = { forecast: { highF: 90 }, houseAir: { [A]: { days }, [B]: { days: [{ date: '2027-07-04', maxF: 98 }] } } };
+  const ask = () => walkAt(eng, opts, '2027-07-05').turgor;
+  assert.deepStrictEqual(ask(), []);
+  days.push({ date: '2027-07-03', maxF: 88 });
+  assert.deepStrictEqual(ask().map(q => [q.crop, q.reasons[0].highF]), [['tomato', 88], ['cherry', 88]]);
+});
+t('midday disagreement by one band and a dry-back each ask on just their own valve, silent meters tell nothing', () => {
+  const x = drip();
+  const e = withWater(x.book);
+  const direct = { bedId: x.beds[0], pctFull: 67, dryLine: 60 };
+  const opts = { soilMeter: { east: direct }, pastWater: { east: { pctFull: 68, dryLine: 60 } } };
+  const ask = options => walkAt(e, options).turgor.map(q => [q.crop, q.reasons[0].kind]);
+  assert.deepStrictEqual(ask(opts), [['tomato', 'bands']]);
+  direct.pctFull = 68;
+  assert.deepStrictEqual(ask(opts), []);
+  direct.pctFull = 52;
+  direct.steppedOut = true;
+  assert.deepStrictEqual(ask(opts), []);
+  assert.deepStrictEqual(ask({ dryBack: ['east'] }), [['tomato', 'dryBack']]);
+});
+t('a suspected leak asks with the reason, a clear walk leaves it, found and fixed opens and closes the same card', () => {
+  const K = req('walklog.js');
+  const x = drip([1.6]);
+  const route = () => walkAt(withWater(x.book));
+  assert.ok(route().steps.includes('leaks') && route().leaks[0].draw.high);
+  assert.deepStrictEqual(route().turgor.map(q => q.crop), ['tomato']);
+  x.book = K.leak(x.book, A, DATE, { zoneId: 'east', result: 'none', at: x.time(12, 11) });
+  assert.equal(F.leakReport(withWater(x.book), DATE).items[0].verdict, 'Possible');
+  x.book = K.leak(x.book, A, DATE, { zoneId: 'east', id: 'splice', result: 'found', bedId: x.beds[0], spot: 'door', kind: 'tape', at: x.time(12) });
+  assert.equal(F.leakReport(withWater(x.book), DATE).items[0].verdict, 'Found');
+  assert.ok(F.lostWater(x.book, 'east', x.time(12, 13)) && !route().leaks.length && route().turgor.length);
+  x.book = K.fixLeak(x.book, 'splice', DATE, x.time(12, 14));
+  assert.ok(!F.leakReport(withWater(x.book), DATE).items.length && !F.lostWater(x.book, 'east', x.time(12, 15)) && !route().turgor.length);
+});
+t('midday answers against every meter band distinguish heat, thirst, and roots', () => {
+  for (const band of ['Too dry', 'Getting dry', 'Ideal', 'Too wet']) {
+    const dry = band === 'Too dry' || band === 'Getting dry';
+    const read = (answer, hot = false) => F.turgorReading(answer, { meter: { band, wetEvenings: 2 }, hot });
+    assert.equal(read('firm').reading, null);
+    assert.equal(read('flagged', true).reading, dry ? 'more' : null);
+    assert.equal(read('flagged').reading, 'more');
+    assert.equal(read('flagged').agrees, dry);
+    assert.equal(read('flagged').oneOff, false);
+    assert.equal(read('limp').reading, dry ? 'more' : 'less');
+    assert.equal(read('limp').roots, !dry);
+    assert.equal(read('limp').oneOff, dry);
+    assert.notEqual(read('limp').action, 'Skip a run');
+  }
+  assert.equal(F.turgorReading('limp', {}).reading, null);
+  const mixed = F.turgorReading('limp', { meters: [{ band: 'Too dry' }, { band: 'Too wet', wetEvenings: 3 }] });
+  assert.ok(mixed.roots && !mixed.oneOff && mixed.reading === 'less');
+});
+t('three wet evenings and limp plants overrule a dry balance but never size a leaking valve', () => {
+  const K = req('walklog.js');
+  const x = drip();
+  const points = [9, 10, 11].map(i => x.point(i, 23, 100));
+  const opts = { readings: points, dryBack: ['east'] };
+  const question = () => walkAt(withWater(x.book), opts).turgor[0];
+  assert.equal(question().meter.wetEvenings, 3);
+  const book = K.turgor(x.book, A, DATE, { ...question(), answer: 'limp', at: x.time(12) });
+  const week = b => F.weekPlan({ engine: withWater(b), date: DATE, gardenId: A, checkin: K.checkinOf(K.walks(b)[0]),
+    soil: { east: { days: [{ date: DATE, etcIn: 2 }] } }, referenceMinutes: { east: 40 } });
+  const wet = week(book);
+  assert.ok(wet.tasks.some(t => t.kind === 'roots' && t.bedId === x.beds[0]));
+  const row = wet.rows.water[0];
+  assert.deepStrictEqual([row.call.run, row.call.action, row.minutes], [false, 'Skip a run', null]);
+  const open = K.leak(book, A, DATE, { zoneId: 'east', id: 'splice', result: 'found', bedId: x.beds[0], spot: 'door', kind: 'tape', at: x.time(12) });
+  assert.equal(week(open).rows.water[0].call, undefined);
+  points.splice(1, 1);
+  assert.equal(question().meter.wetEvenings, 1);
+});
+t('roots on an ideal meter prevent a wetter steer even when the balance asks for water', () => {
+  const beds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const e = withWater({ zones: { east: { id: 'east', name: 'East', gardenId: A, beds } } });
+  const meter = { zoneId: 'east', bedId: beds[0], band: 'Ideal', wetEvenings: 0 };
+  const turgor = [{ crop: 'tomato', answer: 'limp', date: JUN28, meters: [meter] }];
+  const looks = { tomato: { headScale: -1 }, cherry: { headScale: 0 } };
+  const input = { engine: e, gardenId: A, date: JUN28, checkin: walkFor(e, A, JUN28, looks, { turgor }),
+    checkins: [walkFor(e, A, JUN21, looks)], pastWater: { feel: 'dry' }, levers: ['water'] };
+  const week = F.weekPlan(input);
+  assert.ok(week.move.ways.find(w => w.id === 'fuller').ruledOut);
+  assert.deepStrictEqual(F.houseMove(input), week.move);
+  assert.ok(!week.rows.water[0].call.run && !week.rows.water[0].timing.lean);
+  assert.ok(!F.digest(week).changes.some(change => change.what === 'last run'));
 });
 finished = true;
 
