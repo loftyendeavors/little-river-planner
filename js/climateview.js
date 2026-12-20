@@ -1035,6 +1035,12 @@
       B.gasBox = chart(p, drawGas);
       B.gasFoot = p.appendChild(el('p', 'cl-cap'));
     }
+    B.season = grid.appendChild(el('div', 'ws-host'));
+    B.season.hidden = true;
+    B.boxes.push(B.season);
+    observe(B.season, () => {
+      if (house() && root.LRFWaterSeason) root.LRFWaterSeason.resize(B.season, house());
+    });
   }
   function drawHumidity(box, h) {
     if (hasHum(h)) {
@@ -1070,6 +1076,7 @@
     fillGas(h);
     fillTonight(h);
     fillTodo(h);
+    if (root.LRFWaterSeason) root.LRFWaterSeason.mount(B.season, h);
   }
   /** The day's chart, and the names of its lines. */
   function fillDay(h) {

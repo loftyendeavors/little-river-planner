@@ -33,8 +33,8 @@ and what it leaves alone.
 ## The scale
 
 - **Type**: 11, 13, 15, 18, 24, 32. Two weights. One typeface on the screen, Instrument Sans, in sentence case (no capitals for
-  a label, no condensed title, no second face for figures), with tabular figures down a column. A figure the grower typed is
-  ink and bold; a default is grey. Printed sheets keep their three typefaces (Bricolage Grotesque, Instrument Sans, JetBrains
+  a label, no condensed title, no second face for figures), with tabular figures down a column. Outside Crop data, a figure the grower typed is
+  ink and bold and a default is grey. Printed sheets keep their three typefaces (Bricolage Grotesque, Instrument Sans, JetBrains
   Mono) until they are redrawn. The sowing report (the tray map, `js/traymapview.js`) is redrawn: Instrument Sans alone, in ink,
   sizes in points.
 - **Two densities on those steps.**
@@ -142,8 +142,10 @@ chart, Nov 20).
 The one home of a crop's figures (`js/cropview.js`, Dec 16, 2026; the grower's design). Two plates: the list of crops with the figures a
 grower looks for most, price and its unit (both set there) and revenue, and the sheet of the one picked. On a phone one plate shows at a time.
 
-- **A figure is plain type until the pointer or the keyboard is on it**, then it is a box, in the same place. Grey is a default, ink and bold is
-  the grower's; that line stands once, under the days. No amber box and no "not set yet" beside a figure.
+- **Figures use regular ink regardless of source.** Keep headings and names bold, units and supporting text muted.
+  A light fill marks an editable field. The coloured day strips keep their own fill. Underlines lead somewhere, and chevrons
+  open varieties. **Show sources** names the origin in words. Restoring a setting uses the same change and Undo as clearing it.
+- **Show both spacings in inches.** In-row measures plant to plant. Between rows measures center to center.
 - **The days of a crop are drawn to length**, one strip for each place it grows in: nursery, growing, harvest, turnover, in four tones of the
   crop's own colour. It is the one place but the crops themselves where a crop's hue is laid down as a band: it says whose days they are.
 - **The strip always says days in the bed.** Where the figure typed is counted from is a menu under it, changed by that menu alone.
@@ -153,7 +155,7 @@ grower looks for most, price and its unit (both set there) and revenue, and the 
 - **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its sheet, the "Sold by" table
   under its name, on the same columns as the days, where the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch").
   A price with no share of the harvest is kept, asked about and not counted.
-- **All figures** is the list grown wide: the same rows, with every figure in its column. From 2,200 px the list is always wide, beside the sheet.
+- **All figures** is the list grown wide: the same rows, with every figure in its column. On a phone, pick a group of columns. From 2,200 px the list is always wide, beside the sheet.
 - A planting's card leads here ("Crop data", at its foot) and the sheet leads back to the planting.
 
 ## Words
