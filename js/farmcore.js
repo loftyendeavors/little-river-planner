@@ -562,11 +562,28 @@
      3. Feed rides on water. A dull week that needs less water also needs less feed: nothing to make up. Water held back for
         another reason raises the strength to keep the dose, within a salt ceiling and the dial; a week owed at most.
      4. Tanks and their refills are main's (waterfeed.refill, reminder). */
-  const DEPLETION_P = Object.fromEntries(Object.entries(G.crops).map(([crop, entry]) => [crop, entry.water.depletionP.value.p]));
+  const WATER_GUIDE_ENTRIES = [
+    ...Object.entries(G.crops),
+    ...Object.entries(G.kcOnly || {})
+  ];
+  const DEPLETION_P = Object.fromEntries(
+    WATER_GUIDE_ENTRIES
+      .filter(([, entry]) => entry.water && entry.water.depletionP)
+      .map(([crop, entry]) => [crop, entry.water.depletionP.value.p])
+  );
+  const ROOT_DEPTH = Object.fromEntries(
+    WATER_GUIDE_ENTRIES
+      .filter(([, entry]) => entry.water && entry.water.rootDepth)
+      .map(([crop, entry]) => [crop, entry.water.rootDepth.value])
+  );
+  const USABLE_WATER_IN_PER_FT = 1.0;   // START: Cape sandy loam usable water until soil test sets it (FAO-56 Table 19)
+  const DEFAULT_ET0_IN = 0.15;
+  const TUNE_SPREAD = 1.25;
   const SOIL_DEFAULTS = { soil: { tawIn: 1.7 }, bag: { tawIn: 0.4, leach: 0.15 } };   // START: loam ~0.14 in/in over a 12 in drip root zone (FAO-56 Table 19: 0.11-0.20)
   const FEEL = { soggy: 0, wet: 0.15, moist: 0.5, dry: 1.1 };   // where each squeeze answer puts the account, as a share of RAW: START
   function depletionP(crop, etcMm) {
-    const rule = G.crops[crop] && G.crops[crop].water && G.crops[crop].water.depletionP && G.crops[crop].water.depletionP.value;
+    const entry = G.crops[crop] || (G.kcOnly && G.kcOnly[crop]);
+    const rule = entry && entry.water && entry.water.depletionP && entry.water.depletionP.value;
     const p0 = rule ? rule.p : 0.5;
     const ref = rule ? rule.refEtcMm : 5;
     const slope = rule ? rule.slope : 0.04;
@@ -1020,6 +1037,624 @@
     const share = raw ? dr / raw : 0;
     const state = lastObs && lastObs.feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
     return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p, share: round(share, 2), state, drainedIn: round(drained, 2), source, observed: lastObs ? lastObs.date : null };
+  }
+  /* Match a standing occupant to a water crop key in KC (steered crops plus kcOnly crops such as lettuce, pea, bean).
+     Skips microgreens and cover crops and matches whole tokens so pea never matches peanut or cover_oats. */
+  function waterCropKeyOf(eng, occ) {
+    if (!occ) {
+      return null;
+    }
+    if (occ.crop && KC[occ.crop]) {
+      return occ.crop;
+    }
+    const c = (eng && typeof eng.crop === 'function' ? eng.crop(occ.cropId) : null) || {};
+    const family = String(c.family || '').toLowerCase();
+    const idRaw = String(occ.cropId || c.id || '').toLowerCase();
+    if (/microgreen|cover crop/.test(family) || /^mg_/.test(idRaw) || /^cover_/.test(idRaw)) {
+      return null;
+    }
+    const raw = `${c.kind || ''} ${c.name || ''} ${c.id || ''} ${occ.cropId || ''}`.toLowerCase();
+    const tokens = raw.split(/[^a-z0-9]+/).filter(Boolean);
+    for (const key of Object.keys(KC)) {
+      if (tokens.some(t => t === key || t === `${key}s` || t === `${key}es`)) {
+        return key;
+      }
+    }
+    return null;
+  }
+  /* A bed crop's daily FAO-56 stage, Kc (Table 11/12, eq. 66), rooting depth (Table 22: 0.5 ft at planting to full depth
+     by end of development), TAW and RAW. Mid-season extends when planned removal is later than the table sum. */
+  function bedCropStage(crop, ageDays, planted, out, usableWater) {
+    const spec = KC[crop];
+    if (!spec) {
+      return null;
+    }
+    const [a, b, m, l] = spec.stages;
+    const total = a + b + m + l;
+    let mEff = m;
+    if (planted && out && out !== Infinity) {
+      const length = daysBetween(planted, out);
+      if (finite(length) && length > total) {
+        mEff = length - a - b - l;
+      }
+    }
+    const t = Math.max(0, finite(ageDays) ? ageDays : 0);
+    let kc;
+    let stage;
+    if (t <= a) {
+      kc = spec.ini;
+      stage = 'young';
+    } else if (t <= a + b) {
+      kc = spec.ini + (spec.mid - spec.ini) * (t - a) / b;
+      stage = 'growing';
+    } else if (t <= a + b + mEff) {
+      kc = spec.mid;
+      stage = 'full';
+    } else {
+      kc = spec.mid + (spec.end - spec.mid) * Math.min(1, l > 0 ? (t - a - b - mEff) / l : 1);
+      stage = 'late';
+    }
+    const fullRoot = finite(ROOT_DEPTH[crop]) ? ROOT_DEPTH[crop] : 1.0;
+    const startRoot = Math.min(0.5, fullRoot);
+    const devSpan = a + b;
+    const rootDepthFt = startRoot + (fullRoot - startRoot) * (devSpan > 0 ? Math.min(1, t / devSpan) : 1);
+    const awc = finite(usableWater) && usableWater > 0 ? usableWater : USABLE_WATER_IN_PER_FT;
+    const tawIn = rootDepthFt * awc;
+    const p = finite(DEPLETION_P[crop]) ? DEPLETION_P[crop] : 0.5;
+    const rawIn = tawIn * p;
+    return {
+      crop,
+      stage,
+      kc,
+      p,
+      rootDepthFt,
+      tawIn,
+      rawIn
+    };
+  }
+  /* Turn one soil-meter reading into % of usable water and depletion (in). Marked meters (#801) use their own full/refill
+     marks; unmarked meters fall back to the soil table (feel/ratio); raw volumetric sensor % alone is never read as usable %. */
+  function meterLevelOn(reading, p, taw, raw) {
+    if (!reading || reading.steppedOut || reading.silent || reading.ready === false) {
+      return null;
+    }
+    const rawAt = reading.observedAt || reading.at;
+    const ms = finite(reading.ms) ? reading.ms : (rawAt != null && rawAt !== '' ? Date.parse(String(rawAt)) : NaN);
+    const date = typeof reading.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(reading.date)
+      ? reading.date
+      : (finite(ms) ? iso(new Date(ms)) : null);
+    if (!date) {
+      return null;
+    }
+    const id = String(reading.meterId || reading.placementId || reading.spot || 'meter');
+    const spot = reading.spot || null;
+    if (finite(reading.pctUsable) || finite(reading.pctFull)) {
+      const pct = clamp(finite(reading.pctUsable) ? reading.pctUsable : reading.pctFull, 0, 100);
+      return { date, ms, id, spot, pct, dr: taw * (1 - pct / 100), bandSource: reading.bandSource || 'meter' };
+    }
+    const full = reading.marks && reading.marks.full;
+    const refill = reading.marks && reading.marks.refill;
+    if (finite(reading.value) && finite(full?.reading) && finite(refill?.reading) && full.reading > refill.reading) {
+      const fullMs = full.at != null && full.at !== '' ? Date.parse(String(full.at)) : -Infinity;
+      const refillMs = refill.at != null && refill.at !== '' ? Date.parse(String(refill.at)) : -Infinity;
+      const marksValid = (full.at == null || full.at === '' || finite(fullMs))
+        && (refill.at == null || refill.at === '' || finite(refillMs));
+      const marksBefore = !finite(ms) || (fullMs <= ms && refillMs <= ms);
+      if (marksValid && marksBefore) {
+        const pct = clamp(100 - p * 100 * (full.reading - reading.value) / (full.reading - refill.reading), 0, 100);
+        return { date, ms, id, spot, pct, dr: taw * (1 - pct / 100), bandSource: 'meter' };
+      }
+    }
+    const feel = typeof reading.feel === 'string' && FEEL[reading.feel] !== undefined
+      ? reading.feel
+      : (finite(reading.ratio) ? probeFeel(reading.ratio) : null);
+    if (feel) {
+      const dr = clamp(FEEL[feel] * raw, 0, taw);
+      const pct = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+      return { date, ms, id, spot, pct, dr, bandSource: 'table' };
+    }
+    return null;
+  }
+  /* Per-bed daily soil-water balance beside soilWater (#799). Each bed keeps its own daily level, taking its level from a
+     meter when present (driest across several meters on one bed), with walk hand squeeze taking precedence on the same day. */
+  function bedSoilWater(bed, days = [], obs = [], meters = []) {
+    const info = bed || {};
+    const method = info.method || 'soil';
+    const d0 = SOIL_DEFAULTS[method] || SOIL_DEFAULTS.soil;
+    const taw = finite(info.tawIn) && info.tawIn > 0
+      ? info.tawIn
+      : (finite(ROOT_DEPTH[info.crop]) ? ROOT_DEPTH[info.crop] * USABLE_WATER_IN_PER_FT : d0.tawIn);
+    const p = finite(info.p) && info.p > 0 && info.p <= 1
+      ? info.p
+      : (finite(DEPLETION_P[info.crop]) ? DEPLETION_P[info.crop] : 0.5);
+    const raw = taw * p;
+    const refill = 100 * (1 - p);
+    let dr = raw * 0.5;
+    if (finite(info.startDr)) {
+      dr = clamp(info.startDr, 0, taw);
+    } else if (finite(info.startLevel)) {
+      dr = taw * (1 - clamp(info.startLevel, 0, 100) / 100);
+    }
+    const metersByDate = new Map();
+    for (const rawReading of meters || []) {
+      const parsed = meterLevelOn(rawReading, p, taw, raw);
+      if (!parsed) {
+        continue;
+      }
+      if (!metersByDate.has(parsed.date)) {
+        metersByDate.set(parsed.date, new Map());
+      }
+      const perMeter = metersByDate.get(parsed.date);
+      const prev = perMeter.get(parsed.id);
+      const prevMs = prev && finite(prev.ms) ? prev.ms : -Infinity;
+      const nextMs = finite(parsed.ms) ? parsed.ms : Infinity;
+      if (!prev || nextMs >= prevMs) {
+        perMeter.set(parsed.id, parsed);
+      }
+    }
+    const driestMeterByDate = new Map();
+    for (const [dKey, perMeter] of metersByDate.entries()) {
+      const list = [...perMeter.values()];
+      if (!list.length) {
+        continue;
+      }
+      list.sort((a, b) => (a.pct - b.pct) || ((finite(b.ms) ? b.ms : -Infinity) - (finite(a.ms) ? a.ms : -Infinity)) || a.id.localeCompare(b.id));
+      const driest = list[0];
+      const wettest = list[list.length - 1];
+      driestMeterByDate.set(dKey, {
+        ...driest,
+        count: list.length,
+        spread: list.length > 1 ? round(wettest.pct - driest.pct, 1) : 0
+      });
+    }
+    const obsByDate = new Map();
+    for (const o of obs || []) {
+      if (!o || !o.date || FEEL[o.feel] === undefined) {
+        continue;
+      }
+      const prev = obsByDate.get(o.date);
+      if (!prev || prev.from === 'probe' || o.from !== 'probe') {
+        obsByDate.set(o.date, o);
+      }
+    }
+    let sequence = Array.isArray(days) ? days : [];
+    if (!sequence.length && (driestMeterByDate.size || obsByDate.size)) {
+      const allDates = [...new Set([...driestMeterByDate.keys(), ...obsByDate.keys()])].sort();
+      sequence = allDates.map(date => ({ date, etcIn: 0, appliedIn: 0, rainIn: 0 }));
+    }
+    let drained = 0;
+    let lastObs = null;
+    let lastMeter = null;
+    let source = 'account';
+    let bandSource = 'table';
+    const daily = [];
+    for (const x of sequence) {
+      const applied = finite(x.appliedIn) ? x.appliedIn : 0;
+      const rain = finite(x.rainIn) ? x.rainIn : 0;
+      const etc = finite(x.etcIn) ? x.etcIn : 0;
+      const next = dr - applied - rain + etc;
+      if (next < 0) {
+        drained += -next;
+        dr = 0;
+      } else {
+        dr = Math.min(next, taw);
+      }
+      let daySource = 'account';
+      let dayMeter = null;
+      const m = driestMeterByDate.get(x.date);
+      if (m) {
+        dr = clamp(m.dr, 0, taw);
+        daySource = 'meter';
+        source = 'meter';
+        bandSource = m.bandSource;
+        lastMeter = {
+          date: x.date,
+          meterId: m.id,
+          spot: m.spot,
+          level: round(m.pct, 1),
+          count: m.count,
+          spread: m.spread,
+          bandSource: m.bandSource
+        };
+        dayMeter = lastMeter;
+      }
+      const o = obsByDate.get(x.date);
+      if (o && (o.from !== 'probe' || !dayMeter)) {
+        dr = clamp(FEEL[o.feel] * raw, 0, taw);
+        lastObs = o;
+        daySource = o.from === 'probe' ? 'probe' : 'feel';
+        source = daySource;
+      }
+      const level = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+      const band = waterBand(level, refill);
+      const row = {
+        date: x.date,
+        drIn: round(dr, 3),
+        level: round(level, 1),
+        band,
+        source: daySource,
+        etcIn: round(etc, 3),
+        appliedIn: round(applied, 3),
+        rainIn: round(rain, 3)
+      };
+      if (dayMeter) {
+        row.meterId = dayMeter.meterId;
+        row.meterCount = dayMeter.count;
+        row.meterSpread = dayMeter.spread;
+      }
+      daily.push(row);
+    }
+    const level = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+    const share = raw > 0 ? dr / raw : 0;
+    const state = lastObs && lastObs.feel === 'soggy' && source === 'feel'
+      ? 'saturated'
+      : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
+    return {
+      bedId: info.bedId || null,
+      drIn: round(dr, 2),
+      rawIn: round(raw, 2),
+      tawIn: round(taw, 3),
+      p,
+      refill: round(refill, 1),
+      level: round(level, 1),
+      band: waterBand(level, refill),
+      bandSource,
+      share: round(share, 2),
+      state,
+      drainedIn: round(drained, 2),
+      source,
+      observed: lastObs ? lastObs.date : null,
+      meter: lastMeter,
+      daily
+    };
+  }
+  /* Valve consensus (#799): each bed keeps its own balance, assumed lines fill in unset beds, the bed that would dry out
+     first sets the run (never over the zone's hard maximum), runs a day come from the bed with the least RAW on the hottest
+     forecast day, and spread / inTune are kept as figures only (no To do raised). */
+  function valveConsensus(eng, book, zone, day, opts = {}) {
+    const wf = book || waterFeedOf(eng);
+    const rawZone = typeof zone === 'string' ? wf.zones?.[zone] : zone;
+    const savedZone = rawZone?.id && wf.zones?.[rawZone.id] ? wf.zones[rawZone.id] : null;
+    const z = rawZone && savedZone
+      ? { ...savedZone, ...rawZone, beds: rawZone.beds || rawZone.bedIds || savedZone.beds }
+      : rawZone;
+    const date = iso(day);
+    const empty = why => ({
+      zoneId: z?.id || null,
+      date,
+      beds: [],
+      emptyBeds: [],
+      lead: null,
+      low: null,
+      rawMin: null,
+      rawMinutes: null,
+      minutes: null,
+      runsADay: null,
+      spread: null,
+      inTune: null,
+      capped: false,
+      maxMinutes: null,
+      hardMax: null,
+      et0In: null,
+      hotEt0In: null,
+      why
+    });
+    if (!z || !date) {
+      return empty('Zone or date missing');
+    }
+    const bedIds = Array.isArray(z.beds) ? z.beds : Array.isArray(z.bedIds) ? z.bedIds : [];
+    const firstBed = bedIds.map(id => eng.bedOf(id)).find(Boolean);
+    const gardenId = z.gardenId || firstBed?.gardenId || null;
+    const covered = gardenId ? COVERED.includes(gardenEnv(eng, gardenId)) : false;
+    const et0InFrom = item => {
+      if (!item || typeof item !== 'object') {
+        return null;
+      }
+      if (finite(item.et0In) && item.et0In >= 0) {
+        return item.et0In;
+      }
+      if (finite(item.et0Mm) && item.et0Mm >= 0) {
+        return item.et0Mm / MM_PER_IN;
+      }
+      if (finite(item.tmaxF) && finite(item.tminF)) {
+        const lat = finite(item.lat) ? item.lat : 41.6;
+        if (!covered) {
+          const res = etoOutdoor({ date: item.date || date, lat, ...item });
+          if (res.ok && finite(res.etoIn)) {
+            return res.etoIn;
+          }
+        }
+        const mm = etoHargreaves({ date: item.date || date, tmaxF: item.tmaxF, tminF: item.tminF, lat, cover: covered ? COVER : null });
+        if (finite(mm)) {
+          return mm / MM_PER_IN;
+        }
+      }
+      return null;
+    };
+    let et0In = DEFAULT_ET0_IN;
+    if (finite(opts.et0In) && opts.et0In >= 0) {
+      et0In = opts.et0In;
+    } else if (finite(opts.et0Mm) && opts.et0Mm >= 0) {
+      et0In = opts.et0Mm / MM_PER_IN;
+    } else {
+      const fromWeather = et0InFrom(opts.weather);
+      if (finite(fromWeather)) {
+        et0In = fromWeather;
+      }
+    }
+    let hotEt0In = et0In;
+    if (finite(opts.hotEt0In) && opts.hotEt0In >= 0) {
+      hotEt0In = opts.hotEt0In;
+    } else if (finite(opts.hotEt0Mm) && opts.hotEt0Mm >= 0) {
+      hotEt0In = opts.hotEt0Mm / MM_PER_IN;
+    } else if (Array.isArray(opts.forecastDays) && opts.forecastDays.length) {
+      const values = opts.forecastDays.map(et0InFrom).filter(finite);
+      if (values.length) {
+        hotEt0In = Math.max(et0In, ...values);
+      }
+    }
+    const maxPerRun = finite(opts.maxMinutes) && opts.maxMinutes > 0
+      ? opts.maxMinutes
+      : (finite(z.maxMinutes) && z.maxMinutes > 0 ? z.maxMinutes : null);
+    const rates = W.zoneBedRatesOn(wf, eng, z, date);
+    if (rates.gpm == null) {
+      const fail = empty(rates.why || 'Zone flow not set');
+      fail.maxMinutes = maxPerRun;
+      fail.et0In = round(et0In, 3);
+      fail.hotEt0In = round(hotEt0In, 3);
+      fail.emptyBeds = rates.beds.filter(r => !r.planted && r.gpm === 0).map(r => r.bedId);
+      return fail;
+    }
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const tz = Q ? Q.farmTimeZone(eng.plan) : 'America/New_York';
+    const farmDay = ms => (Q ? Q.farmDayOf(ms, tz) : iso(new Date(ms)));
+    const bookMetersByBed = new Map();
+    if (Q) {
+      const placements = Q.activePlacements(wf);
+      const rawReadings = [...Object.values(wf.soil || {}), ...(opts.readings || [])];
+      for (const r of rawReadings) {
+        if (!r || wf.voids?.[r.id]) {
+          continue;
+        }
+        const hasMoisture = r.kind === 'soilmoisture' || finite(r.pctUsable) || finite(r.pctFull) || finite(r.ratio) || typeof r.feel === 'string';
+        if (!hasMoisture) {
+          continue;
+        }
+        const at = r.observedAt || r.at;
+        const ms = Date.parse(String(at || ''));
+        if (!finite(ms)) {
+          continue;
+        }
+        const rDay = farmDay(ms);
+        if (rDay > date) {
+          continue;
+        }
+        const resolved = Q.resolvePlacement(placements, r, at);
+        const placement = resolved && resolved.placement;
+        if (!placement || Q.isSteppedOut(placement) || !bedIds.includes(placement.bedId)) {
+          continue;
+        }
+        if (!bookMetersByBed.has(placement.bedId)) {
+          bookMetersByBed.set(placement.bedId, []);
+        }
+        bookMetersByBed.get(placement.bedId).push({
+          date: rDay,
+          at,
+          ms,
+          meterId: placement.id,
+          placementId: placement.id,
+          spot: placement.spot || null,
+          pctUsable: r.pctUsable,
+          pctFull: r.pctFull,
+          ratio: r.ratio,
+          feel: r.feel,
+          value: r.value,
+          marks: placement.marks || null
+        });
+      }
+    }
+    const intervals = z.id ? leakIntervals(wf, z.id) : [];
+    const beds = [];
+    const emptyBeds = [];
+    const sized = [];
+    for (const row of rates.beds) {
+      if (!row.planted) {
+        emptyBeds.push(row.bedId);
+        continue;
+      }
+      const occs = occupants(eng, [row.bedId], date, opts.link);
+      const bedAwc = finite(opts.usableWaterByBed?.[row.bedId]) && opts.usableWaterByBed[row.bedId] > 0
+        ? opts.usableWaterByBed[row.bedId]
+        : (finite(opts.usableWater) && opts.usableWater > 0 ? opts.usableWater : USABLE_WATER_IN_PER_FT);
+      const modeled = [];
+      for (const o of occs) {
+        const key = waterCropKeyOf(eng, o);
+        if (!key) {
+          continue;
+        }
+        const planted = addDays(date, -o.ageDays);
+        const st = bedCropStage(key, o.ageDays, planted, o.out, bedAwc);
+        if (st) {
+          modeled.push({ occ: o, planted, st });
+        }
+      }
+      if (!modeled.length) {
+        beds.push({
+          bedId: row.bedId,
+          bed: row.bed?.bed || row.bedId,
+          crop: null,
+          cropId: occs[0]?.cropId || null,
+          stage: null,
+          kc: null,
+          p: null,
+          rootDepthFt: null,
+          tawIn: null,
+          rawIn: null,
+          lines: row.lines,
+          assumed: row.assumed,
+          linesFrom: row.from,
+          inPerHour: finite(row.inPerHour) ? round(row.inPerHour, 4) : null,
+          etcIn: null,
+          wantMin: null,
+          refill: null,
+          level: null,
+          band: null,
+          source: null,
+          bandSource: null,
+          soil: null
+        });
+        continue;
+      }
+      const driving = modeled.reduce((best, cur) => {
+        if (cur.st.kc > best.st.kc + 1e-9) {
+          return cur;
+        }
+        if (Math.abs(cur.st.kc - best.st.kc) <= 1e-9 && cur.st.rawIn < best.st.rawIn - 1e-9) {
+          return cur;
+        }
+        if (Math.abs(cur.st.kc - best.st.kc) <= 1e-9 && Math.abs(cur.st.rawIn - best.st.rawIn) <= 1e-9 && cur.occ.weight > best.occ.weight) {
+          return cur;
+        }
+        return best;
+      });
+      const shallow = modeled.reduce((best, cur) => {
+        if (cur.st.rawIn < best.st.rawIn - 1e-9) {
+          return cur;
+        }
+        if (Math.abs(cur.st.rawIn - best.st.rawIn) <= 1e-9 && cur.st.kc > best.st.kc + 1e-9) {
+          return cur;
+        }
+        return best;
+      });
+      const etcRaw = et0In * driving.st.kc;
+      const wantRaw = row.inPerHour > 0 ? etcRaw / row.inPerHour * 60 : null;
+      let bedDays = [];
+      if (Array.isArray(opts.bedDays?.[row.bedId])) {
+        bedDays = opts.bedDays[row.bedId].filter(d => d && d.date <= date);
+      } else if (Array.isArray(opts.days)) {
+        bedDays = opts.days
+          .filter(d => d && d.date <= date)
+          .map(d => {
+            const ageOn = daysBetween(driving.planted, d.date);
+            const stOn = bedCropStage(driving.st.crop, ageOn, driving.planted, driving.occ.out, bedAwc) || driving.st;
+            const dEt0 = et0InFrom(d) ?? et0In;
+            const dEtc = finite(d.etcIn) ? d.etcIn : dEt0 * stOn.kc;
+            const dApplied = finite(d.appliedIn)
+              ? d.appliedIn
+              : (finite(d.appliedMinutes) && row.inPerHour > 0 ? d.appliedMinutes / 60 * row.inPerHour : 0);
+            const dRain = covered ? 0 : (finite(d.rainIn) ? d.rainIn : 0);
+            return { ...d, etcIn: dEtc, appliedIn: dApplied, rainIn: dRain };
+          });
+      }
+      if (z.id && intervals.length && bedDays.length) {
+        bedDays = countedDays(eng, z.id, bedDays, intervals);
+      }
+      const bedObs = (opts.obs?.[row.bedId] || [])
+        .concat(feltIn(z.id, [row.bedId], opts.checkin))
+        .filter(o => o && o.date && o.date <= date);
+      const directMeters = (opts.meters?.[row.bedId] || []).filter(m => !m?.date || m.date <= date);
+      const bedMeters = (bookMetersByBed.get(row.bedId) || []).concat(directMeters);
+      const soil = bedSoilWater({
+        bedId: row.bedId,
+        crop: driving.st.crop,
+        method: driving.occ.method || 'soil',
+        tawIn: driving.st.tawIn,
+        p: driving.st.p,
+        startDr: opts.startDr?.[row.bedId],
+        startLevel: opts.startLevel?.[row.bedId]
+      }, bedDays, bedObs, bedMeters);
+      const entry = {
+        bedId: row.bedId,
+        bed: row.bed?.bed || row.bedId,
+        crop: driving.st.crop,
+        cropId: driving.occ.cropId,
+        stage: driving.st.stage,
+        kc: round(driving.st.kc, 3),
+        p: driving.st.p,
+        rootDepthFt: round(driving.st.rootDepthFt, 3),
+        tawIn: round(driving.st.tawIn, 3),
+        rawIn: round(shallow.st.rawIn, 3),
+        lines: row.lines,
+        assumed: row.assumed,
+        linesFrom: row.from,
+        inPerHour: round(row.inPerHour, 4),
+        etcIn: round(etcRaw, 4),
+        wantMin: finite(wantRaw) ? round(wantRaw, 2) : null,
+        refill: soil.refill,
+        level: soil.level,
+        band: soil.band,
+        source: soil.source,
+        bandSource: soil.bandSource,
+        soil
+      };
+      beds.push(entry);
+      if (finite(wantRaw)) {
+        sized.push({
+          bed: entry,
+          wantRaw,
+          rawInRaw: shallow.st.rawIn,
+          rawKc: shallow.st.kc
+        });
+      }
+    }
+    if (!sized.length) {
+      const none = empty('No modeled crops standing in this zone');
+      none.beds = beds;
+      none.emptyBeds = emptyBeds;
+      none.maxMinutes = maxPerRun;
+      none.et0In = round(et0In, 3);
+      none.hotEt0In = round(hotEt0In, 3);
+      return none;
+    }
+    const leadEntry = sized.reduce((best, cur) => {
+      if (cur.wantRaw > best.wantRaw + 1e-6) {
+        return cur;
+      }
+      if (Math.abs(cur.wantRaw - best.wantRaw) <= 1e-6 && cur.bed.level < best.bed.level - 1e-6) {
+        return cur;
+      }
+      return best;
+    });
+    const lowEntry = sized.reduce((best, cur) => (cur.wantRaw < best.wantRaw - 1e-6 ? cur : best));
+    const rawMinEntry = sized.reduce((best, cur) => {
+      if (cur.rawInRaw < best.rawInRaw - 1e-9) {
+        return cur;
+      }
+      if (Math.abs(cur.rawInRaw - best.rawInRaw) <= 1e-9 && cur.rawKc > best.rawKc + 1e-9) {
+        return cur;
+      }
+      return best;
+    });
+    const hotEtc = hotEt0In * rawMinEntry.rawKc;
+    const runsADay = rawMinEntry.rawInRaw > 0 && hotEtc > 0
+      ? Math.max(1, Math.ceil(hotEtc / rawMinEntry.rawInRaw - 1e-9))
+      : 1;
+    const rawMinutes = Math.round(leadEntry.wantRaw);
+    const hardMax = maxPerRun != null ? maxPerRun * runsADay : null;
+    const capped = hardMax != null && rawMinutes > hardMax;
+    const minutes = capped ? hardMax : rawMinutes;
+    const rawSpread = lowEntry.wantRaw > 0 ? leadEntry.wantRaw / lowEntry.wantRaw : (leadEntry.wantRaw === 0 ? 1 : null);
+    const spread = rawSpread != null ? round(rawSpread, 2) : null;
+    const inTune = rawSpread != null ? rawSpread <= TUNE_SPREAD + 1e-9 : null;
+    return {
+      zoneId: z.id || null,
+      date,
+      beds,
+      emptyBeds,
+      lead: leadEntry.bed,
+      low: lowEntry.bed,
+      rawMin: rawMinEntry.bed,
+      rawMinutes,
+      minutes,
+      runsADay,
+      spread,
+      inTune,
+      capped,
+      maxMinutes: maxPerRun,
+      hardMax,
+      et0In: round(et0In, 3),
+      hotEt0In: round(hotEt0In, 3)
+    };
   }
   /* Today's call for a zone. The steer moves how far it dries before a run as well as the last run's time. Refills to full;
      bags add a leaching share. */
@@ -3678,7 +4313,7 @@
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
     weekPlan, removalRecord, answered, digest,
-    PLAUSIBLE, checkLabValues, DEPLETION_P, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
+    PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;

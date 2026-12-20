@@ -34,13 +34,12 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **Turn cap.** A T1 not converged after three attempts, or a T2 after one session, stops and writes its state on the issue.
 - **Tidy only what you touch** (about a fifth of the diff at most, so a reading sees the change, not a tidy-up). When a feature replaces another, delete the old code, styles and checks in the same change: no parallel UI behind a toggle.
 - **Tests by what could break,** in farming behaviour: no snapshot of markup, no check of exact wording, no second test of what one already asserts.
-- **Readable lines:** one statement to a line in new code.
 - **Generated and large files:** `js/built.js`, `js/pwa.js` and `sw.js` are written by the build and never edited or committed. Files over about 1,200 lines are split only by a refactor issue of their own.
 
 ## 3. Pull requests and merging
 
 - **Visual changes are agreed before they are built.** A new screen, layout or look is shown to the owner as a drawing or a preview on his own farm map; the pull request opens after he says keep it. One screen, one open pull request (so a design round's feedback lands in one place). Small visual tweaks do not wait.
-- **Drawings and previews are files, not artifacts** (owner's word, Dec 18, 2026: Claude's artifact tool asks him to approve every build and change, even in Auto mode). In a design round a session builds each drawing or preview as one self-contained HTML file, from the repository's own code where it can so an approved design is already code, and sends it in the chat as a file. It publishes and edits no artifact mid-round: at most one publish at the end of a round, and only when the owner wants the round kept or shared. Before the session ends, the round's final file is committed under `docs/design/` or saved to the claude.ai project (workspace files last about 30 days). Anything needing live data, saving or sync is shown on the built preview site, not in a file.
+- **Drawings and previews are files sent in the chat, not artifacts:** Claude's artifact tool asks the owner to approve every change (owner's word, Dec 18, 2026). Procedure: `lrf-design-round`.
 - **Batch by area** (map, nursery, seeds, successions, tasks, forecast, saving, shell); T1 polish of an area goes in one pull request. T3 goes alone (so a reading of the exact head covers one change). Parallel builders only on disjoint areas.
 - **Draft while building, ready when done;** each push to a ready pull request runs its checks again. A pull request not ready by the end of its session is closed or split.
 - **The title is the grower's line in "What changed".** One line on what is different on the page, written for a grower who has not read the code, nothing of any grower's plan.
@@ -61,6 +60,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **Claude sessions** take an issue when it carries `lane:claude` or the owner names it: design and specs, batch planning, and work that needs the owner's Chrome when no other agent can reach it. While Claude's credits are low, `lane:claude` work that cannot wait may be taken by ChatGPT, saying so on the issue.
 - **Parallel lines are welcome when their areas are disjoint** (§3): each line owns its area, and all start from `docs/PRODUCT.md`.
 - **No change reviews itself:** the reading comes from an agent or the API reviewer that did not build it. For T1 and T2 the API reviewer is the default reader. For T3, the API reviewer on Opus (`@claude review opus`, the default from Dec 19, 2026: no scheduled task works `review:claude` any more), Opus inside Antigravity in a fresh session that did not build it, or a fresh ChatGPT session that did not build it. Antigravity's work may be read by ChatGPT and ChatGPT's by Antigravity (`review:gpt`, `review:gemini`), at any tier.
+- **A Claude session's T3 reading** runs in `t3-reader` (`.claude/agents/t3-reader.md`), which is read-only and starts with a fresh context.
 - **The API reviewer** (`.github/claude/review.md`): comment `@claude review` (or `@claude review opus` for T3) on a ready pull request after its last push, because its automatic start on opening fails on GitHub.
 - **The API builder** (`@claude build` on an issue with a tier and a context pack) builds T1 and T2 on the CI credit and opens a ready pull request; it never merges or touches `.github/`.
 - **The owner is brought only material product choices,** each as one decision with a recommendation.
