@@ -101,6 +101,79 @@
     }
     const MISS_KEY = 'lrf-next:thumb-miss', MISS_DAYS = 7;
     const misses = value => { try { if (value === undefined) return JSON.parse(root.localStorage.getItem(MISS_KEY) || '{}') || {}; root.localStorage.setItem(MISS_KEY, JSON.stringify(value)); } catch (_) { /* then each visit simply tries again */ } return value || {}; };
+    const ORIGIN_KEY = 'lrf-next:thumb-origin';
+    const thumbOrigins = value => {
+      try {
+        if (value === undefined) return JSON.parse(root.localStorage.getItem(ORIGIN_KEY) || '{}') || {};
+        root.localStorage.setItem(ORIGIN_KEY, JSON.stringify(value));
+      } catch (_) { /* storage unavailable */ }
+      return value || {};
+    };
+    const pendingOwn = new Set();
+    const isGrowerOwned = id => {
+      if (pendingOwn.has(id)) return true;
+      const rec = thumbOrigins()[id];
+      return !!(rec && rec.k === 'own');
+    };
+    function photoStoreOrigin() {
+      const explicit = Thumbs.storeOrigin && Thumbs.storeOrigin();
+      if (explicit !== null && explicit !== undefined) return explicit;
+      const loc = root.location;
+      if (!loc) return '';
+      const syncObj = mods.save && mods.save.sync ? mods.save.sync() : null;
+      const fromSync = syncObj && syncObj.chefOrigin ? syncObj.chefOrigin() : '';
+      if (loc.origin === 'https://loftyendeavors.github.io') return fromSync || Thumbs.STORE_ORIGIN;
+      if (loc.protocol === 'https:' && fromSync) return fromSync;
+      return '';
+    }
+    let storeIndexCache = { origin: '', at: 0, catalog: null };
+    async function loadStoreIndex(origin, force) {
+      if (!origin) return null;
+      if (!force && storeIndexCache.origin === origin && storeIndexCache.catalog && Date.now() - storeIndexCache.at < 300000) {
+        return storeIndexCache.catalog;
+      }
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 5000);
+      try {
+        const res = await fetch(origin + '/photos/index.json', {
+          mode: 'cors',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          cache: 'no-cache',
+          signal: ac.signal
+        });
+        if (!res.ok) return storeIndexCache.origin === origin ? storeIndexCache.catalog : null;
+        const data = await res.json();
+        if (!data || !data.photos || typeof data.photos !== 'object' || Array.isArray(data.photos)) {
+          return storeIndexCache.origin === origin ? storeIndexCache.catalog : null;
+        }
+        storeIndexCache = { origin, at: Date.now(), catalog: data };
+        return data;
+      } catch (_) {
+        return storeIndexCache.origin === origin ? storeIndexCache.catalog : null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    async function fetchStorePhoto(url) {
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 15000);
+      try {
+        const res = await fetch(url, {
+          mode: 'cors',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          cache: 'force-cache',
+          signal: ac.signal
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        if (!/^image\//.test(blob.type || '')) throw new Error('not a picture');
+        return blob;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     const fetchService = () => { const S = root.LRFSeeds; return S && S.serviceReady && S.serviceReady() ? S.service() : null; };
     async function fetchPhoto(url, service) {
       if (service) return root.LRFReader.fetchImage(url, service);
@@ -112,44 +185,175 @@
     }
     const photoWork = { running: false, again: false, fetched: 0, failed: 0, left: 0 };
     /**
-     * Fetch and keep the thumbnails that are missing. With ids, only those varieties, and a miss noted earlier is tried again.
-     * A picture that cannot be had is not asked for again for a week, unless the fetch service has been set up since.
+     * Fetch and keep thumbnails from the shared photo store (trimming white side bands) or a supplier page.
+     * Never overwrites a photo the grower uploaded himself. With ids, only those varieties are retried.
      */
     async function rebuildThumbs(ids) {
       if (!state.ready || isSample() || (root.navigator && root.navigator.onLine === false)) return photoWork;
       if (photoWork.running) { photoWork.again = true; return photoWork; }
-      const service = fetchService(), today = Math.floor(Date.now() / 86400000), missed = misses(), started = shared.planLoads;   // another plan loaded meanwhile ends this run
-      const want = (state.plan.varieties || []).filter(v => liveVariety(v) && !Thumbs.get(v.id) && photoSource(v) && (!ids || ids.includes(v.id)))
-        .filter(v => { const m = missed[v.id]; return ids || !m || m.u !== photoSource(v) || today - m.t >= MISS_DAYS || (service && !m.s); });
-      if (!want.length) return photoWork;
-      Object.assign(photoWork, { running: true, again: false, left: want.length }); emit('photos');
-      const got = {}, fresh = {};
-      let next = 0, since = 0;
-      const flush = async last => {
-        const ready = Object.keys(fresh);
-        if (!ready.length || shared.planLoads !== started) return;
-        state.keptThumbs = { ...state.keptThumbs, ...fresh }; Thumbs.putAll(fresh); shared.thumbsRev++;
-        for (const id of ready) delete fresh[id];
-        refreshRemote(); Thumbs.index(state.plan); emit('plan');
-        if (last || (since += ready.length) >= 24) {
-          since = 0;
-          await queueThumbWrite(() => saveThumbs());
+      const service = fetchService();
+      const today = Math.floor(Date.now() / 86400000);
+      const started = shared.planLoads;
+      const origin = photoStoreOrigin();
+      let catalog = null;
+      let ran = false;
+      try {
+        if (origin) {
+          photoWork.running = true;
+          photoWork.again = false;
+          ran = true;
+          catalog = await loadStoreIndex(origin, !!ids);
+          if (shared.planLoads !== started || !state.ready || isSample()) return photoWork;
         }
-      };
-      const worker = async () => {
-        while (next < want.length && shared.planLoads === started) {
-          const v = want[next++], url = photoSource(v);
-          try { const uri = await Thumbs.make(await fetchPhoto(url, service)); got[v.id] = uri; fresh[v.id] = uri; delete missed[v.id]; photoWork.fetched++; }
-          catch (_) { missed[v.id] = { u: url, t: today, s: service ? 1 : 0 }; photoWork.failed++; }
-          photoWork.left--;
-          if (Object.keys(fresh).length >= 8) await flush(false);
+        const missed = misses();
+        const origins = thumbOrigins();
+        let originsDirty = false;
+        const cropById = new Map((state.plan.crops || []).map(c => [c.id, c]));
+        const want = [];
+        for (const v of state.plan.varieties || []) {
+          if (!liveVariety(v) || (ids && !ids.includes(v.id))) continue;
+          const keptUri = Thumbs.get(v.id);
+          const srcUrl = photoSource(v);
+          const crop = cropById.get(v.cropId) || null;
+          const storeId = catalog ? Thumbs.storeIdFor(v.name, crop, catalog) : '';
+          const storeFile = storeId ? Thumbs.storeFileFor(catalog, storeId, origin) : null;
+          const decision = storeFile ? Thumbs.canUseStore(v, keptUri, origins[v.id], storeFile, !!srcUrl) : 'skip';
+          if (decision === 'protect') {
+            origins[v.id] = { k: 'own', s: Thumbs.thumbSig(keptUri) };
+            originsDirty = true;
+            continue;
+          }
+          if (decision === 'use') {
+            const m = missed[v.id];
+            if (ids || !m || m.u !== storeFile.url || today - m.t >= MISS_DAYS) {
+              want.push({ v, kind: 'store', url: storeFile.url, storeFile, fallback: !keptUri ? srcUrl : '' });
+            }
+            continue;
+          }
+          if (!keptUri && srcUrl) {
+            const m = missed[v.id];
+            if (ids || !m || m.u !== srcUrl || today - m.t >= MISS_DAYS || (service && !m.s)) {
+              want.push({ v, kind: 'fetch', url: srcUrl, storeFile: null, fallback: '' });
+            }
+          }
         }
-      };
-      await Promise.all([worker(), worker(), worker()]);
-      await flush(true);
-      misses(missed);
-      photoWork.running = false; emit('photos');
-      if (Object.keys(got).length) mods.save.folderSoon();
+        if (originsDirty) thumbOrigins(origins);
+        if (!want.length) return photoWork;
+        Object.assign(photoWork, { running: true, again: false, left: want.length });
+        ran = true;
+        emit('photos');
+        const got = {};
+        const fresh = {};
+        const freshOrigins = {};
+        let next = 0;
+        let since = 0;
+        const flush = async last => {
+          const allReady = Object.keys(fresh);
+          if (!allReady.length || shared.planLoads !== started) return;
+          const batch = {};
+          const keptOrigins = thumbOrigins();
+          let keptDirty = false;
+          for (const id of allReady) {
+            const uri = fresh[id];
+            const meta = freshOrigins[id];
+            delete fresh[id];
+            delete freshOrigins[id];
+            if (isGrowerOwned(id)) continue;
+            batch[id] = uri;
+            if (meta) {
+              keptOrigins[id] = meta;
+              keptDirty = true;
+            }
+          }
+          const ready = Object.keys(batch);
+          if (!ready.length) return;
+          state.keptThumbs = { ...state.keptThumbs, ...batch };
+          Thumbs.putAll(batch);
+          if (keptDirty) thumbOrigins(keptOrigins);
+          shared.thumbsRev++;
+          refreshRemote();
+          Thumbs.index(state.plan);
+          emit('plan');
+          if (last || (since += ready.length) >= 24) {
+            since = 0;
+            await queueThumbWrite(() => saveThumbs());
+          }
+        };
+        const worker = async () => {
+          while (next < want.length && shared.planLoads === started) {
+            const item = want[next++];
+            const v = item.v;
+            if (isGrowerOwned(v.id)) {
+              photoWork.left--;
+              continue;
+            }
+            if (item.kind === 'store') {
+              try {
+                const blob = await fetchStorePhoto(item.url);
+                const uri = await Thumbs.make(blob, 240, { trimBands: true, square: true });
+                if (!isGrowerOwned(v.id)) {
+                  got[v.id] = uri;
+                  fresh[v.id] = uri;
+                  freshOrigins[v.id] = {
+                    k: 'store',
+                    id: item.storeFile.id,
+                    sz: item.storeFile.size,
+                    rev: item.storeFile.rev || '',
+                    s: Thumbs.thumbSig(uri)
+                  };
+                  delete missed[v.id];
+                  photoWork.fetched++;
+                }
+              } catch (_) {
+                if (item.fallback && !Thumbs.get(v.id) && !isGrowerOwned(v.id)) {
+                  try {
+                    const uri = await Thumbs.make(await fetchPhoto(item.fallback, service));
+                    if (!isGrowerOwned(v.id)) {
+                      got[v.id] = uri;
+                      fresh[v.id] = uri;
+                      freshOrigins[v.id] = { k: 'fetch', u: item.fallback, s: Thumbs.thumbSig(uri) };
+                      missed[v.id] = { u: item.url, t: today, s: 0 };
+                      photoWork.fetched++;
+                    }
+                  } catch (_) {
+                    missed[v.id] = { u: item.url, t: today, s: 0 };
+                    photoWork.failed++;
+                  }
+                } else {
+                  missed[v.id] = { u: item.url, t: today, s: 0 };
+                  photoWork.failed++;
+                }
+              }
+            } else {
+              try {
+                const uri = await Thumbs.make(await fetchPhoto(item.url, service));
+                if (!isGrowerOwned(v.id)) {
+                  got[v.id] = uri;
+                  fresh[v.id] = uri;
+                  freshOrigins[v.id] = { k: 'fetch', u: item.url, s: Thumbs.thumbSig(uri) };
+                  delete missed[v.id];
+                  photoWork.fetched++;
+                }
+              } catch (_) {
+                missed[v.id] = { u: item.url, t: today, s: service ? 1 : 0 };
+                photoWork.failed++;
+              }
+            }
+            photoWork.left--;
+            if (Object.keys(fresh).length >= 8) await flush(false);
+          }
+        };
+        await Promise.all([worker(), worker(), worker()]);
+        await flush(true);
+        misses(missed);
+        if (Object.keys(got).length) mods.save.folderSoon();
+      } finally {
+        if (ran) {
+          photoWork.running = false;
+          photoWork.left = 0;
+          emit('photos');
+        }
+      }
       if (photoWork.again) return rebuildThumbs();
       return photoWork;
     }
@@ -162,45 +366,65 @@
     /** Keep (or with no picture, drop) one variety's thumbnail. */
     function keepThumb(id, uri) {
       const started = shared.planLoads;
+      if (uri) pendingOwn.add(id);
+      const recordOwn = () => {
+        const origins = thumbOrigins();
+        if (uri) origins[id] = { k: 'own', s: Thumbs.thumbSig(uri) };
+        else delete origins[id];
+        thumbOrigins(origins);
+        if (uri) {
+          const missed = misses();
+          if (missed[id]) {
+            delete missed[id];
+            misses(missed);
+          }
+        }
+      };
       return queueThumbWrite(async () => {
-        if (shared.planLoads !== started) return false;
-        const next = { ...state.keptThumbs };
-        if (uri) next[id] = uri;
-        else delete next[id];
-        const saved = await saveThumbs(next);
-        if (shared.planLoads !== started) return false;
-        if (!saved.ok) {
-          if (saved.memory) {
-            const merged = { ...state.keptThumbs };
-            if (uri) merged[id] = uri;
-            else delete merged[id];
-            state.keptThumbs = merged;
-            Thumbs.put(id, uri);
-            shared.thumbsRev++;
-            refreshRemote();
-            Thumbs.index(state.plan);
-            emit('plan');
+        try {
+          if (shared.planLoads !== started) return false;
+          const next = { ...state.keptThumbs };
+          if (uri) next[id] = uri;
+          else delete next[id];
+          const saved = await saveThumbs(next);
+          if (shared.planLoads !== started) return false;
+          if (!saved.ok) {
+            if (saved.memory) {
+              const merged = { ...state.keptThumbs };
+              if (uri) merged[id] = uri;
+              else delete merged[id];
+              state.keptThumbs = merged;
+              Thumbs.put(id, uri);
+              recordOwn();
+              shared.thumbsRev++;
+              refreshRemote();
+              Thumbs.index(state.plan);
+              emit('plan');
+              return false;
+            }
+            const what = uri ? 'The photo' : 'The photo change';
+            if (saved.full) {
+              toast(`${what} could not be saved because this browser has no room left. ${FULL_PHOTO_WAY}.`, backupAction());
+            } else {
+              toast(`${what} could not be kept in this browser.`);
+            }
             return false;
           }
-          const what = uri ? 'The photo' : 'The photo change';
-          if (saved.full) {
-            toast(`${what} could not be saved because this browser has no room left. ${FULL_PHOTO_WAY}.`, backupAction());
-          } else {
-            toast(`${what} could not be kept in this browser.`);
-          }
-          return false;
+          const merged = { ...state.keptThumbs };
+          if (uri) merged[id] = uri;
+          else delete merged[id];
+          state.keptThumbs = merged;
+          Thumbs.put(id, uri);
+          recordOwn();
+          shared.thumbsRev++;
+          refreshRemote();
+          Thumbs.index(state.plan);
+          emit('plan');
+          mods.save.folderSoon();
+          return true;
+        } finally {
+          pendingOwn.delete(id);
         }
-        const merged = { ...state.keptThumbs };
-        if (uri) merged[id] = uri;
-        else delete merged[id];
-        state.keptThumbs = merged;
-        Thumbs.put(id, uri);
-        shared.thumbsRev++;
-        refreshRemote();
-        Thumbs.index(state.plan);
-        emit('plan');
-        mods.save.folderSoon();
-        return true;
       });
     }
     /** Make thumbnails from the variety photos inside a full backup's zip file. */
