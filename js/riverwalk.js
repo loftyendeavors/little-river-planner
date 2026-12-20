@@ -6,7 +6,7 @@
   const normal = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   function resolve(text, eng, anchor, date) {
-    const q = normal(text).replace(/^(?:hey )?river /, '').replace(/^(?:please )?(?:show me |take me to |go to )?/, '').replace(/ please$/, '');
+    const q = normal(text).replace(/^(?:hey )?scout /, '').replace(/^(?:please )?(?:show me |take me to |go to )?/, '').replace(/ please$/, '');
     const step = /^(?:the )?(next|previous|prior) bed$/.exec(q);
     const same = /^(?:repeat|say that again|this bed|what(?: s| is) (?:growing )?(?:in|on) (?:this bed|here))$/.test(q);
     const start = /^(?:start (?:a |my |the )?(?:farm )?walk|walk)(?: (?:at |in |through |the )*(.+))?$/.exec(q);
@@ -54,7 +54,7 @@
     return { id: bed.id, name: garden(bed) + ' · Bed ' + bed.bed, detail: when + ' · ' + what };
   }
 
-  // Half duplex. The microphone is off while River speaks. No cloud fallback
+  // Half duplex. The microphone is off while Scout speaks. No cloud fallback
   // and no attempt to fetch a model or a language pack.
   async function supported(Recognition) {
     try {
@@ -110,7 +110,7 @@
         mic.onend = () => {
           mic = null;
           if (stopped) return;
-          if (!command || /^(?:river )?(?:stop|stop listening|end walk|cancel)$/.test(normal(command))) return stop('Listening stopped.');
+          if (!command || /^(?:scout )?(?:stop|stop listening|end walk|cancel)$/.test(normal(command))) return stop('Listening stopped.');
           read(answer(command));
         };
         mic.start();

@@ -1,4 +1,4 @@
-/* River navigation. Resolve a request against the routes the planner offers now.
+/* Scout navigation. Resolve a request against the routes the planner offers now.
    A suggestion is a route ID, never a URL, selector, function or instruction to run. */
 (function (root) {
   'use strict';
@@ -23,7 +23,7 @@
   ];
 
   function request(text) {
-    const raw = text.trim().replace(/^(?:hey\s+)?river(?:[,:]?\s+|[,:]?$)/i, '')
+    const raw = text.trim().replace(/^(?:hey\s+)?scout(?:[,:]?\s+|[,:]?$)/i, '')
       .replace(/[.?!]+$/, '').replace(/,?\s+please$/i, '').trim();
     // Keep punctuation and accents intact for the planner's own farm-name search.
     const query = raw.replace(/^(?:please\s+)?(?:(?:could|can|would) you\s+)?(?:please\s+)?/i, '')

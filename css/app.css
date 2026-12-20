@@ -7559,7 +7559,7 @@ body.phone .mc-scale-cancel { min-height: var(--control-phone); }
   .mc-close, .mc-scale-trigger, .mc-range-seg .mc-range-btn, .mc-todo-item { transition: none; }
 }
 
-/* River shares the height and type of a view button. Its two touch
+/* Scout shares the height and type of a view button. Its two touch
    targets grow outside the painted pill on the phone. */
 #priver, #ptop, #pbar, #priver button, #ptop button {
   display: flex; align-items: center; justify-content: center;
@@ -7637,7 +7637,7 @@ body.phone .top.river-active .brand { visibility: hidden; }
   body:not(.phone) .top[data-tight] #settleBadge { overflow: hidden; text-indent: -100vw; width: var(--control); justify-content: flex-end; }
   body:not(.phone) .top[data-tight] #settleBadge b { margin: auto; text-indent: 0; }
 }
-/* Leave the farm name intact before shortening it to make room for River.
+/* Leave the farm name intact before shortening it to make room for Scout.
    At tight widths the microphone stays available inside the field. */
 @media (min-width: 1500px) and (max-width: 1850px) {
   .top:not([data-brand]) .views button { padding-inline: var(--space-8); }

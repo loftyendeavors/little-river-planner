@@ -1,4 +1,4 @@
-"""River on the fixed farm, with a local stand-in for the AI service."""
+"""Scout on the fixed farm, with a local stand-in for the AI service."""
 import datetime
 import functools
 import http.server
@@ -39,7 +39,7 @@ def run(browser, width):
     ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
     ev("LRFApp.loadInventory()")
     page.wait_for_function("!document.getElementById('settleBadge').hidden")
-    check("header fits and River is in reach", ev("""() => {
+    check("header fits and Scout is in reach", ev("""() => {
       const rect = s => document.querySelector(s).getBoundingClientRect();
       const r = rect('#priver');
       return r.right <= innerWidth && rect('#dataBtn').right <= r.left &&
@@ -64,12 +64,12 @@ def run(browser, width):
     count = "LRFApp.harvestEntries().length"
     lot = "LRFFind.river.call('preview_seed_count',{variety:'Sable Sprite',quantity:30,unit:'seeds'}).before"
     old, initial = ev(count), ev("LRFApp.state.undo.length")
-    pick = "I picked 8 lb tomatoes in House A bed 2"
+    pick = "Hey Scout, I picked 8 lb tomatoes in House A bed 2"
     ev("""() => {
       window.SpeechRecognition = class {
         static async available(options) { return options.processLocally ? 'available' : 'unavailable'; }
         start() {
-          const result = [{transcript:'I picked 8 lb tomatoes in House A bed 2'}];
+          const result = [{transcript:'Hey Scout, I picked 8 lb tomatoes in House A bed 2'}];
           result.isFinal = true;
           if (this.processLocally) this.onresult({ resultIndex:0, results:[result] });
           this.onend();

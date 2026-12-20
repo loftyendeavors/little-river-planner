@@ -1,4 +1,4 @@
-/* River. A draft belongs to one plan revision and one day. Only an explicit
+/* Scout. A draft belongs to one plan revision and one day. Only an explicit
    press on the reviewed change can call a planner edit. */
 (function (root) {
   'use strict';
@@ -150,7 +150,7 @@
       .filter(r => all || target.id === r.id || actions.norm(r.name).includes(q))
       .slice(0, all ? routes.length : 3)
       .forEach(offer);
-    if (!body.childElementCount) button('Ask River', submit);
+    if (!body.childElementCount) button('Ask Scout', submit);
   }
   function stamp() {
     return { plan: A.state.plan, map: +A.state.date, day: A.today(), source: A.linkService()?.base };
@@ -400,7 +400,7 @@
         stopVoice = null;
         icon('mic', 'mic');
         get('mic').setAttribute('aria-pressed', 'false');
-        get('mic').setAttribute('aria-label', 'Speak to River');
+        get('mic').setAttribute('aria-label', 'Speak to Scout');
         if (reason) frame('Microphone off', reason);
       }
     );

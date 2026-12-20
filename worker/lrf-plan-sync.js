@@ -1154,7 +1154,7 @@ async function orderBridge(request, env, bucket, origin, token) {
 // Owner token and planner origin checked before entry. No plan reads, prompt
 // storage or tool calls. A model can suggest a page, never an edit or a URL.
 async function riverQuestion(request, env, bucket, origin, now) {
-  const fail = status => json(status, { error: 'River could not answer this request.' }, origin);
+  const fail = status => json(status, { error: 'Scout could not answer this request.' }, origin);
   if (!env.RIVER_AI) return fail(503);
   try {
     const bytes = await body(request, 2400);
@@ -1180,7 +1180,7 @@ async function riverQuestion(request, env, bucket, origin, now) {
       properties:{ topic:{ type:'string', enum:choices }, answer:{ type:'string' } } };
     const result = await env.RIVER_AI.run('@cf/openai/gpt-oss-120b', {
       messages:[
-        { role:'system', content:'You are River, a farm planner guide. Choose the most useful topic. Use recordHarvest only for a completed pick with its amount and countSeeds only for a measured seed balance. Give a brief general growing answer or ask one clarifying question in under 360 characters. You have no farm records or tools. Never claim an action was performed or invent farm facts. Refer equipment, chemical, money and approval requests to the grower for manual review. Plain text only.' },
+        { role:'system', content:'You are Scout, a farm planner guide. Choose the most useful topic. Use recordHarvest only for a completed pick with its amount and countSeeds only for a measured seed balance. Give a brief general growing answer or ask one clarifying question in under 360 characters. You have no farm records or tools. Never claim an action was performed or invent farm facts. Refer equipment, chemical, money and approval requests to the grower for manual review. Plain text only.' },
         { role:'user', content:input.text }
       ], temperature:0.2, reasoning_effort:'low', max_tokens:1200,
       response_format:{ type:'json_schema', json_schema:schema }

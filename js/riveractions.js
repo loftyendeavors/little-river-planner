@@ -59,7 +59,7 @@ window.LRFRiverActions = (() => {
       if (!d || d.version !== app.state.plan || !here(d.bedId) || d.date !== app.today() || book().tasks?.[d.id]) return false;
       const { id, bedId, date, gardenId, text, due } = d;
       const next = root.LRFWalkLog.task(book(), { id, bedId, date, gardenId, text, due, at: new Date().toISOString() });
-      if (!app.saveWaterFeed(next, 'River · ' + d.location)) return false;
+      if (!app.saveWaterFeed(next, 'Scout · ' + d.location)) return false;
       return book().tasks?.[id]?.body?.text === text;
     }
 
@@ -183,7 +183,7 @@ window.LRFRiverActions = (() => {
   }
   function verb(q) {
     const t = norm(q)
-      .replace(/^(?:hey )?river /, '')
+      .replace(/^(?:hey )?scout /, '')
       .replace(/^(?:(?:can|could|would) you )?(?:please )?/, '');
     if (/^(?:actions|planner actions|what can you do|what can i do|do something)$/.test(t)) return 'menu';
     if (/^(?:undo|undo that|undo last action|undo last change|undo the last change|take that back)$/.test(t)) return 'undo';
@@ -271,7 +271,7 @@ window.LRFRiverActions = (() => {
     }
     if (kind === 'job')
       d.text = q
-        .replace(/^(?:hey )?river[, ]+/i, '')
+        .replace(/^(?:hey )?scout[, ]+/i, '')
         .replace(/^(?:remind me to|(?:create|add) (?:a )?(?:bed )?(?:job|reminder|follow[- ]up))[: ]*/i, '')
         .trim();
     return d;

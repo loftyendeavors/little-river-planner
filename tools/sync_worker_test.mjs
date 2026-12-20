@@ -374,7 +374,7 @@ for (const wildcard of [true, false, 'throws']) {
     r.status === 401 && gW.store.has('farms/meadow/guard') && !gW.store.has('guard') && !gW.store.has('farms/hollow-oak/guard'), [r.status, [...gW.store.keys()]]);
   const mTok = await loginFarm(gW, 'meadow', MEADOW_KEY);
   gW.env.RIVER_AI = { run:async () => { throw Error('No AI on shared farms'); } };
-  check('a valid friend token never gets River even with the binding present',
+  check('a valid friend token never gets Scout even with the binding present',
     (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
     !(await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json()).river);
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
@@ -1095,11 +1095,11 @@ for (const wildcard of [true, false, 'throws']) {
   s.env.RIVER_AI = { run:async (_, input) => { calls.push(input.messages); return { response }; } };
   const go = (data = { text:'Seedling help' }, opts = {}) =>
     ask(s, 'river', { method:'POST', token, body:JSON.stringify(data), ...opts });
-  check('River needs an owner token and the planner origin',
+  check('Scout needs an owner token and the planner origin',
     (await go(undefined, { token:null })).status === 401 &&
     (await go(undefined, { origin:'http://localhost:8000' })).status !== 200 &&
     (await ask(s, 'f/friend/river', { token, method:'POST', body:'{"text":"Hello"}' })).status !== 200);
-  check('River rejects added plan context, blank or very long submissions before inference',
+  check('Scout rejects added plan context, blank or very long submissions before inference',
     (await go({ text:'Ask', plan:{} })).status === 400 && (await go({ text:' ' })).status === 400 &&
     (await go({ text:'x'.repeat(481) })).status === 400 && !calls.length);
   check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true);

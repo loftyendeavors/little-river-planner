@@ -1,4 +1,4 @@
-/* River · The caller supplies a fresh, permitted view of one open plan.
+/* Scout · The caller supplies a fresh, permitted view of one open plan.
    Only the planner can open a suggested destination after the grower chooses it. */
 (function (root, factory) {
   'use strict';
@@ -166,7 +166,7 @@
 
   // A deliberately small local vocabulary for Find. Voice clients can call the same tools directly.
   function parse(input) {
-    const s = input.trim().replace(/^river[,:]?\s+/i, '').replace(/[?.!]$/, '').trim();
+    const s = input.trim().replace(/^(?:hey\s+)?scout[,:]?\s+/i, '').replace(/[?.!]$/, '').trim();
     let m = /^(?:stock|seed stock)\s+(.+)$/i.exec(s) || /^how (?:much|many)\s+(.+?)\s+do I have$/i.exec(s);
     if (m) return { name: 'seed_stock', args: { variety: m[1] } };
     m = /^(?:count|I have|I counted)\s+(\d+(?:\.\d+)?)\s*(g|grams?|seeds?)\s+(?:of\s+)?(.+)$/i.exec(s);
