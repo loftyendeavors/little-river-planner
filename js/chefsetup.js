@@ -188,9 +188,11 @@
         say(id ? 'This kitchen is no longer available. Reopen Chef links.' : 'Add a kitchen to start planning.');
         return;
       }
+      add(view, foot(cancel()));
       say('Checking Cloud sync and the private link…');
       try {
         const link = await Links.manage(buyer);
+        if (!panel.open || current !== ticket) return;
         const snapshot = await Links.inbox();
         if (!panel.open || current !== ticket) return;
         if (!snapshot.supportsSetup) throw new Error();
@@ -201,14 +203,23 @@
         const setup = link.setup || { mode: link.url ? 'live' : 'planned', hidden: [], kinds: buyer.chef?.kinds || ['veg','micro'] };
         const draft = { ...setup };
         const scope = () => draft.mode === 'library' ? 'library' : 'planned';
-        const run = async (button, task) => {
+        const run = async (button, task, feedback) => {
+          function report(message) {
+            if (feedback?.isConnected) {
+              say('');
+              feedback.textContent = message;
+            } else {
+              say(message);
+              status.scrollIntoView({ block: 'nearest' });
+            }
+          }
           if (button.disabled || current !== ticket) return;
           button.disabled = true;
-          say('Saving…');
+          report('Saving…');
           try {
             await task();
           } catch (_) {
-            if (current === ticket) say('Could not save. Refresh to check the latest sheet and notes before trying again.');
+            if (current === ticket) report('Could not save. Refresh to check the latest sheet and notes before trying again.');
           } finally {
             button.disabled = false;
           }
@@ -283,13 +294,13 @@
           const hidden = new Set(draft.hidden);
           const toggle = (id, show) => show ? hidden.delete(id) : hidden.add(id);
           const count = h('span.chef-count', { role: 'status' });
+          const preview = h('div.dlg-hint.back', { role: 'status' });
           const publish = btn(link.url ? 'Update this link' : 'Create private link', () => run(publish, async () => {
             if (App.state.engine !== engine || !snapshot.valid()) throw new Error();
             await link.save(draft);
             await load(buyer.id);
             if (ticket === current + 1 && !status.textContent) say('Saved. Only share this link with ' + buyer.name + '.');
-          }), true);
-          const preview = h('div.dlg-hint.back');
+          }, preview), true);
           function summarize() {
             draft.hidden = [...hidden];
             let visible = Links.selected(list, draft);
