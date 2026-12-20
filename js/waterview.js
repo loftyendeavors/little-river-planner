@@ -92,7 +92,7 @@
     if (!W.groups(book(),row.kind).some(g=>g.id===row.job)) undo.cancelled={...next.cancelled,[row.job]:true};
     return save(next, label, undo);
   }
-  function close() { refreshSheet=null; if (activeDialog) { activeDialog.close(); activeDialog.remove(); activeDialog = null; } }
+  function close() { refreshSheet=null; root.LRFMeterView?.close?.(); if (activeDialog) { activeDialog.close(); activeDialog.remove(); activeDialog = null; } }
   function sheet(title, fields, action, submit, layout = '', dismiss=close, back=null) {
     close();
     const error = h('p.wf-error', { role: 'alert', hidden: true });
@@ -286,8 +286,9 @@
     const phone=document.body.classList.contains('phone');
     if (!on()) return null;
     const due=V.tasks(), any=D.all(book()).length>0;
-    if (!due && !phone) return null;
-    return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),
+    const meterTodo=root.LRFMeterView?.todoCard?.();
+    if (!due && !meterTodo && !phone) return null;
+    return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),meterTodo,
       phone?line(any?button('Feed',()=>openDosatrons('feed'),'wf-phone-tanks'):null,
         gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
         button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil'),
@@ -916,6 +917,7 @@
           p.note ? note(p.note) : null,
           conflictingIds.has(p.id) ? h('p.wf-error', { role: 'alert' }, 'Placement overlap — readings in this window stay unresolved.') : null,
           line(
+            root.LRFMeterView ? h('button.btn.small', { type: 'button', onclick: () => root.LRFMeterView.openCard(p.id), dataset: { hook: 'wf-meter-open' } }, 'Meter card') : null,
             p.endAt == null ? button('Move probe', () => movePlacementForm(p), 'wf-probe-move') : null,
             p.endAt == null ? button('End placement', () => endPlacementForm(p), 'wf-probe-end') : null,
             (p.endAt == null || !hasOpenOnSource) ? button('Relink channel', () => relinkPlacementForm(p), 'wf-probe-relink') : null,
@@ -979,7 +981,7 @@
     });
     return h('details.wf-section',h('summary','Soil readings · '+all.length),
       healthRows,
-      [...latest.values()].map(r=>line(probeName(r),observation(r))),
+      [...latest.values()].map(r=>line(probeName(r),observation(r),root.LRFMeterView?button('Meter card',()=>root.LRFMeterView.openForSource(id,r),'wf-meter-open'):null)),
       button('Reading history',()=>sheet('Probe history · '+gardenName(id),all.map(r=>h('section.wf-task',
         h('strong',probeName(r)),observation(r),button('Remove reading',()=>sheet('Remove this reading?',[note(probeName(r)+' · '+soilLabel(r)+' · '+when(r.at))],'Remove reading',()=>{
           const b=book();return save({...b,voids:{...b.voids,[r.id]:true}},'Probe reading removed');
@@ -3185,6 +3187,7 @@
       const alerts = waterAlerts();
       content.push(waterNeeds(alerts, garden));
       if(period==='Today') content.push(todayRuns(garden?[garden]:all,groups,zones));
+      content.push(root.LRFMeterView?.todoCard?.(garden ? garden.id : ''));
       content.push(hwBoard(garden));
       const allRuns = W.runSummary(groups);
       const reviews = allRuns.reviews;
