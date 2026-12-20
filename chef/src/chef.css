@@ -2283,9 +2283,13 @@ html{scroll-padding-top:125px}
 .mapChunk:after{content:'';position:absolute;inset:0;box-shadow:inset 1px 0 #1e463211;pointer-events:none}
 .mapMark{position:relative;flex:1;height:11px;background:#edf1eb}
 .mapMark.on{background:var(--sage)}
-.mapMark.isPeak{background:var(--peak);height:18px}
+.mapMark.isPeak{background:var(--peak)}
+.mapMark.raised{height:16px}
+.weekAmounts .noSpot .mapMark{height:4px}
 .mapMark.on.starts{border-radius:5px 0 0 5px}
 .mapMark.on.ends{border-top-right-radius:5px;border-bottom-right-radius:5px}
+.mapMark.raised.peakStart{border-top-left-radius:4px;border-bottom-left-radius:4px}
+.mapMark.raised.peakEnd{border-top-right-radius:4px;border-bottom-right-radius:4px}
 .mapMark.hasPlan:after{content:'';background:#d35a21;position:absolute;left:0;right:0;top:calc(50% + 11px);height:5px;border-radius:1px}
 .seasonMap .mapGroup{padding:7px var(--gut);background:#edf3eb;color:#42614b;font-size:14px;font-weight:650;letter-spacing:.005em}
 .mapZoom{gap:3px;display:flex;align-items:center;padding:4px var(--gut) 0;border-bottom:1px solid #e8eee7;font-size:15px}
@@ -2423,9 +2427,6 @@ html{scroll-padding-top:125px}
 .peakHeading{position:sticky;z-index:3;top:calc(var(--topH) - 1px);background:var(--ground)}
 .peakHeading button{display:flex;gap:6px;margin-left:auto;align-items:center;min-height:44px;color:var(--forest);font-weight:650}
 .peakHeading button svg{fill:none;color:var(--forest)}
-.seasonMap .mapChunk .mapMark.isPeak{height:16px}
-.mapMark.isPeak.peakStart{border-top-left-radius:4px;border-bottom-left-radius:4px}
-.mapMark.isPeak.peakEnd{border-top-right-radius:4px;border-bottom-right-radius:4px}
 .extraForm select{appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M5 8l5 5 5-5' stroke='%23194530' fill='none' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center;padding-right:40px}
 @media(max-width:440px){.peakHeading{gap:5px}.peakHeading button{font-size:14px}.peakHeading button svg{display:none}}
 
