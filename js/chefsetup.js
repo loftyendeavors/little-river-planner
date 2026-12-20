@@ -97,6 +97,7 @@
     const actions = h('div.chef-actions');
     // Keep unfinished notes in this dialog only, separate for each private link.
     const drafts = new Map();
+    const sending = new Map();
     let activeMenu;
     function closeMenu(restore = false) {
       if (!activeMenu) return;
@@ -223,6 +224,11 @@
       add(view, foot(cancel()));
       say('Checking Cloud sync and the private link…');
       try {
+        // Switching away and back must not restore a note while its send is in flight.
+        if (sending.has(buyer.id)) {
+          await sending.get(buyer.id);
+          if (!panel.open || current !== ticket) return;
+        }
         let link = await Links.manage(buyer);
         if (!panel.open || current !== ticket) return;
         const snapshot = await Links.inbox();
@@ -274,7 +280,16 @@
           link.url && !link.paused ? 'Published ' : '', h('b', state))), menu);
         const shareButton = btn('Edit share · ' + (Number(buyer.share) || 0) + '%', allocation);
         const reply = h('textarea', { rows: 3, maxLength: 1200, placeholder: 'Write a note…' });
-        reply.value = drafts.get(link.url) || '';
+        // A write may have succeeded even if the response never reached this browser.
+        function reconcileDraft() {
+          const saved = drafts.get(link.url);
+          if (!saved?.id || !entries.some(n => n.side === 'farm' && n.id === saved.id)) return false;
+          drafts.delete(link.url);
+          reply.value = '';
+          return true;
+        }
+        reconcileDraft();
+        reply.value = drafts.get(link.url)?.text || '';
         const history = h('div.chef-thread', { role: 'log', 'aria-label': 'Notes with ' + buyer.name, tabIndex: 0 });
         const delivery = h('span.dlg-hint', { role: 'status' });
         const counter = h('small', { 'aria-hidden': 'true' });
@@ -306,9 +321,11 @@
           }
           history.scrollTop = history.scrollHeight;
         }
+        let needsRefresh = false;
+        const uncertain = 'Couldn’t confirm delivery. Refresh notes before sending again.';
         function compose() {
           counter.textContent = reply.value.length + ' / ' + reply.maxLength;
-          send.disabled = reply.readOnly || !reply.value.trim() || !!link.paused;
+          send.disabled = needsRefresh || reply.readOnly || !reply.value.trim() || !!link.paused;
         }
         function noteState(busy, message) {
           refresh.disabled = busy;
@@ -317,25 +334,31 @@
           compose();
         }
         reply.oninput = () => {
-          if (reply.value) drafts.set(link.url, reply.value);
+          if (reply.value) drafts.set(link.url, { text: reply.value });
           else drafts.delete(link.url);
           compose();
           updateCount();
         };
-        async function sendNote() {
-          if (send.disabled || current !== ticket) return;
+        function sendNote() {
+          if (send.disabled || current !== ticket || sending.has(buyer.id)) return;
+          const pending = postNote(drafts.get(link.url)).finally(() => sending.delete(buyer.id));
+          sending.set(buyer.id, pending);
+        }
+        async function postNote(outgoing) {
           noteState(true, 'Sending…');
           try {
-            const result = await link.reply(reply.value.trim());
+            outgoing.id ||= crypto.randomUUID();
+            const result = await link.reply(outgoing.text.trim(), outgoing.id);
             if (!Array.isArray(result?.notes)) throw new Error();
-            if (drafts.get(link.url) === reply.value) drafts.delete(link.url);
+            if (drafts.get(link.url) === outgoing) drafts.delete(link.url);
             if (current !== ticket || !panel.open) return;
             entries = result.notes;
             reply.value = '';
             showHistory();
             noteState(false, 'Sent to the chef’s link.');
           } catch (_) {
-            if (current === ticket) noteState(false, 'Couldn’t confirm delivery. Refresh notes before sending again.');
+            needsRefresh = true;
+            if (current === ticket) noteState(false, uncertain);
           }
         }
         async function refreshNotes() {
@@ -354,11 +377,13 @@
               return;
             }
             link = latest;
+            needsRefresh = false;
             const fresh = notesFor(inbox);
             const added = fresh.length > entries.length;
             entries = fresh;
+            const delivered = reconcileDraft();
             showHistory();
-            noteState(false, added ? 'New notes loaded.' : 'Notes are up to date.');
+            noteState(false, delivered ? 'Sent to the chef’s link.' : added ? 'New notes loaded.' : 'Notes are up to date.');
           } catch (_) {
             if (current === ticket) noteState(false, 'Couldn’t check for replies. Your draft is still here.');
           }
@@ -371,7 +396,7 @@
           add(clear(view), group(h('div.chef-tools', h('h3', 'Kitchen notes'), refresh),
             history, h('label.fld', h('span.chef-note-label', 'Note to ' + buyer.name, counter), reply)),
             foot(back, delivery, send));
-          if (!reply.readOnly) noteState(false, link.paused ? 'Resume this link to send notes.' : 'Visible on this kitchen’s private link.');
+          if (!reply.readOnly) noteState(false, needsRefresh ? uncertain : link.paused ? 'Resume this link to send notes.' : 'Visible on this kitchen’s private link.');
           showHistory();
         }
         function allocation() {
