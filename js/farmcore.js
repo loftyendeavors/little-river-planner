@@ -4519,7 +4519,7 @@
     const paired = ref('headgrower-hya-daily-v1'), study = ref('tomato-day-v1');
     const raw = C.sampleDay(samples || [], date, asOf, zone, day.sunrise);
     const original = ref('headgrower-day-v1');
-    const metrics = { ...original, ...paired, ...study };
+    const metrics = { ...(original?.n >= 22 ? original : {}), ...paired, ...study };
     const full = raw.observedHours >= 22;
     const past = { ...(full ? raw : {}), ...(paired || study || original?.n >= 22 ? metrics : {}), house, date };
     if (full && raw.rhHours < 22) {

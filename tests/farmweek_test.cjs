@@ -699,4 +699,14 @@ t('the house reading keeps counts apart from missing evidence and refuses indoor
   assert.ok(read('now', { rows: [now], asOf }).grey.action);
   assert.strictEqual(read('now', { rows: [now], asOf: asOf + 3600000 }).grey.action, null);
 });
+t('a short summary cannot replace a full sample day or fill absent humidity and heat channels', () => {
+  const start = Date.parse(DAY + 'T04:00:00Z');
+  const samples = Array.from({ length: 720 }, (_, i) => ({ createdAt: start + i * 120000, ct1: i === 1 ? 91 : 64, h1: i < 180 ? 1 : 0 }));
+  const reference = [{ source: 'headgrower-day-v1', metrics: { n: 10, h1h: 1, max: 74, lmrun: 3 } },
+    { source: 'headgrower-hya-daily-v1', metrics: { omax: 65 } }];
+  const day = log => F.archiveClimate({ house: 'a', date: DAY, samples: log, reference }, start + 86400000).past;
+  const full = day(samples);
+  assert.deepStrictEqual([full.h1h, full.max, full.omax, full.lmrun], [6, 91, 65, null]);
+  assert.strictEqual(day(samples.map(r => ({ ...r, h1: undefined }))).h1h, null);
+});
 finished = true;
