@@ -65,12 +65,12 @@
   function leakReason(item) {
     const why = [];
     const draw = item.signs.find(sign => sign.kind === 'draw');
-    if (draw) why.push((draw.measured ? 'the flow meter read ' : draw.tank + ' drew ') + num(draw.percent, 1) + '% of the expected amount');
+    if (draw) why.push((draw.measured ? 'the flow meter read ' : draw.tank + ' drew ') + num(draw.percent, 1) + '%');
     const rise = item.signs.find(sign => sign.kind === 'rise');
-    if (rise) why.push(bed(rise.bedId) + '’s meter rose with no run or rain');
+    if (rise) why.push(bed(rise.bedId).toLowerCase() + '’s meter rose without a run or rain');
     const weak = item.signs.find(sign => sign.kind === 'weak');
-    if (weak) why.push(bed(weak.bedId) + '’s meter barely rose after two runs');
-    return why.join(' and ') + '.';
+    if (weak) why.push(bed(weak.bedId).toLowerCase() + '’s meter barely rose after two runs');
+    return why.slice(0, 2).join(' and ') + '.';
   }
 
   function middayReason(question) {
@@ -80,10 +80,24 @@
         return 'the house hit ' + num(r.highF, 1) + ' °F ' + day;
       }
       if (r.kind === 'dryBack') return 'a dry-back steer is on';
-      if (r.kind === 'bands') return bed(r.meter.bedId) + '’s meter disagrees with the balance';
+      if (r.kind === 'bands') return bed(r.meter.bedId).toLowerCase() + '’s meter disagrees with the balance';
       return 'there’s a leak to check on ' + book().zones[r.zoneId].name;
     });
-    return [...new Set(reasons)].join(' and ') + '.';
+    return [...new Set(reasons)].slice(0, 2).join(' and ') + '.';
+  }
+
+  // The crop gives a reading. Only the week's decision for its valve can
+  // change a run, including when the leak is on another bed.
+  function middayWater(result, row) {
+    if (row?.status === 'as-approved') return 'Runs as approved';
+    if (!result.reading) return result.action || 'No reading of its own';
+    if (row?.call?.why === 'turgor') {
+      if (row.call.action === 'Skip a run' && result.action === row.call.action) {
+        return 'skip a run while ' + bed(result.meter.bedId).toLowerCase() + ' stays ' + result.meter.band + '.';
+      }
+      return row.call.action;
+    }
+    return result.roots ? '' : 'More water, one reading';
   }
 
   let active;
@@ -201,7 +215,7 @@
         return next;
       }, 'No leak found', list);
       question(stop, 'leaks', 'Any leaks?', list,
-        asked(leakReason(row), true), h('span.walk-note', row.name + ' · Check the beds and the header by the door for wet mulch, a spray or a puddle.'),
+        asked(leakReason(row), true), h('span.walk-note', row.name + ' · Check the beds and header by the door for wet mulch, a spray or a puddle.'),
         choice('No leak', 'The next fill decides', clear),
         choice('Found one', 'Where, what kind, a photo', () => where(stop, row, {})));
     }
@@ -228,7 +242,7 @@
                 other.setAttribute('aria-pressed', String(other === cell));
               }
               next.disabled = false;
-              next.textContent = 'Next · ' + place(draft);
+              next.textContent = 'Next · ' + place(draft).toLowerCase();
             };
             const cell = h('button', { type: 'button', onclick: pick, 'aria-label': name + ', ' + spot + (marked ? ', meter rose' : ''),
               'aria-pressed': 'false', dataset: { bed: bedId, spot } },
@@ -332,30 +346,23 @@
         : [h('span.walk-note', 'Until it’s mended its water isn’t counted. It runs as approved.'), button('key', () => fix(row), 'Mark fixed')]));
     }
 
-    function anything(stop, group = 'Drip and water') {
-      const groups = [
-        ['Pests', 'thrips, mites', ['pests']],
-        ['Leaves', 'spots, mildew', ['edema', 'leafRoll', 'grayMold', 'leafMold', 'powderyMildew', 'downyMildew']],
-        ['Stem and fruit', 'end rot, cracks', ['aerialRoots', 'bullish', 'blossomEndRot', 'cracking', 'catface', 'blotchy']],
-        ['Drip and water', 'leak, dry spot', ['drySpot', 'puddle']]
-      ];
-      const water = { drySpot: ['Dry spot', 'Not wetting'], puddle: ['Puddle', 'Standing after a run'] };
-      const tiles = groups.map(([name, hint]) => {
-        const el = choice(name, hint, () => anything(stop, name));
-        el.setAttribute('aria-label', name);
-        el.setAttribute('aria-pressed', String(group === name));
-        return el;
-      });
-      const options = groups.find(([name]) => group === name)[2].map(code => {
-        const [title, hint] = water[code] || [F.PROBLEMS[code].label];
+    function anything(stop) {
+      const tiles = h('div.walk-tiles',
+        h('div.walk-choice', text('Pests', 'thrips, mites')),
+        h('div.walk-choice', text('Leaves', 'spots, mildew')),
+        h('div.walk-choice', text('Stem and fruit', 'end rot, cracks')),
+        h('div.walk-choice.walk-current', text('Drip and water', 'leak, dry spot')));
+      function water(code, title, hint) {
         const previous = kept(stop)?.problems?.[code + '|house'];
         return choice(title, previous ? 'Recorded' : hint, () => {
           if (previous) return;
-          save(() => K.problem(book(), stop.gardenId, day, { code, at: stamp() }), title + ' recorded', () => anything(stop, group));
+          save(() => K.problem(book(), stop.gardenId, day, { code, at: stamp() }), title + ' recorded', () => anything(stop));
         });
-      });
-      question(stop, 'look', 'Anything new?', list, h('div.walk-tiles', tiles), h('div.walk-kick', group),
-        group === 'Drip and water' && choice('Leak', 'Where, what kind, a photo', () => where(stop, null, {})), options);
+      }
+      const leak = choice('Leak', 'Where, what kind, a photo', () => where(stop, null, {}));
+      leak.classList.add('walk-current');
+      question(stop, 'look', 'Anything new?', list, tiles, h('div.walk-kick', 'Drip and water'), leak,
+        water('drySpot', 'Dry spot', 'Not wetting'), water('puddle', 'Puddle', 'Standing after a run'));
     }
 
     function midday(stop, q) {
@@ -371,11 +378,15 @@
         el.setAttribute('aria-pressed', String(current?.answer === answer));
         return el;
       });
-      const means = [];
+      let roots;
+      let note;
       if (current) {
         const result = F.turgorReading(current.answer, current);
+        const week = root.LRFFarmWeek.farmWeek(App.state.engine, day).weeks[garden];
+        const row = week?.rows.water.find(r => r.unitId === result.meter?.zoneId);
+        const water = middayWater(result, row);
         if (result.roots) {
-          const tasks = root.LRFFarmWeek.farmWeek(App.state.engine, day).weeks[garden]?.tasks || [];
+          const tasks = week?.tasks || [];
           const jobs = tasks.filter(t => t.kind === 'roots' && t.crop === q.crop);
           const keptTasks = K.tasks(book()).filter(t => t.gardenId === garden && (!t.done || t.done === day));
           const taskFor = job => keptTasks.find(t => t.bedId === job.bedId && t.text === job.text);
@@ -387,19 +398,21 @@
             }
             return next;
           }, 'Root check added to To do', () => midday(stop, q));
-          means.push(h('section.walk-card.walk-roots', h('div.walk-kick', 'What it means'), h('h3', 'Roots, not thirst'),
-            h('span.walk-chip', bed(result.meter.bedId) + ' meter · ' + result.meter.band),
-            h('span', 'The roots aren’t taking up water from the wet ground. More water makes it worse.'),
-            h('span.walk-note', h('b', 'Less water, one reading'), ' · ' + result.action),
+          roots = h('section.walk-card.walk-roots', h('div.walk-kick', 'What it means'), h('h3', 'Roots, not thirst'),
+            h('span.walk-chip', bed(result.meter.bedId) + ' meter: ' + result.meter.band),
+            h('span', 'Limp with wet ground: the roots aren’t taking water up. More water makes it worse.'),
+            h('span.walk-note', h('b', 'Less water, one reading'), water && ' · ' + water),
             missing.length ? button('key', add, 'Add a To do: look at the roots') :
-              jobs.map(job => h('span.walk-note', taskFor(job).done ? 'Done · ' : 'To do · ', job.text))));
+              jobs.map(job => h('span.walk-note', taskFor(job).done ? 'Done · ' : 'To do · ', job.text)));
         } else {
-          means.push(h('span.walk-note', result.action || (result.reading === 'more' ? 'More water, one reading' : 'No reading of its own')));
+          note = h('span.walk-note', water);
         }
       }
       question(stop, 'turgor', 'How do they hold up?', list,
-        !current && asked(middayReason(q), q.reasons[0].kind === 'leak'), h('span.walk-note', q.label + ', the last three days. The top third, at 1 pm and 7 pm.'),
-        h('div.walk-pictures' + (current ? '.walk-answered' : ''), choices), means);
+        !current && asked(middayReason(q), q.reasons[0].kind === 'leak'),
+        !current && h('span.walk-note', q.label + ', the last three days. The top third, at 1 pm and 7 pm.'),
+        h('div.walk-pictures' + (current ? '.walk-answered' : ''), choices), note);
+      if (roots) main.append(roots);
     }
 
     if (item?.open) return fix(item.open);

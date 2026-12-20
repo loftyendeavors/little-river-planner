@@ -70,6 +70,67 @@
       return [{ ...c, varieties, photo: varieties.length === c.varieties.length ? c.photo : '' }];
     });
   }
+  const HERB_NAME = /\b(anise hyssop|basil|borage|chamomile|chervil|chives?|cilantro|coriander|culantro|dill|epazote|herbs?|lemon balm|lemon verbena|lemongrass|lovage|marjoram|(?:pepper|spear)?mint|oregano|parsley|rosemary|sage|savory|shiso|sorrel|stevia|tarragon|thyme)\b/i;
+  function isHerb(crop, name) {
+    if (crop && (crop.family === 'Lamiaceae' || crop.colorGroup === 'herbs')) return true;
+    const label = [crop?.id, crop?.name, name].filter(Boolean).join(' ').replace(/[_-]+/g, ' ');
+    return HERB_NAME.test(label);
+  }
+  function parsePrice(raw) {
+    if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : 0;
+    const text = String(raw || '').trim();
+    const direct = Number(text);
+    if (Number.isFinite(direct) && direct > 0) return direct;
+    const range = /^(\d+(?:\.\d+)?)\s*[\u2013-]\s*(\d+(?:\.\d+)?)$/.exec(text);
+    if (!range) return 0;
+    const low = Number(range[1]);
+    return Number.isFinite(low) && low > 0 ? low : 0;
+  }
+  function harvestPrice(h) {
+    if (!h) return 0;
+    if (h.micro && h.price?.mine == null && h.trayPrice?.allOwn && h.trayPrice.prices.length > 1) {
+      const pos = h.trayPrice.prices.filter(v => Number.isFinite(v) && v > 0);
+      if (pos.length) return pos[0];
+    }
+    return parsePrice(h.price?.value);
+  }
+  const normUnit = u => String(u || '').trim().toLowerCase();
+  function resolvePrice(item, row, engine, hidden) {
+    const direct = parsePrice(item.price);
+    if (direct > 0) return direct;
+    if (item.price !== 'priced by variety') return 0;
+    const prices = [];
+    for (const v of item.varieties || []) {
+      if (v.id && hidden.has(v.id)) continue;
+      const p = parsePrice(v.price);
+      if (p > 0) prices.push(p);
+    }
+    if (!prices.length && typeof engine.harvestFor === 'function') {
+      for (const v of row.varieties || []) {
+        if (v.id && hidden.has(v.id)) continue;
+        if (!(v.total > 1e-9)) continue;
+        const h = v.id ? engine.harvestFor(row.cropId, v.id) : engine.harvestFor(row.cropId);
+        const hUnit = h && (h.micro ? 'tray' : h.unit?.value);
+        if (!h || normUnit(hUnit) !== normUnit(row.unit)) continue;
+        const p = harvestPrice(h);
+        if (p > 0) prices.push(p);
+      }
+    }
+    const unique = [...new Set(prices)];
+    if (!unique.length) return 0;
+    if (unique.length === 1) return unique[0];
+    const cropH = typeof engine.harvestFor === 'function' ? engine.harvestFor(row.cropId) : null;
+    const cropUnit = cropH && (cropH.micro ? 'tray' : cropH.unit?.value);
+    const cropPrice = cropH && normUnit(cropUnit) === normUnit(row.unit) ? harvestPrice(cropH) : 0;
+    if (cropPrice > 0 && unique.includes(cropPrice)) return cropPrice;
+    return Math.min(...unique);
+  }
+  function defaultUnitOf(engine, cropId, micro) {
+    if (micro) return 'tray';
+    const crop = engine.crop?.(cropId);
+    if (crop && typeof engine.unitOf === 'function') return normUnit(engine.unitOf(crop));
+    return normUnit(engine.harvestFor?.(cropId)?.unit?.value);
+  }
   function buildSheet(plan, engine, account, model = F.kept(engine, { use: 'commercial' }), setup = null) {
     if (model.use !== 'commercial') throw new Error('Only commercial harvests may be shared.');
     const customers = customersFor(plan);
@@ -92,6 +153,7 @@
     const data = F.seasonSheet(model, options);
     const crops = [];
     const mixes = [];
+    const seenIds = new Set();
     const offered = setup?.kinds || buyer.chef?.kinds || ['veg', 'micro'];
     const hidden = new Set(setup?.hidden || []);
     const permitted = setup && new Set(selected(catalog(plan, engine, model, 'live'), setup).map(c => c.id));
@@ -107,9 +169,10 @@
         const restricted = (row.varieties || []).some(v => hidden.has(v.id));
         const photo = restricted ? '' : (micro ? 'm_' : '') + slug(name);
         const unit = row.unit;
-        const price = Number(item.price);
+        const price = resolvePrice(item, row, engine, hidden);
         if (!(price > 0)) continue;
-        const min = micro ? 1 : unit === 'stem' ? 10 : unit === 'lb' ? (photo === 'basil' ? 0.5 : 1) : 2;
+        const herb = unit === 'lb' && isHerb(engine.crop?.(row.cropId), name);
+        const min = micro ? 1 : unit === 'stem' ? 10 : unit === 'lb' ? (herb ? 0.5 : 1) : 2;
         const quantity = (series, col) => F.sum(series, col.i0, col.i1);
         const weekly = periods.map(col => {
           const supply = restricted ? row.varieties.reduce((total, v) =>
@@ -119,8 +182,12 @@
           return n >= min ? n : 0;
         });
         if (!weekly.some(Boolean)) continue;
-        const id = row.thing ? row.cropId + '_' + row.thing : row.cropId;
+        const baseId = row.thing ? row.cropId + '_' + row.thing : row.cropId;
+        const defaultUnit = defaultUnitOf(engine, row.cropId, micro);
+        let id = !micro && !row.thing && defaultUnit && unit !== defaultUnit ? baseId + '__' + unit : baseId;
+        if (seenIds.has(id)) id = baseId + '__' + unit;
         if (!safeKey(id)) throw new Error('A crop needs a stable identifier.');
+        seenIds.add(id);
         if (micro) {
           mixes.push({ id, photo, name, weekly, price });
           continue;
@@ -198,12 +265,28 @@
     }
     const address = (ctx, token) => ctx.origin + ctx.prefix + '/r/' + token;
     const yearOf = model => String(model.year);
-    async function publish() {
-      if (inFlight) return inFlight;
+    async function publish(strict = false) {
+      for (let tries = 0; tries < 3; tries++) {
+        while (inFlight) {
+          await inFlight;
+        }
+        const ctx = current();
+        if (!ctx) break;
+        const key = ctx.base + '|' + ctx.stamp;
+        if (last === key) return true;
+        clearTimeout(timer);
+        inFlight = refresh(ctx).finally(() => {
+          inFlight = null;
+        });
+        await inFlight;
+        if (last === key) return true;
+        if (!valid(ctx)) continue;
+        break;
+      }
       const ctx = current();
-      if (!ctx || last === ctx.base + '|' + ctx.stamp) return;
-      inFlight = refresh(ctx).finally(() => { inFlight = null; });
-      return inFlight;
+      const ok = !!ctx && last === ctx.base + '|' + ctx.stamp;
+      if (strict === true && !ok) throw new Error('Chef links could not be updated.');
+      return ok;
     }
     async function refresh(ctx) {
       try {
@@ -230,6 +313,7 @@
         if (failed) throw new Error('A restaurant update is pending.');
         last = ctx.base + '|' + ctx.stamp;
         retry = 0;
+        clearTimeout(timer);
       } catch (_) {
         if (!retry) warn('Chef links are waiting for an update. Your plan is saved.');
         retry = Math.min(5, retry + 1);
@@ -240,7 +324,12 @@
     }
     function schedule(delay = 450) {
       clearTimeout(timer);
-      if (current()) timer = setTimeout(publish, delay);
+      if (current()) {
+        timer = setTimeout(() => {
+          publish();
+        }, delay);
+        if (timer && typeof timer.unref === 'function') timer.unref();
+      }
     }
     async function ready() {
       const service = app.linkService();
@@ -275,8 +364,10 @@
     }
     async function inbox() {
       if (!page()) throw Object.assign(new Error('Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.'), { code: 'setup' });
-      const ctx = await ready();
-      await publish();
+      await ready();
+      await publish(true);
+      const ctx = current();
+      if (!ctx || last !== ctx.base + '|' + ctx.stamp) throw new Error('Reload the inbox.');
       const { batches, conversations } = await call(ctx, 'GET', '', null, true);
       if (!valid(ctx) || !Array.isArray(batches)) throw new Error('Reload the inbox.');
       return { batches, conversations: conversations || [], supportsSetup: Array.isArray(conversations), valid: () => valid(ctx), signature: JSON.stringify([batches, conversations]) };

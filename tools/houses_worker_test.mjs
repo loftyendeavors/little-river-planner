@@ -165,7 +165,7 @@ const file = readFileSync(new URL('../worker/lrf-plan-sync.wrangler.jsonc', impo
 const set = JSON.parse(file.replace(/^\s*\/\/.*$/gm, ''));
 check('the deploy file keeps the plan\'s bucket, the greenhouse link that only reads and the one that takes a change, and the minute\'s read',
   set.name === 'lrf-plan-sync' && set.main === 'lrf-plan-sync.js' && JSON.stringify(set.r2_buckets) === '[{"binding":"PLAN","bucket_name":"lrf-plan"}]'
-  && JSON.stringify(set.services) === '[{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"},{"binding":"HOUSES_SEND","service":"houses-headgrower","entrypoint":"PlannerChanges"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
+  && JSON.stringify(set.services) === '[{"binding":"ORDERS","service":"lrf-orders"},{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"},{"binding":"HOUSES_SEND","service":"houses-headgrower","entrypoint":"PlannerChanges"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
 check('and declares no variable, so a deploy changes none set in the dashboard', set.keep_vars === true && !('vars' in set), set);
 check('and keeps traces off: a trace would record the Hydrawise key, which goes in an address', set.observability.traces.enabled === false, set.observability);
 finished = true;

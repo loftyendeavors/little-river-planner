@@ -84,9 +84,158 @@ with sync_playwright() as pw:
         check("a crate said to take no mix is counted at nothing, and is not listed as wanting a figure", ok and c["each"] == 0 and c["cuft"] == 0 and abs(c["need"] - (m0["need"] - crate["cuft"])) < 1e-6 and c["bags"] < m0["bags"] and c["missing"] == m0["missing"] and crate.get("name") not in c["missing"], c)   # the list of what waits for a figure is as it was: the crate is not on it
         undo()
     ok = typed('#bnSupplies tr[data-supply="mix"] [data-f=have]', "10")
-    d = js("const m = sup().mix; return { have: m.have, buy: m.buy, bags: m.bags, own: (S.plan.lrfNext || {}).supplies, cell: row('mix').cells[4].textContent }")
-    check("bags on hand come off the bags to buy", ok and d["have"] == 10 and d["buy"] == m0["bags"] - 10 and d["own"] == {"have": {"bags": 10}} and f'{d["buy"]} bag' in d["cell"], d)
+    d = js("const m = sup().mix; return { have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, bags: m.bags, own: (S.plan.lrfNext || {}).supplies, cell: row('mix').cells[4].textContent }")
+    check("bags on hand come off the bags to buy", ok and d["have"] == 10 and d["haveCuFt"] == 28 and d["buy"] == m0["bags"] - 10 and d["own"] == {"have": {"mixCuFt": 28}} and f'{d["buy"]} bag' in d["cell"], d)
     undo()
+
+    # #785: potting mix stock as volume, fractional bags, bag size changes, correction link, small needs, backup round trip
+    def redo(): js("A.redo();"); wait()
+    def clear_undo():
+        while js("return S.undo.length > 0"):
+            js("A.undo();")
+        wait()
+
+    # 1. With no stock on hand, changing bag size shows no correction link
+    ok = typed('[data-hook="supply-bag-size"]', "3.8")
+    nostock = js("""return {
+      bag: sup().mix.bag,
+      kept: !!document.querySelector('[data-hook="supply-bag-kept"]'),
+      link: !!document.querySelector('[data-hook="supply-bag-reinterpret"]'),
+    };""")
+    check("#785: changing bag size with no stock on hand shows no correction link", ok and nostock["bag"] == 3.8 and not nostock["kept"] and not nostock["link"], nostock)
+    undo()
+
+    # 2. Fractional bags (0.5), 10 bags, size change to 3.8 (default kept), undo/redo, another edit dismisses link, repeated size change, correction link + undo/redo, reuse trays, excess stock, backup round trip
+    # Bring total demand to 238.63 cu ft on both compact and backup plans (0.10 cu ft on the four 288-cell trays, plus exact adjustment if the backup plan differs)
+    steps_base = 0
+    bare_ids = js("return sup().rows.filter(r => r.fills > 0 && r.mixDefault == null).map(r => r.id)") or []
+    for bid in bare_ids:
+        if typed(f'#bnSupplies tr[data-supply="{bid}"] [data-f=mix]', "0.10"):
+            steps_base += 1
+    adj_info = js("""const s = sup(), diff = s.mix.need - 238.63;
+      if (Math.abs(diff) <= 1e-6) return null;
+      const r = s.rows.find(x => x.fills > 0 && x.mixEach != null && x.mixCuFt >= diff && Math.abs(Math.round((x.mixEach - diff / x.fills) * 1000) / 1000 * x.fills - (x.mixCuFt - diff)) < 1e-6);
+      return r ? { id: r.id, val: String(Math.round((r.mixEach - diff / r.fills) * 1000) / 1000) } : null;""")
+    if adj_info:
+        if typed(f'#bnSupplies tr[data-supply="{adj_info["id"]}"] [data-f=mix]', adj_info["val"]):
+            steps_base += 1
+    inputs_meta = js(f"""const mixIn = row('mix').querySelector('[data-f=have]'), otherIn = row('{first}').querySelector('[data-f=have]');
+      return {{ mixStep: mixIn.getAttribute('step'), mixMode: mixIn.inputMode, otherStep: otherIn.getAttribute('step'), otherMode: otherIn.inputMode, need: sup().mix.need }};""")
+    check("#785: potting mix on-hand accepts fractional bags (step any) while other supplies stay whole numbers",
+      abs(inputs_meta["need"] - 238.63) < 1e-6 and inputs_meta["mixStep"] == "any" and inputs_meta["mixMode"] == "decimal" and inputs_meta["otherStep"] == "1" and inputs_meta["otherMode"] == "numeric", inputs_meta)
+
+    ok = typed('#bnSupplies tr[data-supply="mix"] [data-f=have]', "0.5")
+    half = js("""const m = sup().mix, i = row('mix').querySelector('[data-f=have]');
+      return { valid: i.checkValidity(), shown: i.value, have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, cell: row('mix').cells[4].textContent, own: (S.plan.lrfNext || {}).supplies.have };""")
+    check("#785: half a bag of 2.8 cu ft (1.4 cu ft) buys 85 bags on 238.63 cu ft, not 86",
+      ok and half["valid"] and half["shown"] == "0.5" and half["have"] == 0.5 and half["haveCuFt"] == 1.4 and half["own"] == {"mixCuFt": 1.4} and half["buy"] == 85 and half["cell"] == "85 bags", half)
+
+    ok = typed('#bnSupplies tr[data-supply="mix"] [data-f=have]', "10")
+    ten = js("const m = sup().mix; return { have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, cell: row('mix').cells[4].textContent };")
+    check("#785: 10 bags of 2.8 cu ft (28 cu ft) buys 76 bags",
+      ok and ten["have"] == 10 and ten["haveCuFt"] == 28 and ten["buy"] == 76 and ten["cell"] == "76 bags", ten)
+
+    ok = typed('[data-hook="supply-bag-size"]', "3.8")
+    kept = js("""const m = sup().mix, line = document.querySelector('[data-hook="supply-bag-kept"]'), link = document.querySelector('[data-hook="supply-bag-reinterpret"]'), i = row('mix').querySelector('[data-f=have]');
+      return { have: m.have, haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy, shown: i.value, cell: row('mix').cells[4].textContent, line: line ? line.textContent : '', link: link ? link.textContent : '', own: (S.plan.lrfNext || {}).supplies };""")
+    check("#785: changing bag size to 3.8 keeps 28 cu ft on hand (7.37 bags), buys 56, and shows the inline correction link",
+      ok and kept["bag"] == 3.8 and kept["haveCuFt"] == 28 and kept["have"] == 7.37 and kept["shown"] == "7.37" and kept["buy"] == 56 and kept["cell"] == "56 bags"
+      and kept["own"]["have"] == {"mixCuFt": 28} and "10 bags on hand kept as 28 cu ft" in kept["line"] and kept["link"] == "They are 3.8 cu ft bags too", kept)
+
+    # Backup download + restore + reload round trip keeps mixCuFt and bagCuFt
+    with page.expect_download() as download:
+        page.evaluate("LRFApp.exportBackup()")
+    exported = json.loads(Path(download.value.path()).read_text())
+    rctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
+    rpage = rctx.new_page()
+    rpage.on("pageerror", lambda e: errors.append(str(e)))
+    rpage.goto(url); rpage.wait_for_function("window.LRFApp && LRFApp.state.ready"); rpage.wait_for_timeout(500)
+    rpage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'supplies-785.json', {type: 'application/json'}), {quiet: true, asked: true})", exported)
+    rpage.wait_for_function("LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.supplies && LRFApp.state.plan.lrfNext.supplies.have && LRFApp.state.plan.lrfNext.supplies.have.mixCuFt === 28", timeout=20000)
+    rpage.reload(); rpage.wait_for_function("window.LRFApp && LRFApp.state.ready"); rpage.wait_for_timeout(500)
+    restored_state = rpage.evaluate("""(() => {
+      LRFApp.setView('trays'); LRFTraysView.setTab('supplies');
+      const m = LRFNursery.supplies(LRFApp.state.engine, LRFApp.planYear(), (LRFApp.state.plan.lrfNext || {}).supplies || null).mix;
+      return { own: (LRFApp.state.plan.lrfNext || {}).supplies, have: m.have, haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy };
+    })()""")
+    rctx.close()
+    check("#785: backup download, restore, and browser reload keep mixCuFt and bagCuFt",
+      exported.get("lrfNextKeep", {}).get("keep", {}).get("supplies", {}).get("have", {}).get("mixCuFt") == 28
+      and restored_state["own"]["have"] == {"mixCuFt": 28} and restored_state["bag"] == 3.8 and restored_state["have"] == 7.37 and restored_state["haveCuFt"] == 28 and restored_state["buy"] == 56, restored_state)
+
+    # Undo and redo of the size change
+    undo()
+    u_size = js("const m = sup().mix; return { bag: m.bag, have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, kept: !!document.querySelector('[data-hook=\"supply-bag-kept\"]') };")
+    redo()
+    r_size = js("const m = sup().mix; return { bag: m.bag, have: m.have, haveCuFt: m.haveCuFt, buy: m.buy };")
+    check("#785: undo and redo of the bag size change restore 2.8 (buy 76) and 3.8 (buy 56) cleanly",
+      u_size["bag"] == 2.8 and u_size["have"] == 10 and u_size["buy"] == 76 and not u_size["kept"]
+      and r_size["bag"] == 3.8 and r_size["haveCuFt"] == 28 and r_size["buy"] == 56, {"undo": u_size, "redo": r_size})
+
+    # Another edit clears the inline line
+    undo()
+    typed('[data-hook="supply-bag-size"]', "3.8")
+    had_line_before = js('return !!document.querySelector(\'[data-hook="supply-bag-kept"]\')')
+    typed('#bnSupplies .bn-bag-name', "Other blend")
+    gone_after_edit = js('return !document.querySelector(\'[data-hook="supply-bag-kept"]\')')
+    undo()
+    check("#785: the inline correction line disappears on the next render after another edit", had_line_before and gone_after_edit, {"before": had_line_before, "gone": gone_after_edit})
+
+    # Repeated size change keeps shed volume at 28 cu ft
+    ok = typed('[data-hook="supply-bag-size"]', "6.5")
+    rep = js('const m = sup().mix, l = document.querySelector(\'[data-hook="supply-bag-kept"]\'); return { bag: m.bag, haveCuFt: m.haveCuFt, line: l ? l.textContent : "" };')
+    check("#785: repeated bag size changes keep the shed volume at 28 cu ft", ok and rep["bag"] == 6.5 and rep["haveCuFt"] == 28 and "kept as 28 cu ft" in rep["line"] and "6.5 cu ft bags too" in rep["line"], rep)
+    undo(); undo()
+
+    # Clicking "They are 3.8 cu ft bags too" rewrites mixCuFt to 38, shows toast, buys 53, and supports undo/redo
+    typed('[data-hook="supply-bag-size"]', "3.8")
+    link_loc = page.locator('[data-hook="supply-bag-reinterpret"]')
+    clicked_fix = bool(link_loc.count())
+    if clicked_fix:
+        link_loc.click(); wait()
+    fixed = js("""const m = sup().mix;
+      return { have: m.have, haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy, cell: row('mix').cells[4].textContent,
+        kept: !!document.querySelector('[data-hook="supply-bag-kept"]'),
+        toast: (document.querySelector('.toast') || {}).textContent || '',
+        own: (S.plan.lrfNext || {}).supplies };""")
+    check("#785: clicking the correction link rewrites mixCuFt to 38 cu ft (10 × 3.8), buys 53, shows a toast, and hides the link",
+      clicked_fix and fixed["have"] == 10 and fixed["haveCuFt"] == 38 and fixed["buy"] == 53 and fixed["cell"] == "53 bags"
+      and fixed["own"]["have"] == {"mixCuFt": 38} and not fixed["kept"] and "38 cu ft" in fixed["toast"] and "Undo" in fixed["toast"], fixed)
+    undo()
+    u_fix = js("const m = sup().mix; return { haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy, kept: !!document.querySelector('[data-hook=\"supply-bag-kept\"]') };")
+    redo()
+    r_fix = js("const m = sup().mix; return { haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy };")
+    check("#785: undo and redo of the correction switch cleanly between 28 cu ft (buy 56) and 38 cu ft (buy 53)",
+      u_fix["haveCuFt"] == 28 and u_fix["bag"] == 3.8 and u_fix["buy"] == 56 and not u_fix["kept"]
+      and r_fix["haveCuFt"] == 38 and r_fix["bag"] == 3.8 and r_fix["buy"] == 53, {"undo": u_fix, "redo": r_fix})
+
+    # Reuse plug trays & pots on still counts every fill in potting mix
+    page.locator('#bnSupplies .bn-sup-check input').click(); wait()
+    reused_mix = js("const s = sup(); return { reuse: !!s.reuseTrays, need: s.mix.need, buy: s.mix.buy };")
+    check("#785: Reuse plug trays & pots on keeps potting mix need and bags to buy unchanged",
+      reused_mix["reuse"] and abs(reused_mix["need"] - 238.63) < 1e-6 and reused_mix["buy"] == 53, reused_mix)
+    undo()
+
+    # On hand above need shows "—"
+    typed('#bnSupplies tr[data-supply="mix"] [data-f=have]', "100")
+    excess = js("const m = sup().mix; return { buy: m.buy, cell: row('mix').cells[4].textContent };")
+    check("#785: on hand above need shows a dash in To buy", excess["buy"] == 0 and excess["cell"] == "—", excess)
+
+    # Small need (0.40 cu ft and < 0.1 cu ft) uses cuft() precision instead of rounding to 0 cu ft
+    clear_undo()
+    all_mix_ids = js("return sup().rows.filter(r => r.fills > 0).map(r => r.id)") or []
+    for rid in all_mix_ids:
+        typed(f'#bnSupplies tr[data-supply="{rid}"] [data-f=mix]', "0.10" if rid in bare_ids else "0")
+    small_row = js("const m = sup().mix; return { need: m.need, buy: m.buy, cells: [...row('mix').cells].map(c => c.textContent) };")
+    check("#785: small need of 0.40 cu ft buys 1 bag and shows 0.4 cu ft, never 0 cu ft",
+      abs(small_row["need"] - 0.4) < 1e-6 and small_row["buy"] == 1 and small_row["cells"][1] == "0.4 cu ft" and small_row["cells"][1] != "0 cu ft" and small_row["cells"][4] == "1 bag" and small_row["cells"][6] == "0.4", small_row)
+    if bare_ids:
+        typed(f'#bnSupplies tr[data-supply="{bare_ids[0]}"] [data-f=mix]', "0.011")
+        tiny_row = js("const m = sup().mix; return { need: m.need, buy: m.buy, cells: [...row('mix').cells].map(c => c.textContent) };")
+        check("#785: very small need under 0.1 cu ft shows 3 decimals",
+          abs(tiny_row["need"] - 0.044) < 1e-6 and tiny_row["buy"] == 1 and tiny_row["cells"][1] == "0.044 cu ft" and tiny_row["cells"][6] == "0.044", tiny_row)
+    clear_undo()
+
     car = js("const r = sup().rows.find(r => r.id === 'carrier'); return r ? { need: r.need, pockets: r.pockets, link: !!row('carrier').querySelector('[data-hook=supply-carrier-setting]') } : null")
     check("the legacy stock row shows its 15-pot capacity and opens the farm carrier setting", bool(car) and car["pockets"] == 15 and car["link"] and car["need"] > 0, car)
     if car and car.get("link"):

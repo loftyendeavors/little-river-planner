@@ -111,11 +111,27 @@
   /** A vent's five steps: the temperature each starts at and how far it opens. */
   const steps = (v, sp) => OPENS.map((p, i) => ({ p, at: sp + v.st * (i + 1), open: v[p] }));
 
+  const FLOORS = { a: 34, b: 34, glass: 50 };
+  /** The coldest temperature any AUTO heat stage may start at for a house: the stricter of the planner's rule and the service's guardF. */
+  function heatFloor(houseId, settings) {
+    const fc = root.LRFCore && root.LRFCore.HOUSES && root.LRFCore.HOUSES.heatOnFloor;
+    const base = fc && Number.isFinite(fc[houseId]) ? fc[houseId] : FLOORS[houseId];
+    const svc = settings && Number.isFinite(settings.guardF) ? settings.guardF : null;
+    if (Number.isFinite(base) && svc !== null) {
+      return Math.max(base, svc);
+    }
+    if (Number.isFinite(base)) {
+      return base;
+    }
+    return svc;
+  }
   /** The fields that make a thing come on at a temperature, as near as the controller and the freeze guard allow. */
   function startFields(thing, set, sp, at, settings) {
     if (thing.kind === 'vent') return { st: clamp(Math.round(at - sp), STEP[0], STEP[1]) };
     if (thing.kind === 'heat') {
-      const most = Math.min(OFFSET, (settings.least === undefined ? sp : Math.min(sp, settings.least)) - settings.guardF);   // least: the lowest set point of the day, so that the night is held too
+      const floor = settings.house ? heatFloor(settings.house, settings) : settings.guardF;
+      const least = settings.least === undefined ? sp : Math.min(sp, settings.least);
+      const most = Math.min(OFFSET, least - floor);   // least: the lowest set point of the day, so that the night is held too
       return { offset: clamp(Math.round(sp - at), 0, Math.max(0, most)) };
     }
     const i = COOL.indexOf(thing.id), low = i ? set[COOL[i - 1]].offset : 3, high = i < 3 ? set[COOL[i + 1]].offset : OFFSET;
@@ -140,6 +156,61 @@
   function coldAfter(was, after, names) {
     const goes = HEAT.some(k => after[k].mode === 'OFF' && was[k].mode !== 'OFF');
     return goes && !HEAT.some(k => after[k].mode === 'AUTO' && names[k] && names[k].as === 'heater') ? 'One heat that is known to work a heater has to stay in Auto.' : '';
+  }
+
+  /** Why a change that touches heat (a stage set point, a heat offset, or putting heat into Auto) fails the freeze floor.
+   * Changes unrelated to heat (vents, cooling, alarms, stage start times) are allowed regardless of the existing programme.
+   * Partial edits are validated against the full effective settings (all three stages and all AUTO heat stages). */
+  function freezeAfter(houseId, was, after, wasProg, afterProg, settings) {
+    const stages = ['difsp', 'daysp', 'nitsp'];
+    const progMoved = !!wasProg && !!afterProg && stages.some(k => afterProg[k] !== wasProg[k]);
+    const heatMoved = HEAT.some(k => {
+      const a = after && after[k];
+      const w = was && was[k];
+      if (!a || !w) {
+        return false;
+      }
+      return a.offset !== w.offset || (a.mode === 'AUTO' && w.mode !== 'AUTO');
+    });
+    if (!progMoved && !heatMoved) {
+      return '';
+    }
+    const floor = heatFloor(houseId, settings);
+    if (!Number.isFinite(floor)) {
+      return `No freeze floor known for house ${houseId}.`;
+    }
+    const heatStages = HEAT.map(k => after && after[k]).filter(Boolean);
+    const editProg = {};
+    if (afterProg) {
+      for (const k of stages) {
+        if (!wasProg || afterProg[k] !== wasProg[k]) {
+          editProg[k] = afterProg[k];
+        }
+      }
+    }
+    const fc = root.LRFCore && root.LRFCore.freezeGuard;
+    if (fc) {
+      const err = fc(houseId, editProg, heatStages, wasProg);
+      if (err) {
+        return err;
+      }
+    }
+    const auto = heatStages.filter(h => h && h.mode === 'AUTO');
+    if (!auto.length) {
+      return 'No heat stage in AUTO: Houses refuses that.';
+    }
+    if (auto.some(h => !Number.isFinite(h.offset))) {
+      return 'Effective heat start is unknown: every AUTO heat stage needs a finite offset.';
+    }
+    const effective = stages.map(k => (k in editProg ? editProg[k] : wasProg && wasProg[k]));
+    if (effective.some(v => !Number.isFinite(v))) {
+      return 'Effective minimum set point is unknown: complete effective settings are required.';
+    }
+    const lowest = Math.min(...effective) - Math.max(...auto.map(h => h.offset));
+    if (lowest < floor) {
+      return `Heat would come on at ${lowest} °F, under the ${floor} °F freeze floor.`;
+    }
+    return '';
   }
 
   /** What does not go together, each beside the thing it is about: { [thing id]: sentence }. other: a heater on its own thermostat. */
@@ -264,6 +335,6 @@
     if (HEAT.includes(key) || COOL.includes(key)) return { mode: now.mode, offset: now.offset };
     return Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k])));
   }
-  root.LRFHouseControls = { ASKS, CODE, COOL, FAST, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
+  root.LRFHouseControls = { ASKS, CODE, COOL, FAST, FLOORS, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, freezeAfter, heatFloor, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
   if (typeof module !== 'undefined') module.exports = root.LRFHouseControls;
 })(typeof window !== 'undefined' ? window : globalThis);

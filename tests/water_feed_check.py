@@ -999,7 +999,7 @@ try:
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
             const gardenId = 'g-house-a';
             const bedId = 'house-a-3';
-            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId, 'house-a-2'], rate: 1 };
             const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
             const reports = {};
             for (let day = 1; day <= 7; day++) {
@@ -1014,6 +1014,8 @@ try:
                 probePlacements: { p }, soil: {
                     a: { ...p, id: 'a', at: at(8, 12), kind: 'soilmoisture', pctUsable: 50 },
                     b: { ...p, id: 'b', at: at(8, 17), kind: 'soilmoisture', pctUsable: 62 },
+                    wet1: { ...p, id: 'wet1', at: at(10, 23), kind: 'soilmoisture', pctUsable: 103 },
+                    wet2: { ...p, id: 'wet2', at: at(11, 23), kind: 'soilmoisture', pctUsable: 102 },
                     wet: { ...p, id: 'wet', at: at(12, 23), kind: 'soilmoisture', pctUsable: 105 }
                 } }, 'Record a fill and bed meter readings');
         }""")
@@ -1059,7 +1061,7 @@ try:
         stop = walk.locator('[data-garden="g-house-a"]')
         stop.get_by_role('button', name=re.compile('^Anything')).click()
         walk_press('Leak')
-        walk.locator('[data-bed="house-a-3"][data-spot=middle]').click()
+        walk.locator('[data-bed="house-a-2"][data-spot=middle]').click()
         walk_press('Next')
         walk.locator('[data-kind=tape]').click()
         walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures/r23-leak-tape.webp')
@@ -1070,7 +1072,7 @@ try:
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
                   const [task] = LRFWalkLog.tasks(b);
                   const leak = LRFWalkLog.walks(b)[0].leaks[task?.id];
-                  return leak?.bedId === 'house-a-3' && leak.spot === 'middle' && leak.kind === 'tape'
+                  return leak?.bedId === 'house-a-2' && leak.spot === 'middle' && leak.kind === 'tape'
                       && leak.photo === task.photo && !!LRFThumbs.get(task.photo);
               }"""))
         check('A confirmed leak stays still and cannot be dismissed as a false alarm',
@@ -1080,14 +1082,21 @@ try:
         page.locator('[data-hook="wf-walk"]').click()
         stop.get_by_role('button', name=re.compile('^How do')).click()
         walk.locator('[data-answer=limp]').click()
+        def held():
+            words = walk.inner_text().lower()
+            return 'as approved' in words and not re.search(r'skip a run|hold back|water (by )?today', words)
+        check('Three wet evenings on bed 3 count as a reading without skipping a run on the leaking valve',
+              held() and 'one reading' in walk.inner_text().lower(), walk.inner_text())
         walk_press('Add a To do')
         check('A limp crop over wet ground gives the grower a separate root check on that bed',
               walk.evaluate('d => d.scrollWidth <= d.clientWidth + 1') and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
                   const answer = LRFWalkLog.walks(b)[0].turgor.tomato;
                   const tasks = LRFWalkLog.tasks(b);
-                  return answer.answer === 'limp' && answer.meters[0].band === 'Too wet'
-                      && tasks.length === 2 && tasks.every(t => t.bedId === 'house-a-3' && !t.done);
+                  return answer.answer === 'limp' && answer.meters[0].wetEvenings === 3
+                      && tasks.length === 2 && tasks.every(t => !t.done)
+                      && tasks.find(t => t.photo)?.bedId === 'house-a-2'
+                      && tasks.find(t => !t.photo)?.bedId === 'house-a-3';
               }"""))
         walk_press('Done')
         page.locator('[data-hook="wf-check-leak"]').click()
@@ -1118,6 +1127,30 @@ try:
         page.locator('[data-hook="wf-walk"]').click()
         check('One Undo restores the inspection without reopening the leak',
               inspection.is_visible() and not marker.count() and not errors, errors)
+        walk_press('Done')
+        # A hot day prompts another check after repair, even with a dry meter.
+        def dry_check(day):
+            page.clock.set_fixed_time(day + 'T14:00:00Z')
+            page.evaluate("""day => {
+                const id = 'g-house-a';
+                LRFClimateView.walkDays = () => ({ houses: { [id]: { id, name: 'House A' } },
+                    days: { [id]: [{ date: day, highF: 88 }] } });
+                const b = LRFApp.state.plan.lrfNext.waterFeed;
+                const dry = { ...b.soil.wet, id: day, at: day + 'T13:00:00Z', pctUsable: 10 };
+                LRFApp.saveWaterFeed({ ...b, soil: { ...b.soil, [day]: dry } }, 'Read the dry meter');
+            }""", day)
+            page.locator('[data-hook="wf-walk"]').click()
+            stop.get_by_role('button', name=re.compile('How do.*Full size')).click()
+        dry_check(tomorrow)
+        for answer in ('firm', 'flagged', 'limp'):
+            walk.locator(f'[data-answer={answer}]').click()
+            check(f'A {answer} answer does not change a run while the repaired valve is held',
+                  held(), walk.inner_text())
+        walk_press('Done')
+        dry_check('2027-05-17')
+        walk.locator('[data-answer=limp]').click()
+        check('Once the valve is free, limp plants and dry soil call for water today',
+              'water today' in walk.inner_text().lower() and not errors, [walk.inner_text(), errors])
         browser.close()
 except Exception as exc:
     failed.append(str(exc))
