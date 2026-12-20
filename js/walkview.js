@@ -67,7 +67,11 @@
     const draw = item.signs.find(sign => sign.kind === 'draw');
     if (draw) why.push((draw.measured ? 'the flow meter read ' : draw.tank + ' drew ') + num(draw.percent, 1) + '%');
     const rise = item.signs.find(sign => sign.kind === 'rise');
-    if (rise) why.push(bed(rise.bedId).toLowerCase() + '’s meter rose without a run or rain');
+    if (rise) {
+      const zone = zoneTime();
+      const overnight = Q.farmDayOf(rise.points[0].ms, zone) !== Q.farmDayOf(rise.points.at(-1).ms, zone);
+      why.push(bed(rise.bedId).toLowerCase() + '’s meter rose ' + (overnight ? 'overnight' : 'without a run or rain'));
+    }
     const weak = item.signs.find(sign => sign.kind === 'weak');
     if (weak) why.push(bed(weak.bedId).toLowerCase() + '’s meter barely rose after two runs');
     return why.slice(0, 2).join(' and ') + '.';
@@ -215,7 +219,7 @@
         return next;
       }, 'No leak found', list);
       question(stop, 'leaks', 'Any leaks?', list,
-        asked(leakReason(row), true), h('span.walk-note', row.name + ' · Check the beds and header by the door for wet mulch, a spray or a puddle.'),
+        asked(leakReason(row), true), h('span.walk-note', 'Check ' + row.name + ' and the header by the door for wet mulch, a spray or a puddle.'),
         choice('No leak', 'The next fill decides', clear),
         choice('Found one', 'Where, what kind, a photo', () => where(stop, row, {})));
     }
@@ -247,7 +251,7 @@
             const cell = h('button', { type: 'button', onclick: pick, 'aria-label': name + ', ' + spot + (marked ? ', meter rose' : ''),
               'aria-pressed': 'false', dataset: { bed: bedId, spot } },
               s('svg', { viewBox: '0 0 12 14', width: 14, height: 16, 'aria-hidden': 'true' },
-                s('path', { d: 'M6 1S1 6 1 9a5 5 0 0 0 10 0C11 6 6 1 6 1Z', fill: '#d92d20' })),
+                s('path', { d: 'M6 0.6C6 0.6 1 6.4 1 9.2A5 5 0 0 0 11 9.2C11 6.4 6 0.6 6 0.6Z' })),
               marked && h('i.walk-meter'));
             grid.append(cell);
             if (draft.zoneId === zone.id && draft.bedId === bedId && draft.spot === spot) pick();
@@ -399,23 +403,25 @@
             return next;
           }, 'Root check added to To do', () => midday(stop, q));
           roots = h('section.walk-card.walk-roots', h('div.walk-kick', 'What it means'), h('h3', 'Roots, not thirst'),
-            h('span.walk-chip', bed(result.meter.bedId) + ' meter: ' + result.meter.band),
+            h('span.walk-chip' + (result.meter.band === 'Ideal' ? '.walk-green' : ''), bed(result.meter.bedId) + ' meter: ' + result.meter.band),
             h('span', 'Limp with wet ground: the roots aren’t taking water up. More water makes it worse.'),
             h('span.walk-note', h('b', 'Less water, one reading'), water && ' · ' + water),
             missing.length ? button('key', add, 'Add a To do: look at the roots') :
               jobs.map(job => h('span.walk-note', taskFor(job).done ? 'Done · ' : 'To do · ', job.text)));
         } else {
-          note = h('span.walk-note', water);
+          note = result.agrees
+            ? h('span', bed(result.meter.bedId) + ' meter: ' + result.meter.band + ' · ', h('b', water))
+            : h('span.walk-note', water);
         }
       }
       question(stop, 'turgor', 'How do they hold up?', list,
-        !current && asked(middayReason(q), q.reasons[0].kind === 'leak'),
+        !current && asked(middayReason(q), false),
         !current && h('span.walk-note', q.label + ', the last three days. The top third, at 1 pm and 7 pm.'),
         h('div.walk-pictures' + (current ? '.walk-answered' : ''), choices), note);
       if (roots) main.append(roots);
     }
 
-    if (item?.open) return fix(item.open);
+    if (item?.open) return todo(item.open);
     if (item) {
       const stop = route(day, gardenId)[0];
       if (stop) return ask(stop, item);

@@ -1099,17 +1099,36 @@ try:
                       && tasks.find(t => !t.photo)?.bedId === 'house-a-3';
               }"""))
         walk_press('Done')
+        def open_repair():
+            return marker.is_visible() and page.evaluate("""() => {
+                const b = LRFApp.state.plan.lrfNext.waterFeed;
+                const job = LRFWalkLog.tasks(b).find(t => t.photo);
+                const leak = LRFWalkLog.walks(b)[0].leaks[job.id];
+                return !job.done && !leak.fixedAt;
+            }""")
+        check('The split still needs repair when the grower leaves the walk', open_repair())
+        marker.click()
+        page.locator('[data-hook="wf-leak-corner"]').get_by_role('button', name=re.compile('To do')).click()
+        repair = walk.get_by_role('button', name='Mark fixed', exact=True)
+        check('Opening the map repair shows the photo and leaves the split open',
+              repair.is_visible() and walk.get_by_role('img').is_visible() and open_repair(), walk.inner_text())
+        walk_press('Done')
         page.locator('[data-hook="wf-check-leak"]').click()
-        check('One press closes the leak and its task while the root check stays open',
+        check('Opening the same repair from Water still waits for the grower',
+              repair.is_visible() and open_repair(), walk.inner_text())
+        repair.click()
+        check('Mark fixed closes only the repair and leaves the root inspection open',
               not marker.count() and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
-                  return LRFWalkLog.tasks(b).filter(t => t.done).length === 1
-                      && Object.values(LRFWalkLog.walks(b)[0].leaks).some(row => row.fixedAt);
+                  const jobs = LRFWalkLog.tasks(b);
+                  const job = jobs.find(t => t.photo);
+                  return job.done && !jobs.find(t => !t.photo).done && !!LRFWalkLog.walks(b)[0].leaks[job.id].fixedAt;
               }"""))
         walk_press('Undo')
-        check('Undo of the repair restores the leak card', marker.count() == 1 and not errors, errors)
+        check('Undo of the repair restores the leak card', open_repair() and not errors, errors)
         # The inspection is still owed tomorrow even if no midday check is due.
-        page.locator('[data-hook="wf-check-leak"]').click()
+        page.locator('[data-hook="wf-leak-walk"]').click()
+        repair.click()
         walk_press('Done')
         tomorrow = '2027-05-14'
         page.clock.set_fixed_time(tomorrow + 'T14:00:00Z')
@@ -1150,7 +1169,8 @@ try:
         dry_check('2027-05-17')
         walk.locator('[data-answer=limp]').click()
         check('Once the valve is free, limp plants and dry soil call for water today',
-              'water today' in walk.inner_text().lower() and not errors, [walk.inner_text(), errors])
+              'water today' in walk.inner_text().lower() and 'Too dry' in walk.inner_text()
+              and not errors, [walk.inner_text(), errors])
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

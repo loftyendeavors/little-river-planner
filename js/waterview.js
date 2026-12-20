@@ -296,6 +296,7 @@
   // behind it. The map and the list open the same card for that report.
   const farmToday = () => E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan));
   const leakVerdict = item => item.open ? 'Leak found' : item.verdict + ' leak';
+  const leakAction = item => item.open ? 'Mend it: on To do' : item.action;
   const leakPlace = item => [bedShort(App.state.engine.bedOf(item.bedId)), item.spot].filter(Boolean).join(', ');
   const leakName = item => [item.name, leakPlace(item)].filter(Boolean).join(' · ');
   const leakDrop = verdict => s('svg', { viewBox: '0 0 12 14', 'aria-hidden': 'true' },
@@ -406,7 +407,7 @@
     return h('section.lk-box', { tabIndex: -1, dataset: { hook: 'wf-leak-card' } }, h('div.lk-pair',
       h('div', h('b.lk-place', leakName(item)), h('h3.lk-verdict', leakMark(item.verdict), leakVerdict(item)),
         h('div.lk-marks', marks), h('div.lk-figure', h('strong', figure), h('span', unit)), h('p', leakReason(item)),
-        h('div.lk-actions', h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-leak-walk' } }, item.action),
+        h('div.lk-actions', h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-leak-walk' } }, leakAction(item)),
           !item.open && h('button.btn', { type: 'button', onclick: dismiss, dataset: { hook: 'wf-leak-dismiss' } }, 'Not a leak'), toggle),
         note(item.open ? 'These inches leave the balance. The zone runs as approved.' : 'Until it’s checked the zone runs as approved.')),
       item.draw ? leakChart(item.draw) : null), why);
@@ -465,7 +466,7 @@
           marker.focus({ preventScroll: true });
         } }, '×'), h('b.lk-place', leakName(item)), h('strong', leakVerdict(item)),
           h('p', figure + ' ' + unit), h('p', leakReason(item)),
-          h('button.lk-more', { type: 'button', onclick: () => checkLeak(item) }, item.action + ' ›'));
+          h('button.lk-more', { type: 'button', onclick: () => checkLeak(item) }, leakAction(item) + ' ›'));
         corner.classList.toggle('lk-left', left > 50);
         corner.hidden = false;
       };
@@ -519,7 +520,7 @@
         leakMark(item.verdict),
         h('button.lk-title', { type: 'button', onclick: () => select(item, true) },
           h('b', leakVerdict(item) + ' · ' + item.name), h('span', leakPlace(item)), item.open && h('span', 'Not counted · runs as approved')),
-        h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-check-leak' } }, item.action)])));
+        h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-check-leak' } }, leakAction(item))])));
     return h('div.lk-needs', { dataset: { hook: 'wf-needs' } },
       all.length ? h('div' + (leaks.length ? '.lk-pair' : ''), needs, leaks.length ? waterMap(leaks, select) : null) : null,
       leaks.length ? detail : null,
