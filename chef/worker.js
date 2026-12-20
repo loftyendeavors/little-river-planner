@@ -6,6 +6,8 @@
 //                     Until that binding exists it answers 503 and the page says it could not load.
 //   /photos/<id>-1280.jpg, /photos/<id>-640.jpg, /photos/index.json   the photos, kept in R2 (photos.js)
 // No restaurant snapshots ship with this Worker or its assets.
+import { SHORT } from './shortcut.js';
+import { returnRoute } from './return.js';
 import { PHOTO, photo, index } from './photos.js';
 const HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -26,18 +28,19 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     const match = path.match(TOKEN);
-    const batch = match?.[2] === 'api/s' && match[4];
-    if (request.method !== 'GET' && request.method !== 'HEAD' && !batch) return new Response('Method not allowed', { status: 405 });
+    const returning = /^(?:\/f\/[^/]+)?\/api\/return\//.test(path);
+    const api = match?.[2] === 'api/s';
+    if (request.method !== 'GET' && request.method !== 'HEAD' && !returning && !api) return new Response('Method not allowed', { status: 405 });
     const pic = path.match(PHOTO);
     if (pic) return withHeaders(await photo(env, pic[1], Number(pic[2])));
     if (path === '/photos/index.json') return withHeaders(await index(env));
-    if (match?.[2] === 'api/s') {
-      const noStore = { 'Cache-Control': 'no-store' };
+    const noStore = { 'Cache-Control': 'no-store' };
+    async function proxy(farm, key, batch) {
       if (request.method !== (batch ? 'POST' : 'GET')) return withHeaders(new Response(null, { status: 405 }), noStore);
       if (!env.SYNC) return withHeaders(new Response(null, { status: 503 }), noStore);
       try {
         // Never forward a browser's cookies, query string, referrer or authentication.
-        const endpoint = 'https://sync' + (match[1] || '') + '/chef/s/' + match[3];
+        const endpoint = 'https://sync' + farm + '/chef/s/' + key;
         let options;
         if (batch) {
           if (request.headers.get('origin') !== url.origin ||
@@ -70,11 +73,19 @@ export default {
         return withHeaders(new Response(null, { status: 503 }), noStore);
       }
     }
+    if (api) return proxy(match[1] || '', match[3], match[4]);
+    if (returning) {
+      try {
+        return withHeaders(await returnRoute(request, env, url, proxy), noStore);
+      } catch (_) {
+        return withHeaders(new Response(null, { status: 503 }), noStore);
+      }
+    }
     if (path === '/sample' || path.startsWith('/sample/')) {
       return withHeaders(new Response('This preview is retired. Open the private link from the farm.', { status: 410 }),
         { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' });
     }
-    if (path === '/' || (match?.[2] === 'r' && !match[4])) {
+    if (path === '/' || SHORT.test(path) || (match?.[2] === 'r' && !match[4])) {
       const page = await env.ASSETS.fetch(new Request(new URL('/', url), request));
       return withHeaders(page, { 'Cache-Control': 'no-store' });
     }

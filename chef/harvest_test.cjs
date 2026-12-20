@@ -273,3 +273,58 @@ async function checkLiveLibrary(){
   console.log('Live-only calendars, approved versions, same-size replacements and removal passed.')
 }
 checkLiveLibrary().catch(err=>{console.error(err);process.exitCode=1})
+
+// A short name is local to the browser that opted in. Use only the made-up
+// service below. No private invitation or calendar is part of the test.
+async function checkReturns(){
+  const app=runtime.exports.default
+  const origin='https://example.test'
+  const api='/f/demo/api/return/corner'
+  const a='x'.repeat(43)
+  const b='y'.repeat(43)
+  const seen=[]
+  let gone=false
+  const env={SYNC:{async fetch(req){
+    assert.equal(req.headers.get('cookie'),null)
+    assert.equal(req.headers.get('authorization'),null)
+    const path=new URL(req.url).pathname
+    seen.push(path)
+    if(gone)return Response.json(gone,{status:410})
+    if(path.endsWith('/batches'))return Response.json({saved:true})
+    return Response.json({sheet:{restaurant:{name:'The Corner Café'}}})
+  }}}
+  const call=(path,method='GET',headers={},body)=>app.fetch(new Request(origin+path,{
+    method,headers:{origin,'x-chef-return':'1',...headers},body
+  }),env)
+  assert.equal((await call(api)).status,404)
+  assert.equal(seen.length,0)
+  const response=await call(api,'PUT',{authorization:'Bearer '+a})
+  assert.equal(response.status,204)
+  const saved=response.headers.get('set-cookie')
+  for(const attr of ['HttpOnly','Secure','SameSite=Strict','Path='+api,'Max-Age=2592000'])assert.ok(saved.includes(attr))
+  assert.equal(response.headers.get('cache-control'),'no-store')
+  const headers={cookie:saved.split(';')[0]}
+  const {id}=await (await call(api,'GET',headers)).json()
+  assert.equal(id,require('node:crypto').createHash('sha256').update(a).digest('hex'))
+  assert.equal((await call(api,'PUT',{...headers,authorization:'Bearer '+b})).status,409)
+  assert.equal((await call(api+'/'+id,'GET',headers)).status,200)
+  assert.equal(seen.at(-1),'/f/demo/chef/s/'+a)
+  const action=api+'/'+id+'/batches'
+  assert.equal((await call(action,'POST',{...headers,'content-type':'application/json'},'{}')).status,200)
+  assert.equal(seen.at(-1),'/f/demo/chef/s/'+a+'/batches')
+  const next=await call(api,'PUT',{authorization:'Bearer '+b})
+  const changed={cookie:next.headers.get('set-cookie').split(';')[0]}
+  assert.equal((await call(api+'/'+id,'GET',changed)).status,404)
+  assert.equal((await call(api+'/'+id,'DELETE',changed)).status,404)
+  assert.match((await call(api+'/'+id,'DELETE',headers)).headers.get('set-cookie'),/Max-Age=0/)
+  gone={paused:true}
+  const paused=await call(api+'/'+id,'GET',headers)
+  assert.equal(paused.status,410)
+  assert.equal(paused.headers.get('set-cookie'),null)
+  gone={withdrawn:true}
+  const closed=await call(api+'/'+id,'GET',headers)
+  assert.equal(closed.status,410)
+  assert.match(closed.headers.get('set-cookie'),/Max-Age=0/)
+  console.log('Remember, return, submit, forget, withdrawal and separate invitations passed.')
+}
+checkReturns().catch(err=>{console.error(err);process.exitCode=1})

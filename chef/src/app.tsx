@@ -1,10 +1,11 @@
+import {resolveKitchen} from './return'
 import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
-import { Flower2, CalendarRange, ChartNoAxesGantt, Sun, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, SlidersHorizontal, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Pencil, X } from 'lucide-react'
+import { Link2, Flower2, CalendarRange, ChartNoAxesGantt, Sun, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, SlidersHorizontal, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Pencil, X } from 'lucide-react'
 import type { Answer, Req as StoredRequest, Saved as StoredData } from './store'
 type Req = StoredRequest & {missingDate?:string,variant?:string,more?:More,section?:Row['kind'],product?:string,unit?:string}
 type Saved = Omit<StoredData,'requests'> & {requests:Req[],retaking?:boolean,receipt?:Receipt,conflict?:Receipt,changes?:string[],calendar?:{kind:Row['kind'],mode:ViewMode,month:string,scope?:Scope,focus?:number}}
@@ -256,7 +257,51 @@ function PhotoArea({photo,name}: {photo: string, name: string}) {
 const Mark = () => <i className="mark" aria-hidden="true"/>
 
 function Brand() {
-  return <div className="brand"><Mark/><b>{SNAP.farm.name}</b><span className="who">{SNAP.restaurant.name}</span></div>
+  const [open,show]=useState(false)
+  const content=<><Mark/><b>{SNAP.farm.name}</b><span className="who">{SNAP.restaurant.name}</span></>
+  const link=shelf.address
+  if(!link)return <div className="brand">{content}</div>
+  return <>
+    <button className="brand kitchenAddress" title="Short link" aria-label={SNAP.restaurant.name+' · Short link'}
+      onClick={()=>show(true)}>{content}<Link2 size={16}/></button>
+    {open&&createPortal(<ReturnSheet link={link} close={()=>show(false)}/>,document.body)}
+  </>
+}
+
+function ReturnSheet({link,close}:any){
+  const [saved,set]=useState<boolean>()
+  const [busy,wait]=useState(false)
+  const [message,tell]=useState('')
+  useEffect(()=>{
+    shelf.addressOpen=true
+    link.saved().then(set).catch(()=>tell('Could not check this browser. Try again later.'))
+    return ()=>{shelf.addressOpen=false}
+  },[])
+  async function act(){
+    wait(true)
+    try{
+      if(saved)return await link.forget()
+      if(await link.remember()){
+        set(true)
+        tell('Ready. Bookmark this address or type it next time.')
+      }else tell('This browser already uses that address for another invitation. Keep your private link or forget the other shortcut first.')
+    }catch{
+      tell('Could not change this shortcut. Keep your original invitation.')
+    }finally{
+      wait(false)
+    }
+  }
+  return <Sheet title="Short link" close={close} compact>
+    <div className="shortLink">
+      <div className="shortAddress"><strong>{link.path}</strong><b>{location.host}</b></div>
+      <p>{saved?'This browser can open the short link. Keep the private invitation for other devices.':
+        'Remember this kitchen for 30 days? Anyone using this browser could view the harvest and send requests.'}</p>
+      {message&&<p role="status">{message}</p>}
+      <button className={'btn wide'+(saved?'':' main')} onClick={act} disabled={busy||saved===undefined}>
+        {busy?'Working…':saved?'Forget and close this calendar':'Remember on this browser'}
+      </button>
+    </div>
+  </Sheet>
 }
 
 // One line said once, while it holds: no signal, or a phone that cannot keep choices.
@@ -2082,15 +2127,13 @@ function display(raw:any,batch?:Receipt){
   root.render(<Page first={data} durable={durable} key={++release}/>)
 }
 async function boot(){
-  const match=location.pathname.match(/^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/r\/([A-Za-z0-9_-]{43})\/?$/)
-  if(!match){
-    root.render(<Plain text="Open the private chef link from the farm to see your harvest."/>)
+  const kitchen=await resolveKitchen(location.pathname)
+  if(!kitchen){
+    root.render(<Plain text="Open the private invitation from the farm on this browser. Tap the kitchen name to remember your short link."/>)
     return
   }
-  const key=match[2]
-  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
-  localKey=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
-  const endpoint=(match[1]||'')+'/api/s/'+key
+  localKey=kitchen.id
+  const {endpoint,credentials}=kitchen
   let version=''
   let submitted=0
   const submit=async(batch:any)=>{
@@ -2099,7 +2142,7 @@ async function boot(){
     const timer=setTimeout(()=>ac.abort(),15000)
     try{
       const response=await fetch(endpoint+'/batches',{
-        method:'POST',credentials:'omit',redirect:'error',mode:'same-origin',referrerPolicy:'no-referrer',
+        method:'POST',credentials,redirect:'error',mode:'same-origin',referrerPolicy:'no-referrer',
         headers:{'content-type':'application/json'},body:JSON.stringify({...batch,version}),signal:ac.signal
       }).catch(()=>null)
       if(response?.status===412)throw Error('This link changed. Close Review and refresh before sending again.')
@@ -2123,7 +2166,7 @@ async function boot(){
     const timer=setTimeout(()=>controller.abort(),15000)
     try{
       const response=await fetch(endpoint+'/batches',{
-        method:'POST',credentials:'omit',redirect:'error',mode:'same-origin',referrerPolicy:'no-referrer',
+        method:'POST',credentials,redirect:'error',mode:'same-origin',referrerPolicy:'no-referrer',
         headers:{'content-type':'application/json'},body:JSON.stringify({note,id,version}),signal:controller.signal
       }).catch(()=>null)
       if(response?.status===412)throw Error('The sheet changed. Copy your note and reopen the link before sending.')
@@ -2136,7 +2179,7 @@ async function boot(){
       return result.notes
     }finally{clearTimeout(timer)}
   }
-  const idle=()=>!shelf.writing&&!shelf.sending&&!shelf.help&&!shelf.monthEditing&&!shelf.cal?.sheet&&!document.activeElement?.matches('input,textarea')
+  const idle=()=>!shelf.addressOpen&&!shelf.writing&&!shelf.sending&&!shelf.help&&!shelf.monthEditing&&!shelf.cal?.sheet&&!document.activeElement?.matches('input,textarea')
   const state=(value:'gone'|'offline'|'ok')=>{
     if(value==='gone'){
       closed=true
@@ -2160,8 +2203,9 @@ async function boot(){
     shelf.send=version?submit:undefined
     shelf.notes=body.notes||[]
     shelf.sendNote=version&&Array.isArray(body.notes)?sendNote:undefined
+    shelf.address=kitchen.address(next.restaurant.name)
     display(next,body.batch)
-  },endpoint,state,()=>submitted)
+  },endpoint,state,()=>submitted,credentials)
 }
 boot().catch(()=>root.render(<Plain text="The calendar could not load. Reopen your link to try again."/>))
 }
