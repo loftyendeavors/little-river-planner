@@ -64,3 +64,5 @@ A read-only walk of a whole grower job on a running build, never by the agent th
 Walk the affected job end to end across screens, calculations, saving, reopening, Undo and the relevant devices. Derive the figures independently; keep planned, estimated, measured and recorded quantities distinct. Check that terminology and figures agree across views, that the next action is clear under field conditions, and that mistakes are visible and reversible. Look for duplicate controls, extra steps, missing handoffs and interactions with nearby builds. Check only the data, sync and devices the change or batch touches.
 
 Post the verdict as a comment on the issue or pull request (for a batch, an issue that names its builds): **Ready**, **Revise** or **Needs an owner decision**, with the example walked, the most important findings and what should happen next. Carry forward open issues with an owner or a linked follow-up. No secrets or account details in it (`AGENTS.md` §7).
+
+<!-- live post-merge proof #796 (rules file commit 1) -->
