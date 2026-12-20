@@ -30,7 +30,7 @@ export default [
       'no-self-compare': 'error',
     },
   },
-  // The two Cloudflare Workers are modules (export default { fetch }), not page scripts: read as scripts they could not be parsed,
+  // The Cloudflare Workers and their order modules use imports and exports. Reading them as page scripts fails during parsing,
   // so they were not read at all. They run in a worker, with no window and none of the planner's own objects.
-  { files: ['worker/**/*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.serviceworker } } },
+  { files: ['worker/**/*.js', 'worker/**/*.mjs'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.serviceworker } } },
 ];
