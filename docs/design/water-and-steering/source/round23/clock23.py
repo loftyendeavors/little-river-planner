@@ -77,14 +77,16 @@ def hm(m):
 def tile(no, n, kind, line, sel=False, phone=False):
     bg, edge, nc, sc = LOOK[kind]
     ring = 'box-shadow:0 0 0 2.5px %s' % INK if sel else 'box-shadow:%s' % edge
+    btn = {'next': ('Run', False), 'none': ('Run', False), 'run': ('Stop', True), 'sent': ('Cancel', False), 'susp': ('Resume', False), 'fault': ('Run 1 min to test', False), 'wait': ('Run', False)}[kind]
     extra = ''
     if kind == 'run':
         left, tot = (14, 15) if 'of 15' in line else (9, 14)
         extra = '<div style="margin-top:8px">%s</div>' % bar(left, tot)
-    return ('<button class="tile tl" style="flex:0 0 calc(%s);box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-height:%dpx;padding:%s;border-radius:16px;background:%s;%s;min-width:0">'
+    return ('<div class="tile tl" style="flex:0 0 calc(%s);box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-height:%dpx;padding:%s;border-radius:16px;background:%s;%s;min-width:0">'
             '<span style="display:flex;align-items:baseline;gap:8px;min-width:0"><b style="font-size:%dpx;line-height:1;color:%s">%d</b><b style="font-size:%spx;line-height:19px;min-width:0">%s</b></span>'
-            '<span style="font-size:13px;line-height:17px;font-weight:600;color:%s;margin-top:8px">%s</span>%s</button>'
-            % ('50% - 5px' if phone else '33.333% - 6.67px', 88 if phone else 96, '11px 12px' if phone else '12px 14px', bg, ring, 22 if phone else 24, nc, no, 14.5 if phone else 15, n, sc, line, extra))
+            '<span style="font-size:13px;line-height:17px;font-weight:600;color:%s;margin-top:8px">%s</span>%s%s</div>'
+            % ('50% - 5px' if phone else '33.333% - 6.67px', 88 if phone else 96, '11px 12px' if phone else '12px 14px', bg, ring, 22 if phone else 24, nc, no, 14.5 if phone else 15, n, sc, line, extra,
+               '<div style="margin-top:10px">%s</div>' % key(btn[0], ink=btn[1], h=38, pad=12, fs=14, extra='width:100%')))
 
 
 def home(k, phone=False):
@@ -137,7 +139,7 @@ def zones(k, phone=False):
            '<span style="display:flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:4px;background:%s"></i>Suspended</span>'
            '<span style="display:flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:4px;background:%s"></i>Not running</span>'
            '<span>· %s</span></div>' % (SOFT, BLUE, '#e9c77f', '#d0d9d3', free))
-    return card(title('Zones', 'press one to run it') +
+    return card(title('Zones', 'Run, or press a zone for its run time') +
                 '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">%s</div>%s' % (grid, leg),
                 pad='16px' if phone else '18px 22px', extra='border-radius:22px' if phone else '')
 

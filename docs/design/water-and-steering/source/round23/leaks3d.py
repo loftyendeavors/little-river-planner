@@ -106,11 +106,14 @@ def scene_emitter(rg):
 def scene_header(rg):
     ground(rg,wet=(.2,.5,3.4,1.9),puddle=(.4,-.35,1.4,.55))
     x=np.linspace(-9,9,80); tube(np.c_[x,.5+0*x,0*x+.5],.5,POLY(),18)
-    sc=mat('start','#2f7d46',.4,coat=.3)
-    for tx in(-1.6,1.7):  # start connectors on the far side, tape running away down the bed
-        bpy.ops.mesh.primitive_cylinder_add(vertices=32,radius=.2,depth=.55,location=(tx,1.1,.45),rotation=(math.pi/2,0,0)); bpy.context.active_object.data.materials.append(sc); bpy.ops.object.shade_smooth()
-        bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=.1,depth=.45,location=(tx,1.15,.72)); bpy.context.active_object.data.materials.append(sc)
-        y=np.linspace(1.35,12,60); ftube(np.c_[tx+.12*np.sin(y*.5),y,.13+.28*np.clip((1.9-y)/0.55,0,1)],.3,.1,POLY(),flat=.55)
+    sc=mat('valve','#c8231b',.35,coat=.45,noise=60,col2='#b51f18'); dk=mat('valveb','#1d201e',.4)
+    for tx in(-1.6,1.7):  # red tape valves on the far side: body, barb into the header, lever handle on top, tape running away down the bed
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40,radius=.24,depth=.62,location=(tx,1.12,.45),rotation=(math.pi/2,0,0)); bpy.context.active_object.data.materials.append(sc); bpy.ops.object.shade_smooth()
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32,radius=.27,depth=.14,location=(tx,1.36,.45),rotation=(math.pi/2,0,0)); bpy.context.active_object.data.materials.append(sc); bpy.ops.object.shade_smooth()
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=.11,depth=.3,location=(tx,.85,.48),rotation=(math.pi/2,0,0)); bpy.context.active_object.data.materials.append(dk)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=.09,depth=.16,location=(tx,1.12,.74)); bpy.context.active_object.data.materials.append(sc)
+        bpy.ops.mesh.primitive_cube_add(size=1,location=(tx,1.12,.84)); h=bpy.context.active_object; h.scale=(.16,.62,.07); h.data.materials.append(sc); bpy.ops.object.shade_smooth()
+        y=np.linspace(1.42,12,60); ftube(np.c_[tx+.12*np.sin(y*.5),y,.13+.28*np.clip((1.95-y)/0.55,0,1)],.3,.1,POLY(),flat=.55)
     for k in range(10):
         a=math.radians(-35+7*k); jet(rg,V(-.3+.06*k,.05,.75),V(math.sin(a)*2.4,-1.4,5.2+rg.uniform(-.8,.4)),g=-26,T=.42,r=.026,drop=10,spread=.03)
 S={'tape':scene_tape,'fitting':scene_fitting,'emitter':scene_emitter,'header':scene_header}

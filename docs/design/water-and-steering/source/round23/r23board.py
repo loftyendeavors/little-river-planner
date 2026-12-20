@@ -57,7 +57,7 @@ def boards():
              '<div style="font-size:14px;line-height:20px;margin-top:8px">The same full-size tomato as the Spindly to Bullish strip, Balanced, rendered with the plant kit in the same framing and light: firm all day, flagged at midday, still limp by evening. Wilting changes only angles and tint, so every leaf stays itself. They read at 64 px on the phone.</div>'
              '<div style="margin-top:12px">%s</div>' % pic('r23-turgor-strip.webp', 'The tomato firm, flagging and limp'), pad='18px 22px'),
         card(title('The leak pictures, rendered the same way') +
-             '<div style="font-size:14px;line-height:20px;margin-top:8px">Tape split, fitting, emitter and header, each a patch of bed soil seen from a crouch, in the plant kit\u2019s light: lay-flat tape, a green lock fitting, a button emitter, the header with its start connectors, wet soil and a puddle. They replace round 22\u2019s flat icons and the drawn photo.</div>'
+             '<div style="font-size:14px;line-height:20px;margin-top:8px">Tape split, fitting, emitter and header, each a patch of bed soil seen from a crouch, in the plant kit\u2019s light: lay-flat tape, a green lock fitting, a button emitter, the header with its red tape valves, wet soil and a puddle. They replace round 22\u2019s flat icons and the drawn photo.</div>'
              '<div style="margin-top:12px">%s</div>' % pic('r23-leak-kinds.webp', 'Rendered tape split, fitting, emitter and header leaks'), pad='18px 22px')))
     walk2 = card(title('The walk: shorter titles, fewer words') + li([
         'Any leaks in the drip? → <b>Any leaks?</b> · Where is the leak? → <b>Where?</b> · What kind of leak? → <b>What kind?</b> · At midday, how do the full-size plants hold up? → <b>How do they hold up?</b>',
@@ -68,7 +68,7 @@ def boards():
         'Once a meter is fitted on a clock (the HC-075 on Greenhouse #2 first): Status says "HC-075 · measured"; a running zone shows gallons a minute; water today says 30.6 gal, measured; the leak card leads with gallons over its minutes, measured, on a bar a day.',
         'Shown as the "With a flow meter" moment on ClockPage, PhoneClockPage and Leaks.']), pad='18px 22px')
     mism = card(title('Matched to round 21', 'checked side by side with R21.dc.html') + li([
-        'Zones as a 7-column table with capital headers → tiles like Every zone, one figure and one line each.',
+        'Zones as a 7-column table with capital headers → tiles like Every zone, one figure and one line each, with a Run button on every tile (Stop while it runs).',
         'Status as five capital-labelled rows → label left, figure right, as on the fill table; four rows.',
         'The leak ladder as three big coloured boxes → three small marks in a line.',
         'Sign marks in Needs you\u2019s red-orange, so they read as numbers → leak red and Ideal green.',
