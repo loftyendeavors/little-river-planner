@@ -384,6 +384,25 @@ tryCase('beds marked soil, grow bags or containers fit the plan shape, in memory
   return [a[0] && b[0] && bad.wrong.length === 1 && bad.wrong[0].place === 'beds[].media', { plan: a[1], file: b[1], bad: bad.wrong }];
 });
 
+tryCase('irrigation zones with maxMinutes and maxRuns fit the plan shape, and older zones without them open unset (#800)', () => {
+  const W = require(path.join(APP, 'js/waterfeed.js'));
+  const g0 = FARM.gardens[0];
+  const b0 = FARM.beds.find(b => b.gardenId === g0.id && b.active !== false);
+  const startWf = FARM.lrfNext?.waterFeed || {};
+  const legacy = { id: 'z-legacy', gardenId: g0.id, name: 'Legacy valve', beds: [b0.id], rate: 2 };
+  let wf = { ...startWf, zones: { ...(startWf.zones || {}), 'z-legacy': legacy, 'z-bag': { id: 'z-bag', gardenId: g0.id, name: 'Bag valve', beds: [b0.id], rate: 2 } } };
+  wf = W.setZoneLimits(wf, 'z-bag', { maxMinutes: 6, maxRuns: 12 });
+  const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: wf } };
+  const a = fitsPlan(plan);
+  const b = fitsFile(plan);
+  const restored = IO.split(JSON.parse(JSON.stringify(IO.join(plan, split.attic)))).core;
+  const oldLimits = W.readZoneLimits(restored.lrfNext.waterFeed.zones['z-legacy']);
+  const bagLimits = W.readZoneLimits(restored.lrfNext.waterFeed.zones['z-bag']);
+  const bad = SH.check({ ...plan, lrfNext: { ...plan.lrfNext, waterFeed: { ...wf, zones: { 'z-bad': { ...legacy, maxMinutes: 'sixty' } } } } });
+  return [a[0] && b[0] && oldLimits.maxSet === false && oldLimits.maxMinutes === null && bagLimits.maxMinutes === 6 && bagLimits.maxRuns === 12
+    && bad.wrong.length === 1 && bad.wrong[0].place === 'lrfNext.waterFeed.zones.*.maxMinutes', { plan: a[1], file: b[1], oldLimits, bagLimits, bad: bad.wrong }];
+});
+
 // ── the check itself finds what it is there for ──
 const P0 = FARM.plantings[0];
 const withPlanting = change => ({ ...FARM, plantings: [{ ...P0, ...change }, ...FARM.plantings.slice(1)] });

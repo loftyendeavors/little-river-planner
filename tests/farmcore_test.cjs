@@ -2217,5 +2217,49 @@ t('valveConsensus (#799 Rules 5 & 6): reads placed soil meters from book.soil, t
   assert.strictEqual(b1.source, 'account');
   assert.strictEqual(c.lead.bed, '2');
 });
+t('soilWaterForward (#800): reads FAO-56 daily balance forward with forecast rain outdoors, ignores rain under cover, clips drainage, and classifies Ideal bands', () => {
+  assert.strictEqual(F.idealTarget(50), 77);
+  assert.strictEqual(F.idealTarget(55), 80);
+  assert.strictEqual(F.idealTarget(60), 82);
+  assert.strictEqual(F.rootZoneState(49.9, 50), 'Too dry');
+  assert.strictEqual(F.rootZoneState(50, 50), 'Getting dry');
+  assert.strictEqual(F.rootZoneState(57.9, 50), 'Getting dry');
+  assert.strictEqual(F.rootZoneState(58, 50), 'Ideal');
+  assert.strictEqual(F.rootZoneState(83.3, 55), 'Ideal');
+  assert.strictEqual(F.rootZoneState(96, 55), 'Too wet');
+  assert.strictEqual(F.rootZoneState(98, 55), 'Too wet');
+  const dates = ['2027-06-28', '2027-06-29', '2027-06-30', '2027-07-01', '2027-07-02', '2027-07-03', '2027-07-04'];
+  const sky = [1, 1, 1, 1.2, 0.7, 1, 1];
+  const rain = [0, 0, 0, 0.35, 0, 0, 0];
+  const days = dates.map((date, i) => ({ date, etcIn: 0.15 * sky[i], rainIn: rain[i], minutes: 10 }));
+  const outSim = F.soilWaterForward({ kind: 'out', tawIn: 1.0, refill: 50, inPerHour: 0.40, startLevel: 100 }, days);
+  assert.strictEqual(outSim.etcIn, 1.035);
+  assert.strictEqual(outSim.countedRainIn, 0.35);
+  assert.strictEqual(outSim.level, 78.2);
+  assert.strictEqual(outSim.state, 'Ideal');
+  // Covered house ignores rain completely
+  const houseSim = F.soilWaterForward({ kind: 'house', tawIn: 1.0, refill: 50, inPerHour: 0.40, startLevel: 100 }, days);
+  assert.strictEqual(houseSim.rainIn, 0);
+  assert.strictEqual(houseSim.countedRainIn, 0);
+  assert.strictEqual(houseSim.level, 43.2);
+  assert.strictEqual(houseSim.state, 'Too dry');
+  // Rain on an already full Monday clips excess to deep percolation so only stored rain counts
+  const wetMon = F.soilWaterForward(
+    { kind: 'out', tawIn: 1.0, refill: 50, inPerHour: 0.40, startLevel: 100 },
+    [{ date: '2027-06-28', etcIn: 0.15, rainIn: 0.50, minutes: 0 }]
+  );
+  assert.strictEqual(wetMon.drainedIn, 0.35);
+  assert.strictEqual(wetMon.countedRainIn, 0.15);
+  assert.strictEqual(wetMon.level, 100);
+  // extraMinutes adds a one-off run on the targeted day only
+  const withExtra = F.soilWaterForward(
+    { kind: 'out', tawIn: 1.0, refill: 50, inPerHour: 0.40, startLevel: 60 },
+    [{ date: '2027-07-03', etcIn: 0.20, rainIn: 0, minutes: 0 }, { date: '2027-07-04', etcIn: 0.20, rainIn: 0, minutes: 0 }],
+    { extraMinutes: { '2027-07-03': 60 } }
+  );
+  assert.strictEqual(withExtra.daily[0].minutes, 60);
+  assert.strictEqual(withExtra.daily[1].minutes, 0);
+  assert.strictEqual(withExtra.level, 60);
+});
 finished = true;
 

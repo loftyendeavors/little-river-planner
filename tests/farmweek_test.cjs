@@ -709,4 +709,219 @@ t('a short summary cannot replace a full sample day or fill absent humidity and 
   assert.deepStrictEqual([full.h1h, full.max, full.omax, full.lmrun], [6, 91, 65, null]);
   assert.strictEqual(day(samples.map(r => ({ ...r, h1: undefined }))).h1h, null);
 });
+
+t('sizeWeek (#800 June 28, 2027 examples): Glass East, Front Field South, House B peppers (bags in runs a day), and House A full size steer week match farming-unit figures', () => {
+  const dates = ['2027-06-28', '2027-06-29', '2027-06-30', '2027-07-01', '2027-07-02', '2027-07-03', '2027-07-04'];
+  const skyMon = [1, 1, 1, 1.2, 0.7, 1, 1];
+  const rainMon = [0, 0, 0, 0.35, 0, 0, 0];
+  const daysFor = (et, sky, rain) => dates.map((date, i) => ({ date, etcIn: et * sky[i], rainIn: rain[i] }));
+
+  // 1. Glass East starts Monday at 100%: 1.035 in use - 0.23 in gap - 0.35 in rain = 0.455 in at 0.40 in/hr -> 9.75 raw -> 10 min/day, ending Ideal (78.2%)
+  const glassEast = { id: 'o2', kind: 'out', tawIn: 1.0, refill: 50, inPerHour: 0.40, maxMinutes: 45 };
+  const rGE = FW.sizeWeek({ date: '2027-06-28', startLevel: 100, lastMinutesADay: 30, forecastDays: daysFor(0.15, skyMon, rainMon) }, glassEast);
+  assert.strictEqual(rGE.minutesADay, 10);
+  assert.strictEqual(rGE.minutesARun, 10);
+  assert.strictEqual(rGE.runsADay, 1);
+  assert.strictEqual(rGE.raw, 9.75);
+  assert.strictEqual(rGE.max, 45);
+  assert.strictEqual(rGE.maxSet, true);
+  assert.strictEqual(rGE.capped, false);
+  assert.strictEqual(rGE.wanted, null);
+  assert.strictEqual(rGE.steerWeek, false);
+  assert.deepStrictEqual(rGE.needIn, { use: 1.035, gap: -0.23, rain: 0.35 });
+  assert.deepStrictEqual(rGE.endsSunday, { level: 78.2, state: 'Ideal' });
+  assert.ok(rGE.minutesADay < 30, 'zone at top on Monday gets fewer minutes than last week');
+
+  // 2. Front Field South starts under refill (43.1%): 28 -> 37 min/day, ends Ideal (78.9%), and dips first when Monday is hot before climbing to Ideal
+  const ffSouth = { id: 'o1', kind: 'out', tawIn: 1.2, refill: 50, inPerHour: 0.45, maxMinutes: 60 };
+  const rFFS = FW.sizeWeek({ date: '2027-06-28', startLevel: 43.1, lastMinutesADay: 28, forecastDays: daysFor(0.27, skyMon, rainMon) }, ffSouth);
+  assert.strictEqual(rFFS.minutesADay, 37);
+  assert.strictEqual(rFFS.minutesARun, 37);
+  assert.strictEqual(rFFS.runsADay, 1);
+  assert.strictEqual(rFFS.capped, false);
+  assert.deepStrictEqual(rFFS.endsSunday, { level: 78.9, state: 'Ideal' });
+  const hotMonDays = daysFor(0.27, [1.2, 1, 1, 1, 0.7, 1, 1], rainMon);
+  const rDip = FW.sizeWeek({ date: '2027-06-28', startLevel: 43.1, lastMinutesADay: 28, forecastDays: hotMonDays }, ffSouth);
+  const dipSim = F.soilWaterForward(
+    { ...ffSouth, startLevel: 43.1 },
+    hotMonDays.map(d => ({ ...d, minutes: rDip.minutesADay }))
+  );
+  assert.ok(dipSim.daily[0].level < 43.1, 'dips below starting level on a hot Monday first');
+  assert.strictEqual(rDip.endsSunday.state, 'Ideal');
+
+  // 3. House B peppers (bags, 3 min a run): sizes in whole runs a day -> 3 min x 9 runs (27 min/day), ending Ideal (83.3%) vs 10 runs (98.0% Too wet)
+  const hbPep = { id: 'b2', kind: 'bags', tawIn: 1.0, refill: 55, inPerHour: 0.42, minutesARun: 3, runsADay: 10, maxMinutes: 6 };
+  const rPep = FW.sizeWeek({ date: '2027-06-28', startLevel: 89, forecastDays: daysFor(0.20, skyMon, rainMon) }, hbPep);
+  assert.strictEqual(rPep.minutesARun, 3);
+  assert.strictEqual(rPep.runsADay, 9);
+  assert.strictEqual(rPep.minutesADay, 27);
+  assert.strictEqual(rPep.max, 30);
+  assert.strictEqual(rPep.maxSet, true);
+  assert.strictEqual(rPep.capped, false);
+  assert.strictEqual(rPep.needIn.rain, 0);
+  assert.deepStrictEqual(rPep.endsSunday, { level: 83.3, state: 'Ideal' });
+  const sim10 = F.soilWaterForward({ ...hbPep, startLevel: 89 }, daysFor(0.20, skyMon, rainMon).map(d => ({ ...d, minutes: 30 })));
+  assert.deepStrictEqual({ level: sim10.level, state: sim10.state }, { level: 98, state: 'Too wet' });
+
+  // 4. House A full size keeps steer plan (14 min x 3 runs, 42 min/day, Thu off) this week; next week (no steer) IS sized
+  const haFull = { id: 'a1', kind: 'house', tawIn: 1.5, refill: 60, inPerHour: 0.262, minutesARun: 14, runsADay: 3, maxMinutes: 30 };
+  const steer = { active: true, week: '2027-W26', skipDays: ['2027-07-01'] };
+  const rSteer = FW.sizeWeek({ date: '2027-06-28', startLevel: 80.4, forecastDays: daysFor(0.19, skyMon, rainMon), steer }, haFull);
+  assert.strictEqual(rSteer.steerWeek, true);
+  assert.strictEqual(rSteer.minutesARun, 14);
+  assert.strictEqual(rSteer.runsADay, 3);
+  assert.strictEqual(rSteer.minutesADay, 42);
+  assert.deepStrictEqual(rSteer.skipDays, ['2027-07-01']);
+  assert.strictEqual(rSteer.needIn.rain, 0);
+  const nextDates = ['2027-07-05', '2027-07-06', '2027-07-07', '2027-07-08', '2027-07-09', '2027-07-10', '2027-07-11'];
+  const nextDays = nextDates.map((date, i) => ({ date, etcIn: 0.19 * skyMon[i], rainIn: 0 }));
+  const rNext = FW.sizeWeek({ date: '2027-07-05', startLevel: rSteer.endsSunday.level, forecastDays: nextDays, steer }, haFull);
+  assert.strictEqual(rNext.steerWeek, false);
+  assert.strictEqual(rNext.runsADay, 3);
+  assert.ok(rNext.minutesADay > 42, 'next week climbs back from steer dip');
+  assert.strictEqual(rNext.endsSunday.state, 'Ideal');
+});
+
+t('sizeOneOff (#800 Friday July 2 missed rain): seven outside zones share one cause key, Front Field South caps at 60 min (wanted 66) ending Ideal at 73.1%, and zones staying above refill return null', () => {
+  const dates = ['2027-06-28', '2027-06-29', '2027-06-30', '2027-07-01', '2027-07-02', '2027-07-03', '2027-07-04'];
+  const skyMon = [1, 1, 1, 1.2, 0.7, 1, 1];
+  const skyNow = [1, 1, 1, 1.2, 1, 1.2, 1.2];
+  const rainMon = [0, 0, 0, 0.35, 0, 0, 0];
+  const rainNow = [0, 0, 0, 0.02, 0, 0, 0];
+  const buildDays = (et, sky, rain) => dates.map((date, i) => ({ date, etcIn: et * sky[i], rainIn: rain[i] }));
+  const sevenOutside = [
+    { id: 'o1', name: 'Front Field South', tawIn: 1.2, refill: 50, inPerHour: 0.45, maxMinutes: 60, et: 0.27, start: 43.1 },
+    { id: 'o2', name: 'Glass East', tawIn: 1.0, refill: 50, inPerHour: 0.40, maxMinutes: 45, et: 0.15, start: 100 },
+    { id: 'o3', name: 'Front Field North', tawIn: 1.2, refill: 50, inPerHour: 0.50, maxMinutes: 60, et: 0.21, start: 66 },
+    { id: 'o4', name: 'Glass Front', tawIn: 1.0, refill: 50, inPerHour: 0.60, maxMinutes: 45, et: 0.20, start: 72 },
+    { id: 'o5', name: 'Glass North', tawIn: 1.0, refill: 50, inPerHour: 0.60, maxMinutes: 45, et: 0.17, start: 84 },
+    { id: 'o6', name: 'Berry Patches', tawIn: 1.4, refill: 50, inPerHour: 0.52, maxMinutes: 45, et: 0.18, start: 75 },
+    { id: 'o7', name: 'Hill Garden', tawIn: 1.2, refill: 50, inPerHour: 0.47, maxMinutes: 45, et: 0.18, start: 80 }
+  ];
+  const oneOffs = [];
+  for (const spec of sevenOutside) {
+    const z = { id: spec.id, kind: 'out', tawIn: spec.tawIn, refill: spec.refill, inPerHour: spec.inPerHour, maxMinutes: spec.maxMinutes };
+    const mon = FW.sizeWeek({ date: '2027-06-28', startLevel: spec.start, forecastDays: buildDays(spec.et, skyMon, rainMon) }, z);
+    const off = FW.sizeOneOff({
+      startLevel: spec.start,
+      minutesADay: mon.minutesADay,
+      days: buildDays(spec.et, skyNow, rainNow),
+      plannedDays: buildDays(spec.et, skyMon, rainMon)
+    }, z, '2027-07-02');
+    assert.ok(off && off.day === '2027-07-03' && off.runs === 1, `${spec.name} needs a Saturday one-off`);
+    oneOffs.push({ id: spec.id, off });
+  }
+  const causes = new Set(oneOffs.map(x => x.off.cause));
+  assert.strictEqual(causes.size, 1, 'all seven outside zones share one cause key');
+  assert.strictEqual([...causes][0], 'missed-rain:2027-07-01:2027-07-03');
+  const ffs = oneOffs.find(x => x.id === 'o1').off;
+  assert.strictEqual(ffs.minutes, 60);
+  assert.strictEqual(ffs.runs, 1);
+  assert.strictEqual(ffs.raw, 66.17);
+  assert.strictEqual(ffs.capped, true);
+  assert.strictEqual(ffs.wanted, 66);
+  assert.deepStrictEqual(ffs.endsSunday, { level: 73.1, state: 'Ideal' });
+  // A zone that stays above refill (even below Ideal, e.g. Getting dry ~65%) returns null; Monday and Sunday also return null
+  const gettingDry = { id: 'o-above-refill', kind: 'out', tawIn: 1.4, refill: 50, inPerHour: 0.50, maxMinutes: 45 };
+  assert.strictEqual(FW.sizeOneOff({ startLevel: 70, minutesADay: 18, days: buildDays(0.15, skyNow, rainNow), plannedDays: buildDays(0.15, skyMon, rainMon) }, gettingDry, '2027-07-02'), null);
+  const ffsZone = { id: 'o1', kind: 'out', tawIn: 1.2, refill: 50, inPerHour: 0.45, maxMinutes: 60 };
+  assert.strictEqual(FW.sizeOneOff({ startLevel: 43.1, minutesADay: 37, days: buildDays(0.27, skyNow, rainNow), plannedDays: buildDays(0.27, skyMon, rainMon) }, ffsZone, '2027-06-28'), null);
+  assert.strictEqual(FW.sizeOneOff({ startLevel: 43.1, minutesADay: 37, days: buildDays(0.27, skyNow, rainNow), plannedDays: buildDays(0.27, skyMon, rainMon) }, ffsZone, '2027-07-04'), null);
+});
+
+t('sizeWeek and sizeOneOff (#800 hard maximums & bag zones): no week or one-off exceeds maxMinutes/maxRuns, capped ones end where max leaves them, and unset maxMinutes returns maxSet: false', () => {
+  const dates = ['2027-06-28', '2027-06-29', '2027-06-30', '2027-07-01', '2027-07-02', '2027-07-03', '2027-07-04'];
+  const hotDays = dates.map(date => ({ date, etcIn: 0.30, rainIn: 0 }));
+  // Outside zone capped at maxMinutes: 20 (wants > 40) ends drier than Ideal
+  const outCap = { id: 'z-out-cap', kind: 'out', tawIn: 1.2, refill: 50, inPerHour: 0.40, maxMinutes: 20 };
+  const rOutCap = FW.sizeWeek({ date: '2027-06-28', startLevel: 45, forecastDays: hotDays }, outCap);
+  assert.strictEqual(rOutCap.capped, true);
+  assert.strictEqual(rOutCap.minutesARun, 20);
+  assert.strictEqual(rOutCap.minutesADay, 20);
+  assert.strictEqual(rOutCap.max, 20);
+  assert.strictEqual(rOutCap.maxSet, true);
+  assert.ok(rOutCap.wanted > 20);
+  assert.strictEqual(rOutCap.endsSunday.state, 'Too dry');
+  // Same zone without maxMinutes (older backup) is uncapped and marked maxSet: false
+  const outNoMax = { id: 'z-out-nomax', kind: 'out', tawIn: 1.2, refill: 50, inPerHour: 0.40 };
+  const rNoMax = FW.sizeWeek({ date: '2027-06-28', startLevel: 45, forecastDays: hotDays }, outNoMax);
+  assert.strictEqual(rNoMax.maxSet, false);
+  assert.strictEqual(rNoMax.max, null);
+  assert.strictEqual(rNoMax.capped, false);
+  assert.strictEqual(rNoMax.wanted, null);
+  assert.strictEqual(rNoMax.minutesADay, rOutCap.wanted);
+  assert.strictEqual(rNoMax.endsSunday.state, 'Ideal');
+  // House zone scales daily cap by 3 runs a day
+  const houseCap = { id: 'z-house-cap', kind: 'house', tawIn: 1.5, refill: 60, inPerHour: 0.30, maxMinutes: 10 };
+  const rHouseCap = FW.sizeWeek({ date: '2027-06-28', startLevel: 50, forecastDays: hotDays }, houseCap);
+  assert.strictEqual(rHouseCap.runsADay, 3);
+  assert.strictEqual(rHouseCap.max, 30);
+  assert.strictEqual(rHouseCap.minutesARun, 10);
+  assert.strictEqual(rHouseCap.minutesADay, 30);
+  assert.strictEqual(rHouseCap.capped, true);
+  assert.ok(rHouseCap.wanted > 30);
+  // Bag zone caps runs at default maxRuns (= current runsADay) when maxRuns is unset, and expands when maxRuns is raised
+  const bagDef = { id: 'z-bag-cap', kind: 'bags', tawIn: 0.9, refill: 55, inPerHour: 0.43, minutesARun: 3, runsADay: 10, maxMinutes: 6 };
+  const rBagCap = FW.sizeWeek({ date: '2027-06-28', startLevel: 50, forecastDays: hotDays }, bagDef);
+  assert.strictEqual(rBagCap.minutesARun, 3);
+  assert.strictEqual(rBagCap.runsADay, 10);
+  assert.strictEqual(rBagCap.minutesADay, 30);
+  assert.strictEqual(rBagCap.max, 30);
+  assert.strictEqual(rBagCap.capped, true);
+  assert.ok(rBagCap.wanted > 30);
+  const rBagOpen = FW.sizeWeek({ date: '2027-06-28', startLevel: 50, forecastDays: hotDays }, { ...bagDef, maxRuns: 18 });
+  assert.strictEqual(rBagOpen.capped, false);
+  assert.strictEqual(rBagOpen.minutesARun, 3);
+  assert.ok(rBagOpen.runsADay > 10 && rBagOpen.runsADay <= 18);
+  assert.strictEqual(rBagOpen.endsSunday.state, 'Ideal');
+  // Bag zone one-off adds extra runs at fixed minutesARun without exceeding maxRuns total runs on that day
+  const bagOneOff = FW.sizeOneOff({
+    startLevel: 65,
+    minutesARun: 3,
+    runsADay: 9,
+    days: dates.map((date, i) => ({ date, etcIn: i >= 5 ? 0.36 : 0.22, rainIn: 0 })),
+    plannedDays: dates.map(date => ({ date, etcIn: 0.22, rainIn: 0 }))
+  }, { ...bagDef, maxRuns: 11 }, '2027-07-02');
+  assert.ok(bagOneOff && bagOneOff.day === '2027-07-03');
+  assert.strictEqual(bagOneOff.runs, 2, '9 scheduled + 2 extra = 11 maxRuns');
+  assert.strictEqual(bagOneOff.minutes, 6);
+  assert.strictEqual(bagOneOff.capped, true);
+  assert.ok(bagOneOff.wanted > 6);
+  assert.strictEqual(bagOneOff.cause, 'forecast-demand:2027-07-03');
+});
+
+t('farmWeek (#800 valveLine.thisWeek, leak hold & #799 integration on Example Farm): fills thisWeek with water forecast, keeps steer week, holds leaking zone unsized, and integrates #799 consensus rate', () => {
+  const haBeds = [...new Set(tomatoes.map(o => o.bedId))].slice(0, 2);
+  const p0 = tomatoes.find(o => o.bedId === haBeds[0]).plantingId;
+  const tapeId = W.BUILT_IN.tapes[0].id;
+  const zone = { id: 'za-ap', gardenId: HA, name: 'House A autopilot', beds: haBeds, maxMinutes: 45 };
+  const withOneSet = plan.plantings.map(p => (p.id === p0 ? { ...p, tapeLines: 3, tapeLinesAt: at(MON) } : p));
+  const book = { zones: { 'za-ap': zone }, setups: { [HA]: { tape: tapeId } } };
+  // Without water forecast, thisWeek stays null as before
+  const noFc = FW.farmWeek(engOf(book, { plantings: withOneSet }), MON).valves[HA][0];
+  assert.strictEqual(noFc.thisWeek.runsADay, null);
+  assert.strictEqual(noFc.thisWeek.minutesARun, null);
+  // With water forecast, thisWeek fills runsADay, minutesARun, minutesADay, and sizing using #799 lead rate
+  const weekDays = ['2027-05-10', '2027-05-11', '2027-05-12', '2027-05-13', '2027-05-14', '2027-05-15', '2027-05-16'];
+  const forecast = { sun: 0.8, days: weekDays.map(date => ({ date, et0In: 0.22, rainIn: 0.40 })) };
+  const withFc = FW.farmWeek(engOf(book, { plantings: withOneSet }), MON, { forecast }).valves[HA][0];
+  assert.strictEqual(withFc.thisWeek.runsADay, 3);
+  assert.ok(Number.isInteger(withFc.thisWeek.minutesARun) && withFc.thisWeek.minutesARun >= 1);
+  assert.strictEqual(withFc.thisWeek.minutesADay, withFc.thisWeek.minutesARun * 3);
+  assert.strictEqual(withFc.thisWeek.sizing.needIn.rain, 0, 'house counts no rain');
+  assert.strictEqual(withFc.thisWeek.sizing.maxSet, true);
+  assert.strictEqual(withFc.thisWeek.sizing.endsSunday.state, 'Ideal');
+  // Open found leak (#880/#935) holds zone unsized in both sizeWeek and sizeOneOff
+  const withLeak = K.leak(book, HA, '2027-05-09', { id: 'lk-800', zoneId: 'za-ap', result: 'found', bedId: haBeds[0], kind: 'tape', spot: 'door', at: at('2027-05-09') });
+  const leakEng = engOf(withLeak, { plantings: withOneSet });
+  const leakSized = FW.sizeWeek({ eng: leakEng, book: withLeak, date: MON, forecastDays: forecast.days, minutesARun: 12, runsADay: 3 }, zone);
+  assert.strictEqual(leakSized.leakHeld, true);
+  assert.strictEqual(leakSized.minutesADay, 36);
+  assert.strictEqual(leakSized.raw, null);
+  // Passing a fresher book with a leak on an older eng still holds the zone
+  const leakBookOnly = FW.sizeWeek({ eng: engOf(book, { plantings: withOneSet }), book: withLeak, date: MON, forecastDays: forecast.days, minutesARun: 12, runsADay: 3 }, zone);
+  assert.strictEqual(leakBookOnly.leakHeld, true);
+  const leakOff = FW.sizeOneOff({ eng: leakEng, book: withLeak, startLevel: 35, minutesADay: 36, days: forecast.days }, zone, '2027-05-14');
+  assert.strictEqual(leakOff, null);
+});
 finished = true;

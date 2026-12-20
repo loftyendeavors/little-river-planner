@@ -204,7 +204,7 @@
       gallons: whole ? round((sum.metered || 0) + (sum.estimated || 0), 1) : null,
       inches: !whole || inches.includes(null) ? null : round(inches.reduce((total, x) => total + x, 0), 2) };
   }
-  /** One valve's line for the week. The four figures of a schedule stay empty until #497 works them out; what the week already changes for this valve is said in the digest's own words. In a house the model does not steer there is no week: the valve runs as scheduled. */
+  /** One valve's line for the week. When a water forecast is given, thisWeek is sized by #800; what the week already changes for this valve is said in the digest's own words. In a house the model does not steer there is no week: the valve runs as scheduled. */
   function valveLine(ctx, zone, { week, walk, day, seen, current, areaOf, consensus }) {
     const { eng, book, opts } = ctx;
     const plantings = zone.occupants.map(o => eng.planting(o.plantingId));
@@ -214,10 +214,53 @@
     const byHand = !!week && week.mode === 'hand';
     const changes = byHand || !week ? [] : F.digest(week, current).changes.filter(c => c.module === 'water' && c.unitId === zone.id);
     const checks = plantings.map(p => ({ plantingId: p.id, ...W.plantingFertility(seen, p, eng.plan, { asOf: day }) })).filter(x => x.latestCheck);
+    const lastWeek = lastWeekOf(ctx, zone.id, areaOf);
+    const savedZone = (book.zones && book.zones[zone.id]) || zone;
+    const sized = !byHand && hasWaterForecast(opts && opts.forecast)
+      ? sizeWeek({
+        eng,
+        book: seen,
+        date: day,
+        opts,
+        forecast: opts.forecast,
+        forecastDays: opts.forecast && Array.isArray(opts.forecast.days) ? opts.forecast.days : undefined,
+        week,
+        walk,
+        consensus,
+        lastWeek,
+        runs: ctx.runs,
+        areaFor: ctx.areaFor,
+        timeZone: ctx.timeZone,
+        farmDay: ctx.farmDay
+      }, savedZone)
+      : null;
+    const lastDayMins = lastWeek && finite(lastWeek.minutesARun) && lastWeek.runs > 0 && lastWeek.days > 0
+      ? Math.round(lastWeek.minutesARun * (lastWeek.runs / lastWeek.days))
+      : null;
+    let state = byHand ? 'held' : changes.length ? 'proposed' : 'as scheduled';
+    if (!byHand && sized) {
+      if (sized.leakHeld) {
+        state = 'as scheduled';
+      } else if (changes.length || sized.steerWeek || (lastDayMins != null && sized.minutesADay != null && sized.minutesADay !== lastDayMins)) {
+        state = 'proposed';
+      }
+    }
+    const thisWeek = sized
+      ? {
+        state,
+        runsADay: sized.runsADay,
+        minutesARun: sized.minutesARun,
+        minutesADay: sized.minutesADay,
+        first: lastWeek ? lastWeek.first : null,
+        last: lastWeek ? lastWeek.last : null,
+        changes,
+        sizing: sized
+      }
+      : { state, runsADay: null, minutesARun: null, first: null, last: null, changes };
     return { zoneId: zone.id, name: zone.name, gardenId: zone.gardenId, controller: zone.controller, station: zone.station, beds: zone.bedIds,
       crops: [...new Set(zone.occupants.map(o => o.crop || o.cropId))],
-      lastWeek: lastWeekOf(ctx, zone.id, areaOf),
-      thisWeek: { state: byHand ? 'held' : changes.length ? 'proposed' : 'as scheduled', runsADay: null, minutesARun: null, first: null, last: null, changes },
+      lastWeek,
+      thisWeek,
       consensus: consensus || null,
       feed: { injectors: [...injectors.values()].map(d => ({ id: d.id, name: d.name })), ratio: injectors.size === 1 ? [...injectors.values()][0].ratio : null, sharedWith: [] },
       restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, ...(turgor ? { turgor } : {}),
@@ -420,7 +463,879 @@
     return result;
   }
 
-  const api = { climateOutlook, farmWeek, NO_PLACE };
+  // ── water autopilot sizing (#800) ──
+  const HOUSE_RUNS = 3;
+  const MISSED_RAIN_MIN_IN = 0.05;
+  const HOT_DEMAND_DELTA_IN = 0.02;
+  const HOT_HIGH_DELTA_F = 5;
+  const MM_PER_IN = 25.4;
+  const roundClean = (n, places) => {
+    const r = Number(n.toFixed(places));
+    return Object.is(r, -0) ? 0 : r;
+  };
+  function hasWaterForecast(forecast) {
+    if (!forecast || typeof forecast !== 'object') {
+      return false;
+    }
+    if (Array.isArray(forecast.days) && forecast.days.length > 0) {
+      return true;
+    }
+    return finite(forecast.et0In) || finite(forecast.et0Mm);
+  }
+  function resolveZoneRecord(ctx, zone) {
+    const book = (ctx && ctx.book) || (ctx && ctx.eng ? F.waterFeedOf(ctx.eng) : {});
+    if (typeof zone === 'string') {
+      return { z: (book.zones && book.zones[zone]) || null, book };
+    }
+    if (!zone || typeof zone !== 'object') {
+      return { z: null, book };
+    }
+    const saved = zone.id && book.zones && book.zones[zone.id] ? book.zones[zone.id] : null;
+    if (!saved) {
+      return { z: zone, book };
+    }
+    return {
+      z: { ...saved, ...zone, beds: zone.beds || zone.bedIds || saved.beds },
+      book
+    };
+  }
+  function resolveZoneKind(ctx, z, weekStart) {
+    const rawKind = z.kind || (ctx && ctx.kind) || null;
+    const rawMethod = z.method || (ctx && ctx.method) || null;
+    const bedIds = Array.isArray(z.beds) ? z.beds : Array.isArray(z.bedIds) ? z.bedIds : [];
+    const eng = ctx && ctx.eng;
+    const firstBed = eng ? bedIds.map(id => eng.bedOf(id)).find(Boolean) : null;
+    const gardenId = z.gardenId || (firstBed && firstBed.gardenId) || null;
+    const garden = eng && gardenId ? (eng.plan.gardens || []).find(g => g.id === gardenId) || null : null;
+    const links = (ctx && (ctx.links || (ctx.opts && ctx.opts.links))) || {};
+    const link = gardenId ? links[gardenId] : undefined;
+    let kind;
+    if (rawKind === 'bags' || rawKind === 'bag' || rawMethod === 'bag') {
+      kind = 'bags';
+    } else if (rawKind === 'house') {
+      kind = 'house';
+    } else if (rawKind === 'out') {
+      kind = 'out';
+    } else {
+      const occs = eng && bedIds.length ? F.occupants(eng, bedIds, weekStart, link) : [];
+      const hasBag = occs.length > 0 && occs.some(o => o.method === 'bag');
+      const isCoveredGarden = Boolean(
+        garden && (
+          ['greenhouse', 'tunnel'].includes(garden.type)
+          || ['heated', 'tunnel'].includes(garden.growingEnvironment)
+          || (eng && F.houseIds(eng).includes(garden.id))
+        )
+      );
+      if (hasBag) {
+        kind = 'bags';
+      } else if (isCoveredGarden) {
+        kind = 'house';
+      } else {
+        kind = 'out';
+      }
+    }
+    const covered = typeof z.covered === 'boolean'
+      ? z.covered
+      : typeof (ctx && ctx.covered) === 'boolean'
+        ? ctx.covered
+        : kind !== 'out';
+    return { kind, covered, bedIds, gardenId, garden, link };
+  }
+  function resolveSkipSet(rawSkip, weekDays) {
+    const out = new Set();
+    if (!rawSkip) {
+      return out;
+    }
+    const list = rawSkip instanceof Set ? [...rawSkip] : Array.isArray(rawSkip) ? rawSkip : [];
+    for (const item of list) {
+      if (typeof item === 'string' && weekDays.includes(item)) {
+        out.add(item);
+      } else if (Number.isInteger(item) && item >= 0 && item < weekDays.length) {
+        out.add(weekDays[item]);
+      }
+    }
+    return out;
+  }
+  function resolveSteer(ctx, z, weekStart, weekDays) {
+    const weekIso = A.weekOf(weekStart);
+    const skipSet = resolveSkipSet(ctx?.skipDays ?? z?.skipDays ?? z?.skip, weekDays);
+    let steerWeek = false;
+    const steerPlan = { minutesADay: null, minutesARun: null, runsADay: null };
+    const applySteerObj = obj => {
+      if (!obj || typeof obj !== 'object') {
+        return;
+      }
+      if (obj.active === false) {
+        return;
+      }
+      const targetZone = obj.zoneId || (obj.lands && obj.lands.zoneId) || null;
+      if (targetZone && z.id && targetZone !== z.id) {
+        return;
+      }
+      if (obj.week && obj.week !== weekIso) {
+        return;
+      }
+      if (obj.date && mondayOf(obj.date) !== weekStart) {
+        return;
+      }
+      steerWeek = true;
+      const rawSkips = obj.skipDays || obj.skip
+        || ((!obj.id || obj.id === 'drier') ? (obj.days || (obj.lands && obj.lands.days)) : null);
+      for (const d of resolveSkipSet(rawSkips, weekDays)) {
+        skipSet.add(d);
+      }
+      if (finite(obj.minutesADay)) {
+        steerPlan.minutesADay = obj.minutesADay;
+      }
+      if (finite(obj.minutesARun)) {
+        steerPlan.minutesARun = obj.minutesARun;
+      }
+      if (finite(obj.runsADay)) {
+        steerPlan.runsADay = obj.runsADay;
+      }
+    };
+    const rawSteer = (ctx && ctx.steer && typeof ctx.steer === 'object' && z.id && ctx.steer[z.id] && typeof ctx.steer[z.id] === 'object')
+      ? ctx.steer[z.id]
+      : (ctx && ctx.steer) || z.steer || null;
+    if (rawSteer === true) {
+      steerWeek = true;
+    } else if (rawSteer && typeof rawSteer === 'object') {
+      applySteerObj(rawSteer);
+    }
+    if (ctx && ctx.steerWeek === true) {
+      steerWeek = true;
+    } else if (z && z.steerWeek === true) {
+      steerWeek = true;
+    }
+    const wk = ctx && ctx.week;
+    if (wk && wk.date && mondayOf(wk.date) === weekStart) {
+      const firstMove = wk.move && wk.move.kind === 'move' ? wk.move.first : null;
+      if (firstMove && firstMove.lever === 'water' && firstMove.lands && firstMove.lands.zoneId === z.id) {
+        steerWeek = true;
+        if (firstMove.id === 'drier' && Array.isArray(firstMove.lands.days)) {
+          for (const d of resolveSkipSet(firstMove.lands.days, weekDays)) {
+            skipSet.add(d);
+          }
+        }
+      } else if (wk.lever === 'water' && wk.rows && Array.isArray(wk.rows.water)) {
+        const row = wk.rows.water.find(r => r && r.unitId === z.id);
+        if (row && row.status === 'ok' && row.timing && row.timing.lean !== 0) {
+          steerWeek = true;
+        }
+      }
+    }
+    return { steerWeek, skipSet, steerPlan };
+  }
+  function resolveZoneLeakHeld(ctx, z, book, day) {
+    if ((ctx && ctx.leakHeld === true) || (z && z.leakHeld === true)) {
+      return true;
+    }
+    if (ctx && ctx.leaks && ctx.leaks.states && z.id && ctx.leaks.states[z.id] && ctx.leaks.states[z.id].held) {
+      return true;
+    }
+    if (ctx && ctx.week && ctx.week.rows && Array.isArray(ctx.week.rows.water) && z.id) {
+      const row = ctx.week.rows.water.find(r => r && r.unitId === z.id);
+      if (row && row.status === 'as-approved') {
+        return true;
+      }
+    }
+    if (ctx && ctx.eng && z && z.id) {
+      const engBook = F.waterFeedOf(ctx.eng);
+      const leakEng = book && book !== engBook
+        ? { ...ctx.eng, plan: { ...ctx.eng.plan, lrfNext: { ...(ctx.eng.plan.lrfNext || {}), waterFeed: book } } }
+        : ctx.eng;
+      const report = F.leakReport(leakEng, day);
+      if (report && report.states && report.states[z.id] && report.states[z.id].held) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function et0FromEntry(entry, date, covered) {
+    if (!entry || typeof entry !== 'object') {
+      return null;
+    }
+    if (finite(entry.et0In) && entry.et0In >= 0) {
+      return entry.et0In;
+    }
+    if (finite(entry.et0Mm) && entry.et0Mm >= 0) {
+      return entry.et0Mm / MM_PER_IN;
+    }
+    if (finite(entry.tmaxF) && finite(entry.tminF)) {
+      const lat = finite(entry.lat) ? entry.lat : 41.6;
+      if (!covered) {
+        const res = F.etoOutdoor({ date: entry.date || date, lat, ...entry });
+        if (res && res.ok && finite(res.etoIn)) {
+          return res.etoIn;
+        }
+      }
+      const mm = F.etoHargreaves({ date: entry.date || date, tmaxF: entry.tmaxF, tminF: entry.tminF, lat, cover: covered ? F.COVER : null });
+      if (finite(mm)) {
+        return mm / MM_PER_IN;
+      }
+    }
+    return null;
+  }
+  function resolveZoneHydrology(ctx, z, book, weekStart, meta) {
+    const { kind, bedIds, gardenId, garden, link } = meta;
+    const eng = ctx && ctx.eng;
+    const forecast = (ctx && ctx.forecast) || (ctx && ctx.opts && ctx.opts.forecast) || null;
+    const forecastDays = (ctx && Array.isArray(ctx.forecastDays) && ctx.forecastDays)
+      || (forecast && Array.isArray(forecast.days) && forecast.days)
+      || (ctx && Array.isArray(ctx.days) && ctx.days)
+      || null;
+    let consensus = (ctx && ctx.consensus) || null;
+    if (!consensus && eng && bedIds.length > 0) {
+      const walk = ctx && ctx.walk;
+      const walkCheckin = (ctx && ctx.checkin) || (walk ? checkin(eng, walk) : undefined);
+      consensus = F.valveConsensus(eng, book, z, weekStart, {
+        checkin: walkCheckin,
+        link,
+        forecastDays: forecastDays || undefined,
+        et0In: forecast && finite(forecast.et0In) ? forecast.et0In : undefined,
+        hotEt0In: forecast && finite(forecast.hotEt0In) ? forecast.hotEt0In : undefined
+      });
+    }
+    const areaOf = eng && garden
+      ? (ctx && typeof ctx.areaFor === 'function' ? ctx.areaFor(gardenId) : W.bedBasis(eng, garden).areaOf)
+      : null;
+    let rate = null;
+    if (ctx && finite(ctx.inPerHour) && ctx.inPerHour > 0) {
+      rate = ctx.inPerHour;
+    } else if (finite(z.inPerHour) && z.inPerHour > 0) {
+      rate = z.inPerHour;
+    } else if (eng) {
+      const baseRate = areaOf ? inPerHour(eng, book, z, weekStart, areaOf) : null;
+      const plantedBeds = consensus ? consensus.beds.length : 0;
+      const distinctCrops = consensus ? new Set(consensus.beds.map(b => b.crop || b.cropId).filter(Boolean)).size : 0;
+      const hasAssumed = consensus ? consensus.beds.some(b => b.assumed) : false;
+      const varyingRates = consensus && consensus.beds.length > 1 && new Set(consensus.beds.map(b => b.inPerHour).filter(finite)).size > 1;
+      const leadRate = consensus && consensus.lead && finite(consensus.lead.inPerHour) && consensus.lead.inPerHour > 0
+        ? consensus.lead.inPerHour
+        : null;
+      const useLead = Boolean(consensus && (distinctCrops > 1 || hasAssumed || varyingRates || (plantedBeds >= 1 && !baseRate)) && leadRate);
+      if (useLead) {
+        rate = leadRate;
+      } else if (baseRate && baseRate > 0) {
+        rate = baseRate;
+      } else if (kind === 'bags' && finite(z.rate) && z.rate > 0 && bedIds.length > 0) {
+        const areas = bedIds.map(id => {
+          const b = eng.bedOf(id);
+          return b && b.w > 0 && b.l > 0 ? b.w * b.l : 0;
+        });
+        if (areas.length && areas.every(a => a > 0)) {
+          rate = W.inchesOver(z.rate * 60, areas.reduce((s, a) => s + a, 0));
+        }
+      }
+    }
+    const lead = consensus && consensus.lead ? consensus.lead : null;
+    const method = kind === 'bags' ? 'bag' : 'soil';
+    const d0 = F.SOIL_DEFAULTS[method] || F.SOIL_DEFAULTS.soil;
+    let tawIn = d0.tawIn;
+    if (ctx && finite(ctx.tawIn) && ctx.tawIn > 0) {
+      tawIn = ctx.tawIn;
+    } else if (finite(z.tawIn) && z.tawIn > 0) {
+      tawIn = z.tawIn;
+    } else if (kind !== 'bags' && lead && finite(lead.tawIn) && lead.tawIn > 0) {
+      tawIn = lead.tawIn;
+    }
+    const crop = (ctx && ctx.crop) || z.crop || (lead && lead.crop) || null;
+    const kc = (ctx && finite(ctx.kc) ? ctx.kc : null) ?? (finite(z.kc) ? z.kc : null) ?? (lead && finite(lead.kc) ? lead.kc : null);
+    let refill = null;
+    let p = null;
+    if (ctx && finite(ctx.refill)) {
+      refill = ctx.refill;
+    } else if (finite(z.refill)) {
+      refill = z.refill;
+    }
+    if (ctx && finite(ctx.p) && ctx.p > 0 && ctx.p <= 1) {
+      p = ctx.p;
+    } else if (finite(z.p) && z.p > 0 && z.p <= 1) {
+      p = z.p;
+    } else if (refill != null) {
+      p = (100 - refill) / 100;
+    } else if (lead && finite(lead.p) && lead.p > 0 && lead.p <= 1) {
+      p = lead.p;
+    } else {
+      p = F.depletionP(crop, 0.15 * MM_PER_IN);
+    }
+    if (refill == null) {
+      refill = roundClean(100 * (1 - p), 1);
+    }
+    let lastWeek = (ctx && ctx.lastWeek) || null;
+    if (!lastWeek && eng && areaOf && z.id && (ctx.runs || (book && book.reports))) {
+      const tz = (ctx && ctx.timeZone) || Q.farmTimeZone(eng.plan);
+      const fd = (ctx && ctx.farmDay) || (stamp => {
+        try {
+          return Q.farmDayOf(stamp, tz);
+        } catch {
+          return null;
+        }
+      });
+      const runs = (ctx && ctx.runs) || W.groups(book, 'run', { untimed: true });
+      lastWeek = lastWeekOf({ runs, date: weekStart, timeZone: tz, farmDay: fd }, z.id, areaOf);
+    }
+    return { rate, tawIn, p, refill, crop, kc, consensus, lead, lastWeek, areaOf };
+  }
+  function resolveDemandDays(dayDates, rawList, forecast, covered, kc) {
+    const byDate = new Map();
+    const list = Array.isArray(rawList) ? rawList : [];
+    const positional = list.length === dayDates.length && list.every(d => d && !d.date);
+    if (!positional) {
+      for (const item of list) {
+        if (item && typeof item.date === 'string') {
+          byDate.set(item.date, item);
+        }
+      }
+    }
+    const defaultEt0 = forecast && finite(forecast.et0In)
+      ? forecast.et0In
+      : (forecast && finite(forecast.et0Mm) ? forecast.et0Mm / MM_PER_IN : null);
+    const cropKc = finite(kc) && kc > 0 ? kc : 1;
+    const out = [];
+    for (let i = 0; i < dayDates.length; i++) {
+      const date = dayDates[i];
+      const src = positional ? list[i] : byDate.get(date);
+      if (!src && defaultEt0 == null) {
+        return null;
+      }
+      let etcIn = null;
+      if (src && finite(src.etcIn)) {
+        etcIn = Math.max(0, src.etcIn);
+      } else {
+        const et0 = et0FromEntry(src, date, covered) ?? defaultEt0;
+        if (et0 != null) {
+          const dayKc = src && finite(src.kc) && src.kc > 0 ? src.kc : cropKc;
+          etcIn = Math.max(0, et0 * dayKc);
+        }
+      }
+      if (etcIn == null) {
+        return null;
+      }
+      const rainIn = covered ? 0 : (src && finite(src.rainIn) && src.rainIn > 0 ? src.rainIn : 0);
+      const highF = src && finite(src.highF) ? src.highF : (src && finite(src.tmaxF) ? src.tmaxF : null);
+      const minutes = src && finite(src.minutes) ? Math.max(0, src.minutes) : null;
+      const appliedIn = src && finite(src.appliedIn) ? Math.max(0, src.appliedIn) : null;
+      const plannedRainIn = src && finite(src.plannedRainIn) ? Math.max(0, src.plannedRainIn) : null;
+      const plannedEtcIn = src && finite(src.plannedEtcIn) ? Math.max(0, src.plannedEtcIn) : null;
+      const plannedHighF = src && finite(src.plannedHighF) ? src.plannedHighF : null;
+      out.push({ date, etcIn, rainIn, highF, minutes, appliedIn, plannedRainIn, plannedEtcIn, plannedHighF });
+    }
+    return out;
+  }
+  function resolveStartDr(ctx, z, weekStart, hydrology, meta) {
+    const { tawIn, p, refill, rate, lead } = hydrology;
+    const { kind, covered } = meta;
+    const raw = tawIn * p;
+    const sundayBefore = addDays(weekStart, -1);
+    const directDr = ctx && finite(ctx.startDr) ? ctx.startDr : (finite(z.startDr) ? z.startDr : null);
+    if (directDr != null) {
+      return Math.max(0, Math.min(tawIn, directDr));
+    }
+    const directLevel = ctx && finite(ctx.startLevel) ? ctx.startLevel : (finite(z.startLevel) ? z.startLevel : null);
+    if (directLevel != null) {
+      const lvl = Math.max(0, Math.min(100, directLevel));
+      return tawIn * (1 - lvl / 100);
+    }
+    if (ctx && Array.isArray(ctx.pastDays) && ctx.pastDays.length) {
+      const before = ctx.pastDays.filter(d => d && (!d.date || d.date <= sundayBefore));
+      if (before.length) {
+        const pastSim = F.soilWaterForward(
+          { tawIn, p, refill, covered, kind, inPerHour: rate, startDr: ctx.pastStartDr, startLevel: ctx.pastStartLevel },
+          before,
+          { obs: ctx.obs, meters: ctx.meters }
+        );
+        return tawIn * (1 - pastSim.levelExact / 100);
+      }
+    }
+    if (lead && lead.soil && finite(lead.level)) {
+      return tawIn * (1 - Math.max(0, Math.min(100, lead.level)) / 100);
+    }
+    return raw * 0.5;
+  }
+  function resolveCurrentSchedule(ctx, z, kind, hydrology) {
+    const { consensus, lastWeek } = hydrology;
+    const sched = (ctx && (ctx.approved || ctx.schedule)) || {};
+    const inferredRuns = lastWeek && lastWeek.runs > 0 && lastWeek.days > 0
+      ? Math.max(1, Math.round(lastWeek.runs / lastWeek.days))
+      : null;
+    const runsFrom = [sched.runsADay, ctx && ctx.runsADay, z.runsADay, inferredRuns].find(v => Number.isInteger(v) && v >= 1);
+    let runsADay;
+    if (kind === 'bags') {
+      runsADay = runsFrom ?? null;
+    } else if (kind === 'house') {
+      runsADay = runsFrom ?? HOUSE_RUNS;
+    } else {
+      runsADay = runsFrom ?? (consensus && Number.isInteger(consensus.runsADay) && consensus.runsADay >= 1 ? consensus.runsADay : 1);
+    }
+    const lastDayMins = [sched.minutesADay, ctx && ctx.minutesADay, ctx && ctx.lastMinutesADay, z.minutesADay, z.lastMinutesADay].find(v => finite(v) && v >= 0) ?? null;
+    const rawPerRun = [sched.minutesARun, ctx && ctx.minutesARun, z.minutesARun].find(v => finite(v) && v > 0)
+      ?? (lastWeek && finite(lastWeek.minutesARun) && lastWeek.minutesARun > 0 ? Math.round(lastWeek.minutesARun) : null)
+      ?? (lastDayMins != null && runsADay > 0 ? Math.round(lastDayMins / runsADay) : null);
+    const minutesARun = rawPerRun != null && rawPerRun > 0 ? rawPerRun : null;
+    const minutesADay = lastDayMins != null
+      ? lastDayMins
+      : (minutesARun != null && runsADay != null ? minutesARun * runsADay : null);
+    return { runsADay, minutesARun, minutesADay };
+  }
+  function pickNearer(ideal, loVal, hiVal, simLo, simHi) {
+    const distLo = Math.abs(simLo.levelExact - ideal);
+    const distHi = Math.abs(simHi.levelExact - ideal);
+    return distLo <= distHi + 1e-9 ? { picked: loVal, sim: simLo } : { picked: hiVal, sim: simHi };
+  }
+
+  /**
+   * Autopilot weekly sizing (#800): sizes Monday-to-Sunday water so the root zone ends Sunday in Ideal,
+   * never exceeding the zone's hard maximum. Bag zones size in whole runs a day at their set minutes a run;
+   * outside and house zones size in whole minutes a run. A steer week keeps its plan unchanged.
+   */
+  function sizeWeek(ctx, zone) {
+    const date = ctx && (ctx.date || ctx.day);
+    A.weekOf(date);
+    const weekStart = mondayOf(date);
+    const weekDays = [];
+    for (let i = 0; i < 7; i++) {
+      weekDays.push(addDays(weekStart, i));
+    }
+    const { z, book } = resolveZoneRecord(ctx, zone);
+    if (!z) {
+      return null;
+    }
+    const meta = resolveZoneKind(ctx, z, weekStart);
+    const hydrology = resolveZoneHydrology(ctx, z, book, weekStart, meta);
+    const { rate, tawIn, p, refill, kc } = hydrology;
+    if (!(rate > 0) || !(tawIn > 0)) {
+      return null;
+    }
+    const forecast = (ctx && ctx.forecast) || (ctx && ctx.opts && ctx.opts.forecast) || null;
+    const rawForecastDays = (ctx && Array.isArray(ctx.forecastDays) && ctx.forecastDays)
+      || (forecast && Array.isArray(forecast.days) && forecast.days)
+      || (ctx && Array.isArray(ctx.days) && ctx.days)
+      || null;
+    const demand = resolveDemandDays(weekDays, rawForecastDays, forecast, meta.covered, kc);
+    if (!demand) {
+      return null;
+    }
+    const sched = resolveCurrentSchedule(ctx, z, meta.kind, hydrology);
+    if (meta.kind === 'bags' && !(sched.minutesARun > 0)) {
+      return null;
+    }
+    const steer = resolveSteer(ctx, z, weekStart, weekDays);
+    const leakHeld = resolveZoneLeakHeld(ctx, z, book, date);
+    const hardMax = W.zoneHardMax(z, {
+      kind: meta.kind,
+      runsADay: steer.steerPlan.runsADay ?? sched.runsADay,
+      minutesARun: steer.steerPlan.minutesARun ?? sched.minutesARun
+    });
+    const startDr = resolveStartDr(ctx, z, weekStart, hydrology, meta);
+    const startLevelExact = Math.max(0, Math.min(100, 100 * (1 - startDr / tawIn)));
+    const zoneModel = { tawIn, p, refill, covered: meta.covered, kind: meta.kind, inPerHour: rate, startDr };
+    const simWith = (dailyMins, skipSet) => F.soilWaterForward(
+      zoneModel,
+      demand.map(d => ({ date: d.date, etcIn: d.etcIn, rainIn: d.rainIn, minutes: skipSet.has(d.date) ? 0 : dailyMins }))
+    );
+    const zeroSim = simWith(0, steer.skipSet);
+    const ideal = zeroSim.ideal;
+    const useExact = zeroSim.etcExact;
+    const rainExact = zeroSim.countedRainExact;
+    const gapExact = (ideal - startLevelExact) / 100 * tawIn;
+    const needIn = {
+      use: roundClean(useExact, 3),
+      gap: roundClean(gapExact, 3),
+      rain: roundClean(rainExact, 3)
+    };
+    if (leakHeld) {
+      const keptMins = sched.minutesADay != null ? sched.minutesADay : 0;
+      const leakSim = simWith(keptMins, steer.skipSet);
+      return {
+        minutesADay: sched.minutesADay,
+        minutesARun: sched.minutesARun,
+        runsADay: sched.runsADay,
+        raw: null,
+        max: hardMax.max,
+        maxSet: hardMax.maxSet,
+        capped: false,
+        wanted: null,
+        steerWeek: false,
+        leakHeld: true,
+        needIn,
+        endsSunday: { level: leakSim.level, state: leakSim.state }
+      };
+    }
+    if (steer.steerWeek) {
+      let runsADay = steer.steerPlan.runsADay ?? sched.runsADay;
+      let minutesARun = steer.steerPlan.minutesARun ?? sched.minutesARun;
+      let minutesADay = steer.steerPlan.minutesADay ?? sched.minutesADay;
+      if (minutesARun == null && minutesADay != null && runsADay > 0) {
+        minutesARun = Math.round(minutesADay / runsADay);
+      }
+      if (minutesADay == null && minutesARun != null && runsADay != null) {
+        minutesADay = minutesARun * runsADay;
+      }
+      let capped = false;
+      let wanted = null;
+      if (hardMax.maxSet && hardMax.max != null && minutesADay != null && minutesADay > hardMax.max) {
+        wanted = minutesADay;
+        capped = true;
+        if (meta.kind === 'bags' && hardMax.maxRuns != null) {
+          minutesARun = Math.min(minutesARun || hardMax.maxMinutes, hardMax.maxMinutes);
+          runsADay = Math.min(runsADay || hardMax.maxRuns, hardMax.maxRuns);
+          minutesADay = minutesARun * runsADay;
+        } else {
+          minutesARun = hardMax.maxMinutes;
+          minutesADay = hardMax.max;
+        }
+      }
+      const steerSim = simWith(minutesADay != null ? minutesADay : 0, steer.skipSet);
+      return {
+        minutesADay,
+        minutesARun,
+        runsADay,
+        raw: minutesADay != null ? roundClean(minutesADay, 2) : null,
+        max: hardMax.max,
+        maxSet: hardMax.maxSet,
+        capped,
+        wanted,
+        steerWeek: true,
+        skipDays: [...steer.skipSet].sort(),
+        needIn,
+        endsSunday: { level: steerSim.level, state: steerSim.state }
+      };
+    }
+    const daysThatRun = weekDays.filter(d => !steer.skipSet.has(d)).length;
+    const need = Math.max(0, useExact + gapExact - rainExact);
+    const rawDaily = daysThatRun > 0 ? need / daysThatRun / rate * 60 : 0;
+    if (meta.kind === 'bags') {
+      const perRun = sched.minutesARun;
+      const inPerRun = perRun / 60 * rate;
+      const rawRuns = daysThatRun > 0 && inPerRun > 0 ? need / daysThatRun / inPerRun : 0;
+      const fRuns = Math.max(0, Math.floor(rawRuns));
+      const cRuns = Math.max(0, Math.ceil(rawRuns));
+      const simF = simWith(fRuns * perRun, steer.skipSet);
+      const simC = cRuns === fRuns ? simF : simWith(cRuns * perRun, steer.skipSet);
+      const chosen = pickNearer(ideal, fRuns, cRuns, simF, simC);
+      const uncappedRuns = chosen.picked;
+      const uncappedMinutes = uncappedRuns * perRun;
+      let finalPerRun = perRun;
+      let finalRuns = uncappedRuns;
+      let capped = false;
+      let wanted = null;
+      if (hardMax.maxSet) {
+        const cappedPerRun = perRun > hardMax.maxMinutes;
+        const cappedRuns = hardMax.maxRuns != null && uncappedRuns > hardMax.maxRuns;
+        if (cappedPerRun || cappedRuns) {
+          capped = true;
+          wanted = uncappedMinutes;
+          finalPerRun = Math.min(perRun, hardMax.maxMinutes);
+          finalRuns = cappedRuns ? hardMax.maxRuns : uncappedRuns;
+        }
+      }
+      const minutesADay = finalPerRun * finalRuns;
+      const finalSim = capped ? simWith(minutesADay, steer.skipSet) : chosen.sim;
+      return {
+        minutesADay,
+        minutesARun: finalPerRun,
+        runsADay: finalRuns,
+        raw: roundClean(rawDaily, 2),
+        max: hardMax.max,
+        maxSet: hardMax.maxSet,
+        capped,
+        wanted,
+        steerWeek: false,
+        needIn,
+        endsSunday: { level: finalSim.level, state: finalSim.state }
+      };
+    }
+    const runs = sched.runsADay;
+    const rawPerRun = daysThatRun > 0 && runs > 0 ? rawDaily / runs : 0;
+    const fMin = Math.max(0, Math.floor(rawPerRun));
+    const cMin = Math.max(0, Math.ceil(rawPerRun));
+    const simF = simWith(fMin * runs, steer.skipSet);
+    const simC = cMin === fMin ? simF : simWith(cMin * runs, steer.skipSet);
+    const chosen = pickNearer(ideal, fMin, cMin, simF, simC);
+    const uncappedPerRun = chosen.picked;
+    const uncappedMinutes = uncappedPerRun * runs;
+    let finalPerRun = uncappedPerRun;
+    let capped = false;
+    let wanted = null;
+    if (hardMax.maxSet && uncappedPerRun > hardMax.maxMinutes) {
+      capped = true;
+      wanted = uncappedMinutes;
+      finalPerRun = hardMax.maxMinutes;
+    }
+    const minutesADay = finalPerRun * runs;
+    const finalSim = capped ? simWith(minutesADay, steer.skipSet) : chosen.sim;
+    return {
+      minutesADay,
+      minutesARun: finalPerRun,
+      runsADay: runs,
+      raw: roundClean(rawDaily, 2),
+      max: hardMax.max,
+      maxSet: hardMax.maxSet,
+      capped,
+      wanted,
+      steerWeek: false,
+      needIn,
+      endsSunday: { level: finalSim.level, state: finalSim.state }
+    };
+  }
+
+  function resolveOneOffCause(ctx, z, day, oneOffDay, weekStart, covered, simDays, remainingDays, plannedList) {
+    if (ctx && typeof ctx.cause === 'string' && ctx.cause.trim()) {
+      return ctx.cause.trim();
+    }
+    const plannedByDate = new Map();
+    if (Array.isArray(plannedList)) {
+      for (const p of plannedList) {
+        if (p && typeof p.date === 'string') {
+          plannedByDate.set(p.date, p);
+        }
+      }
+    }
+    if (!covered) {
+      let bestDay = null;
+      let bestShortfall = MISSED_RAIN_MIN_IN;
+      for (const d of simDays) {
+        if (d.date < weekStart || d.date > day) {
+          continue;
+        }
+        const p = plannedByDate.get(d.date);
+        const plannedRain = finite(d.plannedRainIn)
+          ? d.plannedRainIn
+          : (p && finite(p.rainIn) ? p.rainIn : 0);
+        const actualRain = finite(d.rainIn) ? d.rainIn : 0;
+        const shortfall = plannedRain - actualRain;
+        if (shortfall > bestShortfall + 1e-9) {
+          bestShortfall = shortfall;
+          bestDay = d.date;
+        }
+      }
+      if (bestDay) {
+        return 'missed-rain:' + bestDay + ':' + oneOffDay;
+      }
+    }
+    let remActualEtc = 0;
+    let remPlannedEtc = 0;
+    let hasPlannedEtc = false;
+    let remActualHigh = -Infinity;
+    let remPlannedHigh = -Infinity;
+    for (const d of remainingDays) {
+      const p = plannedByDate.get(d.date);
+      remActualEtc += finite(d.etcIn) ? d.etcIn : 0;
+      const pEtc = finite(d.plannedEtcIn) ? d.plannedEtcIn : (p && finite(p.etcIn) ? p.etcIn : null);
+      if (pEtc != null) {
+        remPlannedEtc += pEtc;
+        hasPlannedEtc = true;
+      }
+      if (finite(d.highF)) {
+        remActualHigh = Math.max(remActualHigh, d.highF);
+      }
+      const pHigh = finite(d.plannedHighF) ? d.plannedHighF : (p && finite(p.highF) ? p.highF : (p && finite(p.tmaxF) ? p.tmaxF : null));
+      if (pHigh != null) {
+        remPlannedHigh = Math.max(remPlannedHigh, pHigh);
+      }
+    }
+    if ((hasPlannedEtc && remActualEtc - remPlannedEtc > HOT_DEMAND_DELTA_IN)
+      || (finite(remActualHigh) && finite(remPlannedHigh) && remActualHigh - remPlannedHigh >= HOT_HIGH_DELTA_F)) {
+      return 'forecast-demand:' + oneOffDay;
+    }
+    return 'dry-zone:' + (z.id || 'zone') + ':' + oneOffDay;
+  }
+
+  /**
+   * Mid-week one-off sizing (#800 Rules 4 & 5): between Mondays, asked only when a zone would drop under
+   * its refill point before Monday. Sized to end Sunday in Ideal, never over maxMinutes (or maxRuns for bags).
+   * Shared-cause one-offs on the same morning (such as missed rain) carry one deterministic `cause` key.
+   */
+  function sizeOneOff(ctx, zone, day) {
+    const askDay = day || (ctx && (ctx.day || ctx.date));
+    A.weekOf(askDay);
+    const weekStart = mondayOf(askDay);
+    const weekEnd = addDays(weekStart, 6);
+    if (askDay <= weekStart || askDay >= weekEnd) {
+      return null;
+    }
+    const weekDays = [];
+    for (let i = 0; i < 7; i++) {
+      weekDays.push(addDays(weekStart, i));
+    }
+    const { z, book } = resolveZoneRecord(ctx, zone);
+    if (!z) {
+      return null;
+    }
+    if (resolveZoneLeakHeld(ctx, z, book, askDay)) {
+      return null;
+    }
+    const oneOffDay = ctx && typeof ctx.oneOffDay === 'string' && ctx.oneOffDay > askDay && ctx.oneOffDay <= weekEnd
+      ? ctx.oneOffDay
+      : addDays(askDay, 1);
+    const meta = resolveZoneKind(ctx, z, weekStart);
+    const hydrology = resolveZoneHydrology(ctx, z, book, weekStart, meta);
+    const { rate, tawIn, p, refill, kc } = hydrology;
+    if (!(rate > 0) || !(tawIn > 0)) {
+      return null;
+    }
+    const sched = resolveCurrentSchedule(ctx, z, meta.kind, hydrology);
+    if (meta.kind === 'bags' && !(sched.minutesARun > 0)) {
+      return null;
+    }
+    const steer = resolveSteer(ctx, z, weekStart, weekDays);
+    const scheduledMins = sched.minutesADay != null ? sched.minutesADay : 0;
+    const forecast = (ctx && ctx.forecast) || (ctx && ctx.opts && ctx.opts.forecast) || null;
+    const rawDays = (ctx && Array.isArray(ctx.days) && ctx.days)
+      || (ctx && Array.isArray(ctx.forecastDays) && ctx.forecastDays)
+      || (forecast && Array.isArray(forecast.days) && forecast.days)
+      || null;
+    const remainingDates = weekDays.filter(d => d > askDay);
+    let fullWeekDemand = resolveDemandDays(weekDays, rawDays, forecast, meta.covered, kc);
+    let remainingDemand = null;
+    let drOnAskDay = null;
+    let baseRemainingSim = null;
+    const zoneBase = { tawIn, p, refill, covered: meta.covered, kind: meta.kind, inPerHour: rate };
+    if (fullWeekDemand) {
+      const startDr = resolveStartDr(ctx, z, weekStart, hydrology, meta);
+      const scheduledSeries = fullWeekDemand.map(d => ({
+        date: d.date,
+        etcIn: d.etcIn,
+        rainIn: d.rainIn,
+        appliedIn: d.appliedIn != null ? d.appliedIn : undefined,
+        minutes: d.minutes != null ? d.minutes : (steer.skipSet.has(d.date) ? 0 : scheduledMins)
+      }));
+      const fullSim = F.soilWaterForward(
+        { ...zoneBase, startDr },
+        scheduledSeries,
+        { obs: ctx && ctx.obs, meters: ctx && ctx.meters }
+      );
+      const askIdx = fullSim.daily.findIndex(r => r.date === askDay);
+      if (askIdx < 0) {
+        return null;
+      }
+      drOnAskDay = tawIn * (1 - fullSim.daily[askIdx].levelExact / 100);
+      remainingDemand = scheduledSeries.slice(askIdx + 1);
+      baseRemainingSim = F.soilWaterForward({ ...zoneBase, startDr: drOnAskDay }, remainingDemand);
+    } else {
+      const remRaw = resolveDemandDays(remainingDates, rawDays, forecast, meta.covered, kc);
+      if (!remRaw) {
+        return null;
+      }
+      const curDr = ctx && finite(ctx.currentDr) ? ctx.currentDr : null;
+      const curLevel = ctx && finite(ctx.currentLevel)
+        ? ctx.currentLevel
+        : (ctx && finite(ctx.levelOnDay) ? ctx.levelOnDay : null);
+      if (curDr != null) {
+        drOnAskDay = Math.max(0, Math.min(tawIn, curDr));
+      } else if (curLevel != null) {
+        drOnAskDay = tawIn * (1 - Math.max(0, Math.min(100, curLevel)) / 100);
+      } else {
+        drOnAskDay = resolveStartDr(ctx, z, weekStart, hydrology, meta);
+      }
+      remainingDemand = remRaw.map(d => ({
+        date: d.date,
+        etcIn: d.etcIn,
+        rainIn: d.rainIn,
+        appliedIn: d.appliedIn != null ? d.appliedIn : undefined,
+        minutes: d.minutes != null ? d.minutes : (steer.skipSet.has(d.date) ? 0 : scheduledMins)
+      }));
+      baseRemainingSim = F.soilWaterForward({ ...zoneBase, startDr: drOnAskDay }, remainingDemand);
+      fullWeekDemand = remRaw;
+    }
+    if (baseRemainingSim.minLevelExact >= refill - 1e-9) {
+      return null;
+    }
+    const ideal = baseRemainingSim.ideal;
+    const levelOnAskDay = Math.max(0, Math.min(100, 100 * (1 - drOnAskDay / tawIn)));
+    const remUse = baseRemainingSim.etcExact;
+    const remSchedIrr = remainingDemand.reduce((s, d) => s + (finite(d.appliedIn) ? d.appliedIn : (d.minutes || 0) / 60 * rate), 0);
+    const remRain = baseRemainingSim.countedRainExact;
+    const wantForSundayIdeal = Math.max(0, remUse + (ideal - levelOnAskDay) / 100 * tawIn - remRain - remSchedIrr);
+    const wantForRefill = Math.max(0, (refill - baseRemainingSim.minLevelExact) / 100 * tawIn);
+    const wantIn = Math.max(wantForSundayIdeal, wantForRefill);
+    if (!(wantIn > 0)) {
+      return null;
+    }
+    const hardMax = W.zoneHardMax(z, {
+      kind: meta.kind,
+      runsADay: sched.runsADay,
+      minutesARun: sched.minutesARun
+    });
+    const simWithExtra = extraMin => F.soilWaterForward(
+      { ...zoneBase, startDr: drOnAskDay },
+      remainingDemand,
+      { extraMinutes: { [oneOffDay]: extraMin } }
+    );
+    const rawMin = roundClean(wantIn / rate * 60, 2);
+    let minutes;
+    let runs;
+    let capped = false;
+    let wanted = null;
+    let finalSim;
+    if (meta.kind === 'bags') {
+      const perRun = hardMax.maxSet ? Math.min(sched.minutesARun, hardMax.maxMinutes) : sched.minutesARun;
+      const inPerRun = perRun / 60 * rate;
+      const rawRuns = inPerRun > 0 ? wantIn / inPerRun : 0;
+      const fR = Math.max(1, Math.floor(rawRuns));
+      const cR = Math.max(1, Math.ceil(rawRuns));
+      const simF = simWithExtra(fR * perRun);
+      const simC = cR === fR ? simF : simWithExtra(cR * perRun);
+      const chosen = pickNearer(ideal, fR, cR, simF, simC);
+      const uncappedRuns = chosen.picked;
+      const uncappedMinutes = uncappedRuns * sched.minutesARun;
+      const scheduledOnDay = steer.skipSet.has(oneOffDay) ? 0 : (sched.runsADay || 0);
+      if (hardMax.maxSet && hardMax.maxRuns != null) {
+        const allowedExtra = Math.max(0, hardMax.maxRuns - scheduledOnDay);
+        const cappedRuns = uncappedRuns > allowedExtra;
+        const cappedPerRun = sched.minutesARun > hardMax.maxMinutes;
+        if (cappedRuns || cappedPerRun) {
+          capped = true;
+          wanted = uncappedMinutes;
+          runs = cappedRuns ? allowedExtra : uncappedRuns;
+        } else {
+          runs = uncappedRuns;
+        }
+      } else {
+        runs = uncappedRuns;
+      }
+      minutes = runs * perRun;
+      finalSim = capped ? simWithExtra(minutes) : chosen.sim;
+    } else {
+      const exactMins = wantIn / rate * 60;
+      const fM = Math.max(1, Math.floor(exactMins));
+      const cM = Math.max(1, Math.ceil(exactMins));
+      const simF = simWithExtra(fM);
+      const simC = cM === fM ? simF : simWithExtra(cM);
+      const chosen = pickNearer(ideal, fM, cM, simF, simC);
+      const uncappedMinutes = chosen.picked;
+      runs = 1;
+      if (hardMax.maxSet && uncappedMinutes > hardMax.maxMinutes) {
+        capped = true;
+        wanted = uncappedMinutes;
+        minutes = hardMax.maxMinutes;
+      } else {
+        minutes = uncappedMinutes;
+      }
+      finalSim = capped ? simWithExtra(minutes) : chosen.sim;
+    }
+    const plannedList = (ctx && (ctx.plannedDays || ctx.mondayForecastDays))
+      || (forecast && forecast.plannedDays)
+      || null;
+    const causeDays = fullWeekDemand.length === 7
+      ? fullWeekDemand
+      : [...((ctx && (ctx.actualDays || ctx.pastDays)) || []), ...fullWeekDemand];
+    const remainingSrc = fullWeekDemand.filter(d => d.date > askDay);
+    const cause = resolveOneOffCause(ctx, z, askDay, oneOffDay, weekStart, meta.covered, causeDays, remainingSrc, plannedList);
+    return {
+      day: oneOffDay,
+      minutes,
+      runs,
+      raw: rawMin,
+      capped,
+      wanted,
+      cause,
+      endsSunday: { level: finalSim.level, state: finalSim.state }
+    };
+  }
+
+  const api = { climateOutlook, farmWeek, sizeWeek, sizeOneOff, NO_PLACE };
   if (node) module.exports = api;
   root.LRFFarmWeek = api;
 })(typeof self !== 'undefined' ? self : globalThis);

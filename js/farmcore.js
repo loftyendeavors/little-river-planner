@@ -1113,6 +1113,190 @@
     const state = lastObs && lastObs.feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
     return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p, share: round(share, 2), state, drainedIn: round(drained, 2), source, observed: lastObs ? lastObs.date : null };
   }
+  const IDEAL_TOP_PCT = 96;   // Ideal runs from refill + 8 points to 96% (rounds 14–21 kept drawings & js/watercharts.js)
+  const IDEAL_ABOVE_REFILL = 8;
+  function idealTarget(refill) {
+    const dry = clamp(finite(refill) ? refill : 50, 0, IDEAL_TOP_PCT - IDEAL_ABOVE_REFILL);
+    return Math.round((dry + IDEAL_ABOVE_REFILL + IDEAL_TOP_PCT) / 2);
+  }
+  function rootZoneState(level, refill) {
+    if (!finite(level) || !finite(refill)) {
+      return null;
+    }
+    if (level < refill) {
+      return 'Too dry';
+    }
+    if (level < refill + IDEAL_ABOVE_REFILL) {
+      return 'Getting dry';
+    }
+    if (level >= IDEAL_TOP_PCT) {
+      return 'Too wet';
+    }
+    return 'Ideal';
+  }
+  /* FAO-56 daily soil-water balance (Ch. 8, eq. 85) read forward through a sequence of days with forecast ETc and rain (#800).
+     Houses and bag zones count no rain (covered: true). Optional meters and walk observations anchor past days as in bedSoilWater. */
+  function soilWaterForward(zone, days = [], opts = {}) {
+    const z = zone || {};
+    const method = z.method || (z.kind === 'bags' || z.kind === 'bag' ? 'bag' : 'soil');
+    const d0 = SOIL_DEFAULTS[method] || SOIL_DEFAULTS.soil;
+    const taw = finite(z.tawIn) && z.tawIn > 0 ? z.tawIn : d0.tawIn;
+    const seq = Array.isArray(days) ? days : [];
+    const etcAvg = seq.length ? seq.reduce((s, x) => s + (finite(x?.etcIn) ? Math.max(0, x.etcIn) : 0), 0) / seq.length : DEFAULT_ET0_IN;
+    let p;
+    let refill;
+    if (finite(z.refill)) {
+      refill = clamp(z.refill, 0, 100);
+      p = finite(z.p) && z.p > 0 && z.p <= 1 ? z.p : (100 - refill) / 100;
+    } else if (finite(z.p) && z.p > 0 && z.p <= 1) {
+      p = z.p;
+      refill = round(100 * (1 - p), 1);
+    } else {
+      p = depletionP(z.crop, etcAvg * MM_PER_IN);
+      refill = round(100 * (1 - p), 1);
+    }
+    const raw = taw * p;
+    const ideal = idealTarget(refill);
+    const covered = typeof opts.covered === 'boolean'
+      ? opts.covered
+      : typeof z.covered === 'boolean'
+        ? z.covered
+        : (z.kind === 'house' || z.kind === 'bags' || z.kind === 'bag' || method === 'bag');
+    const rate = finite(opts.inPerHour) && opts.inPerHour > 0
+      ? opts.inPerHour
+      : (finite(z.inPerHour) && z.inPerHour > 0 ? z.inPerHour : null);
+    const startDrOpt = finite(opts.startDr) ? opts.startDr : z.startDr;
+    const startLevelOpt = finite(opts.startLevel) ? opts.startLevel : z.startLevel;
+    let dr = raw * 0.5;
+    if (finite(startDrOpt)) {
+      dr = clamp(startDrOpt, 0, taw);
+    } else if (finite(startLevelOpt)) {
+      dr = taw * (1 - clamp(startLevelOpt, 0, 100) / 100);
+    }
+    const startLevel = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+    const metersByDate = new Map();
+    for (const rawReading of opts.meters || []) {
+      const parsed = meterLevelOn(rawReading, p, taw, raw);
+      if (!parsed) {
+        continue;
+      }
+      if (!metersByDate.has(parsed.date)) {
+        metersByDate.set(parsed.date, new Map());
+      }
+      const perMeter = metersByDate.get(parsed.date);
+      const prev = perMeter.get(parsed.id);
+      const prevMs = prev && finite(prev.ms) ? prev.ms : -Infinity;
+      const nextMs = finite(parsed.ms) ? parsed.ms : Infinity;
+      if (!prev || nextMs >= prevMs) {
+        perMeter.set(parsed.id, parsed);
+      }
+    }
+    const driestMeterByDate = new Map();
+    for (const [dKey, perMeter] of metersByDate.entries()) {
+      const list = [...perMeter.values()];
+      if (!list.length) {
+        continue;
+      }
+      list.sort((a, b) => (a.pct - b.pct) || ((finite(b.ms) ? b.ms : -Infinity) - (finite(a.ms) ? a.ms : -Infinity)) || a.id.localeCompare(b.id));
+      driestMeterByDate.set(dKey, list[0]);
+    }
+    const obsByDate = new Map();
+    for (const o of opts.obs || []) {
+      if (!o || !o.date || FEEL[o.feel] === undefined) {
+        continue;
+      }
+      const prev = obsByDate.get(o.date);
+      if (!prev || prev.from === 'probe' || o.from !== 'probe') {
+        obsByDate.set(o.date, o);
+      }
+    }
+    let totalEtc = 0;
+    let totalApplied = 0;
+    let totalRain = 0;
+    let totalCountedRain = 0;
+    let totalDrained = 0;
+    const daily = [];
+    for (const x of seq) {
+      const dateKey = x && x.date ? x.date : null;
+      const etc = finite(x?.etcIn) && x.etcIn > 0 ? x.etcIn : 0;
+      const baseMin = finite(x?.minutes) && x.minutes > 0 ? x.minutes : 0;
+      const extraMin = dateKey && opts.extraMinutes && finite(opts.extraMinutes[dateKey]) ? Math.max(0, opts.extraMinutes[dateKey]) : 0;
+      const totalMin = baseMin + extraMin;
+      let applied = 0;
+      if (finite(x?.appliedIn)) {
+        applied = Math.max(0, x.appliedIn) + (extraMin > 0 && rate ? extraMin / 60 * rate : 0);
+      } else if (totalMin > 0 && rate) {
+        applied = totalMin / 60 * rate;
+      }
+      const rain = covered ? 0 : (finite(x?.rainIn) && x.rainIn > 0 ? x.rainIn : 0);
+      const next = dr - applied - rain + etc;
+      let dp = 0;
+      if (next < 0) {
+        dp = -next;
+        dr = 0;
+      } else {
+        dr = Math.min(next, taw);
+      }
+      const countedRain = Math.max(0, rain - dp);
+      let daySource = 'account';
+      const m = dateKey ? driestMeterByDate.get(dateKey) : null;
+      if (m) {
+        dr = clamp(m.dr, 0, taw);
+        daySource = 'meter';
+      }
+      const o = dateKey ? obsByDate.get(dateKey) : null;
+      if (o && (o.from !== 'probe' || !m)) {
+        dr = clamp(FEEL[o.feel] * raw, 0, taw);
+        daySource = o.from === 'probe' ? 'probe' : 'feel';
+      }
+      const level = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+      const state = rootZoneState(level, refill);
+      totalEtc += etc;
+      totalApplied += applied;
+      totalRain += rain;
+      totalCountedRain += countedRain;
+      totalDrained += dp;
+      daily.push({
+        date: dateKey,
+        drIn: round(dr, 3),
+        level: round(level, 1),
+        levelExact: level,
+        state,
+        etcIn: round(etc, 3),
+        appliedIn: round(applied, 3),
+        rainIn: round(rain, 3),
+        countedRainIn: round(countedRain, 3),
+        drainedIn: round(dp, 3),
+        minutes: totalMin,
+        source: daySource
+      });
+    }
+    const endLevel = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+    const minLevel = daily.length ? Math.min(...daily.map(d => d.levelExact)) : endLevel;
+    return {
+      tawIn: round(taw, 3),
+      p,
+      rawIn: round(raw, 3),
+      refill: round(refill, 1),
+      ideal,
+      covered,
+      startLevel: round(startLevel, 1),
+      drIn: round(dr, 3),
+      level: round(endLevel, 1),
+      levelExact: endLevel,
+      state: rootZoneState(endLevel, refill),
+      minLevel: round(minLevel, 1),
+      minLevelExact: minLevel,
+      etcIn: round(totalEtc, 3),
+      etcExact: totalEtc,
+      appliedIn: round(totalApplied, 3),
+      rainIn: round(totalRain, 3),
+      countedRainIn: round(totalCountedRain, 3),
+      countedRainExact: totalCountedRain,
+      drainedIn: round(totalDrained, 3),
+      daily
+    };
+  }
   /* Match a standing occupant to a water crop key in KC (steered crops plus kcOnly crops such as lettuce, pea, bean).
      Skips microgreens and cover crops and matches whole tokens so pea never matches peanut or cover_oats. */
   function waterCropKeyOf(eng, occ) {
@@ -4534,7 +4718,7 @@
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
     weekPlan, removalRecord, answered, digest,
-    PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
+    PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;

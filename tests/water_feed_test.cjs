@@ -643,4 +643,41 @@ check('#535: untimed station waterings and missing report IDs at the same instan
   assert.doesNotThrow(() => { weekOut = FW.farmWeek(eng, '2027-05-12'); }, 'farmWeek must not throw when two waterings share entered and one has no id');
   assert.equal(weekOut.valves['g-ha'][0].lastWeek.runs, 2);
 });
+check('zone longest run (maxMinutes) and bag maxRuns validate, store, read legacy backups unset, and compute daily hard max (#800)', () => {
+  assert.equal(W.zoneMaxMinutes(null), null);
+  assert.equal(W.zoneMaxMinutes(''), null);
+  assert.equal(W.zoneMaxMinutes(1), 1);
+  assert.equal(W.zoneMaxMinutes(240), 240);
+  assert.throws(() => W.zoneMaxMinutes(0), /longest run/);
+  assert.throws(() => W.zoneMaxMinutes(241), /longest run/);
+  assert.throws(() => W.zoneMaxMinutes(15.5), /whole minutes/);
+  assert.equal(W.zoneMaxRuns(null), null);
+  assert.equal(W.zoneMaxRuns(''), null);
+  assert.equal(W.zoneMaxRuns(10), 10);
+  assert.throws(() => W.zoneMaxRuns(0), /most runs/);
+  assert.throws(() => W.zoneMaxRuns(49), /most runs/);
+  assert.throws(() => W.zoneMaxRuns(4.5), /whole number/);
+  // Older backup zone without maxMinutes or maxRuns opens with both unset
+  const legacyZone = { id: 'z-old', gardenId: 'g-ha', name: 'Old valve', beds: ['b-ha1'], rate: 2 };
+  assert.deepEqual(W.readZoneLimits(legacyZone), { maxMinutes: null, maxRuns: null, maxSet: false });
+  assert.deepEqual(W.zoneHardMax(legacyZone, { kind: 'out' }), { maxSet: false, maxMinutes: null, maxRuns: null, max: null });
+  // setZoneLimits updates limits without dropping existing zone fields
+  const baseBook = { zones: { 'z-old': { ...legacyZone, controller: '175', station: 4 } } };
+  const withLim = W.setZoneLimits(baseBook, 'z-old', { maxMinutes: 45 });
+  assert.equal(withLim.zones['z-old'].maxMinutes, 45);
+  assert.equal(withLim.zones['z-old'].controller, '175');
+  assert.equal(withLim.zones['z-old'].station, 4);
+  assert.deepEqual(W.zoneHardMax(withLim.zones['z-old'], { kind: 'out' }), { maxSet: true, maxMinutes: 45, maxRuns: null, max: 45 });
+  assert.deepEqual(W.zoneHardMax(withLim.zones['z-old'], { kind: 'house' }), { maxSet: true, maxMinutes: 45, maxRuns: null, max: 135 });
+  // Bag zone hard max uses minutesARun * maxRuns, defaulting maxRuns to current runsADay when unset
+  const bagBook = W.setZoneLimits(baseBook, 'z-old', { maxMinutes: 6 });
+  assert.deepEqual(W.zoneHardMax(bagBook.zones['z-old'], { kind: 'bags', minutesARun: 3, runsADay: 10 }), { maxSet: true, maxMinutes: 6, maxRuns: 10, max: 30 });
+  const bagExplicit = W.setZoneLimits(bagBook, 'z-old', { maxRuns: 14 });
+  assert.deepEqual(W.zoneHardMax(bagExplicit.zones['z-old'], { kind: 'bags', minutesARun: 3, runsADay: 10 }), { maxSet: true, maxMinutes: 6, maxRuns: 14, max: 42 });
+  // Clearing maxMinutes returns to unset
+  const cleared = W.setZoneLimits(bagExplicit, 'z-old', { maxMinutes: '' });
+  assert.deepEqual(W.readZoneLimits(cleared.zones['z-old']), { maxMinutes: null, maxRuns: 14, maxSet: false });
+  assert.deepEqual(W.zoneHardMax(cleared.zones['z-old'], { kind: 'bags', minutesARun: 3, runsADay: 10 }), { maxSet: false, maxMinutes: null, maxRuns: null, max: null });
+  assert.throws(() => W.setZoneLimits(baseBook, 'missing', { maxMinutes: 30 }), /saved irrigation zone/);
+});
 console.log(JSON.stringify({passed,of:passed,failed:[]}));

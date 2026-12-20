@@ -135,7 +135,14 @@
       const flow = rate.get()==='' ? null : W.number(rate.get(),'rated flow',0.000001);
       const mapping=E.station(controller.get(),station.get());
       if(mapping.controller && rows('zones').some(z=>z.id!==common.id && z.controller?.toLowerCase()===mapping.controller.toLowerCase() && z.station===mapping.station)) throw Error('This controller and station already belong to another planner zone.');
-      return storeRow('zones',{...common,...mapping,rate:flow,tapeRate:fromTape?Number(flowPerHundred.get()):null,lines:fromTape?Number(lines.get()):null},'Zone saved');
+      const limits = {};
+      if (old.maxMinutes !== undefined) {
+        limits.maxMinutes = old.maxMinutes;
+      }
+      if (old.maxRuns !== undefined) {
+        limits.maxRuns = old.maxRuns;
+      }
+      return storeRow('zones',{...common,...mapping,...limits,rate:flow,tapeRate:fromTape?Number(flowPerHundred.get()):null,lines:fromTape?Number(lines.get()):null},'Zone saved');
     });
   }
   function readRatio(value) {
