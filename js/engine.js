@@ -319,7 +319,17 @@
       if (!Number.isInteger(s.rows) || !(s.rows > 0) || !Number.isInteger(s.cols) || !(s.cols > 0)) return null;
       if (!Number.isInteger(s.cells) || !(s.cells > 0) || (s.medium !== 'plugs' && s.medium !== 'rockwool')) return null;
       if (typeof s.group !== 'string' || !s.group) return null;
-      return { from: s.from, to: s.to, rows: s.rows, cols: s.cols, cells: s.cells, medium: s.medium, group: s.group, shared: s.shared === true };
+      return {
+        from: s.from,
+        to: s.to,
+        rows: s.rows,
+        cols: s.cols,
+        cells: s.cells,
+        medium: s.medium,
+        group: s.group,
+        shared: s.shared === true,
+        at: typeof rec.at === 'string' ? rec.at : ''
+      };
     }
     function sowPushState(p) {
       let at = p && p.date;
@@ -1079,19 +1089,44 @@
         }
         return day;
       };
+      const slotTime = s => {
+        const t = s && s.at ? Date.parse(s.at) : NaN;
+        return Number.isFinite(t) ? t : null;
+      };
+      const compareLockedSlot = (a, b) => {
+        const sa = a._lockedSlot;
+        const sb = b._lockedSlot;
+        const ta = slotTime(sa);
+        const tb = slotTime(sb);
+        if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+        if (ta !== null || tb !== null) return ta !== null ? -1 : 1;
+        const atA = (sa && sa.at) || '';
+        const atB = (sb && sb.at) || '';
+        if (atA !== atB) return atA < atB ? -1 : 1;
+        return sa.from - sb.from
+          || sa.to - sb.to
+          || String((a.memberIds && a.memberIds[0]) || '').localeCompare(String((b.memberIds && b.memberIds[0]) || ''));
+      };
       const batchLockedSlot = b => {
         const plan = b.plan;
         const tray = plan && plan.tray;
         if (!tray) return null;
         const need = Number.isInteger(plan.rowsSown) && plan.rowsSown > 0 ? plan.rowsSown : Math.ceil(plan.cells / (tray.columns || 1));
+        let best = null;
         for (const m of b.members) {
           const slot = recordedTraySlot(m.p);
           if (!slot) continue;
           if (slot.rows === tray.rows && slot.cols === tray.columns && slot.cells === tray.cells && slot.medium === plan.medium && slot.to - slot.from === need) {
-            return slot;
+            if (!best) {
+              best = slot;
+            } else {
+              const tSlot = slotTime(slot);
+              const tBest = slotTime(best);
+              if (tSlot !== null && (tBest === null || tSlot < tBest)) best = slot;
+            }
           }
         }
-        return null;
+        return best;
       };
 
       const groups = new Map();
@@ -1126,22 +1161,32 @@
         const tray = list[0].plan.tray;
         const wool = list[0].plan.medium === 'rockwool';
         const occupied = [];
+        const sharedLocked = [];
         const ownLocked = [];
         const unlocked = [];
         for (const b of list) {
           if (b._lockedSlot && b._lockedSlot.shared) {
-            b._rowsFrom = b._lockedSlot.from;
-            b._rowsTo = b._lockedSlot.to;
-            occupied.push({ from: b._rowsFrom, to: b._rowsTo });
+            sharedLocked.push(b);
           } else if (b._lockedSlot) {
             ownLocked.push(b);
           } else {
             unlocked.push(b);
           }
         }
-        ownLocked.sort((a, b) => a._lockedSlot.from - b._lockedSlot.from
-          || a._lockedSlot.to - b._lockedSlot.to
-          || String((a.memberIds && a.memberIds[0]) || '').localeCompare(String((b.memberIds && b.memberIds[0]) || '')));
+        sharedLocked.sort(compareLockedSlot);
+        for (const b of sharedLocked) {
+          const from = b._lockedSlot.from;
+          const to = b._lockedSlot.to;
+          const sharedClashes = occupied.some(o => from < o.to && to > o.from);
+          if (!sharedClashes) {
+            b._rowsFrom = from;
+            b._rowsTo = to;
+            occupied.push({ from, to });
+          } else {
+            unlocked.push(b);
+          }
+        }
+        ownLocked.sort(compareLockedSlot);
         for (const b of ownLocked) {
           const from = b._lockedSlot.from;
           const to = b._lockedSlot.to;

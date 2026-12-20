@@ -53,6 +53,9 @@ NODE = [
   ('the shape loses a fertility check ec field', SHAPE, "    'lrfNext.waterFeed.fertilityChecks[].ec': 'number',\n", "", 'crop EC targets and fertility checks saved by the planner'),
   ('saving a fertility check writes a field named nowhere', 'js/waterfeed.js', "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, ...runOff(fields) };", "    return { id: rowId, plantingId, cropId, bedId, gardenId, date, method, ec, baseline, note, madeOn: 'device', ...runOff(fields) };", 'crop EC targets and fertility checks saved by the planner'),
   ('the shape loses a bed\'s growing medium', SHAPE, "    'beds[].media': 'text',                      // #450: how the bed is grown ('soil' | 'bag' | 'container'); absent = soil\n", "", 'beds marked soil, grow bags or containers fit'),
+  # #678: recorded traySlot is taken whole
+  ('the merge no longer takes a sowing\'s traySlot whole, and the shape still marks it', 'js/merge.js', "    'plantings[].workflow.history[].traySlot',\n", "", 'whole: what js/merge.js takes whole'),
+  ('the shape no longer marks a sowing\'s traySlot whole', SHAPE, "'plantings[].workflow.history[].traySlot': 'object whole',", "'plantings[].workflow.history[].traySlot': 'object',", 'whole: what js/merge.js takes whole'),
 ]
 PAGE = [
   ('a planting edited by the page takes a field named nowhere', 'js/app.js', "  const changed = (record, change) => { const after = { ...record };", "  const changed = (record, change) => { const after = { ...record, touched: true };", 'every record each step of the tour wrote'),

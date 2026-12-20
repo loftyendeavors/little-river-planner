@@ -1107,7 +1107,7 @@
     'plantings[].workflow.history[].sowingReview.batchId': 'text',
     'plantings[].workflow.history[].sowingReview.unit': 'text',
     'plantings[].workflow.history[].sowingReview.v': 'number',
-    'plantings[].workflow.history[].traySlot': 'object',
+    'plantings[].workflow.history[].traySlot': 'object whole',
     'plantings[].workflow.history[].traySlot.cells': 'number',
     'plantings[].workflow.history[].traySlot.cols': 'number',
     'plantings[].workflow.history[].traySlot.from': 'number',

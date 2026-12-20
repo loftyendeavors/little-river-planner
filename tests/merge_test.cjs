@@ -1629,6 +1629,43 @@ tryCase('the five tests refuse a joined plan that drops a corrected advice day p
   const goodPlan = M.verify(withBook(base), withBook(edited), withBook(removed), withBook(edited), { items: [] });
   return [Boolean(badPlan) && Boolean(badFile) && goodPlan === '', { badPlan, badFile, goodPlan }];
 });
+tryCase('a recorded sowing\'s traySlot is taken whole: never half from each side in a recording clash or shape fallback (#678)', () => {
+  const slotA = { from: 6, to: 12, rows: 16, cols: 8, cells: 128, medium: 'plugs', shared: true, group: 'g-shared' };
+  const slotB = { from: 0, to: 6, rows: 16, cols: 8, cells: 128, medium: 'plugs', shared: false, group: 'own:' + A1.id + '|' + DAY };
+  // Both devices record the same sowing on the same day under different engine states: cloud's sowing and traySlot stand whole.
+  const recA = record(FARM, A1.id, 'sow', DAY, mine());
+  const recB = record(FARM, A1.id, 'sow', DAY, theirs());
+  const setSlot = (pl, id, slot) => {
+    const p = planting(pl, id);
+    const hist = (p.workflow && p.workflow.history ? p.workflow.history : []).slice();
+    hist[hist.length - 1] = { ...hist[hist.length - 1], traySlot: slot };
+    return putPlanting(pl, { ...p, workflow: { ...p.workflow, history: hist } });
+  };
+  const bothRec = M.merge(FARM, setSlot(recA, A1.id, slotA), setSlot(recB, A1.id, slotB));
+  const recSlot = bothRec.ok && planting(bothRec.plan, A1.id).workflow.history.at(-1).traySlot;
+  // Shape-merge fallback (unreadable done with keyed history entry): WHOLE prevents mixing from/to with shared/group.
+  const s = setP(FARM, X1, {
+    done: 'not a record',
+    workflow: { history: [{ id: 'h1', action: 'complete', kind: 'sow', date: DAY, traySlot: slotA }] }
+  });
+  const m = setP(s, X1, {
+    workflow: { history: [{ id: 'h1', action: 'complete', kind: 'sow', date: DAY, traySlot: { ...slotA, from: 0 } }] }
+  });
+  const t = setP(s, X1, {
+    workflow: { history: [{ id: 'h1', action: 'complete', kind: 'sow', date: DAY, traySlot: { ...slotA, shared: false, group: 'own:1' } }] }
+  });
+  const shape = M.merge(s, m, t);
+  const shapeSlot = shape.ok && planting(shape.plan, X1).workflow.history[0].traySlot;
+  const oneSide = M.merge(s, m, setP(s, X2, { note: 't' }));
+  const oneSlot = oneSide.ok && planting(oneSide.plan, X1).workflow.history[0].traySlot;
+  return [
+    ok(bothRec) && same(recSlot, slotB) && items(bothRec, 'recorded-twice').length === 1
+      && ok(shape) && shapeSlot.from === 6 && shapeSlot.to === 12 && shapeSlot.shared === false && shapeSlot.group === 'own:1'
+      && items(shape, 'same-box').length === 1
+      && ok(oneSide) && oneSlot.from === 0 && !oneSide.report.items.length,
+    { recSlot, shapeSlot, oneSlot, bothReport: bothRec.report, shapeReport: shape.report }
+  ];
+});
 
 // ───────────────────────────── 3. lists the merge does not know ─────────────────────────────
 {

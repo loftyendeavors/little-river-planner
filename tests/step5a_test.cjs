@@ -577,6 +577,58 @@ if (shared) {
         && nonOverlapping([mlE, mlQ]),
       mergedLate.ok ? { mlE, mlQ } : mergedLate.why);
 
+    // Round-3 Opus review finding: two-device merge with colliding SHARED locked slots (Device A records Quill Gold at 6-12;
+    // Device B renames Quill Gold to "AAA Quill" and records Ember Tide at 6-9) keeps the earliest recorded slot fixed and
+    // repacks the later colliding slot into open rows with zero overlap in both merge orders and both timestamp orders.
+    const recQEarly = W.record(eng, inv0, pQuill, 'sow', { date: due }, { ...ctx(), now: `${due}T09:00:00.000Z`, uid: () => 'qa-1' });
+    const devSharedA = withP(plan, recQEarly.planting);
+    const recELater = W.record(eRenBase, inv0, eRenBase.planting(pEmber.id), 'sow', { date: due }, { ...ctx(), now: `${due}T14:00:00.000Z`, uid: () => 'eb-1' });
+    const devSharedB = withP(plRenBase, recELater.planting);
+    const mSharedAB = M.merge(plan, devSharedA, devSharedB);
+    const mSharedBA = M.merge(plan, devSharedB, devSharedA);
+    const eSharedAB = mSharedAB.ok ? E.create(mSharedAB.plan, Lib) : null;
+    const eSharedBA = mSharedBA.ok ? E.create(mSharedBA.plan, Lib) : null;
+    const eSharedSealed = mSharedAB.ok ? E.create(mSharedAB.plan, Lib, { today: late3 }) : null;
+    const abQ = eSharedAB && slotOf(eSharedAB, pQuill.id);
+    const abE = eSharedAB && slotOf(eSharedAB, pEmber.id);
+    const abO = eSharedAB && slotOf(eSharedAB, pOrchard.id);
+    const baQ = eSharedBA && slotOf(eSharedBA, pQuill.id);
+    const baE = eSharedBA && slotOf(eSharedBA, pEmber.id);
+    const baO = eSharedBA && slotOf(eSharedBA, pOrchard.id);
+    const slQ = eSharedSealed && slotOf(eSharedSealed, pQuill.id);
+    const slE = eSharedSealed && slotOf(eSharedSealed, pEmber.id);
+    const slO = eSharedSealed && slotOf(eSharedSealed, pOrchard.id);
+    check('#678: colliding shared locked traySlots after two-device merge keep earliest recorded Quill Gold at rows 7-12 and repack later Ember Tide without overlap',
+      !!mSharedAB.ok && !!mSharedBA.ok && !!abQ && !!abE && !!abO && !!baQ && !!baE && !!baO
+        && abQ.groupId && abQ.groupId === abE.groupId && abE.groupId === abO.groupId && abQ.groupTrays === 1
+        && abQ.from === 6 && abQ.to === 12
+        && abE.from === 0 && abE.to === 3
+        && abO.from === 3 && abO.to === 6
+        && nonOverlapping([abQ, abE, abO])
+        && baQ.from === 6 && baQ.to === 12 && baE.from === 0 && baE.to === 3 && baO.from === 3 && baO.to === 6
+        && !!slQ && !!slE && !!slO && slQ.from === 6 && slQ.to === 12 && slE.from === 0 && slE.to === 3
+        && slQ.groupId === slE.groupId && slO.groupId === null && slO.trays === 1,
+      { ab: [abQ, abE, abO], ba: [baQ, baE, baO], sealed: [slQ, slE, slO], why: [mSharedAB.why, mSharedBA.why] });
+
+    // Reverse timestamp order: Ember Tide recorded FIRST (08:00, rows 7-9) beats Quill Gold recorded LATER (14:00, rows 7-12)
+    const recQLater = W.record(eng, inv0, pQuill, 'sow', { date: due }, { ...ctx(), now: `${due}T14:00:00.000Z`, uid: () => 'qa-2' });
+    const devRevA = withP(plan, recQLater.planting);
+    const recEEarly = W.record(eRenBase, inv0, eRenBase.planting(pEmber.id), 'sow', { date: due }, { ...ctx(), now: `${due}T08:00:00.000Z`, uid: () => 'eb-2' });
+    const devRevB = withP(plRenBase, recEEarly.planting);
+    const mRev = M.merge(plan, devRevA, devRevB);
+    const eRev = mRev.ok ? E.create(mRev.plan, Lib) : null;
+    const rvQ = eRev && slotOf(eRev, pQuill.id);
+    const rvE = eRev && slotOf(eRev, pEmber.id);
+    const rvO = eRev && slotOf(eRev, pOrchard.id);
+    check('#678: colliding shared locked traySlots keep earliest recorded Ember Tide at rows 7-9 when Ember Tide was recorded before Quill Gold',
+      !!mRev.ok && !!rvQ && !!rvE && !!rvO
+        && rvE.groupId && rvE.groupId === rvQ.groupId && rvQ.groupId === rvO.groupId && rvE.groupTrays === 1
+        && rvE.from === 6 && rvE.to === 9
+        && rvQ.from === 0 && rvQ.to === 6
+        && rvO.from === 9 && rvO.to === 12
+        && nonOverlapping([rvQ, rvE, rvO]),
+      mRev.ok ? { rvQ, rvE, rvO } : mRev.why);
+
     // Mixed days: Ember Tide on due, then Orchard Lace + Quill Gold both on due+3 -> 2 trays total (1 on due, 1 shared on due+3)
     const recQ3AfterEO = W.record(eEO, recO3.inventory || inv0, eEO.planting(pQuill.id), 'sow', { date: late3 }, ctx());
     const eMixed = E.create(withP(plEO, recQ3AfterEO.planting), Lib);
