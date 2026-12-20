@@ -150,13 +150,13 @@
   }
 
   // ── what a line says ──
-  /** The members shown for counts, beds, notes, and Map: unfinished open members on a partial line, recorded members on a partly-skipped done line, else all members. */
+  /** The members shown for counts, beds, notes, and Map: unfinished open members on a partial line, non-skipped members on a partly-skipped done line, else all members. */
   function shownMembers(line) {
     if (!line || !line.members || !line.members.length) return [];
     if (line.state === 'part' && line.open && line.open.length) return line.open;
-    if (line.state === 'done') {
-      const dated = line.members.filter(m => (m.st ? m.st.done : m.s && (m.s.done || m.s.sown)));
-      if (dated.length > 0 && dated.length < line.members.length) return dated;
+    if (line.state === 'done' && !line.skipped) {
+      const kept = line.members.filter(m => (m.st ? !m.st.skipped : m.s && (m.s.done || m.s.sown)));
+      if (kept.length > 0 && kept.length < line.members.length) return kept;
     }
     return line.members;
   }

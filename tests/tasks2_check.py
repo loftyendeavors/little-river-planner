@@ -1049,6 +1049,76 @@ def run(pw):
             js(pp2, "A.undo(); return null;")
             settle(pp2)
 
+            # API reviewer finding: finished pot-up line with one member recorded and the other passed (closed by later work) keeps full pots and both beds
+            js(pp2, """A.recordWork([{ id: arg.a.id, kind: 'potup' }], { date: arg.date, follow: true });
+              A.recordWork([{ id: arg.b.id, kind: 'harden' }], { date: now, follow: true });
+              A.setView('sow');
+              V.show(arg.date);
+              return null;""", po)
+            settle(pp2)
+            po_pass = js(pp2, """const l = V.jobs().find(x => x.key === arg.key);
+              const r = row(arg.key);
+              const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+              const hand = l ? V.handling(l) : '';
+              const wk = document.createElement('div');
+              wk.append(V.sheet());
+              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bpots?\\b/.test(tr.textContent));
+              const beds = l ? [...new Set(l.members.map(m => String(m.r.b.bed)))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true })) : [];
+              const gName = l && l.members[0] && l.members[0].r.g ? l.members[0].r.g.name : '';
+              return {
+                state: l && l.state,
+                passed: l && l.passed,
+                pots: l && l.pots,
+                memberStates: l ? l.members.map(m => ({ id: m.p.id, done: !!m.st.done, passed: !!m.st.passed, skipped: !!m.st.skipped })) : [],
+                bothPlace: `${gName}${/\\d$/.test(gName) ? ':' : ''} ${beds.join(', ')}`,
+                sub,
+                hand,
+                sheetText: sheetRow ? sheetRow.textContent : '',
+              };""", po)
+            a_pots = f"{po['a']['pots']:,} pot"
+            check("#679 finished job: pot up with one member recorded and one passed by later work shows full pots and both beds on Tasks, handling, and printed week sheet",
+                  po_pass["state"] == "done"
+                  and not po_pass["passed"]
+                  and po_pass["pots"] == po["totalPots"]
+                  and sum(1 for m in po_pass["memberStates"] if m["done"]) == 1
+                  and sum(1 for m in po_pass["memberStates"] if m["passed"] and not m["skipped"]) == 1
+                  and full_pots in po_pass["sub"]
+                  and a_pots not in po_pass["sub"]
+                  and po_pass["bothPlace"] in po_pass["sub"]
+                  and full_pots in po_pass["hand"]
+                  and a_pots not in po_pass["hand"]
+                  and full_pots in po_pass["sheetText"]
+                  and po_pass["bothPlace"] in po_pass["sheetText"],
+                  {"po_pass": po_pass, "full_pots": full_pots, "a_pots": a_pots})
+            js(pp2, "A.undo(); A.undo(); return null;")
+            settle(pp2)
+
+            # One member passed + one skipped: skipped row keeps full pots and both beds
+            js(pp2, """A.recordWork([{ id: arg.a.id, kind: 'harden' }], { date: now, follow: true });
+              A.skipWork([{ id: arg.b.id, kind: 'potup' }], arg.date);
+              A.setView('sow');
+              V.show(arg.date);
+              return null;""", po)
+            settle(pp2)
+            po_pass_skip = js(pp2, """const l = V.jobs().find(x => x.key === arg.key);
+              const r = row(arg.key);
+              const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+              return {
+                state: l && l.state,
+                skipped: l && l.skipped,
+                pots: l && l.pots,
+                sub,
+              };""", po)
+            check("#679 finished job: skipped pot-up row with one member passed and one skipped shows full pots and both beds",
+                  po_pass_skip["state"] == "done"
+                  and bool(po_pass_skip["skipped"])
+                  and po_pass_skip["pots"] == po["totalPots"]
+                  and full_pots in po_pass_skip["sub"]
+                  and po_pass["bothPlace"] in po_pass_skip["sub"],
+                  {"po_pass_skip": po_pass_skip, "bothPlace": po_pass["bothPlace"], "full_pots": full_pots})
+            js(pp2, "A.undo(); A.undo(); return null;")
+            settle(pp2)
+
         # Round-1 T3 review: finished job row must check the job step's done record (m.st.done), not the sowing's (m.s.done)
         done_meta = js(pp2, """const pa = S.engine.planting(arg.a.id);
           const pb = S.engine.planting(arg.b.id);

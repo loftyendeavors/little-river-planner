@@ -663,6 +663,50 @@ if (shared) {
     check('#679: recording harden off on p0092 leaves p0093 open with 10 pots and 9 plants',
       !!hard1 && hard1.state === 'part' && hard1.open.length === 1 && hard1.pots === 10 && hard1.plants === 9,
       hard1 && { state: hard1.state, pots: hard1.pots, plants: hard1.plants });
+
+    // One member recorded + one passed (closed by later recorded work) keeps both in completed totals
+    const recHard2 = W.record(ePot1, inv0, ePot1.planting(pG2.id), 'harden', { date: hard0.date }, ctx());
+    const plPotPass = withP(plPot1, recHard2.planting);
+    const ePotPass = E.create(plPotPass, Lib);
+    const potPass = findLine(ePotPass, plPotPass, 'potup', pG1.id);
+    check('#679: finished pot-up line with one member recorded and one passed keeps full 21 pots, 19 plants, and source trays',
+      !!potPass
+        && potPass.state === 'done'
+        && !potPass.passed
+        && !potPass.skipped
+        && potPass.members.some(m => m.p.id === pG1.id && m.st.done)
+        && potPass.members.some(m => m.p.id === pG2.id && !m.st.done && m.st.passed && !m.st.skipped)
+        && potPass.pots === 21
+        && potPass.plants === 19
+        && potPass.trays === pot0.trays,
+      potPass && { state: potPass.state, passed: potPass.passed, skipped: potPass.skipped, pots: potPass.pots, plants: potPass.plants, trays: [pot0.trays, potPass.trays] });
+
+    // One member passed + one skipped leaves a skipped line with full totals
+    const skPot2 = W.skip(eHard1.planting(pG2.id), 'potup', pot0.date);
+    const plPassSkip = withP(plHard1, skPot2);
+    const ePassSkip = E.create(plPassSkip, Lib);
+    const potPassSkip = findLine(ePassSkip, plPassSkip, 'potup', pG1.id);
+    check('#679: skipped pot-up line with one member passed and one skipped keeps full 21 pots and 19 plants',
+      !!potPassSkip
+        && potPassSkip.state === 'done'
+        && !!potPassSkip.skipped
+        && potPassSkip.pots === 21
+        && potPassSkip.plants === 19,
+      potPassSkip && { state: potPassSkip.state, skipped: potPassSkip.skipped, pots: potPassSkip.pots, plants: potPassSkip.plants });
+
+    // Three members (one recorded + one passed + one skipped) drops only the skipped member
+    const pG3 = W.skip({ ...pG2, id: 'p0093_skip' }, 'potup', pot0.date);
+    const plThree = { ...plPotPass, plantings: [...plPotPass.plantings, pG3] };
+    const eThree = E.create(plThree, Lib);
+    const potThree = findLine(eThree, plThree, 'potup', pG1.id);
+    check('#679: done pot-up line with recorded, passed, and skipped members keeps recorded + passed (21 pots, 19 plants) and drops only skipped',
+      !!potThree
+        && potThree.state === 'done'
+        && !potThree.skipped
+        && potThree.members.length === 3
+        && potThree.pots === 21
+        && potThree.plants === 19,
+      potThree && { state: potThree.state, skipped: potThree.skipped, members: potThree.members.length, pots: potThree.pots, plants: potThree.plants });
   }
 
   // Multi-member move line (containers) and multi-member out line (place + beds)

@@ -516,7 +516,7 @@
       line.skipped = !open.length && !dated.length && left.length ? left.map(m => m.st.skipped).sort().pop() : null;   // the day it was skipped on, when nothing of it was done
       line.delayedFrom = open.map(m => m.st.delayedFrom).filter(Boolean).sort()[0] || null;
       line.state = !open.length ? 'done' : open.length === line.members.length ? 'open' : 'part';
-      const shown = line.state === 'part' ? open : (dated.length > 0 && dated.length < line.members.length ? dated : line.members);
+      const shown = line.state === 'part' ? open : left.length && dated.length ? line.members.filter(m => !m.st.skipped) : line.members;
       line.passed = !open.length && !dated.length;                       // later work is recorded; this job never got a day
       line.doneOn = dated.length ? dated.map(m => m.st.done).sort().pop() : null;
       line.late = dated.length ? Math.max(...dated.map(m => m.st.late)) : null;
