@@ -5263,6 +5263,11 @@ label.cd-l:has(select) { cursor: pointer; }
 .cd-l > span:first-child small { margin-left: 6px; color: var(--muted); font-size: var(--type-13); }
 .cd .cd-l input.cd-f { flex: none; width: 64px; text-align: center; height: var(--control-in); padding: 0 var(--space-8); margin-right: 0; }
 .cd .cd-l input.cd-f:placeholder-shown { width: 80px; font-size: var(--type-13); }
+/* The inherited days are the active figure. Keep them aligned with the other nursery values. */
+.cd .cd-l input.cd-harden:placeholder-shown { font-size: var(--type-15); }
+.cd .cd-l input.cd-harden::placeholder { color: var(--ink); }
+.cd .cd-l.cd-outdoor { min-height: var(--control-phone); cursor: pointer; }
+.cd .cd-l.cd-outdoor input[type="checkbox"] { margin-left: var(--cd-inset); cursor: pointer; }
 @container cdgroup (max-width: 248px) {
   .cd-l { font-size: var(--type-13); min-height: 36px; }
   .cd .cd-l input.cd-f { width: 52px; }

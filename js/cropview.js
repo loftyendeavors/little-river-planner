@@ -152,7 +152,7 @@
         restore();
       }
     }, el.dataset.reset);
-    hint = h('div.hint.cd-hint', h('b', el.getAttribute('aria-label')), h('p', el.dataset.source), reset);
+    hint = h('div.hint.cd-hint', h('b', el.getAttribute('aria-label')), h('p', el.dataset.hint || el.dataset.source), reset);
     document.body.append(hint);
     const rect = el.getBoundingClientRect();
     const above = rect.top - hint.offsetHeight - 8;
@@ -166,7 +166,7 @@
   function box(o) {
     const shown = shownAs(o.value, o), own = o.mine != null && o.mine !== false;
     const source = origin(o, own);
-    const el = h(`input.cd-f${o.cls || ''}`, { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: shown, placeholder: o.ph || '', title: o.tip || null, 'aria-label': o.label, 'aria-description': source, dataset: { key: o.key, source } });
+    const el = h(`input.cd-f${o.cls || ''}`, { type: 'text', inputMode: o.digits ? 'numeric' : 'decimal', autocomplete: 'off', value: shown, placeholder: o.ph || '', title: o.tip || null, 'aria-label': o.label, 'aria-description': source, dataset: { key: o.key, source } });
     const clearSetting = () => act(() => o.save(null)).then(done => { if (!done) el.value = shown; });
     if (own && o.reset) el.dataset.reset = o.reset;
     el.addEventListener('focus', () => {
@@ -183,6 +183,11 @@
       if (raw === '') {
         if (!own) { el.value = shown; return; }
         clearSetting();
+        return;
+      }
+      if (o.digits && !/^\d+$/.test(raw)) {
+        el.value = shown;
+        say(`Enter a whole number from 0 to ${o.max}.`);
         return;
       }
       const typed = D.numberTyped(raw), n = typed != null && o.whole ? Math.round(typed) : typed, min = o.min == null ? 0 : o.min;
@@ -698,6 +703,22 @@
     const label = table ? `${full(m)}, germination in percent` : 'Germination, %';
     return recordBox(m, 'Germination', 'germ', { farm: farmFig().germ, unit: '%', min: 0.1, max: 100, label, table });
   }
+  function hardeningRow(m, mine, farmDays) {
+    // Leave the inherited value empty so typing the same number can still pin it to this crop.
+    const field = box({
+      key: `harden|${m.id}`, cls: '.cd-harden', value: mine, mine, ph: String(farmDays), max: 21, digits: true,
+      source: mine == null ? 'Farm default' : 'Crop setting', label: 'Hardening off, days',
+      reset: `Use ${plural(farmDays, 'day')}`,
+      save: n => setRecord(m, { hardenDays: n },
+        n == null ? `hardening off follows the farm default (${plural(farmDays, 'day')})` : n ? `harden off for ${plural(n, 'day')}` : 'skip hardening off')
+    });
+    field.defaultValue = field.value;
+    field.dataset.hint = mine == null ? `Farm default · ${plural(farmDays, 'day')}. Enter 0 to skip.` : 'Enter 0 to skip or clear to use the farm default.';
+    field.setAttribute('aria-description', field.dataset.hint);
+    const note = mine == null ? 'Farm default' : mine === 0 ? 'Skipped' : '';
+    const label = note && !ui.sources ? ['Hardening off', h('span.cd-origin', note)] : 'Hardening off';
+    return line(label, field, daysWord(mine ?? farmDays));
+  }
   function nursery(m) {
     const eng = App.state.engine, plan = App.state.plan, c = m.c, farm = farmFig();
     if (m.hc.micro) return trayGroup(m);
@@ -728,23 +749,19 @@
       }
       if (soil.nursery) {
         const outside = c.raisedOutside === true;
-        R.push(line('Seedling bench', pick({
-          key: `bench|${m.id}`, value: outside ? 'outside' : 'cover', mine: outside, label: 'Seedling bench',
-          options: [['cover', 'Under cover'], ['outside', 'Outdoor']],
-          save: v => setRecord(m, { raisedOutside: v === 'outside' ? true : null }, v === 'outside' ? 'raised outdoors from sowing' : 'raised under cover')
+        R.push(h('label.cd-l.cd-outdoor', h('span', 'Outdoor bench'), h('input', {
+          type: 'checkbox', checked: outside, dataset: { key: `bench|${m.id}` },
+          onchange: e => {
+            const on = e.target.checked;
+            act(() => setRecord(m, { raisedOutside: on || null }, on ? 'raised outdoors from sowing' : 'raised under cover'));
+          }
         })));
         if (outside) R.push(line('Hardening off', fixed('Not needed')));
         else {
           const mine = eng.hardenOverride(c), farmDays = eng.hardenDays();
           const rule = eng.coolRules().find(x => x.cropId === m.id), heat = rule && rule.after != null ? +rule.after : Math.max(0, soil.nursery - harden);
           R.push(line('Under heat', box({ key: `heat|${m.id}`, value: heat, base: 'Calculated', reset: 'Use default', mine: rule ? heat : null, whole: true, max: 60, label: 'Days under heat', tip: 'Days on the heated benches before the trays move to the unheated ones.', save: n => { const before = plan.nursery || null, after = n == null ? N.removeCool(before, m.id) : N.setCool(before, m.id, { after: n }); return recordStep(m, words(m, null, n == null ? 'under heat until hardening off' : `under heat ${fromTo(heat, n)} days, then the unheated benches`), [{ kind: 'nursery', before, after }]); } }), daysWord(heat)),
-            line('Hardening off', pick({
-              key: `harden|${m.id}`, value: mine ?? 'farm', mine: mine != null, farm: farmDays, label: 'Hardening off, days',
-              tip: 'Days before planting out. Set the farm default under Every crop.',
-              options: [['farm', `Farm · ${plural(farmDays, 'day')}`], [0, 'Skip'], ...Array.from({ length: 21 }, (_, i) => [i + 1, plural(i + 1, 'day')])],
-              save: v => setRecord(m, { hardenDays: v === 'farm' ? null : +v },
-                v === 'farm' ? `hardening off follows the farm default (${plural(farmDays, 'day')})` : +v ? `harden off for ${plural(+v, 'day')}` : 'skip hardening off')
-            })));
+            hardeningRow(m, mine, farmDays));
         }
       }
     }
