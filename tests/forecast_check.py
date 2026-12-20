@@ -1032,36 +1032,38 @@ with sync_playwright() as pw:
               };""", {"prod": prod_key, "wk": wk_key, "otherWk": bd_sub["otherWeek"], "otherProd": bd_sub["otherKey"]})
 
         def open_bd(prod_key, wk_key):
-            js("HV.openBuyerDemand(arg.prod, arg.wk); return 1;", {"prod": prod_key, "wk": wk_key})
+            js("""for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); }
+              HV.openBuyerDemand(arg.prod, arg.wk); return 1;""", {"prod": prod_key, "wk": wk_key})
             wait(250)
 
         def bd_dlg():
-            return page.locator('dialog[open][aria-label="Weekly buyer demand"]')
+            return page.locator('dialog[open][aria-label="Weekly buyer demand"]').last
 
+        T = 4000
         try:
             # Stage sentinel records in another week and another product, plus Corner Bistro 6 + Lake Cafe 4 in target week
             open_bd(bd_sub["key"], bd_sub["otherWeek"])
-            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("5")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("5", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
 
             open_bd(bd_sub["otherKey"], bd_sub["week"])
-            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("7")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("7", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
 
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("6")
-            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(); wait(100)
-            bd_dlg().get_by_label("Buyer", exact=True).last.fill("Lake Cafe")
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("4")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("6", timeout=T)
+            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+            bd_dlg().get_by_label("Buyer", exact=True).last.fill("Lake Cafe", timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("4", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
 
             # Reopen, clear saved 6 to blank, change Lake Cafe 4 -> 3; inline Restore/Remove shown, Save demand blocked
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("")
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("3")
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("", timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("3", timeout=T)
             wait(150)
             blank_ui = js("""const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
               const blanks = hooks('fc-demand-blank', d).filter(el => !el.hidden);
@@ -1078,7 +1080,7 @@ with sync_playwright() as pw:
                 secondVal: inputs[1]?.value,
                 status,
               };""")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(150)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(150)
             blocked_save = js("""const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
               const firstAmt = d ? d.querySelector('input[aria-label="Ordered quantity"]') : null;
               const here = (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week);
@@ -1099,8 +1101,9 @@ with sync_playwright() as pw:
                   {"blank_ui": blank_ui, "blocked_save": blocked_save})
 
             # Restore, save and reload -> 6 + 3 = 9
-            bd_dlg().locator('[data-hook="fc-demand-restore"]:visible').click(); wait(150)
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            if blocked_save["stillOpen"]:
+                bd_dlg().locator('[data-hook="fc-demand-restore"]:visible').click(timeout=T); wait(150)
+                bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
             after_restore = reload_and_read(bd_sub["week"], bd_sub["key"])
             check("#769: Restore, Save demand and reload keeps 6 + 3 = 9 with buyer identity and leaves other weeks and products untouched",
                   sorted([x["buyerId"], x["amount"]] for x in after_restore["here"]) == sorted([[bd_sub["custId"], 6], ["name/lake cafe", 3]])
@@ -1111,13 +1114,13 @@ with sync_playwright() as pw:
 
             # Explicit Remove, save and reload -> 3
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill(""); wait(100)
-            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(); wait(150)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("", timeout=T); wait(100)
+            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T); wait(150)
             rem_ui = js("""const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
               const rem = hooks('fc-demand-removed', d).find(el => !el.hidden);
               const undoBtn = hooks('fc-demand-restore-removed', d).find(el => seen(el));
               return { removedVisible: !!rem && seen(rem), undoLabel: undoBtn ? txt(undoBtn) : null, status: txt(d.querySelector('[role="status"]')) };""")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
             after_remove = reload_and_read(bd_sub["week"], bd_sub["key"])
             check("#769: explicit Remove, Save demand and reload saves only 3 and drops the removed buyer",
                   rem_ui["removedVisible"] is True and rem_ui["undoLabel"] == want_restore and "3 ordered" in str(rem_ui["status"])
@@ -1127,17 +1130,17 @@ with sync_playwright() as pw:
 
             # Cancel with no save -> 6 + 4 = 10
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("4")
-            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(); wait(100)
-            bd_dlg().get_by_label("Buyer", exact=True).last.fill(bd_sub["custName"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("6")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("4", timeout=T)
+            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+            bd_dlg().get_by_label("Buyer", exact=True).last.fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("6", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
 
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("")
-            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click()
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("3")
-            bd_dlg().get_by_role("button", name="Cancel", exact=True).click(); wait(200)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill("", timeout=T)
+            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("3", timeout=T)
+            bd_dlg().get_by_role("button", name="Cancel", exact=True).click(timeout=T); wait(200)
             after_cancel = reload_and_read(bd_sub["week"], bd_sub["key"])
             check("#769: Cancel without saving preserves 6 + 4 = 10 after reload",
                   sorted([x["buyerId"], x["amount"]] for x in after_cancel["here"]) == sorted([[bd_sub["custId"], 6], ["name/lake cafe", 4]])
@@ -1146,10 +1149,10 @@ with sync_playwright() as pw:
 
             # Deliberate zero (0) removes separately from blank, and an unused blank new row may stay blank
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(); wait(100)
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").nth(1).fill("0"); wait(100)
+            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").nth(1).fill("0", timeout=T); wait(100)
             zero_blanks = js("const d = document.querySelector('dialog[open][aria-label=\"Weekly buyer demand\"]'); return hooks('fc-demand-blank', d).filter(el => !el.hidden).length;")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
             after_zero = reload_and_read(bd_sub["week"], bd_sub["key"])
             check("#769: deliberate zero removes that buyer cleanly without a blank prompt and an unused blank new row may stay blank",
                   zero_blanks == 0 and [[x["buyerId"], x["amount"]] for x in after_zero["here"]] == [["name/lake cafe", 4]],
@@ -1157,15 +1160,15 @@ with sync_playwright() as pw:
 
             # Last remaining buyer: blank blocks save, invalid blocks save, Remove empties the week while keeping other week/product
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(150)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(150)
             last_blank_blocked = js("return !!document.querySelector('dialog[open][aria-label=\"Weekly buyer demand\"]') && (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week).length === 1;", bd_sub)
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("-2")
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(150)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("-2", timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(150)
             last_invalid_blocked = js("return !!document.querySelector('dialog[open][aria-label=\"Weekly buyer demand\"]') && (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week).length === 1;", bd_sub)
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill(""); wait(100)
-            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(); wait(100)
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("", timeout=T); wait(100)
+            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T); wait(100)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
             after_last = reload_and_read(bd_sub["week"], bd_sub["key"])
             check("#769: last remaining buyer blocks blank and invalid input, and explicit Remove empties the week without disturbing other weeks or products",
                   last_blank_blocked is True and last_invalid_blocked is True
@@ -1177,8 +1180,8 @@ with sync_playwright() as pw:
             counted_invalid_ok = True
             if bd_sub["otherCounted"]:
                 open_bd(bd_sub["otherKey"], bd_sub["week"])
-                bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("1.5")
-                bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(150)
+                bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("1.5", timeout=T)
+                bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(150)
                 counted_invalid_ok = js("const d = document.querySelector('dialog[open][aria-label=\"Weekly buyer demand\"]'); const ok = !!d && (S.plan.lrfNext?.buyerDemand || []).find(x => x.product === arg.otherKey && x.week === arg.week)?.amount === 7; if (d) d.close(); return ok;", bd_sub)
             check("#769: counted unit rejects fractional quantity and keeps the saved request", counted_invalid_ok)
 
@@ -1186,20 +1189,20 @@ with sync_playwright() as pw:
             over_base = int(bd_sub["avail"]) + 6
             over_edit = int(bd_sub["avail"]) + 4
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("6")
-            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(); wait(100)
-            bd_dlg().get_by_label("Buyer", exact=True).last.fill("Lake Cafe")
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill(str(over_base))
-            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(); wait(200)
+            bd_dlg().get_by_label("Buyer", exact=True).fill(bd_sub["custName"], timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").fill("6", timeout=T)
+            bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+            bd_dlg().get_by_label("Buyer", exact=True).last.fill("Lake Cafe", timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill(str(over_base), timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
 
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("")
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill(str(over_edit))
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("", timeout=T)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill(str(over_edit), timeout=T)
             wait(150)
             plan_btn = bd_dlg().get_by_role("button", name="Save and plan the shortfall")
             btn_enabled = plan_btn.is_enabled()
-            plan_btn.click(); wait(250)
+            plan_btn.click(timeout=T); wait(250)
             shortfall_blocked = js("""const d = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
               const here = (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week);
               return { stillOpen: !!d, view: S.view, here: here.map(x => [x.buyerId, x.amount]) };""", bd_sub)
@@ -1210,8 +1213,9 @@ with sync_playwright() as pw:
 
             # Restore then Save and plan the shortfall -> opens Successions with true shortfall (6 + over_edit - avail)
             want_gap_restored = round(6 + over_edit - bd_sub["avail"], 6)
-            bd_dlg().locator('[data-hook="fc-demand-restore"]:visible').click(); wait(150)
-            plan_btn.click(); wait(400)
+            if shortfall_blocked["stillOpen"]:
+                bd_dlg().locator('[data-hook="fc-demand-restore"]:visible').click(timeout=T); wait(150)
+                plan_btn.click(timeout=T); wait(400)
             after_plan_restore = js("""return {
               view: S.view,
               want: $('suWant') ? Number($('suWant').value) : null,
@@ -1225,9 +1229,9 @@ with sync_playwright() as pw:
             # Explicit Remove then Save and plan the shortfall -> sends reduced shortfall (over_edit - avail)
             js("A.setView('harvest'); return 1;"); wait(300)
             open_bd(bd_sub["key"], bd_sub["week"])
-            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill(""); wait(100)
-            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(); wait(150)
-            bd_dlg().get_by_role("button", name="Save and plan the shortfall").click(); wait(400)
+            bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("", timeout=T); wait(100)
+            bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T); wait(150)
+            bd_dlg().get_by_role("button", name="Save and plan the shortfall").click(timeout=T); wait(400)
             want_gap_removed = round(over_edit - bd_sub["avail"], 6)
             after_plan_remove = js("""return {
               view: S.view,
@@ -1240,8 +1244,10 @@ with sync_playwright() as pw:
                   and after_plan_remove["here"] == [["name/lake cafe", over_edit]]
                   and after_plan_remove["plantingsSame"] is True,
                   {"want": want_gap_removed, "got": after_plan_remove})
+        except Exception as exc:
+            check("#769: buyer demand checks completed without dialog error", False, str(exc))
         finally:
-            js("""const d = document.querySelector('dialog[open]'); if (d) { d.close(); d.remove(); }
+            js("""for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); }
               const before = S.plan.lrfNext?.buyerDemand || null;
               const after = Array.isArray(arg.origDemand) && arg.origDemand.length ? arg.origDemand : null;
               A.commit('Restore buyer demand after #769 check', [{ kind: 'own', key: 'buyerDemand', before, after }]);
