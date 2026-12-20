@@ -106,8 +106,8 @@ for (let turn = 0; turn < MAX_TURNS && !result; turn++) {
     try {
       r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model, max_tokens: 16000, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], tools, messages }),
+        headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
+        body: JSON.stringify({ model, max_tokens: 16000, output_config: { effort: 'medium' }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], tools, messages }),
         signal: AbortSignal.timeout(600_000),
       });
       out = await r.json();
