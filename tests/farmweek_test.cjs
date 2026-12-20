@@ -679,6 +679,20 @@ t('the outlook reads the climate lever, holds the next walk and never offers a s
   assert.ok(rows.length === 7 && rows.every(r => r.canSend === false));
   assert.strictEqual(rows[4].status, 'next-walk');
 });
+t('observed mornings take precedence over a profile, and a broken morning stays missing', () => {
+  const zero = Date.parse(DAY+'T04:00Z'), sunrise = zero+375*60000;
+  const samples = Array.from({length:720},(_,i)=>({createdAt:zero+i*120000,ct1:64,stage:i<120?'NITE':i<180?'DIF':'DAY',h1:1}));
+  const reference = [{source:'tomato-day-v1',metrics:{dawnHr:3}}];
+  const past = log => F.archiveClimate({house:'a',date:DAY,samples:log,sunrise,reference},zero+86400000).past;
+  const get = rows => F.climateReadings({house:'a',window:'past',basis:'farm test',rows,
+    profiles:[{house:'a',date:DAY,sunrise_h:6,heat1_pct:Array(24).fill(100)}]}).find(r=>r.id==='dawn');
+  const result = get([past(samples)]);
+  assert.strictEqual(result.figure.value,2.25);
+  assert.strictEqual(result.chart.beforeLastHour,1.25);
+  assert.strictEqual(get([past(samples.filter((_,i)=>i!==145))]).figure.value,null);
+  assert.strictEqual(get([past([])]).figure.value,3);
+  assert.strictEqual(get([past(samples),{house:'a',date:SAT,dawnHr:3}]).figure.value,null);
+});
 t('the house reading keeps counts apart from missing evidence and refuses indoor humidity forecasts', () => {
   const rows = [MON, DAY, SAT].map((date, i) => ({ date, house: 'a', mj: 3, mean: 67.4 + i, lmrun: 4, gmwet: 7, gt90: 1, lowF: 50, dewF: 48 }));
   const read = (window, more = {}) => Object.fromEntries(F.climateReadings({ house: 'a', tomato: true, basis: 'test farm', rows, window, ...more }).map(r => [r.id, r]));

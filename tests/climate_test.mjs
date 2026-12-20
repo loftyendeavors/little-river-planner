@@ -417,6 +417,30 @@ test('a log without timeZone stays on wall time so non-US farms are not misread 
   assert.deepEqual([C.days(berlinNov1)[0].date, C.days(berlinNov1)[0].hours], ['2026-11-01', 24]);
 });
 
+test('count the actual Heat 1 call from night through DIF and DAY to the minute of sunrise', () => {
+  const date = '2026-07-03', zero = Date.parse(date + 'T04:00Z'), rise = zero + 375 * 60000;
+  const log = Array.from({ length: 250 }, (_,i) => ({
+    createdAt: zero + i*120000, time:'01:23', stage:i<120?'NITE':i<180?'DIF':'DAY', ct1:66, h1:1
+  }));
+  const day = (rows, sunrise = rise, asOf = zero + 8 * 3600000) => C.sampleDay(rows,date,asOf,'America/New_York',sunrise);
+  const r = day(log);
+  assert.deepEqual([r.preheatHours,r.earlyHeatHours],[2.25,1.25]);
+  assert.equal(day(log.map(x=>({...x,stage:x.stage==='DIF'?'DAY':x.stage}))).preheatHours,2.25);
+  assert.equal(day(log,zero+200*60000).preheatHours,0);
+  assert.equal(day(log.slice(121)).preheatHours,null);
+  assert.equal(day(log.filter((_,i)=>i!==138)).preheatHours,null);
+  assert.equal(day(log.map((x,i)=>i===145?{...x,h1:null}:x)).preheatHours,null);
+  assert.equal(day(log,rise+86400000).preheatHours,null);
+  assert.equal(day(log,rise,rise-1000).preheatHours,null);
+  const actual = C.sampleDay(log,date,zero+8*3600000);
+  assert.ok(actual.preheatHours>1.1 && actual.preheatHours<1.4);
+});
+test('the repeated hour counts both real passages before sunrise', () => {
+  const log = samples.map((x,i)=>({...x,stage:i<30?'NITE':'DAY'}));
+  const d = C.sampleDay(log,'2026-11-01',start+8*3600000,'America/New_York',start+7*3600000);
+  assert.deepEqual([d.preheatHours,d.earlyHeatHours],[6,5]);
+});
+
 test('tomato starting mean clips at both ends and keeps a hundredth for the three-degree threshold', () => {
   assert.deepEqual([null, -1, 3, 5, 28.3, 50].map(C.tomatoMean), [null, null, 64.4, 64.4, 72.79, 75.2]);
   const month = { date: '2026-04-01', sunrise_h: 6.3, heat1_pct: Array(24).fill(50) };
