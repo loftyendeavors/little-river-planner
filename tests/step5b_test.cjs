@@ -83,7 +83,7 @@ const add = (n, change) => { const made = N.addBench(n, { uid }); return N.setBe
   const small = Math.max(1, Math.floor(most / 3)), cool = Math.max(1, Math.floor(most / 4));
   const n1 = add(plan.nursery, { kind: 'outside', holds: small, name: 'Table outside' }), e1 = withNursery(n1), r1 = e1.benchDay(mostDay), r0 = eng.benchDay(mostDay);
   check('a bench outside takes what hardens off, up to what it holds, and that much leaves the heat', near(r1.pools.outside.used, Math.min(most, small)) && near(r1.pools.heated.used, r0.total - Math.min(most, small)) && r1.pools.outside.over === 0 && near(r1.total, r0.total), { out: r1.pools.outside.used, small, most });
-  check('nothing but hardening seedlings ever stands outside', [...days()].every(d => { const r = e1.benchDay(d); return r.pools.outside.used <= r.harden + 1e-9 && r.pools.outside.live === 0 && r.pools.outside.rockwool === 0 && r.pools.outside.used <= r.pools.outside.cap + 1e-9; }));
+  check('without outdoor starts only hardening seedlings stand outside', [...days()].every(d => { const r = e1.benchDay(d); return r.pools.outside.used <= r.harden + 1e-9 && r.pools.outside.live === 0 && r.pools.outside.rockwool === 0 && r.pools.outside.used <= r.pools.outside.cap + 1e-9; }));
   const n2 = add(n1, { kind: 'unheated', holds: cool, name: 'Cold bench' }), e2 = withNursery(n2), r2 = e2.benchDay(mostDay);
   check('with unheated benches too, what hardens off goes there first, then outside, and only what fits on neither stays under heat', near(r2.pools.unheated.used, Math.min(most, cool)) && near(r2.pools.outside.used, Math.min(most - cool, small)) && near(r2.pools.heated.used, r0.total - Math.min(most, cool) - Math.min(most - cool, small)) && near(r2.hardenIn, most - cool - Math.min(most - cool, small)) && most > cool + small, { r2: r2.pools, most, small, cool });
   {
@@ -138,6 +138,45 @@ const add = (n, change) => { const made = N.addBench(n, { uid }); return N.setBe
   const sameDates = e => P.every(p => { const a = eng.calc(p), b = e.calc(e.planting(p.id)); return (!a && !b) || (iso(a.field) === iso(b.field) && iso(a.first) === iso(b.first) && iso(a.last) === iso(b.last) && (a.sow ? iso(a.sow) : '') === (b.sow ? iso(b.sow) : '') && a.seeds === b.seeds); });
   const hardened = P.map(p => eng.calc(p)).filter(r => r && eng.hardenStart(r));
   check('the days of hardening off move the day hardening starts and nothing else: no sowing, planting or harvest day, no seed', sameDates(h3) && sameDates(h0) && hardened.length > 0 && h3.hardenDays() === 3 && hardened.every(r => { const b = h3.calc(h3.planting(r.planting.id)), hs = h3.hardenStart(b); return hs && E.dayDiff(b.field, hs) <= 3; }) && P.every(p => { const b = h0.calc(h0.planting(p.id)); return !b || !h0.hardenStart(b); }) && throws(() => N.setOptions(n0, { harden: 22 })) && throws(() => N.setOptions(n0, { harden: 2.5 })));
+}
+
+// A crop may follow the farm, keep the same number explicitly, or skip hardening altogether.
+{
+  const eligible = P.map(p => eng.calc(p)).filter(r => r && !r.planting.done && eng.hardenStart(r) && r.cells && E.dayDiff(r.field, r.sow) > 10);
+  const a = eligible[0], b = eligible.find(r => r.c.id !== a.c.id);
+  const run = (farm, days) => {
+    const crops = plan.crops.filter(c => c.id !== a.c.id);
+    crops.push({ ...plan.crops.find(c => c.id === a.c.id), id: a.c.id, hardenDays: days });
+    const saved = IO.pack({ ...plan, crops, nursery: N.setOptions(plan.nursery, { harden: farm }) });
+    return E.create(IO.unpack(JSON.parse(JSON.stringify(saved))), Lib);
+  };
+  const lead = (e, r) => {
+    const job = W.step(e, e.planting(r.planting.id), 'harden');
+    return job ? E.dayDiff(r.field, job.planned) : 0;
+  };
+  const custom = run(5, 10), off = run(7, 0), farmOff = run(0, 10);
+  check('ten days for one crop and five for another survive saving the plan', lead(custom, a) === 10 && lead(custom, b) === 5);
+  check('zero skips only the chosen crop and a crop can still harden with the farm default off', lead(off, a) === 0 && lead(off, b) === 7 && lead(farmOff, a) === 10 && lead(farmOff, b) === 0);
+  const onBench = (e, days) => e.benchDay(E.addDays(a.field, -days)).items.find(it => it.p.id === a.planting.id)?.harden;
+  check('trays start hardening on the crop’s day, never a day early', onBench(custom, 10) && onBench(custom, 11) === false && onBench(off, 1) === false);
+}
+
+// Indoor and outdoor sowings of the same crop, even when neither needs a hardening job.
+{
+  const r = P.map(p => eng.calc(p)).find(x => x && !x.planting.done && eng.hardenStart(x) && x.sowing?.medium === 'plugs' && E.dayDiff(x.field, x.sow) > 10);
+  const first = r.planting, second = { ...first, id: uid(), raisedOutside: false };
+  const nursery = add(plan.nursery, { kind: 'outside', holds: 1 });
+  const run = (days, outside, a, b) => E.create({ ...plan, nursery, plantings: [a, b],
+    crops: [...plan.crops.filter(c => c.id !== first.cropId), { ...eng.crop(first.cropId), hardenDays: days, raisedOutside: outside }] }, Lib);
+  const e = run(10, true, first, second), day = E.addDays(r.field, -5), row = e.benchDay(day, true);
+  const outdoor = row.items.find(x => x.p.id === first.id), indoor = row.items.find(x => x.p.id === second.id);
+  check('an outdoor start skips hardening while its indoor sibling keeps ten days', !W.step(e, first, 'harden') && E.dayDiff(r.field, W.step(e, second, 'harden')?.planned) === 10 && !outdoor.harden && indoor.harden);
+  check('outdoor starts take space from sowing and leave only the remaining outdoor room for hardening', e.benchDay(r.sow).pools.outside.used > 0 && near(outdoor.space.outside, outdoor.eq) && near(indoor.space.outside, Math.min(indoor.eq, Math.max(0, 1 - outdoor.eq))) && near(row.pools.heated.used, indoor.space.heated) && near(row.pools.outside.used, outdoor.eq + indoor.space.outside));
+  const a = { ...first, raisedOutside: true }, b = { ...second, raisedOutside: undefined }, split = run(0, false, a, b);
+  const x = split.calc(a).sowing, y = split.calc(b).sowing;
+  check('an outdoor planting never shares a tray with one under cover even when both skip hardening', split.raisedOutside(split.calc(a)) && !split.raisedOutside(split.calc(b)) && x.batchId !== y.batchId && !x.trayGroup && !y.trayGroup);
+  const done = { ...first, done: { sow: iso(r.sow), harden: iso(day) } }, saved = run(0, true, done, second);
+  check('changing the crop after hardening keeps the completed job and its actual move', W.step(saved, done, 'harden')?.done === iso(day) && !saved.raisedOutside(saved.calc(done)) && +saved.hardenStart(saved.calc(done)) === +day);
 }
 
 // ── 4. recorded days feed the room ──

@@ -76,6 +76,29 @@ async function exercise() {
   stamp = 'newer';
   assert.ok((await draft.create()).url);
 
+  // A kitchen can exchange notes while the grower edits an unpublished crop selection.
+  let revision = 'start';
+  const writes = [];
+  const noteId = crypto.randomUUID();
+  const service = C.connect(app, async (url, opts) => {
+    if (opts.method === 'GET') return Response.json({ links: [{
+      account: kitchen, year: String(model.year), token: 'c'.repeat(43), base: stamp, version: revision
+    }] });
+    const input = JSON.parse(opts.body);
+    assert.equal(input.version, revision);
+    writes.push(input.note || input.setup.mode);
+    if (input.note === 'First') assert.equal(input.id, noteId);
+    if (input.note === 'fail') return new Response(null, { status: 409 });
+    revision = 'rev-' + writes.length;
+    return Response.json({ notes: [{ text: input.note }], version: revision });
+  }, assert.fail);
+  const session = await service.manage(customer);
+  assert.equal((await session.reply('First', noteId)).notes[0].text, 'First');
+  await assert.rejects(() => session.reply('fail'));
+  await session.reply('Second');
+  await session.save({ mode: 'planned', kinds: ['veg', 'micro'], hidden: [] });
+  assert.deepEqual(writes, ['First', 'fail', 'Second', 'planned']);
+
   // #830: crops priced by variety and microgreens with a tray-price range stay on the link.
   const pricedPlan = structuredClone(plan);
   const pricedCrop = live.crops.find(c => c.varieties?.length >= 2);

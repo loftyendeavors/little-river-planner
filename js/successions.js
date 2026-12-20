@@ -37,7 +37,7 @@
   const D = { cropId: '', varietyId: '', thing: '', by: 'amount', want: '', margin: 0, every: 14, datesFor: 'picking', from: '', to: '', gardenId: '', kind: 'bed', sourceId: '', then: [], drop: [], out: [], fresh: true, beds: '', bedsHand: false, even: true, gap: '' };
   // planning: a succession is being planned (the page opened on one, or New succession); after Add or Cancel none is, until New succession.
   // menu: the number of the planting whose bar was pressed, its one choice open; allGardens: every garden listed under "If it runs out of room"
-  const UI_STATE = { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false };
+  const UI_STATE = { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' };
   let dirty = true;
 
   /** Bench sowings are repeated from a manual planting. Nursery demand owns its automatic batches. */
@@ -257,7 +257,7 @@
   /** A defined term behind "?" beside its control, the term in bold. */
   const term = (name, text) => UI.help(() => h('p', h('b', name), ' ', text), null, null, { label: `What “${name}” means` });
   const fld = (label, control, extra) => h('label.fld', h('span', label, extra || null), control);
-  const set = change => { Object.assign(D, change); UI_STATE.menu = null; render(); };
+  const set = change => { Object.assign(D, change); UI_STATE.menu = null; UI_STATE.sizePick = null; render(); };
   const seg = (name, data, value, options, onpick) => h('div.seg', { role: 'group', 'aria-label': name, dataset: data },
     options.map(([v, text, title]) => h('button', { type: 'button', 'aria-pressed': String(value === v), title: title || null, dataset: { hook: 'succ-choice', value: v }, onclick: () => { if (value !== v) onpick(v); } }, text)));
   // typed, a date is taken on Enter or on leaving the field (UI.dateTyped): drawing the page again at each key took the field away mid-date
@@ -383,18 +383,21 @@
   function weeksChart(eng, crop, result) {
     const unit = result.totals.unit, weeks = result.weeks, w2 = n => word(n, crop, unit), amt = n => F.amount(n, unit, groupOf(crop, unit));
     const pct = (n, top) => `${Math.min(100, (n / top) * 100).toFixed(2)}%`;
+    const partialDates = w => (w.days < 7 && w.from && w.to ? (w.days === 1 ? day(w.from) : UI.span(w.from, w.to)) : null);
+    const weekHeading = w => partialDates(w) || `Week of ${day(w.start)}`;
+    const tickLabel = w => partialDates(w) || day(w.start);
     if (D.by === 'amount') {
       const want = result.average.wanted, asked = want != null, top = Math.max(want || 0, ...weeks.map(w => w.run), 1) * 1.22;
       const short = result.short, firstShort = short[0];
       const says = [`Averages ${num(result.average.run, 0)}.`];
-      if (firstShort) says.push(short.length === 1 ? `${firstShort === weeks[0] ? 'The first week' : `The week of ${day(firstShort.start)}`} gives ${num(firstShort.run, 0)}.` : `${plural(short.length, 'week')} ${short.length === 1 ? 'gives' : 'give'} less: ${short.slice(0, 3).map(w => `${day(w.start)} (${num(w.run, 0)})`).join(', ')}${short.length > 3 ? `, and ${num(short.length - 3)} more` : ''}.`);
+      if (firstShort) says.push(short.length === 1 ? `${firstShort === weeks[0] ? 'The first week' : (partialDates(firstShort) || `The week of ${day(firstShort.start)}`)} gives ${num(firstShort.run, 0)}.` : `${plural(short.length, 'week')} ${short.length === 1 ? 'gives' : 'give'} less: ${short.slice(0, 3).map(w => `${tickLabel(w)} (${num(w.run, 0)})`).join(', ')}${short.length > 3 ? `, and ${num(short.length - 3)} more` : ''}.`);
       const have = result.average.have;
       return h('div.su-weeks', { dataset: { hook: 'succ-weeks' } },
         h('div.su-weeks-head', h('h4', asked ? `${w2(2)} a week, against ${num(want, 1)}` : `${w2(2)} a week`), h('p', { dataset: { hook: 'succ-average' } }, says.join(' '))),
         h('div.su-bars' + (asked ? '' : '.no-line'), { role: 'img', 'aria-label': `${w2(2)} a week from this succession: ${weeks.map(w => num(w.run, 0)).join(', ')}${asked ? `, against ${num(want, 1)} wanted` : ''}`, style: { '--n': String(weeks.length), '--line': `${(((want || 0) / top) * 100).toFixed(2)}%` } },
-          weeks.map(w => h('div.su-bar' + (w.short ? '.short' : ''), { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), have: String(w.have), total: String(w.run), short: String(!!w.short) }, title: `Week of ${day(w.start)}: ${amt(w.run)} from this succession${asked ? `, ${amt(w.wanted)} wanted` : ''}${w.have > 1e-9 ? `; the plan already gives ${amt(w.have)}` : ''}` },
+          weeks.map(w => h('div.su-bar' + (w.short ? '.short' : ''), { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), have: String(w.have), total: String(w.run), short: String(!!w.short) }, title: `${weekHeading(w)}: ${amt(w.run)} from this succession${asked ? `, ${amt(w.wanted)} wanted` : ''}${w.have > 1e-9 ? `; the plan already gives ${amt(w.have)}` : ''}` },
             h('b', num(w.run, 0)), h('i.su-mine', { style: { height: pct(w.run, top) } })))),
-        h('div.su-ticks', { style: { '--n': String(weeks.length) } }, weeks.map(w => h('span', day(w.start)))),
+        h('div.su-ticks', { style: { '--n': String(weeks.length) } }, weeks.map(w => h('span', { dataset: { hook: 'succ-tick', week: w.key, days: String(w.days) } }, tickLabel(w)))),
         asked ? h('p.su-key', h('span', { dataset: { hook: 'succ-want-line' } }, h('i.su-k-line'), `${num(want, 1)} a week wanted`), short.length ? h('span', h('i.su-k-short'), 'a short week') : null) : null,
         h('p.su-note', { dataset: { hook: 'succ-have' } }, have > 1e-9 ? `The plan already gives about ${amt(have)} a week of ${lower(crop)} in these weeks, besides this succession; it is not taken off the amount.` : `The plan gives no ${lower(crop)} in these weeks today.`,
           // what the plan gives is what is grown to sell (the forecast's commercial count): said where the crop has plantings for personal use
@@ -405,9 +408,9 @@
       h('div.su-weeks-head', h('h4', `${crop.name} a week, ${w2(2)}`), h('p', { dataset: { hook: 'succ-average' } }, `This succession adds about ${num(result.average.run, 0)} a week.`)),
       h('div.su-bars.no-line', { role: 'img', 'aria-label': `${w2(2)} a week, this succession and what the plan already gives: ${weeks.map(w => num(w.have + w.run, 0)).join(', ')}`, style: { '--n': String(weeks.length) } },
         weeks.map(w => h('div.su-bar', { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), have: String(w.have), total: String(w.have + w.run), short: 'false' },
-          title: `Week of ${day(w.start)}: ${amt(w.have + w.run)} in all, ${amt(w.run)} from this succession and ${amt(w.have)} already in the plan` },
+          title: `${weekHeading(w)}: ${amt(w.have + w.run)} in all, ${amt(w.run)} from this succession and ${amt(w.have)} already in the plan` },
           h('b', num(w.have + w.run, 0)), h('i.su-mine', { style: { height: pct(w.run, top) } }), h('i.su-have', { style: { height: pct(w.have, top) } })))),
-      h('div.su-ticks', { style: { '--n': String(weeks.length) } }, weeks.map(w => h('span', day(w.start)))),
+      h('div.su-ticks', { style: { '--n': String(weeks.length) } }, weeks.map(w => h('span', { dataset: { hook: 'succ-tick', week: w.key, days: String(w.days) } }, tickLabel(w)))),
       h('p.su-key', { dataset: { hook: 'succ-weeks-key' } }, h('span', h('i.su-k-mine'), 'this succession'), h('span', h('i.su-k-have'), `${lower(crop)} already in the plan${personal ? ', not counting plantings for personal use' : ''}`)));
   }
 
@@ -599,6 +602,101 @@
       h('p.frame-figs', { dataset: { hook: 'succ-totals' } }, h('span', h('b', num(n)), n === 1 ? ' planting' : ' plantings'), h('span', h('b', num(t.beds)), D.kind === 'bed' ? (t.beds === 1 ? ' whole bed' : ' whole beds') : ` ${spaceName(D.kind)}${t.beds === 1 ? '' : (D.kind === 'bench' ? 'es' : 's')}`),
         t.feet > 0 ? h('span', h('b', num(Math.round(t.feet))), ' ft') : null, h('span', 'about ', h('b', F.amount(t.units, t.unit, groupOf(crop, t.unit)))), t.frost ? h('span', { dataset: { hook: 'succ-frost-count' } }, h('b', num(t.frost)), ` cross${t.frost === 1 ? 'es' : ''} a frost date`) : null)));
     if (amount || result.weeks.length) add(out, weeksChart(eng, crop, result));
+    let stagedShorter = null;
+    const canCompareShorter = amount && D.kind === 'bed' && n === 1 && eng.isSoilBed(result.sowings[0].bed) && root.LRFAhead && root.LRFAhead.sizeChoices;
+    if (canCompareShorter) {
+      const s0 = result.sowings[0];
+      add(out, h('div.su-size-bar',
+        h('button.btn.quiet.small.su-size-toggle', {
+          type: 'button',
+          id: 'suSizeToggle',
+          'aria-expanded': String(!!UI_STATE.sizeOpen),
+          'aria-controls': 'suSizePanel',
+          dataset: { hook: 'succ-size-toggle' },
+          onclick: () => {
+            UI_STATE.sizeOpen = !UI_STATE.sizeOpen;
+            if (!UI_STATE.sizeOpen) {
+              UI_STATE.sizePick = null;
+            }
+            render();
+          },
+        }, UI_STATE.sizeOpen ? 'Hide shorter planting options' : 'Compare a shorter planting instead of a whole bed…')));
+      if (UI_STATE.sizeOpen) {
+        const curMargin = UI_STATE.sizeMargin != null ? UI_STATE.sizeMargin : (D.margin > 0 ? D.margin : 20);
+        const w0 = result.weeks && result.weeks[0];
+        const wLast = result.weeks && result.weeks[result.weeks.length - 1];
+        const pickFrom = w0 && E.validDate(w0.from) ? E.d2s(w0.from) : D.from;
+        const pickTo = wLast && E.validDate(wLast.to) ? E.d2s(wLast.to) : D.to;
+        const sized = S.sizeBedOptions(eng, {
+          bedId: s0.bed.id,
+          cropId: D.cropId,
+          varietyId: D.varietyId || undefined,
+          thing: D.thing || undefined,
+          date: s0.p.date,
+          from: pickFrom,
+          to: pickTo,
+          want: +D.want,
+          margin: curMargin,
+          targetMode: UI_STATE.sizeMode,
+          stock: App.stockNow ? App.stockNow() : null,
+          today: App.today ? App.today() : null,
+        });
+        const hasExisting = sized.ok && sized.weeks.some(w => w.haveRaw > 1e-9);
+        const marginInput = h('input', {
+          type: 'number',
+          id: 'suSizeMargin',
+          min: 0,
+          max: 1000,
+          step: 1,
+          inputmode: 'numeric',
+          value: String(curMargin),
+          dataset: { hook: 'succ-size-margin' },
+          onchange: e => {
+            const v = e.target.value === '' ? 0 : +e.target.value;
+            UI_STATE.sizeMargin = Number.isFinite(v) && v >= 0 && v <= 1000 ? v : 0;
+            if (UI_STATE.sizePick === 'buffer') {
+              UI_STATE.sizePick = null;
+            }
+            render();
+          },
+        });
+        const modeCheck = hasExisting
+          ? h('label.ah-check.ah-size-mode',
+            h('input', {
+              type: 'checkbox',
+              id: 'suSizeMode',
+              checked: UI_STATE.sizeMode === 'total',
+              dataset: { hook: 'succ-size-mode' },
+              onchange: e => {
+                UI_STATE.sizeMode = e.target.checked ? 'total' : 'additional';
+                UI_STATE.sizePick = null;
+                render();
+              },
+            }),
+            h('span', 'Count supply already in the plan toward this target'))
+          : null;
+        const selectedOpt = sized.ok && UI_STATE.sizePick && UI_STATE.sizePick !== 'full'
+          ? sized.options.find(x => x.id === UI_STATE.sizePick && x.feasible && x.needed && x.p)
+          : null;
+        if (selectedOpt) {
+          stagedShorter = { opt: selectedOpt, bed: s0.bed };
+        }
+        const choices = root.LRFAhead.sizeChoices(sized, {
+          name: 'suSizeOpt',
+          selected: stagedShorter ? stagedShorter.opt.id : 'full',
+          onPick: opt => {
+            UI_STATE.sizePick = opt.id;
+            render();
+          },
+        });
+        add(out, h('div.su-size-panel', { id: 'suSizePanel', dataset: { hook: 'succ-size-panel' } },
+          h('div.su-size-controls',
+            fld('Buffer (%)', marginInput),
+            modeCheck),
+          choices,
+          h('p.su-note', 'Nothing is added until you press Add below. Choosing Fill the bed keeps the whole-bed succession.')));
+      }
+    }
     if (D.by === 'refill') {
       // fewer beds than asked had room for a first planting: one line, with the gardens that have room
       // fewer beds than asked: for want of room (with the gardens that have it), for want of dates (with the date the next would have had), or both
@@ -620,22 +718,53 @@
       // every planting left out: no row is left to draw, but the way back still stands (Codex on #157)
       else if (D.drop.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-dropped' } }, `${plural(D.drop.length, 'planting')} left out. `, h('button.link', { type: 'button', dataset: { hook: 'succ-undrop' }, onclick: () => set({ drop: [] }) }, D.drop.length === 1 ? 'Put it back' : 'Put them back')));
     }
+    const addLabel = stagedShorter
+      ? `Add ${num(stagedShorter.opt.ft, 1)} ft planting`
+      : (n ? `Add ${plural(n, 'planting')}` : 'Nothing to add');
+    const onAdd = stagedShorter ? () => addShorter(stagedShorter.opt, crop, stagedShorter.bed) : addIt;
     add(out, h('div.su-foot',
-      h('button.btn.primary', { type: 'button', id: 'suAdd', dataset: { hook: 'succ-add' }, disabled: !n, onclick: addIt }, n ? `Add ${plural(n, 'planting')}` : 'Nothing to add'),
+      h('button.btn.primary', { type: 'button', id: 'suAdd', dataset: { hook: 'succ-add' }, disabled: !n, onclick: onAdd }, addLabel),
       n ? h('button.link', { type: 'button', dataset: { hook: 'succ-see' }, title: 'Drawn as ghosts on the Timeline, where they would go. Nothing is added.', onclick: () => { UI_STATE.shown = true; App.setView('timeline'); App.emit('ghost'); if (root.LRFTimeline && root.LRFTimeline.showGhosts) setTimeout(() => root.LRFTimeline.showGhosts(), 60); } }, 'See them on the Timeline') : null,
       h('button.btn', { type: 'button', dataset: { hook: 'succ-cancel' }, onclick: cancel }, 'Cancel'),
       h('span.su-foot-note', 'One step, and one Undo takes it back. No date is moved to make a planting fit.')));
+  }
+  function addShorter(opt, crop, bed) {
+    const eng = App.seenEngine();
+    if (!opt || !opt.p || !crop || !bed) return;
+    const p = { ...opt.p, id: App.uid() };
+    const ftLabel = `${num(opt.ft, 1)} ft`;
+    const bedText = App.bedLabel(bed, eng);
+    if (!App.addPlantings([p], `Plant ${lower(crop)} (${ftLabel} in ${bedText})`)) {
+      render();
+      return;
+    }
+    Object.assign(UI_STATE, {
+      pick: 'draft',
+      shown: false,
+      removeAll: false,
+      planning: false,
+      menu: null,
+      sizeOpen: false,
+      sizePick: null,
+      answer: {
+        kind: 'added',
+        text: `Added ${ftLabel} of ${lower(crop)} in ${bedText} (${day(E.s2d(opt.date))}).`,
+        step: App.state.undo[App.state.undo.length - 1],
+      },
+    });
+    render();
   }
   function addIt() {
     const eng = App.seenEngine(), result = current(), crop = eng.crop(D.cropId);
     if (!result || result.error || !result.sowings.length) return;
     const n = result.sowings.length;
     if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`)) { render(); return; }
-    Object.assign(UI_STATE, { pick: result.run.id, shown: false, removeAll: false, planning: false, menu: null, answer: { kind: 'added', id: result.run.id, text: `Added ${plural(n, 'planting')} of ${lower(crop)}, as one succession.`, step: App.state.undo[App.state.undo.length - 1] } });
+    Object.assign(UI_STATE, { pick: result.run.id, shown: false, removeAll: false, planning: false, menu: null, sizeOpen: false, sizePick: null, answer: { kind: 'added', id: result.run.id, text: `Added ${plural(n, 'planting')} of ${lower(crop)}, as one succession.`, step: App.state.undo[App.state.undo.length - 1] } });
     render();
   }
   function cancel() {
     Object.assign(UI_STATE, { shown: false, answer: null, planning: false, menu: null });
+    Object.assign(UI_STATE, { sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });
     Object.assign(D, { drop: [], out: [], fresh: true });
     App.emit('ghost');
     render();
@@ -645,7 +774,7 @@
   function startDraft(focus) {
     D.margin = App.weeklyOverplanting() ?? 0;
     if (focus) seed(focus); else blank();
-    Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false });
+    Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });
   }
   function newRun() { startDraft(); render(); }
 

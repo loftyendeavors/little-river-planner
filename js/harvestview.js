@@ -424,16 +424,8 @@
   }
   // Orders have one Monday key even across New Year. Add the two calendar slices before rounding a selling unit.
   function weeklySupply(commercial, row, week) {
-    let available = 0, picking = 0;
-    for (let year = week.start.getFullYear(); year <= week.end.getFullYear(); year++) {
-      const m = year === commercial.year ? commercial : F.kept(App.seenEngine(), { year, use: 'commercial' });
-      const stock = m.rows.find(r => r.key === row.key);
-      if (!stock) continue;
-      const from = m.index(week.start), to = m.index(week.end);
-      available += F.sum(stock.days, from, to);
-      picking += F.sum(stock.picked, from, to);
-    }
-    return { available:F.sendShown(available, row.unit), picking };
+    const { available, picking } = F.spanSupply(commercial, App.seenEngine(), row.key, week.start, week.end, { use: 'commercial' });
+    return { available: F.sendShown(available, row.unit), picking };
   }
   function pickingBalance(picked, target, unit, against) {
     const difference = picked - target;
@@ -508,9 +500,16 @@
       const rows = buyerDemand(row, col.key);
       const { available, picking } = weeklySupply(commercial, row, col);
       const customers = App.state.plan.customers || [], fields = [];
-      const lines = h('div',{oninput:() => { dirtyDemand = true; }}), summary = h('p', {role:'status'}), action = planFromPeriod(row, col, close, available);
+      const lines = h('div',{oninput:() => { dirtyDemand = true; }}), summary = h('p', {role:'status'}), action = planFromPeriod(row, col, close, available, () => storeDemand());
       const save = h('button.btn.primary', { type:'button' }, 'Save demand');
-      const total = () => fields.reduce((v, f) => v + (Number(f.amount.value) || 0), 0);
+      const savedUnit = n => num(n, 3) + ' ' + (F.unitWord(n, row.unit, row.group) || 'each');
+      const isBlankSaved = f => !!f.saved && !f.removed && !f.amount.validity.badInput && f.amount.value === '';
+      const total = () => fields.reduce((v, f) => {
+        if (f.removed) return v;
+        if (isBlankSaved(f)) return v + f.saved.amount;
+        if (f.amount.validity.badInput || !f.amount.validity.valid) return v;
+        return v + (Number(f.amount.value) || 0);
+      }, 0);
       const start = E.d2s(col.start), end = E.d2s(col.end);
       const entries = commercialHarvest.filter(x => x.cropId === row.cropId && x.unit === row.unit &&
         (x.thing || '') === (row.thing || '') && x.date >= start && x.date <= end);
@@ -526,30 +525,174 @@
         const sum = total(), gap = Math.max(0,sum - available);
         const surplus = available - sum;
         const forecastBalance = gap > 1e-9 ? num(gap,3) + ' more needed' : surplus > 1e-9 ? num(surplus,3) + ' above orders' : 'matches orders';
-        summary.textContent = num(sum,3) + ' ordered · ' + num(available,3) + ' forecast available · ' + forecastBalance;
+        const blanks = fields.filter(isBlankSaved);
+        const base = num(sum,3) + ' ordered · ' + num(available,3) + ' forecast available · ' + forecastBalance;
+        summary.textContent = blanks.length
+          ? base + ' · ' + (blanks.length === 1
+            ? blanks[0].saved.buyer + '’s saved ' + savedUnit(blanks[0].saved.amount) + ' is blank. Restore or remove it before saving.'
+            : num(blanks.length) + ' saved requests are blank. Restore or remove each before saving.')
+          : base;
         harvestBalance.textContent = entries.length && sum > 0 ? ' · ' + pickingBalance(marketable, sum, row.unit, 'orders') : '';
         if (action) {
           action.target.value = String(sum); action.update();
           action.button.disabled ||= gap <= 1e-9;
         }
       }
+      let rowSeq = 0;
       function line(entry) {
-        const buyer = h('input', {type:'text', value:entry?.buyer || '', placeholder:'Buyer name', 'aria-label':'Buyer', list:'seasonBuyerNames', maxLength:120});
-        const amount = h('input', {type:'number', min:0, max:1000000, step:F.counted(row.unit) ? '1' : 'any', value:entry?.amount ?? '', 'aria-label':'Ordered quantity', oninput:update});
-        const item = h('div.su-pair', h('label.fld','Buyer',buyer), h('label.fld','Quantity (' + row.unit + ')',amount));
-        fields.push({buyer,amount}); lines.append(item);
+        const saved = entry ? { ...entry } : null;
+        const seq = ++rowSeq;
+        const blankId = 'hvDemandBlank' + seq;
+        const buyer = h('input', {
+          type: 'text',
+          value: saved?.buyer || '',
+          placeholder: 'Buyer name',
+          'aria-label': 'Buyer',
+          'aria-invalid': 'false',
+          list: 'seasonBuyerNames',
+          maxLength: 120,
+          oninput: () => {
+            buyer.setAttribute('aria-invalid', 'false');
+          },
+        });
+        const amount = h('input', {
+          type: 'number',
+          min: 0,
+          max: 1000000,
+          step: F.counted(row.unit) ? '1' : 'any',
+          value: saved?.amount ?? '',
+          'aria-label': 'Ordered quantity',
+          'aria-invalid': 'false',
+        });
+        const pair = h('div.su-pair', h('label.fld', 'Buyer', buyer), h('label.fld', 'Quantity (' + row.unit + ')', amount));
+        const field = { buyer, amount, saved, removed: false, sync: () => {} };
+        let blankNote = null;
+        let removedNote = null;
+        if (saved) {
+          const savedLabel = savedUnit(saved.amount);
+          const restore = () => {
+            field.removed = false;
+            pair.hidden = false;
+            amount.value = String(saved.amount);
+            if (!buyer.value.trim()) {
+              buyer.value = saved.buyer;
+            }
+            buyer.setAttribute('aria-invalid', 'false');
+            dirtyDemand = true;
+            sync();
+            update();
+            amount.focus();
+          };
+          const remove = () => {
+            field.removed = true;
+            pair.hidden = true;
+            dirtyDemand = true;
+            sync();
+            update();
+            removedRestore.focus();
+          };
+          const restoreBtn = h('button.btn.small', {
+            type: 'button',
+            dataset: { hook: 'fc-demand-restore' },
+            onclick: restore,
+          }, 'Restore ' + savedLabel);
+          const removeBtn = h('button.btn.small.danger', {
+            type: 'button',
+            dataset: { hook: 'fc-demand-remove' },
+            onclick: remove,
+          }, 'Remove');
+          blankNote = h('div.hv-demand-note', {
+            id: blankId,
+            hidden: true,
+            dataset: { hook: 'fc-demand-blank' },
+          },
+            h('span', saved.buyer + '’s saved ' + savedLabel + ' is blank.'),
+            restoreBtn,
+            removeBtn);
+          const removedRestore = h('button.btn.small', {
+            type: 'button',
+            dataset: { hook: 'fc-demand-restore-removed' },
+            onclick: restore,
+          }, 'Restore ' + savedLabel);
+          removedNote = h('div.hv-demand-note.removed', {
+            hidden: true,
+            dataset: { hook: 'fc-demand-removed' },
+          },
+            h('span', saved.buyer + ' (' + savedLabel + ') will be removed when you save.'),
+            removedRestore);
+        }
+        const sync = () => {
+          const blank = isBlankSaved(field);
+          const bad = !field.removed && (amount.validity.badInput || !amount.validity.valid);
+          amount.setAttribute('aria-invalid', blank || bad ? 'true' : 'false');
+          if (blankNote) {
+            blankNote.hidden = !blank;
+            if (blank) {
+              amount.setAttribute('aria-describedby', blankId);
+            } else {
+              amount.removeAttribute('aria-describedby');
+            }
+          }
+          if (removedNote) {
+            removedNote.hidden = !field.removed;
+          }
+        };
+        field.sync = sync;
+        amount.addEventListener('input', () => {
+          sync();
+          update();
+        });
+        const item = h('div.hv-demand-row', { dataset: { hook: 'fc-demand-row' } }, pair, blankNote, removedNote);
+        fields.push(field);
+        lines.append(item);
       }
       if (rows.length) rows.forEach(line); else line();
       function storeDemand() {
         const list = [], seen = new Set();
         for (const f of fields) {
+          if (f.removed) continue;
           const buyer = f.buyer.value.trim(), amount = f.amount.valueAsNumber;
-          if (f.amount.validity.badInput || !f.amount.validity.valid) { summary.textContent = F.counted(row.unit) ? 'Enter a whole quantity from zero to 1,000,000.' : 'Enter a quantity from zero to 1,000,000.'; return false; }
-          if (f.amount.value === '' || amount === 0) continue;
-          if (!buyer || !f.amount.validity.valid || !Number.isFinite(amount)) { summary.textContent = 'Enter a buyer and a positive quantity for each order.'; return false; }
+          if (f.amount.validity.badInput || !f.amount.validity.valid) {
+            f.amount.setAttribute('aria-invalid', 'true');
+            f.amount.focus();
+            summary.textContent = F.counted(row.unit) ? 'Enter a whole quantity from zero to 1,000,000.' : 'Enter a quantity from zero to 1,000,000.';
+            return false;
+          }
+          if (isBlankSaved(f)) {
+            f.sync();
+            f.amount.focus();
+            summary.textContent = f.saved.buyer + '’s saved ' + savedUnit(f.saved.amount) + ' is blank. Restore it or remove it before saving.';
+            return false;
+          }
+          if (f.amount.value === '') {
+            if (!buyer) continue;
+            f.amount.setAttribute('aria-invalid', 'true');
+            f.amount.focus();
+            summary.textContent = 'Enter a buyer and a positive quantity for each order.';
+            return false;
+          }
+          if (amount === 0) continue;
+          if (!buyer || !Number.isFinite(amount)) {
+            if (!buyer) {
+              f.buyer.setAttribute('aria-invalid', 'true');
+              f.buyer.focus();
+            } else {
+              f.amount.setAttribute('aria-invalid', 'true');
+              f.amount.focus();
+            }
+            summary.textContent = 'Enter a buyer and a positive quantity for each order.';
+            return false;
+          }
           const normalized = buyer.toLowerCase(), customer = customers.find(c => c.name?.trim().toLowerCase() === normalized);
-          const buyerId = customer?.id || 'name/' + normalized, id = JSON.stringify([col.key,row.key,buyerId]);
-          if (seen.has(id)) { summary.textContent = 'Combine the two quantities for ' + buyer + '.'; return false; }
+          const sameSaved = f.saved && String(f.saved.buyer || '').trim().toLowerCase() === normalized;
+          const buyerId = customer?.id || (sameSaved && f.saved.buyerId) || ('name/' + normalized);
+          const id = JSON.stringify([col.key,row.key,buyerId]);
+          if (seen.has(id)) {
+            f.buyer.setAttribute('aria-invalid', 'true');
+            f.buyer.focus();
+            summary.textContent = 'Combine the two quantities for ' + buyer + '.';
+            return false;
+          }
           seen.add(id);
           list.push({id, buyerId, buyer, week:col.key, product:row.key, cropId:row.cropId, name:row.name, unit:row.unit, ...(row.thing ? {thing:row.thing} : {}), amount});
         }
@@ -562,7 +705,6 @@
       save.onclick = () => { if (storeDemand()) { close(); UI.toast('Weekly buyer demand saved.'); } };
       if (action) {
         action.button.textContent = 'Save and plan the shortfall…';
-        action.button.addEventListener('click', e => { if (!storeDemand()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
       }
       const commitChoice = h('button.btn', {type:'button', onclick:() => line()}, 'Add buyer');
       const reference = chefRequests && initial?.key === row.key && initialWeek === col.key ?
@@ -585,7 +727,7 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     show(); document.body.append(dialog); dialog.showModal();
   }
-  function planFromPeriod(row, col, close, weeklyAvailable) {
+  function planFromPeriod(row, col, close, weeklyAvailable, beforePlan) {
     if (!plannable(row)) return null;
     const eng = App.state.engine, crop = eng.crop(row.cropId);
     // An old sale form stays in the records. A new succession must yield the very product and unit ordered.
@@ -603,6 +745,7 @@
       choices.map(v => h('option', { value: v.id }, v.name))) : null;
     const weekly = () => Math.max(0, target.valueAsNumber - available) * 7 / (col.i1 - col.i0 + 1);
     const button = h('button.btn', { type: 'button', id: 'hvPlan', dataset: { hook: 'fc-succession' }, onclick: () => {
+      if (beforePlan && !beforePlan()) return;
       const want = target.value === '' ? null : Number(weekly().toFixed(6));
       close();
       App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, thing: row.thing || '',

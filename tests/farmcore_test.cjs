@@ -1665,6 +1665,168 @@ t('leak limits widen with scatter and a dismissal, while a blockage and high cur
   assert.deepEqual(low.tasks.map(t => t.kind).sort(), ['blockage', 'zone-off']);
   assert.equal(low.items.length, 0);
 });
+t('leak dismissal widens only one subsequent fill and never silences later fills, repairs or another injector', () => {
+  const AL = req('advicelog.js');
+  const sixth = drip([1, 1, 1, 1, 1, 1.95]);
+  const dismissedSixth = AL.notALeak(sixth.book, sixth.read().items[0], '2027-05-07', sixth.time(6)).weeks;
+  const nextOnly = drip([1, 1, 1, 1, 1, 1.95, 1.43]);
+  nextOnly.book.weeks = dismissedSixth;
+  assert.equal(nextOnly.read().items.length, 0);
+  const later = drip([1, 1, 1, 1, 1, 1.95, 1.43, 1, 1, 1, 1.43]);
+  later.book.weeks = dismissedSixth;
+  const laterItems = later.read().items;
+  assert.equal(laterItems.length, 1);
+  assert.equal(laterItems[0].verdict, 'Possible');
+  assert.equal(laterItems[0].draw.upper, 125);
+  const huge = drip([1, 1, 1, 1, 1, 3.0]);
+  const dismissedHuge = AL.notALeak(huge.book, huge.read().items[0], '2027-05-07', huge.time(6)).weeks;
+  const afterHuge = drip([1, 1, 1, 1, 1, 3.0, 1.0, 1.43]);
+  afterHuge.book.weeks = dismissedHuge;
+  const afterHugeItems = afterHuge.read().items;
+  assert.equal(afterHugeItems.length, 1);
+  assert.equal(afterHugeItems[0].verdict, 'Possible');
+  assert.equal(afterHugeItems[0].draw.upper, 125);
+  // A fresh dismissal at 143% widens only to 143% (not the expired 300%), while keeping both historical answers.
+  const bothWeeks = AL.notALeak(afterHuge.book, afterHugeItems[0], '2027-05-09', afterHuge.time(8)).weeks;
+  assert.equal(AL.leakAnswers({ weeks: bothWeeks }).length, 2);
+  const underNew = drip([1, 1, 1, 1, 1, 3.0, 1.0, 1.43, 1.4]);
+  underNew.book.weeks = bothWeeks;
+  assert.equal(underNew.read().items.length, 0);
+  const overNew = drip([1, 1, 1, 1, 1, 3.0, 1.0, 1.43, 1.5]);
+  overNew.book.weeks = bothWeeks;
+  assert.equal(overNew.read().items.length, 1);
+  assert.equal(overNew.read().items[0].draw.upper, 143);
+  // A repair after a dismissal clears the old dismissal floor even on the first fill after repair.
+  const repaired = drip([1, 1, 1, 1, 1, 3.0, 1.43]);
+  repaired.book.weeks = dismissedHuge;
+  repaired.book.walks = {
+    w: {
+      gardenId: A,
+      date: '2027-05-07',
+      leaks: { east: { result: 'found', zoneId: 'east', bedId: repaired.beds[0], foundAt: repaired.time(6, 13), fixedAt: repaired.time(6, 15) } }
+    }
+  };
+  assert.equal(repaired.read().items.length, 1);
+  assert.equal(repaired.read().items[0].draw.upper, 125);
+  // Dismissing one injector never silences an unrelated injector in another house.
+  const W = req('waterfeed.js');
+  const bedB = bedOfCrop(B, 'pepper');
+  const zB = { id: 'westB', name: 'westB', gardenId: B, rate: 1, beds: [bedB] };
+  const other = drip([1, 1, 1, 1, 1, 3.0, 1.43]);
+  other.book.weeks = dismissedHuge;
+  other.book.zones.westB = zB;
+  other.book.dosatrons.d2 = { id: 'd2', name: 'Tank 2', ratio: 50, tanks: { a: { gallons: 20 } } };
+  other.book.fedBy['garden:' + B] = 'd2';
+  const bDraws = [1, 1, 1, 1, 1, 1.43];
+  for (let i = 0; i <= bDraws.length; i++) {
+    const id = 'bfill' + i;
+    other.book.reports[id] = { id, job: id, kind: 'refill', at: other.time(i, 9), entered: other.time(i, 9), tankId: 'd2', gallons: 20, ratio: 50, remainder: i ? 20 - bDraws[i - 1] : 0 };
+    if (i < bDraws.length) {
+      other.book.reports['westB' + i] = W.run(zB, { at: other.time(i), entered: other.time(i), id: 'westB' + i, elapsed: 50, planned: 50, status: 'Completed' });
+    }
+  }
+  const splitItems = other.read().items;
+  assert.equal(splitItems.length, 1);
+  assert.equal(splitItems[0].source, 'd2');
+  // A metered zone dismissal also widens one subsequent run and expires on the next.
+  const metered = drip([]);
+  for (let i = 0; i < 5; i++) {
+    metered.run(i, 20, 20);
+  }
+  metered.run(5, 20, 36);
+  const firstM = metered.read().items;
+  assert.equal(firstM.length, 1);
+  metered.book.weeks = AL.notALeak(metered.book, firstM[0], '2027-05-06', metered.time(5, 13)).weeks;
+  metered.run(6, 20, 28);
+  assert.equal(metered.read().items.length, 0);
+  metered.run(7, 20, 28);
+  assert.equal(metered.read().items.length, 1);
+  assert.equal(metered.read().items[0].draw.measured, true);
+});
+t('leak run rate keeps stored flow snapshot first, then garden tape or missing rate, then typed run rate', () => {
+  const W = req('waterfeed.js');
+  const bed = bedOfCrop(A, 'tomato');
+  const zone = { id: 'east', name: 'East', gardenId: A, rate: 1, beds: [bed] };
+  const time = (i, h = 12) => new Date(Date.UTC(2027, 4, i + 1, h)).toISOString();
+  // 1. Stored flow snapshot (2 gpm) wins over typed r.rate (1 gpm) -> expected 20 min * 2 gpm = 40 gal.
+  const snapRun = { ...W.run(zone, { at: time(1), entered: time(1), id: 'r1', elapsed: 20, planned: 20, status: 'Completed', meter: 56 }), flow: { gpm: 2 } };
+  const snapBook = { zones: { east: zone }, reports: { r1: snapRun } };
+  const snapItems = F.leakReport(withWater(snapBook), DATE).items;
+  assert.equal(snapItems.length, 1);
+  assert.equal(snapItems[0].draw.expected, 40);
+  // 2. Stored flow snapshot with null gpm stays disputed rather than falling back to typed rate.
+  const nullSnap = { ...snapRun, id: 'r2', job: 'r2', flow: { gpm: null } };
+  assert.equal(F.leakReport(withWater({ zones: { east: zone }, reports: { r2: nullSnap } }), DATE).items.length, 0);
+  // 3. No stored flow snapshot + garden tape configured -> uses zoneRateOn, not typed r.rate.
+  const tape = W.equipmentItem('tapes', 't1', { name: 'Mid drip', spacing: 8, gpm: 0.45, psi: 10, exponent: 0.5, minPsi: 4, maxPsi: 15 });
+  const tapeBook = {
+    zones: { east: zone },
+    tapes: { t1: tape },
+    setups: { [A]: { tape: 't1' } },
+    reports: { r3: W.run(zone, { at: time(11), entered: time(11), id: 'r3', elapsed: 20, planned: 20, status: 'Completed', meter: 200 }) }
+  };
+  const tapeEng = E.create({
+    ...plan,
+    plantings: plan.plantings.map(p => (p.bedId === bed ? { ...p, tapeLines: 2 } : p)),
+    lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), ...tapeBook } }
+  }, Lib);
+  const expectedTapeGpm = W.zoneRateOn(tapeBook, tapeEng, zone, E.s2d('2027-05-12')).gpm;
+  assert.ok(expectedTapeGpm > 0 && Math.abs(expectedTapeGpm - 1) > 0.05, `expected tape gpm distinct from 1, got ${expectedTapeGpm}`);
+  const tapeItems = F.leakReport(tapeEng, DATE).items;
+  assert.equal(tapeItems.length, 1);
+  assert.ok(Math.abs(tapeItems[0].draw.expected - 20 * expectedTapeGpm) < 1e-6);
+  // 4. No stored flow snapshot and no garden tape: finite r.rate (1 gpm) beats later-edited zone.rate (3 gpm).
+  const typedRun = W.run(zone, { at: time(1), entered: time(1), id: 'r4', elapsed: 20, planned: 20, status: 'Completed', meter: 30 });
+  const editedZone = { ...zone, rate: 3 };
+  const typedItems = F.leakReport(withWater({ zones: { east: editedZone }, reports: { r4: typedRun } }), DATE).items;
+  assert.equal(typedItems.length, 1);
+  assert.equal(typedItems[0].draw.expected, 20);
+  // 5. Missing r.rate falls back to zoneRateOn (editedZone.rate = 3 gpm -> expected 60 gal).
+  const noRateRun = { ...typedRun, id: 'r5', job: 'r5', rate: null, meter: 90 };
+  const fallbackItems = F.leakReport(withWater({ zones: { east: editedZone }, reports: { r5: noRateRun } }), DATE).items;
+  assert.equal(fallbackItems.length, 1);
+  assert.equal(fallbackItems[0].draw.expected, 60);
+});
+t('leak unmarked soil meters are listed until marked full and refill point, excluding stepped-out, ended or unzoned meters', () => {
+  assert.deepEqual(F.leakReport(withWater({ zones: {} }), DATE).unmarkedMeters, []);
+  const x = drip();
+  // Active unmarked meter on configured zone with raw reading only -> listed as unmarked.
+  const raw = [
+    { ...x.book.probePlacements.p, id: 'raw1', kind: 'soilmoisture', at: x.time(2, 12), value: 20 },
+    { ...x.book.probePlacements.p, id: 'raw2', kind: 'soilmoisture', at: x.time(2, 17), value: 30 }
+  ];
+  const unmarked = x.read({ readings: raw }).unmarkedMeters;
+  assert.equal(unmarked.length, 1);
+  assert.equal(unmarked[0].placementId, 'p');
+  assert.equal(unmarked[0].zoneId, 'east');
+  // Partial or inverted marks remain unmarked.
+  x.book.probePlacements.p.marks = { full: { reading: 27, at: x.time(1, 8) } };
+  assert.equal(x.read({ readings: raw }).unmarkedMeters.length, 1);
+  x.book.probePlacements.p.marks = { full: { reading: 17, at: x.time(1, 8) }, refill: { reading: 27, at: x.time(1, 9) } };
+  assert.equal(x.read({ readings: raw }).unmarkedMeters.length, 1);
+  // Marks dated after DATE are not active yet on DATE.
+  x.book.probePlacements.p.marks = { full: { reading: 27, at: x.time(15, 8) }, refill: { reading: 17, at: x.time(15, 9) } };
+  assert.equal(x.read({ readings: raw }).unmarkedMeters.length, 1);
+  // Valid full and refill marks on or before DATE clear unmarkedMeters even before new readings arrive, and activate raw rise checks.
+  x.book.probePlacements.p.marks = { full: { reading: 27, at: x.time(1, 8) }, refill: { reading: 17, at: x.time(1, 9) } };
+  assert.equal(x.read().unmarkedMeters.length, 0);
+  const markedRes = x.read({ readings: raw });
+  assert.equal(markedRes.unmarkedMeters.length, 0);
+  assert.equal(markedRes.items.length, 1);
+  // Stepped-out, ended, future-start and unzoned placements are never listed as unmarked.
+  delete x.book.probePlacements.p.marks;
+  x.book.probePlacements.p.steppedOut = { since: '2027-05-05', why: 'Soil felt damp' };
+  assert.equal(x.read().unmarkedMeters.length, 0);
+  delete x.book.probePlacements.p.steppedOut;
+  x.book.probePlacements.p.endAt = x.time(5, 8);
+  assert.equal(x.read().unmarkedMeters.length, 0);
+  delete x.book.probePlacements.p.endAt;
+  x.book.probePlacements.p.startAt = x.time(20, 8);
+  assert.equal(x.read().unmarkedMeters.length, 0);
+  x.book.probePlacements.p.startAt = x.time(-2, 8);
+  x.book.probePlacements.p.bedId = x.beds[1];
+  assert.equal(x.read().unmarkedMeters.length, 0);
+});
 t('leak rise needs eight usable points in six hours, away from rain and runs', () => {
   const x = drip();
   const points = [x.point(2, 12, 22), x.point(2, 18, 30)];
@@ -1838,6 +2000,222 @@ t('roots on an ideal meter prevent a wetter steer even when the balance asks for
   assert.deepStrictEqual(F.houseMove(input), week.move);
   assert.ok(!week.rows.water[0].call.run && !week.rows.water[0].timing.lean);
   assert.ok(!F.digest(week).changes.some(change => change.what === 'last run'));
+});
+
+// ── #799: per-bed soil water balance and valveConsensus ──
+const W799 = req('waterfeed.js');
+const TORO_034 = W799.BUILT_IN.tapes.find(x => x.gpm === 0.34).id;
+const ffPlan = (gardenId, bedCount, plantingSpecs, cropDefaults = {}, extraWater = {}) => {
+  const garden = { id: gardenId, name: gardenId, type: 'field', active: true, order: 99, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const beds = Array.from({ length: bedCount }, (_, i) => ({
+    id: `${gardenId}-b${i + 1}`,
+    bed: String(i + 1),
+    gardenId,
+    type: 'IG',
+    orient: 'NS',
+    w: 3.5,
+    l: 20,
+    active: true
+  }));
+  const plantings = plantingSpecs.map((s, i) => ({
+    id: `${gardenId}-p${i + 1}`,
+    bedId: `${gardenId}-b${s.bed}`,
+    cropId: s.cropId,
+    date: s.date,
+    ...(s.method ? { method: s.method } : {}),
+    ...(s.tapeLines != null ? { tapeLines: s.tapeLines, tapeLinesAt: '2027-06-20T12:00:00.000Z' } : {})
+  }));
+  const baseCrops = (plan.crops || []).slice();
+  for (const [cid, lines] of Object.entries(cropDefaults)) {
+    const idx = baseCrops.findIndex(c => c.id === cid);
+    if (idx >= 0) {
+      baseCrops[idx] = { ...baseCrops[idx], tapeLines: lines };
+    } else {
+      baseCrops.push({ id: cid, tapeLines: lines });
+    }
+  }
+  const book = {
+    setups: { [gardenId]: { tape: TORO_034 } },
+    ...extraWater
+  };
+  const nextPlan = {
+    ...plan,
+    gardens: [...plan.gardens, garden],
+    beds: [...plan.beds, ...beds],
+    plantings: [...plan.plantings, ...plantings],
+    crops: baseCrops,
+    lrfNext: { ...(plan.lrfNext || {}), waterFeed: book }
+  };
+  return { eng: E.create(nextPlan, Lib), book, beds };
+};
+t('valveConsensus (#799 Done when 1): one-crop valve gives the same minutes as the inPerHour route within a minute', () => {
+  const { eng: e1, book, beds } = ffPlan('g-one-crop', 2, [
+    { bed: 1, cropId: 'tomato', date: '2027-05-01', tapeLines: 4 },
+    { bed: 2, cropId: 'tomato', date: '2027-05-01', tapeLines: 4 }
+  ]);
+  const zone = { id: 'z-one', gardenId: 'g-one-crop', name: 'Tomatoes', beds: beds.map(b => b.id) };
+  const day = '2027-07-02';
+  const et0In = 0.245;
+  const c = F.valveConsensus(e1, book, zone, day, { et0In });
+  const flow = W799.zoneRateOn(book, e1, zone, E.s2d(day));
+  const basis = W799.bedBasis(e1, e1.plan.gardens.find(g => g.id === 'g-one-crop'));
+  const totalArea = flow.beds.reduce((sum, id) => sum + basis.areaOf(id), 0);
+  const zoneInPerHr = W799.inchesOver(flow.gpm * 60, totalArea);
+  const directMin = Math.round((et0In * c.lead.kc) / zoneInPerHr * 60);
+  assert.ok(Math.abs(c.minutes - directMin) <= 1, JSON.stringify({ minutes: c.minutes, directMin }));
+  assert.strictEqual(c.spread, 1);
+  assert.strictEqual(c.inTune, true);
+  assert.strictEqual(c.capped, false);
+  assert.ok(c.beds.every(b => b.assumed === false));
+});
+t('valveConsensus (#799 Done when 2): a valve with one unset bed is sized and marks that bed assumed', () => {
+  const { eng: e2, book, beds } = ffPlan('g-unset-799', 2, [
+    { bed: 1, cropId: 'tomato', date: '2027-05-01', tapeLines: 4 },
+    { bed: 2, cropId: 'tomato', date: '2027-05-01' }
+  ]);
+  const zone = { id: 'z-unset', gardenId: 'g-unset-799', name: 'Tomatoes', beds: beds.map(b => b.id) };
+  assert.strictEqual(W799.zoneFlowOn(e2, zone, 0.34, E.s2d('2027-07-02')).gpm, null);
+  const c = F.valveConsensus(e2, book, zone, '2027-07-02', { et0In: 0.245 });
+  assert.ok(Number.isFinite(c.minutes) && c.minutes > 0);
+  const b1 = c.beds.find(b => b.bedId === beds[0].id);
+  const b2 = c.beds.find(b => b.bedId === beds[1].id);
+  assert.strictEqual(b1.assumed, false);
+  assert.strictEqual(b2.assumed, true);
+  assert.strictEqual(b2.lines, 4);
+});
+t('valveConsensus (#799 Front Field North): lettuce 3 lines beside pea, cucumber and bean on 2 gives spread > 2, inTune false, capped at 60 min, no To do', () => {
+  const { eng: eN, book, beds } = ffPlan('g-ff-north', 4, [
+    { bed: 1, cropId: 'lettuce_head', date: '2027-06-15', method: 'tp', tapeLines: 3 },
+    { bed: 2, cropId: 'pea', date: '2027-04-19', method: 'ds' },
+    { bed: 3, cropId: 'cucumber', date: '2027-05-15', method: 'tp' },
+    { bed: 4, cropId: 'bean_bush', date: '2027-05-15', method: 'ds' }
+  ], { pea: 2, cucumber: 2, bean_bush: 2 });
+  const zone = { id: 'z-ffn', gardenId: 'g-ff-north', name: 'Front Field North', beds: beds.map(b => b.id), maxMinutes: 60 };
+  const c = F.valveConsensus(eN, book, zone, '2027-07-02', { et0In: 0.20 });
+  const byBed = n => c.beds.find(b => b.bed === String(n));
+  assert.strictEqual(Math.round(byBed(1).wantMin), 30);
+  assert.strictEqual(Math.round(byBed(2).wantMin), 74);
+  assert.strictEqual(Math.round(byBed(3).wantMin), 62);
+  assert.strictEqual(Math.round(byBed(4).wantMin), 65);
+  assert.strictEqual(byBed(1).assumed, false);
+  assert.strictEqual(byBed(2).assumed, true);
+  assert.strictEqual(c.lead.bed, '2');
+  assert.strictEqual(c.low.bed, '1');
+  assert.strictEqual(c.rawMinutes, 74);
+  assert.strictEqual(c.minutes, 60);
+  assert.strictEqual(c.capped, true);
+  assert.strictEqual(c.runsADay, 1);
+  assert.ok(c.spread > 2 && Math.abs(c.spread - 2.46) <= 0.02, String(c.spread));
+  assert.strictEqual(c.inTune, false);
+  const uncapped = F.valveConsensus(eN, book, { ...zone, maxMinutes: null }, '2027-07-02', { et0In: 0.20 });
+  assert.strictEqual(uncapped.minutes, 74);
+  assert.strictEqual(uncapped.capped, false);
+  const wk = F.weekPlan({ engine: eN, gardenId: 'g-ff-north', date: '2027-07-02' });
+  assert.strictEqual(wk.tasks.some(x => /re-?line|out of tune|spread/i.test(x.text || '')), false);
+});
+t('valveConsensus (#799 Front Field South): bed 4 sets 41 min, bed 9 lettuce RAW 0.18 in sets 2 runs a day, spread 1.15 in tune, hard max scales with runsADay', () => {
+  const { eng: eS, book, beds } = ffPlan('g-ff-south', 9, [
+    { bed: 1, cropId: 'tomato', date: '2027-05-11', method: 'tp', tapeLines: 4 },
+    { bed: 2, cropId: 'tomato', date: '2027-05-11', method: 'tp', tapeLines: 4 },
+    { bed: 3, cropId: 'tomato', date: '2027-05-11', method: 'tp', tapeLines: 4 },
+    { bed: 4, cropId: 'tomato', date: '2027-05-01', method: 'tp' },
+    { bed: 5, cropId: 'tomato', date: '2027-05-01', method: 'tp' },
+    { bed: 7, cropId: 'tomato', date: '2027-05-01', method: 'tp' },
+    { bed: 8, cropId: 'tomato', date: '2027-05-01', method: 'tp' },
+    { bed: 9, cropId: 'lettuce_head', date: '2027-06-15', method: 'tp' }
+  ], { lettuce_head: 3 });
+  const zone = { id: 'z-ffs', gardenId: 'g-ff-south', name: 'Front Field South', beds: beds.map(b => b.id), maxMinutes: 60 };
+  const c = F.valveConsensus(eS, book, zone, '2027-07-02', { et0In: 0.245, hotEt0In: 0.28 });
+  assert.strictEqual(c.beds.length, 8);
+  assert.deepStrictEqual(c.emptyBeds, ['g-ff-south-b6']);
+  assert.strictEqual(c.lead.bed, '4');
+  assert.strictEqual(c.lead.kc, 1.04);
+  assert.strictEqual(c.lead.assumed, true);
+  assert.strictEqual(c.minutes, 41);
+  assert.strictEqual(c.rawMin.bed, '9');
+  assert.ok(Math.abs(c.rawMin.rawIn - 0.176) <= 0.005, String(c.rawMin.rawIn));
+  assert.strictEqual(c.runsADay, 2);
+  assert.ok(Math.abs(c.spread - 1.15) <= 0.02, String(c.spread));
+  assert.strictEqual(c.inTune, true);
+  assert.strictEqual(c.capped, false);
+  const tight = F.valveConsensus(eS, book, { ...zone, maxMinutes: 15 }, '2027-07-02', { et0In: 0.245, hotEt0In: 0.28 });
+  assert.strictEqual(tight.hardMax, 30);
+  assert.strictEqual(tight.minutes, 30);
+  assert.strictEqual(tight.capped, true);
+});
+t('bedSoilWater (#799 Rules 5 & 6): keeps daily per-bed levels, takes driest of several meters, ignores unmarked raw sensor %, respects squeeze precedence and crop boundaries', () => {
+  const days = [
+    { date: '2027-06-30', etcIn: 0.20, appliedIn: 0, rainIn: 0 },
+    { date: '2027-07-01', etcIn: 0.20, appliedIn: 0.10, rainIn: 0 },
+    { date: '2027-07-02', etcIn: 0.20, appliedIn: 0, rainIn: 0 }
+  ];
+  const marks = {
+    full: { reading: 27, at: '2027-06-25T10:00:00.000Z' },
+    refill: { reading: 17, at: '2027-06-25T10:00:00.000Z' }
+  };
+  const meters = [
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'door', spot: 'door', value: 24, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'mid', spot: 'middle', value: 18, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'back', spot: 'back', value: 22, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'out', spot: 'out', pctUsable: 10, steppedOut: true },
+    { date: '2027-07-02', at: '2027-07-02T14:00:00.000Z', meterId: 'raw', value: 12 }
+  ];
+  const res = F.bedSoilWater({ bedId: 'b1', crop: 'tomato', tawIn: 1.5, p: 0.4, startLevel: 90 }, days, [], meters);
+  assert.strictEqual(res.daily.length, 3);
+  assert.strictEqual(res.daily[0].source, 'account');
+  assert.strictEqual(res.daily[1].source, 'meter');
+  assert.strictEqual(res.daily[1].meterId, 'mid');
+  assert.strictEqual(res.daily[1].level, 64);
+  assert.strictEqual(res.daily[1].band, 'Getting dry');
+  assert.strictEqual(res.daily[1].meterCount, 3);
+  assert.strictEqual(res.daily[1].meterSpread, 24);
+  assert.strictEqual(res.daily[2].source, 'account');
+  assert.ok(res.daily[2].level > 40 && res.daily[2].level < 64, JSON.stringify(res.daily[2]));
+  const withSqueeze = F.bedSoilWater({ bedId: 'b1', crop: 'tomato', tawIn: 1.5, p: 0.4, startLevel: 90 }, days, [{ date: '2027-07-01', feel: 'soggy' }], meters);
+  assert.strictEqual(withSqueeze.daily[1].source, 'feel');
+  assert.strictEqual(withSqueeze.daily[1].level, 100);
+  const unmarkedRatio = F.bedSoilWater({ bedId: 'b1', crop: 'tomato', tawIn: 1.5, p: 0.4 }, [], [], [{ date: '2027-07-01', ratio: 0.75 }]);
+  assert.strictEqual(unmarkedRatio.source, 'meter');
+  assert.strictEqual(unmarkedRatio.bandSource, 'table');
+  assert.strictEqual(unmarkedRatio.band, 'Too dry');
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'cover_oats' }), null);
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'mg_pea' }), null);
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'pea' }), 'pea');
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'bean_bush' }), 'bean');
+  assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'salanova' }), 'lettuce');
+});
+t('valveConsensus (#799 Rules 5 & 6): reads placed soil meters from book.soil, takes the driest meter per bed, ignores readings before marks, and breaks equal-want ties toward the drier bed', () => {
+  const marks = {
+    full: { reading: 27, at: '2027-07-01T12:00:00.000Z' },
+    refill: { reading: 17, at: '2027-07-01T12:00:00.000Z' }
+  };
+  const probePlacements = {
+    pDoor: { id: 'pDoor', gateway: 'Barn', channel: 'soil_ch1', gardenId: 'g-meter-799', bedId: 'g-meter-799-b2', spot: 'door', startAt: '2027-06-01T00:00:00.000Z', marks },
+    pMid: { id: 'pMid', gateway: 'Barn', channel: 'soil_ch2', gardenId: 'g-meter-799', bedId: 'g-meter-799-b2', spot: 'middle', startAt: '2027-06-01T00:00:00.000Z', marks }
+  };
+  const soil = {
+    rBefore: { id: 'rBefore', kind: 'soilmoisture', gateway: 'Barn', channel: 'soil_ch2', observedAt: '2027-07-01T10:00:00.000Z', value: 17 },
+    rDoor: { id: 'rDoor', kind: 'soilmoisture', gateway: 'Barn', channel: 'soil_ch1', observedAt: '2027-07-02T14:00:00.000Z', value: 25 },
+    rMid: { id: 'rMid', kind: 'soilmoisture', gateway: 'Barn', channel: 'soil_ch2', observedAt: '2027-07-02T14:00:00.000Z', value: 18 }
+  };
+  const { eng: eM, book, beds } = ffPlan('g-meter-799', 2, [
+    { bed: 1, cropId: 'tomato', date: '2027-05-01', method: 'tp', tapeLines: 4 },
+    { bed: 2, cropId: 'tomato', date: '2027-05-01', method: 'tp', tapeLines: 4 }
+  ], {}, { probePlacements, soil });
+  const zone = { id: 'z-m799', gardenId: 'g-meter-799', name: 'Metered', beds: beds.map(b => b.id) };
+  const days = [
+    { date: '2027-07-01', et0In: 0.20, appliedMinutes: 60, rainIn: 0 },
+    { date: '2027-07-02', et0In: 0.20, appliedMinutes: 0, rainIn: 0 }
+  ];
+  const c = F.valveConsensus(eM, book, zone, '2027-07-02', { et0In: 0.20, days });
+  const b1 = c.beds.find(b => b.bed === '1');
+  const b2 = c.beds.find(b => b.bed === '2');
+  assert.strictEqual(b2.soil.daily[0].source, 'account');
+  assert.strictEqual(b2.soil.daily[1].source, 'meter');
+  assert.strictEqual(b2.soil.daily[1].meterId, 'pMid');
+  assert.strictEqual(b2.level, 64);
+  assert.strictEqual(b1.source, 'account');
+  assert.strictEqual(c.lead.bed, '2');
 });
 finished = true;
 

@@ -931,16 +931,23 @@
       baseCache.set(p, r);
       return r;
     }
-    const nsHarden = () => Math.round(clamp(nonNegative(S.nursery && S.nursery.harden, 7), 0, 21));
+    // No crop means the farm default. Zero is an explicit choice to skip the job.
+    const hardenOverride = c => c && Number.isInteger(c.hardenDays) && c.hardenDays >= 0 && c.hardenDays <= 21 ? c.hardenDays : null;
+    const nsHarden = c => hardenOverride(c) ?? Math.round(clamp(nonNegative(S.nursery && S.nursery.harden, 7), 0, 21));
+    const canHarden = r => r && r.sow && !r.tw && !r.established && r.field > r.sow;
+    // The seedling's starting bench is independent of its eventual bed and of room for hardening.
+    // A recorded move to harden off is evidence this batch was raised under cover.
+    const raisedOutside = r => !!(canHarden(r) && (r.planting.raisedOutside ?? r.c.raisedOutside) === true && !doneOf(r.planting, 'harden'));
     /** When seedlings move out to harden off: so many days before planting, or the day recorded. */
     function hardenStart(r) {
-      const planned = hardenPlanned(r), actual = planned ? doneOf(r.planting, 'harden') : null;
-      return actual ? s2d(actual) : planned;
+      const actual = canHarden(r) && doneOf(r.planting, 'harden');
+      return actual ? s2d(actual) : hardenPlanned(r);
     }
     /** The day the plan works out for hardening off, whatever was recorded for it. */
     function hardenPlanned(r) {
-      if (!r || !r.sow || r.tw || r.established || !nsHarden() || r.field <= r.sow) return null;
-      return new Date(Math.max(r.sow, addDays(r.field, -nsHarden())));
+      if (!canHarden(r) || raisedOutside(r)) return null;
+      const days = nsHarden(r.c);
+      return days ? new Date(Math.max(r.sow, addDays(r.field, -days))) : null;
     }
     // Tower seedlings are sown in the grower's rockwool sheets (98 cubes, 14 rows of 7).
     const sheet = Sow && Sow.ROCKWOOL_SHEET;
@@ -962,7 +969,8 @@
         const opts = sowOptions(p, r), key = Sow.batchKey(opts, p.id);
         if (!key) continue;
         // sowings planned for different days stay apart even when their recorded dates happen to meet
-        const groupKey = JSON.stringify([key, opts.plannedSowDate]);
+        // Separate benches need separate trays, even if neither batch has a hardening date.
+        const groupKey = JSON.stringify([key, opts.plannedSowDate, ...(raisedOutside(r) ? ['outside'] : [])]);
         if (!groups.has(groupKey)) groups.set(groupKey, []);
         groups.get(groupKey).push({ p, r, opts });
       }
@@ -1000,7 +1008,7 @@
         const inner = JSON.parse(outer[0]), wool = plan.medium === 'rockwool';
         // rockwool: the sowing day and the sheet, nothing else has to match.
         // Plug trays: crop, nursery dates, propagation kind, tower flag, and tray shape — not per-variety germ, buffer, spc or station.
-        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], outer[1]]);
+        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], ...outer.slice(1)]);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(b);
       }
@@ -1615,7 +1623,8 @@
           const prePot = propOf(it.r, it.from);
           const postPot = pd && pd < it.to ? propOf(it.r, pd) : prePot;
           const hs = hardenStart(it.r);
-          const coolEntry = it.r.tw ? null : coolMap.get(it.p.cropId) || null;
+          const outdoor = raisedOutside(it.r);
+          const coolEntry = it.r.tw || outdoor ? null : coolMap.get(it.p.cropId) || null;
           const coolAfter = coolEntry ? addDays(it.r.sow, coolEntry.after) : null;
           const plan = it.r.sowing;
           const tray = plan && plan.tray;
@@ -1627,6 +1636,7 @@
             prePot,
             postPot,
             hs,
+            outdoor,
             coolEntry,
             coolAfter,
             lotKey,
@@ -1668,6 +1678,8 @@
     function benchDay(date, withLocations = false) {
       const row = { date: new Date(date), cap: heatedTraySpaces(), live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0, total: 0, harden: 0, cool: 0, floorCrates: 0, items: [] };
       const hard = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 }, cool = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 };
+      const outdoors = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 };
+      let outdoorLoad = 0;
       const woolLots = new Map();
       let md = '';
       for (const meta of benchCandidates(date)) {
@@ -1684,7 +1696,7 @@
           if (!md) md = d2s(date).slice(5);
           byRule = mdInRange(md, meta.coolEntry.from, meta.coolEntry.to);
         }
-        const entry = { p: it.p, r: it.r, kind: u.kind, n: u.n, eq: u.eq, harden: hardening, cool: byRule, ...(withLocations ? {release:it.to} : {}) };
+        const entry = { p: it.p, r: it.r, kind: u.kind, n: u.n, eq: u.eq, harden: hardening, cool: byRule, outdoor: !!meta.outdoor, ...(withLocations ? {release:it.to} : {}) };
         if (u.kind === 'rockwool') {
           const key = meta.lotKey;
           let lot = woolLots.get(key);
@@ -1696,7 +1708,8 @@
           lot.entries.push(entry);
         }
         row[u.kind] += u.eq; row.total += u.eq; row.items.push(entry);
-        if (hardening) { hard[u.kind] += u.eq; row.harden += u.eq; } else if (byRule) { cool[u.kind] += u.eq; row.cool += u.eq; }
+        if (meta.outdoor) { outdoors[u.kind] += u.eq; outdoorLoad += u.eq; }
+        else if (hardening) { hard[u.kind] += u.eq; row.harden += u.eq; } else if (byRule) { cool[u.kind] += u.eq; row.cool += u.eq; }
       }
       // Shared rockwool sheets ride in whole open 10 × 20 trays for as long as any of the lot remains on the bench, matching traysOn().
       for (const lot of woolLots.values()) {
@@ -1720,18 +1733,19 @@
       }
       // Where it all stands. What is grown on without heat is on the unheated benches. What hardens off goes onto the
       // unheated benches too, as far as they have room left, then outside, and what fits on neither stays under heat.
-      // Everything else is under heat. A load, never a rule: only a crop sent to the unheated benches can put them over.
-      const room = benchRoom(date), un = Math.min(row.harden, Math.max(0, room.unheated - row.cool)), out = Math.min(row.harden - un, room.outside), part = n => row.harden > 0 ? n / row.harden : 0;
+      // Starts raised outdoors occupy space first. A shortfall is shown on the outdoor bench.
+      const room = benchRoom(date), available = Math.max(0, room.outside - outdoorLoad);
+      const un = Math.min(row.harden, Math.max(0, room.unheated - row.cool)), out = Math.min(row.harden - un, available), part = n => row.harden > 0 ? n / row.harden : 0;
       const pool = (cap, used, of) => { const p = { cap, used, over: Math.max(0, used - cap) }; for (const k of Object.keys(hard)) p[k] = of(k); return p; };
       row.hardenIn = row.harden - un - out;   // hardening off, and still under heat for want of room
       row.pools = {
-        heated: pool(room.heated, row.total - row.cool - un - out, k => row[k] - cool[k] - hard[k] * part(un + out)),
+        heated: pool(room.heated, row.total - outdoorLoad - row.cool - un - out, k => row[k] - outdoors[k] - cool[k] - hard[k] * part(un + out)),
         unheated: pool(room.unheated, row.cool + un, k => cool[k] + hard[k] * part(un)),
-        outside: pool(room.outside, out, k => hard[k] * part(out)) };
+        outside: pool(room.outside, outdoorLoad + out, k => outdoors[k] + hard[k] * part(out)) };
       if (withLocations) {
         for (const item of row.items) {
           const unheated = item.cool ? item.eq : item.harden ? item.eq * part(un) : 0;
-          const outside = item.harden ? item.eq * part(out) : 0;
+          const outside = item.outdoor ? item.eq : item.harden ? item.eq * part(out) : 0;
           item.space = {unheated, outside, heated:Math.max(0, item.eq - unheated - outside)};
         }
       }
@@ -2232,7 +2246,7 @@
       crops, crop, variety, cropColor, colorGroup, isCoverCrop, isPerennial,
       varietiesOf: cropId => (S.varieties || []).filter(v => v.cropId === cropId && v.active !== false && !v.deleted).sort((a, b) => String(a.name).localeCompare(String(b.name))),
       bedOf, gardenOf, isTower, isRack, isCt, isSoilBed, isPool, spaceKind, capOf, capUnit, ctOf, ctDims, sites,
-      heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
+      heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
       sowingBatches, sowingOn, shareTrays, base: baseOf,

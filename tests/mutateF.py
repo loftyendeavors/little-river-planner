@@ -55,6 +55,11 @@ NODE = [
  ("season sheet applies customer price for a different unit", "js/forecast.js", "if (!u || u !== normUnit(unit)) return null;", "if (false && (!u || u !== normUnit(unit))) return null;"),
  ("season sheet omits priced by variety when varieties carry different prices", "js/forecast.js", "if (distinct.size > 1) return { price: 'priced by variety', varPrices };", "if (false && distinct.size > 1) return { price: 'priced by variety', varPrices };"),
  ("season sheet formats priced by variety with a dollar sign", "js/forecast.js", "if (/^\\d/.test(price)) return ` · $${price.replace('–', '–$')}`;", "return ` · $${price}`;"),
+ # #743: New Year full-week supply across both year views before rounding
+ ("New Year request slices supply to one calendar year instead of summing across years", "js/forecast.js", "const rawSupply = canBuild && e.col.i1 - e.col.i0 < 6", "const rawSupply = false && canBuild && e.col.i1 - e.col.i0 < 6"),
+ ("New Year weekSupply rounds each calendar year before summing across years", "js/forecast.js", "      available += sum(stock.days, i0, i1);\n", "      available += Math.floor(sum(stock.days, i0, i1));\n"),
+ ("New Year weekSupply drops the second calendar year of a cross-year week", "js/forecast.js", "for (let year = from.getFullYear(); year <= to.getFullYear(); year++) {", "for (let year = from.getFullYear(); year <= from.getFullYear(); year++) {"),
+ ("New Year request from the next year view labels the week by Jan 1 instead of its Monday", "js/forecast.js", "const reqCol = E.validDate(mon) ? { ...col, start: mon, end: E.addDays(mon, 6) } : col;", "const reqCol = col;"),
 ]
 # page: the Successions page (successions_check.py), where the series tool was (about a minute and a half each)
 PAGE = [
@@ -132,6 +137,11 @@ PAGE = [
  ("a kept Back to back run's edit offers Every", SS, "      run.reach === 'refill' ? h('div.su-pair'", "      false ? h('div.su-pair'"),
  ("Edit remaining plantings stays enabled when none remain", SS, "disabled: !all, dataset: { hook: 'succ-edit' }", "dataset: { hook: 'succ-edit' }"),
  ("After Ctrl+Z the green Added line stays on the page", SS, "    if (a.step && !App.state.undo.includes(a.step)) {\n      UI_STATE.answer = null;\n      return null;\n    }\n", ""),
+ # #743: genuinely partial succession windows are labeled by their exact dates
+ ("partial succession windows keep Week of label instead of exact dates", SS, "const partialDates = w => (w.days < 7 && w.from && w.to ? (w.days === 1 ? day(w.from) : UI.span(w.from, w.to)) : null);", "const partialDates = () => null;"),
+ # #750: optional shorter-planting comparison on Successions
+ ("shorter planting comparison opens unasked by default on Successions", SS, "Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });", "Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: true, sizePick: null, sizeMargin: null, sizeMode: 'additional' });"),
+ ("shorter planting Add button ignores chosen shorter option and adds whole-bed run", SS, "const onAdd = stagedShorter ? () => addShorter(stagedShorter.opt, crop, stagedShorter.bed) : addIt;", "const onAdd = addIt;"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

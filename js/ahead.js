@@ -48,12 +48,133 @@
     UI.toast(`${crop.name} → ${App.bedLabel(o.bed)} · ${day(t.r.field)}`, { label: 'Undo', run: App.undo });
     App.select({ type: 'planting', id: p.id });
   }
+  const groupOf = (crop, unit) => F.groupOf(crop, unit, (App.state.plan && App.state.plan.lrfNext && App.state.plan.lrfNext.groups) || null);
+  const unitAmt = (n, crop, unit) => F.amount(n, unit, groupOf(crop, unit));
+  const seedFmt = (n, seedUnit) => `${num(n)} ${seedUnit || 'seeds'}`;
+  const fmtFt = n => `${num(n, 1)} ft`;
+
+  /**
+   * Inline radio comparison of Meet demand, Meet demand plus buffer, and Fill the bed (#750).
+   * Shared by the Opening review panel (js/ahead.js) and Successions draft view (js/successions.js).
+   * Never adds a planting on its own: selecting a radio only notifies `onPick(opt)`.
+   */
+  function sizeChoices(res, config = {}) {
+    if (!res || !res.ok) {
+      const msg = (res && res.error) || 'Could not compare planting lengths.';
+      return h('p.ah-size-err', { role: 'status', dataset: { hook: 'size-error', unsupported: res && res.unsupported ? '1' : '' } }, msg);
+    }
+    const name = config.name || 'ahSizeOpt';
+    const selected = config.selected || '';
+    const crop = res.crop;
+    const unit = res.unit;
+    const onPick = config.onPick || (() => {});
+    const showHave = res.weeks.some(w => w.haveRaw > 1e-9);
+    const items = res.options.map(opt => {
+      const selectable = !!(opt.feasible && opt.needed && opt.p);
+      const isPicked = selectable && selected === opt.id;
+      const title = opt.id === 'buffer' && res.margin > 0
+        ? `${opt.label} (+${num(res.margin, 1)}%)`
+        : opt.label;
+      const headRight = !opt.feasible
+        ? 'No feasible fit'
+        : !opt.needed
+          ? 'No extra planting needed'
+          : `${fmtFt(opt.ft)} · ${fmtFt(opt.feetLeft)} left`;
+      const dates = [];
+      if (opt.sow) {
+        dates.push(`Nursery sow ${day(opt.sow)}`);
+      }
+      if (opt.date) {
+        const plantVerb = opt.r && opt.r.c && opt.r.c.method === 'TP' ? 'Transplant' : 'Sow';
+        dates.push(`${plantVerb} ${day(E.s2d(opt.date))}`);
+      }
+      if (opt.through && opt.through !== Infinity) {
+        dates.push(`Free ${day(E.addDays(opt.through, 1))}`);
+      }
+      const contribParts = [];
+      if (opt.feasible) {
+        const weeklyLabel = res.weeks.length > 1 ? 'Avg adds' : 'Adds';
+        contribParts.push(`${weeklyLabel} ${unitAmt(opt.weeklyMarketable, crop, unit)}/wk`);
+        if (showHave) {
+          contribParts.push(`${unitAmt(opt.haveMarketable, crop, unit)} in plan`);
+          contribParts.push(`${unitAmt(opt.totalMarketable, crop, unit)} total`);
+        }
+        if (opt.needed) {
+          contribParts.push(seedFmt(opt.seeds, opt.seedUnit));
+        }
+      }
+      let balanceText = '';
+      let balanceCls = '.ok';
+      if (!opt.feasible) {
+        balanceText = opt.why || 'Does not meet the target in this bed.';
+        balanceCls = '.warn';
+      } else if (!opt.needed) {
+        balanceText = opt.why || 'Existing plantings already cover this weekly target.';
+      } else if (opt.shortfall > 1e-9) {
+        balanceText = `Short by ${unitAmt(opt.shortfall, crop, unit)}`;
+        balanceCls = '.warn';
+      } else if (opt.excess > 1e-9) {
+        balanceText = `+${unitAmt(opt.excess, crop, unit)} over target`;
+      } else {
+        balanceText = 'Matches target';
+      }
+      const multiWeeks = opt.weeks && opt.weeks.length > 1
+        ? h('ul.ah-size-weeks', { dataset: { hook: 'size-option-weeks', option: opt.id } },
+          opt.weeks.map(w => {
+            const label = w.days < 7 ? span(w.from, w.to) : `Week of ${day(w.start)}`;
+            const hasGap = w.gap > 1e-9;
+            const status = hasGap
+              ? `short by ${unitAmt(w.gap, crop, unit)}`
+              : `meets ${unitAmt(w.baseTarget, crop, unit)}`;
+            return h('li' + (hasGap ? '.gap' : ''), { dataset: { hook: hasGap ? 'size-week-gap' : 'size-week-ok', week: w.key, gap: String(w.gap) } },
+              `${label}: adds ${unitAmt(w.addMarketable, crop, unit)}${w.haveRaw > 1e-9 ? ` (${unitAmt(w.totalMarketable, crop, unit)} total)` : ''} · ${status}`);
+          }))
+        : null;
+      const warnList = opt.warnings && opt.warnings.length
+        ? h('ul.ah-size-warns', { dataset: { hook: 'size-warnings', option: opt.id } },
+          opt.warnings.map(w => h('li.' + w.severity, { dataset: { hook: 'size-warning', kind: w.kind } }, plain(w.text))))
+        : null;
+      const radio = h('input', {
+        type: 'radio',
+        name,
+        value: opt.id,
+        checked: isPicked,
+        disabled: !selectable,
+        dataset: { hook: 'size-option-radio', option: opt.id },
+        onchange: () => {
+          if (selectable) {
+            onPick(opt);
+          }
+        },
+      });
+      return h('label.ah-size-opt' + (isPicked ? '.sel' : '') + (!selectable ? '.off' : ''),
+        { dataset: { hook: 'size-option', option: opt.id, feasible: String(!!opt.feasible), ft: opt.ft != null ? String(opt.ft) : '' } },
+        h('div.ah-size-opt-head',
+          h('span.ah-size-opt-title', radio, h('b', title)),
+          h('span.ah-size-opt-len', { dataset: { hook: 'size-option-len' } }, headRight)),
+        dates.length && opt.needed ? h('p.ah-size-meta', { dataset: { hook: 'size-option-dates' } }, dates.join(' · ')) : null,
+        contribParts.length ? h('p.ah-size-meta', { dataset: { hook: 'size-option-figs' } }, contribParts.join(' · ')) : null,
+        h('p.ah-size-bal' + balanceCls, { dataset: { hook: 'size-option-balance' } }, balanceText),
+        multiWeeks,
+        warnList);
+    });
+    return h('fieldset.ah-size-opts', { dataset: { hook: 'size-options' } },
+      h('legend', 'Compare planting lengths'),
+      items);
+  }
+
   /** One crop looked at closely in the opening: variety, day and length can be changed, and the schedule follows. */
   function review(o, redraw) {
     const eng = App.state.engine, crop = eng.crop(O.pick.cropId);
     if (!crop) return null;
     const t = S.tryCrop(eng, o, crop, { varietyId: O.pick.varietyId || undefined, date: O.pick.date || undefined, ft: O.pick.ft || undefined, id: 'opening-review' }), r = t.r;
-    const set = change => { Object.assign(O.pick, change); redraw(); };
+    const set = change => {
+      if (O.pick.sizing) {
+        O.pick.sizing.pick = '';
+      }
+      Object.assign(O.pick, change);
+      redraw();
+    };
     const variety = h('select', { id: 'ahVariety', onchange: e => set({ varietyId: e.target.value, date: '' }) }, h('option', { value: '' }, 'No variety chosen'), eng.varietiesOf(crop.id).map(v => h('option', { value: v.id, selected: v.id === O.pick.varietyId }, v.name)));
     const dateIn = UI.dateTyped(h('input', { type: 'date', id: 'ahDate', value: t.p.date, min: E.d2s(o.from), max: E.d2s(o.to) }), v => set({ date: E.validDate(E.s2d(v)) ? v : '' }));   // typed: taken when the date is whole (UI.dateTyped)
     const ftIn = h('input', { type: 'number', id: 'ahFt', min: 1, max: o.length, step: 0.5, value: O.pick.ft || '', placeholder: `${num(o.length, 1)}`, onchange: e => { const n = +e.target.value; set({ ft: n > 0 && n < o.length ? n : '' }); } });
@@ -70,12 +191,146 @@
       : h('p.ah-why', { id: 'ahWhy' }, t.why);
     // a frost date is a note, never a stop: one quiet line under the schedule (#100)
     const frost = t.ok && t.frost ? h('p.help.ah-frost', { id: 'ahFrost', dataset: { hook: 'opening-frost' } }, plain(t.frost)) : null;
+    const sz = O.pick.sizing;
+    const openSizing = () => {
+      if (O.pick.sizing && O.pick.sizing.open) {
+        O.pick.sizing.open = false;
+        redraw();
+        return;
+      }
+      const firstPick = r && E.validDate(r.first) ? r.first : o.from;
+      const mon = F.monday(firstPick);
+      const sun = E.addDays(mon, 6);
+      const unitNow = (t && t.unit) || eng.unitOf(crop, O.pick.varietyId ? eng.variety(O.pick.varietyId) : undefined);
+      const weeksInHarvest = r && r.harvestDays > 0 ? Math.max(1, r.harvestDays / 7) : 1;
+      const estWeekly = t && t.units > 0 ? F.sendShown(t.units / weeksInHarvest, unitNow) : 10;
+      const defaultWant = estWeekly >= 2 ? Math.max(1, Math.floor(estWeekly / 2)) : 1;
+      O.pick.sizing = O.pick.sizing || {
+        open: true,
+        want: String(defaultWant),
+        margin: '20',
+        from: E.d2s(mon),
+        to: E.d2s(sun),
+        targetMode: 'total',
+        pick: '',
+      };
+      O.pick.sizing.open = true;
+      redraw();
+    };
+    const sizeToggle = eng.isSoilBed(o.bed)
+      ? h('button.btn.quiet.small.ah-size-toggle', {
+        type: 'button',
+        id: 'ahSizeToggle',
+        'aria-expanded': String(!!(sz && sz.open)),
+        'aria-controls': 'ahSizePanel',
+        dataset: { hook: 'opening-size-toggle' },
+        onclick: openSizing,
+      }, sz && sz.open ? 'Hide weekly target sizing' : 'Size to a weekly target…')
+      : null;
+    let sizePanel = null;
+    if (sz && sz.open) {
+      const setSz = change => {
+        Object.assign(sz, change);
+        redraw();
+      };
+      const unitNow = (t && t.unit) || eng.unitOf(crop, O.pick.varietyId ? eng.variety(O.pick.varietyId) : undefined);
+      const unitWordNow = F.unitWord(2, unitNow, groupOf(crop, unitNow)) || unitNow || 'units';
+      const sized = S.sizeBedOptions(eng, {
+        opening: o,
+        cropId: crop.id,
+        varietyId: O.pick.varietyId || undefined,
+        date: O.pick.date || undefined,
+        from: sz.from,
+        to: sz.to,
+        want: +sz.want,
+        margin: sz.margin === '' ? 0 : +sz.margin,
+        targetMode: sz.targetMode,
+        stock: App.stockNow ? App.stockNow() : null,
+        today: App.today ? App.today() : null,
+      });
+      const hasExisting = sized.ok && sized.weeks.some(w => w.haveRaw > 1e-9);
+      const wantIn = h('input', {
+        type: 'number',
+        id: 'ahTargetWant',
+        min: 0,
+        step: 'any',
+        inputmode: 'decimal',
+        value: sz.want,
+        dataset: { hook: 'opening-size-want' },
+        onchange: e => setSz({ want: e.target.value, pick: '' }),
+      });
+      const marginIn = h('input', {
+        type: 'number',
+        id: 'ahTargetMargin',
+        min: 0,
+        max: 1000,
+        step: 1,
+        inputmode: 'numeric',
+        value: sz.margin,
+        dataset: { hook: 'opening-size-margin' },
+        onchange: e => setSz({ margin: e.target.value, pick: '' }),
+      });
+      const fromIn = UI.dateTyped(h('input', {
+        type: 'date',
+        id: 'ahTargetFrom',
+        value: sz.from,
+        dataset: { hook: 'opening-size-from' },
+      }), v => {
+        if (!E.validDate(E.s2d(v))) return;
+        const d = E.s2d(v);
+        const curTo = E.s2d(sz.to);
+        const nextTo = !E.validDate(curTo) || curTo < d ? E.d2s(E.addDays(F.monday(d), 6)) : sz.to;
+        setSz({ from: v, to: nextTo, pick: '' });
+      });
+      const toIn = UI.dateTyped(h('input', {
+        type: 'date',
+        id: 'ahTargetTo',
+        value: sz.to,
+        dataset: { hook: 'opening-size-to' },
+      }), v => {
+        if (E.validDate(E.s2d(v))) {
+          setSz({ to: v, pick: '' });
+        }
+      });
+      const modeToggle = hasExisting
+        ? h('label.ah-check.ah-size-mode',
+          h('input', {
+            type: 'checkbox',
+            id: 'ahTargetCountHave',
+            checked: sz.targetMode === 'total',
+            dataset: { hook: 'opening-size-mode' },
+            onchange: e => setSz({ targetMode: e.target.checked ? 'total' : 'additional', pick: '' }),
+          }),
+          h('span', 'Count supply already in the plan toward this target'))
+        : null;
+      const choicesEl = sizeChoices(sized, {
+        name: 'ahSizeOpt',
+        selected: sz.pick,
+        onPick: opt => {
+          sz.pick = opt.id;
+          O.pick.date = opt.date;
+          O.pick.ft = opt.ft < o.length - 1e-6 ? opt.ft : '';
+          redraw();
+        },
+      });
+      sizePanel = h('div.ah-size-panel', { id: 'ahSizePanel', dataset: { hook: 'opening-size-panel' } },
+        h('div.field-pair',
+          h('label.field', h('span', `Weekly target (${unitWordNow})`), wantIn),
+          h('label.field', h('span', 'Buffer (%)'), marginIn)),
+        h('div.field-pair',
+          h('label.field', h('span', 'Target week from'), fromIn),
+          h('label.field', h('span', 'Through'), toIn)),
+        modeToggle,
+        choicesEl,
+        h('p.help.ah-size-note', 'Choosing an option fills the length above. Nothing is added until you press Add planting.'));
+    }
     return h('section.insp-section.form.ah-review', { id: 'ahReview' },
       h('h3', `${crop.name} here`),
       h('label.field', h('span', 'Variety'), variety),
       h('div.field-pair', h('label.field', h('span', r && r.c.method === 'TP' ? 'Transplant date' : 'Sowing date'), dateIn), h('label.field', h('span', 'Length (ft)'), ftIn)),
       sched, frost,
       t.ok && t.rotation ? h('p.help', `${crop.name} would follow ${lower(o.after.r.c)} here, the same family (${t.family}).`) : null,
+      sizeToggle, sizePanel,
       h('div.ah-actions', h('button.btn.primary', { type: 'button', id: 'ahAdd', disabled: !t.ok, onclick: () => addFit(o, t, crop) }, 'Add planting'), h('button.btn', { type: 'button', onclick: () => { O.pick = null; redraw(); } }, 'Cancel')),
       t.ok ? h('button.btn.quiet.small', { type: 'button', id: 'ahSeries', dataset: { hook: 'opening-succession' }, title: `A succession of ${lower(crop)}, one whole bed every so many days, the first planted on this day, in ${o.garden.name}: opens the Successions page`, onclick: () => App.openAhead({ mode: 'succession', cropId: crop.id, varietyId: O.pick.varietyId || undefined, from: t.p.date, gardenId: o.garden.id }) }, `Or plan a succession of ${lower(crop)} from this day…`) : null);
   }
@@ -91,7 +346,7 @@
     const frostMark = t => t.r.frostCut ? `frost: ${num(t.r.harvestDays)} of ${num(t.r.frostCut.plannedDays)} days` : 'frost';
     const chips = shown.map(t => h('button.ah-fit' + (t.rotation ? '.rot' : t.covered != null && t.covered < 0.25 ? '.gap' : ''), { type: 'button', 'aria-pressed': String(!!(O.pick && O.pick.cropId === t.crop.id)), style: { '--crop': eng.cropColor(t.crop) }, dataset: { crop: t.crop.id, ...(t.frost ? { hook: 'fit-frost' } : {}) },
       title: `${t.crop.name}: in ${day(t.r.field)}, harvest ${span(t.r.first, t.r.last)}${t.rotation ? '. Follows its own family here.' : t.covered != null && t.covered < 0.25 ? '. The plan has little or none of it then.' : ''}${t.frost ? ` ${plain(t.frost)}` : ''}`,
-      onclick: () => { O.pick = O.pick && O.pick.cropId === t.crop.id ? null : { cropId: t.crop.id, varietyId: '', date: '', ft: '' }; redraw(); } },
+      onclick: () => { O.pick = O.pick && O.pick.cropId === t.crop.id ? null : { cropId: t.crop.id, varietyId: '', date: '', ft: '', sizing: null }; redraw(); } },
       h('i'), t.crop.name, h('small', `harvest ${day(t.r.first)}`), t.frost ? h('small.ah-frost', { dataset: { hook: 'fit-frost-mark' } }, frostMark(t)) : null));
     const around = [o.after ? ['After', o.after, x => `ground clear ${day(E.addDays(eng.occupancyThrough(x.p, x.r), 1))}`] : null, o.before ? ['Before', o.before, x => `goes in ${day(eng.occupancyFrom(x.p, x.r))}`] : null].filter(Boolean);
     UI.add(host,
@@ -118,5 +373,5 @@
   }
 
   function init() { /* nothing to wire: an opening is drawn by the details panel, when one is selected */ }
-  root.LRFAhead = { init, opening, fitsIn, plant, labelFor, state: { O } };
+  root.LRFAhead = { init, opening, fitsIn, plant, labelFor, sizeChoices, state: { O } };
 })(window);

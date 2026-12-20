@@ -482,4 +482,88 @@ check('working past waterings again gives every report of a metered run a flow, 
     && near(re.book.reports.rm1.flow?.beds?.['h0-bed-2'], 0.272, 1e-9)
     && near(re.book.reports.rm2.flow?.beds?.['h0-bed-2'], 0.272, 1e-9);
 });
+
+// ── #799: assumed bed lines and per-bed valve rates beside zoneFlowOn ──
+check('assumedBedLinesOn follows own count, then same crop in same garden, then Crop data default, then garden most common (#799)', () => {
+  const g = { id: 'g-ff-799', name: 'Front Field', type: 'field', active: true, order: 100, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const bs = [1, 2, 3, 4, 5, 6].map(n => ({ id: 'ff-bed-' + n, bed: String(n), gardenId: g.id, type: 'IG', orient: 'NS', w: 3.5, l: 20, active: true }));
+  const ps = [
+    P('ff-p1', 'ff-bed-1', 'tomato', '05-01', { tapeLines: 4, tapeLinesAt: T1 }),
+    P('ff-p2', 'ff-bed-2', 'tomato', '05-01'),
+    P('ff-p3', 'ff-bed-3', 'lettuce_head', '06-15'),
+    P('ff-p4', 'ff-bed-4', 'cucumber', '05-15'),
+    P('ff-p5', 'ff-bed-5', 'bean_bush', '05-15', { tapeLines: 5, tapeLinesAt: T1 }),
+    P('ff-p6', 'ff-bed-6', 'bean_bush', '05-15', { tapeLines: 5, tapeLinesAt: T1 })
+  ];
+  let crops = usual(core.crops, 'tomato', 2);
+  crops = usual(crops, 'lettuce_head', 3);
+  const e799 = E.create({
+    ...core,
+    gardens: [...core.gardens, g],
+    beds: [...core.beds, ...bs],
+    plantings: [...core.plantings, ...ps],
+    crops
+  }, Lib);
+  const day = D('07-02');
+  const own = W.assumedBedLinesOn(e799, e799.bedOf('ff-bed-1'), day);
+  const sameCrop = W.assumedBedLinesOn(e799, e799.bedOf('ff-bed-2'), day);
+  const cropDef = W.assumedBedLinesOn(e799, e799.bedOf('ff-bed-3'), day);
+  const gardenMode = W.assumedBedLinesOn(e799, e799.bedOf('ff-bed-4'), day);
+  const emptyPlan = E.create({
+    ...core,
+    gardens: [...core.gardens, g],
+    beds: [...core.beds, bs[3]],
+    plantings: [...core.plantings, P('ff-only', 'ff-bed-4', 'cucumber', '05-15')]
+  }, Lib);
+  const unknown = W.assumedBedLinesOn(emptyPlan, emptyPlan.bedOf('ff-bed-4'), day);
+  const emptyBed = W.assumedBedLinesOn(e799, e799.bedOf('ff-bed-1'), D('01-10'));
+  return own.lines === 4 && own.assumed === false && own.from === 'planting'
+    && sameCrop.lines === 4 && sameCrop.assumed === true && sameCrop.from === 'garden-crop'
+    && cropDef.lines === 3 && cropDef.assumed === true && cropDef.from === 'crop'
+    && gardenMode.lines === 5 && gardenMode.assumed === true && gardenMode.from === 'garden'
+    && unknown.lines === null && unknown.assumed === false
+    && emptyBed.lines === 0 && emptyBed.assumed === false;
+});
+check('zoneBedRatesOn sizes a valve with an unset bed (0.0935 in/hr per Toro line) while zoneFlowOn stays null and bad beds fail closed (#799)', () => {
+  const g = { id: 'g-ff-rate', name: 'Front Field Rate', type: 'field', active: true, order: 101, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const bs = [1, 2, 3].map(n => ({ id: 'ffr-bed-' + n, bed: String(n), gardenId: g.id, type: 'IG', orient: 'NS', w: 3.5, l: 20, active: true }));
+  const ps = [
+    P('ffr-p1', 'ffr-bed-1', 'tomato', '05-01', { tapeLines: 4, tapeLinesAt: T1 }),
+    P('ffr-p2', 'ffr-bed-2', 'tomato', '05-01')
+  ];
+  const eRate = E.create({
+    ...core,
+    gardens: [...core.gardens, g],
+    beds: [...core.beds, ...bs],
+    plantings: [...core.plantings, ...ps]
+  }, Lib);
+  const book = { setups: { [g.id]: { tape: tape.id } } };
+  const z = { id: 'z-ffr', gardenId: g.id, beds: ['ffr-bed-1', 'ffr-bed-2', 'ffr-bed-3'] };
+  const strictFlow = W.zoneFlowOn(eRate, z, tape.gpm, D('07-02'));
+  const rates = W.zoneBedRatesOn(book, eRate, z, '2027-07-02');
+  const b1 = rates.beds.find(x => x.bedId === 'ffr-bed-1');
+  const b2 = rates.beds.find(x => x.bedId === 'ffr-bed-2');
+  const b3 = rates.beds.find(x => x.bedId === 'ffr-bed-3');
+  const inactiveEng = E.create({
+    ...core,
+    gardens: [...core.gardens, g],
+    beds: [...core.beds, bs[0], { ...bs[1], active: false }],
+    plantings: [...core.plantings, ...ps]
+  }, Lib);
+  const badInactive = W.zoneBedRatesOn(book, inactiveEng, { id: 'z-bad', gardenId: g.id, beds: ['ffr-bed-1', 'ffr-bed-2'] }, '2027-07-02');
+  const noLenEng = E.create({
+    ...core,
+    gardens: [...core.gardens, g],
+    beds: [...core.beds, bs[0], { ...bs[1], l: 0 }],
+    plantings: [...core.plantings, ...ps]
+  }, Lib);
+  const badLen = W.zoneBedRatesOn(book, noLenEng, { id: 'z-bad2', gardenId: g.id, beds: ['ffr-bed-1', 'ffr-bed-2'] }, '2027-07-02');
+  return strictFlow.gpm === null
+    && rates.gpm > 0
+    && b1.lines === 4 && b1.assumed === false && near(b1.inPerHour, 4 * 0.0935, 1e-6)
+    && b2.lines === 4 && b2.assumed === true && near(b2.inPerHour, 4 * 0.0935, 1e-6)
+    && b3.planted === false && b3.gpm === 0
+    && badInactive.gpm === null
+    && badLen.gpm === null;
+});
 finished = true;

@@ -29,6 +29,9 @@ for n in "$@"; do
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
     watercharts) python3 -I $T/watercharts_check.py $REPO $S/watercharts 2>&1 | tally watercharts ;;   # #857: shared water and steering drawing pieces at 1440 and 390
+    waterseason) python3 -I $T/waterseason_check.py $APP $S/waterseason 2>&1 | tally waterseason ;;   # #862: house water season chart at 1440 and 390
+    clock-pages) python3 -I $T/clock_pages_check.py $APP $S/clock-pages 2>&1 | tally clock-pages ;;   # #859, #874: Water Clocks tab and each clock's control page at 1440 and 390
+    meter-card) python3 -I $T/meter_card_check.py $APP $REPO $S/meter-card 2>&1 | tally meter-card ;;   # #861: meter card in % of usable water, March To do, and meter scale sheet at 1440 and 390
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record
     advice) python3 -I $T/advice_record_check.py $APP 2>&1 | tally advice ;;   # #317: the season's record of advice on the Water page, through a backup, and hidden with Water and feed off
     climate-page) python3 -I $T/climate_page_check.py $APP $S/climate-page 2>&1 | tally climate-page ;;   # the Climate page (#505): the houses as read, the controls only where the service takes changes, two presses to send; Climate off makes no call
@@ -112,6 +115,8 @@ for n in "$@"; do
     bought-site) python3 -I $T/bought_check.py $SITE $S/bought-site $ZIP 2>&1 | tally bought-in-built-site ;;
     seedcard) python3 -I $T/seedcard_check.py $APP $S/seedcard 2>&1 | tally seed-card ;;   # a variety's card on Seeds: its figures held to the Seeds row, the answer, a day's Seed | Plugs, lots, Details
     seedcard-site) python3 -I $T/seedcard_check.py $SITE $S/seedcard-site $ZIP 2>&1 | tally seed-card-built-site ;;
+    thumbs) python3 -I $T/thumbs_check.py $APP $S/thumbs 2>&1 | tally variety-thumbs ;;   # #753: shared photo store thumbnails, white side-band trimming, grower upload protection and offline reload
+    thumbs-site) python3 -I $T/thumbs_check.py $SITE $S/thumbs-site $ZIP 2>&1 | tally variety-thumbs-built-site ;;
     seedlotrow) python3 -I $T/seed_lot_row_check.py $APP $S/seedlotrow 2>&1 | tally seed-lot-row ;;   # Seeds, Add a seed lot: Add stays on the page and clickable from phone to ultrawide, a new variety typed, and Enter says what the button says
     seedlotrow-site) python3 -I $T/seed_lot_row_check.py $SITE $S/seedlotrow-site $ZIP 2>&1 | tally seed-lot-row-built-site ;;
     tlpick) python3 -I $T/tlpick_check.py $APP $S/tlpick 2>&1 | tally timeline-shows-the-pick ;;   # #88: the Timeline shows the bed the card is showing; an opening's way back at its head

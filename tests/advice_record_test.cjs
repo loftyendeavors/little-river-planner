@@ -109,4 +109,10 @@ const dismissals = (a, b) => M.merge(start, withBook(farm, a), withBook(farm, b)
 check('both leak dismissals survive in one week on one device or two and keep the wider limit',
   [A.notALeak(firstDismissal, rise, WED, at('10')), dismissals(firstDismissal, secondDismissal), dismissals(secondDismissal, firstDismissal)]
     .every(b => A.leakAnswers(b).filter(x => x.source === 'shared').map(x => x.percent).sort().join() === '0,145'));
+const parsedAnswers = A.leakAnswers(A.notALeak(firstDismissal, rise, WED, at('10'))).filter(x => x.source === 'shared');
+const drawAns = parsedAnswers.find(x => x.kind === 'draw');
+const riseAns = parsedAnswers.find(x => x.kind === 'rise');
+check('leak answers keep the dismissed observation time and sign kind',
+  !!drawAns && drawAns.observed === Date.parse(MON + 'T09:00:00Z') && drawAns.percent === 145
+  && !!riseAns && riseAns.observed === Date.parse(at('09')) && riseAns.percent === 0, parsedAnswers);
 finished = true;

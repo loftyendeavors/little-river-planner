@@ -6,6 +6,146 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+export const RULES_FILE = /^(?:(?:AGENTS|CLAUDE)\.md$|tests\/REVIEW\.md$|\.(?:agents|claude|github)\/)/;
+const PLAIN_NOTE = /^(?:README\.md|(?:tests|tools|worker)\/.*\.md)$/;
+
+export function isRulesFile(path) {
+  return RULES_FILE.test(path);
+}
+
+export function isNotesOnly(path) {
+  return PLAIN_NOTE.test(path) && !isRulesFile(path);
+}
+
+export const ANTHROPIC_VERSION = '2026-10-21';
+
+export function reviewRequest({ model, system, user }) {
+  const isOpus = /opus/.test(model);
+  // Thinking counts against max_tokens (#262, #798): Opus T3 readings run at effort "high" and stream up to 32,000 tokens;
+  // Sonnet T1/T2 readings run at effort "medium" with 16,000 tokens.
+  const body = {
+    model,
+    max_tokens: isOpus ? 32000 : 16000,
+    output_config: { effort: isOpus ? 'high' : 'medium' },
+    system,
+    messages: [{ role: 'user', content: user }],
+  };
+  if (isOpus) {
+    body.stream = true;
+  }
+  return body;
+}
+
+export async function readMessageStream(stream) {
+  if (!stream) {
+    return { error: { type: 'stream_empty', message: 'Response body is empty' } };
+  }
+  const decoder = new TextDecoder('utf-8');
+  const blocks = new Map();
+  const usage = {};
+  let stopReason = null;
+  let sawStop = false;
+  let buffer = '';
+
+  const applyFrame = (rawFrame) => {
+    let eventName = '';
+    const dataLines = [];
+    for (const line of rawFrame.split(/\r?\n/)) {
+      if (!line || line.startsWith(':')) continue;
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).replace(/^ /, '').trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).replace(/^ /, ''));
+      }
+    }
+    if (!dataLines.length || eventName === 'ping') return null;
+    const dataStr = dataLines.join('\n').trim();
+    if (!dataStr || dataStr === '[DONE]') return null;
+    let payload;
+    try {
+      payload = JSON.parse(dataStr);
+    } catch (e) {
+      return { error: { type: 'stream_parse_error', message: String(e?.message ?? e) } };
+    }
+    const kind = payload.type || eventName;
+    if (kind === 'ping') return null;
+    if (kind === 'error') {
+      return { error: payload.error || { type: 'stream_error', message: dataStr.slice(0, 300) } };
+    }
+    if (kind === 'message_start') {
+      const msg = payload.message || {};
+      if (msg.stop_reason !== undefined) stopReason = msg.stop_reason;
+      if (msg.usage) {
+        for (const [k, v] of Object.entries(msg.usage)) {
+          if (v !== undefined && v !== null) usage[k] = v;
+        }
+      }
+    } else if (kind === 'content_block_start') {
+      blocks.set(payload.index, { ...(payload.content_block || {}) });
+    } else if (kind === 'content_block_delta') {
+      const block = blocks.get(payload.index) || {};
+      const delta = payload.delta || {};
+      if (delta.type === 'text_delta') {
+        block.type = block.type || 'text';
+        block.text = (block.text || '') + (delta.text || '');
+      } else if (delta.type === 'thinking_delta') {
+        block.type = block.type || 'thinking';
+        block.thinking = (block.thinking || '') + (delta.thinking || '');
+      } else if (delta.type === 'signature_delta') {
+        block.signature = (block.signature || '') + (delta.signature || '');
+      } else if (delta.type === 'input_json_delta') {
+        block.partial_json = (block.partial_json || '') + (delta.partial_json || '');
+      }
+      blocks.set(payload.index, block);
+    } else if (kind === 'message_delta') {
+      if (payload.delta?.stop_reason !== undefined) stopReason = payload.delta.stop_reason;
+      if (payload.usage) {
+        for (const [k, v] of Object.entries(payload.usage)) {
+          if (v !== undefined && v !== null) usage[k] = v;
+        }
+      }
+    } else if (kind === 'message_stop') {
+      sawStop = true;
+    }
+    return null;
+  };
+
+  for await (const chunk of stream) {
+    buffer += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+    const frames = buffer.split(/\r?\n\r?\n/);
+    buffer = frames.pop() || '';
+    for (const frame of frames) {
+      const err = applyFrame(frame);
+      if (err) return err;
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    const err = applyFrame(buffer);
+    if (err) return err;
+  }
+  if (!sawStop) {
+    return { error: { type: 'stream_incomplete', message: 'Stream ended before message_stop' } };
+  }
+  const content = [...blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, block]) => block);
+  return { content, stop_reason: stopReason, usage };
+}
+
+export function formatReviewBody({ model, sha, out }) {
+  const blocks = out.content || [];
+  const text = blocks.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+  const u = out.usage || {};
+  // on a cut-off, say what the cap was spent on (block types and their sizes), so a cap too low is told from a reading too long
+  const spent = blocks.map((c) => `${c.type} ${String(c.text ?? c.thinking ?? c.data ?? '').length} chars`).join(', ');
+  const cut = out.stop_reason === 'max_tokens'
+    ? `\n\n**Reading cut off at the length cap: findings incomplete. Not a passed gate.** (Spent on: ${spent || 'nothing returned'}.)`
+    : '';
+  return {
+    body: `Claude review (API, ${model}) of ${sha}\n\n${text}${cut}\n\n<sub>${u.input_tokens ?? '?'} tokens in, ${u.output_tokens ?? '?'} out.</sub>`,
+    cut: Boolean(cut),
+  };
+}
+
 export function t3Rules(checksYml) {
   const read = (name) => {
     const pattern = new RegExp(`^[ \\t]*${name}='([a-z0-9_]+(?:\\|[a-z0-9_]+)*)'[ \\t]*\\r?$`, 'gm');
@@ -40,7 +180,6 @@ async function run() {
   catch { execFileSync('git', ['fetch', '-q', '--depth', '1', 'origin', 'main:refs/remotes/origin/main']); }
   const fromMain = (path) => execFileSync('git', ['show', `origin/main:${path}`], { encoding: 'utf8', maxBuffer: 8 << 20 });
   const rules = t3Rules(fromMain('.github/workflows/checks.yml'));
-  const NOTES = /^(README\.md|AGENTS\.md|CLAUDE\.md|(tests|tools|worker|\.github)\/.*\.md)$/;
   const DIFF_CAP = 150_000, FILES_CAP = 120_000;
 
   async function gh(path, init = {}) {
@@ -61,14 +200,15 @@ async function run() {
     if (got.length < 100) break;
   }
   const names = files.map((f) => f.filename);
+  const allPaths = [...new Set(files.flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename])))];
   const removed = new Set(files.filter((f) => f.status === 'removed').map((f) => f.filename));
 
-  if (names.length && names.every((n) => NOTES.test(n))) {
+  if (allPaths.length && allPaths.every((n) => isNotesOnly(n))) {
     await comment(`Claude review (API) of ${SHA}\nT1 (notes only): no reading owed.`);
     process.exit(0);
   }
 
-  const tier3 = rules.isT3(names, ASK);
+  const tier3 = rules.isT3(allPaths, ASK);
   const model = tier3 ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
 
   // Round cap (#296): one finished reading for T1/T2, two for T3. On Dec 8-10, 2026 a reading asked for again after every mend
@@ -130,26 +270,38 @@ async function run() {
   const second = previous ? `\n\n# Your earlier reading of this pull request (the last round this tier allows)\n${previous}\n\nCheck whether each finding above is mended or answered in the diff. Raise a new finding only for a blocking defect that the changes since introduced; do not raise again what was answered, and do not look for new points in code the earlier reading already passed.` : '';
   const user = `Pull request #${PR}: ${pr.title}\nHead: ${SHA}\n\n${(pr.body || '').slice(0, 4000)}${second}\n\n# Diff\n${diff}${whole ? '\n\n# T3 files, whole (changed ones, plus the plan shape and merge rules they are checked against)\n' + whole : ''}`;
 
+  const payload = reviewRequest({ model, system, user });
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    // the model's thinking counts against max_tokens: a T3 reading of a large Worker spent all of 8000 thinking and wrote
-    // nothing (#262, Dec 10, three readings cut off), so a reading by Opus may run to 20000 (still well inside one unstreamed request)
-    body: JSON.stringify({ model, max_tokens: /opus/.test(model) ? 20000 : 8000, system, messages: [{ role: 'user', content: user }] }),
+    headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': ANTHROPIC_VERSION, 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(900_000),
   });
-  const out = await r.json();
   if (!r.ok) {
-    await comment(`Claude review (API, ${model}) of ${SHA} could not run: ${out.error?.type ?? r.status}: ${out.error?.message ?? ''}`);
+    const errOut = await r.json().catch(() => ({}));
+    await comment(`Claude review (API, ${model}) of ${SHA} could not run: ${errOut.error?.type ?? r.status}: ${errOut.error?.message ?? ''}`);
     process.exit(1);
   }
-  const text = out.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+  let out;
+  if (payload.stream) {
+    try {
+      out = await readMessageStream(r.body);
+    } catch (e) {
+      await comment(`Claude review (API, ${model}) of ${SHA} could not run: stream_error: ${String(e?.message ?? e).slice(0, 300)}`);
+      process.exit(1);
+    }
+    if (out.error) {
+      await comment(`Claude review (API, ${model}) of ${SHA} could not run: ${out.error.type ?? 'stream_error'}: ${out.error.message ?? ''}`);
+      process.exit(1);
+    }
+  } else {
+    out = await r.json();
+  }
+  const { body: reply, cut } = formatReviewBody({ model, sha: SHA, out });
   const u = out.usage || {};
-  // on a cut-off, say what the cap was spent on (block types and their sizes), so a cap too low is told from a reading too long
-  const spent = out.content.map((c) => `${c.type} ${String(c.text ?? c.thinking ?? '').length} chars`).join(', ');
-  const cut = out.stop_reason === 'max_tokens' ? `\n\n**Reading cut off at the length cap: findings incomplete. Not a passed gate.** (Spent on: ${spent || 'nothing returned'}.)` : '';
-  await comment(`Claude review (API, ${model}) of ${SHA}\n\n${text}${cut}\n\n<sub>${u.input_tokens ?? '?'} tokens in, ${u.output_tokens ?? '?'} out.</sub>`);
+  await comment(reply);
   if (cut) process.exitCode = 1;
-  console.log(`model=${model} in=${u.input_tokens} out=${u.output_tokens}`);
+  console.log(`model=${model} effort=${payload.output_config.effort} in=${u.input_tokens} out=${u.output_tokens}`);
 }
 
 let isMain = false;

@@ -688,6 +688,335 @@
     };
   }
 
-  const api = { vpd, dewPoint, readLog, days, week, clearSky, sunniness, skyShare, lightFactor, lean, balanceFromStem, advise, sendBlocker, settleTemp, recipes, SOURCES };
+  // #826. The tomato study's benchmark for a whole day, never a controller
+  // setting. The anchor at 5 MJ/m² is an assumption in the steering notes.
+  function tomatoMean(mj) {
+    return finite(mj) && mj >= 0 ? round(cToF(clamp(18 + 0.2 * (mj - 5), 18, 24)), 2) : null;
+  }
+
+  const farmDate = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) &&
+    finite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
+  const avgOf = a => a.length ? a.reduce((s, n) => s + n, 0) / a.length : null;
+  // The reference file's dawnHr is an hour on the clock. For the 2026
+  // replay use that month's modal rise and mid-month sunrise, as in the study.
+  function dawnProfile(days, months) {
+    const result = [];
+    for (const m of months) {
+      const rows = days.filter(d => d.date.slice(0, 7) === m.date.slice(0, 7));
+      const counts = new Map();
+      for (const { dawnHr: h } of rows) {
+        if (Number.isInteger(h) && h >= 0 && h < 24) counts.set(h, (counts.get(h) || 0) + 1);
+      }
+      if (!counts.size || !finite(m.sunrise_h) || m.sunrise_h < 0 || m.sunrise_h > 24 || m.heat1_pct?.length !== 24) continue;
+      const start = [...counts].sort(([a, x], [b, y]) => y - x || a - b)[0][0];
+      const pct = m.heat1_pct.slice(start, Math.round(m.sunrise_h));
+      if (!pct.every(x => finite(x) && x >= 0 && x <= 100)) continue;
+      result.push({ date: m.date, start, hours: rows.length * pct.reduce((s, x) => s + x, 0) / 100 });
+    }
+    return result;
+  }
+
+  // Use actual elapsed time, even over a change of clock. Never carry a wet
+  // run through a missing sample. Missing probe readings are not zeroes.
+  function sampleDay(samples, date, asOf, zone = 'America/New_York', sunrise) {
+    if (!farmDate(date) || !finite(asOf)) throw Error('Give a farm day and the observation time.');
+    const unique = new Map();
+    for (const row of samples) {
+      if (Number.isSafeInteger(row?.createdAt) && row.createdAt <= asOf && row.createdAt >= Date.UTC(2020, 0, 1)) unique.set(row.createdAt, row);
+    }
+    const ordered = [...unique].sort(([a], [b]) => a - b);
+    let leaf = 0, grey = 0, longest = 0, wet = 0, dry = 0, heat = 0, hot = 0, warm = 0, severe = 0;
+    let nightTemp = 0, nightTime = 0, h1 = 0, h2 = 0, h1time = 0, h2time = 0, preheat = 0, pretime = 0;
+    let high = null, low = null;
+    let tm = 0, hm = 0, rhm = 0, total = 0, vNight = 0, nm = 0, dm = 0, last = null;
+    for (let i = 0; i < ordered.length; i++) {
+      const [ms, r] = ordered[i], p = zoneParts(ms, zone);
+      if (p.date !== date) continue;
+      const gap = ((ordered[i + 1]?.[0] ?? asOf) - ms) / 60000;
+      const minutes = Math.min(2, gap, 1440 - p.minuteOfDay);
+      const t = within(r.ct1, -40, 150), h = r.hum;
+      const valid = finite(t) && damp(h);
+      last = ms;
+      if (r.h1 === 1 || r.h1 === 0) {
+        heat += r.h1 * minutes;
+        hm += minutes;
+      }
+      if (p.hour < 5 || p.hour >= 20) {
+        if (finite(t)) {
+          nightTime += minutes;
+          nightTemp += t * minutes;
+        }
+        if (r.h1 === 0 || r.h1 === 1) {
+          h1time += minutes;
+          h1 += r.h1 * minutes;
+        }
+        if (r.h2 === 0 || r.h2 === 1) {
+          h2time += minutes;
+          h2 += r.h2 * minutes;
+        }
+      }
+      if (r.stage === 'DIF' && finite(sunrise) && ms < sunrise && (r.h1 === 0 || r.h1 === 1)) {
+        const span = Math.min(minutes, (sunrise - ms) / 60000);
+        pretime += span;
+        preheat += span * r.h1;
+      }
+      if (finite(t)) {
+        high = Math.max(high ?? t, t);
+        low = Math.min(low ?? t, t);
+        tm += minutes;
+        total += t * minutes;
+        if (t > 85) warm += minutes;
+        if (t > 90) hot += minutes;
+        if (t > 95) severe += minutes;
+      }
+      leaf = valid && h >= 85 && t >= 50 && t <= 90 ? leaf + minutes : 0;
+      const isWet = valid && h >= 95 && t >= 55 && t <= 75;
+      grey = isWet ? grey + minutes : 0;
+      if (isWet) wet += minutes;
+      longest = Math.max(longest, leaf);
+      if (valid) {
+        rhm += minutes;
+        const pull = vpd(t, h);
+        if (p.hour < 5 || p.hour >= 20) {
+          vNight += pull * minutes;
+          nm += minutes;
+        } else if (p.hour >= 10 && p.hour < 16) {
+          dm += minutes;
+          if (pull > 1.5) dry += minutes;
+        }
+      }
+      if (gap > 3) {
+        leaf = 0;
+        grey = 0;
+      }
+    }
+    const hours = (mins, coverage) => coverage ? mins / 60 : null;
+    return { date, last, max: high, min: low, night: nightTime ? nightTemp / nightTime : null,
+      heatNight: h1time === nightTime ? hours(h1, h1time) : null, heat2Night: h2time === nightTime ? hours(h2, h2time) : null,
+      preheatHours: hours(preheat, pretime), observedHours: tm / 60, rhHours: rhm / 60, heatHours: hm / 60,
+      mean: tm ? total / tm : null, h1h: hours(heat, hm), gt85: hours(warm, tm), gt90: hours(hot, tm), gt95: hours(severe, tm),
+      lmrun: hours(longest, rhm), gmwet: hours(wet, rhm), leaf: hours(leaf, rhm), grey: hours(grey, rhm),
+      vpdNight: nm ? vNight / nm : null, dryDay: hours(dry, dm) };
+  }
+
+  // Daily, house-specific least squares. A slope shared across months with
+  // a separate level in each month for summer highs. No outcome from a
+  // held-out week contributes to that week's fit, even to the month means.
+  function fitClimate(pairs) {
+    if (pairs.length < 7) return null;
+    const groups = new Map();
+    for (const p of pairs) {
+      if (!groups.has(p.group)) groups.set(p.group, []);
+      groups.get(p.group).push(p);
+    }
+    let xx = 0, xy = 0, yy = 0;
+    const levels = {};
+    for (const [key, points] of groups) {
+      const x = avgOf(points.map(p => p.x)), y = avgOf(points.map(p => p.y));
+      levels[key] = { x, y, n: points.length };
+      for (const p of points) {
+        xx += (p.x - x) ** 2;
+        xy += (p.x - x) * (p.y - y);
+        yy += (p.y - y) ** 2;
+      }
+    }
+    if (xx <= 1e-8) return null;
+    return { slope: xy / xx, levels, r2: yy ? xy ** 2 / (xx * yy) : null,
+      low: Math.min(...pairs.map(p => p.x)), high: Math.max(...pairs.map(p => p.x)) };
+  }
+
+  function climatePair(d, kind) {
+    if (!farmDate(d.date)) return null;
+    const heat = kind === 'heat';
+    const x = heat ? (finite(d.sp) && finite(d.omean) ? d.sp - d.omean : null) : d.omax;
+    if (!finite(x) || (kind === 'vented' && !(d.ventday >= 90))) return null;
+    const day = Date.parse(d.date) / 86400000;
+    return { day, week: Math.floor((day + 3) / 7), x, y: heat ? d.h1h : d.max,
+      group: heat ? 'all' : d.date.slice(5, 7) };
+  }
+  function estimateClimate(fit, p, kind) {
+    const level = p && fit?.levels[p.group];
+    if (!level) return null;
+    const guess = level.y + (p.x - level.x) * fit.slope;
+    return kind === 'heat' ? clamp(guess, 0, 24) : guess;
+  }
+  function climateModel(rows, house, kind, before) {
+    if (!farmDate(before) || !['heat', 'high', 'vented'].includes(kind) || !['a', 'b', 'glass'].includes(house)) throw Error('Give a house, model and cutoff day.');
+    const week = Math.floor((Date.parse(before) / 86400000 + 3) / 7);
+    const all = new Map();
+    for (const d of rows) {
+      if (d.house !== house || d.date >= before || (d.n != null && d.n < 22) || (d.observedHours != null && d.observedHours < 22)) continue;
+      const p = climatePair(d, kind);
+      if (!p || p.week >= week || !finite(p.y) || (kind === 'heat' ? p.y < 0 || p.y > 24 : p.y < -40 || p.y > 150)) continue;
+      if (all.has(p.day)) throw Error('Repeated house day. Select one source.');
+      all.set(p.day, p);
+    }
+    const pairs = [...all.values()];
+    const weeks = [...new Set(pairs.map(p => p.week))];
+    function score(forward) {
+      const errors = [], yesterday = [];
+      let hot = 0, caught = 0, folds = 0;
+      for (const w of weeks) {
+        const fit = fitClimate(pairs.filter(p => forward ? p.week < w : p.week !== w));
+        const start = errors.length;
+        for (const p of pairs) {
+          if (p.week !== w || !all.has(p.day - 1)) continue;
+          const guessed = estimateClimate(fit, p, kind);
+          if (!finite(guessed)) continue;
+          errors.push(Math.abs(guessed - p.y));
+          yesterday.push(Math.abs(all.get(p.day - 1).y - p.y));
+          if (kind !== 'heat' && p.y >= 95) {
+            hot++;
+            if (guessed >= 95) caught++;
+          }
+        }
+        if (errors.length > start) folds++;
+      }
+      const mae = avgOf(errors), persistence = avgOf(yesterday);
+      return { n: errors.length, folds, mae, persistence, hot, caught, beats: folds >= 2 && errors.length >= 7 && mae < persistence };
+    }
+    const fit = fitClimate(pairs), held = score(false), forward = score(true);
+    return { house, kind, before, n: pairs.length, fit, held, forward, unit: kind === 'heat' ? 'h/day' : '°F',
+      usable: !!fit && fit.slope > 0 && held.beats && forward.beats };
+  }
+  function climateEstimate(model, house, day) {
+    if (!model?.usable || model.house !== house || !farmDate(day.date) || day.date < model.before ||
+        (day.house && day.house !== house)) return null;
+    const p = climatePair(day, model.kind);
+    if (!p || p.x < model.fit.low || p.x > model.fit.high) return null;
+    return estimateClimate(model.fit, p, model.kind);
+  }
+
+  // Normalized Houses weather rows (climatekit.wxRows). Demand a complete
+  // local day, including both repeated hours on a fall-back Sunday. Keep
+  // forecast light (MJ/m²) distinct from a cloud-cover proxy for steering.
+  function houseWeather({ house, hours, date, received, issued, asOf, light = {}, setPoints = {}, zone = 'America/New_York', latitude = 41.63 }) {
+    if (!farmDate(date) || ![received, issued, asOf].every(finite) || issued > received || received > asOf ||
+        asOf - received > 6 * 3600000 || asOf - issued > 12 * 3600000) return [];
+    const all = new Map();
+    for (const r of hours) {
+      if (finite(r.ms) && r.ms % 3600000 === 0) all.set(r.ms, r);
+    }
+    const future = [];
+    for (let i = 0; i < 7; i++) {
+      const wall = Date.parse(date) + i * 86400000;
+      const start = wallCandidates(wall, zone)[0], end = wallCandidates(wall + 86400000, zone)[0];
+      if (start < asOf) continue;
+      const day = new Date(wall).toISOString().slice(0, 10);
+      const rows = [];
+      for (let t = start; t < end; t += 3600000) rows.push(all.get(t));
+      if (!rows.every(r => finite(r?.tempF) && r.tempF >= -80 && r.tempF <= 140)) continue;
+      const low = rows.reduce((a, b) => a.tempF <= b.tempF ? a : b);
+      const temps = rows.map(r => r.tempF);
+      const mj = finite(light[day]) && light[day] >= 0 ? light[day] : null;
+      const noon = rows.filter(r => {
+        const hour = zoneParts(r.ms, zone).hour;
+        return hour >= 10 && hour < 16;
+      });
+      const sky = noon.length === 6 && noon.every(r => finite(r.skyPct) && r.skyPct >= 0 && r.skyPct <= 100) ?
+        avgOf(noon.map(r => r.skyPct)) : null;
+      const sun = mj !== null ? sunniness(mj * 2.06, latitude, day) : sky === null ? null : round(1 - sky / 100, 2);
+      future.push({ house, date: day, received, issued, mj, sun, omean: avgOf(temps), omax: Math.max(...temps),
+        lowF: low.tempF, dewF: finite(low.dewF) ? low.dewF : null, sp: setPoints[day] ?? null,
+        basis: mj !== null ? 'Forecast radiation' : '10 am to 4 pm clear-sky fraction, a proxy for light' });
+    }
+    return future;
+  }
+
+  // Same-house, same-window night evidence. Require both controller
+  // stages observed off to call a night passive. For old daily reports an
+  // all-day zero also proves a night zero. Never apportion a daily call.
+  function nightEvidence(row) {
+    const lift = finite(row.night) && finite(row.onight) ? row.night - row.onight : null;
+    const h1 = row.heatNight ?? (row.h1h === 0 ? 0 : null);
+    const h2 = row.heat2Night ?? (row.h2h === 0 ? 0 : null);
+    return { passive: h1 === 0 && h2 === 0 ? lift : null,
+      perHour: finite(lift) && finite(h1) && h1 > 0 ? lift / h1 : null };
+  }
+  function nightSignature(rows, house, before) {
+    if (!farmDate(before)) throw Error('Give an observation cutoff.');
+    const nights = rows.filter(d => d.house === house && farmDate(d.date) && d.date < before &&
+      (d.doors == null || d.doors === 0) && (d.n == null || d.n >= 22)).map(nightEvidence);
+    const passive = nights.map(d => d.passive).filter(finite).sort((a, b) => a - b);
+    const lift = nights.map(d => d.perHour).filter(finite).sort((a, b) => a - b);
+    return { house, before, unheated: passive.length, heated: lift.length,
+      passiveMean: avgOf(passive), passiveUpper: passive.length >= 7 ? passive.at(-1) : null,
+      liftPerHour: lift.length >= 7 ? lift[Math.floor(lift.length / 2)] : null };
+  }
+
+  // #824. One probe can suggest a change in air exchange, never which end
+  // moved. Match time-aligned outside readings only. No actuator is inferred
+  // from a missing channel, even if another output stayed off.
+  const swingMs = 10 * 60000;
+  const doorHouses = ['a', 'b'];
+  function doorSwings(house, samples) {
+    if (!doorHouses.includes(house)) return [];
+    const found = [], rows = samples.filter(x => x?.house === house && Number.isSafeInteger(x.createdAt))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    const outputs = ['h1', 'h2', 'c1', 'c2', 'c3', 'c4', 'v3p', 'v4p'];
+    const valid = r => finite(r.ct1) && r.ct1 >= -40 && r.ct1 <= 150 && damp(r.hum) &&
+      finite(r.outF) && r.outF >= -80 && r.outF <= 140 && damp(r.outRH) &&
+      outputs.every(k => k[0] === 'v' ? finite(r[k]) && r[k] >= 0 && r[k] <= 100 : r[k] === 0 || r[k] === 1);
+    let start = 0, blockedUntil = -Infinity;
+    for (let i = 0; i < rows.length; i++) {
+      const end = rows[i], prev = rows[i - 1];
+      if (!valid(end)) {
+        start = i + 1;
+        blockedUntil = end.createdAt + swingMs;
+        continue;
+      }
+      if (prev && (end.createdAt - prev.createdAt > 180000 || end.createdAt <= prev.createdAt ||
+        outputs.some(k => prev[k] !== end[k]))) {
+        start = i;
+        blockedUntil = end.createdAt + swingMs;
+      }
+      if (end.createdAt <= blockedUntil) continue;
+      while (start < i && end.createdAt - rows[start].createdAt > swingMs) start++;
+      if (i === start || (found.length && end.createdAt - found.at(-1).at <= swingMs)) continue;
+      for (let j = start; j < i; j++) {
+        const first = rows[j];
+        const delta = end.ct1 - first.ct1;
+        if (Math.abs(delta) < 3 || end.ct1 < end.outF || first.ct1 < first.outF) continue;
+        const open = delta <= -3;
+        const gap = end.ct1 - end.outF - (first.ct1 - first.outF);
+        const rh = Math.abs(end.hum - end.outRH) - Math.abs(first.hum - first.outRH);
+        const movement = Math.abs(end.hum - first.outRH) - Math.abs(first.hum - first.outRH);
+        if (open ? first.ct1 - first.outF < 10 || gap >= 0 || rh >= 0 || movement >= 0 :
+          end.ct1 - end.outF < 10 || gap <= 0 || rh <= 0 || movement <= 0) continue;
+        found.push({ house, at: end.createdAt, from: first.createdAt, open, delta: round(delta),
+          basis: 'Temperature and humidity moved together with steady outputs', canSend: false });
+        break;
+      }
+    }
+    return found;
+  }
+
+  // Only score a period with a kept door log. Each manual change and
+  // each candidate can be used once. A missed change AND a false alarm
+  // both reduce the score. An unlabelled old season can never qualify.
+  function doorAccuracy(house, swings, changes, from, until) {
+    const events = list => list.filter(x => doorHouses.includes(house) && x.house === house &&
+      typeof x.open === 'boolean' && finite(x.at) && x.at >= from && x.at < until).sort((a, b) => a.at - b.at);
+    const actual = events(changes.filter(x => x.source === 'manual'));
+    const guesses = events(swings);
+    let hits = 0;
+    for (const open of [false, true]) {
+      const times = actual.filter(x => x.open === open);
+      let i = 0;
+      for (const guess of guesses.filter(x => x.open === open)) {
+        while (i < times.length && times[i].at < guess.at - swingMs) i++;
+        if (i < times.length && times[i].at <= guess.at + swingMs) {
+          hits++;
+          i++;
+        }
+      }
+    }
+    const total = actual.length + guesses.length - hits;
+    const ratio = actual.length ? hits / total : null;
+    return { house, from, until, hits, missed: actual.length - hits, extra: guesses.length - hits, ratio,
+      qualified: actual.length >= 5 && ratio >= 0.8 };
+  }
+
+  const api = { doorSwings, doorAccuracy, houseWeather, nightSignature, nightEvidence, tomatoMean, dawnProfile, sampleDay, climateModel, climateEstimate, vpd, dewPoint, readLog, days, week, clearSky, sunniness, skyShare, lightFactor, lean, balanceFromStem, advise, sendBlocker, settleTemp, recipes, SOURCES };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFClimate = api;
 })(typeof window === 'object' ? window : globalThis);

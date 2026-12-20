@@ -3,7 +3,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed, D = root.LRFDosatrons, V = root.LRFDosatronView, LT = root.LRFLabTests;
   const { h, s, num } = UI;
-  let lastWateredGarden='', lens = 'Dosatrons', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
+  let lastWateredGarden='', lens = 'Feed', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
   // drawn, and nothing recorded is touched: the records stay in the plan and its backups, and come back when it is on again.
@@ -14,6 +14,7 @@
     const tab = document.querySelector('[data-view-btn="water"]');
     if (tab) tab.hidden = !yes;
     if (!yes) close();
+    if (!yes && root.LRFClocksView) root.LRFClocksView.leave();
     if (!yes && App.state.view === 'water') App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
     if (!yes) document.getElementById('wfWrap')?.replaceChildren();   // nothing of the part stays drawn while it is off
   }
@@ -91,7 +92,7 @@
     if (!W.groups(book(),row.kind).some(g=>g.id===row.job)) undo.cancelled={...next.cancelled,[row.job]:true};
     return save(next, label, undo);
   }
-  function close() { refreshSheet=null; if (activeDialog) { activeDialog.close(); activeDialog.remove(); activeDialog = null; } }
+  function close() { refreshSheet=null; root.LRFMeterView?.close?.(); if (activeDialog) { activeDialog.close(); activeDialog.remove(); activeDialog = null; } }
   function sheet(title, fields, action, submit, layout = '', dismiss=close, back=null) {
     close();
     const error = h('p.wf-error', { role: 'alert', hidden: true });
@@ -285,12 +286,21 @@
     const phone=document.body.classList.contains('phone');
     if (!on()) return null;
     const due=V.tasks(), any=D.all(book()).length>0;
-    if (!due && !phone) return null;
-    return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),
+    const meterTodo=root.LRFMeterView?.todoCard?.();
+    if (!due && !meterTodo && !phone) return null;
+    return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),meterTodo,
       phone?line(button('Walk', () => root.LRFWalkView.open(), 'wf-phone-walk'),
-        any?button('Every tank',()=>openDosatrons('tanks'),'wf-phone-tanks'):null,
+        any?button('Feed',()=>openDosatrons('feed'),'wf-phone-tanks'):null,
         gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
-        button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil')):null);
+        button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil'),
+        h('button.btn.small', {
+          type: 'button',
+          onclick: () => {
+            lens = 'Clocks';
+            root.LRFSowView.openWater();
+          },
+          dataset: { hook: 'wf-phone-clocks' }
+        }, 'Clocks')):null);
   }
   // Water, round 23. The farm model owns the verdict and supplies the points
   // behind it. The map and the list open the same card for that report.
@@ -501,7 +511,10 @@
     const leaks = report.items.filter(included);
     const all = [...leaks, ...report.tasks.filter(included)];
     const fixed = rows('zones', garden?.id).filter(z => report.states[z.id]?.held && !report.states[z.id].open);
-    if (!all.length && !fixed.length) return null;
+    const unmarked = (report.unmarkedMeters || []).filter(included);
+    if (!all.length && !fixed.length && !unmarked.length) {
+      return null;
+    }
     const detail = h('div');
     let selected;
     function select(item, focus) {
@@ -521,16 +534,21 @@
         h('button.lk-title', { type: 'button', onclick: () => select(item, true) },
           h('b', leakVerdict(item) + ' · ' + item.name), h('span', leakPlace(item)), item.open && h('span', 'Not counted · runs as approved')),
         h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-check-leak' } }, leakAction(item))])));
+    const unmarkedNote = unmarked.length
+      ? h('p.wf-note', { dataset: { hook: 'wf-meter-rise-off' } },
+        'Meter-rise leak check is off until ' + (unmarked.length === 1 ? 'the soil meter is' : unmarked.length + ' soil meters are') + ' marked full and refill point.')
+      : null;
     return h('div.lk-needs', { dataset: { hook: 'wf-needs' } },
       all.length ? h('div' + (leaks.length ? '.lk-pair' : ''), needs, leaks.length ? waterMap(leaks, select) : null) : null,
       leaks.length ? detail : null,
-      fixed.map(z => h('div.lk-box', h('b', z.name + ' · Fixed'), note('Inches count again from the repair. Autopilot sizes this zone next Monday.'))));
+      fixed.map(z => h('div.lk-box', h('b', z.name + ' · Fixed'), note('Inches count again from the repair. Autopilot sizes this zone next Monday.'))),
+      unmarkedNote);
   }
 
-  /** The Water page, at its Dosatrons: every tank, or one's set-up. */
+  /** The Water page, at its Feed screen or a Dosatron's set-up. */
   function openDosatrons(which,id) {
     close();
-    lens='Dosatrons';
+    lens='Feed';
     V.open(which,id);
     if(document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');
     render();
@@ -896,6 +914,7 @@
           p.note ? note(p.note) : null,
           conflictingIds.has(p.id) ? h('p.wf-error', { role: 'alert' }, 'Placement overlap — readings in this window stay unresolved.') : null,
           line(
+            root.LRFMeterView ? h('button.btn.small', { type: 'button', onclick: () => root.LRFMeterView.openCard(p.id), dataset: { hook: 'wf-meter-open' } }, 'Meter card') : null,
             p.endAt == null ? button('Move probe', () => movePlacementForm(p), 'wf-probe-move') : null,
             p.endAt == null ? button('End placement', () => endPlacementForm(p), 'wf-probe-end') : null,
             (p.endAt == null || !hasOpenOnSource) ? button('Relink channel', () => relinkPlacementForm(p), 'wf-probe-relink') : null,
@@ -959,7 +978,7 @@
     });
     return h('details.wf-section',h('summary','Soil readings · '+all.length),
       healthRows,
-      [...latest.values()].map(r=>line(probeName(r),observation(r))),
+      [...latest.values()].map(r=>line(probeName(r),observation(r),root.LRFMeterView?button('Meter card',()=>root.LRFMeterView.openForSource(id,r),'wf-meter-open'):null)),
       button('Reading history',()=>sheet('Probe history · '+gardenName(id),all.map(r=>h('section.wf-task',
         h('strong',probeName(r)),observation(r),button('Remove reading',()=>sheet('Remove this reading?',[note(probeName(r)+' · '+soilLabel(r)+' · '+when(r.at))],'Remove reading',()=>{
           const b=book();return save({...b,voids:{...b.voids,[r.id]:true}},'Probe reading removed');
@@ -3082,19 +3101,22 @@
   /** The page's name, what its parts are, and the switch between them. */
   function pageTitle() {
     const help = UI.help('Feed, fertility and irrigation. Records stay in this plan and its backups.', null, [
-      ['Dosatrons', 'Mark a tank empty or refilled, and set up what each Dosatron feeds.'],
+      ['Feed', 'Dosatron cards, fills, ppm chart, what goes in the tanks and the recipe record.'],
       ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],
       ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
+      ['Clocks', 'Hunter irrigation clocks, stations, hard maximums and manual controls.'],
       ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
     ], { label: 'What the Water page holds' });
-    return h('div.wf-title',h('h2','Water'),help,switcher('Water page',['Dosatrons','Fertility','Irrigation'],lens,x=>{lens=x;}));
+    return h('div.wf-title', h('h2', 'Water'), help, switcher('Water page', ['Feed', 'Fertility', 'Irrigation', 'Clocks'], lens, x => {
+      lens = x;
+    }));
   }
   function backToTasks() {
     return document.body.classList.contains('phone')?h('button.btn.small',{type:'button',onclick:()=>App.setView('sow'),dataset:{hook:'wf-return-tasks'}},'Back to Tasks'):null;
   }
   function dosatronsPage() {
     const phone=document.body.classList.contains('phone');
-    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Every tank')):pageTitle()),phone?backToTasks():V.pages()),
+    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Water'),h('span.fd-phone-date',root.LRFFeedView?.todayFull?root.LRFFeedView.todayFull():UI.dayLong(new Date()))):pageTitle()),phone?backToTasks():V.pages()),
       waterNeeds(waterAlerts()), V.page(),
       phone?null:line(button('Fertilizers',library,'wf-products'),button('Fertilizer supplies',openSupplies,'wf-open-supplies'))].filter(Boolean);
   }
@@ -3103,7 +3125,14 @@
     if (!App.state.ready || App.state.view!=='water') return;
     const host=document.getElementById('wfWrap'), b=book(), all=gardens(), garden=all.find(g=>g.id===gardenId);
     if(!garden) gardenId='';
-    if(lens==='Dosatrons') {
+    if (lens === 'Clocks' && root.LRFClocksView) {
+      root.LRFClocksView.render(host, { head: pageTitle(), back: backToTasks() });
+      return;
+    }
+    if (root.LRFClocksView) {
+      root.LRFClocksView.leave();
+    }
+    if(lens==='Feed') {
       const held=V.focused(host);
       host.replaceChildren(...dosatronsPage());
       held();
@@ -3155,6 +3184,7 @@
       const alerts = waterAlerts();
       content.push(waterNeeds(alerts, garden));
       if(period==='Today') content.push(todayRuns(garden?[garden]:all,groups,zones));
+      content.push(root.LRFMeterView?.todoCard?.(garden ? garden.id : ''));
       content.push(hwBoard(garden));
       const allRuns = W.runSummary(groups);
       const reviews = allRuns.reviews;
@@ -3229,6 +3259,9 @@
   function init() {
     App.on('view', () => {
       close();
+      if (App.state.view !== 'water' && root.LRFClocksView) {
+        root.LRFClocksView.leave();
+      }
       if (!hwShown()) {
         clearTimeout(hw.timer);
         hw.timer = null;
@@ -3243,6 +3276,9 @@
     });
     App.on('sync', () => {
       show();
+      if (App.state.view === 'water' && lens === 'Clocks') {
+        render();
+      }
       if (hwResetIfChanged() && hwShown()) {
         render();
         hwLoad(true);

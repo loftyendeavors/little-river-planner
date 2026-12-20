@@ -706,6 +706,101 @@ with sync_playwright() as pw:
     check("#613: Edit remaining plantings is enabled while plantings remain and disabled when none remain",
           bool(added613) and added613["editDisabled"] is False and bool(later613) and "None of its plantings" in later613["noneText"] and later613["editOff"] is True,
           [added613, later613])
+    # #743: seven-day New Year picking window keeps 7 days/7 bunches, while genuinely partial windows are labeled by their exact dates
+    ny743 = js("""const house = (St.plan.gardens || []).find(g => g.id === 'g-house-a') || (St.plan.gardens || []).find(g => g.type === 'greenhouse' && g.active !== false);
+      if (!house || !eng.crop('kale')) return null;
+      const keepD = JSON.parse(JSON.stringify(D));
+      const keepUI = { pick: SU.state.UI.pick, planning: SU.state.UI.planning };
+      const readWin = (from, to) => {
+        A.openAhead({ mode: 'succession', cropId: 'kale', by: 'amount', want: 7, from, to, gardenId: house.id });
+        Object.assign(D, { margin: 0, datesFor: 'picking', from, to, gardenId: house.id, then: [], drop: [], out: [] });
+        SU.render();
+        const r = SU.current ? SU.current() : null;
+        const bar = q('succ-week');
+        const tick = q('succ-tick');
+        return {
+          days: r && r.weeks && r.weeks[0] ? r.weeks[0].days : null,
+          wanted: r && r.weeks && r.weeks[0] ? r.weeks[0].wanted : null,
+          tick: tick ? tick.textContent.trim() : null,
+          title: bar ? bar.title : null,
+        };
+      };
+      const nyMon = LRFForecast.monday(new Date(year + 1, 0, 1));
+      const nySun = E.addDays(nyMon, 6);
+      const dec31 = new Date(year, 11, 31);
+      const jan1 = new Date(year + 1, 0, 1);
+      const full = readWin(E.d2s(nyMon), E.d2s(nySun));
+      const lastPart = readWin(E.d2s(nyMon), E.d2s(dec31));
+      const firstPart = readWin(E.d2s(jan1), E.d2s(nySun));
+      Object.assign(D, keepD);
+      Object.assign(SU.state.UI, keepUI);
+      SU.render();
+      return {
+        full, lastPart, firstPart,
+        monDay: day(nyMon),
+        lastSpan: LRFUI.span(nyMon, dec31),
+        firstSpan: LRFUI.span(jan1, nySun),
+      };""")
+    check("#743: full New Year week keeps 7 days/7 wanted and Week of label, while partial windows show exact dates on ticks and tooltips",
+          bool(ny743)
+          and ny743["full"]["days"] == 7 and abs((ny743["full"]["wanted"] or 0) - 7) < 1e-6
+          and ny743["full"]["tick"] == ny743["monDay"] and str(ny743["full"]["title"]).startswith("Week of " + ny743["monDay"] + ":")
+          and ny743["lastPart"]["days"] == 5 and ny743["lastPart"]["tick"] == ny743["lastSpan"] and str(ny743["lastPart"]["title"]).startswith(ny743["lastSpan"] + ":")
+          and ny743["firstPart"]["days"] == 2 and ny743["firstPart"]["tick"] == ny743["firstSpan"] and str(ny743["firstPart"]["title"]).startswith(ny743["firstSpan"] + ":"),
+          ny743)
+    # #750: optional inline shorter-planting comparison on Successions when a whole bed overshoots a weekly target
+    sz750 = js("""const ng = (St.plan.gardens || []).find(g => /new ground/i.test(g.name));
+      if (!ng || !eng.crop('cilantro')) return null;
+      const beforeN = St.plan.plantings.length;
+      const beforeRuns = A.runs().length;
+      const from = year + '-09-20';
+      const to = year + '-09-26';
+      A.openAhead({ mode: 'succession', cropId: 'cilantro', by: 'amount', want: 10, from, to, gardenId: ng.id });
+      Object.assign(D, { margin: 0, datesFor: 'picking', from, to, gardenId: ng.id, then: [], drop: [], out: [] });
+      SU.render();
+      const closedDefault = !document.getElementById('suSizePanel') && !!q('succ-size-toggle') && q('succ-size-toggle').getAttribute('aria-expanded') === 'false';
+      q('succ-size-toggle').click();
+      const opts = [...document.querySelectorAll('#suSizePanel [data-hook="size-option"]')].map(el => ({
+        id: el.dataset.option,
+        ft: el.dataset.ft,
+        feasible: el.dataset.feasible === 'true',
+      }));
+      const marginIn = document.getElementById('suSizeMargin');
+      marginIn.value = '30';
+      marginIn.dispatchEvent(new Event('change'));
+      const bufAfter30 = (document.querySelector('#suSizePanel [data-hook="size-option"][data-option="buffer"]') || {}).dataset?.ft || '';
+      const meetRadio = document.querySelector('#suSizePanel [data-hook="size-option-radio"][data-option="meet"]');
+      meetRadio.click();
+      const stagedCount = St.plan.plantings.length;
+      const addBtnText = (document.getElementById('suAdd') || {}).textContent || '';
+      document.getElementById('suAdd').click();
+      const afterAddN = St.plan.plantings.length;
+      const afterRuns = A.runs().length;
+      const addedP = St.plan.plantings[St.plan.plantings.length - 1];
+      const undoBtn = q('succ-undo');
+      if (undoBtn) undoBtn.click();
+      else A.undo();
+      const afterUndoN = St.plan.plantings.length;
+      return {
+        year, beforeN, beforeRuns, closedDefault, opts, bufAfter30, stagedCount, addBtnText,
+        afterAddN, afterRuns,
+        addedFt: addedP && addedP.ft,
+        addedDate: addedP && addedP.date,
+        addedHasRun: !!(addedP && addedP.run),
+        afterUndoN,
+      };""")
+    check("#750: Successions keeps shorter-planting options collapsed by default, compares 15/18/40 ft inline, updates buffer, adds only on Add, and undoes in one step",
+          bool(sz750)
+          and sz750["closedDefault"] is True
+          and [(o["id"], o["ft"]) for o in sz750["opts"]] == [("meet", "15"), ("buffer", "18"), ("full", "40")]
+          and sz750["bufAfter30"] == "19.5"
+          and sz750["stagedCount"] == sz750["beforeN"]
+          and sz750["addBtnText"] == "Add 15 ft planting"
+          and sz750["afterAddN"] == sz750["beforeN"] + 1
+          and sz750["afterRuns"] == sz750["beforeRuns"]
+          and sz750["addedFt"] == 15 and sz750["addedDate"] == "%d-08-06" % sz750["year"] and sz750["addedHasRun"] is False
+          and sz750["afterUndoN"] == sz750["beforeN"],
+          sz750)
     check("the plan is as it was: nothing was added by looking", js("return A.contentKey();") == plan0.get("key"))
     check("no error on the page", not [e for e in errors if "Failed to load resource" not in e], errors[:4])
     finish()

@@ -899,7 +899,15 @@
     const others = g ? g.parts.length - 1 : 0;
     const trays = p && root.LRFTrayMapView ? root.LRFTrayMapView.plantingTrays(p.id) : null;
     const rounding = batch.mode === 'row' ? 'whole rows' : batch.mode === 'half' ? 'half trays' : batch.mode === 'tray' ? 'whole trays' : '';
+    const bench = p && !r.tw && r.sow && !r.established && !p.done?.harden && r.field > r.sow;
+    const choice = p?.raisedOutside == null ? 'crop' : p.raisedOutside ? 'outside' : 'cover';
+    const location = bench && field('Seedling bench', h('select', { onchange: ev => {
+      const v = ev.target.value, outside = v === 'crop' ? null : v === 'outside';
+      if (!App.updatePlanting(p.id, { raisedOutside: outside }, v === 'crop' ? 'Use the crop’s seedling bench' : outside ? 'Raise outdoors from sowing' : 'Raise under cover')) ev.target.value = choice;
+    } }, [['crop', `Crop · ${r.c.raisedOutside ? 'Outdoor' : 'Under cover'}`], ['cover', 'Under cover'], ['outside', 'Outdoor']].map(([value, label]) => h('option', { value, selected: choice === value }, label))),
+    App.state.engine.raisedOutside(r) ? 'Raised outdoors from sowing. No hardening off needed.' : null);
     return h('div.sow-how', { id: 'sowHow' },
+      location,
       h('p.sow-head', h('b', pots ? 'Sown in pots' : batch.tray.name), w.shared ? h('span.sow-tag', `one batch · ${num(members)} plantings of this variety`) : null),
       h('div.sow-figs', figs),
       // where its rows stand in the day's trays, as the Nursery's tray map draws them; a button to that tray
