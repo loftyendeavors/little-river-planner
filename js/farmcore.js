@@ -858,6 +858,20 @@
     return [rise, weak].filter(Boolean);
   }
 
+  function meterMarked(p, date, farmDay) {
+    const full = p?.marks?.full;
+    const refill = p?.marks?.refill;
+    if (!finite(full?.reading) || !finite(refill?.reading) || !(full.reading > refill.reading)) {
+      return false;
+    }
+    const fullMs = Date.parse(full.at);
+    const refillMs = Date.parse(refill.at);
+    if (!finite(fullMs) || !finite(refillMs)) {
+      return false;
+    }
+    return farmDay(fullMs) <= date && farmDay(refillMs) <= date;
+  }
+
   // A raw Ecowitt % is not a point of usable water. Until the scale is marked
   // (#801) accept only explicit usable-water readings, never raw sensor jumps.
   function leakMeters(eng, book, opts, farmDay, date, Q) {
@@ -882,7 +896,7 @@
         value = 100 * (1 - share * (full.reading - r.value) / (full.reading - refill.reading));
       }
       if (!finite(value)) continue;
-      if (!series.has(p.id)) series.set(p.id, { zoneId: zone.id, bedId: p.bedId, spot: p.spot, depletion: opts.depletion?.[p.id], points: [] });
+      if (!series.has(p.id)) series.set(p.id, { placementId: p.id, zoneId: zone.id, bedId: p.bedId, spot: p.spot, depletion: opts.depletion?.[p.id], points: [] });
       series.get(p.id).points.push({ at, ms, value });
     }
     return [...series.values()];
@@ -898,8 +912,11 @@
       const minutes = group.elapsed ?? r.elapsed;
       const allowed = group.planned ?? minutes;
       const feed = group.pending.find(x => x.feed)?.feed;
-      const rate = r.flow ? r.flow.gpm : W.gardenFlow(book, zone.gardenId) || !finite(r.rate)
-        ? W.zoneRateOn(book, eng, zone, asDate(farmDay(ms))).gpm : r.rate;
+      const rate = r.flow
+        ? r.flow.gpm
+        : ((W.gardenFlow(book, zone.gardenId) || !finite(r.rate))
+          ? W.zoneRateOn(book, eng, zone, asDate(farmDay(ms))).gpm
+          : r.rate);
       const water = W.water(group);
       const disputed = group.workConflict || group.unsettled.length > 0 || !(allowed > 0) || !(rate > 0);
       runs.push({ zoneId: zone.id, at: r.at, ms, end: ms + (minutes || 0) * 60000, minutes, disputed,
@@ -945,11 +962,45 @@
     const items = [];
     const tasks = [];
     const states = {};
-    if (!zones.length) return { items, tasks, states };
+    if (!zones.length) {
+      return { items, tasks, states, meters: [], unmarkedMeters: [] };
+    }
     const tz = Q.farmTimeZone(eng.plan);
     const farmDay = ms => Q.farmDayOf(ms, tz);
     const runs = leakRuns(eng, book, date, farmDay);
     const meters = leakMeters(eng, book, opts, farmDay, date, Q);
+    const placements = Q.activePlacements(book);
+    const meteredIds = new Set(meters.map(m => m.placementId));
+    const unmarkedMeters = [];
+    for (const p of placements) {
+      if (Q.isSteppedOut(p)) {
+        continue;
+      }
+      const startMs = Date.parse(p.startAt);
+      if (finite(startMs) && farmDay(startMs) > date) {
+        continue;
+      }
+      if (p.endAt != null) {
+        const endMs = Date.parse(p.endAt);
+        if (!finite(endMs) || farmDay(endMs) <= date) {
+          continue;
+        }
+      }
+      const zone = Q.zoneOfPlacement(p, book);
+      if (!zone) {
+        continue;
+      }
+      if (meterMarked(p, date, farmDay) || meteredIds.has(p.id)) {
+        continue;
+      }
+      unmarkedMeters.push({
+        placementId: p.id,
+        gardenId: p.gardenId,
+        zoneId: zone.id,
+        bedId: p.bedId,
+        spot: p.spot || null
+      });
+    }
     const dismissed = A.leakAnswers(book).filter(a => farmDay(a.ms) <= date);
     const pending = new Map();
     function consider(zone, draw, signs, source, zoneIds) {
@@ -974,7 +1025,30 @@
       if (shared) pending.set(source, item);
       else items.push(item);
     }
-    const floor = source => Math.max(0, ...dismissed.filter(a => a.source === source).map(a => a.percent));
+    // A dismissed draw widens the upper line only through the dismissed fill and one
+    // subsequent comparable fill, and never past a later repair on the same source.
+    function drawFloor(source, history, repaired) {
+      let best = 0;
+      for (const a of dismissed) {
+        if (a.source !== source || !(a.percent > 0) || (a.kind && a.kind !== 'draw')) {
+          continue;
+        }
+        const dismissedAt = finite(a.observed) ? a.observed : a.ms;
+        if (finite(repaired) && repaired >= dismissedAt) {
+          continue;
+        }
+        let after = 0;
+        for (const h of history) {
+          if (Date.parse(h.at) > dismissedAt) {
+            after += 1;
+          }
+        }
+        if (after <= 1 && a.percent > best) {
+          best = a.percent;
+        }
+      }
+      return best;
+    }
     const injectors = new Map();
     for (const z of zones) {
       states[z.id] = leakState(book, z.id, date, farmDay);
@@ -990,7 +1064,7 @@
       const signs = meters.filter(m => m.zoneId === z.id).flatMap(m =>
         meterSigns(m.points.filter(p => p.ms > states[z.id].fixed), mine, dry).map(s => ({ ...s, bedId: m.bedId, spot: m.spot })));
       const d = D.sourceOfAll(book, (z.beds || []).map(id => eng.bedOf(id)))?.dosatron;
-      if (!d || hasMeter) consider(z, drawSign(history, true, floor(z.id)), signs, z.id, [z.id]);
+      if (!d || hasMeter) consider(z, drawSign(history, true, drawFloor(z.id, history, states[z.id].fixed)), signs, z.id, [z.id]);
       else {
         if (!injectors.has(d.id)) injectors.set(d.id, { d, members: [] });
         injectors.get(d.id).members.push({ z, signs });
@@ -1003,11 +1077,12 @@
       const ids = members.map(m => m.z.id);
       const all = zones.filter(z => D.sourceOfAll(book, (z.beds || []).map(id => eng.bedOf(id)))?.dosatron?.id === d.id);
       const history = stockDraws(book, d, runs.filter(r => all.some(z => z.id === r.zoneId)), date, farmDay);
-      const draw = drawSign(history, false, floor(d.id));
+      const repaired = Math.max(...all.map(z => states[z.id].fixed));
+      const draw = drawSign(history, false, drawFloor(d.id, history, repaired));
       for (const { z, signs } of members) consider(z, draw, signs, d.id, ids);
     }
     for (const [source, item] of pending) if (!items.some(x => x.source === source)) items.push(item);
-    return { items, tasks, states, meters };
+    return { items, tasks, states, meters, unmarkedMeters };
   }
 
   function soilWater(zone, days, obs = []) {

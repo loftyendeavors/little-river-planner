@@ -216,10 +216,18 @@
     for (const week of Object.values(book?.weeks || {})) {
       for (const [key, change] of Object.entries(week?.changes || {})) {
         const a = change?.answer;
-        if (!key.startsWith('water|leak|') || a?.fate !== 'declined' || !Number.isFinite(Date.parse(a.at))) continue;
-        const source = key.split('|').slice(4).join('|');
-        if (!source) continue;
-        answers.push({ source, ms: Date.parse(a.at), percent: figure(a.to) || 0 });
+        if (!key.startsWith('water|leak|') || a?.fate !== 'declined' || !Number.isFinite(Date.parse(a.at))) {
+          continue;
+        }
+        const parts = key.split('|');
+        const source = parts.slice(4).join('|');
+        if (!source) {
+          continue;
+        }
+        const rawObserved = parts[2].trim() !== '' ? Number(parts[2]) : NaN;
+        const observed = Number.isFinite(rawObserved) ? rawObserved : null;
+        const kind = parts[3] || null;
+        answers.push({ source, ms: Date.parse(a.at), observed, kind, percent: figure(a.to) || 0 });
       }
     }
     return answers;

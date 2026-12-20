@@ -1665,6 +1665,168 @@ t('leak limits widen with scatter and a dismissal, while a blockage and high cur
   assert.deepEqual(low.tasks.map(t => t.kind).sort(), ['blockage', 'zone-off']);
   assert.equal(low.items.length, 0);
 });
+t('leak dismissal widens only one subsequent fill and never silences later fills, repairs or another injector', () => {
+  const AL = req('advicelog.js');
+  const sixth = drip([1, 1, 1, 1, 1, 1.95]);
+  const dismissedSixth = AL.notALeak(sixth.book, sixth.read().items[0], '2027-05-07', sixth.time(6)).weeks;
+  const nextOnly = drip([1, 1, 1, 1, 1, 1.95, 1.43]);
+  nextOnly.book.weeks = dismissedSixth;
+  assert.equal(nextOnly.read().items.length, 0);
+  const later = drip([1, 1, 1, 1, 1, 1.95, 1.43, 1, 1, 1, 1.43]);
+  later.book.weeks = dismissedSixth;
+  const laterItems = later.read().items;
+  assert.equal(laterItems.length, 1);
+  assert.equal(laterItems[0].verdict, 'Possible');
+  assert.equal(laterItems[0].draw.upper, 125);
+  const huge = drip([1, 1, 1, 1, 1, 3.0]);
+  const dismissedHuge = AL.notALeak(huge.book, huge.read().items[0], '2027-05-07', huge.time(6)).weeks;
+  const afterHuge = drip([1, 1, 1, 1, 1, 3.0, 1.0, 1.43]);
+  afterHuge.book.weeks = dismissedHuge;
+  const afterHugeItems = afterHuge.read().items;
+  assert.equal(afterHugeItems.length, 1);
+  assert.equal(afterHugeItems[0].verdict, 'Possible');
+  assert.equal(afterHugeItems[0].draw.upper, 125);
+  // A fresh dismissal at 143% widens only to 143% (not the expired 300%), while keeping both historical answers.
+  const bothWeeks = AL.notALeak(afterHuge.book, afterHugeItems[0], '2027-05-09', afterHuge.time(8)).weeks;
+  assert.equal(AL.leakAnswers({ weeks: bothWeeks }).length, 2);
+  const underNew = drip([1, 1, 1, 1, 1, 3.0, 1.0, 1.43, 1.4]);
+  underNew.book.weeks = bothWeeks;
+  assert.equal(underNew.read().items.length, 0);
+  const overNew = drip([1, 1, 1, 1, 1, 3.0, 1.0, 1.43, 1.5]);
+  overNew.book.weeks = bothWeeks;
+  assert.equal(overNew.read().items.length, 1);
+  assert.equal(overNew.read().items[0].draw.upper, 143);
+  // A repair after a dismissal clears the old dismissal floor even on the first fill after repair.
+  const repaired = drip([1, 1, 1, 1, 1, 3.0, 1.43]);
+  repaired.book.weeks = dismissedHuge;
+  repaired.book.walks = {
+    w: {
+      gardenId: A,
+      date: '2027-05-07',
+      leaks: { east: { result: 'found', zoneId: 'east', bedId: repaired.beds[0], foundAt: repaired.time(6, 13), fixedAt: repaired.time(6, 15) } }
+    }
+  };
+  assert.equal(repaired.read().items.length, 1);
+  assert.equal(repaired.read().items[0].draw.upper, 125);
+  // Dismissing one injector never silences an unrelated injector in another house.
+  const W = req('waterfeed.js');
+  const bedB = bedOfCrop(B, 'pepper');
+  const zB = { id: 'westB', name: 'westB', gardenId: B, rate: 1, beds: [bedB] };
+  const other = drip([1, 1, 1, 1, 1, 3.0, 1.43]);
+  other.book.weeks = dismissedHuge;
+  other.book.zones.westB = zB;
+  other.book.dosatrons.d2 = { id: 'd2', name: 'Tank 2', ratio: 50, tanks: { a: { gallons: 20 } } };
+  other.book.fedBy['garden:' + B] = 'd2';
+  const bDraws = [1, 1, 1, 1, 1, 1.43];
+  for (let i = 0; i <= bDraws.length; i++) {
+    const id = 'bfill' + i;
+    other.book.reports[id] = { id, job: id, kind: 'refill', at: other.time(i, 9), entered: other.time(i, 9), tankId: 'd2', gallons: 20, ratio: 50, remainder: i ? 20 - bDraws[i - 1] : 0 };
+    if (i < bDraws.length) {
+      other.book.reports['westB' + i] = W.run(zB, { at: other.time(i), entered: other.time(i), id: 'westB' + i, elapsed: 50, planned: 50, status: 'Completed' });
+    }
+  }
+  const splitItems = other.read().items;
+  assert.equal(splitItems.length, 1);
+  assert.equal(splitItems[0].source, 'd2');
+  // A metered zone dismissal also widens one subsequent run and expires on the next.
+  const metered = drip([]);
+  for (let i = 0; i < 5; i++) {
+    metered.run(i, 20, 20);
+  }
+  metered.run(5, 20, 36);
+  const firstM = metered.read().items;
+  assert.equal(firstM.length, 1);
+  metered.book.weeks = AL.notALeak(metered.book, firstM[0], '2027-05-06', metered.time(5, 13)).weeks;
+  metered.run(6, 20, 28);
+  assert.equal(metered.read().items.length, 0);
+  metered.run(7, 20, 28);
+  assert.equal(metered.read().items.length, 1);
+  assert.equal(metered.read().items[0].draw.measured, true);
+});
+t('leak run rate keeps stored flow snapshot first, then garden tape or missing rate, then typed run rate', () => {
+  const W = req('waterfeed.js');
+  const bed = bedOfCrop(A, 'tomato');
+  const zone = { id: 'east', name: 'East', gardenId: A, rate: 1, beds: [bed] };
+  const time = (i, h = 12) => new Date(Date.UTC(2027, 4, i + 1, h)).toISOString();
+  // 1. Stored flow snapshot (2 gpm) wins over typed r.rate (1 gpm) -> expected 20 min * 2 gpm = 40 gal.
+  const snapRun = { ...W.run(zone, { at: time(1), entered: time(1), id: 'r1', elapsed: 20, planned: 20, status: 'Completed', meter: 56 }), flow: { gpm: 2 } };
+  const snapBook = { zones: { east: zone }, reports: { r1: snapRun } };
+  const snapItems = F.leakReport(withWater(snapBook), DATE).items;
+  assert.equal(snapItems.length, 1);
+  assert.equal(snapItems[0].draw.expected, 40);
+  // 2. Stored flow snapshot with null gpm stays disputed rather than falling back to typed rate.
+  const nullSnap = { ...snapRun, id: 'r2', job: 'r2', flow: { gpm: null } };
+  assert.equal(F.leakReport(withWater({ zones: { east: zone }, reports: { r2: nullSnap } }), DATE).items.length, 0);
+  // 3. No stored flow snapshot + garden tape configured -> uses zoneRateOn, not typed r.rate.
+  const tape = W.equipmentItem('tapes', 't1', { name: 'Mid drip', spacing: 8, gpm: 0.45, psi: 10, exponent: 0.5, minPsi: 4, maxPsi: 15 });
+  const tapeBook = {
+    zones: { east: zone },
+    tapes: { t1: tape },
+    setups: { [A]: { tape: 't1' } },
+    reports: { r3: W.run(zone, { at: time(11), entered: time(11), id: 'r3', elapsed: 20, planned: 20, status: 'Completed', meter: 200 }) }
+  };
+  const tapeEng = E.create({
+    ...plan,
+    plantings: plan.plantings.map(p => (p.bedId === bed ? { ...p, tapeLines: 2 } : p)),
+    lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), ...tapeBook } }
+  }, Lib);
+  const expectedTapeGpm = W.zoneRateOn(tapeBook, tapeEng, zone, E.s2d('2027-05-12')).gpm;
+  assert.ok(expectedTapeGpm > 0 && Math.abs(expectedTapeGpm - 1) > 0.05, `expected tape gpm distinct from 1, got ${expectedTapeGpm}`);
+  const tapeItems = F.leakReport(tapeEng, DATE).items;
+  assert.equal(tapeItems.length, 1);
+  assert.ok(Math.abs(tapeItems[0].draw.expected - 20 * expectedTapeGpm) < 1e-6);
+  // 4. No stored flow snapshot and no garden tape: finite r.rate (1 gpm) beats later-edited zone.rate (3 gpm).
+  const typedRun = W.run(zone, { at: time(1), entered: time(1), id: 'r4', elapsed: 20, planned: 20, status: 'Completed', meter: 30 });
+  const editedZone = { ...zone, rate: 3 };
+  const typedItems = F.leakReport(withWater({ zones: { east: editedZone }, reports: { r4: typedRun } }), DATE).items;
+  assert.equal(typedItems.length, 1);
+  assert.equal(typedItems[0].draw.expected, 20);
+  // 5. Missing r.rate falls back to zoneRateOn (editedZone.rate = 3 gpm -> expected 60 gal).
+  const noRateRun = { ...typedRun, id: 'r5', job: 'r5', rate: null, meter: 90 };
+  const fallbackItems = F.leakReport(withWater({ zones: { east: editedZone }, reports: { r5: noRateRun } }), DATE).items;
+  assert.equal(fallbackItems.length, 1);
+  assert.equal(fallbackItems[0].draw.expected, 60);
+});
+t('leak unmarked soil meters are listed until marked full and refill point, excluding stepped-out, ended or unzoned meters', () => {
+  assert.deepEqual(F.leakReport(withWater({ zones: {} }), DATE).unmarkedMeters, []);
+  const x = drip();
+  // Active unmarked meter on configured zone with raw reading only -> listed as unmarked.
+  const raw = [
+    { ...x.book.probePlacements.p, id: 'raw1', kind: 'soilmoisture', at: x.time(2, 12), value: 20 },
+    { ...x.book.probePlacements.p, id: 'raw2', kind: 'soilmoisture', at: x.time(2, 17), value: 30 }
+  ];
+  const unmarked = x.read({ readings: raw }).unmarkedMeters;
+  assert.equal(unmarked.length, 1);
+  assert.equal(unmarked[0].placementId, 'p');
+  assert.equal(unmarked[0].zoneId, 'east');
+  // Partial or inverted marks remain unmarked.
+  x.book.probePlacements.p.marks = { full: { reading: 27, at: x.time(1, 8) } };
+  assert.equal(x.read({ readings: raw }).unmarkedMeters.length, 1);
+  x.book.probePlacements.p.marks = { full: { reading: 17, at: x.time(1, 8) }, refill: { reading: 27, at: x.time(1, 9) } };
+  assert.equal(x.read({ readings: raw }).unmarkedMeters.length, 1);
+  // Marks dated after DATE are not active yet on DATE.
+  x.book.probePlacements.p.marks = { full: { reading: 27, at: x.time(15, 8) }, refill: { reading: 17, at: x.time(15, 9) } };
+  assert.equal(x.read({ readings: raw }).unmarkedMeters.length, 1);
+  // Valid full and refill marks on or before DATE clear unmarkedMeters even before new readings arrive, and activate raw rise checks.
+  x.book.probePlacements.p.marks = { full: { reading: 27, at: x.time(1, 8) }, refill: { reading: 17, at: x.time(1, 9) } };
+  assert.equal(x.read().unmarkedMeters.length, 0);
+  const markedRes = x.read({ readings: raw });
+  assert.equal(markedRes.unmarkedMeters.length, 0);
+  assert.equal(markedRes.items.length, 1);
+  // Stepped-out, ended, future-start and unzoned placements are never listed as unmarked.
+  delete x.book.probePlacements.p.marks;
+  x.book.probePlacements.p.steppedOut = { since: '2027-05-05', why: 'Soil felt damp' };
+  assert.equal(x.read().unmarkedMeters.length, 0);
+  delete x.book.probePlacements.p.steppedOut;
+  x.book.probePlacements.p.endAt = x.time(5, 8);
+  assert.equal(x.read().unmarkedMeters.length, 0);
+  delete x.book.probePlacements.p.endAt;
+  x.book.probePlacements.p.startAt = x.time(20, 8);
+  assert.equal(x.read().unmarkedMeters.length, 0);
+  x.book.probePlacements.p.startAt = x.time(-2, 8);
+  x.book.probePlacements.p.bedId = x.beds[1];
+  assert.equal(x.read().unmarkedMeters.length, 0);
+});
 t('leak rise needs eight usable points in six hours, away from rain and runs', () => {
   const x = drip();
   const points = [x.point(2, 12, 22), x.point(2, 18, 30)];
