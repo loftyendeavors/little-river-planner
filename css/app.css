@@ -5249,6 +5249,31 @@ label.cd-l:has(select) { cursor: pointer; }
 .cd-u { flex: none; font-weight: 500; color: var(--muted); font-size: var(--type-13); white-space: nowrap; }
 .cd-l > .cd-u { width: var(--cd-slot, 28px); margin-left: var(--space-8); text-align: left; }
 .cd .cd-l .cd-t { flex: none; padding: 0; margin: 0; font-size: var(--type-15); font-weight: 400; font-variant-numeric: lining-nums proportional-nums; color: var(--ink); white-space: nowrap; text-align: right; }
+
+/* Keep the value and its unit in the same column, including when a field is empty. */
+.cd-cols .cd-g:not(.cd-product) > .cd-l {
+  --cd-inset: var(--space-12);
+  display: grid; grid-template-columns: minmax(0, 1fr) 120px;
+}
+.cd-cols .cd-g:not(.cd-product) > .cd-l > :not(:first-child) { grid-area: 1 / 2; }
+.cd-cols .cd-g:not(.cd-product) > .cd-l :is(input, select).cd-f {
+  width: 100%; min-width: 0; margin: 0; padding-inline: var(--cd-inset);
+  text-align: left; text-align-last: left; justify-content: space-between;
+}
+.cd-cols .cd-g:not(.cd-product) > .cd-l select.cd-f { padding-right: var(--space-24); background-position: right 8px center; }
+.cd-cols .cd-g:not(.cd-product) > .cd-l:has(.cd-u:not(:empty)) input.cd-f { padding-right: 56px; }
+.cd-cols .cd-g:not(.cd-product) > .cd-l .cd-u { width: auto; margin: 0 var(--cd-inset) 0 0; justify-self: end; pointer-events: none; }
+.cd-cols .cd-g:not(.cd-product) > .cd-l .cd-t { text-align: left; padding-left: var(--cd-inset); }
+@container cdgroup (max-width: 248px) {
+  .cd-cols .cd-g:not(.cd-product) > .cd-l { --cd-inset: var(--space-8); grid-template-columns: minmax(0, 1fr) 104px; }
+}
+@supports (appearance: base-select) {
+  .cd-cols .cd-g:not(.cd-product) > .cd-l select.cd-f { padding-right: var(--space-8); white-space: normal; height: auto; min-height: var(--control-in); }
+  @media (max-width: 680px) {
+    .cd-cols .cd-g:not(.cd-product) > .cd-l select.cd-f { min-height: var(--control-phone); }
+  }
+}
+
 .cd-g > p, .cd-vm > p { padding-top: var(--space-8); font-size: var(--type-13); line-height: 1.5; color: var(--muted); text-wrap: pretty; }
 .cd-g p b { color: var(--ink); }
 .cd .cd-vs > .cd-more { margin: var(--space-8) 0 0 calc(-1 * var(--space-12)); padding-inline: var(--space-12); }   /* its words stand on the column's edge */
