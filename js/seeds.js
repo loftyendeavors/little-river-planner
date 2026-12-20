@@ -354,7 +354,15 @@
         // a placeholder variety stays one until something about it is really changed
         const flat = x => JSON.stringify(Object.keys(x).filter(k => k !== 'stub').sort().map(k => [k, x[k]]));
         if (variety && flat(after) === flat(variety)) { d.close(); return; }
-        if (await App.revise(variety ? `Edit ${after.name}` : `Add ${after.name} to the library`, [{ kind: 'variety', before: variety || null, after }])) { if (!variety) { ui.sel = { type: 'variety', id: after.id }; ui.closed.delete(after.cropId); } d.close(); schedule(); }
+        if (await App.revise(variety ? `Edit ${after.name}` : `Add ${after.name} to the library`, [{ kind: 'variety', before: variety || null, after }])) {
+          if (!variety) {
+            ui.sel = { type: 'variety', id: after.id };
+            ui.closed.delete(after.cropId);
+          }
+          d.close();
+          schedule();
+          if (!T.get(after.id) || (variety && variety.name !== after.name)) App.rebuildThumbs([after.id]);
+        }
       } catch (error) { d.say(error.message || 'That could not be saved.', 'bad'); }
     }
     async function remove() {
