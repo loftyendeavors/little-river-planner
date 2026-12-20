@@ -47,6 +47,7 @@
     whyEl: '',
     showPounds: false,
     askEmpty: '',
+    askOldMix: '',
     leftByKey: {},
     weighedByKey: {},
     lastAction: null,
@@ -873,13 +874,45 @@
       }
     }
     ui.askEmpty = '';
+    ui.askOldMix = '';
     ui.lastAction = { id: dosatronId, label: label };
     return App.saveWaterFeed(after, label, undo);
   }
 
-  function recordRefill(model, slotsOverride) {
+  function slotOldRatio(model, slot) {
+    if (slot === 'ph') {
+      return model.phTank ? safeOldMix(book(), model.d, model.phTank) : null;
+    }
+    return model.oldRatio;
+  }
+
+  function slotLeftFrac(model, slot) {
+    if (model.emptySlots.includes(slot) || slotOldRatio(model, slot)) {
+      return 0;
+    }
+    return ui.leftByKey[model.d.id + '|' + slot] ?? 0;
+  }
+
+  function needsOldMixConfirm(model, slots) {
+    if (slots.length === 1 && slots[0] === 'ph') {
+      if (!model.phTank) {
+        return false;
+      }
+      return D.level(book(), model.phTank).state !== 'empty' && !!safeOldMix(book(), model.d, model.phTank);
+    }
+    return model.tankStates.some(ts => slots.includes(ts.slot) && ts.state !== 'empty' && !!ts.oldRatio);
+  }
+
+  function recordRefill(model, slotsOverride, opts) {
     const at = nowIso();
     const slots = slotsOverride || model.tanks.map(t => t.slot);
+    if (!(opts && opts.confirmedOldMix) && needsOldMixConfirm(model, slots)) {
+      ui.askOldMix = slots.length === 1 && slots[0] === 'ph' ? model.d.id + '|ph' : model.d.id;
+      ui.askEmpty = '';
+      ui.lastAction = null;
+      redraw();
+      return false;
+    }
     const leftMap = {};
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
@@ -887,8 +920,7 @@
       if (!tank) {
         continue;
       }
-      const key = model.d.id + '|' + slot;
-      const frac = model.emptySlots.includes(slot) ? 0 : (ui.leftByKey[key] ?? 0);
+      const frac = slotLeftFrac(model, slot);
       leftMap[slot] = frac * tank.gallons;
     }
     const label = slots.length === 1 && slots[0] === 'ph'
@@ -1034,6 +1066,7 @@
         ui.selectedId = model.d.id;
         ui.whyEl = '';
         ui.askEmpty = '';
+        ui.askOldMix = '';
         redraw();
       }
     },
@@ -1350,7 +1383,7 @@
     for (let i = 0; i < model.tankStates.length; i++) {
       const ts = model.tankStates[i];
       const key = model.d.id + '|' + ts.slot;
-      const frac = ts.state === 'empty' || model.oldRatio ? 0 : (ui.leftByKey[key] ?? 0);
+      const frac = slotLeftFrac(model, ts.slot);
       const leftGal = frac * ts.tank.gallons;
       const waterToAdd = ts.tank.gallons - leftGal;
       const items = D.weigh(b, model.d, ts.slot, leftGal);
@@ -1396,7 +1429,7 @@
     return h('div.fd-left-wrap',
       shown.map(ts => {
         const key = model.d.id + '|' + ts.slot;
-        const cur = model.oldRatio ? 0 : (ui.leftByKey[key] ?? 0);
+        const cur = slotLeftFrac(model, ts.slot);
         const title = model.pair ? 'Left in Tank ' + ts.index + ' (' + ts.shortLabel + ')' : 'Left in the tank';
         return h('div.fd-left-row',
           h('span.fd-left-label', title),
@@ -1427,14 +1460,39 @@
     return notices.map(text => h('p.fd-warn', text));
   }
 
+  function renderOldMixAsk(model, slotsOverride) {
+    const confirmBtn = WC.actionKey({
+      kind: 'primary',
+      label: 'None',
+      disabled: readOnly(),
+      onClick: () => recordRefill(model, slotsOverride, { confirmedOldMix: true })
+    });
+    confirmBtn.dataset.hook = 'feed-old-confirm';
+    confirmBtn.setAttribute('aria-label', 'Nothing was left, record the new fill');
+    const cancelBtn = WC.actionKey({
+      kind: 'secondary',
+      label: 'Cancel',
+      disabled: readOnly(),
+      onClick: () => {
+        ui.askOldMix = '';
+        redraw();
+      }
+    });
+    cancelBtn.dataset.hook = 'feed-old-cancel';
+    return h('div.fd-empty-ask', { role: 'group', 'aria-label': 'Confirm old mix is gone', dataset: { hook: 'feed-old-ask' } },
+      h('span.fd-empty-prompt', 'It holds the old mix. Use it up or tip it out first. Confirm nothing is left:'),
+      h('div.fd-empty-btns', confirmBtn, cancelBtn));
+  }
+
   function renderFillActions(model, phone) {
     const acted = ui.lastAction && ui.lastAction.id === model.d.id && undoes(ui.lastAction.label);
     const allEmpty = model.emptySlots.length === model.tanks.length;
+    const askingOldMix = ui.askOldMix === model.d.id;
     const fillBtn = WC.actionKey({
       kind: 'primary',
       label: 'Mixed and filled',
       fullWidth: phone,
-      disabled: readOnly() || !model.hasStrength,
+      disabled: readOnly() || !model.hasStrength || askingOldMix,
       onClick: () => recordRefill(model)
     });
     fillBtn.dataset.hook = 'feed-filled';
@@ -1445,6 +1503,7 @@
       disabled: readOnly(),
       onClick: () => {
         if (model.pair) {
+          ui.askOldMix = '';
           ui.askEmpty = ui.askEmpty === model.d.id ? '' : model.d.id;
           redraw();
         } else {
@@ -1489,10 +1548,13 @@
         })));
     }
 
+    const oldMixChoices = askingOldMix ? renderOldMixAsk(model, null) : null;
+
     return h('div.fd-actions-wrap',
       h('div.fd-actions-row', fillBtn, emptyBtn, undoBtn),
       acted ? h('p.fd-answered', { role: 'status', 'aria-live': 'polite' }, ui.lastAction.label + '.') : null,
-      emptyChoices);
+      emptyChoices,
+      oldMixChoices);
   }
 
   function renderPhTankRow(model) {
@@ -1502,6 +1564,7 @@
     const b = book();
     const acid = D.acid(b, model.d);
     const phLevel = D.level(b, model.phTank);
+    const askingPhOld = ui.askOldMix === model.d.id + '|ph';
     const doseText = acid && acid.flOz != null
       ? num(Math.round(acid.flOz)) + ' fl oz'
       : acid?.why === 'water'
@@ -1514,15 +1577,17 @@
     const phBtn = WC.actionKey({
       kind: 'secondary',
       label: 'pH tank refilled',
-      disabled: readOnly(),
+      disabled: readOnly() || askingPhOld,
       onClick: () => recordRefill(model, ['ph'])
     });
     phBtn.dataset.hook = 'feed-ph-filled';
-    return h('div.fd-ph-row',
-      h('div.fd-ph-copy',
-        h('strong', 'pH tank · 1:' + num(model.d.ph.ratio)),
-        h('span', (model.d.ph.way === 'down' ? '35% sulfuric acid' : 'pH up') + ' · ' + formatGal(model.phTank.gallons) + ' · ' + doseText + (phLevel.state === 'empty' ? ' · Empty' : ''))),
-      phBtn);
+    return h('div.fd-actions-wrap',
+      h('div.fd-ph-row',
+        h('div.fd-ph-copy',
+          h('strong', 'pH tank · 1:' + num(model.d.ph.ratio)),
+          h('span', (model.d.ph.way === 'down' ? '35% sulfuric acid' : 'pH up') + ' · ' + formatGal(model.phTank.gallons) + ' · ' + doseText + (phLevel.state === 'empty' ? ' · Empty' : ''))),
+        phBtn),
+      askingPhOld ? renderOldMixAsk(model, ['ph']) : null);
   }
 
   function renderTanksSection(model, phone) {
@@ -1702,6 +1767,7 @@
           ui.selectedId = m.d.id;
           ui.whyEl = '';
           ui.askEmpty = '';
+          ui.askOldMix = '';
           redraw();
         }
       },
@@ -1857,12 +1923,14 @@
     }
     ui.whyEl = '';
     ui.askEmpty = '';
+    ui.askOldMix = '';
     ui.order = null;
   }
 
   App.on('view', () => {
     ui.order = null;
     ui.askEmpty = '';
+    ui.askOldMix = '';
     ui.lastAction = null;
   });
 

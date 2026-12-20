@@ -81,6 +81,8 @@ faults = {
          "a Dosatron map point that is not finite x and y is refused"),
     ],
     "page": [
+        ("a pair is refilled over old stock without a word", "feedview.js", "return model.tankStates.some(ts => slots.includes(ts.slot) && ts.state !== 'empty' && !!ts.oldRatio);", "return false;", "Refilled both, with the old mix"),
+        ("old-mix refill saves stale left-in-tank remainder instead of zero", "feedview.js", "if (model.emptySlots.includes(slot) || slotOldRatio(model, slot)) {", "if (model.emptySlots.includes(slot)) {", "After a scale change, confirming an old-mix refill"),
         ("a typed scale is lost at the second change of the time", "waterview.js", "suggested=dial?'1:'+dial:'';", "suggested=ratio.get();", "A scale typed in stands"),
         ("another start time keeps the stock of today", "waterview.js", "else selectDosatron(ratio.get()===suggested?null:ratio.get());", "else refresh();", "With the calcium out a watering now"),
         ("a press is over when the finger lifts", "dosatronview.js", "document.addEventListener('pointerup', () => pressLasts(400), true);", "document.addEventListener('pointerup', pressOver, true);", "A name typed and a garden pressed at once"),
@@ -92,7 +94,7 @@ faults = {
         ("a box left by a press is saved in the middle of it", "dosatronview.js", "const afterPress = act => (pressing ? ", "const afterPress = act => (false ? ", "A name typed and a garden pressed at once"),
         ("a garden on another Dosatron is moved without asking", "dosatronview.js", "if (on.every(x => !x || x === d.id)) return feed(", "if (true) return feed(", "Pressing a garden another Dosatron feeds"),
         ("the focus is lost each time the card is drawn", "waterview.js", "      held();\n", "", "At 1:100 the pounds halve"),
-        ("an empty pair is not asked which", "feedview.js", "if (model.pair) {\n          ui.askEmpty = ui.askEmpty === model.d.id ? '' : model.d.id;", "if (false) {\n          ui.askEmpty = ui.askEmpty === model.d.id ? '' : model.d.id;", "Mark empty on a pair asks which"),
+        ("an empty pair is not asked which", "feedview.js", "if (model.pair) {\n          ui.askOldMix = '';", "if (false) {\n          ui.askOldMix = '';", "Mark empty on a pair asks which"),
         ("Undo leaves the mark standing", "feedview.js", "return App.saveWaterFeed(after, label, undo);", "return App.saveWaterFeed(after, label, after);", "Undo takes the empty mark back"),
         ("what was left is not weighed", "feedview.js", "left: leftMap }),", "left: {} }),", "Mixed and filled records both tanks"),
         ("the names lie on one another", "dosatronview.js", "const spot = spots.find(free);", "const spot = spots[0];", "At 1280 wide"),

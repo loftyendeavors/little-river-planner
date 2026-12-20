@@ -411,7 +411,7 @@ try:
         rec_after = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
         rem_a = page.evaluate(f"LRFWaterFeed.lastMix({BOOK}, 'd1').chosen.remainder")
         check('Mixed and filled records both tanks with chosen remainder and appears in Recipe record',
-              fills() == was + 2 and abs(rem_a - 1.25) < 0.01 and 'Same recipe' in rec_after,
+              fills() == was + 2 and rem_a is not None and abs(rem_a - 1.25) < 0.01 and 'Same recipe' in rec_after,
               [fills(), was, rem_a, rec_after[:300]])
         page.locator('#wfWrap [data-hook=feed-undo]').click()
         check('Undo takes the fill back cleanly', fills() == was)
@@ -460,7 +460,33 @@ try:
         page.evaluate("LRFApp.undo()")
         page.evaluate(CLEAR_FEED_GUIDE)
 
-        # Scale change & old-mix guard
+        # Finding 1 regression: stale Left-in-tank selection is never saved after a scale change
+        card_of('d2').click()
+        page.locator('#wfWrap [data-hook=feed-left][data-slot="a"]').get_by_text('½', exact=True).click()
+        page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd2', {{ ...LRFDosatrons.one({BOOK}, 'd2'), ratio: 100 }}), 'Scale d2')")
+        d2_old_tanks = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        was_d2 = fills()
+        page.locator('#wfWrap [data-hook=feed-filled]').click()
+        d2_ask_loc = page.locator('#wfWrap [data-hook=feed-old-ask]')
+        d2_asked = d2_ask_loc.inner_text() if d2_ask_loc.count() else ''
+        d2_fill_disabled = page.locator('#wfWrap [data-hook=feed-filled]').is_disabled()
+        if page.locator('#wfWrap [data-hook=feed-old-confirm]').count():
+            page.locator('#wfWrap [data-hook=feed-old-confirm]').click()
+        d2_saved = page.evaluate(f"LRFWaterFeed.lastMix({BOOK}, 'd2').chosen")
+        check('After a scale change, confirming an old-mix refill saves remainder 0 matching full-tank weights, never a stale Left-in-tank choice',
+              '20 gal' in d2_old_tanks
+              and 'It holds the old mix' in d2_asked
+              and d2_fill_disabled
+              and fills() == was_d2 + 1
+              and d2_saved.get('remainder') == 0
+              and d2_saved.get('ratio') == 100,
+              [d2_old_tanks, d2_asked, d2_fill_disabled, fills(), was_d2, d2_saved])
+        if fills() > was_d2:
+            page.evaluate("LRFApp.undo()")
+        page.evaluate("LRFApp.undo()")
+
+        # Scale change & old-mix guard on a pair
+        card_of('d1').click()
         page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd1', {{ ...LRFDosatrons.one({BOOK}, 'd1'), ratio: 100 }}), 'Scale')")
         old_text = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
         check('After a scale is changed Feed says to turn both scales at the refill and use up old stock first',
@@ -483,6 +509,20 @@ try:
         card_of('d1').click()
         page.locator('#wfWrap [data-hook=feed-empty]').click()
         page.locator('#wfWrap [data-hook=feed-empty-which]').first.click()
+        was = fills()
+        page.locator('#wfWrap [data-hook=feed-filled]').click()
+        old_ask_loc = page.locator('#wfWrap [data-hook=feed-old-ask]')
+        old_ask_text = old_ask_loc.inner_text() if old_ask_loc.count() else ''
+        old_confirm_texts = page.locator('#wfWrap [data-hook=feed-old-confirm]').all_inner_texts()
+        old_fill_disabled = page.locator('#wfWrap [data-hook=feed-filled]').is_disabled()
+        check('Refilled both, with the old mix still in the second tank, asks before it is taken as new',
+              fills() == was
+              and 'It holds the old mix' in old_ask_text
+              and old_confirm_texts == ['None']
+              and old_fill_disabled,
+              [fills(), was, old_ask_text, old_confirm_texts, old_fill_disabled])
+        if page.locator('#wfWrap [data-hook=feed-old-cancel]').count():
+            page.locator('#wfWrap [data-hook=feed-old-cancel]').click()
         page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
         page.locator('[data-hook=wf-log-watering]').click()
         page.get_by_label('Garden watered').select_option(HOUSE)
