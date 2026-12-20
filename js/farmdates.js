@@ -159,3 +159,5 @@
 
   return { FIELDS, GROUPS, KEYS, read, check, fromFrosts, changed, settingsWith, compare, byCrop, validMonthDay, word };
 });
+
+// throwaway proof #796 commit 1
