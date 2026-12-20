@@ -6,6 +6,11 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 faults = [
+    ("book.mjs", "amounts:row.amounts", "amounts:row.amounts.map(n=>n+1)"),
+    ("book.mjs", "row.buyer === order.buyer &&", ""),
+    ("book.mjs", "if (order.state === 'reserved') {", "if (order.state === 'declined') {"),
+    ("service.mjs", "if (expired(job,now)) {", "if (false) {"),
+    ("quickbooks.mjs", "inv.CurrencyRef.value !== 'USD'", "false"),
     ("book.mjs", "o.dispatchedAt = now;", "o.dispatchedAt = undefined;"),
     ("book.mjs", "stock.get(slot(l,o.week))?.free >= 0", "true"),
     ("book.mjs", "o.state === 'final' && !o.dispatchedAt", "!o.dispatchedAt"),

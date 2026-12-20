@@ -178,7 +178,9 @@
       if (v && v !== cfg.v) keep({ v });
       // Keep this optional address in memory for this connection only.
       st.chefOrigin = remote?.chefOrigin || '';
+      st.orders = remote?.orders === true;
     };
+    const ordersEnabled = () => !!chefOrigin() && st.orders === true;
     const chefOrigin = () => configured() ? st.chefOrigin : '';
     const linkService = () => (configured() && cfg.token ? { base: cfg.url, key: cfg.token, v: cfg.v || 0 } : null);
     // Never publish a pending local edit, an older cloud copy or a sample.
@@ -670,7 +672,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, chefOrigin, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
+    return { info, linkService, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

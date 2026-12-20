@@ -1,4 +1,4 @@
-/* Orders in Forecast. The synced plan is read only. No planning request is an order. */
+/* The grower's Orders tab. Harvest entries use the normal planner save path. No planning request is an order. */
 (function(root) {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g,c => '&#'+c.charCodeAt(0)+';');
@@ -65,9 +65,11 @@
   }
 
   // Allocate whole selling increments by largest remainder. The grower must still confirm.
-  function shareAvailable(parts,free,unit) {
+  function shareAvailable(parts,free,unit,exact=false) {
     const byWeight = ['oz','lb'].includes(unit);
-    const step = byWeight ? 1 : 1000;
+    // Prefer quarter pounds when every share can be packed that way.
+    const quarters = !exact && unit==='lb' && free%250===0 && parts.every(p=>p.amount%250===0);
+    const step = quarters ? 250 : byWeight ? 1 : 1000;
     const units = parts.map(p => p.amount/step);
     const sum = units.reduce((a,b)=>a+b,0);
     if (!sum) return units;
@@ -78,6 +80,9 @@
     for (const share of ranked) {
       if (left<=0) break;
       if (share.n<units[share.i]) { share.n++; left--; }
+    }
+    if (quarters && have && shares.some(x=>!x.n && parts[x.i].amount)) {
+      return shareAvailable(parts,free,unit,true);
     }
     return shares.map(x=>x.n*step);
   }
@@ -210,29 +215,115 @@
       free:entry.free,requested:g?.requested ?? 0,need:Math.max(0,(g?.requested ?? 0)-entry.free)};
   }
 
-  function open(app,F) {
-    if (!visible(app)) return;
-    const base = app.linkService().base;
-    const dialog = document.createElement('dialog');
-    dialog.setAttribute('aria-label','Restaurant orders');
-    dialog.className = 'fo-dialog';
-    dialog.innerHTML = '<form method="dialog"><button class="btn">Back to Forecast</button></form><section></section>';
-    document.body.append(dialog);
-    dialog.onclose = () => dialog.remove();
-    dialog.showModal();
-    const source = {app,F,base};
-    mount(dialog.querySelector('section'),input=>orderCall(source,input),source);
+  function enabled(app) {
+    return root.self === root.top && visible(app) && app.sync()?.ordersEnabled?.() === true;
   }
-  async function orderCall({app,F,base},input) {
+  function open(app) {
+    if (!enabled(app)) return;
+    if (document.body.classList.contains('phone')) root.LRFSowView.openPage('orders');
+    else app.setView('orders');
+  }
+  // One persistent panel per connected farm. Switching to Tasks keeps unfinished weights here.
+  function init(app,F) {
+    const tab = document.querySelector('[data-view-btn="orders"]');
+    const nav = document.getElementById('orderSwitch');
+    const panel = document.getElementById('ordersView');
+    const phone = nav.querySelector('[data-order-view="orders"]');
+    const tasks = nav.querySelector('[data-order-view="sow"]');
+    let source;
+    let checking = false;
+    let lastRead = 0;
+    function counters(work) {
+      const count = work?.pending || 0;
+      for (const button of [tab,phone]) {
+        if (count) button.dataset.pending = String(count);
+        else delete button.dataset.pending;
+        button.setAttribute('aria-label',count ? 'Orders, '+count+' to review' : 'Orders');
+      }
+    }
+    async function readCounts() {
+      if (checking || !enabled(app) || !app.sync().chefBase() || document.hidden ||
+          Date.now()-lastRead<30000) return;
+      const base = app.linkService().base;
+      const start = lastRead = Date.now();
+      checking = true;
+      try {
+        const work = await orderCall({app,F,base},{action:'summary'});
+        if (start===lastRead && enabled(app)) {
+          counters(work);
+          if (source && app.state.view==='orders') source.notice?.(work);
+        }
+      } catch {
+        if (start===lastRead) counters();
+      } finally {
+        checking = false;
+      }
+    }
+    function sync() {
+      const allowed = enabled(app);
+      tab.hidden = nav.hidden = !allowed;
+      if (!allowed || source && source.base!==app.linkService().base) {
+        source = null;
+        lastRead = 0;
+        counters();
+        panel.replaceChildren();
+      }
+      if (!allowed && app.state.view==='orders') {
+        app.setView('sow');
+        return;
+      }
+      if (!allowed) return;
+      const showing = app.state.view==='orders';
+      tasks.setAttribute('aria-pressed',String(!showing));
+      phone.setAttribute('aria-pressed',String(showing));
+      if (!showing) return;
+      if (!source) {
+        const current = source = {app,F,base:app.linkService().base};
+        const host = document.createElement('div');
+        panel.append(host);
+        mount(host,async input=>{
+          const response = await orderCall(current,input);
+          if (source===current) {
+            lastRead = Date.now();
+            counters(response.summary);
+          }
+          return response;
+        },current);
+      }
+    }
+    tasks.onclick = () => app.setView('sow');
+    phone.onclick = () => open(app);
+    app.on('view',()=>{
+      const returning = source && app.state.view==='orders';
+      sync();
+      if (returning && source) source.resume?.();
+    });
+    app.on('sync',()=>{
+      sync();
+      readCounts();
+    });
+    app.on('plan',sync);
+    root.addEventListener('focus',readCounts);
+    // Only a count read. Never re-render an open basket, a split or a packing form.
+    root.setInterval(readCounts,60000);
+    sync();
+  }
+  async function orderCall(source,input) {
+    const {app,F,base} = source;
+    const summary = input.action==='summary';
     const stamp = app.sync()?.chefBase?.();
-    if (!stamp || !visible(app) || app.linkService().base !== base) throw Error('Finish Cloud sync, then refresh orders.');
+    if (!stamp || !enabled(app) || app.linkService().base !== base) throw Error('Finish Cloud sync, then refresh orders.');
+    if (!summary && input.action!=='list' && source.reviewed!==stamp) {
+      throw Error('Harvest or plan changed. Refresh and review quantities again.');
+    }
     const response = await fetch(base.replace(/\/$/,'')+'/orders',{method:'POST',cache:'no-store',redirect:'error',credentials:'omit',
       headers:{authorization:'Bearer '+app.linkService().key,'x-lrf-base':stamp,'content-type':'application/json'},
-      signal:AbortSignal.timeout(20000),body:JSON.stringify({input,harvest:harvestOf(app,F)})});
+      signal:AbortSignal.timeout(20000),body:JSON.stringify({input,harvest:summary ? [] : harvestOf(app,F)})});
     const result = await response.json().catch(()=>null);
-    if (!response.ok || !result?.orders || app.sync()?.chefBase?.() !== stamp || app.linkService()?.base !== base) {
+    if (!response.ok || !(summary ? Number.isSafeInteger(result?.pending) : result?.orders) || app.sync()?.chefBase?.() !== stamp || app.linkService()?.base !== base) {
       throw Error(result?.error || 'Refresh to confirm this order.');
     }
+    source.reviewed = stamp;
     return result;
   }
   function mount(host,call,source) {
@@ -299,7 +390,7 @@
         ${next ? button('inspect','Pack '+esc(next.name)+' next',`data-key="${esc(next.key)}"`):''}
         ${button('day','Back to delivery day')}</div>`;
     }
-    // Keep unfinished checks only in this open dialog. A server refresh resets the check marks.
+    // Keep unfinished checks only in this open panel. A server refresh resets the check marks.
     function saveEdits() {
       const o = active();
       if (o?.state!=='reserved' || !$('[data-pack]')) return;
@@ -364,7 +455,7 @@
       error = '';
       confirmed = '';
       paint();
-      host.closest('.fo-dialog')?.scrollTo(0,0);
+      host.closest('.view-orders')?.scrollTo(0,0);
     }
     async function checkBasket() {
       if (busy || !waiting) return;
@@ -499,6 +590,49 @@
     const drafts = new Map();
     let reviewingSplit = false, byCrop = false;
     const draftKey = p => JSON.stringify([p.key,p.index]);
+    let groupWeek = '';
+    function weekOrders(week) {
+      return data.orders.filter(o=>o.week===week && o.state==='pending');
+    }
+    function allocation(o) {
+      return o.lines.map((l,index)=>{
+        const value=drafts.get(draftKey({key:o.key,index}));
+        return value ?? (stock(o,l)?.free>=l.requested ? l.requested : 0);
+      });
+    }
+    function weeklyReview() {
+      const pending=weekOrders(groupWeek);
+      const ready=pending.every(o=>allocation(o).some(n=>n>0));
+      const summaries=pending.map(o=>{
+        const values=allocation(o);
+        const amount=o.lines.reduce((n,l,i)=>n+line(l,values[i]),0);
+        return `<section class="fo-panel">
+          <div class="fo-row"><h3>${esc(o.name)}</h3><b>${cash(amount)}</b></div>
+          <small>${date(o.day)}${o.note?' · '+esc(o.note):''}</small>
+          ${o.lines.map((l,i)=>`<div class="fo-item fo-row"><span>${esc(l.name)}</span><b class="${values[i]<l.requested?'fo-short':''}">${units(l,values[i])}${values[i]<l.requested?' of '+units(l,l.requested):''}</b></div>`).join('')}
+          ${amount?'':'<p class="fo-warn">No produce assigned. Adjust the split or decline this order separately.</p>'}
+        </section>`;
+      }).join('');
+      return `<div class="fo-batches"><section class="fo-panel fo-route">
+        <h3>Review the split</h3><small>Week of ${date(groupWeek)} · ${pending.length} orders</small>
+        <p>Each kitchen will see its reserved quantities. Invoices wait for packing.</p>
+        ${button('cancel-group','Edit amounts')}</section>${summaries}
+        <section class="fo-panel fo-actions">${button('save-group','Reserve all '+pending.length+' orders together','class="fo-main" '+(ready?'':'disabled'))}</section></div>`;
+    }
+    function groupActions(groups) {
+      if (!data.groupReservations) return '';
+      const weeks=[...new Set(groups.map(g=>g.week))];
+      return weeks.filter(week=>weekOrders(week).length>1 && weekOrders(week).length<=90).map(week=>{
+        const pending=weekOrders(week);
+        const kitchens=new Set(pending.map(o=>o.buyer)).size;
+        const shortages=groups.filter(g=>g.week===week&&g.need);
+        return `<section class="fo-panel fo-route">
+          <div class="fo-row"><h3>Week of ${date(week)}</h3><b>${pending.length} orders</b></div>
+          <p>${kitchens} ${kitchens===1?'kitchen':'kitchens'} · ${shortages.length ? shortages.map(g=>esc(g.name)+' '+units(g,g.need)+' short').join(' · ') : 'All requested crops covered'}</p>
+          <div class="fo-actions">${button('review-group','Review weekly split',`class="fo-main" data-week="${week}"`)}</div>
+        </section>`;
+      }).join('');
+    }
     function drawSplit(g,i) {
       const shares = shareAvailable(g.parts,g.free,g.unit);
       return `<div class="fo-row"><b>Divide ${units(g,g.free)}</b>
@@ -517,6 +651,7 @@
     }
     function checkSplits() {
       const blocked = new Set();
+      const blockedWeeks=new Set();
       forms.forEach(({g},i)=>{
         const fields = [...host.querySelectorAll(`[data-split="${i}"]`)];
         if (!fields.length) return;
@@ -524,13 +659,15 @@
         const rest = splitBalance(g,values);
         const output = $(`#fo-balance-${i}`);
         output.textContent = rest===null?'Check each quantity against the request.':rest<0?
-          'Reduce by '+units(g,-rest)+' before review.':rest>0?units(g,rest)+' will stay free.':'All free stock assigned. Review each order to reserve.';
+          'Reduce by '+units(g,-rest)+' before review.':rest>0?units(g,rest)+' will stay free.':'All free stock assigned. Review the split to reserve.';
         output.classList.toggle('fo-short',rest===null || rest<0);
+        if(rest===null||rest<0)blockedWeeks.add(g.week);
         g.parts.forEach((p,j)=>{
           if (rest===null || rest<0) blocked.add(p.key);
           else drafts.set(draftKey(p),values[j]);
         });
       });
+      for(const b of host.querySelectorAll('[data-go="review-group"]'))b.disabled=blockedWeeks.has(b.dataset.week);
       for (const b of host.querySelectorAll('[data-go="reviewSplit"]')) b.disabled=blocked.has(b.dataset.key);
     }
     function fillSplit(o) {
@@ -540,10 +677,17 @@
       });
       offersFor(o);
     }
+    function taskPick(group) {
+      const age = (Date.parse(localDay())-Date.parse(group.week))/86400000;
+      if (age<0) return '<small>Record harvest during the delivery week.</small>';
+      if (age>=7) return '<small>Check this past week in Recorded harvest.</small>';
+      return button('record-task','Record harvest in Tasks','class="fo-quiet"');
+    }
     function pickList() {
+      if (groupWeek) return weeklyReview();
       const groups = pickTotals(data).sort((a,b)=>Number(!!b.need)-Number(!!a.need));
       forms = [];
-      return `<div class="fo-batches">${groups.map((g,i)=>{
+      return `<div class="fo-batches">${groupActions(groups)}${groups.map((g,i)=>{
           const options = g.need && source ? pickSources(source.app,source.F,g,localDay()) : [];
           forms[i] = {g,options,id:options.length?crypto.randomUUID():null};
           const locked = data.orders.filter(o=>o.week===g.week && o.state==='reserved').map(o=>{
@@ -566,7 +710,7 @@
                 <div class="fo-weights">${['Quantity','Culls'].map((label,j)=>`<label>${label} (${esc(g.unit)}) <input type="number" inputmode="decimal" required min="0" max="100000" step="${source.F.counted(g.unit)?1:0.001}" value="${j?'0':''}"></label>`).join('')}</div>
                 <small role="status"></small>
                 <button type="submit" class="fo-main">Review basket</button>
-              </form></details>`:g.need?'<small>Check the delivery week and commercial planting in Forecast before recording a pick.</small>':''}
+              </form></details>`:g.need && source ? taskPick(g) : ''}
             <div class="fo-item">${g.free>0 && (g.need || g.parts.some(p=>drafts.has(draftKey(p)))) ? drawSplit(g,i) :
               `<div class="fo-pack">${g.parts.map(p=>button('fromPack',esc(p.name)+' · '+date(p.day)+' · '+units(g,p.amount)+(p.variety?' · '+esc(p.variety):''),`data-key="${esc(p.key)}"`)).join('')}</div>`}
             </div>
@@ -648,7 +792,7 @@
         <div class="fo-row"><b>${esc(x.name)}</b><b>${cash(total(x))}</b></div><small>${date(x.day)} · ${summary(x)}</small></button>`).join('');
       host.innerHTML = `<div class="fo-row fo-top"><div><h2>Restaurant orders</h2>
         <small>${count('pending')} to review · ${count('reserved')} to pack · ${data.orders.filter(x => x.invoice?.state==='created').length} invoiced</small></div>
-        ${button('refresh','Refresh')}</div>${nav}${errorBar}
+        ${button('refresh','Refresh')}</div><p class="fo-result" role="status" data-changes hidden>Orders changed. Refresh before confirming.</p>${nav}${errorBar}
         ${data.mode==='off'?'<p>Connect QuickBooks before final approval. Reservations still work.</p>':data.mode==='sandbox'?'<small class="fo-sandbox">QuickBooks sandbox</small>':''}
         ${confirmed?`<p role="status" class="fo-result">${esc(confirmed)}</p>`:''}
         ${deficits()}
@@ -709,12 +853,22 @@
       try {
         confirmed = '';
         data = await call({...input,revision:data?.revision});
+        if (input.action==='list' && filter==='books' && ['queued','posting'].includes(active()?.invoice?.state)) {
+          timer = setTimeout(()=>{
+            if (host.isConnected && !document.hidden && filter==='books' && source?.app.state.view==='orders') run({action:'list'});
+          },5000);
+        }
         if (input.action==='list') {
           for (const saved of packEdits.values()) {
             for (const line of saved) line.checked = false;
           }
         }
         else packEdits.delete(input.key);
+        if (input.action==='reserve-group') {
+          filter='packlist';
+          selectedDay=data.orders.filter(o=>input.orders.some(x=>x.key===o.key)).map(o=>o.day).sort()[0];
+          confirmed=input.orders.length+' orders reserved. Pack each kitchen separately.';
+        }
         if (input.action==='dispatch') {
           filter = 'day';
           confirmed = 'Dispatch saved. The chef can see it under My orders.';
@@ -739,7 +893,7 @@
         busy = false;
         host.inert = false;
         paint();
-        if (input.action!=='list') host.closest('.fo-dialog')?.scrollTo(0,0);
+        if (input.action!=='list') host.closest('.view-orders')?.scrollTo(0,0);
       }
     }
     host.onchange = e => {
@@ -777,6 +931,31 @@
         b.setAttribute('aria-expanded',String(!group.hidden));
         return;
       }
+      if (k==='record-task' && source) {
+        source.app.setView('sow');
+        document.querySelector('#swWrap [data-hook="task-pick"]')?.click();
+        return;
+      }
+      if (k==='review-group') {
+        checkSplits();
+        if(b.disabled)return;
+        groupWeek=b.dataset.week;
+        paint();
+        host.closest('.view-orders')?.scrollTo(0,0);
+        return;
+      }
+      if (k==='cancel-group') {
+        groupWeek='';
+        paint();
+        return;
+      }
+      if (k==='save-group' && groupWeek) {
+        const week=groupWeek;
+        const orders=weekOrders(week).map(o=>({key:o.key,buyer:o.buyer,year:o.season,amounts:allocation(o)}));
+        groupWeek='';
+        return run({action:'reserve-group',week,orders});
+      }
+      groupWeek='';
       if (k==='share') return suggest(active());
       if (k==='refresh') {
         saveEdits();
@@ -824,12 +1003,24 @@
       }
       confirm = ['approve','decline','dispatch'].includes(k) ? k : '';
       paint();
-      if (['day','work','books','all','stock','reviewSplit','fromPack','picks','packlist','inspect'].includes(k)) host.closest('.fo-dialog')?.scrollTo(0,0);
+      if (['day','work','books','all','stock','reviewSplit','fromPack','picks','packlist','inspect'].includes(k)) host.closest('.view-orders')?.scrollTo(0,0);
+    };
+    if (source) source.notice = work => {
+      const note = $('[data-changes]');
+      if (note && data?.summary) {
+        note.hidden = !Object.keys(work).some(k=>work[k]!==data.summary[k]);
+      }
+    };
+    if (source) source.resume = () => {
+      if (busy || waiting || confirm || groupWeek || $('details[open] [data-pick]')) return;
+      if (filter==='work' && active()?.state==='pending' && $('[data-offer]')) return;
+      saveEdits();
+      run({action:'list'});
     };
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {visible,open,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
+  const api = {init,enabled,visible,open,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
     basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFOrders = api;

@@ -134,6 +134,41 @@ export function farmView(book,harvest) {
   }));
   return { revision:book.revision, stock, orders };
 }
+// The service owns the uncommitted snapshot. Any failure discards it in full.
+export function reserveWeek(book, input, harvest, today, now, sheets) {
+  const rows = input.orders;
+  const pending = book.orders.filter(o => o.week === input.week && o.state === 'pending');
+  check(Array.isArray(rows) && rows.length >= 2 && rows.length <= 90 && Array.isArray(sheets),
+    'Review between 2 and 90 orders together.');
+  const byKey = new Map(rows.map(r => [r?.key,r]));
+  check(pending.length === rows.length && byKey.size === rows.length &&
+    pending.every(o => byKey.has(o.key)), 'Review every pending order for the week.',409);
+  for (const order of pending) {
+    const row = byKey.get(order.key);
+    check(row.buyer === order.buyer && row.year === order.season && Array.isArray(row.amounts),
+      'Review this kitchen and its quantities.',409);
+    const matches = sheets.filter(s => s.restaurant.id === order.buyer && seasonOf(s) === order.season);
+    check(matches.length === 1, 'Refresh this restaurant link.',412);
+    decide(book,{action:'reserve',revision:input.revision,key:order.key,amounts:row.amounts},
+      harvest,today,now,matches[0]);
+  }
+}
+
+// Counts for the grower's navigation and home screen. No order, customer or invoice detail.
+export function workSummary(book) {
+  const work = {pending:0,packing:0,ready:0,attention:0,nextPack:null};
+  for (const order of book.orders) {
+    if (order.state === 'pending') work.pending++;
+    if (order.state === 'reserved') {
+      work.packing++;
+      if (!work.nextPack || order.day < work.nextPack) work.nextPack = order.day;
+    }
+    if (order.state === 'final' && !order.dispatchedAt) work.ready++;
+    if (order.invoice?.state === 'check') work.attention++;
+  }
+  return work;
+}
+
 export function decide(book, input, harvest, today, now, sheet) {
   check(input.revision === book.revision, 'Orders changed. Refresh before deciding.', 409);
   const { action, key } = input;

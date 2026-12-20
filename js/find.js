@@ -33,6 +33,7 @@
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
   const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
+    ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']],
     ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']]];
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
   const framed = (() => {

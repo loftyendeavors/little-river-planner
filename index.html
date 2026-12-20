@@ -28,6 +28,7 @@
     <button type="button" data-view-btn="harvest" data-hook="view-tab" aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>
     <i class="views-sep" aria-hidden="true"></i>
     <button type="button" data-view-btn="sow" data-hook="view-tab" aria-pressed="false" title="The week’s work, nursery and field, ticked as it is done">Tasks</button>
+    <button type="button" data-view-btn="orders" data-hook="view-tab" aria-pressed="false" hidden title="Review restaurant requests, pick, pack and check invoices">Orders</button>
     <button type="button" data-view-btn="trays" data-hook="view-tab" aria-pressed="false" title="The week’s nursery jobs, trays and benches; live trays, supplies and the benches’ set-up">Nursery</button>
     <button type="button" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="Fertility and irrigation records by garden">Water</button>
     <button type="button" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
@@ -98,6 +99,10 @@
   </aside>
 
   <section class="stage">
+    <nav class="order-switch seg" aria-label="Farm work" id="orderSwitch" hidden>
+      <button type="button" data-order-view="sow" aria-pressed="true">Tasks</button>
+      <button type="button" data-order-view="orders" aria-pressed="false">Orders</button>
+    </nav>
     <div class="view view-map" id="mapView">
       <div class="map-sheet" id="mapSheet" aria-hidden="true"></div>
       <svg id="map" role="application" aria-label="Farm map">
@@ -160,6 +165,7 @@
 
     <div class="view view-succession" id="successionView"><div class="as-wrap su-wrap" id="suWrap"></div></div>
     <div class="view view-harvest" id="harvestView"><div class="as-wrap tr-wrap hv-wrap" id="hvWrap"></div></div>
+    <section class="view view-orders" id="ordersView" aria-label="Restaurant orders"></section>
     <div class="view view-sow" id="sowView"><div class="as-wrap tr-wrap sw-wrap" id="swWrap"></div></div>
     <div class="view view-trays" id="traysView"><div class="as-wrap tr-wrap" id="trWrap"></div></div>
 

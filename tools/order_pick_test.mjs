@@ -168,3 +168,10 @@ test('delivery progress counts each crate once and never adds a declined order',
   assert.deepEqual([d[0].pending,d[0].reserved,d[0].ready,d[0].sent,d[0].cents],[1,1,1,1,7000]);
   assert.equal(d[1].cents,1000);
 });
+
+test('use quarter pounds when practical, keeping small harvests and exact weights',()=>{
+  const parts = [8000,8000,12000].map(amount=>({amount}));
+  assert.deepEqual(ui.shareAvailable(parts,18000,'lb'),[5250,5000,7750]);
+  assert.deepEqual(ui.shareAvailable(parts,250,'lb'),[72,71,107]);
+  assert.equal(ui.shareAvailable(parts,7654,'lb').reduce((a,b)=>a+b),7654);
+});

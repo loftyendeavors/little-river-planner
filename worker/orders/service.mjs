@@ -1,5 +1,5 @@
 // Private service binding only. Never publish a route or a workers.dev endpoint.
-import { newBook, kitchen, submit, decide, farmView, OrderError } from './book.mjs';
+import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target } from './quickbooks.mjs';
 
 const key = 'orders/v1';
@@ -16,6 +16,11 @@ async function write(env, snapshot) {
   });
   if (!saved) throw new OrderError('Orders changed. Refresh and try again.',409);
 }
+// Local 24-hour limit, including retries after an outage. Older attempts with
+// no recorded start are ambiguous and must be reconciled manually.
+function expired(job,now) {
+  return job.attempts > 0 && (!Number.isFinite(job.started) || now-job.started >= 86400000);
+}
 // A single durable lease also serializes OAuth rotation. A lost reply can
 // only retry the same invoice, same request ID and same company.
 export async function drain(env, send, now = Date.now()) {
@@ -24,6 +29,13 @@ export async function drain(env, send, now = Date.now()) {
   if (list.some(j => j.state === 'posting' && j.until > now)) return;
   const job = list.reverse().find(j => (j.state === 'queued' || j.state === 'posting') && j.until <= now);
   if (!job) return;
+  if (expired(job,now)) {
+    job.state = 'check';
+    job.reason = 'Check the original invoice in QuickBooks. The retry window has closed.';
+    await write(env,snapshot);
+    return;
+  }
+  job.started ??= now;
   job.state = 'posting';
   job.until = now+120000;
   job.attempts++;
@@ -75,12 +87,17 @@ export async function handle(env, path, payload, now = Date.now()) {
     return kitchen(book,sheet,today);
   }
   if (path !== '/farm' || !Array.isArray(harvest)) throw new OrderError('Refresh the order book.');
+  if (input.action === 'summary') return workSummary(book);
   const current = () => book.orders.find(o => o.key === input.key);
-  if (input.action === 'retry') {
+  if (input.action === 'reserve-group') {
+    reserveWeek(book,input,harvest,today,now,payload.sheets);
+    await write(env,snap);
+  } else if (input.action === 'retry') {
     const job = current()?.invoice;
     if (input.revision !== book.revision || job?.state !== 'check' || job.id || !job.target) {
       throw new OrderError('Check this order in QuickBooks.',409);
     }
+    if (expired(job,now)) throw new OrderError('Reconcile this invoice in QuickBooks before continuing.',409);
     prepare(env,current());
     await write(env,snap);
   } else if (input.action !== 'list') {
@@ -94,7 +111,7 @@ export async function handle(env, path, payload, now = Date.now()) {
     }
     await write(env,snap);
   }
-  return { ...farmView(book,harvest), mode:target(env).split('/')[0] || 'off' };
+  return { ...farmView(book,harvest), groupReservations:true, summary:workSummary(book), mode:target(env).split('/')[0] || 'off' };
 }
 export default {
   async fetch(req,env,ctx) {

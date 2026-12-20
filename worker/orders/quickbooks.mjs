@@ -28,7 +28,7 @@ export function invoiceBody(o, map) {
   return { CustomerRef, TxnDate:o.invoice.date, PrivateNote:'Farm order ' + o.key, Line };
 }
 const refreshURL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer';
-const options = () => ({ method:'POST', redirect:'error', signal:AbortSignal.timeout(12000) });
+const options = () => ({ method:'POST', redirect:'manual', signal:AbortSignal.timeout(12000) });
 
 async function access(env, send) {
   const name = 'oauth/' + target(env) + '/' + env.QBO_CLIENT_ID;
@@ -65,7 +65,7 @@ export async function createInvoice(env, job, send = fetch) {
   const inv = (await res.json()).Invoice;
   if (!inv?.Id) throw new Error('Unconfirmed');
   const receipt = { id:String(inv.Id), number:String(inv.DocNumber || inv.Id) };
-  if (String(inv.CustomerRef?.value) !== job.body.CustomerRef.value || Math.round(inv.TotalAmt*100) !== job.total) {
+  if ((inv.CurrencyRef && inv.CurrencyRef.value !== 'USD') || String(inv.CustomerRef?.value) !== job.body.CustomerRef.value || Math.round(inv.TotalAmt*100) !== job.total) {
     return { ...receipt,...hold('Invoice exists. Review the customer, taxes and total in QuickBooks.') };
   }
   return { ...receipt,state:'created',reason:'' };

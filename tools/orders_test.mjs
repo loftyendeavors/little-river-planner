@@ -243,6 +243,25 @@ test('planner session and restaurant link reach different actions, paused or wit
   assert.equal(reserve.status,200);
   assert.equal((await reserve.json()).stock[0].held,12000);
   assert.equal((await (await chef({action:'menu'})).json()).orders[0].state,'reserved');
+  const state = await worker.fetch(new Request('https://sync/state',{headers:owner}),env);
+  assert.equal((await state.json()).orders,true);
+  const other = 'chef/links/'+'b'.repeat(43)+'.json';
+  const putOther = extra=>bucket.put(other,JSON.stringify({...sheet('b'),mondays:[monday(today)]}),
+    {customMetadata:{account:'b',year:today.slice(0,4),base:stamp,...extra}});
+  await putOther({});
+  const second = await post('chef/s/'+'b'.repeat(43)+'/orders',{input:{...cart(item(5000)),day:today}});
+  assert.equal(second.status,200);
+  assert.equal((await chef({...cart(item(5000)),day:today})).status,200);
+  const latest = await (await post('orders',list,owner)).json();
+  const rows = latest.orders.filter(o=>o.state==='pending').map(o=>({key:o.key,buyer:o.buyer,year:o.season,amounts:[4000]}));
+  const group = {input:{action:'reserve-group',orders:rows,week:monday(today),revision:latest.revision},harvest:stock};
+  await putOther({paused:'1'});
+  assert.equal((await post('orders',{...group,sheets:[sheet('a'),sheet('b')]},owner)).status,412);
+  assert.equal((await (await post('orders',list,owner)).json()).stock[0].held,12000);
+  await putOther({});
+  const saved = await post('orders',group,owner);
+  assert.equal(saved.status,200);
+  assert.equal((await saved.json()).stock[0].held,20000);
   await put({base:'stale'});
   assert.equal((await chef({action:'menu'})).status,412);
   await put({paused:'1'});
@@ -355,4 +374,70 @@ test('a corrected harvest reveals a shortfall on a final order without rewriting
   await assert.rejects(farm(act(view,'dispatch'),corrected));
   assert.deepEqual(await saved(),original);
   assert.equal((await farm(act(view,'dispatch'))).orders[0].dispatchedAt,now);
+});
+
+test('one weekly save rechecks every link, rejects partial sets and holds all quantities or none',async()=>{
+  const {env,chef,farm,saved,run,posts} = setup();
+  await chef(cart(),'a');
+  await chef(cart(),'b');
+  await chef(cart(item(4000)),'a');
+  const first = await farm();
+  const rows = first.orders.map(o=>({key:o.key,buyer:o.buyer,year:o.season,amounts:[o.lines[0].requested/2]}));
+  const both = [sheet('a'),sheet('b')];
+  const attempt = (orders,sheets=both) => handle(env,'/farm',{
+    input:{action:'reserve-group',week,revision:first.revision,orders},sheets,harvest
+  },now);
+  const initial = await saved();
+  await assert.rejects(attempt(rows.slice(1)),{status:409});
+  await assert.rejects(attempt([rows[0],rows[0],rows[2]]),{status:409});
+  await assert.rejects(attempt(rows,[sheet('a')]),{status:412});
+  await assert.rejects(attempt(rows.map((r,i)=>i ? r : {...r,buyer:'b'})),{status:409});
+  await assert.rejects(attempt(rows.map((r,i)=>i===2 ? {...r,amounts:[0]} : r)));
+  await assert.rejects(attempt(rows.map((r,i)=>({...r,amounts:[i ? 12000 : 4000]}))),{status:409});
+  assert.deepEqual(await saved(),initial);
+  assert.deepEqual(await farm({action:'summary'}),{pending:3,packing:0,ready:0,attention:0,nextPack:null});
+  await assert.rejects(chef({action:'summary'}));
+  const racing = await Promise.allSettled(Array.from({length:8},()=>attempt(rows)));
+  assert.equal(racing.filter(r=>r.status==='fulfilled').length,1);
+  const view = await farm();
+  assert.equal(view.revision,first.revision+1);
+  assert.equal(view.stock[0].held,14000);
+  assert.deepEqual(view.summary,{pending:0,packing:3,ready:0,attention:0,nextPack:day});
+  assert.equal((await chef(undefined,'b')).orders[0].lines[0].approved,6000);
+  await run();
+  assert.equal(posts.length,0);
+});
+
+test('after an ambiguous post the retry window expires without another invoice',async()=>{
+  const {chef,farm,act,run,posts,send} = setup();
+  await chef(cart());
+  await farm(act(await farm(),'approve'));
+  await run(async (url,opt)=>{
+    const reply = await send(url,opt);
+    if (url.includes('/invoice?')) throw Error('Reply was lost');
+    return reply;
+  });
+  assert.equal(posts.length,1);
+  await run(send,now+86400000);
+  assert.equal(posts.length,1);
+  const view = await farm();
+  assert.equal(view.summary.attention,1);
+  assert.equal(view.summary.ready,1);
+  assert.equal(view.orders[0].invoice.state,'check');
+});
+
+test('a returned invoice in an unexpected currency is held with its receipt for manual review',async()=>{
+  const {chef,farm,act,run,send} = setup();
+  await chef(cart());
+  await farm(act(await farm(),'approve'));
+  await run(async (url,opt)=>{
+    assert.equal(opt.redirect,'manual');
+    const result = await (await send(url,opt)).json();
+    if (result.Invoice) result.Invoice.CurrencyRef = {value:'CAD'};
+    return Response.json(result);
+  });
+  const view = await farm();
+  assert.equal(view.orders[0].invoice.id,'5');
+  assert.equal(view.orders[0].invoice.state,'check');
+  await assert.rejects(farm(act(view,'retry')),{status:409});
 });

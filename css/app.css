@@ -6311,8 +6311,6 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 @media (max-width: 1100px) { .dv-two { grid-template-columns: minmax(0, 1fr); } .dv-setup { max-width: 480px; } }
 
 /* Restaurant orders, inside Forecast */
-.fo-dialog{width:min(984px,100%);max-width:100%;max-height:96dvh;overflow:auto;padding:var(--space-24);border:0;border-radius:var(--corner-20);background:#eff1ee;color:var(--ink);overscroll-behavior:contain}
-.fo-dialog::backdrop{background:rgb(19 36 28/.48)}
 .fo{font:var(--type-15)/1.4 var(--body);font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere}
 .fo *{box-sizing:border-box}
 .fo h2,.fo h3,.fo p{margin:0}
@@ -6352,7 +6350,7 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo input[type=number]{width:108px;font-weight:600}
 .fo input[type=checkbox]{box-shadow:none;min-height:20px;width:20px}
 @media(max-width:680px){
- .fo-dialog,.fo-panel{padding:var(--space-16)}
+ .fo-panel{padding:var(--space-16)}
  .fo-grid{grid-template-columns:minmax(0,1fr);gap:var(--space-16)}
  .fo-list{display:flex;overflow:auto;padding:var(--space-4)}
  .fo-list button{min-width:min(236px,90%);flex:none}
@@ -6462,3 +6460,21 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo .fo-deficit summary{padding:var(--space-12) 0 var(--space-4)}
 .fo .fo-deficit small{color:#72452e}
 .fo [data-go=pack]{min-height:var(--control-phone)}
+
+/* Restaurant orders share the planner frame and the phone's working area. */
+body[data-view="orders"] :is(.library,.inspector,.season,.view-sow) { display: none; }
+body[data-view="orders"] .work { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
+body[data-view="orders"] .stage { grid-template-rows: minmax(0,1fr); }
+body[data-view="orders"] .view-orders { display: block; overflow: auto; background: var(--paper); overscroll-behavior: contain; }
+.view-orders > .fo { width: min(100%,1080px); margin: auto; padding: var(--space-12) var(--space-24) var(--space-32); }
+.stage .order-switch { display: none; }
+body.phone:is([data-view="sow"],[data-view="orders"]) .stage:has(.order-switch:not([hidden])) { grid-template-rows: auto minmax(0,1fr); }
+body.phone:is([data-view="sow"],[data-view="orders"]) .stage .order-switch:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; margin: var(--space-4) var(--space-8); }
+.stage .order-switch button { min-height: var(--control-phone); font-size: var(--type-15); }
+:is(.order-switch,.views) [data-pending]::after { content: attr(data-pending); display: inline-block; margin-left: var(--space-4); padding: 0 var(--space-8); border-radius: var(--corner-pill); color: var(--raised); background: var(--ink); font-size: var(--type-13); }
+@media (max-width: 720px) {
+  .view-orders > .fo { padding: 0 var(--space-12) calc(var(--space-24) + env(safe-area-inset-bottom)); }
+  .view-orders .fo-top { margin-top: var(--space-8); }
+  .view-orders .fo h2 { font-size: var(--type-24); }
+  .view-orders .fo .fo-top small { font-size: var(--type-13); }
+}
