@@ -131,7 +131,12 @@
       running = true; draw();
       const started = await (over === true ? App.startOver(read()) : App.startPlan(read()));
       running = false;
-      if (started) { dialog.close(); if (root.LRFMapEdit) root.LRFMapEdit.open(); } else draw();
+      if (started) {
+        dialog.close();
+        if (root.LRFMapEdit && !document.body.classList.contains('phone')) root.LRFMapEdit.open();
+      } else {
+        draw();
+      }
     });
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     document.body.append(dialog); draw(); dialog.showModal(); name.focus();

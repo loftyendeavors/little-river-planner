@@ -156,7 +156,110 @@ with sync_playwright() as pw:
         phone.set_viewport_size({"width": WIDTH, "height": 900}); phone.wait_for_timeout(500)
         wide = phone.evaluate("!document.getElementById('firstStart').hidden")
         check("on the phone's page the strip stands without it, and it is back when the window is wide again", small["phone"] and small["strip"] and not small["offered"] and wide, [small, wide])
-        c5.close(); page.set_viewport_size({"width": 1366, "height": 820}); page.wait_for_timeout(300)
+        c5.close()
+        # ── #911: joining an empty cloud farm via invite on a phone vs desktop ──
+        invite_url = page.evaluate("() => LRFInvite.make('http://127.0.0.1:9/f/cedar', 'two words twice', 'Cedar Hill Farm')")
+        def empty_cloud(route):
+            req = route.request
+            hdrs = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS"}
+            if req.method == "OPTIONS":
+                route.fulfill(status=204, headers=hdrs, body="")
+            elif req.url.endswith("/login"):
+                route.fulfill(status=200, content_type="application/json", headers=hdrs, body=json.dumps({"token": "tok-invite-test"}))
+            elif req.url.endswith("/snaps"):
+                route.fulfill(status=200, content_type="application/json", headers=hdrs, body=json.dumps({"snaps": []}))
+            elif req.method == "PUT":
+                route.fulfill(status=200, content_type="application/json", headers=hdrs, body=json.dumps({"etag": "e1", "savedAt": "2027-02-01T10:00:00Z"}))
+            else:
+                route.fulfill(status=200, content_type="application/json", headers=hdrs, body=json.dumps({"plan": None, "files": {}}))
+        # Phone (390x844): joining an empty cloud farm connects without opening Start a new plan or Edit layout
+        c_ph = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US"); c_ph.add_init_script(FAKE)
+        p_ph = c_ph.new_page(); p_ph.on("pageerror", lambda e: errors.append(str(e)[:300])); p_ph.set_default_timeout(20000)
+        p_ph.route("**/data/**", lambda r: r.abort()); p_ph.route("http://127.0.0.1:9/**", empty_cloud)
+        p_ph.goto(invite_url); p_ph.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000)
+        join_ph = p_ph.locator("dialog.dialog", has=p_ph.locator("h2", has_text="Join Cedar Hill Farm?"))
+        try:
+            join_ph.wait_for(timeout=8000)
+            join_ph.locator("button", has_text="Join").click()
+            p_ph.wait_for_function("LRFApp.syncInfo().configured && LRFApp.syncInfo().status === 'empty'", timeout=8000)
+        except Exception:
+            pass
+        p_ph.wait_for_timeout(400)
+        ph_join = p_ph.evaluate("""() => ({
+          phone: document.body.classList.contains('phone'),
+          sync: LRFApp.syncInfo(),
+          sample: LRFApp.isSample(),
+          startDlg: !!document.querySelector('[data-hook="start-dialog"]'),
+          edit: LRFMapEdit.on(),
+          view: LRFApp.state.view,
+          firstStartHidden: document.getElementById('firstStart').hidden,
+          firstNew: (document.getElementById('firstNew') || {}).textContent || '',
+          toast: (document.querySelector('[data-hook="toast"]') || {}).textContent || ''
+        })""")
+        check("#911: on a 390x844 phone, joining an empty cloud farm connects without opening Start a new plan, toasts to start at a computer, and leaves Edit layout off",
+              ph_join["phone"] and ph_join["sync"].get("configured") and ph_join["sync"].get("status") == "empty"
+              and ph_join["sample"] and not ph_join["startDlg"] and not ph_join["edit"] and ph_join["view"] == "sow"
+              and ph_join["firstStartHidden"] and "computer" in ph_join["toast"].lower() and "follow" in ph_join["toast"].lower()
+              and "New garden" not in ph_join["toast"], ph_join)
+        # Phone (390x844): even if Start a new plan is submitted in phone mode, Edit layout never opens and no map-layout toast is shown
+        if ph_join["startDlg"]:
+            p_ph.evaluate("() => { const d = document.querySelector('[data-hook=\"start-dialog\"]'); if (d) d.close(); }")
+            p_ph.wait_for_timeout(150)
+        p_ph.evaluate("() => LRFStart.open(false, 'Cedar Hill Farm')"); p_ph.wait_for_timeout(150)
+        p_ph.fill(hook("start-frostLast"), "2027-05-10"); p_ph.fill(hook("start-frostFirst"), "2027-10-12")
+        p_ph.click(hook("start-go"))
+        try: p_ph.wait_for_function("!LRFApp.isSample()", timeout=8000)
+        except Exception: pass
+        p_ph.wait_for_timeout(400)
+        ph_start = p_ph.evaluate("""() => ({
+          phone: document.body.classList.contains('phone'),
+          sample: LRFApp.isSample(),
+          farm: LRFApp.state.plan.settings.farm,
+          edit: LRFMapEdit.on(),
+          view: LRFApp.state.view,
+          toast: (document.querySelector('[data-hook="toast"]') || {}).textContent || ''
+        })""")
+        check("#911: submitting Start a new plan in phone mode never opens Edit layout and omits map-layout instructions from the toast",
+              ph_start["phone"] and not ph_start["sample"] and ph_start["farm"] == "Cedar Hill Farm"
+              and not ph_start["edit"] and ph_start["view"] == "sow"
+              and "New garden" not in ph_start["toast"] and "drag a block" not in ph_start["toast"].lower()
+              and "computer" in ph_start["toast"].lower(), ph_start)
+        c_ph.close()
+        # Desktop (1440x900): joining an empty cloud farm still opens Start a new plan pre-filled and then Edit layout on Map
+        c_dt = browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-US"); c_dt.add_init_script(FAKE)
+        p_dt = c_dt.new_page(); p_dt.on("pageerror", lambda e: errors.append(str(e)[:300])); p_dt.set_default_timeout(20000)
+        p_dt.route("**/data/**", lambda r: r.abort()); p_dt.route("http://127.0.0.1:9/**", empty_cloud)
+        p_dt.goto(invite_url); p_dt.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000)
+        join_dt = p_dt.locator("dialog.dialog", has=p_dt.locator("h2", has_text="Join Cedar Hill Farm?"))
+        dt_opened, dt_farm_in = False, ""
+        try:
+            join_dt.wait_for(timeout=8000)
+            join_dt.locator("button", has_text="Join").click()
+            p_dt.locator(hook("start-dialog")).wait_for(timeout=8000)
+            dt_opened = True
+            dt_farm_in = p_dt.locator(hook("start-farm")).input_value()
+            p_dt.fill(hook("start-frostLast"), "2027-05-10"); p_dt.fill(hook("start-frostFirst"), "2027-10-12")
+            p_dt.click(hook("start-go"))
+            p_dt.wait_for_function("!LRFApp.isSample()", timeout=8000)
+        except Exception:
+            pass
+        p_dt.wait_for_timeout(400)
+        dt_after = p_dt.evaluate("""() => ({
+          phone: document.body.classList.contains('phone'),
+          sample: LRFApp.isSample(),
+          farm: LRFApp.state.plan.settings.farm,
+          edit: LRFMapEdit.on(),
+          view: LRFApp.state.view,
+          toast: (document.querySelector('[data-hook="toast"]') || {}).textContent || ''
+        })""")
+        check("#911: at 1440x900 desktop, joining an empty cloud farm still opens Start a new plan pre-filled and starts into Edit layout on Map",
+              not dt_after["phone"] and dt_opened and dt_farm_in == "Cedar Hill Farm"
+              and not dt_after["sample"] and dt_after["farm"] == "Cedar Hill Farm"
+              and dt_after["edit"] and dt_after["view"] == "map"
+              and "Cedar Hill Farm" in dt_after["toast"] and "New garden…" in dt_after["toast"],
+              {"opened": dt_opened, "farm_in": dt_farm_in, **dt_after})
+        c_dt.close()
+        page.set_viewport_size({"width": 1366, "height": 820}); page.wait_for_timeout(300)
         # ── #487: drawing two gardens and adding a farm photo on a new plan ──
         page.evaluate("LRFMapEdit.open(); LRFMapEdit.setTool('block');"); page.wait_for_timeout(200)
         tool_has_line = page.evaluate("document.getElementById('layoutPanel').innerText.includes('Changes apply as you make them')")
