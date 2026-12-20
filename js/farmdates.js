@@ -159,3 +159,5 @@
 
   return { FIELDS, GROUPS, KEYS, read, check, fromFrosts, changed, settingsWith, compare, byCrop, validMonthDay, word };
 });
+
+// throwaway proof #798 (T3 Opus effort=high, streamed SSE, max_tokens=32000, 2026-10-21)
