@@ -205,7 +205,7 @@
       inches: !whole || inches.includes(null) ? null : round(inches.reduce((total, x) => total + x, 0), 2) };
   }
   /** One valve's line for the week. The four figures of a schedule stay empty until #497 works them out; what the week already changes for this valve is said in the digest's own words. In a house the model does not steer there is no week: the valve runs as scheduled. */
-  function valveLine(ctx, zone, { week, walk, day, seen, current, areaOf }) {
+  function valveLine(ctx, zone, { week, walk, day, seen, current, areaOf, consensus }) {
     const { eng, book, opts } = ctx;
     const plantings = zone.occupants.map(o => eng.planting(o.plantingId));
     const injectors = new Map(zone.bedIds.map(id => D.sourceOf(book, eng.bedOf(id))?.dosatron).filter(Boolean).map(d => [d.id, d]));
@@ -218,6 +218,7 @@
       crops: [...new Set(zone.occupants.map(o => o.crop || o.cropId))],
       lastWeek: lastWeekOf(ctx, zone.id, areaOf),
       thisWeek: { state: byHand ? 'held' : changes.length ? 'proposed' : 'as scheduled', runsADay: null, minutesARun: null, first: null, last: null, changes },
+      consensus: consensus || null,
       feed: { injectors: [...injectors.values()].map(d => ({ id: d.id, name: d.name })), ratio: injectors.size === 1 ? [...injectors.values()][0].ratio : null, sharedWith: [] },
       restsOn: { squeeze: squeeze ? { date: squeeze.date, feel: squeeze.feel } : null, ...(turgor ? { turgor } : {}),
         probes: probesOf(eng, seen, zone.occupants, day), forecast: !!opts.forecast,
@@ -266,7 +267,21 @@
     const here = units.climate.occupants;
     const zones = units.zones.filter(z => !z.proposed);
     const areaOf = areaFor(gardenId);
-    const linesFor = (week, current) => zones.map(z => valveLine(ctx, z, { week, walk: kept.walk, day, seen, current, areaOf }));
+    const walkCheckin = kept.walk ? checkin(eng, kept.walk) : undefined;
+    const consensuses = {};
+    for (const z of zones) {
+      if ((z.bedIds || []).length <= 1) {
+        continue;
+      }
+      consensuses[z.id] = F.valveConsensus(eng, seen, book.zones[z.id], day, {
+        checkin: walkCheckin,
+        link: links[gardenId],
+        forecastDays: opts.forecast && Array.isArray(opts.forecast.days) ? opts.forecast.days : undefined,
+        et0In: opts.forecast && finite(opts.forecast.et0In) ? opts.forecast.et0In : undefined,
+        hotEt0In: opts.forecast && finite(opts.forecast.hotEt0In) ? opts.forecast.hotEt0In : undefined
+      });
+    }
+    const linesFor = (week, current) => zones.map(z => valveLine(ctx, z, { week, walk: kept.walk, day, seen, current, areaOf, consensus: consensuses[z.id] || null }));
     if (here.length && !here.some(o => o.crop)) return { season: kept.season, valves: linesFor(), notKnown: ['steered-crop'] };   // no week, and never "empty": something stands here that the model does not steer
     const current = heldNow(kept.season, date, farmDay);
     const { state, last } = startOf(kept, book, gardenId, day);
@@ -281,12 +296,22 @@
     const soil = {};
     for (const z of zones) {
       const rate = inPerHour(eng, book, book.zones[z.id], day, areaOf);
-      if (rate) soil[z.id] = { zone: { inPerHour: rate } };
+      const consensus = consensuses[z.id] || null;
+      const plantedBeds = consensus ? consensus.beds.length : 0;
+      const distinctCrops = consensus ? new Set(consensus.beds.map(b => b.crop || b.cropId).filter(Boolean)).size : 0;
+      const hasAssumed = consensus ? consensus.beds.some(b => b.assumed) : false;
+      const varyingRates = consensus && consensus.beds.length > 1 && new Set(consensus.beds.map(b => b.inPerHour).filter(finite)).size > 1;
+      const leadRate = consensus && consensus.lead && finite(consensus.lead.inPerHour) ? round(consensus.lead.inPerHour, 3) : null;
+      const useConsensusRate = Boolean(consensus && (distinctCrops > 1 || hasAssumed || varyingRates || (plantedBeds > 1 && !rate)) && leadRate > 0);
+      const effectiveRate = useConsensusRate ? leadRate : rate;
+      if (effectiveRate) {
+        soil[z.id] = { zone: { inPerHour: effectiveRate } };
+      }
     }
     const daysIn = crop => Math.max(...here.filter(o => o.crop === crop).map(o => o.ageDays), -1);
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
-    const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: kept.walk ? checkin(eng, kept.walk) : undefined, checkins: kept.past.map(w => checkin(eng, w)),
+    const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
       state, last, asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
