@@ -16,6 +16,8 @@ This repository holds the app and its checks. It contains no plan, no farm photo
 
 Select the white-crested chicken at the right end of the navigation bar or press Alt+K. Type a request such as “Show me the nursery” or “I picked 8 lb tomatoes in House A bed 2.” Suggestions appear as you type. Use the microphone for on-device dictation where supported. Review a proposed change and confirm it before it is saved.
 
+Ask for “Morning briefing” to hear today’s open jobs grouped by nursery and field. “Read my field tasks” gives up to three at a time, with quantities and destinations where available. “Tomorrow’s briefing” looks ahead. Scout uses an installed English voice and keeps the text available if the device lacks one.
+
 Routine commands run locally. If you opt in to Cloudflare AI for an unfamiliar request, Scout sends only the text you submit. The model cannot edit your plan.
 
 ## Where things are

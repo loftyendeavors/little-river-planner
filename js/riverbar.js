@@ -23,6 +23,7 @@
     climate: 'climate',
   };
   const examples = [
+    ['Daily briefing', 'Daily briefing'],
     ['Record a harvest', 'I picked '],
     ['Count seed stock', 'Count '],
     ['Complete a task', 'I sowed '],
@@ -64,6 +65,7 @@
       stopVoice?.();
       fn();
     };
+    return node;
   }
   function place() {
     if (bar.hidden) return;
@@ -75,6 +77,7 @@
     bar.style.maxHeight = Math.max(120, (vp?.height || innerHeight) + (vp?.offsetTop || 0) - top - 10) + 'px';
   }
   function clear() {
+    root.LRFScoutDay.stop();
     request?.abort();
     request = null;
     body.replaceChildren();
@@ -303,6 +306,47 @@
       if (id && !ctl.signal.aborted && fresh(state)) offer(routes.find(r => r.id === id));
     });
   }
+  function briefing(opts, state, offset = 0, list = opts.list) {
+    if (!fresh(state)) return stale();
+    const route = 'tasks:' + opts.when + ':' + opts.scope;
+    if (!F.riverRoutes().some(r => r.id === route)) return frame('Tasks are unavailable.');
+    const day = root.LRFScoutDay,
+      data = day.read(opts);
+    const page = day.page(data, offset);
+    frame(
+      data.heading,
+      data.count + (data.done ? ' · ' + data.done + ' done' : '') + (data.late ? ' · ' + data.late + ' earlier' : '')
+    );
+    box.blur();
+    let speaking;
+    const play = () => {
+      if (!fresh(state)) return stale();
+      if (speaking.textContent === 'Stop') return day.stop();
+      day.speak(list && page.items.length ? page.speech : data.summary, speaking);
+    };
+    speaking = button('Listen', play);
+    if (list) {
+      for (const item of page.items) {
+        add('strong', item.title);
+        add('small', item.detail);
+      }
+      if (page.more) button('Next jobs', () => briefing(opts, state, offset + 3, true));
+      if (offset) button('Previous jobs', () => briefing(opts, state, offset - 3, true));
+      button('Day at a glance', () => briefing(opts, state, 0, false));
+    } else {
+      for (const group of data.groups) {
+        const label = group.id === 'field' ? 'Field' : 'Nursery';
+        button(
+          label + ' · ' + group.rows.length,
+          () => briefing({ ...opts, scope: group.id }, state, 0, true),
+          [...new Set(group.rows.map(t => t.title))].slice(0, 3).join(' · ')
+        );
+      }
+      if (data.rows.length) button('Read my tasks', () => briefing(opts, state, 0, true));
+    }
+    button('Open Tasks', () => (fresh(state) ? go(route) : stale()));
+    play();
+  }
   async function submit() {
     const text = box.value.trim();
     if (!text) return;
@@ -316,6 +360,8 @@
     if (q === 'cancel') return close();
     if (previous && !fresh(previous)) return stale();
     if (previous && /^(?:yes|confirm|save|ok|do it)$/.test(q)) return review(previous.draft, previous);
+    const daily = root.LRFScoutDay.request(text);
+    if (daily && !previous) return briefing(daily, state);
     const target = root.LRFRiverNav.request(text),
       routes = F.riverRoutes();
     const route = routes.find(r => r.id === target.id || actions.norm(r.name) === actions.norm(target.query));
@@ -449,8 +495,12 @@
       true
     );
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) stopVoice?.();
+      if (document.hidden) {
+        stopVoice?.();
+        root.LRFScoutDay.stop();
+      }
     });
+    for (const event of ['plan', 'date']) A.on(event, () => root.LRFScoutDay.stop());
     root.addEventListener('resize', place);
     root.visualViewport?.addEventListener('resize', place);
     root.visualViewport?.addEventListener('scroll', place);

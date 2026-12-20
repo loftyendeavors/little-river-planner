@@ -64,6 +64,28 @@ def run(browser, width):
     count = "LRFApp.harvestEntries().length"
     lot = "LRFFind.river.call('preview_seed_count',{variety:'Sable Sprite',quantity:30,unit:'seeds'}).before"
     old, initial = ev(count), ev("LRFApp.state.undo.length")
+    # The briefing reads current Tasks groups, never dictation or a remote voice.
+    ev("""() => {
+      window.said = [];
+      Object.defineProperty(window, 'speechSynthesis', {configurable:true,value:{
+        getVoices:()=>[{lang:'en-US',localService:false},{lang:'en-US',localService:true}],
+        speak:u=>said.push([u.text,u.voice.localService]), cancel:()=>said.push('stop')
+      }});
+      window.SpeechSynthesisUtterance = class { constructor(text) {this.text=text} };
+    }""")
+    ask("Scout, morning briefing")
+    check("due today excludes the backlog and uses only local speech",
+          ev("said.length===1 && said[0][1] && /10 jobs/.test(said[0][0]) && /7 in the nursery/.test(said[0][0]) && /3 in the field/.test(said[0][0])"))
+    ask("Read my field tasks")
+    check("field detail follows the three open plantings without changing the plan",
+          ev("said[1]==='stop' && said[2][0].includes('Juniper Crown') && said[2][0].includes('99 plants') && !said[2][0].includes('basil')") and
+          not confirm.count() and ev("LRFApp.state.undo.length")==initial)
+    ask("Tomorrow's briefing")
+    check("tomorrow has its own jobs", ev("said.at(-1)[0].includes('scallion') && !said.at(-1)[0].includes('basil')"))
+    ev("speechSynthesis.getVoices=()=>[{lang:'en-US',localService:false}]")
+    ask("Describe my day")
+    check("text stays usable when only remote voices are installed", ev("said.at(-1)==='stop'") and "basil" in body.inner_text())
+    ev("delete window.speechSynthesis")
     pick = "Hey Scout, I picked 8 lb tomatoes in House A bed 2"
     ev("""() => {
       window.SpeechRecognition = class {
