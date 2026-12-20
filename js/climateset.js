@@ -174,7 +174,7 @@
       if (h.id === 'glass') {
         const set = all(h);
         const offsets = [set.h1, set.h2].filter(x => x && x.mode === 'AUTO').map(x => x.offset);
-        if (!offsets.every(Number.isFinite)) return MOST;
+        if (!offsets.every(x => Number.isInteger(x) && x >= 0 && x <= 31)) return null;
         return Math.max(50, Number.isFinite(floor) ? floor : 50) + Math.max(0, ...offsets);
       }
       return LEAST;
@@ -221,6 +221,7 @@
       if (h.hold) return 'Settings are locked: nothing can be sent to this house until you unlock them. It keeps running as it is.';
       if (isOffline(h)) return `${offlineText(h)} Nothing can be sent until it is read again.`;
       if (!settings(h)) return 'This house’s settings have not been read yet, so nothing can be sent.';
+      if (minSetF(h) === null) return 'Heater offset not read. Read the glass house settings again before making changes.';
       return '';
     }
     /** A change has gone out and the house has not been read again since: what is known of it is from before the change, so nothing is judged or sent by it. */
@@ -265,7 +266,9 @@
     }
     /** A set point by whole degrees. Night takes the pre-dawn one with it while the two are equal, unless `alone`. */
     function setTo(h, key, degrees, alone) {
-      const v = clamp(Math.round(degrees), minSetF(h), MOST);
+      const lo = minSetF(h);
+      if (lo === null) return false;
+      const v = clamp(Math.round(degrees), lo, MOST);
       const fields = { [FIELD[key]]: v };
       if (key === 'nite' && !alone && follows(h)) fields.difsp = v;
       if (key === 'dif' && !alone && follows(h)) fields.nitsp = v;

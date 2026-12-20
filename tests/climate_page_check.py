@@ -467,6 +467,20 @@ with sync_playwright() as pw:
     non_heat_ok = wait(page, "Read back.")
     check("on Glass GH at 40 F, a change unrelated to heat goes through", non_heat_ok and len(service["sent"]) == 2 and service["sent"][0][0] == "/houses/propose" and service["sent"][1][0] == "/houses/approve", service["sent"])
     context.close()
+    service["modes"]["h1"]["offset"] = None
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "57°")
+    open_house_controls(page, "Glass GH")
+    no_offset = page.evaluate("""() => {
+      const d = document.querySelector('[data-hook=climate-dial]');
+      const plus = d && d.querySelector('[data-at="g-sp1"]');
+      if (plus) plus.click();
+      return d && !d.querySelector('.grip') && (!plus || plus.disabled) && !d.textContent.includes('90°');
+    }""")
+    check("an unread automatic offset cannot offer maximum heat or send a change",
+          no_offset and "offset not read" in page.evaluate(TEXT) and not service["sent"], [no_offset, page.evaluate(TEXT)[:600]])
+    context.close()
     # Glass GH raised from 40 F to 52 F: history says "was 40", no "Put back" below 50 F; a further raise from 52 -> 54 offers Put back for Day only
     service.update({"prog_by_house": {"glass": {"daysp": 40, "nitsp": 40, "difsp": 40}}, "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, "guard_by_house": {"glass": 38}})
     service["sent"].clear()
