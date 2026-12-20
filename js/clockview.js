@@ -143,10 +143,48 @@
 
     if (clock.clockPending || clock.sendingItem) {
       const pending = clock.clockPending || clock.sendingItem.pending;
-      word = 'Sending';
+      const isUnconfirmed = Boolean(pending && pending.unconfirmed);
+      const runningNow = clock.items.find(it => it.station && it.station.running) || null;
+      word = isUnconfirmed ? 'Sent, not read back' : 'Sending';
       tone = 'soft';
-      sub = pending.label + ' · waiting for ' + clock.name + ' to read it back';
-      keys.push(WC.actionKey({ label: 'Suspend', kind: 'secondary', disabled: true }));
+      sub = isUnconfirmed
+        ? pending.label + ' · sent, not read back by Hydrawise status'
+        : pending.label + ' · waiting for ' + clock.name + ' to read it back';
+      if (runningNow) {
+        const stopBtn = WC.actionKey({
+          label: 'Stop',
+          kind: 'primary',
+          ariaLabel: 'Stop watering on ' + clock.name,
+          onClick: () => {
+            const runningCount = clock.items.filter(it => it.station && it.station.running).length;
+            if (runningCount > 1) {
+              S.sendCommand(clock, 'stopall', null, null, 'Stop all zones');
+            } else {
+              S.sendCommand(clock, 'stop', runningNow, null, 'Stop ' + runningNow.station.name);
+            }
+          }
+        });
+        stopBtn.dataset.hook = 'ck-home-stop';
+        keys.push(stopBtn);
+      }
+      if (isUnconfirmed && pending.action === 'suspendall') {
+        const resumeBtn = WC.actionKey({
+          label: 'Resume',
+          kind: 'primary',
+          ariaLabel: 'Resume ' + clock.name,
+          onClick: () => S.sendCommand(clock, 'resumeall', null, null, 'Resume ' + clock.name)
+        });
+        resumeBtn.dataset.hook = 'ck-home-resume';
+        keys.push(resumeBtn);
+      }
+      const cancelBtn = WC.actionKey({
+        label: 'Cancel',
+        kind: 'secondary',
+        ariaLabel: 'Cancel ' + pending.label,
+        onClick: () => S.cancelPending(clock, clock.clockPending ? null : clock.sendingItem)
+      });
+      cancelBtn.dataset.hook = 'ck-home-cancel';
+      keys.push(cancelBtn);
     } else if (clock.runningItem) {
       const r = clock.runningItem;
       word = 'Running';
@@ -191,7 +229,7 @@
       word = 'Suspended';
       tone = 'amber';
       sub = clock.clockSuspend
-        ? 'Until ' + S.formatFullDateTime(clock.clockSuspend.untilSec * 1000) + (clock.clockSuspend.byYou ? ', by you' : '')
+        ? 'Until ' + S.formatFullDateTime(clock.clockSuspend.untilSec * 1000)
         : 'All zones suspended';
       const resumeBtn = WC.actionKey({
         label: 'Resume',
@@ -305,6 +343,9 @@
       return item.plannedMins ? base + ' of ' + WC.formatMins(item.plannedMins) : base;
     }
     if (item.kind === 'sent') {
+      if (item.pending && item.pending.unconfirmed) {
+        return 'Sent, not read back';
+      }
       const act = item.pending && item.pending.action;
       if (act === 'stop') {
         return 'Stopping · waiting for the clock';
@@ -418,16 +459,28 @@
     }
 
     if (item.kind === 'sent' && item.pending) {
+      const isUnconfirmed = Boolean(item.pending.unconfirmed);
       const cancelBtn = WC.actionKey({ label: 'Cancel', kind: 'secondary', fullWidth: true, onClick: () => S.cancelPending(clock, item) });
       cancelBtn.dataset.hook = 'ck-sent-cancel';
-      const titleSent = 'Sent ' + S.formatClockTime(item.pending.sentAt) + (item.pending.minutes ? ' · ' + WC.formatMins(item.pending.minutes) : '');
+      const resumeBtn = isUnconfirmed && item.pending.action === 'suspend'
+        ? WC.actionKey({ label: 'Resume', kind: 'primary', fullWidth: true, onClick: () => S.sendCommand(clock, 'resume', item, null, 'Resume ' + name) })
+        : null;
+      if (resumeBtn) {
+        resumeBtn.dataset.hook = 'ck-panel-resume';
+      }
+      const titleSent = isUnconfirmed
+        ? 'Sent, not read back'
+        : 'Sent ' + S.formatClockTime(item.pending.sentAt) + (item.pending.minutes ? ' · ' + WC.formatMins(item.pending.minutes) : '');
+      const copySent = isUnconfirmed
+        ? item.pending.label + ' was sent, but Hydrawise status did not read it back yet.'
+        : 'Shows as done once ' + clock.name + ' reads it back, usually within a minute.';
       return h('div.ck-panel-body', { dataset: { hook: 'ck-zone-panel', mode: 'sent' } },
         header,
         h('div.ck-sent-box',
           h('strong.ck-sent-title', titleSent),
-          h('p.ck-muted', 'Shows as running once ' + clock.name + ' reads it back, usually within a minute.')),
+          h('p.ck-muted', copySent)),
         ...feedback,
-        h('div.ck-panel-stack', cancelBtn));
+        h('div.ck-panel-stack', resumeBtn, cancelBtn));
     }
 
     if (item.kind === 'run') {

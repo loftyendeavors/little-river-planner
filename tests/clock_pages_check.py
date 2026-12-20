@@ -195,6 +195,7 @@ SVC = {
     "cancelledWaiting": [],
     "failCommand": False,
     "holdReadback": False,
+    "omitSuspendedUntil": False,
     "waiting205": [
         {"id": "w1", "controller": 205, "zone": 2051, "relay": 1, "action": "run", "summary": "Run Berry Patch Large 20 min", "shortLabel": "run by hand waiting", "meantFor": "10 am", "madeAt": "Friday 9:58 am"},
         {"id": "w2", "controller": 205, "zone": 2053, "relay": 3, "action": "suspend", "summary": "Suspend Hill Garden 1 day", "shortLabel": "suspend waiting", "meantFor": "Saturday", "madeAt": "Friday 9:10 am"},
@@ -259,7 +260,7 @@ def service(route):
                 open_runs.append({"c": 175, "zone": zid, "start": info["start"], "planned": info["planned"], "by": info["by"]})
         controllers = [
             {"id": 175, "name": "175", "at": now, "totalSlots": 16, "zones": z175,
-             **({"suspendedUntil": SVC["suspended"][175]} if 175 in SVC["suspended"] else {})},
+             **({"suspendedUntil": SVC["suspended"][175]} if (175 in SVC["suspended"] and not SVC["omitSuspendedUntil"]) else {})},
             {"id": 205, "name": "205", "at": now - 19800, "offline": True, "offlineSince": now - 19800, "totalSlots": 4,
              "zones": z205, "waiting": SVC["waiting205"]},
             {"id": 301, "name": "Greenhouse #2", "at": now, "totalSlots": 4, "zones": zgh},
@@ -451,13 +452,35 @@ with sync_playwright() as pw:
               and page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Idle", list(SVC["commands"]))
 
         # Suspend 2 days -> Suspended with Resume -> Resume back to Idle
+        # Suspend when /hw/status omits suspendedUntil (main today before #695): never fake Suspended; show Sent, not read back with Resume and Cancel
         SVC["commands"].clear()
+        SVC["omitSuspendedUntil"] = True
         page.locator('[data-hook="ck-home-suspend"]').click()
         page.wait_for_timeout(200)
         check("Suspend panel shows 2 days default, Until date and skipped runs",
               page.locator('[data-hook="ck-suspend-panel"]').count() == 1
               and "Suspend 2 days" in page.locator('[data-hook="ck-suspend-confirm"]').inner_text())
         page.screenshot(path=str(shots / "clock-suspend-panel-1440.png"), full_page=True)
+        page.locator('[data-hook="ck-suspend-confirm"]').click()
+        tick(5000)
+        check("without suspendedUntil in status, Suspend stays Sent, not read back with Resume and Cancel",
+              len(SVC["commands"]) == 1 and SVC["commands"][0]["action"] == "suspendall"
+              and page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Sent, not read back"
+              and page.locator('[data-hook="ck-home-resume"]').count() == 1
+              and page.locator('[data-hook="ck-home-cancel"]').count() == 1
+              and page.locator('[data-hook="ck-tile-resume"]').count() == 0,
+              {"cmds": list(SVC["commands"]), "word": page.locator('[data-hook="ck-home-word"]').inner_text()})
+        page.locator('[data-hook="ck-home-cancel"]').click()
+        page.wait_for_timeout(200)
+        check("Cancel on Home clears unconfirmed clock-wide suspend back to Idle",
+              page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Idle")
+
+        # Suspend 2 days when /hw/status reports suspendedUntil -> Suspended with Resume -> Resume back to Idle
+        SVC["omitSuspendedUntil"] = False
+        SVC["suspended"].pop(175, None)
+        SVC["commands"].clear()
+        page.locator('[data-hook="ck-home-suspend"]').click()
+        page.wait_for_timeout(200)
         page.locator('[data-hook="ck-suspend-confirm"]').click()
         tick(5000)
         check("Suspend 2 days sends suspendall and shows Suspended with Resume after read-back",
@@ -474,13 +497,30 @@ with sync_playwright() as pw:
               SVC["commands"] == [{"action": "resumeall", "controller": 175}]
               and page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Idle", list(SVC["commands"]))
 
-        # Switch to 205 offline, Greenhouse #2 high current, and flow-meter clock
+        # Switch to 205 offline: clock-wide Suspend offers Cancel on Home and times out cleanly instead of sticking on Sending
         page.locator('[data-hook="ck-clock-pill"][data-clock="205"]').click()
         page.wait_for_timeout(250)
         check("205 offline control page shows Offline, waiting list with Cancel, and Offline status",
               page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Offline"
               and page.locator('[data-hook="ck-waiting"]').count() == 1
               and page.locator('[data-hook="ck-wait-cancel"]').count() == 2)
+        SVC["commands"].clear()
+        page.locator('[data-hook="ck-home-suspend"]').click()
+        page.wait_for_timeout(200)
+        page.locator('[data-hook="ck-suspend-confirm"]').click()
+        page.wait_for_timeout(300)
+        check("clock-wide Suspend on offline 205 offers Cancel on Home and never traps the clock on Sending",
+              page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Sending"
+              and page.locator('[data-hook="ck-home-cancel"]').is_visible())
+        tick(125000)
+        check("pending clock-wide Suspend on offline 205 leaves Sending after timeout with Cancel still reachable",
+              page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Sent, not read back"
+              and page.locator('[data-hook="ck-home-cancel"]').is_visible(),
+              page.locator('[data-hook="ck-home-word"]').inner_text())
+        page.locator('[data-hook="ck-home-cancel"]').click()
+        page.wait_for_timeout(200)
+        check("Cancel on Home returns offline 205 back to Offline",
+              page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Offline")
 
         page.locator('[data-hook="ck-clock-pill"][data-clock="301"]').click()
         page.wait_for_timeout(250)

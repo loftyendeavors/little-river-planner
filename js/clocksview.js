@@ -22,6 +22,7 @@
   const OFFLINE_STALE_SECONDS = 600;
   const READBACK_DELAY_MS = 4000;
   const PENDING_POLL_MS = 15000;
+  const PENDING_TIMEOUT_MS = 120000;
   const IDLE_POLL_MS = 60000;
   const GAL_PER_SQFT_INCH = 0.6233766;
 
@@ -35,7 +36,6 @@
     suspendDate: '',
     runDraft: {},            // zoneKey -> integer minutes
     pendingCmd: {},          // 'clock:<id>' or 'zone:<cId>:<zId>' -> pending record
-    confirmedSuspend: {},    // 'clock:<id>' or 'zone:<cId>:<zId>' -> { untilSec, byYou }
     cmdError: '',
     testNotice: '',
     host: null,
@@ -247,82 +247,125 @@
     hw.off = false;
     hw.serviceKey = key;
     hw.year = year;
-    state.pendingCmd = {};
-    state.confirmedSuspend = {};
+    clearAllPending();
     state.cmdError = '';
     state.testNotice = '';
     return true;
   }
 
+  function clearPendingKey(key) {
+    const rec = state.pendingCmd[key];
+    if (rec && rec.timeoutId) {
+      clearTimeout(rec.timeoutId);
+    }
+    delete state.pendingCmd[key];
+  }
+
+  function clearAllPending() {
+    for (const key of Object.keys(state.pendingCmd)) {
+      clearPendingKey(key);
+    }
+  }
+
   function hasPendingCommands() {
-    return Object.keys(state.pendingCmd).length > 0;
+    return Object.values(state.pendingCmd).some(rec => rec && !rec.unconfirmed);
+  }
+
+  function pruneExpiredPending() {
+    const now = nowMs();
+    let changed = false;
+    for (const [key, rec] of Object.entries(state.pendingCmd)) {
+      if (!rec || rec.unconfirmed) {
+        continue;
+      }
+      if (now - rec.sentAt >= PENDING_TIMEOUT_MS) {
+        if (rec.timeoutId) {
+          clearTimeout(rec.timeoutId);
+          rec.timeoutId = null;
+        }
+        if (rec.ack && (rec.action === 'suspendall' || rec.action === 'suspend')) {
+          rec.unconfirmed = true;
+        } else {
+          clearPendingKey(key);
+        }
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function closeSuspendPanelFor(targetId) {
+    if (state.panelMode !== 'suspend') {
+      return;
+    }
+    const matchesWhole = targetId == null && !state.suspendTarget;
+    const matchesZone = targetId != null && state.suspendTarget && state.suspendTarget.id === targetId;
+    if (matchesWhole || matchesZone) {
+      state.panelMode = 'none';
+      if (root.LRFClockView) {
+        root.LRFClockView.closeSheet();
+      }
+    }
   }
 
   function reconcileAfterStatus(status, ackedBeforePoll) {
+    pruneExpiredPending();
     if (!status || !Array.isArray(status.controllers)) {
       return;
     }
     const nowSec = status.now || Math.floor(nowMs() / 1000);
-    for (const [key, item] of Object.entries(state.confirmedSuspend)) {
-      if (item.untilSec <= nowSec) {
-        delete state.confirmedSuspend[key];
-      }
-    }
     for (const c of status.controllers) {
       const ck = pendingClockKey(c.id);
       const cPending = state.pendingCmd[ck];
       const zones = Array.isArray(c.zones) ? c.zones : [];
       const isOff = Boolean(c.offline === true || c.online === false || c.offlineSince);
+      const cSuspended = Boolean(c.suspendedUntil && c.suspendedUntil > nowSec);
       if (cPending) {
         const freshClock = !isOff && cPending.ack && ((Number(c.at) || 0) > (cPending.prevAt || 0) || Boolean(ackedBeforePoll && ackedBeforePoll.has(ck)));
         if (cPending.action === 'stopall' && !zones.some(z => z.running)) {
-          delete state.pendingCmd[ck];
-        } else if (cPending.action === 'suspendall' && ((c.suspendedUntil && c.suspendedUntil > nowSec) || freshClock)) {
-          state.confirmedSuspend[ck] = { untilSec: Number(c.suspendedUntil || cPending.untilSec), byYou: true };
-          delete state.pendingCmd[ck];
-          if (state.panelMode === 'suspend' && !state.suspendTarget) {
-            state.panelMode = 'none';
-            if (root.LRFClockView) {
-              root.LRFClockView.closeSheet();
+          clearPendingKey(ck);
+        } else if (cPending.action === 'suspendall') {
+          if (cSuspended) {
+            clearPendingKey(ck);
+            closeSuspendPanelFor(null);
+          } else if (freshClock) {
+            if (cPending.timeoutId) {
+              clearTimeout(cPending.timeoutId);
+              cPending.timeoutId = null;
             }
+            cPending.unconfirmed = true;
+            closeSuspendPanelFor(null);
           }
-        } else if (cPending.action === 'resumeall' && (!c.suspendedUntil || c.suspendedUntil <= nowSec) && freshClock) {
-          delete state.confirmedSuspend[ck];
-          for (const z of zones) {
-            delete state.confirmedSuspend[pendingZoneKey(c.id, z.id)];
-          }
-          delete state.pendingCmd[ck];
+        } else if (cPending.action === 'resumeall' && !cSuspended && freshClock) {
+          clearPendingKey(ck);
         }
       }
       for (const z of zones) {
         const zk = pendingZoneKey(c.id, z.id);
         const zPending = state.pendingCmd[zk];
-        if (z.running && state.confirmedSuspend[zk]) {
-          delete state.confirmedSuspend[zk];
-        }
-        if (z.running && state.confirmedSuspend[ck]) {
-          delete state.confirmedSuspend[ck];
-        }
         if (!zPending) {
           continue;
         }
+        const zSuspended = Boolean(z.suspendedUntil && z.suspendedUntil > nowSec);
         const freshZone = !isOff && zPending.ack && ((Number(c.at) || 0) > (zPending.prevAt || 0) || Boolean(ackedBeforePoll && ackedBeforePoll.has(zk)));
         if (zPending.action === 'run' && z.running) {
-          delete state.pendingCmd[zk];
+          clearPendingKey(zk);
         } else if (zPending.action === 'stop' && !z.running) {
-          delete state.pendingCmd[zk];
-        } else if (zPending.action === 'suspend' && ((z.suspendedUntil && z.suspendedUntil > nowSec) || freshZone)) {
-          state.confirmedSuspend[zk] = { untilSec: Number(z.suspendedUntil || zPending.untilSec), byYou: true };
-          delete state.pendingCmd[zk];
-          if (state.panelMode === 'suspend' && state.suspendTarget && state.suspendTarget.id === z.id) {
-            state.panelMode = 'none';
-            if (root.LRFClockView) {
-              root.LRFClockView.closeSheet();
+          clearPendingKey(zk);
+        } else if (zPending.action === 'suspend') {
+          if (zSuspended) {
+            clearPendingKey(zk);
+            closeSuspendPanelFor(z.id);
+          } else if (freshZone) {
+            if (zPending.timeoutId) {
+              clearTimeout(zPending.timeoutId);
+              zPending.timeoutId = null;
             }
+            zPending.unconfirmed = true;
+            closeSuspendPanelFor(z.id);
           }
-        } else if (zPending.action === 'resume' && (!z.suspendedUntil || z.suspendedUntil <= nowSec) && freshZone) {
-          delete state.confirmedSuspend[zk];
-          delete state.pendingCmd[zk];
+        } else if (zPending.action === 'resume' && !zSuspended && freshZone) {
+          clearPendingKey(zk);
         }
       }
     }
@@ -424,8 +467,8 @@
     const offlineSinceMs = c.offlineSince ? Number(c.offlineSince) * 1000 : (atSec > 0 ? atSec * 1000 : null);
     const clockRunsToday = hw.runs.filter(r => r && r.c === c.id && r.start && localDayKey(Date.parse(r.start)) === ctx.todayKey);
     const clockSuspend = c.suspendedUntil && c.suspendedUntil > ctx.nowSec
-      ? { untilSec: Number(c.suspendedUntil), byYou: false }
-      : (state.confirmedSuspend[ck] && state.confirmedSuspend[ck].untilSec > ctx.nowSec ? state.confirmedSuspend[ck] : null);
+      ? { untilSec: Number(c.suspendedUntil) }
+      : null;
     const clockPending = state.pendingCmd[ck] || null;
 
     const items = rawZones.map(st => {
@@ -442,8 +485,8 @@
         ? Number(st.highCurrentAt) * 1000
         : (st.fault && st.fault.at ? Number(st.fault.at) * 1000 : null);
       const zSuspend = st.suspendedUntil && st.suspendedUntil > ctx.nowSec
-        ? { untilSec: Number(st.suspendedUntil), byYou: false }
-        : (state.confirmedSuspend[zk] && state.confirmedSuspend[zk].untilSec > ctx.nowSec ? state.confirmedSuspend[zk] : clockSuspend);
+        ? { untilSec: Number(st.suspendedUntil) }
+        : clockSuspend;
       const zWaiting = waitingAll.filter(w => String(w.zone) === String(st.id) || Number(w.relay) === Number(st.relay));
       const plannedMins = openRun && openRun.planned > 0
         ? Math.max(1, Math.round(openRun.planned / 60))
@@ -510,8 +553,9 @@
       statusKind = 'suspended';
       statusLabel = 'Suspended';
     } else if (sendingItem || clockPending) {
+      const pendingRec = clockPending || (sendingItem && sendingItem.pending);
       statusKind = 'sending';
-      statusLabel = 'Sending';
+      statusLabel = pendingRec && pendingRec.unconfirmed ? 'Sent' : 'Sending';
     }
 
     return {
@@ -541,6 +585,7 @@
   }
 
   function buildClocks() {
+    pruneExpiredPending();
     const b = book();
     const zones = planZones();
     const status = hw.status;
@@ -683,11 +728,16 @@
       return;
     }
     const pKey = item ? pendingZoneKey(clock.id, item.station.id) : pendingClockKey(clock.id);
+    if (state.pendingCmd[pKey] && state.pendingCmd[pKey].timeoutId) {
+      clearTimeout(state.pendingCmd[pKey].timeoutId);
+    }
     const pendingRec = {
       action: action,
       sentAt: nowMs(),
       prevAt: Number(clock.controller.at) || 0,
       ack: false,
+      unconfirmed: false,
+      timeoutId: null,
       label: summaryText,
       minutes: action === 'run' ? Math.round(Number(amount)) : null,
       untilSec: body.until || null,
@@ -695,6 +745,14 @@
       zoneId: item ? item.station.id : null,
       zoneName: item ? item.station.name : ''
     };
+    pendingRec.timeoutId = setTimeout(() => {
+      if (state.pendingCmd[pKey] !== pendingRec) {
+        return;
+      }
+      if (pruneExpiredPending() && state.active) {
+        draw();
+      }
+    }, PENDING_TIMEOUT_MS + 50);
     state.pendingCmd[pKey] = pendingRec;
     draw();
 
@@ -706,6 +764,7 @@
         load(true);
       }, READBACK_DELAY_MS);
     }, ex => {
+      clearTimeout(pendingRec.timeoutId);
       delete state.pendingCmd[pKey];
       state.cmdError = (ex && ex.message) || 'Hydrawise could not be reached.';
       UI.toast(state.cmdError);
@@ -725,6 +784,7 @@
     if (!pending) {
       return;
     }
+    clearTimeout(pending.timeoutId);
     if (pending.action === 'run' && item) {
       sendCommand(clock, 'stop', item, null, 'Stop ' + item.station.name);
       return;
