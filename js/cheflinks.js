@@ -359,7 +359,12 @@
         return open(token);
       };
       if (found) return { ...open(found.token), setup: found.setup, paused: found.paused, save,
-        reply: note => call(ctx, 'PUT', found.token, { note, id: crypto.randomUUID(), version: found.version }) };
+        reply: async note => {
+          const saved = await call(ctx, 'PUT', found.token, { note, id: crypto.randomUUID(), version: found.version });
+          // A note advances this same link. Keep the revision for the next note or sheet update.
+          if (saved.version) found.version = saved.version;
+          return saved;
+        } };
       return { create: () => save(null), save };
     }
     async function inbox() {
