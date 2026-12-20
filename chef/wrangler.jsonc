@@ -1,5 +1,5 @@
 // How Cloudflare puts up the chef link (chef/worker.js and the page in chef/dist), through its Git connection to this repository.
-// A Worker of its own, apart from the plan sync service: it holds no farm data but the sample fixture.
+// Restaurant data is read from the plan sync service. No sample is shipped.
 // In the dashboard (the Worker, Settings, Builds):
 //   Build command     cd chef && npm ci && npm run build && node build-page.cjs && node ../tests/chefsnap_test.cjs
 //   Deploy command    npx wrangler@4.173.1 deploy -c chef/wrangler.jsonc

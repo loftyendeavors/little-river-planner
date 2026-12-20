@@ -1,25 +1,26 @@
 import { firstDelivery, openOrders, orderMenu } from './ordering'
+import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
-import { ChartNoAxesGantt, Sun, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, SlidersHorizontal, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Pencil, X } from 'lucide-react'
+import { Flower2, CalendarRange, ChartNoAxesGantt, Sun, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, SlidersHorizontal, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Pencil, X } from 'lucide-react'
 import type { Answer, Req as StoredRequest, Saved as StoredData } from './store'
-type Req = StoredRequest & {variant?:string,more?:More,section?:Row['kind'],product?:string,unit?:string}
+type Req = StoredRequest & {missingDate?:string,variant?:string,more?:More,section?:Row['kind'],product?:string,unit?:string}
 type Saved = Omit<StoredData,'requests'> & {requests:Req[],retaking?:boolean,receipt?:Receipt,conflict?:Receipt,changes?:string[],calendar?:{kind:Row['kind'],mode:ViewMode,month:string,scope?:Scope,focus?:number}}
 
 // ---------- the snapshot, made into rows ----------
 type Variety = { id: string, name: string, photo: string, price?: number, plan?: number[], weeks?:number[] }
-type Row = { id: string, name: string, unit: string, price: number, kind: 'veg' | 'micro', photo: string, min: number, weekly: number[], varieties: Variety[], countWord?: [string, string] }
-type Card = { key: string, section: 'veg' | 'micro', row: Row }
+type Row = { id: string, name: string, unit: string, price: number, kind: 'veg' | 'micro' | 'flower', photo: string, min: number, weekly: number[], varieties: Variety[], countWord?: [string, string] }
+type Card = { key: string, section: Row['kind'], row: Row }
 
 let SNAP: any
 let ROWS: Row[] = []
 let MIXES: Row[] = []
 let HAVE = new Set<string>()
-const ICON = {veg:Leaf, micro:Sprout}
-const SECTION = { veg: 'Crops', micro: 'Microgreens' }
+const ICON = {veg:Leaf, micro:Sprout, flower:Flower2}
+const SECTION = { veg: 'Crops', micro: 'Microgreens', flower:'Flowers' }
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -51,12 +52,12 @@ const kitchen = [
   ['Leafy greens', ['bok_choy','cabbage','kale','lettuce']],
   ['Herbs', ['basil','parsley']],
   ['Roots & bulbs', ['carrots','fennel','kohlrabi','onions','potatoes','radishes','turnips']],
-  ['Summer vegetables', ['asian_eggplant','bush_beans','cucumbers','peppers','seasoning_peppers']],
+  ['Summer vegetables', ['asian_eggplant','bush_beans','cucumbers','peppers','seasoning_peppers','snap_peas']],
   ['Tomatoes', ['tomatoes','field_tomatoes','cherry_tomatoes','grape_tomatoes']],
   ['Berries', ['blackberries','raspberries']]
 ] as const
 const kitchenOrder = new Map<string,{label:string,order:number}>(kitchen.flatMap(([label,ids],i)=>ids.map((id,j)=>[id,{label,order:i*100+j}] as const)))
-const groupOf = (r:Row)=>r.kind==='micro'?'Microgreens':kitchenOrder.get(r.id)?.label || kitchenOrder.get((r as any).category||r.photo)?.label || 'Other crops'
+const groupOf = (r:Row)=>r.kind==='micro'?'Microgreens':r.kind==='flower'?'Flowers':kitchenOrder.get(r.id)?.label || kitchenOrder.get((r as any).category||r.photo)?.label || 'Other crops'
 const orderOf = (r:Row)=>kitchenOrder.get(r.id)?.order ?? kitchenOrder.get((r as any).category||r.photo)?.order ?? 10000
 function GroupName({rows,index}:{rows:Row[],index:number}){
   const r=rows[index]
@@ -67,7 +68,7 @@ function GroupName({rows,index}:{rows:Row[],index:number}){
 function init(raw: any) {
   SNAP = raw
   const allows=(kind:string)=>!raw.kinds?.length||raw.kinds.includes(kind)
-  ROWS = (allows('veg') && raw.crops || []).filter((r:any)=>r.kind==='veg').map((c: any) => ({ ...c, min: c.min || 0, varieties: c.varieties || [] }))
+  ROWS = (raw.crops || []).filter((r:any)=>allows(r.kind)).map((c: any) => ({ ...c, min: c.min || 0, varieties: c.varieties || [] }))
     .sort((a: Row, b: Row) => orderOf(a)-orderOf(b) || a.name.localeCompare(b.name))
   MIXES = (allows('micro') && raw.trays?.mixes || []).map((m: any) => ({ id: m.id, name: m.name, unit: 'tray', price: m.price, kind: 'micro', photo: m.photo, min: 1, weekly: m.weekly, varieties: [] }))
 }
@@ -77,7 +78,7 @@ function Preference({data,r}:{data:Saved,r:Row}){
   return null
 }
 const answered = (cards:Card[],data:Saved) => cards.every(c=>['yes','no','maybe','later'].includes(data.picks[c.key]))
-const offered = (): ('veg' | 'micro')[] => (['veg', 'micro'] as const).filter(k => k === 'micro' ? MIXES.length > 0 : ROWS.some(r => r.kind === k))
+const offered = (): Row['kind'][] => (['veg', 'micro','flower'] as const).filter(k => k === 'micro' ? MIXES.length > 0 : ROWS.some(r => r.kind === k))
 const rowsOf = (kind: string) => kind === 'micro' ? MIXES : ROWS.filter(r => r.kind === kind)
 const rowById = (id: string) => ROWS.find(r => r.id === id) || MIXES.find(r => r.id === id)
 const pickKey = (r: Row) => r.id
@@ -101,7 +102,12 @@ export function chefState(source:Saved){
 }
 
 // ---------- words and figures ----------
-const md = (i: number) => { const [, m, d] = SNAP.mondays[i].split('-'); return MON[+m - 1] + ' ' + +d }
+const md = (i: number) => {
+  const date = SNAP.mondays[i]
+  if(!date) return 'Earlier date'
+  const [, m, d] = date.split('-')
+  return MON[+m - 1] + ' ' + +d
+}
 function span(a: number, b: number) {
   if (a === b) return md(a)
   const same = SNAP.mondays[a].slice(5, 7) === SNAP.mondays[b].slice(5, 7)
@@ -123,8 +129,8 @@ const fig = (n: number) => String(Math.round(n * 10) / 10)
 const money = (n: number) => '$' + n.toFixed(2)
 const UNIT: Record<string, [string, string]> = { lb: ['lb', 'lb'], head: ['head', 'heads'], bunch: ['bunch', 'bunches'], stem: ['stem', 'stems'], each: ['each', 'each'], pint: ['pint', 'pints'], oz: ['oz', 'oz'], tray: ['tray', 'trays'] }
 const COUNTS:Record<string,[string,string]>={bok_choy:['head','heads'],fennel:['bulb','bulbs']}
-const unitOf = (r: Row, n: number) => (r.countWord || (r.unit==='each'&&COUNTS[r.id]) || UNIT[r.unit] || [r.unit, r.unit])[n === 1 ? 0 : 1]
-const priceOf = (r: Row) => r.unit === 'each' ? money(r.price) + ' each' : money(r.price) + '/' + (UNIT[r.unit] || [r.unit])[0]
+const unitOf = (r: Row, n: number) => (r.countWord || (r.unit==='each'&&(COUNTS[r.id]||COUNTS[(r as any).category||r.photo])) || UNIT[r.unit] || [r.unit, r.unit])[n === 1 ? 0 : 1]
+const priceOf = (r: Row) => unitOf(r,1) === 'each' ? money(r.price) + ' each' : money(r.price) + '/' + unitOf(r,1)
 const peak = (r: Row) => Math.max(...r.weekly)
 function runs(w: number[]) {
   const out: [number, number][] = []
@@ -150,6 +156,10 @@ export function reconcile(source:Saved):Saved {
   const requests:Req[]=[]
   const changes=[...(source.changes||[])]
   for(const q of source.requests){
+    if(q.missingDate){
+      changes.push(q.missingDate)
+      continue
+    }
     if(q.more&&q.state==='draft'){
       const m=q.more
       const r=rowById(m.row)
@@ -204,7 +214,7 @@ function fits(input:any,requests:Req[]){
     (input.amount>0 || !shown(r,i,requests)?.amount))
 }
 
-// ---------- photos (only from the store; none means a plain tile) ----------
+// ---------- photos (catalog and bundled originals) ----------
 // Source margins measured once from the approved files, in 1280px coordinates.
 const margins: Record<string, [number,number]> = {"v_always_sunny_gold":[217,207],"v_red_long_of_tropea":[200,230],"v_prospera_renee":[197,197],"v_prairie_sun":[195,239],"v_viviana_pink":[209,209],"v_stox_deep_rose":[26,161],"v_cannes_mix_ii_iii":[199,256],"v_hakurei":[195,195],"v_coco_mix":[163,163],"v_sunpeach":[226,274],"v_evening_star":[0,59],"v_joan_j":[139,158],"v_kardinata":[182,182],"v_mellow_star":[334,249],"v_amalfi":[0,47],"daucus":[186,211],"v_birthday_party_mix":[209,209],"v_gold_star":[32,0],"v_blushella":[196,158],"v_double_frappe_apricot_2":[70,166],"v_contessa":[148,148],"v_purple_kisses":[180,180],"v_glow_stix_sunrise_mix":[118,118],"v_sweet_ark_ponca":[94,0],"v_vincent_s_fresh":[18,0],"v_prime_ark_freedom":[136,136],"v_stox_silver":[182,182],"v_samurai_252":[56,0],"v_stox_rose_pink":[230,172],"v_white_button":[144,144],"v_deco_jaune":[0,36],"v_noblessa":[156,198],"v_honeysnax":[206,180],"v_rose":[202,202],"v_mocha":[46,0],"v_solo_white":[144,210],"v_attracta":[188,188]}
 function usable(id: string) {
@@ -247,7 +257,7 @@ function PhotoArea({photo,name}: {photo: string, name: string}) {
 const Mark = () => <i className="mark" aria-hidden="true"/>
 
 function Brand() {
-  return <div className="brand"><Mark/><b>{SNAP.farm.name || 'The farm'}</b><span className="who">{SNAP.restaurant.name}</span></div>
+  return <div className="brand"><Mark/><b>{SNAP.farm.name}</b><span className="who">{SNAP.restaurant.name}</span></div>
 }
 
 // One line said once, while it holds: no signal, or a phone that cannot keep choices.
@@ -328,11 +338,11 @@ function Tiles({ items, hearts, onHeart, label }: { items: Variety[], hearts: st
 function harvestPositions(months:Month[]){
   const positions:number[]=[]
   months.forEach(({weeks},m)=>weeks.forEach((w,j)=>{positions[w]=100*(m+j/weeks.length)/months.length}))
-  positions.push(100)
+  if(months.length)positions[months[months.length-1].weeks.slice(-1)[0]+1]=100
   return positions
 }
 function HarvestScale({weekly,compact=false}:{weekly:number[],compact?:boolean}){
-  const months=useMemo(monthsOf,[])
+  const months=useMemo(()=>guideMonths(monthsOf(),[...ROWS,...MIXES]),[])
   const pct=useMemo(()=>harvestPositions(months),[months])
   const ranges=runs(weekly)
   const high=Math.max(...weekly)
@@ -343,7 +353,7 @@ function HarvestScale({weekly,compact=false}:{weekly:number[],compact?:boolean})
     )}{peaks.map(([a,b])=><i className="peakRun" key={a} style={{left:pct[a]+'%',right:Math.max(0,100-pct[b+1])+'%'}}/>)}</span>
     <span className="monthChart">
       {months.map(({m,y,weeks},i)=><span key={y+'-'+m} className={weeks.some(w=>weekly[w]>0)?'monthSlot growing':'monthSlot'}>
-        <span>{(compact||months.length>10)&&i%2!==0?'':MON[m]}</span>
+        <span>{compact&&i%2!==0?'':months.length>10?MON[m][0]:MON[m]}</span>
       </span>)}
     </span>
   </span>
@@ -394,7 +404,7 @@ function Interview({ data, set, done }: { data: Saved, set: (f: (d: Saved) => Sa
   const micro = card.section === 'micro'
   const {weekly,name,unit,price:unitCost,varieties:items,photo}=r
   const price=money(unitCost)
-  const basis=unit==='each'?'each':'per '+(UNIT[unit] || [unit])[0]
+  const basis=unitOf(r,1)==='each'?'each':'per '+unitOf(r,1)
   const picture = !!photo && HAVE.has(photo)
   const Symbol = ICON[card.section]
   useEffect(() => {
@@ -489,18 +499,39 @@ function guideMonths(months:Month[],rows:Row[]){
 function monthTotal(weeks:ReturnType<typeof coverage>,m:Month){
   return m.weeks.reduce((sum,i)=>sum+weeks[i].n,0)
 }
-function MonthAmount({r,n}:{r:Row,n:number}){
+// Format the sum, so two half-pound weeks still count as a pound.
+function seasonFigure(r:Row,n:number){
+  if(r.unit!=='lb'&&r.unit!=='oz')return fig(n)
+  return n>0&&n<1?'<1':String(Math.floor(n))
+}
+function seasonQuantity(r:Row,n:number){
+  const value=seasonFigure(r,n)
+  return (value==='<1'?'under 1':value)+' '+unitOf(r,n)
+}
+function plannedQuantity(r:Row,n:number,weekly:boolean){
+  // Keep the actual order exact even in the expanded Season row.
+  if(!weekly&&r.unit==='lb'&&n%1===0.5)return (n>=1?Math.floor(n)+' lb ':'')+'8 oz'
+  return quantity(r,n)
+}
+function GuideMark({weeks,i,top}:{weeks:ReturnType<typeof coverage>,i:number,top:number}){
+  const w=weeks[i]
+  const classes=['mapMark',w.n&&'on',w.high&&'isPeak',w.planned&&'hasPlan',w.n&&w.n===top&&'raised',
+    weeks[i-1]?.n!==top&&'peakStart',weeks[i+1]?.n!==top&&'peakEnd',
+    !weeks[i-1]?.n&&'starts',!weeks[i+1]?.n&&'ends']
+  return <span className={classes.filter(Boolean).join(' ')}/>
+}
+function MonthAmount({r,n,weekly=false}:{r:Row,n:number,weekly?:boolean}){
   if(!n)return null
-  const value=String(n).replace('.5','½').replace(/^0½$/,'½')
+  const value=weekly?String(n).replace('.5','½').replace(/^0½$/,'½'):seasonFigure(r,n)
   const unit=unitOf(r,n)
-  const compact=r.unit==='each'&&unit==='each'?'ea':unitOf(r,1)
+  const compact=r.unit==='bunch'?'bu':unit==='each'?'ea':unit
   return <span className="mapAmount" data-digits={value.length}>
-    <b>{value}</b><span className="fullUnit">{unit}</span><span className="shortUnit">{compact}</span>
+    <b>{value}</b><span className="fullUnit">{unit}</span><span className="shortUnit" title={unit}>{compact}</span>
   </span>
 }
-function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:any){
+function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,weekly}:any){
   const [open,expand]=useState('')
-  const focusMonth=months.find((m:Month)=>m.weeks[0]===focus)
+  const focusMonth=weekly&&(months.find((m:Month)=>m.weeks.includes(focus))||months[0])
   const zoom=!!focusMonth
   const index=months.indexOf(focusMonth)
   const choose=(i:number)=>{setFocus(months[i]?.weeks[0]??-1);expand('')}
@@ -509,15 +540,15 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:an
   return <div className={'seasonMap'+(zoom?' closeMap':'')+(size>9?' longMap':'')} style={{'--cols':size} as any}>
     <div className="mapSticky">
       {zoom?<div className="mapZoom">
-        <button onClick={()=>choose(-1)}><ChartNoAxesGantt size={18}/>All months</button>
+        <span>Weekly totals</span>
         <button className="zoomNav" aria-label="Previous month" disabled={!index} onClick={()=>choose(index-1)}><ChevronLeft size={19}/></button>
         <b aria-live="polite">{MONTH[focusMonth.m]} {focusMonth.y}</b>
         <button className="zoomNav" aria-label="Next month" disabled={index===months.length-1} onClick={()=>choose(index+1)}><ChevronRight size={19}/></button>
-      </div>:null}
+      </div>:<div className="guideCaption"><strong>Monthly totals</strong><span>Tap a month for weeks</span></div>}
       <div className="guideKey"><span><i/>Available</span><span><i/>At peak</span><span><i/>Your plan</span></div>
       <div className="mapLine mapAxis">
-        <span className="axisTitle">{zoom?'Harvest dates':<><ZoomIn size={15}/>Tap a month</>}</span>
-        <div className="mapColumns">{zoom?focusMonth.weeks.map((i:number)=><b key={i}>{Number(SNAP.mondays[i].slice(8))}</b>):
+        <span className="axisTitle">{zoom?'Week of':<><ZoomIn size={15}/>Tap a month</>}</span>
+        <div className="mapColumns">{zoom?focusMonth.weeks.map((i:number)=><b key={i}>{md(i)}</b>):
           months.map((m:Month,j:number)=><button key={m.weeks[0]} onClick={()=>choose(j)} aria-label={'See '+MONTH[m.m]+' '+m.y+' by week'}>
             <span>{MON[m.m]}</span><b>{MON[m.m][0]}</b></button>)}</div>
       </div>
@@ -525,24 +556,30 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:an
     {!visible.length&&<p className="emptyList">{!rows.length&&scope==='My plan'?'Amounts you enter in Month appear here.':!rows.length&&scope==='My picks'?'Say Yes to a crop or save a variety with the heart to see it here.':'No harvests for this selection.'}</p>}
     {visible.map((r:Row,j:number)=>{
       const weeks=coverage(r,data.requests)
+      // Height follows the visible dates. Dark green always means the season high.
+      const marks:typeof weeks=zoom?focusMonth.weeks.map((i:number)=>weeks[i]):weeks
+      const top=Math.max(...marks.map(w=>w.n))
       const dates=weeks.flatMap((w,i)=>w.n?[i]:[])
       const totals=months.map((m:Month)=>monthTotal(weeks,m))
-      const amounts=months.flatMap((m:Month,k:number)=>totals[k]?[MON[m.m]+' '+quantity(r,totals[k])]:[]).join(', ')
+      const amounts=months.flatMap((m:Month,k:number)=>totals[k]?[MON[m.m]+' '+seasonQuantity(r,totals[k])]:[]).join(', ')
       const highs=dates.filter(i=>weeks[i].high)
       const expanded=open===r.id
       const name=foodName(r)
-      const title=<> <span className="thumb"><Pic id={r.photo}/></span><span>{r.name}{zoom&&<small>{unitOf(r,2)}</small>}</span></>
+      const title=<> <span className="thumb"><Pic id={r.photo}/></span><span>{r.name}</span></>
       const toggleRow=()=>expand(expanded?'':r.id)
       return <React.Fragment key={r.id}>
         {(!j||groupOf(r)!==groupOf(visible[j-1]))&&<h2 className="mapGroup">{groupOf(r)}</h2>}
-        {zoom?<div className={'mapLine weekLine'+(expanded?' opened':'')}>
+        {zoom?<div className={'mapLine weekLine seasonRow'+(expanded?' opened':'')}>
           <button className="mapName" aria-expanded={expanded} aria-label={name+' details'} onClick={toggleRow}>{title}</button>
-          <div className="mapColumns">
-            {focusMonth.weeks.map((i:number)=>{
+          <div className="mapColumns weekAmounts">
+            {focusMonth.weeks.map((i:number,k:number)=>{
               const w=weeks[i]
-              return w.n?<button key={i} className={'supplySpot'+(w.high?' isPeak':'')}
-                aria-label={name+', '+md(i)+', '+quantity(r,w.n)+' available'+(w.high?', at peak':'')+(w.planned?', '+quantity(r,w.planned)+' planned':'')+', edit amount'}
-                onClick={()=>locate({r,i})}><b>{fig(w.n)}</b>{!!w.planned&&<span>{fig(w.planned)}</span>}</button>:<span key={i} className="noSpot">–</span>
+              return w.n?<button key={i} className="mapChunk supplySpot"
+                aria-label={name+', '+md(i)+', '+quantity(r,w.n)+' available'+(w.high?', at peak':w.n===top?', highest this month':'')+(w.planned?', '+quantity(r,w.planned)+' planned':'')+', edit amount'}
+                onClick={()=>locate({r,i})}>
+                  <MonthAmount r={r} n={w.n} weekly/>
+                  <GuideMark weeks={marks} i={k} top={top}/>
+                </button>:<span key={i} className="mapChunk noSpot"><span className="mapMark"/></span>
             })}
           </div>
         </div>:<button className={'mapLine seasonRow'+(expanded?' opened':'')} aria-expanded={expanded} onClick={toggleRow}
@@ -551,18 +588,15 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:an
           <span className="mapColumns" aria-hidden="true">{months.map((m:Month,k:number)=>
             <span className="mapChunk" key={m.weeks[0]}>
               <MonthAmount r={r} n={totals[k]}/>
-              {m.weeks.map(i=>{
-              const w=weeks[i]
-              return <span key={i} className={'mapMark'+(w.n?' on':'')+(w.high?' isPeak':'')+(w.planned?' hasPlan':'')+(!weeks[i-1]?.high?' peakStart':'')+(!weeks[i+1]?.high?' peakEnd':'')+(!weeks[i-1]?.n?' starts':'')+(!weeks[i+1]?.n?' ends':'')}/>
-            })}</span>)}</span>
+              {m.weeks.map(i=><GuideMark key={i} weeks={weeks} i={i} top={top}/>)}</span>)}</span>
         </button>}
         {expanded&&<div className="mapInfo">
           <div className="mapInfoTop"><b>{name}</b><span>{priceOf(r)}</span></div>
           <p><span>Available</span><b>{weeksText(dates)}</b></p>
           <p><span>{zoom?'Month total':'By month'}</span><b>{zoom?quantity(r,totals[index]):amounts}</b></p>
-          <p><span>At peak</span><b>{weeksText(highs)} · {quantity(r,peak(r))} per week</b></p>
+          <p><span>At peak</span><b>{weeksText(highs)} · {zoom?quantity(r,peak(r)):seasonQuantity(r,peak(r))} per week</b></p>
           {data.requests.filter((q:Req)=>q.row===r.id&&hasAmount(q)).map((q:Req)=>
-            <p className="infoOrder" key={q.id}><span>Your plan</span><b>{titleFor(r,q)} · {quantity(r,q.amount)} · {weeksText(q.weeks)}</b></p>)}
+            <p className="infoOrder" key={q.id}><span>Your plan</span><b>{titleFor(r,q)} · {plannedQuantity(r,q.amount,weekly)} · {weeksText(q.weeks)}</b></p>)}
           <button className="openPlan" onClick={()=>ask(r,undefined,focusMonth)}><CalendarDays size={17}/>Plan {r.name.toLowerCase()}</button>
           {!!r.varieties.length&&<VarietyList r={r} data={data} heart={heart} ask={(crop:Row,v:Variety)=>ask(crop,v,focusMonth)}/>}
         </div>}
@@ -571,23 +605,43 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart}:an
   </div>
 }
 
+const smallUnits:Record<string,string>={bunch:'bu',head:'hd',stem:'st',each:'ea',pint:'pt'}
+function peakDays(r:Row,month:Month){
+  const available=harvest(r)
+  const high=peak(r)
+  const unit=unitOf(r,1)
+  return month.weeks.map(i=>({
+    i,n:available[i],unit:smallUnits[unit]||unit,highest:available[i]>0&&available[i]===high
+  }))
+}
 function PeakGallery({rows,month,locate,data,monthAway,showMonths}:any){
   return <div className="peakBoard">
-    <div className="peakHeading"><Sun size={19}/><span>Each crop’s highest weekly supply</span>{monthAway&&<button onClick={showMonths}><CalendarDays size={16}/>{MON[month.m]}</button>}</div>
+    <div className="peakHeading"><Sun size={19} aria-hidden="true"/><span>Dark green marks peak weeks.</span>{monthAway&&<button onClick={showMonths}><CalendarDays size={16}/>{MON[month.m]}</button>}</div>
     <div className="peakGallery">
       {rows.map((r:Row,j:number)=>{
         const high=peakWeeks(r,month)
-        const plan=high.filter(i=>shown(r,i,data.requests)?.amount)
+        const days=peakDays(r,month)
+        const plan=days.filter(d=>d.n&&shown(r,d.i,data.requests)?.amount).map(d=>d.i)
         return <article key={r.id} className="peakTile">
-          <button className="peakPicture" aria-label={'Plan '+foodName(r)+', '+quantity(r,peak(r))+' at peak on '+weeksText(high)}
+          <button className="peakPicture" aria-label={'Plan '+foodName(r)+', '+quantity(r,peak(r))+' at peak for weeks starting '+weeksText(high)}
             onClick={()=>locate({r,dates:high})}>
-            <span className="peakImage"><Pic id={r.photo} eager={j<6}/>{!!plan.length&&<span className="plannedFlag"><Pencil size={13}/>In plan</span>}</span>
+            <span className="peakImage"><Pic id={r.photo} card eager={j<6}/>{!!plan.length&&<span className="plannedFlag"><Pencil size={13}/>In plan</span>}</span>
             <span className="peakTitle"><b>{r.name}</b><span>{quantity(r,peak(r))} <small>per week</small></span></span>
           </button>
-          <div className="peakBand" role="group" aria-label={MONTH[month.m]+' peak dates for '+foodName(r)}>
-            {month.weeks.map((i:number)=>high.includes(i)?
-              <button key={i} aria-label={'Plan '+foodName(r)+' on '+md(i)} className={plan.includes(i)?'plannedDay':''} onClick={()=>locate({r,i})}>{Number(SNAP.mondays[i].slice(8))}</button>:
-              <span key={i}>{Number(SNAP.mondays[i].slice(8))}</span>)}
+          <span className="peakWeeks">Weeks starting in {MON[month.m]}</span>
+          <div className="peakBand" role="group" aria-label={'Weekly supply of '+foodName(r)+' in '+MONTH[month.m]}>
+            {days.map(({i,n,unit,highest})=>{
+              const date=Number(SNAP.mondays[i].slice(8))
+              const label=foodName(r)+', week of '+md(i)
+              if(!n)return <span key={i} className="peakEmpty" role="img" aria-label={label+', unavailable'}><b>{date}</b><span>—</span></span>
+              const planned=plan.includes(i)
+              return <button key={i} className={(highest?'bestWeek':'')+(planned?' plannedDay':'')}
+                aria-label={'Plan '+label+', '+quantity(r,n)+' available'+(highest?', highest supply':'')+(planned?', in your plan':'')}
+                onClick={()=>locate({r,i})}>
+                <b>{date}</b>
+                <span className="peakQty">{fig(n)} <small>{unit}</small></span>
+              </button>
+            })}
           </div>
         </article>
       })}
@@ -774,13 +828,15 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
   const prior=booked>0&&!amount&&!active
   const showUnit=prior||!!value||((active||!showSupply)&&!full&&!skipped)
   const size=String(Math.max(1,Math.min(4,value.length)))+'ch'
+  const empty = !active&&!value&&!prior&&!full&&!skipped
   const cell=<label key={i} htmlFor={editable?inputId:undefined}
     className={'dateCell'+(!editable?' isOff':'')+(active?' writing':'')+(amount||booked?' filled':'')+(over||error?' over':'')}>
     <span className="dayName">{md(i)}</span>
     {showSupply&&<span className="amountOpen" aria-label={editable?quantity(r,left)+' available':'Unavailable'}>
       {editable||total?<Amount r={r} n={left}/>: '–'}
     </span>}
-    {editable?<span className={'amountField'+(!active&&!value&&!prior&&!full&&!skipped?' unset':'')+(prior?' previous':'')} style={{'--num':size} as React.CSSProperties}>
+    {editable?<span className={'amountField'+(empty?' unset':'')+(prior?' previous':'')} style={{'--num':size} as React.CSSProperties}>
+      {empty&&<Pencil aria-hidden="true" size={15}/>}
       <input id={inputId} type="text" inputMode={r.unit==='lb'?'decimal':'numeric'} enterKeyHint="done" autoComplete="off"
         aria-label={label} aria-describedby={active?'weekFeedback':undefined} aria-invalid={!!error||over}
         value={value} placeholder={prior?fig(booked):skipped?'Skip':full?'Ask':'0'} onFocus={e=>{start();e.currentTarget.select()}}
@@ -993,11 +1049,11 @@ function moreMatch(q:Req,context:More){
 function extraQuote(r:Row,variant:string,i:number,requests:Req[],value:string){
   const v=variantFor(r,variant)
   const quote=weeklyQuote(r,v,i,requests)
-  const room=quote.max+quote.booked
+  const room=variant?quote.max+quote.booked:r.weekly[i]
   const {n,error}=amountCheck(r,value)
   const problem=!quote.inSeason||(variant&&!v)||quote.locked?'Choose another date.':error||
     (value.trim()&&n<=room?'Enter more than '+quantity(r,room)+' here. Use Month for an amount within your share.':'')
-  return {room,entered:quote.amount+quote.booked,n,problem,extra:value&&!problem?Math.max(0,n-room):0}
+  return {room,entered:variant?quote.amount+quote.booked:quote.total,n,problem,extra:value&&!problem?Math.max(0,n-room):0}
 }
 function storeQuestion(requests:Req[],r:Row,detail:More){
   const old=requests.find(q=>moreMatch(q,detail))
@@ -1045,7 +1101,7 @@ function WantMore({r,month,requests,close,apply,initial}:any){
           <option value="">{r.name}</option>{options.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
       </label>}
-      <div className="extraBalance"><span>Available for this selection<b>{quantity(r,room)}</b></span><span>In your plan<b>{quantity(r,entered)}</b></span></div>
+      <div className="extraBalance"><span>{variant?'For this variety':'Your crop share'}<b>{quantity(r,room)}</b></span><span>In your plan<b>{quantity(r,entered)}</b></span></div>
       <label>Total amount you want
         <span className="extraInput"><input aria-describedby="extraFeedback" inputMode={r.unit==='lb'?'decimal':'numeric'} value={value}
           autoComplete="off" placeholder="0" onChange={e=>type(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')save()}}/>
@@ -1062,13 +1118,13 @@ function WantMore({r,month,requests,close,apply,initial}:any){
 
 const topics=[
   ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. Your answers, hearts and amounts stay in place until you edit them.'],
-  ['Month','Choose a month. Each date shows the amount still available in green. Tap the number field below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
+  ['Month','Choose a month. Each date shows the amount still available in green. Tap the pencil below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
-  ['Season','The amount above each bar is your total available that month. Orange marks the dates in your plan. Tap a row for exact dates and varieties. Tap a month for weekly amounts, then a number to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
-  ['At peak','Dark dates show when the farm expects the largest weekly amount for that crop. Tap a photo to open the crop in Month or a dark date to enter an amount.'],
+  ['Season','Season shows monthly totals. Weights round down to whole units. Tap a month to see exact weekly amounts. Weeks belong to the month of their Monday. In Weekly, the tallest section shows the most available that month. Dark green marks the season high. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
+  ['At peak','Each block shows the Monday and the harvest for that week. Dark green marks the highest supply of the season for that crop, including ties. Orange marks your plan. Tap any available week to enter an amount or the photo to open the crop in Month.'],
   ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],
-  ['Changes and suggestions','If dates change, check Review before sharing your plan. To ask for a crop or date you can’t find, choose Suggest a new variety at the bottom of the calendar.']
+  ['Changes and suggestions','The calendar updates from the farm’s plan. If dates change, check Review before sharing your plan. To ask for a crop or date you can’t find, choose Suggest a new variety at the bottom of the calendar.']
 ]
 function HelpKey({topic}:{topic:string}){
   const [visible,show]=useState(false)
@@ -1091,8 +1147,8 @@ function HelpSheet({topic,active,read,close}:any){
 
 
 const sheetTips:Record<string,string>={
-  'Your plan':'Tap an item to edit a date or remove it. The estimate includes planned amounts only. Send the plan once for review. To make changes, edit and resend. Preview sends stay on this device.',
-  'Want more?':'Pick a date, then a variety if you want one. If your share is 2 lb and you need 3 lb, enter 3. Your question will ask for 3 lb total when you share your plan.',
+  'Your plan':'Tap an item to edit a date or remove it. The estimate includes planned amounts only. To share, tap Send plan and confirm. To make changes, edit and resend.',
+  'Want more?':'Pick a date, then a variety if you want one. Enter the total you need, including any amount you already requested. The farm will review the extra.',
   'My choices':'Mark Yes to include a crop in My picks. Maybe leaves it visible. No thanks hides it unless you have a request.',
   'Suggest a new variety':'Name the crop or variety, dates and quantities that would work for your kitchen. It appears in Review as a question outside your estimate.',
   'Find a crop':'Search by crop or variety. Tap a result to open it in Month and enter an amount for a date.'
@@ -1210,17 +1266,23 @@ function sendItems(requests:Req[]):Item[]{
   return items
 }
 function fromReceipt(receipt:Receipt):Req[]{
-  return receipt.items.map((item,k)=>{
+  return receipt.items.flatMap((item,k):Req[]=>{
     const q:Req={id:receipt.id+'-'+k,row:'',weeks:[],amount:0,state:'draft'}
-    if(item.kind==='suggest')return {...q,text:item.text}
-    const weeks=item.dates.map(date=>SNAP.mondays.indexOf(date))
+    if(item.kind==='suggest')return [{...q,text:item.text}]
+    const weeks=item.dates.map(date=>SNAP.mondays.indexOf(date)).filter(i=>i>=0)
     const {row,variant,amount,unit}=item
     const r=rowById(row)
+    const product=r?titleFor(r,{...q,variant}):row
+    const missing=item.dates.filter(date=>!SNAP.mondays.includes(date))
+    const changes=missing.map(date=>product+' · '+date+' · '+(item.kind==='more'?'Extra request · ':'')+fig(amount)+' '+unit)
+    // Reconciliation consumes these notices once. Never save a negative week index.
+    const notices:Req[]=changes.map(text=>({...q,missingDate:text}))
+    if(!weeks.length)return notices
     if(item.kind==='more'){
       const more={row,variant,weeks,desired:amount||undefined,total:true}
-      return {...q,more,unit,text:r?questionText(r,more):'Extra request'}
+      return [...notices,{...q,more,unit,text:r?questionText(r,more):'Extra request'}]
     }
-    return {...q,row,variant,amount,weeks,unit,product:r?titleFor(r,{...q,variant}):row}
+    return [...notices,{...q,row,variant,amount,weeks,unit,product}]
   })
 }
 function sameItems(a:Item[],b:Item[]){
@@ -1232,15 +1294,21 @@ function sameItems(a:Item[],b:Item[]){
 }
 function SendPlan({data,set,close}:any){
   const [confirm,ask]=useState(false)
+  const prompt=useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(()=>{
+    if(confirm)prompt.current?.scrollIntoView({block:'nearest'})
+  },[confirm])
   const [pending,busy]=useState(false)
   const [failure,explain]=useState('')
   const items=sendItems(data.requests)
+  // A withdrawal is a confirmation for the person who just sent it.
+  // A new visitor sees a clean plan, even when an empty receipt is stored.
+  const [withdrawnHere,acknowledge]=useState('')
   const previous:Receipt|undefined=data.receipt
   const unchanged=previous&&sameItems(previous.items,items)
   const clear=items.length===0
   const changedElsewhere=!!data.conflict
-  if(SNAP.sample)return <p className="notice">Sample only. You can try the controls and copy a plan here.</p>
-  if(!previous&&!items.length&&!changedElsewhere)return null
+  if(clear&&!previous?.items.length&&!changedElsewhere&&(!withdrawnHere||withdrawnHere!==previous?.id))return null
   if(!shelf.send)return <p className="notice">Sending is unavailable. You can still copy your plan.</p>
   const submit=async()=>{
     if(pending||shelf.sending)return
@@ -1248,6 +1316,7 @@ function SendPlan({data,set,close}:any){
     busy(true);shelf.sending=true;explain('')
     try{
       const receipt=await shelf.send(batch)
+      acknowledge(clear?receipt.id:'')
       set((d:Saved)=>({...d,receipt,conflict:undefined}))
       ask(false)
     }catch(e){
@@ -1264,7 +1333,7 @@ function SendPlan({data,set,close}:any){
         set((d:Saved)=>reconcile({...d,requests:fromReceipt(data.conflict),receipt:data.conflict,conflict:undefined}))
       }}>Load current plan</button></div>:
     unchanged?<div role="status" className="ack"><Check size={18}/>{(clear?'Plan withdrawn':'Sent to the farm')}</div>:
-    confirm?<div className="sendCheck">
+    confirm?<div className="sendCheck" ref={prompt}>
       <b>{clear?'Withdraw these requests?':'Share with '+SNAP.farm.name+'?'}</b>
       <p>{clear?'This removes your previous request from the inbox.':(previous?.items.length?'This replaces your last plan. ':'')+'Amounts and questions help plan the harvest. The farm still needs to confirm availability.'}</p>
       <div><button className="btn" disabled={pending} onClick={()=>ask(false)}>Cancel</button>
@@ -1288,7 +1357,7 @@ function CopyPlan({text}:{text:string}){
     catch{update('manual');field.current?.select()}
   }
   const phone=SNAP.farm.phone
-  return <div className="planFoot">
+  return <div className="planFoot planCopy">
     {state==='manual'&&<><p className="fine">Select the plan and use your device’s Copy command.</p>
       <textarea ref={field} aria-label="Plan text" className="copyField" readOnly value={text} rows={5} onClick={e=>e.currentTarget.select()}/></>}
     <div className="copyActions">
@@ -1499,7 +1568,7 @@ function Finder({month,go,close,suggest}:any){
   </Sheet>
 }
 
-type ViewMode='Month'|'Season'|'Peak'
+type ViewMode='Month'|'Weekly'|'Season'|'Peak'
 function initialCalendar(data:Saved){
   const kinds=offered()
   const old=(data as any).calendar||{}
@@ -1508,7 +1577,7 @@ function initialCalendar(data:Saved){
   const start=months.findIndex(m=>rowsOf(kind).some(r=>data.picks[r.id]!=='no'&&m.weeks.some(i=>harvest(r)[i])))
   const other=months.findIndex(m=>rowsOf(kind).some(r=>m.weeks.some(i=>harvest(r)[i])))
   const mi=months.findIndex(m=>m.y+'-'+m.m===old.month)
-  return {kind,mi:mi>=0?mi:start>=0?start:Math.max(0,other),mode:old.mode==='Season'||old.mode==='Peak'?old.mode:'Month'}
+  return {kind,mi:mi>=0?mi:start>=0?start:Math.max(0,other),mode:old.mode==='Season'||old.mode==='Weekly'||old.mode==='Peak'?old.mode:'Month'}
 }
 function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Saved) => Saved) => void, redo: (again?:boolean) => void, durable: boolean }) {
   const kinds=offered()
@@ -1538,14 +1607,16 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
   const [showPassed,setShowPassed]=useState(false)
   const [receipt,notice]=useState<{message:string,warning?:boolean,before?:Req[],after?:Req[]}|null>(null)
   const month=months[mi]
-  const season=mode==='Season'
+  const weekly=mode==='Weekly'
+  const season=mode==='Season'||weekly
   const peakOnly=mode==='Peak'
   const passed=(r:Row)=>data.picks[r.id]==='no'&&!data.requests.some(q=>(q.row===r.id||q.more?.row===r.id)&&q.state!=='withdrawn')
   const fitsMonth=(r:Row,m:Month,peaks:boolean)=>peaks?peakWeeks(r,m).length>0:m.weeks.some(i=>harvest(r)[i]||shown(r,i,data.requests))
   const all=season?[...ROWS,...MIXES].filter(r=>harvest(r).some(Boolean)):rowsOf(kind)
-  const base=season?all:all.filter(r=>fitsMonth(r,month,peakOnly))
+  const filtered=all.filter(r=>selectedFor(r,data,scope))
+  const base=season?filtered:filtered.filter(r=>fitsMonth(r,month,peakOnly))
   const rows=base.filter(r=>showPassed||!passed(r))
-  const counts=season?[]:months.map(m=>all.filter(r=>(showPassed||!passed(r))&&fitsMonth(r,m,peakOnly)).length)
+  const counts=season?[]:months.map(m=>filtered.filter(r=>(showPassed||!passed(r))&&fitsMonth(r,m,peakOnly)).length)
   const hiddenCount=base.filter(passed).length
   const plan=planFor(data.requests)
   const year=harvestYear()
@@ -1590,8 +1661,9 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     set(d=>({...d,calendar:{kind,mode,month:month.y+'-'+month.m,scope,focus}}))
   },[kind,mode,mi,scope,focus])
   const navigate=(next:ViewMode,k:Row['kind']=kind,index=mi)=>{
-    if(next!=='Season'&&(next!==mode||k!==kind)){
-      const visible=(m:Month)=>rowsOf(k).some(r=>(showPassed||!passed(r))&&fitsMonth(r,m,next==='Peak'))
+    if(next==='Weekly')setFocus(months[index].weeks[0])
+    if(next!=='Season'&&next!=='Weekly'&&(next!==mode||k!==kind)){
+      const visible=(m:Month)=>rowsOf(k).some(r=>selectedFor(r,data,scope)&&(showPassed||!passed(r))&&fitsMonth(r,m,next==='Peak'))
       if(!visible(months[index])){
         const match=months.findIndex(visible)
         if(match>=0)index=match
@@ -1599,18 +1671,21 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     }
     setMode(next);setKind(k);setMi(index);pointAt(null);notice(null)
     setMonthAway(false)
-    if(next==='Season'&&mode==='Season')setFocus(-1)
+    if(next==='Season')setFocus(-1)
     if(next!==mode)window.scrollTo(0,0)
   }
   const zoomMonth=(w:number)=>{
     const target=months.findIndex(m=>m.weeks.includes(w))
     if(target>=0)setMi(target)
     setFocus(w)
+    setMode('Weekly')
   }
   const locate=({r,v,dates,here,i}:any)=>{
     const chosen=here?mi:months.findIndex(m=>m.weeks.includes(i??dates[0]))
     if(chosen<0)return
-    close();setKind(r.kind)
+    close()
+    if(!selectedFor(r,data,scope))setScope('All')
+    setKind(r.kind)
     if(passed(r))setShowPassed(true)
     setMode('Month');setMi(chosen)
     pointAt({spot:r.id+(v&&(r.varieties.length>1||i!=null)?'/'+v.id:''),i})
@@ -1657,7 +1732,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     <header className="top">
       <Brand/>
       <span className="topKeys">
-        <HelpKey topic={peakOnly?'At peak':mode}/>
+        <HelpKey topic={peakOnly?'At peak':season?'Season':mode}/>
         <button className="findKey" onClick={()=>changeSheet('find')} aria-label="Find a crop or variety"><Search size={20}/><span className="wideOnly">Find a crop</span></button>
         <button className="btn reqKey" onClick={()=>changeSheet('review')} aria-label={'Review plan'+(plan.count?', '+plan.count+(plan.count===1?' item':' items'):'')}>
           <ShoppingBasket size={17}/>Review{plan.count>0&&<span className="badge">{plan.count}</span>}
@@ -1665,7 +1740,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       </span>
     </header>
     <Notice durable={durable}/>
-    {!SNAP.sample && !SNAP.planning && /^\/r\/[A-Za-z0-9_-]{43}\/?$/.test(location.pathname) &&
+    {shelf.ordersEnabled && !SNAP.sample && !SNAP.planning && /^\/r\/[A-Za-z0-9_-]{43}\/?$/.test(location.pathname) &&
       <div className="deliveryControls">
         <button className="btn" onClick={()=>open()}><ShoppingBasket size={17}/>Order for delivery</button>
         {mode==='Month'&&<button className="btn" disabled={checking} aria-pressed={!!menu}
@@ -1673,22 +1748,36 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
         {mode==='Month'&&menu&&<small>Dark green opens an order. Other dates are for planning.</small>}
         {menuError&&<small role="status">{menuError}</small>}
       </div>}
+    {shelf.sendNote&&<div className="liveMode"><span>Live harvest · {year}</span><NotesButton/></div>}
     {!!data.changes?.length&&<button className="changedAlert" onClick={()=>changeSheet('review')}>Harvest changed · Review {data.changes.length} {data.changes.length===1?'date':'dates'}<ChevronRight size={16}/></button>}
     <div className="calendarBar">
       <h1>{season?'Season guide':MONTH[month.m]+' '+month.y}{season&&<small> {year}</small>}</h1>
       <button className="retakeInterview" onClick={()=>redo(true)}><Repeat2 size={16} aria-hidden="true"/>Retake interview</button>
       <div className="calMode" role="group" aria-label="Calendar view">
         <button aria-pressed={mode==='Month'} onClick={()=>navigate('Month')}><CalendarDays size={17}/>Month</button>
-        <button aria-pressed={season} onClick={()=>navigate('Season')}><ChartNoAxesGantt size={18}/>Season</button>
+        <button aria-pressed={weekly} onClick={()=>navigate('Weekly')}><CalendarRange size={17}/>Weekly</button>
+        <button aria-pressed={mode==='Season'} onClick={()=>navigate('Season')}><ChartNoAxesGantt size={18}/>Season</button>
         <button aria-pressed={peakOnly} onClick={()=>navigate('Peak')}><Sun size={18}/>At peak</button>
       </div>
     </div>
-    <div className="cropModes" role="group" aria-label="Show">
-      {season?(['All','My picks','My plan'] as Scope[]).map(s=><button key={s} className="categoryKey" aria-pressed={scope===s} onClick={()=>setScope(s)}>{s}</button>):
-        kinds.map(k=><button className="categoryKey" key={k} aria-pressed={kind===k} onClick={()=>navigate(mode,k)}>
-          {React.createElement(ICON[k],{size:17,"aria-hidden":true})}{SECTION[k]}</button>)}
-      {(season||peakOnly)&&<button className="choicesKey" onClick={()=>changeSheet('choices')}><SlidersHorizontal size={16}/>{season?'Edit picks':'My choices'}</button>}
+    <div className="scopeBar" role="group" aria-label="Filter crops">
+      {(['All','My picks','My plan'] as Scope[]).map(s=><button key={s} aria-pressed={scope===s} onClick={()=>{
+        setScope(s)
+        setShowPassed(false)
+        if(!season&&s!=='All'){
+          const candidates=all.filter(r=>!passed(r)&&selectedFor(r,data,s))
+          const hasMatch=(m:Month)=>candidates.some(r=>fitsMonth(r,m,peakOnly))
+          const first=months.findIndex(hasMatch)
+          if(first>=0&&!hasMatch(month))setMi(first)
+        }
+      }}>{s==='My picks'?<Heart size={16}/>:s==='My plan'?<ShoppingBasket size={16}/>:null}{s}</button>)}
+      {season&&<button aria-label="Edit picks" onClick={()=>changeSheet('choices')}><SlidersHorizontal size={18}/></button>}
     </div>
+    {!season&&(kinds.length>1||peakOnly)&&<div className="cropModes" role="group" aria-label="Category">
+      {kinds.map(k=><button className="categoryKey" key={k} aria-pressed={kind===k} onClick={()=>navigate(mode,k)}>
+        {React.createElement(ICON[k],{size:17,"aria-hidden":true})}{SECTION[k]}</button>)}
+      {peakOnly&&<button className="choicesKey" onClick={()=>changeSheet('choices')}><SlidersHorizontal size={16}/>My choices</button>}
+    </div>}
     {!season&&<SeasonStrip months={months} mi={mi} onVisibility={setMonthAway} counts={counts} kind={kind} mode={mode} onPick={(i:number)=>navigate(mode,kind,i)}/>}
     <div className={season?'guideHolder':peakOnly?'peakHolder':'list card monthList'}>
       {mode==='Month'&&<div className="calendarKey">
@@ -1697,9 +1786,9 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
           <button className="choicesKey" onClick={()=>changeSheet('choices')}><SlidersHorizontal size={16}/>My choices</button>}
       </div>}
       {mode==='Month'&&<Suggestions kind={kind} requests={data.requests} review={()=>changeSheet('review')}/>}
-      {season?<SeasonGuide {...{scope,focus,data,ask,locate,heart}} setFocus={zoomMonth} months={guideMonths(months,all)}
-        rows={rows.filter(r=>selectedFor(r,data,scope))}/>:
-        !rows.length?<p className="emptyList">{hiddenCount?'You passed on these crops.':peakOnly?'No peak harvests this month.':'No harvests in this month.'}</p>:
+      {season?<SeasonGuide {...{scope,focus,data,ask,locate,heart,weekly}} setFocus={zoomMonth} months={guideMonths(months,all)}
+        rows={rows}/>:
+        !rows.length?<p className="emptyList">{hiddenCount?'You passed on these crops.':scope!=='All'?'No matches here. Choose All to see every crop.':peakOnly?'No peak harvests this month.':'No harvests in this month.'}</p>:
         peakOnly?<PeakGallery {...{month,rows,locate,data,monthAway,showMonths}}/>:
         <DeliveryContext.Provider value={menu?{menu,open}:null}><MonthGrid key={kind+'-'+mi} {...{commit,apply,report,jump,rows,month,data,heart,peakOnly}} review={()=>changeSheet('review')}
           want={(r:Row,initial?:More)=>{setExtra({r,initial});changeSheet('more')}}/></DeliveryContext.Provider>}
@@ -1721,6 +1810,121 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
 }
 
 const md2 = (iso: string) => MON[+iso.slice(5, 7) - 1] + ' ' + +iso.slice(8, 10)
+
+type Product = {name:string,kind:Row['kind'],photo:string,scheduled:boolean,varieties:string[]}
+type Note = {id:string,side:'farm'|'chef',text:string,at:string,planning:boolean}
+
+function FarmNotes({crop,close}:{crop?:Product,close:()=>void}){
+  const [notes,show]=useState<Note[]>(shelf.notes)
+  const [variant,pick]=useState('')
+  const [months,choose]=useState<number[]>([])
+  const [amount,enter]=useState('')
+  const [unit,select]=useState('')
+  const [text,write]=useState('')
+  const [error,explain]=useState('')
+  const [pending,busy]=useState(false)
+  const [sent,confirm]=useState(false)
+  const retry=useRef({text:'',id:''})
+  const details=crop?[crop.name,variant,months.map(i=>MON[i]).join(', '),amount?amount+' '+unit+' per week':'']:[]
+  const message=[details.filter(Boolean).join(' · '),text.trim()].filter(Boolean).join('\n')
+  const valid=(!amount||(+amount>0&&Number.isFinite(+amount)&&unit))&&message&&message.length<=1500
+  useEffect(()=>{
+    shelf.writing=true
+    return ()=>{shelf.writing=false}
+  },[])
+  const send=async()=>{
+    if(!valid||pending||shelf.sending)return
+    if(retry.current.text!==message)retry.current={text:message,id:crypto.randomUUID()}
+    busy(true)
+    shelf.sending=true
+    explain('')
+    try{
+      const updated=await shelf.sendNote(message,retry.current.id)
+      show(updated)
+      write('')
+      confirm(true)
+      retry.current={text:'',id:''}
+    }catch(e){
+      explain((e as Error).message)
+    }finally{
+      busy(false)
+      shelf.sending=false
+    }
+  }
+  return <Sheet title={crop?crop.name:'Notes with the farm'} close={close} desc={crop?'Season planning · '+harvestYear():SNAP.restaurant.name}>
+    <div className="noteForm">
+      {crop&&!sent&&<>
+        <p>Ask the farm to grow this for your menu. The farm will confirm what’s possible.</p>
+        {!!crop.varieties.length&&<label>Variety<select value={variant} onChange={e=>pick(e.target.value)}>
+          <option value="">Any variety</option>{crop.varieties.map(v=><option key={v}>{v}</option>)}
+        </select></label>}
+        <fieldset><legend>Which months work?</legend><div className="requestMonths">
+          {MON.map((m,i)=><button key={m} aria-pressed={months.includes(i)}
+            onClick={()=>choose(a=>a.includes(i)?a.filter(j=>j!==i):[...a,i].sort((a,b)=>a-b))}>{m}</button>)}
+        </div></fieldset>
+        <div className="notePair">
+          <label>Weekly amount<input type="number" inputMode="decimal" placeholder="Optional" min="0" step="any" value={amount} onChange={e=>enter(e.target.value)}/></label>
+          <label>Unit<select value={unit} onChange={e=>select(e.target.value)}>
+            <option value="">Choose</option>{['lb','oz','kg','g','bunches','heads','pints','flats','trays','stems','each'].map(u=><option key={u}>{u}</option>)}
+          </select></label>
+        </div>
+      </>}
+      {(!crop||sent)&&<div className="noteLog" role="log">
+        {!notes.length&&<p>Ask about a crop, harvest date or menu idea.</p>}
+        {[...notes].reverse().map(n=><div key={n.id} className={n.side}>
+          <small>{n.side==='chef'?'You':SNAP.farm.name} · {new Date(n.at).toLocaleDateString()}</small>
+          <p>{n.text}</p></div>)}
+      </div>}
+      {sent&&<b role="status">{crop?'Planning request sent':'Note sent'}</b>}
+      {crop&&sent?<button className="btn main wide" onClick={close}>Done</button>:<>
+        <label>Note to the farm<textarea rows={3} maxLength={1100} value={text} onChange={e=>{write(e.target.value);confirm(false)}} placeholder={crop?'Optional':''}/></label>
+        {error&&<div role="alert">{error}</div>}
+        <button className="btn main wide" disabled={pending||!valid} onClick={send}>{pending?'Sending…':crop?'Send planning request':'Send note'}</button>
+      </>}
+    </div>
+  </Sheet>
+}
+
+function NotesButton(){
+  const [open,setOpen]=useState(false)
+  const last=shelf.notes?.[shelf.notes.length-1]
+  if(!shelf.sendNote)return null
+  return <>
+    <button className="farmNotes" onClick={()=>setOpen(true)}><MessageCircle size={17}/>{last?.side==='farm'?'Farm replied':'Notes'}</button>
+    {open&&<FarmNotes close={()=>setOpen(false)}/>}
+  </>
+}
+
+function Planning(){
+  const {mode,catalog}:{mode:string,catalog:Product[]}=SNAP.planning
+  const [query,search]=useState('')
+  const [kind,category]=useState('')
+  const [crop,choose]=useState<Product>()
+  const match=(s:string)=>s.toLowerCase().includes(query.trim().toLowerCase())
+  const rows=catalog.filter(c=>(!kind||kind===c.kind)&&(match(c.name)||c.varieties.some(match)))
+  const kinds=(Object.keys(SECTION) as Row['kind'][]).filter(k=>catalog.some(c=>c.kind===k))
+  return <div className="calendar planningPage">
+    <header className="top"><Brand/><NotesButton/></header>
+    <main>
+      <div className="planMode"><CalendarRange size={19}/>Season planning · {harvestYear()}</div>
+      <h1>{mode==='library'?'Seed library':'On the farm plan'}</h1>
+      <p>What would you like us to grow? Choose a crop to ask about amounts, varieties and timing.</p>
+      <label className="planSearch"><Search size={19}/><input type="search" aria-label="Find a crop or variety" placeholder="Find a crop or variety" value={query} onChange={e=>search(e.target.value)}/></label>
+      {kinds.length>1&&<div className="scopeBar" role="group" aria-label="Category">
+        {['',...kinds].map(k=><button key={k} aria-pressed={kind===k} onClick={()=>category(k)}>{k?SECTION[k]:'All'}</button>)}
+      </div>}
+      <div className="planCards">
+        {rows.map((c,j)=><button key={c.name+j} onClick={()=>choose(c)}>
+          <span className="thumb"><Pic id={c.photo}/></span>
+          <span><b>{c.name}</b><small>{!match(c.name)?c.varieties.find(match):c.varieties.length===1?c.varieties[0]:c.varieties.length?c.varieties.length+' varieties':SECTION[c.kind]}</small>
+          {mode==='library'&&c.scheduled&&<small>On the plan</small>}</span><ChevronRight size={17}/>
+        </button>)}
+      </div>
+      {!rows.length&&<p>{catalog.length?'No matches. Try another name.':'The farm hasn’t listed any crops yet.'}</p>}
+    </main>
+    {crop&&<FarmNotes crop={crop} close={()=>choose(undefined)}/>}
+  </div>
+}
 
 // ---------- the page ----------
 function App({ first, durable }: { first: Saved, durable: boolean }) {
@@ -1763,19 +1967,100 @@ export function mergeReceipt(saved:Saved, batch?:Receipt):Saved {
   }
   return {...saved,requests:fromReceipt(batch),receipt:batch,conflict:undefined}
 }
-export { retake, sendItems, fromReceipt, sameItems, monthTotal, coverage }
+export { extraQuote, unitOf, retake, sendItems, fromReceipt, sameItems, monthTotal, coverage, seasonFigure, plannedQuantity, peakDays }
 const shelf:any={}
 let pulse=()=>{}
-const shot=(id:string,w:number)=>id==='v_nabai'?'/nabai.jpg':'/photos/'+id+'-'+w+'.jpg'
+// Prefer a supplied, available photo. Fallbacks always match both crop
+// and variety so two crops sharing a cultivar name cannot trade photos.
+const shot=(id:string,w:number)=>localPhotos.get(id)||'/photos/'+id+'-'+w+'.jpg'+(photoVersion.get(id)||'')
+const keyFor=(crop:string,name:string)=>JSON.stringify([crop.trim().toLowerCase(),name.trim().toLowerCase()])
+let photoByLabel=new Map<string,string>()
+// The sample shortens supplier labels in make-fixture.cjs. The planner
+// removes trademarks and F1, then caps labels at 40 characters. Register
+// exact spellings only. A new variety must never inherit a partial match.
+const expertiseLabel = 'Expertise Salanova – Hydroponic Green Sweet Crisp'
+const supplierPhotos = [
+  ['Bok choy','Nabai Spring Pak Choi','v_nabai'],
+  ['Kale','Chameleon Kale','v_chameleon'],
+  ['Basil','Renee Prospera Active DMR','v_prospera_renee'],
+  ['Basil','Doron Prospera Active DMR','v_prospera_doron'],
+  ['Blackberries','Ouachita Thornless Blackberry','v_ouachita'],
+  ['Blackberries','Prime-Ark Freedom Primocane Blackberry','v_prime_ark_freedom'],
+  ['Blackberries','Sweet-Ark Ponca Blackberry','v_sweet_ark_ponca'],
+  ['Seasoning peppers','Aji Dulce 1 Pepper Seeds','v_aji_dulce'],
+  ['Lettuce',expertiseLabel,'v_salanova_green_sweet_crisp'],
+  ['Snap peas','Super Sugar Snap','v_super_sugar_snap'],
+  ['Bush beans','Bean Dawson Seed','v_dawson'],
+  ['Cucumbers','Katrina Mini Cucumber Seed | Non-Treated | Paramount','v_katrina'],
+  ['Cucumbers','Cucumber Snack Seed','v_snack'],
+  ['Cucumbers','Deltastar Mini Cucumber','v_deltastar'],
+  ['Cucumbers','Cucumber Sweet Success Seed','v_sweet_success'],
+  ['Cherry tomatoes','Orange Sparky XSL','v_orange_sparky']
+]
 export function withPhotos(c:any,ids:string[]){
   const varieties=c.varieties?.map((v:any)=>{
-    const nabai=(c.id==='bok_choy'||c.photo==='bok_choy'||/^bok choy$/i.test(c.name))&&/^nabai$/i.test(v.name.trim())
-    return nabai?{...v,photo:'v_nabai'}:v
+    // The sheet cuts this label in the middle of "Sweet". Only expand
+    // the exact crop, published label and corresponding planner photo key.
+    // Keep the original sheet intact, even if the photo store is offline.
+    const clipped = c.name==='Lettuce' && v.name===expertiseLabel.slice(0,40) &&
+      (v.photo==='v_expertise_salanova_hydroponic_green_swee'||v.photo==='v_salanova_green_sweet_crisp')
+    const item = clipped ? {...v,name:expertiseLabel} : v
+    if(ids.includes(item.photo))return item
+    const id=photoByLabel.get(keyFor(c.name,item.name))
+    return id&&ids.includes(id)?{...item,photo:id}:item
   })
   const photo=ids.includes(c.photo)?c.photo:varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
   return {...c,photo,varieties,category:c.photo}
 }
-const nativePhoto:Record<string,[number,number]>={}
+// Only the farm sheet defines products. The index describes files, never stock.
+type Size=[number,number]
+let nativePhoto:Record<string,Size>={}
+let photoVersion=new Map<string,string>()
+let localPhotos=new Map<string,string>()
+let photoStamp=''
+export function useCatalog(catalog:any){
+  // A failed index read should not erase a working set of photos. An
+  // authoritative empty index, on the other hand, removes old store entries.
+  if(!catalog?.photos||typeof catalog.photos!=='object'||Array.isArray(catalog.photos))return
+  const dimensions:Record<string,Size>=Object.create(null)
+  const revisions=new Map<string,string>()
+  const files=new Map<string,string>()
+  const valid=(size:any)=>Array.isArray(size)&&size.length===2&&size.every(n=>Number.isSafeInteger(n)&&n>0)
+  for(const id of Object.keys(catalog.photos).sort()){
+    if(!/^[a-z0-9_]{1,60}$/.test(id))continue
+    const sizes=catalog.photos[id]
+    if(!valid(sizes?.['640'])||!valid(sizes?.['1280']))continue
+    dimensions[id]=sizes['1280']
+    const rev=catalog.versions?.[id]
+    const tag=[rev?.['640'],rev?.['1280']].filter(s=>typeof s==='string'&&s).join('-')
+    if(tag)revisions.set(id,'?v='+encodeURIComponent(tag))
+  }
+  // A fresh directory can add or retire an approved original even while
+  // a calendar is open. The installed list covers a cold start offline.
+  const labels=new Map<string,string>()
+  for(const [crop,label,id] of supplierPhotos){
+    labels.set(keyFor(crop,label),id)
+    labels.set(keyFor(crop,label.slice(0,40)),id)
+  }
+  for(const p of Array.isArray(catalog.bundled)?catalog.bundled:originals){
+    if(!p||typeof p.id!=='string'||!/^v_[a-z0-9_]+$/.test(p.id)||
+      typeof p.crop!=='string'||typeof p.variety!=='string'||!valid([p.width,p.height]))continue
+    if(p.file!=='nabai.jpg'&&p.file!=='originals/'+p.id+'.jpg'&&p.file!=='originals/'+p.id+'.png')continue
+    if(p.file==='nabai.jpg'&&p.id!=='v_nabai')continue
+    labels.set(keyFor(p.crop,p.variety),p.id)
+    if(dimensions[p.id])continue
+    dimensions[p.id]=[p.width,p.height]
+    const revision=p.revision||p.sha256
+    files.set(p.id,'/'+p.file+(revision?'?v='+encodeURIComponent(revision):''))
+  }
+  photoByLabel=labels
+  nativePhoto=dimensions
+  localPhotos=files
+  photoVersion=revisions
+  photoStamp=JSON.stringify([dimensions,[...files],[...revisions],[...labels]])
+}
+useCatalog({photos:{}})
+export {shot}
 export { mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
@@ -1800,9 +2085,17 @@ pulse=()=>{
 }
 function display(raw:any,batch?:Receipt){
   if(closed)return
-  const hash=JSON.stringify([raw,batch?.id])
+  const hash=JSON.stringify([raw,batch?.id,photoStamp,shelf.notes])
   if(hash===currentHash)return
   currentRaw=raw
+  if(raw.planning){
+    init(raw)
+    HAVE=new Set(Object.keys(nativePhoto))
+    currentHash=hash
+    document.title=SNAP.restaurant.name+' · Season planning'
+    root.render(<Planning key={++release}/>)
+    return
+  }
   const prev=shelf.data
   shelf.resumeY=prev&&shelf.view==='calendar'?window.scrollY:0
   const previousRow=prev&&cardsOf()[prev.step]?.key
@@ -1822,29 +2115,14 @@ function display(raw:any,batch?:Receipt){
 }
 async function boot(){
   const match=location.pathname.match(/^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/r\/([A-Za-z0-9_-]{43})\/?$/)
-  const sample=/^\/sample\/?$/.test(location.pathname)
-  if(!match&&!sample){
-    root.render(<Plain text="Open the chef link from the farm to see your harvest."/>)
+  if(!match){
+    root.render(<Plain text="Open the private chef link from the farm to see your harvest."/>)
     return
   }
-  const photos=fetch('/photos/index.json',{credentials:'omit'}).then(r=>r.ok?r.json():null).catch(()=>null)
-  const key=match?match[2]:'sample'
-  if(match){
-    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
-    localKey=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
-  }else localKey=key
-  const catalog=await Promise.race([photos,new Promise(resolve=>setTimeout(()=>resolve(null),2500))])
-  for(const [id,sizes] of Object.entries<any>((catalog as any)?.photos||{})){
-    if(sizes['640']&&sizes['1280'])nativePhoto[id]=[sizes['1280'][0]||1280,sizes['1280'][1]||850]
-  }
-  nativePhoto.v_nabai=[1222,1222]
-  if(sample){
-    const res=await fetch('/sample/snapshot.json',{cache:'no-store'})
-    if(!res.ok)throw Error()
-    display({...await res.json(),sample:true})
-    return
-  }
-  const endpoint=(match![1]||'')+'/api/s/'+key
+  const key=match[2]
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
+  localKey=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+  const endpoint=(match[1]||'')+'/api/s/'+key
   let version=''
   let submitted=0
   const submit=async(batch:any)=>{
@@ -1867,11 +2145,30 @@ async function boot(){
       }
       submitted++
       version=result.version
-      currentHash=JSON.stringify([currentRaw,result.batch.id])
+      currentHash=JSON.stringify([currentRaw,result.batch.id,photoStamp,shelf.notes])
       return result.batch
     }finally{clearTimeout(timer)}
   }
-  const idle=()=>!shelf.sending&&!shelf.help&&!shelf.monthEditing&&!shelf.cal?.sheet&&!document.activeElement?.matches('input,textarea')
+  const sendNote=async(note:string,id:string)=>{
+    if(closed||!version)throw Error('Reopen this link to check the latest sheet.')
+    const controller=new AbortController()
+    const timer=setTimeout(()=>controller.abort(),15000)
+    try{
+      const response=await fetch(endpoint+'/batches',{
+        method:'POST',credentials:'omit',redirect:'error',mode:'same-origin',referrerPolicy:'no-referrer',
+        headers:{'content-type':'application/json'},body:JSON.stringify({note,id,version}),signal:controller.signal
+      }).catch(()=>null)
+      if(response?.status===412)throw Error('The sheet changed. Copy your note and reopen the link before sending.')
+      if(response?.status===429)throw Error('Daily note limit reached. Try again tomorrow.')
+      const result=response?.ok?await response.json().catch(()=>null):null
+      if(!result?.version||!result.notes?.some((n:Note)=>n.id===id&&n.side==='chef'&&n.text===note))throw Error('Delivery unconfirmed. Retry this note or check Notes.')
+      submitted++
+      version=result.version
+      shelf.notes=result.notes
+      return result.notes
+    }finally{clearTimeout(timer)}
+  }
+  const idle=()=>!shelf.writing&&!shelf.sending&&!shelf.help&&!shelf.monthEditing&&!shelf.cal?.sheet&&!document.activeElement?.matches('input,textarea')
   const state=(value:'gone'|'offline'|'ok')=>{
     if(value==='gone'){
       closed=true
@@ -1887,11 +2184,15 @@ async function boot(){
     }else if(durable)statusLine.hidden=true
   }
   if(!navigator.onLine)state('offline')
-  stop=followSheet(idle,body=>{
+  stop=followSheet(idle,(body,catalog)=>{
     const next=readPublished(body,SNAP)
     if(!next)throw Error()
+    useCatalog(catalog)
     version=typeof body.version==='string'?body.version:''
     shelf.send=version?submit:undefined
+    shelf.notes=body.notes||[]
+    shelf.ordersEnabled=body.ordersEnabled===true
+    shelf.sendNote=version&&Array.isArray(body.notes)?sendNote:undefined
     display(next,body.batch)
   },endpoint,state,()=>submitted)
 }
