@@ -35,6 +35,8 @@
     const crop = /^(?:crop data|row spacing|plant spacing|days to maturity|price|yield) for (.+)$/i.exec(query);
     if (crop) return { query: crop[1], crop: true };
     const key = query.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    // The page itself belongs in Recent. Only a request for work should set a day or list.
+    if (key === 'tasks') return { query };
     if (/^(?:go back|back|previous page|back to where i was)$/.test(key)) return { query, id: 'back' };
     const task = key.replace(/^(?:what (?:do (?:i|we) (?:need|have) to do|should (?:i|we) do|s on (?:my|the) list)|walk me through (?:my day|today))\b/, 'tasks')
       .replace(/\b(?:today|tomorrow|week) s\b/g, word => word.slice(0, -2))

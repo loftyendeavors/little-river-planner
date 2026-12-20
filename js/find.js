@@ -538,6 +538,7 @@
   }
   function toggleVoice() {
     if (stopVoice) return stopVoice();
+    if (rows[0]?.walk) walkAt = rows[0].id;
     voiceButton.textContent = 'Stop';
     voiceButton.setAttribute('aria-pressed', 'true');
     box.placeholder = 'Listening…';

@@ -982,7 +982,7 @@ def run_actions(page):
       const nav = query => LRFFind.river.call('find_destination', { query }).choices;
       const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden);
       const misses = tabs.filter(b => !nav('River, take me to ' + b.textContent.trim()).some(t =>
-        t.id === 'view:' + b.dataset.viewBtn || (b.dataset.viewBtn === 'sow' && t.id === 'tasks:today:all')));
+        t.id === 'view:' + b.dataset.viewBtn));
       const bed = nav("River, take me to " + LRFApp.bedLabel(LRFApp.state.plan.beds[0]));
       const stale = LRFFind.river.call('find_destination', { query: 'Seeds', save: true });
       return { misses: misses.map(b => b.dataset.viewBtn), same: current === LRFApp.state.view, stale: stale.status,
