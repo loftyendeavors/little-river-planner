@@ -302,3 +302,5 @@ Sync works from the planner's web address, in any current browser. The single of
 | `sw.js`, `manifest.webmanifest`, `icons/` | What makes it installable and usable offline. |
 
 The files here are generated from the working copy of the app. Changes made directly in this repository will be overwritten by the next update.
+
+<!-- live post-merge proof #796 (plain note, non-T3/non-rules) -->
