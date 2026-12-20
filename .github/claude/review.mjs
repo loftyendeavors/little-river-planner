@@ -6,6 +6,17 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+export const RULES_FILE = /^(?:(?:AGENTS|CLAUDE)\.md$|tests\/REVIEW\.md$|\.(?:agents|claude|github)\/)/;
+const PLAIN_NOTE = /^(?:README\.md|(?:tests|tools|worker)\/.*\.md)$/;
+
+export function isRulesFile(path) {
+  return RULES_FILE.test(path);
+}
+
+export function isNotesOnly(path) {
+  return PLAIN_NOTE.test(path) && !isRulesFile(path);
+}
+
 export function t3Rules(checksYml) {
   const read = (name) => {
     const pattern = new RegExp(`^[ \\t]*${name}='([a-z0-9_]+(?:\\|[a-z0-9_]+)*)'[ \\t]*\\r?$`, 'gm');
@@ -40,7 +51,6 @@ async function run() {
   catch { execFileSync('git', ['fetch', '-q', '--depth', '1', 'origin', 'main:refs/remotes/origin/main']); }
   const fromMain = (path) => execFileSync('git', ['show', `origin/main:${path}`], { encoding: 'utf8', maxBuffer: 8 << 20 });
   const rules = t3Rules(fromMain('.github/workflows/checks.yml'));
-  const NOTES = /^(README\.md|AGENTS\.md|CLAUDE\.md|(tests|tools|worker|\.github)\/.*\.md)$/;
   const DIFF_CAP = 150_000, FILES_CAP = 120_000;
 
   async function gh(path, init = {}) {
@@ -61,14 +71,15 @@ async function run() {
     if (got.length < 100) break;
   }
   const names = files.map((f) => f.filename);
+  const allPaths = [...new Set(files.flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename])))];
   const removed = new Set(files.filter((f) => f.status === 'removed').map((f) => f.filename));
 
-  if (names.length && names.every((n) => NOTES.test(n))) {
+  if (allPaths.length && allPaths.every((n) => isNotesOnly(n))) {
     await comment(`Claude review (API) of ${SHA}\nT1 (notes only): no reading owed.`);
     process.exit(0);
   }
 
-  const tier3 = rules.isT3(names, ASK);
+  const tier3 = rules.isT3(allPaths, ASK);
   const model = tier3 ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
 
   // Round cap (#296): one finished reading for T1/T2, two for T3. On Dec 8-10, 2026 a reading asked for again after every mend
