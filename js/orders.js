@@ -7,6 +7,21 @@
   const line = (l,n) => Math.floor((l.cents*n+500)/1000);
   const holdOf = l => l.approved ?? l.requested;
   const total = o => o.lines.reduce((sum,l) => sum+line(l,l.final ?? holdOf(l)),0);
+  // An unsaved weighing is never inventory, a confirmed allocation or an invoice.
+  function crateDraft(o,edits) {
+    if (!edits || edits.length!==o.lines.length) return null;
+    const amounts = o.lines.map((l,i)=>{
+      const value = edits[i]?.value;
+      const q = Number(value)*1000, n = Math.round(q);
+      return value!=='' && Number.isSafeInteger(n) && n>=0 && n<=holdOf(l) &&
+        Math.abs(q-n)<1e-6 && (['lb','oz'].includes(l.unit) || n%1000===0) && (!n || line(l,n)) ? n : null;
+    });
+    const amount = amounts.includes(null) ? null : amounts.reduce((v,n,i)=>v+line(o.lines[i],n),0);
+    return {amounts,amount,checked:edits.filter(e=>e.checked).length,
+      changed:amounts.some((n,i)=>n!==holdOf(o.lines[i]))};
+  }
+  const splitStamp = g => JSON.stringify([g.week,g.row,g.unit,g.free,
+    g.parts.map(p=>[p.key,p.index,p.amount]).sort((a,b)=>a[0].localeCompare(b[0]) || a[1]-b[1])]);
   const label = {pending:'Needs review',reserved:'To pack',final:'Final',declined:'Declined'};
   const units = (l,n) => (n/1000)+' '+esc(l.unit==='head'&&n!==1000?'heads':l.unit);
   const button = (key,text,extra='') => `<button type="button" data-go="${key}" ${extra}>${text}</button>`;
@@ -458,7 +473,6 @@
       }
       waiting = draft;
       data = null;
-      drafts.clear();
       forms = [];
       error = '';
       confirmed = '';
@@ -474,6 +488,7 @@
         const result = await refreshBasket(source,waiting,call);
         if (result.status==='synced') {
           data = result.view;
+          reconcileSplits();
           const g = waiting.group;
           const message = result.need>0?'Pick '+units(g,result.need)+' more.':'Weekly quantity covered.';
           confirmed = units(g,Math.round(waiting.marketable*1000))+' marketable saved. '+message;
@@ -559,11 +574,12 @@
         const s = stock(o,l);
         const n = l.final ?? holdOf(l);
         const shortage = pending && (s?.free || 0) < requested(l);
-        const remains = s ? s.free + (pack ? requested(l) : 0) : 0;
+        const remains = Math.max(0,s ? s.free + (pack ? requested(l) : 0) : 0);
         return `<div class="fo-item"><div class="fo-row"><div><b>${esc(l.name)}</b>${l.variety?' · '+esc(l.variety):''}
         <small>${pending||pack?'Requested '+units(l,l.requested)+(pack?' · approved '+units(l,holdOf(l)):'')+' · '+cash(l.cents)+'/'+esc(l.unit):
           units(l,n)+' × '+cash(l.cents)+(n!==l.requested?' · requested '+units(l,l.requested):'')}</small>
-        ${pack||pending?`<small class="${shortage?'fo-warn':''}">${units(l,remains)} available for this order</small>`:''}
+        ${pack?`<small>Pack up to ${units(l,Math.min(n,remains))} on this line${remains<requested(l)?' · short harvest':''}</small>`:
+          pending?`<small class="${shortage?'fo-warn':''}">${units(l,remains)} available for this order</small>`:''}
         </div><b id="fo-value-${i}">${cash(line(l,n))}</b></div>
         ${pending&&!confirm?`<div class="fo-pack"><label>Reserve (${esc(l.unit)})
           <input type="number" required min="0" max="${n/1000}" step="${['lb','oz'].includes(l.unit)?'0.001':'1'}" value="${n/1000}" data-offer="${i}" inputmode="decimal"></label></div>`:''}
@@ -595,7 +611,25 @@
 
     let forms = [];
     // A suggestion never writes an order. Recheck the reviewed order against fresh stock on reserve.
-    const drafts = new Map();
+    const drafts = new Map(), splitBases = new Map();
+    function reconcileSplits() {
+      if (!data || !drafts.size) return;
+      const keep = new Set();
+      let reset = false;
+      for (const g of pickTotals(data)) {
+        const basis = splitStamp(g);
+        for (const p of g.parts) {
+          const key = draftKey(p);
+          if (splitBases.get(key)===basis) keep.add(key);
+          else if (drafts.has(key)) reset = true;
+        }
+      }
+      for (const key of drafts.keys()) if (!keep.has(key)) {
+        drafts.delete(key);
+        splitBases.delete(key);
+      }
+      if (reset) error = [error,'Harvest or requests changed. Review the updated split before reserving.'].filter(Boolean).join(' ');
+    }
     let reviewingSplit = false, byCrop = false;
     const draftKey = p => JSON.stringify([p.key,p.index]);
     let groupWeek = '';
@@ -664,7 +698,7 @@
         const fields = [...host.querySelectorAll(`[data-split="${i}"]`)];
         if (!fields.length) return;
         const values = fields.map(el=>el.validity.valid ? Math.round(el.valueAsNumber*1000) : NaN);
-        const rest = splitBalance(g,values);
+        const rest = splitBalance(g,values), basis = splitStamp(g);
         const output = $(`#fo-balance-${i}`);
         output.textContent = rest===null?'Check each quantity against the request.':rest<0?
           'Reduce by '+units(g,-rest)+' before review.':rest>0?units(g,rest)+' will stay free.':'All free stock assigned. Review the split to reserve.';
@@ -672,7 +706,7 @@
         if(rest===null||rest<0)blockedWeeks.add(g.week);
         g.parts.forEach((p,j)=>{
           if (rest===null || rest<0) blocked.add(p.key);
-          else drafts.set(draftKey(p),values[j]);
+          else { drafts.set(draftKey(p),values[j]); splitBases.set(draftKey(p),basis); }
         });
       });
       for(const b of host.querySelectorAll('[data-go="review-group"]'))b.disabled=blockedWeeks.has(b.dataset.week);
@@ -734,14 +768,30 @@
       if (current) selectedDay = current.day;
       const chooseDate = days.length ? `<select data-delivery aria-label="Packing date">${days.map(d=>
         `<option value="${d.day}" ${d===current?'selected':''}>${date(d.day)} · ${d.reserved} to pack</option>`).join('')}</select>` : '';
+      const edits = new Map(crates.map(o=>[o.key,crateDraft(o,packEdits.get(o.key))]));
+      function card(o) {
+        const draft = edits.get(o.key);
+        const changed = draft?.changed;
+        const amount = changed ? draft.amount===null ? 'Check weight' : 'Draft '+cash(draft.amount) : cash(total(o));
+        const amounts = o.lines.map((l,i)=>{
+          const n = changed ? draft.amounts[i] : holdOf(l);
+          return esc(l.name)+' '+(n===null?'—':units(l,n));
+        });
+        return button('fromPack',`<span class="fo-row"><b>${esc(o.name)}</b><b>${amount}</b></span>
+          <small>${date(o.day)} · ${draft?.checked || 0} of ${o.lines.length} checked</small>
+          <span>${changed?'Draft':'Reserved'} · ${amounts.join(' · ')}</span>
+          ${changed?`<small>Reserved · ${o.lines.map(l=>units(l,holdOf(l))).join(' · ')} · ${cash(total(o))}</small>`:''}`,
+        `class="fo-crate" data-key="${esc(o.key)}"`);
+      }
       for (const o of crates) {
-        for (const l of o.lines) {
+        for (const [index,l] of o.lines.entries()) {
           if (!holdOf(l)) continue;
           const key = [o.day,l.row,l.variant,l.unit].join('|');
           if (!groups.has(key)) groups.set(key,{day:o.day,...l,amount:0,parts:[]});
           const g = groups.get(key);
           g.amount += holdOf(l);
-          g.parts.push({key:o.key,name:o.name,amount:holdOf(l)});
+          const d = edits.get(o.key);
+          g.parts.push({key:o.key,name:o.name,amount:holdOf(l),draft:d ? d.amounts[index] : holdOf(l)});
         }
       }
       const rows = [...groups.values()].sort((a,b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name));
@@ -752,14 +802,17 @@
       const switcher = `<div class="fo-row"><h3>Pack list</h3>${chooseDate}</div>
         <div class="fo-toggle">${button('kitchens','By kitchen',`aria-pressed="${!byCrop}"`)}${button('crops','By crop',`aria-pressed="${byCrop}"`)}</div>`;
       if (!byCrop) return `<div class="fo-panel">${switcher}
-        <div class="fo-actions">${crates.map(o=>
-          button('fromPack',`<span class="fo-row"><b>${esc(o.name)}</b><b>${cash(total(o))}</b></span>
-            <small>${date(o.day)} · ${o.lines.some(l=>holdOf(l)<l.requested)?'Adjusted · ':''}${packEdits.get(o.key)?.filter(x=>x.checked).length || 0} of ${o.lines.length} checked</small>
-            <span>${o.lines.map(l=>esc(l.name)+' '+units(l,holdOf(l))).join(' · ')}</span>`,`class="fo-crate" data-key="${esc(o.key)}"`)).join('')||'<p>No crates waiting.</p>'}</div></div>`;
+        <div class="fo-actions">${crates.map(card).join('')}</div></div>`;
+      function cropDraft(g) {
+        if (!g.parts.some(p=>p.draft!==p.amount)) return '';
+        return g.parts.some(p=>p.draft===null) ? ' · Check draft amounts' :
+          ' · Draft '+units(g,g.parts.reduce((sum,p)=>sum+p.draft,0));
+      }
       return `<div class="fo-panel">${switcher}<small>Choose a kitchen to finish packing.</small>
         ${rows.map(g => `<div class="fo-item"><div class="fo-row"><b>${esc(g.name)}${g.variety?' · '+esc(g.variety):''}</b>
-          <b>${units(g,g.amount)}</b></div><small>${date(g.day)}</small><div class="fo-pack">
-          ${g.parts.map(p => button('fromPack',esc(p.name)+' · '+units(g,p.amount),`data-key="${p.key}"`)).join('')}</div></div>`).join('') ||
+          <b>${units(g,g.amount)} reserved</b></div><small>${date(g.day)}${cropDraft(g)}</small><div class="fo-pack">
+          ${g.parts.map(p => button('fromPack',esc(p.name)+' · '+units(g,p.amount)+' reserved'+
+            (p.draft===p.amount?'':p.draft===null?' · Check draft':' · Draft '+units(g,p.draft)),`data-key="${p.key}"`)).join('')}</div></div>`).join('') ||
             '<p>Nothing is waiting for packing.</p>'}</div>`;
     }
     function supply() {
@@ -797,7 +850,7 @@
         ${button('more','More',`aria-expanded="${expanded}" aria-controls="fo-more"`)}</div>
         <div id="fo-more" class="fo-tabs" ${expanded?'':'hidden'}>${more.map(tabButton).join('')}</div>`;
       const rows = orders.map(x => `<button data-go="choose" data-key="${x.key}" aria-pressed="${selected===x.key}">
-        <div class="fo-row"><b>${esc(x.name)}</b><b>${cash(total(x))}</b></div><small>${date(x.day)} · ${summary(x)}</small></button>`).join('');
+        <div class="fo-row"><b>${esc(x.name)}</b><b>${x.state==='reserved'?'Held ':''}${cash(total(x))}</b></div><small>${date(x.day)} · ${summary(x)}</small></button>`).join('');
       host.innerHTML = `<div class="fo-row fo-top"><div><h2>Restaurant orders</h2>
         <small>${count('pending')} to review · ${count('reserved')} to pack · ${data.orders.filter(x => x.invoice?.state==='created').length} invoiced</small></div>
         ${button('refresh','Refresh')}</div><p class="fo-result" role="status" data-changes hidden>Orders changed. Refresh before confirming.</p>${nav}${errorBar}
@@ -839,7 +892,14 @@
         $(`#fo-left-${i}`).hidden = !(q.amount < holdOf(l));
         if (q.amount===holdOf(l)) $(`[data-loss="${i}"]`).checked = false;
         const rest = holdOf(l)-q.amount;
-        $(`#fo-return-${i}`).textContent = field.validity.valid && rest>0 ?
+        const hint = $(`#fo-return-${i}`);
+        field.setAttribute('aria-describedby','fo-return-'+i);
+        field.setAttribute('aria-invalid',String(!field.validity.valid));
+        hint.classList.toggle('fo-short',!field.validity.valid);
+        hint.textContent = !field.validity.valid ? field.validity.rangeOverflow ?
+          'Approved limit is '+units(l,holdOf(l))+'. Reduce the packed amount.' :
+          ['lb','oz'].includes(l.unit)?'Enter a weight from zero to '+units(l,holdOf(l))+' with up to three decimals.':
+          'Enter a whole count from zero to '+holdOf(l)/1000+'.' : rest>0 ?
           units(l,rest)+(q.loss?' counts as packing loss.':' returns to free stock.') : '';
         const n = line(l,q.amount);
         $(`#fo-value-${i}`).textContent = field.validity.valid ? cash(n) : '—';
@@ -864,6 +924,7 @@
       try {
         confirmed = '';
         data = await call({...input,revision:data?.revision});
+        reconcileSplits();
         if (input.action==='list' && filter==='books' && ['queued','posting'].includes(active()?.invoice?.state)) {
           timer = setTimeout(()=>{
             if (host.isConnected && !document.hidden && filter==='books' && source?.app.state.view==='orders') run({action:'list'});
@@ -886,7 +947,7 @@
         }
         if (input.action==='reserve' && reviewingSplit) {
           filter = data.orders.some(o=>o.state==='pending') ? 'picks' : 'packlist';
-        } else drafts.clear();
+        }
         reviewingSplit = false;
         if (['approve','pack','retry'].includes(input.action)) filter = 'books';
         if (input.action==='decline') filter = 'all';
@@ -1032,7 +1093,7 @@
     return run({action:'list'});
   }
   const api = {init,enabled,visible,open,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
-    basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered};
+    basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered,crateDraft,splitStamp};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFOrders = api;
 })(globalThis);

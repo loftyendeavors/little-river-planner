@@ -175,3 +175,25 @@ test('use quarter pounds when practical, keeping small harvests and exact weight
   assert.deepEqual(ui.shareAvailable(parts,250,'lb'),[72,71,107]);
   assert.equal(ui.shareAvailable(parts,7654,'lb').reduce((a,b)=>a+b),7654);
 });
+
+test('a draft weight stays distinct from the reservation across packing views',()=>{
+  const crate={...order,state:'reserved',lines:[
+    {...line,approved:8000,cents:200},{unit:'head',requested:3000,approved:1000,cents:275}
+  ]};
+  const edits=[{value:'7.125',checked:true},{value:'1',checked:true}];
+  assert.deepEqual(ui.crateDraft(crate,edits),{amounts:[7125,1000],amount:1700,changed:true,checked:2});
+  assert.equal(crate.lines[0].approved,8000);
+  assert.equal(ui.crateDraft(crate,[{value:'8.25'},edits[1]]).amount,null);
+  assert.equal(ui.crateDraft(crate,[edits[0],{value:'0.5'}]).amount,null);
+  assert.equal(ui.crateDraft(crate,[{value:''},edits[1]]).amount,null);
+  assert.equal(ui.crateDraft(crate,[{value:'8'},edits[1]]).amount,1875);
+  assert.equal(ui.crateDraft(crate,null),null);
+});
+test('only a change to weekly supply or the relevant requests invalidates a manual split',()=>{
+  const [g]=ui.pickTotals({orders:[order,{...order,key:'b'}],stock:[stock]});
+  const initial=ui.splitStamp(g);
+  assert.equal(ui.splitStamp({...g,parts:[...g.parts].reverse()}),initial);
+  assert.notEqual(ui.splitStamp({...g,free:5000}),initial);
+  assert.notEqual(ui.splitStamp({...g,parts:g.parts.slice(0,1)}),initial);
+  assert.notEqual(ui.splitStamp({...g,week:'2027-08-16'}),initial);
+});
