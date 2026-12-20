@@ -88,7 +88,7 @@ check fails a line, stops, prints no result or runs no line. The number of lines
 | Push to a branch with no open pull request | **Fast tier**: lint and the part `node` (no browser; a few minutes). Its last job is named **Fast checks** |
 | Push to a branch whose open pull request **conflicts with main** | The fast tier too, with a warning that the full checks wait until the conflict is settled: GitHub starts no pull request run while there is a conflict, so this push run is the only one |
 | Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
-| Pull request (opened, reopened, new commit), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site6`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, or any file under `tests/` but its notes (`*.md`) (so every check, its running, and the made-up farm in `tests/farm/`), or `checks.yml`, runs `site1` to `site6`, with the smoke set beside them so that the set is proved too. Its last job is **All checks** |
+| Pull request (opened, reopened, new commit), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site6`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, or any file under `tests/` but its notes (`*.md`) (so every check, its running, and the made-up farm in `tests/farm/`), or `checks.yml`, runs `site1` to `site6`, with the smoke set beside them so that the set is proved too. Its rollup job is **Parts and lint**, followed by **Reading gate**, which writes **All checks** as a commit status on the head commit |
 | Push to `main` | **Full tier**: every part side by side, the six site parts included, and lint. Its last job is **All checks** |
 
 **The smoke set** (#264) runs each of a dozen checks of the built site once (`smoke1`: carry, site, tour, sync, join;
@@ -97,8 +97,9 @@ app's own folder in the app parts; what the site parts add is the built site at 
 which main runs.
 
 In a fast or full run, a commit that changes only notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md`
-file under `tests/`, `tools/`, `worker/` or `.github/`; not `DESIGN.md`, which the scale check reads) skips the parts and lint,
-and the last job passes saying so (the job `scope`).
+file under `tests/`, `tools/`, `worker/`, `.github/`, `.agents/` or `.claude/`; not `DESIGN.md`, which the scale check reads,
+and not `.github/claude/*.mjs`) skips the parts and lint, and `Parts and lint` passes saying so (the job `scope`). Rules files
+among those `.md` files still wait on `Reading gate` until a reading names the head SHA.
 
 No job runs twice for one commit of a pull request: the push run stands aside for a branch that has a pull request, and the
 pull request run is the one that counts. The one exception is the first commit of a branch, pushed before its pull request
@@ -113,19 +114,23 @@ being skipped), because a skipped required check would read as a pass.
 
 Lint reads the scripts without running them (a name used and never made, a key written twice, a branch that
 cannot be reached): its rules, and how to run it by hand, are in `tools/eslint.config.mjs`. The result named
-**All checks** is the one a merge waits for, and it waits for the parts and for lint.
+**All checks** is the one a merge waits for, and it waits for the parts, lint and — when a pull request touches a T3 file or a
+rules file (`AGENTS.md`, `CLAUDE.md`, `tests/REVIEW.md`, `.agents/`, `.claude/`, `.github/`) — a reading comment naming that
+head's full SHA (#796).
 
-A run started with workflow_dispatch (by hand from the Actions page) is not
-counted by the protection of `main`, though **All checks** passes on the very commit: GitHub weighs the checks of a workflow's
-jobs for a pull request only from a run started by a push, a pull request or a few other events, never by workflow_dispatch
-(GitHub's documentation, "Troubleshooting required status checks", "Checks from some workflow jobs are not evaluated"). A merge
-then answered `Required status check "All checks" is expected`. So such a run also says **All checks** on the commit it
-checked as a commit status, with the outcome of **All checks**, and that is counted. A job of its own does it
-(`counted` in `checks.yml`): it may write statuses and nothing else, checks nothing out and runs nothing of the branch. A run
-started by a push says nothing more. A dispatched run that fails says so on its commit, and a later run on the same commit
-that passes says so again; a run that is cancelled says nothing. The pictures a failed part took are kept with the run for a
-week, and the run's last job lists its ten slowest checks. Each part writes the seconds each of its checks took to `times-<part>.json` (`tests/verdict.py`); those files are read for that list and decide no pass or fail. A full run takes about 22 to 28 minutes on GitHub (the figures of the runs of 9 Dec 2026), not the eight minutes once said; the parts run side by side, so the longest part sets the time. The driver of the
-browser and the drawing library are installed at versions said outright in the workflow; the browser is the runner's own.
+On pull requests (and `workflow_dispatch` runs on pull-request branches), **Reading gate** (`gate` in `checks.yml`, running
+`.github/claude/reading-gate.mjs` from `main`) posts **All checks** as a commit status on the head commit after **Parts and lint**
+finishes: green right away when no T3 or rules file changed (or when a reading of that exact head is already posted), red with
+what is owed otherwise. When a reading comment or pull request review is posted later, `.github/workflows/reading-gate.yml`
+(or `.github/workflows/claude-review.yml` directly after an API reading) re-evaluates the gate and flips **All checks** green
+without running the parts again; pushing a new commit makes the old reading stale. On `main` itself, a run started with
+`workflow_dispatch` writes **All checks** as a commit status through `counted` in `checks.yml`, since GitHub's branch protection
+ignores job check runs from `workflow_dispatch`. A cancelled run writes nothing. The pictures a failed part took are kept with
+the run for a week, and `Parts and lint` / `All checks` lists its ten slowest checks. Each part writes the seconds each of its
+checks took to `times-<part>.json` (`tests/verdict.py`); those files are read for that list and decide no pass or fail. A full
+run takes about 22 to 28 minutes on GitHub (the figures of the runs of 9 Dec 2026), not the eight minutes once said; the parts
+run side by side, so the longest part sets the time. The driver of the browser and the drawing library are installed at versions
+said outright in the workflow; the browser is the runner's own.
 
 `.github/workflows/pages.yml` puts the site up each time a "Checks" run of a push to `main` ends: the newest commit of main
 whose run passed, and never one older than what is live. A newer commit whose run failed, was cancelled, is still going or

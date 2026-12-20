@@ -18,6 +18,8 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
+  checks: read
+  statuses: write
 jobs:
   gate:
     # Only events that ask for a reading; every other comment ends here, before any group or key is touched.
@@ -75,3 +77,13 @@ jobs:
           HEAD_DIR: head
           ASK: ${{ github.event.comment.body }}   # "@claude review opus" asks for Opus on a non-T3 change
         run: node .github/claude/review.mjs
+      # Comments written with GITHUB_TOKEN do not trigger reading-gate.yml, so update "All checks" here directly (#796).
+      - name: Update reading gate
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          MODE: comment
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/claude/reading-gate.mjs

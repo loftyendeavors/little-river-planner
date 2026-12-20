@@ -1,0 +1,49 @@
+# Re-evaluates the mechanical reading gate (#796) when a reading comment or pull request review is posted, edited
+# or deleted, so "All checks" turns green without re-running parts (and turns red again if the reading is removed).
+# Always checks out main's scripts and checks.yml; never runs code from the pull request.
+name: Reading gate
+on:
+  issue_comment:
+    types: [created, edited, deleted]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+  statuses: write
+concurrency:
+  group: reading-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    name: Reading gate
+    if: >
+      github.event_name == 'pull_request_review' ||
+      (github.event.issue.pull_request &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+       (contains(github.event.comment.body, 'review by') ||
+        contains(github.event.comment.body, 'chatgpt (astra)') ||
+        (github.event.action == 'edited' &&
+         (contains(github.event.changes.body.from, 'review by') ||
+          contains(github.event.changes.body.from, 'chatgpt (astra)')))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update "All checks" status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          MODE: comment
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/claude/reading-gate.mjs

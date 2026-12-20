@@ -5,10 +5,11 @@
 #          workflow_dispatch (by hand).
 # The job "plan" decides, from the event, so that no job runs twice for one commit of a pull request: a pull request's own run
 # does everything, and a push to a branch that has an open pull request starts nothing more than "plan" (and a last job that
-# says so). "All checks" is the one result to require before a merge; it is named so only in a full run. A run that is not full
-# names its last job "Fast checks", so that no run but a full one can say "All checks" for a commit, not even by being skipped.
-# A run started by dispatch says it as a commit status too: the job "counted", at the foot. Each part keeps what its checks ran
-# and how long they took; the last job lists the ten slowest.
+# says so). "All checks" is the one result to require before a merge: on main it is the rollup job itself; on pull requests
+# (and their dispatched runs) the rollup job is "Parts and lint" and "Reading gate" writes "All checks" as a commit status on
+# the head commit, holding it red on T3 or rules changes until a reading comment names that head's full SHA (#796). A run that
+# is not full names its last job "Fast checks", so no fast run can ever satisfy "All checks". A dispatched run on main says
+# "All checks" as a commit status too ("counted"). Each part keeps what its checks ran and how long they took; the rollup lists the ten slowest.
 # How to run the same thing on your own computer: tests/README.md.
 name: Checks
 on:
@@ -118,13 +119,13 @@ jobs:
           echo "$EVENT on $REF: $mode ($parts)"
           { echo "mode=$mode"; echo "parts=$parts"; echo "note=$note"; } >> "$GITHUB_OUTPUT"
   # What this run's commit changes, against where it left main (on main, the commit before the push). When it changes only notes
-  # about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/ or .github/; not
-  # DESIGN.md, which tools/scale.mjs reads), nothing the app runs or the site serves as the planner has changed: the parts and
-  # lint are skipped and the last job says so. The API builder's and reviewer's own scripts (a .mjs file directly in
-  # .github/claude/) count with the notes: the site serves none of them, no part reads them and lint reads js/ and worker/
-  # alone, so the parts would only be run again on an app that has not changed. A workflow file is not among them. Any other file, a file renamed or moved (both its names are counted), an empty
-  # change or a base that cannot be found runs everything. It reads git only and runs nothing of the branch; it does not run when
-  # the plan says a pull request's own run will.
+  # about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/, .github/,
+  # .agents/ or .claude/; not DESIGN.md, which tools/scale.mjs reads, and not .github/claude/*.mjs, which leave notes under
+  # #796), nothing the app runs or the site serves as the planner has changed: the parts and lint are skipped and Parts and lint
+  # says so. Rules files among those .md files (AGENTS.md, CLAUDE.md, tests/REVIEW.md, .agents/**, .claude/**, .github/**) still
+  # wait on Reading gate until a reading names the head SHA. Any other file, a file renamed or moved (both its names are counted),
+  # an empty change or a base that cannot be found runs everything. It reads git only and runs nothing of the branch; it does not
+  # run when the plan says a pull request's own run will.
   scope:
     name: scope
     needs: plan
@@ -153,7 +154,7 @@ jobs:
           if [ -n "$base" ] && [ "$(git rev-parse "$base")" != "$(git rev-parse HEAD)" ]; then
             files=$(git diff --no-renames --name-only "$base" HEAD)
             printf '%s\n' "$files"
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github)/([^/]+/)*[^/]+\.md$|^\.github/claude/[^/]+\.mjs$' | grep -q .; then docs=true; fi
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github|\.agents|\.claude)/([^/]+/)*[^/]+\.md$' | grep -q .; then docs=true; fi
           fi
           echo "docs_only=$docs" | tee -a "$GITHUB_OUTPUT"
   part:
@@ -256,7 +257,7 @@ jobs:
       - name: Lint
         run: npx eslint -c tools/eslint.config.mjs js worker
   all:
-    name: ${{ needs.plan.outputs.mode == 'full' && 'All checks' || 'Fast checks' }}
+    name: ${{ needs.plan.outputs.mode != 'full' && 'Fast checks' || (github.ref == 'refs/heads/main' && 'All checks' || 'Parts and lint') }}
     if: always()
     needs: [plan, scope, part, lint]
     runs-on: ubuntu-24.04
@@ -271,7 +272,7 @@ jobs:
           LINT: ${{ needs.lint.result }}
         run: |
           if [ "$MODE" = none ]; then echo "this branch has an open pull request: the run of the pull request says every check, if the pull request has no conflict with main (GitHub starts none while it has)"; exit 0; fi
-          if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner, or the API builder's and reviewer's own scripts, changed: nothing the app runs was checked"; exit 0; fi
+          if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner changed: nothing the app runs was checked"; exit 0; fi
           if [ -n "$NOTE" ]; then echo "$NOTE"; fi
           test "${{ needs.part.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
       # bookkeeping, after the verdict and unable to change it: where the run's time went
@@ -307,17 +308,60 @@ jobs:
           else:
               print('No times-<part>.json reached this job: no check signed its time, or the parts kept none (tests/verdict.py).')
           PY
-  # A run started with workflow_dispatch (by hand from the Actions page) is
-  # not counted by the protection of main, though "All checks" passes on the very commit: GitHub weighs the checks of a workflow's
-  # jobs for a pull request only when the run was started by a push, a pull request or a few other events, never by
-  # workflow_dispatch (GitHub's documentation, "Troubleshooting required status checks", "Checks from some workflow jobs are not
-  # evaluated"). So such a run also says "All checks" on the commit it checked as a commit status, which the protection does
-  # count, with the outcome of the job "All checks". A run started by a push says nothing more: its own "All checks" is counted.
-  # This job runs nothing of any branch (no checkout, no action): it reads one outcome and writes one status. A run cancelled
-  # says nothing, and leaves the commit as an earlier run left it.
+  # Mechanical reading gate (#796): on a pull request (and its dispatched runs), "All checks" is written as a commit status on
+  # the pull request's head commit after Parts and lint finishes. If the pull request touches a T3 file or a rules file, "All checks"
+  # stays red until a reading comment naming that head's full SHA is posted; reading-gate.yml (and claude-review.yml for API readings)
+  # then flips it green without re-running parts. Always runs main's copy of reading-gate.mjs once merged.
+  gate:
+    name: Reading gate
+    if: >
+      ${{ !cancelled() &&
+          needs.plan.outputs.mode == 'full' &&
+          github.ref != 'refs/heads/main' &&
+          (github.event_name == 'workflow_dispatch' ||
+           (github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository)) }}
+    needs: [plan, all]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Bootstrap reading gate before merge
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ ! -f .github/claude/reading-gate.mjs ]; then
+            git fetch -q --depth 1 origin "$HEAD_SHA"
+            git checkout "$HEAD_SHA" -- .github/claude/reading-gate.mjs .github/claude/review.mjs .github/workflows/checks.yml
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Evaluate reading gate and set "All checks" status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || '' }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PARTS_OUTCOME: ${{ needs.all.result }}
+          MODE: checks
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/claude/reading-gate.mjs
+  # A run started with workflow_dispatch on main also writes "All checks" as a commit status; dispatched runs on pull-request
+  # branches go through Reading gate above instead so they cannot bypass the reading gate.
   counted:
     name: All checks, as a status
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     needs: all
     runs-on: ubuntu-24.04
     timeout-minutes: 5
