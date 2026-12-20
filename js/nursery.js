@@ -362,19 +362,30 @@
       row(c.id, c.name, at.most, [{ n: c.filled, text: `filled over the season, in ${c.plantings} ${c.plantings === 1 ? 'planting' : 'plantings'}` }, { n: at.most, text: 'in use at once, at the most', on: at.on, aside: true }], c.filled, { mixDefault: round, crates: true });
     }
     // potting mix, in cubic feet and bags: whatever takes mix and has a figure; anything without one is named, never guessed
-    const takes = rows.filter(r => r.fills > 0), counted = takes.filter(r => r.mixEach != null), need = counted.reduce((n, r) => n + r.mixCuFt, 0), bags = Math.ceil(need / bagCuFt - 1e-9);
-    const haveBags = Number(have.bags) > 0 ? Number(have.bags) : Number(have.mix) > 0 ? Math.round(Number(have.mix) / DRY_QT_PER_CUFT / bagCuFt * 100) / 100 : 0;
+    const takes = rows.filter(r => r.fills > 0);
+    const counted = takes.filter(r => r.mixEach != null);
+    const need = counted.reduce((n, r) => n + r.mixCuFt, 0);
+    const bags = Math.ceil(need / bagCuFt - 1e-9) || 0;
+    const hasMixCuFt = have.mixCuFt != null && Number.isFinite(Number(have.mixCuFt));
+    const haveCuFt = hasMixCuFt ? Math.max(0, Number(have.mixCuFt))
+      : Number(have.bags) > 0 ? Number(have.bags) * bagCuFt
+      : Number(have.mix) > 0 ? Number(have.mix) / DRY_QT_PER_CUFT
+      : 0;
+    const haveBags = haveCuFt > 0 ? Math.round(haveCuFt / bagCuFt * 100) / 100 : 0;
+    const left = Math.max(0, need - haveCuFt);
+    const buy = counted.length ? (Math.ceil(left / bagCuFt - 1e-9) || 0) : 0;
     const inCrates = counted.filter(r => r.crates);
-    const bagOwn = !!(own && +own.bagCuFt > 0), productOwn = !!(own && String(own.bagName || '').trim());
-    const mixRow = { id: 'mix', name: 'Potting mix', unit: 'cu ft', need, bag: bagCuFt, ...(bagOwn ? { bagOwn: true } : {}), product: bagName, ...(productOwn ? { productOwn: true } : {}), bags, have: haveBags, buy: Math.max(0, Math.ceil(bags - haveBags - 1e-9)), counted: counted.length, of: takes.length,
+    const bagOwn = !!(own && +own.bagCuFt > 0);
+    const productOwn = !!(own && String(own.bagName || '').trim());
+    const mixRow = { id: 'mix', name: 'Potting mix', unit: 'cu ft', need, bag: bagCuFt, ...(bagOwn ? { bagOwn: true } : {}), product: bagName, ...(productOwn ? { productOwn: true } : {}), bags, have: haveBags, ...(haveCuFt > 0 ? { haveCuFt } : {}), buy, counted: counted.length, of: takes.length,
       own: counted.filter(r => r.mixOwn).length, missing: takes.filter(r => r.mixEach == null).map(r => r.name), crates: { n: inCrates.reduce((n, r) => n + r.fills, 0), cuFt: inCrates.reduce((n, r) => n + r.mixCuFt, 0) } };
     return { year, rows, mix: mixRow, pockets, sheets, liveOpen, liveUnsaid, liveCells: [...liveCells], ...(reuseTrays ? { reuseTrays: true } : {}), any: rows.length > 0 };
   }
   /**
    * One figure of the grower's supplies record, set or (with nothing) cleared; an empty record is no record.
-   * kind: 'have' (a count on the shelf; for id 'mix', bags), 'mix' (cubic feet of mix one takes; 0 says it takes none, nothing goes back to the round figure),
+   * kind: 'have' (a count on the shelf; for id 'mix', bags stored as cubic feet in have.mixCuFt), 'mix' (cubic feet of mix one takes; 0 says it takes none, nothing goes back to the round figure),
    * 'pockets' (pots a carrying tray holds), 'reuseTrays' (bool), 'bagCuFt' (cubic feet per bag/bale), 'bagName' (mix name).
-   * A figure kept in quarts by an earlier build is let go when its place is typed in again.
+   * A figure kept in quarts or legacy bag counts by an earlier build is let go when its place is typed in again.
    */
   function setSupply(own, kind, id, value) {
     const next = own && typeof own === 'object' ? clone(own) : {};
@@ -385,10 +396,19 @@
     if (kind === 'reuseTrays') {
       if (value) next.reuseTrays = true; else delete next.reuseTrays;
     } else if (kind === 'bagCuFt') {
-      if (text === '') delete next.bagCuFt;
-      else {
+      const oldBag = +next.bagCuFt > 0 ? +next.bagCuFt : BAG_CUFT;
+      let newBag = BAG_CUFT;
+      if (text === '') {
+        delete next.bagCuFt;
+      } else {
         if (!Number.isFinite(n) || n < 0.1 || n > 100) throw Error('Potting mix bag size: cubic feet from 0.1 to 100, or empty for 2.8.');
-        next.bagCuFt = Math.round(n * 100) / 100;
+        newBag = Math.round(n * 100) / 100;
+        next.bagCuFt = newBag;
+      }
+      if (newBag !== oldBag && next.have && next.have.mixCuFt == null && Number(next.have.bags) > 0) {
+        const cuft = Math.round(Number(next.have.bags) * oldBag * 100) / 100;
+        drop('have', 'bags');
+        if (cuft > 0) put('have', 'mixCuFt', cuft);
       }
     } else if (kind === 'bagName') {
       if (text === '') delete next.bagName;
@@ -406,11 +426,17 @@
     } else {
       const bags = id === 'mix';
       if (text !== '' && (!Number.isFinite(n) || n < 0 || n > 1e6 || (!bags && !Number.isInteger(n)))) throw Error(bags ? 'On hand: bags, 0 or more.' : 'On hand: a whole number, 0 or more.');
-      if (bags) drop('have', 'mix');
-      // After a sized row is edited its canonical count replaces the legacy count for that physical size.
-      if (next.legacyCarrierSize && id === 'carrier-' + next.legacyCarrierSize) drop('have', 'carrier');
-      const key = bags ? 'bags' : id;
-      if (text === '' || n === 0) drop('have', key); else put('have', key, Math.round(n * 100) / 100);
+      if (bags) {
+        drop('have', 'mix');
+        drop('have', 'bags');
+        const bagCuFt = +next.bagCuFt > 0 ? +next.bagCuFt : BAG_CUFT;
+        const cuft = text === '' || n === 0 ? 0 : Math.round(n * bagCuFt * 100) / 100;
+        if (cuft > 0) put('have', 'mixCuFt', cuft); else drop('have', 'mixCuFt');
+      } else {
+        // After a sized row is edited its canonical count replaces the legacy count for that physical size.
+        if (next.legacyCarrierSize && id === 'carrier-' + next.legacyCarrierSize) drop('have', 'carrier');
+        if (text === '' || n === 0) drop('have', id); else put('have', id, Math.round(n * 100) / 100);
+      }
     }
     return Object.keys(next).length ? next : null;
   }
