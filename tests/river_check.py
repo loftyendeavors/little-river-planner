@@ -1,0 +1,156 @@
+"""River on the fixed farm, with a local stand-in for the AI service."""
+import datetime
+import functools
+import http.server
+import json
+import os
+import sys
+import threading
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=sys.argv[1]))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_port}/index.html"
+passed, failed, errors = [], [], []
+
+
+def check(name, ok, detail=None):
+    if ok:
+        passed.append(name)
+    else:
+        failed.append([name, detail])
+
+
+def run(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 840}, is_mobile=width < 500,
+                            has_touch=width < 500, timezone_id="America/New_York")
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(12000)
+    page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+    page.goto(url)
+    page.wait_for_function("window.LRFApp?.state.ready")
+    ev = page.evaluate
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    ev("LRFApp.loadInventory()")
+    page.wait_for_function("!document.getElementById('settleBadge').hidden")
+    check("header fits and River is in reach", ev("""() => {
+      const rect = s => document.querySelector(s).getBoundingClientRect();
+      const r = rect('#priver');
+      return r.right <= innerWidth && rect('#dataBtn').right <= r.left &&
+        (innerWidth < 500 ? rect('#pmark').height >= 44 : Math.abs(r.height-rect('.views button').height)<1);
+    }"""))
+    page.click("#pmark")
+    check("there is no menu before typing", not page.is_visible("#psheet"))
+    field, body = page.locator("#pinput"), page.locator("#pbody")
+    confirm = body.locator(".river-confirm")
+    field.fill("sow")
+    check("suggestions follow typing", body.is_visible() and not confirm.count())
+
+    def ask(q):
+        field.fill(q)
+        field.press("Enter")
+        page.wait_for_function("!document.querySelector('#pbody').textContent.includes('Checking seed inventory')")
+        return body.inner_text()
+
+    def undo():
+        body.get_by_role("button", name="Undo", exact=True).click()
+
+    count = "LRFApp.harvestEntries().length"
+    lot = "LRFFind.river.call('preview_seed_count',{variety:'Sable Sprite',quantity:30,unit:'seeds'}).before"
+    old, initial = ev(count), ev("LRFApp.state.undo.length")
+    pick = "I picked 8 lb tomatoes in House A bed 2"
+    ask("I picked tomatoes in House A bed 2")
+    check("missing amount cannot be confirmed", not confirm.count())
+    ask("8 lb")
+    check("correction replaces the quantity", "8.5 lb" in ask("Actually 8.5 lb"))
+    ask("yes")
+    check("words do not commit", ev(count) == old)
+    confirm.evaluate("b => { b.click(); b.click(); }")
+    check("double tap records exactly one corrected harvest", ev(count) == old + 1 and
+          ev("LRFApp.harvestEntries().at(-1).marketable") == 8.5)
+    undo()
+    check("scoped undo restores the harvest", ev(count) == old)
+    ask(pick)
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-06-28'))")
+    confirm.click()
+    check("a stale confirmation does nothing", ev(count) == old and not confirm.count())
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    ask("Count 30 seeds Sable Sprite")
+    check("stock is a preview", ev(lot) == 25)
+    confirm.click()
+    check("count replaces instead of adding", ev(lot) == 30)
+    undo()
+    check("undo restores the lot", ev(lot) == 25)
+    for q in ["I sowed basil", "Task note sow basil: check tray", "Skip sow basil",
+              "Delay sow cabbage until tomorrow", "Remind me to check trellis in House A bed 2 tomorrow",
+              "Set planting length in House A bed 2 to 40 ft", "Set days to harvest for House A bed 2 to 75",
+              "Set harvest window in House A bed 2 to 12 days", "Mark House A bed 2 for personal use",
+              "Record 2 tape lines in House A bed 2"]:
+        ask(q)
+        if body.locator("button", has_text="Ember Field").count():
+            body.locator("button", has_text="Ember Field").click()
+        check("review " + q, confirm.count() == 1, body.inner_text())
+        if confirm.count():
+            confirm.click()
+            check("native edit " + q, ev("LRFApp.state.undo.length") == initial + 1, body.inner_text())
+            if body.get_by_role("button", name="Undo", exact=True).count():
+                undo()
+            check("native undo " + q, ev("LRFApp.state.undo.length") == initial, body.inner_text())
+    ask("Delay sow basil until tomorrow")
+    confirm.click()
+    check("the planner refuses an overlapping move", ev("LRFApp.state.undo.length") == initial)
+    for q in ["Count 1.5 seeds Sable Sprite", "Count 5 to 10 seeds Sable Sprite", "I sowed half the basil",
+              "I picked -3 lb tomatoes in House A bed 2", "I picked 12 lb but not from bed 2",
+              "I picked 2 lb and 4 lb tomatoes", "Turn off irrigation", "Send an invoice"]:
+        ask(q)
+        check("no confirm for " + q, not confirm.count(), body.inner_text())
+
+    # No real credentials or remote calls. Capture the entire request and try to smuggle in an edit.
+    ev("""() => {
+      window.calls = [];
+      LRFApp.sync = () => ({ riverEnabled:() => true });
+      LRFApp.linkService = () => ({ base:'https://lrf-plan-sync.test-account.workers.dev', key:'fixture' });
+      const original = window.fetch;
+      window.fetch = (url, opts) => {
+        if (!String(url).endsWith('/river')) return original(url,opts);
+        calls.push(JSON.parse(opts.body));
+        if (calls.length === 2) return Promise.resolve(Response.json({topic:'recordHarvest', answer:'Try 999 lb'}));
+        return Promise.resolve(Response.json({ topic:'map', answer:'<b>Review</b>', action:'harvest', quantity:999 }));
+      };
+    }""")
+    question = "Why are the leaves curling?"
+    ask(question)
+    check("no remote question before explicit consent", ev("calls.length") == 0)
+    body.locator("button", has_text="Cloudflare AI").click()
+    check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question}] and
+          "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old)
+    ask("What is a cotyledon?")
+    check("one tap covers only one request", ev("calls.length") == 1)
+    ask("We brought in 8 lb tomatoes from House A bed 2")
+    body.locator("button", has_text="Cloudflare AI").click()
+    body.locator("button", has_text="Review harvest").click()
+    check("AI can suggest a workflow but its number cannot enter the local draft",
+          "8 lb" in body.inner_text() and "999" not in body.inner_text() and confirm.count() == 1 and ev(count) == old)
+    page.reload()
+    page.wait_for_function("window.LRFApp?.state.ready")
+    check("no draft or undone harvest reappears", not page.is_visible("#pcard") and ev(count) == old)
+    page.close()
+
+
+with sync_playwright() as pw:
+    chromium = pw.chromium.launch(executable_path=os.environ.get("CHROME"), args=["--no-sandbox"])
+    for size in [1440, 390]:
+        try:
+            run(chromium, size)
+        except Exception as ex:
+            failed.append([size, str(ex)[:450]])
+    chromium.close()
+server.shutdown()
+check("no unhandled errors", not errors, errors)
+print(json.dumps(dict(passed=len(passed), of=len(passed)+len(failed), failed=[s[0] for s in failed], details=failed)))

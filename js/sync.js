@@ -179,6 +179,7 @@
       // Keep this optional address in memory for this connection only.
       st.chefOrigin = remote?.chefOrigin || '';
       st.orders = remote?.orders === true;
+      st.river = remote?.river === true ? cfg.url : '';
     };
     const ordersEnabled = () => !!chefOrigin() && st.orders === true;
     const chefOrigin = () => configured() ? st.chefOrigin : '';
@@ -613,7 +614,7 @@
       catch (error) { if (error.kind === 'locked') st.until = error.detail && error.detail.until; throw error; }
       if (!got || typeof got.token !== 'string') throw problem('server', 'That address did not answer like the plan sync service.');
       const sameHome = cfg.url === at;
-      if (!sameHome) { st.chefOrigin = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
+      if (!sameHome) { st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
       keep({ url: at, token: got.token, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
       keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });
       st.until = null; st.status = 'checking'; st.loads = host.loads();
@@ -672,7 +673,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
+    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

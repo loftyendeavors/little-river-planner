@@ -373,6 +373,10 @@ for (const wildcard of [true, false, 'throws']) {
   check('wrong passphrase on a friend farm writes only that farm\'s guard',
     r.status === 401 && gW.store.has('farms/meadow/guard') && !gW.store.has('guard') && !gW.store.has('farms/hollow-oak/guard'), [r.status, [...gW.store.keys()]]);
   const mTok = await loginFarm(gW, 'meadow', MEADOW_KEY);
+  gW.env.RIVER_AI = { run:async () => { throw Error('No AI on shared farms'); } };
+  check('a valid friend token never gets River even with the binding present',
+    (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
+    !(await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json()).river);
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
   check('friend farm login gives a farm-scoped v2 token containing no passphrase',
     mTok.status === 200 && /^v2\.meadow\.\d+\./.test(mTok.token) && !mTok.token.includes(MEADOW_KEY) && mStateOk, [mTok, mStateOk]);
@@ -1083,4 +1087,32 @@ for (const wildcard of [true, false, 'throws']) {
   check('chef requests for a second-unit row validate and match the right row in Chef inbox',
     pintSent.ok && multiInbox.lines.length === 1 && multiInbox.lines[0].row.unit === 'pint' && multiInbox.lines[0].wanted === 3);
   await multiLink.withdraw();
+}
+
+{
+  const s = make(), token = (await login(s)).token, calls = [];
+  let response = { topic:'nursery', answer:'Which seedlings?' };
+  s.env.RIVER_AI = { run:async (_, input) => { calls.push(input.messages); return { response }; } };
+  const go = (data = { text:'Seedling help' }, opts = {}) =>
+    ask(s, 'river', { method:'POST', token, body:JSON.stringify(data), ...opts });
+  check('River needs an owner token and the planner origin',
+    (await go(undefined, { token:null })).status === 401 &&
+    (await go(undefined, { origin:'http://localhost:8000' })).status !== 200 &&
+    (await ask(s, 'f/friend/river', { token, method:'POST', body:'{"text":"Hello"}' })).status !== 200);
+  check('River rejects added plan context, blank or very long submissions before inference',
+    (await go({ text:'Ask', plan:{} })).status === 400 && (await go({ text:' ' })).status === 400 &&
+    (await go({ text:'x'.repeat(481) })).status === 400 && !calls.length);
+  check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true);
+  const result = await go();
+  check('the model receives only static instructions and the submitted text',
+    result.ok && (await result.json()).topic === 'nursery' && calls[0].length === 2 &&
+    calls[0][1].content === 'Seedling help' && !JSON.stringify(calls).includes(token));
+  response = { ...response, plantingId:1 };
+  check('an invented action argument is refused', (await go()).status === 502);
+  response = { topic:'map', answer:'Open Map.' };
+  for (let n = 2; n < 19; n++) await go();
+  const pair = await Promise.all([go(),go()]);
+  check('two devices compete for the last of twenty daily answers without touching the plan',
+    pair.filter(x => x.ok).length === 1 && pair.some(x => x.status === 429) &&
+    calls.length === 20 && !(await s.bucket.head('plan')));
 }

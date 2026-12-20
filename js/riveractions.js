@@ -1,0 +1,363 @@
+/* The planner owns every operation. A language model can suggest a
+   category, never supply a record ID, quantity, target date or confirmation. */
+window.LRFRiverActions=(()=>{
+'use strict';
+const A=LRFApp,E=LRFEngine,W=LRFWeek,S=LRFSeedLib;
+const norm=x=>String(x??'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+function farm(app=A,root=window) {
+    if (!app?.state.ready || app.state.unreadable) throw Error('Wait for the planner to finish opening.');
+    const eng = app.seenEngine();
+    const plan = eng.plan;
+    const E = root.LRFEngine;
+    const iso = d => E.validDate(d) ? E.d2s(d) : null;
+    const day = iso(app.state.date);
+    const date = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && iso(E.s2d(s)) === s;
+    const add = (s,n) => iso(E.addDays(E.s2d(s),n));
+    const beds = plan.beds.filter(b=> b.active !== false && eng.isSoilBed(b) && eng.gardenOf(b) && eng.gardenOf(b).active !== false);
+    const visible = key => {
+      const tab = document.querySelector('[data-view-btn="'+key+'"]');
+      return !!tab && !tab.hidden;
+    };
+    const pages = Array.from(document.querySelectorAll('nav.views [data-view-btn]')).filter(t=>!t.hidden)
+      .map(t=>({id:t.dataset.viewBtn,name:t.textContent.trim()}));
+    const here = id => beds.find(b=>b.id === id);
+    const loc = b => eng.gardenOf(b).name+' bed '+b.bed;
+    function resolve(q,id) {
+      const r = root.LRFRiverWalk.resolve(q,eng,id,app.state.date);
+      return r && r.id && here(r.id) ? r : {message:r?.message || 'Which garden and bed do you mean?'};
+    }
+    const book = ()=>app.state.plan.lrfNext?.waterFeed || {};
+    const records = () => root.LRFWalkLog.tasks(book()).filter(t=>here(t.bedId) && !t.done)
+      .map(t=>({location:loc(here(t.bedId)),date:t.created,text:t.text,due:t.due}));
+    function draft(id,text,due,version) {
+      const b = here(id);
+      if (!visible('map') || !b || !text?.trim() || text.length>420 || (due && !date(due))) throw Error('Check the bed, note and date before adding it.');
+      return {id:crypto.randomUUID(),bedId:id,location:loc(b),date:app.today(),gardenId:b.gardenId,text:text.trim(),due:due||null,version};
+    }
+    function confirm(d) {
+      if (!d || d.version!==app.state.plan || !here(d.bedId) || d.date!==app.today() || book().tasks?.[d.id]) return false;
+      const {id,bedId,date,gardenId,text,due} = d;
+      const next = root.LRFWalkLog.task(book(),{id,bedId,date,gardenId,text,due,at:new Date().toISOString()});
+      if(!app.saveWaterFeed(next,'River · '+d.location)) return false;
+      return book().tasks?.[id]?.body?.text===text;
+    }
+
+    const bed = id => ({location:loc(here(id))});
+    return {here,resolve,bed,pages,day,add,date,draft,confirm,records,plan,
+      gardens:[...new Set(beds.map(b=>eng.gardenOf(b).name))]};
+}
+const dateLabel=d=>E.s2d(d).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+
+const includes=(s,word)=>!!word&&(' '+s+' ').includes(' '+norm(word)+' ');
+const action=(heading,rows,apply,verify,page,extra={})=>({heading,rows,apply,verify,page,...extra});
+const ask=(heading,choices=[],hint='',slot='')=>({heading,choices,hint,slot});
+const held=why=>({heading:'Nothing changed',hint:why});
+const options=(list,key,label,detail)=>list.map(x=>({label:label(x),detail:detail(x),field:key,value:x}));
+const units={lbs:'lb',lb:'lb',pounds:'lb',pound:'lb',bunch:'bunch',bunches:'bunch',bu:'bunch',pints:'pint',pint:'pint',each:'each',heads:'each',head:'each',stems:'stem',stem:'stem',grams:'g',gram:'g',g:'g',seeds:'seeds',seed:'seeds',clamshells:'clamshell',clamshell:'clamshell',quarts:'quart',quart:'quart'};
+const numberWords={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,fifty:50};
+function amount(q){
+ const raw=q.toLowerCase().replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|fifty)\b/g,w=>numberWords[w]);
+ const all=Array.from(raw.matchAll(/(?:^|\s)(\d+(?:\.\d+)?)\s*(pounds?|lbs?|bu|bunch(?:es)?|pints?|each|heads?|stems?|grams?|g|seeds?|clamshells?|quarts?)\b/g));
+ if(all.length>1||/\b(?:hundred|thousand|million|point)\b/.test(raw)||/(?:^|\s)[−+.-]\s*\d|\b\d+\s+\d+\s*(?:lb|pound|gram|seed)|\d\s*(?:to|or|through|[-–])\s*\d/.test(raw.replace(/\d{4}-\d\d-\d\d/g,''))||/[\d][,/–-]\d|\b(?:half|and a half|quarter|dozen|minus|negative)\b|[-.]\d+(?![\d.])\s*(?:lb|seed|pound|gram)\b/.test(raw.replace(/\d{4}-\d\d-\d\d/g,'').replace(/\d+\.\d+/g,'')))return {invalid:true};
+ if(!all.length)return {};
+ return {qty:Number(all[0][1]),unit:units[all[0][2]]}
+}
+function dateOf(q){
+ const f=farm(),t=norm(q),m=q.match(/\b(\d{4}-\d\d-\d\d)\b/);
+ if(m)return f.date(m[1])?m[1]:'invalid';
+ if(/\b(?:last|next) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(t)||/\d+\/\d+/.test(q))return 'invalid';
+ const shift=t.match(/(?:in|by|for) (\d+|one|two|three|four|five|six|seven) days?$/);
+ if(shift){const d=Number(shift[1])||numberWords[shift[1]];return d>0&&d<366?f.add(A.today(),d):'invalid'}
+ if(/\btomorrow\b/.test(t))return f.add(A.today(),1);
+ if(/\byesterday\b/.test(t))return f.add(A.today(),-1);
+ if(/\btoday\b/.test(t))return A.today();
+ const i=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'].findIndex(day=>includes(t,day));
+ if(i>=0)return f.add(A.today(),(7+i-new Date(A.today()+'T12:00:00').getDay())%7||7);
+ if(/\b(?:last|next|ago|yesterday|week|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\b|\d+\/\d+/.test(t))return 'invalid';
+ return ''
+}
+function verb(q){
+ const t=norm(q).replace(/^(?:hey )?river /,'').replace(/^(?:(?:can|could|would) you )?(?:please )?/,'');
+ if(/^(?:actions|planner actions|what can you do|what can i do|do something)$/.test(t))return 'menu';
+ if(/^(?:undo|undo that|undo last action|undo last change|undo the last change|take that back)$/.test(t))return 'undo';
+ if(/^(?:redo|redo that|redo last action)$/.test(t))return 'redo';
+ if(/^(?:set|mark|make|record|change|update)\b/.test(t)&&/\b(?:planting length|length of (?:the )?planting|days to harvest|days to maturity|dtm|harvest window|harvest days|drip lines|tape lines|lines of tape|personal use|commercial|for sale)\b/.test(t))return 'planting';
+ if(/^(?:record |log |add |enter |we |i |just )*(?:harvest(?:ed)?|picked|pick)\b/.test(t)||/^(?:record|log|enter) .*\b(?:harvest|picked|harvested)\b/.test(t))return 'harvest';
+ if(/^(?:seed count|count|i counted|we counted|counted|set (?:the )?(?:stock|seed count)|update (?:the )?(?:stock|seed count)|i have \d+ (?:seeds|g)\b)/.test(t))return 'count';
+ if(/^(?:delay|postpone|push back|put off|reschedule|move)\b/.test(t)&&/\b(?:sow|sowing|plant|transplant|tasks?|jobs?|harvest|pot|harden|until|tomorrow|days?)\b/.test(t)&&!/\b(?:bed|planting|succession|garden)\b/.test(t))return 'delay';
+ if(/^skip (?!it$|this$|this stop|stop$|the stop)/.test(t))return 'skipTask';
+ if(/^(?:add |leave )?(?:task note|note (?:on|for) (?:the )?task)\b/.test(t))return 'taskNote';
+ if(/^(?:(?:i|we) (?:just )?)?(?:sowed|sown|transplanted|planted out|potted up|hardened off)\b/.test(t)||/^(?:record|log) (?:a |the )?(?:sowing|transplant|potting|hardening|task)\b/.test(t)||/^(?:finish|complete|mark) .+/.test(t)&&/\b(?:task|sow|sowing|plant out|planting out|pot up|hardening)\b/.test(t))return 'done';
+ if(/^(?:remind me to|create (?:a )?(?:bed )?(?:reminder|follow up)|add (?:a )?(?:bed )?(?:job|reminder|follow up))\b/.test(t))return 'job';
+ if(/^(?:show|set|go to|change) (?:the )?(?:planning date|date|calendar|map on)\b/.test(t))return 'date';
+ return ''
+}
+function parse(q,kind=verb(q)){
+ const t=norm(q),d={kind,raw:q,query:t};
+ if(/[;\n]|\b(?:wasn t|aren t|don t|didn t|wouldn t|isnt|without|unless|unsure|perhaps|possibly|whether|excluding)\b/.test(t))return {reject:'Give one definite request at a time.'};
+ if(!kind)return null;
+ if(['menu','undo','redo'].includes(kind))return d;
+ if(/\b(?:probably|wasnt|havent|should|might|almost|around|about|roughly|approximately|either|correction|not yet|no longer)\b/.test(t))return {reject:'Give one definite request with the exact amount.'};
+ if(/\b(?:dont|not|didnt|never|did not|except|if|maybe|might|wouldnt|ignore|instead|cancel|delete|reset|remove|invoice|email|charge|pump|valve|spray|controller|irrigate|send|approve)\b/.test(t)||/\b(?:and then|then|or|but|also)\b/.test(t)||/\b(?:and|plus)\b/.test(t)&&kind!=='job'||q.includes('?')&&!/^(?:can|could|would) you /.test(t))return {reject:'Please request one definite action at a time.'};
+ if(['harvest','count'].includes(kind))Object.assign(d,amount(q));
+ if(kind==='count'&&/\b(?:yesterday|tomorrow|last|on order|originally|used to|expected|need)\b/.test(t))return {reject:'Count the usable stock on hand now, one lot at a time.'};
+ if(kind==='count'&&/\b(?:add|arrived|received|more|less|extra|plus|minus|ordered|delivery|used)\b/.test(t))d.invalid=true;
+ if(kind==='harvest'&&/\b(?:total|more|additionally|remaining|on hand|shipped|sold|culls?|waste|discarded|rejected|damaged|unmarketable|lost)\b/.test(t))d.invalid=true;
+ if(kind!=='count')d.date=dateOf(q);
+ if((q.match(/\b(?:today|yesterday|tomorrow|\d{4}-\d\d-\d\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/gi)||[]).length>1)return {reject:'Give one date at a time.'};
+ if(kind==='delay'&&/\b(?:by|for|in) (\d+|one|two|three|four|five|six|seven) days?$/.test(t)){
+  const n=t.split(' ').at(-2);d.offset=numberWords[n]||Number(n)
+ }
+ if(kind==='taskNote'){
+  const i=q.indexOf(':');if(i!==-1){d.text=q.slice(i+1).trim();d.query=norm(q.slice(0,i));d.date=dateOf(q.slice(0,i))}
+ }
+ if(kind==='job')d.text=q.replace(/^(?:hey )?river[, ]+/i,'').replace(/^(?:remind me to|(?:create|add) (?:a )?(?:bed )?(?:job|reminder|follow[- ]up))[: ]*/i,'').trim();
+ return d
+}
+function quantity(d,allowed){
+ if(d.invalid)return held('Give one exact amount with its unit. Use the full form for splits, adjustments or culls.');
+ if(d.qty==null)return ask('How much?',[],'Enter a number and unit, such as “'+(d.kind==='count'?'30 seeds':'4 lb')+'”.','amount');
+ if(!Number.isFinite(d.qty)||d.qty<0||d.kind==='harvest'&&d.qty===0||!allowed.includes(d.unit))return held('Check the amount and unit. Available units are '+allowed.join(', ')+'.');
+}
+function count(d){
+ const q=quantity(d,['seeds','g']);if(q)return q;
+ const raw=LRFRiver.parse(d.raw);
+ if(d.unit==='seeds'&&!Number.isSafeInteger(d.qty))return held('Use a whole number of seeds.');
+ const names=A.state.plan.varieties.filter(v=>v.active!==false&&!v.deleted&&includes(d.query,v.name));
+ if(!d.variety&&names.length>1)return ask('Which variety?',options(names.map(v=>v.name),'variety',s=>s,()=>''),'','variety');
+ const variety=d.variety||raw?.args?.variety||names[0]?.name;
+ if(!variety)return ask('Which variety?',[],'Use the variety name on the seed packet.','variety');
+ const args={variety,quantity:d.qty,unit:d.unit};
+ const lot=d.lot||raw?.args?.lot||d.raw.match(/\blot\s+(\S+)/i)?.[1];
+ if(lot)args.lot=lot;
+ const read=()=>LRFFind.river.call('preview_seed_count',args);
+ const r=read();
+ if(r.status==='lot')return ask('Which lot?',options(r.choices,'lot',s=>s,()=>r.variety),'','lot');
+ if(r.status==='variety')return ask('Which variety?',options(r.choices.map(c=>c.name+' '+c.crop),'variety',s=>s,()=>''),'','variety');
+ if(r.status!=='preview')return ask('Check the variety and unit',[],'Use an existing usable lot, or open Seeds to review it.','variety');
+ if(r.before===r.quantity)return held('The lot already has '+r.before+' '+r.unit+'.');
+ return action('Update seed count',[[r.variety,r.lot?'Lot '+r.lot:'On hand'],['Previous count',r.before+' '+r.unit],['New count',r.quantity+' '+r.unit],['All usable lots',r.onHand+' '+r.unit]],
+  ()=>A.editStock(r.variety+' · Counted '+r.quantity+' '+r.unit,(lib,ctx)=>S.updateLot(lib,r.lotId,{quantity:r.quantity},'count',ctx),r.variety),
+  ()=>{const fresh=read();return fresh.lotId===r.lotId&&fresh.before===r.quantity},'seeds',{key:r.lotId,source:'This replaces the lot count. It does not add stock.'})
+}
+function bedFrom(d,selected){
+ const f=farm(),query=d.query,found=f.gardens.filter(g=>includes(query,g));
+ if(found.length>1)return {error:held('Choose one garden and one bed.')};
+ const hits=Array.from(query.matchAll(/\bbed (?:number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/g));
+ if(hits.length>1||/\bbeds\b/.test(query))return {error:held('Choose one bed at a time.')};
+ if(/\bhouse [a-z]\b/.test(query)&&!found.length)return {error:held('That house is not in the plan.')};
+ if(!hits.length&&/\bbed\b/.test(query)&&!/\b(?:this|the selected) bed\b/.test(query)&&!d.bed)return {error:ask('Which bed?',[],'Try “House A bed 2”.','bed')};
+ if(d.bed)return f.here(d.bed)?{id:d.bed}:{error:held("Choose a current bed.")};
+ if(hits.length){
+  const n=numberWords[hits[0][1]]||Number(hits[0][1]);
+  if(!found.length)return {error:ask('Which garden is bed '+n+' in?',options(f.gardens.map(g=>f.resolve(g+' bed '+n).id).filter(Boolean),'bed',id=>f.bed(id).location,()=>''),'','bed')};
+  const id=f.resolve(found[0]+' bed '+n).id;
+  if(!id)return {error:held('That bed isn’t in the plan. Check the garden and bed number.')};
+  return {id}
+ }
+ return {id:found.length?null:selected,garden:found[0]}
+}
+function harvest(d,selected){
+ if(!farm().pages.some(p=>p.id==='harvest'))return held('Harvest recording is unavailable.');
+ const date=d.date||A.today();
+ if(!farm().date(date)||date>A.today())return held('Use a real harvest date on or before today.');
+ if(d.invalid)return quantity(d,[]);
+ const {id,garden,error}=bedFrom(d,selected);if(error)return error;
+ const engine=A.seenEngine(),f=farm(),all=[];
+ for(const bed of f.plan.beds){
+  if(!f.here(bed.id)||id&&id!==bed.id||garden&&engine.gardenOf(bed)?.name!==garden)continue;
+  for(const row of engine.cropsAt(bed.id,E.s2d(date))){
+   const p=row.planting,name=engine.variety(p.varietyId)?.name||row.c.name;
+   for(const prod of A.harvestProducts(p)){
+    const location=f.bed(bed.id).location;
+    all.push({label:name+' · '+prod.name,location,p,prod,name,crop:row.c.name,key:JSON.stringify([p.id,prod.unit,prod.thing])});
+   }
+  }
+ }
+ const singular=s=>norm(s).replace(/toes\b/g,'to').replace(/ies\b/g,'y').replace(/([^s])s\b/g,'$1');
+ const t=singular(d.crop||d.query);
+ const match=all.filter(r=>includes(t,singular(r.name)));
+ const byCrop=all.filter(r=>[r.crop,r.prod.name].some(x=>includes(t,singular(x))||includes(t,singular(x.split(' (')[0]))));
+ let list=d.pick?all.filter(r=>r.key===d.pick):match.length?match:byCrop;
+ if(!list.length){
+  if(!all.length)return held('There’s no harvestable planting here for '+dateLabel(date)+'. Check the map and date.');
+  if(id&&!d.crop&&!d.pick)list=all;
+  else return ask('Which crop or variety?',[],'Name the crop or a variety from the map.','crop')
+ }
+ if(list.length!==1||!d.pick&&!match.length&&!byCrop.length){
+  const opts=list.slice(0,10).map(r=>({field:'pick',value:r.key,label:r.label,detail:r.location+' · '+r.prod.unit}));
+  return ask('Which planting?',opts,list.length>10?'Showing the first ten. Type a garden and bed to narrow it down.':'Select the exact planting before recording.','pick')
+ }
+ const r=list[0],u=r.prod.unit;
+ const q=quantity(d,[u]);if(q)return q;
+ if(LRFForecast.counted(u)&&!Number.isSafeInteger(d.qty))return held('Use a whole number for '+u+'.');
+ const data={id:crypto.randomUUID(),plantingId:r.p.id,thing:r.prod.thing,unit:u,date,marketable:d.qty,culls:0};
+ const duplicate=A.harvestEntries().some(e=>e.plantingId===r.p.id&&e.thing===r.prod.thing&&e.date===date&&e.marketable===d.qty&&e.unit===u);
+ return action('Record harvest',[[r.name,r.prod.name],['Location',r.location],['Picked',dateLabel(date)],['Marketable',d.qty+' '+u],['Culls','0 '+u]],
+  ()=>A.recordHarvest(data),()=>A.harvestEntries().some(e=>e.id===data.id&&e.marketable===data.marketable&&e.plantingId===data.plantingId),'harvest',
+  {key:r.key,warning:duplicate?'An identical pick is already recorded. Save only if this is a separate harvest.':''})
+}
+const taskName=t=>t.line.variety?.name||t.line.name||t.line.crop?.name||'';
+function tasks(d){
+ const all=LRFSowView.tasks().filter(t=>['open','part'].includes(t.state)&&t.items().length);
+ const t=d.query,now=A.today(),from=d.from||now;
+ if(/\b(?:irrigation|irrigate|watering|water|feed|fertilize|run|equipment|heating|vents?|orders?|harvest|delivery|payment|invoice|hydrawise|spray|all|every)\b/.test(t))
+   return held('Choose the specific job in its planner screen.');
+ if(!farm().pages.some(p=>p.id==='sow'))return held('Tasks are unavailable.');
+ const sow=/\b(sow|sowing|sowed|sown)\b/.test(t),work=/\b(transplant|transplanted|plant out|planted out)\b/.test(t)?'field':/\bharden/.test(t)?'harden':/\bpot(?:ted|ting)? up/.test(t)?'potup':'';
+ const pool=all.filter(x=>(!sow||x.sow)&&(!work||!x.sow&&x.items()[0].kind===work));
+ const names=pool.filter(x=>includes(t,taskName(x)));
+ const crops=pool.filter(x=>includes(t,x.line.crop?.name)||includes(t,x.line.crop?.name+'s'));
+ const named=names.length?names:crops;
+ const matches=named.filter(x=>x.due===from);
+ let list=d.task?all.filter(x=>x.key===d.task):matches.length?matches:named.length?named:pool.filter(x=>x.due===from);
+ if(!list.length)return held('No open task matches. Check Tasks for its date and current status.');
+ if(list.length!==1||(!d.task&&matches.length!==1)){
+  const choices=list.slice(0,12).map(x=>({field:'task',value:x.key,label:x.title+' · '+taskName(x),detail:dateLabel(x.due)+' · '+(x.half==='field'?'Field':'Nursery')}));
+  return ask('Which task?',choices,list.length>12?'Name a variety to narrow the list.':'Select the job you mean.','task')
+ }
+ const row=list[0],items=row.items(),label=row.title+' · '+taskName(row),key=row.key;
+ const data=[[label,dateLabel(row.due)],[row.half==='field'?'Field':'Nursery',items.length+' planting'+(items.length===1?'':'s')]];
+ const check=fn=>items.every(i=>fn(A.state.engine.planting(i.id),i.kind));
+ if(d.kind==='delay'){
+  if(d.offset&&d.offset<366)d={...d,date:farm().add(row.due,d.offset)};
+  if(!d.date||d.date==='invalid')return ask('Move it to which day?',[1,2,3].map(n=>({field:'date',value:farm().add(row.due,n),label:dateLabel(farm().add(row.due,n)),detail:n+' day'+(n===1?'':'s')+' later'})),'Or enter a date like 2027-06-30.','date');
+  if(d.date<=row.due)return held('Choose a date after '+dateLabel(row.due)+'.');
+  const changes=items.map(i=>W.delay(A.state.engine,A.state.engine.planting(i.id),i.kind,d.date));
+  if(changes.some(x=>!x))return held('Review the dates in Tasks before moving this group.');
+  const changed=changes.filter(x=>x.moves).length;
+  data.push(['New due date',dateLabel(d.date)]);
+  return action('Reschedule task',data,()=>A.delayWork(items,d.date,{quiet:true}),()=>check((p,k)=>W.delayOf(p,k)?.to===d.date||E.d2s(W.step(A.state.engine,p,k).planned)===d.date),'sow',{key,warning:changed?'This can move later work and the harvest window for '+changed+' planting'+(changed===1?'':'s')+'.':''})
+ }
+ if(d.kind==='skipTask'&&d.date&&d.date!==row.due)return held('Select the task by its due date in Tasks.');
+ if(d.kind==='skipTask')return action('Skip task',data,()=>A.skipWork(items,now),()=>check((p,k)=>W.skipOf(p,k)===now),'sow',{key,source:'Removes this job from the open list without marking it done.'});
+ if(d.kind==='taskNote'){
+  if(!d.text)return ask('What should the task say?',[],'Type the note to attach.','text');
+  if(d.text.length>400)return held('Keep this task note under 400 characters.');
+  const old=[...new Set(items.map(i=>W.noteOf(A.state.engine.planting(i.id),i.kind)).filter(Boolean))];
+  if(old.length)data.push(['Replaces',old.join(' · ')]);
+  data.push(['New note',d.text]);return action('Change task note',data,()=>A.noteWork(items,d.text),()=>check((p,k)=>W.noteOf(p,k)===d.text),'sow',{key})
+ }
+ const date=d.date||now;
+ if(!farm().date(date)||date>now)return held('Work must be recorded on or before today.');
+ if(/\b(?:partial|part|some|half|one|two|three|four|five|six|seven|eight|nine|ten|trays?|cells?|seeds?|all but)\b/.test(d.query)||/\d/.test(d.query.replace(/\d{4} \d{2} \d{2}/g,'')))return held('For a partial task or a custom sowing count, use the full form in Tasks.');
+ const input={date,follow:true},pre=A.previewWork(items,input,{firsts:true});
+ if(pre.failed.length||pre.n!==items.length)return held(pre.failed[0]?.why||'Some of this work cannot be recorded.');
+ data.push(['Completed',dateLabel(date)]);
+ if(row.sow){
+  const seed=items.map(i=>A.sowingOf(A.state.engine.planting(i.id)));
+  const totals=new Map();for(const x of seed)if(x&&x.unit&&x.estimate>0)totals.set(x.unit,(totals.get(x.unit)||0)+x.estimate);
+  for(const [unit,n] of totals)data.push(['Planned use',+n.toFixed(4)+' '+unit])
+ }
+ const warnings=[LRFSowView.riverFlag(row,A.stockNow()),pre.overlaps&&pre.overlaps+' new conflicts',pre.moved.length&&'Moves later work',pre.firsts.length&&'Changes a pick date'].filter(Boolean);
+ return action('Record completed task',data,()=>A.recordWork(items,input),()=>check((p,k)=>W.step(A.state.engine,p,k)?.done===date),'sow',{key,warning:warnings.join(' · '),source:row.sow?'The planner deducts available stock using the planned quantity.':''})
+}
+function job(d,selected){
+ const f=farm(),{id,error}=bedFrom(d,selected);if(error)return error;
+ if(!id)return ask('Where is this job?',[],'Give the garden and bed, for example “House A bed 2”.','bed');
+ if(!d.text||d.text.length>400)return ask('What should I add?',[],'Enter the job in your own words.','text');
+ if(!d.date||!f.date(d.date))return ask('When is it due?',[0,1,2].map(n=>({label:dateLabel(f.add(A.today(),n)),field:'date',value:f.add(A.today(),n)})),'Choose the due date for the Walk.','date');
+ if(f.records().some(r=>r.text===d.text&&r.location===f.bed(id).location&&r.due===d.date))return held('This job is already on the Walk.');
+ if(!A.feature('water'))return held('Walk jobs are unavailable.');
+ const record=f.draft(id,d.text,d.date,A.state.plan);
+ return action('Add a Walk job',[['Bed',record.location],['Job',record.text],['Due',dateLabel(record.due)]],()=>f.confirm(record),()=>f.records().some(j=>j.text===record.text&&j.location===record.location&&j.due===record.due),'sow',{key:id,source:'This adds a Walk job without sending an alert.'})
+}
+// Change only the chosen planting, using the same edits as its Map card.
+function planting(d,selected){
+ const f=farm(),eng=A.seenEngine(),at=A.state.date;
+ if(!f.pages.some(p=>p.id==='map'))return held('Map is unavailable.');
+ const {id,error}=bedFrom(d,selected);if(error)return error;
+ if(!id)return ask('Which bed?',[],'Give the full location, such as House A bed 2.','bed');
+ const all=eng.cropsAt(id,at),loc=f.bed(id).location;
+ if(!all.length)return held('No active planting in '+loc+' on '+dateLabel(f.day)+'.');
+ const matches=all.filter(r=>includes(d.query,eng.variety(r.planting.varietyId)?.name)||includes(d.query,r.c.name));
+ const detail=r=>eng.variety(r.planting.varietyId)?.name||r.c.name;
+ const r=d.plant?all.find(x=>x.planting.id===d.plant):matches.length===1?matches[0]:null;
+ if(!r)return ask('Which planting?',all.map(x=>({field:'plant',value:x.planting.id,label:detail(x),detail:x.c.name+' · '+loc})),'Select the planting you mean.','plant');
+ const p=r.planting,key=p.id,rows=[[detail(r),r.c.name],['Location',loc],['Map date',dateLabel(f.day)]];
+ const now=()=>A.state.engine.planting(key);
+ const t=d.query;
+ if(/\b(?:all|every|default|entire|other|instead|except|by|increase|decrease|reduce|more|less|additional|from|tomorrow|yesterday|next)\b/.test(t))return held('Use one planting on the current map date and give the new total.');
+ if([/\b(?:lines of tape|drip lines|tape lines)\b/,/\b(?:harvest window|harvest days)\b/,/\b(?:days to harvest|days to maturity|dtm)\b/,/\blength\b/,/\b(?:personal|commercial|for sale)\b/].filter(re=>re.test(t)).length!==1)
+  return held('Change one planting setting at a time.');
+ if(/\b(?:personal|commercial|for sale)\b/.test(t)){
+  if(/%|\bpercent\b/.test(d.raw))return held('Choose a use for the entire planting in the planting card.');
+  if(/\bpersonal\b/.test(t)&&/\b(?:commercial|for sale)\b/.test(t))return held('Choose one use.');
+  const use=/\bpersonal\b/.test(t)?'personal':'commercial';
+  const read=()=>LRFForecast.useOf(A.state.engine,now()).personal?'personal':'commercial';
+  if(read()===use)return held('This planting is already marked '+use+'.');
+  rows.push(['Current use',read()],['New use',use]);
+  return action('Change planting use',rows,()=>A.setUse('planting',[key],use),()=>read()===use,'map',{key,warning:use==='personal'?'Excludes this planting from forecast revenue.':'Includes this planting in commercial forecasts.'})
+ }
+ const raw=d.raw.toLowerCase().replace(/\bbed\s*(?:number\s*)?#?\d+\b/g,'');
+ const nums=raw.match(/[+-]?(?:\d*\.)?\d+/g)||[];
+ if(nums.length!==1||/\d[,/]\d/.test(raw))return held('Give the new total with one number, for example “Set planting length in House A bed 2 to 40 ft”.');
+ const n=Number(nums[0]);
+ const what=/\b(?:lines of tape|drip lines|tape lines)\b/.test(t)?'lines':/\b(?:harvest window|harvest days)\b/.test(t)?'hw':/\b(?:days to harvest|days to maturity|dtm)\b/.test(t)?'dtm':'length';
+ if(what!=='length'&&/\b(?:ft|feet|foot|weeks?|months?|meters?|inches|hours?)\b/.test(raw))return held('Check the unit in the planting card.');
+ if(what==='lines'){
+  const read=()=>LRFWaterFeed.linesOf(A.state.engine,now(),at).lines;
+  LRFWaterFeed.linesOps(eng,p,n,new Date().toISOString());
+  if(read()===n)return held('The current count already matches.');
+  const mates=LRFWaterFeed.lineMates(eng,p).filter(x=>x.id!==key).map(x=>A.cropLabel(x));
+  rows.push(['Previous count',String(read()??'Unknown')],['Tape lines',String(n)]);
+  return action('Record tape lines',rows,()=>A.setLines(key,n),()=>read()===n,'map',{key,source:'Updates the plan only. No irrigation is run.',warning:mates.length?'Also affects the shared bed for '+mates.join(', ')+'.':''})
+ }
+ if(what==='length'&&(r.rack||r.ct||!/(?:\d|\s)\s*(?:ft|feet|foot)\b/.test(raw)||n<1||n>r.cap||!Number.isInteger(2*n)))return held('Use feet in half-foot increments within the available bed length.');
+ if(what!=='length'&&(!Number.isInteger(n)||n<1||n>(what==='dtm'?730:400)))return held('Check the number of days in the planting card.');
+ const edit=LRFPanels.edit;
+ const [change,label]=what==='length'?edit.length(eng,p,n):what==='dtm'?edit.dtm(p,n):edit.hw(n);
+ const read=x=>what==='length'?x.len:what==='dtm'?x.c.dtm:x.harvestDays;
+ const after={...p,...change};for(const k of Object.keys(change))if(change[k]===null)delete after[k];
+ const sim=A.engineAfter([{before:p,after}]),next=sim.calc(sim.planting(key));
+ if(!next||read(next)!==n||read(r)===n)return held('This value matches the plan or can’t be applied here. Check the planting card.');
+ const unit=what==='length'?' ft':' days',field=what==='length'?'Length':what==='dtm'?'Days to harvest':'Harvest window';
+ rows.push([field,read(r)+unit+' → '+n+unit]);
+ if(r.plants!==next.plants)rows.push(['Plants',r.plants+' → '+next.plants]);
+ for(const [k,l] of [['first','First pick'],['last','Last pick']])if(+r[k]!==+next[k]&&r[k]&&next[k])rows.push([l,dateLabel(E.d2s(r[k]))+' → '+dateLabel(E.d2s(next[k]))]);
+ return action('Edit planting',rows,()=>A.updatePlanting(key,change,label),()=>read(A.state.engine.calc(now()))===n,'map',{key,source:'Applies to this planting only. The forecast will recalculate.'})
+}
+function plan(d,selected){
+ if(d.reject)return held(d.reject);
+ if(d.kind!=='date' && A.isSample())return held('Start or open your own plan to record changes.');
+ if(d.kind!=='date' && (A.windowState() || A.state.unreadable || !A.state.ready || A.joined()?.rows?.some(row=>!row.used) || A.joined()?.twice || A.syncInfo()?.status==='conflict'))
+  return held('Resolve the open plan or sync warning before editing.');
+ if(d.kind==='count'&&A.stockBlock())return held(A.stockBlock());
+ try{
+  if(d.kind==='planting')return planting(d,selected);
+  if(d.kind==='count')return count(d);
+  if(d.kind==='harvest')return harvest(d,selected);
+  if(d.kind==='job')return job(d,selected);
+  if(['done','delay','skipTask','taskNote'].includes(d.kind))return tasks(d);
+  if(d.kind==='date'){
+   if(!d.date||!farm().date(d.date))return ask('Which date?',[],'Try tomorrow or 2027-07-05.','date');
+   return {navigate:()=>A.setDate(E.s2d(d.date))}
+  }
+  return held('Choose an action from the planner.')
+ }catch(e){return held(e.message||'Review this in the planner.')}
+}
+function revise(d,reply,info){
+ const t=norm(reply).replace(/^(?:actually|i meant|make it|change it to|no) /,'');
+ const input=reply.trim().replace(/^(?:actually|i meant|make it|change it to|no)[,:]?\s+/i,'');
+ const a=amount(input);
+ if(['count','harvest'].includes(d.kind)&&!a.invalid&&a.qty!=null&&/^(\d+(?:\.\d+)?|[a-z]+)\s*(?:lb|lbs|pounds?|seeds?|grams?|g|bunches|each|heads?|pints?|quarts?)\.?$/i.test(input))return {...d,...a,invalid:false};
+ if(!d.invalid&&!info.choices?.length&&['count','harvest'].includes(d.kind)&&d.unit&&/^\d+(\.\d+)?$/.test(input)&&a.qty==null)return {...d,qty:Number(input),invalid:false};
+ if(/\b(?:never|dont|not|didnt|or|except|ignore|cancel)\b/.test(norm(reply)))return null;
+ if(info.choices?.length && !/\b(?:not|never|dont|no|or|except)\b/.test(norm(reply))){
+  const n=numberWords[t]||Number(t);
+  const picks=info.choices.filter(c=>norm(c.label)===t);
+  const chosen=Number.isInteger(n)?info.choices[n-1]:picks.length===1?picks[0]:null;
+  if(chosen)return {...d,[chosen.field]:chosen.value}
+ }
+ if(info.slot==='text')return {...d,text:reply.trim()};
+ const date=dateOf(input);
+ if((info.slot==='date'||['done','delay','job','harvest'].includes(d.kind))&&date&&date!=='invalid'&&/^(?:today|tomorrow|yesterday|\d{4}-\d\d-\d\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.test(input))return {...d,date,offset:0};
+ if(info.slot==='pick'&&!/\bbed\b/.test(t))return {...d,crop:input};
+ if(['bed','pick'].includes(info.slot)||/\bbed \d+\b/.test(t)&&['harvest','job','planting'].includes(d.kind)){
+  const loc=bedFrom({query:t},null);if(loc.id)return {...d,bed:loc.id,pick:null,plant:null}
+ }
+ if(['crop','variety','lot'].includes(info.slot)&&input.length<=100)return {...d,[info.slot]:input};
+ return null
+}
+return {parse,plan,revise,verb,norm};
+})();
