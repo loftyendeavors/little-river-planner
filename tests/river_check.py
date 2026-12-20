@@ -65,6 +65,23 @@ def run(browser, width):
     lot = "LRFFind.river.call('preview_seed_count',{variety:'Sable Sprite',quantity:30,unit:'seeds'}).before"
     old, initial = ev(count), ev("LRFApp.state.undo.length")
     pick = "I picked 8 lb tomatoes in House A bed 2"
+    ev("""() => {
+      window.SpeechRecognition = class {
+        static async available(options) { return options.processLocally ? 'available' : 'unavailable'; }
+        start() {
+          const result = [{transcript:'I picked 8 lb tomatoes in House A bed 2'}];
+          result.isFinal = true;
+          if (this.processLocally) this.onresult({ resultIndex:0, results:[result] });
+          this.onend();
+        }
+      };
+      SpeechRecognition.prototype.processLocally = false;
+    }""")
+    field.fill("")
+    page.click("#pmic")
+    page.wait_for_function("document.querySelector('#pinput').value.length > 0")
+    check("on-device speech leaves an editable transcript without submitting", field.input_value() == pick and
+          not confirm.count() and ev(count) == old)
     ask("I picked tomatoes in House A bed 2")
     check("missing amount cannot be confirmed", not confirm.count())
     ask("8 lb")
@@ -81,6 +98,11 @@ def run(browser, width):
     confirm.click()
     check("a stale confirmation does nothing", ev(count) == old and not confirm.count())
     ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    ask(pick)
+    ev("LRFApp.state.joined = {rows:[{used:false}]}")
+    confirm.click()
+    check("a conflict arriving during review blocks the edit", not confirm.count() and ev(count) == old)
+    ev("LRFApp.state.joined = null")
     ask("Count 30 seeds Sable Sprite")
     check("stock is a preview", ev(lot) == 25)
     confirm.click()
@@ -111,6 +133,14 @@ def run(browser, width):
         ask(q)
         check("no confirm for " + q, not confirm.count(), body.inner_text())
 
+    ask("Open Map")
+    check("navigation opens the actual planner page", ev("LRFApp.state.view") == "map" and not page.is_visible("#pcard"))
+    page.keyboard.press("Alt+k")
+    ask("Show me tomorrow's field tasks")
+    check("task date and scope come from the existing Tasks screen",
+          ev("LRFApp.state.view === 'sow' && LRFSowView.scope() === 'field' && LRFSowView.where().day === '2027-06-28'"))
+    page.keyboard.press("Alt+k")
+
     # No real credentials or remote calls. Capture the entire request and try to smuggle in an edit.
     ev("""() => {
       window.calls = [];
@@ -128,8 +158,9 @@ def run(browser, width):
     ask(question)
     check("no remote question before explicit consent", ev("calls.length") == 0)
     body.locator("button", has_text="Cloudflare AI").click()
+    body.get_by_text("<b>Review</b>", exact=True).wait_for()
     check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question}] and
-          "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old)
+          "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old, [width, ev("calls"), body.inner_text(), ev(count), old])
     ask("What is a cotyledon?")
     check("one tap covers only one request", ev("calls.length") == 1)
     ask("We brought in 8 lb tomatoes from House A bed 2")
@@ -144,7 +175,7 @@ def run(browser, width):
 
 
 with sync_playwright() as pw:
-    chromium = pw.chromium.launch(executable_path=os.environ.get("CHROME"), args=["--no-sandbox"])
+    chromium = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     for size in [1440, 390]:
         try:
             run(chromium, size)

@@ -7633,3 +7633,8 @@ body.phone .top.river-active .brand { visibility: hidden; }
   body.phone #settleBadge { width: var(--control-phone); min-width: var(--control-phone); overflow: hidden; justify-content: flex-end; text-indent: -100vw; }
   body.phone #settleBadge b { text-indent: 0; margin: auto; }
 }
+@media (max-width: 1140px) {
+  body:not(.phone) .top[data-tight] #pvoice { display: none; }
+  body:not(.phone) .top[data-tight] #settleBadge { overflow: hidden; text-indent: -100vw; width: var(--control); justify-content: flex-end; }
+  body:not(.phone) .top[data-tight] #settleBadge b { margin: auto; text-indent: 0; }
+}

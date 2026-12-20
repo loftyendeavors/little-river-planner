@@ -2,24 +2,48 @@
    press on the reviewed change can call a planner edit. */
 (function (root) {
   'use strict';
-  const A = root.LRFApp, F = root.LRFFind, actions = root.LRFRiverActions;
+  const A = root.LRFApp,
+    F = root.LRFFind,
+    actions = root.LRFRiverActions;
   const get = id => document.getElementById('p' + id);
-  const box = get('input'), body = get('body'), bar = get('ocket'), pill = get('river');
-  const topics = { tasks:'sow', harvest:'sow', stock:'seeds', forecast:'harvest', orders:'orders',
-    map:'map', nursery:'trays', crops:'assume', water:'water', climate:'climate' };
+  const box = get('input'),
+    body = get('body'),
+    bar = get('ocket'),
+    pill = get('river');
+  const topics = {
+    tasks: 'sow',
+    harvest: 'sow',
+    stock: 'seeds',
+    forecast: 'harvest',
+    orders: 'orders',
+    map: 'map',
+    nursery: 'trays',
+    crops: 'assume',
+    water: 'water',
+    climate: 'climate',
+  };
   const examples = [
-    ['Record a harvest', 'I picked '], ['Count seed stock', 'Count '], ['Complete a task', 'I sowed '],
-    ['Move a task', 'Delay sow '], ['Skip a task', 'Skip sow '], ['Add a task note', 'Task note sow '],
-    ['Add a Walk job', 'Remind me to check '], ['Edit a planting', 'Set planting length in ']
+    ['Record a harvest', 'I picked '],
+    ['Count seed stock', 'Count '],
+    ['Complete a task', 'I sowed '],
+    ['Move a task', 'Delay sow '],
+    ['Skip a task', 'Skip sow '],
+    ['Add a task note', 'Task note sow '],
+    ['Add a Walk job', 'Remind me to check '],
+    ['Edit a planting', 'Set planting length in '],
   ];
-  const paths = { close:'M6 6l12 12M18 6 6 18', mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6',
-    send:'M12 20V4m-7 7 7-7 7 7', stop:'M6 6h12v12H6Z' };
+  const paths = {
+    close: 'M6 6l12 12M18 6 6 18',
+    mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6',
+    send: 'M12 20V4m-7 7 7-7 7 7',
+    stop: 'M6 6h12v12H6Z',
+  };
   function icon(id, key) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
-    const path = document.createElementNS(svg.namespaceURI,'path');
-    svg.setAttribute('viewBox','0 0 24 24');
-    svg.setAttribute('aria-hidden','true');
-    path.setAttribute('d',paths[key]);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', paths[key]);
     svg.append(path);
     get(id).replaceChildren(svg);
   }
@@ -33,7 +57,7 @@
   function button(name, fn, detail, primary) {
     const node = add('button', name);
     node.type = 'button';
-    if (detail) add('small',detail,node);
+    if (detail) add('small', detail, node);
     if (primary) node.className = 'river-confirm';
     node.onclick = () => {
       if (!node.isConnected || bar.hidden || node.disabled) return;
@@ -43,7 +67,8 @@
   }
   function place() {
     if (bar.hidden) return;
-    const rect = pill.getBoundingClientRect(), vp = root.visualViewport;
+    const rect = pill.getBoundingClientRect(),
+      vp = root.visualViewport;
     const top = Math.max((vp?.offsetTop || 0) + 4, rect.top - 3);
     bar.style.top = top + 'px';
     bar.style.right = Math.max(8, innerWidth - rect.right) + 'px';
@@ -71,7 +96,7 @@
     bar.hidden = get('card').hidden = false;
     pill.parentElement.dataset.asking = 'true';
     document.querySelector('.top').classList.add('river-active');
-    get('mark').setAttribute('aria-expanded','true');
+    get('mark').setAttribute('aria-expanded', 'true');
     place();
     box.focus();
     update();
@@ -84,12 +109,15 @@
     bar.hidden = get('card').hidden = true;
     delete pill.parentElement.dataset.asking;
     document.querySelector('.top').classList.remove('river-active');
-    get('mark').setAttribute('aria-expanded','false');
-    if (focus) get('mark').focus({preventScroll:true});
+    get('mark').setAttribute('aria-expanded', 'false');
+    if (focus) get('mark').focus({ preventScroll: true });
   }
   function go(id) {
     close();
-    if (!F.riverGo(id)) { open(); frame('Unavailable', 'Check which features are enabled.'); }
+    if (!F.riverGo(id)) {
+      open();
+      frame('Unavailable', 'Check which features are enabled.');
+    }
   }
   function offer(route) {
     if (route) button(route.name, () => go(route.id));
@@ -99,52 +127,74 @@
     update();
     const q = actions.norm(box.value);
     if (!q && !all) {
-      if (pending) review(pending.draft,pending);
+      if (pending) review(pending.draft, pending);
       return;
     }
     get('sheet').hidden = false;
     if (pending) {
-      add('p','Press Enter to review your correction.');
+      add('p', 'Press Enter to review your correction.');
       return;
     }
     const routes = F.riverRoutes();
     const target = root.LRFRiverNav.request(box.value);
-    const items = examples.filter(([name,start]) => all || actions.norm(name + ' ' + start).includes(q));
-    for (const [name,start] of items.slice(0,all ? items.length : 2)) {
-      button(name, () => { clear(); box.value = start; update(); box.focus(); });
+    const items = examples.filter(([name, start]) => all || actions.norm(name + ' ' + start).includes(q));
+    for (const [name, start] of items.slice(0, all ? items.length : 2)) {
+      button(name, () => {
+        clear();
+        box.value = start;
+        update();
+        box.focus();
+      });
     }
-    routes.filter(r => all || target.id === r.id || actions.norm(r.name).includes(q))
-      .slice(0,all ? routes.length : 3).forEach(offer);
-    if (!body.childElementCount) button('Ask River',submit);
+    routes
+      .filter(r => all || target.id === r.id || actions.norm(r.name).includes(q))
+      .slice(0, all ? routes.length : 3)
+      .forEach(offer);
+    if (!body.childElementCount) button('Ask River', submit);
   }
   function stamp() {
-    return { plan:A.state.plan, map:+A.state.date, day:A.today(), source:A.linkService()?.base };
+    return { plan: A.state.plan, map: +A.state.date, day: A.today(), source: A.linkService()?.base };
   }
   function fresh(s) {
-    return s.plan === A.state.plan && s.map === +A.state.date && s.day === A.today() &&
-      s.source === A.linkService()?.base && A.state.ready && !A.state.unreadable;
+    return (
+      s.plan === A.state.plan &&
+      s.map === +A.state.date &&
+      s.day === A.today() &&
+      s.source === A.linkService()?.base &&
+      A.state.ready &&
+      !A.state.unreadable
+    );
   }
   const stale = () => frame('The plan or date changed', 'Ask again to review the current values.');
   function undo(step) {
-    if (step && lastStep === step && A.undo({forStep:step,quiet:true})) {
+    if (step && lastStep === step && A.undo({ forStep: step, quiet: true })) {
       lastStep = null;
       frame('Change undone');
     } else frame('Check Undo in the planner', 'This is no longer the last change.');
   }
   function commit(previous) {
     if (previous !== pending || box.value.trim() || !fresh(previous)) return stale();
-    const {draft,info} = previous, next = actions.plan(draft);
-    if (!next.apply || next.key !== info.key || JSON.stringify(next.rows) !== JSON.stringify(info.rows) ||
-        next.warning !== info.warning || next.source !== info.source) return stale();
+    const { draft, info } = previous,
+      next = actions.plan(draft);
+    if (
+      !next.apply ||
+      next.key !== info.key ||
+      JSON.stringify(next.rows) !== JSON.stringify(info.rows) ||
+      next.warning !== info.warning ||
+      next.source !== info.source
+    )
+      return stale();
     frame('Applying change…');
     const before = A.state.undo.at(-1);
     try {
-      const result = next.apply(), step = A.state.undo.at(-1);
-      if (before === step) return frame('Nothing changed',result?.refused || A.lastChange()?.text || 'Check this change in the planner.');
+      const result = next.apply(),
+        step = A.state.undo.at(-1);
+      if (before === step)
+        return frame('Nothing changed', result?.refused || A.lastChange()?.text || 'Check this change in the planner.');
       if (!next.verify()) return frame('Check the change in the planner', 'Review the record before trying again.');
       lastStep = step;
       frame('Applied to the plan', A.lastChange()?.stored === false ? 'Saving failed. Check Backup before leaving.' : next.heading);
-      button('Undo',() => undo(step));
+      button('Undo', () => undo(step));
       offer(F.riverRoutes().find(r => r.id === 'view:' + next.page));
     } catch (_) {
       frame('Check the planner', 'I could not verify the change. Review the record before retrying.');
@@ -153,24 +203,40 @@
   function review(draft, state) {
     if (!fresh(state)) return stale();
     const info = actions.plan(draft);
-    if (info.navigate) { close(); info.navigate(); return; }
-    frame(info.heading,info.hint);
+    if (info.navigate) {
+      close();
+      info.navigate();
+      return;
+    }
+    frame(info.heading, info.hint);
     if (info.apply || info.slot) pending = { ...state, draft, info };
     const current = pending;
     for (const choice of info.choices || []) {
-      button(choice.label, () => review({...draft,[choice.field]:choice.value},current), choice.detail);
+      button(choice.label, () => review({ ...draft, [choice.field]: choice.value }, current), choice.detail);
     }
-    for (const [name,value] of info.rows || []) {
-      const row = add('div','');
-      add('span',name,row);
-      add('b',value,row);
+    for (const [name, value] of info.rows || []) {
+      const row = add('div', '');
+      add('span', name, row);
+      add('b', value, row);
     }
-    if (info.source) add('small',info.source);
-    if (info.warning) add('p',info.warning);
+    if (info.source) add('small', info.source);
+    if (info.warning) add('p', info.warning);
     if (info.apply) button('Confirm · ' + info.heading, () => commit(current), '', true);
-    if (current) button('Cancel', () => { pending = null; clear(); box.focus(); });
-    else offer(F.riverRoutes().find(r => r.id === 'view:' + (draft.kind === 'count' ? 'seeds' :
-      draft.kind === 'planting' ? 'map' : draft.kind === 'harvest' ? 'harvest' : 'sow')));
+    if (current)
+      button('Cancel', () => {
+        pending = null;
+        clear();
+        box.focus();
+      });
+    else
+      offer(
+        F.riverRoutes().find(
+          r =>
+            r.id ===
+            'view:' +
+              (draft.kind === 'count' ? 'seeds' : draft.kind === 'planting' ? 'map' : draft.kind === 'harvest' ? 'harvest' : 'sow')
+        )
+      );
   }
 
   // Permission lasts for the exact displayed submission only. No automatic
@@ -183,45 +249,57 @@
     const s = service();
     if (!fresh(state) || !s) return stale();
     frame('Asking Cloudflare AI…');
-    const ctl = request = new AbortController();
+    const ctl = (request = new AbortController());
     const timer = setTimeout(() => ctl.abort(), 25000);
     try {
       const res = await fetch(s.base + '/river', {
-        method:'POST', signal:ctl.signal, redirect:'error', credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer',
-        headers:{Authorization:'Bearer ' + s.key,'Content-Type':'application/json'}, body:JSON.stringify({ text })
+        method: 'POST',
+        signal: ctl.signal,
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
       });
       const data = await res.json();
       if (request !== ctl) return;
       if (ctl.signal.aborted) throw Error();
       if (!fresh(state) || service()?.base !== s.base) return stale();
-      if (res.status === 429) return frame('Daily AI limit reached','Local commands still work.');
+      if (res.status === 429) return frame('Daily AI limit reached', 'Local commands still work.');
       if (!res.ok || typeof data.answer !== 'string' || data.answer.length > 480) throw Error();
-      frame('Cloudflare AI · Advice only',data.answer);
-      add('small','No planner action was taken.');
+      frame('Cloudflare AI · Advice only', data.answer);
+      add('small', 'No planner action was taken.');
       // A suggested workflow can be opened deliberately. Re-read every
       // parameter locally from the submitted words, never from the answer.
       if (data.topic === 'recordHarvest' || data.topic === 'countSeeds') {
         const kind = data.topic === 'recordHarvest' ? 'harvest' : 'count';
-        const draft = actions.parse(text,kind);
-        if (draft?.qty != null && !draft.invalid) button(kind === 'count' ? 'Review seed count' : 'Review harvest', async () => {
-          frame('Checking the plan…');
-          const load = request = new AbortController();
-          if (kind === 'count') await A.loadInventory();
-          if (!load.signal.aborted) review(draft,state);
-        });
+        const draft = actions.parse(text, kind);
+        if (draft?.qty != null && !draft.invalid)
+          button(kind === 'count' ? 'Review seed count' : 'Review harvest', async () => {
+            frame('Checking the plan…');
+            const load = (request = new AbortController());
+            if (kind === 'count') await A.loadInventory();
+            if (!load.signal.aborted) review(draft, state);
+          });
       }
-      if (Object.hasOwn(topics,data.topic)) offer(F.riverRoutes().find(r => r.id === 'view:' + topics[data.topic]));
+      if (Object.hasOwn(topics, data.topic)) offer(F.riverRoutes().find(r => r.id === 'view:' + topics[data.topic]));
     } catch (_) {
-      if (request === ctl && !bar.hidden) frame('AI unavailable','Local commands still work.');
-    } finally { clearTimeout(timer); }
+      if (request === ctl && !bar.hidden) frame('AI unavailable', 'Local commands still work.');
+    } finally {
+      clearTimeout(timer);
+    }
   }
   function unfamiliar(text, query, state, routes) {
-    frame('Find in the planner',text);
-    button('Search', () => { close(); F.ask(query); });
-    if (service()) button('Ask Cloudflare AI once',() => cloud(text,state),'Send only the text above. No plan or history.');
+    frame('Find in the planner', text);
+    button('Search', () => {
+      close();
+      F.ask(query);
+    });
+    if (service()) button('Ask Cloudflare AI once', () => cloud(text, state), 'Send only the text above. No plan or history.');
     button('All actions', () => suggest(true));
-    const ctl = request = new AbortController();
-    root.LRFRiverNav.suggest(root.LanguageModel,text,routes,ctl.signal).then(id => {
+    const ctl = (request = new AbortController());
+    root.LRFRiverNav.suggest(root.LanguageModel, text, routes, ctl.signal).then(id => {
       if (id && !ctl.signal.aborted && fresh(state)) offer(routes.find(r => r.id === id));
     });
   }
@@ -233,48 +311,58 @@
     update();
     stopVoice?.();
     if (!A.state.ready || A.state.unreadable) return frame('Open a readable plan first');
-    const state = stamp(), q = actions.norm(text);
+    const state = stamp(),
+      q = actions.norm(text);
     if (q === 'cancel') return close();
     if (previous && !fresh(previous)) return stale();
-    if (previous && /^(?:yes|confirm|save|ok|do it)$/.test(q)) return review(previous.draft,previous);
-    const target = root.LRFRiverNav.request(text), routes = F.riverRoutes();
+    if (previous && /^(?:yes|confirm|save|ok|do it)$/.test(q)) return review(previous.draft, previous);
+    const target = root.LRFRiverNav.request(text),
+      routes = F.riverRoutes();
     const route = routes.find(r => r.id === target.id || actions.norm(r.name) === actions.norm(target.query));
     if (route) return go(route.id);
-    if (/\b(?:invoice|invoices|email|send|approve|charge|pay|turn on|turn off|pump|valve|controller|irrigate|run irrigation|start watering|delete|erase)\b/.test(q)) {
-      frame('No action taken','Use the planner controls for this request.');
+    if (
+      /\b(?:invoice|invoices|email|send|approve|charge|pay|turn on|turn off|pump|valve|controller|irrigate|run irrigation|start watering|delete|erase)\b/.test(
+        q
+      )
+    ) {
+      frame('No action taken', 'Use the planner controls for this request.');
       offer(routes.find(r => r.id === (/water|valve|pump|irrigat|controller/.test(q) ? 'view:water' : 'view:orders')));
       return;
     }
-    if (actions.verb(text) === 'menu') { pending = null; suggest(true); return; }
-    if (['undo','redo'].includes(actions.verb(text))) {
-      frame('Recent changes','Use the planner’s history for other changes.');
+    if (actions.verb(text) === 'menu') {
+      pending = null;
+      suggest(true);
+      return;
+    }
+    if (['undo', 'redo'].includes(actions.verb(text))) {
+      frame('Recent changes', 'Use the planner’s history for other changes.');
       if (q.startsWith('undo') && lastStep && A.state.undo.at(-1) === lastStep) button('Undo ' + lastStep.label, () => undo(lastStep));
       return;
     }
     const read = root.LRFRiver.parse(text);
     let draft = actions.parse(text);
-    if (!draft && previous && !read) draft = actions.revise(previous.draft,text,previous.info);
+    if (!draft && previous && !read) draft = actions.revise(previous.draft, text, previous.info);
     if (draft?.kind === 'done' || draft?.kind === 'count' || read?.name === 'seed_stock') {
       frame('Checking seed inventory…');
-      const ctl = request = new AbortController();
+      const ctl = (request = new AbortController());
       await A.loadInventory();
       if (ctl.signal.aborted) return;
       if (!fresh(state)) return stale();
     }
-    if (draft) return review(draft,state);
+    if (draft) return review(draft, state);
     if (read?.name === 'seed_stock') {
       frame('Seed stock');
-      for (const row of root.LRFRiver.results(F.river.call(read.name,read.args))) {
-        add('p',row.name);
-        add('small',row.detail);
+      for (const row of root.LRFRiver.results(F.river.call(read.name, read.args))) {
+        add('p', row.name);
+        add('small', row.detail);
       }
       return;
     }
     if (routes.some(r => r.id === 'view:map')) {
-      const bed = root.LRFRiverWalk.resolve(text,A.seenEngine(),anchor?.plan === state.plan ? anchor.id : null,A.state.date);
+      const bed = root.LRFRiverWalk.resolve(text, A.seenEngine(), anchor?.plan === state.plan ? anchor.id : null, A.state.date);
       if (bed?.id) {
-        anchor = {plan:state.plan,id:bed.id};
-        frame(bed.name,bed.detail);
+        anchor = { plan: state.plan, id: bed.id };
+        frame(bed.name, bed.detail);
         button('Show on Map', () => {
           if (!fresh(state)) return stale();
           go('view:map');
@@ -283,57 +371,89 @@
         return;
       }
     }
-    unfamiliar(text,target.query,state,routes);
+    unfamiliar(text, target.query, state, routes);
   }
   async function listen() {
-    if (stopVoice) { stopVoice(); return; }
+    if (stopVoice) {
+      stopVoice();
+      return;
+    }
     const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
     clear();
-    const ctl = request = new AbortController();
+    const ctl = (request = new AbortController());
     const supported = await root.LRFRiverWalk.supported(Recognition);
     if (ctl.signal.aborted) return;
-    if (!supported) return frame('On-device speech unavailable','Type your request here.');
-    icon('mic','stop');
-    get('mic').setAttribute('aria-pressed','true');
-    get('mic').setAttribute('aria-label','Stop listening');
-    stopVoice = root.LRFRiverWalk.listen(Recognition, text => {
-      stopVoice();
-      if (text.length > box.maxLength) return frame('Try a shorter request');
-      box.value = text;
-      update();
-      box.focus();
-    }, reason => {
-      stopVoice = null;
-      icon('mic','mic');
-      get('mic').setAttribute('aria-pressed','false');
-      get('mic').setAttribute('aria-label','Speak to River');
-      if (reason) frame('Microphone off',reason);
-    });
+    if (!supported) return frame('On-device speech unavailable', 'Type your request here.');
+    icon('mic', 'stop');
+    get('mic').setAttribute('aria-pressed', 'true');
+    get('mic').setAttribute('aria-label', 'Stop listening');
+    stopVoice = root.LRFRiverWalk.listen(
+      Recognition,
+      text => {
+        stopVoice();
+        if (text.length > box.maxLength) return frame('Try a shorter request');
+        box.value = text;
+        update();
+        box.focus();
+      },
+      reason => {
+        stopVoice = null;
+        icon('mic', 'mic');
+        get('mic').setAttribute('aria-pressed', 'false');
+        get('mic').setAttribute('aria-label', 'Speak to River');
+        if (reason) frame('Microphone off', reason);
+      }
+    );
   }
   function init() {
-    icon('voice','mic'); icon('mic','mic'); icon('send','send'); icon('close','close');
+    icon('voice', 'mic');
+    icon('mic', 'mic');
+    icon('send', 'send');
+    icon('close', 'close');
     get('home').append(get('mark').firstElementChild.cloneNode(true));
     get('mark').onclick = open;
-    get('voice').onclick = () => { open(); listen(); };
+    get('voice').onclick = () => {
+      open();
+      listen();
+    };
     get('mic').onclick = listen;
     get('close').onclick = () => close();
     get('home').onclick = () => box.focus();
-    box.oninput = () => { stopVoice?.(); suggest(); };
-    get('bar').onsubmit = event => { event.preventDefault(); submit(); };
-    document.addEventListener('keydown', e => {
-      if (e.altKey && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
-        e.preventDefault(); open();
-      } else if (!bar.hidden && e.key === 'Escape') {
-        e.preventDefault(); e.stopPropagation(); close();
-      }
-    },true);
-    document.addEventListener('pointerdown',e => {
-      if (!bar.hidden && !bar.contains(e.target) && !pill.contains(e.target)) close(false);
-    },true);
-    document.addEventListener('visibilitychange',() => { if (document.hidden) stopVoice?.(); });
+    box.oninput = () => {
+      stopVoice?.();
+      suggest();
+    };
+    get('bar').onsubmit = event => {
+      event.preventDefault();
+      submit();
+    };
+    document.addEventListener(
+      'keydown',
+      e => {
+        if (e.altKey && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+          e.preventDefault();
+          open();
+        } else if (!bar.hidden && e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          close();
+        }
+      },
+      true
+    );
+    document.addEventListener(
+      'pointerdown',
+      e => {
+        if (!bar.hidden && !bar.contains(e.target) && !pill.contains(e.target)) close(false);
+      },
+      true
+    );
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopVoice?.();
+    });
     root.addEventListener('resize', place);
-    root.visualViewport?.addEventListener('resize',place);
-    root.visualViewport?.addEventListener('scroll',place);
+    root.visualViewport?.addEventListener('resize', place);
+    root.visualViewport?.addEventListener('scroll', place);
   }
   root.LRFRiverBar = { init };
 })(window);
