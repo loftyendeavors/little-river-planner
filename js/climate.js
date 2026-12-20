@@ -751,7 +751,7 @@
       if (row.stage !== 'NITE') active = true;
       if (active) {
         if (row.stage === 'NITE' || (row.h1 !== 0 && row.h1 !== 1)) return missing;
-        const end = Math.min(ordered[i + 1]?.[0] ?? sunrise, at + 120000, sunrise);
+        const end = Math.min(ordered[i + 1]?.[0] ?? sunrise, at + 180000, sunrise);
         on += row.h1 * (end - at);
         early += row.h1 * Math.max(0, Math.min(end, sunrise - 3600000) - at);
       }

@@ -435,6 +435,17 @@ test('count the actual Heat 1 call from night through DIF and DAY to the minute 
   const actual = C.sampleDay(log,date,zero+8*3600000);
   assert.ok(actual.preheatHours>1.1 && actual.preheatHours<1.4);
 });
+
+test('a 150 second cadence counts elapsed minutes up to sunrise and longer outages stay unknown', () => {
+  const date = '2026-07-03', zero = Date.parse(date + 'T04:00Z'), rise = zero+375*60000;
+  const log = Array.from({length:151}, (_,i) => ({createdAt:zero+i*150000,stage:i<96?'NITE':'DAY',h1:1}));
+  const read = rows => C.sampleDay(rows,date,rise,'America/New_York',rise);
+  const seen = read(log);
+  assert.deepEqual([seen.preheatHours,seen.earlyHeatHours],[2.25,1.25]);
+  assert.equal(read(log.filter((_,i)=>i!==110)).preheatHours,null);
+  assert.equal(read(log.slice(0,-2)).preheatHours,null);
+});
+
 test('the repeated hour counts both real passages before sunrise', () => {
   const log = samples.map((x,i)=>({...x,stage:i<30?'NITE':'DAY'}));
   const d = C.sampleDay(log,'2026-11-01',start+8*3600000,'America/New_York',start+7*3600000);
