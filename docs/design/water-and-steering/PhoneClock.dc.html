@@ -56,6 +56,7 @@ button.k.ink,a.k.ink{font-size:15px}
 <div class="card" style="padding:14px;border-radius:22px;display:flex;flex-direction:column;gap:8px">
 <div style="display:flex;align-items:center;gap:8px"><b style="font-size:19px;flex:1">205</b><span class="chip" style="background:{{stBg}};color:{{stFg}}"><i style="width:7px;height:7px;border-radius:4px;background:{{dot}}"></i>{{st}}</span></div>
 <span style="font-size:13px;line-height:18px;color:#36453d">{{say}}</span>
+<a class="k ink" href="PhoneClockPage.dc.html" style="height:46px;font-size:15px;display:flex;align-items:center;justify-content:center;text-decoration:none">Open the clock</a>
 </div>
 <sc-if value="{{wOn}}" hint-placeholder-val="{{ true }}"><div class="card" style="padding:14px;border-radius:22px">
 <div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:17px">{{wHead}}</b><span class="lab">{{wSub}}</span></div>
@@ -68,7 +69,7 @@ button.k.ink,a.k.ink{font-size:15px}
 </div></sc-if>
 <div class="card" style="padding:14px;border-radius:22px;display:flex;flex-direction:column;gap:6px"><b style="font-size:15px">Its stations</b>
 <sc-for list="{{sts}}" as="r" hint-placeholder-count="3"><span style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #eef2ef;font-size:14px"><b style="flex:1;min-width:0">{{r.n}}</b><span class="lab" style="text-align:right">{{r.t}}</span></span></sc-for>
-<sc-if value="{{offline}}" hint-placeholder-val="{{ false }}"><span class="lab">Start and Suspend still work here: they wait for it.</span></sc-if>
+<sc-if value="{{offline}}" hint-placeholder-val="{{ false }}"><span class="lab">Run and Suspend are on the clock’s page; they wait for it.</span></sc-if>
 </div>
 </div>
 </x-dc>

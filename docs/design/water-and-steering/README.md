@@ -20,6 +20,11 @@ Each `*.dc.html` is one board. It is self-contained apart from `support.js` (the
 | `Dashboard.dc.html` | The farm at a glance |
 | `TheMap.dc.html` | The map's lenses and layers at bed level |
 | `PhoneWater`, `PhoneFeed`, `PhoneHouse`, `PhoneClock`, `PhonePush` | The phone pages and the push notification |
+| `ClockPage.dc.html`, `PhoneClockPage.dc.html` | Round 23: one clock's control page in Hunter's order, Home, Zones (a tile and a Run button each), a zone (Run now, run time, Stop), Status, and the flow-meter version. No dial |
+| `Leaks.dc.html` | Round 23: Needs you, the leak marker on the map, the leak card (verdict and one picture; Why behind a key), the flow-meter version, open, fixed and after |
+| `PhoneWalk.dc.html` | Round 23: the walk's leak check and midday check, with photographic leak and tomato pictures |
+| `R22.dc.html` | Round 22's board: the two decisions, the walk rules, what "keep it" covered |
+| `R23.dc.html` | Round 23's board: the leak red, Hunter's order, the dial dropped, before and after for each board, mismatches with round 21 fixed. `Water`, `PhoneWater` and `TheMap` carry the leak marker as a patch (`source/round23/mappatch.py`) |
 | `R21.dc.html` | Round 21's board: the word sheet and type sizes, the pieces at each width, the Feed choice, and what "keep it" covered |
 
 `pictures/round-21-board.png` is the R21 board as a picture.
@@ -30,7 +35,7 @@ Each `*.dc.html` is one board. It is self-contained apart from `support.js` (the
 - **The figures are samples** on the owner's farm. The bag zones show the sample sizes from before the rule (peppers 3 min × 10 runs, cucumbers 4 min × 10 runs). #800 sets the real ones, in runs a day. Levels, aims, tests and walk notes are samples too.
 - **Pictures:** the cucumber and pepper crop-balance strips are an older drawing. Round 16's redrawn ones could not be recovered.
 - **House A is dated Monday, July 5**, after the walk. That page reviews last week's steer; next week's forecast lives on Monday's Water page.
-- **Not in these drawings:** the clock controller page, leak checks and the walk's turgor check. They are the next design round (`docs/IDEAS.md`).
+- **Round 22** (kept Dec 19, 6:22 pm) adds the clock page, leaks and the two walk checks, and changes `Clocks` and `PhoneClock` (Open the clock; runs and suspends move to the clock page). Round 23 polishes them to this standard. Its code is in `source/round22/` (a Python generator writing plain boards on the same runtime).
 
 ## Source
 
