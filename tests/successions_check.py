@@ -706,6 +706,48 @@ with sync_playwright() as pw:
     check("#613: Edit remaining plantings is enabled while plantings remain and disabled when none remain",
           bool(added613) and added613["editDisabled"] is False and bool(later613) and "None of its plantings" in later613["noneText"] and later613["editOff"] is True,
           [added613, later613])
+    # #743: seven-day New Year picking window keeps 7 days/7 bunches, while genuinely partial windows are labeled by their exact dates
+    ny743 = js("""const house = (St.plan.gardens || []).find(g => g.id === 'g-house-a') || (St.plan.gardens || []).find(g => g.type === 'greenhouse' && g.active !== false);
+      if (!house || !eng.crop('kale')) return null;
+      const keepD = JSON.parse(JSON.stringify(D));
+      const keepUI = { pick: SU.state.UI.pick, planning: SU.state.UI.planning };
+      const readWin = (from, to) => {
+        A.openAhead({ mode: 'succession', cropId: 'kale', by: 'amount', want: 7, from, to, gardenId: house.id });
+        Object.assign(D, { margin: 0, datesFor: 'picking', from, to, gardenId: house.id, then: [], drop: [], out: [] });
+        SU.render();
+        const r = SU.current ? SU.current() : null;
+        const bar = q('succ-week');
+        const tick = q('succ-tick');
+        return {
+          days: r && r.weeks && r.weeks[0] ? r.weeks[0].days : null,
+          wanted: r && r.weeks && r.weeks[0] ? r.weeks[0].wanted : null,
+          tick: tick ? tick.textContent.trim() : null,
+          title: bar ? bar.title : null,
+        };
+      };
+      const nyMon = LRFForecast.monday(new Date(year + 1, 0, 1));
+      const nySun = E.addDays(nyMon, 6);
+      const dec31 = new Date(year, 11, 31);
+      const jan1 = new Date(year + 1, 0, 1);
+      const full = readWin(E.d2s(nyMon), E.d2s(nySun));
+      const lastPart = readWin(E.d2s(nyMon), E.d2s(dec31));
+      const firstPart = readWin(E.d2s(jan1), E.d2s(nySun));
+      Object.assign(D, keepD);
+      Object.assign(SU.state.UI, keepUI);
+      SU.render();
+      return {
+        full, lastPart, firstPart,
+        monDay: day(nyMon),
+        lastSpan: LRFUI.span(nyMon, dec31),
+        firstSpan: LRFUI.span(jan1, nySun),
+      };""")
+    check("#743: full New Year week keeps 7 days/7 wanted and Week of label, while partial windows show exact dates on ticks and tooltips",
+          bool(ny743)
+          and ny743["full"]["days"] == 7 and abs((ny743["full"]["wanted"] or 0) - 7) < 1e-6
+          and ny743["full"]["tick"] == ny743["monDay"] and str(ny743["full"]["title"]).startswith("Week of " + ny743["monDay"] + ":")
+          and ny743["lastPart"]["days"] == 5 and ny743["lastPart"]["tick"] == ny743["lastSpan"] and str(ny743["lastPart"]["title"]).startswith(ny743["lastSpan"] + ":")
+          and ny743["firstPart"]["days"] == 2 and ny743["firstPart"]["tick"] == ny743["firstSpan"] and str(ny743["firstPart"]["title"]).startswith(ny743["firstSpan"] + ":"),
+          ny743)
     check("the plan is as it was: nothing was added by looking", js("return A.contentKey();") == plan0.get("key"))
     check("no error on the page", not [e for e in errors if "Failed to load resource" not in e], errors[:4])
     finish()

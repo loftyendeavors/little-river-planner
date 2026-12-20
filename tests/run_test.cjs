@@ -419,6 +419,51 @@ tryCase('a run to an amount over 60, 120, 180, 240, 300 or 360 days is planned a
   return [bad.length === 0, bad.slice(0, 4)];
 });
 
+// ── New Year full-week and partial-window succession targets (#743) ──
+tryCase('#743: seven-day New Year picking window keeps 7 days and 7-bunch target across both year views, matching an ordinary week', () => {
+  const house = (core.gardens || []).find(g => g.id === 'g-house-a') || (core.gardens || []).find(g => g.type === 'greenhouse' && g.active !== false);
+  const kale = eng.crop('kale');
+  if (!house || !kale) return [false, 'fixture lacks kale or greenhouse'];
+  const nyMon = F.monday(new Date(year + 1, 0, 1));
+  const nySun = E.addDays(nyMon, 6);
+  const ordMon = E.addDays(nyMon, -7);
+  const ordSun = E.addDays(nyMon, -1);
+  const dec31 = new Date(year, 11, 31);
+  const jan1 = new Date(year + 1, 0, 1);
+  const full27 = S.planRun(eng, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(nyMon), to: iso(nySun), gardenIds: [house.id] });
+  const engNext = E.create({ ...core, settings: { ...core.settings, year: year + 1 } }, Lib);
+  const full28 = S.planRun(engNext, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(nyMon), to: iso(nySun), gardenIds: [house.id] });
+  const ord = S.planRun(eng, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(ordMon), to: iso(ordSun), gardenIds: [house.id] });
+  const lastPart = S.planRun(eng, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(nyMon), to: iso(dec31), gardenIds: [house.id] });
+  const firstPart = S.planRun(engNext, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(jan1), to: iso(nySun), gardenIds: [house.id] });
+  const crossPart = S.planRun(eng, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: iso(E.addDays(dec31, -1)), to: iso(jan1), gardenIds: [house.id] });
+  const w27 = full27.weeks && full27.weeks[0];
+  const w28 = full28.weeks && full28.weeks[0];
+  const wo = ord.weeks && ord.weeks[0];
+  const wl = lastPart.weeks && lastPart.weeks[0];
+  const wf = firstPart.weeks && firstPart.weeks[0];
+  const wc = crossPart.weeks && crossPart.weeks[0];
+  const decDays = Math.round(E.dayDiff(dec31, nyMon)) + 1;
+  const janDays = Math.round(E.dayDiff(nySun, jan1)) + 1;
+  // Leap-year check: 2028 Feb 28..Mar 5 (7 days across Feb 29) and 2024-12-30..2025-01-05 (crossing out of 366-day leap year)
+  const leapFeb = S.planRun(engNext, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: '2028-02-28', to: '2028-03-05', gardenIds: [house.id] });
+  const eng24 = E.create({ ...core, settings: { ...core.settings, year: 2024 }, plantings: [] }, Lib);
+  const leapNY = S.planRun(eng24, { cropId: 'kale', by: 'amount', want: 7, datesFor: 'picking', from: '2024-12-30', to: '2025-01-05', gardenIds: [house.id] });
+  const ok = !full27.error && !full28.error && !ord.error && !lastPart.error && !firstPart.error && !crossPart.error && !leapFeb.error && !leapNY.error
+    && full27.weeks.length === 1 && w27.days === 7 && Math.abs(w27.wanted - 7) < EPS
+    && full28.weeks.length === 1 && w28.days === 7 && Math.abs(w28.wanted - 7) < EPS
+    && Math.abs(w27.have - w28.have) < 1e-6 && Math.abs(w27.run - w28.run) < 1e-6
+    && Math.abs(w27.have - (wl.have + wf.have)) < 1e-6
+    && Math.abs(w27.run - (wl.run + wf.run)) < 1e-6
+    && wo.days === 7 && Math.abs(wo.wanted - 7) < EPS
+    && wl.days === decDays && Math.abs(wl.wanted - decDays) < EPS && iso(wl.from) === iso(nyMon) && iso(wl.to) === iso(dec31)
+    && wf.days === janDays && Math.abs(wf.wanted - janDays) < EPS && iso(wf.from) === iso(jan1) && iso(wf.to) === iso(nySun)
+    && wc.days === 3 && Math.abs(wc.wanted - 3) < EPS && iso(wc.from) === iso(E.addDays(dec31, -1)) && iso(wc.to) === iso(jan1)
+    && leapFeb.weeks.length === 1 && leapFeb.weeks[0].days === 7 && Math.abs(leapFeb.weeks[0].wanted - 7) < EPS
+    && leapNY.weeks.length === 1 && leapNY.weeks[0].days === 7 && Math.abs(leapNY.weeks[0].wanted - 7) < EPS;
+  return [ok, { w27, w28, wo, wl, wf, wc, leapFeb: leapFeb.weeks && leapFeb.weeks[0], leapNY: leapNY.weeks && leapNY.weeks[0] }];
+});
+
 // ── nothing changes ──
 check('the solver changes nothing in the plan it is given', JSON.stringify(core) === before && JSON.stringify(eng.plan) === before);
 check('a plan with no run has no runs, and a run\'s plantings are read by its id', S.runs(core).length === 0 && S.runs({ lrfNext: { runs: [B.run, { nothing: 1 }] } }).length === 1 && S.runPlantings({ plantings: B.sowings.map(x => x.p).reverse() }, B.run.id).map(p => p.run.n).join() === B.sowings.map(x => x.n).join());

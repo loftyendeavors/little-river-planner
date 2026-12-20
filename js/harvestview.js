@@ -424,16 +424,8 @@
   }
   // Orders have one Monday key even across New Year. Add the two calendar slices before rounding a selling unit.
   function weeklySupply(commercial, row, week) {
-    let available = 0, picking = 0;
-    for (let year = week.start.getFullYear(); year <= week.end.getFullYear(); year++) {
-      const m = year === commercial.year ? commercial : F.kept(App.seenEngine(), { year, use: 'commercial' });
-      const stock = m.rows.find(r => r.key === row.key);
-      if (!stock) continue;
-      const from = m.index(week.start), to = m.index(week.end);
-      available += F.sum(stock.days, from, to);
-      picking += F.sum(stock.picked, from, to);
-    }
-    return { available:F.sendShown(available, row.unit), picking };
+    const { available, picking } = F.spanSupply(commercial, App.seenEngine(), row.key, week.start, week.end, { use: 'commercial' });
+    return { available: F.sendShown(available, row.unit), picking };
   }
   function pickingBalance(picked, target, unit, against) {
     const difference = picked - target;
