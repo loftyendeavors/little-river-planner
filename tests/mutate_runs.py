@@ -111,6 +111,13 @@ FAULTS = [
  (N, 'New Year picking window clamps supply to base year and drops January days', SU, "for (let y = from.getFullYear(); y <= to.getFullYear(); y++) {", "for (let y = base.year; y <= base.year; y++) {"),
  (N, 'New Year picking window stops at Dec 31 instead of counting all 7 days', SU, "const to = sun > z ? z : sun;", "const to = sun > z ? z : (sun.getFullYear() > base.year ? new Date(base.year, 11, 31) : sun);"),
  (N, 'partial succession window keeps Monday start instead of exact from date', SU, "const from = mon < a ? a : mon;", "const from = mon;"),
+ # #750: Optional shorter bed planting sizing
+ (N, 'shorter planting rounds marketable units up instead of floor via sendShown', SU, "const addMarketable = F.sendShown(addRaw, unit);", "const addMarketable = Math.ceil(addRaw);"),
+ (N, 'shorter planting double-counts existing supply in total target mode', SU, "const totalRaw = w.haveRaw + addRaw;", "const totalRaw = w.haveRaw * 2 + addRaw;"),
+ (N, 'shorter planting ignores grower buffer margin', SU, "const bufferedWant = weeklyTarget(want, margin);", "const bufferedWant = want;"),
+ (N, 'shorter planting allows non-soil spaces like towers and containers', SU, "if (!eng.isSoilBed(bed)) {", "if (false && !eng.isSoilBed(bed)) {"),
+ (N, 'shorter planting hides row-split refusal when only some rows are free', SU, "if (hasRowSplitOn(eng, bed, plantDate, plantDate)) {", "if (false && hasRowSplitOn(eng, bed, plantDate, plantDate)) {"),
+ (N, 'shorter planting omits seed stock shortage warning', SU, "if (stockInfo.state === 'short') {", "if (false && stockInfo.state === 'short') {"),
 ]
 if mode == 'list': print(json.dumps({k: len([f for f in FAULTS if f[0] == k]) for k in (N, B, P)})); sys.exit(0)
 faults = [f for f in FAULTS if f[0] == mode and (not only or any(word in f[1] for word in only))]

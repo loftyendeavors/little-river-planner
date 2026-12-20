@@ -139,6 +139,9 @@ PAGE = [
  ("After Ctrl+Z the green Added line stays on the page", SS, "    if (a.step && !App.state.undo.includes(a.step)) {\n      UI_STATE.answer = null;\n      return null;\n    }\n", ""),
  # #743: genuinely partial succession windows are labeled by their exact dates
  ("partial succession windows keep Week of label instead of exact dates", SS, "const partialDates = w => (w.days < 7 && w.from && w.to ? (w.days === 1 ? day(w.from) : UI.span(w.from, w.to)) : null);", "const partialDates = () => null;"),
+ # #750: optional shorter-planting comparison on Successions
+ ("shorter planting comparison opens unasked by default on Successions", SS, "Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });", "Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: true, sizePick: null, sizeMargin: null, sizeMode: 'additional' });"),
+ ("shorter planting Add button ignores chosen shorter option and adds whole-bed run", SS, "const onAdd = stagedShorter ? () => addShorter(stagedShorter.opt, crop, stagedShorter.bed) : addIt;", "const onAdd = addIt;"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

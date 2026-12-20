@@ -1017,8 +1017,543 @@
     return { cap, weeks, least };
   }
 
+  const SOWN_DONE_KINDS = ['sow', 'potup', 'harden', 'field', 'move', 'harvest', 'flip'];
   const weeklyTarget = (want, margin) => want * (1 + margin / 100);
+  const trimQty = v => Math.round(v * 1e6) / 1e6;
 
-  return { planRun, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
+  function readStockMap(stock, inventory) {
+    if (stock && typeof stock === 'object') {
+      return stock;
+    }
+    if (!inventory || !Array.isArray(inventory.lots)) {
+      return null;
+    }
+    const out = {};
+    const lots = inventory.lots.filter(l => l && typeof l === 'object');
+    const seen = new Map();
+    for (const lot of lots) {
+      seen.set(lot.id, (seen.get(lot.id) || 0) + 1);
+    }
+    for (const lot of lots) {
+      if (lot.deleted === true || !lot.key || !lot.id || seen.get(lot.id) !== 1) continue;
+      if (typeof lot.usable !== 'boolean' || lot.quantity == null || lot.quantity === '') continue;
+      const q = Number(lot.quantity);
+      if (!Number.isFinite(q) || q < 0) continue;
+      if (!['seeds', 'g', 'plants'].includes(lot.unit)) continue;
+      if (['seeds', 'plants'].includes(lot.unit) && !Number.isSafeInteger(q)) continue;
+      const life = typeof lot.status === 'string' ? lot.status : (lot.usable === true ? 'usable' : 'excluded');
+      const k = lot.key + '|' + lot.unit;
+      if (!out[k]) {
+        out[k] = { onHand: 0, onOrder: 0, lots: 0 };
+      }
+      if (life === 'ordered') {
+        out[k].onOrder += q;
+        out[k].lots++;
+      } else if (life === 'usable' && lot.usable === true) {
+        out[k].onHand += q;
+        out[k].lots++;
+      }
+    }
+    return out;
+  }
+
+  function existingSeedNeed(eng, cropId, varietyId, stockUnit, year) {
+    let total = 0;
+    for (const p of (eng.plan && eng.plan.plantings) || []) {
+      if (p.cropId !== cropId || p.established === true) continue;
+      const r = eng.calc(p);
+      if (!r || r.b.active === false || (r.g && r.g.active === false)) continue;
+      const done = p.done || {};
+      const sown = SOWN_DONE_KINDS.some(k => typeof done[k] === 'string' && done[k]);
+      if (sown) continue;
+      const failed = !!(eng.failedOn && eng.failedOn(p)) || !!(p.workflow && p.workflow.outcome === 'failed');
+      if (failed) continue;
+      const saved = eng.variety(p.varietyId);
+      const v = saved && saved.cropId === p.cropId ? saved : null;
+      if ((v ? v.id : '') !== (varietyId || '')) continue;
+      const pYear = r.field && E.validDate(r.field) ? r.field.getFullYear() : null;
+      const sYear = r.first && E.validDate(r.first) ? r.first.getFullYear() : pYear;
+      if (pYear !== year && sYear !== year) continue;
+      const amt = stockUnit === 'seeds' ? (r.seeds || 0) : (r.plants || 0);
+      total += amt;
+    }
+    return Math.ceil(total - 1e-9);
+  }
+
+  function checkSeedStock(eng, p, r, stockMap, year) {
+    const material = (r && r.c && r.c.material) || 'seed';
+    const seedUnit = material === 'seed' ? 'seeds' : material + 's';
+    const stockUnit = seedUnit === 'seeds' ? 'seeds' : 'plants';
+    const needed = Math.max(0, Math.ceil((stockUnit === 'seeds' ? (r && r.seeds) || 0 : (r && r.plants) || 0) - 1e-9));
+    if (!stockMap) {
+      return { state: 'unknown', needed, unit: seedUnit, stockUnit, onHand: null, onOrder: null, committed: 0, available: null, shortBy: 0 };
+    }
+    const saved = p.varietyId ? eng.variety(p.varietyId) : null;
+    const v = saved && saved.cropId === p.cropId ? saved : null;
+    const key = (v ? 'v:' + v.id : 'c:' + p.cropId) + '|' + stockUnit;
+    const entry = stockMap[key] || null;
+    if (!entry || !(entry.lots > 0)) {
+      return { state: 'untracked', needed, unit: seedUnit, stockUnit, onHand: null, onOrder: null, committed: 0, available: null, shortBy: 0 };
+    }
+    const committed = existingSeedNeed(eng, p.cropId, v ? v.id : '', stockUnit, year);
+    const available = Math.max(0, entry.onHand - committed);
+    if (available >= needed) {
+      return { state: 'ok', needed, unit: seedUnit, stockUnit, onHand: entry.onHand, onOrder: entry.onOrder, committed, available, shortBy: 0 };
+    }
+    const shortBy = Math.ceil(needed - available);
+    const state = available + entry.onOrder >= needed ? 'ordered' : 'short';
+    return { state, needed, unit: seedUnit, stockUnit, onHand: entry.onHand, onOrder: entry.onOrder, committed, available, shortBy };
+  }
+
+  function checkNursery(eng, trialEng, r, today) {
+    const out = [];
+    if (!r || !r.sow || !E.validDate(r.sow)) {
+      return out;
+    }
+    if (today && E.validDate(today) && r.sow < today) {
+      out.push({ kind: 'nursery', severity: 'warn', text: `Nursery sowing date (${day(r.sow)}) has passed; use starts on hand or choose a later date.` });
+    }
+    const cap = typeof eng.heatedTraySpaces === 'function' ? eng.heatedTraySpaces() : 0;
+    if (cap > 0 && trialEng && r.field && E.validDate(r.field) && r.sow < r.field) {
+      let peakOver = 0;
+      let peakNeed = 0;
+      for (let d = new Date(r.sow); d < r.field; d = E.addDays(d, 1)) {
+        const extra = trialEng.benchDay(d).pools.heated.used;
+        if (!(extra > 0)) continue;
+        const used = eng.benchDay(d).pools.heated.used + extra;
+        if (used - cap > peakOver) {
+          peakOver = used - cap;
+          peakNeed = extra;
+        }
+      }
+      if (peakOver > EPS) {
+        const over = Math.ceil(peakOver - 1e-9);
+        const trays = Math.ceil(peakNeed - 1e-9);
+        out.push({ kind: 'nursery', severity: 'warn', text: `Heated greenhouse benches would be over capacity by ${over} tray${over === 1 ? '' : 's'} (needs ${trays}).` });
+      }
+    }
+    return out;
+  }
+
+  function hasRowSplitOn(eng, bed, from, through) {
+    const a = from;
+    const z = through && through !== Infinity ? through : from;
+    for (const q of eng.plantingsIn(bed.id)) {
+      if (!q || !q.bedLayout) continue;
+      const qr = eng.calc(q);
+      if (!qr) continue;
+      const qFrom = eng.occupancyFrom(q, qr);
+      const qTo = eng.occupancyThrough(q, qr);
+      if (qFrom <= z && (qTo === Infinity || qTo >= a)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function collectSizingWarnings(eng, trialEng, opening, t, stockInfo, today) {
+    const out = [];
+    const seen = new Set();
+    const push = (kind, severity, text) => {
+      if (!text || seen.has(text)) return;
+      seen.add(text);
+      out.push({ kind, severity, text });
+    };
+    const ws = eng.warnings(t.p, t.r) || [];
+    for (const w of ws) {
+      if (w.k === 'frost') push('frost', 'warn', w.t);
+      else if (w.k === 'season' || w.k === 'field' || w.k === 'closed' || w.k === 'timing') push('season', 'warn', w.t);
+      else if (w.k === 'rotation') push('rotation', 'info', w.t);
+      else if (w.k === 'overlap') push('space', 'warn', w.t);
+    }
+    if (t.frost) {
+      push('frost', 'warn', t.frost);
+    }
+    if (t.rotation && opening.after && opening.after.r && opening.after.r.c) {
+      push('rotation', 'info', `${t.r.c.name} would follow ${opening.after.r.c.name.toLowerCase()} here, the same family (${t.family}).`);
+    }
+    for (const nw of checkNursery(eng, trialEng, t.r, today)) {
+      push(nw.kind, nw.severity, nw.text);
+    }
+    if (stockInfo.state === 'short') {
+      push('stock', 'warn', `Seed stock short by ${stockInfo.shortBy.toLocaleString('en-US')} ${stockInfo.unit} (${stockInfo.available.toLocaleString('en-US')} free of ${stockInfo.onHand.toLocaleString('en-US')} on hand; needs ${stockInfo.needed.toLocaleString('en-US')}).`);
+    } else if (stockInfo.state === 'ordered') {
+      push('stock', 'warn', `Seed on hand covers ${stockInfo.available.toLocaleString('en-US')} of ${stockInfo.needed.toLocaleString('en-US')} ${stockInfo.unit} (${stockInfo.onOrder.toLocaleString('en-US')} on order).`);
+    } else if (stockInfo.state === 'untracked') {
+      const varHint = !t.p.varietyId && eng.varietiesOf(t.p.cropId).length ? ' (choose a variety to check variety stock)' : '';
+      push('stock', 'info', `No seed stock recorded for this ${t.p.varietyId ? 'variety' : 'crop'} yet${varHint}.`);
+    }
+    if (opening.length < opening.cap - EPS) {
+      push('space', 'info', `Usable space in this opening is ${+opening.length.toFixed(1)} ft of a ${+opening.cap.toFixed(1)} ft bed.`);
+    }
+    const hf = eng.harvestFor(t.p.cropId, t.p.varietyId);
+    if (hf && hf.open && hf.open.yield) {
+      push('yield', 'info', 'Estimated from the default crop guide yield (not yet confirmed on Crop data).');
+    }
+    return out;
+  }
+
+  /**
+   * Optional shorter-planting comparison for a soil bed opening (#750).
+   * Compares three choices on request: Meet demand, Meet demand plus buffer (grower margin %), and Fill the bed.
+   * Uses half-foot increments, commercial forecast marketable units (sendShown), single-counted existing supply,
+   * individual per-week gap tracking, and rechecks usable space, row splits, turnover, nursery timing, seed stock,
+   * and seasonal warnings. Pure read; writes nothing to the plan.
+   */
+  function sizeBedOptions(eng, options = {}) {
+    const crop = eng.crop(options.cropId);
+    if (!crop) {
+      return { ok: false, error: 'Choose a crop.' };
+    }
+    if (crop.micro || eng.isCoverCrop(crop) || !(+crop.dtm > 0)) {
+      return { ok: false, unsupported: true, error: `${crop.name} cannot be sized by bed feet.` };
+    }
+    const variety = options.varietyId ? eng.variety(options.varietyId) : null;
+    if (options.varietyId && (!variety || variety.cropId !== crop.id)) {
+      return { ok: false, error: 'That variety belongs to another crop.' };
+    }
+    const want = +options.want;
+    if (!(want > 0 && want <= 1e6)) {
+      return { ok: false, error: 'Weekly target must be a number above zero.' };
+    }
+    const margin = options.margin == null || options.margin === '' ? 0 : +options.margin;
+    if (!(margin >= 0 && margin <= 1000)) {
+      return { ok: false, error: 'Buffer must be a percentage from 0 to 1000.' };
+    }
+    const targetMode = options.targetMode === 'additional' ? 'additional' : 'total';
+    const bed = (options.opening && options.opening.bed) || eng.bedOf(options.bedId);
+    if (!bed || bed.active === false || (eng.gardenOf(bed) || {}).active === false) {
+      return { ok: false, error: 'Choose an active bed.' };
+    }
+    if (eng.isPool(bed)) {
+      return { ok: false, unsupported: true, error: 'Live-tray pools are planned from Nursery demand, not bed length.' };
+    }
+    if (!eng.isSoilBed(bed)) {
+      const kind = eng.spaceKind(bed);
+      const reason = kind === 'tower'
+        ? 'Fractional bed sizing is for soil beds; towers are planted whole.'
+        : kind === 'bench'
+          ? 'Fractional bed sizing is for soil beds; benches are planned by trays.'
+          : 'Fractional bed sizing is for soil beds; container groups are planned by containers.';
+      return { ok: false, unsupported: true, spaceKind: kind, error: reason };
+    }
+    if (!suits(eng, crop, bed)) {
+      return { ok: false, unsupported: true, error: `${crop.name} cannot be grown in this bed.` };
+    }
+    const rawFrom = E.s2d(options.from);
+    if (!E.validDate(rawFrom)) {
+      return { ok: false, error: 'Choose a target picking week.' };
+    }
+    let fromDate = rawFrom;
+    let toDate = options.to ? E.s2d(options.to) : null;
+    if (options.to) {
+      if (!E.validDate(toDate) || toDate < fromDate) {
+        return { ok: false, error: 'Choose a last picking date on or after the first.' };
+      }
+    } else {
+      fromDate = F.monday(rawFrom);
+      toDate = E.addDays(fromDate, 6);
+    }
+    let plantDate = options.date ? E.s2d(options.date) : null;
+    if (!E.validDate(plantDate)) {
+      const probe = eng.evaluate({ id: 'size-date-probe', bedId: bed.id, cropId: crop.id, ...(variety ? { varietyId: variety.id } : {}), date: E.d2s(fromDate) });
+      if (!probe || !E.validDate(probe.first) || !E.validDate(probe.field)) {
+        return { ok: false, error: 'This crop cannot be worked out in this bed.' };
+      }
+      plantDate = E.addDays(fromDate, -E.dayDiff(probe.first, probe.field));
+    }
+    const plantIso = E.d2s(plantDate);
+    let opening = options.opening || null;
+    if (!opening) {
+      const matches = openings(eng, { bedId: bed.id, empty: true }).filter(o => o.from <= plantDate && o.to >= plantDate);
+      matches.sort((a, b) => b.length - a.length || b.days - a.days);
+      opening = matches[0] || null;
+    }
+    if (!opening) {
+      if (hasRowSplitOn(eng, bed, plantDate, plantDate)) {
+        return { ok: false, unsupported: true, rowSplit: true, error: 'Only some rows of this bed are free then (row split). Fractional bed sizing requires full bed width.' };
+      }
+      const proposed = Rails.propose(eng, { cropId: crop.id, ...(variety ? { varietyId: variety.id } : {}) }, { bedId: bed.id, date: plantIso }, { noShrink: false });
+      if (proposed && proposed.p && proposed.p.bedLayout) {
+        return { ok: false, unsupported: true, rowSplit: true, error: 'Only some rows of this bed are free then (row split). Fractional bed sizing requires full bed width.' };
+      }
+      return { ok: false, error: `This bed is not free on ${day(plantDate)}.` };
+    }
+    const minFt = Rails.MIN_FT || 1;
+    const maxFt = Math.floor(opening.length * 100 + 1e-6) / 100;
+    if (maxFt < minFt - EPS) {
+      return { ok: false, error: `Less than ${minFt} ft of usable space is free in this opening.` };
+    }
+    const fullTry = tryCrop(eng, opening, crop, { varietyId: variety ? variety.id : undefined, date: plantIso, ft: maxFt, id: 'size-probe' });
+    if (!fullTry.ok) {
+      if (hasRowSplitOn(eng, bed, plantDate, fullTry.through || plantDate)) {
+        return { ok: false, unsupported: true, rowSplit: true, error: 'Only some rows of this bed are free then (row split). Fractional bed sizing requires full bed width.' };
+      }
+      return { ok: false, error: fullTry.why || 'This crop does not fit this opening on that date.' };
+    }
+    const thing = options.thing ? String(options.thing) : '';
+    const y0 = given(eng, { crop, thing }, fullTry.p, fullTry.r);
+    if (!y0 || !y0.set || !(y0.units > 0)) {
+      return { ok: false, unchecked: true, error: `${crop.name} has no yield to size a planting from. Set it on Crop data.` };
+    }
+    const unit = y0.unit;
+    const prodKey = crop.id + '|' + unit + (thing ? '|' + thing : '');
+    const use = options.use === 'personal' ? 'personal' : 'commercial';
+    const personalBed = F.useOf(eng, fullTry.p).personal;
+    const baseYear = fromDate.getFullYear();
+    const baseModel = F.kept(eng, { year: baseYear, use });
+    const bufferedWant = weeklyTarget(want, margin);
+    const baseWeeks = [];
+    for (let mon = F.monday(fromDate); mon <= toDate; mon = E.addDays(mon, 7)) {
+      const sun = E.addDays(mon, 6);
+      const wFrom = mon < fromDate ? fromDate : mon;
+      const wTo = sun > toDate ? toDate : sun;
+      const days = Math.round(E.dayDiff(wTo, wFrom)) + 1;
+      const haveRaw = F.spanSupply(baseModel, eng, prodKey, wFrom, wTo, { use }).available;
+      const haveMarketable = F.sendShown(haveRaw, unit);
+      baseWeeks.push({
+        key: E.d2s(mon),
+        start: mon,
+        from: wFrom,
+        to: wTo,
+        days,
+        haveRaw,
+        haveMarketable,
+        baseTarget: want * days / 7,
+        bufferedTarget: bufferedWant * days / 7,
+      });
+    }
+    if (!baseWeeks.length) {
+      return { ok: false, error: 'Choose a target picking week.' };
+    }
+    const stockMap = readStockMap(options.stock, options.inventory);
+    const today = options.today ? (options.today instanceof Date ? options.today : E.s2d(options.today)) : null;
+    const evalCache = new Map();
+    const evalFt = ftVal => {
+      const key = Math.round(ftVal * 100);
+      if (evalCache.has(key)) {
+        return evalCache.get(key);
+      }
+      const ft = Math.min(maxFt, key / 100);
+      const t = ft === maxFt ? fullTry : tryCrop(eng, opening, crop, { varietyId: variety ? variety.id : undefined, date: plantIso, ft, id: 'size-probe' });
+      if (!t.ok) {
+        const failed = { ok: false, ft, why: t.why || 'Does not fit.' };
+        evalCache.set(key, failed);
+        return failed;
+      }
+      const trialEng = E.create({ ...eng.plan, plantings: [t.p] }, eng.lib, PROBE);
+      const trialModel = F.build(trialEng, { year: baseYear, use });
+      const perWeek = baseWeeks.map(w => {
+        const addRaw = F.spanSupply(trialModel, trialEng, prodKey, w.from, w.to, { use }).available;
+        const addMarketable = F.sendShown(addRaw, unit);
+        const totalRaw = w.haveRaw + addRaw;
+        const totalMarketable = F.sendShown(totalRaw, unit);
+        return { addRaw, addMarketable, totalRaw, totalMarketable };
+      });
+      const out = { ok: true, ft, t, trialEng, perWeek };
+      evalCache.set(key, out);
+      return out;
+    };
+    const fullEval = evalFt(maxFt);
+    const activeIndices = [];
+    for (let i = 0; i < baseWeeks.length; i++) {
+      if (fullEval.perWeek[i].addRaw > EPS) {
+        activeIndices.push(i);
+      }
+    }
+    const grid = [];
+    for (let v = minFt; v <= maxFt + EPS; v = Math.round((v + 0.5) * 100) / 100) {
+      if (v <= maxFt + EPS) {
+        grid.push(Math.min(maxFt, v));
+      }
+    }
+    if (!grid.length || maxFt - grid[grid.length - 1] > EPS) {
+      grid.push(maxFt);
+    }
+    const achievedOf = pw => (targetMode === 'total' ? pw.totalMarketable : pw.addMarketable);
+    const alreadyCovers = targetKey => targetMode === 'total' && baseWeeks.every(w => w.haveMarketable >= w[targetKey] - 1e-9);
+    const meetsAllActive = (ev, targetKey) => {
+      if (!ev || !ev.ok || !activeIndices.length) return false;
+      for (const i of activeIndices) {
+        if (achievedOf(ev.perWeek[i]) < baseWeeks[i][targetKey] - 1e-9) {
+          return false;
+        }
+      }
+      return true;
+    };
+    const group = F.groupOf(crop, unit, (eng.plan.lrfNext || {}).groups);
+    const fmtUnits = n => F.amount(n, unit, group);
+    const findSmallest = targetKey => {
+      if (alreadyCovers(targetKey)) {
+        return { feasible: true, needed: false, why: 'Existing plantings already cover this weekly target.' };
+      }
+      if (!activeIndices.length) {
+        if (personalBed && use === 'commercial') {
+          return { feasible: false, needed: true, why: 'This bed is marked for personal use, so it adds nothing to the commercial weekly forecast.' };
+        }
+        return { feasible: false, needed: true, why: `This planting does not harvest during the requested ${baseWeeks.length === 1 ? 'week' : 'weeks'}.` };
+      }
+      const activeUncovered = activeIndices.filter(i => targetMode !== 'total' || baseWeeks[i][targetKey] - baseWeeks[i].haveMarketable > 1e-9);
+      if (!activeUncovered.length) {
+        return { feasible: false, needed: true, why: 'This planting only harvests in weeks already covered by the plan; remaining gaps fall outside its harvest window.' };
+      }
+      if (!meetsAllActive(fullEval, targetKey)) {
+        let worstShort = 0;
+        let worstHave = 0;
+        for (const i of activeIndices) {
+          const got = achievedOf(fullEval.perWeek[i]);
+          const short = Math.max(0, trimQty(baseWeeks[i][targetKey] - got));
+          if (short > worstShort) {
+            worstShort = short;
+            worstHave = got;
+          }
+        }
+        const why = `Even a full ${+maxFt.toFixed(1)} ft bed gives ${fmtUnits(worstHave)}, short by ${fmtUnits(worstShort)}.`;
+        return { feasible: false, needed: true, why };
+      }
+      let lo = 0;
+      let hi = grid.length - 1;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (meetsAllActive(evalFt(grid[mid]), targetKey)) {
+          hi = mid;
+        } else {
+          lo = mid + 1;
+        }
+      }
+      while (lo > 0 && meetsAllActive(evalFt(grid[lo - 1]), targetKey)) {
+        lo--;
+      }
+      return { feasible: true, needed: true, ev: evalFt(grid[lo]) };
+    };
+    const avgOf = (list, fn) => (list.length ? list.reduce((n, x) => n + fn(x), 0) / list.length : 0);
+    const buildOption = (id, label, targetKey, res) => {
+      const targetVal = targetKey === 'bufferedTarget' ? bufferedWant : want;
+      if (!res.needed) {
+        const weeks = baseWeeks.map((w, i) => {
+          const got = targetMode === 'total' ? w.haveMarketable : 0;
+          const gap = Math.max(0, trimQty(w.baseTarget - got));
+          const targetGap = Math.max(0, trimQty(w[targetKey] - got));
+          const excess = Math.max(0, trimQty(got - w.baseTarget));
+          return {
+            key: w.key, start: w.start, from: w.from, to: w.to, days: w.days,
+            haveRaw: w.haveRaw, haveMarketable: w.haveMarketable,
+            addRaw: 0, addMarketable: 0,
+            totalRaw: w.haveRaw, totalMarketable: w.haveMarketable,
+            baseTarget: w.baseTarget, target: w[targetKey],
+            gap, targetGap, excess, active: activeIndices.includes(i),
+          };
+        });
+        const haveRaw = baseWeeks.length === 1 ? baseWeeks[0].haveRaw : avgOf(baseWeeks, w => w.haveRaw);
+        const haveMarketable = baseWeeks.length === 1 ? baseWeeks[0].haveMarketable : F.sendShown(haveRaw, unit);
+        return {
+          id, label, feasible: true, needed: false, why: res.why,
+          p: null, r: null, date: plantIso, sow: null, firstPick: null, lastPick: null, through: null, spare: null,
+          ft: 0, feetLeft: round(opening.length), usableLength: round(opening.length), bedLength: round(opening.cap),
+          weeklyRaw: 0, weeklyMarketable: 0, haveRaw, haveMarketable, totalRaw: haveRaw, totalMarketable: haveMarketable,
+          target: targetVal, shortfall: 0, excess: Math.max(0, trimQty(haveMarketable - want)), bufferExcess: Math.max(0, trimQty(haveMarketable - targetVal)),
+          seeds: 0, seedUnit: 'seeds', stock: { state: 'unknown', needed: 0, unit: 'seeds', onHand: null, onOrder: null, committed: 0, available: null, shortBy: 0 },
+          trays: 0, coversAllWeeks: true, weeks, remainingGaps: [], warnings: [],
+        };
+      }
+      const ev = res.feasible ? res.ev : fullEval;
+      const weeks = baseWeeks.map((w, i) => {
+        const pw = ev.perWeek[i];
+        const got = achievedOf(pw);
+        const gap = Math.max(0, trimQty(w.baseTarget - got));
+        const targetGap = Math.max(0, trimQty(w[targetKey] - got));
+        const excess = Math.max(0, trimQty(got - w.baseTarget));
+        return {
+          key: w.key, start: w.start, from: w.from, to: w.to, days: w.days,
+          haveRaw: w.haveRaw, haveMarketable: w.haveMarketable,
+          addRaw: pw.addRaw, addMarketable: pw.addMarketable,
+          totalRaw: pw.totalRaw, totalMarketable: pw.totalMarketable,
+          baseTarget: w.baseTarget, target: w[targetKey],
+          gap, targetGap, excess, active: activeIndices.includes(i),
+        };
+      });
+      const remainingGaps = weeks.filter(w => w.gap > 1e-9);
+      const refWeeks = activeIndices.length ? activeIndices.map(i => weeks[i]) : weeks;
+      const single = weeks.length === 1;
+      const weeklyRaw = single ? weeks[0].addRaw : avgOf(refWeeks, w => w.addRaw);
+      const weeklyMarketable = single ? weeks[0].addMarketable : F.sendShown(weeklyRaw, unit);
+      const haveRaw = single ? weeks[0].haveRaw : avgOf(refWeeks, w => w.haveRaw);
+      const haveMarketable = single ? weeks[0].haveMarketable : F.sendShown(haveRaw, unit);
+      const totalRaw = single ? weeks[0].totalRaw : haveRaw + weeklyRaw;
+      const totalMarketable = single ? weeks[0].totalMarketable : F.sendShown(totalRaw, unit);
+      const achieved = targetMode === 'total' ? totalMarketable : weeklyMarketable;
+      const shortfall = res.feasible
+        ? (single ? weeks[0].gap : Math.max(0, ...weeks.map(w => w.gap)))
+        : (single ? weeks[0].targetGap : Math.max(0, ...weeks.map(w => w.targetGap)));
+      const excess = single ? weeks[0].excess : Math.max(0, trimQty(achieved - want));
+      const bufferExcess = Math.max(0, trimQty(achieved - targetVal));
+      const stockInfo = checkSeedStock(eng, ev.t.p, ev.t.r, stockMap, plantDate.getFullYear());
+      const warnings = collectSizingWarnings(eng, ev.trialEng, opening, ev.t, stockInfo, today);
+      return {
+        id,
+        label,
+        feasible: res.feasible,
+        needed: true,
+        why: res.feasible ? null : res.why,
+        p: res.feasible ? ev.t.p : null,
+        r: res.feasible ? ev.t.r : null,
+        date: ev.t.p.date,
+        sow: ev.t.r.sow || null,
+        firstPick: ev.t.r.first || null,
+        lastPick: ev.t.r.last || null,
+        through: ev.t.through || null,
+        spare: ev.t.spare,
+        ft: res.feasible ? ev.ft : null,
+        feetLeft: res.feasible ? round(Math.max(0, opening.length - ev.ft)) : null,
+        usableLength: round(opening.length),
+        bedLength: round(opening.cap),
+        weeklyRaw,
+        weeklyMarketable,
+        haveRaw,
+        haveMarketable,
+        totalRaw,
+        totalMarketable,
+        target: targetVal,
+        shortfall,
+        excess,
+        bufferExcess,
+        seeds: stockInfo.needed,
+        seedUnit: stockInfo.unit,
+        stock: stockInfo,
+        trays: (ev.t.r && ev.t.r.trays) || 0,
+        coversAllWeeks: remainingGaps.length === 0,
+        weeks,
+        remainingGaps,
+        warnings,
+      };
+    };
+    const optionsList = [
+      buildOption('meet', 'Meet demand', 'baseTarget', findSmallest('baseTarget')),
+      buildOption('buffer', 'Meet demand plus buffer', 'bufferedTarget', findSmallest('bufferedTarget')),
+      buildOption('full', 'Fill the bed', 'baseTarget', { feasible: true, needed: true, ev: fullEval }),
+    ];
+    return {
+      ok: true,
+      bed,
+      garden: opening.garden,
+      opening,
+      crop,
+      variety,
+      unit,
+      thing,
+      date: plantIso,
+      from: E.d2s(fromDate),
+      to: E.d2s(toDate),
+      targetMode,
+      want,
+      margin,
+      bufferedWant,
+      alreadyCovered: alreadyCovers('baseTarget'),
+      weeks: baseWeeks,
+      options: optionsList,
+    };
+  }
+
+  return { planRun, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

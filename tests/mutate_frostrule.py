@@ -52,6 +52,9 @@ FAULTS = [
  (P, 'the frost line gives its days as 2027-10-18', AH, "dataset: { hook: 'opening-frost' } }, plain(t.frost))", "dataset: { hook: 'opening-frost' } }, t.frost)"),
  (P, 'Add planting is off where the frost touches it', AH, "id: 'ahAdd', disabled: !t.ok,", "id: 'ahAdd', disabled: !t.ok || !!t.frost,"),
  (P, 'a waiting planting’s homes are not marked', SR, "x.frost ? h('small.frost', { dataset: { hook: 'home-frost' }, title: plain(x.frost) }, 'frost') : null", "null"),
+ # #750: optional inline weekly-target sizing on an opening
+ (P, 'opening sizing adds planting on radio pick without Add confirmation', AH, "O.pick.ft = opt.ft < o.length - 1e-6 ? opt.ft : '';", "O.pick.ft = opt.ft < o.length - 1e-6 ? opt.ft : ''; addFit(o, S.tryCrop(eng, o, crop, { date: opt.date, ft: opt.ft }), crop);"),
+ (P, 'opening sizing ignores chosen length on radio pick', AH, "O.pick.ft = opt.ft < o.length - 1e-6 ? opt.ft : '';", "O.pick.ft = '';"),
 ]
 if mode == 'list': print(json.dumps({k: len([f for f in FAULTS if f[0] == k]) for k in (N, P)})); sys.exit(0)
 faults = [f for f in FAULTS if f[0] == mode and (not only or any(word in f[1] for word in only))]
