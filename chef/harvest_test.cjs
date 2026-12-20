@@ -317,10 +317,17 @@ async function checkReturns(){
   assert.equal((await call(api+'/'+id,'GET',changed)).status,404)
   assert.equal((await call(api+'/'+id,'DELETE',changed)).status,404)
   assert.match((await call(api+'/'+id,'DELETE',headers)).headers.get('set-cookie'),/Max-Age=0/)
+  // Sync reports both a pause and a withdrawal as withdrawn on a batch write.
+  gone={withdrawn:true}
+  const rejected=await call(action,'POST',{...headers,'content-type':'application/json'},'{}')
+  assert.equal(rejected.status,410)
+  assert.equal(rejected.headers.get('set-cookie'),null)
   gone={paused:true}
   const paused=await call(api+'/'+id,'GET',headers)
   assert.equal(paused.status,410)
   assert.equal(paused.headers.get('set-cookie'),null)
+  gone=false
+  assert.equal((await call(api+'/'+id,'GET',headers)).status,200)
   gone={withdrawn:true}
   const closed=await call(api+'/'+id,'GET',headers)
   assert.equal(closed.status,410)

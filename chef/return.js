@@ -40,8 +40,8 @@ export async function returnRoute(request, env, url, proxy) {
   if (id !== current) return reply(404);
   if (method === 'DELETE' && !batch) return reply(204, remember(''));
   const result = await proxy(farm, key, batch);
-  // A paused calendar also returns 410. Keep its shortcut for when it resumes.
-  if (result.status === 410) {
+  // Only a sheet read can distinguish a withdrawal from a temporary pause.
+  if (method === 'GET' && !batch && result.status === 410) {
     const state = await result.clone().json().catch(() => null);
     if (state?.withdrawn) result.headers.set('Set-Cookie', remember('')['Set-Cookie']);
   }
