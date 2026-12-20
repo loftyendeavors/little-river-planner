@@ -27,6 +27,7 @@
   // the greenhouses: an entrypoint of the Houses Worker that can only read, and one that takes a change (Houses 0.8.0 or later has to be up first).
   // Whether changes are taken at all is a switch kept there, off until the owner says so.
   "services": [
+    { "binding": "ORDERS", "service": "lrf-orders" },
     { "binding": "HOUSES", "service": "houses-headgrower", "entrypoint": "PlannerReads" },
     { "binding": "HOUSES_SEND", "service": "houses-headgrower", "entrypoint": "PlannerChanges" }
   ],

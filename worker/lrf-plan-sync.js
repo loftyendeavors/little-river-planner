@@ -985,14 +985,14 @@ async function chefRequests(request, bucket, origin) {
 }
 
 
-async function chefRead(bucket, token, origin) {
+async function chefRead(bucket, token, origin, ordering) {
   try {
     const record = await bucket.get(chefFile(token));
     if (!record) return chefUnknown(origin);
     if (record.customMetadata?.withdrawn) return chefGone(origin);
     if (record.customMetadata?.paused) return json(410, { paused: true }, origin);
     const raw = await record.json();
-    return json(200, { sheet: chefFood(raw), version: record.etag, notes: raw._notes || [], batch: raw.planning ? null : raw._batch || null }, origin);
+    return json(200, { sheet: chefFood(raw), ...(ordering && !raw.planning ? {ordersEnabled:true} : {}), version: record.etag, notes: raw._notes || [], batch: raw.planning ? null : raw._batch || null }, origin);
   } catch (_) {
     return json(503, { error: 'Harvest unavailable.' }, origin);
   }
@@ -1090,6 +1090,67 @@ async function chefLinks(request, bucket, origin, path) {
   }
 }
 
+// Orders use the same published restaurant identity as planning, with separate
+// storage and commands. Only the owner's service has a QuickBooks company.
+async function orderBridge(request, env, bucket, origin, token) {
+  const reply = (status,data) => json(status,data,origin,{'cache-control':'no-store'});
+  if (!env.ORDERS) return reply(503,{error:'Ordering is not connected.'});
+  try {
+    const bytes = await body(request,token ? 16384 : 524288);
+    if (!bytes) return reply(413,{error:'Check the order size.'});
+    const {input,harvest} = JSON.parse(new TextDecoder().decode(bytes));
+    if (!input || typeof input.action !== 'string') return reply(400,{error:'Check the order.'});
+    const plan = await bucket.head('plan');
+    if (!plan || (!token && request.headers.get('x-lrf-base') !== plan.etag)) {
+      return reply(412,{error:'Finish syncing and refresh orders.'});
+    }
+    const group = !token && input.action === 'reserve-group';
+    const selections = group ? input.orders : token || ['approve','reserve'].includes(input.action) ? [input] : [];
+    if (group && (!Array.isArray(selections) || selections.length < 2 || selections.length > 90)) {
+      return reply(400,{error:'Review between 2 and 90 orders together.'});
+    }
+    // Resolve each current link here. Never forward a client-supplied sheet or a link token.
+    const entries = !token && selections.length ? await listAll(bucket,chefPrefix) : [];
+    const sheets = [];
+    const published = new Map();
+    for (const choice of selections) {
+      let key;
+      if (token) key = chefFile(token);
+      else {
+        if (!choice?.buyer || typeof choice.year !== 'string') return reply(400,{error:'Choose a current restaurant.'});
+        const choices = entries.filter(e => e.customMetadata?.account === choice.buyer &&
+          e.customMetadata?.year === choice.year && !e.customMetadata?.paused && !e.customMetadata?.withdrawn);
+        if (choices.length !== 1) return reply(412,{error:'Check this restaurant link in Forecast.'});
+        key = choices[0].key;
+      }
+      if (!published.has(key)) {
+        const obj = await bucket.get(key);
+        if (!obj) return chefUnknown(origin);
+        const meta = obj.customMetadata;
+        if (meta?.withdrawn || meta?.paused) return chefGone(origin);
+        if (meta?.base !== plan.etag) return reply(412,{error:'The harvest changed. Refresh the link in a moment.'});
+        const sheet = chefFood(await obj.json());
+        if (meta.account !== sheet.restaurant.id) return chefUnknown(origin);
+        if (!token && (meta.account !== choice.buyer || meta.year !== choice.year)) {
+          return reply(412,{error:'The restaurant link changed. Review the order again.'});
+        }
+        published.set(key,sheet);
+        sheets.push(sheet);
+      }
+    }
+    if (selections.length && (await bucket.head('plan'))?.etag !== plan.etag) {
+      return reply(412,{error:'The harvest changed during review. Refresh orders.'});
+    }
+    const result = await env.ORDERS.fetch('https://orders/' + (token ? 'kitchen' : 'farm'),{
+      method:'POST',body:JSON.stringify({input,sheet:group ? undefined : sheets[0],sheets:group ? sheets : undefined,
+        harvest:token ? undefined : harvest})
+    });
+    return reply(result.status,await result.json());
+  } catch {
+    return reply(503,{error:'Could not confirm. Refresh orders before trying again.'});
+  }
+}
+
 async function route(request, env, bucket, origin, url, path, now, seen) {
   const method = request.method;
   // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them
@@ -1101,11 +1162,15 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
+  if (path === '/orders' && method === 'POST' && !url.pathname.startsWith('/f/')) {
+    return orderBridge(request,env,bucket,origin,null);
+  }
   if (path === '/chef/requests' && method === 'GET') return chefRequests(request, bucket, origin);
   if (path === '/chef/links' || path.startsWith('/chef/links/')) return chefLinks(request, bucket, origin, path);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
-    return json(200, { v: VERSION, chefOrigin: chefPage(url, env), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
+    return json(200, { v: VERSION, chefOrigin: chefPage(url, env),
+      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
   if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now);
@@ -1149,10 +1214,19 @@ export default {
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
       if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
-      // Only a GET for an exact chef path from the chef service binding can
-      // omit Origin. No other route gains that exception or a planner session.
+      // A mail claim uses a dedicated sender credential, never a chef or planner login.
+      if (url.pathname==='/order-mail' && request.method==='POST' && !origin && env.ORDERS) {
+        const headers = new Headers();
+        for (const name of ['x-order-mail','x-order-inbox','x-order-action','x-order-receipt']) {
+          if (request.headers.has(name)) headers.set(name,request.headers.get(name));
+        }
+        return env.ORDERS.fetch('https://orders/mail',{method:'POST',headers});
+      }
+      // Other Origin-free requests are limited to the chef binding and exact paths.
       if (request.method === 'POST' && !origin && url.hostname === 'sync') {
         const chef = resolveScope(url.pathname, env, farms);
+        const order = url.pathname.match(/^\/chef\/s\/([A-Za-z0-9_-]{43})\/orders$/);
+        if (order && ready && keyed) return orderBridge(request,env,env.PLAN,null,order[1]);
         const suffix = '/batches';
         const match = chef.path?.endsWith(suffix) && chef.path.slice(0, -suffix.length).match(chefPath);
         if (!match || !ready || !chef.key || chef.unset) return chefUnknown(origin);
@@ -1163,7 +1237,7 @@ export default {
         const match = chef.path?.match(chefPath);
         if (match) {
           if (!ready || !chef.key || chef.unset) return chefUnknown(origin);
-          return chefRead(scopeBucket(env.PLAN, chef.prefix), match[1], origin);
+          return chefRead(scopeBucket(env.PLAN, chef.prefix), match[1], origin, !chef.slug && !!env.ORDERS);
         }
       }
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
