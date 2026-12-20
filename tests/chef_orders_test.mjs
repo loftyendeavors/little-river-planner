@@ -74,3 +74,58 @@ test('the chef sees their own stage and a changed total through packing and disp
   o.state='declined';
   assert.equal(orderProgress(o).step,-1);
 });
+
+test('reopening a basket after a lost reply only resolves that link’s receipt',async t=>{
+  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
+  const {mountOrders,receiptKey}=await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const path = '/r/'+link;
+  const scope = await receiptKey(path);
+  assert.equal(scope.includes(link),false);
+  assert.equal(await receiptKey(path+'/'),scope);
+  assert.equal(await receiptKey('/sample'),'');
+  const store = new Map();
+  globalThis.sessionStorage = {
+    setItem:(k,v)=>store.set(k,v), getItem:k=>store.get(k), removeItem:k=>store.delete(k)
+  };
+  globalThis.location = {pathname:path};
+  t.after(()=>{
+    delete globalThis.sessionStorage;
+    delete globalThis.location;
+  });
+  const day = '2027-08-12';
+  const row = {row:'leaf',unit:'lb',cents:200,name:'Leaf',min:1000,remaining:4000,varieties:[]};
+  const payload = {action:'submit',id:crypto.randomUUID(),day,note:'For lunch',
+    items:[{row:row.row,variant:'',amount:2000,unit:row.unit,cents:200}]};
+  const menu = {dates:[day],weeks:[{week:'2027-08-09',items:[row]}],orders:[]};
+  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
+    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  const reopen = () => mountOrders(host,async()=>menu,()=>null);
+  const save = expires=>store.set(scope,JSON.stringify({request:payload,expires}));
+  save(Date.now()+60000);
+  globalThis.location.pathname='/r/'+'b'.repeat(43);
+  await reopen();
+  assert.doesNotMatch(host.innerHTML,/For lunch/);
+  globalThis.location.pathname=path;
+  await reopen();
+  assert.match(host.innerHTML,/Retry same request/);
+  assert.match(host.innerHTML,/For lunch/);
+  let sent;
+  await mountOrders(host,async input=>{
+    if (input.action==='submit') {
+      sent=input;
+      throw Error('Lost response');
+    }
+    return menu;
+  },()=>null);
+  await host.onclick({target:{closest:()=>({dataset:{do:'submit'}})}});
+  assert.deepEqual(sent,payload);
+  menu.orders = [{...payload,state:'pending',lines:[{...row,requested:2000}]}];
+  await reopen();
+  assert.match(host.innerHTML,/My orders/);
+  assert.equal(store.size,0);
+  menu.orders=[];
+  save(Date.now()-1);
+  await reopen();
+  assert.doesNotMatch(host.innerHTML,/For lunch/);
+  assert.equal(store.size,0);
+});

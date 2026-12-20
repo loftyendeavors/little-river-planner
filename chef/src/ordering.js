@@ -43,10 +43,59 @@ function receiptView(o,received) {
     ${o.note ? `<p>${esc(o.note)}</p>`:''}</section>`
 }
 
+// A tab can visit more than one restaurant. Scope recovery to its current
+// link without persisting the link itself. The server always checks the menu.
+export async function receiptKey(path) {
+  const link = path?.match(/^\/r\/([A-Za-z0-9_-]{43})\/?$/)?.[1]
+  if (!link || !globalThis.crypto?.subtle) return ''
+  const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(link))
+  return 'lrf-pending:'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+}
+
 export function mountOrders(host,api,photo,initialDay,preferred) {
   host.classList.add('co')
   let data, day, phase = 'shop', cart = [], note = '', busy = false, error = '', receipt = ''
   let pending = null, focusRow = preferred?.row
+  let recoveryKey = ''
+  let checked = false
+  function remember(request) {
+    if (!recoveryKey) return
+    try {
+      if (request) sessionStorage.setItem(recoveryKey,JSON.stringify({expires:Date.now()+86400000,request}))
+      else sessionStorage.removeItem(recoveryKey)
+    } catch {
+      // Private browsing may disable storage. The in-memory request still works.
+    }
+  }
+  async function recover() {
+    if (checked) return
+    checked = true
+    try {
+      recoveryKey = await receiptKey(globalThis.location?.pathname)
+      if (!recoveryKey) return
+      const saved = JSON.parse(sessionStorage.getItem(recoveryKey)||'null')
+      const order = saved?.request
+      if (!order || saved.expires<=Date.now() || order.action!=='submit' ||
+          !order.id || !Array.isArray(order.items) || !order.items.length) return remember(null)
+      if (!data.orders.some(o=>o.id===order.id)) {
+        const catalog = data.weeks.find(w=>w.week===mon(order.day))?.items
+        if (!catalog) return remember(null)
+        const lines = order.items.map(l=>{
+          const row = catalog.find(r=>r.row===l.row && r.unit===l.unit)
+          return row && {...l,name:row.name,variety:row.varieties.find(v=>v.id===l.variant)?.name || ''}
+        })
+        if (lines.some(l=>!l)) return remember(null)
+        day = order.day
+        note = order.note
+        cart = lines
+      }
+      preferred = null
+      focusRow = null
+      pending = order
+    } catch {
+      remember(null)
+    }
+  }
   const variant = new Map()
   const rows = () => data?.weeks.find(w => w.week === mon(day))?.items || []
   const remaining = row => row.remaining - cart.filter(x => x.row === row.row).reduce((n,x) => n+x.amount,0)
@@ -76,7 +125,7 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
         ${button('less','−',`aria-label="Remove ${esc(row.name)}" ${!amount?'disabled':''}`)}
         <label><input aria-label="${esc(row.name)} quantity" type="number" step="${step(row)/1000}" min="0" max="${(amount+left)/1000}" value="${amount/1000}" inputmode="decimal"> ${esc(row.unit)}</label>
         ${button('more','+',`aria-label="Add ${esc(row.name)}" ${left<inc?'disabled':''}`)}
-      </div><small>${left/1000} ${esc(row.unit)} left this week${!amount && row.min>step(row)?' · min '+row.min/1000:''}</small></div>
+      </div><small>Up to ${left/1000} ${esc(row.unit)} more this week${!amount && row.min>step(row)?' · min '+row.min/1000:''}</small></div>
     </article>`
   }
   function basket(review) {
@@ -85,7 +134,7 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
       ${cart.length ? detail(cart) : '<p class="co-empty">Add produce with + to start your order.</p>'}
       ${review ? `<label>Note for the farm<textarea ${pending?'readonly':''} maxlength="280" rows="2" placeholder="Packing or delivery details">${esc(note)}</textarea></label>` : ''}
       <div class="co-title co-total"><b>Estimated total</b><b>${cash(sum(cart))}</b></div>
-      ${button(review?'submit':'review',review?'Send order request':'Review order',`class="co-main" ${!cart.length?'disabled':''}`)}
+      ${button(review?'submit':'review',review?(pending?'Retry same request':'Send order request'):'Review order',`class="co-main" ${!cart.length?'disabled':''}`)}
       <small>The farm confirms availability. The final weight sets the price.</small></section>`
   }
   function paint() {
@@ -125,9 +174,11 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
       const result = await api(input)
       if (input.action === 'submit' && !result.orders.some(o => o.id === input.id)) throw Error('Refresh to confirm receipt.')
       data = result
+      await recover()
       if (pending && data.orders.some(o => o.id === pending.id)) {
         receipt = pending.id
         pending = null
+        remember(null)
         cart = []
         note = ''
         next = 'orders'
@@ -143,6 +194,7 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
       }))) {
         cart = []
         pending = null
+        remember(null)
         variant.clear()
         next = 'shop'
         error = 'The offer changed. Check My orders before filling a new basket.'
@@ -161,7 +213,10 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
       move()
     } catch (e) {
       error = e.message || 'Refresh to check your orders.'
-      if (e.rejected) pending = null
+      if (e.rejected) {
+        pending = null
+        remember(null)
+      }
       move()
     } finally {
       busy = false
@@ -221,9 +276,12 @@ export function mountOrders(host,api,photo,initialDay,preferred) {
       if (!cart.length) return
       pending ||= { action:'submit', day, note, id:crypto.randomUUID(),
         items:cart.map(({row,unit,cents,variant,amount})=>({row,unit,cents,variant,amount})) }
+      remember(pending)
       return run(pending,'orders')
     }
     if (pending && op==='shop') {
+      if (!confirm('The request may already have arrived. Edit this basket as a new order?')) return
+      remember(null)
       pending = null
       error = ''
     }
@@ -268,7 +326,7 @@ export async function orderMenu(input={action:'menu'}) {
   const data = await r.json().catch(()=>null)
   if (!r.ok || !data?.weeks) {
     const problem = Error(data?.error || 'Could not confirm. Refresh to check this order.')
-    throw Object.assign(problem,{rejected:[400,409,412,413,429].includes(r.status)})
+    throw Object.assign(problem,{rejected:[400,412,413,429].includes(r.status)})
   }
   return data
 }
