@@ -162,20 +162,22 @@ check('cropBox preserves full square frame without cropping supplier marks',
 const uriA = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
 const uriB = 'data:image/jpeg;base64,/9j/4AAQSkZJRgBBBBBBBBBBBBB/';
 const sigA = T.thumbSig(uriA);
-check('canUseStore fills a variety with no thumbnail', T.canUseStore({}, '', null, fKard, false) === 'use');
-check('canUseStore upgrades a legacy fetched catalog thumbnail (hasSource=true, no origin)', T.canUseStore({}, uriA, null, fKard, true) === 'use');
-check('canUseStore never overwrites an existing thumbnail without a fetch source', T.canUseStore({}, uriA, null, fKard, false) === 'skip');
-check('canUseStore never overwrites a grower-picked thumbnail even with a fetch source or new rev',
-  T.canUseStore({}, uriA, { k: 'own', s: sigA }, fKard, true) === 'skip');
+check('canUseStore fills a variety with no thumbnail', T.canUseStore('', null, fKard) === 'use');
+check('canUseStore never overwrites an existing thumbnail with no origin record',
+  T.canUseStore(uriA, null, fKard) === 'skip');
+check('canUseStore never overwrites an existing thumbnail when origin record lacks a signature',
+  T.canUseStore(uriA, { k: 'fetch', u: 'https://old.invalid/kardinata.jpg' }, fKard) === 'skip');
+check('canUseStore never overwrites a grower-picked thumbnail even with a new rev',
+  T.canUseStore(uriA, { k: 'own', s: sigA }, fKard) === 'skip');
 check('canUseStore skips when current store photo matches id, size and rev',
-  T.canUseStore({}, uriA, { k: 'store', id: 'v_kardinata', sz: '640', rev: 'etag-k1', s: sigA }, fKard, true) === 'skip');
+  T.canUseStore(uriA, { k: 'store', id: 'v_kardinata', sz: '640', rev: 'etag-k1', s: sigA }, fKard) === 'skip');
 check('canUseStore refreshes when store rev changes on an untouched store photo',
-  T.canUseStore({}, uriA, { k: 'store', id: 'v_kardinata', sz: '640', rev: 'etag-old', s: sigA }, fKard, true) === 'use');
+  T.canUseStore(uriA, { k: 'store', id: 'v_kardinata', sz: '640', rev: 'etag-old', s: sigA }, fKard) === 'use');
 check('canUseStore upgrades when 640 becomes available over an untouched original',
-  T.canUseStore({}, uriA, { k: 'store', id: 'v_dawson', sz: 'original', rev: '', s: sigA }, fDawson, false) === 'use');
-check('canUseStore upgrades a prior supplier fetch to the store photo',
-  T.canUseStore({}, uriA, { k: 'fetch', u: 'https://old.example/x.jpg', s: sigA }, fKard, true) === 'use');
+  T.canUseStore(uriA, { k: 'store', id: 'v_dawson', sz: 'original', rev: '', s: sigA }, fDawson) === 'use');
+check('canUseStore upgrades a prior supplier fetch with matching signature to the store photo',
+  T.canUseStore(uriA, { k: 'fetch', u: 'https://old.example/x.jpg', s: sigA }, fKard) === 'use');
 check('canUseStore detects an external replacement (synced grower upload) and protects it',
-  T.canUseStore({}, uriB, { k: 'store', id: 'v_kardinata', sz: '640', rev: 'etag-old', s: sigA }, fKard, true) === 'protect');
+  T.canUseStore(uriB, { k: 'store', id: 'v_kardinata', sz: '640', rev: 'etag-old', s: sigA }, fKard) === 'protect');
 
 finished = true;

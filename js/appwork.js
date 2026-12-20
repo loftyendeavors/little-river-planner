@@ -217,7 +217,7 @@
           const crop = cropById.get(v.cropId) || null;
           const storeId = catalog ? Thumbs.storeIdFor(v.name, crop, catalog) : '';
           const storeFile = storeId ? Thumbs.storeFileFor(catalog, storeId, origin) : null;
-          const decision = storeFile ? Thumbs.canUseStore(v, keptUri, origins[v.id], storeFile, !!srcUrl) : 'skip';
+          const decision = storeFile ? Thumbs.canUseStore(keptUri, origins[v.id], storeFile) : 'skip';
           if (decision === 'protect') {
             origins[v.id] = { k: 'own', s: Thumbs.thumbSig(keptUri) };
             originsDirty = true;

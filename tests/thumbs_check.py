@@ -178,15 +178,17 @@ with sync_playwright() as pw:
             { kind: 'variety', before: vMellow, after: (() => { const o = { ...vMellow, name: 'Mellow Star' }; delete o.photo; return o; })() },
             { kind: 'variety', before: vNabai, after: (() => { const o = { ...vNabai, name: 'Nabai Spring Pak Choi' }; delete o.photo; return o; })() },
             { kind: 'variety', before: vDragon, after: { ...vDragon, name: "Dragon's Tongue", photo: { sourceUrl: 'https://old.invalid/dragon.jpg' } } },
-            { kind: 'variety', before: vCaraflex, after: (() => { const o = { ...vCaraflex, name: 'Caraflex' }; delete o.photo; return o; })() },
+            { kind: 'variety', before: vCaraflex, after: { ...vCaraflex, name: 'Caraflex', photo: { sourceUrl: 'https://old.invalid/caraflex.jpg' } } },
           ];
           await LRFApp.revise('Set up photo store test varieties', ops);
           // Seed kept thumbnails before pointing to the store:
-          // - Kardinata: old fetched thumbnail (with white bands, no origin record, has sourceUrl)
-          // - Mellow Star & Nabai: no thumbnail at all
-          // - Caraflex: pre-existing thumbnail with NO sourceUrl and NO origin record (must stay)
-          localStorage.removeItem('lrf-next:thumb-origin');
+          // - Kardinata: previously fetched catalog thumbnail (recorded fetch origin with matching sig -> upgrades)
+          // - Mellow Star & Nabai: no thumbnail at all (-> filled from store)
+          // - Caraflex: pre-existing thumbnail WITH sourceUrl and NO origin record (backup restore / second device -> must stay)
           localStorage.removeItem('lrf-next:thumb-miss');
+          localStorage.setItem('lrf-next:thumb-origin', JSON.stringify({
+            [vKard.id]: { k: 'fetch', u: 'https://old.invalid/kardinata.jpg', s: LRFThumbs.thumbSig(arg.oldKard) }
+          }));
           const next = { ...LRFApp.state.keptThumbs };
           next[vKard.id] = arg.oldKard;
           delete next[vMellow.id];
@@ -224,7 +226,7 @@ with sync_playwright() as pw:
         kard_im = decode_uri(got['kard'])
         kard_edges = edge_white_ratio(kard_im)
         kard_mid = kard_im.getpixel((kard_im.width // 2, kard_im.height // 2))
-        check('Kardinata upgrades from old white-banded fetch to trimmed 240x240 square store photo',
+        check('Kardinata upgrades from recorded white-banded fetch to trimmed 240x240 square store photo',
               got['kard'] != OLD_KARD_URI and kard_im.size == (240, 240) and kard_edges[0] < 0.1 and kard_edges[1] < 0.1 and kard_mid[0] > 160 and kard_mid[1] < 80,
               {'size': kard_im.size, 'edges': kard_edges, 'mid': kard_mid})
 
@@ -243,7 +245,7 @@ with sync_playwright() as pw:
 
         check('grower-uploaded photo via keepThumb is never overwritten even when matching store & having sourceUrl',
               got['dragon'] == BLUE_OWN_URI, {'same': got['dragon'] == BLUE_OWN_URI})
-        check('pre-existing non-fetched photo (no sourceUrl) is never overwritten by the store',
+        check('existing thumbnail with sourceUrl and no origin record is never overwritten by the store',
               got['caraflex'] == MAGENTA_PRE_URI, {'same': got['caraflex'] == MAGENTA_PRE_URI})
 
         # Bump store revision and explicitly re-run rebuildThumbs: grower uploads stay untouched.

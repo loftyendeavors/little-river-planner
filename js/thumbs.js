@@ -159,20 +159,19 @@
     return uri.length + ':' + (hash >>> 0).toString(36);
   }
   /** Decide whether a variety may take a store photo ('use'), stay as-is ('skip'), or be marked grower-owned ('protect'). */
-  function canUseStore(v, keptUri, originRec, storeFile, hasSource) {
+  function canUseStore(keptUri, originRec, storeFile) {
     if (!storeFile) return 'skip';
     if (!keptUri) return 'use';
+    if (!originRec || originRec.k === 'own') return 'skip';
     const sig = thumbSig(keptUri);
-    if (originRec) {
-      if (originRec.k === 'own') return 'skip';
-      if (originRec.s && originRec.s !== sig) return 'protect';
-      if (originRec.k === 'store') {
-        const same = originRec.id === storeFile.id && originRec.sz === storeFile.size && (originRec.rev || '') === (storeFile.rev || '');
-        return same ? 'skip' : 'use';
-      }
-      if (originRec.k === 'fetch') return 'use';
+    if (!originRec.s) return 'skip';
+    if (originRec.s !== sig) return 'protect';
+    if (originRec.k === 'store') {
+      const same = originRec.id === storeFile.id && originRec.sz === storeFile.size && (originRec.rev || '') === (storeFile.rev || '');
+      return same ? 'skip' : 'use';
     }
-    return hasSource ? 'use' : 'skip';
+    if (originRec.k === 'fetch') return 'use';
+    return 'skip';
   }
 
   const isThumb = uri => typeof uri === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(uri);
