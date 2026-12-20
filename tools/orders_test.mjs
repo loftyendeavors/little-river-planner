@@ -512,3 +512,71 @@ test('secondary harvest units match the published crop without counting the same
   assert.equal((await farm({action:'list'},stock)).stock[0].free,7250);
   await assert.rejects(farm({action:'list'},[...stock,harvest[0]]));
 });
+
+test('review 12 lb and deny two trays before picking, then charge only the 10 lb packed', async () => {
+  const {farm,chef,act,run,posts}=setup();
+  const reason='Below quality standards';
+  await chef(cart(item(),{row:'micro_pea',unit:'tray',amount:2000,variant:'',cents:800}));
+  const v=await farm(undefined,[]);
+  const review={amounts:[12000,0],decisions:['approve',reason]};
+  for (const decisions of [['approve'],['approve','approve'],['approve','Other'],[reason,reason]]) {
+    await assert.rejects(farm(act(v,'reserve',{...review,decisions}),[]));
+  }
+  await assert.rejects(farm(act(v,'reserve',{...review,fixed:true}),[]));
+  const held=await farm(act(v,'reserve',review),[]);
+  assert.equal(held.stock[0].held,0);
+  assert.equal(held.stock[0].needed,12000);
+  assert.deepEqual(ui.pickTotals(held).map(g=>[g.row,g.need]),[['tom',12000]]);
+  assert.equal(ui.deliveryDays(held)[0].cents,2400);
+  const mine=await chef();
+  const denied=mine.orders[0].lines[1];
+  assert.deepEqual([denied.requested,denied.approved,denied.reservationReason],[2000,0,reason]);
+  assert.equal(mine.weeks[0].items.find(i=>i.row==='micro_pea').remaining,4000);
+  assert.equal((await chef(undefined,'b')).orders.length,0);
+  await run();
+  assert.equal(posts.length,0);
+  const pack=n=>act(held,'pack',{packed:[{amount:10000},{amount:n}]});
+  await assert.rejects(farm(pack(0),[]));
+  await assert.rejects(farm(pack(1000)));
+  const done=await farm(pack(0));
+  assert.equal(done.stock[1].free,4000);
+  assert.equal(done.stock[0].free,14000);
+  await run();
+  assert.equal(posts.length,1);
+  assert.deepEqual(posts[0].body.Line.map(l=>[l.SalesItemLineDetail.Qty,l.Amount]),[[10,20]]);
+});
+
+test('an earlier delivery has first call on picked stock after fixed holds, regardless of approval order', async () => {
+  const {farm,chef,act}=setup();
+  const picked=[{...harvest[0],picked:12000}];
+  await chef(cart(item(2000)));
+  await farm(act(await farm(),'reserve',{amounts:[2000],decisions:['approve'],fixed:true}),picked);
+  const review={amounts:[8000],decisions:['approve']};
+  await chef({...cart(item(8000)),day:'2027-08-11'},'b');
+  const later=await farm(act(await farm(),'reserve',review),picked,sheet('b'));
+  await chef(cart(item(8000)));
+  const v=await farm(act(await farm(),'reserve',review),picked);
+  const [g]=ui.pickTotals(v);
+  assert.equal(g.need,6000);
+  assert.deepEqual(g.approvedOrders.map(o=>o.key),[later.orders[0].key]);
+  assert.deepEqual([v.stock[0].held,v.stock[0].free],[12000,0]);
+  const pack=(view,n)=>act(view,'pack',{key:later.orders[0].key,packed:[{amount:n}]});
+  await assert.rejects(farm(pack(v,3000),picked));
+  const done=await farm(pack(v,2000),picked);
+  assert.equal(ui.pickTotals(done).length,0);
+  assert.equal(done.stock[0].held,10000);
+  assert.equal(done.stock[0].free,0);
+});
+
+test('deny every product with a reason and release the whole request without an invoice', async () => {
+  const {farm,chef,act,run,posts}=setup();
+  await chef(cart());
+  const v=await farm();
+  await assert.rejects(farm(act(v,'decline',{decisions:['approve']})));
+  const done=await farm(act(v,'decline',{decisions:['Short harvest']}));
+  assert.equal((await chef()).orders[0].lines[0].declineReason,'Short harvest');
+  assert.equal(ui.pickTotals(done).length,0);
+  assert.equal(done.stock[0].free,24000);
+  await run();
+  assert.equal(posts.length,0);
+});
