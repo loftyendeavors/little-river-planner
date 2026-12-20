@@ -1,6 +1,6 @@
 import { kitchenPath, linkId } from './shortcut.js';
 
-const route = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/api\/return\/([a-z0-9][a-z0-9-]{0,39})(?:\/([0-9a-f]{64})(\/batches)?)?$/;
+const route = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/api\/return\/([a-z0-9][a-z0-9-]{0,39})(?:\/([0-9a-f]{64})(\/(?:batches|orders))?)?$/;
 const cookie = '__Secure-lrf-return';
 const age = 30 * 24 * 60 * 60;
 const reply = (status, headers = {}) => new Response(null, { status, headers });

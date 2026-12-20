@@ -16,7 +16,7 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
-const TOKEN = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/(r|api\/s)\/([A-Za-z0-9_-]{43})(\/batches)?\/?$/;
+const TOKEN = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/(r|api\/s)\/([A-Za-z0-9_-]{43})(\/(?:batches|orders))?\/?$/;
 function withHeaders(res, extra = {}) {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries({ ...HEADERS, ...extra })) out.headers.set(k, v);
@@ -35,14 +35,14 @@ export default {
     if (pic) return withHeaders(await photo(env, pic[1], Number(pic[2])));
     if (path === '/photos/index.json') return withHeaders(await index(env));
     const noStore = { 'Cache-Control': 'no-store' };
-    async function proxy(farm, key, batch) {
-      if (request.method !== (batch ? 'POST' : 'GET')) return withHeaders(new Response(null, { status: 405 }), noStore);
+    async function proxy(farm, key, submission) {
+      if (request.method !== (submission ? 'POST' : 'GET')) return withHeaders(new Response(null, { status: 405 }), noStore);
       if (!env.SYNC) return withHeaders(new Response(null, { status: 503 }), noStore);
       try {
         // Never forward a browser's cookies, query string, referrer or authentication.
         const endpoint = 'https://sync' + farm + '/chef/s/' + key;
         let options;
-        if (batch) {
+        if (submission) {
           if (request.headers.get('origin') !== url.origin ||
               request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
             return withHeaders(new Response(null, { status: 403 }), noStore);
@@ -67,7 +67,7 @@ export default {
           if (!count) return withHeaders(new Response(null, { status: 413 }), noStore);
           options = { method: 'POST', headers: { 'content-type': 'application/json' }, body: bytes.slice(0, count) };
         }
-        const upstream = await env.SYNC.fetch(new Request(endpoint + (batch || ''), options));
+        const upstream = await env.SYNC.fetch(new Request(endpoint + (submission || ''), options));
         return withHeaders(upstream, noStore);
       } catch (_) {
         return withHeaders(new Response(null, { status: 503 }), noStore);
