@@ -300,27 +300,37 @@ try:
                   and seam['withRule']['pctUsable'] == 62 and seam['withRule']['state'] == 'near' and seam['withRule']['estimated'] is False,
                   seam)
 
-            # Seed an outdoor probe and a greenhouse/house probe with multi-day readings on the made-up farm
+            # Seed an outdoor probe, a moved greenhouse probe (April on bed 1 -> May on bed 2), and multi-day + soilDays summaries
             seeded = app_page.evaluate("""() => {
               const plan = LRFApp.state.plan;
               const gardens = plan.gardens.filter(g => g.active !== false);
               const covered = gardens.find(g => g.type === 'greenhouse' || g.type === 'tunnel') || gardens[0];
               const outdoor = gardens.find(g => g.id !== covered.id && g.type !== 'greenhouse' && g.type !== 'tunnel') || gardens[1] || gardens[0];
-              const cBed = plan.beds.find(b => b.gardenId === covered.id && b.active !== false);
+              const cBeds = plan.beds.filter(b => b.gardenId === covered.id && b.active !== false);
+              const cBedOld = cBeds[0];
+              const cBedNew = cBeds[1] || cBeds[0];
               const oBed = plan.beds.find(b => b.gardenId === outdoor.id && b.active !== false);
               let b = LRFApp.state.plan.lrfNext?.waterFeed || {};
               const now = Date.now();
               const iso = h => new Date(now - h * 3600000).toISOString();
-              const p1 = LRFEquipment.placeProbe(b, {
+              const dayIso = daysAgo => new Date(now - daysAgo * 86400000).toISOString().slice(0, 10);
+              const daySec = daysAgo => Math.floor((now - daysAgo * 86400000) / 1000);
+
+              const pOld = LRFEquipment.placeProbe(b, {
                 gateway: 'House GW', channel: 'soil_moisture_ec_ch1',
-                gardenId: covered.id, bedId: cBed.id, spot: 'middle', depthIn: 6, startAt: iso(200)
+                gardenId: covered.id, bedId: cBedOld.id, spot: 'door', depthIn: 6, startAt: iso(24 * 35)
+              }, { plan, book: b, uid: () => 'pl-house-old' });
+              b = pOld.book;
+              const p1 = LRFEquipment.moveProbe(b, 'pl-house-old', {
+                gardenId: covered.id, bedId: cBedNew.id, spot: 'middle', depthIn: 6, startAt: iso(24 * 10)
               }, { plan, book: b, uid: () => 'pl-house-1' });
               b = p1.book;
               const p2 = LRFEquipment.placeProbe(b, {
                 gateway: 'Field GW', channel: 'soil_moisture_ec_ch2',
-                gardenId: outdoor.id, bedId: oBed.id, depthIn: 6, startAt: iso(200)
+                gardenId: outdoor.id, bedId: oBed.id, depthIn: 6, startAt: iso(24 * 10)
               }, { plan, book: b, uid: () => 'pl-field-1' });
               b = p2.book;
+
               const soil = { ...(b.soil || {}) };
               for (let d = 5; d >= 0; d--) {
                 const h = d * 24 + 2;
@@ -328,30 +338,30 @@ try:
                 soil['e-' + d] = { id: 'e-' + d, gardenId: covered.id, gateway: 'House GW', channel: 'soil_moisture_ec_ch1', kind: 'ec', value: 1.52 + (d % 2) * 0.04, unit: 'mS/cm', at: iso(h) };
                 soil['t-' + d] = { id: 't-' + d, gardenId: covered.id, gateway: 'House GW', channel: 'soil_moisture_ec_ch1', kind: 'temperature', value: 64 + (d % 3), unit: '°F', at: iso(h) };
               }
-              LRFApp.saveWaterFeed({ ...b, soil }, 'Seed soil meters for check');
-              return { coveredId: covered.id, coveredName: covered.name, outdoorName: outdoor.name };
+              const soilDays = { ...(b.soilDays || {}) };
+              soilDays['sd-old-bed'] = {
+                id: 'sd-old-bed', gardenId: covered.id, gateway: 'House GW', gatewayId: 'house-gw',
+                channel: 'soil_moisture_ec_ch1', date: dayIso(25), timeZone: 'America/New_York',
+                summary: { soilmoisture: [40, 42, 41, daySec(25), 12], ec: [2.9, 3.0, 2.95, daySec(25), 12], temperature: [55, 57, 56, daySec(25), 12] }
+              };
+              soilDays['sd-new-bed'] = {
+                id: 'sd-new-bed', gardenId: covered.id, gateway: 'House GW', gatewayId: 'house-gw',
+                channel: 'soil_moisture_ec_ch1', date: dayIso(8), timeZone: 'America/New_York',
+                summary: { soilmoisture: [22, 25, 23, daySec(8), 12], ec: [1.48, 1.54, 1.51, daySec(8), 12], temperature: [63, 66, 64, daySec(8), 12] }
+              };
+              LRFApp.saveWaterFeed({ ...b, soil, soilDays }, 'Seed soil meters for check');
+              return { coveredId: covered.id, coveredName: covered.name, outdoorName: outdoor.name, oldDate: dayIso(25) };
             }""")
 
-            # Open Tasks and check March To do appears in Water and feed tasks, covered house first
+            # Before #801 (no markMeter): Tasks must NOT show an un-completable March To do
             app_page.evaluate("LRFApp.setView('sow')")
-            app_page.wait_for_timeout(250)
-            tasks_todo = app_page.locator('[data-hook="wf-tasks"] [data-hook="meter-todo"]')
-            tasks_ok = tasks_todo.is_visible() and seeded['coveredName'] in tasks_todo.inner_text()
-            check(f'app @{width}px: March To do shows on Tasks with covered house meter first',
-                  tasks_ok,
-                  {'visible': tasks_todo.is_visible(), 'covered': seeded['coveredName']})
+            app_page.wait_for_timeout(200)
+            pre_todo_count = app_page.locator('[data-hook="wf-tasks"] [data-hook="meter-todo"]').count()
+            check(f'app @{width}px: before #801 mark saving exists, Tasks does not show an un-completable March To do',
+                  pre_todo_count == 0,
+                  {'preTodoCount': pre_todo_count})
 
-            # Click Mark full on Tasks before #801 -> honest waiting status, no plan mutation
-            before_wf = app_page.evaluate('JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)')
-            tasks_todo.locator('[data-hook="meter-todo-full"]').click()
-            app_page.wait_for_timeout(100)
-            wait_text = tasks_todo.locator('[data-hook="meter-todo-status"]').inner_text()
-            after_wf = app_page.evaluate('JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)')
-            check(f'app @{width}px: clicking Mark full before #801 explains wait without mutating saved data',
-                  '#801' in wait_text and 'estimated' in wait_text and before_wf == after_wf,
-                  {'wait': wait_text, 'unchanged': before_wf == after_wf})
-
-            # Open Water -> Irrigation, pick the covered garden, open Meter card from Probe placements
+            # Open Water -> Irrigation, pick the covered garden, open Meter card for the moved probe (pl-house-1)
             if width <= 420:
                 app_page.get_by_role('button', name='Irrigation and soil readings', exact=True).click()
             else:
@@ -383,10 +393,53 @@ try:
                   and app_audit['scrollWidth'] <= width + 1,
                   {'text': card_text[:200], 'overlaps': app_audit['overlaps'], 'clips': app_audit['clips'], 'small': app_audit['smallSvgText']})
 
-            # Open Meter scale sheet from inside the live Meter card, then switch Water off and confirm dialog closes & To do hides
+            # Switch to Season on the moved probe and confirm the old bed's soilDays summary (EC 2.95 / 41%) is excluded
+            live_card.locator('[data-hook="meter-range"][data-range="season"]').click()
+            app_page.wait_for_timeout(100)
+            season_svg_text = live_card.locator('[data-hook="meter-history-svg"]').text_content() or ''
+            check(f'app @{width}px: Season history excludes soilDays summaries from an earlier bed placement on the same channel',
+                  '40%' not in season_svg_text and '3.0' not in season_svg_text and '2.5' not in season_svg_text,
+                  {'seasonSvgText': season_svg_text[:240]})
+
+            # Open Scale sheet before #801: read-only tank with estimated wording, no dead-end mark keys, no ticket numbers
             live_card.locator('[data-hook="meter-scale-open"]').click()
             app_page.wait_for_timeout(150)
-            scale_open = app_page.locator('dialog[open] [data-hook="meter-scale-sheet"]').is_visible()
+            scale_dlg = app_page.locator('dialog[open] [data-hook="meter-scale-sheet"]')
+            scale_text = scale_dlg.inner_text()
+            ro_scale_ok = (
+                scale_dlg.is_visible()
+                and 'estimated' in scale_text.lower()
+                and '#801' not in scale_text
+                and app_page.locator('dialog[open] [data-hook="meter-mark-full"]').count() == 0
+                and app_page.locator('dialog[open] [data-hook="meter-mark-refill"]').count() == 0
+            )
+            check(f'app @{width}px: before #801, Scale sheet is read-only without dead-end mark keys or ticket numbers',
+                  ro_scale_ok,
+                  {'scaleText': scale_text[:240]})
+
+            # Now simulate #801 providing LRFEquipment.markMeter: Tasks shows March To do (covered house first), marks save, Water-off cleans up
+            app_page.evaluate("""() => {
+              LRFEquipment.markMeter = (book, id, which, mark) => {
+                const cur = book.probePlacements?.[id];
+                const nextP = { ...cur, marks: { ...(cur.marks || {}), [which]: mark } };
+                return { book: { ...book, probePlacements: { ...book.probePlacements, [id]: nextP } }, undoBook: book };
+              };
+            }""")
+            app_page.evaluate("LRFApp.setView('sow')")
+            app_page.wait_for_timeout(200)
+            tasks_todo = app_page.locator('[data-hook="wf-tasks"] [data-hook="meter-todo"]')
+            tasks_with_seam = tasks_todo.is_visible() and seeded['coveredName'] in tasks_todo.inner_text()
+            tasks_todo.locator('[data-hook="meter-todo-full"]').click()
+            app_page.wait_for_timeout(100)
+            marked_full_saved = app_page.evaluate("Boolean(LRFApp.state.plan.lrfNext.waterFeed.probePlacements['pl-house-1'].marks?.full)")
+            check(f'app @{width}px: once markMeter exists, Tasks shows March To do (covered house first) and Mark full saves via seam',
+                  tasks_with_seam and marked_full_saved,
+                  {'tasksVisible': tasks_with_seam, 'markedFullSaved': marked_full_saved})
+
+            # Open Scale sheet while Water is on, then switch Water off -> dialog closes, Tasks hides To do, records stay intact
+            app_page.evaluate("LRFMeterView.openScaleSheet('pl-house-1')")
+            app_page.wait_for_timeout(120)
+            scale_open_live = app_page.locator('dialog[open] [data-hook="meter-scale-sheet"]').is_visible()
             app_page.evaluate("LRFApp.setFeature('water', false)")
             app_page.wait_for_timeout(150)
             dlg_gone = app_page.locator('dialog[open]').count() == 0
@@ -395,11 +448,11 @@ try:
             off_clean = (
                 dlg_gone
                 and app_page.locator('[data-hook="meter-todo"]').count() == 0
-                and app_page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.probePlacements || {}).length >= 2")
+                and app_page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.probePlacements || {}).length >= 3")
             )
-            check(f'app @{width}px: Scale sheet opens from card and turning Water off closes dialog, hides To do, and keeps records',
-                  scale_open and off_clean and not app_errs,
-                  {'scaleOpen': scale_open, 'offClean': off_clean, 'errors': app_errs})
+            check(f'app @{width}px: turning Water off closes open Scale sheet, hides To do on Tasks, and keeps records',
+                  scale_open_live and off_clean and not app_errs,
+                  {'scaleOpen': scale_open_live, 'offClean': off_clean, 'errors': app_errs})
             app_page.close()
 
         browser.close()

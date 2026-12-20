@@ -316,9 +316,13 @@
     }
     root.appendChild(secTodo);
 
+    const demoMark = function (ev) {
+      return { ok: true, message: (ev.which === 'full' ? 'Marked full' : 'Marked refill point') + ' at ' + Math.round(ev.reading) + '%.' };
+    };
+
     /* 2. Meter card — marked (#801 House A example) */
     const secCard = makeSection('2 · Meter card (marked)', 'House A bed 2 middle: full 27%, refill 17%, reading 18% -> 62% of usable water, Getting dry', 'secCardMarked');
-    secCard.appendChild(M.renderCard(houseAMarked, { width: Math.min(960, vw - 24) }));
+    secCard.appendChild(M.renderCard(houseAMarked, { width: Math.min(960, vw - 24), onMark: demoMark }));
     root.appendChild(secCard);
 
     /* 3. Meter card — unmarked (estimated) */
@@ -330,9 +334,7 @@
     const secScale = makeSection('4 · Meter scale sheet', 'Tank on the meter’s own reading %, with Mark them again', 'secScaleSheet');
     secScale.appendChild(M.renderScaleSheet(houseAMarked, {
       width: Math.min(720, vw - 24),
-      onMark: function (ev) {
-        return { ok: true, message: (ev.which === 'full' ? 'Marked full' : 'Marked refill point') + ' at ' + Math.round(ev.reading) + '%.' };
-      }
+      onMark: demoMark
     }));
     root.appendChild(secScale);
   }

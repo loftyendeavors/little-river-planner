@@ -477,6 +477,14 @@
     };
   }
 
+  function canSaveMarks(opts) {
+    if (opts && typeof opts.onMark === 'function') {
+      return true;
+    }
+    const E = root.LRFEquipment;
+    return Boolean(E && (typeof E.markMeter === 'function' || typeof E.markProbe === 'function'));
+  }
+
   /**
    * The one seam for persisting "Mark full" and "Mark refill point".
    * Never writes unschematized fields into plan.lrfNext before #801 merges.
@@ -516,7 +524,7 @@
     return {
       ok: false,
       waitingOn: 801,
-      message: 'Saving meter marks waits on #801 (meter scale rules). Bands stay estimated until then.'
+      message: 'Marking meters is not available yet. Bands stay estimated from the soil table.'
     };
   }
 
@@ -1540,7 +1548,8 @@
       }));
 
       const right = el('div', 'mc-scale-side');
-      const showMarkedSummary = scale.marked && !redoing;
+      const writable = canSaveMarks(o);
+      const showMarkedSummary = scale.marked && (!redoing || !writable);
 
       if (showMarkedSummary) {
         const list = el('dl', 'mc-scale-facts');
@@ -1564,18 +1573,26 @@
         }
         right.appendChild(list);
 
-        const redoBtn = makeActionKey({
-          kind: 'secondary',
-          label: 'Mark them again',
-          onClick: function () {
-            redoing = true;
-            statusMsg = '';
-            draw();
-          }
-        });
-        redoBtn.dataset.hook = 'meter-mark-again';
-        right.appendChild(el('div', 'mc-scale-actions', null));
-        right.lastChild.appendChild(redoBtn);
+        if (writable) {
+          const redoBtn = makeActionKey({
+            kind: 'secondary',
+            label: 'Mark them again',
+            onClick: function () {
+              redoing = true;
+              statusMsg = '';
+              draw();
+            }
+          });
+          redoBtn.dataset.hook = 'meter-mark-again';
+          const redoWrap = el('div', 'mc-scale-actions');
+          redoWrap.appendChild(redoBtn);
+          right.appendChild(redoWrap);
+        }
+      } else if (!writable) {
+        const roNote = scale.sensor != null
+          ? 'Sensor reads ' + Math.round(scale.sensor) + '% now. Bands stay estimated from the soil table until meter marking is turned on.'
+          : 'No sensor reading saved yet. Bands stay estimated from the soil table until meter marking is turned on.';
+        right.appendChild(el('p', 'mc-scale-note', roNote));
       } else {
         const noteText = scale.sensor != null
           ? 'Sensor reads ' + Math.round(scale.sensor) + '% now.' + (scale.estimated ? ' Bands stay estimated from the soil table until both marks exist.' : '')
@@ -2021,13 +2038,43 @@
       }
     }
 
-    /* Supplement season history from daily summaries (book.soilDays) */
+    /* Supplement season history from daily summaries (book.soilDays) inside this placement's window */
+    const dayOfMs = function (ms, row) {
+      if (!Number.isFinite(ms)) {
+        return null;
+      }
+      if (E && typeof E.isLegacyUtcDay === 'function' && E.isLegacyUtcDay(row)) {
+        return new Date(ms).toISOString().slice(0, 10);
+      }
+      if (E && typeof E.farmDayOf === 'function' && row && row.timeZone) {
+        try {
+          return E.farmDayOf(ms, row.timeZone);
+        } catch (_) {
+          /* fall back to UTC date string below */
+        }
+      }
+      return new Date(ms).toISOString().slice(0, 10);
+    };
+    const allPlacements = E && typeof E.activePlacements === 'function' ? E.activePlacements(book) : [];
     const dayRows = Object.values(book.soilDays || {}).filter(function (r) {
       if (!r || !r.id || voids[r.id] || !r.summary) {
         return false;
       }
+      if (r.gardenId && placement.gardenId && r.gardenId !== placement.gardenId) {
+        return false;
+      }
       if (E && typeof E.sameProbeSource === 'function' && !E.sameProbeSource(r, placement)) {
         return false;
+      }
+      if (r.date) {
+        const startDay = dayOfMs(startMs, r);
+        const endDay = Number.isFinite(endMs) ? dayOfMs(endMs, r) : null;
+        if (startDay && r.date < startDay) {
+          return false;
+        }
+        if (endDay && r.date > endDay) {
+          return false;
+        }
       }
       return true;
     }).sort(function (a, b) {
@@ -2045,6 +2092,20 @@
       const ms = latestSec ? latestSec * 1000 : Date.parse(d.date + 'T12:00:00Z');
       if (!Number.isFinite(ms)) {
         continue;
+      }
+      if (latestSec) {
+        if (Number.isFinite(startMs) && ms < startMs) {
+          continue;
+        }
+        if (Number.isFinite(endMs) && ms > endMs) {
+          continue;
+        }
+        if (E && typeof E.resolvePlacement === 'function' && allPlacements.length && placement.id) {
+          const res = E.resolvePlacement(allPlacements, d, new Date(ms).toISOString());
+          if (res && res.status === 'matched' && res.placement && res.placement.id !== placement.id) {
+            continue;
+          }
+        }
       }
       seasonPoints.push({
         ms: ms,
@@ -2317,7 +2378,7 @@
 
   function todoCard(gardenId, opts) {
     const App = root.LRFApp;
-    if (!App || !App.state || !App.state.ready || !App.feature('water')) {
+    if (!App || !App.state || !App.state.ready || !App.feature('water') || !canSaveMarks(opts)) {
       return null;
     }
     const items = unmarkedLiveModels(gardenId);
