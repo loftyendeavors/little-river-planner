@@ -6772,6 +6772,7 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo .fo-halves button[aria-pressed=true]{background:#e0efe4;color:var(--good)}
 .fo p[role=status]:empty{display:none}
 .fo-say{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);display:flex;gap:var(--space-16);align-items:center;background:var(--ink);color:var(--raised);border-radius:var(--corner-12);padding:var(--space-12) var(--space-16);z-index:5}
+.fo .fo-say button{background:#ffffff22;color:var(--raised);box-shadow:none}
 .fo-warn,.fo-deficit,.fo .fo-result{background:var(--flag-soft);color:#913b1a;border-radius:var(--corner-12);padding:var(--space-12);margin:0 0 var(--space-12)}
 .fo-deficit small{display:block;color:inherit}
 .fo .fo-result{background:#deece1;color:#204d32}

@@ -1161,7 +1161,7 @@ async function orderBridge(request, env, bucket, origin, token) {
       return reply(412,{error:'Finish syncing and refresh orders.'});
     }
     const group = !token && input.action === 'reserve-group';
-    const selections = group ? input.orders : token || ['approve','reserve'].includes(input.action) ? [input] : [];
+    const selections = group ? input.orders : token || ['approve','reserve','reopen'].includes(input.action) ? [input] : [];
     if (group && (!Array.isArray(selections) || selections.length < 2 || selections.length > 90)) {
       return reply(400,{error:'Review between 2 and 90 orders together.'});
     }

@@ -246,6 +246,18 @@ test('planner session and restaurant link reach different actions, paused or wit
   assert.equal(reserve.status,200);
   assert.equal((await reserve.json()).stock[0].held,12000);
   assert.equal((await (await chef({action:'menu'})).json()).orders[0].state,'reserved');
+  // Taking a decision back is checked against the live link, as an approval is.
+  const taken = await (await post('orders',list,owner)).json();
+  const back = {input:{...decision.input,action:'reopen',revision:taken.revision},harvest:stock};
+  await put({paused:'1'});
+  assert.equal((await post('orders',back,owner)).status,412);
+  await put();
+  const reopened = await post('orders',back,owner);
+  assert.equal(reopened.status,200);
+  const again = await reopened.json();
+  assert.equal(again.orders[0].state,'pending');
+  assert.equal((await chef({action:'reopen',key:back.input.key})).status,400);
+  assert.equal((await post('orders',{...decision,input:{...decision.input,revision:again.revision}},owner)).status,200);
   const state = await worker.fetch(new Request('https://sync/state',{headers:owner}),env);
   assert.equal((await state.json()).orders,true);
   const other = 'chef/links/'+'b'.repeat(43)+'.json';
@@ -733,4 +745,133 @@ test('an error is said over the orders already on the page, and only a first loa
   await ui.mount(cold,next);
   assert.match(cold.innerHTML,/Temporary disconnect/);
   assert.match(cold.innerHTML,/Refresh orders/);
+});
+
+const heads = () => {
+  const s = sheet('a');
+  s.crops[0] = {...s.crops[0],unit:'head',price:2.75,weekly:[105]};
+  return s;
+};
+const lettuce = n => ({action:'submit',id:crypto.randomUUID(),day,items:[{row:'tom',variant:'',unit:'head',amount:n*1000,cents:275}]});
+test('a declined order of 40 heads goes back to review and holds its share again, unless the share is taken',async()=>{
+  const {env,saved} = setup();
+  const s = heads();
+  const chef = input => handle(env,'/kitchen',{input,sheet:s},now);
+  const farm = (input={action:'list'}) => handle(env,'/farm',{input,harvest:[],sheet:s},now);
+  const act = async (key,action,more={}) => farm({action,key,revision:(await farm()).revision,...more});
+  const left = async () => (await chef({action:'menu'})).weeks[0].items.find(i=>i.row==='tom').remaining;
+  await chef(lettuce(40));
+  const asked = (await saved()).orders[0], key = asked.key;
+  await act(key,'decline',{decisions:['Short harvest']});
+  assert.equal(await left(),105000);
+  await act(key,'reopen');
+  assert.equal(await left(),65000);
+  const o = (await saved()).orders[0];
+  assert.equal(o.state,'pending');
+  assert.deepEqual(o.lines,asked.lines);
+  for (const gone of ['approvedAt','declinedAt','planned']) assert.equal(gone in o,false);
+  await assert.rejects(act(key,'reopen'),{status:409});
+
+  await act(key,'decline');
+  await chef(lettuce(80));
+  const before = await saved();
+  await assert.rejects(act(key,'reopen'),e=>e.status===409 && /share no longer covers Tomato/.test(e.message));
+  assert.deepEqual(await saved(),before);
+  // 65 heads is the most that can stand beside the 40.
+  await act((await farm()).orders[0].key,'decline');
+  await chef(lettuce(65));
+  await assert.doesNotReject(act(key,'reopen'));
+  assert.equal(await left(),0);
+});
+test('a reduced approval taken back needs room for the whole request, and frees what it held',async()=>{
+  const {chef,farm,act,saved} = setup();
+  await chef(cart(item(12000),{row:'micro_pea',unit:'tray',amount:2000,variant:'',cents:800}));
+  const v = await farm();
+  const held = await farm(act(v,'reserve',{amounts:[5000,0],decisions:['approve','Below quality standards'],fixed:true}));
+  assert.equal(held.stock.find(s=>s.row==='tom').held,5000);
+  await chef(cart(item(10000)));
+  const first = (await farm()).orders.at(-1).key;
+  await assert.rejects(farm(act(await farm(),'reopen',{key:first})),{status:409});
+  await farm(act(await farm(),'decline'));
+  const view = await farm(act(await farm(),'reopen',{key:first}));
+  const o = view.orders.find(x=>x.key===first);
+  assert.equal(o.state,'pending');
+  assert.ok(o.lines.every(l=>!('approved' in l) && !('sku' in l) && !('reservationReason' in l)));
+  assert.equal(view.stock.find(s=>s.row==='tom').held,0);
+  // and the same order can be decided again
+  assert.equal((await farm(act(view,'reserve',{key:first,amounts:[12000,2000],decisions:['approve','approve']}))).orders.find(x=>x.key===first).state,'reserved');
+  assert.equal((await saved()).orders.at(-1).planned,true);
+  // A fixed share after that keeps its stock whatever the delivery order: nothing of the first approval lingers.
+  await farm(act(await farm(),'reopen',{key:first}));
+  const fixed = await farm(act(await farm(),'reserve',{key:first,amounts:[4000,1000],decisions:['approve','approve'],fixed:true}));
+  assert.equal(fixed.orders.find(x=>x.key===first).planned,false);
+  assert.equal(fixed.stock.find(s=>s.row==='tom').byDay,undefined);
+});
+test('a packed or sent order, a stale page and another kitchen’s link cannot take a decision back',async()=>{
+  const {chef,farm,act,saved} = setup();
+  await chef(cart());
+  const v = await farm();
+  await farm(act(v,'reserve'));
+  await assert.rejects(farm(act(v,'reopen')),{status:409});
+  await assert.rejects(farm(act(await farm(),'reopen'),harvest,sheet('b')),{status:412});
+  await assert.rejects(farm(act(await farm(),'reopen'),harvest,null),{status:412});
+  await farm(act(await farm(),'pack',{packed:[{amount:12000}]}));
+  const packed = await saved();
+  await assert.rejects(farm(act(await farm(),'reopen')),e=>e.status===409 && /packed/.test(e.message));
+  assert.deepEqual(await saved(),packed);
+  await farm(act(await farm(),'dispatch'));
+  await assert.rejects(farm(act(await farm(),'reopen')),{status:409});
+});
+test('an unsent notice of the undone decision is withdrawn, a sent one is corrected once, and the next answer is told',async()=>{
+  const {env,chef,farm,act,saved} = setup();
+  const seen = [];
+  const {sendPending} = await import('../worker/orders/service.mjs');
+  const mail = {ORDER_NOTIFY_TO:'desk@example.invalid',ORDER_FROM:'orders@example.invalid',
+    EMAIL:{send:async m=>{seen.push(m.subject);return {messageId:'accepted'};}}};
+  const kinds = async () => ((await saved()).outbox || []).map(j=>j.subject.replace('[Ordering test] ','').split(' ·')[0]);
+  await chef(cart());
+  await farm(act(await farm(),'decline'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order requested']);
+
+  await farm(act(await farm(),'reserve'));
+  Object.assign(env,mail);
+  await sendPending(env);
+  assert.equal(seen.length,2);
+  for (const k of Object.keys(mail)) delete env[k];
+  // sent as reserved, then declined unsent, then taken back: the desk was last told it was reserved
+  await farm(act(await farm(),'decline'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order back in review']);
+  assert.match((await saved()).outbox[0].text,/earlier answer no longer stands/);
+  await farm(act(await farm(),'reserve'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order back in review']);
+  await farm(act(await farm(),'reserve'));
+  assert.deepEqual(await kinds(),['Order back in review','Reservation confirmed']);
+  const ids = (await saved()).outbox.map(j=>j.id);
+  assert.equal(new Set(ids).size,ids.length);
+  Object.assign(env,mail);
+  await sendPending(env);
+  assert.equal(seen.length,4);
+  assert.match(seen[3],/Reservation confirmed/);
+});
+test('a notice already on its way when its decision is undone is corrected, and its receipt never drops the next one',async()=>{
+  const {env,chef,farm,act,saved} = setup();
+  const {sendPending} = await import('../worker/orders/service.mjs');
+  await chef(cart());
+  let during = async()=>{};
+  const seen = [];
+  Object.assign(env,{ORDER_NOTIFY_TO:'desk@example.invalid',ORDER_FROM:'orders@example.invalid',
+    EMAIL:{send:async m=>{seen.push(m.subject);const go=during;during=async()=>{};await go();return {messageId:'accepted'};}}});
+  await sendPending(env);
+  await farm(act(await farm(),'reserve'));
+  during = async()=>{
+    await farm(act(await farm(),'reopen'));
+    await farm(act(await farm(),'reserve'));
+  };
+  await sendPending(env);
+  assert.deepEqual(seen.map(s=>s.replace('[Ordering test] ','').split(' ·')[0]),
+    ['Order requested','Reservation confirmed','Order back in review','Reservation confirmed']);
+  assert.equal((await saved()).outbox.length,0);
 });

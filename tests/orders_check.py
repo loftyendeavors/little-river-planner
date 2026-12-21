@@ -194,10 +194,26 @@ with sync_playwright() as p:
     kept = next(o for o in view()["orders"] if o["name"] == "Harbor Café")
     check("the kitchen is approved for its share", kept["state"] == "reserved" and [l["approved"] for l in kept["lines"]] == [12000, 0], kept)
 
-    # Declining an approved order asks once
+    # An answer given by mistake is taken back
     go("orders").click(); go("choose", f'[data-key="{kept["key"]}"]').click()
-    go("decline").click(); go("decline-yes").click(); settle()
-    check("a declined order is off the harvest sheet and costs nothing", "No charge" in text(".fo-det"))
+    go("decline").click(); settle()
+    check("a declined order costs nothing", "No charge" in text(".fo-det"))
+    page.locator(".fo-say [data-go=reopen]").click(); settle(); shot("11_undone")
+    back = next(o for o in view()["orders"] if o["key"] == kept["key"])
+    check("Undo puts the whole request back in review", back["state"] == "pending" and [l["requested"] for l in back["lines"]] == [20000, 3000] and not any("approved" in l for l in back["lines"]), back)
+    check("its earlier choices are still marked", "1 approved · 1 denied · 0 left" in text(".fo-det"), text(".fo-det"))
+    if go("rest").count(): go("rest").click()
+    go("reserve").click(); settle()
+    check("an approved order can be taken back from its own card", page.locator(".fo-det header [data-go=reopen]").count() == 1)
+    if go("all").is_enabled(): go("all").click()
+    now = view()   # another device takes it back and approves other amounts while this page stands open
+    link = {"key": kept["key"], "buyer": "harbor", "year": "2027"}
+    for step in ({"action": "reopen"}, {"action": "reserve", "decisions": ["approve", "approve"], "amounts": [9000, 2000]}):
+        now = ask(path="/farm", input={**link, **step, "revision": now["revision"]}, harvest=state["harvest"])
+    go("refresh").click(); settle()
+    check("packing starts afresh when the approval behind it changed", [i.input_value() for i in page.locator("[data-pack]").all()] == ["9", "2"] and text("#fo-count") == "0 of 2 packed", text("#fo-count"))
+    page.locator(".fo-det header [data-go=reopen]").click(); settle()
+    check("and is open to review again", go("reserve").count() == 1 and "Pending" in text(".fo-det"))
     go("find").click(); page.locator("[data-find]").press_sequentially("dune")
     check("search finds a kitchen", page.locator(".fo-order").count() == 1 and "Dune House" in text(".fo-order"), [page.locator("[data-find]").input_value(), page.locator(".fo-order").all_inner_texts()])
     check("no script error", not errors, errors)
