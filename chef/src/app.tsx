@@ -78,6 +78,32 @@ function Preference({data,r}:{data:Saved,r:Row}){
   if(data.picks[r.id]==='no')return <span className="maybeMark">Passed</span>
   return null
 }
+// What the farm is told of the interview: the answers and hearts for what is on the sheet now. Preferences, never amounts.
+type Chosen = {row:string,answer:string,varieties:{id:string}[]}
+function choicesOf(data:Saved){
+  const picks:Record<string,string>={}
+  const hearts:Record<string,string[]>={}
+  for(const r of [...ROWS,...MIXES]){
+    const answer=data.picks[r.id]
+    if(answer)picks[r.id]=answer==='later'?'maybe':answer
+    const liked=r.varieties.filter(v=>data.hearts[r.id]?.includes(v.id)).map(v=>v.id)
+    if(liked.length)hearts[r.id]=liked
+  }
+  return {picks,hearts}
+}
+function sameChoices(data:Saved,saved?:Chosen[]|null){
+  const flat=(rows:[string,string,string[]][])=>JSON.stringify(rows.map(([id,a,v])=>[id,a,[...v].sort()]).sort())
+  const {picks,hearts}=choicesOf(data)
+  const ids=[...new Set([...Object.keys(picks),...Object.keys(hearts)])]
+  return flat(ids.map(id=>[id,picks[id]||'',hearts[id]||[]]))===flat((saved||[]).map(x=>[x.row,x.answer,x.varieties.map(v=>v.id)]))
+}
+// A new browser starts from the answers the kitchen already gave. A browser with its own answers keeps them.
+function withChoices(data:Saved,saved?:Chosen[]|null):Saved{
+  if(!saved?.length||data.status!=='new'||Object.keys(data.picks).length)return data
+  return {...data,status:'done',step:0,
+    picks:Object.fromEntries(saved.filter(x=>x.answer).map(x=>[x.row,x.answer as Answer])),
+    hearts:Object.fromEntries(saved.filter(x=>x.varieties.length).map(x=>[x.row,x.varieties.map(v=>v.id)]))}
+}
 const answered = (cards:Card[],data:Saved) => cards.every(c=>['yes','no','maybe','later'].includes(data.picks[c.key]))
 const offered = (): Row['kind'][] => (['veg', 'micro','flower'] as const).filter(k => k === 'micro' ? MIXES.length > 0 : ROWS.some(r => r.kind === k))
 const rowsOf = (kind: string) => kind === 'micro' ? MIXES : ROWS.filter(r => r.kind === kind)
@@ -1162,7 +1188,7 @@ function WantMore({r,month,requests,close,apply,initial}:any){
 }
 
 const topics=[
-  ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. Your answers, hearts and amounts stay in place until you edit them.'],
+  ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. The farm sees your answers and hearts as preferences, not as an order. They stay in place until you edit them.'],
   ['Month','Choose a month. Each date shows the amount still available in green. Tap the pencil below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
   ['Season','Season shows monthly totals. Weights round down to whole units. Tap a month to see exact weekly amounts. Weeks belong to the month of their Monday. In Weekly, the tallest section shows the most available that month. Dark green marks the season high. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, saved varieties and requests. My plan shows crops with amounts.'],
@@ -2106,7 +2132,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { mixFor, rowById, planFor, fits, readPublished, followSheet }
+export { choicesOf, sameChoices, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')
@@ -2121,12 +2147,14 @@ let release=0
 let closed=false
 let durable=true
 let stop=()=>{}
+let shareChoices=()=>{}
 pulse=()=>{
   if(!closed&&shelf.data&&localKey&&durable&&!save(localKey,SNAP,shelf.data)){
     durable=false
     statusLine.hidden=false
     statusLine.textContent='Your choices are kept for this visit only.'
   }
+  shareChoices()
 }
 function display(raw:any,batch?:Receipt){
   if(closed)return
@@ -2149,7 +2177,7 @@ function display(raw:any,batch?:Receipt){
   const Page=mount(prepared,ids)
   const stored=prev?{data:prev,durable}:load(localKey,SNAP)
   durable=stored.durable
-  const data=chefState(reconcile(mergeReceipt(stored.data as Saved,batch)))
+  const data=chefState(reconcile(mergeReceipt(prev?stored.data as Saved:withChoices(stored.data as Saved,shelf.choices),batch)))
   if(previousRow){
     const index=cardsOf().findIndex(c=>c.key===previousRow)
     if(index>=0)data.step=index
@@ -2169,7 +2197,55 @@ async function boot(){
   const {endpoint,credentials}=kitchen
   let version=''
   let submitted=0
-  const submit=async(batch:any)=>{
+  // One write at a time. Each moves the link's version on, so two at once would refuse each other.
+  let turn:Promise<any>=Promise.resolve()
+  const inTurn=<T,>(write:()=>Promise<T>):Promise<T>=>{
+    const next=turn.catch(()=>{}).then(write)
+    turn=next
+    return next
+  }
+  // Tell the farm what the finished interview says, a moment after the last change. A failed try waits for the next
+  // read of the sheet, and the answers stay on this browser either way.
+  // Only a change made here is sent, so two browsers of one kitchen never overwrite each other by just being open.
+  let choiceTimer=0
+  const toldKey='lrf-chef-told:'+localKey
+  let told=''
+  try{told=localStorage.getItem(toldKey)||''}catch{}
+  const tell=(words:string)=>{
+    told=words
+    try{localStorage.setItem(toldKey,words)}catch{}
+  }
+  const due=()=>{
+    if(closed||!version||!navigator.onLine||SNAP.planning||shelf.data?.status!=='done'||shelf.data.retaking)return false
+    const {picks,hearts}=choicesOf(shelf.data)
+    const words=JSON.stringify({picks,hearts})
+    if(words===told||!(Object.keys(picks).length+Object.keys(hearts).length))return false
+    if(!sameChoices(shelf.data,shelf.choices))return true
+    tell(words)
+    return false
+  }
+  const sendChoices=async()=>{
+    if(!due())return
+    const choices=choicesOf(shelf.data)
+    const ac=new AbortController()
+    const timer=setTimeout(()=>ac.abort(),15000)
+    try{
+      const response=await fetch(endpoint+'/batches',{
+        method:'POST',credentials,redirect:'error',mode:'same-origin',referrerPolicy:'no-referrer',
+        headers:{'content-type':'application/json'},body:JSON.stringify({choices,version}),signal:ac.signal
+      }).catch(()=>null)
+      const result=response?.ok?await response.json().catch(()=>null):null
+      if(!result?.saved||!result.version)return
+      submitted++
+      version=result.version
+      tell(JSON.stringify(choices))
+    }finally{clearTimeout(timer)}
+  }
+  shareChoices=()=>{
+    clearTimeout(choiceTimer)
+    if(due())choiceTimer=window.setTimeout(()=>{inTurn(sendChoices).catch(()=>{})},1500)
+  }
+  const submit=(batch:any)=>inTurn(async()=>{
     if(closed||!version)throw Error('Reopen this link to see the latest harvest.')
     const ac=new AbortController()
     const timer=setTimeout(()=>ac.abort(),15000)
@@ -2192,8 +2268,8 @@ async function boot(){
       currentHash=JSON.stringify([currentRaw,result.batch.id,photoStamp,shelf.notes])
       return result.batch
     }finally{clearTimeout(timer)}
-  }
-  const sendNote=async(note:string,id:string)=>{
+  })
+  const sendNote=(note:string,id:string)=>inTurn(async()=>{
     if(closed||!version)throw Error('Reopen this link to check the latest sheet.')
     const controller=new AbortController()
     const timer=setTimeout(()=>controller.abort(),15000)
@@ -2211,7 +2287,7 @@ async function boot(){
       shelf.notes=result.notes
       return result.notes
     }finally{clearTimeout(timer)}
-  }
+  })
   const idle=()=>!shelf.addressOpen&&!shelf.writing&&!shelf.sending&&!shelf.help&&!shelf.monthEditing&&!shelf.cal?.sheet&&!document.activeElement?.matches('input,textarea')
   const state=(value:'gone'|'offline'|'ok')=>{
     if(value==='gone'){
@@ -2235,10 +2311,12 @@ async function boot(){
     version=typeof body.version==='string'?body.version:''
     shelf.send=version?submit:undefined
     shelf.notes=body.notes||[]
+    shelf.choices=Array.isArray(body.choices)?body.choices:null
     shelf.ordersEnabled=body.ordersEnabled===true&&!endpoint.startsWith('/f/')
     shelf.sendNote=version&&Array.isArray(body.notes)?sendNote:undefined
     shelf.address=kitchen.address(next.restaurant.name)
     display(next,body.batch)
+    shareChoices()
   },endpoint,state,()=>submitted,credentials)
 }
 boot().catch(()=>root.render(<Plain text="The calendar could not load. Reopen your link to try again."/>))

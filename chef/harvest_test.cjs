@@ -335,3 +335,22 @@ async function checkReturns(){
   console.log('Remember, return, submit, forget, withdrawal and separate invitations passed.')
 }
 checkReturns().catch(err=>{console.error(err);process.exitCode=1})
+
+// The interview reaches the farm as preferences for what is on the sheet, and a new browser starts from them.
+{
+  const {choicesOf,sameChoices,withChoices}=mod.exports
+  mount(readPublished({sheet}),[])
+  const chef={status:'done',step:0,picks:{basil:'later',gone:'yes'},hearts:{basil:['purple','gone']},requests:[],batches:[]}
+  assert.deepEqual(choicesOf(chef),{picks:{basil:'maybe'},hearts:{basil:['purple']}})
+  const saved=[{row:'basil',name:'Basil',answer:'maybe',varieties:[{id:'purple',name:'Purple'}]}]
+  assert.ok(sameChoices(chef,saved))
+  assert.ok(!sameChoices({...chef,hearts:{}},saved))
+  assert.ok(!sameChoices(chef,null))
+  const empty={status:'new',step:0,picks:{},hearts:{},requests:[],batches:[]}
+  const back=withChoices(empty,saved)
+  assert.equal(back.status,'done')
+  assert.deepEqual([back.picks,back.hearts],[{basil:'maybe'},{basil:['purple']}])
+  assert.equal(withChoices(empty,null),empty)
+  const own={...empty,status:'picking',picks:{basil:'no'}}
+  assert.equal(withChoices(own,saved),own)
+}
