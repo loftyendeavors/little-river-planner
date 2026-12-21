@@ -415,7 +415,8 @@ f = await start(); { const put = f.bucket.put.bind(f.bucket); f.bucket.put = asy
 
 f = await start(); f.app.calls.length = 0; for (let i = 0; i < 60; i++) { await worker.scheduled({}, f.env); later(60); }
 check('an hour with nothing on its way asks that connection four or five times, not every minute', f.app.calls.length >= 4 && f.app.calls.length <= 5, f.app.calls);
-f = await start(); f.app.limit = f.app.calls.length + 2; a = await week(f, 22, { station: 1, seconds: 840 });
+f = await start(); await worker.scheduled({}, f.env);   // the morning's own read is done
+f.app.limit = f.app.calls.length + 2; a = await week(f, 22, { station: 1, seconds: 840 });
 check('where Hydrawise asks for a pause before the read after a save, it is said as not known, never as done', !a.ok && a.zones[0].took === null && /could not be read back/.test(a.zones[0].why) && f.app.programs[22][0].minutes[1] === 14, a);
 const unknown = (await status(f, f.t)).waiting.length; f.app.limit = 0; for (let i = 0; i < 2; i++) { later(360); await worker.scheduled({}, f.env); } s = await status(f, f.t);
 a = await week(f, 22, { station: 1, seconds: 840 });
