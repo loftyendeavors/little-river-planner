@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The signed-in call to the farm's sync service, for a screen that reads something the service passes on: the irrigation
  * controllers (/hw, js/waterview.js) and the greenhouse readings (/houses, js/climateview.js). The address and the browser's own
  * token come from App.linkService(); the passphrase is never handed to a screen. Nothing is kept here.

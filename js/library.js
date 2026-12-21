@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — built-in crop library and agronomic constants.
  * Field names follow the saved plan schema:
  *   method TP|DS · inRow/rowSp inches · seedsFt seeds per row-foot (DS)

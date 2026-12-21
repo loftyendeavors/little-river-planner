@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the benches: their room week by week, the benches themselves, and what a season uses.
  *
  * Drawn in the Nursery view, each in its own place: season() and floor() on Week, setup() on Set-up, supplies() on Supplies.

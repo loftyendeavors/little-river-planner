@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* A house's week, gathered once from the plan (#493). Rules only: it reads; nothing is kept, fetched or drawn here.
  *
  * farmcore.weekPlan says what a house should do next week from what it is handed. farmWeek is the one place that hands it over,

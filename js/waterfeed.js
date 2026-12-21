@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Physical water and fertilizer records. Store measured quantities and the recipe as used.
  * A report has its own identity. Reports can describe one physical job; only that job draws stock. */
 (function (root) {

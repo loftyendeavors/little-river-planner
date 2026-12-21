@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the plan as the cloud held it when this browser was last in step with it.
  *
  * Cloud sync remembers a stamp and a fingerprint of that plan, which can say that the plan here has changed since and cannot

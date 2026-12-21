@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* One record for each Dosatron set-up (#605, then the pH tank, the formulas and the two waters): its scale, its one or two feed
  * tanks, its pH tank where it has one, and what it feeds. Rules only; the screens are js/dosatronview.js.
  *

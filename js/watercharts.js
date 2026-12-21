@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — shared drawing pieces for Water, Feed, meters and the season (#857).
  * Pure drawing functions that take plain figure objects and return SVG or DOM elements.
  * Style standard: docs/design/water-and-steering/STYLE.md and round 21 boards (R21, ZoneChart, RootZone, Feed).

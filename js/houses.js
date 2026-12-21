@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The greenhouses' readings, in the shapes the Climate page draws: rules only, no screen and nothing kept. The answers are the sync
  * service's (/houses/now, /hours, /night), as the Houses Worker read them from the controllers; the records are js/housesdata.js.
  * °F as the controllers log them; hours and days are the clock of the browser the farm is looked at from.

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — what was sold, read from invoice lines (#347), with no screen attached.
  *
  * The only harvest figure that counts is what is sold (the owner's word, Dec 11, 2026). Each line of an invoice in the

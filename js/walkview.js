@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The water checks on the farm walk (#876). The route decides what to ask,
  * the model reads the answers and walklog keeps them with the house. */
 (function (root) {

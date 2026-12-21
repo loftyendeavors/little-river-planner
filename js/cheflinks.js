@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* One restaurant's harvest for a saved season. Authentication and live link
  * addresses stay out of the plan, its backups and every chef response. */
 (function (root) {

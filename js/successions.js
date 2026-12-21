@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the Successions page: a succession of whole beds, planned and kept as one (E4, #90 section 9, #102, #148).
  * On the page a succession is the set and a planting each of its members (#148, build 2); in the code a kept succession is still a
  * run (lrfNext.runs, LRFSuccession.planRun) and a member a sowing of it.

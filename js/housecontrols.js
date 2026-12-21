@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What a greenhouse controller can be told, in a grower's terms (#505): no screen, nothing saved, nothing sent. js/climateset.js keeps a
  * change until it is sent, js/climateboard.js draws this.
  *

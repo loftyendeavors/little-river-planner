@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the Tasks view (view id "sow": it began as the Sowing view, then the Week view).
  *
  * The work of a day, or of a whole week, as the acts the grower performs, in two lists. Nursery is the raising of the

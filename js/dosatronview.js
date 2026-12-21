@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Dosatrons' two screens (#416), drawn with the grower on Dec 17, 2026. Every tank: one row for each, with Empty and Refilled.
  * Set-up: the farm's own map, where pressing a garden puts it on the Dosatron picked, beside that Dosatron's card. The rules are
  * js/dosatrons.js; the Water page (js/waterview.js) and Tasks hold what is drawn here.

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — plantings that have no bed yet ("To place"), and sharing a bed when one is placed.
  *
  *   To place          plantings with no bed: one sent there from its bed, or (from before 0.84) a series asked to wait. A date

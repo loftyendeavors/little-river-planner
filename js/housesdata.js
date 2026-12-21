@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The owner's greenhouses as they are built: size, shape, openings, heaters, fans, cover and what an hour of heat burns. Plain data,
  * read only, and no set point in it (those come with each reading). js/houses.js joins a record to its readings by `id`, and only
  * where the sync service says the greenhouse service is joined to it, so on any other farm this file is never used.

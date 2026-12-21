@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner: greenhouse disease-weather rules (#637, #349 step 2).
  * Pure rules only: no screen, no Tasks row, no saved data, no network, nothing sent to a controller.
  *

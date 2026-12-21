@@ -305,4 +305,4 @@ The files here are generated from the working copy of the app. Changes made dire
 
 ## Ownership and license
 
-Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. The source can be read here, but it is not open source: see `LICENSE`. Each hand-written script, the style sheet and `index.html` carry the notice as their first comment; put it at the top of a new one. Typefaces and test tools keep their own licenses.
+The Little River Farm Planner and its assistant, Scout, were created and are directed by Joshua Schiff, with the help of AI coding tools. Copyright (c) 2026. All rights reserved. The source can be read here, but it is not open source: see `LICENSE`. Each hand-written script, the style sheet and `index.html` carry the notice as their first comment; put it at the top of a new one. Typefaces and test tools keep their own licenses. The planner is independent: it is not made, endorsed or sponsored by the makers of the controllers, injectors, sensors, bookkeeping or greenhouse software, or seed it names.

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Greenhouse climate rules: a controller's log, a house's day, and what to set next. No screen, no saved data.
    Temperatures are °F as the controller logs them. Light is mol/m²/day. Every published figure names its source. */
 (function (root) {

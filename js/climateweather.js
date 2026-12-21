@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Climate page's weather: the bar of hours at the foot of the page, and the sheet with all of it (#505). The forecast is the
  * National Weather Service's, as the greenhouse service last read it (/houses/weather).
  * start(view) works in the page's own frame and gives back { bar, barAt, open, scrub }: scrub(box, api) lets a chart be dragged across.

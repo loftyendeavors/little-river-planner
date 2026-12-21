@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Placing plantings, waiting list, runs of successions, harvest recording and bed sharing: extracted from js/app.js (#267). */
 (function (root) {
   'use strict';
