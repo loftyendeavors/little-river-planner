@@ -15,7 +15,22 @@ A drawing for the owner's keep, December 21, 2026. Not built. Open `index.html`.
 - **Round 2** (the damp chart as one line in a zone): 1:31 pm, "getting closer on this info display, please sharpen it up more. think, what info does the user most want to see? I like the increased visual simplicity but it needs more thought".
 - **Round 3** (the house against what was possible): 1:38 pm, "one more iteration, more distinction between current conditions vs predict with changes. couldnt you also represent all the houses on one chart if needed? just want this simple intuitive and streamlined".
 - **Round 4** (bars for every house, one house's season line below): 1:47 pm, "better, a little busy but going in the right direction!".
-- **Round 5** is `season-round-5.html`, waiting for his keep. Same figures, less on the page. It opens on the bars alone; pressing a house opens its season under its own bars. Gone: the other houses' grey lines, the green fill between the damp and heat lines, the second heading, the long key and the fine print (now behind "How 2027 is worked out"). **Solid is 2026, what happened. Hollow green is 2027, if the change is made.** Its figures: `season-round-5-figures.py`.
+- **Round 5** (bars alone at first, a house's season behind a press): 1:51 pm, "more directional arrows indicating nudge, more clarity on suggestions impact, more actionable items. no waste chart or display of data. one more deep iterative improvements".
+- **Round 6** is `season-round-6.html`, waiting for his keep. The page is now a list of six changes, not charts. Each has three arrows: the kept chevron badge (up or down, one chevron a little, two a lot), the setting now to the setting to go to, and what it takes off. Three totals on top move as a change is ticked off or on, and each change's arrow is what it adds after the ones above it, so they add up exactly. One press puts the ticked ones on To do. No season line, no bars by house: a house's tab shows its own. Its figures: `season-round-6-figures.py`, with House A's heater hours by day from the climate archive in `season-round-6-house-a-heat.txt`.
+
+### The estimates in round 6 (April 2 to November 12, with 2026's weather)
+| Change | From | To | Effect |
+|---|---|---|---|
+| Test House A's Heat 1 | Sept 10 to 25, 3 F over outside on 14.5 h a day | 12 F, as the two weeks after on 5 h | 16 fewer damp nights |
+| Check House B's vents open all the way | 16 F over outside with vents sent to 90% or more | 12 F, as House A | 30 fewer days over 90 F |
+| Find what else heated House B | nights at 71 F on a 65 F set point, Sept 21 to Nov 18, Heat 1 nearly off | 65 F | $160 of gas at the least; 11 more damp nights |
+| Turn House A's day heat down | day set point 74 to 80 F | 68 F, cooling steps raised so vents still open at 75 F | $2,530 of gas |
+| Open the vents a little at dusk | shut | 7%, the vents' own first step | 137 fewer damp nights; $200 more gas |
+| Pull shade by 9 am on hot days | no cloth (taken, not known) | 50% | 86 fewer days over 90 F |
+
+- **Day heat:** a day's heater hours by day go with how far the set point is over what the house holds unheated (5 F over outside, House A's own in December). 68 F is the middle of the crop guide's 66 to 70 F (`js/cropguide.js`, Ontario 836C). September 10 to 25 is left out, when Heat 1 may not have been burning. At 66 or 70 F instead it is $2,680 or $2,360. It replaces "Heat later at dawn" ($240), which it covers.
+- **Vents:** one more air change an hour in a 26 x 48 ft house taken as 10 ft high. That 7% gives that much is not measured.
+- **Gas** is Houses A and B at 2 therms an hour and $1.977 a therm, not checked against a bill.
 
 ### The estimates in rounds 4 and 5
 - **Vent on damp nights:** a vent open a little clears half the extra damp (one air change an hour becomes two). A newer closed greenhouse leaks 0.5 to 1.5 air changes an hour (University of Wisconsin Extension); two to three an hour is the usual winter rate for humidity (UF/IFAS AE030). Not measured in these houses.
