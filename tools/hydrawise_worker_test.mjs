@@ -27,7 +27,7 @@ function hydrawise() {
     if (hw.limit) return answer('Too many requests', 429);
     if (hw.moved) return new Response(JSON.stringify({ controllers: [{ controller_id: 99, name: 'Not his clock' }] }), { status: 302, headers: { location: 'https://somewhere-else.example/' } });
     if (hw.badKey || q.api_key !== HWKEY) return answer('API key not valid', 404);
-    if (page === 'customerdetails.php') return answer({ controller_id: 11, customer_id: 1, controllers: hw.controllers.map(c => ({ ...c, last_contact: c.heard === undefined ? 'Unknown' : hw.away.has(c.controller_id) ? c.heard : (c.heard = epoch() - 20), serial_number: 'x', status: 'Unknown' })) });
+    if (page === 'customerdetails.php') return answer({ controller_id: 11, customer_id: 1, controllers: hw.controllers.map(c => ({ ...c, last_contact: 'Unknown', serial_number: 'x', status: 'Unknown' })) });
     if (page === 'statusschedule.php') {
       const list = hw.relays[q.controller_id] || []; list.forEach(step);
       const lagging = hw.lagging || []; hw.lagging = null; setTimeout(() => lagging.forEach(x => { x.until = 0; }), 0);
@@ -50,10 +50,10 @@ function hydrawise() {
 }
 /**
  * A stand-in for the connection Hydrawise's own app uses: a sign-in, and each clock's programs, read and saved whole as pydrawise's published calls do.
- * It keeps its clocks' last contact, which the published list gives: a clock that is away does not connect.
+ * It alone knows which clocks are connected: the published list says 'Unknown' (as the live one does, Dec 21, 2026).
  */
 function schedules(hw) {
-  const app = { user: 'planner@farm.example', password: 'a made-up password', id: 'an-app', secret: 'its-secret', signins: 0, tokens: new Set(), calls: [], saves: [], next: 900, zones: {}, programs: {}, mode: 'STANDARD', refuse: '', lose: false, bend: null, broken: false, deaf: false };
+  const app = { user: 'planner@farm.example', password: 'a made-up password', id: 'an-app', secret: 'its-secret', signins: 0, tokens: new Set(), calls: [], saves: [], next: 900, zones: {}, programs: {}, mode: 'STANDARD', heard: {}, limit: 0, refuse: '', lose: false, bend: null, broken: false, deaf: false };
   const zone = (c, n) => ({ id: c * 100 + n, name: app.zones[c][n], number: { value: n } });
   app.program = (c, name, days, startTimes, minutes, more = {}) => { const p = { __typename: 'StandardProgram', id: app.next++, name, schedulingMethod: { value: 0 }, monthlyWateringAdjustments: Array(12).fill(100), startTimes, daysRun: days, standardProgramDayPattern: 'dow',
     ignoreRainSensor: false, timeRange: { validFrom: null, validTo: null }, conditionalWateringAdjustments: [{ id: 5, label: 'Forecast below 68°F' }], minutes, ...more }; app.programs[c].push(p); return p; };
@@ -71,11 +71,14 @@ function schedules(hw) {
       const token = 'token-' + app.signins; app.tokens.add(token); return answer({ access_token: token, refresh_token: 'r', token_type: 'Bearer', expires_in: 3600 });
     }
     if (!app.tokens.has(String(init.headers.authorization).replace('Bearer ', ''))) return answer({ errors: [{ message: 'Unauthorized' }] }, 401);
-    const { query, variables: v } = JSON.parse(init.body), call = (/ (updateStandardProgram|createStandardProgram|deleteStandardProgram)\(/.exec(query) || [, 'read'])[1]; app.calls.push(call);
+    const { query, variables: v } = JSON.parse(init.body), call = (/ (updateStandardProgram|createStandardProgram|deleteStandardProgram)\(/.exec(query) || [, / me \{/.test(query) ? 'clocks' : 'read'])[1]; app.calls.push(call);
+    const link = c => { if (!hw.away.has(c)) app.heard[c] = epoch() - 20; return { status: { online: !hw.away.has(c) }, lastContactTime: { timestamp: app.heard[c] } }; };
+    if (app.limit && app.calls.length > app.limit) return answer('Too many requests', 429);
+    if (call === 'clocks') return answer({ data: { me: { controllers: Object.keys(app.programs).map(c => ({ id: Number(c), ...link(Number(c)) })) } } });
     if (call === 'read') {
       if (app.gate) { const g = app.gate; app.gate = null; g.held(); await g.go; }
-      if (app.broken) return answer({ data: { controller: { id: v.c, programMode: 'STANDARD', status: { online: true }, zones: [], programs: [{ __typename: 'StandardProgram', id: 1, name: 'x' }] } } });
-      return answer({ data: { controller: { id: v.c, programMode: app.mode, status: { online: !hw.away.has(v.c) }, zones: Object.keys(app.zones[v.c]).map(n => zone(v.c, Number(n))), programs: app.see(v.c) } } });
+      return answer({ data: Object.fromEntries([...query.matchAll(/(\w+): controller\(controllerId: (\d+)\)/g)].map(([, as, id]) => { const c = Number(id); return [as, { id: c, programMode: app.mode, ...link(c), zones: Object.keys(app.zones[c]).map(n => zone(c, Number(n))),
+        programs: app.broken ? [{ __typename: 'StandardProgram', id: 1, name: 'x' }] : app.see(c) }]; })) });
     }
     app.saves.push({ call, ...v });
     if (app.refuse) return answer({ errors: [{ message: app.refuse }] });
@@ -270,7 +273,6 @@ const ALL = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], WEEK = ['SUNDAY',
 /** Barn clock: zones 1 and 2 share "Summer", zone 4 is in no program. Tunnel clock: zone 1 alone in "Tomatoes", 10 min at 9 am every day. */
 function farm(writes = 'all', secrets = {}) {
   const f = make(), app = schedules(f.hw), plain = f.hw.fetch;
-  for (const c of f.hw.controllers) c.heard = epoch() - 20;
   app.zones = { 11: { 1: 'Berry patch', 2: 'Hill garden', 4: 'Spare' }, 22: { 1: 'Tunnel' } }; app.programs = { 11: [], 22: [] };
   app.summer = app.program(11, 'Summer', WEEK, ['05:00'], { 1: 20, 2: 30 });
   app.tomatoes = app.program(22, 'Tomatoes', WEEK, ['09:00'], { 1: 10 });
@@ -288,7 +290,7 @@ const minutesOf = (x, c, name) => (x.app.programs[c].find(p => p.name === name) 
 let f = await start('all', { HYDRAWISE_PASSWORD: '' });
 let a = await week(f, 22, { station: 1, seconds: 840 });
 check('with no sign-in set, a schedule is not sent and Hydrawise is asked nothing', a.status === 503 && f.app.signins === 0, a);
-f = await start(undefined, { HYDRAWISE_WRITES: undefined }); f.hw.controllers[0].name = '205'; later(301); await status(f, f.t);
+f = await start(undefined, { HYDRAWISE_WRITES: undefined }); f.hw.controllers[0].name = '205'; later(6 * 3600 + 1); await status(f, f.t);
 a = await week(f, 11, { station: 4, seconds: 600 }, { station: 1, seconds: 600 }); const b = await week(f, 22, { station: 1, seconds: 600 });
 check('as it is put up, the service may change zone 4 of clock 205 and nothing else', a.zones.find(z => z.station === 4).took === true && a.zones.find(z => z.station === 1).refused && b.zones[0].refused && f.app.saves.length === 1, [a, b]);
 f = await start('');
@@ -387,18 +389,20 @@ check('and can go once the first is done', a.ok && f.app.programs[22][0].minutes
 
 // a clock that is away: Hydrawise holds the change for it, and the planner says so
 f = await start(); s = await status(f, f.t);
+check('until the sign-in has asked, nothing is said of a clock\'s connection', s.controllers.every(c => c.online === undefined), s.controllers);
+await worker.scheduled({}, f.env); s = await status(f, f.t);
 check('a clock that is connected says so', s.controllers.every(c => c.online === true && !c.offlineSince), s.controllers);
-f.hw.away.add(22); const gone = f.hw.controllers[1].heard; later(1200); s = await status(f, f.t);
-check('one that has not been heard from in fifteen minutes is offline since then', s.controllers[1].online === false && s.controllers[1].offlineSince === gone && s.controllers[0].online === true, s.controllers);
+f.hw.away.add(22); const gone = f.app.heard[22]; later(900); await worker.scheduled({}, f.env); s = await status(f, f.t);
+check('one that is not is offline since it was last heard', s.controllers[1].online === false && s.controllers[1].offlineSince === gone && s.controllers[0].online === true, s.controllers);
 a = await week(f, 22, { station: 1, seconds: 840 }); s = await status(f, f.t);
 check('a week sent to it waits, by zone, with when it was meant for', a.ok && a.online === false && s.waiting.length === 1 && s.waiting[0].controller === 22 && s.waiting[0].relay === 1 && /^Tunnel: 14 min × 1 run/.test(s.waiting[0].summary) && s.waiting[0].meantFor === 'Mon Jul 20', s.waiting);
 await week(f, 22, { station: 1, seconds: 900 }); s = await status(f, f.t);
 check('a newer week takes its place: one line, not two', s.waiting.length === 1 && /15 min/.test(s.waiting[0].summary), s.waiting);
 a = await post(f, 'hw/waiting/cancel', { controller: 22, id: s.waiting[0].id }); s = await status(f, f.t);
 check('Cancel gives the program back what the clock still holds, not the week in between', a.ok && f.app.programs[22][0].minutes[1] === 10 && !s.waiting.length, { a, p: f.app.programs[22] });
-await week(f, 22, { station: 1, seconds: 840 }); f.hw.away.delete(22); later(700); s = await status(f, f.t);
+await week(f, 22, { station: 1, seconds: 840 }); f.hw.away.delete(22); later(360); await worker.scheduled({}, f.env); s = await status(f, f.t);
 check('once the clock has connected again nothing waits', !s.waiting.length && s.controllers[1].online === true, s);
-f = await start(); await week(f, 22, { station: 1, seconds: 840 }); const w1 = (await status(f, f.t)).waiting[0]; later(700); await status(f, f.t);
+f = await start(); await week(f, 22, { station: 1, seconds: 840 }); const w1 = (await status(f, f.t)).waiting[0]; later(360); await worker.scheduled({}, f.env);
 a = await post(f, 'hw/waiting/cancel', { controller: 22, id: w1.id });
 check('and what it already has cannot be cancelled, only put back', a.status === 409 && /Put the schedule back/.test(a.error) && f.app.programs[22][0].minutes[1] === 14, a);
 
@@ -408,6 +412,14 @@ check('on a clock that is connected, Cancel takes back the last change alone', s
 f = await start(); { const put = f.bucket.put.bind(f.bucket); f.bucket.put = async (key, value, options) => (f.app.saves.length && key === 'hw/state' ? null : put(key, value, options));
   a = await week(f, 22, { station: 1, seconds: 840 }); f.bucket.put = put;
   check('a change that went is said to have gone, even where it could not be written down', a.status === 200 && a.ok && /could not write it down/.test(a.note || '') && f.app.programs[22][0].minutes[1] === 14, a); }
+
+f = await start(); f.app.calls.length = 0; for (let i = 0; i < 60; i++) { await worker.scheduled({}, f.env); later(60); }
+check('an hour with nothing on its way asks that connection four or five times, not every minute', f.app.calls.length >= 4 && f.app.calls.length <= 5, f.app.calls);
+f = await start(); f.app.limit = f.app.calls.length + 2; a = await week(f, 22, { station: 1, seconds: 840 });
+check('where Hydrawise asks for a pause before the read after a save, it is said as not known, never as done', !a.ok && a.zones[0].took === null && /could not be read back/.test(a.zones[0].why) && f.app.programs[22][0].minutes[1] === 14, a);
+const unknown = (await status(f, f.t)).waiting.length; f.app.limit = 0; for (let i = 0; i < 2; i++) { later(360); await worker.scheduled({}, f.env); } s = await status(f, f.t);
+a = await week(f, 22, { station: 1, seconds: 840 });
+check('and the round after finds out: it no longer waits, and the same week again sends nothing', unknown === 1 && !s.waiting.length && a.ok && f.app.saves.length === 1, { a, w: s.waiting });
 
 // the sign-in
 f = await start(); await week(f, 22, { station: 1, seconds: 840 }); await week(f, 22, { station: 1, seconds: 900 });
@@ -424,10 +436,10 @@ check('nor does a sign-in that never arrived', a.status === 502 && /could not be
 
 // each morning
 clock = Date.UTC(2026, 6, 16, 9, 0, 0);   // 5 am on the farm
-f = await start(); await worker.scheduled({}, f.env); check('before six in the morning the sign-in is not tried', f.app.signins === 0);
+f = await start(); await worker.scheduled({}, f.env); check('before six in the morning the programs are not read', !f.app.calls.includes('read'), f.app.calls);
 later(3600); await worker.scheduled({}, f.env); s = await status(f, f.t);
-check('from six it is, once, and every clock\'s programs are read', f.app.signins === 1 && f.app.calls.filter(c => c === 'read').length === 2 && s.schedule.set && s.schedule.ok === true && !f.app.saves.length, { s: s.schedule, calls: f.app.calls });
-later(3700); await worker.scheduled({}, f.env); check('and not again that day', f.app.calls.length === 2, f.app.calls);
+check('from six every clock\'s programs are read, in one call', f.app.calls.filter(c => c === 'read').length === 1 && s.controllers.every(c => c.online === true) && s.schedule.set && s.schedule.ok === true && !f.app.saves.length, { s: s.schedule, calls: f.app.calls });
+later(3700); await worker.scheduled({}, f.env); check('and not again that day', f.app.calls.filter(c => c === 'read').length === 1, f.app.calls);
 f.app.broken = true; later(86400 - 3700); await worker.scheduled({}, f.env); s = await status(f, f.t); const since = s.schedule.since;
 check('a morning it no longer works is written down, with why', s.schedule.ok === false && /not what it was/.test(s.schedule.why) && since === epoch(), s.schedule);
 later(3700); await worker.scheduled({}, f.env); s = await status(f, f.t); check('it is tried again within the hour, and keeps when it began', s.schedule.ok === false && s.schedule.since === since && s.schedule.at === epoch(), s.schedule);
@@ -436,7 +448,7 @@ clock = Date.UTC(2026, 6, 20, 6, 0, 0); f = await start(); f.app.broken = true; 
 later(4 * 3600 + 60); await worker.scheduled({}, f.env); s = await status(f, f.t);
 check('a look by hand that failed at night does not stop that morning\'s check', r.status === 502 && s.schedule.ok === true && s.schedule.at === epoch(), s.schedule);
 f = await start('all', { HYDRAWISE_PASSWORD: 'not it' }); for (let i = 0; i < 8; i++) { await worker.scheduled({}, f.env); later(3700); }
-check('a password Hydrawise refuses is tried once a morning, not every hour', f.app.signins === 1, f.app.signins);
+check('a password Hydrawise refuses is tried once a day, not every hour', f.app.signins === 1, f.app.signins);
 a = await (await ask(f, 'hw/programs?controller=22', { token: f.t })).json(); f.env.HYDRAWISE_PASSWORD = f.app.password;
 r = await ask(f, 'hw/programs?controller=22', { token: f.t }); const seen = await r.json(); s = await status(f, f.t);
 check('once it is put right, reading a clock\'s programs shows it and clears the fault', /did not accept/.test(a.error) && seen.programs[0].name === 'Tomatoes' && seen.programs[0].zones[1] === 10 && s.schedule.ok === true, { a, seen, s: s.schedule });
