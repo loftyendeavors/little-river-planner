@@ -22,7 +22,19 @@
 
 - **As kept** (`season.html`): the last polish. The three checks give their hour at the test and say they count only if a fault is found and fixed; the gas total says which houses it covers; settings sit closer to their names.
 
-### The estimates in `season.html` (April 2 to November 12, with 2026's weather)
+## The kept drawing: settings that move (chosen December 21, 2026, 3:55 pm: "Build the one you just improved")
+
+`season.html` is now the second look, drawn at 3:41 pm. It replaces the list kept at 2:18 pm, which is in this file's history. Each setting is a control he moves: gray is 2026, green is 2027, the arrow between them is the nudge, and the crop guide's range is marked on the scale. The three checks are questions with two answers and count only when a fault is found. **No building before Tuesday, December 22, 9 am** still stands.
+
+**Three corrections to the 2:18 pm list** (`season-figures.py`):
+
+| | 2:18 pm list | Corrected | Why |
+|---|---|---|---|
+| Vents at dusk | 137 fewer damp nights | 94 | Vents or louvers were already open for over half the night on 87 of House A's 150 damp nights and 45 of House B's 84. Only the shut part of a night can gain |
+| House A's day heat at 68 F | $2,530 | $2,050 | June to September claimed more heat than Heat 1 burned while the house was already at 68 F. Each month is now capped at that |
+| House B's vents | 4 F hotter than House A | 3 F | Same hours, both houses' vents at 90% or more: hotter in 203 of 225 h, by 3 F |
+
+### The estimates in the 2:18 pm list (superseded where the table above differs) (April 2 to November 12, with 2026's weather)
 | Change | From | To | Effect |
 |---|---|---|---|
 | Test House A's Heat 1 | Sept 10 to 25, 3 F over outside on 14.5 h a day | 12 F, as the two weeks after on 5 h | 16 fewer damp nights |
