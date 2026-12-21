@@ -91,12 +91,20 @@ function choicesOf(data:Saved){
   }
   return {picks,hearts}
 }
-function sameChoices(data:Saved,saved?:Chosen[]|null){
-  const flat=(rows:[string,string,string[]][])=>JSON.stringify(rows.map(([id,a,v])=>[id,a,[...v].sort()]).sort())
-  const {picks,hearts}=choicesOf(data)
-  const ids=[...new Set([...Object.keys(picks),...Object.keys(hearts)])]
-  return flat(ids.map(id=>[id,picks[id]||'',hearts[id]||[]]))===flat((saved||[]).map(x=>[x.row,x.answer,x.varieties.map(v=>v.id)]))
+// Everything this browser holds, on the sheet or not: a change of sheet is not a change of answer.
+function answersIn(data:Saved){
+  const row=([,v]:[string,any])=>Array.isArray(v)?v.length>0:!!v
+  const sort=(o:any)=>Object.entries(o||{}).filter(row).map(([k,v])=>[k,Array.isArray(v)?[...v].sort():v]).sort((a:any,b:any)=>a[0]<b[0]?-1:1)
+  return JSON.stringify([sort(data.picks),sort(data.hearts)])
 }
+// Only an answer changed in this browser is sent, never a page merely opened.
+function choicesDue(data:Saved|undefined,told:string){
+  if(data?.status!=='done'||data.retaking||answersIn(data)===told)return false
+  const {picks,hearts}=choicesOf(data)
+  return Object.keys(picks).length+Object.keys(hearts).length>0
+}
+// A finished interview from before the farm kept answers is sent once if the farm has none. If it has some, they are newer.
+const alreadyTold=(data:Saved,saved?:Chosen[]|null)=>data.status==='done'&&!!saved?.length?answersIn(data):''
 // A new browser starts from the answers the kitchen already gave. A browser with its own answers keeps them.
 function withChoices(data:Saved,saved?:Chosen[]|null):Saved{
   if(!saved?.length||data.status!=='new'||Object.keys(data.picks).length)return data
@@ -2132,7 +2140,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { choicesOf, sameChoices, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
+export { choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')
@@ -2178,6 +2186,7 @@ function display(raw:any,batch?:Receipt){
   const stored=prev?{data:prev,durable}:load(localKey,SNAP)
   durable=stored.durable
   const data=chefState(reconcile(mergeReceipt(prev?stored.data as Saved:withChoices(stored.data as Saved,shelf.choices),batch)))
+  shelf.opened=data
   if(previousRow){
     const index=cardsOf().findIndex(c=>c.key===previousRow)
     if(index>=0)data.step=index
@@ -2206,27 +2215,19 @@ async function boot(){
   }
   // Tell the farm what the finished interview says, a moment after the last change. A failed try waits for the next
   // read of the sheet, and the answers stay on this browser either way.
-  // Only a change made here is sent, so two browsers of one kitchen never overwrite each other by just being open.
   let choiceTimer=0
   const toldKey='lrf-chef-told:'+localKey
-  let told=''
-  try{told=localStorage.getItem(toldKey)||''}catch{}
+  let told:string|null=null
+  try{told=localStorage.getItem(toldKey)}catch{}
   const tell=(words:string)=>{
     told=words
     try{localStorage.setItem(toldKey,words)}catch{}
   }
-  const due=()=>{
-    if(closed||!version||!navigator.onLine||SNAP.planning||shelf.data?.status!=='done'||shelf.data.retaking)return false
-    const {picks,hearts}=choicesOf(shelf.data)
-    const words=JSON.stringify({picks,hearts})
-    if(words===told||!(Object.keys(picks).length+Object.keys(hearts).length))return false
-    if(!sameChoices(shelf.data,shelf.choices))return true
-    tell(words)
-    return false
-  }
+  const due=()=>!closed&&!!version&&navigator.onLine&&!SNAP?.planning&&told!==null&&choicesDue(shelf.data,told)
   const sendChoices=async()=>{
     if(!due())return
     const choices=choicesOf(shelf.data)
+    const words=answersIn(shelf.data)
     const ac=new AbortController()
     const timer=setTimeout(()=>ac.abort(),15000)
     try{
@@ -2238,7 +2239,7 @@ async function boot(){
       if(!result?.saved||!result.version)return
       submitted++
       version=result.version
-      tell(JSON.stringify(choices))
+      tell(words)
     }finally{clearTimeout(timer)}
   }
   shareChoices=()=>{
@@ -2316,6 +2317,8 @@ async function boot(){
     shelf.sendNote=version&&Array.isArray(body.notes)?sendNote:undefined
     shelf.address=kitchen.address(next.restaurant.name)
     display(next,body.batch)
+    const opened=shelf.data||shelf.opened
+    if(told===null&&opened)tell(alreadyTold(opened,shelf.choices))
     shareChoices()
   },endpoint,state,()=>submitted,credentials)
 }
