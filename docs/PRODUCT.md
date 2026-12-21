@@ -181,6 +181,7 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 21, 2026 | **The farm's Orders page is the one in the film** (10:34 am: "I want a page like what was show in the video"; 10:40 am: develop the first draft from it): Orders, Harvest sheet, Inventory. Drawing: `docs/design/chef-orders/`. Built by #977, with Undo (#978) and QuickBooks (#979) apart. The Dec 20 redraws of this page stay halted. |
 | Dec 20, 2026 | The assistant is named Scout, not River (4:48 pm; #950). See "Scout, the planner's assistant". |
 | Dec 20, 2026 | The pinned direction until Claude returns (#899): build within the kept designs, new water, feed, walk and climate ideas come as drawings for his keep, and Opus reads every T3 change ChatGPT builds. See "How the work runs". |
 | Dec 20, 2026 (relayed) | Given in ChatGPT chats and relayed by ChatGPT under the owner's account, without a time: **hardening off** (#943, in his words: "You should be able to select hardening off days for each crop, but there should also be a universal default if its not custom selected"), and seedlings raised on an outdoor bench need none; **Crop data** as previewed and approved (#907: one weight for every figure, In-row and Between rows together in inches, Show sources for where a figure comes from); **the walk's house list, Back and Undo stay** until the full walk is drawn (#876); **what Scout may do and what it sends** (#947). |
