@@ -299,6 +299,13 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   host.onclick = e => {
     const b = e.target.closest('[data-do]')
     if (!b || busy || b.disabled) return
+    // An amount that was not taken is settled before the order goes on.
+    if (problem && b.dataset.do === 'review') {
+      const field = $('input[aria-invalid]')
+      field?.closest('article').scrollIntoView({block:'center'})
+      field?.focus({preventScroll:true})
+      return
+    }
     problem = null
     const op = b.dataset.do
     if (op === 'orders' || op === 'reload') return run({action:'menu'},op === 'orders'?'orders':'shop')
