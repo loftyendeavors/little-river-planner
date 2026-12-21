@@ -36,6 +36,10 @@ const bundled = { info: { ...info, mapImage: { ...info.mapImage, src: `data:${im
 if (info.thumbs && fs.existsSync(path.join(appDir, info.thumbs))) bundled.thumbs = JSON.parse(read(info.thumbs));   // variety photos, small
 if (info.inventory && fs.existsSync(path.join(appDir, info.inventory))) bundled.inventory = JSON.parse(read(info.inventory));   // seed lots
 if (info.packs && fs.existsSync(path.join(appDir, info.packs))) bundled.packs = JSON.parse(read(info.packs));   // the sizes each variety's vendor sells
+bundled.pictures = {};
+for (const file of require('./walk_pictures.cjs')) {
+  bundled.pictures[file] = 'data:image/webp;base64,' + b64(path.join(appDir, file));
+}
 let scripts = 0;
 html = html.replace(/<script src="(js\/[\w.-]+)"><\/script>/g, (_, src) => {
   const first = scripts++ === 0 ? `<script>window.LRF_BUNDLED = ${inScript(JSON.stringify(bundled))};</script>\n` : '';

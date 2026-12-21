@@ -296,7 +296,8 @@
     const meterTodo=root.LRFMeterView?.todoCard?.();
     if (!due && !meterTodo && !phone) return null;
     return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),meterTodo,
-      phone?line(any?button('Feed',()=>openDosatrons('feed'),'wf-phone-tanks'):null,
+      phone?line(button('Walk', () => root.LRFWalkView.open(), 'wf-phone-walk'),
+        any?button('Feed',()=>openDosatrons('feed'),'wf-phone-tanks'):null,
         gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,
         button('Irrigation and soil readings',()=>{lens='Irrigation';root.LRFSowView.openWater();},'wf-phone-soil'),
         h('button.btn.small', {
@@ -312,19 +313,15 @@
   // behind it. The map and the list open the same card for that report.
   const farmToday = () => E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan));
   const leakVerdict = item => item.open ? 'Leak found' : item.verdict + ' leak';
+  const leakAction = item => item.open ? 'Mend it: on To do' : item.action;
   const leakPlace = item => [bedShort(App.state.engine.bedOf(item.bedId)), item.spot].filter(Boolean).join(', ');
   const leakName = item => [item.name, leakPlace(item)].filter(Boolean).join(' · ');
   const leakDrop = verdict => s('svg', { viewBox: '0 0 12 14', 'aria-hidden': 'true' },
     s('path', { d: 'M6 0.6C6 0.6 1 6.4 1 9.2A5 5 0 0 0 11 9.2C11 6.4 6 0.6 6 0.6Z', fill: verdict === 'Possible' ? '#d92d20' : '#fff' }));
   const leakMark = verdict => h('span.lk-mark.' + verdict.toLowerCase(), leakDrop(verdict));
 
-  // #876 takes the report as event.detail and calls preventDefault to open
-  // the walk (or its repair step for an open leak) at the right bed.
   function checkLeak(item) {
-    if (!root.dispatchEvent(new CustomEvent('lrf:leak-walk', { detail: item, cancelable: true }))) return;
-    sheet(leakName(item), [h('strong', leakVerdict(item)), note(item.open
-      ? 'Check the repair on the next run. The inches stay out of the balance until the fix is recorded on the walk.'
-      : 'Check the tape, fittings, emitters and header on the walk. The zone runs as approved.')], 'Done');
+    root.dispatchEvent(new CustomEvent('lrf:leak-walk', { detail: item, cancelable: true }));
   }
 
   function leakFigure(item) {
@@ -427,7 +424,7 @@
     return h('section.lk-box', { tabIndex: -1, dataset: { hook: 'wf-leak-card' } }, h('div.lk-pair',
       h('div', h('b.lk-place', leakName(item)), h('h3.lk-verdict', leakMark(item.verdict), leakVerdict(item)),
         h('div.lk-marks', marks), h('div.lk-figure', h('strong', figure), h('span', unit)), h('p', leakReason(item)),
-        h('div.lk-actions', button(item.action, () => checkLeak(item), 'wf-leak-walk', true),
+        h('div.lk-actions', h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-leak-walk' } }, leakAction(item)),
           !item.open && h('button.btn', { type: 'button', onclick: dismiss, dataset: { hook: 'wf-leak-dismiss' } }, 'Not a leak'), toggle),
         note(item.open ? 'These inches leave the balance. The zone runs as approved.' : 'Until it’s checked the zone runs as approved.')),
       item.draw ? leakChart(item.draw) : null), why);
@@ -486,7 +483,7 @@
           marker.focus({ preventScroll: true });
         } }, '×'), h('b.lk-place', leakName(item)), h('strong', leakVerdict(item)),
           h('p', figure + ' ' + unit), h('p', leakReason(item)),
-          h('button.lk-more', { type: 'button', onclick: () => checkLeak(item) }, item.action + ' ›'));
+          h('button.lk-more', { type: 'button', onclick: () => checkLeak(item) }, leakAction(item) + ' ›'));
         corner.classList.toggle('lk-left', left > 50);
         corner.hidden = false;
       };
@@ -543,7 +540,7 @@
         leakMark(item.verdict),
         h('button.lk-title', { type: 'button', onclick: () => select(item, true) },
           h('b', leakVerdict(item) + ' · ' + item.name), h('span', leakPlace(item)), item.open && h('span', 'Not counted · runs as approved')),
-        h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-check-leak' } }, item.action)])));
+        h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-check-leak' } }, leakAction(item))])));
     const unmarkedNote = unmarked.length
       ? h('p.wf-note', { dataset: { hook: 'wf-meter-rise-off' } },
         'Meter-rise leak check is off until ' + (unmarked.length === 1 ? 'the soil meter is' : unmarked.length + ' soil meters are') + ' marked full and refill point.')
@@ -3182,7 +3179,7 @@
     const title=h('header.wf-dashboard-head',h('div',pageTitle(),
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':''))),timeLens);
     const tools = line(backToTasks(), filter.el, all.length ? button('Record watering', () => runForm(null, gardenId), 'wf-log-watering', true) : null, isWater
-      ? [nativeLink(), button('Tape, regulators and injectors', equipmentLists, 'wf-kit')]
+      ? [h('button.btn.small', { type: 'button', onclick: () => root.LRFWalkView.open(gardenId), dataset: { hook: 'wf-walk' } }, 'Walk'), nativeLink(), button('Tape, regulators and injectors', equipmentLists, 'wf-kit')]
       : [button('Fertilizers', library, 'wf-products'), button('Tape, regulators and injectors', equipmentLists, 'wf-kit'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies')]);
     tools.classList.add('wf-tools');
     const content = [title, tools];
