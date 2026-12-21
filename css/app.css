@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner
    Layout: a survey sheet. Library left, the farm in the middle, details right,
    and the season ribbon under the farm. Fog-paper neutrals, spruce ink, and one
@@ -3309,6 +3310,8 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 .lrf-card[data-kind="layout"] { padding: 0; gap: 0; }
 .lrf-card #layoutPanel { overflow: visible; }
 .lrf-card #layoutPanel > .insp-head { position: sticky; top: 0; z-index: 3; background: var(--raised); }
+/* Keep the Saved strip in flow inside the layout card so it never slides over the sticky header or × close button (DESIGN.md rule 3; #913). */
+.lrf-card #layoutPanel > .insp-saved { position: static; z-index: auto; }
 .bar-head { flex: none; display: grid; }
 .bar-head .bar-title { line-height: 15px; }
 .bar-fig { font-size: var(--type-13); font-weight: 600; line-height: 18px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }

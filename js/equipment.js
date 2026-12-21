@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Normalize only documented Ecowitt V3 soil fields. Shared with the local reader. */
 (function (root) {
   'use strict';

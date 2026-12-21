@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the Tasks view (view id "sow": it began as the Sowing view, then the Week view).
  *
  * The work of a day, or of a whole week, as the acts the grower performs, in two lists. Nursery is the raising of the
@@ -1719,7 +1720,23 @@
     render();
   }
   function init() {
-    App.on('plan', refresh); App.on('view', onView); App.on('nursery', refresh);
+    const syncShown = () => `${App.friendsFarm() ? 1 : 0}${root.LRFWaterView && root.LRFWaterView.on() ? 1 : 0}${root.LRFClimateView && root.LRFClimateView.on() ? 1 : 0}`;
+    let shownSync = '';
+    const onPlan = () => {
+      if (App.state.ready) shownSync = syncShown();
+      refresh();
+    };
+    const onSync = () => {
+      if (!App.state.ready) return;
+      const now = syncShown();
+      if (now === shownSync) return;
+      shownSync = now;
+      refresh();
+    };
+    App.on('plan', onPlan);
+    App.on('view', onView);
+    App.on('nursery', refresh);
+    App.on('sync', onSync);
     const redrawn = samePlanYear();
     App.on('date', detail => {
       if (!redrawn(detail)) dateMoved = App.state.view === 'sow';   // the planner's date set while Tasks is on screen is the one the Nursery opens on

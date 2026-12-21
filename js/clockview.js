@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Water: each Hunter clock's control page (#874).
  * Follows design round 23 (docs/design/water-and-steering/ClockPage.dc.html, PhoneClockPage.dc.html, STYLE.md)
  * in Hunter's touchscreen order: Home -> Zones (tile + button on every zone) -> A zone (Run now, run time, Stop) -> Status.

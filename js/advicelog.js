@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The season's record of advice (#317): for each house and each week, what the planner advised, what was done and what the
  * readings showed after. Rules only; the list is drawn by js/waterview.js.
  *

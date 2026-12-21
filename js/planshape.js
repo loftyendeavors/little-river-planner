@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the plan's shape, checked where a plan comes in.
  *
  * check(plan) says what is wrong with a plan, as a list of problems { level, where, what }:

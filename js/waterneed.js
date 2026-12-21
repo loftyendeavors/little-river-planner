@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner: weekly bed water need against water received (#629 open ground, #638 under cover).
  * Pure rules only: no screen, no saved data, no network, nothing sent to a clock.
  *

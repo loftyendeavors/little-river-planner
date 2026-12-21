@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — reading a backup .zip.
  *
  * A planner backup is an ordinary zip: plan.json, manifest.json and the

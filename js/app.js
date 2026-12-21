@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — application state, edits, undo and start-up.
  *
  * One plan object, one engine built from it, and a short list of events the
@@ -680,7 +681,8 @@
     // said as kept only once it is written: a browser with no storage, or one whose storage is full, opens the plan and cannot keep it (Codex on #125)
     let kept = shared.store.backend !== 'memory';
     if (kept) try { await shared.store.saveNow(state.plan); } catch (_) { kept = false; }
-    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser. Press New garden… and drag a block on the map.`
+    const phone = document.body.classList.contains('phone');
+    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.${phone ? ' Add your gardens and plantings at a computer.' : ' Press New garden… and drag a block on the map.'}`
       : `${start.farm}, ${start.year}: the plan is started but could not be saved in this browser. Download a backup before closing the page.`);
     return true;
   }

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
  * The tray map on the page and on paper. Beside the jobs on the Nursery's Week page it draws the tray of the sowing picked, to its
  * own grid with every variety's rows, each row with a tick that records the sowing as its row in the list does; and above it what

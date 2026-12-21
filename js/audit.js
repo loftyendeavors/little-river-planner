@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the audit of figures kept on plantings.
  *
  * Crop data is meant to decide the plan's numbers. A planting that carries a figure of its own

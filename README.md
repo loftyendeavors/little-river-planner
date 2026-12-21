@@ -310,3 +310,7 @@ Sync works from the planner's web address, in any current browser. The single of
 | `sw.js`, `manifest.webmanifest`, `icons/` | What makes it installable and usable offline. |
 
 The files here are generated from the working copy of the app. Changes made directly in this repository will be overwritten by the next update.
+
+## Ownership and license
+
+The Little River Farm Planner and its assistant, Scout, were created and are directed by Joshua Schiff, with the help of AI coding tools. Copyright (c) 2026. All rights reserved. The source can be read here, but it is not open source: see `LICENSE`. Each hand-written script, the style sheet and `index.html` carry the notice as their first comment; put it at the top of a new one. Typefaces and test tools keep their own licenses. The planner is independent: it is not made, endorsed or sponsored by the makers of the controllers, injectors, sensors, bookkeeping or greenhouse software, or seed it names.

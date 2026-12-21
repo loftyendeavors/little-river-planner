@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the nursery: its benches, the room on each kind of bench, and what a season uses up.
  *
  * Benches are the plan's own records (`plan.nursery.spaces`, with the houses they stand in under `benchAreas`), so the

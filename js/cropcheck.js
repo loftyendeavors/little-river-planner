@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — plantings that keep figures of their own, against what Crop data says.
  *
  * A planting that carries its own days, yield or harvest window does not follow its crop's figures. This is the window that lists

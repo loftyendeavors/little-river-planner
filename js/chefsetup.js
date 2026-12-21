@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Grower-only control for a single private restaurant link. The selection
  * stays here until the grower explicitly publishes the sheet. */
 (function (root) {

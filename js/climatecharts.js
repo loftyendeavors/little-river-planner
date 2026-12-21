@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Climate page's dials and charts, and what they say of a reading: moved from the owner's Houses page with its look kept (#505).
  * Each draws one house's figures from js/climatekit.js into a box. A colour here is a mark's; the page's own are in js/climatecss.js.
  */

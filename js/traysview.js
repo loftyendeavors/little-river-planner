@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the Nursery view (view id "trays": it began as the view of live trays alone).
  *
  * Everything raised on a bench. Week: how full the benches are through the season, to choose a week by; then that week's nursery

@@ -27,6 +27,8 @@ All four, before the first sowing on January 18, 2027:
 
 The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, feed and climate run as one farm model: one steering move a house a week; following the light, in temperature and in water, is the baseline and is not a move. Observations are recorded on the phone during the walk. A scouting log (observations tied to a bed and a planting, with photos) is in `docs/IDEAS.md`.
 
+**The way into the phone checks for now** (Dec 20, 2026, relayed by ChatGPT on #876, in his words: "Keep the house list and recovery controls for now"): Today → Walk keeps its house list, Back, Undo and the bed inspections still open until the full walk is drawn.
+
 ## Restaurants and chefs
 
 - **The chef planning sheet:** each restaurant gets its own sheet, made from the Forecast page, which chefs use to plan menus and, early in the season, to settle what the farm grows for them. Each crop's line: the weeks it is available, a typical weekly amount, the price; variety notes open on a click and stay off the printed sheet. (#693, merged Dec 18; chef sessions begin the week of Dec 21, 2026.)
@@ -140,6 +142,12 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - Hunter clock "205": zones 1 and 2 are Berry Patch Large and Small, zone 3 the Hill Garden, zone 4 empty (Dec 16).
 - A Dosatron is always a hand job.
 
+## Scout, the planner's assistant
+
+- **Its name is Scout, not River** (owner's word, Dec 20, 2026, 4:48 pm: "Name the LLM assistant Scout instead of River"). Only the name people see changes; the planner keeps its own name, and services and saved records keep theirs (#950).
+- **Relayed Dec 20, 2026** (given in ChatGPT chats and relayed by ChatGPT under the owner's account, without his own words or a time; #947): Scout carries out requests across the planner, not only look-ups. A harvest, a seed count or a task is changed only after the grower reviews and confirms it, with Undo. Find and the ordinary forms stay.
+- **What leaves the planner** (relayed the same day, #947): Cloudflare AI is used only after the grower opts in, and receives only the text submitted.
+
 ## Accounts and a guided start
 
 - **Trusted test growers only,** each with an account: a username and a real password. Accounts are on Cloudflare only (Supabase dropped, Dec 5), through a sign-in service built for it rather than passwords kept by the planner's own code. This replaces the sync passphrase. The first tester is a grower friend with field and greenhouse crops (Dec 5).
@@ -164,7 +172,8 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 - **ChatGPT (Astra) may lead design and development independently while Claude's credits are low** (owner's word, Dec 19, 2026, 10:11 pm and 10:27 pm, superseding #763 and the proposal in #773). ChatGPT can plan and tier work, write specs, draw previews, build at any tier and merge under `AGENTS.md` §§1–4 without waiting for a Claude session. The owner still approves new screens, layouts and looks before they are built.
 - **Antigravity and ChatGPT** share the queue. Antigravity usually takes simpler work and ChatGPT harder work. ChatGPT starts with `lane:gpt`, then unclaimed issues. The first claim comment wins. When the owner says Claude's credits are back, Claude resumes the lead on design and specs. Each builder finishes the work already claimed.
 - **Parallel lines of work, each on its own area** (AGENTS.md §3 "Batch by area"), all starting from this page. Two lines never change the same screen at once.
-- **Independent review** follows `AGENTS.md` §§1 and 4. A T3 change needs a review of the exact commit by the Opus API reviewer, a fresh Opus session in Antigravity or a fresh ChatGPT session. The reviewer must be independent of the builder. ChatGPT and Antigravity may review each other's work at any tier. A separate Claude session is optional.
+- **Until Claude returns (expected Tuesday, Dec 22), the pinned direction in #899 comes first** (owner's direction, Dec 20, 2026): the kept designs for water and feed, the crop health walk, climate and the climate history are built on, not redesigned. A new screen, flow or rule in those areas goes to an issue with `lane:claude`, a drawing and a recommendation, for the owner's keep. A decided rule is never changed silently.
+- **Independent review** follows `AGENTS.md` §§1 and 4. **Opus reads every T3 change ChatGPT builds**, on the exact commit (owner's direction, Dec 20, 2026, #899): the Opus API reviewer or a fresh Opus session in Antigravity. Any other T3 change may also be read by a fresh ChatGPT session. The reviewer must be independent of the builder. ChatGPT and Antigravity may still review each other's work, but on a T3 change ChatGPT built the reading owed is Opus's. A separate Claude session is optional.
 
 ## Decisions in force
 
@@ -172,6 +181,10 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 21, 2026 | **The farm's Orders page is the one in the film** (10:34 am: "I want a page like what was show in the video"; 10:40 am: develop the first draft from it): Orders, Harvest sheet, Inventory. Drawing: `docs/design/chef-orders/`. Built by #977, with Undo (#978) and QuickBooks (#979) apart. The Dec 20 redraws of this page stay halted. |
+| Dec 20, 2026 | The assistant is named Scout, not River (4:48 pm; #950). See "Scout, the planner's assistant". |
+| Dec 20, 2026 | The pinned direction until Claude returns (#899): build within the kept designs, new water, feed, walk and climate ideas come as drawings for his keep, and Opus reads every T3 change ChatGPT builds. See "How the work runs". |
+| Dec 20, 2026 (relayed) | Given in ChatGPT chats and relayed by ChatGPT under the owner's account, without a time: **hardening off** (#943, in his words: "You should be able to select hardening off days for each crop, but there should also be a universal default if its not custom selected"), and seedlings raised on an outdoor bench need none; **Crop data** as previewed and approved (#907: one weight for every figure, In-row and Between rows together in inches, Show sources for where a figure comes from); **the walk's house list, Back and Undo stay** until the full walk is drawn (#876); **what Scout may do and what it sends** (#947). |
 | Dec 20, 2026 | Chef ordering approved at 8:53 am (#814). Review orders in the planner and invoice final quantities in QuickBooks. This replaces the Nov 14 decision. |
 | Dec 19, 2026 | While Claude's credits are low, ChatGPT may lead design and development at every tier under the existing approval and review rules (10:11 pm and 10:27 pm). Supersedes the Dec 18 role split in #763. See "How the work runs". |
 | Dec 19, 2026 (relayed) | Given in ChatGPT chats and relayed by ChatGPT under the owner's account, without his own words or a time: the chef calendar follows the plan by itself; one reviewed plan a chef, reviewed with every chef's in Forecast's inbox; Retake interview; chef-facing data from the farm library only, the public sample retired; the private setup with Season planning or Live harvest, exclusions and planning notes apart; 19 more photos cleared. See "Restaurants and chefs". |

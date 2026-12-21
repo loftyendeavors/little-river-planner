@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the variety swap.
  *
  * A variety is sold out: another of the same crop is put in its place in the plantings that used it, in one step with one

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The grower's Orders tab. Harvest entries use the normal planner save path. No planning request is an order. */
 (function(root) {
   'use strict';

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — dragging crops and plantings onto growing spaces.
  *
  * Built on pointer events so one code path serves mouse and pen. Touch uses
