@@ -522,6 +522,7 @@
       line.skipped = !open.length && !dated.length && left.length ? left.map(m => m.st.skipped).sort().pop() : null;   // the day it was skipped on, when nothing of it was done
       line.delayedFrom = open.map(m => m.st.delayedFrom).filter(Boolean).sort()[0] || null;
       line.state = !open.length ? 'done' : open.length === line.members.length ? 'open' : 'part';
+      const shown = line.state === 'part' ? open : left.length && dated.length ? line.members.filter(m => !m.st.skipped) : line.members;
       line.passed = !open.length && !dated.length;                       // later work is recorded; this job never got a day
       line.doneOn = dated.length ? dated.map(m => m.st.done).sort().pop() : null;
       line.late = dated.length ? Math.max(...dated.map(m => m.st.late)) : null;
@@ -530,13 +531,13 @@
         line.variety = varIds.length === 1 && varIds[0] ? line.members[0].s.variety : null;
         line.name = String(line.crop.name);
         line.sub = '';
-        line.place = placeText(line.garden ? line.garden.name : '', line.members.map(m => m.r.b.bed));
+        line.place = placeText(line.garden ? line.garden.name : '', shown.map(m => m.r.b.bed));
         line.title = pullOutTitle(line.crop.name);
       } else {
         line.name = line.variety ? line.variety.name : String(line.crop.name);
         line.sub = line.variety ? String(line.crop.name) : 'no variety chosen';
       }
-      line.plants = line.members.reduce((n, m) => n + (m.r.plants || 0), 0);
+      line.plants = shown.reduce((n, m) => n + (m.r.plants || 0), 0);
       const inPots = m => {
         if (!m.r.plannedSow || !m.r.sowing || m.r.sowing.error) return false;
         if (m.r.sowing.medium === 'pots') return true;
@@ -545,12 +546,12 @@
         const at = m.st.done ? s2d(m.st.done) : m.st.planned;
         return !!(pd && pd <= at);
       };
-      line.trays = line.members.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && !inPots(m) && m.r.sowing.trays) || 0), 0);
-      line.pots = line.members.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && (line.section === 'potup' || inPots(m)) && m.r.sowing.potUpCells) || 0), 0);
-      line.containers = line.members.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
+      line.trays = shown.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && !inPots(m) && m.r.sowing.trays) || 0), 0);
+      line.pots = shown.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && (line.section === 'potup' || inPots(m)) && m.r.sowing.potUpCells) || 0), 0);
+      line.containers = shown.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
       line.estimate = line.stock ? open.reduce((n, m) => n + (m.s ? m.s.estimate : 0), 0) : 0;
       line.planned = line.members.map(m => d2s(m.st.planned)).sort()[0];
-      line.pushed = line.members.map(m => pushed(m.p, 'sow') || pushed(m.p, 'harden')).filter(Boolean);
+      line.pushed = shown.map(m => pushed(m.p, 'sow') || pushed(m.p, 'harden')).filter(Boolean);
     }
     const at = l => SECTIONS.findIndex(x => x[0] === l.section);
     list.sort((a, b) => a.date.localeCompare(b.date) || at(a) - at(b) || String(a.crop.name).localeCompare(String(b.crop.name)) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));

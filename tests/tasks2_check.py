@@ -769,6 +769,464 @@ def run(pw):
     check("on a phone, Tasks has Upcoming weeks and \"⋯\", and nothing runs off the side", ph["phone"] and ph["up"] and ph["more"] and ph["wide"] == 0, ph)
     check("on a phone, every flag is one line", all(h <= lh * 1.5 + 1 for h, lh in ph["flags"]), ph["flags"])
     pp.screenshot(path=str(shots / "phone.png"), full_page=True)
+    phone.close()
+
+    # ── #679: partial grouped jobs show only unfinished counts, beds, notes and Map targets (plus multi-open-bed selector) ──
+    pctx = browser.new_context(viewport={"width": WIDTH, "height": 1000})
+    pctx.add_init_script(FAKE)
+    pctx.add_init_script(SIDE_PANEL)
+    pp679 = pctx.new_page()
+    pp679.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
+    pp679.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    pp679.goto(url)
+    pp679.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+    if backup and pp679.evaluate("LRFApp.isSample()"):
+        pp679.set_input_files("#importFile", backup)
+        wait_until(pp679, "!!document.querySelector('dialog[open] .btn.primary') || (S.plan.plantings.length > 600 && !A.isSample())", timeout=60000)
+        if pp679.locator("dialog[open] .btn.primary").count():
+            pp679.locator("dialog[open] .btn.primary").click()
+        pp679.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
+    js(pp679, "A.setView('sow'); return null;")
+    settle(pp679)
+
+    p679 = js(pp679, """const placeOf = m => `${m.r.g.name}${/\\d$/.test(m.r.g.name) ? ':' : ''} ${m.r.b.bed}`;
+      const plantLines = V.jobs().filter(l => l.section === 'plant' && l.state === 'open' && l.members.length === 2 && l.members[0].r.b.id !== l.members[1].r.b.id && l.date <= now);
+      const pl = plantLines.find(l => l.members.some(m => m.p.id === 'p0148') && l.members.some(m => m.p.id === 'p0155')) || plantLines[0];
+      const potLines = V.jobs().filter(l => l.section === 'potup' && l.state === 'open' && l.members.length === 2 && l.members[0].r.b.id !== l.members[1].r.b.id && l.date <= now);
+      const po = potLines.find(l => l.members.some(m => m.p.id === 'p0092') && l.members.some(m => m.p.id === 'p0093')) || potLines[0];
+      const packPlant = l => {
+        const ms = [...l.members].sort((a, b) => placeOf(a).localeCompare(placeOf(b), undefined, { numeric: true }));
+        return { key: l.key, date: l.date, totalPlants: l.plants, a: { id: ms[0].p.id, bedId: ms[0].r.b.id, place: placeOf(ms[0]), bed: String(ms[0].r.b.bed), plants: ms[0].r.plants }, b: { id: ms[1].p.id, bedId: ms[1].r.b.id, place: placeOf(ms[1]), bed: String(ms[1].r.b.bed), plants: ms[1].r.plants } };
+      };
+      const packPot = l => {
+        const ms = [...l.members].sort((a, b) => placeOf(a).localeCompare(placeOf(b), undefined, { numeric: true }));
+        return { key: l.key, date: l.date, totalPots: l.pots, a: { id: ms[0].p.id, place: placeOf(ms[0]), pots: ms[0].r.sowing.potUpCells }, b: { id: ms[1].p.id, place: placeOf(ms[1]), pots: ms[1].r.sowing.potUpCells } };
+      };
+      return { pl: pl ? packPlant(pl) : null, po: po ? packPot(po) : null };""")
+    check("#679: the plan has a 2-location grouped planting-out job and a 2-location grouped pot-up job", bool(p679["pl"]) and bool(p679["po"]), p679)
+
+    if p679["pl"]:
+        pl = p679["pl"]
+        before679 = snap(pp679)
+        js(pp679, "V.show(now); return null;")
+        settle(pp679)
+        for _ in range(pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
+            pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
+            settle(pp679)
+        sel_row = f'#swWrap .tk-row[data-line={json.dumps(pl["key"])}]'
+        pp679.locator(f"{sel_row} .tk-words").click()
+        settle(pp679)
+        pick_info = js(pp679, """const r = row(arg.key);
+          const s = r && r.querySelector('[data-hook="tasks-map-pick"]');
+          return { hasPick: !!s, opts: s ? [...s.options].map(o => [o.value, o.textContent]) : [], val: s ? s.value : null };""", pl)
+        check("#679: expanded multi-bed row offers a location selector beside Show on the map",
+              pick_info["hasPick"] and [o[0] for o in pick_info["opts"]] == [pl["a"]["id"], pl["b"]["id"]], pick_info)
+        pp679.locator(f'{sel_row} [data-hook="tasks-map-pick"]').select_option(pl["b"]["id"])
+        settle(pp679)
+        pp679.locator(f"{sel_row} [data-act='map']").click()
+        settle(pp679)
+        chosen_map = js(pp679, "return { view: S.view, sel: S.sel };")
+        check("#679: choosing the second open location opens that planting on the Map",
+              chosen_map["view"] == "map" and chosen_map["sel"] and chosen_map["sel"]["type"] == "planting" and chosen_map["sel"]["id"] == pl["b"]["id"],
+              chosen_map)
+
+        # Give grouped row a note, then record only the first location
+        js(pp679, "A.setView('sow'); V.show(now); return null;")
+        settle(pp679)
+        for _ in range(pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
+            pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
+            settle(pp679)
+        pp679.locator(f"{sel_row} .tk-words").click()
+        settle(pp679)
+        note_box = pp679.locator(f"{sel_row} .tk-note")
+        note_box.fill("Inspect both towers")
+        note_box.dispatch_event("change")
+        settle(pp679)
+        both_notes = js(pp679, "return [W.noteOf(S.engine.planting(arg.a.id), 'field'), W.noteOf(S.engine.planting(arg.b.id), 'field')];", pl)
+        check("#679: setting a note while both locations are open stores it on both plantings",
+              both_notes == ["Inspect both towers", "Inspect both towers"], both_notes)
+
+        js(pp679, "A.recordWork([{ id: arg.a.id, kind: 'field' }], { date: arg.date, follow: true }); return null;", pl)
+        settle(pp679)
+        part_state = js(pp679, """const r = row(arg.key);
+          const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+          const line = V.jobs().find(l => l.key === arg.key);
+          const fw = LRFCrewSheet.fieldWork(E.s2d(arg.date));
+          const beds = fw.beds.map(b => b.bed.id);
+          const bJobs = (fw.beds.find(b => b.bed.id === arg.b.bedId) || { jobs: [] }).jobs;
+          const wk = document.createElement('div');
+          wk.append(V.sheet());
+          const sheetRow = [...wk.querySelectorAll('tr')].find(tr => tr.textContent.includes(line.name) && tr.textContent.includes(arg.b.place) && /\\bplants?\\b/.test(tr.textContent));
+          const bench = LRFCrewSheet.benchSheet(E.s2d(arg.date));
+          return {
+            state: r && r.dataset.state,
+            sub,
+            members: line ? line.members.map(m => m.p.id) : [],
+            open: line ? line.open.map(m => m.p.id) : [],
+            plants: line ? line.plants : null,
+            hasAInCrew: beds.includes(arg.a.bedId),
+            hasBInCrew: beds.includes(arg.b.bedId),
+            bCrewText: JSON.stringify(bJobs),
+            sheetText: sheetRow ? sheetRow.textContent : '',
+            benchText: bench.textContent || '',
+          };""", pl)
+        want_n = f"{pl['b']['plants']:,}"
+        full_n = f"{pl['totalPlants']:,}"
+        check("#679: after recording only the first location, Tasks, printed week sheet and crew outputs show only remaining count and open location while keeping both in history",
+              part_state["state"] == "part"
+              and part_state["plants"] == pl["b"]["plants"]
+              and len(part_state["members"]) == 2
+              and part_state["open"] == [pl["b"]["id"]]
+              and f"{want_n} plant" in part_state["sub"]
+              and f"{full_n} plant" not in part_state["sub"]
+              and pl["b"]["place"] in part_state["sub"]
+              and pl["a"]["place"] not in part_state["sub"]
+              and "1 of 2 recorded" in part_state["sub"]
+              and not part_state["hasAInCrew"]
+              and part_state["hasBInCrew"]
+              and f"{want_n} plant" in part_state["bCrewText"]
+              and f"{want_n} plant" in part_state["sheetText"]
+              and f"{full_n} plant" not in part_state["sheetText"],
+              part_state)
+
+        # Expand remaining row: single open location (no picker), edit note -> leaves completed member intact, Map opens remaining member
+        if not pp679.locator(f"{sel_row}.open").count():
+            pp679.locator(f"{sel_row} .tk-words").click()
+            settle(pp679)
+        single_open = js(pp679, "const r = row(arg.key); return { hasPick: !!r.querySelector('[data-hook=\"tasks-map-pick\"]'), val: (r.querySelector('.tk-note') || {}).value };", pl)
+        check("#679: with one location left, expanded row omits the multi-bed selector and displays the remaining member's note",
+              not single_open["hasPick"] and single_open["val"] == "Inspect both towers", single_open)
+        note_box = pp679.locator(f"{sel_row} .tk-note")
+        note_box.fill("Check Tower 2 only")
+        note_box.dispatch_event("change")
+        settle(pp679)
+        after_edit = js(pp679, "return { a: W.noteOf(S.engine.planting(arg.a.id), 'field'), b: W.noteOf(S.engine.planting(arg.b.id), 'field'), aDone: S.engine.planting(arg.a.id).done && S.engine.planting(arg.a.id).done.field };", pl)
+        check("#679: editing the remaining row's note writes only the unfinished planting and leaves the completed planting's note intact",
+              after_edit["a"] == "Inspect both towers" and after_edit["b"] == "Check Tower 2 only" and after_edit["aDone"] == pl["date"], after_edit)
+
+        pp679.locator(f"{sel_row} [data-act='map']").click()
+        settle(pp679)
+        map_part = js(pp679, "return { view: S.view, sel: S.sel };")
+        check("#679: Show on the map from a partial row selects the unfinished planting, not the finished one",
+              map_part["view"] == "map" and map_part["sel"] and map_part["sel"]["id"] == pl["b"]["id"], map_part)
+
+        # Reload persistence (when storage is persistent, e.g. IndexedDB)
+        if js(pp679, "return A.storage() !== 'memory';"):
+            pp679.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+            pp679.reload()
+            pp679.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+            settle(pp679)
+            reloaded = js(pp679, "return { a: W.noteOf(S.engine.planting(arg.a.id), 'field'), b: W.noteOf(S.engine.planting(arg.b.id), 'field'), aDone: S.engine.planting(arg.a.id).done && S.engine.planting(arg.a.id).done.field };", pl)
+            check("#679: completed and remaining notes survive reload intact",
+                  reloaded["a"] == "Inspect both towers" and reloaded["b"] == "Check Tower 2 only" and reloaded["aDone"] == pl["date"], reloaded)
+
+        # Clear remaining note and verify completed note stays, then Undo note clear without undoing completion
+        js(pp679, "A.setView('sow'); V.show(now); return null;")
+        settle(pp679)
+        for _ in range(pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
+            pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
+            settle(pp679)
+        pp679.locator(f"{sel_row} .tk-words").click()
+        settle(pp679)
+        note_box = pp679.locator(f"{sel_row} .tk-note")
+        note_box.fill("")
+        note_box.dispatch_event("change")
+        settle(pp679)
+        cleared = js(pp679, "return { a: W.noteOf(S.engine.planting(arg.a.id), 'field'), b: W.noteOf(S.engine.planting(arg.b.id), 'field'), aDone: S.engine.planting(arg.a.id).done && S.engine.planting(arg.a.id).done.field };", pl)
+        check("#679: clearing the remaining note leaves the completed planting's note intact",
+              cleared["a"] == "Inspect both towers" and cleared["b"] == "" and cleared["aDone"] == pl["date"], cleared)
+        js(pp679, "A.undo(); return null;")
+        settle(pp679)
+        undone_note = js(pp679, "return { a: W.noteOf(S.engine.planting(arg.a.id), 'field'), b: W.noteOf(S.engine.planting(arg.b.id), 'field'), aDone: S.engine.planting(arg.a.id).done && S.engine.planting(arg.a.id).done.field };", pl)
+        check("#679: Undo restores the remaining note without undoing the completed planting",
+              undone_note["a"] == "Inspect both towers" and undone_note["b"] == "Check Tower 2 only" and undone_note["aDone"] == pl["date"], undone_note)
+
+        # Fresh context for Undo of completion, opposite order with distinct prior notes, skipped member, and Nursery pot-up
+        pctx2 = browser.new_context(viewport={"width": WIDTH, "height": 1000})
+        pctx2.add_init_script(FAKE)
+        pctx2.add_init_script(SIDE_PANEL)
+        pp2 = pctx2.new_page()
+        pp2.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+        pp2.goto(url)
+        pp2.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+        if backup and pp2.evaluate("LRFApp.isSample()"):
+            pp2.set_input_files("#importFile", backup)
+            wait_until(pp2, "!!document.querySelector('dialog[open] .btn.primary') || (S.plan.plantings.length > 600 && !A.isSample())", timeout=60000)
+            if pp2.locator("dialog[open] .btn.primary").count():
+                pp2.locator("dialog[open] .btn.primary").click()
+            pp2.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
+        js(pp2, "A.setView('sow'); V.show(now); return null;")
+        settle(pp2)
+        base2 = snap(pp2)
+        for _ in range(pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
+            pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
+            settle(pp2)
+
+        # Opposite order + distinct prior notes
+        js(pp2, "A.noteWork([{ id: arg.a.id, kind: 'field' }], 'Prior A'); A.noteWork([{ id: arg.b.id, kind: 'field' }], 'Prior B'); A.recordWork([{ id: arg.b.id, kind: 'field' }], { date: arg.date, follow: true }); return null;", pl)
+        settle(pp2)
+        sel_row2 = f'#swWrap .tk-row[data-line={json.dumps(pl["key"])}]'
+        pp2.locator(f"{sel_row2} .tk-words").click()
+        settle(pp2)
+        opp = js(pp2, "const r = row(arg.key); return { sub: (r.querySelector('.tk-sub') || {}).textContent || '', val: (r.querySelector('.tk-note') || {}).value };", pl)
+        nb2 = pp2.locator(f"{sel_row2} .tk-note")
+        nb2.fill("Updated A only")
+        nb2.dispatch_event("change")
+        settle(pp2)
+        opp_after = js(pp2, "return { a: W.noteOf(S.engine.planting(arg.a.id), 'field'), b: W.noteOf(S.engine.planting(arg.b.id), 'field') };", pl)
+        pp2.locator(f"{sel_row2} [data-act='map']").click()
+        settle(pp2)
+        opp_map = js(pp2, "return S.sel && S.sel.id;")
+        want_a_n = f"{pl['a']['plants']:,}"
+        check("#679: opposite completion order with distinct prior notes shows, edits and opens only the unfinished planting",
+              f"{want_a_n} plant" in opp["sub"] and pl["a"]["place"] in opp["sub"] and "Prior A" in opp["sub"] and opp["val"] == "Prior A"
+              and opp_after["a"] == "Updated A only" and opp_after["b"] == "Prior B" and opp_map == pl["a"]["id"],
+              {"opp": opp, "opp_after": opp_after, "opp_map": opp_map})
+        # Undo note edit, then Undo completion -> restores both locations and total plants
+        js(pp2, "A.undo(); A.undo(); A.setView('sow'); V.show(now); return null;")
+        settle(pp2)
+        restored_pl = js(pp2, "const l = V.jobs().find(x => x.key === arg.key); return l ? { state: l.state, plants: l.plants, open: l.open.map(m => m.p.id) } : null;", pl)
+        check("#679: Undo of completion restores both locations and full plant count",
+              restored_pl and restored_pl["state"] == "open" and restored_pl["plants"] == pl["totalPlants"] and len(restored_pl["open"]) == 2,
+              restored_pl)
+        for _ in range(2):
+            js(pp2, "A.undo(); return null;")
+        settle(pp2)
+        check("#679: undoing opposite-order steps restores clean plan", snap(pp2)["plan"] == base2["plan"])
+
+        # Skipped member
+        js(pp2, "A.noteWork([{ id: arg.a.id, kind: 'field' }, { id: arg.b.id, kind: 'field' }], 'Inspect both towers'); A.skipWork([{ id: arg.a.id, kind: 'field' }], arg.date); return null;", pl)
+        settle(pp2)
+        for _ in range(pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
+            pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
+            settle(pp2)
+        pp2.locator(f"{sel_row2} .tk-words").click()
+        settle(pp2)
+        sk_sub = js(pp2, "const r = row(arg.key); return (r.querySelector('.tk-sub') || {}).textContent || '';", pl)
+        nb_sk = pp2.locator(f"{sel_row2} .tk-note")
+        nb_sk.fill("Active bed only")
+        nb_sk.dispatch_event("change")
+        settle(pp2)
+        sk_notes = js(pp2, "return { a: W.noteOf(S.engine.planting(arg.a.id), 'field'), b: W.noteOf(S.engine.planting(arg.b.id), 'field') };", pl)
+        pp2.locator(f"{sel_row2} [data-act='map']").click()
+        settle(pp2)
+        sk_map = js(pp2, "return S.sel && S.sel.id;")
+        check("#679: skipped member leaves only unfinished count, open location, '1 of 2 skipped', remaining-only note edit and open Map target",
+              f"{want_n} plant" in sk_sub and pl["b"]["place"] in sk_sub and pl["a"]["place"] not in sk_sub and "1 of 2 skipped" in sk_sub
+              and sk_notes["a"] == "Inspect both towers" and sk_notes["b"] == "Active bed only" and sk_map == pl["b"]["id"],
+              {"sk_sub": sk_sub, "sk_notes": sk_notes, "sk_map": sk_map})
+        for _ in range(3):
+            js(pp2, "A.undo(); return null;")
+        settle(pp2)
+
+        # Issue baseline: grouped Pot up on BOTH Tasks and Nursery Week
+        if p679["po"]:
+            po = p679["po"]
+            js(pp2, "A.recordWork([{ id: arg.a.id, kind: 'potup' }], { date: arg.date, follow: true }); A.setView('sow'); V.show(now); return null;", po)
+            settle(pp2)
+            for _ in range(pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
+                pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
+                settle(pp2)
+            tk_pot = js(pp2, "const r = row(arg.key); return r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';", po)
+            js(pp2, "LRFTraysView.open('week'); V.show(now); return null;")
+            settle(pp2)
+            for _ in range(pp2.locator('#trWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
+                pp2.locator('#trWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
+                settle(pp2)
+            nu_pot = js(pp2, "const r = [...document.querySelectorAll('#trWrap .tk-row')].find(x => x.dataset.line === arg.key); return r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';", po)
+            pp2.locator(f'#trWrap .tk-row[data-line={json.dumps(po["key"])}] .tk-words').click()
+            settle(pp2)
+            pp2.locator(f'#trWrap .tk-row[data-line={json.dumps(po["key"])}] [data-act="map"]').click()
+            settle(pp2)
+            nu_map = js(pp2, "return S.sel && S.sel.id;")
+            want_pots = f"{po['b']['pots']:,} pot"
+            full_pots = f"{po['totalPots']:,} pot"
+            check("#679: partial grouped Pot up shows only remaining pots and open bed on both Tasks and Nursery Week, and Map selects the unfinished bed",
+                  want_pots in tk_pot and full_pots not in tk_pot and po["b"]["place"] in tk_pot and po["a"]["place"] not in tk_pot and "1 of 2 recorded" in tk_pot
+                  and want_pots in nu_pot and full_pots not in nu_pot and po["b"]["place"] in nu_pot and po["a"]["place"] not in nu_pot and "1 of 2 recorded" in nu_pot
+                  and nu_map == po["b"]["id"],
+                  {"tk_pot": tk_pot, "nu_pot": nu_pot, "nu_map": nu_map, "po": po})
+            js(pp2, "A.undo(); return null;")
+            settle(pp2)
+
+            # API reviewer finding: finished pot-up line with one member recorded and the other passed (closed by later work) keeps full pots and both beds
+            js(pp2, """A.recordWork([{ id: arg.a.id, kind: 'potup' }], { date: arg.date, follow: true });
+              A.recordWork([{ id: arg.b.id, kind: 'harden' }], { date: now, follow: true });
+              A.setView('sow');
+              V.show(arg.date);
+              return null;""", po)
+            settle(pp2)
+            po_pass = js(pp2, """const l = V.jobs().find(x => x.key === arg.key);
+              const r = row(arg.key);
+              const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+              const hand = l ? V.handling(l) : '';
+              const wk = document.createElement('div');
+              wk.append(V.sheet());
+              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bpots?\\b/.test(tr.textContent));
+              const beds = l ? [...new Set(l.members.map(m => String(m.r.b.bed)))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true })) : [];
+              const gName = l && l.members[0] && l.members[0].r.g ? l.members[0].r.g.name : '';
+              return {
+                state: l && l.state,
+                passed: l && l.passed,
+                pots: l && l.pots,
+                memberStates: l ? l.members.map(m => ({ id: m.p.id, done: !!m.st.done, passed: !!m.st.passed, skipped: !!m.st.skipped })) : [],
+                bothPlace: `${gName}${/\\d$/.test(gName) ? ':' : ''} ${beds.join(', ')}`,
+                sub,
+                hand,
+                sheetText: sheetRow ? sheetRow.textContent : '',
+              };""", po)
+            a_pots = f"{po['a']['pots']:,} pot"
+            check("#679 finished job: pot up with one member recorded and one passed by later work shows full pots and both beds on Tasks, handling, and printed week sheet",
+                  po_pass["state"] == "done"
+                  and not po_pass["passed"]
+                  and po_pass["pots"] == po["totalPots"]
+                  and sum(1 for m in po_pass["memberStates"] if m["done"]) == 1
+                  and sum(1 for m in po_pass["memberStates"] if m["passed"] and not m["skipped"]) == 1
+                  and full_pots in po_pass["sub"]
+                  and a_pots not in po_pass["sub"]
+                  and po_pass["bothPlace"] in po_pass["sub"]
+                  and full_pots in po_pass["hand"]
+                  and a_pots not in po_pass["hand"]
+                  and full_pots in po_pass["sheetText"]
+                  and po_pass["bothPlace"] in po_pass["sheetText"],
+                  {"po_pass": po_pass, "full_pots": full_pots, "a_pots": a_pots})
+            js(pp2, "A.undo(); A.undo(); return null;")
+            settle(pp2)
+
+            # One member passed + one skipped: skipped row keeps full pots and both beds
+            js(pp2, """A.recordWork([{ id: arg.a.id, kind: 'harden' }], { date: now, follow: true });
+              A.skipWork([{ id: arg.b.id, kind: 'potup' }], arg.date);
+              A.setView('sow');
+              V.show(arg.date);
+              return null;""", po)
+            settle(pp2)
+            po_pass_skip = js(pp2, """const l = V.jobs().find(x => x.key === arg.key);
+              const r = row(arg.key);
+              const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+              return {
+                state: l && l.state,
+                skipped: l && l.skipped,
+                pots: l && l.pots,
+                sub,
+              };""", po)
+            check("#679 finished job: skipped pot-up row with one member passed and one skipped shows full pots and both beds",
+                  po_pass_skip["state"] == "done"
+                  and bool(po_pass_skip["skipped"])
+                  and po_pass_skip["pots"] == po["totalPots"]
+                  and full_pots in po_pass_skip["sub"]
+                  and po_pass["bothPlace"] in po_pass_skip["sub"],
+                  {"po_pass_skip": po_pass_skip, "bothPlace": po_pass["bothPlace"], "full_pots": full_pots})
+            js(pp2, "A.undo(); A.undo(); return null;")
+            settle(pp2)
+
+        # Round-1 T3 review: finished job row must check the job step's done record (m.st.done), not the sowing's (m.s.done)
+        done_meta = js(pp2, """const pa = S.engine.planting(arg.a.id);
+          const pb = S.engine.planting(arg.b.id);
+          const sa = pa && SL.sowing(S.engine, pa);
+          const ra = pa && S.engine.calc(pa);
+          const l = V.jobs().find(x => x.key === arg.key);
+          const gName = l && l.garden ? l.garden.name : '';
+          const beds = [arg.a.bed, arg.b.bed].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+          return {
+            sowDate: sa && E.validDate(sa.planned) ? E.d2s(sa.planned) : null,
+            unit: ra && ra.tw ? 'tower' : 'bed',
+            bothPlace: `${gName}${/\\d$/.test(gName) ? ':' : ''} ${beds.join(', ')}`,
+          };""", pl)
+        check("#679 finished job: grouped planting-out line carries a planned sowing date for mixed-sowing checks",
+              bool(done_meta and done_meta["sowDate"]), done_meta)
+        if done_meta and done_meta["sowDate"]:
+            # Case 1 (regression from main): Tower 1 sowing ticked, Tower 2 sowing never ticked (closed by later work), both planted out
+            js(pp2, """A.recordSowing(arg.pl.a.id, { date: arg.meta.sowDate });
+              A.recordWork([{ id: arg.pl.a.id, kind: 'field' }, { id: arg.pl.b.id, kind: 'field' }], { date: arg.pl.date, follow: true });
+              A.setView('sow');
+              V.show(arg.pl.date);
+              return null;""", {"pl": pl, "meta": done_meta})
+            settle(pp2)
+            done_both_job = js(pp2, """const l = V.jobs().find(x => x.key === arg.pl.key);
+              const r = row(arg.pl.key);
+              const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+              const hand = l ? V.handling(l) : '';
+              const wk = document.createElement('div');
+              wk.append(V.sheet());
+              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bplants?\\b/.test(tr.textContent));
+              return {
+                state: l && l.state,
+                plants: l && l.plants,
+                sowDone: l ? l.members.map(m => Boolean(m.s && m.s.done)) : [],
+                sub,
+                hand,
+                sheetText: sheetRow ? sheetRow.textContent : '',
+              };""", {"pl": pl})
+            u = done_meta["unit"]
+            both_place = done_meta["bothPlace"]
+            check("#679 finished job: both locations planted with only one sowing ticked shows full plants, 2 locations, and both beds on Tasks, handling, and printed week sheet",
+                  done_both_job["state"] == "done"
+                  and done_both_job["plants"] == pl["totalPlants"]
+                  and done_both_job["sowDone"].count(True) == 1
+                  and f"{full_n} plant" in done_both_job["sub"]
+                  and f"2 {u}s" in done_both_job["sub"]
+                  and f"1 {u}" not in done_both_job["sub"]
+                  and both_place in done_both_job["sub"]
+                  and f"{full_n} plant" in done_both_job["hand"]
+                  and f"2 {u}s" in done_both_job["hand"]
+                  and f"1 {u}" not in done_both_job["hand"]
+                  and f"{full_n} plant" in done_both_job["sheetText"]
+                  and f"2 {u}s" in done_both_job["sheetText"]
+                  and both_place in done_both_job["sheetText"],
+                  {"done_both_job": done_both_job, "both_place": both_place, "unit": u})
+            js(pp2, "A.undo(); A.undo(); return null;")
+            settle(pp2)
+            check("#679 finished job: undoing partly-ticked-sowing finished job restores clean plan", snap(pp2)["plan"] == base2["plan"])
+
+            # Case 2 (other way round): both sowings ticked, Tower 1 planted out, Tower 2 plant-out skipped
+            js(pp2, """A.recordWork([{ id: arg.pl.a.id, kind: 'sow' }, { id: arg.pl.b.id, kind: 'sow' }], { date: arg.meta.sowDate, follow: true });
+              A.recordWork([{ id: arg.pl.a.id, kind: 'field' }], { date: arg.pl.date, follow: true });
+              A.skipWork([{ id: arg.pl.b.id, kind: 'field' }], arg.pl.date);
+              A.setView('sow');
+              V.show(arg.pl.date);
+              return null;""", {"pl": pl, "meta": done_meta})
+            settle(pp2)
+            done_skip_job = js(pp2, """const l = V.jobs().find(x => x.key === arg.pl.key);
+              const r = row(arg.pl.key);
+              const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
+              const hand = l ? V.handling(l) : '';
+              const wk = document.createElement('div');
+              wk.append(V.sheet());
+              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bplants?\\b/.test(tr.textContent));
+              return {
+                state: l && l.state,
+                plants: l && l.plants,
+                sowDone: l ? l.members.map(m => Boolean(m.s && m.s.done)) : [],
+                stepDone: l ? l.members.map(m => Boolean(m.st && m.st.done)) : [],
+                sub,
+                hand,
+                sheetText: sheetRow ? sheetRow.textContent : '',
+              };""", {"pl": pl})
+            check("#679 finished job: both sowings ticked with one location planted and one skipped shows only recorded plants, 1 location, and recorded bed on Tasks, handling, and printed week sheet",
+                  done_skip_job["state"] == "done"
+                  and done_skip_job["plants"] == pl["a"]["plants"]
+                  and done_skip_job["sowDone"] == [True, True]
+                  and done_skip_job["stepDone"].count(True) == 1
+                  and f"{want_a_n} plant" in done_skip_job["sub"]
+                  and f"1 {u}" in done_skip_job["sub"]
+                  and f"2 {u}s" not in done_skip_job["sub"]
+                  and pl["a"]["place"] in done_skip_job["sub"]
+                  and both_place not in done_skip_job["sub"]
+                  and pl["b"]["place"] not in done_skip_job["sub"]
+                  and f"{want_a_n} plant" in done_skip_job["hand"]
+                  and f"1 {u}" in done_skip_job["hand"]
+                  and f"2 {u}s" not in done_skip_job["hand"]
+                  and f"{want_a_n} plant" in done_skip_job["sheetText"]
+                  and f"1 {u}" in done_skip_job["sheetText"]
+                  and f"2 {u}s" not in done_skip_job["sheetText"]
+                  and pl["a"]["place"] in done_skip_job["sheetText"]
+                  and both_place not in done_skip_job["sheetText"],
+                  {"done_skip_job": done_skip_job, "both_place": both_place, "unit": u})
+            js(pp2, "A.undo(); A.undo(); A.undo(); return null;")
+            settle(pp2)
+            check("#679 finished job: undoing partly-skipped finished job restores clean plan", snap(pp2)["plan"] == base2["plan"])
+        pctx2.close()
+    pctx.close()
     browser.close()
 
 with sync_playwright() as pw:
