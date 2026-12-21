@@ -1,5 +1,7 @@
 # The design rules
 
+*Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](LICENSE).*
+
 Every build that draws or changes a screen follows these. This page is the one statement of them in the repository. A T2 or T3
 pull request that adds or reshapes a screen has a line for each rule that applies: how it meets it, or which rule it breaks and why. T1 polish owes no lines.
 

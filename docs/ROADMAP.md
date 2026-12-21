@@ -1,5 +1,7 @@
 # Roadmap
 
+*Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
+
 The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). The queue itself is the issue labels; this page says why the order is what it is. **Rewritten Dec 19, 2026** (water and crop steering build planned).
 
 ## Where things stand

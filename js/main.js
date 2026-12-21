@@ -2,6 +2,8 @@
 /* Little River Farm Planner — wiring: header controls, shortcuts, start. */
 (function (root) {
   'use strict';
+  // said to whoever opens the browser's tools to look at the code
+  console.info('Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026, all rights reserved. This code is not open source: do not copy, reuse or host it without written permission.');
   const failStart = error => {
     const raw = (error && error.message) || (typeof error === 'string' ? error : error != null ? String(error) : '') || 'unexpected error';
     const body = document.getElementById('inspectorBody');

@@ -1,5 +1,8 @@
 # Little River Farm Planner
 
+> **All rights reserved. This is not open source.**
+> The Little River Farm Planner and Scout were created by Joshua Schiff. You may read this repository on GitHub. You may not copy, reuse, adapt, host or sell any part of it, or build a product from its code, designs, drawings or written specifications, without written permission. It may not be used to train AI models. See [LICENSE](LICENSE).
+
 A crop planner that works on a map of the farm. Drag crops onto beds, move plantings, share beds, and keep one list of the assumptions the plan rests on.
 
 This repository holds the app and its checks. It contains no plan, no farm photo and no farm records: the checks run on a made-up farm (`tests/farm`), and `tests/README.md` says how they are run and how a build is made. The page says which preview is running, beside the year and in its Backup menu.

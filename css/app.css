@@ -2979,6 +2979,7 @@ button.link:hover, .link:hover { color: var(--ink); }
 .dialog.wc[open] { display: flex; flex-direction: column; }
 .dialog.wc h2 { margin-bottom: var(--space-4); }
 .wc-lead { font-size: var(--type-13); }
+.wc-rights { margin-top: var(--space-16); }
 .wc-newer { display: flex; align-items: center; gap: var(--space-12); margin-top: var(--space-12); font-size: var(--type-13); font-weight: 600; }
 .wc-newer span { color: var(--ink); }
 .wc-list { min-height: 0; overflow: auto; margin-top: var(--space-16); padding-right: var(--space-8); display: grid; gap: var(--space-16); align-content: start; }
