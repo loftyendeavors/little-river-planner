@@ -72,6 +72,12 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
     - **All chef-facing data follows the farm library, with no example data;** the public sample is retired and only private restaurant calendars are served (relayed on #713 at 3:15 pm ET; #821).
     - **The private chef setup:** one address a restaurant; the owner switches it explicitly between **Season planning** (planned crops, or crops he selects from the library) and **Live harvest**; categories and varieties can be left out; a chef's planning notes are kept apart from live demand (relayed on #713 at 4:55 pm ET; #850, #851, #852).
     - **Photos:** he cleared 19 more variety photos from other sources for the repository (#815).
+  - **Dec 21, 2026 (owner's word):**
+    - **The calendar ChatGPT built stays** (2:04 pm): a bird's-eye view of the season, month and week, very simple and phone first, for a busy chef with little attention to spare. Not one crop at a time, and not in the style of the interview. Claude's one-crop drawings of that day are withdrawn.
+    - **The interview asks no amounts** (1:52 pm). They are typed in the week's own box on the calendar (2:01 pm).
+    - **After the interview a chef lands on Season with the crops they said Yes or Maybe to** (2:15 pm; #1023).
+    - **The interview's answers reach the farm** as preferences, never demand (11:02 am, "fix it"; #994, #995). They show in Chef inbox under "What kitchens would use".
+    - **A kitchen with a share starts on Live harvest,** the sheet with the interview (#990).
   - Built in stages on fixture data first. Live email, the owner's production data, publishing a link and any change to planning figures each wait for his word; saved-data and planning changes get an independent reading (AGENTS.md §1).
 
 ## The farm at a glance: a dashboard
