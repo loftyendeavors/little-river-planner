@@ -729,13 +729,18 @@ t('a day hotter outside than any tested gives a floor and the shade press, never
   const day = i => new Date(Date.UTC(2026, 3, 6 + i)).toISOString().slice(0, 10);
   const log = Array.from({ length: 70 }, (_, i) => ({ house: 'a', date: day(i), omax: 60 + (i * 3) % 10, max: 80 + ((i * 3) % 10) / 2 }));
   const high = require('../js/climate.js').climateModel(log, 'a', 'high', day(70));
-  const read = tops => F.climateReadings({ house: 'a', window: 'forecast', basis: 'test farm', models: { high },
+  const read = (tops, model = high) => F.climateReadings({ house: 'a', window: 'forecast', basis: 'test farm', models: { high: model },
     rows: tops.map((omax, i) => ({ house: 'a', date: day(70 + i), omax })) }).find(r => r.id === 'stress');
   const heatwave = read([66, 92, 94]);
   assert.deepStrictEqual([heatwave.figure.value, heatwave.chart.atLeast], [84.5, [day(71), day(72)]]);
   assert.ok(/at least 84.5/.test(heatwave.says));
   assert.deepStrictEqual([read([66, 64]).figure.value, read([66, 64]).chart.atLeast], [83, []]);
-  assert.strictEqual(read([66, null]).figure.value, null);
+  assert.strictEqual(read([null]).figure.value, null);
+  // The glass house loses to yesterday at one day ahead: that day is left out, and the hot days after it still speak.
+  const lost = { ...high, last: { ...high.last, y: high.last.y + 6 }, ahead: high.ahead.map(a => ({ ...a, beats: a.days > 1 })) };
+  const partial = read([66, 92, 94], lost);
+  assert.deepStrictEqual([partial.figure.value, partial.chart.points.length, partial.action], [90.5, 2, 'Check shade and doors by 9 am.']);
+  assert.ok(/at least 90.5 .* 1 of 3 days cannot be called/.test(partial.says));
 });
 t('a short summary cannot replace a full sample day or fill absent humidity and heat channels', () => {
   const start = Date.parse(DAY + 'T04:00:00Z');

@@ -4501,10 +4501,11 @@
         const say = a => `${round(a.mae, 1)} ${model.unit} at ${a.days} day${a.days === 1 ? '' : 's'} ahead (${round(a.persistence, 1)} for yesterday alone)`;
         const skill = near ? 'Tested on earlier weeks only. Mean error ' + say(near) + (far !== near ? ', ' + say(far) : '') : 'not forecast';
         const heat = kind === 'heat';
-        const value = p.length === data.length ? (heat ? total(p) : peak(p)) : null;
-        const text = heat ? 'Estimated Heat 1 demand is ' + value + ' h across ' + p.length + ' days.' :
-          beyond.length ? 'Expect at least ' + round(value || 0, 1) + ' °F inside: ' + beyond.length + ' of ' + p.length + ' days come hotter outside than any day this house was tested on.' :
-            'The highest estimated inside temperature is ' + round(value || 0, 1) + ' °F.';
+        // A week's heat needs every day. The hottest day called stands even when another day cannot be, so its press is never lost.
+        const value = heat ? (p.length === data.length ? total(p) : null) : peak(p);
+        const text = !finite(value) ? '' : heat ? 'Estimated Heat 1 demand is ' + value + ' h across ' + p.length + ' days.' :
+          (beyond.length ? 'Expect at least ' + round(value, 1) + ' °F inside: ' + beyond.length + ' of ' + data.length + ' days come hotter outside than any day this house was tested on.' :
+            'The highest estimated inside temperature is ' + round(value, 1) + ' °F.') + (p.length < data.length ? ' ' + (data.length - p.length) + ' of ' + data.length + ' days cannot be called.' : '');
         add(id, p, unit, value, unit, text, !heat && value >= 85 ? 'Check shade and doors by 9 am.' : null,
           'Tested with observed outside weather. Forecast error is additional. ' + (heat ? 'Uses the planned daily mean set point' :
             'Hot days can be missed. Keep live alarms') + (same && p.length < data.length ? '. Days it cannot call better than yesterday are left out' : ''), skill,
