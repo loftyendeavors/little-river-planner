@@ -618,7 +618,7 @@
       const have = onHand(data,o,wants);
       const yes = rows.filter(r=>r.choice==='approve').length, no = rows.filter(denied).length, left = rows.length-yes-no;
       const sum = o.lines.reduce((n,l,i)=>n+(rows[i].choice==='approve'?line(l,wants[i]):0),0);
-      const short = wants.some((n,i)=>n>have[i]);
+      const unpicked = [...new Set(o.lines.filter((l,i)=>wants[i]>have[i]).map(l=>l.name))].join(', '), short = !!unpicked;
       const share = !reviewingSplit && shortGroups(o.week).some(g=>g.parts.length>1 && g.parts.some(p=>p.key===o.key));
       return `<section class="fo-card fo-det" data-panel>${head(o)}
         ${reviewingSplit?'<p class="fo-note">These amounts are this kitchen’s share of a short harvest.</p>':''}
@@ -635,7 +635,7 @@
             ${off?`<label class="fo-why">The chef will see <select data-why="${i}">${denials.map(d=>`<option ${d===r.choice?'selected':''}>${d}</option>`).join('')}</select></label>`:''}</div>`;
         }).join('')}</div>
         <footer><div class="fo-row"><b>${yes} approved · ${no} denied · ${left} left</b>${share?button('sharing','Share the short harvest'):''}</div>
-          ${reviewingSplit && short?'<p class="late">The harvest no longer covers this share. Change it on the harvest sheet.</p>':''}
+          ${reviewingSplit && short?`<p class="late">A shared order is held from what is picked. Harvest ${esc(unpicked)} first, or deny it.</p>`:''}
           <div class="fo-foot"><div class="fo-tot"><small>Approved total</small><b id="fo-total">${cash(sum)}</b></div>
           ${left?button('rest','Approve rest','class="big"'):''}
           ${button(no===rows.length?'refuse':'reserve',no===rows.length?'Decline order':'Confirm order',`class="big main grow" ${left || (reviewingSplit && short)?'disabled':''}`)}</div></footer></section>`;
@@ -773,6 +773,7 @@
             ${o.lines.map((l,i)=>`<div class="fo-row"><span>${esc(l.name)}</span><b class="${values[i]<l.requested?'late':''}">${units(l,values[i])}${values[i]<l.requested?' of '+units(l,l.requested):''}</b></div>`).join('')}
             ${sum?'':'<p class="late">No produce assigned. Change the split, or decline this order on its own.</p>'}</div>`;
         }).join('')}
+        ${pending.some(o=>allocation(o).some(n=>!n))?'<p class="late">A crop at 0 is not picked yet, or not shared. That kitchen will not get it.</p>':''}
         <div class="fo-foot">${button('cancel-group','Edit amounts','class="big"')}${button('save-group','Approve all '+pending.length+' orders',`class="big main grow" ${complete?'':'disabled'}`)}</div></section>`;
     }
     function sharing(week) {
@@ -1060,6 +1061,8 @@
         dropReviews();
         settleTicks();
         reconcileSplits();
+        // Approving one share changes the group behind the others. That is this press, not news.
+        if (input.action.startsWith('reserve')) error = '';
         if (done) say(done());
         if (input.action==='reserve' && reviewingSplit && weekOrders(active().week).length) tab = 'sheet';
         reviewingSplit = false;
@@ -1118,6 +1121,8 @@
         }
         if (t.dataset.set==='sheet') sheetDay = t.value;
         if (t.dataset.set==='week') stockWeek = t.value;
+        // An open question belongs to the order it was asked of, never to the next one shown.
+        confirm = '';
         reviewingSplit = false;
         return paint();
       }

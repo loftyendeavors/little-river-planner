@@ -146,6 +146,12 @@ with sync_playwright() as p:
     check("the final total is the packed weight times the price", text("#fo-total") == "$158.94" and "5.75 lb" in text(".fo-det"), text(".fo-det"))
     check("no invoice button is shown before it works", "PDF" not in fo.inner_text() and "Send invoice" not in fo.inner_text())
     shot("7_ready"); fits("ready")
+    go("dispatch").click()
+    page.locator('[data-set="date"]').select_option(LATER); page.locator('[data-set="date"]').select_option(DAY)
+    go("choose", f'[data-key="{keys("Guest Kitchen")}"]').click()
+    check("an open question is not carried to another order by the date", go("dispatch-yes").count() == 0)
+    go("dispatch").click(); page.locator('[data-set="date"]').select_option("")
+    check("nor kept when the date changes", go("dispatch-yes").count() == 0 and go("dispatch").count() == 1)
     go("dispatch").click(); go("dispatch-yes").click(); settle()
     check("the order is out for delivery", "Out for delivery" in text(".fo-det"))
 
@@ -181,7 +187,10 @@ with sync_playwright() as p:
     check("a share past the harvest is stopped", go("reviewSplit").is_disabled() and "Reduce by 2 heads" in text("#fo-balance-0"))
     page.locator('[data-split="0"]').nth(1).fill("4"); go("reviewSplit").click()
     check("the review opens with the shared amount", "12 heads" in text(".fo-rv") and "of 20 heads" in text(".fo-rv"))
+    go("rest").click()
+    check("a crop not picked yet is named as what holds the shared order up", go("reserve").is_disabled() and "Harvest Cucumbers first" in text(".fo-det footer"), text(".fo-det footer"))
     go("no", '[data-i="1"]').click(); go("reserve").click(); settle()
+    check("approving a share is not told as a change to the harvest", page.locator(".fo-warn").count() == 0)
     kept = next(o for o in view()["orders"] if o["name"] == "Harbor Café")
     check("the kitchen is approved for its share", kept["state"] == "reserved" and [l["approved"] for l in kept["lines"]] == [12000, 0], kept)
 
