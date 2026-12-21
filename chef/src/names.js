@@ -35,9 +35,24 @@ export function nameVarieties(varieties) {
   const names = chefNames((varieties || []).map(v => v.name))
   return (varieties || []).map((v,i) => names[i]===v.name ? v : {...v,name:names[i]})
 }
-// The order page and its receipts say the same names as the calendar.
+// The order page and its receipts say the same names as the calendar. A receipt weighs its label against every other
+// variety of that crop, offered or ordered, so two that shorten alike both keep the farm's label.
 export function forChef(data) {
+  const orders = Array.isArray(data.orders) ? data.orders : []
+  const labels = new Map()
+  const add = (row,label) => {
+    if (!label) return
+    if (!labels.has(row)) labels.set(row,new Set())
+    labels.get(row).add(label)
+  }
+  for (const w of data.weeks) for (const item of w.items) for (const v of item.varieties || []) add(item.row,v.name)
+  for (const o of orders) for (const l of o.lines) add(l.row,l.variety)
+  const short = new Map([...labels].map(([row,set]) => {
+    const all = [...set], names = chefNames(all)
+    return [row,new Map(all.map((label,i) => [label,names[i]]))]
+  }))
+  const say = (row,label) => short.get(row)?.get(label) ?? label
   return {...data,
-    weeks:data.weeks.map(w=>({...w,items:w.items.map(row=>({...row,varieties:nameVarieties(row.varieties)}))})),
-    ...(Array.isArray(data.orders) ? {orders:data.orders.map(o=>({...o,lines:o.lines.map(l=>l.variety ? {...l,variety:chefName(l.variety)} : l)}))} : {})}
+    weeks:data.weeks.map(w=>({...w,items:w.items.map(item=>({...item,varieties:(item.varieties || []).map(v=>({...v,name:say(item.row,v.name)}))}))})),
+    ...(Array.isArray(data.orders) ? {orders:orders.map(o=>({...o,lines:o.lines.map(l=>l.variety ? {...l,variety:say(l.row,l.variety)} : l)}))} : {})}
 }
