@@ -50,7 +50,8 @@ state = {"fail": "", "harvest": []}
 JOIN = """() => {
   const A = LRFApp, base = location.origin + '/';
   window.stamp = 1;
-  const wait = { chefOrigin: () => base, ordersEnabled: () => true, chefBase: () => 'plan-' + window.stamp };
+  const wait = { chefOrigin: () => base, ordersEnabled: () => true, chefBase: () => window.held ? null : 'plan-' + window.stamp,
+    run: async why => { window.asked = why; if (window.held === 'push') window.held = false; } };
   A.linkService = () => ({ base, key: 'made-up' });
   A.sync = () => wait;
   A.emit('sync');
@@ -71,6 +72,7 @@ with sync_playwright() as p:
         route.fulfill(status=got.get("status", 200) if "error" in got else 200, content_type="application/json", body=json.dumps(got))
     page.route("**/orders", orders)
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFOrders")
+    page.evaluate("() => { window.held = 'push'; }")
     page.evaluate(JOIN)
     fo = page.locator(".view-orders > .fo")
     page.wait_for_selector(".fo-tabs")
@@ -93,6 +95,15 @@ with sync_playwright() as p:
         page.wait_for_selector(".fo-tabs"); settle()
         return said
 
+    # Opened in the seconds after a change, before the plan has reached the cloud
+    check("opening Orders sends the waiting change at once", page.evaluate("window.asked") == "change" and page.locator(".fo-order").count() == 3)
+    page.evaluate("() => { window.held = true; }"); page.reload()
+    page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFOrders")
+    page.evaluate("() => { window.held = true; }"); page.evaluate(JOIN); page.wait_for_selector(".view-orders > .fo [data-go=refresh]")
+    check("a page that could not load says so", page.locator(".fo-tabs").count() == 0)
+    page.evaluate("() => { window.held = false; LRFApp.emit('sync'); }"); page.wait_for_selector(".fo-tabs"); settle()
+    check("and loads by itself once sync has finished", page.locator(".fo-order").count() == 3)
+
     # He reviews an order line by line
     check("the three tabs are Orders, Harvest sheet and Inventory", [t.strip(" \n0123456789") for t in page.locator(".fo-tabs button").all_inner_texts()] == ["Orders", "Harvest sheet", "Inventory"], page.locator(".fo-tabs button").all_inner_texts())
     check("the first request to review is open", "Guest Kitchen" in text(".fo-det") and "Back door, please" in text(".fo-det"))
@@ -106,7 +117,16 @@ with sync_playwright() as p:
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFOrders")
     page.evaluate(JOIN); page.wait_for_selector(".fo-tabs"); settle()
     check("an unfinished review is still there when the page opens again", "1 approved · 1 denied · 2 left" in text(".fo-det") and page.locator('[data-why="3"]').input_value() == "Unavailable")
-    go("no", '[data-i="3"]').click(); go("rest").click()
+    go("no", '[data-i="3"]').click()
+    offer = page.locator('[data-offer="0"]')
+    offer.fill("25")
+    check("less than was asked for can be approved", text("#fo-total") == "$68.75" and "of 40 heads" in text(".fo-rv") and "Harvest 25 heads" in text(".fo-rv"), text(".fo-det"))
+    offer.fill("41")
+    check("more cannot", go("rest").count() == 1 and "up to 40 heads" in text(".fo-rv") and text("#fo-total") == "$68.75")
+    offer.fill("40"); go("rest").click()
+    offer.fill("0.5")
+    check("nor part of a head", go("reserve").is_disabled())
+    offer.fill("40")
     state["fail"] = "Orders changed. Refresh before deciding."
     go("reserve").click(); settle()
     check("a refusal is said and the order stays on the page", "Orders changed" in text(".fo-warn") and "Guest Kitchen" in text(".fo-det"))
@@ -185,11 +205,13 @@ with sync_playwright() as p:
     shot("10_share"); fits("share")
     page.locator('[data-split="0"]').first.fill("12")
     check("a share past the harvest is stopped", go("reviewSplit").is_disabled() and "Reduce by 2 heads" in text("#fo-balance-0"))
-    page.locator('[data-split="0"]').nth(1).fill("4"); go("reviewSplit").click()
-    check("the review opens with the shared amount", "12 heads" in text(".fo-rv") and "of 20 heads" in text(".fo-rv"))
+    page.locator('[data-split="0"]').nth(1).fill("3"); go("reviewSplit").click()
+    check("the review opens with the shared amount", page.locator('[data-offer="0"]').input_value() == "12" and "of 20 heads" in text(".fo-rv"))
     go("rest").click()
     check("a crop not picked yet is named as what holds the shared order up", go("reserve").is_disabled() and "Harvest Cucumbers first" in text(".fo-det footer"), text(".fo-det footer"))
     go("no", '[data-i="1"]').click(); go("reserve").click(); settle()
+    go("sheet").click(); hand = page.locator('[data-split="0"]').first.input_value() if page.locator('[data-split="0"]').count() else "no split"
+    go("orders").click()
     check("approving a share is not told as a change to the harvest", page.locator(".fo-warn").count() == 0)
     kept = next(o for o in view()["orders"] if o["name"] == "Harbor Café")
     check("the kitchen is approved for its share", kept["state"] == "reserved" and [l["approved"] for l in kept["lines"]] == [12000, 0], kept)
@@ -214,6 +236,7 @@ with sync_playwright() as p:
     check("packing starts afresh when the approval behind it changed", [i.input_value() for i in page.locator("[data-pack]").all()] == ["9", "2"] and text("#fo-count") == "0 of 2 packed", text("#fo-count"))
     page.locator(".fo-det header [data-go=reopen]").click(); settle()
     check("and is open to review again", go("reserve").count() == 1 and "Pending" in text(".fo-det"))
+    check("a share set by hand is still there after another kitchen's is approved", hand == "3", hand)
     go("find").click(); page.locator("[data-find]").press_sequentially("dune")
     check("search finds a kitchen", page.locator(".fo-order").count() == 1 and "Dune House" in text(".fo-order"), [page.locator("[data-find]").input_value(), page.locator(".fo-order").all_inner_texts()])
     check("no script error", not errors, errors)
