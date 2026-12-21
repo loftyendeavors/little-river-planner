@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — saving and loading the plan.
  *
  * Three places a plan can live, tried in this order:

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Grower-only control for a single private restaurant link. The selection
  * stays here until the grower explicitly publishes the sheet. */
 (function (root) {
@@ -13,6 +14,8 @@
     const path = link.pathname.replace(/\/r\/[^/]+\/?$/, '/' + (word || 'kitchen').slice(0, 40));
     return { url: link.origin + path, path };
   }
+  // Only Live harvest has the interview and the calendar. A kitchen with a share starts there.
+  const hasShare = buyer => [buyer.share, ...Object.values(buyer.shares || {})].some(n => Number(n) > 0);
   const hint = text => h('div.dlg-hint', text);
   const group = (...kids) => h('div.chef-section', kids);
   const btn = (label, click, main = false) => h(main ? 'button.btn.primary' : 'button.btn',
@@ -144,8 +147,8 @@
     const guide = help('Create or update the link to publish your crop choices.', null, [
       ['Copy link', 'Send the private invitation first. For a shorter address, the chef can tap the kitchen name and choose “Remember on this browser” for 30 days.'],
       ['Edit share', 'Set this kitchen’s usual share of the harvest. Crop exceptions stay in place.'],
-      ['Season planning', 'Offer planned crops or the full seed library. Requests reserve no harvest.'],
-      ['Live harvest', 'Show priced quantities for the kitchen’s share each week.'],
+      ['Live harvest', 'The chef answers the crop interview, then sees priced amounts for the kitchen’s share each week.'],
+      ['Season planning', 'A plain list of planned crops or the full seed library, with notes. No interview, amounts or prices.'],
       ['Crops & varieties', 'Turn off a category to hide it. Open a crop to choose varieties. A dash means some are selected. Search leaves your choices intact.'],
       ['Notes', 'Notes appear on this kitchen’s private link. Refresh checks for replies. Back keeps your draft while you edit crop choices.']
     ], { label: 'How chef links work', cols: true });
@@ -204,6 +207,20 @@
     }
     async function load(id, notes = false) {
       const current = ++ticket;
+      const waiting = Links.waiting();
+      if (waiting) {
+        clear(header);
+        clear(actions);
+        closeMenu();
+        say(waiting);
+        const again = btn('Refresh', async () => {
+          again.disabled = true;
+          await App.sync()?.run?.('look');
+          if (panel.open && current === ticket) load(id, notes);
+        });
+        add(clear(body), foot(btn('Done', close), App.windowState() ? null : again));
+        return;
+      }
       const buyers = accounts();
       const buyer = buyers.find(b => b.id === id) || (!id && buyers[0]);
       const select = h('select', { 'aria-label': 'Restaurant or chef',
@@ -240,7 +257,7 @@
         const notesFor = inbox => inbox.conversations.find(c =>
           c.restaurant.id === buyer.id && String(c.year) === String(model.year))?.notes || [];
         let entries = notesFor(snapshot);
-        const setup = link.setup || { mode: link.url ? 'live' : 'planned', hidden: [], kinds: buyer.chef?.kinds || ['veg','micro'] };
+        const setup = link.setup || { mode: link.url || hasShare(buyer) ? 'live' : 'planned', hidden: [], kinds: buyer.chef?.kinds || ['veg','micro'] };
         const draft = { ...setup };
         const scope = () => draft.mode === 'library' ? 'library' : 'planned';
         const run = async (button, task, feedback) => {

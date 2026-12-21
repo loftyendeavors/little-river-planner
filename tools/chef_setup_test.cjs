@@ -43,6 +43,10 @@ assert.equal(demand(split).wanted, 14);
 assert.equal(demand(split).gap, 4);
 assert.equal(demand([...split, item('one', 10, 'more')]).wanted, 16);
 assert.throws(() => C.buildSheet({ ...plan, customers: [{ ...customer, kind: 'retail' }] }, engine, kitchen, model));
+const liked = Inbox.preferences([{ restaurant: { name: 'Harbor' }, year: '2027', at: '2027-01-02T00:00:00Z', items: [
+  { name: 'Kale', answer: 'yes', varieties: [{ name: 'Red' }, { name: 'Curly' }] }, { name: 'Leeks', answer: 'no', varieties: [] }] },
+  { restaurant: { name: 'Last year' }, year: '2026', items: [] }], 2027);
+assert.deepEqual(liked.map(x => x.groups), [[{ label: 'Yes', crops: ['Kale (♥ Red, Curly)'] }, { label: 'No thanks', crops: ['Leeks'] }]]);
 const app = { state: { plan, engine }, sync: () => ({
   chefOrigin: () => 'https://chef.example', chefBase: () => stamp, run: async () => { stamp = 'fresh'; }
 }), linkService: () => ({ base: 'https://farm.example', key: 'test' }) };
@@ -65,6 +69,13 @@ const send = async (url, opts) => {
   return Response.json({ ok: true });
 };
 async function exercise() {
+  // A second window of the planner is out of step with the cloud. It says so, and never reads as a farm without kitchens.
+  for (const [state, origin, wanted] of [['window', '', /another window.*Use this window instead/], ['moved', 'https://chef.example', /another window.*Reload/],
+    ['', '', /Cloud sync/], ['', 'https://chef.example', /^$/]]) {
+    const shown = C.connect({ ...app, windowState: () => state, sync: () => ({ chefOrigin: () => origin, chefBase: () => null }) }, assert.fail, assert.fail);
+    assert.match(shown.waiting(), wanted);
+    if (shown.waiting()) await assert.rejects(() => shown.inbox(), error => error.code === 'setup' && error.message === shown.waiting());
+  }
   const links = C.connect(app, send, assert.fail);
   const first = links.inbox();
   await new Promise(resolve => setTimeout(resolve, 0));

@@ -1912,6 +1912,46 @@ t('leak repair day credits only water run outside the broken interval even witho
   assert.equal(balance(0.4), balance(0.2, x.time(12, 15)));
   assert.ok(balance(0.4) < dry);
 });
+t('backdated drip repair releases the zone on the right Monday and counts irrigation after the repair day', () => {
+  const K = req('walklog.js');
+  const bed = bedOfCrop(B, 'cucumber', '2027-05-10');
+  let book = { zones: { east: { id: 'east', gardenId: B, name: 'East', beds: [bed] } } };
+  book = K.leak(book, B, '2027-05-07', { id: 'lk-2', result: 'found', zoneId: 'east', bedId: bed, spot: 'middle', kind: 'tape', at: '2027-05-07T14:00:00Z' });
+  book = K.fixLeak(book, 'lk-2', '2027-05-08', '2027-05-10T14:00:00Z');
+  const engBack = withWater(book);
+  const sunState = F.leakReport(engBack, '2027-05-09').states.east;
+  const monState = F.leakReport(engBack, '2027-05-10').states.east;
+  assert.ok(!sunState.open && sunState.held && sunState.nextMonday === '2027-05-10');
+  assert.ok(!monState.open && !monState.held && monState.nextMonday === '2027-05-10');
+  assert.equal(F.lostWater(book, 'east', '2027-05-08T14:00:00Z'), true);
+  assert.equal(F.lostWater(book, 'east', '2027-05-09T12:00:00Z'), false);
+  const monRow = (appliedIn) => F.weekPlan({ engine: engBack, date: '2027-05-10', gardenId: B, referenceMinutes: { east: 40 },
+    soil: { east: { days: [{ date: '2027-05-08', appliedIn: 0.4, etcIn: 0.2 }, { date: '2027-05-09', appliedIn, etcIn: 0.2 }] } } }).rows.water[0];
+  const withSun = monRow(0.4), withoutSun = monRow(0);
+  assert.ok(withSun.minutes > 0 && withSun.status !== 'as-approved');
+  assert.ok(withSun.soil.drIn < withoutSun.soil.drIn);
+  // Found Monday 2027-05-10, fixed Tuesday 2027-05-11, logged Thursday 2027-05-13: closed when queried Wednesday 2027-05-12.
+  let book2 = { zones: { east: { id: 'east', gardenId: B, name: 'East', beds: [bed] } } };
+  book2 = K.leak(book2, B, '2027-05-10', { id: 'lk-3', result: 'found', zoneId: 'east', bedId: bed, spot: 'middle', kind: 'tape', at: '2027-05-10T14:00:00Z' });
+  book2 = K.fixLeak(book2, 'lk-3', '2027-05-11', '2027-05-13T14:00:00Z');
+  const eng2 = withWater(book2);
+  assert.ok(F.leakReport(eng2, '2027-05-10').states.east.open);
+  const wedReport = F.leakReport(eng2, '2027-05-12');
+  assert.equal(wedReport.items.length, 0);
+  assert.ok(!wedReport.states.east.open && wedReport.states.east.held && wedReport.states.east.nextMonday === '2027-05-17');
+  assert.equal(F.leakReport(eng2, '2027-05-17').states.east.held, false);
+  // Legacy repair saved without fixedOn still honors matching tasks[id].tick.on.
+  const legacy = structuredClone(book);
+  delete legacy.walks[`${B}|2027-05-07`].leaks['lk-2'].fixedOn;
+  assert.equal(F.leakReport(withWater(legacy), '2027-05-10').states.east.held, false);
+  assert.equal(F.lostWater(legacy, 'east', '2027-05-09T12:00:00Z'), false);
+  // Farm timezone boundary: 2027-05-09T05:00:00Z is still Saturday 2027-05-08 in America/Los_Angeles (lost), 08:00Z is Sunday (counted).
+  const laEng = E.create({ ...plan, settings: { ...(plan.settings || {}), timeZone: 'America/Los_Angeles' },
+    lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), ...book } } }, Lib);
+  const laRow = (at) => F.weekPlan({ engine: laEng, date: '2027-05-10', gardenId: B,
+    soil: { east: { days: [{ date: '2027-05-08', appliedIn: 0.4, etcIn: 0.2, at }] } } }).rows.water[0].soil.drIn;
+  assert.ok(laRow('2027-05-09T08:00:00Z') < laRow('2027-05-09T05:00:00Z'));
+});
 // #867. The walk uses real crops, bed assignments, house highs and #866's signs.
 const walkAt = (engine, options = {}, date = DATE) => F.walkRoute(engine, date, options).stops.find(s => s.gardenId === A);
 t('midday heat is strictly over 85 in this house and only the last three days, once each for full size and cherry', () => {
@@ -2216,6 +2256,50 @@ t('valveConsensus (#799 Rules 5 & 6): reads placed soil meters from book.soil, t
   assert.strictEqual(b2.level, 64);
   assert.strictEqual(b1.source, 'account');
   assert.strictEqual(c.lead.bed, '2');
+});
+t('soilWaterForward (#800): reads FAO-56 daily balance forward with forecast rain outdoors, ignores rain under cover, clips drainage, and classifies Ideal bands', () => {
+  assert.strictEqual(F.idealTarget(50), 77);
+  assert.strictEqual(F.idealTarget(55), 80);
+  assert.strictEqual(F.idealTarget(60), 82);
+  assert.strictEqual(F.rootZoneState(49.9, 50), 'Too dry');
+  assert.strictEqual(F.rootZoneState(50, 50), 'Getting dry');
+  assert.strictEqual(F.rootZoneState(57.9, 50), 'Getting dry');
+  assert.strictEqual(F.rootZoneState(58, 50), 'Ideal');
+  assert.strictEqual(F.rootZoneState(83.3, 55), 'Ideal');
+  assert.strictEqual(F.rootZoneState(96, 55), 'Too wet');
+  assert.strictEqual(F.rootZoneState(98, 55), 'Too wet');
+  const dates = ['2027-06-28', '2027-06-29', '2027-06-30', '2027-07-01', '2027-07-02', '2027-07-03', '2027-07-04'];
+  const sky = [1, 1, 1, 1.2, 0.7, 1, 1];
+  const rain = [0, 0, 0, 0.35, 0, 0, 0];
+  const days = dates.map((date, i) => ({ date, etcIn: 0.15 * sky[i], rainIn: rain[i], minutes: 10 }));
+  const outSim = F.soilWaterForward({ kind: 'out', tawIn: 1.0, refill: 50, inPerHour: 0.40, startLevel: 100 }, days);
+  assert.strictEqual(outSim.etcIn, 1.035);
+  assert.strictEqual(outSim.countedRainIn, 0.35);
+  assert.strictEqual(outSim.level, 78.2);
+  assert.strictEqual(outSim.state, 'Ideal');
+  // Covered house ignores rain completely
+  const houseSim = F.soilWaterForward({ kind: 'house', tawIn: 1.0, refill: 50, inPerHour: 0.40, startLevel: 100 }, days);
+  assert.strictEqual(houseSim.rainIn, 0);
+  assert.strictEqual(houseSim.countedRainIn, 0);
+  assert.strictEqual(houseSim.level, 43.2);
+  assert.strictEqual(houseSim.state, 'Too dry');
+  // Rain on an already full Monday clips excess to deep percolation so only stored rain counts
+  const wetMon = F.soilWaterForward(
+    { kind: 'out', tawIn: 1.0, refill: 50, inPerHour: 0.40, startLevel: 100 },
+    [{ date: '2027-06-28', etcIn: 0.15, rainIn: 0.50, minutes: 0 }]
+  );
+  assert.strictEqual(wetMon.drainedIn, 0.35);
+  assert.strictEqual(wetMon.countedRainIn, 0.15);
+  assert.strictEqual(wetMon.level, 100);
+  // extraMinutes adds a one-off run on the targeted day only
+  const withExtra = F.soilWaterForward(
+    { kind: 'out', tawIn: 1.0, refill: 50, inPerHour: 0.40, startLevel: 60 },
+    [{ date: '2027-07-03', etcIn: 0.20, rainIn: 0, minutes: 0 }, { date: '2027-07-04', etcIn: 0.20, rainIn: 0, minutes: 0 }],
+    { extraMinutes: { '2027-07-03': 60 } }
+  );
+  assert.strictEqual(withExtra.daily[0].minutes, 60);
+  assert.strictEqual(withExtra.daily[1].minutes, 0);
+  assert.strictEqual(withExtra.level, 60);
 });
 finished = true;
 

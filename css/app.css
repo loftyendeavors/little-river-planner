@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner
    Layout: a survey sheet. Library left, the farm in the middle, details right,
    and the season ribbon under the farm. Fog-paper neutrals, spruce ink, and one
@@ -658,7 +659,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .drag-ghost[data-state="ok"], .drag-ghost[data-state="partial"], .drag-ghost[data-state="swap"] { border-left-color: var(--flag); }
 .drag-ghost.copying b::after { content: " · copy"; font-weight: 500; opacity: 0.8; }
 .drag-ghost[data-state="blocked"] { border-left-color: var(--bad); }
-.toast { position: fixed; inset: auto; left: 50%; top: 104px; margin: 0; border: 0; transform: translate(-50%, -14px); background: var(--ink); color: var(--surface); padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); box-shadow: var(--shadow-float); display: flex; gap: var(--space-12); align-items: center; max-width: min(620px, 92vw); opacity: 0; pointer-events: none; transition: opacity var(--speed-press) var(--ease), transform var(--speed-press) var(--ease); z-index: 90; font-size: var(--type-13); }
+.toast { position: fixed; inset: auto; left: 50%; top: 104px; margin: 0; border: 0; transform: translate(-50%, -14px); background: var(--ink); color: var(--surface); padding: var(--space-8) var(--space-12); border-radius: var(--corner-20); box-shadow: var(--shadow-float); display: flex; gap: var(--space-12); align-items: center; width: max-content; max-width: min(620px, 92vw); opacity: 0; pointer-events: none; transition: opacity var(--speed-press) var(--ease), transform var(--speed-press) var(--ease); z-index: 90; font-size: var(--type-13); }
 .toast:popover-open { display: flex; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* a card floating on the Map: a message stands in the part of the map the card leaves, not under it */
@@ -1357,6 +1358,9 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-link:hover { color: var(--tk-late) !important; }
 .tk-link.map { margin-left: auto; }
 .tk-link.map:hover { color: var(--ink) !important; }
+.tk-map-group { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
+.tk-map-group .tk-link.map { margin-left: 0; }
+.tk-map-pick { border: 0; background: var(--tk-soft); border-radius: var(--corner-12); padding: var(--space-4) var(--space-8); font: inherit; font-size: var(--type-13); color: var(--ink); max-width: 100%; }
 .tk-fold { display: flex; align-items: center; gap: var(--space-8); width: 100%; border: 0; border-top: 1px solid var(--tk-hair); background: none; padding: var(--space-16) var(--space-16); font-weight: 600 !important; color: var(--muted) !important; margin-top: 8px; text-align: left; }
 .tk-fold b { color: var(--tk-done); font-variant-numeric: tabular-nums; }
 .tk-chev { margin-left: auto; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--speed-move) var(--ease); }
@@ -2222,10 +2226,10 @@ body.phone .top { gap: var(--space-4); padding: var(--space-4) var(--space-4); f
 body.phone .top .btn { font-size: var(--type-13); }   /* a control's own step: at the body's 15 the header's things no longer fit one line of a phone */
 body.phone .brand-name { display: none; }
 body.phone .brand { display: flex; flex-shrink: 0; }   /* only its mark is left: the columns the build's number stands in at narrow widths would hold the header's one line open */
-body.phone .save-state { display: inline-block; min-width: 0; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; padding: var(--space-4) 0; }
+body.phone .save-state { display: block; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; padding: var(--space-4) 0; }
 body.phone .save-menu { height: calc(var(--control-phone) - 2px); min-width: 0; flex: 0 1 auto; }   /* the one save control is pressed on a phone: 44 high, as the header's other buttons */
-body.phone .save-menu .save-state { display: flex; align-items: center; padding: 0 0 0 var(--space-8); }
-body.phone .save-menu .save-state::before { flex: none; }
+body.phone .save-menu .save-state { display: block; flex: 0 1 auto; line-height: var(--control-phone); padding: 0 0 0 var(--space-8); text-align: left; }
+body.phone .save-menu .save-state::before { vertical-align: 1px; }
 body.phone .top-actions { gap: var(--space-4); min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
 body.phone .menu-pop { position: fixed; left: 8px; right: 8px; top: 52px; width: auto; max-height: calc(100vh - 64px); overflow: auto; }
 body.phone .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -2978,6 +2982,7 @@ button.link:hover, .link:hover { color: var(--ink); }
 .dialog.wc[open] { display: flex; flex-direction: column; }
 .dialog.wc h2 { margin-bottom: var(--space-4); }
 .wc-lead { font-size: var(--type-13); }
+.wc-rights { margin-top: var(--space-16); }
 .wc-newer { display: flex; align-items: center; gap: var(--space-12); margin-top: var(--space-12); font-size: var(--type-13); font-weight: 600; }
 .wc-newer span { color: var(--ink); }
 .wc-list { min-height: 0; overflow: auto; margin-top: var(--space-16); padding-right: var(--space-8); display: grid; gap: var(--space-16); align-content: start; }
@@ -3309,6 +3314,8 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 .lrf-card[data-kind="layout"] { padding: 0; gap: 0; }
 .lrf-card #layoutPanel { overflow: visible; }
 .lrf-card #layoutPanel > .insp-head { position: sticky; top: 0; z-index: 3; background: var(--raised); }
+/* Keep the Saved strip in flow inside the layout card so it never slides over the sticky header or × close button (DESIGN.md rule 3; #913). */
+.lrf-card #layoutPanel > .insp-saved { position: static; z-index: auto; }
 .bar-head { flex: none; display: grid; }
 .bar-head .bar-title { line-height: 15px; }
 .bar-fig { font-size: var(--type-13); font-weight: 600; line-height: 18px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -4124,7 +4131,7 @@ body[data-view="map"], body[data-view="timeline"] { background: var(--look-groun
 .frame-figs { color: var(--muted); }
 .frame-figs b, .frame-figs strong { color: var(--ink); }
 .card { border: 0; box-shadow: var(--shadow-card); border-radius: var(--corner-20); }
-.toast { border: 0; border-radius: var(--corner-pill); box-shadow: var(--shadow-float); }
+.toast { border: 0; border-radius: var(--corner-20); box-shadow: var(--shadow-float); }
 
 @media (prefers-reduced-motion: reduce) { .btn, .tool-btn, .icon-btn, .chip, .seg button, .views button { transition: none; scale: none !important; } }
 
@@ -4308,7 +4315,7 @@ dialog, .dialog { border-radius: var(--corner-20); }
 .dialog h3, dialog h3, .dialog h2, dialog h2 { font: 700 var(--type-18)/1.2 var(--display); letter-spacing: -0.025em; font-stretch: 100%; }
 .menu-pop { padding: var(--space-4); border-radius: var(--corner-12); }
 .menu-pop button { border-radius: var(--corner-8); }
-.toast { border-radius: var(--corner-pill); padding: var(--space-8) var(--space-16); }
+.toast { border-radius: var(--corner-20); padding: var(--space-8) var(--space-16); }
 .tip { border: 0; box-shadow: var(--shadow-float); border-radius: var(--corner-8); }
 
 /* ── 11.9 room used: where a page is wide enough, its parts stand side by side ── */
@@ -5317,6 +5324,7 @@ label.cd-l:has(select) { cursor: pointer; }
 .cd-vs { --cd-vc: 48px; }
 .cd-vs[data-places="2"] { --cd-vc: 44px; }
 .cd-vs[data-places="3"], .cd-vs[data-places="4"] { --cd-vc: 42px; }
+.cd-vs:has(.cd-entry) { --cd-vc: 48px; }
 .cd-vh { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 36px; padding-top: var(--space-4); }
 .cd-vh-c { display: flex; justify-content: flex-end; }
 .cd-vh-2 { display: none; }
@@ -5329,6 +5337,7 @@ label.cd-l:has(select) { cursor: pointer; }
 .cd-vn[aria-expanded="true"]::after { transform: translateY(-75%) rotate(45deg); }
 .cd-vn:hover { background: var(--tint); }
 .cd-vd { display: grid; grid-template-columns: repeat(var(--cols, 1), var(--cd-vc, 48px)); gap: var(--space-4); align-items: center; }
+.cd-vd .cd-entry .cd-origin { white-space: nowrap; overflow-wrap: normal; }
 .cd .cd-vd .cd-f { width: 100%; text-align: center; height: var(--control-in); padding: 0 var(--space-4); margin-right: 0; }
 .cd-vd .cd-na { display: block; width: 100%; padding: 0 var(--space-4); font-size: var(--type-15); color: var(--muted); text-align: right; }
 .cd-v.def { grid-template-columns: minmax(0, 1fr) auto; min-height: 34px; color: var(--ink-2); }
@@ -6938,6 +6947,86 @@ button.lk-title:hover b, .lk-more:hover { text-decoration: underline; }
   .lk-marks > span { gap: var(--space-4); }
   .lk-corner { max-height: calc(100% - 12px); overflow: auto; top: 6px; }
 }
+
+/* Farm walk · water checks (PhoneWalk, round 23). */
+:root {
+  --w-amber-tint: #fbf3e3;
+  --w-track: #c9d3cd;
+}
+dialog.walk-view {
+  background: var(--w-ground); color: var(--w-ink); font: 500 var(--type-15)/1.35 var(--body);
+  width: min(100%, 420px); max-width: 100%; max-height: 94dvh; padding: var(--space-16);
+  border: 0; overflow: auto; overflow-wrap: anywhere;
+}
+body.phone dialog.walk-view {
+  height: 100dvh; max-height: 100dvh; margin: 0 auto; border-radius: 0;
+  padding-top: max(var(--space-12), env(safe-area-inset-top));
+  padding-bottom: max(var(--space-24), env(safe-area-inset-bottom));
+}
+.walk-view button {
+  border: 0; background: transparent; padding: 0; min-height: var(--control-phone); text-align: left;
+  color: inherit; font: inherit; cursor: pointer; min-width: 0; white-space: normal;
+}
+.walk-view button:disabled { cursor: default; opacity: .55; }
+.walk-view button:focus-visible { outline: 2px solid var(--w-ink); outline-offset: 3px; }
+.walk-view button.walk-link { font-weight: 700; text-align: center; min-width: var(--control-phone); }
+.walk-view img { display: block; object-fit: cover; border-radius: var(--corner-12); flex: none; }
+.walk-content, .walk-card, .walk-pictures, .walk-tile { display: flex; flex-direction: column; gap: var(--space-12); }
+.walk-content { outline: 0; }
+.walk-card { padding: var(--space-16); border-radius: var(--corner-20); background: var(--w-card); box-shadow: var(--w-card-shadow); }
+.walk-card h3, .walk-view h2 { margin: 0; font: 700 var(--type-24)/1.2 var(--body); letter-spacing: -.015em; }
+.walk-view h2 { font-size: var(--type-32); line-height: 34px; }
+.walk-line, .walk-actions, .walk-photo, .walk-choice { display: flex; align-items: center; gap: var(--space-12); }
+.walk-line > :last-child:not(:only-child), .walk-actions > :last-child:not(:only-child) { margin-left: auto; }
+.walk-line > span, .walk-choice > span, .walk-photo > span { min-width: 0; flex: 1; }
+.walk-line > .walk-chip { flex: none; }
+.walk-line b, .walk-line span span, .walk-choice b, .walk-photo b { display: block; }
+.walk-line b { font-size: var(--type-18); line-height: 1.25; }
+.walk-choice b { font-size: var(--type-15); line-height: 1.35; }
+.walk-kick, .walk-note { display: block; color: var(--w-soft); font-size: var(--type-13); }
+.walk-kick { font-size: var(--type-11); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.walk-actions:empty { height: var(--space-12); }
+.walk-progress { display: flex; gap: var(--space-4); }
+.walk-progress > * { height: 5px; flex: 1; background: var(--w-track); border-radius: var(--corner-4); }
+.walk-progress b { background: var(--w-ink); }
+.walk-view .walk-key { background: var(--w-ink); color: var(--w-card); text-align: center; min-height: 48px;
+  border-radius: var(--corner-12); font-weight: 700; padding: var(--space-8) var(--space-12); box-shadow: 0 3px 0 var(--w-key-ink-lip); }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-view .walk-key:active { transform: translateY(2px); }
+}
+.walk-view .walk-choice, .walk-view .walk-tile {
+  padding: var(--space-12); border-radius: var(--corner-20); box-shadow: inset 0 0 0 1.5px var(--w-key-lip);
+}
+.walk-why, .walk-error { font-size: var(--type-13); border-radius: var(--corner-12); padding: var(--space-12); background: var(--w-amber-tint); }
+.walk-why b, .walk-error { color: var(--w-amber); }
+.walk-chip { display: inline-flex; align-items: center; gap: var(--space-8); align-self: flex-start; padding: var(--space-4) var(--space-12);
+  border-radius: var(--corner-pill); font-size: var(--type-13); font-weight: 700; background: var(--w-band-wet); color: var(--w-wet); }
+.walk-chip::before, .walk-meter { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: var(--corner-pill); background: currentColor; }
+.walk-red { background: var(--w-leak-pale); }
+.walk-red b, .walk-chip.walk-red { color: var(--w-leak-ink); }
+.walk-chip.walk-red::before { background: var(--w-leak); }
+.walk-green { background: var(--w-green-pale); }
+.walk-green b, .walk-chip.walk-green { color: var(--w-green); }
+.walk-grid { display: grid; grid-template-columns: fit-content(35%) repeat(3, minmax(0, 1fr)); gap: var(--space-8); align-items: center; }
+.walk-grid .walk-kick { text-align: center; }
+.walk-grid button { display: grid; place-items: center; position: relative; background: var(--w-row-pale); border-radius: var(--corner-12); }
+.walk-grid button[aria-pressed=true] { background: var(--w-leak-pale); }
+.walk-grid svg { fill: var(--w-leak); }
+.walk-grid button[aria-pressed=false] svg { visibility: hidden; }
+.walk-meter { color: var(--w-run-deep); }
+.walk-note.walk-line { display: flex; gap: var(--space-8); }
+.walk-grid .walk-meter { position: absolute; right: 6px; top: 6px; }
+.walk-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12); }
+.walk-tiles .walk-tile { gap: var(--space-8); text-align: center; padding: var(--space-8); }
+.walk-tile img { width: 100%; aspect-ratio: 1; }
+.walk-photo img { width: 84px; height: 60px; }
+.walk-tiles .walk-note, .walk-photo .walk-note { margin-top: var(--space-4); }
+.walk-pictures button.walk-choice { padding: var(--space-8); }
+.walk-pictures img { width: 84px; height: 84px; }
+.walk-answered img { width: 64px; height: 64px; }
+.walk-roots, .walk-view .walk-current, .walk-view button[aria-pressed=true] { box-shadow: 0 0 0 2.5px var(--w-ink); }
+.walk-roots h3 { color: var(--w-wet); }
+.walk-roots .walk-note b { color: var(--w-ink); }
 
 /* ── Water: house season chart (js/waterseason.js, #862) ── */
 .ws-host { grid-column: 1 / -1; min-width: 0; }

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Soil meters: meter card, March To do, and meter scale sheet (#861).
  * Draws the meter card in % of usable water, the March To do ("Mark full and refill point", House A first),
  * and the meter's own scale sheet as a tank (rounds 18–21, STYLE.md, js/watercharts.js).
@@ -331,13 +332,16 @@
   }
 
   function readCoreMeterFromRules(placement, ctx) {
-    const FC = root.LRFFarmCore;
-    if (!FC || !placement) {
+    if (!placement) {
       return null;
     }
-    if (typeof FC.meterReading === 'function') {
+    const FC = root.LRFCore;
+    if (FC && typeof FC.meterReading === 'function') {
       try {
-        return FC.meterReading(placement, ctx || {});
+        const out = FC.meterReading(placement, ctx || {});
+        if (out != null) {
+          return out;
+        }
       } catch (_) {
         return null;
       }
@@ -346,7 +350,7 @@
       const sw = ctx.soilWaterResult;
       const list = Array.isArray(sw.meters) ? sw.meters : [];
       const hit = list.find(function (m) {
-        return m && (m.placementId === placement.id || m.id === placement.id);
+        return m && placement.id != null && (m.placementId === placement.id || m.id === placement.id);
       });
       return {
         bands: sw.bands || null,
@@ -1807,13 +1811,16 @@
       body.appendChild(right);
       wrap.appendChild(body);
 
-      /* Remaining unmarked meters list (House A first) */
+      /* Remaining unmarked meters list (House A first when unmarked meters sit in House A) */
       if (unmarked.length) {
         const foot = el('div', 'mc-todo-foot');
         const footHead = el('div', 'mc-todo-foot-head');
+        const hasHouseA = unmarked.some(function (item) {
+          return Boolean(item && isHouseA(item.garden));
+        });
         const leftLabel = unmarked.length === 1
           ? '1 meter left'
-          : unmarked.length + ' meters left · House A first';
+          : unmarked.length + ' meters left' + (hasHouseA ? ' · House A first' : '');
         const leftCount = el('span', 'mc-todo-left', leftLabel);
         leftCount.dataset.hook = 'meter-todo-remaining';
         footHead.appendChild(leftCount);

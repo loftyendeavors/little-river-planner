@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the map's lenses, and the year in twelve maps.
  *
  * A menu on the map's date strip ("Whole season ▾", build 1 of the look, #139; in the tool row after Labels from Dec 5, moved

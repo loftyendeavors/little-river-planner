@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What is changed on the Climate page and not yet sent, and how it is sent (#505, #696); with the set points of a house's day,
  * in their block. An open house's controls (js/climateboard.js) and its set points share one draft per house.
  *
@@ -14,9 +15,9 @@
  * Until /houses/status says { changes: true } nothing here can be pressed and none is asked. What a house is set to comes with its reading
  * before that (js/climateview.js), and is then only to look at: look(h).
  *
- * start(view) gives back { fill, draft, ready } for the page, and for the board { act, all, apply, changed, check, clockOfText,
- * draft, draw, drop, edit, failSafeF, gate, guard, historyOf, hourly, isBlocked, look, minSetF, needsReview, nudge, offered, onDraw,
- * pilot, put, putBack, read, ready, running, sendable, setTo, settings, stages, state, still, value, was, whole }.
+ * start(view) gives back { fill, draft, ready } for the page, and for the board { act, all, apply, canPutBack, canUndo, changed, check,
+ * clockOfText, draft, draw, drop, edit, failSafeF, gate, guard, historyOf, hourly, isBlocked, look, minSetF, needsReview, nudge, offered,
+ * onDraw, pilot, put, putBack, read, ready, running, sendable, setTo, settings, stages, state, still, value, was, whole }.
  * view: oldRead (is a house's reading old), status (the service's last word on itself), ask (js/service.js), changed (draw what a draft
  * changes elsewhere on the page), reload (read the houses again), words (a change in words, from the board).
  */
@@ -169,16 +170,15 @@
       return p ? { ...Object.fromEntries(ORDER.map(k => [k, p[FIELD[k]]])), start: Object.fromEntries(ORDER.map(k => [k, p[START[k]]])) } : null;
     }
     /** The lowest set point offered on a house's dials and steppers: the glass house must start heating at 50 °F or warmer, after offsets. */
-    function minSetF(h) {
+    function minSetFor(h, set) {
+      if (h.id !== 'glass') return LEAST;
+      if (!set) return null;
       const floor = HC.heatFloor(h.id, settings(h));
-      if (h.id === 'glass') {
-        const set = all(h);
-        const offsets = [set.h1, set.h2].filter(x => x && x.mode === 'AUTO').map(x => x.offset);
-        if (!offsets.every(x => Number.isInteger(x) && x >= 0 && x <= 31)) return null;
-        return Math.max(50, Number.isFinite(floor) ? floor : 50) + Math.max(0, ...offsets);
-      }
-      return LEAST;
+      const offsets = [set.h1, set.h2].filter(x => x && x.mode === 'AUTO').map(x => x.offset);
+      if (!offsets.every(x => Number.isInteger(x) && x >= 0 && x <= 31)) return null;
+      return Math.max(50, Number.isFinite(floor) ? floor : 50) + Math.max(0, ...offsets);
     }
+    const minSetF = h => minSetFor(h, settings(h) ? all(h) : null);
     /** The glass house's physical fail-safe thermostat temperature, if any. */
     function failSafeF(h) {
       const boiler = h.gear && h.gear.boiler;
@@ -370,6 +370,14 @@
       draw(h);
       return true;
     }
+    /** Never send to the glass house while an AUTO heater offset cannot be read. */
+    function unreadOffset(h) {
+      if (minSetF(h) !== null) return false;
+      const why = gate(h) || 'Heater offset not read. Read the glass house settings again before making changes.';
+      Object.assign(of(h.id), { wait: null, said: { bad: true, text: 'Not sent. ' + why } });
+      draw(h);
+      return true;
+    }
     function preflight(h, changes) {
       const mine = of(h.id);
       if (!changes.length) return false;
@@ -379,6 +387,7 @@
         draw(h);
         return false;
       }
+      if (unreadOffset(h)) return false;
       if (cold(h)) return false;
       if (frozen(h)) return false;
       return true;
@@ -434,6 +443,7 @@
       const wait = mine.wait;
       if (!wait || mine.busy || Date.now() - wait.at < READ_IT) return;
       if (offlineGuard(h)) return;
+      if (unreadOffset(h)) return;
       if (cold(h)) return;
       if (frozen(h)) return;
       mine.wait = null;
@@ -522,10 +532,12 @@
     }
     /** Whether a recorded set point change can be put back without falling under the house's minimum or freeze floor. */
     function canPutBack(h, stageKey, rec) {
-      if (!rec || !Number.isFinite(rec.was) || rec.was < minSetF(h)) {
+      const s = settings(h);
+      const lo = minSetF(h);
+      const setLo = minSetFor(h, s && s.set);
+      if (!rec || !Number.isFinite(rec.was) || lo === null || setLo === null || rec.was < Math.max(lo, setLo)) {
         return false;
       }
-      const s = settings(h);
       const cur = was(h, 'prog1');
       if (s && cur) {
         const base = Number.isFinite(rec.to)
@@ -543,14 +555,21 @@
       if (!back) {
         return false;
       }
-      if (back.prog1 && ORDER.some(k => Number.isFinite(back.prog1[FIELD[k]]) && back.prog1[FIELD[k]] < minSetF(h))) {
+      const s = settings(h);
+      const baseSet = afterSet || (s && s.set) || null;
+      const undoSet = baseSet ? { ...baseSet, ...back } : null;
+      const lo = minSetF(h);
+      const undoLo = minSetFor(h, undoSet);
+      if (lo === null || undoLo === null) {
         return false;
       }
-      const s = settings(h);
-      if (s) {
-        const undoSet = { ...afterSet, ...back };
+      const floor = Math.max(lo, undoLo);
+      if (back.prog1 && ORDER.some(k => FIELD[k] in back.prog1 && (!Number.isFinite(back.prog1[FIELD[k]]) || back.prog1[FIELD[k]] < floor))) {
+        return false;
+      }
+      if (s && baseSet) {
         const undoProg = back.prog1 || afterProg;
-        if (HC.freezeAfter(h.id, afterSet, undoSet, afterProg, undoProg, s)) {
+        if (HC.freezeAfter(h.id, baseSet, undoSet, afterProg, undoProg, s)) {
           return false;
         }
       }
@@ -579,6 +598,7 @@
       const mine = of(h.id);
       if (!mine.undo || mine.busy || mine.wait) return;
       if (offlineGuard(h)) return;
+      if (gate(h)) return;
       mine.suggested.clear();
       mine.d = { ...mine.undo };
       mine.undo = null;
@@ -707,7 +727,7 @@
         const ok = button('OK', 'small', () => { mine.said = null; mine.shut = false; draw(h); });
         if (isBlocked(h)) {
           pair(clearButton(h), ok);
-        } else if (mine.undo) {
+        } else if (mine.undo && minSetF(h) !== null) {
           const back = button('Put it back', 'small', () => undo(h));
           back.disabled = still(h);
           pair(back, ok);
@@ -793,7 +813,7 @@
           apart.addEventListener('click', () => setTo(h, 'dif', degrees + 1, true));
           r.appendChild(el('output', 'cl-set-v' + (p.difsp !== old.difsp ? ' moved' : ''), degrees + '°F')).hidden = true;
         } else if (live) {
-          r.appendChild(stepper({ key: 'sp-' + key, cls: 'key', text: degrees + '°F', still: no, low: degrees <= lo, high: degrees >= MOST, moved: p[FIELD[key]] !== old[FIELD[key]] && `was ${old[FIELD[key]]}°F`,
+          r.appendChild(stepper({ key: 'sp-' + key, cls: 'key', text: degrees + '°F', still: no, low: lo === null || degrees <= lo, high: lo === null || degrees >= MOST, moved: p[FIELD[key]] !== old[FIELD[key]] && `was ${old[FIELD[key]]}°F`,
             down: `One degree lower by ${name}`, up: `One degree higher by ${name}`, by: way => nudge(DRAWN.house, key, way) }));
         } else {
           r.appendChild(el('output', 'cl-set-v', degrees + '°F'));
@@ -864,7 +884,7 @@
       if (box.body.isConnected) draw(h);
       else requestAnimationFrame(() => draw(h));
     }
-    return { act, all, apply, changed, check, clearButton, clockAt, clockOfText, draft, draw, drop, edit, failSafeF, fill, gate, guard, historyOf, hourly, isBlocked, look, minSetF, needsReview, nudge, offered, onDraw: run => AFTER.push(run), pilot, put, putBack, read, ready, running, sendable, setTo, settings, stages: h => stagesOf(h, draft(h.id)), state: of, still, value, was, whole };
+    return { act, all, apply, canPutBack, canUndo, changed, check, clearButton, clockAt, clockOfText, draft, draw, drop, edit, failSafeF, fill, gate, guard, historyOf, hourly, isBlocked, look, minSetF, needsReview, nudge, offered, onDraw: run => AFTER.push(run), pilot, put, putBack, read, ready, running, sendable, setTo, settings, stages: h => stagesOf(h, draft(h.id)), state: of, still, value, was, whole };
   }
   root.LRFClimateSet = { start, stepper, button, holding, STAGE, FIELD, START, HOURLY_LIMIT };
 })(typeof window !== 'undefined' ? window : globalThis);

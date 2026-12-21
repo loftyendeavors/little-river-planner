@@ -1,5 +1,7 @@
 # Ideas backlog
 
+*Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
+
 Future features for the planner that are not scheduled. Nothing here is work yet: an idea becomes work only as an issue with a tier and a context pack (AGENTS.md §1), placed by `docs/ROADMAP.md`. This page exists so that no idea is lost between sessions.
 
 Any agent or the owner may add a row. Keep each row to one line of notes; an idea that needs research gets its own brief, linked from the row. The same list is kept as a doc in the claude.ai project "TLRF Crop Planner".
@@ -8,6 +10,10 @@ Any agent or the owner may add a row. Keep each row to one line of notes; an ide
 |---|---|---|---|---|
 | Scouting log with observation capture | Field data | Researching | Dec 2026 | Observations tied to a bed and a planting: date, place, category (pest, disease, nutrition, irrigation, stand, harvest readiness), severity, note, photos, source. Phone capture first (voice memo and photos), then camera glasses (Ray-Ban Meta Gen 3 chosen Dec 18, 2026: Meta's toolkit reaches iPhone apps; Google's glasses SDK needs an Android phone), then camera-watched sticky traps in the houses. Brief: https://claude.ai/artifact/TX4ZH4awwqFap9V5kxzAq5 |
 | Observation intake endpoint | Integrations | Idea | Dec 2026 | One entry point any source can post an observation to (an iPhone Shortcut, the glasses, Claude, Gemini). Through an API, never a script driving a browser tab. |
+| [Count seed by voice](field-voice.md#seed-inventory) | Seeds | Idea | Dec 2026 | First job to try with Scout on the Meta glasses. Recount a named lot, check whether there is enough for the next sowing and hear what is still on order. (From #871.) |
+| [Record a harvest by voice](field-voice.md#harvest-recording) | Harvest | Idea | Dec 2026 | Name the planting and the weight at the scale. Check whether culls are included and record each basket once. (From #871.) |
+| [Follow the farm walk by voice](field-voice.md#guided-farm-walk) | Walk | Idea | Dec 2026 | Hear the next check, record a reading against the right plant or spot, set a follow-up and pick up at the same stop after an interruption. (From #871.) |
+| [Remember whether a watering or feed recommendation worked](design/proposals/897/LastWatering.html) | Water | Idea | Dec 2026 | Drawing only, waiting for the owner's keep (#897): the last run beside what the meter did next, and an honest "unknown" when a reading is missing. |
 | Dock drone for outdoor sweeps | Field data | Parked | Dec 2026 | Self-launching, self-charging drone. About $24,000 with the dock (DJI Dock 3, Sept 2026 US listings), needs an FAA waiver to fly unwatched, and carries no multispectral camera. Revisit only if acreage grows past a daily walk and the FAA's Part 108 rule is final. Flights would feed the scouting log as draft observations to confirm on the next walk. |
 | Farm dashboard | Shell | Idea | Dec 2026 | One page of widgets for the whole farm: money, crop health, trends, what needs dealing with. Its own page; each widget opens where the thing is acted on. Claude draws it first. See `docs/PRODUCT.md`. |
 | Chef links with requests | Forecast | Planned | Dec 2026 | Scheduled Dec 18 for before the chef sessions: #711 (merged), #712, #713, #731. See `docs/PRODUCT.md`. |

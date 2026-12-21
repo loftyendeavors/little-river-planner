@@ -30,7 +30,7 @@ const before = JSON.parse(fs.readFileSync(path.join(REPO, 'tools/builds-before.j
 try { git('cat-file', '-e', `${before.upto}^{commit}`); } catch (_) { stop(`tools/builds-before.json's commit ${before.upto.slice(0, 7)} is not in this clone's history: fetch more of it (fetch-depth 0)`); }
 
 // the builds since: main's first-parent line from that commit to here, oldest first, each that changes what a browser is served
-const SERVED = /^(index\.html|manifest\.webmanifest|(js|css|fonts|icons)\/)/, WRITTEN = new Set(['js/built.js', 'sw.js']);
+const SERVED = /^(index\.html|manifest\.webmanifest|(js|css|fonts|icons|pictures)\/)/, WRITTEN = new Set(['js/built.js', 'sw.js']);
 const next = label => { const parts = String(label).split('.'), last = parts.pop(); return [...parts, String(parseInt(last, 10) + 1).padStart(last.length, '0')].join('.'); };
 const day = iso => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 const commits = git('rev-list', '--first-parent', '--reverse', `${before.upto}..HEAD`).split('\n').filter(Boolean);

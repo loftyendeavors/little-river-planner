@@ -580,3 +580,260 @@ test('deny every product with a reason and release the whole request without an 
   await run();
   assert.equal(posts.length,0);
 });
+
+test('background QuickBooks drain keeps book revision so immediate dispatch and next-crate pack succeed', async () => {
+  const {farm,chef,act,run,send,posts,saved}=setup();
+  await chef(cart(item(6000)),'a');
+  await chef(cart(item(6000)),'b');
+  let v=await farm();
+  const orderA=v.orders.find(o=>o.buyer==='a');
+  const orderB=v.orders.find(o=>o.buyer==='b');
+  v=await farm(act(v,'reserve',{key:orderA.key}),harvest,sheet('a'));
+  v=await farm(act(v,'reserve',{key:orderB.key}),harvest,sheet('b'));
+  const packedA=await farm(act(v,'pack',{key:orderA.key,packed:[{amount:6000}]}));
+  await run();
+  assert.equal(posts.length,1);
+  assert.equal((await saved()).revision,packedA.revision);
+  const dispatchedA=await farm(act(packedA,'dispatch',{key:orderA.key}));
+  assert.equal(dispatchedA.orders.find(o=>o.key===orderA.key).dispatchedAt,now);
+  assert.equal(dispatchedA.orders.find(o=>o.key===orderA.key).invoice.number,'202');
+
+  const packedB=await farm(act(dispatchedA,'pack',{key:orderB.key,packed:[{amount:6000}]}));
+  let releaseInvoice;
+  const inflight=new Promise(resolve=>{releaseInvoice=resolve;});
+  let postingStarted;
+  const waitPosting=new Promise(resolve=>{postingStarted=resolve;});
+  const draining=run(async (url,options)=>{
+    if (url.includes('/invoice?')) {
+      postingStarted();
+      await inflight;
+    }
+    return send(url,options);
+  });
+  await waitPosting;
+  assert.equal((await saved()).revision,packedB.revision);
+  const dispatchedB=await farm(act(packedB,'dispatch',{key:orderB.key}));
+  releaseInvoice();
+  await draining;
+  assert.equal(posts.length,2);
+  const afterB=await saved();
+  assert.equal(afterB.revision,dispatchedB.revision);
+  assert.equal(afterB.orders.find(o=>o.key===orderB.key).dispatchedAt,now);
+  assert.equal(afterB.orders.find(o=>o.key===orderB.key).invoice.state,'created');
+
+  await chef(cart(item(4000)),'a');
+  const beforeApprove=await farm();
+  const orderC=beforeApprove.orders.find(o=>o.state==='pending');
+  const approvedC=await farm(act(beforeApprove,'approve',{key:orderC.key}),harvest,sheet('a'));
+  await run(async (url,options)=>{
+    const res=await send(url,options);
+    if (url.includes('/invoice?')) throw Error('Lost reply');
+    return res;
+  });
+  assert.equal((await saved()).revision,approvedC.revision);
+  await run(send,now+86400000);
+  assert.equal((await saved()).revision,approvedC.revision);
+  assert.equal((await farm()).orders.find(o=>o.key===orderC.key).invoice.state,'check');
+  const dispatchedC=await farm(act(approvedC,'dispatch',{key:orderC.key}));
+  assert.equal(dispatchedC.orders.find(o=>o.key===orderC.key).dispatchedAt,now);
+});
+
+test('concurrent background drain ETag writes never fail a grower press or double-post an invoice', async () => {
+  const {env,farm,chef,act,run,posts,saved}=setup();
+  await chef(cart(item(6000)),'a');
+  await chef(cart(item(6000)),'b');
+  let v=await farm();
+  const orderA=v.orders.find(o=>o.buyer==='a');
+  const orderB=v.orders.find(o=>o.buyer==='b');
+  v=await farm(act(v,'reserve',{key:orderA.key}),harvest,sheet('a'));
+  v=await farm(act(v,'reserve',{key:orderB.key}),harvest,sheet('b'));
+  const packedA=await farm(act(v,'pack',{key:orderA.key,packed:[{amount:6000}]}));
+
+  const realGet=env.BOOK.get;
+  let injectDrain=true;
+  env.BOOK.get=async k=>{
+    const obj=await realGet(k);
+    if (injectDrain && k==='orders/v1') {
+      injectDrain=false;
+      await run();
+    }
+    return obj;
+  };
+  let dispatchedA;
+  await assert.doesNotReject(async ()=>{
+    dispatchedA=await farm(act(packedA,'dispatch',{key:orderA.key}));
+  });
+  env.BOOK.get=realGet;
+  assert.equal(posts.length,1);
+  assert.equal(dispatchedA.orders.find(o=>o.key===orderA.key).dispatchedAt,now);
+  assert.equal(dispatchedA.orders.find(o=>o.key===orderA.key).invoice.state,'created');
+
+  const packedB=await farm(act(dispatchedA,'pack',{key:orderB.key,packed:[{amount:6000}]}));
+  await Promise.all([run(),run()]);
+  assert.equal(posts.length,2);
+  assert.equal((await saved()).revision,packedB.revision);
+
+  await chef(cart(item(4000)),'a');
+  const pendingC=(await farm()).orders.find(o=>o.state==='pending');
+  const approvedC=await farm(act(await farm(),'approve',{key:pendingC.key}),harvest,sheet('a'));
+  let injectDispatch=true;
+  env.BOOK.get=async k=>{
+    const obj=await realGet(k);
+    if (injectDispatch && k==='orders/v1') {
+      injectDispatch=false;
+      await farm(act(approvedC,'dispatch',{key:pendingC.key}));
+    }
+    return obj;
+  };
+  await run();
+  env.BOOK.get=realGet;
+  assert.equal(posts.length,3);
+  const finalBook=await saved();
+  const savedC=finalBook.orders.find(o=>o.key===pendingC.key);
+  assert.equal(savedC.dispatchedAt,now);
+  assert.equal(savedC.invoice.state,'created');
+  assert.equal(finalBook.revision,approvedC.revision+1);
+
+  await chef(cart(item(2000)),'b');
+  const pendingD=(await farm()).orders.find(o=>o.state==='pending');
+  await farm(act(await farm(),'approve',{key:pendingD.key}),harvest,sheet('b'));
+  let injectKitchenDrain=true;
+  env.BOOK.get=async k=>{
+    const obj=await realGet(k);
+    if (injectKitchenDrain && k==='orders/v1') {
+      injectKitchenDrain=false;
+      await run();
+    }
+    return obj;
+  };
+  await assert.doesNotReject(()=>chef(cart(item(2000)),'a'));
+  env.BOOK.get=realGet;
+  assert.equal(posts.length,4);
+});
+
+function fakeHost() {
+  let html='', els=new Map(), packs=[];
+  const makeEl=(tag,attrs={})=>{
+    const classes=new Set((attrs.class||'').split(/\s+/).filter(Boolean));
+    const el={
+      tag,attrs:{...attrs},dataset:{},textContent:'',hidden:'hidden' in attrs,disabled:'disabled' in attrs,
+      checked:'checked' in attrs,value:attrs.value ?? '',
+      get valueAsNumber(){ return this.value==='' ? NaN : Number(this.value); },
+      get validity(){
+        const n=this.valueAsNumber, min=attrs.min!=null?Number(attrs.min):-Infinity, max=attrs.max!=null?Number(attrs.max):Infinity;
+        const step=attrs.step && attrs.step!=='any' ? Number(attrs.step) : null;
+        const badStep=step && Number.isFinite(n) && Math.abs(n/step - Math.round(n/step)) > 1e-6;
+        const rangeOverflow=Number.isFinite(n) && n>max;
+        const rangeUnderflow=Number.isFinite(n) && n<min;
+        return { valid:this.value!=='' && Number.isFinite(n) && !rangeOverflow && !rangeUnderflow && !badStep, rangeOverflow };
+      },
+      classList:{ add:c=>classes.add(c), toggle:(c,v)=>v?classes.add(c):classes.delete(c), contains:c=>classes.has(c) },
+      setAttribute:(k,v)=>{ el.attrs[k]=String(v); },
+      getAttribute:k=>el.attrs[k] ?? null,
+      hasAttribute:k=>k in el.attrs,
+      matches:sel=>sel.split(',').some(part=>{
+        const m=part.trim().match(/^\[data-([a-z-]+)\]$/);
+        return m ? Object.hasOwn(el.dataset,m[1].replace(/-([a-z])/g,(_,c)=>c.toUpperCase())) : false;
+      }),
+      closest:sel=>{
+        const m=sel.match(/^\[data-([a-z-]+)\]$/);
+        if (m && Object.hasOwn(el.dataset,m[1].replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))) return el;
+        return null;
+      }
+    };
+    for (const [k,v] of Object.entries(attrs)) {
+      if (k.startsWith('data-')) el.dataset[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=v;
+    }
+    return el;
+  };
+  const parse=markup=>{
+    els=new Map();
+    packs=[];
+    const tagRe=/<(input|button|label|small|b)\b([^>]*)>/g;
+    for (const m of markup.matchAll(tagRe)) {
+      const attrs={};
+      for (const a of m[2].matchAll(/([a-z-]+)(?:="([^"]*)")?/g)) attrs[a[1]]=a[2] ?? '';
+      const el=makeEl(m[1],attrs);
+      if (attrs.id) els.set('#'+attrs.id,el);
+      for (const k of Object.keys(attrs)) {
+        if (k.startsWith('data-')) {
+          if (!els.has(`[${k}]`)) els.set(`[${k}]`,el);
+          if (attrs[k]!=='') els.set(`[${k}="${attrs[k]}"]`,el);
+        }
+      }
+      if ('data-pack' in attrs) packs.push(el);
+    }
+  };
+  const host={
+    inert:false,isConnected:true,classList:{ add(){} },
+    closest:()=>null,
+    get innerHTML(){ return html; },
+    set innerHTML(v){ html=String(v); parse(html); },
+    querySelector:sel=>els.get(sel) || null,
+    querySelectorAll:sel=>sel==='[data-pack]' ? packs : []
+  };
+  return host;
+}
+
+test('Orders screen keeps loaded view and typed crate weights intact on any action or refresh error', async () => {
+  const {farm,chef,act}=setup();
+  await chef(cart(item(12000)),'a');
+  const reserved=await farm(act(await farm(),'reserve'),harvest,sheet('a'));
+  const orderKey=reserved.orders[0].key;
+  let nextReply=async ()=>structuredClone(reserved);
+  const host=fakeHost();
+  const source={};
+  await ui.mount(host,input=>nextReply(input),source);
+  assert.match(host.innerHTML,/Restaurant orders/);
+
+  const inspect=host.querySelector(`[data-key="${orderKey}"]`);
+  host.onclick({target:inspect});
+  const weightInput=host.querySelector('[data-pack="0"]');
+  const checkedInput=host.querySelector('[data-checked="0"]');
+  const lossInput=host.querySelector('[data-loss="0"]');
+  assert.equal(weightInput.value,'12');
+  weightInput.value='9.5';
+  host.oninput({target:weightInput});
+  lossInput.checked=true;
+  host.oninput({target:lossInput});
+  checkedInput.checked=true;
+  host.oninput({target:checkedInput});
+  assert.equal(host.querySelector('#fo-total').textContent,'$19.00');
+  assert.equal(host.querySelector('[data-go="pack"]').disabled,false);
+
+  nextReply=async ()=>{ throw Error('Orders changed. Refresh before deciding.'); };
+  await host.onclick({target:host.querySelector('[data-go="pack"]')});
+  assert.match(host.innerHTML,/Restaurant orders/);
+  assert.match(host.innerHTML,/fo-tabs/);
+  assert.match(host.innerHTML,/Orders changed\. Refresh before deciding\./);
+  assert.equal(host.querySelector('[data-pack="0"]').value,'9.5');
+  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
+  assert.equal(host.querySelector('[data-checked="0"]').checked,true);
+
+  nextReply=async ()=>{ throw Error('Could not confirm. Refresh orders before trying again.'); };
+  await host.onclick({target:host.querySelector('[data-go="refresh"]')});
+  assert.match(host.innerHTML,/Restaurant orders/);
+  assert.match(host.innerHTML,/Could not confirm\. Refresh orders before trying again\./);
+  assert.equal(host.querySelector('[data-pack="0"]').value,'9.5');
+  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
+
+  host.querySelector('[data-pack="0"]').value='8.25';
+  host.oninput({target:host.querySelector('[data-pack="0"]')});
+  nextReply=async ()=>{ throw Error('Temporary disconnect'); };
+  await source.resume();
+  assert.match(host.innerHTML,/Restaurant orders/);
+  assert.match(host.innerHTML,/Temporary disconnect/);
+  assert.equal(host.querySelector('[data-pack="0"]').value,'8.25');
+
+  nextReply=async ()=>structuredClone(reserved);
+  await host.onclick({target:host.querySelector('[data-go="refresh"]')});
+  assert.equal(host.querySelector('[data-pack="0"]').value,'8.25');
+  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
+  assert.equal(host.querySelector('[data-checked="0"]').checked,false);
+
+  const coldHost=fakeHost();
+  await ui.mount(coldHost,async ()=>{ throw Error('Finish Cloud sync, then refresh orders.'); });
+  assert.match(coldHost.innerHTML,/Finish Cloud sync, then refresh orders\./);
+  assert.match(coldHost.innerHTML,/Refresh orders/);
+});
+

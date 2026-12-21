@@ -28,6 +28,10 @@ for (const dir of ['css', 'js', 'fonts']) fs.rmSync(path.join(outDir, dir), { re
 for (const f of fs.readdirSync(path.join(appDir, 'js')).filter(f => f.endsWith('.js')).sort()) files.push(put(`js/${f}`, read(`js/${f}`)));
 files.push(put('css/app.css', read('css/app.css')));
 
+for (const file of require('./walk_pictures.cjs')) {
+  files.push(put(file, fs.readFileSync(path.join(appDir, file))));
+}
+
 const FONTS = [
   ['Bricolage Grotesque', 'bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', '200 800', '75% 100%'],
   ['Instrument Sans', 'instrument-sans', 'instrument-sans-latin-standard-normal.woff2', '400 700', '75% 100%'],

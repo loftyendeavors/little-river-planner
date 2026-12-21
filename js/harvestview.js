@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the Forecast page (the view still called 'harvest' inside the planner).
  *
  * What the plan is expected to give, by day, week or month: vegetables, microgreen trays and flower

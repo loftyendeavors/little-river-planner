@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Crop data: what the page shows of a crop, worked out and never drawn.
  *
  * The page (js/cropview.js) holds no figure of its own, and neither does this file. Everything here is read from the engine:

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — planning engine.
  *
  * Pure functions over a plan. A plan is read in the record shapes a full
@@ -1155,9 +1156,9 @@
         groups.get(key).push(b);
       }
 
-      function packGroup(id, list) {
+      function packGroup(id, list, trayOffset = 0) {
         const hasLockedShared = list.some(b => b._lockedSlot && b._lockedSlot.shared);
-        if (list.length < 2 && !hasLockedShared) return;
+        if (list.length < 2 && !hasLockedShared) return null;
         const tray = list[0].plan.tray;
         const wool = list[0].plan.medium === 'rockwool';
         const occupied = [];
@@ -1225,6 +1226,7 @@
           crops: new Set(ordered.map(b => b.members[0].r.c.id)).size,
           carriers: wool ? trays : 0,
           ...(hasLockedShared ? { locked: true } : {}),
+          ...(trayOffset > 0 ? { trayOffset } : {}),
           parts: ordered.map(b => ({ batchId: b.id, first: b.memberIds[0], cells: b.plan.cells, rows: b.plan.rowsSown, from: b._rowsFrom, to: b._rowsTo }))
         };
         for (const b of ordered) {
@@ -1256,6 +1258,7 @@
             });
           }
         }
+        return group;
       }
 
       for (const [id, list] of groups) {
@@ -1274,8 +1277,12 @@
         const cutoff = cutoffFor(list);
         const sealed = doneList.length > 0 && openList.length > 0 && !!(cutoff && doneDay && cutoff > doneDay);
         if (sealed) {
-          packGroup(id, doneList);
-          packGroup(id + '|open', openList);
+          const doneGroup = packGroup(id, doneList);
+          const per = doneGroup && doneGroup.tray && doneGroup.tray.rows > 0 ? doneGroup.tray.rows : 0;
+          const keptMax = doneGroup && per > 0
+            ? doneList.reduce((m, b) => Math.max(m, Math.ceil(b._rowsTo / per)), 0)
+            : 0;
+          packGroup(id + '|open', openList, keptMax);
         } else {
           packGroup(id, list);
         }

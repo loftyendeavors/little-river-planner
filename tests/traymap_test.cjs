@@ -64,4 +64,79 @@ const mSheetDone = TM.materials([rw3], () => 0.2, 2.8);
 check('finishing a whole rockwool sheet drops it while keeping a partially sown sheet', mSheetAll.sheets === 4 && mSheetPart.sheets === 4 && mSheetDone.sheets === 3 && mSheetDone.trays === 0 && JSON.stringify(mSheetDone.sizes) === JSON.stringify([{ cells: 98, wool: true, n: 3 }]), { mSheetAll, mSheetPart, mSheetDone });
 const noRows = line('nr', 'Fallback', 'Tomato', T128, 16, { group: g4 });
 check('groupTrays returns 0 for an empty list and falls back to group trays when row spans are absent', TM.groupTrays(g4, []) === 0 && TM.groupTrays(g4, [noRows]) === 4, [TM.groupTrays(g4, []), TM.groupTrays(g4, [noRows])]);
+const wgPart = { id: 'wg-part', tray: W98, trays: 1, medium: 'rockwool' };
+const wtPart = line('wt-part', 'Willow Tide', 'Lettuce', W98, 14, {
+  kind: 'rockwool',
+  group: wgPart,
+  rowsFrom: 0,
+  rowsTo: 14,
+  state: 'part',
+  amount: 98,
+  openAmount: 49,
+  doneAmount: 49,
+  skippedAmount: 0,
+});
+const wtSkipPart = line('wt-skip', 'Willow Tide', 'Lettuce', W98, 14, {
+  kind: 'rockwool',
+  group: wgPart,
+  rowsFrom: 0,
+  rowsTo: 14,
+  state: 'part',
+  amount: 98,
+  openAmount: 49,
+  doneAmount: 0,
+  skippedAmount: 49,
+});
+const wtDoneAll = line('wt-done', 'Willow Tide', 'Lettuce', W98, 14, {
+  kind: 'rockwool',
+  group: wgPart,
+  rowsFrom: 0,
+  rowsTo: 14,
+  state: 'done',
+  amount: 98,
+  openAmount: 0,
+  doneAmount: 98,
+  skippedAmount: 0,
+});
+const wtDoneSkip = line('wt-doneskip', 'Willow Tide', 'Lettuce', W98, 14, {
+  kind: 'rockwool',
+  group: wgPart,
+  rowsFrom: 0,
+  rowsTo: 14,
+  state: 'done',
+  amount: 98,
+  openAmount: 0,
+  doneAmount: 49,
+  skippedAmount: 49,
+});
+const dPart = TM.dayTrays([wtPart]);
+const pPart = dPart.trays[0] && dPart.trays[0].parts[0];
+check('partial rockwool sowing keeps the complete 14-row sheet un-repacked while carrying done and remaining seed amounts (#679)',
+  dPart.trays.length === 1 && pPart && pPart.from === 1 && pPart.to === 14 && pPart.cells === 98 && pPart.state === 'open' && pPart.partial === true && pPart.amount === 98 && pPart.doneAmount === 49 && pPart.openAmount === 49 && pPart.skippedAmount === 0,
+  pPart);
+const dSkipPart = TM.dayTrays([wtSkipPart]);
+const pSkipPart = dSkipPart.trays[0] && dSkipPart.trays[0].parts[0];
+check('partial sowing with a skipped destination keeps sheet positions and reports skipped vs remaining seeds (#679)',
+  pSkipPart && pSkipPart.partial === true && pSkipPart.doneAmount === 0 && pSkipPart.skippedAmount === 49 && pSkipPart.openAmount === 49,
+  pSkipPart);
+const mWtPart = TM.materials([wtPart], () => null, 2.8);
+const mWtSkipPart = TM.materials([wtSkipPart], () => null, 2.8);
+const mWtDoneAll = TM.materials([wtDoneAll], () => null, 2.8);
+const mWtDoneSkip = TM.materials([wtDoneSkip], () => null, 2.8);
+check('materials counts only remaining seeds for a partial sowing, preserves full total in completed history, and excludes skipped seed (#679)',
+  mWtPart.seeds.length === 1 && mWtPart.seeds[0].amount === 49
+  && mWtSkipPart.seeds.length === 1 && mWtSkipPart.seeds[0].amount === 49
+  && mWtDoneAll.seeds.length === 1 && mWtDoneAll.seeds[0].amount === 98
+  && mWtDoneSkip.seeds.length === 1 && mWtDoneSkip.seeds[0].amount === 49,
+  { mWtPart: mWtPart.seeds, mWtSkipPart: mWtSkipPart.seeds, mWtDoneAll: mWtDoneAll.seeds, mWtDoneSkip: mWtDoneSkip.seeds });
+const wgKept = { id: 'wg-split', tray: W98, trays: 3, medium: 'rockwool', locked: true };
+const wgFresh = { id: 'wg-split|open', tray: W98, trays: 3, medium: 'rockwool', locked: false, trayOffset: 3 };
+const spKept = line('sp-k', 'Willow Tide', 'Lettuce', W98, 14, { kind: 'rockwool', group: wgKept, rowsFrom: 28, rowsTo: 42, state: 'part', amount: 98, openAmount: 49, doneAmount: 49 });
+const spFreshA = line('sp-a', 'Basil A', 'Basil', W98, 28, { kind: 'rockwool', group: wgFresh, rowsFrom: 0, rowsTo: 28 });
+const spFreshB = line('sp-b', 'Zephyr Glow', 'Lettuce', W98, 7, { kind: 'rockwool', group: wgFresh, rowsFrom: 28, rowsTo: 35 });
+const dSplit = TM.dayTrays([spKept, spFreshA, spFreshB]);
+const mSplit = TM.materials([spKept, spFreshA, spFreshB], () => null, 2.8);
+check('split fresh group with trayOffset numbers sheets after the kept sheet without inflating physical sheet counts (#678)',
+  JSON.stringify(dSplit.trays.map(t => [t.at, t.of])) === '[[3,6],[4,6],[5,6],[6,6]]' && mSplit.sheets === 4,
+  { trays: dSplit.trays.map(t => [t.at, t.of]), sheets: mSplit.sheets });
 console.log(JSON.stringify({ passed: count - failed.length, of: count, failed }));

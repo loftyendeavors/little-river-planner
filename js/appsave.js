@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Saving, backups, plan folder, snapshots, cloud sync, joining and the save indicator: extracted from js/app.js (#267). */
 (function (root) {
   'use strict';

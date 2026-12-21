@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The farm walk's records (#451): what was read at each stop, and his own tasks. Rules only: it keeps and reads; no screen.
  *
  * Both are kept in the water and feed book (plan.lrfNext.waterFeed), which every version of the planner carries whole, so a page
@@ -179,7 +180,7 @@
   function fixLeak(book, id, day, at) {
     const walk = walks(book).find(w => w.leaks?.[id]?.result === 'found');
     if (!walk || !given(day)) throw Error('Choose a leak and the day it was fixed.');
-    if (walk.leaks[id].fixedAt) return book;
+    if (walk.leaks[id].fixedAt || walk.leaks[id].fixedOn) return book;
     return tick(book, id, day, at);
   }
   /** Save the walk's meter bands, not the next day's readings. The answer still stands without a meter. */
@@ -248,8 +249,13 @@
     const next = tasks[id] ? { ...book, tasks: { ...tasks, [id]: { ...tasks[id], tick: row } } } : book;
     if (!found) return next;
     const repair = { ...found };
-    if (row.on) repair.fixedAt = row.at;
-    else delete repair.fixedAt;
+    if (row.on) {
+      repair.fixedAt = row.at;
+      repair.fixedOn = row.on;
+    } else {
+      delete repair.fixedAt;
+      delete repair.fixedOn;
+    }
     return keep(next, walk.gardenId, walk.date, 'leaks', id, repair, row.at);
   }
   function removeTask(book, id) {

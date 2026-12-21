@@ -1,0 +1,36 @@
+Little River Farm Planner, including the Scout assistant
+Created and directed by Joshua Schiff, with the help of AI coding tools.
+Copyright (c) 2026. All rights reserved.
+
+This is not open-source software. The source can be read here, but no license to use it is given.
+
+1. No permission is given to copy, modify, publish, distribute, sell, host or offer this software, or a work based on it, or to
+   use it to train a machine-learning model, without written permission from the copyright holder. What GitHub's Terms of Service
+   let its users do with a public repository, such as viewing and forking it on GitHub, is not changed by this notice. Nor is
+   anything the law allows without permission.
+
+2. What the claim covers. Parts of this software were written with AI tools under human direction. Copyright is claimed in
+   the human authorship: text written by people, and the selection, arrangement and modification of the material as a whole. It is
+   not claimed in material the law does not protect.
+
+3. Work by others keeps its own terms. The typefaces in fonts/ are under the SIL Open Font License 1.1 (fonts/LICENSES.txt); the
+   test tools in tests/vendor/ are under the licenses in tests/vendor/LICENSES.txt. Product names, such as those of controllers,
+   sensors and seed suppliers, belong to their owners and are used only to say what the planner works with. This notice does not
+   limit rights that anyone else holds in material they supplied, or in the software itself.
+
+4. No patent license is given, and no right to use the names or marks "Little River Farm" or "Scout".
+
+5. A person given access as a tester or a customer may use the running planner under the agreement they accepted. That agreement,
+   not this file, sets their rights.
+
+6. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. TO THE EXTENT THE LAW ALLOWS, THE COPYRIGHT
+   HOLDER IS NOT LIABLE FOR ANY CLAIM OR DAMAGE ARISING FROM ITS USE. Its watering, climate, feed and spray figures are guidance:
+   a grower must check them, and must follow product labels.
+
+7. This covers the whole repository and the running planner: code, screens, drawings, pictures, written specifications and
+   documentation. Ideas and facts that the law leaves free to everyone are not claimed.
+
+8. Use without permission may lead to a takedown notice to the host, and to a claim for the remedies the law allows. No failure to
+   act on one use is permission for another.
+
+To ask for permission, or to report a copy, open an issue in this repository.

@@ -52,6 +52,8 @@ service = {
     "thin": False,
     "propose": None,
     "sends": None,
+    "can_extra": [],
+    "pilot": {},
 }
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
@@ -95,7 +97,7 @@ def settings(house):
     res = {
         "house": house,
         "set": out,
-        "can": ["h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h"],
+        "can": ["h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h", *service["can_extra"]],
         "run": service["run"],
         "guardF": service["guard_by_house"].get(house, 38 if house == "glass" else 34),
         "runs": {},
@@ -107,6 +109,8 @@ def settings(house):
         res["prog1"] = {**house_prog(house), **service["prog1"]}
     if house in service["crop"]:
         res["crop"] = service["crop"][house]
+    if house in service["pilot"]:
+        res["pilot"] = service["pilot"][house]
     if service["hourly"] is not None:
         res["hourly"] = service["hourly"]
     return res
@@ -555,7 +559,225 @@ with sync_playwright() as pw:
           and allowed_50 and len(after_50) == 2 and after_50[1][0] == "/houses/approve",
           {"ladder": ladder_floor, "refused_49": refused_49, "after_49": after_49, "allowed_50": allowed_50, "after_50": after_50})
     context.close()
-    service.update({"prog_by_house": {}, "modes": {}, "guard_by_house": {}})
+
+    # #972: Glass GH Limits floor respects second AUTO heat stage (h2.offset > h1.offset), lifts bounds above minSetF, and fails closed on unreadable offsets
+    glass_crop = {"glass": {"key": "tomato", "name": "tomatoes", "sun": 1, "sky": "Bright"}}
+    steer0 = {"lean": 0, "speed": 0}
+    service.update({
+        "open": True,
+        "prog_by_house": {"glass": {"daysp": 66, "nitsp": 66, "difsp": 66}},
+        "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 12}, "steer": steer0},
+        "guard_by_house": {"glass": 38},
+        "crop": glass_crop,
+        "can_extra": ["steer"],
+    })
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "57°")
+    page.evaluate("() => document.querySelector('[data-at=pilot-house-glass]').click()")
+    until(page, "() => !!document.querySelector('#clPilot [data-hook=climate-limits]')")
+    page.evaluate("() => document.querySelector('#clPilot [data-hook=climate-limits]').click()")
+    until(page, "() => !!document.querySelector('#clPilot .cl-limits')")
+    for _ in range(10):
+        page.evaluate(PRESS, "Nights, no lower than: one degree less")
+        page.evaluate(PRESS, "Days, no lower than: one degree less")
+    limits_h2 = page.evaluate("""() => {
+      const read = key => {
+        const b = document.querySelector(`#clPilot .cl-limits [data-at="${key}-1"]`);
+        return { text: b && b.nextElementSibling ? b.nextElementSibling.textContent : null, minusDisabled: !!b && b.disabled };
+      };
+      return { night: read('night0'), day: read('day0') };
+    }""")
+    check("the glass house Limits floor stops at 50 F plus the largest AUTO heat offset (including h2)",
+          limits_h2 == {"night": {"text": "62°", "minusDisabled": True}, "day": {"text": "62°", "minusDisabled": True}},
+          limits_h2)
+    context.close()
+    # When h2.offset lifts minSetF above the recipe floor (50 + 18 = 68 > 65), bounds and Limits never offer below 68
+    service["modes"] = {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 18}, "steer": steer0}
+    context, page = opened()
+    show(page, "57°")
+    page.evaluate("() => document.querySelector('[data-at=pilot-house-glass]').click()")
+    until(page, "() => !!document.querySelector('#clPilot [data-hook=climate-limits]')")
+    page.evaluate("() => document.querySelector('#clPilot [data-hook=climate-limits]').click()")
+    until(page, "() => !!document.querySelector('#clPilot .cl-limits')")
+    limits_lifted = page.evaluate("""() => {
+      const read = key => {
+        const b = document.querySelector(`#clPilot .cl-limits [data-at="${key}-1"]`);
+        return { text: b && b.nextElementSibling ? b.nextElementSibling.textContent : null, minusDisabled: !!b && b.disabled };
+      };
+      return { night: read('night0'), day: read('day0') };
+    }""")
+    check("the glass house steering bounds and Limits lift to 50 F plus h2 offset when it exceeds the recipe floor",
+          limits_lifted == {"night": {"text": "68°", "minusDisabled": True}, "day": {"text": "68°", "minusDisabled": True}},
+          limits_lifted)
+    context.close()
+    # Unreadable h2 or h1 offset locks Limits steppers with no NaN and no edits
+    limits_unread = {}
+    for label, modes in (
+        ("h2_none", {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": None}, "steer": steer0}),
+        ("h1_none", {"h1": {"mode": "AUTO", "offset": None}, "h2": {"mode": "OFF", "offset": 4}, "steer": steer0}),
+    ):
+        service["modes"] = modes
+        service["sent"].clear()
+        context, page = opened()
+        show(page, "57°")
+        page.evaluate("() => document.querySelector('[data-at=pilot-house-glass]').click()")
+        until(page, "() => !!document.querySelector('#clPilot [data-hook=climate-limits]')")
+        page.evaluate("() => document.querySelector('#clPilot [data-hook=climate-limits]').click()")
+        until(page, "() => !!document.querySelector('#clPilot .cl-limits')")
+        limits_unread[label] = page.evaluate("""() => {
+          const btns = [...document.querySelectorAll('#clPilot .cl-limits button')];
+          btns.forEach(b => b.click());
+          const text = document.querySelector('#climateView').innerText;
+          return { count: btns.length, allDisabled: btns.length > 0 && btns.every(b => b.disabled), hasNaN: text.includes('NaN'), hasMsg: text.includes('offset not read'), draftVisible: !document.querySelector('#clAsk').hidden };
+        }""")
+        limits_unread[label]["sent"] = list(service["sent"])
+        context.close()
+    check("unreadable glass house heater offsets lock Limits steppers without NaN or sends",
+          all(v["allDisabled"] and not v["hasNaN"] and v["hasMsg"] and not v["draftVisible"] and not v["sent"] for v in limits_unread.values()),
+          limits_unread)
+
+    # #972: logged() Take it back hides on glass house when below 50 + max AUTO offset or when any AUTO heater offset is unreadable
+    log_entry = {"at": NOW.isoformat(), "say": "Night set point 54 to 52. Follows the light", "back": {"nitsp": 52, "difsp": 52}}
+    service["pilot"] = {"glass": {"mode": "auto", "log": [log_entry]}}
+    service["can_extra"] = []
+    take_back_cases = {}
+    for label, prog, modes in (
+        ("allowed", {"daysp": 54, "nitsp": 54, "difsp": 54}, {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}),
+        ("below_h2", {"daysp": 62, "nitsp": 62, "difsp": 62}, {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 10}}),
+        ("h1_none_same", {"daysp": 54, "nitsp": 52, "difsp": 52}, {"h1": {"mode": "AUTO", "offset": None}, "h2": {"mode": "OFF", "offset": 4}}),
+        ("h2_none_same", {"daysp": 54, "nitsp": 52, "difsp": 52}, {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": None}}),
+        ("h1_neg", {"daysp": 54, "nitsp": 54, "difsp": 54}, {"h1": {"mode": "AUTO", "offset": -1}, "h2": {"mode": "OFF", "offset": 4}}),
+    ):
+        service.update({"prog_by_house": {"glass": prog}, "modes": modes})
+        context, page = opened()
+        show(page, "57°")
+        page.evaluate("() => document.querySelector('[data-at=pilot-house-glass]').click()")
+        until(page, "() => !!document.querySelector('#clPilot .cl-log')")
+        take_back_cases[label] = page.evaluate("() => [...document.querySelectorAll('#clPilot .cl-log button')].filter(b => b.textContent.trim() === 'Take it back').length")
+        context.close()
+    check("glass house Autopilot Take it back hides below 50 F after h2 offset and on unreadable heater offsets",
+          take_back_cases == {"allowed": 1, "below_h2": 0, "h1_none_same": 0, "h2_none_same": 0, "h1_neg": 0},
+          take_back_cases)
+
+    # #972: canPutBack() hides Put back on glass house when below 50 + max AUTO offset or when any AUTO heater offset is unreadable
+    service.update({"open": False, "crop": {}, "pilot": {}})
+    put_back_cases = {}
+    for label, prog, modes, rec in (
+        ("allowed", {"daysp": 54, "nitsp": 54, "difsp": 54}, {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, {"was": 52, "to": 54}),
+        ("below_h2", {"daysp": 62, "nitsp": 62, "difsp": 62}, {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 10}}, {"was": 58, "to": 62}),
+        ("h1_none_same", {"daysp": 52, "nitsp": 52, "difsp": 52}, {"h1": {"mode": "AUTO", "offset": None}, "h2": {"mode": "OFF", "offset": 4}}, {"was": 52, "to": 52}),
+        ("h2_none_same", {"daysp": 52, "nitsp": 52, "difsp": 52}, {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": None}}, {"was": 52, "to": 52}),
+        ("h1_neg", {"daysp": 54, "nitsp": 54, "difsp": 54}, {"h1": {"mode": "AUTO", "offset": -1}, "h2": {"mode": "OFF", "offset": 4}}, {"was": 52, "to": 54}),
+    ):
+        service.update({"prog_by_house": {"glass": prog}, "modes": modes})
+        context, page = opened()
+        page.evaluate("r => localStorage.setItem('lrf-next:climate-was', JSON.stringify({ glass: { day: { ...r, at: Date.now(), seen: true, tied: false } } }))", rec)
+        show(page, "57°")
+        page.evaluate(PRESS, "Glass GH")
+        until(page, "() => !!document.querySelector('[data-hook=climate-was]')")
+        put_back_cases[label] = page.evaluate("() => document.querySelectorAll('[data-hook=climate-put-back]').length")
+        context.close()
+    check("glass house Put back hides below 50 F after h2 offset and on unreadable heater offsets",
+          put_back_cases == {"allowed": 1, "below_h2": 0, "h1_none_same": 0, "h2_none_same": 0, "h1_neg": 0},
+          put_back_cases)
+
+    # #972: canUndo() and undo UI fail closed when a glass house heater offset is unreadable (no null -> 0 coercion)
+    service.update({"prog_by_house": {"glass": {"daysp": 52, "nitsp": 52, "difsp": 52}}, "modes": {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}}, "guard_by_house": {"glass": 38}})
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "57°")
+    open_house_controls(page, "Glass GH")
+    page.evaluate(PRESS, "Raise the set point one degree")
+    page.evaluate("() => document.querySelector('.cl-house .cl-unit[data-id=vent] .cl-rock .auto').click()")
+    service["prog_by_house"]["glass"] = {"daysp": 53, "nitsp": 52, "difsp": 52}
+    service["modes"] = {"h1": {"mode": "AUTO", "offset": None}, "h2": {"mode": "OFF", "offset": 4}}
+    page.evaluate(PRESS, "Send to Glass GH")
+    undo_done = wait(page, "Read back.")
+    until(page, "() => document.querySelector('#climateView').innerText.includes('offset not read')")
+    undo_unread = page.evaluate("""async () => {
+      const uiBack = [...document.querySelectorAll('.cl-house button')].some(b => /put (it )?back/i.test(b.textContent));
+      const calls = [];
+      const set = LRFClimateSet.start({
+        oldRead: () => false,
+        status: () => ({ changes: true }),
+        ask: async path => {
+          calls.push(path);
+          return path === '/houses/propose'
+            ? { ok: true, say: 'Day starts', confirm: 'glass prog1=dayst:06:15', change: { id: 'c1', status: 'proposed' } }
+            : { ok: true, note: 'Read back.', change: { id: 'c1', status: 'done' } };
+        },
+        changed: () => {},
+        reload: () => {},
+        words: () => [],
+        alsoShut: () => null,
+        caution: () => '',
+        piloted: () => false,
+        elsewhere: () => false,
+      });
+      const glass = {
+        id: 'glass',
+        sends: true,
+        hold: false,
+        now: { at: new Date().toISOString(), tempF: 57, setF: 40 },
+        controller: { set: { day: 40, nite: 40, dif: 40 }, stageStart: { day: '06:00', nite: '18:00', dif: '04:00' } },
+        drives: { h1: { as: 'heater' }, h2: { as: 'heater' } },
+        settings: { guardF: 38, can: ['h1', 'h2'], set: { h1: { mode: 'AUTO', offset: null }, h2: { mode: 'OFF', offset: 4 } } },
+      };
+      set.state('glass').d = { prog1: { daysp: 40, nitsp: 40, difsp: 40, dayst: '06:15', nitst: '18:00', difst: '04:00' } };
+      await set.apply(glass);
+      const makeGlass = (h1, h2, daysp = 54, hasSettings = true) => ({
+        id: 'glass',
+        sends: true,
+        hold: false,
+        now: { at: new Date().toISOString(), tempF: 57, setF: daysp },
+        controller: { set: { day: daysp, nite: daysp, dif: daysp }, stageStart: { day: '06:00', nite: '18:00', dif: '04:00' } },
+        drives: { h1: { as: 'heater' }, h2: { as: 'heater' } },
+        settings: hasSettings ? { guardF: 38, can: ['h1', 'h2'], set: { h1, h2 } } : null,
+      });
+      const gNullH1 = makeGlass({ mode: 'AUTO', offset: null }, { mode: 'OFF', offset: 4 }, 52);
+      const gNullH2 = makeGlass({ mode: 'AUTO', offset: 2 }, { mode: 'AUTO', offset: null }, 52);
+      const gNegH1 = makeGlass({ mode: 'AUTO', offset: -1 }, { mode: 'OFF', offset: 4 }, 54);
+      const gNoSet = makeGlass(null, null, 54, false);
+      const gH2At12 = makeGlass({ mode: 'AUTO', offset: 2 }, { mode: 'AUTO', offset: 12 }, 64);
+      const prog40 = { daysp: 40, nitsp: 40, difsp: 40, dayst: '06:00', nitst: '18:00', difst: '04:00' };
+      const prog40Late = { ...prog40, dayst: '06:15' };
+      const prog62 = { daysp: 62, nitsp: 62, difsp: 62, dayst: '06:00', nitst: '18:00', difst: '04:00' };
+      const prog64 = { daysp: 64, nitsp: 62, difsp: 62, dayst: '06:00', nitst: '18:00', difst: '04:00' };
+      const prog58 = { daysp: 58, nitsp: 62, difsp: 62, dayst: '06:00', nitst: '18:00', difst: '04:00' };
+      const guards = {
+        minNullH1: set.minSetF(gNullH1) === null,
+        minNullH2: set.minSetF(gNullH2) === null,
+        minNoSet: set.minSetF(gNoSet) === null,
+        minH2At12: set.minSetF(gH2At12) === 62,
+        putBackNullH1: set.canPutBack(gNullH1, 'day', { was: 52, to: 52 }),
+        putBackNullH2: set.canPutBack(gNullH2, 'day', { was: 52, to: 52 }),
+        putBackNegH1: set.canPutBack(gNegH1, 'day', { was: 52, to: 54 }),
+        putBackNoSet: set.canPutBack(gNoSet, 'day', { was: 52, to: 54 }),
+        putBackBelowH2: set.canPutBack(gH2At12, 'day', { was: 58, to: 64 }),
+        putBackOkH2: set.canPutBack(gH2At12, 'day', { was: 62, to: 64 }),
+        undoNullH1: set.canUndo(gNullH1, { prog1: prog40 }, gNullH1.settings.set, prog40Late),
+        undoNullH2: set.canUndo(gNullH2, { prog1: prog40 }, gNullH2.settings.set, prog40Late),
+        undoNegH1: set.canUndo(gNegH1, { prog1: { daysp: 52, nitsp: 52, difsp: 52 } }, gNegH1.settings.set, { daysp: 54, nitsp: 54, difsp: 54 }),
+        undoNoSet: set.canUndo(gNoSet, { prog1: prog62 }, null, prog64),
+        undoBelowH2: set.canUndo(gH2At12, { prog1: prog58 }, gH2At12.settings.set, prog64),
+        undoOkH2: set.canUndo(gH2At12, { prog1: prog62 }, gH2At12.settings.set, prog64),
+      };
+      return { uiBack, calls, directUndo: set.state('glass').undo, guards };
+    }""")
+    check("glass house undo and put-back guards reject unreadable offsets and enforce h2 AUTO offset without null coercion",
+          undo_done and not undo_unread["uiBack"] and not undo_unread["calls"] and undo_unread["directUndo"] is None
+          and undo_unread["guards"] == {
+              "minNullH1": True, "minNullH2": True, "minNoSet": True, "minH2At12": True,
+              "putBackNullH1": False, "putBackNullH2": False, "putBackNegH1": False, "putBackNoSet": False,
+              "putBackBelowH2": False, "putBackOkH2": True,
+              "undoNullH1": False, "undoNullH2": False, "undoNegH1": False, "undoNoSet": False,
+              "undoBelowH2": False, "undoOkH2": True,
+          },
+          {"done": undo_done, **undo_unread})
+    context.close()
+
+    service.update({"prog_by_house": {}, "modes": {}, "guard_by_house": {}, "open": False, "crop": {}, "can_extra": [], "pilot": {}})
 
     # #696: Hourly limit (24/hr) is visible before a send that would pass it
     service["hourly"] = {"used": 23, "limit": 24}
