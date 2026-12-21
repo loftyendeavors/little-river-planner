@@ -1,4 +1,4 @@
-# Where the figures in season-round-4.html come from: three houses, April 2 to November 12, 2026.
+# Where the figures in season-round-5.html come from: three houses, April 2 to November 12, 2026.
 import datetime as dt
 import csv,math,statistics as st
 B='docs/data/houses-climate-2026/'  # run from the repository's root
