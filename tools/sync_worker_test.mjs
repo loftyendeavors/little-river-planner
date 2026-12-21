@@ -1019,6 +1019,15 @@ for (const wildcard of [true, false, 'throws']) {
     (await otherRequests()).choices.find(c => c.restaurant.id === 'b').items[0].answer === 'yes');
   check('answers that are not Yes, Maybe or No are refused', (await choose({ choices: answersFor('<b>'), version: kept.version })).status === 400 &&
     (await choose({ choices: 'yes', version: kept.version })).status === 400);
+  const away = structuredClone(await getSheet(other)); away.crops[0].id = 'another-crop';
+  const putAway = (sheet, version) => ask(site, 'chef/links/' + tokenOf(other), { method: 'PUT', token: farm.token,
+    headers: { 'x-lrf-base': revision }, body: JSON.stringify({ sheet, version }) });
+  const home = await getSheet(other);
+  const moved = await (await putAway(away, kept.version)).json();
+  const during = await (await choose({ choices: { picks: { 'another-crop': 'no' }, hearts: {} }, version: moved.version })).json();
+  check('a crop off the sheet for now keeps its last answer', during.saved &&
+    (await otherRequests()).choices.find(c => c.restaurant.id === 'b').items.map(x => x.row + ':' + x.answer).join() === 'another-crop:no,' + liked.id + ':yes');
+  await putAway(home, during.version);
   check('another kitchen never sees them', !(await (await feed(initial)).json()).choices);
   // A planning sheet can include a crop without a harvest or share. Keep its
   // conversation independent from the live receipt, even across a switch back.
@@ -1042,7 +1051,7 @@ for (const wildcard of [true, false, 'throws']) {
     !/cost|hidden-crop|private/.test(JSON.stringify(planningPage)));
   check('an old app cannot undo a planning switch', (await configure({ sheet: previousSheet })).status === 412);
   check('interview answers survive a new sheet, are not shown on a planning page and are not taken there',
-    (await otherRequests()).choices.some(c => c.restaurant.id === 'b' && c.items[0].answer === 'yes') && !planningPage.choices &&
+    (await otherRequests()).choices.some(c => c.restaurant.id === 'b' && c.items.some(x => x.row === liked.id && x.answer === 'yes')) && !planningPage.choices &&
     (await choose({ choices: answersFor('no'), version: planningPage.version })).status === 409);
   check('no live plan changes while planning', (await request(other, planningPage.version, [])).status === 409);
   const noteFromChef = { id: crypto.randomUUID(), version: planningPage.version, side: 'farm', note: 'Shiso · September · 6 lb per week' };

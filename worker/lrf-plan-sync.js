@@ -950,6 +950,9 @@ async function saveChefChoices(bucket, key, record, raw, sheet, input) {
     return reply(400, { error: 'Check the crop choices.' });
   }
   const previous = raw._choices;
+  // A crop off the sheet for now cannot be answered, so its last answer stays.
+  const listed = new Set([...sheet.crops, ...(sheet.trays?.mixes || [])].map(r => r.id));
+  items.push(...(previous?.items || []).filter(x => !listed.has(x.row)));
   if (JSON.stringify(items) === JSON.stringify(previous?.items || [])) return reply(200, { saved: true, version: record.etag });
   if (input.version !== record.etag) return reply(412, { changed: true });
   const at = new Date().toISOString(), day = at.slice(0, 10);
