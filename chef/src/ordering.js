@@ -2,7 +2,7 @@
 // planning drafts, credentials or another restaurant's offer.
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c => '&#'+c.charCodeAt(0)+';')
 const sum = items => items.reduce((n,l) => n+Math.floor(((l.final ?? l.approved ?? l.amount ?? l.requested)*l.cents+500)/1000),0)
-const cash = n => '$'+(n/100).toFixed(2)
+const cash = n => '$'+(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 const dateLabel = day => new Date(day+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})
 const mon = day => {
   const d = new Date(day)
@@ -10,7 +10,10 @@ const mon = day => {
   return d.toISOString().slice(0,10)
 }
 const stateLabel = {pending:'Waiting for the farm',reserved:'Approved · awaiting packing',final:'Final quantities',declined:'Declined by the farm'}
-const amountLabel = (l,n) => (n/1000)+' '+(l.unit==='head' && n!==1000 ? 'heads' : l.unit)
+const PLURAL = {head:'heads',bunch:'bunches',stem:'stems',pint:'pints',tray:'trays'}
+// The calendar passes its own words, so bok choy is a head here too.
+let unitWord = (l,n) => n===1 ? l.unit : PLURAL[l.unit] || l.unit
+const amountLabel = (l,n) => (n/1000)+' '+unitWord(l,n/1000)
 export function orderProgress(o) {
   const adjusted = o.lines.some(l=>(l.approved ?? l.requested)<l.requested)
   const weighed = o.lines.some(l=>l.final!=null && l.final!==(l.approved ?? l.requested))
@@ -63,6 +66,8 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   let pending = null, focusRow = preferred?.row
   let recoveryKey = ''
   let checked = false
+  let problem = null
+  let watch = null
   function remember(request) {
     if (!recoveryKey) return
     try {
@@ -117,21 +122,23 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   function card(row,i) {
     const chosen = variant.get(row.row) || ''
     const pick = row.varieties.find(x => x.id === chosen)
-    const src = photo(pick?.photo || row.varieties[0]?.photo || row.photo)
+    const src = photo(row,pick?.id)
+    const wrong = problem?.row===row.row ? problem : null
     const amount = current(row)?.amount || 0
     const left = remaining(row)
     const inc = amount ? step(row) : Math.ceil(row.min/step(row))*step(row)
-    return `<article class="co-card" data-i="${i}">
+    return `<article class="co-card${amount?' co-in':''}" data-i="${i}">
       ${src ? `<img src="${esc(src)}" alt="">` : '<div class="co-blank"></div>'}
-      <div class="co-pad"><div class="co-title"><b>${esc(row.name)}</b><span>${cash(row.cents)}/${esc(row.unit)}</span></div>
+      <div class="co-pad"><div class="co-title"><b>${esc(row.name)}</b><span>${cash(row.cents)}/${esc(unitWord(row,1))}</span></div>
       ${row.varieties.length ? `<select aria-label="${esc(row.name)} variety"><option value="">Farm’s choice</option>
         ${row.varieties.map(v => `<option value="${esc(v.id)}" ${chosen===v.id?'selected':''}>${esc(v.name)}</option>`).join('')}</select>`
         : '<small class="co-type">Farm’s choice</small>'}
       <div class="co-step">
         ${button('less','−',`aria-label="Remove ${esc(row.name)}" ${!amount?'disabled':''}`)}
-        <label><input aria-label="${esc(row.name)} quantity" type="number" step="${step(row)/1000}" min="0" max="${(amount+left)/1000}" value="${amount/1000}" inputmode="decimal"> ${esc(row.unit)}</label>
+        <label><input aria-label="${esc(row.name)} quantity" type="number" step="${step(row)/1000}" min="0" max="${(amount+left)/1000}" value="${esc(wrong?wrong.value:amount/1000)}" inputmode="${step(row)<1000?'decimal':'numeric'}" ${wrong?`aria-invalid="true" aria-describedby="co-wrong"`:''}> ${esc(unitWord(row,amount/1000||2))}</label>
         ${button('more','+',`aria-label="Add ${esc(row.name)}" ${left<inc?'disabled':''}`)}
-      </div><small>Up to ${left/1000} ${esc(row.unit)} more this week${!amount && row.min>step(row)?' · min '+row.min/1000:''}</small></div>
+      </div>${wrong?`<small id="co-wrong" class="co-wrong" role="alert">${esc(wrong.text)}</small>`:
+        `<small>Up to ${esc(amountLabel(row,left))} more this week${!amount && row.min>step(row)?' · min '+row.min/1000:''}</small>`}</div>
     </article>`
   }
   function basket(review) {
@@ -168,6 +175,13 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
     }
     host.innerHTML = `<div role="status" class="co-error">${esc(error)} ${error?button('reload','Refresh orders'):''}</div>`+content
     if (oldI != null && oldAction) $(`[data-i="${oldI}"] [data-do="${oldAction}"]`)?.focus({preventScroll:true})
+    // The bar at the foot repeats the basket's own button. It leaves once the basket is on screen.
+    watch?.disconnect()
+    const bar = $('.co-mobile'), bag = $('.co-layout>.co-bag')
+    if (bar && bag && globalThis.IntersectionObserver) {
+      watch = new IntersectionObserver(([seen])=>{ bar.hidden = seen.isIntersecting },{rootMargin:'0px 0px -72px'})
+      watch.observe(bag)
+    }
     for (const img of host.querySelectorAll('img')) img.onerror = () => img.replaceWith(Object.assign(document.createElement('div'),{className:'co-blank'}))
   }
   async function run(input,next) {
@@ -180,6 +194,9 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
       const result = await api(input)
       if (input.action === 'submit' && !result.orders.some(o => o.id === input.id)) throw Error('Refresh to confirm receipt.')
       data = result
+      if (kitchenId && data.orders?.length) {
+        try { localStorage.setItem('lrf-ordered:'+kitchenId,'1') } catch { /* The button still follows the season. */ }
+      }
       await recover()
       if (pending && data.orders.some(o => o.id === pending.id)) {
         receipt = pending.id
@@ -249,11 +266,16 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
     if (e.target.tagName === 'INPUT') {
       const row = rows()[+e.target.closest('[data-i]').dataset.i]
       const l = current(row)
-      const n = e.target.valueAsNumber*1000
+      const n = e.target.value==='' && !e.target.validity.badInput ? 0 : e.target.valueAsNumber*1000
       if (!e.target.validity.valid || !Number.isInteger(n) || (n && n < row.min)) {
-        error = 'Choose 0 or at least '+row.min/1000+' '+row.unit+' within your remaining offer.'
+        // Say it on the card in hand, and keep what was typed.
+        const most = (l?.amount||0)+remaining(row)
+        const text = n > most ? 'Up to '+amountLabel(row,most)+' this week.' :
+          n && n < row.min ? 'The smallest amount is '+amountLabel(row,row.min)+'.' :
+          step(row)<1000 ? 'Use half or whole amounts.' : 'Use a whole number.'
+        problem = {row:row.row,value:e.target.value,text}
       } else {
-        error = ''
+        problem = null
         if (l) cart = cart.filter(x => x !== l)
         const id = variant.get(row.row)||''
         if (n) cart.push({row:row.row,name:row.name,unit:row.unit,cents:row.cents,variant:id,
@@ -263,6 +285,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
       return
     }
     if (e.target.tagName !== 'SELECT') return
+    problem = null
     if (e.target.id === 'co-day') {
       if (cart.length) return
       day = e.target.value
@@ -276,6 +299,14 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   host.onclick = e => {
     const b = e.target.closest('[data-do]')
     if (!b || busy || b.disabled) return
+    // An amount that was not taken is settled before the order goes on.
+    if (problem && b.dataset.do === 'review') {
+      const field = $('input[aria-invalid]')
+      field?.closest('article').scrollIntoView({block:'center'})
+      field?.focus({preventScroll:true})
+      return
+    }
+    problem = null
     const op = b.dataset.do
     if (op === 'orders' || op === 'reload') return run({action:'menu'},op === 'orders'?'orders':'shop')
     if (op === 'submit') {
@@ -317,6 +348,10 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   host.innerHTML = '<p role="status">Checking this week’s harvest…</p>'
   return run({action:'menu'},'shop')
 }
+// A kitchen with orders always keeps its way to them, even if the first harvest moves.
+export function hasOrdered(kitchenId) {
+  try { return !!kitchenId && localStorage.getItem('lrf-ordered:'+kitchenId)==='1' } catch { return false }
+}
 export function firstDelivery(menu,week,row) {
   const day = menu.dates.find(d=>mon(d)===week)
   const offer = menu.weeks.find(w=>w.week===week)?.items.find(l=>l.row===row)
@@ -338,8 +373,9 @@ export async function orderMenu(kitchen,input={action:'menu'}) {
   return data
 }
 
-export function openOrders(kitchen,restaurant,preferred,onClose) {
+export function openOrders(kitchen,restaurant,preferred,onClose,{photo=()=>'',unit}={}) {
   if (!kitchen?.endpoint?.startsWith('/api/')) return
+  if (unit) unitWord = unit
   const dialog = document.createElement('dialog')
   dialog.className = 'co-dialog'
   dialog.setAttribute('aria-label',restaurant+' orders')
@@ -348,5 +384,5 @@ export function openOrders(kitchen,restaurant,preferred,onClose) {
   dialog.onclose = () => { dialog.remove(); onClose?.() }
   dialog.showModal()
   mountOrders(dialog.querySelector('section'),input=>orderMenu(kitchen,input),
-    id=>id?'/photos/'+encodeURIComponent(id)+'-640.jpg':'',undefined,preferred,kitchen.id)
+    photo,undefined,preferred,kitchen.id)
 }

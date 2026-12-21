@@ -22,6 +22,10 @@ Read `/photos/index.json` for the files actually present. Each entry in `photos[
 
 After deployment, run `node chef/fill-photos.cjs` to fetch the missing entries once through the Worker and verify the index. It reads only public photo routes. For local checks, pass `http://127.0.0.1:8787` as the argument. Test the storage rules with `node tests/chef_photos_test.cjs` after installing chef dependencies.
 
+## Where a chef lands
+
+After the interview the calendar opens on Season with the crops the chef said Yes or Maybe to. A number in Season or Weekly opens that crop's week, ready to type, and one button goes back to the same crop. The calendar never opens on a month that is over. Order for delivery appears two weeks before the first harvest.
+
 ## Requests
 
 When a chef finishes the interview, the answers and favorite varieties go to the farm as preferences and show in Chef inbox. They are never demand and hold no amounts. A new browser starts from the kitchen's last answers. Only sending from Review writes amounts to the farm. Sending again replaces that restaurant’s previous plan. Withdrawing clears demand without disabling the link. Requests and extra amounts are for planning and require the grower’s review.
