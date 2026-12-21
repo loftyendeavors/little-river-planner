@@ -7,7 +7,9 @@ Checks:
   3. Water on, unmarked Ecowitt soil readings -> raw moisture % is NEVER plotted as % of usable water.
   4. Water on, recorded walks + steers + one-off -> renders curve, lead % in Ideal, 3 band pills in chart order (wet -> getting dry -> too dry),
      steers, amber one-off drop, and collapsible Season readings table that stays open when toggled.
-  5. Water on, #801-shaped marked meter (marks: { full, refill }) -> plots meter evenings and shows "set March 14" instead of "estimated".
+  5. Water on, #801-shaped marked meter (marks: { full, refill }, startAt..endAt) -> plots latest moisture (index 2) from
+     real 5-tuple book.soilDays rows (never sample count), skips voided rows and out-of-window soilDays/soil rows, keeps
+     legacy short-array fallback, and shows "set March 14" instead of "estimated".
   6. Full R21 63-evening House A season + 4 steers + 2 one-offs + bag zone + 1-evening edge case at 1440 px and 390 px,
      passing every STYLE.md section 6 check (no dashes, no overlaps, no clipping, SVG text >= 10 / 10.5 px, no sideways scroll,
      44 px phone targets, no retired words, no abbreviated months, no leak red).
@@ -449,30 +451,136 @@ try:
                     page.wait_for_timeout(80)
                     el_handle.screenshot(path=str(SHOT_DIR / f"waterseason-house-{width}.png"))
 
-            # #801-shaped marked meter switches from estimated -> "set March 14" and plots meter evenings
+            # #801-shaped marked meter with real 5-tuple book.soilDays ([min, max, latest, epochSec, count]),
+            # voided rows, and out-of-window soilDays/soil rows (#966)
             page.evaluate("""() => {
               const wf = LRFApp.state.plan.lrfNext.waterFeed;
+              const sec = (iso) => Math.floor(Date.parse(iso) / 1000);
               wf.walks = {};
-              wf.probePlacements['pp-1'].marks = {
-                full: { reading: 46, at: '2027-03-10T18:00:00Z' },
-                refill: { reading: 26, at: '2027-03-14T18:00:00Z' }
+              wf.probePlacements['pp-1'] = {
+                id: 'pp-1',
+                gardenId: 'g-house-a',
+                zoneId: 'z-ha',
+                bedId: 'house-a-1',
+                gateway: 'gw1',
+                channel: 'soilmoisture1',
+                startAt: '2027-05-10T12:00:00Z',
+                endAt: '2027-05-25T12:00:00Z',
+                marks: {
+                  full: { reading: 28, at: '2027-03-10T18:00:00Z' },
+                  refill: { reading: 18, at: '2027-03-14T18:00:00Z' }
+                }
               };
-              wf.soilDays['gw1|1|2027-06-10'] = { gateway: 'gw1', channel: '1', date: '2027-06-10', summary: { soilmoisture: [42, 40] } };
-              wf.soilDays['gw1|1|2027-06-14'] = { gateway: 'gw1', channel: '1', date: '2027-06-14', summary: { soilmoisture: [37, 36] } };
-              wf.soilDays['gw1|1|2027-06-18'] = { gateway: 'gw1', channel: '1', date: '2027-06-18', summary: { soilmoisture: [30, 28] } };
+              wf.soilDays = {
+                'd-dry': {
+                  id: 'd-dry', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  date: '2027-05-12', timeZone: 'America/New_York',
+                  summary: { soilmoisture: [15, 19, 16, sec('2027-05-12T22:00:00Z'), 48] }
+                },
+                'd-ideal': {
+                  id: 'd-ideal', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  date: '2027-05-16', timeZone: 'America/New_York',
+                  summary: { soilmoisture: [21, 24, 22, sec('2027-05-16T22:00:00Z'), 96] }
+                },
+                'd-wet': {
+                  id: 'd-wet', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  date: '2027-05-20', timeZone: 'America/New_York',
+                  summary: { soilmoisture: [27, 29, 28, sec('2027-05-20T22:00:00Z'), 4] }
+                },
+                'd-void': {
+                  id: 'd-void', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  date: '2027-05-18', timeZone: 'America/New_York',
+                  summary: { soilmoisture: [20, 23, 22, sec('2027-05-18T22:00:00Z'), 50] }
+                },
+                'd-before': {
+                  id: 'd-before', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  date: '2027-05-08', timeZone: 'America/New_York',
+                  summary: { soilmoisture: [20, 23, 22, sec('2027-05-08T22:00:00Z'), 50] }
+                },
+                'd-same-day-before': {
+                  id: 'd-same-day-before', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  date: '2027-05-10', timeZone: 'America/New_York',
+                  summary: { soilmoisture: [20, 23, 22, sec('2027-05-10T10:00:00Z'), 50] }
+                },
+                'd-after': {
+                  id: 'd-after', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  date: '2027-05-28', timeZone: 'America/New_York',
+                  summary: { soilmoisture: [20, 23, 22, sec('2027-05-28T22:00:00Z'), 50] }
+                }
+              };
+              wf.soil = {
+                's-void': {
+                  id: 's-void', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  kind: 'soilmoisture', value: 22, at: '2027-05-14T22:00:00Z'
+                },
+                's-before': {
+                  id: 's-before', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  kind: 'soilmoisture', value: 22, at: '2027-05-09T22:00:00Z'
+                },
+                's-end': {
+                  id: 's-end', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1',
+                  kind: 'soilmoisture', value: 22, at: '2027-05-25T12:00:00Z'
+                }
+              };
+              wf.voids = { 'd-void': true, 's-void': true };
               LRFApp.emit('plan');
             }""")
             page.wait_for_timeout(120)
-            marked_info = page.evaluate("""() => ({
-              charts: document.querySelectorAll('[data-hook="ws-chart"]').length,
-              estimated: document.querySelectorAll('[data-hook="ws-estimated"]').length,
-              text: (document.querySelector('[data-hook="ws-section"]') || {}).innerText || '',
-              svgText: [...document.querySelectorAll('[data-hook="ws-section"] svg text')].map(t => t.textContent.trim()).join(' ')
-            })""")
-            check(f"{tag}: marked soil meter plots evenings on usable-water scale with set March 14",
+            marked_info = page.evaluate("""() => {
+              const sec = document.querySelector('[data-hook="ws-section"]');
+              const counts = [...document.querySelectorAll('[data-hook="ws-count"]')].map(el => ({
+                band: el.dataset.band,
+                text: el.textContent.trim(),
+                n: parseInt(el.textContent.trim(), 10)
+              }));
+              const tables = sec ? [...sec.querySelectorAll('table.ws-table')] : [];
+              const evTable = tables.find(t => (t.querySelector('caption') || {}).textContent === 'Root zone each evening');
+              const rows = evTable
+                ? [...evTable.querySelectorAll('tbody tr')].map(tr => [...tr.querySelectorAll('td')].map(td => td.textContent.trim()))
+                : [];
+              return {
+                charts: document.querySelectorAll('[data-hook="ws-chart"]').length,
+                estimated: document.querySelectorAll('[data-hook="ws-estimated"]').length,
+                lead: (document.querySelector('[data-hook="ws-lead-pct"]') || {}).textContent || '',
+                counts,
+                rows,
+                text: sec ? sec.innerText : '',
+                svgText: [...document.querySelectorAll('[data-hook="ws-section"] svg text')].map(t => t.textContent.trim()).join(' ')
+              };
+            }""")
+            check(f"{tag}: marked soil meter plots 5-tuple latest moisture, skips voided/out-of-window rows, shows set March 14",
                   marked_info["charts"] == 1 and marked_info["estimated"] == 0
-                  and "set March 14" in marked_info["text"],
+                  and "set March 14" in marked_info["text"]
+                  and marked_info["lead"] == "33%"
+                  and [c["band"] for c in marked_info["counts"]] == ["wet", "near", "dry"]
+                  and [c["n"] for c in marked_info["counts"]] == [1, 0, 1]
+                  and marked_info["rows"] == [
+                      ["May 20", "100% of usable water", "Too wet"],
+                      ["May 16", "73% of usable water", "Ideal"],
+                      ["May 12", "46% of usable water", "Too dry"],
+                  ],
                   marked_info)
+
+            # Shorter legacy soilDays arrays and valid in-window book.soil readings work inside the placement window
+            legacy_evenings = page.evaluate("""() => {
+              const wf = LRFApp.state.plan.lrfNext.waterFeed;
+              wf.soilDays = {
+                'leg-in': { id: 'leg-in', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1', date: '2027-05-15', summary: { soilmoisture: [24, 22] } },
+                'leg-out': { id: 'leg-out', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1', date: '2027-05-29', summary: { soilmoisture: [24, 22] } }
+              };
+              wf.soil = Object.assign({}, wf.soil, {
+                's-in-am': { id: 's-in-am', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1', kind: 'soilmoisture', value: 18, at: '2027-05-17T12:00:00Z' },
+                's-in-pm': { id: 's-in-pm', gardenId: 'g-house-a', gateway: 'gw1', channel: 'soilmoisture1', kind: 'soilmoisture', value: 24, at: '2027-05-17T22:00:00Z' }
+              });
+              const res = LRFWaterSeason.collectHouseSeason(LRFApp.state.engine, { id: 'a', name: 'House A' }, { today: '2027-07-04' });
+              return res.zones[0].evenings;
+            }""")
+            check(f"{tag}: legacy shorter soilDays and in-window book.soil evening readings respect placement window",
+                  legacy_evenings == [
+                      {"date": "2027-05-15", "level": 73, "source": "meter"},
+                      {"date": "2027-05-17", "level": 82, "source": "meter"},
+                  ],
+                  legacy_evenings)
 
             # Full R21 63-evening stress test (4 steers, 2 one-offs) + calibrated bag zone + 1-evening edge case
             r21_res = page.evaluate("""(vw) => {

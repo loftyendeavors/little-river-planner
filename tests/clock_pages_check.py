@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -57,7 +58,7 @@ def finish():
         "errors": errors[:6]
     }, default=str))
     sys.stdout.flush()
-    os._exit(1 if failed else 0)
+    sys.exit(1 if failed else 0)
 
 
 OLD_WORDS = [
@@ -319,6 +320,10 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append("1440: " + str(e)[:300]))
     page.set_default_timeout(20000)
     try:
+        inflight = set()
+        page.on("request", lambda r: inflight.add(r) if "sync.test" in r.url else None)
+        page.on("requestfinished", lambda r: inflight.discard(r))
+        page.on("requestfailed", lambda r: inflight.discard(r))
         page.route("https://sync.test/**", service)
         page.goto(URL)
         page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000)
@@ -327,11 +332,27 @@ with sync_playwright() as pw:
         SVC["now"] = int(page.evaluate("Date.now()") / 1000)
         page.evaluate(SEED)
 
+        def wait_service_idle():
+            # Let in-flight /hw/status and its chained /hw/runs poll settle before advancing fake timers,
+            # so LRFService.ask()'s AbortSignal.timeout(25000) never aborts a mocked response mid-read.
+            deadline = time.monotonic() + 5.0
+            for _ in range(2):
+                page.wait_for_timeout(60)
+                while inflight and time.monotonic() < deadline:
+                    page.wait_for_timeout(40)
+
         def tick(ms=5000):
-            SVC["now"] += int(ms / 1000)
-            page.wait_for_timeout(200)
-            page.clock.run_for(ms)
-            page.wait_for_timeout(300)
+            step = 10000
+            left = ms
+            wait_service_idle()
+            while left > 0:
+                chunk = min(step, left)
+                SVC["now"] += int(chunk // 1000)
+                page.clock.run_for(chunk)
+                wait_service_idle()
+                left -= chunk
+            SVC["now"] = int(page.evaluate("Date.now()") / 1000)
+            page.wait_for_timeout(150)
 
         # Without Cloud sync: Clocks asks nothing and renders plan clocks calmly
         asked = []
@@ -611,6 +632,9 @@ with sync_playwright() as pw:
         ctx_p.close()
 
     browser.close()
+
+server.shutdown()
+server.server_close()
 
 check("no page errors at 1440 px or 390 px", not errors, errors[:4])
 finish()

@@ -1002,6 +1002,37 @@ for (const wildcard of [true, false, 'throws']) {
   check('a temporary pause does not destroy the original link', (await getSheet(other)).crops[0]?.weekly[week+2] === 6);
   const original = await updates.manage(temporarilyMissing);
   check('a second lookup keeps the existing link', original.url === other.url);
+  // The interview's answers reach the farm as preferences, apart from amounts, and outlast a plan change.
+  const otherRequests = async () => (await ask(site, 'chef/requests', { token: farm.token, headers: { 'x-lrf-base': revision } })).json();
+  const choose = (data) => worker.fetch(new Request('https://sync/chef/s/' + tokenOf(other) + '/batches', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
+  }), site.env);
+  const liked = (await getSheet(other)).crops[0];
+  const answersFor = answer => ({ picks: { [liked.id]: answer, 'not-on-sheet': 'yes' }, hearts: { [liked.id]: [liked.varieties[0].id, 'not-real'] } });
+  const batchBefore = JSON.stringify((await (await feed(other)).json()).batch);
+  const startVersion = await versionOf(other);
+  const kept = await (await choose({ choices: answersFor('yes'), version: startVersion })).json();
+  const shown = (await otherRequests()).choices.find(c => c.restaurant.id === 'b');
+  check('interview answers reach the farm with names from its own sheet, and nothing the sheet does not hold',
+    kept.saved && kept.version !== startVersion && shown?.items.length === 1 && shown.items[0].answer === 'yes' && shown.items[0].name === liked.name &&
+    shown.items[0].varieties.length === 1 && !/not-on-sheet|not-real/.test(JSON.stringify(shown)), shown);
+  check('interview answers are not demand and leave the sent plan as it was',
+    JSON.stringify((await (await feed(other)).json()).batch) === batchBefore);
+  check('the same answers again change nothing', (await (await choose({ choices: answersFor('yes'), version: startVersion })).json()).version === kept.version);
+  check('answers from an old sheet wait for a fresh read', (await choose({ choices: answersFor('no'), version: startVersion })).status === 412 &&
+    (await otherRequests()).choices.find(c => c.restaurant.id === 'b').items[0].answer === 'yes');
+  check('answers that are not Yes, Maybe or No are refused', (await choose({ choices: answersFor('<b>'), version: kept.version })).status === 400 &&
+    (await choose({ choices: 'yes', version: kept.version })).status === 400);
+  const away = structuredClone(await getSheet(other)); away.crops[0].id = 'another-crop';
+  const putAway = (sheet, version) => ask(site, 'chef/links/' + tokenOf(other), { method: 'PUT', token: farm.token,
+    headers: { 'x-lrf-base': revision }, body: JSON.stringify({ sheet, version }) });
+  const home = await getSheet(other);
+  const moved = await (await putAway(away, kept.version)).json();
+  const during = await (await choose({ choices: { picks: { 'another-crop': 'no' }, hearts: {} }, version: moved.version })).json();
+  check('a crop off the sheet for now keeps its last answer', during.saved &&
+    (await otherRequests()).choices.find(c => c.restaurant.id === 'b').items.map(x => x.row + ':' + x.answer).join() === 'another-crop:no,' + liked.id + ':yes');
+  await putAway(home, during.version);
+  check('another kitchen never sees them', !(await (await feed(initial)).json()).choices);
   // A planning sheet can include a crop without a harvest or share. Keep its
   // conversation independent from the live receipt, even across a switch back.
   const previousSheet = await getSheet(other);
@@ -1023,6 +1054,9 @@ for (const wildcard of [true, false, 'throws']) {
     planningPage.sheet.planning.catalog[0].varieties[0] === 'Green' && !planningPage.batch &&
     !/cost|hidden-crop|private/.test(JSON.stringify(planningPage)));
   check('an old app cannot undo a planning switch', (await configure({ sheet: previousSheet })).status === 412);
+  check('interview answers survive a new sheet, are not shown on a planning page and are not taken there',
+    (await otherRequests()).choices.some(c => c.restaurant.id === 'b' && c.items.some(x => x.row === liked.id && x.answer === 'yes')) && !planningPage.choices &&
+    (await choose({ choices: answersFor('no'), version: planningPage.version })).status === 409);
   check('no live plan changes while planning', (await request(other, planningPage.version, [])).status === 409);
   const noteFromChef = { id: crypto.randomUUID(), version: planningPage.version, side: 'farm', note: 'Shiso · September · 6 lb per week' };
   const note = data => worker.fetch(new Request('https://sync/chef/s/' + tokenOf(other) + '/batches', {

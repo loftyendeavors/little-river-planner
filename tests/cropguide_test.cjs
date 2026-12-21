@@ -385,7 +385,6 @@ t('no crop steering, climate or water-model figure table sits in any other file 
     'extension.psu.edu',
     'missouristate.edu',
     'publications.gov.on.ca',
-    'orisha.io',
     'greenhousecanada.com',
     'uvm.edu',
     'issuu.com',

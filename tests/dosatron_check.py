@@ -445,20 +445,92 @@ try:
               and audit_1440['scrollWidth'] <= 1441,
               {'audit': {k: v for k, v in audit_1440.items() if k != 'text'}, 'old': old_1440})
 
-        # Accept at the fill & Keep the recipe are recorded in Recipe record (hand job: nothing sent)
+        # #968: Accept at the fill keeps the accepted amendment in tanks and ppm chart until refilled
         page.locator('#wfWrap [data-hook=feed-accept]').click()
         rec_accepted = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
-        check('Accept at the fill records Accepted in the recipe record',
-              'Accepted' in rec_accepted and page.locator('#wfWrap [data-hook=feed-accept]').count() == 0,
-              rec_accepted[:400])
+        tanks_accepted = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        ppm_accepted_text = page.locator('#wfWrap [data-hook=feed-ppm-card]').inner_text()
+        ppm_accepted_aria = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
+        audit_1440_acc = page.evaluate(AUDIT_FEED_JS, 1440)
+        old_1440_acc = [pat for pat in OLD_WORDS if re.search(pat, audit_1440_acc['text'])]
+        check('Accept at the fill keeps the accepted amendment in the weigh table and ppm chart, with Undo',
+              'Accepted' in rec_accepted
+              and page.locator('#wfWrap [data-hook=feed-accept]').count() == 0
+              and page.locator('#wfWrap [data-hook=feed-deny]').count() == 0
+              and page.locator('#wfWrap [data-hook=feed-accepted-undo]').is_visible()
+              and '+ Potassium nitrate, accepted for this fill' in tanks_accepted
+              and 'if you accept' not in tanks_accepted
+              and '1.25 lb' in tanks_accepted
+              and 'K 210 to 224 ppm' in ppm_accepted_aria
+              and 'N 149 to 154 ppm' in ppm_accepted_aria
+              and 'No change at this fill' not in ppm_accepted_text
+              and not audit_1440_acc['dashes']
+              and not audit_1440_acc['overlaps']
+              and not audit_1440_acc['clips']
+              and not old_1440_acc
+              and audit_1440_acc['scrollWidth'] <= 1441,
+              [rec_accepted[:200], tanks_accepted[:300], ppm_accepted_aria, old_1440_acc])
+
+        # Accepted -> Undo button restores the pending prompt
+        page.locator('#wfWrap [data-hook=feed-accepted-undo]').click()
+        check('Accepted · Undo restores the pending Accept/Keep controls and tentative row',
+              page.locator('#wfWrap [data-hook=feed-accept]').is_visible()
+              and '+ Potassium nitrate, if you accept' in page.locator('#wfWrap [data-hook=feed-tanks]').inner_text())
+
+        # Accepted -> Mixed and filled clears the accepted amendment; Undo of refill brings it back without accept-Undo
+        page.locator('#wfWrap [data-hook=feed-accept]').click()
+        page.locator('#wfWrap [data-hook=feed-filled]').click()
+        tanks_post_fill = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        ppm_post_fill_aria = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
+        ppm_post_fill_text = page.locator('#wfWrap [data-hook=feed-ppm-card]').inner_text()
+        check('Recording Mixed and filled clears the accepted amendment from tanks and ppm chart',
+              'Potassium nitrate' not in tanks_post_fill
+              and page.locator('#wfWrap [data-hook=feed-accepted]').count() == 0
+              and 'K 210 ppm' in ppm_post_fill_aria
+              and 'No change at this fill' in ppm_post_fill_text,
+              [tanks_post_fill[:300], ppm_post_fill_aria])
+
+        page.locator('#wfWrap [data-hook=feed-undo]').click()
+        tanks_after_undo_fill = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        ppm_after_undo_fill = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
+        check('Undoing Mixed and filled restores the accepted amendment without a stale accept-Undo button',
+              '+ Potassium nitrate, accepted for this fill' in tanks_after_undo_fill
+              and 'K 210 to 224 ppm' in ppm_after_undo_fill
+              and page.locator('#wfWrap [data-hook=feed-accepted]').is_visible()
+              and page.locator('#wfWrap [data-hook=feed-accepted-undo]').count() == 0,
+              [tanks_after_undo_fill[:300], ppm_after_undo_fill])
         page.evaluate("LRFApp.undo()")
+
+        # Keep the recipe (declined) drops the suggested amendment and reverts the ppm chart
         page.locator('#wfWrap [data-hook=feed-deny]').click()
         rec_denied = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
-        check('Keep the recipe records Denied in the recipe record with new-evidence note',
-              'Denied' in rec_denied and 'New evidence:' in rec_denied,
-              rec_denied[:400])
+        tanks_denied = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        ppm_denied_aria = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
+        check('Keep the recipe records Denied, drops the amendment, and reverts the ppm chart',
+              'Denied' in rec_denied
+              and 'New evidence:' in rec_denied
+              and 'Potassium nitrate' not in tanks_denied
+              and 'K 210 ppm' in ppm_denied_aria,
+              [rec_denied[:300], tanks_denied[:200], ppm_denied_aria])
         page.evaluate("LRFApp.undo()")
         page.evaluate(CLEAR_FEED_GUIDE)
+
+        # #970: Next fill banner writes plain English when one tank of a pair is unmarked
+        page.evaluate(f"""() => {{
+          const b = {BOOK};
+          const voids = {{ ...(b.voids || {{}}) }};
+          for (const [id, r] of Object.entries(b.reports || {{}})) {{
+            if (r && r.tankId === 'd1') voids[id] = true;
+          }}
+          LRFApp.saveWaterFeed({{ ...b, voids }}, 'Unmark tank a');
+        }}""")
+        banner_unmarked = page.locator('#wfWrap [data-hook=feed-banner]').inner_text()
+        check('Next fill banner avoids "at unmarked" when one tank of a pair has no level yet',
+              'calcium nitrate not tracked yet' in banner_unmarked
+              and 'at unmarked' not in banner_unmarked
+              and '4-18-38 at' in banner_unmarked,
+              banner_unmarked)
+        page.evaluate("LRFApp.undo()")
 
         # Finding 1 regression: stale Left-in-tank selection is never saved after a scale change
         card_of('d2').click()
@@ -608,6 +680,43 @@ try:
               and page.locator('[data-hook=dv-page-setup]').count() == 0,
               {'audit': {k: v for k, v in audit_390.items() if k != 'text'}, 'old': old_390})
 
+        # #970 (phone Weigh caption) + #968 (phone Accept persists until Mixed and filled)
+        phone_weigh_before = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        check('Phone Weigh renders "Tank 2, full tank" without doubled "to full"',
+              'Tank 2, full tank' in phone_weigh_before and 'full tank to full' not in phone_weigh_before,
+              phone_weigh_before)
+
+        page.locator('#wfWrap [data-hook=feed-accept]').click()
+        phone_weigh_acc = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        phone_ppm_acc = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
+        audit_390_acc = page.evaluate(AUDIT_FEED_JS, 390)
+        old_390_acc = [pat for pat in OLD_WORDS if re.search(pat, audit_390_acc['text'])]
+        check('On a 390 px phone, Accept at the fill keeps the accepted row on Weigh and post-fill ppm in the chart, with 44 px targets',
+              '+ Potassium nitrate, accepted for this fill' in phone_weigh_acc
+              and 'if you accept' not in phone_weigh_acc
+              and 'Tank 2, full tank' in phone_weigh_acc
+              and 'full tank to full' not in phone_weigh_acc
+              and 'the new recipe' in phone_weigh_acc
+              and 'K 210 to 224 ppm' in phone_ppm_acc
+              and page.locator('#wfWrap [data-hook=feed-accepted-undo]').is_visible()
+              and not audit_390_acc['smallTargets']
+              and not audit_390_acc['dashes']
+              and not audit_390_acc['overlaps']
+              and not audit_390_acc['clips']
+              and not old_390_acc
+              and audit_390_acc['scrollWidth'] <= 391,
+              [phone_weigh_acc[:300], phone_ppm_acc, audit_390_acc['smallTargets'], old_390_acc])
+
+        page.locator('#wfWrap [data-hook=feed-filled]').click()
+        phone_weigh_post = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
+        phone_ppm_post = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
+        check('On a 390 px phone, Mixed and filled clears the accepted amendment from Weigh and the ppm chart',
+              'Potassium nitrate' not in phone_weigh_post
+              and 'K 210 ppm' in phone_ppm_post,
+              [phone_weigh_post[:250], phone_ppm_post])
+        page.locator('#wfWrap [data-hook=feed-undo]').click()
+        page.evaluate("LRFApp.undo()")
+
         page.locator('#wfWrap [data-hook=feed-phone-tab][data-tab="readings"]').click()
         check('Phone Readings tab opens cleanly with zero sideways scroll',
               page.locator('#wfWrap [data-hook=feed-readings]').is_visible()
@@ -615,6 +724,24 @@ try:
         if SHOT_DIR:
             page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-readings.png'))
 
+        # #970 (phone Readings shows mixed tank nitrogen when no waterings are logged this week)
+        page.locator('#wfWrap [data-hook=feed-card][data-dosatron="d2"]').click()
+        d2_readings = page.locator('#wfWrap [data-hook=feed-readings]').inner_text()
+        check('Phone Readings shows nitrogen mixed into tanks this week when no waterings are recorded',
+              'Mixed into tanks this week:' in d2_readings
+              and 'tank mix' in d2_readings
+              and 'No waterings or tank mixes recorded this week.' not in d2_readings
+              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
+              d2_readings[:400])
+
+        # #969 (part 2): strength-unset Dosatron hides dead The fill / Readings / Record tabs on phone
+        page.locator('#wfWrap [data-hook=feed-card][data-dosatron="d3"]').click()
+        check('On a 390 px phone, a Dosatron with no strength set hides the section tabs instead of leaving dead tabs',
+              page.locator('#wfWrap [data-hook=feed-phone-tab]').count() == 0
+              and page.locator('#wfWrap [data-hook=feed-unset]').is_visible()
+              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+
+        page.locator('#wfWrap [data-hook=feed-card][data-dosatron="d1"]').click()
         page.locator('#wfWrap [data-hook=feed-phone-tab][data-tab="record"]').click()
         check('Phone Record tab opens cleanly with recipe record entries',
               'Waiting for you' in page.locator('#wfWrap [data-hook=feed-record]').inner_text()

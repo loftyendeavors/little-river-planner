@@ -58,9 +58,80 @@
     }
     return [...weekly.values()];
   }
+  const isWeight = unit => unit === 'lb' || unit === 'oz';
+  function otherUseConstraints(s) {
+    const weight = isWeight(s?.unit);
+    const max = weight ? (s?.free ?? 0) / 1000 : Math.floor((s?.free ?? 0) / 1000);
+    return {
+      weight,
+      min: weight ? '0.001' : '1',
+      step: weight ? '0.001' : '1',
+      max: String(Math.max(0, max)),
+      inputmode: weight ? 'decimal' : 'numeric'
+    };
+  }
+  function otherUseAmount(s, value) {
+    if (!s || value === '' || value == null) return null;
+    const raw = typeof value === 'number' ? value : Number(String(value).trim());
+    const q = raw * 1000;
+    const n = Math.round(q);
+    if (!Number.isFinite(raw) || !Number.isSafeInteger(n) || n <= 0 || n > s.free || Math.abs(q - n) >= 1e-6) return null;
+    if (!isWeight(s.unit) && n % 1000 !== 0) return null;
+    return n;
+  }
+  function stockName(s, view, source) {
+    if (!s) return '';
+    const fromOrder = view?.orders?.flatMap(o => o.lines || [])
+      .find(l => l.row === s.row && l.unit === s.unit && l.name)?.name;
+    if (fromOrder) return fromOrder;
+    const eng = source?.app?.state?.engine;
+    const rows = eng && typeof source?.F?.kept === 'function'
+      ? source.F.kept(eng, { use: 'commercial' })?.rows || []
+      : [];
+    const fromForecast = rows.find(r => (s.sku && sku(r) === s.sku) ||
+      (r.unit === s.unit && stockRow(eng, r) === s.row))?.name;
+    if (fromForecast) return fromForecast;
+    if (eng && typeof eng.crop === 'function') {
+      let cropId = '';
+      let thingId = '';
+      if (typeof s.sku === 'string' && s.sku.includes('|')) {
+        const parts = s.sku.split('|');
+        cropId = parts[0] || '';
+        thingId = parts[2] || '';
+      } else if (typeof s.row === 'string') {
+        const suffix = s.unit ? '__' + s.unit : '';
+        const base = suffix && s.row.endsWith(suffix) ? s.row.slice(0, -suffix.length) : s.row;
+        if (eng.crop(base)) {
+          cropId = base;
+        } else {
+          for (let i = base.lastIndexOf('_'); i > 0; i = base.lastIndexOf('_', i - 1)) {
+            const candidate = base.slice(0, i);
+            if (eng.crop(candidate)) {
+              cropId = candidate;
+              thingId = base.slice(i + 1);
+              break;
+            }
+          }
+        }
+      }
+      const crop = cropId ? eng.crop(cropId) : null;
+      if (crop?.name) {
+        const baseName = String(crop.name).replace(/^micro\s*[·-]?\s*/i, '').trim() || String(crop.name);
+        if (!thingId) return baseName;
+        const thing = typeof eng.thingsOf === 'function'
+          ? (eng.thingsOf(cropId) || []).find(t => t && t.id === thingId)
+          : null;
+        return baseName + ' · ' + (thing?.name || thingId.replace(/_/g, ' '));
+      }
+    }
+    const raw = String(s.row || '');
+    const suffix = s.unit ? '__' + s.unit : '';
+    const base = suffix && raw.endsWith(suffix) ? raw.slice(0, -suffix.length) : raw;
+    return base.replace(/_/g, ' ');
+  }
 
   // A pending request is a picking target only. Count free stock once per crop and week.
-  function pickTotals(view) {
+  function pickTotals(view, source) {
     const groups = new Map();
     for (const o of view.orders) {
       if (o.state !== 'pending') continue;
@@ -83,11 +154,11 @@
         s.byDay[o.day]?.stock<s.byDay[o.day]?.demand &&
         o.lines.some(l=>l.row===s.row && l.unit===s.unit && holdOf(l)));
       const crop = orders[0]?.lines.find(l=>l.row===s.row && l.unit===s.unit);
-      if (!groups.has(key)) groups.set(key,{...s,name:crop?.name||s.row,requested:0,parts:[]});
+      if (!groups.has(key)) groups.set(key,{...s,name:crop?.name||stockName(s,view,source),requested:0,parts:[]});
       Object.assign(groups.get(key),{needed:s.needed,approvedOrders:orders});
     }
     // A corrected pick can expose a shortfall even with no open requests.
-    for (const s of uncovered(view)) {
+    for (const s of uncovered(view, source)) {
       const key = JSON.stringify([s.week,s.row,s.unit]);
       if (!groups.has(key)) groups.set(key,{...s,requested:0,parts:[]});
     }
@@ -145,13 +216,12 @@
     }
     return [...days.values()].sort((a,b)=>a.day.localeCompare(b.day));
   }
-  function uncovered(view) {
+  function uncovered(view, source) {
     return view.stock.filter(s=>s.free<0).map(s=>{
       const orders = view.orders.filter(o=>o.week===s.week && o.lines.some(l=>
         l.row===s.row && l.unit===s.unit && (o.state==='reserved' && holdOf(l)>0 ||
           o.state==='final' && (l.final>0 || l.loss>0))));
-      const name = orders.flatMap(o=>o.lines).find(l=>l.row===s.row && l.unit===s.unit)?.name;
-      return {...s,name:name || s.row.replace(/_/g,' '),orders};
+      return {...s,name:stockName(s,view,source),orders};
     });
   }
 
@@ -245,7 +315,7 @@
     const expected = harvestOf(app,source.F).find(same);
     if (!Number.isSafeInteger(view.revision) || !entry || entry.picked!==(expected?.picked ?? 0) ||
         (d.marketable>0 && !expected) || !Number.isSafeInteger(entry.free)) return pending;
-    const g = pickTotals(view).find(same);
+    const g = pickTotals(view,source).find(same);
     return {id:d.id,status:'synced',stamp,revision:view.revision,view,
       free:entry.free,requested:g?.requested ?? 0,need:g?.need ?? Math.max(0,-entry.free)};
   }
@@ -410,12 +480,12 @@
       if (!d) return '<section class="fo-panel"><h3>No deliveries yet</h3><p>Refresh when a restaurant sends a request.</p></section>';
       selectedDay = d.day;
       const asks = new Set(d.orders.map(o=>o.key));
-      const outstanding = pickTotals(data).filter(g=>g.need>0 && (g.parts.some(p=>asks.has(p.key))||g.approvedOrders?.some(o=>asks.has(o.key))));
+      const outstanding = pickTotals(data,source).filter(g=>g.need>0 && (g.parts.some(p=>asks.has(p.key))||g.approvedOrders?.some(o=>asks.has(o.key))));
       const ready = d.sent+d.ready;
       const n = d.orders.length;
       const options = days.map(x=>`<option value="${x.day}" ${d.day===x.day?'selected':''}>${date(x.day)} · ${x.orders.length} ${x.orders.length===1?'order':'orders'}</option>`).join('');
       const dates = `<select data-delivery aria-label="Delivery date">${options}</select>`;
-      const missing = uncovered(data).some(s=>s.orders.some(o=>asks.has(o.key)));
+      const missing = uncovered(data,source).some(s=>s.orders.some(o=>asks.has(o.key)));
       const actions = outstanding.length || missing ? button('picks','Review harvest','class="fo-main"') :
         d.pending ? button('inspect','Review next order',`data-key="${esc(d.orders.find(o=>o.state==='pending').key)}" class="fo-main"`) :
         d.reserved ? button('packlist','Open pack list','class="fo-main"') :
@@ -441,7 +511,7 @@
       return `<div class="fo-day">${overview}<section class="fo-batches">${d.orders.sort((a,b)=>rank(a)-rank(b)).map(row).join('')}</section></div>`;
     }
     function deficits() {
-      return uncovered(data).map(s=>`<section class="fo-deficit"><b>Check ${esc(s.name)} · ${units(s,-s.free)} uncovered</b>
+      return uncovered(data,source).map(s=>`<section class="fo-deficit"><b>Check ${esc(s.name)} · ${units(s,-s.free)} uncovered</b>
         <small>Week of ${date(s.week)}. Check recorded picks and other use. Holds and invoices have not changed.</small>
         ${s.orders.length?`<details><summary>Review affected orders (${s.orders.length})</summary>
           <div class="fo-pack">${s.orders.map(o=>button('inspect',esc(o.name)+' · '+(o.state==='final'?'Final':'Held'),`data-key="${esc(o.key)}"`)).join('')}</div></details>`:''}</section>`).join('');
@@ -873,7 +943,7 @@
     }
     function pickList() {
       if (groupWeek) return weeklyReview();
-      const groups = pickTotals(data).sort((a,b)=>Number(!!b.need)-Number(!!a.need));
+      const groups = pickTotals(data,source).sort((a,b)=>Number(!!b.need)-Number(!!a.need));
       forms = [];
       return `<div class="fo-batches">${groupActions(groups)}${groups.map((g,i)=>{
           const options = g.need && source ? pickSources(source.app,source.F,g,localDay()) : [];
@@ -964,12 +1034,15 @@
     function supply() {
       const rows = data.stock.filter(s => s.picked || s.held || s.out || s.other).sort((a,b) => b.week.localeCompare(a.week));
       return `<div class="fo-panel"><h3>Marketable harvest</h3><small>Monday through Sunday. Record farm stand sales and other use once. No carryover between weeks.</small>
-        ${rows.map(s => `<div class="fo-item"><div class="fo-row"><b>${esc(s.row.replace(/_/g,' '))} · ${date(s.week)}</b><b>${units(s,s.free)} free</b></div>
+        ${rows.map(s => {
+          const c = otherUseConstraints(s);
+          return `<div class="fo-item"><div class="fo-row"><b>${esc(stockName(s,data,source))} · ${date(s.week)}</b><b>${units(s,s.free)} free</b></div>
         <small>${units(s,s.picked)} harvested · ${units(s,s.held)} held · ${units(s,s.out)} final · ${units(s,s.other)} other</small>
-        ${s.free>0?`<details><summary>Record other use</summary><form data-stock="${data.stock.indexOf(s)}">
+        ${Number(c.max)>0?`<details><summary>Record other use</summary><form data-stock="${data.stock.indexOf(s)}">
           <select aria-label="Reason"><option>Farm stand</option><option>Donation</option><option>Spoilage</option><option>Farm use</option></select>
-          <input type="number" aria-label="Amount in ${esc(s.unit)}" placeholder="${esc(s.unit)}" min="0.001" max="${s.free/1000}" step="any" required>
-          <button type="submit">Record</button></form></details>`:''}</div>`).join('') || '<p>No marketable harvest recorded yet.</p>'}</div>`;
+          <input type="number" aria-label="Amount in ${esc(s.unit)}" placeholder="${esc(s.unit)}" inputmode="${c.inputmode}" min="${c.min}" max="${c.max}" step="${c.step}" required>
+          <button type="submit">Record</button></form></details>`:''}</div>`;
+        }).join('') || '<p>No marketable harvest recorded yet.</p>'}</div>`;
     }
     function paint() {
       const errorBar = error ? `<p class="fo-warn" role="status">${esc(error)}</p>` : '';
@@ -1161,8 +1234,16 @@
       const form = e.target;
       if (busy || !data) return;
       if (form.dataset.pick!=null) return capturePick(form);
-      const {row,unit,week} = data.stock[+form.dataset.stock];
-      run({action:'other',row,unit,week,amount:Math.round(form.querySelector('input').valueAsNumber*1000),reason:form.querySelector('select').value});
+      const entry = data.stock[+form.dataset.stock];
+      const field = form.querySelector('input');
+      const amount = otherUseAmount(entry, field.value);
+      if (!amount) {
+        confirmed = '';
+        error = 'Check the amount and selling unit.';
+        paint();
+        return;
+      }
+      return run({action:'other',row:entry.row,unit:entry.unit,week:entry.week,amount,reason:form.querySelector('select').value});
     };
     host.onclick = e => {
       const choice=e.target.closest('[data-yes],[data-no]');
@@ -1281,7 +1362,8 @@
     return run({action:'list'});
   }
   const api = {init,enabled,visible,open,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
-    basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered,crateDraft,splitStamp};
+    basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered,crateDraft,splitStamp,
+    stockName,otherUseConstraints,otherUseAmount};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFOrders = api;
 })(globalThis);
