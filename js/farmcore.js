@@ -4496,20 +4496,29 @@
         const least = d => kind === 'high' && finite(d.omax) && d.omax > model.high ? C.climateEstimate(model, house, { ...d, omax: model.high }) : null;
         const p = same ? points(d => C.climateEstimate(model, house, d) ?? least(d)) : [];
         const beyond = same ? data.filter(d => finite(least(d))).map(d => d.date) : [];
-        const scores = same && p.length ? data.map(d => C.climateSkill(model, d)).filter(Boolean) : [];
+        const scores = same && p.length ? data.map(d => C.climateSkill(model, d)).filter(a => finite(a?.mae)) : [];
         const near = scores[0], far = scores.at(-1);
         const say = a => `${round(a.mae, 1)} ${model.unit} at ${a.days} day${a.days === 1 ? '' : 's'} ahead (${round(a.persistence, 1)} for yesterday alone)`;
         const skill = near ? 'Tested on earlier weeks only. Mean error ' + say(near) + (far !== near ? ', ' + say(far) : '') : 'not forecast';
         const heat = kind === 'heat';
+        const called = new Set(p.map(x => x.date)), left = data.filter(d => !called.has(d.date));
+        // The house is never cooler than a hot day outside: 85 °F out there is the same line as 85 °F in here.
+        const hotLeft = heat ? 0 : left.filter(d => d.omax >= 85).length;
         // A week's heat needs every day. The hottest day called stands even when another day cannot be, so its press is never lost.
         const value = heat ? (p.length === data.length ? total(p) : null) : peak(p);
         const text = !finite(value) ? '' : heat ? 'Estimated Heat 1 demand is ' + value + ' h across ' + p.length + ' days.' :
           (beyond.length ? 'Expect at least ' + round(value, 1) + ' °F inside: ' + beyond.length + ' of ' + data.length + ' days come hotter outside than any day this house was tested on.' :
-            'The highest estimated inside temperature is ' + round(value, 1) + ' °F.') + (p.length < data.length ? ' ' + (data.length - p.length) + ' of ' + data.length + ' days cannot be called.' : '');
-        add(id, p, unit, value, unit, text, !heat && value >= 85 ? 'Check shade and doors by 9 am.' : null,
+            (left.length ? 'On the days that can be called, the highest inside is ' : 'The highest estimated inside temperature is ') + round(value, 1) + ' °F.');
+        const gaps = left.length + ' of ' + data.length + ' days cannot be called' + (hotLeft ? ', ' + hotLeft + ' of them 85 °F or more outside.' : '.');
+        const press = !heat && (value >= 85 || hotLeft) ? 'Check shade and doors by 9 am.' : null;
+        add(id, p, unit, value, unit, heat || !left.length ? text : text + ' ' + gaps, press,
           'Tested with observed outside weather. Forecast error is additional. ' + (heat ? 'Uses the planned daily mean set point' :
-            'Hot days can be missed. Keep live alarms') + (same && p.length < data.length ? '. Days it cannot call better than yesterday are left out' : ''), skill,
-          heat ? { estimatedDollars: dollars(value) } : { hotDays: near?.hot, caught: near?.caught, atLeast: beyond });
+            'Hot days can be missed. Keep live alarms') + (same && left.length ? '. Days left out would do no better than yesterday, or lie outside what was tested' : ''), skill,
+          heat ? { estimatedDollars: dollars(value) } : { hotDays: near?.hot, caught: near?.caught, atLeast: beyond, uncalled: left.map(d => d.date) });
+        // A day nobody can call is never an all-clear, and a hot one keeps its press even when no day has a figure.
+        const last = readings.at(-1);
+        if (!heat && left.length && press) Object.assign(last, { says: finite(value) ? last.says : gaps, action: press, decision: press });
+        else if (!heat && left.length) last.decision = 'Check the evidence';
       }
     } else {
       const hot = points(d => d.gt90), severe = points(d => d.gt95), warm = points(d => d.gt85);

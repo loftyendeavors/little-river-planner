@@ -741,6 +741,16 @@ t('a day hotter outside than any tested gives a floor and the shade press, never
   const partial = read([66, 92, 94], lost);
   assert.deepStrictEqual([partial.figure.value, partial.chart.points.length, partial.action], [90.5, 2, 'Check shade and doors by 9 am.']);
   assert.ok(/at least 90.5 .* 1 of 3 days cannot be called/.test(partial.says));
+  // Now the hot day is the one that cannot be called: the mild days after it are no all-clear.
+  const cool = { ...lost, last: { ...high.last, y: 80 } };
+  const hidden = read([96, 62, 60], cool), only = read([96], cool), mild = read([70, 62, 60], cool);
+  assert.ok(hidden.figure.value < 85 && /1 of 3 days cannot be called, 1 of them 85 °F or more outside/.test(hidden.says));
+  assert.deepStrictEqual([hidden.action, hidden.decision, only.action, only.figure.value], Array(3).fill('Check shade and doors by 9 am.').concat(null));
+  assert.deepStrictEqual([mild.action, mild.decision, mild.chart.uncalled], [null, 'Check the evidence', [day(70)]]);
+  assert.strictEqual(read([66, 62, 60]).decision, 'No change needed');
+  // A day ahead that was never scored says nothing of its error, and stops nothing.
+  const thin = { ...high, ahead: high.ahead.map(a => (a.days === 1 ? { ...a, n: 0, mae: null, persistence: null, beats: false } : a)) };
+  assert.ok(/at 2 days ahead/.test(read([66, 62, 60], thin).skill));
 });
 t('a short summary cannot replace a full sample day or fill absent humidity and heat channels', () => {
   const start = Date.parse(DAY + 'T04:00:00Z');
