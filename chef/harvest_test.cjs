@@ -335,3 +335,35 @@ async function checkReturns(){
   console.log('Remember, return, submit, forget, withdrawal and separate invitations passed.')
 }
 checkReturns().catch(err=>{console.error(err);process.exitCode=1})
+
+// The interview reaches the farm as preferences for what is on the sheet, and a new browser starts from them.
+{
+  const {choicesOf,choicesDue,alreadyTold,answersIn,withChoices}=mod.exports
+  mount(readPublished({sheet}),[])
+  const chef={status:'done',step:0,picks:{basil:'later',gone:'yes'},hearts:{basil:['purple','gone']},requests:[],batches:[]}
+  assert.deepEqual(choicesOf(chef),{picks:{basil:'maybe'},hearts:{basil:['purple']}})
+  const saved=[{row:'basil',name:'Basil',answer:'maybe',varieties:[{id:'purple',name:'Purple'}]}]
+  // Only an answer changed here is due. An answer changed and changed back is due again.
+  assert.ok(choicesDue(chef,''))
+  const told=answersIn(chef), changed={...chef,picks:{...chef.picks,basil:'no'}}
+  assert.ok(!choicesDue(chef,told))
+  assert.ok(choicesDue(changed,told))
+  assert.ok(choicesDue(chef,answersIn(changed)))
+  assert.ok(!choicesDue({...changed,retaking:true},told))
+  // A sheet that loses a crop is not a change of answer.
+  const other=structuredClone(sheet); other.crops[0].id='kale'
+  mount(readPublished({sheet:other}),[])
+  assert.ok(!choicesDue(chef,told))
+  mount(readPublished({sheet}),[])
+  // An older browser never overwrites what the farm already holds, and tells a farm that holds nothing.
+  assert.equal(alreadyTold(chef,saved),told)
+  assert.equal(alreadyTold(chef,null),'')
+  assert.equal(alreadyTold({...chef,status:'picking'},saved),'')
+  const empty={status:'new',step:0,picks:{},hearts:{},requests:[],batches:[]}
+  const back=withChoices(empty,saved)
+  assert.equal(back.status,'done')
+  assert.deepEqual([back.picks,back.hearts],[{basil:'maybe'},{basil:['purple']}])
+  assert.equal(withChoices(empty,null),empty)
+  const own={...empty,status:'picking',picks:{basil:'no'}}
+  assert.equal(withChoices(own,saved),own)
+}

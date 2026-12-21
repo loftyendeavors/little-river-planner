@@ -24,7 +24,7 @@ After deployment, run `node chef/fill-photos.cjs` to fetch the missing entries o
 
 ## Requests
 
-Interview answers and favorite varieties stay on the device. Only sending from Review writes requests to the farm. Sending again replaces that restaurant’s previous plan. Withdrawing clears demand without disabling the link. Requests and extra amounts are for planning and require the grower’s review.
+When a chef finishes the interview, the answers and favorite varieties go to the farm as preferences and show in Chef inbox. They are never demand and hold no amounts. A new browser starts from the kitchen's last answers. Only sending from Review writes amounts to the farm. Sending again replaces that restaurant’s previous plan. Withdrawing clears demand without disabling the link. Requests and extra amounts are for planning and require the grower’s review.
 
 ## Local verification
 
