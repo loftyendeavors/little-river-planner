@@ -1169,6 +1169,25 @@ for (const wildcard of [true, false, 'throws']) {
     unauthKnown === 401 && unauthUnset === 401,
     { statuses: meadowChefGets.map(x => x.status), meadowChefKeys, unauthKnown, unauthUnset });
 
+  const legacyToken = 'L'.repeat(43);
+  const legacyKey = 'farms/meadow/chef/links/' + legacyToken + '.json';
+  const legacyPut = await isoSite.bucket.put(legacyKey, JSON.stringify(ownerPublicBody.sheet), {
+    customMetadata: { account: 'hb', year: '2027', base: meadowRev },
+    httpMetadata: { contentType: 'application/json' }
+  });
+  const legacyReadBinding = await worker.fetch(new Request('https://sync/f/meadow/chef/s/' + legacyToken), isoSite.env);
+  const legacyReadSite = await ask(isoSite, 'f/meadow/chef/s/' + legacyToken);
+  const legacySubmit = await worker.fetch(new Request('https://sync/f/meadow/chef/s/' + legacyToken + '/batches', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: crypto.randomUUID(), version: legacyPut.etag,
+      items: [{ kind: 'amount', row: 'carrots', variant: 'napoli', unit: 'lb', dates: ['2027-08-02'], amount: 8 }] })
+  }), isoSite.env);
+  const legacyAfter = await (await isoSite.bucket.get(legacyKey)).json();
+  check('a pre-existing friend-farm chef link returns 404 on public read and batch submit without modifying it',
+    legacyReadBinding.status === 404 && legacyReadSite.status === 404 && legacySubmit.status === 404 && !legacyAfter._batch,
+    { readBinding: legacyReadBinding.status, readSite: legacyReadSite.status, submit: legacySubmit.status, hasBatch: !!legacyAfter._batch });
+  await isoSite.bucket.delete(legacyKey);
+
   let friendCalls = 0;
   const countSend = async () => { friendCalls++; return Response.json({}); };
   const friendPathLinks = links.connect({

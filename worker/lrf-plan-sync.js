@@ -1242,14 +1242,14 @@ export default {
         if (order && ready && keyed) return orderBridge(request,env,env.PLAN,null,order[1]);
         const suffix = '/batches';
         const match = chef.path?.endsWith(suffix) && chef.path.slice(0, -suffix.length).match(chefPath);
-        if (!match || !ready || !chef.key || chef.unset) return chefUnknown(origin);
+        if (!match || !ready || !chef.key || chef.unset || chef.slug) return chefUnknown(origin);
         return chefSubmit(request, scopeBucket(env.PLAN, chef.prefix), match[1]);
       }
       if (request.method === 'GET' && (allowedOrigin(origin) || (!origin && url.hostname === 'sync'))) {
         const chef = resolveScope(url.pathname, env, farms);
         const match = chef.path?.match(chefPath);
         if (match) {
-          if (!ready || !chef.key || chef.unset) return chefUnknown(origin);
+          if (!ready || !chef.key || chef.unset || chef.slug) return chefUnknown(origin);
           return chefRead(scopeBucket(env.PLAN, chef.prefix), match[1], origin, !chef.slug && !!env.ORDERS);
         }
       }
