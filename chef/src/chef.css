@@ -2767,3 +2767,84 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .calendar:has(.unsentBar)>.planFeedback{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 70px)}
 .calendar .topKeys .reqKey .badge.isSent{background:#bfe3b9;color:#143d2a;display:grid;place-items:center;padding:0;width:20px;height:20px;min-width:0;border-radius:50%}
 .calendar .topKeys .reqKey .badge.isSent svg{display:block}
+
+/* Season planning: a picture of everything we could grow. One tap puts a crop on the list. */
+.planningPage .top .topKeys{display:flex;align-items:center;gap:6px;margin-left:auto}
+.planningPage main{padding:14px 0 32px}
+.planningPage h1{font-size:clamp(27px,4.2vw,38px);line-height:1.08;margin:6px 0 8px;text-wrap:balance}
+.planningPage .planTools{position:sticky;z-index:4;top:calc(var(--topH,62px) - 1px);background:var(--ground);margin:12px 0 0;padding:4px 0 0}
+.planningPage .planSearch{margin:0;padding-right:4px}
+.planningPage .planSearch input{outline:none;font-size:16px;-webkit-appearance:none;appearance:none}
+.planningPage .planSearch input::-webkit-search-cancel-button{display:none}
+.planningPage .planSearch:focus-within{box-shadow:0 0 0 2px #2d6b49}
+.planningPage .planSearch>svg{flex:none;color:#547061}
+.wishGroups{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:9px 1px 10px;scroll-padding:16px}
+.wishGroups::-webkit-scrollbar{display:none}
+.wishGroups button{flex:none;min-height:40px;padding:0 15px;border-radius:99px;background:#fff;box-shadow:inset 0 0 0 1px #d8e1d6;font-size:14.5px;font-weight:580;color:#3d5647;white-space:nowrap}
+.wishGroups button[aria-pressed=true]{background:var(--forest);color:#fff;box-shadow:none}
+.planningPage .kitchenGroup{margin:14px 0 10px}
+.wishGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:12px}
+.wish{background:#fff;border-radius:16px;box-shadow:var(--cardEdge);display:flex;flex-direction:column;min-width:0;overflow:hidden;transition:box-shadow .16s var(--ease)}
+.wish.isOn{box-shadow:0 0 0 2.5px #2d6b49,0 6px 18px rgb(18 60 38/.14)}
+.wishPick{display:block;text-align:left;width:100%;cursor:pointer;-webkit-user-select:none;user-select:none}
+.wishPick:active .wishPhoto{transform:scale(.985)}
+.wishPhoto{display:block;position:relative;aspect-ratio:1.36;overflow:hidden;background:#e5ece1;transition:transform .12s var(--ease)}
+.wishPhoto>.crop,.wishPhoto>.none{position:absolute;inset:0}
+.wishPhoto i{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgb(255 255 255/.94);color:#1d4a33;box-shadow:0 1px 5px rgb(10 35 22/.26)}
+.isOn .wishPhoto i{background:#2d6b49;color:#fff;animation:pop var(--move) var(--ease)}
+.wishPhoto em{position:absolute;left:8px;bottom:8px;font-style:normal;font-size:12px;font-weight:620;line-height:1;padding:5px 8px;border-radius:99px;background:rgb(16 47 32/.82);color:#fff}
+.wishPick b{display:block;padding:10px 12px 0;font-size:17px;line-height:1.2;letter-spacing:-.02em;font-weight:650;color:#16382a;overflow-wrap:anywhere}
+.wishMore{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding:2px 10px 4px 12px;font-size:14px;line-height:1.25;color:#56695d;text-align:left;margin-top:auto;cursor:pointer}
+.wishMore span{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.wishMore svg{flex:none;color:#7d9184}
+.isOn .wishMore{color:#8a3a12;font-weight:600}
+.wishForm,.wishList{display:grid;gap:18px}
+.wishForm fieldset{border:0;margin:0;padding:0;min-width:0}
+.wishForm legend{padding:0 0 9px;font-size:16px;font-weight:640;color:#1c3628}
+.wishForm legend small{font-size:14px;font-weight:450;color:#5b6d61;margin-left:4px}
+.oneVariety{margin:0;font-size:15px;color:#56695d}
+.wishChips{display:flex;flex-wrap:wrap;gap:8px}
+.wishChips button{min-height:42px;padding:6px 14px;border-radius:99px;box-shadow:inset 0 0 0 1px #c5d1c3;background:#fff;font-size:15px;font-weight:560;color:#29483a;text-align:left}
+.wishChips button[aria-pressed=true]{background:#2d6b49;color:#fff;box-shadow:none}
+.wishForm .requestMonths{gap:6px;grid-template-columns:repeat(6,1fr)}
+.wishForm .requestMonths button{padding:0;font-size:15px;font-weight:560;border-radius:10px;border-color:#d3ddd1;min-height:44px}
+.wishForm .requestMonths button[aria-pressed=true]{background:#2d6b49;border-color:#2d6b49}
+.wishAmount{display:flex;gap:8px}
+.wishAmount input,.wishAmount select,.wishNote input,.wishNote textarea{font:inherit;font-size:16px;min-height:48px;border:1px solid #c5d1c3;border-radius:11px;background:#fff;color:#173c2b;padding:8px 12px;min-width:0;width:100%}
+.wishAmount input{flex:0 0 108px;font-size:21px;font-weight:650;text-align:center}
+.wishAmount select{flex:1;font-weight:560}
+.wishNote{display:grid;gap:8px;font-size:16px;font-weight:640;color:#1c3628}
+.wishNote input,.wishNote textarea{font-weight:400;resize:vertical}
+.wishFoot{display:flex;gap:10px;position:sticky;bottom:calc(var(--sheetPad,16px)*-1);z-index:2;background:#fff;padding:12px 0 max(16px,env(safe-area-inset-bottom));margin-bottom:calc(var(--sheetPad,16px)*-1);box-shadow:0 -1px #e2e9e0}
+.wishFoot .btn{min-height:50px;font-size:16px;border-radius:12px}
+.wishFoot .btn.main{flex:1;background:var(--forest)}
+.wishList{gap:0}
+.wishRow{display:flex;align-items:center;gap:4px;border-bottom:1px solid #e3eae1}
+.wishRow .wishEdit{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;padding:9px 0;min-height:64px}
+.wishRow .thumb{width:48px;height:48px;border-radius:10px;flex:none}
+.wishRow b{display:block;font-size:16px;font-weight:640;letter-spacing:-.01em;color:#16382a}
+.wishRow small{display:block;font-size:14px;line-height:1.3;color:#5b6d61;margin-top:2px;overflow-wrap:anywhere}
+.wishRow .key{flex:none;background:none;box-shadow:none;color:#6d7f73}
+.wishList .wishNote{margin:16px 0 14px}
+.wishList .planFoot{display:grid;gap:8px;box-shadow:none}
+.wishList .planFoot small{text-align:center;font-size:14px;color:#5b6d61}
+.wishList [role=alert]{color:#923f13;font-weight:600;padding:4px 0 10px}
+.planningPage .nothingYet p{margin:0}
+.planningPage{overflow-x:clip}
+.planningPage:has(.unsentBar){padding-bottom:92px}
+.wishPhoto .crop.marked .cropFrame .pic{object-fit:cover}
+.wishChips .moreKinds{display:inline-flex;align-items:center;gap:5px;box-shadow:none;background:#eaf1e8;color:#235239}
+.wishList .ack{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:12px;background:#e3f1df;color:#1d4a33;font-weight:640;font-size:16px}
+@media(min-width:900px){.wishGroups{flex-wrap:wrap}}
+@media(max-width:520px){
+  .planningPage main>p{font-size:15.5px}
+  .wishGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .wishGroups{margin-inline:-16px;padding-inline:16px}
+}
+@media(max-width:340px){.wishPick b{font-size:15.5px}.wishMore{font-size:13.5px}}
+/* A sheet's title keeps its room at the top while the rest scrolls under it. */
+.sheet{--sheetPad:16px}
+@media(min-width:720px){.sheet{--sheetPad:24px}}
+.sheet:not(.quickSheet)>.sheetHead{top:calc(var(--sheetPad)*-1);margin-top:calc(var(--sheetPad)*-1);padding-top:var(--sheetPad);padding-bottom:4px}
+/* Nothing shows beside a sticky line while cards pass under it. */
+.calendar .top,.planningPage .planTools,.calendar .calendarKey{box-shadow:-5px 0 var(--ground),5px 0 var(--ground)}

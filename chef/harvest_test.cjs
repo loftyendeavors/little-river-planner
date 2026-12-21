@@ -152,6 +152,8 @@ const restored=mod.exports.withPhotos(sampleRow,['v_nabai'])
 assert.equal(restored.photo,'v_nabai')
 assert.equal(restored.varieties[0].photo,'v_nabai')
 assert.equal(mod.exports.withPhotos({...sampleRow,varieties:[]},['v_nabai']).photo,'')
+// The clean picture replaces the one with the supplier's name across it as soon as the store holds it.
+assert.deepEqual([mod.exports.withPhotos(sampleRow,['v_nabai','bok_choy'])].map(r=>[r.photo,r.varieties[0].photo]),[['bok_choy','bok_choy']])
 const revisited=mod.exports.retake({...one,picks:{basil:'yes'},hearts:{basil:['green']},status:'done',step:3})
 assert.equal(revisited.step,0)
 assert.equal(revisited.retaking,true)
@@ -192,7 +194,7 @@ console.log('Bundled originals resolve on the matching crop only. Existing photo
 // The planner sends supplier labels and a generated photo key even when
 // there is no file under that key. Exercise the actual 40-character limit.
 const cases = [
-  ['Bok choy','Nabai Spring Pak Choi','v_nabai'],
+  ['Bok choy','Nabai Spring Pak Choi','bok_choy'],
   ['Kale','Chameleon Kale','v_chameleon'],
   ['Basil','Renee Prospera Active DMR','v_prospera_renee'],
   ['Basil','Doron Prospera Active DMR','v_prospera_doron'],
@@ -430,4 +432,33 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.ok(unsent({requests:[{...mix,amount:2}],receipt}))
   assert.ok(unsent({requests:[],receipt}))
   assert.ok(!unsent({requests:[],receipt:{...receipt,items:[]}}))
+}
+
+// Season planning: the list a chef sends, in the words the farm reads.
+{
+  const {wishCrop,cropName,listNotes,listWaiting,listWords,readList}=mod.exports
+  assert.deepEqual(['Micro -  Purple Basil','Micro · Pea shoots','Strawberry (day-neutral)','Salad mix (baby)','Beets'].map(cropName),['Purple Basil','Pea shoots','Strawberries','Baby salad mix','Beets'])
+  const crop=(name,kind,photo,varieties=[])=>wishCrop({name,kind,photo,varieties,scheduled:true})
+  const crops=[crop('Lettuce','veg','lettuce',['Gatsbi','Codex Salanova® – Hydroponic Red Sweet Crisp']),crop('Micro · Arugula','micro','m_micro_arugula'),crop('Arugula','veg','arugula')]
+  assert.deepEqual(crops.map(c=>c.food),['Lettuce','Arugula microgreens','Arugula'])
+  assert.deepEqual(crops.map(c=>c.group),['Leafy greens','Microgreens','Leafy greens'])
+  assert.deepEqual(crops[0].varieties,['Gatsbi','Salanova Red Sweet Crisp'])
+  const wish={on:true,varieties:['Gatsbi'],amount:'24',unit:'heads',months:[5,6,7,9],note:'small  heads'}
+  const list={picks:{[crops[0].key]:wish,[crops[1].key]:{...wish,on:false}},note:'',sent:null}
+  assert.ok(!listWaiting(readList(null),crops))
+  assert.ok(listWaiting(list,crops))
+  assert.deepEqual(listNotes(list,crops),['Season planning · 1 crop\nLettuce · 24 heads a week · Jun – Aug, Oct · Gatsbi · small heads'])
+  const sent={...list,sent:listWords(list,crops)}
+  assert.ok(!listWaiting(sent,crops))
+  assert.ok(listWaiting({...sent,note:'Okra?'},crops))
+  assert.match(listNotes({...sent,note:'Okra?'},crops)[0],/replaces my earlier list/)
+  assert.deepEqual(listNotes({...sent,picks:{}},crops),['Season planning · Please drop my earlier list.'])
+  // A long list goes in as many notes as it needs, none over what the service takes, no crop lost or cut.
+  const many=Array.from({length:70},(_,i)=>crop('Crop number '+i,'veg','x'+i))
+  const big={picks:Object.fromEntries(many.map(c=>[c.key,{...wish,note:'n'.repeat(160)}])),note:'z'.repeat(1000),sent:'before'}
+  const notes=listNotes(big,many)
+  assert.ok(notes.length>1&&notes.every(n=>n.length<=1500))
+  assert.ok(many.every(c=>notes.join('\n').split('\n').filter(line=>line.startsWith(c.food+' · ')).length===1))
+  assert.deepEqual(readList(JSON.stringify(sent)),{...sent,picks:sent.picks})
+  assert.deepEqual([readList('{'),readList('[]'),readList('{"picks":3}')].map(l=>l.picks),[{},{},{}])
 }

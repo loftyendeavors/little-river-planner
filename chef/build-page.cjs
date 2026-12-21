@@ -6,6 +6,7 @@ const here = __dirname, dist = path.join(here, 'dist');
 for (const stale of ['sample', 'photos', 'style.css', 'harvest.css', 'season.css', 'kitchen.css', 'setup.css', 'look.css', 'snapshot.json']) fs.rmSync(path.join(dist, stale), { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 fs.copyFileSync(path.join(here, 'src', 'index.html'), path.join(dist, 'index.html'));
+fs.copyFileSync(path.join(here, 'src', 'icon.png'), path.join(dist, 'icon.png'));
 fs.copyFileSync(path.join(here, 'src', 'chef.css'), path.join(dist, 'chef.css'));
 fs.copyFileSync(path.join(here, '..', 'fonts', 'instrument-sans-latin-standard-normal.woff2'), path.join(dist, 'font.woff2'));
 // Live links can use these approved originals even when the
