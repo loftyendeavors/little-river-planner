@@ -1072,6 +1072,7 @@
     }
     async function run(input) {
       if (busy) return;
+      saveEdits();
       clearTimeout(timer);
       busy = true;
       host.inert = true;
@@ -1119,7 +1120,6 @@
         }
       } catch (e) {
         error = e.message || 'Refresh to check this order.';
-        data = null;
       } finally {
         busy = false;
         host.inert = false;
@@ -1151,7 +1151,10 @@
         const i = e.target.dataset.pack ?? e.target.dataset.loss;
         $(`[data-checked="${i}"]`).checked = false;
       }
-      if (e.target.matches('[data-pack],[data-loss],[data-checked]')) updatePack();
+      if (e.target.matches('[data-pack],[data-loss],[data-checked]')) {
+        updatePack();
+        saveEdits();
+      }
     };
     host.onsubmit = e => {
       e.preventDefault();
@@ -1272,7 +1275,7 @@
       if (busy || waiting || confirm || groupWeek || $('details[open] [data-pick]')) return;
       if (filter==='work' && active()?.state==='pending' && $('[data-offer]')) return;
       saveEdits();
-      run({action:'list'});
+      return run({action:'list'});
     };
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
