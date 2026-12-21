@@ -506,6 +506,7 @@
     'lrfNext.waterFeed.walks.*.leaks.*.photo': 'text',
     'lrfNext.waterFeed.walks.*.leaks.*.foundAt': 'text',
     'lrfNext.waterFeed.walks.*.leaks.*.fixedAt': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.fixedOn': 'text',
     'lrfNext.waterFeed.walks.*.leaks.*.at': 'text',
     'lrfNext.waterFeed.walks.*.turgor': 'map rule',
     'lrfNext.waterFeed.walks.*.turgor.*': 'object rule',
