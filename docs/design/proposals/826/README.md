@@ -12,4 +12,5 @@ A drawing for the owner's keep, December 21, 2026. Not built. Open `index.html`.
 
 - **Coming week** and **Doors**: approved as drawn in `index.html`.
 - **Season**: approved, except the leaf mold chart: "I hate the look of the damp enough leaf mold chart, it needs serious improvement".
-- **Season, round 2** is `season-round-2.html`, waiting for his keep. The two damp rows become one, Damp nights, drawn like the kept zone chart: the measurement itself as one line, blue where it is too damp and green where it dries off. Over 90 °F, Too warm for the light, Dry air and Heat 1 follow it. It claims no leaf mold rule: he picks that after the count (#349).
+- **Round 2** (the damp chart as one line in a zone): 1:31 pm, "getting closer on this info display, please sharpen it up more. think, what info does the user most want to see? I like the increased visual simplicity but it needs more thought".
+- **Round 3** is `season-round-3.html`, waiting for his keep. Every reading shows the house against what was possible that day, says what to do and when, and splits the days into his to change and the weather's. The list leads with the action. Dry air and Heat 1's total are gone, because neither changes what he does. No leaf mold rule is used: he picks that after the count (#349). Its figures: `season-round-3-figures.py`.
