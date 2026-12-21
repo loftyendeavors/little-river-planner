@@ -93,7 +93,6 @@ Dates are the latest each piece can land and still be ready for House A, not for
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - The shell and map trials that need the owner's preview first (#253, #254, #255).
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
-- Trials that do not gate: accessibility and WebKit (#265), a faster offline copy (#266).
 - The set-up film (#345), last.
 
 ## Rules of this page
