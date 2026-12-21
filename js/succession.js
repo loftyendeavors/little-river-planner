@@ -259,7 +259,32 @@
       ...(by === 'amount' ? { want, margin } : {}), datesFor, from: E.d2s(from), to: E.d2s(to), reach: refill ? 'refill' : 'spacing', ...(refill ? { beds } : {}), ...(every ? { every } : {}), wholeBeds: true, gardenIds, bedIds, then };
     // the sowings the grower dropped from the proposal, by their number: left out of what is laid, never of the spacing found
     const drop = new Set((Array.isArray(o0.drop) ? o0.drop : []).map(Number).filter(n => Number.isInteger(n) && n >= 1));
-    return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : weeklyTarget(want, margin), spaces: list, named: first, source, kind, size, reach, beds };
+    const today = parseToday(o0.today), alreadyStarted = o0.alreadyStarted === true, minSow = today && !alreadyStarted ? today : null;
+    return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : weeklyTarget(want, margin), spaces: list, named: first, source, kind, size, reach, beds, today, alreadyStarted, minSow };
+  }
+  /** Normalize a calendar day (`Date` or `YYYY-MM-DD`) to local midnight, or null. */
+  function parseToday(value) {
+    if (!value) return null;
+    if (value instanceof Date) return E.validDate(value) ? new Date(value.getFullYear(), value.getMonth(), value.getDate()) : null;
+    const d = E.s2d(value);
+    return E.validDate(d) ? d : null;
+  }
+  /** Plantings whose start date (nursery sow, or planting date when direct-sown) is before `today` and not already recorded. */
+  function pastSowings(eng, plantings, today) {
+    const cut = parseToday(today);
+    if (!cut || !Array.isArray(plantings) || !plantings.length) return [];
+    const cutIso = E.d2s(cut), out = [];
+    for (const p of plantings) {
+      if (!p || p.established === true) continue;
+      const done = p.done || {};
+      if (typeof done.sow === 'string' && done.sow) continue;
+      const r = eng.evaluate(p);
+      if (!r) continue;
+      if (!r.sow && typeof done.field === 'string' && done.field) continue;
+      const start = r.sow || r.field;
+      if (E.validDate(start) && E.d2s(start) < cutIso) out.push({ p, r, sow: start });
+    }
+    return out;
   }
   /** Try the planting for a target date, dating back from a first-pick target in this bed. */
   function draftOn(probe, o, bed, target) {
@@ -273,6 +298,13 @@
   function sowIn(probe, o, bed, target) {
     const res = draftOn(probe, o, bed, target);
     if (!res) return { why: 'This crop cannot be worked out here' };
+    if (o.minSow) {
+      const r0 = res.r || (res.p ? probe.evaluate(res.p) : null);
+      const startDay = r0 ? (r0.sow || r0.field) : null;
+      if (startDay && E.validDate(startDay) && E.d2s(startDay) < E.d2s(o.minSow)) {
+        return { why: `${r0.sow ? 'Nursery sow' : 'Start'} date (${day(startDay)}) is before ${day(o.minSow)}`, pastSow: true, sow: startDay };
+      }
+    }
     if (res.state === 'blocked' || !res.r) return res.why === 'held' ? { why: heldWhy(probe, res), ...heldBy(probe, res, o.record && o.record.id) } : { why: res.why === 'too-long' ? 'Does not fit the space' : 'This crop cannot go here' };
     if (res.p.bedLayout) return { why: 'Only some of the rows are free' };
     if (!(res.r.tw || res.r.physicalLength >= (o.size ?? res.r.cap) - EPS)) return { why: `Only part of it is free (${Math.floor(res.r.physicalLength)} ${probe.capUnit(bed)})` };
@@ -287,25 +319,94 @@
     return res.r ? res.r.first : null;
   }
   /**
+   * Earliest feasible whole-space planting starting on or after `today`, using real nursery lead time,
+   * transplant/field dates, bed availability, season windows, and a non-empty harvest window.
+   */
+  function earliestFeasible(eng, oOrInput, todayArg) {
+    const o = oOrInput && oOrInput.spaces ? oOrInput : runOptions(eng, { ...(oOrInput || {}), reach: 'spacing', by: 'beds', every: 1, from: (oOrInput && oOrInput.from) || `${planYear(eng)}-01-01`, to: (oOrInput && oOrInput.to) || `${planYear(eng)}-12-31` });
+    if (!o || o.error || !o.spaces || !o.spaces.length) return null;
+    const cut = parseToday(todayArg || o.today);
+    if (!cut) return null;
+    const cutIso = E.d2s(cut), year = planYear(eng);
+    const limitEnd = o.to && E.validDate(o.to) && o.to > new Date(year, 11, 31) ? o.to : new Date(year, 11, 31);
+    const asPlanting = { ...o, datesFor: 'planting', minSow: cut };
+    let best = null;
+    for (const s of o.spaces) {
+      const bed = s.bed, g = eng.gardenOf(bed) || {};
+      const probe = draftFor(eng, o, bed, cut);
+      const pr = (probe && probe.r) || eng.evaluate({ id: 'lead-probe', bedId: bed.id, cropId: o.crop.id, ...(o.variety ? { varietyId: o.variety.id } : {}), date: cutIso });
+      if (!pr) continue;
+      const leadDays = pr.sow && E.validDate(pr.sow) ? Math.max(0, E.dayDiff(pr.field, pr.sow)) : 0;
+      const minBySow = E.addDays(cut, leadDays);
+      const startYear = minBySow.getFullYear();
+      const win = eng.gWindow(g, startYear);
+      const fieldWin = eng.fieldPlantingWindow(bed, startYear);
+      const firstField = eng.firstFieldDate(o.crop, bed, startYear);
+      const lastField = eng.lastFieldDate(o.crop, bed, startYear);
+      const floors = [minBySow, win.open, fieldWin.from, firstField].filter(E.validDate);
+      let date = new Date(Math.max(...floors.map(Number)));
+      const limits = [limitEnd, win.close, lastField].filter(E.validDate);
+      const maxDate = new Date(Math.min(...limits.map(Number)));
+      if (date > maxDate) continue;
+      let guard = 0;
+      while (date <= maxDate && ++guard <= 200) {
+        const t = sowIn(eng, asPlanting, bed, date);
+        if (t.p && t.r) {
+          if (t.r.harvestDays > 0) {
+            const y = given(eng, o, t.p, t.r);
+            const cand = {
+              p: t.p, r: t.r, bed, garden: g, then: s.then,
+              sow: t.r.sow || t.r.field, plant: t.r.field, nursery: !!t.r.sow,
+              firstPick: t.r.first, lastPick: t.r.last,
+              units: y ? y.units : 0, unit: y ? y.unit : '',
+              frost: frostNote(eng, t.p, t.r) || null,
+              through: eng.occupancyThrough(t.p, t.r),
+            };
+            if (!best || cand.firstPick < best.firstPick
+              || (+cand.firstPick === +best.firstPick && !cand.then && best.then)
+              || (+cand.firstPick === +best.firstPick && cand.then === best.then && cand.plant < best.plant)) {
+              best = cand;
+            }
+          }
+          break;
+        }
+        if (t.pastSow && E.validDate(t.sow) && E.d2s(t.sow) < cutIso) {
+          date = E.addDays(date, Math.max(1, E.dayDiff(cut, t.sow)));
+          continue;
+        }
+        const h = heldAt(eng, asPlanting, bed, date);
+        if (h) {
+          if (h.through === Infinity) break;
+          const next = E.addDays(h.through, 1);
+          date = next > date ? next : E.addDays(date, 1);
+          continue;
+        }
+        break;
+      }
+    }
+    return best;
+  }
+  /**
    * The run laid out at a spacing: each numbered date from the first to the last, into the first whole bed of the list that is
    * free then, the plan worked out again after each so that two sowings never take the same ground. What finds no bed is said,
    * with why, and (`say`) with the gardens outside the run that have a whole bed free for it that day. `ghosts` are what the
    * sowings that found no bed would have been in the run's first bed with nothing else planted: what the spacing is judged by,
    * so that room running out is said as room, and never makes the sowings closer.
    */
-  function layRun(eng, o, gap, end, say, firstMiss) {
-    const count = Math.floor(E.dayDiff(end, o.from) / gap) + 1, sowings = [], unplaced = [], ghosts = [];
+  function layRun(eng, o, gap, end, say, firstMiss, startFrom) {
+    const origin = startFrom || o.from;
+    const count = end < origin ? 0 : Math.floor(E.dayDiff(end, origin) / gap) + 1, sowings = [], unplaced = [], ghosts = [];
     let work = eng.plan, probe = eng, bare = null;
     for (let k = 0; k < count; k++) {
-      const n = k + 1, target = E.addDays(o.from, k * gap), reasons = new Map();
+      const n = k + 1, target = E.addDays(origin, k * gap), reasons = new Map();
       if (say && o.drop.has(n)) continue;   // dropped by the grower: no bed is asked for it, and it is not said as wanting one
       let got = null;
       for (const s of o.spaces) {
         const t = sowIn(probe, o, s.bed, target);
         if (t.p) { got = { ...t, bed: s.bed, then: s.then }; break; }
         // kept apart by what holds the space, so that the succession's own plantings are told from another crop of the same name
-        const key = `${t.why}|${t.own ? 'own' : ''}`;
-        if (!reasons.has(key)) reasons.set(key, { why: t.why, spaces: 0, ...(t.own ? { own: true } : {}), ...(t.by ? { by: t.by } : {}), ...(t.rest ? { rest: true } : {}) });
+        const key = `${t.why}|${t.own ? 'own' : ''}|${t.pastSow ? 'past' : ''}`;
+        if (!reasons.has(key)) reasons.set(key, { why: t.why, spaces: 0, ...(t.own ? { own: true } : {}), ...(t.by ? { by: t.by } : {}), ...(t.rest ? { rest: true } : {}), ...(t.pastSow ? { pastSow: true } : {}) });
         reasons.get(key).spaces++;
       }
       if (!got) {
@@ -323,7 +424,8 @@
           }
         }
         const all = [...reasons.values()].sort((a, b) => b.spaces - a.spaces);
-        unplaced.push({ n, target, why: all.slice(0, 2).map(w => ({ why: w.why, spaces: w.spaces })), held: all, ...(say ? { room: roomElse(probe, o, target) } : {}) });
+        const pastOnly = all.length > 0 && all.every(w => w.pastSow);
+        unplaced.push({ n, target, ...(pastOnly ? { pastSow: true } : {}), why: all.slice(0, 2).map(w => ({ why: w.why, spaces: w.spaces })), held: all, ...(say ? { room: roomElse(probe, o, target) } : {}) });
         continue;
       }
       const p = { ...got.p, run: { id: o.record.id, n, gap } }, r = got.r, y = given(eng, o, p, r);
@@ -403,6 +505,41 @@
    *   overshoot  { days, lastPick, end } where the last sowing is picked past the last day asked, else null
    *   totals     { sowings, beds, feet, units, unit, frost }
    */
+  function feasibilityOf(eng, o, base, unit, a, z, laid, weeks, earliest, pastCount) {
+    if (!o.today) return null;
+    let earliestOut = null;
+    if (earliest) {
+      let inWindow = 0;
+      if (earliest.firstPick <= z || o.thing) {
+        const ew = runWeeks(eng, o, base, { ...eng.plan, plantings: [...eng.plan.plantings, earliest.p] }, unit, a, z);
+        inWindow = sumOf(ew.weeks, 'run');
+      }
+      earliestOut = {
+        ...earliest,
+        inWindow,
+        inWindowShown: F.sendShown(inWindow, unit),
+        reachesWindow: inWindow > EPS,
+      };
+    }
+    const windowHave = sumOf(weeks.weeks, 'have');
+    const windowAdded = sumOf(weeks.weeks, 'run');
+    let firstPick = null;
+    for (const s of laid.sowings) {
+      if (s.r && s.r.harvestDays > 0 && E.validDate(s.firstPick) && (!firstPick || s.firstPick < firstPick)) firstPick = s.firstPick;
+    }
+    return {
+      today: E.d2s(o.today),
+      enforced: !!o.minSow,
+      alreadyStarted: !!o.alreadyStarted,
+      pastCount,
+      earliest: earliestOut,
+      windowHave,
+      windowHaveShown: F.sendShown(windowHave, unit),
+      windowAdded,
+      windowAddedShown: F.sendShown(windowAdded, unit),
+      firstPick,
+    };
+  }
   function planRun(eng, input) {
     const o = runOptions(eng, input);
     if (o.error) return o;
@@ -421,9 +558,10 @@
       unit = rests.y.unit;
     }
     if (o.reach === 'refill') return planRefill(eng, o, base, a, z, ref, rests, unit);   // the days a bed is held: the planting proposed (dated back where the dates are for picking)
+    const earliest = o.today ? earliestFeasible(eng, o, o.today) : null;
     // the last numbered date: picking or planting, as the dates are
     const end = o.to;
-    let laid = null, every = o.every, weeks = null;
+    let laid = null, every = o.every, weeks = null, layFrom = o.from;
     if (o.by === 'beds') {
       laid = layRun(eng, o, every, end, true);
       // planting days: the weeks run through every picking day of the succession's own plantings, so that the chart adds up to what it
@@ -434,19 +572,31 @@
       weeks = runWeeks(eng, o, base, laid.work, unit, wa, wz);
     }
     else {
-      const asked = runWeeks(eng, o, base, eng.plan, unit, a, z), need = sumOf(asked.weeks, 'need');
-      if (!(need > EPS)) return { error: 'The first and last picking days give no week to plan for.' };
+      const asked = runWeeks(eng, o, base, eng.plan, unit, a, z), fullNeed = sumOf(asked.weeks, 'need');
+      if (!(fullNeed > EPS)) return { error: 'The first and last picking days give no week to plan for.' };
+      let solveA = a;
+      if (o.minSow && earliest) {
+        if (o.datesFor === 'picking' && earliest.firstPick > o.from && earliest.firstPick <= end) {
+          layFrom = earliest.firstPick;
+          solveA = earliest.firstPick;
+        } else if (o.datesFor === 'planting' && earliest.plant > o.from && earliest.plant <= end) {
+          layFrom = earliest.plant;
+          if (earliest.firstPick > a && earliest.firstPick <= z) solveA = earliest.firstPick;
+        }
+      }
+      const solveAsked = +solveA !== +a ? runWeeks(eng, o, base, eng.plan, unit, solveA, z) : asked;
+      const need = sumOf(solveAsked.weeks, 'need');
       {
         // the spacing a whole bed's yield gives against the amount still wanted a week, and from there the largest whole number of
         // days apart that gives it on average over the weeks asked, as the run would be with room for every sowing (what finds no bed
         // is then said, and never makes the sowings closer). Wider is tried while it gives enough, closer until it does, halving and
         // then halving the difference.
-        const perWeek = need * 7 / Math.max(1, asked.days), steady = clamp(Math.floor(rests.y.units * 7 / perWeek + EPS), 1, 366), tried = new Map();
-        const span = E.dayDiff(end, o.from);
+        const perWeek = need * 7 / Math.max(1, solveAsked.days), steady = clamp(Math.floor(rests.y.units * 7 / perWeek + EPS), 1, 366), tried = new Map();
+        const span = E.dayDiff(end, layFrom);
         const most = Math.max(1, Math.ceil((span + 1) / LIMIT));
         const fits = gap => Math.floor(span / gap) + 1 <= LIMIT;
         const at = gap => {
-          if (!tried.has(gap)) { const l = layRun(eng, o, gap, end, false), w = runWeeks(eng, o, base, { ...l.work, plantings: [...l.work.plantings, ...l.ghosts] }, unit, a, z), run = sumOf(w.weeks, 'run'); tried.set(gap, { gap, run, enough: run >= need - EPS }); }
+          if (!tried.has(gap)) { const l = layRun(eng, o, gap, end, false, false, layFrom), w = runWeeks(eng, o, base, { ...l.work, plantings: [...l.work.plantings, ...l.ghosts] }, unit, solveA, z), run = sumOf(w.weeks, 'run'); tried.set(gap, { gap, run, enough: run >= need - EPS }); }
           return tried.get(gap);
         };
         let good = null, bad = null;   // the widest that gives enough, and the closest that does not
@@ -457,7 +607,7 @@
         // nothing gives enough even as close as the limit of sowings allows: the closest, unless no sowing of it gives anything (out of season), then the steady one
         every = good != null ? good : at(most).run > EPS ? most : clamp(steady, most, 366);
         if (!fits(every)) return { error: `That takes more than ${LIMIT} plantings. Plan fewer weeks at a time, or a smaller amount.` };
-        const pick = { l: layRun(eng, o, every, end, true) };
+        const pick = { l: layRun(eng, o, every, end, true, false, layFrom) };
         pick.w = runWeeks(eng, o, base, pick.l.work, unit, a, z);
         laid = pick.l; weeks = pick.w;
       }
@@ -473,14 +623,16 @@
       row.spaces++;
       if (list.some(x => x.bed.id === s.bed.id)) row.used++;
     }
-    const run = { ...o.record, ...(every ? { every } : {}) };
+    const run = { ...o.record, ...(list.length && +layFrom !== +o.from ? { from: E.d2s(layFrom) } : {}), ...(every ? { every } : {}) };
     if (!every) delete run.every;
     // one lane a space the succession uses, in the list's order, its plantings in date order (the page draws one row a bed)
     const lanes = o.spaces.filter(s => list.some(x => x.bed.id === s.bed.id)).map(s => ({ bed: s.bed, then: s.then, sowings: list.filter(x => x.bed.id === s.bed.id), stop: null }));
+    const pastCount = laid.unplaced.filter(u => u.pastSow).length;
+    const feasibility = feasibilityOf(eng, o, base, unit, a, z, laid, weeks, earliest, pastCount);
     return { run, every, sowings: list, unplaced: laid.unplaced, count: laid.count, picking: { from: a, to: z }, lanes, hold: holdOf(eng, ref),
       weeks: weeks.weeks, average: { wanted: o.wanted, have: perDay('have'), run: perDay('run'), total: perDay('total') }, short: weeks.weeks.filter(w => w.short), overshoot,
       totals: { sowings: list.length, beds: new Set(list.map(x => x.bed.id)).size, feet: list.reduce((n, x) => n + (eng.isSoilBed(x.bed) ? x.r.physicalLength : 0), 0), units: sumOf(list, 'units'), unit, frost: list.filter(x => x.frost).length },
-      rests: rests ? { units: rests.y.units, unit: rests.y.unit, by: rests.y.by, open: rests.open, bed: rests.bed, days: rests.there } : null, where };
+      rests: rests ? { units: rests.y.units, unit: rests.y.unit, by: rests.y.by, open: rests.open, bed: rests.bed, days: rests.there } : null, where, ...(feasibility ? { feasibility } : {}) };
   }
 
   // ── back to back (#148) ──
@@ -520,15 +672,17 @@
     // the days from planting out to a first picking of the planting a bed has now: what its next would need, near enough to say why it ends
     const queue = [], growOf = r => r.harvestDays > 0 ? E.dayDiff(r.first, r.field) : null;
     // a. the first plantings, on the spacing; a date no bed takes is counted as passed over, to tell want of room from want of dates
-    let passed = 0, lastTook = false;
+    let passed = 0, pastSkipped = 0, lastTook = false;
     for (let k = 0; lanes.size < o.beds; k++) {
       const target = E.addDays(o.from, k * gap);
       if (target > end) break;
       lastTook = false;
+      let sawNonPast = false, triedAny = false;
       for (const s of o.spaces) {
         if (lanes.has(s.bed.id)) continue;
+        triedAny = true;
         const t = sowIn(probe, o, s.bed, target);
-        if (!t.p) continue;
+        if (!t.p) { if (!t.pastSow) sawNonPast = true; continue; }
         lanes.set(s.bed.id, s);
         const next = put(t, s, target, 1, null);
         if (next === false) return { error: true };
@@ -536,6 +690,7 @@
         lastTook = true;
         break;
       }
+      if (!lastTook && triedAny && !sawNonPast) pastSkipped++;
       if (!lastTook) passed++;
     }
     const started = lanes.size, dates = Math.floor(E.dayDiff(end, o.from) / gap) + 1;
@@ -582,7 +737,7 @@
     });
     stops.sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id));
     const order = [...lanes.values()].sort((x, y) => index.get(x.bed.id) - index.get(y.bed.id));
-    return { sowings, started, dates, passed, lastTook, next: E.addDays(o.from, dates * gap), stops, lanes: order.map(s => ({ bed: s.bed, then: s.then, sowings: sowings.filter(x => x.bed.id === s.bed.id).sort((x, y) => x.cycle - y.cycle), stop: stops.find(x => x.bed.id === s.bed.id) || null })),
+    return { sowings, started, dates, passed, pastSkipped, lastTook, next: E.addDays(o.from, dates * gap), stops, lanes: order.map(s => ({ bed: s.bed, then: s.then, sowings: sowings.filter(x => x.bed.id === s.bed.id).sort((x, y) => x.cycle - y.cycle), stop: stops.find(x => x.bed.id === s.bed.id) || null })),
       work: { ...eng.plan, plantings: [...eng.plan.plantings, ...sowings.map(x => x.p)] }, probe };
   }
   /** Could the next first planting give a harvest in a bed the run has not started? Room is reported separately. */
@@ -625,12 +780,15 @@
     // and the window holds no more), with the date the next would have had
     const short = laid.started < o.beds, started = { beds: laid.started, asked: o.beds, dates: laid.dates, passed: laid.passed, ranOut: short && laid.lastTook, next: laid.next };
     if (started.ranOut) started.nextHarvest = nextFirstHarvest(eng, o, laid);
-    const unplaced = short ? [{ started: laid.started, asked: o.beds, to: o.to, on: o.from, passed: laid.passed, ranOut: started.ranOut, next: laid.next, every, room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }] : [];
+    const roomPassed = Math.max(0, laid.passed - laid.pastSkipped);
+    const unplaced = short ? [{ started: laid.started, asked: o.beds, to: o.to, on: o.from, passed: roomPassed, pastSkipped: laid.pastSkipped, ranOut: started.ranOut, next: laid.next, every, room: laid.passed ? roomElse(laid.probe, o, o.from) : [] }] : [];
+    const earliest = o.today ? earliestFeasible(eng, o, o.today) : null;
+    const feasibility = feasibilityOf(eng, o, base, unit, a, z, laid, weeks, earliest, laid.pastSkipped);
     return { run: { ...o.record, placedSlots: list.length }, every, even: !o.every, spread, hold, started, stops: laid.stops, lanes: laid.lanes,
       sowings: list, unplaced, count: list.length, picking: { from: a, to: z },
       weeks: weeks.weeks, average: { wanted: o.wanted, have: perDay('have'), run: perDay('run'), total: perDay('total') }, short: weeks.weeks.filter(x => x.short), overshoot,
       totals: { sowings: list.length, beds: new Set(list.map(x => x.bed.id)).size, feet: list.reduce((n, x) => n + (eng.isSoilBed(x.bed) ? x.r.physicalLength : 0), 0), units: sumOf(list, 'units'), unit, frost: list.filter(x => x.frost).length },
-      rests: rests ? { units: rests.y.units, unit: rests.y.unit, by: rests.y.by, open: rests.open, bed: rests.bed, days: rests.there } : null, where };
+      rests: rests ? { units: rests.y.units, unit: rests.y.unit, by: rests.y.by, open: rests.open, bed: rests.bed, days: rests.there } : null, where, ...(feasibility ? { feasibility } : {}) };
   }
   /**
    * The closest spacing, from the one asked (`every`) up to 366 days, at which every numbered date of a succession planned by days
@@ -1554,6 +1712,6 @@
     };
   }
 
-  return { planRun, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
+  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

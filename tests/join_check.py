@@ -319,7 +319,7 @@ with sync_playwright() as pw:
         RUNS = "(id => ({ runs: LRFApp.runs().filter(r => r.id === id).length, plantings: LRFApp.state.plan.plantings.filter(p => p.run && p.run.id === id).length, all: LRFApp.state.plan.plantings.length }))"
         n_before = A.evaluate("LRFApp.state.plan.plantings.length")
         # each device also changes something of its own, so that the two plans differ and are joined record by record
-        both = made and A.evaluate("r => LRFApp.addRun(r)", made) and B.evaluate("r => LRFApp.addRun(r)", made) and B.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'the phone, with the run' }, 'A note')", X2)
+        both = made and A.evaluate("r => LRFApp.addRun(r, undefined, { allowPast: true })", made) and B.evaluate("r => LRFApp.addRun(r, undefined, { allowPast: true })", made) and B.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'the phone, with the run' }, 'A note')", X2)
         if made:
             try: settled(A, 'in-step'); look(B); settled(B, 'in-step'); look(A)
             except Exception as e: errors_run = str(e)[:200]   # the two never come to one plan: the line below says so, and the check goes on
@@ -571,7 +571,7 @@ with sync_playwright() as pw:
         # the same run of successions planned on each device on its own (two runs, two ids), the phone set to "Ask me" (E4): the
         # laptop's goes to the cloud; the phone asks, sends nothing, and keeps its own run whole; turned on, both runs stand whole
         ra, rb = A.evaluate(RUN), B.evaluate(RUN)
-        added = bool(ra and rb) and A.evaluate("r => LRFApp.addRun(r)", ra) and B.evaluate("r => LRFApp.addRun(r)", rb)
+        added = bool(ra and rb) and A.evaluate("r => LRFApp.addRun(r, undefined, { allowPast: true })", ra) and B.evaluate("r => LRFApp.addRun(r, undefined, { allowPast: true })", rb)
         settled(A, 'in-step')
         B.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'phone, off' }, 'A note')", X2)
         off = settled(B, 'conflict')

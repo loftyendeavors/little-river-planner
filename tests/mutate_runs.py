@@ -118,6 +118,14 @@ FAULTS = [
  (N, 'shorter planting allows non-soil spaces like towers and containers', SU, "if (!eng.isSoilBed(bed)) {", "if (false && !eng.isSoilBed(bed)) {"),
  (N, 'shorter planting hides row-split refusal when only some rows are free', SU, "if (hasRowSplitOn(eng, bed, plantDate, plantDate)) {", "if (false && hasRowSplitOn(eng, bed, plantDate, plantDate)) {"),
  (N, 'shorter planting omits seed stock shortage warning', SU, "if (stockInfo.state === 'short') {", "if (false && stockInfo.state === 'short') {"),
+ # #766: unsown replacement timing guard, nursery lead time, occupancy push-out, partial-week overlap, and save-time recheck
+ (N, '#766: sowIn skips minSow check and allows unsown past sowing', SU, "if (startDay && E.validDate(startDay) && E.d2s(startDay) < E.d2s(o.minSow)) {", "if (false && startDay && E.validDate(startDay) && E.d2s(startDay) < E.d2s(o.minSow)) {"),
+ (N, '#766: sowIn checks field date instead of nursery sow date', SU, "const startDay = r0 ? (r0.sow || r0.field) : null;", "const startDay = r0 ? r0.field : null;"),
+ (N, '#766: earliestFeasible skips bed-occupancy push-out via heldAt', SU, "        const h = heldAt(eng, asPlanting, bed, date);\n        if (h) {", "        const h = heldAt(eng, asPlanting, bed, date);\n        if (false && h) {"),
+ (N, '#766: planRun skips partial-week layFrom shift for earliest feasible pick', SU, "        if (o.datesFor === 'picking' && earliest.firstPick > o.from && earliest.firstPick <= end) {", "        if (false && o.datesFor === 'picking' && earliest.firstPick > o.from && earliest.firstPick <= end) {"),
+ (N, '#766: pastSowings misses unsown plantings dated before today', SU, "if (E.validDate(start) && E.d2s(start) < cutIso) out.push({ p, r, sow: start });", "if (false && E.validDate(start) && E.d2s(start) < cutIso) out.push({ p, r, sow: start });"),
+ (P, '#766: addRun skips save-time pastSowings recheck', 'js/appplace.js', "if (!(options && options.allowPast === true)) {\n        const late = Ahead.pastSowings(state.engine, ps, todayText());", "if (false && !(options && options.allowPast === true)) {\n        const late = Ahead.pastSowings(state.engine, ps, todayText());"),
+ (P, '#766: addPlantings skips save-time noPast recheck', 'js/appplace.js', "if (options && options.noPast === true) {\n        const late = Ahead.pastSowings(state.engine, items, todayText());", "if (false && options && options.noPast === true) {\n        const late = Ahead.pastSowings(state.engine, items, todayText());"),
 ]
 if mode == 'list': print(json.dumps({k: len([f for f in FAULTS if f[0] == k]) for k in (N, B, P)})); sys.exit(0)
 faults = [f for f in FAULTS if f[0] == mode and (not only or any(word in f[1] for word in only))]
