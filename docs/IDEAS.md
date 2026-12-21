@@ -1,5 +1,7 @@
 # Ideas backlog
 
+*Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
+
 Future features for the planner that are not scheduled. Nothing here is work yet: an idea becomes work only as an issue with a tier and a context pack (AGENTS.md §1), placed by `docs/ROADMAP.md`. This page exists so that no idea is lost between sessions.
 
 Any agent or the owner may add a row. Keep each row to one line of notes; an idea that needs research gets its own brief, linked from the row. The same list is kept as a doc in the claude.ai project "TLRF Crop Planner".

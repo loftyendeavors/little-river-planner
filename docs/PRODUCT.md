@@ -1,5 +1,7 @@
 # The product
 
+*Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
+
 The one written picture of what the Little River Farm Planner is and where it is going. **Every design chat, every build and every reading starts here,** whichever agent or tool runs it. A decision made anywhere else (a chat, the claude.ai project, Perplexity, a comment) counts only once it is written on this page. A change of direction ends with a change to this page, in the same pull request as nothing else.
 
 `docs/ROADMAP.md` holds the order of work, `docs/IDEAS.md` the ideas not yet scheduled, `DESIGN.md` the screens' rules, `docs/glossary.md` the words, and `AGENTS.md` who does what.
