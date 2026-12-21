@@ -24,6 +24,13 @@ faults = [
     ("quickbooks.mjs", "Qty:l.final/1000", "Qty:l.requested/1000"),
     ("quickbooks.mjs", " + job.requestId;", " + crypto.randomUUID();"),
     ("service.mjs", "onlyIf:etag ? {etagMatches:etag} : new Headers({'if-none-match':'*'})", "onlyIf:undefined"),
+    ("service.mjs", "if (await save(env,snapshot,false)) return;", "if (await save(env,snapshot)) return;"),
+    ("service.mjs", "if (await save(env,snapshot,false)) {\n      claimed = job;", "if (await save(env,snapshot)) {\n      claimed = job;"),
+    ("service.mjs", "if (await save(env,current,false)) return;", "if (await save(env,current)) return;"),
+    ("service.mjs", "if (dirty && !await save(env,snap)) {\n      if (n < 3) {\n        snap = await read(env);\n        if (snap.book.revision === base) continue;\n      }", "if (dirty && !await save(env,snap)) {\n      if (false && n < 3) {\n        snap = await read(env);\n        if (snap.book.revision === base) continue;\n      }"),
+    ("service.mjs", "queueNotice(book,book.orders[0],'submit',trial(env));\n          if (!await save(env,snap)) {\n            if (n < 3) {\n              snap = await read(env);\n              if (snap.book.revision === base) continue;\n            }", "queueNotice(book,book.orders[0],'submit',trial(env));\n          if (!await save(env,snap)) {\n            if (false && n < 3) {\n              snap = await read(env);\n              if (snap.book.revision === base) continue;\n            }"),
+    ("service.mjs", "for (let n = 0; n < 4; n++) {\n    const snapshot = await read(env);", "for (let n = 0; n < 1; n++) {\n    const snapshot = await read(env);"),
+    ("js/orders.js", "error = e.message || 'Refresh to check this order.';\n      } finally {", "error = e.message || 'Refresh to check this order.';\n        data = null;\n      } finally {"),
     ("book.mjs", "o.buyer === sheet.restaurant.id && o.season", "o.season"),
 ]
 
@@ -42,7 +49,7 @@ with TemporaryDirectory() as temp:
     if test(scratch).returncode:
         raise SystemExit("Test fixture incomplete")
     for name, old, new in faults:
-        file = scratch / "worker" / "orders" / name
+        file = scratch / name if "/" in name else scratch / "worker" / "orders" / name
         source = file.read_text()
         assert source.count(old) == 1, old
         file.write_text(source.replace(old, new))
