@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Water: the Clocks tab (#859) and shared Hydrawise view state for clock pages (#874).
  * Follows design rounds 22 and 23 (docs/design/water-and-steering/Clocks.dc.html, PhoneClock.dc.html, STYLE.md)
  * using shared pieces from js/watercharts.js (#857).

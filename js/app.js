@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — application state, edits, undo and start-up.
  *
  * One plan object, one engine built from it, and a short list of events the

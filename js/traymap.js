@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
  * The tray map: one day's tray sowings as the physical trays they fill. It reads the lines js/sowview.js works out (one line is
  * one act of sowing, with the rows it takes of the trays it shares) and says which rows of which tray each variety takes, what the

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Climate page: the greenhouses as they stand, read through the farm's sync service (#505). It is the owner's Houses page moved
  * into the planner, its look kept as far as the planner's scale allows (his word, Dec 16, 2026): the flat scene, the dials, the charts.
  * It asks the service five things (/houses/status, /now, /hours, /night, /weather), and a sixth, /settings, where the service says it takes

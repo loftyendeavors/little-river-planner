@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the plan folder: the plan kept as a file on the computer, written as it changes.
  *
  * A browser keeps a site's data only until that data is cleared. A folder on the computer is the grower's own:

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — cloud sync: one copy of the plan kept off this computer, in the grower's own storage.
  *
  * The plan open in this browser is always the one worked on; nothing here waits for a connection. When there is one:

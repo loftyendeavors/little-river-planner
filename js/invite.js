@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
  * Invite links (#278, a trial: the parts that make a link or start over show only with ?invites in the page's address, until
  * the owner has tried them on a second device). An invite is the planner's own address with

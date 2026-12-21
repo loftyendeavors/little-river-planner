@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — live trays: weekly demand turned into sowing batches.
  *
  * The records are the plan's own: a demand plan in `liveTrayPlans` (crops, days to ready, price,

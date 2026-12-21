@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What is changed on the Climate page and not yet sent, and how it is sent (#505, #696); with the set points of a house's day,
  * in their block. An open house's controls (js/climateboard.js) and its set points share one draft per house.
  *

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the seed library.
  *
  * Varieties and crops are added and edited here. A variety can be read from a supplier's product

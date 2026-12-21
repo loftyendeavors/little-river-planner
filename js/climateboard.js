@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* A house's controls on the Climate page (#505, #696):
  *   the Climate main page: Autopilot and the crop's steering levers for one house at a time;
  *   the Controls page of an open house: the set point dial, switches for each thing the controller works, close-up-for-wind, the

@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Chef requests in Forecast. Only a confirmed kitchen plan enters the comparison.
  * The farm's saved buyer orders stay untouched, including on withdrawal. */
 (function (root) {

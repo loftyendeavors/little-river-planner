@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — snapshots: the whole plan as it stood at a moment, kept in this browser so it can be returned to.
  *
  * A snapshot is the plan file itself (what Backup downloads), with a name and a time. Two kinds:

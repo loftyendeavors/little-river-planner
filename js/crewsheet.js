@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
  * Sheets for the crew (#269), printed by the browser over #printSheet as the week's sheet is (js/sowview.js), so "Save as
  * PDF" in the print window gives a PDF too. Nothing here writes the plan: it reads the engine and the Tasks rows.

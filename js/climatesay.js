@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The one sentence at the head of the Climate page: what matters most at the greenhouses now, and what to do about it. Rules only: it is
  * given facts and gives words, it draws nothing and asks for nothing, and it says no more than the facts hold.
  *

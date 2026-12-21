@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Crop data: every figure a crop rests on, on one page.
  *
  * The list of crops stands beside the sheet of the one picked. The sheet: its price, with the button that confirms it for the

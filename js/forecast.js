@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the harvest forecast.
  *
  * What the plan is expected to yield, day by day: every planting's marketable yield (engine.yieldOf),

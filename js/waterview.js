@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Shared Water dashboards, garden equipment, refill cards and fertilizer stock. */
 (function (root) {
   'use strict';

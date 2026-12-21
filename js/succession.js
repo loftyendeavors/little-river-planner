@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — planning ahead: successions, and openings in the ground.
  *
  * Two questions a plan is asked once the main crops are in:
