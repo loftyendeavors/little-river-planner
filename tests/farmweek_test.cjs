@@ -725,6 +725,18 @@ t('the outlook gives hours only on days it calls better than yesterday, and stat
   assert.deepStrictEqual([short.figure.value, short.chart.points.length], [null, 4]);
   assert.strictEqual(gas(7, { ...heat, usable: false }).skill, 'not forecast');
 });
+t('a day hotter outside than any tested gives a floor and the shade press, never a blank', () => {
+  const day = i => new Date(Date.UTC(2026, 3, 6 + i)).toISOString().slice(0, 10);
+  const log = Array.from({ length: 70 }, (_, i) => ({ house: 'a', date: day(i), omax: 60 + (i * 3) % 10, max: 80 + ((i * 3) % 10) / 2 }));
+  const high = require('../js/climate.js').climateModel(log, 'a', 'high', day(70));
+  const read = tops => F.climateReadings({ house: 'a', window: 'forecast', basis: 'test farm', models: { high },
+    rows: tops.map((omax, i) => ({ house: 'a', date: day(70 + i), omax })) }).find(r => r.id === 'stress');
+  const heatwave = read([66, 92, 94]);
+  assert.deepStrictEqual([heatwave.figure.value, heatwave.chart.atLeast], [84.5, [day(71), day(72)]]);
+  assert.ok(/at least 84.5/.test(heatwave.says));
+  assert.deepStrictEqual([read([66, 64]).figure.value, read([66, 64]).chart.atLeast], [83, []]);
+  assert.strictEqual(read([66, null]).figure.value, null);
+});
 t('a short summary cannot replace a full sample day or fill absent humidity and heat channels', () => {
   const start = Date.parse(DAY + 'T04:00:00Z');
   const samples = Array.from({ length: 720 }, (_, i) => ({ createdAt: start + i * 120000, ct1: i === 1 ? 91 : 64, h1: i < 180 ? 1 : 0 }));

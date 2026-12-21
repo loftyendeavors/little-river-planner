@@ -4492,7 +4492,10 @@
       for (const [id, kind, unit] of [['stress', 'high', '°F'], ['gas', 'heat', 'h']]) {
         const model = models[kind];
         const same = model?.kind === kind && model.house === house;
-        const p = same ? points(d => C.climateEstimate(model, house, d)) : [];
+        // A day hotter outside than any this house was tested on is the one that matters most: never a blank, but a floor said as one.
+        const least = d => kind === 'high' && finite(d.omax) && d.omax > model.high ? C.climateEstimate(model, house, { ...d, omax: model.high }) : null;
+        const p = same ? points(d => C.climateEstimate(model, house, d) ?? least(d)) : [];
+        const beyond = same ? data.filter(d => finite(least(d))).map(d => d.date) : [];
         const scores = same && p.length ? data.map(d => C.climateSkill(model, d)).filter(Boolean) : [];
         const near = scores[0], far = scores.at(-1);
         const say = a => `${round(a.mae, 1)} ${model.unit} at ${a.days} day${a.days === 1 ? '' : 's'} ahead (${round(a.persistence, 1)} for yesterday alone)`;
@@ -4500,11 +4503,12 @@
         const heat = kind === 'heat';
         const value = p.length === data.length ? (heat ? total(p) : peak(p)) : null;
         const text = heat ? 'Estimated Heat 1 demand is ' + value + ' h across ' + p.length + ' days.' :
-          'The highest estimated inside temperature is ' + round(value || 0, 1) + ' °F.';
+          beyond.length ? 'Expect at least ' + round(value || 0, 1) + ' °F inside: ' + beyond.length + ' of ' + p.length + ' days come hotter outside than any day this house was tested on.' :
+            'The highest estimated inside temperature is ' + round(value || 0, 1) + ' °F.';
         add(id, p, unit, value, unit, text, !heat && value >= 85 ? 'Check shade and doors by 9 am.' : null,
           'Tested with observed outside weather. Forecast error is additional. ' + (heat ? 'Uses the planned daily mean set point' :
             'Hot days can be missed. Keep live alarms') + (same && p.length < data.length ? '. Days it cannot call better than yesterday are left out' : ''), skill,
-          heat ? { estimatedDollars: dollars(value) } : { hotDays: near?.hot, caught: near?.caught });
+          heat ? { estimatedDollars: dollars(value) } : { hotDays: near?.hot, caught: near?.caught, atLeast: beyond });
       }
     } else {
       const hot = points(d => d.gt90), severe = points(d => d.gt95), warm = points(d => d.gt85);
