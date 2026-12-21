@@ -579,6 +579,8 @@
     'lrfNext.waterFeed.zones.*.tapeRate': 'null|number',
     'lrfNext.waterFeed.zones.*.lines': 'null|number',
     'lrfNext.waterFeed.zones.*.beds': 'list',
+    'lrfNext.waterFeed.zones.*.maxMinutes': 'null|number',   // #800: longest run any start may set (1 to 240 min)
+    'lrfNext.waterFeed.zones.*.maxRuns': 'null|number',      // #800: most runs a day for a bag zone
     'lrfNext.waterFeed.requests': 'map',
     'lrfNext.waterFeed.requests.*': 'object whole',
     'lrfNext.waterFeed.requests.*.id': 'text',
