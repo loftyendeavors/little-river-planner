@@ -713,6 +713,18 @@ t('the house reading keeps counts apart from missing evidence and refuses indoor
   assert.ok(read('now', { rows: [now], asOf }).grey.action);
   assert.strictEqual(read('now', { rows: [now], asOf: asOf + 3600000 }).grey.action, null);
 });
+t('the outlook gives hours only on days it calls better than yesterday, and states its error for the nearest and the farthest', () => {
+  const day = i => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10);
+  const log = Array.from({ length: 70 }, (_, i) => ({ house: 'a', date: day(i), sp: 60, omean: 60 - (i * 3) % 10, h1h: ((i * 3) % 10) / 2 }));
+  const heat = require('../js/climate.js').climateModel(log, 'a', 'heat', day(70));
+  const gas = (n, model = heat) => F.climateReadings({ house: 'a', window: 'forecast', basis: 'test farm', models: { heat: model },
+    rows: Array.from({ length: n }, (_, i) => ({ house: 'a', date: day(70 + i), sp: 60, omean: 56 })) }).find(r => r.id === 'gas');
+  assert.deepStrictEqual([gas(7).figure.value, gas(7).chart.points.length], [14, 7]);
+  assert.ok(/at 1 day ahead .* at 7 days ahead/.test(gas(7).skill));
+  const short = gas(7, { ...heat, ahead: heat.ahead.map(a => ({ ...a, beats: a.days < 5 })) });
+  assert.deepStrictEqual([short.figure.value, short.chart.points.length], [null, 4]);
+  assert.strictEqual(gas(7, { ...heat, usable: false }).skill, 'not forecast');
+});
 t('a short summary cannot replace a full sample day or fill absent humidity and heat channels', () => {
   const start = Date.parse(DAY + 'T04:00:00Z');
   const samples = Array.from({ length: 720 }, (_, i) => ({ createdAt: start + i * 120000, ct1: i === 1 ? 91 : 64, h1: i < 180 ? 1 : 0 }));

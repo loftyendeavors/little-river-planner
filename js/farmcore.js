@@ -4493,17 +4493,18 @@
         const model = models[kind];
         const same = model?.kind === kind && model.house === house;
         const p = same ? points(d => C.climateEstimate(model, house, d)) : [];
-        const score = same && model.forward;
-        const skill = finite(score?.mae) ? 'Earlier weeks only. Mean error ' + round(score.mae, 2) + ' ' + model.unit +
-          ', yesterday ' + round(score.persistence, 2) + ' ' + model.unit + ' on ' + score.n + ' days' : 'not forecast';
+        const scores = same && p.length ? data.map(d => C.climateSkill(model, d)).filter(Boolean) : [];
+        const near = scores[0], far = scores.at(-1);
+        const say = a => `${round(a.mae, 1)} ${model.unit} at ${a.days} day${a.days === 1 ? '' : 's'} ahead (${round(a.persistence, 1)} for yesterday alone)`;
+        const skill = near ? 'Tested on earlier weeks only. Mean error ' + say(near) + (far !== near ? ', ' + say(far) : '') : 'not forecast';
         const heat = kind === 'heat';
         const value = p.length === data.length ? (heat ? total(p) : peak(p)) : null;
         const text = heat ? 'Estimated Heat 1 demand is ' + value + ' h across ' + p.length + ' days.' :
           'The highest estimated inside temperature is ' + round(value || 0, 1) + ' °F.';
         add(id, p, unit, value, unit, text, !heat && value >= 85 ? 'Check shade and doors by 9 am.' : null,
           'Tested with observed outside weather. Forecast error is additional. ' + (heat ? 'Uses the planned daily mean set point' :
-            'Hot days can be missed. Keep live alarms') + (same && !model.usable ? '. Did not clear both tests against yesterday' : ''), skill,
-          heat ? { estimatedDollars: dollars(value) } : { hotDays: score?.hot, caught: score?.caught });
+            'Hot days can be missed. Keep live alarms') + (same && p.length < data.length ? '. Days it cannot call better than yesterday are left out' : ''), skill,
+          heat ? { estimatedDollars: dollars(value) } : { hotDays: near?.hot, caught: near?.caught });
       }
     } else {
       const hot = points(d => d.gt90), severe = points(d => d.gt95), warm = points(d => d.gt85);
