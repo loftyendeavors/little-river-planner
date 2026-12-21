@@ -409,6 +409,26 @@ check('a repaired leak and a midday check fit saved and in-memory plans and only
   const found = [withBook(book), asFile(book)].map(p => SH.check(p));
   const clean = !guard(withBook(book)).length;
   book.walks[WALK].leaks.split.fixedAt = at(11);
-  return [clean && found.every(r => !r.unknown.length && !r.wrong.length) && guard(asFile(book)).some(x => x.where.endsWith('.fixedAt')), found];
+  const badDay = K.fixLeak(findLeak(), 'split', next, next + 'T15:00:00.000Z');
+  badDay.walks[WALK].leaks.split.fixedOn = '2027-05-17';
+  return [clean && found.every(r => !r.unknown.length && !r.wrong.length)
+    && guard(asFile(book)).some(x => x.where.endsWith('.fixedAt'))
+    && guard(asFile(badDay)).some(x => x.where.endsWith('.fixedOn')), found];
+});
+check('a backdated leak repair records fixedOn matching the repair day, clears it on untick and joins cleanly', () => {
+  const friday = '2027-05-07', saturday = '2027-05-08', mondayAt = '2027-05-10T14:00:00.000Z';
+  const wk = `${A1}|${friday}`;
+  const open = K.leak(drip, A1, friday, { ...leakFields, id: 'lk-2', at: `${friday}T14:00:00.000Z` });
+  const fixed = K.fixLeak(open, 'lk-2', saturday, mondayAt);
+  const row = fixed.walks[wk].leaks['lk-2'];
+  const unticked = K.tick(fixed, 'lk-2', null, '2027-05-10T15:00:00.000Z');
+  const untickedRow = unticked.walks[wk].leaks['lk-2'];
+  const renamed = K.task(open, { id: 'lk-2', text: 'Splice drip tape', at: '2027-05-10T13:00:00.000Z' });
+  const shapes = [withBook(fixed), asFile(fixed)].map(p => SH.check(p));
+  const mergedOk = bothWays(open, fixed, renamed, b => b.tasks['lk-2'].tick.on === saturday
+    && b.walks[wk].leaks['lk-2'].fixedOn === saturday && b.walks[wk].leaks['lk-2'].fixedAt === mondayAt);
+  return [fixed.tasks['lk-2'].tick.on === saturday && row.fixedOn === saturday && row.fixedAt === mondayAt
+    && !untickedRow.fixedOn && !untickedRow.fixedAt && !guard(withBook(fixed)).length
+    && shapes.every(r => !r.unknown.length && !r.wrong.length) && mergedOk, { row, untickedRow }];
 });
 finished = true;

@@ -67,6 +67,7 @@
         h('h3', { dataset: { hook: 'changes-head' } }, `Preview ${b.label}`, later(b.label, last) ? h('span.wc-new', { dataset: { hook: 'changes-new' } }, 'New') : null, h('small', { dataset: { hook: 'changes-when' } }, b.label === running ? `${when(b.on)} · this build` : when(b.on))),
         h('p', { dataset: { hook: 'changes-did' } }, b.did),
         (b.steps || []).length ? h('ol', b.steps.map(step => h('li', { dataset: { hook: 'changes-step' } }, step))) : null))),
+      h('p.wc-lead.wc-rights', { dataset: { hook: 'changes-rights' } }, 'Created by Joshua Schiff. © 2026, all rights reserved. Not to be copied, hosted or sold without written permission.'),
       h('div.sheet-foot', h('button.btn.primary', { type: 'button', id: 'changesDone', onclick: close }, 'Done')));
     document.body.append(dlg);
     dlg.showModal();

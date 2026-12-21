@@ -373,6 +373,71 @@
     if (!served.length || served.some(bed=>!bed || !(bed.l>0))) return null;
     return tapeFlow(served,zone.lines,zone.tapeRate);
   }
+  const MAX_RUN_MINUTES = [1, 240];
+  const MAX_RUNS_A_DAY = [1, 48];
+  function zoneMaxMinutes(raw) {
+    if (raw == null || String(raw).trim() === '') {
+      return null;
+    }
+    const n = number(raw, 'the longest run in minutes (1 to 240)', MAX_RUN_MINUTES[0], MAX_RUN_MINUTES[1]);
+    if (!Number.isInteger(n)) {
+      throw Error('Enter the longest run in whole minutes, from 1 to 240.');
+    }
+    return n;
+  }
+  function zoneMaxRuns(raw) {
+    if (raw == null || String(raw).trim() === '') {
+      return null;
+    }
+    const n = number(raw, 'the most runs a day', MAX_RUNS_A_DAY[0], MAX_RUNS_A_DAY[1]);
+    if (!Number.isInteger(n)) {
+      throw Error('Enter the most runs a day as a whole number.');
+    }
+    return n;
+  }
+  /** Non-throwing reader of a zone's hard maximum fields (#800); older backups without them read as unset. */
+  function readZoneLimits(zone) {
+    const rawMin = zone && zone.maxMinutes;
+    const minNum = rawMin != null && rawMin !== '' ? Number(rawMin) : NaN;
+    const maxMinutes = Number.isInteger(minNum) && minNum >= MAX_RUN_MINUTES[0] && minNum <= MAX_RUN_MINUTES[1] ? minNum : null;
+    const rawRuns = zone && zone.maxRuns;
+    const runsNum = rawRuns != null && rawRuns !== '' ? Number(rawRuns) : NaN;
+    const maxRuns = Number.isInteger(runsNum) && runsNum >= MAX_RUNS_A_DAY[0] && runsNum <= MAX_RUNS_A_DAY[1] ? runsNum : null;
+    return { maxMinutes, maxRuns, maxSet: maxMinutes != null };
+  }
+  /** Store validated longest run (maxMinutes) and optional bag maxRuns on a zone record (#800). */
+  function setZoneLimits(book, zoneId, fields = {}) {
+    const existing = book && book.zones && book.zones[zoneId];
+    if (!existing) {
+      throw Error('Choose a saved irrigation zone first.');
+    }
+    const next = { ...existing };
+    if ('maxMinutes' in fields) {
+      next.maxMinutes = zoneMaxMinutes(fields.maxMinutes);
+    }
+    if ('maxRuns' in fields) {
+      next.maxRuns = zoneMaxRuns(fields.maxRuns);
+    }
+    return put(book, 'zones', next);
+  }
+  /** Daily hard maximum for a zone (#800 Rule 1): maxMinutes * runsADay; for bags, minutesARun * maxRuns (defaults to current runsADay). Unset maxMinutes returns maxSet: false and no cap. */
+  function zoneHardMax(zone, opts = {}) {
+    const { maxMinutes, maxRuns, maxSet } = readZoneLimits(zone);
+    if (!maxSet) {
+      return { maxSet: false, maxMinutes: null, maxRuns: null, max: null };
+    }
+    const isBags = opts.kind === 'bags' || opts.kind === 'bag' || opts.method === 'bag';
+    if (isBags) {
+      const currentRuns = Number.isInteger(opts.runsADay) && opts.runsADay >= 1 ? opts.runsADay : null;
+      const effectiveRuns = maxRuns != null ? maxRuns : currentRuns;
+      const perRun = Number.isFinite(opts.minutesARun) && opts.minutesARun > 0 ? Math.min(opts.minutesARun, maxMinutes) : null;
+      const max = perRun != null && effectiveRuns != null ? perRun * effectiveRuns : null;
+      return { maxSet: true, maxMinutes, maxRuns: effectiveRuns, max };
+    }
+    const defaultRuns = opts.kind === 'house' ? 3 : 1;
+    const runs = Number.isInteger(opts.runsADay) && opts.runsADay >= 1 ? opts.runsADay : defaultRuns;
+    return { maxSet: true, maxMinutes, maxRuns: null, max: maxMinutes * runs };
+  }
   // ── H0: drip tape, regulators and injectors, and the lines of tape a planting runs ──
   // The lists the planner knows from the makers' sheets. They are never written into a plan: a grower's own ("Other…") is kept
   // under lrfNext.waterFeed beside them, and a garden names the one it uses in its setup (setups, by garden). Nothing reads a
@@ -1667,7 +1732,7 @@
     return { target, checks, handChecks, judgingChecks, latestCheck, probe, status };
   }
 
-  const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, stockEntry, stockGroups, purchase,
+  const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, MAX_RUN_MINUTES, MAX_RUNS_A_DAY, zoneMaxMinutes, zoneMaxRuns, readZoneLimits, setZoneLimits, zoneHardMax, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, assumedBedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, zoneBedRatesOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     LAB_TUNNEL_TARGET, labDate, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,

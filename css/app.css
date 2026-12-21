@@ -1358,6 +1358,9 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-link:hover { color: var(--tk-late) !important; }
 .tk-link.map { margin-left: auto; }
 .tk-link.map:hover { color: var(--ink) !important; }
+.tk-map-group { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
+.tk-map-group .tk-link.map { margin-left: 0; }
+.tk-map-pick { border: 0; background: var(--tk-soft); border-radius: var(--corner-12); padding: var(--space-4) var(--space-8); font: inherit; font-size: var(--type-13); color: var(--ink); max-width: 100%; }
 .tk-fold { display: flex; align-items: center; gap: var(--space-8); width: 100%; border: 0; border-top: 1px solid var(--tk-hair); background: none; padding: var(--space-16) var(--space-16); font-weight: 600 !important; color: var(--muted) !important; margin-top: 8px; text-align: left; }
 .tk-fold b { color: var(--tk-done); font-variant-numeric: tabular-nums; }
 .tk-chev { margin-left: auto; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--speed-move) var(--ease); }
@@ -2979,6 +2982,7 @@ button.link:hover, .link:hover { color: var(--ink); }
 .dialog.wc[open] { display: flex; flex-direction: column; }
 .dialog.wc h2 { margin-bottom: var(--space-4); }
 .wc-lead { font-size: var(--type-13); }
+.wc-rights { margin-top: var(--space-16); }
 .wc-newer { display: flex; align-items: center; gap: var(--space-12); margin-top: var(--space-12); font-size: var(--type-13); font-weight: 600; }
 .wc-newer span { color: var(--ink); }
 .wc-list { min-height: 0; overflow: auto; margin-top: var(--space-16); padding-right: var(--space-8); display: grid; gap: var(--space-16); align-content: start; }

@@ -1630,6 +1630,23 @@ tryCase('the five tests refuse a joined plan that drops a corrected advice day p
   return [Boolean(badPlan) && Boolean(badFile) && goodPlan === '', { badPlan, badFile, goodPlan }];
 });
 
+tryCase('water zones with maxMinutes and maxRuns merge whole like the zone’s other fields (#800)', () => {
+  const WF = require(path.join(APP, 'js/waterfeed.js'));
+  const g0 = FARM.gardens[0];
+  const b0 = FARM.beds.find(b => b.gardenId === g0.id && b.active !== false);
+  const withBook = b => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: b } });
+  const base = { zones: { z1: { id: 'z1', gardenId: g0.id, name: 'Zone 1', beds: [b0.id], rate: 2 } } };
+  const mineOne = WF.setZoneLimits(base, 'z1', { maxMinutes: 45, maxRuns: 10 });
+  const rOne = M.merge(withBook(base), withBook(mineOne), withBook(base));
+  const theirsDiff = WF.setZoneLimits(base, 'z1', { maxMinutes: 60 });
+  const rBoth = M.merge(withBook(base), withBook(mineOne), withBook(theirsDiff));
+  const zOne = rOne.ok && rOne.plan.lrfNext.waterFeed.zones.z1;
+  const zBoth = rBoth.ok && rBoth.plan.lrfNext.waterFeed.zones.z1;
+  return [rOne.ok && zOne.maxMinutes === 45 && zOne.maxRuns === 10 && rOne.report.items.length === 0
+    && rBoth.ok && zBoth.maxMinutes === 60 && zBoth.maxRuns === undefined && rBoth.report.items.length >= 1,
+  { one: zOne, both: zBoth, items: rBoth.report && rBoth.report.items }];
+});
+
 // ───────────────────────────── 3. lists the merge does not know ─────────────────────────────
 {
   const d = mine(), worked = record(record(FARM, A1.id, 'sow', DAY, d), T1.id, 'sow', T1.planned, d), file = IO.join(worked, split.attic);
