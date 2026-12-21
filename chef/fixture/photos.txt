@@ -113,6 +113,38 @@ m_pea_shoots       dw3efa61b8/images/products/vegetables/02206s_01_dwarfgreysugp
 m_radish           dw3391b88c/images/products/vegetables/4107m_01_purple_stem_radish_microgreen.jpg vegetables/microgreens/
 m_sunflower_shoots dwda254719/images/products/vegetables/02160sg_01_sunflowershoot.jpg vegetables/microgreens/
 m_wheatgrass       dw7a0e6fb9/images/products/vegetables/02162sg_01_hardredwinterwheat.jpg vegetables/microgreens/
+
+# Seed library varieties, each its own photo (Dec 21, 2026, owner's word 5:13 pm: small photos of a variety within the crop card).
+v_nemesis          dwa6a8bdc6/images/products/vegetables/05543_01_nemesis_babyleaf_arugula.jpg vegetables/greens/arugula-roquette/
+v_esmee            dw4c5bed8d/images/products/vegetables/03746g_02_esmee.jpg vegetables/greens/arugula-roquette/
+v_bopak            dw1cf05e6e/images/products/vegetables/04206g_01_bopak.jpg vegetables/greens/pac-choi-bok-choy/
+v_zeppo            dw60ce172f/images/products/vegetables/3039_01_zeppohorz.jpg vegetables/beets/
+v_little_shanghai  dw247cfaea/images/products/vegetables/04974_01_little_shanghai_pac_choi.jpg vegetables/greens/pac-choi-bok-choy/
+v_red_power        dw1c97527a/images/products/vegetables/5295_01_red_power_cabbage.jpg vegetables/cabbage/
+v_samantha         dwf602b141/images/products/vegetables/00194_01_samantha_cabbage.jpg vegetables/cabbage/
+v_mexican_sour_gherkin dw69f87042/images/products/vegetables/03174_01_mexicansourgherkin.jpg vegetables/cucumbers/
+v_unagi            dwd9acac06/images/products/vegetables/04552_01_unagi.jpg vegetables/cucumbers/
+v_mamba            dw9f421c40/images/products/vegetables/04159_01_mamba.jpg vegetables/greens/kale/
+v_cecelia          dw1cdda50e/images/products/vegetables/5242jp_01_cecelia_vendor_lettuce.jpg vegetables/lettuce/
+v_codex_salanova_hydroponic_red_sweet_crisp dw7c9b249a/images/products/vegetables/04190jp_01_salanova_red_sweet_vendor.jpg.jpg vegetables/lettuce/salanova-lettuce/
+v_cook_salanova_hydroponic_green_oakleaf dw86afa128/images/products/vegetables/04189jp_01_green_oak_leaf.jpg vegetables/lettuce/salanova-lettuce/
+v_danstar          dw0f63032e/images/products/vegetables/05154_02_danstar_lettuce.jpg vegetables/lettuce/
+v_felicie          dwa64d80f1/images/products/vegetables/6052_01_felicie_lettuce.jpg vegetables/lettuce/
+v_higgs_salanova_green_butter dwd9556f69/images/products/vegetables/03056jp_01_greenmultileafbutterfieldhorz.jpg vegetables/lettuce/salanova-lettuce/
+v_kobuka_salanova_green_gem dw5a9fd4fa/images/products/vegetables/5636jp_02_kobuka_salanova_lettuce.jpg vegetables/lettuce/salanova-lettuce/
+v_monte_carlo      dwe4163bb6/images/products/vegetables/03207_01_monte_carlo.jpg vegetables/lettuce/
+v_lalique          dw2c85a0eb/images/products/vegetables/04184jp_01_lalique.jpg vegetables/lettuce/
+v_skyphos          dwfbfd3d56/images/products/vegetables/00023_01_skyphos.jpg vegetables/lettuce/
+v_sunagri          dwd66cf469/images/products/vegetables/05241jp_01_sunagri_vendor_lettuce.jpg vegetables/lettuce/
+v_xem_salanova_hydroponic_red_oakleaf dwb999d4b8/images/products/vegetables/04191jp_01_red_oak_leaf_vendor.jpg vegetables/lettuce/salanova-lettuce/
+v_yves_salanova_red_tango dwd588f438/images/products/vegetables/04764jp_01_salanovaredtango.jpg vegetables/lettuce/salanova-lettuce/
+v_teton            dwa8e66375/images/products/vegetables/5571_01_teton_lettuce.jpg vegetables/lettuce/
+v_walamo           dwf5fabca6/images/products/vegetables/5569_01_walamo_pepper.jpg vegetables/peppers/
+v_ts_purple        dwa5721d42/images/products/vegetables/6051_01_ts_purple_pepper.jpg vegetables/peppers/
+v_green_luobo_improved dw0c8b8314/images/products/vegetables/03361_01_green_luobo.jpg vegetables/radishes/
+v_golden_hour      dwdc333742/images/products/vegetables/5923_01_golden_hour_squash.jpg vegetables/squash/
+v_ty_yellow_mimi   dw7fd908ae/images/products/vegetables/05904_01_ty_yellow_mimi_tomato.jpg vegetables/tomatoes/cherry-tomatoes/
+v_pea_field        dw4ad51741/images/products/vegetables/03161sg_01_fieldpeashoots.jpg vegetables/microgreens/
 # Added Dec 18, 2026 (round 10): Johnny's sells these after all; round 9's sitemap match missed them. Paths read from each product page.
 v_ouachita         dw30197771/images/products/fruit/5238_01_ouachita_vendor_blackberry.jpg          fruits/blackberry/ouachita-blackberry-plants-5238.html
 v_sweet_ark_ponca  dw9a22f318/images/products/fruit/5239_01_ponca_vendor_blackberry.jpg             fruits/blackberry/ponca-blackberry-plants-5239.html

@@ -254,7 +254,7 @@ function fits(input:any,requests:Req[]){
 
 // ---------- photos (catalog and bundled originals) ----------
 // Source margins measured once from the approved files, in 1280px coordinates.
-const margins: Record<string, [number,number]> = {"v_always_sunny_gold":[217,207],"v_red_long_of_tropea":[200,230],"v_prospera_renee":[197,197],"v_prairie_sun":[195,239],"v_viviana_pink":[209,209],"v_stox_deep_rose":[26,161],"v_cannes_mix_ii_iii":[199,256],"v_hakurei":[195,195],"v_coco_mix":[163,163],"v_sunpeach":[226,274],"v_evening_star":[0,59],"v_joan_j":[139,158],"v_kardinata":[182,182],"v_mellow_star":[334,249],"v_amalfi":[0,47],"daucus":[186,211],"v_birthday_party_mix":[209,209],"v_gold_star":[32,0],"v_blushella":[196,158],"v_double_frappe_apricot_2":[70,166],"v_contessa":[148,148],"v_purple_kisses":[180,180],"v_glow_stix_sunrise_mix":[118,118],"v_sweet_ark_ponca":[94,0],"v_vincent_s_fresh":[18,0],"v_prime_ark_freedom":[136,136],"v_stox_silver":[182,182],"v_samurai_252":[56,0],"v_stox_rose_pink":[230,172],"v_white_button":[144,144],"v_deco_jaune":[0,36],"v_noblessa":[156,198],"v_honeysnax":[206,180],"v_rose":[202,202],"v_mocha":[46,0],"v_solo_white":[144,210],"v_attracta":[188,188],"arugula":[215,215],"cauliflower":[153,120],"celery":[6,0],"swiss_chard":[256,232],"tomatillo":[153,193],"mini_napa":[80,80],"m_arugula":[215,215],"m_cilantro":[300,292],"m_pea_shoots":[215,215],"m_sunflower_shoots":[240,240],"m_wheatgrass":[283,283]}
+const margins: Record<string, [number,number]> = {"v_always_sunny_gold":[217,207],"v_red_long_of_tropea":[200,230],"v_prospera_renee":[197,197],"v_prairie_sun":[195,239],"v_viviana_pink":[209,209],"v_stox_deep_rose":[26,161],"v_cannes_mix_ii_iii":[199,256],"v_hakurei":[195,195],"v_coco_mix":[163,163],"v_sunpeach":[226,274],"v_evening_star":[0,59],"v_joan_j":[139,158],"v_kardinata":[182,182],"v_mellow_star":[334,249],"v_amalfi":[0,47],"daucus":[186,211],"v_birthday_party_mix":[209,209],"v_gold_star":[32,0],"v_blushella":[196,158],"v_double_frappe_apricot_2":[70,166],"v_contessa":[148,148],"v_purple_kisses":[180,180],"v_glow_stix_sunrise_mix":[118,118],"v_sweet_ark_ponca":[94,0],"v_vincent_s_fresh":[18,0],"v_prime_ark_freedom":[136,136],"v_stox_silver":[182,182],"v_samurai_252":[56,0],"v_stox_rose_pink":[230,172],"v_white_button":[144,144],"v_deco_jaune":[0,36],"v_noblessa":[156,198],"v_honeysnax":[206,180],"v_rose":[202,202],"v_mocha":[46,0],"v_solo_white":[144,210],"v_attracta":[188,188],"arugula":[215,215],"cauliflower":[153,120],"celery":[6,0],"swiss_chard":[256,232],"tomatillo":[153,193],"mini_napa":[80,80],"m_arugula":[215,215],"m_cilantro":[300,292],"m_pea_shoots":[215,215],"m_sunflower_shoots":[240,240],"m_wheatgrass":[283,283],"v_nemesis":[215,215],"v_esmee":[260,340],"v_little_shanghai":[152,176],"v_samantha":[160,160],"v_mamba":[263,262],"v_cecelia":[0,7],"v_codex_salanova_hydroponic_red_sweet_crisp":[215,215],"v_cook_salanova_hydroponic_green_oakleaf":[169,0],"v_felicie":[0,10],"v_kobuka_salanova_green_gem":[210,215],"v_sunagri":[186,208],"v_xem_salanova_hydroponic_red_oakleaf":[64,366],"v_teton":[208,192],"v_golden_hour":[64,0],"v_pea_field":[215,215]}
 function usable(id: string) {
   const [left, right] = margins[id] || [0, 0]
   return 1280 - left - right
@@ -1997,7 +1997,7 @@ const md2 = (iso: string) => MON[+iso.slice(5, 7) - 1] + ' ' + +iso.slice(8, 10)
 
 type Product = {name:string,kind:Row['kind'],photo:string,scheduled:boolean,varieties:string[]}
 type Wish = {on:boolean,varieties:string[],amount:string,unit:string,months:number[],note:string}
-type WishCrop = {key:string,name:string,food:string,kind:Row['kind'],photo:string,photoKey:string,scheduled:boolean,varieties:string[],group:string,order:number}
+type WishCrop = {key:string,name:string,food:string,kind:Row['kind'],photo:string,photoKey:string,scheduled:boolean,varieties:string[],shots:string[],group:string,order:number}
 type Note = {id:string,side:'farm'|'chef',text:string,at:string,planning:boolean}
 
 function FarmNotes({close}:{close:()=>void}){
@@ -2065,9 +2065,10 @@ function wishCrop(c:Product):WishCrop{
   const labels=c.varieties.map(v=>v.replace(/[®™]/g,'').replace(/\s+F1\b/g,'').trim())
   const ids=[c.photo,(micro?'m_':'')+photoSlug(name),...labels.flatMap(v=>[photoByLabel.get(keyFor(c.name,v)),'v_'+photoSlug(v)]),...(standIn[c.photo]||[])]
   const row={id:c.photo,kind:c.kind,photo:c.photo} as Row
+  const picture=(id?:string)=>{const found=lookalike[id||'']||sameShot[id||'']||id||'';return HAVE.has(found)?found:''}
   return {key:c.kind+':'+c.name,photoKey:c.photo,name,kind:c.kind,scheduled:c.scheduled,
     food:micro&&!/shoots|wheatgrass/i.test(name)?name+' microgreens':name,
-    photo:ids.map(id=>lookalike[id||'']||id).find(id=>id&&HAVE.has(id))||'',varieties:chefNames(c.varieties),group:groupOf(row),order:orderOf(row)}
+    photo:ids.map(id=>lookalike[id||'']||id).find(id=>id&&HAVE.has(id))||'',varieties:chefNames(c.varieties),shots:labels.map(v=>picture(photoByLabel.get(keyFor(c.name,v)))||picture('v_'+photoSlug(v))),group:groupOf(row),order:orderOf(row)}
 }
 // How a kitchen buys it, where that is not by the pound. The chef can change it.
 const soldAs:Record<string,string>=Object.fromEntries([
@@ -2075,23 +2076,32 @@ const soldAs:Record<string,string>=Object.fromEntries([
   ['bunches',['cilantro','dill','kale','parsley','radishes','rainbow_carrots_bunched','scallion','swiss_chard']],
   ['each',['fennel','sweet_corn']]
 ].flatMap(([unit,ids]:any)=>ids.map((id:string)=>[id,unit])))
+// The crop's own picture is of this very variety.
+const sameShot:Record<string,string>={v_boldor:'beets',v_bolero:'cilantro',v_pancho:'tomatillo',v_pea_dwarf_grey_sugar:'m_pea_shoots',v_spicy_micro_mix:'m_spicy_greens'}
 // The same food under two names in the seed library.
 const standIn:Record<string,string[]>={mini_cucumber:['v_katrina'],hakurei_turnip:['v_hakurei'],salanova_lettuce:['v_salanova_green_sweet_crisp'],rainbow_carrots_bunched:['v_glow_stix_sunrise_mix']}
 const wishKey=()=>'lrf-wish:'+(shelf.kitchen?.id||'')+':'+harvestYear()
 function WishSheet({crop,wish,change,close}:{crop:WishCrop,wish:Wish,change:(w:Wish)=>void,close:()=>void}){
   const edit=(part:Partial<Wish>)=>change({...wish,...part,on:true})
   const flip=<T,>(list:T[],x:T)=>list.includes(x)?list.filter(y=>y!==x):[...list,x]
-  // A long list opens on the first eight, and on every one already chosen.
+  // Varieties with a picture come first. A long list opens on nine, and on every one already chosen.
   const [every,showAll]=useState(false)
-  const short=every||crop.varieties.length<=10?crop.varieties:crop.varieties.filter((v,i)=>i<8||wish.varieties.includes(v))
+  const kinds=crop.varieties.map((name,i)=>({name,shot:crop.shots[i]})).sort((a,b)=>Number(!a.shot)-Number(!b.shot))
+  const shown=every||kinds.length<=10?kinds:kinds.filter((v,i)=>i<9||wish.varieties.includes(v.name))
+  const pick=(v:string)=>edit({varieties:flip(wish.varieties,v)})
+  const plain=shown.filter(v=>!v.shot)
   const units=['lb','oz','bunches','heads','each','pints','flats','trays','stems']
   return <Sheet title={crop.name} close={close} photo={crop.photo} desc={crop.scheduled?'Already on our '+harvestYear()+' plan':crop.group}>
     <div className="wishForm">
-      {crop.varieties.length===1&&<p className="oneVariety">Variety <b>{crop.varieties[0]}</b></p>}
-      {crop.varieties.length>1&&<fieldset><legend>Any favorites? <small>Optional</small></legend><div className="wishChips">
-        {short.map(v=><button key={v} aria-pressed={wish.varieties.includes(v)} onClick={()=>edit({varieties:flip(wish.varieties,v)})}>{v}</button>)}
-        {short.length<crop.varieties.length&&<button className="moreKinds" onClick={()=>showAll(true)}>{crop.varieties.length-short.length} more<ChevronDown size={16}/></button>}
-      </div></fieldset>}
+      {kinds.length===1&&<p className="oneVariety">Variety <b>{kinds[0].name}</b></p>}
+      {kinds.length>1&&<fieldset><legend>Any favorites? <small>Optional</small></legend>
+        <div className="wishKinds">{shown.filter(v=>v.shot).map(v=><button key={v.name} aria-pressed={wish.varieties.includes(v.name)} onClick={()=>pick(v.name)}>
+          <span className="kindPhoto"><Pic id={v.shot} eager/>{wish.varieties.includes(v.name)&&<i><Check size={14} strokeWidth={3}/></i>}</span><span>{v.name}</span></button>)}</div>
+        {(!!plain.length||shown.length<kinds.length)&&<div className="wishChips">
+          {plain.map(v=><button key={v.name} aria-pressed={wish.varieties.includes(v.name)} onClick={()=>pick(v.name)}>{v.name}</button>)}
+          {shown.length<kinds.length&&<button className="moreKinds" onClick={()=>showAll(true)}>{kinds.length-shown.length} more<ChevronDown size={16}/></button>}
+        </div>}
+      </fieldset>}
       <fieldset><legend>When? <small>{wish.months.length?'':'Any time'}</small></legend><div className="requestMonths">
         {MON.map((m,i)=><button key={m} aria-label={MONTH[i]} aria-pressed={wish.months.includes(i)} onClick={()=>edit({months:flip(wish.months,i).sort((a,b)=>a-b)})}>{m}</button>)}
       </div></fieldset>
@@ -2206,13 +2216,16 @@ function Planning(){
             const found=!!wanted&&!match(c.food)&&c.varieties.find(match)
             const detail=w.on?wishText(w):''
             const kinds=found||(c.varieties.length===1?c.varieties[0]:c.varieties.length?c.varieties.length+' varieties':'')
+            // A glance at what is inside: up to three varieties, never the crop's own picture again.
+            const peek=c.varieties.length>1?[...new Set(c.shots)].filter(id=>id&&id!==c.photo).slice(0,3):[]
             return <div key={c.key} className={'wish'+(w.on?' isOn':'')}>
               <button className="wishPick" aria-pressed={w.on} aria-label={c.food} onClick={()=>put(c,{...w,on:!w.on})}>
                 <span className="wishPhoto"><Pic id={c.photo}/>{c.scheduled&&<em>On our plan</em>}<i>{w.on?<Check size={19} strokeWidth={3}/>:<Plus size={19} strokeWidth={2.4}/>}</i></span>
                 <b>{c.name}</b>
               </button>
               <button className="wishMore" aria-label={(w.on?'Months and amount for ':'Details of ')+c.food} onClick={()=>choose(c)}>
-                <span>{w.on?detail||'Add details':kinds||'Details'}</span><ChevronRight size={15}/></button>
+                {!w.on&&!!peek.length&&<span className="peek" aria-hidden="true">{peek.map(id=><i key={id}><Pic id={id}/></i>)}</span>}
+                <span className="moreWords">{w.on?detail||'Add details':peek.length&&!found?c.varieties.length+' kinds':kinds||'Details'}</span><ChevronRight size={15}/></button>
             </div>})}</div>
         </section>
       })}

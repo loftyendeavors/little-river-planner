@@ -443,6 +443,9 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.deepEqual(crops.map(c=>c.food),['Lettuce','Arugula microgreens','Arugula'])
   assert.deepEqual(crops.map(c=>c.group),['Leafy greens','Microgreens','Leafy greens'])
   assert.deepEqual(crops[0].varieties,['Gatsbi','Salanova Red Sweet Crisp'])
+  // A variety shows its own picture or none, never one of another variety.
+  mount(sheet,['v_gatsbi','lettuce'])
+  assert.deepEqual(crop('Lettuce','veg','lettuce',['Danstar','Gatsbi']).shots,['','v_gatsbi'])
   const wish={on:true,varieties:['Gatsbi'],amount:'24',unit:'heads',months:[5,6,7,9],note:'small  heads'}
   const list={picks:{[crops[0].key]:wish,[crops[1].key]:{...wish,on:false}},note:'',sent:null}
   assert.ok(!listWaiting(readList(null),crops))
