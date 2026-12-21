@@ -373,7 +373,7 @@ export async function orderMenu(kitchen,input={action:'menu'}) {
   return data
 }
 
-export function openOrders(kitchen,restaurant,preferred,onClose,{photo=()=>'',unit}={}) {
+export function openOrders(kitchen,restaurant,preferred,onClose,{photo=()=>'',unit,tidy=data=>data}={}) {
   if (!kitchen?.endpoint?.startsWith('/api/')) return
   if (unit) unitWord = unit
   const dialog = document.createElement('dialog')
@@ -383,6 +383,6 @@ export function openOrders(kitchen,restaurant,preferred,onClose,{photo=()=>'',un
   document.body.append(dialog)
   dialog.onclose = () => { dialog.remove(); onClose?.() }
   dialog.showModal()
-  mountOrders(dialog.querySelector('section'),input=>orderMenu(kitchen,input),
+  mountOrders(dialog.querySelector('section'),async input=>tidy(await orderMenu(kitchen,input)),
     photo,undefined,preferred,kitchen.id)
 }

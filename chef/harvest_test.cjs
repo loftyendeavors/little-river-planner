@@ -390,3 +390,38 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.ok(!deliveryOpen(new Date('2026-12-21T12:00:00')))
   assert.ok(deliveryOpen(new Date('2027-06-22T12:00:00'))&&deliveryOpen(new Date('2027-11-01T12:00:00')))
 }
+
+// A chef reads the variety, not the seed packet. Ids and photos stay the farm's.
+{
+  const {chefName,chefNames,nameVarieties,forChef,usualWeek}=mod.exports
+  assert.deepEqual(['Bean Dawson Seed','Katrina Mini Cucumber Seed | Non-Treated','Katrina Mini Cucumber Seed | Non-Treated | Paramount',
+    'Expertise Salanova – Hydroponic Green Sw','Renee Prospera Active DMR','Rouge Seeds | Organic'].map(chefName),
+    ['Dawson','Katrina','Katrina','Salanova Green Sweet Crisp','Renee Prospera','Rouge'])
+  for(const label of ['Red Long of Tropea','Samurai 252','Super Sugar Snap','Rosé','French Breakfast','Seedless Star','Seed','| odd'])assert.equal(chefName(label),label)
+  assert.deepEqual(chefNames(['Dawson','Bean Dawson Seed','Affirmed']),['Dawson','Bean Dawson Seed','Affirmed'])
+  const list=[{id:'k',name:'Chameleon Kale',photo:'v_chameleon',weeks:[1]}]
+  assert.deepEqual(nameVarieties(list),[{...list[0],name:'Chameleon'}])
+  assert.equal(list[0].name,'Chameleon Kale')
+  const menu=forChef({weeks:[{week:'w',items:[{row:'kale',varieties:[{id:'k',name:'Chameleon Kale'}]}]}],
+    orders:[{id:'o',lines:[{variety:'Cucumber Snack Seed',amount:1},{variety:'',amount:2}]}]})
+  assert.deepEqual(menu.weeks[0].items[0].varieties,[{id:'k',name:'Chameleon'}])
+  assert.deepEqual(menu.orders[0].lines.map(l=>l.variety),['Snack',''])
+  assert.ok(!('orders' in forChef({weeks:[]})))
+  // Season shows one week a chef could really ask for, not the month added up.
+  const week=(...n)=>usualWeek(n.map(n=>({n})),{weeks:n.map((_,i)=>i)})
+  assert.deepEqual([week(3,3,3,3,3),week(0,11,32,52),week(2.5,2.5,0),week(12),week(0,0),week(6,21)],[3,32,2.5,12,0,6])
+}
+
+// Only what the farm has received counts as sent.
+{
+  const {unsent,sendItems}=mod.exports
+  mount(sheet,[])
+  const draft={requests:[mix]}
+  assert.ok(!unsent({requests:[]}))
+  assert.ok(unsent(draft))
+  const receipt={id:'r',at:'2027-01-01',items:sendItems([mix])}
+  assert.ok(!unsent({...draft,receipt}))
+  assert.ok(unsent({requests:[{...mix,amount:2}],receipt}))
+  assert.ok(unsent({requests:[],receipt}))
+  assert.ok(!unsent({requests:[],receipt:{...receipt,items:[]}}))
+}

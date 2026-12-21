@@ -3,6 +3,7 @@ import {resolveKitchen} from './return'
 import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
+import { chefName, chefNames, forChef, nameVarieties } from './names'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
@@ -587,6 +588,11 @@ function guideMonths(months:Month[],rows:Row[]){
 function monthTotal(weeks:ReturnType<typeof coverage>,m:Month){
   return m.weeks.reduce((sum,i)=>sum+weeks[i].n,0)
 }
+// Chefs type an amount for one week, so Season shows one week: the usual one of the month, never above the middle.
+function usualWeek(weeks:ReturnType<typeof coverage>,m:Month){
+  const some=m.weeks.map(i=>weeks[i].n).filter(Boolean).sort((a,b)=>a-b)
+  return some[(some.length-1)>>1]||0
+}
 // Format the sum, so two half-pound weeks still count as a pound.
 function seasonFigure(r:Row,n:number){
   if(r.unit!=='lb'&&r.unit!=='oz')return fig(n)
@@ -633,7 +639,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
         <button className="zoomNav" aria-label="Previous month" disabled={!index} onClick={()=>choose(index-1)}><ChevronLeft size={19}/></button>
         <b aria-live="polite">{MONTH[focusMonth.m]} {focusMonth.y}</b>
         <button className="zoomNav" aria-label="Next month" disabled={index===months.length-1} onClick={()=>choose(index+1)}><ChevronRight size={19}/></button>
-      </div>:<div className="guideCaption"><strong>Tap a number to add your amount</strong><span>Monthly totals</span></div>}
+      </div>:<div className="guideCaption"><strong>Tap a number to add your amount</strong><span>In a typical week</span></div>}
       <div className="guideKey"><span><i/>Available</span><span><i/>At peak</span><span><i/>Your plan</span></div>
       <div className="mapLine mapAxis">
         <span className="axisTitle">{zoom?'Week of':<><ZoomIn size={15}/>Tap a month</>}</span>
@@ -651,6 +657,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
       const top=Math.max(...marks.map(w=>w.n))
       const dates=weeks.flatMap((w,i)=>w.n?[i]:[])
       const totals=months.map((m:Month)=>monthTotal(weeks,m))
+      const usual=months.map((m:Month)=>usualWeek(weeks,m))
       const amounts=months.flatMap((m:Month,k:number)=>totals[k]?[MON[m.m]+' '+seasonQuantity(r,totals[k])]:[]).join(', ')
       const highs=dates.filter(i=>weeks[i].high)
       const expanded=open===r.id
@@ -676,18 +683,18 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
           <button className="mapName" aria-expanded={expanded} onClick={toggleRow}
             aria-label={name+', '+weeksText(dates)+'. Peak '+weeksText(highs)+'. Show harvest details'}>{title}</button>
           <div className="mapColumns">{months.map((m:Month,k:number)=>{
-            const inside=<><MonthAmount r={r} n={totals[k]}/>{m.weeks.map(i=><GuideMark key={i} weeks={weeks} i={i} top={top}/>)}</>
+            const inside=<><MonthAmount r={r} n={usual[k]} weekly/>{m.weeks.map(i=><GuideMark key={i} weeks={weeks} i={i} top={top}/>)}</>
             // The first week still open: to come, not planned yet, with enough left. Else the first with a harvest.
             const i=m.weeks.find(w=>w>=now&&weeks[w].n&&!weeks[w].planned&&room[w]>=(r.min||step(r,0)))??
               m.weeks.find(w=>w>=now&&weeks[w].n)??m.weeks.find(w=>weeks[w].n)
             return i==null?<span className="mapChunk" key={m.weeks[0]}>{inside}</span>:
               <button className="mapChunk supplySpot" key={m.weeks[0]} onClick={()=>locate({r,i})}
-                aria-label={name+', '+MONTH[m.m]+', '+seasonQuantity(r,totals[k])+' available, add an amount'}>{inside}</button>})}</div>
+                aria-label={name+', '+MONTH[m.m]+', '+quantity(r,usual[k])+' in a typical week, add an amount'}>{inside}</button>})}</div>
         </div>}
         {expanded&&<div className="mapInfo">
           <div className="mapInfoTop"><b>{name}</b><span>{priceOf(r)}</span></div>
           <p><span>Available</span><b>{weeksText(dates)}</b></p>
-          <p><span>{zoom?'Month total':'By month'}</span><b>{zoom?quantity(r,totals[index]):amounts}</b></p>
+          <p><span>{zoom?'Month total':'Month totals'}</span><b>{zoom?quantity(r,totals[index]):amounts}</b></p>
           <p><span>At peak</span><b>{weeksText(highs)} · {zoom?quantity(r,peak(r)):seasonQuantity(r,peak(r))} per week</b></p>
           {data.requests.filter((q:Req)=>q.row===r.id&&hasAmount(q)).map((q:Req)=>
             <p className="infoOrder" key={q.id}><span>Your plan</span><b>{titleFor(r,q)} · {plannedQuantity(r,q.amount,weekly)} · {weeksText(q.weeks)}</b></p>)}
@@ -1109,7 +1116,7 @@ function MonthGrid({rows,month,data,heart,review,jump,commit,apply,report,peakOn
         <ChevronRight size={16}/>
       </button>)}
       {!!visible.length&&<div className="varWeekList">
-        <p className="sharedNote">{hasMix?'Mix combines at least two varieties. All rows share the available amount.':'All varieties share the available amount.'}</p>
+        <p className="sharedNote">{hasMix?'A mix is two or more of these. Every row shares the amount above.':'Every variety shares the amount above.'}</p>
         {visible.map(v=><VarietyWeekRow tools={tools} key={v.id} r={r} v={v} data={data} heart={heart}/>)}
       </div>}
     </section></React.Fragment>
@@ -1391,6 +1398,12 @@ function sameItems(a:Item[],b:Item[]){
     if(v.kind==='suggest'||w.kind==='suggest')return v.kind==='suggest'&&w.kind==='suggest'&&v.text===w.text
     return v.row===w.row&&v.variant===w.variant&&v.kind===w.kind&&v.unit===w.unit&&v.amount===w.amount&&v.dates.join()===w.dates.join()
   })
+}
+// Amounts stay on this phone until they are sent. True while the farm has not seen what is on the page.
+function unsent(data:Saved){
+  const items=sendItems(data.requests)
+  const sent=data.receipt?.items||[]
+  return !!data.conflict||!sameItems(sent,items)
 }
 function SendPlan({data,set,close}:any){
   const [confirm,ask]=useState(false)
@@ -1729,7 +1742,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     finally{setChecking(false)}
   }
   const open=(preferred?:{row:string,week:string,unit:string})=>openOrders(shelf.kitchen,SNAP.restaurant.name,preferred,menu?loadOffers:undefined,{
-    photo:orderPhoto,unit:(line:any,n:number)=>unitOf([...ROWS,...MIXES].find(r=>(line.row?r.id===line.row:r.name===line.name)&&r.unit===line.unit)||line,n)})
+    tidy:forChef,photo:orderPhoto,unit:(line:any,n:number)=>unitOf([...ROWS,...MIXES].find(r=>(line.row?r.id===line.row:r.name===line.name)&&r.unit===line.unit)||line,n)})
   const [sheet,setSheet]=useState<''|'review'|'suggest'|'choices'|'find'|'more'>('')
   const [suggestion,prefill]=useState('')
   const [jump,pointAt]=useState<{spot:string,i?:number}|null>(null)
@@ -1750,6 +1763,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
   const counts=season?[]:months.map(m=>filtered.filter(r=>(showPassed||!passed(r))&&fitsMonth(r,m,peakOnly)).length)
   const hiddenCount=base.filter(passed).length
   const plan=planFor(data.requests)
+  const waiting=!!shelf.send&&unsent(data)
   const year=harvestYear()
   const close=()=>setSheet('')
   const showMonths=()=>{
@@ -1877,8 +1891,8 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       <span className="topKeys">
         <HelpKey topic={peakOnly?'At peak':season?'Season':mode}/>
         <button className="findKey" onClick={()=>changeSheet('find')} aria-label="Find a crop or variety"><Search size={20}/><span className="wideOnly">Find a crop</span></button>
-        <button className="btn reqKey" onClick={()=>changeSheet('review')} aria-label={'Review plan'+(plan.count?', '+plan.count+(plan.count===1?' item':' items'):'')}>
-          <ShoppingBasket size={17}/>Review{plan.count>0&&<span className="badge">{plan.count}</span>}
+        <button className="btn reqKey" onClick={()=>changeSheet('review')} aria-label={'Review plan'+(plan.count?', '+plan.count+(plan.count===1?' item':' items')+(waiting?', not sent yet':', sent'):'')}>
+          <ShoppingBasket size={17}/>Review{plan.count>0&&<span className={'badge'+(waiting?'':' isSent')}>{waiting?plan.count:<Check size={13} strokeWidth={3}/>}</span>}
         </button>
       </span>
     </header>
@@ -1924,7 +1938,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     {!season&&<SeasonStrip months={months} mi={mi} onVisibility={setMonthAway} counts={counts} kind={kind} mode={mode} onPick={(i:number)=>navigate(mode,kind,i)}/>}
     <div className={season?'guideHolder':peakOnly?'peakHolder':'list card monthList'}>
       {mode==='Month'&&<div className="calendarKey">
-        <div className="monthKey" aria-label="Date colors"><span><i/>Available</span><span><Pencil size={13}/>Your request</span></div>
+        <div className="monthKey" aria-label="Date colors"><span><i/>Available</span><span><Pencil size={13}/>Your plan</span></div>
         {from?<button className="choicesKey backKey" onClick={goBack}><ChevronLeft size={16}/>{from.mode==='Weekly'?'Weekly':'Season'}</button>:monthAway?<button className="choicesKey" aria-label={'Change month, currently '+MONTH[month.m]} onClick={showMonths}><CalendarDays size={16}/>{MON[month.m]}</button>:
           <button className="choicesKey" onClick={()=>changeSheet('choices')}><SlidersHorizontal size={16}/>My choices</button>}
       </div>}
@@ -1945,6 +1959,10 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       <button className="quiet retakeLow" onClick={()=>redo(true)}><Repeat2 size={17} aria-hidden="true"/>Retake interview</button>
     </div>
     <p className="foot">{SNAP.farm.name} · {year} plan{SNAP.updated?' · Updated '+md2(SNAP.updated):''}</p>
+    {!sheet&&waiting&&<div className="unsentBar">
+      <span><b>Not sent yet</b>{plan.count?plan.count+(plan.count===1?' item':' items')+' in your plan':'Your plan changed'}</span>
+      <button className="btn" onClick={()=>changeSheet('review')}>Review &amp; send</button>
+    </div>}
     {!sheet&&feedback}
     {sheet==='review'&&<Review {...{data,set,close,remove,feedback}} editWeek={(g:PlanLine,i:number)=>locate({r:g.r,v:g.v,i})} find={()=>changeSheet('find')}/>}
     {sheet==='choices'&&<Choices {...{data,set,close}} resume={()=>redo()}/>}
@@ -2212,7 +2230,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
+export { unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')
@@ -2242,7 +2260,7 @@ function display(raw:any,batch?:Receipt){
   if(hash===currentHash)return
   currentRaw=raw
   if(raw.planning){
-    init(raw)
+    init({...raw,planning:{...raw.planning,catalog:raw.planning.catalog.map((c:Product)=>({...c,varieties:chefNames(c.varieties)}))}})
     HAVE=new Set(Object.keys(nativePhoto))
     currentHash=hash
     document.title=SNAP.restaurant.name+' · Season planning'
@@ -2253,7 +2271,11 @@ function display(raw:any,batch?:Receipt){
   shelf.resumeY=prev&&shelf.view==='calendar'?window.scrollY:0
   const previousRow=prev&&cardsOf()[prev.step]?.key
   const ids=Object.keys(nativePhoto)
-  const prepared={...raw,crops:raw.crops.map((c:any)=>withPhotos(c,ids))}
+  // Photos are found by the farm's own label first. The chef's wording comes last.
+  const prepared={...raw,crops:raw.crops.map((c:any)=>{
+    const crop=withPhotos(c,ids)
+    return {...crop,varieties:nameVarieties(crop.varieties)}
+  })}
   const Page=mount(prepared,ids)
   const stored=prev?{data:prev,durable}:load(localKey,SNAP)
   durable=stored.durable

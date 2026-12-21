@@ -2744,4 +2744,26 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
   .co .co-step input{min-height:44px}
   .guideCaption strong{flex:1 0 auto}
 }
-.calendar .calendarKey .backKey{color:#fff;background:#17462f;border-radius:8px;padding:0 12px 0 8px;font-weight:650;gap:2px}
+.calendar .calendarKey .backKey{color:#17462f;background:#fff;box-shadow:inset 0 0 0 1.5px #a9c4ae;border-radius:10px;padding:0 12px 0 8px;font-weight:650;gap:2px}
+/* Asking for more is there for the week that needs it. It does not call out from every crop. */
+.calendar .moreKey{background:none;border-color:transparent;color:#4d6255;font-weight:560}
+.calendar .moreKey:hover{background:#eef3ec}
+@media(max-width:710px){
+  .seasonMap:not(.closeMap) .mapName .thumb{display:block;width:28px;height:28px;border-radius:7px}
+  .seasonMap:not(.closeMap) .mapName{min-height:40px;padding-top:7px}
+}
+@media(max-width:430px){
+  /* The count sits on the button's corner, so the kitchen's name keeps its room. */
+  .calendar .topKeys .reqKey .badge{position:absolute;inset:-7px -6px auto auto}
+}
+
+/* What a chef typed is not with the farm until it is sent. One line says so, and steps aside while a week is being typed. */
+.unsentBar{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(460px,100% - 20px);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 16px;border-radius:16px;background:#fff;color:#3c5446;box-shadow:0 0 0 1px #d5e0d3,0 8px 28px rgb(18 48 32/.24)}
+.unsentBar span{display:grid;font-size:14px;line-height:1.25;min-width:0}
+.unsentBar b{color:#8a3a12;font-size:15px;font-weight:650}
+.unsentBar .btn{flex:none;min-height:44px;background:var(--forest);color:#fff;font-weight:650;font-size:15px;padding:0 16px;border-radius:11px;box-shadow:none}
+.calendar:has(.fieldActions) .unsentBar{display:none}
+.calendar:has(.unsentBar){padding-bottom:84px}
+.calendar:has(.unsentBar)>.planFeedback{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 70px)}
+.calendar .topKeys .reqKey .badge.isSent{background:#bfe3b9;color:#143d2a;display:grid;place-items:center;padding:0;width:20px;height:20px;min-width:0;border-radius:50%}
+.calendar .topKeys .reqKey .badge.isSent svg{display:block}
