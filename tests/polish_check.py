@@ -377,17 +377,25 @@ def run(browser, open_pages, close_page):
     again = js(ASKS)
     check("11. New succession asks for the crop too", again["ask"] == 1 and again["cards"] == 0 and again["D"] == "", again)
 
-    # ══ 10. a sowing day already past the real day is said; one due on the real day is not ══
-    TRUTH = "const D = LRFSuccessions.state.D, r = LRFSuccession.planRun(A.state.engine, { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, by: D.by, every: +D.every, want: +D.want, margin: +D.margin, datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds: [D.gardenId], bedIds: [], then: D.then, drop: D.drop }), day = LRFEngine.d2s(new Date()); return r.sowings.filter(x => LRFEngine.d2s(x.sow) < day).length;"
-    past = js("""const SU = LRFSuccessions, eng = A.state.engine, day = LRFEngine.d2s(new Date());
-      for (const c of eng.crops().filter(c => SU.plans(eng, c) && c.method === 'TP')) { SU.open({ cropId: c.id, by: 'beds' });
-        const sows = [...document.querySelectorAll('[data-hook="succ-sow"] > span')], flagged = sows.filter(x => x.dataset.past === 'true');   // one line a planting, in its bed's row
-        if (flagged.length) return { crop: c.id, day, n: sows.length, flagged: flagged.length, words: flagged.map(x => x.textContent + ' ' + getComputedStyle(x, '::after').content), said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' }; }
+    # ══ 10. a sowing day already past the real day is blocked until marked already started, then said; one due on the real day is not ══
+    TRUTH = "const D = LRFSuccessions.state.D, r = LRFSuccession.planRun(A.state.engine, { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, by: D.by, every: +D.every, want: +D.want, margin: +D.margin, datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds: [D.gardenId], bedIds: [], then: D.then, drop: D.drop, today: LRFEngine.d2s(new Date()), alreadyStarted: true }), day = LRFEngine.d2s(new Date()); return r.sowings.filter(x => LRFEngine.d2s(x.sow) < day).length;"
+    past = js("""const SU = LRFSuccessions, eng = A.state.engine, E = LRFEngine, day = E.d2s(new Date());
+      for (const c of eng.crops().filter(c => SU.plans(eng, c) && c.method === 'TP')) {
+        for (const g of LRFSuccession.runGardens(eng, c).filter(g => g.kind === 'bed' && g.garden.type === 'field')) {
+          SU.open({ cropId: c.id, by: 'beds', gardenId: g.garden.id, from: day });
+          const blockedByDefault = document.querySelectorAll('[data-hook="succ-sow"] > span[data-past="true"]').length === 0;
+          const tick = document.querySelector('[data-hook="succ-already-started"]');
+          if (!tick) continue;
+          tick.click();
+          const sows = [...document.querySelectorAll('[data-hook="succ-sow"] > span')], flagged = sows.filter(x => x.dataset.past === 'true');   // one line a planting, in its bed's row
+          if (flagged.length) return { crop: c.id, day, blockedByDefault, n: sows.length, flagged: flagged.length, words: flagged.map(x => x.textContent + ' ' + getComputedStyle(x, '::after').content), said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' };
+        }
+      }
       return null;""")
     check("10. a subject: a run drafted on the real day with a sowing day already past", bool(past), past)
     if past:
         truth = js(TRUTH)
-        check("10. each planting due before the real day says past on its line, and one line says they have passed", past["flagged"] == truth and all(w.endswith('"past"') for w in past["words"]) and "sowing date" in past["said"] and "passed" in past["said"], [past, truth])
+        check("10. each planting due before the real day says past on its line, and one line says they have passed", past["blockedByDefault"] and past["flagged"] == truth and all(w.endswith('"past"') for w in past["words"]) and "sowing date" in past["said"] and "passed" in past["said"], [past, truth])
     else: check("10. each planting due before the real day says past on its line, and one line says they have passed", False, "no subject")
     # The Map still shows today, including the time at which the page opened.
     today = js("""const SU = LRFSuccessions, eng = A.state.engine, E = LRFEngine, day = E.d2s(A.state.date), hour = A.state.date.getHours() + A.state.date.getMinutes();
