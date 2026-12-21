@@ -156,7 +156,19 @@ with sync_playwright() as pw:
         page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=40000)
         if BACKUP:
             page.set_input_files('#importFile', BACKUP)
-            page.wait_for_function("!LRFApp.isSample() && LRFApp.state.plan.plantings.length > 100 && document.getElementById('saveState').dataset.state === 'saved'", timeout=60000)
+            zip_wait = " && LRFThumbs.count() > 0" if BACKUP.endswith('.zip') else ""
+            page.wait_for_function(
+                "!LRFApp.isSample() && LRFApp.state.plan.plantings.length > 100" + zip_wait
+                + " && document.getElementById('saveState').dataset.state === 'saved'",
+                timeout=60000,
+            )
+        else:
+            # Wait for startup work.loadThumbs() before setup writes keptThumbs; otherwise a late
+            # loadThumbs() completion overwrites setup's seeded thumbnails with bundled data/thumbs.json.
+            page.wait_for_function(
+                "!LRFApp.state.bundled || !LRFApp.state.bundled.thumbs || LRFThumbs.count() > 0",
+                timeout=30000,
+            )
         page.wait_for_function('!LRFApp.isSample() && !LRFApp.photoGaps().working', timeout=30000)
 
         # Pick 5 planted live varieties from distinct crops so each also drives its crop's Map/Timeline thumbnail.
@@ -320,9 +332,11 @@ with sync_playwright() as pw:
         # Offline reload: store down -> all kept thumbnails still show from IndexedDB.
         page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=30000)
         store_srv.shutdown()
+        store_srv.server_close()
+        store_srv = None
         page.reload()
         page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=40000)
-        page.wait_for_function('(id) => !!LRFThumbs.get(id)', arg=ids['kard'], timeout=15000)
+        page.wait_for_function('(id) => !!LRFThumbs.get(id) && !LRFApp.photoGaps().working', arg=ids['kard'], timeout=15000)
         after_reload = page.evaluate("""(ids) => ({
           kard: LRFThumbs.get(ids.kard),
           mellow: LRFThumbs.get(ids.mellow),
@@ -339,16 +353,19 @@ with sync_playwright() as pw:
         threading.Thread(target=store_srv2.serve_forever, daemon=True).start()
         store_origin2 = 'http://127.0.0.1:%d' % store_srv2.server_address[1]
         STORE_REV[0] = 'rev3'
-        synced_ok = page.evaluate("""async (arg) => {
-          const next = { ...LRFApp.state.keptThumbs, [arg.id]: arg.yellow };
-          LRFApp.state.keptThumbs = next;
-          LRFThumbs.set(next);
-          LRFThumbs.setStoreOrigin(arg.origin);
-          await LRFApp.rebuildThumbs();
-          const origins = JSON.parse(localStorage.getItem('lrf-next:thumb-origin') || '{}');
-          return { uri: LRFThumbs.get(arg.id), origin: origins[arg.id] || null };
-        }""", {'id': ids['kard'], 'yellow': YELLOW_SYNC_URI, 'origin': store_origin2})
-        store_srv2.shutdown()
+        try:
+            synced_ok = page.evaluate("""async (arg) => {
+              const next = { ...LRFApp.state.keptThumbs, [arg.id]: arg.yellow };
+              LRFApp.state.keptThumbs = next;
+              LRFThumbs.set(next);
+              LRFThumbs.setStoreOrigin(arg.origin);
+              await LRFApp.rebuildThumbs();
+              const origins = JSON.parse(localStorage.getItem('lrf-next:thumb-origin') || '{}');
+              return { uri: LRFThumbs.get(arg.id), origin: origins[arg.id] || null };
+            }""", {'id': ids['kard'], 'yellow': YELLOW_SYNC_URI, 'origin': store_origin2})
+        finally:
+            store_srv2.shutdown()
+            store_srv2.server_close()
         check('external replacement over a prior store thumbnail is detected and protected from overwrite',
               synced_ok['uri'] == YELLOW_SYNC_URI and (synced_ok['origin'] or {}).get('k') == 'own',
               synced_ok)
@@ -359,9 +376,13 @@ with sync_playwright() as pw:
     finally:
         ctx.close()
         browser.close()
+        if store_srv is not None:
+            store_srv.shutdown()
+            store_srv.server_close()
         app_srv.shutdown()
+        app_srv.server_close()
 
 print('\n'.join(results))
 print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': failed}))
 sys.stdout.flush()
-os._exit(1 if failed else 0)
+sys.exit(1 if failed else 0)

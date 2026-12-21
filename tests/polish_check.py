@@ -24,14 +24,16 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Qui
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
 results, failed, errors, asked = [], [], [], []
+class _StopEarly(Exception):
+    pass
 def check(name, ok, detail=None):
     results.append({"name": name, "ok": bool(ok), **({"detail": detail} if detail is not None and not ok else {})})
     if not ok:
         failed.append(name)
-        if STOP: finish()
+        if STOP: raise _StopEarly()
 def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
-    sys.stdout.flush(); os._exit(1 if failed else 0)
+    sys.stdout.flush(); sys.exit(1 if failed else 0)
 
 def fake(y, m, d):   # the page's clock: a day of the plan's year, ten in the morning
     return f"(() => {{ const R = Date, off = new R({y}, {m}, {d}, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; }})();"
@@ -44,11 +46,10 @@ def own_faces(page):
                headers={"access-control-allow-origin": "*"}, body=(REPO / "fonts" / route.request.url.rsplit("/", 1)[1]).read_bytes()))
 
 PRE = "const A = LRFApp, S = A.state, $ = id => document.getElementById(id), vis = e => !!e && !!(e.offsetWidth || e.offsetHeight) && e.getClientRects().length > 0;"
-def run(pw):
-    browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+def run(browser, open_pages, close_page):
     def open_page(width, height, day=(2027, 4, 5)):
         ctx = browser.new_context(viewport={"width": width, "height": height})
-        page = ctx.new_page(); own_faces(page); page.add_init_script(fake(*day))
+        page = ctx.new_page(); open_pages.append(page); own_faces(page); page.add_init_script(fake(*day))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("request", lambda r: asked.append(r.url))
         page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(900)
@@ -57,12 +58,14 @@ def run(pw):
             if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
             page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000)
         page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent)", timeout=60000)
-        page.evaluate("document.fonts.ready"); page.wait_for_timeout(600)
+        # Bound document.fonts.ready with wait_for_function instead of an unbounded page.evaluate() promise.
+        page.evaluate("() => { window.__lrfFontsReady = false; document.fonts.ready.then(() => { window.__lrfFontsReady = true; }); }")
+        page.wait_for_function("window.__lrfFontsReady === true", timeout=30000); page.wait_for_timeout(600)
         return page
     # ══ 13. the built site asks for no file it does not have (first, on a page of its own: it needs no plan to be opened) ══
-    ctx0 = browser.new_context(viewport={"width": 1280, "height": 720}); p0 = ctx0.new_page(); own_faces(p0)
+    ctx0 = browser.new_context(viewport={"width": 1280, "height": 720}); p0 = ctx0.new_page(); open_pages.append(p0); own_faces(p0)
     p0.on("request", lambda r: asked.append(r.url))
-    p0.goto(url); p0.wait_for_function("window.LRFApp && LRFApp.state.ready"); p0.wait_for_timeout(1200); ctx0.close()
+    p0.goto(url); p0.wait_for_function("window.LRFApp && LRFApp.state.ready"); p0.wait_for_timeout(1200); close_page(p0)
     site = (target / "manifest.webmanifest").exists() and 'rel="manifest"' in (target / "index.html").read_text()
     infos = [u for u in asked if u.endswith("/data/plan-info.json")]
     check("13. the built site asks for no plan of its own (data/plan-info.json); the app folder, which carries one, still does", (not infos) if site else bool(infos), {"site": site, "asked": len(infos)})
@@ -192,7 +195,7 @@ def run(pw):
     # ══ 5. the farm's name in the header ══
     farm = js("return { shown: document.querySelector('.brand-name').textContent, farm: S.plan.settings.farm };")
     check("5. the header names the farm whose plan is open", bool(farm["farm"]) and farm["shown"] == farm["farm"], farm)
-    page.close()
+    close_page(page)
 
     # the header with Water on (nine tabs) and Loose ends counted, for a farm's name short and long, and with 90 px more taken from it
     page = open_page(1280, 800)   # Water and feed on: the made-up farm holds no switch (#342)
@@ -235,7 +238,7 @@ def run(pw):
     shown = js("const n = document.querySelector('.brand-name'); return { form: document.querySelector('header.top').dataset.brand || 'long', shown: n.clientWidth, whole: n.scrollWidth };")
     check("5. a 30-letter name at 1600 is not squeezed in the full form, the short form shows it as far as its own cap, and it is cut only where that does not fit", shown["form"] == "short" and shown["shown"] >= min(shown["whole"], 220) - 1, shown)
     js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
-    page.close()
+    close_page(page)
 
     # ══ 7. a control's title, said by the planner's own hint ══
     page = open_page(1280, 720)
@@ -406,7 +409,7 @@ def run(pw):
           return { n: sows.length, marked: sows.filter(x => x.dataset.past === 'true').length, said: !!document.querySelector('[data-hook="succ-past-said"]') };
       }
       return null; }""", past["crop"] if past else None)
-    future_page.context.close()
+    close_page(future_page)
     check("10. a later plan year shows no past sowings or notice even before the Map day", bool(future) and future["n"] > 0
           and future["marked"] == 0 and not future["said"], future)
 
@@ -426,9 +429,25 @@ def run(pw):
         check("9. a kept succession with numbers missing says them once, those after its last kept one too", gap == [f"2,{n}"] and said.startswith(f"Plantings 2 and {n} are not in the plan"), [gap, said, n])
         js("A.undo(); return 1;"); page.wait_for_timeout(500)
     else: check("9. a kept succession with numbers missing says them once, those after its last kept one too", False, "no subject")
-    page.close()
+    close_page(page)
 
-with sync_playwright() as pw:
-    try: run(pw)
-    except Exception as e: errors.append(repr(e)[:400]); check("the check ran to its end", False, repr(e)[:400])
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        open_pages = []
+        def close_page(p):
+            if p in open_pages: open_pages.remove(p)
+            try: p.unroute_all(behavior="ignoreErrors")
+            except Exception: pass
+            try: p.context.close()
+            except Exception: pass
+        try: run(browser, open_pages, close_page)
+        except _StopEarly: pass
+        except Exception as e: errors.append(repr(e)[:400]); check("the check ran to its end", False, repr(e)[:400])
+        finally:
+            for p in list(open_pages): close_page(p)
+            browser.close()
+finally:
+    server.shutdown()
+    server.server_close()
 finish()
