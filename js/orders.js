@@ -23,7 +23,9 @@
   }
   const splitStamp = g => JSON.stringify([g.week,g.row,g.unit,g.free,
     g.parts.map(p=>[p.key,p.index,p.amount]).sort((a,b)=>a[0].localeCompare(b[0]) || a[1]-b[1])]);
-  const units = (l,n) => (n/1000)+' '+esc(l.unit==='head'&&n!==1000?'heads':l.unit);
+  const PLURAL = {head:'heads',bunch:'bunches',stem:'stems',tray:'trays',pint:'pints'};
+  const unitName = (unit,n) => esc(n!==1000 && Object.hasOwn(PLURAL,unit) ? PLURAL[unit] : unit);
+  const units = (l,n) => (n/1000)+' '+unitName(l.unit,n);
   const button = (key,text,extra='') => `<button type="button" data-go="${key}" ${extra}>${text}</button>`;
   const sku = h => h.cropId+'|'+h.unit+(h.thing?'|'+h.thing:'');
   // Match the stable secondary-unit IDs published by the chef sheet.
@@ -407,7 +409,10 @@
       readCounts();
       source?.synced?.();
     });
-    app.on('plan',sync);
+    app.on('plan',()=>{
+      sync();
+      source?.photos?.();
+    });
     root.addEventListener('focus',readCounts);
     // Only a count read. Never re-render an open basket, a split or a packing form.
     root.setInterval(readCounts,60000);
@@ -416,6 +421,8 @@
   async function orderCall(source,input) {
     const {app,F,base} = source;
     const summary = input.action==='summary';
+    // A change made a moment ago goes up now, not when the sync's own wait runs out.
+    if (input.action==='list' && enabled(app) && !app.sync().chefBase?.()) await app.sync().run?.('change');
     const stamp = app.sync()?.chefBase?.();
     if (!stamp || !enabled(app) || app.linkService().base !== base) throw Error('Finish Cloud sync, then refresh orders.');
     if (!summary && input.action!=='list' && source.reviewed!==stamp) {
@@ -526,7 +533,8 @@
     function saveReview(o) {
       if (!source) return;
       const key = reviewKey(o);
-      try { localStorage.setItem(key,JSON.stringify(reviews.get(key))); } catch {}
+      const {stamp,rows} = reviews.get(key);
+      try { localStorage.setItem(key,JSON.stringify({stamp,rows:rows.map(({choice,value})=>({choice,value}))})); } catch {}
     }
     function dropReviews() {
       for (const o of data.orders) if (o.state!=='pending') {
@@ -618,6 +626,7 @@
     function review(o) {
       const rows = decisionsFor(o), wants = rows.map(offered);
       const have = onHand(data,o,wants);
+      const bad = rows.some(r=>r.bad);
       const yes = rows.filter(r=>r.choice==='approve').length, no = rows.filter(denied).length, left = rows.length-yes-no;
       const sum = o.lines.reduce((n,l,i)=>n+(rows[i].choice==='approve'?line(l,wants[i]):0),0);
       const unpicked = [...new Set(o.lines.filter((l,i)=>wants[i]>have[i]).map(l=>l.name))].join(', '), short = !!unpicked;
@@ -628,19 +637,26 @@
         ${o.lines.map((l,i)=>{
           const r = rows[i], off = denied(r), n = off ? l.requested : wants[i], gap = Math.max(0,n-have[i]);
           return `<div class="fo-ln ${off?'no':''}">${product(l)}
-            <div class="fo-rq"><em>Requested </em>${units(l,n)}${n!==l.requested?`<small>of ${units(l,l.requested)}</small>`:''}</div>
-            <div class="fo-av"><b class="${gap?'late':'good'}">${gap?'Harvest '+units(l,gap):'Covered'}</b><small>${units(l,have[i])} on hand</small></div>
+            <div class="fo-rq"><em>Requested </em>${off?units(l,n):`<label class="fo-offer"><input data-offer="${i}" type="number" inputmode="${isWeight(l.unit)?'decimal':'numeric'}" min="${isWeight(l.unit)?'0.001':'1'}" max="${l.requested/1000}" step="${isWeight(l.unit)?'0.001':'1'}" aria-label="Amount of ${esc(l.name)} to approve" value="${esc(r.value)}"><span>${unitName(l.unit,n)}</span></label>
+              <small data-live="of${i}">${r.bad?`<span class="late">up to ${units(l,l.requested)}</span>`:n!==l.requested?'of '+units(l,l.requested):''}</small>`}</div>
+            <div class="fo-av" data-live="av${i}"><b class="${gap?'late':'good'}">${gap?'Harvest '+units(l,gap):'Covered'}</b><small>${units(l,have[i])} on hand</small></div>
             <div class="fo-dc" role="group" aria-label="Decision for ${esc(l.name)}">
               ${button('yes',r.choice==='approve'?'Approved':'Approve',`class="yes" data-i="${i}" aria-pressed="${r.choice==='approve'}" aria-label="Approve ${esc(l.name)}"`)}
               ${button('no',off?'Denied':'Deny',`class="no" data-i="${i}" aria-pressed="${off}" aria-label="Deny ${esc(l.name)}"`)}</div>
-            <div class="fo-am">${off?`<s>${cash(line(l,n))}</s>`:cash(line(l,n))}</div>
+            <div class="fo-am" data-live="am${i}">${off?`<s>${cash(line(l,n))}</s>`:r.bad?'—':cash(line(l,n))}</div>
             ${off?`<label class="fo-why">The chef will see <select data-why="${i}">${denials.map(d=>`<option ${d===r.choice?'selected':''}>${d}</option>`).join('')}</select></label>`:''}</div>`;
         }).join('')}</div>
-        <footer><div class="fo-row"><b>${yes} approved · ${no} denied · ${left} left</b>${share?button('sharing','Share the short harvest'):''}</div>
+        <footer data-live="foot"><div class="fo-row"><b>${yes} approved · ${no} denied · ${left} left</b>${share?button('sharing','Share the short harvest'):''}</div>
           ${reviewingSplit && short?`<p class="late">A shared order is held from what is picked. Harvest ${esc(unpicked)} first, or deny it.</p>`:''}
           <div class="fo-foot"><div class="fo-tot"><small>Approved total</small><b id="fo-total">${cash(sum)}</b></div>
           ${left?button('rest','Approve rest','class="big"'):''}
-          ${button(no===rows.length?'refuse':'reserve',no===rows.length?'Decline order':'Confirm order',`class="big main grow" ${left || (reviewingSplit && short)?'disabled':''}`)}</div></footer></section>`;
+          ${button(no===rows.length?'refuse':'reserve',no===rows.length?'Decline order':'Confirm order',`class="big main grow" ${left || bad || (reviewingSplit && short)?'disabled':''}`)}</div></footer></section>`;
+    }
+    // Typing an amount changes the figures round it, never the box itself.
+    function updateReview(o) {
+      const next = root.document.createElement('template');
+      next.innerHTML = review(o);
+      for (const node of next.content.querySelectorAll('[data-live]')) $(`[data-live="${node.dataset.live}"]`)?.replaceWith(node);
     }
     function packing(o) {
       const edits = editsFor(o), live = o.lines.filter(holdOf).length;
@@ -653,7 +669,7 @@
           const name = esc(l.name);
           return `<div class="fo-ln">${product(l)}<div class="fo-rq"><em>Requested </em>${units(l,holdOf(l))}${holdOf(l)!==l.requested?`<small>of ${units(l,l.requested)}</small>`:''}<small data-hand="${i}"></small></div>
             <div class="fo-pc"><div class="fo-step">${button('less','−',`data-i="${i}" aria-label="Less ${name}"`)}
-              <label><input data-pack="${i}" type="number" inputmode="${isWeight(l.unit)?'decimal':'numeric'}" min="0" max="${holdOf(l)/1000}" step="${isWeight(l.unit)?'0.001':'1'}" aria-label="Packed ${name}" value="${esc(edits[i].value)}"><span>${esc(l.unit==='head'?'heads':l.unit)}</span></label>
+              <label><input data-pack="${i}" type="number" inputmode="${isWeight(l.unit)?'decimal':'numeric'}" min="0" max="${holdOf(l)/1000}" step="${isWeight(l.unit)?'0.001':'1'}" aria-label="Packed ${name}" value="${esc(edits[i].value)}"><span>${unitName(l.unit)}</span></label>
               ${button('more','+',`data-i="${i}" aria-label="More ${name}"`)}</div>
               ${button('tick','Packed',`class="fo-tick" data-checked="${i}" data-i="${i}" data-name="${name}"`)}</div>
             <div class="fo-am" id="fo-value-${i}"></div></div>`;
@@ -736,12 +752,15 @@
     const draftKey = p => JSON.stringify([p.key,p.index]);
     let splits = [], reviewingSplit = false, groupWeek = '';
     const shortGroups = week => pickTotals(data,source).filter(g=>g.week===week && g.free>0 && g.requested>g.free);
-    function reconcileSplits() {
+    function reconcileSplits(own) {
       if (!data || !drafts.size) return;
       const keep = new Set();
       let reset = false;
       for (const g of pickTotals(data,source)) {
         const basis = splitStamp(g);
+        // Approving one kitchen's share leaves the others as they were set, where they still fit.
+        const left = own ? splitBalance(g,g.parts.map(p=>drafts.get(draftKey(p)))) : null;
+        if (left!==null && left>=0) for (const p of g.parts) splitBases.set(draftKey(p),basis);
         for (const p of g.parts) {
           const key = draftKey(p);
           if (splitBases.get(key)===basis) keep.add(key);
@@ -785,7 +804,7 @@
           return `<div class="fo-part"><div class="fo-row"><div class="fo-prod">${pic(g,40)}<span><b>${esc(g.name)}</b><small>${units(g,g.free)} free for ${units(g,g.requested)} requested</small></span></div>
             ${button('resetSplit','Share in proportion',`data-i="${i}"`)}</div>
             ${g.parts.map((p,j)=>`<div class="fo-portion"><label for="fo-part-${i}-${j}"><b>${esc(p.name)}</b><small>${date(p.day)} · ${units(g,p.amount)} requested${p.variety?' · '+esc(p.variety):''}</small></label>
-              <input id="fo-part-${i}-${j}" type="number" required min="0" max="${p.amount/1000}" step="${isWeight(g.unit)?'0.001':'1'}" inputmode="decimal" data-split="${i}" value="${(drafts.get(draftKey(p)) ?? shares[j])/1000}"><span>${esc(g.unit==='head'?'heads':g.unit)}</span></div>`).join('')}
+              <input id="fo-part-${i}-${j}" type="number" required min="0" max="${p.amount/1000}" step="${isWeight(g.unit)?'0.001':'1'}" inputmode="decimal" data-split="${i}" value="${(drafts.get(draftKey(p)) ?? shares[j])/1000}"><span>${unitName(g.unit)}</span></div>`).join('')}
             <small id="fo-balance-${i}" role="status"></small>
             <div class="fo-row fo-wrap">${[...new Set(g.parts.map(p=>p.key))].map(key=>button('reviewSplit','Review '+esc(g.parts.find(p=>p.key===key).name),`data-key="${esc(key)}"`)).join('')}</div></div>`;
         }).join('')}
@@ -822,7 +841,8 @@
       saveReview(o);
     }
     function chosenDay(days) {
-      const d = days.find(x=>x.day===sheetDay) || days.find(x=>x.sent!==x.orders.length || x.issues) || days[days.length-1];
+      const d = days.find(x=>x.day===sheetDay) || days.find(x=>x.day>=localDay() && x.sent!==x.orders.length) ||
+        days.filter(x=>x.sent!==x.orders.length).pop() || days[days.length-1];
       if (d) sheetDay = d.day;
       return d;
     }
@@ -898,7 +918,7 @@
     }
     const tiles = rows => `<div class="fo-tiles">${rows.map(s=>`<button type="button" data-go="tile" data-row="${esc(s.row)}" data-unit="${esc(s.unit)}" data-index="${s.index}" data-need="${s.needed || 0}"
       aria-pressed="${modal.kind==='use'?s.index===modal.index:s.row===modal.g?.row && s.unit===modal.g?.unit}">${pic(s,56)}<small>${esc(s.name)}</small></button>`).join('')}</div>`;
-    const stepper = (unit,attrs,value) => `<div class="fo-step xl">${button('mless','−','aria-label="Less"')}<label><input type="number" ${attrs} value="${value}"><span>${esc(unit==='head'?'heads':unit)}</span></label>${button('mmore','+','aria-label="More"')}</div>`;
+    const stepper = (unit,attrs,value) => `<div class="fo-step xl">${button('mless','−','aria-label="Less"')}<label><input type="number" ${attrs} value="${value}"><span>${unitName(unit)}</span></label>${button('mmore','+','aria-label="More"')}</div>`;
     function pickForm() {
       const {g,options} = modal;
       const age = (Date.parse(localDay())-Date.parse(modal.week))/86400000;
@@ -963,6 +983,7 @@
       error = confirmed = '';
       paint();
       top();
+      source.app.sync()?.run?.('change');
     }
     async function checkBasket(quiet) {
       if (busy || !waiting) return;
@@ -978,7 +999,9 @@
           settleTicks();
           reconcileSplits();
           const g = waiting.group;
-          say(units(g,Math.round(waiting.marketable*1000))+' saved. '+(result.need>0?'Pick '+units(g,result.need)+' more.':'The week is covered.'));
+          const short = data.stock.find(s=>s.week===g.week && s.row===g.row && s.unit===g.unit)?.needed || 0;
+          say(units(g,Math.round(waiting.marketable*1000))+' saved. '+(short?units(g,short)+' still to pick for approved orders.':
+            result.need>0?'Approved orders are covered.':'The week is covered.'));
           waiting = null;
         } else if (result.status==='conflict') {
           waiting = null;
@@ -1001,6 +1024,14 @@
       clearTimeout(sayTimer);
       sayTimer = setTimeout(()=>{ confirmed = ''; $('.fo-say')?.remove(); },6000);
       sayTimer.unref?.();
+    }
+    // The farm's photos can arrive after the orders do.
+    function drawPhotos() {
+      for (const node of host.querySelectorAll('[data-photo]')) {
+        const {row,variant,label,photo} = node.dataset;
+        if (root.LRFThumbs?.el) node.replaceChildren(root.LRFThumbs.el({cropId:cropOf(row),varietyId:variant || undefined,label,size:Number(photo)}));
+        else node.textContent = label[0];
+      }
     }
     function paint() {
       const held = root.document?.activeElement, focus = held && host.contains?.(held) ? held : null;
@@ -1031,11 +1062,7 @@
         <small class="fo-end">${[mail,data.mode==='sandbox'?'QuickBooks sandbox':data.mode==='off'?'QuickBooks not connected':''].filter(Boolean).join(' · ')}</small>
         ${modal?`<dialog class="fo-dialog" aria-label="${modal.kind==='use'?'Other use':'Record harvest'}"><h3>${modal.kind==='use'?'Other use':'Record harvest'}</h3>${modal.kind==='use'?useForm():pickForm()}</dialog>`:''}
         ${confirmed?`<div class="fo-say" role="status"><span>${confirmed}</span>${undoKey && data.reopen?button('reopen','Undo',`data-key="${esc(undoKey)}"`):''}</div>`:''}`;
-      for (const node of host.querySelectorAll('[data-photo]')) {
-        const {row,variant,label,photo} = node.dataset;
-        if (root.LRFThumbs?.el) node.append(root.LRFThumbs.el({cropId:cropOf(row),varietyId:variant || undefined,label,size:Number(photo)}));
-        else node.textContent = label[0];
-      }
+      drawPhotos();
       updatePack();
       if (tab==='sheet') checkSplits();
       const box = $('dialog');
@@ -1061,7 +1088,7 @@
         modal = null;
         dropReviews();
         settleTicks();
-        reconcileSplits();
+        reconcileSplits(input.action==='reserve');
         // Approving one share changes the group behind the others. That is this press, not news.
         if (input.action.startsWith('reserve')) error = '';
         if (done) say(done(),['reserve','decline'].includes(input.action) ? input.key : '');
@@ -1123,6 +1150,14 @@
     }
     host.onchange = e => {
       const t = e.target;
+      if (t.matches('[data-offer]')) {
+        const r = decisionsFor(active())[+t.dataset.offer];
+        if (!r.bad) return;
+        delete r.bad;
+        t.value = r.value;
+        t.removeAttribute('aria-invalid');
+        return updateReview(active());
+      }
       if (t.matches('[data-why]')) {
         decisionsFor(active())[+t.dataset.why].choice = t.value;
         saveReview(active());
@@ -1151,6 +1186,14 @@
         return;
       }
       if (t.matches('[data-split]')) return checkSplits();
+      if (t.matches('[data-offer]')) {
+        const o = active(), i = +t.dataset.offer, r = decisionsFor(o)[i];
+        r.bad = !sound(o.lines[i],t.value);
+        if (!r.bad) r.value = t.value;
+        t.setAttribute('aria-invalid',String(r.bad));
+        saveReview(o);
+        return updateReview(o);
+      }
       if (t.matches('[data-pack]')) {
         Object.assign(editsFor(active())[+t.dataset.pack],{value:t.value,checked:false});
         return updatePack();
@@ -1203,6 +1246,7 @@
         // Letting go of an approval, or a denial, brings the whole request back.
         if (was || k==='no') r.value = String(o.lines[i].requested/1000);
         r.choice = was ? null : k==='yes' ? 'approve' : denials[0];
+        delete r.bad;
         saveReview(o);
         return paint();
       }
@@ -1319,7 +1363,12 @@
         return waiting ? checkBasket(true) : run({action:'list'});
       };
       // A basket waits for the plan to reach the cloud. Look again as soon as sync reports.
-      source.synced = () => { if (waiting) checkBasket(true); };
+      // So does a page that could not load for the same reason.
+      source.synced = () => {
+        if (waiting) checkBasket(true);
+        else if (!data && !busy && source.app.sync()?.chefBase?.()) run({action:'list'});
+      };
+      source.photos = drawPhotos;
     }
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});

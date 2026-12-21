@@ -6686,6 +6686,8 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo-prod{display:flex;gap:var(--space-12);align-items:center;min-width:0}
 .fo-prod>span:last-child{display:grid;overflow-wrap:anywhere}
 .fo-rq small{display:block;font-weight:400}
+.fo-offer{display:inline-flex;align-items:center;gap:var(--space-4)}
+.view-orders .fo .fo-offer input[type=number]{width:60px;font-size:var(--type-15);text-align:center;padding:0 var(--space-4)}
 .fo-rq em{display:none;font-style:normal;font-weight:400;color:var(--muted)}
 .fo-av{display:grid}
 .fo-dc{display:flex;gap:var(--space-8)}
