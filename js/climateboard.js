@@ -325,8 +325,13 @@
     const steerOf = (h, set) => ({ lean: 0, speed: 0, ...(set || SET.all(h)).steer });
     /** The bounds in force: the recipe's, with what the grower has set over them. */
     const boundsOf = (h, over, set) => {
-      const s = steerOf(h, set), own = HC.limits(recipeOf(h), now(h).h1.offset, over);
-      return { night: s.night || own.night, day: s.day || own.day, pace: s.pace || own.pace };
+      const minF = SET.minSetF(h);
+      const curSet = set || SET.all(h);
+      const h1Off = curSet.h1 && Number.isFinite(curSet.h1.offset) ? curSet.h1.offset : 0;
+      const s = steerOf(h, set);
+      const own = HC.limits(recipeOf(h), h1Off, over);
+      const lift = pair => (minF === null ? pair : [Math.max(minF, pair[0]), Math.max(minF, pair[1])]);
+      return { night: lift(s.night || own.night), day: lift(s.day || own.day), pace: s.pace || own.pace };
     };
     /** LRFClimate.advise() for the crop in this house: (over, lean). */
     const adviser = h => {
@@ -346,10 +351,18 @@
     }
     /** Steers: the lever, and the set points by as much as the rules would move them for it. One change, sent as one. */
     function steerTo(h, fields, opts) {
-      const old = steerOf(h), next = { ...old, ...fields }, set = SET.all(h), a = aimAt(h, old, set), b = aimAt(h, next, set), p = SET.value(h, 'prog1');   // by the vents as this same change leaves them
+      const lo = SET.minSetF(h);
+      if (lo === null) return;
+      const old = steerOf(h);
+      const next = { ...old, ...fields };
+      const set = SET.all(h);
+      const a = aimAt(h, old, set);
+      const b = aimAt(h, next, set);
+      const p = SET.value(h, 'prog1');   // by the vents as this same change leaves them
       if (!SET.edit(h, 'steer', fields, opts) || !a) return;
-      const night = p.nitsp + b.night - a.night, day = Math.max(p.daysp + b.day - a.day, night);
-      SET.edit(h, 'prog1', { daysp: day, nitsp: night, ...(p.difsp === p.nitsp ? { difsp: night } : { difsp: p.difsp + b.night - a.night }) }, opts);
+      const night = Math.max(lo, p.nitsp + b.night - a.night);
+      const day = Math.max(lo, p.daysp + b.day - a.day, night);
+      SET.edit(h, 'prog1', { daysp: day, nitsp: night, ...(p.difsp === p.nitsp ? { difsp: night } : { difsp: Math.max(lo, p.difsp + b.night - a.night) }) }, opts);
     }
     const taken = (h, s) => {
       const v = SET.value(h, s.key);
@@ -489,14 +502,38 @@
     }
     /** How far the set points may go, by the rules or by Autopilot; and back to the recipe's own. */
     function limitBox(h, lim, r) {
-      const d = el('div', 'cl-limits'), s = steerOf(h), old = boundsOf(h, overOf(h), now(h)), hf = HC.heatFloor(h.id, SET.settings(h)), floor = Math.max(Math.round(r.drop[0] + now(h).h1.offset), Number.isFinite(hf) ? hf + now(h).h1.offset : 0), top = Math.round(r.drop[1] - overOf(h)), put = fields => SET.edit(view.houseOf(h.id), 'steer', fields);
+      const d = el('div', 'cl-limits');
+      const s = steerOf(h);
+      const old = boundsOf(h, overOf(h), now(h));
+      const minF = SET.minSetF(h);
+      const curSet = SET.all(h);
+      const h1Off = curSet.h1 && Number.isFinite(curSet.h1.offset) ? curSet.h1.offset : null;
+      const autoOffs = [curSet.h1, curSet.h2].filter(x => x && x.mode === 'AUTO').map(x => x.offset);
+      const hf = HC.heatFloor(h.id, SET.settings(h));
+      const heatFloorSet = Number.isFinite(hf) && autoOffs.every(Number.isFinite) ? hf + Math.max(0, ...autoOffs) : 0;
+      const dropFloor = h1Off !== null ? Math.round(r.drop[0] + h1Off) : 0;
+      const floor = minF === null ? null : Math.max(dropFloor, heatFloorSet, minF);
+      const top = Math.round(r.drop[1] - overOf(h));
+      const still = SET.still(h) || floor === null;
+      const put = fields => {
+        if (SET.minSetF(view.houseOf(h.id)) === null) return;
+        SET.edit(view.houseOf(h.id), 'steer', fields);
+      };
       const pair = (name, key) => {
         const g = d.appendChild(el('div'));
         g.append(el('b', null, name));
         [['no lower than', 0, floor, lim[key][1] - 1], ['no higher than', 1, lim[key][0] + 1, top]].forEach(([word, i, low, high]) => {
-          g.append(el('span', null, word), stepper({ key: key + i, text: lim[key][i] + '°', still: SET.still(h), low: lim[key][i] <= low, high: lim[key][i] >= high, moved: lim[key][i] !== old[key][i] && `was ${old[key][i]}°`, down: `${name}, ${word}: one degree less`, up: `${name}, ${word}: one degree more`, by: w => {
-            const at = boundsOf(view.houseOf(h.id), overOf(h))[key], next = [...at];
-            next[i] = clamp(at[i] + w, low, high);
+          const locked = still || low === null || low > high;
+          g.append(el('span', null, word), stepper({ key: key + i, text: lim[key][i] + '°', still: locked, low: low === null || lim[key][i] <= low, high: lim[key][i] >= high, moved: lim[key][i] !== old[key][i] && `was ${old[key][i]}°`, down: `${name}, ${word}: one degree less`, up: `${name}, ${word}: one degree more`, by: w => {
+            const hh = view.houseOf(h.id);
+            const curMin = SET.minSetF(hh);
+            if (curMin === null || low === null) return;
+            const at = boundsOf(hh, overOf(hh))[key];
+            const next = [...at];
+            const lo = i === 0 ? Math.max(low, curMin) : at[0] + 1;
+            const hi = i === 0 ? at[1] - 1 : high;
+            if (lo > hi) return;
+            next[i] = clamp(at[i] + w, lo, hi);
             put({ [key]: next });
           } }));
         });
@@ -504,22 +541,24 @@
       pair('Nights', 'night');
       pair('Days', 'day');
       const g = d.appendChild(el('div'));
-      g.append(el('b', null, 'Autopilot'), el('span', null, 'moves at most'), stepper({ key: 'pace', text: lim.pace + '° a day', still: SET.still(h), low: lim.pace <= 1, high: lim.pace >= 5, moved: lim.pace !== old.pace && `was ${old.pace}°`, down: 'One degree a day less', up: 'One degree a day more', by: w => put({ pace: clamp(boundsOf(view.houseOf(h.id), overOf(h)).pace + w, 1, 5) }) }));
-      if (s.night || s.day || s.pace) g.appendChild(button('The recipe’s own', 'small', () => put({ night: null, day: null, pace: null }))).disabled = SET.still(h);
+      g.append(el('b', null, 'Autopilot'), el('span', null, 'moves at most'), stepper({ key: 'pace', text: lim.pace + '° a day', still, low: lim.pace <= 1, high: lim.pace >= 5, moved: lim.pace !== old.pace && `was ${old.pace}°`, down: 'One degree a day less', up: 'One degree a day more', by: w => put({ pace: clamp(boundsOf(view.houseOf(h.id), overOf(h)).pace + w, 1, 5) }) }));
+      if (s.night || s.day || s.pace) g.appendChild(button('The recipe’s own', 'small', () => put({ night: null, day: null, pace: null }))).disabled = still;
       return d;
     }
     /** One move Autopilot made, and a way to take today's back. */
     function logged(h, e, brief) {
-      const r = el('div', 'cl-log'), at = new Date(e.at), today = at.getDate() === new Date().getDate();
+      const r = el('div', 'cl-log');
+      const at = new Date(e.at);
+      const today = at.getDate() === new Date().getDate();
       r.append(el('small', null, (today ? '' : 'Yesterday ') + SET.clockAt(at.getTime())), el('span', null, brief ? e.say.split('. ')[0] : e.say + '.'));
+      const lo = SET.minSetF(h);
       const cur = e.back && SET.was(h, 'prog1');
-      const backOk = !!e.back && today
-        && Object.values(FIELD).every(k => !Number.isFinite(e.back[k]) || e.back[k] >= SET.minSetF(h))
+      const backOk = !!e.back && today && lo !== null
+        && Object.values(FIELD).every(k => !(k in e.back) || (Number.isFinite(e.back[k]) && e.back[k] >= lo))
         && (!cur || !HC.freezeAfter(h.id, now(h), now(h), cur, { ...cur, ...e.back }, SET.settings(h)));
       if (backOk) {
         const b = r.appendChild(button('Take it back', 'small', () => {
-          SET.edit(h, 'prog1', e.back);
-          SET.apply(view.houseOf(h.id));
+          if (SET.edit(view.houseOf(h.id), 'prog1', e.back)) SET.apply(view.houseOf(h.id));
         }));
         b.disabled = SET.still(h);
       }
@@ -585,7 +624,7 @@
       const key = SET.running(h) || 'day';
       const sp = live ? SET.value(h, 'prog1')[FIELD[key]] : h.now ? h.now.setF : null;
       const minF = SET.minSetF(h);
-      const LO = minF > 33 ? minF : 32;
+      const LO = minF !== null && minF > 33 ? minF : 32;
       const HI = 92;
       const R = 74;
       const A0 = 140;
@@ -598,8 +637,8 @@
       if (SET.settings(h) && sp !== null) {
         const set = SET.all(h);
         const list = parts(h).things.filter(t => !HC.isOff(t, set));
-        const heat = list.filter(t => t.kind === 'heat').map(t => HC.startsAt(t, set, sp));
-        const cool = list.filter(t => t.kind !== 'heat').map(t => HC.startsAt(t, set, sp));
+        const heat = list.filter(t => t.kind === 'heat').map(t => HC.startsAt(t, set, sp)).filter(Number.isFinite);
+        const cool = list.filter(t => t.kind !== 'heat').map(t => HC.startsAt(t, set, sp)).filter(Number.isFinite);
         if (heat.length && Math.max(...heat) > LO) sv('path', { d: arc(LO, Math.max(...heat), R), class: 'warm' }, s);
         if (cool.length && Math.min(...cool) < HI) sv('path', { d: arc(Math.min(...cool), HI, R), class: 'air' }, s);
       }
@@ -643,7 +682,7 @@
       }
       if (live) {
         const row = d.appendChild(el('div', 'cl-turn-k'));
-        for (const [sign, way, words, stop] of [['−', -1, 'Lower the set point one degree', sp <= minF], ['+', 1, 'Raise the set point one degree', sp >= 90]]) {
+        for (const [sign, way, words, stop] of [['−', -1, 'Lower the set point one degree', minF === null || sp <= minF], ['+', 1, 'Raise the set point one degree', minF === null || sp >= 90]]) {
           const b = row.appendChild(el('button', 'cl-key', sign));
           b.type = 'button';
           b.dataset.at = 'g-sp' + way;
