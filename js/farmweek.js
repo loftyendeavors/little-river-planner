@@ -1146,6 +1146,8 @@
    * Mid-week one-off sizing (#800 Rules 4 & 5): between Mondays, asked only when a zone would drop under
    * its refill point before Monday. Sized to end Sunday in Ideal, never over maxMinutes (or maxRuns for bags).
    * Shared-cause one-offs on the same morning (such as missed rain) carry one deterministic `cause` key.
+   * When a bag zone's daily run limit leaves no room for an extra run, returns a distinct blocked result
+   * (`blockedBy: 'maxRuns'`, `runs: 0`, `minutes: 0`, no `cause`) rather than offering a zero-run ask.
    */
   function sizeOneOff(ctx, zone, day) {
     const askDay = day || (ctx && (ctx.day || ctx.date));
@@ -1294,6 +1296,18 @@
         }
       } else {
         runs = uncappedRuns;
+      }
+      if (runs === 0) {
+        return {
+          day: oneOffDay,
+          minutes: 0,
+          runs: 0,
+          raw: rawMin,
+          capped: true,
+          wanted,
+          blockedBy: 'maxRuns',
+          endsSunday: { level: baseRemainingSim.level, state: baseRemainingSim.state }
+        };
       }
       minutes = runs * perRun;
       finalSim = capped ? simWithExtra(minutes) : chosen.sim;

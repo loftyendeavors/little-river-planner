@@ -922,6 +922,63 @@ t('sizeWeek and sizeOneOff (#800 hard maximums & bag zones): no week or one-off 
   assert.strictEqual(bagOneOff.cause, 'forecast-demand:2027-07-03');
 });
 
+t('sizeOneOff (#800 bag zone at maxRuns limit): maxMinutes set with maxRuns unset (or full) never offers a zero-run ask and returns blockedBy maxRuns with no cause', () => {
+  const dates = ['2027-06-28', '2027-06-29', '2027-06-30', '2027-07-01', '2027-07-02', '2027-07-03', '2027-07-04'];
+  const hotFriDays = dates.map((date, i) => ({ date, etcIn: i >= 5 ? 0.36 : 0.22, rainIn: 0 }));
+  const plannedDays = dates.map(date => ({ date, etcIn: 0.22, rainIn: 0 }));
+  // Opus reading example: bag zone with maxMinutes set and maxRuns unset dips under refill (55%) before Monday
+  const bagNoMaxRuns = { id: 'b2', kind: 'bags', tawIn: 1.0, refill: 55, inPerHour: 0.42, minutesARun: 3, runsADay: 9, maxMinutes: 6 };
+  const blocked = FW.sizeOneOff({
+    startLevel: 65,
+    days: hotFriDays,
+    plannedDays
+  }, bagNoMaxRuns, '2027-07-02');
+  assert.ok(blocked && blocked.day === '2027-07-03');
+  assert.strictEqual(blocked.runs, 0);
+  assert.strictEqual(blocked.minutes, 0);
+  assert.strictEqual(blocked.capped, true);
+  assert.strictEqual(blocked.blockedBy, 'maxRuns');
+  assert.ok(blocked.wanted > 0 && blocked.raw > 0);
+  assert.strictEqual(blocked.cause, undefined);
+  assert.strictEqual('cause' in blocked, false);
+  assert.strictEqual(blocked.endsSunday.state, 'Too dry');
+  assert.ok(blocked.endsSunday.level < 55);
+  // Explicit maxRuns equal to scheduled runsADay is also blocked with no cause even if ctx.cause is provided
+  const blockedExplicit = FW.sizeOneOff({
+    startLevel: 65,
+    days: hotFriDays,
+    plannedDays,
+    cause: 'forecast-demand:2027-07-03'
+  }, { ...bagNoMaxRuns, maxRuns: 9 }, '2027-07-02');
+  assert.strictEqual(blockedExplicit.runs, 0);
+  assert.strictEqual(blockedExplicit.minutes, 0);
+  assert.strictEqual(blockedExplicit.capped, true);
+  assert.strictEqual(blockedExplicit.blockedBy, 'maxRuns');
+  assert.strictEqual('cause' in blockedExplicit, false);
+  // On a steer skip day, scheduledOnDay is 0 so extra bag runs fit even with maxRuns unset
+  const onSkipDay = FW.sizeOneOff({
+    startLevel: 65,
+    days: hotFriDays,
+    plannedDays,
+    skipDays: ['2027-07-03']
+  }, bagNoMaxRuns, '2027-07-02');
+  assert.ok(onSkipDay && onSkipDay.runs >= 1 && onSkipDay.minutes === onSkipDay.runs * 3);
+  assert.strictEqual(onSkipDay.blockedBy, undefined);
+  assert.strictEqual(onSkipDay.cause, 'forecast-demand:2027-07-03');
+  // Legacy bag zone without maxMinutes stays uncapped and returns a normal ask with a cause
+  const bagLegacy = { ...bagNoMaxRuns };
+  delete bagLegacy.maxMinutes;
+  const uncapped = FW.sizeOneOff({
+    startLevel: 65,
+    days: hotFriDays,
+    plannedDays
+  }, bagLegacy, '2027-07-02');
+  assert.ok(uncapped && uncapped.runs >= 1 && uncapped.minutes === uncapped.runs * 3);
+  assert.strictEqual(uncapped.capped, false);
+  assert.strictEqual(uncapped.blockedBy, undefined);
+  assert.strictEqual(uncapped.cause, 'forecast-demand:2027-07-03');
+});
+
 t('farmWeek (#800 valveLine.thisWeek, leak hold & #799 integration on Example Farm): fills thisWeek with water forecast, keeps steer week, holds leaking zone unsized, and integrates #799 consensus rate', () => {
   const haBeds = [...new Set(tomatoes.map(o => o.bedId))].slice(0, 2);
   const p0 = tomatoes.find(o => o.bedId === haBeds[0]).plantingId;
