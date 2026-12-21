@@ -3,11 +3,12 @@ import {resolveKitchen} from './return'
 import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
-import { chefName, chefNames, forChef, nameVarieties } from './names'
+import { chefName, chefNames, cropName, forChef, nameVarieties } from './names'
+import { blankWish, listNotes, listWaiting, listWords, readList, wished, wishText } from './wish'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
-import { Link2, Flower2, CalendarRange, ChartNoAxesGantt, Sun, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, SlidersHorizontal, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Pencil, X } from 'lucide-react'
+import { Link2, Flower2, CalendarRange, ChartNoAxesGantt, Sun, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, SlidersHorizontal, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Pencil, Plus, X } from 'lucide-react'
 import type { Answer, Req as StoredRequest, Saved as StoredData } from './store'
 type Req = StoredRequest & {missingDate?:string,variant?:string,more?:More,section?:Row['kind'],product?:string,unit?:string}
 type Saved = Omit<StoredData,'requests'> & {requests:Req[],retaking?:boolean,receipt?:Receipt,conflict?:Receipt,changes?:string[],calendar?:{kind:Row['kind'],mode:ViewMode,month:string,scope?:Scope,focus?:number}}
@@ -51,12 +52,13 @@ const harvestYear=()=>SNAP.mondays[Math.floor(SNAP.mondays.length/2)].slice(0,4)
 
 // Stable kitchen order. Only crops are grouped here. Variety names always come from the sheet.
 const kitchen = [
-  ['Leafy greens', ['bok_choy','cabbage','kale','lettuce']],
-  ['Herbs', ['basil','parsley']],
-  ['Roots & bulbs', ['carrots','fennel','kohlrabi','onions','potatoes','radishes','turnips']],
-  ['Summer vegetables', ['asian_eggplant','bush_beans','cucumbers','peppers','seasoning_peppers','snap_peas']],
+  ['Leafy greens', ['arugula','salad_mix_baby','bok_choy','cabbage','kale','lettuce','little_gem_lettuce','salanova_lettuce','spinach','swiss_chard']],
+  ['Herbs', ['basil','cilantro','dill','parsley']],
+  ['Broccoli & stalks', ['broccoli','brussels_sprouts','cauliflower','celery']],
+  ['Roots & bulbs', ['beets','carrots','rainbow_carrots_bunched','fennel','garlic','kohlrabi','leek','onions','potatoes','radishes','scallion','turnips','hakurei_turnip']],
+  ['Summer vegetables', ['asian_eggplant','eggplant','bush_beans','pole_bean','cucumbers','mini_cucumber','pickling_cucumber','peppers','seasoning_peppers','snap_peas','summer_squash','sweet_corn','tomatillo','winter_squash']],
   ['Tomatoes', ['tomatoes','field_tomatoes','cherry_tomatoes','grape_tomatoes']],
-  ['Berries', ['blackberries','raspberries']]
+  ['Berries', ['blackberries','raspberries','strawberry_day_neutral']]
 ] as const
 const kitchenOrder = new Map<string,{label:string,order:number}>(kitchen.flatMap(([label,ids],i)=>ids.map((id,j)=>[id,{label,order:i*100+j}] as const)))
 const groupOf = (r:Row)=>r.kind==='micro'?'Microgreens':r.kind==='flower'?'Flowers':kitchenOrder.get(r.id)?.label || kitchenOrder.get((r as any).category||r.photo)?.label || 'Other crops'
@@ -252,7 +254,7 @@ function fits(input:any,requests:Req[]){
 
 // ---------- photos (catalog and bundled originals) ----------
 // Source margins measured once from the approved files, in 1280px coordinates.
-const margins: Record<string, [number,number]> = {"v_always_sunny_gold":[217,207],"v_red_long_of_tropea":[200,230],"v_prospera_renee":[197,197],"v_prairie_sun":[195,239],"v_viviana_pink":[209,209],"v_stox_deep_rose":[26,161],"v_cannes_mix_ii_iii":[199,256],"v_hakurei":[195,195],"v_coco_mix":[163,163],"v_sunpeach":[226,274],"v_evening_star":[0,59],"v_joan_j":[139,158],"v_kardinata":[182,182],"v_mellow_star":[334,249],"v_amalfi":[0,47],"daucus":[186,211],"v_birthday_party_mix":[209,209],"v_gold_star":[32,0],"v_blushella":[196,158],"v_double_frappe_apricot_2":[70,166],"v_contessa":[148,148],"v_purple_kisses":[180,180],"v_glow_stix_sunrise_mix":[118,118],"v_sweet_ark_ponca":[94,0],"v_vincent_s_fresh":[18,0],"v_prime_ark_freedom":[136,136],"v_stox_silver":[182,182],"v_samurai_252":[56,0],"v_stox_rose_pink":[230,172],"v_white_button":[144,144],"v_deco_jaune":[0,36],"v_noblessa":[156,198],"v_honeysnax":[206,180],"v_rose":[202,202],"v_mocha":[46,0],"v_solo_white":[144,210],"v_attracta":[188,188]}
+const margins: Record<string, [number,number]> = {"v_always_sunny_gold":[217,207],"v_red_long_of_tropea":[200,230],"v_prospera_renee":[197,197],"v_prairie_sun":[195,239],"v_viviana_pink":[209,209],"v_stox_deep_rose":[26,161],"v_cannes_mix_ii_iii":[199,256],"v_hakurei":[195,195],"v_coco_mix":[163,163],"v_sunpeach":[226,274],"v_evening_star":[0,59],"v_joan_j":[139,158],"v_kardinata":[182,182],"v_mellow_star":[334,249],"v_amalfi":[0,47],"daucus":[186,211],"v_birthday_party_mix":[209,209],"v_gold_star":[32,0],"v_blushella":[196,158],"v_double_frappe_apricot_2":[70,166],"v_contessa":[148,148],"v_purple_kisses":[180,180],"v_glow_stix_sunrise_mix":[118,118],"v_sweet_ark_ponca":[94,0],"v_vincent_s_fresh":[18,0],"v_prime_ark_freedom":[136,136],"v_stox_silver":[182,182],"v_samurai_252":[56,0],"v_stox_rose_pink":[230,172],"v_white_button":[144,144],"v_deco_jaune":[0,36],"v_noblessa":[156,198],"v_honeysnax":[206,180],"v_rose":[202,202],"v_mocha":[46,0],"v_solo_white":[144,210],"v_attracta":[188,188],"arugula":[215,215],"cauliflower":[153,120],"celery":[6,0],"swiss_chard":[256,232],"tomatillo":[153,193],"mini_napa":[80,80],"m_arugula":[215,215],"m_cilantro":[300,292],"m_pea_shoots":[215,215],"m_sunflower_shoots":[240,240],"m_wheatgrass":[283,283]}
 function usable(id: string) {
   const [left, right] = margins[id] || [0, 0]
   return 1280 - left - right
@@ -1836,9 +1838,22 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     setFocus(w)
     setMode('Weekly')
   }
+  // iPhones open the keyboard only for a field focused during the tap itself. Hold it open with a stand-in until the week's box is drawn.
+  const wakeKeyboard=()=>{
+    if(!matchMedia('(pointer:coarse)').matches)return
+    const hold=document.createElement('input')
+    hold.inputMode='decimal'
+    hold.setAttribute('aria-hidden','true')
+    hold.tabIndex=-1
+    hold.style.cssText='position:fixed;top:40%;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px'
+    document.body.append(hold)
+    hold.focus({preventScroll:true})
+    window.setTimeout(()=>hold.remove(),700)
+  }
   const locate=({r,v,dates,here,i}:any)=>{
     const chosen=here?mi:months.findIndex(m=>m.weeks.includes(i??dates[0]))
     if(chosen<0)return
+    if(i!=null)wakeKeyboard()
     close()
     if(!selectedFor(r,data,scope))setScope('All')
     setKind(r.kind)
@@ -1981,35 +1996,30 @@ function orderPhoto(row:any,variety?:string){
 const md2 = (iso: string) => MON[+iso.slice(5, 7) - 1] + ' ' + +iso.slice(8, 10)
 
 type Product = {name:string,kind:Row['kind'],photo:string,scheduled:boolean,varieties:string[]}
+type Wish = {on:boolean,varieties:string[],amount:string,unit:string,months:number[],note:string}
+type WishCrop = {key:string,name:string,food:string,kind:Row['kind'],photo:string,photoKey:string,scheduled:boolean,varieties:string[],group:string,order:number}
 type Note = {id:string,side:'farm'|'chef',text:string,at:string,planning:boolean}
 
-function FarmNotes({crop,close}:{crop?:Product,close:()=>void}){
+function FarmNotes({close}:{close:()=>void}){
   const [notes,show]=useState<Note[]>(shelf.notes)
-  const [variant,pick]=useState('')
-  const [months,choose]=useState<number[]>([])
-  const [amount,enter]=useState('')
-  const [unit,select]=useState('')
   const [text,write]=useState('')
   const [error,explain]=useState('')
   const [pending,busy]=useState(false)
   const [sent,confirm]=useState(false)
   const retry=useRef({text:'',id:''})
-  const details=crop?[crop.name,variant,months.map(i=>MON[i]).join(', '),amount?amount+' '+unit+' per week':'']:[]
-  const message=[details.filter(Boolean).join(' · '),text.trim()].filter(Boolean).join('\n')
-  const valid=(!amount||(+amount>0&&Number.isFinite(+amount)&&unit))&&message&&message.length<=1500
+  const message=text.trim()
   useEffect(()=>{
     shelf.writing=true
     return ()=>{shelf.writing=false}
   },[])
   const send=async()=>{
-    if(!valid||pending||shelf.sending)return
+    if(!message||pending||shelf.sending)return
     if(retry.current.text!==message)retry.current={text:message,id:crypto.randomUUID()}
     busy(true)
     shelf.sending=true
     explain('')
     try{
-      const updated=await shelf.sendNote(message,retry.current.id)
-      show(updated)
+      show(await shelf.sendNote(message,retry.current.id))
       write('')
       confirm(true)
       retry.current={text:'',id:''}
@@ -2020,36 +2030,18 @@ function FarmNotes({crop,close}:{crop?:Product,close:()=>void}){
       shelf.sending=false
     }
   }
-  return <Sheet title={crop?crop.name:'Notes with the farm'} close={close} desc={crop?'Season planning · '+harvestYear():SNAP.restaurant.name}>
+  return <Sheet title="Notes with the farm" close={close} desc={SNAP.restaurant.name}>
     <div className="noteForm">
-      {crop&&!sent&&<>
-        <p>Ask the farm to grow this for your menu. The farm will confirm what’s possible.</p>
-        {!!crop.varieties.length&&<label>Variety<select value={variant} onChange={e=>pick(e.target.value)}>
-          <option value="">Any variety</option>{crop.varieties.map(v=><option key={v}>{v}</option>)}
-        </select></label>}
-        <fieldset><legend>Which months work?</legend><div className="requestMonths">
-          {MON.map((m,i)=><button key={m} aria-pressed={months.includes(i)}
-            onClick={()=>choose(a=>a.includes(i)?a.filter(j=>j!==i):[...a,i].sort((a,b)=>a-b))}>{m}</button>)}
-        </div></fieldset>
-        <div className="notePair">
-          <label>Weekly amount<input type="number" inputMode="decimal" placeholder="Optional" min="0" step="any" value={amount} onChange={e=>enter(e.target.value)}/></label>
-          <label>Unit<select value={unit} onChange={e=>select(e.target.value)}>
-            <option value="">Choose</option>{['lb','oz','kg','g','bunches','heads','pints','flats','trays','stems','each'].map(u=><option key={u}>{u}</option>)}
-          </select></label>
-        </div>
-      </>}
-      {(!crop||sent)&&<div className="noteLog" role="log">
+      <div className="noteLog" role="log">
         {!notes.length&&<p>Ask about a crop, harvest date or menu idea.</p>}
         {[...notes].reverse().map(n=><div key={n.id} className={n.side}>
           <small>{n.side==='chef'?'You':SNAP.farm.name} · {new Date(n.at).toLocaleDateString()}</small>
           <p>{n.text}</p></div>)}
-      </div>}
-      {sent&&<b role="status">{crop?'Planning request sent':'Note sent'}</b>}
-      {crop&&sent?<button className="btn main wide" onClick={close}>Done</button>:<>
-        <label>Note to the farm<textarea rows={3} maxLength={1100} value={text} onChange={e=>{write(e.target.value);confirm(false)}} placeholder={crop?'Optional':''}/></label>
-        {error&&<div role="alert">{error}</div>}
-        <button className="btn main wide" disabled={pending||!valid} onClick={send}>{pending?'Sending…':crop?'Send planning request':'Send note'}</button>
-      </>}
+      </div>
+      {sent&&<b role="status">Note sent</b>}
+      <label>Note to the farm<textarea rows={3} maxLength={1100} value={text} onChange={e=>{write(e.target.value);confirm(false)}}/></label>
+      {error&&<div role="alert">{error}</div>}
+      <button className="btn main wide" disabled={pending||!message} onClick={send}>{pending?'Sending…':'Send note'}</button>
     </div>
   </Sheet>
 }
@@ -2064,34 +2056,176 @@ function NotesButton(){
   </>
 }
 
-function Planning(){
-  const {mode,catalog}:{mode:string,catalog:Product[]}=SNAP.planning
-  const [query,search]=useState('')
-  const [kind,category]=useState('')
-  const [crop,choose]=useState<Product>()
-  const match=(s:string)=>s.toLowerCase().includes(query.trim().toLowerCase())
-  const rows=catalog.filter(c=>(!kind||kind===c.kind)&&(match(c.name)||c.varieties.some(match)))
-  const kinds=(Object.keys(SECTION) as Row['kind'][]).filter(k=>catalog.some(c=>c.kind===k))
-  return <div className="calendar planningPage">
-    <header className="top"><Brand/><NotesButton/></header>
-    <main>
-      <div className="planMode"><CalendarRange size={19}/>Season planning · {harvestYear()}</div>
-      <h1>{mode==='library'?'Seed library':'On the farm plan'}</h1>
-      <p>What would you like us to grow? Choose a crop to ask about amounts, varieties and timing.</p>
-      <label className="planSearch"><Search size={19}/><input type="search" aria-label="Find a crop or variety" placeholder="Find a crop or variety" value={query} onChange={e=>search(e.target.value)}/></label>
-      {kinds.length>1&&<div className="scopeBar" role="group" aria-label="Category">
-        {['',...kinds].map(k=><button key={k} aria-pressed={kind===k} onClick={()=>category(k)}>{k?SECTION[k]:'All'}</button>)}
-      </div>}
-      <div className="planCards">
-        {rows.map((c,j)=><button key={c.name+j} onClick={()=>choose(c)}>
-          <span className="thumb"><Pic id={c.photo}/></span>
-          <span><b>{c.name}</b><small>{!match(c.name)?c.varieties.find(match):c.varieties.length===1?c.varieties[0]:c.varieties.length?c.varieties.length+' varieties':SECTION[c.kind]}</small>
-          {mode==='library'&&c.scheduled&&<small>On the plan</small>}</span><ChevronRight size={17}/>
-        </button>)}
+// ---------- season planning: a list of what to grow ----------
+const photoSlug=(name:string)=>name.toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')
+// A crop's own photo, else its first variety with one. A stand-in from another crop is never used.
+function wishCrop(c:Product):WishCrop{
+  const name=cropName(c.name)
+  const micro=c.kind==='micro'
+  const labels=c.varieties.map(v=>v.replace(/[®™]/g,'').replace(/\s+F1\b/g,'').trim())
+  const ids=[c.photo,(micro?'m_':'')+photoSlug(name),...labels.flatMap(v=>[photoByLabel.get(keyFor(c.name,v)),'v_'+photoSlug(v)]),...(standIn[c.photo]||[])]
+  const row={id:c.photo,kind:c.kind,photo:c.photo} as Row
+  return {key:c.kind+':'+c.name,photoKey:c.photo,name,kind:c.kind,scheduled:c.scheduled,
+    food:micro&&!/shoots|wheatgrass/i.test(name)?name+' microgreens':name,
+    photo:ids.map(id=>lookalike[id||'']||id).find(id=>id&&HAVE.has(id))||'',varieties:chefNames(c.varieties),group:groupOf(row),order:orderOf(row)}
+}
+// How a kitchen buys it, where that is not by the pound. The chef can change it.
+const soldAs:Record<string,string>=Object.fromEntries([
+  ['heads',['bok_choy','broccoli','cabbage','cauliflower','celery','lettuce','little_gem_lettuce','salanova_lettuce']],
+  ['bunches',['cilantro','dill','kale','parsley','radishes','rainbow_carrots_bunched','scallion','swiss_chard']],
+  ['each',['fennel','sweet_corn']]
+].flatMap(([unit,ids]:any)=>ids.map((id:string)=>[id,unit])))
+// The same food under two names in the seed library.
+const standIn:Record<string,string[]>={mini_cucumber:['v_katrina'],hakurei_turnip:['v_hakurei'],salanova_lettuce:['v_salanova_green_sweet_crisp'],rainbow_carrots_bunched:['v_glow_stix_sunrise_mix']}
+const wishKey=()=>'lrf-wish:'+(shelf.kitchen?.id||'')+':'+harvestYear()
+function WishSheet({crop,wish,change,close}:{crop:WishCrop,wish:Wish,change:(w:Wish)=>void,close:()=>void}){
+  const edit=(part:Partial<Wish>)=>change({...wish,...part,on:true})
+  const flip=<T,>(list:T[],x:T)=>list.includes(x)?list.filter(y=>y!==x):[...list,x]
+  // A long list opens on the first eight, and on every one already chosen.
+  const [every,showAll]=useState(false)
+  const short=every||crop.varieties.length<=10?crop.varieties:crop.varieties.filter((v,i)=>i<8||wish.varieties.includes(v))
+  const units=['lb','oz','bunches','heads','each','pints','flats','trays','stems']
+  return <Sheet title={crop.name} close={close} photo={crop.photo} desc={crop.scheduled?'Already on our '+harvestYear()+' plan':crop.group}>
+    <div className="wishForm">
+      {crop.varieties.length===1&&<p className="oneVariety">Variety <b>{crop.varieties[0]}</b></p>}
+      {crop.varieties.length>1&&<fieldset><legend>Any favorites? <small>Optional</small></legend><div className="wishChips">
+        {short.map(v=><button key={v} aria-pressed={wish.varieties.includes(v)} onClick={()=>edit({varieties:flip(wish.varieties,v)})}>{v}</button>)}
+        {short.length<crop.varieties.length&&<button className="moreKinds" onClick={()=>showAll(true)}>{crop.varieties.length-short.length} more<ChevronDown size={16}/></button>}
+      </div></fieldset>}
+      <fieldset><legend>When? <small>{wish.months.length?'':'Any time'}</small></legend><div className="requestMonths">
+        {MON.map((m,i)=><button key={m} aria-label={MONTH[i]} aria-pressed={wish.months.includes(i)} onClick={()=>edit({months:flip(wish.months,i).sort((a,b)=>a-b)})}>{m}</button>)}
+      </div></fieldset>
+      <fieldset><legend>About how much a week? <small>Optional</small></legend><div className="wishAmount">
+        <input type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" aria-label={'Weekly amount of '+crop.food} placeholder="0" value={wish.amount}
+          onChange={e=>{const v=e.target.value.replace(',','.');if(/^\d{0,5}(\.\d?)?$/.test(v))edit({amount:v})}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/>
+        <select aria-label="Unit" value={wish.unit} onChange={e=>edit({unit:e.target.value})}>{units.map(u=><option key={u}>{u}</option>)}</select>
+      </div></fieldset>
+      <label className="wishNote">Anything we should know? <input type="text" maxLength={160} placeholder="Size, use, a dish" value={wish.note} onChange={e=>edit({note:e.target.value})}/></label>
+      <div className="wishFoot">
+        {wish.on&&<button className="btn" onClick={()=>{change({...wish,on:false});close()}}>Remove</button>}
+        <button className="btn main" onClick={()=>{if(!wish.on)change({...wish,on:true});close()}}>{wish.on?'Done':'Add to my list'}</button>
       </div>
-      {!rows.length&&<p>{catalog.length?'No matches. Try another name.':'The farm hasn’t listed any crops yet.'}</p>}
+    </div>
+  </Sheet>
+}
+function ListSheet({list,crops,set,open,close,send,pending,error,waiting}:any){
+  const mine:WishCrop[]=wished(list,crops)
+  const empty=!mine.length&&!list.note.trim()
+  return <Sheet title="Your list" close={close} desc={'Season planning · '+harvestYear()}>
+    <div className="wishList">
+      {empty&&<div className="nothingYet"><Leaf size={28}/><b>{list.sent?'Your list is empty':'Nothing on your list yet'}</b><p>{list.sent?'The farm still has the one you sent.':'Tap the crops you would use.'}</p></div>}
+      {mine.map(c=><div className="wishRow" key={c.key}>
+        <button className="wishEdit" onClick={()=>open(c)} aria-label={'Edit '+c.food}>
+          <span className="thumb"><Pic id={c.photo}/></span>
+          <span><b>{c.food}</b><small>{wishText(list.picks[c.key])||'Any time, any amount'}</small></span></button>
+        <button className="key" aria-label={'Remove '+c.food} onClick={()=>set((l:any)=>({...l,picks:{...l.picks,[c.key]:{...l.picks[c.key],on:false}}}))}><X size={17}/></button>
+      </div>)}
+      {(!empty||!!list.note)&&<label className="wishNote">Anything else for the farm?
+        <textarea rows={2} maxLength={1000} placeholder="A crop you don’t see, menu dates, a question" value={list.note} onChange={e=>set((l:any)=>({...l,note:e.target.value}))}/></label>}
+      {error&&<div role="alert">{error}</div>}
+      <div className="planFoot">{waiting?<button className="btn main wide" disabled={pending||!shelf.sendNote} onClick={send}>
+          {pending?'Sending…':empty?'Tell the farm to drop it':list.sent?'Send updated list':'Send to the farm'}</button>:
+        list.sent?<div role="status" className="ack"><Check size={18}/>Sent to the farm</div>:
+        <button className="btn wide" onClick={close}>Pick crops</button>}
+        {waiting&&!empty&&<small>This helps us plan. It isn’t an order.</small>}</div>
+    </div>
+  </Sheet>
+}
+function Planning(){
+  const {mode}:{mode:string}=SNAP.planning
+  const crops:WishCrop[]=SNAP.planning.crops
+  const [list,keep]=useState<any>(()=>{
+    try{return readList(localStorage.getItem(wishKey()))}catch{return readList(null)}
+  })
+  const [durable,lasts]=useState(true)
+  const [query,search]=useState('')
+  const [group,only]=useState('')
+  const [crop,choose]=useState<WishCrop>()
+  const [review,look]=useState(false)
+  const [pending,busy]=useState(false)
+  const [error,explain]=useState('')
+  // Each try of the same words carries the same ids, so a lost reply never sends a list twice.
+  const batch=useRef<{words:string,ids:string[]}>({words:'',ids:[]})
+  const set=(f:(l:any)=>any)=>keep((l:any)=>f(l))
+  useEffect(()=>{
+    try{localStorage.setItem(wishKey(),JSON.stringify(list));lasts(true)}catch{lasts(false)}
+  },[list])
+  useEffect(()=>{shelf.writing=!!crop||review;return ()=>{shelf.writing=false}},[crop,review])
+  useEffect(()=>{explain('')},[list])
+  // A new category starts at its first crop, never halfway down.
+  const edge=useRef<HTMLDivElement>(null)
+  const toList=()=>{
+    const bar=document.querySelector('.planningPage .top')?.getBoundingClientRect().height||0
+    const y=(edge.current?.getBoundingClientRect().top||0)-bar
+    if(y<0)window.scrollBy({top:y,behavior:'instant'})
+  }
+  const wishOf=(c:WishCrop):Wish=>list.picks[c.key]||{...blankWish(c.kind),...(c.kind==='veg'&&soldAs[c.photoKey]?{unit:soldAs[c.photoKey]}:{})}
+  const put=(c:WishCrop,w:Wish)=>set(l=>({...l,picks:{...l.picks,[c.key]:w}}))
+  const words=listWords(list,crops)
+  const waiting=listWaiting(list,crops)
+  const count=wished(list,crops).length
+  const send=async()=>{
+    if(pending||shelf.sending||!shelf.sendNote)return
+    const notes=listNotes(list,crops)
+    const all=notes.join('\n\n')
+    if(batch.current.words!==all)batch.current={words:all,ids:notes.map(()=>crypto.randomUUID())}
+    busy(true);shelf.sending=true;explain('')
+    try{
+      for(let i=0;i<notes.length;i++)await shelf.sendNote(notes[i],batch.current.ids[i])
+      set(l=>({...l,sent:words}))
+      batch.current={words:'',ids:[]}
+    }catch(e){explain((e as Error).message)}
+    finally{busy(false);shelf.sending=false}
+  }
+  const wanted=query.trim().toLowerCase()
+  const match=(s:string)=>s.toLowerCase().includes(wanted)
+  const groups=[...new Set(crops.map(c=>c.group))]
+  const rows=crops.filter(c=>(!group||group===c.group)&&(!wanted||match(c.food)||c.varieties.some(match)))
+  return <div className="calendar planningPage">
+    <header className="top"><Brand/><div className="topKeys"><NotesButton/>
+      {count>0&&<button className="btn reqKey" onClick={()=>look(true)} aria-label={'My list, '+count+(count===1?' crop':' crops')+(waiting?', not sent yet':', sent')}>
+        My list<span className={'badge'+(waiting?'':' isSent')}>{waiting?count:<Check size={13} strokeWidth={3}/>}</span></button>}</div></header>
+    <main>
+      <div className="planMode"><CalendarRange size={18}/>Season planning · {harvestYear()}</div>
+      <h1>What should we grow for you?</h1>
+      <p>Tap everything you’d use. Add months or amounts if you know them.</p>
+      <div className="planEdge" ref={edge}/>
+      <div className="planTools">
+        <label className="planSearch"><Search size={19}/><input type="search" enterKeyHint="search" aria-label="Find a crop or variety" placeholder="Find a crop or variety" value={query} onChange={e=>search(e.target.value)}/>
+          {query&&<button className="key" aria-label="Clear search" onClick={()=>search('')}><X size={17}/></button>}</label>
+        {groups.length>1&&<div className="wishGroups" role="group" aria-label="Category">
+          {['',...groups].map(g=><button key={g} aria-pressed={group===g} onClick={e=>{only(g);toList();const row=e.currentTarget.parentElement!;row.scrollTo({left:e.currentTarget.offsetLeft-row.offsetLeft-(row.clientWidth-e.currentTarget.offsetWidth)/2,behavior:reduced()?'auto':'smooth'})}}>{g||'All'}</button>)}
+        </div>}
+      </div>
+      {groups.map(g=>{
+        const mine=rows.filter(c=>c.group===g)
+        return !!mine.length&&<section key={g} aria-label={g}>
+          <h2 className="kitchenGroup">{g}</h2>
+          <div className="wishGrid">{mine.map(c=>{
+            const w=wishOf(c)
+            const found=!!wanted&&!match(c.food)&&c.varieties.find(match)
+            const detail=w.on?wishText(w):''
+            const kinds=found||(c.varieties.length===1?c.varieties[0]:c.varieties.length?c.varieties.length+' varieties':'')
+            return <div key={c.key} className={'wish'+(w.on?' isOn':'')}>
+              <button className="wishPick" aria-pressed={w.on} aria-label={c.food} onClick={()=>put(c,{...w,on:!w.on})}>
+                <span className="wishPhoto"><Pic id={c.photo}/>{c.scheduled&&<em>On our plan</em>}<i>{w.on?<Check size={19} strokeWidth={3}/>:<Plus size={19} strokeWidth={2.4}/>}</i></span>
+                <b>{c.name}</b>
+              </button>
+              <button className="wishMore" aria-label={(w.on?'Months and amount for ':'Details of ')+c.food} onClick={()=>choose(c)}>
+                <span>{w.on?detail||'Add details':kinds||'Details'}</span><ChevronRight size={15}/></button>
+            </div>})}</div>
+        </section>
+      })}
+      {!rows.length&&<div className="nothingYet"><Search size={26}/><b>{crops.length?'We don’t list that yet':'Nothing listed yet'}</b>
+        {!!crops.length&&!!shelf.sendNote&&<><p>Ask us to grow it.</p><button className="btn" onClick={()=>{
+          const ask=query.trim();set(l=>({...l,note:[l.note.trim(),'Could you grow '+ask+'?'].filter(Boolean).join('\n')}));search('');only('');look(true)}}>Ask for “{query.trim()}”</button></>}</div>}
+      {!durable&&<p className="notice">Your list is kept for this visit only.</p>}
+      <p className="foot">{SNAP.farm.name}{mode==='library'?' · Seed library':''}{SNAP.updated?' · Updated '+md2(SNAP.updated):''}</p>
     </main>
-    {crop&&<FarmNotes crop={crop} close={()=>choose(undefined)}/>}
+    {waiting&&!crop&&!review&&<div className="unsentBar"><span><b>Not sent yet</b>{count?count+(count===1?' crop':' crops')+' on your list':'Your list changed'}</span>
+      <button className="btn" onClick={()=>look(true)}>Review &amp; send</button></div>}
+    {review&&!crop&&<ListSheet {...{list,crops,set,send,pending,error,waiting}} open={choose} close={()=>look(false)}/>}
+    {crop&&<WishSheet crop={crop} wish={wishOf(crop)} change={w=>put(crop,w)} close={()=>choose(undefined)}/>}
   </div>
 }
 
@@ -2166,6 +2300,8 @@ const supplierPhotos = [
   ['Cucumbers','Cucumber Sweet Success Seed','v_sweet_success'],
   ['Cherry tomatoes','Orange Sparky XSL','v_orange_sparky']
 ]
+// Two supplier photos carry the supplier's name across the picture. A clean photo of the same kind of head stands in.
+const lookalike:Record<string,string>={v_nabai:'bok_choy',v_mini_napa_2:'mini_napa'}
 export function withPhotos(c:any,ids:string[]){
   const varieties=c.varieties?.map((v:any)=>{
     // The sheet cuts this label in the middle of "Sweet". Only expand
@@ -2174,9 +2310,9 @@ export function withPhotos(c:any,ids:string[]){
     const clipped = c.name==='Lettuce' && v.name===expertiseLabel.slice(0,40) &&
       (v.photo==='v_expertise_salanova_hydroponic_green_swee'||v.photo==='v_salanova_green_sweet_crisp')
     const item = clipped ? {...v,name:expertiseLabel} : v
-    if(ids.includes(item.photo))return item
-    const id=photoByLabel.get(keyFor(c.name,item.name))
-    return id&&ids.includes(id)?{...item,photo:id}:item
+    const own=ids.includes(item.photo)?item.photo:photoByLabel.get(keyFor(c.name,item.name))
+    const id=own&&ids.includes(lookalike[own])?lookalike[own]:own
+    return id&&id!==item.photo&&ids.includes(id)?{...item,photo:id}:item
   })
   const photo=ids.includes(c.photo)?c.photo:varieties?.find((v:any)=>ids.includes(v.photo))?.photo||''
   return {...c,photo,varieties,category:c.photo}
@@ -2230,7 +2366,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
+export { wishCrop, cropName, listNotes, listWaiting, listWords, readList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')
@@ -2260,11 +2396,13 @@ function display(raw:any,batch?:Receipt){
   if(hash===currentHash)return
   currentRaw=raw
   if(raw.planning){
-    init({...raw,planning:{...raw.planning,catalog:raw.planning.catalog.map((c:Product)=>({...c,varieties:chefNames(c.varieties)}))}})
     HAVE=new Set(Object.keys(nativePhoto))
+    const crops=raw.planning.catalog.map(wishCrop).sort((a:WishCrop,b:WishCrop)=>a.order-b.order||a.name.localeCompare(b.name))
+    init({...raw,planning:{...raw.planning,crops}})
     currentHash=hash
     document.title=SNAP.restaurant.name+' · Season planning'
-    root.render(<Planning key={++release}/>)
+    // One page for the whole visit: a fresh sheet or a reply redraws it without losing the chef's place.
+    root.render(<Planning key="planning"/>)
     return
   }
   const prev=shelf.data
@@ -2364,7 +2502,8 @@ async function boot(){
       return result.batch
     }finally{clearTimeout(timer)}
   })
-  const sendNote=(note:string,id:string)=>inTurn(async()=>{
+  const sendNote=(note:string,id:string)=>inTurn(()=>post(note,id,true))
+  const post=async(note:string,id:string,again:boolean):Promise<Note[]>=>{
     if(closed||!version)throw Error('Reopen this link to check the latest sheet.')
     const controller=new AbortController()
     const timer=setTimeout(()=>controller.abort(),15000)
@@ -2373,7 +2512,13 @@ async function boot(){
         method:'POST',credentials,redirect:'error',mode:'same-origin',referrerPolicy:'no-referrer',
         headers:{'content-type':'application/json'},body:JSON.stringify({note,id,version}),signal:controller.signal
       }).catch(()=>null)
-      if(response?.status===412)throw Error('The sheet changed. Copy your note and reopen the link before sending.')
+      if(response?.status===412){
+        // A planning list holds no harvest, so a sheet the farm republished meanwhile does not change what it says.
+        const latest=again&&SNAP?.planning?await fetch(endpoint,{cache:'no-store',mode:'same-origin',credentials,redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal})
+          .then(r=>r.ok?r.json():null).catch(()=>null):null
+        if(latest?.version&&latest.sheet?.planning){version=latest.version;return post(note,id,false)}
+        throw Error('The sheet changed. Copy your note and reopen the link before sending.')
+      }
       if(response?.status===429)throw Error('Daily note limit reached. Try again tomorrow.')
       const result=response?.ok?await response.json().catch(()=>null):null
       if(!result?.version||!result.notes?.some((n:Note)=>n.id===id&&n.side==='chef'&&n.text===note))throw Error('Delivery unconfirmed. Retry this note or check Notes.')
@@ -2382,7 +2527,7 @@ async function boot(){
       shelf.notes=result.notes
       return result.notes
     }finally{clearTimeout(timer)}
-  })
+  }
   const idle=()=>!shelf.addressOpen&&!shelf.writing&&!shelf.sending&&!shelf.help&&!shelf.monthEditing&&!shelf.cal?.sheet&&!document.activeElement?.matches('input,textarea')
   const state=(value:'gone'|'offline'|'ok')=>{
     if(value==='gone'){

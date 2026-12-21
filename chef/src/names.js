@@ -17,14 +17,40 @@ const KNOWN = {
   'deltastar mini cucumber':'Deltastar',
   'cucumber sweet success seed':'Sweet Success',
   'orange sparky xsl':'Orange Sparky',
-  'mini napa #2':'Mini Napa'
+  'mini napa #2':'Mini Napa',
+  'beet anello seed':'Anello',
+  'delistem sbs-04601':'Delistem',
+  'ishtar snacking beit alpha':'Ishtar',
+  'south wind slicing cucumber':'South Wind',
+  'common wealth pickling cucumber':'Common Wealth',
+  'wonderland radish':'Wonderland',
+  'aji dulce long pepper':'Aji Dulce Long',
+  'aji mango round pepper':'Aji Mango Round',
+  'habanada habanero pepper seeds':'Habanada',
+  'habanero sweet yellow pepper seeds':'Habanero Sweet Yellow',
+  'habanero trick or treat numex - no heat - pepper seeds':'NuMex Trick or Treat',
+  'pea, dwarf grey sugar':'Dwarf Grey Sugar',
+  'pea, field':'Field pea'
+}
+// The seed library lists some crops by how they are sown or sold. A chef reads the food.
+const CROPS = {
+  'asian eggplant':'Asian eggplant', 'mini cucumber':'Mini cucumbers', 'pickling cucumber':'Pickling cucumbers', 'pole bean':'Pole beans',
+  'hakurei turnip':'Hakurei turnips', 'leek':'Leeks', 'scallion':'Scallions', 'tomatillo':'Tomatillos', 'strawberry (day-neutral)':'Strawberries',
+  'salad mix (baby)':'Baby salad mix', 'rainbow carrots (bunched)':'Rainbow carrots'
+}
+export function cropName(label) {
+  const plain = String(label ?? '').replace(/^micro\s*[-·–]\s*/i,'').replace(/\s+/g,' ').trim()
+  return CROPS[plain.toLowerCase()] || plain || String(label ?? '')
 }
 export function chefName(label) {
-  const plain = String(label ?? '').split(' | ')[0].trim()
+  const plain = String(label ?? '').replace(/[®™]/g,'').replace(/\s+F1\b/g,'').split(' | ')[0].trim()
   const known = KNOWN[plain.toLowerCase()]
   if (known) return known
+  // Salanova is the kind of head. The breeder's word before it means nothing to a kitchen.
+  const head = /^\S+ salanova\s*[–-]?\s*(?:hydroponic\s+)?(\S.*)$/i.exec(plain)
+  if (head) return 'Salanova '+head[1]
   // Any other label loses only the word for what is in the packet.
-  return plain.replace(/\s+seeds?$/i,'').trim() || String(label ?? '')
+  return plain.replace(/\s+(?:pepper\s+)?seeds?$/i,'').trim() || plain || String(label ?? '')
 }
 // Two varieties of one crop never end up with the same name.
 export function chefNames(labels) {

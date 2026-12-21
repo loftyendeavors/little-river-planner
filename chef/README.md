@@ -30,6 +30,10 @@ After the interview the calendar opens on Season with the crops the chef said Ye
 
 When a chef finishes the interview, the answers and favorite varieties go to the farm as preferences and show in Chef inbox. They are never demand and hold no amounts. A new browser starts from the kitchen's last answers. Only sending from Review writes amounts to the farm. Sending again replaces that restaurant’s previous plan. Withdrawing clears demand without disabling the link. Requests and extra amounts are for planning and require the grower’s review.
 
+## Season planning
+
+A link set to Season planning shows every crop the farm picked in Chef links as a picture. One tap puts a crop on the kitchen's list; months, a weekly amount, varieties and a word to the farm are optional. The list stays on that phone until it is sent, and goes to the farm as one planning note, or several if it is long. Sending again says that it replaces the earlier list. It holds no harvest and never becomes demand by itself.
+
 ## Local verification
 
 Run these commands from the repository root with a recent Node release.

@@ -75,6 +75,44 @@ m_thai_basil       dwdb8e50d5/images/products/herbs/00945_01_sweetthaibas.jpg   
 dahlias            dwd891f1ac/images/products/flowers/03397_01_giant_hybrid_mix.jpg                 flowers/dahlia/giant-hybrid-mix-dahlia-seed-3397.html
 daucus             dwd07b075d/images/products/flowers/01968_01_dara.jpg                             flowers/daucus-queen-annes-lace/dara-daucus-seed-1968.html
 bachelor_s_buttons dw328b5053/images/products/flowers/04678_01_classicromantic.jpg                  flowers/centaurea-bachelors-button/classic-romantic-centaurea-seed-4678.html
+
+# One photo a crop, for crops without a photographed variety and for the seed library (Dec 21, 2026). Checked by eye: no marks, packets or banners.
+# bok_choy is Asian Delight and mini_napa is Minuet: close stand-ins for Nabai and Mini Napa #2, whose own photos carry the supplier's mark.
+arugula            dw272e2716/images/products/vegetables/02015_01_astro.jpg vegetables/greens/arugula-roquette/
+beets              dw5e5e2375/images/products/vegetables/03121_01_boldor.jpg vegetables/beets/
+broccoli           dw139dad2d/images/products/vegetables/5792_01_kingdom_broccoli.jpg vegetables/broccoli/
+brussels_sprouts   dwc269ee19/images/products/vegetables/4821_01_silvia_vendor.jpg vegetables/brussels-sprouts/
+cauliflower        dwf386c0b8/images/products/vegetables/5444_01_prestique_cauliflower.jpg vegetables/cauliflower/
+celery             dwa0662e1a/images/products/vegetables/0647gp_01_tango.jpg vegetables/celery-and-celeriac/
+cilantro           dw620ec6be/images/products/herbs/5920_01_bolero_cilantro.jpg herbs/cilantro-coriander/
+dill               dw61e7360d/images/products/herbs/04010g_02_thalia.jpg herbs/dill/
+eggplant           dwb87ab488/images/products/vegetables/05131_01_thanos_eggplant.jpg vegetables/eggplant/
+garlic             dw2e93ec07/images/products/vegetables/03535g_01_german_extra_hardy.jpg vegetables/garlic/
+leek               dw7d7ea93d/images/products/vegetables/02092g_01_tadornaleek.jpg vegetables/leeks/
+little_gem_lettuce dw9c8bf021/images/products/vegetables/04120g_01_little_gem.jpg vegetables/lettuce/
+pickling_cucumber  dwdcc8d83a/images/products/vegetables/00331g_01_h-19littlele.jpg vegetables/cucumbers/
+pole_bean          dwb15a9d5b/images/products/vegetables/00034_01_fortex.jpg vegetables/beans/
+salad_mix_baby     dw8592a127/images/products/vegetables/02301_01_allstargourmethorz.jpg vegetables/lettuce/lettuce-mixes/allstar-gourmet-lettuce-mix-vegetable-seed-2301.html
+scallion           dw5963f486/images/products/vegetables/0503_01_white_spear.jpg vegetables/onions/
+spinach            dw7230b59a/images/products/vegetables/05034_02_gerenuk.jpg vegetables/spinach/
+strawberry_day_neutral dw038590ff/images/products/fruit/03893_01_elan.jpg fruits/strawberries/
+summer_squash      dwaf7ca409/images/products/vegetables/04306g_01_butterfingers_yellow_summer_squash.jpg vegetables/squash/
+sweet_corn         dw58171036/images/products/vegetables/5557t_01_sugar_start_corn.jpg vegetables/corn/
+swiss_chard        dw190b190b/images/products/vegetables/00703d_01_brilights.jpg vegetables/greens/
+tomatillo          dwdd85f905/images/products/vegetables/04808_01_pancho_tomatillo.jpg vegetables/tomatillos/
+winter_squash      dw8e576d90/images/products/vegetables/00671_01_waltham.jpg vegetables/squash/
+mini_napa          dw53898370/images/products/vegetables/02901_01_minuet.jpg vegetables/chinese-cabbage/minuet-f1-chinese-cabbage-seed-2901.html
+bok_choy           dw93f00029/images/products/vegetables/03533_02_asian_delight.jpg vegetables/greens/pac-choi-bok-choy/
+m_arugula          dwf0eb7bdf/images/products/vegetables/02891mg_01_arugulamicro.jpg vegetables/microgreens/
+m_basil            dw34483289/images/products/vegetables/03303M_02_genovese_basil.jpg vegetables/microgreens/
+m_brassica_mix     dwb124f54b/images/products/vegetables/02566_01_mildmix.jpg vegetables/microgreens/
+m_broccoli         dwb8085d80/images/products/vegetables/02290m_02_broccoli.jpg vegetables/microgreens/
+m_cilantro         dwac5e7b82/images/products/vegetables/03446mg_02_cilantro.jpg vegetables/microgreens/
+m_mustard          dw296dc78c/images/products/vegetables/02740m_03_rubystreaksmicro.jpg vegetables/microgreens/
+m_pea_shoots       dw3efa61b8/images/products/vegetables/02206s_01_dwarfgreysugpeashoots.jpg vegetables/microgreens/
+m_radish           dw3391b88c/images/products/vegetables/4107m_01_purple_stem_radish_microgreen.jpg vegetables/microgreens/
+m_sunflower_shoots dwda254719/images/products/vegetables/02160sg_01_sunflowershoot.jpg vegetables/microgreens/
+m_wheatgrass       dw7a0e6fb9/images/products/vegetables/02162sg_01_hardredwinterwheat.jpg vegetables/microgreens/
 # Added Dec 18, 2026 (round 10): Johnny's sells these after all; round 9's sitemap match missed them. Paths read from each product page.
 v_ouachita         dw30197771/images/products/fruit/5238_01_ouachita_vendor_blackberry.jpg          fruits/blackberry/ouachita-blackberry-plants-5238.html
 v_sweet_ark_ponca  dw9a22f318/images/products/fruit/5239_01_ponca_vendor_blackberry.jpg             fruits/blackberry/ponca-blackberry-plants-5239.html
