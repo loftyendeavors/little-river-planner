@@ -66,7 +66,7 @@ const send = async (url, opts) => {
 };
 async function exercise() {
   // A second window of the planner is out of step with the cloud. It says so, and never reads as a farm without kitchens.
-  for (const [state, origin, wanted] of [['window', '', /another window/], ['moved', 'https://chef.example', /another window/],
+  for (const [state, origin, wanted] of [['window', '', /another window.*Use this window instead/], ['moved', 'https://chef.example', /another window.*Reload/],
     ['', '', /Cloud sync/], ['', 'https://chef.example', /^$/]]) {
     const shown = C.connect({ ...app, windowState: () => state, sync: () => ({ chefOrigin: () => origin, chefBase: () => null }) }, assert.fail, assert.fail);
     assert.match(shown.waiting(), wanted);

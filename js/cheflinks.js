@@ -369,9 +369,12 @@
     }
     // Why links cannot be read here, in the grower's words. Only the window that saves the plan is in step with the cloud,
     // so a second window must not read as a farm without kitchens.
-    const waiting = () => app.windowState?.()
-      ? 'The planner is open in another window, so this one can’t reach your chef links. Go to that window, or close this and choose “Use this window instead” at the top of the page.'
-      : page() ? '' : 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';
+    const waiting = () => {
+      const elsewhere = app.windowState?.();
+      if (elsewhere) return 'The planner is open in another window, so this one can’t reach your chef links. Go to that window, or close this and choose “' +
+        (elsewhere === 'window' ? 'Use this window instead' : 'Reload') + '” at the top of the page.';
+      return page() ? '' : 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';
+    };
     async function inbox() {
       if (waiting()) throw Object.assign(new Error(waiting()), { code: 'setup' });
       await ready();
