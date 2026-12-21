@@ -1146,6 +1146,7 @@
   let notes = [];   // how the seed counts are made, for "?": written with the foot, read when "?" opens
   function foot(m) {
     const bare = m.live.filter(v => !v.supplier && !v.url && !v.catalogDtm).length, sown = m.need.rows.reduce((n, r) => n + (r.plantings - r.waiting - r.established - (r.earlier || 0)), 0);
+    const bundled = !!(m.plan && m.plan.lrfNext && m.plan.lrfNext.source === 'bundled');
     const item = (label, ...text) => h('li', h('b', label), h('span', text));
     // how the counts are made is said behind "?" (DESIGN.md, rule 1); the foot keeps what is so of this plan, and the download
     notes = [['Seed counts', `Allow for ${m.need.settings.germ}% germination${m.need.settings.buffer ? ` and ${m.need.settings.buffer}% extra plugs on transplants` : ''}. Transplants are sown in whole rows of their tray; plantings of one variety sown the same day are rounded together, as in Tasks.`],
@@ -1155,7 +1156,7 @@
     // the season's edges (js/seedlib.js required): what is dated in this year and counted with the next, and work of the year before
     // whose day passed with nothing recorded, which is counted for the plan and not as still to sow
     const out = m.need.outside || { later: 0, earlier: 0 }, year = out.year || App.planYear(), later = out.seasons && out.seasons.length ? out.seasons : [year + 1];
-    const so = [m.live.length && bare === m.live.length ? item('Figures only', 'These varieties carry planning figures only. Supplier, product code and page come in when you load your backup here.') : null,
+    const so = [bundled && m.live.length && bare === m.live.length ? item('Figures only', 'These varieties carry planning figures only. Supplier, product code and page come in when you load your backup here.') : null,
       sown ? h('li', { dataset: { hook: 'seeds-left-out' } }, h('b', 'Left out'), h('span', `${sown} planting${sown === 1 ? ' is' : 's are'} already sown or planted.`)) : null,
       out.later ? h('li', { dataset: { hook: 'seeds-later' } }, h('b', `For ${later.join(' and ')}`), h('span', `${out.later} planting${out.later === 1 ? '' : 's'} dated in ${year} ${out.later === 1 ? 'gives its' : 'give their'} first harvest in ${later.join(' or ')}. ${out.later === 1 ? 'Its' : 'Their'} seed is counted here, where ${out.later === 1 ? 'it is' : 'they are'} sown.`)) : null,
       out.earlier ? h('li', { dataset: { hook: 'seeds-earlier' } }, h('b', 'Earlier'), h('span', `${out.earlier} planting${out.earlier === 1 ? '' : 's'} dated in ${(out.years && out.years.length ? out.years : [year - 1]).join(' or ')} ${out.earlier === 1 ? 'was' : 'were'} due before today, with nothing recorded: not counted as still to sow. Record ${out.earlier === 1 ? 'it' : 'them'} on Tasks.`)) : null].filter(Boolean);
