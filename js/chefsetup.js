@@ -148,7 +148,7 @@
       ['Copy link', 'Send the private invitation first. For a shorter address, the chef can tap the kitchen name and choose “Remember on this browser” for 30 days.'],
       ['Edit share', 'Set this kitchen’s usual share of the harvest. Crop exceptions stay in place.'],
       ['Live harvest', 'The chef answers the crop interview, then sees priced amounts for the kitchen’s share each week.'],
-      ['Season planning', 'A plain list of planned crops or the full seed library, with notes. No interview, amounts or prices.'],
+      ['Season planning', 'Pictures of the planned crops or the full seed library. The chef taps what they would use and sends you one list. No interview or prices.'],
       ['Crops & varieties', 'Turn off a category to hide it. Open a crop to choose varieties. A dash means some are selected. Search leaves your choices intact.'],
       ['Notes', 'Notes appear on this kitchen’s private link. Refresh checks for replies. Back keeps your draft while you edit crop choices.']
     ], { label: 'How chef links work', cols: true });
