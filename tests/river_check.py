@@ -27,6 +27,33 @@ def check(name, ok, detail=None):
         failed.append([name, detail])
 
 
+# Every reading of this code found another word that Scout had skipped. So the check looks for them itself: each of these words is put
+# in every place of sentences that work. The offer has to go, or the card has to show the difference (a day, or the note's own words).
+HUNT = """() => {
+  const R = LRFRiverActions, ignored = {};
+  const sentences = ['I picked 8 lb tomatoes in House A bed 2', 'Count 30 seeds Sable Sprite', 'I sowed basil', 'I transplanted Juniper Rose in North Field bed 2',
+    'Skip sow basil', 'Delay sow cabbage until tomorrow', 'Mark Ember Field in House A bed 2 for personal use', 'Set planting length of Ember Field in House A bed 2 to 40 ft'];
+  const words = ('some most half part few several couple dozen lot lots plenty rest all every each none no not nearly almost about roughly maybe mostly partly another more less ' +
+    'extra fewer first second last next before after since until up off out over under without except but or plus minus tomorrow friday week days ago later yet still would could should ' +
+    'want need order chef bad culled damaged lost spare 5 20 1/2 25% trays rows plants boxes oz kg row house tower crate if when planned expected trying started failed forgot').split(' ');
+  const card = q => {
+    const d = R.parse(q), p = d && !d.reject && R.plan(d);
+    return p && p.apply ? JSON.stringify([p.heading, p.rows, p.warning]) : null;
+  };
+  for (const sentence of sentences) {
+    const mine = card(sentence), parts = sentence.split(' ');
+    if (!mine) ignored[sentence] = 'gives no card';
+    for (const word of words)
+      for (let i = 0; i <= parts.length; i++) {
+        const q = [...parts.slice(0, i), word, ...parts.slice(i)].join(' ');
+        if (word === 'days' && /personal|length/.test(q)) continue;   // a word of those commands (“days to harvest”) with nothing to change
+        if (card(q) === mine) ignored[q] = 'the same card';
+      }
+  }
+  return ignored;
+}"""
+
+
 def run(browser, width):
     page = browser.new_page(viewport={"width": width, "height": 840}, is_mobile=width < 500,
                             has_touch=width < 500, timezone_id="America/New_York")
@@ -191,6 +218,8 @@ def run(browser, width):
     check("a conflict arriving during review blocks the edit", not confirm.count() and ev(count) == old)
     ev("LRFApp.state.joined = null")
     ask("Count 30 seeds Sable Sprite")
+    ignored = ev(HUNT) if width > 1000 else {}
+    check("no word that changes a sentence is ever passed over", not ignored, ignored)
     check("stock is a preview", ev(lot) == 25)
     confirm.click()
     check("count replaces instead of adding", ev(lot) == 30)
@@ -258,7 +287,14 @@ def run(browser, width):
               "I transplanted a dozen Juniper Rose in North Field", "I transplanted the rest of the Juniper Rose in North Field", "Skip half of sow cabbage",
               "Delay half the cabbage sowing until Friday", "Mark half of Ember Field in House A bed 2 for personal use", "I sowed Thai basil",
               "I picked 8 lb Sungold tomatoes in House A bed 2", "I transplanted Juniper Rose to the back field", "I transplanted Juniper Rose into House C",
-              "We picked 8 lb tomatoes in House A bed 2 a week ago Friday", "I picked 8 lb tomatoes, Amber Glow, in House A bed 2", "I picked 40 lb onions in Crate Yard"]:
+              "We picked 8 lb tomatoes in House A bed 2 a week ago Friday", "I picked 8 lb tomatoes, Amber Glow, in House A bed 2", "I picked 40 lb onions in Crate Yard",
+              "Skip some of the cabbage sowing", "I transplanted a lot of the Juniper Rose in North Field bed 2", "I transplanted a number of Juniper Rose in North Field bed 2",
+              "Set 20 ft of Ember Field in House A bed 2 to personal use", "Mark 1/2 of Ember Field in House A bed 2 for personal use",
+              "Mark Ember Field in House A bed 2 for personal use after Friday", "Set planting length of Ember Field in House A bed 2 to 40 ft after Friday",
+              "I counted 30 Sable Sprite seeds on Friday", "Counted 30 seeds Sable Sprite 2027-06-01", "We picked 8 lb tomatoes in House A bed 2 the day before today",
+              "Mark Sable Sprite lettuce in North Field bed 4 for personal use", "I transplanted Juniper Rose in the greenhouse",
+              "I transplanted Juniper Rose in North Field bed 2, bed 3", "Finish sowing basil by Friday", "I picked up to 8 lb tomatoes in House A bed 2",
+              "I would have picked 8 lb tomatoes in House A bed 2", "I picked 8 lb cherry tomatoes in House A bed 2"]:
         text = ask(q)
         check("not offered: " + q, not confirm.count() and body.locator("button", has_text="planted").count() == 0, text)
     text = ask("I picked 24 heads lettuce in North Field bed 6")
@@ -278,7 +314,9 @@ def run(browser, width):
     for q, want in [("I picked forty lb tomatoes in House A bed two", "40 lb"), ("We picked 8 lb tomatoes in House A bed 2 on Fri", "Jun 25, 2027"),
                     ("We picked 8 lb tomatoes in House A bed 2 the day before yesterday", "Jun 25, 2027"),
                     ("I picked 8lb of ripe tomatoes from House A bed 2 this morning", "8 lb"), ("I counted 30 Sable Sprite seeds", "30 seeds"),
-                    ("I sowed the basil in the greenhouse", "Orchard Moon"), ("Push back the cabbage sowing until Thursday", "Jul 1, 2027"),
+                    ("I sowed the basil in the greenhouse", "Orchard Moon"),
+                    ("We've just picked 8 lb of tomatoes in House A bed 2 this morning", "8 lb"), ("Set stock of Sable Sprite to 30 seeds", "30 seeds"),
+                    ("Put off sow cabbage for 2 days", "Jun 29, 2027"), ("We picked 8 lb tomatoes in House A bed 2 sat morning", "Jun 26, 2027"), ("Push back the cabbage sowing until Thursday", "Jul 1, 2027"),
                     ("Task note sow basil: check the tray and don't overwater", "don't overwater")]:
         text = ask(q)
         check("read right: " + q, want in text and confirm.count() == 1, text)

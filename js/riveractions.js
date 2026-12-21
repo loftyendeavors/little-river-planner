@@ -223,7 +223,7 @@ window.LRFRiverActions = (() => {
     if (/\byesterday\b/.test(t)) return f.add(A.today(), -1);
     if (/\btoday\b/.test(t)) return A.today();
     const week = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-    const short = t.match(/\b(?:on|this|until|till|to|by) (sun|mon|tues?|weds?|thu(?:rs?)?|fri|sat)\b/) || t.match(/\b(tues?|weds?|thu(?:rs?)?|fri)\b/) || t.match(/\b(sun|mon|sat)$/);
+    const short = t.match(/\b(?:on|this|until|till|to|by) (sun|mon|tues?|weds?|thu(?:rs?)?|fri|sat)\b/) || t.match(/\b(tues?|weds?|thu(?:rs?)?|fri)\b/) || t.match(/\b(sun|mon|sat)(?= (?:morning|afternoon|evening)\b|$)/);
     const i = week.findIndex(day => includes(t, day) || (short && day.startsWith(short[1].slice(0, 3))));
     if (i >= 0) {
       const ahead = (7 + i - new Date(A.today() + 'T12:00:00').getDay()) % 7;
@@ -248,6 +248,7 @@ window.LRFRiverActions = (() => {
     const n = t.match(/\bbed (?:number )?(\d+|[a-z]+)\b/),
       bed = n ? String(numberWords[n[1]] ?? n[1]) : '';
     const rest = norm(without(q, known()).replace(/~/g, ' '))
+      .replace(/\b(?:put|push|move) (?:off|back)\b|\bharden(?:ed|ing)? off\b/g, ' ')
       .replace(/\bbed (?:number )?\w+/g, ' ')
       .replace(/\b(?:in|by|for) (?:\d+|[a-z]+) days?\b/g, ' ');
     const lost =
@@ -261,33 +262,62 @@ window.LRFRiverActions = (() => {
       return { error: held(gardens[0].name + ' has no bed ' + bed + ' in the plan.') };
     return { garden: gardens[0], bed };
   }
-  // Every word has to be understood, or nothing is offered. A word Scout skips is how "a dozen", "most of" or "Thai basil"
-  // would be saved as something else, so the grower is told which word it was.
-  const SHARED =
-    'hey scout please now just i we have has had been the a an some of our my this that it in at on from into to for off up out was is by day days after before today yesterday tomorrow morning afternoon evening monday tuesday wednesday thursday friday saturday sunday sun mon tue tues wed weds thu thur thurs fri sat field nursery greenhouse garden bed number can could would you';
+  // Every word has to be used, or nothing is offered. A word Scout skips is how "a dozen", "some of" or "after Friday" would be
+  // saved as something else. Each part that carries meaning (one place, one day, one amount) is taken out once, in the form the
+  // rest of this file reads; whatever is then left was not understood, and the grower is told which words.
+  const SMALL = 'the a an of our my in into from at to for on just now';
   const WORDS = {
-    harvest: 'picked harvested cut pulled dug gathered brought bunched record log add enter harvest pick good marketable ripe fresh weighed',
-    count: 'counted count set update seed seeds stock left remaining hand there are lot',
-    done: 'sowed sown sowing sow transplanted transplant planted plant potted pot hardened harden hardening finish finished complete completed mark done record log task job direct planting',
-    delay: 'delay postpone push back put reschedule move until till later task job sow sowing plant planting transplant pot harden hardening direct',
-    skipTask: 'skip task job sow sowing plant planting transplant pot harden hardening direct',
-    taskNote: 'add leave note task job sow sowing plant planting transplant pot harden hardening direct',
+    harvest: 'picked harvested cut pulled dug gathered bunched record log add enter harvest pick good marketable ripe fresh field',
+    count: 'i we counted count set update seed seeds stock left remaining there are have',
+    done: 'sowed sown sowing sow transplanted transplant finish finished complete completed mark done record log task job',
+    delay: 'delay postpone reschedule move task job sow sowing transplant hardening potting',
+    skipTask: 'skip task job sow sowing transplant hardening potting',
+    taskNote: 'add leave note task job sow sowing transplant hardening potting',
     planting:
-      'set mark make record change update planting length harvest maturity dtm window drip tape lines line personal use commercial sale ft feet foot',
+      'set mark make record change update planting length harvest days maturity dtm window drip tape lines line personal use commercial sale ft feet foot as',
+    reply: 'i mean meant',
   };
+  const DAY = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun';
+  const WHEN = new RegExp(
+    ' ((?:on|until|till|by|to) )?((?:the )?day before yesterday|(?:the )?day after tomorrow|(?:this )?(?:' +
+      DAY +
+      ')|today|yesterday|tomorrow|this (?=morning|afternoon|evening)|\\d{4} \\d\\d \\d\\d)(?: ?(?:morning|afternoon|evening))? '
+  );
   function unread(q, kind) {
     if (!WORDS[kind]) return '';
-    const vocabulary = new Set((SHARED + ' ' + WORDS[kind]).split(' '));
-    let t = norm(without(q.replace(/(\d)(?=(?:lbs?|pounds?|g|grams?|bunch|heads?|stems?|pints?|seeds?|ft|feet|days?)\b)/gi, '$1 '), known()))
-      .replace(/\b\d{4} \d\d \d\d\b/g, ' ')
-      .replace(/\blot \S+/g, ' ')
-      .replace(/\bbed (?:number )?(\w+)/g, (all, n) => (/^\d/.test(n) || Object.hasOwn(numberWords, n) || n.length === 1 ? ' ' : all));
-    // The amount and its unit, or a planting's new figure, are read on their own and refused there if they are not one number.
+    let t =
+      ' ' +
+      norm(without(q.replace(/(\d)(?=(?:lbs?|pounds?|g|grams?|bunch|heads?|stems?|pints?|seeds?|ft|feet|days?)\b)/gi, '$1 '), known())) +
+      ' ';
+    const take = (...forms) => forms.forEach(re => (t = t.replace(re, ' ')));
+    take(/^ (?:hey )?(?:scout )?(?:(?:can|could|would|will) you )?(?:please )?/, / please $/);
+    if (kind !== 'count') take(/^ (?:(?:i|we)(?: have)?|ive|weve) /);
+    if (kind === 'harvest') take(/ brought in /);
+    if (kind === 'count') take(/ on hand /, / lot (?!of )\S+ /);
+    if (kind === 'delay') take(/ (?:push|put|move) (?:back|off) /, new RegExp(' (?:by|for|in) (?:\\d+|one|two|three|four|five|six|seven) days? '));
+    take(/ direct sow(?:ed|n|ing)? /, / plant(?:ed|ing)? out /, / pot(?:ted|ting)? up /, / harden(?:ed|ing)? off /);
+    if (kind === 'done' && /\b(?:sow|pot)/.test(norm(q))) take(/ nursery /, / greenhouse /);
+    // one place
+    if ((t.match(/ beds? /g) || []).length > 1) return 'bed … bed';
+    take(/ (?:this|the selected) bed /, new RegExp(' bed (?:number )?(?:\\d+|[a-z]|' + Object.keys(numberWords).join('|') + ') '));
+    // one day, and only where a day has a use: a count and a planting change are always as of now
+    const day = t.match(WHEN);
+    if (day) {
+      const now = /^(?:today|this $)/.test(day[2]),
+        ahead = /^(?:until|till|by|to) /.test(day[1] || '');
+      if (!now && (['count', 'planting', 'reply'].includes(kind) || (ahead && kind !== 'delay') || !dateOf(q))) return day[0].trim();
+      take(WHEN);
+    }
+    // one amount
     if (kind === 'harvest' || kind === 'count')
-      t = t.replace(/ +/g, ' ').replace(spelled, w => numberWords[w]).replace(new RegExp('\\b\\d+(?: \\d+)? (?:' + Object.keys(units).join('|') + ')\\b'), ' ');
-    if (kind === 'planting') t = t.replace(/\b\d+\b/g, ' ');
-    if (kind === 'delay') t = t.replace(/\b(?:by|for|in) (?:\d+|one|two|three|four|five|six|seven) days?\b/g, ' ');
-    return t.split(' ').filter(w => w && !vocabulary.has(w)).slice(0, 3).join(' ');
+      t = t.replace(spelled, w => numberWords[w]).replace(new RegExp(' \\d+(?: \\d+)? (?:' + Object.keys(units).join('|') + ') '), ' ');
+    if (kind === 'planting' && !/\b(?:personal|commercial|sale)\b/.test(t)) take(/ \d+(?: \d+)?(?: (?:ft|feet|foot|days?))? /);
+    const vocabulary = new Set((SMALL + ' ' + WORDS[kind]).split(' '));
+    return t
+      .split(' ')
+      .filter(w => w && !vocabulary.has(w))
+      .slice(0, 3)
+      .join(' ');
   }
   function verb(q) {
     const t = norm(q)
@@ -304,7 +334,7 @@ window.LRFRiverActions = (() => {
     )
       return 'planting';
     if (
-      /^(?:record |log |add |enter |we |i |just )*(?:harvest(?:ed)?|picked|pick)\b/.test(t) ||
+      /^(?:record |log |add |enter |we |i |ive |weve |have |just )*(?:harvest(?:ed)?|picked|pick)\b/.test(t) ||
       /^(?:record|log|enter) .*\b(?:harvest|picked|harvested)\b/.test(t)
     )
       return 'harvest';
@@ -323,7 +353,7 @@ window.LRFRiverActions = (() => {
     if (/^skip (?!it$|this$|this stop|stop$|the stop)/.test(t)) return 'skipTask';
     if (/^(?:add |leave )?(?:task note|note (?:on|for) (?:the )?task)\b/.test(t)) return 'taskNote';
     if (
-      /^(?:(?:i|we) (?:just )?)?(?:sowed|sown|transplanted|planted out|potted up|hardened off)\b/.test(t) ||
+      /^(?:(?:i|we|ive|weve) (?:have )?(?:just )?)?(?:sowed|sown|transplanted|planted out|potted up|hardened off)\b/.test(t) ||
       /^(?:record|log) (?:a |the )?(?:sowing|transplant|potting|hardening|task)\b/.test(t) ||
       (/^(?:finish|complete|mark) .+/.test(t) && /\b(?:task|sow|sowing|plant out|planting out|pot up|hardening)\b/.test(t))
     )
@@ -338,6 +368,7 @@ window.LRFRiverActions = (() => {
   function told(q, kind) {
     const t = norm(without(q, known()));
     const said = t.replace(/^(?:hey )?scout /, '').replace(/^(?:can|could|would) you (?:please )?/, '');
+    if (kind === 'count' && /^(?:hey )?(?:scout )?(?:please )?(?:set|update) (?:the )?(?:stock|seed count)\b/.test(norm(q))) return true;
     if (/\b(?:wants?|wanted|needs?|needed|orders?|ordered|asks?|asked|says?|like|likes|promised?|could|can|should|will|have to|chefs?|restaurants?|customers?|by (?:noon|\w+day|tomorrow))\b/.test(said)) return false;
     return (
       kind === 'harvest'
@@ -528,6 +559,20 @@ window.LRFRiverActions = (() => {
     const whole = named.filter(n => !named.some(o => o.length > n.length && includes(norm(o), n)));
     return whole.length && !whole.some(here) ? whole[0] : '';
   };
+  // The same for a crop: “cherry tomatoes” are not tomatoes where the plan grows both.
+  const singular = s =>
+    norm(s)
+      .replace(/toes\b/g, 'to')
+      .replace(/ies\b/g, 'y')
+      .replace(/([^s])s\b/g, '$1');
+  const otherCrop = (query, here) => {
+    const q = singular(query),
+      eng = A.state.engine;
+    const crops = [...new Set(A.state.plan.plantings.map(p => eng.crop(p.cropId)?.name).filter(Boolean).map(plain))];
+    const named = crops.filter(n => includes(q, singular(n)));
+    const whole = named.filter(n => !named.some(o => o.length > n.length && includes(singular(o), singular(n))));
+    return whole.length && !whole.some(here) ? whole[0] : '';
+  };
   function harvest(d, selected) {
     if (!farm().pages.some(p => p.id === 'harvest')) return held('Harvest recording is unavailable.');
     const date = d.date || A.today();
@@ -563,11 +608,6 @@ window.LRFRiverActions = (() => {
         }
       }
     }
-    const singular = s =>
-      norm(s)
-        .replace(/toes\b/g, 'to')
-        .replace(/ies\b/g, 'y')
-        .replace(/([^s])s\b/g, '$1');
     const t = singular(d.crop || d.query);
     const match = all.filter(r => includes(t, singular(r.name)));
     const byCrop = all.filter(r =>
@@ -575,6 +615,8 @@ window.LRFRiverActions = (() => {
     );
     const told = d.crop ? null : otherVariety(d.query, r => all.some(x => x.name === r));
     if (told && !d.pick) return held(told + ' isn’t in the ground there on ' + dateLabel(date) + ' in the plan.');
+    const strange = d.crop || d.pick || match.length ? '' : otherCrop(d.query, n => all.some(r => plain(r.crop) === n));
+    if (strange) return held(strange + ' isn’t in the ground there on ' + dateLabel(date) + ' in the plan.');
     let list = d.pick ? all.filter(r => r.key === d.pick) : match.length ? match : byCrop;
     if (!list.length) {
       if (!all.length) return held('There’s no harvestable planting here for ' + dateLabel(date) + '. Check the map and date.');
@@ -676,6 +718,8 @@ window.LRFRiverActions = (() => {
     const crops = pool.filter(x => includes(t, x.line.crop?.name) || includes(t, x.line.crop?.name + 's'));
     const other = d.task ? '' : otherVariety(t, n => pool.some(x => x.line.variety?.name === n));
     if (other) return held('No open job for ' + other + (place.garden ? ' in ' + place.garden.name : '') + '. Check Tasks for its date and current status.');
+    const strange = d.task || names.length ? '' : otherCrop(d.query, n => pool.some(x => plain(x.line.crop?.name || '') === n));
+    if (strange) return held('No open job for ' + strange + (place.garden ? ' in ' + place.garden.name : '') + '. Check Tasks for its date and current status.');
     const named = names.length ? names : crops;
     // Work told with its day is the job planned nearest that day. Two weeks off is a guess, so the grower picks.
     const nearest = said === d.date ? Math.min(14, ...named.map(gap)) : 0;
@@ -857,6 +901,8 @@ window.LRFRiverActions = (() => {
     const all = eng.cropsAt(id, at),
       loc = f.bed(id).location;
     if (!all.length) return held('No active planting in ' + loc + ' on ' + dateLabel(f.day) + '.');
+    const other = d.plant ? '' : otherVariety(d.query, n => all.some(r => eng.variety(r.planting.varietyId)?.name === n));
+    if (other) return held(other + ' isn’t in ' + loc + ' on ' + dateLabel(f.day) + ' in the plan.');
     const matches = all.filter(r => includes(d.query, eng.variety(r.planting.varietyId)?.name) || includes(d.query, r.c.name));
     const detail = r => eng.variety(r.planting.varietyId)?.name || r.c.name;
     const r = d.plant ? all.find(x => x.planting.id === d.plant) : matches.length === 1 ? matches[0] : null;
@@ -1047,6 +1093,7 @@ window.LRFRiverActions = (() => {
       /^(?:today|tomorrow|yesterday|\d{4}-\d\d-\d\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.test(input)
     )
       return { ...d, date, offset: 0 };
+    if (['pick', 'crop', 'variety'].includes(info.slot) && unread(input, 'reply')) return null;
     if (info.slot === 'pick' && !/\bbed\b/.test(t)) return { ...d, crop: input };
     if (['bed', 'pick'].includes(info.slot) || (/\bbed \d+\b/.test(t) && ['harvest', 'job', 'planting'].includes(d.kind))) {
       const loc = bedFrom({ query: t }, null);
