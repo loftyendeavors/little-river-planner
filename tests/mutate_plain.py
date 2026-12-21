@@ -65,6 +65,7 @@ WORKER = [
  ("the client never notes the service's version", "js/sync.js", "      if (v && v !== cfg.v) keep({ v });\n", ""),
  ("Scout's AI is offered whenever sync is set up", "js/sync.js", "riverEnabled: () => configured() && !!st.river && st.river === cfg.url", "riverEnabled: () => configured()"),
  ("Scout's AI is still offered after moving to another service", "js/sync.js", "st.chefOrigin = ''; st.river = ''; cfg = {};", "st.chefOrigin = ''; if (st.river) st.river = at; cfg = {};"),
+ ("an old service's late answer offers its AI under the new address", "js/sync.js", "remote?.river === true && from === cfg.url ? from", "remote?.river === true ? cfg.url"),
  ("Scout's AI answers for a friend's farm", "worker/lrf-plan-sync.js", "if (path === '/river' && url.pathname === '/river'", "if (path === '/river'"),
  ("Scout takes a topic that is not on its list", "worker/lrf-plan-sync.js", "if (!choices.includes(reply?.topic) || typeof", "if (typeof"),
  ("Scout passes on an answer of any length", "worker/lrf-plan-sync.js", " || reply.answer.length > 480 || Object", " || Object"),

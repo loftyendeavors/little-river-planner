@@ -1113,8 +1113,10 @@ for (const wildcard of [true, false, 'throws']) {
   check('a topic that is not on the list is refused', (await go()).status === 502);
   response = { topic:'map', answer:'x'.repeat(481) };
   check('an answer over 480 characters is refused', (await go()).status === 502);
+  response = 'not JSON';
+  check('a reply that cannot be read is the service\'s fault, not the grower\'s', (await go()).status === 502);
   response = { topic:'map', answer:'Open Map.' };
-  for (let n = 4; n < 19; n++) await go();
+  for (let n = 5; n < 19; n++) await go();
   const pair = await Promise.all([go(),go()]);
   check('two devices compete for the last of twenty daily answers without touching the plan',
     pair.filter(x => x.ok).length === 1 && pair.some(x => x.status === 429) &&

@@ -126,18 +126,38 @@ window.LRFRiverActions = (() => {
     ten: 10,
     eleven: 11,
     twelve: 12,
+    thirteen: 13,
+    fourteen: 14,
     fifteen: 15,
+    sixteen: 16,
+    seventeen: 17,
+    eighteen: 18,
+    nineteen: 19,
     twenty: 20,
     thirty: 30,
+    forty: 40,
     fifty: 50,
+    sixty: 60,
+    seventy: 70,
+    eighty: 80,
+    ninety: 90,
   };
+  const spelled = new RegExp('\\b(' + Object.keys(numberWords).join('|') + ')\\b', 'g');
+  // The names the plan knows, longest first, so that "Shade House" is not also "House" and a number in a variety's name is not an amount.
+  const known = () => {
+    const p = A.state.plan;
+    return [...p.gardens.map(g => g.name), ...p.varieties.map(v => v.name), ...p.varieties.map(v => A.state.engine.crop(v.cropId)?.name)]
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+  };
+  const without = (text, names) => names.reduce((s, n) => s.split(n.toLowerCase()).join(' ~ '), String(text).toLowerCase());
+  const OTHER = /\b(?:hundred|thousand|million|dozen|half|quarter|couple|few|several|oz|ounces?|kg|kilos?|tons?|box(?:es)?|flats?|cases?|crates?|bins?|baskets?|bags?|totes?|buckets?)\b/;
   function amount(q) {
-    const raw = q
-      .toLowerCase()
-      .replace(
-        /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|fifty)\b/g,
-        w => numberWords[w]
-      );
+    const raw = without(q, known())
+      .replace(/\b\d{4}-\d\d-\d\d\b/g, ' ')
+      .replace(/\blot\s+\S+/g, ' ')
+      .replace(spelled, w => numberWords[w])
+      .replace(/\bbed\s*(?:number\s*|#\s*)?\d+\b/g, ' ');
     const all = Array.from(
       raw.matchAll(
         /(?:^|\s)(\d+(?:\.\d+)?)\s*(pounds?|lbs?|bu|bunch(?:es)?|pints?|each|heads?|stems?|grams?|g|seeds?|clamshells?|quarts?)\b/g
@@ -155,6 +175,9 @@ window.LRFRiverActions = (() => {
     )
       return { invalid: true };
     if (!all.length) return {};
+    // Whatever number is left over was said too: “forty two”, “2 lb 4 oz”, “3 boxes of 8 lb”. Taking one part would save a wrong amount.
+    const left = raw.replace(all[0][0], ' ');
+    if (/\d/.test(left) || OTHER.test(left)) return { invalid: true };
     return { qty: Number(all[0][1]), unit: units[all[0][2]] };
   }
   // A weekday means the last one (today included) for work already done, and the next one for work to come.
@@ -163,6 +186,13 @@ window.LRFRiverActions = (() => {
       t = norm(q),
       m = q.match(/\b(\d{4}-\d\d-\d\d)\b/);
     if (m) return f.date(m[1]) ? m[1] : 'invalid';
+    // A day said in words Scout does not know is never taken as today.
+    if (
+      /\b\d+(?:st|nd|rd|th)\b|\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\w+teenth|twentieth|thirtieth)\b|\b(?:other day|recently|earlier|a while|days? ago|last night|weekend|the end of)\b/.test(
+        t
+      )
+    )
+      return 'invalid';
     if (/\b(?:last|next) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(t) || /\d+\/\d+/.test(q))
       return 'invalid';
     const shift = t.match(/(?:in|by|for) (\d+|one|two|three|four|five|six|seven) days?$/);
@@ -171,9 +201,13 @@ window.LRFRiverActions = (() => {
       return d > 0 && d < 366 ? f.add(A.today(), d) : 'invalid';
     }
     if (/\btomorrow\b/.test(t)) return f.add(A.today(), 1);
+    if (/\bday before yesterday\b/.test(t)) return f.add(A.today(), -2);
+    if (/\bday after tomorrow\b/.test(t)) return f.add(A.today(), 2);
     if (/\byesterday\b/.test(t)) return f.add(A.today(), -1);
     if (/\btoday\b/.test(t)) return A.today();
-    const i = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].findIndex(day => includes(t, day));
+    const week = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const short = t.match(/\b(?:on|this|until|till|to|by) (sun|mon|tues?|weds?|thu(?:rs?)?|fri|sat)\b/) || t.match(/\b(tues?|weds?|thu(?:rs?)?|fri)\b/);
+    const i = week.findIndex(day => includes(t, day) || (short && day.startsWith(short[1].slice(0, 3))));
     if (i >= 0) {
       const ahead = (7 + i - new Date(A.today() + 'T12:00:00').getDay()) % 7;
       return f.add(A.today(), past ? ahead && ahead - 7 : ahead || 7);
@@ -184,7 +218,40 @@ window.LRFRiverActions = (() => {
       )
     )
       return 'invalid';
+    if (past && /\bon (?!hand\b|time\b|the (?:map|vine|plant)\b|~)/.test(without(q, known()).replace(/[^a-z0-9~]+/g, ' '))) return 'invalid';
     return '';
+  }
+  // Where the grower said the work was: a garden of the plan and perhaps a bed. A place the plan does not have is said, never skipped.
+  function placeOf(q) {
+    const t = norm(q),
+      eng = A.state.engine,
+      hits = eng.plan.gardens.filter(g => includes(t, g.name)),
+      gardens = hits.filter(g => !hits.some(o => o !== g && o.name.length > g.name.length && includes(norm(o.name), g.name)));
+    if (gardens.length > 1) return { error: held('Choose one garden at a time.') };
+    const n = t.match(/\bbed (?:number )?(\d+|[a-z]+)\b/),
+      bed = n ? String(numberWords[n[1]] ?? n[1]) : '';
+    const rest = norm(without(q, known()).replace(/~/g, ' '))
+      .replace(/\bbed (?:number )?\w+/g, ' ')
+      .replace(/\b(?:in|by|for) (?:\d+|[a-z]+) days?\b/g, ' ');
+    const lost =
+      !gardens.length &&
+      rest.match(
+        /\b(?:in|from|at) (?:the )?((?!field\b|nursery\b|ground\b|bulk\b|total\b|cooler\b|today\b|this\b|morning\b|afternoon\b|noon\b|all\b)[a-z]\w*(?: [a-z0-9]+)?)/
+      );
+    if (lost) return { error: held('No garden in the plan is called “' + lost[1] + '”. Check the name.') };
+    if (bed && !gardens.length) return { error: held('Say which garden bed ' + bed + ' is in.') };
+    if (bed && !eng.plan.beds.some(b => b.gardenId === gardens[0].id && norm(b.bed) === norm(bed)))
+      return { error: held(gardens[0].name + ' has no bed ' + bed + ' in the plan.') };
+    return { garden: gardens[0], bed };
+  }
+  // The word just before a crop's name, when the plan has no such variety: “Thai basil” is not simply basil.
+  const COMMON =
+    /^(?:i|we|just|the|a|an|some|of|our|my|all|sow|sowed|sown|sowing|picked|harvested|harvest|cut|pulled|lb|lbs|pounds?|bunch|bunches|pints?|heads?|stems?|each|grams?|g|seeds?|quarts?|clamshells?|ripe|fresh|more|out|up|off|transplanted|potted|planted|hardened|record|log|enter|task|note|skip|delay|postpone|move|finish|finished|complete|completed|mark|direct|plant|pot|harden|add|for|with|and|on|in|\d+)$/;
+  function stranger(q, cropName, variety) {
+    if (!cropName || (variety && includes(norm(q), variety))) return '';
+    const first = norm(cropName).split(' ')[0].slice(0, 5);
+    const w = norm(q).match(new RegExp('\\b([a-z0-9]+) ' + first));
+    return w && !COMMON.test(w[1]) && !includes(norm(cropName), w[1]) ? '“' + w[1] + '” isn’t a variety Scout knows here. Check the variety shown.' : '';
   }
   function verb(q) {
     const t = norm(q)
@@ -234,10 +301,13 @@ window.LRFRiverActions = (() => {
   // Only a statement of what was picked or counted can become a record. An order, a wish or a question cannot.
   function told(q, kind) {
     const t = norm(q);
-    if (/\b(?:wants?|wanted|needs?|needed|orders?|ordered|asks?|asked|like|likes|promised?|could|can|should|will)\b/.test(t)) return false;
+    const said = t.replace(/^(?:hey )?scout /, '').replace(/^(?:can|could|would) you (?:please )?/, '');
+    if (/\b(?:wants?|wanted|needs?|needed|orders?|ordered|asks?|asked|says?|like|likes|promised?|could|can|should|will|have to|chefs?|restaurants?|customers?|by (?:noon|\w+day|tomorrow))\b/.test(said)) return false;
     return (
-      kind === 'harvest' ? /\b(?:picked|harvested|cut|pulled|dug|gathered|brought in|bunched)\b/ : /\b(?:count|counted|left|remaining|on hand|have)\b/
-    ).test(t);
+      kind === 'harvest'
+        ? /\b(?:picked|harvested|cut|pulled|dug|gathered|brought in|bunched)\b|^(?:record|log|enter|add) (?:a |the )?(?:harvest|pick)\b/
+        : /\b(?:count|counted|left|remaining|on hand|(?:i|we) have \d+|stock)\b/
+    ).test(said);
   }
   function parse(q, kind = verb(q)) {
     const t = norm(q),
@@ -246,6 +316,8 @@ window.LRFRiverActions = (() => {
       return { reject: 'Give one definite request at a time.' };
     if (!kind) return null;
     if (['menu', 'undo', 'redo'].includes(kind)) return d;
+    if (['harvest', 'count'].includes(kind) && !told(q, kind))
+      return { reject: kind === 'harvest' ? 'Say what was picked, for example “I picked 8 lb tomatoes in House A bed 2”.' : 'Say what you counted, for example “Count 30 seeds Sable Sprite”.' };
     if (
       /\b(?:probably|wasnt|havent|should|might|almost|around|about|roughly|approximately|either|correction|not yet|no longer)\b/.test(t)
     )
@@ -379,6 +451,10 @@ window.LRFRiverActions = (() => {
     const hits = Array.from(query.matchAll(/\bbed (?:number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/g));
     if (hits.length > 1 || /\bbeds\b/.test(query)) return { error: held('Choose one bed at a time.') };
     if (/\bhouse [a-z]\b/.test(query) && !found.length) return { error: held('That house is not in the plan.') };
+    if (!found.length && !d.bed && d.raw && !/\bbed\b/.test(query)) {
+      const { error } = placeOf(d.raw);
+      if (error) return { error };
+    }
     if (!hits.length && /\bbed\b/.test(query) && !/\b(?:this|the selected) bed\b/.test(query) && !d.bed)
       return { error: ask('Which bed?', [], 'Try “House A bed 2”.', 'bed') };
     if (d.bed) return f.here(d.bed) ? { id: d.bed } : { error: held('Choose a current bed.') };
@@ -490,6 +566,7 @@ window.LRFRiverActions = (() => {
       {
         key: r.key,
         warning: [
+          stranger(d.raw, r.crop, r.name),
           duplicate && 'An identical pick is already recorded. Save only if this is a separate harvest.',
           r.planned() > 0 &&
             d.qty > r.planned() &&
@@ -522,7 +599,20 @@ window.LRFRiverActions = (() => {
           : /\bpot(?:ted|ting)? up/.test(t)
             ? 'potup'
             : '';
-    const pool = all.filter(x => (!sow || x.sow) && (!work || (!x.sow && x.items()[0].kind === work)));
+    const eng = A.state.engine,
+      place = d.task ? {} : placeOf(d.kind === 'taskNote' ? d.query : d.raw);
+    if (place.error) return place.error;
+    const spots = x => x.items().map(i => eng.bedOf(eng.planting(i.id)?.bedId)).filter(Boolean);
+    const inPlace = b => (!place.garden || b.gardenId === place.garden.id) && (!place.bed || norm(b.bed) === norm(place.bed));
+    const where = x => {
+      const list = [...new Set(spots(x).map(b => eng.gardenOf(b).name + (/^\d/.test(b.bed) ? ' bed ' : ' ') + b.bed))];
+      return list.slice(0, 4).join(', ') + (list.length > 4 ? ' and ' + (list.length - 4) + ' more' : '');
+    };
+    // A date with a note or a skip is the job's own day. Only that day's job will do.
+    const onDay = ['taskNote', 'skipTask'].includes(d.kind) && d.date ? d.date : '';
+    if (onDay === 'invalid') return held('Give the job’s date like 2027-07-02.');
+    const sort = all.filter(x => (!sow || x.sow) && (!work || (!x.sow && x.items()[0].kind === work)) && (!onDay || x.due === onDay));
+    const pool = place.garden ? sort.filter(x => spots(x).length && spots(x).every(inPlace)) : sort;
     const names = pool.filter(x => includes(t, taskName(x)));
     const crops = pool.filter(x => includes(t, x.line.crop?.name) || includes(t, x.line.crop?.name + 's'));
     const named = names.length ? names : crops;
@@ -535,8 +625,15 @@ window.LRFRiverActions = (() => {
         ? matches
         : named.length
           ? [...named].sort((a, b) => gap(a) - gap(b))
-          : pool.filter(x => x.due === now);
-    if (!list.length) return held('No open task matches. Check Tasks for its date and current status.');
+          : place.garden || onDay
+            ? []
+            : pool.filter(x => x.due === now);
+    if (!list.length)
+      return held(
+        place.garden && sort.some(x => spots(x).some(inPlace) && (includes(t, taskName(x)) || includes(t, x.line.crop?.name)))
+          ? 'That job covers other beds too. Record it in Tasks.'
+          : 'No open task matches' + (place.garden ? ' in ' + place.garden.name + (place.bed ? ' bed ' + place.bed : '') : '') + '. Check Tasks for its date and current status.'
+      );
     if (list.length !== 1 || (!d.task && matches.length !== 1)) {
       const choices = list
         .slice(0, 12)
@@ -544,7 +641,7 @@ window.LRFRiverActions = (() => {
           field: 'task',
           value: x.key,
           label: x.title + ' · ' + taskName(x),
-          detail: dateLabel(x.due) + ' · ' + (x.half === 'field' ? 'Field' : 'Nursery'),
+          detail: dateLabel(x.due) + ' · ' + (x.sow ? 'for ' : '') + where(x),
         }));
       return ask('Which task?', choices, list.length > 12 ? 'Name a variety to narrow the list.' : 'Select the job you mean.', 'task');
     }
@@ -555,7 +652,9 @@ window.LRFRiverActions = (() => {
     const data = [
       [label, dateLabel(row.due)],
       [row.half === 'field' ? 'Field' : 'Nursery', items.length + ' planting' + (items.length === 1 ? '' : 's')],
+      [row.sow ? 'For' : 'Where', where(row)],
     ];
+    const odd = stranger(d.raw, row.line.crop?.name, row.line.variety?.name);
     const check = fn => items.every(i => fn(A.state.engine.planting(i.id), i.kind));
     if (d.kind === 'delay') {
       // The same days Tasks offers: a late job moves on from today, never to a day already gone or out of the plan's year.
@@ -589,9 +688,9 @@ window.LRFRiverActions = (() => {
         'sow',
         {
           key,
-          warning: changed
-            ? 'This can move later work and the harvest window for ' + changed + ' planting' + (changed === 1 ? '' : 's') + '.'
-            : '',
+          warning: [odd, changed && 'This can move later work and the harvest window for ' + changed + ' planting' + (changed === 1 ? '' : 's') + '.']
+            .filter(Boolean)
+            .join(' '),
         }
       );
     }
@@ -603,7 +702,7 @@ window.LRFRiverActions = (() => {
         () => A.skipWork(items, now),
         () => check((p, k) => W.skipOf(p, k) === now),
         'sow',
-        { key, source: 'Removes this job from the open list without marking it done.' }
+        { key, warning: odd, source: 'Removes this job from the open list without marking it done.' }
       );
     if (d.kind === 'taskNote') {
       if (!d.text) return ask('What should the task say?', [], 'Type the note to attach.', 'text');
@@ -617,7 +716,7 @@ window.LRFRiverActions = (() => {
         () => A.noteWork(items, d.text),
         () => check((p, k) => W.noteOf(p, k) === d.text),
         'sow',
-        { key }
+        { key, warning: odd }
       );
     }
     const date = d.date || now;
@@ -625,8 +724,10 @@ window.LRFRiverActions = (() => {
     if (date < farm().add(row.due, -120))
       return held(label + ' was planned for ' + dateLabel(row.due) + '. ' + dateLabel(date) + ' is too long before that. Check the date.');
     if (
-      /\b(?:partial|part|some|half|one|two|three|four|five|six|seven|eight|nine|ten|trays?|cells?|seeds?|all but)\b/.test(d.query) ||
-      /\d/.test(d.query.replace(/\d{4} \d{2} \d{2}/g, ''))
+      /\b(?:partial|part|some|half|one|two|three|four|five|six|seven|eight|nine|ten|trays?|cells?|seeds?|all but)\b/.test(
+        norm(without(d.raw, known())).replace(/\bbed (?:number )?\w+/g, '')
+      ) ||
+      /\d/.test(norm(without(d.raw, known())).replace(/\d{4} \d{2} \d{2}/g, '').replace(/\bbed (?:number )?\d+/g, ''))
     )
       return held('For a partial task or a custom sowing count, use the full form in Tasks.');
     const input = { date, follow: true },
@@ -640,6 +741,7 @@ window.LRFRiverActions = (() => {
       for (const [unit, n] of totals) data.push(['Planned use', +n.toFixed(4) + ' ' + unit]);
     }
     const warnings = [
+      odd,
       LRFSowView.riverFlag(row, A.stockNow()),
       pre.overlaps && pre.overlaps + ' new conflicts',
       pre.moved.length && 'Moves later work',

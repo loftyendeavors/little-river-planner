@@ -1199,7 +1199,7 @@ async function riverQuestion(request, env, bucket, origin, now) {
       response_format:{ type:'json_schema', json_schema:schema }
     });
     let reply = result?.response ?? result?.choices?.[0]?.message?.content;
-    if (typeof reply === 'string') reply = JSON.parse(reply);
+    if (typeof reply === 'string') { try { reply = JSON.parse(reply); } catch { return fail(502); } }
     if (!choices.includes(reply?.topic) || typeof reply.answer !== 'string' ||
         !reply.answer.trim() || reply.answer.length > 480 || Object.keys(reply).length !== 2) return fail(502);
     return json(200, { topic:reply.topic, answer:reply.answer }, origin);

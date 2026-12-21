@@ -227,8 +227,37 @@ def run(browser, width):
     check("a job cannot be put off to a day already gone", not confirm.count(), text)
     text = delay_late("Delay sow Ember Tide until 2028-01-10")
     check("a job cannot be put off past the plan's year", not confirm.count(), text)
-    text = ask("I sowed basil 2027-01-02")
-    check("work recorded long before its job is refused, not matched to today's", not confirm.count(), text)
+    ask("I sowed Orchard Moon 2027-01-02")
+    check("work with no job near its day is asked about, not matched to today's", not confirm.count(), body.inner_text())
+    body.locator("button").nth(-2).click()   # the latest job of those listed: the last button is Cancel
+    check("work recorded months before its job is refused, even when the job is picked", "too long before" in body.inner_text() and not confirm.count(), body.inner_text())
+    text = ask("I sowed Sable Sprite on Friday")
+    check("work told with its day is the job of that day, not today's", text.count("Jun 25, 2027") == 2 and confirm.count() == 1, text)
+    text = ask("Delay sow cabbage until Friday")
+    check("a weekday means the next one for work to come", "Jul 2, 2027" in text and confirm.count() == 1, text)
+    # The place the grower names decides the job, and the card always shows where it is.
+    text = ask("I transplanted Juniper Rose in North Field")
+    check("the card says which bed a finished job is in", "North Field bed 2" in text and confirm.count() == 1, text)
+    text = ask("I transplanted Juniper Rose in Tower Line B")
+    check("a job in another garden is never taken for the one named", "Tower Line B" in text and "North Field" not in text and not confirm.count(), text)
+    for q in ["I transplanted Juniper Rose in House A", "I transplanted Juniper Rose in the Back Forty", "Skip plant out Juniper Rose in House A",
+              "I picked 8 lb tomatoes in Back Field", "I transplanted Juniper Rose in North Field bed 40"]:
+        text = ask(q)
+        check("no job or pick in a place that does not hold it: " + q, not confirm.count(), text)
+    text = ask("Task note sow lettuce Zephyr Glow 2027-07-02: use big trays")
+    check("a note goes to the job of the day it names", "Jul 2, 2027" in text and "Jun 27, 2027" not in text, text)
+    # Every number and every day that was said has to be understood, or nothing is offered.
+    for q in ["I picked forty two lb tomatoes in House A bed 2", "I picked eighty five pounds of tomatoes in House A bed 2", "Count forty five seeds Sable Sprite",
+              "I picked 2 lb 4 oz tomatoes in House A bed 2", "I picked 3 boxes of 8 lb tomatoes in House A bed 2", "We picked 8 lb tomatoes in House A bed 2 on the 20th",
+              "We picked 8 lb tomatoes in House A bed 2 the other day", "We picked 8 lb tomatoes in House A bed 2 on Juneteenth",
+              "Harvest 8 lb tomatoes in House A bed 2 for Friday order", "Pick 8 lb tomatoes in House A bed 2", "I have to sow 30 seeds Sable Sprite"]:
+        text = ask(q)
+        check("not offered: " + q, not confirm.count(), text)
+    for q, want in [("I picked forty lb tomatoes in House A bed two", "40 lb"), ("We picked 8 lb tomatoes in House A bed 2 on Fri", "Jun 25, 2027"),
+                    ("We picked 8 lb tomatoes in House A bed 2 the day before yesterday", "Jun 25, 2027"), ("I sowed Thai basil", "isn’t a variety"),
+                    ("I picked 8 lb Sungold tomatoes in House A bed 2", "isn’t a variety")]:
+        text = ask(q)
+        check("read right: " + q, want in text and confirm.count() == 1, text)
     text = ask("I picked 3 lb tomatoes in House A bed 2 on Sunday")
     check("a weekday means the last one for a pick", "Jun 27, 2027" in text and confirm.count() == 1, text)
     text = ask("I picked 3 lb tomatoes in House A bed 2 on Friday")

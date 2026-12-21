@@ -174,13 +174,13 @@
 
     // The service also reads seed suppliers' pages for the seed library, from its version 2 on. A device that is signed in hands the
     // library's reader the service's address and its own token (never the passphrase); `v` is the version the service last said.
-    const noteVersion = remote => {
+    const noteVersion = (remote, from) => {   // `from`: the address that was asked, which a switch of service meanwhile may have changed
       const v = remote && Number.isInteger(remote.v) ? remote.v : 0;
       if (v && v !== cfg.v) keep({ v });
       // Keep this optional address in memory for this connection only.
       st.chefOrigin = remote?.chefOrigin || '';
       st.orders = remote?.orders === true;
-      st.river = remote?.river === true ? cfg.url : '';
+      st.river = remote?.river === true && from === cfg.url ? from : '';
     };
     const ordersEnabled = () => !!chefOrigin() && st.orders === true;
     const chefOrigin = () => configured() ? st.chefOrigin : '';
@@ -568,8 +568,8 @@
           if (reason === 'change' && cfg.base && st.status === 'in-step' && mode === 'plan' && !behind && host.key() !== cfg.key) { emit(); await push(cfg.base); st.tries = 0; return; }
           if (st.status === 'off' || st.status === 'signin') st.status = 'checking';
           emit();
-          const remote = await call('GET', '/state');
-          st.cloud = remote.plan || null; st.files = remote.files || null; st.checkedAt = Date.now(); st.tries = 0; noteVersion(remote);
+          const from = cfg.url, remote = await call('GET', '/state');
+          st.cloud = remote.plan || null; st.files = remote.files || null; st.checkedAt = Date.now(); st.tries = 0; noteVersion(remote, from);
           if (cfg.sent) {
             // A send was on its way when this browser last heard from the cloud. If the cloud holds that very send (saved by this
             // device, at that instant, of that length), its answer was lost: this browser is in step with it, and the plan to
@@ -627,8 +627,8 @@
     function openCloud() {
       if (!configured()) return Promise.resolve(false);
       return solo(async () => {
-        const remote = await call('GET', '/state');
-        st.cloud = remote.plan || null; st.files = remote.files || null; st.checkedAt = Date.now(); noteVersion(remote);
+        const from = cfg.url, remote = await call('GET', '/state');
+        st.cloud = remote.plan || null; st.files = remote.files || null; st.checkedAt = Date.now(); noteVersion(remote, from);
         if (!st.cloud) { set('empty'); return false; }
         const before = st.status, ok = await pull('Before opening the plan from the cloud');
         if (!ok) set(before === 'receiving' ? 'newer' : before);
