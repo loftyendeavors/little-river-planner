@@ -22,6 +22,18 @@
 
 - **As kept** (`season.html`): the last polish. The three checks give their hour at the test and say they count only if a fault is found and fixed; the gas total says which houses it covers; settings sit closer to their names.
 
+## Second look, December 21, 2026, 3:41 pm ("See what the new models can do with this")
+
+`season-second-look.html`, **not kept yet**; `season.html` stands until he chooses. Each setting is a control he moves: gray is 2026, green is 2027, the arrow between them is the nudge, and the crop guide's range is marked on the scale. The three checks are questions with two answers and count only when a fault is found.
+
+**Three corrections to `season.html`, whichever drawing is built** (`season-second-look-figures.py`):
+
+| | `season.html` | Corrected | Why |
+|---|---|---|---|
+| Vents at dusk | 137 fewer damp nights | 94 | Vents or louvers were already open for over half the night on 87 of House A's 150 damp nights and 45 of House B's 84. Only the shut part of a night can gain |
+| House A's day heat at 68 F | $2,530 | $2,050 | June to September claimed more heat than Heat 1 burned while the house was already at 68 F. Each month is now capped at that |
+| House B's vents | 4 F hotter than House A | 3 F | Same hours, both houses' vents at 90% or more: hotter in 203 of 225 h, by 3 F |
+
 ### The estimates in `season.html` (April 2 to November 12, with 2026's weather)
 | Change | From | To | Effect |
 |---|---|---|---|
