@@ -30,7 +30,7 @@ faults = [
     ("service.mjs", "if (dirty && !await save(env,snap)) {\n      if (n < 3) {\n        snap = await read(env);\n        if (snap.book.revision === base) continue;\n      }", "if (dirty && !await save(env,snap)) {\n      if (false && n < 3) {\n        snap = await read(env);\n        if (snap.book.revision === base) continue;\n      }"),
     ("service.mjs", "queueNotice(book,book.orders[0],'submit',trial(env));\n          if (!await save(env,snap)) {\n            if (n < 3) {\n              snap = await read(env);\n              if (snap.book.revision === base) continue;\n            }", "queueNotice(book,book.orders[0],'submit',trial(env));\n          if (!await save(env,snap)) {\n            if (false && n < 3) {\n              snap = await read(env);\n              if (snap.book.revision === base) continue;\n            }"),
     ("service.mjs", "for (let n = 0; n < 4; n++) {\n    const snapshot = await read(env);", "for (let n = 0; n < 1; n++) {\n    const snapshot = await read(env);"),
-    ("js/orders.js", "error = e.message || 'Refresh to check this order.';\n      } finally {", "error = e.message || 'Refresh to check this order.';\n        data = null;\n      } finally {"),
+    ("js/orders.js", "else error = text;", "else { error = text; data = null; }"),
     ("book.mjs", "o.buyer === sheet.restaurant.id && o.season", "o.season"),
 ]
 

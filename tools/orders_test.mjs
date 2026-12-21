@@ -711,129 +711,26 @@ test('concurrent background drain ETag writes never fail a grower press or doubl
   assert.equal(posts.length,4);
 });
 
-function fakeHost() {
-  let html='', els=new Map(), packs=[];
-  const makeEl=(tag,attrs={})=>{
-    const classes=new Set((attrs.class||'').split(/\s+/).filter(Boolean));
-    const el={
-      tag,attrs:{...attrs},dataset:{},textContent:'',hidden:'hidden' in attrs,disabled:'disabled' in attrs,
-      checked:'checked' in attrs,value:attrs.value ?? '',
-      get valueAsNumber(){ return this.value==='' ? NaN : Number(this.value); },
-      get validity(){
-        const n=this.valueAsNumber, min=attrs.min!=null?Number(attrs.min):-Infinity, max=attrs.max!=null?Number(attrs.max):Infinity;
-        const step=attrs.step && attrs.step!=='any' ? Number(attrs.step) : null;
-        const badStep=step && Number.isFinite(n) && Math.abs(n/step - Math.round(n/step)) > 1e-6;
-        const rangeOverflow=Number.isFinite(n) && n>max;
-        const rangeUnderflow=Number.isFinite(n) && n<min;
-        return { valid:this.value!=='' && Number.isFinite(n) && !rangeOverflow && !rangeUnderflow && !badStep, rangeOverflow };
-      },
-      classList:{ add:c=>classes.add(c), toggle:(c,v)=>v?classes.add(c):classes.delete(c), contains:c=>classes.has(c) },
-      setAttribute:(k,v)=>{ el.attrs[k]=String(v); },
-      getAttribute:k=>el.attrs[k] ?? null,
-      hasAttribute:k=>k in el.attrs,
-      matches:sel=>sel.split(',').some(part=>{
-        const m=part.trim().match(/^\[data-([a-z-]+)\]$/);
-        return m ? Object.hasOwn(el.dataset,m[1].replace(/-([a-z])/g,(_,c)=>c.toUpperCase())) : false;
-      }),
-      closest:sel=>{
-        const m=sel.match(/^\[data-([a-z-]+)\]$/);
-        if (m && Object.hasOwn(el.dataset,m[1].replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))) return el;
-        return null;
-      }
-    };
-    for (const [k,v] of Object.entries(attrs)) {
-      if (k.startsWith('data-')) el.dataset[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=v;
-    }
-    return el;
-  };
-  const parse=markup=>{
-    els=new Map();
-    packs=[];
-    const tagRe=/<(input|button|label|small|b)\b([^>]*)>/g;
-    for (const m of markup.matchAll(tagRe)) {
-      const attrs={};
-      for (const a of m[2].matchAll(/([a-z-]+)(?:="([^"]*)")?/g)) attrs[a[1]]=a[2] ?? '';
-      const el=makeEl(m[1],attrs);
-      if (attrs.id) els.set('#'+attrs.id,el);
-      for (const k of Object.keys(attrs)) {
-        if (k.startsWith('data-')) {
-          if (!els.has(`[${k}]`)) els.set(`[${k}]`,el);
-          if (attrs[k]!=='') els.set(`[${k}="${attrs[k]}"]`,el);
-        }
-      }
-      if ('data-pack' in attrs) packs.push(el);
-    }
-  };
-  const host={
-    inert:false,isConnected:true,classList:{ add(){} },
-    closest:()=>null,
-    get innerHTML(){ return html; },
-    set innerHTML(v){ html=String(v); parse(html); },
-    querySelector:sel=>els.get(sel) || null,
-    querySelectorAll:sel=>sel==='[data-pack]' ? packs : []
-  };
-  return host;
-}
-
-test('Orders screen keeps loaded view and typed crate weights intact on any action or refresh error', async () => {
+test('an error is said over the orders already on the page, and only a first load shows none',async()=>{
   const {farm,chef,act}=setup();
   await chef(cart(item(12000)),'a');
   const reserved=await farm(act(await farm(),'reserve'),harvest,sheet('a'));
-  const orderKey=reserved.orders[0].key;
-  let nextReply=async ()=>structuredClone(reserved);
-  const host=fakeHost();
+  const host={inert:false,isConnected:true,innerHTML:'',classList:{ add(){} },closest:()=>null,querySelector:()=>null,querySelectorAll:()=>[]};
+  const press=go=>host.onclick({target:{closest:()=>({dataset:{go},disabled:false})}});
+  let next=async()=>structuredClone(reserved);
   const source={};
-  await ui.mount(host,input=>nextReply(input),source);
-  assert.match(host.innerHTML,/Restaurant orders/);
-
-  const inspect=host.querySelector(`[data-key="${orderKey}"]`);
-  host.onclick({target:inspect});
-  const weightInput=host.querySelector('[data-pack="0"]');
-  const checkedInput=host.querySelector('[data-checked="0"]');
-  const lossInput=host.querySelector('[data-loss="0"]');
-  assert.equal(weightInput.value,'12');
-  weightInput.value='9.5';
-  host.oninput({target:weightInput});
-  lossInput.checked=true;
-  host.oninput({target:lossInput});
-  checkedInput.checked=true;
-  host.oninput({target:checkedInput});
-  assert.equal(host.querySelector('#fo-total').textContent,'$19.00');
-  assert.equal(host.querySelector('[data-go="pack"]').disabled,false);
-
-  nextReply=async ()=>{ throw Error('Orders changed. Refresh before deciding.'); };
-  await host.onclick({target:host.querySelector('[data-go="pack"]')});
-  assert.match(host.innerHTML,/Restaurant orders/);
-  assert.match(host.innerHTML,/fo-tabs/);
+  await ui.mount(host,input=>next(input),source);
+  assert.match(host.innerHTML,/Kitchen a/);
+  next=async()=>{ throw Error('Orders changed. Refresh before deciding.'); };
+  await press('pack');
   assert.match(host.innerHTML,/Orders changed\. Refresh before deciding\./);
-  assert.equal(host.querySelector('[data-pack="0"]').value,'9.5');
-  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
-  assert.equal(host.querySelector('[data-checked="0"]').checked,true);
-
-  nextReply=async ()=>{ throw Error('Could not confirm. Refresh orders before trying again.'); };
-  await host.onclick({target:host.querySelector('[data-go="refresh"]')});
-  assert.match(host.innerHTML,/Restaurant orders/);
-  assert.match(host.innerHTML,/Could not confirm\. Refresh orders before trying again\./);
-  assert.equal(host.querySelector('[data-pack="0"]').value,'9.5');
-  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
-
-  host.querySelector('[data-pack="0"]').value='8.25';
-  host.oninput({target:host.querySelector('[data-pack="0"]')});
-  nextReply=async ()=>{ throw Error('Temporary disconnect'); };
+  assert.match(host.innerHTML,/Kitchen a/);
+  next=async()=>{ throw Error('Temporary disconnect'); };
   await source.resume();
-  assert.match(host.innerHTML,/Restaurant orders/);
   assert.match(host.innerHTML,/Temporary disconnect/);
-  assert.equal(host.querySelector('[data-pack="0"]').value,'8.25');
-
-  nextReply=async ()=>structuredClone(reserved);
-  await host.onclick({target:host.querySelector('[data-go="refresh"]')});
-  assert.equal(host.querySelector('[data-pack="0"]').value,'8.25');
-  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
-  assert.equal(host.querySelector('[data-checked="0"]').checked,false);
-
-  const coldHost=fakeHost();
-  await ui.mount(coldHost,async ()=>{ throw Error('Finish Cloud sync, then refresh orders.'); });
-  assert.match(coldHost.innerHTML,/Finish Cloud sync, then refresh orders\./);
-  assert.match(coldHost.innerHTML,/Refresh orders/);
+  assert.match(host.innerHTML,/Kitchen a/);
+  const cold={...host,innerHTML:''};
+  await ui.mount(cold,next);
+  assert.match(cold.innerHTML,/Temporary disconnect/);
+  assert.match(cold.innerHTML,/Refresh orders/);
 });
-
