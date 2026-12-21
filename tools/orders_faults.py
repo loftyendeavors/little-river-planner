@@ -32,6 +32,17 @@ faults = [
     ("service.mjs", "for (let n = 0; n < 4; n++) {\n    const snapshot = await read(env);", "for (let n = 0; n < 1; n++) {\n    const snapshot = await read(env);"),
     ("js/orders.js", "else error = text;", "else { error = text; data = null; }"),
     ("book.mjs", "o.buyer === sheet.restaurant.id && o.season", "o.season"),
+    ("book.mjs", "check(o.state !== 'final', 'This order is packed. It can no longer be taken back.',409);", "o.state = 'declined';"),
+    ("book.mjs", "check(others + same.reduce((n,x) => n + x.requested,0) <= cap,", "check(true,"),
+    ("book.mjs", "check(others + same.reduce((n,x) => n + x.requested,0) <= cap,", "check(others + same.reduce((n,x) => n + (x.approved ?? x.requested),0) <= cap,"),
+    ("book.mjs", "check(others + same.reduce((n,x) => n + x.requested,0) <= cap,", "check(others + same.reduce((n,x) => n + x.requested,0) < cap,"),
+    ("book.mjs", "({ approved, sku, reservationReason, declineReason, ...asked }) => asked", "({ reservationReason, declineReason, ...asked }) => asked"),
+    ("book.mjs", "    delete o.planned;\n", ""),
+    ("notifications.mjs", "if (waiting) book.outbox = queue.filter(j=>j!==waiting);", "if (false) book.outbox = queue;"),
+    ("notifications.mjs", "    else told = true;\n", ""),
+    ("notifications.mjs", "order.notices = (order.notices || []).filter(k=>!['reserve','decline','reopen'].includes(k));", ""),
+    ("notifications.mjs", "(order.reopened ? '-'+order.reopened : '')", "''"),
+    ("lrf-plan-sync.js", "['approve','reserve','reopen']", "['approve','reserve']"),
 ]
 
 def test(folder):
@@ -49,7 +60,7 @@ with TemporaryDirectory() as temp:
     if test(scratch).returncode:
         raise SystemExit("Test fixture incomplete")
     for name, old, new in faults:
-        file = scratch / name if "/" in name else scratch / "worker" / "orders" / name
+        file = scratch / name if "/" in name else scratch / "worker" / name if name.startswith("lrf-") else scratch / "worker" / "orders" / name
         source = file.read_text()
         assert source.count(old) == 1, old
         file.write_text(source.replace(old, new))

@@ -538,10 +538,12 @@
     const offered = r => denied(r) ? 0 : Math.round(Number(r.value)*1000);
 
     // Unfinished packing, kept while this panel is open.
+    // They belong to one approval: an order taken back and approved again, here or on another device, starts afresh.
     const packEdits = new Map();
+    const approval = o => JSON.stringify(o.lines.map(holdOf));
     function editsFor(o) {
-      if (packEdits.get(o.key)?.length!==o.lines.length) {
-        packEdits.set(o.key,o.lines.map(l=>({value:String(holdOf(l)/1000),checked:false})));
+      if (packEdits.get(o.key)?.approval!==approval(o)) {
+        packEdits.set(o.key,Object.assign(o.lines.map(l=>({value:String(holdOf(l)/1000),checked:false})),{approval:approval(o)}));
       }
       return packEdits.get(o.key);
     }
@@ -549,7 +551,7 @@
     function settleTicks() {
       for (const [key,edits] of packEdits) {
         const o = data.orders.find(x=>x.key===key);
-        if (o?.state!=='reserved') { packEdits.delete(key); continue; }
+        if (o?.state!=='reserved' || edits.approval!==approval(o)) { packEdits.delete(key); continue; }
         const amounts = crateDraft(o,edits)?.amounts;
         if (!amounts) { packEdits.delete(key); continue; }
         onHand(data,o,amounts).forEach((have,i)=>{ if (amounts[i]===null || amounts[i]>have) edits[i].checked = false; });
@@ -571,7 +573,7 @@
     function head(o) {
       const [word,tone] = status(o);
       return `<header><div><h3>${esc(o.name)}</h3><p>${icon('cal')}Delivery · ${date(o.day)}</p></div>
-        <div><span class="fo-dot ${tone}">${word}</span><small>${itemCount(o)} · Order ${esc(o.key.slice(0,4).toUpperCase())}</small></div></header>
+        <div><span class="fo-row">${data.reopen && ['reserved','declined'].includes(o.state)?button('reopen','Undo',`aria-label="Undo: put ${esc(o.name)} back in review"`):''}<span class="fo-dot ${tone}">${word}</span></span><small>${itemCount(o)} · Order ${esc(o.key.slice(0,4).toUpperCase())}</small></div></header>
         ${o.note?`<p class="fo-note">${esc(o.note)}</p>`:''}`;
     }
     const heads = names => names.map(([t,c=''])=>`<div class="fo-th ${c}">${t}</div>`).join('');
@@ -642,7 +644,6 @@
     }
     function packing(o) {
       const edits = editsFor(o), live = o.lines.filter(holdOf).length;
-      const ask = confirm==='decline';
       return `<section class="fo-card fo-det" data-panel>${head(o)}
         <div class="fo-pr"><div><b id="fo-count"></b><i><u></u></i></div>${button('all','Mark all packed','class="big"')}</div>
         <div class="fo-grid fo-pk">${heads([['Product'],['Requested'],['Packed'],['Amount','n']])}
@@ -659,8 +660,7 @@
         }).join('')}</div>
         <footer><p class="late" id="fo-hint" role="status"></p>
           ${data.mode==='off' && live?'<p class="fo-note">Finish packing opens when QuickBooks is connected.</p>':''}
-          <div class="fo-foot">${ask?`<p>Decline this order and free its stock? The chef will see it was declined.</p>${button('back','Keep it','class="big"')}${button('decline-yes','Decline order','class="big red grow"')}`:
-          `<div class="fo-tot"><small>Packed total</small><b id="fo-total"></b></div>${button('decline','Decline','class="big quiet red"')}${button('pack','Finish packing','class="big main grow"')}`}</div></footer></section>`;
+          <div class="fo-foot"><div class="fo-tot"><small>Packed total</small><b id="fo-total"></b></div>${button('decline','Decline','class="big quiet red"')}${button('pack','Finish packing','class="big main grow"')}</div></footer></section>`;
     }
     // Typing changes these figures in place, so a press on Finish packing is never lost to a redraw.
     function updatePack() {
@@ -699,7 +699,6 @@
       $('.fo-pr u').style.width = (live?done/live*100:0)+'%';
       $('[data-go="all"]').disabled = short || !!hint || done===live;
       $('#fo-hint').innerHTML = hint;
-      if (confirm) return;
       $('#fo-total').textContent = draft.amount===null ? '—' : cash(draft.amount);
       $('[data-go="pack"]').disabled = done<live || short || !draft.amount || data.mode==='off';
     }
@@ -995,8 +994,10 @@
     }
 
     // ---- the page ----
-    function say(text) {
+    let undoKey = '';
+    function say(text,undo='') {
       confirmed = text;
+      undoKey = undo;
       clearTimeout(sayTimer);
       sayTimer = setTimeout(()=>{ confirmed = ''; $('.fo-say')?.remove(); },6000);
       sayTimer.unref?.();
@@ -1029,7 +1030,7 @@
         ${tab==='orders'?ordersTab():tab==='sheet'?sheetTab():stockTab()}
         <small class="fo-end">${[mail,data.mode==='sandbox'?'QuickBooks sandbox':data.mode==='off'?'QuickBooks not connected':''].filter(Boolean).join(' · ')}</small>
         ${modal?`<dialog class="fo-dialog" aria-label="${modal.kind==='use'?'Other use':'Record harvest'}"><h3>${modal.kind==='use'?'Other use':'Record harvest'}</h3>${modal.kind==='use'?useForm():pickForm()}</dialog>`:''}
-        ${confirmed?`<div class="fo-say" role="status"><span>${confirmed}</span></div>`:''}`;
+        ${confirmed?`<div class="fo-say" role="status"><span>${confirmed}</span>${undoKey && data.reopen?button('reopen','Undo',`data-key="${esc(undoKey)}"`):''}</div>`:''}`;
       for (const node of host.querySelectorAll('[data-photo]')) {
         const {row,variant,label,photo} = node.dataset;
         if (root.LRFThumbs?.el) node.append(root.LRFThumbs.el({cropId:cropOf(row),varietyId:variant || undefined,label,size:Number(photo)}));
@@ -1063,7 +1064,7 @@
         reconcileSplits();
         // Approving one share changes the group behind the others. That is this press, not news.
         if (input.action.startsWith('reserve')) error = '';
-        if (done) say(done());
+        if (done) say(done(),['reserve','decline'].includes(input.action) ? input.key : '');
         if (input.action==='reserve' && reviewingSplit && weekOrders(active().week).length) tab = 'sheet';
         reviewingSplit = false;
         if (!active()) selected = (listed().find(o=>o.state==='pending') || listed().find(o=>!finished(o)) || listed()[0])?.key;
@@ -1089,6 +1090,20 @@
         const now = active(), name = esc(o.name);
         return action==='reserve' ? name+' approved. It is on the harvest sheet.' : action==='decline' ? name+' declined.' :
           action==='pack' ? name+' packed. Final total '+cash(total(now))+'.' : action==='dispatch' ? name+' is on the way.' : 'Invoice queued again.';
+      });
+    }
+    // Undo puts the request back in review with the choices that were made on it.
+    async function reopen(o) {
+      const rows = o.lines.map(l=>{
+        const reason = l.declineReason || l.reservationReason;
+        return {choice:denials.includes(reason) ? reason : l.approved ? 'approve' : null,value:String((l.approved || l.requested)/1000)};
+      });
+      selected = o.key;
+      tab = 'orders';
+      await run({action:'reopen',key:o.key,buyer:o.buyer,year:o.season},()=>{
+        reviews.set(reviewKey(o),{stamp:signature(o),rows});
+        saveReview(o);
+        return esc(o.name)+' is back in review.';
       });
     }
     function choose(key) {
@@ -1215,9 +1230,10 @@
       }
       if (k==='pack') return decide('pack',{packed:crateDraft(o,editsFor(o)).amounts.map(amount=>({amount,loss:false}))});
       if (k==='retry') return decide('retry');
-      if (k==='decline-yes') return decide('decline');
+      if (k==='decline') return decide('decline');
+      if (k==='reopen') return reopen(b.dataset.key ? data.orders.find(x=>x.key===b.dataset.key) : o);
       if (k==='dispatch-yes') return decide('dispatch');
-      if (k==='decline' || k==='dispatch' || k==='back') {
+      if (k==='dispatch' || k==='back') {
         confirm = k==='back' ? '' : k;
         return paint();
       }
