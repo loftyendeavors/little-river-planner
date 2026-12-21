@@ -875,19 +875,22 @@ async function hsKeep(bucket, id, change) {
   throw hwProblem(503, 'The clocks’ record is busy. Try again shortly.');
 }
 /** Write down what was sent, for the waiting list, its Cancel, and the check that nobody changed it since. A change on top of one the clock
- *  has not had yet takes its place, and its Cancel goes back to what the clock still holds; where that is what was just sent, nothing waits. */
-const hsNote = (env, clock, saves, meant) => hwChange(env.PLAN, state => {
+ *  has not had yet takes its place, and its Cancel goes back to what the clock still holds; where that is what was just sent, nothing waits.
+ *  A clock that is connected takes a change in moments, so there each change stands on the one before it. */
+const hsNote = (env, clock, saves, meant, online) => hwChange(env.PLAN, state => {
   const at = Math.floor(Date.now() / 1000), set = { ...(state.programs || {}) };
   let changes = (Array.isArray(state.changes) ? state.changes : []).filter(c => c.reached == null || at - c.at < 40 * 86400);
   for (const s of saves.filter(x => x.kind !== 'same' && x.took !== false)) {
     const program = s.after ? s.after.id : s.before ? s.before.id : null, old = program && changes.find(c => c.program === program && c.reached == null);
-    const before = old ? old.before : s.before, after = s.kind === 'remove' ? null : s.next;
+    const before = old && !online ? old.before : s.before, after = s.kind === 'remove' ? null : s.next;
     if (old) changes = changes.filter(c => c !== old);
     if (s.took !== true || (before && after ? hsSets(before) !== hsSets(after) : before || after)) changes.push({ id: b64url(crypto.getRandomValues(new Uint8Array(9))), at, c: clock.id, cn: clock.name, relays: s.relays, program, before, after, took: s.took, reached: null, meant });
     if (program && s.took && after) set[program] = hsSets(after); else if (program && s.took) delete set[program];
   }
   state.changes = changes.slice(-HS.changes); state.programs = set;
 });
+/** Hydrawise has the change whatever becomes of our record of it: a record that cannot be written is said as that, never as a change that failed. */
+const hsLate = async work => { try { await work(); return {}; } catch (_) { return { note: 'Done. The planner could not write it down, so Cancel and Put back may not know of it.' }; } };
 /** A send that could not be read back is settled by the next read of that clock's programs. */
 const hsSettle = (env, id, programs) => hwChange(env.PLAN, state => {
   const open = (Array.isArray(state.changes) ? state.changes : []).filter(c => c.c === id && c.took === null);
@@ -925,11 +928,12 @@ async function hsSend(request, env, origin, now) {
     const going = saves.filter(s => !changed.includes(s)), sending = going.filter(s => s.kind !== 'same');
     if (sending.length) await hsKeep(env.PLAN, clock.id, kept => { for (const s of sending) for (const r of s.relays) if (!Object.hasOwn(kept.zones, r)) kept.zones[r] = { at: now, program: s.before }; });
     const { others } = await hsCarry(env, now, clock.id, read, going);
-    if (sending.length) await hsNote(env, clock, going, hwText(ask.meantFor));
-    const made = going.filter(s => s.kind === 'create' && s.took).map(s => s.after.id);
-    if (made.length) await hsKeep(env.PLAN, clock.id, kept => { kept.made = [...new Set([...(kept.made || []), ...made])]; });
+    const made = going.filter(s => s.kind === 'create' && s.took).map(s => s.after.id), late = await hsLate(async () => {
+      if (made.length) await hsKeep(env.PLAN, clock.id, kept => { kept.made = [...new Set([...(kept.made || []), ...made])]; });
+      if (sending.length) await hsNote(env, clock, going, hwText(ask.meantFor), read.online);
+    });
     const rows = hsRows(read, going, [...first, ...refused]);
-    return json(200, { ok: rows.every(r => r.took === true), online: read.online, zones: rows, ...(others.length ? { others } : {}) }, origin);
+    return json(200, { ok: rows.every(r => r.took === true), online: read.online, zones: rows, ...late, ...(others.length ? { others } : {}) }, origin);
   });
 }
 /** POST /hw/schedule/putback { controller, zones: [station] }: the schedule those zones had before the planner first changed them. */
@@ -956,11 +960,12 @@ async function hsPutBack(request, env, origin, now) {
     }
     const plan = hsPlan(read, wants, true); saves.push(...plan.saves);
     const { others } = await hsCarry(env, now, clock.id, read, saves);
-    await hsNote(env, clock, saves, 'Put back');
-    const back = saves.filter(s => s.kind === 'same' || s.took === true).flatMap(s => s.relays);
-    if (back.length) await hsKeep(env.PLAN, clock.id, k => { for (const r of back) delete k.zones[r]; });
+    const back = saves.filter(s => s.kind === 'same' || s.took === true).flatMap(s => s.relays), late = await hsLate(async () => {
+      if (back.length) await hsKeep(env.PLAN, clock.id, k => { for (const r of back) delete k.zones[r]; });
+      await hsNote(env, clock, saves, 'Put back', read.online);
+    });
     const rows = hsRows(read, saves, [...refused, ...plan.refused]);
-    return json(200, { ok: rows.every(r => r.took === true), online: read.online, zones: rows, ...(others.length ? { others } : {}) }, origin);
+    return json(200, { ok: rows.every(r => r.took === true), online: read.online, zones: rows, ...late, ...(others.length ? { others } : {}) }, origin);
   });
 }
 /** POST /hw/waiting/cancel { controller, id }: a change the clock has not had yet is taken back, to what the clock still holds. */
@@ -978,10 +983,11 @@ async function hsCancel(request, env, origin, now) {
     const was = change.before, saves = [{ kind: was ? 'update' : 'remove', relays: change.relays, before: p, next: was ? { ...p, days: was.days, starts: was.starts, zones: was.zones } : p }];
     await hsCarry(env, now, clock.id, read, saves);
     if (saves[0].took !== true) return json(502, { error: saves[0].error || 'Hydrawise did not take it back. Look at it there.' }, origin);
-    await drop();
-    return json(200, { ok: true }, origin);
+    return json(200, { ok: true, ...(await hsLate(drop)) }, origin);
   });
 }
+/** When the morning's check is next tried after a failure: a sign-in refused not again until the next morning, or Hydrawise could lock the user out; anything else in an hour. */
+const hsNext = (error, now) => (error.signin ? { day: hsDay(now).day } : { next: now + 3600 });
 /** Keep how the sign-in and the last read of the programs went. */
 const hsMark = (env, now, error, more) => hwChange(env.PLAN, state => { const was = state.sign || {}; state.sign = error ? { ok: false, at: now, since: was.ok === false ? was.since : now, why: error.message, ...more } : { ok: true, at: now, ...more }; });
 /** GET /hw/programs?controller=…: a clock's programs as Hydrawise holds them now. */
@@ -993,7 +999,7 @@ async function hsPrograms(env, origin, url, now) {
     await hsSettle(env, clock.id, read.programs);
     await hsMark(env, now, null, { day: hsDay(now).day });
     return json(200, { controller: clock.id, name: clock.name, online: read.online, zones: read.zones, programs: read.programs }, origin);
-  } catch (error) { if (error.hw) await hsMark(env, now, error, { day: hsDay(now).day }); throw error; }
+  } catch (error) { if (error.hw) await hsMark(env, now, error, hsNext(error, now)); throw error; }
 }
 const hsDay = now => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: HS.zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now * 1000)).map(x => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) }; };
 /** Each morning from 6: sign in and read every clock's programs, so that a way in that has stopped working is known that day, not when a week is approved. */
@@ -1003,8 +1009,7 @@ async function hsMorning(env, now) {
   const { state, out } = await hwChange(env.PLAN, s => { const was = s.sign || {}; if (hour < HS.hour || was.day === day || now < (was.next || 0) || !s.controllers.length) return false; s.sign = { ...was, next: now + 3600 }; return true; });
   if (!out) return;
   try { for (const c of state.controllers) await hsSettle(env, c.id, (await hsRead(env, now, c.id)).programs); await hsMark(env, now, null, { day }); }
-  // a sign-in refused is not tried again until the next morning, or Hydrawise could lock the user out; anything else is tried in an hour
-  catch (error) { if (!error.hw) throw error; await hsMark(env, now, error, error.signin ? { day } : { next: now + 3600 }); }
+  catch (error) { if (!error.hw) throw error; await hsMark(env, now, error, hsNext(error, now)); }
 }
 async function irrigation(request, env, origin, path, url, now, seen) {
   const method = request.method, keyed = typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY.length > 0;

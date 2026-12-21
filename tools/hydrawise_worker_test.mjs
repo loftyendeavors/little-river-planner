@@ -402,6 +402,13 @@ f = await start(); await week(f, 22, { station: 1, seconds: 840 }); const w1 = (
 a = await post(f, 'hw/waiting/cancel', { controller: 22, id: w1.id });
 check('and what it already has cannot be cancelled, only put back', a.status === 409 && /Put the schedule back/.test(a.error) && f.app.programs[22][0].minutes[1] === 14, a);
 
+f = await start(); await week(f, 22, { station: 1, seconds: 840 }); await week(f, 22, { station: 1, seconds: 900 }); s = await status(f, f.t);
+a = await post(f, 'hw/waiting/cancel', { controller: 22, id: s.waiting[0].id });
+check('on a clock that is connected, Cancel takes back the last change alone', s.waiting.length === 1 && a.ok && f.app.programs[22][0].minutes[1] === 14, { a, p: f.app.programs[22] });
+f = await start(); { const put = f.bucket.put.bind(f.bucket); f.bucket.put = async (key, value, options) => (f.app.saves.length && key === 'hw/state' ? null : put(key, value, options));
+  a = await week(f, 22, { station: 1, seconds: 840 }); f.bucket.put = put;
+  check('a change that went is said to have gone, even where it could not be written down', a.status === 200 && a.ok && /could not write it down/.test(a.note || '') && f.app.programs[22][0].minutes[1] === 14, a); }
+
 // the sign-in
 f = await start(); await week(f, 22, { station: 1, seconds: 840 }); await week(f, 22, { station: 1, seconds: 900 });
 check('one sign-in serves until it runs out', f.app.signins === 1, f.app.signins);
@@ -425,6 +432,9 @@ f.app.broken = true; later(86400 - 3700); await worker.scheduled({}, f.env); s =
 check('a morning it no longer works is written down, with why', s.schedule.ok === false && /not what it was/.test(s.schedule.why) && since === epoch(), s.schedule);
 later(3700); await worker.scheduled({}, f.env); s = await status(f, f.t); check('it is tried again within the hour, and keeps when it began', s.schedule.ok === false && s.schedule.since === since && s.schedule.at === epoch(), s.schedule);
 f.app.broken = false; later(3700); await worker.scheduled({}, f.env); s = await status(f, f.t); check('and says so when it is well', s.schedule.ok === true, s.schedule);
+clock = Date.UTC(2026, 6, 20, 6, 0, 0); f = await start(); f.app.broken = true; r = await ask(f, 'hw/programs?controller=22', { token: f.t }); f.app.broken = false;   // 2 am, by hand, and it failed
+later(4 * 3600 + 60); await worker.scheduled({}, f.env); s = await status(f, f.t);
+check('a look by hand that failed at night does not stop that morning\'s check', r.status === 502 && s.schedule.ok === true && s.schedule.at === epoch(), s.schedule);
 f = await start('all', { HYDRAWISE_PASSWORD: 'not it' }); for (let i = 0; i < 8; i++) { await worker.scheduled({}, f.env); later(3700); }
 check('a password Hydrawise refuses is tried once a morning, not every hour', f.app.signins === 1, f.app.signins);
 a = await (await ask(f, 'hw/programs?controller=22', { token: f.t })).json(); f.env.HYDRAWISE_PASSWORD = f.app.password;
