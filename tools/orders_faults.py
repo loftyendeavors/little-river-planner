@@ -43,6 +43,22 @@ faults = [
     ("notifications.mjs", "order.notices = (order.notices || []).filter(k=>!['reserve','decline','reopen'].includes(k));", ""),
     ("notifications.mjs", "(order.reopened ? '-'+order.reopened : '')", "''"),
     ("lrf-plan-sync.js", "['approve','reserve','reopen']", "['approve','reserve']"),
+    ("connection.mjs", "ask.state !== state", "false"),
+    ("connection.mjs", "ask.until < now", "false"),
+    ("connection.mjs", "  delete data.pending;\n", ""),
+    ("connection.mjs", "if (!at(k,data) || !data.confirmed) return base;", "if (!at(k,data)) return base;"),
+    ("connection.mjs", "data.mode === k.mode ?", "true ?"),
+    ("connection.mjs", "...(same ? next.data : {})", "...next.data"),
+    ("connection.mjs", "need(k.mode === 'sandbox',", "need(true,"),
+    ("connection.mjs", "need(id(pick) && c,", "need(true,"),
+    ("connection.mjs", "    await env.BOOK.delete(tokenFile(ctx,where));\n", ""),
+    ("connection.mjs", "const customers = {...data.customers}, chosen", "const customers = {}, chosen"),
+    ("book.mjs", "c.unit ? c.kind || 'veg' : 'micro'", "c.kind || 'veg'"),
+    ("quickbooks.mjs", "{SalesTermRef:{value:bill.term}}", "{}"),
+    ("service.mjs", "if (input.to !== to)", "if (false)"),
+    ("service.mjs", "if (job.mail && !(", "if (false && !("),
+    ("service.mjs", "  await write(env,snap);\n  const outcome = await mailInvoice(env,job,to,send);", "  const outcome = await mailInvoice(env,job,to,send);"),
+    ("quickbooks.mjs", "res && res.status < 500 && res.status !== 408 ? { state:'failed'", "true ? { state:'failed'"),
 ]
 
 def test(folder):
@@ -56,7 +72,7 @@ with TemporaryDirectory() as temp:
     for directory in ["tools", "js", "worker"]:
         copytree(root / directory, scratch / directory, ignore=lambda d, names: [
             n for n in names if n not in ["fake_r2.mjs", "orders_test.mjs", "orders.js",
-                "sales.js", "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "service.mjs", "notifications.mjs"]])
+                "sales.js", "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "connection.mjs", "service.mjs", "notifications.mjs"]])
     if test(scratch).returncode:
         raise SystemExit("Test fixture incomplete")
     for name, old, new in faults:

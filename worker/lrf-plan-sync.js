@@ -1577,7 +1577,7 @@ async function orderBridge(request, env, bucket, origin, token) {
       return reply(412,{error:'The harvest changed during review. Refresh orders.'});
     }
     const result = await env.ORDERS.fetch('https://orders/' + (token ? 'kitchen' : 'farm'),{
-      method:'POST',body:JSON.stringify({input,sheet:group ? undefined : sheets[0],sheets:group ? sheets : undefined,
+      method:'POST',body:JSON.stringify({input,origin:token ? undefined : new URL(request.url).origin,sheet:group ? undefined : sheets[0],sheets:group ? sheets : undefined,
         harvest:token ? undefined : harvest})
     });
     return reply(result.status,await result.json());
@@ -1649,6 +1649,17 @@ export default {
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
       if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      // Intuit sends the grower's browser back here after his sign-in. The one-time state it carries is checked by the order service.
+      if (url.pathname==='/quickbooks/callback' && request.method==='GET' && !origin && env.ORDERS) {
+        const [code,state,realmId] = ['code','state','realmId'].map(k => url.searchParams.get(k) || '');
+        const done = await env.ORDERS.fetch('https://orders/connect',{method:'POST',body:JSON.stringify({code,state,realmId})})
+          .then(r => r.json()).then(r => r.ok === true).catch(() => false);
+        return new Response(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>QuickBooks</title><p style="font:18px/1.5 system-ui;margin:15vh auto;max-width:24em;padding:0 1em">${done ?
+          'QuickBooks is signed in. Close this page, go back to Orders in the planner, and check the company name.' :
+          'QuickBooks was not connected. Close this page and press Connect QuickBooks in the planner again.'}</p></html>`,
+          { status:done ? 200 : 400, headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-frame-options':'DENY',
+            'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'"} });
+      }
       // A mail claim uses a dedicated sender credential, never a chef or planner login.
       if (url.pathname==='/order-mail' && request.method==='POST' && !origin && env.ORDERS) {
         const headers = new Headers();
