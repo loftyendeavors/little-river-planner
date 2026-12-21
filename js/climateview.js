@@ -1354,5 +1354,11 @@
     document.addEventListener('keydown', keys);
     follow();
   }
-  root.LRFClimateView = { init, on, phoneLine };
+  // The walk can use the house days already read on this account. No polling
+  // from Water, and no stale readings from the previous sign-in.
+  function walkDays() {
+    if (!on() || !signIn || signIn !== Service.signIn() || !live.now || !live.status?.configured) return null;
+    return H.shape(records(), live, Date.now());
+  }
+  root.LRFClimateView = { init, on, phoneLine, walkDays };
 })(window);
