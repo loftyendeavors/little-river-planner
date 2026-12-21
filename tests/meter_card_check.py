@@ -286,30 +286,71 @@ try:
             app_page.goto(f'http://127.0.0.1:{app_server.server_port}/index.html', wait_until='domcontentloaded')
             app_page.wait_for_function('window.LRFApp?.state.ready && Boolean(window.LRFMeterView)')
 
-            # Verify readMeterScale seam has zero rule arithmetic when #801 is absent, and honours #801 output when supplied
+            # Verify readMeterScale seam has zero rule arithmetic when #801 is absent, and honours #801 output via scale, ctx.soilWaterResult, and LRFCore.meterReading
             seam = app_page.evaluate("""() => {
-              const noRule = LRFMeterView.readMeterScale({ sensor: 18, placement: { id: 'p1', marks: { full: { reading: 27, at: '2027-03-16' }, refill: { reading: 17, at: '2027-05-30' } } } });
+              const pMarked = { id: 'p1', marks: { full: { reading: 27, at: '2027-03-16' }, refill: { reading: 17, at: '2027-05-30' } } };
+              const noRule = LRFMeterView.readMeterScale({ sensor: 18, placement: pMarked });
               const withRule = LRFMeterView.readMeterScale({
                 sensor: 18,
-                scale: { source: 'meter', pctUsable: 62, state: 'near', refillPct: 58, idealPct: [66, 100], marks: { full: { reading: 27, at: '2027-03-16' }, refill: { reading: 17, at: '2027-05-30' } } }
+                scale: { source: 'meter', pctUsable: 62, state: 'near', refillPct: 58, idealPct: [66, 100], marks: pMarked.marks }
               });
-              return { noRule, withRule };
+              const hasCore = Boolean(window.LRFCore);
+              const hasWrongCore = Boolean(window.LRFFarmCore);
+              const hadMeterReading = hasCore && typeof window.LRFCore.meterReading === 'function';
+              const withSoilWater = LRFMeterView.readMeterScale({
+                placement: pMarked,
+                sensor: 18,
+                soilWaterResult: {
+                  bands: { source: 'meter', refill: 58, ideal: [66, 100], fullSensor: 27, refillSensor: 17 },
+                  meters: [{ placementId: 'p1', sensor: 18, pctUsable: 62, state: 'near' }]
+                }
+              });
+              let withCoreRule = null;
+              let withCoreMarked = null;
+              const orig = window.LRFCore?.meterReading;
+              try {
+                window.LRFCore.meterReading = (p, ctx) => ({
+                  bands: { source: p.marks?.full && p.marks?.refill ? 'meter' : 'table', refill: 58, ideal: [66, 100], fullSensor: 28, refillSensor: 18 },
+                  reading: { sensor: ctx.sensor, pctUsable: 60, state: 'near' }
+                });
+                withCoreRule = LRFMeterView.readMeterScale({ placement: { id: 'p2' }, sensor: 24 });
+                withCoreMarked = LRFMeterView.readMeterScale({ placement: pMarked, sensor: 24 });
+              } finally {
+                if (orig === undefined) delete window.LRFCore.meterReading;
+                else window.LRFCore.meterReading = orig;
+              }
+              return { noRule, withRule, hasCore, hasWrongCore, hadMeterReading, withSoilWater, withCoreRule, withCoreMarked };
             }""")
             check(f'app @{width}px: readMeterScale never fakes % of usable water without #801 and reads rule output cleanly',
                   seam['noRule']['pctUsable'] is None and seam['noRule']['estimated'] is True and seam['noRule']['source'] == 'table'
                   and seam['withRule']['pctUsable'] == 62 and seam['withRule']['state'] == 'near' and seam['withRule']['estimated'] is False,
                   seam)
+            check(f'app @{width}px: readMeterScale connects to LRFCore.meterReading and reads ctx.soilWaterResult when meterReading is absent',
+                  seam['hasCore'] and not seam['hasWrongCore'] and not seam['hadMeterReading']
+                  and seam['withSoilWater']['pctUsable'] == 62 and seam['withSoilWater']['state'] == 'near'
+                  and seam['withSoilWater']['source'] == 'meter' and seam['withSoilWater']['estimated'] is False
+                  and seam['withCoreRule']['pctUsable'] == 60 and seam['withCoreRule']['fullSensor'] == 28
+                  and seam['withCoreRule']['refillSensor'] == 18 and seam['withCoreRule']['estimated'] is True
+                  and seam['withCoreMarked']['pctUsable'] == 60 and seam['withCoreMarked']['source'] == 'meter'
+                  and seam['withCoreMarked']['estimated'] is False,
+                  seam)
 
-            # Seed an outdoor probe, a moved greenhouse probe (April on bed 1 -> May on bed 2), and multi-day + soilDays summaries
+            # Seed an outdoor probe, a moved non-House-A greenhouse probe (April on bed 1 -> May on bed 2), and multi-day + soilDays summaries
             seeded = app_page.evaluate("""() => {
               const plan = LRFApp.state.plan;
               const gardens = plan.gardens.filter(g => g.active !== false);
-              const covered = gardens.find(g => g.type === 'greenhouse' || g.type === 'tunnel') || gardens[0];
-              const outdoor = gardens.find(g => g.id !== covered.id && g.type !== 'greenhouse' && g.type !== 'tunnel') || gardens[1] || gardens[0];
+              const isHouseAName = g => /\\bhouse\\s*a\\b/i.test(String(g.name || ''));
+              const houseA = gardens.find(isHouseAName) || null;
+              const covered = gardens.find(g => (g.type === 'greenhouse' || g.type === 'tunnel') && !isHouseAName(g))
+                || gardens.find(g => g.type === 'greenhouse' || g.type === 'tunnel')
+                || gardens[0];
+              const outdoor = gardens.find(g => g.id !== covered.id && !isHouseAName(g) && g.type !== 'greenhouse' && g.type !== 'tunnel')
+                || gardens[1] || gardens[0];
               const cBeds = plan.beds.filter(b => b.gardenId === covered.id && b.active !== false);
               const cBedOld = cBeds[0];
               const cBedNew = cBeds[1] || cBeds[0];
               const oBed = plan.beds.find(b => b.gardenId === outdoor.id && b.active !== false);
+              const haBed = houseA ? plan.beds.find(b => b.gardenId === houseA.id && b.active !== false) : null;
               let b = LRFApp.state.plan.lrfNext?.waterFeed || {};
               const now = Date.now();
               const iso = h => new Date(now - h * 3600000).toISOString();
@@ -350,7 +391,10 @@ try:
                 summary: { soilmoisture: [22, 25, 23, daySec(8), 12], ec: [1.48, 1.54, 1.51, daySec(8), 12], temperature: [63, 66, 64, daySec(8), 12] }
               };
               LRFApp.saveWaterFeed({ ...b, soil, soilDays }, 'Seed soil meters for check');
-              return { coveredId: covered.id, coveredName: covered.name, outdoorName: outdoor.name, oldDate: dayIso(25) };
+              return {
+                coveredId: covered.id, coveredName: covered.name, outdoorName: outdoor.name,
+                houseAId: houseA ? houseA.id : null, houseABedId: haBed ? haBed.id : null, oldDate: dayIso(25)
+              };
             }""")
 
             # Before #801 (no markMeter): Tasks must NOT show an un-completable March To do
@@ -417,7 +461,7 @@ try:
                   ro_scale_ok,
                   {'scaleText': scale_text[:240]})
 
-            # Now simulate #801 providing LRFEquipment.markMeter: Tasks shows March To do (covered house first), marks save, Water-off cleans up
+            # Now simulate #801 providing LRFEquipment.markMeter: check March To do footer with and without unmarked House A meters
             app_page.evaluate("""() => {
               LRFEquipment.markMeter = (book, id, which, mark) => {
                 const cur = book.probePlacements?.[id];
@@ -428,6 +472,44 @@ try:
             app_page.evaluate("LRFApp.setView('sow')")
             app_page.wait_for_timeout(200)
             tasks_todo = app_page.locator('[data-hook="wf-tasks"] [data-hook="meter-todo"]')
+            rem_no_ha = tasks_todo.locator('[data-hook="meter-todo-remaining"]').inner_text()
+            check(f'app @{width}px: March To do omits House A first when no unmarked meter sits in House A',
+                  tasks_todo.is_visible() and rem_no_ha == '2 meters left' and 'House A first' not in rem_no_ha,
+                  {'remNoHouseA': rem_no_ha, 'covered': seeded['coveredName'], 'outdoor': seeded['outdoorName']})
+
+            ha_ready = bool(seeded['houseAId'] and seeded['houseABedId'])
+            rem_with_ha, first_with_ha, rem_after_ha = '', '', ''
+            if ha_ready:
+                app_page.evaluate("""({ houseAId, houseABedId }) => {
+                  const plan = LRFApp.state.plan;
+                  let b = plan.lrfNext?.waterFeed || {};
+                  const now = Date.now();
+                  const iso = h => new Date(now - h * 3600000).toISOString();
+                  const pHa = LRFEquipment.placeProbe(b, {
+                    gateway: 'House A GW', channel: 'soil_moisture_ec_ch3',
+                    gardenId: houseAId, bedId: houseABedId, spot: 'door', depthIn: 6, startAt: iso(24 * 5)
+                  }, { plan, book: b, uid: () => 'pl-house-a-1' });
+                  b = pHa.book;
+                  const soil = {
+                    ...(b.soil || {}),
+                    'm-ha': { id: 'm-ha', gardenId: houseAId, gateway: 'House A GW', channel: 'soil_moisture_ec_ch3', kind: 'soilmoisture', value: 25, unit: '%', at: iso(1) }
+                  };
+                  LRFApp.saveWaterFeed({ ...b, soil }, 'Seed House A meter for check');
+                }""", seeded)
+                app_page.evaluate("LRFApp.setView('sow')")
+                app_page.wait_for_timeout(200)
+                rem_with_ha = tasks_todo.locator('[data-hook="meter-todo-remaining"]').inner_text()
+                first_with_ha = tasks_todo.locator('[data-hook="meter-todo-item"]').first.inner_text()
+                tasks_todo.locator('[data-hook="meter-todo-full"]').click()
+                app_page.wait_for_timeout(80)
+                tasks_todo.locator('[data-hook="meter-todo-refill"]').click()
+                app_page.wait_for_timeout(80)
+                rem_after_ha = tasks_todo.locator('[data-hook="meter-todo-remaining"]').inner_text()
+            check(f'app @{width}px: March To do appends House A first only while an unmarked House A meter remains',
+                  ha_ready and rem_with_ha == '3 meters left · House A first'
+                  and 'House A' in first_with_ha and rem_after_ha == '2 meters left',
+                  {'haReady': ha_ready, 'remWithHa': rem_with_ha, 'firstWithHa': first_with_ha, 'remAfterHa': rem_after_ha})
+
             tasks_with_seam = tasks_todo.is_visible() and seeded['coveredName'] in tasks_todo.inner_text()
             tasks_todo.locator('[data-hook="meter-todo-full"]').click()
             app_page.wait_for_timeout(100)
