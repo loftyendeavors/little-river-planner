@@ -1637,9 +1637,9 @@ tryCase('water zones with maxMinutes and maxRuns merge whole like the zone’s o
   const withBook = b => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: b } });
   const base = { zones: { z1: { id: 'z1', gardenId: g0.id, name: 'Zone 1', beds: [b0.id], rate: 2 } } };
   const mineOne = WF.setZoneLimits(base, 'z1', { maxMinutes: 45, maxRuns: 10 });
-  const rOne = M.merge(withBook(base), withBook(mineOne), withBook(base), JOIN);
+  const rOne = M.merge(withBook(base), withBook(mineOne), withBook(base));
   const theirsDiff = WF.setZoneLimits(base, 'z1', { maxMinutes: 60 });
-  const rBoth = M.merge(withBook(base), withBook(mineOne), withBook(theirsDiff), JOIN);
+  const rBoth = M.merge(withBook(base), withBook(mineOne), withBook(theirsDiff));
   const zOne = rOne.ok && rOne.plan.lrfNext.waterFeed.zones.z1;
   const zBoth = rBoth.ok && rBoth.plan.lrfNext.waterFeed.zones.z1;
   return [rOne.ok && zOne.maxMinutes === 45 && zOne.maxRuns === 10 && rOne.report.items.length === 0

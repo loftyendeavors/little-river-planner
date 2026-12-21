@@ -395,9 +395,9 @@ tryCase('irrigation zones with maxMinutes and maxRuns fit the plan shape, and ol
   const plan = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: wf } };
   const a = fitsPlan(plan);
   const b = fitsFile(plan);
-  const restored = IO.split(JSON.parse(JSON.stringify(IO.join(plan, split.attic)))).core;
-  const oldLimits = W.readZoneLimits(restored.lrfNext.waterFeed.zones['z-legacy']);
-  const bagLimits = W.readZoneLimits(restored.lrfNext.waterFeed.zones['z-bag']);
+  const restored = JSON.parse(JSON.stringify(asFile(plan))).lrfNextKeep.keep.waterFeed;
+  const oldLimits = W.readZoneLimits(restored.zones['z-legacy']);
+  const bagLimits = W.readZoneLimits(restored.zones['z-bag']);
   const bad = SH.check({ ...plan, lrfNext: { ...plan.lrfNext, waterFeed: { ...wf, zones: { 'z-bad': { ...legacy, maxMinutes: 'sixty' } } } } });
   return [a[0] && b[0] && oldLimits.maxSet === false && oldLimits.maxMinutes === null && bagLimits.maxMinutes === 6 && bagLimits.maxRuns === 12
     && bad.wrong.length === 1 && bad.wrong[0].place === 'lrfNext.waterFeed.zones.*.maxMinutes', { plan: a[1], file: b[1], oldLimits, bagLimits, bad: bad.wrong }];
