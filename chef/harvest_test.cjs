@@ -385,6 +385,8 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.equal(on('2027-08-18',{mode:'Month',month:'2027-6',scope:'All'}).mi,1)
   assert.equal(on('2027-07-20',{mode:'Month',month:'2027-7',scope:'All'}).mi,1)       // a month ahead is kept
   assert.equal(on('2027-07-20',{mode:'Month',scope:'My plan'}).scope,'My plan')
+  assert.equal(on('2027-08-18',{mode:'Weekly',focus:0}).focus,4)
+  assert.equal(on('2027-07-20',{mode:'Weekly',focus:5}).focus,5)
   assert.ok(!deliveryOpen(new Date('2026-12-21T12:00:00')))
   assert.ok(deliveryOpen(new Date('2027-06-22T12:00:00'))&&deliveryOpen(new Date('2027-11-01T12:00:00')))
 }

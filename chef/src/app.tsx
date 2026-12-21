@@ -1,4 +1,4 @@
-import { firstDelivery, openOrders, orderMenu } from './ordering'
+import { firstDelivery, hasOrdered, openOrders, orderMenu } from './ordering'
 import {resolveKitchen} from './return'
 import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
@@ -645,6 +645,7 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
     {!visible.length&&<p className="emptyList">{!rows.length&&scope==='My plan'?'Amounts you enter in Month appear here.':!rows.length&&scope==='My picks'?'Say Yes or Maybe to a crop, or heart a variety, to see it here.':'No harvests for this selection.'}</p>}
     {visible.map((r:Row,j:number)=>{
       const weeks=coverage(r,data.requests)
+      const room=remainingFor(r,data.requests)
       // Height follows the visible dates. Dark green always means the season high.
       const marks:typeof weeks=zoom?focusMonth.weeks.map((i:number)=>weeks[i]):weeks
       const top=Math.max(...marks.map(w=>w.n))
@@ -676,8 +677,9 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
             aria-label={name+', '+weeksText(dates)+'. Peak '+weeksText(highs)+'. Show harvest details'}>{title}</button>
           <div className="mapColumns">{months.map((m:Month,k:number)=>{
             const inside=<><MonthAmount r={r} n={totals[k]}/>{m.weeks.map(i=><GuideMark key={i} weeks={weeks} i={i} top={top}/>)}</>
-            // The first week still to come. A month that is over opens on its first week.
-            const i=m.weeks.find(w=>w>=now&&weeks[w].n)??m.weeks.find(w=>weeks[w].n)
+            // The first week still open: to come, not planned yet, with enough left. Else the first with a harvest.
+            const i=m.weeks.find(w=>w>=now&&weeks[w].n&&!weeks[w].planned&&room[w]>=(r.min||step(r,0)))??
+              m.weeks.find(w=>w>=now&&weeks[w].n)??m.weeks.find(w=>weeks[w].n)
             return i==null?<span className="mapChunk" key={m.weeks[0]}>{inside}</span>:
               <button className="mapChunk supplySpot" key={m.weeks[0]} onClick={()=>locate({r,i})}
                 aria-label={name+', '+MONTH[m.m]+', '+seasonQuantity(r,totals[k])+' available, add an amount'}>{inside}</button>})}</div>
@@ -1692,7 +1694,10 @@ function initialCalendar(data:Saved,today?:Date){
   const mi=[kept>=from?kept:-1,find(true,from),find(false,from),find(false,0)].find(k=>k>=0)??0
   const scope:Scope=old.scope==='All'||old.scope==='My picks'||old.scope==='My plan'?old.scope:
     [...ROWS,...MIXES].some(r=>selectedFor(r,data,'My picks'))?'My picks':'All'
-  return {kind,mi,scope,mode:(['Month','Weekly','Peak'].includes(old.mode)?old.mode:'Season') as ViewMode}
+  // Weekly keeps its own month.
+  const seen=months.findIndex(m=>m.weeks.includes(old.focus))
+  const focus=old.mode==='Weekly'&&seen<from?months[mi].weeks[0]:old.focus??-1
+  return {kind,mi,scope,focus,mode:(['Month','Weekly','Peak'].includes(old.mode)?old.mode:'Season') as ViewMode}
 }
 function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Saved) => Saved) => void, redo: (again?:boolean) => void, durable: boolean }) {
   const kinds=offered()
@@ -1702,7 +1707,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
   const [kind,setKind]=useState<Row['kind']>(start.kind)
   const [mi,setMi]=useState(start.mi)
   const [scope,setScope]=useState<Scope>(start.scope)
-  const [focus,setFocus]=useState(data.calendar?.focus??-1)
+  const [focus,setFocus]=useState<number>(start.focus)
   const [extra,setExtra]=useState<{r:Row,initial?:More}|null>(null)
   const [monthAway,setMonthAway]=useState(false)
   const [menu,setMenu]=useState<any>(null)
@@ -1717,13 +1722,14 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       // Go to the first month that can be ordered, so the dark green weeks are on screen.
       const weeks=next.weeks.filter((w:any)=>w.items.length).map((w:any)=>SNAP.mondays.indexOf(w.week)).filter((i:number)=>i>=0)
       const first=months.findIndex(m=>m.weeks.some(i=>weeks.includes(i)))
-      if(first>=0&&!month.weeks.some(i=>weeks.includes(i)))setMi(first)
+      // Never move a chef who is typing or has gone to another month meanwhile.
+      if(first>=0&&!shelf.monthEditing&&shelf.cal?.mi===mi&&!month.weeks.some(i=>weeks.includes(i)))setMi(first)
     }
     catch{setMenuError('Ordering unavailable. Your seasonal plan is still here.')}
     finally{setChecking(false)}
   }
   const open=(preferred?:{row:string,week:string,unit:string})=>openOrders(shelf.kitchen,SNAP.restaurant.name,preferred,menu?loadOffers:undefined,{
-    photo:orderPhoto,unit:(row:any,n:number)=>unitOf(rowById(row.row)||row,n)})
+    photo:orderPhoto,unit:(line:any,n:number)=>unitOf(rowById(line.row)||[...ROWS,...MIXES].find(r=>r.name===line.name&&r.unit===line.unit)||line,n)})
   const [sheet,setSheet]=useState<''|'review'|'suggest'|'choices'|'find'|'more'>('')
   const [suggestion,prefill]=useState('')
   const [jump,pointAt]=useState<{spot:string,i?:number}|null>(null)
@@ -1804,7 +1810,11 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     if(!from)return
     const row=from.row
     navigate(from.mode)
-    requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelector('[data-crop="'+CSS.escape(row)+'"]')?.scrollIntoView({block:'center',behavior:'instant'})))
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const line=Array.from(document.querySelectorAll<HTMLElement>('[data-crop]')).find(e=>e.dataset.crop===row)
+      line?.scrollIntoView({block:'center',behavior:'instant'})
+      line?.querySelector('button')?.focus({preventScroll:true})
+    }))
   }
   const zoomMonth=(w:number)=>{
     const target=months.findIndex(m=>m.weeks.includes(w))
@@ -1873,7 +1883,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       </span>
     </header>
     <Notice durable={durable}/>
-    {shelf.ordersEnabled && !SNAP.sample && !SNAP.planning && deliveryOpen() &&
+    {shelf.ordersEnabled && !SNAP.sample && !SNAP.planning && (deliveryOpen()||hasOrdered(shelf.kitchen?.id)) &&
       <div className="deliveryControls">
         <button className="btn" onClick={()=>open()}><ShoppingBasket size={17}/>Order for delivery</button>
         {mode==='Month'&&<button className="btn" disabled={checking} aria-pressed={!!menu}

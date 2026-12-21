@@ -194,6 +194,9 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
       const result = await api(input)
       if (input.action === 'submit' && !result.orders.some(o => o.id === input.id)) throw Error('Refresh to confirm receipt.')
       data = result
+      if (kitchenId && data.orders?.length) {
+        try { localStorage.setItem('lrf-ordered:'+kitchenId,'1') } catch { /* The button still follows the season. */ }
+      }
       await recover()
       if (pending && data.orders.some(o => o.id === pending.id)) {
         receipt = pending.id
@@ -263,7 +266,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
     if (e.target.tagName === 'INPUT') {
       const row = rows()[+e.target.closest('[data-i]').dataset.i]
       const l = current(row)
-      const n = e.target.valueAsNumber*1000
+      const n = e.target.value==='' && !e.target.validity.badInput ? 0 : e.target.valueAsNumber*1000
       if (!e.target.validity.valid || !Number.isInteger(n) || (n && n < row.min)) {
         // Say it on the card in hand, and keep what was typed.
         const most = (l?.amount||0)+remaining(row)
@@ -337,6 +340,10 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   }
   host.innerHTML = '<p role="status">Checking this week’s harvest…</p>'
   return run({action:'menu'},'shop')
+}
+// A kitchen with orders always keeps its way to them, even if the first harvest moves.
+export function hasOrdered(kitchenId) {
+  try { return !!kitchenId && localStorage.getItem('lrf-ordered:'+kitchenId)==='1' } catch { return false }
 }
 export function firstDelivery(menu,week,row) {
   const day = menu.dates.find(d=>mon(d)===week)
