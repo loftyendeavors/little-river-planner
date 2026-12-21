@@ -16,9 +16,11 @@ A drawing for the owner's keep, December 21, 2026. Not built. Open `index.html`.
 - **Round 3** (the house against what was possible): 1:38 pm, "one more iteration, more distinction between current conditions vs predict with changes. couldnt you also represent all the houses on one chart if needed? just want this simple intuitive and streamlined".
 - **Round 4** (bars for every house, one house's season line below): 1:47 pm, "better, a little busy but going in the right direction!".
 - **Round 5** (bars alone at first, a house's season behind a press): 1:51 pm, "more directional arrows indicating nudge, more clarity on suggestions impact, more actionable items. no waste chart or display of data. one more deep iterative improvements".
-- **Round 6** is `season-round-6.html`, waiting for his keep. The page is now a list of six changes, not charts. Each has three arrows: the kept chevron badge (up or down, one chevron a little, two a lot), the setting now to the setting to go to, and what it takes off. Three totals on top move as a change is ticked off or on, and each change's arrow is what it adds after the ones above it, so they add up exactly. One press puts the ticked ones on To do. No season line, no bars by house: a house's tab shows its own. Its figures: `season-round-6-figures.py`, with House A's heater hours by day from the climate archive in `season-round-6-house-a-heat.txt`.
+- **Round 6** (2:06 pm: "this is MUCH better! do one more iterative polish of this please"). The page became a list of six changes, not charts. Each has three arrows: the kept chevron badge (up or down, one chevron a little, two a lot), the setting now to the setting to go to, and what it takes off. Three totals on top move as a change is ticked off or on, and each change's arrow is what it adds after the ones above it, so they add up exactly. One press puts the ticked ones on To do. No season line, no bars by house: a house's tab shows its own.
 
-### The estimates in round 6 (April 2 to November 12, with 2026's weather)
+- **Round 7**, the polish, is `season-round-7.html`, waiting for his keep. Settings, arrows and effects line up down the page; ink is what the grower chooses, green is 2027, grey is 2026, amber is a cost. The three totals stay in view while scrolling and move in place when a change is ticked; pointing at a change lights its own share of them. A change that is off stays readable. On the phone a change takes two lines. One change was added, **off until ticked**, under "Your call": warm House A on late-summer nights. Its figures: `season-round-7-figures.py`, with House A's heater hours by day from the climate archive in `season-round-7-house-a-heat.txt`.
+
+### The estimates in rounds 6 and 7 (April 2 to November 12, with 2026's weather)
 | Change | From | To | Effect |
 |---|---|---|---|
 | Test House A's Heat 1 | Sept 10 to 25, 3 F over outside on 14.5 h a day | 12 F, as the two weeks after on 5 h | 16 fewer damp nights |
@@ -27,9 +29,11 @@ A drawing for the owner's keep, December 21, 2026. Not built. Open `index.html`.
 | Turn House A's day heat down | day set point 74 to 80 F | 68 F, cooling steps raised so vents still open at 75 F | $2,530 of gas |
 | Open the vents a little at dusk | shut | 7%, the vents' own first step | 137 fewer damp nights; $200 more gas |
 | Pull shade by 9 am on hot days | no cloth (taken, not known) | 50% | 86 fewer days over 90 F |
+| *Off until ticked:* warm House A on late-summer nights | night set point 65 F, July 20 to September 9 | 72 F, with the vents open a little | 22 fewer damp nights; $90 more gas; nights about 3 F warmer |
 
 - **Day heat:** a day's heater hours by day go with how far the set point is over what the house holds unheated (5 F over outside, House A's own in December). 68 F is the middle of the crop guide's 66 to 70 F (`js/cropguide.js`, Ontario 836C). September 10 to 25 is left out, when Heat 1 may not have been burning. At 66 or 70 F instead it is $2,680 or $2,360. It replaces "Heat later at dawn" ($240), which it covers.
 - **Vents:** one more air change an hour in a 26 x 48 ft house taken as 10 ft high. That 7% gives that much is not measured.
+- **Late-summer nights:** the owner saw leaf mold in House A in the last week of August. After the vents, 36 of those 52 nights are still damp; a 72 F set point leaves 14, and 73 or 74 F gains little more. Those nights already averaged 69 F against the crop guide's 62 to 65 F, so it is his choice, not a recommendation.
 - **Gas** is Houses A and B at 2 therms an hour and $1.977 a therm, not checked against a bill.
 
 ### The estimates in rounds 4 and 5
