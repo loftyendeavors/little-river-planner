@@ -78,6 +78,7 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
     - **After the interview a chef lands on Season with the crops they said Yes or Maybe to** (2:15 pm; #1023).
     - **The interview's answers reach the farm** as preferences, never demand (11:02 am, "fix it"; #994, #995). They show in Chef inbox under "What kitchens would use".
     - **A kitchen with a share starts on Live harvest,** the sheet with the interview (#990).
+    - **Made chef ready** (3:46 pm, "Polish this and make it chef ready"; #1030): the page says "Not sent yet" until the farm has the plan, and varieties read by name, not by seed packet. Claude's choice under that word, for him to keep or turn back: Season shows a typical week of each month, since a chef types a week; month totals are in the crop's details.
   - Built in stages on fixture data first. Live email, the owner's production data, publishing a link and any change to planning figures each wait for his word; saved-data and planning changes get an independent reading (AGENTS.md §1).
 
 ## The farm at a glance: a dashboard
