@@ -24,6 +24,12 @@
   };
   const examples = [
     ['Daily briefing', 'Daily briefing'],
+    ['House crop plan', 'Crop plan'],
+    ['Crop fit', 'Crop fit'],
+    ['Crop steering', 'Crop steering'],
+    ['Why this week’s water plan?', 'Why this week’s water plan?'],
+    ['Disease risk', 'Disease risk'],
+    ['Feed links', 'Feed links'],
     ['Record a harvest', 'I picked '],
     ['Count seed stock', 'Count '],
     ['Complete a task', 'I sowed '],
@@ -76,7 +82,9 @@
     bar.style.right = Math.max(8, innerWidth - rect.right) + 'px';
     bar.style.maxHeight = Math.max(120, (vp?.height || innerHeight) + (vp?.offsetTop || 0) - top - 10) + 'px';
   }
+  let growing = false;
   function clear() {
+    growing = false;
     root.LRFScoutDay.stop();
     request?.abort();
     request = null;
@@ -140,7 +148,11 @@
     }
     const routes = F.riverRoutes();
     const target = root.LRFRiverNav.request(box.value);
-    const items = examples.filter(([name, start]) => all || actions.norm(name + ' ' + start).includes(q));
+    const items = examples.filter(([name, start]) => {
+      if (!all && !actions.norm(name + ' ' + start).includes(q)) return false;
+      const insight = root.LRFScoutGrow.request(start);
+      return !insight || root.LRFScoutGrow.offered(insight.index, A);
+    });
     for (const [name, start] of items.slice(0, all ? items.length : 2)) {
       button(name, () => {
         clear();
@@ -347,6 +359,31 @@
     button('Open Tasks', () => (fresh(state) ? go(route) : stale()));
     play();
   }
+  function grow(req, state, id, date) {
+    if (!fresh(state)) return stale();
+    let data;
+    try {
+      data = root.LRFScoutGrow.read(req, A, id, date);
+    } catch {
+      return frame('Check the crop plan', 'I could not read the house. Review the planting and try again.');
+    }
+    frame(data.title);
+    growing = true;
+    box.blur();
+    for (const line of data.lines) add('p', line);
+    for (const opt of data.options || []) {
+      button(opt.label, () => grow({ ...req, today: !opt.date && req.today, index: opt.index ?? req.index }, state, opt.id, opt.date));
+    }
+    const route = F.riverRoutes().find(r => r.id === 'view:' + data.page);
+    if (!route) return;
+    const onMap = data.page === 'map' && data.day && data.day !== root.LRFEngine.d2s(A.state.date);
+    if (onMap && Number(data.day.slice(0,4)) !== A.planYear()) return;
+    button('Open ' + route.name + (onMap ? ' · ' + data.day : ''), () => {
+      if (!fresh(state)) return stale();
+      if (onMap) A.setDate(root.LRFEngine.s2d(data.day));
+      go(route.id);
+    });
+  }
   async function submit() {
     const text = box.value.trim();
     if (!text) return;
@@ -360,6 +397,8 @@
     if (q === 'cancel') return close();
     if (previous && !fresh(previous)) return stale();
     if (previous && /^(?:yes|confirm|save|ok|do it)$/.test(q)) return review(previous.draft, previous);
+    const insight = root.LRFScoutGrow.request(text);
+    if (insight && !previous) return grow(insight, state);
     const daily = root.LRFScoutDay.request(text);
     if (daily && !previous) return briefing(daily, state);
     const target = root.LRFRiverNav.request(text),
@@ -500,7 +539,10 @@
         root.LRFScoutDay.stop();
       }
     });
-    for (const event of ['plan', 'date']) A.on(event, () => root.LRFScoutDay.stop());
+    for (const event of ['plan', 'date']) A.on(event, () => {
+      root.LRFScoutDay.stop();
+      if (growing) clear();
+    });
     root.addEventListener('resize', place);
     root.visualViewport?.addEventListener('resize', place);
     root.visualViewport?.addEventListener('scroll', place);

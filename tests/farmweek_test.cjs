@@ -667,4 +667,78 @@ t('multi-bed valves carry valveConsensus on valveLine and size with unset or dif
   const fourMin = FW.farmWeek(engOf(bookUnset, { plantings: bothFour }), DAY).weeks[HA].rows.water[0].call.minutes;
   assert.ok(diffMin > fourMin * 1.5, JSON.stringify({ diffMin, fourMin }));
 });
+t('the outlook reads the climate lever, holds the next walk and never offers a send', () => {
+  const book = walked(kept(walked({}, LAST, 8), LAST), DAY, 8);
+  const eng = engOf(book);
+  const rows = FW.climateOutlook(eng, HA, DAY, [{ date: DAY, sun: 0 }, { date: SAT, sun: 1 }]);
+  assert.strictEqual(houseA(book).lever, 'water');
+  assert.strictEqual(rows[0].lean, 0);
+  assert.strictEqual(rows[1].status, 'missing-light');
+  assert.ok(rows[0].nightF >= rows[0].floor && rows[2].dayF <= rows[2].ceiling);
+  assert.ok(rows[0].nightF <= rows[2].nightF && rows[0].dayF <= rows[2].dayF);
+  assert.ok(rows.length === 7 && rows.every(r => r.canSend === false));
+  assert.strictEqual(rows[4].status, 'next-walk');
+});
+t('observed mornings take precedence over a profile, and a broken morning stays missing', () => {
+  const zero = Date.parse(DAY+'T04:00Z'), sunrise = zero+375*60000;
+  const samples = Array.from({length:720},(_,i)=>({createdAt:zero+i*120000,ct1:64,stage:i<120?'NITE':i<180?'DIF':'DAY',h1:1}));
+  const reference = [{source:'tomato-day-v1',metrics:{dawnHr:3}}];
+  const past = log => F.archiveClimate({house:'a',date:DAY,samples:log,sunrise,reference},zero+86400000).past;
+  const get = rows => F.climateReadings({house:'a',window:'past',basis:'farm test',rows,
+    profiles:[{house:'a',date:DAY,sunrise_h:6,heat1_pct:Array(24).fill(100)}]}).find(r=>r.id==='dawn');
+  const result = get([past(samples)]);
+  assert.strictEqual(result.figure.value,2.25);
+  assert.strictEqual(result.chart.beforeLastHour,1.25);
+  assert.strictEqual(get([past(samples.filter((_,i)=>i!==145))]).figure.value,null);
+  assert.strictEqual(get([past([])]).figure.value,3);
+  assert.strictEqual(get([past(samples),{house:'a',date:SAT,dawnHr:3}]).figure.value,null);
+});
+t('the house reading keeps counts apart from missing evidence and refuses indoor humidity forecasts', () => {
+  const rows = [MON, DAY, SAT].map((date, i) => ({ date, house: 'a', mj: 3, mean: 67.4 + i, lmrun: 4, gmwet: 7, gt90: 1, lowF: 50, dewF: 48 }));
+  const read = (window, more = {}) => Object.fromEntries(F.climateReadings({ house: 'a', tomato: true, basis: 'test farm', rows, window, ...more }).map(r => [r.id, r]));
+  const past = read('past');
+  assert.strictEqual(Object.keys(past).length, 10);
+  assert.ok(Object.values(past).every(r => r.basis && r.chart.high > r.chart.low && r.figure.unit));
+  assert.deepStrictEqual([past.light.figure.value, past.leaf.figure.value, past.grey.figure.value, past.stress.figure.value], [2, 3, 0, 3]);
+  assert.strictEqual(past.gas.figure.value, null);
+  const next = read('forecast');
+  assert.strictEqual(next.leaf.figure.value, 2);
+  assert.ok(next.leaf.basis.includes('outside') || next.leaf.basis.includes('inside'));
+  assert.strictEqual(next.night.figure.value, null);
+  assert.strictEqual(next.gas.action, null);
+  const asOf = Date.parse(at(DAY));
+  const samples = Array.from({ length: 180 }, (_, i) => ({ createdAt: asOf - (180 - i) * 120000, ct1: 70, hum: 96, h1: 0 }));
+  const { past: partial, now } = F.archiveClimate({ house: 'a', date: DAY, samples }, asOf);
+  assert.strictEqual(partial, null);
+  assert.ok(read('now', { rows: [now], asOf }).grey.action);
+  assert.strictEqual(read('now', { rows: [now], asOf: asOf + 3600000 }).grey.action, null);
+});
+t('a short summary cannot replace a full sample day or fill absent humidity and heat channels', () => {
+  const start = Date.parse(DAY + 'T04:00:00Z');
+  const samples = Array.from({ length: 720 }, (_, i) => ({ createdAt: start + i * 120000, ct1: i === 1 ? 91 : 64, h1: i < 180 ? 1 : 0 }));
+  const reference = [{ source: 'headgrower-day-v1', metrics: { n: 10, h1h: 1, max: 74, lmrun: 3 } },
+    { source: 'headgrower-hya-daily-v1', metrics: { omax: 65 } }];
+  const day = log => F.archiveClimate({ house: 'a', date: DAY, samples: log, reference }, start + 86400000).past;
+  const full = day(samples);
+  assert.deepStrictEqual([full.h1h, full.max, full.omax, full.lmrun], [6, 91, 65, null]);
+  assert.strictEqual(day(samples.map(r => ({ ...r, h1: undefined }))).h1h, null);
+});
+t('a routine cannot shut a real door or replace a later hand check, and inference never chooses an end', () => {
+  const at = Date.parse('2027-05-13T13:00Z');
+  const context = (changes, more = {}) => F.doorContext({ house: 'a', at, changes, ...more });
+  const schedule = ['north', 'south'].map(end => ({ house: 'a', end, open: true, source: 'schedule', at: at - 3600000 }));
+  const report = { ...schedule[0], source: 'manual', at: at - 600000 };
+  assert.strictEqual(context(schedule, { lowF: 40 }).marked, 2);
+  const unsafe = context([...schedule, report], { lowF: 39 });
+  assert.ok(unsafe.action && unsafe.marked === 1 && unsafe.states[0].open && !unsafe.canSend);
+  assert.ok(context(schedule, { windWarning: true }).action);
+  const swing = { house: 'a', from: at - 540000, at: at - 60000, open: true };
+  const score = { house: 'a', qualified: true, until: at - 720000 };
+  assert.strictEqual(context([], { swing }).open, null);
+  assert.strictEqual(context([], { swing, score: { ...score, until: at } }).open, null);
+  const seen = context([], { swing, score });
+  assert.ok(seen.question && seen.open && seen.marked === 0 && seen.states.every(s => s.open === null));
+  const answered = context([{ ...report, open: false, at }], { swing, score });
+  assert.ok(!answered.question && !answered.counted);
+});
 finished = true;

@@ -6,6 +6,9 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 faults = [
+    ("book.mjs", "pool.stock = Math.min(pool.demand,Math.max(0,s.free));", "pool.stock = pool.demand;"),
+    ("book.mjs", "approved:0,reservationReason:decisions[i]", "approved:l.requested,reservationReason:decisions[i]"),
+    ("book.mjs", "s.byDay?.[o.day]?.stock??0", "n"),
     ("book.mjs", "amounts:row.amounts", "amounts:row.amounts.map(n=>n+1)"),
     ("book.mjs", "row.buyer === order.buyer &&", ""),
     ("book.mjs", "if (order.state === 'reserved') {", "if (order.state === 'declined') {"),

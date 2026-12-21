@@ -366,7 +366,61 @@
     return out;
   }
 
-  const api = { farmWeek, NO_PLACE };
+  // Read-only preview. Recompute age and neighbours on each forecast day.
+  // Read the lean chosen for CLIMATE by the walk, never the overall lean,
+  // which may have gone to water instead. Do not carry it into another week.
+  function climateOutlook(eng, gardenId, date, days, opts = {}) {
+    const current = farmWeek(eng, date, opts).weeks[gardenId];
+    const row = current?.rows?.climate;
+    const link = opts.links?.[gardenId]?.climate;
+    const controller = opts.house || (typeof link === 'string' ? link : link?.house);
+    const unit = d => F.units(eng, gardenId, d, opts.links || {}).climate;
+    const key = u => JSON.stringify(u.occupants.map(o => [o.plantingId, o.crop, o.weight]).sort());
+    const start = current && key(unit(current.date));
+    const result = [];
+    for (let i = 0; i < 7; i++) {
+      const on = addDays(date, i);
+      const matches = days.filter(d => d.date === on && (!d.house || d.house === controller) && (!d.gardenId || d.gardenId === gardenId));
+      const forecast = matches.length === 1 ? matches[0] : null;
+      const sun = forecast?.sun;
+      const hold = status => result.push({ date: on, status, canSend: false });
+      if (!current || row?.status !== 'ok') {
+        hold(row?.status || 'unknown-crop');
+        continue;
+      }
+      const here = unit(on);
+      if (here.occupants.some(o => !o.crop) || key(here) !== start) {
+        hold('check-crops');
+        continue;
+      }
+      if (mondayOf(on) !== mondayOf(current.date)) {
+        hold('next-walk');
+        continue;
+      }
+      if (!finite(sun) || sun < 0 || sun > 1) {
+        hold('missing-light');
+        continue;
+      }
+      const projected = F.climateFor(here, { sun, lean: row.lean, pace: row.pace });
+      if (projected.status !== 'ok') {
+        hold(projected.status);
+        continue;
+      }
+      const beyond = Object.entries(current.envelope || {}).some(([k, [lo, hi]]) =>
+        projected[k] && (projected[k].target < lo || projected[k].target > hi));
+      if (beyond || projected.settling !== row.settling) {
+        hold('review-band');
+        continue;
+      }
+      result.push({ date: on, status: 'preview', canSend: false, sun, lean: projected.lean, pace: projected.pace,
+        dayF: projected.day.target, nightF: projected.night.target, dayHeatF: projected.dayHeat?.target ?? null,
+        floor: projected.floor, ceiling: projected.ceiling, settling: projected.settling, blockedBy: projected.blockedBy,
+        basis: forecast.basis || 'Forecast light and this week’s crop band' });
+    }
+    return result;
+  }
+
+  const api = { climateOutlook, farmWeek, NO_PLACE };
   if (node) module.exports = api;
   root.LRFFarmWeek = api;
 })(typeof self !== 'undefined' ? self : globalThis);

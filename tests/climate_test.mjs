@@ -416,3 +416,135 @@ test('a log without timeZone stays on wall time so non-US farms are not misread 
   const berlinNov1 = C.readLog(euNov1Csv, { timeZone: 'Europe/Berlin' });
   assert.deepEqual([C.days(berlinNov1)[0].date, C.days(berlinNov1)[0].hours], ['2026-11-01', 24]);
 });
+
+test('count the actual Heat 1 call from night through DIF and DAY to the minute of sunrise', () => {
+  const date = '2026-07-03', zero = Date.parse(date + 'T04:00Z'), rise = zero + 375 * 60000;
+  const log = Array.from({ length: 250 }, (_,i) => ({
+    createdAt: zero + i*120000, time:'01:23', stage:i<120?'NITE':i<180?'DIF':'DAY', ct1:66, h1:1
+  }));
+  const day = (rows, sunrise = rise, asOf = zero + 8 * 3600000) => C.sampleDay(rows,date,asOf,'America/New_York',sunrise);
+  const r = day(log);
+  assert.deepEqual([r.preheatHours,r.earlyHeatHours],[2.25,1.25]);
+  assert.equal(day(log.map(x=>({...x,stage:x.stage==='DIF'?'DAY':x.stage}))).preheatHours,2.25);
+  assert.equal(day(log,zero+200*60000).preheatHours,0);
+  assert.equal(day(log.slice(121)).preheatHours,null);
+  assert.equal(day(log.filter((_,i)=>i!==138)).preheatHours,null);
+  assert.equal(day(log.map((x,i)=>i===145?{...x,h1:null}:x)).preheatHours,null);
+  assert.equal(day(log,rise+86400000).preheatHours,null);
+  assert.equal(day(log,rise,rise-1000).preheatHours,null);
+  const actual = C.sampleDay(log,date,zero+8*3600000);
+  assert.ok(actual.preheatHours>1.1 && actual.preheatHours<1.4);
+});
+
+test('a 150 second cadence counts elapsed minutes up to sunrise and longer outages stay unknown', () => {
+  const date = '2026-07-03', zero = Date.parse(date + 'T04:00Z'), rise = zero+375*60000;
+  const log = Array.from({length:151}, (_,i) => ({createdAt:zero+i*150000,stage:i<96?'NITE':'DAY',h1:1}));
+  const read = rows => C.sampleDay(rows,date,rise,'America/New_York',rise);
+  const seen = read(log);
+  assert.deepEqual([seen.preheatHours,seen.earlyHeatHours],[2.25,1.25]);
+  assert.equal(read(log.filter((_,i)=>i!==110)).preheatHours,null);
+  assert.equal(read(log.slice(0,-2)).preheatHours,null);
+});
+
+test('the repeated hour counts both real passages before sunrise', () => {
+  const log = samples.map((x,i)=>({...x,stage:i<30?'NITE':'DAY'}));
+  const d = C.sampleDay(log,'2026-11-01',start+8*3600000,'America/New_York',start+7*3600000);
+  assert.deepEqual([d.preheatHours,d.earlyHeatHours],[6,5]);
+});
+
+test('tomato starting mean clips at both ends and keeps a hundredth for the three-degree threshold', () => {
+  assert.deepEqual([null, -1, 3, 5, 28.3, 50].map(C.tomatoMean), [null, null, 64.4, 64.4, 72.79, 75.2]);
+  const month = { date: '2026-04-01', sunrise_h: 6.3, heat1_pct: Array(24).fill(50) };
+  const days = [3, 3, 5].map(dawnHr => ({ dawnHr, date: '2026-04-02' }));
+  assert.equal(C.dawnProfile(days, [month])[0].hours, 4.5);
+});
+
+const start = Date.parse('2026-11-01T04:00Z');
+const samples = Array.from({length:240}, (_,i) => ({createdAt:start+i*120000,ct1:60,hum:95,h1:1}));
+test('two 1 am hours count once each, never bridge a dropped sample or turn a dead probe into zero', () => {
+  const read = s => C.sampleDay(s, '2026-11-01', start + 8 * 3600000);
+  const wet = read([...samples, samples[0]].reverse());
+  assert.deepEqual([wet.observedHours,wet.lmrun,wet.gmwet,wet.h1h], [8,8,8,8]);
+  assert.equal(read(samples.filter((_,i)=>i!==119)).lmrun, 4);
+  const blind = read(samples.map(x=>({...x,ct1:254,h1:null})));
+  assert.deepEqual([blind.mean,blind.gmwet,blind.h1h,blind.gt90], [null,null,null,null]);
+  assert.equal(read(samples.map(x=>({...x,ct1:90}))).gt90,0);
+  assert.equal(read(samples.slice(0,-2)).leaf,0);
+});
+
+const record = Array.from({length:70},(_,i) => {
+  const gap = (i * 3) % 10;
+  return {house:'a', date:new Date(Date.UTC(2026,0,5+i)).toISOString().slice(0,10), sp:60, omean:60-gap, h1h:gap/2};
+});
+test('the forward gate beats yesterday on equal dates, withholds ties and ignores later weeks and neighbours', () => {
+  const fit = rows => C.climateModel(rows, 'a', 'heat', '2026-03-16');
+  const model = fit(record);
+  assert.ok(model.usable && model.forward.mae < 0.01);
+  const day = {date:'2026-03-16',sp:60,omean:54};
+  assert.deepEqual(fit([...record,{...day,house:'a',h1h:24},{...record[2],house:'b',h1h:24}]),model);
+  assert.equal(C.climateEstimate(model,'a',day),3);
+  assert.equal(C.climateEstimate(model,'b',day),null);
+  assert.equal(C.climateEstimate(model,'a',{...day,omean:null}),null);
+  assert.equal(C.climateEstimate(model,'a',{...day,omean:20}),null);
+  assert.equal(fit(record.map(d=>({...d,h1h:4}))).usable,false);
+  assert.equal(fit(record.map((d,i)=>({...d,h1h:1+i/5}))).usable,false);
+  assert.equal(fit(record.filter((_,i)=>i%2===0)).forward.n,0);
+  assert.throws(()=>fit([...record,record[0]]));
+});
+
+test('weather received by the decision time only, requiring a whole farm day even when the clocks change', () => {
+  const hours = Array.from({length:25}, (_,i) => ({ms:start+i*3600000,tempF:i+40,dewF:34,skyPct:75}));
+  const input = {house:'b',hours,date:'2026-11-01',received:start,issued:start-60000,asOf:start};
+  const result = C.houseWeather(input);
+  assert.equal(result.length,1);
+  const [d] = result;
+  assert.deepEqual([d.lowF,d.omax,d.omean,d.dewF,d.sun,d.mj], [40,64,52,34,0.25,null]);
+  assert.deepEqual(C.houseWeather({...input,hours:hours.slice(1)}),[]);
+  assert.deepEqual(C.houseWeather({...input,received:start+1}),[]);
+  assert.deepEqual(C.houseWeather({...input,issued:start-13*3600000}),[]);
+});
+
+test('passive lift needs both heat channels, closed-door records and a separate earlier signature', () => {
+  const quiet = {...record[0], h1h:0, night:50, onight:44};
+  assert.equal(C.nightEvidence(quiet).passive,null);
+  assert.equal(C.nightEvidence({...quiet,h2h:0}).passive,6);
+  const list = record.map(({date})=>({...quiet, date, h2h:0}));
+  list[0].doors = 1;
+  list[0].night = 80;
+  const sig = C.nightSignature(list,'a',record[12].date);
+  assert.deepEqual([sig.passiveMean,sig.unheated,sig.passiveUpper],[6,11,6]);
+  assert.equal(C.nightEvidence({...quiet,heatNight:3}).perHour,2);
+});
+
+test('sudden change requires both sensors and unchanged outputs throughout the approach to outside air', () => {
+  const series = [70,69,69,68,65,65].map((ct1,i) => ({ house:'a', createdAt:start+120000*i,
+    ct1, hum:60+i, outF:54, outRH:80, h1:1, h2:0, c1:0, c2:0, c3:0, c4:0, v3p:20, v4p:0 }));
+  const detect = xs => C.doorSwings('a',xs);
+  const swings = detect(series);
+  assert.equal(swings.length,1);
+  assert.deepEqual([swings[0].open,swings[0].delta,swings[0].canSend],[true,-5,false]);
+  assert.equal(detect(series.map((r,i)=>({...r,ct1:65+i,hum:65-i})))[0].open,false);
+  for (const field of ['h1','c4','v3p','v4p']) {
+    const changed = series.map((r,i)=>i===3 ? {...r,[field]:1-r[field]} : r);
+    assert.deepEqual(detect(changed),[]);
+  }
+  assert.deepEqual(detect(series.filter((_,i)=>i!==3)),[]);
+  assert.deepEqual(detect(series.map((r,i)=>i ? {...r,v3p:40} : r)),[]);
+  assert.deepEqual(detect(series.map(r=>({...r,hum:61}))),[]);
+  assert.deepEqual(detect(series.map(r=>({...r,outF:63}))),[]);
+  assert.deepEqual(detect(series.map(r=>({...r,v3p:null}))),[]);
+  assert.deepEqual(C.doorSwings('b',series),[]);
+});
+
+test('unlabelled history, missed changes, false alarms and future confirmations cannot validate a door swing', () => {
+  const log = Array.from({length:5},(_,i)=>({house:'a',source:'manual',at:start+i*3600000,open:i%2===0}));
+  const guesses = log.slice(0,4).map(x=>({house:x.house,at:x.at+120000,open:x.open}));
+  const score = (changes, candidates=guesses) => C.doorAccuracy('a',candidates,changes,start,start+5*3600000);
+  assert.strictEqual(score([]).ratio,null);
+  assert.equal(score(log.slice(0,4)).qualified,false);
+  assert.equal(score(log.map(c=>({...c,source:'schedule'}))).qualified,false);
+  assert.equal(score([...log,{...log[0],at:start+6*3600000}]).ratio,0.8);
+  assert.equal(score(log).qualified,true);
+  const duplicate = score(log,[...guesses,guesses[0]]);
+  assert.deepEqual([duplicate.hits, duplicate.missed, duplicate.extra, duplicate.qualified],[4,1,1,false]);
+});

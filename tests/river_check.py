@@ -64,6 +64,71 @@ def run(browser, width):
     count = "LRFApp.harvestEntries().length"
     lot = "LRFFind.river.call('preview_seed_count',{variety:'Sable Sprite',quantity:30,unit:'seeds'}).before"
     old, initial = ev(count), ev("LRFApp.state.undo.length")
+    # The example house has two different crops in early April. The map
+    # can move to that date without changing the week used for present advice.
+    before = ev("JSON.stringify(LRFApp.state.plan)")
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-04-05'))")
+    expected = ev("""() => {
+      const eng=LRFApp.seenEngine(), day=LRFEngine.d2s(LRFApp.state.date);
+      const air=LRFCore.units(eng,'g-house-b',day).climate;
+      const comparison=LRFCore.climateFor(air,{sun:0.5,lean:0,pace:0}).compromise;
+      return {names:air.occupants.map(o=>eng.variety(o.varietyId)?.name||eng.calc(eng.planting(o.plantingId)).c.name),
+        comparison:comparison.map(r=>[r.crop,r.dayOff,r.nightOff])};
+    }""")
+    txt = ask("Crop plan for House B")
+    check("plan uses the visible beds on the map date", len(expected["names"])==2 and
+          all(s in txt for s in expected["names"]) and "Apr" in txt and not confirm.count(), txt)
+    txt = ask("Scout, crop fit for House B")
+    check("crop comparison agrees with farmcore on both sides of the day",
+          len(expected["comparison"])==2 and all(c in txt and str(day)+" °F" in txt and str(night)+" °F" in txt
+          for c,day,night in expected["comparison"]) and not confirm.count(),txt)
+    txt = ask("Disease risk for House B")
+    check("disease checks do not assume the map date is today", "Jun" in txt and "Apr" not in txt and not confirm.count(),txt)
+    txt = ask("Why this week's water plan for House B?")
+    check("weekly answer stays on the farm day", "Jun" in txt and "Apr" not in txt and not confirm.count(),txt)
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-02-15'))")
+    check("changed date retires the answer", not body.is_visible())
+    ask("Crop plan")
+    body.get_by_role("button",name="House B",exact=True).click()
+    check("a future crop stays out of the empty house until its planting date is chosen",
+          all(s not in body.inner_text() for s in expected["names"]) and not confirm.count())
+    body.locator('button').first.click()
+    check("advance to the next planned planting without moving the map",
+          "Apr" in body.inner_text() and any(s in body.inner_text() for s in expected["names"]) and
+          ev("LRFEngine.d2s(LRFApp.state.date)")=="2027-02-15",body.inner_text())
+    check("no saved edits from the crop questions", ev("JSON.stringify(LRFApp.state.plan)")==before and
+          ev("LRFApp.state.undo.length")==initial)
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    check("an unmodeled neighbor prevents a whole-house fit claim","°F" not in ask("Crop fit House B"))
+    ev("""() => {
+      window.readHouse=(topic,water=true,rate=3,available=true)=>{
+        const p=structuredClone(LRFApp.seenEngine().plan),g='g-house-a';
+        const z={id:'demo',name:'Example valve',gardenId:g,beds:['house-a-1','house-a-2'],rate};
+        p.lrfNext={waterFeed:{zones:available?{demo:z}:{}}};
+        const eng=LRFEngine.create(p,LRFLibrary),day='2027-06-27';
+        const a={seenEngine:()=>eng,today:()=>day,feature:key=>key!=='water'||water,state:{date:LRFEngine.s2d(day)}};
+        const reply=LRFScoutGrow.read(LRFScoutGrow.request(topic+' House A'),a);
+        const valve=LRFFarmWeek.farmWeek(eng,day).valves[g][0];
+        return {reply,lead:valve?.consensus?.lead?.bed};
+      };
+    }""")
+    check("limiting bed is the engine's pick on a shared valve",
+          ev("""()=>{const {reply,lead}=readHouse("water week");
+          return lead!=null && reply.lines.some(s=>s.includes("Example valve")&&s.includes("Bed "+lead));}"""))
+    check("no invented valve or run length after losing the zone",
+          ev("""()=>{const {reply}=readHouse("water week",true,3,false);
+          return reply.page==="water"&&!/Example valve|[0-9]+ min/.test(reply.lines.join(" "));}"""))
+    check("no limiting bed from a missing rate",
+          ev("""()=>{const {reply,lead}=readHouse("water week",true,null);
+          return lead==null&&!/Bed [12] sets/.test(reply.lines.join(" "));}"""))
+    check("hidden water cannot leak a zone or link",
+          ev("""()=>{const {reply}=readHouse("water week",false);
+          return !reply.page&&!reply.options&&!JSON.stringify(reply).includes("Example valve");}"""))
+    check("no crop steering measurement without a walk",
+          ev("""()=>{const {reply}=readHouse("crop steering");
+          return reply.page==="water" && /walk/i.test(reply.lines.join(' ')) && !/°F|[0-9]+ min/.test(reply.lines.join(' '));}"""))
+    check("an unrelated inventory request is left to Scout's regular tools",
+          ev("""!LRFScoutGrow.request("What's in seed stock?")"""))
     # The briefing reads current Tasks groups, never dictation or a remote voice.
     ev("""() => {
       window.said = [];

@@ -135,6 +135,58 @@ try:
         page.evaluate("LRFMapEdit.on() && LRFMapEdit.close(true)")
         check('Undone, the farm is as it was', page.evaluate(RECORDS) == records)
 
+        # soil bed Grown in options follow Water and feed (Grow bags) and Crates and containers (Containers) (#912)
+        soil_bed = page.evaluate("LRFApp.state.plan.beds.find(b => b.active !== false && LRFApp.state.engine.isSoilBed(b))?.id")
+        media_undo0 = page.evaluate("LRFApp.state.undo.length")
+        page.evaluate("id => { LRFMapEdit.open(); LRFMapEdit.pick([id]); }", soil_bed)
+        page.wait_for_timeout(150)
+        crates_off_seen = words('edit layout soil bed (crates off)', 100)
+        crates_off_btns = page.evaluate("[...document.querySelectorAll('#leMedia button')].map(b => b.dataset.media)")
+        if page.locator('#leMediaBag').count():
+            page.locator('#leMediaBag').click()
+            page.wait_for_timeout(150)
+        bag_before_off = page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed)
+        sheet('water', 'off')
+        page.wait_for_timeout(150)
+        both_off_seen = words('edit layout soil bed (water and crates off)', 100)
+        both_off_panel = page.evaluate("(document.getElementById('layoutPanel') || {}).innerText || ''")
+        both_off_field = page.locator('#leMediaField').count()
+        both_off_bag = page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed)
+        set_con_off = page.evaluate("LRFMapEdit.setMedia('container')")
+        sheet('crates', 'on')
+        page.wait_for_timeout(150)
+        water_off_btns = page.evaluate("[...document.querySelectorAll('#leMedia button')].map(b => b.dataset.media)")
+        water_off_pressed = page.evaluate("[...document.querySelectorAll('#leMedia button[aria-pressed=\"true\"]')].map(b => b.dataset.media)")
+        water_off_bag = page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed)
+        water_off_note = page.evaluate("(document.getElementById('leMediaField') || {}).innerText || ''")
+        if page.locator('#leMediaContainer').count():
+            page.locator('#leMediaContainer').click()
+            page.wait_for_timeout(150)
+        sheet('crates', 'off')
+        page.wait_for_timeout(150)
+        set_bag_off = page.evaluate("LRFMapEdit.setMedia('bag')")
+        con_kept_hidden = page.locator('#leMediaField').count() == 0 and page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed) == 'container'
+        sheet('crates', 'on')
+        page.wait_for_timeout(150)
+        con_restored = page.evaluate("id => ({ media: LRFApp.state.engine.bedOf(id)?.media ?? null, pressed: (document.querySelector('#leMedia [aria-pressed=\"true\"]') || {}).dataset?.media ?? null })", soil_bed)
+        page.evaluate(f"LRFMapEdit.on() && LRFMapEdit.close(true); while (LRFApp.state.undo.length > {media_undo0}) LRFApp.undo()")
+        page.wait_for_timeout(200)
+        check('In Edit layout, Grown in gates Grow bags on Water and feed and Containers on Crates and containers, hides when only Soil remains, and keeps saved bed media untouched',
+              bool(soil_bed)
+              and not crates_off_seen and crates_off_btns == ['soil', 'bag']
+              and bag_before_off == 'bag'
+              and not both_off_seen and both_off_field == 0
+              and not re.search(r'\b(grow bags?|containers?|grown in)\b', both_off_panel, re.I)
+              and both_off_bag == 'bag' and set_bag_off is False and set_con_off is False
+              and water_off_btns == ['soil', 'container'] and water_off_pressed == []
+              and water_off_bag == 'bag' and 'Mixed across picked beds' not in water_off_note
+              and con_kept_hidden
+              and con_restored == {'media': 'container', 'pressed': 'container'}
+              and page.evaluate("LRFApp.feature('water') && !LRFApp.feature('crates') && !LRFApp.feature('towers')")
+              and page.evaluate(RECORDS) == records,
+              {'bed': soil_bed, 'cratesOff': [crates_off_btns, crates_off_seen], 'bothOff': [both_off_field, both_off_bag, both_off_seen, set_bag_off, set_con_off],
+               'waterOff': [water_off_btns, water_off_pressed, water_off_bag, water_off_note], 'conKept': con_kept_hidden, 'conRestored': con_restored})
+
         # temporary mixed garden (soil beds + hidden crate + ground) to verify carriage, shrink refusal, and hidden overlap wording
         mix = page.evaluate("""(() => {
           const A = LRFApp, G = LRFMapGeo, M = LRFMap, e = A.state.engine, g = e.plan.gardens.find(x => x.id === 'g-new-ground');

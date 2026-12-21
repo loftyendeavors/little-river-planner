@@ -4384,7 +4384,188 @@
     return { minutes, target, over: minutes > target, cut, stops: stops.map(s => ({ gardenId: s.gardenId, name: s.name, minutes: Math.round(s.parts.reduce((a, p) => a + (p.cut ? 0 : p.min), 0)) })) };
   }
 
-  const api = { leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
+  // #826. Keep the chart, its scale and the figure together. A missing
+  // channel is an unknown. Only the existing weekly walk can choose a move.
+  function climateReadings({ house, window, rows, profiles = [], models = {}, tomato = false, basis, asOf }) {
+    if (!['a', 'b', 'glass'].includes(house) || !['past', 'now', 'forecast'].includes(window) ||
+        !Array.isArray(rows) || !basis?.trim()) throw Error('Give a house, window, days and source.');
+    const live = window === 'now', future = window === 'forecast';
+    const data = rows.filter(d => d.house === house).sort((a, b) => a.date.localeCompare(b.date));
+    if (data.some((d, i) => !/^\d{4}-\d\d-\d\d$/.test(d.date) || !finite(Date.parse(d.date)) ||
+        new Date(d.date).toISOString().slice(0, 10) !== d.date || data[i - 1]?.date === d.date)) throw Error('Expected distinct farm days.');
+    if (live && (data.length > 1 || !finite(asOf))) throw Error('Give one current farm day and the time of the last check.');
+    if (future && (data.length > 7 || (data.length && daysBetween(data[0].date, data.at(-1).date) > 6))) throw Error('Expected a week of weather.');
+    const now = data[0];
+    const stale = live && (!finite(now?.last) || now.last > asOf || asOf - now.last > 20 * 60000);
+    const readings = [];
+    const points = fn => data.map(d => ({ date: d.date, value: fn(d) })).filter(p => finite(p.value));
+    const total = p => p.length ? round(p.reduce((s, x) => s + x.value, 0), 2) : null;
+    const peak = p => p.length ? Math.max(...p.map(x => x.value)) : null;
+    const count = (p, yes) => p.length ? p.filter(x => yes(x.value)).length : null;
+    function add(id, p, unit, value, figureUnit, lead, action, note = '', skill = 'not forecast', extra = {}) {
+      const values = p.map(x => x.value);
+      const known = finite(value);
+      const why = stale ? 'The last sample is missing or stale.' : '';
+      const chart = { unit, points: p, low: Math.min(0, ...values), high: Math.max(1, ...values), ...extra };
+      readings.push({ id, house, window, says: why || (known ? lead : 'There is too little evidence for this reading.'),
+        figure: { value: known ? round(value, 2) : null, unit: figureUnit }, chart,
+        action: known && !stale ? action || null : null,
+        decision: stale || !known ? 'Check the evidence' : action || 'No change needed',
+        basis: [basis, note, p.length === 1 ? 'Based on one reading' : '', why].filter(Boolean).join('. '), skill });
+    }
+    const light = points(d => {
+      const target = tomato ? C.tomatoMean(d.mj) : null;
+      if (!finite(target)) return null;
+      return future ? target : finite(d.mean) ? round(d.mean - target, 2) : null;
+    });
+    const over = count(light, x => x > 3);
+    const delta = live || future ? light[0]?.value : over;
+    add('light', light, '°F', delta, live || future ? '°F' : 'days',
+      future ? 'The first available light target is ' + delta + ' °F.' : live ? 'The mean so far differs from the full-day target by ' + delta + ' °F.' :
+        over + ' of ' + light.length + ' days ran more than 3 °F above the light target.',
+      !future && !live && over > 0 ? 'Review the night band on dull days at the walk.' : null,
+      tomato ? 'Tomato starting value at 5 MJ/m². A partial day cannot set tonight’s band' : 'No tomato benchmark selected');
+
+    const logged = live || data.some(d => d.hasDawnLog || finite(d.preheatHours));
+    const dawn = future ? points(d => d.sunrise_h) : logged ? points(d => d.preheatHours) :
+      C.dawnProfile(data, profiles.filter(m => m.house === house)).map(d => ({ date: d.date, value: d.hours }));
+    // Keep an incomplete series on its chart but never quote it as a full total.
+    const covered = logged ? dawn.length === data.length : data.every(d => dawn.some(p => p.date.slice(0,7) === d.date.slice(0,7)));
+    const hours = covered ? total(dawn) : null;
+    const early = points(d => d.earlyHeatHours);
+    const beforeLastHour = !future && logged && covered && early.length === data.length ? total(early) : null;
+    const dollars = h => finite(h) && house !== 'glass' ? round(h * 2 * 1.977, 2) : null;
+    add('dawn', dawn, future ? 'local hour' : 'h', future ? dawn[0]?.value : hours, future ? 'local hour' : 'h',
+      future ? 'The first sunrise gives a starting point for the dawn rise.' :
+        (logged ? '' : 'About ') + hours + ' h of Heat 1 calls fell between the morning stage change and sunrise.',
+      future || (beforeLastHour ?? hours) > 0 ? 'Compare the dawn start with one hour before sunrise.' : null,
+      future ? 'Local sunrise' : logged ? 'Logged calls through sunrise on ' + dawn.length + ' of ' + data.length + ' days. Fuel savings unknown' :
+        'Monthly profile estimate. Check the graph clock against local sunrise',
+      'not forecast', future ? {} : { estimatedDollars: dollars(hours), beforeLastHour });
+
+    const night = points(d => C.nightEvidence(d).perHour);
+    const earlier = models.house === house && models.before <= now?.date;
+    const checked = earlier && finite(models.liftPerHour) ? models.liftPerHour : null;
+    const weak = finite(checked) && checked > 0 ? count(night, x => x < checked / 2) : null;
+    const evidence = live && now?.doorContext?.house === house ? now.doorContext : null;
+    const door = evidence ? (evidence.open ? Math.max(1, evidence.marked) : evidence.open === false ? 0 : null) : now?.doors;
+    add('delivery', future ? [] : night, '°F/h', future ? null : live ? night[0]?.value : weak, live ? '°F/h' : 'nights',
+      live ? 'Tonight’s lift per heat hour depends on the doors and delivered heat.' : weak + ' nights had less than half the house’s usual lift per heat hour.',
+      evidence?.action || (weak > 0 ? live && door > 0 ? 'Check the open door first.' : live && door === 0 ? 'Check heat delivery.' : 'Was a door open?' : null),
+      'A heat call does not prove delivery. ' + (evidence?.counted ? 'Inferred change, confirm by hand' : live && Number.isInteger(door) ? 'Open doors recorded or scheduled, ' + door : 'Door state unknown'));
+    const passive = future ? [] : points(d => C.nightEvidence(d).passive);
+    const lift = peak(passive);
+    const unusual = earlier && finite(lift) && finite(models.passiveUpper) && lift > models.passiveUpper;
+    add('backup', passive, '°F', lift, '°F', 'The largest lift without a controller heat call was ' + lift + ' °F.',
+      unusual ? 'Check the independent thermostat.' : null, 'The backup heater is not metered');
+
+    const spread = points(d => finite(d.lowF) && finite(d.dewF) ? d.lowF - d.dewF : null);
+    function humidity(id, key, threshold, label) {
+      const p = points(d => d[key]);
+      const value = live ? p[0]?.value : count(p, x => x >= threshold);
+      if (future) {
+        add(id, spread, '°F', spread.length ? Math.min(...spread.map(x => x.value)) : null, '°F',
+          'Outside air only, with the smallest gap between low and dew point shown.', null, 'Humidity is not forecast inside');
+      } else {
+        add(id, p, 'h', value, live ? 'h' : 'days', live ? 'The current ' + label + ' run is ' + round(value || 0, 1) + ' h.' :
+          value + ' days reached the ' + label + ' threshold.', (live ? value >= (id === 'grey' ? 6 : threshold) : value > 0) ?
+            (id === 'grey' ? 'Check the lower canopy.' : 'Review a short purge while holding heat.') : null,
+          (id === 'leaf' ? '85% RH at 50–90 °F for 4 h' : '95% RH at 55–75 °F, 8 wet hours') + '. Exposure alone cannot diagnose disease');
+      }
+    }
+    humidity('leaf', live ? 'leaf' : 'lmrun', 4, 'leaf mould');
+    humidity('grey', live ? 'grey' : 'gmwet', 8, 'grey mould');
+    const vpd = future ? [] : points(d => finite(d.vpdNight) ? d.vpdNight : C.vpd(d.night, d.rhnight));
+    const wet = count(vpd, x => x < 0.3);
+    add('night', vpd, 'kPa', live ? vpd[0]?.value : wet, live ? 'kPa' : 'nights',
+      live ? 'The night air is at ' + round(vpd[0]?.value || 0, 2) + ' kPa VPD.' : wet + ' nights were below 0.3 kPa.',
+      wet > 0 ? 'Review the dusk purge.' : null, future ? 'Humidity is not forecast inside' : 'Night VPD from samples or estimated from night means');
+    const dry = future ? [] : points(d => d.dryDay);
+    const dryDays = count(dry, x => x > 0);
+    add('dry', dry, 'h', live ? dry[0]?.value : dryDays, live ? 'h' : 'days',
+      live ? 'Daytime VPD exceeded 1.5 kPa for ' + round(dry[0]?.value || 0, 1) + ' h.' : dryDays + ' days exceeded 1.5 kPa.',
+      dryDays > 0 ? 'Check soil moisture before the midday watering decision.' : null,
+      future ? 'Humidity is not forecast inside' : 'Daytime measurements only');
+
+    if (future) {
+      for (const [id, kind, unit] of [['stress', 'high', '°F'], ['gas', 'heat', 'h']]) {
+        const model = models[kind];
+        const same = model?.kind === kind && model.house === house;
+        const p = same ? points(d => C.climateEstimate(model, house, d)) : [];
+        const score = same && model.forward;
+        const skill = finite(score?.mae) ? 'Earlier weeks only. Mean error ' + round(score.mae, 2) + ' ' + model.unit +
+          ', yesterday ' + round(score.persistence, 2) + ' ' + model.unit + ' on ' + score.n + ' days' : 'not forecast';
+        const heat = kind === 'heat';
+        const value = p.length === data.length ? (heat ? total(p) : peak(p)) : null;
+        const text = heat ? 'Estimated Heat 1 demand is ' + value + ' h across ' + p.length + ' days.' :
+          'The highest estimated inside temperature is ' + round(value || 0, 1) + ' °F.';
+        add(id, p, unit, value, unit, text, !heat && value >= 85 ? 'Check shade and doors by 9 am.' : null,
+          'Tested with observed outside weather. Forecast error is additional. ' + (heat ? 'Uses the planned daily mean set point' :
+            'Hot days can be missed. Keep live alarms') + (same && !model.usable ? '. Did not clear both tests against yesterday' : ''), skill,
+          heat ? { estimatedDollars: dollars(value) } : { hotDays: score?.hot, caught: score?.caught });
+      }
+    } else {
+      const hot = points(d => d.gt90), severe = points(d => d.gt95), warm = points(d => d.gt85);
+      add('stress', hot, 'h', total(hot), 'h', 'The house spent ' + total(hot) + ' h over 90 °F.',
+        total(hot) > 0 ? 'Check shade and doors by 9 am.' : null, 'Strictly above each threshold',
+        'not forecast', { hoursOver85: total(warm), hoursOver95: total(severe) });
+      const gas = points(d => d.h1h);
+      const run = total(gas);
+      add('gas', gas, 'h', run, 'h', 'Heat 1 called for ' + run + ' h across the readings.', null,
+        'Controller calls only. ' + (house === 'glass' ? 'No fuel rate assigned' : 'Estimated at 2 therms/h and $1.977/therm'),
+        'not forecast', { estimatedDollars: dollars(run) });
+    }
+    return readings;
+  }
+
+  // Read a single private archive response. Prefer the study metrics to
+  // generic day summaries, and never let a partial log replace a whole day.
+  function archiveClimate(day, asOf, zone) {
+    const { house, date, samples, reference } = day;
+    const ref = name => reference?.find(r => r.source === name)?.metrics;
+    const profile = ref('month-by-hour-v1');
+    const paired = ref('headgrower-hya-daily-v1'), study = ref('tomato-day-v1');
+    const raw = C.sampleDay(samples || [], date, asOf, zone, day.sunrise);
+    const original = ref('headgrower-day-v1');
+    const metrics = { ...(original?.n >= 22 ? original : {}), ...paired, ...study };
+    const full = raw.observedHours >= 22;
+    const past = { ...(full ? raw : {}), hasDawnLog: !!samples?.length, ...(paired || study || original?.n >= 22 ? metrics : {}), house, date };
+    if (full && raw.rhHours < 22) {
+      for (const k of ['lmrun', 'gmwet', 'vpdNight', 'dryDay']) past[k] = metrics[k] ?? null;
+    }
+    if (full && raw.heatHours < 22) past.h1h = metrics.h1h ?? null;
+    return { past: full || study || paired || original?.n >= 22 ? past : null, now: { ...raw, house },
+      profile: profile ? { ...profile, house, date } : null };
+  }
+
+  // Resolve hand reports and the routine at one instant. The caller
+  // supplies dated changes, including the routine's open AND close events.
+  // A safety override changes the plan, never a door reported open.
+  function doorContext({ house, at, changes = [], swing, score, windWarning, lowF }) {
+    if (!['a', 'b'].includes(house) || !finite(at)) return null;
+    const unsafe = windWarning === true || (finite(lowF) && lowF < 40);
+    const states = ['north', 'south'].map(end => {
+      const event = changes.filter(c => c.house === house && c.end === end && finite(c.at) && c.at <= at &&
+        (c.source === 'manual' || c.source === 'schedule') && typeof c.open === 'boolean')
+        .sort((a, b) => b.at - a.at || Number(b.source === 'manual') - Number(a.source === 'manual'))[0];
+      if (!event || (event.until != null && (!finite(event.until) || event.until <= at))) return { end, open: null };
+      const override = unsafe && event.source === 'schedule' && event.open;
+      return { end, open: override ? false : event.open, source: event.source, since: event.at, override };
+    });
+    const marked = states.filter(s => s.open).length;
+    const known = states.every(s => s.open !== null);
+    const last = Math.max(...states.map(s => s.since ?? -Infinity));
+    const candidate = swing?.house === house && finite(swing.at) && typeof swing.open === 'boolean' &&
+      swing.at <= at && swing.at > last && at - swing.at <= 10 * 60000;
+    const counted = candidate && score?.house === house && score.qualified === true && score.until <= swing.from;
+    // Evidence of a closing cannot establish that BOTH ends are closed.
+    const open = marked > 0 || (counted && swing.open) ? true : known && !states.some(s => s.override) ? false : null;
+    return { house, states, open, marked, counted: !!counted, canSend: false,
+      question: candidate ? (swing.open ? 'Did a door open?' : 'Did a door close?') : null,
+      action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
+  }
+
+  const api = { doorContext, climateReadings, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
     weekPlan, removalRecord, answered, digest,
