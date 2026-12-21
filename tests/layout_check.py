@@ -196,6 +196,47 @@ with sync_playwright() as pw:
           {"targets": targets, "menuBtn": phone_menu_btn, "dialog": phone_wc})
     page_p.screenshot(path=str(shots / "layout-390-tasks.png"))
 
+    # ── #914: at 390 px in phone mode, the save pill fits Sample plan and Saved · cloud whole and truncates long labels with ellipsis ──
+    save_pill = page_p.evaluate("(() => {" + HOOKS + """
+      const st = hook('save-state'), top = hook('top-bar'), openBtn = hook('save-open'), sb = document.getElementById('settleBadge');
+      const prevNodes = [...st.childNodes].map(n => n.cloneNode(true));
+      const prevHidden = sb ? sb.hidden : null;
+      const measure = (text, hideSettle) => {
+        if (sb) sb.hidden = hideSettle;
+        st.textContent = text;
+        const cs = getComputedStyle(st), sr = st.getBoundingClientRect(), tr = top.getBoundingClientRect(), or = openBtn.getBoundingClientRect();
+        return {
+          text,
+          display: cs.display,
+          overflowX: cs.overflowX,
+          textOverflow: cs.textOverflow,
+          clientW: st.clientWidth,
+          scrollW: st.scrollWidth,
+          whole: st.scrollWidth <= st.clientWidth + 1,
+          h: Math.round(sr.height * 10) / 10,
+          openW: Math.round(or.width * 10) / 10,
+          topFit: top.scrollWidth <= top.clientWidth + 1 && tr.right <= innerWidth + 1,
+          pageW: document.documentElement.scrollWidth
+        };
+      };
+      const out = {
+        sample: measure('Sample plan', true),
+        cloud: measure('Saved · cloud', true),
+        cloudTime: measure('Saved · cloud 2:29 PM', true),
+        long: measure('Not saving · stored plan unreadable', true),
+        savedWithSettle: measure('Saved', false)
+      };
+      if (sb && prevHidden !== null) sb.hidden = prevHidden;
+      st.replaceChildren(...prevNodes);
+      return out;
+    })()""")
+    check("at 390 px in phone mode, the header save pill displays Sample plan and Saved · cloud without clipping and uses block ellipsis for long status",
+          all(m["display"] in ("block", "inline-block") and m["overflowX"] == "hidden" and m["textOverflow"] == "ellipsis"
+              and m["h"] >= 43.5 and m["openW"] >= 43.5 and m["topFit"] and m["pageW"] == 390
+              for m in save_pill.values())
+          and save_pill["sample"]["whole"] and save_pill["cloud"]["whole"] and save_pill["cloudTime"]["whole"] and save_pill["savedWithSettle"]["whole"],
+          save_pill)
+
     # ── #659: Bed and planting cards use full height on phone portrait & short landscape; desktop stays above mapBar ──
     def open_bed_and_planting(pg, view="map"):
         if pg.locator('[data-hook="full-planner"]').is_visible():
@@ -268,6 +309,53 @@ with sync_playwright() as pw:
           p390_tl["h"] >= 500 and p390_tl["visibleInputs"] >= 2 and
           bool(said390_tl) and said390_tl["drawn"] and said390_tl["inVp"] and not said390_tl["covers"],
           {"bed": bed390_tl, "planting": p390_tl, "said": said390_tl})
+
+    # ── #914: at 390 px in Full planner, a multi-line Undo toast uses a bounded corner radius and never clips its text ──
+    page_p.evaluate("""() => {
+      LRFApp.select(null);
+      LRFApp.setView('harvest');
+      LRFUI.toast('Carrots sown today · Bed 4 · 250 seeds off stock · harvest moves to Feb 28 · check nursery trays for the next succession', { label: 'Undo', run: () => {} });
+    }""")
+    page_p.wait_for_timeout(200)
+    full_toast = page_p.evaluate("(() => {" + HOOKS + """
+      const t = hook('toast');
+      if (!t || !drawn(t)) return { shown: false };
+      const cs = getComputedStyle(t), tr = t.getBoundingClientRect();
+      const sp = t.querySelector('span'), sr = sp ? sp.getBoundingClientRect() : null;
+      const radii = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomLeftRadius, cs.borderBottomRightRadius].map(v => parseFloat(v) || 0);
+      const maxR = Math.max(...radii);
+      const effR = Math.min(maxR, tr.width / 2, tr.height / 2);
+      const cornerInset = y => {
+        const dy = Math.max(0, effR - y);
+        return effR > 0 ? effR - Math.sqrt(Math.max(0, effR * effR - dy * dy)) : 0;
+      };
+      const topInset = sr ? Math.max(0, sr.top - tr.top) : 0;
+      const botInset = sr ? Math.max(0, tr.bottom - sr.bottom) : 0;
+      const leftPad = sr ? sr.left - tr.left : 0;
+      const rightPad = sr ? tr.right - sr.right : 0;
+      const needX = Math.max(cornerInset(topInset), cornerInset(botInset));
+      const res = {
+        phone: document.body.classList.contains('phone'),
+        shown: t.classList.contains('show'),
+        w: Math.round(tr.width),
+        h: Math.round(tr.height),
+        spanH: sr ? Math.round(sr.height) : 0,
+        left: Math.round(tr.left),
+        right: Math.round(tr.right),
+        maxR,
+        leftPad: Math.round(leftPad * 10) / 10,
+        rightPad: Math.round(rightPad * 10) / 10,
+        needX: Math.round(needX * 10) / 10,
+        clear: !!sr && leftPad >= needX - 0.5 && rightPad >= needX - 0.5
+      };
+      t.classList.remove('show');
+      try { if (t.matches(':popover-open')) t.hidePopover(); } catch (_) {}
+      return res;
+    })()""")
+    check("at 390x844 in Full planner, a multi-line Undo toast has a bounded corner radius and clears its text cleanly",
+          not full_toast.get("phone") and full_toast.get("shown") and full_toast["h"] >= 48 and full_toast["spanH"] >= 30
+          and full_toast["maxR"] <= 24 and full_toast["left"] >= 0 and full_toast["right"] <= 391 and full_toast["clear"],
+          full_toast)
 
     page_p.set_viewport_size({"width": 430, "height": 932}); page_p.wait_for_timeout(300)
     bed430, p430, _ = open_bed_and_planting(page_p, "map")

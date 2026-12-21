@@ -716,6 +716,50 @@
     return result;
   }
 
+  // Same NOAA approximation as the climate study, now for each farm day.
+  // Calculate the instant in UTC. Never compare a fixed-offset graph hour
+  // or an unsynchronised controller clock with daylight-saving sunrise.
+  function farmSunrise(date) {
+    const start = Date.parse(date);
+    const rad = Math.PI / 180, lat = 41.63 * rad, lon = -70.39;
+    const g = 2 * Math.PI / 365 * ((start - Date.parse(date.slice(0, 4) + '-01-01')) / 86400000);
+    const { sin, cos, tan, acos } = Math;
+    const eq = 229.18 * (0.000075 + 0.001868*cos(g) - 0.032077*sin(g) - 0.014615*cos(2*g) - 0.040849*sin(2*g));
+    const dec = 0.006918 - 0.399912*cos(g) + 0.070257*sin(g) - 0.006758*cos(2*g) +
+      0.000907*sin(2*g) - 0.002697*cos(3*g) + 0.00148*sin(3*g);
+    const angle = acos(cos(90.833*rad) / (cos(lat)*cos(dec)) - tan(lat)*tan(dec)) / rad;
+    return start + (720 - 4*(lon + angle) - eq) * 60000;
+  }
+
+  // A night that stays on its night setting through sunrise has zero
+  // dawn-stage calls. A missing start or a hole in a call is unknown.
+  function dawnCalls(ordered, date, zone, sunrise, asOf) {
+    const missing = { preheatHours: null, earlyHeatHours: null };
+    if (sunrise === undefined && zone === 'America/New_York') sunrise = farmSunrise(date);
+    if (!finite(sunrise) || sunrise > asOf || Math.abs(sunrise-Date.parse(date)) > 36*3600000 ||
+        zoneParts(sunrise, zone).date !== date || zoneParts(sunrise, zone).hour >= 12) return missing;
+    const midnight = wallCandidates(Date.parse(date), zone)[0];
+    if (!finite(midnight) || sunrise <= midnight) return missing;
+    let previous = null, on = 0, early = 0, active = false;
+    for (let i = 0; i < ordered.length; i++) {
+      const [at, row] = ordered[i];
+      if (at < midnight) continue;
+      if (at >= sunrise) break;
+      if (!STAGES.includes(row.stage) || (previous === null && (at - midnight > 180000 || row.stage !== 'NITE')) ||
+          (previous !== null && at - previous > 180000)) return missing;
+      previous = at;
+      if (row.stage !== 'NITE') active = true;
+      if (active) {
+        if (row.stage === 'NITE' || (row.h1 !== 0 && row.h1 !== 1)) return missing;
+        const end = Math.min(ordered[i + 1]?.[0] ?? sunrise, at + 180000, sunrise);
+        on += row.h1 * (end - at);
+        early += row.h1 * Math.max(0, Math.min(end, sunrise - 3600000) - at);
+      }
+    }
+    if (previous === null || sunrise - previous > 180000) return missing;
+    return { preheatHours: on / 3600000, earlyHeatHours: early / 3600000 };
+  }
+
   // Use actual elapsed time, even over a change of clock. Never carry a wet
   // run through a missing sample. Missing probe readings are not zeroes.
   function sampleDay(samples, date, asOf, zone = 'America/New_York', sunrise) {
@@ -726,7 +770,7 @@
     }
     const ordered = [...unique].sort(([a], [b]) => a - b);
     let leaf = 0, grey = 0, longest = 0, wet = 0, dry = 0, heat = 0, hot = 0, warm = 0, severe = 0;
-    let nightTemp = 0, nightTime = 0, h1 = 0, h2 = 0, h1time = 0, h2time = 0, preheat = 0, pretime = 0;
+    let nightTemp = 0, nightTime = 0, h1 = 0, h2 = 0, h1time = 0, h2time = 0;
     let high = null, low = null;
     let tm = 0, hm = 0, rhm = 0, total = 0, vNight = 0, nm = 0, dm = 0, last = null;
     for (let i = 0; i < ordered.length; i++) {
@@ -754,11 +798,6 @@
           h2time += minutes;
           h2 += r.h2 * minutes;
         }
-      }
-      if (r.stage === 'DIF' && finite(sunrise) && ms < sunrise && (r.h1 === 0 || r.h1 === 1)) {
-        const span = Math.min(minutes, (sunrise - ms) / 60000);
-        pretime += span;
-        preheat += span * r.h1;
       }
       if (finite(t)) {
         high = Math.max(high ?? t, t);
@@ -793,7 +832,7 @@
     const hours = (mins, coverage) => coverage ? mins / 60 : null;
     return { date, last, max: high, min: low, night: nightTime ? nightTemp / nightTime : null,
       heatNight: h1time === nightTime ? hours(h1, h1time) : null, heat2Night: h2time === nightTime ? hours(h2, h2time) : null,
-      preheatHours: hours(preheat, pretime), observedHours: tm / 60, rhHours: rhm / 60, heatHours: hm / 60,
+      ...dawnCalls(ordered, date, zone, sunrise, asOf), observedHours: tm / 60, rhHours: rhm / 60, heatHours: hm / 60,
       mean: tm ? total / tm : null, h1h: hours(heat, hm), gt85: hours(warm, tm), gt90: hours(hot, tm), gt95: hours(severe, tm),
       lmrun: hours(longest, rhm), gmwet: hours(wet, rhm), leaf: hours(leaf, rhm), grey: hours(grey, rhm),
       vpdNight: nm ? vNight / nm : null, dryDay: hours(dry, dm) };

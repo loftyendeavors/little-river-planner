@@ -4610,15 +4610,22 @@
       !future && !live && over > 0 ? 'Review the night band on dull days at the walk.' : null,
       tomato ? 'Tomato starting value at 5 MJ/m². A partial day cannot set tonight’s band' : 'No tomato benchmark selected');
 
-    const dawn = future ? points(d => d.sunrise_h) : live ? points(d => d.preheatHours) :
+    const logged = live || data.some(d => d.hasDawnLog || finite(d.preheatHours));
+    const dawn = future ? points(d => d.sunrise_h) : logged ? points(d => d.preheatHours) :
       C.dawnProfile(data, profiles.filter(m => m.house === house)).map(d => ({ date: d.date, value: d.hours }));
-    const hours = total(dawn);
+    // Keep an incomplete series on its chart but never quote it as a full total.
+    const covered = logged ? dawn.length === data.length : data.every(d => dawn.some(p => p.date.slice(0,7) === d.date.slice(0,7)));
+    const hours = covered ? total(dawn) : null;
+    const early = points(d => d.earlyHeatHours);
+    const beforeLastHour = !future && logged && covered && early.length === data.length ? total(early) : null;
     const dollars = h => finite(h) && house !== 'glass' ? round(h * 2 * 1.977, 2) : null;
     add('dawn', dawn, future ? 'local hour' : 'h', future ? dawn[0]?.value : hours, future ? 'local hour' : 'h',
-      future ? 'The first sunrise gives a starting point for the dawn rise.' : hours + ' heater hours fell between the dawn rise and sunrise.',
-      future || hours > 0 ? 'Compare the dawn start with one hour before sunrise.' : null,
-      future ? 'Local sunrise' : live ? 'Observed calls before sunrise' : 'Estimated from monthly hourly profiles and the usual dawn start',
-      'not forecast', future ? {} : { estimatedDollars: dollars(hours) });
+      future ? 'The first sunrise gives a starting point for the dawn rise.' :
+        (logged ? '' : 'About ') + hours + ' h of Heat 1 calls fell between the morning stage change and sunrise.',
+      future || (beforeLastHour ?? hours) > 0 ? 'Compare the dawn start with one hour before sunrise.' : null,
+      future ? 'Local sunrise' : logged ? 'Logged calls through sunrise on ' + dawn.length + ' of ' + data.length + ' days. Fuel savings unknown' :
+        'Monthly profile estimate. Check the graph clock against local sunrise',
+      'not forecast', future ? {} : { estimatedDollars: dollars(hours), beforeLastHour });
 
     const night = points(d => C.nightEvidence(d).perHour);
     const earlier = models.house === house && models.before <= now?.date;
@@ -4706,7 +4713,7 @@
     const original = ref('headgrower-day-v1');
     const metrics = { ...(original?.n >= 22 ? original : {}), ...paired, ...study };
     const full = raw.observedHours >= 22;
-    const past = { ...(full ? raw : {}), ...(paired || study || original?.n >= 22 ? metrics : {}), house, date };
+    const past = { ...(full ? raw : {}), hasDawnLog: !!samples?.length, ...(paired || study || original?.n >= 22 ? metrics : {}), house, date };
     if (full && raw.rhHours < 22) {
       for (const k of ['lmrun', 'gmwet', 'vpdNight', 'dryDay']) past[k] = metrics[k] ?? null;
     }
