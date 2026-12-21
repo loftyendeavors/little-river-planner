@@ -3,7 +3,8 @@
 //
 // A deploy replaces the service's settings with this file, so every binding it has is listed here: one left out is taken away.
 // Matched to the live service as read in the Cloudflare dashboard on Dec 15, 2026; HOUSES and HOUSES_SEND are the additions.
-// Secrets are never in this file. They are set in the dashboard and a deploy leaves them as they are: SYNC_KEY, HYDRAWISE_KEY, SYNC_FARMS.
+// Secrets are never in this file. They are set in the dashboard and a deploy leaves them as they are: SYNC_KEY, HYDRAWISE_KEY, SYNC_FARMS,
+// and, for changing a clock's schedule (#695), HYDRAWISE_USER, HYDRAWISE_PASSWORD and HYDRAWISE_APP.
 //
 // In the dashboard (the Worker, Settings, Builds):
 //   Branch            main, with builds for other branches off
