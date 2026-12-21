@@ -9,6 +9,8 @@ checks = {}
 def check(name, ok):
     checks[name] = bool(ok)
 
+servers = []
+
 def serve(directory):
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -16,11 +18,24 @@ def serve(directory):
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(directory)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    servers.append(server)
     return f"http://127.0.0.1:{server.server_address[1]}/index.html"
 
-def open_plan(page, url):
+def open_plan(page, url, settle=False):
     page.goto(url)
     page.wait_for_function("window.LRFApp?.state.ready", timeout=60000)
+    if settle:
+        # Bundled thumbnails, packs and seed stock finish after state.ready and emit 'plan',
+        # which re-renders Crop data and can detach an input mid-bounding_box().
+        page.wait_for_function("""() => {
+            const s = window.LRFApp?.state;
+            if (!s || !s.ready) return false;
+            if (s.plan?.lrfNext?.source !== 'bundled') return true;
+            const thumbs = !s.bundled?.thumbs || (window.LRFThumbs && LRFThumbs.count() > 0);
+            const packs = !s.bundled?.packs || Object.keys(s.packsBase || {}).length > 0;
+            const stock = !!s.plan.seedInventory || s.inventoryRead === 'ready' || s.inventoryRead === 'failed';
+            return thumbs && packs && stock;
+        }""", timeout=30000)
 
 def import_text(page, text):
     return page.evaluate("""text => LRFApp.importBackup(new File([text], 'Test backup.json', { type: 'application/json' }),
@@ -59,21 +74,17 @@ RUN = """id => {
     return { run, plantings: LRFSuccession.runPlantings(plan, id) };
 }"""
 
-def run():
-    with sync_playwright() as pw:
-        pw.selectors.set_test_id_attribute("data-hook")
-        chrome = '/usr/bin/google-chrome'
-        browser = pw.chromium.launch(executable_path=chrome if os.path.exists(chrome) else shutil.which('chromium'),
-                                     args=['--no-sandbox'])
+def run(browser):
         page = browser.new_page(viewport={'width': 720, 'height': 900}, accept_downloads=True)
         def hook(name):
             return page.get_by_test_id(name)
 
         page.set_default_timeout(5000)
         page.add_init_script(CAPTURE_SYNC_HOST)
-        open_plan(page, serve(app))
+        open_plan(page, serve(app), settle=True)
         page.evaluate("LRFCropView.open('farm')")
         field = page.locator('[data-key="farm|over"]')
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         shown = field.count() == 1 and field.is_visible()
         box = field.bounding_box() if shown else None
         check("one usable setting under Every crop on a narrow screen", box and box['x'] >= 0 and box['x'] + box['width'] <= 720 and box['height'] >= 32)
@@ -202,7 +213,7 @@ def run():
             page.evaluate("LRFApp.exportBackup()")
         backup = download.value.path().read_text()
         fresh = browser.new_page()
-        open_plan(fresh, page.url)
+        open_plan(fresh, page.url, settle=True)
         opened = import_text(fresh, backup)
         check("a downloaded backup restores the percentage and saved run",
               opened and fresh.evaluate("LRFApp.weeklyOverplanting()") == 20 and fresh.evaluate(RUN, run_id) == saved)
@@ -258,12 +269,25 @@ def run():
         check("the temporary sample can set overplanting from 0 to 10% without a snapshot",
               sample_before == '0' and sample_after == '10' and sample.evaluate("""async () =>
                   LRFApp.isSample() && LRFApp.weeklyOverplanting() === 10 && (await LRFSnaps.list()).length === 0"""))
+        sample.close()
 
 try:
-    run()
+    with sync_playwright() as pw:
+        pw.selectors.set_test_id_attribute("data-hook")
+        chrome = '/usr/bin/google-chrome'
+        browser = pw.chromium.launch(executable_path=chrome if os.path.exists(chrome) else shutil.which('chromium'),
+                                     args=['--no-sandbox'])
+        try:
+            run(browser)
+        finally:
+            browser.close()
 except Exception as error:
     check('the check finished', False)
     print(str(error), file=sys.stderr)
+finally:
+    for server in servers:
+        server.shutdown()
+        server.server_close()
 
 failed = [name for name, ok in checks.items() if not ok]
 print(json.dumps({'passed': len(checks) - len(failed), 'of': len(checks), 'failed': failed}))
