@@ -19,7 +19,7 @@
  * What it answers (the chef reader uses its own link, other private routes need a token from /login):
  *   GET    /chef/s/<link>    the single published restaurant sheet
  *   GET    /chef/requests   latest chef plans for the signed-in farm
- *   POST   /chef/s/<link>/batches   replace one request via the chef Worker binding
+ *   POST   /chef/s/<link>/batches   replace one request, add a note or keep the interview's answers, via the chef Worker binding
  *   GET    /chef/links      this farm's links
  *   PUT or DELETE /chef/links/<link>   publish from a saved plan or withdraw
  *
@@ -924,6 +924,43 @@ async function appendChefNote(bucket, key, record, raw, input, side, origin) {
   return updated ? reply(200, { notes, version: updated.etag }) : reply(412, { changed: true });
 }
 
+// The interview: Yes, Maybe or No to a crop and the varieties a chef hearted. A preference, never an amount, so it
+// stays apart from the plan a chef sends. Names are read from the published sheet and kept as they were when answered.
+function chefChoices(sheet, input) {
+  const object = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!object(input) || !object(input.picks) || !object(input.hearts)) throw new Error('Invalid choices');
+  const items = [];
+  for (const r of [...sheet.crops, ...(sheet.trays?.mixes || [])]) {
+    const answer = Object.hasOwn(input.picks, r.id) ? input.picks[r.id] : '';
+    const hearts = Object.hasOwn(input.hearts, r.id) ? input.hearts[r.id] : [];
+    if (!['', 'yes', 'maybe', 'no'].includes(answer) || !Array.isArray(hearts)) throw new Error('Invalid choices');
+    const varieties = (r.varieties || []).filter(v => hearts.includes(v.id)).map(v => ({ id: v.id, name: v.name }));
+    if (answer || varieties.length) items.push({ row: r.id, name: r.name, answer, varieties });
+  }
+  return items;
+}
+// The latest answers replace the kitchen's earlier ones, on the same exact revision as a note or a sent plan.
+async function saveChefChoices(bucket, key, record, raw, sheet, input) {
+  const reply = (status, data) => json(status, data, null);
+  if (sheet.planning) return reply(409, { changed: true });
+  let items;
+  try {
+    items = chefChoices(sheet, input.choices);
+  } catch (_) {
+    return reply(400, { error: 'Check the crop choices.' });
+  }
+  const previous = raw._choices;
+  if (JSON.stringify(items) === JSON.stringify(previous?.items || [])) return reply(200, { saved: true, version: record.etag });
+  if (input.version !== record.etag) return reply(412, { changed: true });
+  const at = new Date().toISOString(), day = at.slice(0, 10);
+  const count = (previous?.day === day ? previous.count : 0) + 1;
+  if (count > 100) return reply(429, { error: 'Try tomorrow.' });
+  const updated = await bucket.put(key, JSON.stringify({ ...raw, _choices: { at, items, day, count } }), {
+    onlyIf: { etagMatches: record.etag }, customMetadata: record.customMetadata, httpMetadata: { contentType: 'application/json' }
+  });
+  return updated ? reply(200, { saved: true, version: updated.etag }) : reply(412, { changed: true });
+}
+
 function chefSetup(value, sheet) {
   if (value == null && !sheet.planning) return null;
   if (!value || value.mode !== (sheet.planning?.mode || 'live') || !Array.isArray(value.kinds) ||
@@ -951,6 +988,7 @@ async function chefSubmit(request, bucket, token) {
     try {
       const input = JSON.parse(new TextDecoder().decode(bytes));
       if (Object.hasOwn(input, 'note')) return await appendChefNote(bucket, key, record, raw, input, 'chef', null);
+      if (Object.hasOwn(input, 'choices')) return await saveChefChoices(bucket, key, record, raw, sheet, input);
       if (sheet.planning) return reply(409, { changed: true });
       id = input.id;
       if (typeof id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw Error();
@@ -980,7 +1018,7 @@ async function chefRequests(request, bucket, origin) {
   const base = request.headers.get('x-lrf-base');
   const plan = await bucket.head('plan');
   if (!base || base !== plan?.etag) return json(412, { changed: true }, origin);
-  const batches = [], conversations = [];
+  const batches = [], conversations = [], choices = [];
   for (const entry of await listAll(bucket, chefPrefix)) {
     const token = entry.key.slice(chefPrefix.length, -5);
     if (!chefKey.test(token) || entry.key !== chefFile(token) || entry.customMetadata?.withdrawn) continue;
@@ -990,11 +1028,12 @@ async function chefRequests(request, bucket, origin) {
     const raw = await record.json();
     const { restaurant } = chefFood(raw);
     if (raw._notes?.length) conversations.push({ restaurant, year: meta.year, notes: raw._notes });
+    if (raw._choices?.items?.length) choices.push({ restaurant, year: meta.year, at: raw._choices.at, items: raw._choices.items });
     if (!raw._batch?.items?.length || raw.planning) continue;
     batches.push({ restaurant, year: meta.year, current: meta.base === base, batch: raw._batch });
   }
   batches.sort((a, b) => b.batch.at.localeCompare(a.batch.at));
-  return json(200, { batches, conversations }, origin);
+  return json(200, { batches, conversations, choices }, origin);
 }
 
 
@@ -1005,7 +1044,8 @@ async function chefRead(bucket, token, origin, ordering) {
     if (record.customMetadata?.withdrawn) return chefGone(origin);
     if (record.customMetadata?.paused) return json(410, { paused: true }, origin);
     const raw = await record.json();
-    return json(200, { sheet: chefFood(raw), ...(ordering && !raw.planning ? {ordersEnabled:true} : {}), version: record.etag, notes: raw._notes || [], batch: raw.planning ? null : raw._batch || null }, origin);
+    return json(200, { sheet: chefFood(raw), ...(ordering && !raw.planning ? {ordersEnabled:true} : {}), version: record.etag, notes: raw._notes || [], batch: raw.planning ? null : raw._batch || null,
+      choices: raw.planning ? null : raw._choices?.items || null }, origin);
   } catch (_) {
     return json(503, { error: 'Harvest unavailable.' }, origin);
   }
@@ -1070,7 +1110,7 @@ async function chefLinks(request, bucket, origin, path) {
       return json(412, { changed: true }, origin);
     }
     const keep = { _batch: previous?._batch, _rate: previous?._rate, _revision: base,
-      _notes: previous?._notes, _setup: pause ? previous?._setup : setup };
+      _notes: previous?._notes, _choices: previous?._choices, _setup: pause ? previous?._setup : setup };
     if (pause) {
       if (!old) return chefUnknown(origin);
       const paused = await bucket.put(key, JSON.stringify(keep), {

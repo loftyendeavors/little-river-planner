@@ -43,6 +43,10 @@ assert.equal(demand(split).wanted, 14);
 assert.equal(demand(split).gap, 4);
 assert.equal(demand([...split, item('one', 10, 'more')]).wanted, 16);
 assert.throws(() => C.buildSheet({ ...plan, customers: [{ ...customer, kind: 'retail' }] }, engine, kitchen, model));
+const liked = Inbox.preferences([{ restaurant: { name: 'Harbor' }, year: '2027', at: '2027-01-02T00:00:00Z', items: [
+  { name: 'Kale', answer: 'yes', varieties: [{ name: 'Red' }, { name: 'Curly' }] }, { name: 'Leeks', answer: 'no', varieties: [] }] },
+  { restaurant: { name: 'Last year' }, year: '2026', items: [] }], 2027);
+assert.deepEqual(liked.map(x => x.groups), [[{ label: 'Yes', crops: ['Kale (♥ Red, Curly)'] }, { label: 'No thanks', crops: ['Leeks'] }]]);
 const app = { state: { plan, engine }, sync: () => ({
   chefOrigin: () => 'https://chef.example', chefBase: () => stamp, run: async () => { stamp = 'fresh'; }
 }), linkService: () => ({ base: 'https://farm.example', key: 'test' }) };
