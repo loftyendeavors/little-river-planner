@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* What stands in a greenhouse (#505): the small pictures of it, drawn as it stands now, and the Equipment page of an open house, where it is
  * said what is there, what works it, how big it is, and what each terminal of the controller is joined to. Nothing here is sent to a
  * controller: it is a record, and the controls, the temperatures and the night's estimate read it. The kinds and the terminals are js/housecontrols.js's.

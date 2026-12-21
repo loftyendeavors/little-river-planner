@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — dragging crops and plantings onto growing spaces.
  *
  * Built on pointer events so one code path serves mouse and pen. Touch uses

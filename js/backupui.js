@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the two windows opened from Backup: Cloud sync and Snapshots, the strip that asks which plan to keep, and the strip of a window that only shows the plan. */
 (function (root) {
   'use strict';

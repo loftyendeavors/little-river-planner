@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — crop guide data (#495).
    Data only: what each crop needs, how it is read and how it is steered, with a source, review date and kind on every figure.
    No logic, no screen, no saved data. Units are the farm's: °F, %, g/m³, mm, hours, days.

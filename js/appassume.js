@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Crop data's figures, yields, sales, things sold, audit, farm dates, features and farm/garden settings: extracted from js/app.js (#267). */
 (function (root) {
   'use strict';

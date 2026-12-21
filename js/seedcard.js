@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — a variety's card on Seeds (DESIGN.md, rule 2).
  *
  * He opens a variety to ask one thing: is it covered for the season, and if not, what does he buy? The card answers at its top:

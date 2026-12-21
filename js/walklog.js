@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* The farm walk's records (#451): what was read at each stop, and his own tasks. Rules only: it keeps and reads; no screen.
  *
  * Both are kept in the water and feed book (plan.lrfNext.waterFeed), which every version of the planner carries whole, so a page

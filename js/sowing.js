@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — practical sowing: plug trays, complete rows, and batches shared by plantings.
  *
  * A transplanted crop is not sown one seed per plant wanted. The grower fills whole rows of a plug tray,

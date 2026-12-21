@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Openings: where on the farm there is room, when, and what fits there, in one list.
  *
  * Every opening the beds' own panels show (LRFSuccession.openings, beds with nothing planned all year among them), a row each, and by

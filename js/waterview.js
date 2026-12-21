@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Shared Water dashboards, garden equipment, refill cards and fertilizer stock. */
 (function (root) {
   'use strict';

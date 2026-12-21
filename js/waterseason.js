@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — house water season chart (#862).
  * Draws each house zone's root zone over the season: every evening in its band's colour
  * on a % of usable water scale, steers over their weeks, one-offs as amber drops, and the

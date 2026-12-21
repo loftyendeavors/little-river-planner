@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm: the farm's working core (#441). One model for the weekly farm walk, climate, water and feed.
    No screen, no saved data, no network. It reads the plan through the engine (js/engine.js) and the week's readings, and says
    what each house should do next week, why, and what it costs. Screens read only digest(); storage belongs to the plan.

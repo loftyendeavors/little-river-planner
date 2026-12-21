@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Soil meters: meter card, March To do, and meter scale sheet (#861).
  * Draws the meter card in % of usable water, the March To do ("Mark full and refill point", House A first),
  * and the meter's own scale sheet as a tank (rounds 18–21, STYLE.md, js/watercharts.js).

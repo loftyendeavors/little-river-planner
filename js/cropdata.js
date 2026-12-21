@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Crop data: what the page shows of a crop, worked out and never drawn.
  *
  * The page (js/cropview.js) holds no figure of its own, and neither does this file. Everything here is read from the engine:

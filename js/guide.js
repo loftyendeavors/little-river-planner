@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — crop defaults checked against published guides.
  *
  * Two sources, both read on 10 November 2026:

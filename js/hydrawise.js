@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Irrigation controllers (Hunter Hydrawise), as the plan sync service gives them (worker/lrf-plan-sync.js, /hw): which planner
  * zone a station is, what a station is doing, and a run the controller made written as a report of a watering. No screen.
  * A controller's run is evidence like any other: it joins a watering the grower already recorded for that zone at that time,

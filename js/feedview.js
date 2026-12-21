@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Water, Feed screen (#860, Round 21 Option B).
  * One card per Dosatron with D14MZ2 illustration over stock tanks, then the pressed card's fill:
  * ppm chart (js/watercharts.js, Option B with readings folded under it), what goes in the tanks,

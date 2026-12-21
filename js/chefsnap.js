@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Chef snapshot: what one restaurant's chef link is allowed to know (chef link, stage 1).
  *
  * The farm builds a snapshot for one restaurant and publishes it to that restaurant's link (#712). This file is the contract:

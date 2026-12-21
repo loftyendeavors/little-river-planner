@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the audit of figures kept on plantings.
  *
  * Crop data is meant to decide the plan's numbers. A planting that carries a figure of its own

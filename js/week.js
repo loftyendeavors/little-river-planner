@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the week's work, with no screen attached.
  *
  * A planting is a chain of jobs: sow, pot up, harden off, plant out, move out. Each has the day the plan works out

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — a crop's other products, on its sheet of Crop data.
  *
  * A crop's own line is the first thing it sells. Each other product stands under "Harvest and sale" as a part of its own: where it

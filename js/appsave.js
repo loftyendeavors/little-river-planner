@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Saving, backups, plan folder, snapshots, cloud sync, joining and the save indicator: extracted from js/app.js (#267). */
 (function (root) {
   'use strict';

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — guard rails.
  *
  * The rules that keep two plantings out of the same ground at the same time,

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* One record for a soil, tissue, plant sap or water test (#628, #636, build 2 of #416).
  *
  * Kept in the water and feed book (plan.lrfNext.waterFeed):

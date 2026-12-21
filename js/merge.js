@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — two copies of one plan joined, record by record.
  *
  * merge(start, mine, theirs) takes three plans: the plan as it stood when this device and the cloud last held the same one

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Features: whole parts of the planner switched on or off for one farm (#342). Rules only; the sheet is js/featuresview.js.
  *
  * The switches are kept in the plan, at settings.features.<key>, so that every device on a farm agrees once it syncs. Off hides

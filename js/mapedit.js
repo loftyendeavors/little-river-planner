@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — editing the layout of the farm.
  *
  * "Edit layout" on the map turns the map from a plan into a drawing of the ground. Nothing here plans a crop: plantings

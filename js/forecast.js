@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 the owner of the Little River Farm Planner. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the harvest forecast.
  *
  * What the plan is expected to yield, day by day: every planting's marketable yield (engine.yieldOf),
