@@ -499,9 +499,10 @@
 
   function mount(host,call,source) {
     host.classList.add('fo');
-    let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer, sayTimer;
+    let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer;
     let tab = 'orders', dateFilter = '', query = '', finding = false, earlier = false, sheetDay = '', stockWeek = '';
-    let modal = null, waiting = null;
+    // Where one column fits, the list and the open order take turns.
+    let modal = null, waiting = null, opened = false;
     const $ = s => host.querySelector(s);
     const top = () => host.closest('.view-orders')?.scrollTo(0,0);
     const active = () => data?.orders.find(o => o.key === selected);
@@ -580,7 +581,7 @@
     const itemCount = o => o.lines.length+(o.lines.length===1?' item':' items');
     function head(o) {
       const [word,tone] = status(o);
-      return `<header><div><h3>${esc(o.name)}</h3><p>${icon('cal')}Delivery · ${date(o.day)}</p></div>
+      return `${button('list','‹ All orders','class="fo-back"')}<header><div><h3>${esc(o.name)}</h3><p>${icon('cal')}Delivery · ${date(o.day)}</p></div>
         <div><span class="fo-row">${data.reopen && ['reserved','declined'].includes(o.state)?button('reopen','Undo',`aria-label="Undo: put ${esc(o.name)} back in review"`):''}<span class="fo-dot ${tone}">${word}</span></span><small>${itemCount(o)} · Order ${esc(o.key.slice(0,4).toUpperCase())}</small></div></header>
         ${o.note?`<p class="fo-note">${esc(o.note)}</p>`:''}`;
     }
@@ -743,7 +744,8 @@
     }
     function ordersTab() {
       const o = active();
-      return `<div class="fo-two">${orderList()}${!o?'':o.state==='pending'?review(o):o.state==='reserved'?packing(o):ready(o)}</div>`;
+      if (!data.orders.length) return '<section class="fo-card fo-none"><h3>No orders yet</h3><p>A kitchen’s order arrives here when its chef sends one.</p></section>';
+      return `<div class="fo-two" ${opened?'data-opened':''}>${orderList()}${!o?'':o.state==='pending'?review(o):o.state==='reserved'?packing(o):ready(o)}</div>`;
     }
 
     // ---- Harvest sheet ----
@@ -858,7 +860,7 @@
         ${rows.length?`<div class="fo-card fo-table"><table><thead><tr><th>Crop</th><th class="t">Total</th><th>Still to pick</th>${orders.map(o=>`<th>${esc(o.name)}</th>`).join('')}</tr></thead>
           <tbody>${rows.map(r=>`<tr><td><span class="fo-prod">${pic(r,40)}<b>${esc(r.name)}</b></span></td><td class="t"><b>${units(r,r.total)}</b></td>
             <td>${r.need?button('harvest',icon('plus')+units(r,r.need),`class="late" data-row="${esc(r.row)}" data-unit="${esc(r.unit)}" data-week="${r.week}" data-need="${r.need}" aria-label="Record harvest of ${esc(r.name)}, ${units(r,r.need)} to pick"`):`<span class="fo-ok">${icon('check')}Picked</span>`}</td>
-            ${r.cells.map(c=>`<td>${c.amount?units(r,c.amount)+(c.names.length?`<small>${c.names.map(esc).join(', ')}</small>`:''):'<i>–</i>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+            ${r.cells.map((c,k)=>`<td class="k" ${c.amount?`data-kitchen="${esc(orders[k].name)}"`:''}>${c.amount?units(r,c.amount)+(c.names.length?`<small>${c.names.map(esc).join(', ')}</small>`:''):'<i>–</i>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
           <div class="fo-mid">${button('packday','Open approved orders','class="big"')}</div>`:'<section class="fo-card fo-none">Nothing approved for this day yet.</section>'}
         ${sharing(d.week ?? mondayOf(d.day))}`;
     }
@@ -1017,13 +1019,17 @@
     }
 
     // ---- the page ----
+    // One answer, in the page and over no control. It stands until the next press that does something.
     let undoKey = '';
     function say(text,undo='') {
       confirmed = text;
       undoKey = undo;
-      clearTimeout(sayTimer);
-      sayTimer = setTimeout(()=>{ confirmed = ''; $('.fo-say')?.remove(); },6000);
-      sayTimer.unref?.();
+    }
+    function answer() {
+      if (!confirmed) return '';
+      const next = undoKey && listed().find(o=>o.state==='pending' && o.key!==undoKey);
+      return `<div class="fo-say" role="status"><span>${confirmed}</span>${undoKey && data.reopen?button('reopen','Undo',`data-key="${esc(undoKey)}"`):''}
+        ${next?button('choose','Review '+esc(next.name)+' next',`data-key="${esc(next.key)}"`):''}</div>`;
     }
     // The farm's photos can arrive after the orders do.
     function drawPhotos() {
@@ -1057,11 +1063,10 @@
           ${button('refresh',icon('refresh')+'<span>Refresh</span>','class="big" aria-label="Refresh orders"')}${button('harvest',icon('plus')+'Harvest','class="big main" aria-label="Record harvest"')}</div>
         <nav class="fo-tabs" aria-label="Orders">${tabs.map(([k,i,t])=>button(k,icon(i)+t+(k==='orders' && pending?`<em>${pending}</em>`:''),`aria-pressed="${tab===k}"`)).join('')}</nav>
         <p class="fo-result" role="status" data-changes hidden>Orders changed. Refresh before confirming.</p>
-        ${modal?'':errorBar}${deficits()}
+        ${modal?'':errorBar}${answer()}${deficits()}
         ${tab==='orders'?ordersTab():tab==='sheet'?sheetTab():stockTab()}
         <small class="fo-end">${[mail,data.mode==='sandbox'?'QuickBooks sandbox':data.mode==='off'?'QuickBooks not connected':''].filter(Boolean).join(' · ')}</small>
-        ${modal?`<dialog class="fo-dialog" aria-label="${modal.kind==='use'?'Other use':'Record harvest'}"><h3>${modal.kind==='use'?'Other use':'Record harvest'}</h3>${modal.kind==='use'?useForm():pickForm()}</dialog>`:''}
-        ${confirmed?`<div class="fo-say" role="status"><span>${confirmed}</span>${undoKey && data.reopen?button('reopen','Undo',`data-key="${esc(undoKey)}"`):''}</div>`:''}`;
+        ${modal?`<dialog class="fo-dialog" aria-label="${modal.kind==='use'?'Other use':'Record harvest'}"><h3>${modal.kind==='use'?'Other use':'Record harvest'}</h3>${modal.kind==='use'?useForm():pickForm()}</dialog>`:''}`;
       drawPhotos();
       updatePack();
       if (tab==='sheet') checkSplits();
@@ -1081,7 +1086,7 @@
       clearTimeout(timer);
       busy = true;
       host.inert = true;
-      error = confirm = '';
+      error = confirm = confirmed = '';
       try {
         const next = await call({...input,revision:data?.revision});
         data = next;
@@ -1136,12 +1141,13 @@
     function choose(key) {
       selected = key;
       tab = 'orders';
+      opened = true;
+      confirmed = '';
       if (!listed().some(o=>o.key===key)) { dateFilter = query = ''; finding = false; }
       if (finished(active())) earlier = true;
       paint();
       const panel = $('[data-panel]');
-      if (root.matchMedia?.('(max-width: 1100px)').matches) panel?.scrollIntoView({block:'start'});
-      else if (panel?.getBoundingClientRect && panel.getBoundingClientRect().top<0) top();
+      if (root.matchMedia?.('(max-width: 1100px)').matches || panel?.getBoundingClientRect?.().top<0) top();
     }
     function step(field,unit,up) {
       const n = Math.round((Number(field.value || 0)+(up?1:-1)*press(unit))*1000)/1000;
@@ -1227,6 +1233,8 @@
       }
       if (['orders','sheet','stock'].includes(k)) {
         tab = k;
+        opened = false;
+        confirmed = '';
         groupWeek = confirm = '';
         reviewingSplit = false;
         paint();
@@ -1238,6 +1246,12 @@
         else query = '';
         paint();
         return $('[data-find]')?.focus();
+      }
+      if (k==='list') {
+        opened = false;
+        confirm = confirmed = '';
+        paint();
+        return top();
       }
       if (k==='earlier') { earlier = true; return paint(); }
 

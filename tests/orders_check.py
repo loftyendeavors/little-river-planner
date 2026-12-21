@@ -95,6 +95,12 @@ with sync_playwright() as p:
         page.wait_for_selector(".fo-tabs"); settle()
         return said
 
+    def show():
+        """Where the list and the order take turns, open the order that is chosen."""
+        if not page.locator(".fo-det").first.is_visible(): page.locator(".fo-order[aria-pressed=true]").click()
+    def openo(key):
+        if not page.locator(".fo-list").is_visible(): go("list").click()
+        page.locator(f'.fo-order[data-key="{key}"]').click()
     # Opened in the seconds after a change, before the plan has reached the cloud
     check("opening Orders sends the waiting change at once", page.evaluate("window.asked") == "change" and page.locator(".fo-order").count() == 3)
     page.evaluate("() => { window.held = true; }"); page.reload()
@@ -105,6 +111,8 @@ with sync_playwright() as p:
     check("and loads by itself once sync has finished", page.locator(".fo-order").count() == 3)
 
     # He reviews an order line by line
+    check("one column shows the list first, a wide page the list and the order", page.locator(".fo-list").is_visible() and page.locator(".fo-det").is_visible() == (WIDTH > 1100))
+    show()
     check("the three tabs are Orders, Harvest sheet and Inventory", [t.strip(" \n0123456789") for t in page.locator(".fo-tabs button").all_inner_texts()] == ["Orders", "Harvest sheet", "Inventory"], page.locator(".fo-tabs button").all_inner_texts())
     check("the first request to review is open", "Guest Kitchen" in text(".fo-det") and "Back door, please" in text(".fo-det"))
     check("a line with nothing picked says what to harvest", "Harvest 40 heads" in text(".fo-det"))
@@ -115,7 +123,7 @@ with sync_playwright() as p:
     page.locator('[data-why="3"]').select_option("Unavailable")
     shot("2_partial")
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFOrders")
-    page.evaluate(JOIN); page.wait_for_selector(".fo-tabs"); settle()
+    page.evaluate(JOIN); page.wait_for_selector(".fo-tabs"); settle(); show()
     check("an unfinished review is still there when the page opens again", "1 approved · 1 denied · 2 left" in text(".fo-det") and page.locator('[data-why="3"]').input_value() == "Unavailable")
     go("no", '[data-i="3"]').click()
     offer = page.locator('[data-offer="0"]')
@@ -131,6 +139,8 @@ with sync_playwright() as p:
     go("reserve").click(); settle()
     check("a refusal is said and the order stays on the page", "Orders changed" in text(".fo-warn") and "Guest Kitchen" in text(".fo-det"))
     go("reserve").click(); settle()
+    check("the answer offers Undo and the next order to review", page.locator(".fo-say [data-go=reopen]").count() == 1 and "Review" in text(".fo-say [data-go=choose]"))
+    check("Confirm and Finish packing stay in reach on a long order", page.evaluate("(() => { const f = document.querySelector('.fo-det footer').getBoundingClientRect(), v = document.getElementById('ordersView').getBoundingClientRect(); return f.bottom <= v.bottom + 1; })()"))
     check("the approved order opens to pack", page.locator("[data-pack]").count() == 4 and "approved" in text(".fo-say"))
     check("a line cannot be packed before it is picked", go("pack").is_disabled() and "Harvest 40 heads" in text(".fo-pk"))
     shot("3_packing"); fits("packing")
@@ -167,10 +177,13 @@ with sync_playwright() as p:
     check("no invoice button is shown before it works", "PDF" not in fo.inner_text() and "Send invoice" not in fo.inner_text())
     shot("7_ready"); fits("ready")
     go("dispatch").click()
+    if WIDTH <= 1100: go("list").click()
     page.locator('[data-set="date"]').select_option(LATER); page.locator('[data-set="date"]').select_option(DAY)
-    go("choose", f'[data-key="{keys("Guest Kitchen")}"]').click()
+    openo(keys("Guest Kitchen"))
     check("an open question is not carried to another order by the date", go("dispatch-yes").count() == 0)
-    go("dispatch").click(); page.locator('[data-set="date"]').select_option("")
+    go("dispatch").click()
+    if WIDTH <= 1100: go("list").click()
+    page.locator('[data-set="date"]').select_option(""); show()
     check("nor kept when the date changes", go("dispatch-yes").count() == 0 and go("dispatch").count() == 1)
     go("dispatch").click(); go("dispatch-yes").click(); settle()
     check("the order is out for delivery", "Out for delivery" in text(".fo-det"))
@@ -199,7 +212,7 @@ with sync_playwright() as p:
     page.locator(".fo-dialog [data-amount]").fill("16")
     page.locator(".fo-dialog [type=submit]").click(); page.locator(".fo-dialog [type=submit]").click()
     page.evaluate("() => { window.stamp++; LRFApp.emit('sync'); }"); page.wait_for_selector(".fo-tabs"); settle()
-    go("orders").click(); go("choose", f'[data-key="{keys("Harbor Café")}"]').click(); go("sharing").click()
+    go("orders").click(); openo(keys("Harbor Café")); go("sharing").click()
     parts = [i.input_value() for i in page.locator('[data-split="0"]').all()]
     check("16 heads for 20 and 12 are shared 10 and 6", parts == ["10", "6"], parts)
     shot("10_share"); fits("share")
@@ -217,7 +230,7 @@ with sync_playwright() as p:
     check("the kitchen is approved for its share", kept["state"] == "reserved" and [l["approved"] for l in kept["lines"]] == [12000, 0], kept)
 
     # An answer given by mistake is taken back
-    go("orders").click(); go("choose", f'[data-key="{kept["key"]}"]').click()
+    go("orders").click(); openo(kept["key"])
     go("decline").click(); settle()
     check("a declined order costs nothing", "No charge" in text(".fo-det"))
     page.locator(".fo-say [data-go=reopen]").click(); settle(); shot("11_undone")
@@ -232,11 +245,14 @@ with sync_playwright() as p:
     link = {"key": kept["key"], "buyer": "harbor", "year": "2027"}
     for step in ({"action": "reopen"}, {"action": "reserve", "decisions": ["approve", "approve"], "amounts": [9000, 2000]}):
         now = ask(path="/farm", input={**link, **step, "revision": now["revision"]}, harvest=state["harvest"])
+    if not go("refresh").is_visible(): go("list").click()
     go("refresh").click(); settle()
+    if page.locator(".fo-list").is_visible(): openo(kept["key"])
     check("packing starts afresh when the approval behind it changed", [i.input_value() for i in page.locator("[data-pack]").all()] == ["9", "2"] and text("#fo-count") == "0 of 2 packed", text("#fo-count"))
     page.locator(".fo-det header [data-go=reopen]").click(); settle()
     check("and is open to review again", go("reserve").count() == 1 and "Pending" in text(".fo-det"))
     check("a share set by hand is still there after another kitchen's is approved", hand == "3", hand)
+    if not go("find").is_visible(): go("list").click()
     go("find").click(); page.locator("[data-find]").press_sequentially("dune")
     check("search finds a kitchen", page.locator(".fo-order").count() == 1 and "Dune House" in text(".fo-order"), [page.locator("[data-find]").input_value(), page.locator(".fo-order").all_inner_texts()])
     check("no script error", not errors, errors)
