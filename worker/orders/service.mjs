@@ -11,13 +11,16 @@ async function read(env) {
   const obj = await env.BOOK.get(key);
   return { etag:obj?.etag, book:obj ? await obj.json() : newBook() };
 }
-async function write(env, snapshot, change=true) {
+async function save(env, snapshot, change=true) {
   const { etag,book } = snapshot;
   if (change) book.revision++;
   const saved = await env.BOOK.put(key,JSON.stringify(book),{
     onlyIf:etag ? {etagMatches:etag} : new Headers({'if-none-match':'*'})
   });
-  if (!saved) throw new OrderError('Orders changed. Refresh and try again.',409);
+  return !!saved;
+}
+async function write(env, snapshot, change=true) {
+  if (!await save(env,snapshot,change)) throw new OrderError('Orders changed. Refresh and try again.',409);
 }
 // Local 24-hour limit, including retries after an outage. Older attempts with
 // no recorded start are ambiguous and must be reconciled manually.
@@ -27,30 +30,37 @@ function expired(job,now) {
 // A single durable lease also serializes OAuth rotation. A lost reply can
 // only retry the same invoice, same request ID and same company.
 export async function drain(env, send, now = Date.now()) {
-  const snapshot = await read(env);
-  const list = snapshot.book.orders.map(o => o.invoice).filter(Boolean);
-  if (list.some(j => j.state === 'posting' && j.until > now)) return;
-  const job = list.reverse().find(j => (j.state === 'queued' || j.state === 'posting') && j.until <= now);
-  if (!job) return;
-  if (expired(job,now)) {
-    job.state = 'check';
-    job.reason = 'Check the original invoice in QuickBooks. The retry window has closed.';
-    queueNotice(snapshot.book,snapshot.book.orders.find(o=>o.invoice===job),'check',trial(env));
-    await write(env,snapshot);
-    return;
+  let claimed, lease;
+  for (let n = 0; n < 4; n++) {
+    const snapshot = await read(env);
+    const list = snapshot.book.orders.map(o => o.invoice).filter(Boolean);
+    if (list.some(j => j.state === 'posting' && j.until > now)) return;
+    const job = list.reverse().find(j => (j.state === 'queued' || j.state === 'posting') && j.until <= now);
+    if (!job) return;
+    if (expired(job,now)) {
+      job.state = 'check';
+      job.reason = 'Check the original invoice in QuickBooks. The retry window has closed.';
+      queueNotice(snapshot.book,snapshot.book.orders.find(o=>o.invoice===job),'check',trial(env));
+      if (await save(env,snapshot,false)) return;
+      continue;
+    }
+    job.started ??= now;
+    job.state = 'posting';
+    job.until = now+120000;
+    job.attempts++;
+    lease = job.lease = crypto.randomUUID();
+    if (await save(env,snapshot,false)) {
+      claimed = job;
+      break;
+    }
   }
-  job.started ??= now;
-  job.state = 'posting';
-  job.until = now+120000;
-  job.attempts++;
-  const lease = job.lease = crypto.randomUUID();
-  await write(env,snapshot);
+  if (!claimed) return;
   let outcome;
   try {
-    outcome = await createInvoice(env,job,send);
+    outcome = await createInvoice(env,claimed,send);
   } catch {
-    outcome = job.attempts < 6
-      ? { state:'queued', reason:'Awaiting confirmation. Retrying automatically.', until:now+60000*2**job.attempts }
+    outcome = claimed.attempts < 6
+      ? { state:'queued', reason:'Awaiting confirmation. Retrying automatically.', until:now+60000*2**claimed.attempts }
       : { state:'check', reason:'Check QuickBooks before retrying this invoice.' };
   }
   for (let n=0;n<4;n++) {
@@ -60,12 +70,7 @@ export async function drain(env, send, now = Date.now()) {
     Object.assign(item,outcome);
     delete item.lease;
     queueNotice(current.book,current.book.orders.find(o=>o.invoice===item),outcome.state,trial(env));
-    try {
-      await write(env,current);
-      return;
-    } catch (err) {
-      if (err.status !== 409) throw err;
-    }
+    if (await save(env,current,false)) return;
   }
 }
 function prepare(env,o) {
@@ -81,48 +86,66 @@ function prepare(env,o) {
   job.until = 0;
 }
 export async function handle(env, path, payload, now = Date.now()) {
-  const snap = await read(env);
-  const { book } = snap;
   const { input, sheet, harvest } = payload;
   const today = day(now);
-  if (path === '/kitchen') {
-    if (input.action === 'submit') {
-      if (submit(book,sheet,input,today,now)) {
-        queueNotice(book,book.orders[0],'submit',trial(env));
-        await write(env,snap);
+  let snap = await read(env);
+  for (let n = 0; n < 4; n++) {
+    const { book } = snap;
+    const base = book.revision;
+    if (path === '/kitchen') {
+      if (input.action === 'submit') {
+        if (submit(book,sheet,input,today,now)) {
+          queueNotice(book,book.orders[0],'submit',trial(env));
+          if (!await save(env,snap)) {
+            if (n < 3) {
+              snap = await read(env);
+              if (snap.book.revision === base) continue;
+            }
+            throw new OrderError('Orders changed. Refresh and try again.',409);
+          }
+        }
+      } else if (input.action !== 'menu') throw new OrderError('Choose an order.');
+      return kitchen(book,sheet,today);
+    }
+    if (path !== '/farm' || !Array.isArray(harvest)) throw new OrderError('Refresh the order book.');
+    if (input.action === 'summary') return workSummary(book);
+    const current = () => book.orders.find(o => o.key === input.key);
+    let dirty = false;
+    if (input.action === 'reserve-group') {
+      reserveWeek(book,input,harvest,today,now,payload.sheets);
+      queueDecision(book,input,trial(env));
+      dirty = true;
+    } else if (input.action === 'retry') {
+      const job = current()?.invoice;
+      if (input.revision !== book.revision || job?.state !== 'check' || job.id || !job.target) {
+        throw new OrderError('Check this order in QuickBooks.',409);
       }
-    } else if (input.action !== 'menu') throw new OrderError('Choose an order.');
-    return kitchen(book,sheet,today);
-  }
-  if (path !== '/farm' || !Array.isArray(harvest)) throw new OrderError('Refresh the order book.');
-  if (input.action === 'summary') return workSummary(book);
-  const current = () => book.orders.find(o => o.key === input.key);
-  if (input.action === 'reserve-group') {
-    reserveWeek(book,input,harvest,today,now,payload.sheets);
-    queueDecision(book,input,trial(env));
-    await write(env,snap);
-  } else if (input.action === 'retry') {
-    const job = current()?.invoice;
-    if (input.revision !== book.revision || job?.state !== 'check' || job.id || !job.target) {
-      throw new OrderError('Check this order in QuickBooks.',409);
-    }
-    if (expired(job,now)) throw new OrderError('Reconcile this invoice in QuickBooks before continuing.',409);
-    prepare(env,current());
-    await write(env,snap);
-  } else if (input.action !== 'list') {
-    if (['approve','pack'].includes(input.action) && !target(env)) {
-      throw new OrderError('Connect the correct QuickBooks company first.',409);
-    }
-    decide(book,input,harvest,today,now,sheet);
-    queueDecision(book,input,trial(env));
-    if (['approve','pack'].includes(input.action)) {
-      current().invoice.target = target(env);
+      if (expired(job,now)) throw new OrderError('Reconcile this invoice in QuickBooks before continuing.',409);
       prepare(env,current());
-      if (current().invoice.state==='check') queueNotice(book,current(),'check',trial(env));
+      dirty = true;
+    } else if (input.action !== 'list') {
+      if (['approve','pack'].includes(input.action) && !target(env)) {
+        throw new OrderError('Connect the correct QuickBooks company first.',409);
+      }
+      decide(book,input,harvest,today,now,sheet);
+      queueDecision(book,input,trial(env));
+      if (['approve','pack'].includes(input.action)) {
+        current().invoice.target = target(env);
+        prepare(env,current());
+        if (current().invoice.state==='check') queueNotice(book,current(),'check',trial(env));
+      }
+      dirty = true;
     }
-    await write(env,snap);
+    if (dirty && !await save(env,snap)) {
+      if (n < 3) {
+        snap = await read(env);
+        if (snap.book.revision === base) continue;
+      }
+      throw new OrderError('Orders changed. Refresh and try again.',409);
+    }
+    return { ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:workSummary(book), mode:target(env).split('/')[0] || 'off' };
   }
-  return { ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:workSummary(book), mode:target(env).split('/')[0] || 'off' };
+  throw new OrderError('Orders changed. Refresh and try again.',409);
 }
 export default {
   async fetch(req,env,ctx) {
