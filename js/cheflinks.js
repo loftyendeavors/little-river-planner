@@ -382,9 +382,9 @@
       await publish(true);
       const ctx = current();
       if (!ctx || last !== ctx.base + '|' + ctx.stamp) throw new Error('Reload the inbox.');
-      const { batches, conversations } = await call(ctx, 'GET', '', null, true);
+      const { batches, conversations, choices } = await call(ctx, 'GET', '', null, true);
       if (!valid(ctx) || !Array.isArray(batches)) throw new Error('Reload the inbox.');
-      return { batches, conversations: conversations || [], supportsSetup: Array.isArray(conversations), valid: () => valid(ctx), signature: JSON.stringify([batches, conversations]) };
+      return { batches, conversations: conversations || [], choices: choices || [], supportsSetup: Array.isArray(conversations), valid: () => valid(ctx), signature: JSON.stringify([batches, conversations, choices]) };
     }
     return { publish, schedule, manage, inbox, waiting, catalog, selected, buildSheet, eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }

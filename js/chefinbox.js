@@ -115,6 +115,15 @@
     return { lines, notes, kitchens: latest.size };
   }
 
+  // What a kitchen would use, from its interview. A preference only: nothing here is demand or enters the comparison.
+  function preferences(choices, year) {
+    const word = c => c.varieties.length ? c.name + ' (♥ ' + c.varieties.map(v => v.name).join(', ') + ')' : c.name;
+    const groups = [['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No thanks'], ['', 'Hearted only']];
+    return choices.filter(c => String(c.year) === String(year)).map(c => ({ kitchen: c.restaurant.name, at: c.at,
+      groups: groups.map(([answer, label]) => ({ label, crops: c.items.filter(x => x.answer === answer).map(word) })).filter(g => g.crops.length)
+    })).sort((a, b) => a.kitchen.localeCompare(b.kitchen));
+  }
+
   function succession(line, engine, plannable) {
     const { row, week, gap } = line;
     if (!gap || !plannable(row) || row.group === 'micro') return null;
@@ -127,7 +136,7 @@
       from: week.key, to: E.d2s(week.end), want: gap };
   }
 
-  if (node) { module.exports = { compare, succession }; return; }
+  if (node) { module.exports = { compare, succession, preferences }; return; }
   const App = root.LRFApp, UI = root.LRFUI;
   const { h, num, day, add, clear } = UI;
   function open({ commercial, supply, plannable, review }) {
@@ -143,6 +152,7 @@
     const dialog = h('dialog.dialog.wide', { 'aria-label': 'Chef inbox' },
       pair(h('h2', 'Chef inbox'), pair(button('Refresh', () => load(true)), button('Done', () => dialog.close()))),
       h('details', h('summary', { style: { padding: '12px 0', cursor: 'pointer' } }, 'How to review demand'),
+        h('p', 'What kitchens would use comes from the crop interview. It is a preference with no amounts, so it is not counted as demand.'),
         h('p', 'Each restaurant’s latest plan replaces its last one. Expand a crop to see who asked, which varieties and any extra amounts.'),
         h('p', 'The forecast includes commercial supply only. Saved orders count once. A lower request leaves the saved amount in place until you edit Buyer demand.'),
         h('p', 'Review succession opens an estimate for the shortage. Only you can save changes. For a new link, open A list to send, choose a restaurant and select the season.')),
@@ -184,6 +194,17 @@
               root.LRFChefSetup.open(thread.restaurant.id, true))),
               h('div', { style: { whiteSpace: 'pre-wrap' } }, (last.side === 'farm' ? 'You · ' : '') + last.text)));
           }
+        }
+        const answers = preferences(snapshot.choices, model.year);
+        if (answers.length) {
+          if (!kitchens) status.textContent = 'No amounts for ' + model.year + ' yet. Crop choices from the interview are below.';
+          add(main, h('h3', { style: { margin: '20px 0 8px' } }, 'What kitchens would use'), answers.map(x => {
+            const key = 'choices/' + x.kitchen;
+            return section(h('details', { open: expanded.has(key), dataset: { line: key } },
+              h('summary', { style: { cursor: 'pointer', padding: '12px 0' } }, h('b', x.kitchen), ' · ' +
+                x.groups.map(g => g.crops.length + ' ' + g.label.toLowerCase()).join(' · ') + ' · ' + day(new Date(x.at))),
+              x.groups.map(g => h('p', h('b', g.label + ' · '), g.crops.join(', ')))));
+          }));
         }
         const filters = h('div');
         const cards = [];
