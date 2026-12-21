@@ -253,9 +253,33 @@ def run(browser, width):
               "Harvest 8 lb tomatoes in House A bed 2 for Friday order", "Pick 8 lb tomatoes in House A bed 2", "I have to sow 30 seeds Sable Sprite"]:
         text = ask(q)
         check("not offered: " + q, not confirm.count(), text)
+    # A word Scout skipped is how part of a job became the whole of it. Each of these holds one it does not know.
+    for q in ["I transplanted twenty Juniper Rose in North Field bed 2", "I transplanted most of the Juniper Rose in North Field bed 2",
+              "I transplanted a dozen Juniper Rose in North Field", "I transplanted the rest of the Juniper Rose in North Field", "Skip half of sow cabbage",
+              "Delay half the cabbage sowing until Friday", "Mark half of Ember Field in House A bed 2 for personal use", "I sowed Thai basil",
+              "I picked 8 lb Sungold tomatoes in House A bed 2", "I transplanted Juniper Rose to the back field", "I transplanted Juniper Rose into House C",
+              "We picked 8 lb tomatoes in House A bed 2 a week ago Friday", "I picked 8 lb tomatoes, Amber Glow, in House A bed 2", "I picked 40 lb onions in Crate Yard"]:
+        text = ask(q)
+        check("not offered: " + q, not confirm.count() and body.locator("button", has_text="planted").count() == 0, text)
+    text = ask("I picked 24 heads lettuce in North Field bed 6")
+    check("a crop sold by the head can be picked, the one being picked first", text.index("picking now") < text.index("first pick"), text)
+    # Two sowings of one variety in one bed: the grower has to be able to tell them apart, before and after choosing.
+    page.keyboard.press("Escape")
+    page.clock.set_fixed_time(datetime.datetime(2027, 9, 10, 16, tzinfo=datetime.timezone.utc))
+    page.keyboard.press("Alt+k")
+    text = ask("I picked 10 bunches beets in South Field bed 11")
+    rows = body.locator("button", has_text="Pewter Rose").all_inner_texts()
+    check("two plantings that share a bed and a variety read differently", len(rows) == 2 and rows[0] != rows[1] and "picking now" in rows[0] and all("planted" in r for r in rows), text)
+    body.locator("button", has_text="first pick").click()
+    check("a pick from a planting that is not ready is questioned", "first pick is planned" in body.inner_text() and confirm.count() == 1, body.inner_text())
+    page.keyboard.press("Escape")
+    page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+    page.keyboard.press("Alt+k")
     for q, want in [("I picked forty lb tomatoes in House A bed two", "40 lb"), ("We picked 8 lb tomatoes in House A bed 2 on Fri", "Jun 25, 2027"),
-                    ("We picked 8 lb tomatoes in House A bed 2 the day before yesterday", "Jun 25, 2027"), ("I sowed Thai basil", "isn’t a variety"),
-                    ("I picked 8 lb Sungold tomatoes in House A bed 2", "isn’t a variety")]:
+                    ("We picked 8 lb tomatoes in House A bed 2 the day before yesterday", "Jun 25, 2027"),
+                    ("I picked 8lb of ripe tomatoes from House A bed 2 this morning", "8 lb"), ("I counted 30 Sable Sprite seeds", "30 seeds"),
+                    ("I sowed the basil in the greenhouse", "Orchard Moon"), ("Push back the cabbage sowing until Thursday", "Jul 1, 2027"),
+                    ("Task note sow basil: check the tray and don't overwater", "don't overwater")]:
         text = ask(q)
         check("read right: " + q, want in text and confirm.count() == 1, text)
     text = ask("I picked 3 lb tomatoes in House A bed 2 on Sunday")
