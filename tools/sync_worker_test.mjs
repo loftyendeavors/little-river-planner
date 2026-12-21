@@ -1109,10 +1109,34 @@ for (const wildcard of [true, false, 'throws']) {
     calls[0][1].content === 'Seedling help' && !JSON.stringify(calls).includes(token));
   response = { ...response, plantingId:1 };
   check('an invented action argument is refused', (await go()).status === 502);
+  response = { topic:'runPump', answer:'Done.' };
+  check('a topic that is not on the list is refused', (await go()).status === 502);
+  response = { topic:'map', answer:'x'.repeat(481) };
+  check('an answer over 480 characters is refused', (await go()).status === 502);
   response = { topic:'map', answer:'Open Map.' };
-  for (let n = 2; n < 19; n++) await go();
+  for (let n = 4; n < 19; n++) await go();
   const pair = await Promise.all([go(),go()]);
   check('two devices compete for the last of twenty daily answers without touching the plan',
     pair.filter(x => x.ok).length === 1 && pair.some(x => x.status === 429) &&
     calls.length === 20 && !(await s.bucket.head('plan')));
+  check('the status page says whether Scout\'s AI is bound', /RIVER_AI: yes/.test(await (await ask(s, '')).text()) && /RIVER_AI: no/.test(await (await ask(make(), '')).text()));
+}
+{
+  // Both devices read the same count before either writes: the bucket, not the reading, has to settle who gets the slot.
+  const s = make(), token = (await login(s)).token;
+  let answered = 0;
+  s.env.RIVER_AI = { run:async () => { answered++; return { response:{ topic:'map', answer:'Open Map.' } }; } };
+  const go = () => ask(s, 'river', { method:'POST', token, body:'{"text":"Where is bed 2?"}' });
+  await go();
+  const used = [...s.store.keys()].find(k => k.startsWith('river/'));
+  await s.bucket.put(used, '19');
+  const get = s.bucket.get; let waiting = [], reads = 0;
+  s.bucket.get = async name => {
+    const got = await get.call(s.bucket, name);
+    if (name === used && ++reads <= 2) await new Promise(go => { waiting.push(go); if (waiting.length === 2) waiting.forEach(f => f()); });
+    return got;
+  };
+  answered = 0;
+  const pair = await Promise.all([go(), go()]);
+  check('two devices that read the same count cannot both take the last question', pair.map(x => x.status).sort().join() === '200,429' && answered === 1, [pair.map(x => x.status), answered]);
 }

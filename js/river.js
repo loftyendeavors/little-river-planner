@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Scout · The caller supplies a fresh, permitted view of one open plan.
    Only the planner can open a suggested destination after the grower chooses it. */
 (function (root, factory) {

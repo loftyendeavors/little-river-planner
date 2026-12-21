@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Read one planned bed at a time. A walk stays in the open card, on one garden.
    The Map's selected bed or planting can supply the starting point. */
 (function (root) {

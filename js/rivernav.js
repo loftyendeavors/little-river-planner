@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Scout navigation. Resolve a request against the routes the planner offers now.
    A suggestion is a route ID, never a URL, selector, function or instruction to run. */
 (function (root) {

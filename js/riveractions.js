@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The planner owns every operation. A language model can suggest a
    category, never supply a record ID, quantity, target date or confirmation. */
 window.LRFRiverActions = (() => {
@@ -156,7 +157,8 @@ window.LRFRiverActions = (() => {
     if (!all.length) return {};
     return { qty: Number(all[0][1]), unit: units[all[0][2]] };
   }
-  function dateOf(q) {
+  // A weekday means the last one (today included) for work already done, and the next one for work to come.
+  function dateOf(q, past) {
     const f = farm(),
       t = norm(q),
       m = q.match(/\b(\d{4}-\d\d-\d\d)\b/);
@@ -172,7 +174,10 @@ window.LRFRiverActions = (() => {
     if (/\byesterday\b/.test(t)) return f.add(A.today(), -1);
     if (/\btoday\b/.test(t)) return A.today();
     const i = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].findIndex(day => includes(t, day));
-    if (i >= 0) return f.add(A.today(), (7 + i - new Date(A.today() + 'T12:00:00').getDay()) % 7 || 7);
+    if (i >= 0) {
+      const ahead = (7 + i - new Date(A.today() + 'T12:00:00').getDay()) % 7;
+      return f.add(A.today(), past ? ahead && ahead - 7 : ahead || 7);
+    }
     if (
       /\b(?:last|next|ago|yesterday|week|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\b|\d+\/\d+/.test(
         t
@@ -225,6 +230,15 @@ window.LRFRiverActions = (() => {
     if (/^(?:show|set|go to|change) (?:the )?(?:planning date|date|calendar|map on)\b/.test(t)) return 'date';
     return '';
   }
+  const isDone = kind => ['harvest', 'done'].includes(kind);
+  // Only a statement of what was picked or counted can become a record. An order, a wish or a question cannot.
+  function told(q, kind) {
+    const t = norm(q);
+    if (/\b(?:wants?|wanted|needs?|needed|orders?|ordered|asks?|asked|like|likes|promised?|could|can|should|will)\b/.test(t)) return false;
+    return (
+      kind === 'harvest' ? /\b(?:picked|harvested|cut|pulled|dug|gathered|brought in|bunched)\b/ : /\b(?:count|counted|left|remaining|on hand|have)\b/
+    ).test(t);
+  }
   function parse(q, kind = verb(q)) {
     const t = norm(q),
       d = { kind, raw: q, query: t };
@@ -254,10 +268,10 @@ window.LRFRiverActions = (() => {
       /\b(?:total|more|additionally|remaining|on hand|shipped|sold|culls?|waste|discarded|rejected|damaged|unmarketable|lost)\b/.test(t)
     )
       d.invalid = true;
-    if (kind !== 'count') d.date = dateOf(q);
+    if (kind !== 'count') d.date = dateOf(q, isDone(kind));
     if ((q.match(/\b(?:today|yesterday|tomorrow|\d{4}-\d\d-\d\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/gi) || []).length > 1)
       return { reject: 'Give one date at a time.' };
-    if (kind === 'delay' && /\b(?:by|for|in) (\d+|one|two|three|four|five|six|seven) days?$/.test(t)) {
+    if (kind === 'delay' && /\b(?:by|for) (\d+|one|two|three|four|five|six|seven) days?$/.test(t)) {
       const n = t.split(' ').at(-2);
       d.offset = numberWords[n] || Number(n);
     }
@@ -415,6 +429,10 @@ window.LRFRiverActions = (() => {
             name,
             crop: row.c.name,
             key: JSON.stringify([p.id, prod.unit, prod.thing]),
+            planned: () => {
+              const y = engine.yieldOf(p, row);
+              return (y && (engine.soldOf(p, row, y) || [y]).find(x => x.unit === prod.unit && (x.thing || '') === prod.thing)?.units) || 0;
+            },
           });
         }
       }
@@ -469,7 +487,17 @@ window.LRFRiverActions = (() => {
       () => A.recordHarvest(data),
       () => A.harvestEntries().some(e => e.id === data.id && e.marketable === data.marketable && e.plantingId === data.plantingId),
       'harvest',
-      { key: r.key, warning: duplicate ? 'An identical pick is already recorded. Save only if this is a separate harvest.' : '' }
+      {
+        key: r.key,
+        warning: [
+          duplicate && 'An identical pick is already recorded. Save only if this is a separate harvest.',
+          r.planned() > 0 &&
+            d.qty > r.planned() &&
+            'That is more than this planting’s whole planned harvest (' + Math.round(r.planned()) + ' ' + u + '). Check the amount.',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      }
     );
   }
   const taskName = t => t.line.variety?.name || t.line.name || t.line.crop?.name || '';
@@ -477,7 +505,8 @@ window.LRFRiverActions = (() => {
     const all = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state) && t.items().length);
     const t = d.query,
       now = A.today(),
-      from = d.from || now;
+      said = d.kind === 'done' && farm().date(d.date) ? d.date : now,
+      gap = x => Math.round(Math.abs(E.s2d(x.due) - E.s2d(said)) / 864e5);
     if (
       /\b(?:irrigation|irrigate|watering|water|feed|fertilize|run|equipment|heating|vents?|orders?|harvest|delivery|payment|invoice|hydrawise|spray|all|every)\b/.test(
         t
@@ -497,14 +526,16 @@ window.LRFRiverActions = (() => {
     const names = pool.filter(x => includes(t, taskName(x)));
     const crops = pool.filter(x => includes(t, x.line.crop?.name) || includes(t, x.line.crop?.name + 's'));
     const named = names.length ? names : crops;
-    const matches = named.filter(x => x.due === from);
+    // Work told with its day is the job planned nearest that day. Two weeks off is a guess, so the grower picks.
+    const nearest = said === d.date ? Math.min(14, ...named.map(gap)) : 0;
+    const matches = named.filter(x => gap(x) === nearest);
     let list = d.task
       ? all.filter(x => x.key === d.task)
       : matches.length
         ? matches
         : named.length
-          ? named
-          : pool.filter(x => x.due === from);
+          ? [...named].sort((a, b) => gap(a) - gap(b))
+          : pool.filter(x => x.due === now);
     if (!list.length) return held('No open task matches. Check Tasks for its date and current status.');
     if (list.length !== 1 || (!d.task && matches.length !== 1)) {
       const choices = list
@@ -527,20 +558,25 @@ window.LRFRiverActions = (() => {
     ];
     const check = fn => items.every(i => fn(A.state.engine.planting(i.id), i.kind));
     if (d.kind === 'delay') {
-      if (d.offset && d.offset < 366) d = { ...d, date: farm().add(row.due, d.offset) };
+      // The same days Tasks offers: a late job moves on from today, never to a day already gone or out of the plan's year.
+      const year = A.planYear(),
+        floor = [now, year + '-01-01'].sort()[1],
+        base = [row.due, floor].sort()[1];
+      if (d.offset && d.offset < 366) d = { ...d, date: farm().add(base, d.offset) };
       if (!d.date || d.date === 'invalid')
         return ask(
           'Move it to which day?',
           [1, 2, 3].map(n => ({
             field: 'date',
-            value: farm().add(row.due, n),
-            label: dateLabel(farm().add(row.due, n)),
-            detail: n + ' day' + (n === 1 ? '' : 's') + ' later',
+            value: farm().add(base, n),
+            label: dateLabel(farm().add(base, n)),
+            detail: n + ' day' + (n === 1 ? '' : 's') + (base === row.due ? ' later' : ' from today'),
           })),
           'Or enter a date like 2027-06-30.',
           'date'
         );
       if (d.date <= row.due) return held('Choose a date after ' + dateLabel(row.due) + '.');
+      if (d.date < floor || d.date > year + '-12-31') return held('Choose a day from ' + dateLabel(floor) + ' to the end of ' + year + '.');
       const changes = items.map(i => W.delay(A.state.engine, A.state.engine.planting(i.id), i.kind, d.date));
       if (changes.some(x => !x)) return held('Review the dates in Tasks before moving this group.');
       const changed = changes.filter(x => x.moves).length;
@@ -586,6 +622,8 @@ window.LRFRiverActions = (() => {
     }
     const date = d.date || now;
     if (!farm().date(date) || date > now) return held('Work must be recorded on or before today.');
+    if (date < farm().add(row.due, -120))
+      return held(label + ' was planned for ' + dateLabel(row.due) + '. ' + dateLabel(date) + ' is too long before that. Check the date.');
     if (
       /\b(?:partial|part|some|half|one|two|three|four|five|six|seven|eight|nine|ten|trays?|cells?|seeds?|all but)\b/.test(d.query) ||
       /\d/.test(d.query.replace(/\d{4} \d{2} \d{2}/g, ''))
@@ -839,7 +877,7 @@ window.LRFRiverActions = (() => {
       if (chosen) return { ...d, [chosen.field]: chosen.value };
     }
     if (info.slot === 'text') return { ...d, text: reply.trim() };
-    const date = dateOf(input);
+    const date = dateOf(input, isDone(d.kind));
     if (
       (info.slot === 'date' || ['done', 'delay', 'job', 'harvest'].includes(d.kind)) &&
       date &&
@@ -855,5 +893,5 @@ window.LRFRiverActions = (() => {
     if (['crop', 'variety', 'lot'].includes(info.slot) && input.length <= 100) return { ...d, [info.slot]: input };
     return null;
   }
-  return { parse, plan, revise, verb, norm };
+  return { parse, plan, revise, verb, norm, told };
 })();

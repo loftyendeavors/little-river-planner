@@ -984,6 +984,28 @@ if (Before) { // once a device joins, a page of the build before is told to relo
   check('and a new plan started there syncs normally', f2.status === 'in-step' && ws.store.has('plan'), f2.status);
 }
 
+// ── Scout's AI is offered only by the service that said so, to its owner ──
+{
+  const wr = world(), r = browser(wr, 'scout', planOf(2, 'scout'));
+  await r.sync.connect(URL_, KEY, '');
+  check('no AI is offered when the service does not say it has one', r.sync.riverEnabled() === false);
+  wr.env.RIVER_AI = {}; await r.sync.run('poll');
+  check('the AI is offered once the owner\'s service says it has one', r.sync.riverEnabled() === true);
+  // moving to a service that signs the device in and then cannot be read
+  const other = 'https://other.example', first = wr.fetch;
+  wr.fetch = async (url, init) => { if (String(url) === other + '/state') throw new TypeError('Failed to fetch'); return first(String(url).replace(other, URL_), init); };
+  await r.sync.connect(other, KEY, '').catch(() => {});
+  check('the old service\'s AI is not carried to a new one', r.sync.linkService()?.base === other && r.sync.riverEnabled() === false, [r.sync.linkService(), r.sync.riverEnabled()]);
+  wr.fetch = first;
+  await r.sync.connect(URL_, KEY, '');
+  const back = r.sync.riverEnabled(); r.sync.disconnect();
+  check('leaving takes the AI away with the sign-in', back === true && r.sync.riverEnabled() === false);
+  const FRIEND = 'a long friend farm passphrase';
+  wr.env.SYNC_FARMS = JSON.stringify({ meadow: FRIEND });
+  const f = browser(wr, 'friend', planOf(2, 'friend')), at = await f.sync.connect(URL_ + '/f/meadow', FRIEND, '');
+  check('a friend\'s farm on the same service is never offered the AI', at.status !== 'off' && f.sync.configured() && f.sync.riverEnabled() === false, [at.status, f.sync.riverEnabled()]);
+}
+
 // ── leaving ──
 a.sync.disconnect();
 check('and after disconnecting the reader gets nothing', a.sync.linkService() === null);

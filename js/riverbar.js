@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Scout. A draft belongs to one plan revision and one day. Only an explicit
    press on the reviewed change can call a planner edit. */
 (function (root) {
@@ -289,8 +290,8 @@
       // parameter locally from the submitted words, never from the answer.
       if (data.topic === 'recordHarvest' || data.topic === 'countSeeds') {
         const kind = data.topic === 'recordHarvest' ? 'harvest' : 'count';
-        const draft = actions.parse(text, kind);
-        if (draft?.qty != null && !draft.invalid)
+        const draft = actions.told(text, kind) && actions.parse(text, kind);
+        if (draft && draft.qty != null && !draft.invalid)
           button(kind === 'count' ? 'Review seed count' : 'Review harvest', async () => {
             frame('Checking the plan…');
             const load = (request = new AbortController());

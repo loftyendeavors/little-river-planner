@@ -214,6 +214,30 @@ def run(browser, width):
     ask("Delay sow basil until tomorrow")
     confirm.click()
     check("the planner refuses an overlapping move", ev("LRFApp.state.undo.length") == initial)
+    # A late job moves on from today, as Tasks has it, and the same words give the same day.
+    def delay_late(q):
+        ask(q)
+        if body.locator("button", has_text="Feb 15, 2027").count():
+            body.locator("button", has_text="Feb 15, 2027").click()
+        return body.inner_text()
+
+    text = delay_late("Delay sow Ember Tide by 1 day")
+    check("a late job is put off from today", "Jun 28, 2027" in text and confirm.count() == 1, text)
+    text = delay_late("Delay sow Ember Tide until 2027-06-20")
+    check("a job cannot be put off to a day already gone", not confirm.count(), text)
+    text = delay_late("Delay sow Ember Tide until 2028-01-10")
+    check("a job cannot be put off past the plan's year", not confirm.count(), text)
+    text = ask("I sowed basil 2027-01-02")
+    check("work recorded long before its job is refused, not matched to today's", not confirm.count(), text)
+    text = ask("I picked 3 lb tomatoes in House A bed 2 on Sunday")
+    check("a weekday means the last one for a pick", "Jun 27, 2027" in text and confirm.count() == 1, text)
+    text = ask("I picked 3 lb tomatoes in House A bed 2 on Friday")
+    check("and Friday was two days ago", "Jun 25, 2027" in text and confirm.count() == 1, text)
+    text = ask("I picked 9000 lb tomatoes in House A bed 2")
+    check("an amount past the whole planned harvest is questioned", "Check the amount" in text and confirm.count() == 1, text)
+    check("an ordinary amount is not", "Check the amount" not in ask("I picked 8 lb tomatoes in House A bed 2"))
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
     for q in ["Count 1.5 seeds Sable Sprite", "Count 5 to 10 seeds Sable Sprite", "I sowed half the basil",
               "I picked -3 lb tomatoes in House A bed 2", "I picked 12 lb but not from bed 2",
               "I picked 2 lb and 4 lb tomatoes", "Turn off irrigation", "Send an invoice"]:
@@ -255,6 +279,11 @@ def run(browser, width):
     body.locator("button", has_text="Review harvest").click()
     check("AI can suggest a workflow but its number cannot enter the local draft",
           "8 lb" in body.inner_text() and "999" not in body.inner_text() and confirm.count() == 1 and ev(count) == old)
+    ev("calls.length = 1")   # the stand-in answers its second call with recordHarvest
+    ask("The chef wants 8 lb tomatoes by Tuesday")
+    body.locator("button", has_text="Cloudflare AI").click()
+    body.get_by_text("Try 999 lb").wait_for()
+    check("an order is never offered as a pick, whatever the AI calls it", not body.locator("button", has_text="Review harvest").count(), body.inner_text())
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
     check("no draft or undone harvest reappears", not page.is_visible("#pcard") and ev(count) == old)

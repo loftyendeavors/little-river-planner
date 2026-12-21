@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Read the visible plan locally. Keep map-date scenarios separate from the
    farm's current week. Nothing in this adapter supplies an edit or an AI prompt. */
 window.LRFScoutGrow = (() => {

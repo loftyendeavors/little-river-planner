@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Scout reads the same dated job groups as Tasks. No cloud requests or plan edits. */
 window.LRFScoutDay = (() => {
   'use strict';
