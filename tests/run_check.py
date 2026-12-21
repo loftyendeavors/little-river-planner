@@ -79,6 +79,31 @@ WORK = (r"""
     A.removeRun(id); out.waitKept = { marked: waits(), still: there() }; A.undo();
     A.removeRun(id, { plantings: true }); out.waitGone = { still: there(), runs: A.runs().length }; A.undo(); A.undo();
   }
+  // #766: save-time recheck refuses an unsown run or shorter planting dated before today unless allowPast is explicitly given
+  let pastRun = null;
+  for (const c of SU.candidates(eng(), true)) {
+    if (c.method !== 'TP') continue;
+    const g = SU.gardensFor(eng(), c).filter(x => x.kind === 'bed').map(x => x.garden.id);
+    if (!g.length) continue;
+    for (const md of ['-03-20', '-04-01', '-04-10', '-04-15', '-04-20']) {
+      const d = year + md;
+      const r = SU.planRun(eng(), { cropId: c.id, by: 'beds', every: 14, datesFor: 'planting', from: d, to: d, gardenIds: g });
+      if (!r.error && r.sowings.length && SU.pastSowings(eng(), r.sowings.map(x => x.p), A.today()).length) { pastRun = r; break; }
+    }
+    if (pastRun) break;
+  }
+  out.pastFound = !!pastRun;
+  if (pastRun) {
+    const keyP = A.contentKey(), uP = S.undo.length;
+    out.pastRefused = A.addRun(pastRun);
+    out.pastRefusedState = { same: A.contentKey() === keyP, steps: S.undo.length - uP };
+    const shortP = { ...pastRun.sowings[0].p, id: 'run-check-past-short' }; delete shortP.run;
+    out.pastShortRefused = A.addPlantings([shortP], 'Past short', { noPast: true });
+    out.pastShortState = { same: A.contentKey() === keyP, steps: S.undo.length - uP };
+    out.pastAllowed = A.addRun(pastRun, 'Already started', { allowPast: true });
+    out.pastAllowedDone = S.plan.plantings.filter(p => p.run && p.run.id === pastRun.run.id).every(p => !p.done);
+    if (out.pastAllowed) A.undo();
+  }
   A.undo();
   out.end = A.contentKey() === key0;
   return out;
@@ -109,6 +134,7 @@ with sync_playwright() as pw:
         check("and one Undo puts the run and its marks back", o["afterRemoveUndo"] == {"runs": 1, "ofRun": True}, o["afterRemoveUndo"])
         check("a run taken out with its plantings takes them too, and one Undo puts all back", o["removedAll"] is True and o["afterRemoveAll"] == {"runs": 0, "left": 0} and o["afterRemoveAllUndo"] == {"runs": 1, "ofRun": a["n"]}, [o["afterRemoveAll"], o["afterRemoveAllUndo"]])
         check("a planting of the run sent to To place loses its mark when the run is taken out, and goes with it when the plantings are taken too", o.get("waitSent") == {"sent": True, "marked": 1} and o.get("waitKept") == {"marked": 0, "still": True} and o.get("waitGone") == {"still": False, "runs": 0}, [o.get("waitSent"), o.get("waitKept"), o.get("waitGone")])
+        check("#766: save-time recheck refuses unsown past-dated runs and noPast plantings unless allowPast is explicitly set", o.get("pastFound") is True and o.get("pastRefused") is False and o.get("pastRefusedState") == {"same": True, "steps": 0} and o.get("pastShortRefused") is False and o.get("pastShortState") == {"same": True, "steps": 0} and o.get("pastAllowed") is True and o.get("pastAllowedDone") is True, {k: o.get(k) for k in ("pastFound", "pastRefused", "pastRefusedState", "pastShortRefused", "pastShortState", "pastAllowed", "pastAllowedDone")})
         check("undone to the start, the plan is the one the page opened with", o["end"] is True)
     check("the page raised no error", not errors, errors[:4])
     browser.close()

@@ -801,6 +801,169 @@ with sync_playwright() as pw:
           and sz750["addedFt"] == 15 and sz750["addedDate"] == "%d-08-06" % sz750["year"] and sz750["addedHasRun"] is False
           and sz750["afterUndoN"] == sz750["beforeN"],
           sz750)
+    # #766: unsown replacement cannot cover this week's shortfall (June 25 basil scenario, with and without loss, save + reload, future week, and already-started opt-in)
+    FAKE766 = "(() => { const R = Date, off = new R(2027, 5, 25, 10).getTime() - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })();"
+    ctx766 = browser.new_context(viewport={"width": WIDTH, "height": 1000}, color_scheme="light")
+    ctx766.add_init_script(SIDE_PANEL)
+    ctx766.add_init_script(FAKE766)
+    p766 = ctx766.new_page(); p766.set_default_timeout(20000)
+    p766.on("pageerror", lambda e: errors.append("766: " + str(e)))
+    p766.goto(url); p766.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); p766.wait_for_timeout(900)
+    if backup and p766.evaluate("LRFApp.isSample()"):
+        p766.set_input_files("#importFile", backup); p766.wait_for_timeout(400)
+        if p766.locator("dialog[open] .btn.primary").count(): p766.locator("dialog[open] .btn.primary").click()
+        p766.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); p766.wait_for_timeout(5000)
+    r766_1 = p766.evaluate("""() => {
+      const A = LRFApp, St = A.state, E = LRFEngine, F = LRFForecast, SU = LRFSuccessions, D = SU.state.D, eng = St.engine;
+      const ng = (St.plan.gardens || []).find(g => /new ground/i.test(g.name));
+      if (!ng || !eng.crop('basil')) return null;
+      const weekAvail = () => {
+        const m = F.build(St.engine, { year: 2027, use: 'commercial' });
+        const s = F.spanSupply(m, St.engine, 'basil|lb', E.s2d('2027-06-21'), E.s2d('2027-06-27'), { use: 'commercial' });
+        return F.sendShown(s.available, 'lb');
+      };
+      const availBefore = weekAvail();
+      // 1. Without crop loss: opening Jun 21-27 in New Ground adds 0 lb and disables Add
+      A.openAhead({ mode: 'succession', by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
+      Object.assign(D, { margin: 0, datesFor: 'picking', from: '2027-06-21', to: '2027-06-27', gardenId: ng.id, then: [], drop: [], out: [] });
+      SU.render();
+      const fe0 = document.querySelector('[data-hook="succ-feasibility"]');
+      const add0 = document.querySelector('[data-hook="succ-add"]');
+      const tick0 = document.querySelector('[data-hook="succ-already-started"]');
+      const noLoss = {
+        checked: !!(tick0 && tick0.checked),
+        state: fe0 ? fe0.dataset.state : '',
+        added: fe0 ? fe0.dataset.added : '',
+        earliestPick: fe0 ? fe0.dataset.earliestPick : '',
+        earliestSow: fe0 ? fe0.dataset.earliestSow : '',
+        earliestPlant: fe0 ? fe0.dataset.earliestPlant : '',
+        addDisabled: !!(add0 && add0.disabled),
+        unplacedNotice: !!document.querySelector('[data-hook="succ-unplaced"]'),
+      };
+      // 2. With June 25 crop loss + recorded harvest + saved buyer demand
+      const targetP = St.engine.planting('p0140') || St.plan.plantings.find(p => {
+        if (p.cropId !== 'basil' || p.failed) return false;
+        const r = St.engine.calc(p);
+        return r && r.harvestDays > 0 && E.d2s(r.first) <= '2027-06-25' && E.d2s(r.last) >= '2027-06-25';
+      });
+      if (!targetP) return { noLoss, availBefore, missingTarget: true };
+      const recOk = A.recordHarvest({ id: 'test-766-harv', plantingId: targetP.id, date: '2027-06-24', thing: '', unit: 'lb', marketable: 3, culls: 1 });
+      const failOk = !!A.markFailed(targetP.id, '2027-06-25');
+      const availAfterLoss = weekAvail();
+      const req1 = Math.ceil((availAfterLoss + 2) / 2), req2 = (availAfterLoss + 2) - req1;
+      const beforeDem = St.plan.lrfNext?.buyerDemand || null;
+      const demRows = [
+        { id: JSON.stringify(['2027-06-21', 'basil|lb', 'name/corner bistro']), buyerId: 'name/corner bistro', buyer: 'Corner Bistro', week: '2027-06-21', product: 'basil|lb', cropId: 'basil', name: 'Basil', unit: 'lb', amount: req1 },
+        { id: JSON.stringify(['2027-06-21', 'basil|lb', 'name/lake cafe']), buyerId: 'name/lake cafe', buyer: 'Lake Cafe', week: '2027-06-21', product: 'basil|lb', cropId: 'basil', name: 'Basil', unit: 'lb', amount: req2 },
+      ];
+      A.commit('Save weekly buyer demand', [{ kind: 'own', key: 'buyerDemand', before: beforeDem, after: [...(beforeDem || []).filter(x => !(x.product === 'basil|lb' && x.week === '2027-06-21')), ...demRows] }]);
+      A.openAhead({ mode: 'succession', by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
+      Object.assign(D, { margin: 0, datesFor: 'picking', from: '2027-06-21', to: '2027-06-27', gardenId: ng.id, then: [], drop: [], out: [] });
+      SU.render();
+      const fe1 = document.querySelector('[data-hook="succ-feasibility"]');
+      const add1 = document.querySelector('[data-hook="succ-add"]');
+      const useBtn = document.querySelector('[data-hook="succ-use-earliest"]');
+      const withLossBefore = {
+        state: fe1 ? fe1.dataset.state : '',
+        added: fe1 ? fe1.dataset.added : '',
+        requested: fe1 ? fe1.dataset.requested : '',
+        have: fe1 ? fe1.dataset.have : '',
+        short: fe1 ? fe1.dataset.short : '',
+        earliestPick: fe1 ? fe1.dataset.earliestPick : '',
+        text: fe1 ? fe1.textContent : '',
+        addDisabled: !!(add1 && add1.disabled),
+        useLabel: useBtn ? useBtn.textContent : '',
+      };
+      // Click explicit "Plan for Sep 1 instead" button and save
+      if (useBtn) useBtn.click();
+      const fe2 = document.querySelector('[data-hook="succ-feasibility"]');
+      const add2 = document.querySelector('[data-hook="succ-add"]');
+      const shifted = {
+        from: D.from, to: D.to,
+        state: fe2 ? fe2.dataset.state : '',
+        text: fe2 ? fe2.textContent : '',
+        sow: [...document.querySelectorAll('[data-hook="succ-sow"] > span')].map(x => x.textContent),
+        plant: [...document.querySelectorAll('[data-hook="succ-plant"] > span')].map(x => x.textContent),
+        first: [...document.querySelectorAll('[data-hook="succ-first"] > span')].map(x => x.firstChild ? x.firstChild.textContent : x.textContent),
+        addDisabled: !!(add2 && add2.disabled),
+      };
+      const beforeAddN = St.plan.plantings.length;
+      if (add2 && !add2.disabled) add2.click();
+      const afterAddN = St.plan.plantings.length;
+      const addedP = St.plan.plantings[St.plan.plantings.length - 1];
+      return {
+        targetId: targetP.id, availBefore, availAfterLoss, reqTotal: req1 + req2, recOk, failOk,
+        noLoss, withLossBefore, shifted,
+        beforeAddN, afterAddN,
+        addedId: addedP ? addedP.id : '',
+        addedDate: addedP ? addedP.date : '',
+        addedDone: addedP ? !!addedP.done : null,
+        availAfterAdd: weekAvail(),
+      };
+    }""")
+    p766.wait_for_timeout(1200)
+    p766.reload(); p766.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); p766.wait_for_timeout(900)
+    r766_2 = p766.evaluate("""(arg) => {
+      const A = LRFApp, St = A.state, E = LRFEngine, F = LRFForecast, SU = LRFSuccessions, D = SU.state.D;
+      const ng = (St.plan.gardens || []).find(g => /new ground/i.test(g.name));
+      const m = F.build(St.engine, { year: 2027, use: 'commercial' });
+      const s = F.spanSupply(m, St.engine, 'basil|lb', E.s2d('2027-06-21'), E.s2d('2027-06-27'), { use: 'commercial' });
+      const availAfterReload = F.sendShown(s.available, 'lb');
+      const addedP = St.plan.plantings.find(p => p.id === arg.addedId);
+      const targetP = St.plan.plantings.find(p => p.id === arg.targetId);
+      const harv = (St.plan.lrfNext?.harvestEntries || []).find(x => x.id === 'test-766-harv');
+      const demSum = (St.plan.lrfNext?.buyerDemand || []).filter(x => x.product === 'basil|lb' && x.week === '2027-06-21').reduce((n, x) => n + x.amount, 0);
+      // 3. Feasible future week (Sep 6-12) still gets its contribution
+      A.openAhead({ mode: 'succession', by: 'amount', cropId: 'basil', from: '2027-09-06', to: '2027-09-12', want: 2, gardenId: ng.id });
+      Object.assign(D, { margin: 0, datesFor: 'picking', from: '2027-09-06', to: '2027-09-12', gardenId: ng.id, then: [], drop: [], out: [] });
+      SU.render();
+      const feFut = document.querySelector('[data-hook="succ-feasibility"]');
+      const fut = { state: feFut ? feFut.dataset.state : '', added: +(feFut ? feFut.dataset.added : 0), addDisabled: !!(document.querySelector('[data-hook="succ-add"]') || {}).disabled };
+      // 4. Deliberate "Crop already started" entry allows earlier date without auto-marking done
+      A.openAhead({ mode: 'succession', by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
+      Object.assign(D, { margin: 0, datesFor: 'picking', from: '2027-06-21', to: '2027-06-27', gardenId: ng.id, then: [], drop: [], out: [] });
+      SU.render();
+      const tick = document.querySelector('[data-hook="succ-already-started"]');
+      if (tick) tick.click();
+      const feSt = document.querySelector('[data-hook="succ-feasibility"]');
+      const addSt = document.querySelector('[data-hook="succ-add"]');
+      const beforeSt = St.plan.plantings.length;
+      if (addSt && !addSt.disabled) addSt.click();
+      const addedSt = St.plan.plantings.length > beforeSt ? St.plan.plantings[St.plan.plantings.length - 1] : null;
+      if (addedSt) A.undo();
+      return {
+        availAfterReload,
+        addedKept: !!addedP,
+        addedDate: addedP ? addedP.date : '',
+        addedDone: addedP ? !!addedP.done : null,
+        failedKept: !!(targetP && targetP.failed && targetP.failed.on === '2027-06-25'),
+        harvKept: !!(harv && harv.marketable === 3 && harv.culls === 1),
+        demSum,
+        fut,
+        startedState: feSt ? feSt.dataset.state : '',
+        startedAdded: !!addedSt,
+        startedNoDone: !!(addedSt && !addedSt.done),
+      };
+    }""", r766_1 or {})
+    ctx766.close()
+    is_example = bool(r766_1) and r766_1.get("targetId") == "p0140" and r766_1.get("availBefore") == 24
+    check("#766: June 25 unsown basil replacement adds 0 lb to Jun 21-27 (with and without loss), shows earliest first pick, shifts only when asked, stays short after save and reload, and keeps future weeks and already-started opt-in working",
+          bool(r766_1) and bool(r766_2)
+          and r766_1["noLoss"]["checked"] is False
+          and r766_1["noLoss"]["state"] == "late" and r766_1["noLoss"]["added"] == "0"
+          and r766_1["noLoss"]["addDisabled"] is True and r766_1["noLoss"]["unplacedNotice"] is False
+          and r766_1["recOk"] is True and r766_1["failOk"] is True
+          and r766_1["withLossBefore"]["state"] == "late" and r766_1["withLossBefore"]["added"] == "0"
+          and r766_1["withLossBefore"]["short"] == "2" and r766_1["withLossBefore"]["addDisabled"] is True
+          and (not is_example or (r766_1["availAfterLoss"] == 21 and r766_1["withLossBefore"]["requested"] == "23" and r766_1["withLossBefore"]["have"] == "21" and r766_1["withLossBefore"]["earliestPick"] == "2027-09-01" and r766_1["shifted"]["from"] == "2027-09-01" and r766_1["shifted"]["sow"] == ["Jun 25"] and r766_1["shifted"]["plant"] == ["Jul 23"] and r766_1["shifted"]["first"] == ["Sep 1"]))
+          and r766_1["afterAddN"] == r766_1["beforeAddN"] + 1 and r766_1["addedDone"] is False
+          and r766_1["availAfterAdd"] == r766_1["availAfterLoss"]
+          and r766_2["availAfterReload"] == r766_1["availAfterLoss"]
+          and r766_2["addedKept"] is True and r766_2["addedDate"] == r766_1["addedDate"] and r766_2["addedDone"] is False
+          and r766_2["failedKept"] is True and r766_2["harvKept"] is True and r766_2["demSum"] == r766_1["reqTotal"]
+          and r766_2["fut"]["state"] == "ok" and r766_2["fut"]["added"] > 0 and r766_2["fut"]["addDisabled"] is False
+          and r766_2["startedState"] == "started" and r766_2["startedAdded"] is True and r766_2["startedNoDone"] is True,
+          {"part1": r766_1, "part2": r766_2})
     check("the plan is as it was: nothing was added by looking", js("return A.contentKey();") == plan0.get("key"))
     check("no error on the page", not [e for e in errors if "Failed to load resource" not in e], errors[:4])
     finish()

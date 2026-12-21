@@ -673,6 +673,136 @@ tryCase('#750: stock checks distinguish ok, short and untracked; nursery and sum
   return [ok, { sMeetStock: sMeet && sMeet.stock, sFullStock: sFull && sFull.stock, uStock: uMeet && uMeet.stock, sumWarn: sumMeet && sumMeet.warnings, tpCrop: tpCrop && tpCrop.id, tpWarn: tpFull && tpFull.warnings }];
 });
 
+// ── #766: an unsown replacement only covers weeks it can supply if started today ──
+tryCase('#766: June 25 basil shortfall (with and without crop loss) adds 0 lb to Jun 21–27, reports Sep 1 earliest first pick, and stays at 21 lb after adding the later planting', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
+  const basil = eng.crop('basil');
+  const p0140 = core.plantings.find(p => p.id === 'p0140');
+  if (!ng || !basil || !p0140) return [false, 'fixture lacks New Ground, basil, or p0140'];
+  const junFrom = `${year}-06-21`, junTo = `${year}-06-27`, todayIso = `${year}-06-25`;
+  const mBefore = F.build(eng, { year, use: 'commercial' });
+  const beforeAvail = F.sendShown(F.spanSupply(mBefore, eng, 'basil|lb', E.s2d(junFrom), E.s2d(junTo), { use: 'commercial' }).available, 'lb');
+  const failedPlan = {
+    ...core,
+    plantings: core.plantings.map(p => (p.id === 'p0140' ? { ...p, failed: { on: todayIso, at: `${todayIso}T12:00:00Z` } } : p)),
+    lrfNext: {
+      ...(core.lrfNext || {}),
+      buyerDemand: [
+        { id: `["${junFrom}","basil|lb","name/corner bistro"]`, buyerId: 'name/corner bistro', buyer: 'Corner Bistro', week: junFrom, product: 'basil|lb', cropId: 'basil', name: 'Basil', unit: 'lb', amount: 12 },
+        { id: `["${junFrom}","basil|lb","name/lake cafe"]`, buyerId: 'name/lake cafe', buyer: 'Lake Cafe', week: junFrom, product: 'basil|lb', cropId: 'basil', name: 'Basil', unit: 'lb', amount: 11 },
+      ],
+    },
+  };
+  const engFail = E.create(failedPlan, Lib);
+  const mFail = F.build(engFail, { year, use: 'commercial' });
+  const failAvail = F.sendShown(F.spanSupply(mFail, engFail, 'basil|lb', E.s2d(junFrom), E.s2d(junTo), { use: 'commercial' }).available, 'lb');
+  const askBase = { cropId: 'basil', by: 'amount', want: 2, margin: 0, datesFor: 'picking', from: junFrom, to: junTo, gardenIds: [ng.id], today: todayIso };
+  const rFail = S.planRun(engFail, askBase);
+  const rNoLoss = S.planRun(eng, askBase);
+  const eFail = rFail.feasibility && rFail.feasibility.earliest;
+  const eNoLoss = rNoLoss.feasibility && rNoLoss.feasibility.earliest;
+  // Explicit later planting at earliest first pick (Sep 1)
+  const sepFrom = `${year}-09-01`, sepTo = `${year}-09-07`;
+  const rLater = S.planRun(engFail, { ...askBase, from: sepFrom, to: sepTo });
+  const laterP = rLater.sowings && rLater.sowings[0] && rLater.sowings[0].p;
+  const engSaved = laterP ? E.create({ ...failedPlan, plantings: [...failedPlan.plantings, laterP] }, Lib) : null;
+  const mSaved = engSaved ? F.build(engSaved, { year, use: 'commercial' }) : null;
+  const junAfterSave = mSaved ? F.sendShown(F.spanSupply(mSaved, engSaved, 'basil|lb', E.s2d(junFrom), E.s2d(junTo), { use: 'commercial' }).available, 'lb') : -1;
+  const sepAfterSave = mSaved ? F.spanSupply(mSaved, engSaved, 'basil|lb', E.s2d(sepFrom), E.s2d(sepTo), { use: 'commercial' }).available : -1;
+  const sepBeforeSave = F.spanSupply(mFail, engFail, 'basil|lb', E.s2d(sepFrom), E.s2d(sepTo), { use: 'commercial' }).available;
+  const ok = beforeAvail === 24 && failAvail === 21
+    && !rFail.error && rFail.sowings.length === 0
+    && rFail.weeks.length === 1 && rFail.weeks[0].run === 0 && F.sendShown(rFail.weeks[0].total, 'lb') === 21 && rFail.weeks[0].short === true
+    && rFail.feasibility && rFail.feasibility.enforced === true && rFail.feasibility.windowAdded === 0 && rFail.feasibility.windowHaveShown === 21 && rFail.feasibility.pastCount >= 1
+    && eFail && iso(eFail.sow) === todayIso && iso(eFail.plant) === `${year}-07-23` && iso(eFail.firstPick) === sepFrom && eFail.inWindow === 0 && eFail.reachesWindow === false
+    && !rNoLoss.error && rNoLoss.sowings.length === 0 && rNoLoss.weeks[0].run === 0 && F.sendShown(rNoLoss.weeks[0].total, 'lb') === 24
+    && eNoLoss && iso(eNoLoss.firstPick) === sepFrom && eNoLoss.inWindow === 0
+    && !rLater.error && rLater.sowings.length === 1 && iso(rLater.sowings[0].sow) === todayIso && iso(rLater.sowings[0].plant) === `${year}-07-23` && iso(rLater.sowings[0].firstPick) === sepFrom
+    && laterP && !laterP.done && !laterP.workflow
+    && junAfterSave === 21 && sepAfterSave > sepBeforeSave + 5;
+  return [ok, {
+    beforeAvail, failAvail,
+    rFail: { err: rFail.error, n: rFail.sowings && rFail.sowings.length, wk: rFail.weeks && rFail.weeks[0], feas: rFail.feasibility && { ...rFail.feasibility, earliest: eFail && { sow: iso(eFail.sow), plant: iso(eFail.plant), firstPick: iso(eFail.firstPick), inWindow: eFail.inWindow } } },
+    rNoLossN: rNoLoss.sowings && rNoLoss.sowings.length,
+    rLater: { err: rLater.error, n: rLater.sowings && rLater.sowings.length, s0: rLater.sowings && rLater.sowings[0] && { sow: iso(rLater.sowings[0].sow), plant: iso(rLater.sowings[0].plant), firstPick: iso(rLater.sowings[0].firstPick) } },
+    junAfterSave, sepDelta: sepAfterSave - sepBeforeSave,
+  }];
+});
+
+tryCase('#766: feasible future week, partial-week overlap, bed-occupancy push-out, and direct-sown crop use real lead time and bed availability', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
+  const basil = eng.crop('basil');
+  const cil = eng.crop('cilantro');
+  const ngBeds = ng ? S.spaces(eng, basil, [ng.id]) : [];
+  if (!ng || !basil || !cil || ngBeds.length < 2) return [false, 'fixture lacks New Ground beds or crops'];
+  const todayIso = `${year}-06-25`;
+  // 1. Feasible future week (Sep 6-12): sow Jun 30 >= Jun 25
+  const fut = S.planRun(eng, { cropId: 'basil', by: 'amount', want: 2, margin: 0, datesFor: 'picking', from: `${year}-09-06`, to: `${year}-09-12`, gardenIds: [ng.id], today: todayIso });
+  // 2. Partial-week overlap (Aug 30-Sep 5): Monday Aug 30 would need Jun 23 sow (past), but Wed Sep 1 needs Jun 25 sow (today) and supplies Sep 1-5
+  const part = S.planRun(eng, { cropId: 'basil', by: 'amount', want: 2, margin: 0, datesFor: 'picking', from: `${year}-08-30`, to: `${year}-09-05`, gardenIds: [ng.id], today: todayIso });
+  // 3. Bed occupancy push-out: occupy bed 1 through Aug 25 so bed 1 cannot take Jul 23 transplant
+  const blocker = { id: 'p-block-766', bedId: ngBeds[0].id, cropId: 'radish', date: `${year}-07-20` };
+  const engOcc = E.create({ ...core, plantings: [...core.plantings, blocker] }, Lib);
+  const blockThru = engOcc.occupancyThrough(blocker, engOcc.calc(blocker));
+  const nextFree = E.addDays(blockThru, 1);
+  const oneBed = S.planRun(engOcc, { cropId: 'basil', by: 'amount', want: 2, margin: 0, datesFor: 'picking', from: `${year}-06-21`, to: `${year}-06-27`, bedIds: [ngBeds[0].id], gardenIds: [ng.id], today: todayIso });
+  const twoBeds = S.planRun(engOcc, { cropId: 'basil', by: 'amount', want: 2, margin: 0, datesFor: 'picking', from: `${year}-06-21`, to: `${year}-06-27`, bedIds: [ngBeds[0].id, ngBeds[1].id], gardenIds: [ng.id], today: todayIso });
+  // 4. Direct-sown crop (cilantro, 0 nursery lead time) started Jun 25
+  const ds = S.planRun(eng, { cropId: 'cilantro', by: 'amount', want: 5, margin: 0, datesFor: 'picking', from: `${year}-06-21`, to: `${year}-06-27`, gardenIds: [ng.id], today: todayIso });
+  const eOne = oneBed.feasibility && oneBed.feasibility.earliest;
+  const eTwo = twoBeds.feasibility && twoBeds.feasibility.earliest;
+  const eDs = ds.feasibility && ds.feasibility.earliest;
+  const ok = !fut.error && fut.sowings.length === 1 && iso(fut.sowings[0].sow) === `${year}-06-30` && iso(fut.sowings[0].firstPick) === `${year}-09-06` && fut.weeks[0].run > 5
+    && !part.error && part.sowings.length === 1 && iso(part.sowings[0].sow) === todayIso && iso(part.sowings[0].firstPick) === `${year}-09-01` && part.weeks[0].run > 4 && part.run.from === `${year}-09-01`
+    && !oneBed.error && oneBed.sowings.length === 0 && eOne && iso(eOne.plant) === iso(nextFree) && eOne.firstPick > E.s2d(`${year}-09-01`)
+    && !twoBeds.error && twoBeds.sowings.length === 0 && eTwo && eTwo.bed.id === ngBeds[1].id && iso(eTwo.plant) === `${year}-07-23` && iso(eTwo.firstPick) === `${year}-09-01`
+    && !ds.error && ds.sowings.length === 0 && eDs && !eDs.nursery && iso(eDs.sow) === todayIso && iso(eDs.plant) === todayIso && iso(eDs.firstPick) === iso(E.addDays(E.s2d(todayIso), cil.dtm));
+  return [ok, {
+    fut: fut.sowings && fut.sowings[0] && { sow: iso(fut.sowings[0].sow), firstPick: iso(fut.sowings[0].firstPick), run: fut.weeks[0].run },
+    part: part.sowings && part.sowings[0] && { sow: iso(part.sowings[0].sow), firstPick: iso(part.sowings[0].firstPick), run: part.weeks[0].run, from: part.run.from },
+    eOne: eOne && { bed: eOne.bed.id, plant: iso(eOne.plant), wantPlant: iso(nextFree), firstPick: iso(eOne.firstPick) },
+    eTwo: eTwo && { bed: eTwo.bed.id, plant: iso(eTwo.plant), firstPick: iso(eTwo.firstPick) },
+    eDs: eDs && { nursery: eDs.nursery, sow: iso(eDs.sow), plant: iso(eDs.plant), firstPick: iso(eDs.firstPick) },
+  }];
+});
+
+tryCase('#766: deliberate already-started entry allows past dates without auto-marking done, while Days apart/Back to back enforce today by default and pastSowings catches past saves', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
+  if (!ng) return [false, 'fixture lacks New Ground'];
+  const todayIso = `${year}-06-25`;
+  const started = S.planRun(eng, {
+    cropId: 'basil', by: 'amount', want: 2, margin: 0, datesFor: 'picking',
+    from: `${year}-06-21`, to: `${year}-06-27`, gardenIds: [ng.id],
+    today: todayIso, alreadyStarted: true,
+  });
+  const byBeds = S.planRun(eng, {
+    cropId: 'basil', by: 'beds', every: 14, datesFor: 'picking',
+    from: `${year}-06-25`, to: `${year}-09-10`, gardenIds: [ng.id],
+    today: todayIso,
+  });
+  const refill = S.planRun(eng, {
+    cropId: 'basil', by: 'beds', reach: 'refill', beds: 2, datesFor: 'picking',
+    from: `${year}-06-25`, to: `${year}-07-10`, gardenIds: [ng.id],
+    today: todayIso,
+  });
+  const pastHit = started.sowings && started.sowings.length ? S.pastSowings(eng, started.sowings.map(s => s.p), todayIso) : [];
+  const cleanHit = byBeds.sowings && byBeds.sowings.length ? S.pastSowings(eng, byBeds.sowings.map(s => s.p), todayIso) : null;
+  const ok = !started.error && started.sowings.length === 1 && iso(started.sowings[0].sow) === `${year}-04-18` && !started.sowings[0].p.done
+    && started.feasibility && started.feasibility.enforced === false && started.feasibility.alreadyStarted === true
+    && !('today' in started.run) && !('alreadyStarted' in started.run)
+    && !byBeds.error && byBeds.sowings.length >= 1 && byBeds.sowings.every(s => iso(s.sow) >= todayIso) && byBeds.unplaced.some(u => u.pastSow === true)
+    && !refill.error && refill.sowings.length === 0
+    && pastHit.length === 1 && iso(pastHit[0].sow) === `${year}-04-18`
+    && Array.isArray(cleanHit) && cleanHit.length === 0;
+  return [ok, {
+    started: started.sowings && started.sowings[0] && { sow: iso(started.sowings[0].sow), done: started.sowings[0].p.done, runKeys: Object.keys(started.run) },
+    byBeds: { placed: byBeds.sowings && byBeds.sowings.map(s => iso(s.sow)), pastUnplaced: byBeds.unplaced && byBeds.unplaced.filter(u => u.pastSow).length },
+    refillN: refill.sowings && refill.sowings.length,
+    pastHit: pastHit.map(x => iso(x.sow)),
+    cleanHit,
+  }];
+});
+
 // ── nothing changes ──
 check('the solver changes nothing in the plan it is given', JSON.stringify(core) === before && JSON.stringify(eng.plan) === before);
 check('a plan with no run has no runs, and a run\'s plantings are read by its id', S.runs(core).length === 0 && S.runs({ lrfNext: { runs: [B.run, { nothing: 1 }] } }).length === 1 && S.runPlantings({ plantings: B.sowings.map(x => x.p).reverse() }, B.run.id).map(p => p.run.n).join() === B.sowings.map(x => x.n).join());
