@@ -2720,3 +2720,28 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
   .top .kitchenAddress > svg:last-child { width:12px; height:12px; bottom:auto; top:4px; }
   .top button.kitchenAddress b { padding-right:16px; }
 }
+
+/* The calendar on a phone: one line of heading, then the crops. */
+.rowMore{flex:none;color:#6d8373;margin-left:2px}
+.mapName[aria-expanded=true] .rowMore{transform:rotate(180deg)}
+.seasonRow .supplySpot{cursor:pointer;border-radius:8px}
+.seasonRow .supplySpot:hover,.seasonRow .supplySpot:active{background:#e4f0e1}
+.calendar .retakeLow{display:none}
+.repeatAll{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.repeatAll .btn{flex:none}
+.repeatAll .btn[aria-pressed=true]{background:#fff1e6;color:#8a3a12;box-shadow:0 0 0 2px var(--now)}
+.co .co-wrong{color:#96350f;font-weight:600}
+.co input[aria-invalid=true]{border-color:#c2461a;background:#fff1ea}
+.co .co-mobile[hidden]{display:none}
+.co-card.co-in .co-step{background:#fff1e6}
+@media(max-width:700px){
+  .calendar .calendarBar>.retakeInterview{display:none}
+  .calendar .retakeLow{display:inline-flex}
+  .calendar .bottomActions{flex-wrap:wrap}
+  .calendar .calendarBar{margin-top:0;justify-content:space-between}
+  .calendar .calendarBar .farmNotes{padding:0 4px}
+  .deliveryControls{margin:8px 0 0}
+  .co .co-step input{min-height:44px}
+  .guideCaption strong{flex:1 0 auto}
+}
+.calendar .calendarKey .backKey{color:#fff;background:#17462f;border-radius:8px;padding:0 12px 0 8px;font-weight:650;gap:2px}

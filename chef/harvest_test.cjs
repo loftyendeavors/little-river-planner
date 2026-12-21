@@ -367,3 +367,24 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   const own={...empty,status:'picking',picks:{basil:'no'}}
   assert.equal(withChoices(own,saved),own)
 }
+
+// After the interview a chef sees the season with their own crops. A calendar never opens on a month that is over.
+{
+  const {initialCalendar,landing,deliveryOpen}=mod.exports
+  const long=structuredClone(sheet)
+  long.mondays=Array.from({length:9},(_,i)=>new Date(Date.UTC(2027,6,5)+i*604800000).toISOString().slice(0,10))
+  long.crops=[{...long.crops[0],weekly:[4,4,4,4,4,4,4,4,4],varieties:[]},{...long.crops[0],id:'kale',name:'Kale',weekly:[2,2,2,2,2,2,2,2,2],varieties:[]}]
+  mount(readPublished({sheet:long}),[])
+  const chef={status:'done',step:0,picks:{basil:'maybe',kale:'no'},hearts:{},requests:[],batches:[]}
+  assert.deepEqual([landing(chef).calendar.mode,landing(chef).calendar.scope],['Season','My picks'])
+  assert.equal(landing({...chef,picks:{basil:'yes'}}).calendar.scope,'All')          // skipped ahead
+  assert.equal(landing({...chef,picks:{basil:'no',kale:'no'}}).calendar.scope,'All')  // nothing chosen
+  const on=(day,calendar)=>initialCalendar({...chef,calendar},new Date(day+'T12:00:00'))
+  assert.deepEqual([on('2026-12-21').mode,on('2026-12-21').mi],['Season',0])
+  assert.equal(on('2027-08-18').mi,1)
+  assert.equal(on('2027-08-18',{mode:'Month',month:'2027-6',scope:'All'}).mi,1)
+  assert.equal(on('2027-07-20',{mode:'Month',month:'2027-7',scope:'All'}).mi,1)       // a month ahead is kept
+  assert.equal(on('2027-07-20',{mode:'Month',scope:'My plan'}).scope,'My plan')
+  assert.ok(!deliveryOpen(new Date('2026-12-21T12:00:00')))
+  assert.ok(deliveryOpen(new Date('2027-06-22T12:00:00'))&&deliveryOpen(new Date('2027-11-01T12:00:00')))
+}
