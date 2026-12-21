@@ -6799,7 +6799,7 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .fo .fo-pc .fo-step label{padding:0 var(--space-4)}
  .view-orders .fo .fo-pc .fo-step input[type=number]{flex:1;width:20px;font-size:var(--type-15)}
  .fo-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
- .fo h2{white-space:nowrap}
+ .fo h2{min-width:0;overflow-wrap:anywhere}
  .fo-pk .fo-rq:not(:last-child){grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--space-8);justify-content:space-between}
  .fo-foot{flex-wrap:wrap}
  .fo .fo-list-top>button{padding:0 var(--space-8)}
