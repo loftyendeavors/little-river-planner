@@ -402,15 +402,15 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   const list=[{id:'k',name:'Chameleon Kale',photo:'v_chameleon',weeks:[1]}]
   assert.deepEqual(nameVarieties(list),[{...list[0],name:'Chameleon'}])
   assert.equal(list[0].name,'Chameleon Kale')
-  const menu=forChef({weeks:[{week:'w',items:[{row:'kale',varieties:[{id:'k',name:'Chameleon Kale'}]}]}],
-    orders:[{id:'o',lines:[{row:'cucumber',variety:'Cucumber Snack Seed',amount:1},{variety:'',amount:2}]}]})
+  const menu=forChef({weeks:[{week:'w',items:[{row:'kale',name:'Kale',varieties:[{id:'k',name:'Chameleon Kale'}]}]}],
+    orders:[{id:'o',lines:[{name:'Cucumbers',variety:'Cucumber Snack Seed',amount:1},{variety:'',amount:2}]}]})
   assert.deepEqual(menu.weeks[0].items[0].varieties,[{id:'k',name:'Chameleon'}])
   assert.deepEqual(menu.orders[0].lines.map(l=>l.variety),['Snack',''])
   assert.ok(!('orders' in forChef({weeks:[]})))
   // Two that would both read Katrina keep the farm's label, on the menu and on a receipt alike.
   const twin=['Katrina Mini Cucumber Seed | Non-Treated','Katrina Mini Cucumber Seed | Paramount']
-  const both=forChef({weeks:[{week:'w',items:[{row:'cucumber',varieties:twin.map((name,i)=>({id:'k'+i,name}))}]}],
-    orders:[{id:'o',lines:[{row:'cucumber',variety:twin[1]},{row:'kale',variety:'Chameleon Kale'}]}]})
+  const both=forChef({weeks:[{week:'w',items:[{row:'cucumber',name:'Cucumbers',varieties:twin.map((name,i)=>({id:'k'+i,name}))}]}],
+    orders:[{id:'o',lines:[{name:'Cucumbers',variety:twin[1]},{name:'Kale',variety:'Chameleon Kale'}]}]})
   assert.deepEqual(both.weeks[0].items[0].varieties.map(v=>v.name),twin)
   assert.deepEqual(both.orders[0].lines.map(l=>l.variety),[twin[1],'Chameleon'])
   // Season shows one week a chef could really ask for, not the month added up.

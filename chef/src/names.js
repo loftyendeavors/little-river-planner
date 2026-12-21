@@ -37,22 +37,23 @@ export function nameVarieties(varieties) {
 }
 // The order page and its receipts say the same names as the calendar. A receipt weighs its label against every other
 // variety of that crop, offered or ordered, so two that shorten alike both keep the farm's label.
+// The service names the crop on a receipt line and leaves its key out, so the crop's name joins the two.
 export function forChef(data) {
   const orders = Array.isArray(data.orders) ? data.orders : []
   const labels = new Map()
-  const add = (row,label) => {
+  const add = (crop,label) => {
     if (!label) return
-    if (!labels.has(row)) labels.set(row,new Set())
-    labels.get(row).add(label)
+    if (!labels.has(crop)) labels.set(crop,new Set())
+    labels.get(crop).add(label)
   }
-  for (const w of data.weeks) for (const item of w.items) for (const v of item.varieties || []) add(item.row,v.name)
-  for (const o of orders) for (const l of o.lines) add(l.row,l.variety)
-  const short = new Map([...labels].map(([row,set]) => {
+  for (const w of data.weeks) for (const item of w.items) for (const v of item.varieties || []) add(item.name,v.name)
+  for (const o of orders) for (const l of o.lines) add(l.name,l.variety)
+  const short = new Map([...labels].map(([crop,set]) => {
     const all = [...set], names = chefNames(all)
-    return [row,new Map(all.map((label,i) => [label,names[i]]))]
+    return [crop,new Map(all.map((label,i) => [label,names[i]]))]
   }))
-  const say = (row,label) => short.get(row)?.get(label) ?? label
+  const say = (crop,label) => short.get(crop)?.get(label) ?? label
   return {...data,
-    weeks:data.weeks.map(w=>({...w,items:w.items.map(item=>({...item,varieties:(item.varieties || []).map(v=>({...v,name:say(item.row,v.name)}))}))})),
-    ...(Array.isArray(data.orders) ? {orders:orders.map(o=>({...o,lines:o.lines.map(l=>l.variety ? {...l,variety:say(l.row,l.variety)} : l)}))} : {})}
+    weeks:data.weeks.map(w=>({...w,items:w.items.map(item=>({...item,varieties:(item.varieties || []).map(v=>({...v,name:say(item.name,v.name)}))}))})),
+    ...(Array.isArray(data.orders) ? {orders:orders.map(o=>({...o,lines:o.lines.map(l=>l.variety ? {...l,variety:say(l.name,l.variety)} : l)}))} : {})}
 }
