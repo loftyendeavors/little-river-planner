@@ -1537,6 +1537,29 @@
     return parts;
   }
 
+  // ── Climate › Season's To dos (#1106). They are the plan's, so they stand here signed out or with Climate off ──
+  const seasonBook = () => App.state.plan.lrfNext?.waterFeed || {};
+  /** Those of the week on screen: from its Monday, and on this week the late ones and any ticked today. */
+  function seasonJobs(now) {
+    const here = live(), end = plus(ui.week, 6);
+    if (!here && !later()) return [];
+    return root.LRFWalkLog.tasks(seasonBook())
+      .filter(t => t.id.startsWith('season-') && t.due && (t.done ? here && t.done === now : t.due <= end && (here || t.due >= ui.week)))
+      .sort((p, q) => p.due.localeCompare(q.due) || p.id.localeCompare(q.id));
+  }
+  function seasonList(jobs, now) {
+    if (!jobs.length) return null;
+    const row = t => {
+      const late = !t.done && t.due < now ? diff(now, t.due) : 0, pic = h('span.tk-pic');
+      pic.innerHTML = root.LRFClimateSeason.iconOf(t.id);
+      return h('div.tk-row' + (t.done ? '.done' : ''), { dataset: { line: t.id, kind: 'season', due: t.due, hook: 'tasks-season' } }, h('div.tk-main',
+        h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.text, dataset: { act: 'season', hook: 'tasks-season-tick' } }, h('i', TICK())),
+        pic, h('span.tk-words', h('span.tk-title', t.text), h('span.tk-sub', `Due ${shortDay(t.due)}`)),
+        t.done ? h('span.tk-when', 'Done') : late ? h('span.tk-when.late', `${days(late)} late`) : null));
+    };
+    return h('section.tk-list.tk-season', { 'aria-label': 'Greenhouse jobs' }, h('header', h('h3', 'Greenhouse jobs')), h('div.tk-body', jobs.map(row)));
+  }
+
   // ── the keyboard's place: every change draws the list afresh, so what had the focus is found again ──
   const MARKS = ['act', 'day', 'week', 'by', 'mode', 'half'];
   const marksOf = el => MARKS.map(k => el.dataset[k] || '').join('|');
@@ -1582,9 +1605,9 @@
     const late = tasks().filter(t => isOpen(t) && t.due < now && (ui.shown.earlier || !isEarlier(t, now))).length;
     const dated = k ? d(k) : null, near = k && Math.abs(diff(k, now)) < 2;
     const title = titleText(now);
-    const feedDue = isNow && root.LRFWaterView.on() ? root.LRFDosatronView.dueCount() : 0;
+    const season = seasonJobs(now), others = isNow ? (root.LRFWaterView.on() ? root.LRFDosatronView.dueCount() : 0) + season.filter(t => !t.done).length : 0;
     const leads = GROUPS.map(g => leadOf(g[0], now)), ahead = isNow ? leads.reduce((n, l) => n + l.open, 0) : 0, behind = isNow ? leads.reduce((n, l) => n + l.late, 0) : 0, gone = isNow ? leads.reduce((n, l) => n + l.done, 0) : 0;
-    const count = [isNow ? (ahead + feedDue ? `${num(ahead + feedDue)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo ? `${num(todo)} planned` : 'nothing planned') : `${num(did)} done`,
+    const count = [isNow ? (ahead + others ? `${num(ahead + others)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo ? `${num(todo)} planned` : 'nothing planned') : `${num(did)} done`,
       behind ? [' · ', h('button.tk-range-late', { type: 'button', dataset: { act: 'jumpall', hook: 'tasks-range-late' }, title: 'Open what is late' }, `${num(behind)} late`)] : null];
     const lists = GROUPS.map((g, gi) => listEl(gi, leads[gi], stock, now));
     const tasksHelp = phone ? null : UI.help('Nursery and field work for the day or week, ticked as it is done.', null, [
@@ -1607,6 +1630,7 @@
           name, h('small', !isNow && !soon ? `${num(s.done.length)} done` : left ? `${num(left)}${isNow ? ' left' : ''}` : isNow ? (lead.done ? (skippedToday(id, now) ? 'nothing left' : 'done') : 'none due') : '0'), lead && lead.late ? h('i.tk-late-dot', { dataset: { hook: 'tasks-tab-late' }, 'aria-hidden': 'true' }) : null);
       })),
       h('div.tk-lists', { id: 'tkLists' }, lists),
+      seasonList(season, now),
       isNow ? root.LRFClimateView.phoneLine() : null,
       isNow ? root.LRFWaterView.tasks() : null,   // after the day's own rows: with Water on for everyone, Today stays on a phone's first screen
       upcoming(now),
@@ -1627,6 +1651,11 @@
     }
     const wasOpen = row && (row.dataset.state === 'open' || row.dataset.state === 'part' || row.dataset.state === 'folding');
     if (completion && act !== 'tick' && act !== 'fold') render();
+    if (act === 'season') {
+      const job = seasonJobs(now).find(x => x.id === key);
+      if (job) App.saveWaterFeed(root.LRFWalkLog.tick(seasonBook(), key, job.done ? null : now, new Date().toISOString()), job.done ? 'Season To do not done' : 'Season To do done');
+      return;
+    }
     const t = key ? byKey(key) : null;
     // Keep the action offered by the row. The previous record may already have closed the work on an old open row.
     if (key && (!t || isOpen(t) !== wasOpen)) return;
