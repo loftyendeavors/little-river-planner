@@ -495,23 +495,39 @@
         h('div.card-boxes', box(`${s.unit === 'g' ? 'Seed' : s.unit.charAt(0).toUpperCase() + s.unit.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`, amount),
           h('div.card-box', h('span', { dataset: { hook: 'card-sow-later-when' } }, when), h('button.btn.small', { type: 'button', dataset: { hook: 'card-sow-later-take' }, 'aria-haspopup': 'dialog', onclick: take }, 'Take off stock…'))), note);
     }
-    const today = App.today();
+    const today = App.today(), SL = root.LRFSeedLib;
     const note = h('p.card-note', { dataset: { hook: 'card-sow-note' } });
     const used = h('input', { type: 'number', min: 0, step: s.stockUnit === 'g' ? 'any' : 1, value: s.estimate, dataset: { hook: 'card-sow-quantity' }, 'aria-label': `${word} used`, oninput: () => says() });
-    function says() { note.textContent = root.LRFPanels.onHandSays(s, Math.max(0, +used.value || 0)); }
-    says();
+    const readUsed = () => SL.typedAmount(s, used.validity && used.validity.badInput ? 'NaN' : used.value);
+    const planLabel = s.stockUnit === 'g' ? `${Math.round(s.estimate * 1e6) / 1e6} g` : String(Math.round(s.estimate));
+    const planBtn = h('button.btn.quiet.small', { type: 'button', hidden: true, dataset: { hook: 'card-sow-planned' }, onclick: () => { used.value = String(s.estimate); says(); used.focus(); } }, `Use planned ${planLabel}`);
     const planned = s.planned;
-    const record = ev => pickDay(ev.currentTarget, { title: `${act} on`, sub: `${App.cropLabel(p)} · ${qty(Math.max(0, +used.value || 0), s.stockUnit)} used`, value: today,
-      min: E.validDate(planned) ? E.d2s(E.addDays(planned, 1 - root.LRFSeedLib.YEAR_DAYS)) : undefined, max: today,
-      says: value => [...workSays(p, [{ id: p.id, kind: s.kind, quantity: used.value }], value, planned), h('p', note.textContent)],
-      pick: value => {
-        const x = App.recordSowing(p.id, { date: value, quantity: used.value });
-        if (!x) { draw(); return; }
-        const off = x.used.reduce((n, u) => n + u.quantity, 0);
-        UI.toast(`${App.cropLabel(p)} ${act.toLowerCase()} ${dayY(E.s2d(value))} · ${off ? `${qty(off, x.stockUnit)} off stock` : 'nothing off stock'}${x.untracked ? ` · ${qty(x.untracked, x.stockUnit)} not from a counted lot` : ''}${x.moved ? ` · ${plural(x.moved.days, 'day')} late, so it goes out as much later` : ''}${x.overlaps ? ` · it now overlaps ${x.overlaps === 1 ? 'another planting' : x.overlaps + ' plantings'}: see Loose ends` : ''}`, { label: 'Undo', run: App.undo });
-      } });
+    const record = ev => {
+      const r = readUsed();
+      if (!r.ok) { says(); return; }
+      pickDay(ev.currentTarget, { title: `${act} on`, sub: `${App.cropLabel(p)} · ${qty(r.value, s.stockUnit)} used`, value: today,
+        min: E.validDate(planned) ? E.d2s(E.addDays(planned, 1 - SL.YEAR_DAYS)) : undefined, max: today,
+        says: value => [...workSays(p, [{ id: p.id, kind: s.kind, quantity: r.value }], value, planned), h('p', root.LRFPanels.onHandSays(s, r.value))],
+        pick: value => {
+          const cur = readUsed();
+          if (!cur.ok) { says(); return; }
+          const x = App.recordSowing(p.id, { date: value, quantity: cur.value });
+          if (!x) { draw(); return; }
+          const off = x.used.reduce((n, u) => n + u.quantity, 0);
+          UI.toast(`${App.cropLabel(p)} ${act.toLowerCase()} ${dayY(E.s2d(value))} · ${off ? `${qty(off, x.stockUnit)} off stock` : 'nothing off stock'}${x.untracked ? ` · ${qty(x.untracked, x.stockUnit)} not from a counted lot` : ''}${x.moved ? ` · ${plural(x.moved.days, 'day')} late, so it goes out as much later` : ''}${x.overlaps ? ` · it now overlaps ${x.overlaps === 1 ? 'another planting' : x.overlaps + ' plantings'}: see Loose ends` : ''}`, { label: 'Undo', run: App.undo });
+        } });
+    };
+    const recBtn = h('button.btn.small', { type: 'button', dataset: { hook: 'card-sow-record' }, 'aria-haspopup': 'dialog', onclick: record }, `${act === 'Sown' ? 'Sown' : 'Planted'} on…`);
+    function says() {
+      const r = readUsed();
+      recBtn.disabled = !r.ok;
+      planBtn.hidden = !r.blank;
+      used.setAttribute('aria-invalid', String(!r.ok));
+      note.textContent = r.ok ? root.LRFPanels.onHandSays(s, r.value) : r.why;
+    }
+    says();
     return add(part, h('div.card-boxes', box(`${s.unit === 'g' ? 'Seed' : s.unit.charAt(0).toUpperCase() + s.unit.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`, used),
-      h('div.card-box', h('span', `Planned ${day(planned)}`), h('button.btn.small', { type: 'button', dataset: { hook: 'card-sow-record' }, 'aria-haspopup': 'dialog', onclick: record }, `${act === 'Sown' ? 'Sown' : 'Planted'} on…`))), note);
+      h('div.card-box', h('span', `Planned ${day(planned)}`), recBtn)), note, planBtn);
   }
   /** "Mark as failed…" at the foot of Work: the day it failed, on the calendar, which says what that day would do first. */
   function failPart(p) {

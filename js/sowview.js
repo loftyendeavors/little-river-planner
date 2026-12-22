@@ -48,7 +48,7 @@
     ['out', 'Pull out', 'Crops coming out of heated houses and tunnels at the end of picking.']
   ];
   // What is on screen: a day (or, with no day, the whole week), the row that is opened, the list a phone shows, the popup.
-  const ui = { day: null, week: null, open: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, mapPick: {} };
+  const ui = { day: null, week: null, open: null, adjust: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, mapPick: {} };
   // The two halves of the list. Nursery is the raising of the plant. Field is planting, wherever the plant goes, and seed sown in place.
   const GROUPS = [
     ['nursery', 'Nursery', 'Raising the plant: sowing in trays and rockwool, live trays, potting up, hardening off.', ['plugs', 'rockwool', 'live'], ['potup', 'harden']],
@@ -605,6 +605,54 @@
     sel.value = chosen;
     return h('span.tk-map-group', sel, btn);
   }
+  /** Phone expanded sowing row: can adjust actual seed used before recording (#777). */
+  const canAdjustSeed = t => isPhone() && isOpen(t) && t.sow && !!(t.line.stockKey && t.line.stockUnit && t.line.open && t.line.open.length);
+  const rowPlanned = t => {
+    const sum = (t.line.open || []).reduce((n, m) => n + (m.s ? m.s.estimate : 0), 0);
+    return t.line.stockUnit === 'g' ? round6(sum) : Math.round(sum);
+  };
+  const rowStock = t => ({ key: t.line.stockKey, stockUnit: t.line.stockUnit, unit: t.line.unit, variety: t.line.variety, crop: t.line.crop, estimate: rowPlanned(t) });
+  function seedItems(t, seedQty) {
+    if (seedQty == null) return t.items();
+    const open = t.line.open || [];
+    const shares = SL.shareAmount(seedQty, open.map(m => (m.s ? m.s.estimate : 0)), t.line.stockUnit);
+    return open.map((m, i) => ({ id: m.p.id, kind: t.sow ? m.s.kind : t.line.kind, quantity: shares[i] }));
+  }
+  function submitAdjust(t, inp, now) {
+    const rs = rowStock(t), r = SL.typedAmount(rs, inp.validity && inp.validity.badInput ? 'NaN' : inp.value);
+    if (!r.ok) return;
+    const row = rowOf(t.key);
+    if (t.due < now) { openPop('done', t, null, null, r.value); return; }
+    if (diff(t.due, now) >= AHEAD_ASK) { openPop('ahead', t, null, null, r.value); return; }
+    strike(t, row, now, r.value);
+  }
+  function adjustSeedEl(t, now) {
+    const rs = rowStock(t), unitLabel = rs.unit === 'g' ? 'g' : rs.unit, planLabel = rs.stockUnit === 'g' ? `${rs.estimate} g` : String(rs.estimate);
+    const val = ui.adjust && ui.adjust.key === t.key && ui.adjust.value != null ? ui.adjust.value : String(rs.estimate);
+    const inp = h('input.tk-note', { type: 'number', min: 0, step: rs.stockUnit === 'g' ? 'any' : 1, value: val, 'aria-label': `Seed used (${unitLabel})`,
+      dataset: { seedAdjustInput: '1', hook: 'tasks-seed-input' }, style: { width: '120px', maxWidth: '100%', textAlign: 'right', minHeight: 'var(--control-phone)' } });
+    const note = h('p', { role: 'status', dataset: { hook: 'tasks-seed-note' }, style: { margin: '0', fontSize: 'var(--type-13)', color: 'var(--muted)' } });
+    const recBtn = h('button.tk-soft', { type: 'button', dataset: { hook: 'tasks-seed-record' }, onclick: () => submitAdjust(t, inp, now) }, 'Record');
+    const cancelBtn = h('button.tk-link', { type: 'button', dataset: { hook: 'tasks-seed-cancel' }, style: { minHeight: 'var(--control-phone)' }, onclick: () => { ui.adjust = null; render(); } }, 'Cancel');
+    const planBtn = h('button.tk-link', { type: 'button', hidden: true, dataset: { hook: 'tasks-seed-planned' }, style: { minHeight: 'var(--control-phone)', alignSelf: 'flex-start' },
+      onclick: () => { inp.value = String(rs.estimate); if (ui.adjust && ui.adjust.key === t.key) ui.adjust.value = inp.value; update(); inp.focus(); } }, `Use planned ${planLabel}`);
+    const read = () => SL.typedAmount(rs, inp.validity && inp.validity.badInput ? 'NaN' : inp.value);
+    function update() {
+      const r = read();
+      if (ui.adjust && ui.adjust.key === t.key) ui.adjust.value = inp.value;
+      recBtn.disabled = !r.ok;
+      planBtn.hidden = !r.blank;
+      inp.setAttribute('aria-invalid', String(!r.ok));
+      note.textContent = r.ok ? root.LRFPanels.onHandSays(rs, r.value) : r.why;
+    }
+    inp.oninput = update;
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); submitAdjust(t, inp, now); } };
+    update();
+    return h('div', { dataset: { hook: 'tasks-seed-adjust' }, style: { display: 'flex', flexDirection: 'column', gap: 'var(--space-8)', paddingTop: 'var(--space-4)' } },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' } },
+        inp, h('span', { dataset: { hook: 'tasks-seed-unit' }, style: { fontSize: 'var(--type-13)', color: 'var(--muted)' } }, unitLabel), recBtn, cancelBtn),
+      note, planBtn);
+  }
   function rowEl(t, stock, now) {
     const l = t.line, open = isOpen(t), late = open && t.due < now ? diff(now, t.due) : 0, shown = open && ui.open === t.key;
     const isOut = t.id === 'out';
@@ -612,6 +660,7 @@
     const baseFlag = flagText(t, stock);
     const sf = !baseFlag && open ? seasonFlag(t) : null;
     const flag = baseFlag || (sf ? sf.text : '');
+    const showAdjust = shown && canAdjustSeed(t), adjustOpen = showAdjust && !!(ui.adjust && ui.adjust.key === t.key);
     const right = t.state === 'skipped' ? h('span.tk-when.skip', 'Skipped') : !open ? h('span.tk-when', t.on === now ? 'Done' : `Done ${shortDay(t.on)}`)
       : h('button.tk-put' + (late ? '.late' : ''), { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' }, title: isOut ? 'Keep picking longer' : 'Put it off to another day', 'aria-label': `${late ? `${days(late)} late. ` : ''}${isOut ? 'Keep picking longer: ' : 'Delay '}${t.title}, ${labelWho}` }, late ? `${days(late)} late` : isOut ? 'Keep picking longer…' : 'Delay');
     return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : '') + (onNursery() && root.LRFTrayMapView.shows(t.key) ? '.mapped' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
@@ -625,8 +674,11 @@
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
       h('div.tk-drawer', h('div', shown ? h('div.tk-inner',
         h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${labelWho}`, dataset: { note: t.key } }),
-        h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, isOut ? 'Keep picking longer…' : 'Delay…'), isOut ? null : h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
-          mapWrap(t, isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map')))) : null)));
+        h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, isOut ? 'Keep picking longer…' : 'Delay…'),
+          showAdjust ? h('button.tk-soft', { type: 'button', dataset: { act: 'adjust-seed', hook: 'tasks-adjust-seed' }, 'aria-expanded': String(adjustOpen) }, 'Adjust seed used') : null,
+          isOut ? null : h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
+          mapWrap(t, isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))),
+        adjustOpen ? adjustSeedEl(t, now) : null) : null)));
   }
   /**
    * The trays a sowing fills, drawn small at the right of its row with their number and size under them; a button to its tray in the
@@ -1064,8 +1116,8 @@
     return `${Week.cropName(cropNameRaw)} recorded as out on ${day(d(date))}${timing}.${dropText}`;
   }
   /** Record a task as done on a day, and say what that did. */
-  function finishTick(t, date) {
-    const items = t.items(), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t), ids = items.map(i => i.id), was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date })));
+  function finishTick(t, date, seedQty) {
+    const items = seedItems(t, seedQty), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t), ids = items.map(i => i.id), was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date })));
     const beforeEngine = App.state.engine;
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return false;
@@ -1115,6 +1167,7 @@
   }
   function skipTask(t) {
     ui.open = null;
+    ui.adjust = null;
     if (App.skipWork(t.items(), App.today())) UI.toast(`${t.title} skipped · the plan is unchanged`, { label: 'Undo', run: App.undo });
   }
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1158,7 +1211,7 @@
     const list = keys.map(byKey).filter(t => t && isOpen(t)), now = App.today();
     if (!list.length) return;
     if (list.some(t => t.due < now)) { openPop('all', null, el && el.id, list.map(t => t.key)); return; }
-    ui.open = null; finishAll(list.map(t => t.key), now);
+    ui.open = null; ui.adjust = null; finishAll(list.map(t => t.key), now);
   }
   let completion = null;
   function stopCompletionTimers(fold) {
@@ -1201,13 +1254,14 @@
     }, 480);
   }
   /** Record each press now. Keep the other targets in place until the grower pauses. */
-  function strike(t, row, date) {
+  function strike(t, row, date, seedQty) {
     ui.open = null;
-    if (!row || !row.isConnected) { finishTick(t, date); render(); return; }
+    ui.adjust = null;
+    if (!row || !row.isConnected) { finishTick(t, date, seedQty); render(); return; }
     const fold = holdCompletion();
     fold.engine = null;
     let recorded = false;
-    try { recorded = finishTick(t, date); }
+    try { recorded = finishTick(t, date, seedQty); }
     catch (error) { if (completion === fold) render(); throw error; }
     if (completion !== fold) return;
     if (!row.isConnected) { render(); return; }
@@ -1232,13 +1286,13 @@
 
   // ── the popup calendar: the one place a day is chosen (when it was done, what to put it off to, which day to look at) ──
   const rowOf = key => [...listHost().querySelectorAll('.tk-row')].find(r => r.dataset.line === key) || null;
-  function openPop(mode, t, anchor, keys) {
+  function openPop(mode, t, anchor, keys, seedQty) {
     const now = App.today(), year = App.planYear(), first = `${year}-01-01`, last = `${year}-12-31`;
     const earliest = keys ? keys.map(byKey).filter(Boolean).map(x => x.due).sort()[0] || now : null;
     const bench = anchor === 'bnDate';   // the calendar of the Nursery's benches: the day picked is the day they are drawn on
     const at = bench ? E.d2s(App.state.date) : mode === 'go' ? (ui.day || ui.week) : mode === 'delay' ? (t.due > now ? t.due : now) : now, view = d(at < first && mode === 'delay' ? first : at);
     const back = focusMark(listHost());   // where the keyboard was, given back when the answer is in
-    ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
+    ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, seedQty: seedQty == null ? null : seedQty, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
     const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
@@ -1337,7 +1391,7 @@
     }
     // the record's own reckoning (App.previewWork, the step recordWork takes): a planting put in its bed late or early is picked from
     // that day, so its first harvest moves though nothing goes out later (#155)
-    const pre = App.previewWork(t.items(), { date: k, follow: true }, { impact: false, firsts: true }), moved = pre.moved || [], pairs = [...new Set(moved.map(m => `${m.from}|${m.to}`))].map(x => x.split('|'));
+    const pre = App.previewWork(seedItems(t, p.seedQty), { date: k, follow: true }, { impact: false, firsts: true }), moved = pre.moved || [], pairs = [...new Set(moved.map(m => `${m.from}|${m.to}`))].map(x => x.split('|'));
     return [head, ` · ${off > 0 ? `${days(off)} late` : off < 0 ? `${days(-off)} early` : 'on its day'} · ${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1 && pairs[0][1] !== 'null' ? `planting out ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}, and the harvest with it` : `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out ${days(Math.max(...moved.map(m => m.days)))} later`}${moved.length && noneText(pre.firsts) ? ` · ${noneText(pre.firsts)}` : ''}${sown ? ` · ${sownText(sown, true)}` : ''}`];
   }
   function restHint() {
@@ -1379,9 +1433,10 @@
     const p = ui.pop, pop = $('tkPop'), now = App.today(), t = p.key ? byKey(p.key) : null;
     if (p.key && (!t || !isOpen(t))) { closePop(); return; }
     const head = (title, small) => [h('span.tk-grab', { 'aria-hidden': 'true' }), h('div.tk-pophead', h('div', h('strong', title), h('small', small)), h('button.tk-x', { type: 'button', 'aria-label': 'Close', dataset: { close: '1' } }, '×'))];
+    const seedNote = t && p.seedQty != null ? ` · ${seedQtyText(p.seedQty, t.line.unit)} used` : '';
     if (p.mode === 'ahead') {
       clear(pop);
-      add(pop, head('Done already?', `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}`), h('p.tk-ask', { dataset: { hook: 'tasks-ahead-ask' } }, aheadText(t, now)),
+      add(pop, head('Done already?', `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}${seedNote}`), h('p.tk-ask', { dataset: { hook: 'tasks-ahead-ask' } }, aheadText(t, now)),
         h('div.tk-quick', h('button', { type: 'button', dataset: { ahead: 'yes', hook: 'tasks-ahead-yes' } }, 'Record it today', h('small', shortDay(now)))),
         h('button.tk-plain', { type: 'button', dataset: { close: '1', hook: 'tasks-ahead-no' } }, 'Not yet'));
       return;
@@ -1407,7 +1462,7 @@
     }
     const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
     const popTitle = p.mode === 'go' ? 'Go to a day' : p.mode === 'delay' ? (t && t.id === 'out' ? 'Keep picking until' : 'Delay it to') : p.mode === 'all' ? 'When were they done?' : 'When was it done?';
-    const popSub = t ? `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}` : p.mode === 'all' ? `${plural(p.keys.length, 'task')}, all marked done on one day` : 'A dot marks a day with tasks';
+    const popSub = t ? `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}${seedNote}` : p.mode === 'all' ? `${plural(p.keys.length, 'task')}, all marked done on one day` : 'A dot marks a day with tasks';
     clear(pop);
     add(pop, h('span.tk-grab', { 'aria-hidden': 'true' }),
       h('div.tk-pophead', h('div', h('strong', popTitle), h('small', popSub)),
@@ -1428,11 +1483,11 @@
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
     if (p.bench) { root.LRFTraysView.benchesOn(k, true); return; }
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
-    if (p.mode === 'all') { ui.open = null; finishAll(p.keys, k); render(); return; }
+    if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }
-    if (p.mode === 'delay') { ui.open = null; delayTo(t, k); render(); return; }
+    if (p.mode === 'delay') { ui.open = null; ui.adjust = null; delayTo(t, k); render(); return; }
     if (row) row.classList.remove('pending');
-    strike(t, row, k);
+    strike(t, row, k, p.seedQty);
   }
 
   // ── which day or week is on screen ──
@@ -1441,6 +1496,7 @@
   function show(dayIso, week) {
     swapped = ui.day !== dayIso || ui.week !== week;
     ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null;
+    ui.adjust = null;
     if (onNursery()) root.LRFTraysView.dated(ui.day || dayIn(ui.week));
     render();
   }
@@ -1453,6 +1509,7 @@
     ui.day = dayIso;
     ui.week = week;
     ui.open = null;
+    ui.adjust = null;
     ui.said = null;
     placed = App.state.view !== 'trays';
   }
@@ -1726,8 +1783,16 @@
     else if (act === 'open') {
       // in the Nursery a row pressed also brings its tray up beside the list
       if (t && onNursery()) root.LRFTrayMapView.choose(t.key);
-      if (t && isOpen(t)) ui.open = ui.open === t.key ? null : t.key;
+      if (t && isOpen(t)) { ui.open = ui.open === t.key ? null : t.key; ui.adjust = null; }
       if (t && (isOpen(t) || onNursery())) render();
+    }
+    else if (act === 'adjust-seed') {
+      if (t && canAdjustSeed(t)) {
+        ui.adjust = ui.adjust && ui.adjust.key === t.key ? null : { key: t.key, value: String(rowPlanned(t)) };
+        render();
+        const inp = ui.adjust && listHost().querySelector('[data-seed-adjust-input]');
+        if (inp) { inp.focus({ preventScroll: true }); inp.select(); }
+      }
     }
     else if (act === 'delay') { if (t && isOpen(t)) openPop('delay', t); }
     else if (act === 'skip') { if (t && isOpen(t) && t.id !== 'out') skipTask(t); }
@@ -1772,7 +1837,7 @@
   function toggleLate(half) {
     const key = half + ':late', open = !ui.shown[key];
     ui.shown[key] = open;
-    if (!open && ui.open && byKey(ui.open) && byKey(ui.open).due < App.today()) ui.open = null;
+    if (!open && ui.open && byKey(ui.open) && byKey(ui.open).due < App.today()) { ui.open = null; ui.adjust = null; }
     lateArrive = open && !calm() ? half : null;
     render();
     lateArrive = null;
@@ -1824,6 +1889,7 @@
       e.preventDefault();   // this press is the note's: it must not also press the row it goes back to
       e.target.blur();
       ui.open = null;
+      ui.adjust = null;
       render();
       focusBack(listHost(), back);
       return;
@@ -1840,6 +1906,7 @@
     if (e.key === 'Escape') {
       if (document.querySelector('dialog[open]')) return;
       if (ui.pop) closePop();
+      else if (ui.adjust) { ui.adjust = null; render(); }
       else if (ui.open) { ui.open = null; render(); }
       return;
     }
@@ -1855,7 +1922,7 @@
     if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); drawPop(); return; }
     const cell = e.target.closest('[data-pick]');
     if (cell) { pick(cell.dataset.pick); return; }
-    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); focusBack(listHost(), p.back); return; }
+    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today(), p.seedQty); else render(); focusBack(listHost(), p.back); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
 
