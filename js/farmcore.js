@@ -4788,14 +4788,14 @@
   const strayNight = d => finite(d.night) && finite(d.onight) && finite(d.spn) && finite(d.h1h) && d.h1h < 2.5 &&
     d.night >= d.spn + 2 && d.night - d.onight >= 10;
   const inWarm = d => d.date.slice(5) >= SEASON.warmFrom && d.date.slice(5) <= SEASON.warmTo;
-  // moves: { day, dry, shade (0 to 1), warm, lit, wide, stray }. The last three are faults found and mended; wide is the °F it takes off.
+  // moves: { day, dry, shade (0 to 1), warm, tomato, lit, wide, stray }. day and warm move only the houses named in tomato. The last three are faults found and mended; wide is the °F it takes off.
   function seasonTotals(rows, moves = {}, how = 'mid') {
     if (!Array.isArray(rows) || !(how in SEASON.clears)) throw Error('Give the season’s days and low, mid or high.');
     const out = {};
     for (const house of ['a', 'b', 'glass']) {
       const days = rows.filter(d => d.house === house);
       if (!days.length) continue;
-      const tomato = days.some(d => finite(d.h1d)), perF = SEASON.heatPerF[house];
+      const tomato = !!moves.tomato?.includes(house), perF = SEASON.heatPerF[house];
       let damp = 0, damps = 0, hot = 0, hots = 0, hours = 0, heats = 0, dollars = 0;
       for (const d of days) {
         const weak = weakNight(d), stray = house === 'b' && strayNight(d);
@@ -4804,7 +4804,7 @@
         if (stray) hours += nightF * (d.night - d.onight);
         // By day: heat goes with how far the set point stands over what the house holds unheated, and a lower one never saves more
         // than was burned with the house already there. Heat that never arrived is not counted as saved.
-        if (finite(moves.day) && finite(d.h1d) && finite(d.omean) && finite(d.spd) && !weak && moves.day < d.spd) {
+        if (tomato && finite(moves.day) && finite(d.h1d) && finite(d.omean) && finite(d.spd) && !weak && moves.day < d.spd) {
           const free = d.omean + SEASON.unheated[how];
           const share = free >= moves.day ? 1 : (d.spd - moves.day) / (d.spd - free);
           hours -= Math.min(d.h1d * share, d.h1at?.[moves.day] ?? 0);

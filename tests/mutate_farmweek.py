@@ -23,6 +23,7 @@ faults = {
         ('season drying is free', "farmcore.js", 'dollars += SEASON.ventDollars * (t - d.onight) * (1 - open);', 'dollars += 0;', 'season drying'),
         ('season shade cools below outside', "farmcore.js", 'rise * (1 - (moves.shade || 0) * SEASON.shadeCools[how])', 'rise * (1 - (moves.shade || 0) * 9)', 'season shade: hot days'),
         ('season warms every house', "farmcore.js", 'finite(moves.warm) && tomato && inWarm(d)', 'finite(moves.warm) && inWarm(d)', 'season warm nights'),
+        ('season cuts day heat in every house', "farmcore.js", 'if (tomato && finite(moves.day)', 'if (finite(moves.day)', 'season tomato settings'),
         ('season warms the whole season', "farmcore.js", 'finite(moves.warm) && tomato && inWarm(d)', 'finite(moves.warm) && tomato', 'season warm nights'),
         ('season starts shade moved', "farmcore.js", 'at: [0.3, 0.5], suggested: 0, costsCrop: true', 'at: [0.3, 0.5], suggested: 0.3, costsCrop: true', 'season offers'),
         ('season says it can send', "farmcore.js", 'checks, canSend: false };', 'checks, canSend: true };', 'season offers'),

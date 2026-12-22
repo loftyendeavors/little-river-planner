@@ -1067,6 +1067,7 @@ const season2026 = csv('results/houses_daily_inside_outside.csv').filter(r => r.
     h1at: x.h1_day === '' ? null : Object.fromEntries([66, 68, 70, 72, 74].map(k => [k, +x['h1_at_' + k]])) };
 });
 const GUIDE = { tomato: ['a'], guide: { day: [66, 70], night: [62, 65] } };
+const IN_A = { tomato: ['a'] };
 const total = (moves, how, k) => Object.values(F.seasonTotals(season2026, moves, how)).reduce((n, h) => n + (h[k] || 0), 0);
 const near = (got, want, by, what) => assert.ok(Math.abs(got - want) <= by, `${what}: ${got}, expected about ${want}`);
 t('season 2026 as it was: damp nights, days over 90 and gas, house by house', () => {
@@ -1077,15 +1078,15 @@ t('season 2026 as it was: damp nights, days over 90 and gas, house by house', ()
   assert.strictEqual(now.glass.damp, null, 'nor a damp figure');
 });
 t('season day heat: 68 by day saves about $2,180 in House A and touches nothing else', () => {
-  const now = F.seasonTotals(season2026), low = F.seasonTotals(season2026, { day: 68 });
+  const now = F.seasonTotals(season2026), low = F.seasonTotals(season2026, { ...IN_A, day: 68 });
   near(now.a.gas - low.a.gas, 2180, 60, 'saved');
   assert.deepStrictEqual({ ...low.a, gas: 0 }, { ...now.a, gas: 0 });
   assert.deepStrictEqual(low.b, now.b);
   // Never more than Heat 1 burned by day with the house already at 68.
   const most = season2026.reduce((n, d) => n + (d.h1at ? d.h1at[68] : 0), 0) * 2 * 1.977;
-  assert.ok(now.a.gas - F.seasonTotals(season2026, { day: 68 }, 'high').a.gas <= most + 10);
+  assert.ok(now.a.gas - F.seasonTotals(season2026, { ...IN_A, day: 68 }, 'high').a.gas <= most + 10);
 });
-t('season day heat: a day set point above the one used saves nothing', () => assert.deepStrictEqual(F.seasonTotals(season2026, { day: 90 }), F.seasonTotals(season2026)));
+t('season day heat: a day set point above the one used saves nothing', () => assert.deepStrictEqual(F.seasonTotals(season2026, { ...IN_A, day: 90 }), F.seasonTotals(season2026)));
 t('season drying: fewer damp nights, some gas, less where the vents already stood open', () => {
   near(total({ dry: true }, 'mid', 'damp'), 140, 2, 'damp nights');
   const [low, mid, high] = ['low', 'mid', 'high'].map(how => total({ dry: true }, how, 'damp'));
@@ -1104,11 +1105,16 @@ t('season shade: hot days fall in every house, never below the days it was that 
   assert.strictEqual(half.a.gas, now.a.gas);
 });
 t('season warm nights: only in House A, only late summer, and they cost gas', () => {
-  const dry = F.seasonTotals(season2026, { dry: true }), warm = F.seasonTotals(season2026, { dry: true, warm: 72 });
+  const dry = F.seasonTotals(season2026, { dry: true }), warm = F.seasonTotals(season2026, { ...IN_A, dry: true, warm: 72 });
   assert.ok(warm.a.damp < dry.a.damp && warm.a.gas > dry.a.gas);
   assert.deepStrictEqual(warm.b, dry.b);
   const spring = season2026.filter(d => d.date < '2026-07-20');
-  assert.deepStrictEqual(F.seasonTotals(spring, { warm: 74 }), F.seasonTotals(spring));
+  assert.deepStrictEqual(F.seasonTotals(spring, { ...IN_A, warm: 74 }), F.seasonTotals(spring));
+});
+t('season tomato settings stay in the tomato house, though every house logs its heat by day', () => {
+  const live = season2026.map(d => d.house === 'b' ? { ...d, spd: 78, h1d: 5, h1at: { 66: 5, 68: 5, 70: 5, 72: 5, 74: 5 } } : d);
+  assert.deepStrictEqual(F.seasonTotals(live, { ...IN_A, day: 68, warm: 72 }).b, F.seasonTotals(live).b);
+  assert.deepStrictEqual(F.seasonChanges(live, GUIDE).settings.filter(s => ['day', 'warm'].includes(s.id)).map(s => s.houses), [['a'], ['a']]);
 });
 t('season offers: what each costs the crop decides where it starts, and nothing can be sent', () => {
   const c = F.seasonChanges(season2026, GUIDE);
