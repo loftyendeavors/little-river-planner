@@ -407,6 +407,16 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.ok(choicesDue(changed,told))
   assert.ok(choicesDue(chef,answersIn(changed)))
   assert.ok(!choicesDue({...changed,retaking:true},told))
+  // Unpicking the last crop is told to a farm that holds a pick, and to no other. Its favorites go with it.
+  const {tapPick}=mod.exports
+  const none={status:'done',step:0,picks:{},hearts:{},requests:[],batches:[]}
+  const one=tapPick({...none,hearts:{basil:['purple']}},'basil')
+  assert.deepEqual([one.picks,one.hearts],[{basil:'yes'},{basil:['purple']}])
+  const off=tapPick(one,'basil')
+  assert.deepEqual([off.picks,off.hearts],[{},{}])
+  assert.ok(choicesDue(off,answersIn(one)))
+  assert.ok(!choicesDue(off,answersIn(off)))
+  assert.ok(!choicesDue(off,''))
   // A sheet that loses a crop is not a change of answer.
   const other=structuredClone(sheet); other.crops[0].id='kale'
   mount(readPublished({sheet:other}),[])

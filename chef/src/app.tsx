@@ -100,11 +100,13 @@ function answersIn(data:Saved){
   const sort=(o:any)=>Object.entries(o||{}).filter(row).map(([k,v])=>[k,Array.isArray(v)?[...v].sort():v]).sort((a:any,b:any)=>a[0]<b[0]?-1:1)
   return JSON.stringify([sort(data.picks),sort(data.hearts)])
 }
+const NOTHING='[[],[]]'
 // Only an answer changed in this browser is sent, never a page merely opened.
 function choicesDue(data:Saved|undefined,told:string){
   if(data?.status!=='done'||data.retaking||answersIn(data)===told)return false
   const {picks,hearts}=choicesOf(data)
-  return Object.keys(picks).length+Object.keys(hearts).length>0
+  // Everything unpicked is news only to a farm that holds something.
+  return !!told&&told!==NOTHING||Object.keys(picks).length+Object.keys(hearts).length>0
 }
 // A finished interview from before the farm kept answers is sent once if the farm has none. If it has some, they are newer.
 const alreadyTold=(data:Saved,saved?:Chosen[]|null)=>data.status==='done'&&!!saved?.length?answersIn(data):''
@@ -480,12 +482,19 @@ function seasonWords(weekly:number[],months:Month[]){
   return out.join(', ')
 }
 // Every crop on one page of pictures. A tap is a yes; what is not tapped is simply not picked, never a no.
+const isPicked=(d:Saved,id:string)=>['yes','maybe','later'].includes(d.picks[id])
+// One tap picks a crop, another leaves it out with its favorites, so the farm is never told of a heart on a crop nobody picked.
+function tapPick(d:Saved,id:string):Saved{
+  const picks={...d.picks},hearts={...d.hearts}
+  if(isPicked(d,id)){delete picks[id];delete hearts[id]}else picks[id]='yes'
+  return {...d,picks,hearts}
+}
 function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,done:()=>void}){
   const [kinds,look]=useState<Row|null>(null)
   const months=guideMonths(monthsOf(),cardsOf().map(c=>c.row))
-  const on=(r:Row)=>['yes','maybe','later'].includes(data.picks[r.id])
+  const on=(r:Row)=>isPicked(data,r.id)
   const count=cardsOf().filter(c=>on(c.row)).length
-  const tap=(r:Row)=>set(d=>{const picks={...d.picks};if(on(r))delete picks[r.id];else picks[r.id]='yes';return {...d,picks}})
+  const tap=(r:Row)=>set(d=>tapPick(d,r.id))
   const heart=(r:Row,id:string)=>set(d=>{
     const now=d.hearts[r.id]||[],next=now.includes(id)?now.filter(x=>x!==id):[...now,id]
     return {...d,hearts:{...d.hearts,[r.id]:next},picks:next.length&&!on(r)?{...d.picks,[r.id]:'yes'}:d.picks}
@@ -2605,7 +2614,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listNotes, listWaiting, listWords, readList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
+export { tapPick, nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listNotes, listWaiting, listWords, readList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')
