@@ -1437,7 +1437,7 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   r = await go(CLAUDE(SAYS('Ember Field, about 70 plants.')));
   check('a figure Sonnet made up is held back, and is not asked of the other AI', !/70/.test(r.answer) && /isn’t in your records/.test(r.answer) && r.asked === SONNET, r);
   const before = await used(), wrong = [];
-  const cases = { credits:Error('402: Insufficient wholesale credits'), 'error 7003':Error('7003: User Input Error, secret-ish words'), error:Error('gone'), cut:CLAUDE('{"action":"ans', 'max_tokens'),
+  const cases = { credits:Error('402: Insufficient wholesale credits'), budget:Error('2045: Spend limit exceeded: $25 per 30 days'), 'error 7003':Error('7003: User Input Error, secret-ish words'), error:Error('gone'), cut:CLAUDE('{"action":"ans', 'max_tokens'),
     stopped:CLAUDE('', 'schema_enforcement_failed'), unread:CLAUDE('Open Map.'), shape:CLAUDE({ ...SAYS('Hi.'), run:'pump' }), long:CLAUDE(SAYS('x'.repeat(481))), look:CLAUDE(LOOKS('orders', 'this week')) };
   for (const [why, reply] of Object.entries(cases)) {
     const a = await go(reply);

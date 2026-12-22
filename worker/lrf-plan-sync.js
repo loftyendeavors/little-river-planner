@@ -1767,9 +1767,10 @@ async function askSonnet(ai, rules, asked, last) {
     const said = String(result.content.filter(x => x?.type === 'text').at(-1)?.text);
     return scoutReply(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1), last);
   } catch (error) {
-    // only a number from the error is passed on, never its words
+    // only a number from the error is passed on, never its words. With no credits, or the gateway's budget spent (2045), Cloudflare stops the
+    // question itself and Anthropic never gets it.
     const words = String(error?.message);
-    return { why:/insufficient|\b402\b/i.test(words) ? 'credits' : ('error ' + (words.match(/\b\d{3,5}\b/) || [''])[0]).trim() };
+    return { why:/insufficient|\b402\b/i.test(words) ? 'credits' : /\b2045\b/.test(words) ? 'budget' : ('error ' + (words.match(/\b\d{3,5}\b/) || [''])[0]).trim() };
   } finally {
     clearTimeout(timer);
   }

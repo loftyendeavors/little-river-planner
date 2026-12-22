@@ -298,7 +298,7 @@
         if (res.status === 429) return frame('Daily AI limit reached', 'Local commands still work.');
         if (!res.ok) throw Error();
         older = older || data.first === 'slow';
-        if (data.model === SONNET || (data.first && data.first !== 'credits')) claude = true;
+        if (data.model === SONNET || (data.first && !['credits', 'budget'].includes(data.first))) claude = true;
         if (!data.look || last) break;
         // The AI names a record; the planner reads it here and sends that one back. Asking twice for the same one ends the looking.
         const got = await root.LRFScoutReads.read(data.look);
