@@ -988,6 +988,26 @@
       const batch = { ...plan, ...span };
       return { ...batch, batchId: 'individual:' + p.id, batch, memberIds: [p.id], shared: false, allocation: false };
     }
+    const APART = 'sown apart';   // marks the id of a half that keeps its own rows; shareOut leaves it out when it matches trays
+    /** One line's plantings as the batches they stand in: [id, members, sowing]. A line stays one batch while any half was saved
+     *  with the whole line's rows, or none was saved. Halves saved only with fewer rows were sown apart, so each keeps its own
+     *  rows instead of moving to where the whole line would fit (#1060). */
+    function apartWhereSown(key, members) {
+      const sow = list => Sow.sowingBatch({ members: list.map(x => x.opts) });
+      const whole = sow(members), need = whole.plan && whole.plan.rowsSown, asOne = [[key, members, whole]];
+      if (members.length < 2 || whole.error || !Number.isInteger(need)) return asOne;
+      const spans = members.map(x => recordedTraySlot(x.p));
+      if (!spans.some(Boolean) || spans.some(s => s && s.to - s.from >= need)) return asOne;
+      const bySpan = new Map(), rest = [];
+      members.forEach((x, i) => {
+        if (!spans[i]) { rest.push(x); return; }
+        const at = JSON.stringify([spans[i].group, spans[i].from, spans[i].to]);
+        if (!bySpan.has(at)) bySpan.set(at, []);
+        bySpan.get(at).push(x);
+      });
+      const parts = [...bySpan].map(([at, list]) => [JSON.stringify([...JSON.parse(key), [APART, at]]), list, sow(list)]);
+      return rest.length ? [[key, rest, sow(rest)], ...parts] : parts;
+    }
     let sowBuilt = null;
     function sowBuild() {
       const groups = new Map(), plans = new Map(), batches = [];
@@ -1004,8 +1024,7 @@
         if (!groups.has(groupKey)) groups.set(groupKey, []);
         groups.get(groupKey).push({ p, r, opts });
       }
-      for (const [key, members] of groups) {
-        const result = Sow.sowingBatch({ members: members.map(x => x.opts) });
+      for (const [key, members, result] of [...groups].flatMap(([key, members]) => apartWhereSown(key, members))) {
         if (result.error) { for (const item of members) plans.set(item.p, sowSingle(item.p, item.r)); continue; }
         const memberIds = members.map(x => x.p.id);
         const shared = members.length > 1;
@@ -1117,7 +1136,9 @@
         for (const m of b.members) {
           const slot = recordedTraySlot(m.p);
           if (!slot) continue;
-          if (slot.rows === tray.rows && slot.cols === tray.columns && slot.cells === tray.cells && slot.medium === plan.medium && slot.to - slot.from === need) {
+          // A slot saved for the whole line is wider than one half needs once its twin is sown another day: that half keeps the first of those rows (#1060).
+          if (slot.rows === tray.rows && slot.cols === tray.columns && slot.cells === tray.cells && slot.medium === plan.medium && slot.to - slot.from >= need) {
+            slot.to = slot.from + need;
             if (!best) {
               best = slot;
             } else {
@@ -1151,7 +1172,7 @@
         const wool = plan.medium === 'rockwool';
         // rockwool: the sowing day and the sheet, nothing else has to match.
         // Plug trays: crop, nursery dates, propagation kind, tower flag, and tray shape — not per-variety germ, buffer, spc or station.
-        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], ...outer.slice(1)]);
+        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], ...outer.slice(1).filter(x => !(Array.isArray(x) && x[0] === APART))]);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(b);
       }

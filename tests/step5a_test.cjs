@@ -720,6 +720,40 @@ if (shared) {
     }
   }
 }
+// ── 13b. #1060: one line for two towers, its halves recorded separately ──
+if (eng.planting('p0148') && eng.planting('p0155')) {
+  const run = steps => {
+    let pl = plan, inv = inv0, minute = 0;
+    for (const [id, date] of steps) {
+      const e = E.create(pl, Lib);
+      const at = new Date(Date.UTC(2027, 11, 1) + minute++ * 60000).toISOString();
+      const r = W.record(e, inv, e.planting(id), 'sow', { date }, { ...ctx(), now: at });
+      pl = withP(pl, r.planting); if (r.inventory) inv = r.inventory;
+    }
+    return { pl, inv };
+  };
+  const rowsOf = (pl, id) => { const s = E.create(pl, Lib).calc(E.create(pl, Lib).planting(id)); const w = s.sowing; return w.trayGroup ? [w.rowsFrom, w.rowsTo].join('-') : 'alone'; };
+  const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+  const due = iso(eng.calc(eng.planting('p0148')).plannedSow), next = plus(due, 1), late = plus(due, 3);
+  const first = [['p0162', due], ['p0148', due], ['p0169', due]], mirror = [['p0162', due], ['p0155', due], ['p0169', due]];
+  const whole = run(first).pl, split = run([...first, ['p0155', next]]).pl, swapped = run([...mirror, ['p0148', next]]).pl;
+  check('#1060: the half sown first keeps the start of its rows when its twin is recorded the next day, whichever half it is, and after a reload',
+    rowsOf(whole, 'p0148') === '28-42' && rowsOf(split, 'p0148') === '28-35' && rowsOf(reload(split), 'p0148') === '28-35' && rowsOf(swapped, 'p0155') === '28-35'
+      && rowsOf(split, 'p0162') === '7-14' && rowsOf(split, 'p0169') === '21-28',
+    { whole: rowsOf(whole, 'p0148'), split: rowsOf(split, 'p0148'), swapped: rowsOf(swapped, 'p0155') });
+  const undo = (id, from) => { const e = E.create(from, Lib); return withP(from, W.takeBack(e, inv0, e.planting(id), 'sow', ctx()).planting); };
+  const lines = pl => ['p0148', 'p0155', 'p0162', 'p0169'].map(id => rowsOf(pl, id)).join(' ');
+  check('#1060: taking back the second half gives the line its rows back', lines(undo('p0155', split)) === lines(whole), { undone: lines(undo('p0155', split)), whole: lines(whole) });
+  const four = [['p0162', late], ['p0148', late], ['p0176', late], ['p0183', late]];
+  const before = run(four).pl, after = run([...four, ['p0155', late]]).pl;
+  const spans = ['p0148', 'p0155', 'p0162', 'p0176', 'p0183'].map(id => rowsOf(after, id).split('-').map(Number)).sort((x, y) => x[0] - y[0]);
+  check('#1060: a half sown apart stays in its rows when its twin joins the same day, and no two sown varieties share a row',
+    rowsOf(before, 'p0148') === '0-7' && rowsOf(after, 'p0148') === '0-7' && rowsOf(after, 'p0155') === '28-35' && spans.every((x, i) => !i || x[0] >= spans[i - 1][1]),
+    { before: rowsOf(before, 'p0148'), after: rowsOf(after, 'p0148'), spans });
+  const both = run([['p0149', late], ['p0156', late], ['p0184', late]]).pl, more = run([['p0149', late], ['p0156', late], ['p0184', late], ['p0177', late]]).pl;
+  check('#1060: halves saved with the whole line\'s rows stay one batch, so later sowings move neither',
+    rowsOf(both, 'p0156') === rowsOf(both, 'p0149') && rowsOf(more, 'p0156') === rowsOf(both, 'p0156'), { both: rowsOf(both, 'p0156'), more: rowsOf(more, 'p0156') });
+}
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {
   const D = req(app, 'js/cropdata.js');
