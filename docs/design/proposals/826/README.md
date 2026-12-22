@@ -27,6 +27,8 @@
 `season.html` is now the second look, drawn at 3:41 pm. It replaces the list kept at 2:18 pm, which is in this file's history. Each setting is a control he moves: gray is 2026, green is 2027, the arrow between them is the nudge, and the crop guide's range is marked on the scale. The three checks are questions with two answers and count only when a fault is found. **No building before Tuesday, December 22, 9 am** still stands.
 
 ### As built, December 22, 2026 (#1022, `js/climateseason.js`): where the page departs from `season.html`
+Kept by the owner as built, December 22, 1:41 pm.
+
 The page's figures are the planner's own rules (#1021, `seasonTotals` and `seasonChanges` in `js/farmcore.js`), which replace every figure below.
 
 - **Each setting says what it costs the crop, and each figure its likely range.**
