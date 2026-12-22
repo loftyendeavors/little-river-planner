@@ -56,7 +56,7 @@
   }
 
   // Half duplex. The microphone is off while Scout speaks. No cloud fallback. Chrome's English speech pack is fetched
-  // only when the grower presses for it (Chrome downloads it once); after that, listening stays on this computer.
+  // on the grower's first press of the microphone (Chrome downloads it once); after that, listening stays on this computer.
   const LOCAL = { langs: ['en-US'], processLocally: true };
   /** 'available', 'downloadable' (Chrome can fetch the pack), 'downloading', or 'unavailable'. */
   async function state(Recognition) {
@@ -69,7 +69,7 @@
     }
   }
   const supported = async Recognition => (await state(Recognition)) === 'available';
-  /** Ask Chrome for the English speech pack. Needs the grower's own press. True once it is on this computer. */
+  /** Ask Chrome for the English speech pack. Chrome allows it only during the grower's own press. True once it is on this computer. */
   async function install(Recognition) {
     try {
       return !!Recognition?.install && (await Recognition.install(LOCAL)) === true && (await state(Recognition)) === 'available';

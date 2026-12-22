@@ -469,16 +469,15 @@
     const ctl = (request = new AbortController());
     const ready = await root.LRFRiverWalk.state(Recognition);
     if (ctl.signal.aborted) return;
+    // The first press on a computer whose Chrome lacks its English speech pack gets it (once), then listens. The press
+    // itself is what lets Chrome fetch it; nothing the grower says leaves the computer, before or after.
     if (ready === 'downloadable' || ready === 'downloading') {
-      frame('Speech on this computer', 'Chrome needs its English speech pack first. It downloads once; after that Scout listens on this computer and nothing you say is sent anywhere.');
-      button('Download English speech', async () => {
-        frame('Downloading English speech…', 'This can take a minute. Keep this page open.');
-        const ok = await root.LRFRiverWalk.install(Recognition);
-        if (bar.hidden) return;
-        if (ok) listen();
-        else frame('On-device speech unavailable', 'Chrome could not get its English speech pack. Type your request here, or use your computer’s own dictation.');
-      }, null, true);
-      return;
+      frame('Getting speech ready…', 'First time on this computer only. Chrome is adding English speech, so Scout can listen without sending anything.');
+      const wait = (request = new AbortController());   // the frame above cleared the last one; a new request or Escape aborts this
+      const ok = await root.LRFRiverWalk.install(Recognition);
+      if (wait.signal.aborted || bar.hidden) return;
+      if (!ok) return frame('On-device speech unavailable', 'Chrome could not add English speech. Type your request here, or use your computer’s own dictation.');
+      return listen();
     }
     if (ready !== 'available') return frame('On-device speech unavailable', 'Type your request here, or use your computer’s own dictation.');
     icon('mic', 'stop');
