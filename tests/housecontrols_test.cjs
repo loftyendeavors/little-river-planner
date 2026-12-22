@@ -18,6 +18,7 @@ same('heat cannot be asked to wait for less than the freeze guard allows', HC.st
 same('a cooling stage does not pass the next one', HC.startFields(by('c1'), set, 75, 99, guard), { offset: 11 });
 same('a vent step does not pass the one after it', [HC.openFields(vent, 'p2', 60), HC.openFields(vent, 'p2', 0)], [{ p2: 25 }, { p2: 7 }]);
 check('the one heat that is known to work stays on, though another stage is in Auto', HC.mayOff(by('h1'), set, names) !== '' && HC.mayOff(by('h2'), set, names) === '', null);
+check('a heat known to move nothing is not spoken of as a second one', /only heat/.test(HC.mayOff(by('h1'), { ...set, h2: { mode: 'AUTO', offset: 4 } }, { ...names, h2: { as: 'none' } })), null);
 check('with both heats known, either may be off', HC.mayOff(by('h1'), set, { ...names, h2: { as: 'heater', name: 'Second heater' } }) === '', null);
 check('and the last one in Auto may not', HC.mayOff(by('h1'), { ...set, h2: { mode: 'OFF', offset: 5 } }, { ...names, h2: { as: 'heater', name: 'x' } }) !== '', null);
 check('a heater on its own thermostat that comes on first is said', /40°F/.test(HC.clashes(things, { ...set, alarm1l: 33 }, 38, { atF: 40, name: 'Backup heater' }).h1 || ''), null);
