@@ -1659,19 +1659,21 @@ const SCOUT = (() => {
   // as a day only in a range or where what follows could not be counting something: in "July 21 and 22 plants", 22 is a figure like any other.
   const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
   const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?';
-  const DAY = '(?:3[01]|[12]\\d|[1-9])(?!\\d)', TH = '(?:st|nd|rd|th)\\b', YEAR = '(?:,? \\d{4}\\b)?', AND = ' (?:to|through|and|or) (?:the )?';
+  const DAY = '(?:3[01]|[12]\\d|[1-9])(?!\\d)', TH = '(?:st|nd|rd|th)\\b', YEAR = '(?:,? (\\d{4})\\b)?', AND = ' (?:to|through|and|or) (?:the )?';
   const NEXT = '(?:\\s*[–—-]\\s*|,?' + AND + '|, )' + DAY, RANGE = '[–—-]' + DAY + '(?!\\.\\d|\\s*[%°])';
-  const ENDS = '(?=\\s*$| \\(|[.!?;:)](?:\\s|$)|,(?! ?\\d)|,? \\d{4}\\b(?! ?[a-z%°])|,? (?:for|if|so|but|when|depending|respectively)\\b|,? (?:and|or)\\b(?! (?:the )?\\d)|,? (?:to|through) ' + MONTH + ')';
+  const ENDS = '(?=\\s*$| \\(|[.!?;:)](?:\\s|$)|,(?! ?\\d)|,? 20\\d\\d\\b|,? (?:for|if|so|but|when|depending|respectively)\\b|,? (?:and|or)\\b(?! (?:the )?\\d)|,? (?:to|through) ' + MONTH + ')';
   const MONTH_FIRST = RegExp('\\b(' + MONTH + ') (\\d{1,2}(?:' + TH + '|\\b)(?:' + RANGE + '|(?:' + NEXT + '(?:' + TH + ')?)*' + NEXT + '(?:' + TH + '|' + ENDS + '))?)' + YEAR, 'gi');
   const DAY_FIRST = RegExp('(?<![\\d.,/$€£-])\\b((?:' + DAY + '(?:' + TH + ')?(?:[–—-]|' + AND + '))?' + DAY + '(?:' + TH + ')?)(?: of)? (' + MONTH + ')' + YEAR, 'gi');
   const figures = s => {
     const out = [];
-    const days = (month, said) => (said.match(/\d+/g) || []).forEach(d => out.push('date ' + (MONTHS.indexOf(month.slice(0, 3).toLowerCase()) + 1) + '-' + Number(d)));
+    // a year has to be in the records too, and four digits that are no year ("July 22, 1500 seeds") are a figure
+    const year = y => { if (y) out.push(/^20/.test(y) ? 'year ' + y : Number(y)); };
+    const days = (month, said, y) => { (said.match(/\d+/g) || []).forEach(d => out.push('date ' + (MONTHS.indexOf(month.slice(0, 3).toLowerCase()) + 1) + '-' + Number(d))); year(y); return ' '; };
     let t = ' ' + String(s).replace(/(\d),(?=\d{3}\b)/g, '$1') + ' ';
-    t = t.replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (m, y, mo, d) => (out.push('date ' + Number(mo) + '-' + Number(d)), ' '));
-    t = t.replace(MONTH_FIRST, (m, mo, d) => (days(mo, d), ' '));
+    t = t.replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (m, y, mo, d) => (out.push('date ' + Number(mo) + '-' + Number(d)), year(y), ' '));
+    t = t.replace(MONTH_FIRST, (m, mo, d, y) => days(mo, d, y));
     // "12 may be ready" is not a date
-    t = t.replace(DAY_FIRST, (m, d, mo) => (mo === 'may' ? m : (days(mo, d), ' '))).toLowerCase();
+    t = t.replace(DAY_FIRST, (m, d, mo, y) => (mo === 'may' ? m : days(mo, d, y))).toLowerCase();
     out.push(...(t.match(/\d+(?:\.\d+)?/g) || []).map(Number));
     let total = 0, cur = 0, words = 0, lone = false, prev = '';
     const flush = () => { if (words && !(words === 1 && lone)) out.push(total + cur); total = cur = words = 0; lone = false; };
