@@ -105,7 +105,7 @@
   function rowsAcross(eng, bed, planting, calcResult) {
     const W = topOf(bed, eng);
     const r = calcResult || (eng && planting ? eng.calc(planting) : null);
-    if (!r || !(W > 0)) {
+    if (!r || !(W > 0) || (eng && eng.isSoilBed && !eng.isSoilBed(bed))) {
       return { W, gap: 0, at: [], from: 0, count: 0, need: 0, fits: true, n: 0, rowSp: 0 };
     }
     const foot = eng.footprint(planting, r);
@@ -228,7 +228,7 @@
     const bed = o.bed || (r && r.b) || (eng && planting ? eng.bedOf(planting.bedId) : null);
     const widthIn = bed ? topOf(bed, eng) : 0;
     const empty = { n: 0, by: null, from: null, R: null, U: [], usual: [], at: [], moved: false, W: widthIn };
-    if (!W || !eng || !planting || !bed || !(widthIn > 0)) {
+    if (!W || !eng || !planting || !bed || !(widthIn > 0) || (eng.isSoilBed && !eng.isSoilBed(bed))) {
       return empty;
     }
     const date = o.date || (r && (r.first || r.field));
@@ -309,15 +309,28 @@
     const sideOf = v => Math.sign(v.off) || (R.at[v.row] < R.W / 2 ? 1 : -1);
     const out = Math.sign(rel || 1) * sideOf(u);
     const dist = Math.abs(rel);
-    const raw = T.U.map(v => tidy(clamp(R.at[v.row] + sideOf(v) * out * dist, EDGE_CLEAR, R.W - EDGE_CLEAR)));
+    const raw = T.U.map(v => clamp(R.at[v.row] + sideOf(v) * out * dist, EDGE_CLEAR, R.W - EDGE_CLEAR));
     for (let k = 1; k < raw.length; k++) {
       if (raw[k] < raw[k - 1] + LINE_CLEAR) {
         const mid = (raw[k - 1] + raw[k]) / 2;
-        raw[k - 1] = tidy(clamp(mid - LINE_CLEAR / 2, EDGE_CLEAR, R.W - EDGE_CLEAR));
-        raw[k] = tidy(clamp(mid + LINE_CLEAR / 2, EDGE_CLEAR, R.W - EDGE_CLEAR));
+        raw[k - 1] = clamp(mid - LINE_CLEAR / 2, EDGE_CLEAR, R.W - EDGE_CLEAR);
+        raw[k] = clamp(mid + LINE_CLEAR / 2, EDGE_CLEAR, R.W - EDGE_CLEAR);
       }
     }
-    return raw;
+    for (let k = 1; k < raw.length; k++) {
+      if (raw[k] < raw[k - 1] + LINE_CLEAR) {
+        raw[k] = raw[k - 1] + LINE_CLEAR;
+      }
+    }
+    if (raw.length && raw[raw.length - 1] > R.W - EDGE_CLEAR) {
+      raw[raw.length - 1] = R.W - EDGE_CLEAR;
+      for (let k = raw.length - 2; k >= 0; k--) {
+        if (raw[k] > raw[k + 1] - LINE_CLEAR) {
+          raw[k] = Math.max(EDGE_CLEAR, raw[k + 1] - LINE_CLEAR);
+        }
+      }
+    }
+    return raw.map(tidy);
   }
 
   /**
@@ -425,12 +438,14 @@
       const before = op.before;
       const after = op.after;
       let drop = before.cropId !== after.cropId;
-      if (!drop && before.tapeLines !== after.tapeLines) {
-        const linesBefore = W ? W.linesOf(beforeEng, before).lines : before.tapeLines;
-        const linesAfter = W ? W.linesOf(afterEng, after).lines : after.tapeLines;
-        if (linesBefore !== linesAfter || (before.tapeLines != null && after.tapeLines !== before.tapeLines)) {
+      if (!drop && W) {
+        const linesBefore = W.linesOf(beforeEng, before).lines;
+        const linesAfter = W.linesOf(afterEng, after).lines;
+        if (linesBefore !== linesAfter) {
           drop = true;
         }
+      } else if (!drop && before.tapeLines !== after.tapeLines) {
+        drop = true;
       }
       if (!drop) {
         const rBefore = beforeEng.calc(before);

@@ -428,8 +428,9 @@
       App.arm(null); App.select(null);
       const season = M.wholeSeason();   // Through the season, if chosen, is put away while the layout is edited and comes back after it (js/map.js, seasonOn)
       S.picked = []; S.tool = null; S.draft = null; S.tape = null; S.addedGarden = false;
-      S.returnBed = focus.returnToBed ? focus.bedId : null;
-      S.returnPlanting = focus.returnToPlanting || null;
+      const returnPlanting = focus.returnToPlanting || null;
+      S.returnBed = focus.returnToBed ? focus.bedId : returnPlanting ? (focus.bedId || (eng().planting(returnPlanting) || {}).bedId || true) : null;
+      S.returnPlanting = returnPlanting;
       S.returnView = view;
       document.body.dataset.layout = 'on';
       if (season) M.repaint();
@@ -437,6 +438,7 @@
       button.setAttribute('aria-pressed', 'true');
     } else if (focus.returnToPlanting) {
       S.returnPlanting = focus.returnToPlanting;
+      if (!S.returnBed) S.returnBed = focus.bedId || (eng().planting(focus.returnToPlanting) || {}).bedId || true;
     }
     if (focus.bedIds && focus.bedIds.some(id => bedOf(id))) {
       // several beds at once, and perhaps a length for them: offered in the length field, and set only when he sets it
@@ -456,7 +458,7 @@
     const returnBack = returnToBed === true;
     const planting = returnBack && S.returnPlanting;
     const backView = S.returnView;
-    const bedId = returnBack && S.returnBed;
+    const bedId = returnBack && typeof S.returnBed === 'string' && S.returnBed;
     const addedGarden = S.addedGarden;
     S.on = false; S.picked = []; S.tool = null; S.draft = null; S.tape = null; S.propose = null;
     S.returnBed = null; S.returnPlanting = null; S.returnView = null; S.shortening = null; S.addedGarden = false;
@@ -987,13 +989,13 @@
   function setTop(n) {
     const beds = S.picked.map(bedOf).filter(b => b && kindOf(b) === 'bed');
     if (!beds.length) return;
-    const small = n != null && beds.find(b => n > b.w * 12 + 0.01);
-    if (small || (n != null && !(n >= BL.MIN_TOP))) {
+    const clean = n == null ? null : round2(n);
+    const small = clean != null && beds.find(b => clean > b.w * 12 + 1e-6);
+    if (small || (clean != null && !(clean >= BL.MIN_TOP))) {
       App.refuse(small ? `${describe([small.id])} is ${num(small.w * 12, 1)} in wide: its top is no wider.` : `A bed’s top is ${BL.MIN_TOP} in or more.`);
       refresh();
       return;
     }
-    const clean = n == null ? null : round2(n);
     const label = clean == null ? `${describe(beds.map(b => b.id))}: bed top as every bed` : `${describe(beds.map(b => b.id))}: bed top ${num(clean, 1)} in`;
     if (!change(label, new Map(beds.map(b => [b.id, { topIn: clean }])))) refresh();
   }
@@ -1156,8 +1158,7 @@
   }
 
   // ── keys ──
-  const returnOriginBed = () => S.returnBed || (S.returnPlanting && (eng().planting(S.returnPlanting) || {}).bedId) || null;
-  const hasOtherPicks = () => S.picked.some(id => id !== returnOriginBed());
+  const hasOtherPicks = () => S.picked.some(id => id !== S.returnBed);
 
   function key(e) {
     if (e.code === 'Space') spaceDown = e.type === 'keydown';
@@ -1172,7 +1173,7 @@
       else if (S.tool || S.draft || S.tape) { if (typing) e.target.blur(); S.tool = null; S.draft = null; S.tape = null; refresh(); }   // a form half filled in is left without doing anything
       else if (typing) e.target.blur();
       else if (hasOtherPicks()) pick([]);
-      else close(!!(S.returnBed || S.returnPlanting));
+      else close(!!S.returnBed);
       return;
     }
     if (typing) return;
@@ -1453,7 +1454,7 @@
     const beds = S.picked.map(bedOf).filter(Boolean), first = beds[0], garden = wholeGarden(), soil = beds.filter(b => kindOf(b) === 'bed'), one = beds.length === 1 ? first : null;
     const gardens = [...new Set(beds.map(b => gardenOf(b).name))], label = Lib.gardenTypeLabels || {};
     const plantings = beds.reduce((n, b) => n + eng().plantingsIn(b.id).length, 0), x = M.shapeOf(first.id);
-    const closeEditor = (S.returnBed || S.returnPlanting) && !hasOtherPicks();
+    const closeEditor = S.returnBed && !hasOtherPicks();
     panel.append(head(one ? `${gardenOf(one).name || 'Garden'} · ${label[gardenOf(one).type] || ''}` : garden ? `${label[garden.type] || 'Garden'} · ${plural(beds.length, 'space')}` : gardens.length === 1 ? gardens[0] : plural(gardens.length, 'garden'),
       one ? nameOf(one) : garden ? garden.name : plural(beds.length, 'space'), closeEditor ? () => close() : () => pick([]), closeEditor ? 'Close' : 'Let go of what is picked'));
     // what it measures, to be read at a glance
