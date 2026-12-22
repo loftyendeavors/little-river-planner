@@ -66,12 +66,23 @@
     return { id: bed.id, name: garden(bed) + ' · Bed ' + bed.bed, detail: when + ' · ' + what, lines };
   }
 
-  // Half duplex. The microphone is off while Scout speaks. No cloud fallback
-  // and no attempt to fetch a model or a language pack.
-  async function supported(Recognition) {
+  // Half duplex. The microphone is off while Scout speaks. This path never leaves the computer. Chrome's English speech pack is fetched
+  // on the grower's first press of the microphone (Chrome downloads it once); after that, listening stays on this computer.
+  const LOCAL = { langs: ['en-US'], processLocally: true };
+  /** 'available', 'downloadable' (Chrome can fetch the pack), 'downloading', or 'unavailable'. */
+  async function state(Recognition) {
     try {
-      return !!Recognition?.available && 'processLocally' in Recognition.prototype &&
-        await Recognition.available({ langs: ['en-US'], processLocally: true }) === 'available';
+      if (!Recognition?.available || !('processLocally' in Recognition.prototype)) return 'unavailable';
+      const got = await Recognition.available(LOCAL);
+      return ['available', 'downloadable', 'downloading'].includes(got) ? got : 'unavailable';
+    } catch (_) {
+      return 'unavailable';
+    }
+  }
+  /** Ask Chrome for the English speech pack. Chrome allows it only during the grower's own press. True once it is on this computer. */
+  async function install(Recognition) {
+    try {
+      return !!Recognition?.install && (await Recognition.install(LOCAL)) === true && (await state(Recognition)) === 'available';
     } catch (_) {
       return false;
     }
@@ -133,7 +144,58 @@
     queueMicrotask(hear);
     return stop;
   }
-  const api = { resolve, supported, listen };
+
+  // A device with no speech of its own (an iPhone, most Android phones): one short clip, held here until js/riverbar.js sends it.
+  const CLIPS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  const canRecord = () => !!(root.MediaRecorder && root.navigator?.mediaDevices?.getUserMedia);
+  /** Records until finish() or 20 seconds, then gives the clip to took(). Returns stop, which throws the clip away; stop.finish keeps it.
+   *  began() when the microphone is really on. ended(reason) once either way, with a reason only when something went wrong. */
+  function record(began, took, ended) {
+    let over = false, stream = null, recorder = null, timer = null;
+    const parts = [];
+    function end(reason) {
+      over = true;
+      clearTimeout(timer);
+      stream?.getTracks().forEach(t => t.stop());   // the phone's own recording light goes off
+      ended(reason);
+    }
+    function stop(reason) {
+      if (over) return;
+      end(reason);
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+    }
+    stop.finish = () => {
+      if (over) return;
+      if (recorder?.state === 'recording') recorder.stop();
+      else if (!recorder) stop();   // pressed again before the microphone was on
+    };
+    (async () => {
+      try {
+        const got = await root.navigator.mediaDevices.getUserMedia({ audio: true });
+        if (over) return got.getTracks().forEach(t => t.stop());
+        stream = got;
+        const type = CLIPS.find(t => root.MediaRecorder.isTypeSupported?.(t));
+        recorder = new root.MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
+        recorder.ondataavailable = e => {
+          if (e.data?.size) parts.push(e.data);
+        };
+        recorder.onerror = () => stop('Recording stopped. Type your request, or press the microphone to try again.');
+        recorder.onstop = () => {
+          if (over) return;
+          end();
+          took(new Blob(parts, { type: recorder.mimeType || type || 'audio/mp4' }));
+        };
+        recorder.start();
+        timer = setTimeout(stop.finish, 20000);
+        began();
+      } catch (e) {
+        stop(e?.name === 'NotAllowedError' ? 'The microphone is blocked for this page. Allow it in the browser’s settings, or type your request.'
+          : 'No microphone could be used. Type your request.');
+      }
+    })();
+    return stop;
+  }
+  const api = { resolve, state, install, listen, canRecord, record };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFRiverWalk = api;
 })(typeof window === 'undefined' ? globalThis : window);

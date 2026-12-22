@@ -325,27 +325,37 @@
     root.dispatchEvent(new CustomEvent('lrf:leak-walk', { detail: item, cancelable: true }));
   }
 
+  const leakSign = (item, kind) => (item.signs || []).find(x => x.kind === kind) || null;
+  const leakDraw = item => leakSign(item, 'draw');
+  const leakMeter = item => leakSign(item, 'rise') || leakSign(item, 'weak') || (item.signs || []).find(x => x.points) || null;
+
   function leakFigure(item) {
-    const d = item.draw;
     if (item.open) return ['Not counted', 'Inches while the leak is open'];
+    const d = leakDraw(item);
     if (d?.measured) return [num(d.actual, 2) + ' gal', 'Measured · ' + num(d.expected, 2) + ' gal allowed by its minutes'];
     if (d) return [num(d.percent, 1) + '%', 'of what its minutes allow · estimated'];
-    const meter = item.signs[0];
+    const meter = leakMeter(item);
+    if (!meter) return ['Check on walk', 'Bed meter reading'];
+    if (meter.kind === 'weak') return [(meter.gain > 0 ? '+' : '') + num(meter.gain, 1) + ' points', 'after ' + num(meter.minutes, 1) + ' min at the bed meter'];
     return [(meter.gain > 0 ? '+' : '') + num(meter.gain, 1) + ' points', 'of usable water at the bed meter'];
   }
 
   function leakReason(item) {
     if (item.open) return 'Found on the walk · ' + whenInZone(item.open.foundAt, E.farmTimeZone(App.state.plan));
-    const meter = item.signs.find(x => x.points);
-    const d = item.draw;
+    const d = leakDraw(item);
+    const rise = leakSign(item, 'rise');
+    const weak = leakSign(item, 'weak');
     const line = d?.measured ? 'Flow meter' : d?.tank;
-    const change = meter && (meter.kind === 'rise' ? 'Meter up ' + num(meter.gain, 1) + ' points with no run or rain' :
-      'Two runs with less than a third of the usual rise');
-    return [line, d && 'Line ' + num(d.upper, 1) + '%', change].filter(Boolean).join(' · ');
+    return [
+      line,
+      d && 'Line ' + num(d.upper, 1) + '%',
+      rise && 'Meter up ' + num(rise.gain, 1) + ' points with no run or rain',
+      weak && 'Two runs with less than a third of the usual rise'
+    ].filter(Boolean).join(' · ');
   }
 
   // Keep labels outside the SVG so that an axis stays legible on the phone.
-  function leakChart(d, signal) {
+  function leakChart(d, signal, activeDraw = false) {
     const meter = !!signal;
     const measured = !meter && d.measured;
     const rows = meter ? signal.points : d.history.slice(-12);
@@ -377,7 +387,7 @@
     if (meter) plot.append(s('polyline', { points: path(values), stroke: '#1f5a99', 'stroke-width': 3, fill: 'none' }));
     for (const [i, v] of values.entries()) {
       const title = s('title', date(rows[i]) + ' · ' + num(v, 2) + unit);
-      const hot = i === values.length - 1 && (meter || d.high);
+      const hot = i === values.length - 1 && (meter || (activeDraw && d.high));
       const fill = hot ? '#d92d20' : '#3f7fc0';
       const width = 175 / rows.length;
       plot.append(measured
@@ -390,32 +400,41 @@
       h('figcaption', caption));
   }
 
-  function leakReasons(item) {
+  function leakReasons(item, tasks = []) {
     const d = item.draw;
-    const sign = kind => item.signs.find(x => x.kind === kind);
-    const reading = d ? num(d.percent, 1) + '% of what its minutes allow' : 'No draw to compare';
+    const activeDraw = leakDraw(item);
+    const rise = leakSign(item, 'rise');
+    const weak = leakSign(item, 'weak');
+    const blockage = Boolean(d?.low && tasks.some(t => t.kind === 'blockage' && (item.zoneIds || []).includes(t.zoneId)));
+    const drawSaid = activeDraw
+      ? (activeDraw.measured
+        ? num(activeDraw.actual, 2) + ' gal measured · ' + num(activeDraw.percent, 1) + '% of what its minutes allow'
+        : num(activeDraw.percent, 1) + '% of what its minutes allow')
+      : 'No sign recorded';
+    const lowSaid = blockage ? num(d.percent, 1) + '% of what its minutes allow' : 'No sign recorded';
     const row = (title, hit, said, limit) => h('li', { className: hit ? 'lk-hit' : '' },
       h('strong', title), h('p', said), note(limit));
-    const rise = sign('rise');
-    const weak = sign('weak');
     const upper = d ? 'Line ' + num(d.upper, 1) + '% · ' : '';
     const lower = d ? 'Line ' + num(d.lower, 1) + '% · ' : '';
     return h('div.lk-pair.lk-reasons', { hidden: true, dataset: { hook: 'wf-leak-signs' } },
       h('ul',
-        row('More than its minutes allow', sign('draw'), reading, upper + (d?.measured
+        row('More than its minutes allow', Boolean(activeDraw), drawSaid, upper + (d?.measured
           ? 'Learned from metered runs' : '150% until six fills, then 125% or wider if the fills vary more')),
-        row('Rise with no run', rise, rise ? leakPlace(rise) + ' · +' + num(rise.gain, 1) + ' points' : 'No sign recorded',
+        row('Rise with no run', Boolean(rise), rise ? leakPlace(rise) + ' · +' + num(rise.gain, 1) + ' points' : 'No sign recorded',
           '8 points in 6 hours, no run in the 2 hours before and no rain'),
-        row('Run with no rise', weak, weak ? leakPlace(weak) + ' · ' + num(weak.gain, 1) + ' points after ' + num(weak.minutes, 1) + ' min' : 'No sign recorded',
+        row('Run with no rise', Boolean(weak), weak ? leakPlace(weak) + ' · ' + num(weak.gain, 1) + ' points after ' + num(weak.minutes, 1) + ' min' : 'No sign recorded',
           'Less than a third of its usual rise twice running, after runs of at least 10 min'),
-        row('Less than its minutes allow', false, d?.low ? reading : 'No sign recorded', lower + 'Check for a blockage, closed valve or stalled Dosatron')),
+        row('Less than its minutes allow', blockage, lowSaid, lower + 'Check for a blockage, closed valve or stalled Dosatron')),
       h('div', item.signs.filter(x => x.points).map(signal => leakChart(null, signal)),
         !rise && !weak ? note('No bed meter sign for this leak.') : null, note('High current is a wire or solenoid check.')));
   }
 
-  function leakCard(item) {
+  function leakCard(item, tasks = []) {
     const [figure, unit] = leakFigure(item);
-    const why = leakReasons(item);
+    const activeDraw = leakDraw(item);
+    const activeMeter = leakMeter(item);
+    const chart = activeDraw ? leakChart(activeDraw, null, true) : activeMeter ? leakChart(null, activeMeter) : null;
+    const why = leakReasons(item, tasks);
     const toggle = h('button.btn', { type: 'button', 'aria-expanded': 'false', dataset: { hook: 'wf-leak-why' }, onclick: () => {
       why.hidden = !why.hidden;
       toggle.setAttribute('aria-expanded', String(!why.hidden));
@@ -428,7 +447,7 @@
         h('div.lk-actions', h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-leak-walk' } }, leakAction(item)),
           !item.open && h('button.btn', { type: 'button', onclick: dismiss, dataset: { hook: 'wf-leak-dismiss' } }, 'Not a leak'), toggle),
         note(item.open ? 'These inches leave the balance. The zone runs as approved.' : 'Until it’s checked the zone runs as approved.')),
-      item.draw ? leakChart(item.draw) : null), why);
+      chart), why);
   }
 
   // The main Map can still be waiting for its first visit on a phone.
@@ -527,7 +546,7 @@
     let selected;
     function select(item, focus) {
       if (selected !== item) {
-        detail.replaceChildren(leakCard(item));
+        detail.replaceChildren(leakCard(item, report.tasks));
         selected = item;
       }
       if (focus) {
@@ -999,13 +1018,19 @@
     const zone=field('Irrigation zone','',null,[]), injector=field('Dosatron used','',null,[]);
     const portion=field('When was the Dosatron on?','whole',null,[['whole','Entire watering'],['part','Part of the watering']]);
     const ratio=field('Ratio used',''), treated=field('Gallons with fertilizer','','number');
-    const openedAt=local();
+    const openedMs=Math.floor(Date.now()/60000)*60000;
+    const openedIso=new Date(openedMs).toISOString();
+    const openedAt=local(new Date(openedMs));
+    let endedNowEndMs = null;
+    let endedNowIso = '';
+    let endedNowAt = '';
+    let endedNowPrevAt = '';
     const at=field('Run started at',openedAt,'datetime-local'), elapsed=field('Actual minutes','','number'), meter=field('Metered gallons','','number');
     const planned=field('Planned minutes (optional)','','number');
     const status=field('Run status','Completed',null,['Completed','Interrupted','Skipped'].map(x=>[x,x]));
     const source=field('Evidence','Grower observation',null,['Grower observation','Controller record'].map(x=>[x,x]));
     const useRate=h('input',{type:'checkbox'}), rateText=h('span'), rateChoice=h('label.wf-choice',{dataset:{hook:'wf-run-rate'}},useRate,rateText), flowNote=h('p.wf-note',{dataset:{hook:'wf-run-flow'},hidden:true});
-    const preview=h('p.wf-result',{role:'status'}), mixInfo=note('');
+    const preview=h('p.wf-result',{role:'status',dataset:{hook:'wf-run-preview'}}), mixInfo=note('');
     let waterArea=null;
     const sameJob=h('input',{type:'checkbox'}), sameTime=note('');
     const collision=h('div.wf-stack',{hidden:true},sameTime,h('label.wf-choice',sameJob,'Add another report to this same watering'));
@@ -1015,10 +1040,114 @@
     const feedSummary=h('strong'), editFeed=h('details.wf-section',h('summary','Change feed for this watering'));
     const timeMethod=h('details.wf-section',h('summary','Use actual minutes'),elapsed.el,rateChoice,flowNote);
     let shown=null, stock=null, suggested='', shownZone=null, automatic=false, forThisRun=false;
+    function startIso() {
+      const raw=at.get();
+      if(endedNowIso && raw===endedNowAt) {
+        if(Date.parse(endedNowIso)>Date.now()+60000) throw Error('Enter the time the work actually happened, up to now.');
+        return endedNowIso;
+      }
+      if(raw===openedAt) {
+        if(Date.parse(openedIso)>Date.now()+60000) throw Error('Enter the time the work actually happened, up to now.');
+        return openedIso;
+      }
+      return whenRecorded(raw);
+    }
+    function isCurrentStart() {
+      const raw=at.get();
+      return raw===openedAt || (Boolean(endedNowAt) && raw===endedNowAt);
+    }
+    function onStartChanged() {
+      const was = rateChoice.hidden;
+      if (rateLabel() != null && was) {
+        useRate.checked = true;
+      }
+      if (!forThisRun) {
+        useDefault();
+      } else {
+        selectDosatron(ratio.get() === suggested ? null : ratio.get());
+      }
+    }
+    function clearEndedNow() {
+      endedNowEndMs = null;
+      endedNowIso = '';
+      endedNowAt = '';
+      endedNowPrevAt = '';
+    }
+    function applyEndedNow() {
+      if (!W.canEndNow(status.get(), elapsed.get())) {
+        return;
+      }
+      const endMs = Math.floor(Date.now() / 60000) * 60000;
+      const iso = W.runStartFromEnd(endMs, elapsed.get());
+      if (!iso) {
+        return;
+      }
+      if (endedNowEndMs == null) {
+        endedNowPrevAt = at.get();
+      }
+      endedNowEndMs = endMs;
+      endedNowIso = iso;
+      endedNowAt = local(new Date(iso));
+      at.control.value = endedNowAt;
+      onStartChanged();
+    }
+    function syncEndedNow() {
+      if (endedNowEndMs == null) {
+        refresh();
+        return;
+      }
+      const raw = at.get();
+      const bound = raw === endedNowAt || (!endedNowAt && raw === endedNowPrevAt);
+      if (!bound) {
+        clearEndedNow();
+        refresh();
+        return;
+      }
+      if (!W.canEndNow(status.get(), '1')) {
+        const prev = endedNowPrevAt;
+        clearEndedNow();
+        if (prev && at.get() !== prev) {
+          at.control.value = prev;
+          onStartChanged();
+          return;
+        }
+        refresh();
+        return;
+      }
+      if (!W.canEndNow(status.get(), elapsed.get())) {
+        endedNowIso = '';
+        endedNowAt = '';
+        if (endedNowPrevAt && at.get() !== endedNowPrevAt) {
+          at.control.value = endedNowPrevAt;
+          onStartChanged();
+          return;
+        }
+        refresh();
+        return;
+      }
+      const iso = W.runStartFromEnd(endedNowEndMs, elapsed.get());
+      if (!iso) {
+        endedNowIso = '';
+        endedNowAt = '';
+        if (endedNowPrevAt && at.get() !== endedNowPrevAt) {
+          at.control.value = endedNowPrevAt;
+          onStartChanged();
+          return;
+        }
+        refresh();
+        return;
+      }
+      endedNowIso = iso;
+      endedNowAt = local(new Date(iso));
+      at.control.value = endedNowAt;
+      onStartChanged();
+    }
+    const endedNowBtn = h('button.btn.small', { type: 'button', onclick: applyEndedNow, dataset: { hook: 'wf-ended-now' }, hidden: true }, 'Ended now');
+    const startRow = line(at.el, endedNowBtn);
     editFeed.append(injector.el,feedFields);
     const feedSection=h('div.wf-stack',feedSummary,editFeed);
     // the day the run started: where the garden has a tape, its flow is the plantings in the ground that day
-    function runDay() { try { return dayOfStamp(whenRecorded(at.get())); } catch { return root.LRFEngine.s2d(local().slice(0,10)); } }
+    function runDay() { try { return dayOfStamp(startIso()); } catch { return root.LRFEngine.s2d(local().slice(0,10)); } }
     /** Where the garden has a tape: the flow on the run's own day, from the plantings in the zone's beds then (H0). */
     function tapeFlowOn() {
       const tape=shownZone && shownZone.beds?.length && gardenFlow(garden.get());
@@ -1033,10 +1162,10 @@
       return rate;
     }
     /** When the watering started, for what stood in the tanks then. */
-    function startedAt() { try { return whenRecorded(at.get()); } catch { return now(); } }
+    function startedAt() { try { return startIso(); } catch { return now(); } }
     /** What feeds the beds being watered, by the set-up of today: a watering typed in for an earlier day is asked about, not assumed. */
     function usual() {
-      if(!shownZone || at.get()!==openedAt || at.get().slice(0,10)!==local().slice(0,10)) return null;
+      if(!shownZone || !isCurrentStart() || at.get().slice(0,10)!==local().slice(0,10)) return null;
       const all=App.state.plan.beds.filter(b=>b.gardenId===garden.get() && visibleBed(b)), own=all.filter(b=>shownZone.beds?.includes(b.id));
       return D.sourceOfAll(book(),own.length?own:all);
     }
@@ -1099,7 +1228,7 @@
       const recordedBeds=on?(shownZone.beds || []).filter(bid=>App.state.engine.bedOf(bid)):shownZone.beds;
       // a metered run stores its flow too, only to share its gallons among its beds
       const flow=on && (on.gpm==null || useRate.checked || meter.get()!=='')?W.storedFlow(on,W.flowBasis(gardenFlow(garden.get()).kit)):null;
-      const r=W.run({...shownZone,beds:recordedBeds,rate:on?(flow?typed:null):useRate.checked?typed:null},{id:'',at:whenRecorded(at.get()),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
+      const r=W.run({...shownZone,beds:recordedBeds,rate:on?(flow?typed:null):useRate.checked?typed:null},{id:'',at:startIso(),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
       if(flow) r.flow=flow;
       if(automatic && status.get()!=='Skipped' && offered()!==injector.get()) throw Error('What feeds these beds changed. Open the feed options and choose what ran.');
       if(status.get()!=='Skipped' && injector.get()) {
@@ -1111,6 +1240,7 @@
       return r;
     }
     function refresh() {
+      endedNowBtn.hidden=!W.canEndNow(status.get(),elapsed.get());
       partial.hidden=portion.get()!=='part';
       let setting=shown?shown.name:'';
       if(stock && ratio.get()) {
@@ -1121,7 +1251,7 @@
       }
       feedSummary.textContent=shown?setting+(portion.get()==='part'?' · partial':''):injector.get()==='plain'?'Water only':'';
       feedSummary.hidden=!feedSummary.textContent;
-      editFeed.querySelector('summary').textContent=automatic || forThisRun?'Change feed for this watering':at.get()!==openedAt && D.all(book()).length?'Feed · choose what ran':'Feed (optional)';
+      editFeed.querySelector('summary').textContent=automatic || forThisRun?'Change feed for this watering':(!isCurrentStart() || at.get().slice(0,10)!==local().slice(0,10)) && D.all(book()).length?'Feed · choose what ran':'Feed (optional)';
       feedSection.hidden=!garden.get() || status.get()==='Skipped';
       collision.hidden=true;
       try {
@@ -1129,16 +1259,17 @@
         const job=W.nextJob(book(),row.job);
         if(job!==collisionJob) {sameJob.checked=false;collisionJob=job;}
         collision.hidden=!rows('reports',garden.get()).some(r=>r.kind==='run' && r.job===job && !book().voids?.[r.id]);
-        if(!collision.hidden) sameTime.textContent='A watering here already starts at '+when(row.at)+'. For a separate watering, change the start time below.';
+        if(!collision.hidden) sameTime.textContent='A watering here already starts at '+when(row.at)+'. For a separate watering, change the start time above.';
         const delivery=W.feedDelivery(group);
         const estimate=delivery?.totals?.n;
-        preview.textContent=[volume.gallons==null?'Gallons unknown':num(volume.gallons,2)+' gal · '+volume.basis,
+        const span=row.status!=='Skipped' && row.elapsed>0?W.runWindow(row.at,row.elapsed):'';
+        preview.textContent=[span,volume.gallons==null?'Gallons unknown':num(volume.gallons,2)+' gal · '+volume.basis,
           estimate!=null?num(estimate,4)+' lb N estimated'+(waterArea?.area>0?' · '+num(estimate*43560/waterArea.area,2)+' lb N/acre over '+waterArea.label:''):deliveryLine(delivery)].filter(Boolean).join(' · ');
       } catch(error) {preview.textContent=meter.get() || elapsed.get()?error.message:'Enter metered gallons, actual minutes, or both.';}
     }
     function show() {
-      sheet('Record watering',[garden.el,zone.el,h('fieldset.wf-group',h('legend','Water applied'),meter.el,timeMethod),feedSection,collision,
-        h('details.wf-section',h('summary','Time, status and controller details'),at.el,line(status.el,planned.el),source.el),preview],'Save watering',()=>{
+      sheet('Record watering',[garden.el,zone.el,h('fieldset.wf-group',h('legend','Water applied'),meter.el,timeMethod,startRow),feedSection,collision,
+        h('details.wf-section',h('summary','Time, status and controller details'),line(status.el,planned.el),source.el),preview],'Save watering',()=>{
         const row=record(), b=book(), z=b.zones?.[shownZone.id];
         if(shownZone.id!==JSON.stringify(['garden watering',garden.get()]) && JSON.stringify(z)!==JSON.stringify(shownZone)) throw Error('The zone changed. Choose the zone again before saving.');
         row.id=App.uid();row.entered=now();row.job=W.nextJob(b,row.job);
@@ -1146,7 +1277,9 @@
         const related=rows('reports',row.gardenId).filter(r=>!b.voids?.[r.id] && r.kind==='run' && r.job===row.job);
         if(related.some(r=>W.sameRunEvidence(r,row))) throw Error('This watering is already recorded. For a separate watering, change the start time.');
         if(related.length && (!sameJob.checked || collisionJob!==row.job)) {
-          refresh();at.el.closest('details').open=true;
+          refresh();
+          const details=at.el.closest('details');
+          if(details) details.open=true;
           throw Error('Change the start time or confirm that both reports describe the same watering.');
         }
         const proposed=W.put(b,'reports',row), group=W.groups(proposed,'run').find(g=>g.id===row.job);
@@ -1176,8 +1309,16 @@
     function override() {automatic=false;forThisRun=true;}
     injector.control.addEventListener('change',()=>{override();portion.control.value='whole';treated.control.value='';selectDosatron();});
     for(const f of [portion,ratio,treated]) f.control.addEventListener('input',()=>{override();refresh();});
-    at.control.addEventListener('input',()=>{const was=rateChoice.hidden;if(rateLabel()!=null && was) useRate.checked=true;if(!forThisRun) useDefault();else selectDosatron(ratio.get()===suggested?null:ratio.get());});
-    for(const f of [meter,elapsed,status,planned,source]) f.control.addEventListener('input',refresh);
+    at.control.addEventListener('input', () => {
+      clearEndedNow();
+      onStartChanged();
+    });
+    elapsed.control.addEventListener('input', syncEndedNow);
+    status.control.addEventListener('input', syncEndedNow);
+    status.control.addEventListener('change', syncEndedNow);
+    for (const f of [meter, planned, source]) {
+      f.control.addEventListener('input', refresh);
+    }
     useRate.addEventListener('change',refresh);
     loadChoices(initialZone?.id); show();
   }
@@ -3106,6 +3247,11 @@
       h('div.wf-line', button('Add crop target', () => cropTargetSheet('', ''), 'wf-add-crop-target')));
   }
 
+  function waterSwitcher() {
+    return switcher('Water page', ['Feed', 'Fertility', 'Irrigation', 'Clocks'], lens, x => {
+      lens = x;
+    });
+  }
   /** The page's name, what its parts are, and the switch between them. */
   function pageTitle() {
     const help = UI.help('Feed, fertility and irrigation. Records stay in this plan and its backups.', null, [
@@ -3115,18 +3261,20 @@
       ['Clocks', 'Hunter irrigation clocks, stations, hard maximums and manual controls.'],
       ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
     ], { label: 'What the Water page holds' });
-    return h('div.wf-title', h('h2', 'Water'), help, switcher('Water page', ['Feed', 'Fertility', 'Irrigation', 'Clocks'], lens, x => {
-      lens = x;
-    }));
+    return h('div.wf-title', h('h2', 'Water'), help, waterSwitcher());
   }
   function backToTasks() {
     return document.body.classList.contains('phone')?h('button.btn.small',{type:'button',onclick:()=>App.setView('sow'),dataset:{hook:'wf-return-tasks'}},'Back to Tasks'):null;
   }
   function dosatronsPage() {
-    const phone=document.body.classList.contains('phone');
-    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Water'),h('span.fd-phone-date',root.LRFFeedView?.todayFull?root.LRFFeedView.todayFull():UI.dayLong(new Date()))):pageTitle()),phone?backToTasks():V.pages()),
+    const phone = document.body.classList.contains('phone');
+    const today = root.LRFFeedView?.todayFull ? root.LRFFeedView.todayFull() : UI.dayLong(new Date());
+    const head = phone
+      ? h('div', h('div.wf-title', h('h2', 'Water'), h('span.fd-phone-date', today)), waterSwitcher())
+      : h('div', pageTitle());
+    return [h('header.wf-dashboard-head', head, phone ? backToTasks() : V.pages()),
       waterNeeds(waterAlerts()), V.page(),
-      phone?null:line(button('Fertilizers',library,'wf-products'),button('Fertilizer supplies',openSupplies,'wf-open-supplies'))].filter(Boolean);
+      phone ? null : line(button('Fertilizers', library, 'wf-products'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies'))].filter(Boolean);
   }
   function render() {
     show();
