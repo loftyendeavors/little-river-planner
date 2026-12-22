@@ -720,6 +720,53 @@ if (shared) {
     }
   }
 }
+// ── 13b. #1060: one line for two towers, its halves recorded separately ──
+if (eng.planting('p0148') && eng.planting('p0155')) {
+  const run = steps => {
+    let pl = plan, inv = inv0, minute = 0;
+    for (const [id, date] of steps) {
+      const e = E.create(pl, Lib);
+      const at = new Date(Date.UTC(2027, 11, 1) + minute++ * 60000).toISOString();
+      const r = W.record(e, inv, e.planting(id), 'sow', { date }, { ...ctx(), now: at });
+      pl = withP(pl, r.planting); if (r.inventory) inv = r.inventory;
+    }
+    return { pl, inv };
+  };
+  const rowsOf = (pl, id) => { const s = E.create(pl, Lib).calc(E.create(pl, Lib).planting(id)); const w = s.sowing; return w.trayGroup ? [w.rowsFrom, w.rowsTo].join('-') : 'alone'; };
+  const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+  const due = iso(eng.calc(eng.planting('p0148')).plannedSow), next = plus(due, 1), late = plus(due, 3);
+  const first = [['p0162', due], ['p0148', due], ['p0169', due]], mirror = [['p0162', due], ['p0155', due], ['p0169', due]];
+  const whole = run(first).pl, split = run([...first, ['p0155', next]]).pl, swapped = run([...mirror, ['p0148', next]]).pl;
+  check('#1060: the half sown first keeps the start of its rows when its twin is recorded the next day, whichever half it is, and after a reload',
+    rowsOf(whole, 'p0148') === '28-42' && rowsOf(split, 'p0148') === '28-35' && rowsOf(reload(split), 'p0148') === '28-35' && rowsOf(swapped, 'p0155') === '28-35'
+      && rowsOf(split, 'p0162') === '7-14' && rowsOf(split, 'p0169') === '21-28',
+    { whole: rowsOf(whole, 'p0148'), split: rowsOf(split, 'p0148'), swapped: rowsOf(swapped, 'p0155') });
+  const undo = (id, from) => { const e = E.create(from, Lib); return withP(from, W.takeBack(e, inv0, e.planting(id), 'sow', ctx()).planting); };
+  const lines = pl => ['p0148', 'p0155', 'p0162', 'p0169'].map(id => rowsOf(pl, id)).join(' ');
+  check('#1060: taking back the second half gives the line its rows back', lines(undo('p0155', split)) === lines(whole), { undone: lines(undo('p0155', split)), whole: lines(whole) });
+  const four = [['p0162', late], ['p0148', late], ['p0176', late], ['p0183', late]];
+  const before = run(four).pl, after = run([...four, ['p0155', late]]).pl;
+  const spans = ['p0148', 'p0155', 'p0162', 'p0176', 'p0183'].map(id => rowsOf(after, id).split('-').map(Number)).sort((x, y) => x[0] - y[0]);
+  check('#1060: a half sown apart stays in its rows when its twin joins the same day, and no two sown varieties share a row',
+    rowsOf(before, 'p0148') === '0-7' && rowsOf(after, 'p0148') === '0-7' && rowsOf(after, 'p0155') === '28-35' && spans.every((x, i) => !i || x[0] >= spans[i - 1][1]),
+    { before: rowsOf(before, 'p0148'), after: rowsOf(after, 'p0148'), spans });
+  const both = run([['p0149', late], ['p0156', late], ['p0184', late]]).pl, more = run([['p0149', late], ['p0156', late], ['p0184', late], ['p0177', late]]).pl;
+  check('#1060: halves saved with the whole line\'s rows stay one batch, so later sowings move neither',
+    rowsOf(both, 'p0156') === rowsOf(both, 'p0149') && rowsOf(more, 'p0156') === rowsOf(both, 'p0156'), { both: rowsOf(both, 'p0156'), more: rowsOf(more, 'p0156') });
+  // Ticked in one step, a line's halves are each recorded on the engine as it stood before either.
+  const inOneStep = (pl, ids, days) => {
+    const e = E.create(pl, Lib);
+    let next = pl, n = 0;
+    for (const id of ids) next = withP(next, W.record(e, inv0, e.planting(id), 'sow', { date: plus(iso(e.calc(e.planting(id)).plannedSow), days) }, { ...ctx(), now: new Date(Date.UTC(2027, 11, 1) + n++ * 60000).toISOString() }).planting);
+    return next;
+  };
+  const apart = eng.sowingBatches().filter(b => b.memberIds.length > 1).flatMap(b => [-1, 1, 7].filter(days => {
+    const pl = inOneStep(plan, b.memberIds, days), e = E.create(pl, Lib);
+    return new Set(b.memberIds.map(id => e.calc(e.planting(id)).sowing.batchId)).size !== 1
+      || e.calc(e.planting(b.memberIds[0])).sowing.batch.cells !== b.plan.cells;
+  }).map(days => b.memberIds.join('+') + ' ' + days));
+  check('#1060: a line whose halves are ticked together a day early, a day late or a week late stays one batch and takes no more cells', apart.length === 0, apart);
+}
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {
   const D = req(app, 'js/cropdata.js');
@@ -1172,5 +1219,132 @@ if (shared) {
       !!out1 && out1.state === 'part' && out1.place === expectPlace && out1.place !== out0.place && out1.plants === expectPlants,
       out1 && { state: out1.state, place: out1.place, wasPlace: out0.place, expectPlace, plants: out1.plants, expectPlants });
   }
+}
+
+// ── #749: combined working-day seed shortages and recorded seed-use summary ──
+{
+    const pCrate = eng.planting('p0426'), pTower = eng.planting('p0296');
+    const sCrate = pCrate && SL.sowing(eng, pCrate), sTower = pTower && SL.sowing(eng, pTower);
+    check('#749 setup: April 12 Pewter Heart has two distinct open sowings (48 + 98 = 146) sharing stock key and unit',
+      !!sCrate && !!sTower && sCrate.key === sTower.key && sCrate.stockUnit === 'seeds' && sTower.stockUnit === 'seeds' && sCrate.estimate === 48 && sTower.estimate === 98,
+      { crate: sCrate && [sCrate.key, sCrate.estimate], tower: sTower && [sTower.key, sTower.estimate] });
+    if (sCrate && sTower) {
+      const mkInv = (usable, ordered = 0, excluded = 0) => {
+        const c = ctx();
+        let lib = SL.emptyInventory();
+        if (usable > 0) lib = SL.addLot(lib, { key: sCrate.key, unit: 'seeds', quantity: usable, status: 'usable', year: 2026 }, c);
+        if (ordered > 0) lib = SL.addLot(lib, { key: sCrate.key, unit: 'seeds', quantity: ordered, status: 'ordered', year: 2027 }, c);
+        if (excluded > 0) lib = SL.addLot(lib, { key: sCrate.key, unit: 'seeds', quantity: excluded, status: 'excluded', year: 2024 }, c);
+        return lib;
+      };
+      const entries = [
+        { id: pCrate.id, kind: sCrate.kind, taskKey: 'batch:p0426|2027-04-12', half: 'nursery', due: '2027-04-12', stockKey: sCrate.key, stockUnit: sCrate.stockUnit, unit: sCrate.unit, name: 'Pewter Heart', amount: sCrate.estimate },
+        { id: pTower.id, kind: sTower.kind, taskKey: 'batch:p0296|2027-04-12', half: 'nursery', due: '2027-04-12', stockKey: sTower.key, stockUnit: sTower.stockUnit, unit: sTower.unit, name: 'Pewter Heart', amount: sTower.estimate }
+      ];
+      const inv100 = mkInv(100, 50, 200);
+      const st100 = SL.stock(inv100);
+      const sh100 = SL.dayShortages(entries, st100);
+      check('#749: 100 usable + 50 ordered + 200 excluded flags 46 short across 146 needed, keeping ordered/excluded separate from usable',
+        sh100.length === 1 && sh100[0].need === 146 && sh100[0].onHand === 100 && sh100[0].onOrder === 50 && sh100[0].short === 46 && sh100[0].jobs === 2,
+        sh100);
+
+      // Deduplication: same job shown on two screens counts only once
+      const dupes = SL.dayShortages([...entries, entries[0], { ...entries[1] }], st100);
+      check('#749: duplicate entries for the same planting and kind are counted once',
+        dupes.length === 1 && dupes[0].need === 146 && dupes[0].short === 46 && dupes[0].items === 2,
+        dupes);
+
+      // Exact coverage (146 usable) and receiving ordered lot (100 + 50 = 150) clear the warning
+      check('#749: 146 usable seeds clears the combined shortage warning', SL.dayShortages(entries, SL.stock(mkInv(146))).length === 0);
+      const ordLot = inv100.lots.find(l => l.status === 'ordered');
+      const recInv = SL.receiveLot(inv100, ordLot.id, ctx());
+      check('#749: receiving the 50-seed ordered lot brings usable stock to 150 and clears the warning',
+        SL.stock(recInv)[sCrate.key + '|seeds'].onHand === 150 && SL.dayShortages(entries, SL.stock(recInv)).length === 0);
+
+      // Still-loading stock (null) reports no shortage
+      check('#749: null/unloaded stock reports no false combined shortage', SL.dayShortages(entries, null).length === 0);
+
+      // Single task (shared batch of two plantings on one row) is not reported as a multi-job combined shortage
+      const oneTask = entries.map(e => ({ ...e, taskKey: 'shared-one' }));
+      check('#749: a single shared-batch task is left to its row flag, not reported as a multi-job combined shortage',
+        SL.dayShortages(oneTask, st100).length === 0);
+
+      // Grams and counts stay strictly separate
+      const mixed = [
+        { id: 'm1', kind: 'sow', taskKey: 't1', stockKey: sCrate.key, stockUnit: 'seeds', unit: 'seeds', name: 'Pewter Heart', amount: 80 },
+        { id: 'm2', kind: 'sow', taskKey: 't2', stockKey: sCrate.key, stockUnit: 'g', unit: 'g', name: 'Pewter Heart', amount: 12.5 },
+        { id: 'm3', kind: 'sow', taskKey: 't3', stockKey: sCrate.key, stockUnit: 'g', unit: 'g', name: 'Pewter Heart', amount: 10 }
+      ];
+      const cg = ctx();
+      const invGram = SL.addLot(SL.addLot(SL.emptyInventory(), { key: sCrate.key, unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, cg),
+        { key: sCrate.key, unit: 'g', quantity: 15, status: 'usable', year: 2026 }, cg);
+      const shMix = SL.dayShortages(mixed, SL.stock(invGram));
+      check('#749: grams and seed counts stay separate; two gram jobs short by 7.5 g while 80 seeds stays covered',
+        shMix.length === 1 && shMix[0].stockUnit === 'g' && shMix[0].need === 22.5 && shMix[0].onHand === 15 && shMix[0].short === 7.5,
+        shMix);
+
+      // Recording 48 leaves 52 against 98; reverse order (98 first) leaves 2 against 48; take-back restores 100
+      const r48 = SL.recordSowing(eng, inv100, pCrate, { date: '2027-04-12' }, ctx());
+      const after48 = SL.stock(r48.inventory)[sCrate.key + '|seeds'].onHand;
+      const r98Second = SL.recordSowing(eng, r48.inventory, pTower, { date: '2027-04-12' }, ctx());
+      const r98First = SL.recordSowing(eng, inv100, pTower, { date: '2027-04-12' }, ctx());
+      const after98 = SL.stock(r98First.inventory)[sCrate.key + '|seeds'].onHand;
+      const r48Second = SL.recordSowing(eng, r98First.inventory, pCrate, { date: '2027-04-12' }, ctx());
+      const back48 = SL.takeBackSowing(E.create(withP(plan, r48.planting), Lib), r48.inventory, r48.planting, ctx());
+      check('#749: recording in either order uses 100 tracked and 46 untracked (48->52 left, 98->2 left) and take-back restores 100',
+        after48 === 52 && r98Second.used[0].quantity === 52 && r98Second.untracked === 46
+        && after98 === 2 && r48Second.used[0].quantity === 2 && r48Second.untracked === 46
+        && SL.stock(back48.inventory)[sCrate.key + '|seeds'].onHand === 100,
+        { after48, r98Second: [r98Second.used, r98Second.untracked], after98, r48Second: [r48Second.used, r48Second.untracked] });
+    }
+
+    // Part 2: seedUseSummary on June 25 five nursery sowings, multi-lot deduction, fully tracked, mixed units, duplicate batchId
+    const invPath = [path.join(path.dirname(planFile), 'inventory.json'), path.join(__dirname, 'farm', 'data', 'inventory.json')].find(p => fs.existsSync(p));
+    const farmInv = invPath ? JSON.parse(fs.readFileSync(invPath, 'utf8')) : inv0;
+    const jun25Ids = ['p0017', 'p0018', 'p0078', 'p0138', 'p0316'].filter(id => !!eng.planting(id));
+    if (jun25Ids.length === 5) {
+      let invCur = farmInv;
+      const done25 = [];
+      const c25 = ctx();
+      for (const id of jun25Ids) {
+        const res = SL.recordSowing(eng, invCur, eng.planting(id), { date: '2027-06-25' }, c25);
+        if (res.inventory) invCur = res.inventory;
+        done25.push({ id, ...res });
+      }
+      const sum25 = SL.seedUseSummary(done25);
+      check('#749 P2: June 25 five nursery sowings summarize as 450 seeds used, 25 from inventory, 425 untracked across 5 affected varieties',
+        sum25.hasUntracked === true && sum25.units.length === 1
+        && sum25.units[0].unit === 'seeds' && sum25.units[0].total === 450 && sum25.units[0].fromInventory === 25 && sum25.units[0].untracked === 425 && sum25.units[0].jobs === 5
+        && sum25.affected.length === 5,
+        sum25);
+
+      // Duplicate batchId is counted only once
+      const dupSum = SL.seedUseSummary([...done25, done25[0]]);
+      check('#749 P2: duplicate batchId is not double-counted in seedUseSummary',
+        dupSum.units.length === 1 && dupSum.units[0].total === 450 && dupSum.units[0].fromInventory === 25 && dupSum.units[0].untracked === 425,
+        dupSum);
+    }
+
+    // Multi-lot deduction, fully tracked, mixed units, non-seed job ignored
+    const sumMix = SL.seedUseSummary([
+      { id: 'a', unit: 'seeds', stockUnit: 'seeds', stockKey: 'v:va', used: [{ lotId: 'l1', quantity: 15 }, { lotId: 'l2', quantity: 10 }], untracked: 15, batchId: 'b1' },
+      { id: 'b', unit: 'g', stockUnit: 'g', stockKey: 'v:vb', used: [{ lotId: 'l3', quantity: 5 }], untracked: 7.5, batchId: 'b2' },
+      { id: 'c', unit: 'bulbs', stockUnit: 'seeds', stockKey: 'v:vc', used: [{ lotId: 'l4', quantity: 12 }], untracked: 0, batchId: 'b3' },
+      { id: 'd', unit: null, stockUnit: null, used: [], untracked: 0 }
+    ]);
+    check('#749 P2: multi-lot deductions count once, units stay separate (seeds, g, bulbs), non-seed job ignored',
+      sumMix.hasUntracked === true && sumMix.units.length === 3
+      && sumMix.units[0].unit === 'seeds' && sumMix.units[0].total === 40 && sumMix.units[0].fromInventory === 25 && sumMix.units[0].untracked === 15
+      && sumMix.units[1].unit === 'g' && sumMix.units[1].total === 12.5 && sumMix.units[1].fromInventory === 5 && sumMix.units[1].untracked === 7.5
+      && sumMix.units[2].unit === 'bulbs' && sumMix.units[2].total === 12 && sumMix.units[2].fromInventory === 12 && sumMix.units[2].untracked === 0
+      && sumMix.affected.length === 2,
+      sumMix);
+
+    const sumTracked = SL.seedUseSummary([
+      { id: 't1', unit: 'seeds', stockUnit: 'seeds', stockKey: 'v:va', used: [{ lotId: 'l1', quantity: 80 }], untracked: 0, batchId: 'bt1' }
+    ]);
+    check('#749 P2: fully tracked sowing sets hasUntracked false and affected empty',
+      sumTracked.hasUntracked === false && sumTracked.affected.length === 0 && sumTracked.units.length === 1 && sumTracked.units[0].fromInventory === 80,
+      sumTracked);
 }
 finished = true;
