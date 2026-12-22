@@ -1,6 +1,6 @@
 # Scout's test questions
 
-`questions.js` holds 44 questions a grower would ask, with what a right answer must and must not hold. The facts in the
+`questions.js` holds 47 questions a grower would ask, with what a right answer must and must not hold. The facts in the
 answers (a bed's varieties, seed on hand, the day's jobs) are read from the made-up farm by the planner's own code when the
 questions are scored, for Sunday, June 27, 2027.
 

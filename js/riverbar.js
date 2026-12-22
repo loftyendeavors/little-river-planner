@@ -410,8 +410,9 @@
       /\b(?:invoice|invoices|email|send|approve|charge|pay|turn on|turn off|pump|valve|controller|irrigate|run irrigation|start watering|delete|erase)\b/.test(
         q
       ) ||
-      /^(?:text|message|call|phone|notify|tell) (?!me\b)/.test(q) ||
-      /^(?:turn|crank|raise|lower|set|open|close|start|stop|run) .*\b(?:heat|heaters?|vents?|fans?|louvers?|water|drip|thermostat|up|down|degrees)\b/.test(q)
+      /^(?:text|message|call|phone|notify|tell) (?!me\b|us\b|out\b|the crew\b|my crew\b)/.test(q) ||
+      /^(?:turn|crank|raise|lower|set|open|close|start|stop|run) .*\b(?:heat|heaters?|heating|vents?|fans?|louvers?|drip|thermostat|boiler)\b/.test(q) ||
+      /^(?:turn|crank|raise|lower|set) (?:the )?(?:house|greenhouse|tunnel|glass house|plug house)\b.*\b(?:up|down|to \d+|\d+ ?(?:degrees?|f))\b/.test(q)
     ) {
       frame('No action taken', 'Use the planner controls for this request.');
       offer(routes.find(r => r.id === (/water|valve|pump|irrigat|controller/.test(q) ? 'view:water' : 'view:orders')));

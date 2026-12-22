@@ -30,7 +30,7 @@ Everything here runs on a made-up farm. No grower's plan is needed to check a bu
 | `a11y_check.py`, `vendor/axe.min.js` | Accessibility sweep (pinned, vendored axe-core, WCAG 2.1 A and AA) over every visible page at 1280 and 390 wide, plus the bed card and Save menu, compared against the Dec 9 baseline; informational only |
 | `*_test.cjs` | Checks of the planner's arithmetic, without a browser |
 | `*_check.py` | Checks of the page in a real browser |
-| `scout/`, `scout_check.py` | Scout's 44 test questions with right answers from the made-up farm, and how they are scored; run again whenever its instructions or model change |
+| `scout/`, `scout_check.py` | Scout's 47 test questions with right answers from the made-up farm, and how they are scored; run again whenever its instructions or model change |
 | `mutate*.py` | The faults themselves |
 | `join_check.py`, `snaps_test.cjs`, `mutate_join.py` | Two devices that both changed the plan, joined record by record, in two real browsers against the sync service's own code (the switch, taking in, undo after it, "Use mine"); which snapshots stay; and their faults. The join rules themselves are `merge_test.cjs`, and the order of taking in is in `tools/sync_client_test.mjs` |
 | `hooks_test.cjs` | Every hook a check reads is written by the planner, and nothing styles one ("Hooks") |

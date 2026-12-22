@@ -45,7 +45,7 @@
         if (hits.length !== 1 && q === said) return { message: prompt };
         if (hits.length !== 1) {
           const mine = name ? active.filter(b => normal(garden(b)) === name) : [];
-          if (!name && hits.length) return { message: 'Which garden is bed ' + hits[0].bed + ' in?', gardens: hits.slice(0, 8).map(garden), bed: hits[0].bed };
+          if (!name) return hits.length ? { message: 'Which garden is bed ' + hits[0].bed + ' in?', gardens: hits.slice(0, 8).map(garden), bed: hits[0].bed } : { message: prompt };
           if (mine.length) return { gap: true, message: garden(mine[0]) + ' has ' + mine.length + (mine.length === 1 ? ' bed' : ' beds') + ' in the plan, and no bed ' + parts[2] + '.' };
           return { gap: true, message: 'No garden in the plan is called “' + name + '”.' };
         }

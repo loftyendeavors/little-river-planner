@@ -168,10 +168,12 @@
   // A deliberately small local vocabulary for Find. Voice clients can call the same tools directly.
   function parse(input) {
     const s = input.trim().replace(/^(?:hey\s+)?scout[,:]?\s+/i, '').replace(/[?.!]$/, '').trim();
-    let m = /^(?:stock|seed stock)\s+(.+)$/i.exec(s) ||
-      /^how (?:much|many)\s+(.+?)\s+(?:do I have|have I got)(?:\s+(?:left|on hand|in stock))?$/i.exec(s) ||
+    // "How many beds do I have" is not about seed, so those words are passed on; a variety asked for by "stock" is kept whole.
+    const asked = /^how (?:much|many)\s+(.+?)\s+(?:do I have|have I got)(?:\s+(?:left|on hand|in stock))?$/i.exec(s) ||
       /^how (?:much|many)\s+(.+?\s+seeds?)\s+(?:is|are)\s+(?:left|on hand|in stock)$/i.exec(s);
-    if (m && !/\b(?:plants?|beds?|trays?|heads?|pounds?|lbs?|jobs?|tasks?|plantings?|rows?)$/i.test(m[1])) {
+    let m = /^(?:stock|seed stock)\s+(.+)$/i.exec(s) ||
+      (asked && !/\b(?:plants?|beds?|trays?|heads?|pounds?|lbs?|jobs?|tasks?|plantings?|rows?)$/i.test(asked[1]) ? asked : null);
+    if (m) {
       return { name: 'seed_stock', args: { variety: m[1].replace(/^seeds? of\s+/i, '').replace(/\s+seeds?$/i, '') } };
     }
     m = /^(?:count|I have|I counted)\s+(\d+(?:\.\d+)?)\s*(g|grams?|seeds?)\s+(?:of\s+)?(.+)$/i.exec(s);
