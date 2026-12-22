@@ -1096,13 +1096,14 @@ t('season drying: fewer damp nights, some gas, less where the vents already stoo
   const open = season2026.map(d => ({ ...d, nightOpen: 1 }));
   assert.deepStrictEqual(F.seasonTotals(open, { dry: true }), F.seasonTotals(open), 'a house open all night gains nothing');
 });
-t('season shade: hot days fall in every house, never below the days it was that hot outside', () => {
-  const now = F.seasonTotals(season2026), half = F.seasonTotals(season2026, { shade: 0.5 });
-  for (const h of ['a', 'b', 'glass']) {
-    assert.ok(half[h].hot < now[h].hot);
-    assert.ok(F.seasonTotals(season2026, { shade: 1 }, 'high')[h].hot >= season2026.filter(d => d.house === h && d.omax > 90 && d.max > 90).length);
-  }
-  assert.strictEqual(half.a.gas, now.a.gas);
+t('season vents mended: fewer hot days in House B alone, never below the days it was that hot outside', () => {
+  const now = F.seasonTotals(season2026), wide = F.seasonTotals(season2026, { wide: 3 });
+  assert.ok(wide.b.hot < now.b.hot);
+  assert.deepStrictEqual([wide.a, wide.glass], [now.a, now.glass]);
+  assert.ok(F.seasonTotals(season2026, { wide: 40 }).b.hot >= season2026.filter(d => d.house === 'b' && d.omax > 90 && d.max > 90).length);
+});
+t('season heat that is not logged is never priced: found, but in no gas total', () => {
+  assert.strictEqual(F.seasonTotals(season2026, { stray: true }).b.gas, F.seasonTotals(season2026).b.gas);
 });
 t('season warm nights: only in House A, only late summer, and they cost gas', () => {
   const dry = F.seasonTotals(season2026, { dry: true }), warm = F.seasonTotals(season2026, { ...IN_A, dry: true, warm: 72 });
@@ -1119,16 +1120,10 @@ t('season tomato settings stay in the tomato house, though every house logs its 
 t('season offers: what each costs the crop decides where it starts, and nothing can be sent', () => {
   const c = F.seasonChanges(season2026, GUIDE);
   assert.strictEqual(c.canSend, false);
-  assert.deepStrictEqual(c.settings.map(s => [s.id, s.home, s.suggested, s.costsCrop]), [['day', 78, 68, false], ['dry', false, true, false], ['shade', 0, 0, true], ['warm', 65, 65, true]]);
+  assert.deepStrictEqual(c.settings.map(s => [s.id, s.home, s.suggested, s.costsCrop]), [['day', 78, 68, false], ['dry', false, true, false], ['warm', 65, 65, true]]);
   for (const s of c.settings) assert.ok(!s.costsCrop || s.suggested === s.home, s.id + ' costs the crop and may not start moved');
   const none = F.seasonChanges(season2026, { tomato: [] });
   assert.ok(!none.settings.some(s => ['day', 'warm'].includes(s.id)), 'no tomatoes, no tomato settings');
-});
-t('season shade says the light it costs', () => {
-  const { lightLost } = F.seasonChanges(season2026, GUIDE).settings.find(s => s.id === 'shade');
-  for (const h of ['a', 'b', 'glass']) assert.ok(lightLost[h][0.5] > lightLost[h][0.3] && lightLost[h][0.3] >= 5, h);
-  const dark = F.seasonChanges(season2026.map(d => ({ ...d, mj: null })), GUIDE).settings.find(s => s.id === 'shade').lightLost.a;
-  assert.strictEqual(dark[0.3], null, 'no sun on record, no figure');
 });
 t('season faults: three are found on 2026, each with its nights or days', () => {
   const { checks } = F.seasonChanges(season2026, GUIDE);

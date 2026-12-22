@@ -4768,13 +4768,11 @@
      rows, one a house a day, as the archive's house-day-v2 names them: night and rhnight (mean from 8 pm to 5 am), onight and
      ornight outside, nightOpen (share of the night a vent or the louvers were open), max, omax, omean, ventday, h1h, spd and spn (day
      and night set points), h1d (Heat 1 hours by day) and h1at (those hours while already at 66, 68, 70, 72 and 74 °F), mj.
-     Each figure has a low, middle and high case, because three of these are estimates (START). */
+     Each figure has a low, middle and high case, because two of these are estimates (START). */
   const SEASON = {
     damp: 85, hot: 90,
     clears: { low: 1 / 3, mid: 1 / 2, high: 2 / 3 },    // share of the extra damp one more air change an hour clears (closed house 0.5 to 1.5 an hour, Wisconsin Extension)
     unheated: { low: 3, mid: 5, high: 8 },              // °F a house holds over outside with no heat; A held 5.0 in December 2026
-    shadeCools: { low: 0.3, mid: 0.5, high: 0.7 },      // share of a cloth's rating that comes off the rise over outside (UMass: about half)
-    shadedLight: 0.85,                                  // share of a day's light after 9 am
     heatPerF: { a: 0.34, b: 0.27 },                     // Heat 1 hours a day for each °F, fitted Oct to Dec 2026
     nightHours: { a: 10, b: 13 }, strayLift: 6,
     dollarsPerHour: 2 * 1.977, ventDollars: 208 * 1.08 * 10 / 0.82 / 1e5 * 1.977,   // 208 cfm is one air change an hour of 26 × 48 ft; per °F a night
@@ -4788,7 +4786,7 @@
   const strayNight = d => finite(d.night) && finite(d.onight) && finite(d.spn) && finite(d.h1h) && d.h1h < 2.5 &&
     d.night >= d.spn + 2 && d.night - d.onight >= 10;
   const inWarm = d => d.date.slice(5) >= SEASON.warmFrom && d.date.slice(5) <= SEASON.warmTo;
-  // moves: { day, dry, shade (0 to 1), warm, tomato, lit, wide, stray }. day and warm move only the houses named in tomato. The last three are faults found and mended; wide is the °F it takes off.
+  // moves: { day, dry, warm, tomato, lit, wide, stray }. day and warm move only the houses named in tomato. The last three are faults found and mended; wide is the °F it takes off.
   function seasonTotals(rows, moves = {}, how = 'mid') {
     if (!Array.isArray(rows) || !(how in SEASON.clears)) throw Error('Give the season’s days and low, mid or high.');
     const out = {};
@@ -4801,7 +4799,6 @@
         const weak = weakNight(d), stray = house === 'b' && strayNight(d);
         if (finite(d.h1h)) { hours += d.h1h; heats++; }
         const nightF = (perF || 0) * (SEASON.nightHours[house] || 0) / 24;
-        if (stray) hours += nightF * (d.night - d.onight);
         // By day: heat goes with how far the set point stands over what the house holds unheated, and a lower one never saves more
         // than was burned with the house already there. Heat that never arrived is not counted as saved.
         if (tomato && finite(moves.day) && finite(d.h1d) && finite(d.omean) && finite(d.spd) && !weak && moves.day < d.spd) {
@@ -4813,9 +4810,10 @@
           let t = d.night, air = steam(t) * d.rhnight / 100, open = finite(d.nightOpen) ? d.nightOpen : 0;
           const outside = steam(d.onight) * d.ornight / 100;
           if (moves.lit && weak) t = Math.max(t, d.spn);
+          // What an unlogged heater burned is in no total: the vents stood open against it, so the air's warmth does not say.
           if (moves.stray && stray) {
-            const alone = Math.max(d.spn, Math.min(t, d.onight + SEASON.strayLift));
-            hours -= nightF * (t - alone); t = alone; open = 0;
+            t = Math.max(d.spn, Math.min(t, d.onight + SEASON.strayLift));
+            open = 0;
           }
           if (moves.dry && perF) {
             // Only the part of a night the house was shut can gain.
@@ -4824,13 +4822,10 @@
           }
           if (finite(moves.warm) && tomato && inWarm(d) && moves.warm > t) { hours += nightF * (moves.warm - t); t = moves.warm; }
           damps++; if (100 * air / steam(t) >= SEASON.damp) damp++;
-        } else if (moves.stray && stray) hours -= nightF * (d.night - Math.max(d.spn, Math.min(d.night, d.onight + SEASON.strayLift)));
+        }
         if (finite(d.max)) {
-          let top = d.max;
-          if (top > SEASON.hot && finite(d.omax) && top > d.omax) {
-            const rise = Math.max(0, top - d.omax - (house === 'b' && finite(moves.wide) ? moves.wide : 0));
-            top = d.omax + rise * (1 - (moves.shade || 0) * SEASON.shadeCools[how]);
-          }
+          // An open vent cannot bring a house under the air outside.
+          const top = house === 'b' && finite(moves.wide) && finite(d.omax) && d.max > d.omax ? Math.max(d.omax, d.max - moves.wide) : d.max;
           hots++; if (top > SEASON.hot) hot++;
         }
       }
@@ -4858,16 +4853,8 @@
           warmer: Object.fromEntries(SEASON.nightStops.map(v => [v, round(mean(kept.map(d => Math.max(0, v - d.night))), 1)])) });
       }
     }
-    const wet = ['a', 'b'].filter(h => now[h]?.damp >= 10), warmHouses = ['a', 'b', 'glass'].filter(h => now[h]?.hot >= 5);
+    const wet = ['a', 'b'].filter(h => now[h]?.damp >= 10);
     if (wet.length) settings.push({ id: 'dry', houses: wet, home: false, at: [true], suggested: true, humidity: SEASON.damp, costsCrop: false });
-    if (warmHouses.length) {
-      const light = h => {
-        const days = of(h), lit = days.filter(d => finite(d.mj)), all = lit.reduce((n, d) => n + d.mj, 0);
-        return lit.length >= days.length / 2 && all ? cloth => Math.round(100 * cloth * SEASON.shadedLight * lit.filter(d => d.max > SEASON.hot).reduce((n, d) => n + d.mj, 0) / all) : () => null;
-      };
-      settings.push({ id: 'shade', houses: warmHouses, home: 0, at: [0.3, 0.5], suggested: 0, costsCrop: true,
-        lightLost: Object.fromEntries(warmHouses.map(h => [h, { 0.3: light(h)(0.3), 0.5: light(h)(0.5) }])) });
-    }
     for (const h of ['a', 'b']) {
       const weak = of(h).filter(weakNight);
       if (h === 'a' && weak.length >= 5) checks.push({ id: 'lit', house: h, nights: weak.length, from: weak[0].date, to: weak.at(-1).date,
@@ -4881,7 +4868,7 @@
     const stray = of('b').filter(strayNight);
     if (stray.length >= 7) checks.push({ id: 'stray', house: 'b', nights: stray.length, from: stray[0].date, to: stray.at(-1).date,
       night: round(mean(stray.map(d => d.night)), 0), setPoint: commonest(stray.map(d => d.spn)) });
-    const order = ['day', 'dry', 'shade', 'warm'];
+    const order = ['day', 'dry', 'warm'];
     return { now, settings: settings.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)), checks, canSend: false };
   }
 
