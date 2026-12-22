@@ -16,19 +16,6 @@ new Function('module','exports','require',bundle.outputFiles[0].text)(mod,mod.ex
   assert.equal(depth,0,'a block in chef.css is not closed')
 }
 const {mount, readPublished, mixFor, rowById, fits, reconcile, planFor} = mod.exports
-{
-  const {peakDays}=mod.exports
-  const kale={unit:'bunch',min:2,weekly:[6,8,16,16,9,0,12,5]}
-  const may=peakDays(kale,{weeks:[1,2,3,4,5]})
-  assert.deepEqual(may.map(d=>d.n),[8,16,16,9,0])
-  assert.deepEqual(may.filter(d=>d.highest).map(d=>d.i),[2,3])
-  assert.equal(may[1].unit,'bu')
-  assert.ok(!peakDays(kale,{weeks:[6,7]}).some(d=>d.highest))
-  const basil=peakDays({unit:'lb',min:0.5,weekly:[0,0.5,1.5]},{weeks:[0,1,2]})
-  assert.deepEqual(basil.map(d=>d.n),[0,0.5,1.5])
-  assert.equal(basil[2].unit,'lb')
-  assert.equal(peakDays({unit:'each',id:'bok_choy',weekly:[24]},{weeks:[0]})[0].unit,'hd')
-}
 
 const sheet = {
   v:1, farm:{name:'Test farm'}, restaurant:{id:'a',name:'Kitchen'}, updated:'2027-07-05',
@@ -67,7 +54,6 @@ mount(readPublished({sheet}),[])
   assert.equal(seasonWords([0,0,0,0,0],four),'')
   // The finger points at one thing at a time, in the order of the job.
   const {hintFor}=mod.exports, on=(...there)=>q=>there.some(x=>q.includes(x)), none=()=>false
-  assert.equal(hintFor(on('.answers'),none),'yes')
   assert.equal(hintFor(on('.seasonMap'),none),'number')
   assert.equal(hintFor(on('.fieldActions'),none),'every')
   assert.equal(hintFor(q=>q==='.fieldActions'||q.includes('.nudge'),none),'plus')
