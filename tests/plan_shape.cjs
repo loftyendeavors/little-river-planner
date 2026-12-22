@@ -481,6 +481,7 @@
     'lrfNext.waterFeed.walks.*.plants.*.headMm': 'number',
     'lrfNext.waterFeed.walks.*.plants.*.newClusters': 'number',
     'lrfNext.waterFeed.walks.*.plants.*.fruitSet': 'bool',
+    'lrfNext.waterFeed.walks.*.plants.*.signs': 'list',   // #1013: the second signs seen, by the farm model's ids
     'lrfNext.waterFeed.walks.*.plants.*.at': 'text',
     'lrfNext.waterFeed.walks.*.soil': 'map rule',
     'lrfNext.waterFeed.walks.*.soil.*': 'object rule',

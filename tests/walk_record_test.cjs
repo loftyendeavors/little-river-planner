@@ -172,8 +172,38 @@ check('a step\'s seconds are a count, read as the seconds one took', () => {
 });
 check('a reading that is out of its range, names no plant, or a word the farm model does not know is refused', () => [
   refused(() => plant(BARE, P1, { headMm: 41 })) && refused(() => plant(BARE, P1, { headScale: -3 })) && refused(() => plant(BARE, P1, {})) && refused(() => plant(BARE, '', { headMm: 9 }))
-  && refused(() => plant(BARE, P1, { plant: 3, headMm: 9 })) && refused(() => K.soil(BARE, A1, DAY, { zoneId: 'z', feel: 'damp' })) && refused(() => K.soil(BARE, A1, DAY, { zoneId: `proposed:${A1}:tomato`, feel: 'dry' }))
+  && refused(() => plant(BARE, P1, { plant: 4, headMm: 9 })) && refused(() => K.soil(BARE, A1, DAY, { zoneId: 'z', feel: 'damp' })) && refused(() => K.soil(BARE, A1, DAY, { zoneId: `proposed:${A1}:tomato`, feel: 'dry' }))
   && refused(() => K.problem(BARE, A1, DAY, { code: 'rust' })) && refused(() => K.job(BARE, A1, DAY, { id: 'suckers', crop: 'tomato', reply: 'maybe' })) && refused(() => K.step(BARE, A1, DAY, 'sing')) && refused(() => K.plant(BARE, A1, '2027-02-30', { plantingId: P1, headMm: 9 }))]);
+
+// ── #1013: the second signs and the stem check's third plant ──
+check('the second signs seen on a plant are kept with its look, each once; a sign the farm model does not know is refused', () => {
+  const b = plant(BARE, P1, { headScale: 1, signs: ['curl', 'pale', 'curl'], at: at(9) });
+  const alone = plant(BARE, P1, { signs: ['small'], at: at(9) });
+  const row = plants(b)[`${P1}|1`];
+  return [JSON.stringify(row.signs) === '["curl","pale"]' && row.headScale === 1 && JSON.stringify(plants(alone)[`${P1}|1`].signs) === '["small"]'
+    && !('signs' in plants(plant(BARE, P1, { headScale: 0, signs: [], at: at(9) }))[`${P1}|1`])
+    && refused(() => plant(BARE, P1, { headScale: 1, signs: ['rust'] })) && refused(() => plant(BARE, P1, { headScale: 1, signs: 'curl' }))
+    && refused(() => plant(BARE, P1, { signs: [] })) && K.SIGN_IDS.slice().sort().join() === 'curl,pale,pale2,shoot,small', b.walks];
+});
+check('three marked plants of one planting are three readings: the stem check\'s three plants', () => {
+  const b = [11, 13, 12].reduce((x, mm, i) => plant(x, P1, { plant: i + 1, headMm: mm, at: at(9, i) }), BARE);
+  const rows = plants(b);
+  return [Object.keys(rows).sort().join() === [1, 2, 3].map(n => `${P1}|${n}`).join() && rows[`${P1}|3`].headMm === 12, rows];
+});
+check('two phones on one walk: the signs from one and a third stem from the other are both kept, in the plan and in its saved file', () => {
+  const one = plant(first, P1, { headScale: 1, signs: ['curl', 'pale'], at: at(10) }), two = plant(first, P1, { plant: 3, headMm: 12, at: at(10, 5) });
+  const kept = b => JSON.stringify(plants(b)[`${P1}|1`].signs) === '["curl","pale"]' && plants(b)[`${P1}|3`].headMm === 12;
+  const runs = [bothWays(first, one, two, kept), bothWays(first, one, two, kept, asFile)];
+  return [runs.every(r => r[0]), runs.map(r => r[1])];
+});
+check('kept with the look, two signs the same Monday give the week a move; one sign, or suckers, still waits', () => {
+  const FW = req('farmweek.js');
+  const engOf = book => E.create({ ...farm, lrfNext: { ...(farm.lrfNext || {}), waterFeed: book } }, Lib);
+  const full = F.units(eng, A1, DAY).climate.occupants.filter(o => F.moveCropOf(eng, o) === 'tomato');
+  const kind = signs => FW.farmWeek(engOf(full.reduce((b, o) => K.plant(b, A1, DAY, { plantingId: o.plantingId, varietyId: o.varietyId, headScale: 1, signs, at: at(13) }), BARE)), DAY).weeks[A1].move.kind;
+  const kinds = [undefined, ['curl', 'pale'], ['curl'], ['shoot', 'curl']].map(kind);
+  return [kinds.join() === 'watch,move,watch,watch', kinds];
+});
 
 // ── 7. the run-off check of one marked bag ──
 const bag = (id, more) => W.saveFertilityCheck(BARE, { id, plantingId: P1, date: DAY, method: 'drain', ec: 2.8, feedEc: 2.2, ph: 6.1, sky: 'bright', walk: WALK, ...more }, farm);
@@ -210,7 +240,7 @@ check('a check without a run-off is the record it always was', () => {
 
 // ── 8. the shape and the plan guard ──
 let full = K.problem(bag('a', { share: 20, at: at(9) }), A1, DAY, { code: 'edema', plantingId: P1, varietyId: 'v', severity: 'few', note: 'n', photo: 'ph-1', at: at(9) });
-full = K.plant(full, A1, DAY, { plantingId: P1, varietyId: 'v', headScale: 1, headMm: 9, newClusters: 1, fruitSet: true, at: at(9) });
+full = K.plant(full, A1, DAY, { plantingId: P1, varietyId: 'v', headScale: 1, headMm: 9, newClusters: 1, fruitSet: true, signs: ['curl', 'pale'], at: at(9) });
 full = K.soil(K.soil(full, A1, DAY, { zoneId: 'z1', feel: 'dry', at: at(9) }), A1, DAY, { bedId: 'b', feel: 'wet', at: at(9) });
 full = K.job(K.step(full, A1, DAY, 'plants', { seconds: 90, n: 2, at: at(9) }), A1, DAY, { id: 'suckers', crop: 'tomato', reply: 'other', note: 'n', repeated: true, at: at(9) });
 full = K.tick(K.task(full, { id: 't1', text: 'x', gardenId: A1, bedId: 'b', due: DAY, photo: 'ph-2', date: DAY, at: at(9) }), 't1', DAY, at(10));
