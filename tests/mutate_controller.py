@@ -108,6 +108,9 @@ FAULTS = [
     ("houses: a refusal is given as a reading", W, "  if (answer.ok !== true) return json(", "  if (false) return json("),
     ("houses: a forecast that failed is given as a reading", W, "typeof answer.data !== 'object' || answer.data.error) return", "typeof answer.data !== 'object') return"),
     ("houses: a service that never answers is waited for", W, "await Promise.race([env.HOUSES.read(what, ask), late]);", "await (late.catch(() => {}), env.HOUSES.read(what, ask));"),
+    ("houses: a season of any length is asked for", W, " && Date.parse(ask.to) - Date.parse(ask.from) < 366 * 864e5", ""),
+    ("houses: a season from another house is given", W, "answer?.ok !== true || d?.house !== ask.house || d.from", "answer?.ok !== true || d.from"),
+    ("houses: a season's day outside its dates is given", W, " && x.date >= ask.from && x.date <= ask.to && Array", " && Array"),
     ("houses: one not joined is an error on the status line", W, "    if (what === 'status') return json(200, { configured: false }, origin);\n", ""),
 ]
 if mode == 'list':
