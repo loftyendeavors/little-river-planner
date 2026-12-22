@@ -29,7 +29,7 @@ const { ANTHROPIC_VERSION, reviewRequest, readMessageStream, formatReviewBody } 
 
 check('review.mjs pins anthropic-version 2026-10-21', ANTHROPIC_VERSION === '2026-10-21', ANTHROPIC_VERSION);
 
-const opusReq = reviewRequest({ model: 'claude-opus-5-5', system: 'sys', user: 'diff' });
+const opusReq = reviewRequest({ model: 'claude-opus-5-6', system: 'sys', user: 'diff' });
 check('Opus request sets effort high', opusReq.output_config?.effort === 'high', JSON.stringify(opusReq.output_config));
 check('Opus request streams with max_tokens >= 32000', opusReq.stream === true && opusReq.max_tokens >= 32000, JSON.stringify({ stream: opusReq.stream, max_tokens: opusReq.max_tokens }));
 check(
@@ -37,9 +37,9 @@ check(
   !('temperature' in opusReq) && !('top_p' in opusReq) && !('top_k' in opusReq) && !('thinking' in opusReq),
 );
 
-const sonnetReq = reviewRequest({ model: 'claude-sonnet-5-5', system: 'sys', user: 'diff' });
+const sonnetReq = reviewRequest({ model: 'claude-sonnet-5-6', system: 'sys', user: 'diff' });
 check('Sonnet request sets effort medium', sonnetReq.output_config?.effort === 'medium', JSON.stringify(sonnetReq.output_config));
-check('Sonnet request sets max_tokens 16000 without stream', sonnetReq.max_tokens === 16000 && !sonnetReq.stream, JSON.stringify({ stream: sonnetReq.stream, max_tokens: sonnetReq.max_tokens }));
+check('Sonnet request sets max_tokens 20000 without stream', sonnetReq.max_tokens === 20000 && !sonnetReq.stream, JSON.stringify({ stream: sonnetReq.stream, max_tokens: sonnetReq.max_tokens }));
 check(
   'Sonnet request omits sampling params',
   !('temperature' in sonnetReq) && !('top_p' in sonnetReq) && !('top_k' in sonnetReq),
@@ -47,8 +47,8 @@ check(
 
 // 3. build.mjs checks
 check('build.mjs pins anthropic-version 2026-10-21', buildText.includes("'anthropic-version': '2026-10-21'"));
-check('build.mjs sets output_config effort medium explicitly', /output_config:\s*\{\s*effort:\s*'medium'\s*\}/.test(buildText));
-check('build.mjs keeps max_tokens 16000', /max_tokens:\s*16000\b/.test(buildText));
+check('build.mjs sets effort by tier', /T1: 'low', T2: 'medium', T3: 'high'/.test(buildText) && /output_config:\s*\{\s*effort:\s*EFFORT\[tier\]\s*\}/.test(buildText));
+check('build.mjs leaves room for thinking', /max_tokens:\s*32000\b/.test(buildText));
 check('build.mjs does not send removed sampling parameters', !/\b(?:temperature|top_p|top_k)\s*:/.test(buildText));
 
 // 4. review.md documents settings

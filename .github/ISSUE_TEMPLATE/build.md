@@ -6,7 +6,7 @@ labels: []
 ---
 
 **Tier:** T1 Polish / T2 Contained / T3 Critical  <!-- AGENTS.md, section 1. Fits two? Take the stricter. -->
-**Model:** Haiku / Sonnet / Opus
+**Model:** Sonnet 5.6 / Opus 5.6
 **Area:** map / nursery / seeds / successions / tasks / forecast / water / saving / shell
 
 ## What the grower gets
