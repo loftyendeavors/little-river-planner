@@ -14,8 +14,9 @@
   function seasonRows(house, days) {
     return days.map(d => {
       const ref = name => (d.reference.find(r => r.source === name) || {}).metrics || {};
-      const own = Object.fromEntries(Object.entries(ref('house-day-v2')).filter(([, v]) => v !== null));
-      return { ...ref('headgrower-hya-daily-v1'), ...own, house, date: d.date };
+      const own = Object.fromEntries(Object.entries(ref('house-day-v2')).filter(([, v]) => v !== null)), paired = ref('headgrower-hya-daily-v1');
+      if (own.heatHours < 20 && Number.isFinite(paired.h1h)) delete own.h1h;   // House B was read only now and then in early April: part of a day's heat is not the day's
+      return { ...paired, ...own, house, date: d.date };
     });
   }
   /** The last season that has ended on a day: '2026-12-22' gives 2026, '2026-06-01' gives 2025. */

@@ -130,10 +130,12 @@ def seasons():
         x = own.get((r["house"], r["date"]))
         if not x:
             continue
-        paired = {k: n(r[k]) for k in ("onight", "ornight", "omax", "omean")}
+        paired = {k: n(r[k]) for k in ("onight", "ornight", "omax", "omean", "h1h")}
         day = {k: n(r[k]) for k in ("night", "rhnight", "max", "ventday", "h1h")}
         day.update({"nightOpen": n(x["night_open"]), "mj": n(x["sun_mj"]), "spd": n(x["set_day"]), "spn": n(x["set_night"]), "h1d": n(x["h1_day"]), "omax": None})
         day["h1at"] = {k: n(x["h1_at_" + k]) for k in ("66", "68", "70", "72", "74")} if x["h1_day"] else None
+        if r["house"] == "B" and r["date"] < "2026-04-15":   # read every 11 minutes then, so its own summary holds a sixth of the day's heat
+            day.update({"heatHours": 4.3, "h1h": day["h1h"] / 6})
         out[r["house"].lower()].append({"date": r["date"], "reference": [{"source": "headgrower-hya-daily-v1", "metrics": paired}, {"source": "house-day-v2", "metrics": day}]})
     return out
 
