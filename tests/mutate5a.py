@@ -118,6 +118,9 @@ NODE = [
  ("seedUseSummary mixes different units into one total (#749)", "js/seedlib.js", "      let row = byUnit.get(unit);\n      if (!row) byUnit.set(unit, row = { unit,", "      let row = byUnit.get('all');\n      if (!row) byUnit.set('all', row = { unit,"),
  ("seedUseSummary double-counts a repeated batchId (#749)", "js/seedlib.js", "        if (seenBatches.has(r.batchId)) continue;\n", ""),
  ("seedUseSummary flags fully tracked use as having untracked seed (#749)", "js/seedlib.js", "    return { units, hasUntracked: units.some(u => u.untracked > 1e-9), affected: [...affectedMap.values()] };", "    return { units, hasUntracked: units.length > 0, affected: [...affectedMap.values()] };"),
+ ("#777: blank string in recordSowing is read as the plan's count", "js/seedlib.js", "    if (raw === undefined || raw === null) quantity = amountOf(s.estimate, unit, 'Seed used');", "    if (raw === undefined || raw === null || String(raw).trim() === '') quantity = amountOf(s.estimate, unit, 'Seed used');"),
+ ("#777: shareAmount loses remainder seeds across plantings", "js/seedlib.js", "    for (let k = 0; k < rem; k++) base[order[k % order.length].i]++;", "    for (let k = 0; k < 0; k++) base[order[k % order.length].i]++;"),
+ ("#777: typedAmount reads blank as 0 instead of invalid", "js/seedlib.js", "    if (raw === '') {\n      return { ok: false, blank: true, value: null, planned: planNum, planText,", "    if (raw === '') {\n      return { ok: true, blank: true, value: 0, planned: planNum, planText,"),
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),

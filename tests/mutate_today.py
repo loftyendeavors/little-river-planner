@@ -158,6 +158,10 @@ PAGE = [
  ("#749: bulk confirmation drops untracked seed summary", "js/sowview.js", "      seedSummaryText(done.seedSummary, null),", "      done.used ? `${amountText(done.used, 'seeds')} off stock` : '',"),
  ("#749: untracked confirmation omits Review stock button", "js/sowview.js", "  const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length", "  const withReviewStock = (actions, summary) => (false && summary && summary.hasUntracked && summary.affected && summary.affected.length"),
  ("#749: fully tracked confirmation uses verbose untracked summary", "js/sowview.js", "    return units.map(u => u.untracked > 1e-9", "    return units.map(u => u.total > 1e-9"),
+ # #777: Seeds used preview matches stock deduction, phone Adjust seed used, multi-planting share
+ ("#777: card preview reads blank as 0 again", "js/card.js", "      note.textContent = r.ok ? root.LRFPanels.onHandSays(s, r.value) : r.why;", "      note.textContent = root.LRFPanels.onHandSays(s, Math.max(0, +used.value || 0));"),
+ ("#777: panel preview reads blank as 0 again", "js/panels.js", "      note.textContent = r.ok ? `Planned for ${day(s.planned)}. ` + onHandSays(s, r.value) : r.why;", "      note.textContent = `Planned for ${day(s.planned)}. ` + onHandSays(s, Math.max(0, +used.value || 0));"),
+ ("#777: multi-planting row shares lose a seed", "js/seedlib.js", "    for (let k = 0; k < rem; k++) base[order[k % order.length].i]++;", "    for (let k = 0; k < 0; k++) base[order[k % order.length].i]++;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

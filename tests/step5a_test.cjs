@@ -1347,4 +1347,65 @@ if (eng.planting('p0148') && eng.planting('p0155')) {
       sumTracked.hasUntracked === false && sumTracked.affected.length === 0 && sumTracked.units.length === 1 && sumTracked.units[0].fromInventory === 80,
       sumTracked);
 }
+
+// ── #777: typedAmount, blank-string refusal in recordSowing, and exact shareAmount distribution ──
+{
+  const p1 = eng.planting('p0001');
+  const s1 = p1 && SL.sowing(eng, p1);
+  check('#777 setup: Marsh Spire p0001 plans 80 seeds on March 17', !!s1 && s1.estimate === 80 && s1.stockUnit === 'seeds', s1 && [s1.estimate, s1.stockUnit]);
+  if (p1 && s1) {
+    const rBlank = SL.typedAmount(s1, '');
+    const rSpace = SL.typedAmount(s1, '   ');
+    const rZero = SL.typedAmount(s1, '0');
+    const r40 = SL.typedAmount(s1, '40');
+    const r80 = SL.typedAmount(s1, '80');
+    const rNeg = SL.typedAmount(s1, '-5');
+    const rFrac = SL.typedAmount(s1, '2.5');
+    const rWord = SL.typedAmount(s1, 'abc');
+    const sGram = { unit: 'g', stockUnit: 'g', estimate: 12.5 };
+    const rGramBlank = SL.typedAmount(sGram, '');
+    const rGramOk = SL.typedAmount(sGram, '2.5');
+    const rGramNeg = SL.typedAmount(sGram, '-1');
+    check('#777: typedAmount distinguishes blank, 0, valid counts, invalid inputs, and grams',
+      !rBlank.ok && rBlank.blank && rBlank.why.includes('Type the seed used, or use the planned 80')
+      && !rSpace.ok && rSpace.blank
+      && rZero.ok && !rZero.blank && rZero.value === 0
+      && r40.ok && r40.value === 40 && r80.ok && r80.value === 80
+      && !rNeg.ok && !rNeg.blank && !rFrac.ok && !rFrac.blank && !rWord.ok && !rWord.blank
+      && !rGramBlank.ok && rGramBlank.blank && rGramBlank.why.includes('12.5 g')
+      && rGramOk.ok && rGramOk.value === 2.5 && !rGramNeg.ok,
+      { rBlank, rZero, r40, rNeg, rFrac, rWord, rGramBlank, rGramOk });
+
+    const c777 = ctx();
+    const inv100 = SL.addLot(SL.emptyInventory(), { key: s1.key, unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, c777);
+    let blankErr = null, spaceErr = null, negErr = null;
+    try { SL.recordSowing(eng, inv100, p1, { date: '2027-03-17', quantity: '' }, ctx()); } catch (e) { blankErr = e.message; }
+    try { SL.recordSowing(eng, inv100, p1, { date: '2027-03-17', quantity: '  ' }, ctx()); } catch (e) { spaceErr = e.message; }
+    try { SL.recordSowing(eng, inv100, p1, { date: '2027-03-17', quantity: '-5' }, ctx()); } catch (e) { negErr = e.message; }
+    const rec0 = SL.recordSowing(eng, inv100, p1, { date: '2027-03-17', quantity: '0' }, ctx());
+    const rec40 = SL.recordSowing(eng, inv100, p1, { date: '2027-03-17', quantity: '40' }, ctx());
+    const recOmit = SL.recordSowing(eng, inv100, p1, { date: '2027-03-17' }, ctx());
+    const back40 = SL.takeBackSowing(E.create(withP(plan, rec40.planting), Lib), rec40.inventory, rec40.planting, ctx());
+    check('#777: recordSowing refuses empty/whitespace/invalid strings, leaves 100 for 0, leaves 60 for 40, keeps planned 80 when omitted, and takeBack returns 40',
+      !!blankErr && !!spaceErr && !!negErr
+      && rec0.quantity === 0 && !rec0.inventory && SL.stock(inv100)[s1.key + '|seeds'].onHand === 100
+      && rec40.quantity === 40 && SL.stock(rec40.inventory)[s1.key + '|seeds'].onHand === 60
+      && recOmit.quantity === 80 && SL.stock(recOmit.inventory)[s1.key + '|seeds'].onHand === 20
+      && SL.stock(back40.inventory)[s1.key + '|seeds'].onHand === 100,
+      { blankErr, spaceErr, negErr, q0: rec0.quantity, left40: SL.stock(rec40.inventory)[s1.key + '|seeds'].onHand, leftOmit: SL.stock(recOmit.inventory)[s1.key + '|seeds'].onHand });
+
+    const shEq = SL.shareAmount(25, [40, 40], 'seeds');
+    const shProp = SL.shareAmount(25, [39, 123], 'seeds');
+    const shThree = SL.shareAmount(25, [10, 10, 10], 'seeds');
+    const shGram = SL.shareAmount(2.5, [80, 40], 'g');
+    const shZero = SL.shareAmount(0, [39, 123], 'seeds');
+    check('#777: shareAmount splits proportionally in whole seeds (tenths for grams) with exact sum',
+      shEq.length === 2 && shEq.every(Number.isInteger) && shEq[0] + shEq[1] === 25 && shEq[0] === 13 && shEq[1] === 12
+      && shProp.length === 2 && shProp.every(Number.isInteger) && shProp[0] === 6 && shProp[1] === 19 && shProp[0] + shProp[1] === 25
+      && shThree.length === 3 && shThree.every(Number.isInteger) && shThree.reduce((a, b) => a + b, 0) === 25
+      && shGram.length === 2 && shGram[0] === 1.7 && shGram[1] === 0.8 && Math.abs(shGram[0] + shGram[1] - 2.5) < 1e-9
+      && shZero[0] === 0 && shZero[1] === 0,
+      { shEq, shProp, shThree, shGram, shZero });
+  }
+}
 finished = true;
