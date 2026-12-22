@@ -128,6 +128,10 @@ faults = {
          "      label: 'Looks like low potassium',\n      element: 'K',",
          "      label: 'Looks like low potassium',\n      element: 'K',\n      balance: 'leafy',",
          "walk feeding signs and fruit troubles (#1088)"),
+        ("thrips is flagged as a leaf disease", "js/cropguide.js",
+         "    thrips: {\n      problemKind: 'pest',\n      label: 'Thrips',",
+         "    thrips: {\n      problemKind: 'pest',\n      leafDisease: true,\n      label: 'Thrips',",
+         "leaf disease flag (#1112)"),
     ],
 }
 
