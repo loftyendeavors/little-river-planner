@@ -1328,11 +1328,15 @@ for (const wildcard of [true, false, 'throws']) {
 // ── Scout's questions (/river) ──
 const SAYS = (answer, topic = 'map') => ({ action:'answer', look:'none', name:'', day:'', topic, answer });
 const LOOKS = (look, name, day = '') => ({ action:'look', look, name, day, topic:'map', answer:'' });
+// Claude's reply as Cloudflare hands it over: a thinking block first, then the words
+const SONNET = 'anthropic/claude-sonnet-5.6', OLDER = '@cf/openai/gpt-oss-120b';
+const CLAUDE = (said, stop_reason = 'end_turn') => ({ type:'message', role:'assistant', stop_reason, content:[{ type:'thinking', thinking:'{"not":"this"}', signature:'x' },
+  { type:'text', text:typeof said === 'string' ? said : JSON.stringify(said) }] });
 const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun 27, 2027', plantings:[{ crop:'Tomato', variety:'Ember Field', place:'House A bed 2', plants:64, plantOut:'Apr 3, 2027', firstPick:'Jun 18, 2027', lastPick:'Jul 1, 2027' }] };
 {
   const s = make(), token = (await login(s)).token, calls = [];
   let response = SAYS('Which seedlings?', 'nursery');
-  s.env.RIVER_AI = { run:async (_, input) => { calls.push(input); return { response }; } };
+  s.env.RIVER_AI = { run:async (model, input) => { if (model !== SONNET) return { response }; calls.push(input); return CLAUDE(response); } };
   const go = (data = { text:'Seedling help', today:'2027-06-27', reads:[] }, opts = {}) =>
     ask(s, 'river', { method:'POST', token, body:JSON.stringify(data), ...opts });
   const with_ = (reads, more = {}) => go({ text:'What is in House A bed 2?', today:'2027-06-27', reads, ...more });
@@ -1362,11 +1366,11 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true);
   const result = await go();
   check('the model receives only static instructions, the submitted text and the day',
-    result.ok && (await result.json()).topic === 'nursery' && calls[0].messages.length === 2 &&
-    calls[0].messages[1].content === JSON.stringify({ question:'Seedling help', today:'2027-06-27', records:[] }) && !JSON.stringify(calls).includes(token));
+    result.ok && (await result.json()).topic === 'nursery' && calls[0].messages.length === 1 &&
+    calls[0].messages[0].content === JSON.stringify({ question:'Seedling help', today:'2027-06-27', records:[] }) && !JSON.stringify(calls).includes(token));
   response = LOOKS('bed', 'House A bed 2');
   let got = await (await with_([])).json();
-  check('the AI may ask for one record, by kind, name and day', JSON.stringify(got) === '{"look":{"kind":"bed","name":"House A bed 2","day":""}}', got);
+  check('the AI may ask for one record, by kind, name and day', JSON.stringify(got) === '{"look":{"kind":"bed","name":"House A bed 2","day":""},"model":"claude-sonnet-5.6"}', got);
   response = SAYS('Ember Field tomatoes, 64 plants, to pick until Jul 1.');
   got = await (await with_([BED])).json();
   check('an answer whose figures are all in the record is passed on', got.answer === response.answer, got);
@@ -1390,11 +1394,11 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   response = LOOKS('orders', 'this week');
   check('a look-up that is not on the list is refused', (await with_([])).status === 502);
   response = LOOKS('bed', 'House A bed 3');
-  check('no more look-ups after the last turn', (await with_([BED], { last:true })).status === 502 && calls.at(-1).response_format.json_schema.properties.action.enum.join() === 'answer');
+  check('no more look-ups after the last turn', (await with_([BED], { last:true })).status === 502 && calls.at(-1).output_config.format.schema.properties.action.enum.join() === 'answer');
   // a page from before the look-ups sends the words alone
   response = SAYS('Open Map.');
   got = await go({ text:'Where is the map?' });
-  check('an older page still gets a plain answer', got.ok && JSON.stringify(await got.json()) === '{"topic":"map","answer":"Open Map."}' && calls.at(-1).messages[1].content === 'Where is the map?');
+  check('an older page still gets a plain answer', got.ok && JSON.stringify(await got.json()) === '{"topic":"map","answer":"Open Map.","model":"claude-sonnet-5.6"}' && calls.at(-1).messages[0].content === 'Where is the map?');
   response = { ...response, plantingId:1 };
   check('an invented action argument is refused', (await go()).status === 502);
   response = SAYS('Done.', 'runPump');
@@ -1412,11 +1416,56 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   check('the status page says whether Scout\'s AI is bound', /RIVER_AI: yes/.test(await (await ask(s, '')).text()) && /RIVER_AI: no/.test(await (await ask(make(), '')).text()));
 }
 {
+  // Claude Sonnet first, the older AI when it cannot answer (#1131)
+  const s = make(), token = (await login(s)).token, runs = [];
+  let sonnet, older = { response:SAYS('From the older one.') };
+  const give = x => { if (x instanceof Error) throw x; return x; };
+  s.env.RIVER_AI = { run:async (...a) => { runs.push(a); return give(a[0] === SONNET ? await sonnet : older); } };
+  const go = async (answer, back) => {
+    sonnet = answer; if (back !== undefined) older = back; runs.length = 0;
+    const r = await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'What is in House A bed 2?', today:'2027-06-27', reads:[BED] }) });
+    return { status:r.status, ...await r.json(), asked:runs.map(x => x[0]).join() };
+  };
+  const used = async () => (await s.bucket.get([...s.store.keys()].find(k => k.startsWith('river/')))).json();
+  let r = await go(CLAUDE(SAYS('Ember Field, 64 plants.')));
+  const [model, input, options] = runs[0];
+  check('Claude Sonnet is asked once, and a reply that opens with its thinking is read', r.answer === 'Ember Field, 64 plants.' && r.model === 'claude-sonnet-5.6' && !r.first && r.asked === SONNET, r);
+  check('Sonnet is sent the instructions, the question and its records, and no field it refuses', model === SONNET &&
+    Object.keys(input).sort().join() === 'max_tokens,messages,output_config,system' && input.output_config.effort === 'low' && input.max_tokens >= 1900 &&
+    JSON.stringify(input.messages) === JSON.stringify([{ role:'user', content:JSON.stringify({ question:'What is in House A bed 2?', today:'2027-06-27', records:[BED] }) }]) && !JSON.stringify(input).includes(token), input);
+  check('it goes through the gateway named scout, unlogged and never from a cache', JSON.stringify(options) === '{"gateway":{"id":"scout","collectLog":false,"skipCache":true}}', options);
+  r = await go(CLAUDE(SAYS('Ember Field, about 70 plants.')));
+  check('a figure Sonnet made up is held back, and is not asked of the other AI', !/70/.test(r.answer) && /isn’t in your records/.test(r.answer) && r.asked === SONNET, r);
+  const before = await used(), wrong = [];
+  const cases = { credits:Error('402: Insufficient wholesale credits'), 'error 7003':Error('7003: User Input Error, secret-ish words'), error:Error('gone'), cut:CLAUDE('{"action":"ans', 'max_tokens'),
+    stopped:CLAUDE('', 'schema_enforcement_failed'), unread:CLAUDE('Open Map.'), shape:CLAUDE({ ...SAYS('Hi.'), run:'pump' }), long:CLAUDE(SAYS('x'.repeat(481))), look:CLAUDE(LOOKS('orders', 'this week')) };
+  for (const [why, reply] of Object.entries(cases)) {
+    const a = await go(reply);
+    if (a.answer !== 'From the older one.' || a.model !== 'gpt-oss-120b' || a.first !== why || a.asked !== SONNET + ',' + OLDER || /secret/.test(JSON.stringify(a))) wrong.push([why, a]);
+  }
+  check('no credits, an error or a reply that cannot be used: the older AI is asked once and says so', !wrong.length, wrong);
+  check('and each is one of the day\'s calls, not two', (await used()) - before === Object.keys(cases).length, [before, await used()]);
+  r = await go({ error:{ code:402, message:'Insufficient wholesale credits' } });
+  check('an error handed back instead of thrown is read the same way', r.first === 'credits' && r.model === 'gpt-oss-120b', r);
+  r = await go(CLAUDE('', 'refusal'));
+  check('a refusal stands: the other AI is not asked', r.status === 200 && r.asked === SONNET && r.model === 'claude-sonnet-5.6' && /can’t answer/.test(r.answer), r);
+  const wait = globalThis.setTimeout; let given = 0;
+  globalThis.setTimeout = (f, ms) => { given = ms; return wait(f, 0); };
+  r = await go(new Promise(() => {}));
+  globalThis.setTimeout = wait;
+  check('a slow Sonnet is given twenty seconds, then the older AI answers', given === 20000 && r.first === 'slow' && r.answer === 'From the older one.', [given, r]);
+  runs.length = 0;
+  r = await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'What is in House A bed 2?', today:'2027-06-27', reads:[BED], older:true }) });
+  check('later in a question Sonnet was slow on, only the older AI is asked', runs.map(x => x[0]).join() === OLDER && (await r.json()).first === 'slow', runs.length);
+  r = await go(Error('402'), Error('down'));
+  check('with both out, it says so', r.status === 502 && r.asked === SONNET + ',' + OLDER, r);
+}
+{
   // the days of a pick, however they are said (#1076)
   const s = make(), token = (await login(s)).token;
   const two = { ...BED, plantings:[['Ember Field', 'Jul 21, 2027'], ['Sable Sprite', 'Jul 22, 2027']].map(([variety, firstPick]) => ({ variety, firstPick, plants:64, plantOut:'May 12, 2027' })) };
   const said = async answer => {
-    s.env.RIVER_AI = { run:async () => ({ response:SAYS(answer) }) };
+    s.env.RIVER_AI = { run:async () => CLAUDE(SAYS(answer)) };
     return (await (await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'When is it ready?', today:'2027-06-27', reads:[two] }) })).json()).answer === answer;
   };
   const lost = [], through = [];
@@ -1431,7 +1480,7 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   // Both devices read the same count before either writes: the bucket, not the reading, has to settle who gets the slot.
   const s = make(), token = (await login(s)).token;
   let answered = 0;
-  s.env.RIVER_AI = { run:async () => { answered++; return { response:SAYS('Open Map.') }; } };
+  s.env.RIVER_AI = { run:async () => { answered++; return CLAUDE(SAYS('Open Map.')); } };
   const go = () => ask(s, 'river', { method:'POST', token, body:'{"text":"Where is bed 2?"}' });
   await go();
   const used = [...s.store.keys()].find(k => k.startsWith('river/'));
