@@ -2876,3 +2876,6 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .startHere b{color:#873703;font-weight:650}
 .seasonRow .mapAmount,.seasonRow .mapAmount b{font-weight:450;color:#50705c}
 @media(max-width:359px){.amountOpen .offer,.amountOpen .offer b{font-size:12px}.addWord{font-size:14px}}
+.seasonRow .mine .mapAmount b,.seasonRow .mine .mapAmount span{font-weight:700;color:#a13c0c}
+.calendar .fieldKeys>.textAction:only-child{margin-left:auto}
+.peakTitle>span{font-weight:450;color:#50705c}

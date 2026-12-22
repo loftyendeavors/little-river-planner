@@ -676,7 +676,8 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
               return w.n?<button key={i} className="mapChunk supplySpot"
                 aria-label={name+', '+md(i)+', '+quantity(r,w.n)+' available'+(w.high?', at peak':w.n===top?', highest this month':'')+(w.planned?', '+quantity(r,w.planned)+' planned':'')+', edit amount'}
                 onClick={()=>locate({r,i})}>
-                  <MonthAmount r={r} n={w.n} weekly/>
+                  {/* A week with an amount shows the kitchen's own figure, not the farm's. */}
+                  {w.planned?<span className="mine"><MonthAmount r={r} n={w.planned} weekly/></span>:<MonthAmount r={r} n={w.n} weekly/>}
                   <GuideMark weeks={marks} i={k} top={top}/>
                 </button>:<span key={i} className="mapChunk noSpot"><span className="mapMark"/></span>
             })}
@@ -729,7 +730,7 @@ function PeakGallery({rows,month,locate,data,monthAway,showMonths}:any){
           <button className="peakPicture" aria-label={'Plan '+foodName(r)+', '+quantity(r,peak(r))+' at peak for weeks starting '+weeksText(high)}
             onClick={()=>locate({r,dates:high})}>
             <span className="peakImage"><Pic id={r.photo} card eager={j<6}/>{!!plan.length&&<span className="plannedFlag"><Pencil size={13}/>In plan</span>}</span>
-            <span className="peakTitle"><b>{r.name}</b><span>{quantity(r,peak(r))} <small>per week</small></span></span>
+            <span className="peakTitle"><b>{r.name}</b><span>Up to {quantity(r,peak(r))} a week</span></span>
           </button>
           <span className="peakWeeks">Weeks starting in {MON[month.m]}</span>
           <div className="peakBand" role="group" aria-label={'Weekly supply of '+foodName(r)+' in '+MONTH[month.m]}>
@@ -958,7 +959,7 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
         onBlur={e=>{
           if(hold.current||!active||e.relatedTarget?.closest('.fieldActions'))return
           if(ok)save()
-          else if(error||over){report(name+' · '+md(i)+' · '+(error||'Above availability.')+' Amount unchanged.');change(null)}
+          else if(error||over){report(name+' · '+md(i)+' · '+(error||'More than we can grow.')+' Nothing changed.');change(null)}
           else change(null)
         }}/>
       {showUnit&&<small>{prior?'saved':fieldUnit}</small>}
@@ -969,8 +970,8 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
     <div id="weekFeedback" aria-live="polite">
       <strong>{place} · {md(i)}</strong>
       <span className={error||over?'inlineError':''}>
-        {error||(full?'Fully requested. You can ask for more.':over?quantity(r,n-max)+' above your share. Ask the farm in Review.':
-          ok?money(n*r.price)+' estimated'+(amount||!showSupply?' · up to '+quantity(r,max)+(amount?' with yours':''):''):
+        {error||(full?'You have all we can grow that week. You can ask for more.':over?'That’s '+quantity(r,n-max)+' more than we can grow for you. You can ask.':
+          ok?money(n*r.price)+' estimated'+(showSupply?'':' · up to '+quantity(r,max)):
           'How many '+unitOf(r,2)+' do you want this week?'+(showSupply?'':' Up to '+quantity(r,max)+'.'))}
       </span>
       {booked>0&&<span>{quantity(r,booked)} previously requested. Enter only the additional amount.</span>}
@@ -980,8 +981,8 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
       {repeatable&&<button className="textAction repeatDate" onClick={()=>{hold.current=true;(document.activeElement as HTMLElement)?.blur();hold.current=false;repeat({r,v,i,n,peakOnly,key})}}><Repeat2 size={16}/>Repeat</button>}
       {(over||full)&&!error&&!amount&&!skipped&&<button className="textAction" onClick={dismiss}>Cancel</button>}
       {(over||full)&&!error?<button className="btn main" onClick={ask}>
-        {existing&&(existing.state==='sent'||existing.more?.desired===(over?wanted:undefined))?'Done':over?'Ask for '+quantity(r,wanted)+' total':'Ask for more'}
-      </button>:<button className={'btn'+(ok?' main':'')} onClick={()=>{dismiss();if(ok)save()}}>{ok?'Done':'Cancel'}</button>}
+        {existing&&(existing.state==='sent'||existing.more?.desired===(over?wanted:undefined))?'Done':over?'Ask for '+fig(wanted)+(wanted===n?'':' in all'):'Ask for more'}
+      </button>:<button className={ok?'btn main':'textAction'} onClick={()=>{dismiss();if(ok)save()}}>{ok?'Done':'Cancel'}</button>}
     </div>
   </div>:null
   return {cell,detail}
@@ -1163,7 +1164,7 @@ function extraQuote(r:Row,variant:string,i:number,requests:Req[],value:string){
   const room=variant?quote.max+quote.booked:r.weekly[i]
   const {n,error}=amountCheck(r,value)
   const problem=!quote.inSeason||(variant&&!v)||quote.locked?'Choose another date.':error||
-    (value.trim()&&n<=room?'Enter more than '+quantity(r,room)+' here. Use Month for an amount within your share.':'')
+    (value.trim()&&n<=room?'Enter more than '+quantity(r,room)+' here. Use Month for that amount.':'')
   return {room,entered:variant?quote.amount+quote.booked:quote.total,n,problem,extra:value&&!problem?Math.max(0,n-room):0}
 }
 function storeQuestion(requests:Req[],r:Row,detail:More){
@@ -1219,7 +1220,7 @@ function WantMore({r,month,requests,close,apply,initial}:any){
           <b>{unitOf(r,n||2)}</b></span>
       </label>
       <div className={'extraFeedback'+(problem?' error':'')} aria-live="polite" id="extraFeedback">
-        {locked?'You already asked for this date.':problem|| (extra?quantity(r,extra)+' above your share. ':'Enter the full amount, including what you’ve already planned. ')}
+        {locked?'You already asked for this date.':problem|| (extra?quantity(r,extra)+' more than we can grow for you. ':'Enter the full amount, including what you’ve already planned. ')}
         {!locked&&!problem&&<span>Only the farm can confirm extra supply. Your plan and estimate stay the same.</span>}
       </div>
       <button className="btn main wide" disabled={locked||!extra} onClick={save}>{existing?'Update question':'Add question to Review'}</button>
@@ -1233,7 +1234,7 @@ const topics=[
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
   ['Season','Season shows the most we could grow for you in a typical week of each month. Tap a number to add what you want. Tap a month to see every week. Weeks belong to the month of their Monday. In Weekly, the tallest section shows the most available that month. Dark green marks the season high. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, Maybe, saved varieties and requests. My plan shows crops with amounts.'],
   ['At peak','Each block shows the Monday and the harvest for that week. Dark green marks the highest supply of the season for that crop, including ties. Orange marks your plan. Tap any available week to enter an amount or the photo to open the crop in Month.'],
-  ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
+  ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. In Month, keep the part we can grow.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],
   ['Changes and suggestions','The calendar updates from the farm’s plan. If dates change, check Review before sharing your plan. To ask for a crop or date you can’t find, choose Suggest a new variety at the bottom of the calendar.']
 ]
