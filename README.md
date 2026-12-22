@@ -17,7 +17,7 @@ This repository holds the app and its checks. It contains no plan, no farm photo
 
 ## Ask Scout
 
-Select the white-crested chicken at the right end of the navigation bar or press Alt+K. Type a request such as “Show me the nursery” or “I picked 8 lb tomatoes in House A bed 2.” Suggestions appear as you type. Use the microphone for on-device dictation where supported. Review a proposed change and confirm it before it is saved.
+Select the white-crested chicken at the right end of the navigation bar or press Alt+K. Type a request such as “Show me the nursery” or “I picked 8 lb tomatoes in House A bed 2.” Suggestions appear as you type. Press the microphone to speak: your words land in the box to check and send. Speech stays on the device where it can be written down there. Elsewhere, such as an iPhone, Scout asks once, then sends the recording to your farm’s own Cloudflare account to be written down, and does not keep it. Review a proposed change and confirm it before it is saved.
 
 Ask for “Morning briefing” to hear today’s open jobs grouped by nursery and field. “Read my field tasks” gives up to three at a time, with quantities and destinations where available. “Tomorrow’s briefing” looks ahead. Scout uses an installed English voice and keeps the text available if the device lacks one.
 

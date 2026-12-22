@@ -40,6 +40,7 @@ const Lib = req('library.js');
 const E = req('engine.js');
 const IO = req('planio.js');
 const F = req('farmcore.js');
+const K = req('walklog.js');
 const docTool = require(path.resolve(__dirname, '..', 'tools', 'crop_guide_doc.cjs'));
 
 const rawPlan = planFile ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : null;
@@ -545,6 +546,69 @@ t('docs/crop-guide.md matches what tools/crop_guide_doc.cjs writes from js/cropg
   const actual = fs.readFileSync(docFile, 'utf8');
   const expected = docTool.render(G);
   assert.equal(actual, expected, 'docs/crop-guide.md has drifted from js/cropguide.js; run node tools/crop_guide_doc.cjs');
+});
+
+// ── 10. Walk problem names (#1087) ──
+t('walk problem names (#1087): all 25 pests, diseases, wilt and unknown can be recorded, legacy pests stays, and only ghostSpot and grayMoldFruit carry air or water signals', () => {
+  const added = [
+    ['thrips', 'pest', null],
+    ['aphids', 'pest', null],
+    ['mites', 'pest', null],
+    ['whitefly', 'pest', null],
+    ['russetMites', 'pest', ['tomato']],
+    ['broadMites', 'pest', ['pepper']],
+    ['leafminers', 'pest', ['tomato']],
+    ['caterpillars', 'pest', null],
+    ['fungusGnats', 'pest', ['cucumber', 'pepper']],
+    ['septoria', 'disease', ['tomato']],
+    ['earlyBlight', 'disease', ['tomato']],
+    ['lateBlight', 'disease', ['tomato']],
+    ['bacterial', 'disease', ['tomato']],
+    ['bactSpeck', 'disease', ['tomato']],
+    ['bactSpot', 'disease', ['tomato', 'pepper']],
+    ['tswv', 'disease', ['tomato', 'pepper']],
+    ['ghostSpot', 'disease', ['tomato']],
+    ['grayMoldFruit', 'disease', null],
+    ['bacterialCanker', 'disease', ['tomato']],
+    ['pith', 'disease', ['tomato']],
+    ['rootRot', 'disease', null],
+    ['angularLeafSpot', 'disease', ['cucumber']],
+    ['gummyStem', 'disease', ['cucumber']],
+    ['wilt', 'disorder', null],
+    ['unknown', 'other', null]
+  ];
+  assert.equal(added.length, 25);
+
+  for (const [code, problemKind, crops] of added) {
+    const entry = G.problems[code];
+    assert.ok(entry, `missing problem ${code}`);
+    assert.equal(entry.problemKind, problemKind, `${code} problemKind`);
+    assert.deepEqual(entry.crops || null, crops, `${code} crops`);
+    const recorded = K.problem({}, HA, '2027-06-28', { code, bedId: 'house-a-2', severity: 'few', at: '2027-06-28T09:00:00.000Z' });
+    assert.equal(recorded.walks[`${HA}|2027-06-28`].problems[`${code}|house-a-2`].code, code, `walklog accepts ${code}`);
+
+    const sig = F.problemSignals([{ code, severity: 'few' }]);
+    if (code === 'ghostSpot') {
+      assert.deepEqual([sig.airDrier, sig.soilDrier, sig.noLater, sig.steadier, sig.lab], [true, false, false, false, false], 'ghostSpot signals');
+    } else if (code === 'grayMoldFruit') {
+      assert.deepEqual([sig.airDrier, sig.soilDrier, sig.noLater, sig.steadier, sig.lab], [true, false, true, false, false], 'grayMoldFruit signals');
+    } else {
+      assert.deepEqual([sig.airDrier, sig.soilDrier, sig.noLater, sig.steadier, sig.lab], [false, false, false, false, false], `${code} carries no air, water or lab signal`);
+    }
+    if (code === 'unknown') {
+      assert.equal(entry.kind, 'owner', 'unknown carries kind owner');
+      assert.deepEqual(sig.tasks, [], 'unknown adds no task');
+    } else {
+      assert.equal(entry.kind, 'sourced', `${code} carries kind sourced`);
+      assert.equal(sig.tasks.length, 1, `${code} adds one task`);
+    }
+  }
+
+  // Legacy pests code remains intact and recordable
+  assert.equal(G.problems.pests.problemKind, 'pest');
+  assert.equal(G.problems.pests.label, 'Insects or mites');
+  const oldWalk = K.problem({}, HA, '2027-06-28', { code: 'pests', bedId: 'house-a-1', severity: 'few', at: '2027-06-28T09:00:00.000Z' });
+  assert.equal(oldWalk.walks[`${HA}|2027-06-28`].problems['pests|house-a-1'].code, 'pests');
 });
 
 finished = true;
