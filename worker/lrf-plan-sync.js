@@ -35,6 +35,10 @@
  *   GET    /fetch?url=…      a seed supplier's product page (or, with &kind=image, a product photo), for the seed library's reader
  *   GET    /hw/status        the irrigation controllers (Hunter Hydrawise): each one's stations, the next run, what is running
  *   POST   /hw/command       { action, controller, zone, seconds | until }: run or stop a station, stop all, suspend, resume
+ *   GET    /hw/programs?controller=…   a clock's programs (days, starts, each zone's minutes) as Hydrawise holds them now
+ *   POST   /hw/schedule      { controller, zones: [{ station, seconds, maxSeconds, days, starts }] }: an approved week's programs, read back
+ *   POST   /hw/schedule/putback   { controller, zones: [station] }: those zones' schedule from before the planner
+ *   POST   /hw/waiting/cancel     { controller, id }: take back a schedule its clock has not had yet
  *   GET    /hw/runs?since=…  the runs this service saw or started, for the planner's irrigation records
  *   GET    /houses/status    the greenhouse controllers' service: when it last read, its errors, whether it may send changes
  *   GET    /houses/now       each house as last read; /houses/weather  the farm's forecast
@@ -47,6 +51,8 @@
  * The /hw routes need a secret named HYDRAWISE_KEY (the key from Hydrawise, Account details). Without it they answer
  * { configured: false } and nothing else changes. A Cron Trigger of one minute lets the service see the runs the controllers
  * make by their own schedule; without one it knows only the runs the planner started. The key never leaves this Worker.
+ * /hw/programs, /hw/schedule and /hw/waiting need a sign-in too: the secrets HYDRAWISE_USER, HYDRAWISE_PASSWORD and HYDRAWISE_APP. Without them
+ * they answer 503. Only the stations named in HS.writes below have their schedule changed.
  *
  * The /houses routes need a service binding named HOUSES to the Worker that reads the greenhouse controllers, at its
  * entrypoint PlannerReads. That entrypoint only reads, has no public address and needs no key, so this Worker holds none.
@@ -630,8 +636,16 @@ async function hwRefresh(env, now) {
   });
   return { state, note };
 }
-const hwView = (state, note, now) => ({ configured: true, now, note, controllers: state.controllers.map(c => ({ id: c.id, name: c.name, at: (state.status[c.id] || {}).at || 0, zones: (state.status[c.id] || {}).zones || [] })),
-  open: Object.values(state.open).map(o => ({ c: o.c, zone: o.zone, start: o.start, by: o.by })) });
+/** Whether a clock is connected, as the sign-in last read it (hsHear): nothing is said where that was not read in the last hour. The published key no longer tells. */
+const hwHeard = (state, c, now) => { const h = (state.heard || {})[c.id]; return !h || now - h.at > 3600 ? {} : h.online ? { online: true } : { online: false, offlineSince: h.contact || h.at }; };
+/** A sent schedule its clock has not had yet, a line for each zone. */
+const hwWaiting = state => (Array.isArray(state.changes) ? state.changes : []).filter(c => c.reached == null && c.took !== false).flatMap(c => c.relays.map(relay => {
+  const zone = ((state.status[c.c] || {}).zones || []).find(z => z.relay === relay) || {}, p = c.after;
+  return { id: c.id, controller: c.c, controllerName: c.cn, relay, zone: zone.id || null, zoneName: zone.name || '', summary: `${zone.name || 'Zone ' + relay}: ${p && Object.hasOwn(p.zones, relay) ? hsWords(p.zones[relay], p) : 'no schedule'}`, meantFor: c.meant || '', madeAt: c.at };
+}));
+const hwView = (state, note, now, env) => ({ configured: true, now, note, controllers: state.controllers.map(c => ({ id: c.id, name: c.name, at: (state.status[c.id] || {}).at || 0, ...hwHeard(state, c, now), zones: (state.status[c.id] || {}).zones || [] })),
+  open: Object.values(state.open).map(o => ({ c: o.c, zone: o.zone, start: o.start, by: o.by })), waiting: hwWaiting(state),
+  schedule: { set: hsSet(env), writes: hsOpen(env), ...(state.sign ? { ok: state.sign.ok, at: state.sign.at, why: state.sign.why, since: state.sign.since } : {}) } });
 async function hwCommand(request, env, origin, now) {
   let ask = null;
   try { ask = await request.json(); } catch (_) { ask = null; }
@@ -677,15 +691,380 @@ async function hwCommand(request, env, origin, now) {
   }); } catch (_) { late = true; }   // whatever went wrong with the record, a busy turn or the bucket itself
   return json(refused ? 409 : 200, refused ? { error: 'Hydrawise refused: ' + hwText(answer.message) } : { ok: true, message: hwText(answer.message), ...(late ? { note: 'Done. The record of it will catch up on the next read.' } : {}) }, origin);
 }
-async function irrigation(request, env, origin, path, url, now) {
+// ── the schedule itself (#695): a clock's programs, changed on the owner's approval ──
+// Hydrawise's published key runs, stops and suspends a station and cannot change a program. The connection Hydrawise's own app uses can;
+// the calls here are the ones the open pydrawise library publishes (dknowles2/pydrawise, Apache 2.0). It signs in as a Hydrawise user, so
+// three secrets switch it on: HYDRAWISE_USER, HYDRAWISE_PASSWORD, and HYDRAWISE_APP ("id:secret", the app it signs in as). The sign-in it is
+// given is kept in memory only: never stored, logged or answered. `writes` names the stations it may change ("clock:station, …", or "all"):
+// for now the owner's one empty zone, for the test. Opening it further is a change to this line, read like any other.
+//
+// A program holds the days, the starts and every one of its zones' minutes, and is always saved whole. So each change reads the clock's
+// programs just before, changes only what was asked, reads them again after, and says took only where the clock's programs then hold it.
+// This connection is asked seldom: pydrawise holds itself to five calls in half an hour, so several clocks are read in one call.
+const HS = { writes: '205:4', api: 'https://app.hydrawise.com/api/v2/', timeout: 20000, programs: 6, starts: 6, kept: 'hw/kept/', hold: 180, changes: 24, listen: 900, soon: 300, hour: 6, zone: 'America/New_York', ask: 8 * 1024 };
+const HS_DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+const HS_VARS = '$c: Int!, $name: String!, $type: Int!, $days: String!, $starts: [String]!, $zones: [ZoneRunTime!]!, $rules: [Int]!, $months: [Int]!, $from: Int, $to: Int, $rain: Boolean';
+const HS_ARGS = 'controllerId: $c, name: $name, programType: $type, dayPattern: $days, standardProgramDayPattern: dow, startTimes: $starts, zoneRunTimes: $zones, scheduleAdjustmentIds: $rules, seasonalAdjustmentFactors: $months, validFrom: $from, validTo: $to, ignoreRainSensor: $rain';
+const HS_CALLS = {
+  clocks: 'query planner { me { controllers { id status { online } lastContactTime { timestamp } } } }',
+  update: `mutation planner($id: Int!, ${HS_VARS}) { updateStandardProgram(programId: $id, ${HS_ARGS}) { id } }`,
+  create: `mutation planner(${HS_VARS}) { createStandardProgram(${HS_ARGS}) { id } }`,
+  remove: 'mutation planner($id: Int!, $c: Int!) { deleteStandardProgram(programId: $id, controllerId: $c) }'
+};
+const HS_READ = ids => `query planner { ${ids.map(id => `c${id}: controller(controllerId: ${id}) { id programMode status { online } lastContactTime { timestamp } zones { id name number { value } } programs(includeZoneSpecific: false) { __typename id name schedulingMethod { value } monthlyWateringAdjustments ... on StandardProgram { startTimes daysRun standardProgramDayPattern ignoreRainSensor timeRange { validFrom validTo } conditionalWateringAdjustments(controllerId: ${id}) { id label } applications { zone { id number { value } } runTimeGroup { duration } } } } }`).join(' ')} }`;
+const hsSet = env => ['HYDRAWISE_USER', 'HYDRAWISE_PASSWORD', 'HYDRAWISE_APP'].every(k => typeof env[k] === 'string' && env[k].length > 0);
+const hsOpen = env => String(env.HYDRAWISE_WRITES ?? HS.writes).split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+/** Whether this service may change that station: named in `writes` (HYDRAWISE_WRITES in its place, for the checks), or "all". */
+const hsMay = (env, clock, relay) => { const open = hsOpen(env); return open.includes('all') || open.includes(`${clock.trim().toLowerCase()}:${relay}`); };
+let hsSign = null;   // { who, token, until }: this one running copy of the service, in memory
+async function hsPost(path, headers, text) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), HS.timeout);
+  let response, data = null;
+  try { response = await fetch(HS.api + path, { method: 'POST', headers, body: text, redirect: 'manual', signal: stop.signal }); data = await response.json().catch(() => null); }
+  catch (_) { throw hwProblem(502, 'Hydrawise could not be reached.'); }
+  finally { clearTimeout(timer); }
+  if (response.status === 429) throw hwProblem(429, 'Hydrawise asked for a pause. Try again in a few minutes.');
+  if (response.status >= 300 && response.status < 400) throw hwProblem(502, 'Hydrawise has moved to another address.');
+  return { status: response.status, data: data && typeof data === 'object' ? data : null };
+}
+async function hsToken(env, now, again) {
+  const who = JSON.stringify([env.HYDRAWISE_USER, env.HYDRAWISE_APP]), cut = env.HYDRAWISE_APP.indexOf(':');
+  if (!again && hsSign && hsSign.who === who && hsSign.until > now + 120) return hsSign.token;
+  hsSign = null;
+  const { data } = await hsPost('oauth/access-token', { 'content-type': 'application/x-www-form-urlencoded' }, new URLSearchParams({ client_id: env.HYDRAWISE_APP.slice(0, cut), client_secret: env.HYDRAWISE_APP.slice(cut + 1),
+    grant_type: 'password', scope: 'all', username: env.HYDRAWISE_USER, password: env.HYDRAWISE_PASSWORD }).toString());
+  // what it answers is never passed on: an answer to a sign-in can repeat what it was sent
+  if (data && data.error) throw Object.assign(hwProblem(502, 'Hydrawise did not accept the planner’s sign-in.'), { signin: true });
+  if (!data || typeof data.access_token !== 'string' || !data.access_token) throw hwProblem(502, 'Hydrawise did not answer the planner’s sign-in.');
+  hsSign = { who, token: `Bearer ${data.access_token}`, until: now + (Number(data.expires_in) > 0 ? Number(data.expires_in) : 600) };
+  return hsSign.token;
+}
+async function hsAsk(env, now, call, variables) {
+  for (const again of [false, true]) {
+    const token = await hsToken(env, now, again);
+    const { status, data } = await hsPost('graph', { 'content-type': 'application/json', authorization: token }, JSON.stringify({ query: HS_CALLS[call] || call, variables }));
+    const errors = data && Array.isArray(data.errors) ? data.errors : [];
+    if (status === 401 || errors.some(e => /unauthori[sz]ed|unauthenticated|not authori[sz]ed/i.test(String(e && e.message)))) { if (!again) continue; throw Object.assign(hwProblem(502, 'Hydrawise did not accept the planner’s sign-in.'), { signin: true }); }
+    if (errors.length) throw hwProblem(502, 'Hydrawise refused: ' + hwText(errors[0] && errors[0].message));
+    if (!data || !data.data) throw hwProblem(502, 'Hydrawise did not answer as expected.');
+    return data.data;
+  }
+}
+/** A program as Hydrawise gives it, in one plain shape; an answer that is not that shape stops everything, for a program is saved whole. */
+function hsProgram(p) {
+  const whole = v => Number.isSafeInteger(v), list = Array.isArray, type = p && p.schedulingMethod && p.schedulingMethod.value, months = p && p.monthlyWateringAdjustments;
+  const ok = p && p.__typename === 'StandardProgram' && whole(p.id) && typeof p.name === 'string' && whole(type) && list(months) && months.length === 12 && months.every(whole)
+    && list(p.startTimes) && p.startTimes.every(t => /^\d\d:\d\d/.test(t)) && list(p.daysRun) && typeof p.standardProgramDayPattern === 'string' && typeof p.ignoreRainSensor === 'boolean' && p.timeRange
+    && list(p.conditionalWateringAdjustments) && p.conditionalWateringAdjustments.every(r => r && whole(r.id))
+    && list(p.applications) && p.applications.every(a => a && a.zone && a.zone.number && hwWhole(a.zone.number.value) && a.runTimeGroup && whole(a.runTimeGroup.duration) && a.runTimeGroup.duration >= 0)
+    && new Set(p.applications.map(a => a.zone.number.value)).size === p.applications.length;
+  if (!ok) throw hwProblem(502, 'Hydrawise’s answer about its programs is not what it was. Nothing is sent until that is looked at.');
+  const run = new Set(p.daysRun.map(d => String(d).toUpperCase()));
+  return { id: p.id, name: p.name, type, pattern: p.standardProgramDayPattern, days: HS_DAYS.map(d => (run.has(d) ? '1' : '0')).join(''), starts: p.startTimes.map(t => t.slice(0, 5)).sort(),
+    zones: Object.fromEntries(p.applications.map(a => [a.zone.number.value, a.runTimeGroup.duration])), rules: p.conditionalWateringAdjustments.map(r => r.id).sort((a, b) => a - b), ruleNames: p.conditionalWateringAdjustments.map(r => hwText(r.label)),
+    months, from: whole(p.timeRange.validFrom) ? p.timeRange.validFrom : null, to: whole(p.timeRange.validTo) ? p.timeRange.validTo : null, rain: p.ignoreRainSensor };
+}
+/** What the planner sets of a program: its days, its starts, each zone's minutes. The rest is Hydrawise's and the grower's, and is sent back as it was read. */
+const hsSets = p => JSON.stringify([p.days, p.starts, Object.entries(p.zones).sort((a, b) => a[0] - b[0])]);
+/** Everything a save sends of a program, in one order: two programs are the same where this is. */
+const hsText = p => JSON.stringify([p.name, p.type, p.pattern, p.days, p.starts, Object.entries(p.zones).sort((a, b) => a[0] - b[0]), p.rules, p.months, p.from, p.to, p.rain]);
+/** Keep which clocks are connected; a schedule sent while a clock was away is the clock's once it has connected again. */
+const hsHear = (env, now, clocks) => hwChange(env.PLAN, state => {
+  state.heard = { ...(state.heard || {}) };
+  for (const c of clocks) state.heard[c.id] = { at: now, online: !!(c.status && c.status.online), contact: hwWhole(c.lastContactTime && c.lastContactTime.timestamp) || null };
+  for (const c of Array.isArray(state.changes) ? state.changes : []) { const h = state.heard[c.c]; if (h && h.online && c.reached == null && c.took && (h.contact || h.at) > c.at + 60) c.reached = h.contact || h.at; }
+});
+/** Several clocks' programs in one call: { id: { standard, online, zones, programs } }. */
+async function hsReads(env, now, ids) {
+  const data = await hsAsk(env, now, HS_READ(ids), {}), out = {};
+  for (const id of ids) {
+    const c = data['c' + id];
+    if (!c || c.id !== id || !Array.isArray(c.programs) || !Array.isArray(c.zones)) throw hwProblem(502, 'Hydrawise did not give that clock’s programs.');
+    const standard = c.programMode === 'STANDARD';
+    out[id] = { standard, online: !!(c.status && c.status.online), zones: Object.fromEntries(c.zones.filter(z => z && z.number && hwWhole(z.number.value)).map(z => [z.number.value, hwText(z.name)])), programs: standard ? c.programs.map(hsProgram) : [] };
+  }
+  await hsHear(env, Math.floor(Date.now() / 1000), ids.map(id => data['c' + id])).catch(() => null);   // the programs were read, whether or not this is written down
+  return out;
+}
+async function hsRead(env, now, id) {
+  const read = (await hsReads(env, now, [id]))[id];
+  if (!read.standard) throw hwProblem(409, 'That clock is in Hydrawise’s Advanced Mode. The planner changes a clock in Standard Mode only.');
+  return read;
+}
+const hsList = names => (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0] || '');
+const hsClock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
+/** A zone's program in words: "14 min × 3 runs (9 am, 12 pm, 2 pm), not Thu". */
+function hsWords(minutes, p) {
+  const off = HS_DAYS.filter((_, i) => p.days[i] === '0').map(d => d[0] + d.slice(1, 3).toLowerCase());
+  return `${minutes} min × ${p.starts.length} ${p.starts.length === 1 ? 'run' : 'runs'} (${p.starts.map(hsClock).join(', ')})${off.length ? ', not ' + hsList(off) : ''}`;
+}
+/** What was asked for a station, checked: { relay, minutes, days, starts }, or { relay, why } where it cannot be sent. */
+function hsWant(z) {
+  const relay = hwWhole(z && z.station), no = why => ({ relay, why });
+  const seconds = z && z.seconds, max = z && z.maxSeconds, days = z && Array.isArray(z.days) ? z.days.map(d => String(d).slice(0, 3).toUpperCase()) : [], starts = z && Array.isArray(z.starts) ? [...new Set(z.starts.map(String))].sort() : [];
+  if (!Number.isSafeInteger(max) || max < HW.shortest || max > HW.longest) return no('Set its longest run on Clocks.');
+  if (!Number.isSafeInteger(seconds) || seconds < HW.shortest || seconds % 60) return no('A run is a whole number of minutes, 1 or more. To give no water, suspend the zone.');
+  if (seconds > max) return no(`${seconds / 60} min is over its longest run, ${Math.floor(max / 60)} min.`);
+  if (!days.length || days.some(d => !HS_DAYS.some(x => x.startsWith(d)) || d.length < 3)) return no('Say which days it runs.');
+  if (!starts.length || starts.some(t => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return no('Say when it starts.');
+  if (starts.length > HS.starts) return no(`A Hydrawise program holds ${HS.starts} starts a day at most.`);
+  if (z.maxRuns != null && !(Number.isSafeInteger(z.maxRuns) && starts.length <= z.maxRuns)) return no(`${starts.length} runs a day is over its most, ${z.maxRuns}.`);
+  return { relay, minutes: seconds / 60, days: HS_DAYS.map(d => (days.some(x => d.startsWith(x)) ? '1' : '0')).join(''), starts };
+}
+/** A program runs its zones one after another at each start: a start that comes before the last one has finished is not a schedule. */
+function hsCrowded(p) {
+  const total = Object.values(p.zones).reduce((a, b) => a + b, 0), at = p.starts.map(t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
+  const gaps = at.map((t, i) => (i + 1 < at.length ? at[i + 1] - t : 1440 - t + at[0])), least = Math.min(...gaps);
+  return total > least ? `“${p.name}” takes ${total} min to run through and two of its starts are ${least} min apart.` : '';
+}
+/**
+ * The saves that give each zone what was asked and nobody else anything else. A zone alone in its program has the program; zones that share
+ * one can each have their own minutes, but its days and starts change only when every zone in it is asked the same; a zone in no program gets
+ * one of its own. A zone that cannot have what was asked is refused in a sentence, and keeps what it has.
+ * anyway: a schedule being put back is taken as it was, however its starts fell.
+ */
+function hsPlan({ programs, zones }, wants, anyway) {
+  const saves = [], refused = [], groups = new Map(), loose = new Map(), like = (a, b) => a.days === b.days && a.starts.join() === b.starts.join(), name = r => zones[r] || 'Zone ' + r;
+  const no = (list, why) => { for (const w of list) refused.push({ relay: w.relay, why }); };
+  for (const w of wants) {
+    const own = programs.filter(p => Object.hasOwn(p.zones, w.relay)), key = w.days + w.starts.join();
+    if (!Object.hasOwn(zones, w.relay)) no([w], 'That clock has no such zone.');
+    else if (own.length > 1) no([w], `${name(w.relay)} is in ${own.length} programs. Leave it in one, in Hydrawise, first.`);
+    else if (own.length) groups.set(own[0], [...(groups.get(own[0]) || []), w]);
+    else loose.set(key, [...(loose.get(key) || []), w]);
+  }
+  for (const [p, list] of groups) {
+    const others = Object.keys(p.zones).map(Number).filter(r => !list.some(w => w.relay === r)), next = { ...p, days: list[0].days, starts: list[0].starts, zones: { ...p.zones, ...Object.fromEntries(list.map(w => [w.relay, w.minutes])) } };
+    const why = p.pattern !== 'dow' ? `“${p.name}” does not run on days of the week. The planner changes only programs that do.`
+      : !list.every(w => like(w, list[0])) || (others.length && !like(list[0], p)) ? `“${p.name}” gives ${hsList(Object.keys(p.zones).map(Number).map(name))} the same days and starts. They change for all of them together, or not at all.` : anyway ? '' : hsCrowded(next);
+    if (why) no(list, why); else saves.push({ kind: hsText(next) === hsText(p) ? 'same' : 'update', relays: list.map(w => w.relay), before: p, next });
+  }
+  for (const list of loose.values()) {
+    const plain = ('Planner ' + hsList(list.map(w => name(w.relay)))).slice(0, 36), taken = t => programs.some(p => p.name === t) || saves.some(s => s.next.name === t);
+    let title = plain;
+    for (let n = 2; taken(title); n++) title = `${plain} (${n})`;
+    const next = { id: null, name: title, type: 0, pattern: 'dow', days: list[0].days, starts: list[0].starts, zones: Object.fromEntries(list.map(w => [w.relay, w.minutes])), rules: [], ruleNames: [], months: Array(12).fill(100), from: null, to: null, rain: false };
+    const why = programs.length + saves.filter(s => s.kind === 'create').length >= HS.programs ? `That clock already holds ${HS.programs} programs, the most it takes.` : hsCrowded(next);
+    if (why) no(list, why); else saves.push({ kind: 'create', relays: list.map(w => w.relay), before: null, next });
+  }
+  return { saves, refused };
+}
+/** Send saves one after another, then read the clock's programs once: each save took where that read holds it, whatever Hydrawise answered (null: it could not be read). */
+async function hsCarry(env, now, id, before, saves) {
+  for (const s of saves) {
+    if (s.kind === 'same') continue;
+    const p = s.next, own = s.before ? { id: s.before.id } : {};
+    try {
+      await hsAsk(env, now, s.kind, s.kind === 'remove' ? { ...own, c: id } : { ...own, c: id, name: p.name, type: p.type, days: p.days, starts: p.starts, zones: Object.entries(p.zones).map(([z, m]) => ({ zoneNumber: Number(z), runTimeGroupId: null, runDuration: m })),
+        rules: p.rules, months: p.months, from: p.from, to: p.to, rain: p.rain });
+    } catch (error) { if (!error.hw) throw error; s.error = error.message; }
+  }
+  let after = null;
+  try { after = await hsRead(env, now, id); } catch (error) { if (!error.hw) throw error; }
+  const known = new Set(before.programs.map(p => p.id));
+  for (const s of saves) {
+    if (s.kind === 'same') { s.took = true; s.after = s.before; continue; }
+    if (!after) { s.took = null; continue; }
+    const now_ = s.kind === 'create' ? after.programs.find(p => !known.has(p.id) && hsText(p) === hsText(s.next)) : after.programs.find(p => p.id === s.before.id);
+    s.took = s.kind === 'remove' ? !now_ : !!now_ && hsText(now_) === hsText(s.next);
+    s.after = now_ || null;
+  }
+  // a program nobody asked to change, and that did: somebody was in Hydrawise at the same moment
+  const touched = new Set(saves.filter(s => s.before).map(s => s.before.id));
+  const others = after ? before.programs.filter(p => !touched.has(p.id)).filter(p => { const q = after.programs.find(x => x.id === p.id); return !q || hsText(q) !== hsText(p); }).map(p => p.name) : [];
+  return { after, others };
+}
+/** One change at a time on the whole account: a save is a whole program, so two at once could each undo the other. */
+async function hsAlone(env, now, work) {
+  const mine = now + ':' + b64url(crypto.getRandomValues(new Uint8Array(6)));
+  await hwChange(env.PLAN, state => { if (state.sending && now - Number(state.sending.split(':')[0]) < HS.hold) throw hwProblem(409, 'Another change to a clock is being sent. Try again in a minute.'); state.sending = mine; });
+  try { return await work(); }
+  finally { await hwChange(env.PLAN, state => { if (state.sending !== mine) return false; delete state.sending; }).catch(() => null); }
+}
+const hsKeptOf = async (bucket, id) => { const obj = await bucket.get(HS.kept + id); let kept = null; try { kept = obj ? JSON.parse(await obj.text()) : null; } catch (_) { throw hwProblem(503, 'What the schedule was before the planner could not be read.'); } return { kept: kept || { zones: {} }, etag: obj ? obj.etag : null }; };
+/** Change what is kept of a clock's schedule from before the planner; nothing is sent until this is written. */
+async function hsKeep(bucket, id, change) {
+  for (let turn = 0; turn < 8; turn++) {
+    const { kept, etag } = await hsKeptOf(bucket, id);
+    if (change(kept) === false) return;
+    if (await putIf(bucket, HS.kept + id, JSON.stringify(kept), etag, { httpMetadata: { contentType: 'application/json' } })) return;
+  }
+  throw hwProblem(503, 'The clocks’ record is busy. Try again shortly.');
+}
+/** Write down what was sent, for the waiting list, its Cancel, and the check that nobody changed it since. A change on top of one the clock
+ *  has not had yet takes its place, and its Cancel goes back to what the clock still holds; where that is what was just sent, nothing waits.
+ *  A clock that is connected takes a change in moments, so there each change stands on the one before it. */
+const hsNote = (env, clock, saves, meant, online) => hwChange(env.PLAN, state => {
+  const at = Math.floor(Date.now() / 1000), set = { ...(state.programs || {}) };
+  let changes = (Array.isArray(state.changes) ? state.changes : []).filter(c => c.reached == null || at - c.at < 40 * 86400);
+  for (const s of saves.filter(x => x.kind !== 'same' && x.took !== false)) {
+    const program = s.after ? s.after.id : s.before ? s.before.id : null, old = program && changes.find(c => c.program === program && c.reached == null);
+    const before = old && !online ? old.before : s.before, after = s.kind === 'remove' ? null : s.next;
+    if (old) changes = changes.filter(c => c !== old);
+    if (s.took !== true || (before && after ? hsSets(before) !== hsSets(after) : before || after)) changes.push({ id: b64url(crypto.getRandomValues(new Uint8Array(9))), at, c: clock.id, cn: clock.name, relays: s.relays, program, before, after, took: s.took, reached: null, meant });
+    if (program && s.took && after) set[program] = hsSets(after); else if (program && s.took) delete set[program];
+  }
+  state.changes = changes.slice(-HS.changes); state.programs = set;
+});
+/** Hydrawise has the change whatever becomes of our record of it: a record that cannot be written is said as that, never as a change that failed. */
+const hsLate = async work => { try { await work(); return {}; } catch (_) { return { note: 'Done. The planner could not write it down, so Cancel and Put back may not know of it.' }; } };
+/** A send that could not be read back is settled by the next read of that clock's programs. */
+const hsSettle = (env, id, programs) => hwChange(env.PLAN, state => {
+  const open = (Array.isArray(state.changes) ? state.changes : []).filter(c => c.c === id && c.took === null);
+  if (!open.length) return false;
+  for (const c of open) { const p = programs.find(x => (c.program ? x.id === c.program : true) && c.after && hsText(x) === hsText(c.after)); c.took = c.after ? !!p : !programs.some(x => x.id === c.program); if (p) c.program = p.id; }
+});
+async function hsAsked(request, env) {
+  const bytes = await body(request, HS.ask);
+  let ask = null;
+  try { ask = JSON.parse(new TextDecoder().decode(bytes)); } catch (_) { ask = null; }
+  if (!ask || typeof ask !== 'object' || Array.isArray(ask)) throw hwProblem(400, 'That change could not be read.');
+  // a clock is one this service has itself read from the account: nothing else is passed on
+  const clock = (await hwRead(env.PLAN)).state.controllers.find(c => c.id === hwWhole(ask.controller));
+  if (!clock) throw hwProblem(404, 'That clock is not one this service has read. Refresh and try again.');
+  return { ask, clock };
+}
+const hsRow = (read, relay, extra) => ({ station: relay, name: read.zones[relay] || '', ...extra });
+/** What each zone of these saves came to, for the page. `rules` are Hydrawise's own weather rules, which still act on the program's figures. */
+const hsRows = (read, saves, refused) => [...saves.flatMap(s => s.relays.map(relay => { const p = s.after || (s.kind === 'same' ? s.before : null); return hsRow(read, relay, { took: s.kind === 'same' ? true : s.took,
+  now: p && Object.hasOwn(p.zones, relay) ? hsWords(p.zones[relay], p) : null, program: p ? p.name : null, rules: p ? p.ruleNames : [], ...(s.took === false ? { why: s.error || 'Hydrawise did not keep it as it was sent.' } : s.took === null ? { why: 'It was sent and could not be read back. Look in Hydrawise.' } : {}) }); })),
+...refused.map(r => hsRow(read, r.relay, { took: false, refused: true, why: r.why }))].sort((a, b) => a.station - b.station);
+/** POST /hw/schedule { controller, zones: [{ station, seconds, maxSeconds, maxRuns?, days, starts }], meantFor?, over? }: an approved week's programs on one clock. */
+async function hsSend(request, env, origin, now) {
+  const { ask, clock } = await hsAsked(request, env), zones = Array.isArray(ask.zones) ? ask.zones.slice(0, 48) : [];
+  if (!zones.length) return json(400, { error: 'Say which zones to change.' }, origin);
+  const wants = zones.map(hsWant), first = wants.filter(w => w.why || !hsMay(env, clock.name, w.relay)).map(w => ({ relay: w.relay, why: w.why || 'The planner is not switched on for this zone’s schedule yet.' }));
+  const fine = wants.filter(w => !first.some(f => f.relay === w.relay));
+  if (wants.some((w, i) => !w.relay || wants.findIndex(x => x.relay === w.relay) !== i)) return json(400, { error: 'Name each zone once, by its station number.' }, origin);
+  if (!fine.length) return json(200, { ok: false, zones: first.map(r => ({ station: r.relay, name: '', took: false, refused: true, why: r.why })) }, origin);
+  return hsAlone(env, now, async () => {
+    const read = await hsRead(env, now, clock.id), { saves, refused } = hsPlan(read, fine), set = (await hwRead(env.PLAN)).state.programs || {};
+    // a program the planner set, and somebody has changed in Hydrawise since: said, and left alone unless the grower says to go over it
+    const changed = saves.filter(s => s.before && s.kind !== 'same' && Object.hasOwn(set, s.before.id) && set[s.before.id] !== hsSets(s.before) && ask.over !== true);
+    for (const s of changed) for (const relay of s.relays) refused.push({ relay, why: `“${s.before.name}” was changed in Hydrawise since the planner last set it. It now gives ${hsWords(s.before.zones[relay], s.before)}.` });
+    const going = saves.filter(s => !changed.includes(s)), sending = going.filter(s => s.kind !== 'same');
+    if (sending.length) await hsKeep(env.PLAN, clock.id, kept => { for (const s of sending) for (const r of s.relays) if (!Object.hasOwn(kept.zones, r)) kept.zones[r] = { at: now, program: s.before }; });
+    const { others } = await hsCarry(env, now, clock.id, read, going);
+    const made = going.filter(s => s.kind === 'create' && s.took).map(s => s.after.id), late = await hsLate(async () => {
+      if (made.length) await hsKeep(env.PLAN, clock.id, kept => { kept.made = [...new Set([...(kept.made || []), ...made])]; });
+      if (sending.length) await hsNote(env, clock, going, hwText(ask.meantFor), read.online);
+    });
+    const rows = hsRows(read, going, [...first, ...refused]);
+    return json(200, { ok: rows.every(r => r.took === true), online: read.online, zones: rows, ...late, ...(others.length ? { others } : {}) }, origin);
+  });
+}
+/** POST /hw/schedule/putback { controller, zones: [station] }: the schedule those zones had before the planner first changed them. */
+async function hsPutBack(request, env, origin, now) {
+  const { ask, clock } = await hsAsked(request, env), relays = [...new Set((Array.isArray(ask.zones) ? ask.zones : []).map(hwWhole))].filter(Boolean);
+  if (!relays.length) return json(400, { error: 'Say which zones to put back.' }, origin);
+  return hsAlone(env, now, async () => {
+    const { kept } = await hsKeptOf(env.PLAN, clock.id), read = await hsRead(env, now, clock.id), refused = [], wants = [], saves = [];
+    const none = new Map();
+    for (const relay of relays) {
+      const was = Object.hasOwn(kept.zones, relay) ? kept.zones[relay].program : undefined, own = read.programs.filter(p => Object.hasOwn(p.zones, relay));
+      if (was === undefined) refused.push({ relay, why: 'The planner has not changed its schedule.' });
+      else if (was && !(own.length === 1 && own[0].id === was.id)) refused.push({ relay, why: `It is no longer in “${was.name}”. Put it back in Hydrawise.` });
+      else if (was) wants.push({ relay, minutes: was.zones[relay], days: was.days, starts: was.starts });
+      else if (own.length > 1) refused.push({ relay, why: `It is in ${own.length} programs now. Put it back in Hydrawise.` });
+      else if (own.length) none.set(own[0], [...(none.get(own[0]) || []), relay]);
+      else saves.push({ kind: 'same', relays: [relay], before: null, next: null });
+    }
+    // it had no program: it leaves the one it is in, and a program left with no zone goes with it if the planner made it
+    for (const [p, list] of none) {
+      const zones = Object.fromEntries(Object.entries(p.zones).filter(([z]) => !list.includes(Number(z)))), empty = !Object.keys(zones).length;
+      if (empty && !(kept.made || []).includes(p.id) && !p.name.startsWith('Planner ')) for (const relay of list) refused.push({ relay, why: `“${p.name}” is not the planner’s. Put it back in Hydrawise.` });
+      else saves.push({ kind: empty ? 'remove' : 'update', relays: list, before: p, next: { ...p, zones } });
+    }
+    const plan = hsPlan(read, wants, true); saves.push(...plan.saves);
+    const { others } = await hsCarry(env, now, clock.id, read, saves);
+    const back = saves.filter(s => s.kind === 'same' || s.took === true).flatMap(s => s.relays), late = await hsLate(async () => {
+      if (back.length) await hsKeep(env.PLAN, clock.id, k => { for (const r of back) delete k.zones[r]; });
+      await hsNote(env, clock, saves, 'Put back', read.online);
+    });
+    const rows = hsRows(read, saves, [...refused, ...plan.refused]);
+    return json(200, { ok: rows.every(r => r.took === true), online: read.online, zones: rows, ...late, ...(others.length ? { others } : {}) }, origin);
+  });
+}
+/** POST /hw/waiting/cancel { controller, id }: a change the clock has not had yet is taken back, to what the clock still holds. */
+async function hsCancel(request, env, origin, now) {
+  const { ask, clock } = await hsAsked(request, env);
+  return hsAlone(env, now, async () => {
+    const find = state => (Array.isArray(state.changes) ? state.changes : []).find(c => c.id === ask.id && c.c === clock.id), change = find((await hwRead(env.PLAN)).state);
+    if (!change) return json(404, { error: 'That change is not waiting any more.' }, origin);
+    if (change.reached != null) return json(409, { error: 'The clock has connected since that was sent, so it has it. Put the schedule back instead.' }, origin);
+    const read = await hsRead(env, now, clock.id), p = change.program ? read.programs.find(x => x.id === change.program) : read.programs.find(x => hsText(x) === hsText(change.after));
+    const drop = () => hwChange(env.PLAN, state => { state.changes = (state.changes || []).filter(c => c.id !== change.id); if (change.program && state.programs) delete state.programs[change.program]; });
+    if (!change.after) return json(409, { error: 'That schedule was taken off the clock’s list in Hydrawise. Send the zone’s week again to set one.' }, origin);
+    if (change.before ? p && hsSets(p) === hsSets(change.before) : !p) { await drop(); return json(200, { ok: true }, origin); }   // it never went, or is back already
+    if (!p || hsText(p) !== hsText(change.after)) return json(409, { error: 'That program was changed in Hydrawise since. Look at it there.' }, origin);
+    const was = change.before, saves = [{ kind: was ? 'update' : 'remove', relays: change.relays, before: p, next: was ? { ...p, days: was.days, starts: was.starts, zones: was.zones } : p }];
+    await hsCarry(env, now, clock.id, read, saves);
+    if (saves[0].took !== true) return json(502, { error: saves[0].error || 'Hydrawise did not take it back. Look at it there.' }, origin);
+    return json(200, { ok: true, ...(await hsLate(drop)) }, origin);
+  });
+}
+/** When the morning's check is next tried after a failure: a sign-in refused not again until the next morning, or Hydrawise could lock the user out; anything else in an hour. */
+const hsNext = (error, now) => (error.signin ? { day: hsDay(now).day } : { next: now + 3600 });
+/** Keep how the sign-in and the last read of the programs went. */
+const hsMark = (env, now, error, more) => hwChange(env.PLAN, state => { const was = state.sign || {}; state.sign = error ? { ok: false, at: now, since: was.ok === false ? was.since : now, why: error.message, ...more } : { ok: true, at: now, ...more }; });
+/** GET /hw/programs?controller=…: a clock's programs as Hydrawise holds them now. */
+async function hsPrograms(env, origin, url, now) {
+  const clock = (await hwRead(env.PLAN)).state.controllers.find(c => c.id === hwWhole(url.searchParams.get('controller')));
+  if (!clock) return json(404, { error: 'That clock is not one this service has read. Refresh and try again.' }, origin);
+  try {
+    const read = await hsRead(env, now, clock.id);
+    await hsSettle(env, clock.id, read.programs);
+    await hsMark(env, now, null, { day: hsDay(now).day });
+    return json(200, { controller: clock.id, name: clock.name, online: read.online, zones: read.zones, programs: read.programs }, origin);
+  } catch (error) { if (error.hw) await hsMark(env, now, error, hsNext(error, now)); throw error; }
+}
+const hsDay = now => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: HS.zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now * 1000)).map(x => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) }; };
+async function hsReadAll(env, now, ids) { const all = await hsReads(env, now, ids); for (const id of ids) if (all[id].standard) await hsSettle(env, id, all[id].programs); }
+/** Whether the clocks are connected: every quarter of an hour, and every five minutes for the hour after a change that is still on its way. A send that could not be read back is read here. */
+async function hsListen(env, now) {
+  if (!hsSet(env)) return;
+  const { state, out } = await hwChange(env.PLAN, s => {
+    const sign = s.sign || {}, soon = (Array.isArray(s.changes) ? s.changes : []).some(c => c.reached == null && c.took !== false && now - c.at < 3600);
+    if (!s.controllers.length || (sign.ok === false && sign.day === hsDay(now).day) || now - (s.listened || 0) < (soon ? HS.soon : HS.listen) - 5) return false;
+    s.listened = now; return true;
+  });
+  if (!out) return;
+  const unread = [...new Set((state.changes || []).filter(c => c.took === null).map(c => c.c))].filter(id => state.controllers.some(c => c.id === id));
+  try {
+    if (unread.length) return await hsReadAll(env, now, unread);
+    const { me } = await hsAsk(env, now, 'clocks', {});
+    if (me && Array.isArray(me.controllers)) await hsHear(env, now, me.controllers.filter(c => c && state.controllers.some(x => x.id === c.id)));
+  } catch (error) { if (!error.hw) throw error; if (error.signin) await hsMark(env, now, error, hsNext(error, now)); }
+}
+/** Each morning from 6: sign in and read every clock's programs, so that a way in that has stopped working is known that day, not when a week is approved. */
+async function hsMorning(env, now) {
+  if (!hsSet(env)) return;
+  const { day, hour } = hsDay(now);
+  const { state, out } = await hwChange(env.PLAN, s => { const was = s.sign || {}; if (hour < HS.hour || was.day === day || now < (was.next || 0) || !s.controllers.length) return false; s.sign = { ...was, next: now + 3600 }; return true; });
+  if (!out) return;
+  try { await hsReadAll(env, now, state.controllers.map(c => c.id)); await hsMark(env, now, null, { day }); }
+  catch (error) { if (!error.hw) throw error; await hsMark(env, now, error, hsNext(error, now)); }
+}
+async function irrigation(request, env, origin, path, url, now, seen) {
   const method = request.method, keyed = typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY.length > 0;
   if (path === '/hw/status' && method === 'GET') {
     if (!keyed) return json(200, { configured: false }, origin);
     const { state, note } = await hwRefresh(env, now);
-    return json(200, hwView(state, note, now), origin);
+    return json(200, hwView(state, note, now, env), origin);
   }
   if (!keyed) return json(503, { error: 'No Hydrawise key is set on this service (the secret HYDRAWISE_KEY).' }, origin);
   if (path === '/hw/command' && method === 'POST') return hwCommand(request, env, origin, now);
+  const change = method === 'POST' && { '/hw/schedule': hsSend, '/hw/schedule/putback': hsPutBack, '/hw/waiting/cancel': hsCancel }[path];
+  if (change || (path === '/hw/programs' && method === 'GET')) {
+    if (!hsSet(env)) return json(503, { error: 'The planner has no sign-in for Hydrawise’s schedules yet.' }, origin);
+    try {
+      if (!change) return await hsPrograms(env, origin, url, now);
+      // a change that has begun is carried through and written down even if the page is closed
+      const going = change(request, env, origin, now);
+      if (seen) seen(going.catch(() => null));
+      return await going;
+    } catch (error) { if (!error.hw) throw error; return json(error.hw, { error: error.message }, origin); }
+  }
   if (path === '/hw/runs' && method === 'GET') {
     const since = Date.parse(url.searchParams.get('since') || ''), from = Number.isFinite(since) ? Math.max(since, (now - HW.months * 31 * 86400) * 1000) : (now - 31 * 86400) * 1000;
     const runs = [];
@@ -1161,7 +1540,7 @@ async function orderBridge(request, env, bucket, origin, token) {
       return reply(412,{error:'Finish syncing and refresh orders.'});
     }
     const group = !token && input.action === 'reserve-group';
-    const selections = group ? input.orders : token || ['approve','reserve'].includes(input.action) ? [input] : [];
+    const selections = group ? input.orders : token || ['approve','reserve','reopen'].includes(input.action) ? [input] : [];
     if (group && (!Array.isArray(selections) || selections.length < 2 || selections.length > 90)) {
       return reply(400,{error:'Review between 2 and 90 orders together.'});
     }
@@ -1216,7 +1595,7 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
     return change ? houseChange(request, env, origin, path, url, seen) : houses(env, origin, path, url);
   }
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
-  if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now);
+  if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now, seen);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
   if (path === '/orders' && method === 'POST' && !url.pathname.startsWith('/f/')) {
     return orderBridge(request,env,bucket,origin,null);
@@ -1269,7 +1648,7 @@ export default {
     const farms = parseFarms(env);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       // A mail claim uses a dedicated sender credential, never a chef or planner login.
       if (url.pathname==='/order-mail' && request.method==='POST' && !origin && env.ORDERS) {
         const headers = new Headers();
@@ -1331,5 +1710,7 @@ export default {
   async scheduled(event, env) {
     if (!env || !env.PLAN || typeof env.HYDRAWISE_KEY !== 'string' || !env.HYDRAWISE_KEY) return;
     try { await hwRefresh(env, Math.floor(Date.now() / 1000)); } catch (_) { /* the next minute reads again; nothing of the account is logged */ }
+    try { await hsMorning(env, Math.floor(Date.now() / 1000)); } catch (_) { /* tried again in an hour */ }
+    try { await hsListen(env, Math.floor(Date.now() / 1000)); } catch (_) { /* tried again in a quarter of an hour */ }
   }
 };

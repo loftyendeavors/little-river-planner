@@ -3,7 +3,7 @@
 const events = {
   submit:'Order requested', reserve:'Reservation confirmed', approve:'Final order approved',
   decline:'Order declined', pack:'Packing confirmed', dispatch:'Order dispatched',
-  created:'Invoice confirmed', check:'Invoice needs review'
+  created:'Invoice confirmed', check:'Invoice needs review', reopen:'Order back in review'
 };
 const mailbox = s => typeof s === 'string' && /^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(s);
 const plain = s => String(s || '').replace(/[\r\n\t]+/g,' ').slice(0,120);
@@ -21,7 +21,8 @@ export function noticeStatus(env,book,now=Date.now()) {
 }
 export function queueNotice(book,order,kind,trial=false) {
   if (!order || !Object.hasOwn(events,kind)) return;
-  const id = order.key+'-'+kind;
+  // A decision taken back can be made again: each round has its own notice.
+  const id = order.key+'-'+kind+(order.reopened ? '-'+order.reopened : '');
   if ((order.notices || []).includes(kind)) return;
   const prefix = trial ? '[Ordering test] ' : '';
   const title = prefix+events[kind]+' · '+plain(order.name);
@@ -38,16 +39,36 @@ export function queueNotice(book,order,kind,trial=false) {
   const due = order.state==='declined' ? 'No charge' :
     (order.state==='final'?'Total':'Estimated total')+' · $'+(total/100).toFixed(2);
   const invoice = kind==='created' ? 'Invoice #'+plain(order.invoice.number) :
-    kind==='check' ? 'Review the accounting status before taking further action.' : '';
+    kind==='check' ? 'Review the accounting status before taking further action.' :
+    kind==='reopen' ? 'The earlier answer no longer stands.' : '';
   const text = [title,'Delivery requested for '+order.day,'Reference '+order.key.slice(0,8),
     '',...rows,'',due,invoice,trial?'Sandbox exercise only. No payment or delivery is due.':''].join('\n').trim();
   (order.notices ??= []).push(kind);
   (book.outbox ??= []).push({id,subject:title,text,state:'pending',attempts:0,until:0});
 }
+// A notice of the undone decision that has not left is withdrawn. One that may
+// have left, or needs review, gets a short correction instead.
+function queueReopened(book,order,trial) {
+  if (!order) return;
+  const answers = (order.notices || []).filter(k=>k==='reserve' || k==='decline');
+  const round = order.reopened ? '-'+order.reopened : '';
+  let told = false;
+  for (const kind of answers) {
+    const queue = book.outbox || [];
+    const waiting = queue.find(j=>j.id===order.key+'-'+kind+round && j.state==='pending');
+    if (waiting) book.outbox = queue.filter(j=>j!==waiting);
+    else told = true;
+  }
+  order.notices = (order.notices || []).filter(k=>!['reserve','decline','reopen'].includes(k));
+  order.reopened = (order.reopened || 0)+1;
+  if (told) queueNotice(book,order,'reopen',trial);
+}
 export function queueDecision(book,input,trial=false) {
   const kind = input.action;
   if (kind==='reserve-group') {
     for (const item of input.orders) queueDecision(book,{action:'reserve',key:item.key},trial);
+  } else if (kind==='reopen') {
+    queueReopened(book,book.orders.find(o=>o.key===input.key),trial);
   } else if (['reserve','approve','decline','pack','dispatch'].includes(kind)) {
     queueNotice(book,book.orders.find(o=>o.key===input.key),kind,trial);
   }

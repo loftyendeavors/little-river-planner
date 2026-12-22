@@ -246,6 +246,18 @@ test('planner session and restaurant link reach different actions, paused or wit
   assert.equal(reserve.status,200);
   assert.equal((await reserve.json()).stock[0].held,12000);
   assert.equal((await (await chef({action:'menu'})).json()).orders[0].state,'reserved');
+  // Taking a decision back is checked against the live link, as an approval is.
+  const taken = await (await post('orders',list,owner)).json();
+  const back = {input:{...decision.input,action:'reopen',revision:taken.revision},harvest:stock};
+  await put({paused:'1'});
+  assert.equal((await post('orders',back,owner)).status,412);
+  await put();
+  const reopened = await post('orders',back,owner);
+  assert.equal(reopened.status,200);
+  const again = await reopened.json();
+  assert.equal(again.orders[0].state,'pending');
+  assert.equal((await chef({action:'reopen',key:back.input.key})).status,400);
+  assert.equal((await post('orders',{...decision,input:{...decision.input,revision:again.revision}},owner)).status,200);
   const state = await worker.fetch(new Request('https://sync/state',{headers:owner}),env);
   assert.equal((await state.json()).orders,true);
   const other = 'chef/links/'+'b'.repeat(43)+'.json';
@@ -711,129 +723,155 @@ test('concurrent background drain ETag writes never fail a grower press or doubl
   assert.equal(posts.length,4);
 });
 
-function fakeHost() {
-  let html='', els=new Map(), packs=[];
-  const makeEl=(tag,attrs={})=>{
-    const classes=new Set((attrs.class||'').split(/\s+/).filter(Boolean));
-    const el={
-      tag,attrs:{...attrs},dataset:{},textContent:'',hidden:'hidden' in attrs,disabled:'disabled' in attrs,
-      checked:'checked' in attrs,value:attrs.value ?? '',
-      get valueAsNumber(){ return this.value==='' ? NaN : Number(this.value); },
-      get validity(){
-        const n=this.valueAsNumber, min=attrs.min!=null?Number(attrs.min):-Infinity, max=attrs.max!=null?Number(attrs.max):Infinity;
-        const step=attrs.step && attrs.step!=='any' ? Number(attrs.step) : null;
-        const badStep=step && Number.isFinite(n) && Math.abs(n/step - Math.round(n/step)) > 1e-6;
-        const rangeOverflow=Number.isFinite(n) && n>max;
-        const rangeUnderflow=Number.isFinite(n) && n<min;
-        return { valid:this.value!=='' && Number.isFinite(n) && !rangeOverflow && !rangeUnderflow && !badStep, rangeOverflow };
-      },
-      classList:{ add:c=>classes.add(c), toggle:(c,v)=>v?classes.add(c):classes.delete(c), contains:c=>classes.has(c) },
-      setAttribute:(k,v)=>{ el.attrs[k]=String(v); },
-      getAttribute:k=>el.attrs[k] ?? null,
-      hasAttribute:k=>k in el.attrs,
-      matches:sel=>sel.split(',').some(part=>{
-        const m=part.trim().match(/^\[data-([a-z-]+)\]$/);
-        return m ? Object.hasOwn(el.dataset,m[1].replace(/-([a-z])/g,(_,c)=>c.toUpperCase())) : false;
-      }),
-      closest:sel=>{
-        const m=sel.match(/^\[data-([a-z-]+)\]$/);
-        if (m && Object.hasOwn(el.dataset,m[1].replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))) return el;
-        return null;
-      }
-    };
-    for (const [k,v] of Object.entries(attrs)) {
-      if (k.startsWith('data-')) el.dataset[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=v;
-    }
-    return el;
-  };
-  const parse=markup=>{
-    els=new Map();
-    packs=[];
-    const tagRe=/<(input|button|label|small|b)\b([^>]*)>/g;
-    for (const m of markup.matchAll(tagRe)) {
-      const attrs={};
-      for (const a of m[2].matchAll(/([a-z-]+)(?:="([^"]*)")?/g)) attrs[a[1]]=a[2] ?? '';
-      const el=makeEl(m[1],attrs);
-      if (attrs.id) els.set('#'+attrs.id,el);
-      for (const k of Object.keys(attrs)) {
-        if (k.startsWith('data-')) {
-          if (!els.has(`[${k}]`)) els.set(`[${k}]`,el);
-          if (attrs[k]!=='') els.set(`[${k}="${attrs[k]}"]`,el);
-        }
-      }
-      if ('data-pack' in attrs) packs.push(el);
-    }
-  };
-  const host={
-    inert:false,isConnected:true,classList:{ add(){} },
-    closest:()=>null,
-    get innerHTML(){ return html; },
-    set innerHTML(v){ html=String(v); parse(html); },
-    querySelector:sel=>els.get(sel) || null,
-    querySelectorAll:sel=>sel==='[data-pack]' ? packs : []
-  };
-  return host;
-}
-
-test('Orders screen keeps loaded view and typed crate weights intact on any action or refresh error', async () => {
+test('an error is said over the orders already on the page, and only a first load shows none',async()=>{
   const {farm,chef,act}=setup();
   await chef(cart(item(12000)),'a');
   const reserved=await farm(act(await farm(),'reserve'),harvest,sheet('a'));
-  const orderKey=reserved.orders[0].key;
-  let nextReply=async ()=>structuredClone(reserved);
-  const host=fakeHost();
+  const host={inert:false,isConnected:true,innerHTML:'',classList:{ add(){} },closest:()=>null,querySelector:()=>null,querySelectorAll:()=>[]};
+  const press=go=>host.onclick({target:{closest:()=>({dataset:{go},disabled:false})}});
+  let next=async()=>structuredClone(reserved);
   const source={};
-  await ui.mount(host,input=>nextReply(input),source);
-  assert.match(host.innerHTML,/Restaurant orders/);
-
-  const inspect=host.querySelector(`[data-key="${orderKey}"]`);
-  host.onclick({target:inspect});
-  const weightInput=host.querySelector('[data-pack="0"]');
-  const checkedInput=host.querySelector('[data-checked="0"]');
-  const lossInput=host.querySelector('[data-loss="0"]');
-  assert.equal(weightInput.value,'12');
-  weightInput.value='9.5';
-  host.oninput({target:weightInput});
-  lossInput.checked=true;
-  host.oninput({target:lossInput});
-  checkedInput.checked=true;
-  host.oninput({target:checkedInput});
-  assert.equal(host.querySelector('#fo-total').textContent,'$19.00');
-  assert.equal(host.querySelector('[data-go="pack"]').disabled,false);
-
-  nextReply=async ()=>{ throw Error('Orders changed. Refresh before deciding.'); };
-  await host.onclick({target:host.querySelector('[data-go="pack"]')});
-  assert.match(host.innerHTML,/Restaurant orders/);
-  assert.match(host.innerHTML,/fo-tabs/);
+  await ui.mount(host,input=>next(input),source);
+  assert.match(host.innerHTML,/Kitchen a/);
+  next=async()=>{ throw Error('Orders changed. Refresh before deciding.'); };
+  await press('pack');
   assert.match(host.innerHTML,/Orders changed\. Refresh before deciding\./);
-  assert.equal(host.querySelector('[data-pack="0"]').value,'9.5');
-  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
-  assert.equal(host.querySelector('[data-checked="0"]').checked,true);
-
-  nextReply=async ()=>{ throw Error('Could not confirm. Refresh orders before trying again.'); };
-  await host.onclick({target:host.querySelector('[data-go="refresh"]')});
-  assert.match(host.innerHTML,/Restaurant orders/);
-  assert.match(host.innerHTML,/Could not confirm\. Refresh orders before trying again\./);
-  assert.equal(host.querySelector('[data-pack="0"]').value,'9.5');
-  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
-
-  host.querySelector('[data-pack="0"]').value='8.25';
-  host.oninput({target:host.querySelector('[data-pack="0"]')});
-  nextReply=async ()=>{ throw Error('Temporary disconnect'); };
+  assert.match(host.innerHTML,/Kitchen a/);
+  next=async()=>{ throw Error('Temporary disconnect'); };
   await source.resume();
-  assert.match(host.innerHTML,/Restaurant orders/);
   assert.match(host.innerHTML,/Temporary disconnect/);
-  assert.equal(host.querySelector('[data-pack="0"]').value,'8.25');
-
-  nextReply=async ()=>structuredClone(reserved);
-  await host.onclick({target:host.querySelector('[data-go="refresh"]')});
-  assert.equal(host.querySelector('[data-pack="0"]').value,'8.25');
-  assert.equal(host.querySelector('[data-loss="0"]').checked,true);
-  assert.equal(host.querySelector('[data-checked="0"]').checked,false);
-
-  const coldHost=fakeHost();
-  await ui.mount(coldHost,async ()=>{ throw Error('Finish Cloud sync, then refresh orders.'); });
-  assert.match(coldHost.innerHTML,/Finish Cloud sync, then refresh orders\./);
-  assert.match(coldHost.innerHTML,/Refresh orders/);
+  assert.match(host.innerHTML,/Kitchen a/);
+  const cold={...host,innerHTML:''};
+  await ui.mount(cold,next);
+  assert.match(cold.innerHTML,/Temporary disconnect/);
+  assert.match(cold.innerHTML,/Refresh orders/);
 });
 
+const heads = () => {
+  const s = sheet('a');
+  s.crops[0] = {...s.crops[0],unit:'head',price:2.75,weekly:[105]};
+  return s;
+};
+const lettuce = n => ({action:'submit',id:crypto.randomUUID(),day,items:[{row:'tom',variant:'',unit:'head',amount:n*1000,cents:275}]});
+test('a declined order of 40 heads goes back to review and holds its share again, unless the share is taken',async()=>{
+  const {env,saved} = setup();
+  const s = heads();
+  const chef = input => handle(env,'/kitchen',{input,sheet:s},now);
+  const farm = (input={action:'list'}) => handle(env,'/farm',{input,harvest:[],sheet:s},now);
+  const act = async (key,action,more={}) => farm({action,key,revision:(await farm()).revision,...more});
+  const left = async () => (await chef({action:'menu'})).weeks[0].items.find(i=>i.row==='tom').remaining;
+  await chef(lettuce(40));
+  const asked = (await saved()).orders[0], key = asked.key;
+  await act(key,'decline',{decisions:['Short harvest']});
+  assert.equal(await left(),105000);
+  await act(key,'reopen');
+  assert.equal(await left(),65000);
+  const o = (await saved()).orders[0];
+  assert.equal(o.state,'pending');
+  assert.deepEqual(o.lines,asked.lines);
+  for (const gone of ['approvedAt','declinedAt','planned']) assert.equal(gone in o,false);
+  await assert.rejects(act(key,'reopen'),{status:409});
+
+  await act(key,'decline');
+  await chef(lettuce(80));
+  const before = await saved();
+  await assert.rejects(act(key,'reopen'),e=>e.status===409 && /share no longer covers Tomato/.test(e.message));
+  assert.deepEqual(await saved(),before);
+  // 65 heads is the most that can stand beside the 40.
+  await act((await farm()).orders[0].key,'decline');
+  await chef(lettuce(65));
+  await assert.doesNotReject(act(key,'reopen'));
+  assert.equal(await left(),0);
+});
+test('a reduced approval taken back needs room for the whole request, and frees what it held',async()=>{
+  const {chef,farm,act,saved} = setup();
+  await chef(cart(item(12000),{row:'micro_pea',unit:'tray',amount:2000,variant:'',cents:800}));
+  const v = await farm();
+  const held = await farm(act(v,'reserve',{amounts:[5000,0],decisions:['approve','Below quality standards'],fixed:true}));
+  assert.equal(held.stock.find(s=>s.row==='tom').held,5000);
+  await chef(cart(item(10000)));
+  const first = (await farm()).orders.at(-1).key;
+  await assert.rejects(farm(act(await farm(),'reopen',{key:first})),{status:409});
+  await farm(act(await farm(),'decline'));
+  const view = await farm(act(await farm(),'reopen',{key:first}));
+  const o = view.orders.find(x=>x.key===first);
+  assert.equal(o.state,'pending');
+  assert.ok(o.lines.every(l=>!('approved' in l) && !('sku' in l) && !('reservationReason' in l)));
+  assert.equal(view.stock.find(s=>s.row==='tom').held,0);
+  // and the same order can be decided again
+  assert.equal((await farm(act(view,'reserve',{key:first,amounts:[12000,2000],decisions:['approve','approve']}))).orders.find(x=>x.key===first).state,'reserved');
+  assert.equal((await saved()).orders.at(-1).planned,true);
+  // A fixed share after that keeps its stock whatever the delivery order: nothing of the first approval lingers.
+  await farm(act(await farm(),'reopen',{key:first}));
+  const fixed = await farm(act(await farm(),'reserve',{key:first,amounts:[4000,1000],decisions:['approve','approve'],fixed:true}));
+  assert.equal(fixed.orders.find(x=>x.key===first).planned,false);
+  assert.equal(fixed.stock.find(s=>s.row==='tom').byDay,undefined);
+});
+test('a packed or sent order, a stale page and another kitchen’s link cannot take a decision back',async()=>{
+  const {chef,farm,act,saved} = setup();
+  await chef(cart());
+  const v = await farm();
+  await farm(act(v,'reserve'));
+  await assert.rejects(farm(act(v,'reopen')),{status:409});
+  await assert.rejects(farm(act(await farm(),'reopen'),harvest,sheet('b')),{status:412});
+  await assert.rejects(farm(act(await farm(),'reopen'),harvest,null),{status:412});
+  await farm(act(await farm(),'pack',{packed:[{amount:12000}]}));
+  const packed = await saved();
+  await assert.rejects(farm(act(await farm(),'reopen')),e=>e.status===409 && /packed/.test(e.message));
+  assert.deepEqual(await saved(),packed);
+  await farm(act(await farm(),'dispatch'));
+  await assert.rejects(farm(act(await farm(),'reopen')),{status:409});
+});
+test('an unsent notice of the undone decision is withdrawn, a sent one is corrected once, and the next answer is told',async()=>{
+  const {env,chef,farm,act,saved} = setup();
+  const seen = [];
+  const {sendPending} = await import('../worker/orders/service.mjs');
+  const mail = {ORDER_NOTIFY_TO:'desk@example.invalid',ORDER_FROM:'orders@example.invalid',
+    EMAIL:{send:async m=>{seen.push(m.subject);return {messageId:'accepted'};}}};
+  const kinds = async () => ((await saved()).outbox || []).map(j=>j.subject.replace('[Ordering test] ','').split(' ·')[0]);
+  await chef(cart());
+  await farm(act(await farm(),'decline'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order requested']);
+
+  await farm(act(await farm(),'reserve'));
+  Object.assign(env,mail);
+  await sendPending(env);
+  assert.equal(seen.length,2);
+  for (const k of Object.keys(mail)) delete env[k];
+  // sent as reserved, then declined unsent, then taken back: the desk was last told it was reserved
+  await farm(act(await farm(),'decline'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order back in review']);
+  assert.match((await saved()).outbox[0].text,/earlier answer no longer stands/);
+  await farm(act(await farm(),'reserve'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order back in review']);
+  await farm(act(await farm(),'reserve'));
+  assert.deepEqual(await kinds(),['Order back in review','Reservation confirmed']);
+  const ids = (await saved()).outbox.map(j=>j.id);
+  assert.equal(new Set(ids).size,ids.length);
+  Object.assign(env,mail);
+  await sendPending(env);
+  assert.equal(seen.length,4);
+  assert.match(seen[3],/Reservation confirmed/);
+});
+test('a notice already on its way when its decision is undone is corrected, and its receipt never drops the next one',async()=>{
+  const {env,chef,farm,act,saved} = setup();
+  const {sendPending} = await import('../worker/orders/service.mjs');
+  await chef(cart());
+  let during = async()=>{};
+  const seen = [];
+  Object.assign(env,{ORDER_NOTIFY_TO:'desk@example.invalid',ORDER_FROM:'orders@example.invalid',
+    EMAIL:{send:async m=>{seen.push(m.subject);const go=during;during=async()=>{};await go();return {messageId:'accepted'};}}});
+  await sendPending(env);
+  await farm(act(await farm(),'reserve'));
+  during = async()=>{
+    await farm(act(await farm(),'reopen'));
+    await farm(act(await farm(),'reserve'));
+  };
+  await sendPending(env);
+  assert.deepEqual(seen.map(s=>s.replace('[Ordering test] ','').split(' ·')[0]),
+    ['Order requested','Reservation confirmed','Order back in review','Reservation confirmed']);
+  assert.equal((await saved()).outbox.length,0);
+});

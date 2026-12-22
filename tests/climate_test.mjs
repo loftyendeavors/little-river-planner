@@ -479,7 +479,7 @@ const record = Array.from({length:70},(_,i) => {
 test('the forward gate beats yesterday on equal dates, withholds ties and ignores later weeks and neighbours', () => {
   const fit = rows => C.climateModel(rows, 'a', 'heat', '2026-03-16');
   const model = fit(record);
-  assert.ok(model.usable && model.forward.mae < 0.01);
+  assert.ok(model.usable && model.ahead.every(a => a.beats && a.mae < 0.01));
   const day = {date:'2026-03-16',sp:60,omean:54};
   assert.deepEqual(fit([...record,{...day,house:'a',h1h:24},{...record[2],house:'b',h1h:24}]),model);
   assert.equal(C.climateEstimate(model,'a',day),3);
@@ -487,9 +487,41 @@ test('the forward gate beats yesterday on equal dates, withholds ties and ignore
   assert.equal(C.climateEstimate(model,'a',{...day,omean:null}),null);
   assert.equal(C.climateEstimate(model,'a',{...day,omean:20}),null);
   assert.equal(fit(record.map(d=>({...d,h1h:4}))).usable,false);
-  assert.equal(fit(record.map((d,i)=>({...d,h1h:1+i/5}))).usable,false);
-  assert.equal(fit(record.filter((_,i)=>i%2===0)).forward.n,0);
+  // One odd cold day gives a slope, and every steady day after it does better on yesterday alone.
+  const steady = fit(record.map((d,i)=>({...d,h1h:i===3?14:4})));
+  assert.ok(steady.slope > 0 && steady.usable === false);
+  assert.equal(fit(record.filter((_,i)=>i%2===0)).ahead[0].n,0);
   assert.throws(()=>fit([...record,record[0]]));
+});
+
+test('a coming day starts from the last whole day, and each day ahead is scored and refused by itself', () => {
+  // The same house with its heat creeping up a tenth of an hour a day: an average over the season would sit hours low.
+  const creeping = record.map((d,i) => ({...d,h1h:d.h1h+i/10}));
+  const wed = '2026-03-18', now = [...creeping,
+    {house:'a',date:'2026-03-16',sp:60,omean:54,h1h:10},{house:'a',date:'2026-03-17',sp:60,omean:54,h1h:12}];
+  const model = C.climateModel(now,'a','heat',wed);
+  const at = (date,omean) => C.climateEstimate(model,'a',{date,sp:60,omean});
+  // Tuesday ran 12 h. Wednesday comes 2 °F colder, and this house runs half an hour more for each degree.
+  assert.ok(Math.abs(at(wed,52)-13) < 0.05);
+  assert.deepEqual([C.climateSkill(model,{date:wed}).days,C.climateSkill(model,{date:'2026-03-24'}).days],[1,7]);
+  assert.equal(at('2026-03-25',52),null);
+  assert.equal(at('2026-03-17',52),null);
+  // This week's odd days move where the estimate starts, never the slope or the score.
+  const before = C.climateModel(creeping,'a','heat',wed);
+  assert.deepEqual([model.slope,model.ahead],[before.slope,before.ahead]);
+  const lost = {...model,ahead:model.ahead.map(a => ({...a,beats:a.days !== 3}))};
+  assert.deepEqual(['2026-03-19','2026-03-20','2026-03-21'].map(date => C.climateEstimate(lost,'a',{date,sp:60,omean:54}) === null),[false,true,false]);
+});
+
+test('a slope learned from a later week never reaches an earlier score', () => {
+  // Nine weeks at half an hour a degree, then a last week the other way round: only that week may lose by it.
+  const turned = record.map((d,i) => ({...d,h1h:i < 63 ? d.h1h : 5-d.h1h}));
+  const [next] = C.climateModel(turned,'a','heat','2026-03-16').ahead;
+  const lost = turned.slice(63).reduce((sum,d,k) => {
+    const y = turned[62+k];
+    return sum+Math.abs(Math.min(24,Math.max(0,y.h1h+(y.omean-d.omean)/2))-d.h1h);
+  },0);
+  assert.ok(lost > 5 && Math.abs(next.mae*next.n-lost) < 1e-6);
 });
 
 test('weather received by the decision time only, requiring a whole farm day even when the clocks change', () => {

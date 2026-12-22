@@ -198,58 +198,12 @@ test('only a change to weekly supply or the relevant requests invalidates a manu
   assert.notEqual(ui.splitStamp({...g,week:'2027-08-16'}),initial);
 });
 
+// The page itself is walked in a real browser by tests/orders_check.py. This host only takes a press and a form.
 function harvestHost() {
-  let html='', buttons=new Map(), forms=[];
-  const makeEl=(tag,attrs={})=>{
-    const el={
-      tag,attrs:{...attrs},dataset:{},textContent:'',hidden:'hidden' in attrs,disabled:'disabled' in attrs,
-      value:attrs.value ?? '',
-      get valueAsNumber(){ return this.value==='' ? NaN : Number(this.value); },
-      setAttribute:(k,v)=>{ el.attrs[k]=String(v); },
-      getAttribute:k=>el.attrs[k] ?? null,
-      hasAttribute:k=>k in el.attrs,
-      closest:sel=>{
-        const m=sel.match(/^\[data-([a-z-]+)\]$/);
-        if (m && Object.hasOwn(el.dataset,m[1].replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))) return el;
-        return null;
-      }
-    };
-    for (const [k,v] of Object.entries(attrs)) {
-      if (k.startsWith('data-')) el.dataset[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=v;
-    }
-    return el;
-  };
-  const parse=markup=>{
-    buttons=new Map();
-    forms=[];
-    for (const m of markup.matchAll(/<button\b([^>]*)>/g)) {
-      const attrs={};
-      for (const a of m[1].matchAll(/([a-z-]+)(?:="([^"]*)")?/g)) attrs[a[1]]=a[2] ?? '';
-      const el=makeEl('button',attrs);
-      if (attrs['data-go']) buttons.set(`[data-go="${attrs['data-go']}"]`,el);
-    }
-    for (const m of markup.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/g)) {
-      const fAttrs={};
-      for (const a of m[1].matchAll(/([a-z-]+)(?:="([^"]*)")?/g)) fAttrs[a[1]]=a[2] ?? '';
-      const form=makeEl('form',fAttrs);
-      const inputMatch=m[2].match(/<input\b([^>]*)>/);
-      const inputAttrs={};
-      if (inputMatch) for (const a of inputMatch[1].matchAll(/([a-z-]+)(?:="([^"]*)")?/g)) inputAttrs[a[1]]=a[2] ?? '';
-      const inputEl=makeEl('input',inputAttrs);
-      const selectEl=makeEl('select',{value:'Farm stand'});
-      selectEl.value='Farm stand';
-      form.querySelector=sel=>sel==='input'?inputEl:sel==='select'?selectEl:null;
-      forms.push(form);
-    }
-  };
-  return {
-    inert:false,isConnected:true,classList:{ add(){} },
-    closest:()=>null,
-    get innerHTML(){ return html; },
-    set innerHTML(v){ html=String(v); parse(html); },
-    querySelector:sel=>buttons.get(sel) || forms.find(f=>sel===`[data-stock="${f.dataset.stock}"]`) || null,
-    querySelectorAll:sel=>sel==='form[data-stock]' ? forms : []
-  };
+  const host={inert:false,isConnected:true,innerHTML:'',classList:{ add(){} },closest:()=>null,querySelector:()=>null,querySelectorAll:()=>[]};
+  host.press=(go,more={})=>host.onclick({target:{closest:()=>({dataset:{go,...more},disabled:false})}});
+  host.submit=(stock,value)=>host.onsubmit({preventDefault(){},target:{dataset:{stock},querySelector:()=>({value})}});
+  return host;
 }
 
 test('Record other use enforces whole numbers for counted units and keeps Orders intact on HTTP 400 (#925)', async () => {
@@ -264,32 +218,19 @@ test('Record other use enforces whole numbers for counted units and keeps Orders
     if (failNext) { const err=failNext; failNext=null; throw err; }
     return structuredClone(view);
   });
-  host.onclick({target:host.querySelector('[data-go="stock"]')});
-  const beetForm=host.querySelector('[data-stock="0"]');
-  const tomForm=host.querySelector('[data-stock="1"]');
-  assert.equal(beetForm.querySelector('input').getAttribute('min'),'1');
-  assert.equal(beetForm.querySelector('input').getAttribute('step'),'1');
-  assert.equal(beetForm.querySelector('input').getAttribute('inputmode'),'numeric');
-  assert.equal(tomForm.querySelector('input').getAttribute('min'),'0.001');
-  assert.equal(tomForm.querySelector('input').getAttribute('step'),'0.001');
-  assert.equal(tomForm.querySelector('input').getAttribute('inputmode'),'decimal');
+  host.press('stock');
+  host.press('use',{index:'0'});
+  const before=calls.length;
+  await host.submit('0','0.5');
+  assert.equal(calls.length,before);
+  assert.match(host.innerHTML,/Enter a whole number up to 10\./);
 
-  const beforeSubmit=calls.length;
-  beetForm.querySelector('input').value='0.5';
-  await host.onsubmit({preventDefault(){},target:beetForm});
-  assert.equal(calls.length,beforeSubmit);
-  assert.match(host.innerHTML,/Restaurant orders/);
-  assert.match(host.innerHTML,/Marketable harvest/);
-  assert.match(host.innerHTML,/Check the amount and selling unit\./);
-
-  const freshBeetForm=host.querySelector('[data-stock="0"]');
-  freshBeetForm.querySelector('input').value='2';
   failNext=Error('Check the amount and selling unit.');
-  await host.onsubmit({preventDefault(){},target:freshBeetForm});
-  assert.equal(calls.length,beforeSubmit+1);
-  assert.match(host.innerHTML,/Restaurant orders/);
-  assert.match(host.innerHTML,/fo-tabs/);
-  assert.match(host.innerHTML,/Marketable harvest/);
+  await host.submit('0','2');
+  assert.equal(calls.length,before+1);
+  assert.equal(calls.at(-1).amount,2000);
+  assert.match(host.innerHTML,/Inventory/);
+  assert.match(host.innerHTML,/Other use/);
   assert.match(host.innerHTML,/Check the amount and selling unit\./);
 
   assert.deepEqual(ui.otherUseConstraints(beet),{weight:false,min:'1',step:'1',max:'10',inputmode:'numeric'});
@@ -335,14 +276,9 @@ test('Marketable harvest and uncovered stock resolve planner crop names instead 
 
   const host=harvestHost();
   await ui.mount(host,async ()=>structuredClone(view),source);
-  host.onclick({target:host.querySelector('[data-go="stock"]')});
-  assert.match(host.innerHTML,/Celeriac · /);
-  assert.match(host.innerHTML,/Beets · /);
-  assert.match(host.innerHTML,/Tomatoes · /);
-  assert.match(host.innerHTML,/Pea shoots · /);
-  assert.doesNotMatch(host.innerHTML,/98bd921f-195b-4d3e-8455-7cb7bde87361/);
-  assert.doesNotMatch(host.innerHTML,/>beet · /);
-  assert.doesNotMatch(host.innerHTML,/tom  lb/);
+  host.press('stock');
+  for (const name of ['Celeriac','Beets','Tomatoes','Pea shoots']) assert.ok(host.innerHTML.includes('<h3>'+name+'</h3>'),name);
+  assert.doesNotMatch(host.innerHTML,/<h3>[^<]*98bd921f/);
 
   const deficits=ui.uncovered(view,source);
   assert.deepEqual(deficits.map(d=>d.name),['Celeriac','Zinnias · Bouquet']);
@@ -358,3 +294,31 @@ test('Marketable harvest and uncovered stock resolve planner crop names instead 
   assert.equal(ui.stockName(secondUnitStock,{...view,orders:[{lines:[{row:'tom__lb',unit:'lb',name:'Field tomatoes'}]}]},source),'Field tomatoes');
 });
 
+test('the harvest sheet adds each approved crop once by kitchen and says what is left to pick that day',()=>{
+  const crate=(name,state,lines,more={})=>({...order,name,key:name,state,lines,...more});
+  const l=(approved,more={})=>({...line,requested:12000,approved,...more});
+  const view={orders:[
+    crate('B','reserved',[l(5000,{variant:'red',variety:'Red'}),l(2000)],{planned:true}),
+    crate('A','final',[l(4000,{final:3500})]),
+    crate('C','pending',[line]),
+    crate('D','declined',[line]),
+    crate('E','reserved',[l(9000)],{day:'2027-08-13',planned:true})
+  ],stock:[{...stock,byDay:{[day]:{demand:7000,stock:1000},'2027-08-13':{demand:9000,stock:0}}}]};
+  const sheet=ui.harvestSheet(view,day);
+  assert.deepEqual(sheet.orders.map(o=>o.name),['A','B']);
+  assert.equal(sheet.waiting.length,1);
+  assert.equal(sheet.rows.length,1);
+  assert.deepEqual([sheet.rows[0].total,sheet.rows[0].need],[10500,6000]);
+  assert.deepEqual(sheet.rows[0].cells.map(c=>c.amount),[3500,7000]);
+  assert.deepEqual(sheet.rows[0].cells[1].names,['Red']);
+});
+
+test('what is on hand for a crate counts its own hold once across two varieties',()=>{
+  const lines=[{...line,approved:5000},{...line,variant:'red',approved:3000}];
+  const s={...stock,free:1000,byDay:{[day]:{demand:8000,stock:6000}}};
+  const crate={...order,state:'reserved',planned:true,lines};
+  assert.deepEqual(ui.onHand({stock:[s]},crate,[5000,3000]),[7000,2000]);
+  assert.deepEqual(ui.onHand({stock:[s]},{...crate,planned:false},[5000,3000]),[9000,4000]);
+  assert.deepEqual(ui.onHand({stock:[s]},{...order,lines:[line,line]},[800,0]),[1000,200]);
+  assert.deepEqual(ui.onHand({stock:[]},order,[1000]),[0]);
+});

@@ -78,7 +78,7 @@ PAGE = [
  ("the amount typed does not reach the solver", SS, "...(by === 'amount' ? { want: +D.want, margin: +D.margin || 0 } : { every: +D.every }),", "...(by === 'amount' ? { want: 10, margin: +D.margin || 0 } : { every: +D.every }),"),
  ("what the plan already gives is not said", SS, "h('p.su-note', { dataset: { hook: 'succ-have' } }, have > 1e-9 ?", "h('p.su-note', { dataset: { hook: 'succ-have' } }, false ?"),
  ("what has no bed is not said", SS, "const list = result.unplaced.slice().sort((a, b) => a.n - b.n);", "const list = [];"),
-  ("Add adds without its run", SS, "if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`)) { render(); return; }", "if (!App.addPlantings(result.sowings.map(x => x.p), 'Add')) { render(); return; }"),
+  ("Add adds without its run", SS, "if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`, { allowPast: !!D.alreadyStarted })) { render(); return; }", "if (!App.addPlantings(result.sowings.map(x => x.p), 'Add')) { render(); return; }"),
  ("the answer has no Undo", SS, "can ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }", "false ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-undo' }"),
  ("the kept run's plantings are not links", SS, "title: 'Open this planting on the Timeline', onclick: open(x) }", "title: 'Open this planting on the Timeline', onclick: () => App.setView('timeline') }"),
  ("Remove run takes its plantings without being asked", SS, "const eng = App.state.engine, crop = eng.crop(run.cropId), all = UI_STATE.removeAll && n > 0;", "const eng = App.state.engine, crop = eng.crop(run.cropId), all = n > 0;"),
@@ -142,6 +142,11 @@ PAGE = [
  # #750: optional shorter-planting comparison on Successions
  ("shorter planting comparison opens unasked by default on Successions", SS, "Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });", "Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: true, sizePick: null, sizeMargin: null, sizeMode: 'additional' });"),
  ("shorter planting Add button ignores chosen shorter option and adds whole-bed run", SS, "const onAdd = stagedShorter ? () => addShorter(stagedShorter.opt, crop, stagedShorter.bed) : addIt;", "const onAdd = addIt;"),
+ # #766: unsown replacement timing guard on Successions
+ ("#766: Successions drops today from solver timing options", SS, "const gardenIds = D.gardenId ? [D.gardenId] : [], bedIds = bedIdsAsked(), timing = { today: draftToday(), alreadyStarted: !!D.alreadyStarted };", "const gardenIds = D.gardenId ? [D.gardenId] : [], bedIds = bedIdsAsked(), timing = {};"),
+ ("#766: Successions defaults alreadyStarted to true", SS, "Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', drop: [], out: [], then: [], fresh: false, gardenHand: false, alreadyStarted: false, askedWindow: null });", "Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', drop: [], out: [], then: [], fresh: false, gardenHand: false, alreadyStarted: true, askedWindow: null });"),
+ ("#766: Successions hides pre-Add timingSummary", SS, "    add(out, timingSummary(eng, crop, result));\n", ""),
+ ("#766: Plan for earliest button does not shift draft dates", SS, "        set({\n          from: iso(nextStart),\n          to: iso(nextEnd),\n          drop: [],\n          askedWindow: { label: spanText, from: D.from, to: D.to, have: haveShown, requested, short },\n        });", "        set({ drop: [] });"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE
