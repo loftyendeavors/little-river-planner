@@ -1204,7 +1204,7 @@ try:
             p904.wait_for_function(f"document.body.classList.contains('phone') === {want_phone}")
             if width < 700:
                 p904.evaluate("LRFApp.setView('sow')")
-                p904.locator('[data-hook="wf-phone-soil"]').click()
+                p904.locator('[data-hook=wf-phone-soil]').click()
             else:
                 p904.evaluate("LRFApp.setView('water')")
             mk = p904.locator('[data-hook="wf-leak-marker"]').first
