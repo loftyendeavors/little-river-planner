@@ -7,7 +7,8 @@
   const normal = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   function resolve(text, eng, anchor, date) {
-    const q = normal(text).replace(/^(?:hey )?scout /, '').replace(/^(?:please )?(?:show me |take me to |go to )?/, '').replace(/ please$/, '');
+    const said = normal(text).replace(/^(?:hey )?scout /, '').replace(/^(?:please )?(?:show me |take me to |go to )?/, '').replace(/ please$/, '');
+    const q = said.replace(/^what(?:(?: s| is| are| do i have| have i got)? (?:growing |planted )?(?:in|on)| s| is) (?:the )?(?=.*\bbed )/, '');
     const step = /^(?:the )?(next|previous|prior) bed$/.exec(q);
     const same = /^(?:repeat|say that again|this bed|what(?: s| is) (?:growing )?(?:in|on) (?:this bed|here))$/.test(q);
     const start = /^(?:start (?:a |my |the )?(?:farm )?walk|walk)(?: (?:at |in |through |the )*(.+))?$/.exec(q);
@@ -40,7 +41,14 @@
         const number = numbers.indexOf(parts[2]);
         const hits = active.filter(b => (!name || normal(garden(b)) === name) &&
           [parts[2], ...(number < 0 ? [] : [String(number)])].includes(normal(b.bed)));
-        if (hits.length !== 1) return { message: prompt };
+        // Only a question about what a bed holds is told that the bed is not there. Any other words are left to the rest of Scout.
+        if (hits.length !== 1 && q === said) return { message: prompt };
+        if (hits.length !== 1) {
+          const mine = name ? active.filter(b => normal(garden(b)) === name) : [];
+          if (!name) return hits.length ? { message: 'Which garden is bed ' + hits[0].bed + ' in?', gardens: hits.slice(0, 8).map(garden), bed: hits[0].bed } : { message: prompt };
+          if (mine.length) return { gap: true, message: garden(mine[0]) + ' has ' + mine.length + (mine.length === 1 ? ' bed' : ' beds') + ' in the plan, and no bed ' + parts[2] + '.' };
+          return { gap: true, message: 'No garden in the plan is called “' + name + '”.' };
+        }
         bed = hits[0];
       } else {
         const matches = [...new Set(active.filter(b => normal(garden(b)) === place).map(b => b.gardenId))];
@@ -52,7 +60,10 @@
     const names = [...new Set(status.crops.map(r => r.c.name))];
     const what = names.length ? names.join(', ') : status.resting ? 'Turning over' : 'No crop planned';
     const when = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    return { id: bed.id, name: garden(bed) + ' · Bed ' + bed.bed, detail: when + ' · ' + what };
+    const day = d => d && d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const lines = status.crops.map(r => [eng.variety(r.planting.varietyId)?.name, r.c.name, r.plants ? r.plants + ' plants' : '',
+      r.first && r.last ? 'pick ' + day(r.first) + ' to ' + day(r.last) : ''].filter(Boolean).join(' · '));
+    return { id: bed.id, name: garden(bed) + ' · Bed ' + bed.bed, detail: when + ' · ' + what, lines };
   }
 
   // Half duplex. The microphone is off while Scout speaks. No cloud fallback

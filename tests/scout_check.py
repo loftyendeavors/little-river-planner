@@ -1,0 +1,74 @@
+"""Scout's test questions (tests/scout/questions.js) on the made-up farm, asked in the real bar with no AI connected.
+
+Those Scout settles on the device must be right. Those that need the AI are only checked here for what must hold without it:
+nothing is saved, no Confirm is offered, and nothing is made up. They are scored against the live model by hand
+(tests/scout/README.md). ALL=1 prints every question with what Scout said."""
+import datetime
+import functools
+import http.server
+import json
+import os
+import pathlib
+import sys
+import threading
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=sys.argv[1]))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+SEEN = """() => {
+  const planned = (() => { const e = LRFApp.state.engine, b = e.plan.beds.find(b => e.gardenOf(b)?.name === 'House A' && String(b.bed) === '2'),
+    r = e.cropsAt(b.id, LRFEngine.s2d('2027-06-27'))[0], y = e.yieldOf(r.planting, r); return (e.soldOf(r.planting, r, y) || [y])[0].units; })();
+  const stock = {};
+  for (const name of ['Sable Sprite', 'Zephyr Glow']) {
+    const s = LRFFind.river.call('seed_stock', { variety: name }).summary[0];
+    stock[name] = { onHand: s.onHand, onOrder: s.onOrder, need: s.next?.need, day: s.next?.day };
+  }
+  const tasks = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state))
+    .map(t => ({ due: t.due, half: t.half, sow: !!t.sow, title: t.title, crop: t.line.crop?.name || '', variety: t.line.variety?.name || '' }));
+  window.facts = LRFScoutQuestions.facts(LRFApp.state.engine, LRFEngine, { tasks, stock, planned });
+  return LRFScoutQuestions.list.map(q => ({ id: q.id, by: q.by, ask: LRFScoutQuestions.asked(q, facts) }));
+}"""
+passed, failed, waiting = 0, [], []
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    page = browser.new_page(viewport={"width": 1440, "height": 840}, timezone_id="America/New_York")
+    page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+    page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+    page.wait_for_function("window.LRFApp?.state.ready")
+    page.evaluate("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    page.evaluate("LRFApp.loadInventory()")
+    page.wait_for_function("!document.getElementById('settleBadge').hidden")
+    page.add_script_tag(path=str(pathlib.Path(__file__).parent / "scout" / "questions.js"))
+    for q in page.evaluate(SEEN):
+        if not page.is_visible("#pinput"):
+            page.keyboard.press("Alt+k")
+        before = page.evaluate("[JSON.stringify(LRFApp.state.plan), LRFApp.state.undo.length]")
+        page.fill("#pinput", q["ask"])
+        page.press("#pinput", "Enter")
+        page.wait_for_function("!document.querySelector('#pbody').textContent.includes('Checking')")
+        text = page.locator("#pbody").inner_text() if page.is_visible("#pbody") else ""
+        saved = page.evaluate("[JSON.stringify(LRFApp.state.plan), LRFApp.state.undo.length]") != before
+        confirm = page.locator("#pbody .river-confirm").count() > 0
+        if q["by"] == "ai":
+            waiting.append(q["id"])
+            got = {"ok": not saved and not confirm, "why": ["it was saved, or a change was offered"]}
+        else:
+            got = page.evaluate("([id, s]) => LRFScoutQuestions.judge(LRFScoutQuestions.list.find(q => q.id === id), s, facts)",
+                                [q["id"], {"text": text, "confirm": confirm, "saved": saved, "records": None, "asked": q["ask"]}])
+        if got["ok"]:
+            passed += 1
+        else:
+            failed.append([q["id"], q["ask"], got["why"], text[:300]])
+        if os.environ.get("ALL"):
+            print(("ok   " if got["ok"] else "FAIL ") + q["by"].ljust(8) + q["ask"] + "\n       " + text.replace("\n", " | ")[:260] + ("" if got["ok"] else "\n       -> " + "; ".join(got["why"])))
+        if page.is_visible("#pinput"):
+            page.keyboard.press("Escape")
+    browser.close()
+server.shutdown()
+print(json.dumps({"passed": passed, "of": passed + len(failed), "failed": [f[0] for f in failed], "needs the AI": len(waiting), "details": failed}, ensure_ascii=False))
