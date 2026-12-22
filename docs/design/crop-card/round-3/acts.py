@@ -59,4 +59,15 @@ with sync_playwright() as p:
     r=ev("""async()=>{const e=LRFApp.state.engine;for(const b of LRFApp.state.plan.beds){if(!e.isSoilBed(b))continue;LRFApp.select({type:'bed',id:b.id});await new Promise(r=>setTimeout(r,20));if(document.querySelector('.cc-table'))return b.id}}"""); print('open bed',r)
     if r:
         pg.wait_for_timeout(200); pg.query_selector('.lrf-card:has(> .cc)').screenshot(path='/tmp/cc/bare.png'); pg.click('.cc-table .cc-tr >> nth=0'); pg.wait_for_timeout(200); pg.query_selector('.lrf-card:has(> .cc)').screenshot(path='/tmp/cc/bare2.png'); pg.click('[data-hook=cc-add]'); pg.wait_for_timeout(300); T('plant open ground', key()!=K0); undo(1,'plant open ground')
+    # bed tops, in one place
+    sel('p0095'); t=lambda:ev("()=>[...document.querySelectorAll('.cc-top')].map(n=>n.getAttribute('aria-label')||n.textContent).join()"); W=lambda b:ev("b=>LRFCropCard.topOf(LRFApp.state.plan.beds.find(x=>x.id===b))",b)
+    B=P_('p0095')['bedId']; x,y=knob(1); drag(x,y,2*perin(42)); mid=P_('p0095')['tapeAt']
+    sel('p0107'); x,y=knob(0); drag(x,y,1*perin(42)); n0=nums(); pg.click('.cc-top'); pg.wait_for_timeout(200); pg.screenshot(path='/tmp/cc/tops0.png')
+    def top(k,v): pg.fill(f'[data-top="{k}"]',str(v)); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
+    G=ev("i=>LRFApp.state.plan.beds.find(b=>b.id===LRFApp.state.engine.planting(i).bedId).gardenId",'p0107'); b1=P_('p0107')['bedId']
+    top('farm',40); T('farm top reaches every bed', W(b1)==40 and W(B)==40, t()); T('a moved line holds by its row', nums()==n0, (n0,nums()))
+    top('g:'+G,38); T('a garden differs', W(b1)==38 and W(B)==40); top('b:'+b1,37); T('a bed differs', W(b1)==37 and t()=='bed top 37 in', t()); pg.screenshot(path='/tmp/cc/tops.png')
+    top('b:'+b1,''); T('emptied, it follows its garden', W(b1)==38); top('farm',500); T('a wild figure is refused', W(B)==40)
+    T('kept when packed and read again', ev("()=>{const c=LRFApp.state.plan,I=window.LRFPlanIO||window.LRFPlanIo||window.LRFIO;if(!I||!I.pack)return 'no pack';const u=(I.unpack||I.read||(x=>x))(I.pack(c));return JSON.stringify([u.settings&&u.settings.bedTopIn,(u.gardens||[]).some(g=>g.topIn===38)])}"), ev("()=>Object.keys(window).filter(k=>/LRF.*IO/i.test(k)).join()"))
+    pg.keyboard.press('Escape'); T('Esc closes it', not pg.query_selector('.cc-tops')); undo(6,'tops and pulled lines')
     T('no page errors', not errs, errs[:3]); print(sum(P.values()),'of',len(P),[k for k,v in P.items() if not v]); b.close()

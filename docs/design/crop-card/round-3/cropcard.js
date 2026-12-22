@@ -148,9 +148,12 @@
   }
 
   // ── its bed, seen across its width: the rows, the drip lines between them, and the inches from each line to the row beside it ──
-  /** Where the rows lie across the bed, in inches from its edge, and whether they fit at the spacing asked for. */
+  /** The width of a bed's top, in inches, set in one place: the bed's own, else its garden's, else the farm's, else the width it is drawn at. */
+  const TOP = { farm: () => App.state.plan.settings || {}, garden: id => (App.state.plan.gardens || []).find(g => g.id === id) || {}, bed: id => App.state.plan.beds.find(b => b.id === id) || {} }, sized = v => (Number.isFinite(v) && v > 0 ? v : null);
+  const topOf = b => sized(TOP.bed(b.id).topIn) || sized(TOP.garden(b.gardenId).topIn) || sized(TOP.farm().bedTopIn) || b.w * 12;
+  /** Where the rows lie across the bed's top, in inches from its edge, and whether they fit at the spacing asked for. */
   function rowsAcross(bed, x) {
-    const W = bed.w * 12, f = eng().footprint(x.p, x.r), n = f && f.rows ? f.rows.total : Math.max(1, x.r.rows || 1), need = (n - 1) * x.r.rowSp, fits = need <= W + .1, gap = n < 2 ? 0 : fits ? x.r.rowSp : W / n, a = (W - (n - 1) * gap) / 2;
+    const W = topOf(bed), f = eng().footprint(x.p, x.r), n = f && f.rows ? f.rows.total : Math.max(1, x.r.rows || 1), need = (n - 1) * x.r.rowSp, fits = need <= W + .1, gap = n < 2 ? 0 : fits ? x.r.rowSp : W / n, a = (W - (n - 1) * gap) / 2;
     return { W, gap, at: Array.from({ length: n }, (_, k) => a + k * gap), from: f && f.rows ? f.rows.start : 0, count: f && f.rows ? f.rows.count : n, need, fits, n };
   }
   /** Where the lines lie until one is moved, each as the row it belongs to and the inches from it: as many lines as rows, 2 in beside each, all on the one side;
@@ -163,16 +166,16 @@
     return Array.from({ length: n }, (_, k) => { const y = (k + .5) * R.W / n, b = beside(y); return to(b, y - R.at[b]); });
   }
   const tidy = v => Math.round(v * 10) / 10, laid = (U, R) => U.map(u => tidy(clamp(R.at[u.row] + u.off, .5, R.W - .5))), same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < .06);
-  /** How many lines, and where: a place that was pulled stands with the count it was pulled at, and is let go when count or rows change. */
+  /** How many lines, and where. A place that was pulled is kept in inches from the middle of the bed, so it holds by the rows when the top is made wider or narrower; it stands with the count it was pulled at, and is let go when count or rows change. */
   function tapeOf(x, now, R) {
     const W = root.LRFWaterFeed; if (!W) return { n: 0, at: [], usual: [], U: [] };
     const tried = now && x.p !== now.p && (x.p.tapeLines !== now.p.tapeLines || x.p.tapeAt !== now.p.tapeAt), l = tried ? { lines: x.p.tapeLines, by: x.p } : W.linesOf(eng(), now ? now.p : x.p, x.r.first || x.from), n = l.lines || 0, U = n ? usual(n, R) : [], u = laid(U, R);
-    const own = l.by && Array.isArray(l.by.tapeAt) && l.by.tapeAt.length === n && Math.max(...l.by.tapeAt) < R.W ? l.by.tapeAt : null; return { n, U, usual: u, at: own || u, moved: !!own && !same(own, u) };
+    const own = l.by && Array.isArray(l.by.tapeAt) && l.by.tapeAt.length === n && l.by.tapeAt.every(v => Math.abs(v) < R.W / 2) ? l.by.tapeAt.map(v => tidy(v + R.W / 2)) : null; return { n, U, usual: u, at: own || u, moved: !!own && !same(own, u), W: R.W };
   }
   const beside = (y, R) => R.at.reduce((b, v) => (Math.abs(v - y) < Math.abs(b - y) ? v : b), R.at[0]);
   /** Every line laid as the one at i lies: as far from its own row, on the same side of it. */
   function alike(T, R, i) { const u = T.U[i], rel = T.at[i] - R.at[u.row], side = v => Math.sign(v.off) || (R.at[v.row] < R.W / 2 ? 1 : -1), out = Math.sign(rel || 1) * side(u); return T.U.map(v => tidy(clamp(R.at[v.row] + side(v) * out * Math.abs(rel), .5, R.W - .5))); }
-  const placed = (T, at) => ({ tapeLines: T.n, tapeLinesAt: new Date().toISOString(), tapeAt: same(at, T.usual) ? null : at });
+  const placed = (T, at) => ({ tapeLines: T.n, tapeLinesAt: new Date().toISOString(), tapeAt: same(at, T.usual) ? null : at.map(v => tidy(v - T.W / 2)) });
   const PLAN = { gut: 40, top: 20, h: 72, band: 26 };
   function ground(bed, now) {
     const e = eng(), W = CW() - 32, cap = e.capOf(bed) || 1, box = h('div.cc-bed', { dataset: { hook: 'cc-bed' } }), soil = e.isSoilBed(bed); let pull = null, kept = null;
@@ -198,9 +201,8 @@
         for (let q = y0; q < foot - 3; q += s) g.append(S_('circle', { cx: X(v), cy: q, r: rad, fill: t, opacity: dim }));
       });
       // measured on it: row to row over the first two, plant to plant at the side, and under it the inches to and from each drip line
-      if (!R.fits) say(`${num(R.n)} rows need ${inch(R.need)}, the bed is ${inch(R.W)}`, 0, 12, 'start', 'bad');
+      if (!R.fits) say(`${num(R.n)} rows need ${inch(R.need)}, the bed top is ${inch(R.W)}`, 0, 12, 'start', 'bad');
       else if (R.n > 1) { const i = clamp(R.from, 0, R.n - 2), a = X(R.at[i]), b = X(R.at[i + 1]), t = inch(x.r.rowSp), inside = b - a > wide(t) + 14; tick(a, 9, a, 17); tick(b, 9, b, 17); if (inside) { const m = (a + b) / 2, w = wide(t) / 2 + 4; tick(a, 13, m - w, 13); tick(m + w, 13, b, 13); say(t, m, 17); } else { tick(a, 13, b, 13); say(t, b + 6, 17, 'start'); } }
-      if (R.fits) say(`bed ${inch(R.W)}`, W, 17, 'end', 'off');
       const y1 = Math.min(foot - 3, y0 + step); if (step > 3) { tick(L + 4, y0, L + 10, y0); tick(L + 4, y1, L + 10, y1); tick(L + 7, y0, L + 7, y1); } say(inch(x.r.inRow), L + 13, clamp((y0 + y1) / 2 + 4, top + 10, foot), 'start');
       if (T.n) {
         const marks = [...R.at.map(v => ({ v })), ...T.at.map((v, i) => ({ v, i }))].sort((a, b) => a.v - b.v);
@@ -226,7 +228,7 @@
       return g;
     }
     function paint(x) {
-      clear(box); if (!x) return; if (!soil) return box.append(sites(x)); const mates = others(x), g = plan(x, mates); UI.add(box, [strip(x, mates), g, under(x)]);
+      clear(box); if (!x) return; if (!soil) return box.append(sites(x)); const mates = others(x), g = plan(x, mates); UI.add(box, [strip(x, mates), h('div.cc-plan', g, kept.R.fits || !now ? h('button.cc-top', { type: 'button', 'aria-haspopup': 'dialog', dataset: { hook: 'cc-top' }, title: 'The width of the bed top. Set for every bed in one place', onclick: ev => tops(bed, ev.currentTarget) }, `bed top ${inch(kept.R.W)}`) : h('button.cc-top.bad', { type: 'button', 'aria-haspopup': 'dialog', dataset: { hook: 'cc-top' }, 'aria-label': `Bed top ${inch(kept.R.W)}, change it`, onclick: ev => tops(bed, ev.currentTarget) }, 'Bed top')), under(x)]);
       if (pull && pull.by === 'tape') { const n = g.querySelector(`[data-tape="${pull.i}"]`); if (n) n.classList.add('on'); }
       if (now && C.focus && C.focus.id === now.p.id) { const i = C.focus.i; C.focus = null; requestAnimationFrame(() => { const n = document.querySelector(`.cc-bed [data-tape="${i}"]`); if (n) n.focus({ preventScroll: true }); }); }
     }
@@ -249,6 +251,30 @@
       box.addEventListener('keydown', ev => { const t = ev.target.closest('[data-tape]'), d = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (!t || !d) return; ev.preventDefault(); ev.stopPropagation(); const i = +t.dataset.tape, q = at_(i, kept.T.at[i] + d); if (same(q.at, kept.T.at)) return; C.line = C.focus = { id: now.p.id, i }; keep(now.p, placed(kept.T, q.at), 'Move a drip line'); });
     }
     paint(now); return { box, paint, lines: x => (soil ? tapeOf(x, now, rowsAcross(bed, x)) : null), shape: () => kept };
+  }
+
+  // ── the width of every bed's top, in one place: one for the farm, a garden's or a bed's own where it differs ──
+  let sheet = null; const fold = () => { if (sheet) { sheet.remove(); sheet = null; } };
+  document.addEventListener('pointerdown', ev => { if (sheet && !sheet.contains(ev.target) && !ev.target.closest('.cc-top, .toast, [class*=toast]')) fold(); }, true);
+  document.addEventListener('keydown', ev => { if (sheet && ev.key === 'Escape') { ev.stopPropagation(); fold(); } }, true);
+  function tops(bed, anchor) {
+    if (sheet) return fold(); const e = eng(), plan = () => App.state.plan, soil = () => plan().beds.filter(b => b.active !== false && b.w > 0 && e.isSoilBed(b)), openG = new Set(bed ? [bed.gardenId] : []);
+    const card = document.querySelector('.lrf-card:has(> .cc)'), box = sheet = h('div.cc-tops', { role: 'dialog', 'aria-label': 'Bed tops', dataset: { hook: 'cc-tops' } }), list = h('div.cc-toplist');
+    const set = (kind, before, key, v, name) => { const n = v === '' ? null : Math.round(+v * 2) / 2; if (n != null && !(n >= 6 && n <= 120)) return paint(); if ((sized(before[key]) || null) === n) return; const next = { ...before }; if (n == null) delete next[key]; else next[key] = n; App.commit(n == null ? `${name}: bed top as the rest` : `${name}: bed top ${inch(n)}`, [{ kind, before, after: next }], { unchecked: true }); paint(); };
+    const field = (label, own, rest, save, key) => { const i = h('input', { type: 'number', min: 6, max: 120, step: 'any', value: own || '', placeholder: rest || '', 'aria-label': `${label}, bed top in inches`, dataset: { top: key } }); i.onchange = () => save(i.value); i.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); i.blur(); } }; return i; };
+    function paint() {
+      const at = list.scrollTop, farm = TOP.farm(), F = sized(farm.bedTopIn), beds = soil(), gardens = (plan().gardens || []).filter(g => beds.some(b => b.gardenId === g.id)); clear(list);
+      UI.add(list, [h('div.cc-toprow.farm', h('b', 'Every bed'), field('Every bed', F, F ? '' : '', v => set('settings', TOP.farm(), 'bedTopIn', v, 'Every bed'), 'farm'))]);
+      for (const g of gardens) {
+        const mine = beds.filter(b => b.gardenId === g.id).sort((a, b) => String(a.bed).localeCompare(String(b.bed), 'en', { numeric: true })), G = sized(g.topIn), was = [...new Set(mine.map(b => b.w * 12))], odd = mine.filter(b => sized(b.topIn)).length, on = openG.has(g.id);
+        list.append(h('div.cc-toprow', h('button', { type: 'button', 'aria-expanded': String(on), dataset: { garden: g.id }, onclick: () => { if (on) openG.delete(g.id); else openG.add(g.id); paint(); } }, svg(DOWN, '.cc-down'), h('span', g.name), odd ? h('small', plural(odd, 'bed') + (odd === 1 ? ' differs' : ' differ')) : null), field(g.name, G, F || (was.length === 1 ? was[0] : ''), v => set('garden', TOP.garden(g.id), 'topIn', v, g.name), 'g:' + g.id)));
+        if (on) list.append(h('div.cc-topbeds', mine.map(b => h('div' + (bed && b.id === bed.id ? '.here' : ''), h('span', b.bed), field(placeName(b), sized(b.topIn), G || F || b.w * 12, v => set('bed', TOP.bed(b.id), 'topIn', v, placeName(b)), 'b:' + b.id)))));
+      }
+      list.scrollTop = at;
+    }
+    paint(); UI.add(box, [h('header', h('b', 'Bed tops', h('small', 'inches')), h('button.cc-back', { type: 'button', 'aria-label': 'Close', onclick: fold }, '×')), list]); document.body.append(box);
+    const c = (card || anchor).getBoundingClientRect(), w = box.offsetWidth, left = c.left - w - 8; box.style.left = (left > 8 ? left : Math.max(8, (innerWidth - w) / 2)) + 'px'; box.style.top = Math.max(8, Math.min(c.top, innerHeight - box.offsetHeight - 8)) + 'px';
+    const here = list.querySelector('.here'); if (here) list.scrollTop = Math.max(0, here.offsetTop - 120);
   }
 
   // ── a day pressed: the one calendar, which says first what the day would do ──
@@ -424,7 +450,7 @@
   }
   function menu(p, bed) {
     const a = C.H.plantingMenu(p), b = C.H.bedMenu(bed), take = ['succession', 'fail', 'wait'], items = a.items.filter(i => i && take.includes(i[0]));
-    return { title: a.title, sub: App.bedLabel(bed), items: [...items, eng().isSoilBed(bed) ? ['several', 'Several varieties in this bed…', () => toggle('several')] : null, ['use', root.LRFForecast.useOf(eng(), p).personal ? 'Count it as sold' : 'For personal use', () => App.setUse('planting', [p.id], root.LRFForecast.useOf(eng(), p).personal ? 'commercial' : 'personal')], null, ...b.items.filter(i => i && ['layout', 'water'].includes(i[0])), App.state.view === 'map' ? null : ['map', 'Show on the Map', () => { App.setView('map'); C.H.openBedFromMap(bed.id, p.id); }], null, ...a.items.filter(i => i && i[0] === 'remove')].filter((i, k, l) => i || (k && l[k - 1])) };
+    return { title: a.title, sub: App.bedLabel(bed), items: [...items, eng().isSoilBed(bed) ? ['several', 'Several varieties in this bed…', () => toggle('several')] : null, eng().isSoilBed(bed) ? ['tops', 'Bed tops…', () => tops(bed, C.box)] : null, ['use', root.LRFForecast.useOf(eng(), p).personal ? 'Count it as sold' : 'For personal use', () => App.setUse('planting', [p.id], root.LRFForecast.useOf(eng(), p).personal ? 'commercial' : 'personal')], null, ...b.items.filter(i => i && ['layout', 'water'].includes(i[0])), App.state.view === 'map' ? null : ['map', 'Show on the Map', () => { App.setView('map'); C.H.openBedFromMap(bed.id, p.id); }], null, ...a.items.filter(i => i && i[0] === 'remove')].filter((i, k, l) => i || (k && l[k - 1])) };
   }
   const words = t => { const w = String(t).split(' '), last = w.pop(); return [w.length ? w.join(' ') + ' ' : '', h('span.cc-last', last, svg(DOWN, '.cc-down'))]; };
   const shell = (kids, S) => { const box = C.box = h('div.cc', { dataset: { hook: 'cc' } }, kids); if (S) queueMicrotask(() => { const w = box.parentElement; while (w && w.scrollHeight > w.clientHeight + 1 && S.fewer()); }); return [box]; };
@@ -461,5 +487,5 @@
     const o = list.find(q => +q.opening.from <= d && d <= +q.opening.to) || list[0]; if (o) return bare(bed, o.opening, o.fits);
     const next = all.find(q => +q.from > d) || all[all.length - 1]; return next ? crop(next.p, next.r) : null;
   }
-  root.LRFCropCard = { parts, state: C, understand, read, usual, rowsAcross, tapeOf, alike };
+  root.LRFCropCard = { parts, state: C, understand, read, usual, rowsAcross, tapeOf, alike, topOf, tops };
 })(window);

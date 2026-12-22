@@ -7,7 +7,7 @@ A drawing, not a build: no pull request, nothing in the app changes until the ow
     # the plan is not kept here: see "The preview's plan" in the project note claude/crop-card-round-3-2026-12-22.md
     node /home/claude/kit/plan.cjs "$PWD" /tmp/lrf-work/app/data/plan.json /home/claude/kit
     sh /home/claude/kit/build.sh                          # /tmp/cc/Crop-card-round-3.html
-    cd /home/claude/kit && python3 acts.py                # 49 lines: every pull and typed figure, and its Undo
+    cd /home/claude/kit && python3 acts.py                # 58 lines: every pull and typed figure, and its Undo
     python3 fits.py                                       # every planting's card: how many fit a 1707 x 860 window
     python3 phone.py                                      # a drip line pulled by touch at 390 wide
 
