@@ -157,10 +157,10 @@ def seed_on_hand(page, SOWN):
         settle(page)
         mid = js(page, LOTS_OF + "return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent), lots: arg.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan) };", plan)
         check(f"seed on hand [{case}]: Mark all done says the sowings now count as done and their seed stays in stock, offers Undo and Take seed off stock, and no lot has moved",
-              "seed stays in stock" in mid["toast"] and mid["acts"] == ["Undo", "Take seed off stock"] and mid["lots"] == before["lots"], {"toast": mid["toast"], "acts": mid["acts"], "before": before["lots"], "after": mid["lots"]})
+              "seed stays in stock" in mid["toast"] and mid["acts"][:2] == ["Undo", "Take seed off stock"] and mid["lots"] == before["lots"], {"toast": mid["toast"], "acts": mid["acts"], "before": before["lots"], "after": mid["lots"]})
         page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").click()
         settle(page)
-        post = js(page, LOTS_OF + """return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook="toast-action"]')].map(b => b.textContent), lots: arg.plan.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan),
+        post = js(page, LOTS_OF + """return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent), lots: arg.plan.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan),
           rec: arg.sub.map(w => { const p = S.engine.planting(w.id), u = ((p.workflow || {}).seedUse || []); return { id: w.id, day: (p.done || {})[w.kind] || null, planned: w.planned, date: p.date, need: w.need, used: u.reduce((n, x) => n + (Number(x.quantity) || 0), 0) }; }),
           dates: S.plan.plantings.map(p => p.id + '|' + p.date).join(',') };""", {"plan": plan, "sub": sub})
         check(f"seed on hand [{case}]: pressed, each sowing is recorded on the day it was planned, with the plan's own amount as its seed",
@@ -207,7 +207,7 @@ def skipped_or_recorded(page, SOWN):
     n = len(sub) - min(2, len(sub))
     said = "%d sowing%s never recorded now count%s as done" % (n, "" if n == 1 else "s", "s" if n == 1 else "")
     check("a sowing skipped, and one recorded, among those today's nursery work closes: Mark all done says only the others, and offers their seed only where there are any",
-          ("recorded today" in got["toast"] or "tasks recorded" in got["toast"]) and (said in got["toast"] if n else "never recorded" not in got["toast"]) and got["acts"] == (["Undo", "Take seed off stock"] if n else ["Undo"]), {"want": said if n else None, **got})
+          ("recorded today" in got["toast"] or "tasks recorded" in got["toast"]) and (said in got["toast"] if n else "never recorded" not in got["toast"]) and got["acts"][:2 if n else 1] == (["Undo", "Take seed off stock"] if n else ["Undo"]) and (n > 0 or "Take seed off stock" not in got["acts"]), {"want": said if n else None, **got})
     # Mark all done's own Undo, pressed in its answer; then the skip and the record taken back
     page.locator('#toast [data-hook="toast-action"]', has_text="Undo").first.click()
     settle(page)
@@ -749,7 +749,7 @@ def run(pw):
     check("exactly the sowings of those plantings left Late, as many as the answer says", sorted(set(sa["left"]) & set(sb["quiet"])) == sorted(sb["quiet"]) and len(sa["gone"]) >= 1 and all(i in sb["quiet"] for i in sa["left"]), {"quiet": sb["quiet"], **sa})
     # the answer offers to take those sowings' seed off stock; not pressed, nothing changes (his word, Dec 1)
     acts = js(page, "return [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent);")
-    check("its answer offers Take seed off stock beside Undo", acts == ["Undo", "Take seed off stock"], acts)
+    check("its answer offers Take seed off stock beside Undo", acts[:2] == ["Undo", "Take seed off stock"], acts)
     LOTS = "const lots = ids => { const keys = new Set(ids.map(id => LRFSeedLib.sowing(S.engine, S.engine.planting(id)).key)); return ((S.plan.seedInventory || {}).lots || []).filter(l => keys.has(l.key || l.stockKey || l.varietyKey || '')).reduce((n, l) => n + (Number(l.quantity) || 0), 0); };"
     pre = js(page, LOTS + """return { plan: JSON.stringify(S.plan), lots: lots(arg), want: arg.map(id => { const p = S.engine.planting(id), s = LRFSeedLib.sowing(S.engine, p); return { id, day: [E.d2s(s.planned), now].sort()[0], kind: s.kind }; }) };""", sb["quiet"])
     page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").click()
@@ -966,6 +966,187 @@ def run(pw):
             check("on a phone, Late opens its rows in place; Mark all done and a late row's way to put it off are 44 high; nothing runs off the side", po["rows"] == po["want"] and po["all"] >= 44 and po["delay"] >= 44 and po["wide"] == 0, po)
             pp.screenshot(path=str(shots / "phone-late-open.png"))
         browser.close()
+
+    # ── #749: combined working-day seed shortage warning (April 12, 430 px & Nursery Week) + bulk/individual seed use confirmation (June 25, 390 & 430 px) ──
+    b749, p749 = open_page(pw, 430, 900, phone=True, when=(3, 12))
+    wait_until(p749, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+    settle(p749)
+    st749 = js(p749, """const SL = LRFSeedLib, k = 'v:v_named_gcid34';
+      A.editStock('Pewter Heart 100 usable + 50 ordered + 200 excluded', (lib, ctx) => {
+        let next = lib;
+        for (const l of SL.lotsFor(next, k)) next = SL.deleteLot(next, l.id, ctx);
+        next = SL.addLot(next, { key: k, unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, ctx);
+        next = SL.addLot(next, { key: k, unit: 'seeds', quantity: 50, status: 'ordered', year: 2027 }, ctx);
+        return SL.addLot(next, { key: k, unit: 'seeds', quantity: 200, status: 'excluded', year: 2024 }, ctx);
+      }, 'Pewter Heart');
+      V.render();
+      const lines = hooks('tasks-seed-short-line').filter(e => e.dataset.stockKey === k);
+      const rows = hooks('tasks-row').filter(r => r.dataset.line === 'batch:p0426|2027-04-12' || r.dataset.line === 'batch:p0296|2027-04-12');
+      const rowFlags = rows.map(r => (r.querySelector('.tk-flag') || {}).textContent || '');
+      return { count: lines.length, text: lines[0] ? lines[0].querySelector('.card-cal-warn').textContent : '',
+        stockBtn: !!(lines[0] && lines[0].querySelector('[data-hook="tasks-seed-short-stock"]')),
+        swapBtn: !!(lines[0] && lines[0].querySelector('[data-hook="tasks-seed-short-swap"]')),
+        rowFlags, W: document.documentElement.clientWidth,
+        wide: lines[0] ? lines[0].getBoundingClientRect().right > document.documentElement.clientWidth + 1 : true };""")
+    check("#749: at 430 px Pewter Heart shows one inline combined shortage (46 short, 146 needed today, 100 on hand, 50 on order) without per-row seed alerts",
+          st749["count"] == 1 and "Pewter Heart · 46 seeds short · 146 needed today · 100 on hand · 50 on order" == st749["text"]
+          and st749["stockBtn"] and st749["swapBtn"] and not any("Seed short" in f for f in st749["rowFlags"]) and not st749["wide"], st749)
+
+    # Substitutes button opens Swap dialog and cancel leaves plan untouched
+    before_swap = snap(p749)["plan"]
+    p749.locator('[data-hook="tasks-seed-short-line"][data-stock-key="v:v_named_gcid34"] [data-hook="tasks-seed-short-swap"]').click()
+    settle(p749)
+    swap_open = js(p749, "return !!document.querySelector('dialog[open] [data-hook=\"swap-apply\"]');")
+    if swap_open:
+        p749.locator('dialog[open] [data-hook="swap-cancel"]').click()
+        settle(p749)
+    check("#749: Substitutes opens swap sheet on demand and Cancel leaves plan unchanged", swap_open and snap(p749)["plan"] == before_swap)
+
+    # Recording 48 leaves 52 against 98; Undo restores warning; reverse order (98 first) leaves 2 against 48; skip clears warning; receipt clears warning; still-loading hides warning
+    flow749 = js(p749, """const SL = LRFSeedLib, k = 'v:v_named_gcid34';
+      const pewLine = () => hooks('tasks-seed-short-line').find(e => e.dataset.stockKey === k);
+      const flagOf = line => { const r = rowOf(line); return (r && r.querySelector('.tk-flag') || {}).textContent || ''; };
+      A.recordWork([{ id: 'p0426', kind: 'sow' }], { date: '2027-04-12', follow: true }); V.render();
+      const after48 = { line: !!pewLine(), flag98: flagOf('batch:p0296|2027-04-12'), onHand: (A.stockNow()[k + '|seeds'] || {}).onHand };
+      A.undo(); V.render();
+      const afterUndo1 = { line: !!pewLine(), onHand: (A.stockNow()[k + '|seeds'] || {}).onHand };
+      A.recordWork([{ id: 'p0296', kind: 'sow' }], { date: '2027-04-12', follow: true }); V.render();
+      const after98 = { line: !!pewLine(), flag48: flagOf('batch:p0426|2027-04-12'), onHand: (A.stockNow()[k + '|seeds'] || {}).onHand };
+      A.undo(); V.render();
+      A.skipWork([{ id: 'p0426', kind: 'sow' }], '2027-04-12'); V.render();
+      const afterSkip = { line: !!pewLine(), flag98: flagOf('batch:p0296|2027-04-12') };
+      A.undo(); V.render();
+      const ordLot = SL.lotsFor(A.inventoryNow(), k).find(l => l.life === 'ordered');
+      A.editStock('Receive Pewter Heart', (lib, ctx) => SL.receiveLot(lib, ordLot.id, ctx), 'Pewter Heart'); V.render();
+      const afterReceive = { line: !!pewLine(), onHand: (A.stockNow()[k + '|seeds'] || {}).onHand };
+      A.undo(); V.render();
+      // Still-loading state hides combined shortage
+      const savedInv = S.plan.seedInventory, savedRead = S.inventoryRead;
+      S.plan.seedInventory = null; S.inventoryRead = 'loading'; V.render();
+      const whileLoading = hooks('tasks-seed-short').length;
+      S.plan.seedInventory = savedInv; S.inventoryRead = savedRead; V.render();
+      return { after48, afterUndo1, after98, afterSkip, afterReceive, whileLoading };""")
+    check("#749: recording 48 leaves 52 vs 98, reverse order leaves 2 vs 48, skip/receipt clear warning, Undo restores it, and loading hides it",
+          not flow749["after48"]["line"] and flow749["after48"]["onHand"] == 52 and "52 of 98 seeds" in flow749["after48"]["flag98"]
+          and flow749["afterUndo1"]["line"] and flow749["afterUndo1"]["onHand"] == 100
+          and not flow749["after98"]["line"] and flow749["after98"]["onHand"] == 2 and "2 of 48 seeds" in flow749["after98"]["flag48"]
+          and not flow749["afterSkip"]["line"] and "Seed short" not in flow749["afterSkip"]["flag98"]
+          and not flow749["afterReceive"]["line"] and flow749["afterReceive"]["onHand"] == 150
+          and flow749["whileLoading"] == 0, flow749)
+
+    # Review stock link leaves phone mode and opens Seeds on Pewter Heart
+    p749.locator('[data-hook="tasks-seed-short-line"][data-stock-key="v:v_named_gcid34"] [data-hook="tasks-seed-short-stock"]').click()
+    settle(p749)
+    opened_seeds = js(p749, "return { view: S.view, phone: document.body.classList.contains('phone'), panel: ($('sdPanel') || {}).textContent || '' };")
+    check("#749: Review stock link from phone opens Seeds on Pewter Heart",
+          opened_seeds["view"] == "seeds" and not opened_seeds["phone"] and "Pewter Heart" in opened_seeds["panel"], opened_seeds)
+    b749.close()
+
+    # Nursery Week view at 1280 px also shows Pewter Heart combined shortage once
+    bn749, pn749 = open_page(pw, 1280, 900, phone=False, when=(3, 12))
+    wait_until(pn749, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+    nursery_short = js(pn749, """const SL = LRFSeedLib, k = 'v:v_named_gcid34';
+      A.editStock('Pewter Heart 100', (lib, ctx) => {
+        let next = lib;
+        for (const l of SL.lotsFor(next, k)) next = SL.deleteLot(next, l.id, ctx);
+        return SL.addLot(next, { key: k, unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, ctx);
+      }, 'Pewter Heart');
+      LRFTraysView.open('week');
+      const lines = [...document.querySelectorAll('#trWrap [data-hook="tasks-seed-short-line"]')].filter(e => e.dataset.stockKey === k);
+      return { count: lines.length, text: lines[0] ? lines[0].querySelector('.card-cal-warn').textContent : '' };""")
+    check("#749: Nursery Week view shows Pewter Heart combined shortage once",
+          nursery_short["count"] == 1 and "Pewter Heart · 46 seeds short · 146 needed today · 100 on hand" == nursery_short["text"], nursery_short)
+    bn749.close()
+
+    # Part 2: June 25, 2027 at 390 px (Mark all done -> 450 seeds used, 25 from inventory, 425 untracked + Review stock, reload, Undo, individual, fully tracked, partial failure)
+    b25, p25 = open_page(pw, 390, 844, phone=True, when=(5, 25))
+    wait_until(p25, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+    settle(p25)
+    before25 = snap(p25)
+    p25.locator('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click()
+    settle(p25)
+    bulk25 = js(p25, """const ids = ['p0017', 'p0018', 'p0078', 'p0138', 'p0316'];
+      const uses = ids.flatMap(id => ((S.engine.planting(id).workflow || {}).seedUse || []));
+      return { toast: ($('toast').querySelector('span') || {}).textContent || '',
+        acts: [...$('toast').querySelectorAll('[data-hook="toast-action"]')].map(b => b.textContent),
+        tracked: uses.filter(u => !u.untracked).reduce((n, u) => n + u.quantity, 0),
+        untracked: uses.filter(u => u.untracked).reduce((n, u) => n + u.quantity, 0),
+        sableLeft: (A.stockNow()['v:v_named_m2zp87|seeds'] || {}).onHand || 0 };""")
+    check("#749 P2: June 25 Mark all done summarizes 5 sowings completed, 450 seeds used, 25 from inventory, 425 untracked with Undo and Review stock",
+          "5 sowings completed · 450 seeds used · 25 from inventory · 425 untracked" in bulk25["toast"]
+          and bulk25["acts"] == ["Undo", "Review stock"] and bulk25["tracked"] == 25 and bulk25["untracked"] == 425 and bulk25["sableLeft"] == 0, bulk25)
+
+    # Reload preserves recorded amounts and inventory balance (when browser storage is persistent)
+    if js(p25, "return A.storage() !== 'memory';"):
+        wait_until(p25, "(($('saveState') || {}).dataset || {}).state === 'saved'", timeout=10000)
+        p25.reload()
+        p25.wait_for_function("window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+        reloaded25 = js(p25, """const ids = ['p0017', 'p0018', 'p0078', 'p0138', 'p0316'];
+          const uses = ids.flatMap(id => ((S.engine.planting(id).workflow || {}).seedUse || []));
+          return { allDone: ids.every(id => (S.engine.planting(id).done || {}).sow === '2027-06-25'),
+            total: uses.reduce((n, u) => n + u.quantity, 0), sableLeft: (A.stockNow()['v:v_named_m2zp87|seeds'] || {}).onHand || 0 };""")
+        check("#749 P2: reload preserves all 5 sowings, 450 recorded seeds, and 0 remaining in Sable Sprite lot",
+              reloaded25["allDone"] and reloaded25["total"] == 450 and reloaded25["sableLeft"] == 0, reloaded25)
+        b25.close()
+        b25, p25 = open_page(pw, 390, 844, phone=True, when=(5, 25))
+        wait_until(p25, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+        settle(p25)
+        before25 = snap(p25)
+        p25.locator('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click()
+        settle(p25)
+
+    # Undo restores all 5 sowings and Sable Sprite stock (25)
+    js(p25, "A.undo(); return null;")
+    settle(p25)
+    check("#749 P2: Undo after bulk completion restores plan and Sable Sprite stock exactly",
+          snap(p25)["plan"] == before25["plan"] and js(p25, "return (A.stockNow()['v:v_named_m2zp87|seeds'] || {}).onHand || 0;") == 25)
+
+    # Individual completion with partially tracked seed, fully tracked bulk, partial failure, and Review stock button
+    extra25 = js(p25, """const SL = LRFSeedLib;
+      // 1) Individual sowing with partial stock (p0017: 136 needed, 25 on hand -> 25 from inventory, 111 untracked)
+      const r1 = document.querySelector('#swWrap .tk-row[data-line="batch:p0017|2027-06-25"] .tk-tick');
+      r1.click();
+      const indivToast = ($('toast').querySelector('span') || {}).textContent || '';
+      const indivActs = [...$('toast').querySelectorAll('[data-hook="toast-action"]')].map(b => b.textContent);
+      A.undo(); V.render();
+      // 2) Fully tracked bulk: top up all 5 varieties so nothing is untracked -> short confirmation, no Review stock
+      const ids = ['p0017', 'p0018', 'p0078', 'p0138', 'p0316'];
+      A.editStock('cover June 25', (lib, ctx) => {
+        let next = lib;
+        for (const id of ids) { const s = SL.sowing(S.engine, S.engine.planting(id)); next = SL.addLot(next, { key: s.key, unit: 'seeds', quantity: 500, status: 'usable', year: 2026 }, ctx); }
+        return next;
+      }, 'check');
+      V.render();
+      document.querySelector('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click();
+      const fullToast = ($('toast').querySelector('span') || {}).textContent || '';
+      const fullActs = [...$('toast').querySelectorAll('[data-hook="toast-action"]')].map(b => b.textContent);
+      A.undo(); A.undo(); V.render();
+      // 3) Partial failure: pre-record hardening off on p0018 on an earlier day so p0018's sowing on Jun 25 fails order check
+      A.recordWork([{ id: 'p0018', kind: 'harden' }], { date: '2027-06-20', follow: false });
+      const pf = A.recordWork([{ id: 'p0017', kind: 'sow' }, { id: 'p0018', kind: 'sow' }], { date: '2027-06-25', follow: true });
+      const pfSum = pf && pf.seedSummary;
+      A.undo(); A.undo(); V.render();
+      return { indivToast, indivActs, fullToast, fullActs, pfOk: !!pf && pf.done.length === 1 && pf.failed.length === 1 && pfSum.units[0].total === 136 && pfSum.units[0].fromInventory === 25 && pfSum.units[0].untracked === 111 };""")
+    check("#749 P2: individual partially tracked sowing summarizes 136 used / 25 inventory / 111 untracked with Review stock",
+          "136 seeds used · 25 from inventory · 111 untracked" in extra25["indivToast"] and extra25["indivActs"] == ["Undo", "Review stock"], extra25)
+    check("#749 P2: fully tracked bulk sowing keeps short confirmation (450 seeds off stock) and omits Review stock",
+          "450 seeds off stock" in extra25["fullToast"] and "untracked" not in extra25["fullToast"] and extra25["fullActs"] == ["Undo"], extra25)
+    check("#749 P2: partial failure counts only successfully recorded jobs and actual usage", extra25["pfOk"], extra25)
+
+    # Review stock button in toast navigates from phone to Seeds on an affected variety (also checked at 430 px)
+    p25.set_viewport_size({"width": 430, "height": 900})
+    settle(p25)
+    p25.locator('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click()
+    settle(p25)
+    t430 = js(p25, "const t = $('toast'); const r = t.getBoundingClientRect(); return { text: (t.querySelector('span') || {}).textContent || '', ok: r.width > 0 && r.left >= -1 && r.right <= document.documentElement.clientWidth + 1 };")
+    check("#749 P2: June 25 bulk confirmation also fits cleanly at 430 px",
+          "5 sowings completed · 450 seeds used · 25 from inventory · 425 untracked" in t430["text"] and t430["ok"], t430)
+    p25.locator('#toast [data-hook="toast-action"]', has_text="Review stock").click()
+    settle(p25)
+    rev25 = js(p25, "return { view: S.view, phone: document.body.classList.contains('phone'), panel: ($('sdPanel') || {}).textContent || '' };")
+    check("#749 P2: Review stock from bulk toast opens Seeds on an affected variety",
+          rev25["view"] == "seeds" and not rev25["phone"] and any(v in rev25["panel"] for v in ("Sable Gold", "Sable Sprite", "Meadow Tide", "Kestrel Dawn", "Copper Drift")), rev25)
+    b25.close()
 
 with sync_playwright() as pw:
     try: run(pw)
