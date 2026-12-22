@@ -1,0 +1,566 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Scout. A draft belongs to one plan revision and one day. Only an explicit
+   press on the reviewed change can call a planner edit. */
+(function (root) {
+  'use strict';
+  const A = root.LRFApp,
+    F = root.LRFFind,
+    actions = root.LRFRiverActions;
+  const get = id => document.getElementById('p' + id);
+  const box = get('input'),
+    body = get('body'),
+    bar = get('ocket'),
+    pill = get('river');
+  const topics = {
+    tasks: 'sow',
+    harvest: 'sow',
+    stock: 'seeds',
+    forecast: 'harvest',
+    orders: 'orders',
+    map: 'map',
+    nursery: 'trays',
+    crops: 'assume',
+    water: 'water',
+    climate: 'climate',
+  };
+  const examples = [
+    ['Daily briefing', 'Daily briefing'],
+    ['House crop plan', 'Crop plan'],
+    ['Crop fit', 'Crop fit'],
+    ['Crop steering', 'Crop steering'],
+    ['Why this week’s water plan?', 'Why this week’s water plan?'],
+    ['Disease risk', 'Disease risk'],
+    ['Feed links', 'Feed links'],
+    ['Record a harvest', 'I picked '],
+    ['Count seed stock', 'Count '],
+    ['Complete a task', 'I sowed '],
+    ['Move a task', 'Delay sow '],
+    ['Skip a task', 'Skip sow '],
+    ['Add a task note', 'Task note sow '],
+    ['Add a Walk job', 'Remind me to check '],
+    ['Edit a planting', 'Set planting length in '],
+  ];
+  const paths = {
+    close: 'M6 6l12 12M18 6 6 18',
+    mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6',
+    send: 'M12 20V4m-7 7 7-7 7 7',
+    stop: 'M6 6h12v12H6Z',
+  };
+  function icon(id, key) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', paths[key]);
+    svg.append(path);
+    get(id).replaceChildren(svg);
+  }
+  let pending, request, stopVoice, anchor, lastStep;
+  function add(tag, text, parent = body) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+  function button(name, fn, detail, primary) {
+    const node = add('button', name);
+    node.type = 'button';
+    if (detail) add('small', detail, node);
+    if (primary) node.className = 'river-confirm';
+    node.onclick = () => {
+      if (!node.isConnected || bar.hidden || node.disabled) return;
+      stopVoice?.();
+      fn();
+    };
+    return node;
+  }
+  function place() {
+    if (bar.hidden) return;
+    const rect = pill.getBoundingClientRect(),
+      vp = root.visualViewport;
+    const top = Math.max((vp?.offsetTop || 0) + 4, rect.top - 3);
+    bar.style.top = top + 'px';
+    bar.style.right = Math.max(8, innerWidth - rect.right) + 'px';
+    bar.style.maxHeight = Math.max(120, (vp?.height || innerHeight) + (vp?.offsetTop || 0) - top - 10) + 'px';
+  }
+  let growing = false;
+  function clear() {
+    growing = false;
+    root.LRFScoutDay.stop();
+    request?.abort();
+    request = null;
+    body.replaceChildren();
+    get('sheet').scrollTop = 0;
+    get('sheet').hidden = true;
+  }
+  function frame(title, note) {
+    clear();
+    pending = null;
+    get('sheet').hidden = false;
+    if (title) add('strong', title);
+    if (note) add('p', note);
+  }
+  function update() {
+    get('send').hidden = !box.value.trim();
+    get('mic').hidden = !get('send').hidden;
+  }
+  function open() {
+    bar.hidden = get('card').hidden = false;
+    pill.parentElement.dataset.asking = 'true';
+    document.querySelector('.top').classList.add('river-active');
+    get('mark').setAttribute('aria-expanded', 'true');
+    place();
+    box.focus();
+    update();
+  }
+  function close(focus = true) {
+    stopVoice?.();
+    clear();
+    pending = null;
+    box.value = '';
+    bar.hidden = get('card').hidden = true;
+    delete pill.parentElement.dataset.asking;
+    document.querySelector('.top').classList.remove('river-active');
+    get('mark').setAttribute('aria-expanded', 'false');
+    if (focus) get('mark').focus({ preventScroll: true });
+  }
+  function go(id) {
+    close();
+    if (!F.riverGo(id)) {
+      open();
+      frame('Unavailable', 'Check which features are enabled.');
+    }
+  }
+  function offer(route) {
+    if (route) button(route.name, () => go(route.id));
+  }
+  function suggest(all = false) {
+    clear();
+    update();
+    const q = actions.norm(box.value);
+    if (!q && !all) {
+      if (pending) review(pending.draft, pending);
+      return;
+    }
+    get('sheet').hidden = false;
+    if (pending) {
+      add('p', 'Press Enter to review your correction.');
+      return;
+    }
+    const routes = F.riverRoutes();
+    const target = root.LRFRiverNav.request(box.value);
+    const items = examples.filter(([name, start]) => {
+      if (!all && !actions.norm(name + ' ' + start).includes(q)) return false;
+      const insight = root.LRFScoutGrow.request(start);
+      return !insight || root.LRFScoutGrow.offered(insight.index, A);
+    });
+    for (const [name, start] of items.slice(0, all ? items.length : 2)) {
+      button(name, () => {
+        clear();
+        box.value = start;
+        update();
+        box.focus();
+      });
+    }
+    routes
+      .filter(r => all || target.id === r.id || actions.norm(r.name).includes(q))
+      .slice(0, all ? routes.length : 3)
+      .forEach(offer);
+    if (!body.childElementCount) button('Ask Scout', submit);
+  }
+  function stamp() {
+    return { plan: A.state.plan, map: +A.state.date, day: A.today(), source: A.linkService()?.base };
+  }
+  function fresh(s) {
+    return (
+      s.plan === A.state.plan &&
+      s.map === +A.state.date &&
+      s.day === A.today() &&
+      s.source === A.linkService()?.base &&
+      A.state.ready &&
+      !A.state.unreadable
+    );
+  }
+  const stale = () => frame('The plan or date changed', 'Ask again to review the current values.');
+  function undo(step) {
+    if (step && lastStep === step && A.undo({ forStep: step, quiet: true })) {
+      lastStep = null;
+      frame('Change undone');
+    } else frame('Check Undo in the planner', 'This is no longer the last change.');
+  }
+  function commit(previous) {
+    if (previous !== pending || box.value.trim() || !fresh(previous)) return stale();
+    const { draft, info } = previous,
+      next = actions.plan(draft);
+    if (
+      !next.apply ||
+      next.key !== info.key ||
+      JSON.stringify(next.rows) !== JSON.stringify(info.rows) ||
+      next.warning !== info.warning ||
+      next.source !== info.source
+    )
+      return stale();
+    frame('Applying change…');
+    const before = A.state.undo.at(-1);
+    try {
+      const result = next.apply(),
+        step = A.state.undo.at(-1);
+      if (before === step)
+        return frame('Nothing changed', result?.refused || A.lastChange()?.text || 'Check this change in the planner.');
+      if (!next.verify()) return frame('Check the change in the planner', 'Review the record before trying again.');
+      lastStep = step;
+      frame('Applied to the plan', A.lastChange()?.stored === false ? 'Saving failed. Check Backup before leaving.' : next.heading);
+      button('Undo', () => undo(step));
+      offer(F.riverRoutes().find(r => r.id === 'view:' + next.page));
+    } catch (_) {
+      frame('Check the planner', 'I could not verify the change. Review the record before retrying.');
+    }
+  }
+  function review(draft, state) {
+    if (!fresh(state)) return stale();
+    const info = actions.plan(draft);
+    if (info.navigate) {
+      close();
+      info.navigate();
+      return;
+    }
+    frame(info.heading, info.hint);
+    if (info.apply || info.slot) pending = { ...state, draft, info };
+    const current = pending;
+    for (const choice of info.choices || []) {
+      button(choice.label, () => review({ ...draft, [choice.field]: choice.value }, current), choice.detail);
+    }
+    for (const [name, value] of info.rows || []) {
+      const row = add('div', '');
+      add('span', name, row);
+      add('b', value, row);
+    }
+    if (info.source) add('small', info.source);
+    if (info.warning) add('p', info.warning);
+    if (info.apply) button('Confirm · ' + info.heading, () => commit(current), '', true);
+    if (current)
+      button('Cancel', () => {
+        pending = null;
+        clear();
+        box.focus();
+      });
+    else
+      offer(
+        F.riverRoutes().find(
+          r =>
+            r.id ===
+            'view:' +
+              (draft.kind === 'count' ? 'seeds' : draft.kind === 'planting' ? 'map' : draft.kind === 'harvest' ? 'harvest' : 'sow')
+        )
+      );
+  }
+
+  // Permission lasts for the exact displayed submission only. No automatic
+  // retry, history, identifiers, plan, route list or voice data in the body.
+  function service() {
+    const s = A.linkService();
+    return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
+  }
+  async function cloud(text, state) {
+    const s = service();
+    if (!fresh(state) || !s) return stale();
+    frame('Asking Cloudflare AI…');
+    const ctl = (request = new AbortController());
+    const timer = setTimeout(() => ctl.abort(), 25000);
+    try {
+      const res = await fetch(s.base + '/river', {
+        method: 'POST',
+        signal: ctl.signal,
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const data = await res.json();
+      if (request !== ctl) return;
+      if (ctl.signal.aborted) throw Error();
+      if (!fresh(state) || service()?.base !== s.base) return stale();
+      if (res.status === 429) return frame('Daily AI limit reached', 'Local commands still work.');
+      if (!res.ok || typeof data.answer !== 'string' || data.answer.length > 480) throw Error();
+      frame('Cloudflare AI · Advice only', data.answer);
+      add('small', 'No planner action was taken.');
+      // A suggested workflow can be opened deliberately. Re-read every
+      // parameter locally from the submitted words, never from the answer.
+      if (data.topic === 'recordHarvest' || data.topic === 'countSeeds') {
+        const kind = data.topic === 'recordHarvest' ? 'harvest' : 'count';
+        const draft = actions.told(text, kind) && actions.parse(text, kind);
+        if (draft && draft.qty != null && !draft.invalid)
+          button(kind === 'count' ? 'Review seed count' : 'Review harvest', async () => {
+            frame('Checking the plan…');
+            const load = (request = new AbortController());
+            if (kind === 'count') await A.loadInventory();
+            if (!load.signal.aborted) review(draft, state);
+          });
+      }
+      if (Object.hasOwn(topics, data.topic)) offer(F.riverRoutes().find(r => r.id === 'view:' + topics[data.topic]));
+    } catch (_) {
+      if (request === ctl && !bar.hidden) frame('AI unavailable', 'Local commands still work.');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  function unfamiliar(text, query, state, routes) {
+    frame('Find in the planner', text);
+    button('Search', () => {
+      close();
+      F.ask(query);
+    });
+    if (service()) button('Ask Cloudflare AI once', () => cloud(text, state), 'Send only the text above. No plan or history.');
+    button('All actions', () => suggest(true));
+    const ctl = (request = new AbortController());
+    root.LRFRiverNav.suggest(root.LanguageModel, text, routes, ctl.signal).then(id => {
+      if (id && !ctl.signal.aborted && fresh(state)) offer(routes.find(r => r.id === id));
+    });
+  }
+  function briefing(opts, state, offset = 0, list = opts.list) {
+    if (!fresh(state)) return stale();
+    const route = 'tasks:' + opts.when + ':' + opts.scope;
+    if (!F.riverRoutes().some(r => r.id === route)) return frame('Tasks are unavailable.');
+    const day = root.LRFScoutDay,
+      data = day.read(opts);
+    const page = day.page(data, offset);
+    frame(
+      data.heading,
+      data.count + (data.done ? ' · ' + data.done + ' done' : '') + (data.late ? ' · ' + data.late + ' earlier' : '')
+    );
+    box.blur();
+    let speaking;
+    const play = () => {
+      if (!fresh(state)) return stale();
+      if (speaking.textContent === 'Stop') return day.stop();
+      day.speak(list && page.items.length ? page.speech : data.summary, speaking);
+    };
+    speaking = button('Listen', play);
+    if (list) {
+      for (const item of page.items) {
+        add('strong', item.title);
+        add('small', item.detail);
+      }
+      if (page.more) button('Next jobs', () => briefing(opts, state, offset + 3, true));
+      if (offset) button('Previous jobs', () => briefing(opts, state, offset - 3, true));
+      button('Day at a glance', () => briefing(opts, state, 0, false));
+    } else {
+      for (const group of data.groups) {
+        const label = group.id === 'field' ? 'Field' : 'Nursery';
+        button(
+          label + ' · ' + group.rows.length,
+          () => briefing({ ...opts, scope: group.id }, state, 0, true),
+          [...new Set(group.rows.map(t => t.title))].slice(0, 3).join(' · ')
+        );
+      }
+      if (data.rows.length) button('Read my tasks', () => briefing(opts, state, 0, true));
+    }
+    button('Open Tasks', () => (fresh(state) ? go(route) : stale()));
+    play();
+  }
+  function grow(req, state, id, date) {
+    if (!fresh(state)) return stale();
+    let data;
+    try {
+      data = root.LRFScoutGrow.read(req, A, id, date);
+    } catch {
+      return frame('Check the crop plan', 'I could not read the house. Review the planting and try again.');
+    }
+    frame(data.title);
+    growing = true;
+    box.blur();
+    for (const line of data.lines) add('p', line);
+    for (const opt of data.options || []) {
+      button(opt.label, () => grow({ ...req, today: !opt.date && req.today, index: opt.index ?? req.index }, state, opt.id, opt.date));
+    }
+    const route = F.riverRoutes().find(r => r.id === 'view:' + data.page);
+    if (!route) return;
+    const onMap = data.page === 'map' && data.day && data.day !== root.LRFEngine.d2s(A.state.date);
+    if (onMap && Number(data.day.slice(0,4)) !== A.planYear()) return;
+    button('Open ' + route.name + (onMap ? ' · ' + data.day : ''), () => {
+      if (!fresh(state)) return stale();
+      if (onMap) A.setDate(root.LRFEngine.s2d(data.day));
+      go(route.id);
+    });
+  }
+  async function submit() {
+    const text = box.value.trim();
+    if (!text) return;
+    const previous = pending;
+    box.value = '';
+    update();
+    stopVoice?.();
+    if (!A.state.ready || A.state.unreadable) return frame('Open a readable plan first');
+    const state = stamp(),
+      q = actions.norm(text);
+    if (q === 'cancel') return close();
+    if (previous && !fresh(previous)) return stale();
+    if (previous && /^(?:yes|confirm|save|ok|do it)$/.test(q)) return review(previous.draft, previous);
+    const insight = root.LRFScoutGrow.request(text);
+    if (insight && !previous) return grow(insight, state);
+    const daily = root.LRFScoutDay.request(text);
+    if (daily && !previous) return briefing(daily, state);
+    const target = root.LRFRiverNav.request(text),
+      routes = F.riverRoutes();
+    const route = routes.find(r => r.id === target.id || actions.norm(r.name) === actions.norm(target.query));
+    if (route) return go(route.id);
+    if (
+      /\b(?:invoice|invoices|email|send|approve|charge|pay|turn on|turn off|pump|valve|controller|irrigate|run irrigation|start watering|delete|erase)\b/.test(
+        q
+      ) ||
+      /^(?:text|message|call|phone|notify|tell) (?!me\b|us\b|out\b|the crew\b|my crew\b)/.test(q) ||
+      /^(?:turn|crank|raise|lower|set|open|close|start|stop|run) .*\b(?:heat|heaters?|heating|vents?|fans?|louvers?|drip|thermostat|boiler)\b/.test(q) ||
+      /^(?:turn|crank|raise|lower|set) (?:the )?(?:house|greenhouse|tunnel|glass house|plug house)\b.*\b(?:up|down|to \d+|\d+ ?(?:degrees?|f))\b/.test(q)
+    ) {
+      frame('No action taken', 'Use the planner controls for this request.');
+      offer(routes.find(r => r.id === (/water|valve|pump|irrigat|controller/.test(q) ? 'view:water' : 'view:orders')));
+      return;
+    }
+    if (actions.verb(text) === 'menu') {
+      pending = null;
+      suggest(true);
+      return;
+    }
+    if (['undo', 'redo'].includes(actions.verb(text))) {
+      frame('Recent changes', 'Use the planner’s history for other changes.');
+      if (q.startsWith('undo') && lastStep && A.state.undo.at(-1) === lastStep) button('Undo ' + lastStep.label, () => undo(lastStep));
+      return;
+    }
+    const read = root.LRFRiver.parse(text);
+    let draft = actions.parse(text);
+    if (!draft && previous && !read) draft = actions.revise(previous.draft, text, previous.info);
+    if (draft?.kind === 'done' || draft?.kind === 'count' || read?.name === 'seed_stock') {
+      frame('Checking seed inventory…');
+      const ctl = (request = new AbortController());
+      await A.loadInventory();
+      if (ctl.signal.aborted) return;
+      if (!fresh(state)) return stale();
+    }
+    if (draft) return review(draft, state);
+    if (read?.name === 'seed_stock') {
+      frame('Seed stock');
+      for (const row of root.LRFRiver.results(F.river.call(read.name, read.args))) {
+        add('p', row.name);
+        add('small', row.detail);
+      }
+      return;
+    }
+    if (routes.some(r => r.id === 'view:map')) {
+      const bed = root.LRFRiverWalk.resolve(text, A.seenEngine(), anchor?.plan === state.plan ? anchor.id : null, A.state.date);
+      if (bed?.gap) return frame('I don’t have that', bed.message);
+      if (bed?.gardens) {
+        frame('Which garden?', bed.message);
+        for (const name of bed.gardens)
+          button(name, () => {
+            box.value = name + ' bed ' + bed.bed;
+            submit();
+          });
+        return;
+      }
+      if (bed?.id) {
+        anchor = { plan: state.plan, id: bed.id };
+        frame(bed.name, bed.detail);
+        for (const line of bed.lines) add('p', line);
+        button('Show on Map', () => {
+          if (!fresh(state)) return stale();
+          go('view:map');
+          root.LRFCard.openBedFromMap(bed.id);
+        });
+        return;
+      }
+    }
+    unfamiliar(text, target.query, state, routes);
+  }
+  async function listen() {
+    if (stopVoice) {
+      stopVoice();
+      return;
+    }
+    const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
+    clear();
+    const ctl = (request = new AbortController());
+    const supported = await root.LRFRiverWalk.supported(Recognition);
+    if (ctl.signal.aborted) return;
+    if (!supported) return frame('On-device speech unavailable', 'Type your request here.');
+    icon('mic', 'stop');
+    get('mic').setAttribute('aria-pressed', 'true');
+    get('mic').setAttribute('aria-label', 'Stop listening');
+    stopVoice = root.LRFRiverWalk.listen(
+      Recognition,
+      text => {
+        stopVoice();
+        if (text.length > box.maxLength) return frame('Try a shorter request');
+        box.value = text;
+        update();
+        box.focus();
+      },
+      reason => {
+        stopVoice = null;
+        icon('mic', 'mic');
+        get('mic').setAttribute('aria-pressed', 'false');
+        get('mic').setAttribute('aria-label', 'Speak to Scout');
+        if (reason) frame('Microphone off', reason);
+      }
+    );
+  }
+  function init() {
+    icon('voice', 'mic');
+    icon('mic', 'mic');
+    icon('send', 'send');
+    icon('close', 'close');
+    get('home').append(get('mark').firstElementChild.cloneNode(true));
+    get('mark').onclick = open;
+    get('voice').onclick = () => {
+      open();
+      listen();
+    };
+    get('mic').onclick = listen;
+    get('close').onclick = () => close();
+    get('home').onclick = () => box.focus();
+    box.oninput = () => {
+      stopVoice?.();
+      suggest();
+    };
+    get('bar').onsubmit = event => {
+      event.preventDefault();
+      submit();
+    };
+    document.addEventListener(
+      'keydown',
+      e => {
+        if (e.altKey && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+          e.preventDefault();
+          open();
+        } else if (!bar.hidden && e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          close();
+        }
+      },
+      true
+    );
+    document.addEventListener(
+      'pointerdown',
+      e => {
+        if (!bar.hidden && !bar.contains(e.target) && !pill.contains(e.target)) close(false);
+      },
+      true
+    );
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopVoice?.();
+        root.LRFScoutDay.stop();
+      }
+    });
+    for (const event of ['plan', 'date']) A.on(event, () => {
+      root.LRFScoutDay.stop();
+      if (growing) clear();
+    });
+    root.addEventListener('resize', place);
+    root.visualViewport?.addEventListener('resize', place);
+    root.visualViewport?.addEventListener('scroll', place);
+  }
+  root.LRFRiverBar = { init };
+})(window);

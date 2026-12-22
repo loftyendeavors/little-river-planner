@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
  * The tray map: one day's tray sowings as the physical trays they fill. It reads the lines js/sowview.js works out (one line is
  * one act of sowing, with the rows it takes of the trays it shares) and says which rows of which tray each variety takes, what the
@@ -34,25 +35,56 @@
       const tray = gridOf(l);
       if (!tray) { rest.push(l); continue; }
       const g = l.group || null, key = g ? 'g:' + g.id : 'l:' + l.key;
-      if (!sets.has(key)) sets.set(key, { tray, n: whole(g ? g.trays : l.batch.trays), wool: l.kind === 'rockwool', parts: [] });
+      if (!sets.has(key)) sets.set(key, { tray, n: whole(g ? g.trays : l.batch.trays), off: (g && g.trayOffset) || 0, wool: l.kind === 'rockwool', parts: [] });
       // a line that shares trays was told its rows (js/sowview.js); one sown by itself starts its own tray at row 1
       sets.get(key).parts.push({ line: l, from: g && Number.isInteger(l.rowsFrom) ? l.rowsFrom : 0, to: g && Number.isInteger(l.rowsTo) ? l.rowsTo : l.batch.rowsSown });
     }
+    const maxOf = new Map();
+    for (const [key, set] of sets) {
+      const per = set.tray.rows, used = Math.max(Math.ceil(Math.max(...set.parts.map(p => p.to)) / per), 1);
+      set.used = used;
+      const base = key.endsWith('|open') ? key.slice(0, -5) : key;
+      maxOf.set(base, Math.max(maxOf.get(base) || 0, used + set.off));
+    }
     const trays = [];
-    for (const set of sets.values()) {
-      const per = set.tray.rows, cols = set.tray.columns, used = Math.ceil(Math.max(...set.parts.map(p => p.to)) / per);
-      for (let k = 0; k < Math.max(used, 1); k++) {
+    for (const [key, set] of sets) {
+      const per = set.tray.rows, cols = set.tray.columns, off = set.off, used = set.used;
+      const base = key.endsWith('|open') ? key.slice(0, -5) : key;
+      const total = maxOf.get(base) || (used + off);
+      for (let k = 0; k < used; k++) {
         const a = k * per, b = a + per, parts = [];
         for (const p of set.parts) {
           if (p.to <= a || p.from >= b) continue;
           const from = Math.max(p.from, a) - a + 1, to = Math.min(p.to, b) - a, rows = to - from + 1, l = p.line, all = (p.to - p.from) * cols;
-          parts.push({ key: l.key, line: l, name: nameOf(l), crop: l.crop ? l.crop.name : '', from, to, cells: rows * cols,
-            amount: all > 0 && l.amount > 0 ? l.amount * rows * cols / all : 0, unit: l.unit || 'seeds', state: stateOf(l), before: p.from < a, after: p.to > b });
+          const share = all > 0 ? rows * cols / all : 0;
+          const st = stateOf(l);
+          const amt = l.amount > 0 ? l.amount * share : 0;
+          const openAmt = l.openAmount != null ? l.openAmount * share : (st === 'open' ? amt : 0);
+          const doneAmt = l.doneAmount != null ? l.doneAmount * share : (st === 'done' ? amt : 0);
+          const skipAmt = l.skippedAmount != null ? l.skippedAmount * share : (st === 'skipped' ? amt : 0);
+          parts.push({
+            key: l.key,
+            line: l,
+            name: nameOf(l),
+            crop: l.crop ? l.crop.name : '',
+            from,
+            to,
+            cells: rows * cols,
+            amount: amt,
+            openAmount: openAmt,
+            doneAmount: doneAmt,
+            skippedAmount: skipAmt,
+            partial: l.state === 'part',
+            unit: l.unit || 'seeds',
+            state: st,
+            before: p.from < a,
+            after: p.to > b,
+          });
         }
         if (!parts.length) continue;
         parts.sort((x, y) => x.from - y.from);
         const last = parts[parts.length - 1].to;
-        trays.push({ n: trays.length + 1, at: k + 1, of: Math.max(used, 1), id: set.tray.id || 'tray-' + set.tray.cells, cells: set.tray.cells, rows: per, cols, wool: set.wool, name: set.tray.name || '',
+        trays.push({ n: trays.length + 1, at: k + 1 + off, of: total, id: set.tray.id || 'tray-' + set.tray.cells, cells: set.tray.cells, rows: per, cols, wool: set.wool, name: set.tray.name || '',
           crops: [...new Set(parts.map(p => p.crop).filter(Boolean))], parts, emptyFrom: last < per ? last + 1 : null });
       }
     }
@@ -101,14 +133,21 @@
     }
     let mix = 0, unsaid = 0, trays = 0, sheets = 0, pots = 0;
     for (const l of active) {
-      if (l.amount > 0) {
+      const seedAmt = l.state === 'part' && l.openAmount != null ? l.openAmount
+        : l.state === 'done' && l.doneAmount > 0 && l.doneAmount < l.amount ? l.doneAmount
+          : l.amount;
+      if (seedAmt > 0) {
         const id = (l.variety ? 'v:' + l.variety.id : 'c:' + (l.crop && l.crop.id)) + '|' + (l.unit || 'seeds');
         const row = seeds.get(id) || { name: nameOf(l), crop: l.crop ? l.crop.name : '', amount: 0, unit: l.unit || 'seeds', key: l.key };
-        row.amount += l.amount; seeds.set(id, row);
+        row.amount += seedAmt;
+        seeds.set(id, row);
       }
       const b = l.batch;
       if (!b) continue;
-      if (b.medium === 'pots') { pots += whole(b.cells); continue; }
+      if (b.medium === 'pots') {
+        pots += whole(l.state === 'part' && l.openCells != null ? l.openCells : b.cells);
+        continue;
+      }
       const g = l.group || null, key = g ? 'g:' + g.id : 'l:' + l.key;
       if (seen.has(key)) continue;
       seen.add(key);

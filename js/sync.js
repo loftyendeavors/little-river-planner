@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — cloud sync: one copy of the plan kept off this computer, in the grower's own storage.
  *
  * The plan open in this browser is always the one worked on; nothing here waits for a connection. When there is one:
@@ -173,12 +174,13 @@
 
     // The service also reads seed suppliers' pages for the seed library, from its version 2 on. A device that is signed in hands the
     // library's reader the service's address and its own token (never the passphrase); `v` is the version the service last said.
-    const noteVersion = remote => {
+    const noteVersion = (remote, from) => {   // `from`: the address that was asked, which a switch of service meanwhile may have changed
       const v = remote && Number.isInteger(remote.v) ? remote.v : 0;
       if (v && v !== cfg.v) keep({ v });
       // Keep this optional address in memory for this connection only.
       st.chefOrigin = remote?.chefOrigin || '';
       st.orders = remote?.orders === true;
+      st.river = remote?.river === true && from === cfg.url ? from : '';
     };
     const ordersEnabled = () => !!chefOrigin() && st.orders === true;
     const chefOrigin = () => configured() ? st.chefOrigin : '';
@@ -566,8 +568,8 @@
           if (reason === 'change' && cfg.base && st.status === 'in-step' && mode === 'plan' && !behind && host.key() !== cfg.key) { emit(); await push(cfg.base); st.tries = 0; return; }
           if (st.status === 'off' || st.status === 'signin') st.status = 'checking';
           emit();
-          const remote = await call('GET', '/state');
-          st.cloud = remote.plan || null; st.files = remote.files || null; st.checkedAt = Date.now(); st.tries = 0; noteVersion(remote);
+          const from = cfg.url, remote = await call('GET', '/state');
+          st.cloud = remote.plan || null; st.files = remote.files || null; st.checkedAt = Date.now(); st.tries = 0; noteVersion(remote, from);
           if (cfg.sent) {
             // A send was on its way when this browser last heard from the cloud. If the cloud holds that very send (saved by this
             // device, at that instant, of that length), its answer was lost: this browser is in step with it, and the plan to
@@ -613,7 +615,7 @@
       catch (error) { if (error.kind === 'locked') st.until = error.detail && error.detail.until; throw error; }
       if (!got || typeof got.token !== 'string') throw problem('server', 'That address did not answer like the plan sync service.');
       const sameHome = cfg.url === at;
-      if (!sameHome) { st.chefOrigin = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
+      if (!sameHome) { st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
       keep({ url: at, token: got.token, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
       keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });
       st.until = null; st.status = 'checking'; st.loads = host.loads();
@@ -625,8 +627,8 @@
     function openCloud() {
       if (!configured()) return Promise.resolve(false);
       return solo(async () => {
-        const remote = await call('GET', '/state');
-        st.cloud = remote.plan || null; st.files = remote.files || null; st.checkedAt = Date.now(); noteVersion(remote);
+        const from = cfg.url, remote = await call('GET', '/state');
+        st.cloud = remote.plan || null; st.files = remote.files || null; st.checkedAt = Date.now(); noteVersion(remote, from);
         if (!st.cloud) { set('empty'); return false; }
         const before = st.status, ok = await pull('Before opening the plan from the cloud');
         if (!ok) set(before === 'receiving' ? 'newer' : before);
@@ -672,7 +674,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
+    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

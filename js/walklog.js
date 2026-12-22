@@ -1,9 +1,11 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The farm walk's records (#451): what was read at each stop, and his own tasks. Rules only: it keeps and reads; no screen.
  *
  * Both are kept in the water and feed book (plan.lrfNext.waterFeed), which every version of the planner carries whole, so a page
  * still on an older version cannot drop them from a saved file.
  *   walks."<gardenId>|<day>"   one house on one day:
- *     plants    by planting and marked plant (1, or 2 for a second one)      soil    by water zone, or by bed where no zone is set
+ *     plants    by planting and marked plant (1 to 3: the stem check reads three)  soil    by water zone, or by bed where no zone is set
+ *               signs: the second signs seen on it, by the farm model's own ids (farmcore.SECOND_SIGNS)
  *     problems  by problem and where it was seen                             jobs    his one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
@@ -84,13 +86,23 @@
     newClusters: raw => number(raw, 'the new flower clusters', 0, 20),
     fruitSet: raw => word(raw, [true, false], 'whether fruit has set')
   };
-  /** One marked plant. Only what was measured is kept on it. */
+  /** The second signs the farm model reads (farmcore.SECOND_SIGNS), each id once. */
+  const SIGN_IDS = [...new Set(Object.values(F.SECOND_SIGNS || {}).flatMap(side => Object.values(side).flat().map(s => s.id)))];
+  /** The signs seen, each once, in the order given; [] for none. An id the farm model does not know is refused, never dropped. */
+  function signsOf(raw) {
+    if (!given(raw)) return [];
+    if (!Array.isArray(raw)) throw Error('Choose the signs seen from the list.');
+    return [...new Set(raw.map(id => word(id, SIGN_IDS, 'a sign')))];
+  }
+  /** One marked plant. Only what was measured is kept on it, and the second signs seen on it. The row is replaced whole, so its slider and its signs are saved together. */
   function plant(book, gardenId, day, fields) {
-    const row = { plantingId: need(fields.plantingId, 'the planting'), plant: word(Number(fields.plant || 1), [1, 2], 'the marked plant') };
+    const row = { plantingId: need(fields.plantingId, 'the planting'), plant: word(Number(fields.plant || 1), [1, 2, 3], 'the marked plant') };
     if (given(fields.varietyId)) row.varietyId = String(fields.varietyId);
     const measured = Object.keys(MEASURES).filter(key => given(fields[key]));
-    if (!measured.length) throw Error('Enter what was measured on the plant.');
+    const signs = signsOf(fields.signs);
+    if (!measured.length && !signs.length) throw Error('Enter what was measured on the plant.');
     for (const key of measured) row[key] = MEASURES[key](fields[key]);
+    if (signs.length) row.signs = signs;
     return keep(book, gardenId, day, 'plants', row.plantingId + '|' + row.plant, row, fields.at);
   }
   /** The squeeze test: by water zone, by bed where the zone is only proposed, or by bed and spot. */
@@ -179,7 +191,7 @@
   function fixLeak(book, id, day, at) {
     const walk = walks(book).find(w => w.leaks?.[id]?.result === 'found');
     if (!walk || !given(day)) throw Error('Choose a leak and the day it was fixed.');
-    if (walk.leaks[id].fixedAt) return book;
+    if (walk.leaks[id].fixedAt || walk.leaks[id].fixedOn) return book;
     return tick(book, id, day, at);
   }
   /** Save the walk's meter bands, not the next day's readings. The answer still stands without a meter. */
@@ -248,8 +260,13 @@
     const next = tasks[id] ? { ...book, tasks: { ...tasks, [id]: { ...tasks[id], tick: row } } } : book;
     if (!found) return next;
     const repair = { ...found };
-    if (row.on) repair.fixedAt = row.at;
-    else delete repair.fixedAt;
+    if (row.on) {
+      repair.fixedAt = row.at;
+      repair.fixedOn = row.on;
+    } else {
+      delete repair.fixedAt;
+      delete repair.fixedOn;
+    }
     return keep(next, walk.gardenId, walk.date, 'leaks', id, repair, row.at);
   }
   function removeTask(book, id) {
@@ -321,7 +338,7 @@
     return new Set(named.map(row => row.photo).filter(Boolean));
   }
 
-  const api = { SPOTS, keyOf, plant, soil, drain, problem, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, SIGN_IDS, keyOf, plant, soil, drain, problem, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -5,6 +5,7 @@ import { fakeBucket } from './fake_r2.mjs';
 import worker from '../worker/lrf-plan-sync.js';
 import { handle, drain } from '../worker/orders/service.mjs';
 import { target } from '../worker/orders/quickbooks.mjs';
+import { callback } from '../worker/orders/connection.mjs';
 import { monday } from '../worker/orders/book.mjs';
 import ui from '../js/orders.js';
 import Sales from '../js/sales.js';
@@ -246,6 +247,18 @@ test('planner session and restaurant link reach different actions, paused or wit
   assert.equal(reserve.status,200);
   assert.equal((await reserve.json()).stock[0].held,12000);
   assert.equal((await (await chef({action:'menu'})).json()).orders[0].state,'reserved');
+  // Taking a decision back is checked against the live link, as an approval is.
+  const taken = await (await post('orders',list,owner)).json();
+  const back = {input:{...decision.input,action:'reopen',revision:taken.revision},harvest:stock};
+  await put({paused:'1'});
+  assert.equal((await post('orders',back,owner)).status,412);
+  await put();
+  const reopened = await post('orders',back,owner);
+  assert.equal(reopened.status,200);
+  const again = await reopened.json();
+  assert.equal(again.orders[0].state,'pending');
+  assert.equal((await chef({action:'reopen',key:back.input.key})).status,400);
+  assert.equal((await post('orders',{...decision,input:{...decision.input,revision:again.revision}},owner)).status,200);
   const state = await worker.fetch(new Request('https://sync/state',{headers:owner}),env);
   assert.equal((await state.json()).orders,true);
   const other = 'chef/links/'+'b'.repeat(43)+'.json';
@@ -579,4 +592,469 @@ test('deny every product with a reason and release the whole request without an 
   assert.equal(done.stock[0].free,24000);
   await run();
   assert.equal(posts.length,0);
+});
+
+test('background QuickBooks drain keeps book revision so immediate dispatch and next-crate pack succeed', async () => {
+  const {farm,chef,act,run,send,posts,saved}=setup();
+  await chef(cart(item(6000)),'a');
+  await chef(cart(item(6000)),'b');
+  let v=await farm();
+  const orderA=v.orders.find(o=>o.buyer==='a');
+  const orderB=v.orders.find(o=>o.buyer==='b');
+  v=await farm(act(v,'reserve',{key:orderA.key}),harvest,sheet('a'));
+  v=await farm(act(v,'reserve',{key:orderB.key}),harvest,sheet('b'));
+  const packedA=await farm(act(v,'pack',{key:orderA.key,packed:[{amount:6000}]}));
+  await run();
+  assert.equal(posts.length,1);
+  assert.equal((await saved()).revision,packedA.revision);
+  const dispatchedA=await farm(act(packedA,'dispatch',{key:orderA.key}));
+  assert.equal(dispatchedA.orders.find(o=>o.key===orderA.key).dispatchedAt,now);
+  assert.equal(dispatchedA.orders.find(o=>o.key===orderA.key).invoice.number,'202');
+
+  const packedB=await farm(act(dispatchedA,'pack',{key:orderB.key,packed:[{amount:6000}]}));
+  let releaseInvoice;
+  const inflight=new Promise(resolve=>{releaseInvoice=resolve;});
+  let postingStarted;
+  const waitPosting=new Promise(resolve=>{postingStarted=resolve;});
+  const draining=run(async (url,options)=>{
+    if (url.includes('/invoice?')) {
+      postingStarted();
+      await inflight;
+    }
+    return send(url,options);
+  });
+  await waitPosting;
+  assert.equal((await saved()).revision,packedB.revision);
+  const dispatchedB=await farm(act(packedB,'dispatch',{key:orderB.key}));
+  releaseInvoice();
+  await draining;
+  assert.equal(posts.length,2);
+  const afterB=await saved();
+  assert.equal(afterB.revision,dispatchedB.revision);
+  assert.equal(afterB.orders.find(o=>o.key===orderB.key).dispatchedAt,now);
+  assert.equal(afterB.orders.find(o=>o.key===orderB.key).invoice.state,'created');
+
+  await chef(cart(item(4000)),'a');
+  const beforeApprove=await farm();
+  const orderC=beforeApprove.orders.find(o=>o.state==='pending');
+  const approvedC=await farm(act(beforeApprove,'approve',{key:orderC.key}),harvest,sheet('a'));
+  await run(async (url,options)=>{
+    const res=await send(url,options);
+    if (url.includes('/invoice?')) throw Error('Lost reply');
+    return res;
+  });
+  assert.equal((await saved()).revision,approvedC.revision);
+  await run(send,now+86400000);
+  assert.equal((await saved()).revision,approvedC.revision);
+  assert.equal((await farm()).orders.find(o=>o.key===orderC.key).invoice.state,'check');
+  const dispatchedC=await farm(act(approvedC,'dispatch',{key:orderC.key}));
+  assert.equal(dispatchedC.orders.find(o=>o.key===orderC.key).dispatchedAt,now);
+});
+
+test('concurrent background drain ETag writes never fail a grower press or double-post an invoice', async () => {
+  const {env,farm,chef,act,run,posts,saved}=setup();
+  await chef(cart(item(6000)),'a');
+  await chef(cart(item(6000)),'b');
+  let v=await farm();
+  const orderA=v.orders.find(o=>o.buyer==='a');
+  const orderB=v.orders.find(o=>o.buyer==='b');
+  v=await farm(act(v,'reserve',{key:orderA.key}),harvest,sheet('a'));
+  v=await farm(act(v,'reserve',{key:orderB.key}),harvest,sheet('b'));
+  const packedA=await farm(act(v,'pack',{key:orderA.key,packed:[{amount:6000}]}));
+
+  const realGet=env.BOOK.get;
+  let injectDrain=true;
+  env.BOOK.get=async k=>{
+    const obj=await realGet(k);
+    if (injectDrain && k==='orders/v1') {
+      injectDrain=false;
+      await run();
+    }
+    return obj;
+  };
+  let dispatchedA;
+  await assert.doesNotReject(async ()=>{
+    dispatchedA=await farm(act(packedA,'dispatch',{key:orderA.key}));
+  });
+  env.BOOK.get=realGet;
+  assert.equal(posts.length,1);
+  assert.equal(dispatchedA.orders.find(o=>o.key===orderA.key).dispatchedAt,now);
+  assert.equal(dispatchedA.orders.find(o=>o.key===orderA.key).invoice.state,'created');
+
+  const packedB=await farm(act(dispatchedA,'pack',{key:orderB.key,packed:[{amount:6000}]}));
+  await Promise.all([run(),run()]);
+  assert.equal(posts.length,2);
+  assert.equal((await saved()).revision,packedB.revision);
+
+  await chef(cart(item(4000)),'a');
+  const pendingC=(await farm()).orders.find(o=>o.state==='pending');
+  const approvedC=await farm(act(await farm(),'approve',{key:pendingC.key}),harvest,sheet('a'));
+  let injectDispatch=true;
+  env.BOOK.get=async k=>{
+    const obj=await realGet(k);
+    if (injectDispatch && k==='orders/v1') {
+      injectDispatch=false;
+      await farm(act(approvedC,'dispatch',{key:pendingC.key}));
+    }
+    return obj;
+  };
+  await run();
+  env.BOOK.get=realGet;
+  assert.equal(posts.length,3);
+  const finalBook=await saved();
+  const savedC=finalBook.orders.find(o=>o.key===pendingC.key);
+  assert.equal(savedC.dispatchedAt,now);
+  assert.equal(savedC.invoice.state,'created');
+  assert.equal(finalBook.revision,approvedC.revision+1);
+
+  await chef(cart(item(2000)),'b');
+  const pendingD=(await farm()).orders.find(o=>o.state==='pending');
+  await farm(act(await farm(),'approve',{key:pendingD.key}),harvest,sheet('b'));
+  let injectKitchenDrain=true;
+  env.BOOK.get=async k=>{
+    const obj=await realGet(k);
+    if (injectKitchenDrain && k==='orders/v1') {
+      injectKitchenDrain=false;
+      await run();
+    }
+    return obj;
+  };
+  await assert.doesNotReject(()=>chef(cart(item(2000)),'a'));
+  env.BOOK.get=realGet;
+  assert.equal(posts.length,4);
+});
+
+test('an error is said over the orders already on the page, and only a first load shows none',async()=>{
+  const {farm,chef,act}=setup();
+  await chef(cart(item(12000)),'a');
+  const reserved=await farm(act(await farm(),'reserve'),harvest,sheet('a'));
+  const host={inert:false,isConnected:true,innerHTML:'',classList:{ add(){} },closest:()=>null,querySelector:()=>null,querySelectorAll:()=>[]};
+  const press=go=>host.onclick({target:{closest:()=>({dataset:{go},disabled:false})}});
+  let next=async()=>structuredClone(reserved);
+  const source={};
+  await ui.mount(host,input=>next(input),source);
+  assert.match(host.innerHTML,/Kitchen a/);
+  next=async()=>{ throw Error('Orders changed. Refresh before deciding.'); };
+  await press('pack');
+  assert.match(host.innerHTML,/Orders changed\. Refresh before deciding\./);
+  assert.match(host.innerHTML,/Kitchen a/);
+  next=async()=>{ throw Error('Temporary disconnect'); };
+  await source.resume();
+  assert.match(host.innerHTML,/Temporary disconnect/);
+  assert.match(host.innerHTML,/Kitchen a/);
+  const cold={...host,innerHTML:''};
+  await ui.mount(cold,next);
+  assert.match(cold.innerHTML,/Temporary disconnect/);
+  assert.match(cold.innerHTML,/Refresh orders/);
+});
+
+const heads = () => {
+  const s = sheet('a');
+  s.crops[0] = {...s.crops[0],unit:'head',price:2.75,weekly:[105]};
+  return s;
+};
+const lettuce = n => ({action:'submit',id:crypto.randomUUID(),day,items:[{row:'tom',variant:'',unit:'head',amount:n*1000,cents:275}]});
+test('a declined order of 40 heads goes back to review and holds its share again, unless the share is taken',async()=>{
+  const {env,saved} = setup();
+  const s = heads();
+  const chef = input => handle(env,'/kitchen',{input,sheet:s},now);
+  const farm = (input={action:'list'}) => handle(env,'/farm',{input,harvest:[],sheet:s},now);
+  const act = async (key,action,more={}) => farm({action,key,revision:(await farm()).revision,...more});
+  const left = async () => (await chef({action:'menu'})).weeks[0].items.find(i=>i.row==='tom').remaining;
+  await chef(lettuce(40));
+  const asked = (await saved()).orders[0], key = asked.key;
+  await act(key,'decline',{decisions:['Short harvest']});
+  assert.equal(await left(),105000);
+  await act(key,'reopen');
+  assert.equal(await left(),65000);
+  const o = (await saved()).orders[0];
+  assert.equal(o.state,'pending');
+  assert.deepEqual(o.lines,asked.lines);
+  for (const gone of ['approvedAt','declinedAt','planned']) assert.equal(gone in o,false);
+  await assert.rejects(act(key,'reopen'),{status:409});
+
+  await act(key,'decline');
+  await chef(lettuce(80));
+  const before = await saved();
+  await assert.rejects(act(key,'reopen'),e=>e.status===409 && /share no longer covers Tomato/.test(e.message));
+  assert.deepEqual(await saved(),before);
+  // 65 heads is the most that can stand beside the 40.
+  await act((await farm()).orders[0].key,'decline');
+  await chef(lettuce(65));
+  await assert.doesNotReject(act(key,'reopen'));
+  assert.equal(await left(),0);
+});
+test('a reduced approval taken back needs room for the whole request, and frees what it held',async()=>{
+  const {chef,farm,act,saved} = setup();
+  await chef(cart(item(12000),{row:'micro_pea',unit:'tray',amount:2000,variant:'',cents:800}));
+  const v = await farm();
+  const held = await farm(act(v,'reserve',{amounts:[5000,0],decisions:['approve','Below quality standards'],fixed:true}));
+  assert.equal(held.stock.find(s=>s.row==='tom').held,5000);
+  await chef(cart(item(10000)));
+  const first = (await farm()).orders.at(-1).key;
+  await assert.rejects(farm(act(await farm(),'reopen',{key:first})),{status:409});
+  await farm(act(await farm(),'decline'));
+  const view = await farm(act(await farm(),'reopen',{key:first}));
+  const o = view.orders.find(x=>x.key===first);
+  assert.equal(o.state,'pending');
+  assert.ok(o.lines.every(l=>!('approved' in l) && !('sku' in l) && !('reservationReason' in l)));
+  assert.equal(view.stock.find(s=>s.row==='tom').held,0);
+  // and the same order can be decided again
+  assert.equal((await farm(act(view,'reserve',{key:first,amounts:[12000,2000],decisions:['approve','approve']}))).orders.find(x=>x.key===first).state,'reserved');
+  assert.equal((await saved()).orders.at(-1).planned,true);
+  // A fixed share after that keeps its stock whatever the delivery order: nothing of the first approval lingers.
+  await farm(act(await farm(),'reopen',{key:first}));
+  const fixed = await farm(act(await farm(),'reserve',{key:first,amounts:[4000,1000],decisions:['approve','approve'],fixed:true}));
+  assert.equal(fixed.orders.find(x=>x.key===first).planned,false);
+  assert.equal(fixed.stock.find(s=>s.row==='tom').byDay,undefined);
+});
+test('a packed or sent order, a stale page and another kitchen’s link cannot take a decision back',async()=>{
+  const {chef,farm,act,saved} = setup();
+  await chef(cart());
+  const v = await farm();
+  await farm(act(v,'reserve'));
+  await assert.rejects(farm(act(v,'reopen')),{status:409});
+  await assert.rejects(farm(act(await farm(),'reopen'),harvest,sheet('b')),{status:412});
+  await assert.rejects(farm(act(await farm(),'reopen'),harvest,null),{status:412});
+  await farm(act(await farm(),'pack',{packed:[{amount:12000}]}));
+  const packed = await saved();
+  await assert.rejects(farm(act(await farm(),'reopen')),e=>e.status===409 && /packed/.test(e.message));
+  assert.deepEqual(await saved(),packed);
+  await farm(act(await farm(),'dispatch'));
+  await assert.rejects(farm(act(await farm(),'reopen')),{status:409});
+});
+test('an unsent notice of the undone decision is withdrawn, a sent one is corrected once, and the next answer is told',async()=>{
+  const {env,chef,farm,act,saved} = setup();
+  const seen = [];
+  const {sendPending} = await import('../worker/orders/service.mjs');
+  const mail = {ORDER_NOTIFY_TO:'desk@example.invalid',ORDER_FROM:'orders@example.invalid',
+    EMAIL:{send:async m=>{seen.push(m.subject);return {messageId:'accepted'};}}};
+  const kinds = async () => ((await saved()).outbox || []).map(j=>j.subject.replace('[Ordering test] ','').split(' ·')[0]);
+  await chef(cart());
+  await farm(act(await farm(),'decline'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order requested']);
+
+  await farm(act(await farm(),'reserve'));
+  Object.assign(env,mail);
+  await sendPending(env);
+  assert.equal(seen.length,2);
+  for (const k of Object.keys(mail)) delete env[k];
+  // sent as reserved, then declined unsent, then taken back: the desk was last told it was reserved
+  await farm(act(await farm(),'decline'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order back in review']);
+  assert.match((await saved()).outbox[0].text,/earlier answer no longer stands/);
+  await farm(act(await farm(),'reserve'));
+  await farm(act(await farm(),'reopen'));
+  assert.deepEqual(await kinds(),['Order back in review']);
+  await farm(act(await farm(),'reserve'));
+  assert.deepEqual(await kinds(),['Order back in review','Reservation confirmed']);
+  const ids = (await saved()).outbox.map(j=>j.id);
+  assert.equal(new Set(ids).size,ids.length);
+  Object.assign(env,mail);
+  await sendPending(env);
+  assert.equal(seen.length,4);
+  assert.match(seen[3],/Reservation confirmed/);
+});
+test('a notice already on its way when its decision is undone is corrected, and its receipt never drops the next one',async()=>{
+  const {env,chef,farm,act,saved} = setup();
+  const {sendPending} = await import('../worker/orders/service.mjs');
+  await chef(cart());
+  let during = async()=>{};
+  const seen = [];
+  Object.assign(env,{ORDER_NOTIFY_TO:'desk@example.invalid',ORDER_FROM:'orders@example.invalid',
+    EMAIL:{send:async m=>{seen.push(m.subject);const go=during;during=async()=>{};await go();return {messageId:'accepted'};}}});
+  await sendPending(env);
+  await farm(act(await farm(),'reserve'));
+  during = async()=>{
+    await farm(act(await farm(),'reopen'));
+    await farm(act(await farm(),'reserve'));
+  };
+  await sendPending(env);
+  assert.deepEqual(seen.map(s=>s.replace('[Ordering test] ','').split(' ·')[0]),
+    ['Order requested','Reservation confirmed','Order back in review','Reservation confirmed']);
+  assert.equal((await saved()).outbox.length,0);
+});
+
+// The grower's own sign-in, against a made-up Intuit. No request leaves the process.
+function signedOut({production=false}={}) {
+  const env = {BOOK:fakeBucket().bucket,QBO_SANDBOX_ID:'trial',QBO_SANDBOX_SECRET:'trial-secret',...(production?{QBO_CLIENT_ID:'real',QBO_CLIENT_SECRET:'real-secret'}:{})};
+  const calls = [], mails = [];
+  const intuit = {company:'Example Farm',mail:200,lastInvoice:{SalesTermRef:{value:'3'},AllowOnlineCreditCardPayment:true,AllowOnlineACHPayment:true}};
+  const send = async (url,options={}) => {
+    calls.push({url,options});
+    const u = new URL(url), q = u.searchParams.get('query') || '';
+    if (u.pathname.endsWith('/revoke')) return Response.json({});
+    if (u.pathname.endsWith('/tokens/bearer')) return Response.json({access_token:'tok-access',refresh_token:'tok-refresh',expires_in:3600});
+    if (u.pathname.includes('/companyinfo/')) return Response.json({CompanyInfo:{CompanyName:intuit.company}});
+    if (u.pathname.endsWith('/pdf')) return new Response('%PDF-1.4 made up',{headers:{'content-type':'application/pdf'}});
+    if (u.pathname.endsWith('/send')) { mails.push(u); if (intuit.mail==='lost') throw Error('lost'); return Response.json({},{status:intuit.mail}); }
+    if (/from Customer/.test(q)) return Response.json({QueryResponse:{Customer:[
+      {Id:'40',DisplayName:'KITCHEN A LLC',PrimaryEmailAddr:{Address:'books@a.example'}},{Id:'41',DisplayName:'Someone Else'}]}});
+    if (/from Item/.test(q)) return Response.json({QueryResponse:{Item:[{Id:'3',Name:'Vegetables'},{Id:'4',Name:'Flowers'},{Id:'6',Name:'Microgreens'}]}});
+    if (/from Invoice/.test(q)) return Response.json({QueryResponse:{Invoice:[intuit.lastInvoice]}});
+    const b = JSON.parse(options.body);
+    return Response.json({Invoice:{Id:'5',DocNumber:'202',CustomerRef:b.CustomerRef,TotalAmt:b.Line.reduce((n,l)=>n+l.Amount,0)}});
+  };
+  const farm = (input={action:'list'}) => handle(env,'/farm',{input,harvest,sheet:sheet('a'),origin:'https://sync.example'},now,send);
+  const chef = input => handle(env,'/kitchen',{input,sheet:sheet('a')},now,send);
+  const back = (more={},at=now) => callback(env,{code:'once',realmId:'100',...more},at,send);
+  const signIn = async (more) => { const {go} = (await farm({action:'qb-connect'})).qb; return back({state:new URL(go).searchParams.get('state'),...more}); };
+  const settle = (more={}) => farm({action:'qb-save',company:intuit.company,customers:{a:'40'},items:{veg:'3',micro:'6'},kitchens:[{id:'a',name:'Kitchen A'}],...more});
+  const invoices = () => calls.filter(c=>/\/invoice\?requestid=/.test(c.url)).map(c=>({url:c.url,body:JSON.parse(c.options.body)}));
+  const bill = async () => {
+    await chef(cart());
+    const v = await farm();
+    await farm({action:'approve',key:v.orders[0].key,revision:v.revision});
+    await drain(env,send,now);
+    return farm();
+  };
+  return {env,calls,mails,intuit,send,farm,chef,back,signIn,settle,invoices,bill};
+}
+test('signing in opens Intuit with a one-time state, and nothing can be billed until the company is confirmed',async()=>{
+  const {farm,back,signIn,settle,env} = signedOut();
+  assert.equal((await farm()).mode,'off');
+  const go = new URL((await farm({action:'qb-connect'})).qb.go), state = go.searchParams.get('state');
+  assert.equal(go.origin+go.pathname,'https://appcenter.intuit.com/connect/oauth2');
+  assert.equal(go.searchParams.get('redirect_uri'),'https://sync.example/quickbooks/callback');
+  assert.doesNotMatch(String(go),/trial-secret/);
+  assert.equal(await back({state:'guess'}),false);
+  assert.equal(await back({state},now+600001),false);
+  assert.equal(await back({state,realmId:'../1'}),false);
+  assert.equal(await back({state}),true);
+  assert.equal(await back({state}),false);
+  let v = await farm({action:'qb',kitchens:[{id:'a',name:'Kitchen A'}]});
+  assert.equal(v.mode,'off');
+  assert.deepEqual([v.qb.signedIn,v.qb.confirmed,v.qb.company,v.qb.mode],[true,false,'Example Farm','sandbox']);
+  assert.deepEqual([v.qb.kitchens[0].likely,v.qb.kitchens[0].customer,v.qb.items.veg.likely,v.qb.items.micro.likely],['40','','3','6']);
+  assert.doesNotMatch(JSON.stringify(v),/trial-secret|tok-access|tok-refresh|"100"/);
+  await assert.rejects(settle({company:'Another'}),/which company/);
+  await assert.rejects(settle({customers:{a:'999'}}),/Choose a customer/);
+  v = await settle();
+  assert.deepEqual([v.mode,v.billTo.a,v.qb.confirmed],['sandbox','books@a.example',true]);
+  assert.equal((await env.BOOK.get('orders/v1')),null);
+});
+test('a kitchen is billed as before: general item, crop in words, its usual terms and pay buttons',async()=>{
+  const {signIn,settle,bill,invoices} = signedOut();
+  await signIn(); await settle();
+  const v = await bill();
+  assert.equal(v.orders[0].invoice.state,'created');
+  const [{url,body}] = invoices();
+  assert.match(url,/^https:\/\/sandbox-quickbooks\.api\.intuit\.com\/v3\/company\/100\/invoice\?requestid=/);
+  assert.equal(body.CustomerRef.value,'40');
+  assert.deepEqual([body.Line[0].Description,body.Line[0].SalesItemLineDetail.ItemRef.value,body.Line[0].Amount],['Tomato · lb','3',24]);
+  assert.deepEqual([body.SalesTermRef?.value,body.BillEmail.Address,body.AllowOnlineCreditCardPayment,body.AllowOnlineACHPayment],['3','books@a.example',true,true]);
+});
+test('a tray of microgreens goes under Microgreens, and a crop with no item is held',async()=>{
+  const {signIn,settle,chef,farm,env,send,invoices} = signedOut();
+  await signIn(); await settle({items:{micro:'6'}});
+  await chef(cart({row:'micro_pea',unit:'tray',variant:'',cents:800,amount:2000}));
+  let v = await farm();
+  await farm({action:'approve',key:v.orders[0].key,revision:v.revision});
+  await drain(env,send,now);
+  assert.equal(invoices().length,1);
+  assert.equal(invoices()[0].body.Line[0].SalesItemLineDetail.ItemRef.value,'6');
+  await chef(cart()); v = await farm();
+  v = await farm({action:'approve',key:v.orders[0].key,revision:v.revision});
+  assert.equal(v.orders[0].invoice.state,'check');
+});
+test('the invoice PDF is read through the service, and one press mails it once to the address shown',async()=>{
+  const {signIn,settle,bill,farm,mails,intuit} = signedOut();
+  await signIn(); await settle();
+  let v = await bill();
+  const key = v.orders[0].key, send = more => farm({action:'invoice-send',key,revision:v.revision,to:'books@a.example',...more});
+  assert.equal(atob((await farm({action:'invoice-pdf',key})).pdf).slice(0,5),'%PDF-');
+  await assert.rejects(send({to:'other@b.example'}),/address changed/);
+  assert.equal(mails.length,0);
+  v = await send();
+  assert.equal(v.orders[0].invoice.mail.state,'sent');
+  assert.equal(mails[0].searchParams.get('sendTo'),'books@a.example');
+  assert.equal(v.orders[0].invoice.mail.lease,undefined);
+  await assert.rejects(send(),/already sent/);
+  await assert.rejects(send({again:true}),/already sent/);
+  assert.equal(mails.length,1);
+  assert.equal(intuit.mail,200);
+});
+test('two presses mail once, and a lost answer is never repeated by itself',async()=>{
+  const {signIn,settle,bill,farm,mails,intuit,env,send:fetcher} = signedOut();
+  await signIn(); await settle();
+  let v = await bill();
+  intuit.mail = 'lost';
+  const press = () => farm({action:'invoice-send',key:v.orders[0].key,revision:v.revision,to:'books@a.example'});
+  const both = await Promise.allSettled([press(),press()]);
+  assert.equal(both.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(mails.length,1);
+  await drain(env,fetcher,now+300000);
+  v = await farm();
+  assert.equal(v.orders[0].invoice.mail.state,'check');
+  await assert.rejects(press(),/already sent/);
+  assert.equal(mails.length,1);
+});
+test('an address QuickBooks refuses can be tried again',async()=>{
+  const {signIn,settle,bill,farm,mails,intuit} = signedOut();
+  await signIn(); await settle();
+  let v = await bill();
+  intuit.mail = 400;
+  const press = () => farm({action:'invoice-send',key:v.orders[0].key,revision:v.revision,to:'books@a.example'});
+  v = await press();
+  assert.equal(v.orders[0].invoice.mail.state,'failed');
+  intuit.mail = 200;
+  assert.equal((await press()).orders[0].invoice.mail.state,'sent');
+  assert.equal(mails.length,2);
+});
+test('the real keys end the trial: sign in again, confirm again, and no trial invoice is made in the real books',async()=>{
+  const {env,signIn,settle,farm,invoices,bill} = signedOut();
+  await signIn(); await settle();
+  const t = await farm({action:'qb-test'});
+  assert.equal(t.qb.test.number,'202');
+  assert.equal(t.orders.length,0);
+  assert.equal(invoices()[0].body.Line[1].Amount,12.94);
+  Object.assign(env,{QBO_CLIENT_ID:'real',QBO_CLIENT_SECRET:'real-secret'});
+  assert.equal((await farm()).mode,'off');
+  await signIn({realmId:'200'});
+  assert.equal((await farm()).mode,'off');
+  await settle();
+  assert.equal((await farm()).mode,'production');
+  await assert.rejects(farm({action:'qb-test'}),/only in the QuickBooks sandbox/);
+  await bill();
+  assert.match(invoices().at(-1).url,/^https:\/\/quickbooks\.api\.intuit\.com\/v3\/company\/200\//);
+});
+test('signing in to another company clears the matches, the same one keeps them, and disconnecting stops billing',async()=>{
+  const {signIn,settle,farm,calls,back,env} = signedOut();
+  await signIn(); await settle();
+  const again = new URL((await farm({action:'qb-connect'})).qb.go).searchParams.get('state');
+  assert.deepEqual([await back({state:again}),await back({state:again})],[true,false]);
+  assert.equal((await farm()).mode,'sandbox');
+  let v = await farm({action:'qb-disconnect'});
+  assert.equal(v.mode,'off');
+  assert.ok(calls.some(c=>c.url.endsWith('/revoke')));
+  assert.ok(!await env.BOOK.get('oauth/sandbox/100/trial'));
+  await signIn();
+  v = await farm({action:'qb',kitchens:[{id:'a',name:'Kitchen A'}]});
+  assert.deepEqual([v.mode,v.qb.kitchens[0].customer],['off','40']);
+  await signIn({realmId:'300'});
+  v = await farm({action:'qb',kitchens:[{id:'a',name:'Kitchen A'}]});
+  assert.deepEqual([v.mode,v.qb.kitchens[0].customer],['off','']);
+});
+test('saving one kitchen leaves the others matched',async()=>{
+  const {signIn,settle,farm} = signedOut();
+  await signIn(); await settle();
+  const two = [{id:'a',name:'Kitchen A'},{id:'b',name:'Kitchen B'}];
+  let v = await settle({customers:{b:'41'},items:{},kitchens:two});
+  assert.deepEqual(v.qb.kitchens.map(k=>k.customer),['40','41']);
+  v = await settle({customers:{a:''},items:{},kitchens:two});
+  assert.deepEqual(v.qb.kitchens.map(k=>k.customer),['','41']);
+  assert.equal(v.qb.items.veg.item,'3');
+});
+test('Intuit’s return page reaches only the order service, says what happened and gives nothing away',async()=>{
+  const seen = [];
+  const env = {ORDERS:{fetch:async(url,o)=>{ seen.push([url,JSON.parse(o.body)]); return Response.json({ok:seen.length===1}); }}};
+  const go = () => worker.fetch(new Request('https://sync.example/quickbooks/callback?code=c&state=s&realmId=100&x=<b>'),env,{});
+  const good = await go(), bad = await go();
+  assert.deepEqual(seen[0],['https://orders/connect',{code:'c',state:'s',realmId:'100'}]);
+  assert.deepEqual([good.status,bad.status],[200,400]);
+  assert.match(await good.text(),/signed in/);
+  assert.doesNotMatch(await bad.text(),/100|<b>/);
+  assert.equal(good.headers.get('referrer-policy'),'no-referrer');
 });

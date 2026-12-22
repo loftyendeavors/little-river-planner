@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Find: one card that finds anything in the plan and takes the grower there.
  *
  * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by the round button in the header. Type, and the views, gardens,
@@ -706,5 +707,55 @@
     });
   }
 
-  root.LRFFind = { init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };
+  const phone = () => document.body.classList.contains('phone');
+  const here = id => String(id).startsWith('tasks:') ||
+    ['view:sow', 'view:climate', 'view:water', 'action:record-harvest'].includes(id);
+  function destinations() {
+    const out = [...views(), ...actions()];
+    function add(id, name, detail, go) {
+      out.push(thing('action', id, name, [], { detail, go, thumb: { glyph: true } }));
+    }
+    const sow = root.LRFSowView;
+    if (viewOpen('sow') && sow) {
+      for (const [when, title, offset] of [['today', 'Today', 0], ['tomorrow', 'Tomorrow', 1], ['this-week', 'This week', 0], ['next-week', 'Next week', 7]]) {
+        for (const [scope, label] of [['all', 'Tasks'], ['field', 'Field tasks'], ['nursery', 'Nursery tasks']]) {
+          add('tasks:' + when + ':' + scope, title + ' · ' + label, 'Open the work list on Tasks', () => {
+            const date = E.d2s(E.addDays(E.s2d(App.today()), offset));
+            if (App.state.view !== 'sow') App.setView('sow');
+            if (sow.scope() !== scope) sow.setScope(scope);
+            if (when.endsWith('week')) sow.showWeek(date);
+            else sow.show(date);
+          });
+        }
+      }
+    }
+    if (viewOpen('trays') && root.LRFTraysView) {
+      for (const [id, title] of root.LRFTraysView.TABS) {
+        add('nursery:' + id, title, 'Open in Nursery', () => root.LRFTraysView.open(id));
+      }
+    }
+    if (root.LRFFeaturesView && document.getElementById('featuresBtn')?.hidden === false) {
+      add('action:features', 'Features', 'Parts of the planner available on this farm', () => root.LRFFeaturesView.open());
+    }
+    return out;
+  }
+
+  const river = root.LRFRiver?.create(() => {
+    if (!App.state.ready || App.state.unreadable || !viewOpen('seeds') || App.stockBlock()) return null;
+    return { engine: App.state.engine, today: App.today(), inventory: App.inventoryNow() };
+  });
+  function riverRoutes(){return destinations().map(({id,name,detail})=>({id,name,detail}))}
+  function riverGo(id){
+    const t=destinations().find(row=>row.id===id);
+    if(!t)return false;
+    if(phone()&&!here(id))root.LRFSowView.leavePhone();
+    if(phone()&&t.kind==='view'&&id!=='view:openings')root.LRFSowView.openPage(id.slice(5));
+    else{t.go();settle(t)}
+    return true;
+  }
+  function ask(text) {
+    if (phone()) root.LRFSowView.leavePhone();
+    if (open()) { box.value = text; draw(); }
+  }
+  root.LRFFind = { riverRoutes, riverGo, river, ask, init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };
 })(window);

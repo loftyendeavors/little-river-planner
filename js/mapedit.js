@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — editing the layout of the farm.
  *
  * "Edit layout" on the map turns the map from a plan into a drawing of the ground. Nothing here plans a crop: plantings
@@ -1003,10 +1004,14 @@
     change(`Rename ${describe([bed.id])}`, new Map([[bed.id, { bed: text }]]));
   }
   const MEDIA = [
-    ['soil', 'Soil', 'leMediaSoil'],
-    ['bag', 'Grow bags', 'leMediaBag'],
-    ['container', 'Containers', 'leMediaContainer'],
+    ['soil', 'Soil', 'leMediaSoil', null],
+    ['bag', 'Grow bags', 'leMediaBag', 'water'],
+    ['container', 'Containers', 'leMediaContainer', 'crates'],
   ];
+  /** Growing media offered in Edit layout: Grow bags follow Water and feed (#450), Containers follow Crates and containers (#355, #912). */
+  function mediaChoices() {
+    return MEDIA.filter(m => !m[3] || App.feature(m[3]));
+  }
   function houseLinkOf(bed) {
     if (!bed) {
       return null;
@@ -1041,7 +1046,8 @@
   }
   /** How picked beds are grown ('soil' | 'bag' | 'container'; clears media when absent already yields soil, stores 'soil' when legacy use or house link would yield otherwise, #450). */
   function setMedia(value, opts) {
-    if (!MEDIA.some(m => m[0] === value)) {
+    const choice = mediaChoices().find(m => m[0] === value);
+    if (!choice) {
       return false;
     }
     const beds = S.picked.map(bedOf).filter(b => b && kindOf(b) === 'bed');
@@ -1058,7 +1064,7 @@
     if (!changes.size) {
       return false;
     }
-    const word = MEDIA.find(m => m[0] === value)[1].toLowerCase();
+    const word = choice[1].toLowerCase();
     const ok = change(`Set ${describe([...changes.keys()])} to ${word}`, changes);
     if (!ok) {
       refresh();
@@ -1414,7 +1420,8 @@
       h('div.le-offer-acts',
         h('button.btn.primary', { type: 'button', id: 'leOfferSet', onclick: () => resize('l', offer.l) }, `Set ${beds.length === 1 ? 'it' : `all ${beds.length}`} to ${num(offer.l, 1)} ft`),
         h('button.btn', { type: 'button', id: 'leOfferDrop', onclick: () => { S.propose = null; refresh(); } }, beds.length === 1 ? 'Leave it as it is' : 'Leave them as they are'))));
-    if (soil.length) {
+    const choices = soil.length ? mediaChoices() : [];
+    if (choices.length > 1) {
       const mediaSet = [...new Set(soil.map(b => mediaOf(b)))];
       const mediaNow = mediaSet.length === 1 ? mediaSet[0] : '';
       const mediaSwitch = h('div.seg', {
@@ -1422,7 +1429,7 @@
         role: 'group',
         'aria-labelledby': 'leMediaLabel',
         dataset: { hook: 'bed-media', media: mediaNow },
-      }, MEDIA.map(([value, text, id]) => h('button', {
+      }, choices.map(([value, text, id]) => h('button', {
         type: 'button',
         id,
         'aria-pressed': String(mediaNow === value),

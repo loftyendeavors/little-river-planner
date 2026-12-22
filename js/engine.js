@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — planning engine.
  *
  * Pure functions over a plan. A plan is read in the record shapes a full
@@ -308,6 +309,28 @@
         return x.action === 'complete' ? x : null;
       }
       return null;
+    }
+    /** Physical tray row position locked when a tray/rockwool sowing was recorded (#678). */
+    function recordedTraySlot(p) {
+      if (!doneOf(p, 'sow')) return null;
+      const rec = lastWorkRecord(p, 'sow');
+      const s = rec && rec.traySlot;
+      if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+      if (!Number.isInteger(s.from) || s.from < 0 || !Number.isInteger(s.to) || !(s.to > s.from)) return null;
+      if (!Number.isInteger(s.rows) || !(s.rows > 0) || !Number.isInteger(s.cols) || !(s.cols > 0)) return null;
+      if (!Number.isInteger(s.cells) || !(s.cells > 0) || (s.medium !== 'plugs' && s.medium !== 'rockwool')) return null;
+      if (typeof s.group !== 'string' || !s.group) return null;
+      return {
+        from: s.from,
+        to: s.to,
+        rows: s.rows,
+        cols: s.cols,
+        cells: s.cells,
+        medium: s.medium,
+        group: s.group,
+        shared: s.shared === true,
+        at: typeof rec.at === 'string' ? rec.at : ''
+      };
     }
     function sowPushState(p) {
       let at = p && p.date;
@@ -953,10 +976,17 @@
     const sheet = Sow && Sow.ROCKWOOL_SHEET;
     const sowOptions = (p, r) => ({ id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true,
       sowDate: dayText(r.sow), plannedSowDate: dayText(r.plannedSow), fieldDate: dayText(r.field), potUpDate: dayText(potUpDate(r)), hardenDate: dayText(hardenStart(r)) });
+    function defaultRowSpan(plan) {
+      if (!plan || plan.error || plan.legacy || plan.medium === 'pots') return {};
+      if (!Number.isInteger(plan.rowsSown) || !(plan.rowsSown > 0)) return {};
+      return { rowsFrom: 0, rowsTo: plan.rowsSown };
+    }
     function sowSingle(p, r) {
       const plan = Sow.sowingPlan(sowOptions(p, r));
       if (!plan || plan.error) return plan;
-      return { ...plan, batchId: 'individual:' + p.id, batch: plan, memberIds: [p.id], shared: false, allocation: false };
+      const span = defaultRowSpan(plan);
+      const batch = { ...plan, ...span };
+      return { ...batch, batchId: 'individual:' + p.id, batch, memberIds: [p.id], shared: false, allocation: false };
     }
     let sowBuilt = null;
     function sowBuild() {
@@ -977,7 +1007,9 @@
       for (const [key, members] of groups) {
         const result = Sow.sowingBatch({ members: members.map(x => x.opts) });
         if (result.error) { for (const item of members) plans.set(item.p, sowSingle(item.p, item.r)); continue; }
-        const memberIds = members.map(x => x.p.id), shared = members.length > 1, batch = result.plan;
+        const memberIds = members.map(x => x.p.id);
+        const shared = members.length > 1;
+        const batch = { ...result.plan, ...defaultRowSpan(result.plan) };
         for (const item of members) {
           const allocation = result.members.find(x => x.id === item.p.id);
           plans.set(item.p, { ...batch, ...allocation, batchId: key, batch, memberIds, shared, allocation: shared, targetPlants: allocation.plants, extraCells: Math.max(0, allocation.cells - allocation.minimumCells) });
@@ -997,35 +1029,263 @@
      * 10 × 20 tray, which is the room it takes on the bench.
      */
     const shareTrays = sowingOn && !(S.lrfNext && S.lrfNext.trays === 'variety');
+    const shortCropName = s => String(s || '').replace(/^micro\s*[·-]?\s*/i, '').trim();
+    function batchSlotOrderKey(b, wool) {
+      const m = b.members[0];
+      const v = m ? variety(m.p.varietyId) : null;
+      const cropName = m && m.r && m.r.c ? String(m.r.c.name || '') : '';
+      const name = v ? String(v.name || '') : shortCropName(cropName);
+      const firstId = String((b.memberIds && b.memberIds[0]) || '');
+      return { wool, cropName, name, firstId };
+    }
+    function compareBatchSlot(a, b, wool) {
+      const ka = batchSlotOrderKey(a, wool);
+      const kb = batchSlotOrderKey(b, wool);
+      if (wool) {
+        const byCrop = ka.cropName.localeCompare(kb.cropName);
+        if (byCrop) return byCrop;
+      }
+      const byName = ka.name.localeCompare(kb.name);
+      if (byName) return byName;
+      return ka.firstId.localeCompare(kb.firstId);
+    }
+    function firstFreeRow(occupied, need) {
+      let pos = 0;
+      let moved = true;
+      while (moved) {
+        moved = false;
+        for (const o of occupied) {
+          if (pos < o.to && pos + need > o.from) {
+            pos = o.to;
+            moved = true;
+          }
+        }
+      }
+      return pos;
+    }
     function shareOut(batches, plans) {
+      const latestByScope = new Map();
+      for (const b of batches) {
+        const plan = b.plan;
+        if (!plan || plan.legacy || plan.medium === 'pots') continue;
+        const scope = plan.medium === 'rockwool' ? 'rockwool' : 'crop:' + (b.members[0] && b.members[0].r.c.id || '');
+        for (const m of b.members) {
+          const d = doneOf(m.p, 'sow');
+          if (d && (!latestByScope.has(scope) || d > latestByScope.get(scope))) latestByScope.set(scope, d);
+        }
+      }
+      const todayOpt = isIsoDay(options.today) ? options.today : null;
+      const cutoffFor = list => {
+        const plan = list[0] && list[0].plan;
+        const scope = plan && plan.medium === 'rockwool' ? 'rockwool' : 'crop:' + (list[0] && list[0].members[0] && list[0].members[0].r.c.id || '');
+        const latest = latestByScope.get(scope) || null;
+        return todayOpt && (!latest || todayOpt > latest) ? todayOpt : latest;
+      };
+
+      const batchDoneDay = b => {
+        let day = null;
+        for (const m of b.members) {
+          const d = doneOf(m.p, 'sow');
+          if (d && (!day || d > day)) day = d;
+        }
+        return day;
+      };
+      const slotTime = s => {
+        const t = s && s.at ? Date.parse(s.at) : NaN;
+        return Number.isFinite(t) ? t : null;
+      };
+      const compareLockedSlot = (a, b) => {
+        const sa = a._lockedSlot;
+        const sb = b._lockedSlot;
+        const ta = slotTime(sa);
+        const tb = slotTime(sb);
+        if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+        if (ta !== null || tb !== null) return ta !== null ? -1 : 1;
+        const atA = (sa && sa.at) || '';
+        const atB = (sb && sb.at) || '';
+        if (atA !== atB) return atA < atB ? -1 : 1;
+        return sa.from - sb.from
+          || sa.to - sb.to
+          || String((a.memberIds && a.memberIds[0]) || '').localeCompare(String((b.memberIds && b.memberIds[0]) || ''));
+      };
+      const batchLockedSlot = b => {
+        const plan = b.plan;
+        const tray = plan && plan.tray;
+        if (!tray) return null;
+        const need = Number.isInteger(plan.rowsSown) && plan.rowsSown > 0 ? plan.rowsSown : Math.ceil(plan.cells / (tray.columns || 1));
+        let best = null;
+        for (const m of b.members) {
+          const slot = recordedTraySlot(m.p);
+          if (!slot) continue;
+          if (slot.rows === tray.rows && slot.cols === tray.columns && slot.cells === tray.cells && slot.medium === plan.medium && slot.to - slot.from === need) {
+            if (!best) {
+              best = slot;
+            } else {
+              const tSlot = slotTime(slot);
+              const tBest = slotTime(best);
+              if (tSlot !== null && (tBest === null || tSlot < tBest)) best = slot;
+            }
+          }
+        }
+        return best;
+      };
+
       const groups = new Map();
       for (const b of batches) {
         const plan = b.plan;
         if (!plan || plan.legacy || plan.medium === 'pots' || !plan.cells) continue;
+        const slot = batchLockedSlot(b);
+        if (slot && slot.shared) {
+          b._lockedSlot = slot;
+          if (!groups.has(slot.group)) groups.set(slot.group, []);
+          groups.get(slot.group).push(b);
+          continue;
+        }
+        if (slot && !slot.shared) {
+          b._lockedSlot = slot;
+        }
         let outer;
         try { outer = JSON.parse(b.id); } catch (_) { continue; }
         if (!Array.isArray(outer) || typeof outer[0] !== 'string' || outer[0][0] !== '[') continue;   // a planting that stands alone has no dates to match on
-        const inner = JSON.parse(outer[0]), wool = plan.medium === 'rockwool';
+        const inner = JSON.parse(outer[0]);
+        const wool = plan.medium === 'rockwool';
         // rockwool: the sowing day and the sheet, nothing else has to match.
         // Plug trays: crop, nursery dates, propagation kind, tower flag, and tray shape — not per-variety germ, buffer, spc or station.
         const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], ...outer.slice(1)]);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(b);
       }
-      for (const [id, list] of groups) {
-        if (list.length < 2) continue;
-        const tray = list[0].plan.tray, cells = list.reduce((n, b) => n + b.plan.cells, 0), trays = Math.ceil(cells / tray.cells), area = tray.widthIn * tray.lengthIn;
+
+      function packGroup(id, list, trayOffset = 0) {
+        const hasLockedShared = list.some(b => b._lockedSlot && b._lockedSlot.shared);
+        if (list.length < 2 && !hasLockedShared) return null;
+        const tray = list[0].plan.tray;
         const wool = list[0].plan.medium === 'rockwool';
-        const group = { id, tray, cells, trays, eq: trays * area / Sow.STANDARD_AREA_IN2, ft2: trays * area / 144, apart: list.reduce((n, b) => n + b.plan.trays, 0),
-          medium: list[0].plan.medium, crops: new Set(list.map(b => b.members[0].r.c.id)).size, carriers: wool ? trays : 0,
-          parts: list.map(b => ({ batchId: b.id, first: b.memberIds[0], cells: b.plan.cells, rows: b.plan.rowsSown })) };
+        const occupied = [];
+        const sharedLocked = [];
+        const ownLocked = [];
+        const unlocked = [];
         for (const b of list) {
-          const own = b.plan, share = own.cells / cells;
-          b.plan = { ...own, trays: trays * share, eq: group.eq * share, ft2: group.ft2 * share, ownTrays: own.trays, trayGroup: group };
-          for (const m of b.members) {
-            const mine = plans.get(m.p), part = own.cells ? mine.cells / own.cells : 0;
-            plans.set(m.p, { ...mine, batch: b.plan, trays: b.plan.trays * part, eq: b.plan.eq * part, ft2: b.plan.ft2 * part, traySpace: b.plan.eq * part, trayGroup: group });
+          if (b._lockedSlot && b._lockedSlot.shared) {
+            sharedLocked.push(b);
+          } else if (b._lockedSlot) {
+            ownLocked.push(b);
+          } else {
+            unlocked.push(b);
           }
+        }
+        sharedLocked.sort(compareLockedSlot);
+        for (const b of sharedLocked) {
+          const from = b._lockedSlot.from;
+          const to = b._lockedSlot.to;
+          const sharedClashes = occupied.some(o => from < o.to && to > o.from);
+          if (!sharedClashes) {
+            b._rowsFrom = from;
+            b._rowsTo = to;
+            occupied.push({ from, to });
+          } else {
+            unlocked.push(b);
+          }
+        }
+        ownLocked.sort(compareLockedSlot);
+        for (const b of ownLocked) {
+          const from = b._lockedSlot.from;
+          const to = b._lockedSlot.to;
+          const clashes = occupied.some(o => from < o.to && to > o.from);
+          if (!clashes) {
+            b._rowsFrom = from;
+            b._rowsTo = to;
+            occupied.push({ from, to });
+          } else {
+            unlocked.push(b);
+          }
+        }
+        unlocked.sort((a, b) => compareBatchSlot(a, b, wool));
+        for (const b of unlocked) {
+          const need = Number.isInteger(b.plan.rowsSown) && b.plan.rowsSown > 0 ? b.plan.rowsSown : Math.ceil(b.plan.cells / (tray.columns || 1));
+          const pos = firstFreeRow(occupied, need);
+          b._rowsFrom = pos;
+          b._rowsTo = pos + need;
+          occupied.push({ from: b._rowsFrom, to: b._rowsTo });
+        }
+        const ordered = list.slice().sort((a, b) => a._rowsFrom - b._rowsFrom);
+        const cells = ordered.reduce((n, b) => n + b.plan.cells, 0);
+        // The trays the rows touch, each once: a kept group whose locked rows sit on sheet 3 holds one sheet, not three (#791 reading).
+        const touched = new Set();
+        if (tray.rows > 0) for (const b of ordered) for (let i = Math.floor(b._rowsFrom / tray.rows); i <= Math.floor((b._rowsTo - 1) / tray.rows); i++) touched.add(i);
+        const trays = Math.max(Math.ceil(cells / tray.cells), touched.size);
+        const area = tray.widthIn * tray.lengthIn;
+        const group = {
+          id,
+          tray,
+          cells,
+          trays,
+          eq: trays * area / Sow.STANDARD_AREA_IN2,
+          ft2: trays * area / 144,
+          apart: ordered.reduce((n, b) => n + b.plan.trays, 0),
+          medium: ordered[0].plan.medium,
+          crops: new Set(ordered.map(b => b.members[0].r.c.id)).size,
+          carriers: wool ? trays : 0,
+          ...(hasLockedShared ? { locked: true } : {}),
+          ...(trayOffset > 0 ? { trayOffset } : {}),
+          parts: ordered.map(b => ({ batchId: b.id, first: b.memberIds[0], cells: b.plan.cells, rows: b.plan.rowsSown, from: b._rowsFrom, to: b._rowsTo }))
+        };
+        for (const b of ordered) {
+          const own = b.plan;
+          const share = own.cells / cells;
+          b.plan = {
+            ...own,
+            trays: trays * share,
+            eq: group.eq * share,
+            ft2: group.ft2 * share,
+            ownTrays: own.trays,
+            rowsFrom: b._rowsFrom,
+            rowsTo: b._rowsTo,
+            trayGroup: group
+          };
+          for (const m of b.members) {
+            const mine = plans.get(m.p);
+            const part = own.cells ? mine.cells / own.cells : 0;
+            plans.set(m.p, {
+              ...mine,
+              batch: b.plan,
+              trays: b.plan.trays * part,
+              eq: b.plan.eq * part,
+              ft2: b.plan.ft2 * part,
+              traySpace: b.plan.eq * part,
+              rowsFrom: b._rowsFrom,
+              rowsTo: b._rowsTo,
+              trayGroup: group
+            });
+          }
+        }
+        return group;
+      }
+
+      for (const [id, list] of groups) {
+        const doneList = [];
+        const openList = [];
+        let doneDay = null;
+        for (const b of list) {
+          const d = batchDoneDay(b);
+          if (b._lockedSlot || d) {
+            doneList.push(b);
+            if (d && (!doneDay || d < doneDay)) doneDay = d;
+          } else {
+            openList.push(b);
+          }
+        }
+        const cutoff = cutoffFor(list);
+        const sealed = doneList.length > 0 && openList.length > 0 && !!(cutoff && doneDay && cutoff > doneDay);
+        if (sealed) {
+          const doneGroup = packGroup(id, doneList);
+          const per = doneGroup && doneGroup.tray && doneGroup.tray.rows > 0 ? doneGroup.tray.rows : 0;
+          const keptMax = doneGroup && per > 0
+            ? doneList.reduce((m, b) => Math.max(m, Math.ceil(b._rowsTo / per)), 0)
+            : 0;
+          packGroup(id + '|open', openList, keptMax);
+        } else {
+          packGroup(id, list);
         }
       }
     }
@@ -1037,6 +1297,106 @@
     }
     /** Every sowing batch in the plan: the rounded plan, and the plantings it is raised for. */
     const sowingBatches = () => sowingOn ? (sowBuilt || sowBuild()).batches : [];
+    /** Physical tray slot for a tray/rockwool sowing recorded on `date` (#678).
+     *  Decides sharing from the tray group this planting falls into once sown on `date`,
+     *  and marks it shared only when every partner already recorded in that group was sown on `date`. */
+    function traySlotFor(draft, date) {
+      if (!sowingOn || !draft || typeof draft !== 'object' || !isIsoDay(date)) return null;
+      const baseDraft = calcRaw(draft);
+      if (!baseDraft || baseDraft.rack || !baseDraft.sow || baseDraft.b.active === false || baseDraft.g.active === false) return null;
+      const cleanHistory = draft.workflow && Array.isArray(draft.workflow.history)
+        ? draft.workflow.history.map((x, i, arr) => {
+            if (i === arr.length - 1 && x && x.action === 'complete' && x.kind === 'sow' && own(x, 'traySlot')) {
+              const copyEntry = { ...x };
+              delete copyEntry.traySlot;
+              return copyEntry;
+            }
+            return x;
+          })
+        : null;
+      const simP = cleanHistory ? { ...draft, workflow: { ...draft.workflow, history: cleanHistory } } : draft;
+      const isWool = baseDraft.tw;
+      const scopePlantings = [];
+      let origP = null;
+      for (const q of S.plantings || []) {
+        if (q.id === simP.id) {
+          origP = q;
+          scopePlantings.push(simP);
+          continue;
+        }
+        if (isWool) {
+          const qb = plantingBed(q);
+          if (qb && isTower(qb)) scopePlantings.push(q);
+        } else if (q.cropId === simP.cropId) {
+          scopePlantings.push(q);
+        }
+      }
+      if (!origP) scopePlantings.push(simP);
+      const simToday = isIsoDay(options.today) && options.today > date ? options.today : date;
+      const sim = create({ ...S, plantings: scopePlantings }, lib, { ...options, today: simToday });
+      const r = sim.calc(simP);
+      if (!r || r.rack || !r.sowing) return null;
+      const w = r.sowing;
+      const b = w.batch || w;
+      const tray = b && ((w.trayGroup && w.trayGroup.tray) || b.tray);
+      if (!b || b.legacy || b.medium === 'pots' || !tray) return null;
+      if (!Number.isInteger(b.rowsSown) || !(b.rowsSown > 0) || !(tray.rows > 0) || !(tray.columns > 0)) return null;
+      const g = w.trayGroup || null;
+      let shared = !!(g && Number.isInteger(w.rowsFrom) && w.rowsFrom >= 0 && Number.isInteger(w.rowsTo) && w.rowsTo > w.rowsFrom);
+      if (shared) {
+        const selfIds = new Set(w.memberIds || [simP.id]);
+        for (const q of scopePlantings) {
+          if (selfIds.has(q.id)) continue;
+          const qr = sim.calc(q);
+          const qw = qr && qr.sowing;
+          if (!qw || !qw.trayGroup || qw.trayGroup.id !== g.id) continue;
+          const qDone = doneOf(q, 'sow');
+          if (qDone && qDone !== date) {
+            shared = false;
+            break;
+          }
+        }
+      }
+      let from = shared ? w.rowsFrom : 0;
+      let to = shared ? w.rowsTo : b.rowsSown;
+      if (!g && origP) {
+        // When a shared tray is ticked late/early in one step against one pre-edit engine, each item is alone in `sim`
+        // while partners still sit on the planned day; preserve its pre-edit row span (apart from partners already sown
+        // on another day) so partners recorded together on `date` stay locked in their rows (#678).
+        const prePlantings = [];
+        for (const q of scopePlantings) {
+          const item = q === simP ? origP : q;
+          if (item !== origP) {
+            const otherDone = doneOf(item, 'sow');
+            if (otherDone && otherDone !== date) continue;
+          }
+          prePlantings.push(item);
+        }
+        const pre = create({ ...S, plantings: prePlantings }, lib, { ...options, today: simToday });
+        const pr = pre.calc(origP);
+        const pw = pr && pr.sowing;
+        const pb = pw && (pw.batch || pw);
+        const pTray = pb && ((pw.trayGroup && pw.trayGroup.tray) || pb.tray);
+        if (pw && pw.trayGroup && pb && !pb.legacy && pb.medium === b.medium && pTray
+          && pTray.rows === tray.rows && pTray.columns === tray.columns && pTray.cells === tray.cells
+          && Number.isInteger(pw.rowsFrom) && pw.rowsFrom >= 0
+          && Number.isInteger(pw.rowsTo) && pw.rowsTo > pw.rowsFrom) {
+          from = pw.rowsFrom;
+          to = pw.rowsTo;
+        }
+      }
+      const firstId = (w.memberIds && w.memberIds[0]) || simP.id || '';
+      return {
+        from,
+        to,
+        rows: tray.rows,
+        cols: tray.columns,
+        cells: tray.cells,
+        medium: b.medium,
+        shared,
+        group: shared ? g.id : `own:${firstId}|${date}`
+      };
+    }
     function plannedOutDate(p, r) {
       const b = r.b, sh = b.shelter;
       if (!shelterValid(b)) return null;
@@ -2249,7 +2609,7 @@
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
-      sowingBatches, sowingOn, shareTrays, base: baseOf,
+      sowingBatches, sowingOn, shareTrays, traySlotFor, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,

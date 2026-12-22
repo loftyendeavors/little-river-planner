@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm: the farm's working core (#441). One model for the weekly farm walk, climate, water and feed.
    No screen, no saved data, no network. It reads the plan through the engine (js/engine.js) and the week's readings, and says
    what each house should do next week, why, and what it costs. Screens read only digest(); storage belongs to the plan.
@@ -749,21 +750,61 @@
   }
   // A confirmed leak belongs to the walk. Keep the interval even after the repair:
   // re-reading last week must never turn lost water back into irrigation.
-  function leakIntervals(book, zoneId) {
+  function isDayStr(text) {
+    if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+    return E.d2s(asDate(text)) === text;
+  }
+  function endOfFarmDay(dayStr, farmDay) {
+    const next = addDays(dayStr, 1);
+    let lo = Date.parse(next + 'T00:00:00Z') - 15 * 3600000;
+    let hi = Date.parse(next + 'T00:00:00Z') + 15 * 3600000;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (farmDay(mid) < next) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo - 1;
+  }
+  function leakRepairDay(book, walkDay, row, startDay) {
+    const tick = row.fixedAt && row.id ? book.tasks?.[row.id]?.tick : null;
+    const raw = isDayStr(row.fixedOn) ? row.fixedOn
+      : (tick && tick.at === row.fixedAt && isDayStr(tick.on) ? tick.on : null);
+    if (!raw) return null;
+    const floor = isDayStr(walkDay) ? walkDay : startDay;
+    return raw >= floor ? raw : null;
+  }
+  function resolveLeakEnd(book, walkDay, row, start, farmDay) {
+    const rawEnd = Date.parse(row.fixedAt);
+    const hasFixedAt = row.fixedAt != null && row.fixedAt !== '';
+    const fixedOn = leakRepairDay(book, walkDay, row, farmDay(start));
+    if (fixedOn && (!hasFixedAt || rawEnd >= start)) {
+      if (finite(rawEnd) && rawEnd >= start && farmDay(rawEnd) === fixedOn) return rawEnd;
+      return endOfFarmDay(fixedOn, farmDay);
+    }
+    return rawEnd >= start ? rawEnd : Infinity;
+  }
+  function leakIntervals(book, zoneId, farmDay, tz) {
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const zone = tz || (typeof farmDay === 'function' ? null : Q.farmTimeZone());
+    const dayOf = typeof farmDay === 'function' ? farmDay : (ms => Q.farmDayOf(ms, zone));
     const intervals = [];
     for (const walk of Object.values(book.walks || {})) {
       for (const row of Object.values(walk?.leaks || {})) {
         if (!row || row.zoneId !== zoneId || row.result !== 'found') continue;
         const start = Date.parse(row.foundAt);
-        const end = Date.parse(row.fixedAt);
-        if (finite(start)) intervals.push({ ...row, start, end: end >= start ? end : Infinity });
+        if (!finite(start)) continue;
+        const walkDay = typeof walk?.date === 'string' ? walk.date : null;
+        const end = resolveLeakEnd(book, walkDay, row, start, dayOf);
+        intervals.push({ ...row, walkDay, start, end, tz: zone });
       }
     }
     return intervals.sort((a, b) => a.start - b.start);
   }
-  function lostWater(book, zoneId, at) {
+  function lostWater(book, zoneId, at, timeZone) {
     const ms = Date.parse(at);
-    return leakIntervals(book, zoneId).some(i => ms >= i.start && ms < i.end);
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const tz = Q.farmTimeZone(timeZone);
+    return leakIntervals(book, zoneId, t => Q.farmDayOf(t, tz), tz).some(i => ms >= i.start && ms < i.end);
   }
   // A day may straddle discovery or repair. Apportion its irrigation by the
   // recorded gallons, leaving rain, crop use and probe readings untouched.
@@ -773,11 +814,14 @@
     const tz = Q.farmTimeZone(eng.plan);
     const farmDay = ms => Q.farmDayOf(ms, tz);
     const book = waterFeedOf(eng);
+    const active = intervals.map(i => (i.tz && i.tz !== tz
+      ? { ...i, end: resolveLeakEnd(book, i.walkDay, i, i.start, farmDay), tz }
+      : i));
     let runs;
     return days.map(x => {
-      const overlaps = intervals.some(i => x.date >= farmDay(i.start) && (!finite(i.end) || x.date <= farmDay(i.end)));
+      const overlaps = active.some(i => x.date >= farmDay(i.start) && (!finite(i.end) || x.date <= farmDay(i.end)));
       if (!overlaps || !x.appliedIn) return x;
-      if (finite(Date.parse(x.at))) return lostWater(book, zoneId, x.at) ? { ...x, appliedIn: 0 } : x;
+      if (finite(Date.parse(x.at))) return lostWater(book, zoneId, x.at, tz) ? { ...x, appliedIn: 0 } : x;
       runs ??= W.groups(book, 'run').filter(g => g.chosen.zoneId === zoneId && g.chosen.status !== 'Skipped');
       let total = 0;
       let kept = 0;
@@ -787,14 +831,14 @@
         const { gallons } = W.water(group);
         if (!finite(gallons)) return { ...x, appliedIn: 0 };
         total += gallons;
-        if (!lostWater(book, zoneId, at)) kept += gallons;
+        if (!lostWater(book, zoneId, at, tz)) kept += gallons;
       }
       return { ...x, appliedIn: total > 0 ? x.appliedIn * kept / total : 0 };
     });
   }
 
   function leakState(book, zoneId, date, farmDay) {
-    const intervals = leakIntervals(book, zoneId).filter(i => farmDay(i.start) <= date);
+    const intervals = leakIntervals(book, zoneId, farmDay).filter(i => farmDay(i.start) <= date);
     const open = intervals.find(i => !finite(i.end) || farmDay(i.end) > date);
     const fixed = Math.max(-Infinity, ...intervals.filter(i => finite(i.end) && farmDay(i.end) <= date).map(i => i.end));
     const day = finite(fixed) ? farmDay(fixed) : null;
@@ -1112,6 +1156,190 @@
     const share = raw ? dr / raw : 0;
     const state = lastObs && lastObs.feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
     return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p, share: round(share, 2), state, drainedIn: round(drained, 2), source, observed: lastObs ? lastObs.date : null };
+  }
+  const IDEAL_TOP_PCT = 96;   // Ideal runs from refill + 8 points to 96% (rounds 14–21 kept drawings & js/watercharts.js)
+  const IDEAL_ABOVE_REFILL = 8;
+  function idealTarget(refill) {
+    const dry = clamp(finite(refill) ? refill : 50, 0, IDEAL_TOP_PCT - IDEAL_ABOVE_REFILL);
+    return Math.round((dry + IDEAL_ABOVE_REFILL + IDEAL_TOP_PCT) / 2);
+  }
+  function rootZoneState(level, refill) {
+    if (!finite(level) || !finite(refill)) {
+      return null;
+    }
+    if (level < refill) {
+      return 'Too dry';
+    }
+    if (level < refill + IDEAL_ABOVE_REFILL) {
+      return 'Getting dry';
+    }
+    if (level >= IDEAL_TOP_PCT) {
+      return 'Too wet';
+    }
+    return 'Ideal';
+  }
+  /* FAO-56 daily soil-water balance (Ch. 8, eq. 85) read forward through a sequence of days with forecast ETc and rain (#800).
+     Houses and bag zones count no rain (covered: true). Optional meters and walk observations anchor past days as in bedSoilWater. */
+  function soilWaterForward(zone, days = [], opts = {}) {
+    const z = zone || {};
+    const method = z.method || (z.kind === 'bags' || z.kind === 'bag' ? 'bag' : 'soil');
+    const d0 = SOIL_DEFAULTS[method] || SOIL_DEFAULTS.soil;
+    const taw = finite(z.tawIn) && z.tawIn > 0 ? z.tawIn : d0.tawIn;
+    const seq = Array.isArray(days) ? days : [];
+    const etcAvg = seq.length ? seq.reduce((s, x) => s + (finite(x?.etcIn) ? Math.max(0, x.etcIn) : 0), 0) / seq.length : DEFAULT_ET0_IN;
+    let p;
+    let refill;
+    if (finite(z.refill)) {
+      refill = clamp(z.refill, 0, 100);
+      p = finite(z.p) && z.p > 0 && z.p <= 1 ? z.p : (100 - refill) / 100;
+    } else if (finite(z.p) && z.p > 0 && z.p <= 1) {
+      p = z.p;
+      refill = round(100 * (1 - p), 1);
+    } else {
+      p = depletionP(z.crop, etcAvg * MM_PER_IN);
+      refill = round(100 * (1 - p), 1);
+    }
+    const raw = taw * p;
+    const ideal = idealTarget(refill);
+    const covered = typeof opts.covered === 'boolean'
+      ? opts.covered
+      : typeof z.covered === 'boolean'
+        ? z.covered
+        : (z.kind === 'house' || z.kind === 'bags' || z.kind === 'bag' || method === 'bag');
+    const rate = finite(opts.inPerHour) && opts.inPerHour > 0
+      ? opts.inPerHour
+      : (finite(z.inPerHour) && z.inPerHour > 0 ? z.inPerHour : null);
+    const startDrOpt = finite(opts.startDr) ? opts.startDr : z.startDr;
+    const startLevelOpt = finite(opts.startLevel) ? opts.startLevel : z.startLevel;
+    let dr = raw * 0.5;
+    if (finite(startDrOpt)) {
+      dr = clamp(startDrOpt, 0, taw);
+    } else if (finite(startLevelOpt)) {
+      dr = taw * (1 - clamp(startLevelOpt, 0, 100) / 100);
+    }
+    const startLevel = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+    const metersByDate = new Map();
+    for (const rawReading of opts.meters || []) {
+      const parsed = meterLevelOn(rawReading, p, taw, raw);
+      if (!parsed) {
+        continue;
+      }
+      if (!metersByDate.has(parsed.date)) {
+        metersByDate.set(parsed.date, new Map());
+      }
+      const perMeter = metersByDate.get(parsed.date);
+      const prev = perMeter.get(parsed.id);
+      const prevMs = prev && finite(prev.ms) ? prev.ms : -Infinity;
+      const nextMs = finite(parsed.ms) ? parsed.ms : Infinity;
+      if (!prev || nextMs >= prevMs) {
+        perMeter.set(parsed.id, parsed);
+      }
+    }
+    const driestMeterByDate = new Map();
+    for (const [dKey, perMeter] of metersByDate.entries()) {
+      const list = [...perMeter.values()];
+      if (!list.length) {
+        continue;
+      }
+      list.sort((a, b) => (a.pct - b.pct) || ((finite(b.ms) ? b.ms : -Infinity) - (finite(a.ms) ? a.ms : -Infinity)) || a.id.localeCompare(b.id));
+      driestMeterByDate.set(dKey, list[0]);
+    }
+    const obsByDate = new Map();
+    for (const o of opts.obs || []) {
+      if (!o || !o.date || FEEL[o.feel] === undefined) {
+        continue;
+      }
+      const prev = obsByDate.get(o.date);
+      if (!prev || prev.from === 'probe' || o.from !== 'probe') {
+        obsByDate.set(o.date, o);
+      }
+    }
+    let totalEtc = 0;
+    let totalApplied = 0;
+    let totalRain = 0;
+    let totalCountedRain = 0;
+    let totalDrained = 0;
+    const daily = [];
+    for (const x of seq) {
+      const dateKey = x && x.date ? x.date : null;
+      const etc = finite(x?.etcIn) && x.etcIn > 0 ? x.etcIn : 0;
+      const baseMin = finite(x?.minutes) && x.minutes > 0 ? x.minutes : 0;
+      const extraMin = dateKey && opts.extraMinutes && finite(opts.extraMinutes[dateKey]) ? Math.max(0, opts.extraMinutes[dateKey]) : 0;
+      const totalMin = baseMin + extraMin;
+      let applied = 0;
+      if (finite(x?.appliedIn)) {
+        applied = Math.max(0, x.appliedIn) + (extraMin > 0 && rate ? extraMin / 60 * rate : 0);
+      } else if (totalMin > 0 && rate) {
+        applied = totalMin / 60 * rate;
+      }
+      const rain = covered ? 0 : (finite(x?.rainIn) && x.rainIn > 0 ? x.rainIn : 0);
+      const next = dr - applied - rain + etc;
+      let dp = 0;
+      if (next < 0) {
+        dp = -next;
+        dr = 0;
+      } else {
+        dr = Math.min(next, taw);
+      }
+      const countedRain = Math.max(0, rain - dp);
+      let daySource = 'account';
+      const m = dateKey ? driestMeterByDate.get(dateKey) : null;
+      if (m) {
+        dr = clamp(m.dr, 0, taw);
+        daySource = 'meter';
+      }
+      const o = dateKey ? obsByDate.get(dateKey) : null;
+      if (o && (o.from !== 'probe' || !m)) {
+        dr = clamp(FEEL[o.feel] * raw, 0, taw);
+        daySource = o.from === 'probe' ? 'probe' : 'feel';
+      }
+      const level = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+      const state = rootZoneState(level, refill);
+      totalEtc += etc;
+      totalApplied += applied;
+      totalRain += rain;
+      totalCountedRain += countedRain;
+      totalDrained += dp;
+      daily.push({
+        date: dateKey,
+        drIn: round(dr, 3),
+        level: round(level, 1),
+        levelExact: level,
+        state,
+        etcIn: round(etc, 3),
+        appliedIn: round(applied, 3),
+        rainIn: round(rain, 3),
+        countedRainIn: round(countedRain, 3),
+        drainedIn: round(dp, 3),
+        minutes: totalMin,
+        source: daySource
+      });
+    }
+    const endLevel = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
+    const minLevel = daily.length ? Math.min(...daily.map(d => d.levelExact)) : endLevel;
+    return {
+      tawIn: round(taw, 3),
+      p,
+      rawIn: round(raw, 3),
+      refill: round(refill, 1),
+      ideal,
+      covered,
+      startLevel: round(startLevel, 1),
+      drIn: round(dr, 3),
+      level: round(endLevel, 1),
+      levelExact: endLevel,
+      state: rootZoneState(endLevel, refill),
+      minLevel: round(minLevel, 1),
+      minLevelExact: minLevel,
+      etcIn: round(totalEtc, 3),
+      etcExact: totalEtc,
+      appliedIn: round(totalApplied, 3),
+      rainIn: round(totalRain, 3),
+      countedRainIn: round(totalCountedRain, 3),
+      countedRainExact: totalCountedRain,
+      drainedIn: round(totalDrained, 3),
+      daily
+    };
   }
   /* Match a standing occupant to a water crop key in KC (steered crops plus kcOnly crops such as lettuce, pea, bean).
      Skips microgreens and cover crops and matches whole tokens so pea never matches peanut or cover_oats. */
@@ -4426,15 +4654,22 @@
       !future && !live && over > 0 ? 'Review the night band on dull days at the walk.' : null,
       tomato ? 'Tomato starting value at 5 MJ/m². A partial day cannot set tonight’s band' : 'No tomato benchmark selected');
 
-    const dawn = future ? points(d => d.sunrise_h) : live ? points(d => d.preheatHours) :
+    const logged = live || data.some(d => d.hasDawnLog || finite(d.preheatHours));
+    const dawn = future ? points(d => d.sunrise_h) : logged ? points(d => d.preheatHours) :
       C.dawnProfile(data, profiles.filter(m => m.house === house)).map(d => ({ date: d.date, value: d.hours }));
-    const hours = total(dawn);
+    // Keep an incomplete series on its chart but never quote it as a full total.
+    const covered = logged ? dawn.length === data.length : data.every(d => dawn.some(p => p.date.slice(0,7) === d.date.slice(0,7)));
+    const hours = covered ? total(dawn) : null;
+    const early = points(d => d.earlyHeatHours);
+    const beforeLastHour = !future && logged && covered && early.length === data.length ? total(early) : null;
     const dollars = h => finite(h) && house !== 'glass' ? round(h * 2 * 1.977, 2) : null;
     add('dawn', dawn, future ? 'local hour' : 'h', future ? dawn[0]?.value : hours, future ? 'local hour' : 'h',
-      future ? 'The first sunrise gives a starting point for the dawn rise.' : hours + ' heater hours fell between the dawn rise and sunrise.',
-      future || hours > 0 ? 'Compare the dawn start with one hour before sunrise.' : null,
-      future ? 'Local sunrise' : live ? 'Observed calls before sunrise' : 'Estimated from monthly hourly profiles and the usual dawn start',
-      'not forecast', future ? {} : { estimatedDollars: dollars(hours) });
+      future ? 'The first sunrise gives a starting point for the dawn rise.' :
+        (logged ? '' : 'About ') + hours + ' h of Heat 1 calls fell between the morning stage change and sunrise.',
+      future || (beforeLastHour ?? hours) > 0 ? 'Compare the dawn start with one hour before sunrise.' : null,
+      future ? 'Local sunrise' : logged ? 'Logged calls through sunrise on ' + dawn.length + ' of ' + data.length + ' days. Fuel savings unknown' :
+        'Monthly profile estimate. Check the graph clock against local sunrise',
+      'not forecast', future ? {} : { estimatedDollars: dollars(hours), beforeLastHour });
 
     const night = points(d => C.nightEvidence(d).perHour);
     const earlier = models.house === house && models.before <= now?.date;
@@ -4484,18 +4719,33 @@
       for (const [id, kind, unit] of [['stress', 'high', '°F'], ['gas', 'heat', 'h']]) {
         const model = models[kind];
         const same = model?.kind === kind && model.house === house;
-        const p = same ? points(d => C.climateEstimate(model, house, d)) : [];
-        const score = same && model.forward;
-        const skill = finite(score?.mae) ? 'Earlier weeks only. Mean error ' + round(score.mae, 2) + ' ' + model.unit +
-          ', yesterday ' + round(score.persistence, 2) + ' ' + model.unit + ' on ' + score.n + ' days' : 'not forecast';
+        // A day hotter outside than any this house was tested on is the one that matters most: never a blank, but a floor said as one.
+        const least = d => kind === 'high' && finite(d.omax) && d.omax > model.high ? C.climateEstimate(model, house, { ...d, omax: model.high }) : null;
+        const p = same ? points(d => C.climateEstimate(model, house, d) ?? least(d)) : [];
+        const beyond = same ? data.filter(d => finite(least(d))).map(d => d.date) : [];
+        const scores = same && p.length ? data.map(d => C.climateSkill(model, d)).filter(a => finite(a?.mae)) : [];
+        const near = scores[0], far = scores.at(-1);
+        const say = a => `${round(a.mae, 1)} ${model.unit} at ${a.days} day${a.days === 1 ? '' : 's'} ahead (${round(a.persistence, 1)} for yesterday alone)`;
+        const skill = near ? 'Tested on earlier weeks only. Mean error ' + say(near) + (far !== near ? ', ' + say(far) : '') : 'not forecast';
         const heat = kind === 'heat';
-        const value = p.length === data.length ? (heat ? total(p) : peak(p)) : null;
-        const text = heat ? 'Estimated Heat 1 demand is ' + value + ' h across ' + p.length + ' days.' :
-          'The highest estimated inside temperature is ' + round(value || 0, 1) + ' °F.';
-        add(id, p, unit, value, unit, text, !heat && value >= 85 ? 'Check shade and doors by 9 am.' : null,
+        const called = new Set(p.map(x => x.date)), left = data.filter(d => !called.has(d.date));
+        // The house is never cooler than a hot day outside: 85 °F out there is the same line as 85 °F in here.
+        const hotLeft = heat ? 0 : left.filter(d => d.omax >= 85).length;
+        // A week's heat needs every day. The hottest day called stands even when another day cannot be, so its press is never lost.
+        const value = heat ? (p.length === data.length ? total(p) : null) : peak(p);
+        const text = !finite(value) ? '' : heat ? 'Estimated Heat 1 demand is ' + value + ' h across ' + p.length + ' days.' :
+          (beyond.length ? 'Expect at least ' + round(value, 1) + ' °F inside: ' + beyond.length + ' of ' + data.length + ' days come hotter outside than any day this house was tested on.' :
+            (left.length ? 'On the days that can be called, the highest inside is ' : 'The highest estimated inside temperature is ') + round(value, 1) + ' °F.');
+        const gaps = left.length + ' of ' + data.length + ' days cannot be called' + (hotLeft ? ', ' + hotLeft + ' of them 85 °F or more outside.' : '.');
+        const press = !heat && (value >= 85 || hotLeft) ? 'Check shade and doors by 9 am.' : null;
+        add(id, p, unit, value, unit, heat || !left.length ? text : text + ' ' + gaps, press,
           'Tested with observed outside weather. Forecast error is additional. ' + (heat ? 'Uses the planned daily mean set point' :
-            'Hot days can be missed. Keep live alarms') + (same && !model.usable ? '. Did not clear both tests against yesterday' : ''), skill,
-          heat ? { estimatedDollars: dollars(value) } : { hotDays: score?.hot, caught: score?.caught });
+            'Hot days can be missed. Keep live alarms') + (same && left.length ? '. Days left out would do no better than yesterday, or lie outside what was tested' : ''), skill,
+          heat ? { estimatedDollars: dollars(value) } : { hotDays: near?.hot, caught: near?.caught, atLeast: beyond, uncalled: left.map(d => d.date) });
+        // A day nobody can call is never an all-clear, and a hot one keeps its press even when no day has a figure.
+        const last = readings.at(-1);
+        if (!heat && left.length && press) Object.assign(last, { says: finite(value) ? last.says : gaps, action: press, decision: press });
+        else if (!heat && left.length) last.decision = 'Check the evidence';
       }
     } else {
       const hot = points(d => d.gt90), severe = points(d => d.gt95), warm = points(d => d.gt85);
@@ -4511,6 +4761,117 @@
     return readings;
   }
 
+  /* ---------- Next season's climate settings (#1021) ----------
+     What last season would have been with a setting moved, from each house's own days. seasonTotals works one season out for a set
+     of moves; a move's effect is the difference between two of them, so effects add up to the totals exactly. seasonChanges says
+     which moves the record gives reason for. Nothing here sends.
+     rows, one a house a day, as the archive's house-day-v2 names them: night and rhnight (mean from 8 pm to 5 am), onight and
+     ornight outside, nightOpen (share of the night a vent or the louvers were open), max, omax, omean, ventday, h1h, spd and spn (day
+     and night set points), h1d (Heat 1 hours by day) and h1at (those hours while already at 66, 68, 70, 72 and 74 °F), mj.
+     Each figure has a low, middle and high case, because two of these are estimates (START). */
+  const SEASON = {
+    damp: 85, hot: 90,
+    clears: { low: 1 / 3, mid: 1 / 2, high: 2 / 3 },    // share of the extra damp one more air change an hour clears (closed house 0.5 to 1.5 an hour, Wisconsin Extension)
+    unheated: { low: 3, mid: 5, high: 8 },              // °F a house holds over outside with no heat; A held 5.0 in December 2026
+    heatPerF: { a: 0.34, b: 0.27 },                     // Heat 1 hours a day for each °F, fitted Oct to Dec 2026
+    nightHours: { a: 10, b: 13 }, strayLift: 6,
+    dollarsPerHour: 2 * 1.977, ventDollars: 208 * 1.08 * 10 / 0.82 / 1e5 * 1.977,   // 208 cfm is one air change an hour of 26 × 48 ft; per °F a night
+    warmFrom: '07-20', warmTo: '09-09', dayStops: [66, 68, 70, 72, 74], nightStops: [68, 70, 72, 74]
+  };
+  const mean = list => list.reduce((n, v) => n + v, 0) / list.length;
+  const steam = f => 0.6108 * Math.exp(17.27 * ((f - 32) / 1.8) / ((f - 32) / 1.8 + 237.3));
+  // Heat called for hours and the night still ended under its set point: the heat did not arrive, or did not stay.
+  const weakNight = d => finite(d.night) && finite(d.spn) && d.h1h >= 8 && d.night <= d.spn - 2;
+  // Warm over its set point and well over outside with Heat 1 all but off: something else is heating.
+  const strayNight = d => finite(d.night) && finite(d.onight) && finite(d.spn) && finite(d.h1h) && d.h1h < 2.5 &&
+    d.night >= d.spn + 2 && d.night - d.onight >= 10;
+  const inWarm = d => d.date.slice(5) >= SEASON.warmFrom && d.date.slice(5) <= SEASON.warmTo;
+  // moves: { day, dry, warm, tomato, lit, wide, stray }. day and warm move only the houses named in tomato. The last three are faults found and mended; wide is the °F it takes off.
+  function seasonTotals(rows, moves = {}, how = 'mid') {
+    if (!Array.isArray(rows) || !(how in SEASON.clears)) throw Error('Give the season’s days and low, mid or high.');
+    const out = {};
+    for (const house of ['a', 'b', 'glass']) {
+      const days = rows.filter(d => d.house === house);
+      if (!days.length) continue;
+      const tomato = !!moves.tomato?.includes(house), perF = SEASON.heatPerF[house];
+      let damp = 0, damps = 0, hot = 0, hots = 0, hours = 0, heats = 0, dollars = 0;
+      for (const d of days) {
+        const weak = weakNight(d), stray = house === 'b' && strayNight(d);
+        if (finite(d.h1h)) { hours += d.h1h; heats++; }
+        const nightF = (perF || 0) * (SEASON.nightHours[house] || 0) / 24;
+        // By day: heat goes with how far the set point stands over what the house holds unheated, and a lower one never saves more
+        // than was burned with the house already there. Heat that never arrived is not counted as saved.
+        if (tomato && finite(moves.day) && finite(d.h1d) && finite(d.omean) && finite(d.spd) && !weak && moves.day < d.spd) {
+          const free = d.omean + SEASON.unheated[how];
+          const share = free >= moves.day ? 1 : (d.spd - moves.day) / (d.spd - free);
+          hours -= Math.min(d.h1d * share, d.h1at?.[moves.day] ?? 0);
+        }
+        if (finite(d.night) && finite(d.rhnight) && finite(d.onight) && finite(d.ornight)) {
+          let t = d.night, air = steam(t) * d.rhnight / 100, open = finite(d.nightOpen) ? d.nightOpen : 0;
+          const outside = steam(d.onight) * d.ornight / 100;
+          if (moves.lit && weak) t = Math.max(t, d.spn);
+          // What an unlogged heater burned is in no total: the vents stood open against it, so the air's warmth does not say.
+          if (moves.stray && stray) {
+            t = Math.max(d.spn, Math.min(t, d.onight + SEASON.strayLift));
+            open = 0;
+          }
+          if (moves.dry && perF) {
+            // Only the part of a night the house was shut can gain.
+            if (air > outside) air = outside + (air - outside) * (1 - SEASON.clears[how] * (1 - open));
+            if (d.onight + 5 < t) dollars += SEASON.ventDollars * (t - d.onight) * (1 - open);
+          }
+          if (finite(moves.warm) && tomato && inWarm(d) && moves.warm > t) { hours += nightF * (moves.warm - t); t = moves.warm; }
+          damps++; if (100 * air / steam(t) >= SEASON.damp) damp++;
+        }
+        if (finite(d.max)) {
+          // An open vent cannot bring a house under the air outside.
+          const top = house === 'b' && finite(moves.wide) && finite(d.omax) && d.max > d.omax ? Math.max(d.omax, d.max - moves.wide) : d.max;
+          hots++; if (top > SEASON.hot) hot++;
+        }
+      }
+      const half = n => n >= days.length / 2;   // half the days or more, or there is no figure: a gap is never a zero
+      out[house] = { damp: half(damps) ? damp : null, hot: half(hots) ? hot : null, days: days.length,
+        gas: perF && half(heats) ? Math.round((hours * SEASON.dollarsPerHour + dollars) / 10) * 10 : null };
+    }
+    return out;
+  }
+  const commonest = list => { const n = new Map(); for (const v of list) if (finite(v)) n.set(v, (n.get(v) || 0) + 1); return [...n].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null; };
+  // tomato: the houses that hold tomatoes. guide: the crop guide's { day: [low, high], night: [low, high] } for them, in °F.
+  function seasonChanges(rows, { tomato = [], guide = null } = {}) {
+    const now = seasonTotals(rows), of = h => rows.filter(d => d.house === h), settings = [], checks = [];
+    for (const h of tomato) {
+      const days = of(h), spd = commonest(days.map(d => d.spd)), spn = commonest(days.map(d => d.spn));
+      if (guide?.day && spd > guide.day[1] && days.some(d => finite(d.h1d))) {
+        settings.push({ id: 'day', houses: [h], home: spd, at: SEASON.dayStops.filter(v => v < spd), suggested: Math.round((guide.day[0] + guide.day[1]) / 2), guide: guide.day, costsCrop: false });
+      }
+      // What drying leaves in the weeks outside air is as damp. Warmer nights cost the crop, so this starts where it was.
+      const left = days.filter(inWarm), damp = left.length ? seasonTotals(left, { dry: true })[h].damp : 0;
+      if (guide?.night && damp >= 10) {
+        const kept = left.filter(d => finite(d.night));
+        settings.push({ id: 'warm', houses: [h], home: spn, at: SEASON.nightStops.filter(v => v > spn), suggested: spn, guide: guide.night, costsCrop: true,
+          from: SEASON.warmFrom, to: SEASON.warmTo, averaged: round(mean(kept.map(d => d.night)), 0),
+          warmer: Object.fromEntries(SEASON.nightStops.map(v => [v, round(mean(kept.map(d => Math.max(0, v - d.night))), 1)])) });
+      }
+    }
+    const wet = ['a', 'b'].filter(h => now[h]?.damp >= 10);
+    if (wet.length) settings.push({ id: 'dry', houses: wet, home: false, at: [true], suggested: true, humidity: SEASON.damp, costsCrop: false });
+    for (const h of ['a', 'b']) {
+      const weak = of(h).filter(weakNight);
+      if (h === 'a' && weak.length >= 5) checks.push({ id: 'lit', house: h, nights: weak.length, from: weak[0].date, to: weak.at(-1).date,
+        hours: round(mean(weak.map(d => d.h1h)), 0), night: round(mean(weak.map(d => d.night)), 0), setPoint: commonest(weak.map(d => d.spn)) });
+    }
+    // Two houses built alike, both told to open wide on the same day: the hotter one's vents are worth a look.
+    const a = new Map(of('a').map(d => [d.date, d]));
+    const pairs = of('b').map(d => [a.get(d.date), d]).filter(([x, y]) => x?.ventday >= 90 && y.ventday >= 90 && finite(x.max) && finite(y.max));
+    const by = pairs.length ? mean(pairs.map(([x, y]) => y.max - x.max)) : 0, hotter = pairs.filter(([x, y]) => y.max > x.max).length;
+    if (pairs.length >= 10 && by >= 2 && hotter >= pairs.length * 0.75) checks.push({ id: 'wide', house: 'b', days: pairs.length, hotter, by: round(by, 0) });
+    const stray = of('b').filter(strayNight);
+    if (stray.length >= 7) checks.push({ id: 'stray', house: 'b', nights: stray.length, from: stray[0].date, to: stray.at(-1).date,
+      night: round(mean(stray.map(d => d.night)), 0), setPoint: commonest(stray.map(d => d.spn)) });
+    const order = ['day', 'dry', 'warm'];
+    return { now, settings: settings.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)), checks, canSend: false };
+  }
+
   // Read a single private archive response. Prefer the study metrics to
   // generic day summaries, and never let a partial log replace a whole day.
   function archiveClimate(day, asOf, zone) {
@@ -4522,7 +4883,7 @@
     const original = ref('headgrower-day-v1');
     const metrics = { ...(original?.n >= 22 ? original : {}), ...paired, ...study };
     const full = raw.observedHours >= 22;
-    const past = { ...(full ? raw : {}), ...(paired || study || original?.n >= 22 ? metrics : {}), house, date };
+    const past = { ...(full ? raw : {}), hasDawnLog: !!samples?.length, ...(paired || study || original?.n >= 22 ? metrics : {}), house, date };
     if (full && raw.rhHours < 22) {
       for (const k of ['lmrun', 'gmwet', 'vpdNight', 'dryDay']) past[k] = metrics[k] ?? null;
     }
@@ -4558,11 +4919,11 @@
       action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
   }
 
-  const api = { doorContext, climateReadings, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
+  const api = { doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
     weekPlan, removalRecord, answered, digest,
-    PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
+    PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;

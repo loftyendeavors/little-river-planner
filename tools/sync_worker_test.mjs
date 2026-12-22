@@ -373,6 +373,10 @@ for (const wildcard of [true, false, 'throws']) {
   check('wrong passphrase on a friend farm writes only that farm\'s guard',
     r.status === 401 && gW.store.has('farms/meadow/guard') && !gW.store.has('guard') && !gW.store.has('farms/hollow-oak/guard'), [r.status, [...gW.store.keys()]]);
   const mTok = await loginFarm(gW, 'meadow', MEADOW_KEY);
+  gW.env.RIVER_AI = { run:async () => { throw Error('No AI on shared farms'); } };
+  check('a valid friend token never gets Scout even with the binding present',
+    (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
+    !(await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json()).river);
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
   check('friend farm login gives a farm-scoped v2 token containing no passphrase',
     mTok.status === 200 && /^v2\.meadow\.\d+\./.test(mTok.token) && !mTok.token.includes(MEADOW_KEY) && mStateOk, [mTok, mStateOk]);
@@ -998,6 +1002,37 @@ for (const wildcard of [true, false, 'throws']) {
   check('a temporary pause does not destroy the original link', (await getSheet(other)).crops[0]?.weekly[week+2] === 6);
   const original = await updates.manage(temporarilyMissing);
   check('a second lookup keeps the existing link', original.url === other.url);
+  // The interview's answers reach the farm as preferences, apart from amounts, and outlast a plan change.
+  const otherRequests = async () => (await ask(site, 'chef/requests', { token: farm.token, headers: { 'x-lrf-base': revision } })).json();
+  const choose = (data) => worker.fetch(new Request('https://sync/chef/s/' + tokenOf(other) + '/batches', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
+  }), site.env);
+  const liked = (await getSheet(other)).crops[0];
+  const answersFor = answer => ({ picks: { [liked.id]: answer, 'not-on-sheet': 'yes' }, hearts: { [liked.id]: [liked.varieties[0].id, 'not-real'] } });
+  const batchBefore = JSON.stringify((await (await feed(other)).json()).batch);
+  const startVersion = await versionOf(other);
+  const kept = await (await choose({ choices: answersFor('yes'), version: startVersion })).json();
+  const shown = (await otherRequests()).choices.find(c => c.restaurant.id === 'b');
+  check('interview answers reach the farm with names from its own sheet, and nothing the sheet does not hold',
+    kept.saved && kept.version !== startVersion && shown?.items.length === 1 && shown.items[0].answer === 'yes' && shown.items[0].name === liked.name &&
+    shown.items[0].varieties.length === 1 && !/not-on-sheet|not-real/.test(JSON.stringify(shown)), shown);
+  check('interview answers are not demand and leave the sent plan as it was',
+    JSON.stringify((await (await feed(other)).json()).batch) === batchBefore);
+  check('the same answers again change nothing', (await (await choose({ choices: answersFor('yes'), version: startVersion })).json()).version === kept.version);
+  check('answers from an old sheet wait for a fresh read', (await choose({ choices: answersFor('no'), version: startVersion })).status === 412 &&
+    (await otherRequests()).choices.find(c => c.restaurant.id === 'b').items[0].answer === 'yes');
+  check('answers that are not Yes, Maybe or No are refused', (await choose({ choices: answersFor('<b>'), version: kept.version })).status === 400 &&
+    (await choose({ choices: 'yes', version: kept.version })).status === 400);
+  const away = structuredClone(await getSheet(other)); away.crops[0].id = 'another-crop';
+  const putAway = (sheet, version) => ask(site, 'chef/links/' + tokenOf(other), { method: 'PUT', token: farm.token,
+    headers: { 'x-lrf-base': revision }, body: JSON.stringify({ sheet, version }) });
+  const home = await getSheet(other);
+  const moved = await (await putAway(away, kept.version)).json();
+  const during = await (await choose({ choices: { picks: { 'another-crop': 'no' }, hearts: {} }, version: moved.version })).json();
+  check('a crop off the sheet for now keeps its last answer', during.saved &&
+    (await otherRequests()).choices.find(c => c.restaurant.id === 'b').items.map(x => x.row + ':' + x.answer).join() === 'another-crop:no,' + liked.id + ':yes');
+  await putAway(home, during.version);
+  check('another kitchen never sees them', !(await (await feed(initial)).json()).choices);
   // A planning sheet can include a crop without a harvest or share. Keep its
   // conversation independent from the live receipt, even across a switch back.
   const previousSheet = await getSheet(other);
@@ -1019,6 +1054,9 @@ for (const wildcard of [true, false, 'throws']) {
     planningPage.sheet.planning.catalog[0].varieties[0] === 'Green' && !planningPage.batch &&
     !/cost|hidden-crop|private/.test(JSON.stringify(planningPage)));
   check('an old app cannot undo a planning switch', (await configure({ sheet: previousSheet })).status === 412);
+  check('interview answers survive a new sheet, are not shown on a planning page and are not taken there',
+    (await otherRequests()).choices.some(c => c.restaurant.id === 'b' && c.items.some(x => x.row === liked.id && x.answer === 'yes')) && !planningPage.choices &&
+    (await choose({ choices: answersFor('no'), version: planningPage.version })).status === 409);
   check('no live plan changes while planning', (await request(other, planningPage.version, [])).status === 409);
   const noteFromChef = { id: crypto.randomUUID(), version: planningPage.version, side: 'farm', note: 'Shiso · September · 6 lb per week' };
   const note = data => worker.fetch(new Request('https://sync/chef/s/' + tokenOf(other) + '/batches', {
@@ -1227,4 +1265,58 @@ for (const wildcard of [true, false, 'throws']) {
     !noOriginLinks.available() && !noOriginLinks.eligible(carrotPlan.customers[0]) &&
     noOriginInboxFailed && (await noOriginLinks.publish()) === false && friendCalls === 0);
   await ownerLink.withdraw();
+}
+
+{
+  const s = make(), token = (await login(s)).token, calls = [];
+  let response = { topic:'nursery', answer:'Which seedlings?' };
+  s.env.RIVER_AI = { run:async (_, input) => { calls.push(input.messages); return { response }; } };
+  const go = (data = { text:'Seedling help' }, opts = {}) =>
+    ask(s, 'river', { method:'POST', token, body:JSON.stringify(data), ...opts });
+  check('Scout needs an owner token and the planner origin',
+    (await go(undefined, { token:null })).status === 401 &&
+    (await go(undefined, { origin:'http://localhost:8000' })).status !== 200 &&
+    (await ask(s, 'f/friend/river', { token, method:'POST', body:'{"text":"Hello"}' })).status !== 200);
+  check('Scout rejects added plan context, blank or very long submissions before inference',
+    (await go({ text:'Ask', plan:{} })).status === 400 && (await go({ text:' ' })).status === 400 &&
+    (await go({ text:'x'.repeat(481) })).status === 400 && !calls.length);
+  check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true);
+  const result = await go();
+  check('the model receives only static instructions and the submitted text',
+    result.ok && (await result.json()).topic === 'nursery' && calls[0].length === 2 &&
+    calls[0][1].content === 'Seedling help' && !JSON.stringify(calls).includes(token));
+  response = { ...response, plantingId:1 };
+  check('an invented action argument is refused', (await go()).status === 502);
+  response = { topic:'runPump', answer:'Done.' };
+  check('a topic that is not on the list is refused', (await go()).status === 502);
+  response = { topic:'map', answer:'x'.repeat(481) };
+  check('an answer over 480 characters is refused', (await go()).status === 502);
+  response = 'not JSON';
+  check('a reply that cannot be read is the service\'s fault, not the grower\'s', (await go()).status === 502);
+  response = { topic:'map', answer:'Open Map.' };
+  for (let n = 5; n < 19; n++) await go();
+  const pair = await Promise.all([go(),go()]);
+  check('two devices compete for the last of twenty daily answers without touching the plan',
+    pair.filter(x => x.ok).length === 1 && pair.some(x => x.status === 429) &&
+    calls.length === 20 && !(await s.bucket.head('plan')));
+  check('the status page says whether Scout\'s AI is bound', /RIVER_AI: yes/.test(await (await ask(s, '')).text()) && /RIVER_AI: no/.test(await (await ask(make(), '')).text()));
+}
+{
+  // Both devices read the same count before either writes: the bucket, not the reading, has to settle who gets the slot.
+  const s = make(), token = (await login(s)).token;
+  let answered = 0;
+  s.env.RIVER_AI = { run:async () => { answered++; return { response:{ topic:'map', answer:'Open Map.' } }; } };
+  const go = () => ask(s, 'river', { method:'POST', token, body:'{"text":"Where is bed 2?"}' });
+  await go();
+  const used = [...s.store.keys()].find(k => k.startsWith('river/'));
+  await s.bucket.put(used, '19');
+  const get = s.bucket.get; let waiting = [], reads = 0;
+  s.bucket.get = async name => {
+    const got = await get.call(s.bucket, name);
+    if (name === used && ++reads <= 2) await new Promise(go => { waiting.push(go); if (waiting.length === 2) waiting.forEach(f => f()); });
+    return got;
+  };
+  answered = 0;
+  const pair = await Promise.all([go(), go()]);
+  check('two devices that read the same count cannot both take the last question', pair.map(x => x.status).sort().join() === '200,429' && answered === 1, [pair.map(x => x.status), answered]);
 }

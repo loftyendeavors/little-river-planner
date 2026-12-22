@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
  * Invite links (#278, a trial: the parts that make a link or start over show only with ?invites in the page's address, until
  * the owner has tried them on a second device). An invite is the planner's own address with
@@ -55,7 +56,7 @@
   }
 
   let asking = false;
-  /** Asked, then connected; where the cloud holds no plan yet and none is here, "Start a new plan…" opens. */
+  /** Asked, then connected; on a computer where the cloud holds no plan yet and none is here, "Start a new plan…" opens. */
   async function use(invite) {
     if (asking) return false;
     const s = App.sync();
@@ -76,11 +77,14 @@
       });
       if (!ok) return false;
       const now = await s.connect(at, invite.key, '', { invite: true });
-      if (now && now.status === 'empty' && App.canStartPlan() && root.LRFStart) {
+      const phone = document.body.classList.contains('phone');
+      if (now && now.status === 'empty' && now.holdFirst) {
+        UI.toast('Joined, and nothing was sent: the invited farm holds no plan yet, and this browser already holds a plan of its own.');
+      } else if (now && now.status === 'empty' && phone) {
+        UI.toast('Joined. The farm holds no plan yet. Start your plan at a computer; the phone follows it once it syncs.');
+      } else if (now && now.status === 'empty' && App.canStartPlan() && root.LRFStart) {
         UI.toast('Joined. The farm holds no plan yet: start yours.');
         root.LRFStart.open(false, name);
-      } else if (now && now.status === 'empty' && now.holdFirst) {
-        UI.toast('Joined, and nothing was sent: the invited farm holds no plan yet, and this browser already holds a plan of its own.');
       } else {
         UI.toast('Joined. This browser now keeps its plan in step with the farm’s.');
       }

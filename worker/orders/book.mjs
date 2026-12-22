@@ -39,11 +39,11 @@ export function offers(book, sheet, week) {
     const cents = Math.round(c.price * 100);
     const cap = Math.floor(c.weekly[i] * 1000);
     if (!cap || !Number.isSafeInteger(cents) || cents <= 0 || cents > 10000000 || Math.abs(cents - c.price * 100) > 1e-6) return [];
-    const row = c.id;
+    const row = c.id, kind = c.unit ? c.kind || 'veg' : 'micro';
     const remaining = Math.max(0, cap - claimed(book, sheet.restaurant.id, { row, unit }, week));
     const min = Math.ceil((c.min || 1) * 1000);
     const varieties = (c.varieties || []).filter(v => v.weeks.includes(i)).map(v => ({ id:v.id, name:v.name, photo:v.photo }));
-    return [{ row, name:c.name, photo:c.photo, unit, min, cents, cap, remaining, varieties }];
+    return [{ row, name:c.name, photo:c.photo, unit, kind, min, cents, cap, remaining, varieties }];
   });
 }
 // This is the only projection returned across the restaurant link.
@@ -87,7 +87,7 @@ export function submit(book, sheet, input, today, now) {
     check(n >= row.min && n <= row.remaining && n % (byWeight(row.unit) ? 500 : 1000) === 0 && lineCents(row,n) > 0,
       'Check the minimum, amount and remaining weekly offer.', 409);
     row.remaining -= n;
-    return { row:row.row, unit:row.unit, cents:row.cents, name:row.name, requested:n, variant, variety:v?.name || '' };
+    return { row:row.row, unit:row.unit, cents:row.cents, name:row.name, kind:row.kind, requested:n, variant, variety:v?.name || '' };
   });
   book.orders.unshift({ id, key:crypto.randomUUID(), buyer, name:sheet.restaurant.name, placed:today, at:now,
     season:seasonOf(sheet),
@@ -152,9 +152,9 @@ export function farmView(book,harvest) {
   const stock = [...availability(book,harvest).values()];
   const orders = book.orders.map(o => ({
     key:o.key, buyer:o.buyer, season:o.season, planned:!!o.planned, day:o.day, week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
-    invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id }
+    invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id, mail:o.invoice.mail && {state:o.invoice.mail.state,reason:o.invoice.mail.reason,to:o.invoice.mail.to,at:o.invoice.mail.at} }
   }));
-  return { revision:book.revision, stock, orders, lineReview:true };
+  return { revision:book.revision, stock, orders, lineReview:true, reopen:true };
 }
 // The service owns the uncommitted snapshot. Any failure discards it in full.
 export function reserveWeek(book, input, harvest, today, now, sheets) {
@@ -215,6 +215,27 @@ export function decide(book, input, harvest, today, now, sheet) {
       }
     }
     o.dispatchedAt = now;
+    return;
+  }
+  // Take back an approval or a decline. The request returns as the chef sent it,
+  // and must fit the kitchen's weekly share again: another order may have used the room.
+  if (action === 'reopen') {
+    check(o.state !== 'final', 'This order is packed. It can no longer be taken back.',409);
+    check(['reserved','declined'].includes(o.state), 'This order is already back in review.',409);
+    check(sheet && sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before taking this back.',412);
+    const catalog = offers(book,sheet,o.week);
+    for (const l of o.lines) {
+      const same = o.lines.filter(x => x.row === l.row && x.unit === l.unit);
+      const cap = catalog.find(x => x.row === l.row && x.unit === l.unit)?.cap ?? 0;
+      const others = claimed(book,o.buyer,l,o.week) - same.reduce((n,x) => n + used(o,x),0);
+      check(others + same.reduce((n,x) => n + x.requested,0) <= cap,
+        `This kitchen’s weekly share no longer covers ${l.name}. The order stays as it is.`,409);
+    }
+    o.lines = o.lines.map(({ approved, sku, reservationReason, declineReason, ...asked }) => asked);
+    o.state = 'pending';
+    delete o.planned;
+    delete o.approvedAt;
+    delete o.declinedAt;
     return;
   }
   // A decision is an approval or one of the fixed reasons for denial.

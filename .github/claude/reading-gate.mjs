@@ -94,6 +94,10 @@ export function findValidReading({ sha, requiresOpus = false, comments = [], rev
       if (requiresOpus && !/opus/i.test(m[1])) {
         continue;
       }
+      // The heading alone is not a reading: a refused or empty reply once passed here with nothing under it.
+      if (!body.slice(body.indexOf(line) + line.length).replace(/<sub>[^]*?<\/sub>/g, '').trim()) {
+        continue;
+      }
       return { kind: 'api', model: m[1], author: login, url: item.html_url || '' };
     }
 
@@ -104,9 +108,8 @@ export function findValidReading({ sha, requiresOpus = false, comments = [], rev
     if (/^@claude\b/i.test(clean) || /\bhas not been read\b/i.test(body)) {
       continue;
     }
-    const isReviewBy = /^Review by\b/i.test(clean);
-    const isAstraReview = /^ChatGPT \(Astra\)[^\n]*\b(?:review|reading)\b/i.test(clean);
-    if (!isReviewBy && !isAstraReview) {
+    // ChatGPT is no longer a reader (owner's word, Dec 21, 2026), under its own heading or this one.
+    if (!/^Review by\b/i.test(clean) || /^Review by\s+ChatGPT\b/i.test(clean)) {
       continue;
     }
     if (!hasExactSha(body, target)) {

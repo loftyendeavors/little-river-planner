@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Placing plantings, waiting list, runs of successions, harvest recording and bed sharing: extracted from js/app.js (#267). */
 (function (root) {
   'use strict';
@@ -176,11 +177,15 @@
      * Refused whole, with nothing added, when the result is an error or has no sowing, when the run is already in the plan, or when
      * the guard rails turn down any one of its plantings (the plan changed after it was worked out). True when it was added.
      */
-    function addRun(result, label) {
+    function addRun(result, label, options = {}) {
       if (!result || result.error || !result.run || !Ahead.isRun(result.run) || !Array.isArray(result.sowings) || !result.sowings.length) return refuse((result && result.error) || 'Nothing to add: no planting of this succession has a bed.');
       if (runs().some(r => r.id === result.run.id)) return refuse('That succession is already in the plan.');
       const ps = result.sowings.map(s => s.p);
       if (ps.some(p => !p || !p.run || p.run.id !== result.run.id || state.engine.planting(p.id))) return refuse('That succession was worked out on another plan. Nothing was added.');
+      if (!(options && options.allowPast === true)) {
+        const late = Ahead.pastSowings(state.engine, ps, todayText());
+        if (late.length) return refuse(`Cannot add an unsown planting dated before today (${day(late[0].sow)}): choose a later date, or mark it as already started.`);
+      }
       const crop = state.engine.crop(result.run.cropId), n = ps.length;
       return commit(label || `Add a succession of ${crop ? crop.name.toLowerCase() : 'a crop'}: ${n} planting${n === 1 ? '' : 's'}`, [...ps.map(p => ({ before: null, after: p })), runsOp([...runs(), result.run])]);
     }
@@ -543,7 +548,12 @@
     /** Add plantings worked out elsewhere (a series of successions, a crop for an opening) as one step. The guard rails still have the last word.
      *  `options` are commit's: { page: true } where the page that asked answers it itself (the Openings list's "Plant", on its row). */
     function addPlantings(list, label, options) {
-      const ops = (list || []).map(p => ({ before: null, after: p }));
+      const items = list || [];
+      if (options && options.noPast === true) {
+        const late = Ahead.pastSowings(state.engine, items, todayText());
+        if (late.length) return refuse(`Cannot add an unsown planting dated before today (${day(late[0].sow)}): choose a later date, or mark it as already started.`);
+      }
+      const ops = items.map(p => ({ before: null, after: p }));
       return ops.length ? commit(label || `Add ${ops.length} planting${ops.length === 1 ? '' : 's'}`, ops, options) : false;
     }
     /**

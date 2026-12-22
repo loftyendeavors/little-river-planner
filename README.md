@@ -1,5 +1,8 @@
 # Little River Farm Planner
 
+> **All rights reserved. This is not open source.**
+> The Little River Farm Planner and Scout were created by Joshua Schiff. You may read this repository on GitHub. You may not copy, reuse, adapt, host or sell any part of it, or build a product from its code, designs, drawings or written specifications, without written permission. It may not be used to train AI models. See [LICENSE](LICENSE).
+
 A crop planner that works on a map of the farm. Drag crops onto beds, move plantings, share beds, and keep one list of the assumptions the plan rests on.
 
 This repository holds the app and its checks. It contains no plan, no farm photo and no farm records: the checks run on a made-up farm (`tests/farm`), and `tests/README.md` says how they are run and how a build is made. The page says which preview is running, beside the year and in its Backup menu.
@@ -11,6 +14,14 @@ This repository holds the app and its checks. It contains no plan, no farm photo
 3. In Chrome or Edge, use the install button in the address bar to add it as an app. After the first visit it opens with no connection.
 4. If the plan stored in a browser ever cannot be opened, the strip says so. What is stored is kept exactly as it is, and nothing is saved over it until you bring a plan in or choose to carry on; **Download what is stored** gives it to you as a file.
 5. When the site has been updated, the planner says so and offers **Reload**. Until it is reloaded it goes on running the version it opened with.
+
+## Ask Scout
+
+Select the white-crested chicken at the right end of the navigation bar or press Alt+K. Type a request such as “Show me the nursery” or “I picked 8 lb tomatoes in House A bed 2.” Suggestions appear as you type. Use the microphone for on-device dictation where supported. Review a proposed change and confirm it before it is saved.
+
+Ask for “Morning briefing” to hear today’s open jobs grouped by nursery and field. “Read my field tasks” gives up to three at a time, with quantities and destinations where available. “Tomorrow’s briefing” looks ahead. Scout uses an installed English voice and keeps the text available if the device lacks one.
+
+“Picked on Friday” means the last Friday; “move it to Friday” means the next one. A late job moves on from today. Routine commands run locally. If you opt in to Cloudflare AI for an unfamiliar request, Scout sends only the text you submit, up to 20 questions a day. The model cannot edit your plan.
 
 ## Where things are
 
@@ -302,3 +313,7 @@ Sync works from the planner's web address, in any current browser. The single of
 | `sw.js`, `manifest.webmanifest`, `icons/` | What makes it installable and usable offline. |
 
 The files here are generated from the working copy of the app. Changes made directly in this repository will be overwritten by the next update.
+
+## Ownership and license
+
+The Little River Farm Planner and its assistant, Scout, were created and are directed by Joshua Schiff, with the help of AI coding tools. Copyright (c) 2026. All rights reserved. The source can be read here, but it is not open source: see `LICENSE`. Each hand-written script, the style sheet and `index.html` carry the notice as their first comment; put it at the top of a new one. Typefaces and test tools keep their own licenses. The planner is independent: it is not made, endorsed or sponsored by the makers of the controllers, injectors, sensors, bookkeeping or greenhouse software, or seed it names.

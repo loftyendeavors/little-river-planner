@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — crop guide data (#495).
    Data only: what each crop needs, how it is read and how it is steered, with a source, review date and kind on every figure.
    No logic, no screen, no saved data. Units are the farm's: °F, %, g/m³, mm, hours, days.
@@ -34,9 +35,8 @@
       name: 'Alberta commercial greenhouse tomato production',
       url: 'https://www.alberta.ca/commercial-greenhouse-tomato-production'
     },
-    orishaHumidity: {
-      name: 'Orisha, how humidity affects growth',
-      url: 'https://www.orisha.io/how-humidity-affects-growth'
+    vendorHumidity: {
+      name: 'A greenhouse control vendor\'s published guidance on humidity'
     },
     greenhouseCanadaTomato: {
       name: 'Greenhouse Canada, tomato plant signals',
@@ -71,7 +71,7 @@
       url: 'https://blog.uvm.edu/commhort/high-and-hot-managing-heat-stress-in-high-tunnels/'
     },
     water316: {
-      name: 'Orisha, Grodan (issue #316)',
+      name: 'Grodan; a greenhouse control vendor\'s published guidance (issue #316)',
       url: 'https://github.com/loftyendeavors/little-river-planner/issues/316'
     },
     fao56Tables: {
@@ -265,7 +265,7 @@
           label: 'Floor, any hour',
           value: 3,
           unit: 'g/m³',
-          source: ['orishaHumidity'],
+          source: ['vendorHumidity'],
           checked: '2026-12-15',
           kind: 'sourced',
           opened: false
@@ -299,7 +299,7 @@
           label: 'Stem, 6 in below the tip, balanced',
           value: [10, 12],
           unit: 'mm',
-          source: ['nevgTomato', 'ontario836c', 'orishaHumidity'],
+          source: ['nevgTomato', 'ontario836c'],
           checked: '2026-12-15',
           kind: 'sourced',
           opened: false
@@ -381,7 +381,7 @@
           label: 'Extra water on hot days',
           value: [[85, 0.2], [95, 0.3]],
           unit: '°F / share',
-          source: 'Orisha (trial figure, issue #316)',
+          source: 'A greenhouse control vendor (trial figure, issue #316)',
           checked: '2026-12-15',
           kind: 'starting'
         },
@@ -582,7 +582,7 @@
           label: 'Extra water on hot days',
           value: [[85, 0.2], [95, 0.3]],
           unit: '°F / share',
-          source: 'Orisha (trial figure, issue #316)',
+          source: 'A greenhouse control vendor (trial figure, issue #316)',
           checked: '2026-12-15',
           kind: 'starting'
         },
@@ -780,7 +780,7 @@
           label: 'Extra water on hot days',
           value: [[85, 0.2], [95, 0.3]],
           unit: '°F / share',
-          source: 'Orisha (trial figure, issue #316)',
+          source: 'A greenhouse control vendor (trial figure, issue #316)',
           checked: '2026-12-15',
           kind: 'starting'
         },

@@ -1,0 +1,415 @@
+"""Scout on the fixed farm, with a local stand-in for the AI service."""
+import datetime
+import functools
+import http.server
+import json
+import os
+import sys
+import threading
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=sys.argv[1]))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_port}/index.html"
+passed, failed, errors = [], [], []
+
+
+def check(name, ok, detail=None):
+    if ok:
+        passed.append(name)
+    else:
+        failed.append([name, detail])
+
+
+# Every reading of this code found another word that Scout had skipped. So the check looks for them itself: each of these words is put
+# in every place of sentences that work. The offer has to go, or the card has to show the difference (a day, or the note's own words).
+HUNT = """() => {
+  const R = LRFRiverActions, ignored = {};
+  const sentences = ['I picked 8 lb tomatoes in House A bed 2', 'Count 30 seeds Sable Sprite', 'I sowed basil', 'I transplanted Juniper Rose in North Field bed 2',
+    'Skip sow basil', 'Delay sow cabbage until tomorrow', 'Mark Ember Field in House A bed 2 for personal use', 'Set planting length of Ember Field in House A bed 2 to 40 ft'];
+  const words = ('some most half part few several couple dozen lot lots plenty rest all every each none no not nearly almost about roughly maybe mostly partly another more less ' +
+    'extra fewer first second last next before after since until up off out over under without except but or plus minus tomorrow friday week days ago later yet still would could should ' +
+    'want need order chef bad culled damaged lost spare 5 20 1/2 25% trays rows plants boxes oz kg row house tower crate if when planned expected trying started failed forgot ' +
+    '½ ¼ ¾ & + % × ~ foot feet line lines harvest window').split(' ');
+  const card = q => {
+    const d = R.parse(q), p = d && !d.reject && R.plan(d);
+    return p && p.apply ? JSON.stringify([p.heading, p.rows, p.warning]) : null;
+  };
+  for (const sentence of sentences) {
+    const mine = card(sentence), parts = sentence.split(' ');
+    if (!mine) ignored[sentence] = 'gives no card';
+    for (const word of words)
+      for (let i = 0; i <= parts.length; i++) {
+        const q = [...parts.slice(0, i), word, ...parts.slice(i)].join(' ');
+        if (word === 'harvest' && /picked/.test(q)) continue;   // a word of the harvest command itself
+        if (card(q) === mine) ignored[q] = 'the same card';
+      }
+  }
+  return ignored;
+}"""
+
+
+def run(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 840}, is_mobile=width < 500,
+                            has_touch=width < 500, timezone_id="America/New_York")
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(12000)
+    page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+    page.goto(url)
+    page.wait_for_function("window.LRFApp?.state.ready")
+    ev = page.evaluate
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    ev("LRFApp.loadInventory()")
+    page.wait_for_function("!document.getElementById('settleBadge').hidden")
+    check("header fits and Scout is in reach", ev("""() => {
+      const rect = s => document.querySelector(s).getBoundingClientRect();
+      const r = rect('#priver');
+      return r.right <= innerWidth && rect('#dataBtn').right <= r.left &&
+        (innerWidth < 500 ? rect('#pmark').height >= 44 : Math.abs(r.height-rect('.views button').height)<1);
+    }"""))
+    page.click("#pmark")
+    check("there is no menu before typing", not page.is_visible("#psheet"))
+    field, body = page.locator("#pinput"), page.locator("#pbody")
+    confirm = body.locator(".river-confirm")
+    field.fill("sow")
+    check("suggestions follow typing", body.is_visible() and not confirm.count())
+
+    def ask(q):
+        field.fill(q)
+        field.press("Enter")
+        page.wait_for_function("!document.querySelector('#pbody').textContent.includes('Checking seed inventory')")
+        return body.inner_text()
+
+    def undo():
+        body.get_by_role("button", name="Undo", exact=True).click()
+
+    count = "LRFApp.harvestEntries().length"
+    lot = "LRFFind.river.call('preview_seed_count',{variety:'Sable Sprite',quantity:30,unit:'seeds'}).before"
+    old, initial = ev(count), ev("LRFApp.state.undo.length")
+    # The example house has two different crops in early April. The map
+    # can move to that date without changing the week used for present advice.
+    before = ev("JSON.stringify(LRFApp.state.plan)")
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-04-05'))")
+    expected = ev("""() => {
+      const eng=LRFApp.seenEngine(), day=LRFEngine.d2s(LRFApp.state.date);
+      const air=LRFCore.units(eng,'g-house-b',day).climate;
+      const comparison=LRFCore.climateFor(air,{sun:0.5,lean:0,pace:0}).compromise;
+      return {names:air.occupants.map(o=>eng.variety(o.varietyId)?.name||eng.calc(eng.planting(o.plantingId)).c.name),
+        comparison:comparison.map(r=>[r.crop,r.dayOff,r.nightOff])};
+    }""")
+    txt = ask("Crop plan for House B")
+    check("plan uses the visible beds on the map date", len(expected["names"])==2 and
+          all(s in txt for s in expected["names"]) and "Apr" in txt and not confirm.count(), txt)
+    txt = ask("Scout, crop fit for House B")
+    check("crop comparison agrees with farmcore on both sides of the day",
+          len(expected["comparison"])==2 and all(c in txt and str(day)+" °F" in txt and str(night)+" °F" in txt
+          for c,day,night in expected["comparison"]) and not confirm.count(),txt)
+    txt = ask("Disease risk for House B")
+    check("disease checks do not assume the map date is today", "Jun" in txt and "Apr" not in txt and not confirm.count(),txt)
+    txt = ask("Why this week's water plan for House B?")
+    check("weekly answer stays on the farm day", "Jun" in txt and "Apr" not in txt and not confirm.count(),txt)
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-02-15'))")
+    check("changed date retires the answer", not body.is_visible())
+    ask("Crop plan")
+    body.get_by_role("button",name="House B",exact=True).click()
+    check("a future crop stays out of the empty house until its planting date is chosen",
+          all(s not in body.inner_text() for s in expected["names"]) and not confirm.count())
+    body.locator('button').first.click()
+    check("advance to the next planned planting without moving the map",
+          "Apr" in body.inner_text() and any(s in body.inner_text() for s in expected["names"]) and
+          ev("LRFEngine.d2s(LRFApp.state.date)")=="2027-02-15",body.inner_text())
+    check("no saved edits from the crop questions", ev("JSON.stringify(LRFApp.state.plan)")==before and
+          ev("LRFApp.state.undo.length")==initial)
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    check("an unmodeled neighbor prevents a whole-house fit claim","°F" not in ask("Crop fit House B"))
+    ev("""() => {
+      window.readHouse=(topic,water=true,rate=3,available=true)=>{
+        const p=structuredClone(LRFApp.seenEngine().plan),g='g-house-a';
+        const z={id:'demo',name:'Example valve',gardenId:g,beds:['house-a-1','house-a-2'],rate};
+        p.lrfNext={waterFeed:{zones:available?{demo:z}:{}}};
+        const eng=LRFEngine.create(p,LRFLibrary),day='2027-06-27';
+        const a={seenEngine:()=>eng,today:()=>day,feature:key=>key!=='water'||water,state:{date:LRFEngine.s2d(day)}};
+        const reply=LRFScoutGrow.read(LRFScoutGrow.request(topic+' House A'),a);
+        const valve=LRFFarmWeek.farmWeek(eng,day).valves[g][0];
+        return {reply,lead:valve?.consensus?.lead?.bed};
+      };
+    }""")
+    check("limiting bed is the engine's pick on a shared valve",
+          ev("""()=>{const {reply,lead}=readHouse("water week");
+          return lead!=null && reply.lines.some(s=>s.includes("Example valve")&&s.includes("Bed "+lead));}"""))
+    check("no invented valve or run length after losing the zone",
+          ev("""()=>{const {reply}=readHouse("water week",true,3,false);
+          return reply.page==="water"&&!/Example valve|[0-9]+ min/.test(reply.lines.join(" "));}"""))
+    check("no limiting bed from a missing rate",
+          ev("""()=>{const {reply,lead}=readHouse("water week",true,null);
+          return lead==null&&!/Bed [12] sets/.test(reply.lines.join(" "));}"""))
+    check("hidden water cannot leak a zone or link",
+          ev("""()=>{const {reply}=readHouse("water week",false);
+          return !reply.page&&!reply.options&&!JSON.stringify(reply).includes("Example valve");}"""))
+    check("no crop steering measurement without a walk",
+          ev("""()=>{const {reply}=readHouse("crop steering");
+          return reply.page==="water" && /walk/i.test(reply.lines.join(' ')) && !/°F|[0-9]+ min/.test(reply.lines.join(' '));}"""))
+    check("an unrelated inventory request is left to Scout's regular tools",
+          ev("""!LRFScoutGrow.request("What's in seed stock?")"""))
+    # The briefing reads current Tasks groups, never dictation or a remote voice.
+    ev("""() => {
+      window.said = [];
+      Object.defineProperty(window, 'speechSynthesis', {configurable:true,value:{
+        getVoices:()=>[{lang:'en-US',localService:false},{lang:'en-US',localService:true}],
+        speak:u=>said.push([u.text,u.voice.localService]), cancel:()=>said.push('stop')
+      }});
+      window.SpeechSynthesisUtterance = class { constructor(text) {this.text=text} };
+    }""")
+    ask("Scout, morning briefing")
+    check("due today excludes the backlog and uses only local speech",
+          ev("said.length===1 && said[0][1] && /10 jobs/.test(said[0][0]) && /7 in the nursery/.test(said[0][0]) && /3 in the field/.test(said[0][0])"))
+    ask("Read my field tasks")
+    check("field detail follows the three open plantings without changing the plan",
+          ev("said[1]==='stop' && said[2][0].includes('Juniper Crown') && said[2][0].includes('99 plants') && !said[2][0].includes('basil')") and
+          not confirm.count() and ev("LRFApp.state.undo.length")==initial)
+    ask("Tomorrow's briefing")
+    check("tomorrow has its own jobs", ev("said.at(-1)[0].includes('scallion') && !said.at(-1)[0].includes('basil')"))
+    ev("speechSynthesis.getVoices=()=>[{lang:'en-US',localService:false}]")
+    ask("Describe my day")
+    check("text stays usable when only remote voices are installed", ev("said.at(-1)==='stop'") and "basil" in body.inner_text())
+    ev("delete window.speechSynthesis")
+    pick = "Hey Scout, I picked 8 lb tomatoes in House A bed 2"
+    ev("""() => {
+      window.SpeechRecognition = class {
+        static async available(options) { return options.processLocally ? 'available' : 'unavailable'; }
+        start() {
+          const result = [{transcript:'Hey Scout, I picked 8 lb tomatoes in House A bed 2'}];
+          result.isFinal = true;
+          if (this.processLocally) this.onresult({ resultIndex:0, results:[result] });
+          this.onend();
+        }
+      };
+      SpeechRecognition.prototype.processLocally = false;
+    }""")
+    field.fill("")
+    page.click("#pmic")
+    page.wait_for_function("document.querySelector('#pinput').value.length > 0")
+    check("on-device speech leaves an editable transcript without submitting", field.input_value() == pick and
+          not confirm.count() and ev(count) == old)
+    ask("I picked tomatoes in House A bed 2")
+    check("missing amount cannot be confirmed", not confirm.count())
+    ask("8 lb")
+    check("correction replaces the quantity", "8.5 lb" in ask("Actually 8.5 lb"))
+    ask("yes")
+    check("words do not commit", ev(count) == old)
+    confirm.evaluate("b => { b.click(); b.click(); }")
+    check("double tap records exactly one corrected harvest", ev(count) == old + 1 and
+          ev("LRFApp.harvestEntries().at(-1).marketable") == 8.5)
+    undo()
+    check("scoped undo restores the harvest", ev(count) == old)
+    ask(pick)
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-06-28'))")
+    confirm.click()
+    check("a stale confirmation does nothing", ev(count) == old and not confirm.count())
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    ask(pick)
+    ev("LRFApp.state.joined = {rows:[{used:false}]}")
+    confirm.click()
+    check("a conflict arriving during review blocks the edit", not confirm.count() and ev(count) == old)
+    ev("LRFApp.state.joined = null")
+    ask("Count 30 seeds Sable Sprite")
+    ignored = ev(HUNT) if width > 1000 else {}
+    check("no word that changes a sentence is ever passed over", not ignored, ignored)
+    check("stock is a preview", ev(lot) == 25)
+    confirm.click()
+    check("count replaces instead of adding", ev(lot) == 30)
+    undo()
+    check("undo restores the lot", ev(lot) == 25)
+    for q in ["I sowed basil", "Task note sow basil: check tray", "Skip sow basil",
+              "Delay sow cabbage until tomorrow", "Remind me to check trellis in House A bed 2 tomorrow",
+              "Set planting length in House A bed 2 to 40 ft", "Set days to harvest for House A bed 2 to 75",
+              "Set harvest window in House A bed 2 to 12 days", "Mark House A bed 2 for personal use",
+              "Record 2 tape lines in House A bed 2"]:
+        ask(q)
+        if body.locator("button", has_text="Ember Field").count():
+            body.locator("button", has_text="Ember Field").click()
+        check("review " + q, confirm.count() == 1, body.inner_text())
+        if confirm.count():
+            confirm.click()
+            check("native edit " + q, ev("LRFApp.state.undo.length") == initial + 1, body.inner_text())
+            if body.get_by_role("button", name="Undo", exact=True).count():
+                undo()
+            check("native undo " + q, ev("LRFApp.state.undo.length") == initial, body.inner_text())
+    ask("Delay sow basil until tomorrow")
+    confirm.click()
+    check("the planner refuses an overlapping move", ev("LRFApp.state.undo.length") == initial)
+    # A late job moves on from today, as Tasks has it, and the same words give the same day.
+    def delay_late(q):
+        ask(q)
+        if body.locator("button", has_text="Feb 15, 2027").count():
+            body.locator("button", has_text="Feb 15, 2027").click()
+        return body.inner_text()
+
+    text = delay_late("Delay sow Ember Tide by 1 day")
+    check("a late job is put off from today", "Jun 28, 2027" in text and confirm.count() == 1, text)
+    text = delay_late("Delay sow Ember Tide until 2027-06-20")
+    check("a job cannot be put off to a day already gone", not confirm.count(), text)
+    text = delay_late("Delay sow Ember Tide until 2028-01-10")
+    check("a job cannot be put off past the plan's year", not confirm.count(), text)
+    ask("I sowed Orchard Moon 2027-01-02")
+    check("work with no job near its day is asked about, not matched to today's", not confirm.count(), body.inner_text())
+    body.locator("button").nth(-2).click()   # the latest job of those listed: the last button is Cancel
+    check("work recorded months before its job is refused, even when the job is picked", "too long before" in body.inner_text() and not confirm.count(), body.inner_text())
+    text = ask("I sowed Sable Sprite on Friday")
+    check("work told with its day is the job of that day, not today's", text.count("Jun 25, 2027") == 2 and confirm.count() == 1, text)
+    text = ask("Delay sow cabbage until Friday")
+    check("a weekday means the next one for work to come", "Jul 2, 2027" in text and confirm.count() == 1, text)
+    # The place the grower names decides the job, and the card always shows where it is.
+    text = ask("I transplanted Juniper Rose in North Field")
+    check("the card says which bed a finished job is in", "North Field bed 2" in text and confirm.count() == 1, text)
+    text = ask("I transplanted Juniper Rose in Tower Line B")
+    check("a job in another garden is never taken for the one named", "Tower Line B" in text and "North Field" not in text and not confirm.count(), text)
+    for q in ["I transplanted Juniper Rose in House A", "I transplanted Juniper Rose in the Back Forty", "Skip plant out Juniper Rose in House A",
+              "I picked 8 lb tomatoes in Back Field", "I transplanted Juniper Rose in North Field bed 40"]:
+        text = ask(q)
+        check("no job or pick in a place that does not hold it: " + q, not confirm.count(), text)
+    text = ask("Task note sow lettuce Zephyr Glow 2027-07-02: use big trays")
+    check("a note goes to the job of the day it names", "Jul 2, 2027" in text and "Jun 27, 2027" not in text, text)
+    # Every number and every day that was said has to be understood, or nothing is offered.
+    for q in ["I picked forty two lb tomatoes in House A bed 2", "I picked eighty five pounds of tomatoes in House A bed 2", "Count forty five seeds Sable Sprite",
+              "I picked 2 lb 4 oz tomatoes in House A bed 2", "I picked 3 boxes of 8 lb tomatoes in House A bed 2", "We picked 8 lb tomatoes in House A bed 2 on the 20th",
+              "We picked 8 lb tomatoes in House A bed 2 the other day", "We picked 8 lb tomatoes in House A bed 2 on Juneteenth",
+              "Harvest 8 lb tomatoes in House A bed 2 for Friday order", "Pick 8 lb tomatoes in House A bed 2", "I have to sow 30 seeds Sable Sprite"]:
+        text = ask(q)
+        check("not offered: " + q, not confirm.count(), text)
+    # A word Scout skipped is how part of a job became the whole of it. Each of these holds one it does not know.
+    for q in ["I transplanted twenty Juniper Rose in North Field bed 2", "I transplanted most of the Juniper Rose in North Field bed 2",
+              "I transplanted a dozen Juniper Rose in North Field", "I transplanted the rest of the Juniper Rose in North Field", "Skip half of sow cabbage",
+              "Delay half the cabbage sowing until Friday", "Mark half of Ember Field in House A bed 2 for personal use", "I sowed Thai basil",
+              "I picked 8 lb Sungold tomatoes in House A bed 2", "I transplanted Juniper Rose to the back field", "I transplanted Juniper Rose into House C",
+              "We picked 8 lb tomatoes in House A bed 2 a week ago Friday", "I picked 8 lb tomatoes, Amber Glow, in House A bed 2", "I picked 40 lb onions in Crate Yard",
+              "Skip some of the cabbage sowing", "I transplanted a lot of the Juniper Rose in North Field bed 2", "I transplanted a number of Juniper Rose in North Field bed 2",
+              "Set 20 ft of Ember Field in House A bed 2 to personal use", "Mark 1/2 of Ember Field in House A bed 2 for personal use",
+              "Mark Ember Field in House A bed 2 for personal use after Friday", "Set planting length of Ember Field in House A bed 2 to 40 ft after Friday",
+              "I counted 30 Sable Sprite seeds on Friday", "Counted 30 seeds Sable Sprite 2027-06-01", "We picked 8 lb tomatoes in House A bed 2 the day before today",
+              "Mark Sable Sprite lettuce in North Field bed 4 for personal use", "I transplanted Juniper Rose in the greenhouse",
+              "I transplanted Juniper Rose in North Field bed 2, bed 3", "Finish sowing basil by Friday", "I picked up to 8 lb tomatoes in House A bed 2",
+              "I would have picked 8 lb tomatoes in House A bed 2", "I picked 8 lb cherry tomatoes in House A bed 2",
+              "Skip ½ of the cabbage sowing", "Mark ½ of Ember Field in House A bed 2 for personal use", "I sowed ¼ of the basil",
+              "Set planting length of Ember Field in House A bed 2 to 40½ ft", "Mark a foot of Ember Field in House A bed 2 for personal use",
+              "Mark a line of Ember Field in House A bed 2 for personal use", "Mark the harvest today of Ember Field in House A bed 2 for personal use",
+              "Mark Ember Field in House A bed 2 for personal use until this evening", "Skip sow basil until this afternoon"]:
+        text = ask(q)
+        check("not offered: " + q, not confirm.count() and body.locator("button", has_text="planted").count() == 0, text)
+    # A correction that names a bed may carry nothing else, or what else it said would be dropped from the card.
+    for first, second in [("Mark Ember Field in House A bed 2 for personal use", "Only half of House A bed 2"),
+                          ("Mark Ember Field in House A bed 2 for personal use", "Actually 20 ft of House A bed 2"),
+                          ("Mark Ember Field in bed 2 for personal use", "House A bed 2, 20 ft only"),
+                          ("Mark Ember Field in bed 2 for personal use", "House A bed 2 after Friday"),
+                          ("I picked 8 lb tomatoes in House A bed 2", "House A bed 3, 6 lb on Friday")]:
+        page.keyboard.press("Escape")
+        page.keyboard.press("Alt+k")
+        ask(first)
+        text = ask(second)
+        check("correction not offered: " + second, not confirm.count(), text)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    text = ask("Mark Ember Field in bed 2 for personal use")
+    text = ask("House A bed 2")
+    check("a correction that only names the bed still works", confirm.count() == 1 and "Ember Field" in text, text)
+    text = ask("I picked 24 heads lettuce in North Field bed 6")
+    check("a crop sold by the head can be picked, the one being picked first", text.index("picking now") < text.index("first pick"), text)
+    # Two sowings of one variety in one bed: the grower has to be able to tell them apart, before and after choosing.
+    page.keyboard.press("Escape")
+    page.clock.set_fixed_time(datetime.datetime(2027, 9, 10, 16, tzinfo=datetime.timezone.utc))
+    page.keyboard.press("Alt+k")
+    text = ask("I picked 10 bunches beets in South Field bed 11")
+    rows = body.locator("button", has_text="Pewter Rose").all_inner_texts()
+    check("two plantings that share a bed and a variety read differently", len(rows) == 2 and rows[0] != rows[1] and "picking now" in rows[0] and all("planted" in r for r in rows), text)
+    body.locator("button", has_text="first pick").click()
+    check("a pick from a planting that is not ready is questioned", "first pick is planned" in body.inner_text() and confirm.count() == 1, body.inner_text())
+    page.keyboard.press("Escape")
+    page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+    page.keyboard.press("Alt+k")
+    for q, want in [("I picked forty lb tomatoes in House A bed two", "40 lb"), ("We picked 8 lb tomatoes in House A bed 2 on Fri", "Jun 25, 2027"),
+                    ("We picked 8 lb tomatoes in House A bed 2 the day before yesterday", "Jun 25, 2027"),
+                    ("I picked 8lb of ripe tomatoes from House A bed 2 this morning", "8 lb"), ("I counted 30 Sable Sprite seeds", "30 seeds"),
+                    ("I sowed the basil in the greenhouse", "Orchard Moon"),
+                    ("We've just picked 8 lb of tomatoes in House A bed 2 this morning", "8 lb"), ("Set stock of Sable Sprite to 30 seeds", "30 seeds"),
+                    ("Put off sow cabbage for 2 days", "Jun 29, 2027"), ("We picked 8 lb tomatoes in House A bed 2 sat morning", "Jun 26, 2027"), ("Push back the cabbage sowing until Thursday", "Jul 1, 2027"),
+                    ("Task note sow basil: check the tray and don't overwater", "don't overwater")]:
+        text = ask(q)
+        check("read right: " + q, want in text and confirm.count() == 1, text)
+    text = ask("I picked 3 lb tomatoes in House A bed 2 on Sunday")
+    check("a weekday means the last one for a pick", "Jun 27, 2027" in text and confirm.count() == 1, text)
+    text = ask("I picked 3 lb tomatoes in House A bed 2 on Friday")
+    check("and Friday was two days ago", "Jun 25, 2027" in text and confirm.count() == 1, text)
+    text = ask("I picked 9000 lb tomatoes in House A bed 2")
+    check("an amount past the whole planned harvest is questioned", "Check the amount" in text and confirm.count() == 1, text)
+    check("an ordinary amount is not", "Check the amount" not in ask("I picked 8 lb tomatoes in House A bed 2"))
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    for q in ["Count 1.5 seeds Sable Sprite", "Count 5 to 10 seeds Sable Sprite", "I sowed half the basil",
+              "I picked -3 lb tomatoes in House A bed 2", "I picked 12 lb but not from bed 2",
+              "I picked 2 lb and 4 lb tomatoes", "Turn off irrigation", "Send an invoice"]:
+        ask(q)
+        check("no confirm for " + q, not confirm.count(), body.inner_text())
+
+    ask("Open Map")
+    check("navigation opens the actual planner page", ev("LRFApp.state.view") == "map" and not page.is_visible("#pcard"))
+    page.keyboard.press("Alt+k")
+    ask("Show me tomorrow's field tasks")
+    check("task date and scope come from the existing Tasks screen",
+          ev("LRFApp.state.view === 'sow' && LRFSowView.scope() === 'field' && LRFSowView.where().day === '2027-06-28'"))
+    page.keyboard.press("Alt+k")
+
+    # No real credentials or remote calls. Capture the entire request and try to smuggle in an edit.
+    ev("""() => {
+      window.calls = [];
+      LRFApp.sync = () => ({ riverEnabled:() => true });
+      LRFApp.linkService = () => ({ base:'https://lrf-plan-sync.test-account.workers.dev', key:'fixture' });
+      const original = window.fetch;
+      window.fetch = (url, opts) => {
+        if (!String(url).endsWith('/river')) return original(url,opts);
+        calls.push(JSON.parse(opts.body));
+        if (calls.length === 2) return Promise.resolve(Response.json({topic:'recordHarvest', answer:'Try 999 lb'}));
+        return Promise.resolve(Response.json({ topic:'map', answer:'<b>Review</b>', action:'harvest', quantity:999 }));
+      };
+    }""")
+    question = "Why are the leaves curling?"
+    ask(question)
+    check("no remote question before explicit consent", ev("calls.length") == 0)
+    body.locator("button", has_text="Cloudflare AI").click()
+    body.get_by_text("<b>Review</b>", exact=True).wait_for()
+    check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question}] and
+          "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old, [width, ev("calls"), body.inner_text(), ev(count), old])
+    ask("What is a cotyledon?")
+    check("one tap covers only one request", ev("calls.length") == 1)
+    ask("We brought in 8 lb tomatoes from House A bed 2")
+    body.locator("button", has_text="Cloudflare AI").click()
+    body.locator("button", has_text="Review harvest").click()
+    check("AI can suggest a workflow but its number cannot enter the local draft",
+          "8 lb" in body.inner_text() and "999" not in body.inner_text() and confirm.count() == 1 and ev(count) == old)
+    ev("calls.length = 1")   # the stand-in answers its second call with recordHarvest
+    ask("The chef wants 8 lb tomatoes by Tuesday")
+    body.locator("button", has_text="Cloudflare AI").click()
+    body.get_by_text("Try 999 lb").wait_for()
+    check("an order is never offered as a pick, whatever the AI calls it", not body.locator("button", has_text="Review harvest").count(), body.inner_text())
+    page.reload()
+    page.wait_for_function("window.LRFApp?.state.ready")
+    check("no draft or undone harvest reappears", not page.is_visible("#pcard") and ev(count) == old)
+    page.close()
+
+
+with sync_playwright() as pw:
+    chromium = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    for size in [1440, 390]:
+        try:
+            run(chromium, size)
+        except Exception as ex:
+            failed.append([size, str(ex)[:450]])
+    chromium.close()
+server.shutdown()
+check("no unhandled errors", not errors, errors)
+print(json.dumps(dict(passed=len(passed), of=len(passed)+len(failed), failed=[s[0] for s in failed], details=failed)))

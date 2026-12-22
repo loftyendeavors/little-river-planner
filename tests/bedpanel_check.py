@@ -360,6 +360,69 @@ with sync_playwright() as pw:
     page.evaluate("LRFMapEdit.close()"); wait(250)
     check("after bed media checks, the plan is unchanged", js("return A.contentKey()") == key0 and js("return S.undo.length") == 0)
 
+    # ══ #913: in card mode at 1440x900, scrolling Edit layout after Add the next one never covers the × close button ══
+    ctx_card = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light")
+    page_card = ctx_card.new_page()
+    page_card.on("pageerror", lambda e: errors.append(str(e)))
+    page_card.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
+    page_card.goto(url); page_card.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); page_card.wait_for_timeout(600)
+    if backup and page_card.evaluate("LRFApp.isSample()"):
+        page_card.set_input_files("#importFile", backup); page_card.wait_for_timeout(400)
+        if page_card.locator("dialog[open] .btn.primary").count(): page_card.locator("dialog[open] .btn.primary").click()
+        page_card.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page_card.wait_for_timeout(800)
+    page_card.evaluate("""() => {
+      const b = LRFApp.state.plan.beds.find(x => x.active !== false && LRFApp.state.engine.isSoilBed(x));
+      if (b) LRFMapEdit.open({ bedIds: [b.id] });
+    }""")
+    page_card.wait_for_timeout(350)
+    has_add = page_card.locator("#leAdd").count() > 0
+    if has_add:
+        page_card.locator("#leAdd").click(); page_card.wait_for_timeout(350)
+    def layout_scroll_probe(scroll_y):
+        page_card.evaluate("y => { const c = document.querySelector('.lrf-card'); if (c) c.scrollTop = y; }", scroll_y)
+        page_card.wait_for_timeout(120)
+        return page_card.evaluate("""() => {
+          const card = document.querySelector('.lrf-card');
+          const panel = document.getElementById('layoutPanel');
+          const head = panel && panel.querySelector('.insp-head');
+          const saved = panel && panel.querySelector('.insp-saved');
+          const close = document.getElementById('leClose');
+          if (!card || !head || !saved || !close) return { ready: false };
+          const hr = head.getBoundingClientRect(), sr = saved.getBoundingClientRect(), cr = close.getBoundingClientRect();
+          const cx = Math.round(cr.left + cr.width / 2), cy = Math.round(cr.top + cr.height / 2);
+          const hit = document.elementFromPoint(cx, cy);
+          const ovX = Math.max(0, Math.min(cr.right, sr.right) - Math.max(cr.left, sr.left));
+          const ovY = Math.max(0, Math.min(cr.bottom, sr.bottom) - Math.max(cr.top, sr.top));
+          return {
+            ready: true,
+            cardMode: document.body.dataset.card === 'on' && card.dataset.kind === 'layout',
+            scrollTop: Math.round(card.scrollTop),
+            savedState: saved.dataset.state,
+            savedPos: getComputedStyle(saved).position,
+            belowHead: sr.top >= hr.bottom - 1,
+            overlapArea: Math.round(ovX * ovY),
+            hitId: hit && hit.id,
+            hitClass: hit && hit.className,
+            hitIsClose: hit === close || close.contains(hit)
+          };
+        }""")
+    at0 = layout_scroll_probe(0)
+    at40 = layout_scroll_probe(40)
+    at200 = layout_scroll_probe(200)
+    closed_while_scrolled = False
+    if at200.get("ready") and at200.get("hitIsClose"):
+        page_card.locator("#leClose").click(); page_card.wait_for_timeout(200)
+        closed_while_scrolled = page_card.evaluate("LRFMapEdit.picked().length === 0")
+    page_card.evaluate("LRFApp.undo(); LRFMapEdit.close();")
+    ctx_card.close()
+    check("in card mode at 1440x900, scrolling Edit layout after Add the next one leaves the × close button unobstructed by the Saved strip",
+          has_add and at0.get("ready") and at0.get("cardMode") and at0.get("savedState") == "saved"
+          and at0.get("belowHead") and at0.get("overlapArea") == 0 and at0.get("hitIsClose")
+          and at40.get("hitIsClose")
+          and at200.get("scrollTop", 0) >= 100 and at200.get("overlapArea") == 0 and at200.get("hitIsClose")
+          and closed_while_scrolled,
+          {"hasAdd": has_add, "at0": at0, "at40": at40, "at200": at200, "closed": closed_while_scrolled})
+
     check("the page raised no error", not errors, errors[:4])
     browser.close()
 finish()

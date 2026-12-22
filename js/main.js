@@ -1,6 +1,9 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — wiring: header controls, shortcuts, start. */
 (function (root) {
   'use strict';
+  // said to whoever opens the browser's tools to look at the code
+  console.info('Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026, all rights reserved. This code is not open source: do not copy, reuse or host it without written permission.');
   const failStart = error => {
     const raw = (error && error.message) || (typeof error === 'string' ? error : error != null ? String(error) : '') || 'unexpected error';
     const body = document.getElementById('inspectorBody');
@@ -57,6 +60,7 @@
   root.LRFBackupUI.init();
   root.LRFFeaturesView.init();
   root.LRFFind.init();
+  root.LRFRiverBar.init();
   root.LRFCrewSheet.init();
   root.LRFInvite.init();
   root.LRFClimateView.init();
@@ -131,7 +135,12 @@
       running = true; draw();
       const started = await (over === true ? App.startOver(read()) : App.startPlan(read()));
       running = false;
-      if (started) { dialog.close(); if (root.LRFMapEdit) root.LRFMapEdit.open(); } else draw();
+      if (started) {
+        dialog.close();
+        if (root.LRFMapEdit && !document.body.classList.contains('phone')) root.LRFMapEdit.open();
+      } else {
+        draw();
+      }
     });
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     document.body.append(dialog); draw(); dialog.showModal(); name.focus();

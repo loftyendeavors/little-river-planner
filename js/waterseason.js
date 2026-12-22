@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — house water season chart (#862).
  * Draws each house zone's root zone over the season: every evening in its band's colour
  * on a % of usable water scale, steers over their weeks, one-offs as amber drops, and the
@@ -1162,21 +1163,89 @@
     });
   }
 
+  function finiteNum(value) {
+    if (value == null || value === '' || typeof value === 'boolean') {
+      return null;
+    }
+    const num = Number(value);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  function isVoided(voids, row, key) {
+    if (!isObj(voids)) {
+      return false;
+    }
+    if (row && row.id != null && voids[row.id]) {
+      return true;
+    }
+    return key != null && Boolean(voids[key]);
+  }
+
+  /**
+   * Read latest moisture and optional epoch seconds from a book.soilDays summary.soilmoisture array.
+   * equipment.js writes 5-tuples: [min, max, latest, latestEpochSec, count].
+   * Shorter legacy arrays ([min, latest] or [latest]) fall back to their last finite value.
+   */
+  function readSoilDayMoisture(arr) {
+    if (!Array.isArray(arr) || !arr.length) {
+      return null;
+    }
+    if (arr.length >= 3) {
+      const latest = finiteNum(arr[2]);
+      if (latest == null) {
+        return null;
+      }
+      const rawSec = arr.length >= 4 ? finiteNum(arr[3]) : null;
+      const epochSec = rawSec != null && rawSec > 0 ? rawSec : null;
+      return { value: latest, epochSec: epochSec };
+    }
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const val = finiteNum(arr[i]);
+      if (val != null) {
+        return { value: val, epochSec: null };
+      }
+    }
+    return null;
+  }
+
+  function placementBounds(pl) {
+    const hasStart = Boolean(pl && pl.startAt != null && String(pl.startAt).trim() !== '');
+    const hasEnd = Boolean(pl && pl.endAt != null && String(pl.endAt).trim() !== '');
+    const startMs = hasStart ? Date.parse(pl.startAt) : NaN;
+    const endMs = hasEnd ? Date.parse(pl.endAt) : Infinity;
+    if (hasStart && !Number.isFinite(startMs)) {
+      return null;
+    }
+    if (hasEnd && !Number.isFinite(endMs)) {
+      return null;
+    }
+    if (hasStart && hasEnd && endMs <= startMs) {
+      return null;
+    }
+    return { hasStart: hasStart, hasEnd: hasEnd, startMs: startMs, endMs: endMs };
+  }
+
   /**
    * Read marked-meter daily usable-water evenings (forward-compatible with #801).
    * Unmarked Ecowitt probes are NEVER converted to % of usable water (farmcore.js line 844).
    */
   function collectMarkedMeterEvenings(book, placements, pFraction, planYear, timeZone) {
     const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const voids = isObj(book && book.voids) ? book.voids : {};
+    const allPlacements = Q && typeof Q.activePlacements === 'function'
+      ? Q.activePlacements(book)
+      : (placements || []);
     const marked = (placements || []).filter(function (pl) {
-      if (!pl || pl.steppedOut) {
+      if (!pl || pl.steppedOut || isVoided(voids, pl, null)) {
         return false;
       }
       const m = pl.marks;
-      return isObj(m) && isObj(m.full) && isObj(m.refill) &&
-        Number.isFinite(Number(m.full.reading)) &&
-        Number.isFinite(Number(m.refill.reading)) &&
-        Number(m.full.reading) > Number(m.refill.reading);
+      if (!isObj(m) || !isObj(m.full) || !isObj(m.refill)) {
+        return false;
+      }
+      const fullVal = finiteNum(m.full.reading);
+      const refillVal = finiteNum(m.refill.reading);
+      return fullVal != null && refillVal != null && fullVal > refillVal;
     });
     if (!marked.length) {
       return { evenings: [], calibratedOn: null };
@@ -1195,8 +1264,8 @@
       }
     }
 
-    const byDate = new Map();
-    const recordPoint = function (dateIso, pl, sensorVal) {
+    const byDateProbe = new Map();
+    const recordPoint = function (dateIso, pl, sensorVal, obsMs) {
       if (!parseIsoDate(dateIso) || !Number.isFinite(sensorVal)) {
         return;
       }
@@ -1206,9 +1275,22 @@
       const full = Number(pl.marks.full.reading);
       const ref = Number(pl.marks.refill.reading);
       const pctUsable = clamp(100 - pFraction * 100 * (full - sensorVal) / (full - ref), 0, 100);
-      const prev = byDate.get(dateIso);
-      if (prev == null || pctUsable < prev) {
-        byDate.set(dateIso, pctUsable);
+      const probeKey = pl.id || (String(pl.gatewayId || pl.gateway || '') + '|' + String(pl.channel || ''));
+      const ts = Number.isFinite(obsMs) ? obsMs : null;
+      let perProbe = byDateProbe.get(dateIso);
+      if (!perProbe) {
+        perProbe = new Map();
+        byDateProbe.set(dateIso, perProbe);
+      }
+      const prev = perProbe.get(probeKey);
+      if (!prev) {
+        perProbe.set(probeKey, { pctUsable: pctUsable, obsMs: ts });
+        return;
+      }
+      if (ts != null && (prev.obsMs == null || ts > prev.obsMs)) {
+        perProbe.set(probeKey, { pctUsable: pctUsable, obsMs: ts });
+      } else if (ts === prev.obsMs && pctUsable < prev.pctUsable) {
+        perProbe.set(probeKey, { pctUsable: pctUsable, obsMs: ts });
       }
     };
 
@@ -1222,37 +1304,127 @@
       return row.gateway === pl.gateway && row.channel === pl.channel;
     };
 
-    const soilDays = Object.values(isObj(book && book.soilDays) ? book.soilDays : {});
-    for (let i = 0; i < soilDays.length; i++) {
-      const row = soilDays[i];
-      if (!row || !isObj(row.summary) || !Array.isArray(row.summary.soilmoisture)) {
+    const dayOfMs = function (ms, row) {
+      if (!Number.isFinite(ms)) {
+        return null;
+      }
+      if (Q && typeof Q.isLegacyUtcDay === 'function' && Q.isLegacyUtcDay(row)) {
+        return new Date(ms).toISOString().slice(0, 10);
+      }
+      if (Q && typeof Q.farmDayOf === 'function') {
+        const tz = row && row.timeZone ? row.timeZone : timeZone;
+        if (tz) {
+          try {
+            return Q.farmDayOf(ms, tz);
+          } catch (err) {
+            /* fall back to UTC date string below */
+          }
+        }
+      }
+      return new Date(ms).toISOString().slice(0, 10);
+    };
+
+    const placementMatchesInstant = function (pl, row, obsMs) {
+      if (!sameSource(row, pl)) {
+        return false;
+      }
+      if (row.gardenId && pl.gardenId && row.gardenId !== pl.gardenId) {
+        return false;
+      }
+      const bounds = placementBounds(pl);
+      if (!bounds || !Number.isFinite(obsMs)) {
+        return false;
+      }
+      if (bounds.hasStart && obsMs < bounds.startMs) {
+        return false;
+      }
+      if (bounds.hasEnd && obsMs >= bounds.endMs) {
+        return false;
+      }
+      if (Q && typeof Q.resolvePlacement === 'function' && allPlacements.length && pl.id) {
+        const res = Q.resolvePlacement(allPlacements, row, new Date(obsMs).toISOString());
+        if (res && res.status === 'conflict') {
+          return false;
+        }
+        if (res && res.status === 'matched' && res.placement && res.placement.id !== pl.id) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const placementMatchesSoilDay = function (pl, row, epochSec) {
+      if (!sameSource(row, pl)) {
+        return false;
+      }
+      if (row.gardenId && pl.gardenId && row.gardenId !== pl.gardenId) {
+        return false;
+      }
+      const bounds = placementBounds(pl);
+      if (!bounds) {
+        return false;
+      }
+      if (epochSec != null) {
+        return placementMatchesInstant(pl, row, epochSec * 1000);
+      }
+      if (bounds.hasStart) {
+        const startDay = dayOfMs(bounds.startMs, row);
+        if (startDay && row.date < startDay) {
+          return false;
+        }
+      }
+      if (bounds.hasEnd) {
+        const endDay = dayOfMs(bounds.endMs - 1, row);
+        if (endDay && row.date > endDay) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const soilDayEntries = Object.entries(isObj(book && book.soilDays) ? book.soilDays : {});
+    for (let i = 0; i < soilDayEntries.length; i++) {
+      const key = soilDayEntries[i][0];
+      const row = soilDayEntries[i][1];
+      if (!isObj(row) || isVoided(voids, row, key) || !parseIsoDate(row.date)) {
+        continue;
+      }
+      if (!isObj(row.summary) || !Array.isArray(row.summary.soilmoisture)) {
+        continue;
+      }
+      const reading = readSoilDayMoisture(row.summary.soilmoisture);
+      if (!reading) {
         continue;
       }
       const pl = marked.find(function (cand) {
-        return sameSource(row, cand);
+        return placementMatchesSoilDay(cand, row, reading.epochSec);
       });
       if (!pl) {
         continue;
       }
-      const vals = row.summary.soilmoisture.filter(function (v) {
-        return Number.isFinite(Number(v));
-      });
-      if (vals.length) {
-        recordPoint(row.date, pl, Number(vals[vals.length - 1]));
-      }
+      const obsMs = reading.epochSec != null ? reading.epochSec * 1000 : null;
+      recordPoint(row.date, pl, reading.value, obsMs);
     }
 
-    const soilRows = Object.values(isObj(book && book.soil) ? book.soil : {})
-      .filter(function (r) {
-        return isObj(r) && r.kind === 'soilmoisture' && Number.isFinite(Number(r.value)) && r.at;
+    const soilEntries = Object.entries(isObj(book && book.soil) ? book.soil : {})
+      .map(function (entry) {
+        const row = entry[1];
+        const value = isObj(row) ? finiteNum(row.value) : null;
+        const obsMs = isObj(row) && row.at ? Date.parse(row.at) : NaN;
+        return { key: entry[0], row: row, value: value, obsMs: obsMs };
+      })
+      .filter(function (item) {
+        return isObj(item.row) && !isVoided(voids, item.row, item.key) &&
+          item.row.kind === 'soilmoisture' && item.value != null && Number.isFinite(item.obsMs);
       })
       .sort(function (a, b) {
-        return String(a.at).localeCompare(String(b.at));
+        return a.obsMs - b.obsMs;
       });
-    for (let i = 0; i < soilRows.length; i++) {
-      const row = soilRows[i];
+    for (let i = 0; i < soilEntries.length; i++) {
+      const item = soilEntries[i];
+      const row = item.row;
       const pl = marked.find(function (cand) {
-        return sameSource(row, cand);
+        return placementMatchesInstant(cand, row, item.obsMs);
       });
       if (!pl) {
         continue;
@@ -1265,15 +1437,21 @@
           dayIso = '';
         }
       }
-      recordPoint(dayIso, pl, Number(row.value));
+      recordPoint(dayIso, pl, item.value, item.obsMs);
     }
 
-    const evenings = Array.from(byDate.entries())
+    const evenings = Array.from(byDateProbe.entries())
       .sort(function (a, b) {
         return a[0].localeCompare(b[0]);
       })
       .map(function (pair) {
-        return { date: pair[0], level: Number(pair[1].toFixed(1)), source: 'meter' };
+        let minPct = Infinity;
+        pair[1].forEach(function (entry) {
+          if (entry.pctUsable < minPct) {
+            minPct = entry.pctUsable;
+          }
+        });
+        return { date: pair[0], level: Number(minPct.toFixed(1)), source: 'meter' };
       });
     return {
       evenings: evenings,

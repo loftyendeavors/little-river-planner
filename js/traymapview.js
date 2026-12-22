@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
  * The tray map on the page and on paper. Beside the jobs on the Nursery's Week page it draws the tray of the sowing picked, to its
  * own grid with every variety's rows, each row with a tick that records the sowing as its row in the list does; and above it what
@@ -70,7 +71,20 @@
    */
   function drawTray(t, o) {
     const print = o.print, P = o.inner / t.cols, rim = o.rim, numW = o.numW, capH = o.capH, G = o.gap;
-    const nb = t.parts.length + (t.emptyFrom ? 1 : 0), bodyH = t.rows * P + (nb - 1) * G, bandOf = row => { const i = t.parts.findIndex(p => row >= p.from && row <= p.to); return i < 0 ? t.parts.length : i; };
+    const spans = [];
+    let cursor = 1;
+    t.parts.forEach((p, pi) => {
+      if (p.from > cursor) spans.push({ part: null, pi: -1, from: cursor, to: p.from - 1 });
+      spans.push({ part: p, pi, from: p.from, to: p.to });
+      cursor = p.to + 1;
+    });
+    if (cursor <= t.rows) spans.push({ part: null, pi: -1, from: cursor, to: t.rows });
+    const nb = spans.length;
+    const bodyH = t.rows * P + Math.max(0, nb - 1) * G;
+    const bandOf = row => {
+      const i = spans.findIndex(sp => row >= sp.from && row <= sp.to);
+      return i < 0 ? Math.max(0, nb - 1) : i;
+    };
     const w = numW + o.inner + rim * 2 + o.gutter, height = capH + bodyH + rim * 2, x0 = numW + rim, y0 = capH + rim, ink = print ? '#111111' : '#586a60', fs = o.numFont;
     const svg = s('svg.tm-svg', { width: w, height, viewBox: `0 0 ${w} ${height}`, role: 'img', 'aria-label': `${sizeName(t)}, ${t.rows} rows of ${t.cols}: ${t.parts.map(p => `${p.name}, ${rowsText(p).toLowerCase()}`).join('; ')}` });
     svg.append(s('text', { x: x0 + o.inner / 2, y: capH - 5, 'text-anchor': 'middle', 'font-size': fs, fill: ink }, 'Stake end'));
@@ -94,16 +108,14 @@
       g.append(tint, on ? s('circle', { cx: x + P / 2, cy: y + P / 2, r: Math.max(1.4, P / 13), fill: '#4a2c1c' }) : s('rect', { x: x + ho, y: y + ho, width: hole, height: hole, rx: r4 * 0.75, fill: '#0f1713', 'fill-opacity': 0.4 }));
     };
     const bands = [];
-    t.parts.forEach((p, pi) => {
-      const g = s('g.tm-band', { dataset: { key: p.key } });
-      for (let row = p.from; row <= p.to; row++) for (let col = 0; col < t.cols; col++) cell(g, row, col, p, pi);
-      svg.append(g); bands.push({ part: p, top: y0 + (p.from - 1) * P + pi * G, bottom: y0 + p.to * P + pi * G, g });
+    spans.forEach((sp, si) => {
+      const g = sp.part ? s('g.tm-band', { dataset: { key: sp.part.key } }) : s('g');
+      for (let row = sp.from; row <= sp.to; row++) {
+        for (let col = 0; col < t.cols; col++) cell(g, row, col, sp.part, sp.pi);
+      }
+      svg.append(g);
+      bands.push({ part: sp.part, from: sp.from, to: sp.to, top: y0 + (sp.from - 1) * P + si * G, bottom: y0 + sp.to * P + si * G, g });
     });
-    if (t.emptyFrom) {
-      const g = s('g'), at = t.parts.length * G;
-      for (let row = t.emptyFrom; row <= t.rows; row++) for (let col = 0; col < t.cols; col++) cell(g, row, col, null, 0);
-      svg.append(g); bands.push({ part: null, top: y0 + (t.emptyFrom - 1) * P + at, bottom: y0 + t.rows * P + at, g });
-    }
     // where one variety ends and the next begins
     bands.forEach((b, i) => { if (i < bands.length - 1) svg.append(s('line', { x1: numW + (print ? 0 : 6), x2: numW + o.inner + rim * 2 - (print ? 0 : 6), y1: b.bottom + G / 2, y2: b.bottom + G / 2, stroke: print ? '#111111' : '#f6f9f6', 'stroke-opacity': print ? 1 : 0.55, 'stroke-width': print ? 1.25 : 1 })); });
     // row numbers: every row where they fit, else the first, every fifth and the last
@@ -191,6 +203,33 @@
     if (cur >= 0) go({ day: line.date, cur });
   }
   /** What the sowings on screen still take: trays by size and mix as Tasks' "Trays to fill" counts them, and seed by variety. */
+  const countWord = (amount, unit) => (unit === 'g' ? amountText(amount, unit) : num(Math.round(amount)));
+  function partSeedText(p) {
+    if (!p) return '';
+    if (p.partial) {
+      const bits = [];
+      if (p.doneAmount > 0) bits.push(`${countWord(p.doneAmount, p.unit)} done`);
+      if (p.skippedAmount > 0) bits.push(`${countWord(p.skippedAmount, p.unit)} skipped`);
+      if (p.openAmount > 0) bits.push(`${countWord(p.openAmount, p.unit)} left`);
+      if (bits.length) return bits.join(' · ');
+    }
+    if (p.state === 'done' && p.doneAmount > 0 && p.doneAmount < p.amount) {
+      return amountText(p.doneAmount, p.unit);
+    }
+    return p.amount > 0 ? amountText(p.amount, p.unit) : '';
+  }
+  function lineSeedText(l) {
+    if (!l || !(l.amount > 0)) return '';
+    return partSeedText({
+      partial: l.state === 'part',
+      state: l.skipped ? 'skipped' : l.state === 'done' ? 'done' : 'open',
+      amount: l.amount,
+      doneAmount: l.doneAmount || 0,
+      openAmount: l.openAmount != null ? l.openAmount : l.amount,
+      skippedAmount: l.skippedAmount || 0,
+      unit: l.unit || 'seeds',
+    });
+  }
   function prep(tasks) {
     const open = tasks.filter(t => t.sow && t.line.kind !== 'direct' && (t.state === 'open' || t.state === 'part')), f = root.LRFSowView.fillFigures(open), N = root.LRFNursery;
     const own = (App.state.plan.lrfNext || {}).supplies || null, lines = open.map(t => t.line), mat = TM.materials(lines, id => N.mixEach(own, id), +own?.bagCuFt > 0 ? +own.bagCuFt : N.BAG_CUFT);
@@ -199,12 +238,13 @@
     const unsaid = new Set();   // live trays whose seed is not said yet: counted here as Tasks counts them, with where to say it
     for (const l of lines) {
       const kind = l.variety ? l.variety.id : 'c:' + l.crop.id;
-      if (!(l.amount > 0)) {
-        if (l.kind === 'live') unsaid.add(kind);
+      const need = l.state === 'part' && l.openAmount != null ? l.openAmount : l.amount;
+      if (!(need > 0)) {
+        if (l.kind === 'live' && !(l.amount > 0)) unsaid.add(kind);
         continue;
       }
       const id = `${kind}|${l.unit}`, row = seeds.get(id) || { name: l.name, amount: 0, unit: l.unit, colour: App.state.engine.cropColor(l.crop) };
-      row.amount += l.amount;
+      row.amount += need;
       if (l.stockKey) {
         row.stock = l.stockKey + '|' + l.stockUnit;
         row.stockUnit = l.stockUnit;
@@ -258,13 +298,14 @@
       let row;
       if (b.part) {
         const p = b.part, on = p.state === 'done', note = runsOn(t, p);
+        const partialNote = p.partial ? partSeedText(p) : '';
         row = h('button.tm-row' + (on ? '.done' : '') + (p.state === 'skipped' ? '.skipped' : ''), { type: 'button', 'aria-pressed': String(on), disabled: p.state === 'skipped', dataset: { key: p.key }, title: on ? 'Take this sowing back' : 'Record this sowing as done',
           onclick: () => tick(p.key), onmouseenter: () => hover(card, p.key), onmouseleave: () => hover(card, null), onfocus: () => hover(card, p.key), onblur: () => hover(card, null) },
         h('span.tm-sw', { style: { background: colour.get(p.key) } }), h('span.tick.round', CHECK()),
-        h('span.tm-text', h('span.tm-name', p.name), h('span.tm-detail', `${t.same ? 'Every cell' : rowsText(p)} · ${plural(p.cells, 'cell')}${note ? ' · ' + note : ''}`)),
+        h('span.tm-text', h('span.tm-name', p.name), h('span.tm-detail', `${t.same ? 'Every cell' : rowsText(p)} · ${plural(p.cells, 'cell')}${partialNote ? ' · ' + partialNote : ''}${note ? ' · ' + note : ''}`)),
         h('span.tm-word', h('i'), on ? 'Sown' : p.state === 'skipped' ? 'Skipped' : 'To sow'));
         b.g.addEventListener('click', () => tick(p.key)); b.g.addEventListener('mouseenter', () => hover(card, p.key)); b.g.addEventListener('mouseleave', () => hover(card, null));
-      } else row = h('div.tm-row.none', h('span.tm-detail', `${t.emptyFrom === t.rows ? 'Row ' + t.rows : `Rows ${t.emptyFrom}–${t.rows}`} stay empty · ${plural((t.rows - t.emptyFrom + 1) * t.cols, 'cell')}`));
+      } else row = h('div.tm-row.none', h('span.tm-detail', `${b.from === b.to ? 'Row ' + b.from : `Rows ${b.from}–${b.to}`} stay empty · ${plural((b.to - b.from + 1) * t.cols, 'cell')}`));
       labels.append(row);
       return { el: row, mid: (b.top + b.bottom) / 2, h: row.offsetHeight };
     });
@@ -410,12 +451,13 @@
         const skipped = p && p.state === 'skipped';
         const done = p && p.state === 'done';
         const stateNote = skipped ? 'Skipped' : done ? 'Sown' : '';
+        const seedText = p ? partSeedText(p) : '';
         const row = p ? h('div.tm-p-v' + (skipped ? '.none' : ''), skipped ? null : box(done), h('div',
           h('div.tm-p-vn', p.name),
           h('div.tm-p-vd', `${rowsText(p)} · ${plural(p.cells, 'cell')}${stateNote ? ' · ' + stateNote : ''}`),
-          p.amount > 0 ? h('div.tm-p-vd', amountText(p.amount, p.unit)) : null,
+          seedText ? h('div.tm-p-vd', seedText) : null,
           note ? h('div.tm-p-vd.note', cap(note)) : null))
-          : h('div.tm-p-v.none', h('div.tm-p-vd', `${t.emptyFrom === t.rows ? 'Row ' + t.rows : `Rows ${t.emptyFrom}–${t.rows}`} empty`));
+          : h('div.tm-p-v.none', h('div.tm-p-vd', `${band.from === band.to ? 'Row ' + band.from : `Rows ${band.from}–${band.to}`} empty`));
         labels.append(row);
         const bx = row.querySelector('.tm-box');
         return { el: row, mid: (band.top + band.bottom) / 2, h: row.offsetHeight, a: bx ? bx.offsetTop + bx.offsetHeight / 2 : row.offsetHeight / 2 };
@@ -437,10 +479,14 @@
       if (!fits(sh) && sh.body.children.length > 1) { row.remove(); sh = newSheet(); sh.body.append(row); }
     }
     if (dm.rest.length) {
-      const also = h('div.tm-p-also', h('div.tm-p-h', 'Also sown this day'), dm.rest.map(l => h('div.tm-p-seed',
-        l.skipped ? null : box(l.state === 'done'),
-        h('span', `${l.name}${l.batch && l.batch.medium === 'pots' ? ' · ' + plural(l.batch.cells, 'pot') : l.batch ? ' · ' + plural(l.batch.cells, 'cell') : ''}${l.skipped ? ' · skipped' : l.state === 'done' ? ' · sown' : ''}`),
-        l.amount > 0 ? h('b', amountText(l.amount, l.unit)) : null)));
+      const also = h('div.tm-p-also', h('div.tm-p-h', 'Also sown this day'), dm.rest.map(l => {
+        const restCells = l.state === 'part' && l.openCells != null ? l.openCells : l.batch ? l.batch.cells : 0;
+        const restSeed = lineSeedText(l);
+        return h('div.tm-p-seed',
+          l.skipped ? null : box(l.state === 'done'),
+          h('span', `${l.name}${l.batch && l.batch.medium === 'pots' ? ' · ' + plural(restCells, 'pot') : l.batch ? ' · ' + plural(restCells, 'cell') : ''}${l.skipped ? ' · skipped' : l.state === 'done' ? ' · sown' : ''}`),
+          restSeed ? h('b', restSeed) : null);
+      }));
       sh.body.append(also); if (!fits(sh)) { also.remove(); sh = newSheet(); sh.body.append(also); }
     }
     const blank = () => h('i');

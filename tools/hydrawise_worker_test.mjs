@@ -14,7 +14,7 @@ const later = seconds => { clock += seconds * 1000; }, epoch = () => Math.floor(
 
 // ── a stand-in Hydrawise: two controllers, three stations; a station runs when told to, or when its schedule comes due ──
 function hydrawise() {
-  const hw = { asked: [], limit: false, badKey: false, refuse: false, moved: false,
+  const hw = { asked: [], away: new Set(), limit: false, badKey: false, refuse: false, moved: false,
     controllers: [{ controller_id: 11, name: 'Barn clock' }, { controller_id: 22, name: 'Tunnel clock' }],
     relays: { 11: [{ relay_id: 101, relay: 1, name: 'North zone', next: null, run: 0, until: 0 }, { relay_id: 102, relay: 2, name: 'South zone', next: null, run: 0, until: 0 }], 22: [{ relay_id: 201, relay: 1, name: 'Tunnel', next: null, run: 0, until: 0 }] } };
   hw.schedule = (id, inSeconds, length) => { for (const list of Object.values(hw.relays)) for (const r of list) if (r.relay_id === id) { r.next = epoch() + inSeconds; r.run = length; } };
@@ -47,6 +47,50 @@ function hydrawise() {
   /** Hold the next call to a page: { reached: resolves when it is being made, release() lets it answer }. */
   hw.holdNext = page => { let held, release; const reached = new Promise(f => { held = f; }), go = new Promise(f => { release = f; }); hw.hold = { page, held, go }; return { reached, release }; };
   return hw;
+}
+/**
+ * A stand-in for the connection Hydrawise's own app uses: a sign-in, and each clock's programs, read and saved whole as pydrawise's published calls do.
+ * A zone saved at 0 minutes leaves the program, as Hydrawise's own page warns (Dec 21, 2026).
+ * It alone knows which clocks are connected: the published list says 'Unknown' (as the live one does, Dec 21, 2026).
+ */
+function schedules(hw) {
+  const app = { user: 'planner@farm.example', password: 'a made-up password', id: 'an-app', secret: 'its-secret', signins: 0, tokens: new Set(), calls: [], saves: [], next: 900, zones: {}, programs: {}, mode: 'STANDARD', heard: {}, limit: 0, refuse: '', lose: false, bend: null, broken: false, deaf: false, percent: {}, drop: true };
+  const zone = (c, n) => ({ id: c * 100 + n, name: app.zones[c][n], number: { value: n }, wateringSettings: { fixedWateringAdjustment: n in app.percent ? app.percent[n] : 100 } });
+  app.program = (c, name, days, startTimes, minutes, more = {}) => { const p = { __typename: 'StandardProgram', id: app.next++, name, schedulingMethod: { value: 0 }, monthlyWateringAdjustments: Array(12).fill(100), startTimes, daysRun: days, standardProgramDayPattern: 'dow',
+    ignoreRainSensor: false, timeRange: { validFrom: null, validTo: null }, conditionalWateringAdjustments: [{ id: 5, label: 'Forecast below 68°F' }], minutes, ...more }; app.programs[c].push(p); return p; };
+  app.see = c => app.programs[c].map(({ minutes, ...p }) => ({ ...p, applications: Object.entries(minutes).map(([n, m]) => ({ zone: zone(c, Number(n)), runTimeGroup: { duration: m } })) }));
+  const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  const set = v => ({ name: v.name, schedulingMethod: { value: v.type }, monthlyWateringAdjustments: v.months, startTimes: v.starts, daysRun: DAYS.filter((_, i) => v.days[i] === '1'), standardProgramDayPattern: 'dow', ignoreRainSensor: v.rain,
+    timeRange: { validFrom: v.from, validTo: v.to }, conditionalWateringAdjustments: v.rules.map(id => ({ id, label: 'Forecast below 68°F' })), minutes: Object.fromEntries(v.zones.filter(z => !app.drop || z.runDuration > 0).map(z => [z.zoneNumber, z.runDuration])) });
+  app.fetch = async (address, init) => {
+    const answer = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    if (init.method !== 'POST') return answer('no', 405);
+    if (address.endsWith('/oauth/access-token')) {
+      const q = Object.fromEntries(new URLSearchParams(init.body)); app.signins++;
+      if (app.deaf) throw new Error('offline ' + init.body);
+      if (q.username !== app.user || q.password !== app.password || q.client_id !== app.id || q.client_secret !== app.secret || q.grant_type !== 'password') return answer({ error: 'invalid_grant', message: 'Wrong: ' + q.password }, 400);
+      const token = 'token-' + app.signins; app.tokens.add(token); return answer({ access_token: token, refresh_token: 'r', token_type: 'Bearer', expires_in: 3600 });
+    }
+    if (!app.tokens.has(String(init.headers.authorization).replace('Bearer ', ''))) return answer({ errors: [{ message: 'Unauthorized' }] }, 401);
+    const { query, variables: v } = JSON.parse(init.body), call = (/ (updateStandardProgram|createStandardProgram|deleteStandardProgram)\(/.exec(query) || [, / me \{/.test(query) ? 'clocks' : 'read'])[1]; app.calls.push(call);
+    const link = c => { if (!hw.away.has(c)) app.heard[c] = epoch() - 20; return { status: { online: !hw.away.has(c) }, lastContactTime: { timestamp: app.heard[c] } }; };
+    if (app.limit && app.calls.length > app.limit) return answer('Too many requests', 429);
+    if (call === 'clocks') return answer({ data: { me: { controllers: Object.keys(app.programs).map(c => ({ id: Number(c), ...link(Number(c)) })) } } });
+    if (call === 'read') {
+      if (app.gate) { const g = app.gate; app.gate = null; g.held(); await g.go; }
+      return answer({ data: Object.fromEntries([...query.matchAll(/(\w+): controller\(controllerId: (\d+)\)/g)].map(([, as, id]) => { const c = Number(id); return [as, { id: c, programMode: app.mode, ...link(c), zones: Object.keys(app.zones[c]).map(n => zone(c, Number(n))),
+        programs: app.broken ? [{ __typename: 'StandardProgram', id: 1, name: 'x' }] : app.see(c) }]; })) });
+    }
+    app.saves.push({ call, ...v });
+    if (app.refuse) return answer({ errors: [{ message: app.refuse }] });
+    const list = app.programs[v.c], at = list.findIndex(p => p.id === v.id), sent = app.bend && call !== 'deleteStandardProgram' ? app.bend(set(v)) : call === 'deleteStandardProgram' ? null : set(v);
+    if (call === 'createStandardProgram') list.push({ __typename: 'StandardProgram', id: app.next++, ...sent });
+    else if (at < 0) return answer({ errors: [{ message: 'No such program' }] });
+    else if (call === 'updateStandardProgram') list[at] = { ...list[at], ...sent }; else list.splice(at, 1);
+    if (app.lose) { app.lose = false; throw new Error('the answer was lost'); }   // it was done, and nobody was told
+    return answer({ data: { [call]: call === 'deleteStandardProgram' ? 1 : { id: 1 } } });
+  };
+  return app;
 }
 const HWLOG = start => 'hw/log/' + start.slice(0, 7);
 const realFetch = globalThis.fetch;
@@ -224,6 +268,220 @@ w = make(); t = await login(w); w.hw.schedule(102, 90, 480); const lateDue = epo
 later(300); await worker.scheduled({}, w.env); for (let i = 0; i < 6; i++) { later(60); await worker.scheduled({}, w.env); }
 log = await runs(w, t);
 check('a scheduled run first seen minutes in (reads were missed) still has its start and its whole length', log.length === 1 && log[0].by === 'schedule' && log[0].start === new Date(lateDue * 1000).toISOString() && log[0].seconds === 480, log);
+
+// ── the schedule itself (#695): a clock's programs, changed whole, read back, put back ──
+const ALL = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], WEEK = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+/** Barn clock: zones 1 and 2 share "Summer", zone 4 is in no program. Tunnel clock: zone 1 alone in "Tomatoes", 10 min at 9 am every day. */
+function farm(writes = 'all', secrets = {}) {
+  const f = make(), app = schedules(f.hw), plain = f.hw.fetch;
+  app.zones = { 11: { 1: 'Berry patch', 2: 'Hill garden', 4: 'Spare' }, 22: { 1: 'Tunnel' } }; app.programs = { 11: [], 22: [] };
+  app.summer = app.program(11, 'Summer', WEEK, ['05:00'], { 1: 20, 2: 30 });
+  app.tomatoes = app.program(22, 'Tomatoes', WEEK, ['09:00'], { 1: 10 });
+  globalThis.fetch = likeCloudflare(async (address, init) => (new URL(address).host === 'app.hydrawise.com' ? app.fetch(address, init) : plain(address, init)));
+  Object.assign(f.env, { HYDRAWISE_USER: app.user, HYDRAWISE_PASSWORD: app.password, HYDRAWISE_APP: app.id + ':' + app.secret, HYDRAWISE_WRITES: writes }, secrets);
+  return { ...f, app };
+}
+const post = async (x, path, body) => { const res = await ask(x, path, { method: 'POST', token: x.t, body }); return { status: res.status, ...(await res.json()) }; };
+const week = (x, controller, ...zones) => post(x, 'hw/schedule', { controller, zones: zones.map(z => ({ maxSeconds: 1200, days: ALL, starts: ['09:00'], ...z })), meantFor: 'Mon Jul 20' });
+const start = async (...args) => { const x = farm(...args); x.t = await login(x); await status(x, x.t); return x; };
+const held = (x, c) => JSON.stringify(x.app.see(c));
+const NOTHU = ALL.filter(d => d !== 'thu');
+const minutesOf = (x, c, name) => (x.app.programs[c].find(p => p.name === name) || {}).minutes;
+
+let f = await start('all', { HYDRAWISE_PASSWORD: '' });
+let a = await week(f, 22, { station: 1, seconds: 840 });
+check('with no sign-in set, a schedule is not sent and Hydrawise is asked nothing', a.status === 503 && f.app.signins === 0, a);
+f = await start(undefined, { HYDRAWISE_WRITES: undefined }); f.hw.controllers[0].name = '205'; later(6 * 3600 + 1); await status(f, f.t);
+a = await week(f, 11, { station: 4, seconds: 600 }, { station: 1, seconds: 600 }); const b = await week(f, 22, { station: 1, seconds: 600 });
+check('as it is put up, the service may change zone 4 of clock 205 and nothing else', a.zones.find(z => z.station === 4).took === true && a.zones.find(z => z.station === 1).refused && b.zones[0].refused && f.app.saves.length === 1, [a, b]);
+f = await start('');
+a = await week(f, 22, { station: 1, seconds: 840 });
+check('with no station named in the setting, none is changed', !a.ok && /not switched on/.test(a.zones[0].why) && !f.app.saves.length && !f.app.signins, a);
+f = await start('Barn clock:4');
+a = await week(f, 11, { station: 4, seconds: 600 }, { station: 1, seconds: 600 });
+check('only the station named is: another on the same clock keeps what it has', a.zones.find(z => z.station === 4).took === true && a.zones.find(z => z.station === 1).refused === true && f.app.saves.length === 1 && minutesOf(f, 11, 'Summer')[1] === 20, a);
+f.env.SYNC_FARMS = JSON.stringify({ meadow: 'meadow green radish four' });
+let ft = (await (await ask(f, 'f/meadow/login', { method: 'POST', body: { key: 'meadow green radish four' } })).json()).token;
+check('a friend\'s farm has none of these addresses', (await Promise.all(['hw/schedule', 'hw/schedule/putback', 'hw/waiting/cancel'].map(p => ask(f, 'f/meadow/' + p, { method: 'POST', token: ft, body: { controller: 11 } })))).every(x => x.status === 404)
+  && (await ask(f, 'f/meadow/hw/programs?controller=11', { token: ft })).status === 404);
+
+// the issue's own example: 10 min at 9 am every day, approved to 14 min × 3 runs with Thursday off, longest run 20 min
+f = await start(); const first10 = held(f, 22);
+a = await week(f, 22, { station: 1, seconds: 840, days: NOTHU, starts: ['14:00', '09:00', '12:00'] });
+check('an approved week changes the program to 14 min at 9, 12 and 2 with Thursday off, and reads it back', a.ok && a.zones[0].took === true && a.zones[0].now === '14 min × 3 runs (9 am, 12 pm, 2 pm), not Thu' && f.app.tomatoes.id === f.app.programs[22][0].id
+  && f.app.programs[22][0].minutes[1] === 14 && f.app.programs[22][0].startTimes.join() === '09:00,12:00,14:00' && !f.app.programs[22][0].daysRun.includes('THURSDAY') && f.app.programs[22][0].daysRun.length === 6, a);
+check('the rest of the program goes back as it was read: its name, its weather rules, its months', f.app.programs[22][0].name === 'Tomatoes' && f.app.programs[22][0].conditionalWateringAdjustments[0].id === 5 && f.app.programs[22][0].monthlyWateringAdjustments.length === 12 && a.zones[0].rules.length === 1);
+let saves = f.app.saves.length; a = await week(f, 22, { station: 1, seconds: 840, days: NOTHU, starts: ['09:00', '12:00', '14:00'] });
+check('the same week approved again sends nothing', a.ok && f.app.saves.length === saves, a);
+a = await week(f, 22, { station: 1, seconds: 1500 });
+check('a run over the zone\'s longest is refused, and the clock keeps its schedule', !a.ok && a.zones[0].refused && /25 min is over its longest run, 20 min/.test(a.zones[0].why) && f.app.saves.length === saves, a);
+a = await week(f, 22, { station: 1, seconds: 840, maxSeconds: null });
+check('so is a zone with no longest run set', !a.ok && /Set its longest run/.test(a.zones[0].why) && f.app.saves.length === saves, a);
+a = await week(f, 22, { station: 1, seconds: 0 });
+check('no water is never sent as 0 minutes', !a.ok && /suspend the zone/.test(a.zones[0].why) && f.app.saves.length === saves, a);
+a = await week(f, 22, { station: 1, seconds: 180, starts: ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00'] });
+check('nor a seventh start, which a program does not hold', !a.ok && /6 starts/.test(a.zones[0].why) && f.app.saves.length === saves, a);
+a = await week(f, 22, { station: 1, seconds: 180, maxRuns: 2, starts: ['06:00', '07:00', '08:00'] });
+check('nor more runs a day than the zone\'s most', !a.ok && /over its most, 2/.test(a.zones[0].why) && f.app.saves.length === saves, a);
+a = await week(f, 22, { station: 1, seconds: 1200, starts: ['09:00', '09:10'] });
+check('nor starts closer than the program takes to run', !a.ok && /10 min apart/.test(a.zones[0].why) && f.app.saves.length === saves, a);
+a = await post(f, 'hw/schedule/putback', { controller: 22, zones: [1] });
+check('Put back gives the schedule from before the planner: 10 min at 9 am every day', a.ok && held(f, 22) === first10, { a, now: held(f, 22) });
+a = await post(f, 'hw/schedule/putback', { controller: 22, zones: [1] });
+check('and there is nothing more to put back', !a.ok && /has not changed/.test(a.zones[0].why), a);
+
+// zones that share a program
+f = await start();
+a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'] });
+check('a zone that shares a program can have its own minutes: its neighbour keeps its own', a.ok && minutesOf(f, 11, 'Summer')[1] === 15 && minutesOf(f, 11, 'Summer')[2] === 30, f.app.programs[11]);
+saves = f.app.saves.length; a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'], days: NOTHU });
+check('a day off for one is refused, for it would be a day off for both', !a.ok && /Berry patch and Hill garden the same days and starts/.test(a.zones[0].why) && f.app.saves.length === saves, a);
+a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'], days: NOTHU }, { station: 2, seconds: 1200, starts: ['05:00'], days: NOTHU });
+check('asked for both, it is one save of the program', a.ok && f.app.saves.length === saves + 1 && f.app.programs[11][0].daysRun.length === 6 && minutesOf(f, 11, 'Summer')[2] === 20, f.app.programs[11]);
+a = await post(f, 'hw/schedule/putback', { controller: 11, zones: [1] });
+check('one of them alone cannot be put back once the days changed for both', !a.ok && /change for all of them together/.test(a.zones[0].why), a);
+a = await post(f, 'hw/schedule/putback', { controller: 11, zones: [1, 2] });
+check('both together can', a.ok && minutesOf(f, 11, 'Summer')[1] === 20 && minutesOf(f, 11, 'Summer')[2] === 30 && f.app.programs[11][0].daysRun.length === 7, { a, p: f.app.programs[11] });
+
+// a neighbour at 0 minutes, and what Hydrawise adds of its own
+f = await start(); f.app.programs[11][0].minutes[2] = 0; let was = held(f, 11);
+a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'] });
+check('a program with a neighbour at 0 min is not saved, for that could drop the neighbour', !a.ok && /Hill garden at 0 min/.test(a.zones[0].why) && !f.app.saves.length && held(f, 11) === was, a);
+a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'] }, { station: 2, seconds: 600, starts: ['05:00'] });
+check('with minutes for both it is', a.ok && minutesOf(f, 11, 'Summer')[1] === 15 && minutesOf(f, 11, 'Summer')[2] === 10, a);
+a = await post(f, 'hw/schedule/putback', { controller: 11, zones: [2] });
+check('put back to 0 min gives no water, whether Hydrawise keeps the zone at 0 or drops it', a.ok && !minutesOf(f, 11, 'Summer')[2] && minutesOf(f, 11, 'Summer')[1] === 15, { a, p: f.app.programs[11] });
+a = await week(f, 11, { station: 1, seconds: 1200, starts: ['05:00'] });
+check('and is not taken for a change somebody made in Hydrawise', a.ok && minutesOf(f, 11, 'Summer')[1] === 20, a);
+for (const [what, bend, why] of [['a rule that waters longer when hot', p => { p.conditionalWateringAdjustments = [{ id: 8, label: 'Water longer when hot' }]; }, /Water longer when hot/], ['a rule it has never met', p => { p.conditionalWateringAdjustments = [{ id: 77, label: 'Something new' }]; }, /Something new/],
+  ['a month over 100%', p => { p.monthlyWateringAdjustments = [100, 100, 100, 100, 100, 100, 130, 100, 100, 100, 100, 100]; }, /monthly adjustment/], ['a program that sets its own minutes', p => { p.schedulingMethod = { value: 2 }; }, /program type/]]) {
+  f = await start(); bend(f.app.programs[22][0]); a = await week(f, 22, { station: 1, seconds: 840 });
+  check(`${what} could pass the zone's longest run: refused, and named`, !a.ok && why.test(a.zones[0].why) && !f.app.saves.length, a);
+}
+f = await start(); f.app.percent[4] = 130; a = await week(f, 11, { station: 4, seconds: 600 });
+check('so could a zone set over 100% in Hydrawise, in a program of its own too', !a.ok && /130%/.test(a.zones[0].why) && !f.app.saves.length, a);
+f = await start(); f.app.programs[22][0].conditionalWateringAdjustments = [{ id: 9, label: '80%+ chance of rain' }, { id: 11, label: '0.1in+ rainfall last day' }]; a = await week(f, 22, { station: 1, seconds: 840 });
+check('rules that only hold a run back for rain stay, and are told', a.ok && a.zones[0].rules.length === 2, a);
+
+// a send that did not go
+f = await start(); f.app.refuse = 'Busy'; await week(f, 22, { station: 1, seconds: 840 }); f.app.refuse = ''; f.app.programs[22][0].minutes[1] = 12;   // the owner sets 12 himself
+await week(f, 22, { station: 1, seconds: 900 }); a = await post(f, 'hw/schedule/putback', { controller: 22, zones: [1] });
+check('a send that did not go leaves no "before": Put back gives what was there at the first that did', a.ok && f.app.programs[22][0].minutes[1] === 12, { a, p: f.app.programs[22] });
+f = await start(); f.app.program(11, 'Late', WEEK, ['20:00'], { 4: 5 }); f.app.calls.length = 0; f.app.limit = 1;
+a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'] }, { station: 4, seconds: 600, starts: ['20:00'] });
+check('once Hydrawise asks for a pause nothing more is sent, and what did not go is said not to have gone', !a.ok && a.zones.every(z => z.took === false && /pause/.test(z.why)) && f.app.calls.length === 2 && !(await status(f, f.t)).waiting.length, { a, calls: f.app.calls });
+
+// tomorrow's test: a zone in no program
+f = await start('Barn clock:4'); const bare = held(f, 11);
+a = await week(f, 11, { station: 4, seconds: 600, starts: ['05:00'], days: NOTHU });
+check('a zone in no program gets one of its own, with none of Hydrawise\'s weather rules', a.ok && a.zones[0].program === 'Planner Spare' && a.zones[0].rules.length === 0 && f.app.programs[11].length === 2 && JSON.stringify(f.app.programs[11][1].minutes) === '{"4":10}', { a, p: f.app.programs[11] });
+a = await week(f, 11, { station: 4, seconds: 840, starts: ['05:00', '05:30', '06:00'] });
+check('the next week changes that program and makes no second one', a.ok && f.app.programs[11].length === 2 && f.app.programs[11][1].minutes[4] === 14 && f.app.programs[11][1].startTimes.length === 3, f.app.programs[11]);
+a = await post(f, 'hw/schedule/putback', { controller: 11, zones: [4] });
+check('put back takes the planner\'s program away and leaves the clock exactly as it was', a.ok && held(f, 11) === bare, { a, now: held(f, 11) });
+f = await start(); for (let i = 0; i < 5; i++) f.app.program(11, 'P' + i, WEEK, ['05:00'], {});
+a = await week(f, 11, { station: 4, seconds: 600 });
+check('a clock with six programs takes no seventh', !a.ok && /already holds 6/.test(a.zones[0].why) && !f.app.saves.length, a);
+
+// what Hydrawise does to a save
+f = await start(); f.app.bend = p => ({ ...p, minutes: { 1: 12 } });
+a = await week(f, 22, { station: 1, seconds: 840 });
+check('a save that reads back otherwise is said not to have taken, with what the clock\'s program gives now', !a.ok && a.zones[0].took === false && /did not keep it/.test(a.zones[0].why) && /^12 min/.test(a.zones[0].now) && f.app.saves.length === 1, a);
+f = await start(); f.app.lose = true;
+a = await week(f, 22, { station: 1, seconds: 840 });
+check('a save whose answer was lost is found by the read after it, and is not sent twice', a.ok && a.zones[0].took === true && f.app.saves.length === 1, a);
+f = await start(); f.app.lose = true;
+a = await week(f, 11, { station: 4, seconds: 600 });
+check('and so is a new program: the zone is not given two', a.ok && f.app.programs[11].length === 2 && f.app.saves.length === 1, a);
+f = await start(); f.app.refuse = 'Run time is too long';
+a = await week(f, 22, { station: 1, seconds: 840 });
+check('what Hydrawise refuses is said in its words, and nothing is kept as waiting', !a.ok && /Run time is too long/.test(a.zones[0].why) && !(await status(f, f.t)).waiting.length, a);
+f = await start(); await week(f, 22, { station: 1, seconds: 840 }); f.app.programs[22][0].minutes[1] = 6; saves = f.app.saves.length;
+a = await week(f, 22, { station: 1, seconds: 900 });
+check('a schedule changed in Hydrawise since the planner set it is not written over', !a.ok && /changed in Hydrawise since/.test(a.zones[0].why) && /6 min/.test(a.zones[0].why) && f.app.saves.length === saves, a);
+a = await post(f, 'hw/schedule', { controller: 22, over: true, zones: [{ station: 1, seconds: 900, maxSeconds: 1200, days: ALL, starts: ['09:00'] }] });
+check('until the grower says so', a.ok && f.app.programs[22][0].minutes[1] === 15, a);
+f = await start(); await week(f, 22, { station: 1, seconds: 840 }); f.app.programs[22][0].conditionalWateringAdjustments = [];
+a = await week(f, 22, { station: 1, seconds: 900 });
+check('a weather rule taken off in Hydrawise is no such change, and stays off', a.ok && !f.app.programs[22][0].conditionalWateringAdjustments.length, a);
+f = await start(); f.app.mode = 'ADVANCED'; a = await week(f, 22, { station: 1, seconds: 840 });
+check('a clock in Advanced Mode is left alone', a.status === 409 && /Standard Mode/.test(a.error) && !f.app.saves.length, a);
+f = await start(); f.app.programs[22][0].standardProgramDayPattern = 'odd'; a = await week(f, 22, { station: 1, seconds: 840 });
+check('so is a program that runs on odd days', !a.ok && /days of the week/.test(a.zones[0].why) && !f.app.saves.length, a);
+f = await start(); f.app.broken = true; a = await week(f, 22, { station: 1, seconds: 840 });
+check('an answer in another shape stops everything before a save', a.status === 502 && /not what it was/.test(a.error) && !f.app.saves.length, a);
+f = await start(); { let held_, go; const reached = new Promise(y => { held_ = y; }), let_ = new Promise(y => { go = y; }); f.app.gate = { held: held_, go: let_ };
+  const one = week(f, 22, { station: 1, seconds: 840 }); await reached; const two = await week(f, 22, { station: 1, seconds: 600 }); go(); const done = await one;
+  check('two changes at once: the second waits its turn, and is told so', done.ok && two.status === 409 && /being sent/.test(two.error) && f.app.programs[22][0].minutes[1] === 14, { done, two }); }
+a = await week(f, 22, { station: 1, seconds: 600 });
+check('and can go once the first is done', a.ok && f.app.programs[22][0].minutes[1] === 10, a);
+
+// a clock that is away: Hydrawise holds the change for it, and the planner says so
+f = await start(); s = await status(f, f.t);
+check('until the sign-in has asked, nothing is said of a clock\'s connection', s.controllers.every(c => c.online === undefined), s.controllers);
+await worker.scheduled({}, f.env); s = await status(f, f.t);
+check('a clock that is connected says so', s.controllers.every(c => c.online === true && !c.offlineSince), s.controllers);
+f.hw.away.add(22); const gone = f.app.heard[22]; later(900); await worker.scheduled({}, f.env); s = await status(f, f.t);
+check('one that is not is offline since it was last heard', s.controllers[1].online === false && s.controllers[1].offlineSince === gone && s.controllers[0].online === true, s.controllers);
+a = await week(f, 22, { station: 1, seconds: 840 }); s = await status(f, f.t);
+check('a week sent to it waits, by zone, with when it was meant for', a.ok && a.online === false && s.waiting.length === 1 && s.waiting[0].controller === 22 && s.waiting[0].relay === 1 && /^Tunnel: 14 min × 1 run/.test(s.waiting[0].summary) && s.waiting[0].meantFor === 'Mon Jul 20', s.waiting);
+await week(f, 22, { station: 1, seconds: 900 }); s = await status(f, f.t);
+check('a newer week takes its place: one line, not two', s.waiting.length === 1 && /15 min/.test(s.waiting[0].summary), s.waiting);
+a = await post(f, 'hw/waiting/cancel', { controller: 22, id: s.waiting[0].id }); s = await status(f, f.t);
+check('Cancel gives the program back what the clock still holds, not the week in between', a.ok && f.app.programs[22][0].minutes[1] === 10 && !s.waiting.length, { a, p: f.app.programs[22] });
+await week(f, 22, { station: 1, seconds: 840 }); f.hw.away.delete(22); later(360); await worker.scheduled({}, f.env); s = await status(f, f.t);
+check('once the clock has connected again nothing waits', !s.waiting.length && s.controllers[1].online === true, s);
+f = await start(); await week(f, 22, { station: 1, seconds: 840 }); const w1 = (await status(f, f.t)).waiting[0]; later(360); await worker.scheduled({}, f.env);
+a = await post(f, 'hw/waiting/cancel', { controller: 22, id: w1.id });
+check('and what it already has cannot be cancelled, only put back', a.status === 409 && /Put the schedule back/.test(a.error) && f.app.programs[22][0].minutes[1] === 14, a);
+
+f = await start(); await week(f, 22, { station: 1, seconds: 840 }); await week(f, 22, { station: 1, seconds: 900 }); s = await status(f, f.t);
+a = await post(f, 'hw/waiting/cancel', { controller: 22, id: s.waiting[0].id });
+check('on a clock that is connected, Cancel takes back the last change alone', s.waiting.length === 1 && a.ok && f.app.programs[22][0].minutes[1] === 14, { a, p: f.app.programs[22] });
+f = await start(); { const put = f.bucket.put.bind(f.bucket); f.bucket.put = async (key, value, options) => (f.app.saves.length && key === 'hw/state' ? null : put(key, value, options));
+  a = await week(f, 22, { station: 1, seconds: 840 }); f.bucket.put = put;
+  check('a change that went is said to have gone, even where it could not be written down', a.status === 200 && a.ok && /could not write it down/.test(a.note || '') && f.app.programs[22][0].minutes[1] === 14, a); }
+
+f = await start(); f.app.calls.length = 0; for (let i = 0; i < 60; i++) { await worker.scheduled({}, f.env); later(60); }
+check('an hour with nothing on its way asks that connection four or five times, not every minute', f.app.calls.length >= 4 && f.app.calls.length <= 5, f.app.calls);
+f = await start(); await worker.scheduled({}, f.env);   // the morning's own read is done
+f.app.limit = f.app.calls.length + 2; a = await week(f, 22, { station: 1, seconds: 840 });
+check('where Hydrawise asks for a pause before the read after a save, it is said as not known, never as done', !a.ok && a.zones[0].took === null && /could not be read back/.test(a.zones[0].why) && f.app.programs[22][0].minutes[1] === 14, a);
+const unknown = (await status(f, f.t)).waiting.length; f.app.limit = 0; for (let i = 0; i < 2; i++) { later(360); await worker.scheduled({}, f.env); } s = await status(f, f.t);
+a = await week(f, 22, { station: 1, seconds: 840 });
+check('and the round after finds out: it no longer waits, and the same week again sends nothing', unknown === 1 && !s.waiting.length && a.ok && f.app.saves.length === 1, { a, w: s.waiting });
+
+// the sign-in
+f = await start(); await week(f, 22, { station: 1, seconds: 840 }); await week(f, 22, { station: 1, seconds: 900 });
+check('one sign-in serves until it runs out', f.app.signins === 1, f.app.signins);
+f.app.tokens.clear(); a = await week(f, 22, { station: 1, seconds: 600 });
+check('one that Hydrawise has ended is taken again, and the change goes once', a.ok && f.app.signins === 2 && f.app.saves.length === 3, { a, n: f.app.signins });
+const everything = async x => { let text = ''; for (const o of (await x.bucket.list({ limit: 1000 })).objects) text += await (await x.bucket.get(o.key)).text(); return text; };
+const secret = (x, text) => [x.app.password, x.app.user, x.app.secret, ...x.app.tokens].some(v => text.includes(v));
+check('no sign-in, password or token is kept in the bucket or given to the page', !secret(f, await everything(f)) && !secret(f, JSON.stringify(await status(f, f.t)) + JSON.stringify(a)));
+f = await start('all', { HYDRAWISE_PASSWORD: 'not it' }); a = await week(f, 22, { station: 1, seconds: 840 });
+check('a sign-in Hydrawise refuses is said as that, without repeating it', a.status === 502 && /did not accept the planner’s sign-in/.test(a.error) && !/not it/.test(JSON.stringify(a)), a);
+f = await start(); f.app.deaf = true; a = await week(f, 22, { station: 1, seconds: 840 });
+check('nor does a sign-in that never arrived', a.status === 502 && /could not be reached/.test(a.error) && !secret(f, JSON.stringify(a)), a);
+
+// each morning
+clock = Date.UTC(2026, 6, 16, 9, 0, 0);   // 5 am on the farm
+f = await start(); await worker.scheduled({}, f.env); check('before six in the morning the programs are not read', !f.app.calls.includes('read'), f.app.calls);
+later(3600); await worker.scheduled({}, f.env); s = await status(f, f.t);
+check('from six every clock\'s programs are read, in one call', f.app.calls.filter(c => c === 'read').length === 1 && s.controllers.every(c => c.online === true) && s.schedule.set && s.schedule.ok === true && !f.app.saves.length, { s: s.schedule, calls: f.app.calls });
+later(3700); await worker.scheduled({}, f.env); check('and not again that day', f.app.calls.filter(c => c === 'read').length === 1, f.app.calls);
+f.app.broken = true; later(86400 - 3700); await worker.scheduled({}, f.env); s = await status(f, f.t); const since = s.schedule.since;
+check('a morning it no longer works is written down, with why', s.schedule.ok === false && /not what it was/.test(s.schedule.why) && since === epoch(), s.schedule);
+later(3700); await worker.scheduled({}, f.env); s = await status(f, f.t); check('it is tried again within the hour, and keeps when it began', s.schedule.ok === false && s.schedule.since === since && s.schedule.at === epoch(), s.schedule);
+f.app.broken = false; later(3700); await worker.scheduled({}, f.env); s = await status(f, f.t); check('and says so when it is well', s.schedule.ok === true, s.schedule);
+clock = Date.UTC(2026, 6, 20, 6, 0, 0); f = await start(); f.app.broken = true; r = await ask(f, 'hw/programs?controller=22', { token: f.t }); f.app.broken = false;   // 2 am, by hand, and it failed
+later(4 * 3600 + 60); await worker.scheduled({}, f.env); s = await status(f, f.t);
+check('a look by hand that failed at night does not stop that morning\'s check', r.status === 502 && s.schedule.ok === true && s.schedule.at === epoch(), s.schedule);
+f = await start('all', { HYDRAWISE_PASSWORD: 'not it' }); for (let i = 0; i < 8; i++) { await worker.scheduled({}, f.env); later(3700); }
+check('a password Hydrawise refuses is tried once a day, not every hour', f.app.signins === 1, f.app.signins);
+a = await (await ask(f, 'hw/programs?controller=22', { token: f.t })).json(); f.env.HYDRAWISE_PASSWORD = f.app.password;
+r = await ask(f, 'hw/programs?controller=22', { token: f.t }); const seen = await r.json(); s = await status(f, f.t);
+check('once it is put right, reading a clock\'s programs shows it and clears the fault', /did not accept/.test(a.error) && seen.programs[0].name === 'Tomatoes' && seen.programs[0].zones[1] === 10 && s.schedule.ok === true, { a, seen, s: s.schedule });
 
 // ── Hydrawise's limits and failures ──
 w = make(); t = await login(w);

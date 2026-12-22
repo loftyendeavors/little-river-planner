@@ -198,6 +198,8 @@ NODE = [
   ('buyer demand whose last row was taken back is not read as emptied', "const EMPTIED = new Set(['lrfNext.harvestEntries', 'lrfNext.buyerDemand']);", "const EMPTIED = new Set(['lrfNext.harvestEntries']);", 'kept alone when the other device takes back the last row'),
   ('a key that holds null is read as every row taken back', "    if (v !== undefined || !idsOf(s)) return v;\n", "    if (v != null || !idsOf(s)) return v;\n", 'kept alone when the other device takes back the last row'),
   ('test 3 lets a dropped advice day part slip through', "      for (const [day, rec] of mapOf(week, 'days')) {", "      for (const [day, rec] of []) {", 'the five tests refuse a joined plan that drops a corrected advice day part'),
+  # #678: physical traySlot on a sowing history entry is taken whole
+  ('a sowing\'s traySlot is joined half from each side', "    'plantings[].workflow.history[].traySlot',\n", "", 'a recorded sowing\'s traySlot is taken whole'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)
 

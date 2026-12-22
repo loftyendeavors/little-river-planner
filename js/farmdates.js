@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the farm's dates.
  *
  * Five days of the year that belong to the farm and to no crop, and that the plan is worked out from:

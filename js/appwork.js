@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Seed library, photos, stock, sowing, tasks, failed markings, season take-back, live trays and nursery: extracted from js/app.js (#267). */
 (function (root) {
   'use strict';

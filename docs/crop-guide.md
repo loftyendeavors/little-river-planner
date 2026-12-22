@@ -47,7 +47,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|
 | Aim relative humidity | 75 to 85 % | sourced, not yet opened | 2026-12-15 | Alberta commercial greenhouse tomato production; Ontario 836C (2026) |
 | Aim humidity deficit | 3 to 7 g/m³ | sourced, not yet opened | 2026-12-15 | Alberta commercial greenhouse tomato production; Ontario 836C (2026) |
-| Floor, any hour | 3 g/m³ | sourced, not yet opened | 2026-12-15 | Orisha, how humidity affects growth |
+| Floor, any hour | 3 g/m³ | sourced, not yet opened | 2026-12-15 | A greenhouse control vendor's published guidance on humidity |
 | Never held over | 90 % | sourced, not yet opened | 2026-12-15 | New England guide (tomato) |
 
 ### Stages and plant signs
@@ -55,7 +55,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Figure | Value | Kind | Checked | Source |
 |---|---|---|---|---|
 | Settling in | 73 to 77 °F for 1 to 2 days, then -2 °F/day down to 66 °F | sourced, not yet opened | 2026-12-15 | Ontario 836C (2026) (73 to 77 °F for 1 to 2 days, then 2 °F a day down to 66, day and night alike) |
-| Stem, 6 in below the tip, balanced | 10 to 12 mm | sourced, not yet opened | 2026-12-15 | New England guide (tomato); Ontario 836C (2026); Orisha, how humidity affects growth |
+| Stem, 6 in below the tip, balanced | 10 to 12 mm | sourced, not yet opened | 2026-12-15 | New England guide (tomato); Ontario 836C (2026) |
 | Head thickness tolerance around variety normal | 1 mm | starting value | 2026-12-15 | Starting value, no source |
 | Mature leaves target | 18 leaves | starting value | 2026-12-15 | Starting value, no source |
 | Pace | 3 leaves and 1 truss a week | sourced, not yet opened | 2026-12-15 | Greenhouse Canada, tomato plant signals (3 leaves and 1 truss a week) |
@@ -67,9 +67,9 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|
 | Share of available water before it slows | 0.40 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22: 0.40 at 5 mm a day, 0.04 more for each mm less) |
 | Crop coefficient (Kc) and stage days | ini 0.6, mid 1.15, end 0.8 (stages 30 / 40 / 40 / 25 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 (end 0.70 to 0.90: middle) and Table 11) |
-| Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Orisha, Grodan (issue #316) |
+| Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Grodan; a greenhouse control vendor's published guidance (issue #316) |
 | Watering time shift per lean direction | 1 hours | starting value | 2026-12-15 | Starting value, no source |
-| Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | Orisha (trial figure, issue #316) |
+| Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | A greenhouse control vendor (trial figure, issue #316) |
 | Days to full canopy water use | 56 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.5 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow; firstFruitSet → fruit | starting value | 2026-12-15 | Starting value, no source |
@@ -118,9 +118,9 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|
 | Share of available water before it slows | 0.30 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 at ETc about 5 mm a day) |
 | Crop coefficient (Kc) and stage days | ini 0.6, mid 1.05, end 0.9 (stages 25 / 35 / 40 / 20 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 and Table 11) |
-| Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Orisha, Grodan (issue #316) |
+| Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Grodan; a greenhouse control vendor's published guidance (issue #316) |
 | Watering time shift per lean direction | 1 hours | starting value | 2026-12-15 | Starting value, no source |
-| Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | Orisha (trial figure, issue #316) |
+| Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | A greenhouse control vendor (trial figure, issue #316) |
 | Days to full canopy water use | 60 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.25 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow; firstFruitSet → fruit | starting value | 2026-12-15 | Starting value, no source |
@@ -169,9 +169,9 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|
 | Share of available water before it slows | 0.50 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 at ETc about 5 mm a day) |
 | Crop coefficient (Kc) and stage days | ini 0.6, mid 1, end 0.75 (stages 20 / 30 / 40 / 15 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 and Table 11) |
-| Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Orisha, Grodan (issue #316) |
+| Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Grodan; a greenhouse control vendor's published guidance (issue #316) |
 | Watering time shift per lean direction | 1 hours | starting value | 2026-12-15 | Starting value, no source |
-| Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | Orisha (trial figure, issue #316) |
+| Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | A greenhouse control vendor (trial figure, issue #316) |
 | Days to full canopy water use | 35 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.5 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow | starting value | 2026-12-15 | Starting value, no source |
@@ -227,7 +227,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 - **New England guide (tomato)** (`nevgTomato`): <https://nevegetable.org/crops/tomato-greenhouse-and-high-tunnel>
 - **Nederhoff, NZ Grower, May 2021** (`nederhoff2021`): <https://issuu.com/hortnz/docs/nzgrower_may_2021_pages/s/12497386>
 - **Alberta commercial greenhouse tomato production** (`albertaTomato`): <https://www.alberta.ca/commercial-greenhouse-tomato-production>
-- **Orisha, how humidity affects growth** (`orishaHumidity`): <https://www.orisha.io/how-humidity-affects-growth>
+- **A greenhouse control vendor's published guidance on humidity** (`vendorHumidity`)
 - **Greenhouse Canada, tomato plant signals** (`greenhouseCanadaTomato`): <https://www.greenhousecanada.com/understanding-tomato-plant-signals-and-making-decisions-for-better-productivity/>
 - **Short et al. in Shamshiri 2018** (`shamshiri2018`): <https://ars.usda.gov/ARSUserFiles/20200500/Pubs%202018/Shamshiri2018%20-%20review%20optimum%20microclimate%20greenhouse.pdf>
 - **Alberta production of sweet bell peppers** (`albertaPepper`): <https://www.alberta.ca/production-of-sweet-bell-peppers>
@@ -236,7 +236,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 - **Penn State high tunnel cucumbers** (`psuCucumber`): <https://extension.psu.edu/growing-cucumbers-in-high-tunnels>
 - **Missouri State high tunnel cucumber (Patrick Byers)** (`missouriCucumber`): <https://ag.missouristate.edu/StateFruit/_Files/GHHT_HTCucumber_PatrickByers.pdf>
 - **UVM Extension high tunnel heat stress** (`uvmHeat`): <https://blog.uvm.edu/commhort/high-and-hot-managing-heat-stress-in-high-tunnels/>
-- **Orisha, Grodan (issue #316)** (`water316`): <https://github.com/loftyendeavors/little-river-planner/issues/316>
+- **Grodan; a greenhouse control vendor's published guidance (issue #316)** (`water316`): <https://github.com/loftyendeavors/little-river-planner/issues/316>
 - **FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22)** (`fao56Tables`)
 - **Produce Grower, "Tomatoes 101, part II"; CropKing** (`tomatoTop`)
 - **UConn EXT035 and UMD (edema)** (`uconnUmdEdema`)

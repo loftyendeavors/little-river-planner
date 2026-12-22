@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — variety photos, small, wherever a crop or variety is named.
  *
  * One store of thumbnails keyed by variety (data: addresses, about 240 px on the long side), and

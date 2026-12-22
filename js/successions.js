@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the Successions page: a succession of whole beds, planned and kept as one (E4, #90 section 9, #102, #148).
  * On the page a succession is the set and a planting each of its members (#148, build 2); in the code a kept succession is still a
  * run (lrfNext.runs, LRFSuccession.planRun) and a member a sowing of it.
@@ -34,7 +35,7 @@
   // the Timeline as ghosts, after "See them on the Timeline", until it is added, cancelled or opened here again.
   // by: 'beds' (Days apart), 'amount' (Weekly amount) or 'refill' (Back to back: `beds` of them, first planted `gap` days apart unless `even`)
   // out: the beds of the garden the grower left out (sent as the garden's other beds, bedIds); cleared when the garden changes
-  const D = { cropId: '', varietyId: '', thing: '', by: 'amount', want: '', margin: 0, every: 14, datesFor: 'picking', from: '', to: '', gardenId: '', kind: 'bed', sourceId: '', then: [], drop: [], out: [], fresh: true, beds: '', bedsHand: false, even: true, gap: '' };
+  const D = { cropId: '', varietyId: '', thing: '', by: 'amount', want: '', margin: 0, every: 14, datesFor: 'picking', from: '', to: '', gardenId: '', kind: 'bed', sourceId: '', then: [], drop: [], out: [], fresh: true, beds: '', bedsHand: false, even: true, gap: '', alreadyStarted: false, askedWindow: null };
   // planning: a succession is being planned (the page opened on one, or New succession); after Add or Cancel none is, until New succession.
   // menu: the number of the planting whose bar was pressed, its one choice open; allGardens: every garden listed under "If it runs out of room"
   const UI_STATE = { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' };
@@ -95,21 +96,23 @@
     const eng = App.seenEngine();
     return gardenSpaces(eng, eng.crop(D.cropId)).filter(b => !D.out.includes(b.id)).map(b => b.id);
   }
+  /** Calendar day used to guard unsown replacements on the Successions page. */
+  const draftToday = () => (App.today ? App.today() : E.d2s(new Date()));
   /** The input the solver is given for the succession being planned. */
   function ask() {
-    const gardenIds = D.gardenId ? [D.gardenId] : [], bedIds = bedIdsAsked();
+    const gardenIds = D.gardenId ? [D.gardenId] : [], bedIds = bedIdsAsked(), timing = { today: draftToday(), alreadyStarted: !!D.alreadyStarted };
     if (D.by === 'refill') return { cropId: D.cropId, kind: D.kind, varietyId: D.varietyId || undefined, by: 'beds', reach: 'refill', beds: +D.beds, ...(D.even ? {} : { every: +D.gap }),
-      datesFor: D.datesFor, from: D.from, to: D.to, wholeBeds: true, gardenIds, bedIds, then: D.then.slice(), drop: [] };
+      datesFor: D.datesFor, from: D.from, to: D.to, wholeBeds: true, gardenIds, bedIds, then: D.then.slice(), drop: [], ...timing };
     const by = D.by === 'beds' ? 'beds' : 'amount';
     return { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, thing: by === 'amount' && D.thing ? D.thing : undefined, by, ...(by === 'amount' ? { want: +D.want, margin: +D.margin || 0 } : { every: +D.every }),
-      datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds, bedIds, then: D.then.slice(), drop: D.drop.slice() };
+      datesFor: D.datesFor, from: D.from, to: D.to, reach: 'spacing', wholeBeds: true, gardenIds, bedIds, then: D.then.slice(), drop: D.drop.slice(), ...timing };
   }
   /**
    * Back to back starts from the beds of the garden a planting could go into on the first date, until a number is typed. Settled
    * before anything of the page is drawn, so that the runs at the left, the heading and the fields say the same number.
    */
   function settle(eng) {
-    if (D.by === 'refill' && !D.bedsHand && eng.crop(D.cropId)) D.beds = String(Math.max(1, S.freeOn(eng, { cropId: D.cropId, kind: D.kind, varietyId: D.varietyId || undefined, datesFor: D.datesFor, from: D.from, gardenIds: D.gardenId ? [D.gardenId] : [], bedIds: bedIdsAsked() })));
+    if (D.by === 'refill' && !D.bedsHand && eng.crop(D.cropId)) D.beds = String(Math.max(1, S.freeOn(eng, { cropId: D.cropId, kind: D.kind, varietyId: D.varietyId || undefined, datesFor: D.datesFor, from: D.from, gardenIds: D.gardenId ? [D.gardenId] : [], bedIds: bedIdsAsked(), today: draftToday(), alreadyStarted: !!D.alreadyStarted })));
   }
   // the run worked out for the page as it stands, kept until the page or the plan changes
   let memo = { eng: null, key: '', result: null };
@@ -129,10 +132,11 @@
   // how many whole spaces each garden of this kind has free for a planting on the first date, worked out once for a crop, variety and day
   let roomMemo = { eng: null, key: '', free: null };
   function freeByGarden(eng, crop) {
-    const key = JSON.stringify([crop.id, D.varietyId, D.sourceId, D.kind, D.from, D.datesFor]);
+    const today = draftToday(), started = !!D.alreadyStarted;
+    const key = JSON.stringify([crop.id, D.varietyId, D.sourceId, D.kind, D.from, D.datesFor, today, started]);
     if (roomMemo.eng !== eng || roomMemo.key !== key) {
       const free = new Map();
-      for (const g of bedGardens(eng, crop)) if (g.kind === D.kind) free.set(g.garden.id, S.freeOn(eng, { cropId: crop.id, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, datesFor: D.datesFor, from: D.from, gardenIds: [g.garden.id] }));
+      for (const g of bedGardens(eng, crop)) if (g.kind === D.kind) free.set(g.garden.id, S.freeOn(eng, { cropId: crop.id, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, datesFor: D.datesFor, from: D.from, gardenIds: [g.garden.id], today, alreadyStarted: started }));
       roomMemo = { eng, key, free };
     }
     return roomMemo.free;
@@ -167,7 +171,7 @@
       const inGarden = c => ok(c) && (!focus.gardenId || bedGardens(eng, c).some(g => g.garden.id === focus.gardenId));
       crop = [eng.crop(D.cropId), list.find(c => used.has(c.id) && inGarden(c)), list.find(inGarden)].find(inGarden) || list.find(ok);
     }
-    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', drop: [], out: [], then: [], fresh: false, gardenHand: false });
+    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', drop: [], out: [], then: [], fresh: false, gardenHand: false, alreadyStarted: false, askedWindow: null });
     if (!crop) return;
     if (source && source.varietyId) D.varietyId = source.varietyId;
     else if (focus.varietyId && eng.varietiesOf(crop.id).some(v => v.id === focus.varietyId)) D.varietyId = focus.varietyId;
@@ -193,7 +197,9 @@
     else {
       D.datesFor = 'picking';
       const start = firstDay(eng, crop, garden), probe = S.planRun(eng, { cropId: crop.id, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, by: 'beds', every: 7, datesFor: 'planting', from: iso(start), to: iso(start), gardenIds: garden ? [garden] : [] });
-      const soonest = probe && !probe.error && probe.sowings[0] ? probe.sowings[0].firstPick : E.addDays(start, +crop.dtm || 60);
+      const soonest0 = probe && !probe.error && probe.sowings[0] ? probe.sowings[0].firstPick : E.addDays(start, +crop.dtm || 60);
+      const early = S.earliestFeasible(eng, { cropId: crop.id, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, gardenIds: garden ? [garden] : [], from: iso(start), to: `${year}-12-31` }, draftToday());
+      const soonest = early && early.firstPick > soonest0 ? early.firstPick : soonest0;
       const asked = E.validDate(E.s2d(focus.from)) && E.s2d(focus.from).getFullYear() === year ? E.s2d(focus.from) : null;
       const a = asked && asked > soonest ? asked : soonest, last = new Date(year, 11, 31);
       // a crop first picked only after the plan's year (one that stands over the winter): its days are planting days, and it is
@@ -224,7 +230,7 @@
     const eng = App.seenEngine(), crop = eng.crop(id);
     if (!crop) return;
     const keep = { by: D.by, datesFor: D.datesFor, from: D.from, to: D.to, every: D.every, gardenId: D.gardenId, kind: D.kind, then: D.then };
-    Object.assign(D, { cropId: id, varietyId: '', thing: '', drop: [] });
+    Object.assign(D, { cropId: id, varietyId: '', thing: '', drop: [], alreadyStarted: false, askedWindow: null });
     const gardens = bedGardens(eng, crop), was = gardens.find(g => g.garden.id === keep.gardenId && g.kind === keep.kind);
     // a garden picked by hand stays wherever its kind of space can grow the new crop; one nobody picked is chosen afresh for it
     const suits = was && D.gardenHand;
@@ -257,7 +263,10 @@
   /** A defined term behind "?" beside its control, the term in bold. */
   const term = (name, text) => UI.help(() => h('p', h('b', name), ' ', text), null, null, { label: `What “${name}” means` });
   const fld = (label, control, extra) => h('label.fld', h('span', label, extra || null), control);
-  const set = change => { Object.assign(D, change); UI_STATE.menu = null; UI_STATE.sizePick = null; render(); };
+  const set = change => {
+    if (!Object.hasOwn(change, 'askedWindow') && ('from' in change || 'to' in change || 'datesFor' in change || 'alreadyStarted' in change || 'gardenId' in change || 'cropId' in change)) D.askedWindow = null;
+    Object.assign(D, change); UI_STATE.menu = null; UI_STATE.sizePick = null; render();
+  };
   const seg = (name, data, value, options, onpick) => h('div.seg', { role: 'group', 'aria-label': name, dataset: data },
     options.map(([v, text, title]) => h('button', { type: 'button', 'aria-pressed': String(value === v), title: title || null, dataset: { hook: 'succ-choice', value: v }, onclick: () => { if (value !== v) onpick(v); } }, text)));
   // typed, a date is taken on Enter or on leaving the field (UI.dateTyped): drawing the page again at each key took the field away mid-date
@@ -320,10 +329,18 @@
     const spacing = ok && result.every
       ? (total === 1 && result.every >= 365 ? `One ${blockName()} covers the whole window.` : `One ${blockName()} every ${plural(result.every, 'day')}.`)
       : '';
+    const startedTick = h('input', {
+      type: 'checkbox',
+      id: 'suStarted',
+      checked: !!D.alreadyStarted,
+      dataset: { hook: 'succ-already-started' },
+      onchange: e => set({ alreadyStarted: e.target.checked, drop: [] }),
+    });
     return cardOf('02', 'When',
       h('div.fld', h('span', 'Dates are for'), seg('Dates are for', { hook: 'succ-dates-are-for' }, D.datesFor, [['picking', 'Picking', 'The first and the last day of picking'], ['planting', 'Planting', 'The first and the last day a bed is planted']], v => set({ datesFor: v, drop: [] }))),
       h('div.su-pair', fld(picking ? 'First picking' : 'First planting', dateBox('suFrom', { hook: 'succ-from' }, D.from, v => set({ from: v, drop: [] }))), fld(picking ? 'Picked through' : 'Last planting', dateBox('suTo', { hook: 'succ-to' }, D.to, v => set({ to: v, drop: [] })))),
-      D.by === 'amount' ? h('p.su-line', { dataset: { hook: 'succ-spacing' } }, spacing || 'The spacing is found from the amount.') : null);
+      D.by === 'amount' ? h('p.su-line', { dataset: { hook: 'succ-spacing' } }, spacing || 'The spacing is found from the amount.') : null,
+      h('label.su-tick', startedTick, h('span', 'Crop already started (allow earlier dates)')));
   }
   /** 03 Where */
   function whereCard(eng, crop, result) {
@@ -421,29 +438,105 @@
    */
   function noticeOf(eng, crop, result) {
     const list = result.unplaced.slice().sort((a, b) => a.n - b.n);
-    if (!list.length) return null;
-    const noun = spaceName(D.kind), a = list[0].target, z = list[list.length - 1].target;
+    const shown = list.filter(u => !u.pastSow);
+    if (!shown.length) return null;
+    const noun = spaceName(D.kind), a = shown[0].target, z = shown[shown.length - 1].target;
     const where = [D.gardenId, ...D.then].map(id => (eng.plan.gardens || []).find(g => g.id === id)).filter(Boolean).map(g => g.name);
     const named = where.length > 1 ? `${where.slice(0, -1).join(', ')} or ${where[where.length - 1]}` : where[0] || 'its gardens';
     // what holds the spaces: of each cause, the most spaces it holds on any one of those dates
     const most = new Map();
-    for (const u of list) for (const w of u.held || []) { const k = `${w.why}|${w.own ? 'own' : ''}`, was = most.get(k); if (!was || w.spaces > was.spaces) most.set(k, w); }
+    for (const u of shown) for (const w of u.held || []) { const k = `${w.why}|${w.own ? 'own' : ''}`, was = most.get(k); if (!was || w.spaces > was.spaces) most.set(k, w); }
     const causes = [...most.values()].sort((x, y) => (y.own ? 1 : 0) - (x.own ? 1 : 0) || y.spaces - x.spaces);
     const held = causes.filter(w => w.own || w.by || w.rest), other = causes.filter(w => !(w.own || w.by || w.rest));
     const parts = held.map((w, i) => w.own ? `this succession’s own plantings hold ${plural(w.spaces, noun)}` : `${w.rest ? 'resting' : w.by} ${i ? num(w.spaces) : `on ${plural(w.spaces, noun)}`}`);
-    const said = `${plural(list.length, 'planting')}, ${list.length === 1 ? day(a) : `${day(a)} to ${day(z)}`}, ${list.length === 1 ? 'finds' : 'find'} no free ${noun} in ${named}${parts.length ? `: ${parts.join(', ')}` : ''}.`
+    const said = `${plural(shown.length, 'planting')}, ${shown.length === 1 ? day(a) : `${day(a)} to ${day(z)}`}, ${shown.length === 1 ? 'finds' : 'find'} no free ${noun} in ${named}${parts.length ? `: ${parts.join(', ')}` : ''}.`
       + other.map(w => ` ${UI.plainDays(w.why).replace(/\.?$/, '.')}`).join('');
     // the gardens outside the succession with a whole space free on any of those dates, by the most on any one of them
     const room = new Map();
-    for (const u of list) for (const g of u.room || []) { const was = room.get(g.garden.id); if (!was || g.beds > was.beds) room.set(g.garden.id, g); }
+    for (const u of shown) for (const g of u.room || []) { const was = room.get(g.garden.id); if (!was || g.beds > was.beds) room.set(g.garden.id, g); }
     const spaced = D.by === 'beds' ? spacedOut() : null, b2b = D.by === 'beds' && D.kind === 'bed';
-    return h('div.su-notice', { dataset: { hook: 'succ-unplaced', count: String(list.length), ns: list.map(u => u.n).join(','), own: String(causes.find(w => w.own)?.spaces || 0) } },
+    return h('div.su-notice', { dataset: { hook: 'succ-unplaced', count: String(shown.length), ns: shown.map(u => u.n).join(','), own: String(causes.find(w => w.own)?.spaces || 0) } },
       h('p', h('i.dot.amber'), said),   // short of a bed, not impossible: amber (DESIGN.md), never the error's red
       room.size || spaced || b2b ? h('div.su-notice-acts', { dataset: { helpGroup: 'Add room on those dates', helpText: 'A garden pressed is added under “If it runs out of room”. Nothing is added to the plan.' } },
         room.size ? h('span', 'Add room on those dates:') : null,
         [...room.values()].map(g => h('button.chip', { type: 'button', dataset: { hook: 'succ-room-garden', garden: g.garden.id, beds: String(g.beds) }, onclick: () => set({ then: [...D.then, g.garden.id], drop: [] }) }, `+ ${g.garden.name} (${plural(g.beds, noun)})`)),
         spaced ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-space-out', every: String(spaced) }, onclick: () => set({ every: String(spaced), drop: [] }) }, `Space them out: every ${plural(spaced, 'day')}`) : null,
         b2b ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-to-b2b' }, onclick: () => set({ by: 'refill', drop: [] }) }, 'Back to back') : null) : null);
+  }
+  /** Earliest feasible first pick and what the draft adds to the chosen week, shown before Add (#766). */
+  function timingSummary(eng, crop, result) {
+    const f = result && !result.error ? result.feasibility : null;
+    if (!f) return null;
+    const unit = result.totals.unit, group = groupOf(crop, unit);
+    const fmt = n => F.sendAmount(n, unit, group);
+    const weeks = result.weeks || [], singleWeek = weeks.length === 1 && D.datesFor === 'picking';
+    const w0 = singleWeek ? weeks[0] : null;
+    const spanText = w0
+      ? (w0.days < 7 && w0.from && w0.to ? (w0.days === 1 ? day(w0.from) : UI.span(w0.from, w0.to)) : UI.span(w0.start, E.addDays(w0.start, 6)))
+      : (weeks.length > 1
+        ? UI.span(weeks[0].from || weeks[0].start, weeks[weeks.length - 1].to || E.addDays(weeks[weeks.length - 1].start, 6))
+        : (E.validDate(E.s2d(D.from)) && E.validDate(E.s2d(D.to)) ? UI.span(E.s2d(D.from), E.s2d(D.to)) : 'this window'));
+    const pkey = crop.id + '|' + unit + (D.thing ? '|' + D.thing : '');
+    const requested = w0 && w0.days === 7
+      ? (App.state.plan.lrfNext?.buyerDemand || []).filter(x => x.product === pkey && x.week === w0.key).reduce((n, x) => n + (+x.amount || 0), 0)
+      : 0;
+    const haveRaw = w0 ? w0.have : f.windowHave;
+    const addedRaw = w0 ? w0.run : f.windowAdded;
+    const haveShown = F.sendShown(haveRaw, unit);
+    const addedShown = F.sendShown(addedRaw, unit);
+    const totalShown = F.sendShown(haveRaw + addedRaw, unit);
+    const short = requested > 0
+      ? Math.max(0, requested - totalShown)
+      : (singleWeek && D.by === 'amount' && +D.want > 0 ? Math.max(0, +D.want - addedShown) : 0);
+    const e = f.earliest;
+    const earliestLine = e
+      ? `First pick ${day(e.firstPick)} if ${e.nursery ? `sown ${day(e.sow)} (transplant ${day(e.plant)})` : `direct-sown ${day(e.sow)}`} in ${App.bedLabel(e.bed, eng)}.`
+      : `No planting started on or after ${day(E.s2d(f.today))} can harvest in these beds this season.`;
+    const baseData = {
+      hook: 'succ-feasibility',
+      added: String(addedShown),
+      have: String(haveShown),
+      requested: String(requested),
+      short: String(short),
+      firstPick: f.firstPick ? iso(f.firstPick) : '',
+      earliestPick: e ? iso(e.firstPick) : '',
+      earliestSow: e ? iso(e.sow) : '',
+      earliestPlant: e ? iso(e.plant) : '',
+    };
+    if (!D.alreadyStarted && f.pastCount > 0 && !result.sowings.length) {
+      const balance = requested > 0
+        ? ` (${fmt(requested)} requested · ${fmt(haveShown)} forecast${short > 0 ? ` · still ${fmt(short)} short` : ''})`
+        : (short > 0 ? ` (${fmt(haveShown)} forecast · still ${fmt(short)} short of target)` : (haveShown > 0 ? ` (${fmt(haveShown)} forecast)` : ''));
+      const shiftToEarliest = () => {
+        if (!e) return;
+        const from0 = E.s2d(D.from), to0 = E.s2d(D.to);
+        const spanDays = E.validDate(from0) && E.validDate(to0) ? Math.max(0, E.dayDiff(to0, from0)) : 6;
+        const nextStart = D.datesFor === 'planting' ? e.plant : e.firstPick;
+        const nextEnd = E.addDays(nextStart, spanDays);
+        set({
+          from: iso(nextStart),
+          to: iso(nextEnd),
+          drop: [],
+          askedWindow: { label: spanText, from: D.from, to: D.to, have: haveShown, requested, short },
+        });
+      };
+      return h('div.su-notice', { dataset: { ...baseData, state: 'late' } },
+        h('p', h('i.dot.amber'), `${spanText}: adds ${fmt(addedShown)}${balance}. ${earliestLine}`),
+        e ? h('div.su-notice-acts',
+          h('button.btn.small', { type: 'button', dataset: { hook: 'succ-use-earliest' }, onclick: shiftToEarliest },
+            D.datesFor === 'planting' ? `Plan from ${day(e.plant)} instead` : `Plan for ${day(e.firstPick)} instead`)) : null);
+    }
+    if (D.alreadyStarted) {
+      const tail = f.firstPick ? ` Earliest first pick ${day(f.firstPick)} · adds ${fmt(addedShown)} to ${spanText}.` : '';
+      return h('p.su-said.su-none', { dataset: { ...baseData, state: 'started' } }, h('i.dot.amber'),
+        `Marked as already started: earlier dates are allowed without marking work done.${tail}`);
+    }
+    if (!result.sowings.length) return null;
+    const parts = [`Earliest first pick ${f.firstPick ? day(f.firstPick) : 'none'} · adds ${fmt(addedShown)} to ${spanText}${requested > 0 ? ` (${fmt(requested)} requested · ${fmt(totalShown)} forecast${short > 0 ? ` · still ${fmt(short)} short` : ''})` : ''}.`];
+    if (f.pastCount > 0) parts.push(`${plural(f.pastCount, 'earlier date')} skipped because its start date is before ${day(E.s2d(f.today))}.`);
+    else if (D.askedWindow) parts.push(`Earlier window (${D.askedWindow.label}) still gets ${fmt(0)}${D.askedWindow.short > 0 ? ` (${fmt(D.askedWindow.short)} short)` : ''}.`);
+    return h('p.su-said.su-none', { dataset: { ...baseData, state: f.pastCount > 0 ? 'partial' : 'ok' } },
+      f.pastCount > 0 ? h('i.dot.amber') : null, parts.join(' '));
   }
 
   // ── one row a bed, its strip drawn as the Timeline draws a bed ──
@@ -697,6 +790,7 @@
           h('p.su-note', 'Nothing is added until you press Add below. Choosing Fill the bed keeps the whole-bed succession.')));
       }
     }
+    add(out, timingSummary(eng, crop, result));
     if (D.by === 'refill') {
       // fewer beds than asked had room for a first planting: one line, with the gardens that have room
       // fewer beds than asked: for want of room (with the gardens that have it), for want of dates (with the date the next would have had), or both
@@ -709,7 +803,7 @@
           const choices = canExtend ? `fewer ${noun}s, a later last day, or first plantings closer together` : `fewer ${noun}s or first plantings closer together`;
           says.push(`${num(u.started)} of ${plural(u.asked, noun)} start by ${day(u.to)}: at ${plural(u.every, 'day')} apart the target for the ${nth(u.started + 1)} ${noun}'s ${D.datesFor === 'picking' ? 'first pick' : 'planting'} is ${day(u.next)}. ${frost ? 'Frost ends the season for this crop by that date. ' : ''}Ask for ${choices}.`);
         }
-        add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), says.join(' ')));
+        if (says.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-refill-short' } }, h('i.dot.amber'), says.join(' ')));
       }
       if (n) add(out, bedTable(eng, crop, result.lanes, 'refill'));
     } else {
@@ -734,7 +828,7 @@
     const p = { ...opt.p, id: App.uid() };
     const ftLabel = `${num(opt.ft, 1)} ft`;
     const bedText = App.bedLabel(bed, eng);
-    if (!App.addPlantings([p], `Plant ${lower(crop)} (${ftLabel} in ${bedText})`)) {
+    if (!App.addPlantings([p], `Plant ${lower(crop)} (${ftLabel} in ${bedText})`, { noPast: !D.alreadyStarted })) {
       render();
       return;
     }
@@ -755,22 +849,23 @@
     render();
   }
   function addIt() {
+    memo = { eng: null, key: '', result: null };
     const eng = App.seenEngine(), result = current(), crop = eng.crop(D.cropId);
-    if (!result || result.error || !result.sowings.length) return;
+    if (!result || result.error || !result.sowings.length) { render(); return; }
     const n = result.sowings.length;
-    if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`)) { render(); return; }
+    if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`, { allowPast: !!D.alreadyStarted })) { render(); return; }
     Object.assign(UI_STATE, { pick: result.run.id, shown: false, removeAll: false, planning: false, menu: null, sizeOpen: false, sizePick: null, answer: { kind: 'added', id: result.run.id, text: `Added ${plural(n, 'planting')} of ${lower(crop)}, as one succession.`, step: App.state.undo[App.state.undo.length - 1] } });
     render();
   }
   function cancel() {
     Object.assign(UI_STATE, { shown: false, answer: null, planning: false, menu: null });
     Object.assign(UI_STATE, { sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });
-    Object.assign(D, { drop: [], out: [], fresh: true });
+    Object.assign(D, { drop: [], out: [], fresh: true, alreadyStarted: false, askedWindow: null });
     App.emit('ghost');
     render();
   }
   /** A new succession with nothing to start from: the page asks for the crop first, and fills the rest in from it (see seed). */
-  function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', gardenId: '', kind: 'bed', sourceId: '', drop: [], out: [], then: [], fresh: false, gardenHand: false }); }
+  function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', gardenId: '', kind: 'bed', sourceId: '', drop: [], out: [], then: [], fresh: false, gardenHand: false, alreadyStarted: false, askedWindow: null }); }
   function startDraft(focus) {
     D.margin = App.weeklyOverplanting() ?? 0;
     if (focus) seed(focus); else blank();

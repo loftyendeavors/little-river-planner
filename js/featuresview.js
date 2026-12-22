@@ -1,3 +1,4 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Features sheet (#342): one row per part of the planner that is switched for this farm, from the plan's menu. Rules: js/features.js. */
 (function (root) {
   'use strict';

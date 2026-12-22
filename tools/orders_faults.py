@@ -24,7 +24,41 @@ faults = [
     ("quickbooks.mjs", "Qty:l.final/1000", "Qty:l.requested/1000"),
     ("quickbooks.mjs", " + job.requestId;", " + crypto.randomUUID();"),
     ("service.mjs", "onlyIf:etag ? {etagMatches:etag} : new Headers({'if-none-match':'*'})", "onlyIf:undefined"),
+    ("service.mjs", "if (await save(env,snapshot,false)) return;", "if (await save(env,snapshot)) return;"),
+    ("service.mjs", "if (await save(env,snapshot,false)) {\n      claimed = job;", "if (await save(env,snapshot)) {\n      claimed = job;"),
+    ("service.mjs", "if (await save(env,current,false)) return;", "if (await save(env,current)) return;"),
+    ("service.mjs", "if (dirty && !await save(env,snap)) {\n      if (n < 3) {\n        snap = await read(env);\n        if (snap.book.revision === base) continue;\n      }", "if (dirty && !await save(env,snap)) {\n      if (false && n < 3) {\n        snap = await read(env);\n        if (snap.book.revision === base) continue;\n      }"),
+    ("service.mjs", "queueNotice(book,book.orders[0],'submit',trial(env));\n          if (!await save(env,snap)) {\n            if (n < 3) {\n              snap = await read(env);\n              if (snap.book.revision === base) continue;\n            }", "queueNotice(book,book.orders[0],'submit',trial(env));\n          if (!await save(env,snap)) {\n            if (false && n < 3) {\n              snap = await read(env);\n              if (snap.book.revision === base) continue;\n            }"),
+    ("service.mjs", "for (let n = 0; n < 4; n++) {\n    const snapshot = await read(env);", "for (let n = 0; n < 1; n++) {\n    const snapshot = await read(env);"),
+    ("js/orders.js", "else error = text;", "else { error = text; data = null; }"),
     ("book.mjs", "o.buyer === sheet.restaurant.id && o.season", "o.season"),
+    ("book.mjs", "check(o.state !== 'final', 'This order is packed. It can no longer be taken back.',409);", "o.state = 'declined';"),
+    ("book.mjs", "check(others + same.reduce((n,x) => n + x.requested,0) <= cap,", "check(true,"),
+    ("book.mjs", "check(others + same.reduce((n,x) => n + x.requested,0) <= cap,", "check(others + same.reduce((n,x) => n + (x.approved ?? x.requested),0) <= cap,"),
+    ("book.mjs", "check(others + same.reduce((n,x) => n + x.requested,0) <= cap,", "check(others + same.reduce((n,x) => n + x.requested,0) < cap,"),
+    ("book.mjs", "({ approved, sku, reservationReason, declineReason, ...asked }) => asked", "({ reservationReason, declineReason, ...asked }) => asked"),
+    ("book.mjs", "    delete o.planned;\n", ""),
+    ("notifications.mjs", "if (waiting) book.outbox = queue.filter(j=>j!==waiting);", "if (false) book.outbox = queue;"),
+    ("notifications.mjs", "    else told = true;\n", ""),
+    ("notifications.mjs", "order.notices = (order.notices || []).filter(k=>!['reserve','decline','reopen'].includes(k));", ""),
+    ("notifications.mjs", "(order.reopened ? '-'+order.reopened : '')", "''"),
+    ("lrf-plan-sync.js", "['approve','reserve','reopen']", "['approve','reserve']"),
+    ("connection.mjs", "ask.state !== state", "false"),
+    ("connection.mjs", "ask.until < now", "false"),
+    ("connection.mjs", "  delete data.pending;\n", ""),
+    ("connection.mjs", "if (!at(k,data) || !data.confirmed) return base;", "if (!at(k,data)) return base;"),
+    ("connection.mjs", "data.mode === k.mode ?", "true ?"),
+    ("connection.mjs", "...(same ? next.data : {})", "...next.data"),
+    ("connection.mjs", "need(k.mode === 'sandbox',", "need(true,"),
+    ("connection.mjs", "need(id(pick) && c,", "need(true,"),
+    ("connection.mjs", "    await env.BOOK.delete(tokenFile(ctx,where));\n", ""),
+    ("connection.mjs", "const customers = {...data.customers}, chosen", "const customers = {}, chosen"),
+    ("book.mjs", "c.unit ? c.kind || 'veg' : 'micro'", "c.kind || 'veg'"),
+    ("quickbooks.mjs", "{SalesTermRef:{value:bill.term}}", "{}"),
+    ("service.mjs", "if (input.to !== to)", "if (false)"),
+    ("service.mjs", "if (job.mail && !(", "if (false && !("),
+    ("service.mjs", "  await write(env,snap);\n  const outcome = await mailInvoice(env,job,to,send);", "  const outcome = await mailInvoice(env,job,to,send);"),
+    ("quickbooks.mjs", "res && res.status < 500 && res.status !== 408 ? { state:'failed'", "true ? { state:'failed'"),
 ]
 
 def test(folder):
@@ -38,11 +72,11 @@ with TemporaryDirectory() as temp:
     for directory in ["tools", "js", "worker"]:
         copytree(root / directory, scratch / directory, ignore=lambda d, names: [
             n for n in names if n not in ["fake_r2.mjs", "orders_test.mjs", "orders.js",
-                "sales.js", "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "service.mjs", "notifications.mjs"]])
+                "sales.js", "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "connection.mjs", "service.mjs", "notifications.mjs"]])
     if test(scratch).returncode:
         raise SystemExit("Test fixture incomplete")
     for name, old, new in faults:
-        file = scratch / "worker" / "orders" / name
+        file = scratch / name if "/" in name else scratch / "worker" / name if name.startswith("lrf-") else scratch / "worker" / "orders" / name
         source = file.read_text()
         assert source.count(old) == 1, old
         file.write_text(source.replace(old, new))
