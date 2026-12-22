@@ -1,0 +1,71 @@
+/* The new parts, on the page's own (css/app.css) and the Season page's (season.css). */
+.sw{width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px rgb(19 36 28/.3);margin-right:6px;display:inline-block;vertical-align:-2px}
+.cl .cl-gear-b.mine[aria-expanded=true]{box-shadow:0 0 0 2px var(--ink)}
+.cl-gear .cl-gear-e.mine{grid-template-columns:minmax(0,1fr);gap:var(--space-12)}
+.cl-gear-e.mine .btn{margin:0}
+.cs-eff,.lit,.cs{--go:#15803d;--cost:#a8650f}
+.lit{display:grid;gap:var(--space-12);padding:var(--space-16);border-radius:var(--corner-12);background:#fff;box-shadow:inset 0 0 0 1px var(--line-soft);align-content:start}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-16) var(--space-24);align-items:start}
+.ans{font-size:var(--type-18);line-height:1.3;letter-spacing:-.015em;text-wrap:balance}
+.lit p{margin:0;color:var(--ink-2)}.lit .btn{justify-self:start}
+/* the state of the cloth, and what is written down of it today */
+.stand{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-12);min-height:var(--control)}
+.stand>b{font-size:var(--type-15)}.stand>span{color:var(--muted)}.stand .btn{margin-left:auto}
+.stand .cl-dot{margin-right:-4px}
+/* what it takes beside what it gives */
+.trade{display:grid;grid-template-columns:auto auto;justify-content:start;gap:var(--space-12) var(--space-32)}
+.trade .cs-eff{white-space:normal;align-content:start;justify-content:start}
+.trade .cs-eff b,.trade .cs-eff.more b{font-size:var(--type-24);white-space:nowrap}.trade .cs-eff.none :is(b,.cs-way){color:var(--ink-2)}.trade em{color:var(--ink-2)}
+.effs{display:grid;gap:var(--space-8)}.effs .cs-eff{grid-template-columns:18px minmax(0,1fr);justify-content:start;white-space:normal;color:var(--ink-2)}.effs .cs-eff b,.effs .cs-eff.more b{font-size:var(--type-15);letter-spacing:0}
+/* the dates: one scale for both dates and for the hours under them */
+.dates.cs{width:100%;max-width:none;margin:0;display:grid;gap:0;padding:var(--space-12) var(--space-16) var(--space-16);border-radius:var(--corner-12);background:#fff;box-shadow:inset 0 0 0 1px var(--line-soft)}
+.dates-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--space-4) var(--space-12);min-height:28px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 10px}.dot.was{background:#c3cec7}.dot.now{background:#15803d}.dot.did{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}
+.dr{display:grid;grid-template-columns:248px minmax(0,1fr);gap:var(--space-16);align-items:center;padding:var(--space-8) 0;border-top:1px solid var(--line-soft)}.dates-h+.dr{border-top:0}
+.dr .cs-tk{height:50px;cursor:default}
+.dr-t{display:grid;grid-template-columns:auto auto;justify-content:space-between;align-items:center;gap:0 var(--space-12)}
+.dr-t b{font-size:var(--type-15);white-space:nowrap}.dr-t .whole{grid-column:1/-1}.dr-t .row-detail{grid-column:1/-1}.dr-t .bad{color:var(--bad)}
+.dr-t label{display:inline-flex;align-items:center;gap:var(--space-8);font-size:var(--type-13);color:var(--muted)}
+.cl-gear-e .dr-t input.field{width:140px;padding:0 var(--space-8);font-size:var(--type-13)}
+.cs-pl{box-sizing:border-box}.cs-pl.now{cursor:default}.cs-pl.did{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.wk{position:relative;height:98px}
+.wk .cs-band{top:0;height:76px;background:#e3f1e7;border-radius:var(--corner-8)}
+.wk u{position:absolute;bottom:22px;border-radius:3px 3px 0 0;background:#c2501a;opacity:.32;text-decoration:none}.wk u.hot{opacity:1}
+.wk u i{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font:600 var(--type-13)/1 var(--body);color:var(--ink)}
+.wk .base{position:absolute;left:8px;right:8px;bottom:21px;height:1px;background:rgb(19 36 28/.2)}
+.wk .mo{position:absolute;bottom:0;font-size:var(--type-13);line-height:16px;color:var(--muted);transform:translateX(-50%);white-space:nowrap}
+.dr-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-16);padding-top:var(--space-12);border-top:1px solid var(--line-soft)}
+.dr-foot .cl-cap{flex:1 1 240px}
+.done-w{display:inline-flex;align-items:center;gap:var(--space-8);font-weight:600}.done-w .cl-link{margin-left:var(--space-4)}
+/* folds: the page's own, without a picture */
+.folds{border-radius:var(--corner-12);background:#fff;box-shadow:inset 0 0 0 1px var(--line-soft);overflow:hidden}
+.folds .cl-fold-h{grid-template-columns:auto minmax(0,1fr) auto}.folds .cl-fold-b{padding:0 var(--space-16) var(--space-12)}.folds .cl-fold-h .row-detail{text-wrap:balance;color:var(--ink-2)}
+.lit .folds{margin:0 calc(-1*var(--space-16)) calc(-1*var(--space-16));border-radius:0 0 var(--corner-12) var(--corner-12);box-shadow:inset 0 1px 0 var(--line-soft)}
+.odd{display:grid;grid-template-columns:96px minmax(0,1fr);gap:var(--space-4) var(--space-12)}.odd dt{font-weight:600}.odd dd{margin:0;color:var(--ink-2)}
+.pair2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-12)}
+.cl-gear-e .cl-unit{background:#fff}
+.left{display:grid;gap:var(--space-12);min-width:0}
+.set1{padding:var(--space-4) var(--space-16);border-radius:var(--corner-12);background:#fff;box-shadow:inset 0 0 0 1px var(--line-soft)}
+.byhand{grid-column:1/-1;display:grid;gap:var(--space-8)}.byhand>b{font-size:var(--type-15)}
+/* the house, larger, in the phone's editor: the page's own drawing of it */
+.hpic{position:relative;height:172px;margin:0 calc(-1*var(--space-16));overflow:hidden;background:linear-gradient(#8fc0ea,#dcebf5 52%,#8fbf87 52%,#a9d39c)}
+.hpic .fs-h{left:50%;top:60%}
+.set1:has(.hpic){padding-top:0;overflow:hidden}
+/* one line a house on the page of all houses */
+.cl-card .cl-eqs.hand{margin-top:0;padding-top:var(--space-8);border-top:1px solid var(--line-soft)}
+.hand button.cl-eq{padding:0;border:0;background:none;font:inherit;color:inherit;min-height:24px}.hand button.cl-eq.on{color:var(--ink);font-weight:700}
+.hand .cl-ico{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.cl-card .cl-clash{margin:0}.cl-card .cl-clash .cl-link{font-size:inherit}
+.phone .two,.phone .dr{grid-template-columns:minmax(0,1fr)}.phone .dr{gap:var(--space-4)}
+.phone .cl-gear .cl-gear-e.mine{padding:var(--space-12)}
+.phone .pair2{gap:var(--space-8)}.phone .pair2 .cl-unit>header{grid-template-columns:auto minmax(0,1fr);gap:0 var(--space-8)}.phone .pair2 .cl-unit>header .cl-art{width:40px;height:30px}
+.phone .wide-seg{width:100%;display:grid;grid-template-columns:repeat(var(--n),1fr)}.phone .wide-seg button{padding-inline:4px}
+.phone .cl-gear-e .btn{min-height:var(--control-phone)}.phone .cl-gear-h .btn{min-height:var(--control-phone)}
+.phone .dr-t input.field{width:150px!important;font-size:var(--type-15)!important}
+.phone .trade{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:var(--space-12)}
+.phone .stand .btn{margin-left:0;width:100%}.phone .dr-foot .btn{width:100%}
+.phone .hand button.cl-eq{min-height:var(--control-phone)}
+.phone .wk{height:98px}
+.pair2 .cl-unit-n{white-space:nowrap}.pair2 .cl-unit>header{gap:var(--space-8)}
+.cs-mk{position:absolute;top:18px;width:14px;height:14px;margin-left:-7px;border-radius:var(--corner-4);background:#c3cec7}
+.cl-card>.cl-eqs{margin-top:0}
