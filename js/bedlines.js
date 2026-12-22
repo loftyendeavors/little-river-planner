@@ -1,0 +1,488 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Little River Farm Planner — bed top widths and where each drip line lies (#1122).
+ *
+ * Pure functions, no DOM, no storage. Usable from Node and from the browser (Edit layout, commit, and the crop card).
+ *
+ *   settings.bedTopIn    farm-wide width of a bed's top in inches (6 to 360); absent uses each bed's own width
+ *   beds[].topIn         one bed's own top width in inches (6 to that bed's width); absent follows settings.bedTopIn
+ *   plantings[].tapeAt   each drip line's offset in inches from the middle of the bed's top, in order across the bed,
+ *                        to a tenth; absent uses the usual places
+ *
+ * A bed's top is never read by js/engine.js for row counts, plants, yield, area, water, feed, or money.
+ * A bed has one header: places are read from and written to the planting LRFWaterFeed.linesOf names (`by`),
+ * usual places are worked from `by`'s rows, and a move writes `tapeAt` alone (never `tapeLines` or `tapeLinesAt`).
+ */
+(function (root) {
+  'use strict';
+
+  const node = typeof module === 'object' && module.exports;
+  const waterFeed = () => (node ? require('./waterfeed.js') : root.LRFWaterFeed);
+
+  const MIN_TOP = 6;
+  const MAX_TOP = 360;
+  const EDGE_CLEAR = 0.5;
+  const LINE_CLEAR = 1;
+
+  function clamp(value, lo, hi) {
+    return Math.min(hi, Math.max(lo, value));
+  }
+
+  /** Round to the nearest tenth of an inch, avoiding -0. */
+  function tidy(value) {
+    const rounded = Math.round(value * 10) / 10;
+    return Object.is(rounded, -0) ? 0 : rounded;
+  }
+
+  /** Format a non-negative inch offset to the nearest half inch for readouts. */
+  function halfText(value) {
+    const rounded = Math.round(value * 2) / 2;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  }
+
+  /** Whether two lists of line positions agree within rounding tolerance (0.06 in). */
+  function same(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+    return a.every((v, i) => Math.abs(v - b[i]) < 0.06);
+  }
+
+  /** Whether two raw tapeAt values are identical entry for entry. */
+  function sameList(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b)) {
+      return a === b;
+    }
+    if (a.length !== b.length) {
+      return false;
+    }
+    return a.every((v, i) => v === b[i]);
+  }
+
+  /** Valid bed-level top width in inches, or null when unset/invalid. */
+  function ownTop(bed) {
+    if (!bed || typeof bed.topIn !== 'number' || !Number.isFinite(bed.topIn)) {
+      return null;
+    }
+    return bed.topIn >= MIN_TOP ? bed.topIn : null;
+  }
+
+  /** Valid farm-wide bed top width in inches (6 to 360) from a plan, engine, or settings object, or null. */
+  function farmTop(source) {
+    if (!source || typeof source !== 'object') {
+      return null;
+    }
+    const settings = source.plan && source.plan.settings
+      ? source.plan.settings
+      : source.settings && typeof source.settings === 'object'
+        ? source.settings
+        : source;
+    const raw = settings && settings.bedTopIn;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      return null;
+    }
+    return raw >= MIN_TOP && raw <= MAX_TOP ? raw : null;
+  }
+
+  /** Effective bed top width in inches: bed's own, else farm's, else bed width; never wider than the bed. */
+  function topOf(bed, source) {
+    if (!bed) {
+      return 0;
+    }
+    const widthIn = Number.isFinite(+bed.w) && +bed.w > 0 ? +bed.w * 12 : 0;
+    if (!(widthIn > 0)) {
+      return 0;
+    }
+    const own = ownTop(bed);
+    const farm = farmTop(source);
+    const chosen = own != null ? own : farm != null ? farm : widthIn;
+    return Math.min(widthIn, chosen);
+  }
+
+  /**
+   * Where rows lie across the bed's top, in inches from its edge, centred at their row spacing.
+   * When (rows - 1) * spacing exceeds the top width, rows are spaced as far apart as the top allows and fits is false.
+   */
+  function rowsAcross(eng, bed, planting, calcResult) {
+    const W = topOf(bed, eng);
+    const r = calcResult || (eng && planting ? eng.calc(planting) : null);
+    if (!r || !(W > 0)) {
+      return { W, gap: 0, at: [], from: 0, count: 0, need: 0, fits: true, n: 0, rowSp: 0 };
+    }
+    const foot = eng.footprint(planting, r);
+    const n = foot && foot.rows ? foot.rows.total : Math.max(1, r.totalRows || r.rows || 1);
+    const rowSp = Number.isFinite(+r.rowSp) && +r.rowSp > 0 ? +r.rowSp : 12;
+    const need = (n - 1) * rowSp;
+    const fits = need <= W + 0.1;
+    let gap = 0;
+    if (n >= 2) {
+      gap = fits ? rowSp : Math.max(W / n, (W - 9) / (n - 1));
+    }
+    const start = (W - (n - 1) * gap) / 2;
+    const at = Array.from({ length: n }, (_, k) => start + k * gap);
+    return {
+      W,
+      gap,
+      at,
+      from: foot && foot.rows ? foot.rows.start : 0,
+      count: foot && foot.rows ? foot.rows.count : n,
+      need,
+      fits,
+      n,
+      rowSp,
+    };
+  }
+
+  /** Index of the row in R.at closest to position y (inches from the bed top's edge). */
+  function nearestRowIndex(y, R) {
+    let best = 0;
+    for (let k = 1; k < R.at.length; k++) {
+      if (Math.abs(R.at[k] - y) < Math.abs(R.at[best] - y)) {
+        best = k;
+      }
+    }
+    return best;
+  }
+
+  /** Position (inches from edge) of the row nearest to y. */
+  function beside(y, R) {
+    if (!R || !R.at || !R.at.length) {
+      return 0;
+    }
+    return R.at[nearestRowIndex(y, R)];
+  }
+
+  /**
+   * Usual places for n drip lines over rows R, each as { row, off } (row index and offset in inches from that row):
+   *   n === rows        2 in beside each row, all on one side (flipping an edge row inside if it would fall off)
+   *   n === 2 * rows    4 in either side of each row (or a third of row spacing where less)
+   *   n === rows - 1    midway between rows
+   *   any other count   evenly across the top
+   */
+  function usual(n, R) {
+    if (!Number.isInteger(n) || n < 1 || !R || !R.at || !R.at.length) {
+      return [];
+    }
+    if (n === R.n) {
+      return R.at.map((y, k) => ({ row: k, off: y + 2 > R.W - 1 ? -2 : 2 }));
+    }
+    if (n === 2 * R.n) {
+      const dist = R.n > 1 ? Math.min(4, R.gap / 3) : 4;
+      const out = [];
+      for (let k = 0; k < R.n; k++) {
+        out.push({ row: k, off: -dist });
+        out.push({ row: k, off: dist });
+      }
+      return out;
+    }
+    if (n === R.n - 1) {
+      const out = [];
+      for (let k = 0; k < n; k++) {
+        out.push({ row: k, off: R.gap / 2 });
+      }
+      return out;
+    }
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const y = (k + 0.5) * R.W / n;
+      const row = nearestRowIndex(y, R);
+      out.push({ row, off: y - R.at[row] });
+    }
+    return out;
+  }
+
+  /** Lay usual descriptors { row, off } onto the bed top in inches from its edge, clamped 1/2 in clear of edges. */
+  function laid(U, R) {
+    if (!Array.isArray(U) || !R || !R.at || !R.at.length) {
+      return [];
+    }
+    return U.map(u => tidy(clamp(R.at[u.row] + u.off, EDGE_CLEAR, R.W - EDGE_CLEAR)));
+  }
+
+  /** Whether stored offsets from the middle count for n lines on a top of widthIn inches (Rule 10). */
+  function validPlaces(raw, n, widthIn) {
+    if (!Array.isArray(raw) || raw.length !== n || !(widthIn > 0)) {
+      return false;
+    }
+    const half = widthIn / 2;
+    for (let i = 0; i < raw.length; i++) {
+      const v = raw[i];
+      if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) >= half) {
+        return false;
+      }
+      if (i > 0 && v <= raw[i - 1]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Resolved drip lines and their positions across a bed top for a planting (Rules 8 and 10).
+   * Reads the count and header planting `by` from LRFWaterFeed.linesOf, computes usual places from `by`'s rows,
+   * and reads `tapeAt` from `by`. Invalid or off-top places show usual without rewriting anything.
+   */
+  function tapeOf(eng, planting, opts) {
+    const W = waterFeed();
+    const o = opts || {};
+    const r = o.r || (eng && planting ? eng.calc(planting) : null);
+    const bed = o.bed || (r && r.b) || (eng && planting ? eng.bedOf(planting.bedId) : null);
+    const widthIn = bed ? topOf(bed, eng) : 0;
+    const empty = { n: 0, by: null, from: null, R: null, U: [], usual: [], at: [], moved: false, W: widthIn };
+    if (!W || !eng || !planting || !bed || !(widthIn > 0)) {
+      return empty;
+    }
+    const date = o.date || (r && (r.first || r.field));
+    const info = o.linesInfo || W.linesOf(eng, planting, date);
+    const n = info && Number.isInteger(info.lines) && info.lines > 0 ? info.lines : 0;
+    const by = (info && info.by) || null;
+    if (!n || !by) {
+      return { ...empty, by, from: (info && info.from) || null };
+    }
+    const byR = rowsAcross(eng, bed, by);
+    if (!byR.n) {
+      return { ...empty, by, from: (info && info.from) || null };
+    }
+    const U = usual(n, byR);
+    const u = laid(U, byR);
+    const own = validPlaces(by.tapeAt, n, byR.W)
+      ? by.tapeAt.map(v => tidy(v + byR.W / 2))
+      : null;
+    return {
+      n,
+      by,
+      from: (info && info.from) || null,
+      R: byR,
+      U,
+      usual: u,
+      at: own || u,
+      moved: Boolean(own && !same(own, u)),
+      W: byR.W,
+    };
+  }
+
+  /** Allowed [lo, hi] range in inches from the edge for line i (1 in clear of neighbours, 1/2 in clear of edges). */
+  function boundsOf(at, i, widthIn) {
+    const lo = i > 0 ? at[i - 1] + LINE_CLEAR : EDGE_CLEAR;
+    const hi = i < at.length - 1 ? at[i + 1] - LINE_CLEAR : widthIn - EDGE_CLEAR;
+    return lo <= hi ? [lo, hi] : [at[i], at[i]];
+  }
+
+  /**
+   * Move line i to position v (inches from edge), snapped to whole inches from its nearest row,
+   * never past the next line (1 in clear) nor off the top (1/2 in clear) (Rule 7).
+   */
+  function at_(T, R, i, v) {
+    const at = T.at.slice();
+    const row = beside(v, R);
+    const [lo, hi] = boundsOf(at, i, R.W);
+    at[i] = tidy(clamp(row + Math.round(v - row), lo, hi));
+    const off = at[i] - beside(at[i], R);
+    const said = Math.abs(off) < 0.06 ? 'On the row' : `${halfText(Math.abs(off))} in from the row`;
+    return { at, said };
+  }
+
+  /**
+   * Move line i by a typed distance in inches from its nearest row (may be a half inch, Rule 7),
+   * keeping its current side of that row unless `side` (-1 or 1) is given.
+   */
+  function atTyped(T, R, i, inches, side) {
+    if (typeof inches !== 'number' || !Number.isFinite(inches) || inches < 0) {
+      return null;
+    }
+    const at = T.at.slice();
+    const row = beside(at[i], R);
+    const dir = side === -1 || side === 1 ? side : (Math.sign(at[i] - row) || 1);
+    const [lo, hi] = boundsOf(at, i, R.W);
+    at[i] = tidy(clamp(row + dir * inches, lo, hi));
+    const off = at[i] - beside(at[i], R);
+    const said = Math.abs(off) < 0.06 ? 'On the row' : `${halfText(Math.abs(off))} in from the row`;
+    return { at, said };
+  }
+
+  /** Lay every line as line i lies: the same distance from its own row, on the matching side of it. */
+  function alike(T, R, i) {
+    if (!T || !T.U || !T.U[i] || !R || !R.at || !R.at.length) {
+      return T && T.at ? T.at.slice() : [];
+    }
+    const u = T.U[i];
+    const rel = T.at[i] - R.at[u.row];
+    const sideOf = v => Math.sign(v.off) || (R.at[v.row] < R.W / 2 ? 1 : -1);
+    const out = Math.sign(rel || 1) * sideOf(u);
+    const dist = Math.abs(rel);
+    const raw = T.U.map(v => tidy(clamp(R.at[v.row] + sideOf(v) * out * dist, EDGE_CLEAR, R.W - EDGE_CLEAR)));
+    for (let k = 1; k < raw.length; k++) {
+      if (raw[k] < raw[k - 1] + LINE_CLEAR) {
+        const mid = (raw[k - 1] + raw[k]) / 2;
+        raw[k - 1] = tidy(clamp(mid - LINE_CLEAR / 2, EDGE_CLEAR, R.W - EDGE_CLEAR));
+        raw[k] = tidy(clamp(mid + LINE_CLEAR / 2, EDGE_CLEAR, R.W - EDGE_CLEAR));
+      }
+    }
+    return raw;
+  }
+
+  /**
+   * Patch for moving lines (Rule 9): writes `tapeAt` alone (offsets from the middle of the top),
+   * or `{ tapeAt: null }` when back to usual. Never writes `tapeLines` or `tapeLinesAt`.
+   */
+  function placed(T, at) {
+    if (!at || same(at, T.usual)) {
+      return { tapeAt: null };
+    }
+    return { tapeAt: at.map(v => tidy(v - T.W / 2)) };
+  }
+
+  /**
+   * Commit ops for moving lines or resetting back to usual (Rules 8 and 9).
+   * Writes `tapeAt` alone onto `T.by` (the header planting) and deletes `tapeAt` when back to usual.
+   */
+  function placeOps(T, at) {
+    const target = T && T.by;
+    if (!target) {
+      return [];
+    }
+    const patch = placed(T, at);
+    const after = { ...target };
+    if (patch.tapeAt == null) {
+      delete after.tapeAt;
+    } else {
+      after.tapeAt = patch.tapeAt;
+    }
+    if (sameList(target.tapeAt, after.tapeAt) && ('tapeAt' in target) === ('tapeAt' in after)) {
+      return [];
+    }
+    return [{ before: target, after }];
+  }
+
+  /**
+   * Rule 13: a planting moved into a bed loses its own lines and places in the same step when the target bed
+   * is held on overlapping days by a planting that did not arrive from the same old bed in the same step.
+   * Catches plantings with `tapeAt` even when they hold no `tapeLines` of their own.
+   */
+  function settleMoved(afterEng, ops) {
+    const W = waterFeed();
+    const shifts = ops.filter(op => !op.kind && op.before && op.after && op.before.bedId !== op.after.bedId);
+    const moved = shifts.filter(op => op.after.tapeLines != null || op.after.tapeLinesAt != null || op.after.tapeAt != null);
+    if (!W || !afterEng || !moved.length) {
+      return ops;
+    }
+    const cameFrom = new Map(shifts.map(op => [op.after.id, op.before.bedId]));
+    let changed = false;
+    const next = ops.map(op => {
+      if (!moved.includes(op)) {
+        return op;
+      }
+      const p = afterEng.planting(op.after.id);
+      const r = p && afterEng.calc(p);
+      if (!r) {
+        return op;
+      }
+      const [a, b] = W.spanOf(afterEng, p, r);
+      const held = afterEng.plantingsIn(p.bedId).some(q => {
+        if (q.id === p.id) {
+          return false;
+        }
+        const x = afterEng.calc(q);
+        if (!x) {
+          return false;
+        }
+        const [c, d] = W.spanOf(afterEng, q, x);
+        return c <= b && a <= d && cameFrom.get(q.id) !== op.before.bedId;
+      });
+      if (!held) {
+        return op;
+      }
+      changed = true;
+      const after = { ...op.after };
+      delete after.tapeLines;
+      delete after.tapeLinesAt;
+      delete after.tapeAt;
+      return { ...op, after };
+    });
+    return changed ? next : ops;
+  }
+
+  /**
+   * Rules 11 and 12: when a step edits a planting's crop, line count, total rows across the bed,
+   * or row spacing (compared via what the engine works out before and after, not raw fields)
+   * without itself setting new places, remove `tapeAt` in that step.
+   */
+  function settlePlaces(beforeEng, afterEng, ops) {
+    const watch = ops.filter(op => !op.kind && op.before && op.after && op.after.tapeAt != null);
+    if (!beforeEng || !afterEng || !watch.length) {
+      return ops;
+    }
+    const W = waterFeed();
+    let changed = false;
+    const next = ops.map(op => {
+      if (!watch.includes(op)) {
+        return op;
+      }
+      if (!sameList(op.before.tapeAt, op.after.tapeAt)) {
+        return op;
+      }
+      const before = op.before;
+      const after = op.after;
+      let drop = before.cropId !== after.cropId;
+      if (!drop && before.tapeLines !== after.tapeLines) {
+        const linesBefore = W ? W.linesOf(beforeEng, before).lines : before.tapeLines;
+        const linesAfter = W ? W.linesOf(afterEng, after).lines : after.tapeLines;
+        if (linesBefore !== linesAfter || (before.tapeLines != null && after.tapeLines !== before.tapeLines)) {
+          drop = true;
+        }
+      }
+      if (!drop) {
+        const rBefore = beforeEng.calc(before);
+        const rAfter = afterEng.calc(after);
+        if (rBefore && rAfter) {
+          if (!afterEng.isSoilBed(rAfter.b)) {
+            drop = true;
+          } else if (rBefore.totalRows !== rAfter.totalRows) {
+            drop = true;
+          } else if (Math.abs(rBefore.rowSp - rAfter.rowSp) > 1e-6) {
+            drop = true;
+          }
+        }
+      }
+      if (!drop) {
+        return op;
+      }
+      changed = true;
+      const cleaned = { ...after };
+      delete cleaned.tapeAt;
+      return { ...op, after: cleaned };
+    });
+    return changed ? next : ops;
+  }
+
+  const api = {
+    MIN_TOP,
+    MAX_TOP,
+    EDGE_CLEAR,
+    LINE_CLEAR,
+    tidy,
+    same,
+    ownTop,
+    farmTop,
+    topOf,
+    rowsAcross,
+    beside,
+    usual,
+    laid,
+    validPlaces,
+    tapeOf,
+    boundsOf,
+    at_,
+    atTyped,
+    alike,
+    placed,
+    placeOps,
+    settleMoved,
+    settlePlaces,
+  };
+
+  if (node) {
+    module.exports = api;
+  } else {
+    root.LRFBedLines = api;
+  }
+})(typeof self !== 'undefined' ? self : globalThis);
