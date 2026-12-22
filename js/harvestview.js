@@ -113,8 +113,11 @@
   }
   // Inside another page's frame (the Claude page) a download or a print is refused without a word, so those buttons are not offered there.
   const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();
-  const chefReady = () => !framed && App.syncInfo().configured && !App.friendsFarm() && !!App.sync()?.chefOrigin?.() && (!root.LRFChefLinks || root.LRFChefLinks.available());
-  const syncKey = () => [chefReady(), !!(root.LRFOrders && root.LRFOrders.enabled(App))].join('|');
+  const chefOwner = () => !framed && App.syncInfo().configured && !App.friendsFarm() && (!root.LRFChefLinks || root.LRFChefLinks.owner());
+  const chefReady = () => chefOwner() && !!App.sync()?.chefOrigin?.() && (!root.LRFChefLinks || root.LRFChefLinks.available());
+  // #990: a second window of the owner's farm has no chefOrigin while held, so keep the buttons there so its message can be read.
+  const chefShown = () => chefReady() || (chefOwner() && !!App.windowState());
+  const syncKey = () => [chefShown(), chefReady(), !!(root.LRFOrders && root.LRFOrders.enabled(App))].join('|');
   /** In the list that goes to a chef, plantings with no real variety take the crop's name instead of "No variety chosen". */
   function sendModel(eng, m) {
     const real = v => !!v.id && !!eng.variety(v.id)?.name?.trim();
@@ -1062,10 +1065,10 @@
       h('header.as-head.hv-head', h('div.hv-head-text', h('h2', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, 'Forecast'), helpBtn, lead(m, marked)),
         h('div.hv-head-acts', { style: { flexWrap: 'wrap', maxWidth: '100%', flexShrink: '1' } },
           h('button.btn', {type:'button', dataset:{hook:'fc-recorded'},onclick:recordedHarvest},'Recorded harvest…'),
-          root.LRFChefSetup && chefReady() ? h('button.btn', {
+          root.LRFChefSetup && chefShown() ? h('button.btn', {
             type: 'button', dataset: { hook: 'fc-chef-links' }, onclick: () => root.LRFChefSetup.open()
           }, 'Chef links…') : null,
-          root.LRFChefInbox && chefReady() ? h('button.btn', { type:'button', dataset:{hook:'fc-inbox'},
+          root.LRFChefInbox && chefShown() ? h('button.btn', { type:'button', dataset:{hook:'fc-inbox'},
             onclick: () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand })
           }, 'Chef inbox…') : null,
           root.LRFOrders && !framed && root.LRFOrders.enabled(App) ? h('button.btn', {
@@ -1123,12 +1126,14 @@
     App.on('plan', render);
     App.on('view', () => { if (App.state.view !== 'harvest') return; if (dirty || drawnFor !== dayKey() || drawnSync !== syncKey()) render(); else fitHeight($('hvScroll')); });
     App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else if (dirty || drawnFor !== dayKey()) render(); });
-    App.on('sync', () => {
+    const onSyncChange = () => {
       if (!App.state.ready) { dirty = true; return; }
       if (syncKey() === drawnSync) return;
       if (App.state.view !== 'harvest') { dirty = true; return; }
       render();
-    });
+    };
+    App.on('sync', onSyncChange);
+    App.on('window', onSyncChange);
     // the whole season is fitted to the window as it is: a window made wider or narrower fits it again
     let soon = 0;
     root.addEventListener('resize', () => { fitHeight($('hvScroll')); if (!fit) return; if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });

@@ -1262,8 +1262,27 @@ for (const wildcard of [true, false, 'throws']) {
   let noOriginInboxFailed = false;
   try { await noOriginLinks.inbox(); } catch (_) { noOriginInboxFailed = true; }
   check('cheflinks stays unavailable when chefOrigin is absent',
-    !noOriginLinks.available() && !noOriginLinks.eligible(carrotPlan.customers[0]) &&
+    noOriginLinks.owner() && !noOriginLinks.available() && !noOriginLinks.eligible(carrotPlan.customers[0]) &&
     noOriginInboxFailed && (await noOriginLinks.publish()) === false && friendCalls === 0);
+
+  const ownerSecondWindow = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => false,
+    windowState: () => 'window',
+    sync: () => ({ chefBase: () => null, chefOrigin: () => '' }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, countSend, () => {});
+  const friendSecondWindow = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => true,
+    windowState: () => 'window',
+    sync: () => ({ chefBase: () => null, chefOrigin: () => '' }),
+    linkService: () => ({ base: 'https://sync.example/f/meadow', key: meadowTok })
+  }, countSend, () => {});
+  check('cheflinks reports owner second window as waiting on another window, never on a friend farm',
+    ownerSecondWindow.owner() && !ownerSecondWindow.available() && /another window.*Use this window instead/.test(ownerSecondWindow.waiting()) &&
+    !friendSecondWindow.owner() && !friendSecondWindow.available() && !/another window/.test(friendSecondWindow.waiting()),
+    { owner: ownerSecondWindow.owner(), ownerMsg: ownerSecondWindow.waiting(), friend: friendSecondWindow.owner(), friendMsg: friendSecondWindow.waiting() });
   await ownerLink.withdraw();
 }
 

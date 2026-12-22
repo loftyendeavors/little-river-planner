@@ -380,6 +380,7 @@
     // Why links cannot be read here, in the grower's words. Only the window that saves the plan is in step with the cloud,
     // so a second window must not read as a farm without kitchens.
     const waiting = () => {
+      if (!ownerService()) return 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';
       const elsewhere = app.windowState?.();
       if (elsewhere) return 'The planner is open in another window, so this one can’t reach your chef links. Go to that window, or close this and choose “' +
         (elsewhere === 'window' ? 'Use this window instead' : 'Reload') + '” at the top of the page.';
@@ -395,7 +396,7 @@
       if (!valid(ctx) || !Array.isArray(batches)) throw new Error('Reload the inbox.');
       return { batches, conversations: conversations || [], choices: choices || [], supportsSetup: Array.isArray(conversations), valid: () => valid(ctx), signature: JSON.stringify([batches, conversations, choices]) };
     }
-    return { publish, schedule, manage, inbox, waiting, catalog, selected, buildSheet, available: () => !!page(), eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
+    return { publish, schedule, manage, inbox, waiting, catalog, selected, buildSheet, owner: () => !!ownerService(), available: () => !!page(), eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }
   if (node) module.exports = { buildSheet, connect, catalog, selected };
   else {

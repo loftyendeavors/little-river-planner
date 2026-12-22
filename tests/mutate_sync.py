@@ -132,6 +132,7 @@ NODE = [
   ('client: #908 cheflinks accepts /f/<slug> friend farm paths', 'js/cheflinks.js', "return new URL(service.base).pathname === '/' ? service : null;", "return /^\\/(?:f\\/[a-z0-9-]+\\/?)?$/.test(new URL(service.base).pathname) ? service : null;", 'worker'),
   ('client: #908 cheflinks ignores friendsFarm()', 'js/cheflinks.js', "if (app.friendsFarm?.()) return null;", "if (false && app.friendsFarm?.()) return null;", 'worker'),
   ('client: #908 cheflinks fabricates chefOrigin when absent', 'js/cheflinks.js', "if (!origin) return '';", "if (!origin) return 'https://chef.example';", 'worker'),
+  ('client: #990 cheflinks waiting reports another window on a friend farm', 'js/cheflinks.js', "if (!ownerService()) return 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';", "if (false && !ownerService()) return 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';", 'worker'),
 ]
 PAGE = [
   ('app: a stored plan held at start-up is not held from sync', 'js/appsave.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),
@@ -153,8 +154,10 @@ PAGE = [
   ('kept: the plan is kept under a stamp of its own making, not the cloud\'s', 'js/kept.js', "const note = { etag: record.etag, key:", "const note = { etag: 'x' + record.etag, key:"),
   ('kept: the text is not written with its stamp', 'js/kept.js', "store.put(record.text, 'text'); return store.put(note, 'note');", "return store.put(note, 'note');"),
   ('app: a stored plan that will not open: sync is not even started', 'js/app.js', "      save.startSync();   // nothing is sent or opened by itself in this state; the cloud's plan can be asked for\n", ""),
-  ('page: #908 Forecast shows Chef links and Chef inbox without chefOrigin or on friend farms', 'js/harvestview.js', "const chefReady = () => !framed && App.syncInfo().configured && !App.friendsFarm() && !!App.sync()?.chefOrigin?.() && (!root.LRFChefLinks || root.LRFChefLinks.available());", "const chefReady = () => !framed && App.syncInfo().configured;"),
+  ('page: #908 Forecast shows Chef links and Chef inbox without chefOrigin or on friend farms', 'js/harvestview.js', "const chefReady = () => chefOwner() && !!App.sync()?.chefOrigin?.() && (!root.LRFChefLinks || root.LRFChefLinks.available());", "const chefReady = () => !framed && App.syncInfo().configured;"),
   ('page: #908 Forecast ignores sync updates when chefOrigin arrives', 'js/harvestview.js', "if (syncKey() === drawnSync) return;", "if (true || syncKey() === drawnSync) return;"),
+  ('page: #990 Forecast hides Chef links and Chef inbox in a second window of the owner\'s farm', 'js/harvestview.js', "const chefShown = () => chefReady() || (chefOwner() && !!App.windowState());", "const chefShown = () => chefReady();"),
+  ('page: #990 Forecast shows Chef links in a friend farm second window', 'js/harvestview.js', "const chefShown = () => chefReady() || (chefOwner() && !!App.windowState());", "const chefShown = () => chefReady() || (!framed && App.syncInfo().configured && !!App.windowState());"),
 ]
 
 def run(cmd, timeout, env=None):

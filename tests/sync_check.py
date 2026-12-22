@@ -684,6 +684,40 @@ with sync_playwright() as pw:
               with_origin_fc['links'] == 1 and with_origin_fc['inbox'] == 1 and with_origin_share == 1,
               {'appeared': appeared, 'fc': with_origin_fc, 'share': with_origin_share})
 
+        A2_errors = []
+        A2 = A.context.new_page()
+        A2.set_default_timeout(25000)
+        A2.on('pageerror', lambda e: A2_errors.append(str(e)[:300]))
+        try:
+            A2.goto(url); ready(A2)
+            appears(A2, "LRFApp.windowState() === 'window' && LRFApp.syncInfo().status === 'held'", 20000)
+            A2.evaluate("LRFApp.setView('harvest')")
+            appears(A2, "!!document.getElementById('hvShareBtn')")
+            settle(A2)
+            a2_fc = A2.evaluate(forecast_chef_js)
+            a2_share = share_chef_count(A2, buyer_idx) if buyer_idx else -1
+            a2_links_msg = ''
+            if a2_fc['links'] == 1:
+                A2.click('[data-hook="fc-chef-links"]')
+                if appears(A2, "!!document.querySelector('dialog[open][aria-label=\"Chef links\"] [role=\"status\"]')?.textContent?.trim()", 10000):
+                    a2_links_msg = A2.evaluate("document.querySelector('dialog[open][aria-label=\"Chef links\"] [role=\"status\"]')?.textContent?.trim() || ''")
+                A2.keyboard.press('Escape')
+                appears(A2, "!document.querySelector('dialog[open][aria-label=\"Chef links\"]')")
+            a2_inbox_msg = ''
+            if a2_fc['inbox'] == 1:
+                A2.click('[data-hook="fc-inbox"]')
+                if appears(A2, "!!document.querySelector('dialog[open][aria-label=\"Chef inbox\"] [role=\"status\"]')?.textContent?.trim()", 10000):
+                    a2_inbox_msg = A2.evaluate("document.querySelector('dialog[open][aria-label=\"Chef inbox\"] [role=\"status\"]')?.textContent?.trim() || ''")
+                A2.keyboard.press('Escape')
+                appears(A2, "!document.querySelector('dialog[open][aria-label=\"Chef inbox\"]')")
+            check('in a second window of the owner’s farm, Forecast keeps Chef links and Chef inbox so the second-window message can be read',
+                  not a2_fc['friend'] and a2_fc['origin'] == '' and a2_fc['links'] == 1 and a2_fc['inbox'] == 1 and a2_share == 0 and
+                  'another window' in a2_links_msg and 'Use this window instead' in a2_links_msg and
+                  'another window' in a2_inbox_msg and 'Use this window instead' in a2_inbox_msg,
+                  {'fc': a2_fc, 'share': a2_share, 'links_msg': a2_links_msg, 'inbox_msg': a2_inbox_msg})
+        finally:
+            A2.close()
+
         MEADOW_KEY = 'meadow friend farm pass'
         dev(farms={'meadow': MEADOW_KEY})
         F_errors = []
@@ -720,12 +754,29 @@ with sync_playwright() as pw:
                   f_phone_fc['links'] == 0 and f_phone_fc['inbox'] == 0 and
                   f_st_status == 200 and 'chefOrigin' not in f_st_body and f_links_status == 404 and f_reqs_status == 404,
                   {'fc': f_fc, 'phone': f_phone_fc, 'share': f_share, 'worker': [f_st_status, 'chefOrigin' in f_st_body, f_links_status, f_reqs_status]})
-            F_errors = list(F_pg.errors)
+            F2_errors = []
+            F2 = F_pg.context.new_page()
+            F2.set_default_timeout(25000)
+            F2.on('pageerror', lambda e: F2_errors.append(str(e)[:300]))
+            try:
+                F2.goto(url); ready(F2)
+                appears(F2, "LRFApp.windowState() === 'window' && LRFApp.syncInfo().status === 'held'", 20000)
+                F2.evaluate("LRFApp.setView('harvest')")
+                appears(F2, "!!document.getElementById('hvShareBtn')")
+                settle(F2)
+                f2_fc = F2.evaluate(forecast_chef_js)
+                f2_share = share_chef_count(F2, f_buyer_idx) if f_buyer_idx else -1
+                check('in a second window of a /f/<slug> friend farm, Forecast still hides all chef controls',
+                      f2_fc['friend'] and f2_fc['origin'] == '' and f2_fc['links'] == 0 and f2_fc['inbox'] == 0 and f2_share == 0,
+                      {'fc': f2_fc, 'share': f2_share})
+            finally:
+                F2.close()
+            F_errors = list(F_pg.errors) + F2_errors
         finally:
             dev(chefOrigin=None)
             F_pg.context.close()
 
-        check('no page errors on any of the browsers', A.errors == [] and B.errors == [] and F_errors == [], [A.errors, B.errors, F_errors])
+        check('no page errors on any of the browsers', A.errors == [] and B.errors == [] and A2_errors == [] and F_errors == [], [A.errors, B.errors, A2_errors, F_errors])
     except Exception as e:
         where = []
         for pg in (A, B):
