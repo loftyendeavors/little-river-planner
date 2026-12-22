@@ -999,13 +999,16 @@
     const zone=field('Irrigation zone','',null,[]), injector=field('Dosatron used','',null,[]);
     const portion=field('When was the Dosatron on?','whole',null,[['whole','Entire watering'],['part','Part of the watering']]);
     const ratio=field('Ratio used',''), treated=field('Gallons with fertilizer','','number');
-    const openedAt=local();
+    const openedMs=Math.floor(Date.now()/60000)*60000;
+    const openedIso=new Date(openedMs).toISOString();
+    const openedAt=local(new Date(openedMs));
+    let endedNowIso='', endedNowAt='';
     const at=field('Run started at',openedAt,'datetime-local'), elapsed=field('Actual minutes','','number'), meter=field('Metered gallons','','number');
     const planned=field('Planned minutes (optional)','','number');
     const status=field('Run status','Completed',null,['Completed','Interrupted','Skipped'].map(x=>[x,x]));
     const source=field('Evidence','Grower observation',null,['Grower observation','Controller record'].map(x=>[x,x]));
     const useRate=h('input',{type:'checkbox'}), rateText=h('span'), rateChoice=h('label.wf-choice',{dataset:{hook:'wf-run-rate'}},useRate,rateText), flowNote=h('p.wf-note',{dataset:{hook:'wf-run-flow'},hidden:true});
-    const preview=h('p.wf-result',{role:'status'}), mixInfo=note('');
+    const preview=h('p.wf-result',{role:'status',dataset:{hook:'wf-run-preview'}}), mixInfo=note('');
     let waterArea=null;
     const sameJob=h('input',{type:'checkbox'}), sameTime=note('');
     const collision=h('div.wf-stack',{hidden:true},sameTime,h('label.wf-choice',sameJob,'Add another report to this same watering'));
@@ -1015,10 +1018,48 @@
     const feedSummary=h('strong'), editFeed=h('details.wf-section',h('summary','Change feed for this watering'));
     const timeMethod=h('details.wf-section',h('summary','Use actual minutes'),elapsed.el,rateChoice,flowNote);
     let shown=null, stock=null, suggested='', shownZone=null, automatic=false, forThisRun=false;
+    function startIso() {
+      const raw=at.get();
+      if(endedNowIso && raw===endedNowAt) {
+        if(Date.parse(endedNowIso)>Date.now()+60000) throw Error('Enter the time the work actually happened, up to now.');
+        return endedNowIso;
+      }
+      if(raw===openedAt) {
+        if(Date.parse(openedIso)>Date.now()+60000) throw Error('Enter the time the work actually happened, up to now.');
+        return openedIso;
+      }
+      return whenRecorded(raw);
+    }
+    function isCurrentStart() {
+      const raw=at.get();
+      return raw===openedAt || (Boolean(endedNowAt) && raw===endedNowAt);
+    }
+    function onStartChanged() {
+      const was = rateChoice.hidden;
+      if (rateLabel() != null && was) {
+        useRate.checked = true;
+      }
+      if (!forThisRun) {
+        useDefault();
+      } else {
+        selectDosatron(ratio.get() === suggested ? null : ratio.get());
+      }
+    }
+    function applyEndedNow() {
+      if(!W.canEndNow(status.get(),elapsed.get())) return;
+      const iso=W.runStartFromEnd(Date.now(),elapsed.get());
+      if(!iso) return;
+      endedNowIso=iso;
+      endedNowAt=local(new Date(iso));
+      at.control.value=endedNowAt;
+      onStartChanged();
+    }
+    const endedNowBtn = h('button.btn.small', { type: 'button', onclick: applyEndedNow, dataset: { hook: 'wf-ended-now' }, hidden: true }, 'Ended now');
+    const startRow = line(at.el, endedNowBtn);
     editFeed.append(injector.el,feedFields);
     const feedSection=h('div.wf-stack',feedSummary,editFeed);
     // the day the run started: where the garden has a tape, its flow is the plantings in the ground that day
-    function runDay() { try { return dayOfStamp(whenRecorded(at.get())); } catch { return root.LRFEngine.s2d(local().slice(0,10)); } }
+    function runDay() { try { return dayOfStamp(startIso()); } catch { return root.LRFEngine.s2d(local().slice(0,10)); } }
     /** Where the garden has a tape: the flow on the run's own day, from the plantings in the zone's beds then (H0). */
     function tapeFlowOn() {
       const tape=shownZone && shownZone.beds?.length && gardenFlow(garden.get());
@@ -1033,10 +1074,10 @@
       return rate;
     }
     /** When the watering started, for what stood in the tanks then. */
-    function startedAt() { try { return whenRecorded(at.get()); } catch { return now(); } }
+    function startedAt() { try { return startIso(); } catch { return now(); } }
     /** What feeds the beds being watered, by the set-up of today: a watering typed in for an earlier day is asked about, not assumed. */
     function usual() {
-      if(!shownZone || at.get()!==openedAt || at.get().slice(0,10)!==local().slice(0,10)) return null;
+      if(!shownZone || !isCurrentStart() || at.get().slice(0,10)!==local().slice(0,10)) return null;
       const all=App.state.plan.beds.filter(b=>b.gardenId===garden.get() && visibleBed(b)), own=all.filter(b=>shownZone.beds?.includes(b.id));
       return D.sourceOfAll(book(),own.length?own:all);
     }
@@ -1099,7 +1140,7 @@
       const recordedBeds=on?(shownZone.beds || []).filter(bid=>App.state.engine.bedOf(bid)):shownZone.beds;
       // a metered run stores its flow too, only to share its gallons among its beds
       const flow=on && (on.gpm==null || useRate.checked || meter.get()!=='')?W.storedFlow(on,W.flowBasis(gardenFlow(garden.get()).kit)):null;
-      const r=W.run({...shownZone,beds:recordedBeds,rate:on?(flow?typed:null):useRate.checked?typed:null},{id:'',at:whenRecorded(at.get()),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
+      const r=W.run({...shownZone,beds:recordedBeds,rate:on?(flow?typed:null):useRate.checked?typed:null},{id:'',at:startIso(),elapsed:elapsed.get(),meter:meter.get(),planned:planned.get(),status:status.get(),source:source.get()});
       if(flow) r.flow=flow;
       if(automatic && status.get()!=='Skipped' && offered()!==injector.get()) throw Error('What feeds these beds changed. Open the feed options and choose what ran.');
       if(status.get()!=='Skipped' && injector.get()) {
@@ -1111,6 +1152,7 @@
       return r;
     }
     function refresh() {
+      endedNowBtn.hidden=!W.canEndNow(status.get(),elapsed.get());
       partial.hidden=portion.get()!=='part';
       let setting=shown?shown.name:'';
       if(stock && ratio.get()) {
@@ -1121,7 +1163,7 @@
       }
       feedSummary.textContent=shown?setting+(portion.get()==='part'?' · partial':''):injector.get()==='plain'?'Water only':'';
       feedSummary.hidden=!feedSummary.textContent;
-      editFeed.querySelector('summary').textContent=automatic || forThisRun?'Change feed for this watering':at.get()!==openedAt && D.all(book()).length?'Feed · choose what ran':'Feed (optional)';
+      editFeed.querySelector('summary').textContent=automatic || forThisRun?'Change feed for this watering':(!isCurrentStart() || at.get().slice(0,10)!==local().slice(0,10)) && D.all(book()).length?'Feed · choose what ran':'Feed (optional)';
       feedSection.hidden=!garden.get() || status.get()==='Skipped';
       collision.hidden=true;
       try {
@@ -1129,16 +1171,17 @@
         const job=W.nextJob(book(),row.job);
         if(job!==collisionJob) {sameJob.checked=false;collisionJob=job;}
         collision.hidden=!rows('reports',garden.get()).some(r=>r.kind==='run' && r.job===job && !book().voids?.[r.id]);
-        if(!collision.hidden) sameTime.textContent='A watering here already starts at '+when(row.at)+'. For a separate watering, change the start time below.';
+        if(!collision.hidden) sameTime.textContent='A watering here already starts at '+when(row.at)+'. For a separate watering, change the start time above.';
         const delivery=W.feedDelivery(group);
         const estimate=delivery?.totals?.n;
-        preview.textContent=[volume.gallons==null?'Gallons unknown':num(volume.gallons,2)+' gal · '+volume.basis,
+        const span=row.status!=='Skipped' && row.elapsed>0?W.runWindow(row.at,row.elapsed):'';
+        preview.textContent=[span,volume.gallons==null?'Gallons unknown':num(volume.gallons,2)+' gal · '+volume.basis,
           estimate!=null?num(estimate,4)+' lb N estimated'+(waterArea?.area>0?' · '+num(estimate*43560/waterArea.area,2)+' lb N/acre over '+waterArea.label:''):deliveryLine(delivery)].filter(Boolean).join(' · ');
       } catch(error) {preview.textContent=meter.get() || elapsed.get()?error.message:'Enter metered gallons, actual minutes, or both.';}
     }
     function show() {
-      sheet('Record watering',[garden.el,zone.el,h('fieldset.wf-group',h('legend','Water applied'),meter.el,timeMethod),feedSection,collision,
-        h('details.wf-section',h('summary','Time, status and controller details'),at.el,line(status.el,planned.el),source.el),preview],'Save watering',()=>{
+      sheet('Record watering',[garden.el,zone.el,h('fieldset.wf-group',h('legend','Water applied'),meter.el,timeMethod,startRow),feedSection,collision,
+        h('details.wf-section',h('summary','Time, status and controller details'),line(status.el,planned.el),source.el),preview],'Save watering',()=>{
         const row=record(), b=book(), z=b.zones?.[shownZone.id];
         if(shownZone.id!==JSON.stringify(['garden watering',garden.get()]) && JSON.stringify(z)!==JSON.stringify(shownZone)) throw Error('The zone changed. Choose the zone again before saving.');
         row.id=App.uid();row.entered=now();row.job=W.nextJob(b,row.job);
@@ -1146,7 +1189,9 @@
         const related=rows('reports',row.gardenId).filter(r=>!b.voids?.[r.id] && r.kind==='run' && r.job===row.job);
         if(related.some(r=>W.sameRunEvidence(r,row))) throw Error('This watering is already recorded. For a separate watering, change the start time.');
         if(related.length && (!sameJob.checked || collisionJob!==row.job)) {
-          refresh();at.el.closest('details').open=true;
+          refresh();
+          const details=at.el.closest('details');
+          if(details) details.open=true;
           throw Error('Change the start time or confirm that both reports describe the same watering.');
         }
         const proposed=W.put(b,'reports',row), group=W.groups(proposed,'run').find(g=>g.id===row.job);
@@ -1176,8 +1221,13 @@
     function override() {automatic=false;forThisRun=true;}
     injector.control.addEventListener('change',()=>{override();portion.control.value='whole';treated.control.value='';selectDosatron();});
     for(const f of [portion,ratio,treated]) f.control.addEventListener('input',()=>{override();refresh();});
-    at.control.addEventListener('input',()=>{const was=rateChoice.hidden;if(rateLabel()!=null && was) useRate.checked=true;if(!forThisRun) useDefault();else selectDosatron(ratio.get()===suggested?null:ratio.get());});
+    at.control.addEventListener('input', () => {
+      endedNowIso = '';
+      endedNowAt = '';
+      onStartChanged();
+    });
     for(const f of [meter,elapsed,status,planned,source]) f.control.addEventListener('input',refresh);
+    status.control.addEventListener('change',refresh);
     useRate.addEventListener('change',refresh);
     loadChoices(initialZone?.id); show();
   }

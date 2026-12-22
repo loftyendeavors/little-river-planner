@@ -1251,6 +1251,215 @@ try:
               and not errors,
               {'before': before_join, 'afterJoin': after_join_before_cancel, 'afterCancel': after_cancel, 'sameHeading': same_heading, 'afterDisconnect': after_disconnect, 'errors': errors})
         phone_ctx.close()
+        # #760: visible Run started at, Ended now back-calculation, 11:40 am – noon preview, controller matching, midnight flow/feed, and fall-back DST
+        ny_ctx = browser.new_context(viewport={'width': 390, 'height': 844}, timezone_id='America/New_York')
+        ny_page = ny_ctx.new_page()
+        ny_page.on('pageerror', lambda err: errors.append(str(err)))
+        ny_page.clock.set_fixed_time(f'{year}-06-25T16:00:00Z')
+        ny_page.goto(f'http://127.0.0.1:{server.server_port}/')
+        ny_page.wait_for_function('window.LRFApp?.state.ready')
+        setup_760 = ny_page.evaluate("""() => {
+            LRFApp.setFeature('water', true);
+            const plan = LRFApp.state.plan;
+            const g = plan.gardens.find(x => x.active !== false && plan.beds.some(b => b.gardenId === x.id && b.active !== false && !LRFApp.state.engine.isPool(b)));
+            const beds = plan.beds.filter(b => b.gardenId === g.id && b.active !== false && !LRFApp.state.engine.isPool(b));
+            const b1 = beds[0];
+            const W = LRFWaterFeed, D = LRFDosatrons;
+            let b = {};
+            b = W.put(b, 'zones', { id: 'z760-a', gardenId: g.id, name: 'House zone A', beds: [b1.id], rate: 2 });
+            b = W.put(b, 'zones', { id: 'z760-b', gardenId: g.id, name: 'House zone B', beds: [b1.id], rate: 2 });
+            b = W.put(b, 'products', W.product('p760', { name: 'Blend 760', bag: 25, n: 10 }));
+            b = D.save(b, 'd760', { name: 'Dosatron 760', productId: 'p760', ppm: 100, ratio: 100, tanks: { a: { gallons: 5 } } });
+            b = D.feedPlace(b, 'garden', g.id, 'd760');
+            // Pre-seed a controller report on zone B for controller-first arrival test
+            const hwB = { ...W.run(b.zones['z760-b'], { id: 'hw:760b:1', at: LRFApp.planYear() + '-06-25T15:40:00.000Z', entered: LRFApp.planYear() + '-06-25T16:00:00.000Z', elapsed: 20, status: 'Completed', source: 'Controller record' }), job: JSON.stringify(['z760-b', LRFApp.planYear() + '-06-25T15:40:00.000Z', 'hw']) };
+            b = W.put(b, 'reports', hwB);
+            LRFApp.saveWaterFeed(b, 'Setup 760');
+            return { gardenId: g.id, bedId: b1.id };
+        }""")
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
+        start_vis_on_open = ny_dlg.get_by_label('Run started at').is_visible()
+        start_val_on_open = ny_dlg.get_by_label('Run started at').input_value()
+        ended_hidden_initial = not ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible()
+        ny_dlg.get_by_label('Metered gallons').fill('40')
+        ended_hidden_gallons = not ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible()
+        preview_gallons = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        ny_dlg.get_by_label('Metered gallons').fill('')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        start_unchanged_before_tap = ny_dlg.get_by_label('Run started at').input_value() == f'{year}-06-25T12:00'
+        ended_btn = ny_dlg.locator('[data-hook="wf-ended-now"]')
+        ended_vis_completed = ended_btn.is_visible()
+        ended_height_390 = ended_btn.bounding_box()['height'] if ended_vis_completed else 0
+        no_overflow_390 = ny_page.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth')
+        ny_page.set_viewport_size({'width': 430, 'height': 932})
+        no_overflow_430 = ny_page.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth')
+        ny_page.set_viewport_size({'width': 390, 'height': 844})
+        ny_dlg.get_by_text('Time, status and controller details', exact=True).click()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Interrupted')
+        ended_hidden_interrupted = not ended_btn.is_visible()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Skipped')
+        ended_hidden_skipped = not ended_btn.is_visible()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Completed')
+        if ended_btn.is_visible():
+            ended_btn.click()
+        start_after_tap = ny_dlg.get_by_label('Run started at').input_value()
+        preview_after_tap = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        feed_kept_same_day = 'Dosatron 760' in ny_dlg.inner_text()
+        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
+        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        # Manual-first: add matching controller report for zone A, then reload
+        after_manual_first = ny_page.evaluate("""() => {
+            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
+            const m = Object.values(b.reports).find(r => r.zoneId === 'z760-a' && !String(r.id).startsWith('hw:'));
+            const hwA = { ...W.run(b.zones['z760-a'], { id: 'hw:760a:1', at: LRFApp.planYear() + '-06-25T15:40:00.000Z', entered: LRFApp.planYear() + '-06-25T16:00:00.000Z', elapsed: 20, status: 'Completed', source: 'Controller record' }), job: JSON.stringify(['z760-a', LRFApp.planYear() + '-06-25T15:40:00.000Z', 'hw']) };
+            const b2 = W.put(b, 'reports', hwA);
+            LRFApp.saveWaterFeed(b2, 'Add hwA');
+            const gsA = W.groups(b2, 'run').filter(g => g.chosen.zoneId === 'z760-a');
+            const sumA = W.runSummary(gsA);
+            return { at: m?.at, entered: m?.entered, started: sumA.started, minutes: sumA.minutes };
+        }""")
+        ny_page.reload()
+        ny_page.wait_for_function('window.LRFApp?.state.ready')
+        reloaded_at = ny_page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.zoneId === 'z760-a' && !String(r.id).startsWith('hw:'))?.at")
+        # Controller-first: zone B already has hw:760b:1 at 15:40Z; record manual at noon with Ended now
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-b')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
+        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        after_ctrl_first = ny_page.evaluate("""() => {
+            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
+            const gsB = W.groups(b, 'run').filter(g => g.chosen.zoneId === 'z760-b');
+            const sumB = W.runSummary(gsB);
+            return { groups: gsB.length, started: sumB.started, minutes: sumB.minutes, reviews: sumB.reviews.length };
+        }""")
+        check('Record watering shows editable start, offers Ended now only for Completed runs with duration, previews 11:40 am – noon, keeps entry time distinct, and deduplicates controller runs in both arrival orders',
+              start_vis_on_open and start_val_on_open == f'{year}-06-25T12:00'
+              and ended_hidden_initial and ended_hidden_gallons and '–' not in preview_gallons
+              and start_unchanged_before_tap and ended_vis_completed and ended_height_390 >= 44
+              and no_overflow_390 and no_overflow_430
+              and ended_hidden_interrupted and ended_hidden_skipped
+              and start_after_tap == f'{year}-06-25T11:40'
+              and '11:40 am \u2013 noon' in preview_after_tap and feed_kept_same_day
+              and after_manual_first == {'at': f'{year}-06-25T15:40:00.000Z', 'entered': f'{year}-06-25T16:00:00.000Z', 'started': 1, 'minutes': 20}
+              and reloaded_at == f'{year}-06-25T15:40:00.000Z'
+              and after_ctrl_first == {'groups': 1, 'started': 1, 'minutes': 20, 'reviews': 0}
+              and not errors,
+              {'start_vis_on_open': start_vis_on_open, 'ended_height_390': ended_height_390,
+               'start_after_tap': start_after_tap, 'preview_after_tap': preview_after_tap,
+               'after_manual_first': after_manual_first, 'reloaded_at': reloaded_at,
+               'after_ctrl_first': after_ctrl_first, 'errors': errors})
+        # Deliberate retrospective start time preserved, crossing midnight updates date-dependent flow & feed defaults, and fall-back DST preserves exact EST instant
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
+        ny_dlg.get_by_label('Run started at').fill(f'{year}-06-24T08:00')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        retro_kept = ny_dlg.get_by_label('Run started at').input_value() == f'{year}-06-24T08:00'
+        retro_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+        # Crossing midnight (00:10 am EDT -> 11:50 pm previous day): date-dependent feed default drops to 'choose what ran'
+        ny_page.clock.set_fixed_time(f'{year}-06-26T04:10:00Z')
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
+        feed_before_midnight = 'Dosatron 760' in ny_dlg.inner_text()
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        midnight_start = ny_dlg.get_by_label('Run started at').input_value()
+        midnight_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        midnight_asks_feed = ny_dlg.get_by_label('Dosatron used').input_value() == '' and 'choose what ran' in ny_dlg.inner_text()
+        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+        # Date-dependent drip-tape flow across midnight: on a bed's first planting day (00:10 am EDT), rate is offered; tapping Ended now (20 min -> 11:50 pm previous day) switches to Nothing was planted
+        tape_midnight = ny_page.evaluate("""() => {
+            const plan = LRFApp.state.plan, eng = LRFApp.state.engine, W = LRFWaterFeed;
+            const y = LRFApp.planYear();
+            let picked = null;
+            for (const b of plan.beds) {
+                if (b.active === false || !eng.isSoilBed(b) || eng.isPool(b)) continue;
+                const g = plan.gardens.find(x => x.id === b.gardenId && x.active !== false);
+                if (!g) continue;
+                const ps = eng.plantingsIn(b.id).map(p => ({ p, r: eng.calc(p), from: +eng.occupancyFrom(p, eng.calc(p)) })).filter(o => o.r && Number.isFinite(o.from)).sort((a, c) => a.from - c.from);
+                if (!ps.length) continue;
+                const d = new Date(ps[0].from);
+                const first = LRFEngine.d2s(d);
+                if (first < y + '-04-01' || first > y + '-10-15') continue;
+                const beforeDay = W.zoneFlowOn(eng, { beds: [b.id] }, 0.34, new Date(+d - 86400000));
+                if (beforeDay.gpm == null) {
+                    LRFApp.updatePlanting(ps[0].p.id, { tapeLines: 2, tapeLinesAt: y + '-03-01T10:00:00.000Z' }, 'Set tape lines');
+                    const onDay = W.zoneFlowOn(LRFApp.state.engine, { beds: [b.id] }, 0.34, d);
+                    if (onDay.gpm != null) {
+                        picked = { gardenId: g.id, bedId: b.id, date: first };
+                        break;
+                    }
+                }
+            }
+            if (!picked) return null;
+            let bk = LRFApp.state.plan.lrfNext.waterFeed || {};
+            bk = W.put(bk, 'zones', { id: 'z760-tape', gardenId: picked.gardenId, name: 'Tape midnight zone', beds: [picked.bedId], rate: 1 });
+            bk = { ...bk, setups: { ...(bk.setups || {}), [picked.gardenId]: { tape: 'fc-12-034' } } };
+            LRFApp.saveWaterFeed(bk, 'Setup 760 tape');
+            return picked;
+        }""")
+        tape_flow_switched = False
+        if tape_midnight:
+            ny_page.clock.set_fixed_time(f"{tape_midnight['date']}T04:10:00Z")
+            ny_page.reload()
+            ny_page.wait_for_function('window.LRFApp?.state.ready')
+            ny_page.locator('[data-hook=wf-phone-run]').click()
+            ny_dlg = ny_page.get_by_role('dialog')
+            ny_dlg.get_by_label('Garden watered').select_option(tape_midnight['gardenId'])
+            ny_dlg.get_by_label('Irrigation zone').select_option('z760-tape')
+            ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+            rate_on_day = ny_dlg.locator('[data-hook="wf-run-rate"]').is_visible()
+            ny_dlg.get_by_label('Actual minutes').fill('20')
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+            rate_prev_day_hidden = not ny_dlg.locator('[data-hook="wf-run-rate"]').is_visible()
+            flow_prev_day_note = ny_dlg.locator('[data-hook="wf-run-flow"]').inner_text()
+            tape_flow_switched = rate_on_day and rate_prev_day_hidden and 'Nothing was planted' in flow_prev_day_note
+            ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+        # Fall-back DST (Nov 7 01:55 am EST = 06:55Z, 20 min -> 01:35 am EST = 06:35Z, NOT 05:35Z EDT)
+        ny_page.clock.set_fixed_time(f'{year}-11-07T06:55:00Z')
+        ny_page.reload()
+        ny_page.wait_for_function('window.LRFApp?.state.ready')
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
+        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        dst_saved_at = ny_page.evaluate("""() => {
+            const rs = Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).filter(r => r.at && r.at.includes('-11-07T'));
+            return rs.length ? rs[rs.length - 1].at : null;
+        }""")
+        check('Retrospective starts stay intact, crossing midnight updates date-dependent flow and feed defaults, and fall-back DST keeps the exact EST start',
+              retro_kept and '8 am \u2013 8:20 am' in retro_preview
+              and feed_before_midnight and midnight_start == f'{year}-06-25T23:50'
+              and 'June 25, 11:50 pm \u2013 June 26, 12:10 am' in midnight_preview and midnight_asks_feed
+              and bool(tape_midnight) and tape_flow_switched
+              and dst_saved_at == f'{year}-11-07T06:35:00.000Z'
+              and not errors,
+              {'retro_kept': retro_kept, 'retro_preview': retro_preview,
+               'midnight_start': midnight_start, 'midnight_preview': midnight_preview,
+               'midnight_asks_feed': midnight_asks_feed, 'tape_midnight': tape_midnight,
+               'tape_flow_switched': tape_flow_switched, 'dst_saved_at': dst_saved_at, 'errors': errors})
+        ny_ctx.close()
         browser.close()
 except Exception as exc:
     failed.append(str(exc))
