@@ -1002,7 +1002,10 @@
     const openedMs=Math.floor(Date.now()/60000)*60000;
     const openedIso=new Date(openedMs).toISOString();
     const openedAt=local(new Date(openedMs));
-    let endedNowIso='', endedNowAt='';
+    let endedNowEndMs = null;
+    let endedNowIso = '';
+    let endedNowAt = '';
+    let endedNowPrevAt = '';
     const at=field('Run started at',openedAt,'datetime-local'), elapsed=field('Actual minutes','','number'), meter=field('Metered gallons','','number');
     const planned=field('Planned minutes (optional)','','number');
     const status=field('Run status','Completed',null,['Completed','Interrupted','Skipped'].map(x=>[x,x]));
@@ -1045,13 +1048,79 @@
         selectDosatron(ratio.get() === suggested ? null : ratio.get());
       }
     }
+    function clearEndedNow() {
+      endedNowEndMs = null;
+      endedNowIso = '';
+      endedNowAt = '';
+      endedNowPrevAt = '';
+    }
     function applyEndedNow() {
-      if(!W.canEndNow(status.get(),elapsed.get())) return;
-      const iso=W.runStartFromEnd(Date.now(),elapsed.get());
-      if(!iso) return;
-      endedNowIso=iso;
-      endedNowAt=local(new Date(iso));
-      at.control.value=endedNowAt;
+      if (!W.canEndNow(status.get(), elapsed.get())) {
+        return;
+      }
+      const endMs = Math.floor(Date.now() / 60000) * 60000;
+      const iso = W.runStartFromEnd(endMs, elapsed.get());
+      if (!iso) {
+        return;
+      }
+      if (endedNowEndMs == null) {
+        endedNowPrevAt = at.get();
+      }
+      endedNowEndMs = endMs;
+      endedNowIso = iso;
+      endedNowAt = local(new Date(iso));
+      at.control.value = endedNowAt;
+      onStartChanged();
+    }
+    function syncEndedNow() {
+      if (endedNowEndMs == null) {
+        refresh();
+        return;
+      }
+      const raw = at.get();
+      const bound = raw === endedNowAt || (!endedNowAt && raw === endedNowPrevAt);
+      if (!bound) {
+        clearEndedNow();
+        refresh();
+        return;
+      }
+      if (!W.canEndNow(status.get(), '1')) {
+        const prev = endedNowPrevAt;
+        clearEndedNow();
+        if (prev && at.get() !== prev) {
+          at.control.value = prev;
+          onStartChanged();
+          return;
+        }
+        refresh();
+        return;
+      }
+      if (!W.canEndNow(status.get(), elapsed.get())) {
+        endedNowIso = '';
+        endedNowAt = '';
+        if (endedNowPrevAt && at.get() !== endedNowPrevAt) {
+          at.control.value = endedNowPrevAt;
+          onStartChanged();
+          return;
+        }
+        refresh();
+        return;
+      }
+      const iso = W.runStartFromEnd(endedNowEndMs, elapsed.get());
+      if (!iso) {
+        endedNowIso = '';
+        endedNowAt = '';
+        if (endedNowPrevAt && at.get() !== endedNowPrevAt) {
+          at.control.value = endedNowPrevAt;
+          onStartChanged();
+          return;
+        }
+        refresh();
+        return;
+      }
+      endedNowIso = iso;
+      endedNowAt = local(new Date(iso));
+      at.control.value = endedNowAt;
       onStartChanged();
     }
     const endedNowBtn = h('button.btn.small', { type: 'button', onclick: applyEndedNow, dataset: { hook: 'wf-ended-now' }, hidden: true }, 'Ended now');
@@ -1222,12 +1291,15 @@
     injector.control.addEventListener('change',()=>{override();portion.control.value='whole';treated.control.value='';selectDosatron();});
     for(const f of [portion,ratio,treated]) f.control.addEventListener('input',()=>{override();refresh();});
     at.control.addEventListener('input', () => {
-      endedNowIso = '';
-      endedNowAt = '';
+      clearEndedNow();
       onStartChanged();
     });
-    for(const f of [meter,elapsed,status,planned,source]) f.control.addEventListener('input',refresh);
-    status.control.addEventListener('change',refresh);
+    elapsed.control.addEventListener('input', syncEndedNow);
+    status.control.addEventListener('input', syncEndedNow);
+    status.control.addEventListener('change', syncEndedNow);
+    for (const f of [meter, planned, source]) {
+      f.control.addEventListener('input', refresh);
+    }
     useRate.addEventListener('change',refresh);
     loadChoices(initialZone?.id); show();
   }

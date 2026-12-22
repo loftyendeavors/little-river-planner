@@ -1459,6 +1459,74 @@ try:
                'midnight_start': midnight_start, 'midnight_preview': midnight_preview,
                'midnight_asks_feed': midnight_asks_feed, 'tape_midnight': tape_midnight,
                'tape_flow_switched': tape_flow_switched, 'dst_saved_at': dst_saved_at, 'errors': errors})
+        # Opus review mend (#760): editing Actual minutes after tapping Ended now recomputes start and matches controller; status change or manual start edit unbinds Ended now
+        ny_page.clock.set_fixed_time(f'{year}-06-25T16:00:00Z')
+        ny_page.reload()
+        ny_page.wait_for_function('window.LRFApp?.state.ready')
+        ny_page.evaluate("""() => {
+            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
+            const gId = b.zones['z760-a'].gardenId, beds = b.zones['z760-a'].beds;
+            let next = W.put(b, 'zones', { id: 'z760-c', gardenId: gId, name: 'House zone C', beds, rate: 2 });
+            const hwC = { ...W.run(next.zones['z760-c'], { id: 'hw:760c:1', at: LRFApp.planYear() + '-06-25T15:30:00.000Z', entered: LRFApp.planYear() + '-06-25T16:00:00.000Z', elapsed: 30, status: 'Completed', source: 'Controller record' }), job: JSON.stringify(['z760-c', LRFApp.planYear() + '-06-25T15:30:00.000Z', 'hw']) };
+            next = W.put(next, 'reports', hwC);
+            LRFApp.saveWaterFeed(next, 'Setup 760 zone C');
+        }""")
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-c')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        # Clearing minutes transiently restores pre-tap start; retyping 30 recomputes 11:30 am
+        ny_dlg.get_by_label('Actual minutes').fill('')
+        cleared_start = ny_dlg.get_by_label('Run started at').input_value()
+        ny_dlg.get_by_label('Actual minutes').fill('30')
+        edited_start = ny_dlg.get_by_label('Run started at').input_value()
+        edited_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
+        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        edited_saved = ny_page.evaluate("""() => {
+            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
+            const m = Object.values(b.reports).find(r => r.zoneId === 'z760-c' && !String(r.id).startsWith('hw:'));
+            const gs = W.groups(b, 'run').filter(g => g.chosen.zoneId === 'z760-c');
+            const sum = W.runSummary(gs);
+            return { at: m?.at, elapsed: m?.elapsed, groups: gs.length, started: sum.started, minutes: sum.minutes };
+        }""")
+        # Switching status to Interrupted clears Ended-now start; manual start edit unbinds Ended-now
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-c')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        ny_dlg.get_by_text('Time, status and controller details', exact=True).click()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Interrupted')
+        after_status_clear = ny_dlg.get_by_label('Run started at').input_value()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Completed')
+        ny_dlg.get_by_label('Actual minutes').fill('40')
+        after_status_reedit = ny_dlg.get_by_label('Run started at').input_value()
+        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        ny_dlg.get_by_label('Run started at').fill(f'{year}-06-25T09:00')
+        ny_dlg.get_by_label('Actual minutes').fill('25')
+        after_manual_edit = ny_dlg.get_by_label('Run started at').input_value()
+        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+        check('Editing Actual minutes after Ended now recomputes start to match controller, and changing status or start clears Ended now',
+              cleared_start == f'{year}-06-25T12:00'
+              and edited_start == f'{year}-06-25T11:30'
+              and '11:30 am \u2013 noon' in edited_preview
+              and edited_saved == {'at': f'{year}-06-25T15:30:00.000Z', 'elapsed': 30, 'groups': 1, 'started': 1, 'minutes': 30}
+              and after_status_clear == f'{year}-06-25T12:00'
+              and after_status_reedit == f'{year}-06-25T12:00'
+              and after_manual_edit == f'{year}-06-25T09:00'
+              and not errors,
+              {'cleared_start': cleared_start, 'edited_start': edited_start, 'edited_preview': edited_preview,
+               'edited_saved': edited_saved, 'after_status_clear': after_status_clear,
+               'after_status_reedit': after_status_reedit, 'after_manual_edit': after_manual_edit, 'errors': errors})
         ny_ctx.close()
         browser.close()
 except Exception as exc:

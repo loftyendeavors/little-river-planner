@@ -331,6 +331,10 @@ faults = {
          "      if (rateLabel() != null && was) {\n        useRate.checked = true;\n      }",
          "      if (false && was) {\n        useRate.checked = true;\n      }",
          "Retrospective starts stay intact, crossing midnight updates date-dependent flow and feed defaults"),
+        ("editing Actual minutes after Ended now leaves the old start time", "waterview.js",
+         "    elapsed.control.addEventListener('input', syncEndedNow);",
+         "    elapsed.control.addEventListener('input', refresh);",
+         "Editing Actual minutes after Ended now recomputes start to match controller"),
     ],
 }
 if mode == "list":
