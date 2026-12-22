@@ -6738,6 +6738,8 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo-inv>div{display:grid;flex:1;min-width:160px}
 .fo-inv>.fo-ask{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-basis:100%;border-top:1px solid var(--line-soft);padding-top:var(--space-12)}
 .fo-ask p{flex:1 0 100%;overflow-wrap:anywhere}
+.fo-books{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-16);background:var(--raised);border-radius:var(--corner-12);box-shadow:var(--shadow-card);padding:var(--space-8) var(--space-8) var(--space-8) var(--space-16);margin-bottom:12px}
+.fo-books>span{display:grid;flex:1 1 160px}
 .fo-company{display:flex;align-items:center;gap:var(--space-12)}
 .fo-company span{display:grid}
 .fo-wideline{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
@@ -6782,6 +6784,8 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .fo-q small:empty{display:none}
  .fo-am{min-width:52px}
  .fo-end{flex-wrap:wrap}
+ .fo-books>.main{flex:1 0 100%}
+ .fo-books:has(>.main){padding:var(--space-12)}
  .fo-end small{flex:1 0 100%}
  .fo-inv>div:first-child{min-width:120px}
  .fo-ln.no:has(select)>.fo-nm{grid-column:2/5}

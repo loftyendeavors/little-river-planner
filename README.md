@@ -21,7 +21,7 @@ Select the white-crested chicken at the right end of the navigation bar or press
 
 Ask for “Morning briefing” to hear today’s open jobs grouped by nursery and field. “Read my field tasks” gives up to three at a time, with quantities and destinations where available. “Tomorrow’s briefing” looks ahead. Scout uses an installed English voice and keeps the text available if the device lacks one.
 
-“Picked on Friday” means the last Friday; “move it to Friday” means the next one. A late job moves on from today. Routine commands run locally. If you opt in to Cloudflare AI for an unfamiliar request, Scout sends only the text you submit, up to 20 questions a day. The model cannot edit your plan.
+“Picked on Friday” means the last Friday; “move it to Friday” means the next one. A late job moves on from today. Routine commands run locally. For anything else, press “Ask Cloudflare AI once”. Scout sends your words and only the farm records that question needs: a bed, a crop, a day’s or a week’s jobs, the growing guide, or a variety’s seed. It never sends prices, customers, orders or invoices, and the line under the answer says what was sent. There is a daily limit. The model cannot edit your plan.
 
 ## Where things are
 
