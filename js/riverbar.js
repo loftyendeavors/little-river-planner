@@ -409,7 +409,9 @@
     if (
       /\b(?:invoice|invoices|email|send|approve|charge|pay|turn on|turn off|pump|valve|controller|irrigate|run irrigation|start watering|delete|erase)\b/.test(
         q
-      )
+      ) ||
+      /^(?:text|message|call|phone|notify|tell) (?!me\b)/.test(q) ||
+      /^(?:turn|crank|raise|lower|set|open|close|start|stop|run) .*\b(?:heat|heaters?|vents?|fans?|louvers?|water|drip|thermostat|up|down|degrees)\b/.test(q)
     ) {
       frame('No action taken', 'Use the planner controls for this request.');
       offer(routes.find(r => r.id === (/water|valve|pump|irrigat|controller/.test(q) ? 'view:water' : 'view:orders')));
@@ -446,9 +448,20 @@
     }
     if (routes.some(r => r.id === 'view:map')) {
       const bed = root.LRFRiverWalk.resolve(text, A.seenEngine(), anchor?.plan === state.plan ? anchor.id : null, A.state.date);
+      if (bed?.gap) return frame('I don’t have that', bed.message);
+      if (bed?.gardens) {
+        frame('Which garden?', bed.message);
+        for (const name of bed.gardens)
+          button(name, () => {
+            box.value = name + ' bed ' + bed.bed;
+            submit();
+          });
+        return;
+      }
       if (bed?.id) {
         anchor = { plan: state.plan, id: bed.id };
         frame(bed.name, bed.detail);
+        for (const line of bed.lines) add('p', line);
         button('Show on Map', () => {
           if (!fresh(state)) return stale();
           go('view:map');

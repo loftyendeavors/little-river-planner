@@ -17,7 +17,7 @@ window.LRFScoutDay = (() => {
       .replace(/ +/g, ' ')
       .trim();
     if (
-      !/^(?:(?:give me |read |read me |play |start )?(?:my |a |the )?(?:(?:daily|morning|evening|day) )?(?:check ?in|briefing|brief|rundown|overview|summary)|(?:read|list|read out|tell me) (?:my |the )?(?:tasks?|task list|jobs)|(?:describe|talk me through) (?:my |the )?day|whats (?:left|on my plate|on for)|what does (?:my |the )?day look like|what does look like|whats my day like|whats on my list|good morning|what should i do first)$/.test(
+      !/^(?:(?:give me |read |read me |play |start )?(?:my |a |the )?(?:(?:daily|morning|evening|day) )?(?:check ?in|briefing|brief|rundown|overview|summary)|(?:read|list|read out|tell me) (?:my |the )?(?:tasks?|task list|jobs)|(?:describe|talk me through) (?:my |the )?day|whats (?:left|due|next|to do|on my plate|on for)|what (?:tasks|jobs) (?:are due|are there|do (?:i|we) have)|what do (?:i|we) (?:have|need) to do|what does (?:my |the )?day look like|what does look like|whats my day like|whats on my list|good morning|what should i do first)$/.test(
         core
       )
     )

@@ -46,6 +46,8 @@ window.LRFScoutGrow = (() => {
     if (rule) return { rule };
     const index = questions.findIndex((re) => re.test(q));
     if (index < 0) return null;
+    // One bed is a different question from a whole house, and has its own answer.
+    if (index === 0 && /\bbeds?\b/.test(q)) return null;
     const tail = q
       .replace(questions[index], '')
       .trim()

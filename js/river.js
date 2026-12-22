@@ -168,8 +168,12 @@
   // A deliberately small local vocabulary for Find. Voice clients can call the same tools directly.
   function parse(input) {
     const s = input.trim().replace(/^(?:hey\s+)?scout[,:]?\s+/i, '').replace(/[?.!]$/, '').trim();
-    let m = /^(?:stock|seed stock)\s+(.+)$/i.exec(s) || /^how (?:much|many)\s+(.+?)\s+do I have$/i.exec(s);
-    if (m) return { name: 'seed_stock', args: { variety: m[1] } };
+    let m = /^(?:stock|seed stock)\s+(.+)$/i.exec(s) ||
+      /^how (?:much|many)\s+(.+?)\s+(?:do I have|have I got)(?:\s+(?:left|on hand|in stock))?$/i.exec(s) ||
+      /^how (?:much|many)\s+(.+?\s+seeds?)\s+(?:is|are)\s+(?:left|on hand|in stock)$/i.exec(s);
+    if (m && !/\b(?:plants?|beds?|trays?|heads?|pounds?|lbs?|jobs?|tasks?|plantings?|rows?)$/i.test(m[1])) {
+      return { name: 'seed_stock', args: { variety: m[1].replace(/^seeds? of\s+/i, '').replace(/\s+seeds?$/i, '') } };
+    }
     m = /^(?:count|I have|I counted)\s+(\d+(?:\.\d+)?)\s*(g|grams?|seeds?)\s+(?:of\s+)?(.+)$/i.exec(s);
     if (!m) return null;
     const parts = /^(.+?)(?:\s+lot\s+(.+))?$/i.exec(m[3].replace(/\s+left$/i, ''));
@@ -212,7 +216,7 @@
     }
     const reason = {
       stock: 'No seed stock recorded for this variety',
-      variety: 'Check the variety name',
+      variety: 'I don’t have that variety. Check the name.',
       invalid: 'Use whole seeds or a weight in grams',
       unavailable: 'Seed inventory is unavailable',
       material: 'Check the planting material in Seeds',
