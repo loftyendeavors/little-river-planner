@@ -157,7 +157,7 @@ PAGE = [
  ("#749: combined shortage banner fires while stock is still loading", "js/sowview.js", "  function shortBanner(half, stock, now) {\n    if (!stockReady()) return null;", "  function shortBanner(half, stock, now) {\n    if (false) return null;"),
  ("#749: bulk confirmation drops untracked seed summary", "js/sowview.js", "      seedSummaryText(done.seedSummary, null),", "      done.used ? `${amountText(done.used, 'seeds')} off stock` : '',"),
  ("#749: untracked confirmation omits Review stock button", "js/sowview.js", "  const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length", "  const withReviewStock = (actions, summary) => (false && summary && summary.hasUntracked && summary.affected && summary.affected.length"),
- ("#749: fully tracked confirmation uses verbose untracked summary", "js/sowview.js", "    if (!summary.hasUntracked) {\n      const parts = units.filter(u => u.fromInventory > 1e-9)", "    if (false) {\n      const parts = units.filter(u => u.fromInventory > 1e-9)"),
+ ("#749: fully tracked confirmation uses verbose untracked summary", "js/sowview.js", "    return units.map(u => u.untracked > 1e-9", "    return units.map(u => u.total > 1e-9"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

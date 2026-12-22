@@ -529,13 +529,9 @@
   function seedSummaryText(summary, fallbackUnit) {
     const units = summary && Array.isArray(summary.units) ? summary.units : [];
     if (!units.length) return fallbackUnit ? 'nothing off stock' : '';
-    if (!summary.hasUntracked) {
-      const parts = units.filter(u => u.fromInventory > 1e-9).map(u => `${seedQtyText(u.fromInventory, u.unit)} off stock`);
-      return parts.join(' · ') || (fallbackUnit ? 'nothing off stock' : '');
-    }
     return units.map(u => u.untracked > 1e-9
       ? `${seedQtyText(u.total, u.unit)} used · ${bareQtyText(u.fromInventory, u.unit)} from inventory · ${bareQtyText(u.untracked, u.unit)} untracked`
-      : u.fromInventory > 1e-9 ? `${seedQtyText(u.fromInventory, u.unit)} off stock` : '').filter(Boolean).join(' · ');
+      : u.fromInventory > 1e-9 ? `${seedQtyText(u.fromInventory, u.unit)} off stock` : '').filter(Boolean).join(' · ') || (fallbackUnit ? 'nothing off stock' : '');
   }
   const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length
     ? [...actions, { label: 'Review stock', run: () => reviewStock(summary.affected) }] : actions);
