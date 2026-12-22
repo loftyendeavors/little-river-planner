@@ -1662,7 +1662,7 @@ const SCOUT = (() => {
     out.push(...(t.match(/\d+(?:\.\d+)?/g) || []).map(Number));
     let total = 0, cur = 0, words = 0, lone = false, prev = '';
     const flush = () => { if (words && !(words === 1 && lone)) out.push(total + cur); total = cur = words = 0; lone = false; };
-    for (const w of t.replace(/-/g, ' ').match(/[a-z]+/g) || []) {
+    for (const w of t.replace(/-/g, ' ').match(/[a-z]+|[.,;:!?]/g) || []) {
       const u = UNITS.indexOf(w);
       if (u >= 0) { cur += u + 1; words++; lone = u < 2; }
       else if (Object.hasOwn(TENS, w)) { cur += TENS[w]; words++; lone = false; }

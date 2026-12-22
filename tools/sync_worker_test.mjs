@@ -1180,7 +1180,7 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
     got = await (await with_([BED])).json();
     check('a figure not in the records is not passed on: ' + said, got.answer !== said && /isn’t in your records/.test(got.answer), got);
   }
-  for (const said of ['Ember Field, sixty-four plants, picking until July 1.', 'One thing to check: the plants out on Apr 3, 2027.', 'Picking started June 18th.']) {
+  for (const said of ['House A bed two, sixty-four plants.', 'Ember Field, sixty-four plants, picking until July 1.', 'One thing to check: the plants out on Apr 3, 2027.', 'Picking started June 18th.']) {
     response = SAYS(said);
     got = await (await with_([BED])).json();
     check('figures and dates that are in the records are passed on: ' + said, got.answer === said, got);

@@ -94,7 +94,7 @@ window.LRFScoutReads = (() => {
       later = mine.filter(r => r.field > day).sort((a, b) => a.field - b.field);
     const plants = list => list.reduce((n, r) => n + (r.plants || 0), 0);
     return tidy({
-      name: v ? v.name + ' (' + c.name + ')' : crops.join(', '),
+      name: v ? v.name + ' (' + c.name + ')' : (crops.slice(0, 3).join(', ') + (crops.length > 3 ? ' and more' : '')).slice(0, 80),
       day: nice(day),
       daysToPick: same('dtm'),
       inRowInches: same('inRow'),
