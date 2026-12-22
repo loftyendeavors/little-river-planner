@@ -2,7 +2,7 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). The queue itself is the issue labels; this page says why the order is what it is. **Rewritten Dec 21, 2026:** the steering order below is approved by the owner (1:11 pm).
+The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). The queue itself is the issue labels; this page says why the order is what it is. **Rewritten Dec 21, 2026:** the steering order below is approved by the owner (1:11 pm). Brought up to date Dec 22.
 
 ## Where things stand
 
@@ -12,13 +12,15 @@ The one page of what the planner is building next and in what order. The owner's
 - **Walk:** leaks, the midday check and problems. No screen yet asks how the plants look, and the engine has nothing to go on without it.
 - **Engine:** it gives two answers for one week, and most of the farm's readings never reach it.
 - **Climate:** the page, its controls (switched off) and the 2026 archive. Its autopilot is not joined to the engine.
-- **Scout:** #948, not live yet.
+- **Scout:** in the planner since Dec 22 (#948): finds a page, records a harvest, reviews a change. It does not yet explain a house's week (#1016).
 
 ## 1. Before January 18 (comes before everything else)
 
 | Item | Who | Latest |
 |---|---|---|
-| Nursery and seed bugs: #791 first, then #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap | Antigravity | Jan 15 |
+| Shared trays, one at a time because all change `js/engine.js`: #1060 (mended in #1067), then #1063 and #1064, then #1048 and #1065. **If #1060, #1063 or #1064 is not merged by the end of January 10, #791 is taken back out** (owner, Dec 22) | Antigravity | Jan 8 |
+| Nursery and seed bugs: #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap, #1048 included | Antigravity | Jan 15 |
+| #1053: a chef can order more of a named variety than the farm will pick | Antigravity | before the first chef orders |
 | #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | Jan 10 |
 | #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | Jan 10 |
 | #712: the chef link's sheet and requests kept by the sync service | Antigravity | the chef sessions, week of Dec 21 |
@@ -42,7 +44,7 @@ These use other files than the steering work, so they run beside it and never wa
 |---|---|---|---|
 | 1 | #927, #800 | A repaired zone released on the right Monday; the week sized to end Sunday in Ideal | **merged Dec 21** (#965, #973) |
 | 2 | #1008 | House forecasts start from the last day and are shown only where they beat "same as yesterday" | **merged Dec 21** |
-| 3 | **#1011** | One move a house a week. The older rule goes; targets, summary, sizing and season record follow the one that stays | Jan 8 |
+| 3 | **#1011** | One move a house a week. The older rule goes; targets, summary, sizing and season record follow the one that stays. Starts when #1043, which also changes `js/farmcore.js`, has merged | Jan 8 |
 | 4 | **#1012** | The engine gets every reading the farm has, the bag drain first | Jan 15 |
 | 5 | #801, #928 | Meters on their own scale; one "too wet" line. One after the other | Jan 22 |
 | 6 | #702 | Every zone's week for one approval, which also keeps the week's move in the season record | Jan 29 |
@@ -52,8 +54,8 @@ These use other files than the steering work, so they run beside it and never wa
 
 | Line | Issue | What | Tier | Waits on | Latest |
 |---|---|---|---|---|---|
-| Walk | **#1013** | "How do the plants look?": the drawing, sent Dec 21 | drawing | his keep | Jan 8 |
-| Walk | **#1013** | The record (signs, a third stem), then the screen, tried on his phone inside House A | T3, then T2 | the drawing, for the screen only | Feb 12 |
+| Walk | **#1013** | "How do the plants look?": the drawing, at round 4 on Dec 22 | drawing | his keep | Jan 8 |
+| Walk | **#1013** | The screen, the plant page first, tried on his phone inside House A. The record is merged (#1047) | T2 | the drawing | Feb 12 |
 | Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is with him | T3 | his sign-in and the clocks turned on | Jan 8 |
 | Water | #858 | This week: Needs you, every zone's row, one approval | T2 | #702 | Feb 12 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0, #702, #858 | Mar 12 |
