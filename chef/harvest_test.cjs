@@ -8,6 +8,13 @@ const bundle = buildSync({
 })
 const mod = {exports:{}}
 new Function('module','exports','require',bundle.outputFiles[0].text)(mod,mod.exports,require)
+{
+  // An unclosed block in the style sheet silently switches off every rule after it.
+  const css=require('node:fs').readFileSync(path.join(__dirname,'src/chef.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'')
+  let depth=0
+  for(const c of css){if(c==='{')depth++;if(c==='}')depth--;assert.ok(depth>=0,'one } too many in chef.css')}
+  assert.equal(depth,0,'a block in chef.css is not closed')
+}
 const {mount, readPublished, mixFor, rowById, fits, reconcile, planFor} = mod.exports
 {
   const {peakDays}=mod.exports

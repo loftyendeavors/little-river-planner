@@ -2961,7 +2961,7 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .guideCaption span{font-size:14px;color:#50705c}
 .ack>span b{display:block}.ack>span small{display:block;margin-top:2px;font-size:14px;font-weight:450;line-height:1.35}
 .seasonRow .mine .mapAmount{color:#a13c0c}
-@media(prefers-reduced-motion:reduce){@media(max-width:380px){.steps li button,.steps .stepWord{font-size:14px;gap:5px}.steps li+li:before{margin:0 5px}}
+@media(max-width:380px){.steps li button,.steps .stepWord{font-size:14px;gap:5px}.steps li+li:before{margin:0 5px}}
 .wishList .ack,.delivery .ack{text-align:left;padding:12px 14px;gap:11px}
 .ack svg{flex:none}
 .wishList .ack small{text-align:left}
