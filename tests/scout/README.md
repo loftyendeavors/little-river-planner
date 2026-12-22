@@ -19,14 +19,22 @@ questions are scored, for Sunday, June 27, 2027.
 
 - **27 are Scout's own**, settled on the device with no AI: `sh tests/b.sh scout`, and in every full run. All must pass.
   `ALL=1 python3 -I tests/scout_check.py <app folder>` prints each question with what Scout said.
-- **17 need the AI.** They are scored against the live model with this same file; the runner comes with the look-ups (#1006).
+- **17 need the AI.** They are scored against the live model, on the made-up farm, with this same file:
+  1. `python3 -I tests/scout_live.py <app folder> start turns.json` prints the first turns.
+  2. In the live planner, signed in as the owner, paste `live.js` and run `await scoutTurns({…})` with them. Each turn is one of
+     the day's 60 calls, so do it when he is not using Scout.
+  3. `… next turns.json got.json` reads the records the AI asked for and prints the next turns. Repeat until none are left.
+  4. `… score turns.json` gives the score.
+
+  The instructions are in the live service, so this score comes after a deploy, not before it. A worse score is mended at once.
 
 **Run them again whenever Scout's instructions, its look-ups or its model change**, and write the score below.
 
 | Date | Scout | Its own | With the AI |
 |---|---|---:|---:|
 | Dec 21, 2026 | #948, as first merged | 16 of 27 | cannot see the farm |
-| Dec 21, 2026 | #1005: beds, seed counts, the day's jobs and refusals read right | 27 of 27 | not scored |
+| Dec 21, 2026 | #1005: beds, seed counts, the day's jobs and refusals read right | 27 of 27 | cannot see the farm |
+| Dec 21, 2026 | #1006: the look-ups | 27 of 27 | to be scored once live |
 
 ## Adding one
 

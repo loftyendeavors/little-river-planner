@@ -255,8 +255,8 @@
       );
   }
 
-  // Permission lasts for the exact displayed submission only. No automatic
-  // retry, history, identifiers, plan, route list or voice data in the body.
+  // Permission lasts for the exact displayed submission only, and covers the words and the few records that question needs
+  // (js/scoutreads.js). No automatic retry, history, identifiers, plan, route list or voice data in the body.
   function service() {
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
@@ -266,26 +266,41 @@
     if (!fresh(state) || !s) return stale();
     frame('Asking Cloudflare AI…');
     const ctl = (request = new AbortController());
-    const timer = setTimeout(() => ctl.abort(), 25000);
+    const timer = setTimeout(() => ctl.abort(), 45000);
+    const reads = [];
+    let last = false;
     try {
-      const res = await fetch(s.base + '/river', {
-        method: 'POST',
-        signal: ctl.signal,
-        redirect: 'error',
-        credentials: 'omit',
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
-        headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
-      });
-      const data = await res.json();
-      if (request !== ctl) return;
-      if (ctl.signal.aborted) throw Error();
-      if (!fresh(state) || service()?.base !== s.base) return stale();
-      if (res.status === 429) return frame('Daily AI limit reached', 'Local commands still work.');
-      if (!res.ok || typeof data.answer !== 'string' || data.answer.length > 480) throw Error();
-      frame('Cloudflare AI · Advice only', data.answer);
-      add('small', 'No planner action was taken.');
+      let data;
+      for (;;) {
+        const res = await fetch(s.base + '/river', {
+          method: 'POST',
+          signal: ctl.signal,
+          redirect: 'error',
+          credentials: 'omit',
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer',
+          headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}) }),
+        });
+        data = await res.json();
+        if (request !== ctl) return;
+        if (ctl.signal.aborted) throw Error();
+        if (!fresh(state) || service()?.base !== s.base) return stale();
+        if (res.status === 429) return frame('Daily AI limit reached', 'Local commands still work.');
+        if (!res.ok) throw Error();
+        if (!data.look || last) break;
+        // The AI names a record; the planner reads it here and sends that one back. Asking twice for the same one ends the looking.
+        const got = await root.LRFScoutReads.read(data.look);
+        if (request !== ctl) return;
+        if (!fresh(state)) return stale();
+        if (!got) throw Error();
+        if (reads.some(r => JSON.stringify(r) === JSON.stringify(got))) last = true;
+        else reads.push(got);
+        if (reads.length >= 3) last = true;
+      }
+      if (typeof data.answer !== 'string' || data.answer.length > 480) throw Error();
+      frame(reads.some(r => !r.gap) ? 'Cloudflare AI · From your records' : 'Cloudflare AI · Advice only', data.answer);
+      add('small', reads.length ? 'Sent: your question and ' + reads.map(root.LRFScoutReads.told).join(', ') + '. Nothing was changed.' : 'Sent: your question only. Nothing was changed.');
       // A suggested workflow can be opened deliberately. Re-read every
       // parameter locally from the submitted words, never from the answer.
       if (data.topic === 'recordHarvest' || data.topic === 'countSeeds') {
@@ -312,7 +327,7 @@
       close();
       F.ask(query);
     });
-    if (service()) button('Ask Cloudflare AI once', () => cloud(text, state), 'Send only the text above. No plan or history.');
+    if (service()) button('Ask Cloudflare AI once', () => cloud(text, state), 'Sends the words above and only the farm records they need. Never prices, customers or orders.');
     button('All actions', () => suggest(true));
     const ctl = (request = new AbortController());
     root.LRFRiverNav.suggest(root.LanguageModel, text, routes, ctl.signal).then(id => {
