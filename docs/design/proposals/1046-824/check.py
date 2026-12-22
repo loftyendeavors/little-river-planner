@@ -17,7 +17,8 @@ with sync_playwright() as p:
         C=lambda q:f.locator(q).count()
         # Setup
         t(n+'opens on Setup',C('.su-r')==11 and C('[data-hook=climate-tab-gear]')==0)
-        P('.su-ask [data-a="plate:150000"]');t(n+'plate answered',T('[data-k=heater] .su-fig b')=='150,000' and T('[data-k=backup] .su-fig')=='40°F' and not C('.su-ask'));P('[data-a=undo]');t(n+'plate undone',C('.su-ask')==1 and T('[data-k=heater] .su-fig b')=='200,000')
+        P('.su-r[data-k=heater] .su-h');t(n+'heaters 150,000, natural gas',T('[data-k=heater] .su-fig b')=='150,000' and 'Natural gas' in T('[data-k=heater] .cs-nt') and '1.5' in T('.su-p') and not C('.su-ask'))
+        P('.su-r[data-k=cloth] .su-h');t(n+'no whole roof under a roof vent',not C('[data-a="set:cloth:side:Whole roof"]'));P('.su-r[data-k=ridge] .su-h');P('[data-a="drop:ridge"]');t(n+'vent out, said',"taken out" in T('.su-add'));P('.su-r[data-k=cloth] .su-h');P('[data-a="set:cloth:side:Whole roof"]');t(n+'whole roof without one','whole roof' in T('[data-k=cloth] .cs-nt') and f.locator('.su-cl').count()==1);P('[data-a=undo]');t(n+'side back','east side' in T('[data-k=cloth] .cs-nt'));P('[data-a=adding]');P('[data-a="add:ridge"]');t(n+'vent back',C('.su-r[data-k=ridge]')==1);f.evaluate("()=>{GEAR.a.ridge={long:48,gap:null,by:'Vent C',src:Q};go('a','setup','')}");c.wait_for_timeout(200)
         P('.su-r[data-k=cloth] .su-h');t(n+'cloth opens, fuel is gas',C('.su-r.open')==1 and 'Natural gas' in T('[data-k=heater] .cs-nt'));t(n+'cloth facts','White, 20 × 48' in T('[data-k=cloth] .cs-nt') and T('[data-k=cloth] .su-fig b')=='20%');t(n+'no whole roof','Whole roof' not in T('.su-list'));t(n+'9%','9%' in T('.su-say'))
         P('[data-a="set:cloth:side:Both"]');t(n+'both sides: 18%','18%' in T('.su-say') and f.locator('.su-cl').count()==2);P('[data-a=undo]');t(n+'side undone',f.locator('.su-cl').count()==1)
         P('[data-a="st:cloth:op:1"]');t(n+'25%',T('[data-k=cloth] .su-fig b')=='25%');P('[data-a=undo]')
@@ -25,7 +26,7 @@ with sync_playwright() as p:
         if w>800: f.locator('.su-hot[data-k=louvers] rect').first.click(force=True);c.wait_for_timeout(300);t(n+'picture picks the row',C('.su-r.open[data-k=louvers]')==1);t(n+'tag',"4 × 36" in T('.su-tag'))
         P('.su-r[data-k=ridge] .su-h');f.locator('[data-sel="ridge:by"]').select_option('Vent D');c.wait_for_timeout(300);t(n+'worked by','Vent' in T('[data-k=ridge] .cs-nt') and 'D' in T('[data-k=ridge] .cs-nt'));P('[data-a=undo]')
         P('[data-a=adding]');t(n+'add list',C('.su-add .btn')>=3);P('[data-a="add:net"]');t(n+'net added',C('.su-r[data-k=net]')==1 and 'Kept shut' in T('[data-k=doors] .cs-nt') and not C('.su-r[data-k=usual]'));P('[data-a="drop:net"]');t(n+'net gone',not C('.su-r[data-k=net]') and C('.su-r[data-k=usual]')==1)
-        P('#clViews [data-id=b]');t(n+'B: west','More use on the west' in T('[data-k=cloth] .cs-nt'));P('#clViews [data-id=glass]');t(n+'glass','Heat' in T('[data-k=boiler] .cs-nt') and not C('.su-ask'));P('#clViews [data-id=cuke]');t(n+'cuke','50' in T('[data-k=net] .su-fig'));t(n+'cuke doors shut','Kept shut' in T('[data-k=doors] .cs-nt'))
+        P('#clViews [data-id=b]');t(n+'B: west','More use on the west' in T('[data-k=cloth] .cs-nt'));P('#clViews [data-id=glass]');t(n+'glass','Heat' in T('[data-k=boiler] .cs-nt'));P('#clViews [data-id=cuke]');t(n+'cuke','50' in T('[data-k=net] .su-fig'));t(n+'cuke doors shut','Kept shut' in T('[data-k=doors] .cs-nt'));P('[data-a=adding]');P('[data-a="add:cloth"]');t(n+'cuke cloth covers the whole roof','whole roof' in T('[data-k=cloth] .cs-nt'));P('[data-a="drop:cloth"]');P('[data-a=undo]');t(n+'drop undone',C('.su-r[data-k=cloth]')==1);P('.su-r[data-k=cloth] .su-h');P('[data-a="drop:cloth"]')
         if w<800: t(n+'press sizes '+str(f.evaluate(SMALL)),not f.evaluate(SMALL))
         # Controls
         c.click('nav [data-d=hot]');f.evaluate("()=>go('a','controls')");c.wait_for_timeout(200)
@@ -45,7 +46,7 @@ with sync_playwright() as p:
         t(n+'no script errors '+str(err),not err);c.close()
     for w in(360,390,430,768,1024,1280,1440,1707,1920):
         c=b.new_page(viewport={'width':w,'height':900});c.goto(F);c.wait_for_timeout(1300);f=c.frames[1]
-        for js in["go('a','setup','cloth')","go('b','setup','cloth')","go('a','setup','heater')","go('a','setup','usual')","go('cuke','setup','net')","go('glass','setup','boiler')","act('adding')","go('a','controls')","act('why:cloth')","go('b','controls')","go('glass','controls')","go('','all')"]:
+        for js in["go('a','setup','cloth')","go('b','setup','cloth')","go('a','setup','heater')","go('a','setup','usual')","go('cuke','setup','net')","go('cuke','setup','');act('add:cloth')","go('glass','setup','boiler')","act('adding')","go('a','controls')","act('why:cloth')","go('b','controls')","go('glass','controls')","go('','all')"]:
             f.evaluate("()=>{"+js+"}");o=f.evaluate(OVER);t(f'{w} {js} past the edge {o}',not o)
         c.close()
     b.close()

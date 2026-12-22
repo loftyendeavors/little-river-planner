@@ -11,6 +11,7 @@ with sync_playwright() as p:
         s=lambda name:(c.wait_for_timeout(350),c.screenshot(path=str(O/f'{n}-{name}.png')))
         J=lambda e:f.evaluate(e)
         s('setup-a');J("()=>go('a','setup','cloth')");s('setup-a-cloth');J("()=>go('b','setup','cloth')");s('setup-b-cloth');J("()=>go('glass','setup','')");s('setup-glass');J("()=>go('cuke','setup','net')");s('setup-cuke')
+        J("()=>{go('cuke','setup','');act('add:cloth')}");s('cuke-whole');J("()=>act('drop:cloth')");J("()=>go('a','setup','heater')");s('heater')
         hb="()=>{const e=document.querySelector('.hb'),b=box();b.scrollTop+=e.getBoundingClientRect().top-b.getBoundingClientRect().top-12}"
         for d in('winter','hot','damp'):
             c.click(f'nav [data-d={d}]');J("()=>go('a','controls')");J(hb);s('ctl-a-'+d)

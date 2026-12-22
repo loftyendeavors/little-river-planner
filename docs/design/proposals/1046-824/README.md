@@ -12,9 +12,11 @@
 
 One record of each thing: Setup writes it, Controls and the pictures read it.
 
-**Mended from the two drawings:** fuel is natural gas; the cloth is white, 20%, 20 × 48 ft; no "Whole roof"; a door is 8 ft wide, two leaves; House B's cloth does more on the west; no dashed outlines; one surface with hairlines in place of boxes in boxes; one season line in place of three charts; the planner's calendar in place of the browser's date boxes; the cloth is one screen on a phone.
+**Mended from the two drawings:** fuel is natural gas; the cloth is white, 20%, 20 × 48 ft; "Whole roof" only where there is no roof vent; a door is 8 ft wide, two leaves; House B's cloth does more on the west; no dashed outlines; one surface with hairlines in place of boxes in boxes; one season line in place of three charts; the planner's calendar in place of the browser's date boxes; the cloth is one screen on a phone.
 
-**Open:** the main heater is 200,000 Btu/h in the planner and 150,000 in Rimol's quote. Setup asks for the plate. The cloth's weave is not said.
+**His answers, Dec 22, 3:00 pm:** the heaters of A and B are 150,000 Btu/h (Rimol's list, two UDXC-150), on natural gas. The running planner still counts 200,000, 2 therms an hour: `js/housesdata.js`, `js/farmcore.js` (three places) and the Season page's note. "some farmers may cover whole roof, so that should be an option though not in my case because of the roof vent": Side offers Whole roof on a house with no roof vent, and Both (two pieces) on a house with one.
+
+**Open:** the cloth's weave is not said.
 
 **Made up or estimated in it:** who opened which door and when; the outside temperature by the hour and the wind on the two example days; the usual door day (a suggestion, not his routine); the cuke house's height; the places of the fans and heaters on the end wall, which are moved apart so each can be pressed. "4 to 6×" is 88 × 0.25 to 0.35 × 64 sq ft × 8 mph, over the shutter fan's 2,697 cfm. The light the cloth takes is worked out as in round 5.
 
