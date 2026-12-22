@@ -467,9 +467,20 @@
     const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
     clear();
     const ctl = (request = new AbortController());
-    const supported = await root.LRFRiverWalk.supported(Recognition);
+    const ready = await root.LRFRiverWalk.state(Recognition);
     if (ctl.signal.aborted) return;
-    if (!supported) return frame('On-device speech unavailable', 'Type your request here.');
+    if (ready === 'downloadable' || ready === 'downloading') {
+      frame('Speech on this computer', 'Chrome needs its English speech pack first. It downloads once; after that Scout listens on this computer and nothing you say is sent anywhere.');
+      button('Download English speech', async () => {
+        frame('Downloading English speech…', 'This can take a minute. Keep this page open.');
+        const ok = await root.LRFRiverWalk.install(Recognition);
+        if (bar.hidden) return;
+        if (ok) listen();
+        else frame('On-device speech unavailable', 'Chrome could not get its English speech pack. Type your request here, or use your computer’s own dictation.');
+      }, null, true);
+      return;
+    }
+    if (ready !== 'available') return frame('On-device speech unavailable', 'Type your request here, or use your computer’s own dictation.');
     icon('mic', 'stop');
     get('mic').setAttribute('aria-pressed', 'true');
     get('mic').setAttribute('aria-label', 'Stop listening');

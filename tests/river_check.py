@@ -192,6 +192,20 @@ def run(browser, width):
       };
       SpeechRecognition.prototype.processLocally = false;
     }""")
+    # Chrome without its English speech pack: Scout asks first, fetches it only on that press, then listens.
+    ev("""() => {
+      window.packAsked = 0;
+      const on = SpeechRecognition.available;
+      SpeechRecognition.available = async o => window.packAsked ? on(o) : (o.processLocally ? 'downloadable' : 'unavailable');
+      SpeechRecognition.install = async o => { window.packAsked++; return o.processLocally === true; };
+    }""")
+    field.fill("")
+    page.click("#pmic")
+    page.wait_for_function("document.querySelector('#pbody').textContent.includes('Download English speech')")
+    check("speech without its pack asks before fetching it", ev("window.packAsked") == 0 and field.input_value() == "", body.inner_text())
+    body.get_by_role("button", name="Download English speech").click()
+    page.wait_for_function("document.querySelector('#pinput').value.length > 0")
+    check("the pack is fetched once, on the press, and then Scout listens", ev("window.packAsked") == 1 and field.input_value() == pick, body.inner_text())
     field.fill("")
     page.click("#pmic")
     page.wait_for_function("document.querySelector('#pinput').value.length > 0")
