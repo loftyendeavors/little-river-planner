@@ -50,6 +50,8 @@ mount(readPublished({sheet}),[])
   assert.deepEqual(everyWeek(crop,undefined,1,3,[q('run',[0,1,5],2),q('own',[2],1)]).weeks,[0,1,5])
   assert.deepEqual(everyWeek(crop,undefined,2,3,[q('run',[0,1,5],2),q('own',[2],1)]).weeks,[2])
   assert.ok(!everyWeek(crop,undefined,1,2,[q('gone',[5],1,'sent')]).weeks.includes(5))
+  // A week inside a request already sent never carries that request's other weeks along.
+  assert.deepEqual(everyWeek(crop,undefined,1,2,[q('sent',[0,1,5],1,'sent')]).weeks,[1,2])
   mount(readPublished({sheet}),[])
 }
 assert.deepEqual(mixFor(rowById('basil')).weeks,[0,3])
