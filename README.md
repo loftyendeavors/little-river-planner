@@ -15,6 +15,14 @@ This repository holds the app and its checks. It contains no plan, no farm photo
 4. If the plan stored in a browser ever cannot be opened, the strip says so. What is stored is kept exactly as it is, and nothing is saved over it until you bring a plan in or choose to carry on; **Download what is stored** gives it to you as a file.
 5. When the site has been updated, the planner says so and offers **Reload**. Until it is reloaded it goes on running the version it opened with.
 
+## Ask Scout
+
+Select the white-crested chicken at the right end of the navigation bar or press Alt+K. Type a request such as “Show me the nursery” or “I picked 8 lb tomatoes in House A bed 2.” Suggestions appear as you type. Use the microphone for on-device dictation where supported. Review a proposed change and confirm it before it is saved.
+
+Ask for “Morning briefing” to hear today’s open jobs grouped by nursery and field. “Read my field tasks” gives up to three at a time, with quantities and destinations where available. “Tomorrow’s briefing” looks ahead. Scout uses an installed English voice and keeps the text available if the device lacks one.
+
+“Picked on Friday” means the last Friday; “move it to Friday” means the next one. A late job moves on from today. Routine commands run locally. If you opt in to Cloudflare AI for an unfamiliar request, Scout sends only the text you submit, up to 20 questions a day. The model cannot edit your plan.
+
 ## Where things are
 
 The top bar has nine views in three groups.

@@ -60,6 +60,7 @@
   root.LRFBackupUI.init();
   root.LRFFeaturesView.init();
   root.LRFFind.init();
+  root.LRFRiverBar.init();
   root.LRFCrewSheet.init();
   root.LRFInvite.init();
   root.LRFClimateView.init();

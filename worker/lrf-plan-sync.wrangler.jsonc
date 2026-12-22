@@ -23,6 +23,7 @@
   "send_metrics": false,
   // a plain variable set in the dashboard (LRF_SITES) is kept; none is declared here
   "keep_vars": true,
+  "ai": { "binding": "RIVER_AI" },
   // the plan itself
   "r2_buckets": [{ "binding": "PLAN", "bucket_name": "lrf-plan" }],
   // the greenhouses: an entrypoint of the Houses Worker that can only read, and one that takes a change (Houses 0.8.0 or later has to be up first).

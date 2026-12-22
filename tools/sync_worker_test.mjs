@@ -373,6 +373,10 @@ for (const wildcard of [true, false, 'throws']) {
   check('wrong passphrase on a friend farm writes only that farm\'s guard',
     r.status === 401 && gW.store.has('farms/meadow/guard') && !gW.store.has('guard') && !gW.store.has('farms/hollow-oak/guard'), [r.status, [...gW.store.keys()]]);
   const mTok = await loginFarm(gW, 'meadow', MEADOW_KEY);
+  gW.env.RIVER_AI = { run:async () => { throw Error('No AI on shared farms'); } };
+  check('a valid friend token never gets Scout even with the binding present',
+    (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
+    !(await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json()).river);
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
   check('friend farm login gives a farm-scoped v2 token containing no passphrase',
     mTok.status === 200 && /^v2\.meadow\.\d+\./.test(mTok.token) && !mTok.token.includes(MEADOW_KEY) && mStateOk, [mTok, mStateOk]);
@@ -1117,4 +1121,58 @@ for (const wildcard of [true, false, 'throws']) {
   check('chef requests for a second-unit row validate and match the right row in Chef inbox',
     pintSent.ok && multiInbox.lines.length === 1 && multiInbox.lines[0].row.unit === 'pint' && multiInbox.lines[0].wanted === 3);
   await multiLink.withdraw();
+}
+
+{
+  const s = make(), token = (await login(s)).token, calls = [];
+  let response = { topic:'nursery', answer:'Which seedlings?' };
+  s.env.RIVER_AI = { run:async (_, input) => { calls.push(input.messages); return { response }; } };
+  const go = (data = { text:'Seedling help' }, opts = {}) =>
+    ask(s, 'river', { method:'POST', token, body:JSON.stringify(data), ...opts });
+  check('Scout needs an owner token and the planner origin',
+    (await go(undefined, { token:null })).status === 401 &&
+    (await go(undefined, { origin:'http://localhost:8000' })).status !== 200 &&
+    (await ask(s, 'f/friend/river', { token, method:'POST', body:'{"text":"Hello"}' })).status !== 200);
+  check('Scout rejects added plan context, blank or very long submissions before inference',
+    (await go({ text:'Ask', plan:{} })).status === 400 && (await go({ text:' ' })).status === 400 &&
+    (await go({ text:'x'.repeat(481) })).status === 400 && !calls.length);
+  check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true);
+  const result = await go();
+  check('the model receives only static instructions and the submitted text',
+    result.ok && (await result.json()).topic === 'nursery' && calls[0].length === 2 &&
+    calls[0][1].content === 'Seedling help' && !JSON.stringify(calls).includes(token));
+  response = { ...response, plantingId:1 };
+  check('an invented action argument is refused', (await go()).status === 502);
+  response = { topic:'runPump', answer:'Done.' };
+  check('a topic that is not on the list is refused', (await go()).status === 502);
+  response = { topic:'map', answer:'x'.repeat(481) };
+  check('an answer over 480 characters is refused', (await go()).status === 502);
+  response = 'not JSON';
+  check('a reply that cannot be read is the service\'s fault, not the grower\'s', (await go()).status === 502);
+  response = { topic:'map', answer:'Open Map.' };
+  for (let n = 5; n < 19; n++) await go();
+  const pair = await Promise.all([go(),go()]);
+  check('two devices compete for the last of twenty daily answers without touching the plan',
+    pair.filter(x => x.ok).length === 1 && pair.some(x => x.status === 429) &&
+    calls.length === 20 && !(await s.bucket.head('plan')));
+  check('the status page says whether Scout\'s AI is bound', /RIVER_AI: yes/.test(await (await ask(s, '')).text()) && /RIVER_AI: no/.test(await (await ask(make(), '')).text()));
+}
+{
+  // Both devices read the same count before either writes: the bucket, not the reading, has to settle who gets the slot.
+  const s = make(), token = (await login(s)).token;
+  let answered = 0;
+  s.env.RIVER_AI = { run:async () => { answered++; return { response:{ topic:'map', answer:'Open Map.' } }; } };
+  const go = () => ask(s, 'river', { method:'POST', token, body:'{"text":"Where is bed 2?"}' });
+  await go();
+  const used = [...s.store.keys()].find(k => k.startsWith('river/'));
+  await s.bucket.put(used, '19');
+  const get = s.bucket.get; let waiting = [], reads = 0;
+  s.bucket.get = async name => {
+    const got = await get.call(s.bucket, name);
+    if (name === used && ++reads <= 2) await new Promise(go => { waiting.push(go); if (waiting.length === 2) waiting.forEach(f => f()); });
+    return got;
+  };
+  answered = 0;
+  const pair = await Promise.all([go(), go()]);
+  check('two devices that read the same count cannot both take the last question', pair.map(x => x.status).sort().join() === '200,429' && answered === 1, [pair.map(x => x.status), answered]);
 }

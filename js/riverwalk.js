@@ -1,0 +1,128 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Read one planned bed at a time. A walk stays in the open card, on one garden.
+   The Map's selected bed or planting can supply the starting point. */
+(function (root) {
+  'use strict';
+  const numbers = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+  const normal = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function resolve(text, eng, anchor, date) {
+    const q = normal(text).replace(/^(?:hey )?scout /, '').replace(/^(?:please )?(?:show me |take me to |go to )?/, '').replace(/ please$/, '');
+    const step = /^(?:the )?(next|previous|prior) bed$/.exec(q);
+    const same = /^(?:repeat|say that again|this bed|what(?: s| is) (?:growing )?(?:in|on) (?:this bed|here))$/.test(q);
+    const start = /^(?:start (?:a |my |the )?(?:farm )?walk|walk)(?: (?:at |in |through |the )*(.+))?$/.exec(q);
+    const address = /^(.*?)\bbed (?:number )?([a-z0-9]+)(?: in (?:the )?(.+))?$/;
+    const named = address.exec(q);
+    if (!start && /^(?:bed (?:map|layout|openings)|(?:farm|garden) bed map)$/.test(q)) return null;
+    if (!step && !same && !start && !named) return null;
+    const active = eng.plan.beds.filter(b => b.active !== false && eng.isSoilBed(b) && eng.gardenOf(b) && eng.gardenOf(b).active !== false);
+    const garden = b => eng.gardenOf(b).name;
+    const ordered = id => active.filter(b => b.gardenId === id).sort((a, b) =>
+      String(a.bed).localeCompare(String(b.bed), undefined, { numeric: true }));
+    const prompt = 'Name a garden and bed, such as North Field bed one.';
+    let bed = active.find(b => b.id === anchor);
+    if (step || same) {
+      if (!bed) return { message: prompt };
+      if (step) {
+        const list = ordered(bed.gardenId);
+        const next = step[1] === 'next';
+        const target = list[list.indexOf(bed) + (next ? 1 : -1)];
+        if (!target) return { message: garden(bed) + ' bed ' + bed.bed + ' is the ' + (next ? 'last' : 'first') + ' bed.' };
+        bed = target;
+      }
+    } else {
+      const place = start ? start[1] : q;
+      if (!place) return { message: prompt };
+      const parts = start ? address.exec(place) : named;
+      if (parts) {
+        if (parts[1] && parts[3]) return { message: prompt };
+        const name = (parts[1] || parts[3] || '').trim();
+        const number = numbers.indexOf(parts[2]);
+        const hits = active.filter(b => (!name || normal(garden(b)) === name) &&
+          [parts[2], ...(number < 0 ? [] : [String(number)])].includes(normal(b.bed)));
+        if (hits.length !== 1) return { message: prompt };
+        bed = hits[0];
+      } else {
+        const matches = [...new Set(active.filter(b => normal(garden(b)) === place).map(b => b.gardenId))];
+        if (matches.length !== 1) return { message: prompt };
+        bed = ordered(matches[0])[0];
+      }
+    }
+    const status = eng.bedStatus(bed, date);
+    const names = [...new Set(status.crops.map(r => r.c.name))];
+    const what = names.length ? names.join(', ') : status.resting ? 'Turning over' : 'No crop planned';
+    const when = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return { id: bed.id, name: garden(bed) + ' · Bed ' + bed.bed, detail: when + ' · ' + what };
+  }
+
+  // Half duplex. The microphone is off while Scout speaks. No cloud fallback
+  // and no attempt to fetch a model or a language pack.
+  async function supported(Recognition) {
+    try {
+      return !!Recognition?.available && 'processLocally' in Recognition.prototype &&
+        await Recognition.available({ langs: ['en-US'], processLocally: true }) === 'available';
+    } catch (_) {
+      return false;
+    }
+  }
+  function listen(Recognition, answer, ended) {
+    let stopped = false;
+    let mic = null;
+    let speech = null;
+    let timer = null;
+    function stop(reason) {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      if (mic) mic.abort();
+      if (speech) root.speechSynthesis.cancel();
+      ended(reason);
+    }
+    function read(line) {
+      if (stopped) return;
+      const synth = root.speechSynthesis;
+      const voice = synth?.getVoices().find(v => v.localService && /^en[-_]/i.test(v.lang));
+      if (!voice || !line || synth.speaking) return hear();
+      speech = new root.SpeechSynthesisUtterance(line);
+      speech.voice = voice;
+      speech.onend = () => {
+        speech = null;
+        hear();
+      };
+      speech.onerror = () => stop('Voice stopped. Use keyboard dictation.');
+      synth.speak(speech);
+    }
+    function hear() {
+      if (stopped) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => stop('Listening stopped.'), 30000);
+      try {
+        mic = new Recognition();
+        mic.processLocally = true;
+        mic.lang = 'en-US';
+        mic.continuous = false;
+        mic.interimResults = false;
+        let command = '';
+        mic.onresult = e => {
+          const result = e.results[e.resultIndex];
+          if (result?.isFinal) command = result[0].transcript.trim();
+        };
+        mic.onerror = () => stop('Listening stopped. Type or use keyboard dictation.');
+        mic.onend = () => {
+          mic = null;
+          if (stopped) return;
+          if (!command || /^(?:scout )?(?:stop|stop listening|end walk|cancel)$/.test(normal(command))) return stop('Listening stopped.');
+          read(answer(command));
+        };
+        mic.start();
+      } catch (_) {
+        stop('Use keyboard dictation instead.');
+      }
+    }
+    queueMicrotask(hear);
+    return stop;
+  }
+  const api = { resolve, supported, listen };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.LRFRiverWalk = api;
+})(typeof window === 'undefined' ? globalThis : window);

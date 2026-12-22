@@ -1610,8 +1610,54 @@ async function orderBridge(request, env, bucket, origin, token) {
   }
 }
 
+// Owner token and planner origin checked before entry. No plan reads, prompt
+// storage or tool calls. A model can suggest a page, never an edit or a URL.
+async function riverQuestion(request, env, bucket, origin, now) {
+  const fail = status => json(status, { error: 'Scout could not answer this request.' }, origin);
+  if (!env.RIVER_AI) return fail(503);
+  try {
+    const bytes = await body(request, 2400);
+    const input = bytes && JSON.parse(new TextDecoder('utf-8', { fatal:true }).decode(bytes));
+    if (typeof input?.text !== 'string' || !input.text.trim() || input.text.length > 480 ||
+        Object.keys(input).length !== 1) return fail(400);
+
+    // Reserve before inference, even if the provider subsequently fails.
+    // Only a count lives in R2. Concurrent devices must win their own slot.
+    const key = 'river/requests/' + new Date(now * 1000).toISOString().slice(0, 10);
+    let reserved = false;
+    for (let attempt = 0; !reserved && attempt < 4; attempt++) {
+      const prior = await bucket.get(key);
+      const count = prior ? await prior.json() : 0;
+      if (!Number.isInteger(count) || count < 0) return fail(503);
+      if (count >= 20) return fail(429);
+      const onlyIf = prior ? { etagMatches:prior.etag } : new Headers({ 'if-none-match':'*' });
+      reserved = await bucket.put(key, JSON.stringify(count + 1), { onlyIf });
+    }
+    if (!reserved) return fail(503);
+    const choices = ['recordHarvest','countSeeds','tasks','harvest','stock','forecast','orders','map','nursery','crops','water','climate','other'];
+    const schema = { type:'object', additionalProperties:false, required:['topic','answer'],
+      properties:{ topic:{ type:'string', enum:choices }, answer:{ type:'string' } } };
+    const result = await env.RIVER_AI.run('@cf/openai/gpt-oss-120b', {
+      messages:[
+        { role:'system', content:'You are Scout, a farm planner guide. Choose the most useful topic. Use recordHarvest only for a completed pick with its amount and countSeeds only for a measured seed balance. Give a brief general growing answer or ask one clarifying question in under 360 characters. You have no farm records or tools. Never claim an action was performed or invent farm facts. Refer equipment, chemical, money and approval requests to the grower for manual review. Plain text only.' },
+        { role:'user', content:input.text }
+      ], temperature:0.2, reasoning_effort:'low', max_tokens:1200,
+      response_format:{ type:'json_schema', json_schema:schema }
+    });
+    let reply = result?.response ?? result?.choices?.[0]?.message?.content;
+    if (typeof reply === 'string') { try { reply = JSON.parse(reply); } catch { return fail(502); } }
+    if (!choices.includes(reply?.topic) || typeof reply.answer !== 'string' ||
+        !reply.answer.trim() || reply.answer.length > 480 || Object.keys(reply).length !== 2) return fail(502);
+    return json(200, { topic:reply.topic, answer:reply.answer }, origin);
+  } catch (error) {
+    return fail(error instanceof SyntaxError ? 400 : 502);
+  }
+}
+
 async function route(request, env, bucket, origin, url, path, now, seen) {
   const method = request.method;
+  if (path === '/river' && url.pathname === '/river' && method === 'POST' && PLANNERS.includes(origin))
+    return riverQuestion(request, env, bucket, origin, now);
   // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/houses/')) {
     const change = Object.hasOwn(HOUSE_CHANGES, path) ? HOUSE_CHANGES[path] : null;
@@ -1629,6 +1675,7 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
     return json(200, { v: VERSION, chefOrigin: chefPage(url, env),
+      ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true } : {}),
       ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
@@ -1672,7 +1719,7 @@ export default {
     const farms = parseFarms(env);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\nScout's AI bound as RIVER_AI: ${env && env.RIVER_AI ? 'yes' : 'no (Scout answers inside the planner only)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       // Intuit sends the grower's browser back here after his sign-in. The one-time state it carries is checked by the order service.
       if (url.pathname==='/quickbooks/callback' && request.method==='GET' && !origin && env.ORDERS) {
         const [code,state,realmId] = ['code','state','realmId'].map(k => url.searchParams.get(k) || '');
