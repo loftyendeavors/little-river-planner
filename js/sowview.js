@@ -29,6 +29,8 @@
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   /** Seed as it is handled: a count, or a weight in grams up to a pound and pounds beyond. */
   const amountText = (n, unit) => unit === 'g' ? (!n ? '0 g' : n < 453.6 ? `${num(n, n < 10 ? 1 : 0)} g` : `${num(n / 453.592, 1)} lb`) : unit && unit !== 'seeds' ? `${num(n)} ${n === 1 ? unit.replace(/s$/, '') : unit}` : `${num(n)} seed${n === 1 ? '' : 's'}`;
+  const seedQtyText = (n, unit) => unit === 'g' ? (!n ? '0 g' : `${num(n, Number.isInteger(n) ? 0 : 1)} g`) : amountText(n, unit);
+  const bareQtyText = (n, unit) => (unit === 'g' ? seedQtyText(n, unit) : num(n));
 
   // In the order the sections are drawn.
   const KINDS = [
@@ -457,6 +459,86 @@
     const bare = unit === 'g' ? amountText(have, unit) : num(have);
     return `${isSeed ? 'Seed short' : 'Short'}: ${bare} of ${amountText(l.estimate, unit)}`;
   }
+  /** Open the Seeds stock view on a variety or search query, leaving phone-only Tasks mode when needed. */
+  function openStock(target) {
+    if (isPhone()) leavePhone();
+    App.setView('seeds');
+    if (root.LRFSeeds && root.LRFSeeds.showFound && target) root.LRFSeeds.showFound(target);
+  }
+  /** Open Seeds for varieties affected by untracked seed use (#749). */
+  function reviewStock(affected) {
+    const list = Array.isArray(affected) ? affected : [];
+    const firstVar = list.find(x => x && x.varietyId);
+    if (firstVar) { openStock({ varietyId: firstVar.varietyId }); return; }
+    const firstCrop = list.find(x => x && x.cropId);
+    const crop = firstCrop && App.state.engine ? App.state.engine.crop(firstCrop.cropId) : null;
+    openStock(crop ? { query: T.short(crop.name) } : null);
+  }
+  /** Distinct open stock-drawing needs from a set of tasks, for SL.dayShortages (#749). */
+  function shortageEntries(list) {
+    const out = [];
+    for (const t of list || []) {
+      const l = t.line;
+      const stockKey = t.sow ? l.stockKey : l.stock ? l.stock.key : null;
+      const stockUnit = t.sow ? l.stockUnit : l.stock ? l.stock.stockUnit : null;
+      const unit = t.sow ? l.unit : l.stock ? (l.stock.unit || l.stock.stockUnit) : null;
+      if (!stockKey || !stockUnit) continue;
+      for (const m of l.open || []) {
+        if (!t.sow && !(m.st && m.st.seed)) continue;
+        const est = m.s ? m.s.estimate : 0;
+        if (!(est > 1e-9)) continue;
+        out.push({ id: m.p.id, kind: t.sow ? m.s.kind : l.kind, taskKey: t.key, half: t.half, due: t.due,
+          stockKey, stockUnit, unit, name: l.name, cropId: l.crop ? l.crop.id : null,
+          varietyId: l.variety ? l.variety.id : null, amount: est });
+      }
+    }
+    return out;
+  }
+  /** Single inline warning when multiple open jobs on the working day (or week) draw more than usable stock on hand (#749). */
+  function shortBanner(half, stock, now) {
+    if (!stockReady()) return null;
+    const cur = T.monday(now);
+    let working = [], whenWord = () => 'today';
+    if (ui.day) {
+      if (ui.day < now) return null;
+      working = tasks().filter(t => isOpen(t) && t.due === ui.day);
+      whenWord = () => (ui.day === now ? 'today' : shortDay(ui.day));
+    } else {
+      const a = ui.week;
+      if (!a || a < cur) return null;
+      const from = a === cur ? now : a, end = plus(a, 6);
+      working = tasks().filter(t => isOpen(t) && t.due >= from && t.due <= end);
+      whenWord = item => (item.days.length === 1 && item.days[0] === now ? 'today' : a === cur ? 'this week' : `week of ${day(d(a))}`);
+    }
+    const items = SL.dayShortages(shortageEntries(working), stock);
+    const mine = items.filter(item => item.halves.includes(half) && (isPhone() || onNursery() || item.halves.length === 1 || half === 'nursery'));
+    if (!mine.length) return null;
+    const linkStyle = isPhone() ? { minHeight: 'var(--control-phone)', display: 'inline-flex', alignItems: 'center' } : null;
+    const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-4) var(--space-12)', padding: 'var(--space-8) var(--space-16)', fontSize: 'var(--type-13)', lineHeight: '1.35' };
+    return h('div.tk-fill', { role: 'status', dataset: { hook: 'tasks-seed-short' } }, mine.map(item => {
+      const text = [item.name, `${seedQtyText(item.short, item.unit)} short`, `${bareQtyText(item.need, item.unit)} needed ${whenWord(item)}`,
+        `${bareQtyText(item.onHand, item.unit)} on hand`, item.onOrder > 0 ? `${bareQtyText(item.onOrder, item.unit)} on order` : ''].filter(Boolean).join(' · ');
+      const canSwap = !!(item.varietyId && root.LRFSwap && root.LRFSwap.choices(App.state.engine, item.varietyId).length > 0);
+      return h('div', { style: rowStyle, dataset: { hook: 'tasks-seed-short-line', stockKey: item.stockKey, stockUnit: item.stockUnit } },
+        h('span.card-cal-warn', text),
+        h('button.link', { type: 'button', style: linkStyle, dataset: { act: 'short-stock', variety: item.varietyId || '', query: item.name, hook: 'tasks-seed-short-stock' } }, 'Review stock'),
+        canSwap ? h('button.link', { type: 'button', style: linkStyle, dataset: { act: 'short-swap', variety: item.varietyId, hook: 'tasks-seed-short-swap' } }, 'Substitutes') : null);
+    }));
+  }
+  /** Seed usage text for a completion confirmation: short when fully tracked, itemized per unit when untracked use is present (#749). */
+  function seedSummaryText(summary, fallbackUnit) {
+    const units = summary && Array.isArray(summary.units) ? summary.units : [];
+    if (!units.length) return fallbackUnit ? 'nothing off stock' : '';
+    if (!summary.hasUntracked) {
+      const parts = units.filter(u => u.fromInventory > 1e-9).map(u => `${seedQtyText(u.fromInventory, u.unit)} off stock`);
+      return parts.join(' · ') || (fallbackUnit ? 'nothing off stock' : '');
+    }
+    return units.map(u => u.untracked > 1e-9
+      ? `${seedQtyText(u.total, u.unit)} used · ${bareQtyText(u.fromInventory, u.unit)} from inventory · ${bareQtyText(u.untracked, u.unit)} untracked`
+      : u.fromInventory > 1e-9 ? `${seedQtyText(u.fromInventory, u.unit)} off stock` : '').filter(Boolean).join(' · ');
+  }
+  const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length
+    ? [...actions, { label: 'Review stock', run: () => reviewStock(summary.affected) }] : actions);
   /** The day the ground a planting goes into is free, when another planting still holds it on the day it goes in. */
   function bedText(t) {
     if (t.id !== 'plant' && t.id !== 'direct') return '';
@@ -1003,11 +1085,11 @@
     }
     UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
       groundText(was, ids, done.overlaps),
-      unit ? (done.used ? `${amountText(done.used, unit)} off stock` : 'nothing off stock') + (done.untracked ? ` · ${amountText(done.untracked, unit)} not from a counted lot` : '') : '',
+      unit ? seedSummaryText(done.seedSummary, unit) : '',
       said.text, ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
+      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
     return true;
   }
   const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '');
@@ -1056,16 +1138,25 @@
     const each = date === 'each', list = keys.map(byKey).filter(t => t && isOpen(t)), items = list.flatMap(t => t.items().map(i => (each ? { ...i, date: t.due } : i)));
     if (each) date = App.today();
     if (!items.length) return;
-    const now = App.today(), before = where(items.map(i => i.id)), units = new Set(list.map(stockUnitOf).filter(Boolean)), unit = units.size === 1 ? [...units][0] : null, ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date: i.date || date })));
+    const taskItems = list.map(t => ({ t, items: t.items() }));
+    const now = App.today(), before = where(items.map(i => i.id)), ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date: i.date || date })));
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return;
+    const normKind = k => (k === 'out' ? 'flip' : k);
+    const doneSet = new Set(done.done.map(r => `${r.id}|${normKind(r.kind)}`));
+    const succeeded = taskItems.filter(x => x.items.some(i => doneSet.has(`${i.id}|${normKind(i.kind)}`)));
+    const count = succeeded.length || done.done.length;
+    const allSowings = succeeded.length > 0 && succeeded.every(x => x.t.sow);
+    const head = allSowings && !each
+      ? `${plural(count, 'sowing')} completed${date === now ? '' : ' ' + shortDay(date)}`
+      : `${plural(count, 'task')} recorded ${each ? 'each on the day it was due' : date === now ? 'today' : shortDay(date)}`;
     const moved = movedText(before, list.every(t => t.id === 'plant' || t.id === 'direct')), said = closes.after(), sown = said.n;
-    UI.toast([`${plural(list.length, 'task')} recorded ${each ? 'each on the day it was due' : date === now ? 'today' : shortDay(date)}`, groundText(was, ids, done.overlaps),
-      unit && done.used ? `${amountText(done.used, unit)} off stock` : done.used ? 'seed off stock' : '',
+    UI.toast([head, groundText(was, ids, done.overlaps),
+      seedSummaryText(done.seedSummary, null),
       said.text, ...moved, !moved.length && !sown ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : '',
-      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
+      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
   }
   function markAll(keys, el) {
     const list = keys.map(byKey).filter(t => t && isOpen(t)), now = App.today();
@@ -1509,10 +1600,11 @@
     // beside today's figures, what is late, once: a press opens the Late line and brings it into view
     const jump = lead && lead.late ? h('button.tk-late-jump', { type: 'button', dataset: { act: 'jump', half: id, hook: 'tasks-late-jump' }, title: 'Open what is late' }, `${num(lead.late)} late`) : null;
     const fill = id === 'nursery' && !here ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null;
+    const shorts = shortBanner(id, stock, now);
     return h('section.tk-list' + (ui.tab === id || here ? '' : '.off'), { dataset: { half: id }, 'aria-label': name },
       h('header', h('h3', here ? `Jobs, ${lowerFirst(titleText(now))}` : name), id === 'nursery' && !here && !isPhone() ? nurseryLink() : null, jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring,
         here ? fieldLink(now) : null),
-      h('div.tk-body' + (swapped ? '.swap' : ''), fill, k ? dayBody(id, name, stock, now) : weekBody(id, name, stock, now)));
+      h('div.tk-body' + (swapped ? '.swap' : ''), fill, shorts, k ? dayBody(id, name, stock, now) : weekBody(id, name, stock, now)));
   }
   const lowerFirst = text => (/^(Today|Tomorrow|Yesterday|This|Next|Last|Week)/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
   /** From the Nursery's jobs to the whole of Tasks, on the same day or week, saying how many jobs the field has then. */
@@ -1670,6 +1762,8 @@
     else if (act === 'all') { try { markAll(JSON.parse(el.dataset.keys), el); } catch (_) { /* a list of keys that cannot be read is left alone */ } }
     else if (act === 'upweek') { viewWeek(el.dataset.week); const top = host => host && host.parentElement && host.parentElement.scrollTo && host.parentElement.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); top($('swWrap')); }
     else if (act === 'more') openPop('more', null, el.id);
+    else if (act === 'short-stock') openStock(el.dataset.variety ? { varietyId: el.dataset.variety } : el.dataset.query ? { query: el.dataset.query } : null);
+    else if (act === 'short-swap') { if (el.dataset.variety && root.LRFSwap) root.LRFSwap.open(el.dataset.variety, render); }
     else if (act === 'mode') {
       if (el.dataset.mode === 'week') { if (ui.day) show(null, ui.week); return; }
       if (ui.day) return;

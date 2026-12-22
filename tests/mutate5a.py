@@ -106,6 +106,13 @@ NODE = [
  ("done job line with one ticked and one passed drops the passed member (#679)", "js/week.js", "const shown = line.state === 'part' ? open : left.length && dated.length ? line.members.filter(m => !m.st.skipped) : line.members;", "const shown = line.state === 'part' ? open : (dated.length > 0 && dated.length < line.members.length ? dated : line.members);"),
  ("done job line with ticked, passed, and skipped members drops the passed member (#679)", "js/week.js", "const shown = line.state === 'part' ? open : left.length && dated.length ? line.members.filter(m => !m.st.skipped) : line.members;", "const shown = line.state === 'part' ? open : left.length && dated.length ? dated : line.members;"),
  ("skipped job line with one passed and one skipped drops the skipped member (#679)", "js/week.js", "const shown = line.state === 'part' ? open : left.length && dated.length ? line.members.filter(m => !m.st.skipped) : line.members;", "const shown = line.state === 'part' ? open : left.length ? line.members.filter(m => !m.st.skipped) : line.members;"),
+ ("dayShortages counts duplicate open jobs twice (#749)", "js/seedlib.js", "      if (itemKey && seen.has(itemKey)) continue;\n", ""),
+ ("dayShortages mixes grams and seed counts under one stock key (#749)", "js/seedlib.js", "      const key = `${e.stockKey}|${e.stockUnit}`;", "      const key = `${e.stockKey}`;"),
+ ("dayShortages counts ordered stock as usable on hand (#749)", "js/seedlib.js", "      const short = trim6(g.need - onHand);", "      const short = trim6(g.need - onHand - onOrder);"),
+ ("dayShortages flags a single shared-batch task as a multi-job shortage (#749)", "js/seedlib.js", "      if (g.taskKeys.size < 2) continue;", "      if (g.taskKeys.size < 1) continue;"),
+ ("seedUseSummary mixes different units into one total (#749)", "js/seedlib.js", "      let row = byUnit.get(unit);\n      if (!row) byUnit.set(unit, row = { unit,", "      let row = byUnit.get('all');\n      if (!row) byUnit.set('all', row = { unit,"),
+ ("seedUseSummary double-counts a repeated batchId (#749)", "js/seedlib.js", "        if (seenBatches.has(r.batchId)) continue;\n", ""),
+ ("seedUseSummary flags fully tracked use as having untracked seed (#749)", "js/seedlib.js", "    return { units, hasUntracked: units.some(u => u.untracked > 1e-9), affected: [...affectedMap.values()] };", "    return { units, hasUntracked: units.length > 0, affected: [...affectedMap.values()] };"),
 ]
 PAGE = [
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),

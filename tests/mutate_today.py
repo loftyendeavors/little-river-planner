@@ -152,6 +152,12 @@ PAGE = [
  ("sowing row: the card's note says nothing of what is on hand", "js/card.js", "      note.textContent = said();\n      const used", "      const used"),
  ("sowing row: a day after the later step is recorded where the order rule does not hold it", "js/sowview.js", "    if (l.by && date > l.by) { UI.toast(", "    if (false) { UI.toast("),
  ("sowing row: seed use in another unit is passed over", "js/sowview.js", "|| !E.validDate(s.planned) || used || s.prior > 0", "|| !E.validDate(s.planned) || s.prior > 0"),
+ # #749: combined working-day seed shortage banner and bulk/individual recorded seed summary
+ ("#749: combined shortage banner is omitted from the list", "js/sowview.js", "    const shorts = shortBanner(id, stock, now);", "    const shorts = null;"),
+ ("#749: combined shortage banner fires while stock is still loading", "js/sowview.js", "  function shortBanner(half, stock, now) {\n    if (!stockReady()) return null;", "  function shortBanner(half, stock, now) {\n    if (false) return null;"),
+ ("#749: bulk confirmation drops untracked seed summary", "js/sowview.js", "      seedSummaryText(done.seedSummary, null),", "      done.used ? `${amountText(done.used, 'seeds')} off stock` : '',"),
+ ("#749: untracked confirmation omits Review stock button", "js/sowview.js", "  const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length", "  const withReviewStock = (actions, summary) => (false && summary && summary.hasUntracked && summary.affected && summary.affected.length"),
+ ("#749: fully tracked confirmation uses verbose untracked summary", "js/sowview.js", "    if (!summary.hasUntracked) {\n      const parts = units.filter(u => u.fromInventory > 1e-9)", "    if (false) {\n      const parts = units.filter(u => u.fromInventory > 1e-9)"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
