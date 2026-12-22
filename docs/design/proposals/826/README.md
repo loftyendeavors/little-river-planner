@@ -26,6 +26,20 @@
 
 `season.html` is now the second look, drawn at 3:41 pm. It replaces the list kept at 2:18 pm, which is in this file's history. Each setting is a control he moves: gray is 2026, green is 2027, the arrow between them is the nudge, and the crop guide's range is marked on the scale. The three checks are questions with two answers and count only when a fault is found. **No building before Tuesday, December 22, 9 am** still stands.
 
+### Changed December 22, 2026: what each setting costs the crop, and a range for every figure
+Proposed to the owner that morning; "do all the work before we do that you can" (9:28 am). `season.html` now takes its figures from the planner's own rules (`season-figures.cjs`, #1021), so the drawing and the page cannot disagree. `season-figures.py` below is the earlier working.
+
+- **Every setting says what it costs the crop, and one that costs yield starts where it was in 2026.** Shade moves from "worth doing" to "Your call". Drawn before as free, it is not: 1% less light is about 0.7 to 1% less fruit (Marcelis and others, 2006, Acta Horticulturae 711). Peppers in an Iowa high tunnel under 50% cloth all summer gave 29% less marketable weight (HortScience, March 2020). Tunnel tomatoes in Georgia under 30% nets gave about 40 to 45% less one season and no significant difference the next (HortScience 59(3):323; percentages worked out here). Pulled only on days over 90 °F, cloth would have kept out 6 to 12% of the season's light at 30%, and 10 to 19% at 50%, by house.
+- **"Open the vents a little at dusk" is now "Let the houses dry themselves at night".** In 5-STEP the vents open only when the house is above its set point, so 7% from dusk cannot be set. The controller has its own Dehumidify mode: over a humidity set point it exhausts, preheats and exhausts again. The planner can only switch that off today; setting it is for the grower at the panel until the service allows it. The effect is still the air-exchange estimate, not measured on that mode.
+- **Each figure has a careful, middle and generous case.** One more air change clears a third, a half or two thirds of the extra damp; an unheated house holds 3, 5 or 8 °F over outside; a cloth takes 30, 50 or 70% of its rating off the rise.
+- **The faults are found by rule:** nights when Heat 1 ran 8 h or more and the house still ended 2 °F or more under its set point; days both houses' vents were sent wide open and House B peaked higher; nights 2 °F over the set point and 10 over outside with Heat 1 under 2.5 h.
+
+| 2026 record, middle case | Damp nights | Days over 90 °F | Gas |
+|---|---|---|---|
+| As it was | 234 | 172 | $7,190 |
+| Day heat 68 °F and drying at night | 140 (126 to 155) | 172 | $5,130 ($4,990 to $5,210) |
+| And all three faults found and fixed | 138 (125 to 153) | 148 | $4,990 ($4,860 to $5,080) |
+
 **Three corrections to the 2:18 pm list** (`season-figures.py`):
 
 | | 2:18 pm list | Corrected | Why |
