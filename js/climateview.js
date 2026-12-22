@@ -1368,6 +1368,7 @@
       tick = setInterval(() => { if (!T.drag) render(); }, 60000);
       load();
     } else if (Service.signIn() !== signIn) load();
+    else if (SEASON) SEASON.follow();
   }
   function keys(e) {
     if (!shown() || !R || document.querySelector('dialog[open]') || R.querySelector('dialog[open]')) return;

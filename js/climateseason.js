@@ -44,6 +44,8 @@
         why: `Those nights already averaged ${s.averaged} °F, over the ${s.guide[0]} to ${s.guide[1]} °F tomatoes want, and warmer nights make thinner plants.` };
     });
   }
+  /** Tomatoes in two houses are two settings, so a house's own setting carries its house: day-a, day-b. */
+  const own = x => ({ ...x, kind: x.id, id: x.id === 'dry' ? x.id : `${x.id}-${x.house || x.houses[0]}` });
   function checksOf(found, name) {
     return found.map(c => {
       const who = name(c.house);
@@ -71,24 +73,25 @@
     const name = id => names()[id] || id;
     const book = () => (App.state.plan.lrfNext || {}).waterFeed || {};
     const shownHouses = () => (house === 'all' ? IDS.filter(h => rows.some(r => r.house === h)) : [house]);
-    const here = x => (x.houses || [x.house]).some(h => shownHouses().includes(h));
+    const inHouse = (x, h) => (x.houses || [x.house]).includes(h);
+    const here = x => shownHouses().some(h => inHouse(x, h));
     const idOf = x => `season-${year + 1}-${x.id}`;
     const isSet = x => !!x.stops;
     const word = (s, v) => (s.say ? s.say(v) : v + s.unit);
-    /* what the rules are asked: the moves of these things, at what they stand at now or at `over` */
-    function movesOf(things, over = {}) {
+    /* what the rules are asked for a house: the moves of the things that name it, at what they stand at now or at `over` */
+    const movesOf = (things, over = {}) => h => {
       const m = { tomato };
-      for (const x of things) {
+      for (const x of things.filter(x => inHouse(x, h))) {
         if (isSet(x)) {
           const v = x.stops[x.id in over ? over[x.id] : at[x.id]];
           if (v === x.stops[0]) continue;
-          m[x.id] = x.id === 'dry' ? true : v;
-        } else if (x.id in over ? over[x.id] : said[x.id] === 'no') m[x.id] = x.id === 'wide' ? x.by : true;
+          m[x.kind] = x.kind === 'dry' ? true : v;
+        } else if (x.id in over ? over[x.id] : said[x.id] === 'no') m[x.kind] = x.kind === 'wide' ? x.by : true;
       }
       return m;
-    }
+    };
     function sum(moves, how = 'mid') {
-      const mine = shownHouses(), by = F.seasonTotals(rows.filter(r => mine.includes(r.house)), moves, how), out = { by };
+      const by = Object.assign({}, ...shownHouses().map(h => F.seasonTotals(rows.filter(r => r.house === h), moves(h), how))), out = { by };
       for (const k of SAME) out[k] = Object.values(by).reduce((n, h) => (h[k] === null ? n : (n || 0) + h[k]), null);
       return out;
     }
@@ -110,18 +113,23 @@
         const got = await Promise.all(IDS.map(id => ask(`/houses/season?house=${id}&from=${year}-${FROM}&to=${year}-${TO}`)));
         if (mine !== asked) return;
         rows = got.flatMap(g => seasonRows(g.house, g.days));
-        tomato = tomatoes(`${year + 1}-07-01`);
-        const c = GUIDE.crops.tomato.climate, value = k => c[k].value;
-        const found = F.seasonChanges(rows, { tomato, guide: { day: [value('dayHeat').dull, value('dayHeat').bright], night: [value('night').dull[0], value('night').bright[1]] } });
-        sets = settingsOf(found.settings, name, value('dayVent').bright);
-        checks = checksOf(found.checks, name);
-        state = rows.length && (sets.length || checks.length) ? 'ready' : 'none';
-        readBack();
+        work();
       } catch (error) {
         if (mine !== asked) return;
         state = error && error.status === 404 ? 'none' : 'failed';
       }
       draw();
+    }
+    const grown = () => tomatoes(`${year + 1}-07-01`);
+    /** The settings and questions of the season read, for the houses that hold tomatoes in the plan as it stands. */
+    function work() {
+      tomato = grown();
+      const c = GUIDE.crops.tomato.climate, value = k => c[k].value;
+      const found = F.seasonChanges(rows, { tomato, guide: { day: [value('dayHeat').dull, value('dayHeat').bright], night: [value('night').dull[0], value('night').bright[1]] } });
+      sets = settingsOf(found.settings, name, value('dayVent').bright).map(own);
+      checks = checksOf(found.checks, name).map(own);
+      state = rows.length && (sets.length || checks.length) ? 'ready' : 'none';
+      readBack();
     }
     /** What was chosen before, from the To dos it left; with none, each setting where the rules start it. */
     function readBack() {
@@ -135,17 +143,20 @@
     const wanted = () => [...checks.filter(c => said[c.id] !== 'ok').map(c => ({ x: c, text: said[c.id] === 'no' ? c.fix : c.ask, due: c.due })),
       ...sets.filter(s => at[s.id]).map(s => ({ x: s, text: s.todo(s.stops[at[s.id]]), due: s.due }))].map(({ x, text, due }) => ({ id: idOf(x), text, due: `${year + 1}-${due}` })).sort((p, q) => (p.due < q.due ? -1 : p.due > q.due ? 1 : 0));
     const keptTasks = () => K.tasks(book()).filter(t => t.id.startsWith(`season-${year + 1}-`)).sort((p, q) => (p.due < q.due ? -1 : 1));
+    const offered = t => [...sets, ...checks].some(x => idOf(x) === t.id);
     function add() {
       const want = wanted(), old = keptTasks();
       let next = book();
-      for (const t of old) if (!want.some(w => w.id === t.id)) next = K.removeTask(next, t.id);
+      // Only what is asked on this page is taken off, and a job that now says something else is a new one, never born ticked.
+      for (const t of old) if (offered(t) && !want.some(w => w.id === t.id && w.text === t.text)) next = K.removeTask(next, t.id);
       for (const w of want) if (!old.some(t => t.id === w.id && t.text === w.text)) next = K.task(next, { ...w, date: today(), at: stamp() });
       if (App.saveWaterFeed(next, 'Season To do')) UI.toast('Added to To do', { label: 'Undo', run: App.undo });
-      draw();
+      foot();
     }
     function tick(id, done) {
       App.saveWaterFeed(K.tick(book(), id, done ? today() : null, stamp()), done ? 'Season To do done' : 'Season To do not done');
-      draw();
+      delete $('.cs-acts').dataset.said;   // the box shows what was saved, not what was pressed
+      foot();
     }
 
     const spot = (s, i) => (s.stops[i] - s.lo) / (s.hi - s.lo), place = x => `calc(var(--p) + (100% - 2 * var(--p)) * ${x.toFixed(4)})`;
@@ -160,7 +171,7 @@
       host.innerHTML = `<p class="cs-lead">Move a setting, see <span>${year}</span><svg viewBox="0 0 34 15" aria-hidden="true">${path('M2 7.5H31M25 2L31 7.5L25 13', line(3.4))}</svg><b>${year + 1}</b></p><div class="cs-tot"></div>` +
         (S.length ? `<section class="card cs-set" aria-label="Settings">${S.map((s, i) => (i && S[i - 1].costsCrop === s.costsCrop ? '' : `<header class="cs-grp"><h3>${s.costsCrop ? 'Your call' : 'Worth doing'}</h3>${s.costsCrop ? `<span>These cost the crop, so they start as in ${year}</span>` : ''}</header>`) + rowHTML(s)).join('')}</section>` : '') +
         (Q.length ? `<section class="card cs-chk" aria-label="Checks"><header class="cs-grp"><h3>Check at the houses</h3><span>A fault counts only once you find it</span></header>${Q.map(q => `<div class="cs-q" data-id="${q.id}">${icon(q.icon)}<div class="cs-nt"><b>${nb(q.ask)}</b><span>${nb(q.sub)}</span></div><div class="cs-ans" role="group" aria-label="${esc(q.ask)}"><button type="button" data-a="ok">${esc(q.ok)}</button><button type="button" data-a="no">${esc(q.no)}</button></div><div class="cs-im"></div></div>`).join('')}</section>` : '') +
-        '<div class="cs-end"></div>';
+        `<div class="cs-end"><div class="cs-acts"></div><details class="cs-fine"><summary>How ${year + 1} is worked out</summary><p>${nb(`Estimates for April 2 to November 12, and the likely range for each, with ${year}’s weather and what the vents and heaters really did each night. A damp night averages 85% humidity or more; Glass GH has no humidity sensor. Each effect is what that change adds after the ones above it. Gas is Houses A and B at 2 therms an hour and $1.977 a therm, not checked against a bill, and leaves out any heater the controller doesn’t run. Nothing here is sent to a controller.`)}</p></details></div>`;
       update();
     }
     const rowHTML = s => `<div class="cs-rw" data-id="${s.id}">${icon(s.icon)}<div class="cs-nt"><b>${nb(s.title)}</b><span>${nb(s.sub)} <button type="button" class="cl-link cs-why" data-do="why" aria-label="Why: ${esc(s.title)}">Why</button></span></div>
@@ -168,7 +179,7 @@
       <div class="cs-im" aria-live="polite"></div><p class="cs-wt" hidden></p></div>`;
     function update() {
       const all = [...sets, ...checks];
-      totals(sum({ tomato }), sum(movesOf(all)), ['low', 'high'].map(how => sum(movesOf(all), how)));
+      totals(sum(movesOf([])), sum(movesOf(all)), ['low', 'high'].map(how => sum(movesOf(all), how)));
       for (const s of sets.filter(here)) {
         const r = $(`.cs-rw[data-id=${s.id}]`), i = at[s.id], v = s.stops[i], track = r.querySelector('.cs-tk'), now = r.querySelector('.now'), ar = r.querySelector('.cs-ar'), x = spot(s, i), x0 = spot(s, 0);
         r.classList.toggle('home', !i);
@@ -195,13 +206,18 @@
       foot();
     }
     function foot() {
-      const want = wanted(), kept = keptTasks(), same = kept.length === want.length && want.every(w => kept.some(t => t.id === w.id && t.text === w.text));
+      const want = wanted(), kept = keptTasks(), same = kept.filter(offered).length === want.length && want.every(w => kept.some(t => t.id === w.id && t.text === w.text));
       const moved = sets.some(s => at[s.id] !== s.stops.indexOf(s.start));
       const day = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      $('.cs-end').innerHTML = (kept.length ? `<section class="card cs-did" aria-label="On your To do"><header class="cs-grp"><h3>On your To do</h3></header><ul>${kept.map(t => `<li><label><input type="checkbox" data-task="${esc(t.id)}"${t.done ? ' checked' : ''}><time>${t.due ? day(t.due) : ''}</time><span>${nb(t.text)}</span></label></li>`).join('')}</ul></section>` : '') +
+      const html = (kept.length ? `<section class="card cs-did" aria-label="On your To do"><header class="cs-grp"><h3>On your To do</h3></header><ul>${kept.map(t => `<li><label><input type="checkbox" data-task="${esc(t.id)}"${t.done ? ' checked' : ''}><time>${t.due ? day(t.due) : ''}</time><span>${nb(t.text)}</span></label></li>`).join('')}</ul></section>` : '') +
         (same ? '' : `<button type="button" class="btn primary cs-go" data-do="add" data-hook="season-add"${want.length || kept.length ? '' : ' disabled'}>${kept.length ? 'Update To do' : want.length ? `Add ${want.length} to To do` : 'Nothing to add yet'}</button>`) +
-        (moved ? '<button type="button" class="btn" data-do="back">Back to suggested</button>' : '') +
-        `<details class="cs-fine"><summary>How ${year + 1} is worked out</summary><p>${nb(`Estimates for April 2 to November 12, and the likely range for each, with ${year}’s weather and what the vents and heaters really did each night. A damp night averages 85% humidity or more; Glass GH has no humidity sensor. Each effect is what that change adds after the ones above it. Gas is Houses A and B at 2 therms an hour and $1.977 a therm, not checked against a bill, and leaves out any heater the controller doesn’t run. Nothing here is sent to a controller.`)}</p></details>`;
+        (moved ? '<button type="button" class="btn" data-do="back">Back to suggested</button>' : '');
+      const box = $('.cs-acts');
+      if (box.dataset.said === html) return;
+      const held = box.contains(document.activeElement) ? document.activeElement.dataset : null;
+      box.dataset.said = html;
+      box.innerHTML = html;
+      if (held) (box.querySelector(held.task ? `[data-task="${held.task}"]` : `[data-do="${held.do}"]`) || box.querySelector('input,button'))?.focus({ preventScroll: true });
     }
     function totals(was, now, ends) {
       const box = $('.cs-tot'), keys = SAME.filter(k => was[k] !== null), mine = ++run, t0 = performance.now();
@@ -241,20 +257,29 @@
       at[s.id] = i;
       update();
     }
-    let drag = null;
+    let drag = null;   // a thumb that lands on a setting may be scrolling the page: it moves nothing until it goes sideways or lifts
     function pick(x) {
-      const s = setOf(drag), box = drag.getBoundingClientRect(), p = parseFloat(getComputedStyle(drag).getPropertyValue('--p')), v = (x - box.left - p) / (box.width - 2 * p);
+      const s = setOf(drag.at), box = drag.at.getBoundingClientRect(), p = parseFloat(getComputedStyle(drag.at).getPropertyValue('--p')), v = (x - box.left - p) / (box.width - 2 * p);
       put(s, s.stops.reduce((best, _, i) => (Math.abs(spot(s, i) - v) < Math.abs(spot(s, best) - v) ? i : best), 0));
     }
     host.addEventListener('pointerdown', e => {
       const t = e.target.closest('.cs-tk');
       if (!t || e.button) return;
-      drag = t;
+      drag = { at: t, x: e.clientX, y: e.clientY, going: e.pointerType !== 'touch' };
       t.setPointerCapture(e.pointerId);
-      pick(e.clientX);
+      if (drag.going) pick(e.clientX);
     });
-    host.addEventListener('pointermove', e => { if (drag && e.buttons) pick(e.clientX); });
-    for (const end of ['pointerup', 'pointercancel']) host.addEventListener(end, () => { drag = null; });
+    host.addEventListener('pointermove', e => {
+      if (!drag || !e.buttons) return;
+      const dx = Math.abs(e.clientX - drag.x);
+      drag.going ||= dx > 6 && dx > Math.abs(e.clientY - drag.y);
+      if (drag.going) pick(e.clientX);
+    });
+    host.addEventListener('pointerup', e => {
+      if (drag && !drag.going) pick(e.clientX);
+      drag = null;
+    });
+    host.addEventListener('pointercancel', () => { drag = null; });
     host.addEventListener('keydown', e => {
       const t = e.target.closest('.cs-tk'), way = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
       if (!t || (!way && e.key !== 'Home')) return;
@@ -295,13 +320,19 @@
         onShow();
         if (!yes) return;
         if (state === 'ready' && year === lastSeason(today())) {
-          readBack();
+          work();
           draw();
         } else load();
       },
       turn(id) {
         house = id;
         why = null;
+        draw();
+      },
+      follow() {   // the plan has changed under the page: an Undo, another device, the houses' tomatoes
+        if (!on || state !== 'ready') return;
+        if (String(grown()) === String(tomato)) return foot();
+        work();
         draw();
       },
       forget() {   // another sign-in: another farm's season, or none
