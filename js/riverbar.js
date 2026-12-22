@@ -481,9 +481,27 @@
     const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
     clear();
     const ctl = (request = new AbortController());
-    const supported = await root.LRFRiverWalk.supported(Recognition);
+    const ready = await root.LRFRiverWalk.state(Recognition);
     if (ctl.signal.aborted) return;
-    if (!supported) return frame('On-device speech unavailable', 'Type your request here.');
+    // The first press on a computer whose Chrome lacks its English speech pack gets it (once), then listens. The press
+    // itself is what lets Chrome fetch it; nothing the grower says leaves the computer, before or after.
+    if (ready === 'downloadable' || ready === 'downloading') {
+      const kept = pending;   // a change waiting for review stays, so the grower can speak a correction to it
+      frame('Getting speech ready…', 'First time on this computer only. Chrome is adding English speech, so Scout can listen without sending anything.');
+      pending = kept;
+      const wait = (request = new AbortController());   // the frame above cleared the last one; a new request or Escape aborts this
+      const ok = await root.LRFRiverWalk.install(Recognition);
+      if (wait.signal.aborted || bar.hidden) return;
+      if (!ok) return frame('On-device speech unavailable', 'Chrome could not add English speech. Type your request here, or use your computer’s own dictation.');
+      // A microphone never comes on in a tab the grower has left while Chrome was fetching.
+      if (document.hidden) {
+        frame('Speech is ready', 'Press the microphone to speak.');
+        pending = kept;
+        return;
+      }
+      return listen();
+    }
+    if (ready !== 'available') return frame('On-device speech unavailable', 'Type your request here, or use your computer’s own dictation.');
     icon('mic', 'stop');
     get('mic').setAttribute('aria-pressed', 'true');
     get('mic').setAttribute('aria-label', 'Stop listening');
