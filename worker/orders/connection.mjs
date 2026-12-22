@@ -6,7 +6,9 @@ import { access, api, invoiceBody, createInvoice, exchange, revoke, tokenFile } 
 const file = 'quickbooks/v1';
 export const KINDS = ['veg','flower','micro'];
 const id = v => typeof v === 'string' && /^[1-9]\d{0,29}$/.test(v);
-const need = (ok,message,status=409) => { if (!ok) throw new OrderError(message,status); };
+function need(ok,message,status=409) {
+  if (!ok) throw new OrderError(message,status);
+}
 
 // The production pair wins, so a trial ends by adding the real keys and signing in again.
 function keys(env) {
@@ -41,7 +43,7 @@ const words = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-
 // A likely match is offered, never saved by itself.
 function likely(name,people) {
   const mine = words(name);
-  const hits = people.filter(p=>{ const w = words(p.name); return mine.length && w.length && mine[0] === w[0]; });
+  const hits = mine.length ? people.filter(p=>words(p.name)[0] === mine[0]) : [];
   return hits.length === 1 ? hits[0].id : '';
 }
 const itemNames = {veg:/^vegetables?$/i,flower:/^flowers?$/i,micro:/^microgreens?$/i};
