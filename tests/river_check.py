@@ -197,10 +197,29 @@ def run(browser, width):
       window.packAsked = 0;
       const on = SpeechRecognition.available;
       SpeechRecognition.available = async o => window.packAsked ? on(o) : (o.processLocally ? 'downloadable' : 'unavailable');
-      SpeechRecognition.install = async o => { window.packAsked++; return o.processLocally === true; };
+      SpeechRecognition.install = async o => { window.packAsked++; if (window.fetching) await window.fetching; return o.processLocally === true; };
     }""")
-    check("nothing is fetched before the microphone is pressed", ev("window.packAsked") == 0)
-    field.fill("")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    ask("I picked 9 lb tomatoes in House A bed 2")
+    check("nothing is fetched before the microphone is pressed", ev("window.packAsked") == 0 and confirm.count() == 1)
+    # The grower goes to another tab while Chrome is fetching: the microphone must not come on behind them.
+    ev("""() => {
+      window.starts = 0;
+      const start = SpeechRecognition.prototype.start;
+      SpeechRecognition.prototype.start = function () { window.starts++; return start.call(this); };
+      window.fetching = new Promise(go => window.fetched = go);
+    }""")
+    page.click("#pmic")
+    page.wait_for_function("window.packAsked === 1")
+    ev("Object.defineProperty(document, 'hidden', {configurable:true, value:true}), document.dispatchEvent(new Event('visibilitychange')), fetched()")
+    body.get_by_text("Speech is ready").wait_for()
+    check("the microphone does not come on in a tab the grower has left", ev("window.starts") == 0 and page.locator("#pmic").get_attribute("aria-pressed") == "false")
+    ev("delete document.hidden, window.fetching = null")
+    check("a change waiting for review can still be corrected after the fetch", "8.5 lb" in ask("Actually 8.5 lb") and confirm.count() == 1, body.inner_text())
+    ev("window.packAsked = 0")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
     page.click("#pmic")
     page.wait_for_function("document.querySelector('#pinput').value.length > 0")
     check("the first press gets the pack once and then listens", ev("window.packAsked") == 1 and field.input_value() == pick and not confirm.count(), body.inner_text())

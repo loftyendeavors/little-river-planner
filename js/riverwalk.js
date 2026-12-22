@@ -68,7 +68,6 @@
       return 'unavailable';
     }
   }
-  const supported = async Recognition => (await state(Recognition)) === 'available';
   /** Ask Chrome for the English speech pack. Chrome allows it only during the grower's own press. True once it is on this computer. */
   async function install(Recognition) {
     try {
@@ -134,7 +133,7 @@
     queueMicrotask(hear);
     return stop;
   }
-  const api = { resolve, supported, state, install, listen };
+  const api = { resolve, state, install, listen };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFRiverWalk = api;
 })(typeof window === 'undefined' ? globalThis : window);
