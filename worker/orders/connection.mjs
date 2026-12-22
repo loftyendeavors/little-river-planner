@@ -14,7 +14,6 @@ const hasCtrl = s => [...s].some(c => {
   return n < 32 || n === 127;
 });
 const validEmail = e => typeof e === 'string' && e.length <= 100 && !hasCtrl(e) && EMAIL_RE.test(e);
-const validReqId = v => typeof v === 'string' && /^[a-zA-Z0-9-]{8,50}$/.test(v) ? v : '';
 const qboQuote = s => String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
 function need(ok,message,status=409) {
   if (!ok) throw new OrderError(message,status);
@@ -324,7 +323,7 @@ export async function setup(env,input,book,origin,now,send=fetch) {
         need(!existing.some(c => String(c.DisplayName || '').trim().toLowerCase() === kitchenName.toLowerCase()),
           'A customer with that name is already in QuickBooks. Choose it instead.',409);
       }
-      const reqId = replaying ? marker.requestId : validReqId(input.requestId) || await stableReqId(where,rev,buyer,kitchenName);
+      const reqId = replaying ? marker.requestId : await stableReqId(where,rev,buyer,kitchenName);
       const createBody = {
         DisplayName:kitchenName,
         ...(primaryEmail ? {PrimaryEmailAddr:{Address:primaryEmail}} : {}),
@@ -340,7 +339,11 @@ export async function setup(env,input,book,origin,now,send=fetch) {
         throw new OrderError(created.reason,409);
       }
       custId = String(created.customer.Id);
-      custName = created.customer.DisplayName || kitchenName;
+      custName = String(created.customer.DisplayName || '').trim();
+      need(custName.toLowerCase() === kitchenName.toLowerCase(),
+        'QuickBooks returned a different customer. Open settings again and choose it.',409);
+      const duplicate = Object.entries(data.customers || {}).some(([other,c]) => other !== buyer && c?.id === custId);
+      need(!duplicate,'That QuickBooks customer is already matched to another kitchen.',409);
       if (replaying) await env.BOOK.delete(markerKey);
     } else {
       const fresh = await readCustomer(ctx,where,input.customer,send);

@@ -1103,6 +1103,7 @@ function booksRig({production=false,customers,items}={}) {
       const body = JSON.parse(options.body), reqId = u.searchParams.get('requestid') || '';
       writes.push({url,reqId,body});
       const act = typeof qb.writeOutcome === 'function' ? qb.writeOutcome({url,reqId,body}) : qb.writeOutcome;
+      if (act && typeof act === 'object') return Response.json(act);
       if (act === 'refuse') return Response.json({Fault:{Error:[{code:'6240'}]}},{status:400});
       if (act === 'lost-before') throw Error('network down');
       if (body.Id) {
@@ -1412,4 +1413,36 @@ test('rule 10: contact emails, addresses and QuickBooks customer names never lea
     assert.doesNotMatch(JSON.stringify(out),leak);
   }
 });
+
+test('rule 4 new customer: ignores browser requestId across kitchens and refuses a mismatched or already-matched customer reply',async()=>{
+  const rig = booksRig();
+  await rig.signIn();
+  let v = await rig.confirmCompany();
+  // Two kitchens send the exact same browser requestId; server derives its own and creates two distinct customers.
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'bay',name:'Bay Kitchen',customer:'new',
+    requestId:'abcd1234',emails:[{email:'books@bay.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision});
+  const bayId = v.qb.people.find(p => p.name === 'Bay Kitchen').id;
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'cove',name:'Cove Kitchen',customer:'new',
+    requestId:'abcd1234',emails:[{email:'desk@cove.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision});
+  const coveId = v.qb.people.find(p => p.name === 'Cove Kitchen').id;
+  assert.notEqual(bayId,coveId);
+  assert.notEqual(rig.writes[0].reqId,'abcd1234');
+  assert.notEqual(rig.writes[0].reqId,rig.writes[1].reqId);
+  const storedAfter = JSON.parse(await rig.stored());
+  assert.equal(storedAfter.customers.bay.id,bayId);
+  assert.equal(storedAfter.customers.cove.id,coveId);
+
+  // Even if QuickBooks returns a different customer name or an Id already matched to another kitchen, refuse and save nothing.
+  const snap = await rig.stored();
+  rig.qb.writeOutcome = () => ({Customer:{Id:'99',SyncToken:'0',Active:true,DisplayName:'Bay Kitchen'}});
+  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'newk',name:'New Kitchen',customer:'new',
+    emails:[{email:'chef@newk.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/different customer/);
+  assert.equal(await rig.stored(),snap);
+
+  rig.qb.writeOutcome = () => ({Customer:{Id:bayId,SyncToken:'0',Active:true,DisplayName:'New Kitchen'}});
+  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'newk',name:'New Kitchen',customer:'new',
+    emails:[{email:'chef@newk.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/already matched/);
+  assert.equal(await rig.stored(),snap);
+});
+
 

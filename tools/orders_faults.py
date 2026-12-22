@@ -71,6 +71,8 @@ faults = [
     ("connection.mjs", "const created = await writeCustomer(ctx,where,createBody,send,reqId);", "const created = await writeCustomer(ctx,where,createBody,send,crypto.randomUUID());"),
     ("connection.mjs", "const fallback = k.mode === 'sandbox' ? items.find(i => i.type === 'Service')?.id || '' : '';", "const fallback = items.find(i => i.type === 'Service')?.id || '';"),
     ("connection.mjs", "emails.push({ email:e,who:'',on:false,inQb:true });", "emails.push({ email:e,who:'',on:true,inQb:true });"),
+    ("connection.mjs", "need(custName.toLowerCase() === kitchenName.toLowerCase(),", "need(true,"),
+    ("connection.mjs", "need(!duplicate,'That QuickBooks customer is already matched to another kitchen.',409);", "need(true,'That QuickBooks customer is already matched to another kitchen.',409);"),
 ]
 
 def test(folder):
