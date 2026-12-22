@@ -129,4 +129,14 @@ check('materials counts only remaining seeds for a partial sowing, preserves ful
   && mWtDoneAll.seeds.length === 1 && mWtDoneAll.seeds[0].amount === 98
   && mWtDoneSkip.seeds.length === 1 && mWtDoneSkip.seeds[0].amount === 49,
   { mWtPart: mWtPart.seeds, mWtSkipPart: mWtSkipPart.seeds, mWtDoneAll: mWtDoneAll.seeds, mWtDoneSkip: mWtDoneSkip.seeds });
+const wgKept = { id: 'wg-split', tray: W98, trays: 3, medium: 'rockwool', locked: true };
+const wgFresh = { id: 'wg-split|open', tray: W98, trays: 3, medium: 'rockwool', locked: false, trayOffset: 3 };
+const spKept = line('sp-k', 'Willow Tide', 'Lettuce', W98, 14, { kind: 'rockwool', group: wgKept, rowsFrom: 28, rowsTo: 42, state: 'part', amount: 98, openAmount: 49, doneAmount: 49 });
+const spFreshA = line('sp-a', 'Basil A', 'Basil', W98, 28, { kind: 'rockwool', group: wgFresh, rowsFrom: 0, rowsTo: 28 });
+const spFreshB = line('sp-b', 'Zephyr Glow', 'Lettuce', W98, 7, { kind: 'rockwool', group: wgFresh, rowsFrom: 28, rowsTo: 35 });
+const dSplit = TM.dayTrays([spKept, spFreshA, spFreshB]);
+const mSplit = TM.materials([spKept, spFreshA, spFreshB], () => null, 2.8);
+check('split fresh group with trayOffset numbers sheets after the kept sheet without inflating physical sheet counts (#678)',
+  JSON.stringify(dSplit.trays.map(t => [t.at, t.of])) === '[[3,6],[4,6],[5,6],[6,6]]' && mSplit.sheets === 4,
+  { trays: dSplit.trays.map(t => [t.at, t.of]), sheets: mSplit.sheets });
 console.log(JSON.stringify({ passed: count - failed.length, of: count, failed }));

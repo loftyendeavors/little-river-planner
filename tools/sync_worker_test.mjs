@@ -373,6 +373,10 @@ for (const wildcard of [true, false, 'throws']) {
   check('wrong passphrase on a friend farm writes only that farm\'s guard',
     r.status === 401 && gW.store.has('farms/meadow/guard') && !gW.store.has('guard') && !gW.store.has('farms/hollow-oak/guard'), [r.status, [...gW.store.keys()]]);
   const mTok = await loginFarm(gW, 'meadow', MEADOW_KEY);
+  gW.env.RIVER_AI = { run:async () => { throw Error('No AI on shared farms'); } };
+  check('a valid friend token never gets Scout even with the binding present',
+    (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
+    !(await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json()).river);
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
   check('friend farm login gives a farm-scoped v2 token containing no passphrase',
     mTok.status === 200 && /^v2\.meadow\.\d+\./.test(mTok.token) && !mTok.token.includes(MEADOW_KEY) && mStateOk, [mTok, mStateOk]);
@@ -1117,4 +1121,110 @@ for (const wildcard of [true, false, 'throws']) {
   check('chef requests for a second-unit row validate and match the right row in Chef inbox',
     pintSent.ok && multiInbox.lines.length === 1 && multiInbox.lines[0].row.unit === 'pint' && multiInbox.lines[0].wanted === 3);
   await multiLink.withdraw();
+}
+
+// ── Scout's questions (/river) ──
+const SAYS = (answer, topic = 'map') => ({ action:'answer', look:'none', name:'', day:'', topic, answer });
+const LOOKS = (look, name, day = '') => ({ action:'look', look, name, day, topic:'map', answer:'' });
+const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun 27, 2027', plantings:[{ crop:'Tomato', variety:'Ember Field', place:'House A bed 2', plants:64, plantOut:'Apr 3, 2027', firstPick:'Jun 18, 2027', lastPick:'Jul 1, 2027' }] };
+{
+  const s = make(), token = (await login(s)).token, calls = [];
+  let response = SAYS('Which seedlings?', 'nursery');
+  s.env.RIVER_AI = { run:async (_, input) => { calls.push(input); return { response }; } };
+  const go = (data = { text:'Seedling help', today:'2027-06-27', reads:[] }, opts = {}) =>
+    ask(s, 'river', { method:'POST', token, body:JSON.stringify(data), ...opts });
+  const with_ = (reads, more = {}) => go({ text:'What is in House A bed 2?', today:'2027-06-27', reads, ...more });
+  check('Scout needs an owner token and the planner origin',
+    (await go(undefined, { token:null })).status === 401 &&
+    (await go(undefined, { origin:'http://localhost:8000' })).status !== 200 &&
+    (await ask(s, 'f/friend/river', { token, method:'POST', body:'{"text":"Hello"}' })).status !== 200);
+  check('Scout rejects added plan context, blank or very long submissions before inference',
+    (await go({ text:'Ask', plan:{} })).status === 400 && (await go({ text:' ' })).status === 400 &&
+    (await go({ text:'Ask', today:'2027-06-27', reads:[], history:[] })).status === 400 &&
+    (await go({ text:'x'.repeat(481) })).status === 400 && !calls.length);
+  // what may not be sent, whatever a page puts in the request
+  const refused = [];
+  for (const [name, bad] of Object.entries({
+    'a price in a planting': [{ ...BED, plantings:[{ ...BED.plantings[0], price:4 }] }],
+    'a customer on a record': [{ ...BED, customer:'Wicked Oyster' }],
+    'who a planting is grown for': [{ ...BED, plantings:[{ ...BED.plantings[0], grownFor:'Pheasant Group' }] }],
+    'a note': [{ ...BED, note:'call Johnny' }],
+    'a dollar figure inside a permitted field': [{ ...BED, plantings:[{ ...BED.plantings[0], variety:'Ember Field $4.00' }] }],
+    'an email address inside a permitted field': [{ ...BED, place:'chef@example.com' }],
+    'an order': [{ kind:'orders', asked:'this week' }], 'an invoice': [{ kind:'invoice', asked:'1001' }],
+    'a kind that is a property of every object': [{ kind:'constructor' }],
+    'a long passage in a permitted field': [{ ...BED, place:'x'.repeat(81) }],
+    'a fourth record': [BED, BED, BED, BED], 'the plan itself': [{ kind:'bed', asked:'all', plantings:Array(11).fill(BED.plantings[0]) }], 'something that is not a list': { 0:BED }
+  })) if ((await with_(bad)).status !== 400) refused.push(name);
+  check('the service refuses every record or field that is not on its list, and the AI never sees it', !refused.length && !calls.length, refused);
+  check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true);
+  const result = await go();
+  check('the model receives only static instructions, the submitted text and the day',
+    result.ok && (await result.json()).topic === 'nursery' && calls[0].messages.length === 2 &&
+    calls[0].messages[1].content === JSON.stringify({ question:'Seedling help', today:'2027-06-27', records:[] }) && !JSON.stringify(calls).includes(token));
+  response = LOOKS('bed', 'House A bed 2');
+  let got = await (await with_([])).json();
+  check('the AI may ask for one record, by kind, name and day', JSON.stringify(got) === '{"look":{"kind":"bed","name":"House A bed 2","day":""}}', got);
+  response = SAYS('Ember Field tomatoes, 64 plants, to pick until Jul 1.');
+  got = await (await with_([BED])).json();
+  check('an answer whose figures are all in the record is passed on', got.answer === response.answer, got);
+  response = SAYS('Ember Field tomatoes, about 70 plants.');
+  got = await (await with_([BED])).json();
+  check('a figure that is in neither the question nor the records is not passed on', !/70/.test(got.answer) && /isn’t in your records/.test(got.answer), got);
+  response = SAYS('You have twelve trays ready.');
+  got = await (await with_([])).json();
+  check('nor is one written as a word', !/twelve/.test(got.answer), got);
+  for (const said of ['Space them eighteen inches apart.', 'About seventy plants.', 'Ninety days to pick.', 'You have a thousand seeds.', 'Twenty-five plants.',
+    'Two hundred and fifty plants.', 'Keep it at 3 degrees.', 'Pick 27 lb.']) {
+    response = SAYS(said);
+    got = await (await with_([BED])).json();
+    check('a figure not in the records is not passed on: ' + said, got.answer !== said && /isn’t in your records/.test(got.answer), got);
+  }
+  for (const said of ['House A bed two, sixty-four plants.', 'Ember Field, sixty-four plants, picking until July 1.', 'One thing to check: the plants out on Apr 3, 2027.', 'Picking started June 18th.']) {
+    response = SAYS(said);
+    got = await (await with_([BED])).json();
+    check('figures and dates that are in the records are passed on: ' + said, got.answer === said, got);
+  }
+  response = LOOKS('orders', 'this week');
+  check('a look-up that is not on the list is refused', (await with_([])).status === 502);
+  response = LOOKS('bed', 'House A bed 3');
+  check('no more look-ups after the last turn', (await with_([BED], { last:true })).status === 502 && calls.at(-1).response_format.json_schema.properties.action.enum.join() === 'answer');
+  // a page from before the look-ups sends the words alone
+  response = SAYS('Open Map.');
+  got = await go({ text:'Where is the map?' });
+  check('an older page still gets a plain answer', got.ok && JSON.stringify(await got.json()) === '{"topic":"map","answer":"Open Map."}' && calls.at(-1).messages[1].content === 'Where is the map?');
+  response = { ...response, plantingId:1 };
+  check('an invented action argument is refused', (await go()).status === 502);
+  response = SAYS('Done.', 'runPump');
+  check('a topic that is not on the list is refused', (await go()).status === 502);
+  response = SAYS('x'.repeat(481));
+  check('an answer over 480 characters is refused', (await go()).status === 502);
+  response = 'not JSON';
+  check('a reply that cannot be read is the service\'s fault, not the grower\'s', (await go()).status === 502);
+  response = SAYS('Open Map.');
+  for (let n = calls.length; n < 59; n++) await go();
+  const pair = await Promise.all([go(),go()]);
+  check('two devices compete for the last of the day\'s sixty calls without touching the plan',
+    pair.filter(x => x.ok).length === 1 && pair.some(x => x.status === 429) &&
+    calls.length === 60 && !(await s.bucket.head('plan')), [calls.length, pair.map(x => x.status)]);
+  check('the status page says whether Scout\'s AI is bound', /RIVER_AI: yes/.test(await (await ask(s, '')).text()) && /RIVER_AI: no/.test(await (await ask(make(), '')).text()));
+}
+{
+  // Both devices read the same count before either writes: the bucket, not the reading, has to settle who gets the slot.
+  const s = make(), token = (await login(s)).token;
+  let answered = 0;
+  s.env.RIVER_AI = { run:async () => { answered++; return { response:SAYS('Open Map.') }; } };
+  const go = () => ask(s, 'river', { method:'POST', token, body:'{"text":"Where is bed 2?"}' });
+  await go();
+  const used = [...s.store.keys()].find(k => k.startsWith('river/'));
+  await s.bucket.put(used, '59');
+  const get = s.bucket.get; let waiting = [], reads = 0;
+  s.bucket.get = async name => {
+    const got = await get.call(s.bucket, name);
+    if (name === used && ++reads <= 2) await new Promise(go => { waiting.push(go); if (waiting.length === 2) waiting.forEach(f => f()); });
+    return got;
+  };
+  answered = 0;
+  const pair = await Promise.all([go(), go()]);
+  check('two devices that read the same count cannot both take the last question', pair.map(x => x.status).sort().join() === '200,429' && answered === 1, [pair.map(x => x.status), answered]);
 }

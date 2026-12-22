@@ -545,6 +545,238 @@ with sync_playwright() as p:
     else:
         page.context.close()
 
+    # #678: Review 05 (Quill Gold Feb 15 -> Ember Tide Feb 17 -> rename -> reload) and baseline (Ember Tide Feb 15 -> Orchard Lace Feb 18 -> Quill Gold fresh tray)
+    page = new_page(clock="2027-02-15T10:00:00")
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    r05 = page.evaluate("""() => {
+      const read = () => {
+        const list = LRFSowView.figures().list;
+        const by = id => {
+          const l = list.find(x => x.members.some(m => m.p.id === id));
+          return l ? { state: l.state, date: l.date, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, group: l.group ? l.group.id : null, trays: l.trays } : null;
+        };
+        return { ember: by('p0374'), orchard: by('p0373'), quill: by('p0372') };
+      };
+      LRFApp.recordWork([{ id: 'p0372', kind: 'sow' }], { date: '2027-02-15' });
+      return read();
+    }""")
+    check("#678 review 05 step 1 (browser): recording Quill Gold on Feb 15 keeps rows 7-12 and Orchard Lace open on 4-6",
+          r05["quill"] and r05["quill"]["state"] == "done" and r05["quill"]["from"] == 6 and r05["quill"]["to"] == 12
+          and r05["orchard"] and r05["orchard"]["state"] == "open" and r05["orchard"]["from"] == 3 and r05["orchard"]["to"] == 6,
+          r05)
+    page.context.close()
+
+    page = new_page(clock="2027-02-17T10:00:00")
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    r05_step2 = page.evaluate("""() => {
+      const read = () => {
+        const list = LRFSowView.figures().list;
+        const by = id => {
+          const l = list.find(x => x.members.some(m => m.p.id === id));
+          return l ? { key: l.key, state: l.state, date: l.date, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, group: l.group ? l.group.id : null, trays: l.trays } : null;
+        };
+        return { ember: by('p0374'), orchard: by('p0373'), quill: by('p0372') };
+      };
+      LRFApp.recordWork([{ id: 'p0372', kind: 'sow' }], { date: '2027-02-15' });
+      LRFApp.recordWork([{ id: 'p0374', kind: 'sow' }], { date: '2027-02-17' });
+      const afterLate = read();
+      const v = LRFApp.state.plan.varieties.find(x => x.id === LRFApp.state.engine.planting('p0372').varietyId);
+      LRFApp.revise('Rename Quill Gold', [{ kind: 'variety', before: v, after: { ...v, name: 'AAA Quill' } }]);
+      const afterRename = read();
+      LRFTraysView.open('week');
+      LRFSowView.show('2027-02-15');
+      return { afterLate, afterRename };
+    }""")
+    page.wait_for_timeout(250)
+    tray_rows_text = page.evaluate("() => [...document.querySelectorAll('.tm-row')].map(e => e.textContent)")
+    page.reload()
+    page.wait_for_function("() => window.LRFApp && LRFApp.state.ready")
+    r05_reload = page.evaluate("""() => {
+      const l = LRFSowView.figures().list.find(x => x.members.some(m => m.p.id === 'p0372'));
+      return l ? { state: l.state, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, group: l.group ? l.group.id : null } : null;
+    }""")
+    check("#678 review 05 step 2 (browser): Quill Gold stays on rows 7-12 across late Ember Tide, rename, reload, and TrayMap draws empty rows 1-6",
+          r05_step2["afterLate"]["quill"]["from"] == 6 and r05_step2["afterLate"]["quill"]["to"] == 12
+          and r05_step2["afterLate"]["orchard"]["group"] is None and r05_step2["afterLate"]["orchard"]["trays"] == 1
+          and r05_step2["afterLate"]["ember"]["group"] is None and r05_step2["afterLate"]["ember"]["trays"] == 1
+          and r05_step2["afterRename"]["quill"]["from"] == 6 and r05_step2["afterRename"]["quill"]["to"] == 12
+          and r05_reload and r05_reload["from"] == 6 and r05_reload["to"] == 12
+          and any("Rows 1–6 stay empty" in t for t in tray_rows_text)
+          and any("Rows 7–12" in t for t in tray_rows_text),
+          {"step2": r05_step2, "reload": r05_reload, "trayRows": tray_rows_text})
+    page.context.close()
+
+    page = new_page(clock="2027-02-18T10:00:00")
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    base_678 = page.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0374', kind: 'sow' }], { date: '2027-02-15' });
+      LRFApp.recordWork([{ id: 'p0373', kind: 'sow' }], { date: '2027-02-18' });
+      LRFApp.setView('sow');
+      LRFSowView.show('2027-02-18');
+      return true;
+    }""")
+    page.wait_for_timeout(250)
+    base_ui = page.evaluate("""() => {
+      const btn = document.querySelector('#swWrap [data-hook="tasks-late"]');
+      if (btn && btn.getAttribute('aria-expanded') === 'false') btn.click();
+      return true;
+    }""")
+    page.wait_for_timeout(200)
+    base_read = page.evaluate("""() => {
+      const list = LRFSowView.figures().list;
+      const quill = list.find(x => x.members.some(m => m.p.id === 'p0372'));
+      const row = quill ? document.querySelector(`#swWrap .tk-row[data-line="${quill.key}"]`) : null;
+      const shares = [...document.querySelectorAll('#swWrap .tk-share')].map(e => e.textContent);
+      return {
+        quillGroup: quill && quill.group ? quill.group.id : null,
+        quillTrays: quill ? quill.trays : null,
+        rowText: row ? row.textContent : '',
+        shares
+      };
+    }""")
+    check("#678 baseline (browser): Ember Tide Feb 15 + Orchard Lace Feb 18 shows unsown Quill Gold as its own 6-row tray with no stale share banner",
+          base_read["quillGroup"] is None
+          and base_read["quillTrays"] == 1
+          and "6 rows of 8" in base_read["rowText"]
+          and "rows 4–9" not in base_read["rowText"]
+          and not any("Snapdragon" in s for s in base_read["shares"]),
+          base_read)
+    page.context.close()
+
+    page = new_page(clock="2027-02-16T10:00:00")
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    late1_read = page.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0374', kind: 'sow' }], { date: '2027-02-16' });
+      LRFApp.recordWork([{ id: 'p0373', kind: 'sow' }], { date: '2027-02-16' });
+      LRFApp.recordWork([{ id: 'p0372', kind: 'sow' }], { date: '2027-02-16' });
+      const list = LRFSowView.figures().list;
+      const by = id => {
+        const l = list.find(x => x.members.some(m => m.p.id === id));
+        return l ? { date: l.date, state: l.state, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, group: l.group ? l.group.id : null, trays: l.trays } : null;
+      };
+      const feb16 = list.filter(l => l.date === '2027-02-16');
+      const snapTrays = LRFTrayMap.dayTrays(feb16).trays.filter(t => t.crops.includes('Snapdragon'));
+      return { ember: by('p0374'), orchard: by('p0373'), quill: by('p0372'), snapTrayCount: snapTrays.length, snapParts: snapTrays[0] ? snapTrays[0].parts.map(p => [p.name, p.from, p.to]) : [] };
+    }""")
+    check("#678 round 1 (browser): recording all three snapdragons together one day late (Feb 16) keeps 1 shared tray",
+          late1_read["ember"] and late1_read["orchard"] and late1_read["quill"]
+          and late1_read["ember"]["group"] is not None
+          and late1_read["ember"]["group"] == late1_read["orchard"]["group"] == late1_read["quill"]["group"]
+          and abs((late1_read["ember"]["trays"] or 0) + (late1_read["orchard"]["trays"] or 0) + (late1_read["quill"]["trays"] or 0) - 1) < 1e-9
+          and late1_read["snapTrayCount"] == 1
+          and len(late1_read["snapParts"]) == 3,
+          late1_read)
+    page.context.close()
+
+    page = new_page(clock="2027-02-16T10:00:00")
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    page.evaluate("""() => {
+      LRFApp.recordWork([
+        { id: 'p0374', kind: 'sow' },
+        { id: 'p0373', kind: 'sow' },
+        { id: 'p0372', kind: 'sow' }
+      ], { date: '2027-02-16', follow: true });
+      const v = LRFApp.state.plan.varieties.find(x => x.id === LRFApp.state.engine.planting('p0372').varietyId);
+      LRFApp.revise('Rename Quill Gold', [{ kind: 'variety', before: v, after: { ...v, name: 'AAA Quill' } }]);
+    }""")
+    page.wait_for_timeout(200)
+    page.reload()
+    page.wait_for_function("() => window.LRFApp && LRFApp.state.ready")
+    late1_batch_reload = page.evaluate("""() => {
+      const list = LRFSowView.figures().list;
+      const by = id => {
+        const l = list.find(x => x.members.some(m => m.p.id === id));
+        return l ? { date: l.date, state: l.state, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, group: l.group ? l.group.id : null, trays: l.trays } : null;
+      };
+      const feb16 = list.filter(l => l.date === '2027-02-16');
+      const snapTrays = LRFTrayMap.dayTrays(feb16).trays.filter(t => t.crops.includes('Snapdragon'));
+      return { ember: by('p0374'), orchard: by('p0373'), quill: by('p0372'), snapTrayCount: snapTrays.length, snapParts: snapTrays[0] ? snapTrays[0].parts.map(p => [p.name, p.from, p.to]) : [] };
+    }""")
+    check("#678 round 2 (browser): ticking all three snapdragons in one step on Feb 16 keeps rows 1-3, 4-6, 7-12 locked across rename and reload",
+          late1_batch_reload["ember"] and late1_batch_reload["orchard"] and late1_batch_reload["quill"]
+          and late1_batch_reload["ember"]["group"] is not None
+          and late1_batch_reload["ember"]["group"] == late1_batch_reload["orchard"]["group"] == late1_batch_reload["quill"]["group"]
+          and late1_batch_reload["ember"]["from"] == 0 and late1_batch_reload["ember"]["to"] == 3
+          and late1_batch_reload["orchard"]["from"] == 3 and late1_batch_reload["orchard"]["to"] == 6
+          and late1_batch_reload["quill"]["from"] == 6 and late1_batch_reload["quill"]["to"] == 12
+          and late1_batch_reload["snapTrayCount"] == 1
+          and late1_batch_reload["snapParts"] == [["Ember Tide", 1, 3], ["Orchard Lace", 4, 6], ["AAA Quill", 7, 12]],
+          late1_batch_reload)
+    page.context.close()
+
+    # #678 + #679 combined: one member (p0148) of Mar 29 shared rockwool group recorded on Mar 29, then viewed on Mar 30
+    page = new_page(clock="2027-03-30T10:00:00")
+    page.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    page.evaluate("""() => {
+      LRFApp.recordSowing('p0148', { date: '2027-03-29' });
+      LRFApp.setView('sow');
+      LRFSowView.show('2027-03-30');
+    }""")
+    page.wait_for_timeout(200)
+    page.evaluate("""() => {
+      const btn = document.querySelector('#swWrap [data-hook="tasks-late"]');
+      if (btn && btn.getAttribute('aria-expanded') === 'false') btn.click();
+    }""")
+    page.wait_for_timeout(200)
+    mar30_tasks = page.evaluate("""() => {
+      const list = LRFSowView.figures().list.filter(l => l.date === '2027-03-29');
+      const by = id => list.find(l => l.members.some(m => m.p.id === id));
+      const wt = by('p0148'), zg = by('p0190');
+      const rowText = l => {
+        const el = l ? document.querySelector(`#swWrap .tk-row[data-line="${l.key}"]`) : null;
+        return el ? el.textContent : '';
+      };
+      const shares = [...document.querySelectorAll('#swWrap .tk-share')].map(e => e.textContent);
+      const dt = LRFTrayMap.dayTrays(list);
+      const woolTrays = dt.trays.filter(t => t.wool);
+      return {
+        wtKey: wt ? wt.key : null,
+        zgKey: zg ? zg.key : null,
+        wtGroup: wt && wt.group ? wt.group.id : null,
+        zgGroup: zg && zg.group ? zg.group.id : null,
+        zgOff: zg && zg.group ? zg.group.trayOffset || 0 : 0,
+        wtText: rowText(wt),
+        zgText: rowText(zg),
+        shares,
+        trays: woolTrays.map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => p.name) }))
+      };
+    }""")
+    page.evaluate("LRFTraysView.openWeek('2027-03-29');")
+    page.wait_for_timeout(200)
+    page.evaluate("""() => {
+      const btn = document.querySelector('#trWrap [data-hook="tasks-late"]');
+      if (btn && btn.getAttribute('aria-expanded') === 'false') btn.click();
+    }""")
+    page.wait_for_timeout(200)
+    page.locator(f'#trWrap .tk-row[data-line="{mar30_tasks["zgKey"]}"] .tk-words').click()
+    page.wait_for_timeout(250)
+    mar30_tray_zg = page.evaluate("() => (document.querySelector('[data-hook=\"tray-map-tray\"] .tm-crop') || {}).textContent || ''")
+    page.locator(f'#trWrap .tk-row[data-line="{mar30_tasks["wtKey"]}"] .tk-words').click()
+    page.wait_for_timeout(250)
+    mar30_tray_wt = page.evaluate("() => (document.querySelector('[data-hook=\"tray-map-tray\"] .tm-crop') || {}).textContent || ''")
+    page.evaluate("LRFApp.undo();")
+    page.wait_for_timeout(200)
+    mar30_undo = page.evaluate("""() => {
+      const list = LRFSowView.figures().list.filter(l => l.date === '2027-03-29');
+      return LRFTrayMap.dayTrays(list).trays.filter(t => t.wool).map(t => [t.at, t.of]);
+    }""")
+    check("#678/#679 (browser): recording p0148 on Mar 29 and viewing on Mar 30 numbers fresh sheets 4-6 after kept sheet 3 with one share banner and no duplicate sheet 3",
+          mar30_tasks["wtGroup"] is not None
+          and mar30_tasks["zgGroup"] == mar30_tasks["wtGroup"] + "|open"
+          and mar30_tasks["zgOff"] == 3
+          and "sheet 3, rows 1–14" in mar30_tasks["wtText"]
+          and "1 × 98-cell" in mar30_tasks["wtText"]
+          and "sheet 6, rows 1–7" in mar30_tasks["zgText"]
+          and "sheet 3" not in mar30_tasks["zgText"]
+          and len([s for s in mar30_tasks["shares"] if "share 3 sheets" in s]) == 1
+          and [t["at"] for t in mar30_tasks["trays"]] == [3, 4, 5, 6]
+          and all(t["of"] == 6 for t in mar30_tasks["trays"])
+          and "sheet 6 of 6" in mar30_tray_zg
+          and "sheet 3 of 6" in mar30_tray_wt
+          and mar30_undo == [[1, 4], [2, 4], [3, 4], [4, 4]],
+          {"tasks": mar30_tasks, "trayZg": mar30_tray_zg, "trayWt": mar30_tray_wt, "undo": mar30_undo})
+    page.context.close()
+
     # #679 Dec 18 addendum: partial sowing of one variety shared by two destinations (Willow Tide p0148 + p0155 on Mar 29, 2027)
     def open_sow_day():
         pg = new_page(clock="2027-03-29T10:00:00")

@@ -6846,7 +6846,14 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo button.late{background:var(--flag-soft);color:var(--flag-deep);box-shadow:none}
 .fo-final{display:flex;justify-content:space-between;border-top:1px solid var(--line-soft);padding:var(--space-16) 0;font-size:var(--type-18)}
 .fo-inv{display:flex;gap:var(--space-8);align-items:center;flex-wrap:wrap;padding-bottom:var(--space-16)}
-.fo-inv>div{display:grid;flex:1;min-width:180px}
+.fo-inv>div{display:grid;flex:1;min-width:160px}
+.fo-inv>.fo-ask{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-basis:100%;border-top:1px solid var(--line-soft);padding-top:var(--space-12)}
+.fo-ask p{flex:1 0 100%;overflow-wrap:anywhere}
+.fo-company{display:flex;align-items:center;gap:var(--space-12)}
+.fo-company span{display:grid}
+.fo-wideline{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
+.view-orders .fo .fo-wideline input{width:100%;font-size:var(--type-13)}
+.fo .fo-dialog form>.fo-match{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:var(--space-8);font-size:var(--type-15);color:var(--ink)}
 .fo-mid{text-align:center;padding:var(--space-16) 0}
 .fo-part{border-top:1px solid var(--line-soft);margin-top:var(--space-12);padding-top:var(--space-12)}
 .fo-portion{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;align-items:center;gap:var(--space-8);padding:var(--space-8) 0}
@@ -6885,6 +6892,9 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .fo-q small{min-width:0}
  .fo-q small:empty{display:none}
  .fo-am{min-width:52px}
+ .fo-end{flex-wrap:wrap}
+ .fo-end small{flex:1 0 100%}
+ .fo-inv>div:first-child{min-width:120px}
  .fo-ln.no:has(select)>.fo-nm{grid-column:2/5}
  .fo-ln.no:has(select)>:is(.fo-q,.fo-am){display:none}
  .fo-table :is(th,td){padding:var(--space-8) var(--space-12)}
@@ -7785,3 +7795,90 @@ body.phone .mc-scale-cancel { min-height: var(--control-phone); }
   .mc-close, .mc-scale-trigger, .mc-range-seg .mc-range-btn, .mc-todo-item { transition: none; }
 }
 
+/* Scout shares the height and type of a view button. Its two touch
+   targets grow outside the painted pill on the phone. */
+#priver, #ptop, #pbar, #priver button, #ptop button {
+  display: flex; align-items: center; justify-content: center;
+}
+#priver {
+  flex: none; border-radius: var(--corner-pill); background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--good);
+  font-size: var(--type-13); height: calc(1.4em + 2 * var(--space-4));
+}
+#priver button, #ptop button {
+  height: 100%; border: 0; background: transparent; color: inherit;
+  padding: 0; border-radius: var(--corner-pill); gap: var(--space-4); font-weight: 600;
+}
+#priver #pmark { padding-inline: var(--space-8); }
+#priver #pvoice { width: var(--control-in); }
+#priver #pvoice::before { content: ""; height: 55%; width: 1px; background: var(--line); margin-left: calc(-1 * var(--space-4)); }
+#priver svg, #ptop svg { width: var(--type-18); height: var(--type-18); }
+#pvoice svg, #ptop button:not(#phome) svg {
+  stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+#pvoice svg { width: var(--type-15); }
+#priver button:hover, #ptop button:hover, #pbody button:hover { background: var(--track); }
+.top-actions[data-asking] > * { visibility: hidden; }
+#pocket {
+  position: fixed; z-index: 120; width: min(368px, 100vw - var(--space-16));
+  color: var(--ink); font-size: var(--type-15);
+}
+#pcard { max-height: inherit; display: flex; flex-direction: column; gap: var(--space-8); }
+#ptop {
+  flex: none; background: var(--raised); box-shadow: var(--shadow-card);
+  border-radius: var(--corner-pill); color: var(--good); height: var(--control);
+}
+#ptop button { width: var(--control); flex: none; }
+#pbar { flex: 1; min-width: 0; height: 100%; }
+#pinput { width: 100%; min-width: 0; border: 0; box-shadow: none; outline: none; padding: 0; color: var(--ink); background: transparent; }
+#ptop:focus-within { box-shadow: 0 0 0 1px var(--good), var(--shadow-card); }
+#ptop #psend, #ptop #pmic[aria-pressed=true] { background: var(--good); color: var(--raised); }
+#psheet { min-height: 0; overflow: auto; background: var(--raised); box-shadow: var(--shadow-float); border-radius: var(--corner-12); }
+#pbody { padding: var(--space-8); display: grid; gap: var(--space-4); overflow-wrap: anywhere; }
+#pbody > :is(strong,p,div,small) { margin: 0; padding: var(--space-4) var(--space-8); }
+#pbody > div { display: flex; justify-content: space-between; gap: var(--space-12); border-bottom: 1px solid var(--line-soft); }
+#pbody b { text-align: right; }
+#pbody small, #pbody p { display: block; font-weight: 400; font-size: var(--type-13); color: var(--ink-2); white-space: pre-wrap; }
+#pbody button { border-radius: var(--corner-8); min-height: var(--control-phone); padding: var(--space-8); text-align: left; font-weight: 600; background: var(--surface); border: 0; }
+#pbody .river-confirm { text-align: center; background: var(--good); color: var(--raised); }
+#pbody .river-confirm:hover { background: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  #ptop { animation: river-open var(--speed-move) var(--ease); }
+  @keyframes river-open { from { clip-path: inset(0 0 0 75% round var(--corner-pill)); } to { clip-path: inset(0 round var(--corner-pill)); } }
+}
+@media (max-width: 1320px) { body:not(.phone) #pmark span { display: none; } }
+@media (max-width: 400px) { #pmark span { display: none; } }
+body.phone #priver button, body.phone #priver #pvoice, body.phone #ptop button {
+  min-width: var(--control-phone); height: var(--control-phone);
+}
+body.phone #ptop { height: var(--control-phone); }
+body.phone #pinput { font-size: var(--type-18); }
+@media print { #priver, #pocket { display: none; } }
+#wkFull svg { display: none; }
+body.phone .save-menu { min-width: calc(2 * var(--control-phone)); }
+@media (max-width: 530px) {
+  body.phone #wkFull span, body.phone #pmark span { display: none; }
+  body.phone #wkFull { width: var(--control-phone); min-width: var(--control-phone); }
+  body.phone #wkFull svg { display: block; margin: auto; }
+}
+@media (max-width: 455px) {
+  body.phone #pvoice { display: none; }
+}
+body.phone .top.river-active .brand { visibility: hidden; }
+@media (max-width: 408px) {
+  body.phone #settleBadge { width: var(--control-phone); min-width: var(--control-phone); overflow: hidden; justify-content: flex-end; text-indent: -100vw; }
+  body.phone #settleBadge b { text-indent: 0; margin: auto; }
+}
+@media (max-width: 1340px) {
+  body:not(.phone) .top[data-tight] #settleBadge { overflow: hidden; text-indent: -100vw; width: var(--control); justify-content: flex-end; }
+  body:not(.phone) .top[data-tight] #settleBadge b { margin: auto; text-indent: 0; }
+}
+/* Leave the farm name intact before shortening it to make room for Scout.
+   At tight widths the microphone stays available inside the field. */
+@media (min-width: 1500px) and (max-width: 1850px) {
+  .top:not([data-brand]) .views button { padding-inline: var(--space-8); }
+}
+@media (max-width: 1340px) {
+  body:not(.phone) .top[data-brand="short"] .views button { padding-inline: var(--space-4); }
+  body:not(.phone) .top[data-tight] #pvoice { display: none; }
+}

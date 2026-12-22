@@ -87,6 +87,8 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       maint \
       step1 \
       find \
+      river \
+      scout \
       seedlotrow \
       step2a \
       year-edge \
