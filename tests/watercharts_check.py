@@ -46,6 +46,7 @@ AUDIT_JS = r"""(width) => {
     dashes: [],
     smallSvgText: [],
     smallTargets: [],
+    aimBandCount: 0,
     aimBandsTooThin: [],
     leakRedUsed: [],
     scrollWidth: document.documentElement.scrollWidth,
@@ -53,16 +54,45 @@ AUDIT_JS = r"""(width) => {
     text: '',
     hooks: {},
     unicodeKeyDots: false,
+    colorsCount: 0,
+    colorsNonVar: [],
+    unresolvedVars: [],
+    leakTokenRgb: '',
   };
 
   const hookNames = [
     'wc-strip', 'wc-strip-key', 'wc-pill', 'wc-pill-pair',
     'wc-badge', 'wc-zone-chart', 'wc-forecast-arrow',
-    'wc-ppm-chart', 'wc-needs-num', 'wc-offline', 'wc-key'
+    'wc-ppm-chart', 'wc-aim-band', 'wc-needs-num', 'wc-offline', 'wc-key'
   ];
   for (const name of hookNames) {
     out.hooks[name] = document.querySelectorAll('[data-hook="' + name + '"]').length;
   }
+
+  const rootStyle = getComputedStyle(document.documentElement);
+  const checkVarDefined = (raw, where) => {
+    const m = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec((raw || '').trim());
+    if (!m) return false;
+    if (!rootStyle.getPropertyValue(m[1]).trim()) {
+      out.unresolvedVars.push(where + ':' + m[1]);
+    }
+    return true;
+  };
+
+  const W = window.LRFWaterCharts || {};
+  const colorEntries = Object.entries(W.COLORS || {});
+  out.colorsCount = colorEntries.length;
+  for (const [k, v] of colorEntries) {
+    if (typeof v !== 'string' || !checkVarDefined(v, 'COLORS.' + k)) {
+      out.colorsNonVar.push(k + '=' + String(v));
+    }
+  }
+
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--w-leak)';
+  document.body.appendChild(probe);
+  out.leakTokenRgb = getComputedStyle(probe).color;
+  probe.remove();
 
   const keyEls = [...document.querySelectorAll('[data-hook="wc-strip-key"], [data-hook="wc-strip"]')];
   for (const el of keyEls) {
@@ -119,16 +149,27 @@ AUDIT_JS = r"""(width) => {
       }
       const fill = (el.getAttribute('fill') || '').toLowerCase();
       const stroke = (st || '').toLowerCase();
-      if (fill === '#d92d20' || stroke === '#d92d20') {
+      const stopColor = (el.getAttribute('stop-color') || '').toLowerCase();
+      for (const [attrName, attrVal] of [['fill', fill], ['stroke', stroke], ['stop-color', stopColor]]) {
+        if (attrVal.startsWith('var(')) {
+          checkVarDefined(attrVal, el.tagName + '.' + attrName);
+        }
+      }
+      const cs = getComputedStyle(el);
+      const isLeakAttr = fill.includes('#d92d20') || stroke.includes('#d92d20') || stopColor.includes('#d92d20')
+        || fill.includes('--w-leak') || stroke.includes('--w-leak') || stopColor.includes('--w-leak');
+      const isLeakComp = cs.fill === 'rgb(217, 45, 32)' || cs.stroke === 'rgb(217, 45, 32)' || cs.stopColor === 'rgb(217, 45, 32)';
+      if (isLeakAttr || isLeakComp) {
         out.leakRedUsed.push('svg ' + el.tagName);
       }
     }
 
     if (sv.dataset.hook === 'wc-ppm-chart') {
-      const bands = [...sv.querySelectorAll('rect')].filter(r => (r.getAttribute('fill') || '').toLowerCase() === '#d7ecdd');
+      const bands = [...sv.querySelectorAll('[data-hook="wc-aim-band"]')];
+      out.aimBandCount += bands.length;
       for (const band of bands) {
         const rect = band.getBoundingClientRect();
-        if (rect.width > 20 && rect.height < 8.8) {
+        if (rect.height < 8.8) {
           out.aimBandsTooThin.push(rect.height.toFixed(1) + 'px');
         }
       }
@@ -167,6 +208,52 @@ AUDIT_JS = r"""(width) => {
   return out;
 }"""
 
+TOKEN_OVERRIDE_JS = r"""() => {
+  const root = document.documentElement;
+  const overrides = [
+    ['--ink', '#123456'],
+    ['--raised', '#fafbfd'],
+    ['--w-green', '#0b6e4f'],
+    ['--w-dry', '#9b2c2c'],
+    ['--w-run', '#2563eb'],
+    ['--w-aim-band', '#b7e4c7'],
+  ];
+  const prev = overrides.map(([prop]) => [prop, root.style.getPropertyValue(prop)]);
+  try {
+    for (const [prop, val] of overrides) {
+      root.style.setProperty(prop, val);
+    }
+    const checkComputed = (selector, cssProp, expected) => {
+      const nodes = [...document.querySelectorAll(selector)];
+      return nodes.some(n => getComputedStyle(n)[cssProp] === expected);
+    };
+    return {
+      inkText: checkComputed('[data-hook="wc-strip"] text, [data-hook="wc-ppm-chart"] text', 'fill', 'rgb(18, 52, 86)'),
+      cardCircle: checkComputed('[data-hook="wc-strip"] circle, [data-hook="wc-zone-chart"] circle', 'fill', 'rgb(250, 251, 253)'),
+      greenIdeal: checkComputed('[data-hook="wc-strip"] text, [data-hook="wc-zone-chart"] rect', 'fill', 'rgb(11, 110, 79)'),
+      dryText: checkComputed('[data-hook="wc-strip"] text, [data-hook="wc-zone-chart"] text', 'fill', 'rgb(155, 44, 44)'),
+      runGradientStop: checkComputed('[data-hook="wc-zone-chart"] linearGradient stop', 'stopColor', 'rgb(37, 99, 235)'),
+      aimBandRect: checkComputed('[data-hook="wc-ppm-chart"] [data-hook="wc-aim-band"]', 'fill', 'rgb(183, 228, 199)'),
+    };
+  } finally {
+    for (const [prop, oldVal] of prev) {
+      if (oldVal) root.style.setProperty(prop, oldVal);
+      else root.style.removeProperty(prop);
+    }
+  }
+}"""
+
+
+def find_hardcoded_colors(js_path):
+    """Return any hardcoded hex/rgb/hsl colour literals in code (comments stripped, strings preserved)."""
+    src = js_path.read_text(encoding='utf-8')
+    no_comments = re.sub(
+        r"""('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")|/\*[\s\S]*?\*/|//[^\n]*""",
+        lambda m: m.group(1) if m.group(1) is not None else '',
+        src,
+    )
+    return re.findall(r'#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(', no_comments)
+
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -187,6 +274,11 @@ def check(label, ok, detail=None):
 try:
     if SHOT_DIR:
         SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    hardcoded_colors = find_hardcoded_colors(REPO / 'js' / 'watercharts.js')
+    check('js/watercharts.js contains zero hardcoded colours (reads palette from CSS tokens)',
+          len(hardcoded_colors) == 0,
+          hardcoded_colors[:12])
+
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         for width in (1440, 390):
@@ -241,12 +333,20 @@ try:
             check(f'{tag}: strip key draws SVG marks instead of typed Unicode circles',
                   not res['unicodeKeyDots'],
                   res['unicodeKeyDots'])
-            check(f'{tag}: ppm chart aim bands are at least 9 px tall',
-                  len(res['aimBandsTooThin']) == 0,
-                  res['aimBandsTooThin'])
-            check(f'{tag}: leak red #d92d20 is never used on non-leak pieces',
-                  len(res['leakRedUsed']) == 0,
-                  res['leakRedUsed'][:8])
+            check(f'{tag}: ppm chart aim bands exist and are at least 9 px tall',
+                  res['aimBandCount'] > 0 and len(res['aimBandsTooThin']) == 0,
+                  {'count': res['aimBandCount'], 'tooThin': res['aimBandsTooThin']})
+            check(f'{tag}: leak red #d92d20 is defined as --w-leak and never used on non-leak pieces',
+                  res['leakTokenRgb'] == 'rgb(217, 45, 32)' and len(res['leakRedUsed']) == 0,
+                  {'leakTokenRgb': res['leakTokenRgb'], 'used': res['leakRedUsed'][:8]})
+            check(f'{tag}: LRFWaterCharts.COLORS and SVG token references all resolve on :root',
+                  res['colorsCount'] > 0 and len(res['colorsNonVar']) == 0 and len(res['unresolvedVars']) == 0,
+                  {'count': res['colorsCount'], 'nonVar': res['colorsNonVar'][:10], 'unresolved': res['unresolvedVars'][:10]})
+
+            token_res = page.evaluate(TOKEN_OVERRIDE_JS)
+            check(f'{tag}: overriding shared CSS colour tokens propagates live to SVG drawings',
+                  all(token_res.values()),
+                  token_res)
 
             required_phrases = [
                 'Root zone:', 'now', 'Sunday', 'Too dry', 'Ideal', 'Too wet',
@@ -266,23 +366,45 @@ try:
                   missing_words)
             page.close()
 
-        # Also verify js/watercharts.js loads cleanly inside index.html
-        app_page = browser.new_page(viewport={'width': 1280, 'height': 900})
+        # Verify js/watercharts.js loads cleanly on index.html (consumed by Water/Climate views) and propagates tokens
+        app_page = browser.new_page(viewport={'width': 1440, 'height': 900})
         app_errs = []
         app_page.on('pageerror', lambda e: app_errs.append(str(e)[:200]))
-        app_page.goto(f'http://127.0.0.1:{server.server_port}/index.html', wait_until='domcontentloaded')
+        app_page.goto(f'http://127.0.0.1:{server.server_port}/index.html', wait_until='load')
         app_page.wait_for_function('Boolean(window.LRFWaterCharts)')
-        exports = app_page.evaluate("""() => {
+        app_res = app_page.evaluate("""() => {
           const W = window.LRFWaterCharts || {};
-          return ['strip', 'stripKey', 'pill', 'pillPair', 'directionBadge',
+          const missing = ['strip', 'stripKey', 'pill', 'pillPair', 'directionBadge',
                   'drawForecastArrow', 'forecastArrow', 'zoneChart', 'ppmChart',
                   'needsBadge', 'offlineChip', 'actionKey']
             .filter(k => typeof W[k] !== 'function');
+          const consumers = ['LRFWaterSeason', 'LRFFeedView', 'LRFClockView', 'LRFClocksView', 'LRFMeterView']
+            .filter(k => !window[k]);
+          const host = document.createElement('div');
+          host.style.position = 'fixed';
+          host.style.left = '-9999px';
+          host.appendChild(W.strip({ width: 320, refill: 50, now: 62, end: 78 }));
+          document.body.appendChild(host);
+          const root = document.documentElement;
+          const prevGreen = root.style.getPropertyValue('--w-green');
+          root.style.setProperty('--w-green', '#0b6e4f');
+          const propagated = [...host.querySelectorAll('text, circle')].some(n => getComputedStyle(n).fill === 'rgb(11, 110, 79)');
+          if (prevGreen) root.style.setProperty('--w-green', prevGreen);
+          else root.style.removeProperty('--w-green');
+          host.remove();
+          return { missing, consumers, propagated };
         }""")
-        check('index.html loads LRFWaterCharts with every drawing function and zero page errors',
-              not app_errs and len(exports) == 0,
-              {'errors': app_errs, 'missing': exports})
+        check('index.html loads LRFWaterCharts for its 5 consuming views, propagates CSS tokens, and has zero page errors',
+              not app_errs and len(app_res['missing']) == 0 and len(app_res['consumers']) == 0 and app_res['propagated'],
+              {'errors': app_errs, **app_res})
         app_page.close()
+
+        # Verify non-chart page (privacy.html) does not load js/watercharts.js
+        priv_page = browser.new_page(viewport={'width': 1280, 'height': 900})
+        priv_page.goto(f'http://127.0.0.1:{server.server_port}/privacy.html', wait_until='domcontentloaded')
+        priv_loaded = priv_page.evaluate('() => Boolean(window.LRFWaterCharts)')
+        check('privacy.html does not load js/watercharts.js', not priv_loaded, {'loaded': priv_loaded})
+        priv_page.close()
         browser.close()
 finally:
     server.shutdown()
