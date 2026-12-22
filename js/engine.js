@@ -379,7 +379,9 @@
       if (hasFrozenNursery(p, tw) && gh) {
         return { planned: gh, baseline: 'frozen' };
       }
-      return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'unknown' };
+      // An older sowing with no recorded planned baseline has uncertain lateness (js/week.js skips push shift),
+      // so late hardening off must not shift its plannedSow off its recorded sowing day (#1065).
+      return { planned: s2d(doneSow), baseline: 'unknown' };
     }
 
     // ── which crop / variety numbers apply to this planting ──
@@ -974,8 +976,20 @@
     }
     // Tower seedlings are sown in the grower's rockwool sheets (98 cubes, 14 rows of 7).
     const sheet = Sow && Sow.ROCKWOOL_SHEET;
-    const sowOptions = (p, r) => ({ id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true,
-      sowDate: dayText(r.sow), plannedSowDate: dayText(r.plannedSow), fieldDate: dayText(r.field), potUpDate: dayText(potUpDate(r)), hardenDate: dayText(hardenStart(r)) });
+    /** Field, pot-up and hardening dates as they stood when an already-sown planting was sown, so later hardening-off
+     *  or field recordings do not split an old sowing record out of its sowing-day tray group (#1065). */
+    function sowBatchSchedule(p, r) {
+      if (!doneOf(p, 'sow')) return { field: r.field, potUp: potUpDate(r), harden: hardenStart(r) };
+      const { hardenPush } = sowPushState(p);
+      const field = hardenPush ? s2d(hardenPush.from) : r.planned;
+      const atSow = field && +field !== +r.field ? { ...r, field } : r;
+      return { field, potUp: potUpPlanned(r), harden: hardenPlanned(atSow) };
+    }
+    const sowOptions = (p, r) => {
+      const sched = sowBatchSchedule(p, r);
+      return { id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true,
+        sowDate: dayText(r.sow), plannedSowDate: dayText(r.plannedSow), fieldDate: dayText(sched.field), potUpDate: dayText(sched.potUp), hardenDate: dayText(sched.harden) };
+    };
     function defaultRowSpan(plan) {
       if (!plan || plan.error || plan.legacy || plan.medium === 'pots') return {};
       if (!Number.isInteger(plan.rowsSown) || !(plan.rowsSown > 0)) return {};

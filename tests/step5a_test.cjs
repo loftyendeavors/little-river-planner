@@ -767,6 +767,70 @@ if (eng.planting('p0148') && eng.planting('p0155')) {
   }).map(days => b.memberIds.join('+') + ' ' + days));
   check('#1060: a line whose halves are ticked together a day early, a day late or a week late stays one batch and takes no more cells', apart.length === 0, apart);
 }
+// ── 13e. #1065 (engine-only part): late hardening off keeps an old sowing record on its recorded sowing day and shared tray group ──
+if (eng.planting('p0001') && eng.planting('p0002') && eng.planting('p0097') && eng.planting('p0128')) {
+  const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+  const oldSown = (p, day) => ({
+    ...p,
+    done: { sow: day },
+    workflow: { history: [{ action: 'complete', date: day, note: '', at: `${day}T12:00:00.000Z`, kind: 'sow', previousActual: null }] }
+  });
+  const slotOf = (e, id) => {
+    const p = e.planting(id);
+    const r = p && e.calc(p);
+    const w = r && r.sowing;
+    if (!r || !w) return null;
+    return { sow: iso(r.sow), plannedSow: iso(r.plannedSow), field: iso(r.field), from: w.rowsFrom, to: w.rowsTo, trays: w.trays, groupId: w.trayGroup ? w.trayGroup.id : null, groupTrays: w.trayGroup ? w.trayGroup.trays : null };
+  };
+
+  // Both Marsh Spire (p0001) and Flint Dawn (p0002) have old sowing records on Mar 17; p0001 is hardened late on Apr 12 (follow: true)
+  const plOldBoth = withP(withP(plan, oldSown(eng.planting('p0001'), '2027-03-17')), oldSown(eng.planting('p0002'), '2027-03-17'));
+  const eOldBoth0 = E.create(plOldBoth, Lib);
+  const recHardBoth = W.record(eOldBoth0, inv0, eOldBoth0.planting('p0001'), 'harden', { date: '2027-04-12', follow: true }, ctx());
+  const plOldBothHard = reload(withP(plOldBoth, recHardBoth.planting));
+  const eOldBothHard = E.create(plOldBothHard, Lib, { today: '2027-04-12' });
+  const ob1 = slotOf(eOldBothHard, 'p0001'), ob2 = slotOf(eOldBothHard, 'p0002');
+  const sl1 = SL.sowing(eOldBothHard, eOldBothHard.planting('p0001'));
+  const stSow1 = W.step(eOldBothHard, eOldBothHard.planting('p0001'), 'sow');
+  const stHard1 = W.step(eOldBothHard, eOldBothHard.planting('p0001'), 'harden');
+  check('#1065: old sowing record hardened late keeps Mar 17 plannedSow/SL.sowing, moves field to Apr 19, and stays in p0002 shared group (rows 11-16 tray 1, 1-4 tray 2)',
+    !!ob1 && !!ob2 && !!sl1 && !!stSow1 && !!stHard1
+      && ob1.field === '2027-04-19' && ob1.sow === '2027-03-17' && ob1.plannedSow === '2027-03-17'
+      && iso(sl1.planned) === '2027-03-17'
+      && stSow1.late === null && stSow1.lateUncertain === true && stHard1.late === 5
+      && !!ob1.groupId && ob1.groupId === ob2.groupId && ob1.groupTrays === 2
+      && ob2.from === 0 && ob2.to === 10 && ob1.from === 10 && ob1.to === 20,
+    { ob1, ob2, slPlanned: sl1 && iso(sl1.planned), stSow1: stSow1 && [stSow1.late, stSow1.lateUncertain], stHard1: stHard1 && stHard1.late });
+
+  // Old sowing record on p0001 with partner p0002 still open; late hardening with follow: true and follow: false
+  const plOldOne = withP(plan, oldSown(eng.planting('p0001'), '2027-03-17'));
+  const eOldOne0 = E.create(plOldOne, Lib);
+  const recHardOne = W.record(eOldOne0, inv0, eOldOne0.planting('p0001'), 'harden', { date: '2027-04-12', follow: true }, ctx());
+  const eOldOneHard = E.create(reload(withP(plOldOne, recHardOne.planting)), Lib, { today: '2027-03-17' });
+  const oo1 = slotOf(eOldOneHard, 'p0001'), oo2 = slotOf(eOldOneHard, 'p0002');
+  const recHardKeep = W.record(eOldOne0, inv0, eOldOne0.planting('p0001'), 'harden', { date: '2027-04-12', follow: false }, ctx());
+  const eOldKeep = E.create(reload(withP(plOldOne, recHardKeep.planting)), Lib, { today: '2027-03-17' });
+  const ok1 = slotOf(eOldKeep, 'p0001'), ok2 = slotOf(eOldKeep, 'p0002');
+  check('#1065: old sowing record hardened late (follow true or false) keeps Mar 17 plannedSow and shares with open partner p0002 on Mar 17',
+    !!oo1 && !!oo2 && oo1.field === '2027-04-19' && oo1.plannedSow === '2027-03-17'
+      && !!oo1.groupId && oo1.groupId === oo2.groupId && oo1.groupTrays === 2 && oo1.from === 10 && oo1.to === 20
+      && !!ok1 && !!ok2 && ok1.field === '2027-04-14' && ok1.plannedSow === '2027-03-17'
+      && !!ok1.groupId && ok1.groupId === ok2.groupId && ok1.groupTrays === 2 && ok1.from === 10 && ok1.to === 20,
+    { follow: [oo1, oo2], keep: [ok1, ok2] });
+
+  // Multi-bed same-variety old sowing batch (p0097 + p0128 Parsley): hardening one bed late keeps both beds in one sowing batch
+  const plParsley = withP(withP(plan, oldSown(eng.planting('p0097'), '2027-03-05')), oldSown(eng.planting('p0128'), '2027-03-05'));
+  const ePar0 = E.create(plParsley, Lib);
+  const recParHard = W.record(ePar0, inv0, ePar0.planting('p0097'), 'harden', { date: '2027-04-28', follow: true }, ctx());
+  const eParHard = E.create(reload(withP(plParsley, recParHard.planting)), Lib, { today: '2027-04-28' });
+  const r97 = eParHard.calc(eParHard.planting('p0097')), r128 = eParHard.calc(eParHard.planting('p0128'));
+  check('#1065: hardening one bed late in an old multi-bed sowing batch keeps both beds in the same sowing batch on Mar 5',
+    iso(r97.field) === '2027-05-05' && iso(r128.field) === '2027-04-30'
+      && iso(r97.plannedSow) === '2027-03-05' && iso(r128.plannedSow) === '2027-03-05'
+      && r97.sowing.batchId === r128.sowing.batchId
+      && r97.sowing.memberIds.includes('p0097') && r97.sowing.memberIds.includes('p0128'),
+    { p97: [iso(r97.field), iso(r97.plannedSow), r97.sowing.memberIds], p128: [iso(r128.field), iso(r128.plannedSow), r128.sowing.memberIds] });
+}
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {
   const D = req(app, 'js/cropdata.js');
