@@ -1,6 +1,6 @@
 # Doors, shade cloth and bug screen on the Climate page
 
-**Round 3, December 22, 2026.** Round 2: the owner, 12:49 pm, "this looks good", and "this will need another polish round before proceeding". Not to be built until he says keep it.
+**Round 4, December 22, 2026.** Not to be built until the owner says keep it. Round 4 takes in his answers to round 3 (1:27 pm): Scout advises when the cloth goes on; a door is 8 ft wide fully open, with half open as a setting; the cloth came off very late in 2026, the day unknown; the cuke house gets the thrips net.
 
 `drawing.html` is the real Climate page, captured for three days (Dec 22 as read; July 2 and August 28 of the 2026 record, put on 2027's calendar), for all houses, House A and House B, at 390, 1280 and 1707 wide, with the new parts put into it in the page's own classes. Open it in a browser; nothing else is needed. The bar at the top is the drawing's, not the page's.
 
@@ -18,3 +18,5 @@
 **Corrected in it:** the 2026 hour log runs an hour slow until November 1 (the middle of the warm part of the day jumps 0.9 to 1.1 h against the sun on that day, in both houses). By farm time 57% of House A's hours at 90 °F or more came before 1 pm, not 76%, and 37% of House B's, not 55%. So one piece of cloth does more on House B's west side than on its east.
 
 What it holds, his words and what the 2026 record says: project doc `claude/doors-and-shade-cloth-spec-2026-12-22.md`. Issue: #824.
+
+**Bug screen figures.** Thrips net, holes 0.0059 in.: 45% less air; 50 by 24 mesh, holes about 0.0105 × 0.031 in.: about 32% (its hole is nearest the table's silverleaf whitefly row). [UConn, Insect Screening, Table 1](https://ipm.cahnr.uconn.edu/wp-content/uploads/sites/3216/2023/01/2016insectscreeningjb.pdf), which also asks for 3 to 4 times the area of net at thrips size. Light and weight: [Greenhouse Megastore](https://greenhousemegastore.com/products/no-thrip-insect-screen). Up to 85% less where only wind and warm air move it: [University of Arizona](https://ceac.arizona.edu/sites/default/files/giacomelli%20insect.pdf).

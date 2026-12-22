@@ -69,3 +69,7 @@
 .pair2 .cl-unit-n{white-space:nowrap}.pair2 .cl-unit>header{gap:var(--space-8)}
 .cs-mk{position:absolute;top:18px;width:14px;height:14px;margin-left:-7px;border-radius:var(--corner-4);background:#c3cec7}
 .cl-card>.cl-eqs{margin-top:0}
+.says{display:grid;gap:var(--space-4);padding-bottom:var(--space-12);margin-bottom:var(--space-4);border-bottom:1px solid var(--line-soft)}.says p{margin:0;max-width:92ch;color:var(--ink-2)}
+.cl-rock.three{grid-template-columns:repeat(3,1fr)}.cl-rock.three .cl-rock-k{width:calc((100% - 8px)/3)}.cl-rock.three.half .cl-rock-k{transform:translateX(100%)}.cl-rock.three.off .cl-rock-k{transform:translateX(200%)}
+.phone .cl-rock.three button{font-size:var(--type-13)}.phone .cs-pl{min-width:52px;font-size:var(--type-13)}
+.lit .cl-clash{font-size:var(--type-15)}
