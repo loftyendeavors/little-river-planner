@@ -25,6 +25,8 @@ All four, before the first sowing on January 18, 2027:
 3. **Field tasks and harvest recording,** on a phone in the field.
 4. **Forecast and demand for the restaurant accounts,** over the whole season.
 
+**The phone gets a layout of its own** (#1128, Dec 22, 2026), not a narrower desktop: a bar at the bottom with Today, Map, Houses, Harvest and More, and every page in reach. Drawing beds and moving plantings by hand stay on a computer, unless the owner says otherwise. Its look is not settled. He wants at least five more rounds of improvement and brainstorming after round 2 (5:30 pm: "it has to look and work great, and be adaptable as we inevitably change things"), and nothing is built until he says "keep it".
+
 ## The farm walk
 
 The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, feed and climate run as one farm model: one steering move a house a week; following the light, in temperature and in water, is the baseline and is not a move. Observations are recorded on the phone during the walk. A scouting log (observations tied to a bed and a planting, with photos) is in `docs/IDEAS.md`.
