@@ -1632,7 +1632,8 @@ const SCOUT = (() => {
     guide: shape({ ...either, crop: text, topic: text, rows: list(shape({ what: text, value: text, unit: text, basis: text }), 14) }),
     stock: shape({ ...either, variety: text, rows: list(shape({ unit: text, onHand: num, onOrder: num, nextSowing: text, nextNeeds: num, shortBy: num }), 2) })
   };
-  const LOOKS = 3, CALLS = 60;   // look-ups for one question, and calls to the AI for one day across every device
+  const LOOKS = 3, CALLS = 60;   // look-ups for one question, and calls to the AI for one day across every device, spoken clips included
+  const CLIP = 1024 * 1024;      // the largest spoken clip: 20 seconds is well under half of it, whatever a phone records
   const topics = ['recordHarvest','countSeeds','tasks','harvest','stock','forecast','orders','map','nursery','crops','water','climate','other'];
   const RULES = [
     'You are Scout, the assistant inside a farm planner, talking with the grower who runs the farm. Say it as one grower would to another: short plain sentences, the answer first, no list, no markdown, under 380 characters.',
@@ -1677,8 +1678,48 @@ const SCOUT = (() => {
   };
   const made = (answer, known) => { const has = new Set(figures(known)); return figures(answer).filter(n => !has.has(n)); };
   const reads = v => Array.isArray(v) && v.length <= LOOKS && v.every(r => Object.hasOwn(records, r?.kind) && records[r.kind](r));
-  return { records, LOOKS, CALLS, topics, RULES, schema, made, reads };
+  return { records, LOOKS, CALLS, CLIP, topics, RULES, schema, made, reads };
 })();
+
+// Takes one of the day's calls before the AI is asked, even if the AI then fails: 0 when it is taken, or the status to answer with.
+// Only a count lives in R2. Concurrent devices must win their own slot.
+async function scoutCall(bucket, now) {
+  const key = 'river/requests/' + new Date(now * 1000).toISOString().slice(0, 10);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const prior = await bucket.get(key);
+    const count = prior ? await prior.json() : 0;
+    if (!Number.isInteger(count) || count < 0) return 503;
+    if (count >= SCOUT.CALLS) return 429;
+    const onlyIf = prior ? { etagMatches:prior.etag } : new Headers({ 'if-none-match':'*' });
+    if (await bucket.put(key, JSON.stringify(count + 1), { onlyIf })) return 0;
+  }
+  return 503;
+}
+
+// What the grower said to Scout on a device with no speech of its own, written down. The clip goes to Whisper and nowhere else: it is
+// never stored or logged, and the words go back to the grower's own box, to be checked and sent by hand.
+async function riverListen(request, env, bucket, origin, now) {
+  const fail = status => json(status, { error: 'Scout could not write that down.' }, origin);
+  if (!env.RIVER_AI) return fail(503);
+  try {
+    if (!/^audio\/(?:webm|ogg|mp4|mpeg|wav)\s*(?:;|$)/i.test(request.headers.get('content-type') || '')) return fail(415);
+    const clip = await body(request, SCOUT.CLIP);
+    if (!clip) return fail(413);
+    const taken = await scoutCall(bucket, now);
+    if (taken) return fail(taken);
+    const bytes = new Uint8Array(clip);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    // vad_filter drops the parts with no voice in them, where Whisper is known to make words up
+    const heard = await env.RIVER_AI.run('@cf/openai/whisper-large-v3-turbo', { audio:btoa(binary), task:'transcribe', language:'en', vad_filter:true });
+    if (typeof heard?.text !== 'string') return fail(502);
+    const text = heard.text.replace(/\s+/g, ' ').trim();
+    // too long for the box is said, never cut short: half a sentence can mean something else
+    return text.length > 480 ? fail(422) : json(200, { text }, origin);
+  } catch {
+    return fail(502);
+  }
+}
 
 async function riverQuestion(request, env, bucket, origin, now) {
   const fail = status => json(status, { error: 'Scout could not answer this request.' }, origin);
@@ -1694,19 +1735,8 @@ async function riverQuestion(request, env, bucket, origin, now) {
         (Object.hasOwn(input, 'last') && input.last !== true)) return fail(400);
     const last = plain || input.last === true || given.length >= SCOUT.LOOKS;
 
-    // Reserve before inference, even if the provider subsequently fails.
-    // Only a count lives in R2. Concurrent devices must win their own slot.
-    const key = 'river/requests/' + new Date(now * 1000).toISOString().slice(0, 10);
-    let reserved = false;
-    for (let attempt = 0; !reserved && attempt < 4; attempt++) {
-      const prior = await bucket.get(key);
-      const count = prior ? await prior.json() : 0;
-      if (!Number.isInteger(count) || count < 0) return fail(503);
-      if (count >= SCOUT.CALLS) return fail(429);
-      const onlyIf = prior ? { etagMatches:prior.etag } : new Headers({ 'if-none-match':'*' });
-      reserved = await bucket.put(key, JSON.stringify(count + 1), { onlyIf });
-    }
-    if (!reserved) return fail(503);
+    const taken = await scoutCall(bucket, now);
+    if (taken) return fail(taken);
     const asked = plain ? input.text : JSON.stringify({ question:input.text, today:input.today, records:given, ...(last ? { finalTurn:true } : {}) });
     const result = await env.RIVER_AI.run('@cf/openai/gpt-oss-120b', {
       messages:[
@@ -1735,6 +1765,8 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   const method = request.method;
   if (path === '/river' && url.pathname === '/river' && method === 'POST' && PLANNERS.includes(origin))
     return riverQuestion(request, env, bucket, origin, now);
+  if (path === '/listen' && url.pathname === '/listen' && method === 'POST' && PLANNERS.includes(origin))
+    return riverListen(request, env, bucket, origin, now);
   // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/houses/')) {
     const change = Object.hasOwn(HOUSE_CHANGES, path) ? HOUSE_CHANGES[path] : null;
