@@ -753,6 +753,19 @@ if (eng.planting('p0148') && eng.planting('p0155')) {
   const both = run([['p0149', late], ['p0156', late], ['p0184', late]]).pl, more = run([['p0149', late], ['p0156', late], ['p0184', late], ['p0177', late]]).pl;
   check('#1060: halves saved with the whole line\'s rows stay one batch, so later sowings move neither',
     rowsOf(both, 'p0156') === rowsOf(both, 'p0149') && rowsOf(more, 'p0156') === rowsOf(both, 'p0156'), { both: rowsOf(both, 'p0156'), more: rowsOf(more, 'p0156') });
+  // Ticked in one step, a line's halves are each recorded on the engine as it stood before either.
+  const inOneStep = (pl, ids, days) => {
+    const e = E.create(pl, Lib);
+    let next = pl, n = 0;
+    for (const id of ids) next = withP(next, W.record(e, inv0, e.planting(id), 'sow', { date: plus(iso(e.calc(e.planting(id)).plannedSow), days) }, { ...ctx(), now: new Date(Date.UTC(2027, 11, 1) + n++ * 60000).toISOString() }).planting);
+    return next;
+  };
+  const apart = eng.sowingBatches().filter(b => b.memberIds.length > 1).flatMap(b => [-1, 1, 7].filter(days => {
+    const pl = inOneStep(plan, b.memberIds, days), e = E.create(pl, Lib);
+    return new Set(b.memberIds.map(id => e.calc(e.planting(id)).sowing.batchId)).size !== 1
+      || e.calc(e.planting(b.memberIds[0])).sowing.batch.cells !== b.plan.cells;
+  }).map(days => b.memberIds.join('+') + ' ' + days));
+  check('#1060: a line whose halves are ticked together a day early, a day late or a week late stays one batch and takes no more cells', apart.length === 0, apart);
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {

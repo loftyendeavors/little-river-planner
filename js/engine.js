@@ -990,14 +990,17 @@
     }
     const APART = 'sown apart';   // marks the id of a half that keeps its own rows; shareOut leaves it out when it matches trays
     /** One line's plantings as the batches they stand in: [id, members, sowing]. A line stays one batch while any half was saved
-     *  with the whole line's rows, or none was saved. Halves saved only with fewer rows were sown apart, so each keeps its own
-     *  rows instead of moving to where the whole line would fit (#1060). */
+     *  with the whole line's rows, or none was saved. Halves saved only with fewer rows of a shared tray were sown apart, so each
+     *  keeps its own rows instead of moving to where the whole line would fit (#1060). Halves ticked together off their day
+     *  are each saved as if alone, in trays of their own or in rows that overlap: they stay one batch (#1067 reading). */
     function apartWhereSown(key, members) {
       const sow = list => Sow.sowingBatch({ members: list.map(x => x.opts) });
       const whole = sow(members), need = whole.plan && whole.plan.rowsSown, asOne = [[key, members, whole]];
       if (members.length < 2 || whole.error || !Number.isInteger(need)) return asOne;
-      const spans = members.map(x => recordedTraySlot(x.p));
+      const spans = members.map(x => { const slot = recordedTraySlot(x.p); return slot && slot.shared ? slot : null; });
       if (!spans.some(Boolean) || spans.some(s => s && s.to - s.from >= need)) return asOne;
+      const overlap = (s, t) => s && t && s !== t && s.group === t.group && (s.from !== t.from || s.to !== t.to) && s.from < t.to && t.from < s.to;
+      if (spans.some(s => spans.some(t => overlap(s, t)))) return asOne;
       const bySpan = new Map(), rest = [];
       members.forEach((x, i) => {
         if (!spans[i]) { rest.push(x); return; }
