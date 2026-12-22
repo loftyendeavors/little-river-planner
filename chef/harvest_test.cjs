@@ -52,6 +52,22 @@ mount(readPublished({sheet}),[])
   assert.ok(!everyWeek(crop,undefined,1,2,[q('gone',[5],1,'sent')]).weeks.includes(5))
   // A week inside a request already sent never carries that request's other weeks along.
   assert.deepEqual(everyWeek(crop,undefined,1,2,[q('sent',[0,1,5],1,'sent')]).weeks,[1,2])
+  // The finger points at one thing at a time, in the order of the job.
+  const {hintFor}=mod.exports, on=(...there)=>q=>there.some(x=>q.includes(x)), none=()=>false
+  assert.equal(hintFor(on('.answers'),none),'yes')
+  assert.equal(hintFor(on('.seasonMap'),none),'number')
+  assert.equal(hintFor(on('.fieldActions'),none),'every')
+  assert.equal(hintFor(q=>q==='.fieldActions'||q.includes('.nudge'),none),'plus')
+  assert.equal(hintFor(on('.unsentBar','.backKey'),none),'next')
+  assert.equal(hintFor(on('.unsentBar','.seasonMap'),none),'send')
+  assert.equal(hintFor(on('.sheet','.seasonMap'),none),'')
+  assert.equal(hintFor(on('.planningPage'),none),'crop')
+  assert.equal(hintFor(on('.planningPage','.wish.isOn','.unsentBar'),none),'amount')
+  assert.equal(hintFor(on('.planningPage','.wish.isOn','.unsentBar'),id=>id==='amount'),'send')
+  // Season shows what the kitchen asked for in most weeks of a month.
+  const asked=(...n)=>n.map(planned=>({planned}))
+  assert.equal(mod.exports.usualPlan(asked(0,3,3,5),{weeks:[0,1,2,3]}),3)
+  assert.equal(mod.exports.usualPlan(asked(0,0),{weeks:[0,1]}),0)
   mount(readPublished({sheet}),[])
 }
 assert.deepEqual(mixFor(rowById('basil')).weeks,[0,3])

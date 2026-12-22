@@ -2872,8 +2872,6 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .addWord{font-size:15px;font-weight:650;line-height:1.1}
 .amountField.unset small{color:#80563a}
 .monthKey span:nth-child(2) i{background:#dd7d48}
-.startHere{margin:0 0 10px;padding:11px 14px;border-radius:12px;background:#fff3e8;color:#5d4a39;font-size:14px;line-height:1.4}
-.startHere b{color:#873703;font-weight:650}
 .seasonRow .mapAmount,.seasonRow .mapAmount b{font-weight:450;color:#50705c}
 @media(max-width:359px){.amountOpen .offer,.amountOpen .offer b{font-size:12px}.addWord{font-size:14px}}
 .seasonRow .mine .mapAmount b,.seasonRow .mine .mapAmount span{font-weight:700;color:#a13c0c}
@@ -2914,3 +2912,58 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .wishAmount select{flex:0 1 112px;padding-inline:8px}
 .addNote{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:#315b44;font-size:15px;font-weight:560}
 @media(max-width:340px){.wish .peek i:nth-child(3){display:none}.nudge{width:46px;height:46px}.wishAmount .nudge{width:44px;height:44px}.weekAsk{gap:6px}.wishAmount select{flex-basis:88px}}
+
+/* Where am I, what next, did it go: three steps and a picture guide (owner, Dec 22, 2026, 12:21 pm). */
+.steps{display:flex;align-items:center;gap:4px;margin:4px 0 2px}
+.steps ol{flex:1;display:flex;align-items:center;list-style:none;margin:0;padding:0;min-width:0}
+.steps li{flex:0 1 auto;display:flex;align-items:center;min-width:0}
+.steps li+li{flex:1 1 auto}
+.steps li+li:before{content:'';flex:1 1 8px;min-width:8px;max-width:64px;height:2px;border-radius:2px;margin:0 7px;background:#cfdccd}
+.steps li button,.steps .stepWord{display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px;font-weight:560;color:#56695d;white-space:nowrap}
+.steps li i{flex:none;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;font-style:normal;font-size:13px;font-weight:700;line-height:1;background:#dde7da;color:#3b5a48}
+.steps li.did i{background:#cfe6cc;color:#1d5a39}
+.steps li.now button,.steps li.now .stepWord{color:#a13c0c;font-weight:700}
+.steps li.now i{background:#cf581f;color:#fff}
+.stepHelp{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-right:-8px;color:#456052}
+.interview .steps{margin:0 4px 4px}
+.guide{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.guide li{display:flex;flex-direction:column;align-items:center;gap:10px;background:#f2f6f0;border-radius:16px;padding:14px 6px 13px;text-align:center}
+.guide li b{font-size:15px;line-height:1.2;color:#16382a}
+.guideArt{position:relative;height:56px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px}
+.gKey{font-size:13px;font-weight:650;padding:9px 11px;border-radius:10px;background:#fff;color:#4a5e50;box-shadow:inset 0 0 0 1px #cbd8c9}
+.gKey.yes{background:#143d2b;color:#fff;box-shadow:none}
+.gRound{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#fff;color:#17462f;box-shadow:inset 0 0 0 1.5px #a9c4ae}
+.gTile{display:grid;place-items:center;width:27px;height:36px;border-radius:8px;background:linear-gradient(160deg,#a9d39b,#5e9f62);color:#fff}
+.gTile svg{opacity:0}
+.gWeeks{display:flex;gap:3px}.gWeeks i{width:11px;height:28px;border-radius:4px;background:#dfe9dc}
+.gSent{position:absolute;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#2d6b49;color:#fff;opacity:0}
+@keyframes gPress{0%,18%,40%,100%{transform:none}28%{transform:scale(.86)}}
+@keyframes gFill{0%,34%{background:#dfe9dc}46%,92%{background:#e07a45}100%{background:#dfe9dc}}
+@keyframes gTick{0%,30%{opacity:0;transform:scale(.4)}40%,92%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes gRing{0%,30%{box-shadow:0 0 0 0 #2d6b4900}40%,92%{box-shadow:0 0 0 2px #fff,0 0 0 4.5px #2d6b49}100%{box-shadow:0 0 0 0 #2d6b4900}}
+.artPick .yes,.artSet .gRound,.artSend .yes{animation:gPress 3s var(--ease) infinite}
+.artPick .gTile:nth-child(-n+2){animation:gRing 3s infinite}.artPick .gTile svg{animation:gTick 3s infinite}.artPick .gTile:nth-child(2),.artPick .gTile:nth-child(2) svg{animation-delay:.25s}
+.gWeeks i{animation:gFill 3s infinite}.gWeeks i:nth-child(2){animation-delay:.12s}.gWeeks i:nth-child(3){animation-delay:.24s}.gWeeks i:nth-child(4){animation-delay:.36s}
+.gSent{animation:gTick 3s infinite}
+/* The finger. */
+.coach{position:fixed;inset:0;z-index:60;pointer-events:none;animation:coachIn .25s ease-out}
+.coach>*{position:fixed}
+.coach .finger{color:#10241a;margin:-4px 0 0 -9px;filter:drop-shadow(0 3px 5px rgb(10 35 22/.35));animation:coachTap 1.65s cubic-bezier(.3,.7,.3,1) infinite}
+.coach .finger svg{display:block;fill:#fff}
+.coach .ripple{width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;box-shadow:0 0 0 3px #cf581f;opacity:0;animation:coachRipple 1.65s ease-out infinite}
+.coach b{transform:translateX(-50%);white-space:nowrap;background:#10241a;color:#fff;font-size:15px;font-weight:620;line-height:1;padding:10px 14px;border-radius:99px;box-shadow:0 6px 18px rgb(10 35 22/.28)}
+.coach b.above{transform:translate(-50%,-100%)}
+@keyframes coachIn{from{opacity:0}}
+@keyframes coachTap{0%,100%{transform:translate(9px,15px)}38%,52%{transform:none}45%{transform:scale(.88)}}
+@keyframes coachRipple{0%,42%{opacity:0;transform:scale(.6)}50%{opacity:1}85%,100%{opacity:0;transform:scale(3.6)}}
+@media(prefers-reduced-motion:reduce){.coach,.coach *,.guide *{animation:none!important}.coach .ripple{opacity:1;transform:scale(1.8)}.gTile svg{opacity:1}.artSend .yes{display:none}.gSent{opacity:1}.gWeeks i{background:#e07a45}}
+.guideCaption{flex-direction:column;align-items:flex-start;gap:3px}
+.guideCaption span{font-size:14px;color:#50705c}
+.ack>span b{display:block}.ack>span small{display:block;margin-top:2px;font-size:14px;font-weight:450;line-height:1.35}
+.seasonRow .mine .mapAmount{color:#a13c0c}
+@media(prefers-reduced-motion:reduce){@media(max-width:380px){.steps li button,.steps .stepWord{font-size:14px;gap:5px}.steps li+li:before{margin:0 5px}}
+.wishList .ack,.delivery .ack{text-align:left;padding:12px 14px;gap:11px}
+.ack svg{flex:none}
+.wishList .ack small{text-align:left}
+.steps ol{max-width:440px}.steps{justify-content:space-between}
+.guideCaption strong{font-size:17px}
