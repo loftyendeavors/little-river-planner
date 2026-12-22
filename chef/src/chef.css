@@ -2817,6 +2817,12 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .drawerBody{padding:4px 12px 14px}
 .drawerBody p{display:flex;align-items:center;justify-content:space-between;margin:0 0 4px;font-size:16px;color:#16382a}
 .drawerBody p button{display:grid;place-items:center;width:44px;height:44px;margin-right:-10px;color:#456052}
+@media(max-width:719px){.drawerBody .pair{grid-template-columns:repeat(2,minmax(0,1fr))}.drawerBody .pair .kindPhoto{aspect-ratio:1.45}}
+.pickPage .wish,.pickPage section{contain:layout style}
+.kindTile{will-change:transform}
+.kindTile>span:last-child{text-wrap:balance}
+.kindTile:active .kindPhoto{transform:scale(.96)}
+.kindPhoto{transition:transform .14s}
 .kindTile{animation:kindFly .42s cubic-bezier(.2,.9,.3,1.12) backwards;animation-delay:calc(var(--i)*38ms + 40ms)}
 .kindTile .kindPhoto i{animation:tickPop .24s cubic-bezier(.2,.9,.3,1.5)}
 @keyframes drawerOpen{from{grid-template-rows:0fr;margin-top:-10px}}

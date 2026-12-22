@@ -61,6 +61,12 @@ mount(readPublished({sheet}),[])
   assert.equal(hintFor(on('.unsentBar','.seasonMap'),none),'send')
   assert.equal(hintFor(on('.sheet','.seasonMap'),none),'')
   assert.equal(hintFor(on('.planningPage'),none),'crop')
+  // Wicked Oyster's pictures: pick one, then the kinds once, and never while a drawer is open.
+  const kinds='.pickPage .wish:not(.isOpen) .peek'
+  assert.equal(hintFor(on('.pickPage',kinds),none),'crop')
+  assert.equal(hintFor(on('.pickPage','.wish.isOn',kinds),none),'kinds')
+  assert.equal(hintFor(on('.pickPage','.wish.isOn',kinds,'.kindDrawer'),none),'')
+  assert.equal(hintFor(on('.pickPage','.wish.isOn',kinds),id=>id==='kinds'),'')
   assert.equal(hintFor(on('.planningPage','.wish.isOn','.unsentBar'),none),'amount')
   assert.equal(hintFor(on('.planningPage','.wish.isOn','.unsentBar'),id=>id==='amount'),'send')
   // Season shows what the kitchen asked for in most weeks of a month.

@@ -246,10 +246,6 @@ function fits(input:any,requests:Req[]){
 // ---------- photos (catalog and bundled originals) ----------
 // Source margins measured once from the approved files, in 1280px coordinates.
 const margins: Record<string, [number,number]> = {"v_always_sunny_gold":[217,207],"v_red_long_of_tropea":[200,230],"v_prospera_renee":[197,197],"v_prairie_sun":[195,239],"v_viviana_pink":[209,209],"v_stox_deep_rose":[26,161],"v_cannes_mix_ii_iii":[199,256],"v_hakurei":[195,195],"v_coco_mix":[163,163],"v_sunpeach":[226,274],"v_evening_star":[0,59],"v_joan_j":[139,158],"v_kardinata":[182,182],"v_mellow_star":[334,249],"v_amalfi":[0,47],"daucus":[186,211],"v_birthday_party_mix":[209,209],"v_gold_star":[32,0],"v_blushella":[196,158],"v_double_frappe_apricot_2":[70,166],"v_contessa":[148,148],"v_purple_kisses":[180,180],"v_glow_stix_sunrise_mix":[118,118],"v_sweet_ark_ponca":[94,0],"v_vincent_s_fresh":[18,0],"v_prime_ark_freedom":[136,136],"v_stox_silver":[182,182],"v_samurai_252":[56,0],"v_stox_rose_pink":[230,172],"v_white_button":[144,144],"v_deco_jaune":[0,36],"v_noblessa":[156,198],"v_honeysnax":[206,180],"v_rose":[202,202],"v_mocha":[46,0],"v_solo_white":[144,210],"v_attracta":[188,188],"arugula":[215,215],"cauliflower":[153,120],"celery":[6,0],"swiss_chard":[256,232],"tomatillo":[153,193],"mini_napa":[80,80],"m_arugula":[215,215],"m_cilantro":[300,292],"m_pea_shoots":[215,215],"m_sunflower_shoots":[240,240],"m_wheatgrass":[283,283],"v_nemesis":[215,215],"v_esmee":[260,340],"v_little_shanghai":[152,176],"v_samantha":[160,160],"v_mamba":[263,262],"v_cecelia":[0,7],"v_codex_salanova_hydroponic_red_sweet_crisp":[215,215],"v_cook_salanova_hydroponic_green_oakleaf":[169,0],"v_felicie":[0,10],"v_kobuka_salanova_green_gem":[210,215],"v_sunagri":[186,208],"v_xem_salanova_hydroponic_red_oakleaf":[64,366],"v_teton":[208,192],"v_golden_hour":[64,0],"v_pea_field":[215,215]}
-function usable(id: string) {
-  const [left, right] = margins[id] || [0, 0]
-  return 1280 - left - right
-}
 function Pic({ id, alt = '', card = false, eager = false }: { id?: string, alt?: string, card?: boolean, eager?: boolean }) {
   const [broken, setBroken] = useState('')
   if (!id || !HAVE.has(id) || broken === id) {
@@ -403,7 +399,7 @@ function KindDrawer({row,liked,shut,pick,close}:{row:Row,liked:string[],shut:boo
   },[row.id])
   return <div ref={box} className={'kindDrawer'+(shut?' shut':'')} role="group" aria-label={'Kinds of '+foodName(row)}><div className="drawerFold"><div className="drawerBody">
     <p><b>Any favorites?</b><button onClick={close} aria-label="Close"><X size={20}/></button></p>
-    <div className="wishKinds">{row.varieties.map((v,i)=>{const on=liked.includes(v.id);return <button key={v.id} className="kindTile" style={{'--i':Math.min(i,8)} as React.CSSProperties} aria-pressed={on} onClick={()=>pick(v.id)}>
+    <div className={'wishKinds'+(row.varieties.length===2?' pair':'')}>{row.varieties.map((v,i)=>{const on=liked.includes(v.id);return <button key={v.id} className="kindTile" style={{'--i':Math.min(i,8)} as React.CSSProperties} aria-pressed={on} onClick={()=>pick(v.id)}>
       <span className="kindPhoto"><Pic id={v.photo} eager/>{on&&<i><Check size={14} strokeWidth={3}/></i>}</span><span>{v.name}</span></button>})}</div>
   </div></div></div>
 }
@@ -416,8 +412,19 @@ function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,don
     if(!open?.shut)return
     const t=setTimeout(()=>setOpen(null),230);return ()=>clearTimeout(t)
   },[open])
+  const fold=()=>{
+    const id=open?.id
+    if(!id)return
+    if(document.activeElement?.closest('.kindDrawer'))document.querySelector<HTMLElement>('.wish.isOpen .peek')?.focus({preventScroll:true})
+    setOpen({id,shut:true})
+  }
+  useEffect(()=>{
+    if(!open||open.shut)return
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')fold()}
+    addEventListener('keydown',key);return ()=>removeEventListener('keydown',key)
+  },[open])
   const look=(id:string,at:Element)=>{
-    if(open?.id===id&&!open.shut)return setOpen({id,shut:true})
+    if(open?.id===id&&!open.shut)return fold()
     hold.current={el:at,y:at.getBoundingClientRect().top};setOpen({id,shut:false})
   }
   const months=guideMonths(monthsOf(),cardsOf().map(c=>c.row))
@@ -449,7 +456,7 @@ function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,don
             </button>
             {!!peek.length&&<button className="peek" aria-expanded={mine&&!open!.shut} aria-label={r.varieties.length+' kinds of '+foodName(r)} onClick={e=>look(r.id,e.currentTarget)}>
               {mine&&!open!.shut?<span className="foldKey"><ChevronDown size={19} strokeWidth={2.6}/></span>:<>{peek.map(id=><i key={id}><Pic id={id}/></i>)}{r.varieties.length>peek.length&&<em>+{r.varieties.length-peek.length}</em>}</>}</button>}
-          </div>{mine&&<KindDrawer row={r} liked={data.hearts[r.id]||[]} shut={open!.shut} pick={id=>heart(r,id)} close={()=>setOpen({id:r.id,shut:true})}/>}</React.Fragment>})}</div></section>)}
+          </div>{mine&&<KindDrawer row={r} liked={data.hearts[r.id]||[]} shut={open!.shut} pick={id=>heart(r,id)} close={fold}/>}</React.Fragment>})}</div></section>)}
     </main>
     <Coach/>
     {!!count&&<div className="unsentBar"><span><b>{count} picked</b></span><button className="btn main" onClick={go}>Set amounts<ArrowRight size={17}/></button></div>}
@@ -469,10 +476,6 @@ function monthsOf(): Month[] {
   return out
 }
 
-function peakWeeks(r:Row,month:Month){
-  const high=peak(r)
-  return month.weeks.filter(i=>r.weekly[i]===high && high>0)
-}
 
 type Scope='All'|'My picks'|'My plan'
 function selectedFor(r:Row,data:Saved,scope:Scope){
@@ -1147,13 +1150,14 @@ const HINTS:Record<string,Hint>={
   next:{id:'next',at:'.backKey',say:'Next crop'},
   send:{id:'send',at:'.unsentBar .btn',say:'Send when ready'},
   crop:{id:'crop',at:'.wish:not(.isOn) .wishPick',say:'Tap what you’d use'},
+  kinds:{id:'kinds',at:'.pickPage .wish:not(.isOpen) .peek',say:'See the kinds',below:true},
   amount:{id:'amount',at:'.wish.isOn .wishMore',say:'Amount, if you like'}
 }
 // What the page is asking for right now. Pure, so it can be tested without a browser.
 export function hintFor(has:(selector:string)=>boolean,seen:(id:string)=>boolean):string{
   if(has('.sheet'))return ''
   if(has('.fieldActions'))return has(HINTS.every.at)?'every':has(HINTS.plus.at)?'plus':''
-  if(has('.pickPage'))return !has('.wish.isOn')?'crop':''
+  if(has('.pickPage'))return !has('.wish.isOn')?'crop':!seen('kinds')&&has(HINTS.kinds.at)&&!has('.kindDrawer')?'kinds':''
   if(has('.planningPage'))return !has('.wish.isOn')?'crop':!seen('amount')?'amount':has('.unsentBar')?'send':''
   if(has('.unsentBar'))return has('.backKey')?'next':'send'
   if(has('.planFeedback'))return ''
