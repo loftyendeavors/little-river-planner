@@ -86,6 +86,8 @@ NODE = [
  ("halves saved as one line are split apart (#1060)", "js/engine.js", "if (!spans.some(Boolean) || spans.some(s => s && s.to - s.from >= need)) return asOne;", "if (!spans.some(Boolean)) return asOne;"),
  ("halves ticked together off their day are split apart (#1067 reading)", "js/engine.js", "return slot && slot.shared ? slot : null; });", "return slot; });"),
  ("halves ticked together beside another sowing are split apart (#1067 reading)", "js/engine.js", "if (spans.some(s => spans.some(t => overlap(s, t)))) return asOne;", ""),
+ ("sowBuild groups late sowings by pushed plannedSow instead of original planned day (#1064)", "js/engine.js", "plannedSowDate: dayText(sowGroupPlannedDate(p, r))", "plannedSowDate: dayText(r.plannedSow)"),
+ ("older pushed sowing without history.planned forgets its unpushed planned day in sowBuild (#1064)", "js/engine.js", "if (sowPush) return addDays(s2d(doneSow), -sowPush.days);", "if (false && sowPush) return addDays(s2d(doneSow), -sowPush.days);"),
  ("a kept shared group counts the empty trays before its rows as bench room (#791 reading)", "js/engine.js", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size);", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size ? Math.max(...touched) + 1 : 0);"),
  ("recording a sowing drops its physical traySlot (#678)", "js/seedlib.js", "if (traySlot) entry.traySlot = traySlot;", "if (false) entry.traySlot = traySlot;"),
  ("shareOut excludes unshared recorded sowings from sharing on a late day (#678)", "js/engine.js", "const slot = batchLockedSlot(b);\n        if (slot && slot.shared) {", "const slot = batchLockedSlot(b);\n        if (slot && !slot.shared) continue;\n        if (slot && slot.shared) {"),
