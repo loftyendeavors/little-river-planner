@@ -4761,6 +4761,117 @@
     return readings;
   }
 
+  /* ---------- Next season's climate settings (#1021) ----------
+     What last season would have been with a setting moved, from each house's own days. seasonTotals works one season out for a set
+     of moves; a move's effect is the difference between two of them, so effects add up to the totals exactly. seasonChanges says
+     which moves the record gives reason for. Nothing here sends.
+     rows, one a house a day, as the archive's house-day-v2 names them: night and rhnight (mean from 8 pm to 5 am), onight and
+     ornight outside, nightOpen (share of the night a vent or the louvers were open), max, omax, omean, ventday, h1h, spd and spn (day
+     and night set points), h1d (Heat 1 hours by day) and h1at (those hours while already at 66, 68, 70, 72 and 74 °F), mj.
+     Each figure has a low, middle and high case, because two of these are estimates (START). */
+  const SEASON = {
+    damp: 85, hot: 90,
+    clears: { low: 1 / 3, mid: 1 / 2, high: 2 / 3 },    // share of the extra damp one more air change an hour clears (closed house 0.5 to 1.5 an hour, Wisconsin Extension)
+    unheated: { low: 3, mid: 5, high: 8 },              // °F a house holds over outside with no heat; A held 5.0 in December 2026
+    heatPerF: { a: 0.34, b: 0.27 },                     // Heat 1 hours a day for each °F, fitted Oct to Dec 2026
+    nightHours: { a: 10, b: 13 }, strayLift: 6,
+    dollarsPerHour: 2 * 1.977, ventDollars: 208 * 1.08 * 10 / 0.82 / 1e5 * 1.977,   // 208 cfm is one air change an hour of 26 × 48 ft; per °F a night
+    warmFrom: '07-20', warmTo: '09-09', dayStops: [66, 68, 70, 72, 74], nightStops: [68, 70, 72, 74]
+  };
+  const mean = list => list.reduce((n, v) => n + v, 0) / list.length;
+  const steam = f => 0.6108 * Math.exp(17.27 * ((f - 32) / 1.8) / ((f - 32) / 1.8 + 237.3));
+  // Heat called for hours and the night still ended under its set point: the heat did not arrive, or did not stay.
+  const weakNight = d => finite(d.night) && finite(d.spn) && d.h1h >= 8 && d.night <= d.spn - 2;
+  // Warm over its set point and well over outside with Heat 1 all but off: something else is heating.
+  const strayNight = d => finite(d.night) && finite(d.onight) && finite(d.spn) && finite(d.h1h) && d.h1h < 2.5 &&
+    d.night >= d.spn + 2 && d.night - d.onight >= 10;
+  const inWarm = d => d.date.slice(5) >= SEASON.warmFrom && d.date.slice(5) <= SEASON.warmTo;
+  // moves: { day, dry, warm, tomato, lit, wide, stray }. day and warm move only the houses named in tomato. The last three are faults found and mended; wide is the °F it takes off.
+  function seasonTotals(rows, moves = {}, how = 'mid') {
+    if (!Array.isArray(rows) || !(how in SEASON.clears)) throw Error('Give the season’s days and low, mid or high.');
+    const out = {};
+    for (const house of ['a', 'b', 'glass']) {
+      const days = rows.filter(d => d.house === house);
+      if (!days.length) continue;
+      const tomato = !!moves.tomato?.includes(house), perF = SEASON.heatPerF[house];
+      let damp = 0, damps = 0, hot = 0, hots = 0, hours = 0, heats = 0, dollars = 0;
+      for (const d of days) {
+        const weak = weakNight(d), stray = house === 'b' && strayNight(d);
+        if (finite(d.h1h)) { hours += d.h1h; heats++; }
+        const nightF = (perF || 0) * (SEASON.nightHours[house] || 0) / 24;
+        // By day: heat goes with how far the set point stands over what the house holds unheated, and a lower one never saves more
+        // than was burned with the house already there. Heat that never arrived is not counted as saved.
+        if (tomato && finite(moves.day) && finite(d.h1d) && finite(d.omean) && finite(d.spd) && !weak && moves.day < d.spd) {
+          const free = d.omean + SEASON.unheated[how];
+          const share = free >= moves.day ? 1 : (d.spd - moves.day) / (d.spd - free);
+          hours -= Math.min(d.h1d * share, d.h1at?.[moves.day] ?? 0);
+        }
+        if (finite(d.night) && finite(d.rhnight) && finite(d.onight) && finite(d.ornight)) {
+          let t = d.night, air = steam(t) * d.rhnight / 100, open = finite(d.nightOpen) ? d.nightOpen : 0;
+          const outside = steam(d.onight) * d.ornight / 100;
+          if (moves.lit && weak) t = Math.max(t, d.spn);
+          // What an unlogged heater burned is in no total: the vents stood open against it, so the air's warmth does not say.
+          if (moves.stray && stray) {
+            t = Math.max(d.spn, Math.min(t, d.onight + SEASON.strayLift));
+            open = 0;
+          }
+          if (moves.dry && perF) {
+            // Only the part of a night the house was shut can gain.
+            if (air > outside) air = outside + (air - outside) * (1 - SEASON.clears[how] * (1 - open));
+            if (d.onight + 5 < t) dollars += SEASON.ventDollars * (t - d.onight) * (1 - open);
+          }
+          if (finite(moves.warm) && tomato && inWarm(d) && moves.warm > t) { hours += nightF * (moves.warm - t); t = moves.warm; }
+          damps++; if (100 * air / steam(t) >= SEASON.damp) damp++;
+        }
+        if (finite(d.max)) {
+          // An open vent cannot bring a house under the air outside.
+          const top = house === 'b' && finite(moves.wide) && finite(d.omax) && d.max > d.omax ? Math.max(d.omax, d.max - moves.wide) : d.max;
+          hots++; if (top > SEASON.hot) hot++;
+        }
+      }
+      const half = n => n >= days.length / 2;   // half the days or more, or there is no figure: a gap is never a zero
+      out[house] = { damp: half(damps) ? damp : null, hot: half(hots) ? hot : null, days: days.length,
+        gas: perF && half(heats) ? Math.round((hours * SEASON.dollarsPerHour + dollars) / 10) * 10 : null };
+    }
+    return out;
+  }
+  const commonest = list => { const n = new Map(); for (const v of list) if (finite(v)) n.set(v, (n.get(v) || 0) + 1); return [...n].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null; };
+  // tomato: the houses that hold tomatoes. guide: the crop guide's { day: [low, high], night: [low, high] } for them, in °F.
+  function seasonChanges(rows, { tomato = [], guide = null } = {}) {
+    const now = seasonTotals(rows), of = h => rows.filter(d => d.house === h), settings = [], checks = [];
+    for (const h of tomato) {
+      const days = of(h), spd = commonest(days.map(d => d.spd)), spn = commonest(days.map(d => d.spn));
+      if (guide?.day && spd > guide.day[1] && days.some(d => finite(d.h1d))) {
+        settings.push({ id: 'day', houses: [h], home: spd, at: SEASON.dayStops.filter(v => v < spd), suggested: Math.round((guide.day[0] + guide.day[1]) / 2), guide: guide.day, costsCrop: false });
+      }
+      // What drying leaves in the weeks outside air is as damp. Warmer nights cost the crop, so this starts where it was.
+      const left = days.filter(inWarm), damp = left.length ? seasonTotals(left, { dry: true })[h].damp : 0;
+      if (guide?.night && damp >= 10) {
+        const kept = left.filter(d => finite(d.night));
+        settings.push({ id: 'warm', houses: [h], home: spn, at: SEASON.nightStops.filter(v => v > spn), suggested: spn, guide: guide.night, costsCrop: true,
+          from: SEASON.warmFrom, to: SEASON.warmTo, averaged: round(mean(kept.map(d => d.night)), 0),
+          warmer: Object.fromEntries(SEASON.nightStops.map(v => [v, round(mean(kept.map(d => Math.max(0, v - d.night))), 1)])) });
+      }
+    }
+    const wet = ['a', 'b'].filter(h => now[h]?.damp >= 10);
+    if (wet.length) settings.push({ id: 'dry', houses: wet, home: false, at: [true], suggested: true, humidity: SEASON.damp, costsCrop: false });
+    for (const h of ['a', 'b']) {
+      const weak = of(h).filter(weakNight);
+      if (h === 'a' && weak.length >= 5) checks.push({ id: 'lit', house: h, nights: weak.length, from: weak[0].date, to: weak.at(-1).date,
+        hours: round(mean(weak.map(d => d.h1h)), 0), night: round(mean(weak.map(d => d.night)), 0), setPoint: commonest(weak.map(d => d.spn)) });
+    }
+    // Two houses built alike, both told to open wide on the same day: the hotter one's vents are worth a look.
+    const a = new Map(of('a').map(d => [d.date, d]));
+    const pairs = of('b').map(d => [a.get(d.date), d]).filter(([x, y]) => x?.ventday >= 90 && y.ventday >= 90 && finite(x.max) && finite(y.max));
+    const by = pairs.length ? mean(pairs.map(([x, y]) => y.max - x.max)) : 0, hotter = pairs.filter(([x, y]) => y.max > x.max).length;
+    if (pairs.length >= 10 && by >= 2 && hotter >= pairs.length * 0.75) checks.push({ id: 'wide', house: 'b', days: pairs.length, hotter, by: round(by, 0) });
+    const stray = of('b').filter(strayNight);
+    if (stray.length >= 7) checks.push({ id: 'stray', house: 'b', nights: stray.length, from: stray[0].date, to: stray.at(-1).date,
+      night: round(mean(stray.map(d => d.night)), 0), setPoint: commonest(stray.map(d => d.spn)) });
+    const order = ['day', 'dry', 'warm'];
+    return { now, settings: settings.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)), checks, canSend: false };
+  }
+
   // Read a single private archive response. Prefer the study metrics to
   // generic day summaries, and never let a partial log replace a whole day.
   function archiveClimate(day, asOf, zone) {
@@ -4808,7 +4919,7 @@
       action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
   }
 
-  const api = { doorContext, climateReadings, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
+  const api = { doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
     weekPlan, removalRecord, answered, digest,

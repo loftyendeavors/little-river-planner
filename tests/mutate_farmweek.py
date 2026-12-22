@@ -17,6 +17,19 @@ app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
 faults = {
     "node": [
+        ('season saves more day heat than was burned', "farmcore.js", 'hours -= Math.min(d.h1d * share, d.h1at?.[moves.day] ?? 0);', 'hours -= d.h1d * share;', 'season day heat: 68'),
+        ('season charges a higher day set point', "farmcore.js", '&& !weak && moves.day < d.spd)', '&& !weak)', 'season day heat: a day'),
+        ('season dries an open house', "farmcore.js", '(1 - SEASON.clears[how] * (1 - open))', '(1 - SEASON.clears[how])', 'season drying'),
+        ('season drying is free', "farmcore.js", 'dollars += SEASON.ventDollars * (t - d.onight) * (1 - open);', 'dollars += 0;', 'season drying'),
+        ('season vents cool below outside', "farmcore.js", 'Math.max(d.omax, d.max - moves.wide)', 'd.max - moves.wide', 'season vents mended'),
+        ('season warms every house', "farmcore.js", 'finite(moves.warm) && tomato && inWarm(d)', 'finite(moves.warm) && inWarm(d)', 'season warm nights'),
+        ('season cuts day heat in every house', "farmcore.js", 'if (tomato && finite(moves.day)', 'if (finite(moves.day)', 'season tomato settings'),
+        ('season warms the whole season', "farmcore.js", 'finite(moves.warm) && tomato && inWarm(d)', 'finite(moves.warm) && tomato', 'season warm nights'),
+        ('season starts warm nights moved', "farmcore.js", 'suggested: spn, guide: guide.night', 'suggested: 72, guide: guide.night', 'season offers'),
+        ('season says it can send', "farmcore.js", 'checks, canSend: false };', 'checks, canSend: true };', 'season offers'),
+        ('season calls a few nights a fault', "farmcore.js", 'if (stray.length >= 7)', 'if (stray.length >= 1)', 'season faults: a few'),
+        ('season misses weak heat', "farmcore.js", 'd.night <= d.spn - 2;', 'd.night <= d.spn - 20;', 'season faults: three'),
+        ('season reads a gap as zero', "farmcore.js", 'const half = n => n >= days.length / 2;', 'const half = n => true;', 'season gaps'),
         ("midday asks at exactly 85", "farmcore.js", "d.highF > 85).sort", "d.highF >= 85).sort", "midday heat"),
         ("midday reaches back a fourth day", "farmcore.js", "d?.date >= addDays(date, -2)", "d?.date >= addDays(date, -3)", "midday heat"),
         ("midday ignores a one band disagreement", "farmcore.js", "meter.band !== balance", "false", "midday disagreement"),
@@ -473,6 +486,8 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
     copy = Path(tmp) / "app"
     shutil.copytree(app, copy)
     (copy / "tests").mkdir()
+    season = Path("docs/data/houses-climate-2026")   # the 2026 record the season lines read
+    shutil.copytree(tests.parent / season, copy / season)
     checks = [copy / "tests" / name for name in ("farmweek_test.cjs", "farmcore_test.cjs")]
     for check in checks:
         shutil.copy2(tests / check.name, check)

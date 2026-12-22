@@ -34,6 +34,10 @@ All three houses have no data for Jun 9–11 2026. HeadGrower logs only the cont
   - `house`, `utc_hour`, `local_date`, `local_hour` (the log's own timestamp, not the controller's clock, which drifts).
   - `temp_f`, `rh_pct`: the hour's mean of the 2-minute readings. `readings`: how many humidity readings are in it.
   - No rows for Jun 8 (afternoon) to Jun 12 (morning) in both houses, or Apr 15 to 22 in House B (one stray hour on Apr 19). House B's early April hours hold 1 to 9 readings, not 30. One blank hour on Nov 1.
+- `season_days_2026.csv` (added Dec 22, 2026, for #1021): one row a house a day, Apr 2 – Nov 12, from the 2-minute log. Beside `houses_daily_inside_outside.csv` it is what the season rules read. The greenhouse service writes the same fields for new days.
+  - `night_open`: share of the night (20:00–05:00) a vent or the louvers were open. `sun_mj`: the day's solar radiation, MJ/m².
+  - House A only: `h1_day`, Heat 1 hours in the DIF and DAY stages; `h1_at_66` to `h1_at_74`, those hours while the house already stood at that temperature.
+  - `set_day`, `set_night`: day and night set points, °F.
 - `glass_daily.csv`: full dates, fewer columns (no humidity sensor): `date, n, mean, min, max, day, night, h1h, h2h, c1h, ventday, t90h, t95h, sp`.
 - `hya_daily.csv` (Feb 15 – Dec 19 2026, dates MM-DD) and `hya_daily_2025.csv` (Jun 1 2025 – Feb 14 2026, full dates): outside weather, Hyannis airport (HYA) hourly METAR from the Iowa Environmental Mesonet. Columns:
   - `n`: hourly reports that day.
