@@ -2969,9 +2969,6 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .guideCaption strong{font-size:17px}
 
 /* Wicked Oyster's crops on one page of pictures, in place of a card a crop. */
-.pickName{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;padding:9px 12px 0}
-.wishPick .pickName b{padding:0;overflow-wrap:normal}
-.pickName em{flex:none;font-style:normal;font-size:13px;color:#56695d}
-.pickWhen{display:flex;gap:2px;padding:7px 12px 11px}
-.pickWhen i{flex:1;font-style:normal;font-size:11px;font-weight:600;line-height:17px;text-align:center;border-radius:4px;color:#8b998e;background:#eef2ec}
-.pickWhen i.in{background:#bfe0b4;color:#1d4a33}
+.pickPage .wishPick b{padding:10px 12px 0}
+.pickWhen{display:block;padding:3px 12px 12px;font-size:14px;font-weight:560;line-height:1.3;color:#2d6b49}
+.priceTag{position:absolute;left:8px;bottom:8px;font-size:13px;font-weight:650;line-height:1;padding:6px 9px;border-radius:99px;background:rgb(255 255 255/.94);color:#16382a;box-shadow:0 1px 5px rgb(10 35 22/.26)}

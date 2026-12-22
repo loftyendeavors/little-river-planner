@@ -468,6 +468,17 @@ function landing(d:Saved):Saved{
   const mine=answered(cardsOf(),d)&&cardsOf().some(({row})=>selectedFor(row,{...d,requests:[]},'My picks'))
   return {...d,calendar:{kind:offered()[0],...d.calendar,month:'',mode:'Season',scope:mine?'My picks':'All',focus:-1}}
 }
+// The months a crop is picked, in words anyone reads the same way: Jun–Jul, Sep–Nov.
+function seasonWords(weekly:number[],months:Month[]){
+  const out:string[]=[]
+  for(let i=0;i<months.length;i++){
+    if(!months[i].weeks.some(w=>weekly[w]))continue
+    let j=i
+    while(months[j+1]?.weeks.some(w=>weekly[w]))j++
+    out.push(MON[months[i].m]+(j>i?'–'+MON[months[j].m]:''));i=j
+  }
+  return out.join(', ')
+}
 // Every crop on one page of pictures. A tap is a yes; what is not tapped is simply not picked, never a no.
 function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,done:()=>void}){
   const [kinds,look]=useState<Row|null>(null)
@@ -493,10 +504,9 @@ function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,don
         <div className="wishGrid">{cardsOf().filter(c=>groupOf(c.row)===g).map(({row:r})=>{
           const peek=r.varieties.length>1?[...new Set(r.varieties.map(v=>v.photo))].filter(id=>id&&id!==r.photo&&HAVE.has(id)).slice(0,3):[]
           return <div key={r.id} className={'wish'+(on(r)?' isOn':'')}>
-            <button className="wishPick" aria-pressed={on(r)} aria-label={foodName(r)+', '+priceOf(r)} onClick={()=>tap(r)}>
-              <span className="wishPhoto"><Pic id={r.photo}/><i>{on(r)?<Check size={19} strokeWidth={3}/>:<Plus size={19} strokeWidth={2.4}/>}</i></span>
-              <span className="pickName"><b>{r.name}</b><em>{priceOf(r)}</em></span>
-              <span className="pickWhen" aria-hidden="true">{months.map(m=><i key={m.y+'-'+m.m} className={m.weeks.some(i=>harvest(r)[i])?'in':''}>{MON[m.m][0]}</i>)}</span>
+            <button className="wishPick" aria-pressed={on(r)} aria-label={foodName(r)+', '+seasonWords(harvest(r),months)+', '+priceOf(r)} onClick={()=>tap(r)}>
+              <span className="wishPhoto"><Pic id={r.photo}/><i>{on(r)?<Check size={19} strokeWidth={3}/>:<Plus size={19} strokeWidth={2.4}/>}</i><span className="priceTag">{priceOf(r)}</span></span>
+              <b>{r.name}</b><span className="pickWhen">{seasonWords(harvest(r),months)}</span>
             </button>
             {!!peek.length&&<button className="peek" aria-label={r.varieties.length+' kinds of '+foodName(r)} onClick={()=>look(r)}>
               {peek.map(id=><i key={id}><Pic id={id}/></i>)}{r.varieties.length>peek.length&&<em>+{r.varieties.length-peek.length}</em>}</button>}
@@ -1428,8 +1438,7 @@ function Steps({at,done,steps}:{at:number,done:number[],steps:StepName[]}){
 function Guide({kind}:{kind:'calendar'|'list'}){
   const list=kind==='list'
   return <ol className="guide" aria-label="How it works in three steps">
-    <li><div className="guideArt artPick" aria-hidden="true">{list?<><span className="gTile"><Check size={16} strokeWidth={3}/></span><span className="gTile"><Check size={16} strokeWidth={3}/></span><span className="gTile"/></>:
-      <><span className="gKey">No</span><span className="gKey yes">Yes</span></>}</div><b>{list?'Tap what you’d use':'Say yes'}</b></li>
+    <li><div className="guideArt artPick" aria-hidden="true"><span className="gTile"><Check size={16} strokeWidth={3}/></span><span className="gTile"><Check size={16} strokeWidth={3}/></span><span className="gTile"/></div><b>Tap what you’d use</b></li>
     <li><div className="guideArt artSet" aria-hidden="true"><span className="gRound"><Plus size={16}/></span><span className="gWeeks"><i/><i/><i/><i/></span></div><b>{list?'Amounts, if you like':'Set it once'}</b></li>
     <li><div className="guideArt artSend" aria-hidden="true"><span className="gKey yes">Send</span><span className="gSent"><Check size={18} strokeWidth={3}/></span></div><b>Send</b></li>
   </ol>
@@ -2123,12 +2132,12 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       </div>}
     {!!data.changes?.length&&<button className="changedAlert" onClick={()=>changeSheet('review')}>Harvest changed · Review {data.changes.length} {data.changes.length===1?'date':'dates'}<ChevronRight size={16}/></button>}
     <Steps at={plan.count?waiting?2:-1:1} done={[0,...(plan.count?[1]:[]),...(plan.count&&!waiting?[2]:[])]} steps={[
-      {name:'Pick',go:()=>changeSheet('choices'),label:'Pick. Change the crops you said yes to'},
+      {name:'Pick',go:()=>redo(true),label:'Pick. Change your crops'},
       {name:'Amounts',go:()=>navigate('Season'),label:'Amounts. See the season'},
       {name:plan.count&&!waiting?'Sent':'Send',go:()=>changeSheet('review'),label:'Send. Review your plan'}]}/>
     <div className="calendarBar">
       <h1>{season?'Season guide':MONTH[month.m]+' '+month.y}{season&&<small> {year}</small>}</h1>
-      <button className="retakeInterview" onClick={()=>redo(true)}><Repeat2 size={16} aria-hidden="true"/>Retake interview</button>
+      <button className="retakeInterview" onClick={()=>redo(true)}><Repeat2 size={16} aria-hidden="true"/>Change picks</button>
       <div className="calMode" role="group" aria-label="Calendar view">
         <button aria-pressed={mode==='Season'} onClick={()=>navigate('Season')}><ChartNoAxesGantt size={18}/>Season</button>
         <button aria-pressed={mode==='Month'} onClick={()=>navigate('Month')}><CalendarDays size={17}/>Month</button>
@@ -2174,7 +2183,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
       <button className="quiet" onClick={()=>suggest('')}><MessageSquareText size={17}/>Suggest a new variety</button>
       <NotesButton/>
       <HelpKey words/>
-      <button className="quiet retakeLow" onClick={()=>redo(true)}><Repeat2 size={17} aria-hidden="true"/>Retake interview</button>
+      <button className="quiet retakeLow" onClick={()=>redo(true)}><Repeat2 size={17} aria-hidden="true"/>Change picks</button>
     </div>
     <p className="foot">{SNAP.farm.name} · {year} plan{SNAP.updated?' · Updated '+md2(SNAP.updated):''}</p>
     {!sheet&&waiting&&<div className="unsentBar">
@@ -2596,7 +2605,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { nudge, everyWeek, usualPlan, wishCrop, cropName, listNotes, listWaiting, listWords, readList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
+export { nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listNotes, listWaiting, listWords, readList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')

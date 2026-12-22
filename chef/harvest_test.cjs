@@ -59,6 +59,12 @@ mount(readPublished({sheet}),[])
   assert.ok(!everyWeek(crop,undefined,1,2,[q('gone',[5],1,'sent')]).weeks.includes(5))
   // A week inside a request already sent never carries that request's other weeks along.
   assert.deepEqual(everyWeek(crop,undefined,1,2,[q('sent',[0,1,5],1,'sent')]).weeks,[1,2])
+  // Months in words, with a gap said as a gap.
+  const four=[{m:4,weeks:[0]},{m:5,weeks:[1,2]},{m:6,weeks:[3]},{m:7,weeks:[4]}]
+  const {seasonWords}=mod.exports
+  assert.equal(seasonWords([0,0,3,1,1],four),'Jun–Aug')
+  assert.equal(seasonWords([2,0,0,0,1],four),'May, Aug')
+  assert.equal(seasonWords([0,0,0,0,0],four),'')
   // The finger points at one thing at a time, in the order of the job.
   const {hintFor}=mod.exports, on=(...there)=>q=>there.some(x=>q.includes(x)), none=()=>false
   assert.equal(hintFor(on('.answers'),none),'yes')
