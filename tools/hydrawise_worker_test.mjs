@@ -50,17 +50,18 @@ function hydrawise() {
 }
 /**
  * A stand-in for the connection Hydrawise's own app uses: a sign-in, and each clock's programs, read and saved whole as pydrawise's published calls do.
+ * A zone saved at 0 minutes leaves the program, as Hydrawise's own page warns (Dec 21, 2026).
  * It alone knows which clocks are connected: the published list says 'Unknown' (as the live one does, Dec 21, 2026).
  */
 function schedules(hw) {
-  const app = { user: 'planner@farm.example', password: 'a made-up password', id: 'an-app', secret: 'its-secret', signins: 0, tokens: new Set(), calls: [], saves: [], next: 900, zones: {}, programs: {}, mode: 'STANDARD', heard: {}, limit: 0, refuse: '', lose: false, bend: null, broken: false, deaf: false };
-  const zone = (c, n) => ({ id: c * 100 + n, name: app.zones[c][n], number: { value: n } });
+  const app = { user: 'planner@farm.example', password: 'a made-up password', id: 'an-app', secret: 'its-secret', signins: 0, tokens: new Set(), calls: [], saves: [], next: 900, zones: {}, programs: {}, mode: 'STANDARD', heard: {}, limit: 0, refuse: '', lose: false, bend: null, broken: false, deaf: false, percent: {}, drop: true };
+  const zone = (c, n) => ({ id: c * 100 + n, name: app.zones[c][n], number: { value: n }, wateringSettings: { fixedWateringAdjustment: n in app.percent ? app.percent[n] : 100 } });
   app.program = (c, name, days, startTimes, minutes, more = {}) => { const p = { __typename: 'StandardProgram', id: app.next++, name, schedulingMethod: { value: 0 }, monthlyWateringAdjustments: Array(12).fill(100), startTimes, daysRun: days, standardProgramDayPattern: 'dow',
     ignoreRainSensor: false, timeRange: { validFrom: null, validTo: null }, conditionalWateringAdjustments: [{ id: 5, label: 'Forecast below 68°F' }], minutes, ...more }; app.programs[c].push(p); return p; };
   app.see = c => app.programs[c].map(({ minutes, ...p }) => ({ ...p, applications: Object.entries(minutes).map(([n, m]) => ({ zone: zone(c, Number(n)), runTimeGroup: { duration: m } })) }));
   const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   const set = v => ({ name: v.name, schedulingMethod: { value: v.type }, monthlyWateringAdjustments: v.months, startTimes: v.starts, daysRun: DAYS.filter((_, i) => v.days[i] === '1'), standardProgramDayPattern: 'dow', ignoreRainSensor: v.rain,
-    timeRange: { validFrom: v.from, validTo: v.to }, conditionalWateringAdjustments: v.rules.map(id => ({ id, label: 'Forecast below 68°F' })), minutes: Object.fromEntries(v.zones.map(z => [z.zoneNumber, z.runDuration])) });
+    timeRange: { validFrom: v.from, validTo: v.to }, conditionalWateringAdjustments: v.rules.map(id => ({ id, label: 'Forecast below 68°F' })), minutes: Object.fromEntries(v.zones.filter(z => !app.drop || z.runDuration > 0).map(z => [z.zoneNumber, z.runDuration])) });
   app.fetch = async (address, init) => {
     const answer = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
     if (init.method !== 'POST') return answer('no', 405);
@@ -341,6 +342,34 @@ a = await post(f, 'hw/schedule/putback', { controller: 11, zones: [1] });
 check('one of them alone cannot be put back once the days changed for both', !a.ok && /change for all of them together/.test(a.zones[0].why), a);
 a = await post(f, 'hw/schedule/putback', { controller: 11, zones: [1, 2] });
 check('both together can', a.ok && minutesOf(f, 11, 'Summer')[1] === 20 && minutesOf(f, 11, 'Summer')[2] === 30 && f.app.programs[11][0].daysRun.length === 7, { a, p: f.app.programs[11] });
+
+// a neighbour at 0 minutes, and what Hydrawise adds of its own
+f = await start(); f.app.programs[11][0].minutes[2] = 0; let was = held(f, 11);
+a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'] });
+check('a program with a neighbour at 0 min is not saved, for that could drop the neighbour', !a.ok && /Hill garden at 0 min/.test(a.zones[0].why) && !f.app.saves.length && held(f, 11) === was, a);
+a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'] }, { station: 2, seconds: 600, starts: ['05:00'] });
+check('with minutes for both it is', a.ok && minutesOf(f, 11, 'Summer')[1] === 15 && minutesOf(f, 11, 'Summer')[2] === 10, a);
+a = await post(f, 'hw/schedule/putback', { controller: 11, zones: [2] });
+check('put back to 0 min gives no water, whether Hydrawise keeps the zone at 0 or drops it', a.ok && !minutesOf(f, 11, 'Summer')[2] && minutesOf(f, 11, 'Summer')[1] === 15, { a, p: f.app.programs[11] });
+a = await week(f, 11, { station: 1, seconds: 1200, starts: ['05:00'] });
+check('and is not taken for a change somebody made in Hydrawise', a.ok && minutesOf(f, 11, 'Summer')[1] === 20, a);
+for (const [what, bend, why] of [['a rule that waters longer when hot', p => { p.conditionalWateringAdjustments = [{ id: 8, label: 'Water longer when hot' }]; }, /Water longer when hot/], ['a rule it has never met', p => { p.conditionalWateringAdjustments = [{ id: 77, label: 'Something new' }]; }, /Something new/],
+  ['a month over 100%', p => { p.monthlyWateringAdjustments = [100, 100, 100, 100, 100, 100, 130, 100, 100, 100, 100, 100]; }, /monthly adjustment/], ['a program that sets its own minutes', p => { p.schedulingMethod = { value: 2 }; }, /program type/]]) {
+  f = await start(); bend(f.app.programs[22][0]); a = await week(f, 22, { station: 1, seconds: 840 });
+  check(`${what} could pass the zone's longest run: refused, and named`, !a.ok && why.test(a.zones[0].why) && !f.app.saves.length, a);
+}
+f = await start(); f.app.percent[4] = 130; a = await week(f, 11, { station: 4, seconds: 600 });
+check('so could a zone set over 100% in Hydrawise, in a program of its own too', !a.ok && /130%/.test(a.zones[0].why) && !f.app.saves.length, a);
+f = await start(); f.app.programs[22][0].conditionalWateringAdjustments = [{ id: 9, label: '80%+ chance of rain' }, { id: 11, label: '0.1in+ rainfall last day' }]; a = await week(f, 22, { station: 1, seconds: 840 });
+check('rules that only hold a run back for rain stay, and are told', a.ok && a.zones[0].rules.length === 2, a);
+
+// a send that did not go
+f = await start(); f.app.refuse = 'Busy'; await week(f, 22, { station: 1, seconds: 840 }); f.app.refuse = ''; f.app.programs[22][0].minutes[1] = 12;   // the owner sets 12 himself
+await week(f, 22, { station: 1, seconds: 900 }); a = await post(f, 'hw/schedule/putback', { controller: 22, zones: [1] });
+check('a send that did not go leaves no "before": Put back gives what was there at the first that did', a.ok && f.app.programs[22][0].minutes[1] === 12, { a, p: f.app.programs[22] });
+f = await start(); f.app.program(11, 'Late', WEEK, ['20:00'], { 4: 5 }); f.app.calls.length = 0; f.app.limit = 1;
+a = await week(f, 11, { station: 1, seconds: 900, starts: ['05:00'] }, { station: 4, seconds: 600, starts: ['20:00'] });
+check('once Hydrawise asks for a pause nothing more is sent, and what did not go is said not to have gone', !a.ok && a.zones.every(z => z.took === false && /pause/.test(z.why)) && f.app.calls.length === 2 && !(await status(f, f.t)).waiting.length, { a, calls: f.app.calls });
 
 // tomorrow's test: a zone in no program
 f = await start('Barn clock:4'); const bare = held(f, 11);
