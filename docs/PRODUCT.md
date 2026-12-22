@@ -193,6 +193,7 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 21, 2026 | **Restaurant orders say each fact once** (4:37 pm: "how can it be both more simple and more information dense?"; 5:02 pm, on the drawn round: "This looks good, let's save and build tomorrow"). One row a crop on every tab. An order starts as the kitchen asked and one press approves it; the grower cuts an amount or takes a crop off. The list is by delivery day, each crop a photo with its amount. Packing has a typed amount and a round tick, no − and +; declining an approved order goes through Undo. |
 | Dec 21, 2026 | **Climate: Season, Coming week and Doors are kept** (Coming week and Doors 1:21 pm, Season 3:55 pm). Season is settings that move on a scale, with arrows and three totals, no charts. Building starts no earlier than Tuesday, Dec 22, 9 am. See "Houses". |
 | Dec 21, 2026 | **The farm's Orders page is the one in the film** (10:34 am: "I want a page like what was show in the video"; 10:40 am: develop the first draft from it): Orders, Harvest sheet, Inventory. Drawing: `docs/design/chef-orders/`. Built by #977, with Undo (#978) and QuickBooks (#979) apart. The Dec 20 redraws of this page stay halted. |
 | Dec 20, 2026 | The assistant is named Scout, not River (4:48 pm; #950). See "Scout, the planner's assistant". |
