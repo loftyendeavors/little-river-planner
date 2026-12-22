@@ -35,7 +35,8 @@ HUNT = """() => {
     'Skip sow basil', 'Delay sow cabbage until tomorrow', 'Mark Ember Field in House A bed 2 for personal use', 'Set planting length of Ember Field in House A bed 2 to 40 ft'];
   const words = ('some most half part few several couple dozen lot lots plenty rest all every each none no not nearly almost about roughly maybe mostly partly another more less ' +
     'extra fewer first second last next before after since until up off out over under without except but or plus minus tomorrow friday week days ago later yet still would could should ' +
-    'want need order chef bad culled damaged lost spare 5 20 1/2 25% trays rows plants boxes oz kg row house tower crate if when planned expected trying started failed forgot').split(' ');
+    'want need order chef bad culled damaged lost spare 5 20 1/2 25% trays rows plants boxes oz kg row house tower crate if when planned expected trying started failed forgot ' +
+    '½ ¼ ¾ & + % × ~ foot feet line lines harvest window').split(' ');
   const card = q => {
     const d = R.parse(q), p = d && !d.reject && R.plan(d);
     return p && p.apply ? JSON.stringify([p.heading, p.rows, p.warning]) : null;
@@ -46,7 +47,7 @@ HUNT = """() => {
     for (const word of words)
       for (let i = 0; i <= parts.length; i++) {
         const q = [...parts.slice(0, i), word, ...parts.slice(i)].join(' ');
-        if (word === 'days' && /personal|length/.test(q)) continue;   // a word of those commands (“days to harvest”) with nothing to change
+        if (word === 'harvest' && /picked/.test(q)) continue;   // a word of the harvest command itself
         if (card(q) === mine) ignored[q] = 'the same card';
       }
   }
@@ -294,9 +295,29 @@ def run(browser, width):
               "I counted 30 Sable Sprite seeds on Friday", "Counted 30 seeds Sable Sprite 2027-06-01", "We picked 8 lb tomatoes in House A bed 2 the day before today",
               "Mark Sable Sprite lettuce in North Field bed 4 for personal use", "I transplanted Juniper Rose in the greenhouse",
               "I transplanted Juniper Rose in North Field bed 2, bed 3", "Finish sowing basil by Friday", "I picked up to 8 lb tomatoes in House A bed 2",
-              "I would have picked 8 lb tomatoes in House A bed 2", "I picked 8 lb cherry tomatoes in House A bed 2"]:
+              "I would have picked 8 lb tomatoes in House A bed 2", "I picked 8 lb cherry tomatoes in House A bed 2",
+              "Skip ½ of the cabbage sowing", "Mark ½ of Ember Field in House A bed 2 for personal use", "I sowed ¼ of the basil",
+              "Set planting length of Ember Field in House A bed 2 to 40½ ft", "Mark a foot of Ember Field in House A bed 2 for personal use",
+              "Mark a line of Ember Field in House A bed 2 for personal use", "Mark the harvest today of Ember Field in House A bed 2 for personal use",
+              "Mark Ember Field in House A bed 2 for personal use until this evening", "Skip sow basil until this afternoon"]:
         text = ask(q)
         check("not offered: " + q, not confirm.count() and body.locator("button", has_text="planted").count() == 0, text)
+    # A correction that names a bed may carry nothing else, or what else it said would be dropped from the card.
+    for first, second in [("Mark Ember Field in House A bed 2 for personal use", "Only half of House A bed 2"),
+                          ("Mark Ember Field in House A bed 2 for personal use", "Actually 20 ft of House A bed 2"),
+                          ("Mark Ember Field in bed 2 for personal use", "House A bed 2, 20 ft only"),
+                          ("Mark Ember Field in bed 2 for personal use", "House A bed 2 after Friday"),
+                          ("I picked 8 lb tomatoes in House A bed 2", "House A bed 3, 6 lb on Friday")]:
+        page.keyboard.press("Escape")
+        page.keyboard.press("Alt+k")
+        ask(first)
+        text = ask(second)
+        check("correction not offered: " + second, not confirm.count(), text)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    text = ask("Mark Ember Field in bed 2 for personal use")
+    text = ask("House A bed 2")
+    check("a correction that only names the bed still works", confirm.count() == 1 and "Ember Field" in text, text)
     text = ask("I picked 24 heads lettuce in North Field bed 6")
     check("a crop sold by the head can be picked, the one being picked first", text.index("picking now") < text.index("first pick"), text)
     # Two sowings of one variety in one bed: the grower has to be able to tell them apart, before and after choosing.

@@ -273,8 +273,7 @@ window.LRFRiverActions = (() => {
     delay: 'delay postpone reschedule move task job sow sowing transplant hardening potting',
     skipTask: 'skip task job sow sowing transplant hardening potting',
     taskNote: 'add leave note task job sow sowing transplant hardening potting',
-    planting:
-      'set mark make record change update planting length harvest days maturity dtm window drip tape lines line personal use commercial sale ft feet foot as',
+    planting: 'set mark make record change update as',
     reply: 'i mean meant',
   };
   const DAY = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun';
@@ -283,6 +282,8 @@ window.LRFRiverActions = (() => {
       DAY +
       ')|today|yesterday|tomorrow|this (?=morning|afternoon|evening)|\\d{4} \\d\\d \\d\\d)(?: ?(?:morning|afternoon|evening))? '
   );
+  // A character norm() would drop (½, %, +, &, /) could carry meaning, so it stops the offer rather than vanish.
+  const odd = q => (String(q ?? '').match(/[^\p{L}0-9\s.,'’"“”:#!?()\u2013-]/u) || [''])[0];
   function unread(q, kind) {
     if (!WORDS[kind]) return '';
     let t =
@@ -305,13 +306,18 @@ window.LRFRiverActions = (() => {
     if (day) {
       const now = /^(?:today|this $)/.test(day[2]),
         ahead = /^(?:until|till|by|to) /.test(day[1] || '');
-      if (!now && (['count', 'planting', 'reply'].includes(kind) || (ahead && kind !== 'delay') || !dateOf(q))) return day[0].trim();
+      if ((ahead && kind !== 'delay') || (!now && (['count', 'planting', 'reply'].includes(kind) || !dateOf(q)))) return day[0].trim();
       take(WHEN);
     }
     // one amount
     if (kind === 'harvest' || kind === 'count')
       t = t.replace(spelled, w => numberWords[w]).replace(new RegExp(' \\d+(?: \\d+)? (?:' + Object.keys(units).join('|') + ') '), ' ');
-    if (kind === 'planting' && !/\b(?:personal|commercial|sale)\b/.test(t)) take(/ \d+(?: \d+)?(?: (?:ft|feet|foot|days?))? /);
+    if (kind === 'planting') {
+      if (!/\b(?:personal|commercial|sale)\b/.test(t)) take(/ \d+(?: \d+)?(?: (?:ft|feet|foot|days?))? /);
+      take(
+        / (?:the )?(?:planting length|length of (?:the )?planting|days to harvest|days to maturity|dtm|harvest window|harvest days|drip lines|tape lines|lines of tape|drip tape lines|personal use|commercial(?: use)?|for sale|sale) /
+      );
+    }
     const vocabulary = new Set((SMALL + ' ' + WORDS[kind]).split(' '));
     return t
       .split(' ')
@@ -384,6 +390,8 @@ window.LRFRiverActions = (() => {
       return { reject: 'Give one definite request at a time.' };
     if (!kind) return null;
     if (['menu', 'undo', 'redo'].includes(kind)) return d;
+    const sign = odd(kind === 'taskNote' ? q.split(':')[0] : q);
+    if (sign) return { reject: `I can’t read “${sign}”, so nothing is offered. Say it in words and whole numbers.` };
     if (['harvest', 'count'].includes(kind) && !told(q, kind))
       return { reject: kind === 'harvest' ? 'Say what was picked, for example “I picked 8 lb tomatoes in House A bed 2”.' : 'Say what you counted, for example “Count 30 seeds Sable Sprite”.' };
     if (
@@ -1077,7 +1085,7 @@ window.LRFRiverActions = (() => {
       a.qty == null
     )
       return { ...d, qty: Number(input), invalid: false };
-    if (/\b(?:never|dont|not|didnt|or|except|ignore|cancel)\b/.test(norm(reply))) return null;
+    if (odd(reply) || /\b(?:never|dont|not|didnt|or|except|ignore|cancel)\b/.test(norm(reply))) return null;
     if (info.choices?.length && !/\b(?:not|never|dont|no|or|except)\b/.test(norm(reply))) {
       const n = numberWords[t] || Number(t);
       const picks = info.choices.filter(c => norm(c.label) === t);
@@ -1096,6 +1104,7 @@ window.LRFRiverActions = (() => {
     if (['pick', 'crop', 'variety'].includes(info.slot) && unread(input, 'reply')) return null;
     if (info.slot === 'pick' && !/\bbed\b/.test(t)) return { ...d, crop: input };
     if (['bed', 'pick'].includes(info.slot) || (/\bbed \d+\b/.test(t) && ['harvest', 'job', 'planting'].includes(d.kind))) {
+      if (unread(input, 'reply')) return null;
       const loc = bedFrom({ query: t }, null);
       if (loc.id) return { ...d, bed: loc.id, pick: null, plant: null };
     }
