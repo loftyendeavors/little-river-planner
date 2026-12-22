@@ -947,6 +947,13 @@
       for (const c of source?.app?.state?.plan?.customers || []) if (c?.id && c.name && c.active!==false && c.kind!=='retail' && !c.retail) seen.set(c.id,{id:c.id,name:c.name});
       return [...seen.values()].sort((a,b)=>a.name.localeCompare(b.name));
     };
+    // Always under the tabs: connecting is the filled button until it is done, then a plain one beside what is connected.
+    function booksBar() {
+      if (!data.quickbooks) return '';
+      const off = data.mode==='off';
+      return `<div class="fo-books"><span><b>${off?'QuickBooks isn’t set up yet':'QuickBooks connected'}</b><small>${off?'You can finish packing and send invoices once it is.':data.mode==='sandbox'?'Practice company':'The farm’s own books'}</small></span>
+        ${button('qb',off?'Connect QuickBooks':'Settings',off?'class="big main"':'aria-label="QuickBooks settings"')}</div>`;
+    }
     function booksForm() {
       const q = modal.qb, close = button('close','Close','class="big"');
       const said = `<p class="late" role="status">${esc(modal.error || '')}</p>`;
@@ -1122,10 +1129,11 @@
       host.innerHTML = `<h2 class="fo-sr">Restaurant orders</h2>
         <div class="fo-top"><nav class="fo-tabs" aria-label="Orders">${tabs.map(([k,i,t])=>button(k,icon(i)+t+(k==='orders' && pending?`<em>${pending}</em>`:''),`aria-pressed="${tab===k}"`)).join('')}</nav>
           ${button('harvest',icon('plus')+'Harvest','class="main" aria-label="Record harvest"')}</div>
+        ${booksBar()}
         <p class="fo-result" role="status" data-changes hidden>Orders changed. ${button('refresh','Refresh')}</p>
         ${modal?'':errorBar}${answer()}${deficits()}
         ${tab==='orders'?ordersTab():tab==='sheet'?sheetTab():stockTab()}
-        <div class="fo-end"><small>${mail}</small>${data.quickbooks?button('qb',data.mode==='off'?'Connect QuickBooks':data.mode==='sandbox'?'QuickBooks · practice':'QuickBooks','class="quiet"'):''}${button('refresh',icon('refresh')+'Refresh','class="quiet"')}</div>
+        <div class="fo-end"><small>${mail}</small>${button('refresh',icon('refresh')+'Refresh','class="quiet"')}</div>
         ${modal?`<dialog class="fo-dialog" aria-label="${{use:'Other use',books:'QuickBooks'}[modal.kind] || 'Record harvest'}"><h3>${{use:'Other use',books:'QuickBooks'}[modal.kind] || 'Record harvest'}</h3>${modal.kind==='use'?useForm():modal.kind==='books'?booksForm():pickForm()}</dialog>`:''}`;
       drawPhotos();
       updatePack();

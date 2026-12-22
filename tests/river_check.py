@@ -404,6 +404,7 @@ def run(browser, width):
       window.fetch = (url, opts) => {
         if (!String(url).endsWith('/river')) return original(url,opts);
         calls.push(JSON.parse(opts.body));
+        if (window.script) return Promise.resolve(Response.json(script.shift()));
         if (calls.length === 2) return Promise.resolve(Response.json({topic:'recordHarvest', answer:'Try 999 lb'}));
         return Promise.resolve(Response.json({ topic:'map', answer:'<b>Review</b>', action:'harvest', quantity:999 }));
       };
@@ -413,7 +414,7 @@ def run(browser, width):
     check("no remote question before explicit consent", ev("calls.length") == 0)
     body.locator("button", has_text="Cloudflare AI").click()
     body.get_by_text("<b>Review</b>", exact=True).wait_for()
-    check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question}] and
+    check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question, "today": "2027-06-27", "reads": []}] and
           "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old, [width, ev("calls"), body.inner_text(), ev(count), old])
     ask("What is a cotyledon?")
     check("one tap covers only one request", ev("calls.length") == 1)
@@ -427,6 +428,30 @@ def run(browser, width):
     body.locator("button", has_text="Cloudflare AI").click()
     body.get_by_text("Try 999 lb").wait_for()
     check("an order is never offered as a pick, whatever the AI calls it", not body.locator("button", has_text="Review harvest").count(), body.inner_text())
+    # The AI asks for a record, the planner reads it here, and only that record goes back.
+    plan_before = ev("JSON.stringify(LRFApp.state.plan)")
+    ev("""calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}}, {look:{kind:'stock',name:'Sable Sprite',day:''}},
+      {topic:'map', answer:'Ember Field tomatoes, 64 plants.'}]""")
+    ask("Tell me about House A bed 2 and my Sable Sprite")
+    body.locator("button", has_text="Cloudflare AI").click()
+    body.get_by_text("Ember Field tomatoes, 64 plants.").wait_for()
+    sent = ev("calls")
+    check("each look-up is read here and sent back alone", len(sent) == 3 and [r["kind"] for r in sent[2]["reads"]] == ["bed", "stock"] and
+          sent[2]["reads"][0]["plantings"][0]["variety"] == "Ember Field" and sent[2]["reads"][1]["rows"][0]["onHand"] == 25, sent)
+    check("no price, note or customer is in what was sent", not any(w in json.dumps(sent).lower() for w in ['"price', '"note', '"customer', '"grown', '"order', '$']), sent)
+    check("the answer says what was sent and offers nothing to confirm", "House A bed 2, Sable Sprite seed" in body.inner_text() and not confirm.count(), body.inner_text())
+    ev("calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 9',day:''}}, {look:{kind:'bed',name:'House A bed 9',day:''}}, {topic:'map', answer:'I don\\'t have that.'}]")
+    ask("Tell me about the ninth bed of House A")
+    body.locator("button", has_text="Cloudflare AI").click()
+    body.get_by_text("I don't have that.").wait_for()
+    check("a missing bed is sent as a gap, and asking twice ends the looking", ev("calls.at(-1).last === true && calls.at(-1).reads.length === 1 && !!calls.at(-1).reads[0].gap"), ev("calls"))
+    ev("calls.length = 0; window.script = [{look:{kind:'prices',name:'lettuce',day:''}}]")
+    ask("Tell me what lettuce is worth")
+    body.locator("button", has_text="Cloudflare AI").click()
+    body.get_by_text("AI unavailable").wait_for()
+    check("a look-up Scout does not have is never read", ev("calls.length") == 1)
+    check("asking changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
+    ev("window.script = null")
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
     check("no draft or undone harvest reappears", not page.is_visible("#pcard") and ev(count) == old)
