@@ -17,3 +17,14 @@ A drawing, not a build: no pull request, nothing in the app changes until the ow
     python3 states.py /tmp/cc/states.png [phone]          # nine states of the card side by side
 
 `cropcard.js` is the card, `cropcard.css` goes at the end of `css/app.css`, `patch.py` wires it into `js/card.js`, `js/mapedit.js` (bed tops in Edit layout) and `index.html`.
+
+## Build from this
+
+**His word, Dec 22, 2026, 4:18 pm: "I think this the one to build."** `look.png` and `look-phone.png` show the card's states on the made-up farm. To make them again, or to press the drawing yourself, no plan of the owner's is needed (the project doc named above cannot be opened from the repository):
+
+    sh tests/setup.sh && D=docs/design/crop-card/round-10 && O=/tmp/cc/app && mkdir -p $O/data
+    node tools/app_folder.cjs "$PWD" $O && cp /tmp/lrf-work/app/data/* $O/data/ && python3 -I $D/patch.py $O $D
+    node tools/build_offline.cjs $O /tmp/lrf-work/scratch/node_modules/@fontsource-variable /tmp/cc/look.html "crop card round 10"
+    mkdir -p /tmp/cc/out && python3 $D/look.py /tmp/cc/look.html /tmp/cc/out
+
+Two faults of the drawing not to carry over: a neighbouring crop's name runs under this planting's hatching (the shared bed in `look.png`), and two short neighbours cut each other's names (Containers).
