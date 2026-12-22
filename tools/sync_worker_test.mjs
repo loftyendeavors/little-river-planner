@@ -1174,6 +1174,17 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   response = SAYS('You have twelve trays ready.');
   got = await (await with_([])).json();
   check('nor is one written as a word', !/twelve/.test(got.answer), got);
+  for (const said of ['Space them eighteen inches apart.', 'About seventy plants.', 'Ninety days to pick.', 'You have a thousand seeds.', 'Twenty-five plants.',
+    'Two hundred and fifty plants.', 'Keep it at 3 degrees.', 'Pick 27 lb.']) {
+    response = SAYS(said);
+    got = await (await with_([BED])).json();
+    check('a figure not in the records is not passed on: ' + said, got.answer !== said && /isn’t in your records/.test(got.answer), got);
+  }
+  for (const said of ['Ember Field, sixty-four plants, picking until July 1.', 'One thing to check: the plants out on Apr 3, 2027.', 'Picking started June 18th.']) {
+    response = SAYS(said);
+    got = await (await with_([BED])).json();
+    check('figures and dates that are in the records are passed on: ' + said, got.answer === said, got);
+  }
   response = LOOKS('orders', 'this week');
   check('a look-up that is not on the list is refused', (await with_([])).status === 502);
   response = LOOKS('bed', 'House A bed 3');

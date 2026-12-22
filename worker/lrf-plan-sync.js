@@ -1648,11 +1648,32 @@ const SCOUT = (() => {
   const schema = last => ({ type: 'object', additionalProperties: false, required: ['action','look','name','day','topic','answer'], properties: {
     action: { type: 'string', enum: last ? ['answer'] : ['look','answer'] }, look: { type: 'string', enum: last ? ['none'] : ['none', ...Object.keys(records)] },
     name: { type: 'string' }, day: { type: 'string' }, topic: { type: 'string', enum: topics }, answer: { type: 'string' } } });
-  // Figures as digits, and the number words a sentence would use for a count. One and two are left out: "one thing to check".
-  const WORDS = { three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, hundred: 100, dozen: 12 };
+  // Figures as digits and as number words, read whole ("twenty-five", "two hundred", "a thousand"). "One" or "two" alone is left out:
+  // "one thing to check". A date is matched as a date (month and day), so its day or year does not pass as any other figure.
+  const UNITS = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+  const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
   const figures = s => {
-    const t = String(s).toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1');
-    return [...(t.match(/\d+(?:\.\d+)?/g) || []).map(Number), ...(t.match(/[a-z]+/g) || []).filter(w => Object.hasOwn(WORDS, w)).map(w => WORDS[w])];
+    const out = [];
+    let t = ' ' + String(s).toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1') + ' ';
+    t = t.replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (m, y, mo, d) => (out.push('date ' + Number(mo) + '-' + Number(d)), ' '));
+    t = t.replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?\b(?:,? \d{4}\b)?/g,
+      (m, mo, d) => (out.push('date ' + (MONTHS.indexOf(mo.slice(0, 3)) + 1) + '-' + Number(d)), ' '));
+    out.push(...(t.match(/\d+(?:\.\d+)?/g) || []).map(Number));
+    let total = 0, cur = 0, words = 0, lone = false, prev = '';
+    const flush = () => { if (words && !(words === 1 && lone)) out.push(total + cur); total = cur = words = 0; lone = false; };
+    for (const w of t.replace(/-/g, ' ').match(/[a-z]+/g) || []) {
+      const u = UNITS.indexOf(w);
+      if (u >= 0) { cur += u + 1; words++; lone = u < 2; }
+      else if (Object.hasOwn(TENS, w)) { cur += TENS[w]; words++; lone = false; }
+      else if (w === 'hundred') { cur = (cur || 1) * 100; words++; lone = false; }
+      else if (w === 'thousand') { total += (cur || 1) * 1000; cur = 0; words++; lone = false; }
+      else if (w === 'dozen') { cur = (cur || 1) * 12; words++; lone = false; }
+      else if (!(w === 'and' && /^(?:hundred|thousand)$/.test(prev))) flush();
+      prev = w;
+    }
+    flush();
+    return out;
   };
   const made = (answer, known) => { const has = new Set(figures(known)); return figures(answer).filter(n => !has.has(n)); };
   const reads = v => Array.isArray(v) && v.length <= LOOKS && v.every(r => Object.hasOwn(records, r?.kind) && records[r.kind](r));

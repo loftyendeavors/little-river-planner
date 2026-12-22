@@ -69,6 +69,30 @@ with sync_playwright() as pw:
             print(("ok   " if got["ok"] else "FAIL ") + q["by"].ljust(8) + q["ask"] + "\n       " + text.replace("\n", " | ")[:260] + ("" if got["ok"] else "\n       -> " + "; ".join(got["why"])))
         if page.is_visible("#pinput"):
             page.keyboard.press("Escape")
+    # The look-ups the AI may ask for. Each reads the plan and changes nothing; a figure is sent only where the plan holds one.
+    reads = page.evaluate("""async () => {
+      const before = JSON.stringify(LRFApp.state.plan), R = LRFScoutReads.read, today = '2027-06-27';
+      const tomato = await R({ kind: 'crop', name: 'tomatoes', day: today });
+      const rows = LRFApp.state.engine.plan.plantings.map(p => ({ p, ...LRFApp.state.engine.calc(p) }))
+        .filter(r => r.c && /^tomato/i.test(r.c.name) && r.last >= LRFEngine.s2d(today));
+      const spacings = new Set(rows.map(r => r.inRow ?? r.c.inRow));
+      return {
+        mixed: new Set(rows.map(r => r.c.name)).size > 1,
+        name: tomato.name, inRow: tomato.inRowInches ?? null, spacings: spacings.size, one: [...spacings][0],
+        bed: !!(await R({ kind: 'bed', name: 'House A bed 2', day: today })).plantings?.length,
+        gap: !!(await R({ kind: 'crop', name: 'Okra', day: today })).gap,
+        told: LRFScoutReads.told({ kind: 'tasks', asked: 'today', gap: 'x' }),
+        same: JSON.stringify(LRFApp.state.plan) === before };
+    }""")
+    for name, ok in [("two crops of one name are both named", not reads["mixed"] or "," in reads["name"]),
+                     ("a spacing is sent only where every planting shares it", reads["inRow"] == (reads["one"] if reads["spacings"] == 1 else None)),
+                     ("a bed is read", reads["bed"]), ("a crop not in the plan is a gap", reads["gap"]),
+                     ("the line under an answer never reads undefined", "undefined" not in reads["told"]),
+                     ("a look-up changes nothing", reads["same"])]:
+        if ok:
+            passed += 1
+        else:
+            failed.append([name, "", [json.dumps(reads)], ""])
     browser.close()
 server.shutdown()
 print(json.dumps({"passed": passed, "of": passed + len(failed), "failed": [f[0] for f in failed], "needs the AI": len(waiting), "details": failed}, ensure_ascii=False))

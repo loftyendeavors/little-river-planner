@@ -88,17 +88,17 @@ window.LRFScoutReads = (() => {
       return { gap: v ? 'That variety has no planting now or later in the plan.' : 'No crop or variety of that name is planted now or later in the plan.', near: v ? [] : near(name, [...names, ...live.map(x => x.name)]) };
     // A figure that differs from planting to planting is left out: each planting's own dates say it.
     const c = mine[0].c,
-      usual = eng.crop(mine[0].planting.cropId),
+      crops = [...new Set(mine.map(r => r.c.name))],
       same = k => (new Set(mine.map(r => r[k] ?? r.c[k])).size === 1 ? (mine[0][k] ?? c[k]) : null),
       now = mine.filter(r => r.field <= day).sort((a, b) => a.first - b.first),
       later = mine.filter(r => r.field > day).sort((a, b) => a.field - b.field);
     const plants = list => list.reduce((n, r) => n + (r.plants || 0), 0);
     return tidy({
-      name: v ? v.name + ' (' + c.name + ')' : c.name,
+      name: v ? v.name + ' (' + c.name + ')' : crops.join(', '),
       day: nice(day),
-      daysToPick: v ? same('dtm') : usual.dtm,
-      inRowInches: v ? same('inRow') : usual.inRow,
-      betweenRowsInches: v ? same('rowSp') : usual.rowSp,
+      daysToPick: same('dtm'),
+      inRowInches: same('inRow'),
+      betweenRowsInches: same('rowSp'),
       plantingsNow: now.length,
       plantsNow: plants(now),
       plantingsLater: later.length,
@@ -225,6 +225,6 @@ window.LRFScoutReads = (() => {
   }
   /** What was sent, in the grower's words, for the line under the answer. */
   const told = r =>
-    ({ bed: r.place || r.asked, crop: r.name || r.asked, tasks: 'jobs for ' + r.day, week: 'jobs ' + r.from + ' to ' + r.to, guide: (r.crop || r.asked) + ' guide', stock: (r.variety || r.asked) + ' seed' })[r.kind];
+    ({ bed: r.place || r.asked, crop: r.name || r.asked, tasks: r.day ? 'jobs for ' + r.day : 'the day’s jobs', week: r.from ? 'jobs ' + r.from + ' to ' + r.to : 'the week’s jobs', guide: (r.crop || r.asked) + ' guide', stock: (r.variety || r.asked) + ' seed' })[r.kind];
   return { read, told };
 })();
