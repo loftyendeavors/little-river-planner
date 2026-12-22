@@ -1577,7 +1577,7 @@
     const rows = mark.key ? rowsShown(host) : [];
     const row = rows.find(r => r.dataset.line === mark.key) || rows[Math.min(Math.max(mark.at, 0), rows.length - 1)];
     const alike = box => (mark.note ? box.querySelector('.tk-note') : [...box.querySelectorAll('[data-act]')].find(el => marksOf(el) === mark.marks));
-    const el = mark.key ? row && (alike(row) || row.querySelector('.tk-words')) : alike(host);
+    const el = mark.key ? row && (alike(row) || row.querySelector('button.tk-words') || row.querySelector('.tk-tick')) : alike(host);
     if (el) el.focus({ preventScroll: true });
   }
   function render() {
@@ -1605,9 +1605,9 @@
     const late = tasks().filter(t => isOpen(t) && t.due < now && (ui.shown.earlier || !isEarlier(t, now))).length;
     const dated = k ? d(k) : null, near = k && Math.abs(diff(k, now)) < 2;
     const title = titleText(now);
-    const season = seasonJobs(now), others = isNow ? (root.LRFWaterView.on() ? root.LRFDosatronView.dueCount() : 0) + season.filter(t => !t.done).length : 0;
-    const leads = GROUPS.map(g => leadOf(g[0], now)), ahead = isNow ? leads.reduce((n, l) => n + l.open, 0) : 0, behind = isNow ? leads.reduce((n, l) => n + l.late, 0) : 0, gone = isNow ? leads.reduce((n, l) => n + l.done, 0) : 0;
-    const count = [isNow ? (ahead + others ? `${num(ahead + others)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo ? `${num(todo)} planned` : 'nothing planned') : `${num(did)} done`,
+    const season = seasonJobs(now), others = season.filter(t => !t.done).length + (isNow && root.LRFWaterView.on() ? root.LRFDosatronView.dueCount() : 0);
+    const leads = GROUPS.map(g => leadOf(g[0], now)), ahead = isNow ? leads.reduce((n, l) => n + l.open, 0) : 0, behind = isNow ? leads.reduce((n, l) => n + l.late, 0) : 0, gone = isNow ? leads.reduce((n, l) => n + l.done, 0) + season.filter(t => t.done).length : 0;
+    const count = [isNow ? (ahead + others ? `${num(ahead + others)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo + others ? `${num(todo + others)} planned` : 'nothing planned') : `${num(did)} done`,
       behind ? [' · ', h('button.tk-range-late', { type: 'button', dataset: { act: 'jumpall', hook: 'tasks-range-late' }, title: 'Open what is late' }, `${num(behind)} late`)] : null];
     const lists = GROUPS.map((g, gi) => listEl(gi, leads[gi], stock, now));
     const tasksHelp = phone ? null : UI.help('Nursery and field work for the day or week, ticked as it is done.', null, [

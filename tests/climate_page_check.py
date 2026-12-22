@@ -394,7 +394,8 @@ with sync_playwright() as pw:
     check("a tick on either page is a tick on both, and with Climate off and signed out they still show", both and page2.evaluate(ON_TASKS) == listed, [both, page2.evaluate(ON_TASKS)])
     page2.evaluate("() => { for (let i = 0; i < 9; i++) document.querySelector('#swWrap [data-act=week][data-by=\"7\"]').click(); }")
     page2.clock.run_for(400)
-    check("a later week shows what falls due in it", [r[0] for r in page2.evaluate(ON_TASKS)] == ["season-2027-dry"], page2.evaluate(ON_TASKS))
+    ahead = [[r[0] for r in page2.evaluate(ON_TASKS)], page2.evaluate("() => document.querySelector('#tkRange').textContent")]
+    check("a later week shows what falls due in it, and counts it", ahead[0] == ["season-2027-dry"] and "nothing planned" not in ahead[1], ahead)
     context2.close()
     context2, page2 = opened(width=390, height=844)
     show(page2, "House A")
