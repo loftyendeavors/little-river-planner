@@ -670,7 +670,7 @@
             act:button('tick','',`class="fo-act fo-tick" data-checked="${i}" data-i="${i}"`)}) :
           row(l,{cls:'no',under:`<small>Denied${l.reservationReason?' · '+esc(l.reservationReason):''}</small>`,amount:`<s>${l.requested/1000}</s><small></small>`,money:'—',act:'<span></span>'})).join('')}</div>
         <footer><p class="late" id="fo-hint" role="status"></p>
-          ${data.mode==='off' && live?'<p class="fo-note">Finish packing opens when QuickBooks is connected.</p>':''}
+          ${data.mode==='off' && live?`<p class="fo-note">Finish packing opens when QuickBooks is connected. ${data.quickbooks?button('qb','Connect'):''}</p>`:''}
           <div class="fo-foot">${data.reopen?'':button('decline','Decline','class="big quiet red"')}${button('all','Tick all','class="big"')}
           ${button('pack','<span><span id="fo-count"></span> · <span id="fo-total"></span></span>','class="big main grow fo-fill"')}</div></footer></section>`;
     }
@@ -715,13 +715,24 @@
       $('#fo-total').textContent = draft.amount===null ? '—' : cash(draft.amount);
       $('[data-go="pack"]').disabled = !open;
     }
+    // One line for the bill: its number, its PDF, and one press that mails it to the address written on the key.
+    function invoiceRow(o) {
+      const j = o.invoice, m = j?.mail, to = data.billTo?.[o.buyer] || '';
+      const made = j?.state==='created';
+      const word = !j ? '' : !made ? j.state==='check' ? esc(j.reason || 'Check this invoice in QuickBooks.') : 'Being made in QuickBooks' :
+        m?.state==='sent' ? `<span class="good">Sent to ${esc(m.to)}</span>` : m ? `<span class="late">${esc(m.reason)}</span>` : 'Not sent yet';
+      const asks = confirm==='bill';
+      return `<div class="fo-inv"><div><b>Invoice${j?.number?' '+esc(j.number):''}</b><small>${word}</small></div>
+        ${j?.state==='check' && !j.id && data.mode!=='off'?button('retry','Retry same invoice'):''}
+        ${j?.id && data.quickbooks?button('pdf','<span><span class="fo-wide">View </span>PDF</span>','aria-label="View the invoice PDF"'):''}
+        ${made && data.quickbooks && m?.state!=='sent' && !asks?to?button('bill','Send'+(m?' again':'')):button('qb','Add an email'):''}
+        ${asks?`<div class="fo-ask"><p>QuickBooks mails ${esc(o.name)} this invoice at <b>${esc(to)}</b>.</p>${button('back','Not yet','class="big"')}${button('bill-yes','Send invoice','class="big main grow"')}</div>`:''}</div>`;
+    }
     function ready(o) {
       const off = o.state==='declined';
       const next = !off && data.orders.filter(x=>x.state==='reserved').sort((a,b)=>Number(b.day===o.day)-Number(a.day===o.day) || a.day.localeCompare(b.day))[0];
       const heldUp = !off && uncovered(data,source).some(s=>s.orders.includes(o));
       const j = o.invoice;
-      const bill = !j ? '' : j.state==='created' ? 'Invoice #'+esc(j.number)+' created in QuickBooks' :
-        j.state==='check' ? esc(j.reason || 'Check this invoice in QuickBooks.') : 'Waiting for QuickBooks';
       const leave = o.dispatchedAt ? '<span class="fo-dot good">Left the farm</span>' :
         heldUp ? button('stock','Check uncovered stock','class="big grow"') :
         confirm==='dispatch' ? `<p>Has it left the farm? The chef will see “On the way”.</p>${button('back','Not yet','class="big"')}${button('dispatch-yes','Yes, on the way','class="big main grow"')}` :
@@ -732,7 +743,7 @@
           return row(l,{cls:n?'':'no',under:why?`<small>${esc(why)}</small>`:'',amount:n?`<b>${n/1000}</b><small class="late">${n<l.requested?'of '+l.requested/1000:''}</small>`:`<s>${l.requested/1000}</s><small></small>`,money:cash(line(l,n)),act:'<span></span>'});
         }).join('')}</div>
         <div class="fo-final"><b>${off?'No charge':'Final total'}</b><b id="fo-total">${cash(total(o))}</b></div>
-        ${off?'':`<div class="fo-inv"><div><b>Invoice</b><small>${bill}</small></div>${j?.state==='check' && !j.id && data.mode!=='off'?button('retry','Retry same invoice'):''}</div>
+        ${off?'':`${invoiceRow(o)}
         <footer><div class="fo-foot">${leave}${next && !confirm?button('choose',`<span>Next<span class="fo-wide">: ${esc(next.name)}</span></span>`,`class="big" data-key="${esc(next.key)}" aria-label="Pack ${esc(next.name)} next"`):''}</div></footer>`}</section>`;
     }
     function ordersTab() {
@@ -929,6 +940,63 @@
         <p role="status"></p>
         <div class="fo-foot">${cancel}<button type="submit" class="big main grow">Review basket</button></div></form>`;
     }
+    // QuickBooks, one step at a time: sign in on Intuit's page, check the company, match each kitchen once.
+    const kinds = [['veg','Vegetables'],['flower','Flowers'],['micro','Microgreens']];
+    const kitchens = () => {
+      const seen = new Map(data.orders.map(o=>[o.buyer,{id:o.buyer,name:o.name}]));
+      for (const c of source?.app?.state?.plan?.customers || []) if (c?.id && c.name && c.active!==false && c.kind!=='retail' && !c.retail) seen.set(c.id,{id:c.id,name:c.name});
+      return [...seen.values()].sort((a,b)=>a.name.localeCompare(b.name));
+    };
+    function booksForm() {
+      const q = modal.qb, close = button('close','Close','class="big"');
+      const said = `<p class="late" role="status">${esc(modal.error || '')}</p>`;
+      if (!q) return `<p>Looking at QuickBooks…</p>${said}<div class="fo-foot">${close}</div>`;
+      if (!q.ready) return `<p>The order service has no QuickBooks keys yet. They come from your Intuit app and are pasted in Cloudflare, never here.</p>${source?.base?`<label class="fo-wideline">Return address for the Intuit app<input readonly value="${esc(new URL(source.base).origin)}/quickbooks/callback"></label>`:''}${said}<div class="fo-foot">${close}</div>`;
+      if (!q.signedIn) return `<p>${q.lapsed?'QuickBooks needs you to sign in again.':'You sign in on Intuit’s own page and pick the farm’s company. The planner never sees your password.'}</p>${said}
+        <div class="fo-foot">${close}${modal.away?button('qb-look','I have signed in','class="big main grow"'):button('qb-go','Connect QuickBooks','class="big main grow"')}</div>`;
+      const pick = (attr,name,chosen,likely,list,none) => `<label class="fo-match"><span>${esc(name)}</span><select ${attr}><option value="">${none}</option>${list.map(p=>`<option value="${esc(p.id)}" ${p.id===(chosen || (q.confirmed?'':likely))?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`;
+      return `<form data-books novalidate><p class="fo-company">${icon(q.confirmed?'check':'box')}<span><b>${esc(q.company)}</b><small>${q.mode==='sandbox'?'Intuit’s practice company. Nothing here is real.':q.confirmed?'Connected':'Is this the farm’s company?'}</small></span></p>
+        <b>Who to bill</b>${q.kitchens.map(k=>pick(`data-customer="${esc(k.id)}"`,k.name,k.customer,k.likely,q.people,'Not billed yet')).join('') || '<small>No restaurants on the plan yet.</small>'}
+        <b>Bill under</b>${kinds.map(([k,name])=>pick(`data-item="${k}"`,name,q.items[k].item,q.items[k].likely,q.choices,'Choose an item')).join('')}
+        ${q.test?`<p class="good" role="status">Test invoice ${esc(q.test.number)} made for ${cash(q.test.total)}. Look for it in the practice company.</p>`:said}
+        <div class="fo-foot">${q.confirmed?button('qb-off','Disconnect','class="big quiet red"'):close}${q.confirmed && q.mode==='sandbox'?button('qb-test','Make a test invoice','class="big"'):''}
+          <button type="submit" class="big main grow">${q.confirmed?'Save':'Yes, save'}</button></div></form>`;
+    }
+    async function books(action,more={}) {
+      if (busy) return;
+      busy = true;
+      host.inert = true;
+      modal = {...(modal?.kind==='books'?modal:{kind:'books'}),error:''};
+      try {
+        const next = await call({action,kitchens:kitchens(),...more});
+        data = next;
+        if (next.qb && !next.qb.go) Object.assign(modal,{qb:next.qb,away:modal.away && !next.qb.signedIn});
+        return next.qb;
+      } catch (e) {
+        modal.error = e.message || 'QuickBooks did not answer. Try again.';
+      } finally {
+        busy = false;
+        host.inert = false;
+        paint();
+      }
+    }
+    async function pdf(o) {
+      // The window is opened by the press itself: a browser stops one that opens later.
+      const page = root.open('','_blank');
+      error = '';
+      try {
+        const next = await call({action:'invoice-pdf',key:o.key});
+        const bytes = Uint8Array.from(atob(next.pdf),c=>c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+        if (page) page.location.replace(url);
+        else error = 'Allow pop-ups for the planner to see the PDF.';
+        setTimeout(()=>URL.revokeObjectURL(url),60000);
+      } catch (e) {
+        page?.close();
+        error = e.message || 'QuickBooks did not answer. Try again.';
+      }
+      if (error) paint();
+    }
     function useForm() {
       const s = data.stock[modal.index], c = otherUseConstraints(s);
       return `${tiles(weekRows(s.week).filter(x=>Number(otherUseConstraints(x).max)>0))}<form data-stock="${modal.index}" novalidate>
@@ -1057,8 +1125,8 @@
         <p class="fo-result" role="status" data-changes hidden>Orders changed. ${button('refresh','Refresh')}</p>
         ${modal?'':errorBar}${answer()}${deficits()}
         ${tab==='orders'?ordersTab():tab==='sheet'?sheetTab():stockTab()}
-        <div class="fo-end"><small>${[mail,data.mode==='sandbox'?'QuickBooks sandbox':data.mode==='off'?'QuickBooks not connected':''].filter(Boolean).join(' · ')}</small>${button('refresh',icon('refresh')+'Refresh','class="quiet"')}</div>
-        ${modal?`<dialog class="fo-dialog" aria-label="${modal.kind==='use'?'Other use':'Record harvest'}"><h3>${modal.kind==='use'?'Other use':'Record harvest'}</h3>${modal.kind==='use'?useForm():pickForm()}</dialog>`:''}`;
+        <div class="fo-end"><small>${mail}</small>${data.quickbooks?button('qb',data.mode==='off'?'Connect QuickBooks':data.mode==='sandbox'?'QuickBooks · practice':'QuickBooks','class="quiet"'):''}${button('refresh',icon('refresh')+'Refresh','class="quiet"')}</div>
+        ${modal?`<dialog class="fo-dialog" aria-label="${{use:'Other use',books:'QuickBooks'}[modal.kind] || 'Record harvest'}"><h3>${{use:'Other use',books:'QuickBooks'}[modal.kind] || 'Record harvest'}</h3>${modal.kind==='use'?useForm():modal.kind==='books'?booksForm():pickForm()}</dialog>`:''}`;
       drawPhotos();
       updatePack();
       if (tab==='sheet') checkSplits();
@@ -1113,7 +1181,8 @@
       return run({action,key:o.key,buyer:o.buyer,year:o.season,...more},()=>{
         const now = active(), name = esc(o.name);
         return action==='reserve' ? name+' approved' : action==='decline' ? name+' declined' :
-          action==='pack' ? name+' packed. Final total '+cash(total(now))+'.' : action==='dispatch' ? name+' is on the way.' : 'Invoice queued again.';
+          action==='pack' ? name+' packed. Final total '+cash(total(now))+'.' : action==='dispatch' ? name+' is on the way.' :
+          action==='invoice-send' ? now.invoice.mail?.state==='sent' ? 'Invoice '+esc(now.invoice.number)+' sent to '+name : esc(now.invoice.mail?.reason || '') : 'Invoice queued again.';
       });
     }
     // Undo puts the request back in review with the choices that were made on it.
@@ -1198,6 +1267,10 @@
       const form = e.target;
       if (busy || !data || !modal) return;
       if (modal.kind==='pick') return capturePick(form);
+      if (modal.kind==='books') {
+        const chosen = name => Object.fromEntries([...form.querySelectorAll(`[data-${name}]`)].map(x=>[x.dataset[name],x.value]));
+        return books('qb-save',{company:modal.qb.company,customers:chosen('customer'),items:chosen('item')});
+      }
       const s = data.stock[+form.dataset.stock], field = form.querySelector('input');
       const amount = otherUseAmount(s,field.value);
       modal.amount = field.value;
@@ -1275,7 +1348,22 @@
       if (k==='decline') return decide('decline');
       if (k==='reopen') return reopen(b.dataset.key ? data.orders.find(x=>x.key===b.dataset.key) : o);
       if (k==='dispatch-yes') return decide('dispatch');
-      if (k==='dispatch' || k==='back') {
+      if (k==='qb' || k==='qb-look') return books('qb');
+      if (k==='qb-off') return books('qb-disconnect');
+      if (k==='qb-test') return books('qb-test');
+      if (k==='qb-go') {
+        const page = root.open('','_blank');
+        return books('qb-connect').then(q=>{
+          if (!q?.go) return page?.close();
+          modal.away = true;
+          if (page) page.location.replace(q.go);
+          else root.location.assign(q.go);
+          paint();
+        });
+      }
+      if (k==='pdf') return pdf(o);
+      if (k==='bill-yes') return decide('invoice-send',{to:data.billTo?.[o.buyer]});
+      if (k==='dispatch' || k==='back' || k==='bill') {
         confirm = k==='back' ? '' : k;
         return paint();
       }
@@ -1356,6 +1444,7 @@
         if (note && data?.summary) note.hidden = !Object.keys(work).some(k=>work[k]!==data.summary[k]);
       };
       source.resume = () => {
+        if (modal?.kind==='books' && modal.away) return books('qb');
         if (busy || confirm || groupWeek || modal) return;
         return waiting ? checkBasket(true) : run({action:'list'});
       };

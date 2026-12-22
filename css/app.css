@@ -6735,7 +6735,14 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo button.late{background:var(--flag-soft);color:var(--flag-deep);box-shadow:none}
 .fo-final{display:flex;justify-content:space-between;border-top:1px solid var(--line-soft);padding:var(--space-16) 0;font-size:var(--type-18)}
 .fo-inv{display:flex;gap:var(--space-8);align-items:center;flex-wrap:wrap;padding-bottom:var(--space-16)}
-.fo-inv>div{display:grid;flex:1;min-width:180px}
+.fo-inv>div{display:grid;flex:1;min-width:160px}
+.fo-inv>.fo-ask{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-basis:100%;border-top:1px solid var(--line-soft);padding-top:var(--space-12)}
+.fo-ask p{flex:1 0 100%;overflow-wrap:anywhere}
+.fo-company{display:flex;align-items:center;gap:var(--space-12)}
+.fo-company span{display:grid}
+.fo-wideline{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
+.view-orders .fo .fo-wideline input{width:100%;font-size:var(--type-13)}
+.fo .fo-dialog form>.fo-match{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:var(--space-8);font-size:var(--type-15);color:var(--ink)}
 .fo-mid{text-align:center;padding:var(--space-16) 0}
 .fo-part{border-top:1px solid var(--line-soft);margin-top:var(--space-12);padding-top:var(--space-12)}
 .fo-portion{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;align-items:center;gap:var(--space-8);padding:var(--space-8) 0}
@@ -6774,6 +6781,9 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .fo-q small{min-width:0}
  .fo-q small:empty{display:none}
  .fo-am{min-width:52px}
+ .fo-end{flex-wrap:wrap}
+ .fo-end small{flex:1 0 100%}
+ .fo-inv>div:first-child{min-width:120px}
  .fo-ln.no:has(select)>.fo-nm{grid-column:2/5}
  .fo-ln.no:has(select)>:is(.fo-q,.fo-am){display:none}
  .fo-table :is(th,td){padding:var(--space-8) var(--space-12)}
