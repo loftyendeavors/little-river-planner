@@ -621,7 +621,10 @@
       }
 
       function refreshStem(flashedSlot, flashedMm) {
-        if (!stmEl) return;
+        if (!stmEl) {
+          refreshFoot();
+          return;
+        }
         if (!stemOn()) {
           card.classList.remove('is-stem');
           if (!stmEl.hidden) {

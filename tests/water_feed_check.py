@@ -1081,7 +1081,7 @@ try:
                   && parseFloat(getComputedStyle(b).borderTopLeftRadius) < b.offsetWidth / 2""")
               and not page.locator('[data-hook="wf-leak-dismiss"]').count() and not errors, errors)
         page.locator('[data-hook="wf-walk"]').click()
-        stop.get_by_role('button', name=re.compile('^How do')).click()
+        stop.get_by_role('button', name=re.compile('^How do they hold up')).click()
         walk.locator('[data-answer=limp]').click()
         def held():
             words = walk.inner_text().lower()
@@ -1138,7 +1138,7 @@ try:
         inspection = stop.locator('[data-task="' + job['id'] + '"]')
         check('The next walk still lists the inspection at the house without a new midday question',
               inspection.is_visible() and job['text'] in inspection.inner_text()
-              and not stop.get_by_role('button', name=re.compile('^How do')).count())
+              and not stop.get_by_role('button', name=re.compile('^How do they hold up')).count())
         inspection.get_by_role('button').click()
         recorded = page.evaluate('id => LRFApp.state.plan.lrfNext.waterFeed.tasks[id].tick.on', job['id'])
         check('Finishing the inspection records its own day and takes it off the walk',
@@ -1160,7 +1160,7 @@ try:
                 LRFApp.saveWaterFeed({ ...b, soil: { ...b.soil, [day]: dry } }, 'Read the dry meter');
             }""", day)
             page.locator('[data-hook="wf-walk"]').click()
-            stop.get_by_role('button', name=re.compile('How do.*Full size')).click()
+            stop.get_by_role('button', name=re.compile('^How do they hold up.*Full size')).click()
         dry_check(tomorrow)
         for answer in ('firm', 'flagged', 'limp'):
             walk.locator(f'[data-answer={answer}]').click()
@@ -1172,6 +1172,101 @@ try:
         check('Once the valve is free, limp plants and dry soil call for water today',
               'water today' in walk.inner_text().lower() and 'Too dry' in walk.inner_text()
               and not errors, [walk.inner_text(), errors])
+        walk_press('Done')
+        # #1101: House A plant reading (full size Lush + two signs + three stems,
+        # cherry left balanced) at 360x640, checked against farmWeek and one-page Undo.
+        page.set_viewport_size({'width': 360, 'height': 640})
+        page.clock.set_fixed_time('2027-06-28T13:00:00Z')
+        page.evaluate("""() => {
+            LRFClimateView.walkDays = () => null;
+            LRFApp.saveWaterFeed({}, 'Clear walk for plant reading check');
+        }""")
+        page.locator('[data-hook="wf-walk"]').click()
+        plants_btn = stop.locator('[data-hook="walk-plants"]')
+        first_row_ok = (plants_btn.is_visible()
+                        and 'How do the plants look?' in plants_btn.inner_text()
+                        and 'Full size, cherry' in plants_btn.inner_text())
+        plants_btn.click()
+        next_key = walk.locator('[data-hook="walk-next"]')
+        untouched_ok = (next_key.inner_text().strip() == 'Looks balanced'
+                        and walk.locator('[data-sign]').count() == 0
+                        and walk.locator('[data-mm]').count() == 0)
+        walk.locator('[data-word="1"]').click()
+        walk.locator('[data-sign="curl"]').click()
+        walk.locator('[data-sign="pale"]').click()
+        walk.locator('[data-mm="13"]').click()
+        partial_stem_ok = next_key.is_disabled() and next_key.inner_text().strip() == 'Measure all three'
+        walk.locator('[data-mm="12"]').click()
+        walk.locator('[data-mm="13"]').click()
+        fit_360 = walk.evaluate("""() => {
+            const d = document.querySelector('[data-hook="walk"]');
+            const k = d?.querySelector('[data-hook="walk-next"]');
+            const r = k?.getBoundingClientRect();
+            return {
+                noX: d.scrollWidth <= d.clientWidth + 1,
+                keyInView: Boolean(r && r.top >= 0 && r.bottom <= window.innerHeight + 1
+                    && r.left >= 0 && r.right <= window.innerWidth + 1),
+                label: k?.textContent.trim(),
+                disabled: Boolean(k?.disabled)
+            };
+        }""")
+        next_key.click()
+        cherry_untouched = (walk.locator('[data-crop="cherry"]').is_visible()
+                            and next_key.inner_text().strip() == 'Looks balanced')
+        next_key.click()
+        plant_saved = page.evaluate("""() => {
+            const eng = LRFApp.state.engine;
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            const w = b.walks?.['g-house-a|2027-06-28'];
+            const p = w?.plants || {};
+            const occs = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants;
+            const full = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'tomato');
+            const cherry = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'cherry');
+            const fullP1 = full.every(o => {
+                const r = p[o.plantingId + '|1'];
+                return r && r.plant === 1 && r.headScale === 1
+                    && Array.isArray(r.signs) && r.signs.length === 2
+                    && r.signs.includes('curl') && r.signs.includes('pale');
+            });
+            const stems = full.map(o => p[o.plantingId + '|2']).filter(Boolean);
+            const stemOk = stems.length === 1 && stems[0].plant === 2
+                && stems[0].headMm === 13 && stems[0].headScale === undefined;
+            const cherryOk = cherry.length > 0 && cherry.every(o => {
+                const r = p[o.plantingId + '|1'];
+                return r && r.plant === 1 && r.headScale === 0 && !r.signs && !p[o.plantingId + '|2'];
+            });
+            const fw = LRFFarmWeek.farmWeek(eng, '2027-06-28').weeks['g-house-a'];
+            return { fullCount: full.length, fullP1, stemOk, stemPlanting: stems[0]?.plantingId,
+                cherryOk, moveKind: fw?.move?.kind, moveFirst: fw?.move?.first?.label };
+        }""")
+        row_after_text = stop.locator('[data-hook="walk-plants"]').inner_text()
+        walk_press('Undo')
+        after_undo = page.evaluate("""() => {
+            const eng = LRFApp.state.engine;
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            const p = b.walks?.['g-house-a|2027-06-28']?.plants || {};
+            const occs = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants;
+            const full = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'tomato');
+            const cherry = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'cherry');
+            return {
+                cherryGone: cherry.every(o => !p[o.plantingId + '|1']),
+                fullKept: full.every(o => p[o.plantingId + '|1']?.headScale === 1),
+                stemKept: full.some(o => p[o.plantingId + '|2']?.headMm === 13)
+            };
+        }""")
+        page.set_viewport_size({'width': 390, 'height': 844})
+        check('House A plant walk saves full-size look, signs, middle stem in plant 2, cherry balanced, gives a move, fits 360x640, and Undo takes back one page',
+              first_row_ok and untouched_ok and partial_stem_ok
+              and fit_360['noX'] and fit_360['keyInView'] and not fit_360['disabled'] and fit_360['label'] == 'Next'
+              and cherry_untouched and plant_saved['fullCount'] > 0 and plant_saved['fullP1']
+              and plant_saved['stemOk'] and plant_saved['cherryOk']
+              and plant_saved['moveKind'] == 'move' and plant_saved['moveFirst'] == 'Warmer days'
+              and 'Lush' in row_after_text and 'Balanced' in row_after_text and '13 mm' in row_after_text
+              and after_undo['cherryGone'] and after_undo['fullKept'] and after_undo['stemKept']
+              and not errors,
+              {'first_row_ok': first_row_ok, 'untouched_ok': untouched_ok, 'partial_stem_ok': partial_stem_ok,
+               'fit_360': fit_360, 'cherry_untouched': cherry_untouched, 'plant_saved': plant_saved,
+               'row_after': row_after_text, 'after_undo': after_undo, 'errors': errors})
         page.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
             const gardenId = 'g-house-a';
