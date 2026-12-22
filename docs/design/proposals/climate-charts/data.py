@@ -71,6 +71,8 @@ for h in 'ab':
         L.append([d.isoformat(),sum(1 for v in hv if v and v[1]>=85),sum(1 for v in hv if v)]); d+=timedelta(1)
     S[h]=L
 out['season']=S
+# each night of the season, hour by hour from 5 pm to 9 am: 1 damp (85% or more), 0 not, - not read
+out['nightly']={h:[[d.isoformat(),''.join('-' if not LOG[h].get(datetime(d.year,d.month,d.day,17)+timedelta(hours=i)) else '1' if LOG[h][datetime(d.year,d.month,d.day,17)+timedelta(hours=i)][1]>=85 else '0' for i in range(16))] for d in [date(2026,4,2)+timedelta(k) for k in range(225)]] for h in 'ab'}
 runs={}
 for h in 'ab':
     R=[];st=None;n=0
@@ -87,10 +89,13 @@ def days(h,upto,n=7):
     for i in range(n-1,-1,-1):
         d=(upto-timedelta(i)); x=r.get(d.strftime('%m-%d')); o.append([d.strftime('%a'),float(x['min']),float(x['max']),None if not x else sum(1 for q in range(24) if LOG[h].get(datetime(d.year,d.month,d.day,q),(0,0))[0]>85)] if x else [d.strftime('%a'),None,None,None])
     return o
-out['hot']['week']={h:days(h,date(2026,7,2)) for h in 'ab'}
+out['hot']['week']={h:days(h,date(2026,7,3)) for h in 'ab'}
+out['damp']['week']={h:days(h,date(2026,8,21)) for h in 'ab'}
 # as read by the service: night ending on that date, burner hours of the backup (its estimate), lowest inside, lowest outside
 out['live']['nights']=[['Dec 16',0,0,55,54],['Dec 17',.9,.7,40,35],['Dec 18',1,.6,40,28],['Dec 19',1.1,1.1,40,28],['Dec 20',.9,.7,40,30],['Dec 21',.9,.8,40,27],['Dec 22',1.2,1.1,40,35]]
-json.dump(out,open('/home/claude/work/data.json','w'),separators=(',',':'))
+# hour by hour from 6 am to 9 pm: 1 over 85 °F
+out['daily']={h:[[d.isoformat(),''.join('1' if LOG[h].get(datetime(d.year,d.month,d.day,6)+timedelta(hours=i),(0,0))[0]>85 else '0' for i in range(16))] for d in [date(2026,6,20)+timedelta(k) for k in range(14)]] for h in 'ab'}
+json.dump(out,open('/home/claude/work/r2/data.json','w'),separators=(',',':'))
 for k in('hot','damp'):
     A=out[k]['houses']['a'];B=out[k]['houses']['b'];p=A['pts'][-1];q=B['pts'][-1]
     print(k,'A',p,round(dewf(p[1],p[4]),1),'B',q,round(dewf(q[1],q[4]),1),'out',out[k]['wx'][1])

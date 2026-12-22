@@ -1,23 +1,17 @@
-# Climate: charts and widgets, round 1 (December 22, 2026)
+# Climate: charts, round 2 (December 22, 2026)
 
-Not to be built until the owner says keep it. His words that day: "rethink the chart style and improve the climate page display of information with engaging and useful new widgets, improved chart design and more visual and effective way to display info" (5:15 pm); "i like the current icons quite a bit" (5:19 pm); "damp enough chart needs serious attention" (5:20 pm).
+Not to be built until the owner says keep it. His word on round 1 (`round-1/`), 5:34 pm: "not looking great, can you do another polish and brainstorm round on this?"
 
-`drawing.html` is the running Climate page (with #1043) with the new parts put in, for three moments, two houses and the page of all houses, on a computer and a phone. "Today's page" shows it as it is. `build.py` makes it, `check.py` presses through 45 screens, `shot.py` takes pictures. `take.py`, `cap.py` and `data.py` captured the pages and worked out the figures; their paths are the workspace's.
+`drawing.html` is the running Climate page with three directions for the page of all houses, and one page of a house that goes with any of them:
 
-| Part | In place of |
-|---|---|
-| One chart for every reading: coloured ground, the line in its ground's colour, names at the right, a straight forecast arrow, no dashes. The Water page's grammar (`docs/design/water-and-steering/STYLE.md`) | Four thin lines and a legend; the blue humidity chart |
-| The pale shape behind the line: lowest to highest inside each hour | An hourly average that hid the backup heater's swings |
-| Damp nights: five moons, 14 nights against 8 hours, 2026's runs on one lane | The leaf mold bar chart; "Over 85% for 18 of 24 hours" |
-| Will venting help? / What would dry it? | New |
-| House A beside House B | New |
-| Backup heat, last 7 nights; in summer, highs and lows with hours over 85 °F | Gas (which read $0); Highs and lows |
-| Three strips on one house | Three ring gauges, each meaning something else |
-| Lowest tonight, Hottest today or Humidity now, by the day | Lowest tonight, always |
-| The hours drawn: temperature, gusts, wind watch | A row of 15 boxes |
+- **A, One chart:** the houses' picture, shorter, over one white chart with a line a house.
+- **B, In the picture:** the same chart drawn in the ground of the picture. Recommended: picture, chart, "Needs you" and the day's focus stand on one screen at 1707 × 860.
+- **C, Rows:** no chart; a row a house in the Season page's language, today's range, the reading now, and an arrow to what comes.
 
-The icons are the page's own, unchanged. Pointing at any chart reads the same hour on all of them.
+What changed from round 1: one chart in place of three and "Lowest tonight"; the outside air is the land under the lines; one limit and one remark a chart; color only past a limit; one focus card by the day (backup heat, hours over 85 °F, damp nights) in place of three widgets; the hours bar and every icon as they are today.
 
-**The lines used:** tomato 60, 80, 85 °F and flowers dropping over 95 °F from `js/cropguide.js`; damp 85%; a damp night 8 hours at 85% between 5 pm and 9 am, five running (his line for House A, December 22; #1018). "Dry" under 50% and "Close" from 32 to 38 °F are this drawing's own and need a source or his word.
+**Damp:** each night a bar from when the air turned damp to when it dried, 5 pm to 9 am. Dark is 8 hours or more; five dark nights in a row is his leaf mold line (#1018). A house's page has every night of 2026 the same way.
 
-**Measured:** tonight's readings and forecast (5:14 pm); House A and B on July 1 to 4 and August 19 to 22, 2026; all damp night counts. **Worked out:** backup hours (the service's estimate) at 1.5 therms an hour and $1.977 a therm; drying, from the dew point, without the crop's own moisture. **Stand-ins:** in the two 2026 moments the forecast is what the house really did next, outside by the hour is drawn between the day's low and high, and the glass house's hours are made up.
+House colors: A green, B gold, Glass GH blue, checked for color-blind readers on white and on both grounds (lowest separation 7.5 on white, so every line is also named).
+
+**Measured, worked out, stand-ins:** as in `round-1/README.md`. In the July and August moments the forecast is what the houses did next, outside by the hour is drawn between the day's low and high, and the glass house's hours are made up.
