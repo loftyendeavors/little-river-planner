@@ -147,7 +147,7 @@
    * the greenhouse service counts any heat stage, and a stage joined to nothing would let the house freeze. */
   function mayOff(thing, set, names) {
     if (thing.kind !== 'heat') return '';
-    const others = HEAT.filter(k => k !== thing.id && set[k].mode === 'AUTO');
+    const others = HEAT.filter(k => k !== thing.id && set[k].mode === 'AUTO' && !(names[k] && names[k].as === 'none'));   // one that is known to move nothing is no other heat
     if (others.some(k => names[k] && names[k].as === 'heater')) return '';
     return others.length ? `Stays in Auto: nobody has seen ${CODE[others[0]]} work a heater, so this may be the only one.` : 'Stays in Auto: it is the only heat on this controller.';
   }
