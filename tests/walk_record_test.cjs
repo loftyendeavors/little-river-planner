@@ -461,4 +461,190 @@ check('a backdated leak repair records fixedOn matching the repair day, clears i
     && !untickedRow.fixedOn && !untickedRow.fixedAt && !guard(withBook(fixed)).length
     && shapes.every(r => !r.unknown.length && !r.wrong.length) && mergedOk, { row, untickedRow }];
 });
+// ── #1086: problem finds with id, beds, spots, height on the plant, up to three photos, and crop/variety from beds ──
+const FW1086 = req('farmweek.js');
+const engWithBook = book => E.create({ ...farm, lrfNext: { ...(farm.lrfNext || {}), waterFeed: book } }, Lib);
+const WALK_A_JUN28 = `${A1}|${JUNE28}`;
+const occA28 = F.units(eng, A1, JUNE28).climate.occupants;
+const occB28 = F.units(eng, HB, JUNE28).climate.occupants;
+const byBedA = new Map();
+for (const o of occA28) {
+  if (!byBedA.has(o.bedId)) byBedA.set(o.bedId, []);
+  byBedA.get(o.bedId).push(o);
+}
+const singleVarBedsA = [...byBedA.entries()].filter(([, list]) => list.length === 1 && list[0].varietyId);
+const multiVarBedA = [...byBedA.entries()].find(([, list]) => new Set(list.map(o => o.varietyId).filter(Boolean)).size > 1);
+const [bedA2, bedA3, bedA4] = singleVarBedsA.map(([id]) => id);
+const bedA4Var = singleVarBedsA[2] && singleVarBedsA[2][1][0].varietyId;
+const bedBCuc = occB28.find(o => o.crop === 'cucumber');
+const bedBPep = occB28.find(o => o.crop === 'pepper');
+
+check('#1086 setup: made-up farm has single-variety and shared beds in House A and two crops in House B on June 28', () => [
+  Boolean(bedA2 && bedA3 && bedA4 && bedA4Var && multiVarBedA && bedBCuc && bedBPep && bedA3 !== bedA4),
+  { singleVarBedsA: singleVarBedsA.map(([id]) => id), multiVarBedA: multiVarBedA && multiVarBedA[0], bedBCuc, bedBPep }
+]);
+
+check('#1086 example: two gray mold finds on June 28 keep id, beds, spots, level, up to three photos, photoIds and one task a find', () => {
+  let b = K.problem(BARE, A1, JUNE28, {
+    id: 'gm-1', code: 'grayMold', beds: [bedA3, bedA4], spots: ['door'], level: 'low', severity: 'few',
+    photos: ['w1', 'w2', 'w3'], at: atB(9)
+  });
+  b = K.problem(b, A1, JUNE28, {
+    id: 'gm-2', code: 'grayMold', beds: [bedA4], spots: ['back'], severity: 'patches', at: atB(9, 5)
+  });
+  const rowsP = b.walks[WALK_A_JUN28].problems;
+  const r1 = rowsP['gm-1'], r2 = rowsP['gm-2'];
+  const pids = K.photoIds(b);
+  const onlyPhotosBook = { walks: { [WALK_A_JUN28]: { gardenId: A1, date: JUNE28, problems: { p: { id: 'p', code: 'grayMold', photos: ['w4', 'w5'], at: atB(9) } } } } };
+  const fw = FW1086.farmWeek(engWithBook(b), JUNE28);
+  const gmTasks = fw.weeks[A1].problems.tasks.filter(t => t.code === 'grayMold');
+  const walkProbs = fw.walks.find(w => w.id === WALK_A_JUN28).problems;
+  const w1 = walkProbs.find(p => p.id === 'gm-1'), w2 = walkProbs.find(p => p.id === 'gm-2');
+  const sig = F.sectionSignals(engWithBook(b), JUNE28, fw);
+  const threeBeds = K.problem(BARE, A1, JUNE28, { id: 'gm-3', code: 'grayMold', beds: [bedA2, bedA3, bedA4], spots: ['door', 'middle'], severity: 'few', at: atB(9) });
+  const threeTasks = FW1086.farmWeek(engWithBook(threeBeds), JUNE28).weeks[A1].problems.tasks.filter(t => t.code === 'grayMold');
+  return [
+    Object.keys(rowsP).length === 2
+    && r1 && r1.id === 'gm-1' && JSON.stringify(r1.beds) === JSON.stringify([bedA3, bedA4])
+    && JSON.stringify(r1.spots) === '["door"]' && r1.level === 'low' && r1.severity === 'few'
+    && JSON.stringify(r1.photos) === '["w1","w2","w3"]' && r1.photo === 'w1'
+    && r2 && r2.id === 'gm-2' && JSON.stringify(r2.beds) === JSON.stringify([bedA4])
+    && JSON.stringify(r2.spots) === '["back"]' && r2.level === undefined && r2.severity === 'patches'
+    && r2.photo === undefined && r2.photos === undefined
+    && [...pids].sort().join() === 'w1,w2,w3'
+    && [...K.photoIds(onlyPhotosBook)].sort().join() === 'w4,w5'
+    && gmTasks.length === 2 && threeTasks.length === 1
+    && w1 && w1.crop === 'tomato' && w1.varietyId === undefined
+    && w2 && w2.crop === 'tomato' && w2.varietyId === bedA4Var
+    && sig.seeds.length === 1 && sig.seeds[0].varietyId === bedA4Var && sig.seeds[0].code === 'grayMold',
+    { rowsP, gmTasks, threeTasks, w1, w2, seeds: sig.seeds }
+  ];
+});
+
+check('#1086 checkin crop and variety: shared-variety bed and multi-crop beds never credit a guess', () => {
+  let b = K.problem(BARE, A1, JUNE28, { id: 'shared-bed', code: 'bullish', beds: [multiVarBedA[0]], spots: ['middle'], at: atB(9) });
+  b = K.problem(b, HB, JUNE28, { id: 'two-crops', code: 'pests', beds: [bedBCuc.bedId, bedBPep.bedId], spots: ['door'], at: atB(9, 10) });
+  const fw = FW1086.farmWeek(engWithBook(b), JUNE28);
+  const pShared = fw.walks.find(w => w.id === WALK_A_JUN28).problems.find(p => p.id === 'shared-bed');
+  const pTwo = fw.walks.find(w => w.id === WALK_B).problems.find(p => p.id === 'two-crops');
+  return [
+    pShared && pShared.crop === 'tomato' && pShared.varietyId === undefined
+    && pTwo && pTwo.crop === undefined && pTwo.varietyId === undefined,
+    { pShared, pTwo }
+  ];
+});
+
+check('#1086 correction keeps id and first photos unless removed, and remove works by id', () => {
+  const firstFind = K.problem(BARE, A1, JUNE28, {
+    id: 'f-edit', code: 'grayMold', beds: [bedA3], spots: ['door'], level: 'low', severity: 'few',
+    photos: ['w1', 'w2'], at: atB(9)
+  });
+  const edited = K.problem(firstFind, A1, JUNE28, {
+    id: 'f-edit', code: 'grayMold', beds: [bedA3, bedA4], spots: ['door', 'back'], level: 'mid', severity: 'patches', at: atB(9, 5)
+  });
+  const oneRemoved = K.problem(edited, A1, JUNE28, {
+    id: 'f-edit', code: 'grayMold', beds: [bedA3], spots: ['door'], photos: ['w2'], at: atB(9, 10)
+  });
+  const allCleared = K.problem(oneRemoved, A1, JUNE28, {
+    id: 'f-edit', code: 'grayMold', beds: [bedA3], spots: ['door'], photos: [], at: atB(9, 15)
+  });
+  const withTwo = K.problem(firstFind, A1, JUNE28, { id: 'f-other', code: 'leafMold', beds: [bedA4], spots: ['middle'], at: atB(9, 20) });
+  const removed = K.remove(withTwo, A1, JUNE28, 'problems', 'f-edit');
+  const rEd = edited.walks[WALK_A_JUN28].problems['f-edit'];
+  const rOne = oneRemoved.walks[WALK_A_JUN28].problems['f-edit'];
+  const rClr = allCleared.walks[WALK_A_JUN28].problems['f-edit'];
+  return [
+    rEd.id === 'f-edit' && JSON.stringify(rEd.photos) === '["w1","w2"]' && rEd.photo === 'w1'
+    && JSON.stringify(rEd.spots) === '["door","back"]' && rEd.level === 'mid'
+    && Date.parse(rEd.at) > Date.parse(firstFind.walks[WALK_A_JUN28].problems['f-edit'].at)
+    && JSON.stringify(rOne.photos) === '["w2"]' && rOne.photo === 'w2'
+    && rClr.photos === undefined && rClr.photo === undefined
+    && !removed.walks[WALK_A_JUN28].problems['f-edit'] && !!removed.walks[WALK_A_JUN28].problems['f-other'],
+    { rEd, rOne, rClr }
+  ];
+});
+
+check('#1086 two phones offline adding a find each keep both, and same id keeps the later whole', () => {
+  const p1 = K.problem(BARE, A1, JUNE28, {
+    id: 'gm-1', code: 'grayMold', beds: [bedA3, bedA4], spots: ['door'], level: 'low', severity: 'few',
+    photos: ['w1', 'w2', 'w3'], at: atB(9)
+  });
+  const p2 = K.problem(BARE, A1, JUNE28, {
+    id: 'gm-2', code: 'grayMold', beds: [bedA4], spots: ['back'], severity: 'patches', at: atB(9, 5)
+  });
+  const p1Later = K.problem(p1, A1, JUNE28, {
+    id: 'gm-1', code: 'grayMold', beds: [bedA3], spots: ['middle'], level: 'top', severity: 'widespread',
+    photos: ['w1', 'w2'], at: atB(9, 20)
+  });
+  const p1Earlier = K.problem(p1, A1, JUNE28, {
+    id: 'gm-1', code: 'grayMold', beds: [bedA3, bedA4], spots: ['door'], level: 'low', severity: 'patches',
+    photos: ['w1'], at: atB(9, 10)
+  });
+  const bothKept = b => Object.keys(b.walks[WALK_A_JUN28].problems).length === 2
+    && JSON.stringify(b.walks[WALK_A_JUN28].problems['gm-1'].photos) === '["w1","w2","w3"]'
+    && JSON.stringify(b.walks[WALK_A_JUN28].problems['gm-2'].spots) === '["back"]';
+  const laterWhole = b => b.walks[WALK_A_JUN28].problems['gm-1'].level === 'top'
+    && JSON.stringify(b.walks[WALK_A_JUN28].problems['gm-1'].photos) === '["w1","w2"]';
+  const runs = [bothWays(BARE, p1, p2, bothKept), bothWays(BARE, p1, p2, bothKept, asFile), bothWays(p1, p1Earlier, p1Later, laterWhole)];
+  return [runs.every(r => r[0]), runs];
+});
+
+check('#1086 old walks without id or new fields open unchanged and refusals use plain sentences', () => {
+  const oldWalk = {
+    walks: {
+      [WALK_A_JUN28]: {
+        gardenId: A1, date: JUNE28,
+        problems: { [`edema|${bedA3}`]: { code: 'edema', bedId: bedA3, photo: 'old-ph', at: atB(9) } }
+      }
+    }
+  };
+  const snap = JSON.stringify(oldWalk);
+  const oldShape = [withBook(oldWalk), asFile(oldWalk)].map(p => SH.check(p));
+  const oldGuard = guard(withBook(oldWalk));
+  const legacyCall = K.problem(BARE, A1, JUNE28, { code: 'drySpot', bedId: bedA3, photo: 'd1', at: atB(9) });
+  const legacyRow = legacyCall.walks[WALK_A_JUN28].problems[`drySpot|${bedA3}`];
+  return [
+    oldShape.every(r => !r.unknown.length && !r.wrong.length) && !oldGuard.length
+    && [...K.photoIds(oldWalk)].join() === 'old-ph'
+    && K.checkinOf(oldWalk.walks[WALK_A_JUN28]).problems[0].photo === 'old-ph'
+    && JSON.stringify(oldWalk) === snap
+    && !!legacyRow && legacyRow.id === undefined && legacyRow.photos === undefined
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', spots: ['corner'] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', spots: 'door' }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', level: 'bottom' }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', photos: ['p1', 'p2', 'p3', 'p4'] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', photos: 'p1' }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', photos: ['p1', ''] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', beds: bedA3 }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', beds: [''] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: '   ', code: 'grayMold' })),
+    { oldShape, oldGuard, legacyRow }
+  ];
+});
+
+check('#1086 new find fields fit the plan shape and bad find fields are noted, never held', () => {
+  const good = K.problem(BARE, A1, JUNE28, {
+    id: 'gm-shape', code: 'grayMold', beds: [bedA3, bedA4], spots: ['door', 'back'], level: 'low', severity: 'few',
+    photos: ['w1', 'w2', 'w3'], at: atB(9)
+  });
+  const shapeRes = [withBook(good), asFile(good)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [WALK_A_JUN28]: {
+        gardenId: A1, date: JUNE28,
+        problems: {
+          'gm-bad': { id: 'gm-bad', code: 'grayMold', beds: ['no-such-bed'], spots: ['corner'], level: 'roof', photos: ['p1', 'p2', 'p3', 'p4'], at: atB(9) }
+        }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  const ends = ['gm-bad.beds', 'gm-bad.spots', 'gm-bad.level', 'gm-bad.photos'];
+  return [
+    shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(good)).length
+    && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
+    { shapeRes, notes }
+  ];
+});
+
 finished = true;
