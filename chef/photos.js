@@ -37,13 +37,25 @@ for (const line of LIST.split('\n')) {
 }
 
 // Only keep bytes matching the measured and visually checked file. A changed listing needs another check.
+// Use redirect: 'manual' (workerd rejects 'error' before compatibility_date 2026-12-22 without
+// fetch_redirect_error) and refuse any 3xx or redirected response so a redirect can never swap a photo.
 async function verified(file) {
   let res;
   try {
-    res = await fetch(file.url, { redirect: 'error' });
-    if (!res.ok) return { problem: 'source answered ' + res.status };
+    res = await fetch(file.url, { redirect: 'manual' });
+    if (res.redirected || res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+      await res.body?.cancel?.()?.catch(() => {});
+      return { problem: res.status >= 300 && res.status < 400 ? 'source redirected ' + res.status : 'source redirected' };
+    }
+    if (!res.ok) {
+      await res.body?.cancel?.()?.catch(() => {});
+      return { problem: 'source answered ' + res.status };
+    }
     const length = res.headers.get('Content-Length');
-    if (length && Number(length) !== file.bytes) return { problem: 'source size changed' };
+    if (length && Number(length) !== file.bytes) {
+      await res.body?.cancel?.()?.catch(() => {});
+      return { problem: 'source size changed' };
+    }
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.length !== file.bytes) return { problem: 'source size changed' };
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

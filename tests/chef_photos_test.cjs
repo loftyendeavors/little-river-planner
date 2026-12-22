@@ -8,8 +8,12 @@ const source = path.join(__dirname, '../chef');
 const list = readFileSync(path.join(source, 'fixture/photos.txt'), 'utf8');
 const lines = list.split('\n').filter(l => l.trim() && !l.startsWith('#'));
 const originals = lines.filter(line => line.split(/\s+/)[1].startsWith('https://'));
-const fixture = 'v_test https://example.invalid/image https://example.invalid/page 1 1 image/png 3 ' +
-  'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+const fixture = [
+  'v_test https://example.invalid/image https://example.invalid/page 1 1 image/png 3 ' +
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  'v_redir https://example.invalid/redir https://example.invalid/page 1 1 image/png 3 ' +
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+].join('\n');
 const bundled = buildSync({
   entryPoints: [path.join(source, 'worker.js')], bundle: true, write: false,
   loader: { '.txt': 'text' }, format: 'cjs', platform: 'node',
@@ -18,11 +22,28 @@ const moduleUnderTest = { exports: {} };
 const code = bundled.replace(JSON.stringify(list), JSON.stringify(list + '\n' + fixture));
 const load = new Function('module', 'fetch', code);
 let payload = 'abd';
+let responseFor = () => new Response(payload);
 let fetches = 0;
-load(moduleUnderTest, async () => {
+const seen = [];
+// Match workerd under compatibility_date 2026-11-12 (without fetch_redirect_error):
+// redirect: 'error' rejects before any request is sent, while 'follow' (or omitted) follows 3xx Location.
+const workerFetch = async (input, init = {}) => {
+  const redirect = init?.redirect ?? (input instanceof Request ? input.redirect : undefined);
+  if (redirect !== undefined && !['follow', 'manual'].includes(redirect)) {
+    throw new TypeError('Invalid redirect value. Use "follow" or "manual".');
+  }
+  const href = input instanceof Request ? input.url : String(input);
   fetches++;
-  return new Response(payload);
-});
+  seen.push({ url: href, redirect });
+  const res = await responseFor(href, init);
+  if ((redirect === undefined || redirect === 'follow') &&
+      [301, 302, 303, 307, 308].includes(res.status) && res.headers.has('location')) {
+    const next = new URL(res.headers.get('location'), href).href;
+    return workerFetch(next, init);
+  }
+  return res;
+};
+load(moduleUnderTest, workerFetch);
 const worker = moduleUnderTest.exports.default;
 const objects = new Map();
 const env = { PHOTOS: {
@@ -109,4 +130,53 @@ test('one approved file serves both readers, including when its source goes away
   const idx = await (await get('/photos/index.json')).json();
   assert.deepEqual(idx.photos.v_nabai, { 1280: [1280, 850] });
   assert.deepEqual(idx.versions.v_nabai, { 1280: 'rev1' });
+});
+
+test('supplier fetches use redirect: manual and refuse any 3xx or redirected answer', async () => {
+  const saved = responseFor;
+  try {
+    for (const status of [300, 301, 302, 303, 304, 307, 308]) {
+      seen.length = 0;
+      let cancelled = false;
+      const body = status === 304 ? null : new ReadableStream({
+        start(controller) { controller.enqueue(new TextEncoder().encode('moved')); },
+        cancel() { cancelled = true; },
+      });
+      responseFor = href => {
+        if (href === 'https://example.invalid/swapped') {
+          return new Response('abc', { status: 200, headers: { 'Content-Length': '3' } });
+        }
+        return new Response(body, { status, headers: { Location: 'https://example.invalid/swapped' } });
+      };
+      const res = await get('/photos/v_redir-original');
+      assert.equal(res.status, 404);
+      assert.equal(res.headers.get('Cache-Control'), 'no-store');
+      assert.equal(res.headers.get('X-Photo-Problem'), 'source redirected ' + status);
+      assert.deepEqual(seen, [{ url: 'https://example.invalid/redir', redirect: 'manual' }]);
+      assert.equal(objects.has('v_redir-original'), false);
+      if (status !== 304) assert.equal(cancelled, true);
+    }
+
+    seen.length = 0;
+    responseFor = () => {
+      const res = new Response('abc', { status: 200, headers: { 'Content-Length': '3' } });
+      Object.defineProperty(res, 'redirected', { value: true });
+      return res;
+    };
+    const redirected = await get('/photos/v_redir-original');
+    assert.equal(redirected.status, 404);
+    assert.equal(redirected.headers.get('Cache-Control'), 'no-store');
+    assert.equal(redirected.headers.get('X-Photo-Problem'), 'source redirected');
+    assert.equal(objects.has('v_redir-original'), false);
+
+    seen.length = 0;
+    responseFor = () => new Response('abc', { status: 200, headers: { 'Content-Length': '3' } });
+    const direct = await get('/photos/v_redir-original');
+    assert.equal(direct.status, 200);
+    assert.equal(await direct.text(), 'abc');
+    assert.deepEqual(seen, [{ url: 'https://example.invalid/redir', redirect: 'manual' }]);
+    assert.equal(objects.has('v_redir-original'), true);
+  } finally {
+    responseFor = saved;
+  }
 });
