@@ -1,8 +1,9 @@
 // #796: mechanical reading gate for T3 files and rules files (.github/claude/reading-gate.mjs, checks.yml, review.mjs).
 // usage: node tests/reading_gate_test.mjs <repo>   prints {"passed":N,"of":M,"failed":[...]}
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const repo = resolve(process.argv[2] || join(import.meta.dirname, '..'));
@@ -38,50 +39,220 @@ check('reading-gate.yml listens to issue_comment and pull_request_review', gateW
 check('reading-gate.yml checks out default_branch', gateWfText.includes('ref: ${{ github.event.repository.default_branch }}'));
 check('claude-review.yml updates reading gate after posting API review', reviewWfText.includes('node .github/claude/reading-gate.mjs') && reviewWfText.includes('statuses: write'));
 
-// 3. Execute the real checks.yml scope bash regex on trial paths
+// 3. Execute the real checks.yml scope bash classifier, git diff --no-renames logic, and Parts and lint step
+function extractRunBlock(block, marker) {
+  const lines = block.split('\n');
+  const markerIdx = lines.findIndex((l) => l.includes(marker));
+  if (markerIdx < 0) return '';
+  const runIdx = lines.findIndex((l, i) => i > markerIdx && /^\s*run:\s*\|\s*$/.test(l));
+  if (runIdx < 0) return '';
+  const runIndent = lines[runIdx].match(/^(\s*)/)[1].length;
+  const body = [];
+  for (let i = runIdx + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() === '') {
+      body.push('');
+      continue;
+    }
+    const indent = line.match(/^(\s*)/)[1].length;
+    if (indent <= runIndent) break;
+    body.push(line);
+  }
+  const nonEmpty = body.filter((l) => l.trim() !== '');
+  if (!nonEmpty.length) return '';
+  const minIndent = Math.min(...nonEmpty.map((l) => l.match(/^(\s*)/)[1].length));
+  return body.map((l) => (l.length >= minIndent ? l.slice(minIndent) : '')).join('\n').trimEnd();
+}
+
 const scopeStart = checksText.indexOf('\n  scope:\n');
 const partStart = checksText.indexOf('\n  part:\n');
-const scopeBlock = scopeStart >= 0 && partStart > scopeStart ? checksText.slice(scopeStart, partStart) : '';
-const scopeLine = scopeBlock.split('\n').find((l) => l.includes('grep -Ev ')) || '';
-check('checks.yml scope job defines docs_only grep line', Boolean(scopeLine));
+const lintStart = checksText.indexOf('\n  lint:\n');
+const allStart = checksText.indexOf('\n  all:\n');
+const gateStart = checksText.indexOf('\n  gate:\n');
 
-if (scopeLine) {
+const scopeBlock = scopeStart >= 0 && partStart > scopeStart ? checksText.slice(scopeStart, partStart) : '';
+const partBlock = partStart >= 0 && lintStart > partStart ? checksText.slice(partStart, lintStart) : '';
+const lintBlock = lintStart >= 0 && allStart > lintStart ? checksText.slice(lintStart, allStart) : '';
+const allBlock = allStart >= 0 && gateStart > allStart ? checksText.slice(allStart, gateStart) : '';
+
+const scopeScript = extractRunBlock(scopeBlock, 'id: scope');
+const scopeLines = scopeScript.split('\n');
+const printIdx = scopeLines.findIndex((l) => l.trim() === 'printf \'%s\\n\' "$files"');
+const outerFiIdx = printIdx >= 0 ? scopeLines.findIndex((l, i) => i > printIdx && /^fi\s*$/.test(l)) : -1;
+const classifierBlock = printIdx >= 0 && outerFiIdx > printIdx
+  ? scopeLines.slice(printIdx + 1, outerFiIdx).map((l) => l.replace(/^  /, '')).join('\n')
+  : '';
+
+check('checks.yml scope job exposes scope output', /^\s*scope:\s*\$\{\{\s*steps\.scope\.outputs\.scope\s*\}\}\s*$/m.test(scopeBlock));
+check('checks.yml scope job defines classifier lines', Boolean(classifierBlock));
+check('checks.yml scope job uses git diff --no-renames --name-only', scopeScript.includes('git diff --no-renames --name-only'));
+check(
+  'checks.yml part job skips notes and runs only node for no_browser',
+  partBlock.includes("needs.scope.outputs.scope != 'notes'") &&
+    partBlock.includes("needs.scope.outputs.scope == 'no_browser' && '[\"node\"]' || needs.plan.outputs.parts"),
+);
+check('checks.yml lint job skips only notes', lintBlock.includes("needs.scope.outputs.scope != 'notes'"));
+
+if (classifierBlock) {
   const trials = [
-    ['README.md', 'docs'],
-    ['AGENTS.md', 'docs'],
-    ['CLAUDE.md', 'docs'],
-    ['tests/REVIEW.md', 'docs'],
-    ['tests/README.md', 'docs'],
-    ['.agents/rules/queue.md', 'docs'],
-    ['.agents/plugins/lrf-dev/skills/lrf-design-round/SKILL.md', 'docs'],
-    ['.claude/agents/t3-reader.md', 'docs'],
-    ['.github/claude/review.md', 'docs'],
-    ['.github/claude/review.mjs', 'full'],
-    ['.github/claude/build.mjs', 'full'],
-    ['.github/claude/reading-gate.mjs', 'full'],
+    // Notes only (parts and lint skipped)
+    ['README.md', 'notes'],
+    ['AGENTS.md', 'notes'],
+    ['CLAUDE.md', 'notes'],
+    ['tests/REVIEW.md', 'notes'],
+    ['tests/README.md', 'notes'],
+    ['.agents/rules/queue.md', 'notes'],
+    ['.agents/plugins/lrf-dev/skills/lrf-design-round/SKILL.md', 'notes'],
+    ['.claude/agents/t3-reader.md', 'notes'],
+    ['.github/claude/review.md', 'notes'],
+    // No browser (node and lint run; browser, build and site parts skipped)
+    ['.github/claude/review.mjs', 'no_browser'],
+    ['.github/claude/build.mjs', 'no_browser'],
+    ['.github/claude/reading-gate.mjs', 'no_browser'],
+    ['tests/api_review_test.mjs', 'no_browser'],
+    ['tests/reading_gate_test.mjs', 'no_browser'],
+    ['tests/t3_list_test.mjs', 'no_browser'],
+    ['DESIGN.md', 'no_browser'],
+    ['docs/plan-room.md', 'no_browser'],
+    ['docs/PRODUCT.md', 'no_browser'],
+    ['docs/design/water-and-steering/R21.dc.html', 'no_browser'],
+    ['docs/design/chef-orders/film-frames.png', 'no_browser'],
+    ['docs/design/water-and-steering/support.js', 'no_browser'],
+    ['docs/data/houses-climate-2026/README.md', 'no_browser'],
+    ['.github/claude/review.mjs\ntests/api_review_test.mjs', 'no_browser'],
+    ['docs/PRODUCT.md\ndocs/design/water-and-steering/R21.dc.html', 'no_browser'],
+    ['README.md\ndocs/PRODUCT.md', 'no_browser'],
+    ['AGENTS.md\n.github/claude/review.mjs', 'no_browser'],
+    // Full (everything runs)
+    ['.github/claude/review.mjs\ntests/api_review_test.mjs\njs/map.js', 'full'],
+    ['docs/PRODUCT.md\ndocs/design/water-and-steering/R21.dc.html\njs/map.js', 'full'],
+    ['js/map.js\ndocs/map.js', 'full'],
+    ['docs/plan-room.md\njs/plan-room.md', 'full'],
+    ['.github/claude/review.mjs\ntools/review.mjs', 'full'],
+    ['tools/review.mjs\n.github/claude/review.mjs', 'full'],
     ['.github/workflows/checks.yml', 'full'],
     ['.github/workflows/reading-gate.yml', 'full'],
+    ['.github/claude/sub/extra.mjs', 'full'],
+    ['.github/claude/review.mjs.bak', 'full'],
     ['.agents/plugins/lrf-dev/scripts/pre-tool-guard.mjs', 'full'],
     ['.agents/plugins/lrf-dev/plugin.json', 'full'],
-    ['DESIGN.md', 'full'],
-    ['docs/plan-room.md', 'full'],
+    ['tests/quick.sh', 'full'],
+    ['tests/reading_gate_test.mjs.bak', 'full'],
+    ['docs2/plan-room.md', 'full'],
+    ['DESIGN.md.bak', 'full'],
     ['js/map.js', 'full'],
     ['js/store.js', 'full'],
+    ['', 'full'],
+    [Array.from({ length: 5000 }, (_, idx) => `js/file_${String(idx).padStart(4, '0')}.js`).join('\n'), 'full'],
   ];
   const bashScript = [
     'set -eo pipefail',
     'for files in "$@"; do',
-    '  docs=false',
-    `  ${scopeLine.trim()}`,
-    '  if [ "$docs" = true ]; then printf "docs\\n"; else printf "full\\n"; fi',
+    '  scope=full',
+    ...classifierBlock.split('\n').map((l) => `  ${l}`),
+    '  printf "%s\\n" "$scope"',
     'done',
   ].join('\n');
-  const out = execFileSync('bash', ['-c', bashScript, '_', ...trials.map(([p]) => p)], { encoding: 'utf8' });
-  const answers = out.trimEnd().split('\n');
-  check('scope bash trial returned one answer per input', answers.length === trials.length);
-  for (let i = 0; i < trials.length; i += 1) {
-    const [file, want] = trials[i];
-    check(`checks.yml scope classifies ${file} as ${want}`, answers[i] === want, `got ${answers[i]}`);
+  const run = spawnSync('bash', ['-c', bashScript, '_', ...trials.map(([p]) => p)], { encoding: 'utf8' });
+  check('scope bash classifier exited 0', run.status === 0, (run.stderr || '').trim());
+  const answers = (run.stdout || '').trimEnd().split('\n');
+  check('scope bash trial returned one answer per input', run.status === 0 && answers.length === trials.length, `got ${answers.length}`);
+  if (run.status === 0 && answers.length === trials.length) {
+    for (let i = 0; i < trials.length; i += 1) {
+      const [file, want] = trials[i];
+      const label = file === '' ? '(empty)' : file.length > 120 ? `(5000 js/ files)` : file.replace(/\n/g, ' + ');
+      check(`checks.yml scope classifies ${label} as ${want}`, answers[i] === want, `got ${answers[i]}`);
+    }
+  }
+}
+
+// 3b. Run the real scope script in a throwaway git repo for renames both ways, empty commit, missing base, and main
+if (scopeScript) {
+  const workDir = mkdtempSync(join(tmpdir(), 'lrf-scope-'));
+  try {
+    const git = (...args) => execFileSync('git', ['-C', workDir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const write = (rel, content) => {
+      const full = join(workDir, rel);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, content);
+    };
+    const commit = (msg, extra = []) => git('-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', 'commit', ...extra, '-m', msg);
+    git('init', '-b', 'main');
+    write('README.md', '# planner\n');
+    write('js/sample.js', 'console.log(1);\n');
+    write('docs/note.md', 'note\n');
+    write('.github/claude/review.mjs', 'export const a = 1;\n');
+    write('tools/helper.mjs', 'export const b = 2;\n');
+    git('add', '.');
+    commit('base');
+    const baseSha = git('rev-parse', 'HEAD');
+    git('update-ref', 'refs/remotes/origin/main', baseSha);
+
+    const runScope = (envExtra = {}) => {
+      const outFile = join(workDir, '.gh-output');
+      writeFileSync(outFile, '');
+      const r = spawnSync('bash', ['-eo', 'pipefail', '-c', scopeScript], {
+        cwd: workDir,
+        encoding: 'utf8',
+        env: { ...process.env, BEFORE: '', REF: 'refs/pull/999/merge', GITHUB_OUTPUT: outFile, ...envExtra },
+      });
+      const out = readFileSync(outFile, 'utf8').trim();
+      rmSync(outFile, { force: true });
+      const m = out.match(/^scope=(\S+)$/m);
+      return { status: r.status, scope: m ? m[1] : `missing(${out || r.stderr.trim()})` };
+    };
+
+    const resetBranch = () => {
+      git('checkout', '-f', '-B', 'trial', baseSha);
+      git('clean', '-fd');
+      git('update-ref', 'refs/remotes/origin/main', baseSha);
+    };
+
+    const gitTrials = [
+      ['README.md edit', () => { write('README.md', '# updated\n'); git('add', 'README.md'); commit('note'); }, {}, 'notes'],
+      ['docs/PRODUCT.md + docs/design/ drawing', () => { write('docs/PRODUCT.md', 'p\n'); write('docs/design/R24.dc.html', '<html></html>\n'); git('add', 'docs'); commit('drawing'); }, {}, 'no_browser'],
+      ['review.mjs + api_review_test.mjs', () => { write('.github/claude/review.mjs', 'export const a = 2;\n'); write('tests/api_review_test.mjs', '// t\n'); git('add', '.github/claude/review.mjs', 'tests/api_review_test.mjs'); commit('review'); }, {}, 'no_browser'],
+      ['rename into docs/ (js/sample.js -> docs/sample.js)', () => { git('mv', 'js/sample.js', 'docs/sample.js'); commit('move into docs'); }, {}, 'full'],
+      ['rename out of docs/ (docs/note.md -> js/note.md)', () => { git('mv', 'docs/note.md', 'js/note.md'); commit('move out of docs'); }, {}, 'full'],
+      ['rename out of .github/claude/ (.github/claude/review.mjs -> tools/review.mjs)', () => { git('mv', '.github/claude/review.mjs', 'tools/review.mjs'); commit('move out of claude'); }, {}, 'full'],
+      ['rename into .github/claude/ (tools/helper.mjs -> .github/claude/helper.mjs)', () => { git('mv', 'tools/helper.mjs', '.github/claude/helper.mjs'); commit('move into claude'); }, {}, 'full'],
+      ['empty commit', () => { commit('empty', ['--allow-empty']); }, {}, 'full'],
+      ['missing origin/main base', () => { write('docs/PRODUCT.md', 'p\n'); git('add', 'docs/PRODUCT.md'); commit('docs'); git('update-ref', '-d', 'refs/remotes/origin/main'); }, {}, 'full'],
+      ['push to main with BEFORE set (notes only)', () => { write('README.md', '# main\n'); git('add', 'README.md'); commit('main note'); }, { BEFORE: baseSha, REF: 'refs/heads/main' }, 'full'],
+      ['workflow_dispatch on main (docs only)', () => { write('docs/PRODUCT.md', 'main docs\n'); git('add', 'docs/PRODUCT.md'); commit('main docs'); }, { BEFORE: '', REF: 'refs/heads/main' }, 'full'],
+    ];
+
+    for (const [label, setup, envExtra, want] of gitTrials) {
+      resetBranch();
+      setup();
+      const res = runScope(envExtra);
+      check(`scope git trial (${label}) returns ${want}`, res.status === 0 && res.scope === want, `status=${res.status} got=${res.scope}`);
+    }
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+// 3c. Execute the real Parts and lint ("Every part passed") step script
+const allScript = extractRunBlock(allBlock, '- name: Every part passed');
+check('checks.yml all job has Every part passed script without inline template vars', Boolean(allScript) && !allScript.includes('${{'));
+if (allScript && !allScript.includes('${{')) {
+  const verdictTrials = [
+    ['no_browser passes when node and lint pass', { PLAN: 'success', MODE: 'full', NOTE: 'smoke', SCOPE: 'success', ANSWER: 'no_browser', PART: 'success', LINT: 'success' }, true, 'no_browser'],
+    ['no_browser fails when node fails', { PLAN: 'success', MODE: 'full', NOTE: '', SCOPE: 'success', ANSWER: 'no_browser', PART: 'failure', LINT: 'success' }, false, 'no_browser'],
+    ['no_browser fails when lint fails', { PLAN: 'success', MODE: 'full', NOTE: '', SCOPE: 'success', ANSWER: 'no_browser', PART: 'success', LINT: 'failure' }, false, 'no_browser'],
+    ['no_browser fails when part skipped', { PLAN: 'success', MODE: 'full', NOTE: '', SCOPE: 'success', ANSWER: 'no_browser', PART: 'skipped', LINT: 'success' }, false, 'no_browser'],
+    ['notes passes when parts and lint skipped', { PLAN: 'success', MODE: 'full', NOTE: '', SCOPE: 'success', ANSWER: 'notes', PART: 'skipped', LINT: 'skipped' }, true, 'notes'],
+    ['notes fails if scope failed', { PLAN: 'success', MODE: 'full', NOTE: '', SCOPE: 'failure', ANSWER: 'notes', PART: 'skipped', LINT: 'skipped' }, false, ''],
+    ['full passes when parts and lint pass', { PLAN: 'success', MODE: 'full', NOTE: 'smoke note', SCOPE: 'success', ANSWER: 'full', PART: 'success', LINT: 'success' }, true, 'full'],
+    ['full fails when parts fail', { PLAN: 'success', MODE: 'full', NOTE: '', SCOPE: 'success', ANSWER: 'full', PART: 'failure', LINT: 'success' }, false, 'full'],
+    ['mode none passes when plan succeeded', { PLAN: 'success', MODE: 'none', NOTE: '', SCOPE: 'skipped', ANSWER: '', PART: 'skipped', LINT: 'skipped' }, true, ''],
+    ['mode none fails when plan failed', { PLAN: 'failure', MODE: 'none', NOTE: '', SCOPE: 'skipped', ANSWER: '', PART: 'skipped', LINT: 'skipped' }, false, ''],
+  ];
+  for (const [label, envVars, wantPass, wantWord] of verdictTrials) {
+    const r = spawnSync('bash', ['-eo', 'pipefail', '-c', allScript], { encoding: 'utf8', env: { ...process.env, ...envVars } });
+    const ok = (r.status === 0) === wantPass && (!wantWord || (r.stdout || '').includes(wantWord));
+    check(`Parts and lint verdict: ${label}`, ok, `status=${r.status} out=${JSON.stringify((r.stdout || '').trim())}`);
   }
 }
 
