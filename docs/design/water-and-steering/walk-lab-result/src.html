@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Walk: the lab result is in</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>@@STYLE@@</style>
+<style>
+/* new on this page; everything above is the kept walk's own style */
+.wt{display:flex;flex-direction:column;gap:8px}.wt h2{font-size:20px;line-height:25px}
+.wr{display:grid;grid-template-columns:52px 1fr;gap:0 11px;align-items:center;padding:8px;border-radius:16px;box-shadow:0 0 0 1px #cfd9d2;text-align:left;width:100%}
+.wr img,.wr .np{width:52px;height:52px;border-radius:11px;object-fit:cover;display:block;background:var(--pale)}.wr b,.ops .op b{color:var(--ink)}.wr b{display:block;font-size:15.5px;line-height:19px}.wr span{font-size:12.5px;line-height:16px;color:var(--soft)}
+.wr u{display:block;text-decoration:none;font-size:12.5px;line-height:16px;font-weight:700;color:var(--green)}
+.wr .k{grid-column:1/-1;width:auto;height:44px;margin-top:9px}.wr.dn{box-shadow:none;background:var(--gpale)}
+.np.lb{display:grid!important;place-items:center}.np.lb svg{width:26px;height:26px}
+.out{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:16px;font-weight:600;padding:2px 2px 0 4px}.out span{flex:1;color:var(--ink)!important;font-weight:600}.out button{height:38px;padding:0 13px;border-radius:11px;background:#fff;box-shadow:0 0 0 1.5px var(--ink);font-weight:700;font-size:13.5px}
+.orow u{display:block;text-decoration:none;font-size:12px;line-height:15px;font-weight:700;color:var(--green)}
+.seg button:disabled{opacity:.45;cursor:default}.seg button.on:disabled{opacity:1}
+.fixit{display:flex;gap:8px;align-items:center;padding:7px 8px 7px 11px;border-radius:12px;background:var(--apale);font-size:12.5px;line-height:16px}.fixit span{flex:1}.fixit b{color:var(--amber)}.fixit button{height:36px;padding:0 12px;border-radius:10px;background:#fff;box-shadow:0 0 0 1.5px var(--ink);font-weight:700;font-size:13px}
+.sv button{font-weight:700;text-decoration:underline;margin-left:4px;height:24px}
+.scr{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;margin:0 -14px;padding:3px 14px}
+.chips button.on{background:#fff;color:var(--ink)}
+.lk{display:flex;flex-wrap:wrap;gap:6px}.lk button{height:38px;padding:0 13px;border-radius:19px;box-shadow:0 0 0 1px #cfd9d2;font-size:13.5px;font-weight:600}.lk button.on{background:var(--ink);color:#fff;box-shadow:none}
+/* the result, on the plant page's pattern */
+.stage.ph1{max-height:330px;background:#dfe5e0}.stage.ph1 img{width:100%;height:100%;object-fit:cover;object-position:50% 45%}
+.res1 .say{min-height:0}.res1 .say:empty{display:none}
+.lv3 .tr{background:linear-gradient(90deg,#e3b566 0 33.33%,#7fb35c 33.33% 66.66%,#e3b566 66.66%)}.lv3 .kn.un{border-color:#9fb0a6}
+.w3 button:nth-child(n){text-align:center;transform:none;font-size:14px}
+.fig{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:16px;color:var(--soft);padding-top:8px;border-top:1px solid var(--line);margin-top:2px;white-space:nowrap}.fig span{flex:1;white-space:normal;font-weight:600}.fig i{font-style:normal}.fig input{width:50px;height:40px;border:0;border-radius:10px;background:var(--pale);font:600 16px/20px "Instrument Sans",system-ui,sans-serif;color:var(--ink);text-align:center;padding:0;outline:0;-webkit-appearance:none}.fig input:focus{background:#fff;box-shadow:0 0 0 2.5px var(--ink)}
+.sec .tiles.t3.pick{grid-template-columns:repeat(3,1fr);gap:7px}.sec .tiles.t3.pick img{aspect-ratio:1.25}
+@media (max-height:700px){.res1 .sgs i{display:none!important}.res1 .sgs button{flex-direction:column;height:auto;gap:3px;padding:4px 4px 5px;text-align:center}.res1 .sgs img{width:100%;height:42px!important}.res1 .stage{min-height:84px!important}}
+.op.one{padding:12px 14px;min-height:62px}.pick .on{box-shadow:0 0 0 2.5px var(--ink)!important}
+/* polish: Scout is one small button in the header, as in the rest of the app; one main key a page */
+.top .sct1{flex:none;align-self:center;width:44px;min-width:44px;height:44px;margin:-10px -4px -10px auto;display:grid;place-items:center}.top .sct1 span{display:grid;place-items:center;width:34px;height:34px;border-radius:17px;background:var(--ink)}.top .sct1 svg{width:25px;height:25px}.top .sct1[aria-expanded=true] span{box-shadow:0 0 0 2px #e6ece8,0 0 0 4.5px var(--ink)}.top [data-home]{margin-left:0!important}
+.pg{position:relative}.sheet{position:absolute;right:14px;top:56px;z-index:5;width:272px;background:#fff;border-radius:18px;box-shadow:0 0 0 1px #cfd9d2,0 14px 40px rgba(19,36,28,.22);padding:6px}.sheet button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px}.sheet button+button{border-top:1px solid var(--line);border-radius:0 0 12px 12px}.sheet b{display:block;font-size:15px;line-height:19px}.sheet span{font-size:12.5px;line-height:16px;color:var(--soft)}
+.wr{grid-template-columns:48px 1fr auto}.wr img,.wr .np{width:48px;height:48px}.wr .k{grid-column:auto;margin:0 0 3px;height:42px;padding:0 13px;font-size:14px}.wt h2{font-size:17px;line-height:22px}
+.nxw{font-size:13px;line-height:17px;font-weight:600;color:var(--soft);margin:2px 2px -4px}.list .card h2 small{font-weight:500}
+.orow.lbw{grid-template-columns:44px 1fr auto}.orow.lbw .seg{grid-column:1/-1}.orow .ent{height:36px;padding:0 12px;border-radius:11px;background:#fff;box-shadow:0 0 0 1.5px var(--ink);font-weight:700;font-size:13px}.orow u.wait{color:var(--ink)}
+.grp .ns{grid-column:1/-1}
+.two{display:grid!important;grid-template-columns:48px 1fr auto;gap:0 11px!important}.orow.two{grid-template-columns:44px 1fr auto;gap:0 10px!important}.two>img,.two>.np{grid-row:1/3}.two>b{grid-column:2/-1;align-self:end;font-size:15.5px;line-height:20px}.orow.two>b{font-size:15px}.two>span{align-self:start}.two .k,.two .ent{margin:2px 0 0!important}.orow.two .seg{margin-top:6px}
+@media (max-height:700px){.scr{gap:8px}}
+</style></head><body><div id="app"></div>
+<script>
+const IMG=@@IMG@@;
+const CREST='<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#fff" stroke="#13241c" stroke-width="4.8" stroke-linejoin="round" d="M32 57Q25 53 30 44Q20 48 16 55C7 50 11 35 23 30Q16 31 11 36C9 20 29 10 47 17Q44 13 37 12C46 0 68 3 71 17Q83 12 88 26L82 25Q91 37 79 41Q78 36 73 33Q74 38 70 41L61 36Q58 45 46 47Q35 48 32 57Z"/><path fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" d="M27 60Q30 75 24 86M72 42Q80 41 86 47Q79 47 73 51C80 62 72 67 67 58"/><circle cx="64.5" cy="45.5" r="3.2" fill="#fff"/></svg>';
+const LABI='<i class="np lb"><svg viewBox="0 0 24 24" fill="none" stroke="#13241c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.500h6M10 3.500v6L5 18.500a1.500 1.500 0 0 0 1.400 2h11.200a1.500 1.500 0 0 0 1.400-2L14 9.500v-6M7.600 14.500h8.800"/></svg></i>';
+const DAYS=[['0628','Mon June 28','Monday, June 28 · 8:12 am',0],['0702','Fri July 2','Friday, July 2 · 3:20 pm',4],['0705','Mon July 5','Monday, July 5 · 8:05 am',7],['0708','Thu July 8','Thursday, July 8 · 4:40 pm',10],['0712','Mon July 12','Monday, July 12 · 8:10 am',14]];
+const LONGDAY={'0702':'July 2','0705':'July 5','0708':'July 8','0712':'July 12'};
+const NEW=()=>({day:'0708',pg:'list',sent:true,rep:null,cank:null,ans:{},tmp:null,taps:0,saved:null});
+let S=NEW();
+const app=document.getElementById('app'),$=(q,r=app)=>r.querySelector(q),$$=(q,r=app)=>[...r.querySelectorAll(q)];
+const D=()=>DAYS.find(d=>d[0]===S.day),ago=n=>n===1?'1 day':n+' days';
+const known=x=>x&&x.day<=S.day;/* a result entered on a later day has not happened yet when an earlier day is opened */
+const K0={id:'K',pic:'t-kdef',saw:'Looks like low potassium',plain:'Scorched edges',at:'bed 2, by the door',much:'a few plants',beds:[2,'door']};
+const C0={id:'C',saw:'Bacterial canker?',at:'bed 4, in the middle',much:'a few plants',beds:[4,'middle']};
+const WW={low:'Low',ok:'In range',high:'High'};
+/* The other three that start on the older leaves, with the walk's own pictures: what he may have been looking at instead. */
+const ALT={Mg:['Magnesium','t-ylow'],N:['Nitrogen','t-ndef'],P:['Phosphorus','t-pdef']};
+const kLow=r=>r.w==='low'?'potassium':r.alt?ALT[r.alt][0].toLowerCase():'';
+const kName=r=>!r?K0.saw:kLow(r)?`Low ${kLow(r)} in the leaf`:K0.plain;
+const kTag=r=>!r?'':kLow(r)?`Tissue test, ${LONGDAY[r.day]}`:`Not low potassium · tissue test, ${LONGDAY[r.day]}`;
+const cName=r=>!r?C0.saw:r.code==='none'?C0.saw:r.code;
+const cTag=r=>!r?'':r.code==='none'?`Lab found nothing clear, ${LONGDAY[r.day]}`:`Named by the lab, ${LONGDAY[r.day]}`;
+const im=n=>n?`<img src="${IMG[n]}" alt="">`:LABI;
+const kPic=r=>r&&r.alt?ALT[r.alt][1]:K0.pic;
+const top_=()=>`<div class="top"><h1>Walk</h1><span>${D()[2]}</span><button class="sct1" data-scout aria-label="Scout" aria-expanded="${!!S.sheet}"><span>${CREST}</span></button><button data-home>Done</button></div>${S.sheet?`<div class="sheet"><button data-close><b>Walk it hands free</b><span>Talk, and she fills it in</span></button><button data-close><b>Show her photos</b><span>For something you can’t name</span></button></div>`:''}`;
+const chips=()=>`<div class="try"><button data-reset>Start over</button><span>${S.taps} tap${S.taps===1?'':'s'}</span></div><div class="chips">${DAYS.map(d=>`<button data-day="${d[0]}" class="${d[0]===S.day?'on':''}">${d[1]}</button>`).join('')}</div>`;
+function frame(kick,body,foot,cls='',bar=0){app.innerHTML=chips()+`<main class="pg">${top_()}${bar?`<div class="bar" aria-hidden="true">${[0,1,2,3,4,5].map(i=>`<i><b style="width:${i<bar?100:0}%"></b></i>`).join('')}</div>`:''}<section class="card ask ${cls}">${body.replace('@K@',`<div class="kick">${kick}</div>`)}<div class="ft">${foot}</div></section></main>`}
+function draw(){({list,walk,find,enter,disease})[S.pg]();const t=$('.try span');if(t)t.textContent=`${S.taps} tap${S.taps===1?'':'s'}`}
+/* 1. The walk's first page. Monday: the houses, in walking order, and nothing above them. Any other day: what is at the lab, then when the next walk is. */
+function list(){
+ const n=D()[3],mon=['0628','0705','0712'].includes(S.day),k=known(S.rep),c=known(S.cank),kNow=k&&S.rep.day===S.day,cNow=c&&S.cank.day===S.day,w=[];
+ if(!mon){
+  if(!k)w.push(`<div class="wr two">${im(K0.pic)}<b>${K0.saw}</b><span>${K0.at}<br>${ago(n)} at the lab</span><button class="k main" data-go="enter">Enter result</button></div>`);
+  else if(kNow)w.push(`<div class="wr dn">${im(kPic(S.rep))}<span><b>${kName(S.rep)}</b><u>${kTag(S.rep)}</u>${K0.at}</span></div>`);
+  if(!c)w.push(`<div class="wr two">${LABI}<b>${C0.saw}</b><span>${C0.at}<br>${ago(n)} at the lab</span><button class="k main" data-go="disease">Enter result</button></div>`);
+  else if(cNow)w.push(`<div class="wr dn">${LABI}<span><b>${cName(S.cank)}</b><u>${cTag(S.cank)}</u>${C0.at}</span></div>`)}
+ const wait=(!c)+(!k),nxt=S.day==='0702'?'July 5':'July 12',last=S.day==='0702'?'June 28':'July 5';
+ const house=(N,h,rows)=>mon?`<section class="card"><h2>${N}</h2><button class="ch" ${N==='House A'?'data-go="walk"':'tabindex="-1"'}><span class="grow"><b>How do the plants look?</b><span class="note">${h}</span></span></button>${rows.map(([a,b])=>`<div class="kp"><b>${a}</b><span>${b}</span></div>`).join('')}</section>`:`<section class="card"><h2>${N}<small>walked ${last}</small></h2></section>`;
+ app.innerHTML=chips()+`<main class="pg">${top_()}<div class="list">${S.saved?`<span class="sv">Saved on this phone.<button data-undo>Undo</button></span>`:''}${w.length?`<section class="card wt"><h2>${wait?'At the lab':'Back from the lab'}</h2>${w.join('')}</section>`:''}${mon?'':`<p class="nxw">Next walk: Monday, ${nxt}</p>`}${house('House A','Full size, cherry',[['How do they hold up?','Midday, full size'],['Soil check','as kept'],['Anything new?',n&&wait?`2 still open, ${wait} at the lab`:n?'2 still open':'Pests, leaves, feeding, fruit, stems'],['Jobs and your tasks','as kept']])}${house('House B','Cucumbers, peppers',[['Soil check','as kept'],['Anything new?','Pests, leaves, feeding, fruit, stems'],['Jobs and your tasks','as kept']])}</div></main>`}
+/* 2. The same finds on Monday's walk, in the kept "From last Monday" rows. */
+function walk(){
+ const n=D()[3];if(n===0){S.pg='find';return find()}
+ const k=known(S.rep)?S.rep:null,c=known(S.cank)?S.cank:null,seg=id=>`<div class="seg sm">${['Gone','Better','Same','Worse'].map(t=>`<button data-ans="${id}|${t}" class="${(S.ans[S.day]||{})[id]===t?'on':''}">${t}</button>`).join('')}</div>`;
+ const row=(id,pic,name,tag,F,wait,go)=>`<div class="orow${wait?' two':''}">${pic}${wait?`<b>${name}</b><span>`:`<span><b>${name}</b>`}${wait?`<u class="wait">${ago(n)} at the lab</u>`:tag?`<u>${tag}</u>`:''}${F.at} · ${F.much}</span>${wait?`<button class="ent" data-go="${go}">Enter result</button>`:''}${seg(id)}</div>`;
+ frame('House A · step 4 of 6',`<div class="hd">@K@<h2>Anything new?</h2></div><div class="scr"><div class="opn"><h3>${S.day==='0705'?'From last Monday':'Still open'}</h3>${row('K',im(kPic(k)),kName(k),kTag(k),K0,k?'':'At the lab','enter')}<div style="height:7px"></div>${row('C',LABI,cName(c),cTag(c),C0,c?'':'At the lab','disease')}</div><div class="grp c">${['Pests','Leaves','Feeding','Fruit and flowers','Stems and roots','Drip and water'].map(t=>`<button tabindex="-1"><b>${t}</b></button>`).join('')}<button class="ns" tabindex="-1"><b>Not sure? Take photos</b></button></div></div>`,`<button class="k" data-home>Back</button><button class="k main" data-home>${['K','C'].every(i=>(S.ans[S.day]||{})[i])?'Nothing new':'Next'}</button>`,'',4)}
+/* 3. The one addition to the kept find page: a small, optional "Sent to a lab?", only where the Check says a lab is needed and on finds not named yet. Rarely used (his word, Dec 22), so it stays quiet. */
+function find(){
+ const beds=[[1,'Cherry'],[2,'Full size'],[3,'Full size'],[4,'Full size']];
+ frame('House A · step 4 of 6',`<div class="hd">@K@<div class="ph"><i class="np sh"></i><span><h2>${C0.saw}</h2><p class="note">Leaflets wilting and browning on one side of the plant, light streaks down the stem</p></span></div></div><div class="chk"><span><b>Check</b>Cut the stem low down: a yellow-brown streak inside. Send a sample to a lab.</span></div><div class="grid"><span></span><b>Door</b><b>Middle</b><b>Back</b>${beds.map(([b,s])=>`<span>Bed ${b}<small>${s}</small></span>${['door','middle','back'].map(p=>`<button tabindex="-1" class="${b===4&&p==='middle'?'on':''}" aria-label="Bed ${b}, ${p}"></button>`).join('')}`).join('')}</div><div class="seg"><button class="on">A few plants</button><button tabindex="-1">Patches</button><button tabindex="-1">Most of the house</button></div><div class="lk"><button data-sent class="${S.sent?'on':''}" aria-pressed="${S.sent}">${S.sent?'Sent to a lab ✓':'Sent to a lab?'}</button></div>`,`<button class="k" data-home>Back</button><button class="k cm" tabindex="-1"><i></i></button><button class="k main" data-home>Add</button>`,'',4)}
+/* 4. The result, on the plant page's own pattern: picture, word, slider, and a second question with pictures only when the first leaves one. */
+const SAYK={low:'The feed, the pH or the roots could be why.',ok:'The scorched edges come from something else.',high:'Not short of it. The scorched edges come from something else.'};
+const auto=T=>{const v=parseFloat(T.v),l=parseFloat(T.l),h=parseFloat(T.h);return v>=0&&l>=0&&h>l?(v<l?'low':v>h?'high':'ok'):null};
+/** Where the knob sits: in its third, and at its true place inside it once the three figures are in. */
+const spot=T=>{const a=auto(T);if(!a)return{low:1/6,ok:.5,high:5/6}[T.w]??.5;const v=+T.v,l=+T.l,h=+T.h;return Math.max(.03,Math.min(.97,(1+(v-l)/(h-l))/3))};
+function enter(){
+ const T=S.tmp||(S.tmp={w:null,v:'',l:'',h:'',alt:null}),inp=(f,lb,cl)=>`<input class="${cl||''}" data-i="${f}" type="text" inputmode="decimal" autocomplete="off" maxlength="5" value="${T[f]}" placeholder="–" aria-label="${lb}">`;
+ frame('House A · tissue sample, June 28',`<div class="hd">@K@<h2>Potassium<small>·&nbsp; ${K0.at}</small></h2><p class="note">What does the report say?</p></div><div class="stage ph1"><img src="${IMG[K0.pic]}" alt="Scorched edges on an older leaf"></div><div class="say" aria-live="polite"></div><div class="more"></div><div class="ctl"><div class="sl lv3" role="slider" tabindex="0" aria-label="Potassium on the report" aria-valuemin="0" aria-valuemax="2"><div class="tr"></div><div class="kn"></div></div><div class="wd w3">${Object.entries(WW).map(([k,t])=>`<button data-w="${k}">${t}</button>`).join('')}</div><div class="fig"><span>For the feed</span>${inp('v','Reading, percent','rd')}<i>%&ensp;range</i>${inp('l','Range from')}<i>to</i>${inp('h','Range to')}</div></div>`,`<button class="k" data-home>Back</button><button class="k main" data-save></button>`,'res1');
+ const sl=$('.sl'),put=w=>{S.taps++;T.w=w;T.v=auto(T)&&auto(T)!==w?'':T.v;if(w==='low')T.alt=null;$('[data-i=v]').value=T.v;sync()},at=e=>{const b=sl.getBoundingClientRect();return Math.max(.03,Math.min(.97,(e.clientX-b.left)/b.width))};let held=false;
+ sl.onpointerdown=e=>{held=true;sl.setPointerCapture(e.pointerId);$('.kn').style.left=at(e)*100+'%'};sl.onpointermove=e=>{if(held)$('.kn').style.left=at(e)*100+'%'};sl.onpointerup=e=>{if(held){held=false;put(['low','ok','high'][Math.floor(at(e)*2.999)])}};
+ sl.onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d)put(['low','ok','high'][Math.max(0,Math.min(2,['low','ok','high'].indexOf(T.w||'ok')+d))])};
+ sync()}
+function sync(){const T=S.tmp,a=auto(T);if(a){T.w=a;if(a==='low')T.alt=null}const w=T.w,k=$('.kn'),v=parseFloat(T.v),odd=v>10?String(+(v/10).toFixed(2)):'';
+ k.style.left=spot(T)*100+'%';k.classList.toggle('un',!w);$$('.wd button').forEach(b=>b.classList.toggle('on',b.dataset.w===w));$('.sl').setAttribute('aria-valuetext',w?WW[w]:'not set');
+ $('.say').innerHTML=w?`<b class="${w==='ok'?'c0':'c1'}">${WW[w]}</b><em>${a?`${T.v}%, range ${T.l} to ${T.h}`:''}</em><p>${SAYK[w]}</p>`:'';
+ const m=odd?`<div class="fixit"><span><b>${T.v}%</b> isn’t likely for potassium.</span><button data-use="${odd}">Use ${odd}</button></div>`:w&&w!=='low'?`<div class="sg"><h3>Does it mark any of these low?</h3><div class="sgs">${Object.entries(ALT).map(([id,[n,p]])=>`<button data-alt="${id}" aria-pressed="${T.alt===id}"><img src="${IMG[p]}" alt="">${n}<i>${tick}</i></button>`).join('')}</div></div>`:w?`<p class="once">Asked again Monday. The feed is unchanged.</p>`:'';
+ const M=$('.more');if(M.innerHTML!==m)M.innerHTML=m;M.style.display=m?'':'none';
+ const b=$('[data-save]');b.disabled=!w||!!odd;b.textContent=odd?'Check the figure':!w?'Low, in range or high?':w==='low'||T.alt?'Save':'None of these'}
+app.addEventListener('input',ev=>{const x=ev.target.closest('[data-i]');if(!x)return;const v=x.value.replace(',','.').replace(/[^\d.]/g,'').replace(/(\..*)\./g,'$1');if(v!==x.value)x.value=v;S.tmp[x.dataset.i]=v;sync()});
+app.addEventListener('keydown',ev=>{const x=ev.target.closest('[data-i]');if(!x||ev.key!=='Enter')return;const A=$$('[data-i]'),n=A[A.indexOf(x)+1];n?n.focus():x.blur()});
+/* 5. A disease lab sends a name: his own first, then the house's list as the walk draws it. */
+const LABP=[['Gray mold on stems','t-graystem'],['Bacterial spot','t-bact'],['Septoria leaf spot','t-sept']],LABW=['Late blight','Spotted wilt','Hollow or dark pith','Brown roots'];
+function disease(){const T=S.tmp||(S.tmp={code:null}),on=c=>T.code===c?' on':'';
+ frame('House A · lab sample, June 28',`<div class="hd">@K@<h2>${C0.saw}</h2><p class="note">What did the lab find in ${C0.at}?</p></div><div class="ops"><button class="op one${on('Bacterial canker')}" data-code="Bacterial canker"><span><b>Bacterial canker</b>What you suspected</span></button></div><div class="sec"><h3>Something else</h3><div class="tiles t3 pick">${LABP.map(([n,p])=>`<button data-code="${n}" class="${on(n)}"><img src="${IMG[p]}" alt="">${n}</button>`).join('')}</div></div><div class="also pick">${LABW.map(n=>`<button data-code="${n}" class="${on(n)}">${n}</button>`).join('')}<button data-code="none" class="${on('none')}">Nothing clear</button></div>${T.code?`<p class="once">Asked again Monday.</p>`:''}`,`<button class="k" data-home>Back</button><button class="k main" data-dsave${T.code?'':' disabled'}>${!T.code?'Choose one':T.code==='none'?'Save':'Name it that'}</button>`)}
+const tick='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="position:static"><path d="M5 12.5l4.700 4.700L19 7.500"/></svg>';
+app.addEventListener('click',ev=>{const q=x=>ev.target.closest(x),b=ev.target.closest('button');if(!b||b.disabled||b.tabIndex<0)return;let x;
+ if(q('[data-reset]')){S=NEW();return draw()}
+ if(x=q('[data-day]')){S.day=x.dataset.day;S.tmp=null;S.saved=null;S.taps=0;S.pg=['0628'].includes(S.day)?'find':S.day.startsWith('07')&&['0705','0712'].includes(S.day)?'walk':'list';return draw()}
+ S.taps++;const T=S.tmp;if(q('[data-scout]')){S.sheet=!S.sheet;return draw()}if(S.sheet){S.sheet=false;$('.sheet').remove();if(q('[data-close]'))return draw()}
+ if(q('[data-home]')){S.pg='list';S.tmp=null}
+ else if(x=q('[data-go]')){const g=x.dataset.go;S.tmp=null;S.saved=null;S.pg=g}
+ else if(x=q('[data-ans]')){const[i,t]=x.dataset.ans.split('|');(S.ans[S.day]=S.ans[S.day]||{})[i]=t}
+ else if(q('[data-sent]'))S.sent=!S.sent;
+ else if(x=q('.w3 [data-w]')){const w=x.dataset.w;if(auto(T)&&auto(T)!==w){T.v='';$('[data-i=v]').value=''}T.w=w;if(w==='low')T.alt=null;return sync()}
+ else if(x=q('[data-use]')){T.v=x.dataset.use;$('[data-i=v]').value=T.v;return sync()}
+ else if(x=q('[data-alt]')){T.alt=T.alt===x.dataset.alt?null:x.dataset.alt;return sync()}
+ else if(q('[data-save]')){S.rep={...T,day:S.day};S.tmp=null;S.pg='list';S.saved='rep'}
+ else if(x=q('[data-code]'))T.code=x.dataset.code;
+ else if(q('[data-dsave]')){S.cank={code:T.code,day:S.day};S.tmp=null;S.pg='list';S.saved='cank'}
+ else if(q('[data-undo]')){S[S.saved]=null;S.saved=null}
+ else{S.taps--;return}
+ draw()});
+if(new URLSearchParams(location.search).has('shot'))document.body.classList.add('shot');
+draw();
+</script></body></html>
