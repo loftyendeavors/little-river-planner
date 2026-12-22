@@ -781,6 +781,30 @@
             if (part === 'turgor' && (!['firm', 'flagged', 'limp'].includes(row.answer) || !Array.isArray(row.meters))) {
               note(here, 'a midday check without an answer or meter list');
             }
+            if (part === 'problems') {
+              if (row.beds !== undefined) {
+                if (!Array.isArray(row.beds)) {
+                  note(`${here}.beds`, 'a problem names beds that are not a list');
+                } else {
+                  for (const bid of row.beds) {
+                    if (typeof bid !== 'string' || !bid.trim()) {
+                      note(`${here}.beds`, 'a problem names a bed that is not text');
+                    } else if (!beds.has(bid)) {
+                      note(`${here}.beds`, `a problem names a bed that is not there (${bid})`);
+                    }
+                  }
+                }
+              }
+              if (row.spots !== undefined && (!Array.isArray(row.spots) || row.spots.some(s => !['door', 'middle', 'back'].includes(s)))) {
+                note(`${here}.spots`, 'a problem names an unknown spot in the bed');
+              }
+              if (given(row.level) && !['low', 'mid', 'top'].includes(row.level)) {
+                note(`${here}.level`, `a problem names an unknown height on the plant (${row.level})`);
+              }
+              if (row.photos !== undefined && (!Array.isArray(row.photos) || row.photos.length > 3 || row.photos.some(p => typeof p !== 'string' || !p.trim()))) {
+                note(`${here}.photos`, 'a problem has an invalid photo list or more than three photos');
+              }
+            }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
             outside(`${here}.headMm`, row.headMm, 0, 40, 'a head in millimetres');
             outside(`${here}.headScale`, row.headScale, -2, 2, 'a head against the pictures');

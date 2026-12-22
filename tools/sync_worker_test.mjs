@@ -376,6 +376,7 @@ for (const wildcard of [true, false, 'throws']) {
   gW.env.RIVER_AI = { run:async () => { throw Error('No AI on shared farms'); } };
   check('a valid friend token never gets Scout even with the binding present',
     (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
+    (await askFarm(gW,'meadow','listen',{ method:'POST',token:mTok.token,body:new Uint8Array(9),headers:{ 'content-type':'audio/mp4' } })).status === 404 &&
     !(await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json()).river);
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
   check('friend farm login gives a farm-scoped v2 token containing no passphrase',
@@ -1121,6 +1122,44 @@ for (const wildcard of [true, false, 'throws']) {
   check('chef requests for a second-unit row validate and match the right row in Chef inbox',
     pintSent.ok && multiInbox.lines.length === 1 && multiInbox.lines[0].row.unit === 'pint' && multiInbox.lines[0].wanted === 3);
   await multiLink.withdraw();
+}
+
+// ── What was said to Scout, written down (/listen) ──
+{
+  const s = make(), token = (await login(s)).token, runs = [];
+  let heard = { text:'  I picked 8 pounds of tomatoes\n in House A bed 2. ' };
+  s.env.RIVER_AI = { run:async (model, input) => { runs.push([model, input]); if (heard instanceof Error) throw heard; return heard; } };
+  const clip = new Uint8Array(100000).map((_, i) => (i * 7) % 256);
+  const say = (opts = {}, type = 'audio/mp4') => ask(s, 'listen', { method:'POST', token, body:clip, headers:{ 'content-type':type }, ...opts });
+  const used = async () => { const k = [...s.store.keys()].find(k => k.startsWith('river/')); return k ? (await s.bucket.get(k)).json() : 0; };
+  const held = () => [...s.store.keys()].sort().join();
+  const before = held();
+  check('a clip is written down only for the owner, from the planner',
+    (await say({ token:null })).status === 401 && (await say({ origin:'http://localhost:8000' })).status !== 200 &&
+    (await ask(s, 'f/friend/listen', { method:'POST', token, body:clip, headers:{ 'content-type':'audio/mp4' } })).status !== 200 && !runs.length);
+  check('something that is not a recording, an empty one or one over a megabyte is refused before the AI and is not counted',
+    (await say({}, 'application/json')).status === 415 && (await say({}, 'video/mp4')).status === 415 && (await say({ body:new Uint8Array(0) })).status === 413 &&
+    (await say({ body:new Uint8Array(1024 * 1024 + 1) })).status === 413 && !runs.length && (await used()) === 0);
+  let r = await say(), got = await r.json();
+  check('the words come back tidy, and nothing else', r.status === 200 && JSON.stringify(got) === '{"text":"I picked 8 pounds of tomatoes in House A bed 2."}', got);
+  check('Whisper gets the whole clip as it was recorded, and nothing about the farm or the sign-in',
+    /whisper-large-v3-turbo/.test(runs[0][0]) && Buffer.compare(Buffer.from(runs[0][1].audio, 'base64'), Buffer.from(clip)) === 0 &&
+    Object.keys(runs[0][1]).sort().join() === 'audio,language,task,vad_filter');
+  check('the clip and the words are not kept: only the day\'s count is', held().split(',').filter(k => !before.split(',').includes(k)).every(k => k.startsWith('river/requests/')) && (await used()) === 1, held());
+  check('the kinds of clip that phones and browsers make are taken',
+    (await Promise.all(['audio/webm;codecs=opus', 'audio/ogg; codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/wav'].map(t => say({}, t).then(r => r.status)))).join() === '200,200,200,200');
+  heard = { text:'x'.repeat(481) }; check('words too long for the box are refused, not cut short', (await say()).status === 422);
+  heard = { text:'' }; r = await say(); check('a clip with no voice in it gives no words', r.status === 200 && (await r.json()).text === '');
+  heard = {}; check('an answer that is not words is not passed on', (await say()).status === 502);
+  heard = Error('model offline'); r = await say(); check('Whisper being down is said, and says nothing of why', r.status === 502 && !/offline/.test(await r.text()));
+  heard = { text:'Hello' };
+  const key = [...s.store.keys()].find(k => k.startsWith('river/'));
+  await s.bucket.put(key, '59');
+  const last = (await Promise.all([say(), say()])).map(r => r.status).sort().join();
+  const asked = runs.length;
+  check('speaking and asking share one daily limit: the last call goes once, then both are refused', last === '200,429' && (await say()).status === 429 &&
+    (await ask(s, 'river', { method:'POST', token, body:'{"text":"Where is bed 2?"}' })).status === 429 && runs.length === asked, last);
+  check('without the AI bound it says so', (await say({ e:{ ...s.env, RIVER_AI:undefined } })).status === 503);
 }
 
 // ── Scout's questions (/river) ──

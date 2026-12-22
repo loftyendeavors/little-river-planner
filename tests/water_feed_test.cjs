@@ -680,4 +680,74 @@ check('zone longest run (maxMinutes) and bag maxRuns validate, store, read legac
   assert.deepEqual(W.zoneHardMax(cleared.zones['z-old'], { kind: 'bags', minutesARun: 3, runsADay: 10 }), { maxSet: false, maxMinutes: null, maxRuns: null, max: null });
   assert.throws(() => W.setZoneLimits(baseBook, 'missing', { maxMinutes: 30 }), /saved irrigation zone/);
 });
+check('#760: Ended now eligibility, back-calculation across midnight and DST, window preview, and controller sync matching', () => {
+  // Only Completed runs with a positive duration offer Ended now (never Interrupted, Skipped, or gallons-only)
+  assert.equal(W.canEndNow('Completed', '20'), true);
+  assert.equal(W.canEndNow('Completed', 2.5), true);
+  assert.equal(W.canEndNow('Interrupted', '20'), false);
+  assert.equal(W.canEndNow('Skipped', '20'), false);
+  assert.equal(W.canEndNow('Completed', ''), false);
+  assert.equal(W.canEndNow('Completed', '0'), false);
+  assert.equal(W.canEndNow('Completed', '-5'), false);
+  // Back-calculating start in physical UTC ms: June 25 noon EDT -> 11:40 am EDT, flooring seconds
+  assert.equal(W.runStartFromEnd('2027-06-25T16:00:37.412Z', 20), '2027-06-25T15:40:00.000Z');
+  // Crossing midnight: June 26 00:10 EDT -> June 25 23:50 EDT
+  assert.equal(W.runStartFromEnd('2027-06-26T04:10:00.000Z', 20), '2027-06-26T03:50:00.000Z');
+  // Spring forward DST: March 14 03:10 EDT -> 01:50 EST
+  assert.equal(W.runStartFromEnd('2027-03-14T07:10:00.000Z', 20), '2027-03-14T06:50:00.000Z');
+  // Fall back DST crossing: Nov 7 01:10 EST -> 01:50 EDT
+  assert.equal(W.runStartFromEnd('2027-11-07T06:10:00.000Z', 20), '2027-11-07T05:50:00.000Z');
+  // Fall back DST inside second 1 am EST hour: Nov 7 01:55 EST -> 01:35 EST (not 05:35Z EDT)
+  assert.equal(W.runStartFromEnd('2027-11-07T06:55:00.000Z', 20), '2027-11-07T06:35:00.000Z');
+  assert.equal(W.runStartFromEnd('2027-06-25T16:00:00.000Z', 0), null);
+  assert.equal(W.runStartFromEnd('2027-06-25T16:00:00.000Z', ''), null);
+  assert.equal(W.runStartFromEnd('not-a-time', 20), null);
+  // Start–end preview formatting in America/New_York
+  const ny = { timeZone: 'America/New_York' };
+  assert.equal(W.runWindow('2027-06-25T15:40:00.000Z', 20, ny), '11:40 am \u2013 noon');
+  assert.equal(W.runWindow('2027-06-25T15:00:00.000Z', 60, ny), '11 am \u2013 noon');
+  assert.equal(W.runWindow('2027-06-26T03:50:00.000Z', 20, ny), 'June 25, 11:50 pm \u2013 June 26, 12:10 am');
+  assert.equal(W.runWindow('2027-03-14T06:50:00.000Z', 20, ny), '1:50 am EST \u2013 3:10 am EDT');
+  assert.equal(W.runWindow('2027-11-07T05:50:00.000Z', 20, ny), '1:50 am EDT \u2013 1:10 am EST');
+  assert.equal(W.runWindow('2027-11-07T06:35:00.000Z', 20, ny), '1:35 am \u2013 1:55 am');
+  assert.equal(W.runWindow('2027-06-25T15:40:00.000Z', '', ny), '');
+  assert.equal(W.runWindow('2027-06-25T15:40:00.000Z', 0, ny), '');
+  // Matching manual Ended now with controller hw: report in both arrival orders and across sync
+  const hb = { id: 'z-hb', gardenId: 'g-hb', name: 'House B drip', beds: ['b1'], rate: 2 };
+  const otherZone = { id: 'z-ha', gardenId: 'g-ha', name: 'House A drip', beds: ['a1'], rate: 2 };
+  const hw1140 = { ...W.run(hb, { id: 'hw:hb-1:add1', at: '2027-06-25T15:40:00.000Z', entered: '2027-06-25T16:00:00.000Z', elapsed: 20, status: 'Completed', source: 'Controller record' }), job: JSON.stringify([hb.id, '2027-06-25T15:40:00.000Z', 'hw']) };
+  const manualNoon = W.run(hb, { id: 'm-noon', at: '2027-06-25T16:00:00.000Z', entered: '2027-06-25T16:00:00.000Z', elapsed: 20, status: 'Completed', source: 'Grower observation' });
+  const manualBack = W.run(hb, { id: 'm-1140', at: W.runStartFromEnd('2027-06-25T16:00:00.000Z', 20), entered: '2027-06-25T16:00:00.000Z', elapsed: 20, status: 'Completed', source: 'Grower observation' });
+  // Default noon (20 min gap) never merges solely on duration; preserves 5-min window
+  const sNoon = W.runSummary(W.groups(add(add(base, hw1140), manualNoon), 'run'));
+  assert.deepEqual([sNoon.started, sNoon.minutes], [2, 40]);
+  // Back-calculated 11:40 matches controller in both arrival orders and both sync orders, keeping entered distinct
+  for (const bookMerged of [
+    add(add(base, manualBack), hw1140),
+    add(add(base, hw1140), manualBack),
+    joined(base, add(base, manualBack), add(base, hw1140)),
+    joined(base, add(base, hw1140), add(base, manualBack)),
+  ]) {
+    const gs = W.groups(bookMerged, 'run');
+    const sum = W.runSummary(gs);
+    assert.deepEqual([gs.length, sum.started, sum.minutes, sum.reviews.length], [1, 1, 20, 0]);
+    assert.equal(bookMerged.reports['m-1140'].at, '2027-06-25T15:40:00.000Z');
+    assert.equal(bookMerged.reports['m-1140'].entered, '2027-06-25T16:00:00.000Z');
+    assert.deepEqual(SH.check({ ...pa, lrfNext: { waterFeed: bookMerged } }), { unknown: [], wrong: [] });
+  }
+  // Exact 5-minute matching boundary preserved (5 min joins, 6 min stays separate)
+  const manual5m = W.run(hb, { id: 'm-5m', at: '2027-06-25T15:45:00.000Z', entered: '2027-06-25T16:05:00.000Z', elapsed: 20, status: 'Completed', source: 'Grower observation' });
+  const manual6m = W.run(hb, { id: 'm-6m', at: '2027-06-25T15:46:00.000Z', entered: '2027-06-25T16:06:00.000Z', elapsed: 20, status: 'Completed', source: 'Grower observation' });
+  assert.deepEqual([W.runSummary(W.groups(add(add(base, hw1140), manual5m), 'run')).started, W.runSummary(W.groups(add(add(base, hw1140), manual5m), 'run')).minutes], [1, 20]);
+  assert.deepEqual([W.runSummary(W.groups(add(add(base, hw1140), manual6m), 'run')).started, W.runSummary(W.groups(add(add(base, hw1140), manual6m), 'run')).minutes], [2, 40]);
+  // Different zone at identical start and duration stays distinct; genuinely separate earlier run stays distinct; old log never rewritten
+  const manualOtherZone = W.run(otherZone, { id: 'm-other', at: '2027-06-25T15:40:00.000Z', entered: '2027-06-25T16:00:00.000Z', elapsed: 20, status: 'Completed', source: 'Grower observation' });
+  assert.equal(W.runSummary(W.groups(add(add(base, hw1140), manualOtherZone), 'run')).minutes, 40);
+  const hwEarlier = { ...W.run(hb, { id: 'hw:hb-0:add1', at: '2027-06-25T12:00:00.000Z', entered: '2027-06-25T12:20:00.000Z', elapsed: 20, status: 'Completed', source: 'Controller record' }), job: JSON.stringify([hb.id, '2027-06-25T12:00:00.000Z', 'hw']) };
+  const twoPhysical = add(add(add(base, hwEarlier), hw1140), manualBack);
+  assert.deepEqual([W.runSummary(W.groups(twoPhysical, 'run')).started, W.runSummary(W.groups(twoPhysical, 'run')).minutes], [2, 40]);
+  const withOldLog = add(add(base, manualNoon), hw1140);
+  W.groups(withOldLog, 'run');
+  assert.equal(withOldLog.reports['m-noon'].at, '2027-06-25T16:00:00.000Z');
+});
 console.log(JSON.stringify({passed,of:passed,failed:[]}));

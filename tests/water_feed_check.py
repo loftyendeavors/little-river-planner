@@ -1081,7 +1081,7 @@ try:
                   && parseFloat(getComputedStyle(b).borderTopLeftRadius) < b.offsetWidth / 2""")
               and not page.locator('[data-hook="wf-leak-dismiss"]').count() and not errors, errors)
         page.locator('[data-hook="wf-walk"]').click()
-        stop.get_by_role('button', name=re.compile('^How do')).click()
+        stop.get_by_role('button', name=re.compile('^How do they hold up')).click()
         walk.locator('[data-answer=limp]').click()
         def held():
             words = walk.inner_text().lower()
@@ -1138,7 +1138,7 @@ try:
         inspection = stop.locator('[data-task="' + job['id'] + '"]')
         check('The next walk still lists the inspection at the house without a new midday question',
               inspection.is_visible() and job['text'] in inspection.inner_text()
-              and not stop.get_by_role('button', name=re.compile('^How do')).count())
+              and not stop.get_by_role('button', name=re.compile('^How do they hold up')).count())
         inspection.get_by_role('button').click()
         recorded = page.evaluate('id => LRFApp.state.plan.lrfNext.waterFeed.tasks[id].tick.on', job['id'])
         check('Finishing the inspection records its own day and takes it off the walk',
@@ -1160,7 +1160,7 @@ try:
                 LRFApp.saveWaterFeed({ ...b, soil: { ...b.soil, [day]: dry } }, 'Read the dry meter');
             }""", day)
             page.locator('[data-hook="wf-walk"]').click()
-            stop.get_by_role('button', name=re.compile('How do.*Full size')).click()
+            stop.get_by_role('button', name=re.compile('^How do they hold up.*Full size')).click()
         dry_check(tomorrow)
         for answer in ('firm', 'flagged', 'limp'):
             walk.locator(f'[data-answer={answer}]').click()
@@ -1172,6 +1172,101 @@ try:
         check('Once the valve is free, limp plants and dry soil call for water today',
               'water today' in walk.inner_text().lower() and 'Too dry' in walk.inner_text()
               and not errors, [walk.inner_text(), errors])
+        walk_press('Done')
+        # #1101: House A plant reading (full size Lush + two signs + three stems,
+        # cherry left balanced) at 360x640, checked against farmWeek and one-page Undo.
+        page.set_viewport_size({'width': 360, 'height': 640})
+        page.clock.set_fixed_time('2027-06-28T13:00:00Z')
+        page.evaluate("""() => {
+            LRFClimateView.walkDays = () => null;
+            LRFApp.saveWaterFeed({}, 'Clear walk for plant reading check');
+        }""")
+        page.locator('[data-hook="wf-walk"]').click()
+        plants_btn = stop.locator('[data-hook="walk-plants"]')
+        first_row_ok = (plants_btn.is_visible()
+                        and 'How do the plants look?' in plants_btn.inner_text()
+                        and 'Full size, cherry' in plants_btn.inner_text())
+        plants_btn.click()
+        next_key = walk.locator('[data-hook="walk-next"]')
+        untouched_ok = (next_key.inner_text().strip() == 'Looks balanced'
+                        and walk.locator('[data-sign]').count() == 0
+                        and walk.locator('[data-mm]').count() == 0)
+        walk.locator('[data-word="1"]').click()
+        walk.locator('[data-sign="curl"]').click()
+        walk.locator('[data-sign="pale"]').click()
+        walk.locator('[data-mm="13"]').click()
+        partial_stem_ok = next_key.is_disabled() and next_key.inner_text().strip() == 'Measure all three'
+        walk.locator('[data-mm="12"]').click()
+        walk.locator('[data-mm="13"]').click()
+        fit_360 = walk.evaluate("""() => {
+            const d = document.querySelector('[data-hook="walk"]');
+            const k = d?.querySelector('[data-hook="walk-next"]');
+            const r = k?.getBoundingClientRect();
+            return {
+                noX: d.scrollWidth <= d.clientWidth + 1,
+                keyInView: Boolean(r && r.top >= 0 && r.bottom <= window.innerHeight + 1
+                    && r.left >= 0 && r.right <= window.innerWidth + 1),
+                label: k?.textContent.trim(),
+                disabled: Boolean(k?.disabled)
+            };
+        }""")
+        next_key.click()
+        cherry_untouched = (walk.locator('[data-crop="cherry"]').is_visible()
+                            and next_key.inner_text().strip() == 'Looks balanced')
+        next_key.click()
+        plant_saved = page.evaluate("""() => {
+            const eng = LRFApp.state.engine;
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            const w = b.walks?.['g-house-a|2027-06-28'];
+            const p = w?.plants || {};
+            const occs = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants;
+            const full = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'tomato');
+            const cherry = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'cherry');
+            const fullP1 = full.every(o => {
+                const r = p[o.plantingId + '|1'];
+                return r && r.plant === 1 && r.headScale === 1
+                    && Array.isArray(r.signs) && r.signs.length === 2
+                    && r.signs.includes('curl') && r.signs.includes('pale');
+            });
+            const stems = full.map(o => p[o.plantingId + '|2']).filter(Boolean);
+            const stemOk = stems.length === 1 && stems[0].plant === 2
+                && stems[0].headMm === 13 && stems[0].headScale === undefined;
+            const cherryOk = cherry.length > 0 && cherry.every(o => {
+                const r = p[o.plantingId + '|1'];
+                return r && r.plant === 1 && r.headScale === 0 && !r.signs && !p[o.plantingId + '|2'];
+            });
+            const fw = LRFFarmWeek.farmWeek(eng, '2027-06-28').weeks['g-house-a'];
+            return { fullCount: full.length, fullP1, stemOk, stemPlanting: stems[0]?.plantingId,
+                cherryOk, moveKind: fw?.move?.kind, moveFirst: fw?.move?.first?.label };
+        }""")
+        row_after_text = stop.locator('[data-hook="walk-plants"]').inner_text()
+        walk_press('Undo')
+        after_undo = page.evaluate("""() => {
+            const eng = LRFApp.state.engine;
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            const p = b.walks?.['g-house-a|2027-06-28']?.plants || {};
+            const occs = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants;
+            const full = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'tomato');
+            const cherry = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'cherry');
+            return {
+                cherryGone: cherry.every(o => !p[o.plantingId + '|1']),
+                fullKept: full.every(o => p[o.plantingId + '|1']?.headScale === 1),
+                stemKept: full.some(o => p[o.plantingId + '|2']?.headMm === 13)
+            };
+        }""")
+        page.set_viewport_size({'width': 390, 'height': 844})
+        check('House A plant walk saves full-size look, signs, middle stem in plant 2, cherry balanced, gives a move, fits 360x640, and Undo takes back one page',
+              first_row_ok and untouched_ok and partial_stem_ok
+              and fit_360['noX'] and fit_360['keyInView'] and not fit_360['disabled'] and fit_360['label'] == 'Next'
+              and cherry_untouched and plant_saved['fullCount'] > 0 and plant_saved['fullP1']
+              and plant_saved['stemOk'] and plant_saved['cherryOk']
+              and plant_saved['moveKind'] == 'move' and plant_saved['moveFirst'] == 'Warmer days'
+              and 'Lush' in row_after_text and 'Balanced' in row_after_text and '13 mm' in row_after_text
+              and after_undo['cherryGone'] and after_undo['fullKept'] and after_undo['stemKept']
+              and not errors,
+              {'first_row_ok': first_row_ok, 'untouched_ok': untouched_ok, 'partial_stem_ok': partial_stem_ok,
+               'fit_360': fit_360, 'cherry_untouched': cherry_untouched, 'plant_saved': plant_saved,
+               'row_after': row_after_text, 'after_undo': after_undo, 'errors': errors})
         page.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
             const gardenId = 'g-house-a';
@@ -1192,6 +1287,195 @@ try:
         check('Water shows a quiet note while a placed soil meter is unmarked and clears it once marked full and refill point',
               shown_unmarked and unmarked_note.count() == 0 and not errors,
               {'shown_unmarked': shown_unmarked, 'after_count': unmarked_note.count(), 'errors': errors})
+        # #904: card, map corner, primary chart, and Why follow active signs across normal/low/pre-repair fills, weak meter, true measured/estimated draws, and confirmed splits (1440 and 390 px)
+        p904 = browser.new_page(viewport={'width': 1440, 'height': 900}, timezone_id='UTC')
+        p904.on('pageerror', lambda err: errors.append(str(err)))
+        p904.goto(f'http://127.0.0.1:{server.server_port}/')
+        p904.wait_for_function('window.LRFApp?.state.ready')
+        p904.clock.set_fixed_time('2027-05-13T14:00:00Z')
+        def read_leak_view(width):
+            p904.set_viewport_size({'width': width, 'height': 900 if width >= 1000 else 844})
+            want_phone = 'true' if width < 700 else 'false'
+            p904.wait_for_function(f"document.body.classList.contains('phone') === {want_phone}")
+            if width < 700:
+                p904.evaluate("LRFApp.setView('sow')")
+                p904.locator('[data-hook=wf-phone-soil]').click()
+            else:
+                p904.evaluate("LRFApp.setView('water')")
+            mk = p904.locator('[data-hook="wf-leak-marker"]').first
+            mk.wait_for()
+            mk.click()
+            card_top = p904.locator('[data-hook="wf-leak-card"] > .lk-pair:not(.lk-reasons)')
+            card_txt = card_top.locator('> div').first.inner_text()
+            corner_txt = p904.locator('[data-hook="wf-leak-corner"]').inner_text()
+            chart_loc = card_top.locator('svg[role="img"]')
+            chart_aria = chart_loc.first.get_attribute('aria-label') if chart_loc.count() else ''
+            red_marks = chart_loc.first.locator('[fill="#d92d20"]').count() if chart_loc.count() else 0
+            why_btn = p904.locator('[data-hook="wf-leak-why"]')
+            if why_btn.get_attribute('aria-expanded') == 'false':
+                why_btn.click()
+            signs_el = p904.locator('[data-hook="wf-leak-signs"]')
+            hits = [el.inner_text().splitlines()[0] for el in signs_el.locator('li.lk-hit').all()]
+            why_txt = signs_el.inner_text()
+            needs_txt = p904.locator('[data-hook="wf-needs"]').inner_text()
+            fits = p904.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
+            return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
+        # 1) Normal 100% fill + 12-point rise -> leads with bed meter at 1440 and 390 px
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil: {
+                    a: { ...p, id: 'a', at: at(8, 12), kind: 'soilmoisture', pctUsable: 50 },
+                    b: { ...p, id: 'b', at: at(8, 17), kind: 'soilmoisture', pctUsable: 62 }
+                } }, 'Normal 100 fill + meter rise');
+        }""")
+        n1440, n390 = read_leak_view(1440), read_leak_view(390)
+        check('Normal 100% stock draw plus 12-point bed-meter rise leads with the bed meter at 1440 and 390 px',
+              all('+12 points' in v['card'] and '+12 points' in v['corner']
+                  and '100%' not in v['card'] and '100%' not in v['corner']
+                  and 'Bed 3, middle meter' in v['chart'] and 'Stock drawn' not in v['chart']
+                  and v['hits'] == ['Rise with no run'] and '100% of what its minutes allow' not in v['why']
+                  and v['fits'] for v in (n1440, n390)) and not errors,
+              {'n1440': n1440, 'n390': n390, 'errors': errors})
+        # 2) Low 60% fill + 12-point rise (single zone hits Why blockage; shared injector keeps blockage task on first zone in Needs you)
+        p904.evaluate("""() => {
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            LRFApp.saveWaterFeed({ ...b, reports: { ...b.reports, f7: { ...b.reports.f7, remainder: 19.4 } } }, 'Low 60 fill + meter rise');
+        }""")
+        low1440, low390 = read_leak_view(1440), read_leak_view(390)
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: ['house-a-2'], rate: 1 };
+            const west = { id: 'west', name: 'Cherry line', gardenId, beds: ['house-a-3'], rate: 1 };
+            const p = { id: 'p', gardenId, bedId: 'house-a-3', spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: day === 7 ? 19.4 : 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east, west }, reports, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil: {
+                    a: { ...p, id: 'a', at: at(8, 12), kind: 'soilmoisture', pctUsable: 50 },
+                    b: { ...p, id: 'b', at: at(8, 17), kind: 'soilmoisture', pctUsable: 62 }
+                } }, 'Shared injector low fill + west meter rise');
+        }""")
+        shared_low = read_leak_view(1440)
+        check('Low 60% fill plus meter rise leads with the bed meter, marks Why blockage only for a listed zone, and keeps shared-injector blockage in Needs you',
+              all('+12 points' in v['card'] and '+12 points' in v['corner']
+                  and '60%' not in v['card'] and '60%' not in v['corner']
+                  and 'Bed 3, middle meter' in v['chart']
+                  and v['hits'] == ['Rise with no run', 'Less than its minutes allow']
+                  and '60% of what its minutes allow' in v['why'] and v['fits'] for v in (low1440, low390))
+              and '+12 points' in shared_low['card'] and '60%' not in shared_low['card']
+              and shared_low['hits'] == ['Rise with no run']
+              and 'Full size · Less than its minutes allow' in shared_low['needs'] and not errors,
+              {'low1440': low1440, 'shared_low': shared_low, 'errors': errors})
+        # 3) Stale 141% fill before completed repair + new 12-point rise -> leads with bed meter, never highlights or prints stale 141%
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: day === 7 ? 18.59 : 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            const walks = { w1: { id: 'w1', gardenId, date: '2027-05-08', leaks: { l1: { zoneId: 'east', bedId, spot: 'middle', kind: 'tape', result: 'found', foundAt: at(8, 10), fixedAt: at(10, 10) } } } };
+            LRFApp.saveWaterFeed({ zones: { east }, reports, walks, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil: {
+                    a: { ...p, id: 'a', at: at(12, 12), kind: 'soilmoisture', pctUsable: 50 },
+                    b: { ...p, id: 'b', at: at(12, 17), kind: 'soilmoisture', pctUsable: 62 }
+                } }, 'Old 141 fill repaired + new meter rise');
+        }""")
+        rep1440, rep390 = read_leak_view(1440), read_leak_view(390)
+        check('Post-repair 12-point meter rise leads with the bed meter and never shows the old 141% fill as active',
+              all('+12 points' in v['card'] and '+12 points' in v['corner']
+                  and '141%' not in v['card'] and '141%' not in v['corner']
+                  and '141%' not in v['why'] and 'Bed 3, middle meter' in v['chart']
+                  and v['hits'] == ['Rise with no run'] and v['fits'] for v in (rep1440, rep390)) and not errors,
+              {'rep1440': rep1440, 'rep390': rep390, 'errors': errors})
+        # 4) Weak meter response with normal 100% fill -> leads with weak meter sign
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            const soil = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+                if (day < 7) {
+                    const gain = day <= 4 ? 12 : 1;
+                    soil['sb'+day] = { ...p, id: 'sb'+day, at: at(day, 11), kind: 'soilmoisture', pctUsable: 60 };
+                    soil['sa'+day] = { ...p, id: 'sa'+day, at: at(day, 14), kind: 'soilmoisture', pctUsable: 60 + gain };
+                }
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil }, 'Normal fill + weak meter response');
+        }""")
+        weak1440, weak390 = read_leak_view(1440), read_leak_view(390)
+        check('Weak bed-meter response with a normal fill leads with the bed meter at 1440 and 390 px',
+              all('+1 points' in v['card'] and 'Two runs with less than a third of the usual rise' in v['card']
+                  and '100%' not in v['card'] and 'Bed 3, middle meter' in v['chart']
+                  and v['hits'] == ['Run with no rise'] and v['fits'] for v in (weak1440, weak390)) and not errors,
+              {'weak1440': weak1440, 'weak390': weak390, 'errors': errors})
+        # 5) True measured flow-meter draw, true estimated stock draw, and confirmed split still lead accurately
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const reports = {};
+            for (let day = 1; day <= 6; day++) {
+                reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50, meter: day === 6 ? 70 : 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports }, 'True measured flow-meter draw');
+        }""")
+        meas1440 = read_leak_view(1440)
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: day === 7 ? 18.59 : 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } } }, 'True estimated stock draw');
+        }""")
+        est1440 = read_leak_view(1440)
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            const walks = { w1: { id: 'w1', gardenId: 'g-house-a', date: '2027-05-08', leaks: { l1: { zoneId: 'east', bedId: 'house-a-3', spot: 'middle', kind: 'tape', result: 'found', foundAt: at(8, 10) } } } };
+            LRFApp.saveWaterFeed({ ...b, walks }, 'Confirmed split with draw');
+        }""")
+        split1440 = read_leak_view(1440)
+        check('True measured and estimated draws keep their kept charts and labels, and a confirmed split still leads with Not counted',
+              '70 gal' in meas1440['card'] and 'Measured' in meas1440['card']
+              and 'Measured gallons per run' in meas1440['chart'] and meas1440['red'] == 1
+              and meas1440['hits'] == ['More than its minutes allow']
+              and '141%' in est1440['card'] and 'estimated' in est1440['card']
+              and 'Stock drawn at each fill' in est1440['chart'] and est1440['red'] == 1
+              and est1440['hits'] == ['More than its minutes allow']
+              and 'Not counted' in split1440['card'] and 'Not counted' in split1440['corner'] and not errors,
+              {'meas1440': meas1440, 'est1440': est1440, 'split1440': split1440, 'errors': errors})
+        p904.close()
         # #910: on a 390x844 phone, joining an empty friend farm (/f/<slug>) removes owner-only Greenhouses
         # and Water and feed cards from Tasks immediately, without clobbering Tasks on routine sync polls.
         phone_ctx = browser.new_context(viewport={'width': 390, 'height': 844}, timezone_id='UTC')
@@ -1251,6 +1535,283 @@ try:
               and not errors,
               {'before': before_join, 'afterJoin': after_join_before_cancel, 'afterCancel': after_cancel, 'sameHeading': same_heading, 'afterDisconnect': after_disconnect, 'errors': errors})
         phone_ctx.close()
+        # #760: visible Run started at, Ended now back-calculation, 11:40 am – noon preview, controller matching, midnight flow/feed, and fall-back DST
+        ny_ctx = browser.new_context(viewport={'width': 390, 'height': 844}, timezone_id='America/New_York')
+        ny_page = ny_ctx.new_page()
+        ny_page.on('pageerror', lambda err: errors.append(str(err)))
+        ny_page.clock.set_fixed_time(f'{year}-06-25T16:00:00Z')
+        ny_page.goto(f'http://127.0.0.1:{server.server_port}/')
+        ny_page.wait_for_function('window.LRFApp?.state.ready')
+        setup_760 = ny_page.evaluate("""() => {
+            LRFApp.setFeature('water', true);
+            const plan = LRFApp.state.plan;
+            const g = plan.gardens.find(x => x.active !== false && plan.beds.some(b => b.gardenId === x.id && b.active !== false && !LRFApp.state.engine.isPool(b)));
+            const beds = plan.beds.filter(b => b.gardenId === g.id && b.active !== false && !LRFApp.state.engine.isPool(b));
+            const b1 = beds[0];
+            const W = LRFWaterFeed, D = LRFDosatrons;
+            let b = {};
+            b = W.put(b, 'zones', { id: 'z760-a', gardenId: g.id, name: 'House zone A', beds: [b1.id], rate: 2 });
+            b = W.put(b, 'zones', { id: 'z760-b', gardenId: g.id, name: 'House zone B', beds: [b1.id], rate: 2 });
+            b = W.put(b, 'products', W.product('p760', { name: 'Blend 760', bag: 25, n: 10 }));
+            b = D.save(b, 'd760', { name: 'Dosatron 760', productId: 'p760', ppm: 100, ratio: 100, tanks: { a: { gallons: 5 } } });
+            b = D.feedPlace(b, 'garden', g.id, 'd760');
+            // Pre-seed a controller report on zone B for controller-first arrival test
+            const hwB = { ...W.run(b.zones['z760-b'], { id: 'hw:760b:1', at: LRFApp.planYear() + '-06-25T15:40:00.000Z', entered: LRFApp.planYear() + '-06-25T16:00:00.000Z', elapsed: 20, status: 'Completed', source: 'Controller record' }), job: JSON.stringify(['z760-b', LRFApp.planYear() + '-06-25T15:40:00.000Z', 'hw']) };
+            b = W.put(b, 'reports', hwB);
+            LRFApp.saveWaterFeed(b, 'Setup 760');
+            return { gardenId: g.id, bedId: b1.id };
+        }""")
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
+        start_vis_on_open = ny_dlg.get_by_label('Run started at').is_visible()
+        start_val_on_open = ny_dlg.get_by_label('Run started at').input_value()
+        ended_hidden_initial = not ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible()
+        ny_dlg.get_by_label('Metered gallons').fill('40')
+        ended_hidden_gallons = not ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible()
+        preview_gallons = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        ny_dlg.get_by_label('Metered gallons').fill('')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        start_unchanged_before_tap = ny_dlg.get_by_label('Run started at').input_value() == f'{year}-06-25T12:00'
+        ended_btn = ny_dlg.locator('[data-hook="wf-ended-now"]')
+        ended_vis_completed = ended_btn.is_visible()
+        ended_height_390 = ended_btn.bounding_box()['height'] if ended_vis_completed else 0
+        no_overflow_390 = ny_page.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth')
+        ny_page.set_viewport_size({'width': 430, 'height': 932})
+        no_overflow_430 = ny_page.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth')
+        ny_page.set_viewport_size({'width': 390, 'height': 844})
+        ny_dlg.get_by_text('Time, status and controller details', exact=True).click()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Interrupted')
+        ended_hidden_interrupted = not ended_btn.is_visible()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Skipped')
+        ended_hidden_skipped = not ended_btn.is_visible()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Completed')
+        if ended_btn.is_visible():
+            ended_btn.click()
+        start_after_tap = ny_dlg.get_by_label('Run started at').input_value()
+        preview_after_tap = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        feed_kept_same_day = 'Dosatron 760' in ny_dlg.inner_text()
+        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
+        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        # Manual-first: add matching controller report for zone A, then reload
+        after_manual_first = ny_page.evaluate("""() => {
+            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
+            const m = Object.values(b.reports).find(r => r.zoneId === 'z760-a' && !String(r.id).startsWith('hw:'));
+            const hwA = { ...W.run(b.zones['z760-a'], { id: 'hw:760a:1', at: LRFApp.planYear() + '-06-25T15:40:00.000Z', entered: LRFApp.planYear() + '-06-25T16:00:00.000Z', elapsed: 20, status: 'Completed', source: 'Controller record' }), job: JSON.stringify(['z760-a', LRFApp.planYear() + '-06-25T15:40:00.000Z', 'hw']) };
+            const b2 = W.put(b, 'reports', hwA);
+            LRFApp.saveWaterFeed(b2, 'Add hwA');
+            const gsA = W.groups(b2, 'run').filter(g => g.chosen.zoneId === 'z760-a');
+            const sumA = W.runSummary(gsA);
+            return { at: m?.at, entered: m?.entered, started: sumA.started, minutes: sumA.minutes };
+        }""")
+        ny_page.reload()
+        ny_page.wait_for_function('window.LRFApp?.state.ready')
+        reloaded_at = ny_page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.zoneId === 'z760-a' && !String(r.id).startsWith('hw:'))?.at")
+        # Controller-first: zone B already has hw:760b:1 at 15:40Z; record manual at noon with Ended now
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-b')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
+        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        after_ctrl_first = ny_page.evaluate("""() => {
+            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
+            const gsB = W.groups(b, 'run').filter(g => g.chosen.zoneId === 'z760-b');
+            const sumB = W.runSummary(gsB);
+            return { groups: gsB.length, started: sumB.started, minutes: sumB.minutes, reviews: sumB.reviews.length };
+        }""")
+        check('Record watering shows editable start, offers Ended now only for Completed runs with duration, previews 11:40 am – noon, keeps entry time distinct, and deduplicates controller runs in both arrival orders',
+              start_vis_on_open and start_val_on_open == f'{year}-06-25T12:00'
+              and ended_hidden_initial and ended_hidden_gallons and '–' not in preview_gallons
+              and start_unchanged_before_tap and ended_vis_completed and ended_height_390 >= 44
+              and no_overflow_390 and no_overflow_430
+              and ended_hidden_interrupted and ended_hidden_skipped
+              and start_after_tap == f'{year}-06-25T11:40'
+              and '11:40 am \u2013 noon' in preview_after_tap and feed_kept_same_day
+              and after_manual_first == {'at': f'{year}-06-25T15:40:00.000Z', 'entered': f'{year}-06-25T16:00:00.000Z', 'started': 1, 'minutes': 20}
+              and reloaded_at == f'{year}-06-25T15:40:00.000Z'
+              and after_ctrl_first == {'groups': 1, 'started': 1, 'minutes': 20, 'reviews': 0}
+              and not errors,
+              {'start_vis_on_open': start_vis_on_open, 'ended_height_390': ended_height_390,
+               'start_after_tap': start_after_tap, 'preview_after_tap': preview_after_tap,
+               'after_manual_first': after_manual_first, 'reloaded_at': reloaded_at,
+               'after_ctrl_first': after_ctrl_first, 'errors': errors})
+        # Deliberate retrospective start time preserved, crossing midnight updates date-dependent flow & feed defaults, and fall-back DST preserves exact EST instant
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
+        ny_dlg.get_by_label('Run started at').fill(f'{year}-06-24T08:00')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        retro_kept = ny_dlg.get_by_label('Run started at').input_value() == f'{year}-06-24T08:00'
+        retro_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+        # Crossing midnight (00:10 am EDT -> 11:50 pm previous day): date-dependent feed default drops to 'choose what ran'
+        ny_page.clock.set_fixed_time(f'{year}-06-26T04:10:00Z')
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
+        feed_before_midnight = 'Dosatron 760' in ny_dlg.inner_text()
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        midnight_start = ny_dlg.get_by_label('Run started at').input_value()
+        midnight_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        midnight_asks_feed = ny_dlg.get_by_label('Dosatron used').input_value() == '' and 'choose what ran' in ny_dlg.inner_text()
+        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+        # Date-dependent drip-tape flow across midnight: on a bed's first planting day (00:10 am EDT), rate is offered; tapping Ended now (20 min -> 11:50 pm previous day) switches to Nothing was planted
+        tape_midnight = ny_page.evaluate("""() => {
+            const plan = LRFApp.state.plan, eng = LRFApp.state.engine, W = LRFWaterFeed;
+            const y = LRFApp.planYear();
+            let picked = null;
+            for (const b of plan.beds) {
+                if (b.active === false || !eng.isSoilBed(b) || eng.isPool(b)) continue;
+                const g = plan.gardens.find(x => x.id === b.gardenId && x.active !== false);
+                if (!g) continue;
+                const ps = eng.plantingsIn(b.id).map(p => ({ p, r: eng.calc(p), from: +eng.occupancyFrom(p, eng.calc(p)) })).filter(o => o.r && Number.isFinite(o.from)).sort((a, c) => a.from - c.from);
+                if (!ps.length) continue;
+                const d = new Date(ps[0].from);
+                const first = LRFEngine.d2s(d);
+                if (first < y + '-04-01' || first > y + '-10-15') continue;
+                const beforeDay = W.zoneFlowOn(eng, { beds: [b.id] }, 0.34, new Date(+d - 86400000));
+                if (beforeDay.gpm == null) {
+                    LRFApp.updatePlanting(ps[0].p.id, { tapeLines: 2, tapeLinesAt: y + '-03-01T10:00:00.000Z' }, 'Set tape lines');
+                    const onDay = W.zoneFlowOn(LRFApp.state.engine, { beds: [b.id] }, 0.34, d);
+                    if (onDay.gpm != null) {
+                        picked = { gardenId: g.id, bedId: b.id, date: first };
+                        break;
+                    }
+                }
+            }
+            if (!picked) return null;
+            let bk = LRFApp.state.plan.lrfNext.waterFeed || {};
+            bk = W.put(bk, 'zones', { id: 'z760-tape', gardenId: picked.gardenId, name: 'Tape midnight zone', beds: [picked.bedId], rate: 1 });
+            bk = { ...bk, setups: { ...(bk.setups || {}), [picked.gardenId]: { tape: 'fc-12-034' } } };
+            LRFApp.saveWaterFeed(bk, 'Setup 760 tape');
+            return picked;
+        }""")
+        tape_flow_switched = False
+        if tape_midnight:
+            ny_page.clock.set_fixed_time(f"{tape_midnight['date']}T04:10:00Z")
+            ny_page.reload()
+            ny_page.wait_for_function('window.LRFApp?.state.ready')
+            ny_page.locator('[data-hook=wf-phone-run]').click()
+            ny_dlg = ny_page.get_by_role('dialog')
+            ny_dlg.get_by_label('Garden watered').select_option(tape_midnight['gardenId'])
+            ny_dlg.get_by_label('Irrigation zone').select_option('z760-tape')
+            ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+            rate_on_day = ny_dlg.locator('[data-hook="wf-run-rate"]').is_visible()
+            ny_dlg.get_by_label('Actual minutes').fill('20')
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+            rate_prev_day_hidden = not ny_dlg.locator('[data-hook="wf-run-rate"]').is_visible()
+            flow_prev_day_note = ny_dlg.locator('[data-hook="wf-run-flow"]').inner_text()
+            tape_flow_switched = rate_on_day and rate_prev_day_hidden and 'Nothing was planted' in flow_prev_day_note
+            ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+        # Fall-back DST (Nov 7 01:55 am EST = 06:55Z, 20 min -> 01:35 am EST = 06:35Z, NOT 05:35Z EDT)
+        ny_page.clock.set_fixed_time(f'{year}-11-07T06:55:00Z')
+        ny_page.reload()
+        ny_page.wait_for_function('window.LRFApp?.state.ready')
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
+        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        dst_saved_at = ny_page.evaluate("""() => {
+            const rs = Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).filter(r => r.at && r.at.includes('-11-07T'));
+            return rs.length ? rs[rs.length - 1].at : null;
+        }""")
+        check('Retrospective starts stay intact, crossing midnight updates date-dependent flow and feed defaults, and fall-back DST keeps the exact EST start',
+              retro_kept and '8 am \u2013 8:20 am' in retro_preview
+              and feed_before_midnight and midnight_start == f'{year}-06-25T23:50'
+              and 'June 25, 11:50 pm \u2013 June 26, 12:10 am' in midnight_preview and midnight_asks_feed
+              and bool(tape_midnight) and tape_flow_switched
+              and dst_saved_at == f'{year}-11-07T06:35:00.000Z'
+              and not errors,
+              {'retro_kept': retro_kept, 'retro_preview': retro_preview,
+               'midnight_start': midnight_start, 'midnight_preview': midnight_preview,
+               'midnight_asks_feed': midnight_asks_feed, 'tape_midnight': tape_midnight,
+               'tape_flow_switched': tape_flow_switched, 'dst_saved_at': dst_saved_at, 'errors': errors})
+        # Opus review mend (#760): editing Actual minutes after tapping Ended now recomputes start and matches controller; status change or manual start edit unbinds Ended now
+        ny_page.clock.set_fixed_time(f'{year}-06-25T16:00:00Z')
+        ny_page.reload()
+        ny_page.wait_for_function('window.LRFApp?.state.ready')
+        ny_page.evaluate("""() => {
+            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
+            const gId = b.zones['z760-a'].gardenId, beds = b.zones['z760-a'].beds;
+            let next = W.put(b, 'zones', { id: 'z760-c', gardenId: gId, name: 'House zone C', beds, rate: 2 });
+            const hwC = { ...W.run(next.zones['z760-c'], { id: 'hw:760c:1', at: LRFApp.planYear() + '-06-25T15:30:00.000Z', entered: LRFApp.planYear() + '-06-25T16:00:00.000Z', elapsed: 30, status: 'Completed', source: 'Controller record' }), job: JSON.stringify(['z760-c', LRFApp.planYear() + '-06-25T15:30:00.000Z', 'hw']) };
+            next = W.put(next, 'reports', hwC);
+            LRFApp.saveWaterFeed(next, 'Setup 760 zone C');
+        }""")
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-c')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        # Clearing minutes transiently restores pre-tap start; retyping 30 recomputes 11:30 am
+        ny_dlg.get_by_label('Actual minutes').fill('')
+        cleared_start = ny_dlg.get_by_label('Run started at').input_value()
+        ny_dlg.get_by_label('Actual minutes').fill('30')
+        edited_start = ny_dlg.get_by_label('Run started at').input_value()
+        edited_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
+        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
+        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        edited_saved = ny_page.evaluate("""() => {
+            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
+            const m = Object.values(b.reports).find(r => r.zoneId === 'z760-c' && !String(r.id).startsWith('hw:'));
+            const gs = W.groups(b, 'run').filter(g => g.chosen.zoneId === 'z760-c');
+            const sum = W.runSummary(gs);
+            return { at: m?.at, elapsed: m?.elapsed, groups: gs.length, started: sum.started, minutes: sum.minutes };
+        }""")
+        # Switching status to Interrupted clears Ended-now start; manual start edit unbinds Ended-now
+        ny_page.locator('[data-hook=wf-phone-run]').click()
+        ny_dlg = ny_page.get_by_role('dialog')
+        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
+        ny_dlg.get_by_label('Irrigation zone').select_option('z760-c')
+        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
+        ny_dlg.get_by_label('Actual minutes').fill('20')
+        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        ny_dlg.get_by_text('Time, status and controller details', exact=True).click()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Interrupted')
+        after_status_clear = ny_dlg.get_by_label('Run started at').input_value()
+        ny_dlg.get_by_label('Run status', exact=True).select_option('Completed')
+        ny_dlg.get_by_label('Actual minutes').fill('40')
+        after_status_reedit = ny_dlg.get_by_label('Run started at').input_value()
+        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
+            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
+        ny_dlg.get_by_label('Run started at').fill(f'{year}-06-25T09:00')
+        ny_dlg.get_by_label('Actual minutes').fill('25')
+        after_manual_edit = ny_dlg.get_by_label('Run started at').input_value()
+        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+        check('Editing Actual minutes after Ended now recomputes start to match controller, and changing status or start clears Ended now',
+              cleared_start == f'{year}-06-25T12:00'
+              and edited_start == f'{year}-06-25T11:30'
+              and '11:30 am \u2013 noon' in edited_preview
+              and edited_saved == {'at': f'{year}-06-25T15:30:00.000Z', 'elapsed': 30, 'groups': 1, 'started': 1, 'minutes': 30}
+              and after_status_clear == f'{year}-06-25T12:00'
+              and after_status_reedit == f'{year}-06-25T12:00'
+              and after_manual_edit == f'{year}-06-25T09:00'
+              and not errors,
+              {'cleared_start': cleared_start, 'edited_start': edited_start, 'edited_preview': edited_preview,
+               'edited_saved': edited_saved, 'after_status_clear': after_status_clear,
+               'after_status_reedit': after_status_reedit, 'after_manual_edit': after_manual_edit, 'errors': errors})
+        ny_ctx.close()
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

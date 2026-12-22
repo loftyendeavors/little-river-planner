@@ -829,7 +829,8 @@
       if (!commit(label(done.length), ops, { unchecked: true })) return null;
       const total = key => Math.round(done.reduce((n, r) => n + (Array.isArray(r[key]) ? r[key].reduce((m, u) => m + u.quantity, 0) : Number(r[key]) || 0), 0) * 1e6) / 1e6;
       const overlaps = mods.assume.overlapsBetween ? mods.assume.overlapsBetween(was, state.engine) : mods.assume.impact(was, state.engine).overlaps;
-      return { done, failed, overlaps, used: total('used'), untracked: total('untracked'), returned: total('returned'), lost: total('lost'),
+      const seedSummary = SL.seedUseSummary(done);
+      return { done, failed, overlaps, used: total('used'), untracked: total('untracked'), returned: total('returned'), lost: total('lost'), seedSummary,
         moved: done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held: done.filter(r => r.held).length, restored: done.filter(r => r.restored).length };
     }
     /** Record several sowings on one date: items [{ id, quantity? }]. Quantities left out are the plan's own. */
