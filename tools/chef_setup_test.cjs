@@ -228,6 +228,33 @@ async function exercise() {
   assert.deepEqual(puts, ['rev-2']);
   assert.equal(reqStamp, 'rev-2');
 
+  // #908 & #990: friend farms (/f/<slug>) are never owner/available/eligible even in a second window;
+  // owner root without chefOrigin is still owner (for #990's second-window message) but not available/eligible.
+  const friendLinks = C.connect({
+    state: { plan, engine },
+    windowState: () => 'window',
+    sync: () => ({ chefOrigin: () => 'https://chef.example', chefBase: () => 'rev-2', run: async () => {} }),
+    linkService: () => ({ base: 'https://farm.example/f/meadow', key: 'test' })
+  }, assert.fail, assert.fail);
+  assert.equal(friendLinks.owner(), false);
+  assert.equal(friendLinks.available(), false);
+  assert.equal(friendLinks.eligible(customer), false);
+  assert.doesNotMatch(friendLinks.waiting(), /another window/);
+  assert.equal(await friendLinks.publish(), false);
+  await assert.rejects(() => friendLinks.inbox());
+  await assert.rejects(() => friendLinks.manage(customer));
+
+  const unconfiguredLinks = C.connect({
+    state: { plan, engine },
+    friendsFarm: () => false,
+    sync: () => ({ chefOrigin: () => '', chefBase: () => 'rev-2', run: async () => {} }),
+    linkService: () => ({ base: 'https://farm.example', key: 'test' })
+  }, assert.fail, assert.fail);
+  assert.equal(unconfiguredLinks.owner(), true);
+  assert.equal(unconfiguredLinks.available(), false);
+  assert.equal(unconfiguredLinks.eligible(customer), false);
+  assert.equal(await unconfiguredLinks.publish(), false);
+
   console.log('Chef scopes, hidden varieties, crop totals, cloud save, pricing, units, herbs and inbox publish sync passed.');
 }
 exercise().catch(error => {
