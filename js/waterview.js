@@ -3106,6 +3106,11 @@
       h('div.wf-line', button('Add crop target', () => cropTargetSheet('', ''), 'wf-add-crop-target')));
   }
 
+  function waterSwitcher() {
+    return switcher('Water page', ['Feed', 'Fertility', 'Irrigation', 'Clocks'], lens, x => {
+      lens = x;
+    });
+  }
   /** The page's name, what its parts are, and the switch between them. */
   function pageTitle() {
     const help = UI.help('Feed, fertility and irrigation. Records stay in this plan and its backups.', null, [
@@ -3115,18 +3120,20 @@
       ['Clocks', 'Hunter irrigation clocks, stations, hard maximums and manual controls.'],
       ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
     ], { label: 'What the Water page holds' });
-    return h('div.wf-title', h('h2', 'Water'), help, switcher('Water page', ['Feed', 'Fertility', 'Irrigation', 'Clocks'], lens, x => {
-      lens = x;
-    }));
+    return h('div.wf-title', h('h2', 'Water'), help, waterSwitcher());
   }
   function backToTasks() {
     return document.body.classList.contains('phone')?h('button.btn.small',{type:'button',onclick:()=>App.setView('sow'),dataset:{hook:'wf-return-tasks'}},'Back to Tasks'):null;
   }
   function dosatronsPage() {
-    const phone=document.body.classList.contains('phone');
-    return [h('header.wf-dashboard-head',h('div',phone?h('div.wf-title',h('h2','Water'),h('span.fd-phone-date',root.LRFFeedView?.todayFull?root.LRFFeedView.todayFull():UI.dayLong(new Date()))):pageTitle()),phone?backToTasks():V.pages()),
+    const phone = document.body.classList.contains('phone');
+    const today = root.LRFFeedView?.todayFull ? root.LRFFeedView.todayFull() : UI.dayLong(new Date());
+    const head = phone
+      ? h('div', h('div.wf-title', h('h2', 'Water'), h('span.fd-phone-date', today)), waterSwitcher())
+      : h('div', pageTitle());
+    return [h('header.wf-dashboard-head', head, phone ? backToTasks() : V.pages()),
       waterNeeds(waterAlerts()), V.page(),
-      phone?null:line(button('Fertilizers',library,'wf-products'),button('Fertilizer supplies',openSupplies,'wf-open-supplies'))].filter(Boolean);
+      phone ? null : line(button('Fertilizers', library, 'wf-products'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies'))].filter(Boolean);
   }
   function render() {
     show();
