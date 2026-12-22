@@ -1918,9 +1918,17 @@
     }
     // ── heated bench room in use ──
     const ctFt2 = ct => { const [w, l] = ctDims(ct); return w * l; };
+    /** Still-applicable deliberate delay for potting up (`tasks.delay.potup`), matching Week.steps(). */
+    function potUpDelay(p, planned) {
+      const put = p && p.tasks && p.tasks.delay && p.tasks.delay.potup;
+      if (!put || typeof put !== 'object' || Array.isArray(put)) return null;
+      if (!isIsoDay(put.from) || !isIsoDay(put.to) || put.own !== d2s(planned)) return null;
+      return s2d(put.to);
+    }
     function potUpDate(r) {
       const planned = potUpPlanned(r), actual = planned ? doneOf(r.planting, 'potup') : null;
-      return actual ? s2d(actual) : planned;
+      if (actual) return s2d(actual);
+      return planned ? (potUpDelay(r.planting, planned) || planned) : null;
     }
     /** The day the plan works out for potting up, whatever was recorded for it. */
     function potUpPlanned(r) {
@@ -1934,6 +1942,10 @@
       return supplies && [10, 15].includes(supplies.carrierSize) ? supplies.carrierSize : null;
     }
     const potsPerCarrier = c => carrierSize(c) || Math.max(1, Math.round(positive(c.perCarrier, 10)));
+    const propEndOf = (p, r) => {
+      const failure = failedOn(p) || (p.workflow && p.workflow.outcome === 'failed' ? s2d(p.workflow.failureDate) : null);
+      return validDate(failure) && failure < r.field ? failure : r.field;
+    };
     /**
      * What one planting's seedlings take up on a date: trays, or carriers of pots once potted up.
      * A planting in a shared batch takes its share of the batch's whole trays or whole carriers.
@@ -1943,7 +1955,23 @@
       const c = r.c, pd = potUpDate(r), plan = r.sowing, pot = !r.tw && (c.prop === 'pot' || (c.prop === 'potup' && (!date || (pd && date >= pd))));
       if (pot) {
         const per = potsPerCarrier(c), size = positive(c.potSize, 4.5), cells = plan && plan.potUpCells != null ? plan.potUpCells : r.cells;
-        const batchCells = plan && plan.batch && plan.batch.potUpCells != null ? plan.batch.potUpCells : cells;
+        let batchCells = plan && plan.batch && plan.batch.potUpCells != null ? plan.batch.potUpCells : cells;
+        if (plan && plan.shared && Array.isArray(plan.memberIds) && plan.memberIds.length > 1) {
+          let active = 0;
+          let selfActive = false;
+          for (const id of plan.memberIds) {
+            const mp = plantingById.get(id);
+            const mr = mp && calc(mp);
+            if (!mr || !mr.sow || !mr.cells || mr.b.active === false || mr.g.active === false) continue;
+            const mEnd = propEndOf(mp, mr);
+            const mFrom = mr.c.prop === 'pot' ? mr.sow : potUpDate(mr);
+            if (!mFrom || mFrom >= mEnd) continue;
+            if (date && (date < mFrom || date >= mEnd)) continue;
+            active += mr.sowing && mr.sowing.potUpCells != null ? mr.sowing.potUpCells : mr.cells;
+            if (r.planting && id === r.planting.id) selfActive = true;
+          }
+          if (selfActive && active > 0) batchCells = active;
+        }
         const n = plan && plan.shared && batchCells ? Math.ceil(batchCells / per) * cells / batchCells : Math.ceil(cells / per), ft2 = n * size * size * per / 144;
         return { kind: 'pot', n, eq: ft2 / TRAY_FT2, ft2 };
       }
@@ -1958,7 +1986,7 @@
       for (const p of S.plantings) {
         const r = calc(p);
         if (!r || r.b.active === false || r.g.active === false) continue;
-        const failure = failedOn(p) || (p.workflow && p.workflow.outcome === 'failed' ? s2d(p.workflow.failureDate) : null), propEnd = validDate(failure) && failure < r.field ? failure : r.field;
+        const propEnd = propEndOf(p, r);
         if (r.rack && r.c.micro && r.b.liveTrayPool) { const to = addDays(occupancyThrough(p, r), 1); if (to > r.field) items.push({ p, r, kind: 'live', from: r.field, to, n: r.len, eq: r.len }); }
         if (r.sow && r.cells && r.sow < propEnd) items.push({ p, r, kind: 'prop', from: r.sow, to: propEnd });
         if (r.ct && r.b.shelter && r.b.shelter.gardenId === 'nursery' && r.out && r.out > r.field) {
@@ -1987,6 +2015,23 @@
           const coolEntry = it.r.tw || outdoor ? null : coolMap.get(it.p.cropId) || null;
           const coolAfter = coolEntry ? addDays(it.r.sow, coolEntry.after) : null;
           const plan = it.r.sowing;
+          const potStart = it.r.c.prop === 'pot' ? it.from : pd;
+          let potDynamic = false;
+          if (!it.r.tw && (it.r.c.prop === 'pot' || it.r.c.prop === 'potup') && potStart && potStart < it.to && plan && plan.shared && Array.isArray(plan.memberIds) && plan.memberIds.length > 1) {
+            for (const id of plan.memberIds) {
+              if (id === it.p.id) continue;
+              const mp = plantingById.get(id);
+              const mr = mp && calc(mp);
+              if (!mr || !mr.sow || !mr.cells || mr.b.active === false || mr.g.active === false) continue;
+              const mEnd = propEndOf(mp, mr);
+              const mFrom = mr.c.prop === 'pot' ? mr.sow : potUpDate(mr);
+              if (!mFrom || mFrom >= mEnd) continue;
+              if ((mFrom > potStart && mFrom < it.to) || (mEnd > potStart && mEnd < it.to)) {
+                potDynamic = true;
+                break;
+              }
+            }
+          }
           const tray = plan && plan.tray;
           const lotKey = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
           const cells = positive(it.r.c.tray, 72);
@@ -1995,6 +2040,7 @@
             pd,
             prePot,
             postPot,
+            potDynamic,
             hs,
             outdoor,
             coolEntry,
@@ -2046,7 +2092,8 @@
         const it = meta.it;
         if (date < it.from || date >= it.to) continue;
         if (it.floor) { row.floorCrates += it.n; continue; }   // under cover, but standing on the floor: no bench room
-        const u = propFromMeta(meta, date);
+        const baseU = propFromMeta(meta, date);
+        const u = meta.potDynamic && baseU && baseU.kind === 'pot' ? propOf(it.r, date) : baseU;
         if (!u) continue;
         // from the day hardening off starts (planned, or recorded) a seedling can stand outside
         const hardening = Boolean(meta.hs && date >= meta.hs);

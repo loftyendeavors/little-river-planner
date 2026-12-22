@@ -653,6 +653,297 @@ if (micro.length) {
     ratio < 5,
     { smallMs: +medSmall.toFixed(2), bigMs: +medBig.toFixed(2), ratio: +ratio.toFixed(2) });
 }
+
+// ── 9e. #781: delayed potting date governs bench space, tray release, pots, carriers and mix ──
+{
+  const gmAll = P.filter(p => {
+    const r = eng.calc(p);
+    const v = p.varietyId && eng.variety(p.varietyId);
+    return r && !r.tw && r.c.prop === 'potup' && v && /gable moon/i.test(v.name) && String(p.date).slice(0, 4) === String(year);
+  }).sort((a, b) => eng.calc(b).plants - eng.calc(a).plants);
+  check('#781: sample plan holds the two Gable Moon pot-up plantings', gmAll.length === 2, gmAll.map(p => p.id));
+  if (gmAll.length === 2) {
+    const deep = x => JSON.parse(JSON.stringify(x));
+    const roundtrip = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+    const basePlan = { ...plan, plantings: gmAll.map(deep) };
+    const baseEng = E.create(basePlan, Lib);
+    const bedIds = gmAll.map(p => p.bedId);
+    const byBed = (pl, bedId) => pl.plantings.find(p => p.bedId === bedId);
+    const sowKey = SL.sowing(baseEng, byBed(basePlan, bedIds[0])).key;
+    const inv0 = { ...SL.emptyInventory(), lots: [{ id: 'lot-781', key: sowKey, vendor: 'Test', year, unit: 'seeds', quantity: 100, usable: true }] };
+    const sowDay = iso(baseEng.calc(byBed(basePlan, bedIds[0])).plannedSow);
+    const origPot = iso(baseEng.potUpPlanned(baseEng.calc(byBed(basePlan, bedIds[0]))));
+    const fieldDay = iso(baseEng.calc(byBed(basePlan, bedIds[0])).field);
+    const delayDay = iso(E.addDays(E.s2d(origPot), 7));
+    const midDay = iso(E.addDays(E.s2d(origPot), 3));
+    const afterDay = iso(E.addDays(E.s2d(delayDay), 1));
+    const altDay = iso(E.addDays(E.s2d(delayDay), -2));
+    const earlyDay = iso(E.addDays(E.s2d(origPot), -3));
+    const withP = (pl, next) => ({ ...pl, plantings: pl.plantings.map(p => (p.id === next.id ? next : p)) });
+    const recordBeds = (pl, inv, beds, kind, date) => {
+      let cur = pl;
+      let curInv = inv;
+      for (const bedId of beds) {
+        const e = E.create(cur, Lib);
+        const target = byBed(cur, bedId);
+        const res = W.record(e, curInv, target, kind, { date }, { today: `${year}-12-31`, now: `${date}T12:00:00Z`, uid });
+        cur = withP(cur, res.planting);
+        if (res.inventory) curInv = res.inventory;
+      }
+      return { pl: cur, inv: curInv };
+    };
+    const delayBeds = (pl, beds, kind, date) => {
+      let cur = pl;
+      for (const bedId of beds) {
+        const e = E.create(cur, Lib);
+        const target = byBed(cur, bedId);
+        const res = W.delay(e, target, kind, date);
+        if (res) cur = withP(cur, res.planting);
+      }
+      return cur;
+    };
+    const supOf = (pl, own = null) => {
+      const e = E.create(own ? { ...pl, lrfNext: { ...(pl.lrfNext || {}), supplies: own } } : pl, Lib);
+      return { e, s: N.supplies(e, year, own), fig: N.season(e, year) };
+    };
+    const rowBy = (s, id) => s.rows.find(r => r.id === id) || null;
+    const carrierRow = s => s.rows.find(r => r.pockets) || null;
+
+    // 1. Sow both on planned sow day (25 cells, 1 tray, 25 seeds) and delay Pot up by 7 days (Apr 30 -> May 7)
+    const sown = recordBeds(basePlan, inv0, bedIds, 'sow', sowDay);
+    const delayed = delayBeds(sown.pl, bedIds, 'potup', delayDay);
+    const reloadedDelayed = roundtrip(delayed);
+    const d15 = supOf(reloadedDelayed, null);
+    const d10 = supOf(reloadedDelayed, { carrierSize: 10 });
+    const dReuse = supOf(reloadedDelayed, { reuseTrays: true });
+    const dr0 = d15.e.calc(byBed(reloadedDelayed, bedIds[0]));
+    const dr1 = d15.e.calc(byBed(reloadedDelayed, bedIds[1]));
+    const bOrig = d15.e.benchDay(E.s2d(origPot));
+    const bMid = d15.e.benchDay(E.s2d(midDay));
+    const bDelay = d15.e.benchDay(E.s2d(delayDay));
+    const tMid = d15.e.traysOn(E.s2d(midDay));
+    const tDelay = d15.e.traysOn(E.s2d(delayDay));
+    const wDelay = W.lines(d15.e, reloadedDelayed, year).find(l => l.section === 'potup');
+    const c15 = carrierRow(d15.s);
+    const c10 = carrierRow(d10.s);
+    const potReuse = rowBy(dReuse.s, 'pot-4.5');
+    check('#781: delaying potting moves bench transition, season peak, and carrier/pot start to the delayed date while keeping field date and past sowing',
+      iso(d15.e.potUpPlanned(dr0)) === origPot
+        && iso(d15.e.potUpDate(dr0)) === delayDay
+        && iso(dr0.field) === fieldDay
+        && iso(dr0.sow) === sowDay
+        && dr0.cells + dr1.cells === 25
+        && dr0.seeds + dr1.seeds === 25
+        && sown.inv.lots[0].quantity === 75
+        && !!wDelay && wDelay.date === delayDay && wDelay.pots === 21
+        && bOrig.pot === 0 && near(bOrig.tray, 1)
+        && bMid.pot === 0 && near(bMid.tray, 1) && bMid.items.every(x => x.kind === 'tray')
+        && tMid.plug.length === 1 && tMid.plug[0].n === 1
+        && bDelay.tray === 0 && bDelay.pot > 0 && bDelay.items.every(x => x.kind === 'pot')
+        && tDelay.plug.length === 0
+        && iso(d15.fig.pools.heated.tightest.date) === delayDay
+        && !!c15 && c15.need === 2 && iso(c15.how[0].on) === delayDay
+        && !!c10 && c10.need === 3 && iso(c10.how[0].on) === delayDay
+        && !!potReuse && potReuse.need === 21 && iso(potReuse.how[1].on) === delayDay,
+      {
+        planned: iso(d15.e.potUpPlanned(dr0)),
+        pd: iso(d15.e.potUpDate(dr0)),
+        invQty: sown.inv.lots[0].quantity,
+        bMid: { tray: bMid.tray, pot: bMid.pot },
+        bDelay: { tray: bDelay.tray, pot: bDelay.pot },
+        peak: iso(d15.fig.pools.heated.tightest.date),
+        c15: c15 && { need: c15.need, on: iso(c15.how[0].on) },
+        potReuse: potReuse && { need: potReuse.need, on: iso(potReuse.how[1].on) }
+      });
+
+    // 2. Reused plug tray release moves to May 7, and reused pots do not overlap earlier pots cleared before May 7
+    const crop50 = d15.e.crop(gmAll[0].cropId);
+    const otherBed = plan.beds.find(b => d15.e.isSoilBed(b) && b.active !== false && !bedIds.includes(b.id));
+    if (otherBed) {
+      const mkExtra = (id, sowIso, fieldIso, extra) => ({
+        id,
+        cropId: crop50.id,
+        varietyId: gmAll[0].varietyId,
+        bedId: otherBed.id,
+        date: fieldIso,
+        sowOn: sowIso,
+        ft: gmAll[0].ft,
+        ...(extra || {})
+      });
+      const plTrayOverlap = { ...reloadedDelayed, plantings: [...reloadedDelayed.plantings, mkExtra('p781-sow-mid', midDay, iso(E.addDays(E.s2d(midDay), 42)))] };
+      const plTrayFree = { ...reloadedDelayed, plantings: [...reloadedDelayed.plantings, mkExtra('p781-sow-delay', delayDay, iso(E.addDays(E.s2d(delayDay), 42)))] };
+      const tOverlap = rowBy(supOf(plTrayOverlap, { reuseTrays: true }).s, 'tray-50');
+      const tFree = rowBy(supOf(plTrayFree, { reuseTrays: true }).s, 'tray-50');
+      const earlyPotCrop = { ...crop50, id: 'c781-early-pot', name: 'Early pot test', prop: 'pot', potSize: 4.5 };
+      const earlyPotP = { id: 'p781-early-pot', cropId: earlyPotCrop.id, bedId: otherBed.id, date: iso(E.addDays(E.s2d(delayDay), -1)), sowOn: origPot, ft: gmAll[0].ft };
+      const plEarlyPot = {
+        ...reloadedDelayed,
+        crops: [...(reloadedDelayed.crops || []), earlyPotCrop],
+        plantings: [...reloadedDelayed.plantings, earlyPotP]
+      };
+      const earlyRes = supOf(plEarlyPot, { reuseTrays: true });
+      const earlyR = earlyRes.e.calc(earlyRes.e.planting('p781-early-pot'));
+      const earlyN = earlyR.sowing ? earlyR.sowing.potUpCells : earlyR.cells;
+      const pReused = rowBy(earlyRes.s, 'pot-4.5');
+      check('#781: reused plug tray stays busy through the delayed pot-up day and reused pots stay free until it',
+        !!tOverlap && tOverlap.need === 2 && iso(tOverlap.how[1].on) === midDay
+          && !!tFree && tFree.need === 1
+          && !!pReused && pReused.need === Math.max(21, earlyN) && pReused.fills === 21 + earlyN,
+        {
+          tOverlap: tOverlap && { need: tOverlap.need, on: iso(tOverlap.how[1].on) },
+          tFree: tFree && { need: tFree.need, on: iso(tFree.how[1].on) },
+          earlyN,
+          pReused: pReused && { need: pReused.need, fills: pReused.fills }
+        });
+    }
+
+    // 3. Failure BEFORE delayed potting (May 3 < May 7): 10 pots, 0.20 cu ft pot mix, 1 carrier, 1 tray (0.20 cu ft), 25 seeds
+    const failBefore = roundtrip(withP(reloadedDelayed, W.fail(byBed(reloadedDelayed, bedIds[0]), midDay, `${midDay}T15:00:00Z`)));
+    const fb15 = supOf(failBefore, null);
+    const fb10 = supOf(failBefore, { carrierSize: 10 });
+    const fbReuse = supOf(failBefore, { reuseTrays: true });
+    const fbTask = W.lines(fb15.e, failBefore, year).find(l => l.section === 'potup');
+    const fbMid = fb15.e.benchDay(E.s2d(midDay));
+    const fbDelay15 = fb15.e.benchDay(E.s2d(delayDay));
+    const fbDelay10 = fb10.e.benchDay(E.s2d(delayDay));
+    const fbTray = rowBy(fb15.s, 'tray-50');
+    const fbPot = rowBy(fb15.s, 'pot-4.5');
+    const fbCar15 = carrierRow(fb15.s);
+    const fbCar10 = carrierRow(fb10.s);
+    const fbPotReuse = rowBy(fbReuse.s, 'pot-4.5');
+    const fbReq = SL.required(fb15.e).rows.find(x => x.key === `${sowKey}|seeds`);
+    const failOnNoDone = withP(reloadedDelayed, W.fail(byBed(reloadedDelayed, bedIds[0]), delayDay, `${delayDay}T15:00:00Z`));
+    const fndSup = supOf(failOnNoDone, null).s;
+    check('#781: failure before delayed potting counts 10 pots (0.20 cu ft) and 1 carrier on bench and Supplies while keeping 1 tray (0.20 cu ft) and 25 seeds',
+      !!fbTask && fbTask.date === delayDay && fbTask.pots === 10
+        && fbMid.pot === 0 && fbMid.tray > 0 && fbMid.items.length === 1 && fbMid.items[0].kind === 'tray'
+        && fb15.e.traysOn(E.s2d(midDay)).plug[0].n === 1
+        && fbDelay15.tray === 0 && fbDelay15.items.length === 1 && fbDelay15.items[0].kind === 'pot' && near(fbDelay15.items[0].n, 1)
+        && fbDelay10.tray === 0 && fbDelay10.items.length === 1 && fbDelay10.items[0].kind === 'pot' && near(fbDelay10.items[0].n, 1)
+        && !!fbTray && fbTray.need === 1 && near(fbTray.mixCuFt, 0.2)
+        && !!fbPot && fbPot.need === 10 && near(fbPot.mixCuFt, 0.2)
+        && near(fb15.s.mix.need, 0.4)
+        && !!fbCar15 && fbCar15.need === 1 && iso(fbCar15.how[0].on) === delayDay
+        && !!fbCar10 && fbCar10.need === 1 && iso(fbCar10.how[0].on) === delayDay
+        && !!fbPotReuse && fbPotReuse.need === 10 && iso(fbPotReuse.how[1].on) === delayDay
+        && !!fbReq && fbReq.total === 25 && fbReq.toSow === 0 && fbReq.recorded.length === 2
+        && rowBy(fndSup, 'pot-4.5').need === 10 && carrierRow(fndSup).need === 1,
+      {
+        task: fbTask && { date: fbTask.date, pots: fbTask.pots },
+        mid: { tray: fbMid.tray, pot: fbMid.pot, items: fbMid.items.map(x => [x.p.id, x.kind, x.n]) },
+        delay10: fbDelay10.items.map(x => [x.p.id, x.kind, x.n, x.eq]),
+        tray: fbTray && [fbTray.need, fbTray.mixCuFt],
+        pot: fbPot && [fbPot.need, fbPot.mixCuFt],
+        car15: fbCar15 && [fbCar15.need, iso(fbCar15.how[0].on)],
+        mix: fb15.s.mix.need,
+        req: fbReq && { total: fbReq.total, toSow: fbReq.toSow, recorded: fbReq.recorded.length }
+      });
+
+    // 4. Failure AFTER delayed potting (May 8 > May 7): keeps 21 pots (0.42 cu ft) and peak carriers on May 7, frees failed bed's carrier on May 8
+    const failAfter = withP(reloadedDelayed, W.fail(byBed(reloadedDelayed, bedIds[0]), afterDay, `${afterDay}T15:00:00Z`));
+    const fa15 = supOf(failAfter, null);
+    const fa10 = supOf(failAfter, { carrierSize: 10 });
+    const faReuse = supOf(failAfter, { reuseTrays: true });
+    const faOn10 = fa10.e.benchDay(E.s2d(delayDay));
+    const faAfter10 = fa10.e.benchDay(E.s2d(afterDay));
+    const faExtraCar = (() => {
+      if (!otherBed) return 2;
+      const otherPotCrop = { ...crop50, id: 'c781-later-pot', name: 'Later pot test', prop: 'pot', potSize: 4.5 };
+      const plLater = {
+        ...failAfter,
+        crops: [...(failAfter.crops || []), otherPotCrop],
+        plantings: [
+          ...failAfter.plantings,
+          { id: 'p781-later-pot', cropId: otherPotCrop.id, bedId: otherBed.id, date: iso(E.addDays(E.s2d(afterDay), 20)), sowOn: iso(E.addDays(E.s2d(afterDay), 2)), ft: 2 }
+        ]
+      };
+      return carrierRow(supOf(plLater, null).s).need;
+    })();
+    check('#781: failure after delayed potting keeps 21 pots (0.42 cu ft) and May 7 carrier peak, then drops failed bed carrier space on May 8',
+      rowBy(fa15.s, 'pot-4.5').need === 21 && near(rowBy(fa15.s, 'pot-4.5').mixCuFt, 0.42)
+        && near(fa15.s.mix.need, 0.62)
+        && carrierRow(fa15.s).need === 2 && iso(carrierRow(fa15.s).how[0].on) === delayDay
+        && carrierRow(fa10.s).need === 3 && iso(carrierRow(fa10.s).how[0].on) === delayDay
+        && rowBy(faReuse.s, 'pot-4.5').need === 21 && iso(rowBy(faReuse.s, 'pot-4.5').how[1].on) === delayDay
+        && near(faOn10.items.reduce((n, x) => n + x.n, 0), 3)
+        && faAfter10.items.length === 1 && near(faAfter10.items[0].n, 1)
+        && faExtraCar === 2,
+      {
+        pots: rowBy(fa15.s, 'pot-4.5').need,
+        car15: carrierRow(fa15.s).need,
+        car10: carrierRow(fa10.s).need,
+        on10: faOn10.items.map(x => [x.p.id, x.n]),
+        after10: faAfter10.items.map(x => [x.p.id, x.n]),
+        faExtraCar
+      });
+
+    // 5. Recorded potting on the day of failure preserves pots, mix, and carriers (shared pair and single planting)
+    const recOnDelay = recordBeds(reloadedDelayed, sown.inv, [bedIds[0]], 'potup', delayDay).pl;
+    const failSameDelay = withP(recOnDelay, W.fail(byBed(recOnDelay, bedIds[0]), delayDay, `${delayDay}T15:00:00Z`));
+    const fsd15 = supOf(failSameDelay, null);
+    const fsd10 = supOf(failSameDelay, { carrierSize: 10 });
+    const fsdReuse = supOf(failSameDelay, { reuseTrays: true });
+    const singleBase = { ...plan, plantings: [deep(gmAll[0])] };
+    const singleSown = recordBeds(singleBase, inv0, [bedIds[0]], 'sow', sowDay).pl;
+    const singleDelayed = delayBeds(singleSown, [bedIds[0]], 'potup', delayDay);
+    const singlePotted = recordBeds(singleDelayed, inv0, [bedIds[0]], 'potup', midDay).pl;
+    const singleFailSame = withP(singlePotted, W.fail(singlePotted.plantings[0], midDay, `${midDay}T15:00:00Z`));
+    const sfs15 = supOf(singleFailSame, null);
+    const sfs10 = supOf(singleFailSame, { carrierSize: 10 });
+    const sfsReuse = supOf(singleFailSame, { reuseTrays: true });
+    check('#781: recorded potting on the day of failure keeps pots, mix, and carriers in both single-use and reused supplies',
+      rowBy(fsd15.s, 'tray-50').need === 1
+        && rowBy(fsd15.s, 'pot-4.5').need === 21 && near(rowBy(fsd15.s, 'pot-4.5').mixCuFt, 0.42) && near(fsd15.s.mix.need, 0.62)
+        && carrierRow(fsd15.s).need === 2 && iso(carrierRow(fsd15.s).how[0].on) === delayDay
+        && carrierRow(fsd10.s).need === 3 && iso(carrierRow(fsd10.s).how[0].on) === delayDay
+        && rowBy(fsdReuse.s, 'pot-4.5').need === 21
+        && rowBy(sfs15.s, 'pot-4.5').need === 11 && near(rowBy(sfs15.s, 'pot-4.5').mixCuFt, 0.22)
+        && !!carrierRow(sfs15.s) && carrierRow(sfs15.s).need === 1 && iso(carrierRow(sfs15.s).how[0].on) === midDay
+        && !!carrierRow(sfs10.s) && carrierRow(sfs10.s).need === 2 && iso(carrierRow(sfs10.s).how[0].on) === midDay
+        && rowBy(sfsReuse.s, 'pot-4.5').need === 11 && iso(rowBy(sfsReuse.s, 'pot-4.5').how[1].on) === midDay,
+      {
+        shared15: { tray: rowBy(fsd15.s, 'tray-50').need, pots: rowBy(fsd15.s, 'pot-4.5').need, car: carrierRow(fsd15.s) },
+        single15: { pots: rowBy(sfs15.s, 'pot-4.5').need, car: carrierRow(sfs15.s) },
+        single10: { car: carrierRow(sfs10.s) }
+      });
+
+    // 6. Precedence: actual recorded date > still-applicable delay > calculated date; removing delay, stale delay, malformed delay, and bringing forward
+    const recAlt = recordBeds(reloadedDelayed, sown.inv, bedIds, 'potup', altDay).pl;
+    const altSup = supOf(recAlt, null);
+    const removedDelay = delayBeds(reloadedDelayed, bedIds, 'potup', origPot);
+    const remSup = supOf(removedDelay, null);
+    const unsownDelayed = delayBeds(basePlan, bedIds, 'potup', delayDay);
+    const movedPlanting = { ...unsownDelayed, plantings: unsownDelayed.plantings.map(p => ({ ...p, date: iso(E.addDays(E.s2d(p.date), 14)) })) };
+    const movedEng = E.create(movedPlanting, Lib);
+    const movedR = movedEng.calc(byBed(movedPlanting, bedIds[0]));
+    const movedStep = W.step(movedEng, byBed(movedPlanting, bedIds[0]), 'potup');
+    const badDelay = { ...sown.pl, plantings: sown.pl.plantings.map(p => ({ ...p, tasks: { delay: { potup: { from: origPot, to: `${year}-02-30`, own: origPot } } } })) };
+    const badEng = E.create(badDelay, Lib);
+    const broughtForward = delayBeds(sown.pl, bedIds, 'potup', earlyDay);
+    const bfSup = supOf(broughtForward, null);
+    check('#781: actual recorded date beats delay, removing or moving past a delay restores calculated date, malformed delay is ignored, and bringing forward works',
+      iso(altSup.e.potUpDate(altSup.e.calc(byBed(recAlt, bedIds[0])))) === altDay
+        && iso(altSup.e.potUpPlanned(altSup.e.calc(byBed(recAlt, bedIds[0])))) === origPot
+        && altSup.e.benchDay(E.s2d(altDay)).pot > 0 && altSup.e.benchDay(E.addDays(E.s2d(altDay), -1)).pot === 0
+        && iso(carrierRow(altSup.s).how[0].on) === altDay
+        && !removedDelay.plantings[0].tasks
+        && iso(remSup.e.potUpDate(remSup.e.calc(byBed(removedDelay, bedIds[0])))) === origPot
+        && remSup.e.benchDay(E.s2d(origPot)).pot > 0 && iso(carrierRow(remSup.s).how[0].on) === origPot
+        && iso(movedEng.potUpDate(movedR)) === iso(movedEng.potUpPlanned(movedR))
+        && iso(movedEng.potUpDate(movedR)) === iso(movedStep.planned)
+        && iso(movedEng.potUpDate(movedR)) !== delayDay
+        && iso(badEng.potUpDate(badEng.calc(byBed(badDelay, bedIds[0])))) === origPot
+        && iso(bfSup.e.potUpDate(bfSup.e.calc(byBed(broughtForward, bedIds[0])))) === earlyDay
+        && bfSup.e.benchDay(E.s2d(earlyDay)).pot > 0 && iso(carrierRow(bfSup.s).how[0].on) === earlyDay,
+      {
+        alt: iso(altSup.e.potUpDate(altSup.e.calc(byBed(recAlt, bedIds[0])))),
+        rem: iso(remSup.e.potUpDate(remSup.e.calc(byBed(removedDelay, bedIds[0])))),
+        moved: { pd: iso(movedEng.potUpDate(movedR)), planned: iso(movedEng.potUpPlanned(movedR)), step: iso(movedStep.planned) },
+        bad: iso(badEng.potUpDate(badEng.calc(byBed(badDelay, bedIds[0])))),
+        early: iso(bfSup.e.potUpDate(bfSup.e.calc(byBed(broughtForward, bedIds[0]))))
+      });
+  }
+}
 finished = true;
 
 

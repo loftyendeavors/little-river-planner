@@ -113,6 +113,12 @@ NODE = [
  ("legacy potting mix bags are reinterpreted when bag size changes", "js/nursery.js", "if (newBag !== oldBag && next.have && next.have.mixCuFt == null && Number(next.have.bags) > 0) {", "if (false) {"),
  ("potting mix saves bag count instead of cubic feet", "js/nursery.js", "if (cuft > 0) put('have', 'mixCuFt', cuft); else drop('have', 'mixCuFt');", "if (cuft > 0) put('have', 'bags', Math.round(n * 100) / 100); else drop('have', 'mixCuFt');"),
  ("potting mix bags to buy is not clamped at zero", "js/nursery.js", "const left = Math.max(0, need - haveCuFt);", "const left = need - haveCuFt;"),
+ ("#781: potUpDate ignores deliberate potting delay", "js/engine.js", "return planned ? (potUpDelay(r.planting, planned) || planned) : null;", "return planned;"),
+ ("#781: potUpDate lets deliberate delay beat recorded potting date", "js/engine.js", "      if (actual) return s2d(actual);\n      return planned ? (potUpDelay(r.planting, planned) || planned) : null;", "      const delayed = planned ? potUpDelay(r.planting, planned) : null;\n      if (delayed) return delayed;\n      return actual ? s2d(actual) : planned;"),
+ ("#781: potUpDate keeps a stale potting delay after the planting moves", "js/engine.js", "if (!isIsoDay(put.from) || !isIsoDay(put.to) || put.own !== d2s(planned)) return null;", "if (!isIsoDay(put.from) || !isIsoDay(put.to)) return null;"),
+ ("#781: propOf counts failed batchmates in shared pot carriers", "js/engine.js", "          if (selfActive && active > 0) batchCells = active;", "          if (false) batchCells = active;"),
+ ("#781: carrierLots drops a potting recorded on the day of failure", "js/nursery.js", "if (!from || (from >= it.to && !recorded)) continue;", "if (!from || from >= it.to) continue;"),
+ ("#781: carrierLots keeps dead batchmates in the carrier lot through the survivor's release", "js/nursery.js", "      if (sameSpan) {\n        out.push({ from: spans[0].from, to: spans[0].to, n: spans.reduce((sum, s) => sum + s.n, 0), per: group.per, cropId: group.cropId });\n        continue;\n      }", "      if (true) {\n        out.push({ from: new Date(Math.min(...spans.map(s => +s.from))), to: new Date(Math.max(...spans.map(s => +s.to))), n: spans.reduce((sum, s) => sum + s.n, 0), per: group.per, cropId: group.cropId });\n        continue;\n      }"),
 ]
 PAGE = [
  ("a change to the benches says nothing of the room", "js/bench.js", "UI.toast(room ? `${label} · ${room}` : label, { label: 'Undo', run: App.undo });", "UI.toast(label, { label: 'Undo', run: App.undo });"),
