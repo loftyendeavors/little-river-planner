@@ -2371,6 +2371,13 @@ export function useCatalog(catalog:any){
     const revision=p.revision||p.sha256
     files.set(p.id,'/'+p.file+(revision?'?v='+encodeURIComponent(revision):''))
   }
+  // Some suppliers offer one size only. Their file fills in where there is neither a sized nor a bundled photo.
+  for(const id of Object.keys(catalog.photos).sort()){
+    if(dimensions[id]||!/^[a-z0-9_]{1,60}$/.test(id)||!valid(catalog.photos[id]?.original))continue
+    dimensions[id]=catalog.photos[id].original
+    const rev=catalog.versions?.[id]?.original
+    files.set(id,'/photos/'+id+'-original'+(typeof rev==='string'&&rev?'?v='+encodeURIComponent(rev):''))
+  }
   photoByLabel=labels
   nativePhoto=dimensions
   localPhotos=files

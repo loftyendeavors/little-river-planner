@@ -269,6 +269,11 @@ async function checkLiveLibrary(){
   assert.equal(shot('v_amalfi',640),latest)
   useCatalog({photos:{},bundled:library.bundled})
   assert.match(shot('v_nabai',1280),/^\/nabai.jpg\?v=/)
+  // One size only: the store's file is used, but never in place of a bundled or a sized photo.
+  useCatalog({photos:{v_zavory:{original:[340,262]},v_nabai:{original:[9,9]},v_odd:{original:[0,1]}},versions:{v_zavory:{original:'a1'}},bundled:library.bundled})
+  assert.equal(shot('v_zavory',640),'/photos/v_zavory-original?v=a1')
+  assert.match(shot('v_nabai',640),/^\/nabai.jpg/)
+  assert.equal(shot('v_odd',640),'/photos/v_odd-640.jpg')
   useCatalog({photos:{},bundled:[]})
   assert.doesNotMatch(shot('v_nabai',640),/^\/nabai.jpg/)
   useCatalog({photos:{}})
