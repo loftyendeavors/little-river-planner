@@ -124,6 +124,10 @@ faults = {
          "      label: 'Wilting plants',\n      signals: { task: 'Check the stem base and the roots before you water.' },",
          "      label: 'Wilting plants',\n      signals: { soil: 'drier', task: 'Check the stem base and the roots before you water.' },",
          "walk problem names (#1087)"),
+        ("a feeding sign leans the feed", "js/cropguide.js",
+         "      label: 'Looks like low potassium',\n      element: 'K',",
+         "      label: 'Looks like low potassium',\n      element: 'K',\n      balance: 'leafy',",
+         "walk feeding signs and fruit troubles (#1088)"),
     ],
 }
 
