@@ -486,6 +486,106 @@ with sync_playwright() as pw:
     b = page.evaluate("({ phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.views')).display })")
     check("a window made narrow becomes the week; made wide again, it is the planner", a["phone"] and a["view"] == "sow" and not b["phone"] and b["nav"] != "none", [a, b])
     ctx.close()
+
+    # ── #776: taking back two late jobs in either order on the planting card, with reloads and Undo/Redo ──
+    def open_card_page(year=2027):
+        c = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
+        p = c.new_page()
+        p.add_init_script(fake(year))
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
+        p.goto(url)
+        p.wait_for_function("window.LRFApp && LRFApp.state.ready && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)")
+        p.wait_for_timeout(900)
+        if backup:
+            p.set_input_files("#importFile", backup)
+            p.wait_for_timeout(400)
+            if p.locator("dialog[open] .btn.primary").count():
+                p.locator("dialog[open] .btn.primary").click()
+            p.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)", timeout=60000)
+            p.wait_for_timeout(1200)
+        return c, p
+
+    def check_take_back_order(first_kind, second_kind):
+        c, p = open_card_page()
+        ev = lambda body: p.evaluate("(() => { " + PRE + " const F = LRFForecast; " + body + " })()")
+        def reload_page():
+            p.wait_for_timeout(900)
+            p.reload()
+            p.wait_for_function("window.LRFApp && LRFApp.state.ready && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)")
+            p.wait_for_timeout(900)
+        def open_work(pid):
+            ev(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(pid)} }});")
+            p.wait_for_timeout(500)
+            btn = p.locator('[data-hook="card-row"][data-row="work"] > button')
+            if btn.count() and btn.first.get_attribute("aria-expanded") == "false":
+                btn.first.click()
+                p.wait_for_timeout(350)
+        def snap(pid, weeks):
+            return ev(f"""const q = S.engine.planting({json.dumps(pid)}), r = S.engine.calc(q), s = SL.sowing(S.engine, q), y = S.engine.yieldOf(q, r);
+              const inv = A.inventoryNow();
+              const seed = SL.lotsFor(inv, s.key).filter(l => l.unit === s.stockUnit && l.life === 'usable').reduce((n, l) => n + Number(l.quantity), 0);
+              const m = F.kept(S.engine, {{ year: A.planYear(), use: 'commercial' }});
+              const wk = {json.dumps(weeks)}.map(w => F.sendShown(F.weekSupply(m, S.engine, q.cropId + '|' + y.unit, w, {{ use: 'commercial' }}).available, y.unit));
+              return {{ id: q.id, date: q.date, sow: E.d2s(r.plannedSow), harden: E.d2s(S.engine.hardenPlanned(r)), first: E.d2s(r.first), done: q.done || null, seed, weeks: wk }};""")
+        base = ev("""const q = S.engine.planting('p0001') || S.plan.plantings.find(x => { const r = S.engine.calc(x); return r && !r.rack && !r.tw && r.plannedSow && !x.done && !x.sowOn && S.engine.hardenPlanned(r) && E.d2s(S.engine.hardenPlanned(r)) < A.today(); });
+          const r = S.engine.calc(q), w0 = T.monday(E.d2s(r.first));
+          return { id: q.id, sowLate: E.d2s(E.addDays(r.plannedSow, 3)), datePlus3: E.d2s(E.addDays(E.s2d(q.date), 3)), weeks: [w0, E.d2s(E.addDays(E.s2d(w0), 7)), E.d2s(E.addDays(E.s2d(w0), 14))] };""")
+        orig = snap(base["id"], base["weeks"])
+        ev(f"A.recordSowing({json.dumps(base['id'])}, {{ date: {json.dumps(base['sowLate'])} }});")
+        reload_page()
+        h_late = ev(f"const q = S.engine.planting({json.dumps(base['id'])}); return E.d2s(E.addDays(S.engine.hardenPlanned(S.engine.calc(q)), 2));")
+        ev(f"A.recordWork([{{ id: {json.dumps(base['id'])}, kind: 'harden' }}], {{ date: {json.dumps(h_late)} }});")
+        reload_page()
+        both = snap(base["id"], base["weeks"])
+        def click_back(kind):
+            open_work(base["id"])
+            sel = '[data-hook="card-sow-back"]' if kind == "sow" else f'[data-hook="card-job-back"][data-job={json.dumps(kind)}]'
+            p.locator(sel).click()
+            p.wait_for_timeout(700)
+        click_back(first_kind)
+        reload_page()
+        mid = snap(base["id"], base["weeks"])
+        mid_ui = None
+        if first_kind == "sow":
+            open_work(base["id"])
+            mid_ui = ev("return { harden: (document.querySelector('[data-hook=\"card-job\"][data-job=\"harden\"]') || {}).textContent || '', field: (document.querySelector('[data-hook=\"card-job\"][data-job=\"field\"]') || {}).textContent || '' };")
+        click_back(second_kind)
+        after2 = snap(base["id"], base["weeks"])
+        p.locator("#undoBtn").click()
+        p.wait_for_timeout(500)
+        after_undo = snap(base["id"], base["weeks"])
+        p.locator("#redoBtn").click()
+        p.wait_for_timeout(500)
+        after_redo = snap(base["id"], base["weeks"])
+        reload_page()
+        final = snap(base["id"], base["weeks"])
+        c.close()
+        return {"base": base, "orig": orig, "both": both, "mid": mid, "mid_ui": mid_ui, "after2": after2, "after_undo": after_undo, "after_redo": after_redo, "final": final}
+
+    tb_sh = check_take_back_order("sow", "harden")
+    tb_hs = check_take_back_order("harden", "sow")
+    check("#776 card: clearing sowing first keeps surviving hardening off shift (5 d late / 5 d later) and restores seed once across reload",
+          tb_sh["mid"]["date"] == tb_sh["both"]["date"]
+          and tb_sh["mid"]["done"] and "sow" not in tb_sh["mid"]["done"] and "harden" in tb_sh["mid"]["done"]
+          and tb_sh["mid"]["seed"] == tb_sh["orig"]["seed"] and tb_sh["mid"]["seed"] > tb_sh["both"]["seed"]
+          and "5 d late" in (tb_sh["mid_ui"] or {}).get("harden", "")
+          and "5 d later" in (tb_sh["mid_ui"] or {}).get("field", ""),
+          tb_sh)
+    check("#776 card: clearing sowing then hardening off restores dates, seed stock and commercial forecast after Undo, Redo and reload",
+          tb_sh["after2"] == tb_sh["orig"]
+          and tb_sh["after_undo"]["date"] == tb_sh["mid"]["date"] and tb_sh["after_undo"]["done"] == tb_sh["mid"]["done"] and tb_sh["after_undo"]["seed"] == tb_sh["orig"]["seed"]
+          and tb_sh["after_redo"] == tb_sh["orig"]
+          and tb_sh["final"] == tb_sh["orig"],
+          tb_sh)
+    check("#776 card: clearing hardening off then sowing restores the exact same dates, seed stock and commercial forecast after Undo, Redo and reload",
+          tb_hs["mid"]["date"] == tb_hs["base"]["datePlus3"] and tb_hs["mid"]["seed"] == tb_hs["both"]["seed"]
+          and tb_hs["after2"] == tb_hs["orig"]
+          and tb_hs["after_undo"]["date"] == tb_hs["mid"]["date"] and tb_hs["after_undo"]["done"] == tb_hs["mid"]["done"] and tb_hs["after_undo"]["seed"] == tb_hs["both"]["seed"]
+          and tb_hs["after_redo"] == tb_hs["orig"]
+          and tb_hs["final"] == tb_hs["orig"],
+          tb_hs)
+
     check("no error was written to the console", errors == [], errors[:5])
     browser.close()
 finish()
