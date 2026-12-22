@@ -1211,22 +1211,50 @@
             unlocked.push(b);
           }
         }
+        const needOf = b => (Number.isInteger(b.plan.rowsSown) && b.plan.rowsSown > 0 ? b.plan.rowsSown : Math.ceil(b.plan.cells / (tray.columns || 1)));
         ownLocked.sort(compareLockedSlot);
-        for (const b of ownLocked) {
-          const from = b._lockedSlot.from;
-          const to = b._lockedSlot.to;
-          const clashes = occupied.some(o => from < o.to && to > o.from);
-          if (!clashes) {
-            b._rowsFrom = from;
-            b._rowsTo = to;
-            occupied.push({ from, to });
-          } else {
-            unlocked.push(b);
+        // Unshared off-day slots carry pre-edit row offsets from their old planned-day group. Keep those literal
+        // positions only when ownLocked alone partitions [0, maxOwnTo) from row 0 with no overlap or empty gap
+        // (preserving one-step full-tray batch ticks such as #678 round 2); never let newly arriving unlocked items
+        // backfill rows below ownLocked, or an already-sown off-day variety moves when a partner joins (#1063).
+        let useLiteralOwn = ownLocked.length > 0;
+        if (useLiteralOwn) {
+          const tryOcc = occupied.map(o => ({ from: o.from, to: o.to }));
+          let maxOwnTo = 0;
+          let sumOwn = 0;
+          for (const b of ownLocked) {
+            const from = b._lockedSlot.from;
+            const to = b._lockedSlot.to;
+            const clashes = tryOcc.some(o => from < o.to && to > o.from);
+            if (!clashes) {
+              tryOcc.push({ from, to });
+              if (to > maxOwnTo) maxOwnTo = to;
+              sumOwn += to - from;
+            } else {
+              useLiteralOwn = false;
+              break;
+            }
+          }
+          if (useLiteralOwn && sumOwn < maxOwnTo) useLiteralOwn = false;
+        }
+        if (useLiteralOwn) {
+          for (const b of ownLocked) {
+            b._rowsFrom = b._lockedSlot.from;
+            b._rowsTo = b._lockedSlot.to;
+            occupied.push({ from: b._rowsFrom, to: b._rowsTo });
+          }
+        } else {
+          for (const b of ownLocked) {
+            const need = needOf(b);
+            const pos = firstFreeRow(occupied, need);
+            b._rowsFrom = pos;
+            b._rowsTo = pos + need;
+            occupied.push({ from: b._rowsFrom, to: b._rowsTo });
           }
         }
         unlocked.sort((a, b) => compareBatchSlot(a, b, wool));
         for (const b of unlocked) {
-          const need = Number.isInteger(b.plan.rowsSown) && b.plan.rowsSown > 0 ? b.plan.rowsSown : Math.ceil(b.plan.cells / (tray.columns || 1));
+          const need = needOf(b);
           const pos = firstFreeRow(occupied, need);
           b._rowsFrom = pos;
           b._rowsTo = pos + need;

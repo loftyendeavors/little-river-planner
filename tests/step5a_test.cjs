@@ -551,15 +551,19 @@ if (shared) {
     const eEarlyMixedBatch = E.create(IO.unpack(IO.pack(plEarlyMixedBatch)), Lib);
     const ebO = slotOf(eEarlyMixedBatch, pOrchard.id);
     const ebQ = slotOf(eEarlyMixedBatch, pQuill.id);
+    const mbOSlot = mbRecO.planting.workflow.history[mbRecO.planting.workflow.history.length - 1].traySlot;
+    const ebOSlot = ebRecO.planting.workflow.history[ebRecO.planting.workflow.history.length - 1].traySlot;
     check('#678 round 2: batch-ticking Orchard Lace and Quill Gold on due+3 or due-1 after Ember Tide on due locks a fresh tray at rows 1-3 and 4-9 across rename and reload',
       !!mbE && !!mbO && !!mbQ
+        && !!mbOSlot && mbOSlot.from === 0 && mbOSlot.to === 3
+        && !!ebOSlot && ebOSlot.from === 0 && ebOSlot.to === 3
         && mbE.from === 0 && mbE.to === 3 && mbE.trays === 1
         && !!mbO.groupId && mbO.groupId === mbQ.groupId && mbO.groupId !== mbE.groupId
         && mbO.groupTrays === 1 && mbO.from === 0 && mbO.to === 3 && mbQ.from === 3 && mbQ.to === 9
         && !!ebO && !!ebQ
         && !!ebO.groupId && ebO.groupId === ebQ.groupId
         && ebO.groupTrays === 1 && ebO.from === 0 && ebO.to === 3 && ebQ.from === 3 && ebQ.to === 9,
-      { late: { mbE, mbO, mbQ }, early: { ebO, ebQ } });
+      { late: { mbE, mbO, mbQ, mbOSlot }, early: { ebO, ebQ, ebOSlot } });
 
     // Two-device merge where colliding unshared late slots meet on due+1 (Device A records Ember Tide at 0-3; Device B renames Quill Gold first and records it at 0-6) never overlaps rows
     const devLateA = withP(plan, bRecE.planting);
@@ -748,8 +752,8 @@ if (eng.planting('p0148') && eng.planting('p0155')) {
   const before = run(four).pl, after = run([...four, ['p0155', late]]).pl;
   const spans = ['p0148', 'p0155', 'p0162', 'p0176', 'p0183'].map(id => rowsOf(after, id).split('-').map(Number)).sort((x, y) => x[0] - y[0]);
   check('#1060: a half sown apart stays in its rows when its twin joins the same day, and no two sown varieties share a row',
-    rowsOf(before, 'p0148') === '0-7' && rowsOf(after, 'p0148') === '0-7' && rowsOf(after, 'p0155') === '28-35' && spans.every((x, i) => !i || x[0] >= spans[i - 1][1]),
-    { before: rowsOf(before, 'p0148'), after: rowsOf(after, 'p0148'), spans });
+    rowsOf(before, 'p0162') === '0-7' && rowsOf(before, 'p0148') === '7-14' && rowsOf(after, 'p0148') === '7-14' && rowsOf(after, 'p0155') === '28-35' && spans.every((x, i) => !i || x[0] >= spans[i - 1][1]),
+    { before162: rowsOf(before, 'p0162'), before: rowsOf(before, 'p0148'), after: rowsOf(after, 'p0148'), spans });
   const both = run([['p0149', late], ['p0156', late], ['p0184', late]]).pl, more = run([['p0149', late], ['p0156', late], ['p0184', late], ['p0177', late]]).pl;
   check('#1060: halves saved with the whole line\'s rows stay one batch, so later sowings move neither',
     rowsOf(both, 'p0156') === rowsOf(both, 'p0149') && rowsOf(more, 'p0156') === rowsOf(both, 'p0156'), { both: rowsOf(both, 'p0156'), more: rowsOf(more, 'p0156') });
@@ -766,6 +770,231 @@ if (eng.planting('p0148') && eng.planting('p0155')) {
       || e.calc(e.planting(b.memberIds[0])).sowing.batch.cells !== b.plan.cells;
   }).map(days => b.memberIds.join('+') + ' ' + days));
   check('#1060: a line whose halves are ticked together a day early, a day late or a week late stays one batch and takes no more cells', apart.length === 0, apart);
+}
+// ── 13c. #1063: off-day pairs from multi-tray / multi-sheet groups pack tightly from row 1 ──
+if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && eng.planting('p0097')) {
+  const M = req(app, 'js/merge.js');
+  const TM = req(app, 'js/traymap.js');
+  const N = req(app, 'js/nursery.js');
+  const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+  const slotOf = (e, id) => {
+    const p = e.planting(id);
+    const r = p && e.calc(p);
+    const w = r && r.sowing;
+    if (!w) return null;
+    return { from: w.rowsFrom, to: w.rowsTo, trays: w.trays, groupId: w.trayGroup ? w.trayGroup.id : null, groupTrays: w.trayGroup ? w.trayGroup.trays : null };
+  };
+  const nonOverlapping = spans => {
+    const sorted = spans.slice().sort((a, b) => a.from - b.from);
+    for (let i = 1; i < sorted.length; i++) if (sorted[i].from < sorted[i - 1].to) return false;
+    return true;
+  };
+  const runSteps = (base, steps, startMin = 0) => {
+    let pl = base, inv = base.seedInventory || inv0, m = startMin;
+    for (const [id, date, extra] of steps) {
+      const e = E.create(pl, Lib);
+      const at = new Date(Date.UTC(2027, 11, 1) + m++ * 60000).toISOString();
+      const r = W.record(e, inv, e.planting(id), 'sow', { date, ...(extra || {}) }, { ...ctx(), now: at, uid: () => `u1063-${id}-${m}` });
+      pl = withP(pl, r.planting);
+      if (r.inventory) inv = r.inventory;
+    }
+    return { pl: { ...pl, seedInventory: inv }, eng: E.create(pl, Lib) };
+  };
+  const linesOn = (e, date, medium) => {
+    const out = [];
+    for (const b of e.sowingBatches()) {
+      const s = b.plan;
+      if (!s || s.medium !== medium || iso(b.members[0].r.sow) !== date) continue;
+      out.push({
+        key: 'batch:' + b.memberIds[0] + '|' + date,
+        kind: medium === 'rockwool' ? 'rockwool' : 'plugs',
+        date,
+        state: 'done',
+        amount: s.cells,
+        batch: s,
+        group: s.trayGroup || null,
+        rowsFrom: s.rowsFrom,
+        rowsTo: s.rowsTo,
+        crop: b.members[0].r.c,
+        name: b.memberIds.join('+')
+      });
+    }
+    return out;
+  };
+  const supNeed = (e, id) => {
+    const row = N.supplies(e, year).rows.find(x => x.id === id);
+    return row ? row.need : null;
+  };
+  const baseApr5Wool = eng.benchDay(E.s2d('2027-04-05')).rockwool;
+  const baseApr6Wool = eng.benchDay(E.s2d('2027-04-06')).rockwool;
+  const baseWoolSheets = supNeed(eng, 'rockwool');
+  const baseCarriers = supNeed(eng, 'open-holes');
+  const checkRockwoolPair = (label, e, date) => {
+    const a = slotOf(e, 'p0246'), b = slotOf(e, 'p0239');
+    const dt = TM.dayTrays(linesOn(e, date, 'rockwool'));
+    const woolBench = e.benchDay(E.s2d(date)).rockwool;
+    const expectBench = eng.benchDay(E.s2d(date)).rockwool + (date < '2027-04-05' ? 1 : 0);
+    const apr5Bench = e.benchDay(E.s2d('2027-04-05')).rockwool;
+    const expectApr5 = baseApr5Wool - (date > '2027-04-05' ? 1 : 0);
+    const sheets = supNeed(e, 'rockwool');
+    const carriers = supNeed(e, 'open-holes');
+    const ok = !!a && !!b && !!a.groupId && a.groupId === b.groupId
+      && a.groupTrays === 1 && Math.abs(a.trays + b.trays - 1) < 1e-9
+      && nonOverlapping([a, b]) && Math.min(a.from, b.from) === 0 && Math.max(a.to, b.to) === 14
+      && dt.trays.length === 1 && dt.trays[0].at === 1 && dt.trays[0].of === 1
+      && Math.abs(woolBench - expectBench) < 1e-6
+      && Math.abs(apr5Bench - expectApr5) < 1e-6
+      && sheets === baseWoolSheets && carriers === baseCarriers;
+    check(label, ok, { a, b, trays: dt.trays.map(t => [t.at, t.of]), woolBench, expectBench, apr5Bench, expectApr5, sheets, baseWoolSheets, carriers, baseCarriers });
+  };
+  for (const [tag, day] of [['late (Apr 6)', '2027-04-06'], ['early (Apr 4)', '2027-04-04']]) {
+    const seq = runSteps(plan, [['p0246', day], ['p0239', day]]);
+    checkRockwoolPair(`#1063: rockwool p0246 + p0239 recorded sequentially ${tag} pack onto 1 sheet (sheet 1 of 1) with +0 bench, carriers, and season sheets`, E.create(reload(seq.pl), Lib), day);
+    const devA = runSteps(plan, [['p0246', day]], 0).pl;
+    const devB = runSteps(plan, [['p0239', day]], 5).pl;
+    const mAB = M.merge(plan, devA, devB);
+    const mBA = M.merge(plan, devB, devA);
+    checkRockwoolPair(`#1063: rockwool p0246 + p0239 recorded on two offline phones ${tag} (merge AB) pack onto 1 sheet`, mAB.ok ? E.create(mAB.plan, Lib) : eng, day);
+    checkRockwoolPair(`#1063: rockwool p0246 + p0239 recorded on two offline phones ${tag} (merge BA) pack onto 1 sheet`, mBA.ok ? E.create(mBA.plan, Lib) : eng, day);
+  }
+
+  // Recording all 9 Apr 5 rockwool varieties sequentially on Apr 6 starting with p0246 keeps p0246 fixed at 0-7 at every step (no teleportation when step 9 fills 63 rows)
+  const apr5Ids = ['p0246', 'p0239', 'p0197', 'p0218', 'p0211', 'p0204', 'p0225', 'p0232', 'p0253'];
+  let curPl = plan, curInv = inv0, stepMin = 0, p246Stable = true;
+  const p246Trace = [];
+  for (const id of apr5Ids) {
+    const eNow = E.create(curPl, Lib);
+    const at = new Date(Date.UTC(2027, 11, 1) + stepMin++ * 60000).toISOString();
+    const rec = W.record(eNow, curInv, eNow.planting(id), 'sow', { date: '2027-04-06' }, { ...ctx(), now: at, uid: () => `u1063-all-${id}` });
+    curPl = withP(curPl, rec.planting);
+    if (rec.inventory) curInv = rec.inventory;
+    const eAfter = E.create(curPl, Lib);
+    const s246 = slotOf(eAfter, 'p0246');
+    p246Trace.push([id, s246 && `${s246.from}-${s246.to}`]);
+    if (!s246 || s246.from !== 0 || s246.to !== 7) p246Stable = false;
+  }
+  const eAll9 = E.create(curPl, Lib);
+  const all9Spans = apr5Ids.map(id => slotOf(eAll9, id));
+  check('#1063: recording all 9 Apr 5 rockwool varieties sequentially onto Apr 6 starting with p0246 keeps p0246 fixed at rows 1-7 at every step without overlap',
+    p246Stable && all9Spans.every(Boolean) && nonOverlapping(all9Spans) && all9Spans[0].groupTrays === 5 && Math.abs(eAll9.benchDay(E.s2d('2027-04-06')).rockwool - baseApr6Wool) < 1e-6,
+    { p246Trace, all9Spans });
+
+  // Two-phone merge of contiguous ownLocked slots (p0197 at 7-14 recorded earlier, p0239 at 0-7 later) stays put when a 3rd variety joins
+  const cDevA = runSteps(plan, [['p0197', '2027-04-06']], 0).pl;
+  const cDevB = runSteps(plan, [['p0239', '2027-04-06']], 5).pl;
+  const cMerged = M.merge(plan, cDevA, cDevB);
+  const cBefore = cMerged.ok ? E.create(cMerged.plan, Lib) : null;
+  const cAfter = cMerged.ok ? runSteps(cMerged.plan, [['p0218', '2027-04-06']], 10).eng : null;
+  check('#1063: contiguous merged off-day pair (p0197 7-14, p0239 0-7) keeps its rows when a third variety joins on the same day',
+    !!cBefore && !!cAfter
+      && slotOf(cBefore, 'p0239').from === 0 && slotOf(cBefore, 'p0197').from === 7
+      && slotOf(cAfter, 'p0239').from === 0 && slotOf(cAfter, 'p0197').from === 7 && slotOf(cAfter, 'p0218').from === 14,
+    cBefore && cAfter && { before: [slotOf(cBefore, 'p0239'), slotOf(cBefore, 'p0197')], after: [slotOf(cAfter, 'p0239'), slotOf(cAfter, 'p0197'), slotOf(cAfter, 'p0218')] });
+
+  // Plug trays + potting mix: p0098 (orig tray 2 rows 2-5, 4 rows) + p0097 (8 rows) on 2027-03-06
+  const baseMar6Tray = eng.benchDay(E.s2d('2027-03-06')).tray;
+  const baseTray128 = supNeed(eng, 'tray-128');
+  const baseMix = N.supplies(eng, year).mix.need;
+  const checkPlugPair = (label, e) => {
+    const a = slotOf(e, 'p0098'), b = slotOf(e, 'p0097');
+    const parsleyLines = linesOn(e, '2027-03-06', 'plugs').filter(l => l.crop.id === 'parsley');
+    const dt = TM.dayTrays(parsleyLines);
+    const mar6Bench = e.benchDay(E.s2d('2027-03-06')).tray;
+    const sup = N.supplies(e, year);
+    const t128 = sup.rows.find(x => x.id === 'tray-128').need;
+    const mix = sup.mix.need;
+    const ok = !!a && !!b && !!a.groupId && a.groupId === b.groupId
+      && a.groupTrays === 1 && Math.abs(a.trays + b.trays - 1) < 1e-9
+      && nonOverlapping([a, b]) && Math.min(a.from, b.from) === 0 && Math.max(a.to, b.to) === 12
+      && dt.trays.length === 1 && dt.trays[0].at === 1 && dt.trays[0].of === 1
+      && Math.abs(mar6Bench - baseMar6Tray) < 1e-6
+      && t128 === baseTray128 && Math.abs(mix - baseMix) < 1e-6;
+    check(label, ok, { a, b, trays: dt.trays.map(t => [t.at, t.of]), mar6Bench, baseMar6Tray, t128, baseTray128, mix, baseMix });
+  };
+  const plugSeq = runSteps(plan, [['p0098', '2027-03-06'], ['p0097', '2027-03-06']]);
+  checkPlugPair('#1063: plug tray p0098 + p0097 recorded sequentially on Mar 6 pack onto 1 tray (Tray 1 of 1) with +0 bench, 128-cell trays, and mix', E.create(reload(plugSeq.pl), Lib));
+  const pDevA = runSteps(plan, [['p0098', '2027-03-06']], 0).pl;
+  const pDevB = runSteps(plan, [['p0097', '2027-03-06']], 5).pl;
+  const pmAB = M.merge(plan, pDevA, pDevB);
+  const pmBA = M.merge(plan, pDevB, pDevA);
+  checkPlugPair('#1063: plug tray p0098 + p0097 recorded on two offline phones on Mar 6 (merge AB) pack onto 1 tray with +0 mix', pmAB.ok ? E.create(pmAB.plan, Lib) : eng);
+  checkPlugPair('#1063: plug tray p0098 + p0097 recorded on two offline phones on Mar 6 (merge BA) pack onto 1 tray with +0 mix', pmBA.ok ? E.create(pmBA.plan, Lib) : eng);
+
+  // Reading of #1067 cases: halves of a line that keep their saved rows off-day must still pack tightly and stay put
+  const totalBatchTrays = e => {
+    const seen = new Set();
+    let total = 0;
+    for (const b of e.sowingBatches()) {
+      if (b.trayGroup) {
+        if (!seen.has(b.trayGroup.id)) { seen.add(b.trayGroup.id); total += b.trayGroup.trays; }
+      } else if (b.plan && b.plan.trays) {
+        total += b.plan.trays;
+      }
+    }
+    return Math.round(total * 1000) / 1000;
+  };
+  const baseTotalTrays = totalBatchTrays(eng);
+  if (eng.planting('p0177') && eng.planting('p0149')) {
+    const late1 = plus(iso(eng.calc(eng.planting('p0149')).plannedSow), 1);
+    let oneStepPl = plan, n1 = 0;
+    for (const id of ['p0177', 'p0149']) {
+      const r = W.record(eng, inv0, eng.planting(id), 'sow', { date: late1 },
+        { ...ctx(), now: new Date(Date.UTC(2027, 11, 1) + n1++ * 60000).toISOString(), uid: () => `u1063-177-${id}` });
+      oneStepPl = withP(oneStepPl, r.planting);
+    }
+    const eOne = E.create(reload(oneStepPl), Lib);
+    const s177 = slotOf(eOne, 'p0177'), s149 = slotOf(eOne, 'p0149');
+    const traysOne = totalBatchTrays(eOne);
+    check('#1063: p0177 + p0149 ticked together a day late pack onto 1 sheet and keep total trays at 347',
+      !!s177 && !!s149 && !!s177.groupId && s177.groupId === s149.groupId && s177.groupTrays === 1
+        && s177.from === 0 && s177.to === 7 && s149.from === 7 && s149.to === 14
+        && traysOne === baseTotalTrays && traysOne === 347,
+      { s177, s149, traysOne, baseTotalTrays });
+  }
+  if (eng.planting('p0149') && eng.planting('p0191')) {
+    const late3 = plus(iso(eng.calc(eng.planting('p0149')).plannedSow), 3);
+    const step1 = runSteps(plan, [['p0149', late3]], 0);
+    const before149 = slotOf(step1.eng, 'p0149');
+    const step2 = runSteps(step1.pl, [['p0191', late3]], 5);
+    const e2 = E.create(reload(step2.pl), Lib);
+    const after149 = slotOf(e2, 'p0149'), after191 = slotOf(e2, 'p0191');
+    const trays2 = totalBatchTrays(e2);
+    check('#1063: recording p0149 three days late (rows 1-7) then p0191 three days late keeps p0149 at rows 1-7 on 1 sheet',
+      !!before149 && before149.from === 0 && before149.to === 7
+        && !!after149 && !!after191 && !!after149.groupId && after149.groupId === after191.groupId && after149.groupTrays === 1
+        && after149.from === 0 && after149.to === 7 && after191.from === 7 && after191.to === 14
+        && trays2 === baseTotalTrays,
+      { before149, after149, after191, trays2, baseTotalTrays });
+  }
+  // An already-sown off-day variety whose old offset matches a newly joining variety's width must still stay put
+  if (eng.planting('p0011') && eng.planting('p0012')) {
+    const d11 = plus(iso(eng.calc(eng.planting('p0011')).plannedSow), 1);
+    const s1 = runSteps(plan, [['p0011', d11]], 0);
+    const b11 = slotOf(s1.eng, 'p0011');
+    const s2 = runSteps(s1.pl, [['p0012', d11]], 5);
+    const a11 = slotOf(s2.eng, 'p0011'), a12 = slotOf(s2.eng, 'p0012');
+    check('#1063: recording p0011 a day late (rows 1-10) then p0012 a day late keeps p0011 at rows 1-10 instead of moving to 11-20',
+      !!b11 && b11.from === 0 && b11.to === 10
+        && !!a11 && !!a12 && a11.from === 0 && a11.to === 10 && a12.from === 10 && a12.to === 20,
+      { b11, a11, a12 });
+  }
+  if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
+    const d372 = plus(iso(eng.calc(eng.planting('p0372')).plannedSow), 2);
+    let pairPl = plan, m3 = 0;
+    for (const id of ['p0372', 'p0373']) {
+      const r = W.record(eng, inv0, eng.planting(id), 'sow', { date: d372 },
+        { ...ctx(), now: new Date(Date.UTC(2027, 11, 1) + m3++ * 60000).toISOString(), uid: () => `u1063-372-${id}` });
+      pairPl = withP(pairPl, r.planting);
+    }
+    const ePair = E.create(pairPl, Lib);
+    const b372 = slotOf(ePair, 'p0372'), b373 = slotOf(ePair, 'p0373');
+    const eThird = runSteps(pairPl, [['p0374', d372]], 5).eng;
+    const a372 = slotOf(eThird, 'p0372'), a373 = slotOf(eThird, 'p0373'), a374 = slotOf(eThird, 'p0374');
+    check('#1063: a repacked off-day pair (p0372+p0373) stays in its rows when p0374 joins on the same day',
+      !!b372 && !!b373 && b372.from === 0 && b372.to === 6 && b373.from === 6 && b373.to === 9
+        && !!a372 && !!a373 && !!a374 && a372.from === 0 && a372.to === 6 && a373.from === 6 && a373.to === 9 && a374.from === 9 && a374.to === 12,
+      { before: [b372, b373], after: [a372, a373, a374] });
+  }
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {
