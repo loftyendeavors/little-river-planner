@@ -43,6 +43,7 @@ export async function readMessageStream(stream) {
   const decoder = new TextDecoder('utf-8');
   const blocks = new Map();
   const usage = {};
+  let stopDetails = null;
   let stopReason = null;
   let sawStop = false;
   let buffer = '';
@@ -99,6 +100,7 @@ export async function readMessageStream(stream) {
       blocks.set(payload.index, block);
     } else if (kind === 'message_delta') {
       if (payload.delta?.stop_reason !== undefined) stopReason = payload.delta.stop_reason;
+      if (payload.delta?.stop_details) stopDetails = payload.delta.stop_details;
       if (payload.usage) {
         for (const [k, v] of Object.entries(payload.usage)) {
           if (v !== undefined && v !== null) usage[k] = v;
@@ -128,13 +130,20 @@ export async function readMessageStream(stream) {
     return { error: { type: 'stream_incomplete', message: 'Stream ended before message_stop' } };
   }
   const content = [...blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, block]) => block);
-  return { content, stop_reason: stopReason, usage };
+  return { content, stop_reason: stopReason, stop_details: stopDetails, usage };
 }
 
 export function formatReviewBody({ model, sha, out }) {
   const blocks = out.content || [];
   const text = blocks.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
   const u = out.usage || {};
+  // Only a finished reply with words in it is a reading. A safety stop ("refusal") or an empty reply is said as "could not run",
+  // which the reading gate and the round cap both leave out; any part of it that did arrive is not posted as findings.
+  if (out.stop_reason !== 'max_tokens' && (out.stop_reason !== 'end_turn' || !text.trim())) {
+    const category = out.stop_details?.category ? `, ${out.stop_details.category}` : '';
+    const why = out.stop_reason === 'end_turn' ? 'the reply was empty' : `the reply stopped early (${out.stop_reason ?? 'no stop reason'}${category})`;
+    return { body: `Claude review (API, ${model}) of ${sha} could not run: ${why}. Not a reading.`, cut: true };
+  }
   // on a cut-off, say what the cap was spent on (block types and their sizes), so a cap too low is told from a reading too long
   const spent = blocks.map((c) => `${c.type} ${String(c.text ?? c.thinking ?? c.data ?? '').length} chars`).join(', ');
   const cut = out.stop_reason === 'max_tokens'

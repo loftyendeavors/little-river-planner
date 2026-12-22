@@ -153,6 +153,27 @@ check(
   cutoffFmt.body,
 );
 
+const refusedSse = [
+  'event: content_block_start',
+  'data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Tier: T3 No findings"}}',
+  '',
+  'event: message_delta',
+  'data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_details":{"type":"refusal","category":"cryptanalysis"}}}',
+  '',
+  'event: message_stop',
+  'data: {"type":"message_stop"}',
+  '',
+  '',
+].join('\n');
+const refusedFmt = formatReviewBody({ model: 'claude-opus-5-5', sha: SHA, out: await readMessageStream(toByteStream(refusedSse, 17)) });
+check(
+  'a refused reply is posted as could not run, with its category and none of its text',
+  refusedFmt.cut && refusedFmt.body.split('\n')[0].includes('could not run') && refusedFmt.body.includes('cryptanalysis') && !refusedFmt.body.includes('No findings'),
+  refusedFmt.body,
+);
+const emptyFmt = formatReviewBody({ model: 'claude-opus-5-5', sha: SHA, out: { content: [{ type: 'thinking', thinking: 'x' }], stop_reason: 'end_turn' } });
+check('an empty finished reply is posted as could not run', emptyFmt.cut && /could not run: the reply was empty/.test(emptyFmt.body), emptyFmt.body);
+
 const errSse = [
   'event: message_start',
   'data: {"type":"message_start","message":{"usage":{"input_tokens":100}}}',

@@ -194,12 +194,13 @@ check(
   Boolean(findValidReading({ sha: SHA1, requiresOpus: true, comments: [cmt(owner, 'COLLABORATOR', `## **Review by Opus in Antigravity**\nCommit: ${SHA1}\nNo findings.`)] })),
 );
 check(
-  'accepts ChatGPT (Astra) review comment naming full SHA',
-  Boolean(findValidReading({ sha: SHA1, requiresOpus: true, comments: [cmt(owner, 'OWNER', `ChatGPT (Astra) review · GPT-6 Codex · ${SHA1}\n\nNo blocking findings.`)] })),
+  'rejects a ChatGPT review under either heading (no longer a reader, Dec 21, 2026)',
+  ['ChatGPT (Astra) review · GPT-6 Codex ·', 'Review by ChatGPT (Astra) of'].every((head) =>
+    !findValidReading({ sha: SHA1, requiresOpus: true, comments: [cmt(owner, 'OWNER', `${head} ${SHA1}\n\nNo blocking findings.`)] })),
 );
 check(
-  'rejects plain ChatGPT (Astra) builder status comment',
-  !findValidReading({ sha: SHA1, requiresOpus: true, comments: [cmt(owner, 'OWNER', `ChatGPT (Astra) · GPT-6 Codex · ${SHA1}\n\nAudit follow-up. Waiting for All checks.`)] }),
+  'rejects an API heading with no findings text under it',
+  !findValidReading({ sha: SHA1, requiresOpus: true, comments: [cmt(bot, 'NONE', `Claude review (API, claude-opus-5-5) of ${SHA1}\n\n\n\n<sub>42100 tokens in, 12 out.</sub>`)] }),
 );
 check(
   'rejects @claude review request comment',
