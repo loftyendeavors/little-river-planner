@@ -35,14 +35,23 @@
       const tray = gridOf(l);
       if (!tray) { rest.push(l); continue; }
       const g = l.group || null, key = g ? 'g:' + g.id : 'l:' + l.key;
-      if (!sets.has(key)) sets.set(key, { tray, n: whole(g ? g.trays : l.batch.trays), wool: l.kind === 'rockwool', parts: [] });
+      if (!sets.has(key)) sets.set(key, { tray, n: whole(g ? g.trays : l.batch.trays), off: (g && g.trayOffset) || 0, wool: l.kind === 'rockwool', parts: [] });
       // a line that shares trays was told its rows (js/sowview.js); one sown by itself starts its own tray at row 1
       sets.get(key).parts.push({ line: l, from: g && Number.isInteger(l.rowsFrom) ? l.rowsFrom : 0, to: g && Number.isInteger(l.rowsTo) ? l.rowsTo : l.batch.rowsSown });
     }
+    const maxOf = new Map();
+    for (const [key, set] of sets) {
+      const per = set.tray.rows, used = Math.max(Math.ceil(Math.max(...set.parts.map(p => p.to)) / per), 1);
+      set.used = used;
+      const base = key.endsWith('|open') ? key.slice(0, -5) : key;
+      maxOf.set(base, Math.max(maxOf.get(base) || 0, used + set.off));
+    }
     const trays = [];
-    for (const set of sets.values()) {
-      const per = set.tray.rows, cols = set.tray.columns, used = Math.ceil(Math.max(...set.parts.map(p => p.to)) / per);
-      for (let k = 0; k < Math.max(used, 1); k++) {
+    for (const [key, set] of sets) {
+      const per = set.tray.rows, cols = set.tray.columns, off = set.off, used = set.used;
+      const base = key.endsWith('|open') ? key.slice(0, -5) : key;
+      const total = maxOf.get(base) || (used + off);
+      for (let k = 0; k < used; k++) {
         const a = k * per, b = a + per, parts = [];
         for (const p of set.parts) {
           if (p.to <= a || p.from >= b) continue;
@@ -75,7 +84,7 @@
         if (!parts.length) continue;
         parts.sort((x, y) => x.from - y.from);
         const last = parts[parts.length - 1].to;
-        trays.push({ n: trays.length + 1, at: k + 1, of: Math.max(used, 1), id: set.tray.id || 'tray-' + set.tray.cells, cells: set.tray.cells, rows: per, cols, wool: set.wool, name: set.tray.name || '',
+        trays.push({ n: trays.length + 1, at: k + 1 + off, of: total, id: set.tray.id || 'tray-' + set.tray.cells, cells: set.tray.cells, rows: per, cols, wool: set.wool, name: set.tray.name || '',
           crops: [...new Set(parts.map(p => p.crop).filter(Boolean))], parts, emptyFrom: last < per ? last + 1 : null });
       }
     }

@@ -88,7 +88,9 @@
    */
   function figures() {
     const eng = App.state.engine;
-    if (cache.has(eng)) return cache.get(eng);
+    const now = App.today();
+    const kept = cache.get(eng);
+    if (kept && kept.today === now) return kept.out;
     const plan = App.state.plan, year = App.planYear(), lines = new Map(), demand = new Map((plan.liveTrayPlans || []).map(p => [p.id, p]));
     for (const p of plan.plantings || []) {
       if (!SL.onTasks(eng, p, year)) continue;   // the year's own work, and its season's wherever it falls (a Dec 21 sowing for Jan 11 trays)
@@ -133,20 +135,85 @@
     const kindAt = l => KINDS.findIndex(k => k[0] === l.kind), groupOf = l => (l.batch && l.batch.trayGroup) || null;
     // Rockwool sheets are shared by different crops, so those lines keep together by their sheets first; everything else by crop.
     const lead = l => { const g = groupOf(l); return g && g.medium === 'rockwool' ? '\u0000' + g.id : String(l.crop.name); };
-    list.sort((a, b) => a.date.localeCompare(b.date) || kindAt(a) - kindAt(b) || lead(a).localeCompare(lead(b)) || String(a.crop.name).localeCompare(String(b.crop.name)) || String(groupOf(a) ? groupOf(a).id : '').localeCompare(String(groupOf(b) ? groupOf(b).id : '')) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
-    // Varieties that share trays are filled in the order listed, so each line can be told its tray and rows.
+    const compareLine = (a, b) => a.date.localeCompare(b.date) || kindAt(a) - kindAt(b) || lead(a).localeCompare(lead(b)) || String(a.crop.name).localeCompare(String(b.crop.name)) || String(groupOf(a) ? groupOf(a).id : '').localeCompare(String(groupOf(b) ? groupOf(b).id : '')) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key);
+    list.sort(compareLine);
+    // A tray sown on an earlier day is already watered and on the bench: unsown partners left behind on a later day take fresh trays (#678).
+    const byG = new Map();
+    for (const line of list) {
+      const g = groupOf(line);
+      if (!g) continue;
+      if (!byG.has(g)) byG.set(g, []);
+      byG.get(g).push(line);
+    }
+    let splitAny = false;
+    for (const [g, gLines] of byG) {
+      const doneLines = gLines.filter(l => l.doneOn);
+      const openLines = gLines.filter(l => !l.doneOn && (l.state === 'open' || l.state === 'part'));
+      if (!doneLines.length || !openLines.length || !now) continue;
+      const doneDay = doneLines.map(l => l.doneOn).sort()[0];
+      if (!(now > doneDay)) continue;
+      splitAny = true;
+      if (openLines.length === 1) {
+        const solo = openLines[0];
+        const ownTrays = solo.batch.ownTrays || Math.ceil(solo.batch.cells / solo.batch.tray.cells);
+        solo.batch = { ...solo.batch, trays: ownTrays, trayGroup: null, rowsFrom: 0, rowsTo: solo.batch.rowsSown };
+        solo.trays = solo.kind === 'live' ? solo.trays : ownTrays;
+      } else {
+        const per = g.tray && g.tray.rows > 0 ? g.tray.rows : 0;
+        const keptMax = per > 0
+          ? doneLines.reduce((m, l) => {
+            const to = Number.isInteger(l.batch.rowsTo) && l.batch.rowsTo > 0 ? l.batch.rowsTo : 0;
+            return Math.max(m, to > 0 ? Math.ceil(to / per) : Math.ceil(g.trays - 1e-9));
+          }, 0)
+          : 0;
+        const openCells = openLines.reduce((n, l) => n + l.batch.cells, 0);
+        const openTrays = Math.ceil(openCells / g.tray.cells);
+        const area = g.tray.widthIn * g.tray.lengthIn;
+        const stdArea = (root.LRFSowing && root.LRFSowing.STANDARD_AREA_IN2) || 200;
+        const openGroup = {
+          ...g,
+          id: g.id + '|open',
+          cells: openCells,
+          trays: openTrays,
+          eq: openTrays * area / stdArea,
+          ft2: openTrays * area / 144,
+          carriers: g.medium === 'rockwool' ? openTrays : 0,
+          locked: false,
+          ...(keptMax > 0 ? { trayOffset: keptMax } : {})
+        };
+        let at = 0;
+        for (const ol of openLines) {
+          const share = openCells ? ol.batch.cells / openCells : 0;
+          const rows = ol.batch.rowsSown;
+          ol.batch = { ...ol.batch, trays: openTrays * share, trayGroup: openGroup, rowsFrom: at, rowsTo: at + rows };
+          ol.trays = ol.kind === 'live' ? ol.trays : ol.batch.trays;
+          at += rows;
+        }
+      }
+    }
+    if (splitAny) list.sort(compareLine);
+    // Varieties that share trays keep their recorded or canonical row spans, so each line is told its true tray and rows.
     const fills = new Map();
     for (const line of list) {
       const g = groupOf(line);
       line.set = line.members.some(m => m.p.sowOn && !m.s.done && !m.s.sown);
       if (!g || !Number.isInteger(line.batch.rowsSown) || !(g.tray.rows > 0)) continue;
       const f = fills.get(g) || { at: 0, lines: [] };
-      line.group = g; line.slot = f.lines.length; line.rowsFrom = f.at; line.rowsTo = f.at + line.batch.rowsSown; line.groupLines = f.lines;
-      f.at = line.rowsTo; f.lines.push(line); fills.set(g, f);
+      const hasSpan = Number.isInteger(line.batch.rowsFrom) && line.batch.rowsFrom >= 0 && Number.isInteger(line.batch.rowsTo) && line.batch.rowsTo > line.batch.rowsFrom;
+      const from = hasSpan ? line.batch.rowsFrom : f.at;
+      const to = hasSpan ? line.batch.rowsTo : f.at + line.batch.rowsSown;
+      line.group = g;
+      line.slot = f.lines.length;
+      line.rowsFrom = from;
+      line.rowsTo = to;
+      line.groupLines = f.lines;
+      f.at = Math.max(f.at, to);
+      f.lines.push(line);
+      fills.set(g, f);
     }
     const weeks = [...new Set(list.map(l => l.week))].sort();
     const out = { list, weeks, total: list.length, done: list.filter(l => l.state === 'done').length };
-    cache.set(eng, out);
+    cache.set(eng, { today: now, out });
     return out;
   }
 
@@ -202,7 +269,7 @@
   }
   /** Where a line sits in the trays it shares: "tray 1, rows 13–16". */
   function slotText(line) {
-    const per = line.group.tray.rows, a = line.rowsFrom, b = line.rowsTo - 1, t1 = Math.floor(a / per) + 1, t2 = Math.floor(b / per) + 1, r1 = a % per + 1, r2 = b % per + 1, word = line.group.medium === 'rockwool' ? 'sheet' : 'tray';
+    const per = line.group.tray.rows, off = line.group.trayOffset || 0, a = line.rowsFrom, b = line.rowsTo - 1, t1 = Math.floor(a / per) + 1 + off, t2 = Math.floor(b / per) + 1 + off, r1 = a % per + 1, r2 = b % per + 1, word = line.group.medium === 'rockwool' ? 'sheet' : 'tray';
     return t1 === t2 ? `${word} ${t1}, ${r1 === r2 ? 'row ' + r1 : `rows ${r1}–${r2}`}` : `${word} ${t1} from row ${r1}, into ${word} ${t2} to row ${r2}`;
   }
   const howNote = line => line.group ? slotText(line) : line.kind === 'plugs' && line.batch && line.batch.medium !== 'pots' ? `${num(line.batch.tray.cells)}-cell tray` : line.kind === 'rockwool' && line.batch ? `${num(line.batch.tray.cells)}-cell sheet` : '';
@@ -503,7 +570,8 @@
   function traysText(l) {
     if (l.kind === 'live') return `${num(whole(l.trays))} × ${num(App.state.engine.liveSow(l.crop).cells)}-cell`;
     const b = l.batch, cells = `${num((l.group || b).tray.cells)}-cell`;
-    return l.group && l.groupLines.length > 1 ? cells : `${num(whole(b.trays))} × ${cells}`;
+    if (l.group && l.groupLines.length > 1) return cells;
+    return `${num(l.group ? groupTrays(l.group, [l]) : whole(b.trays))} × ${cells}`;
   }
   /** How much a group holds: its tasks, and the trays its sowings fill. */
   /** Figures said in a row, each kept whole: "5 rockwool sheets" never breaks inside itself. */

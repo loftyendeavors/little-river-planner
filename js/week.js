@@ -366,7 +366,12 @@
       if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
       const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null };
       if (kind === 'sow' && validDate(st.planned)) entry.planned = d2s(st.planned);
-      result = { planting: { ...p, done: dates, workflow: { ...flow, history: [...(history || []), entry] } },
+      const planting = { ...p, done: dates, workflow: { ...flow, history: [...(history || []), entry] } };
+      if (kind === 'sow' && typeof engine.traySlotFor === 'function') {
+        const traySlot = engine.traySlotFor(planting, date);
+        if (traySlot) entry.traySlot = traySlot;
+      }
+      result = { planting,
         inventory: null, used: [], untracked: 0, quantity: 0, kind: dk, unit: null, stockUnit: null };
     }
     result.moved = null; result.held = false;
@@ -376,6 +381,16 @@
       if (planting.sowOn) { follow.sowOn = planting.sowOn; delete planting.sowOn; }   // a sowing day set by hand belonged to the day it went out
       history[last] = { ...history[last], follow };
       planting.workflow = { ...planting.workflow, history };
+      if (result.kind === 'sow' && typeof engine.traySlotFor === 'function') {
+        const traySlot = engine.traySlotFor(planting, date);
+        if (traySlot) {
+          history[last] = { ...history[last], traySlot };
+        } else if ('traySlot' in history[last]) {
+          const nextEntry = { ...history[last] };
+          delete nextEntry.traySlot;
+          history[last] = nextEntry;
+        }
+      }
       result.planting = planting; result.moved = follow;
     } else if (push) result.held = true;
     return result;

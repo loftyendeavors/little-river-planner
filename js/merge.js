@@ -99,6 +99,8 @@
     // a thing written in one act, or whose parts are read together: a job put off (from, to), a planting marked failed (on, at), what the planner noted of an edit (set, was),
     // a photo's file and its type, a crop's selling line (its price, yield and weight are by its unit), a demand plan (its editor checks it whole)
     'plantings[].tasks.delay.*', 'plantings[].failed', 'plantings[].towerCycle', 'lrfNext.facts.*.*', 'lrfNext.waiting[].wait', 'varieties[].photo', 'varieties[].environmentDefaults',
+    // #678: physical tray slot recorded with a sowing (from, to, rows, cols, cells, medium, shared, group): read as one
+    'plantings[].workflow.history[].traySlot',
     // a run of successions (E4): its record is read as one (its dates, its amount and its spacing were worked out together), and a
     // planting's place in it (which run, its number, the spacing it was made at) is one fact
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',

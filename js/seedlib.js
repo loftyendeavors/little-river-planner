@@ -843,7 +843,12 @@
     if (planned) entry.planned = planned;
     const workflow = { ...flow, history: [...history, entry] };
     if (entries.length) workflow.seedUse = [...uses, ...entries];
-    return { planting: { ...p, done, workflow }, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, batchId };
+    const planting = { ...p, done, workflow };
+    if (s.kind === 'sow' && typeof engine.traySlotFor === 'function') {
+      const traySlot = engine.traySlotFor(planting, date);
+      if (traySlot) entry.traySlot = traySlot;
+    }
+    return { planting, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, batchId };
   }
   /**
    * Take a recorded sowing back: the date is cleared (a "clear-work" entry in its history), and the seed that came off counted lots goes

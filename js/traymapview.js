@@ -71,7 +71,20 @@
    */
   function drawTray(t, o) {
     const print = o.print, P = o.inner / t.cols, rim = o.rim, numW = o.numW, capH = o.capH, G = o.gap;
-    const nb = t.parts.length + (t.emptyFrom ? 1 : 0), bodyH = t.rows * P + (nb - 1) * G, bandOf = row => { const i = t.parts.findIndex(p => row >= p.from && row <= p.to); return i < 0 ? t.parts.length : i; };
+    const spans = [];
+    let cursor = 1;
+    t.parts.forEach((p, pi) => {
+      if (p.from > cursor) spans.push({ part: null, pi: -1, from: cursor, to: p.from - 1 });
+      spans.push({ part: p, pi, from: p.from, to: p.to });
+      cursor = p.to + 1;
+    });
+    if (cursor <= t.rows) spans.push({ part: null, pi: -1, from: cursor, to: t.rows });
+    const nb = spans.length;
+    const bodyH = t.rows * P + Math.max(0, nb - 1) * G;
+    const bandOf = row => {
+      const i = spans.findIndex(sp => row >= sp.from && row <= sp.to);
+      return i < 0 ? Math.max(0, nb - 1) : i;
+    };
     const w = numW + o.inner + rim * 2 + o.gutter, height = capH + bodyH + rim * 2, x0 = numW + rim, y0 = capH + rim, ink = print ? '#111111' : '#586a60', fs = o.numFont;
     const svg = s('svg.tm-svg', { width: w, height, viewBox: `0 0 ${w} ${height}`, role: 'img', 'aria-label': `${sizeName(t)}, ${t.rows} rows of ${t.cols}: ${t.parts.map(p => `${p.name}, ${rowsText(p).toLowerCase()}`).join('; ')}` });
     svg.append(s('text', { x: x0 + o.inner / 2, y: capH - 5, 'text-anchor': 'middle', 'font-size': fs, fill: ink }, 'Stake end'));
@@ -95,16 +108,14 @@
       g.append(tint, on ? s('circle', { cx: x + P / 2, cy: y + P / 2, r: Math.max(1.4, P / 13), fill: '#4a2c1c' }) : s('rect', { x: x + ho, y: y + ho, width: hole, height: hole, rx: r4 * 0.75, fill: '#0f1713', 'fill-opacity': 0.4 }));
     };
     const bands = [];
-    t.parts.forEach((p, pi) => {
-      const g = s('g.tm-band', { dataset: { key: p.key } });
-      for (let row = p.from; row <= p.to; row++) for (let col = 0; col < t.cols; col++) cell(g, row, col, p, pi);
-      svg.append(g); bands.push({ part: p, top: y0 + (p.from - 1) * P + pi * G, bottom: y0 + p.to * P + pi * G, g });
+    spans.forEach((sp, si) => {
+      const g = sp.part ? s('g.tm-band', { dataset: { key: sp.part.key } }) : s('g');
+      for (let row = sp.from; row <= sp.to; row++) {
+        for (let col = 0; col < t.cols; col++) cell(g, row, col, sp.part, sp.pi);
+      }
+      svg.append(g);
+      bands.push({ part: sp.part, from: sp.from, to: sp.to, top: y0 + (sp.from - 1) * P + si * G, bottom: y0 + sp.to * P + si * G, g });
     });
-    if (t.emptyFrom) {
-      const g = s('g'), at = t.parts.length * G;
-      for (let row = t.emptyFrom; row <= t.rows; row++) for (let col = 0; col < t.cols; col++) cell(g, row, col, null, 0);
-      svg.append(g); bands.push({ part: null, top: y0 + (t.emptyFrom - 1) * P + at, bottom: y0 + t.rows * P + at, g });
-    }
     // where one variety ends and the next begins
     bands.forEach((b, i) => { if (i < bands.length - 1) svg.append(s('line', { x1: numW + (print ? 0 : 6), x2: numW + o.inner + rim * 2 - (print ? 0 : 6), y1: b.bottom + G / 2, y2: b.bottom + G / 2, stroke: print ? '#111111' : '#f6f9f6', 'stroke-opacity': print ? 1 : 0.55, 'stroke-width': print ? 1.25 : 1 })); });
     // row numbers: every row where they fit, else the first, every fifth and the last
@@ -294,7 +305,7 @@
         h('span.tm-text', h('span.tm-name', p.name), h('span.tm-detail', `${t.same ? 'Every cell' : rowsText(p)} · ${plural(p.cells, 'cell')}${partialNote ? ' · ' + partialNote : ''}${note ? ' · ' + note : ''}`)),
         h('span.tm-word', h('i'), on ? 'Sown' : p.state === 'skipped' ? 'Skipped' : 'To sow'));
         b.g.addEventListener('click', () => tick(p.key)); b.g.addEventListener('mouseenter', () => hover(card, p.key)); b.g.addEventListener('mouseleave', () => hover(card, null));
-      } else row = h('div.tm-row.none', h('span.tm-detail', `${t.emptyFrom === t.rows ? 'Row ' + t.rows : `Rows ${t.emptyFrom}–${t.rows}`} stay empty · ${plural((t.rows - t.emptyFrom + 1) * t.cols, 'cell')}`));
+      } else row = h('div.tm-row.none', h('span.tm-detail', `${b.from === b.to ? 'Row ' + b.from : `Rows ${b.from}–${b.to}`} stay empty · ${plural((b.to - b.from + 1) * t.cols, 'cell')}`));
       labels.append(row);
       return { el: row, mid: (b.top + b.bottom) / 2, h: row.offsetHeight };
     });
@@ -446,7 +457,7 @@
           h('div.tm-p-vd', `${rowsText(p)} · ${plural(p.cells, 'cell')}${stateNote ? ' · ' + stateNote : ''}`),
           seedText ? h('div.tm-p-vd', seedText) : null,
           note ? h('div.tm-p-vd.note', cap(note)) : null))
-          : h('div.tm-p-v.none', h('div.tm-p-vd', `${t.emptyFrom === t.rows ? 'Row ' + t.rows : `Rows ${t.emptyFrom}–${t.rows}`} empty`));
+          : h('div.tm-p-v.none', h('div.tm-p-vd', `${band.from === band.to ? 'Row ' + band.from : `Rows ${band.from}–${band.to}`} empty`));
         labels.append(row);
         const bx = row.querySelector('.tm-box');
         return { el: row, mid: (band.top + band.bottom) / 2, h: row.offsetHeight, a: bx ? bx.offsetTop + bx.offsetHeight / 2 : row.offsetHeight / 2 };
