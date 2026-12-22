@@ -2,7 +2,7 @@
 
 These files are the data behind the analysis that issues #824 (doors) and #826 (climate readings) rest on, in `loftyendeavors/little-river-planner`. Everything here was computed from HeadGrower's graph data (2-minute logs) and outside weather on Dec 19, 2026.
 
-**What is not here:** the raw 2-minute logs. They were read from HeadGrower's Graph tab in the browser and reduced to the daily and hourly summaries below; only those summaries were saved. To get the raw log again, use HeadGrower's graph export, or wait for the Houses service to keep the full log (see #826, "Data it needs").
+**What is not here:** the raw 2-minute logs. They were read from HeadGrower's Graph tab in the browser and reduced to the daily and hourly summaries below; only those summaries were saved (the hourly table for Houses A and B was read again and added on Dec 21). To get the raw log again, use HeadGrower's graph export, or wait for the Houses service to keep the full log (see #826, "Data it needs").
 
 ## Houses and record lengths
 | House | Controller heat | Backup heat | Record |
@@ -30,6 +30,10 @@ All three houses have no data for Jun 9–11 2026. HeadGrower logs only the cont
   - `sp`: mean set point, °F.
   - `ll`: light reading, where present.
 - `house_b_daily.csv`: the same columns, with full dates.
+- `houses_ab_hourly_2026.csv` (added Dec 21, 2026, for #349): Houses A and B, hourly, Apr 1 – Dec 1 2026, read from HeadGrower's Graph tab. Columns:
+  - `house`, `utc_hour`, `local_date`, `local_hour` (the log's own timestamp, not the controller's clock, which drifts).
+  - `temp_f`, `rh_pct`: the hour's mean of the 2-minute readings. `readings`: how many humidity readings are in it.
+  - No rows for Jun 8 (afternoon) to Jun 12 (morning) in both houses, or Apr 15 to 22 in House B (one stray hour on Apr 19). House B's early April hours hold 1 to 9 readings, not 30. One blank hour on Nov 1.
 - `glass_daily.csv`: full dates, fewer columns (no humidity sensor): `date, n, mean, min, max, day, night, h1h, h2h, c1h, ventday, t90h, t95h, sp`.
 - `hya_daily.csv` (Feb 15 – Dec 19 2026, dates MM-DD) and `hya_daily_2025.csv` (Jun 1 2025 – Feb 14 2026, full dates): outside weather, Hyannis airport (HYA) hourly METAR from the Iowa Environmental Mesonet. Columns:
   - `n`: hourly reports that day.
@@ -57,6 +61,10 @@ All three houses have no data for Jun 9–11 2026. HeadGrower logs only the cont
 - Charts (PNG):
   - `inside_vs_outside_2026.png`, `house_a_tomato_climate_2026.png`: the analysis figures.
   - `hist_a_*.png`: the six History-tab charts (temperature by hour, heater by hour, VPD by hour, season strip, disease calendar, weekly stress). They show the content, not the final look; the look follows the round 20 chart rules in #826.
+- `damp_nights_2026.csv` and `damp_night_count.cjs` (added Dec 21, 2026, for #349): each night of Apr 1 – Nov 30 2026 against four candidate damp-night lines, judged by `js/diseaseweather.js` as it stands, and the script that makes it.
+  - `h85`, `h90`: hours at or above 85% and 90%. `wetEff`: estimated wet-leaf hours. `f85`, `f90`, `fWet`, `fLeaf`: 1 when that line fired (4 h at 85%; 4 h at 90%; 5 estimated wet hours at 55–77 °F, the gray mold rule; 8 h at 85% two nights running at 50–90 °F, the leaf mold rule).
+  - The night runs from sunset to two hours after sunrise. Tomato rules are used in both houses, with the double-poly leaf-cooling figures.
+  - House B's nights of Jul 6, Jul 7, Sep 12 and Sep 13 fire nothing because the rules read 99% all night as a stuck sensor. House A read 95–99% on the wettest of them, so it was probably real.
 - `log.md`: every calculation in order (the full notebook and the PNG charts are in the zip handed over in the claude.ai chat, not in the repository).
 
 ## Methods and constants

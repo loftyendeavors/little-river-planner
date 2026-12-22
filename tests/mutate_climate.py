@@ -52,6 +52,22 @@ FAULTS = {
          "const rawWetLimit = num(input.wetLimit);\n      const wetLimit = rawWetLimit !== null && rawWetLimit > 0 ? rawWetLimit : 2;",
          "const wetLimit = input.wetLimit ?? 2;",
          "the day the clocks go forward counts 92 readings and 23 hours"),
+        ("the forecast's slope is fitted on the weeks it is scored on",
+         "const slope = changeSlope(pairs.filter(p => p.week < w), all);",
+         "const slope = changeSlope(pairs, all);",
+         "a slope learned from a later week never reaches an earlier score"),
+        ("a forecast that loses to yesterday still counts",
+         "e.model.length >= 7 && mae < persistence };",
+         "e.model.length >= 7 };",
+         "the forward gate beats yesterday on equal dates, withholds ties and ignores later weeks and neighbours"),
+        ("a forecast starts from the last day of last week, not the newest day",
+         "last: days.at(-1) || null",
+         "last: pairs.at(-1) || null",
+         "a coming day starts from the last whole day, and each day ahead is scored and refused by itself"),
+        ("a day too far ahead takes the score of another day",
+         "return model.ahead[Date.parse(day.date) / 86400000 - model.last.day - 1] || null;",
+         "return model.ahead[Date.parse(day.date) / 86400000 - model.last.day - 1] || model.ahead[0];",
+         "a coming day starts from the last whole day, and each day ahead is scored and refused by itself"),
     ]
 }
 
