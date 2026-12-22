@@ -1192,6 +1192,195 @@ try:
         check('Water shows a quiet note while a placed soil meter is unmarked and clears it once marked full and refill point',
               shown_unmarked and unmarked_note.count() == 0 and not errors,
               {'shown_unmarked': shown_unmarked, 'after_count': unmarked_note.count(), 'errors': errors})
+        # #904: card, map corner, primary chart, and Why follow active signs across normal/low/pre-repair fills, weak meter, true measured/estimated draws, and confirmed splits (1440 and 390 px)
+        p904 = browser.new_page(viewport={'width': 1440, 'height': 900}, timezone_id='UTC')
+        p904.on('pageerror', lambda err: errors.append(str(err)))
+        p904.goto(f'http://127.0.0.1:{server.server_port}/')
+        p904.wait_for_function('window.LRFApp?.state.ready')
+        p904.clock.set_fixed_time('2027-05-13T14:00:00Z')
+        def read_leak_view(width):
+            p904.set_viewport_size({'width': width, 'height': 900 if width >= 1000 else 844})
+            want_phone = 'true' if width < 700 else 'false'
+            p904.wait_for_function(f"document.body.classList.contains('phone') === {want_phone}")
+            if width < 700:
+                p904.evaluate("LRFApp.setView('sow')")
+                p904.locator('[data-hook="wf-phone-soil"]').click()
+            else:
+                p904.evaluate("LRFApp.setView('water')")
+            mk = p904.locator('[data-hook="wf-leak-marker"]').first
+            mk.wait_for()
+            mk.click()
+            card_top = p904.locator('[data-hook="wf-leak-card"] > .lk-pair:not(.lk-reasons)')
+            card_txt = card_top.locator('> div').first.inner_text()
+            corner_txt = p904.locator('[data-hook="wf-leak-corner"]').inner_text()
+            chart_loc = card_top.locator('svg[role="img"]')
+            chart_aria = chart_loc.first.get_attribute('aria-label') if chart_loc.count() else ''
+            red_marks = chart_loc.first.locator('[fill="#d92d20"]').count() if chart_loc.count() else 0
+            why_btn = p904.locator('[data-hook="wf-leak-why"]')
+            if why_btn.get_attribute('aria-expanded') == 'false':
+                why_btn.click()
+            signs_el = p904.locator('[data-hook="wf-leak-signs"]')
+            hits = [el.inner_text().splitlines()[0] for el in signs_el.locator('li.lk-hit').all()]
+            why_txt = signs_el.inner_text()
+            needs_txt = p904.locator('[data-hook="wf-needs"]').inner_text()
+            fits = p904.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
+            return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
+        # 1) Normal 100% fill + 12-point rise -> leads with bed meter at 1440 and 390 px
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil: {
+                    a: { ...p, id: 'a', at: at(8, 12), kind: 'soilmoisture', pctUsable: 50 },
+                    b: { ...p, id: 'b', at: at(8, 17), kind: 'soilmoisture', pctUsable: 62 }
+                } }, 'Normal 100 fill + meter rise');
+        }""")
+        n1440, n390 = read_leak_view(1440), read_leak_view(390)
+        check('Normal 100% stock draw plus 12-point bed-meter rise leads with the bed meter at 1440 and 390 px',
+              all('+12 points' in v['card'] and '+12 points' in v['corner']
+                  and '100%' not in v['card'] and '100%' not in v['corner']
+                  and 'Bed 3, middle meter' in v['chart'] and 'Stock drawn' not in v['chart']
+                  and v['hits'] == ['Rise with no run'] and '100% of what its minutes allow' not in v['why']
+                  and v['fits'] for v in (n1440, n390)) and not errors,
+              {'n1440': n1440, 'n390': n390, 'errors': errors})
+        # 2) Low 60% fill + 12-point rise (single zone hits Why blockage; shared injector keeps blockage task on first zone in Needs you)
+        p904.evaluate("""() => {
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            LRFApp.saveWaterFeed({ ...b, reports: { ...b.reports, f7: { ...b.reports.f7, remainder: 19.4 } } }, 'Low 60 fill + meter rise');
+        }""")
+        low1440, low390 = read_leak_view(1440), read_leak_view(390)
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: ['house-a-2'], rate: 1 };
+            const west = { id: 'west', name: 'Cherry line', gardenId, beds: ['house-a-3'], rate: 1 };
+            const p = { id: 'p', gardenId, bedId: 'house-a-3', spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: day === 7 ? 19.4 : 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east, west }, reports, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil: {
+                    a: { ...p, id: 'a', at: at(8, 12), kind: 'soilmoisture', pctUsable: 50 },
+                    b: { ...p, id: 'b', at: at(8, 17), kind: 'soilmoisture', pctUsable: 62 }
+                } }, 'Shared injector low fill + west meter rise');
+        }""")
+        shared_low = read_leak_view(1440)
+        check('Low 60% fill plus meter rise leads with the bed meter, marks Why blockage only for a listed zone, and keeps shared-injector blockage in Needs you',
+              all('+12 points' in v['card'] and '+12 points' in v['corner']
+                  and '60%' not in v['card'] and '60%' not in v['corner']
+                  and 'Bed 3, middle meter' in v['chart']
+                  and v['hits'] == ['Rise with no run', 'Less than its minutes allow']
+                  and '60% of what its minutes allow' in v['why'] and v['fits'] for v in (low1440, low390))
+              and '+12 points' in shared_low['card'] and '60%' not in shared_low['card']
+              and shared_low['hits'] == ['Rise with no run']
+              and 'Full size · Less than its minutes allow' in shared_low['needs'] and not errors,
+              {'low1440': low1440, 'shared_low': shared_low, 'errors': errors})
+        # 3) Stale 141% fill before completed repair + new 12-point rise -> leads with bed meter, never highlights or prints stale 141%
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: day === 7 ? 18.59 : 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            const walks = { w1: { id: 'w1', gardenId, date: '2027-05-08', leaks: { l1: { zoneId: 'east', bedId, spot: 'middle', kind: 'tape', result: 'found', foundAt: at(8, 10), fixedAt: at(10, 10) } } } };
+            LRFApp.saveWaterFeed({ zones: { east }, reports, walks, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil: {
+                    a: { ...p, id: 'a', at: at(12, 12), kind: 'soilmoisture', pctUsable: 50 },
+                    b: { ...p, id: 'b', at: at(12, 17), kind: 'soilmoisture', pctUsable: 62 }
+                } }, 'Old 141 fill repaired + new meter rise');
+        }""")
+        rep1440, rep390 = read_leak_view(1440), read_leak_view(390)
+        check('Post-repair 12-point meter rise leads with the bed meter and never shows the old 141% fill as active',
+              all('+12 points' in v['card'] and '+12 points' in v['corner']
+                  and '141%' not in v['card'] and '141%' not in v['corner']
+                  and '141%' not in v['why'] and 'Bed 3, middle meter' in v['chart']
+                  and v['hits'] == ['Rise with no run'] and v['fits'] for v in (rep1440, rep390)) and not errors,
+              {'rep1440': rep1440, 'rep390': rep390, 'errors': errors})
+        # 4) Weak meter response with normal 100% fill -> leads with weak meter sign
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) };
+            const reports = {};
+            const soil = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+                if (day < 7) {
+                    const gain = day <= 4 ? 12 : 1;
+                    soil['sb'+day] = { ...p, id: 'sb'+day, at: at(day, 11), kind: 'soilmoisture', pctUsable: 60 };
+                    soil['sa'+day] = { ...p, id: 'sa'+day, at: at(day, 14), kind: 'soilmoisture', pctUsable: 60 + gain };
+                }
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } },
+                probePlacements: { p }, soil }, 'Normal fill + weak meter response');
+        }""")
+        weak1440, weak390 = read_leak_view(1440), read_leak_view(390)
+        check('Weak bed-meter response with a normal fill leads with the bed meter at 1440 and 390 px',
+              all('+1 points' in v['card'] and 'Two runs with less than a third of the usual rise' in v['card']
+                  and '100%' not in v['card'] and 'Bed 3, middle meter' in v['chart']
+                  and v['hits'] == ['Run with no rise'] and v['fits'] for v in (weak1440, weak390)) and not errors,
+              {'weak1440': weak1440, 'weak390': weak390, 'errors': errors})
+        # 5) True measured flow-meter draw, true estimated stock draw, and confirmed split still lead accurately
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const reports = {};
+            for (let day = 1; day <= 6; day++) {
+                reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50, meter: day === 6 ? 70 : 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports }, 'True measured flow-meter draw');
+        }""")
+        meas1440 = read_leak_view(1440)
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const gardenId = 'g-house-a', bedId = 'house-a-3';
+            const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId], rate: 1 };
+            const reports = {};
+            for (let day = 1; day <= 7; day++) {
+                reports['f'+day] = { id: 'f'+day, job: 'f'+day, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: day === 7 ? 18.59 : 19 };
+                if (day < 7) reports['r'+day] = LRFWaterFeed.run(east, { id: 'r'+day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+            }
+            LRFApp.saveWaterFeed({ zones: { east }, reports, fedBy: { ['garden:'+gardenId]: 'd' },
+                dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } } }, 'True estimated stock draw');
+        }""")
+        est1440 = read_leak_view(1440)
+        p904.evaluate("""() => {
+            const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
+            const b = LRFApp.state.plan.lrfNext.waterFeed;
+            const walks = { w1: { id: 'w1', gardenId: 'g-house-a', date: '2027-05-08', leaks: { l1: { zoneId: 'east', bedId: 'house-a-3', spot: 'middle', kind: 'tape', result: 'found', foundAt: at(8, 10) } } } };
+            LRFApp.saveWaterFeed({ ...b, walks }, 'Confirmed split with draw');
+        }""")
+        split1440 = read_leak_view(1440)
+        check('True measured and estimated draws keep their kept charts and labels, and a confirmed split still leads with Not counted',
+              '70 gal' in meas1440['card'] and 'Measured' in meas1440['card']
+              and 'Measured gallons per run' in meas1440['chart'] and meas1440['red'] == 1
+              and meas1440['hits'] == ['More than its minutes allow']
+              and '141%' in est1440['card'] and 'estimated' in est1440['card']
+              and 'Stock drawn at each fill' in est1440['chart'] and est1440['red'] == 1
+              and est1440['hits'] == ['More than its minutes allow']
+              and 'Not counted' in split1440['card'] and 'Not counted' in split1440['corner'] and not errors,
+              {'meas1440': meas1440, 'est1440': est1440, 'split1440': split1440, 'errors': errors})
+        p904.close()
         # #910: on a 390x844 phone, joining an empty friend farm (/f/<slug>) removes owner-only Greenhouses
         # and Water and feed cards from Tasks immediately, without clobbering Tasks on routine sync polls.
         phone_ctx = browser.new_context(viewport={'width': 390, 'height': 844}, timezone_id='UTC')
