@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Climate: Setup and Worked by hand, one drawing</title><style>
+html,body{margin:0;height:100%;background:#13241c;color:#fff;font:500 13px/1.3 system-ui,-apple-system,'Segoe UI',sans-serif}
+body{display:grid;grid-template-rows:auto minmax(0,1fr)}
+nav{display:flex;align-items:center;justify-content:center;gap:12px;padding:6px 8px}nav>span{opacity:.8}
+nav div{display:flex;gap:2px;padding:2px;border-radius:9px;background:rgb(255 255 255/.12)}
+button{min-height:32px;padding:0 12px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;cursor:pointer;white-space:nowrap}button[aria-pressed=true]{background:#fff;color:#13241c;font-weight:650}
+main{position:relative;overflow:hidden}iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;background:#eff1ee;transform-origin:0 0}
+nav i{font-style:normal;pointer-events:none}@media(max-width:860px){nav i{display:none}nav>span:not(.on){display:none}nav{flex-wrap:wrap;gap:4px;padding:4px}nav div{width:100%}nav button{flex:1;min-height:36px;padding:0 4px}}
+</style></head><body><nav><span id="say">Drawing</span><div role="group" aria-label="The page shown"><button aria-pressed="true" data-go="setup">Setup</button><button aria-pressed="false" data-go="controls"><i>A house’s </i>Controls</button><button aria-pressed="false" data-go="all">All houses</button></div><div role="group" aria-label="The day shown"><button aria-pressed="true" data-d="winter">Today, Dec 22</button><button aria-pressed="false" data-d="hot"><i>Hot </i>July day</button><button aria-pressed="false" data-d="damp"><i>Damp </i>August night</button></div></nav><main><iframe title="The Climate page"></iframe></main><script>
+const f=document.querySelector('iframe'),box=document.querySelector('main');
+/* the page was captured at 390, 1280 and 1707 wide: another window shows the nearest of them, larger or smaller */
+function size(){const W=box.clientWidth,H=box.clientHeight,at=W<600?390:W<=860?W:W<1480?1280:1707,k=W/at;f.style.width=at+'px';f.style.height=H/k+'px';f.style.transform=k===1?'':`scale(${k})`}size();addEventListener('resize',size);
+const say=document.getElementById('say'),was=say.textContent;let t;
+(async()=>{const b=Uint8Array.from(atob('__DATA__'),c=>c.charCodeAt(0));f.srcdoc=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text()})().catch(()=>{document.querySelector('nav').textContent='This browser is too old for the drawing. Open it in a current Chrome or Safari.'});
+const press=b=>{for(const x of b.parentNode.children)x.setAttribute('aria-pressed',x===b)};
+document.querySelector('nav').onclick=e=>{const k=e.target.closest('button');if(!k)return;press(k);f.contentWindow.postMessage(k.dataset.d?{day:k.dataset.d}:{go:k.dataset.go},'*')};
+addEventListener('message',e=>{const m=e.data;if(!m)return;if(m.at)press(document.querySelector(`[data-go=${m.at}]`));if(!m.say)return;say.textContent=m.say;say.className='on';clearTimeout(t);t=setTimeout(()=>{say.textContent=was;say.className=''},1800)});
+</script></body></html>
