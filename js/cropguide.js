@@ -106,6 +106,102 @@
     },
     issue349: {
       name: 'Disease risk notes (issue #349)'
+    },
+    umdThrips: {
+      name: 'UMD Extension (thrips in greenhouse and high tunnel vegetables, 2021)',
+      url: 'https://extension.umd.edu/resource/thrips-damage-greenhouse-and-high-tunnel-vegetables-widespread-and-serious-year-2021'
+    },
+    uconnUmassScouting: {
+      name: 'UConn and UMass Extension (scouting vegetable bedding plants and transplants)',
+      url: 'https://ipm.cahnr.uconn.edu/scouting-guidelines-and-biological-control-options-for-vegetable-bedding-plants-and-transplants/'
+    },
+    umassIpmScouting: {
+      name: 'UMass Extension (greenhouse IPM scouting and decision making)',
+      url: 'https://www.umass.edu/agriculture-food-environment/greenhouse-floriculture/fact-sheets/ipm-scouting-decision-making'
+    },
+    ucIpmRussetMite: {
+      name: 'UC IPM (tomato russet mite)',
+      url: 'https://ipm.ucanr.edu/agriculture/tomato/tomato-russet-mite/'
+    },
+    umassRussetMite: {
+      name: 'UMass Extension (tomato russet mite)',
+      url: 'https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-russet-mite'
+    },
+    uconnBroadMites: {
+      name: 'UConn Extension (broad mites and cyclamen mites on greenhouse crops)',
+      url: 'https://ipm-cahnr.media.uconn.edu/wp-content/uploads/sites/3216/2023/10/2023broadmitescyclamenmitesfinal.pdf'
+    },
+    ucIpmLeafminers: {
+      name: 'UC IPM (tomato preharvest pests)',
+      url: 'https://ipm.ucanr.edu/PMG/C783/m783hpothrpests.html'
+    },
+    umassHornworm: {
+      name: 'UMass Extension (tomato hornworm)',
+      url: 'https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-hornworm'
+    },
+    ncsuSeptoria: {
+      name: 'NC State Extension (Septoria leaf spot of tomato)',
+      url: 'https://content.ces.ncsu.edu/septoria-leaf-spot-of-tomato'
+    },
+    umnTomatoLeafSpot: {
+      name: 'UMN Extension (tomato leaf spot diseases)',
+      url: 'https://extension.umn.edu/plant-diseases/tomato-leaf-spot-diseases'
+    },
+    umassTomatoBlights: {
+      name: 'UMass Extension (recognizing tomato blights)',
+      url: 'https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/recognizing-tomato-blights'
+    },
+    msuBacterialSpeckSpot: {
+      name: 'MSU Extension P3361 (bacterial speck and bacterial spot in tomatoes)',
+      url: 'https://extension.msstate.edu/publications/bacterial-speck-and-bacterial-spot-tomatoes'
+    },
+    umnBacterialSpot: {
+      name: 'UMN Extension (bacterial spot of tomato and pepper)',
+      url: 'https://extension.umn.edu/disease-management/bacterial-spot-tomato-and-pepper'
+    },
+    unhTswv: {
+      name: 'UNH Extension (tomato spotted wilt virus)',
+      url: 'https://extension.unh.edu/node/16077'
+    },
+    umdTswv: {
+      name: 'UMD Extension (tomato spotted wilt virus in field tomatoes)',
+      url: 'https://extension.umd.edu/resource/tomato-spotted-wilt-virus-found-field-tomatos'
+    },
+    uconnTomatoFoliar: {
+      name: 'UConn Extension (foliar diseases on greenhouse tomatoes)',
+      url: 'https://ipm.cahnr.uconn.edu/foliar-diseases-on-greenhouse-tomatoes/'
+    },
+    umassGhostSpot: {
+      name: 'UMass Extension (greenhouse tomato ghost spot, Botrytis)',
+      url: 'https://www.umass.edu/agriculture-food-environment/greenhouse-floriculture/photos/greenhouse-tomato-ghost-spot-botrytis'
+    },
+    ctCaesGrayMold: {
+      name: 'CT CAES (gray mold of tomato, 2020)',
+      url: 'https://portal.ct.gov/-/media/caes/documents/publications/fact_sheets/plant_pathology_and_ecology/2020/gray-mold-of-tomato-(1).pdf'
+    },
+    ufIfasBacterialCanker: {
+      name: 'UF/IFAS U-Scout (tomato bacterial canker)',
+      url: 'https://plantpath.ifas.ufl.edu/u-scout/tomato/bacterial-canker.html'
+    },
+    umnPithNecrosis: {
+      name: 'UMN Extension (pith necrosis of tomato)',
+      url: 'https://extension.umn.edu/diseases/pith-necrosis-tomato'
+    },
+    umassPithNecrosis: {
+      name: 'UMass Extension (tomato pith necrosis)',
+      url: 'https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-pith-necrosis'
+    },
+    msuGreenhouseTomatoDiseases: {
+      name: 'MSU Extension (diseases and abiotic problems of greenhouse tomatoes)',
+      url: 'https://extension.msstate.edu/agriculture/crops/commercial-horticulture/greenhouse-tomatoes/diseases-and-abiotic-problems-greenhouse-tomatoes'
+    },
+    umnAngularLeafSpot: {
+      name: 'UMN Extension (angular leaf spot)',
+      url: 'https://extension.umn.edu/diseases/angular-leaf-spot'
+    },
+    albertaCucumberReading: {
+      name: 'Alberta Agriculture (reading the cucumber plant)',
+      url: 'https://www1.agric.gov.ab.ca/$department/deptdocs.nsf/ba3468a2a8681f69872569d60073fde1/273bb2c6e458857287256beb005a8d85!OpenDocument'
     }
   };
 
@@ -1090,6 +1186,246 @@
       signals: { task: 'Add a photo; it goes to the season record.' },
       source: 'Owner unified farm model, Dec 14, 2026',
       checked: '2026-12-15',
+      kind: 'owner'
+    },
+    thrips: {
+      problemKind: 'pest',
+      label: 'Thrips',
+      signals: { task: 'Check the flowers and the sticky cards; look for spotted wilt nearby.' },
+      source: ['umdThrips', 'uconnUmassScouting'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    aphids: {
+      problemKind: 'pest',
+      label: 'Aphids',
+      signals: { task: 'Look under leaves and at the tips on the plants either side.' },
+      source: ['uconnUmassScouting'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    mites: {
+      problemKind: 'pest',
+      label: 'Spider mites',
+      signals: { task: 'Look under leaves with a hand lens on the plants either side.' },
+      source: ['uconnUmassScouting'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    whitefly: {
+      problemKind: 'pest',
+      label: 'Whitefly',
+      signals: { task: 'Check the top leaves on the plants either side.' },
+      source: ['umassIpmScouting'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    russetMites: {
+      problemKind: 'pest',
+      label: 'Russet mites',
+      crops: ['tomato'],
+      signals: { task: 'Check the green leaves just above the bronzed ones with a 14x lens.' },
+      source: ['ucIpmRussetMite', 'umassRussetMite'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    broadMites: {
+      problemKind: 'pest',
+      label: 'Broad mites',
+      crops: ['pepper'],
+      signals: { task: 'Check the newest leaves with a 20x lens.' },
+      source: ['uconnBroadMites'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    leafminers: {
+      problemKind: 'pest',
+      label: 'Leaf miners',
+      crops: ['tomato'],
+      signals: { task: 'Note how far up the plant the trails go.' },
+      source: ['ucIpmLeafminers'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    caterpillars: {
+      problemKind: 'pest',
+      label: 'Caterpillars',
+      signals: { task: 'Look for droppings; pick off what you find.' },
+      source: ['umassHornworm'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    fungusGnats: {
+      problemKind: 'pest',
+      label: 'Fungus gnats',
+      crops: ['cucumber', 'pepper'],
+      signals: { task: 'Check the root zone for larvae with a slice of potato.' },
+      source: ['umassIpmScouting'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    septoria: {
+      problemKind: 'disease',
+      label: 'Septoria leaf spot',
+      crops: ['tomato'],
+      signals: { task: 'Take off the spotted lower leaves and bag them.' },
+      source: ['ncsuSeptoria', 'umnTomatoLeafSpot'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    earlyBlight: {
+      problemKind: 'disease',
+      label: 'Early blight',
+      crops: ['tomato'],
+      signals: { task: 'Take off the spotted lower leaves and bag them.' },
+      source: ['umassTomatoBlights'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    lateBlight: {
+      problemKind: 'disease',
+      label: 'Late blight',
+      crops: ['tomato'],
+      signals: { task: 'Photograph it and send a sample to a lab today.' },
+      source: ['umassTomatoBlights'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    bacterial: {
+      problemKind: 'disease',
+      label: 'Bacterial spot or speck',
+      crops: ['tomato'],
+      signals: { task: 'Look at a green fruit nearby; keep hands and tools off wet leaves.' },
+      source: ['msuBacterialSpeckSpot'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    bactSpeck: {
+      problemKind: 'disease',
+      label: 'Bacterial speck',
+      crops: ['tomato'],
+      signals: { task: 'Keep hands and tools off wet leaves.' },
+      source: ['msuBacterialSpeckSpot'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    bactSpot: {
+      problemKind: 'disease',
+      label: 'Bacterial spot',
+      crops: ['tomato', 'pepper'],
+      signals: { task: 'Keep hands and tools off wet leaves.' },
+      source: ['umnBacterialSpot'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    tswv: {
+      problemKind: 'disease',
+      label: 'Spotted wilt',
+      crops: ['tomato', 'pepper'],
+      signals: { task: 'Pull the plant and bag it; look for thrips.' },
+      source: ['unhTswv', 'umdTswv'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    ghostSpot: {
+      problemKind: 'disease',
+      label: 'Ghost spots',
+      crops: ['tomato'],
+      signals: { air: 'drier', task: 'Look for gray mold cankers nearby.' },
+      source: ['uconnTomatoFoliar', 'umassGhostSpot'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    grayMoldFruit: {
+      problemKind: 'disease',
+      label: 'Gray mold on fruit',
+      signals: { air: 'drier', soil: 'no-later', task: 'Take off the affected fruit and old flowers.' },
+      source: ['ctCaesGrayMold'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    bacterialCanker: {
+      problemKind: 'disease',
+      label: 'Bacterial canker?',
+      crops: ['tomato'],
+      signals: { task: 'Cut a stem low down and look; send a sample to a lab.' },
+      source: ['ufIfasBacterialCanker'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    pith: {
+      problemKind: 'disease',
+      label: 'Hollow or dark pith',
+      crops: ['tomato'],
+      signals: { task: 'Cut a stem lengthwise and look.' },
+      source: ['umnPithNecrosis', 'umassPithNecrosis'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    rootRot: {
+      problemKind: 'disease',
+      label: 'Brown roots',
+      signals: { task: 'Look at the roots before any change to the water.' },
+      source: ['msuGreenhouseTomatoDiseases'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    angularLeafSpot: {
+      problemKind: 'disease',
+      label: 'Angular leaf spot',
+      crops: ['cucumber'],
+      signals: { task: 'Look underneath early in the day: fuzz would be downy mildew.' },
+      source: ['umnAngularLeafSpot'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    gummyStem: {
+      problemKind: 'disease',
+      label: 'Gummy stem blight',
+      crops: ['cucumber'],
+      signals: { task: 'Check the stem base for amber drops.' },
+      source: ['albertaCucumberReading'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    wilt: {
+      problemKind: 'disorder',
+      label: 'Wilting plants',
+      signals: { task: 'Check the stem base and the roots before you water.' },
+      source: ['msuGreenhouseTomatoDiseases'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    unknown: {
+      problemKind: 'other',
+      label: 'Not named yet',
+      signals: {},
+      source: 'Owner kept walk plant reading drawing, Dec 22, 2026 (#1079)',
+      checked: '2026-12-22',
       kind: 'owner'
     }
   };

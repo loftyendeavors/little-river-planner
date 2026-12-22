@@ -2301,5 +2301,83 @@ t('soilWaterForward (#800): reads FAO-56 daily balance forward with forecast rai
   assert.strictEqual(withExtra.daily[1].minutes, 0);
   assert.strictEqual(withExtra.level, 60);
 });
+
+t('walk problems (#1087 expected example, House A, June 28): thrips and septoria add scouting tasks without moving air, water or the move; wilt adds one task and leaves bed 2 water alone; legacy pests stays', () => {
+  const occ = F.units(eng, A, JUN28).climate.occupants;
+  const cherry = occ.find(o => F.moveCropOf(eng, o) === 'cherry');
+  assert.ok(cherry, 'House A has a cherry tomato planting on June 28');
+  const fullBeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const bed2 = fullBeds.find(id => id === 'house-a-2') || fullBeds[0];
+  const bed3 = fullBeds.find(id => id === 'house-a-3') || fullBeds[fullBeds.length - 1];
+  const zoned = withWater({
+    zones: {
+      'z-ha-b2': { id: 'z-ha-b2', gardenId: A, name: 'House A bed 2', beds: [bed2] },
+      'z-ha-rest': { id: 'z-ha-rest', gardenId: A, name: 'House A rest', beds: [...new Set(occ.map(o => o.bedId))].filter(id => id !== bed2) }
+    }
+  });
+  const prev = walkFor(zoned, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const baseWalk = walkFor(zoned, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const weekForecast = {
+    sun: 0.5,
+    days: [
+      { date: JUN28, light: 'mixed', highF: 78 },
+      { date: '2027-06-29', light: 'dull', highF: 74 },
+      { date: '2027-06-30', light: 'mixed', highF: 80 },
+      { date: JUL01, light: 'bright', highF: 84 }
+    ]
+  };
+  const common = {
+    engine: zoned,
+    gardenId: A,
+    date: JUN28,
+    checkins: [prev],
+    state: { lastCheckin: JUN21 },
+    houseAir: { highF: 82 },
+    forecast: weekForecast,
+    referenceMinutes: { 'z-ha-b2': 40, 'z-ha-rest': 40 }
+  };
+
+  const bare = F.weekPlan({ ...common, checkin: { ...baseWalk, problems: [] } });
+  const withThripsSeptoria = F.weekPlan({
+    ...common,
+    checkin: {
+      ...baseWalk,
+      problems: [
+        { code: 'thrips', plantingId: cherry.plantingId, bedId: cherry.bedId, severity: 'few' },
+        { code: 'septoria', bedId: bed3, severity: 'patches' }
+      ]
+    }
+  });
+  const scoutTasks = withThripsSeptoria.tasks.filter(x => x.kind === 'scout');
+  assert.strictEqual(scoutTasks.length, 2, JSON.stringify(scoutTasks));
+  assert.strictEqual(scoutTasks.find(x => x.code === 'thrips').urgent, false);
+  assert.strictEqual(scoutTasks.find(x => x.code === 'septoria').urgent, true);
+  assert.deepStrictEqual(withThripsSeptoria.rows.climate, bare.rows.climate);
+  assert.deepStrictEqual(withThripsSeptoria.rows.water, bare.rows.water);
+  assert.deepStrictEqual(withThripsSeptoria.move, bare.move);
+
+  const withWilt = F.weekPlan({
+    ...common,
+    checkin: {
+      ...baseWalk,
+      problems: [{ code: 'wilt', bedId: bed2, severity: 'few' }]
+    }
+  });
+  const wiltTasks = withWilt.tasks.filter(x => x.code === 'wilt');
+  assert.strictEqual(wiltTasks.length, 1);
+  assert.strictEqual(wiltTasks[0].kind, 'problem');
+  assert.deepStrictEqual(
+    withWilt.rows.water.find(z => z.unitId === 'z-ha-b2'),
+    bare.rows.water.find(z => z.unitId === 'z-ha-b2')
+  );
+  assert.deepStrictEqual(withWilt.rows.climate, bare.rows.climate);
+  assert.deepStrictEqual(withWilt.move, bare.move);
+
+  // Legacy 'pests' walk still reads as before
+  const legacy = F.problemSignals([{ code: 'pests', severity: 'few' }]);
+  assert.strictEqual(legacy.tasks.length, 1);
+  assert.strictEqual(legacy.tasks[0].kind, 'scout');
+  assert.strictEqual(legacy.followUps[0].code, 'pests');
+});
 finished = true;
 
