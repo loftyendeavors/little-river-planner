@@ -7178,6 +7178,11 @@ body.phone dialog.walk-view[open].walk-mode-plant {
 
 .walk-ctl { margin-top: auto; }
 .walk-sl-wrap { position: relative; height: var(--control-phone); display: flex; align-items: center; }
+.walk-sl-wrap::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 10px; margin-top: -5px;
+  border-radius: var(--corner-pill); background: linear-gradient(90deg, #c9dc92, #7fb35c 50%, #2f5d34);
+  pointer-events: none; z-index: 1;
+}
 .walk-sl-ticks { position: absolute; left: 17px; right: 17px; top: 50%; height: 0; pointer-events: none; z-index: 1; }
 .walk-sl-ticks i {
   position: absolute; top: -2px; width: 4px; height: 4px; margin-left: -2px;
@@ -7191,8 +7196,7 @@ body.phone dialog.walk-view[open].walk-mode-plant {
 .walk-sl:active { cursor: grabbing; }
 .walk-sl:focus-visible { outline: 2px solid var(--w-ink); outline-offset: 3px; border-radius: var(--corner-8); }
 .walk-sl::-webkit-slider-runnable-track {
-  height: 10px; border: 0; border-radius: var(--corner-pill);
-  background: linear-gradient(90deg, #c9dc92, #7fb35c 50%, #2f5d34);
+  height: 10px; border: 0; border-radius: var(--corner-pill); background: transparent;
 }
 .walk-sl::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
@@ -7200,8 +7204,7 @@ body.phone dialog.walk-view[open].walk-mode-plant {
   background: var(--w-card); border: 4px solid var(--w-ink); box-shadow: 0 2px 6px rgba(19, 36, 28, .3);
 }
 .walk-sl::-moz-range-track {
-  height: 10px; border: 0; border-radius: var(--corner-pill);
-  background: linear-gradient(90deg, #c9dc92, #7fb35c 50%, #2f5d34);
+  height: 10px; border: 0; border-radius: var(--corner-pill); background: transparent;
 }
 .walk-sl::-moz-range-thumb {
   width: 34px; height: 34px; box-sizing: border-box; border-radius: var(--corner-pill);
