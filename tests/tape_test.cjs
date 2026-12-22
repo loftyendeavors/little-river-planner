@@ -800,4 +800,40 @@ check('releasing a row keeps drip line places, while changing row spacing drops 
     && afterCrop.tapeAt === undefined
     && sameNums(afterExplicit.tapeAt, newPlaces);
 });
+check('a count or a row change that comes from elsewhere in the step lets the places go: another planting\'s press, a wider bed, Crop data\'s lines; Crop data\'s spacing keeps them (Rules 11 and 12)', () => {
+  const g = { id: 'g-1122-else', name: 'Else Field', type: 'field', active: true, order: 106, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const bed = { id: 'b-1122-else', bed: '1', gardenId: g.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true };
+  const places = [-15, -3, 9, 21];
+  const world = (plantings, more = {}) => E.create({ ...core, gardens: [...core.gardens, g], beds: [...core.beds, more.bed || bed], plantings: [...core.plantings, ...plantings], crops: more.crops || core.crops }, Lib);
+  // another planting in the bed is pressed: the bed's count changes from 4 to 3, the same count keeps them
+  const head = P('p-1122-else-a', bed.id, 'tomato', '05-15', { ft: 20, rowsPerBed: 2, rowSp: 24, tapeLines: 4, tapeLinesAt: T1, tapeAt: places });
+  const mate = P('p-1122-else-b', bed.id, 'radish', '05-15', { ft: 20, startFt: 20 });
+  const two = world([head, mate]);
+  const press = n => {
+    const ops = W.linesOps(two, two.planting(mate.id), n, T2);
+    return BL.settlePlaces(two, world([head, ops[0].after]), ops);
+  };
+  const three = press(3), four = press(4);
+  const headAfter = three.find(o => o.after.id === head.id);
+  // a bed widened in Edit layout gives a planting more rows: its places go in the same step
+  const loose = P('p-1122-else-c', bed.id, 'lettuce_head', '05-01', { tapeLines: 4, tapeLinesAt: T1, tapeAt: places });
+  const narrow = world([loose]), wideBed = { ...bed, w: 8 }, wide = world([loose], { bed: wideBed });
+  const widened = BL.settlePlaces(narrow, wide, [{ kind: 'bed', before: bed, after: wideBed }]);
+  const topped = BL.settlePlaces(narrow, world([loose], { bed: { ...bed, topIn: 40 } }), [{ kind: 'bed', before: bed, after: { ...bed, topIn: 40 } }]);
+  // Crop data: the crop's usual lines are the planting's count, its spacing moves no line
+  const borrowed = P('p-1122-else-d', bed.id, 'tomato', '05-01', { tapeAt: [-12, 12] });
+  const crop = lines => usual(core.crops, 'tomato', lines);
+  const e2 = world([borrowed], { crops: crop(2) });
+  const cropOp = [{ kind: 'crop', before: crop(2).find(c => c.id === 'tomato'), after: crop(4).find(c => c.id === 'tomato') }];
+  const relined = BL.settlePlaces(e2, world([borrowed], { crops: crop(4) }), cropOp);
+  const spaced = world([borrowed], { crops: crop(2).map(c => (c.id === 'tomato' ? { ...c, rowSp: 16, rowsPerBed: 3 } : c)) });
+  const kept = BL.settlePlaces(e2, spaced, cropOp);
+  return two.calc(two.planting(head.id)) && three.length === 2 && headAfter && headAfter.after.tapeAt === undefined && headAfter.after.tapeLines === 4
+    && four.length === 1
+    && narrow.calc(narrow.planting(loose.id)).totalRows !== wide.calc(wide.planting(loose.id)).totalRows
+    && widened.length === 2 && widened[1].before.id === loose.id && widened[1].after.tapeAt === undefined && widened[1].after.tapeLines === 4
+    && topped.length === 1
+    && relined.length === 2 && relined[1].after.tapeAt === undefined
+    && kept.length === 1;
+});
 finished = true;

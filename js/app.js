@@ -312,8 +312,7 @@
   }
   function settlePlaces(ops) {
     const BL = root.LRFBedLines;
-    const watch = ops.filter(op => !op.kind && op.before && op.after && op.after.tapeAt != null);
-    if (!BL || !watch.length) return ops;
+    if (!BL || !state.plan.plantings.some(p => p.tapeAt != null)) return ops;
     const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
     return BL.settlePlaces(state.engine, eng, ops);
   }

@@ -262,8 +262,8 @@ faults = {
          "return { tapeLines: T.n, tapeLinesAt: new Date().toISOString(), tapeAt: at.map(v => tidy(v - T.W / 2)) };",
          "moving a line on a bed with only its crop usual count writes tapeAt alone"),
         ("drip line places are kept when row spacing changes", "bedlines.js",
-         "else if (Math.abs(rBefore.rowSp - rAfter.rowSp) > 1e-6) {",
-         "else if (false) {",
+         "was.totalRows !== is.totalRows || Math.abs(was.rowSp - is.rowSp) > 1e-6",
+         "was.totalRows !== is.totalRows",
          "releasing a row keeps drip line places, while changing row spacing drops them"),
     ],
     "page": [

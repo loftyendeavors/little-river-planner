@@ -417,57 +417,49 @@
   }
 
   /**
-   * Rules 11 and 12: when a step edits a planting's crop, line count, total rows across the bed,
-   * or row spacing (compared via what the engine works out before and after, not raw fields)
-   * without itself setting new places, remove `tapeAt` in that step.
+   * Rules 11 and 12: a step that changes a planting's crop or line count, or, by editing the planting or its bed, its
+   * rows across the bed or row spacing, and does not itself set new places, removes `tapeAt` in that step. The planting
+   * need not be named by the step (another planting's press changes the bed's count, a wider bed the rows): it is then
+   * added to it, so one Undo puts everything back. Crop data's spacing is not among these: his lines have not moved.
    */
   function settlePlaces(beforeEng, afterEng, ops) {
-    const watch = ops.filter(op => !op.kind && op.before && op.after && op.after.tapeAt != null);
-    if (!beforeEng || !afterEng || !watch.length) {
+    if (!beforeEng || !afterEng || !ops.length) {
       return ops;
     }
     const W = waterFeed();
+    const named = new Set(ops.filter(op => !op.kind).map(op => (op.after || op.before).id));
+    const beds = new Set(ops.filter(op => op.kind === 'bed' && op.before && op.after).map(op => op.after.id));
+    const lets = (before, after, edited) => {
+      if (before.cropId !== after.cropId) {
+        return true;
+      }
+      if (W ? W.linesOf(beforeEng, before).lines !== W.linesOf(afterEng, after).lines : before.tapeLines !== after.tapeLines) {
+        return true;
+      }
+      const was = edited && beforeEng.calc(before);
+      const is = was && afterEng.calc(after);
+      return Boolean(is && (!afterEng.isSoilBed(is.b) || was.totalRows !== is.totalRows || Math.abs(was.rowSp - is.rowSp) > 1e-6));
+    };
+    const without = planting => {
+      const cleaned = { ...planting };
+      delete cleaned.tapeAt;
+      return cleaned;
+    };
     let changed = false;
     const next = ops.map(op => {
-      if (!watch.includes(op)) {
-        return op;
-      }
-      if (!sameList(op.before.tapeAt, op.after.tapeAt)) {
-        return op;
-      }
-      const before = op.before;
-      const after = op.after;
-      let drop = before.cropId !== after.cropId;
-      if (!drop && W) {
-        const linesBefore = W.linesOf(beforeEng, before).lines;
-        const linesAfter = W.linesOf(afterEng, after).lines;
-        if (linesBefore !== linesAfter) {
-          drop = true;
-        }
-      } else if (!drop && before.tapeLines !== after.tapeLines) {
-        drop = true;
-      }
-      if (!drop) {
-        const rBefore = beforeEng.calc(before);
-        const rAfter = afterEng.calc(after);
-        if (rBefore && rAfter) {
-          if (!afterEng.isSoilBed(rAfter.b)) {
-            drop = true;
-          } else if (rBefore.totalRows !== rAfter.totalRows) {
-            drop = true;
-          } else if (Math.abs(rBefore.rowSp - rAfter.rowSp) > 1e-6) {
-            drop = true;
-          }
-        }
-      }
-      if (!drop) {
+      if (op.kind || !op.before || !op.after || op.after.tapeAt == null || !sameList(op.before.tapeAt, op.after.tapeAt) || !lets(op.before, op.after, true)) {
         return op;
       }
       changed = true;
-      const cleaned = { ...after };
-      delete cleaned.tapeAt;
-      return { ...op, after: cleaned };
+      return { ...op, after: without(op.after) };
     });
+    for (const p of beforeEng.plan.plantings) {
+      if (p.tapeAt == null || named.has(p.id) || !afterEng.planting(p.id) || !lets(p, afterEng.planting(p.id), beds.has(p.bedId))) {
+        continue;
+      }
+      changed = true;
+      next.push({ before: p, after: without(p) });
+    }
     return changed ? next : ops;
   }
 
