@@ -71,11 +71,32 @@ window.LRFScoutReads = (() => {
       : { place: label(eng, one), day: nice(day), gap: 'Nothing is planted there on that day in the plan.' };
   }
 
+  const kept = eng => eng.plan.varieties.filter(v => v.active !== false && !v.deleted);
+  const nearest = (rest, name, names) => [...new Set([...(rest ? near(rest, names) : []), ...near(name, names)])].slice(0, 3);
+  /** The variety a grower means, said alone or with its crop: "Polka", "Polka raspberries", "raspberry Polka". `rest` is what was said
+   *  less a crop's name, for the near names when there is no such variety. */
+  function meant(eng, name) {
+    const q = single(name),
+      live = kept(eng),
+      alone = live.find(v => single(v.name) === q);
+    if (alone) return { v: alone };
+    let rest = '';
+    for (const v of live) {
+      const c = eng.crop(v.cropId)?.name;
+      if (!c) continue;
+      for (const said of [single(c), single(c.split(' (')[0])]) {
+        const left = q.startsWith(said + ' ') ? q.slice(said.length + 1) : q.endsWith(' ' + said) ? q.slice(0, -said.length - 1) : '';
+        if (left && left === single(v.name)) return { v };
+        rest = left || rest;
+      }
+    }
+    return { rest };
+  }
+
   function crop(name, day) {
     const eng = A.seenEngine(),
       q = single(name);
-    const live = eng.plan.varieties.filter(v => v.active !== false && !v.deleted);
-    const v = live.find(x => single(x.name) === q);
+    const { v, rest } = meant(eng, name);
     const rows = eng.plan.plantings
       .filter(p => eng.bedOf(p.bedId) && eng.gardenOf(eng.bedOf(p.bedId))?.active !== false)
       .map(p => ({ planting: p, ...eng.calc(p) }))
@@ -85,7 +106,7 @@ window.LRFScoutReads = (() => {
       ? rows.filter(r => r.planting.varietyId === v.id)
       : rows.filter(r => single(r.c.name) === q || single(r.c.name.split(' (')[0]) === q);
     if (!mine.length)
-      return { gap: v ? 'That variety has no planting now or later in the plan.' : 'No crop or variety of that name is planted now or later in the plan.', near: v ? [] : near(name, [...names, ...live.map(x => x.name)]) };
+      return { gap: v ? 'That variety has no planting now or later in the plan.' : 'No crop or variety with a planting now or later goes by that name.', near: v ? [] : nearest(rest, name, [...names, ...kept(eng).map(x => x.name)]) };
     // A figure that differs from planting to planting is left out: each planting's own dates say it.
     const c = mine[0].c,
       crops = [...new Set(mine.map(r => r.c.name))],
@@ -184,10 +205,11 @@ window.LRFScoutReads = (() => {
   async function stock(name) {
     if (!page('seeds')) return { gap: 'Seeds are off on this farm.' };
     await A.loadInventory();
-    const r = LRFFind.river.call('seed_stock', { variety: String(name) });
+    const { v, rest } = meant(A.seenEngine(), name);
+    const r = LRFFind.river.call('seed_stock', { variety: v ? v.name : String(name) });
     if (r.status === 'variety') {
-      const live = A.seenEngine().plan.varieties.filter(v => v.active !== false && !v.deleted).map(v => v.name);
-      return { gap: 'No single variety has that name.', near: r.choices.length ? r.choices.slice(0, 5).map(c => c.name) : near(name, live) };
+      const live = kept(A.seenEngine()).map(x => x.name);
+      return { gap: 'No single variety has that name.', near: r.choices.length ? r.choices.slice(0, 5).map(c => c.name) : nearest(rest, name, live) };
     }
     if (r.status !== 'stock') return { gap: 'The seed count can’t be read. Check it in Seeds.' };
     if (!r.summary.length) return { variety: r.variety, gap: 'No seed stock is recorded for this variety.' };

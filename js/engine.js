@@ -2012,8 +2012,19 @@
           const coolAfter = coolEntry ? addDays(it.r.sow, coolEntry.after) : null;
           const plan = it.r.sowing;
           const tray = plan && plan.tray;
-          const lotKey = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
+          const group = (plan && plan.trayGroup) || null;
+          const lotKey = group || (plan && plan.batchId) || it.p.id;
           const cells = positive(it.r.c.tray, 72);
+          let slotStart = -1;
+          let slotEnd = -1;
+          if (group && !it.r.tw) {
+            const gt = group.tray || tray;
+            const per = gt && gt.rows > 0 ? gt.rows : gt && gt.cells > 0 && gt.columns > 0 ? gt.cells / gt.columns : 0;
+            if (per > 0 && Number.isInteger(plan.rowsFrom) && plan.rowsFrom >= 0 && Number.isInteger(plan.rowsTo) && plan.rowsTo > plan.rowsFrom) {
+              slotStart = Math.floor(plan.rowsFrom / per);
+              slotEnd = Math.floor((plan.rowsTo - 1) / per);
+            }
+          }
           meta = {
             it,
             pd,
@@ -2024,6 +2035,9 @@
             coolEntry,
             coolAfter,
             lotKey,
+            groupTrays: group && group.trays > 0 ? Math.ceil(group.trays - 1e-9) : 0,
+            slotStart,
+            slotEnd,
             trayName: tray ? tray.name : `${cells}-cell plug tray`,
             trayId: tray ? tray.id : 'tray-' + cells
           };
@@ -2058,13 +2072,27 @@
       return bucket ? bucket.concat(idx.longItems) : idx.longItems;
     };
     const propFromMeta = (meta, date) => (meta.it.kind === 'prop' ? (meta.pd && date >= meta.pd ? meta.postPot : meta.prePot) : meta.fixed);
+    function addLotSlot(lot, meta) {
+      if (meta.slotStart >= 0) {
+        if (!lot.slots) lot.slots = new Set();
+        for (let i = meta.slotStart; i <= meta.slotEnd; i++) lot.slots.add(i);
+      } else {
+        lot.hasSlots = false;
+      }
+    }
+    function lotTrays(lot) {
+      if (lot.hasSlots && lot.slots && lot.slots.size > 0) {
+        return lot.groupTrays > 0 ? Math.min(lot.groupTrays, lot.slots.size) : lot.slots.size;
+      }
+      return Math.ceil(lot.n - 1e-9);
+    }
     /** Heated bench room on one day, in tray spaces: what is there by kind, the total, and what the benches hold. */
     function benchDay(date, withLocations = false) {
       const row = { date: new Date(date), cap: heatedTraySpaces(), live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0, total: 0, harden: 0, cool: 0, floorCrates: 0, items: [] };
       const hard = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 }, cool = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 };
       const outdoors = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 };
       let outdoorLoad = 0;
-      const woolLots = new Map();
+      const trayLots = new Map();
       let md = '';
       for (const meta of benchCandidates(date)) {
         const it = meta.it;
@@ -2081,36 +2109,41 @@
           byRule = mdInRange(md, meta.coolEntry.from, meta.coolEntry.to);
         }
         const entry = { p: it.p, r: it.r, kind: u.kind, n: u.n, eq: u.eq, harden: hardening, cool: byRule, outdoor: !!meta.outdoor, ...(withLocations ? {release:it.to} : {}) };
-        if (u.kind === 'rockwool') {
+        if (u.kind === 'tray' || u.kind === 'rockwool') {
           const key = meta.lotKey;
-          let lot = woolLots.get(key);
+          let lot = trayLots.get(key);
           if (!lot) {
-            lot = { n: 0, entries: [] };
-            woolLots.set(key, lot);
+            lot = { kind: u.kind, n: 0, entries: [], hasSlots: meta.slotStart >= 0, slots: null, groupTrays: meta.groupTrays };
+            trayLots.set(key, lot);
           }
           lot.n += entry.n;
+          addLotSlot(lot, meta);
           lot.entries.push(entry);
         }
         row[u.kind] += u.eq; row.total += u.eq; row.items.push(entry);
         if (meta.outdoor) { outdoors[u.kind] += u.eq; outdoorLoad += u.eq; }
         else if (hardening) { hard[u.kind] += u.eq; row.harden += u.eq; } else if (byRule) { cool[u.kind] += u.eq; row.cool += u.eq; }
       }
-      // Shared rockwool sheets ride in whole open 10 × 20 trays for as long as any of the lot remains on the bench, matching traysOn().
-      for (const lot of woolLots.values()) {
-        const whole = Math.ceil(lot.n - 1e-9);
-        if (!(lot.n > 0) || whole - lot.n <= 1e-9) continue;
+      // Shared plug trays and rockwool sheets hold whole physical trays on the bench for as long as any surviving start remains, matching traysOn().
+      for (const lot of trayLots.values()) {
+        const whole = lotTrays(lot);
+        if (!(lot.n > 0) || Math.abs(whole - lot.n) <= 1e-9) continue;
         const scale = whole / lot.n;
+        const kind = lot.kind;
         for (const entry of lot.entries) {
           const addEq = entry.eq * (scale - 1);
           entry.n *= scale;
           entry.eq += addEq;
-          row.rockwool += addEq;
+          row[kind] += addEq;
           row.total += addEq;
-          if (entry.harden) {
-            hard.rockwool += addEq;
+          if (entry.outdoor) {
+            outdoors[kind] += addEq;
+            outdoorLoad += addEq;
+          } else if (entry.harden) {
+            hard[kind] += addEq;
             row.harden += addEq;
           } else if (entry.cool) {
-            cool.rockwool += addEq;
+            cool[kind] += addEq;
             row.cool += addEq;
           }
         }
@@ -2153,13 +2186,14 @@
         const key = meta.lotKey;
         let lot = lots.get(key);
         if (!lot) {
-          lot = { n: 0, wool: u.kind === 'rockwool', name: meta.trayName, id: meta.trayId };
+          lot = { n: 0, wool: u.kind === 'rockwool', name: meta.trayName, id: meta.trayId, hasSlots: meta.slotStart >= 0, slots: null, groupTrays: meta.groupTrays };
           lots.set(key, lot);
         }
         lot.n += u.n;
+        addLotSlot(lot, meta);
       }
       for (const lot of lots.values()) {
-        const n = Math.ceil(lot.n - 1e-9);
+        const n = lotTrays(lot);
         if (lot.wool) carriers += n; else { const row = plug.get(lot.id) || { id: lot.id, name: lot.name, n: 0 }; row.n += n; plug.set(lot.id, row); }
       }
       return { date: new Date(date), plug: [...plug.values()].sort((a, b) => b.n - a.n), carriers, live, flats: carriers + live };
