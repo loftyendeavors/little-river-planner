@@ -2829,3 +2829,24 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 @keyframes kindFly{from{transform:translate(var(--dx,0),-90px) scale(.22);opacity:0}45%{opacity:1}}
 @keyframes tickPop{from{transform:scale(.3)}}
 @media(prefers-reduced-motion:reduce){.kindDrawer,.kindDrawer.shut,.kindTile,.kindTile .kindPhoto i,.foldKey{animation:none;transition:none}}
+/* Season planning: kinds open from the circles, amounts and months from the line under the crop. */
+.planningPage .wishGrid{grid-auto-flow:dense}
+.wish .peek i.loved{box-shadow:0 0 0 2.5px #2d6b49,0 1px 6px rgb(10 35 22/.35);z-index:1}
+.wishMore svg,.rowFold{transition:transform .2s var(--ease)}
+.wishMore[aria-expanded=true] svg,.wishEdit[aria-expanded=true] .rowFold{transform:rotate(180deg)}
+.wishEdit>span:nth-child(2){flex:1;min-width:0}
+.rowFold{flex:none;color:#7d9184}
+.amountDrawer{display:grid;gap:12px}
+.amountDrawer fieldset{border:0;margin:0;padding:0;min-width:0}
+.amountDrawer legend{padding:0 0 8px;font-size:16px;font-weight:640;color:#16382a}
+.amountDrawer legend small{font-size:14px;font-weight:450;color:#5b6d61;margin-left:4px}
+.amountDrawer .requestMonths{gap:6px;grid-template-columns:repeat(6,1fr)}
+.amountDrawer .requestMonths button{padding:0;font-size:15px;font-weight:560;border-radius:10px;border-color:#d3ddd1;min-height:44px}
+.amountDrawer .requestMonths button[aria-pressed=true]{background:#2d6b49;border-color:#2d6b49}
+.amountDrawer .addNote{justify-self:start;margin:-4px 0 -8px}
+.noteLine{font:inherit;font-size:16px;min-height:48px;width:100%;border:1px solid #c5d1c3;border-radius:11px;background:#fff;color:#173c2b;padding:8px 12px}
+.drawerBody .wishChips{margin-top:14px}
+.wishList .kindDrawer{margin:8px 0 12px}
+.wishRow.isOpen{border-color:transparent}
+@media(min-width:720px){.amountDrawer{grid-template-columns:minmax(0,340px) minmax(0,1fr);column-gap:32px;align-items:start}.amountDrawer fieldset{grid-column:2;grid-row:1/3}.wishList .amountDrawer{grid-template-columns:1fr}.wishList .amountDrawer fieldset{grid-column:auto;grid-row:auto}}
+@media(prefers-reduced-motion:reduce){.wishMore svg,.rowFold{transition:none}}

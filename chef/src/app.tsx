@@ -373,9 +373,9 @@ function tapPick(d:Saved,id:string):Saved{
   if(isPicked(d,id)){delete picks[id];delete hearts[id]}else picks[id]='yes'
   return {...d,picks,hearts}
 }
-// The kinds of one crop, opened in the grid under its own row. The tapped tile stays where it is on the screen, and
-// the pictures start small at the tile's circles and land in place.
-function KindDrawer({row,liked,shut,pick,close}:{row:Row,liked:string[],shut:boolean,pick:(id:string)=>void,close:()=>void}){
+// A drawer opens in the grid under a crop's own row. The tapped tile stays where it is on the screen, and any
+// pictures in it start small at the tile's circles and land in place.
+function Drawer({id,label,title,shut,close,children,grown=''}:{grown?:string,id:string,label:string,title:React.ReactNode,shut:boolean,close:()=>void,children:React.ReactNode}){
   const box=useRef<HTMLDivElement>(null)
   React.useLayoutEffect(()=>{
     const el=box.current,tile=el?.previousElementSibling?.getBoundingClientRect(),me=el?.getBoundingClientRect()
@@ -385,38 +385,51 @@ function KindDrawer({row,liked,shut,pick,close}:{row:Row,liked:string[],shut:boo
     el.querySelectorAll<HTMLElement>('.kindTile').forEach(k=>{
       k.style.setProperty('--dx',Math.round(tile.left-me.left+34-(k.offsetLeft+k.offsetWidth/2))+'px')
     })
-  },[row.id])
+  },[id])
   useEffect(()=>{
     // Once it is open, bring the end of it above the bar, never at the cost of the tapped tile.
     const t=setTimeout(()=>{
       const el=box.current,tile=el?.previousElementSibling
       if(!el||!tile)return
-      const low=(document.querySelector('.unsentBar')?.getBoundingClientRect().top??innerHeight)-12
-      const over=Math.min(el.getBoundingClientRect().bottom-low,tile.getBoundingClientRect().top-72)
-      if(over>4)scrollBy({top:over,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})
+      const pane=el.closest('.sheet'),smooth={behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'} as ScrollToOptions
+      const low=(pane?pane.querySelector('.planFoot')?.getBoundingClientRect().top??pane.getBoundingClientRect().bottom:document.querySelector('.unsentBar')?.getBoundingClientRect().top??innerHeight)-12
+      // Under the search bar a tapped crop may slide part way up: its name and amount line stay in sight.
+      const tools=document.querySelector<HTMLElement>('.planTools'),t=tile.getBoundingClientRect()
+      const roof=pane?pane.getBoundingClientRect().top+64:tools?parseFloat(getComputedStyle(tools).top)+tools.offsetHeight+8:72
+      const over=Math.min(el.getBoundingClientRect().bottom-low,(tools&&!pane?Math.max(t.top,t.bottom-96):t.top)-roof)
+      if(over>4)(pane||window).scrollBy({top:over,...smooth})
     },340)
     return ()=>clearTimeout(t)
-  },[row.id])
-  return <div ref={box} className={'kindDrawer'+(shut?' shut':'')} role="group" aria-label={'Kinds of '+foodName(row)}><div className="drawerFold"><div className="drawerBody">
-    <p><b>Any favorites?</b><button onClick={close} aria-label="Close"><X size={20}/></button></p>
-    <div className={'wishKinds'+(row.varieties.length===2?' pair':'')}>{row.varieties.map((v,i)=>{const on=liked.includes(v.id);return <button key={v.id} className="kindTile" style={{'--i':Math.min(i,8)} as React.CSSProperties} aria-pressed={on} onClick={()=>pick(v.id)}>
-      <span className="kindPhoto"><Pic id={v.photo} eager/>{on&&<i><Check size={14} strokeWidth={3}/></i>}</span><span>{v.name}</span></button>})}</div>
+  },[id,grown])
+  return <div ref={box} className={'kindDrawer'+(shut?' shut':'')} role="group" aria-label={label}><div className="drawerFold"><div className="drawerBody">
+    <p><b>{title}</b><button onClick={close} aria-label="Close"><X size={20}/></button></p>
+    {children}
   </div></div></div>
 }
-function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,done:()=>void}){
+function KindTiles({kinds,liked,pick}:{kinds:{id:string,name:string,photo?:string}[],liked:string[],pick:(id:string,at:Element)=>void}){
+  return <div className={'wishKinds'+(kinds.length===2?' pair':'')}>{kinds.map((v,i)=>{const on=liked.includes(v.id);return <button key={v.id} className="kindTile" style={{'--i':Math.min(i,8)} as React.CSSProperties} aria-pressed={on} onClick={e=>pick(v.id,e.currentTarget)}>
+    <span className="kindPhoto"><Pic id={v.photo} eager/>{on&&<i><Check size={14} strokeWidth={3}/></i>}</span><span>{v.name}</span></button>})}</div>
+}
+function KindDrawer({row,liked,shut,pick,close}:{row:Row,liked:string[],shut:boolean,pick:(id:string)=>void,close:()=>void}){
+  return <Drawer {...{shut,close}} id={row.id} label={'Kinds of '+foodName(row)} title="Any favorites?"><KindTiles kinds={row.varieties} {...{liked,pick}}/></Drawer>
+}
+// One drawer open at a time. Another crop's drawer closing above would pull the page up under the finger, so what was
+// tapped is put back where it was.
+function useDrawer(){
   const [open,setOpen]=useState<{id:string,shut:boolean}|null>(null)
-  const hold=useRef<{el:Element,y:number}|null>(null)
-  // Another crop's drawer closing above would pull the page up under the finger: the tapped tile is put back where it was.
+  const held=useRef<{el:Element,y:number}|null>(null)
+  const hold=(el:Element)=>{held.current={el,y:el.getBoundingClientRect().top}}
   React.useLayoutEffect(()=>{
-    if(hold.current){const moved=hold.current.el.getBoundingClientRect().top-hold.current.y;if(Math.abs(moved)>1)scrollBy(0,moved);hold.current=null}
+    if(held.current){const moved=held.current.el.getBoundingClientRect().top-held.current.y;if(Math.abs(moved)>1)(held.current.el.closest('.sheet')||window).scrollBy(0,moved);held.current=null}
+  })
+  useEffect(()=>{
     if(!open?.shut)return
     const t=setTimeout(()=>setOpen(null),230);return ()=>clearTimeout(t)
   },[open])
   const fold=()=>{
-    const id=open?.id
-    if(!id)return
-    if(document.activeElement?.closest('.kindDrawer'))document.querySelector<HTMLElement>('.wish.isOpen .peek')?.focus({preventScroll:true})
-    setOpen({id,shut:true})
+    if(!open)return
+    if(document.activeElement?.closest('.kindDrawer'))document.querySelector<HTMLElement>('.wish.isOpen [aria-expanded=true],.wishRow [aria-expanded=true]')?.focus({preventScroll:true})
+    setOpen({id:open.id,shut:true})
   }
   useEffect(()=>{
     if(!open||open.shut)return
@@ -425,8 +438,12 @@ function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,don
   },[open])
   const look=(id:string,at:Element)=>{
     if(open?.id===id&&!open.shut)return fold()
-    hold.current={el:at,y:at.getBoundingClientRect().top};setOpen({id,shut:false})
+    hold(at);setOpen({id,shut:false})
   }
+  return {open,look,fold,hold,drop:()=>setOpen(null),isOpen:(id:string)=>open?.id===id&&!open.shut}
+}
+function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,done:()=>void}){
+  const {open,look,fold}=useDrawer()
   const months=guideMonths(monthsOf(),cardsOf().map(c=>c.row))
   const on=(r:Row)=>isPicked(data,r.id)
   const count=cardsOf().filter(c=>on(c.row)).length
@@ -1158,7 +1175,7 @@ export function hintFor(has:(selector:string)=>boolean,seen:(id:string)=>boolean
   if(has('.sheet'))return ''
   if(has('.fieldActions'))return has(HINTS.every.at)?'every':has(HINTS.plus.at)?'plus':''
   if(has('.pickPage'))return !has('.wish.isOn')?'crop':!seen('kinds')&&has(HINTS.kinds.at)&&!has('.kindDrawer')?'kinds':''
-  if(has('.planningPage'))return !has('.wish.isOn')?'crop':!seen('amount')?'amount':has('.unsentBar')?'send':''
+  if(has('.planningPage'))return has('.kindDrawer')?'':!has('.wish.isOn')?'crop':!seen('amount')?'amount':has('.unsentBar')?'send':''
   if(has('.unsentBar'))return has('.backKey')?'next':'send'
   if(has('.planFeedback'))return ''
   return has(HINTS.number.at)?'number':has('.monthList')&&!has('.dateCell.filled')?'add':''
@@ -2067,60 +2084,58 @@ const sameShot:Record<string,string>={v_boldor:'beets',v_bolero:'cilantro',v_pan
 // The same food under two names in the seed library.
 const standIn:Record<string,string[]>={mini_cucumber:['v_katrina'],hakurei_turnip:['v_hakurei'],salanova_lettuce:['v_salanova_green_sweet_crisp'],rainbow_carrots_bunched:['v_glow_stix_sunrise_mix']}
 const wishKey=()=>'lrf-wish:'+(shelf.kitchen?.id||'')+':'+harvestYear()
-function WishSheet({crop,wish,change,close}:{crop:WishCrop,wish:Wish,change:(w:Wish)=>void,close:()=>void}){
-  const edit=(part:Partial<Wish>)=>change({...wish,...part,on:true})
-  const flip=<T,>(list:T[],x:T)=>list.includes(x)?list.filter(y=>y!==x):[...list,x]
-  // Varieties with a picture come first. A long list opens on six, and on every one already chosen.
+const flip=<T,>(list:T[],x:T)=>list.includes(x)?list.filter(y=>y!==x):[...list,x]
+type EditWish=(part:Partial<Wish>,at?:Element)=>void
+// Kinds with a picture come first. A long list opens on six, and on every one already chosen.
+function WishKinds({crop,wish,edit,shut,close}:{crop:WishCrop,wish:Wish,edit:EditWish,shut:boolean,close:()=>void}){
   const [every,showAll]=useState(false)
-  const kinds=crop.varieties.map((name,i)=>({name,shot:crop.shots[i]})).sort((a,b)=>Number(!a.shot)-Number(!b.shot))
-  const shown=every||kinds.length<=7?kinds:kinds.filter((v,i)=>i<6||wish.varieties.includes(v.name))
-  const pick=(v:string)=>edit({varieties:flip(wish.varieties,v)})
-  const plain=shown.filter(v=>!v.shot)
+  const liked=wish.on?wish.varieties:[]
+  const kinds=crop.varieties.map((name,i)=>({id:name,name,photo:crop.shots[i]})).sort((a,b)=>Number(!a.photo)-Number(!b.photo))
+  const shown=every||kinds.length<=7?kinds:kinds.filter((v,i)=>i<6||liked.includes(v.name))
+  const pick=(v:string,at:Element)=>edit({varieties:flip(liked,v)},at)
+  const plain=shown.filter(v=>!v.photo)
+  return <Drawer {...{shut,close}} id={'kinds '+crop.key} label={'Kinds of '+crop.food} grown={wish.on+' '+every} title="Any favorites?">
+    <KindTiles kinds={shown.filter(v=>v.photo)} {...{liked,pick}}/>
+    {(!!plain.length||shown.length<kinds.length)&&<div className="wishChips">
+      {plain.map(v=><button key={v.name} aria-pressed={liked.includes(v.name)} onClick={e=>pick(v.name,e.currentTarget)}>{v.name}</button>)}
+      {shown.length<kinds.length&&<button className="moreKinds" onClick={()=>showAll(true)}>{kinds.length-shown.length} more<ChevronDown size={16}/></button>}
+    </div>}
+  </Drawer>
+}
+function WishAmount({crop,wish,edit,shut,close}:{crop:WishCrop,wish:Wish,edit:EditWish,shut:boolean,close:()=>void}){
   const [noting,note]=useState(!!wish.note)
   const bump=(by:number)=>{const n=Number(wish.amount)||0,by1=n+(by<0?-.01:0)<10?1:n<50?5:10,to=by>0?(Math.floor(n/by1)+1)*by1:(Math.ceil(n/by1)-1)*by1;edit({amount:to>0?String(to):''})}
   const units=['lb','oz','bunches','heads','each','pints','flats','trays','stems']
-  return <Sheet title={crop.name} close={close} photo={crop.photo} desc={crop.scheduled?'Already on our '+harvestYear()+' plan':crop.group}>
-    <div className="wishForm">
-      {kinds.length===1&&<p className="oneVariety">Variety <b>{kinds[0].name}</b></p>}
-      {kinds.length>1&&<fieldset><legend>Any favorites? <small>Optional</small></legend>
-        <div className="wishKinds">{shown.filter(v=>v.shot).map(v=><button key={v.name} aria-pressed={wish.varieties.includes(v.name)} onClick={()=>pick(v.name)}>
-          <span className="kindPhoto"><Pic id={v.shot} eager/>{wish.varieties.includes(v.name)&&<i><Check size={14} strokeWidth={3}/></i>}</span><span>{v.name}</span></button>)}</div>
-        {(!!plain.length||shown.length<kinds.length)&&<div className="wishChips">
-          {plain.map(v=><button key={v.name} aria-pressed={wish.varieties.includes(v.name)} onClick={()=>pick(v.name)}>{v.name}</button>)}
-          {shown.length<kinds.length&&<button className="moreKinds" onClick={()=>showAll(true)}>{kinds.length-shown.length} more<ChevronDown size={16}/></button>}
-        </div>}
-      </fieldset>}
-      <fieldset><legend>When? <small>{wish.months.length?'':'Any time'}</small></legend><div className="requestMonths">
-        {MON.map((m,i)=><button key={m} aria-label={MONTH[i]} aria-pressed={wish.months.includes(i)} onClick={()=>edit({months:flip(wish.months,i).sort((a,b)=>a-b)})}>{m}</button>)}
-      </div></fieldset>
-      <fieldset><legend>About how much a week? <small>Optional</small></legend><div className="wishAmount">
+  return <Drawer {...{shut,close}} id={'amount '+crop.key} label={'Amount and months for '+crop.food} title="How much a week?">
+    <div className="amountDrawer">
+      <div className="wishAmount">
         <button className="nudge" aria-label="Less" disabled={!Number(wish.amount)} onClick={()=>bump(-1)}><Minus size={22}/></button>
         <input type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" aria-label={'Weekly amount of '+crop.food} placeholder="0" value={wish.amount}
           onChange={e=>{const v=e.target.value.replace(',','.');if(/^\d{0,5}(\.\d?)?$/.test(v))edit({amount:v})}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/>
         <button className="nudge" aria-label="More" onClick={()=>bump(1)}><Plus size={22}/></button>
         <select aria-label="Unit" value={wish.unit} onChange={e=>edit({unit:e.target.value})}>{units.map(u=><option key={u}>{u}</option>)}</select>
+      </div>
+      <fieldset><legend>When? <small>{wish.months.length?'':'Any time'}</small></legend><div className="requestMonths">
+        {MON.map((m,i)=><button key={m} aria-label={MONTH[i]} aria-pressed={wish.months.includes(i)} onClick={()=>edit({months:flip(wish.months,i).sort((a,b)=>a-b)})}>{m}</button>)}
       </div></fieldset>
       {!noting?<button className="textAction addNote" onClick={()=>note(true)}><MessageSquareText size={17}/>Add a note</button>:
-      <label className="wishNote">Anything we should know? <input type="text" maxLength={160} placeholder="Size, use, a dish" value={wish.note} onChange={e=>edit({note:e.target.value})}/></label>}
-      <div className="wishFoot">
-        {wish.on&&<button className="btn" onClick={()=>{change({...wish,on:false});close()}}>Remove</button>}
-        <button className="btn main" onClick={()=>{if(!wish.on)change({...wish,on:true});close()}}>{wish.on?'Done':'Add to my list'}</button>
-      </div>
+      <input className="noteLine" type="text" maxLength={160} aria-label={'Note about '+crop.food} placeholder="Size, use, a dish" value={wish.note} onChange={e=>edit({note:e.target.value})}/>}
     </div>
-  </Sheet>
+  </Drawer>
 }
-function ListSheet({list,crops,set,open,close,send,pending,error,waiting}:any){
+function ListSheet({list,crops,set,edit,close,send,pending,error,waiting}:any){
+  const drawer=useDrawer()
   const mine:WishCrop[]=wished(list,crops)
   const empty=!mine.length&&!list.note.trim()
   return <Sheet title="Your list" close={close} desc={'Season planning · '+harvestYear()}>
     <div className="wishList">
       {empty&&<div className="nothingYet"><Leaf size={28}/><b>{list.sent?'Your list is empty':'Nothing on your list yet'}</b><p>{list.sent?'The farm still has the one you sent.':'Tap the crops you would use.'}</p></div>}
-      {mine.map(c=><div className="wishRow" key={c.key}>
-        <button className="wishEdit" onClick={()=>open(c)} aria-label={'Edit '+c.food}>
+      {mine.map(c=><React.Fragment key={c.key}><div className={'wishRow'+(drawer.isOpen(c.key)?' isOpen':'')}>
+        <button className="wishEdit" aria-expanded={drawer.isOpen(c.key)} onClick={e=>drawer.look(c.key,e.currentTarget)} aria-label={'Amount and months for '+c.food}>
           <span className="thumb"><Pic id={c.photo}/></span>
-          <span><b>{c.food}</b><small>{wishText(list.picks[c.key])||'Any time, any amount'}</small></span></button>
-        <button className="key" aria-label={'Remove '+c.food} onClick={()=>set((l:any)=>({...l,picks:{...l.picks,[c.key]:{...l.picks[c.key],on:false}}}))}><X size={17}/></button>
-      </div>)}
+          <span><b>{c.food}</b><small>{wishText(list.picks[c.key])||'Any time, any amount'}</small></span><ChevronDown className="rowFold" size={18}/></button>
+        <button className="key" aria-label={'Remove '+c.food} onClick={()=>set((l:any)=>({...l,picks:{...l.picks,[c.key]:{...l.picks[c.key],on:false,varieties:[]}}}))}><X size={17}/></button>
+      </div>{drawer.open?.id===c.key&&<WishAmount crop={c} wish={list.picks[c.key]} edit={(part:any)=>edit(c,part)} shut={drawer.open.shut} close={drawer.fold}/>}</React.Fragment>)}
       {(!empty||!!list.note)&&<label className="wishNote">Anything else for the farm?
         <textarea rows={2} maxLength={1000} placeholder="A crop you don’t see, menu dates, a question" value={list.note} onChange={e=>set((l:any)=>({...l,note:e.target.value}))}/></label>}
       {error&&<div role="alert">{error}</div>}
@@ -2141,7 +2156,7 @@ function Planning(){
   const [durable,lasts]=useState(true)
   const [query,search]=useState('')
   const [group,only]=useState('')
-  const [crop,choose]=useState<WishCrop>()
+  const drawer=useDrawer()
   const [review,look]=useState(false)
   const [pending,busy]=useState(false)
   const [error,explain]=useState('')
@@ -2151,7 +2166,8 @@ function Planning(){
   useEffect(()=>{
     try{localStorage.setItem(wishKey(),JSON.stringify(list));lasts(true)}catch{lasts(false)}
   },[list])
-  useEffect(()=>{shelf.writing=!!crop||review;return ()=>{shelf.writing=false}},[crop,review])
+  useEffect(()=>{shelf.writing=!!drawer.open||review;return ()=>{shelf.writing=false}},[drawer.open,review])
+  useEffect(()=>drawer.drop(),[query,group,review])
   useEffect(()=>{explain('')},[list])
   // A new category starts at its first crop, never halfway down.
   const edge=useRef<HTMLDivElement>(null)
@@ -2162,6 +2178,12 @@ function Planning(){
   }
   const wishOf=(c:WishCrop):Wish=>list.picks[c.key]||{...blankWish(c.kind),...(c.kind==='veg'&&soldAs[c.photoKey]?{unit:soldAs[c.photoKey]}:{})}
   const put=(c:WishCrop,w:Wish)=>set(l=>({...l,picks:{...l.picks,[c.key]:w}}))
+  // What was tapped keeps its place when picking a favorite puts the amount line on the tile above it.
+  const edit=(c:WishCrop,part:Partial<Wish>,at?:Element)=>{if(at)drawer.hold(at);put(c,{...wishOf(c),...part,on:true})}
+  const tap=(c:WishCrop,w:Wish)=>{
+    if(w.on&&drawer.open?.id.endsWith(' '+c.key))drawer.fold()
+    put(c,w.on?{...w,on:false,varieties:[]}:{...w,on:true})
+  }
   const words=listWords(list,crops)
   const waiting=listWaiting(list,crops)
   const count=wished(list,crops).length
@@ -2206,19 +2228,25 @@ function Planning(){
           <div className="wishGrid">{mine.map(c=>{
             const w=wishOf(c)
             const found=!!wanted&&!match(c.food)&&c.varieties.find(match)
-            const detail=w.on?wishText(w):''
-            // A glance at what is inside: up to three varieties, never the crop's own picture again.
-            const peek=c.varieties.length>1?[...new Set(c.shots)].filter(id=>id&&id!==c.photo).slice(0,3):[]
-            return <div key={c.key} className={'wish'+(w.on?' isOn':'')}>
-              <button className="wishPick" aria-pressed={w.on} aria-label={c.food} onClick={()=>put(c,{...w,on:!w.on})}>
+            // Favorites show as ringed circles, so this line is only amounts, months and a note.
+            const detail=w.on?wishText({...w,varieties:[]}):''
+            // A glance at what is inside: up to three varieties, favorites first, never the crop's own picture again.
+            const loved=new Set(c.varieties.flatMap((v,i)=>w.on&&w.varieties.includes(v)?[c.shots[i]]:[]))
+            const peek=c.varieties.length>1?[...new Set(c.shots)].filter(id=>id&&id!==c.photo).sort((a,b)=>Number(loved.has(b))-Number(loved.has(a))).slice(0,3):[]
+            const kindsId='kinds '+c.key,amountId='amount '+c.key,at=drawer.open?.id,shut=!!drawer.open?.shut
+            return <React.Fragment key={c.key}><div className={'wish'+(w.on?' isOn':'')+(drawer.isOpen(kindsId)||drawer.isOpen(amountId)?' isOpen':'')}>
+              <button className="wishPick" aria-pressed={w.on} aria-label={c.food} onClick={()=>tap(c,w)}>
                 <span className="wishPhoto"><Pic id={c.photo}/><i>{w.on?<Check size={19} strokeWidth={3}/>:<Plus size={19} strokeWidth={2.4}/>}</i></span>
                 <b>{c.name}</b>{found&&<small>{found}</small>}
               </button>
-              {!!peek.length&&<button className="peek" aria-label={c.varieties.length+' kinds of '+c.food} onClick={()=>choose(c)}>
-                {peek.map(id=><i key={id}><Pic id={id}/></i>)}{c.varieties.length>peek.length&&<em>+{c.varieties.length-peek.length}</em>}</button>}
-              {w.on&&<button className="wishMore" aria-label={'Months and amount for '+c.food} onClick={()=>choose(c)}>
-                <span className="moreWords">{detail||'Add amount'}</span><ChevronRight size={15}/></button>}
-            </div>})}</div>
+              {!!peek.length&&<button className="peek" aria-expanded={drawer.isOpen(kindsId)} aria-label={c.varieties.length+' kinds of '+c.food} onClick={e=>drawer.look(kindsId,e.currentTarget)}>
+                {drawer.isOpen(kindsId)?<span className="foldKey"><ChevronDown size={19} strokeWidth={2.6}/></span>:<>{peek.map(id=><i key={id} className={loved.has(id)?'loved':''}><Pic id={id}/></i>)}{c.varieties.length>peek.length&&<em>+{c.varieties.length-peek.length}</em>}</>}</button>}
+              {w.on&&<button className="wishMore" aria-expanded={drawer.isOpen(amountId)} aria-label={'Months and amount for '+c.food} onClick={e=>drawer.look(amountId,e.currentTarget)}>
+                <span className="moreWords">{detail||'Add amount'}</span><ChevronDown size={16}/></button>}
+            </div>
+            {at===kindsId&&<WishKinds crop={c} wish={w} edit={(part,el)=>edit(c,part,el)} shut={shut} close={drawer.fold}/>}
+            {at===amountId&&<WishAmount crop={c} wish={w} edit={part=>edit(c,part)} shut={shut} close={drawer.fold}/>}
+            </React.Fragment>})}</div>
         </section>
       })}
       {!rows.length&&<div className="nothingYet"><Search size={26}/><b>{crops.length?'We don’t list that yet':'Nothing listed yet'}</b>
@@ -2228,10 +2256,9 @@ function Planning(){
       <Coach/>
       <p className="foot">{SNAP.farm.name}{mode==='library'?' · Seed library':''}{SNAP.updated?' · Updated '+md2(SNAP.updated):''}</p>
     </main>
-    {waiting&&!crop&&!review&&<div className="unsentBar"><span><b>Not sent yet</b>{count?count+(count===1?' crop':' crops')+' on your list':'Your list changed'}</span>
+    {waiting&&!review&&<div className="unsentBar"><span><b>Not sent yet</b>{count?count+(count===1?' crop':' crops')+' on your list':'Your list changed'}</span>
       <button className="btn" onClick={()=>look(true)}>Review &amp; send</button></div>}
-    {review&&!crop&&<ListSheet {...{list,crops,set,send,pending,error,waiting}} open={choose} close={()=>look(false)}/>}
-    {crop&&<WishSheet crop={crop} wish={wishOf(crop)} change={w=>put(crop,w)} close={()=>choose(undefined)}/>}
+    {review&&<ListSheet {...{list,crops,set,edit,send,pending,error,waiting}} close={()=>look(false)}/>}
   </div>
 }
 
