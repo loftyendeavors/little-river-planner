@@ -489,8 +489,49 @@ function tapPick(d:Saved,id:string):Saved{
   if(isPicked(d,id)){delete picks[id];delete hearts[id]}else picks[id]='yes'
   return {...d,picks,hearts}
 }
+// The kinds of one crop, opened in the grid under its own row. The tapped tile stays where it is on the screen, and
+// the pictures start small at the tile's circles and land in place.
+function KindDrawer({row,liked,shut,pick,close}:{row:Row,liked:string[],shut:boolean,pick:(id:string)=>void,close:()=>void}){
+  const box=useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(()=>{
+    const el=box.current,tile=el?.previousElementSibling?.getBoundingClientRect(),me=el?.getBoundingClientRect()
+    if(!el||!tile||!me)return
+    el.style.setProperty('--from',Math.round(tile.left-me.left+34)+'px')
+    el.style.setProperty('--notch',Math.round(tile.left-me.left+tile.width/2)+'px')
+    el.querySelectorAll<HTMLElement>('.kindTile').forEach(k=>{
+      k.style.setProperty('--dx',Math.round(tile.left-me.left+34-(k.offsetLeft+k.offsetWidth/2))+'px')
+    })
+  },[row.id])
+  useEffect(()=>{
+    // Once it is open, bring the end of it above the bar, never at the cost of the tapped tile.
+    const t=setTimeout(()=>{
+      const el=box.current,tile=el?.previousElementSibling
+      if(!el||!tile)return
+      const low=(document.querySelector('.unsentBar')?.getBoundingClientRect().top??innerHeight)-12
+      const over=Math.min(el.getBoundingClientRect().bottom-low,tile.getBoundingClientRect().top-72)
+      if(over>4)scrollBy({top:over,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})
+    },340)
+    return ()=>clearTimeout(t)
+  },[row.id])
+  return <div ref={box} className={'kindDrawer'+(shut?' shut':'')} role="group" aria-label={'Kinds of '+foodName(row)}><div className="drawerFold"><div className="drawerBody">
+    <p><b>Any favorites?</b><button onClick={close} aria-label="Close"><X size={20}/></button></p>
+    <div className="wishKinds">{row.varieties.map((v,i)=>{const on=liked.includes(v.id);return <button key={v.id} className="kindTile" style={{'--i':Math.min(i,8)} as React.CSSProperties} aria-pressed={on} onClick={()=>pick(v.id)}>
+      <span className="kindPhoto"><Pic id={v.photo} eager/>{on&&<i><Check size={14} strokeWidth={3}/></i>}</span><span>{v.name}</span></button>})}</div>
+  </div></div></div>
+}
 function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,done:()=>void}){
-  const [kinds,look]=useState<Row|null>(null)
+  const [open,setOpen]=useState<{id:string,shut:boolean}|null>(null)
+  const hold=useRef<{el:Element,y:number}|null>(null)
+  // Another crop's drawer closing above would pull the page up under the finger: the tapped tile is put back where it was.
+  React.useLayoutEffect(()=>{
+    if(hold.current){const moved=hold.current.el.getBoundingClientRect().top-hold.current.y;if(Math.abs(moved)>1)scrollBy(0,moved);hold.current=null}
+    if(!open?.shut)return
+    const t=setTimeout(()=>setOpen(null),230);return ()=>clearTimeout(t)
+  },[open])
+  const look=(id:string,at:Element)=>{
+    if(open?.id===id&&!open.shut)return setOpen({id,shut:true})
+    hold.current={el:at,y:at.getBoundingClientRect().top};setOpen({id,shut:false})
+  }
   const months=guideMonths(monthsOf(),cardsOf().map(c=>c.row))
   const on=(r:Row)=>isPicked(data,r.id)
   const count=cardsOf().filter(c=>on(c.row)).length
@@ -512,22 +553,18 @@ function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,don
       {groups.map(g=><section key={g} aria-label={g}><h2 className="kitchenGroup">{g}</h2>
         <div className="wishGrid">{cardsOf().filter(c=>groupOf(c.row)===g).map(({row:r})=>{
           const peek=r.varieties.length>1?[...new Set(r.varieties.map(v=>v.photo))].filter(id=>id&&id!==r.photo&&HAVE.has(id)).slice(0,3):[]
-          return <div key={r.id} className={'wish'+(on(r)?' isOn':'')}>
+          const mine=open?.id===r.id
+          return <React.Fragment key={r.id}><div className={'wish'+(on(r)?' isOn':'')+(mine&&!open!.shut?' isOpen':'')}>
             <button className="wishPick" aria-pressed={on(r)} aria-label={foodName(r)+', '+seasonWords(harvest(r),months)+', '+priceOf(r)} onClick={()=>tap(r)}>
               <span className="wishPhoto"><Pic id={r.photo}/><i>{on(r)?<Check size={19} strokeWidth={3}/>:<Plus size={19} strokeWidth={2.4}/>}</i><span className="priceTag">{priceOf(r)}</span></span>
               <b>{r.name}</b><span className="pickWhen">{seasonWords(harvest(r),months)}</span>
             </button>
-            {!!peek.length&&<button className="peek" aria-label={r.varieties.length+' kinds of '+foodName(r)} onClick={()=>look(r)}>
-              {peek.map(id=><i key={id}><Pic id={id}/></i>)}{r.varieties.length>peek.length&&<em>+{r.varieties.length-peek.length}</em>}</button>}
-          </div>})}</div></section>)}
+            {!!peek.length&&<button className="peek" aria-expanded={mine&&!open!.shut} aria-label={r.varieties.length+' kinds of '+foodName(r)} onClick={e=>look(r.id,e.currentTarget)}>
+              {mine&&!open!.shut?<span className="foldKey"><ChevronDown size={19} strokeWidth={2.6}/></span>:<>{peek.map(id=><i key={id}><Pic id={id}/></i>)}{r.varieties.length>peek.length&&<em>+{r.varieties.length-peek.length}</em>}</>}</button>}
+          </div>{mine&&<KindDrawer row={r} liked={data.hearts[r.id]||[]} shut={open!.shut} pick={id=>heart(r,id)} close={()=>setOpen({id:r.id,shut:true})}/>}</React.Fragment>})}</div></section>)}
     </main>
     <Coach/>
-    {!!count&&!kinds&&<div className="unsentBar"><span><b>{count} picked</b></span><button className="btn main" onClick={go}>Set amounts<ArrowRight size={17}/></button></div>}
-    {kinds&&<Sheet title={kinds.name} photo={kinds.photo} desc="Tap your favorites" close={()=>look(null)}>
-      <div className="wishKinds">{kinds.varieties.map(v=>{const liked=!!data.hearts[kinds.id]?.includes(v.id);return <button key={v.id} aria-pressed={liked} onClick={()=>heart(kinds,v.id)}>
-        <span className="kindPhoto"><Pic id={v.photo} eager/>{liked&&<i><Check size={14} strokeWidth={3}/></i>}</span><span>{v.name}</span></button>})}</div>
-      <div className="planFoot"><button className="btn main wide" onClick={()=>look(null)}>Done</button></div>
-    </Sheet>}
+    {!!count&&<div className="unsentBar"><span><b>{count} picked</b></span><button className="btn main" onClick={go}>Set amounts<ArrowRight size={17}/></button></div>}
   </div>
 }
 function Interview({ data, set, done }: { data: Saved, set: (f: (d: Saved) => Saved) => void, done: () => void }) {

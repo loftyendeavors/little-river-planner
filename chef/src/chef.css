@@ -2972,3 +2972,20 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .pickPage .wishPick b{padding:10px 12px 0}
 .pickWhen{display:block;padding:3px 12px 12px;font-size:14px;font-weight:560;line-height:1.3;color:#2d6b49}
 .priceTag{position:absolute;left:8px;bottom:8px;font-size:13px;font-weight:650;line-height:1;padding:6px 9px;border-radius:99px;background:rgb(255 255 255/.94);color:#16382a;box-shadow:0 1px 5px rgb(10 35 22/.26)}
+/* The kinds of a crop open in the grid, under its own row (owner, Dec 22, 2026, 12:58 pm). Dense flow keeps the row whole. */
+.pickPage .wishGrid{grid-auto-flow:dense}
+.foldKey{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#fff;color:#1d4a33;box-shadow:0 1px 6px rgb(10 35 22/.3);animation:tickPop .24s cubic-bezier(.2,.9,.3,1.5)}
+.foldKey svg{transform:rotate(180deg)}
+.kindDrawer{grid-column:1/-1;display:grid;grid-template-rows:1fr;position:relative;animation:drawerOpen .32s cubic-bezier(.2,.8,.2,1)}
+.kindDrawer.shut{grid-template-rows:0fr;margin-top:-10px;opacity:0;transition:grid-template-rows .22s ease-in,margin-top .22s ease-in,opacity .2s}
+.kindDrawer:before{content:'';position:absolute;top:-7px;left:var(--notch,50%);width:16px;height:16px;margin-left:-8px;background:#fff;transform:rotate(45deg);border-radius:3px 0 0;box-shadow:-1px -1px 0 #dfe7dd}
+.drawerFold{min-height:0;overflow:hidden;border-radius:16px;background:#fff;box-shadow:0 0 0 1px #dfe7dd}
+.drawerBody{padding:4px 12px 14px}
+.drawerBody p{display:flex;align-items:center;justify-content:space-between;margin:0 0 4px;font-size:16px;color:#16382a}
+.drawerBody p button{display:grid;place-items:center;width:44px;height:44px;margin-right:-10px;color:#456052}
+.kindTile{animation:kindFly .42s cubic-bezier(.2,.9,.3,1.12) backwards;animation-delay:calc(var(--i)*38ms + 40ms)}
+.kindTile .kindPhoto i{animation:tickPop .24s cubic-bezier(.2,.9,.3,1.5)}
+@keyframes drawerOpen{from{grid-template-rows:0fr;margin-top:-10px}}
+@keyframes kindFly{from{transform:translate(var(--dx,0),-90px) scale(.22);opacity:0}45%{opacity:1}}
+@keyframes tickPop{from{transform:scale(.3)}}
+@media(prefers-reduced-motion:reduce){.kindDrawer,.kindDrawer.shut,.kindTile,.kindTile .kindPhoto i,.foldKey{animation:none;transition:none}}
