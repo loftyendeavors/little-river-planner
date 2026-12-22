@@ -342,7 +342,7 @@ with sync_playwright() as pw:
         plant: plant && { key: plant.key, ids: plant.members.map(m => m.p.id), date: plant.date }, undo: S.undo.length };""")
     other = mix["bulb"] or mix["plant"]
     tick(mix["sow"]["key"]); sowpop = popup(); pick(mix["sow"]["date"]); said1 = toast()
-    check("a sowing ticked is said to be sown, on its day, with the seed it took", sowpop and sowpop["head"] == "When was it done?" and " sown " in said1 and ("off stock" in said1 or "not from a counted lot" in said1) and "late" not in said1, [sowpop, said1])
+    check("a sowing ticked is said to be sown, on its day, with the seed it took", sowpop and sowpop["head"] == "When was it done?" and " sown " in said1 and ("off stock" in said1 or "untracked" in said1 or "not from a counted lot" in said1) and "late" not in said1, [sowpop, said1])
     tick(other["key"]); pick(other["date"]); said2 = toast()
     check("what is planted is said to be planted out, on its day", " planted out " in said2 and "late" not in said2, said2)
     two = js(f"""const sow = {json.dumps(mix['sow']['ids'])}.map(id => S.engine.planting(id)), oth = {json.dumps(other['ids'])}.map(id => S.engine.planting(id)), use = p => ((p.workflow || {{}}).seedUse || []).reduce((n, u) => n + u.quantity, 0);

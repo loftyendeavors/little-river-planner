@@ -120,6 +120,10 @@ faults = {
          "| Day, heat to | 66 °F | 70 °F |",
          "| Day, heat to | 67 °F | 70 °F |",
          "docs/crop-guide.md matches what tools/crop_guide_doc.cjs writes"),
+        ("wilt is given a water signal", "js/cropguide.js",
+         "      label: 'Wilting plants',\n      signals: { task: 'Check the stem base and the roots before you water.' },",
+         "      label: 'Wilting plants',\n      signals: { soil: 'drier', task: 'Check the stem base and the roots before you water.' },",
+         "walk problem names (#1087)"),
     ],
 }
 

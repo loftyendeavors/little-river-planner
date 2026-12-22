@@ -212,6 +212,85 @@
     return { id: opts.id, job: JSON.stringify([zone.id, opts.at]), kind: 'run', gardenId: zone.gardenId, zoneId: zone.id, beds: [...(zone.beds || [])], label: zone.name,
       at: opts.at, entered: opts.entered, status: opts.status, elapsed, planned, meter, rate: zone.rate ?? null, source: opts.source };
   }
+  /** Whether "Ended now" is offered: only for a Completed run with a positive actual duration (never Skipped, Interrupted, or gallons-only) (#760). */
+  function canEndNow(status, elapsed) {
+    if (status !== 'Completed') {
+      return false;
+    }
+    if (elapsed == null || String(elapsed).trim() === '') {
+      return false;
+    }
+    const min = Number(elapsed);
+    return Number.isFinite(min) && min > 0;
+  }
+  /** Work out a completed run's start instant from when it ended and its elapsed minutes (#760).
+   *  Subtracts in physical UTC milliseconds so midnight crossings and DST jumps stay exact, flooring the end instant to whole minutes first to match datetime-local. */
+  function runStartFromEnd(endedAt, minutes) {
+    const endMs = endedAt instanceof Date ? +endedAt : (typeof endedAt === 'number' ? endedAt : Date.parse(endedAt));
+    const min = minutes == null || String(minutes).trim() === '' ? NaN : Number(minutes);
+    if (!Number.isFinite(endMs) || !Number.isFinite(min) || !(min > 0)) {
+      return null;
+    }
+    const baseEndMs = Math.floor(endMs / 60000) * 60000;
+    const startDate = new Date(baseEndMs - Math.round(min * 60000));
+    return Number.isFinite(+startDate) ? startDate.toISOString() : null;
+  }
+  const FULL_MONTHS_LIST = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function clockParts(ms, timeZone) {
+    const opts = { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' };
+    if (timeZone) {
+      opts.timeZone = timeZone;
+    }
+    const parts = {};
+    for (const p of new Intl.DateTimeFormat('en-US', opts).formatToParts(new Date(ms))) {
+      parts[p.type] = p.value;
+    }
+    return {
+      year: Number(parts.year),
+      month: Number(parts.month),
+      day: Number(parts.day),
+      hour: Number(parts.hour) % 24,
+      minute: Number(parts.minute),
+      tz: parts.timeZoneName || ''
+    };
+  }
+  function clockText(p) {
+    if (p.hour === 12 && p.minute === 0) {
+      return 'noon';
+    }
+    if (p.hour === 0 && p.minute === 0) {
+      return 'midnight';
+    }
+    const h12 = p.hour % 12 || 12;
+    const ampm = p.hour < 12 ? 'am' : 'pm';
+    return p.minute === 0 ? `${h12} ${ampm}` : `${h12}:${String(p.minute).padStart(2, '0')} ${ampm}`;
+  }
+  /** Format a run's start–end span for preview (e.g. "11:40 am – noon") when start and positive minutes are given (#760). */
+  function runWindow(startAt, elapsed, opts = {}) {
+    const startMs = startAt instanceof Date ? +startAt : (typeof startAt === 'number' ? startAt : Date.parse(startAt));
+    const min = elapsed == null || String(elapsed).trim() === '' ? NaN : Number(elapsed);
+    if (!Number.isFinite(startMs) || !Number.isFinite(min) || !(min > 0)) {
+      return '';
+    }
+    const endMs = startMs + Math.round(min * 60000);
+    if (!Number.isFinite(+new Date(startMs)) || !Number.isFinite(+new Date(endMs))) {
+      return '';
+    }
+    const a = clockParts(startMs, opts.timeZone);
+    const b = clockParts(endMs, opts.timeZone);
+    const sameDay = a.year === b.year && a.month === b.month && a.day === b.day;
+    const sameYear = a.year === b.year;
+    const tzChanged = Boolean(a.tz && b.tz && a.tz !== b.tz);
+    const fmt = (p, withDate) => {
+      const time = clockText(p) + (tzChanged ? ' ' + p.tz : '');
+      if (!withDate) {
+        return time;
+      }
+      const date = `${FULL_MONTHS_LIST[p.month - 1]} ${p.day}` + (sameYear ? '' : `, ${p.year}`);
+      return `${date}, ${time}`;
+    };
+    return `${fmt(a, !sameDay)} \u2013 ${fmt(b, !sameDay)}`;
+  }
   function water(group) {
     const r = group.chosen;
     if (group.workConflict) return { gallons: null, basis: 'Run details disputed' };
@@ -1732,7 +1811,7 @@
     return { target, checks, handChecks, judgingChecks, latestCheck, probe, status };
   }
 
-  const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, MAX_RUN_MINUTES, MAX_RUNS_A_DAY, zoneMaxMinutes, zoneMaxRuns, readZoneLimits, setZoneLimits, zoneHardMax, stockEntry, stockGroups, purchase,
+  const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, canEndNow, runStartFromEnd, runWindow, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, MAX_RUN_MINUTES, MAX_RUNS_A_DAY, zoneMaxMinutes, zoneMaxRuns, readZoneLimits, setZoneLimits, zoneHardMax, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, assumedBedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, zoneBedRatesOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     LAB_TUNNEL_TARGET, labDate, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,

@@ -256,7 +256,8 @@
   }
 
   // Permission lasts for the exact displayed submission only, and covers the words and the few records that question needs
-  // (js/scoutreads.js). No automatic retry, history, identifiers, plan, route list or voice data in the body.
+  // (js/scoutreads.js). No automatic retry, history, identifiers, plan or route list in the body.
+  // A spoken clip goes by itself, to be written down (writeDown below), and never with a question.
   function service() {
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
@@ -488,52 +489,126 @@
     }
     unfamiliar(text, target.query, state, routes);
   }
-  async function listen() {
-    if (stopVoice) {
-      stopVoice();
-      return;
+  function micOn(on) {
+    icon('mic', on ? 'stop' : 'mic');
+    get('mic').setAttribute('aria-pressed', String(on));
+    get('mic').setAttribute('aria-label', on ? 'Stop listening' : 'Speak to Scout');
+  }
+  // A message on the way to the grower's words. Unlike an answer, it leaves a change waiting for review where it was, so a correction can be spoken.
+  function meanwhile(title, note) {
+    const kept = pending;
+    frame(title, note);
+    pending = kept;
+  }
+  // What was said waits in the box to be checked and sent. A phone's box shows only the end of a long sentence, so there it is written out below too.
+  function heard(text) {
+    clear();
+    box.value = text;
+    update();
+    box.focus();
+    if (box.scrollWidth > box.clientWidth) meanwhile('Check the words, then send', text);
+  }
+  // A device with no speech of its own sends one clip to the farm's own Cloudflare service, asked once on each device.
+  const SPOKEN = 'lrf-scout-clips';
+  let agreed = false;   // for this visit, where the browser keeps nothing
+  let writing = null;   // the request that is writing a clip down
+  function speakAway(note) {
+    if (!service() || !root.LRFRiverWalk.canRecord()) return meanwhile('On-device speech unavailable', note);
+    try {
+      agreed = agreed || root.localStorage.getItem(SPOKEN) === 'yes';
+    } catch {}
+    if (agreed) return record();
+    meanwhile('Speak to Scout on this device?', 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s Cloudflare account to be written down, and isn’t kept. Scout asks this once.');
+    button('Use the microphone', () => {
+      agreed = true;
+      try {
+        root.localStorage.setItem(SPOKEN, 'yes');
+      } catch {}
+      record();
+    });
+  }
+  // A microphone never comes on in a tab the grower has left, while Chrome was fetching or a message was up.
+  const comeBack = () => meanwhile('Speech is ready', 'Press the microphone to speak.');
+  function record() {
+    if (document.hidden) return comeBack();
+    meanwhile('Starting the microphone…');
+    micOn(true);
+    stopVoice = root.LRFRiverWalk.record(
+      () => meanwhile('Listening…', 'Press the square when you have finished. Up to 20 seconds.'),
+      writeDown,
+      reason => {
+        stopVoice = null;
+        micOn(false);
+        if (reason) meanwhile('Microphone off', reason);
+        else clear();
+      }
+    );
+  }
+  async function writeDown(clip) {
+    const s = service();
+    if (bar.hidden) return;
+    if (!s) return meanwhile('Speech unavailable', 'Type your request here.');
+    if (!clip.size) return meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
+    meanwhile('Writing it down…');
+    const ctl = (request = writing = new AbortController());
+    const timer = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const res = await fetch(s.base + '/listen', {
+        method: 'POST',
+        signal: ctl.signal,
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': clip.type },
+        body: clip,
+      });
+      const data = await res.json();
+      if (request !== ctl) return;
+      if (ctl.signal.aborted) throw Error();
+      if (res.status === 429) return meanwhile('Daily AI limit reached', 'Type your request here.');
+      if (res.status === 413 || res.status === 422) return meanwhile('Try a shorter request');
+      if (!res.ok || typeof data.text !== 'string') throw Error();
+      if (!data.text) return meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
+      heard(data.text);
+    } catch (_) {
+      if (request === ctl && !bar.hidden) meanwhile('Speech unavailable', 'Type your request here, or try again in a moment.');
+    } finally {
+      clearTimeout(timer);
     }
+  }
+  async function listen() {
+    // the second press: a clip is sent to be written down; on-device listening just stops
+    if (stopVoice) return (stopVoice.finish || stopVoice)();
+    // a press while the words are on their way would throw them away; typing, Escape and closing still do
+    if (request && request === writing) return;
     const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
     clear();
     const ctl = (request = new AbortController());
     const ready = await root.LRFRiverWalk.state(Recognition);
     if (ctl.signal.aborted) return;
     // The first press on a computer whose Chrome lacks its English speech pack gets it (once), then listens. The press
-    // itself is what lets Chrome fetch it; nothing the grower says leaves the computer, before or after.
+    // itself is what lets Chrome fetch it.
     if (ready === 'downloadable' || ready === 'downloading') {
-      const kept = pending;   // a change waiting for review stays, so the grower can speak a correction to it
-      frame('Getting speech ready…', 'First time on this computer only. Chrome is adding English speech, so Scout can listen without sending anything.');
-      pending = kept;
-      const wait = (request = new AbortController());   // the frame above cleared the last one; a new request or Escape aborts this
+      meanwhile('Getting speech ready…', 'First time on this computer only. Chrome is adding English speech, so Scout can listen without sending anything.');
+      const wait = (request = new AbortController());   // the message above cleared the last one; a new request or Escape aborts this
       const ok = await root.LRFRiverWalk.install(Recognition);
       if (wait.signal.aborted || bar.hidden) return;
-      if (!ok) return frame('On-device speech unavailable', 'Chrome could not add English speech. Type your request here, or use your computer’s own dictation.');
-      // A microphone never comes on in a tab the grower has left while Chrome was fetching.
-      if (document.hidden) {
-        frame('Speech is ready', 'Press the microphone to speak.');
-        pending = kept;
-        return;
-      }
-      return listen();
+      if (ok && document.hidden) return comeBack();
+      return ok ? listen() : speakAway('Chrome could not add English speech. Type your request here, or use your computer’s own dictation.');
     }
-    if (ready !== 'available') return frame('On-device speech unavailable', 'Type your request here, or use your computer’s own dictation.');
-    icon('mic', 'stop');
-    get('mic').setAttribute('aria-pressed', 'true');
-    get('mic').setAttribute('aria-label', 'Stop listening');
+    if (ready !== 'available') return speakAway('Type your request here, or use your device’s own dictation.');
+    micOn(true);
     stopVoice = root.LRFRiverWalk.listen(
       Recognition,
       text => {
         stopVoice();
         if (text.length > box.maxLength) return frame('Try a shorter request');
-        box.value = text;
-        update();
-        box.focus();
+        heard(text);
       },
       reason => {
         stopVoice = null;
-        icon('mic', 'mic');
-        get('mic').setAttribute('aria-pressed', 'false');
-        get('mic').setAttribute('aria-label', 'Speak to Scout');
+        micOn(false);
         if (reason) frame('Microphone off', reason);
       }
     );

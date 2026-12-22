@@ -97,10 +97,15 @@ check fails a line, stops, prints no result or runs no line. The number of lines
 app's own folder in the app parts; what the site parts add is the built site at more widths,
 which main runs.
 
-In a fast or full run, a commit that changes only notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md`
-file under `tests/`, `tools/`, `worker/`, `.github/`, `.agents/` or `.claude/`; not `DESIGN.md`, which the scale check reads,
-and not `.github/claude/*.mjs`) skips the parts and lint, and `Parts and lint` passes saying so (the job `scope`). Rules files
-among those `.md` files still wait on `Reading gate` until a reading names the head SHA.
+In a fast or full run, the job `scope` gives one of three answers from what changed since `main` (never on `main` itself,
+which always runs everything). When every changed file is a note about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or
+a `.md` file under `tests/`, `tools/`, `worker/`, `.github/`, `.agents/` or `.claude/`), the parts and lint are skipped and
+`Parts and lint` passes saying so (`notes`). When every changed file is one of those notes or `.github/claude/*.mjs`,
+`tests/api_review_test.mjs`, `tests/reading_gate_test.mjs`, `tests/t3_list_test.mjs`, `DESIGN.md` or anything under `docs/`,
+only the `node` part and lint run — skipping the browser, build and site parts — and `Parts and lint` passes only when both
+succeed (`no_browser`). Anything else, a rename out of or into that list, an empty change or a missing base runs everything
+(`full`). Rules files among those paths (including `.github/claude/*.mjs` and the rules `.md` files) still wait on
+`Reading gate` until a reading names the head SHA.
 
 No job runs twice for one commit of a pull request: the push run stands aside for a branch that has a pull request, and the
 pull request run is the one that counts. The one exception is the first commit of a branch, pushed before its pull request
