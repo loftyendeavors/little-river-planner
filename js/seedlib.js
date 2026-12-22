@@ -848,7 +848,90 @@
       const traySlot = engine.traySlotFor(planting, date);
       if (traySlot) entry.traySlot = traySlot;
     }
-    return { planting, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, batchId };
+    return { planting, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, stockKey: s.key, batchId };
+  }
+  /**
+   * Combined seed shortages across distinct open jobs for a working day (or week), grouped by stock key and stock unit (#749).
+   * Entries: [{ id, kind, taskKey?, half?, due?, stockKey, stockUnit, unit?, name?, cropId?, varietyId?, amount }].
+   * Deduplicates by planting id + job kind so shared trays, partial batches and the same job shown on two screens count once.
+   * Keeps grams, counts and plants separate, and counts only usable on-hand stock from SL.stock(inventory).
+   */
+  function dayShortages(entries, stock) {
+    if (!stock || typeof stock !== 'object') return [];
+    const seen = new Set(), groups = new Map();
+    for (const e of entries || []) {
+      if (!e || !e.stockKey || !e.stockUnit) continue;
+      const amt = Number(e.amount);
+      if (!(amt > 1e-9)) continue;
+      const itemKey = e.id != null ? `${e.id}|${e.kind || ''}` : null;
+      if (itemKey && seen.has(itemKey)) continue;
+      if (itemKey) seen.add(itemKey);
+      const key = `${e.stockKey}|${e.stockUnit}`;
+      let g = groups.get(key);
+      if (!g) {
+        groups.set(key, g = { key, stockKey: e.stockKey, stockUnit: e.stockUnit, unit: e.unit || e.stockUnit, name: e.name || '',
+          cropId: e.cropId || null, varietyId: e.varietyId || (String(e.stockKey).startsWith('v:') ? String(e.stockKey).slice(2) : null),
+          need: 0, taskKeys: new Set(), items: 0, halves: new Set(), days: new Set() });
+      }
+      g.need = trim6(g.need + amt);
+      g.taskKeys.add(e.taskKey || itemKey || `${key}|${g.items}`);
+      g.items++;
+      if (e.half) g.halves.add(e.half);
+      if (e.due) g.days.add(e.due);
+      if (!g.name && e.name) g.name = e.name;
+    }
+    const out = [];
+    for (const g of groups.values()) {
+      if (g.taskKeys.size < 2) continue;
+      const st = stock[g.key] || {};
+      const onHand = Number(st.onHand) > 0 ? Number(st.onHand) : 0;
+      const onOrder = Number(st.onOrder) > 0 ? Number(st.onOrder) : 0;
+      const short = trim6(g.need - onHand);
+      if (!(short > 1e-9)) continue;
+      out.push({ key: g.key, stockKey: g.stockKey, stockUnit: g.stockUnit, unit: g.unit, name: g.name, cropId: g.cropId, varietyId: g.varietyId,
+        need: g.need, onHand, onOrder, short, jobs: g.taskKeys.size, items: g.items, halves: [...g.halves], days: [...g.days].sort() });
+    }
+    out.sort((a, b) => String(a.name).localeCompare(String(b.name)) || String(a.stockUnit).localeCompare(String(b.stockUnit)) || String(a.stockKey).localeCompare(String(b.stockKey)));
+    return out;
+  }
+  const SUMMARY_ORDER = ['seeds', 'g', 'plants'];
+  /**
+   * Summarize recorded seed use from successful work results (#749), keeping each unit separate and counting each lot deduction once.
+   * Returns { units: [{ unit, stockUnit, total, fromInventory, untracked, jobs }], hasUntracked, affected: [{ stockKey, stockUnit, unit, varietyId, cropId }] }.
+   */
+  function seedUseSummary(done) {
+    const byUnit = new Map(), affectedMap = new Map(), seenBatches = new Set();
+    for (const r of done || []) {
+      if (!r) continue;
+      if (r.batchId) {
+        if (seenBatches.has(r.batchId)) continue;
+        seenBatches.add(r.batchId);
+      }
+      const unit = r.unit || r.stockUnit;
+      if (!unit) continue;
+      const fromLots = trim6((Array.isArray(r.used) ? r.used : []).reduce((n, u) => n + (Number(u && u.quantity) > 0 ? Number(u.quantity) : 0), 0));
+      const untr = trim6(Math.max(0, Number(r.untracked) || 0));
+      const total = trim6(fromLots + untr);
+      if (!(total > 1e-9)) continue;
+      let row = byUnit.get(unit);
+      if (!row) byUnit.set(unit, row = { unit, stockUnit: r.stockUnit || stockUnit(unit), total: 0, fromInventory: 0, untracked: 0, jobs: 0 });
+      row.total = trim6(row.total + total);
+      row.fromInventory = trim6(row.fromInventory + fromLots);
+      row.untracked = trim6(row.untracked + untr);
+      row.jobs++;
+      if (untr > 1e-9) {
+        const p = r.planting || null;
+        const stockKey = r.stockKey || (p && p.varietyId ? 'v:' + p.varietyId : p && p.cropId ? 'c:' + p.cropId : '');
+        const su = r.stockUnit || stockUnit(unit);
+        const aKey = `${stockKey}|${su}`;
+        if (stockKey && !affectedMap.has(aKey)) {
+          affectedMap.set(aKey, { stockKey, stockUnit: su, unit, varietyId: stockKey.startsWith('v:') ? stockKey.slice(2) : null, cropId: p ? p.cropId || null : null });
+        }
+      }
+    }
+    const rank = u => { const i = SUMMARY_ORDER.indexOf(u); return i >= 0 ? i : SUMMARY_ORDER.length; };
+    const units = [...byUnit.values()].sort((a, b) => rank(a.unit) - rank(b.unit) || String(a.unit).localeCompare(String(b.unit)));
+    return { units, hasUntracked: units.some(u => u.untracked > 1e-9), affected: [...affectedMap.values()] };
   }
   /**
    * Take a recorded sowing back: the date is cleared (a "clear-work" entry in its history), and the seed that came off counted lots goes
@@ -892,5 +975,5 @@
   }
 
   return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
-    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, recordSowing, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
+    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });
