@@ -468,6 +468,49 @@ function landing(d:Saved):Saved{
   const mine=answered(cardsOf(),d)&&cardsOf().some(({row})=>selectedFor(row,{...d,requests:[]},'My picks'))
   return {...d,calendar:{kind:offered()[0],...d.calendar,month:'',mode:'Season',scope:mine?'My picks':'All',focus:-1}}
 }
+// Every crop on one page of pictures. A tap is a yes; what is not tapped is simply not picked, never a no.
+function PickList({data,set,done}:{data:Saved,set:(f:(d:Saved)=>Saved)=>void,done:()=>void}){
+  const [kinds,look]=useState<Row|null>(null)
+  const months=guideMonths(monthsOf(),cardsOf().map(c=>c.row))
+  const on=(r:Row)=>['yes','maybe','later'].includes(data.picks[r.id])
+  const count=cardsOf().filter(c=>on(c.row)).length
+  const tap=(r:Row)=>set(d=>{const picks={...d.picks};if(on(r))delete picks[r.id];else picks[r.id]='yes';return {...d,picks}})
+  const heart=(r:Row,id:string)=>set(d=>{
+    const now=d.hearts[r.id]||[],next=now.includes(id)?now.filter(x=>x!==id):[...now,id]
+    return {...d,hearts:{...d.hearts,[r.id]:next},picks:next.length&&!on(r)?{...d.picks,[r.id]:'yes'}:d.picks}
+  })
+  const go=()=>{
+    set(d=>{const saved:Saved={...d,retaking:false,step:0,status:'done'},next=landing(saved);return {...next,calendar:{...next.calendar!,scope:count?'My picks':'All'}}})
+    done()
+  }
+  const groups=[...new Set(cardsOf().map(c=>groupOf(c.row)))]
+  return <div className="calendar planningPage pickPage">
+    <header className="top"><Brand/><button className="browseKey" onClick={go}>{count?'Next':'Skip'}<ArrowRight size={16}/></button></header>
+    <main>
+      <h1>What would you use?</h1>
+      <Steps at={0} done={[]} steps={[{name:'Pick'},{name:'Amounts',go},{name:'Send'}]}/>
+      {groups.map(g=><section key={g} aria-label={g}><h2 className="kitchenGroup">{g}</h2>
+        <div className="wishGrid">{cardsOf().filter(c=>groupOf(c.row)===g).map(({row:r})=>{
+          const peek=r.varieties.length>1?[...new Set(r.varieties.map(v=>v.photo))].filter(id=>id&&id!==r.photo&&HAVE.has(id)).slice(0,3):[]
+          return <div key={r.id} className={'wish'+(on(r)?' isOn':'')}>
+            <button className="wishPick" aria-pressed={on(r)} aria-label={foodName(r)+', '+priceOf(r)} onClick={()=>tap(r)}>
+              <span className="wishPhoto"><Pic id={r.photo}/><i>{on(r)?<Check size={19} strokeWidth={3}/>:<Plus size={19} strokeWidth={2.4}/>}</i></span>
+              <span className="pickName"><b>{r.name}</b><em>{priceOf(r)}</em></span>
+              <span className="pickWhen" aria-hidden="true">{months.map(m=><i key={m.y+'-'+m.m} className={m.weeks.some(i=>harvest(r)[i])?'in':''}>{MON[m.m][0]}</i>)}</span>
+            </button>
+            {!!peek.length&&<button className="peek" aria-label={r.varieties.length+' kinds of '+foodName(r)} onClick={()=>look(r)}>
+              {peek.map(id=><i key={id}><Pic id={id}/></i>)}{r.varieties.length>peek.length&&<em>+{r.varieties.length-peek.length}</em>}</button>}
+          </div>})}</div></section>)}
+    </main>
+    <Coach/>
+    {!!count&&!kinds&&<div className="unsentBar"><span><b>{count} picked</b></span><button className="btn main" onClick={go}>Set amounts<ArrowRight size={17}/></button></div>}
+    {kinds&&<Sheet title={kinds.name} photo={kinds.photo} desc="Tap your favorites" close={()=>look(null)}>
+      <div className="wishKinds">{kinds.varieties.map(v=>{const liked=!!data.hearts[kinds.id]?.includes(v.id);return <button key={v.id} aria-pressed={liked} onClick={()=>heart(kinds,v.id)}>
+        <span className="kindPhoto"><Pic id={v.photo} eager/>{liked&&<i><Check size={14} strokeWidth={3}/></i>}</span><span>{v.name}</span></button>})}</div>
+      <div className="planFoot"><button className="btn main wide" onClick={()=>look(null)}>Done</button></div>
+    </Sheet>}
+  </div>
+}
 function Interview({ data, set, done }: { data: Saved, set: (f: (d: Saved) => Saved) => void, done: () => void }) {
   const cards = cardsOf()
   const index = Math.min(data.step, cards.length - 1)
@@ -1295,6 +1338,7 @@ export function hintFor(has:(selector:string)=>boolean,seen:(id:string)=>boolean
   if(has('.sheet'))return ''
   if(has('.fieldActions'))return has(HINTS.every.at)?'every':has(HINTS.plus.at)?'plus':''
   if(has('.answers'))return 'yes'
+  if(has('.pickPage'))return !has('.wish.isOn')?'crop':''
   if(has('.planningPage'))return !has('.wish.isOn')?'crop':!seen('amount')?'amount':has('.unsentBar')?'send':''
   if(has('.unsentBar'))return has('.backKey')?'next':'send'
   if(has('.planFeedback'))return ''
@@ -2425,7 +2469,7 @@ function App({ first, durable }: { first: Saved, durable: boolean }) {
     setView('interview')
   }
   if(!cards.length)return <div className="plain"><Brand/><p>There are no harvests scheduled yet. This page updates automatically.</p><ChangedHarvest data={data} set={set}/><SendPlan data={data} set={set}/></div>
-  if (view === 'interview') return <><Interview data={data} set={set} done={() => setView('calendar')}/><Coach/></>
+  if (view === 'interview') return <PickList data={data} set={set} done={() => setView('calendar')}/>
   return <><Calendar data={data} set={set} redo={redo} durable={durable}/><Coach/></>
 }
 
