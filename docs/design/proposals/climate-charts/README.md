@@ -37,3 +37,6 @@ Still under the fold at 1707 × 860: the widgets' charts (their figures are abov
 **Stand-ins:** in the July and August moments the forecast is what the house did next, outside by the hour is drawn between the day's low and high (so venting, and warmer than outside, are approximate), and the glass house's hours are made up. Weekdays are 2027's. **Checked:** 195 screens at five widths, 360 to 2560, clean. Not on a real phone.
 
 `damp-data.py` writes the figures into `data.json`; `build.py` (set `LRF`), `check.py`, `shot.py` as before.
+
+## After round 3 (December 22, 2026, 6:04 pm)
+His word: "you are making some progress but need inspiration. go look around in the world for beautiful examples please". `inspiration/ideas.html` (made by `inspiration/build.py`) draws three found ideas with House A's 2026 readings: the season as one picture (Weather Spark), tonight as a tide (Tide Guide), risk first and the nights ahead (avalanche forecasts, Oura). No picture from any of them is copied here. Corrected at the same time: House A turned damp about midnight on August 21 and House B about 2 am, not 11 pm; the log keeps standard time.
