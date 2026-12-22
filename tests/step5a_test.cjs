@@ -1173,4 +1173,433 @@ if (shared) {
       out1 && { state: out1.state, place: out1.place, wasPlace: out0.place, expectPlace, plants: out1.plants, expectPlants });
   }
 }
+// ── 15. #776: taking back two late jobs in either order restores dates, seed stock and forecast ──
+{
+  const F = req(app, 'js/forecast.js');
+  const invFile = [path.join(app, 'data/inventory.json'), path.join(path.dirname(planFile), 'inventory.json')].find(f => fs.existsSync(f));
+  const fullInv = plan.seedInventory && Array.isArray(plan.seedInventory.lots) && plan.seedInventory.lots.length
+    ? plan.seedInventory
+    : (invFile ? JSON.parse(fs.readFileSync(invFile, 'utf8')) : inv0);
+  const basePlan = { ...plan, seedInventory: fullInv };
+  const withPI = (pl, q, inv) => ({ ...withP(pl, q), seedInventory: inv || pl.seedInventory });
+  const reloadFull = pl => IO.split(JSON.parse(JSON.stringify(IO.join(pl, {})))).core;
+  const onHandOf = (inv, key, unit) => SL.lotsFor(inv, key)
+    .filter(l => l.unit === unit && l.life === 'usable')
+    .reduce((n, l) => n + Number(l.quantity), 0);
+  const weekAvail = (e, cropId, unit, weekKey) => {
+    const m = F.kept(e, { year, use: 'commercial' });
+    return F.sendShown(F.weekSupply(m, e, cropId + '|' + unit, weekKey, { use: 'commercial' }).available, unit);
+  };
+
+  // Issue #776 baseline: Marsh Spire lettuce in North Field 1 (p0001)
+  const p0 = eng.planting('p0001') || tp.p;
+  const r0 = eng.calc(p0);
+  const s0 = SL.sowing(eng, p0);
+  const y0 = eng.yieldOf(p0, r0);
+  const origDate = p0.date;
+  const origSow = iso(r0.plannedSow);
+  const origHarden = iso(eng.hardenPlanned(r0));
+  const origFirst = iso(r0.first);
+  const origSeed = onHandOf(fullInv, s0.key, s0.stockUnit);
+  const week0 = E.d2s(E.addDays(r0.first, -((r0.first.getDay() + 6) % 7)));
+  const week1 = plus(week0, 7);
+  const week2 = plus(week0, 14);
+  const origWeeks = [week0, week1, week2].map(w => weekAvail(eng, p0.cropId, y0.unit, w));
+
+  const recordTwoLate = (startPlan, pid, sOff, hOff) => {
+    const c = ctx();
+    let e = E.create(startPlan, Lib);
+    let p = e.planting(pid);
+    const sDate = plus(iso(e.calc(p).plannedSow), sOff);
+    const rSow = W.record(e, startPlan.seedInventory, p, 'sow', { date: sDate }, c);
+    let pl = reloadFull(withPI(startPlan, rSow.planting, rSow.inventory));
+    e = E.create(pl, Lib);
+    p = e.planting(pid);
+    const hDate = plus(iso(e.hardenPlanned(e.calc(p))), hOff);
+    const rHard = W.record(e, pl.seedInventory, p, 'harden', { date: hDate }, c);
+    pl = reloadFull(withPI(pl, rHard.planting, rHard.inventory));
+    return { pl, sDate, hDate, rSow, rHard };
+  };
+
+  const two = recordTwoLate(basePlan, p0.id, 3, 2);
+  const seedAfterBoth = onHandOf(two.pl.seedInventory, s0.key, s0.stockUnit);
+
+  // Order 1: take back sowing first, reload, then take back hardening off, reload
+  {
+    const c = ctx();
+    let e = E.create(two.pl, Lib);
+    const tb1 = W.takeBack(e, two.pl.seedInventory, e.planting(p0.id), 'sow', c);
+    const pl1 = reloadFull(withPI(two.pl, tb1.planting, tb1.inventory));
+    const e1 = E.create(pl1, Lib);
+    const p1 = e1.planting(p0.id);
+    const st1 = W.steps(e1, p1);
+    const h1 = st1.find(x => x.kind === 'harden');
+    const seedAfter1 = onHandOf(pl1.seedInventory, s0.key, s0.stockUnit);
+    check('#776: taking back sowing first while late hardening off survives restores seed once and keeps hardening off shift',
+      tb1.restored === null
+        && p1.date === plus(origDate, 5)
+        && !(p1.done && p1.done.sow)
+        && p1.done && p1.done.harden === two.hDate
+        && seedAfter1 === origSeed
+        && seedAfter1 > seedAfterBoth
+        && h1 && h1.late === 5
+        && W.pushed(p1, 'sow') === null
+        && W.pushed(p1, 'harden') && W.pushed(p1, 'harden').days === 5 && W.pushed(p1, 'harden').from === origDate && W.pushed(p1, 'harden').to === plus(origDate, 5),
+      { date: p1.date, done: p1.done, seed: [origSeed, seedAfterBoth, seedAfter1], hLate: h1 && h1.late, hPush: W.pushed(p1, 'harden') });
+
+    const tb2 = W.takeBack(e1, pl1.seedInventory, p1, 'harden', c);
+    const pl2 = reloadFull(withPI(pl1, tb2.planting, tb2.inventory));
+    const e2 = E.create(pl2, Lib);
+    const p2 = e2.planting(p0.id);
+    const r2 = e2.calc(p2);
+    const weeks2 = [week0, week1, week2].map(w => weekAvail(e2, p0.cropId, y0.unit, w));
+    check('#776: taking back sowing then hardening off restores original dates, seed stock and commercial forecast',
+      !!tb2.restored && tb2.restored.from === origDate && tb2.restored.days === 5
+        && p2.date === origDate
+        && !p2.done
+        && iso(r2.plannedSow) === origSow
+        && iso(e2.hardenPlanned(r2)) === origHarden
+        && iso(r2.first) === origFirst
+        && onHandOf(pl2.seedInventory, s0.key, s0.stockUnit) === origSeed
+        && JSON.stringify(weeks2) === JSON.stringify(origWeeks)
+        && W.pushed(p2, 'sow') === null && W.pushed(p2, 'harden') === null,
+      { date: p2.date, wantDate: origDate, sow: iso(r2.plannedSow), harden: iso(e2.hardenPlanned(r2)), first: iso(r2.first), weeks: weeks2, wantWeeks: origWeeks, restored: tb2.restored });
+  }
+
+  // Order 2: take back hardening off first, reload, then take back sowing, reload
+  {
+    const c = ctx();
+    let e = E.create(two.pl, Lib);
+    const tb1 = W.takeBack(e, two.pl.seedInventory, e.planting(p0.id), 'harden', c);
+    const pl1 = reloadFull(withPI(two.pl, tb1.planting, tb1.inventory));
+    const e1 = E.create(pl1, Lib);
+    const p1 = e1.planting(p0.id);
+    const st1 = W.steps(e1, p1);
+    check('#776: taking back hardening off first keeps sowing shift and seed drawn until sowing is cleared',
+      !!tb1.restored && tb1.restored.from === plus(origDate, 3) && tb1.restored.days === 2
+        && p1.date === plus(origDate, 3)
+        && p1.done && p1.done.sow === two.sDate && !p1.done.harden
+        && onHandOf(pl1.seedInventory, s0.key, s0.stockUnit) === seedAfterBoth
+        && st1[0].late === 3
+        && W.pushed(p1, 'sow') && W.pushed(p1, 'sow').days === 3 && W.pushed(p1, 'sow').from === origDate
+        && W.pushed(p1, 'harden') === null,
+      { date: p1.date, done: p1.done, sLate: st1[0].late, sPush: W.pushed(p1, 'sow') });
+
+    const tb2 = W.takeBack(e1, pl1.seedInventory, p1, 'sow', c);
+    const pl2 = reloadFull(withPI(pl1, tb2.planting, tb2.inventory));
+    const e2 = E.create(pl2, Lib);
+    const p2 = e2.planting(p0.id);
+    const r2 = e2.calc(p2);
+    const weeks2 = [week0, week1, week2].map(w => weekAvail(e2, p0.cropId, y0.unit, w));
+    check('#776: taking back hardening off then sowing restores original dates, seed stock and commercial forecast',
+      !!tb2.restored && tb2.restored.from === origDate && tb2.restored.days === 3
+        && p2.date === origDate
+        && !p2.done
+        && iso(r2.plannedSow) === origSow
+        && iso(e2.hardenPlanned(r2)) === origHarden
+        && iso(r2.first) === origFirst
+        && onHandOf(pl2.seedInventory, s0.key, s0.stockUnit) === origSeed
+        && JSON.stringify(weeks2) === JSON.stringify(origWeeks)
+        && W.pushed(p2, 'sow') === null && W.pushed(p2, 'harden') === null,
+      { date: p2.date, wantDate: origDate, first: iso(r2.first), weeks: weeks2, wantWeeks: origWeeks });
+  }
+
+  // Exact issue #776 Marsh Spire figures (310, 298, 286) when running on the made-up farm
+  if (p0.id === 'p0001') {
+    check('#776 baseline: Marsh Spire p0001 original figures match issue reproduction',
+      origDate === '2027-04-14' && origSow === '2027-03-17' && origHarden === '2027-04-07' && origFirst === '2027-06-01'
+        && origSeed === 100 && origWeeks[0] === 310 && origWeeks[1] === 298 && origWeeks[2] === 286,
+      { origDate, origSow, origHarden, origFirst, origSeed, origWeeks });
+  }
+
+  // Sweep all eligible untouched plantings: both take-back orders match original date, first pick and seasonal yield
+  {
+    let eligible = 0;
+    const mismatches = [];
+    const onePlan = (q, inv) => ({ ...basePlan, plantings: [q], seedInventory: inv || fullInv });
+    for (const p of basePlan.plantings) {
+      const r = eng.calc(p);
+      if (!r || r.rack || r.tw || !r.plannedSow || p.done || p.sowOn) continue;
+      const hd = eng.hardenPlanned(r);
+      if (!hd) continue;
+      const c = ctx();
+      const eOne0 = E.create(onePlan(p, fullInv), Lib);
+      const sRec = W.record(eOne0, fullInv, p, 'sow', { date: plus(iso(r.plannedSow), 3) }, c);
+      if (!sRec.moved) continue;
+      const invS = sRec.inventory || fullInv;
+      const eS = E.create(onePlan(sRec.planting, invS), Lib);
+      const hRec = W.record(eS, invS, sRec.planting, 'harden', { date: plus(iso(eS.hardenPlanned(eS.calc(sRec.planting))), 2) }, c);
+      if (!hRec.moved) continue;
+      eligible++;
+      const pB = hRec.planting;
+      const invB = hRec.inventory || invS;
+      const runOrder = (firstKind, secondKind) => {
+        const c2 = ctx();
+        const eA = E.create(onePlan(pB, invB), Lib);
+        const tA = W.takeBack(eA, invB, pB, firstKind, c2);
+        const invA = tA.inventory || invB;
+        const eB = E.create(onePlan(tA.planting, invA), Lib);
+        const tB = W.takeBack(eB, invA, tA.planting, secondKind, c2);
+        const eF = E.create(onePlan(tB.planting, tB.inventory || invA), Lib);
+        const rF = eF.calc(tB.planting);
+        const yF = eF.yieldOf(tB.planting, rF);
+        return { date: tB.planting.date, first: iso(rF.first), units: yF ? yF.units : null };
+      };
+      const baseY = eng.yieldOf(p, r);
+      const want = { date: p.date, first: iso(r.first), units: baseY ? baseY.units : null };
+      const o1 = runOrder('sow', 'harden');
+      const o2 = runOrder('harden', 'sow');
+      if (JSON.stringify(o1) !== JSON.stringify(want) || JSON.stringify(o2) !== JSON.stringify(want)) {
+        mismatches.push({ id: p.id, want, o1, o2 });
+      }
+    }
+    check('#776 sweep: every eligible untouched planting returns to the same date, first pick and yield in both take-back orders',
+      eligible >= 100 && mismatches.length === 0,
+      { eligible, mismatchCount: mismatches.length, sample: mismatches.slice(0, 3) });
+  }
+
+  // One late job, early or on-time jobs, and follow: false
+  {
+    const runBothOrders = (plStart, pid) => ['sow', 'harden'].map(firstKind => {
+      const secondKind = firstKind === 'sow' ? 'harden' : 'sow';
+      const c = ctx();
+      let e = E.create(plStart, Lib);
+      const a = W.takeBack(e, plStart.seedInventory, e.planting(pid), firstKind, c);
+      let pl = withPI(plStart, a.planting, a.inventory);
+      e = E.create(pl, Lib);
+      const b = W.takeBack(e, pl.seedInventory, e.planting(pid), secondKind, c);
+      return b.planting;
+    });
+    const recordPair = (sOff, hOff, opts = {}) => {
+      const c = ctx();
+      const sRec = W.record(eng, fullInv, p0, 'sow', { date: plus(origSow, sOff), ...(opts.sow || {}) }, c);
+      let pl = withPI(basePlan, sRec.planting, sRec.inventory);
+      const e1 = E.create(pl, Lib);
+      const hd = iso(e1.hardenPlanned(e1.calc(e1.planting(p0.id))));
+      const hRec = W.record(e1, pl.seedInventory, e1.planting(p0.id), 'harden', { date: plus(hd, hOff), ...(opts.harden || {}) }, c);
+      return withPI(pl, hRec.planting, hRec.inventory);
+    };
+    const cases = [
+      ['sow late + harden on time', recordPair(3, 0)],
+      ['sow late + harden early', recordPair(3, -4)],
+      ['sow on time + harden late', recordPair(0, 2)],
+      ['sow early + harden late', recordPair(-3, 2)],
+      ['both on time', recordPair(0, 0)],
+      ['both early', recordPair(-2, -1)],
+      ['sow late follow:false + harden late', recordPair(3, 2, { sow: { follow: false } })],
+      ['sow late + harden late follow:false', recordPair(3, 2, { harden: { follow: false } })]
+    ];
+    const bad = [];
+    for (const [label, plCase] of cases) {
+      const [rSH, rHS] = runBothOrders(plCase, p0.id);
+      if (rSH.date !== origDate || rHS.date !== origDate || rSH.done || rHS.done) {
+        bad.push({ label, sh: rSH.date, hs: rHS.date, want: origDate });
+      }
+    }
+    check('#776: single late, early, on-time and follow-false combinations all return to original date in both orders', bad.length === 0, bad);
+  }
+
+  // Intentional manual move between entries, W.delay between entries, and manual move after clearing first entry
+  {
+    const c = ctx();
+    const sRec = W.record(eng, fullInv, p0, 'sow', { date: plus(origSow, 3) }, c);
+    const manualDate = plus(sRec.planting.date, 5);
+    const movedP = { ...sRec.planting, date: manualDate };
+    const plMoved = withPI(basePlan, movedP, sRec.inventory);
+    const eMoved = E.create(plMoved, Lib);
+    const hRec = W.record(eMoved, plMoved.seedInventory, eMoved.planting(p0.id), 'harden', { date: plus(iso(eMoved.hardenPlanned(eMoved.calc(eMoved.planting(p0.id)))), 2) }, c);
+    const plBothMoved = reloadFull(withPI(plMoved, hRec.planting, hRec.inventory));
+
+    const clearPair = (firstKind, secondKind) => {
+      const c2 = ctx();
+      let e = E.create(plBothMoved, Lib);
+      const a = W.takeBack(e, plBothMoved.seedInventory, e.planting(p0.id), firstKind, c2);
+      const plA = reloadFull(withPI(plBothMoved, a.planting, a.inventory));
+      e = E.create(plA, Lib);
+      const b = W.takeBack(e, plA.seedInventory, e.planting(p0.id), secondKind, c2);
+      return b.planting;
+    };
+    const mSH = clearPair('sow', 'harden');
+    const mHS = clearPair('harden', 'sow');
+    check('#776: an intentional manual move between late sowing and late hardening off is preserved in both orders',
+      mSH.date === manualDate && mHS.date === manualDate && !mSH.done && !mHS.done,
+      { manualDate, mSH: mSH.date, mHS: mHS.date });
+
+    // Intentional W.delay on hardening off between late sowing and late hardening off
+    const plS = withPI(basePlan, sRec.planting, sRec.inventory);
+    const eS = E.create(plS, Lib);
+    const hPlannedS = iso(eS.hardenPlanned(eS.calc(eS.planting(p0.id))));
+    const delayedH = W.delay(eS, eS.planting(p0.id), 'harden', plus(hPlannedS, 4));
+    const delayedDate = delayedH.planting.date;
+    const plDel = withPI(plS, delayedH.planting, plS.seedInventory);
+    const eDel = E.create(plDel, Lib);
+    const hDelRec = W.record(eDel, plDel.seedInventory, eDel.planting(p0.id), 'harden', { date: plus(hPlannedS, 6) }, ctx());
+    const plDelBoth = reloadFull(withPI(plDel, hDelRec.planting, hDelRec.inventory));
+    const d1a = W.takeBack(E.create(plDelBoth, Lib), plDelBoth.seedInventory, E.create(plDelBoth, Lib).planting(p0.id), 'sow', ctx());
+    const plD1a = withPI(plDelBoth, d1a.planting, d1a.inventory);
+    const d1b = W.takeBack(E.create(plD1a, Lib), plD1a.seedInventory, E.create(plD1a, Lib).planting(p0.id), 'harden', ctx());
+    const d2a = W.takeBack(E.create(plDelBoth, Lib), plDelBoth.seedInventory, E.create(plDelBoth, Lib).planting(p0.id), 'harden', ctx());
+    const plD2a = withPI(plDelBoth, d2a.planting, d2a.inventory);
+    const d2b = W.takeBack(E.create(plD2a, Lib), plD2a.seedInventory, E.create(plD2a, Lib).planting(p0.id), 'sow', ctx());
+    check('#776: an intentional hardening-off delay between two late records is preserved in both orders',
+      d1b.planting.date === delayedDate && d2b.planting.date === delayedDate,
+      { delayedDate, sh: d1b.planting.date, hs: d2b.planting.date });
+
+    // Manual move AFTER clearing sowing first: clearing hardening off leaves the manual move intact
+    const sCleared = W.takeBack(E.create(two.pl, Lib), two.pl.seedInventory, E.create(two.pl, Lib).planting(p0.id), 'sow', ctx());
+    const afterManual = { ...sCleared.planting, date: plus(sCleared.planting.date, 6) };
+    const plAfterManual = withPI(two.pl, afterManual, sCleared.inventory);
+    const hAfterManual = W.takeBack(E.create(plAfterManual, Lib), plAfterManual.seedInventory, E.create(plAfterManual, Lib).planting(p0.id), 'harden', ctx());
+    check('#776: a manual move after clearing sowing stops hardening take-back from moving the planting',
+      hAfterManual.restored === null && hAfterManual.planting.date === afterManual.date,
+      { want: afterManual.date, got: hAfterManual.planting.date, restored: hAfterManual.restored });
+
+    // Earlier sowing cleared BEFORE a manual move to the same intermediate date + late hardening off: must NOT undo past the manual date
+    const sClearedEarly = W.takeBack(eS, plS.seedInventory, eS.planting(p0.id), 'sow', ctx());
+    const manuallyMovedBack = { ...sClearedEarly.planting, date: sRec.planting.date };
+    const plManualSame = withPI(plS, manuallyMovedBack, sClearedEarly.inventory);
+    const eManualSame = E.create(plManualSame, Lib);
+    const hAfterEarlyClear = W.record(eManualSame, plManualSame.seedInventory, eManualSame.planting(p0.id), 'harden', { date: plus(iso(eManualSame.hardenPlanned(eManualSame.calc(eManualSame.planting(p0.id)))), 2) }, ctx());
+    const plHEarly = withPI(plManualSame, hAfterEarlyClear.planting, hAfterEarlyClear.inventory);
+    const hBackEarly = W.takeBack(E.create(plHEarly, Lib), plHEarly.seedInventory, E.create(plHEarly, Lib).planting(p0.id), 'harden', ctx());
+    check('#776: a sowing already cleared before a manual move is never undone again when later hardening off is cleared',
+      hBackEarly.planting.date === sRec.planting.date && hBackEarly.restored && hBackEarly.restored.from === sRec.planting.date,
+      { want: sRec.planting.date, got: hBackEarly.planting.date, restored: hBackEarly.restored });
+  }
+
+  // Custom sowing day (sowOn): both orders restore original date AND original sowOn; manual move drops stale sowOn
+  {
+    const ownDay = plus(origSow, -5);
+    const pOwn = { ...p0, sowOn: ownDay };
+    const plOwn = withPI(basePlan, pOwn, fullInv);
+    const twoOwn = recordTwoLate(plOwn, p0.id, 3, 2);
+
+    // Order 1: sow first, then harden
+    const c1 = ctx();
+    const a1 = W.takeBack(E.create(twoOwn.pl, Lib), twoOwn.pl.seedInventory, E.create(twoOwn.pl, Lib).planting(p0.id), 'sow', c1);
+    const plA1 = reloadFull(withPI(twoOwn.pl, a1.planting, a1.inventory));
+    const b1 = W.takeBack(E.create(plA1, Lib), plA1.seedInventory, E.create(plA1, Lib).planting(p0.id), 'harden', c1);
+    const pFinal1 = reloadFull(withPI(plA1, b1.planting, b1.inventory)).plantings.find(x => x.id === p0.id);
+
+    // Order 2: harden first, then sow
+    const c2 = ctx();
+    const a2 = W.takeBack(E.create(twoOwn.pl, Lib), twoOwn.pl.seedInventory, E.create(twoOwn.pl, Lib).planting(p0.id), 'harden', c2);
+    const plA2 = reloadFull(withPI(twoOwn.pl, a2.planting, a2.inventory));
+    const b2 = W.takeBack(E.create(plA2, Lib), plA2.seedInventory, E.create(plA2, Lib).planting(p0.id), 'sow', c2);
+    const pFinal2 = reloadFull(withPI(plA2, b2.planting, b2.inventory)).plantings.find(x => x.id === p0.id);
+
+    check('#776: custom sowing day is restored alongside the planting date in both take-back orders',
+      !a1.planting.sowOn && a1.planting.date === plus(origDate, 5)
+        && pFinal1.date === origDate && pFinal1.sowOn === ownDay
+        && pFinal2.date === origDate && pFinal2.sowOn === ownDay
+        && b1.restored && b1.restored.sowOn === ownDay,
+      { a1: { date: a1.planting.date, sowOn: a1.planting.sowOn }, pFinal1: { date: pFinal1.date, sowOn: pFinal1.sowOn }, pFinal2: { date: pFinal2.date, sowOn: pFinal2.sowOn } });
+
+    // Custom sowing day + manual move between entries: stale sowOn must NOT be restored onto the manual date
+    const sOwnRec = W.record(E.create(plOwn, Lib), fullInv, pOwn, 'sow', { date: plus(ownDay, 3) }, ctx());
+    const manualOwnDate = plus(sOwnRec.planting.date, 4);
+    const plOwnMoved = withPI(plOwn, { ...sOwnRec.planting, date: manualOwnDate }, sOwnRec.inventory);
+    const eOwnMoved = E.create(plOwnMoved, Lib);
+    const hOwnRec = W.record(eOwnMoved, plOwnMoved.seedInventory, eOwnMoved.planting(p0.id), 'harden', { date: plus(iso(eOwnMoved.hardenPlanned(eOwnMoved.calc(eOwnMoved.planting(p0.id)))), 2) }, ctx());
+    const plOwnMB = withPI(plOwnMoved, hOwnRec.planting, hOwnRec.inventory);
+    const oA = W.takeBack(E.create(plOwnMB, Lib), plOwnMB.seedInventory, E.create(plOwnMB, Lib).planting(p0.id), 'sow', ctx());
+    const plOA = withPI(plOwnMB, oA.planting, oA.inventory);
+    const oB = W.takeBack(E.create(plOA, Lib), plOA.seedInventory, E.create(plOA, Lib).planting(p0.id), 'harden', ctx());
+    check('#776: a manual move between entries prevents restoring an outdated custom sowing day',
+      oB.planting.date === manualOwnDate && !oB.planting.sowOn,
+      { date: oB.planting.date, sowOn: oB.planting.sowOn, wantDate: manualOwnDate });
+  }
+
+  // Surviving later entry + re-recording sowing while hardening off stays recorded
+  {
+    const c = ctx();
+    const sCleared = W.takeBack(E.create(two.pl, Lib), two.pl.seedInventory, E.create(two.pl, Lib).planting(p0.id), 'sow', c);
+    const plS = withPI(two.pl, sCleared.planting, sCleared.inventory);
+    const eS = E.create(plS, Lib);
+    const reSow = W.record(eS, plS.seedInventory, eS.planting(p0.id), 'sow', { date: origSow }, c);
+    const plRe = withPI(plS, reSow.planting, reSow.inventory);
+    const eRe = E.create(plRe, Lib);
+    const stRe = W.steps(eRe, eRe.planting(p0.id));
+    const hClear = W.takeBack(eRe, plRe.seedInventory, eRe.planting(p0.id), 'harden', c);
+    check('#776: re-recording sowing while late hardening off survives still lets clearing hardening off restore the original date',
+      reSow.moved === null
+        && stRe.find(x => x.kind === 'harden').late === 5
+        && hClear.planting.date === origDate
+        && hClear.planting.done && hClear.planting.done.sow === origSow && !hClear.planting.done.harden,
+      { reSowMoved: reSow.moved, hLate: stRe.find(x => x.kind === 'harden').late, finalDate: hClear.planting.date, done: hClear.planting.done });
+
+    // Re-recording sowing after clearing a custom-sowOn sowing does not let the cleared sowOn hijack the new sowing's lateness
+    const ownDay2 = plus(origSow, -5);
+    const twoOwn2 = recordTwoLate(withPI(basePlan, { ...p0, sowOn: ownDay2 }, fullInv), p0.id, 3, 2);
+    const sClearOwn = W.takeBack(E.create(twoOwn2.pl, Lib), twoOwn2.pl.seedInventory, E.create(twoOwn2.pl, Lib).planting(p0.id), 'sow', ctx());
+    const plSC = withPI(twoOwn2.pl, sClearOwn.planting, sClearOwn.inventory);
+    const eSC = E.create(plSC, Lib);
+    const newPlannedSow = iso(eSC.calc(eSC.planting(p0.id)).plannedSow);
+    const reSowOwn = W.record(eSC, plSC.seedInventory, eSC.planting(p0.id), 'sow', { date: newPlannedSow }, ctx());
+    const eReOwn = E.create(withPI(plSC, reSowOwn.planting, reSowOwn.inventory), Lib);
+    const stReOwn = W.steps(eReOwn, eReOwn.planting(p0.id));
+    check('#776: a cleared sowing with a custom sowing day does not distort the lateness of a re-recorded sowing',
+      stReOwn.find(x => x.kind === 'sow').late === 0 && stReOwn.find(x => x.kind === 'harden').late === 5,
+      stReOwn.map(x => [x.kind, x.late]));
+  }
+
+  // Older histories: pre-#675/#678 entries without planned/traySlot, pre-fix clear-sow-first history, and no-follow history
+  {
+    const d1 = plus(origDate, 3);
+    const d2 = plus(origDate, 5);
+    const legacyTwo = {
+      ...p0,
+      date: d2,
+      done: { sow: plus(origSow, 3), harden: plus(origHarden, 5) },
+      workflow: {
+        history: [
+          { action: 'complete', kind: 'sow', date: plus(origSow, 3), note: '', at: '2027-03-20T12:00:00.000Z', previousActual: null, follow: { days: 3, from: origDate, to: d1 } },
+          { action: 'complete', kind: 'harden', date: plus(origHarden, 5), note: '', at: '2027-04-12T12:00:00.000Z', previousActual: null, follow: { days: 2, from: d1, to: d2 } }
+        ]
+      }
+    };
+    const plLeg = withPI(basePlan, legacyTwo, fullInv);
+    const l1 = W.takeBack(E.create(plLeg, Lib), plLeg.seedInventory, E.create(plLeg, Lib).planting(p0.id), 'sow', ctx());
+    const plL1 = withPI(plLeg, l1.planting, l1.inventory);
+    const l2 = W.takeBack(E.create(plL1, Lib), plL1.seedInventory, E.create(plL1, Lib).planting(p0.id), 'harden', ctx());
+
+    // Older history where sowing was ALREADY cleared under the buggy build before upgrading
+    const legacyAlreadyClearedSow = {
+      ...p0,
+      date: d2,
+      done: { harden: plus(origHarden, 5) },
+      workflow: {
+        history: [
+          { action: 'complete', kind: 'sow', date: plus(origSow, 3), note: '', at: '2027-03-20T12:00:00.000Z', previousActual: null, follow: { days: 3, from: origDate, to: d1 } },
+          { action: 'complete', kind: 'harden', date: plus(origHarden, 5), note: '', at: '2027-04-12T12:00:00.000Z', previousActual: null, follow: { days: 2, from: d1, to: d2 } },
+          { action: 'clear-work', kind: 'sow', previousActual: plus(origSow, 3), date: '2027-04-12', note: '', at: '2027-04-12T13:00:00.000Z' }
+        ]
+      }
+    };
+    const plPreFix = withPI(basePlan, legacyAlreadyClearedSow, fullInv);
+    const lPre = W.takeBack(E.create(plPreFix, Lib), plPreFix.seedInventory, E.create(plPreFix, Lib).planting(p0.id), 'harden', ctx());
+
+    // Older history with no follow records at all: original date stays intact
+    const legacyNoFollow = {
+      ...p0,
+      done: { sow: plus(origSow, 3), harden: plus(origHarden, 5) },
+      workflow: {
+        history: [
+          { action: 'complete', kind: 'sow', date: plus(origSow, 3), note: '', at: '2027-03-20T12:00:00.000Z', previousActual: null },
+          { action: 'complete', kind: 'harden', date: plus(origHarden, 5), note: '', at: '2027-04-12T12:00:00.000Z', previousActual: null }
+        ]
+      }
+    };
+    const plNoF = withPI(basePlan, legacyNoFollow, fullInv);
+    const nf1 = W.takeBack(E.create(plNoF, Lib), plNoF.seedInventory, E.create(plNoF, Lib).planting(p0.id), 'sow', ctx());
+    const plNF1 = withPI(plNoF, nf1.planting, nf1.inventory);
+    const nf2 = W.takeBack(E.create(plNF1, Lib), plNF1.seedInventory, E.create(plNF1, Lib).planting(p0.id), 'harden', ctx());
+
+    check('#776: older histories recover the original date whether cleared now or half-cleared before upgrading, and leave unattributed dates intact',
+      l2.planting.date === origDate && !l2.planting.done
+        && lPre.planting.date === origDate && !lPre.planting.done
+        && nf1.restored === null && nf2.restored === null && nf2.planting.date === origDate && !nf2.planting.done,
+      { l2: l2.planting.date, lPre: lPre.planting.date, nf2: nf2.planting.date, want: origDate });
+  }
+}
 finished = true;
