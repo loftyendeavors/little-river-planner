@@ -325,27 +325,37 @@
     root.dispatchEvent(new CustomEvent('lrf:leak-walk', { detail: item, cancelable: true }));
   }
 
+  const leakSign = (item, kind) => (item.signs || []).find(x => x.kind === kind) || null;
+  const leakDraw = item => leakSign(item, 'draw');
+  const leakMeter = item => leakSign(item, 'rise') || leakSign(item, 'weak') || (item.signs || []).find(x => x.points) || null;
+
   function leakFigure(item) {
-    const d = item.draw;
     if (item.open) return ['Not counted', 'Inches while the leak is open'];
+    const d = leakDraw(item);
     if (d?.measured) return [num(d.actual, 2) + ' gal', 'Measured · ' + num(d.expected, 2) + ' gal allowed by its minutes'];
     if (d) return [num(d.percent, 1) + '%', 'of what its minutes allow · estimated'];
-    const meter = item.signs[0];
+    const meter = leakMeter(item);
+    if (!meter) return ['Check on walk', 'Bed meter reading'];
+    if (meter.kind === 'weak') return [(meter.gain > 0 ? '+' : '') + num(meter.gain, 1) + ' points', 'after ' + num(meter.minutes, 1) + ' min at the bed meter'];
     return [(meter.gain > 0 ? '+' : '') + num(meter.gain, 1) + ' points', 'of usable water at the bed meter'];
   }
 
   function leakReason(item) {
     if (item.open) return 'Found on the walk · ' + whenInZone(item.open.foundAt, E.farmTimeZone(App.state.plan));
-    const meter = item.signs.find(x => x.points);
-    const d = item.draw;
+    const d = leakDraw(item);
+    const rise = leakSign(item, 'rise');
+    const weak = leakSign(item, 'weak');
     const line = d?.measured ? 'Flow meter' : d?.tank;
-    const change = meter && (meter.kind === 'rise' ? 'Meter up ' + num(meter.gain, 1) + ' points with no run or rain' :
-      'Two runs with less than a third of the usual rise');
-    return [line, d && 'Line ' + num(d.upper, 1) + '%', change].filter(Boolean).join(' · ');
+    return [
+      line,
+      d && 'Line ' + num(d.upper, 1) + '%',
+      rise && 'Meter up ' + num(rise.gain, 1) + ' points with no run or rain',
+      weak && 'Two runs with less than a third of the usual rise'
+    ].filter(Boolean).join(' · ');
   }
 
   // Keep labels outside the SVG so that an axis stays legible on the phone.
-  function leakChart(d, signal) {
+  function leakChart(d, signal, activeDraw = false) {
     const meter = !!signal;
     const measured = !meter && d.measured;
     const rows = meter ? signal.points : d.history.slice(-12);
@@ -377,7 +387,7 @@
     if (meter) plot.append(s('polyline', { points: path(values), stroke: '#1f5a99', 'stroke-width': 3, fill: 'none' }));
     for (const [i, v] of values.entries()) {
       const title = s('title', date(rows[i]) + ' · ' + num(v, 2) + unit);
-      const hot = i === values.length - 1 && (meter || d.high);
+      const hot = i === values.length - 1 && (meter || (activeDraw && d.high));
       const fill = hot ? '#d92d20' : '#3f7fc0';
       const width = 175 / rows.length;
       plot.append(measured
@@ -390,32 +400,41 @@
       h('figcaption', caption));
   }
 
-  function leakReasons(item) {
+  function leakReasons(item, tasks = []) {
     const d = item.draw;
-    const sign = kind => item.signs.find(x => x.kind === kind);
-    const reading = d ? num(d.percent, 1) + '% of what its minutes allow' : 'No draw to compare';
+    const activeDraw = leakDraw(item);
+    const rise = leakSign(item, 'rise');
+    const weak = leakSign(item, 'weak');
+    const blockage = Boolean(d?.low && tasks.some(t => t.kind === 'blockage' && (item.zoneIds || []).includes(t.zoneId)));
+    const drawSaid = activeDraw
+      ? (activeDraw.measured
+        ? num(activeDraw.actual, 2) + ' gal measured · ' + num(activeDraw.percent, 1) + '% of what its minutes allow'
+        : num(activeDraw.percent, 1) + '% of what its minutes allow')
+      : 'No sign recorded';
+    const lowSaid = blockage ? num(d.percent, 1) + '% of what its minutes allow' : 'No sign recorded';
     const row = (title, hit, said, limit) => h('li', { className: hit ? 'lk-hit' : '' },
       h('strong', title), h('p', said), note(limit));
-    const rise = sign('rise');
-    const weak = sign('weak');
     const upper = d ? 'Line ' + num(d.upper, 1) + '% · ' : '';
     const lower = d ? 'Line ' + num(d.lower, 1) + '% · ' : '';
     return h('div.lk-pair.lk-reasons', { hidden: true, dataset: { hook: 'wf-leak-signs' } },
       h('ul',
-        row('More than its minutes allow', sign('draw'), reading, upper + (d?.measured
+        row('More than its minutes allow', Boolean(activeDraw), drawSaid, upper + (d?.measured
           ? 'Learned from metered runs' : '150% until six fills, then 125% or wider if the fills vary more')),
-        row('Rise with no run', rise, rise ? leakPlace(rise) + ' · +' + num(rise.gain, 1) + ' points' : 'No sign recorded',
+        row('Rise with no run', Boolean(rise), rise ? leakPlace(rise) + ' · +' + num(rise.gain, 1) + ' points' : 'No sign recorded',
           '8 points in 6 hours, no run in the 2 hours before and no rain'),
-        row('Run with no rise', weak, weak ? leakPlace(weak) + ' · ' + num(weak.gain, 1) + ' points after ' + num(weak.minutes, 1) + ' min' : 'No sign recorded',
+        row('Run with no rise', Boolean(weak), weak ? leakPlace(weak) + ' · ' + num(weak.gain, 1) + ' points after ' + num(weak.minutes, 1) + ' min' : 'No sign recorded',
           'Less than a third of its usual rise twice running, after runs of at least 10 min'),
-        row('Less than its minutes allow', false, d?.low ? reading : 'No sign recorded', lower + 'Check for a blockage, closed valve or stalled Dosatron')),
+        row('Less than its minutes allow', blockage, lowSaid, lower + 'Check for a blockage, closed valve or stalled Dosatron')),
       h('div', item.signs.filter(x => x.points).map(signal => leakChart(null, signal)),
         !rise && !weak ? note('No bed meter sign for this leak.') : null, note('High current is a wire or solenoid check.')));
   }
 
-  function leakCard(item) {
+  function leakCard(item, tasks = []) {
     const [figure, unit] = leakFigure(item);
-    const why = leakReasons(item);
+    const activeDraw = leakDraw(item);
+    const activeMeter = leakMeter(item);
+    const chart = activeDraw ? leakChart(activeDraw, null, true) : activeMeter ? leakChart(null, activeMeter) : null;
+    const why = leakReasons(item, tasks);
     const toggle = h('button.btn', { type: 'button', 'aria-expanded': 'false', dataset: { hook: 'wf-leak-why' }, onclick: () => {
       why.hidden = !why.hidden;
       toggle.setAttribute('aria-expanded', String(!why.hidden));
@@ -428,7 +447,7 @@
         h('div.lk-actions', h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-leak-walk' } }, leakAction(item)),
           !item.open && h('button.btn', { type: 'button', onclick: dismiss, dataset: { hook: 'wf-leak-dismiss' } }, 'Not a leak'), toggle),
         note(item.open ? 'These inches leave the balance. The zone runs as approved.' : 'Until it’s checked the zone runs as approved.')),
-      item.draw ? leakChart(item.draw) : null), why);
+      chart), why);
   }
 
   // The main Map can still be waiting for its first visit on a phone.
@@ -527,7 +546,7 @@
     let selected;
     function select(item, focus) {
       if (selected !== item) {
-        detail.replaceChildren(leakCard(item));
+        detail.replaceChildren(leakCard(item, report.tasks));
         selected = item;
       }
       if (focus) {

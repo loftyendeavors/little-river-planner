@@ -1058,3 +1058,391 @@ test('Intuit’s return page reaches only the order service, says what happened 
   assert.doesNotMatch(await bad.text(),/100|<b>/);
   assert.equal(good.headers.get('referrer-policy'),'no-referrer');
 });
+
+// Stateful QuickBooks stand-in for #1083 customer contacts (emails, addresses, paper copy, create/update).
+function booksRig({production=false,customers,items}={}) {
+  const env = {BOOK:fakeBucket().bucket,QBO_SANDBOX_ID:'trial',QBO_SANDBOX_SECRET:'trial-secret',
+    ...(production?{QBO_CLIENT_ID:'real',QBO_CLIENT_SECRET:'real-secret'}:{})};
+  const calls = [], mails = [], writes = [], createdByReq = new Map();
+  let nextId = 70;
+  const qb = {
+    company:'Example Farm',
+    customers:customers || [
+      {Id:'40',SyncToken:'1',Active:true,DisplayName:'Harbor Cafe LLC',
+        PrimaryEmailAddr:{Address:'Books@Harbor.example; old@harbor.example, books@harbor.example'},
+        BillAddr:{Id:'7',Line1:'PO Box 12',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000',Lat:'41.9'},
+        ShipAddr:{Id:'8',Line1:'34 Harbor Road',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'}},
+      {Id:'41',SyncToken:'2',Active:true,DisplayName:'Dune House',
+        PrimaryEmailAddr:{Address:'desk@dune.example'},
+        BillAddr:{Id:'9',Line1:'12 Beach Rd',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'},
+        ShipAddr:{Id:'10',Line1:'12 Beach Rd',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'}},
+      {Id:'42',SyncToken:'0',Active:false,DisplayName:'Old Bistro',PrimaryEmailAddr:{Address:'old@bistro.example'}}
+    ],
+    items:items || [
+      {Id:'3',Name:'Vegetables',Type:'Service'},
+      {Id:'4',Name:'Flowers',Type:'Service'},
+      {Id:'6',Name:'Microgreens',Type:'Service'}
+    ],
+    lastInvoice:{SalesTermRef:{value:'3'},AllowOnlineCreditCardPayment:true,AllowOnlineACHPayment:false},
+    writeOutcome:null
+  };
+  const send = async (url,options={}) => {
+    calls.push({url,options});
+    const u = new URL(url), q = u.searchParams.get('query') || '', method = options.method || 'GET';
+    if (u.pathname.endsWith('/revoke')) return Response.json({});
+    if (u.pathname.endsWith('/tokens/bearer')) return Response.json({access_token:'tok-access',refresh_token:'tok-refresh',expires_in:3600});
+    if (u.pathname.includes('/companyinfo/')) return Response.json({CompanyInfo:{CompanyName:qb.company}});
+    if (u.pathname.endsWith('/pdf')) return new Response('%PDF-1.4 made up',{headers:{'content-type':'application/pdf'}});
+    if (u.pathname.endsWith('/send')) { mails.push(u); return Response.json({}); }
+    const readMatch = u.pathname.match(/\/customer\/([1-9]\d*)$/);
+    if (readMatch && method === 'GET') {
+      const c = qb.customers.find(x => x.Id === readMatch[1]);
+      return c ? Response.json({Customer:structuredClone(c)}) : new Response('missing',{status:400});
+    }
+    if (u.pathname.endsWith('/customer') && method === 'POST') {
+      const body = JSON.parse(options.body), reqId = u.searchParams.get('requestid') || '';
+      writes.push({url,reqId,body});
+      const act = typeof qb.writeOutcome === 'function' ? qb.writeOutcome({url,reqId,body}) : qb.writeOutcome;
+      if (act && typeof act === 'object') return Response.json(act);
+      if (act === 'refuse') return Response.json({Fault:{Error:[{code:'6240'}]}},{status:400});
+      if (act === 'lost-before') throw Error('network down');
+      if (body.Id) {
+        const c = qb.customers.find(x => x.Id === String(body.Id));
+        if (!c || c.SyncToken !== String(body.SyncToken)) return Response.json({Fault:{}},{status:400});
+        if (body.PrimaryEmailAddr !== undefined) c.PrimaryEmailAddr = structuredClone(body.PrimaryEmailAddr);
+        if (body.BillAddr !== undefined) c.BillAddr = structuredClone(body.BillAddr);
+        c.SyncToken = String(Number(c.SyncToken)+1);
+        if (act === 'lost-after') throw Error('reply dropped');
+        return Response.json({Customer:structuredClone(c)});
+      }
+      let made = reqId && createdByReq.get(reqId);
+      if (!made) {
+        if (qb.customers.some(x => x.DisplayName.toLowerCase() === String(body.DisplayName || '').toLowerCase())) {
+          return Response.json({Fault:{Error:[{code:'6240'}]}},{status:400});
+        }
+        made = {Id:String(++nextId),SyncToken:'0',Active:true,DisplayName:body.DisplayName,
+          ...(body.PrimaryEmailAddr ? {PrimaryEmailAddr:structuredClone(body.PrimaryEmailAddr)} : {}),
+          ...(body.BillAddr ? {BillAddr:structuredClone(body.BillAddr)} : {})};
+        qb.customers.push(made);
+        if (reqId) createdByReq.set(reqId,made);
+      }
+      if (act === 'lost-after') throw Error('reply dropped');
+      if (act === '500') return new Response('error',{status:500});
+      return Response.json({Customer:structuredClone(made)});
+    }
+    if (/from Customer/.test(q)) {
+      const includeInactive = /Active IN \(true,\s*false\)/i.test(q);
+      let list = qb.customers.filter(c => includeInactive || c.Active !== false);
+      const m = q.match(/DisplayName\s*=\s*'((?:\\.|[^'])*)'/i);
+      if (m) {
+        const want = m[1].replace(/\\'/g,"'").replace(/\\\\/g,'\\').toLowerCase();
+        list = list.filter(c => c.DisplayName.toLowerCase() === want);
+      }
+      return Response.json({QueryResponse:{Customer:structuredClone(list)}});
+    }
+    if (/from Item/.test(q)) return Response.json({QueryResponse:{Item:structuredClone(qb.items)}});
+    if (/from Invoice/.test(q)) return Response.json({QueryResponse:{Invoice:qb.lastInvoice ? [qb.lastInvoice] : []}});
+    const b = JSON.parse(options.body);
+    return Response.json({Invoice:{Id:'50',DocNumber:'1082',CustomerRef:b.CustomerRef,TotalAmt:b.Line.reduce((n,l)=>n+l.Amount,0)}});
+  };
+  const kitchens = [{id:'harbor',name:'Harbor Café'},{id:'dune',name:'Dune House'},{id:'newk',name:'New Kitchen'}];
+  const farm = (input={action:'list'},s=sheet('harbor')) => handle(env,'/farm',{input:{kitchens,...input},harvest,sheet:s,origin:'https://sync.example'},now,send);
+  const signIn = async () => {
+    const {go} = (await farm({action:'qb-connect'})).qb;
+    assert.equal(await callback(env,{code:'once',realmId:'100',state:new URL(go).searchParams.get('state')},now,send),true);
+  };
+  const confirmCompany = () => farm({action:'qb-company',company:qb.company});
+  const stored = async () => (await env.BOOK.get('quickbooks/v1'))?.text();
+  const invoices = () => calls.filter(c => /\/invoice\?requestid=/.test(c.url)).map(c => JSON.parse(c.options.body));
+  return {env,qb,calls,mails,writes,kitchens,farm,signIn,confirmCompany,stored,invoices,send};
+}
+
+test('rule 8 and 9: confirming the company is separate, sandbox falls back to a service item, real books ask and never guess',async()=>{
+  const sb = booksRig({items:[{Id:'1',Name:'Produce',Type:'Category'},{Id:'2',Name:'Box',Type:'Inventory'},{Id:'9',Name:'General Services',Type:'Service'}]});
+  await sb.signIn();
+  const before = await sb.stored();
+  await assert.rejects(sb.farm({action:'qb-contact',company:sb.qb.company,kitchen:'harbor',customer:'40',
+    emails:[{email:'books@harbor.example',who:'',on:true}],address:null,paper:false,revision:1}),/Confirm the company/);
+  assert.equal(sb.writes.length,0);
+  assert.equal(await sb.stored(),before);
+  const confirmed = await sb.confirmCompany();
+  assert.equal(confirmed.qb.confirmed,true);
+  assert.deepEqual([confirmed.qb.items.veg.item,confirmed.qb.items.flower.item,confirmed.qb.items.micro.item],['9','9','9']);
+  assert.equal(sb.writes.length,0);
+
+  const prod = booksRig({production:true,items:[{Id:'3',Name:'Vegetables',Type:'Service'},{Id:'9',Name:'Hours',Type:'Service'}]});
+  await prod.signIn();
+  const pc = await prod.confirmCompany();
+  assert.deepEqual([pc.qb.items.veg.item,pc.qb.items.flower.item,pc.qb.items.micro.item],['3','','']);
+  const updated = await prod.farm({action:'qb-items',company:prod.qb.company,revision:pc.qb.revision,items:{flower:'9',micro:'9'}});
+  assert.deepEqual([updated.qb.items.veg.item,updated.qb.items.flower.item,updated.qb.items.micro.item],['3','9','9']);
+});
+
+test('rule 1 and 2: an old record reads as its one email ticked with no address without rewriting, and QB emails and addresses deduplicate',async()=>{
+  const rig = booksRig();
+  await rig.signIn();
+  const raw = JSON.parse(await rig.stored());
+  raw.confirmed = true;
+  raw.items = {veg:'3',flower:'4',micro:'6'};
+  raw.customers = {
+    harbor:{id:'40',name:'Harbor Cafe LLC',email:'books@harbor.example',term:'3',card:true,bank:false},
+    dune:{id:'41',name:'Dune House',email:'desk@dune.example',term:'',card:false,bank:false}
+  };
+  const legacyJson = JSON.stringify(raw);
+  await rig.env.BOOK.put('quickbooks/v1',legacyJson);
+  const v = await rig.farm({action:'qb'});
+  assert.equal(await rig.stored(),legacyJson);
+  const h = v.qb.kitchens.find(k => k.id === 'harbor');
+  const d = v.qb.kitchens.find(k => k.id === 'dune');
+  assert.equal(h.ready,true);
+  assert.equal(h.address,null);
+  assert.equal(h.paper,false);
+  assert.deepEqual(h.emails,[
+    {email:'books@harbor.example',who:'',on:true,inQb:true},
+    {email:'old@harbor.example',who:'',on:false,inQb:true}
+  ]);
+  assert.equal(h.addresses.length,2);
+  assert.deepEqual(h.addresses.map(a => a.from),['Billing address in QuickBooks','Shipping address in QuickBooks']);
+  assert.equal(d.addresses.length,1);
+  assert.equal(v.billTo.harbor,'books@harbor.example');
+  assert.deepEqual(v.billing.harbor,{emails:['books@harbor.example'],address:[],paper:false,ready:true});
+  assert.equal(await rig.stored(),legacyJson);
+});
+
+test('rule 2, 3, 4, 6 and 7: Harbor Cafe saves two emails and a PO box, updates only that customer, bills and sends without unticked email or rewriting made invoice',async()=>{
+  const rig = booksRig();
+  await rig.signIn();
+  let v = await rig.confirmCompany();
+  const h0 = v.qb.kitchens.find(k => k.id === 'harbor');
+  const poBox = v.qb.people.find(p => p.id === '40').addresses[0].value;
+  // Save Dune House to 41 first, and verify updating Harbor (40) only updates 40 and updating Dune (41) only updates 41.
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'dune',customer:'41',
+    emails:[{email:'desk@dune.example',who:'Office',on:true}],address:null,paper:false,revision:v.qb.revision});
+  assert.equal(rig.writes.at(-1).body.Id,'41');
+  assert.equal(rig.writes.at(-1).body.SyncToken,'2');
+  assert.equal('BillAddr' in rig.writes.at(-1).body,false);
+  assert.deepEqual(Object.keys(rig.writes.at(-1).body).sort(),['Id','PrimaryEmailAddr','SyncToken','sparse']);
+  assert.equal(rig.qb.customers.find(c => c.Id === '41').BillAddr.Line1,'12 Beach Rd');
+
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
+    emails:[
+      {email:'books@harbor.example',who:'Dana, bookkeeper',on:true},
+      {email:'chef@harbor.example',who:'Chef',on:true},
+      {email:'old@harbor.example',who:'',on:false}
+    ],
+    address:poBox,paper:true,revision:v.qb.revision});
+  const w = rig.writes.at(-1).body;
+  assert.equal(w.Id,'40');
+  assert.equal(w.sparse,true);
+  assert.equal(w.SyncToken,'1');
+  assert.equal(w.PrimaryEmailAddr.Address,'books@harbor.example, chef@harbor.example');
+  assert.deepEqual(w.BillAddr,poBox);
+  assert.deepEqual(Object.keys(w).sort(),['BillAddr','Id','PrimaryEmailAddr','SyncToken','sparse']);
+  assert.equal(rig.qb.customers.find(c => c.Id === '41').PrimaryEmailAddr.Address,'desk@dune.example');
+  const savedHarbor = v.qb.kitchens.find(k => k.id === 'harbor');
+  assert.equal(savedHarbor.ready,true);
+  assert.equal(savedHarbor.paper,true);
+  assert.deepEqual(savedHarbor.address,poBox);
+  assert.deepEqual(v.billing.harbor,{emails:['books@harbor.example','chef@harbor.example'],address:['PO Box 12','Exampletown, MA 02000'],paper:true,ready:true});
+
+  // Harbor Cafe buys 20 heads of lettuce ($55).
+  const harborSheet = {v:1,restaurant:{id:'harbor',name:'Harbor Café'},updated:day,farm:{name:'Farm'},mondays:[week],
+    crops:[{id:'let',kind:'veg',name:'Lettuce',unit:'head',min:1,price:2.75,weekly:[50],photo:'',varieties:[]}],trays:{mixes:[]}};
+  const hStock = [{row:'let',sku:'let|head',unit:'head',week,picked:40000}];
+  await handle(rig.env,'/kitchen',{input:{action:'submit',id:crypto.randomUUID(),day,items:[{row:'let',variant:'',unit:'head',amount:20000,cents:275}]},sheet:harborSheet},now,rig.send);
+  const listed = await handle(rig.env,'/farm',{input:{action:'list'},harvest:hStock,sheet:harborSheet,origin:'https://sync.example'},now,rig.send);
+  await handle(rig.env,'/farm',{input:{action:'approve',key:listed.orders[0].key,revision:listed.revision},harvest:hStock,sheet:harborSheet,origin:'https://sync.example'},now,rig.send);
+  await drain(rig.env,rig.send,now);
+  const inv = rig.invoices()[0];
+  assert.equal(inv.CustomerRef.value,'40');
+  assert.equal(inv.BillEmail.Address,'books@harbor.example, chef@harbor.example');
+  assert.deepEqual(inv.BillAddr,poBox);
+  assert.doesNotMatch(JSON.stringify(inv),/old@harbor\.example|34 Harbor Road/);
+
+  // Send refuses any mismatched list (wrong order, missing address, unticked email) and sends only ticked list.
+  const ready = await handle(rig.env,'/farm',{input:{action:'list'},harvest:hStock,sheet:harborSheet,origin:'https://sync.example'},now,rig.send);
+  const sendOrder = to => handle(rig.env,'/farm',{input:{action:'invoice-send',key:ready.orders[0].key,revision:ready.revision,to},harvest:hStock,sheet:harborSheet,origin:'https://sync.example'},now,rig.send);
+  await assert.rejects(sendOrder(['books@harbor.example']),/address changed/);
+  await assert.rejects(sendOrder(['books@harbor.example','chef@harbor.example','old@harbor.example']),/address changed/);
+  assert.equal(rig.mails.length,0);
+
+  // Changing Harbor's address and email after the invoice is made never rewrites the made invoice, but moves where Send goes.
+  const newAddr = {Line1:'99 Dock St',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'};
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
+    emails:[{email:'billing@harbor.example',who:'AP',on:true},{email:'books@harbor.example',who:'Dana',on:true},{email:'old@harbor.example',who:'',on:false}],
+    address:newAddr,paper:false,revision:v.qb.revision});
+  assert.equal(rig.invoices().length,1);
+  const book = await (await rig.env.BOOK.get('orders/v1')).json();
+  assert.deepEqual(book.orders[0].invoice.body.BillAddr,poBox);
+  await assert.rejects(sendOrder(['books@harbor.example','chef@harbor.example']),/address changed/);
+  const sent = await sendOrder(['billing@harbor.example','books@harbor.example']);
+  assert.equal(sent.orders[0].invoice.mail.state,'sent');
+  assert.equal(rig.mails.length,1);
+  assert.equal(rig.mails[0].searchParams.get('sendTo'),'billing@harbor.example,books@harbor.example');
+  assert.doesNotMatch(rig.mails[0].searchParams.get('sendTo'),/old@harbor\.example/);
+  assert.equal(h0.customer,'');
+});
+
+test('rule 4 refusals leave QuickBooks and quickbooks/v1 untouched, and paper-only with address is ready',async()=>{
+  const rig = booksRig();
+  await rig.signIn();
+  let v = await rig.confirmCompany();
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
+    emails:[{email:'books@harbor.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision});
+  const snap = await rig.stored(), writesBefore = rig.writes.length;
+  const save = overrides => rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'dune',customer:'41',
+    emails:[{email:'desk@dune.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision,...overrides});
+  await assert.rejects(save({company:'Wrong Farm'}),/which company/);
+  await assert.rejects(save({emails:[{email:'not-an-email',who:'',on:true}]}),/email/);
+  await assert.rejects(save({emails:[{email:'a@b.co,c@d.co',who:'',on:true}]}),/email/);
+  await assert.rejects(save({address:{Line1:'12 Main St'}}),/street, town, state and ZIP/);
+  await assert.rejects(save({address:'12 Main St'}),/mailing address/);
+  await assert.rejects(save({address:{Line1:'12 Main St',City:'Town',CountrySubDivisionCode:'MA',PostalCode:'bad'}}),/street, town, state and ZIP/);
+  await assert.rejects(save({address:null,paper:true}),/paper copy/);
+  const long1 = 'a'.repeat(42)+'@example.com', long2 = 'b'.repeat(42)+'@example.com';
+  await assert.rejects(save({emails:[{email:long1,who:'',on:true},{email:long2,who:'',on:true}]}),/100 characters/);
+  await assert.rejects(save({customer:'40'}),/already matched/);
+  await assert.rejects(save({revision:v.qb.revision - 1}),/settings changed/);
+  assert.equal(rig.writes.length,writesBefore);
+  assert.equal(await rig.stored(),snap);
+
+  // QuickBooks refusal saves nothing; unsure answer saves nothing and is safe to press again.
+  rig.qb.writeOutcome = 'refuse';
+  await assert.rejects(save({}),/refused/);
+  assert.equal(await rig.stored(),snap);
+  rig.qb.writeOutcome = 'lost-before';
+  await assert.rejects(save({}),/Press Save again/);
+  assert.equal(await rig.stored(),snap);
+  rig.qb.writeOutcome = null;
+
+  // Paper copy with chosen address and no ticked emails is ready (Rule 3); without paper it is not ready.
+  const paperAddr = {Line1:'PO Box 7',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'};
+  v = await save({emails:[{email:'desk@dune.example',who:'',on:false}],address:paperAddr,paper:true});
+  assert.equal(v.qb.kitchens.find(k => k.id === 'dune').ready,true);
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'dune',customer:'41',
+    emails:[{email:'desk@dune.example',who:'',on:false}],address:paperAddr,paper:false,revision:v.qb.revision});
+  assert.equal(v.qb.kitchens.find(k => k.id === 'dune').ready,false);
+});
+
+test('rule 2 and 5: a free-form QB address passes back verbatim, and QB changes appear unticked while saved choices stand',async()=>{
+  const freeAddr = {Line1:'PO Box 12',Line2:'Wellfleet, MA 02667'};
+  const rig = booksRig({customers:[
+    {Id:'40',SyncToken:'1',Active:true,DisplayName:'Harbor Cafe',PrimaryEmailAddr:{Address:'books@harbor.example'},BillAddr:{Id:'5', ...freeAddr}}
+  ]});
+  await rig.signIn();
+  let v = await rig.confirmCompany();
+  const readBack = v.qb.people[0].addresses[0].value;
+  assert.deepEqual(readBack,freeAddr);
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
+    emails:[{email:'books@harbor.example',who:'Dana',on:true}],address:readBack,paper:false,revision:v.qb.revision});
+  assert.deepEqual(rig.writes.at(-1).body.BillAddr,freeAddr);
+
+  // Someone edits QuickBooks directly: new email and new billing address.
+  rig.qb.customers[0].PrimaryEmailAddr = {Address:'changed@harbor.example'};
+  rig.qb.customers[0].BillAddr = {Id:'6',Line1:'77 New Pier',City:'Wellfleet',CountrySubDivisionCode:'MA',PostalCode:'02667'};
+  const after = await rig.farm({action:'qb'});
+  const h = after.qb.kitchens.find(k => k.id === 'harbor');
+  assert.deepEqual(h.emails,[
+    {email:'books@harbor.example',who:'Dana',on:true,inQb:false},
+    {email:'changed@harbor.example',who:'',on:false,inQb:true}
+  ]);
+  assert.deepEqual(h.address,freeAddr);
+  assert.equal(h.addresses.length,2);
+  assert.equal(h.addresses[h.pick].value.Line2,'Wellfleet, MA 02667');
+  assert.equal(after.billTo.harbor,'books@harbor.example');
+});
+
+test('rule 4 new customer: refuses active or inactive name collisions, and replays one requestid on a repeated press',async()=>{
+  const rig = booksRig();
+  await rig.signIn();
+  let v = await rig.confirmCompany();
+  const snap = await rig.stored();
+  // Active name collision
+  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'k1',name:'Dune House',customer:'new',
+    emails:[{email:'a@dune.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/already in QuickBooks/);
+  // Inactive name collision (Active: false)
+  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'k2',name:'Old Bistro',customer:'new',
+    emails:[{email:'a@bistro.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/already in QuickBooks/);
+  assert.equal(rig.writes.length,0);
+  assert.equal(await rig.stored(),snap);
+
+  // First press creates customer in QB then reply drops -> unsure error, nothing saved to quickbooks/v1.
+  const countBefore = rig.qb.customers.length;
+  const req = {action:'qb-contact',company:rig.qb.company,kitchen:'newk',name:'New Kitchen',customer:'new',
+    emails:[{email:'chef@newk.example',who:'Chef',on:true}],
+    address:{Line1:'5 Main St',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'},
+    paper:false,revision:v.qb.revision};
+  rig.qb.writeOutcome = 'lost-after';
+  await assert.rejects(rig.farm(req),/Press Save again/);
+  assert.equal(await rig.stored(),snap);
+  assert.equal(rig.qb.customers.length,countBefore + 1);
+
+  // Repeated press sends the exact same requestid, creates no second customer, and finishes saving.
+  rig.qb.writeOutcome = null;
+  await assert.doesNotReject(async () => {
+    v = await rig.farm(req);
+  });
+  assert.equal(rig.writes.length,2);
+  assert.ok(rig.writes[0].reqId.length >= 8);
+  assert.equal(rig.writes[0].reqId,rig.writes[1].reqId);
+  assert.equal(rig.qb.customers.length,countBefore + 1);
+  assert.equal(v.qb.kitchens.find(k => k.id === 'newk').customer,'71');
+  // A third press at the old revision is refused.
+  await assert.rejects(rig.farm(req),/settings changed/);
+});
+
+test('rule 10: contact emails, addresses and QuickBooks customer names never leave the farm side',async()=>{
+  const rig = booksRig({customers:[
+    {Id:'40',SyncToken:'1',Active:true,DisplayName:'Private Books Entity LLC',
+      PrimaryEmailAddr:{Address:'secret-ap@harbor.example'},
+      BillAddr:{Line1:'PO Box 999',City:'SecretTown',CountrySubDivisionCode:'MA',PostalCode:'02667'}}
+  ]});
+  await rig.signIn();
+  let v = await rig.confirmCompany();
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
+    emails:[{email:'secret-ap@harbor.example',who:'Secret Bookkeeper',on:true}],
+    address:{Line1:'PO Box 999',City:'SecretTown',CountrySubDivisionCode:'MA',PostalCode:'02667'},
+    paper:true,revision:v.qb.revision});
+  const s = {...sheet('harbor'),restaurant:{id:'harbor',name:'Harbor Café'}};
+  const menu = await handle(rig.env,'/kitchen',{input:{action:'menu'},sheet:s},now,rig.send);
+  const sub = await handle(rig.env,'/kitchen',{input:cart(),sheet:s},now,rig.send);
+  const sum = await handle(rig.env,'/farm',{input:{action:'summary'},harvest,sheet:s},now,rig.send);
+  const book = await (await rig.env.BOOK.get('orders/v1')).json();
+  const leak = /secret-ap@harbor\.example|PO Box 999|SecretTown|Private Books Entity|Secret Bookkeeper/i;
+  for (const out of [menu,sub,sum,book.outbox || []]) {
+    assert.doesNotMatch(JSON.stringify(out),leak);
+  }
+});
+
+test('rule 4 new customer: ignores browser requestId across kitchens and refuses a mismatched or already-matched customer reply',async()=>{
+  const rig = booksRig();
+  await rig.signIn();
+  let v = await rig.confirmCompany();
+  // Two kitchens send the exact same browser requestId; server derives its own and creates two distinct customers.
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'bay',name:'Bay Kitchen',customer:'new',
+    requestId:'abcd1234',emails:[{email:'books@bay.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision});
+  const bayId = v.qb.people.find(p => p.name === 'Bay Kitchen').id;
+  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'cove',name:'Cove Kitchen',customer:'new',
+    requestId:'abcd1234',emails:[{email:'desk@cove.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision});
+  const coveId = v.qb.people.find(p => p.name === 'Cove Kitchen').id;
+  assert.notEqual(bayId,coveId);
+  assert.notEqual(rig.writes[0].reqId,'abcd1234');
+  assert.notEqual(rig.writes[0].reqId,rig.writes[1].reqId);
+  const storedAfter = JSON.parse(await rig.stored());
+  assert.equal(storedAfter.customers.bay.id,bayId);
+  assert.equal(storedAfter.customers.cove.id,coveId);
+
+  // Even if QuickBooks returns a different customer name or an Id already matched to another kitchen, refuse and save nothing.
+  const snap = await rig.stored();
+  rig.qb.writeOutcome = () => ({Customer:{Id:'99',SyncToken:'0',Active:true,DisplayName:'Bay Kitchen'}});
+  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'newk',name:'New Kitchen',customer:'new',
+    emails:[{email:'chef@newk.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/different customer/);
+  assert.equal(await rig.stored(),snap);
+
+  rig.qb.writeOutcome = () => ({Customer:{Id:bayId,SyncToken:'0',Active:true,DisplayName:'New Kitchen'}});
+  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'newk',name:'New Kitchen',customer:'new',
+    emails:[{email:'chef@newk.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/already matched/);
+  assert.equal(await rig.stored(),snap);
+});
+
+
