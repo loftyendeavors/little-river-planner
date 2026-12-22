@@ -33,6 +33,25 @@ const sheet = {
     ]}]
 }
 mount(readPublished({sheet}),[])
+{
+  // Plus and minus: small steps for a little, larger for a lot, never past the most or under the least.
+  const {nudge,everyWeek}=mod.exports
+  const basil={unit:'lb',min:.5}, head={unit:'head',min:2}
+  assert.deepEqual([nudge(basil,0,4,1),nudge(basil,.5,4,1),nudge(basil,4,4,1),nudge(basil,.5,4,-1)],[.5,1,4,0])
+  assert.deepEqual([nudge(head,0,12,1),nudge(head,2,12,1),nudge(head,12,12,1),nudge(head,3,12,-1),nudge(head,2,12,-1)],[2,3,12,2,0])
+  assert.deepEqual([nudge(head,0,132,1),nudge(head,24,132,1),nudge(head,24,132,-1),nudge(head,130,132,1),nudge(head,132,132,-1)],[10,30,20,132,130])
+  assert.equal(nudge(head,20,60,1),25)
+  // Every week: open weeks are filled, weeks set together follow, one set alone and one already sent are left.
+  const year=new Date().getFullYear()+1
+  const mondays=Array.from({length:6},(_,i)=>new Date(Date.UTC(year,6,5)+i*604800000).toISOString().slice(0,10))
+  mount(readPublished({sheet:{...sheet,mondays,crops:[{...sheet.crops[0],weekly:[4,4,4,1,0,4],varieties:[]}]}}),[])
+  const crop=rowById('basil'), q=(id,weeks,amount,state='draft')=>({id,row:'basil',variant:'',product:'Basil',unit:'lb',weeks,amount,state})
+  assert.deepEqual(everyWeek(crop,undefined,1,2,[]),{weeks:[0,1,2,5],short:1})
+  assert.deepEqual(everyWeek(crop,undefined,1,3,[q('run',[0,1,5],2),q('own',[2],1)]).weeks,[0,1,5])
+  assert.deepEqual(everyWeek(crop,undefined,2,3,[q('run',[0,1,5],2),q('own',[2],1)]).weeks,[2])
+  assert.ok(!everyWeek(crop,undefined,1,2,[q('gone',[5],1,'sent')]).weeks.includes(5))
+  mount(readPublished({sheet}),[])
+}
 assert.deepEqual(mixFor(rowById('basil')).weeks,[0,3])
 const mix = {id:'q',row:'basil',state:'draft',variant:'@mix',product:'Basil mix',unit:'lb',weeks:[0,3],amount:1}
 const named = {...mix,id:'p',variant:'purple',product:'Purple basil'}
@@ -391,7 +410,7 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.equal(on('2027-08-18').mi,1)
   assert.equal(on('2027-08-18',{mode:'Month',month:'2027-6',scope:'All'}).mi,1)
   assert.equal(on('2027-07-20',{mode:'Month',month:'2027-7',scope:'All'}).mi,1)       // a month ahead is kept
-  assert.equal(on('2027-07-20',{mode:'Month',scope:'My plan'}).scope,'My plan')
+  assert.equal(on('2027-07-20',{mode:'Month',scope:'My plan'}).scope,'My picks')
   assert.equal(on('2027-08-18',{mode:'Weekly',focus:0}).focus,4)
   assert.equal(on('2027-07-20',{mode:'Weekly',focus:5}).focus,5)
   assert.ok(!deliveryOpen(new Date('2026-12-21T12:00:00')))

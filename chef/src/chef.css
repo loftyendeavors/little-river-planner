@@ -2879,3 +2879,38 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .seasonRow .mine .mapAmount b,.seasonRow .mine .mapAmount span{font-weight:700;color:#a13c0c}
 .calendar .fieldKeys>.textAction:only-child{margin-left:auto}
 .peakTitle>span{font-weight:450;color:#50705c}
+
+/* Fewer things to read, bigger things to tap (owner, Dec 22, 2026, 12:08 pm). */
+.nudge{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#17462f;box-shadow:inset 0 0 0 1.5px #a9c4ae;cursor:pointer;touch-action:manipulation}
+.nudge:active{background:#dcebd9}
+.nudge:disabled{color:#a9b8ab;box-shadow:inset 0 0 0 1.5px #dbe4d9;cursor:default}
+.weekAsk{display:flex;align-items:center;gap:10px;width:100%}
+.weekAsk #weekFeedback{flex:1;text-align:center;font-size:15px}
+.weekAsk #weekFeedback span{color:#27513a;font-weight:600}
+.weekAsk #weekFeedback .inlineError{color:#a13c0c}
+.calendar .dateBand .fieldActions .fieldKeys{width:100%;gap:8px}
+.calendar .dateBand .fieldActions .fieldKeys:empty{display:none}
+.fieldKeys>.btn{flex:1;min-height:48px;padding-inline:8px}
+.fieldMore{display:flex;justify-content:center;gap:22px;width:100%}
+.fieldMore .textAction{min-height:44px;padding:0 8px;font-size:14px}
+.sendWords{display:block;text-align:center;margin-top:9px;font-size:14px;color:#4c6454}
+.bottomActions .farmNotes,.bottomActions .chefHelp{font-size:14px;gap:7px;font-weight:560;color:#37533e;min-height:44px}
+.calendar .bottomActions{flex-wrap:wrap}
+.scopeBar button[aria-label]{flex:0 0 44px}
+@media(max-width:719px){
+  .calendar .calendarBar h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .calendar .calendarBar{margin-top:10px}
+}
+.wish{position:relative}
+.wishPick b{padding:9px 12px 11px}
+.wishPick small{display:block;margin-top:-8px;padding:0 12px 10px;font-size:13px;color:#56695d}
+.wish .peek{position:absolute;left:0;top:0;display:flex;align-items:center;min-height:46px;padding:8px 10px 8px 8px;cursor:pointer}
+.wish .peek i{display:block;width:32px;height:32px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px #fff,0 1px 6px rgb(10 35 22/.35);background:#e5ece1}
+.wish .peek i+i{margin-left:-11px}
+.wish .peek em{font-style:normal;font-size:12px;font-weight:650;line-height:1;margin-left:-6px;padding:6px 8px;border-radius:99px;background:#fff;color:#1d4a33;box-shadow:0 1px 6px rgb(10 35 22/.3);z-index:1}
+.wishMore{border-top:1px solid #e3eae1}
+.wishAmount .nudge{width:48px;height:48px}
+.wishAmount input{flex:1 1 60px;min-width:0}
+.wishAmount select{flex:0 1 112px;padding-inline:8px}
+.addNote{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:#315b44;font-size:15px;font-weight:560}
+@media(max-width:340px){.wish .peek i:nth-child(3){display:none}.nudge{width:46px;height:46px}.wishAmount .nudge{width:44px;height:44px}.weekAsk{gap:6px}.wishAmount select{flex-basis:88px}}
