@@ -70,7 +70,7 @@
         const planting = eng.planting(out.plantingId);
         if (planting && planting.varietyId) out = { ...out, varietyId: planting.varietyId };
       }
-      const bedIds = [...new Set([...(Array.isArray(out.beds) ? out.beds : []), ...(out.bedId ? [out.bedId] : [])])];
+      const bedIds = Array.isArray(out.beds) ? [...new Set(out.beds)] : [];
       if (bedIds.length && walk && walk.date && (!out.crop || (!out.varietyId && !out.plantingId))) {
         const occ = F.occupants(eng, bedIds, walk.date);
         if (occ.length) {

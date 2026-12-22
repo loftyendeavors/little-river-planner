@@ -601,12 +601,16 @@ check('#1086 old walks without id or new fields open unchanged and refusals use 
   const snap = JSON.stringify(oldWalk);
   const oldShape = [withBook(oldWalk), asFile(oldWalk)].map(p => SH.check(p));
   const oldGuard = guard(withBook(oldWalk));
+  const oldFw = FW1086.farmWeek(engWithBook(oldWalk), JUNE28);
+  const oldProb = oldFw.walks.find(w => w.id === WALK_A_JUN28).problems[0];
+  const oldSeeds = F.sectionSignals(engWithBook(oldWalk), JUNE28, oldFw).seeds;
   const legacyCall = K.problem(BARE, A1, JUNE28, { code: 'drySpot', bedId: bedA3, photo: 'd1', at: atB(9) });
   const legacyRow = legacyCall.walks[WALK_A_JUN28].problems[`drySpot|${bedA3}`];
   return [
     oldShape.every(r => !r.unknown.length && !r.wrong.length) && !oldGuard.length
     && [...K.photoIds(oldWalk)].join() === 'old-ph'
     && K.checkinOf(oldWalk.walks[WALK_A_JUN28]).problems[0].photo === 'old-ph'
+    && oldProb && oldProb.varietyId === undefined && oldProb.crop === undefined && oldSeeds.length === 0
     && JSON.stringify(oldWalk) === snap
     && !!legacyRow && legacyRow.id === undefined && legacyRow.photos === undefined
     && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'grayMold', spots: ['corner'] }))
