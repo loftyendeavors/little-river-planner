@@ -31,6 +31,8 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **The way into the phone checks for now** (Dec 20, 2026, relayed by ChatGPT on #876, in his words: "Keep the house list and recovery controls for now"): Today → Walk keeps its house list, Back, Undo and the bed inspections still open until the full walk is drawn.
 
+**Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders. The engine follows with #1011.
+
 ## Steering: who decides, who sends, who explains
 
 **Approved by the owner, Dec 21, 2026, 1:11 pm:** "the engine decides, autopilot carries out what I approve, Scout takes readings and explains." He had called intelligent decision making and crop steering "the fundamental strength of this app" the same day (12:48 pm).
@@ -101,6 +103,11 @@ The order of work is `docs/ROADMAP.md` §2.
     - **Made chef ready** (3:46 pm, "Polish this and make it chef ready"; #1030): the page says "Not sent yet" until the farm has the plan, and varieties read by name, not by seed packet. Claude's choice under that word, for him to keep or turn back: Season shows a typical week of each month, since a chef types a week; month totals are in the crop's details.
     - **Pheasant Group plans the season from the full seed library**, all crops and microgreens, no flowers (4:36 pm). Bok choy shows a clean stand-in photo until he has his own.
     - **Season planning is a list of pictures** (4:36 pm, "do another polish run on the UI lets make this thing awesome"; #1032). Claude's choice under that word, for him to keep or turn back: a chef taps what they would use and sends one list; months, amounts and varieties are optional.
+    - **The chef's page is a picture list and a calendar, with almost no words** (owner's word Dec 22, 2026; #1049, #1058, live 2:44 pm). This replaces the interview of one card a crop, wherever it is described above, with its Yes, Maybe and No.
+      - Built for a busy, distracted chef on a phone: "most visual, intuitive, simple as possible" (12:08 pm); "no one is reading a long paragraph" (12:24 pm). Every step is guided "with the slickest and least instrusive instructions as possible": three steps (Pick, Amounts, Send) and one animated finger with two to four words. No paragraphs on a chef's page.
+      - Wicked Oyster picks from one page of crop pictures (1:09 pm, "yes please"). A crop not tapped is not picked; it is never recorded as "No thanks". Harvest months are words, never single letters (12:53 pm).
+      - A crop's varieties open in a drawer under its row, the tapped crop holding its place (12:58 pm).
+      - What the farm can grow shows faintly in a week box until the chef commits an amount (11:12 am). An amount fills "Just this week" or "Every week". At peak and My plan are gone.
   - Built in stages on fixture data first. Live email, the owner's production data, publishing a link and any change to planning figures each wait for his word; saved-data and planning changes get an independent reading (AGENTS.md §1).
 
 ## The farm at a glance: a dashboard
