@@ -39,11 +39,11 @@ export function offers(book, sheet, week) {
     const cents = Math.round(c.price * 100);
     const cap = Math.floor(c.weekly[i] * 1000);
     if (!cap || !Number.isSafeInteger(cents) || cents <= 0 || cents > 10000000 || Math.abs(cents - c.price * 100) > 1e-6) return [];
-    const row = c.id;
+    const row = c.id, kind = c.unit ? c.kind || 'veg' : 'micro';
     const remaining = Math.max(0, cap - claimed(book, sheet.restaurant.id, { row, unit }, week));
     const min = Math.ceil((c.min || 1) * 1000);
     const varieties = (c.varieties || []).filter(v => v.weeks.includes(i)).map(v => ({ id:v.id, name:v.name, photo:v.photo }));
-    return [{ row, name:c.name, photo:c.photo, unit, min, cents, cap, remaining, varieties }];
+    return [{ row, name:c.name, photo:c.photo, unit, kind, min, cents, cap, remaining, varieties }];
   });
 }
 // This is the only projection returned across the restaurant link.
@@ -87,7 +87,7 @@ export function submit(book, sheet, input, today, now) {
     check(n >= row.min && n <= row.remaining && n % (byWeight(row.unit) ? 500 : 1000) === 0 && lineCents(row,n) > 0,
       'Check the minimum, amount and remaining weekly offer.', 409);
     row.remaining -= n;
-    return { row:row.row, unit:row.unit, cents:row.cents, name:row.name, requested:n, variant, variety:v?.name || '' };
+    return { row:row.row, unit:row.unit, cents:row.cents, name:row.name, kind:row.kind, requested:n, variant, variety:v?.name || '' };
   });
   book.orders.unshift({ id, key:crypto.randomUUID(), buyer, name:sheet.restaurant.name, placed:today, at:now,
     season:seasonOf(sheet),
@@ -152,7 +152,7 @@ export function farmView(book,harvest) {
   const stock = [...availability(book,harvest).values()];
   const orders = book.orders.map(o => ({
     key:o.key, buyer:o.buyer, season:o.season, planned:!!o.planned, day:o.day, week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
-    invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id }
+    invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id, mail:o.invoice.mail && {state:o.invoice.mail.state,reason:o.invoice.mail.reason,to:o.invoice.mail.to,at:o.invoice.mail.at} }
   }));
   return { revision:book.revision, stock, orders, lineReview:true, reopen:true };
 }

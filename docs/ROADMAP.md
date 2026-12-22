@@ -2,63 +2,97 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). The queue itself is the issue labels; this page says why the order is what it is. **Rewritten Dec 19, 2026** (water and crop steering build planned).
+The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). The queue itself is the issue labels; this page says why the order is what it is. **Rewritten Dec 21, 2026:** the steering order below is approved by the owner (1:11 pm).
 
 ## Where things stand
 
-- `main` is green. The core jobs are built: map and layout, Timeline and successions, nursery (bench room, sowing tab, tray map, crew sheets), Tasks, seeds and the swap, forecast, sync with record-by-record joining, snapshots, invite links (trial), Features, the chef planning sheet and chef links.
-- The correctness work of the week of Dec 14 is done (#417 to #425, #427, #428, #339, #367 closed).
-- The first sowing of the season is **January 18, 2027**. Whatever this page puts first is about that day working.
-- **Water and crop steering:** the design is final (round 21, kept Dec 19, 5:20 pm; its drawings and `STYLE.md` arrive with #855). The build pause is lifted (Dec 19, 3:43 pm). Builders take the lowest step below whose dependencies are met; **one T3 at a time per file.**
+- The core jobs are built: map and layout, Timeline and successions, nursery (bench room, sowing tab, tray map, crew sheets), Tasks, seeds and the swap, forecast, sync with record-by-record joining, snapshots, invite links (trial), Features, the chef planning sheet and chef links.
+- The first sowing of the season is **January 18, 2027**. House A is planted **the week of March 15**.
+- **Water:** the clocks and their pages, Feed, meters, leaks, the season chart, the bed balance (#799) and the week's sizing (#800) are built. The meters' own scale, the week's approval and the feed rule are not, so the Feed and meter screens leave those parts blank or say "estimated".
+- **Walk:** leaks, the midday check and problems. No screen yet asks how the plants look, and the engine has nothing to go on without it.
+- **Engine:** it gives two answers for one week, and most of the farm's readings never reach it.
+- **Climate:** the page, its controls (switched off) and the 2026 archive. Its autopilot is not joined to the engine.
+- **Scout:** #948, not live yet.
 
 ## 1. Before January 18 (comes before everything else)
 
-| Item | Who | By |
+| Item | Who | Latest |
 |---|---|---|
+| Nursery and seed bugs: #791 first, then #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap | Antigravity | Jan 15 |
 | #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | Jan 10 |
-| #488: the variety fetch and order import services on the code on `main` (the sync service has deployed from `main` since Dec 16) | the owner's hands in Cloudflare | Jan 10 |
+| #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | Jan 10 |
 | #712: the chef link's sheet and requests kept by the sync service | Antigravity | the chef sessions, week of Dec 21 |
 
-A water build never takes a builder these items need.
+These use other files than the steering work, so they run beside it and never wait for it. A steering build never takes a builder these items need.
 
-## 2. Water and crop steering: the rules (T3, one at a time, in this order)
+## 2. One steering loop, from the walk to the valve
 
-Each touches `js/farmcore.js` and `js/farmweek.js`, so each starts only when the one before has merged. They may start now.
+**The goal:** he walks House A and says how the plants look. The engine picks one move. Water, Climate and Scout all say that same move. He approves. It is sent and read back. The next walk says whether it worked. Who does what: `docs/PRODUCT.md`, "Steering: who decides, who sends, who explains".
 
-| Step | Issue | What | By |
+**The joined-up check.** On the made-up farm one walk goes in, and every part must name the same move. It is written with #1011, and each later step adds its part. If two parts disagree, nothing merges.
+
+**Rules for the order**
+1. `js/farmcore.js` and `js/farmweek.js` take **one T3 at a time.** That queue sets the pace.
+2. No screen ships before its rule.
+3. A new screen needs his "keep it" first.
+
+### The engine queue, in this order
+
+| Slot | Issue | What | Latest |
 |---|---|---|---|
-| 2.1 | #799 | Each bed on a valve keeps its own balance; the bed that would dry out first sets the run | Jan 8 |
-| 2.2 | #800 | Autopilot sizes each week to end Sunday in Ideal; bag zones in runs a day; each zone's longest run | Jan 15 |
-| 2.3 | #801 | Each meter marked full and refill point on its own scale; "estimated" until then | Jan 22 |
-| 2.4 | #702 | Every zone's week in minutes a day, for one approval; Needs you | Jan 29 |
-| 2.5 | #856 | Feed: each element's ppm and heading, and a new recipe suggested at the fill | Feb 5 |
+| 1 | #927, #800 | A repaired zone released on the right Monday; the week sized to end Sunday in Ideal | **merged Dec 21** (#965, #973) |
+| 2 | #1008 | House forecasts start from the last day and are shown only where they beat "same as yesterday" | **merged Dec 21** |
+| 3 | **#1011** | One move a house a week. The older rule goes; targets, summary, sizing and season record follow the one that stays | Jan 8 |
+| 4 | **#1012** | The engine gets every reading the farm has, the bag drain first | Jan 15 |
+| 5 | #801, #928 | Meters on their own scale; one "too wet" line. One after the other | Jan 22 |
+| 6 | #702 | Every zone's week for one approval, which also keeps the week's move in the season record | Jan 29 |
+| 7 | #856 | Feed: each element's ppm and heading, a new recipe suggested at the fill | Feb 19 |
 
-## 3. Water and crop steering: the screens (T2, from round 21's boards and `STYLE.md`)
+### Beside it
 
-All wait for #855 to merge (they carry `paused` until then). Batched by area; one screen, one open pull request; different screens may be built side by side.
+| Line | Issue | What | Tier | Waits on | Latest |
+|---|---|---|---|---|---|
+| Walk | **#1013** | "How do the plants look?": the drawing, sent Dec 21 | drawing | his keep | Jan 8 |
+| Walk | **#1013** | The record (signs, a third stem), then the screen, tried on his phone inside House A | T3, then T2 | the drawing, for the screen only | Feb 12 |
+| Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is with him | T3 | his sign-in and the clocks turned on | Jan 8 |
+| Water | #858 | This week: Needs you, every zone's row, one approval | T2 | #702 | Feb 12 |
+| Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0, #702, #858 | Mar 12 |
+| Climate | the controls test | Every vent, fan and heater, in all three houses | the owner, at the houses | him | Jan 29 |
+| Climate | **#1014** | Climate shows the engine's targets and move, House B's two crops blended. Shown only | T3 | #1011, #1012 | Feb 12 |
+| Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
+| Scout | #948, #1005, #1006 | Live, then 40 test questions, then the farm's own records | T3, T2, T3 | one another | Jan 22 |
+| Scout | **#1016** | Scout explains the house's week | T3 | #1011, #1006 | Feb 26 |
 
-| Step | Issue | Screen | Waits for | By |
-|---|---|---|---|---|
-| 3.1 | #857 | The shared pieces: strip, pills, direction badge, zone chart with its scale and day bars, ppm chart, forecast arrow | #855 | Jan 15 |
-| 3.2 | #859 | Clocks: each station's longest run, online or offline, what waits | #857, #800 | Feb 5 |
-| 3.3 | #858 | Water, This week: Needs you, every zone's row, the zone panel, one approval | #857, #702 | Feb 13 |
-| 3.4 | #861 | Meters: the meter card, the March To do, the meter's scale | #857, #801 | **Feb 27** (must be live before the third week of March, when House A's meters are marked) |
-| 3.5 | #860 | Feed: the cards, the ppm chart, the fill table, the recipe record, the D14MZ2 | #857, #856 | Mar 5 |
-| 3.6 | #862 | The season chart on each house's page | #857, #801 | Mar 5 |
+**March 8 to 12, a dress rehearsal:** the whole loop on the made-up farm and on his phone in House A, before planting.
 
-## 4. Sending to Hydrawise (last)
+### After House A is planted
 
-- **#695**: an approved week changes each clock's program, within its longest run; an offline clock's changes wait. **Step 0** (prove the write path on clock 205 zone 4, which is empty) may run now, because a failure there changes the plan. The rest comes after steps 2 and 3.2–3.3. **By Mar 12**, before House A is planted (third week of March). The sync service deploys from `main`: T3 reading of the exact head, and the live service checked after.
+The plants settle for a week and most moves need two walks, so the first real move is about April 5.
+
+| Issue | What | Tier | Latest |
+|---|---|---|---|
+| the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | his hands | planting week |
+| **#1015** | Each house's own page, from the kept boards (replaces #478) | T2 | Apr 2 |
+| #480 | The greenhouse service follows the approved week, after the controls test and a week on watch | T3 | Apr 30 |
+| **#1018** | One damp-night rule. The count is done (#1010); he picks the line, then one evening line | T3 | his pick, then Apr 30 |
+| **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
+| filed once #1013 is built | Scout takes the walk's readings by voice, into the same record as the slider | T3 | May |
+| #897, #479 | Did it work? | T2 | after about six walks |
+
+### If time runs short
+
+- **Cut in this order:** Scout by voice, #1017, the Season and coming week screens, #856, #1016. If #695 slips, he types the approved minutes into Hydrawise himself.
+- **Never cut:** #1011, #1012, #1013, #801, #702.
+
+Dates are the latest each piece can land and still be ready for House A, not forecasts.
 
 ## After this
 
 - **Soil temperature sets first planting dates** (owner's idea, Dec 19, 3:45 pm; `docs/IDEAS.md`). For 2027 only an in-season "soil ready" To do from the meters (e.g. "Front Field South: soil at 4 in above 50 °F for five mornings"); planning dates from each garden's own record from 2028. The owner plans a WH52 in every garden (Dec 19, 6:25 pm); for the 2027 To do they must be in the field gardens by mid-March, set at about 4 in. **With it, soil temperature in the feed model** (owner, Dec 19, 5:52 pm): how fast nitrogen is released from organic matter and fertilizer, and phosphorus held back in cold soil. Rules after #856.
-- **The next water design round** (`docs/IDEAS.md`): each Hunter clock's own control page, leak inference, leaks and turgor on the walk.
-- **The rest of round 21's boards, as their own screen batch:** the house pages (`HouseA`, `HouseB`, `HouseGlass`, `HouseCuke`), the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`).
+- **The rest of round 21's boards, as their own screen batch:** the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`). The house pages are #1015.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - The shell and map trials that need the owner's preview first (#253, #254, #255).
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
-- Trials that do not gate: accessibility and WebKit (#265), a faster offline copy (#266).
 - The set-up film (#345), last.
 
 ## Rules of this page

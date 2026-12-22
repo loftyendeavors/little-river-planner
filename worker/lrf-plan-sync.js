@@ -711,7 +711,7 @@ const HS_CALLS = {
   create: `mutation planner(${HS_VARS}) { createStandardProgram(${HS_ARGS}) { id } }`,
   remove: 'mutation planner($id: Int!, $c: Int!) { deleteStandardProgram(programId: $id, controllerId: $c) }'
 };
-const HS_READ = ids => `query planner { ${ids.map(id => `c${id}: controller(controllerId: ${id}) { id programMode status { online } lastContactTime { timestamp } zones { id name number { value } } programs(includeZoneSpecific: false) { __typename id name schedulingMethod { value } monthlyWateringAdjustments ... on StandardProgram { startTimes daysRun standardProgramDayPattern ignoreRainSensor timeRange { validFrom validTo } conditionalWateringAdjustments(controllerId: ${id}) { id label } applications { zone { id number { value } } runTimeGroup { duration } } } } }`).join(' ')} }`;
+const HS_READ = ids => `query planner { ${ids.map(id => `c${id}: controller(controllerId: ${id}) { id programMode status { online } lastContactTime { timestamp } zones { id name number { value } wateringSettings { fixedWateringAdjustment } } programs(includeZoneSpecific: false) { __typename id name schedulingMethod { value } monthlyWateringAdjustments ... on StandardProgram { startTimes daysRun standardProgramDayPattern ignoreRainSensor timeRange { validFrom validTo } conditionalWateringAdjustments(controllerId: ${id}) { id label } applications { zone { id number { value } } runTimeGroup { duration } } } } }`).join(' ')} }`;
 const hsSet = env => ['HYDRAWISE_USER', 'HYDRAWISE_PASSWORD', 'HYDRAWISE_APP'].every(k => typeof env[k] === 'string' && env[k].length > 0);
 const hsOpen = env => String(env.HYDRAWISE_WRITES ?? HS.writes).split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 /** Whether this service may change that station: named in `writes` (HYDRAWISE_WRITES in its place, for the checks), or "all". */
@@ -764,10 +764,19 @@ function hsProgram(p) {
     zones: Object.fromEntries(p.applications.map(a => [a.zone.number.value, a.runTimeGroup.duration])), rules: p.conditionalWateringAdjustments.map(r => r.id).sort((a, b) => a - b), ruleNames: p.conditionalWateringAdjustments.map(r => hwText(r.label)),
     months, from: whole(p.timeRange.validFrom) ? p.timeRange.validFrom : null, to: whole(p.timeRange.validTo) ? p.timeRange.validTo : null, rain: p.ignoreRainSensor };
 }
+/** Each zone's minutes, in one order. A zone at 0 and a zone not in the program get the same water, and Hydrawise may save the one as the other: both read as none. */
+const hsWater = p => Object.entries(p.zones).filter(([, m]) => m > 0).sort((a, b) => a[0] - b[0]);
+/** What could make a program run longer or oftener than its own figures, in words, or ''. Hydrawise's rules that only hold a run back are left to do so; any it does not know is taken as one that adds. */
+function hsAdds(p) {
+  const rule = p.ruleNames.find(n => !/^forecast below|chance of rain|rainfall last/i.test(n));
+  if (rule !== undefined) return `its weather rule “${rule}”`;
+  if (p.type !== 0) return 'its program type, which sets its own minutes';
+  return p.months.some(m => m > 100) ? 'a monthly adjustment over 100%' : '';
+}
 /** What the planner sets of a program: its days, its starts, each zone's minutes. The rest is Hydrawise's and the grower's, and is sent back as it was read. */
-const hsSets = p => JSON.stringify([p.days, p.starts, Object.entries(p.zones).sort((a, b) => a[0] - b[0])]);
+const hsSets = p => JSON.stringify([p.days, p.starts, hsWater(p)]);
 /** Everything a save sends of a program, in one order: two programs are the same where this is. */
-const hsText = p => JSON.stringify([p.name, p.type, p.pattern, p.days, p.starts, Object.entries(p.zones).sort((a, b) => a[0] - b[0]), p.rules, p.months, p.from, p.to, p.rain]);
+const hsText = p => JSON.stringify([p.name, p.type, p.pattern, p.days, p.starts, hsWater(p), p.rules, p.months, p.from, p.to, p.rain]);
 /** Keep which clocks are connected; a schedule sent while a clock was away is the clock's once it has connected again. */
 const hsHear = (env, now, clocks) => hwChange(env.PLAN, state => {
   state.heard = { ...(state.heard || {}) };
@@ -781,7 +790,8 @@ async function hsReads(env, now, ids) {
     const c = data['c' + id];
     if (!c || c.id !== id || !Array.isArray(c.programs) || !Array.isArray(c.zones)) throw hwProblem(502, 'Hydrawise did not give that clock’s programs.');
     const standard = c.programMode === 'STANDARD';
-    out[id] = { standard, online: !!(c.status && c.status.online), zones: Object.fromEntries(c.zones.filter(z => z && z.number && hwWhole(z.number.value)).map(z => [z.number.value, hwText(z.name)])), programs: standard ? c.programs.map(hsProgram) : [] };
+    out[id] = { standard, online: !!(c.status && c.status.online), zones: Object.fromEntries(c.zones.filter(z => z && z.number && hwWhole(z.number.value)).map(z => [z.number.value, hwText(z.name)])),
+      percent: Object.fromEntries(c.zones.filter(z => z && z.number && hwWhole(z.number.value)).map(z => [z.number.value, (z.wateringSettings || {}).fixedWateringAdjustment])), programs: standard ? c.programs.map(hsProgram) : [] };
   }
   await hsHear(env, Math.floor(Date.now() / 1000), ids.map(id => data['c' + id])).catch(() => null);   // the programs were read, whether or not this is written down
   return out;
@@ -821,22 +831,28 @@ function hsCrowded(p) {
  * The saves that give each zone what was asked and nobody else anything else. A zone alone in its program has the program; zones that share
  * one can each have their own minutes, but its days and starts change only when every zone in it is asked the same; a zone in no program gets
  * one of its own. A zone that cannot have what was asked is refused in a sentence, and keeps what it has.
- * anyway: a schedule being put back is taken as it was, however its starts fell.
+ * A program is saved whole, so one that holds a neighbour at 0 minutes is not saved: Hydrawise's own page takes such a zone as not in the program.
+ * Nor is one that Hydrawise would run past its figures, for those are what the zone's longest run was checked against.
+ * anyway: a schedule being put back is taken as it was, whatever it was.
  */
-function hsPlan({ programs, zones }, wants, anyway) {
+function hsPlan({ programs, zones, percent }, wants, anyway) {
   const saves = [], refused = [], groups = new Map(), loose = new Map(), like = (a, b) => a.days === b.days && a.starts.join() === b.starts.join(), name = r => zones[r] || 'Zone ' + r;
   const no = (list, why) => { for (const w of list) refused.push({ relay: w.relay, why }); };
   for (const w of wants) {
     const own = programs.filter(p => Object.hasOwn(p.zones, w.relay)), key = w.days + w.starts.join();
     if (!Object.hasOwn(zones, w.relay)) no([w], 'That clock has no such zone.');
+    else if (!anyway && !(percent[w.relay] >= 0 && percent[w.relay] <= 100)) no([w], `${name(w.relay)}’s watering adjustment in Hydrawise is ${Number.isFinite(percent[w.relay]) ? percent[w.relay] + '%' : 'not known'}. Set it to 100% there first, or its runs can pass its longest.`);
     else if (own.length > 1) no([w], `${name(w.relay)} is in ${own.length} programs. Leave it in one, in Hydrawise, first.`);
     else if (own.length) groups.set(own[0], [...(groups.get(own[0]) || []), w]);
     else loose.set(key, [...(loose.get(key) || []), w]);
   }
   for (const [p, list] of groups) {
     const others = Object.keys(p.zones).map(Number).filter(r => !list.some(w => w.relay === r)), next = { ...p, days: list[0].days, starts: list[0].starts, zones: { ...p.zones, ...Object.fromEntries(list.map(w => [w.relay, w.minutes])) } };
+    const dry = others.filter(r => !p.zones[r]).map(name), adds = hsAdds(p);
     const why = p.pattern !== 'dow' ? `“${p.name}” does not run on days of the week. The planner changes only programs that do.`
-      : !list.every(w => like(w, list[0])) || (others.length && !like(list[0], p)) ? `“${p.name}” gives ${hsList(Object.keys(p.zones).map(Number).map(name))} the same days and starts. They change for all of them together, or not at all.` : anyway ? '' : hsCrowded(next);
+      : !list.every(w => like(w, list[0])) || (others.length && !like(list[0], p)) ? `“${p.name}” gives ${hsList(Object.keys(p.zones).map(Number).map(name))} the same days and starts. They change for all of them together, or not at all.` : anyway ? ''
+      : dry.length ? `“${p.name}” has ${hsList(dry)} at 0 min, and saving it could drop ${dry.length > 1 ? 'them' : 'it'}. Give ${dry.length > 1 ? 'them' : 'it'} minutes in the same send, or take ${dry.length > 1 ? 'them' : 'it'} out of the program in Hydrawise first.`
+      : adds ? `“${p.name}” can run past the minutes approved, through ${adds}. Turn that off in Hydrawise first.` : hsCrowded(next);
     if (why) no(list, why); else saves.push({ kind: hsText(next) === hsText(p) ? 'same' : 'update', relays: list.map(w => w.relay), before: p, next });
   }
   for (const list of loose.values()) {
@@ -851,23 +867,27 @@ function hsPlan({ programs, zones }, wants, anyway) {
 }
 /** Send saves one after another, then read the clock's programs once: each save took where that read holds it, whatever Hydrawise answered (null: it could not be read). */
 async function hsCarry(env, now, id, before, saves) {
+  let stop = '';   // after a pause asked for, or a sign-in refused, nothing more is sent
   for (const s of saves) {
     if (s.kind === 'same') continue;
+    if (stop) { s.unsent = true; s.error = stop; continue; }
     const p = s.next, own = s.before ? { id: s.before.id } : {};
     try {
       await hsAsk(env, now, s.kind, s.kind === 'remove' ? { ...own, c: id } : { ...own, c: id, name: p.name, type: p.type, days: p.days, starts: p.starts, zones: Object.entries(p.zones).map(([z, m]) => ({ zoneNumber: Number(z), runTimeGroupId: null, runDuration: m })),
         rules: p.rules, months: p.months, from: p.from, to: p.to, rain: p.rain });
-    } catch (error) { if (!error.hw) throw error; s.error = error.message; }
+    } catch (error) { if (!error.hw) throw error; s.error = error.message; if (error.hw === 429 || error.signin) { s.unsent = true; stop = error.message; } }
   }
   let after = null;
-  try { after = await hsRead(env, now, id); } catch (error) { if (!error.hw) throw error; }
+  if (saves.some(s => s.kind !== 'same' && !s.unsent)) try { after = await hsRead(env, now, id); } catch (error) { if (!error.hw) throw error; }
   const known = new Set(before.programs.map(p => p.id));
   for (const s of saves) {
     if (s.kind === 'same') { s.took = true; s.after = s.before; continue; }
+    if (s.unsent) { s.took = false; s.unmoved = true; s.after = s.before; continue; }
     if (!after) { s.took = null; continue; }
     const now_ = s.kind === 'create' ? after.programs.find(p => !known.has(p.id) && hsText(p) === hsText(s.next)) : after.programs.find(p => p.id === s.before.id);
     s.took = s.kind === 'remove' ? !now_ : !!now_ && hsText(now_) === hsText(s.next);
     s.after = now_ || null;
+    s.unmoved = !s.took && (s.before ? !!now_ && hsText(now_) === hsText(s.before) : !!s.error && !after.programs.some(p => !known.has(p.id)));
   }
   // a program nobody asked to change, and that did: somebody was in Hydrawise at the same moment
   const touched = new Set(saves.filter(s => s.before).map(s => s.before.id));
@@ -943,9 +963,13 @@ async function hsSend(request, env, origin, now) {
     const changed = saves.filter(s => s.before && s.kind !== 'same' && Object.hasOwn(set, s.before.id) && set[s.before.id] !== hsSets(s.before) && ask.over !== true);
     for (const s of changed) for (const relay of s.relays) refused.push({ relay, why: `“${s.before.name}” was changed in Hydrawise since the planner last set it. It now gives ${hsWords(s.before.zones[relay], s.before)}.` });
     const going = saves.filter(s => !changed.includes(s)), sending = going.filter(s => s.kind !== 'same');
-    if (sending.length) await hsKeep(env.PLAN, clock.id, kept => { for (const s of sending) for (const r of s.relays) if (!Object.hasOwn(kept.zones, r)) kept.zones[r] = { at: now, program: s.before }; });
+    let first_ = [];
+    if (sending.length) await hsKeep(env.PLAN, clock.id, kept => { first_ = []; for (const s of sending) for (const r of s.relays) if (!Object.hasOwn(kept.zones, r)) { kept.zones[r] = { at: now, program: s.before }; first_.push(r); } });
     const { others } = await hsCarry(env, now, clock.id, read, going);
     const made = going.filter(s => s.kind === 'create' && s.took).map(s => s.after.id), late = await hsLate(async () => {
+      // a zone's first change that did not go leaves no "before": the next one keeps what is there then
+      const none = sending.filter(s => s.unmoved).flatMap(s => s.relays).filter(r => first_.includes(r));
+      if (none.length) await hsKeep(env.PLAN, clock.id, kept => { for (const r of none) delete kept.zones[r]; });
       if (made.length) await hsKeep(env.PLAN, clock.id, kept => { kept.made = [...new Set([...(kept.made || []), ...made])]; });
       if (sending.length) await hsNote(env, clock, going, hwText(ask.meantFor), read.online);
     });
@@ -1577,7 +1601,7 @@ async function orderBridge(request, env, bucket, origin, token) {
       return reply(412,{error:'The harvest changed during review. Refresh orders.'});
     }
     const result = await env.ORDERS.fetch('https://orders/' + (token ? 'kitchen' : 'farm'),{
-      method:'POST',body:JSON.stringify({input,sheet:group ? undefined : sheets[0],sheets:group ? sheets : undefined,
+      method:'POST',body:JSON.stringify({input,origin:token ? undefined : new URL(request.url).origin,sheet:group ? undefined : sheets[0],sheets:group ? sheets : undefined,
         harvest:token ? undefined : harvest})
     });
     return reply(result.status,await result.json());
@@ -1696,6 +1720,17 @@ export default {
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
       if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\nScout's AI bound as RIVER_AI: ${env && env.RIVER_AI ? 'yes' : 'no (Scout answers inside the planner only)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      // Intuit sends the grower's browser back here after his sign-in. The one-time state it carries is checked by the order service.
+      if (url.pathname==='/quickbooks/callback' && request.method==='GET' && !origin && env.ORDERS) {
+        const [code,state,realmId] = ['code','state','realmId'].map(k => url.searchParams.get(k) || '');
+        const done = await env.ORDERS.fetch('https://orders/connect',{method:'POST',body:JSON.stringify({code,state,realmId})})
+          .then(r => r.json()).then(r => r.ok === true).catch(() => false);
+        return new Response(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>QuickBooks</title><p style="font:18px/1.5 system-ui;margin:15vh auto;max-width:24em;padding:0 1em">${done ?
+          'QuickBooks is signed in. Close this page, go back to Orders in the planner, and check the company name.' :
+          'QuickBooks was not connected. Close this page and press Connect QuickBooks in the planner again.'}</p></html>`,
+          { status:done ? 200 : 400, headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-frame-options':'DENY',
+            'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'"} });
+      }
       // A mail claim uses a dedicated sender credential, never a chef or planner login.
       if (url.pathname==='/order-mail' && request.method==='POST' && !origin && env.ORDERS) {
         const headers = new Headers();

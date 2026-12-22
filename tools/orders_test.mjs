@@ -5,6 +5,7 @@ import { fakeBucket } from './fake_r2.mjs';
 import worker from '../worker/lrf-plan-sync.js';
 import { handle, drain } from '../worker/orders/service.mjs';
 import { target } from '../worker/orders/quickbooks.mjs';
+import { callback } from '../worker/orders/connection.mjs';
 import { monday } from '../worker/orders/book.mjs';
 import ui from '../js/orders.js';
 import Sales from '../js/sales.js';
@@ -874,4 +875,186 @@ test('a notice already on its way when its decision is undone is corrected, and 
   assert.deepEqual(seen.map(s=>s.replace('[Ordering test] ','').split(' ·')[0]),
     ['Order requested','Reservation confirmed','Order back in review','Reservation confirmed']);
   assert.equal((await saved()).outbox.length,0);
+});
+
+// The grower's own sign-in, against a made-up Intuit. No request leaves the process.
+function signedOut({production=false}={}) {
+  const env = {BOOK:fakeBucket().bucket,QBO_SANDBOX_ID:'trial',QBO_SANDBOX_SECRET:'trial-secret',...(production?{QBO_CLIENT_ID:'real',QBO_CLIENT_SECRET:'real-secret'}:{})};
+  const calls = [], mails = [];
+  const intuit = {company:'Example Farm',mail:200,lastInvoice:{SalesTermRef:{value:'3'},AllowOnlineCreditCardPayment:true,AllowOnlineACHPayment:true}};
+  const send = async (url,options={}) => {
+    calls.push({url,options});
+    const u = new URL(url), q = u.searchParams.get('query') || '';
+    if (u.pathname.endsWith('/revoke')) return Response.json({});
+    if (u.pathname.endsWith('/tokens/bearer')) return Response.json({access_token:'tok-access',refresh_token:'tok-refresh',expires_in:3600});
+    if (u.pathname.includes('/companyinfo/')) return Response.json({CompanyInfo:{CompanyName:intuit.company}});
+    if (u.pathname.endsWith('/pdf')) return new Response('%PDF-1.4 made up',{headers:{'content-type':'application/pdf'}});
+    if (u.pathname.endsWith('/send')) { mails.push(u); if (intuit.mail==='lost') throw Error('lost'); return Response.json({},{status:intuit.mail}); }
+    if (/from Customer/.test(q)) return Response.json({QueryResponse:{Customer:[
+      {Id:'40',DisplayName:'KITCHEN A LLC',PrimaryEmailAddr:{Address:'books@a.example'}},{Id:'41',DisplayName:'Someone Else'}]}});
+    if (/from Item/.test(q)) return Response.json({QueryResponse:{Item:[{Id:'3',Name:'Vegetables'},{Id:'4',Name:'Flowers'},{Id:'6',Name:'Microgreens'}]}});
+    if (/from Invoice/.test(q)) return Response.json({QueryResponse:{Invoice:[intuit.lastInvoice]}});
+    const b = JSON.parse(options.body);
+    return Response.json({Invoice:{Id:'5',DocNumber:'202',CustomerRef:b.CustomerRef,TotalAmt:b.Line.reduce((n,l)=>n+l.Amount,0)}});
+  };
+  const farm = (input={action:'list'}) => handle(env,'/farm',{input,harvest,sheet:sheet('a'),origin:'https://sync.example'},now,send);
+  const chef = input => handle(env,'/kitchen',{input,sheet:sheet('a')},now,send);
+  const back = (more={},at=now) => callback(env,{code:'once',realmId:'100',...more},at,send);
+  const signIn = async (more) => { const {go} = (await farm({action:'qb-connect'})).qb; return back({state:new URL(go).searchParams.get('state'),...more}); };
+  const settle = (more={}) => farm({action:'qb-save',company:intuit.company,customers:{a:'40'},items:{veg:'3',micro:'6'},kitchens:[{id:'a',name:'Kitchen A'}],...more});
+  const invoices = () => calls.filter(c=>/\/invoice\?requestid=/.test(c.url)).map(c=>({url:c.url,body:JSON.parse(c.options.body)}));
+  const bill = async () => {
+    await chef(cart());
+    const v = await farm();
+    await farm({action:'approve',key:v.orders[0].key,revision:v.revision});
+    await drain(env,send,now);
+    return farm();
+  };
+  return {env,calls,mails,intuit,send,farm,chef,back,signIn,settle,invoices,bill};
+}
+test('signing in opens Intuit with a one-time state, and nothing can be billed until the company is confirmed',async()=>{
+  const {farm,back,signIn,settle,env} = signedOut();
+  assert.equal((await farm()).mode,'off');
+  const go = new URL((await farm({action:'qb-connect'})).qb.go), state = go.searchParams.get('state');
+  assert.equal(go.origin+go.pathname,'https://appcenter.intuit.com/connect/oauth2');
+  assert.equal(go.searchParams.get('redirect_uri'),'https://sync.example/quickbooks/callback');
+  assert.doesNotMatch(String(go),/trial-secret/);
+  assert.equal(await back({state:'guess'}),false);
+  assert.equal(await back({state},now+600001),false);
+  assert.equal(await back({state,realmId:'../1'}),false);
+  assert.equal(await back({state}),true);
+  assert.equal(await back({state}),false);
+  let v = await farm({action:'qb',kitchens:[{id:'a',name:'Kitchen A'}]});
+  assert.equal(v.mode,'off');
+  assert.deepEqual([v.qb.signedIn,v.qb.confirmed,v.qb.company,v.qb.mode],[true,false,'Example Farm','sandbox']);
+  assert.deepEqual([v.qb.kitchens[0].likely,v.qb.kitchens[0].customer,v.qb.items.veg.likely,v.qb.items.micro.likely],['40','','3','6']);
+  assert.doesNotMatch(JSON.stringify(v),/trial-secret|tok-access|tok-refresh|"100"/);
+  await assert.rejects(settle({company:'Another'}),/which company/);
+  await assert.rejects(settle({customers:{a:'999'}}),/Choose a customer/);
+  v = await settle();
+  assert.deepEqual([v.mode,v.billTo.a,v.qb.confirmed],['sandbox','books@a.example',true]);
+  assert.equal((await env.BOOK.get('orders/v1')),null);
+});
+test('a kitchen is billed as before: general item, crop in words, its usual terms and pay buttons',async()=>{
+  const {signIn,settle,bill,invoices} = signedOut();
+  await signIn(); await settle();
+  const v = await bill();
+  assert.equal(v.orders[0].invoice.state,'created');
+  const [{url,body}] = invoices();
+  assert.match(url,/^https:\/\/sandbox-quickbooks\.api\.intuit\.com\/v3\/company\/100\/invoice\?requestid=/);
+  assert.equal(body.CustomerRef.value,'40');
+  assert.deepEqual([body.Line[0].Description,body.Line[0].SalesItemLineDetail.ItemRef.value,body.Line[0].Amount],['Tomato · lb','3',24]);
+  assert.deepEqual([body.SalesTermRef?.value,body.BillEmail.Address,body.AllowOnlineCreditCardPayment,body.AllowOnlineACHPayment],['3','books@a.example',true,true]);
+});
+test('a tray of microgreens goes under Microgreens, and a crop with no item is held',async()=>{
+  const {signIn,settle,chef,farm,env,send,invoices} = signedOut();
+  await signIn(); await settle({items:{micro:'6'}});
+  await chef(cart({row:'micro_pea',unit:'tray',variant:'',cents:800,amount:2000}));
+  let v = await farm();
+  await farm({action:'approve',key:v.orders[0].key,revision:v.revision});
+  await drain(env,send,now);
+  assert.equal(invoices().length,1);
+  assert.equal(invoices()[0].body.Line[0].SalesItemLineDetail.ItemRef.value,'6');
+  await chef(cart()); v = await farm();
+  v = await farm({action:'approve',key:v.orders[0].key,revision:v.revision});
+  assert.equal(v.orders[0].invoice.state,'check');
+});
+test('the invoice PDF is read through the service, and one press mails it once to the address shown',async()=>{
+  const {signIn,settle,bill,farm,mails,intuit} = signedOut();
+  await signIn(); await settle();
+  let v = await bill();
+  const key = v.orders[0].key, send = more => farm({action:'invoice-send',key,revision:v.revision,to:'books@a.example',...more});
+  assert.equal(atob((await farm({action:'invoice-pdf',key})).pdf).slice(0,5),'%PDF-');
+  await assert.rejects(send({to:'other@b.example'}),/address changed/);
+  assert.equal(mails.length,0);
+  v = await send();
+  assert.equal(v.orders[0].invoice.mail.state,'sent');
+  assert.equal(mails[0].searchParams.get('sendTo'),'books@a.example');
+  assert.equal(v.orders[0].invoice.mail.lease,undefined);
+  await assert.rejects(send(),/already sent/);
+  await assert.rejects(send({again:true}),/already sent/);
+  assert.equal(mails.length,1);
+  assert.equal(intuit.mail,200);
+});
+test('two presses mail once, and a lost answer is never repeated by itself',async()=>{
+  const {signIn,settle,bill,farm,mails,intuit,env,send:fetcher} = signedOut();
+  await signIn(); await settle();
+  let v = await bill();
+  intuit.mail = 'lost';
+  const press = () => farm({action:'invoice-send',key:v.orders[0].key,revision:v.revision,to:'books@a.example'});
+  const both = await Promise.allSettled([press(),press()]);
+  assert.equal(both.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(mails.length,1);
+  await drain(env,fetcher,now+300000);
+  v = await farm();
+  assert.equal(v.orders[0].invoice.mail.state,'check');
+  await assert.rejects(press(),/already sent/);
+  assert.equal(mails.length,1);
+});
+test('an address QuickBooks refuses can be tried again',async()=>{
+  const {signIn,settle,bill,farm,mails,intuit} = signedOut();
+  await signIn(); await settle();
+  let v = await bill();
+  intuit.mail = 400;
+  const press = () => farm({action:'invoice-send',key:v.orders[0].key,revision:v.revision,to:'books@a.example'});
+  v = await press();
+  assert.equal(v.orders[0].invoice.mail.state,'failed');
+  intuit.mail = 200;
+  assert.equal((await press()).orders[0].invoice.mail.state,'sent');
+  assert.equal(mails.length,2);
+});
+test('the real keys end the trial: sign in again, confirm again, and no trial invoice is made in the real books',async()=>{
+  const {env,signIn,settle,farm,invoices,bill} = signedOut();
+  await signIn(); await settle();
+  const t = await farm({action:'qb-test'});
+  assert.equal(t.qb.test.number,'202');
+  assert.equal(t.orders.length,0);
+  assert.equal(invoices()[0].body.Line[1].Amount,12.94);
+  Object.assign(env,{QBO_CLIENT_ID:'real',QBO_CLIENT_SECRET:'real-secret'});
+  assert.equal((await farm()).mode,'off');
+  await signIn({realmId:'200'});
+  assert.equal((await farm()).mode,'off');
+  await settle();
+  assert.equal((await farm()).mode,'production');
+  await assert.rejects(farm({action:'qb-test'}),/only in the QuickBooks sandbox/);
+  await bill();
+  assert.match(invoices().at(-1).url,/^https:\/\/quickbooks\.api\.intuit\.com\/v3\/company\/200\//);
+});
+test('signing in to another company clears the matches, the same one keeps them, and disconnecting stops billing',async()=>{
+  const {signIn,settle,farm,calls,back,env} = signedOut();
+  await signIn(); await settle();
+  const again = new URL((await farm({action:'qb-connect'})).qb.go).searchParams.get('state');
+  assert.deepEqual([await back({state:again}),await back({state:again})],[true,false]);
+  assert.equal((await farm()).mode,'sandbox');
+  let v = await farm({action:'qb-disconnect'});
+  assert.equal(v.mode,'off');
+  assert.ok(calls.some(c=>c.url.endsWith('/revoke')));
+  assert.ok(!await env.BOOK.get('oauth/sandbox/100/trial'));
+  await signIn();
+  v = await farm({action:'qb',kitchens:[{id:'a',name:'Kitchen A'}]});
+  assert.deepEqual([v.mode,v.qb.kitchens[0].customer],['off','40']);
+  await signIn({realmId:'300'});
+  v = await farm({action:'qb',kitchens:[{id:'a',name:'Kitchen A'}]});
+  assert.deepEqual([v.mode,v.qb.kitchens[0].customer],['off','']);
+});
+test('saving one kitchen leaves the others matched',async()=>{
+  const {signIn,settle,farm} = signedOut();
+  await signIn(); await settle();
+  const two = [{id:'a',name:'Kitchen A'},{id:'b',name:'Kitchen B'}];
+  let v = await settle({customers:{b:'41'},items:{},kitchens:two});
+  assert.deepEqual(v.qb.kitchens.map(k=>k.customer),['40','41']);
+  v = await settle({customers:{a:''},items:{},kitchens:two});
+  assert.deepEqual(v.qb.kitchens.map(k=>k.customer),['','41']);
+  assert.equal(v.qb.items.veg.item,'3');
+});
+test('Intuit’s return page reaches only the order service, says what happened and gives nothing away',async()=>{
+  const seen = [];
+  const env = {ORDERS:{fetch:async(url,o)=>{ seen.push([url,JSON.parse(o.body)]); return Response.json({ok:seen.length===1}); }}};
+  const go = () => worker.fetch(new Request('https://sync.example/quickbooks/callback?code=c&state=s&realmId=100&x=<b>'),env,{});
+  const good = await go(), bad = await go();
+  assert.deepEqual(seen[0],['https://orders/connect',{code:'c',state:'s',realmId:'100'}]);
+  assert.deepEqual([good.status,bad.status],[200,400]);
+  assert.match(await good.text(),/signed in/);
+  assert.doesNotMatch(await bad.text(),/100|<b>/);
+  assert.equal(good.headers.get('referrer-policy'),'no-referrer');
 });

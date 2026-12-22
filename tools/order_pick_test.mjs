@@ -277,8 +277,8 @@ test('Marketable harvest and uncovered stock resolve planner crop names instead 
   const host=harvestHost();
   await ui.mount(host,async ()=>structuredClone(view),source);
   host.press('stock');
-  for (const name of ['Celeriac','Beets','Tomatoes','Pea shoots']) assert.ok(host.innerHTML.includes('<h3>'+name+'</h3>'),name);
-  assert.doesNotMatch(host.innerHTML,/<h3>[^<]*98bd921f/);
+  for (const name of ['Celeriac','Beets','Tomatoes','Pea shoots']) assert.ok(host.innerHTML.includes('<div class="fo-nm"><b>'+name+'</b>'),name);
+  assert.doesNotMatch(host.innerHTML,/<b>[^<]*98bd921f/);
 
   const deficits=ui.uncovered(view,source);
   assert.deepEqual(deficits.map(d=>d.name),['Celeriac','Zinnias · Bouquet']);
