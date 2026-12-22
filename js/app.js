@@ -155,6 +155,7 @@
       });
     }
     ops = settleLines(ops);
+    ops = settlePlaces(ops);
     if (!isSample()) ops = noted(ops);
     const prebuilt = options.prebuilt;
     const reuse = Boolean(prebuilt && ops === rawOps && prebuilt.basePlan === state.plan && prebuilt.plan && prebuilt.engine);
@@ -302,28 +303,19 @@
    * together keeps its counts). Moved into an empty bed, or only with those it came with, it keeps them (H0).
    */
   function settleLines(ops) {
-    const W = root.LRFWaterFeed;
+    const BL = root.LRFBedLines;
     const shifts = ops.filter(op => !op.kind && op.before && op.after && op.before.bedId !== op.after.bedId);
-    const moved = shifts.filter(op => op.after.tapeLines != null || op.after.tapeLinesAt != null);
-    if (!W || !moved.length) return ops;
-    const cameFrom = new Map(shifts.map(op => [op.after.id, op.before.bedId]));
+    const moved = shifts.filter(op => op.after.tapeLines != null || op.after.tapeLinesAt != null || op.after.tapeAt != null);
+    if (!BL || !moved.length) return ops;
     const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
-    return ops.map(op => {
-      if (!moved.includes(op)) return op;
-      const p = eng.planting(op.after.id), r = p && eng.calc(p);
-      if (!r) return op;
-      const [a, b] = W.spanOf(eng, p, r);
-      const held = eng.plantingsIn(p.bedId).some(q => {
-        if (q.id === p.id) return false;
-        const x = eng.calc(q);
-        if (!x) return false;
-        const [c, d] = W.spanOf(eng, q, x);
-        return c <= b && a <= d && cameFrom.get(q.id) !== op.before.bedId;
-      });
-      if (!held) return op;
-      const after = { ...op.after }; delete after.tapeLines; delete after.tapeLinesAt;
-      return { ...op, after };
-    });
+    return BL.settleMoved(eng, ops);
+  }
+  function settlePlaces(ops) {
+    const BL = root.LRFBedLines;
+    const watch = ops.filter(op => !op.kind && op.before && op.after && op.after.tapeAt != null);
+    if (!BL || !watch.length) return ops;
+    const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
+    return BL.settlePlaces(state.engine, eng, ops);
   }
   function updateBeds(ids, change, label) {
     const ops = ids.map(id => state.engine.bedOf(id)).filter(Boolean).map(before => ({ kind: 'bed', before, after: changed(before, change) }));
