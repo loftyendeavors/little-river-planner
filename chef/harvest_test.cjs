@@ -8,20 +8,14 @@ const bundle = buildSync({
 })
 const mod = {exports:{}}
 new Function('module','exports','require',bundle.outputFiles[0].text)(mod,mod.exports,require)
-const {mount, readPublished, mixFor, rowById, fits, reconcile, planFor} = mod.exports
 {
-  const {peakDays}=mod.exports
-  const kale={unit:'bunch',min:2,weekly:[6,8,16,16,9,0,12,5]}
-  const may=peakDays(kale,{weeks:[1,2,3,4,5]})
-  assert.deepEqual(may.map(d=>d.n),[8,16,16,9,0])
-  assert.deepEqual(may.filter(d=>d.highest).map(d=>d.i),[2,3])
-  assert.equal(may[1].unit,'bu')
-  assert.ok(!peakDays(kale,{weeks:[6,7]}).some(d=>d.highest))
-  const basil=peakDays({unit:'lb',min:0.5,weekly:[0,0.5,1.5]},{weeks:[0,1,2]})
-  assert.deepEqual(basil.map(d=>d.n),[0,0.5,1.5])
-  assert.equal(basil[2].unit,'lb')
-  assert.equal(peakDays({unit:'each',id:'bok_choy',weekly:[24]},{weeks:[0]})[0].unit,'hd')
+  // An unclosed block in the style sheet silently switches off every rule after it.
+  const css=require('node:fs').readFileSync(path.join(__dirname,'src/chef.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'')
+  let depth=0
+  for(const c of css){if(c==='{')depth++;if(c==='}')depth--;assert.ok(depth>=0,'one } too many in chef.css')}
+  assert.equal(depth,0,'a block in chef.css is not closed')
 }
+const {mount, readPublished, mixFor, rowById, fits, reconcile, planFor} = mod.exports
 
 const sheet = {
   v:1, farm:{name:'Test farm'}, restaurant:{id:'a',name:'Kitchen'}, updated:'2027-07-05',
@@ -33,6 +27,54 @@ const sheet = {
     ]}]
 }
 mount(readPublished({sheet}),[])
+{
+  // Plus and minus: small steps for a little, larger for a lot, never past the most or under the least.
+  const {nudge,everyWeek}=mod.exports
+  const basil={unit:'lb',min:.5}, head={unit:'head',min:2}
+  assert.deepEqual([nudge(basil,0,4,1),nudge(basil,.5,4,1),nudge(basil,4,4,1),nudge(basil,.5,4,-1)],[.5,1,4,0])
+  assert.deepEqual([nudge(head,0,12,1),nudge(head,2,12,1),nudge(head,12,12,1),nudge(head,3,12,-1),nudge(head,2,12,-1)],[2,3,12,2,0])
+  assert.deepEqual([nudge(head,0,132,1),nudge(head,24,132,1),nudge(head,24,132,-1),nudge(head,130,132,1),nudge(head,132,132,-1)],[10,30,20,132,130])
+  assert.equal(nudge(head,20,60,1),25)
+  // Every week: open weeks are filled, weeks set together follow, one set alone and one already sent are left.
+  const year=new Date().getFullYear()+1
+  const mondays=Array.from({length:6},(_,i)=>new Date(Date.UTC(year,6,5)+i*604800000).toISOString().slice(0,10))
+  mount(readPublished({sheet:{...sheet,mondays,crops:[{...sheet.crops[0],weekly:[4,4,4,1,0,4],varieties:[]}]}}),[])
+  const crop=rowById('basil'), q=(id,weeks,amount,state='draft')=>({id,row:'basil',variant:'',product:'Basil',unit:'lb',weeks,amount,state})
+  assert.deepEqual(everyWeek(crop,undefined,1,2,[]),{weeks:[0,1,2,5],short:1})
+  assert.deepEqual(everyWeek(crop,undefined,1,3,[q('run',[0,1,5],2),q('own',[2],1)]).weeks,[0,1,5])
+  assert.deepEqual(everyWeek(crop,undefined,2,3,[q('run',[0,1,5],2),q('own',[2],1)]).weeks,[2])
+  assert.ok(!everyWeek(crop,undefined,1,2,[q('gone',[5],1,'sent')]).weeks.includes(5))
+  // A week inside a request already sent never carries that request's other weeks along.
+  assert.deepEqual(everyWeek(crop,undefined,1,2,[q('sent',[0,1,5],1,'sent')]).weeks,[1,2])
+  // Months in words, with a gap said as a gap.
+  const four=[{m:4,weeks:[0]},{m:5,weeks:[1,2]},{m:6,weeks:[3]},{m:7,weeks:[4]}]
+  const {seasonWords}=mod.exports
+  assert.equal(seasonWords([0,0,3,1,1],four),'Jun–Aug')
+  assert.equal(seasonWords([2,0,0,0,1],four),'May, Aug')
+  assert.equal(seasonWords([0,0,0,0,0],four),'')
+  // The finger points at one thing at a time, in the order of the job.
+  const {hintFor}=mod.exports, on=(...there)=>q=>there.some(x=>q.includes(x)), none=()=>false
+  assert.equal(hintFor(on('.seasonMap'),none),'number')
+  assert.equal(hintFor(on('.fieldActions'),none),'every')
+  assert.equal(hintFor(q=>q==='.fieldActions'||q.includes('.nudge'),none),'plus')
+  assert.equal(hintFor(on('.unsentBar','.backKey'),none),'next')
+  assert.equal(hintFor(on('.unsentBar','.seasonMap'),none),'send')
+  assert.equal(hintFor(on('.sheet','.seasonMap'),none),'')
+  assert.equal(hintFor(on('.planningPage'),none),'crop')
+  // Wicked Oyster's pictures: pick one, then the kinds once, and never while a drawer is open.
+  const kinds='.pickPage .wish:not(.isOpen) .peek'
+  assert.equal(hintFor(on('.pickPage',kinds),none),'crop')
+  assert.equal(hintFor(on('.pickPage','.wish.isOn',kinds),none),'kinds')
+  assert.equal(hintFor(on('.pickPage','.wish.isOn',kinds,'.kindDrawer'),none),'')
+  assert.equal(hintFor(on('.pickPage','.wish.isOn',kinds),id=>id==='kinds'),'')
+  assert.equal(hintFor(on('.planningPage','.wish.isOn','.unsentBar'),none),'amount')
+  assert.equal(hintFor(on('.planningPage','.wish.isOn','.unsentBar'),id=>id==='amount'),'send')
+  // Season shows what the kitchen asked for in most weeks of a month.
+  const asked=(...n)=>n.map(planned=>({planned}))
+  assert.equal(mod.exports.usualPlan(asked(0,3,3,5),{weeks:[0,1,2,3]}),3)
+  assert.equal(mod.exports.usualPlan(asked(0,0),{weeks:[0,1]}),0)
+  mount(readPublished({sheet}),[])
+}
 assert.deepEqual(mixFor(rowById('basil')).weeks,[0,3])
 const mix = {id:'q',row:'basil',state:'draft',variant:'@mix',product:'Basil mix',unit:'lb',weeks:[0,3],amount:1}
 const named = {...mix,id:'p',variant:'purple',product:'Purple basil'}
@@ -357,6 +399,16 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.ok(choicesDue(changed,told))
   assert.ok(choicesDue(chef,answersIn(changed)))
   assert.ok(!choicesDue({...changed,retaking:true},told))
+  // Unpicking the last crop is told to a farm that holds a pick, and to no other. Its favorites go with it.
+  const {tapPick}=mod.exports
+  const none={status:'done',step:0,picks:{},hearts:{},requests:[],batches:[]}
+  const one=tapPick({...none,hearts:{basil:['purple']}},'basil')
+  assert.deepEqual([one.picks,one.hearts],[{basil:'yes'},{basil:['purple']}])
+  const off=tapPick(one,'basil')
+  assert.deepEqual([off.picks,off.hearts],[{},{}])
+  assert.ok(choicesDue(off,answersIn(one)))
+  assert.ok(!choicesDue(off,answersIn(off)))
+  assert.ok(!choicesDue(off,''))
   // A sheet that loses a crop is not a change of answer.
   const other=structuredClone(sheet); other.crops[0].id='kale'
   mount(readPublished({sheet:other}),[])
@@ -391,7 +443,7 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.equal(on('2027-08-18').mi,1)
   assert.equal(on('2027-08-18',{mode:'Month',month:'2027-6',scope:'All'}).mi,1)
   assert.equal(on('2027-07-20',{mode:'Month',month:'2027-7',scope:'All'}).mi,1)       // a month ahead is kept
-  assert.equal(on('2027-07-20',{mode:'Month',scope:'My plan'}).scope,'My plan')
+  assert.equal(on('2027-07-20',{mode:'Month',scope:'My plan'}).scope,'My picks')
   assert.equal(on('2027-08-18',{mode:'Weekly',focus:0}).focus,4)
   assert.equal(on('2027-07-20',{mode:'Weekly',focus:5}).focus,5)
   assert.ok(!deliveryOpen(new Date('2026-12-21T12:00:00')))
