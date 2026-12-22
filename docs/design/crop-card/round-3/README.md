@@ -1,0 +1,14 @@
+# Crop card, design round 3 (Dec 22, 2026)
+
+A drawing, not a build: no pull request, nothing in the app changes until the owner says "keep it". It lives on this branch so the next session can fetch it (an archive kept as text in the project could not be unpacked).
+
+    git fetch origin main && sh tests/setup.sh            # needs full history: git fetch --unshallow origin main
+    mkdir -p /home/claude/kit && cp docs/design/crop-card/round-3/* /home/claude/kit/
+    # the plan is not kept here: see "The preview's plan" in the project note claude/crop-card-round-3-2026-12-22.md
+    node /home/claude/kit/plan.cjs "$PWD" /tmp/lrf-work/app/data/plan.json /home/claude/kit
+    sh /home/claude/kit/build.sh                          # /tmp/cc/Crop-card-round-3.html
+    cd /home/claude/kit && python3 acts.py                # 49 lines: every pull and typed figure, and its Undo
+    python3 fits.py                                       # every planting's card: how many fit a 1707 x 860 window
+    python3 phone.py                                      # a drip line pulled by touch at 390 wide
+
+`cropcard.js` is the card, `cropcard.css` goes at the end of `css/app.css`, `patch.py` wires it into `js/card.js` and `index.html`.
