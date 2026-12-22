@@ -39,15 +39,6 @@
           crop: () => 'No known cost', due: '04-01', todo: v => `At the controller, turn on Dehumidify at ${v}% humidity, nights only, in ${who}. Off from mid-June to September 1.`,
           why: 'The controller has its own Dehumidify mode: when the air passes the humidity you set, it vents, warms the house, and vents again. The vents alone can’t do this, because they open only when a house is warmer than its set point. In July and August the air outside is as damp, so it would burn gas for little. It is set at the controller, not from here.' };
       }
-      if (s.id === 'shade') {
-        return { ...s, icon: 'sun', title: 'Pull shade by 9 am on hot days', sub: `${who}. Any day that will pass 90 °F.`, stops: [0, 30, 50], say: v => (v ? v + '%' : 'None'), lo: 0, hi: 50, start: 0,
-          crop(v, shown) {
-            const lost = shown.filter(h => s.lightLost[h] && s.lightLost[h][v / 100] !== null).map(h => (shown.length > 1 ? name(h) + ' ' : '') + s.lightLost[h][v / 100] + '%');
-            return 'Less light for the season' + (lost.length ? ': ' + lost.join(', ') : '');
-          },
-          due: '05-01', todo: v => `Hot days: pull ${v}% shade by 9 am when 90 °F is coming`,
-          why: 'Fruit crops lose about 0.7 to 1% of their pounds for each 1% of light. Cloth left on all summer did worse in trials: 50% cut marketable peppers 29% in Iowa, and 30% cut tunnel tomatoes about 40% one season and little the next in Georgia. Heat costs fruit too, so try it on one house first. This takes last season as one with no cloth up.' };
-      }
       return { ...s, icon: 'flame', title: `Warm ${first} on late-summer nights`, sub: 'July 20 to September 9, the damp weeks drying can’t reach.', stops: [s.home, ...s.at], unit: ' °F', lo: s.guide[0] - 1, hi: Math.max(...s.at) + 1, band: s.guide, start: s.home,
         crop: v => `Nights about ${Math.max(1, Math.round(s.warmer[v]))} °F warmer than the ${s.averaged} °F they averaged`, due: '07-20', todo: v => `Set ${first}’s night heat to ${v} °F, and back to ${s.home} °F on September 10`,
         why: `Those nights already averaged ${s.averaged} °F, over the ${s.guide[0]} to ${s.guide[1]} °F tomatoes want, and warmer nights make thinner plants.` };
@@ -56,19 +47,18 @@
   function checksOf(found, name) {
     return found.map(c => {
       const who = name(c.house);
-      if (c.id === 'lit') return { ...c, icon: 'flame', ask: `Does ${who}’s Heat 1 light?`, ok: 'It lights', no: 'It doesn’t', due: '03-01', fix: `Fix ${who}’s Heat 1 before planting`,
+      if (c.id === 'lit') return { ...c, icon: 'flame', ask: `Does ${who}’s Heat 1 fire up?`, ok: 'It does', no: 'It doesn’t', due: '03-01', fix: `Fix ${who}’s Heat 1 before planting`,
         sub: `On ${c.nights} nights it was called for about ${c.hours} h a day, and the house still averaged ${c.night} °F on a ${c.setPoint} °F set point.` };
       if (c.id === 'wide') return { ...c, icon: 'vent', ask: `Do ${who}’s vents open all the way?`, ok: 'They do', no: 'They don’t', due: '05-01', fix: `Fix ${who}’s vents before May`,
         sub: `On ${c.days} days with both houses’ vents sent wide open, ${who} peaked higher on ${c.hotter}, by about ${c.by} °F.` };
-      return { ...c, icon: 'flame', ask: `Is only Heat 1 heating ${who}?`, ok: 'Only Heat 1', no: 'Something else', due: '04-01', fix: `Turn off the other heat in ${who}`,
-        sub: `On ${c.nights} nights it held about ${c.night} °F on a ${c.setPoint} °F set point, with Heat 1 nearly off.` };
+      return { ...c, icon: 'flame', ask: `Was another heater running in ${who}?`, ok: 'No', no: 'It was', due: '04-01', fix: `Check the other heater’s thermostat in ${who} before the season`, unpriced: true,
+        sub: `On ${c.nights} nights it held about ${c.night} °F on a ${c.setPoint} °F set point, with Heat 1 nearly off. A backup heater on its own thermostat can do this.` };
     });
   }
 
   const path = (d, how) => `<path d="${d}" ${how}/>`, line = w => `fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`, full = 'fill="currentColor"';
   const ICON = {
-    flame: path('M24 11c2 6 9 9 9 17a9 9 0 0 1-18 0c0-4 2-6 4-8c0 3 1 4 3 5c-1-6 0-10 2-14Z', full), drop: path('M24 10C29 17 33 22 33 28a9 9 0 0 1-18 0c0-6 4-11 9-18Z', full), vent: path('M15 19L33 12M15 28L33 21M15 37L33 30', line(4.4)),
-    sun: path('M24 17.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13Z', full) + path('M24 10.5v1.5M24 36v1.5M10.5 24h1.5M36 24h1.5M14.5 14.5l1 1M32.5 32.5l1 1M33.5 14.5l-1 1M15.5 32.5l-1 1', line(3))
+    flame: path('M24 11c2 6 9 9 9 17a9 9 0 0 1-18 0c0-4 2-6 4-8c0 3 1 4 3 5c-1-6 0-10 2-14Z', full), drop: path('M24 10C29 17 33 22 33 28a9 9 0 0 1-18 0c0-6 4-11 9-18Z', full), vent: path('M15 19L33 12M15 28L33 21M15 37L33 30', line(4.4))
   };
   const icon = name => `<svg class="cs-ic" viewBox="0 0 48 48" aria-hidden="true">${ICON[name]}</svg>`;
   const arrow = down => `<svg class="cs-way" viewBox="0 0 19 21" aria-hidden="true">${path(down ? 'M9.5 2V18M2.5 11.5L9.5 18.5L16.5 11.5' : 'M9.5 19V3M2.5 9.5L9.5 2.5L16.5 9.5', line(4))}</svg>`;
@@ -92,7 +82,7 @@
         if (isSet(x)) {
           const v = x.stops[x.id in over ? over[x.id] : at[x.id]];
           if (v === x.stops[0]) continue;
-          m[x.id] = x.id === 'shade' ? v / 100 : x.id === 'dry' ? true : v;
+          m[x.id] = x.id === 'dry' ? true : v;
         } else if (x.id in over ? over[x.id] : said[x.id] === 'no') m[x.id] = x.id === 'wide' ? x.by : true;
       }
       return m;
@@ -190,7 +180,7 @@
         ar.style.left = `calc(${place(Math.min(x, x0))} + var(--h))`;
         ar.style.right = `calc(100% - ${place(Math.max(x, x0))} + var(--h))`;
         r.querySelectorAll('.cs-tick').forEach((t, j) => t.classList.toggle('on', j === i || !j));
-        r.querySelector('.cs-im').innerHTML = i ? effectHTML(effect(s)) + `<span class="cs-crop">${nb('Crop: ' + s.crop(v, shownHouses().filter(h => s.houses.includes(h))).replace(/^./, c => c.toLowerCase()))}</span>` : `<span class="cs-as">As in ${year}. Move it to see.</span>`;
+        r.querySelector('.cs-im').innerHTML = i ? effectHTML(effect(s)) + `<span class="cs-crop">${nb('Crop: ' + s.crop(v).replace(/^./, c => c.toLowerCase()))}</span>` : `<span class="cs-as">As in ${year}. Move it to see.</span>`;
         const w = r.querySelector('.cs-wt');
         w.hidden = why !== s.id;
         w.innerHTML = nb(s.why);
@@ -200,7 +190,7 @@
         const r = $(`.cs-q[data-id=${q.id}]`), a = said[q.id], e = effect(q, { [q.id]: true });
         r.querySelectorAll('[data-a]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.a === a)));
         const less = e.filter(z => z.by < 0).map(z => TOTAL[z.k][2](-z.by) + ' ' + TOTAL[z.k][1]).join(', ');
-        r.querySelector('.cs-im').innerHTML = a === 'ok' ? '<span class="cs-as">Nothing to fix</span>' : a === 'no' ? effectHTML(e) : less ? `<span class="cs-as">${nb('If not, fixing it takes off ' + less)}</span>` : '';
+        r.querySelector('.cs-im').innerHTML = a === 'ok' ? '<span class="cs-as">Nothing to fix</span>' : q.unpriced ? '<span class="cs-as">Its gas is not in the total: it isn’t logged</span>' : a === 'no' ? effectHTML(e) : less ? `<span class="cs-as">${nb('If not, fixing it takes off ' + less)}</span>` : '';
       }
       foot();
     }
@@ -211,7 +201,7 @@
       $('.cs-end').innerHTML = (kept.length ? `<section class="card cs-did" aria-label="On your To do"><header class="cs-grp"><h3>On your To do</h3></header><ul>${kept.map(t => `<li><label><input type="checkbox" data-task="${esc(t.id)}"${t.done ? ' checked' : ''}><time>${t.due ? day(t.due) : ''}</time><span>${nb(t.text)}</span></label></li>`).join('')}</ul></section>` : '') +
         (same ? '' : `<button type="button" class="btn primary cs-go" data-do="add" data-hook="season-add"${want.length || kept.length ? '' : ' disabled'}>${kept.length ? 'Update To do' : want.length ? `Add ${want.length} to To do` : 'Nothing to add yet'}</button>`) +
         (moved ? '<button type="button" class="btn" data-do="back">Back to suggested</button>' : '') +
-        `<details class="cs-fine"><summary>How ${year + 1} is worked out</summary><p>${nb(`Estimates for April 2 to November 12, and the likely range for each, with ${year}’s weather and what the vents and heaters really did each night. A damp night averages 85% humidity or more; Glass GH has no humidity sensor. Each effect is what that change adds after the ones above it. Gas is Houses A and B at 2 therms an hour and $1.977 a therm, not checked against a bill. Nothing here is sent to a controller.`)}</p></details>`;
+        `<details class="cs-fine"><summary>How ${year + 1} is worked out</summary><p>${nb(`Estimates for April 2 to November 12, and the likely range for each, with ${year}’s weather and what the vents and heaters really did each night. A damp night averages 85% humidity or more; Glass GH has no humidity sensor. Each effect is what that change adds after the ones above it. Gas is Houses A and B at 2 therms an hour and $1.977 a therm, not checked against a bill, and leaves out any heater the controller doesn’t run. Nothing here is sent to a controller.`)}</p></details>`;
     }
     function totals(was, now, ends) {
       const box = $('.cs-tot'), keys = SAME.filter(k => was[k] !== null), mine = ++run, t0 = performance.now();

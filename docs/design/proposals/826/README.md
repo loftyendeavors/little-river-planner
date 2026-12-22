@@ -26,6 +26,20 @@
 
 `season.html` is now the second look, drawn at 3:41 pm. It replaces the list kept at 2:18 pm, which is in this file's history. Each setting is a control he moves: gray is 2026, green is 2027, the arrow between them is the nudge, and the crop guide's range is marked on the scale. The three checks are questions with two answers and count only when a fault is found. **No building before Tuesday, December 22, 9 am** still stands.
 
+### As built, December 22, 2026 (#1022, `js/climateseason.js`): where the page departs from `season.html`
+The page's figures are the planner's own rules (#1021, `seasonTotals` and `seasonChanges` in `js/farmcore.js`), which replace every figure below.
+
+- **Each setting says what it costs the crop, and each figure its likely range.**
+- **"Vents 7% at dusk" is "Let the houses dry themselves at night".** In 5-STEP the vents open only over the set point, so 7% from dusk cannot be set. The controller's own Dehumidify mode vents, warms and vents again over a humidity set point; it is set at the panel. The effect is an air-exchange estimate, not measured on that mode.
+- **Shade is gone.** The cloth is white, 20%, on the east side of Houses A and B below the ridge vent, hung about late July 2026 (the owner, Dec 22). It cannot be pulled over on a hot day, and a ridge vent leaves no place for a full cover. In the 31 days after July 25 the day's high stood as far over outside in House A as in the 30 before (12.3 and 12.2 °F) and 1.5 °F less in House B (13.9 and 15.4).
+- **House B's unlogged heat is asked about, never priced.** From Sept 23 to Nov 15 the house jumped 5 °F or more in 4 minutes about 750 times at night with both controller heat outputs off, mostly from about 67 °F; it stopped on Nov 18 at about 4 pm. In December the same jumps start near 42 °F, as a 40 °F thermostat should. The vents stood open against it, so the air's warmth does not say what it burned.
+
+| 2026 record, middle case | Damp nights, A and B | Days over 90 °F, three houses | Gas the controller burned, A and B |
+|---|---|---|---|
+| As it was | 234 | 172 | $6,590 |
+| Day heat 68 °F and drying at night | 140 (126 to 155) | 172 | $4,540 ($4,400 to $4,620) |
+| And the faults found and fixed | 138 (125 to 153) | 148 | $4,570 ($4,440 to $4,660) |
+
 **Three corrections to the 2:18 pm list** (`season-figures.py`):
 
 | | 2:18 pm list | Corrected | Why |
