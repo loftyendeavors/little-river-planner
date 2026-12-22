@@ -34,7 +34,7 @@ questions are scored, for Sunday, June 27, 2027.
 |---|---|---:|---:|
 | Dec 21, 2026 | #948, as first merged | 16 of 27 | cannot see the farm |
 | Dec 21, 2026 | #1005: beds, seed counts, the day's jobs and refusals read right | 27 of 27 | cannot see the farm |
-| Dec 21, 2026 | #1006: the look-ups | 27 of 27 | to be scored once live |
+| Dec 22, 2026 | #1006: the look-ups, live | 27 of 27 | 12 of 17 (#1076: three real misses, one untrue reason, one right answer the test is too strict for; no made-up figure shown) |
 
 ## Adding one
 

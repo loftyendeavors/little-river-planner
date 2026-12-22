@@ -11,18 +11,31 @@
   let defsSeq = 0;
 
   const COLORS = Object.freeze({
-    ground: '#e6ece8', card: '#ffffff', ink: '#13241c', soft: '#5d6c64', mute: '#66756d',
-    line: '#d9e2dc', rowPale: '#eef2ef', green: '#15803d', greenPale: '#e3f1e7',
-    dry: '#b4471a', near: '#a8650f', ideal: '#15803d', wet: '#1f5a99',
-    bandDry: '#f1d3b3', bandIdeal: '#cfe8d6', bandWet: '#cfe0f3',
-    amber: '#a8650f', amberFill: '#c98a2a', amberPale: '#f6e3bf',
-    steer: '#6b4fa0', steerPale: '#efeaf7', steerEdge: '#cbbfe3',
-    needs: '#c2410c', run: '#3f7fc0', runDeep: '#1d4f8a', slate: '#16406f',
-    more: '#c26a0a', morePale: '#fdf0dc', less: '#1d4f8a', lessPale: '#dde7f5',
-    hold: '#5b6b63', holdPale: '#e8eeea', ghost: '#9aa8a0', ghostFill: '#d6dfda',
-    barBase: '#b4c1b9', aimBand: '#d7ecdd', aimText: '#3f7a52',
-    refillLine: '#9a4b12', refillBg: '#f3d9b0', refillInk: '#7a3e0c',
-    meterEdge: '#2f6fb3', trendBlue: '#1d3f73', leak: '#d92d20'
+    ground: 'var(--w-ground)', card: 'var(--w-card)', ink: 'var(--w-ink)', soft: 'var(--w-soft)', mute: 'var(--w-mute)',
+    line: 'var(--w-line)', rowPale: 'var(--w-row-pale)', green: 'var(--w-green)', greenPale: 'var(--w-green-pale)',
+    dry: 'var(--w-dry)', near: 'var(--w-near)', ideal: 'var(--w-ideal)', wet: 'var(--w-wet)',
+    bandDry: 'var(--w-band-dry)', bandIdeal: 'var(--w-band-ideal)', bandWet: 'var(--w-band-wet)',
+    amber: 'var(--w-amber)', amberFill: 'var(--w-amber-fill)', amberPale: 'var(--w-amber-pale)',
+    steer: 'var(--w-steer)', steerPale: 'var(--w-steer-pale)', steerEdge: 'var(--w-steer-edge)',
+    needs: 'var(--w-needs)', run: 'var(--w-run)', runDeep: 'var(--w-run-deep)', slate: 'var(--w-slate)',
+    more: 'var(--w-more)', morePale: 'var(--w-more-pale)', less: 'var(--w-less)', lessPale: 'var(--w-less-pale)',
+    hold: 'var(--w-hold)', holdPale: 'var(--w-hold-pale)', ghost: 'var(--w-ghost)', ghostFill: 'var(--w-ghost-fill)',
+    barBase: 'var(--w-bar-base)', aimBand: 'var(--w-aim-band)', aimText: 'var(--w-aim-text)',
+    refillLine: 'var(--w-refill-line)', refillBg: 'var(--w-refill-bg)', refillInk: 'var(--w-refill-ink)',
+    meterEdge: 'var(--w-meter-edge)', trendBlue: 'var(--w-trend-blue)', leak: 'var(--w-leak)'
+  });
+
+  const CHART_TONES = Object.freeze({
+    pillArrow: 'var(--w-pill-arrow)',
+    gradWetTop: 'var(--w-grad-wet-top)', gradWetBot: 'var(--w-grad-wet-bot)',
+    gradIdealTop: 'var(--w-grad-ideal-top)', gradIdealMid: 'var(--w-grad-ideal-mid)', gradIdealBot: 'var(--w-grad-ideal-bot)',
+    gradNearTop: 'var(--w-grad-near-top)', gradNearBot: 'var(--w-grad-near-bot)',
+    gradDryTop: 'var(--w-grad-dry-top)', gradDryMid: 'var(--w-grad-dry-mid)', gradDryBot: 'var(--w-grad-dry-bot)',
+    gradRunFutTop: 'var(--w-grad-run-fut-top)', gradRunFutBot: 'var(--w-grad-run-fut-bot)',
+    soilDot: 'var(--w-soil-dot)', soilDotDeep: 'var(--w-soil-dot-deep)',
+    scaleInk: 'var(--w-scale-ink)', weekInk: 'var(--w-week-ink)',
+    barLine: 'var(--w-bar-line)', barMaxLine: 'var(--w-bar-max-line)', barChanged: 'var(--w-bar-changed)',
+    track: 'var(--w-track)'
   });
 
   const ELEMENT_NAMES = Object.freeze({
@@ -319,7 +332,7 @@
   function svgCircle(parent, cx, cy, r, opts) {
     const o = opts || {};
     return sv('circle', {
-      cx: n1(cx), cy: n1(cy), r: n1(r), fill: o.fill || '#ffffff', stroke: o.stroke || null,
+      cx: n1(cx), cy: n1(cy), r: n1(r), fill: o.fill || COLORS.card, stroke: o.stroke || null,
       'stroke-width': o.strokeWidth != null ? n1(o.strokeWidth) : null, opacity: o.opacity
     }, parent);
   }
@@ -373,8 +386,8 @@
     const xEnd = x1 - dir * hl * 0.6;
     const angle = dir > 0 ? 0 : Math.PI;
     if (o.halo !== false) {
-      svgPath(parent, 'M' + n1(xStart) + ' ' + n1(y) + 'H' + n1(xEnd), { stroke: '#ffffff', strokeWidth: sw + 3.4, opacity: 0.9 });
-      drawArrowHead(parent, x1, y, angle, hl + 2.4, hw + 3.2, '#ffffff', 0.9);
+      svgPath(parent, 'M' + n1(xStart) + ' ' + n1(y) + 'H' + n1(xEnd), { stroke: COLORS.card, strokeWidth: sw + 3.4, opacity: 0.9 });
+      drawArrowHead(parent, x1, y, angle, hl + 2.4, hw + 3.2, COLORS.card, 0.9);
     }
     svgPath(parent, 'M' + n1(xStart) + ' ' + n1(y) + 'H' + n1(xEnd), { stroke: color, strokeWidth: sw });
     drawArrowHead(parent, x1, y, angle, hl, hw, color, 1);
@@ -403,13 +416,13 @@
     wrap.dataset.hook = 'wc-strip-key';
     const prefix = el('span', 'wc-strip-key-lead', o.prefix || 'Root zone:');
     const nowMark = sv('svg', { viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': 'true', class: 'wc-mark' });
-    svgCircle(nowMark, 7, 7, 4.6, { fill: '#ffffff', stroke: COLORS.soft, strokeWidth: 2 });
+    svgCircle(nowMark, 7, 7, 4.6, { fill: COLORS.card, stroke: COLORS.soft, strokeWidth: 2 });
     const nowText = el('span', 'wc-strip-key-word', o.nowLabel || 'now');
     const arrowMark = sv('svg', { viewBox: '0 0 22 14', width: 22, height: 14, 'aria-hidden': 'true', class: 'wc-mark' });
     svgPath(arrowMark, 'M2 7H14', { stroke: COLORS.soft, strokeWidth: 1.7 });
     drawArrowHead(arrowMark, 20, 7, 0, 6.5, 7, COLORS.soft, 1);
     const endMark = sv('svg', { viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': 'true', class: 'wc-mark' });
-    svgCircle(endMark, 7, 7, 5, { fill: COLORS.soft, stroke: '#ffffff', strokeWidth: 1.4 });
+    svgCircle(endMark, 7, 7, 5, { fill: COLORS.soft, stroke: COLORS.card, strokeWidth: 1.4 });
     const endText = el('span', 'wc-strip-key-word', o.endLabel || 'Sunday');
     wrap.append(prefix, nowMark, nowText, arrowMark, endMark, endText);
     return wrap;
@@ -423,7 +436,7 @@
     const prefix = o.prefix || 'Root zone:';
     svgText(parent, x, y, prefix, { size: fs, weight: 700, fill: COLORS.ink });
     x += textW(prefix, fs, 700) + 10;
-    svgCircle(parent, x, y - 4, 4.6, { fill: '#ffffff', stroke: COLORS.soft, strokeWidth: 2 });
+    svgCircle(parent, x, y - 4, 4.6, { fill: COLORS.card, stroke: COLORS.soft, strokeWidth: 2 });
     x += 9;
     const nowLabel = o.nowLabel || 'now';
     svgText(parent, x, y, nowLabel, { size: fs, weight: 700, fill: COLORS.ink });
@@ -431,7 +444,7 @@
     svgPath(parent, 'M' + n1(x) + ' ' + n1(y - 4) + 'H' + n1(x + 12), { stroke: COLORS.soft, strokeWidth: 1.6 });
     drawArrowHead(parent, x + 17, y - 4, 0, 6, 7, COLORS.soft, 1);
     x += 25;
-    svgCircle(parent, x, y - 4, 5, { fill: COLORS.soft, stroke: '#ffffff', strokeWidth: 1.5 });
+    svgCircle(parent, x, y - 4, 5, { fill: COLORS.soft, stroke: COLORS.card, strokeWidth: 1.5 });
     x += 9;
     const endLabel = o.endLabel || 'Sunday';
     svgText(parent, x, y, endLabel, { size: fs, weight: 700, fill: COLORS.ink });
@@ -532,7 +545,7 @@
       const xBefore = hasBefore ? at(s.beforeFix) : xNow;
       if (hasNow && hasBefore) {
         svgPath(svg, 'M' + n1(xNow) + ' ' + n1(cy) + 'L' + n1(xBefore) + ' ' + n1(cy), { stroke: COLORS.amberFill, strokeWidth: 2 });
-        svgCircle(svg, xBefore, cy, 4.8, { fill: '#ffffff', stroke: COLORS.amberFill, strokeWidth: 2 });
+        svgCircle(svg, xBefore, cy, 4.8, { fill: COLORS.card, stroke: COLORS.amberFill, strokeWidth: 2 });
       }
       if (xBefore != null) {
         drawStraightArrow(svg, xBefore, xEnd, arrowY, COLORS.green, { strokeWidth: 2.1, headLength: 7.5, headWidth: 7.5 });
@@ -546,13 +559,13 @@
     }
 
     if (s.ghost != null && Number.isFinite(Number(s.ghost))) {
-      svgCircle(svg, at(s.ghost), cy, 4.2, { fill: '#ffffff', stroke: COLORS.ghost, strokeWidth: 1.5 });
+      svgCircle(svg, at(s.ghost), cy, 4.2, { fill: COLORS.card, stroke: COLORS.ghost, strokeWidth: 1.5 });
     }
     if (hasNow) {
-      svgCircle(svg, xNow, cy, 5.5, { fill: '#ffffff', stroke: nowMeta.color, strokeWidth: 2.2 });
+      svgCircle(svg, xNow, cy, 5.5, { fill: COLORS.card, stroke: nowMeta.color, strokeWidth: 2.2 });
     }
     if (hasEnd) {
-      svgCircle(svg, xEnd, cy, 7, { fill: endMeta.color, stroke: '#ffffff', strokeWidth: 2.4 });
+      svgCircle(svg, xEnd, cy, 7, { fill: endMeta.color, stroke: COLORS.card, strokeWidth: 2.4 });
       if (s.endLabel) {
         const ew = textW(s.endLabel, 11.5, 700);
         const ex = clamp(xEnd, padX + ew / 2, padX + trackW - ew / 2);
@@ -607,7 +620,7 @@
     if (chevCount > 0) {
       const dir = s.dir === 'down' ? 'down' : 'up';
       const ico = sv('svg', { viewBox: '0 0 12 14', width: 12, height: 14, 'aria-hidden': 'true', class: 'wc-pill-chev' });
-      drawChevrons(ico, 6, 7, dir, chevCount, '#ffffff', 3.2, 2);
+      drawChevrons(ico, 6, 7, dir, chevCount, COLORS.card, 3.2, 2);
       badge.appendChild(ico);
     }
 
@@ -632,8 +645,8 @@
         row.appendChild(el('span', 'wc-pill-plus', '+'));
       } else if (nextKind !== 'nochange' && nextKind !== 'keep') {
         const arr = sv('svg', { viewBox: '0 0 22 14', width: 22, height: 14, 'aria-hidden': 'true', class: 'wc-pill-arrow' });
-        svgPath(arr, 'M2 7H14', { stroke: '#8a9a90', strokeWidth: 1.7 });
-        drawArrowHead(arr, 20, 7, 0, 6.2, 7, '#8a9a90', 1);
+        svgPath(arr, 'M2 7H14', { stroke: CHART_TONES.pillArrow, strokeWidth: 1.7 });
+        drawArrowHead(arr, 20, 7, 0, 6.2, 7, CHART_TONES.pillArrow, 1);
         row.appendChild(arr);
       }
     }
@@ -649,7 +662,7 @@
     const H = Math.max(30, Number(height) || 40);
     const W = Math.round(H * 1.45);
     const solid = info.basis !== 'one';
-    const fg = solid ? '#ffffff' : info.tone;
+    const fg = solid ? COLORS.card : info.tone;
     const sw = Math.max(2, H * 0.075);
     const svg = sv('svg', {
       viewBox: '0 0 ' + W + ' ' + H, width: W, height: H,
@@ -749,7 +762,7 @@
       const span = Math.max(20, x1 - x0);
       svgRect(svg, x0, 22, span, 24, { rx: 4, fill: COLORS.rowPale, opacity: 0.7 });
       const samplePts = [[x0 + 4, lineY + 4], [x0 + span * 0.35, lineY - 2], [x0 + span * 0.7, lineY + 1], [x0 + span - 4, lineY - 4]];
-      svgPath(svg, monoPath(samplePts), { stroke: '#ffffff', strokeWidth: 6, opacity: 0.9 });
+      svgPath(svg, monoPath(samplePts), { stroke: COLORS.card, strokeWidth: 6, opacity: 0.9 });
       svgPath(svg, monoPath(samplePts), { stroke: s.lineColor || COLORS.green, strokeWidth: 3, opacity: 0.72 });
     }
     return svg;
@@ -765,20 +778,20 @@
         sv('stop', { offset: stops[i][0], 'stop-color': stops[i][1], 'stop-opacity': stops[i][2] != null ? stops[i][2] : null }, g);
       }
     };
-    grad('wet', [['0', '#8fb6e4'], ['1', '#c3d9f2']]);
-    grad('ideal', [['0', '#dff0e3'], ['0.5', '#cde9d4'], ['1', '#e2f0e5']]);
-    grad('near', [['0', '#f4ecd3'], ['1', '#f3e0b9']]);
-    grad('dry', [['0', '#f1d3a3'], ['0.6', '#e2ad72'], ['1', '#cf8a52']]);
-    grad('water', [['0', '#1d4f8a', 0.34], ['0.55', '#3f7fc0', 0.14], ['1', '#3f7fc0', 0.02]]);
-    grad('waterF', [['0', '#3f7fc0', 0.16], ['1', '#3f7fc0', 0]]);
-    grad('run', [['0', '#3f7fc0'], ['1', '#1d4f8a']]);
-    grad('runF', [['0', '#cfe0f2'], ['1', '#b3cbe6']]);
+    grad('wet', [['0', CHART_TONES.gradWetTop], ['1', CHART_TONES.gradWetBot]]);
+    grad('ideal', [['0', CHART_TONES.gradIdealTop], ['0.5', CHART_TONES.gradIdealMid], ['1', CHART_TONES.gradIdealBot]]);
+    grad('near', [['0', CHART_TONES.gradNearTop], ['1', CHART_TONES.gradNearBot]]);
+    grad('dry', [['0', CHART_TONES.gradDryTop], ['0.6', CHART_TONES.gradDryMid], ['1', CHART_TONES.gradDryBot]]);
+    grad('water', [['0', COLORS.runDeep, 0.34], ['0.55', COLORS.run, 0.14], ['1', COLORS.run, 0.02]]);
+    grad('waterF', [['0', COLORS.run, 0.16], ['1', COLORS.run, 0]]);
+    grad('run', [['0', COLORS.run], ['1', COLORS.runDeep]]);
+    grad('runF', [['0', CHART_TONES.gradRunFutTop], ['1', CHART_TONES.gradRunFutBot]]);
     const glow = sv('radialGradient', { id: prefix + '-glow' }, defs);
-    sv('stop', { offset: '0', 'stop-color': '#ffffff', 'stop-opacity': '0.95' }, glow);
-    sv('stop', { offset: '1', 'stop-color': '#ffffff', 'stop-opacity': '0' }, glow);
+    sv('stop', { offset: '0', 'stop-color': COLORS.card, 'stop-opacity': '0.95' }, glow);
+    sv('stop', { offset: '1', 'stop-color': COLORS.card, 'stop-opacity': '0' }, glow);
     const soil = sv('pattern', { id: prefix + '-soil', width: 9, height: 9, patternUnits: 'userSpaceOnUse' }, defs);
-    sv('circle', { cx: 2, cy: 2, r: 0.9, fill: '#c9a66a', 'fill-opacity': 0.45 }, soil);
-    sv('circle', { cx: 6.5, cy: 6, r: 0.7, fill: '#b98f4f', 'fill-opacity': 0.35 }, soil);
+    sv('circle', { cx: 2, cy: 2, r: 0.9, fill: CHART_TONES.soilDot, 'fill-opacity': 0.45 }, soil);
+    sv('circle', { cx: 6.5, cy: 6, r: 0.7, fill: CHART_TONES.soilDotDeep, 'fill-opacity': 0.35 }, soil);
   }
 
   function buildClockRightColumn(spec, wide) {
@@ -897,13 +910,13 @@
     svgRect(svg, L, yAt(refill), plotW, bot - yAt(refill), { fill: 'url(#' + prefix + '-dry)' });
     svgRect(svg, L, yAt(refill), plotW, bot - yAt(refill), { fill: 'url(#' + prefix + '-soil)' });
 
-    svgPath(svg, 'M' + n1(L) + ' ' + n1(yAt(idealMid)) + 'H' + n1(plotR), { stroke: '#ffffff', strokeWidth: 1.4, opacity: 0.72, linecap: 'butt' });
+    svgPath(svg, 'M' + n1(L) + ' ' + n1(yAt(idealMid)) + 'H' + n1(plotR), { stroke: COLORS.card, strokeWidth: 1.4, opacity: 0.72, linecap: 'butt' });
     svgPath(svg, 'M' + n1(L) + ' ' + n1(yAt(refill)) + 'H' + n1(plotR), { stroke: COLORS.refillLine, strokeWidth: 2.2, linecap: 'butt' });
     svgPath(svg, 'M' + n1(L) + ' ' + n1(yAt(96)) + 'H' + n1(plotR), { stroke: COLORS.wet, strokeWidth: 1.4, opacity: 0.7, linecap: 'butt' });
 
     const weekSplit = s.weekSplitIndex != null ? Number(s.weekSplitIndex) : 7;
     if (weekSplit > 0 && weekSplit < n) {
-      svgRect(svg, L + dx * weekSplit, top, 1, bot - top, { fill: '#ffffff', opacity: 0.9 });
+      svgRect(svg, L + dx * weekSplit, top, 1, bot - top, { fill: COLORS.card, opacity: 0.9 });
     }
 
     /* ── water fill under curve and forecast veil ── */
@@ -939,11 +952,11 @@
 
     const todayX = xAt(todayIdx);
     if (todayIdx < n - 1) {
-      svgRect(svg, todayX, top, plotR - todayX, bot - top, { fill: '#ffffff', opacity: 0.3 });
+      svgRect(svg, todayX, top, plotR - todayX, bot - top, { fill: COLORS.card, opacity: 0.3 });
     }
 
     /* ── curves (all solid, zero dashes) ── */
-    svgPath(svg, monoPath(pastPts), { stroke: '#ffffff', strokeWidth: 8.5, opacity: 0.9 });
+    svgPath(svg, monoPath(pastPts), { stroke: COLORS.card, strokeWidth: 8.5, opacity: 0.9 });
     const pastSegs = monoSegments(pastPts);
     for (let i = 0; i < pastSegs.length; i++) {
       const seg = pastSegs[i];
@@ -962,11 +975,11 @@
         }
         const ghostEnd = ghostPts[ghostPts.length - 1];
         const ghostLvl = days[n - 1].level != null ? days[n - 1].level : idealMid;
-        svgCircle(svg, ghostEnd[0], ghostEnd[1], 4.4, { fill: '#ffffff', stroke: colorOfLevel(ghostLvl), strokeWidth: 1.8 });
-        svgPath(svg, monoPath(apPts), { stroke: '#ffffff', strokeWidth: 6.5, opacity: 0.9 });
+        svgCircle(svg, ghostEnd[0], ghostEnd[1], 4.4, { fill: COLORS.card, stroke: colorOfLevel(ghostLvl), strokeWidth: 1.8 });
+        svgPath(svg, monoPath(apPts), { stroke: COLORS.card, strokeWidth: 6.5, opacity: 0.9 });
         svgPath(svg, monoPath(apPts), { stroke: COLORS.green, strokeWidth: 3.2, opacity: 0.9 });
       } else {
-        svgPath(svg, monoPath(futPts), { stroke: '#ffffff', strokeWidth: 6.5, opacity: 0.9 });
+        svgPath(svg, monoPath(futPts), { stroke: COLORS.card, strokeWidth: 6.5, opacity: 0.9 });
         const futSegs = monoSegments(futPts);
         for (let i = 0; i < futSegs.length; i++) {
           const fseg = futSegs[i];
@@ -979,7 +992,7 @@
     /* ── meter readings as hollow dots ── */
     for (let i = 0; i < n; i++) {
       if (days[i].meter != null && Number.isFinite(Number(days[i].meter))) {
-        svgCircle(svg, xAt(i), yAt(days[i].meter), 3.6, { fill: '#ffffff', stroke: COLORS.meterEdge, strokeWidth: 1.9 });
+        svgCircle(svg, xAt(i), yAt(days[i].meter), 3.6, { fill: COLORS.card, stroke: COLORS.meterEdge, strokeWidth: 1.9 });
       }
     }
 
@@ -991,7 +1004,7 @@
     if (todayState !== 'opt') {
       svgCircle(svg, todayX, todayY, 11, { fill: 'none', stroke: todayMeta.color, strokeWidth: 1.8 });
     }
-    svgCircle(svg, todayX, todayY, 7, { fill: todayMeta.color, stroke: '#ffffff', strokeWidth: 2.6 });
+    svgCircle(svg, todayX, todayY, 7, { fill: todayMeta.color, stroke: COLORS.card, strokeWidth: 2.6 });
 
     /* ── left scale inside the chart on small white chips (above curves) ── */
     const scaleFs = 11;
@@ -1009,9 +1022,9 @@
       lastTickY = yy;
       const tStr = v + '%';
       const chipW = textW(tStr, scaleFs, 700) + 8;
-      svgRect(svg, L, yy - 0.6, 4, 1.2, { fill: '#24352c', opacity: 0.55 });
-      svgRect(svg, L + 5, yy - 7.5, chipW, 15, { rx: 3.5, fill: '#ffffff', opacity: 0.92 });
-      svgText(svg, L + 9, yy + 3.8, tStr, { size: scaleFs, weight: 700, fill: '#24352c' });
+      svgRect(svg, L, yy - 0.6, 4, 1.2, { fill: CHART_TONES.scaleInk, opacity: 0.55 });
+      svgRect(svg, L + 5, yy - 7.5, chipW, 15, { rx: 3.5, fill: COLORS.card, opacity: 0.92 });
+      svgText(svg, L + 9, yy + 3.8, tStr, { size: scaleFs, weight: 700, fill: CHART_TONES.scaleInk });
     }
 
     /* ── week labels inside plot, clear of left chips and today line ── */
@@ -1019,7 +1032,7 @@
       const lwX = L + 48;
       const twX = L + dx * weekSplit + 8;
       if (twX - lwX > 72) {
-        svgText(svg, lwX, top + 14, 'Last week', { size: 11, weight: 700, fill: '#36453d', opacity: 0.85 });
+        svgText(svg, lwX, top + 14, 'Last week', { size: 11, weight: 700, fill: CHART_TONES.weekInk, opacity: 0.85 });
       }
       if (plotR - twX > 66) {
         svgText(svg, twX, top + 14, 'This week', { size: 11, weight: 700, fill: COLORS.runDeep });
@@ -1047,8 +1060,8 @@
     const yWet = Math.max(top + 10, (yAt(hi) + yAt(96)) / 2);
     const yIdeal = Math.max(yWet + 23, yAt(idealMid));
     const yRefill = Math.max(yIdeal + 23, Math.min(bot - (s.estimated || s.calibratedOn ? 34 : 20), yAt(refill)));
-    drawBandTab(yWet, 'Too wet', '#ffffff', COLORS.wet);
-    drawBandTab(yIdeal, 'Ideal', '#ffffff', COLORS.ideal);
+    drawBandTab(yWet, 'Too wet', COLORS.card, COLORS.wet);
+    drawBandTab(yIdeal, 'Ideal', COLORS.card, COLORS.ideal);
     drawBandTab(yRefill, 'Refill ' + Math.round(refill) + '%', COLORS.refillInk, COLORS.refillBg);
 
     let lastRightY = yRefill + 10;
@@ -1083,8 +1096,8 @@
     const hardMax = s.maxDayMins != null && Number(s.maxDayMins) > 0 ? Number(s.maxDayMins) : 0;
     const scaleMax = Math.max(hardMax, maxRun, 1);
 
-    svgRect(svg, L, barBot + 0.5, plotW - 4, 1, { fill: '#d5ddd8' });
-    svgRect(svg, L, barTop - 0.5, plotW - 4, 1, { fill: '#e3e9e5' });
+    svgRect(svg, L, barBot + 0.5, plotW - 4, 1, { fill: CHART_TONES.barLine });
+    svgRect(svg, L, barTop - 0.5, plotW - 4, 1, { fill: CHART_TONES.barMaxLine });
 
     const barFs = 11;
     const barTopLabelY = [];
@@ -1133,7 +1146,7 @@
       if (m > 0) {
         svgRect(svg, bx, barBot - h, bw, h, {
           rx: Math.min(bw / 2, 3),
-          fill: c ? '#dcefe2' : fut ? 'url(#' + prefix + '-runF)' : 'url(#' + prefix + '-run)',
+          fill: c ? CHART_TONES.barChanged : fut ? 'url(#' + prefix + '-runF)' : 'url(#' + prefix + '-run)',
           stroke: c ? COLORS.green : null, strokeWidth: c ? 1.5 : null
         });
       }
@@ -1243,7 +1256,7 @@
     const tickStep = M > 500 ? 200 : 100;
     for (let q = 0; q <= M; q += 50) {
       const yy = yAt(q);
-      svgRect(svg, plotX - 4, yy - 0.5, plotW + 4, 1, { fill: q === 0 ? '#c9d3cd' : COLORS.rowPale });
+      svgRect(svg, plotX - 4, yy - 0.5, plotW + 4, 1, { fill: q === 0 ? CHART_TONES.track : COLORS.rowPale });
       if (q % tickStep === 0 || q === M) {
         svgText(svg, plotX - 8, yy + 3.8, String(q), { size: 11, weight: 600, anchor: 'end', fill: COLORS.mute });
       }
@@ -1278,7 +1291,8 @@
         }
         aimTopY = Math.min(aimTopY, bandY);
         const bandW = Math.min(colW * 0.74, barW + 24);
-        svgRect(svg, cx - bandW / 2, bandY, bandW, bandH, { rx: 5, fill: COLORS.aimBand, opacity: 0.9 });
+        const aimRect = svgRect(svg, cx - bandW / 2, bandY, bandW, bandH, { rx: 5, fill: COLORS.aimBand, opacity: 0.9 });
+        aimRect.dataset.hook = 'wc-aim-band';
       }
 
       const baseTop = yAt(Math.min(before, after));
