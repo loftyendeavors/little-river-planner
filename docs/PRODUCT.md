@@ -31,6 +31,8 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **The way into the phone checks for now** (Dec 20, 2026, relayed by ChatGPT on #876, in his words: "Keep the house list and recovery controls for now"): Today → Walk keeps its house list, Back, Undo and the bed inspections still open until the full walk is drawn.
 
+**Grape tomatoes are cherry tomatoes** (owner, Dec 22, 2026, 2:16 pm, confirming Dec 17). On the walk and in steering they are read, signed and moved with the cherries, never with full size, and their clusters are not pruned as a steering move. Seeds, Forecast and orders still name grape as its own crop. The engine follows with #1011.
+
 ## Steering: who decides, who sends, who explains
 
 **Approved by the owner, Dec 21, 2026, 1:11 pm:** "the engine decides, autopilot carries out what I approve, Scout takes readings and explains." He had called intelligent decision making and crop steering "the fundamental strength of this app" the same day (12:48 pm).
