@@ -511,13 +511,14 @@
   // A device with no speech of its own sends one clip to the farm's own Cloudflare service, asked once on each device.
   const SPOKEN = 'lrf-scout-clips';
   let agreed = false;   // for this visit, where the browser keeps nothing
+  let writing = null;   // the request that is writing a clip down
   function speakAway(note) {
     if (!service() || !root.LRFRiverWalk.canRecord()) return meanwhile('On-device speech unavailable', note);
     try {
       agreed = agreed || root.localStorage.getItem(SPOKEN) === 'yes';
     } catch {}
     if (agreed) return record();
-    meanwhile('Speak to Scout on this device?', 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s Cloudflare account to be written down, and isn’t kept. You are asked once.');
+    meanwhile('Speak to Scout on this device?', 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s Cloudflare account to be written down, and isn’t kept. Scout asks this once.');
     button('Use the microphone', () => {
       agreed = true;
       try {
@@ -547,8 +548,9 @@
     const s = service();
     if (bar.hidden) return;
     if (!s) return meanwhile('Speech unavailable', 'Type your request here.');
+    if (!clip.size) return meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
     meanwhile('Writing it down…');
-    const ctl = (request = new AbortController());
+    const ctl = (request = writing = new AbortController());
     const timer = setTimeout(() => ctl.abort(), 45000);
     try {
       const res = await fetch(s.base + '/listen', {
@@ -578,6 +580,8 @@
   async function listen() {
     // the second press: a clip is sent to be written down; on-device listening just stops
     if (stopVoice) return (stopVoice.finish || stopVoice)();
+    // a press while the words are on their way would throw them away; typing, Escape and closing still do
+    if (request && request === writing) return;
     const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
     clear();
     const ctl = (request = new AbortController());
