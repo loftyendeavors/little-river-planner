@@ -2865,3 +2865,17 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .wishKinds button[aria-pressed=true]>span:last-child{color:#1c5236;font-weight:660}
 @media(max-width:340px){.wishMore .peek i:nth-child(3){display:none}}
 @media(min-width:720px){.wishKinds{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* The offer is faint, the kitchen's own amount is bold (owner, Dec 22, 2026). */
+.amountOpen .offer{font-size:13px;font-weight:450;color:#50705c;letter-spacing:-.01em;white-space:nowrap}
+.amountOpen .offer b{font-weight:500;font-size:14px}
+.addWord{font-size:15px;font-weight:650;line-height:1.1}
+.amountField.unset small{color:#80563a}
+.monthKey span:nth-child(2) i{background:#dd7d48}
+.startHere{margin:0 0 10px;padding:11px 14px;border-radius:12px;background:#fff3e8;color:#5d4a39;font-size:14px;line-height:1.4}
+.startHere b{color:#873703;font-weight:650}
+.seasonRow .mapAmount,.seasonRow .mapAmount b{font-weight:450;color:#50705c}
+@media(max-width:359px){.amountOpen .offer,.amountOpen .offer b{font-size:12px}.addWord{font-size:14px}}
+.seasonRow .mine .mapAmount b,.seasonRow .mine .mapAmount span{font-weight:700;color:#a13c0c}
+.calendar .fieldKeys>.textAction:only-child{margin-left:auto}
+.peakTitle>span{font-weight:450;color:#50705c}
