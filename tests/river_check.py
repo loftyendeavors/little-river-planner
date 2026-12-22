@@ -491,7 +491,6 @@ def run(browser, width):
     wrote()
     check("the second press sends one clip and the words wait in the box, unsent", ev("heard") == [["audio/mp4", "clip"]] and field.input_value() == "I picked 8 lb tomatoes in House A bed 2" and
           not confirm.count() and ev(count) == old and ev("lights") == 0, [ev("heard"), field.input_value(), ev("lights")])
-    check("on a phone, words longer than the box can be read in full before they are sent", width > 1000 or "I picked 8 lb tomatoes in House A bed 2" in body.inner_text(), body.inner_text())
     page.keyboard.press("Enter")
     confirm.wait_for()
     check("sent by hand, they are a change to review, not a change made", "8 lb" in body.inner_text() and ev(count) == old, body.inner_text())
@@ -560,10 +559,12 @@ def run(browser, width):
     check("a service that cannot be reached is said", "unavailable" in spoken(502, {"error": "x"}) and page.is_visible("#pmic"))
     # the 20 seconds, without waiting for them
     ev("() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 20000 ? 40 : ms, ...a); }")
-    ev("() => { window.reply = [200, {text:'Open Map'}]; }")
+    long = "I picked 8 lb tomatoes in House A bed 2 and the lower leaves on the row by the door are starting to curl up at the edges"
+    ev("text => { window.reply = [200, {text}]; }", long)
     page.click("#pmic")
     wrote()
-    check("a clip ends by itself after 20 seconds and is written down", field.input_value() == "Open Map" and ev("lights") == 0)
+    check("a clip ends by itself after 20 seconds and is written down", field.input_value() == long and ev("lights") == 0)
+    check("on a phone, words longer than the box can be read in full before they are sent", width > 1000 or long in body.inner_text(), body.inner_text())
     field.fill("")
     ev("window.denied = true")
     page.click("#pmic")
