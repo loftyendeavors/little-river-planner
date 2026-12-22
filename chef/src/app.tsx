@@ -641,8 +641,8 @@ function SeasonGuide({rows,months,data,ask,locate,scope,focus,setFocus,heart,wee
         <button className="zoomNav" aria-label="Previous month" disabled={!index} onClick={()=>choose(index-1)}><ChevronLeft size={19}/></button>
         <b aria-live="polite">{MONTH[focusMonth.m]} {focusMonth.y}</b>
         <button className="zoomNav" aria-label="Next month" disabled={index===months.length-1} onClick={()=>choose(index+1)}><ChevronRight size={19}/></button>
-      </div>:<div className="guideCaption"><strong>Tap a number to add your amount</strong><span>In a typical week</span></div>}
-      <div className="guideKey"><span><i/>Available</span><span><i/>At peak</span><span><i/>Your plan</span></div>
+      </div>:<div className="guideCaption"><strong>Tap a number to add what you want</strong><span>Most a week</span></div>}
+      <div className="guideKey"><span><i/>We can grow</span><span><i/>At peak</span><span><i/>You want</span></div>
       <div className="mapLine mapAxis">
         <span className="axisTitle">{zoom?'Week of':<><ZoomIn size={15}/>Tap a month</>}</span>
         <div className="mapColumns">{zoom?focusMonth.weeks.map((i:number)=><b key={i}>{md(i)}</b>):
@@ -935,17 +935,18 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
   const start=()=>{if(!active)change({key,value:initial})}
   const fieldUnit=unitOf(r,Number(value.replace(',','.'))||2)
   const prior=booked>0&&!amount&&!active
-  const showUnit=prior||!!value||((active||!showSupply)&&!full&&!skipped)
+  const showUnit=prior||!!value||(!full&&!skipped)
   const size=String(Math.max(1,Math.min(4,value.length)))+'ch'
   const empty = !active&&!value&&!prior&&!full&&!skipped
   const cell=<label key={i} htmlFor={editable?inputId:undefined}
     className={'dateCell'+(!editable?' isOff':'')+(active?' writing':'')+(amount||booked?' filled':'')+(over||error?' over':'')}>
     <span className="dayName">{md(i)}</span>
     {showSupply&&<span className="amountOpen" aria-label={editable?quantity(r,left)+' available':'Unavailable'}>
-      {editable||total?<Amount r={r} n={left}/>: '–'}
+      {/* What the farm could grow reads as an offer: faint, with its words. The kitchen's own amount is the bold one below. */}
+      {editable?<span className="offer">{amount||booked?left?<><b>{fig(left)}</b> left</>:'none left':full?'none left':<>up to <b>{fig(left)}</b></>}</span>:total?<Amount r={r} n={left}/>:'–'}
     </span>}
     {editable?<span className={'amountField'+(empty?' unset':'')+(prior?' previous':'')} style={{'--num':size} as React.CSSProperties}>
-      {empty&&<Pencil aria-hidden="true" size={15}/>}
+      {empty&&<b className="addWord" aria-hidden="true">Add</b>}
       <input id={inputId} type="text" inputMode={r.unit==='lb'?'decimal':'numeric'} enterKeyHint="done" autoComplete="off"
         aria-label={label} aria-describedby={active?'weekFeedback':undefined} aria-invalid={!!error||over}
         value={value} placeholder={prior?fig(booked):skipped?'Skip':full?'Ask':'0'} onFocus={e=>{start();e.currentTarget.select()}}
@@ -969,7 +970,8 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
       <strong>{place} · {md(i)}</strong>
       <span className={error||over?'inlineError':''}>
         {error||(full?'Fully requested. You can ask for more.':over?quantity(r,n-max)+' above your share. Ask the farm in Review.':
-          'Up to '+quantity(r,max)+(amount?' including yours':' available')+(ok?' · '+money(n*r.price)+' estimated':''))}
+          ok?money(n*r.price)+' estimated'+(amount||!showSupply?' · up to '+quantity(r,max)+(amount?' with yours':''):''):
+          'How many '+unitOf(r,2)+' do you want this week?'+(showSupply?'':' Up to '+quantity(r,max)+'.'))}
       </span>
       {booked>0&&<span>{quantity(r,booked)} previously requested. Enter only the additional amount.</span>}
     </div>
@@ -1227,9 +1229,9 @@ function WantMore({r,month,requests,close,apply,initial}:any){
 
 const topics=[
   ['Crop choices','Tap Yes for crops you’d use. Maybe keeps them visible. No thanks hides them. Tap a heart to save a variety. Skip ahead with Browse harvest. Use Retake interview to start at the first crop. The farm sees your answers and hearts as preferences, not as an order. They stay in place until you edit them.'],
-  ['Month','Choose a month. Each date shows the amount still available in green. Tap the pencil below it to enter your amount, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
+  ['Month','Choose a month. The faint green number is the most we could grow for you that week. It is not an order. Tap Add below it, type what you want, then tap Done. Repeat copies it to dates you select. To undo a request, tap its amount and choose Remove.'],
   ['Varieties and mixes','Use the crop row if the variety doesn’t matter. Tap the crop name to pick a variety or a mix of two or more. Every row draws from the same weekly share.'],
-  ['Season','Season shows monthly totals. Weights round down to whole units. Tap a month to see exact weekly amounts. Weeks belong to the month of their Monday. In Weekly, the tallest section shows the most available that month. Dark green marks the season high. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, Maybe, saved varieties and requests. My plan shows crops with amounts.'],
+  ['Season','Season shows the most we could grow for you in a typical week of each month. Tap a number to add what you want. Tap a month to see every week. Weeks belong to the month of their Monday. In Weekly, the tallest section shows the most available that month. Dark green marks the season high. On small screens bu means bunches. Orange marks the dates in your plan. Tap a row for dates and varieties. Tap a weekly amount to plan that date. My picks includes Yes, Maybe, saved varieties and requests. My plan shows crops with amounts.'],
   ['At peak','Each block shows the Monday and the harvest for that week. Dark green marks the highest supply of the season for that crop, including ties. Orange marks your plan. Tap any available week to enter an amount or the photo to open the crop in Month.'],
   ['Want more?','Choose Want more? next to a crop in Month. Pick a date and enter the total you need. The extra goes into Review as a question. Keep the amount you can use within your share in Month.'],
   ['Review and share','Open Review to edit dates, check your estimate and read questions. Use Send plan and confirm once. Send again to replace the previous plan. Copy plan lets you share it yourself.'],
@@ -1953,10 +1955,11 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     {!season&&<SeasonStrip months={months} mi={mi} onVisibility={setMonthAway} counts={counts} kind={kind} mode={mode} onPick={(i:number)=>navigate(mode,kind,i)}/>}
     <div className={season?'guideHolder':peakOnly?'peakHolder':'list card monthList'}>
       {mode==='Month'&&<div className="calendarKey">
-        <div className="monthKey" aria-label="Date colors"><span><i/>Available</span><span><Pencil size={13}/>Your plan</span></div>
+        <div className="monthKey" aria-label="Date colors"><span><i/>We can grow</span><span><i/>You want</span></div>
         {from?<button className="choicesKey backKey" onClick={goBack}><ChevronLeft size={16}/>{from.mode==='Weekly'?'Weekly':'Season'}</button>:monthAway?<button className="choicesKey" aria-label={'Change month, currently '+MONTH[month.m]} onClick={showMonths}><CalendarDays size={16}/>{MON[month.m]}</button>:
           <button className="choicesKey" onClick={()=>changeSheet('choices')}><SlidersHorizontal size={16}/>My choices</button>}
       </div>}
+      {mode==='Month'&&!!rows.length&&!data.requests.some(hasAmount)&&<p className="startHere"><b>Tap Add and type what you want that week.</b> Green is only what we could grow.</p>}
       {mode==='Month'&&<Suggestions kind={kind} requests={data.requests} review={()=>changeSheet('review')}/>}
       {season?<SeasonGuide {...{scope,focus,data,ask,locate,heart,weekly}} setFocus={zoomMonth} months={guideMonths(months,all)}
         rows={rows}/>:
