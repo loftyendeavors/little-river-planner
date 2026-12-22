@@ -709,6 +709,14 @@ if (shared) {
           && ats.length === 4 && new Set(ats).size === 4
           && JSON.stringify(ats) === '[3,4,5,6]' && ofs.every(x => x === 6),
         { s148, s190, openOff, ats, ofs });
+      // #791 reading: the kept rows sit on sheet 3 only, so the bench holds the same four sheets the day after as on the day
+      const benchOf = e => e.sowingBatches().filter(b => b.plan && b.plan.trayGroup && b.plan.medium === 'rockwool' && iso(b.members[0].r.sow) === mar29)
+        .reduce((n, b) => n + b.plan.trays, 0);
+      const kept = eMar30.sowingBatches().find(b => b.memberIds.includes('p0148'));
+      const onDay = benchOf(E.create(withP(plan, rec148.planting), Lib, { today: mar29 })), dayAfter = benchOf(eMar30);
+      check('#678: a kept part of a shared rockwool group counts only the sheet its rows are on, so the bench holds as many sheets the day after as on the day',
+        !!kept && Math.abs(kept.plan.trays - 1) < 1e-9 && Math.abs(dayAfter - onDay) < 1e-9 && Math.abs(onDay - 4) < 1e-9,
+        { keptTrays: kept && kept.plan.trays, onDay, dayAfter });
     }
   }
 }

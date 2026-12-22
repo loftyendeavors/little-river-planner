@@ -1210,9 +1210,10 @@
         }
         const ordered = list.slice().sort((a, b) => a._rowsFrom - b._rowsFrom);
         const cells = ordered.reduce((n, b) => n + b.plan.cells, 0);
-        const maxRow = ordered.reduce((n, b) => Math.max(n, b._rowsTo), 0);
-        const byRows = tray.rows > 0 ? Math.ceil(maxRow / tray.rows) : 0;
-        const trays = Math.max(Math.ceil(cells / tray.cells), byRows);
+        // The trays the rows touch, each once: a kept group whose locked rows sit on sheet 3 holds one sheet, not three (#791 reading).
+        const touched = new Set();
+        if (tray.rows > 0) for (const b of ordered) for (let i = Math.floor(b._rowsFrom / tray.rows); i <= Math.floor((b._rowsTo - 1) / tray.rows); i++) touched.add(i);
+        const trays = Math.max(Math.ceil(cells / tray.cells), touched.size);
         const area = tray.widthIn * tray.lengthIn;
         const group = {
           id,
