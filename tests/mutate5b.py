@@ -98,7 +98,7 @@ NODE = [
  ("the heated room moved by itself", "js/engine.js", "const benchEstimate = sp => Math.floor(nonNegative(sp.w) * nonNegative(sp.l) * benchPacking() / TRAY_FT2);", "const benchEstimate = sp => Math.ceil(nonNegative(sp.w) * nonNegative(sp.l) * benchPacking() / TRAY_FT2);"),
  ("plug tray sharing splits varieties by per-variety germ, buffer or spc", "js/engine.js", ": [inner[0], ...inner.slice(2, 14)], outer[1]]);", ": inner.filter((_, i) => i !== 1), outer[1]]);"),
  ("equal three- and six-way bed splits miss the rounding tolerance", "js/engine.js", "rows * Math.floor((physicalLength * 12 + 1e-8) / inRow);", "rows * Math.floor(physicalLength * 12 / inRow);"),
- ("shared rockwool bench load stays fractional instead of matching traysOn", "js/engine.js", "if (!(lot.n > 0) || whole - lot.n <= 1e-9) continue;", "continue;"),
+ ("shared rockwool bench load stays fractional instead of matching traysOn", "js/engine.js", "if (!(lot.n > 0) || Math.abs(whole - lot.n) <= 1e-9) continue;", "continue;"),
  ("reused plug trays stay busy until field day instead of pot-up day", "js/nursery.js", "const trayTo = potUp && potUp < it.to ? potUp : it.to;", "const trayTo = it.to;"),
  ("reused plug trays ignore a recorded pot-up day", "js/nursery.js", "const potUp = !r.tw && c.prop === 'potup' ? eng.potUpDate(r) : null;", "const potUp = !r.tw && c.prop === 'potup' ? eng.potUpPlanned(r) : null;"),
  ("reused plug trays of a failed potting-up crop stay busy past failure", "js/nursery.js", "const trayTo = potUp && potUp < it.to ? potUp : it.to;", "const trayTo = potUp || it.to;"),
@@ -113,6 +113,10 @@ NODE = [
  ("legacy potting mix bags are reinterpreted when bag size changes", "js/nursery.js", "if (newBag !== oldBag && next.have && next.have.mixCuFt == null && Number(next.have.bags) > 0) {", "if (false) {"),
  ("potting mix saves bag count instead of cubic feet", "js/nursery.js", "if (cuft > 0) put('have', 'mixCuFt', cuft); else drop('have', 'mixCuFt');", "if (cuft > 0) put('have', 'bags', Math.round(n * 100) / 100); else drop('have', 'mixCuFt');"),
  ("potting mix bags to buy is not clamped at zero", "js/nursery.js", "const left = Math.max(0, need - haveCuFt);", "const left = need - haveCuFt;"),
+ ("#780: shared plug trays stay fractional on the bench when one planting fails", "js/engine.js", "if (u.kind === 'tray' || u.kind === 'rockwool') {", "if (u.kind === 'rockwool') {"),
+ ("#780: multi-tray shared plug group ignores #678 row-slot identity", "js/engine.js", "if (lot.hasSlots && lot.slots && lot.slots.size > 0) {", "if (false) {"),
+ ("#780: multi-tray shared plug group skips downward scaling when an emptied tray leaves", "js/engine.js", "if (!(lot.n > 0) || Math.abs(whole - lot.n) <= 1e-9) continue;", "if (!(lot.n > 0) || whole - lot.n <= 1e-9) continue;"),
+ ("#780: raised-outside partial plug tray leaks scaled space onto heated benches", "js/engine.js", "if (entry.outdoor) {\n            outdoors[kind] += addEq;\n            outdoorLoad += addEq;\n          } else if (entry.harden) {", "if (false) {\n            outdoors[kind] += addEq;\n            outdoorLoad += addEq;\n          } else if (entry.harden) {"),
 ]
 PAGE = [
  ("a change to the benches says nothing of the room", "js/bench.js", "UI.toast(room ? `${label} · ${room}` : label, { label: 'Undo', run: App.undo });", "UI.toast(label, { label: 'Undo', run: App.undo });"),
@@ -129,6 +133,7 @@ PAGE = [
  ('adding a crop to the grown-on list says nothing of what it does', 'js/bench.js', "const room = [roomText(done), say ? say() : ''].filter(Boolean).join(' · ');", 'const room = roomText(done);'),
  ('tower crops are offered for the grown-on list', 'js/bench.js', "if (it.kind === 'prop' && !it.r.tw) raised.set(it.p.cropId, cropName(it.p.cropId));", "if (it.kind === 'prop') raised.set(it.p.cropId, cropName(it.p.cropId));"),
  ('a tray crop opens as an open tray on the page', 'js/app.js', '    live.how = state.engine.liveSow(state.engine.crop(cropId)).how;   // the way it is counted now, said or not', "    live.how = live.how || 'open';"),
+ ("#780: dayFigure drops the details button when surviving bench load rounds below 0.5", "js/bench.js", "const said = hasItems ? h('button.link',", "const said = used ? h('button.link',"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

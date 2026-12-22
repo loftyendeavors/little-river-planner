@@ -360,16 +360,18 @@
   }
   /** One kind of bench on the day in hand: how it stands, what it holds with the way to the list of it, and the room left or short. */
   function dayFigure(kind, pool, date) {
+    const hasItems = pool.used > 1e-9;
     const used = Math.round(pool.used);
+    const shownUsed = hasItems && !used ? num(pool.used, 1) : num(used);
     const cap = pool.cap;
     const over = Math.max(0, used - cap);
     let word = `${num(cap - used)} free`;
     let state = 'ok';
-    if (used === cap) [state, word] = ['full', 'full'];
-    if (over) [state, word] = ['over', cap ? `over by ${num(over)}` : 'no bench listed'];
-    if (!cap && !used) [state, word] = ['', 'no bench listed'];
-    const held = cap ? `${num(used)} of ${num(cap)}` : num(used);
-    const said = used ? h('button.link', { type: 'button', dataset: { hook: 'bench-day-list', pool: kind }, title: 'What stands there, sowing by sowing, with the day each leaves', 'aria-label': `${N.kindName(kind)}, ${held}: what stands there`, onclick: () => dayDetail(date, kind) }, held) : h('b', held);
+    if (cap && used === cap) [state, word] = ['full', 'full'];
+    if (over || (!cap && hasItems)) [state, word] = ['over', cap ? `over by ${num(over)}` : 'no bench listed'];
+    if (!cap && !hasItems) [state, word] = ['', 'no bench listed'];
+    const held = cap ? `${shownUsed} of ${num(cap)}` : shownUsed;
+    const said = hasItems ? h('button.link', { type: 'button', dataset: { hook: 'bench-day-list', pool: kind }, title: 'What stands there, sowing by sowing, with the day each leaves', 'aria-label': `${N.kindName(kind)}, ${held}: what stands there`, onclick: () => dayDetail(date, kind) }, held) : h('b', held);
     return h('div.bn-kind-day', { dataset: { pool: kind, state } }, h('h4', N.kindName(kind)), h('p', h('i', { 'aria-hidden': 'true' }), said, ` · ${word}`));
   }
   /** The benches' day in a few words, for the calendar: "Heated greenhouse 86 of 264 · Outside 0 of 116". */
