@@ -216,11 +216,11 @@
       caution: h => BOARD.caution(h),
       piloted: h => BOARD.piloted(h),
       elsewhere: () => !!CD.id && CD.tab === 'controls' && !!houseOf(CD.id).settings,   // that page has the change's button at its foot
-      /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step */
+      /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step; not on a phone, where that takes the step and its Send off the screen */
       changed(h, first) {
         if (CD.id !== h.id || CD.tab !== 'reads') return;
         fillDay(h);
-        if (first) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
+        if (first && !matchMedia('(max-width: 720px)').matches) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
       }
     });
     /* what is said of a house's equipment is read by everything that draws it, at once */

@@ -1101,6 +1101,15 @@ with sync_playwright() as pw:
     wait(page, "Temperature, yesterday to tomorrow")
     page.clock.run_for(1000)
     page.screenshot(path=str(shots / "house-390.png"))
+    page.evaluate("() => document.querySelector('.cl-stage.nite').scrollIntoView({ block: 'end' })")
+    AT = "() => Math.round(document.querySelector('.cl-stage.nite').getBoundingClientRect().top)"
+    was = page.evaluate(AT)
+    page.evaluate("() => document.querySelector('.cl-stage.nite [aria-label^=\"One degree higher\"]').click()")
+    page.wait_for_timeout(900)   # a smooth scroll runs on the browser's own time
+    page.clock.run_for(300)
+    held = [was, page.evaluate(AT), page.evaluate("() => document.querySelectorAll('[data-hook=climate-send]').length > 0")]
+    check("on a phone the page stays where it is when a set point is stepped", held[0] == held[1] and held[2], held)
+    page.evaluate(PRESS, "Cancel")
     page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
     wait(page, "What comes on when")
     page.clock.run_for(500)
