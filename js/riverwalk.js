@@ -66,12 +66,23 @@
     return { id: bed.id, name: garden(bed) + ' · Bed ' + bed.bed, detail: when + ' · ' + what, lines };
   }
 
-  // Half duplex. The microphone is off while Scout speaks. No cloud fallback
-  // and no attempt to fetch a model or a language pack.
-  async function supported(Recognition) {
+  // Half duplex. The microphone is off while Scout speaks. No cloud fallback. Chrome's English speech pack is fetched
+  // on the grower's first press of the microphone (Chrome downloads it once); after that, listening stays on this computer.
+  const LOCAL = { langs: ['en-US'], processLocally: true };
+  /** 'available', 'downloadable' (Chrome can fetch the pack), 'downloading', or 'unavailable'. */
+  async function state(Recognition) {
     try {
-      return !!Recognition?.available && 'processLocally' in Recognition.prototype &&
-        await Recognition.available({ langs: ['en-US'], processLocally: true }) === 'available';
+      if (!Recognition?.available || !('processLocally' in Recognition.prototype)) return 'unavailable';
+      const got = await Recognition.available(LOCAL);
+      return ['available', 'downloadable', 'downloading'].includes(got) ? got : 'unavailable';
+    } catch (_) {
+      return 'unavailable';
+    }
+  }
+  /** Ask Chrome for the English speech pack. Chrome allows it only during the grower's own press. True once it is on this computer. */
+  async function install(Recognition) {
+    try {
+      return !!Recognition?.install && (await Recognition.install(LOCAL)) === true && (await state(Recognition)) === 'available';
     } catch (_) {
       return false;
     }
@@ -133,7 +144,7 @@
     queueMicrotask(hear);
     return stop;
   }
-  const api = { resolve, supported, listen };
+  const api = { resolve, state, install, listen };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFRiverWalk = api;
 })(typeof window === 'undefined' ? globalThis : window);
