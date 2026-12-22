@@ -56,7 +56,7 @@
     backup: { name: 'Backup heater', as: 'heater', own: 'Own thermostat', atF: 40 },
     boiler: { name: 'Boiler', as: 'heater', own: 'Own thermostat', atF: 50 },
     ridge: { name: 'Roof vent', hand: 'By hand', asks: ['long', 'gap'] },
-    sides: { name: 'Roll-up sides', hand: 'By hand', asks: ['long', 'gap'] },
+    sides: { name: 'Side vents', hand: 'By hand', asks: ['long', 'gap'] },
     louvers: { name: 'Louvers', as: 'louvers', many: true, own: 'Own thermostat', hand: 'By hand', asks: ['size'] },
     exhaust: { name: 'Exhaust fan', as: 'exhaust', many: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
     shutter: { name: 'Shutter fan', as: 'shutter', many: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
