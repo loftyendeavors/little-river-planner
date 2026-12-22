@@ -15,3 +15,6 @@ What changed from round 1: one chart in place of three and "Lowest tonight"; the
 House colors: A green, B gold, Glass GH blue, checked for color-blind readers on white and on both grounds (lowest separation 7.5 on white, so every line is also named).
 
 **Measured, worked out, stand-ins:** as in `round-1/README.md`. In the July and August moments the forecast is what the houses did next, outside by the hour is drawn between the day's low and high, and the glass house's hours are made up.
+
+## After round 2 (December 22, 5:48 pm)
+His word: "looking much better, prepare for another polish run. the 8 damp nights in a row metric is improving but looks bad mostly because its the wrong measure of the problem". `damp-measure.py` tests others on the 2026 record. For round 3: damp hours a day, averaged over the last 14 days, in place of nights in a row. 10 hours is the line it is drawn with, fitted to one outbreak.
