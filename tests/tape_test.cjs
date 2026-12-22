@@ -566,4 +566,238 @@ check('zoneBedRatesOn sizes a valve with an unset bed (0.0935 in/hr per Toro lin
     && badInactive.gpm === null
     && badLen.gpm === null;
 });
+
+// ── #1122: bed top widths and where each drip line lies ──
+const BL = require(path.join(appDir, 'js/bedlines.js'));
+const sameNums = (a, b, tol = 1e-6) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+check('#1122 expected example: 48 in bed, 42 in farm top, 2 tomato rows 24 in apart, 4 lines moved, 40 in bed top, count set to 3, and nothing else moves', () => {
+  const gEx = { id: 'g-1122-ex', name: 'Top Test', type: 'field', active: true, order: 102, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const bedEx = { id: 'b-1122-1', bed: '1', gardenId: gEx.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true };
+  const pEx = P('p-1122-tom', bedEx.id, 'tomato', '05-15', { rowsPerBed: 2, rowSp: 24, tapeLines: 4, tapeLinesAt: T1 });
+  const basePlan = { ...core, gardens: [...core.gardens, gEx], beds: [...core.beds, bedEx], plantings: [...core.plantings, pEx] };
+  const engBase = E.create(basePlan, Lib);
+  const rBase = engBase.calc(engBase.planting(pEx.id));
+  const yBase = engBase.yieldOf(engBase.planting(pEx.id), rBase);
+  const flowBase = W.zoneFlowOn(engBase, { beds: [bedEx.id] }, tape.gpm, D('07-15'));
+
+  // Set farm-wide bed top to 42 in
+  const plan42 = { ...basePlan, settings: { ...basePlan.settings, bedTopIn: 42 } };
+  const eng42 = E.create(plan42, Lib);
+  const r42 = eng42.calc(eng42.planting(pEx.id));
+  const R42 = BL.rowsAcross(eng42, eng42.bedOf(bedEx.id), eng42.planting(pEx.id));
+  const T42 = BL.tapeOf(eng42, eng42.planting(pEx.id));
+  const mid42 = T42.at.map(v => BL.tidy(v - T42.W / 2));
+
+  // Move line 0 to 6 in from its row (-18 from middle)
+  const moved = BL.at_(T42, R42, 0, 3);
+  const typedHalf = BL.atTyped(T42, R42, 0, 5.5);
+  const clampedEdge = BL.at_(T42, R42, 0, -5);
+  const clampedNext = BL.at_(T42, R42, 0, 20);
+  const opsMove = BL.placeOps(T42, moved.at);
+  const pMoved = opsMove[0] && opsMove[0].after;
+  const planMoved = { ...plan42, plantings: plan42.plantings.map(q => q.id === pEx.id ? pMoved : q) };
+
+  // Set this bed's own top to 40 in: rows at 8 and 32, line 0 still 6 in from its row and 2 in from the edge
+  const plan40 = { ...planMoved, beds: planMoved.beds.map(b => b.id === bedEx.id ? { ...b, topIn: 40 } : b) };
+  const eng40 = E.create(plan40, Lib);
+  const R40 = BL.rowsAcross(eng40, eng40.bedOf(bedEx.id), eng40.planting(pEx.id));
+  const T40 = BL.tapeOf(eng40, eng40.planting(pEx.id));
+
+  // Shrink top to 34 in so -18 falls off the top: shows usual places without rewriting p.tapeAt (Rule 10)
+  const plan34 = { ...planMoved, beds: planMoved.beds.map(b => b.id === bedEx.id ? { ...b, topIn: 34 } : b) };
+  const eng34 = E.create(plan34, Lib);
+  const T34 = BL.tapeOf(eng34, eng34.planting(pEx.id));
+
+  // Set count to 3: places are let go and the three lie evenly over 40 in
+  const opsCountRaw = W.linesOps(eng40, eng40.planting(pEx.id), 3, T2);
+  const plan3Raw = { ...plan40, plantings: plan40.plantings.map(q => q.id === pEx.id ? opsCountRaw[0].after : q) };
+  const eng3Raw = E.create(plan3Raw, Lib);
+  const opsCount = BL.settlePlaces(eng40, eng3Raw, opsCountRaw);
+  const plan3 = { ...plan40, plantings: plan40.plantings.map(q => q.id === pEx.id ? opsCount[0].after : q) };
+  const eng3 = E.create(plan3, Lib);
+  const T3 = BL.tapeOf(eng3, eng3.planting(pEx.id));
+
+  // Back to usual removes tapeAt alone
+  const opsReset = BL.placeOps(T40, null);
+  const opsSameAsUsual = BL.placeOps(T40, T40.usual);
+
+  // Plan shape and compact pack/unpack keep all three new fields (Row 6)
+  const shapeOut = SH.check(plan40);
+  const unpacked = IO.unpack(JSON.parse(JSON.stringify(IO.pack(plan40))));
+  const unpackedBed = unpacked.beds.find(b => b.id === bedEx.id);
+  const unpackedP = unpacked.plantings.find(q => q.bedId === bedEx.id && q.cropId === 'tomato');
+
+  // Nothing else moves (rows, plants, yield, area, water flow)
+  const r40 = eng40.calc(eng40.planting(pEx.id));
+  const y40 = eng40.yieldOf(eng40.planting(pEx.id), r40);
+  const flow40 = W.zoneFlowOn(eng40, { beds: [bedEx.id] }, tape.gpm, D('07-15'));
+
+  return BL.topOf(eng42.bedOf(bedEx.id), eng42) === 42
+    && R42.fits === true && sameNums(R42.at, [9, 33])
+    && T42.n === 4 && T42.moved === false && sameNums(T42.at, [5, 13, 29, 37]) && sameNums(mid42, [-16, -8, 8, 16])
+    && moved.said === '6 in from the row' && sameNums(moved.at, [3, 13, 29, 37])
+    && typedHalf && sameNums(typedHalf.at, [3.5, 13, 29, 37])
+    && clampedEdge.at[0] === 0.5 && clampedNext.at[0] === 12
+    && opsMove.length === 1 && sameNums(pMoved.tapeAt, [-18, -8, 8, 16])
+    && R40.W === 40 && sameNums(R40.at, [8, 32])
+    && T40.moved === true && sameNums(T40.at, [2, 12, 28, 36]) && near(R40.at[0] - T40.at[0], 6, 1e-6) && near(T40.at[0], 2, 1e-6)
+    && T34.moved === false && sameNums(T34.at, T34.usual) && sameNums(eng34.planting(pEx.id).tapeAt, [-18, -8, 8, 16])
+    && opsCount[0].after.tapeLines === 3 && opsCount[0].after.tapeAt === undefined
+    && T3.n === 3 && T3.moved === false && sameNums(T3.at, [6.7, 20, 33.3])
+    && opsReset.length === 1 && opsReset[0].after.tapeAt === undefined && opsReset[0].after.tapeLines === 4
+    && opsSameAsUsual.length === 1 && opsSameAsUsual[0].after.tapeAt === undefined
+    && shapeOut.unknown.length === 0 && shapeOut.wrong.length === 0
+    && unpacked.settings.bedTopIn === 42 && unpackedBed.topIn === 40 && sameNums(unpackedP.tapeAt, [-18, -8, 8, 16])
+    && r42.rows === rBase.rows && r40.rows === rBase.rows && r40.plants === rBase.plants && r40.area === rBase.area
+    && near(y40.units, yBase.units, 1e-9) && near(flow40.gpm, flowBase.gpm, 1e-9);
+});
+
+check('two crops side by side in one bed show the same lines from the header planting and write moves to it (Rule 8)', () => {
+  const g8 = { id: 'g-1122-r8', name: 'Shared Bed', type: 'field', active: true, order: 103, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const b8 = { id: 'b-1122-r8', bed: '1', gardenId: g8.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true };
+  const pA = P('p-1122-r8a', b8.id, 'tomato', '05-15', { ft: 20, rowsPerBed: 2, rowSp: 24, tapeLines: 4, tapeLinesAt: T1 });
+  const pB = P('p-1122-r8b', b8.id, 'radish', '05-15', { ft: 20, startFt: 20, rowsPerBed: 4, rowSp: 9 });
+  const e8 = E.create({ ...core, settings: { ...core.settings, bedTopIn: 42 }, gardens: [...core.gardens, g8], beds: [...core.beds, b8], plantings: [...core.plantings, pA, pB] }, Lib);
+  const tA = BL.tapeOf(e8, e8.planting(pA.id));
+  const tB = BL.tapeOf(e8, e8.planting(pB.id));
+  const movedFromB = BL.at_(tB, tB.R, 0, 3);
+  const ops = BL.placeOps(tB, movedFromB.at);
+  return tA.by.id === pA.id && tB.by.id === pA.id
+    && sameNums(tA.usual, tB.usual) && sameNums(tA.at, tB.at)
+    && ops.length === 1 && ops[0].after.id === pA.id && sameNums(ops[0].after.tapeAt, [-18, -8, 8, 16]);
+});
+
+check('joined: moving a line on one device and changing the count on another keeps count and places from one side together (Row 1)', () => {
+  const start = put(plan, [{ ...mateA, tapeLines: 4, tapeLinesAt: T1 }]);
+  const devA = put(start, [{ ...mateA, tapeLines: 4, tapeLinesAt: T1, tapeAt: [-18, -8, 8, 16] }]);
+  const devB = put(start, [{ ...mateA, tapeLines: 3, tapeLinesAt: T2 }]);
+  const jAB = join(start, devA, devB).plantings.find(p => p.id === 'h0-a');
+  const jBA = join(start, devB, devA).plantings.find(p => p.id === 'h0-a');
+  const validPair = p => (p.tapeLines === 3 && p.tapeAt === undefined) || (p.tapeLines === 4 && sameNums(p.tapeAt, [-18, -8, 8, 16]));
+  // Row 5: bed topIn and settings.bedTopIn changed on two devices are both kept
+  const topA = { ...start, beds: start.beds.map(b => b.id === 'h0-bed-1' ? { ...b, topIn: 40 } : b) };
+  const topB = { ...start, settings: { ...start.settings, bedTopIn: 42 } };
+  const jTop = join(start, topA, topB);
+  return validPair(jAB) && validPair(jBA)
+    && M.TOGETHER['plantings[]'].some(g => g.includes('tapeLines') && g.includes('tapeLinesAt') && g.includes('tapeAt'))
+    && jTop.beds.find(b => b.id === 'h0-bed-1').topIn === 40
+    && jTop.settings.bedTopIn === 42;
+});
+
+check('a copy for a later succession drops drip line places alongside the count (Row 2)', () => {
+  const eAt = withP(plan, [{ ...mateA, tapeLines: 4, tapeLinesAt: T1, tapeAt: [-18, -8, 8, 16] }]);
+  const res = R.propose(eAt, { plantingId: 'h0-a', copy: true }, { bedId: 'h0-bed-4', date: D('08-01') }, {});
+  // Also check replace -> waiting drops tapeAt (js/rails.js L547)
+  const rep = R.share(eAt, { cropId: 'radish' }, { bedId: 'h0-bed-2', date: D('05-01') }, { by: 'replace' });
+  const waited = rep && rep.replace && rep.replace.waiting.find(w => w.id === 'h0-a');
+  return Boolean(res && res.p)
+    && res.p.id !== 'h0-a'
+    && res.p.tapeLines === undefined && res.p.tapeLinesAt === undefined && res.p.tapeAt === undefined
+    && Boolean(waited) && waited.tapeLines === undefined && waited.tapeLinesAt === undefined && waited.tapeAt === undefined;
+});
+
+check('moving a line on a bed with only its crop usual count writes tapeAt alone and does not change Water (Row 3)', () => {
+  const g3 = { id: 'g-1122-r3', name: 'Row3 Field', type: 'field', active: true, order: 104, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const bs3 = [1, 2, 3].map(n => ({ id: 'r3-bed-' + n, bed: String(n), gardenId: g3.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true }));
+  const p1 = P('r3-p1', 'r3-bed-1', 'tomato', '05-01', { rowsPerBed: 2, rowSp: 24, tapeLines: 4, tapeLinesAt: T1 });
+  const p2 = P('r3-p2', 'r3-bed-2', 'tomato', '05-01', { rowsPerBed: 2, rowSp: 24 });
+  const p3 = P('r3-p3', 'r3-bed-3', 'tomato', '05-01', { rowsPerBed: 2, rowSp: 24 });
+  const crops3 = usual(core.crops, 'tomato', 2);
+  const plan3 = { ...core, gardens: [...core.gardens, g3], beds: [...core.beds, ...bs3], plantings: [...core.plantings, p1, p2, p3], crops: crops3 };
+  const eBefore = E.create(plan3, Lib);
+  const book3 = { setups: { [g3.id]: { tape: tape.id } } };
+  const z3 = { id: 'z-r3', gardenId: g3.id, beds: bs3.map(b => b.id) };
+  const day = D('07-02');
+  const ratesBefore = W.zoneBedRatesOn(book3, eBefore, z3, `${year}-07-02`);
+  const T2crop = BL.tapeOf(eBefore, eBefore.planting(p2.id), { date: day });
+  const moved2 = BL.at_(T2crop, T2crop.R, 0, T2crop.at[0] - 2);
+  const ops2 = BL.placeOps(T2crop, moved2.at);
+  const afterP2 = ops2[0] && ops2[0].after;
+  const eAfter = E.create({ ...plan3, plantings: plan3.plantings.map(q => q.id === p2.id ? afterP2 : q) }, Lib);
+  const ratesAfter = W.zoneBedRatesOn(book3, eAfter, z3, `${year}-07-02`);
+  return T2crop.n === 2 && T2crop.from === 'crop'
+    && ops2.length === 1
+    && Array.isArray(afterP2.tapeAt) && afterP2.tapeAt.length === 2
+    && afterP2.tapeLines === undefined && afterP2.tapeLinesAt === undefined
+    && W.assumedBedLinesOn(eBefore, eBefore.bedOf('r3-bed-2'), day).lines === 4
+    && W.assumedBedLinesOn(eAfter, eAfter.bedOf('r3-bed-2'), day).lines === 4
+    && W.assumedBedLinesOn(eAfter, eAfter.bedOf('r3-bed-3'), day).lines === 4
+    && near(ratesAfter.gpm, ratesBefore.gpm, 1e-12);
+});
+
+check('loading an older backup without settings.bedTopIn keeps this device\'s farm top and bed tops (Row 4)', () => {
+  const b0 = core.beds.find(b => b.type === 'IG');
+  const facts = IO.note(null, 'beds', b0, { ...b0, topIn: 40 });
+  const prevPlan = {
+    ...core,
+    settings: { ...core.settings, bedTopIn: 42 },
+    beds: core.beds.map(b => b.id === b0.id ? { ...b, topIn: 40 } : b),
+    lrfNext: { facts },
+  };
+  const olderBackup = { ...core, settings: { ...core.settings } };
+  delete olderBackup.settings.bedTopIn;
+  const carried = IO.carry(prevPlan, olderBackup);
+  const newerBackup = { ...core, settings: { ...core.settings, bedTopIn: 38 } };
+  const keptNewer = IO.carry(prevPlan, newerBackup);
+  return carried.plan.settings.bedTopIn === 42
+    && carried.notes.some(n => /bed top/i.test(n) && n.includes('42'))
+    && carried.plan.beds.find(b => b.id === b0.id).topIn === 40
+    && keptNewer.plan.settings.bedTopIn === 38;
+});
+
+check('moving bed keeps drip line places into an empty bed and drops them into an occupied bed (even with no own count)', () => {
+  const withCount = { ...mateA, id: 'h0-mv-1', bedId: 'h0-bed-1', date: `${year}-05-01`, ft: 20, tapeLines: 4, tapeLinesAt: T1, tapeAt: [-18, -8, 8, 16] };
+  const noCount = { ...alone, id: 'h0-mv-2', bedId: 'h0-bed-3', date: `${year}-05-01`, ft: 20, tapeAt: [-16, -8, 0, 8, 16] };
+  const baseMv = { ...plan, plantings: [...plan.plantings, withCount, noCount] };
+  const eBefore = E.create(baseMv, Lib);
+  // Move withCount into empty h0-bed-4: kept
+  const opEmpty = [{ before: withCount, after: { ...withCount, bedId: 'h0-bed-4' } }];
+  const eEmpty = E.create({ ...baseMv, plantings: baseMv.plantings.map(q => q.id === withCount.id ? opEmpty[0].after : q) }, Lib);
+  const settledEmpty = BL.settlePlaces(eBefore, eEmpty, BL.settleMoved(eEmpty, opEmpty));
+  // Move withCount into occupied h0-bed-2 (held in May by mateA/mateB): dropped
+  const opOcc = [{ before: withCount, after: { ...withCount, bedId: 'h0-bed-2' } }];
+  const eOcc = E.create({ ...baseMv, plantings: baseMv.plantings.map(q => q.id === withCount.id ? opOcc[0].after : q) }, Lib);
+  const settledOcc = BL.settleMoved(eOcc, opOcc);
+  // Move noCount (has tapeAt, no tapeLines of its own) into occupied h0-bed-2: dropped
+  const opNoCountOcc = [{ before: noCount, after: { ...noCount, bedId: 'h0-bed-2' } }];
+  const eNoCountOcc = E.create({ ...baseMv, plantings: baseMv.plantings.map(q => q.id === noCount.id ? opNoCountOcc[0].after : q) }, Lib);
+  const settledNoCountOcc = BL.settleMoved(eNoCountOcc, opNoCountOcc);
+  return sameNums(settledEmpty[0].after.tapeAt, [-18, -8, 8, 16]) && settledEmpty[0].after.tapeLines === 4
+    && settledOcc[0].after.tapeAt === undefined && settledOcc[0].after.tapeLines === undefined && settledOcc[0].after.tapeLinesAt === undefined
+    && settledNoCountOcc[0].after.tapeAt === undefined;
+});
+
+check('releasing a row keeps drip line places, while changing row spacing drops them (Rules 11 and 12)', () => {
+  const g11 = { id: 'g-1122-r11', name: 'Row11 Field', type: 'field', active: true, order: 105, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const b11 = { id: 'b-1122-r11', bed: '1', gardenId: g11.id, type: 'IG', orient: 'NS', w: 4, l: 40, active: true };
+  const places = [-15, -3, 9, 21];
+  const p0 = P('p-1122-r11', b11.id, 'lettuce_head', '05-01', { tapeLines: 4, tapeLinesAt: T1, tapeAt: places });
+  const base11 = { ...core, gardens: [...core.gardens, g11], beds: [...core.beds, b11], plantings: [...core.plantings, p0] };
+  const e0 = E.create(base11, Lib);
+  const r0 = e0.calc(e0.planting(p0.id));
+  const runOp = (after) => {
+    const ops = [{ before: p0, after }];
+    const e1 = E.create({ ...base11, plantings: base11.plantings.map(q => q.id === p0.id ? after : q) }, Lib);
+    return BL.settlePlaces(e0, e1, ops)[0].after;
+  };
+  // Releasing one row writes raw rowSp and rowsPerBed without changing engine totalRows or rowSp -> kept
+  const releasePatch = R.rowsChange(e0, e0.planting(p0.id), 0, r0.totalRows - 1, r0.totalRows);
+  const afterRelease = runOp({ ...p0, ...releasePatch });
+  // Changing row spacing -> dropped
+  const afterRowSp = runOp({ ...p0, rowsPerBed: r0.totalRows, rowSp: r0.rowSp + 4 });
+  // Changing dates, length, or plant spacing -> kept
+  const afterDate = runOp({ ...p0, date: `${year}-05-10`, ft: 20, inRow: r0.inRow + 2 });
+  // Changing crop -> dropped
+  const afterCrop = runOp({ ...p0, cropId: 'radish' });
+  // Step that itself sets new places alongside a rowSp change -> kept
+  const newPlaces = [-16, -4, 8, 20];
+  const afterExplicit = runOp({ ...p0, rowSp: r0.rowSp + 4, tapeAt: newPlaces });
+  return releasePatch && releasePatch.rowSp === r0.rowSp
+    && sameNums(afterRelease.tapeAt, places)
+    && afterRowSp.tapeAt === undefined && afterRowSp.tapeLines === 4
+    && sameNums(afterDate.tapeAt, places)
+    && afterCrop.tapeAt === undefined
+    && sameNums(afterExplicit.tapeAt, newPlaces);
+});
 finished = true;

@@ -342,12 +342,14 @@
     }
     const patch = placed(T, at);
     const after = { ...target };
-    if (patch.tapeAt == null) {
-      delete after.tapeAt;
-    } else {
-      after.tapeAt = patch.tapeAt;
+    for (const [key, value] of Object.entries(patch)) {
+      if (value == null) {
+        delete after[key];
+      } else {
+        after[key] = value;
+      }
     }
-    if (sameList(target.tapeAt, after.tapeAt) && ('tapeAt' in target) === ('tapeAt' in after)) {
+    if (sameList(target.tapeAt, after.tapeAt) && ('tapeAt' in target) === ('tapeAt' in after) && target.tapeLines === after.tapeLines) {
       return [];
     }
     return [{ before: target, after }];
