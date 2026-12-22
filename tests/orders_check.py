@@ -248,11 +248,11 @@ with sync_playwright() as p:
 
     # QuickBooks: he signs in, says it is his company, and the next packed order is billed, looked at and mailed
     go("find").click(); ask(books=True); page.locator(".fo-end [data-go=refresh]").click(); settle()
-    page.locator(".fo-end [data-go=qb]").click(); settle()
+    page.locator(".fo-books [data-go=qb]").click(); settle()
     check("without keys it gives the return address Intuit asks for", page.locator(".fo-wideline input").input_value().split("://")[1].split("/", 1)[1] == "quickbooks/callback")
     page.wait_for_timeout(500); shot("12a_keys"); page.locator('.fo-dialog [data-go="close"]').click(); ask(books="keys")
     qb = lambda k: page.locator(f'.fo-dialog [data-go="{k}"]')
-    page.locator(".fo-end [data-go=qb]").click(); settle()
+    page.locator(".fo-books [data-go=qb]").click(); settle()
     check("QuickBooks is offered where it is missing, and asks for a sign-in on Intuit's page", "Connect QuickBooks" in text(".fo-dialog .fo-foot") and "never sees your password" in text(".fo-dialog"))
     page.wait_for_timeout(500); shot("12_connect")
     with page.expect_popup() as away: qb("qb-go").click()

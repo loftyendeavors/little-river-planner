@@ -6738,6 +6738,8 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo-inv>div{display:grid;flex:1;min-width:160px}
 .fo-inv>.fo-ask{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-basis:100%;border-top:1px solid var(--line-soft);padding-top:var(--space-12)}
 .fo-ask p{flex:1 0 100%;overflow-wrap:anywhere}
+.fo-books{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-16);background:var(--raised);border-radius:var(--corner-12);box-shadow:var(--shadow-card);padding:var(--space-8) var(--space-8) var(--space-8) var(--space-16);margin-bottom:12px}
+.fo-books>span{display:grid;flex:1 1 160px}
 .fo-company{display:flex;align-items:center;gap:var(--space-12)}
 .fo-company span{display:grid}
 .fo-wideline{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
@@ -6782,6 +6784,8 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .fo-q small:empty{display:none}
  .fo-am{min-width:52px}
  .fo-end{flex-wrap:wrap}
+ .fo-books>.main{flex:1 0 100%}
+ .fo-books:has(>.main){padding:var(--space-12)}
  .fo-end small{flex:1 0 100%}
  .fo-inv>div:first-child{min-width:120px}
  .fo-ln.no:has(select)>.fo-nm{grid-column:2/5}
@@ -6821,8 +6825,8 @@ body.phone:is([data-view="sow"],[data-view="orders"]) .stage .order-switch:not([
 /* ── water, feed and crop steering: shared pieces (js/watercharts.js, docs/design/water-and-steering/STYLE.md, #857) ── */
 :root {
   --w-ground: #e6ece8;
-  --w-card: #ffffff;
-  --w-ink: #13241c;
+  --w-card: var(--raised);
+  --w-ink: var(--ink);
   --w-soft: #5d6c64;
   --w-mute: #66756d;
   --w-line: #d9e2dc;
@@ -6830,13 +6834,14 @@ body.phone:is([data-view="sow"],[data-view="orders"]) .stage .order-switch:not([
   --w-green: #15803d;
   --w-green-pale: #e3f1e7;
   --w-dry: #b4471a;
-  --w-near: #a8650f;
-  --w-ideal: #15803d;
+  --w-near: var(--w-amber);
+  --w-ideal: var(--w-green);
   --w-wet: #1f5a99;
   --w-band-dry: #f1d3b3;
   --w-band-ideal: #cfe8d6;
   --w-band-wet: #cfe0f3;
   --w-amber: #a8650f;
+  --w-amber-fill: #c98a2a;
   --w-amber-pale: #f6e3bf;
   --w-steer: #6b4fa0;
   --w-steer-pale: #efeaf7;
@@ -6844,12 +6849,43 @@ body.phone:is([data-view="sow"],[data-view="orders"]) .stage .order-switch:not([
   --w-needs: #c2410c;
   --w-run: #3f7fc0;
   --w-run-deep: #1d4f8a;
+  --w-slate: #16406f;
   --w-more: #c26a0a;
   --w-more-pale: #fdf0dc;
-  --w-less: #1d4f8a;
+  --w-less: var(--w-run-deep);
   --w-less-pale: #dde7f5;
   --w-hold: #5b6b63;
   --w-hold-pale: #e8eeea;
+  --w-ghost: #9aa8a0;
+  --w-ghost-fill: #d6dfda;
+  --w-bar-base: #b4c1b9;
+  --w-aim-band: #d7ecdd;
+  --w-aim-text: #3f7a52;
+  --w-refill-line: #9a4b12;
+  --w-refill-bg: #f3d9b0;
+  --w-refill-ink: #7a3e0c;
+  --w-meter-edge: #2f6fb3;
+  --w-trend-blue: #1d3f73;
+  --w-pill-arrow: #8a9a90;
+  --w-grad-wet-top: #8fb6e4;
+  --w-grad-wet-bot: #c3d9f2;
+  --w-grad-ideal-top: #dff0e3;
+  --w-grad-ideal-mid: #cde9d4;
+  --w-grad-ideal-bot: #e2f0e5;
+  --w-grad-near-top: #f4ecd3;
+  --w-grad-near-bot: #f3e0b9;
+  --w-grad-dry-top: #f1d3a3;
+  --w-grad-dry-mid: #e2ad72;
+  --w-grad-dry-bot: #cf8a52;
+  --w-grad-run-fut-top: #cfe0f2;
+  --w-grad-run-fut-bot: #b3cbe6;
+  --w-soil-dot: #c9a66a;
+  --w-soil-dot-deep: #b98f4f;
+  --w-scale-ink: #24352c;
+  --w-week-ink: var(--ink-2);
+  --w-bar-line: #d5ddd8;
+  --w-bar-max-line: #e3e9e5;
+  --w-bar-changed: #dcefe2;
   --w-leak: #d92d20;
   --w-leak-ink: #b42318;
   --w-leak-pale: #fdecea;

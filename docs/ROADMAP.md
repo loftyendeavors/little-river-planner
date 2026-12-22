@@ -18,7 +18,7 @@ The one page of what the planner is building next and in what order. The owner's
 
 | Item | Who | Latest |
 |---|---|---|
-| Shared trays: #791 merged Dec 22 and moved some sown rows; #1060 mends that, then #1048 (a late tray ticked one variety at a time points at rows already sown). Both change `js/engine.js` | Claude, then Antigravity | Jan 8 |
+| Shared trays, one at a time because all change `js/engine.js`: #1060 (mended in #1067), then #1063 and #1064, then #1048 and #1065. **If #1060, #1063 or #1064 is not merged by the end of January 10, #791 is taken back out** (owner, Dec 22) | Antigravity | Jan 8 |
 | Nursery and seed bugs: #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap, #1048 included | Antigravity | Jan 15 |
 | #1053: a chef can order more of a named variety than the farm will pick | Antigravity | before the first chef orders |
 | #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | Jan 10 |
