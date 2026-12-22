@@ -1249,6 +1249,22 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   check('the status page says whether Scout\'s AI is bound', /RIVER_AI: yes/.test(await (await ask(s, '')).text()) && /RIVER_AI: no/.test(await (await ask(make(), '')).text()));
 }
 {
+  // the days of a pick, however they are said (#1076)
+  const s = make(), token = (await login(s)).token;
+  const two = { ...BED, plantings:[['Ember Field', 'Jul 21, 2027'], ['Sable Sprite', 'Jul 22, 2027']].map(([variety, firstPick]) => ({ variety, firstPick, plants:64, plantOut:'May 12, 2027' })) };
+  const said = async answer => {
+    s.env.RIVER_AI = { run:async () => ({ response:SAYS(answer) }) };
+    return (await (await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'When is it ready?', today:'2027-06-27', reads:[two] }) })).json()).answer === answer;
+  };
+  const lost = [], through = [];
+  for (const a of ['Ready July 21–22.', 'Ready July 21-22 in House A.', 'Between July 21 and 22, 2027.', 'From 21 July.', 'The 21st and 22nd of July 2027.', 'July 21 and 22 for the two varieties.', 'July 21st and the 22nd.'])
+    if (!await said(a)) lost.push(a);
+  check('a range of days and a day-first date pass when each day is in the records', !lost.length, lost);
+  for (const a of ['Ready July 21–25.', 'Ready July 20 to 22.', 'Ready 23 July.', 'July 21 and 22 plants.', 'July 21 and 22 on order.', 'July 21, 22% humidity.', 'July 21 and 22.5 lb.', 'About 12 may be ready.', 'Pick 22 lb by July 21.', 'Space the 21 marigolds.', 'Ready 21 August.'])
+    if (await said(a)) through.push(a);
+  check('a day that is not in the records is held back, and so is a count or an amount that only matches a day', !through.length, through);
+}
+{
   // Both devices read the same count before either writes: the bucket, not the reading, has to settle who gets the slot.
   const s = make(), token = (await login(s)).token;
   let answered = 0;
