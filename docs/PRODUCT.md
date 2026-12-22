@@ -31,6 +31,26 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **The way into the phone checks for now** (Dec 20, 2026, relayed by ChatGPT on #876, in his words: "Keep the house list and recovery controls for now"): Today → Walk keeps its house list, Back, Undo and the bed inspections still open until the full walk is drawn.
 
+## Steering: who decides, who sends, who explains
+
+**Approved by the owner, Dec 21, 2026, 1:11 pm:** "the engine decides, autopilot carries out what I approve, Scout takes readings and explains." He had called intelligent decision making and crop steering "the fundamental strength of this app" the same day (12:48 pm).
+
+| Part | Does | Never |
+|---|---|---|
+| **The engine** (`js/farmcore.js`, through `farmWeek`) | Holds every threshold and picks the move: one decision a house a week, with its evidence, the ways it ruled out and what is missing | Talks to a controller, or asks an AI |
+| **Autopilot** (Climate, Water, Feed) | Turns the approved decision into settings and minutes inside the limits, sends them and reads them back | Forms its own view of the crop |
+| **Scout** | Takes readings in, explains the engine's decision from the engine's own reasons, says what is missing, asks the engine "what if" | Picks a move, states a threshold, approves or sends |
+| **The owner** | Approves | |
+
+- **One move, said the same everywhere.** Water, Climate, Scout, the house's page and the season record name the same move for a house in a week. The joined-up check on the made-up farm holds this: if two parts disagree, nothing merges (#1011).
+- **A wait is an answer.** A week told to wait changes nothing: age and light carry on as the baseline.
+- **Approving the week also keeps that week's move** in the season record, a hand job included, so the next walk can judge it (#702). A week not approved keeps no move.
+- **His own commands are not steering by autopilot.** They go straight to the clock or HeadGrower as decided on Dec 18 and 19.
+- **Autopilot sends nothing to the houses** until the in-person controls test has passed, and Climate shows the engine's move before it may send one (#1014, #480).
+- A warning about a house's equipment, and the damp-night line, are the engine's too (#1017, #1018). Which damp-night line speaks is his choice, made from last season's count (his answer of Dec 11, #349).
+
+The order of work is `docs/ROADMAP.md` §2.
+
 ## Restaurants and chefs
 
 - **The chef planning sheet:** each restaurant gets its own sheet, made from the Forecast page, which chefs use to plan menus and, early in the season, to settle what the farm grows for them. Each crop's line: the weeks it is available, a typical weekly amount, the price; variety notes open on a click and stay off the printed sheet. (#693, merged Dec 18; chef sessions begin the week of Dec 21, 2026.)
@@ -158,6 +178,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 - **Its name is Scout, not River** (owner's word, Dec 20, 2026, 4:48 pm: "Name the LLM assistant Scout instead of River"). Only the name people see changes; the planner keeps its own name, and services and saved records keep theirs (#950).
 - **Relayed Dec 20, 2026** (given in ChatGPT chats and relayed by ChatGPT under the owner's account, without his own words or a time; #947): Scout carries out requests across the planner, not only look-ups. A harvest, a seed count or a task is changed only after the grower reviews and confirms it, with Undo. Find and the ordinary forms stay.
+- **Scout takes readings and explains; the engine decides** (Dec 21, 2026, 1:11 pm). It never picks a steering move, states a threshold of its own, approves or sends. See "Steering: who decides, who sends, who explains".
 - **What leaves the planner** (relayed the same day, #947): Cloudflare AI is used only after the grower opts in, and receives only the text submitted.
 
 ## Accounts and a guided start
@@ -195,6 +216,7 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 |---|---|
 | Dec 21, 2026 | **Restaurant orders say each fact once** (4:37 pm: "how can it be both more simple and more information dense?"; 5:02 pm, on the drawn round: "This looks good, let's save and build tomorrow"). One row a crop on every tab. An order starts as the kitchen asked and one press approves it; the grower cuts an amount or takes a crop off. The list is by delivery day, each crop a photo with its amount. Packing has a typed amount and a round tick, no − and +; declining an approved order goes through Undo. |
 | Dec 21, 2026 | **Climate: Season, Coming week and Doors are kept** (Coming week and Doors 1:21 pm, Season 3:55 pm). Season is settings that move on a scale, with arrows and three totals, no charts. Building starts no earlier than Tuesday, Dec 22, 9 am. See "Houses". |
+| Dec 21, 2026 | **Steering: the engine decides, autopilot carries out what he approves, Scout takes readings and explains** (1:11 pm), and the order that joins them, from the walk to the valve (`docs/ROADMAP.md` §2, issues #1011 to #1018). Approving the week also keeps that week's move (#702). See "Steering: who decides, who sends, who explains". |
 | Dec 21, 2026 | **The farm's Orders page is the one in the film** (10:34 am: "I want a page like what was show in the video"; 10:40 am: develop the first draft from it): Orders, Harvest sheet, Inventory. Drawing: `docs/design/chef-orders/`. Built by #977, with Undo (#978) and QuickBooks (#979) apart. The Dec 20 redraws of this page stay halted. |
 | Dec 20, 2026 | The assistant is named Scout, not River (4:48 pm; #950). See "Scout, the planner's assistant". |
 | Dec 20, 2026 | The pinned direction until Claude returns (#899): build within the kept designs, new water, feed, walk and climate ideas come as drawings for his keep, and Opus reads every T3 change ChatGPT builds. See "How the work runs". |
