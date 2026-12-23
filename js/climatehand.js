@@ -51,8 +51,12 @@
    * gust of the next day. */
   function read(record, log, { now, high, low, gust }) {
     const ends = endsOf(record), live = usualToday(record.gear && record.gear.usual, ends, now, high), today = day(now);
-    const rows = [...changesOf(log).filter(c => !(c.by === 'usual' && day(Date.parse(c.at)) === today)), ...changesOf(live)];
+    const kept = changesOf(log).filter(c => !(c.by === 'usual' && day(Date.parse(c.at)) === today));
     const windy = Number.isFinite(gust) && gust >= GUST, cold = Number.isFinite(low) && low < COLD;
+    /* on such a day the usual day is counted as shut, but it never overrules a door he marked open: that door is still to be shut */
+    const newest = end => kept.filter(c => c.end === end && Date.parse(c.at) <= now).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || Number(b.by === 'hand') - Number(a.by === 'hand'))[0];
+    const stands = c => (windy || cold) && ((m => !!m && m.by === 'hand' && m.far > 0)(newest(c.end)));
+    const rows = [...kept, ...changesOf(live).filter(c => !stands(c))];
     const context = Core().doorContext({ house: record.id, ends, at: now, windWarning: windy, lowF: cold ? low : undefined,
       changes: rows.map(c => ({ house: record.id, end: c.end, at: Date.parse(c.at), far: c.far, source: c.by === 'hand' ? 'manual' : 'schedule', id: c.id })) });
     const doors = context.states.map(s => ({ end: s.end, known: s.open !== null, far: s.open === null ? 0 : s.far, by: s.source === 'manual' ? 'hand' : s.source ? 'usual' : '', since: s.since, id: s.id, counted: !!s.override }));
@@ -218,10 +222,16 @@
       pic.addEventListener('pointerdown', e => {
         const r = pic.getBoundingClientRect();
         pressedByDrag = false;
-        drag = { x: e.clientX, y: e.clientY, side: e.clientX < r.left + r.width / 2 ? -1 : 1, unit: r.width * 0.23, from: d.far, to: null };
+        if (e.button !== 0) return;
+        const g = drag = { x: e.clientX, y: e.clientY, side: e.clientX < r.left + r.width / 2 ? -1 : 1, unit: r.width * 0.23, from: d.far, to: null };
+        /* let go anywhere, the press is over: before it moves sideways the picture does not hold the pointer */
+        const over = () => { removeEventListener('pointerup', over); removeEventListener('pointercancel', over); if (drag === g) drag = null; };
+        addEventListener('pointerup', over);
+        addEventListener('pointercancel', over);
       });
       pic.addEventListener('pointermove', e => {
         if (!drag) return;
+        if (!e.buttons) { drag = null; return; }
         const dx = e.clientX - drag.x;
         if (drag.to === null) {
           if (Math.abs(dx) <= 6 || Math.abs(dx) <= Math.abs(e.clientY - drag.y)) return;
@@ -257,7 +267,7 @@
     const cards = {};
     /** The card on a house's Controls; null where the house has no door written down. */
     function card(id) {
-      if (drag && cards[id]) return cards[id];   // not drawn anew under the finger
+      if (drag && drag.to !== null && cards[id]) return cards[id];   // not drawn anew under the finger
       const s = seen(id);
       if (!s) return null;
       const box = el('section', 'cs hb', `<header class="cs-grp"><h3>Worked by hand</h3><span>Mark what you did. Nothing here moves by itself</span></header>`);

@@ -1124,6 +1124,28 @@ with sync_playwright() as pw:
           [pressed, unmarked, said_all, service["sent"], errors[:2]])
     context.close()
 
+    # a press on the picture let go off it (#824): the card goes on answering
+    context, page = opened()
+    show(page, "51°")
+    open_house_controls(page, "House A")
+    north = '.cl-house [data-at="north.picture"]'
+    page.locator(north).scroll_into_view_if_needed()
+    box = page.locator(north).bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] + 60, steps=5)
+    page.mouse.up()
+    page.locator('.cl-house [data-at="north.1"]').click()
+    page.clock.run_for(500)
+    after = page.evaluate("() => [document.querySelector('.cl-house [data-at=\\\"north.1\\\"]').getAttribute('aria-pressed'), !!document.querySelector('.cl-house [data-at=\\\"north.undo\\\"]')]")
+    box = page.locator(north).bounding_box()
+    page.mouse.move(box["x"] + 5, box["y"] + box["height"] / 2)
+    page.mouse.move(box["x"] + box["width"] - 5, box["y"] + box["height"] / 2, steps=5)
+    far = page.evaluate("s => document.querySelector(s).style.getPropertyValue('--o')", north)
+    check("a mouse press on a door's picture let go off it leaves the card answering, and a mouse with no button held slides nothing",
+          after == ["true", True] and far == "1" and not errors, [after, far, errors[:2]])
+    context.close()
+
     # a cold night ahead (#824): a door left half open is to be shut, said on the house's page and on All houses
     service["weather"] = {"cols": ["t", "tempF", "gustMph", "windMph"], "hours": [[(NOW + timedelta(hours=i)).isoformat(), 28 if 8 <= i <= 22 else 45, 10, 5] for i in range(-2, 48)]}
     context, page = opened()

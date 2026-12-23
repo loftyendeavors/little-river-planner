@@ -102,6 +102,16 @@ t('a door left half open on a cold night, or in wind: shut that door; a press st
   const both = H.pressed(log, 'south', 1, at(11), 'q');
   assert.strictEqual(H.advice(read(both, at(17), { low: 28 }), { low: 28, gust: 10 }).say, 'Shut both doors');
 });
+t('a door marked open by hand is never counted shut by a later usual change: the cold night or wind still says shut it', () => {
+  for (const more of [{ low: 28 }, { gust: 45 }]) for (const [pressedAt, seenAt] of [[8, 10], [8, 17], [11, 17]]) for (const to of [1, 0.5]) {
+    const log = H.pressed(undefined, 'north', to, at(pressedAt), 'p'), s = read(log, at(seenAt), more, withUsual);
+    const say = H.advice(s, { low: 55, gust: 10, ...more });
+    assert.deepStrictEqual([far(s)[0], s.open, say && say.say], [to, ['north'], 'Shut the north door'], `${JSON.stringify(more)} ${pressedAt} ${seenAt} ${to}`);
+    assert.strictEqual(s.held.includes('north'), false);
+  }
+  const shut = H.pressed(undefined, 'north', 0, at(8), 'p');
+  assert.deepStrictEqual(read(shut, at(10), { low: 28 }, withUsual).held, ['north', 'south']);
+});
 t('a netted house is known as one, Glass GH has one door and no size until one is said', () => {
   const net = HC.record(A, { gear: { net: { mesh: '50 mesh', at: 'x' } } });
   assert.ok(net.gear.net);
