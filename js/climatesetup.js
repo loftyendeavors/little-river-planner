@@ -245,7 +245,8 @@
     function setField(k, field, value) {
       const sets = [[k, { [field]: value }]];
       if (field === 'by') sets[0][1].next = '';
-      if (k === 'cloth' && field === 'side' && G.house && is(G.house.wide)) sets[0][1].wide = value === 'Whole roof' ? roofOver(G.house.wide) : Math.min(G.cloth.wide || 20, 20);
+      /* the width is his: it changes only where the cloth goes over the whole roof, or comes off it */
+      if (k === 'cloth' && field === 'side' && G.house && is(G.house.wide) && (value === 'Whole roof' || G.cloth.side === 'Whole roof')) sets[0][1].wide = value === 'Whole roof' ? roofOver(G.house.wide) : 20;
       if (k === 'cloth' && field === 'weave' && value === 'Aluminized') sets[0][1].color = 'Silver';
       if (k === 'cloth' && field === 'color' && value !== 'Silver' && G.cloth.weave === 'Aluminized') sets[0][1].weave = null;
       change(k, sets);

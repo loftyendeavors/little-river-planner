@@ -1040,6 +1040,12 @@ with sync_playwright() as pw:
     tap("heater.fuel.propane")
     dear = gas_a()
     check("on propane House A's gas reads Not said, never a figure, and nothing was sent", "Cost: Not said" in dear and "$24" not in dear and not service["sent"] and not errors, [dear[-500:], service["sent"], errors[:2]])
+    on_page("setup")
+    tap("row.cloth")
+    tap("cloth.wide1")
+    tap("cloth.side.West")
+    cloth = page.evaluate("() => document.querySelector('#clSetup section[data-k=cloth]').innerText")
+    check("changing the cloth's side from east to west leaves the width he set", "22 ×" in cloth.replace("\xa0", " ") and "west side" in cloth, cloth)
     context.close()
 
     # what one browser held of the houses (#1046): into the plan once, then dropped; with Climate off, or no greenhouse service, nothing is written
