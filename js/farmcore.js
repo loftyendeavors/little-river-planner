@@ -5079,6 +5079,99 @@
   }
   const priced = g => (g && finite(g.dollarsPerTherm) && g.dollarsPerTherm > 0 ? g : null);
 
+  /* #1133. The backup heater of a house hangs on a thermostat the controller does not see, so its gas is only ever an estimate.
+     The greenhouse service keeps, for each day, every fast climb with no Heat 1 call (backup-day-v1) and what the night's heat
+     loss leaves for it; which climbs were the backup, and what may be said, is decided here from the thermostat's setting.
+     ratio: climb time to burner time, fitted on Heat 1. over: a firing starts no more than this far above the setting. swing:
+     the house averages this far above the setting while the backup holds it (it cycles about 40 to 51 °F). close: the two ways
+     of counting agree within 25%. openH: night hours with a vent or louver open. farF: well over outside. askN: night climbs
+     before the setting is asked about. lostH: night hours unread that are still only a few lost samples. */
+  const BACKUP = { ratio: 0.79, over: 4, swing: 5.5, close: 1.25, openH: 0.5, farF: 15, heatH: 0.25, lostH: 0.2, askN: 10 };
+  /* The thermostat's setting in force on a day. gear: the house's saved backup, whose `was` keeps each earlier setting with the
+     day it was changed: [{ to: 'YYYY-MM-DD', atF }], in force before that day. Null where no thermostat stands. */
+  function backupSetting(gear, date) {
+    if (!gear || gear.by !== 'own' || !finite(gear.atF)) return null;
+    const before = (Array.isArray(gear.was) ? gear.was : []).filter(w => w && finite(w.atF) && date < w.to).sort((a, b) => (a.to < b.to ? -1 : 1))[0];
+    return before ? before.atF : gear.atF;
+  }
+  /* Burner hours as therms and dollars, by the heater's own size and the price of its fuel; dollars are null where no price is known. */
+  function backupRate(gear, gas) {
+    const therms = finite(gear?.btu) && gear.btu > 0 ? gear.btu / 100000 : null;
+    if (therms === null) return null;
+    return { therms, dollars: (!gear.fuel || gear.fuel === 'natural-gas') && priced(gas) ? therms * gas.dollarsPerTherm : null };
+  }
+  /* One day of one house. rec: the service's record. setting: the thermostat's that day. out: the night's outside mean where the
+     record has none. { kind: 'about', hours, lit } | { kind: 'range', low, high, lit } | { kind: 'none' } | { kind: 'cant', unread?, gaps? };
+     null when there is nothing to go by. */
+  /* The hours of 8 pm to 5 am that a farm day holds: 8 the night the clocks go forward (second Sunday of March), 10 the night
+     they go back (first Sunday of November). */
+  function nightHoursOf(date) {
+    const [y, m, d] = date.split('-').map(Number), first = 1 + (7 - new Date(Date.UTC(y, m - 1, 1)).getUTCDay()) % 7;
+    return m === 3 && d === first + 7 ? 8 : m === 11 && d === first ? 10 : 9;
+  }
+  /* finished: the record's date where that day is over. A record built while its day was under way counts its night only up to
+     the last reading; what came after is unread. */
+  function backupDay(rec, setting, out = null, finished = null) {
+    if (!rec || !finite(setting) || !Array.isArray(rec.fires) || !finite(rec.nightH)) return null;
+    const near = f => f[1] <= setting + BACKUP.over, hoursOf = list => list.reduce((a, f) => a + f[2], 0) * BACKUP.ratio / 60;
+    const lit = rec.fires.filter(near), ran = hoursOf(lit);
+    // climbs the service could not count because Heat 1 was not read: they may have been the backup, or Heat 1 itself
+    const unsure = (Array.isArray(rec.unsure) ? rec.unsure : []).filter(near), more = hoursOf(unsure);
+    const blind = unsure.length > 0 || (rec.h1UnreadH || 0) >= BACKUP.heatH;
+    const nightH = finished ? Math.max(rec.nightH, nightHoursOf(finished)) : rec.nightH, unread = (rec.uncountedH || 0) + (nightH - rec.nightH);
+    const outF = finite(rec.outNightF) ? rec.outNightF : out, per = rec.lossPerF, read = Math.max(0, nightH - unread);
+    const above = finite(outF) && finite(rec.nightF) ? rec.nightF - outF : null;
+    // hours with no readings are filled from the setting and the night outside, into both ways of counting, where the hours that
+    // were read show the backup holding the house (a climb that may have been its own, or a low within its reach) or none were
+    const holding = !read || lit.length > 0 || unsure.length > 0 || (finite(rec.nightLowF) && rec.nightLowF <= setting + BACKUP.over);
+    const known = finite(outF) && finite(per), fill = known && holding ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : 0;
+    const loss = known && (above !== null || !read) ? Math.max(0, per * (above || 0) * read - (rec.h1NightH || 0)) + fill : null;
+    // nothing lit, and the house never came down to where it would have
+    const idle = !lit.length && !fill && finite(rec.nightLowF) && rec.nightLowF > setting + BACKUP.over;
+    const far = above !== null && above >= BACKUP.farF;
+    // (the firings are of the hours read, so they are held to the loss of those hours alone)
+    const steady = far && read > 0 && (rec.h1NightH || 0) < BACKUP.heatH && loss !== null && ran < (loss - fill) / 4;
+    const open = rec.openNightH >= BACKUP.openH && !(idle && above !== null && !far);
+    if (steady || open) return blind && !open ? { kind: 'cant', unread: true } : { kind: 'cant' };
+    const fire = ran + fill;
+    /* Hours unread that could hold gas: never "none" and never one figure. Both ends, from what the hours read show to that and
+       the whole of the unread ones. The one night they hold none: Heat 1 was carrying a house the backup stayed out of, and the
+       hole lies inside the night (it speaks for nothing after the last reading of a day). */
+    // (only an outside for the whole night can size them: a mean of the hours that were read says nothing of the others)
+    const could = known && finite(rec.outNightF) ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : null;
+    const after = nightH - rec.nightH;
+    if (unread > BACKUP.lostH && could !== 0 && (holding || (rec.h1NightH || 0) < BACKUP.heatH || after > BACKUP.lostH)) {
+      if (could === null) return { kind: 'cant', gaps: true };
+      const seen = loss === null ? 0 : loss - fill;
+      const low = !holding ? 0 : read ? Math.min(ran, seen) : ran, high = (holding ? Math.max(ran + more, seen) : 0) + could;
+      return { kind: 'range', low, high, lit: lit.length };
+    }
+    if (!lit.length && !unsure.length && !fill && (idle || (loss !== null && loss < BACKUP.heatH) || (loss === null && !blind && read > 0))) return { kind: 'none' };
+    // with Heat 1 unread the count is only the least the backup can have run: without a heat loss to set over it, it is not a figure
+    if (loss === null) return blind ? { kind: 'cant', unread: true } : lit.length || fill ? { kind: 'about', hours: fire, lit: lit.length, unchecked: true } : null;
+    const low = Math.min(fire, loss), high = Math.max(fire + more, loss);
+    if (high <= 0) return { kind: 'none' };
+    return high <= low * BACKUP.close ? { kind: 'about', hours: fire, lit: lit.length } : { kind: 'range', low, high, lit: lit.length };
+  }
+  /* Tonight, before it has happened: the heat loss of 9 night hours at the setting against the night forecast. */
+  function backupTonight(setting, outF, per) {
+    return finite(setting) && finite(outF) && finite(per) ? per * Math.max(0, setting + BACKUP.swing - outF) * 9 : null;
+  }
+  /* The temperature the backup is lighting near, when most of the nights' climbs start far from the setting; null otherwise.
+     days: [{ rec, setting }] of the last week. */
+  function backupLighting(days) {
+    const starts = [];
+    let far = 0;
+    for (const { rec, setting } of days) {
+      for (const [min, startF] of (finite(setting) && rec?.fires) || []) {
+        if (min >= 5 * 60 && min < 20 * 60) continue;
+        starts.push(startF);
+        if (Math.abs(startF - setting) > BACKUP.over) far++;
+      }
+    }
+    return starts.length >= BACKUP.askN && far > starts.length / 2 ? Math.round(median(starts)) : null;
+  }
+
   // #826. Keep the chart, its scale and the figure together. A missing
   // channel is an unknown. Only the existing weekly walk can choose a move.
   function climateReadings({ house, window, rows, profiles = [], models = {}, tomato = false, basis, asOf, houses }) {
@@ -5476,6 +5569,7 @@
     weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
-    KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
+    KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard,
+    BACKUP, backupSetting, backupRate, backupDay, backupTonight, backupLighting };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;
 })(typeof window === 'object' ? window : globalThis);
