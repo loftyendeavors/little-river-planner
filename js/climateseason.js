@@ -64,6 +64,8 @@
     flame: path('M24 11c2 6 9 9 9 17a9 9 0 0 1-18 0c0-4 2-6 4-8c0 3 1 4 3 5c-1-6 0-10 2-14Z', full), drop: path('M24 10C29 17 33 22 33 28a9 9 0 0 1-18 0c0-6 4-11 9-18Z', full), vent: path('M15 19L33 12M15 28L33 21M15 37L33 30', line(4.4))
   };
   const icon = name => `<svg class="cs-ic" viewBox="0 0 48 48" aria-hidden="true">${ICON[name]}</svg>`;
+  /** The picture of a saved To do, by its id (season-2027-day-a): for Tasks, which has only what the plan keeps. */
+  const iconOf = id => icon({ dry: 'drop', wide: 'vent' }[id.split('-')[2]] || 'flame');
   const arrow = down => `<svg class="cs-way" viewBox="0 0 19 21" aria-hidden="true">${path(down ? 'M9.5 2V18M2.5 11.5L9.5 18.5L16.5 11.5' : 'M9.5 19V3M2.5 9.5L9.5 2.5L16.5 9.5', line(4))}</svg>`;
 
   function start({ host, ask, names, tomatoes, today, stamp, App, onShow }) {
@@ -169,10 +171,11 @@
         return;
       }
       const S = sets.filter(here), Q = checks.filter(here);
+      const gas = root.LRFHousesData[0].gas;   // Houses A and B share one record
       host.innerHTML = `<p class="cs-lead">Move a setting, see <span>${year}</span><svg viewBox="0 0 34 15" aria-hidden="true">${path('M2 7.5H31M25 2L31 7.5L25 13', line(3.4))}</svg><b>${year + 1}</b></p><div class="cs-tot"></div>` +
         (S.length ? `<section class="card cs-set" aria-label="Settings">${S.map((s, i) => (i && S[i - 1].costsCrop === s.costsCrop ? '' : `<header class="cs-grp"><h3>${s.costsCrop ? 'Your call' : 'Worth doing'}</h3>${s.costsCrop ? `<span>These cost the crop, so they start as in ${year}</span>` : ''}</header>`) + rowHTML(s)).join('')}</section>` : '') +
         (Q.length ? `<section class="card cs-chk" aria-label="Checks"><header class="cs-grp"><h3>Check at the houses</h3><span>A fault counts only once you find it</span></header>${Q.map(q => `<div class="cs-q" data-id="${q.id}">${icon(q.icon)}<div class="cs-nt"><b>${nb(q.ask)}</b><span>${nb(q.sub)}</span></div><div class="cs-ans" role="group" aria-label="${esc(q.ask)}"><button type="button" data-a="ok">${esc(q.ok)}</button><button type="button" data-a="no">${esc(q.no)}</button></div><div class="cs-im"></div></div>`).join('')}</section>` : '') +
-        `<div class="cs-end"><div class="cs-acts"></div><details class="cs-fine"><summary>How ${year + 1} is worked out</summary><p>${nb(`Estimates for April 2 to November 12, and the likely range for each, with ${year}’s weather and what the vents and heaters really did each night. A damp night averages 85% humidity or more; Glass GH has no humidity sensor. Each effect is what that change adds after the ones above it. Gas is Houses A and B at 2 therms an hour and $1.977 a therm, not checked against a bill, and leaves out any heater the controller doesn’t run. Nothing here is sent to a controller.`)}</p></details></div>`;
+        `<div class="cs-end"><div class="cs-acts"></div><details class="cs-fine"><summary>How ${year + 1} is worked out</summary><p>${nb(`Estimates for April 2 to November 12, and the likely range for each, with ${year}’s weather and what the vents and heaters really did each night. A damp night averages 85% humidity or more; Glass GH has no humidity sensor. Each effect is what that change adds after the ones above it. Gas is Houses A and B at ${gas.thermsPerHour} therms an hour and $${gas.dollarsPerTherm} a therm, not checked against a bill, and leaves out any heater the controller doesn’t run. Nothing here is sent to a controller.`)}</p></details></div>`;
       update();
     }
     const rowHTML = s => `<div class="cs-rw" data-id="${s.id}">${icon(s.icon)}<div class="cs-nt"><b>${nb(s.title)}</b><span>${nb(s.sub)} <button type="button" class="cl-link cs-why" data-do="why" aria-label="Why: ${esc(s.title)}">Why</button></span></div>
@@ -344,7 +347,7 @@
       }
     };
   }
-  const api = { start, seasonRows, lastSeason };
+  const api = { start, seasonRows, lastSeason, iconOf };
   root.LRFClimateSeason = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -35,6 +35,7 @@ PAGE = [
  ("potting mix need displayed with 0 decimals", "js/bench.js", "const mixNeed = n => (n > 0 && n < 10 ? cuft(n) : num(n, 0));", "const mixNeed = n => num(n, 0);"),
  ("potting mix on-hand field rejects fractions", "js/bench.js", "unit ? 'any' : 1", "1"),
  ("the bag-size correction link stays after another edit", "js/bench.js", "if (bagNotice && bagNotice.plan && bagNotice.plan !== App.state.plan) {", "if (false) {"),
+ ("#781: Supplies and Nursery ignore delayed potting date", "js/engine.js", "return planned ? (potUpDelay(r.planting, planned) || planned) : null;", "return planned;"),
 ]
 IMP = [
  ("the copied-text route shown before any failure", "js/seeds.js", "h('section.sd-fallback', { id: 'sdFallback', hidden: true,", "h('section.sd-fallback', { id: 'sdFallback', hidden: false,"),

@@ -20,7 +20,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, Lib = root.LRFLibrary, M = root.LRFMap, Geo = root.LRFMapGeo;
+  const App = root.LRFApp, UI = root.LRFUI, Lib = root.LRFLibrary, M = root.LRFMap, Geo = root.LRFMapGeo, BL = root.LRFBedLines;
   const { h, s, clear, num, toast } = UI;
   const $ = UI.$;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -31,7 +31,7 @@
   // on: the mode. picked: ids of the spaces picked, the first being the one the others are lined up to.
   // tool: null | 'block' | 'tape'. drag: the gesture in hand. draft: a garden drawn and not yet made. tape: a measured line.
   // propose: a length offered and not yet set ({ l, why, ids }), when the layout is opened from a fix that wants beds another length
-  const S = { on: false, picked: [], tool: null, drag: null, draft: null, tape: null, nudge: null, propose: null, returnBed: null, shortening: null, addedGarden: false };
+  const S = { on: false, picked: [], tool: null, drag: null, draft: null, tape: null, nudge: null, propose: null, returnBed: null, returnPlanting: null, returnView: null, shortening: null, addedGarden: false };
   let layer = null, ghosts = null, read = null, pill = null, side = null, panel = null, button = null;
 
   // ── the plan, read as ground ──
@@ -420,18 +420,25 @@
 
   // ── on and off ──
   function open(focus = {}) {
-    if (App.state.view !== 'map') App.setView('map');
+    const view = App.state.view;
+    if (view !== 'map') App.setView('map');
     if (!S.on) {
       if (App.endMixing) App.endMixing();   // a bed that was being mixed is done with when the layout opens
       S.on = true;
       App.arm(null); App.select(null);
       const season = M.wholeSeason();   // Through the season, if chosen, is put away while the layout is edited and comes back after it (js/map.js, seasonOn)
       S.picked = []; S.tool = null; S.draft = null; S.tape = null; S.addedGarden = false;
-      S.returnBed = focus.returnToBed ? focus.bedId : null;
+      const returnPlanting = focus.returnToPlanting || null;
+      S.returnBed = focus.returnToBed ? focus.bedId : returnPlanting ? (focus.bedId || (eng().planting(returnPlanting) || {}).bedId || true) : null;
+      S.returnPlanting = returnPlanting;
+      S.returnView = view;
       document.body.dataset.layout = 'on';
       if (season) M.repaint();
       M.lock(true);
       button.setAttribute('aria-pressed', 'true');
+    } else if (focus.returnToPlanting) {
+      S.returnPlanting = focus.returnToPlanting;
+      if (!S.returnBed) S.returnBed = focus.bedId || (eng().planting(focus.returnToPlanting) || {}).bedId || true;
     }
     if (focus.bedIds && focus.bedIds.some(id => bedOf(id))) {
       // several beds at once, and perhaps a length for them: offered in the length field, and set only when he sets it
@@ -448,19 +455,27 @@
   function close(returnToBed = false) {
     if (!S.on) return;
     settleNudge(); dropDrag();
-    const bedId = returnToBed === true && S.returnBed;
+    const returnBack = returnToBed === true;
+    const planting = returnBack && S.returnPlanting;
+    const backView = S.returnView;
+    const bedId = returnBack && typeof S.returnBed === 'string' && S.returnBed;
     const addedGarden = S.addedGarden;
     S.on = false; S.picked = []; S.tool = null; S.draft = null; S.tape = null; S.propose = null;
-    S.returnBed = null; S.shortening = null; S.addedGarden = false;
+    S.returnBed = null; S.returnPlanting = null; S.returnView = null; S.shortening = null; S.addedGarden = false;
     delete document.body.dataset.layout;
     if (M.wholeSeason()) M.repaint();
     M.lock(false);
     button.setAttribute('aria-pressed', 'false');
     refresh();
-    if (!bedId && M.spaces().length && (!M.isFitted() || (addedGarden && !M.allInView()))) {
+    if (!planting && !bedId && M.spaces().length && (!M.isFitted() || (addedGarden && !M.allInView()))) {
       M.fit();
     }
-    if (bedId && bedOf(bedId)) App.select({ type: 'bed', id: bedId });
+    if (planting && eng().planting(planting)) {
+      if (backView && backView !== App.state.view) App.setView(backView);
+      App.select({ type: 'planting', id: planting });
+    } else if (bedId && bedOf(bedId)) {
+      App.select({ type: 'bed', id: bedId });
+    }
   }
   function setTool(tool) {
     settleNudge();
@@ -969,6 +984,53 @@
     if (!change(`Change ${describe(beds.map(b => b.id))} ${field === 'w' ? 'width' : 'length'}`, changes)) refresh();
     else if (field === 'l') S.propose = null;
   }
+  // ── the bed's top, in inches: where the crops stand. One for every bed, and a bed's own where it differs; never wider than the bed (#1122) ──
+  const farmTop = () => BL.farmTop(plan());
+  function setTop(n) {
+    const beds = S.picked.map(bedOf).filter(b => b && kindOf(b) === 'bed');
+    if (!beds.length) return;
+    const clean = n == null ? null : round2(n);
+    const small = clean != null && beds.find(b => clean > b.w * 12 + 1e-6);
+    if (small || (clean != null && !(clean >= BL.MIN_TOP))) {
+      App.refuse(small ? `${describe([small.id])} is ${num(small.w * 12, 1)} in wide: its top is no wider.` : `A bed’s top is ${BL.MIN_TOP} in or more.`);
+      refresh();
+      return;
+    }
+    const label = clean == null ? `${describe(beds.map(b => b.id))}: bed top as every bed` : `${describe(beds.map(b => b.id))}: bed top ${num(clean, 1)} in`;
+    if (!change(label, new Map(beds.map(b => [b.id, { topIn: clean }])))) refresh();
+  }
+  function setFarmTop(n) {
+    const before = plan().settings || {};
+    if (n != null && !(n >= BL.MIN_TOP && n <= BL.MAX_TOP)) {
+      App.refuse(`A bed’s top is between ${BL.MIN_TOP} and ${BL.MAX_TOP} in.`);
+      refresh();
+      return;
+    }
+    const clean = n == null ? null : round2(n);
+    const after = { ...before };
+    if (clean == null) delete after.bedTopIn; else after.bedTopIn = clean;
+    if ((before.bedTopIn ?? null) === clean) { refresh(); return; }
+    App.commit(clean == null ? 'Bed tops as wide as the beds' : `Every bed top ${num(clean, 1)} in`, [{ kind: 'settings', before, after }], { unchecked: true });
+    refresh();
+  }
+  function topField(soil) {
+    const own = [...new Set(soil.map(b => BL.ownTop(b) || 0))], one = own.length === 1;
+    const now = [...new Set(soil.map(b => BL.topOf(b, plan())))], F = farmTop();
+    return field('Bed top (in)', number('leTop', one && own[0] ? own[0] : null, setTop, { min: BL.MIN_TOP, max: BL.MAX_TOP, step: 0.5, allowBlank: true, placeholder: one && now.length === 1 ? num(now[0], 1) : 'mixed' }),
+      !one ? 'Mixed. A width typed here is set on each.'
+        : own[0] ? `Set here. Emptied, ${soil.length === 1 ? 'it follows' : 'they follow'} every bed${F ? `, ${num(F, 1)} in` : ''}.`
+          : F ? `As every bed, ${num(F, 1)} in${soil.some(b => F > b.w * 12) ? ', or the bed’s own width where it is narrower' : ''}.`
+            : 'Where the crops stand. As wide as the bed until it is set.');
+  }
+  function topsPart() {
+    const soil = M.spaces().map(bedOf).filter(b => b && kindOf(b) === 'bed');
+    if (!soil.length) return null;
+    const odd = soil.filter(b => BL.ownTop(b) != null);
+    return h('div.le-tops',
+      h('label', 'Bed tops (in)', number('leTopFarm', farmTop(), setFarmTop, { min: BL.MIN_TOP, max: BL.MAX_TOP, step: 0.5, allowBlank: true, placeholder: 'bed width' })),
+      h('small', 'The width the crops stand on. A bed picked on the map can have its own.'),
+      odd.length ? h('button.btn.small', { type: 'button', id: 'leTopOdd', onclick: () => { pick(odd.map(b => b.id)); M.fitSpaces(S.picked, true); } }, odd.length === 1 ? 'Show the one that differs' : `Show the ${num(odd.length)} that differ`) : null);
+  }
   /** How large a garden is drawn against its real size: the way a whole garden is matched to the photo. */
   function drawAt(garden, percent) {
     const k = percent / 100, was = scaleOf(garden);
@@ -1414,6 +1476,7 @@
       field('Width (ft)', number('fLayW', w, n => resize('w', n), { min: 0.5, max: 30, placeholder: 'mixed' })),
       field('Length (ft)', number('fLayL', offer ? offer.l : l, n => resize('l', n), { min: 1, max: 2000, placeholder: 'mixed', dataset: offer ? { proposed: String(offer.l) } : {},
         onkeydown: e => { if (offer && e.key === 'Enter' && +e.target.value === offer.l) { e.preventDefault(); resize('l', offer.l); } } }))));
+    if (soil.length) form.append(topField(soil));
     // A length asked for elsewhere (To settle) is offered here and set here, under the same guard rail as any other size.
     if (offer) form.append(h('div.le-offer', { id: 'leOffer' },
       h('p', h('b', 'Not set yet. '), `${offer.why ? offer.why.charAt(0).toUpperCase() + offer.why.slice(1) + '; ' : ''}${beds.length === 1 ? 'the bed is' : 'the beds are'} ${l == null ? 'of mixed lengths' : `${num(l, 2)} ft`} now.`),
@@ -1722,6 +1785,7 @@
   // ── the list of gardens on the left ──
   function renderSide() {
     if (!side) return;
+    const focused = document.activeElement && side.contains(document.activeElement) ? document.activeElement.id : '';
     clear(side);
     if (!S.on) return;
     const list = h('div.le-list', { id: 'leList' }), picked = new Set(S.picked);
@@ -1741,11 +1805,14 @@
       h('div.le-tools',
         h('button.le-tool', { type: 'button', id: 'leNew', 'aria-pressed': String(S.tool === 'block'), onclick: () => setTool('block') }, h('b', 'New garden…'), h('small', 'Drag a block on the map; beds fill it')),
         h('button.le-tool', { type: 'button', id: 'leTape', 'aria-pressed': String(S.tool === 'tape'), onclick: () => setTool('tape') }, h('b', 'Measure…'), h('small', `A distance on the ${ph()}, and its scale`))),
+      topsPart(),
       h('p.lib-meta', 'Gardens'), list,
       h('p.lib-hint', 'Click a garden to pick all of it. Shift-click adds another.'));
     // what is picked is kept in sight in the list, as it is on the map
     const on = list.querySelector('.le-garden.on, .le-garden.part');
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+    const again = focused && $(focused);
+    if (again && again !== document.activeElement) again.focus();
   }
   function renderPill() {
     if (!pill) return;
@@ -1832,5 +1899,5 @@
   }
   init();
 
-  root.LRFMapEdit = { open, close, on: () => S.on, boxes, redrawBar: () => renderPill(), picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, turnTo, drawAt, setScale, setMedia, clash };
+  root.LRFMapEdit = { open, close, on: () => S.on, boxes, redrawBar: () => renderPill(), picked: () => [...S.picked], pick, pickGarden, tool: () => S.tool, setTool, draft: () => S.draft, drafted, typical, addNext, remove, duplicate, lineUp, spaceOut, inRows, numberInOrder, resize, setTop, setFarmTop, turnTo, drawAt, setScale, setMedia, clash };
 })(window);
