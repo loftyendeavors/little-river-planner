@@ -725,12 +725,25 @@ def main():
               LRFApp.setView('assume');
               await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
               const ls2 = document.querySelector('#cdList .cd-scroll'), si2 = document.querySelector('#cdSheet .cd-in');
+              const sheetMaxAfter = si2 ? Math.max(0, si2.scrollHeight - si2.clientHeight) : 0;
+              const bannerAfter = !!document.querySelector('[data-hook="cd-said"]');
+              const listAfter = ls2 ? ls2.scrollTop : -1;
+              const sheetAfter = si2 ? si2.scrollTop : -1;
+              // Second clean return with no banner: sheet scroll stays exact without clamping
+              const sheetBefore2 = si2 ? si2.scrollTop : 0;
+              LRFApp.setView('sow');
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              LRFApp.setView('assume');
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const si3 = document.querySelector('#cdSheet .cd-in');
+              const sheetAfter2 = si3 ? si3.scrollTop : -1;
               const out = {
                 id, cur: LRFCropView.state.cur,
                 lit: !!document.querySelector(`#cdList [data-crop="${CSS.escape(id)}"].on`),
-                hadBanner, bannerAfter: !!document.querySelector('[data-hook="cd-said"]'),
-                listBefore, listAfter: ls2 ? ls2.scrollTop : -1,
-                sheetBefore, sheetAfter: si2 ? si2.scrollTop : -1
+                hadBanner, bannerAfter,
+                listBefore, listAfter,
+                sheetBefore, sheetMaxAfter, sheetAfter,
+                sheetBefore2, sheetAfter2
               };
               LRFApp.undo({ quiet: true });
               await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -740,7 +753,8 @@ def main():
               bool(keep_res) and keep_res['cur'] == keep_res['id'] and keep_res['lit']
               and keep_res['hadBanner'] and not keep_res['bannerAfter']
               and keep_res['listBefore'] > 40 and abs(keep_res['listAfter'] - keep_res['listBefore']) <= 2
-              and (keep_res['sheetBefore'] == 0 or abs(keep_res['sheetAfter'] - keep_res['sheetBefore']) <= 2),
+              and (keep_res['sheetBefore'] == 0 or abs(keep_res['sheetAfter'] - min(keep_res['sheetBefore'], keep_res['sheetMaxAfter'])) <= 2)
+              and (keep_res['sheetBefore2'] == 0 or abs(keep_res['sheetAfter2'] - keep_res['sheetBefore2']) <= 2),
               keep_res)
 
         fresh_res = page.evaluate("""async () => {

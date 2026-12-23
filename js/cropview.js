@@ -1441,6 +1441,7 @@
     quietLink = $('asLoose');
     UI.answerHere(answer);
     App.on('plan', () => { if (ui.said && ui.said.step !== top()) ui.said = null; schedule(); });
+    let moreResized = false;
     App.on('view', () => {
       if (App.state.view === 'assume') {
         if (needsRender()) render();
@@ -1454,13 +1455,13 @@
           ui.said = null;
           for (const el of $('cdWrap').querySelectorAll('.cd-said')) el.remove();
           if (drawn.ok && drawn.key === prevKey) drawn.key = stateKey();
+          moreResized = true;
         }
         if (moreFrame) { root.cancelAnimationFrame(moreFrame); moreFrame = 0; }
       }
     });
     root.LRFThumbs.on(() => { thumbsRev++; schedule(); });
     for (const q of [WIDE, PHONE]) q.addEventListener('change', schedule);
-    let moreResized = false;
     root.addEventListener('resize', () => { placeMenu(); if (App.state.view === 'assume') more(); else moreResized = true; });
     document.addEventListener('scroll', placeMenu, true);
     document.addEventListener('scroll', hideHint, true);
