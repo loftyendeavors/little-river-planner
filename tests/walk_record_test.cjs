@@ -1018,4 +1018,68 @@ check('#1090 two devices: grower naming on one while Scout answers on the other 
   ];
 });
 
+check('#1090 two devices: offline edit never erases grower name or keep-unknown in either time order, and answered Scout guesses stand over later failed or waiting', () => {
+  const start = K.problem(BARE, A1, JUNE28, {
+    id: 'unk-sync', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', photos: ['p1'], at: atB(9)
+  });
+  // Finding 1 order A: laptop names at 10:00, phone edits severity & adds photo later at 11:00.
+  const laptopName = K.name(start, A1, '2027-06-29', 'unk-sync', { code: 'septoria', by: 'grower', at: '2027-06-29T10:00:00.000Z' });
+  const phoneLater = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', photos: ['p1', 'p2'], at: '2027-06-29T11:00:00.000Z'
+  });
+  // Finding 1 order B: phone edits severity & adds photo earlier at 09:30, laptop names later at 10:00.
+  const phoneEarlier = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', photos: ['p1', 'p2'], at: '2027-06-29T09:30:00.000Z'
+  });
+  const keepNameAndEdit = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'septoria' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T10:00:00.000Z'
+      && r.severity === 'patches' && Array.isArray(r.photos) && r.photos.length === 2 && r.photos[1] === 'p2';
+  };
+  const orderA = [bothWays(start, laptopName, phoneLater, keepNameAndEdit), bothWays(start, laptopName, phoneLater, keepNameAndEdit, asFile)];
+  const orderB = [bothWays(start, laptopName, phoneEarlier, keepNameAndEdit), bothWays(start, laptopName, phoneEarlier, keepNameAndEdit, asFile)];
+  // Keep it unknown also stands alongside a later offline edit.
+  const laptopKeep = K.name(start, A1, '2027-06-29', 'unk-sync', { keptUnknown: true, at: '2027-06-29T10:00:00.000Z' });
+  const keepUnknownAndEdit = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'unknown' && r.keptUnknown === true && r.namedBy === 'grower' && r.severity === 'patches';
+  };
+  const orderKeep = bothWays(start, laptopKeep, phoneLater, keepUnknownAndEdit);
+
+  // Finding 2: answered Scout guesses stand over a later failed or waiting on another device, and on the same device.
+  const sugStart = K.suggest(start, A1, JUNE28, { find: 'unk-sync', state: 'waiting', at: atB(9, 1) });
+  const answeredA = K.suggest(sugStart, A1, JUNE28, {
+    find: 'unk-sync', state: 'answered',
+    names: [{ code: 'bactSpeck', likely: 'most likely', why: 'Dark specks.' }, { code: 'septoria', likely: 'less likely', why: 'Spots.' }],
+    check: 'Check green fruit.', at: atB(9, 5)
+  });
+  const failedB = K.suggest(sugStart, A1, JUNE28, { find: 'unk-sync', state: 'failed', at: atB(9, 6) });
+  const waitingB = K.suggest(sugStart, A1, JUNE28, { find: 'unk-sync', state: 'waiting', at: atB(9, 7) });
+  const keepAnswer = b => {
+    const s = b.walks[WALK_A_JUN28].suggestions['unk-sync'];
+    if (!s || s.state !== 'answered' || !Array.isArray(s.names) || s.names[0].code !== 'bactSpeck' || s.check !== 'Check green fruit.') {
+      return false;
+    }
+    const confirmed = K.name(b, A1, '2027-06-29', 'unk-sync', { code: 'bactSpeck', by: 'scout', at: '2027-06-29T10:00:00.000Z' });
+    return confirmed.walks[WALK_A_JUN28].problems['unk-sync'].code === 'bactSpeck';
+  };
+  const ansVsFailed = [bothWays(sugStart, answeredA, failedB, keepAnswer), bothWays(sugStart, answeredA, failedB, keepAnswer, asFile)];
+  const ansVsWaiting = bothWays(sugStart, answeredA, waitingB, keepAnswer);
+  // Two answered rows still take the later one.
+  const answeredLater = K.suggest(sugStart, A1, JUNE28, {
+    find: 'unk-sync', state: 'answered',
+    names: [{ code: 'septoria', likely: 'most likely', why: 'Gray centres.' }], at: atB(9, 8)
+  });
+  const laterAnswerWins = bothWays(sugStart, answeredA, answeredLater, b => b.walks[WALK_A_JUN28].suggestions['unk-sync'].names[0].code === 'septoria');
+  // Single-device failed or waiting retry after an answer keeps the answer intact.
+  const retryFailed = K.suggest(answeredA, A1, JUNE28, { find: 'unk-sync', state: 'failed', at: atB(9, 9) });
+  const retryWaiting = K.suggest(answeredA, A1, JUNE28, { find: 'unk-sync', state: 'waiting', at: atB(9, 10) });
+  return [
+    orderA.every(r => r[0]) && orderB.every(r => r[0]) && orderKeep[0]
+    && ansVsFailed.every(r => r[0]) && ansVsWaiting[0] && laterAnswerWins[0]
+    && keepAnswer(retryFailed) && keepAnswer(retryWaiting),
+    { orderA, orderB, orderKeep, ansVsFailed, ansVsWaiting, laterAnswerWins }
+  ];
+});
+
 finished = true;

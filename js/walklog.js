@@ -538,6 +538,9 @@
       throw Error('Enter the check as text.');
     }
     const checkText = text(fields.check);
+    if (isObj(was) && was.state === 'answered' && Array.isArray(was.names) && was.names.length && state !== 'answered') {
+      return book;
+    }
     const row = { find: hit.key, state, askedAt };
     if (answeredAt) {
       row.answeredAt = answeredAt;
@@ -550,7 +553,14 @@
     }
     return keep(book, found.gardenId, found.day, 'suggestions', hit.key, row, stamp);
   }
-  /** Name an existing find on its walk or any day after it, or keep it unknown. Preserves id, places, beds, spots, photos and walk day. */
+  function keepNamedProblem(book, gardenId, day, key, row) {
+    const walkKey = keyOf(gardenId, day);
+    const allWalks = mapOf(book && book.walks);
+    const walk = mapOf(allWalks[walkKey]);
+    const probs = mapOf(walk.problems);
+    return { ...(book || {}), walks: { ...allWalks, [walkKey]: { ...walk, gardenId, date: day, problems: { ...probs, [key]: row } } } };
+  }
+  /** Name an existing find on its walk or any day after it, or keep it unknown. Preserves id, places, beds, spots, photos, body edit time and walk day. */
   function name(book, gardenId, day, id, fields) {
     if (!isObj(fields)) {
       throw Error('Choose a name for the problem.');
@@ -559,14 +569,16 @@
     const findId = need(id, 'the problem');
     const found = locateFind(book, gardenId, day, findId, fields.walk);
     const prev = found.hit.row;
-    const stamp = A.stampAfter(prev, fields.at);
-    let namedAt = stamp;
+    let namedAt;
     if (given(fields.namedAt)) {
       if (typeof fields.namedAt !== 'string' || !Number.isFinite(Date.parse(fields.namedAt))) {
         throw Error('Enter when the problem was named.');
       }
       namedAt = fields.namedAt;
+    } else {
+      namedAt = A.stampAfter(prev.namedAt ? { at: prev.namedAt } : null, fields.at);
     }
+    const bodyAt = typeof prev.at === 'string' && Number.isFinite(Date.parse(prev.at)) ? prev.at : namedAt;
     const keepUnknown = fields.keptUnknown === true || fields.keepUnknown === true;
     const base = untimed(prev);
     if (keepUnknown) {
@@ -579,8 +591,8 @@
       if (prev.code !== 'unknown') {
         throw Error('Choose an unnamed problem to keep unknown.');
       }
-      const nextRow = { ...base, code: 'unknown', keptUnknown: true, namedBy: 'grower', namedAt };
-      return keep(book, found.gardenId, found.day, 'problems', found.hit.key, nextRow, stamp);
+      const nextRow = { ...base, code: 'unknown', keptUnknown: true, namedBy: 'grower', namedAt, at: bodyAt };
+      return keepNamedProblem(book, found.gardenId, found.day, found.hit.key, nextRow);
     }
     const validCodes = Object.keys(F.PROBLEMS).filter(c => c !== 'unknown');
     const code = word(fields.code, validCodes, 'the problem');
@@ -592,9 +604,9 @@
         throw Error('Choose a name from Scout’s list, or name it yourself.');
       }
     }
-    const nextRow = { ...base, code, namedBy: by, namedAt };
+    const nextRow = { ...base, code, namedBy: by, namedAt, at: bodyAt };
     delete nextRow.keptUnknown;
-    return keep(book, found.gardenId, found.day, 'problems', found.hit.key, nextRow, stamp);
+    return keepNamedProblem(book, found.gardenId, found.day, found.hit.key, nextRow);
   }
   // A clear check is not a dismissal. It must never replace a find, even on the same valve and day.
   function leak(book, gardenId, day, fields) {
