@@ -350,11 +350,13 @@
     if (!Object.keys(own).length && !Object.keys(freed).length) return r;
     const was = r.gear || {}, gear = { ...was }, drives = { ...r.drives }, out = { ...r, gear, drives };
     for (const kind of Object.keys(own)) gear[kind] = thingOf(own[kind], was[kind]);
-    for (const key of Object.keys(freed)) if (freed[key]) drives[key] = { as: 'none' };
+    /* an output a thing stands on is not joined to nothing: a joined plan can say both, and two kinds can both be a heater */
+    const held = new Set(Object.values(gear).filter(has).map(g => g.by));
+    for (const key of Object.keys(freed)) if (freed[key] && !held.has(key)) drives[key] = { as: 'none' };
     for (const kind of Object.keys(own)) {
       const t = GEAR[kind], g = gear[kind];
       if (!t || !t.as || (was[kind] || {}).by === g.by) continue;   // a size written down moves no wire
-      for (const [key, d] of Object.entries(drives)) if (d.as === t.as && (kind !== 'backup' || key === 'h2') && (kind !== 'heater' || key === 'h1') && key !== g.by) drives[key] = { as: 'none' };
+      for (const [key, d] of Object.entries(drives)) if (d.as === t.as && (kind !== 'backup' || key === 'h2') && (kind !== 'heater' || key === 'h1') && !held.has(key)) drives[key] = { as: 'none' };
       if (CODE[g.by]) drives[g.by] = { as: t.as, name: kind === 'heater' ? 'Main heat' : t.name };
     }
     if (own.backup && r.plan) {
@@ -385,14 +387,17 @@
       } else next[k] = v;
     }
     if (!next.next) delete next.next;
+    let free = saved && saved.free;
+    const stale = !!(free && free[next.by]);   // the output it is on is also written down as joined to nothing: that word goes
+    if (stale) {
+      free = { ...free };
+      delete free[next.by];
+    }
     const keys = [...new Set([...Object.keys(next), ...Object.keys(plain(now))])];
-    if (keys.every(k => next[k] === plain(now)[k])) return null;
+    if (keys.every(k => next[k] === plain(now)[k])) return stale ? { ...saved, free } : null;
     const thing = { ...(has(next) || next.next ? next : { gone: true }), src: 'You', at };
     const house = { ...saved, gear: { ...(saved && saved.gear), [kind]: thing } };
-    if (house.free && house.free[thing.by]) {
-      house.free = { ...house.free };
-      delete house.free[thing.by];
-    }
+    if (stale) house.free = free;
     return house;
   }
   /** An output said to be joined to nothing; `kind`, what was on it, is no longer in the house. As putThing. */

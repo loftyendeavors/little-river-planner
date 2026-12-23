@@ -1706,6 +1706,17 @@ tryCase('houses: a thing taken out on one device and changed on the other stays,
   const a = M.merge(EQUIPPED, gone, changed), b = M.merge(EQUIPPED, changed, gone);
   return [ok(a) && ok(b) && gearOf(a).haf.n === 2 && gearOf(b).haf.n === 2 && items(a, 'kept')[0].removedBy === 'mine' && items(b, 'kept')[0].removedBy === 'theirs', [a.report, b.report]];
 });
+tryCase('houses: Nothing said of an output on one device and its thing changed on the other: the thing stands, on that output (both ways)', () => {
+  const HC = require(path.join(APP, 'js/housecontrols.js')), house = require(path.join(APP, 'js/housesdata.js'))[0], at = '2027-01-07T10:00:00.000Z';
+  const got = [['louvers', 'c1', { n: 3 }], ['heater', 'h1', { btu: 100000 }]].map(([kind, key, fields]) => {
+    const nothing = equipped(FARM, { a: HC.freeOutput(house, undefined, key, kind, at) }), changed = equipped(FARM, { a: HC.putThing(house, undefined, kind, fields, at) });
+    return [[nothing, changed], [changed, nothing]].map(([m, t]) => {
+      const r = M.merge(FARM, m, t), rec = ok(r) && HC.record(house, r.plan.lrfNext.houses.a);
+      return [rec && rec.gear[kind].by, rec && rec.drives[key].as, rec && rec.gear[kind][Object.keys(fields)[0]]];
+    });
+  });
+  return [same(got, [[['c1', 'louvers', 3], ['c1', 'louvers', 3]], [['h1', 'heater', 100000], ['h1', 'heater', 100000]]]), got];
+});
 tryCase('houses: a plan sent by an older planner, which leaves the record out, takes nothing away, in the plan and in a file\'s own note', () => {
   const noted = plan => ({ ...FARM, lrfNextKeep: { v: 1, keep: plan.lrfNext?.houses ? { houses: plan.lrfNext.houses } : {} } });
   const older = setP(FARM, X2, { note: 'from the older one' });

@@ -14,6 +14,7 @@ mode = sys.argv[6] if len(sys.argv) > 6 else 'node'; words = [w.lower() for w in
 NODE = [
   # what stands in the greenhouses (#1046)
   ('the join takes the house whole', "'lrfNext.houses.*': joinMissing,", "'lrfNext.houses.*': joinWholeKept,", 'houses: two devices change two things'),
+  ('an output a thing stands on is still read as joined to nothing', "if (freed[key] && !held.has(key)) drives[key]", "if (freed[key]) drives[key]", 'houses: Nothing said of an output on one device', 'housecontrols.js'),
   ('a planner too old to know the houses\' record takes it away', "      mine = unsaid(start, mine);\n      theirs = unsaid(start, theirs);\n", "", 'houses: a plan sent by an older planner'),
   # by shape
   ('the same box changed on both sides: this device\'s value stands', "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return t;\n  }\n  function joinObject", "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return m;\n  }\n  function joinObject", 'the same box changed to different values'),

@@ -152,6 +152,14 @@ t('a thing taken out is saved as gone, and Nothing on an output takes its thing 
   const back = HC.putThing(a, house, 'louvers', { by: 'c1', next: '' }, STAMP);
   assert.deepEqual([HC.record(a, back).gear.louvers.n, HC.record(a, back).drives.c1.as, back.free], [4, 'louvers', {}]);
 });
+t('an output a thing stands on is never read as joined to nothing: said again it clears the old word, and a second kind of heater takes no other off', () => {
+  const [a] = shipped(), both = { gear: { louvers: { by: 'c1', n: 3, src: 'You', at: STAMP } }, free: { c1: true } };
+  assert.equal(HC.record(a, both).drives.c1.as, 'louvers');
+  const again = HC.putThing(a, both, 'louvers', { by: 'c1', next: '' }, STAMP);
+  assert.deepEqual(again, { gear: both.gear, free: {} });
+  assert.equal(HC.putThing(a, again, 'louvers', { by: 'c1', next: '' }, STAMP), null);
+  for (const by of ['ask', 'own']) assert.deepEqual(HC.record(a, HC.putThing(a, undefined, 'boiler', { by }, STAMP)).drives.h1, a.drives.h1);
+});
 t('what one browser remembered is taken into the plan once: the plan’s own word stands, and 200,000 is not taken for A or B', () => {
   const list = shipped();
   const owned = { a: { heater: { btu: 200000 }, haf: { cfm: 1410 }, backup: { atF: 45 } }, b: { heater: { btu: 200000 } }, glass: { louvers: { n: 3 } } };
