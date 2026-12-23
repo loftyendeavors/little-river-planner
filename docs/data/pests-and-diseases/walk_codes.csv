@@ -1,0 +1,51 @@
+threat,code_in_js_cropguide,can_the_walk_name_it,note
+leaf-mold,leafMold,yes,
+gray-mold,grayMold grayMoldFruit,yes,
+late-blight,lateBlight,tomatoes only,potatoes have no name for it
+early-blight,earlyBlight septoria,tomatoes only,potatoes and eggplant have none
+tomato-powdery,powderyMildew,yes,
+thrips,thrips tswv,yes,spotted wilt on tomatoes and peppers only
+aphids,aphids,yes,
+spider-mite,mites,yes,
+russet-mite,russetMites,yes,
+whitefly,whitefly,yes,
+broad-mite,broadMites,peppers only,dahlias have none
+hornworm,caterpillars,as a group,not told apart from other caterpillars
+pepper-gray-mold,grayMold grayMoldFruit,yes,
+pepper-powdery,powderyMildew,yes,
+corn-borer,caterpillars,as a group,the hole beside the cap has no picture
+pepper-maggot,,no,
+bacterial-spot,bactSpot,yes,
+cucumber-downy,downyMildew,yes,
+cucumber-powdery,powderyMildew,yes,
+cucumber-gray-mold,grayMold grayMoldFruit,yes,
+cucumber-beetle,,no,the wilt it carries would be recorded as wilting plants
+cucumber-leaf-spots,angularLeafSpot gummyStem,in part,anthracnose and Alternaria have none
+lettuce-downy,,no,the walk’s downy mildew is for cucumbers
+basil-downy,,no,the walk’s downy mildew is for cucumbers
+plant-bug,,no,
+leafhopper,,no,
+potato-beetle,,no,
+eggplant-flea-beetle,,no,
+flea-beetle,,no,
+cabbage-maggot,,no,
+cabbage-caterpillars,caterpillars,as a group,
+swede-midge,,no,
+brassica-alternaria,,no,
+onion-maggot,,no,
+seedcorn-maggot,,no,
+onion-thrips,,no,
+allium-leafminer,,no,
+purple-blotch,,no,
+bean-beetle,,no,
+white-mold,,no,
+carrot-blight,,no,
+carrot-fly,,no,
+swd,,no,
+japanese-beetle,,no,
+berry-gray-mold,grayMoldFruit,in part,no picture on a berry
+flower-gray-mold,grayMold,in part,no picture on a flower
+lily-beetle,,no,
+flower-powdery,powderyMildew,yes,
+flower-rust-downy,,no,
+damping-off,fungusGnats rootRot,in part,fungus gnats on cucumbers and peppers only

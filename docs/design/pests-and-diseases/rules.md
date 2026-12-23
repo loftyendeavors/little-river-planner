@@ -76,6 +76,21 @@ Two cautions. The crops are 2027's plan laid over 2026's weather; what stood in 
 ## Where the readings are not
 The cucumbers that will meet downy mildew are in the Cuke Tunnel (to October 25) and Pool Garden (to September 14). Neither has a humidity reading. House B, which has one, is out of cucumbers by July 6. The lettuce and basil towers and the crates have none in this record either. A temperature and humidity sensor in the Cuke Tunnel and one at the towers would do more for this module than any further rule.
 
+## Photos
+His word, 8:22 pm: "this should connect to photo disease pest identification engine". That engine is "Photo for Scout" on the walk. It is drawn and kept, not built, and waits on #1092 (may photos leave the planner, and the cost). The same names and codes serve both: `walk_codes.csv`.
+
+| Direction | What passes | Rule |
+|---|---|---|
+| This module to the photo engine | Every threat to the crop in that bed, with its look-alikes | The whole list, in no order. Not what is expected, and not the level |
+| The photo engine back | Up to three names with reasons, or "I can't tell" | A guess moves nothing |
+| His press, or a lab's answer | "Found here", with bed, spot, date and photo | Only this raises the level, on every page at once |
+| A photo he corrects or leaves unnamed | Kept beside that day's weather | The record that shows how often the guesses are right |
+
+- **Why the photo is read blind.** If it were told "leaf mold, High", yellow spots would be read as leaf mold, the find would raise the level, and the next photo would be surer still. What was expected is shown beside the guesses, after they are made, on its own line: "Leaf mold is due in this house" or "Not reported near".
+- **An odd one out is good news.** A guess that isn't on the list, or isn't due, is shown as such and never dropped. It asks for one more photo or a sample.
+- **A look on the walk can ask for the photo.** On the look date the walk opens on that threat, that spot, with the camera one press away.
+- **To mend first:** the walk can name 15 of the 50 threats, 10 more in part, and 25 not at all, mostly field pests. The walk keeps a photo at 240 px, too small to read (#1092).
+
 ## What it gives the other modules
 `threatsFor(place, date)` returns, for each threat: the crop and beds, the five answers, the level or the words in its place, the look date, what is missing, how far to trust it, and its source ids.
 
@@ -87,6 +102,7 @@ The cucumbers that will meet downy mildew are in the Cuke Tunnel (to October 25)
 | Today | At most one line a day, the worst new thing | Leaf mold apart from #1018's line |
 | Crop card | What threatens that planting, and its next look | A score for the bed |
 | Seeds | "House A had leaf mold in 2026" beside a variety's resistance, once varieties have a place for it | A guess at resistance |
+| Photo for Scout | The crop's full list and look-alikes | What is expected, before it has answered |
 | Scout | The five answers to read out | A line or a cause of its own |
 
 No product or spray is named, no release is logged, nothing is sent to a controller, and no phone alert goes out in the first month.

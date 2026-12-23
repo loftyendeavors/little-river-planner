@@ -9,6 +9,7 @@ Gathered December 22, 2026, for Little River Farm in Osterville: heated poly hou
 | `figures.csv` | 67 lines of figures and gaps, each with its source, a second look and a grade |
 | `reports_ma_2026.csv` | 41 dated reports from the 27 issues of UMass Vegetable Notes in 2026 |
 | `degree_days_hyannis.csv` | The dates 13 heat sums were reached at Hyannis airport in 2021, 2022, 2023, 2024 and 2026 |
+| `walk_codes.csv` | Which of the 50 the walk can already name, by its code in `js/cropguide.js`. A photo or a find joins to a threat here |
 | `sources.csv` | 72 sources, and whether the page itself was read or only a search extract |
 | `replay/` | The 2026 replay: script, day-by-day results, and the outside sums |
 
@@ -35,6 +36,8 @@ Fifteen threats say **No rule yet** where a weather line would go. That is not "
 7. **Gray mold's five wet hours is the shortest figure published.** UMass and Penn State give 8 to 12 unbroken hours for greenhouse crops.
 8. **Two sources disagree on basil downy mildew:** UMass has spores forming over 85% humidity, the planner's file at 95% with almost none at 85%. The stricter one is kept.
 9. **Allium leafminer and swede midge** are not known on Cape Cod from these sources.
+
+10. **The walk can name 15 of the 50 outright,** 10 more in part, and 25 not at all. Most of the 25 are field pests: maggots, beetles, leafhopper, fruit fly. A find or a photo of those has nowhere to go yet.
 
 ## Weak points
 - The words in "look for" are a plain description from the pages and general growing knowledge, not measured figures. They should be matched to the walk's own pictures before a build.
