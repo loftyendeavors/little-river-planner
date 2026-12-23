@@ -11,7 +11,7 @@
  *     mondays: ['YYYY-MM-DD', …],               every Monday of the season, in order, one week apart
  *     crops: [{ id, name, unit, price, kind: 'veg' | 'flower', photo, weekly: [amount per Monday],
  *               min?: the smallest weekly amount worth promising (owner's word Dec 18, 3:28 pm), countWord?: [one, many]
-               (for crops sold 'each': ['bulb', 'bulbs']), varieties?: [{ id, name, photo, weeks?: number[] }] }],
+               (for crops sold 'each': ['bulb', 'bulbs']), varieties?: [{ id, name, photo, weeks?: number[], weekly?: number[], price?: number }] }],
  *     trays?: { photo, mixes: [{ id, name, photo, price, weekly: [trays per Monday] }] },   microgreens by the tray, each with its price
                and this restaurant's trays a week (owner's word Dec 18, 5:27 pm)
  *     monthPhotos?: { 'YYYY-MM': photo },
@@ -49,11 +49,23 @@
       if (!v || !key(v.id) || !text(v.name, 40)) continue;
       const item = { id: key(v.id), name: text(v.name, 40), photo: key(v.photo) };
       // Week indexes are relative to this season's fixed Monday list.
-      // Publish presence, never yields. A second planting can leave a gap.
+      // Weekly figures are this kitchen's own share, never the farm's total. A second planting can leave a gap.
       if (v.weeks != null) {
         if (!Array.isArray(v.weeks)) continue;
         item.weeks = [...new Set(v.weeks.filter(i => Number.isInteger(i) && i >= 0 && i < weeks && weekly[i] > 0))].sort((a, b) => a - b);
         if (!item.weeks.length) continue;
+      }
+      if (v.weekly != null) {
+        if (!Array.isArray(v.weekly)) continue;
+        const listed = item.weeks ? new Set(item.weeks) : null;
+        item.weekly = Array.from({ length: weeks }, (_, i) => {
+          if (listed && !listed.has(i)) return 0;
+          return Math.min(amount(Number(v.weekly[i])), weekly[i]);
+        });
+      }
+      if (v.price != null) {
+        const vp = typeof v.price === 'boolean' ? NaN : Math.round(Number(v.price) * 100) / 100;
+        if (Number.isFinite(vp) && vp > 0) item.price = vp;
       }
       varieties.push(item);
     }
@@ -112,6 +124,14 @@
       if (!(Number(c && c.price) > 0)) problems.push(name + ': no price set, left off the link.');
       if (!UNITS.includes(c && c.unit)) problems.push(name + ': unit "' + (c && c.unit) + '" is not one a chef can order by.');
       if (Array.isArray(c && c.weekly) && c.weekly.length !== mondays.length) problems.push(name + ': ' + c.weekly.length + ' weekly amounts for ' + mondays.length + ' weeks.');
+      for (const v of Array.isArray(c && c.varieties) ? c.varieties : []) {
+        const vName = text(v && v.name, 40) || '(unnamed variety)';
+        if (v && v.weekly != null) {
+          if (!Array.isArray(v.weekly) || v.weekly.length !== mondays.length) problems.push(name + ' · ' + vName + ': weekly amounts do not match ' + mondays.length + ' weeks.');
+          else if (Array.isArray(c.weekly) && v.weekly.some((q, i) => !(Number.isFinite(q) && q >= 0 && q <= c.weekly[i]))) problems.push(name + ' · ' + vName + ': weekly amount exceeds the crop offer.');
+        }
+        if (v && v.price != null && !(Number.isFinite(Number(v.price)) && Number(v.price) > 0)) problems.push(name + ' · ' + vName + ': invalid price.');
+      }
     }
     const ids = crops.map(c => c && c.id);
     if (new Set(ids).size !== ids.length) problems.push('Two crops share an id.');

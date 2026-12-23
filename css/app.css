@@ -6638,6 +6638,25 @@ body.phone .cl-house-h { padding-left: var(--space-16); }
   .cl *, .cl *::before { transition: none !important; animation: none !important; }
 }
 
+/* Climate: a house's coming week (js/climateweek.js, #1125) */
+.cl-blk.cl-week { grid-column: 1 / -1; gap: var(--space-12); }
+.cl-week .cw-head { justify-content: flex-start; gap: var(--space-8); }
+.cl-week .cw-head small { margin-left: 0; font-size: var(--type-13); color: var(--muted); }
+.cw-say { font: 700 var(--type-24)/1.25 var(--body); letter-spacing: -0.015em; color: var(--ink); text-wrap: balance; }
+.cw-act-row { display: flex; flex-wrap: wrap; align-items: center; }
+.cw-act { display: inline-block; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: #e3f1e7; color: #0f5f2c; font-size: var(--type-15); font-weight: 600; line-height: 1.25; }
+.cw-act.warn { background: var(--warn-soft); color: var(--warn); }
+.cw-key { font-size: var(--type-13); color: var(--muted); }
+.cw-key b.hot { color: #b4471a; }
+.cw-key b.ok { color: #15803d; }
+.cw-key b.out { color: var(--muted); }
+.cw-chart { min-width: 0; }
+.cw-svg { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--body); }
+.cw-foot { padding-top: var(--space-12); border-top: 1px solid var(--line-soft); font-size: var(--type-13); line-height: 1.45; color: var(--muted); }
+@container clhouse (max-width: 600px) {
+  .cw-say { font-size: var(--type-18); }
+}
+
 /* ── the Dosatrons (js/dosatronview.js): every tank, and the set-up on the farm's own map (drawn with the grower, Dec 17) ── */
 .dv-card { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 ul.dv-tanks { max-width: 620px; padding: var(--space-4) var(--space-12); }

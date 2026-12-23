@@ -1426,7 +1426,7 @@
     const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
     const add = (place, rec) => { if (isObj(rec)) out.set(place, rec); };
     for (const [key, walk] of mapOf(book, 'walks')) {
-      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'jobs', 'steps']) {
+      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'jobs', 'steps']) {
         for (const [id, rec] of mapOf(walk, part)) add(['walks', key, part, id].join('.'), rec);
       }
     }
@@ -1707,6 +1707,100 @@
   }
   const joinLater = joinByTime(1);
   const joinEarlier = joinByTime(-1);
+  const PROBLEM_NAMING = ['code', 'namedBy', 'namedAt', 'keptUnknown'];
+  function namedAtMs(rec) {
+    const ms = isObj(rec) && typeof rec.namedAt === 'string' ? Date.parse(rec.namedAt) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  }
+  function hasProblemNaming(rec) {
+    return isObj(rec) && (namedAtMs(rec) !== null || Boolean(rec.namedBy) || rec.keptUnknown === true);
+  }
+  function problemNamingOf(rec) {
+    if (!isObj(rec)) return null;
+    const out = {};
+    for (const k of PROBLEM_NAMING) {
+      if (Object.prototype.hasOwnProperty.call(rec, k)) out[k] = rec[k];
+    }
+    return out;
+  }
+  function problemBodyOf(rec) {
+    if (!isObj(rec)) return null;
+    const out = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (!PROBLEM_NAMING.includes(k)) out[k] = v;
+    }
+    return out;
+  }
+  /**
+   * One walk find changed on both sides (#1090): naming fields (code, namedBy, namedAt, keptUnknown) join by namedAt and the
+   * rest (places, severity, photos, note, at) join by at, so an offline edit never erases a name and a name never erases a photo.
+   */
+  function joinProblem(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    if (!isObj(m) || !isObj(t)) {
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      return t;
+    }
+    if (!hasProblemNaming(m) && !hasProblemNaming(t) && !hasProblemNaming(s)) {
+      return joinLater(ctx, pat, path, s, m, t);
+    }
+    const baseOk = isObj(s);
+    const sBody = baseOk ? problemBodyOf(s) : null;
+    const mBody = problemBodyOf(m);
+    const tBody = problemBodyOf(t);
+    let bodyWin;
+    if (baseOk && same(mBody, sBody) && !same(tBody, sBody)) bodyWin = t;
+    else if (baseOk && same(tBody, sBody) && !same(mBody, sBody)) bodyWin = m;
+    else if (same(mBody, tBody)) bodyWin = t;
+    else bodyWin = joinLater(ctx, pat, path, s, m, t);
+
+    const sName = baseOk ? problemNamingOf(s) : null;
+    const mName = problemNamingOf(m);
+    const tName = problemNamingOf(t);
+    let nameWin;
+    if (baseOk && same(mName, sName) && !same(tName, sName)) nameWin = t;
+    else if (baseOk && same(tName, sName) && !same(mName, sName)) nameWin = m;
+    else if (same(mName, tName)) nameWin = t;
+    else {
+      const mNamed = namedAtMs(m);
+      const tNamed = namedAtMs(t);
+      const mMs = mNamed !== null ? mNamed : (baseOk && m.code !== s.code ? takenAt(m) : null);
+      const tMs = tNamed !== null ? tNamed : (baseOk && t.code !== s.code ? takenAt(t) : null);
+      if (!baseOk && m.code !== t.code && (mNamed === null) !== (tNamed === null)) {
+        said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+        nameWin = t;
+      } else if (mMs !== null && tMs !== null && mMs !== tMs) {
+        nameWin = mMs > tMs ? m : t;
+      } else if (mMs !== null && tMs === null) {
+        nameWin = m;
+      } else if (mMs === null && tMs !== null) {
+        nameWin = t;
+      } else {
+        said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+        nameWin = t;
+      }
+    }
+
+    const out = { ...bodyWin };
+    for (const k of PROBLEM_NAMING) {
+      if (Object.prototype.hasOwnProperty.call(nameWin, k)) out[k] = nameWin[k];
+      else delete out[k];
+    }
+    return out;
+  }
+  /** Scout's guesses for one find (#1090): an answered row stands over waiting or failed whatever the times; later time decides between two answers. */
+  function joinSuggestion(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    if (!isObj(m) || !isObj(t)) {
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      return t;
+    }
+    const mAns = m.state === 'answered' && Array.isArray(m.names) && m.names.length > 0;
+    const tAns = t.state === 'answered' && Array.isArray(t.names) && t.names.length > 0;
+    if (mAns && !tAns) return m;
+    if (tAns && !mAns) return t;
+    return joinLater(ctx, pat, path, s, m, t);
+  }
   /**
    * One fertility check changed on both sides: two readings that each say when, the later. A check is also edited in its own
    * sheet, and one moved to another day has lost its time (js/waterfeed.js), so a time on one side alone says nothing of which
@@ -1976,9 +2070,11 @@
     'lrfNext.waterFeed.walks.*.turgor': joinMissing,
     'lrfNext.waterFeed.walks.*.turgor.*': joinLater,
     'lrfNext.waterFeed.walks.*.problems': joinMissing,
-    'lrfNext.waterFeed.walks.*.problems.*': joinLater,
+    'lrfNext.waterFeed.walks.*.problems.*': joinProblem,
     'lrfNext.waterFeed.walks.*.answers': joinMissing,
     'lrfNext.waterFeed.walks.*.answers.*': joinLater,
+    'lrfNext.waterFeed.walks.*.suggestions': joinMissing,
+    'lrfNext.waterFeed.walks.*.suggestions.*': joinSuggestion,
     'lrfNext.waterFeed.walks.*.jobs': joinMissing,
     'lrfNext.waterFeed.walks.*.jobs.*': joinLater,
     'lrfNext.waterFeed.walks.*.steps': joinMissing,

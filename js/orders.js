@@ -774,14 +774,20 @@
     let splits = [], reviewingSplit = false, groupWeek = '';
     const shortGroups = week => pickTotals(data,source).filter(g=>g.week===week && g.free>0 && g.requested>g.free);
     function reconcileSplits(own) {
-      if (!data || !drafts.size) return;
-      const keep = new Set();
+      if (!data || !drafts.size) return '';
+      const keep = new Set(), over = [];
       let reset = false;
       for (const g of pickTotals(data,source)) {
         const basis = splitStamp(g);
-        // Approving one kitchen's share leaves the others as they were set, where they still fit.
-        const left = own ? splitBalance(g,g.parts.map(p=>drafts.get(draftKey(p)))) : null;
-        if (left!==null && left>=0) for (const p of g.parts) splitBases.set(draftKey(p),basis);
+        // Approving one kitchen leaves the others' shares as they were set. One that no longer fits is kept and said.
+        const set = g.parts.map(p=>drafts.get(draftKey(p)));
+        if (own && set.some(n=>n!==undefined)) {
+          const left = splitBalance(g,set.map(n=>n??0)), fits = left!==null && left>=0;
+          if (fits || g.free>0) for (const p of g.parts) splitBases.set(draftKey(p),basis);
+          if (!fits && set.some(n=>n>0)) over.push(g.free>0 ?
+            `The shares set for ${g.name} are more than what is left. On the harvest sheet, reduce them or press Share in proportion.` :
+            `Nothing is left of ${g.name} to share, so the other kitchens’ shares were cleared.`);
+        }
         for (const p of g.parts) {
           const key = draftKey(p);
           if (splitBases.get(key)===basis) keep.add(key);
@@ -793,6 +799,7 @@
         splitBases.delete(key);
       }
       if (reset) error = [error,'Harvest or requests changed. Review the updated split before reserving.'].filter(Boolean).join(' ');
+      return over.join(' ');
     }
     const weekOrders = week => data.orders.filter(o=>o.week===week && o.state==='pending');
     const stock = (o,l) => data.stock.find(s=>s.week===o.week && s.row===l.row && s.unit===l.unit);
@@ -867,6 +874,13 @@
       if (d) sheetDay = d.day;
       return d;
     }
+    /** Delivery days gone by that were never all sent: the sheet does not open on them, so they are named. */
+    function unsent(days,shown) {
+      const old = days.filter(x=>x!==shown && x.day<localDay() && x.sent!==x.orders.length).map(x=>date(x.day));
+      if (!old.length) return '';
+      const more = old.length>3 ? ` and ${old.length-3} earlier` : '';
+      return `<p class="fo-note">Not marked as sent: ${old.slice(-3).join('; ')}${more}.</p>`;
+    }
     function sheetTab() {
       if (groupWeek) return weeklyReview();
       const days = deliveryDays(data), d = chosenDay(days);
@@ -876,7 +890,7 @@
       return `<div class="fo-bar"><select data-set="sheet" aria-label="Delivery date">${days.map(x=>`<option value="${x.day}" ${x===d?'selected':''}>${date(x.day)}</option>`).join('')}</select>
           ${pending.length?button('choose',`<span class="fo-dot late">${pending.length} still to review</span>`,`class="quiet fo-wait" data-key="${esc(pending[0].key)}"`):''}
           ${rows.length?button('print',icon('print')+'<span>Print</span>','aria-label="Print"'):''}</div>
-        ${rows.length?`<div class="fo-card fo-table"><table><thead><tr><th>Crop</th><th class="t">To pick</th>${orders.map(o=>`<th class="k">${esc(o.name)}</th>`).join('')}</tr></thead>
+        ${unsent(days,d)}${rows.length?`<div class="fo-card fo-table"><table><thead><tr><th>Crop</th><th class="t">To pick</th>${orders.map(o=>`<th class="k">${esc(o.name)}</th>`).join('')}</tr></thead>
           <tbody>${rows.map(r=>`<tr><td><span class="fo-prod">${pic(r,40)}<span><b>${esc(r.name)}</b><small class="fo-for">${r.cells.map((c,k)=>c.amount?`<span>${esc(orders[k].name)} <b>${c.amount/1000}</b></span>`:'').filter(Boolean).join(' ')}</small></span></span></td>
             <td class="t"><span class="fo-need"><span><b class="${r.need?'late':'good'}">${units(r,r.need || r.total)}</b>${r.need && r.need<r.total?`<small>of ${r.total/1000}</small>`:''}</span>
               ${r.need?button('harvest',icon('plus'),`class="fo-act late" data-row="${esc(r.row)}" data-unit="${esc(r.unit)}" data-week="${r.week}" data-need="${r.need}" title="Record harvest" aria-label="Record harvest of ${esc(r.name)}, ${units(r,r.need)} to pick"`):`<span class="fo-ok" role="img" aria-label="Picked">${icon('check')}</span>`}</span></td>
@@ -1321,9 +1335,9 @@
         modal = null;
         dropReviews();
         settleTicks();
-        reconcileSplits(input.action==='reserve');
-        // Approving one share changes the group behind the others. That is this press, not news.
-        if (input.action.startsWith('reserve')) error = '';
+        const unfit = reconcileSplits(input.action==='reserve');
+        // Approving one share changes the group behind the others. That is this press, not news; a share that no longer fits is.
+        if (input.action.startsWith('reserve')) error = unfit;
         if (done) say(done(),['reserve','decline'].includes(input.action) ? input.key : '');
         if (input.action==='reserve' && reviewingSplit && weekOrders(active().week).length) tab = 'sheet';
         reviewingSplit = false;
