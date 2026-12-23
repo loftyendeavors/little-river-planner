@@ -36,6 +36,7 @@ questions are scored, for Sunday, June 27, 2027.
 | Dec 21, 2026 | #1005: beds, seed counts, the day's jobs and refusals read right | 27 of 27 | cannot see the farm |
 | Dec 22, 2026 | #1006: the look-ups, live | 27 of 27 | 12 of 17 (#1076: three real misses, one untrue reason, one right answer the test is too strict for; no made-up figure shown) |
 | Dec 22, 2026 | #1076, still gpt-oss-120b | 27 of 27 | 12 of 16, one not asked. The two tomato guide questions got worse: a new line about a house's temperature kept it from the guide. A bed's ready date and "enough seed" were still held back: this AI sets dates with a narrow space (U+202F), which the figure check did not know. All four mended in #1131. Two tests were wrong and were mended (a crop pulled out counted as planted out; "I can't tell if it's leaf mold" read as a diagnosis). Middle time to an answer 2.5 s, longest 5.6 s |
+| Dec 22, 2026 | #1131: Claude Sonnet 5.6, low effort | 27 of 27 | **17 of 17**, every reply from Sonnet, no figure held back. Middle time to a whole answer 3.5 s, longest 5.8 s (one turn 1.4 to 4.0 s). 27 calls. With no credits, tried live just before: gpt-oss-120b answered three of three |
 
 ## Adding one
 
