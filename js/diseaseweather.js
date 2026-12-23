@@ -1816,7 +1816,8 @@
     groupReadingsByNight,
     judgeNight,
     sensorSensitivity,
-    compareMethods
+    compareMethods,
+    _util: { localParts, isIsoDate, addIsoDays, isoDayDiff, localToUtcMs, flattenReadings, normalizeOne }
   };
 
   if (node) {
