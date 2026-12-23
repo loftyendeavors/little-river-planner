@@ -15,7 +15,7 @@ A drawing for #1128, not a build. Nothing in the app changes until the owner say
 | **What Today leads with** | Work. A warning with a deadline is a job with a day on it. Only what can't wait (a house going cold) stands over every page | What is wrong, then the houses, then work: round 2's order | One job at a time, large |
 | **How a pick is recorded** | A box on every crop's row; leaving the box records it, with Undo | Press the crop, type, Record | Speak the picks, check them, Record |
 
-- Today 1 over 2: on May 11, 2 pushes the first field job down by about one row and says the dahlia shortage twice. 3 hides the day's list and the grower can't choose his own order.
+- Today 1 over 2: on May 11, 2 pushes the first field job down 100 px, more than a row, and says the dahlia shortage twice. 3 hides the day's list and the grower can't choose his own order.
 - Harvest 1 over 2: one press a crop against two. 3 is quickest for many crops but needs a signal and a quiet place; it can be added to 1 later as one key.
 
 ## The jobs, counted by touch from the app's icon
@@ -32,7 +32,7 @@ A drawing for #1128, not a build. Nothing in the app changes until the owner say
 
 ## Changed from round 2, and why
 - **Houses on Today** are one line of three, there every day, each opening its house.
-- **A house's reading and set point share a card.** On an iPhone the send bar would have covered − and + in round 2's order. Keys are 72 by 64 with 16 between them (his word on the walk, 4:57 pm: too tight, jumpy). Hold to run, or type over the figure.
+- **A house's reading and set point share a card.** Keys are 72 by 64 with 16 between them (his word on the walk, 4:57 pm: too tight, jumpy), and keys that size on two cards would have met the send bar on an iPhone. Hold to run, or type over the figure.
 - **A job opens its bed**, and back goes to the same place on Today.
 - **Record a pick** left Today, since the bar's Harvest is the same press. Walk the houses moved into the last card.
 - **Orders** had no door in round 2. It is under More, and Harvest shows what is ordered when something is.
