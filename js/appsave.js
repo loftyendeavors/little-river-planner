@@ -259,6 +259,9 @@
         : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...resolvedKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
       core = tidy(core);
+      // what is kept from this copy can change a bed's or a garden's use: the file's picks stay as the file reads them (#771)
+      const picks = extra.exact ? null : root.LRFForecast.keptPicks({ ...split.core, lrfNext: ownKeep }, core);
+      if (picks) core.lrfNext.harvestEntries = picks;
       const keepPlace = extra.entry === 'cloud' && replacing && !wasUnreadable && sameFarmAndYear(was, core);
       const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
       backupApplying = cloud;

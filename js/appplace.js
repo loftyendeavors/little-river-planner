@@ -237,7 +237,7 @@
       const before = harvestEntries();
       if (before.some(x => x.id === input.id)) return false;
       const entry = {id:input.id, plantingId:p.id, cropId:p.cropId, date:input.date, name:product.name, unit:product.unit, thing:product.thing,
-        space:bedLabel(state.engine.bedOf(p.bedId)), marketable:input.marketable, culls:input.culls};
+        space:bedLabel(state.engine.bedOf(p.bedId)), marketable:input.marketable, culls:input.culls, use:root.LRFForecast.useOf(state.engine, p).use};
       return commit('Record harvest', [{kind:'own',key:'harvestEntries',before:state.plan.lrfNext?.harvestEntries || null,after:[...before,entry]}], {page:true});
     }
     function takeBackHarvest(id) {

@@ -386,7 +386,7 @@
         out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${badKeyIn(bad, demandKeys)}`, what: 'has buyer demand with a field that is not text' });
       }
     }
-    const harvestKeys = ['plantingId', 'cropId', 'date', 'name', 'unit', 'thing', 'space'];
+    const harvestKeys = ['plantingId', 'cropId', 'date', 'name', 'unit', 'thing', 'space', 'use'];
     for (const [where, of] of HARVEST_ENTRIES) {
       const list = of(plan);
       if (!Array.isArray(list)) {

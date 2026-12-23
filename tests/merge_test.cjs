@@ -1231,6 +1231,28 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const all = [M.verify(S0, m, t, none, r.report), M.verify(S0, m, t, other, r.report), unsaid, two, own, clouds, cloudsOwn, old];
     return [ok(r) && M.verify(S0, m, t, r.plan, r.report) === '' && all.every(why => /not in the joined plan/.test(why)), [r.why, ...all]];
   });
+  // #771: a pick keeps what it was grown for. A device on a page from before picks carried that word leaves them bare
+  const bedUse = (plan, use) => ({ ...plan, beds: plan.beds.map(b => (b.id !== planting(FARM, X1).bedId ? b : use ? { ...b, use } : (({ use: _, ...rest }) => rest)(b))) });
+  const Q = bedUse(setP(S0, X1, { use: undefined }), ''), words = r => got(r).map(x => x.id + ':' + (x.use || '')).sort().join(' ');
+  const either = (s, a, b, want) => [[a, b], [b, a]].map(([m, t]) => M.merge(s, m, t)).map(r => [ok(r) && words(r) === want, r.why || words(r)]);
+  const all = rows => [rows.every(x => x[0]), rows.map(x => x[1])];
+  tryCase('a change of use from an older page leaves a pick held before it as it read, in both join orders, in a plan and in a file', () => {
+    const before = with_(Q, [pick('old')]), filed = file(Q, [pick('old')]);
+    return all([...either(before, before, bedUse(before, 'personal'), 'old:commercial'), ...either(filed, filed, bedUse(filed, 'personal'), 'old:commercial')]);
+  });
+  tryCase('a bare pick from an older page is held to the use its own device had when the other has switched since', () => all(either(Q, with_(Q, [pick('phone')]), bedUse(Q, 'personal'), 'phone:commercial')));
+  tryCase('a bare pick made on a bed its own device switched reads that way, and nothing is written on it', () => all(either(Q, bedUse(with_(Q, [pick('phone')]), 'personal'), Q, 'phone:')));
+  tryCase('a pick taken back on one device and given its word on the other is taken back', () => {
+    const before = with_(Q, [pick('keep'), pick('gone', { date: '2027-07-07' })]), marked = bedUse(with_(Q, [pick('keep', { use: 'commercial' }), pick('gone', { date: '2027-07-07', use: 'commercial' })]), 'personal');
+    return all(either(before, with_(Q, [pick('keep')]), marked, 'keep:commercial'));
+  });
+  tryCase('one picking recorded on both devices keeps the word either record had', () => all(either(Q, with_(Q, [pick('one', { use: 'commercial' })]), with_(Q, [pick('one', { use: 'commercial' })]), 'one:commercial')
+    .concat([M.merge(Q, with_(Q, [pick('here', { use: 'commercial' })]), with_(Q, [pick('there')]))].map(r => [ok(r) && words(r) === 'there:commercial', r.why || words(r)]))));
+  tryCase('a pick is given a word only where a use changes, and an Undo giving the bare row back stays bare', () => {
+    const bare = with_(Q, [pick('p')]), worded = bedUse(with_(Q, [pick('p', { use: 'commercial' })]), 'personal'), kept = F.keptPicks(bare, bedUse(bare, 'personal'));
+    const got = [kept && kept[0].use, F.keptPicks(bare, bare), F.keptPicks(worded, bare)];
+    return [same(got, ['commercial', null, null]), got];
+  });
 }
 
 // the seed log slimmed (#223): a line keeps the count and what changed. An older device's log, a whole lot before and after in
