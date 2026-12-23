@@ -979,15 +979,6 @@
     // Plantings are batched by the plan's potting day: one delayed or potted late keeps the tray it was sown in with the others (#781).
     const sowOptions = (p, r) => ({ id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true,
       sowDate: dayText(r.sow), plannedSowDate: dayText(r.plannedSow), fieldDate: dayText(r.field), potUpDate: dayText(potUpPlanned(r)), hardenDate: dayText(hardenStart(r)) });
-    /** A planting already sown is batched by the field and hardening days it had when sown, so hardening off recorded
-     *  later does not split it from the trays it stands in (#1065). */
-    function asSown(p, r, opts) {
-      if (!doneOf(p, 'sow')) return opts;
-      const { hardenPush } = sowPushState(p);
-      const field = hardenPush ? s2d(hardenPush.from) : r.planned;
-      const atSow = field && +field !== +r.field ? { ...r, field } : r;
-      return { ...opts, fieldDate: dayText(field), hardenDate: dayText(hardenPlanned(atSow)) };
-    }
     function defaultRowSpan(plan) {
       if (!plan || plan.error || plan.legacy || plan.medium === 'pots') return {};
       if (!Number.isInteger(plan.rowsSown) || !(plan.rowsSown > 0)) return {};
@@ -999,6 +990,15 @@
       const span = defaultRowSpan(plan);
       const batch = { ...plan, ...span };
       return { ...batch, batchId: 'individual:' + p.id, batch, memberIds: [p.id], shared: false, allocation: false };
+    }
+    /** A planting already sown is batched by the field and hardening days it had when sown, so hardening off recorded
+     *  later does not split it from the trays it stands in (#1065). */
+    function asSown(p, r, opts) {
+      if (!doneOf(p, 'sow')) return opts;
+      const { hardenPush } = sowPushState(p);
+      const field = hardenPush ? s2d(hardenPush.from) : r.planned;
+      const atSow = field && +field !== +r.field ? { ...r, field } : r;
+      return { ...opts, fieldDate: dayText(field), hardenDate: dayText(hardenPlanned(atSow)) };
     }
     const APART = 'sown apart';   // marks the id of a half that keeps its own rows; shareOut leaves it out when it matches trays
     /** One line's plantings as the batches they stand in: [id, members, sowing]. A line stays one batch while any half was saved
