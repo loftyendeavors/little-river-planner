@@ -176,5 +176,7 @@ def run(pw):
     browser.close()
 
 with sync_playwright() as pw:
-    run(pw)
+    try: run(pw)
+    except Exception as e:   # a calendar that does not do what is asked leaves a press with nothing to press: said as a failure, not a crash
+        check("the check reaches its end", False, str(e)[:300])
 finish()
