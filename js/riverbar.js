@@ -1031,8 +1031,8 @@
     if (draft.kind === 'count') {
       const variety = rows[0]?.[0] || '';
       const nextCount = rowValue(rows, 'New count');
-      // with more than one lot, which one it is: the count replaces that lot's figure alone
-      const lot = rowValue(rows, 'All usable lots') === nextCount ? '' : /^Lot /.test(rows[0]?.[1]) ? ', ' + rows[0][1] : ', one lot of several';
+      // the count replaces one lot's figure, so a lot with a number is always named
+      const lot = /^Lot /.test(rows[0]?.[1]) ? ', ' + rows[0][1] : '';
       return {
         text: `${nextCount} on hand for ${variety}${lot}.${warn} Shall I save it?`,
         listenAfter: true,
