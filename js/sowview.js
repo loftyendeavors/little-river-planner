@@ -1483,7 +1483,8 @@
     ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, seedQty: seedQty == null ? null : seedQty, seedIds: seedQty == null ? null : openIds(t), y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
-    const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
+    // where no day works the focus goes to the way on, not to a day whose own hint would take that line's place
+    const go = (ui.pop.offer && ui.pop.offer.none && $('tkPop').querySelector('[data-schedule]')) || $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
     if (go) go.focus({ preventScroll: true });
   }
   function closePop() {
@@ -1538,7 +1539,7 @@
     }
     const pop = $('tkPop');
     const active = document.activeElement && pop.contains(document.activeElement) ? document.activeElement : null;
-    const attrs = ['pick', 'month', 'ahead', 'more', 'close', 'also', 'fit', 'review'];
+    const attrs = ['pick', 'month', 'ahead', 'more', 'close', 'also', 'fit', 'review', 'save', 'schedule'];
     const heldAttr = active && active.dataset ? attrs.find(k => active.dataset[k] != null) : null;
     const heldVal = heldAttr ? active.dataset[heldAttr] : null;
     drawPop();
@@ -1548,6 +1549,117 @@
       const same = pop.querySelector(`[data-${heldAttr}="${CSS.escape(heldVal)}"]`);
       if (same && !same.disabled) same.focus({ preventScroll: true });
     }
+  }
+  // ── a delay's days, asked of the save before one is pressed (#759) ──
+  /** The open calendar, with its answers dropped when the plan has changed under it. */
+  function asked() {
+    const p = ui.pop;
+    if (p.seen !== App.state.engine) { p.seen = App.state.engine; p.fits = new Map(); p.offer = null; }
+    return p;
+  }
+  /** What putting a task off to day k would meet (App.delayCheck: nothing written). Worked out when asked, kept while the plan is the same. */
+  function fitOf(t, k) {
+    const p = asked();
+    let f = p.fits.get(k);
+    if (!f) p.fits.set(k, f = App.delayCheck(t.items(), k));
+    return f;
+  }
+  /** Why a day is refused, in one line: the crop in the way and the day it has the ground, else the save's own words. */
+  function whyNot(t, f, it) {
+    const no = f.no;
+    if (!no || no.kind !== 'overlap' || !no.other) return f.why.replace(/\.$/, '');
+    const eng = f.engine, o = no.other, r = eng.calc(o), from = eng.occupancyFrom(o, r), through = eng.occupancyThrough(o, r), name = eng.crop(o.cropId).name;
+    const s = /[^s]s$/i.test(name), held = eng.bedOf(o.bedId), bed = t.items().length > 1 ? App.bedLabel(held, eng) : it ? 'it' : eng.isTower(held) ? 'this tower' : 'this bed';
+    if (from > eng.occupancyFrom(no.p, no.r)) return `${name} ${s ? 'need' : 'needs'} ${bed} ${day(from)}`;
+    return `${name} ${s ? 'hold' : 'holds'} ${bed} ${through === Infinity ? 'all season' : `until ${day(through)}`}`;
+  }
+  /**
+   * A day worth offering by name: the save takes it for the whole row, nothing else is booked in that ground then (the save lets
+   * a double booking already in the plan stay), a harvest is left, and it raises no new field-day warning.
+   */
+  function goodDay(t, f) {
+    if (!f.ok || f.failed.length) return false;
+    const field = (eng, p, r) => eng.warnings(p, r).some(w => w.k === 'field');
+    return t.items().every(i => {
+      const was = App.state.engine.planting(i.id), a = was && App.state.engine.calc(was), p = f.engine.planting(i.id), r = p && f.engine.calc(p);
+      return !a || !r || (!f.engine.conflicts(p, r).length && !(a.harvestDays > 0 && !(r.harvestDays > 0)) && !(field(f.engine, p, r) && !field(App.state.engine, was, a)));
+    });
+  }
+  /**
+   * What the Delay calendar offers: `quick` the one press at its head, never one that would be refused; `blocked` the refusal of
+   * the usual one, where it is refused; `first` that the offer is the first later day that works; `none` that no day does; `shut`
+   * that the save takes no day at all, so no calendar is drawn.
+   */
+  function offerFor(t, usual) {
+    const p = asked();
+    if (p.offer) return p.offer;
+    const out = { quick: usual || null, blocked: null, first: false, none: false, shut: false };
+    const f = usual && fitOf(t, usual[0]);
+    if (f && !f.ok) {
+      out.blocked = f; out.quick = null;
+      const days = [];
+      for (let k = p.lo; k <= p.hi; k = plus(k, 1)) if (k !== t.due) days.push(k);
+      const k = days.find(x => x > usual[0] && goodDay(t, fitOf(t, x)));
+      if (k) { out.quick = [k, 'first day it fits']; out.first = true; }
+      else if (f.no && !days.some(x => goodDay(t, fitOf(t, x)))) {
+        out.none = true;
+        // a day refused for another reason (potting up's order) has its own answer on the calendar, which stays
+        out.shut = days.every(x => { const g = fitOf(t, x); return !g.ok && !!g.no; });
+      }
+    }
+    return (p.offer = out);
+  }
+  /** For a day that fits: what it does to the season, from the forecast's own figures. '' where no amount changes. */
+  function seasonText(t, f) {
+    const F = root.LRFForecast, read = eng => {
+      const own = (eng.plan.lrfNext && eng.plan.lrfNext.groups) || null, sums = new Map();
+      let first = null, none = null;
+      for (const i of t.items()) {
+        const p = eng.planting(i.id), r = p && eng.calc(p), y = r && eng.yieldOf(p, r);
+        if (!y || !y.set) continue;
+        const group = F.groupOf(r.c, y.unit, own), key = `${y.unit}|${group}`, sum = sums.get(key) || { units: 0, unit: y.unit, group };
+        sum.units += y.units;
+        sums.set(key, sum);
+        if (!(r.harvestDays > 0)) none = r.frostCut ? `frost ${day(r.frostCut.day)}` : `harvest ends ${day(r.last)}`;
+        else if (!first || r.first < first) first = r.first;
+      }
+      return { sums, first, none };
+    };
+    const a = read(App.state.engine), b = read(f.engine), said = [];
+    for (const [key, was] of a.sums) {
+      const now = b.sums.get(key), diff = (now ? now.units : 0) - was.units;
+      if (F.shown(Math.abs(diff)) > 0) said.push(`${F.amount(Math.abs(diff), was.unit, was.group)} ${diff < 0 ? 'less' : 'more'}`);
+    }
+    if (!said.length) return '';
+    const head = !b.first ? `No harvest (${b.none})` : a.first && +a.first !== +b.first ? `First pick ${day(b.first)}` : '';
+    const amounts = `about ${said.join(' and ')} this season`;
+    return head ? `${head}, ${amounts}` : amounts[0].toUpperCase() + amounts.slice(1);
+  }
+  /** The calendar's resting line for a delay: why the day pressed or the usual day cannot be, or what the pressed day does. */
+  function delayRest(t) {
+    const p = ui.pop;
+    if (p.ask) return seasonText(t, fitOf(t, p.ask));
+    if (p.over) return whyNot(t, fitOf(t, p.over));
+    const o = p.offer;
+    if (!o || !o.blocked) return 'Pick the day you mean to do it.';
+    // after "in this bed:" the crop in the way is named mid-sentence and the bed is "it"
+    const why = whyNot(t, o.blocked, o.none), ground = o.blocked.no && o.blocked.no.other;
+    return o.none ? `No date works in this ${o.blocked.engine && o.blocked.no && o.blocked.engine.isTower(o.blocked.engine.bedOf(o.blocked.no.p.bedId)) ? 'tower' : 'bed'}: ${ground ? why[0].toLowerCase() + why.slice(1) : why}.` : `${why}.`;
+  }
+  /** Close the calendar and show the planting in the way of its delay on the Timeline, at the day asked. */
+  function reviewSchedule() {
+    const p = ui.pop, t = byKey(p.key), k = p.over || t.due, f = p.over ? fitOf(t, k) : p.offer && p.offer.blocked;
+    const id = (f && f.no && f.no.p.id) || t.items()[0].id;
+    closePop();
+    App.setDate(d(k));
+    if (isPhone()) leavePhone();   // the Timeline is a page of the full planner, as Seeds is (openStock)
+    App.setView('timeline');
+    App.select({ type: 'planting', id });
+    root.LRFTimeline.reveal(id);
+    requestAnimationFrame(() => {
+      const scroll = $('tlScroll');
+      if (scroll) scroll.scrollLeft = Math.max(0, E.dayDiff(d(k), new Date(App.planYear(), 0, 1)) * root.LRFTimeline.scale() - scroll.clientWidth / 3);
+    });
   }
   /** What a day would mean, said before it is chosen. */
   function dayHint(k) {
@@ -1577,6 +1689,9 @@
     }
     const past = p.mode === 'delay' && t ? Week.pastPotUp(App.state.engine, t.items(), k) : null;
     if (past) return [head, ` · ${Week.pastText(past)}`];
+    // the offered first day keeps the reason on screen: it has the focus as the calendar opens
+    if (p.mode === 'delay' && p.offer && p.offer.first && p.offer.quick[0] === k) return delayRest(t);
+    if (p.mode === 'delay' && t && !fitOf(t, k).ok) return [head, ` · ${whyNot(t, fitOf(t, k))}`];
     if (p.mode === 'delay') return [head, ` · ${off ? `${days(Math.abs(off))} ${off > 0 ? 'later' : 'sooner'}` : 'where it is now'} · ${t.line.members.some(m => Week.MOVES.includes(t.sow ? m.s.kind : t.line.kind)) ? 'what follows it moves as many days' : 'nothing else moves'}`];
     if (t && t.id === 'out') {
       const dropText = off < 0 ? outDrop(t.items(), k) : '';
@@ -1596,7 +1711,7 @@
     if (p.mode === 'delay' && t && t.id === 'out') return 'Pick the new last picking day.';
     const past = pastChosen();
     if (past) return Week.pastText(past);
-    if (p.mode === 'delay') return 'Pick the day you mean to do it.';
+    if (p.mode === 'delay') return delayRest(t);
     // where Today would leave a job open, that is said as soon as the calendar opens: a phone has no hover
     if (p.mode === 'all' && App.previewWork(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items()), { date: App.today(), follow: true }, { impact: false }).waiting.length) return dayHint(App.today());
     if (p.mode === 'all') { const sown = sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length; return 'One day for all of them, or each on the day it was due. A sowing or hardening off recorded after its day moves planting out, and the harvest, by as many days.' + (sown ? ` Whichever day: ${sownText(sown, true)}.` : ''); }
@@ -1680,42 +1795,52 @@
     if (p.mode === 'all' && !p.keys.map(byKey).some(x => x && isOpen(x))) { closePop(); return; }
     const inRange = k => k >= p.lo && k <= p.hi && !(p.mode === 'delay' && k === t.due);
     // put off from where the task stands: from today for one due today or late, from its own day for one planned later
-    const quick = p.mode === 'delay' ? (t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]).find(q => inRange(q[0])) : [now, 'Today'];
+    const usual = p.mode === 'delay' ? (t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]).find(q => inRange(q[0])) : [now, 'Today'];
+    const offer = p.mode === 'delay' ? offerFor(t, usual) : null, quick = offer ? offer.quick : usual;
     const first = new Date(p.y, p.m, 1), blanks = (first.getDay() + 6) % 7, n = new Date(p.y, p.m + 1, 0).getDate(), cells = [];
     const busy = p.mode === 'go' ? new Set(tasks().flatMap(x => (isOpen(x) ? (ui.shown.earlier || !isEarlier(x, now) ? [x.due < now ? now : x.due] : []) : x.on ? [x.on] : []))) : null;
     for (let b = 0; b < blanks; b++) cells.push(h('i'));
     for (let i = 1; i <= n; i++) {
       const k = E.d2s(new Date(p.y, p.m, i)), ok = inRange(k), due = p.mode === 'done' && !!t && k === t.due, cur = p.mode === 'delay' && k === t.due;
-      cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === (p.bench ? E.d2s(App.state.date) : ui.day) ? '.sel' : '') + (busy && busy.has(k) ? '.has' : ''),
+      cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === (p.bench ? E.d2s(App.state.date) : ui.day) || k === p.ask || k === p.over ? '.sel' : '') + (busy && busy.has(k) ? '.has' : ''),
         { type: 'button', disabled: !ok, dataset: ok ? { pick: k } : {}, 'aria-label': `${shortDay(k)}${due ? ', the day it was due' : cur ? ', where it is now' : k === now ? ', today' : ''}` }, String(i)));
     }
     const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
     const tie = p.mode === 'all' && sowingAndLater(p.keys.map(byKey).filter(x => x && isOpen(x)));
     if (!tie) p.together = false;
-    if (p.over && !pastChosen()) p.over = null;   // the plan changed under the calendar: the day fits now
+    // the plan changed under the calendar: the day pressed fits now, or no longer does
+    if (p.over && !pastChosen() && (p.mode !== 'delay' || fitOf(t, p.over).ok)) p.over = null;
+    if (p.ask && !(fitOf(t, p.ask).ok && seasonText(t, fitOf(t, p.ask)))) { p.over = fitOf(t, p.ask).ok ? null : p.ask; p.ask = null; }
+    const shut = !!offer && offer.shut;
+    // why a day cannot be, with the two ways on: the Timeline at this bed, and nothing moved by itself
+    const stuck = !!offer && !pastChosen() && !p.ask && (!!p.over || !!offer.blocked && !!offer.blocked.no);
     const popTitle = p.mode === 'go' ? 'Go to a day' : p.mode === 'delay' ? (t && t.id === 'out' ? 'Keep picking until' : 'Delay it to') : p.mode === 'all' ? 'When were they done?' : 'When was it done?';
     const popSub = t ? `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}${seedNote}` : p.mode === 'all' ? `${plural(p.keys.length, 'task')}, all marked done on one day` : 'A dot marks a day with tasks';
     clear(pop);
     add(pop, h('span.tk-grab', { 'aria-hidden': 'true' }),
       h('div.tk-pophead', h('div', h('strong', popTitle), h('small', popSub)),
         h('button.tk-x', { type: 'button', 'aria-label': 'Close', dataset: { close: '1' } }, '×')),
-      quick ? h('div.tk-quick', h('button', { type: 'button', dataset: { pick: quick[0], hook: 'tasks-quick' } }, quick[1], h('small', shortDay(quick[0])))) : null,
+      quick ? h('div.tk-quick', h('button', { type: 'button', dataset: { pick: quick[0], hook: 'tasks-quick' }, 'aria-describedby': offer && offer.first ? 'tkHint' : null },
+        offer && offer.first ? [`${shortDay(quick[0])}, ${quick[1]}`] : [quick[1], h('small', shortDay(quick[0]))])) : null,
       p.mode === 'all' ? h('div.tk-quick.each', h('button', { type: 'button', dataset: { pick: 'each', hook: 'tasks-mark-all-each' }, title: 'Each recorded on the day it was due: nothing moves' }, 'Each on the day it was due', h('small', eachSown ? `nothing moves · ${plural(eachSown, 'sowing')} ${eachSown === 1 ? 'counts' : 'count'} as done` : 'nothing moves'))) : null,
       tie ? h('label.tk-also', h('input', { type: 'checkbox', checked: p.together, dataset: { also: '1', hook: 'tasks-mark-all-together' } }), 'The later jobs were done that day too') : null,
-      h('div.tk-calhead', h('b', `${MONTH[p.m]} ${p.y}`), h('button', { type: 'button', 'aria-label': 'The month before', disabled: lastOfPrev < p.lo, dataset: { month: '-1' } }, '‹'), h('button', { type: 'button', 'aria-label': 'The month after', disabled: firstOfNext > p.hi, dataset: { month: '1' } }, '›')),
-      h('div.tk-cal', ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => h('span', { 'aria-hidden': 'true' }, x)), cells),
-      h('p.tk-hint', { id: 'tkHint', role: 'status' }, restHint()), pastActions());
+      shut ? null : h('div.tk-calhead', h('b', `${MONTH[p.m]} ${p.y}`), h('button', { type: 'button', 'aria-label': 'The month before', disabled: lastOfPrev < p.lo, dataset: { month: '-1' } }, '‹'), h('button', { type: 'button', 'aria-label': 'The month after', disabled: firstOfNext > p.hi, dataset: { month: '1' } }, '›')),
+      shut ? null : h('div.tk-cal', ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => h('span', { 'aria-hidden': 'true' }, x)), cells),
+      h('p.tk-hint', { id: 'tkHint', role: 'status' }, restHint()), pastActions(),
+      p.ask ? h('div.tk-quick', h('button', { type: 'button', dataset: { save: p.ask, hook: 'tasks-delay-save' }, 'aria-describedby': 'tkHint' }, `${popTitle} ${shortDay(p.ask)}`)) : null,
+      stuck ? h('button.tk-plain', { type: 'button', dataset: { schedule: '1', hook: 'tasks-schedule' }, 'aria-describedby': 'tkHint' }, 'Review schedule') : null);
   }
   function pick(k) {
     const { back } = ui.pop;
     // a day too late for potting up saves nothing: the calendar stays, says why, and offers what does fit
     const t = ui.pop.mode === 'delay' ? byKey(ui.pop.key) : null;
-    if (t && Week.pastPotUp(App.state.engine, t.items(), k)) {
-      ui.pop.over = k;
-      drawPop(); placePop();
-      const go = $('tkPop').querySelector('[data-fit], [data-review]');
-      if (go) go.focus();
-      return;
+    const stay = (over, ask, on) => { ui.pop.over = over; ui.pop.ask = ask; drawPop(); placePop(); const go = $('tkPop').querySelector(on); if (go) go.focus(); };
+    if (t && Week.pastPotUp(App.state.engine, t.items(), k)) { stay(k, null, '[data-fit], [data-review]'); return; }
+    if (t) {
+      // a day the save would refuse saves nothing and says why; one that changes the season's amounts is said before it is saved
+      const f = fitOf(t, k);
+      if (!f.ok) { stay(k, null, '[data-schedule]'); return; }
+      if (ui.pop.ask !== k && seasonText(t, f)) { stay(null, k, '[data-save]'); return; }
     }
     answer(k);
     if (!ui.pop) focusBack(listHost(), back);
@@ -2221,6 +2346,9 @@
     if (cell) { pick(cell.dataset.pick); return; }
     const fit = e.target.closest('[data-fit]');
     if (fit) { pick(fit.dataset.fit); return; }
+    const save = e.target.closest('[data-save]');
+    if (save) { pick(save.dataset.save); return; }
+    if (e.target.closest('[data-schedule]')) { reviewSchedule(); return; }
     if (e.target.closest('[data-review]')) { const past = pastChosen(); if (past) review(past); return; }
     if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today(), p.seedQty); else render(); focusBack(listHost(), p.back); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
@@ -2412,8 +2540,8 @@
     host.addEventListener('touchstart', e => { swipe = e.target.closest('.tk-week') ? e.touches[0].clientX : null; }, { passive: true });
     host.addEventListener('touchend', e => { if (swipe == null) return; const dx = e.changedTouches[0].clientX - swipe; swipe = null; if (Math.abs(dx) > 48) viewWeek(plus(ui.week, dx < 0 ? 7 : -7)); }, { passive: true });
     document.body.append(h('div.tk-scrim', { id: 'tkScrim', hidden: true, onclick: closePop }), h('div.tk-pop', { id: 'tkPop', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a day', hidden: true, onclick: onPop,
-      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over) hint(dayHint(c.dataset.pick)); },
-      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !ui.pop.over) hint(restHint()); } }));
+      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); },
+      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !ui.pop.over && !ui.pop.ask) hint(restHint()); } }));
   }
   /** A tick on the tray drawn beside the list: what the tick on its row does, with the same question when the day is past or a week off. */
   function tickKey(key) {
