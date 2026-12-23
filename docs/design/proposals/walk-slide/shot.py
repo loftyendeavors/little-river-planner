@@ -4,26 +4,30 @@ import sys
 errs=[]
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
-    for W,H in((390,844),(360,640)):
+    for W,H in((390,844),(390,664),(360,640)):
         pg=b.new_context(viewport={'width':W,'height':H},device_scale_factor=2,has_touch=True,is_mobile=True).new_page()
-        pg.on('pageerror',lambda e:errs.append(str(e))); pg.goto('file:///home/claude/slide/Walk - slide the plant.html'); pg.wait_for_timeout(700)
-        n=[0]
-        def shot(): pg.wait_for_timeout(420); pg.screenshot(path=f's{W}-{n[0]}.png'); n[0]+=1
-        def rects(): return pg.evaluate("[...document.querySelectorAll('.pg button')].filter(b=>getComputedStyle(b).visibility!='hidden').map(b=>{const r=b.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join()})")
-        def fit(): return pg.evaluate("(()=>{const g=document.querySelector('.pg').getBoundingClientRect(),f=document.querySelector('.ft').getBoundingClientRect(),s=document.querySelector('.stage').getBoundingClientRect();return {foot:Math.round(innerHeight-f.bottom),stage:Math.round(s.height),over:[...document.querySelectorAll('.pg button,.say b,.say p,.q p')].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).visibility!='hidden').map(e=>e.textContent)}})()")
-        def drag(dx,steps=12):
-            r=pg.evaluate("(()=>{const r=document.querySelector('.stage').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height*.6]})()"); x,y=r; x-=dx/2
-            pg.mouse.move(x,y); pg.mouse.down(); 
+        pg.on('pageerror',lambda e:errs.append(str(e))); pg.goto('file:///home/claude/slide2/Walk - one photo, one big slider.html'); pg.wait_for_timeout(900); n=[0]
+        def shot(): pg.wait_for_timeout(560); pg.screenshot(path=f's{W}{H}-{n[0]}.png'); n[0]+=1
+        rects=lambda: pg.evaluate("[...document.querySelectorAll('.pg button,.rail,.tx')].map(b=>{const r=b.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join()}).join('|')")
+        info=lambda: pg.evaluate("(()=>{const g=e=>document.querySelector(e).getBoundingClientRect();return {foot:Math.round(innerHeight-g('.ft').bottom),photo:Math.round(g('.sh').top-g('.ph').top),stop:Math.round(g('.rail').width/document.querySelectorAll('.rail>.lb span').length)+'x'+Math.round(g('.rail').height),over:[...document.querySelectorAll('.tx small,.tx b,.tx p')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)}})()")
+        word=lambda: pg.locator('.tx b').inner_text()+' | '+pg.locator('[data-n]').inner_text()
+        def drag(sel,fx,dx,steps=14):
+            r=pg.evaluate("s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.width,r.height]}",sel); x=r[0]+r[2]*fx; y=r[1]+r[3]*.55
+            pg.mouse.move(x,y); pg.mouse.down(); at0=pg.evaluate("document.querySelector('.hn').getBoundingClientRect().left")
+            pg.wait_for_timeout(60); jump=abs(pg.evaluate("document.querySelector('.hn').getBoundingClientRect().left")-at0)
             for i in range(steps): pg.mouse.move(x+dx*(i+1)/steps,y); pg.wait_for_timeout(16)
-            pg.wait_for_timeout(120); pg.mouse.move(x+dx,y+1); pg.mouse.up()
-        word=lambda: pg.locator('.say b').inner_text()+' | '+pg.locator('[data-n]').inner_text()
-        for tab,drags in ((0,[80]),(1,[-300]),(2,[70]),(3,[70,130])):
-            pg.locator(f'[data-j="{tab}"]').click(); shot(); a=rects(); print(W,tab,fit(),word())
-            for d in drags: drag(d); shot(); print('   drag',d,word(),'moved' if [r for r in rects() if r not in a and r not in []] else 'still')
-        pg.locator('[data-j="1"]').click(); pg.locator('.see').click(); shot(); print(word())
-        # a finger that lands and lifts changes nothing
-        pg.locator('[data-j="3"]').click(); pg.wait_for_timeout(350); before=word(); pg.locator('.stage').click(position={'x':40,'y':100}); pg.wait_for_timeout(300); print('tap only:',before==word())
-        ims=[Image.open(f's{W}-{i}.png').resize((W,H)) for i in range(n[0])]; c=Image.new('RGB',((W+12)*len(ims),H),'#777')
-        for i,m in enumerate(ims): c.paste(m,(i*(W+12),0))
-        c.save(f'sheet{W}.png')
+            pg.wait_for_timeout(140); pg.mouse.move(x+dx,y+1); pg.mouse.up(); return round(jump,1)
+        def press(fx):
+            r=pg.evaluate("(()=>{const r=document.querySelector('.rail').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()"); pg.mouse.click(r[0]+r[2]*fx,r[1]+r[3]/2)
+        tab=lambda i:(pg.locator(f'[data-j="{i}"]').click(),pg.wait_for_timeout(380))
+        tab(0); shot(); a=rects(); print(W,H,info(),word()); press(.7); shot(); print('  press Lush:',word()); j=drag('.rail',.1,75); print('  drag from far left, jump',j,':',word()); drag('.ph',.6,-240); shot(); print('  photo drag:',word(),'still' if a==rects() else 'MOVED')
+        tab(1); shot(); print(info(),word()); press(.2); press(.5); shot(); print('  press two:',word(),pg.locator('.pk.mk').count()); press(.5); pg.wait_for_timeout(100); print('  press again:',pg.locator('.pk.mk').count())
+        tab(2); shot(); print(info(),word()); pg.evaluate("say('twelve')"); shot(); print('  ',word()); pg.evaluate("say('thirteen, eleven')"); shot(); print('  ',word(),pg.locator('.tx p').inner_text())
+        tab(3); shot(); print(info(),word()); press(.5); shot(); print('  ',word()); press(.85); shot(); print('  ',word()); b4=word(); pg.mouse.click(60,300); pg.wait_for_timeout(200); print('  tap on photo changes nothing:',b4==word())
+        tab(4); shot(); print(info(),word()); press(.5); shot(); print('  ',word())
+        ims=[Image.open(f's{W}{H}-{i}.png').resize((W,H)) for i in range(n[0])]; half=(len(ims)+1)//2; c=Image.new('RGB',((W+12)*half,(H+12)*2),'#777')
+        for i,m in enumerate(ims): c.paste(m,((i%half)*(W+12),(i//half)*(H+12)))
+        c.save(f'sheet{W}{H}.png')
+        if W==390 and H==844:
+            for x in ['twelve','Twelve eleven thirteen','121311','12 mm','ate','twelve and a half','plant two eleven','hello','12:13','nine point five','forty']: print('   heard',x,pg.evaluate('t=>sizes(t)',x))
 print('errors',errs)
