@@ -811,6 +811,26 @@
                   }
                 }
               }
+              if (row.places !== undefined) {
+                if (!Array.isArray(row.places) || !row.places.length) {
+                  note(`${here}.places`, 'a problem names places that are not a list');
+                } else {
+                  for (const pl of row.places) {
+                    if (!isObj(pl)) {
+                      note(`${here}.places`, 'a problem has a place that is not a bed and spot');
+                      continue;
+                    }
+                    if (typeof pl.bedId !== 'string' || !pl.bedId.trim()) {
+                      note(`${here}.places`, 'a problem place names a bed that is not text');
+                    } else if (!beds.has(pl.bedId)) {
+                      note(`${here}.places`, `a problem place names a bed that is not there (${pl.bedId})`);
+                    }
+                    if (!['door', 'middle', 'back'].includes(pl.spot)) {
+                      note(`${here}.places`, `a problem place names an unknown spot in the bed (${pl.spot})`);
+                    }
+                  }
+                }
+              }
               if (row.spots !== undefined && (!Array.isArray(row.spots) || row.spots.some(s => !['door', 'middle', 'back'].includes(s)))) {
                 note(`${here}.spots`, 'a problem names an unknown spot in the bed');
               }

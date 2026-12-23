@@ -6,7 +6,7 @@
  *   walks."<gardenId>|<day>"   one house on one day:
  *     plants    by planting and marked plant (1 to 3: the stem check reads three)  soil    by water zone, or by bed where no zone is set
  *               signs: the second signs seen on it, by the farm model's own ids (farmcore.SECOND_SIGNS)
- *     problems  by id (beds, spots, height on plant, up to three photos), or older rows by problem and place   jobs    his one-tap answer, by job and crop
+ *     problems  by id (places [{ bedId, spot }] with derived beds, or older rows by beds/spots or problem and place; up to three photos)   jobs    his one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
  *   tasks."<id>"   his own tasks: the words (body) and the tick, each with its own time, so a tick and a rewording both stand
@@ -173,31 +173,171 @@
     }
     return out;
   }
+  function placesFrom(raw) {
+    if (!Array.isArray(raw) || !raw.length) {
+      throw Error('Choose at least one bed and spot for the problem.');
+    }
+    const byBed = new Map();
+    for (const item of raw) {
+      if (!isObj(item) || typeof item.bedId !== 'string' || !text(item.bedId)) {
+        throw Error('Choose each bed from the house.');
+      }
+      const bedId = text(item.bedId);
+      const spot = word(item.spot, SPOTS, 'where in the bed');
+      if (!byBed.has(bedId)) {
+        byBed.set(bedId, new Set());
+      }
+      byBed.get(bedId).add(spot);
+    }
+    const places = [];
+    const beds = [];
+    for (const [bedId, spotSet] of byBed) {
+      beds.push(bedId);
+      for (const spot of SPOTS) {
+        if (spotSet.has(spot)) {
+          places.push({ bedId, spot });
+        }
+      }
+    }
+    return { places, beds };
+  }
+  /** The one way to read where a find is: `places` when there; else an older row's `beds` by `spots`, or whole beds (`spot: null`). */
+  function placesOf(row) {
+    if (!isObj(row)) {
+      return [];
+    }
+    if (Array.isArray(row.places) && row.places.length) {
+      const byBed = new Map();
+      for (const item of row.places) {
+        if (!isObj(item) || typeof item.bedId !== 'string' || !text(item.bedId) || !SPOTS.includes(item.spot)) {
+          continue;
+        }
+        const bedId = text(item.bedId);
+        if (!byBed.has(bedId)) {
+          byBed.set(bedId, new Set());
+        }
+        byBed.get(bedId).add(item.spot);
+      }
+      const out = [];
+      for (const [bedId, spotSet] of byBed) {
+        for (const spot of SPOTS) {
+          if (spotSet.has(spot)) {
+            out.push({ bedId, spot });
+          }
+        }
+      }
+      return out;
+    }
+    const rawBeds = Array.isArray(row.beds) && row.beds.length
+      ? row.beds
+      : (typeof row.bedId === 'string' && text(row.bedId) ? [row.bedId] : []);
+    const beds = [];
+    for (const b of rawBeds) {
+      if (typeof b === 'string' && text(b) && !beds.includes(text(b))) {
+        beds.push(text(b));
+      }
+    }
+    if (!beds.length) {
+      return [];
+    }
+    const rawSpots = Array.isArray(row.spots) ? row.spots : [];
+    const spots = SPOTS.filter(s => rawSpots.includes(s));
+    const out = [];
+    for (const bedId of beds) {
+      if (spots.length) {
+        for (const spot of spots) {
+          out.push({ bedId, spot });
+        }
+      } else {
+        out.push({ bedId, spot: null });
+      }
+    }
+    return out;
+  }
   function problem(book, gardenId, day, fields) {
-    if (!isObj(fields)) throw Error('Choose the problem.');
+    if (!isObj(fields)) {
+      throw Error('Choose the problem.');
+    }
     const walkKey = keyOf(gardenId, day);
     const row = { code: word(fields.code, [...Object.keys(F.PROBLEMS), 'drySpot', 'puddle'], 'the problem') };
-    if (given(fields.id)) row.id = need(fields.id, 'an id for the problem');
-    for (const key of ['plantingId', 'bedId', 'varietyId', 'note']) if (text(fields[key])) row[key] = text(fields[key]);
-    if (given(fields.severity)) row.severity = word(fields.severity, Object.keys(F.SEVERITY), 'how much of it');
-    if (fields.beds !== undefined && fields.beds !== null) {
-      if (!Array.isArray(fields.beds)) throw Error('Choose the beds as a list.');
-      const beds = [];
-      for (const b of fields.beds) {
-        if (typeof b !== 'string' || !text(b)) throw Error('Choose each bed from the house.');
-        const bed = text(b);
-        if (!beds.includes(bed)) beds.push(bed);
+    if (given(fields.id)) {
+      row.id = need(fields.id, 'an id for the problem');
+    }
+    for (const key of ['plantingId', 'bedId', 'varietyId', 'note']) {
+      if (text(fields[key])) {
+        row[key] = text(fields[key]);
       }
-      if (beds.length) row.beds = beds;
     }
-    if (fields.spots !== undefined && fields.spots !== null) {
-      if (!Array.isArray(fields.spots)) throw Error('Choose where in the bed: ' + SPOTS.join(', ') + '.');
-      const spots = [...new Set(fields.spots.map(s => word(s, SPOTS, 'where in the bed')))];
-      if (spots.length) row.spots = spots;
+    if (given(fields.severity)) {
+      row.severity = word(fields.severity, Object.keys(F.SEVERITY), 'how much of it');
     }
-    if (given(fields.level)) row.level = word(fields.level, LEVELS, 'where on the plant');
+    const hasPlaces = fields.places !== undefined && fields.places !== null;
+    const hasBeds = fields.beds !== undefined && fields.beds !== null;
+    const hasSpots = fields.spots !== undefined && fields.spots !== null;
+    if (hasPlaces && (hasBeds || hasSpots)) {
+      throw Error('Choose places, or beds and spots, not both.');
+    }
     const id = row.id || (row.code + '|' + (row.plantingId || row.bedId || 'house'));
     const was = mapOf(mapOf(mapOf(book && book.walks)[walkKey]).problems)[id];
+    if (hasPlaces) {
+      const pair = placesFrom(fields.places);
+      row.places = pair.places;
+      row.beds = pair.beds;
+    } else {
+      if (hasBeds) {
+        if (!Array.isArray(fields.beds)) {
+          throw Error('Choose the beds as a list.');
+        }
+        const beds = [];
+        for (const b of fields.beds) {
+          if (typeof b !== 'string' || !text(b)) {
+            throw Error('Choose each bed from the house.');
+          }
+          const bed = text(b);
+          if (!beds.includes(bed)) {
+            beds.push(bed);
+          }
+        }
+        if (beds.length) {
+          row.beds = beds;
+        }
+      }
+      if (hasSpots) {
+        if (!Array.isArray(fields.spots)) {
+          throw Error('Choose where in the bed: ' + SPOTS.join(', ') + '.');
+        }
+        const spots = [...new Set(fields.spots.map(s => word(s, SPOTS, 'where in the bed')))];
+        if (spots.length) row.spots = spots;
+      }
+      if (!hasBeds && !hasSpots && !row.bedId && row.id && isObj(was)) {
+        if (typeof was.bedId === 'string' && text(was.bedId)) {
+          row.bedId = text(was.bedId);
+        }
+        if (Array.isArray(was.places) && was.places.length) {
+          const kept = placesOf(was);
+          if (kept.length) {
+            row.places = kept;
+            row.beds = [...new Set(kept.map(p => p.bedId))];
+          }
+        } else {
+          if (Array.isArray(was.beds) && was.beds.length) {
+            const beds = was.beds.filter(b => typeof b === 'string' && text(b)).map(text);
+            if (beds.length) {
+              row.beds = [...new Set(beds)];
+            }
+          }
+          if (Array.isArray(was.spots) && was.spots.length) {
+            const spots = was.spots.filter(s => SPOTS.includes(s));
+            if (spots.length) {
+              row.spots = [...new Set(spots)];
+            }
+          }
+        }
+      }
+    }
+    if (given(fields.level)) {
+      row.level = word(fields.level, LEVELS, 'where on the plant');
+    }
     const hasPhotos = fields.photos !== undefined;
     const hasPhoto = fields.photo !== undefined;
     if (hasPhotos && fields.photos !== null) {
@@ -207,7 +347,9 @@
         row.photo = list[0];
       }
     } else if (hasPhoto) {
-      if (text(fields.photo)) row.photo = text(fields.photo);
+      if (text(fields.photo)) {
+        row.photo = text(fields.photo);
+      }
     } else if (!hasPhotos && row.id && isObj(was)) {
       if (Array.isArray(was.photos) && was.photos.length) {
         const kept = was.photos.filter(p => typeof p === 'string' && text(p)).map(text);
@@ -400,7 +542,7 @@
     return out;
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, keyOf, plant, soil, drain, problem, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, keyOf, plant, soil, drain, problem, placesOf, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

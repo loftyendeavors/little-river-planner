@@ -651,4 +651,134 @@ check('#1086 new find fields fit the plan shape and bad find fields are noted, n
   ];
 });
 
+// ── #1173: a problem keeps each place as a bed and a spot pair ──
+check('#1173 example: thrips on bed 2 back and bed 4 door keeps two places, derives beds without spots, and matches checkinOf crop and variety', () => {
+  const b = K.problem(BARE, A1, JUNE28, {
+    id: 'th-1', code: 'thrips', severity: 'patches',
+    places: [{ bedId: bedA2, spot: 'back' }, { bedId: bedA4, spot: 'door' }, { bedId: bedA2, spot: 'back' }],
+    at: atB(9)
+  });
+  const row = b.walks[WALK_A_JUN28].problems['th-1'];
+  const read = K.placesOf(row);
+  const fw = FW1086.farmWeek(engWithBook(b), JUNE28);
+  const wp = fw.walks.find(w => w.id === WALK_A_JUN28).problems.find(p => p.id === 'th-1');
+  const legacySameBeds = K.problem(BARE, A1, JUNE28, { id: 'th-old', code: 'thrips', severity: 'patches', beds: [bedA2, bedA4], spots: ['back', 'door'], at: atB(9) });
+  const wpOld = FW1086.farmWeek(engWithBook(legacySameBeds), JUNE28).walks.find(w => w.id === WALK_A_JUN28).problems.find(p => p.id === 'th-old');
+  const oneBed = K.problem(BARE, A1, JUNE28, { id: 'th-one', code: 'thrips', places: [{ bedId: bedA4, spot: 'door' }], at: atB(9, 5) });
+  const wpOne = FW1086.farmWeek(engWithBook(oneBed), JUNE28).walks.find(w => w.id === WALK_A_JUN28).problems.find(p => p.id === 'th-one');
+  const ordered = K.problem(BARE, A1, JUNE28, {
+    id: 'th-ord', code: 'thrips',
+    places: [{ bedId: bedA4, spot: 'back' }, { bedId: bedA2, spot: 'middle' }, { bedId: bedA4, spot: 'door' }, { bedId: bedA4, spot: 'back' }],
+    at: atB(9, 10)
+  });
+  const ordRow = ordered.walks[WALK_A_JUN28].problems['th-ord'];
+  return [
+    read.length === 2
+    && JSON.stringify(read) === JSON.stringify([{ bedId: bedA2, spot: 'back' }, { bedId: bedA4, spot: 'door' }])
+    && JSON.stringify(row.beds) === JSON.stringify([bedA2, bedA4])
+    && row.spots === undefined
+    && wp && wpOld && wp.crop === wpOld.crop && wp.varietyId === wpOld.varietyId && wp.crop === 'tomato'
+    && wpOne && wpOne.crop === 'tomato' && wpOne.varietyId === bedA4Var
+    && JSON.stringify(K.placesOf(ordRow)) === JSON.stringify([{ bedId: bedA4, spot: 'door' }, { bedId: bedA4, spot: 'back' }, { bedId: bedA2, spot: 'middle' }])
+    && JSON.stringify(ordRow.beds) === JSON.stringify([bedA4, bedA2]),
+    { row, read, wp, wpOld, wpOne, ordRow }
+  ];
+});
+
+check('#1173 placesOf reads older beds-by-spots, beds-only, bedId-only, and empty rows unchanged', () => {
+  const crossed = { code: 'thrips', beds: [bedA2, bedA4], spots: ['back', 'door'] };
+  const bedsOnly = { code: 'thrips', beds: [bedA2, bedA4] };
+  const singleBed = { code: 'edema', bedId: bedA3 };
+  const houseWide = { code: 'grayMold' };
+  const spotsOnly = { code: 'grayMold', spots: ['door'] };
+  return [
+    JSON.stringify(K.placesOf(crossed)) === JSON.stringify([
+      { bedId: bedA2, spot: 'door' }, { bedId: bedA2, spot: 'back' },
+      { bedId: bedA4, spot: 'door' }, { bedId: bedA4, spot: 'back' }
+    ])
+    && JSON.stringify(K.placesOf(bedsOnly)) === JSON.stringify([{ bedId: bedA2, spot: null }, { bedId: bedA4, spot: null }])
+    && JSON.stringify(K.placesOf(singleBed)) === JSON.stringify([{ bedId: bedA3, spot: null }])
+    && JSON.stringify(K.placesOf(houseWide)) === '[]'
+    && JSON.stringify(K.placesOf(spotsOnly)) === '[]'
+    && JSON.stringify(K.placesOf(null)) === '[]',
+    { crossed: K.placesOf(crossed), bedsOnly: K.placesOf(bedsOnly), singleBed: K.placesOf(singleBed) }
+  ];
+});
+
+check('#1173 changing a find keeps its id, photos, day and places, and dry spots and puddles take places while leaks stay one bed and spot', () => {
+  const firstFind = K.problem(BARE, A1, JUNE28, {
+    id: 'th-edit', code: 'thrips', severity: 'patches',
+    places: [{ bedId: bedA2, spot: 'back' }, { bedId: bedA4, spot: 'door' }],
+    photos: ['p1', 'p2'], at: atB(9)
+  });
+  const severityOnly = K.problem(firstFind, A1, JUNE28, {
+    id: 'th-edit', code: 'thrips', severity: 'widespread', at: atB(9, 5)
+  });
+  const addedPlace = K.problem(severityOnly, A1, JUNE28, {
+    id: 'th-edit', code: 'thrips', severity: 'widespread',
+    places: [{ bedId: bedA2, spot: 'back' }, { bedId: bedA4, spot: 'door' }, { bedId: bedA4, spot: 'back' }],
+    at: atB(9, 10)
+  });
+  const rSev = severityOnly.walks[WALK_A_JUN28].problems['th-edit'];
+  const rAdd = addedPlace.walks[WALK_A_JUN28].problems['th-edit'];
+  const dry = K.problem(BARE, A1, JUNE28, { id: 'ds-1', code: 'drySpot', places: [{ bedId: bedA2, spot: 'door' }, { bedId: bedA3, spot: 'back' }], at: atB(9) });
+  const pud = K.problem(dry, A1, JUNE28, { id: 'pd-1', code: 'puddle', places: [{ bedId: bedA4, spot: 'middle' }], at: atB(9, 2) });
+  const legacyBedOnly = K.problem(BARE, A1, JUNE28, { id: 'ed-1', code: 'edema', bedId: bedA3, severity: 'patches', at: atB(9) });
+  const legacyBedOnlyEdited = K.problem(legacyBedOnly, A1, JUNE28, { id: 'ed-1', code: 'edema', severity: 'widespread', at: atB(9, 5) });
+  const legacyBedSpot = K.problem(BARE, A1, JUNE28, { id: 'ed-2', code: 'edema', bedId: bedA3, spots: ['door'], severity: 'patches', at: atB(9) });
+  const legacyBedSpotEdited = K.problem(legacyBedSpot, A1, JUNE28, { id: 'ed-2', code: 'edema', severity: 'widespread', at: atB(9, 5) });
+  return [
+    rSev.id === 'th-edit' && severityOnly.walks[WALK_A_JUN28].date === JUNE28
+    && JSON.stringify(rSev.photos) === '["p1","p2"]' && rSev.photo === 'p1'
+    && JSON.stringify(K.placesOf(rSev)) === JSON.stringify([{ bedId: bedA2, spot: 'back' }, { bedId: bedA4, spot: 'door' }])
+    && JSON.stringify(rSev.beds) === JSON.stringify([bedA2, bedA4]) && rSev.spots === undefined
+    && rAdd.id === 'th-edit' && addedPlace.walks[WALK_A_JUN28].date === JUNE28
+    && JSON.stringify(rAdd.photos) === '["p1","p2"]' && K.placesOf(rAdd).length === 3 && rAdd.spots === undefined
+    && K.placesOf(pud.walks[WALK_A_JUN28].problems['ds-1']).length === 2
+    && K.placesOf(pud.walks[WALK_A_JUN28].problems['pd-1']).length === 1
+    && JSON.stringify(K.placesOf(legacyBedOnlyEdited.walks[WALK_A_JUN28].problems['ed-1'])) === JSON.stringify(K.placesOf(legacyBedOnly.walks[WALK_A_JUN28].problems['ed-1']))
+    && legacyBedOnlyEdited.walks[WALK_A_JUN28].problems['ed-1'].bedId === bedA3
+    && JSON.stringify(K.placesOf(legacyBedSpotEdited.walks[WALK_A_JUN28].problems['ed-2'])) === JSON.stringify(K.placesOf(legacyBedSpot.walks[WALK_A_JUN28].problems['ed-2']))
+    && legacyBedSpotEdited.walks[WALK_A_JUN28].problems['ed-2'].bedId === bedA3
+    && refused(() => K.leak(drip, A1, DAY, { id: 'lk-pl', result: 'found', zoneId: 'east', places: [{ bedId: dripBed, spot: 'middle' }], kind: 'tape', at: at(13) })),
+    { rSev, rAdd, ed1: legacyBedOnlyEdited.walks[WALK_A_JUN28].problems['ed-1'], ed2: legacyBedSpotEdited.walks[WALK_A_JUN28].problems['ed-2'] }
+  ];
+});
+
+check('#1173 refuses places mixed with beds or spots, empty places, or invalid place entries, and two phones adding finds keep both', () => {
+  const p1 = K.problem(BARE, A1, JUNE28, { id: 'ph-1', code: 'thrips', places: [{ bedId: bedA2, spot: 'back' }], at: atB(9) });
+  const p2 = K.problem(BARE, A1, JUNE28, { id: 'ph-2', code: 'aphids', places: [{ bedId: bedA4, spot: 'door' }], at: atB(9, 5) });
+  const merged = [bothWays(BARE, p1, p2, b => K.placesOf(b.walks[WALK_A_JUN28].problems['ph-1']).length === 1 && K.placesOf(b.walks[WALK_A_JUN28].problems['ph-2']).length === 1),
+    bothWays(BARE, p1, p2, b => Object.keys(b.walks[WALK_A_JUN28].problems).length === 2, asFile)];
+  return [
+    merged.every(r => r[0])
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'thrips', places: [{ bedId: bedA2, spot: 'back' }], beds: [bedA2] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'thrips', places: [{ bedId: bedA2, spot: 'back' }], spots: ['back'] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'thrips', places: [] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'thrips', places: 'bed2' }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'thrips', places: [null] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'thrips', places: [{ bedId: '', spot: 'door' }] }))
+    && refused(() => K.problem(BARE, A1, JUNE28, { id: 'bad', code: 'thrips', places: [{ bedId: bedA2, spot: 'corner' }] })),
+    { merged }
+  ];
+});
+
+check('#1173 places fit the plan shape and bad places are noted by the plan guard, never held', () => {
+  const good = K.problem(BARE, A1, JUNE28, {
+    id: 'pl-ok', code: 'thrips', severity: 'patches',
+    places: [{ bedId: bedA2, spot: 'back' }, { bedId: bedA4, spot: 'door' }], at: atB(9)
+  });
+  const shapeRes = [withBook(good), asFile(good)].map(p => SH.check(p));
+  const badBed = { walks: { [WALK_A_JUN28]: { gardenId: A1, date: JUNE28, problems: { 'pl-bed': { id: 'pl-bed', code: 'thrips', places: [{ bedId: 'no-such-bed', spot: 'door' }], at: atB(9) } } } } };
+  const badSpot = { walks: { [WALK_A_JUN28]: { gardenId: A1, date: JUNE28, problems: { 'pl-spot': { id: 'pl-spot', code: 'thrips', places: [{ bedId: bedA2, spot: 'roof' }], at: atB(9) } } } } };
+  const nBed = guard(asFile(badBed));
+  const nSpot = guard(asFile(badSpot));
+  return [
+    shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(good)).length
+    && nBed.length === 1 && nBed[0].level === 'note' && nBed[0].where.endsWith('pl-bed.places')
+    && nSpot.length === 1 && nSpot[0].level === 'note' && nSpot[0].where.endsWith('pl-spot.places'),
+    { shapeRes, nBed, nSpot }
+  ];
+});
+
 finished = true;
