@@ -499,7 +499,13 @@
       C.open = '';
       if (!C.fit || C.fit.id !== o.id) C.fit = null;
     }
-    const year = root.LRFCardYear.make(env, bed, null, o), ground = root.LRFCardBed.make(env, bed, null), list = fitList(fits);
+    // a day asked for on the Openings list is the day its crop is tried on
+    const asked = t => {
+      if (!C.fit || !C.fit.date || t.crop.id !== C.fit.cropId) return t;
+      const on = root.LRFSuccession.tryCrop(K.eng(), o, t.crop, { date: C.fit.date });
+      return on.ok ? { ...t, ...on } : t;
+    };
+    const year = root.LRFCardYear.make(env, bed, null, o), ground = root.LRFCardBed.make(env, bed, null), list = fitList(fits.map(asked));
     let chosen = (C.fit && list.find(q => q.t.crop.id === C.fit.cropId)) || null, table = null, foot = null;
     const when = h('div.gc-five'), lie = h('div.gc-five'), lieBox = h('div.gc-lie', ground.box, lie);
     const plant = () => {
@@ -511,6 +517,7 @@
       UI.toast(`${App.cropLabel(q)} added · ${day(chosen.x.from)}`, { label: 'Undo', run: App.undo });
     };
     const add = h('button.gc-add', { type: 'button', dataset: { hook: 'gc-add' }, onclick: plant }), addRow = h('div.gc-scout', add);
+    const warns = h('div.gc-warns');
     /** The pictures with one of the fits on them: pointed at (`peek`), or the one pressed. */
     const show = (pointed, peek) => {
       const q = pointed || chosen, x = q && q.x;
@@ -521,21 +528,28 @@
       UI.add(when, openCells(o, x));
       if (!peek) lieBox.hidden = !q;
       if (x) UI.add(lie, [K.cell('Rows', num(x.r.rows)), K.cell('Between rows', K.inch(x.r.rowSp)), K.cell('In-row', K.inch(x.r.inRow)), K.cell('Plants', num(x.r.plants))]);
+      clear(warns);
+      for (const [hook, text] of [['opening-frost', q && q.t.frost], ['opening-summer', q && q.t.summer]]) if (text) warns.append(h('p', { dataset: { hook } }, UI.plainDays(text)));
       addRow.hidden = !chosen || K.readOnly();
       if (foot) foot.hidden = !!chosen;
-      if (chosen) add.textContent = `Plant ${K.shortName(chosen.t.crop).toLowerCase()}`;
+      if (chosen) {
+        add.textContent = `Plant ${K.shortName(chosen.t.crop).toLowerCase()}`;
+        add.dataset.date = chosen.x.p.date;
+      }
       for (const b of table.body.children) b.setAttribute('aria-pressed', String(!!chosen && b.dataset.crop === chosen.t.crop.id));
     };
     const press = q => {
       chosen = chosen === q ? null : q;
-      C.fit = chosen ? { id: o.id, cropId: q.t.crop.id } : null;
+      C.fit = chosen ? { id: o.id, cropId: q.t.crop.id, date: C.fit && C.fit.cropId === q.t.crop.id ? C.fit.date : '' } : null;
       show(null, false);
     };
     env.live = () => {};
     table = fitTable(list, show, press);
     const waiting = root.LRFCardScout.settle(C.H, bed);
     foot = waiting ? h('div.gc-scout', { dataset: { hook: 'gc-scout', state: waiting.classList.contains('shut') ? 'waiting' : 'settle' } }, waiting) : suggestion(list, show, press);
-    const card = shell([bareHead(bed, 'open'), lensLine(bed), h('div.gc-time', year.box, when), lieBox,
+    const back = App.state.sel && App.state.sel.fromOpenings ? h('button.link.insp-back', { type: 'button', title: 'Back to the list of openings, where it was left', dataset: { hook: 'opening-back' },
+      onclick: () => root.LRFOpenings.open() }, h('span', { 'aria-hidden': 'true' }, '‹'), 'Openings') : null;
+    const card = shell([back, bareHead(bed, 'open'), lensLine(bed), h('div.gc-time', year.box, when), lieBox, warns,
       list.length ? table.box : h('p.gc-none-fit', 'Too short for any crop on your list.'), foot, addRow], '');
     show(null, false);
     return card;
@@ -561,6 +575,7 @@
     if (!bed || e.isRack(bed) || e.isPool(bed)) return null;
     const list = e.isSoilBed(bed) ? H.openings(bed) : [];
     if (what.kind === 'opening') {
+      fromList(App.state.sel);
       const o = list.find(q => q.opening.id === App.state.sel.id);
       if (o) return openGround(bed, o.opening, o.fits);
     }
@@ -571,6 +586,14 @@
     if (o) return openGround(bed, o.opening, o.fits);
     const then = next || all[all.length - 1];
     return then ? crop(then.p) : emptySpace(bed);
+  }
+  /** Shown from the Openings list: the crop pressed there arrives picked, on the day asked for; a row's own press picks none. */
+  function fromList(sel) {
+    if (sel === C.seen) return;
+    C.seen = sel;
+    if (!sel.fromOpenings) return;
+    const O = root.LRFAhead.state.O;
+    C.fit = O.key === sel.id && O.pick ? { id: sel.id, cropId: O.pick.cropId, date: O.pick.date } : null;
   }
   /** The open ground for a day: the stretch holding it, else one that starts before anything else goes in. */
   function openOn(list, d, next) {

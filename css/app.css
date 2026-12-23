@@ -3324,6 +3324,7 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 .card-hosted { display: grid; margin: 0 calc(-1 * var(--space-16)); }
 .card-hosted > .stats { border-top: 1px solid var(--line-soft); }
 .card-hosted > :last-child { border-bottom: 0; }
+.gc > .insp-back { align-self: start; justify-self: start; display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-in); margin-bottom: calc(-1 * var(--space-16)); font-size: var(--type-13); font-weight: 600; }
 .card-head > .insp-back { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-in); font-size: var(--type-13); font-weight: 600; }
 .lrf-card[data-kind="layout"] { padding: 0; gap: 0; }
 .lrf-card #layoutPanel { overflow: visible; }
@@ -8537,6 +8538,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-tr.th { min-height: 24px; border: 0; color: var(--muted); font-size: var(--type-11); } .gc-tr.th .wide { grid-column: 1 / 3; } .gc-tr.th button { padding: 0; border: 0; background: none; text-align: left; font: 500 var(--type-11)/1.2 var(--body); color: var(--muted); } .gc-tr.th button:last-child { text-align: right; } .gc-tr.th button[aria-pressed="true"] { font-weight: 700; color: var(--ink); }
 .gc-add { flex: 1; height: 36px; } .gc-scout[hidden] { display: none; }
 .gc-none-fit { margin-top: 0; margin-bottom: 0; color: var(--muted); }
+.gc-warns:empty { display: none; } .gc-warns p { margin: 0; color: var(--flag-deep); font-size: var(--type-13); line-height: 1.4; }
 
 
 /* a press answers at once */
@@ -8589,6 +8591,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
   .gc-tr { min-height: 44px; grid-template-columns: 28px minmax(0, 1fr) 52px 88px 48px; }
   .gc-tr.th > * { white-space: normal; }
   .gc-tr.th button { min-height: 44px; }
+  .gc > .insp-back { min-height: 44px; }
   .gc-lead { flex-wrap: wrap; row-gap: var(--space-12); }
   .gc-five { grid-template-columns: repeat(4, minmax(max-content, 1fr)); }
   .gc-name { position: relative; z-index: 1; }

@@ -205,7 +205,8 @@ def run(page):
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     check("the saved part-bed planting persists on reload", len(saved) == 2 and records(bed) == saved)
     js("A.setView('timeline'); A.select({ type: 'bed', id: arg });", bed)
-    check("the Timeline does not offer this Map action", hook("card-more").count() and not offered())
+    # a phone's Timeline stands no card at all
+    check("the Timeline does not offer this Map action", not offered() if hook("card-more").count() else js("return !document.querySelector('.lrf-card')"))
     if full.is_visible():
         full.click()
     winter = js("""const e = S.engine, b = e.bedOf(arg), y = A.planYear(), end = new Date(y, 11, 31);
