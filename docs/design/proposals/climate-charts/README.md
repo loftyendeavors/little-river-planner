@@ -29,12 +29,15 @@ Found by checking them against the record and the app, not the drawing's stand-i
 1. **"Crack the vents" in House A.** A vent or the louvers were already open 70% of that night (`season_days_2026.csv`, `night_open` 0.7).
 2. **Neither house's vents can be cracked from the planner.** They have Auto and Closed, and Auto opens them only over the set point (65 °F at night). The controller's own Dehumidify mode vents, warms and vents again. It is already on the kept Season page, for nights in spring and fall, and the planner can't send it yet.
 3. **"Heat to 72 °F" in House A costs the crop.** Tomatoes want nights of 62 to 65 °F (`js/cropguide.js`), so it is outside what Autopilot may do. It is drawn as his own call, with the cost beside the gain. It would hold until he puts it back (no temporary set points).
-4. **Neither house's heat did what the sums assume.** House A, August 21: Heat 1 called for 15 hours on a 74 °F day setting, and the house never passed 72 °F. House B, May 24: 62 °F under a 65 °F night setting, Heat 1 on 0.9 hours. Checking that Heat 1 fires comes first in both. The record shows the call, not why; the Season page already asks it of House A.
+4. **The heat didn't do what the sums assume, on either night. The heaters themselves work:** Heat 1 fired and blew warm air in House A in the controls test of December 22, 2026, and House B is wired the same on his word, which the log supports. So this is not a fault to repair.
+   - House A, August 21: Heat 1 called for 15 hours on a 74 °F day setting, and the house never passed 72 °F. An open door or the heater's own switch being off would both do that. The 2026 record holds neither, so it can't say which.
+   - House B, May 24: 60 to 62 °F through the night under a 65 °F setting, with 0.9 hours of heat called all day. The controller hardly asked for heat. Its Heat 1 mode and offset on that day are not in the record.
+   - Drawn as the first line in each house's own tile, as a question. (Corrected December 23: it first said "Check that Heat 1 fires", which the test had already answered.)
 
 ## Figures (`node round6.cjs`)
 - House A at 72 °F, vents shut: 12 wet hours to 1.5, about $2 a night. Kept up for a week, the leaf mold average goes from 10.2 to 8.2, Medium. 71 °F is enough for gray mold; 72 °F is the first that helps leaf mold.
 - House B with Dehumidify: 12 wet hours to 2, drawn from the louvers cracked and the house held at 65 °F, $2 to $7 a night. The leaves get no drier past 62 °F. The controller's own cycle has not been measured.
-- All at best, and only if Heat 1 fires.
+- All at best, and only if the heat reaches the house.
 
 ## Which leaf mold measure, and why
 The two-week average. A round of the disease takes 10 to 12 days, one dry night doesn't wipe it out, and the steps move it. His five-night line stays the only alert: the replay didn't beat it in a way to trust (July peaked at 9.93 against 10).
