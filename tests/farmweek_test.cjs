@@ -1199,4 +1199,399 @@ t('season gaps: humidity missing on most nights gives no damp figure, never a ze
   assert.strictEqual(g.a.gas, null);
   assert.ok(g.a.hot > 0, 'heat is still counted');
 });
+
+// ── #1012: every reading the farm has ──
+t('#1012 expected example 2 (bag drain): 16 oz in and 1 oz out rules out Drier bags, corrections keep other crops intact, and last week does not count', () => {
+  const hbOcc = here(HB, DAY);
+  const peppers = hbOcc.filter(o => o.crop === 'pepper');
+  const cukes = hbOcc.filter(o => o.crop === 'cucumber');
+  const zones = {
+    'b-pep': { id: 'b-pep', gardenId: HB, name: 'Peppers', beds: [...new Set(peppers.map(o => o.bedId))] },
+    'b-cuke': { id: 'b-cuke', gardenId: HB, name: 'Cucumbers', beds: [...new Set(cukes.map(o => o.bedId))] }
+  };
+  let book = { zones };
+  for (const d of [LAST, DAY]) {
+    for (const o of peppers) {
+      book = K.plant(book, HB, d, { plantingId: o.plantingId, varietyId: o.varietyId, headScale: 2, at: at(d) });
+    }
+    for (const o of cukes) {
+      book = K.plant(book, HB, d, { plantingId: o.plantingId, varietyId: o.varietyId, headScale: 0, at: at(d) });
+    }
+  }
+  // Expected example 2: peppers +2 lush, 16 oz in / 1 oz out = 6% (under 10% floor)
+  const ex2 = K.drain(book, HB, DAY, 'pepper', { inOz: 16, outOz: 1, at: at(DAY) });
+  const w2 = week(ex2, DAY).weeks[HB];
+  assert.strictEqual(w2.move.ways.find(x => x.id === 'bagdry').ruledOut, 'Too little drains (under 10%): do not run the bags drier.');
+  assert.ok(w2.move.rests.includes('walkSoilDrain'));
+  // Malformed later drain row on Friday must not wipe Thursday's good 6% drain reading
+  const badOverLow = JSON.parse(JSON.stringify(ex2));
+  badOverLow.walks[`${HB}|2027-05-14`] = { gardenId: HB, date: '2027-05-14', drain: { pepper: { inOz: -5, outOz: 1 } } };
+  const wBadOverLow = week(badOverLow, '2027-05-14').weeks[HB];
+  assert.strictEqual(wBadOverLow.move.ways.find(x => x.id === 'bagdry').ruledOut, 'Too little drains (under 10%): do not run the bags drier.', 'malformed later drain does not wipe earlier low drain');
+
+  // Mid-week drain correction replaces only that crop and keeps another crop intact
+  let mid = K.drain(book, HB, MON, 'pepper', { inOz: 16, outOz: 1, at: at(MON) });
+  mid = K.drain(mid, HB, MON, 'cucumber', { inOz: 20, outOz: 4, at: at(MON) });
+  mid = K.drain(mid, HB, DAY, 'pepper', { inOz: 20, outOz: 4, at: at(DAY) });
+  const wMid = week(mid, DAY).weeks[HB];
+  assert.strictEqual(wMid.move.ways.find(x => x.id === 'bagdry').ruledOut, '', 'corrected 20% pepper drain clears Drier bags');
+  // Verify cucumber drain from Monday survived pepper correction by checking cucumbers lush +2 two walks
+  let cukeBook = { ...mid, walks: { ...mid.walks } };
+  for (const d of [LAST, DAY]) {
+    for (const o of peppers) {
+      cukeBook = K.plant(cukeBook, HB, d, { plantingId: o.plantingId, varietyId: o.varietyId, headScale: 0, at: at(d, '15:00') });
+    }
+    for (const o of cukes) {
+      cukeBook = K.plant(cukeBook, HB, d, { plantingId: o.plantingId, varietyId: o.varietyId, headScale: 2, at: at(d, '15:00') });
+    }
+  }
+  const wCuke = week(cukeBook, DAY).weeks[HB];
+  assert.ok(wCuke.move.rests.includes('walkSoilDrain'), 'cucumber drain kept alongside pepper correction');
+
+  // Prior week drain never counts as this week's
+  const lastWkOnly = K.drain(book, HB, LAST, 'pepper', { inOz: 16, outOz: 1, at: at(LAST) });
+  const wLast = week(lastWkOnly, DAY).weeks[HB];
+  assert.strictEqual(wLast.move.ways.find(x => x.id === 'bagdry').ruledOut, '', 'last week drain does not rule out this week');
+});
+
+t('#1012 expected example 1 and houseAir window: 86° on Thursday rules out Warmer days; silent house never counts as cool', () => {
+  const JUN21 = '2027-06-21', JUN28 = '2027-06-28';
+  const tomBeds = [...new Set(here(HA, JUN28).map(o => o.bedId))];
+  let book = { zones: { 'a-all': { id: 'a-all', gardenId: HA, name: 'House A', beds: tomBeds } } };
+  const walkJun = (b, d) => here(HA, d).reduce((acc, o) => K.plant(acc, HA, d, {
+    plantingId: o.plantingId,
+    varietyId: o.varietyId,
+    headScale: F.moveCropOf(bare, o) === 'tomato' ? 1 : 0,
+    at: at(d)
+  }), b);
+  book = walkJun(walkJun(book, JUN21), JUN28);
+  const eng = engOf(book);
+  const liveClimate = {
+    houses: { 'house-a': { id: 'house-a', name: 'Production House A', now: { at: at(JUN28, '12:00'), tempF: 79 } } },
+    days: { 'house-a': { '2027-06-24': { date: '2027-06-24', maxF: 86 }, '2027-06-27': { date: '2027-06-27', maxF: 81 } } }
+  };
+  const opts = FW.weekOpts(eng, JUN28, { climate: liveClimate, now: Date.parse(at(JUN28, '13:00')) });
+  const res = FW.farmWeek(eng, JUN28, opts);
+  const w = res.weeks[HA];
+  assert.strictEqual(w.move.first.id, 'drier');
+  assert.match(w.move.ways.find(x => x.id === 'days').ruledOut, /86/);
+  assert.ok(w.move.rests.includes('houseAir'));
+  assert.ok(!res.notKnown[HA].includes('house-air'));
+
+  // High on last walk day (Wednesday June 23, inside 7 days) is excluded from the since-last-walk window
+  const midWalkBook = walkJun(walkJun({ zones: book.zones }, '2027-06-23'), JUN28);
+  const midWalkEng = engOf(midWalkBook);
+  const oldClimate = {
+    houses: liveClimate.houses,
+    days: { 'house-a': { '2027-06-23': { date: '2027-06-23', maxF: 88 }, '2027-06-27': { date: '2027-06-27', maxF: 78 } } }
+  };
+  const wOld = FW.farmWeek(midWalkEng, JUN28, FW.weekOpts(midWalkEng, JUN28, { climate: oldClimate, now: Date.parse(at(JUN28, '13:00')) })).weeks[HA];
+  assert.strictEqual(wOld.move.first.id, 'days', 'high on last walk day is excluded from since-last-walk window');
+
+  // Silent house with cool 76° never counts as cool; silent house with recorded 86° still rules out Warmer days while naming house-air in notKnown
+  const silentCool = {
+    houses: { 'house-a': { id: 'house-a', name: 'Production House A', now: null } },
+    days: { 'house-a': { '2027-06-27': { date: '2027-06-27', maxF: 76 } } }
+  };
+  const resCool = FW.farmWeek(eng, JUN28, FW.weekOpts(eng, JUN28, { climate: silentCool, now: Date.parse(at(JUN28, '13:00')) }));
+  assert.ok(!resCool.weeks[HA].move.rests.includes('houseAir'), 'silent cool house must not claim houseAir');
+  assert.ok(resCool.notKnown[HA].includes('house-air'));
+
+  const staleCool = {
+    houses: liveClimate.houses,
+    days: { 'house-a': { '2027-06-25': { date: '2027-06-25', maxF: 76 } } }
+  };
+  const resStale = FW.farmWeek(eng, JUN28, FW.weekOpts(eng, JUN28, { climate: staleCool, now: Date.parse(at(JUN28, '13:00')) }));
+  assert.ok(!resStale.weeks[HA].move.rests.includes('houseAir'), 'stale houseAir (>1 day old) treated as silent');
+  assert.ok(resStale.notKnown[HA].includes('house-air'));
+
+  const silentHot = {
+    houses: { 'house-a': { id: 'house-a', name: 'Production House A', now: null } },
+    days: { 'house-a': { '2027-06-24': { date: '2027-06-24', maxF: 86 } } }
+  };
+  const resHot = FW.farmWeek(eng, JUN28, FW.weekOpts(eng, JUN28, { climate: silentHot, now: Date.parse(at(JUN28, '13:00')) }));
+  assert.strictEqual(resHot.weeks[HA].move.first.id, 'drier', 'silent house that already hit 86° still rules out Warmer days');
+  assert.ok(resHot.notKnown[HA].includes('house-air'));
+});
+
+t('#1012 soil meters from book.soil and book.soilDays: marked dry meter rules out Drier beds, driest wins, raw unmarked and stale are ignored, hand beats meter', () => {
+  const JUN21 = '2027-06-21', JUN28 = '2027-06-28';
+  const fullBeds = [...new Set(here(HA, JUN28).filter(o => F.moveCropOf(bare, o) === 'tomato').map(o => o.bedId))];
+  const allBeds = [...new Set(here(HA, JUN28).map(o => o.bedId))];
+  const walkJun = (b, d) => here(HA, d).reduce((acc, o) => K.plant(acc, HA, d, {
+    plantingId: o.plantingId,
+    varietyId: o.varietyId,
+    headScale: F.moveCropOf(bare, o) === 'tomato' ? 1 : 0,
+    at: at(d)
+  }), b);
+  const baseBook = walkJun(walkJun({ zones: { 'a-all': { id: 'a-all', gardenId: HA, name: 'House A', beds: allBeds } } }, JUN21), JUN28);
+  const hotAir = { houseAir: { [HA]: { highF: 86 } } };
+
+  // Marked placement + fresh soilDays at refill mark (30) -> dry -> rules out Drier beds
+  const pDry = {
+    id: 'p-dry', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1',
+    gardenId: HA, bedId: fullBeds[0], startAt: '2027-05-01T00:00:00.000Z',
+    marks: { full: { reading: 50, at: '2027-06-01T12:00:00.000Z' }, refill: { reading: 30, at: '2027-06-02T12:00:00.000Z' } }
+  };
+  const pWet = {
+    id: 'p-wet', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch2',
+    gardenId: HA, bedId: fullBeds[1] || fullBeds[0], startAt: '2027-05-01T00:00:00.000Z',
+    marks: { full: { reading: 50, at: '2027-06-01T12:00:00.000Z' }, refill: { reading: 30, at: '2027-06-02T12:00:00.000Z' } }
+  };
+  const ts28 = Math.floor(Date.parse(at(JUN28, '12:00')) / 1000);
+  const withTwoMeters = {
+    ...baseBook,
+    probePlacements: { 'p-dry': pDry, 'p-wet': pWet },
+    soilDays: {
+      d1: { id: 'd1', date: JUN28, gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, summary: { soilmoisture: [28, 45, 30, ts28] } },
+      d2: { id: 'd2', date: JUN28, gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch2', gardenId: HA, summary: { soilmoisture: [45, 50, 48, ts28] } }
+    }
+  };
+  const resDry = week(withTwoMeters, JUN28, hotAir);
+  assert.strictEqual(resDry.weeks[HA].move.ways.find(x => x.id === 'drier').ruledOut, 'Soil meter already reads dry.', 'driest meter wins over wetter meter');
+  assert.ok(resDry.weeks[HA].move.rests.includes('soilMeter'));
+  assert.ok(!resDry.notKnown[HA].includes('soil-meter'));
+
+  // Hand squeeze (moist) beats dry meter
+  const withHand = K.soil(withTwoMeters, HA, JUN28, { bedId: fullBeds[0], feel: 'moist', at: at(JUN28, '14:00') });
+  const resHand = week(withHand, JUN28, hotAir);
+  assert.strictEqual(resHand.weeks[HA].move.first.id, 'drier', 'hand squeeze beats soil meter');
+  assert.ok(resHand.weeks[HA].move.rests.includes('walkSoilDrain'));
+
+  // Raw unmarked Ecowitt %, stepped-out placement, and stale >1 day reading are all ignored
+  const unmarked = {
+    ...baseBook,
+    probePlacements: { 'p-raw': { id: 'p-raw', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, bedId: fullBeds[0], startAt: '2027-05-01T00:00:00.000Z' } },
+    soilDays: { d1: { id: 'd1', date: JUN28, gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, summary: { soilmoisture: [25, 35, 25, ts28] } } }
+  };
+  const resRaw = week(unmarked, JUN28, hotAir);
+  assert.strictEqual(resRaw.weeks[HA].move.first.id, 'drier', 'unmarked raw Ecowitt % must never be read as % usable water');
+  assert.ok(resRaw.notKnown[HA].includes('soil-meter'));
+
+  const steppedOut = {
+    ...withTwoMeters,
+    probePlacements: { 'p-dry': { ...pDry, steppedOut: { since: '2027-06-25T12:00:00.000Z', why: 'disagreed' } } },
+    soilDays: { d1: withTwoMeters.soilDays.d1 }
+  };
+  assert.ok(week(steppedOut, JUN28, hotAir).notKnown[HA].includes('soil-meter'), 'stepped-out meter is ignored');
+
+  const tsOld = Math.floor(Date.parse(at('2027-06-26', '12:00')) / 1000);
+  const staleMeter = {
+    ...baseBook,
+    probePlacements: { 'p-dry': pDry },
+    soilDays: { d1: { id: 'd1', date: '2027-06-26', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, summary: { soilmoisture: [28, 45, 30, tsOld] } } }
+  };
+  assert.ok(week(staleMeter, JUN28, hotAir).notKnown[HA].includes('soil-meter'), 'stale meter (>1 day) is ignored');
+});
+
+t('#1012 past watering runs feed soil account; disputed, untimed or unknown-inch runs stay unknown; meter beats past water', () => {
+  const JUN21 = '2027-06-21', JUN28 = '2027-06-28';
+  const allBeds = [...new Set(here(HA, JUN28).map(o => o.bedId))];
+  const fullBeds = [...new Set(here(HA, JUN28).filter(o => F.moveCropOf(bare, o) === 'tomato').map(o => o.bedId))];
+  const walkJun = (b, d) => here(HA, d).reduce((acc, o) => K.plant(acc, HA, d, {
+    plantingId: o.plantingId,
+    varietyId: o.varietyId,
+    headScale: F.moveCropOf(bare, o) === 'tomato' ? 1 : 0,
+    at: at(d)
+  }), b);
+  const zoneA = { id: 'a-all', gardenId: HA, name: 'House A', beds: allBeds, rate: 2 };
+  const baseBook = walkJun(walkJun({ zones: { 'a-all': zoneA } }, JUN21), JUN28);
+  const hotAir = { houseAir: { [HA]: { highF: 86 } } };
+
+  // Tiny run 6 days ago + skipped run since -> account runs dry -> rules out Drier beds
+  const runRow = (id, more = {}) => ({ id, job: id, kind: 'run', zoneId: 'a-all', gardenId: HA, beds: allBeds, at: at('2027-06-22', '12:00'), entered: at('2027-06-22', '13:00'), status: 'Completed', elapsed: 2, rate: 2, source: 'Grower observation', ...more });
+  const dryRuns = {
+    ...baseBook,
+    reports: {
+      r1: runRow('r1'),
+      r2: runRow('r2', { at: at('2027-06-27', '12:00'), entered: at('2027-06-27', '13:00'), status: 'Skipped', elapsed: 0 })
+    }
+  };
+  const resDry = week(dryRuns, JUN28, hotAir);
+  assert.strictEqual(resDry.weeks[HA].move.ways.find(x => x.id === 'drier').ruledOut, 'Beds are already running dry from past water.');
+  assert.ok(resDry.weeks[HA].move.rests.includes('pastWater'));
+  assert.ok(!resDry.notKnown[HA].includes('past-water'));
+
+  // Moist meter beats dry past watering
+  const withMoistMeter = {
+    ...dryRuns,
+    probePlacements: { p1: { id: 'p1', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, bedId: fullBeds[0], startAt: '2027-05-01T00:00:00.000Z' } },
+    soil: { s1: { id: 's1', kind: 'soilmoisture', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, observedAt: at(JUN28, '12:00'), pctFull: 80 } }
+  };
+  const resMeterBeats = week(withMoistMeter, JUN28, hotAir);
+  assert.strictEqual(resMeterBeats.weeks[HA].move.first.id, 'drier', 'ready soil meter beats past water account');
+  assert.ok(resMeterBeats.weeks[HA].move.rests.includes('soilMeter'));
+
+  // Disputed skipped-vs-completed run, untimed run, or unknown-gallons run returns null and names past-water in notKnown
+  const disputed = {
+    ...dryRuns,
+    reports: {
+      ...dryRuns.reports,
+      r2b: runRow('r2b', { job: 'r2', at: at('2027-06-27', '12:00'), entered: at('2027-06-27', '14:00'), status: 'Completed', elapsed: 30, source: 'Hydrawise' })
+    }
+  };
+  assert.ok(week(disputed, JUN28, hotAir).notKnown[HA].includes('past-water'), 'disputed run leaves past-water unknown');
+
+  const untimed = {
+    ...dryRuns,
+    reports: { ...dryRuns.reports, ru: runRow('ru', { at: 'bad-time', entered: at('2027-06-25', '12:00') }) }
+  };
+  assert.ok(week(untimed, JUN28, hotAir).notKnown[HA].includes('past-water'), 'untimed non-skipped run leaves past-water unknown');
+
+  const noGallons = {
+    ...baseBook,
+    reports: { r1: runRow('r1', { elapsed: null, rate: null }) }
+  };
+  assert.ok(week(noGallons, JUN28, hotAir).notKnown[HA].includes('past-water'), 'unknown-inch run leaves past-water unknown');
+});
+
+t('#1012 leaf/sap tests and water test EC from labtests leave NO_PLACE and feed rules without mixing sap ppm into tissue %', () => {
+  assert.deepStrictEqual(FW.NO_PLACE, ['leaf-count', 'full-run']);
+  const JUN21 = '2027-06-21', JUN28 = '2027-06-28';
+  const allBeds = [...new Set(here(HA, JUN28).map(o => o.bedId))];
+  const cherryBeds = [...new Set(here(HA, JUN28).filter(o => F.moveCropOf(bare, o) === 'cherry').map(o => o.bedId))];
+  const walkJun = (b, d) => here(HA, d).reduce((acc, o) => K.plant(acc, HA, d, {
+    plantingId: o.plantingId,
+    varietyId: o.varietyId,
+    headScale: F.moveCropOf(bare, o) === 'tomato' ? 1 : 0,
+    at: at(d)
+  }), b);
+  const baseBook = walkJun(walkJun({
+    zones: { 'a-all': { id: 'a-all', gardenId: HA, name: 'House A', beds: allBeds } },
+    dosatrons: { i1: { id: 'i1', name: 'Tank 1', ratio: 100, ec: 1.5, tanks: { a: { gallons: 5 } } } },
+    fedBy: { [`garden:${HA}`]: 'i1' }
+  }, JUN21), JUN28);
+
+  // Fresh tissue test with high N rules out Stronger feed and leaves Drier beds alone
+  const withHighN = {
+    ...baseBook,
+    labTests: [{
+      id: 't-high-n', kind: 'tissue', date: '2027-06-10', gardenId: HA, bedIds: [],
+      readings: [{ analyte: 'Total N', value: '6.2', unit: '%', method: '' }]
+    }]
+  };
+  const resTissue = week(withHighN, JUN28, { houseAir: { [HA]: { highF: 86 } }, tissueRanges: { N: [3.5, 5.0] } });
+  assert.strictEqual(resTissue.weeks[HA].move.ways.find(x => x.id === 'feed').ruledOut, 'Leaf or sap test shows nitrogen is already high.');
+  assert.strictEqual(resTissue.weeks[HA].move.first.id, 'drier', 'high leaf N never blocks water');
+  assert.ok(resTissue.weeks[HA].move.rests.includes('leafSapTest'));
+  assert.ok(!resTissue.notKnown[HA].includes('leaf-test'));
+
+  // Bed-scoped tissue test on cherry beds does not rule out full-size tomato feed
+  const cherryOnly = {
+    ...baseBook,
+    labTests: [{
+      id: 't-cherry', kind: 'tissue', date: '2027-06-10', gardenId: HA, bedIds: cherryBeds,
+      readings: [{ analyte: 'N', value: '6.2', unit: '%', method: '' }]
+    }]
+  };
+  const resCherry = week(cherryOnly, JUN28, { tissueRanges: { N: [3.5, 5.0] } });
+  assert.strictEqual(resCherry.weeks[HA].move.ways.find(x => x.id === 'feed').ruledOut, '', 'cherry-bed tissue test must not rule out full-size tomato feed');
+
+  // Sap test (ppm) clears leaf-test from notKnown and NEVER compares ppm against % ranges
+  const withSap = {
+    ...baseBook,
+    labTests: [{
+      id: 't-sap', kind: 'sap', date: '2027-06-20', gardenId: HA, bedIds: [],
+      readings: [{ analyte: 'N', value: '1200', unit: 'ppm', method: '' }]
+    }]
+  };
+  const resSap = week(withSap, JUN28, { tissueRanges: { N: [3.5, 5.0] } });
+  assert.ok(!resSap.notKnown[HA].includes('leaf-test'));
+  assert.strictEqual(resSap.weeks[HA].move.ways.find(x => x.id === 'feed').ruledOut, '', 'sap ppm must not be compared to dry-tissue % range');
+
+  // Stale (>35 days) tissue test is ignored
+  const staleTissue = {
+    ...baseBook,
+    labTests: [{
+      id: 't-old', kind: 'tissue', date: '2027-05-15', gardenId: HA, bedIds: [],
+      readings: [{ analyte: 'N', value: '6.2', unit: '%', method: '' }]
+    }]
+  };
+  assert.ok(week(staleTissue, JUN28, { tissueRanges: { N: [3.5, 5.0] } }).notKnown[HA].includes('leaf-test'));
+
+  // Fresh water test EC on House B bags: house-specific uS/cm divides by 1000, beats farm-wide, and reaches feed row
+  const hbBase = {
+    dosatrons: { i2: { id: 'i2', name: 'House B Tank', ratio: 100, ec: 2.0, tanks: { a: { gallons: 5 } } } },
+    fedBy: { [`garden:${HB}`]: 'i2' }
+  };
+  const withHouseWater = {
+    ...hbBase,
+    labTests: [
+      { id: 'w-farm', kind: 'water', date: '2027-06-01', gardenId: '', bedIds: [], readings: [{ analyte: 'EC', value: '0.2', unit: 'mS/cm', method: '' }] },
+      { id: 'w-house', kind: 'water', date: '2027-01-15', gardenId: HB, bedIds: [], readings: [{ analyte: 'EC', value: '750', unit: 'uS/cm', method: '' }] }
+    ]
+  };
+  const withFarmWater = {
+    ...hbBase,
+    labTests: [
+      { id: 'w-farm', kind: 'water', date: '2027-06-01', gardenId: '', bedIds: [], readings: [{ analyte: 'EC', value: '0.2', unit: 'mS/cm', method: '' }] }
+    ]
+  };
+  const resNoWater = week(hbBase, JUN28);
+  const resFarmWater = week(withFarmWater, JUN28);
+  const resHouseWater = week(withHouseWater, JUN28);
+  assert.ok(resNoWater.notKnown[HB].includes('water-ec'));
+  assert.ok(!resFarmWater.notKnown[HB].includes('water-ec'));
+  assert.ok(!resHouseWater.notKnown[HB].includes('water-ec'));
+  const ecOf = res => res.weeks[HB].rows.feed.find(f => f.unitId === 'i2').waterEC;
+  assert.strictEqual(ecOf(resNoWater), undefined);
+  assert.strictEqual(ecOf(resFarmWater), 0.2, 'farm-wide mS/cm water test reaches feed row');
+  assert.strictEqual(ecOf(resHouseWater), 0.75, 'house-specific uS/cm converts to 0.75 mS/cm and beats farm-wide');
+
+  const badWater = {
+    ...hbBase,
+    labTests: [
+      { id: 'w-ppm', kind: 'water', date: '2027-06-01', gardenId: HB, bedIds: [], readings: [{ analyte: 'EC', value: '450', unit: 'ppm', method: '' }] },
+      { id: 'w-stale', kind: 'water', date: '2026-06-01', gardenId: HB, bedIds: [], readings: [{ analyte: 'EC', value: '0.5', unit: 'mS/cm', method: '' }] }
+    ]
+  };
+  const resBadWater = week(badWater, JUN28);
+  assert.ok(resBadWater.notKnown[HB].includes('water-ec'), 'ppm and >12-month water tests are ignored');
+  assert.strictEqual(ecOf(resBadWater), undefined);
+});
+
+t('#1012 weekForecast and weekOpts: keep earlier days of the week, reject stale forecasts, respect sign-in guard, and bare house still speaks', () => {
+  // Build columnar NWS hourly weather for Mon 2027-06-21 through Sun 2027-06-27 (EDT = UTC-4)
+  const hours = [];
+  for (let d = 21; d <= 27; d++) {
+    const sky = (d === 22 || d === 25) ? 10 : 55;
+    for (let h = 0; h < 24; h++) {
+      const ms = Date.UTC(2027, 5, d, h + 4, 0, 0);
+      hours.push([new Date(ms).toISOString(), 64 + Math.sin((h / 24) * Math.PI) * 16, 62, sky, 0, 0]);
+    }
+  }
+  const freshWx = {
+    madeAt: '2027-06-24T10:00:00.000Z',
+    received: '2027-06-24T11:30:00.000Z',
+    cols: ['t', 'tempF', 'dewF', 'skyPct', 'popPct', 'rainIn'],
+    hours
+  };
+  const nowThu = Date.parse('2027-06-24T13:00:00.000Z');
+  const fc = FW.weekForecast(freshWx, '2027-06-24', { now: nowThu, timeZone: 'America/New_York' });
+  assert.ok(fc && fc.days.length === 7, 'keeps Mon-Wed earlier days alongside Thu-Sun coming days');
+  assert.strictEqual(fc.days.find(d => d.date === '2027-06-22').light, 'bright');
+  assert.strictEqual(fc.dewRisk, true);
+  assert.strictEqual(FW.weekForecast({ ...freshWx, madeAt: '2027-06-23T22:00:00.000Z' }, '2027-06-24', { now: nowThu }), null, 'issued >12h rejected');
+  assert.strictEqual(FW.weekForecast({ ...freshWx, madeAt: '2027-06-24T05:00:00.000Z', received: '2027-06-24T06:00:00.000Z' }, '2027-06-24', { now: nowThu }), null, 'received >6h rejected');
+
+  // Sign-in guard: walkDays() === null ignores live LRFClimateKit.W; outdoor forecast highF never becomes houseAir
+  const prevCV = global.LRFClimateView, prevCK = global.LRFClimateKit;
+  try {
+    global.LRFClimateView = { walkDays: () => null };
+    global.LRFClimateKit = { W: freshWx };
+    assert.deepStrictEqual(FW.weekOpts(bare, '2027-06-24', { now: nowThu }), {});
+  } finally {
+    global.LRFClimateView = prevCV;
+    global.LRFClimateKit = prevCK;
+  }
+  const optsOnlyWx = FW.weekOpts(bare, '2027-06-24', { climate: null, weather: { madeAt: freshWx.madeAt, days: [{ date: '2027-06-24', highF: 95, light: 'bright' }] }, now: nowThu });
+  assert.strictEqual(optsOnlyWx.houseAir, undefined, 'outdoor forecast never fills houseAir');
+
+  // Bare house with no meter, no forecast, no houseAir, no past water, no leaf test, no water EC names all of them and still speaks
+  const bareRes = week(walked({}, DAY, 7.5), DAY);
+  for (const k of ['forecast', 'house-air', 'soil-meter', 'past-water', 'leaf-test', 'water-ec']) {
+    assert.ok(bareRes.notKnown[HA].includes(k), `bare house names missing ${k}`);
+  }
+  assert.strictEqual(bareRes.weeks[HA].move.kind, 'move');
+});
 finished = true;

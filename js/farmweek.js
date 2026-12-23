@@ -697,17 +697,27 @@
   function pastWaterDays(ctx, zone, day, areaOf, forecast, link) {
     const { eng, runs, farmDay } = ctx;
     const winStart = addDays(day, 1 - SAME_WEEK);
-    const timeOf = group => [group.chosen, ...group.reports].map(r => r.at).find(farmDay);
-    const dayOf = group => farmDay(timeOf(group));
-    const ofValve = runs.filter(group => group.chosen.zoneId === zone.id);
-    const hasNoTime = ofValve.some(group => !dayOf(group)
-      && (group.workConflict || group.chosen.status !== 'Skipped')
-      && !(farmDay(group.reports[0] && group.reports[0].entered) < winStart));
+    const runTimeOf = g => {
+      const list = [g.chosen].concat(g.reports || []);
+      return list.map(r => r && r.at).find(farmDay);
+    };
+    const runDayOf = g => farmDay(runTimeOf(g));
+    const ofValve = runs.filter(g => g.chosen.zoneId === zone.id);
+    const hasNoTime = ofValve.some(g => {
+      if (runDayOf(g)) {
+        return false;
+      }
+      if (!g.workConflict && g.chosen.status === 'Skipped') {
+        return false;
+      }
+      const firstReport = Array.isArray(g.reports) ? g.reports[0] : null;
+      return !(farmDay(firstReport && firstReport.entered) < winStart);
+    });
     if (hasNoTime) {
       return null;
     }
-    const mine = ofValve.filter(group => {
-      const d = dayOf(group);
+    const mine = ofValve.filter(g => {
+      const d = runDayOf(g);
       return d && d >= winStart && d <= day;
     });
     if (!mine.length) {
@@ -719,7 +729,7 @@
       if (group.workConflict) {
         return null;
       }
-      const d = dayOf(group);
+      const d = runDayOf(group);
       if (!firstDay || d < firstDay) {
         firstDay = d;
       }
@@ -2064,7 +2074,7 @@
         return null;
       }
     };
-    const hourFmt = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' });
+    const hourFmt = new Intl.DateTimeFormat('en-GB', { hourCycle: 'h23', hour: '2-digit', timeZone });
     const farmHour = ms => Number(hourFmt.format(new Date(ms)));
     const weekStart = mondayOf(day);
     const weekEnd = addDays(day, 6);

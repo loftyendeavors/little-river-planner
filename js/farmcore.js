@@ -489,7 +489,7 @@
       const now = PROFILES[crop].feed.schedule.filter(s => s.from === 'planting' || events[`${crop}:${s.from}`]).pop();
       return { crop, recipe: now ? now.recipe : null };
     });
-    const out = { lever: 'feed', unitId: source.id, status: 'ok', recipes, task: null };
+    const out = { lever: 'feed', unitId: source.id, status: 'ok', recipes, task: null, ...(finite(input.waterEC) ? { waterEC: input.waterEC } : {}) };
     const due = [...new Set(recipes.map(r => r.recipe).filter(Boolean))];
     if (source.recipe && due.length === 1 && due[0] !== source.recipe) out.recipeTask = { kind: 'recipe', from: source.recipe, to: due[0] };
     if (!enabled.includes('feed')) return { ...out, status: 'off', note: 'Feed follows stage and tests in this house, not the weekly lean.' };
