@@ -1435,7 +1435,7 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
     JSON.stringify(input.messages) === JSON.stringify([{ role:'user', content:JSON.stringify({ question:'What is in House A bed 2?', today:'2027-06-27', records:[BED] }) }]) && !JSON.stringify(input).includes(token), input);
   check('it goes through the gateway named scout, unlogged and never from a cache', JSON.stringify(options) === '{"gateway":{"id":"scout","collectLog":false,"skipCache":true}}', options);
   r = await go(CLAUDE(SAYS('Ember Field, about 70 plants.')));
-  check('a figure Sonnet made up is held back, and is not asked of the other AI', !/70/.test(r.answer) && /isn’t in your records/.test(r.answer) && r.asked === SONNET, r);
+  check('a figure Sonnet made up is held back, and is not asked of the other AI', !/70/.test(r.answer) && r.held.join() === '70' && /isn’t in your records/.test(r.answer) && r.asked === SONNET, r);
   const before = await used(), wrong = [];
   const cases = { credits:Error('402: Insufficient wholesale credits'), budget:Error('2045: Spend limit exceeded: $25 per 30 days'), 'error 7003':Error('7003: User Input Error, secret-ish words'), error:Error('gone'), cut:CLAUDE('{"action":"ans', 'max_tokens'),
     stopped:CLAUDE('', 'schema_enforcement_failed'), unread:CLAUDE('Open Map.'), shape:CLAUDE({ ...SAYS('Hi.'), run:'pump' }), long:CLAUDE(SAYS('x'.repeat(481))), look:CLAUDE(LOOKS('orders', 'this week')) };
@@ -1469,10 +1469,10 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
     return (await (await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'When is it ready?', today:'2027-06-27', reads:[two] }) })).json()).answer === answer;
   };
   const lost = [], through = [];
-  for (const a of ['Ready July 21–22.', 'Ready July 21-22 in House A.', 'Between July 21 and 22, 2027.', 'From 21 July.', 'The 21st and 22nd of July 2027.', 'July 21 and 22 for the two varieties.', 'July 21st and the 22nd.', 'July 21 and 22, 2027 in House A.'])
+  for (const a of ['Ready July 21–22.', 'Ready July 21-22 in House A.', 'Between July 21 and 22, 2027.', 'From 21 July.', 'The 21st and 22nd of July 2027.', 'July 21 and 22 for the two varieties.', 'July 21st and the 22nd.', 'July 21 and 22, 2027 in House A.', 'Ready Jul\u202f21,\u00a02027.', 'Jul\u202f21\u2011Jul\u202f22.'])
     if (!await said(a)) lost.push(a);
   check('a range of days and a day-first date pass when each day is in the records', !lost.length, lost);
-  for (const a of ['Ready July 21–25.', 'Ready July 20 to 22.', 'Ready 23 July.', 'July 21 and 22 plants.', 'July 21 and 22 on order.', 'July 21, 22% humidity.', 'July 21 and 22.5 lb.', 'About 12 may be ready.', 'Pick 22 lb by July 21.', 'Space the 21 marigolds.', 'Ready 21 August.', 'Sow on 22 July, 1500 seeds.', 'July 22, 1500 seeds.', 'July 21 and 22, 1500.', 'Ready July 21, 2026.'])
+  for (const a of ['Ready July 21–25.', 'Ready July 20 to 22.', 'Ready 23 July.', 'July 21 and 22 plants.', 'July 21 and 22 on order.', 'July 21, 22% humidity.', 'July 21 and 22.5 lb.', 'About 12 may be ready.', 'Pick 22 lb by July 21.', 'Space the 21 marigolds.', 'Ready 21 August.', 'Sow on 22 July, 1500 seeds.', 'July 22, 1500 seeds.', 'July 21 and 22, 1500.', 'Ready July 21, 2026.', 'July 21 and 22\u202fplants.', 'Ready Jul\u202f25.'])
     if (await said(a)) through.push(a);
   check('a day that is not in the records is held back, and so is a count or an amount that only matches a day', !through.length, through);
 }
