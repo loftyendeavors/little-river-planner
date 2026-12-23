@@ -252,6 +252,17 @@
     }
     return out;
   }
+  /**
+   * A pick is given the word for what it was grown for when that setting changes (#771), and an Undo takes it off again. That word
+   * alone is no change of the pick: taken back on one device while the other gave or took off the word, it is taken back.
+   */
+  const PICKS = /(^|\.)harvestEntries(\[\])?$/;
+  function untouched(pat, was, now) {
+    if (same(was, now)) return true;
+    if (!PICKS.test(pat) || !isObj(was) || !isObj(now) || (was.use !== undefined && now.use !== undefined)) return false;
+    const { use: a, ...before } = was, { use: b, ...after } = now;
+    return same(before, after);
+  }
   function joinRecords(ctx, pat, path, s, m, t) {
     const S = new Map(s.map(x => [x.id, x])), M = new Map(m.map(x => [x.id, x])), T = new Map(t.map(x => [x.id, x])), out = [];
     for (const rec of t) {
@@ -272,13 +283,13 @@
         }
       }
       else if (!S.has(rec.id)) out.push(rec);                                    // the cloud added it
-      else if (!same(S.get(rec.id), rec)) { out.push(rec); said(ctx, { kind: 'kept', path: here, id: rec.id, removedBy: 'mine' }); }   // taken out here, changed there: it stays, as changed
+      else if (!untouched(pat, S.get(rec.id), rec)) { out.push(rec); said(ctx, { kind: 'kept', path: here, id: rec.id, removedBy: 'mine' }); }   // taken out here, changed there: it stays, as changed
     }
     for (const rec of m) {
       if (T.has(rec.id)) continue;
       const here = [...path, '#' + rec.id];
       if (!S.has(rec.id)) out.push(rec);                                         // this device added it
-      else if (!same(S.get(rec.id), rec)) { out.push(rec); said(ctx, { kind: 'kept', path: here, id: rec.id, removedBy: 'theirs' }); }
+      else if (!untouched(pat, S.get(rec.id), rec)) { out.push(rec); said(ctx, { kind: 'kept', path: here, id: rec.id, removedBy: 'theirs' }); }
     }
     return out;
   }
@@ -623,12 +634,13 @@
       const fresh = (side, other) => listOf(side, 'harvestEntries').filter(x => !S.has(x.id) && !other.has(x.id));
       const newM = fresh(m, T), left = fresh(t, M);
       if (!newM.length || !left.length) return own;
-      const gone = new Set(), open = [];
+      const gone = new Set(), open = [], worded = new Map();
       for (const x of newM) {
         const i = left.findIndex(y => samePick(x, y));
         if (i < 0) { open.push(x); continue; }
         const [y] = left.splice(i, 1);
         gone.add(x.id);
+        if (x.use !== undefined && y.use === undefined) worded.set(y.id, x.use);
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + y.id), id: y.id, plantingId: y.plantingId, date: y.date, unit: y.unit, kept: [y.id], dropped: [x.id], conflict: false });
       }
       // what is left on each side for one planting, day, product and unit, with other amounts: said once, and all of it stays
@@ -641,12 +653,39 @@
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + there[0].id), id: there[0].id, plantingId: x.plantingId, date: x.date, unit: x.unit, kept: [...there, ...mineToo].map(z => z.id), dropped: [], conflict: true,
           mine: mineToo.map(amountsOf), theirs: there.map(amountsOf) });
       }
-      return gone.size ? { ...own, harvestEntries: own.harvestEntries.filter(x => !(isObj(x) && gone.has(x.id))) } : own;
+      return gone.size ? { ...own, harvestEntries: own.harvestEntries.filter(x => !(isObj(x) && gone.has(x.id))).map(x => (isObj(x) && worded.has(x.id) ? { ...x, use: worded.get(x.id) } : x)) } : own;
     };
     const out = { ...plan };
     if (isObj(plan.lrfNext)) out.lrfNext = clean(plan.lrfNext, start.lrfNext, mine.lrfNext, theirs.lrfNext, ['lrfNext', 'harvestEntries']);
     if (isObj(keepOf(plan))) out.lrfNextKeep = { ...plan.lrfNextKeep, keep: clean(keepOf(plan), keepOf(start), keepOf(mine), keepOf(theirs), ['lrfNextKeep', 'keep', 'harvestEntries']) };
     return out.lrfNext === plan.lrfNext && (!isObj(keepOf(plan)) || out.lrfNextKeep.keep === keepOf(plan)) ? plan : out;
+  }
+  /**
+   * A change of Grown for sale applies going forward (#771). A device on a page from before picks carried their word changes the
+   * setting and leaves them bare: here each bare pick the joined plan would read otherwise than where it came from (the start, for
+   * one held then; the device that recorded it, for a new one) is written as it read there.
+   */
+  function settleUses(start, mine, theirs, plan) {
+    const F = forecast(), entries = p => listOf(p?.lrfNextKeep?.keep || p?.lrfNext, 'harvestEntries');
+    if (!F || !entries(plan).some(x => isObj(x) && x.use === undefined)) return plan;
+    const sides = [start, mine, theirs].map(side => ({ rows: new Map(entries(side).filter(isObj).map(x => [x.id, x])), use: F.usesOf(side) })), now = F.usesOf(plan);
+    const clean = own => {
+      if (!isObj(own) || !Array.isArray(own.harvestEntries)) return own;
+      let changed = false;
+      const list = own.harvestEntries.map(x => {
+        const from = isObj(x) && x.use === undefined && sides.find(side => side.rows.has(x.id));
+        // how that side read the pick: the word it had on it there (an Undo here may since have taken it off), else its setting
+        const said = from && from.rows.get(x.id).use;
+        const was = said === 'personal' || said === 'commercial' ? said : from && from.use(x.plantingId);
+        if (!was || was === now(x.plantingId)) return x;
+        changed = true;
+        return { ...x, use: was };
+      });
+      return changed ? { ...own, harvestEntries: list } : own;
+    };
+    const lrfNext = clean(plan.lrfNext), keep = clean(plan.lrfNextKeep?.keep);
+    if (lrfNext === plan.lrfNext && keep === plan.lrfNextKeep?.keep) return plan;
+    return { ...plan, ...(lrfNext !== plan.lrfNext ? { lrfNext } : {}), ...(keep !== plan.lrfNextKeep?.keep ? { lrfNextKeep: { ...plan.lrfNextKeep, keep } } : {}) };
   }
   /** A new picking on one device anchors the planting when another device edited its place or dates offline. */
   function settleHarvests(ctx, start, mine, theirs, plan) {
@@ -1543,7 +1582,7 @@
       eachList('', [], side, [start, plan], (pat, path, list, [before, after]) => {
         if (why) return;
         const was = before ? new Map(before.map(x => [x.id, x])) : new Map(), now = after ? new Set(after.map(x => x.id)) : null;
-        for (const rec of list) if ((!was.has(rec.id) || !same(was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
+        for (const rec of list) if ((!was.has(rec.id) || !untouched(pat, was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
       });
       if (why) return why;
     }
@@ -1958,6 +1997,7 @@
     return Shape ? Shape.why(plan) : 'cannot be checked (js/planshape.js is not loaded)';
   }
   const shape = () => root.LRFPlanShape || (typeof module === 'object' && module.exports ? require('./planshape.js') : null);
+  const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
   /**
    * @param options.order  the pairs of jobs the planner keeps in order on one planting ([['sow', 'field'], …]: the first is
    *                       never dated after the second). The planner's own list is LRFSeedLib.DONE_ORDER. Without it two
@@ -2009,7 +2049,7 @@
       const order = options && Array.isArray(options.order) ? options.order.filter(pair => Array.isArray(pair) && pair.length === 2) : [];
       const ctx = { report, rules: RULES, order, sowings: new Map() };
       let plan = join(ctx, '', [], start, mine, theirs);
-      if (plan === mine || plan === theirs) return { ok: true, plan, report };   // one side changed nothing: the other's plan, as it is
+      if (plan === mine || plan === theirs) return { ok: true, plan: settleUses(start, mine, theirs, plan), report };   // one side changed nothing: the other's plan, with its bare picks held to their word
       plan = settleStock(ctx, start, mine, theirs, settleTwins(ctx, start, mine, theirs, settleTrays(ctx, start, mine, theirs, plan)));
       plan = settleWaiting(ctx, start, mine, theirs, settleHarvests(ctx, start, mine, theirs, settlePickings(ctx, start, mine, theirs, plan)));
       plan = settleInjectors(ctx, start, mine, theirs, plan);
@@ -2017,6 +2057,7 @@
       plan = settleLabTests(ctx, start, mine, theirs, plan);
       plan = settleMovedLabs(ctx, start, mine, theirs, plan);
       plan = settleFertilityChecks(ctx, start, mine, theirs, plan);
+      plan = settleUses(start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
       return why ? { ok: false, why, report } : { ok: true, plan, report };
     } catch (error) {

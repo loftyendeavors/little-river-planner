@@ -58,6 +58,45 @@
     const own = said(p);
     return own ? whose(own, 'planting') : useOfBed(eng, p && eng.bedOf(p.bedId));
   }
+  /**
+   * A recorded pick keeps what it was grown for (#771): the word written on it (`use`, at the day it was recorded), or else, for a
+   * row saved without one, what its planting says now. null where there is neither: that pick's use is not known.
+   */
+  function pickUse(eng, entry) {
+    const planting = entry && eng.planting(entry.plantingId);
+    return said(entry) || (planting ? useOf(eng, planting).use : null);
+  }
+  /** useOf read from a plan's own records, with no engine: planting id -> 'commercial' | 'personal', null where the plan lacks it. */
+  function usesOf(plan) {
+    const byId = key => new Map((Array.isArray(plan && plan[key]) ? plan[key] : []).filter(Boolean).map(x => [x.id, x]));
+    const plantings = byId('plantings'), beds = byId('beds'), gardens = byId('gardens');
+    return id => {
+      const p = plantings.get(id);
+      if (!p) return null;
+      const bed = beds.get(p.bedId);
+      return said(p) || said(bed) || said(bed && gardens.get(bed.gardenId)) || 'commercial';
+    };
+  }
+  /**
+   * The picks a change of use would reword: a change of Grown for sale applies going forward. `before` and `after` are the plan
+   * either side of the change. Each row saved without a word that the two read differently is given the one `before` reads, so it
+   * stays where it was. Returns the list to keep in `after`, or null where no row needs it. Nothing is written until a use changes.
+   */
+  function keptPicks(before, after) {
+    const list = after && after.lrfNext && after.lrfNext.harvestEntries;
+    if (!Array.isArray(list)) return null;
+    const bare = list.filter(x => x && !said(x));
+    if (!bare.length) return null;
+    const was = usesOf(before), is = usesOf(after);
+    // a row that had its word before the change is an Undo giving the word back: it is not written again
+    const had = new Set(((before && before.lrfNext && before.lrfNext.harvestEntries) || []).filter(x => x && said(x)).map(x => x.id));
+    let out = null;
+    for (const entry of bare) {
+      const use = had.has(entry.id) ? null : was(entry.plantingId);
+      if (use && use !== is(entry.plantingId)) (out = out || list.slice())[list.indexOf(entry)] = { ...entry, use };
+    }
+    return out;
+  }
   /** What a record would be with nothing said on it: a planting follows its bed, a bed its garden, a garden is commercial. */
   function follows(eng, kind, record) {
     if (kind === 'planting') return useOfBed(eng, record && eng.bedOf(record.bedId)).use;
@@ -1000,5 +1039,5 @@
     return out;
   }
 
-  return { GROUPS, MONTHS, useOf, useOfBed, follows, build, kept, isKept, byMonth, sendAmount, sendShown, counted, sum, spanSupply, weekSupply, share, periods, season, available, glance, text, csv, buyers, buyerAmount, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
+  return { GROUPS, MONTHS, useOf, useOfBed, usesOf, pickUse, keptPicks, follows, build, kept, isKept, byMonth, sendAmount, sendShown, counted, sum, spanSupply, weekSupply, share, periods, season, available, glance, text, csv, buyers, buyerAmount, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
 });

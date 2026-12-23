@@ -454,10 +454,7 @@
     }
     const products = new Map(commercial.rows.map(r => [r.key, r]));
     const productKey = (cropId, unit, thing) => cropId + '|' + unit + (thing ? '|' + thing : '');
-    const commercialHarvest = App.harvestEntries().filter(entry => {
-      const planting = engine.planting(entry.plantingId);
-      return planting && !F.useOf(engine, planting).personal;
-    });
+    const commercialHarvest = App.harvestEntries().filter(entry => F.pickUse(engine, entry) === 'commercial');
     for (const crop of engine.crops()) {
       const unit = engine.unitOf(crop);
       const add = (unit, thing, name) => {
