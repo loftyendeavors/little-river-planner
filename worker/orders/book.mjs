@@ -26,9 +26,9 @@ export function monday(day) {
 const seasonOf = sheet => sheet.mondays[Math.floor(sheet.mondays.length/2)].slice(0,4);
 const slot = (line, week) => [line.row, line.unit, week].join('|');
 const used = (order, line) => order.state === 'declined' ? 0 : line.final ?? line.approved ?? line.requested;
-function claimed(book, buyer, line, week) {
+function claimed(book, buyer, line, week, variant = null) {
   return book.orders.filter(o => o.buyer === buyer && o.week === week)
-    .reduce((sum, o) => sum + o.lines.reduce((n, l) => n + (l.row === line.row && l.unit === line.unit ? used(o,l) : 0), 0), 0);
+    .reduce((sum, o) => sum + o.lines.reduce((n, l) => n + (l.row === line.row && l.unit === line.unit && (variant === null || l.variant === variant) ? used(o,l) : 0), 0), 0);
 }
 export function offers(book, sheet, week) {
   if (sheet.planning) return [];
@@ -42,7 +42,17 @@ export function offers(book, sheet, week) {
     const row = c.id, kind = c.unit ? c.kind || 'veg' : 'micro';
     const remaining = Math.max(0, cap - claimed(book, sheet.restaurant.id, { row, unit }, week));
     const min = Math.ceil((c.min || 1) * 1000);
-    const varieties = (c.varieties || []).filter(v => v.weeks.includes(i)).map(v => ({ id:v.id, name:v.name, photo:v.photo }));
+    const varieties = (c.varieties || []).filter(v => v.weeks.includes(i)).flatMap(v => {
+      const hasPrice = v.price != null;
+      const vCents = hasPrice ? Math.round(v.price * 100) : cents;
+      if (hasPrice && (!Number.isSafeInteger(vCents) || vCents <= 0 || vCents > 10000000 || Math.abs(vCents - v.price * 100) > 1e-6)) return [];
+      const hasWeekly = v.weekly != null;
+      if (hasWeekly && (!Array.isArray(v.weekly) || v.weekly.length !== sheet.mondays.length || !Number.isFinite(v.weekly[i]) || v.weekly[i] < 0)) return [];
+      const vCap = hasWeekly ? Math.min(cap, Math.floor(v.weekly[i] * 1000)) : cap;
+      const vRemaining = hasWeekly ? Math.min(remaining, Math.max(0, vCap - claimed(book, sheet.restaurant.id, { row, unit }, week, v.id))) : remaining;
+      const vMin = hasWeekly && vCap > 0 ? Math.min(min, vCap) : min;
+      return [{ id:v.id, name:v.name, photo:v.photo, min:vMin, cents:vCents, cap:vCap, remaining:vRemaining }];
+    });
     return [{ row, name:c.name, photo:c.photo, unit, kind, min, cents, cap, remaining, varieties }];
   });
 }
@@ -76,18 +86,22 @@ export function submit(book, sheet, input, today, now) {
   const lines = items.map(item => {
     check(item && typeof item === 'object', 'Check the order line.');
     const row = catalog.find(r => r.row === item.row && r.unit === item.unit);
-    check(row && row.cents === item.cents, 'The offer changed. Refresh and check the price and unit.', 412);
+    check(row, 'The offer changed. Refresh and check the price and unit.', 412);
     const variant = item.variant;
-    const v = row.varieties.find(x => x.id === variant);
+    const v = variant ? row.varieties.find(x => x.id === variant) : null;
     check(variant === '' || v, 'Choose a listed variety.');
+    const target = v || row;
+    check(target.cents === item.cents, 'The offer changed. Refresh and check the price and unit.', 412);
     const key = JSON.stringify([row.row,variant]);
     check(!seen.has(key), 'Combine duplicate lines.');
     seen.add(key);
     const n = quantity(item.amount,row.unit);
-    check(n >= row.min && n <= row.remaining && n % (byWeight(row.unit) ? 500 : 1000) === 0 && lineCents(row,n) > 0,
+    const limit = v ? Math.min(row.remaining, v.remaining) : row.remaining;
+    check(n >= target.min && n <= limit && n % (byWeight(row.unit) ? 500 : 1000) === 0 && lineCents(target,n) > 0,
       'Check the minimum, amount and remaining weekly offer.', 409);
     row.remaining -= n;
-    return { row:row.row, unit:row.unit, cents:row.cents, name:row.name, kind:row.kind, requested:n, variant, variety:v?.name || '' };
+    if (v) v.remaining -= n;
+    return { row:row.row, unit:row.unit, cents:target.cents, name:row.name, kind:row.kind, requested:n, variant, variety:v?.name || '' };
   });
   book.orders.unshift({ id, key:crypto.randomUUID(), buyer, name:sheet.restaurant.name, placed:today, at:now,
     season:seasonOf(sheet),
@@ -225,11 +239,19 @@ export function decide(book, input, harvest, today, now, sheet) {
     check(sheet && sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before taking this back.',412);
     const catalog = offers(book,sheet,o.week);
     for (const l of o.lines) {
+      const c = catalog.find(x => x.row === l.row && x.unit === l.unit);
       const same = o.lines.filter(x => x.row === l.row && x.unit === l.unit);
-      const cap = catalog.find(x => x.row === l.row && x.unit === l.unit)?.cap ?? 0;
+      const cap = c?.cap ?? 0;
       const others = claimed(book,o.buyer,l,o.week) - same.reduce((n,x) => n + used(o,x),0);
       check(others + same.reduce((n,x) => n + x.requested,0) <= cap,
         `This kitchen’s weekly share no longer covers ${l.name}. The order stays as it is.`,409);
+      if (l.variant) {
+        const vCap = c?.varieties.find(x => x.id === l.variant)?.cap ?? 0;
+        const sameV = same.filter(x => x.variant === l.variant);
+        const othersV = claimed(book,o.buyer,l,o.week,l.variant) - sameV.reduce((n,x) => n + used(o,x),0);
+        check(othersV + sameV.reduce((n,x) => n + x.requested,0) <= vCap,
+          `This kitchen’s weekly share no longer covers ${l.variety || l.name}. The order stays as it is.`,409);
+      }
     }
     o.lines = o.lines.map(({ approved, sku, reservationReason, declineReason, ...asked }) => asked);
     o.state = 'pending';
@@ -240,7 +262,7 @@ export function decide(book, input, harvest, today, now, sheet) {
   }
   // A decision is an approval or one of the fixed reasons for denial.
   // Keep zeroes in the original positions for the chef and for packing.
-  const removed = new Map();
+  const removed = new Map(), removedV = new Map();
   if (reviewed) {
     check(o.state==='pending' && Array.isArray(decisions) && decisions.length===o.lines.length &&
       decisions.every(d=>['approve','Unavailable','Below quality standards','Short harvest'].includes(d)) &&
@@ -252,6 +274,7 @@ export function decide(book, input, harvest, today, now, sheet) {
       if (decisions[i]==='approve') return;
       const id=slot(l,o.week);
       removed.set(id,(removed.get(id)||0)+l.requested);
+      if (l.variant) removedV.set(id+'|'+l.variant,(removedV.get(id+'|'+l.variant)||0)+l.requested);
     });
   }
   if (action === 'decline') {
@@ -269,8 +292,11 @@ export function decide(book, input, harvest, today, now, sheet) {
     for (const [i,l] of o.lines.entries()) {
       if (reviewed && decisions[i]!=='approve') continue;
       const c = catalog.find(x => x.row === l.row && x.unit === l.unit);
-      check(c && c.name === l.name && c.cents === l.cents && (!l.variant || c.varieties.some(v => v.id === l.variant)) &&
-        claimed(book,o.buyer,l,o.week) - (removed.get(slot(l,o.week))||0) <= c.cap, 'The offer changed. Check the order with the chef.', 412);
+      const v = l.variant ? c?.varieties.find(x => x.id === l.variant) : null;
+      check(c && c.name === l.name && (!l.variant || v) && (v ? v.cents : c.cents) === l.cents &&
+        claimed(book,o.buyer,l,o.week) - (removed.get(slot(l,o.week))||0) <= c.cap &&
+        (!v || claimed(book,o.buyer,l,o.week,l.variant) - (removedV.get(slot(l,o.week)+'|'+l.variant)||0) <= v.cap),
+        'The offer changed. Check the order with the chef.', 412);
     }
   }
   const stock = availability(book,harvest);

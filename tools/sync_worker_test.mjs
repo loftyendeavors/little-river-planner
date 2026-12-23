@@ -910,9 +910,33 @@ for (const wildcard of [true, false, 'throws']) {
   bad.farm.note = 'private';
   bad.crops[0].cost = 'private';
   bad.crops[0].varieties[0].stock = 'private';
+  bad.crops[0].varieties[0].price = 9.5;
   bad.customers = ['private'];
   check('the service rebuilds the sheet through an allowlist', (await put(bad, revision)).ok &&
     !JSON.stringify(await getSheet(initial)).includes('private'));
+  const rebuiltVar = (await getSheet(initial)).crops[0].varieties[0];
+  check('variety weekly shares and own price survive the sync service',
+    Array.isArray(rebuiltVar.weekly) && rebuiltVar.weekly[week] === 4 && rebuiltVar.price === 9.5, rebuiltVar);
+  const oldStyle = structuredClone(sheet);
+  delete oldStyle.crops[0].varieties[0].weekly;
+  delete oldStyle.crops[0].varieties[0].price;
+  check('an old sheet without variety weekly or price still publishes cleanly',
+    (await put(oldStyle, revision)).ok && (await getSheet(initial)).crops[0].varieties[0].weekly === undefined &&
+    (await getSheet(initial)).crops[0].varieties[0].price === undefined);
+  check('republishing variety figures restores them', (await put(sheet, revision)).ok &&
+    (await getSheet(initial)).crops[0].varieties[0].weekly[week] === 4);
+  for (const [label, patch] of [
+    ['exceeding crop offer', v => { v.weekly[week] = 5; }],
+    ['wrong weekly length', v => { v.weekly = [4]; }],
+    ['non-zero outside listed weeks', v => { v.weekly[week + 1] = 1; }],
+    ['non-positive variety price', v => { v.price = 0; }],
+    ['null variety price', v => { v.price = null; }],
+  ]) {
+    const broken = structuredClone(sheet);
+    patch(broken.crops[0].varieties[0]);
+    check('sync service rejects variety ' + label, (await put(broken, revision)).status === 400 &&
+      (await getSheet(initial)).crops[0].varieties[0].weekly[week] === 4);
+  }
   check('a link cannot be retargeted to another restaurant', (await put(await getSheet(other), revision)).status === 409);
   bad.crops[0].varieties[0].weeks = [200];
   check('an impossible week leaves the current sheet in place', (await put(bad, revision)).status === 400 &&
