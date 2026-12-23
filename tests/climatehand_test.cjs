@@ -79,7 +79,7 @@ t('the usual day is written down once the doors have opened by it, the same by a
   assert.strictEqual(H.noted(undefined, read(undefined, at(8), {}, withUsual), at(8)), null);
   const one = H.noted(undefined, read(undefined, at(10), {}, withUsual), at(10)), two = H.noted(undefined, read(undefined, at(15), {}, withUsual), at(15));
   assert.deepStrictEqual(one, two);
-  assert.deepStrictEqual(Object.values(one).map(c => c.by + ' ' + c.end + ' ' + c.far).sort(), ['usual north 0', 'usual north 1', 'usual south 0', 'usual south 1']);
+  assert.deepStrictEqual(Object.values(one).map(c => c.by + ' ' + c.end + ' ' + c.far).sort(), ['usual north 1', 'usual south 1']);
   assert.strictEqual(H.noted(one, read(one, at(11), {}, withUsual), at(11)), null);
   assert.deepStrictEqual(far(read(one, at(12, 0, 14), { high: 60 }, withUsual)), [0, 0]);
   assert.strictEqual(read(one, at(12, 0, 14), { high: 60 }, withUsual).known, true);
@@ -111,6 +111,38 @@ t('a door marked open by hand is never counted shut by a later usual change: the
   }
   const shut = H.pressed(undefined, 'north', 0, at(8), 'p');
   assert.deepStrictEqual(read(shut, at(10), { low: 28 }, withUsual).held, ['north', 'south']);
+});
+/* the clock walked hour by hour over three days, the page open each hour: in calm it writes what it sees, then the forecast turns */
+const walk = ({ markAt, to, turns, danger, until }) => {
+  let log;
+  const seenAt = [];
+  for (let h = 0; h <= until; h++) {
+    const now = at(h), more = h >= turns ? danger : {};
+    if (h === markAt) log = H.pressed(log, 'north', to, now, 'p');
+    const s = read(log, now + 60000, more, withUsual);
+    const next = H.noted(log, s, now + 60000);
+    if (next) log = next;
+    for (const c of Object.values(log || {})) assert.ok(Date.parse(c.at) <= now + 60000, `written ahead of its hour at ${h}`);
+    seenAt[h] = { now: now + 60000, s: read(log, now + 60000, more, withUsual), log };
+  }
+  return seenAt;
+};
+t('three days walked: a door open by hand is never counted shut while wind or a cold night is ahead', () => {
+  const bad = [];
+  for (const danger of [{ low: 28 }, { gust: 45 }]) for (const to of [1, 0.5]) for (const markAt of [8, 11, 18]) for (const turns of [7, 10, 15, 17, 22, 25]) {
+    const seen = walk({ markAt, to, turns, danger, until: 68 });
+    for (let h = Math.max(markAt, turns); h <= 68; h++) {
+      const { s } = seen[h], say = H.advice(s, { low: 55, gust: 10, ...danger });
+      if (far(s)[0] !== to || !say || !say.ends.includes('north')) { bad.push(`${JSON.stringify(danger)} marked ${to} at ${markAt}, turns ${turns}, hour ${h}: ${far(s)[0]}`); break; }
+    }
+  }
+  assert.deepStrictEqual(bad.slice(0, 3), [], bad.length + ' walks wrong');
+});
+t('once the usual day has opened it on a later calm day the door is the usual day\'s again, and a page seen only in the morning still reads it shut after', () => {
+  const seen = walk({ markAt: 11, to: 1, turns: 24 + 17, danger: { gust: 45 }, until: 50 });
+  assert.deepStrictEqual([far(seen[24 + 18].s), H.advice(seen[24 + 18].s, { low: 55, gust: 45 })], [[0, 0], null]);
+  const morning = H.noted(undefined, read(undefined, at(10), {}, withUsual), at(10));
+  assert.deepStrictEqual(far(read(morning, at(8, 0, 14), {}, withUsual)), [0, 0]);
 });
 t('a netted house is known as one, Glass GH has one door and no size until one is said', () => {
   const net = HC.record(A, { gear: { net: { mesh: '50 mesh', at: 'x' } } });

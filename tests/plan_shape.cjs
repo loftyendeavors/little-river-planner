@@ -845,6 +845,7 @@
     'lrfNext.houses.*.log.*.end': 'text',
     'lrfNext.houses.*.log.*.far': 'number',
     'lrfNext.houses.*.log.*.by': 'text',
+    'lrfNext.houses.*.log.*.shut': 'text',
     'lrfNext.waterFeed.cropTargets': 'map',
     'lrfNext.waterFeed.cropTargets.*': 'object whole',
     'lrfNext.waterFeed.cropTargets.*.id': 'text',

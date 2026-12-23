@@ -5,8 +5,8 @@
  * doors' in card(), and its changes go in the same record with kind 'cloth'.
  *
  * The record is plan.lrfNext.houses[house].log = { [id]: { at, kind: 'door', end, far, by } }: far is 0, 0.5 or 1, by is 'hand' or
- * 'usual'. One key a change, so two devices keep both (js/merge.js). The usual door day is worked out from Setup; its changes for a day
- * are written down once the page has seen the day qualify, so that the days behind can still be read.
+ * 'usual'. One key a change, so two devices keep both (js/merge.js). The usual door day is worked out from Setup; its opening for a day is
+ * written down once the page has seen it happen, with the hour it shuts, so that the days behind can still be read.
  *
  * start(view): { card(house), line(house), open(house), note() }. view: App, saved() (plan.lrfNext.houses), write(houses, label),
  * record(id) (js/housecontrols.js), name(house), wind() ({ gust } or null), low() ({ v } or null), high() (today's high outside, or
@@ -51,12 +51,18 @@
    * gust of the next day. */
   function read(record, log, { now, high, low, gust }) {
     const ends = endsOf(record), live = usualToday(record.gear && record.gear.usual, ends, now, high), today = day(now);
-    const kept = changesOf(log).filter(c => !(c.by === 'usual' && day(Date.parse(c.at)) === today));
+    const all = changesOf(log), kept = all.filter(c => !(c.by === 'usual' && day(Date.parse(c.at)) === today));
+    /* an opening written by the usual day carries the hour it shuts: the shut is read from it once that hour has come, never written ahead */
+    const shuts = kept.filter(c => c.by === 'usual' && Date.parse(c.shut) <= now).map(c => ({ ...c, at: c.shut, far: 0, id: c.id.replace(/-o$/, '-c') }));
     const windy = Number.isFinite(gust) && gust >= GUST, cold = Number.isFinite(low) && low < COLD;
-    /* on such a day the usual day is counted as shut, but it never overrules a door he marked open: that door is still to be shut */
-    const newest = end => kept.filter(c => c.end === end && Date.parse(c.at) <= now).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || Number(b.by === 'hand') - Number(a.by === 'hand'))[0];
-    const stands = c => (windy || cold) && ((m => !!m && m.by === 'hand' && m.far > 0)(newest(c.end)));
-    const rows = [...kept, ...changesOf(live).filter(c => !stands(c))];
+    /* With wind or a cold night ahead, a door he last marked open stays open whatever the usual day says after that mark, until the usual
+     * day has opened it on a later day (an opening it wrote, so one seen in calm) or a hand marks it. */
+    const marks = {};
+    for (const end of ends) {
+      const m = kept.filter(c => c.by === 'hand' && c.end === end && Date.parse(c.at) <= now).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+      if ((windy || cold) && m && m.far > 0 && !all.some(c => c.by === 'usual' && c.far > 0 && c.end === end && day(Date.parse(c.at)) > day(Date.parse(m.at)))) marks[end] = Date.parse(m.at);
+    }
+    const rows = [...kept, ...shuts, ...changesOf(live)].filter(c => !(c.by === 'usual' && Date.parse(c.at) >= marks[c.end]));
     const context = Core().doorContext({ house: record.id, ends, at: now, windWarning: windy, lowF: cold ? low : undefined,
       changes: rows.map(c => ({ house: record.id, end: c.end, at: Date.parse(c.at), far: c.far, source: c.by === 'hand' ? 'manual' : 'schedule', id: c.id })) });
     const doors = context.states.map(s => ({ end: s.end, known: s.open !== null, far: s.open === null ? 0 : s.far, by: s.source === 'manual' ? 'hand' : s.source ? 'usual' : '', since: s.since, id: s.id, counted: !!s.override }));
@@ -92,16 +98,17 @@
     return out;
   }
 
-  /** The record with today's usual changes written into it, once the doors have opened by it; null where there is nothing to add. A day
-   * the wind or the cold counts as shut is not written as open. */
+  /** The record with today's usual opening written into it once its hour has come, with the hour it shuts; null where there is nothing
+   * to add. A day the wind or the cold counts as shut is not written as open. */
   function noted(log, seen, now) {
     const out = { ...(isObj(log) ? log : {}) };
     let added = false;
     if (seen.windy || seen.cold) return null;
     for (const [id, c] of Object.entries(seen.live)) {
-      const first = seen.live[id.replace(/-c$/, '-o')];
-      if (Date.parse(first.at) > now || JSON.stringify(out[id]) === JSON.stringify(c)) continue;
-      out[id] = c;
+      if (!(c.far > 0) || Date.parse(c.at) > now) continue;
+      const row = { ...c, shut: seen.live[id.replace(/-o$/, '-c')].at };
+      if (JSON.stringify(out[id]) === JSON.stringify(row)) continue;
+      out[id] = row;
       added = true;
     }
     return added ? out : null;
