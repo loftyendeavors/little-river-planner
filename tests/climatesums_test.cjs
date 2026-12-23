@@ -118,6 +118,12 @@ t('a house with nothing marked has the figures it had', () => {
   }
   assert.strictEqual(H.read(A, undefined, { now: Date.now(), high: 80, low: 55, gust: 5 }).known, false);
 });
+/* A forecast sun of 0.9 is 0.25 + 0.6 × 0.9 = 0.79 of clear sky; under the 9% cloth 0.79 × 0.91 = 0.7189, a sun of (0.7189 − 0.25) / 0.6 = 0.7815. */
+t('the week’s climate targets are worked out at the light under the cloth', () => {
+  const row = (eng, sun) => { const r = F.weekPlan({ engine: eng, gardenId: GA, date: '2027-07-02', forecast: { sun, highF: 80 } }).rows.climate; return [r.day.target, r.night.target, r.dayHeat.target]; };
+  assert.deepStrictEqual(row(covered, 0.9), row(bare, 0.7815));
+  assert.notDeepStrictEqual(row(covered, 0.9), row(bare, 0.9));
+});
 t('a cloth changes what the figures say and never the week’s move', () => {
   const move = eng => F.weekPlan({ engine: eng, gardenId: GA, date: '2027-07-02', forecast: { sun: 0.9, highF: 80 } }).move;
   assert.deepStrictEqual(move(covered), move(bare));

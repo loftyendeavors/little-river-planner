@@ -3857,7 +3857,7 @@
     const acting = move.kind === 'move' ? move.first : null;
     const steering = lever => !!acting && acting.lever === lever;
     if (acting) mode.mode = 'lean';
-    const climate = hasCrop && mode.mode !== 'hand' ? climateFor(u.climate, { sun: f.sun, step: stepOn(move, input.date) }) : { lever: 'climate', status: mode.mode };
+    const climate = hasCrop && mode.mode !== 'hand' ? climateFor(u.climate, { sun: C.underCloth(f.sun, cut), step: stepOn(move, input.date) }) : { lever: 'climate', status: mode.mode };
     const spans = climate.status === 'ok' ? [climateEnvelope(u.climate, { step: stepOn(move, input.date) })] : [];
     if (spans.length && steering('climate') && acting.lands.days) spans.push(climateEnvelope(u.climate, {}));   // a move of a few days: the rest of the week is age and light
     const envelope = spans.length ? Object.fromEntries(Object.keys(spans[0]).map(k => [k, [Math.min(...spans.map(e => e[k][0])), Math.max(...spans.map(e => e[k][1]))]])) : null;
