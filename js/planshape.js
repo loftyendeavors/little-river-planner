@@ -242,7 +242,7 @@
       }
       // #824: what was worked by hand, one change a key (js/climatehand.js)
       if (isObj(map) && Object.values(map).some(house => isObj(house) && house.log != null && (!isObj(house.log) ||
-        Object.values(house.log).some(c => !isObj(c) || ['at', 'kind', 'end', 'by', 'day'].some(k => c[k] !== null && typeof c[k] === 'object'))))) {
+        Object.values(house.log).some(c => !isObj(c) || ['at', 'kind', 'end', 'by', 'day', 'fixes'].some(k => c[k] !== null && typeof c[k] === 'object'))))) {
         out.push({ level: 'hold', where, what: 'has a greenhouse door record or shade cloth record that is not kept change by change' });
       }
     }

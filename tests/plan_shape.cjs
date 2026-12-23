@@ -885,6 +885,7 @@
     'lrfNext.houses.*.log.*.day': 'text',
     'lrfNext.houses.*.log.*.year': 'number',
     'lrfNext.houses.*.log.*.was': 'text',
+    'lrfNext.houses.*.log.*.fixes': 'text',
     'lrfNext.waterFeed.cropTargets': 'map',
     'lrfNext.waterFeed.cropTargets.*': 'object whole',
     'lrfNext.waterFeed.cropTargets.*.id': 'text',

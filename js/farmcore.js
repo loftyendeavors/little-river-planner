@@ -5236,6 +5236,21 @@
      the sun's path over the arch of a Rimol house; it says nothing about the air's warmth. */
   const CLOTH = { hours: 12, from: '05-01', to: '11-12' };
   const HOT_SOURCES = ['tomato-day-v1', 'house-day-v2', 'headgrower-day-v1'];
+  /** The marks of the cloth that count, in the order they were made: [{ id, first, end, day, at, was, season }]. log: lrfNext.houses[h].log.
+   * A corrected day is a mark of its own that names the first one (`fixes`); of a mark and its corrections the newest stands, in the first
+   * one's place in the order. On any day the last made of those with that day or an earlier one says whether the cloth was on. `season` is
+   * the year it went on, also for a cloth taken off after New Year. */
+  function clothMarks(log) {
+    const rows = Object.entries(log && typeof log === 'object' ? log : {}).filter(([, c]) => c && c.kind === 'cloth' && (c.end === 'on' || c.end === 'off') && finite(Date.parse(c.at)) && /^\d{4}-\d\d-\d\d$/.test(c.day));
+    const by = (a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1), stands = new Map();
+    for (const c of rows.map(([id, c]) => ({ ...c, id, first: c.fixes || id })).sort(by)) stands.set(c.first, { ...c, made: stands.get(c.first)?.made || { at: c.at, id: c.first } });
+    let season = 0;
+    return [...stands.values()].sort((a, b) => by(a.made, b.made)).map(({ made, ...c }) => {
+      const year = Number(c.day.slice(0, 4));
+      season = c.end === 'on' ? year : season || year;
+      return { ...c, season };
+    });
+  }
   /** days: one house's season as the greenhouse service gives it, [{ date, reference }]. Gives { on, off, last, hours, why }: month and
    * day ('06-29'), the last day with any time over 90 °F, the hours of each day read, and why there are no days ('no-hours', 'no-hot-week'). */
   function clothDays(days) {
@@ -5455,7 +5470,7 @@
       action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
   }
 
-  const api = { clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
+  const api = { clothMarks, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveWay, stepOn,
     weekPlan, removalRecord, answered, digest,
