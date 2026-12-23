@@ -378,22 +378,17 @@
   }
 
   function isGrowerTextOrNoteEdited(row) {
-    if (!isObj(row) || !isObj(row.body)) {
-      return false;
-    }
-    if (!isObj(row.auto)) {
-      return true;
-    }
-    return text(row.body.text) !== text(row.auto.text) || text(row.body.note) !== text(row.auto.note);
+    return K.walkJobReworded(row);
   }
 
-  /** Write today's walk jobs into waterFeed.tasks on Finish. Never rewrites an existing row: same generated words stand under their first day, unedited outdated earlier rows are removed, grower-reworded rows stay beside today's new row, and unticked dropped rows from today are pruned. */
+  /** Write today's walk jobs into waterFeed.tasks on Finish. Same generated words stand under their first day (outdated rows do not count as open and are removed), unedited outdated earlier rows are removed, grower-reworded rows stay beside today's new row, today's unedited row refreshes note/bedId only, and unticked unedited dropped rows from today are pruned. */
   function keepJobs(book, gardenId, day, rows, at) {
     const walkKey = K.keyOf(gardenId, day);
     if (!Array.isArray(rows)) {
       throw Error('Choose the walk jobs to keep.');
     }
     const prefix = 'walk|' + walkKey + '|';
+    const outdated = K.outdatedWalkJobs(book);
     const earlierOpenByKey = new Map();
     for (const row of Object.values(mapOf(book && book.tasks))) {
       if (!hasWords(row) || !isObj(row.from) || isTicked(row)) {
@@ -428,6 +423,10 @@
       const sameWords = [];
       const diffWords = [];
       for (const entry of earlierList) {
+        if (outdated.has(entry.row.id)) {
+          next = K.removeTask(next, entry.row.id);
+          continue;
+        }
         if (genText(entry.row) === words) {
           sameWords.push(entry);
         } else {
@@ -445,7 +444,11 @@
       }
       const id = jobId(gardenId, day, key, words);
       wanted.add(id);
-      if (isObj(mapOf(next.tasks)[id])) {
+      const existing = mapOf(next.tasks)[id];
+      if (isObj(existing)) {
+        if (!isTicked(existing) && !isObj(existing.body) && isObj(existing.from) && existing.from.walk === walkKey) {
+          next = K.refreshWalkTask(next, id, { walk: walkKey, note, bedId, at });
+        }
         continue;
       }
       next = K.walkTask(next, {
@@ -465,7 +468,7 @@
         continue;
       }
       const fromThisWalk = (isObj(row.from) && row.from.walk === walkKey) || id.startsWith(prefix);
-      if (!fromThisWalk || wanted.has(id) || isTicked(row)) {
+      if (!fromThisWalk || wanted.has(id) || isTicked(row) || isGrowerTextOrNoteEdited(row)) {
         continue;
       }
       next = K.removeTask(next, id);
@@ -474,7 +477,7 @@
     return next;
   }
 
-  /** What "What got done?" lists: open walk jobs before `day` (oldest first, folding copies with the same key and generated words), then grower's own open To dos for the house. Leaves out leaks with their own open card. */
+  /** What "What got done?" lists: open non-outdated walk jobs before `day` (oldest first, folding copies with the same key and generated words), then grower's own open To dos for the house. Leaves out leaks with their own open card. */
   function dueJobs(book, gardenId, day) {
     K.keyOf(gardenId, day);
     const openLeakIds = new Set();
@@ -485,13 +488,14 @@
         }
       }
     }
+    const outdated = K.outdatedWalkJobs(book);
     const walksByKey = new Map();
     const own = [];
     for (const row of Object.values(mapOf(book && book.tasks))) {
       if (!hasWords(row) || isTicked(row)) {
         continue;
       }
-      if (openLeakIds.has(row.id)) {
+      if (openLeakIds.has(row.id) || outdated.has(row.id)) {
         continue;
       }
       const body = isObj(row.body) ? row.body : row.auto;
@@ -518,11 +522,16 @@
     return fromWalks.map(x => x.task).concat(own.map(x => x.task));
   }
 
-  /** Ticked `work:<job id>:<crop>` jobs for a house (or all houses), counting overlapping offline copies once, in the shape js/walklog.js job() keeps. */
+  /** Ticked `work:<job id>:<crop>` jobs for a house (or all houses), omitting sibling rows closed with another ticked copy and counting overlapping offline copies once, in the shape js/walklog.js job() keeps. */
   function jobReplies(book, gardenId) {
+    const taskMap = mapOf(book && book.tasks);
     const groups = new Map();
-    for (const row of Object.values(mapOf(book && book.tasks))) {
+    for (const row of Object.values(taskMap)) {
       if (!isObj(row) || !isObj(row.from) || !isTicked(row)) {
+        continue;
+      }
+      const leaderId = text(mapOf(row.tick).with);
+      if (leaderId && isTicked(taskMap[leaderId])) {
         continue;
       }
       const key = text(row.from.key);

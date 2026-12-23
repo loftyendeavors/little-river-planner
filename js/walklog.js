@@ -949,9 +949,42 @@
   // ── his tasks ──
   const BODY = ['text', 'note', 'gardenId', 'bedId', 'due', 'who', 'photo'];
   const AUTO = ['text', 'note', 'gardenId', 'bedId'];
+  function isTickedRow(row) {
+    return isObj(row) && isObj(row.tick) && typeof row.tick.on === 'string' && Boolean(A.dayOf(row.tick.on));
+  }
   function walkJobWords(row) {
     const src = isObj(row && row.auto) ? row.auto : mapOf(row && row.body);
     return text(src.text);
+  }
+  function walkJobReworded(row) {
+    if (!isObj(row) || !isObj(row.body)) {
+      return false;
+    }
+    if (!isObj(row.auto)) {
+      return true;
+    }
+    return text(row.body.text) !== text(row.auto.text) || text(row.body.note) !== text(row.auto.note);
+  }
+  function autoStamp(row) {
+    return text(isObj(row && row.auto) ? row.auto.at : mapOf(row && row.body).at);
+  }
+  function compareStamp(a, b) {
+    const ta = Date.parse(a);
+    const tb = Date.parse(b);
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) {
+      return ta - tb;
+    }
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  function walkJobAfter(a, b) {
+    if (a.origin.day !== b.origin.day) {
+      return a.origin.day > b.origin.day;
+    }
+    const cmp = compareStamp(a.stamp, b.stamp);
+    if (cmp !== 0) {
+      return cmp > 0;
+    }
+    return String(a.row.id) > String(b.row.id);
   }
   function walkJobOrigin(row) {
     if (!isObj(row) || !isObj(row.from) || typeof row.from.walk !== 'string' || typeof row.from.key !== 'string') {
@@ -968,6 +1001,44 @@
       return null;
     }
     return { gardenId, day, key, words: walkJobWords(row) };
+  }
+  /** Ids of open un-reworded walk rows superseded by a later walk row (open or ticked) with the same house and from.key but different generated words. */
+  function outdatedWalkJobs(book) {
+    const byHouseKey = new Map();
+    for (const row of rows(book && book.tasks)) {
+      if (!isObj(row.body) && !isObj(row.auto)) {
+        continue;
+      }
+      const origin = walkJobOrigin(row);
+      if (!origin) {
+        continue;
+      }
+      const hk = origin.gardenId + '|' + origin.key;
+      const list = byHouseKey.get(hk) || [];
+      list.push({ row, origin, stamp: autoStamp(row) });
+      byHouseKey.set(hk, list);
+    }
+    const outdated = new Set();
+    for (const list of byHouseKey.values()) {
+      if (list.length < 2) {
+        continue;
+      }
+      for (const a of list) {
+        if (isTickedRow(a.row) || walkJobReworded(a.row)) {
+          continue;
+        }
+        for (const b of list) {
+          if (b.row.id === a.row.id || b.origin.words === a.origin.words) {
+            continue;
+          }
+          if (walkJobAfter(b, a)) {
+            outdated.add(a.row.id);
+            break;
+          }
+        }
+      }
+    }
+    return outdated;
   }
   /** A new task, or new words on one already there. `id` comes from the planner's id maker. */
   function task(book, fields) {
@@ -1028,6 +1099,39 @@
     const next = { id, source: row.source, created: row.created, from: { walk: originWalk, key: fromKey }, auto };
     return { ...(book || {}), tasks: { ...tasks, [id]: next } };
   }
+  /** Refresh only auto.note and auto.bedId on today's unticked, unedited walk row (never changing auto.text or an earlier walk's row). */
+  function refreshWalkTask(book, id, fields) {
+    const tasks = mapOf(book && book.tasks);
+    const was = isObj(tasks[id]) ? tasks[id] : null;
+    if (!was || !isObj(was.from) || !isObj(was.auto) || isObj(was.body) || isTickedRow(was)) {
+      return book;
+    }
+    if (!isObj(fields) || !given(fields.walk) || was.from.walk !== text(fields.walk)) {
+      return book;
+    }
+    if (given(fields.note) && typeof fields.note !== 'string') {
+      throw Error('Enter the task note as text.');
+    }
+    const cleanNote = text(fields.note);
+    const cleanBed = text(fields.bedId) || null;
+    const curNote = text(was.auto.note);
+    const curBed = text(was.auto.bedId) || null;
+    if (cleanNote === curNote && cleanBed === curBed) {
+      return book;
+    }
+    const nextAuto = { ...was.auto, at: A.stampAfter(was.auto, fields.at) };
+    if (cleanNote) {
+      nextAuto.note = cleanNote;
+    } else {
+      delete nextAuto.note;
+    }
+    if (cleanBed) {
+      nextAuto.bedId = cleanBed;
+    } else {
+      delete nextAuto.bedId;
+    }
+    return { ...(book || {}), tasks: { ...tasks, [id]: { ...was, auto: nextAuto } } };
+  }
   /** Ticked on a day, or with no day unticked: said outright, so that the later tap stands on every device. */
   function tick(book, id, day, at) {
     const tasks = mapOf(book && book.tasks);
@@ -1043,6 +1147,7 @@
       nextTasks = { ...tasks, [id]: { ...tasks[id], tick: row } };
       const origin = walkJobOrigin(tasks[id]);
       if (origin) {
+        const outdated = outdatedWalkJobs(book);
         const prevOn = mapOf(tasks[id].tick).on;
         const wasTicked = typeof prevOn === 'string' && Boolean(A.dayOf(prevOn));
         for (const [otherId, other] of Object.entries(tasks)) {
@@ -1055,7 +1160,7 @@
           }
           const otherOn = mapOf(other.tick).on;
           const otherTicked = typeof otherOn === 'string' && Boolean(A.dayOf(otherOn));
-          if (row.on && !wasTicked && !otherTicked && o.day <= row.on) {
+          if (row.on && !wasTicked && !otherTicked && !outdated.has(otherId) && o.day <= row.on) {
             nextTasks[otherId] = { ...other, tick: { on: row.on, with: id, at: A.stampAfter(other.tick, row.at) } };
           } else if (!row.on && wasTicked && otherTicked && mapOf(other.tick).with === id) {
             nextTasks[otherId] = { ...other, tick: { on: null, at: A.stampAfter(other.tick, row.at) } };
@@ -1132,10 +1237,11 @@
     }
     return out;
   }
-  /** All tasks, folding open duplicate walk copies (same house, from.key and generated words) to the oldest and hiding sibling ticks closed with another ticked copy. */
+  /** All tasks, omitting outdated open walk rows, folding open duplicate walk copies (same house, from.key and generated words) to the oldest, and hiding sibling ticks closed with another ticked copy. */
   function tasks(book) {
     const map = mapOf(book && book.tasks);
     const list = rows(map).filter(row => isObj(row.body) || isObj(row.auto));
+    const outdated = outdatedWalkJobs(book);
     const openKept = new Map();
     const out = [];
     for (const row of list) {
@@ -1154,6 +1260,9 @@
           continue;
         }
         out.push(taskOf(row));
+        continue;
+      }
+      if (outdated.has(row.id)) {
         continue;
       }
       const groupKey = origin.gardenId + '|' + origin.key + '|' + origin.words;
@@ -1311,7 +1420,7 @@
     return out;
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, job, step, remove, task, walkTask, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, job, step, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

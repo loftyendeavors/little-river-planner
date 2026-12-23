@@ -183,17 +183,20 @@ check('#1174 keepJobs prunes unticked dropped jobs, protects ticked jobs and edi
   b = K.task(b, { id: 'own-a', text: 'Fix the door latch', gardenId: A1, date: jun21, at: `${jun21}T09:10:00.000Z` });
   b = K.task(b, { id: 'own-b', text: 'House B todo', gardenId: HB, date: jun21, at: `${jun21}T09:11:00.000Z` });
   b = K.leak(b, A1, jun21, { id: 'lk-open', zoneId: 'zA', result: 'found', bedId: bedA2, spot: 'door', kind: 'fitting', at: `${jun21}T09:12:00.000Z` });
-  // June 28 walk adds two jobs, grower rewords one and ticks the other, then finishes again without either job
+  // June 28 walk adds three jobs: one reworded & ticked, one ticked unedited, and one unticked unedited, then finishes again without them
   b = J.keepJobs(b, A1, jun28, [
     { key: 'work:lowerLeaves:tomato', text: 'Take lower leaves', note: 'damp air', bedId: null },
+    { key: 'set:tomato', text: 'Keep every fruit that sets', note: 'Flowers are dropping', bedId: null },
     { key: 'move:leaf:full', text: 'Take 2 extra leaves a plant', note: 'This week’s move', bedId: null }
   ], `${jun28}T09:00:00.000Z`);
   const lowerId = J.jobId(A1, jun28, 'work:lowerLeaves:tomato', 'Take lower leaves');
+  const setId = J.jobId(A1, jun28, 'set:tomato', 'Keep every fruit that sets');
   const moveId = J.jobId(A1, jun28, 'move:leaf:full', 'Take 2 extra leaves a plant');
-  // Reword lowerId and tick it; leave moveId unticked
+  // Reword lowerId and tick it; tick setId without editing; leave moveId unticked
   b = K.task(b, { id: lowerId, text: 'Take lower leaves on beds 2 to 4', at: `${jun28}T10:00:00.000Z` });
   b = K.tick(b, lowerId, '2027-06-29', `${jun28}T11:00:00.000Z`);
-  // Finish again with empty rows: moveId (unticked) is removed, lowerId (ticked) stays untouched with edited words and from
+  b = K.tick(b, setId, '2027-06-29', `${jun28}T11:05:00.000Z`);
+  // Finish again with empty rows: moveId (unticked, unedited) is removed, lowerId and setId (ticked) stay untouched
   b = J.keepJobs(b, A1, jun28, [], `${jun28}T12:00:00.000Z`);
   // Reword sign:shoot and make sure finish with sign:shoot keeps edited words and original from
   const shootId = J.jobId(A1, jun21, 'sign:shoot', 'Snap the suckers off the clusters');
@@ -205,6 +208,7 @@ check('#1174 keepJobs prunes unticked dropped jobs, protects ticked jobs and edi
     !b.tasks[moveId]
     && Boolean(b.tasks[lowerId]) && b.tasks[lowerId].body.text === 'Take lower leaves on beds 2 to 4'
     && b.tasks[lowerId].tick.on === '2027-06-29'
+    && Boolean(b.tasks[setId]) && b.tasks[setId].tick.on === '2027-06-29' && !b.tasks[setId].body
     && b.tasks[shootId].body.text === 'Pull cluster shoots before Friday'
     && b.tasks[shootId].from.walk === `${A1}|${jun21}` && b.tasks[shootId].from.key === 'sign:shoot'
     && due.map(t => t.id).join() === [shootId, J.jobId(A1, jun21, 'work:suckers:tomato', 'Remove suckers'), 'own-a'].join()
@@ -363,6 +367,56 @@ check('#1174 write-once walk jobs never rewrite existing rows, replace unedited 
   bMoves = J.keepJobs(bMoves, A1, jul05, J.jobsOf(BARE, A1, jul05, { move: { id: 'more', crop: 'cherry', cropLabel: 'cherry', keep: 8 } }), `${jul05}T09:10:00.000Z`);
   const openMoves = K.tasks(bMoves).filter(t => !t.done);
 
+  // Finding 1 (72043918): second Finish on the same day keeps grower's reworded job beside today's reversed instruction
+  let bSameDayReword = K.task(startDrain, { id: drainLong28, text: 'Check cuke drippers by hand', at: `${jun28}T09:15:00.000Z` });
+  bSameDayReword = K.drain(bSameDayReword, A1, jun28, 'cuke', { inOz: 20, outOz: 6, at: `${jun28}T09:20:00.000Z` });
+  bSameDayReword = J.keepJobs(bSameDayReword, A1, jun28, J.jobsOf(bSameDayReword, A1, jun28), `${jun28}T09:25:00.000Z`);
+  const sameDayRewordTasks = K.tasks(bSameDayReword);
+
+  // Finding 2 (72043918): two phones finishing opposite instructions (same day AND June 28 vs July 5), both orders & both forms
+  let oppSameA = K.drain(BARE, A1, jun28, 'cuke', { inOz: 20, outOz: 1, at: `${jun28}T09:00:00.000Z` });
+  oppSameA = J.keepJobs(oppSameA, A1, jun28, J.jobsOf(oppSameA, A1, jun28), `${jun28}T09:00:00.000Z`);
+  let oppSameB = K.drain(BARE, A1, jun28, 'cuke', { inOz: 20, outOz: 6, at: `${jun28}T09:20:00.000Z` });
+  oppSameB = J.keepJobs(oppSameB, A1, jun28, J.jobsOf(oppSameB, A1, jun28), `${jun28}T09:20:00.000Z`);
+  const checkOppSame = b => {
+    const t = K.tasks(b);
+    const d = J.dueJobs(b, A1, jul05);
+    return t.length === 1 && t[0].id === drainLess28 && t[0].text === 'Water 1 minute less'
+      && d.length === 1 && d[0].id === drainLess28 && d[0].text === 'Water 1 minute less';
+  };
+  const syncOppSame = [
+    bothWays(BARE, oppSameA, oppSameB, checkOppSame),
+    bothWays(BARE, oppSameA, oppSameB, checkOppSame, asFile)
+  ];
+  let oppDiffB = K.drain(BARE, A1, jul05, 'cuke', { inOz: 20, outOz: 6, at: `${jul05}T09:00:00.000Z` });
+  oppDiffB = J.keepJobs(oppDiffB, A1, jul05, J.jobsOf(oppDiffB, A1, jul05), `${jul05}T09:00:00.000Z`);
+  const checkOppDiff = b => {
+    const t = K.tasks(b);
+    const d = J.dueJobs(b, A1, jul12);
+    return t.length === 1 && t[0].id === drainLess05 && t[0].text === 'Water 1 minute less'
+      && d.length === 1 && d[0].id === drainLess05 && d[0].text === 'Water 1 minute less';
+  };
+  const syncOppDiff = [
+    bothWays(BARE, oppSameA, oppDiffB, checkOppDiff),
+    bothWays(BARE, oppSameA, oppDiffB, checkOppDiff, asFile)
+  ];
+  // Finding 2 special case: June 28 "longer" open & outdated, July 5 "less" ticked, July 12 gives "longer" again -> one open job dated July 12
+  const oppDiffBTicked = K.tick(oppDiffB, drainLess05, '2027-07-06', '2027-07-06T10:00:00.000Z');
+  let bOutdatedReturn = bookOf(M.merge(withBook(BARE), withBook(oppSameA), withBook(oppDiffBTicked)).plan);
+  bOutdatedReturn = K.drain(bOutdatedReturn, A1, jul12, 'cuke', { inOz: 20, outOz: 1, at: `${jul12}T09:00:00.000Z` });
+  bOutdatedReturn = J.keepJobs(bOutdatedReturn, A1, jul12, J.jobsOf(bOutdatedReturn, A1, jul12), `${jul12}T09:10:00.000Z`);
+  const drainLong12 = J.jobId(A1, jul12, 'drain:cuke', 'Water 1 minute longer');
+  const openAfterReturn = K.tasks(bOutdatedReturn).filter(t => !t.done);
+  const dueAfterReturn = J.dueJobs(bOutdatedReturn, A1, '2027-07-19');
+
+  // Finding 3 (72043918): corrected bed on today's find refreshes auto.note and auto.bedId on today's unedited row without touching auto.text or earlier walks
+  let bFixBed = K.problem(BARE, A1, jun28, { id: 'lm-fix', code: 'leafMold', places: [{ bedId: bedA3, spot: 'middle' }], severity: 'patches', at: `${jun28}T09:00:00.000Z` });
+  bFixBed = J.keepJobs(bFixBed, A1, jun28, J.jobsOf(bFixBed, A1, jun28, { beds: farm.beds }), `${jun28}T09:10:00.000Z`);
+  bFixBed = K.problem(bFixBed, A1, jun28, { id: 'lm-fix', code: 'leafMold', places: [{ bedId: bedA2, spot: 'middle' }], severity: 'patches', at: `${jun28}T09:15:00.000Z` });
+  bFixBed = J.keepJobs(bFixBed, A1, jun28, J.jobsOf(bFixBed, A1, jun28, { beds: farm.beds }), `${jun28}T09:20:00.000Z`);
+  const fixBedId = J.jobId(A1, jun28, 'find:lm-fix', 'Take off the leaves with leaf mold');
+  const fixBedTask = K.tasks(bFixBed).find(t => t.id === fixBedId);
+
   return [
     afterRewriteTry === startDrain && afterRewriteTry.tasks[drainLong28].auto.text === 'Water 1 minute longer'
     && Object.keys(bSameDay.tasks).length === 1 && !bSameDay.tasks[drainLong28] && Boolean(bSameDay.tasks[drainLess28])
@@ -380,7 +434,16 @@ check('#1174 write-once walk jobs never rewrite existing rows, replace unedited 
     && !bSoil.tasks[soilDry28] && Boolean(bSoil.tasks[soilWet05])
     && openMoves.length === 2
     && openMoves.some(t => t.from.key === 'move:more:full')
-    && openMoves.some(t => t.from.key === 'move:more:cherry'),
+    && openMoves.some(t => t.from.key === 'move:more:cherry')
+    && sameDayRewordTasks.length === 2
+    && sameDayRewordTasks.some(t => t.id === drainLong28 && t.text === 'Check cuke drippers by hand')
+    && sameDayRewordTasks.some(t => t.id === drainLess28 && t.text === 'Water 1 minute less')
+    && syncOppSame.every(r => r[0])
+    && syncOppDiff.every(r => r[0])
+    && !bOutdatedReturn.tasks[drainLong28] && Boolean(bOutdatedReturn.tasks[drainLong12])
+    && openAfterReturn.length === 1 && openAfterReturn[0].id === drainLong12 && openAfterReturn[0].created === jul12
+    && dueAfterReturn.length === 1 && dueAfterReturn[0].id === drainLong12 && dueAfterReturn[0].created === jul12
+    && fixBedTask && fixBedTask.bedId === bedA2 && fixBedTask.note.includes('Bed 2') && fixBedTask.text === 'Take off the leaves with leaf mold' && !bFixBed.tasks[fixBedId].body,
     {
       sameDayKeys: Object.keys(bSameDay.tasks),
       bedSame: K.tasks(bBedSame),
@@ -390,7 +453,12 @@ check('#1174 write-once walk jobs never rewrite existing rows, replace unedited 
       syncRewordVsFinish,
       dueRename: dueRename.map(t => t.text),
       soilKeys: Object.keys(bSoil.tasks),
-      openMoves: openMoves.map(t => t.from)
+      openMoves: openMoves.map(t => t.from),
+      sameDayRewordTasks: sameDayRewordTasks.map(t => ({ id: t.id, text: t.text })),
+      syncOppSame,
+      syncOppDiff,
+      openAfterReturn: openAfterReturn.map(t => ({ id: t.id, created: t.created })),
+      fixBedTask
     }
   ];
 });
@@ -417,6 +485,9 @@ check('#1174 two offline phones creating open copies on June 28 and July 5 show 
     const dueAfterTick = J.dueJobs(ticked, A1, jul12);
     const tasksAfterTick = K.tasks(ticked);
     const repliesAfterTick = J.jobReplies(ticked, A1);
+    // Finding 4 (72043918): correcting June 28's tick date to July 1 leaves sibling closed with id28 omitted from jobReplies
+    const correctedToJul01 = K.tick(ticked, id28, jul01, `${jul08}T10:02:00.000Z`);
+    const repliesAfterCorrect = J.jobReplies(correctedToJul01, A1);
     const unticked = K.tick(ticked, id28, null, `${jul08}T10:05:00.000Z`);
     const dueAfterUntick = J.dueJobs(unticked, A1, jul12);
     const tasksAfterUntick = K.tasks(unticked);
@@ -428,6 +499,7 @@ check('#1174 two offline phones creating open copies on June 28 and July 5 show 
       && !shTick.unknown.length && !shTick.wrong.length && !guard(withBook(ticked)).length
       && tasksAfterTick.length === 1 && tasksAfterTick[0].id === id28 && tasksAfterTick[0].done === jul08
       && repliesAfterTick.length === 1 && repliesAfterTick[0].id === 'suckers' && repliesAfterTick[0].date === jul08
+      && repliesAfterCorrect.length === 1 && repliesAfterCorrect[0].date === jul01
       && dueAfterUntick.length === 1 && dueAfterUntick[0].id === id28
       && tasksAfterUntick.length === 1 && tasksAfterUntick[0].done === null;
   };
@@ -436,7 +508,7 @@ check('#1174 two offline phones creating open copies on June 28 and July 5 show 
   const phoneATicked = K.tick(phoneA, id28, jul06, `${jul06}T10:00:00.000Z`);
   const phoneBTicked = K.tick(phoneB, id05, '2027-07-07', '2027-07-07T10:00:00.000Z');
   const overlapOnce = bothWays(BARE, phoneATicked, phoneBTicked, b => J.jobReplies(b, A1).length === 1);
-  // Finding 1: June 28 ticked July 5 -> July 5 Finish writes July 5 job -> July 5 ticked July 5 by mistake, then unticked -> June 28 stays ticked July 5 and jobReplies stays 1
+  // Finding 1 (ba25427c): June 28 ticked July 5 -> July 5 Finish writes July 5 job -> July 5 ticked July 5 by mistake, then unticked -> June 28 stays ticked July 5 and jobReplies stays 1
   let bMonMistake = K.tick(phoneA, id28, jul05, `${jul05}T08:30:00.000Z`);
   bMonMistake = J.keepJobs(bMonMistake, A1, jul05, J.jobsOf(bMonMistake, A1, jul05, { week: wk }), `${jul05}T09:10:00.000Z`);
   bMonMistake = K.tick(bMonMistake, id05, jul05, `${jul05}T09:15:00.000Z`);
