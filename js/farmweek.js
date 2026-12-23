@@ -34,9 +34,10 @@
     const m = s.length >> 1;
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   };
-  /** What weekPlan can read and the plan has no place for yet: leaves counted, a leaf test, a valve's full bright-day run, the plain water's EC. */
-  const NO_PLACE = ['leaf-count', 'leaf-test', 'full-run', 'water-ec'];
+  /** What weekPlan can read and the plan has no place for yet: leaves counted, a valve's full bright-day run. */
+  const NO_PLACE = ['leaf-count', 'full-run'];
   const SAME_WEEK = 7;   // days a probe's reading or a figure read back from Houses speaks for now, as a lab test does (farmcore.rootZoneEC)
+  const LEAF_TEST_DAYS = 35;   // monthly cadence a leaf or sap test speaks for a standing crop (matches farmcore.rootZoneEC)
   const SWING = 1.5;   // a probe's factor that changed by more than half between lab tests is not used
 
   // ── the walks ──
@@ -743,6 +744,142 @@
     }
     return days.length ? days : null;
   }
+  const LEAF_ELEMENTS = {
+    n: 'N',
+    nitrogen: 'N',
+    'total n': 'N',
+    'total nitrogen': 'N',
+    p: 'P',
+    phosphorus: 'P',
+    k: 'K',
+    potassium: 'K',
+    ca: 'Ca',
+    calcium: 'Ca',
+    mg: 'Mg',
+    magnesium: 'Mg',
+    s: 'S',
+    sulfur: 'S',
+    sulphur: 'S',
+    b: 'B',
+    boron: 'B',
+    fe: 'Fe',
+    iron: 'Fe',
+    mn: 'Mn',
+    manganese: 'Mn',
+    zn: 'Zn',
+    zinc: 'Zn',
+    cu: 'Cu',
+    copper: 'Cu'
+  };
+  const TISSUE_MACRO = new Set(['N', 'P', 'K', 'Ca', 'Mg', 'S']);
+  const normUnit = raw => String(raw == null ? '' : raw).trim().toLowerCase().replace(/\s+/g, '');
+  const normAnalyte = raw => String(raw == null ? '' : raw).trim().toLowerCase().replace(/\s+/g, ' ');
+  /** Plain water EC (mS/cm) from the latest fresh water test (this house first, else farm-wide), within 12 months (#1012). */
+  function waterECOf(seen, gardenId, day) {
+    const ecFrom = test => {
+      const disagrees = Array.isArray(test.disagrees) ? test.disagrees : [];
+      if (disagrees.some(d => d && (d.analyte === 'Sample date' || L.analyteKey(d.analyte) === 'soluble-salts'))) {
+        return null;
+      }
+      const hit = L.readingOf(test, 'EC');
+      if (!hit) {
+        return null;
+      }
+      const val = L.numeric(hit.value);
+      if (val === null || val < 0) {
+        return null;
+      }
+      const u = normUnit(hit.unit);
+      if (u === 'ms/cm' || u === 'mmhos/cm' || u === 'ds/m') {
+        return round(val, 4);
+      }
+      if (/^[uµμ](?:s|mhos)\/cm$/i.test(u)) {
+        return round(val / 1000, 4);
+      }
+      return null;
+    };
+    const fresh = L.all(seen).filter(t => t.kind === 'water'
+      && L.validDate(t.date)
+      && t.date <= day
+      && t.status !== 'read'
+      && L.addMonths(t.date, L.RENEWAL_MONTHS) >= day);
+    for (const scope of [t => t.gardenId === gardenId, t => !t.gardenId]) {
+      for (const t of fresh.filter(scope)) {
+        const ec = ecFrom(t);
+        if (ec !== null) {
+          return ec;
+        }
+      }
+    }
+    return null;
+  }
+  /** Latest fresh leaf tissue or plant sap test for standing crops in this house, within LEAF_TEST_DAYS (#1012). */
+  function leafSapOf(seen, gardenId, day, here) {
+    if (!here.length) {
+      return null;
+    }
+    const cutoff = addDays(day, -LEAF_TEST_DAYS);
+    const tests = L.forGarden(seen, gardenId).filter(t => (t.kind === 'tissue' || t.kind === 'sap')
+      && L.validDate(t.date)
+      && t.date <= day
+      && t.date >= cutoff
+      && t.status !== 'read');
+    for (const t of tests) {
+      const bedIds = Array.isArray(t.bedIds) ? t.bedIds : [];
+      const scopeOcc = bedIds.length ? here.filter(o => bedIds.includes(o.bedId)) : here;
+      if (!scopeOcc.some(o => addDays(day, -o.ageDays) <= t.date)) {
+        continue;
+      }
+      const disagrees = Array.isArray(t.disagrees) ? t.disagrees : [];
+      if (disagrees.some(d => d && d.analyte === 'Sample date')) {
+        continue;
+      }
+      const badEls = new Set(disagrees.map(d => LEAF_ELEMENTS[normAnalyte(d && d.analyte)]).filter(Boolean));
+      const grouped = new Map();
+      for (const r of Array.isArray(t.readings) ? t.readings : []) {
+        const el = LEAF_ELEMENTS[normAnalyte(r && r.analyte)];
+        if (!el || badEls.has(el)) {
+          continue;
+        }
+        const val = L.numeric(r.value);
+        if (val === null) {
+          continue;
+        }
+        if (!grouped.has(el)) {
+          grouped.set(el, []);
+        }
+        grouped.get(el).push({ val, unit: normUnit(r.unit) });
+      }
+      const values = {};
+      const sapValues = {};
+      for (const [el, list] of grouped.entries()) {
+        if (list.length !== 1) {
+          continue;
+        }
+        const { val, unit } = list[0];
+        if (t.kind === 'tissue') {
+          if (TISSUE_MACRO.has(el)) {
+            if (unit === '%' || unit === 'pct' || unit === 'percent' || unit === 'g/100g') {
+              values[el] = val;
+            }
+          } else if (unit === 'ppm' || unit === 'mg/kg') {
+            values[el] = val;
+          }
+        } else if (unit === 'ppm' || unit === 'mg/l') {
+          sapValues[el] = val;
+        }
+      }
+      return {
+        id: t.id,
+        kind: t.kind,
+        date: t.date,
+        bedIds: [...bedIds],
+        values,
+        ...(t.kind === 'sap' ? { sapValues } : {})
+      };
+    }
+    return null;
+  }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
     const links = opts.links || {};
@@ -774,6 +911,11 @@
     const state = startOf(kept, book, gardenId, day);
     const houseAirInfo = houseAirOf(opts, gardenId, day, state.lastCheckin);
     const meterInfo = soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay);
+    const tissue = leafSapOf(seen, gardenId, day, here);
+    const waterEC = waterECOf(seen, gardenId, day);
+    const flatRanges = isRow(opts.tissueRanges) && Object.values(opts.tissueRanges).some(Array.isArray) ? opts.tissueRanges : null;
+    const gardenRanges = isRow(opts.tissueRanges) && isRow(opts.tissueRanges[gardenId]) ? opts.tissueRanges[gardenId] : null;
+    const tissueRanges = tissue && tissue.kind === 'tissue' ? (gardenRanges || flatRanges || opts.ranges) : undefined;
     const pastMoves = A.movesOf(kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
@@ -808,9 +950,9 @@
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
-      evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
-    const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day), 'house-air': !houseAirInfo.known, 'soil-meter': !meterInfo.known, 'past-water': !hasPastWater };
+      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      evidence: { sme, tissue, ranges: tissueRanges, probe: probe ? probe.ec : undefined, calibration } });
+    const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day), 'house-air': !houseAirInfo.known, 'soil-meter': !meterInfo.known, 'past-water': !hasPastWater, 'leaf-test': !tissue, 'water-ec': waterEC === null };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
   }
   /** The air targets Houses holds now, as last read back within the week: `night`, `dayHeat` and `day` must be air targets, set points go under names of their own (#480, #665). */

@@ -3565,7 +3565,10 @@
     const countsReport = r => r && r.status !== 'read';
     const ev0 = input.evidence || {};
     const confirmedSme = (ev0.sme || []).filter(countsReport);
-    const confirmedTissue = countsReport(ev0.tissue) ? ev0.tissue : null;
+    const rawTissue = countsReport(ev0.tissue) ? ev0.tissue : null;
+    const confirmedTissue = rawTissue && (!Array.isArray(rawTissue.bedIds) || !rawTissue.bedIds.length || rawTissue.bedIds.some(id => a.bedIds.includes(id)))
+      ? rawTissue
+      : null;
     const hasSoilTest = confirmedSme.length > 0 || Boolean(input.soilTest && input.soilTest.status !== 'read');
     const targets = input.targets || targetsOf(eng, u.climate.occupants);
     let rootRow = input.rows && input.rows.root ? input.rows.root : null;
