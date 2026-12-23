@@ -213,11 +213,12 @@ with sync_playwright() as pw:
     page.locator('#tkPop [data-pick="2027-11-27"]').click()
     page.wait_for_timeout(450)
     refused = js(page, """
-      const s = hook('tasks-said', $('swWrap'));
-      return { text: s ? s.textContent : '', key: A.contentKey(), end: S.engine.planting('po-next').harvestEnd };
+      return { text: $('tkPop').hidden ? '' : $('tkHint').textContent, key: A.contentKey(), end: S.engine.planting('po-next').harvestEnd };
     """)
-    check('extending into a following crop turnover is refused on the row with "Nothing changed" and leaves the plan untouched',
-          "Nothing changed" in refused["text"] and refused["key"] == key_before_delay and refused["end"] == "2027-11-24", refused)
+    check('extending into a following crop turnover is refused in the calendar, naming the crop, and leaves the plan untouched',
+          "this bed" in refused["text"] and refused["key"] == key_before_delay and refused["end"] == "2027-11-24", refused)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(350)
 
     # Now pick a non-overlapping date on bed 92 (nothing planned after: Nov 24 -> Nov 28)
     none_row_key = next(r["line"] for r in rendered["items"] if "bed 92" in r["sub"])
@@ -225,6 +226,9 @@ with sync_playwright() as pw:
     page.wait_for_timeout(350)
     page.locator('#tkPop [data-pick="2027-11-28"]').click()
     page.wait_for_timeout(500)
+    if page.locator('#tkPop [data-hook="tasks-delay-save"]').count():   # more picking changes the season's amounts, said before it is saved (#759)
+        page.locator('#tkPop [data-hook="tasks-delay-save"]').click()
+        page.wait_for_timeout(500)
     extended = js(page, """
       const t = document.querySelector('#toast span');
       return { end: S.engine.planting('po-none').harvestEnd, toast: t ? t.textContent : '', delay: W.delayOf(S.engine.planting('po-none'), 'out') };

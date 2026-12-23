@@ -157,11 +157,13 @@ with sync_playwright() as pw:
             past: [...p.querySelectorAll('.tk-cell:not([disabled])')].every(c => c.dataset.pick >= A.today()), pending: !!document.querySelector('.tk-row.pending'), mode: V.where().pop }};""")
         page.hover(f'#tkPop [data-pick="{target}"]'); wait(200); hint = page.inner_text("#tkHint")
         page.click(f'#tkPop [data-pick="{target}"]'); wait(600)
+        if page.locator('#tkPop [data-hook="tasks-delay-save"]').is_visible(): page.click('#tkPop [data-hook="tasks-delay-save"]'); wait(600)   # a day that changes the season's amounts has its own button (#759)
         check("Delay opens the calendar on the task's month: the day it is on is marked and cannot be picked, no day before today can be, and a day pointed at says what it would do",
               pop["shown"] and pop["head"] == "Delay it to" and pop["mode"] == "delay" and pop["pending"] and pop["past"] and pop["cur"] == [[str(int(plan["tp"]["date"][8:])), True]] and "3 days later" in hint and "what follows it moves as many days" in hint, {"pop": pop, "hint": hint})
         row(plan["live"]["key"]).locator(".tk-main").hover(); row(plan["live"]["key"]).locator(".tk-put").click(); wait(450)
         live_to = js(f"return E.d2s(E.addDays(E.s2d('{plan['live']['date']}'), 3))")
         page.click(f'#tkPop [data-pick="{live_to}"]'); wait(600)
+        if page.locator('#tkPop [data-hook="tasks-delay-save"]').is_visible(): page.click('#tkPop [data-hook="tasks-delay-save"]'); wait(600)   # a day that changes the season's amounts has its own button (#759)
         planned = js(f"""const tp = {json.dumps(plan["tp"]["ids"])}.map(id => S.engine.planting(id)), live = S.engine.planting({json.dumps(plan["live"]["id"])}), rl = S.engine.calc(live), plus = (iso, n) => E.d2s(E.addDays(E.s2d(iso), n));
           const outs = {json.dumps(plan["tp"]["out"])}, t = V.tasks().find(t => t.sow && t.line.members.some(m => m.p.id === tp[0].id)); V.show(t.due); const rowEl = [...document.querySelectorAll('.tk-row')].find(r => r.dataset.line === t.key);
           return {{ tp: tp.map((p, i) => [E.d2s(S.engine.calc(p).sow), E.d2s(S.engine.calc(p).field) === plus(outs[i], 3), !!(p.done && p.done.sow), p.tasks && p.tasks.delay && p.tasks.delay.sow]), live: [live.date, E.d2s(rl.first) === plus('{plan["live"]["ready"]}', 3), !!(live.done && live.done.sow)],

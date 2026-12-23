@@ -87,37 +87,24 @@
       return false;
     }
   }
-  function listen(Recognition, answer, ended) {
+  function listen(Recognition, answer, ended, opts = {}) {
     let stopped = false;
     let mic = null;
-    let speech = null;
     let timer = null;
+    const followUp = !!opts.followUp;
     function stop(reason) {
       if (stopped) return;
       stopped = true;
       clearTimeout(timer);
-      if (mic) mic.abort();
-      if (speech) root.speechSynthesis.cancel();
+      const active = mic;
+      mic = null;
+      if (active) active.abort?.();
       ended(reason);
-    }
-    function read(line) {
-      if (stopped) return;
-      const synth = root.speechSynthesis;
-      const voice = synth?.getVoices().find(v => v.localService && /^en[-_]/i.test(v.lang));
-      if (!voice || !line || synth.speaking) return hear();
-      speech = new root.SpeechSynthesisUtterance(line);
-      speech.voice = voice;
-      speech.onend = () => {
-        speech = null;
-        hear();
-      };
-      speech.onerror = () => stop('Voice stopped. Use keyboard dictation.');
-      synth.speak(speech);
     }
     function hear() {
       if (stopped) return;
       clearTimeout(timer);
-      timer = setTimeout(() => stop('Listening stopped.'), 30000);
+      timer = setTimeout(() => stop(followUp ? '' : 'Listening stopped.'), followUp ? 8000 : 30000);
       try {
         mic = new Recognition();
         mic.processLocally = true;
@@ -129,16 +116,20 @@
           const result = e.results[e.resultIndex];
           if (result?.isFinal) command = result[0].transcript.trim();
         };
-        mic.onerror = () => stop('Listening stopped. Type or use keyboard dictation.');
+        mic.onerror = () => stop(followUp ? '' : 'Listening stopped. Type or use keyboard dictation.');
         mic.onend = () => {
           mic = null;
           if (stopped) return;
-          if (!command || /^(?:scout )?(?:stop|stop listening|end walk|cancel)$/.test(normal(command))) return stop('Listening stopped.');
-          read(answer(command));
+          if (!command) return stop(followUp ? '' : 'Listening stopped.');
+          if (/^(?:scout )?(?:stop|stop listening|end walk)$/.test(normal(command))) return stop('Listening stopped.');
+          stopped = true;
+          clearTimeout(timer);
+          ended();
+          answer(command);
         };
         mic.start();
       } catch (_) {
-        stop('Use keyboard dictation instead.');
+        stop(followUp ? '' : 'Use keyboard dictation instead.');
       }
     }
     queueMicrotask(hear);
@@ -148,15 +139,41 @@
   // A device with no speech of its own (an iPhone, most Android phones): one short clip, held here until js/riverbar.js sends it.
   const CLIPS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
   const canRecord = () => !!(root.MediaRecorder && root.navigator?.mediaDevices?.getUserMedia);
-  /** Records until finish() or 20 seconds, then gives the clip to took(). Returns stop, which throws the clip away; stop.finish keeps it.
+  /** Records until ~1 s of quiet after speech, finish(), or 20 seconds, then gives the clip to took().
+   *  Returns stop, which throws the clip away; stop.finish keeps it.
    *  began() when the microphone is really on. ended(reason) once either way, with a reason only when something went wrong. */
-  function record(began, took, ended) {
-    let over = false, stream = null, recorder = null, timer = null;
+  function record(began, took, ended, opts = {}) {
+    let over = false;
+    let stream = null;
+    let recorder = null;
+    let timer = null;
+    let meterTimer = null;
+    let audioCtx = null;
+    let cut = false;
+    const followUp = !!opts.followUp;
+    const silenceMs = Number(opts.silenceMs) > 0 ? Number(opts.silenceMs) : 1000;
+    const initialSilenceMs = Number(opts.initialSilenceMs) > 0 ? Number(opts.initialSilenceMs) : 4500;
     const parts = [];
+    function clearMeter() {
+      if (meterTimer) {
+        clearInterval(meterTimer);
+        meterTimer = null;
+      }
+      if (audioCtx) {
+        const ctx = audioCtx;
+        audioCtx = null;
+        try {
+          ctx.close?.()?.catch?.(() => {});
+        } catch (_) {
+          // ignore close error
+        }
+      }
+    }
     function end(reason) {
       over = true;
       clearTimeout(timer);
-      stream?.getTracks().forEach(t => t.stop());   // the phone's own recording light goes off
+      clearMeter();
+      stream?.getTracks().forEach(t => t.stop());   // the phone's own recording light goes off before speech plays
       ended(reason);
     }
     function stop(reason) {
@@ -169,6 +186,45 @@
       if (recorder?.state === 'recording') recorder.stop();
       else if (!recorder) stop();   // pressed again before the microphone was on
     };
+    function watchSilence(got) {
+      const AC = root.AudioContext || root.webkitAudioContext;
+      if (!AC) return;
+      try {
+        const ctx = new AC();
+        audioCtx = ctx;
+        const src = ctx.createMediaStreamSource(got);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        src.connect(analyser);
+        const buf = new Uint8Array(analyser.fftSize);
+        let heardSpeech = false;
+        let quietSince = 0;
+        const nowMs = () => (root.performance?.now ? root.performance.now() : Date.now());
+        const startedAt = nowMs();
+        meterTimer = setInterval(() => {
+          if (over) return clearMeter();
+          analyser.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / buf.length);
+          const now = nowMs();
+          if (rms >= 0.02) {
+            heardSpeech = true;
+            quietSince = 0;
+          } else if (heardSpeech && rms < 0.012) {
+            if (!quietSince) quietSince = now;
+            else if (now - quietSince >= silenceMs) stop.finish();
+          } else if (followUp && !heardSpeech && now - startedAt >= initialSilenceMs) {
+            stop('');
+          }
+        }, 100);
+      } catch (_) {
+        clearMeter();
+      }
+    }
     (async () => {
       try {
         const got = await root.navigator.mediaDevices.getUserMedia({ audio: true });
@@ -179,18 +235,27 @@
         recorder.ondataavailable = e => {
           if (e.data?.size) parts.push(e.data);
         };
-        recorder.onerror = () => stop('Recording stopped. Type your request, or press the microphone to try again.');
+        recorder.onerror = () => stop(followUp ? '' : 'Recording stopped. Type your request, or press the microphone to try again.');
         recorder.onstop = () => {
           if (over) return;
           end();
-          took(new Blob(parts, { type: recorder.mimeType || type || 'audio/mp4' }));
+          took(new Blob(parts, { type: recorder.mimeType || type || 'audio/mp4' }), cut);
         };
         recorder.start();
-        timer = setTimeout(stop.finish, 20000);
+        watchSilence(got);
+        timer = setTimeout(() => {
+          cut = true;
+          stop.finish();
+        }, 20000);
         began();
       } catch (e) {
-        stop(e?.name === 'NotAllowedError' ? 'The microphone is blocked for this page. Allow it in the browser’s settings, or type your request.'
-          : 'No microphone could be used. Type your request.');
+        stop(
+          followUp
+            ? ''
+            : e?.name === 'NotAllowedError'
+              ? 'The microphone is blocked for this page. Allow it in the browser’s settings, or type your request.'
+              : 'No microphone could be used. Type your request.'
+        );
       }
     })();
     return stop;
