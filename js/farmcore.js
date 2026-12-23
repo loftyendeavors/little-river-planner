@@ -4869,7 +4869,8 @@
     const fire = ran + fill;
     /* Hours unread that could hold gas: never "none" and never one figure. Both ends, from what the hours read show to that and
        the whole of the unread ones. The one night they hold none: Heat 1 was carrying a house the backup stayed out of. */
-    const could = known ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : null;
+    // (only an outside for the whole night can size them: a mean of the hours that were read says nothing of the others)
+    const could = known && finite(rec.outNightF) ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : null;
     if (unread > BACKUP.lostH && could !== 0 && (holding || (rec.h1NightH || 0) < BACKUP.heatH)) {
       if (could === null) return { kind: 'cant', gaps: true };
       const seen = loss === null ? 0 : loss - fill;

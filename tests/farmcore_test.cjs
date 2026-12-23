@@ -131,21 +131,38 @@ const OUTCOMES = [
     [false, heat1, near, 'all', 'range', 'fill',     'nothing read: from none to the whole night'],
   ]),
 ];
-const outcome = (fires, heat1, near, unread, more = {}) => {
-  const u = UNREAD[unread], all = unread === 'all';
-  return F.backupDay(night({ fires: fires ? fired(6, 5.8, 41, all ? 600 : 120) : [], uncountedH: u, outNightF: 38,
-    nightF: all ? null : near ? 43 : 52, nightLowF: all ? null : near ? 40 : 48, h1NightH: heat1 && !all ? 2.9 : 0, ...more }), 40);
+// How much of the night the outside is known for: all of it (the service's own mean), only the hours that were read (the
+// planner's mean of them), or none. With hours unread, only the first can size what they could hold.
+const OUTSIDE = { whole: [38, null], read: [null, 38], none: [null, null] };
+const outcome = (fires, heat1, near, unread, outside = 'whole') => {
+  const u = UNREAD[unread], all = unread === 'all', [outNightF, out] = OUTSIDE[outside];
+  return F.backupDay(night({ fires: fires ? fired(6, 5.8, 41, all ? 600 : 120) : [], uncountedH: u, outNightF,
+    nightF: all ? null : near ? 43 : 52, nightLowF: all ? null : near ? 40 : 48, h1NightH: heat1 && !all ? 2.9 : 0 }), 40, out);
 };
-t('every mix of firings, Heat 1, unread hours and warmth comes out as the table says', () => {
+// what a row of the table becomes where the outside of the whole night is not known
+const without = ([fires, heat1, near, unread, kind], outside) => {
+  if (unread !== 'none') return !fires && heat1 && !near && unread !== 'all' ? 'none' : 'cant';
+  if (outside === 'read') return kind;
+  return fires ? 'about' : 'none';   // every hour read and no heat loss to check against: the firings alone
+};
+t('every mix of firings, Heat 1, unread hours, warmth and outside known comes out as the table says', () => {
   assert.equal(new Set(OUTCOMES.map(r => r.slice(0, 4).join())).size, 32);
-  for (const [fires, heat1, near, unread, kind, ends, why] of OUTCOMES) {
-    const v = outcome(fires, heat1, near, unread), at = `${fires ? 'firings' : 'no firing'}, ${heat1 ? 'Heat 1 held' : 'no Heat 1'}, ${near ? 'near' : 'above'}, ${unread} unread (${why}): ${JSON.stringify(v)}`;
-    assert.equal(v.kind, kind, at);
+  for (const row of OUTCOMES) for (const outside of Object.keys(OUTSIDE)) {
+    const [fires, heat1, near, unread, kind, ends, why] = row, v = outcome(fires, heat1, near, unread, outside);
+    const at = `${fires ? 'firings' : 'no firing'}, ${heat1 ? 'Heat 1 held' : 'no Heat 1'}, ${near ? 'near' : 'above'}, ${unread} unread, outside ${outside} (${why}): ${JSON.stringify(v)}`;
+    assert.equal(v.kind, outside === 'whole' ? kind : without(row, outside), at);
+    const held = heat1 && !near && !fires && unread !== 'all';
+    // where unread hours could hold gas the answer is never "none" or one figure: both ends that hold them, or no count
+    if (unread === 'none' || held) continue;
+    if (outside !== 'whole') { assert.deepEqual(v, { kind: 'cant', gaps: true }, at); continue; }
     const fill = 0.0128 * (40 + 5.5 - 38) * UNREAD[unread];
     if (ends === 'fill') assert.ok(v.low === 0 && Math.abs(v.high - fill) < 0.001, at);
-    // where unread hours could hold gas the answer is never "none" or one figure, and its upper end holds them
-    if (unread !== 'none' && !(heat1 && !near && !fires && unread !== 'all')) assert.ok(v.kind === 'range' && v.high >= fill - 0.001, at);
+    assert.ok(v.kind === 'range' && v.high >= fill - 0.001, at);
   }
+});
+t('a mild early morning does not stand for the night that was not read', () => {
+  const cut = night({ fires: [], nightH: 5.5, uncountedH: 0, nightF: 53, nightLowF: 48, h1NightH: 0, openNightH: 0, outNightF: null });
+  assert.deepEqual(F.backupDay(cut, 40, 46.7, '2026-12-18'), { kind: 'cant', gaps: true });
 });
 t('a night that stopped being read while the house was cooling is not "did not light"', () => {
   const v = F.backupDay(night({ fires: [], uncountedH: 6, nightF: 50, nightLowF: 46, outNightF: 36 }), 40);
