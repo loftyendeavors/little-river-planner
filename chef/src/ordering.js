@@ -161,6 +161,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
   const choice = (row,id = variant.get(rowKey(row))||'') => id ? (row.varieties||[]).find(v => v.id===id) || null : null
   const priceOf = (row,pick) => pick?.cents ?? row.cents
   const minOf = (row,pick) => pick?.min ?? row.min
+  const offered = (row,pick) => Math.max(0,Math.min(row.remaining,pick?.remaining ?? row.remaining))
   const cropRemaining = row => row.remaining - cart.filter(x => x.row === row.row && x.unit === row.unit).reduce((n,x) => n+x.amount,0)
   const remaining = (row,id = variant.get(rowKey(row))||'') => {
     const cropLeft = cropRemaining(row)
@@ -206,7 +207,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
               ? '<small class="co-status" role="status">Asked. The farm will answer.</small>'
               : button('ask',sending ? 'Sending…' : 'Ask for more',`class="co-link"${sending?' disabled':''}`))
           : ''}</div>`
-    const pendingText = noteState?.status==='error' ? askNote(row,pick,mon(day),most,wrong?.ask||0) : ''
+    const pendingText = noteState?.status==='error' ? askNote(row,pick,mon(day),offered(row,pick),wrong?.ask||0) : ''
     const askError = noteState?.status==='error' && noteState.text===pendingText ? `<small class="co-wrong" role="alert">${esc(noteState.error)}</small>` : ''
     const varieties = row.varieties || []
     return `<article class="co-card${amount?' co-in':''}" data-i="${i}">
@@ -274,9 +275,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
     if (asked.get(aKey)?.status === 'sending') return
     if (problem && (problem.key !== key || problem.variant !== id)) problem = null
     const wrong = problem?.key===key && problem?.variant===id && problem.ask ? problem : null
-    const l = current(row)
-    const most = (l?.amount||0) + Math.max(0,remaining(row,id))
-    const text = askNote(row,pick,week,most,wrong?.ask||0)
+    const text = askNote(row,pick,week,offered(row,pick),wrong?.ask||0)
     const noteId = askIdFor(aKey,text)
     asked.set(aKey,{status:'sending',text})
     if (phase === 'shop') paint()
@@ -284,7 +283,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
       await ask(text,noteId)
       clearAskId(aKey,text)
       asked.set(aKey,{status:'sent',text})
-      if (problem?.key===key && problem?.variant===id) problem = null
+      if (wrong && problem === wrong) problem = null
     } catch (e) {
       asked.set(aKey,{status:'error',text,error:e?.message || 'Could not send note. Try again.'})
     }
@@ -339,6 +338,17 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
         if (match && match.offer.unit===preferred.unit) day = match.day
         else { focusRow = null; error = 'This week’s offer changed. Check dates and quantities before ordering.' }
         preferred = null
+      }
+      if (day) {
+        const live = rows()
+        for (const [k,id] of variant) {
+          const row = live.find(r => rowKey(r) === k)
+          if (!row || (id && !choice(row,id))) variant.delete(k)
+        }
+        if (problem) {
+          const row = live.find(r => rowKey(r) === problem.key)
+          if (!row || (problem.variant && !choice(row,problem.variant))) problem = null
+        }
       }
       phase = next
       move()

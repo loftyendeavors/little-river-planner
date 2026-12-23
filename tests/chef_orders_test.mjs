@@ -484,3 +484,81 @@ test('old sheets without variety limits or prices keep working as before, and re
   assert.equal(readPublished({sheet:nanPrice}),undefined);
 });
 
+test('refresh falls back when a selected variety disappears, in-flight ask keeps newer edits, and ask notes cite the menu offer',async()=>{
+  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
+  const {mountOrders} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
+    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+
+  // 1. Selected variety removed on refresh with empty basket falls back to Farm's choice.
+  let menu = {
+    restaurant:'Wicked Oyster',dates:['2027-08-18'],orders:[],
+    weeks:[{week:'2027-08-16',items:[
+      {row:'lettuce',name:'Lettuce',photo:'',unit:'head',kind:'veg',min:2000,cents:175,cap:114000,remaining:114000,
+        varieties:[{id:'meadow',name:'Meadow Tide',photo:'',min:2000,cents:175,cap:2000,remaining:2000}]}
+    ]}]
+  };
+  await mountOrders(host,async()=>menu,()=>'');
+  host.onchange({target:{tagName:'SELECT',id:'',value:'meadow',closest:()=>({dataset:{i:'0'}})}});
+  assert.match(host.innerHTML,/Up to 2 heads more this week/);
+  menu = structuredClone(menu);
+  menu.weeks[0].items[0].varieties = [];
+  await host.onclick({target:{closest:()=>({dataset:{do:'reload'}})}});
+  assert.match(host.innerHTML,/Up to 114 heads more this week/);
+  assert.doesNotMatch(host.innerHTML,/None left to order this week/);
+  assert.doesNotMatch(host.innerHTML,/data-do="more"[^>]*disabled/);
+
+  // 2 & 3. Menu offer in note despite unsent basket lines, retry error matching, and keeping newer input during in-flight send.
+  const cukMenu = {
+    restaurant:'Wicked Oyster',dates:['2026-06-30'],orders:[],
+    weeks:[{week:'2026-06-29',items:[
+      {row:'cucumbers',name:'Cucumbers',photo:'',unit:'lb',kind:'veg',min:1000,cents:400,cap:10000,remaining:10000,
+        varieties:[{id:'quirk',name:'Quirk',photo:'',min:1000,cents:400,cap:9000,remaining:9000}]}
+    ]}]
+  };
+  const notes = [];
+  let release, failNext = false;
+  let gate = null;
+  await mountOrders(host,async()=>cukMenu,()=>'',undefined,undefined,undefined,async(text,id)=>{
+    notes.push({text,id});
+    if (gate) await gate;
+    if (failNext) {
+      failNext = false;
+      throw Error('Delivery unconfirmed.');
+    }
+  });
+  const pick = val => host.onchange({target:{tagName:'SELECT',id:'',value:val,closest:()=>({dataset:{i:'0'}})}});
+  const type = (val,valid) => host.onchange({target:{tagName:'INPUT',value:String(val),valueAsNumber:Number(val),validity:{valid,badInput:false},closest:()=>({dataset:{i:'0'}})}});
+  const click = op => host.onclick({target:{closest:()=>({dataset:{do:op},closest:()=>({dataset:{i:'0'}})})}});
+
+  // Put 8 lb of Farm's choice in unsent basket, then ask for 20 lb of Quirk: note must cite menu offer (9 lb), not 2 lb.
+  type('8',true);
+  pick('quirk');
+  assert.match(host.innerHTML,/Up to 2 lb more this week/);
+  type('20',false);
+  failNext = true;
+  await click('ask');
+  assert.equal(notes[0].text,'Could we get 20 lb of Quirk cucumbers for the week of June 29? The page offers 9 lb.');
+  assert.match(host.innerHTML,/Delivery unconfirmed\./);
+
+  // Retry 20 lb while typing 30 lb before the 20 lb send resolves: 30 lb stays visible instead of being wiped.
+  gate = new Promise(r => { release = r; });
+  const pendingAsk = click('ask');
+  type('30',false);
+  release();
+  await pendingAsk;
+  gate = null;
+  assert.equal(notes[1].id,notes[0].id);
+  assert.match(host.innerHTML,/Ask for 30 lb/);
+  assert.doesNotMatch(host.innerHTML,/Asked\. The farm will answer\./);
+
+  // With 10 lb of Farm's choice in the unsent basket, Quirk still cites "The page offers 9 lb." (not "None left").
+  pick('');
+  type('10',true);
+  pick('quirk');
+  type('20',false);
+  await click('ask');
+  assert.equal(notes[2].text,'Could we get 20 lb of Quirk cucumbers for the week of June 29? The page offers 9 lb.');
+});
+
+
