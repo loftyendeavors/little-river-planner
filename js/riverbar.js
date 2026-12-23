@@ -264,14 +264,31 @@
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
   }
   // Nobody looks the words over before they go, so words that hold a customer, a customer's request or money stay here.
+  // A customer is known by any telling word of the name, as a grower would shorten it. Common words, and the farm's own
+  // gardens, crops and varieties, tell nothing unless the whole name is said.
+  const NUMBER = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)';
+  const MONEY = new RegExp(
+    '[$¢]|\\b(?:dollars?|bucks|cents)\\b|\\b' + NUMBER + ' ?(?:each|apiece|(?:an?|per|the|/) ?(?:lbs?|pounds?|heads?|bunch(?:es)?|cases?|box(?:es)?|pints?|quarts?|bags?|stems?|ounces?|oz)|/ ?(?:lbs?|pounds?|ea))\\b' +
+      '|(?=.*\\b' + NUMBER + '\\b).*\\b(?:prices?|priced|pric(?:ey|ing)|charg(?:e|es|ed|ing)|sell(?:s|ing)?|sold|worth|pay(?:s|ing)?|paid|costs?|fair|owes?|owed)\\b',
+    'i'
+  );
+  const COMMON = new Set(
+    'the and restaurant restaurants group inn cafe bistro kitchen bar bars grill grille market markets club hotel resort house houses farm farms garden gardens field beach table food foods fresh local green water north south east west little big new old cape cod island river llc inc company catering private chef chefs'.split(' ')
+  );
   function keptHere(text) {
-    if (/\$\s*\d|\b\d+(?:\.\d+)?\s*(?:dollars?|bucks)\b|\b(?:chef|restaurant|customer|buyer)s?\b/i.test(text)) return true;
+    if (MONEY.test(text) || /\b(?:chef|restaurant|customer|buyer)s?\b/i.test(text)) return true;
     const plan = A.state.plan,
-      words = ' ' + actions.norm(text) + ' ';
-    const names = [...(plan.customers || []).map(c => c?.name), ...(plan.lrfNext?.buyerDemand || []).map(d => d?.buyer)];
-    return names.some(name => {
-      const short = actions.norm(name).replace(/^the /, '').replace(/(?: (?:restaurant|group|inn|cafe|llc|inc))+$/, '');
-      return short.length > 2 && (words.includes(' ' + short + ' ') || words.includes(' ' + short + 's '));
+      parts = name => actions.norm(name).split(' ').filter(Boolean),
+      said = parts(text),
+      saidWord = w => said.includes(w) || said.includes(w + 's');
+    const eng = A.seenEngine();
+    const own = new Set([...plan.gardens, ...plan.varieties, ...plan.varieties.map(v => eng.crop(v.cropId))].flatMap(x => parts(x?.name)));
+    return [...(plan.customers || []).map(c => c?.name), ...(plan.lrfNext?.buyerDemand || []).map(d => d?.buyer)].some(name => {
+      const words = parts(name);
+      return (
+        (words.length && (' ' + said.join(' ') + ' ').includes(' ' + words.join(' ') + ' ')) ||
+        words.some(w => w.length > 2 && !COMMON.has(w) && !own.has(w) && !own.has(w.replace(/e?s$/, '')) && saidWord(w))
+      );
     });
   }
   const SONNET = 'claude-sonnet-5.6';

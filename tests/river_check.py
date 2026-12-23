@@ -416,12 +416,18 @@ def run(browser, width):
           "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old, [width, ev("calls"), body.inner_text(), ev(count), old])
     check("the planner can still be searched for the same words", body.locator("button", has_text="Search the planner").count() == 1)
     # Nobody looks the words over before they go: a customer, a customer's request or money is never sent, nor is a search.
-    ev("LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), {id:'c-test', name:'The Tern Restaurant'}]")
-    for q in ("Does the Tern like bitter greens?", "The chef wants 8 lb tomatoes by Tuesday", "Is $4 fair for a head of lettuce?", "Find Moon Rocket"):
+    ev("LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), {id:'c-test', name:'The Tern Restaurant'}, {id:'c-test2', name:'Hartwood Bistro'}, {id:'c-test3', name:'Tomato House'}]")
+    for q in ("Does the Tern like bitter greens?", "Does Hartwood want chard this week?", "The chef wants 8 lb tomatoes by Tuesday", "Is $4 fair for a head of lettuce?",
+              "Is 4.50 a pound fair for lettuce?", "I'm getting 3 each for heads", "Should heads go for four a pound", "Find Moon Rocket"):
         ask(q)
         kept = "stay in the planner" in body.inner_text()
         check("not sent to the AI: " + q, ev("calls.length") == 1 and kept == (not q.startswith("Find")) and body.locator("button", has_text="Search the planner").count() == 1, body.inner_text())
-    ev("LRFApp.state.plan.customers = LRFApp.state.plan.customers.filter(c => c.id !== 'c-test')")
+    ev("window.script = [{topic:'map', answer:'Two leaves.'}]")
+    ask("Why do my tomato leaves in House A curl at 6 weeks?")
+    body.get_by_text("Two leaves.").wait_for()
+    check("a crop or garden word inside a customer's name does not hold a question back", ev("calls.length") == 2)
+    ev("window.script = null; calls.length = 1")
+    ev("LRFApp.state.plan.customers = LRFApp.state.plan.customers.filter(c => !String(c.id).startsWith('c-test'))")
     ask("We brought in 8 lb tomatoes from House A bed 2")
     body.locator("button", has_text="Review harvest").click()
     check("AI can suggest a workflow but its number cannot enter the local draft",
