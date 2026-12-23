@@ -2,7 +2,7 @@
 
 **His word, 5:30 pm, on round 2:** "we will need multiple iteration to perfect this since its so critical to the function of the app, it has to look and work great, and be adaptable as we inevitably change things. prepare for at least 5 round of iterative improvement and brainstorming", and "so far its looking great". So round 2 is the base and nothing is final. This is a plan, not a fence: his notes on a round come before what is listed for the next.
 
-**Start from `round-2/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). Issue #1128 holds the state.
+**Start from the newest round's folder, `round-3/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). Its two questions, what Today leads with and how a pick is recorded, wait for his answer. Issue #1128 holds the state.
 
 ## Every round
 1. Begins with his words on the last one, each answered in the drawing or refused with a reason.
@@ -22,15 +22,15 @@
 More rounds if he wants them. A round can be said to be done early.
 
 ## The jobs, counted from the app's icon
-| Job | Round 2 | Aim |
-|---|---|---|
-| Raise a house's set point 4° and send it | 7 presses (Houses, the house, + four times, Send) | No more than this; try hold-to-run and a pressed number |
-| Tick a job on Today | 1 | 1 |
-| See what is in a named bed | 3 (Map, garden, bed) | 3 |
-| Step to the next bed | 1 | 1 |
-| Record a pick | not drawn | 3 and the figure typed |
-| Run a zone now | not drawn under the bar | 4 |
-| Walk a house | not drawn under the bar | the walk's own round |
+| Job | Round 2 | Round 3 | Aim |
+|---|---|---|---|
+| Raise a house's set point 4° and send it | 7 | 3, held (7, pressed one by one) | 3 |
+| Tick a job on Today | 1 | 1 | 1 |
+| See what is in a named bed | 3 | 3 (1 from a job on Today) | 3 |
+| Step to the next bed | 1 | 1 | 1 |
+| Record a pick | not drawn | 2 and the figure, then 1 a crop | 2 |
+| Run a zone now | not drawn under the bar | 4 | 4 |
+| Walk a house | not drawn under the bar | not drawn | the walk's own round |
 
 ## What a drawing cannot settle
 Safari's bars and keyboard, saving with no signal, a real send, speed on his phone. Recommendation, for him to decide after round 4: build the bar and Today on the preview site, not in the live planner, so rounds 6 and 7 are tried on the real thing. Until he says so, nothing is built.
