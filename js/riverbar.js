@@ -2238,7 +2238,10 @@
     if (stopVoice) return (stopVoice.finish || stopVoice)();
     if (request && request === writing) return;
     const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
-    if (!followUp) stopWork();
+    if (!followUp) {
+      stopWork();
+      if (service()) root.LRFScoutVoice.warm(service());
+    }
     const ctl = (request = new AbortController());
     const ready = await root.LRFRiverWalk.state(Recognition);
     if (ctl.signal.aborted) return;

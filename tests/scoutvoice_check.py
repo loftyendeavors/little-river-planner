@@ -147,6 +147,10 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     check("Scout says it to its end, and then says so", got[0] is True and got[1] >= 550 and asked == ['{"text":"Shall I save it?"}'], [got, asked])
     got = page.evaluate(SAY, 200)
     check("stopping her stops her at once", got[0] is None and got[1] < 500, got)
+    said = len(asked)
+    page.evaluate("s => LRFScoutVoice.warm({ base: s, key: 'k' })", SERVICE)
+    page.wait_for_timeout(200)
+    check("the voice is not asked to warm up just after she has spoken", len(asked) == said, asked)
     reply["status"] = 429
     got = page.evaluate(SAY, 0)
     check("no voice from the service: the page is told at once, to use the device's own", got[0] is False and got[1] < 1000, got)

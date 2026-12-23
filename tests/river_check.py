@@ -415,7 +415,7 @@ def run(browser, width):
     ev("""() => {
       window.calls = [];
       // her own voice and the live line are out of reach here: the device's voice and the recording do the work
-      window.LRFScoutVoice = { wake() {}, canHear: () => false, say: (s, text, done) => (done(false), () => {}) };
+      window.LRFScoutVoice = { wake() {}, warm() {}, canHear: () => false, say: (s, text, done) => (done(false), () => {}) };
       LRFApp.sync = () => ({ riverEnabled:() => true });
       LRFApp.linkService = () => ({ base:'https://lrf-plan-sync.test-account.workers.dev', key:'fixture' });
       const original = window.fetch;
@@ -1319,7 +1319,7 @@ def run(browser, width):
     ev("""() => {
       const film = window._film = [], lines = window._lines = [];
       window.LRFScoutVoice = {
-        wake() {}, canHear: () => true,
+        wake() {}, warm() {}, canHear: () => true,
         say(s, text, done) { const one = { text, done, stopped: false }; film.push(one); return () => { one.stopped = true; }; },
         hear(s, on) {
           const line = { on, stopped: false, off: false };

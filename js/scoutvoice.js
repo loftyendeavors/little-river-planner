@@ -7,7 +7,8 @@
   'use strict';
   const RATE = 16000;                                  // what the listener takes: 16-bit, one channel
   const LONGEST = 20000, QUIET = 1200, WAIT = 5000, JOIN = 3000;    // milliseconds
-  let ctx = null;
+  const COOLS = 240000;                                // and how long after a reply the voice is still quick
+  let ctx = null, used = 0;
 
   /** Safari lets a page make sound only where a press has started it: call this inside the press on the microphone or on "Listen". */
   function wake() {
@@ -25,6 +26,13 @@
     method: 'POST', signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     headers: { Authorization: 'Bearer ' + service.key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body
   });
+
+  /** After a quiet spell the first reply takes a second or more longer. So when he starts to speak, one word is asked for and thrown away. */
+  function warm(service) {
+    if (Date.now() - used < COOLS) return;
+    used = Date.now();
+    call(service, '/say', undefined, JSON.stringify({ text: 'Yes.' })).then(got => got.arrayBuffer()).catch(() => {});
+  }
 
   /**
    * Say one reply in Scout's voice. done(true) when it has been said to its end, done(false) when it could not be started (use the
@@ -45,6 +53,7 @@
     (async () => {
       const got = await call(service, '/say', ctl.signal, JSON.stringify({ text }));
       if (!got.ok) throw Error();
+      used = Date.now();
       const sound = await out.decodeAudioData(await got.arrayBuffer());
       session('playback');
       if (out.state !== 'running') await out.resume();
@@ -247,5 +256,5 @@
     return stop;
   }
 
-  root.LRFScoutVoice = { wake, say, hear, canHear };
+  root.LRFScoutVoice = { wake, warm, say, hear, canHear };
 })(window);
