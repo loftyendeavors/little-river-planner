@@ -9,7 +9,8 @@ Started December 23, 2026, on the owner's word that the designs feel "a bit outd
 | `tools.md` | Every tool, plugin and skill looked at, with a verdict |
 | `rating-board-1/` | 56 working designs for the owner to rate. `build.py` puts it together from its parts |
 | `rating-board-2/` | 47 still drawings of widgets and whole home pages, rated December 23, 2026; `ratings.md` is his answer |
-| `home-page-2/` | The home page drawn from what he rated best, laptop and phone, waiting for his "keep it". `home-page-1/` is the drawing before it |
+| `scout-guide-1/` | Scout taking him through the day's jobs, as a film. First drawing |
+| `home-page-4/` | The home page, newest drawing, with its movement as a film. `home-page-3/` holds its rules, a quiet day, a winter day and the empty states; `home-page-1/` and `home-page-2/` came before |
 
 ## How a round uses it
 
