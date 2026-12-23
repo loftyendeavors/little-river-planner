@@ -91,6 +91,18 @@ t('climbs left out because Heat 1 was not read are never a single figure: both e
   assert.ok(Math.abs(few.high - 20 * 5.8 * 0.79 / 60) < 0.01, JSON.stringify(few));
   assert.equal(F.backupDay(night({ unsure: fired(3, 5, 55) }), 40).kind, 'about');   // climbs far from the setting were never the backup
 });
+t('unread hours are charged to the backup only where the read hours show it holding the house', () => {
+  const warm = night({ fires: [], nightF: 62, nightLowF: 60, h1NightH: 2.9, uncountedH: 2 });
+  assert.equal(F.backupDay(warm, 40).kind, 'none');   // Heat 1 held the house far above it: it could not have lit
+  const low = F.backupDay(night({ fires: [], nightF: 41, nightLowF: 40, uncountedH: 2, outNightF: 30 }), 40);
+  assert.ok((low.high ?? low.hours) >= 0.0128 * 15.5 * 2 - 0.001, JSON.stringify(low));   // down at the setting: the hours are filled
+  assert.equal(F.backupDay(night({ fires: [], nightF: null, nightLowF: null, uncountedH: 9 }), 40).kind, 'about');   // nothing read at all
+});
+t('a mostly unread night with the firings fitting the hours read is an estimate, not another heater', () => {
+  const v = F.backupDay(night({ fires: fired(4, 5.8), uncountedH: 7 }), 40);
+  assert.equal(v.kind, 'about', JSON.stringify(v));
+  assert.ok(Math.abs(v.hours - (4 * 5.8 * 0.79 / 60 + 0.0128 * 15.5 * 7)) < 0.01, JSON.stringify(v));
+});
 // ── who stands where, through the engine ──
 t('House A with no zones set gets one proposed zone for its one crop; its tomatoes are read from the engine', () => {
   const u = F.units(eng, A, DATE);

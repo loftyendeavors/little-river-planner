@@ -4845,13 +4845,16 @@
     const blind = unsure.length > 0 || (rec.h1UnreadH || 0) >= BACKUP.heatH;
     const outF = finite(rec.outNightF) ? rec.outNightF : out, per = rec.lossPerF, unread = rec.uncountedH || 0, read = Math.max(0, rec.nightH - unread);
     const above = finite(outF) && finite(rec.nightF) ? rec.nightF - outF : null;
-    // hours with no readings are filled from the setting and the night outside, into both ways of counting
-    const known = finite(outF) && finite(per), fill = known ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : 0;
+    // hours with no readings are filled from the setting and the night outside, into both ways of counting, where the hours that
+    // were read show the backup holding the house (a climb that may have been its own, or a low within its reach) or none were
+    const holding = !read || lit.length > 0 || unsure.length > 0 || (finite(rec.nightLowF) && rec.nightLowF <= setting + BACKUP.over);
+    const known = finite(outF) && finite(per), fill = known && holding ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : 0;
     const loss = known && (above !== null || !read) ? Math.max(0, per * (above || 0) * read - (rec.h1NightH || 0)) + fill : null;
     // nothing lit, and the house never came down to where it would have
     const idle = !lit.length && !fill && finite(rec.nightLowF) && rec.nightLowF > setting + BACKUP.over;
     const far = above !== null && above >= BACKUP.farF;
-    const steady = far && (rec.h1NightH || 0) < BACKUP.heatH && loss !== null && ran < loss / 4;
+    // (the firings are of the hours read, so they are held to the loss of those hours alone)
+    const steady = far && read > 0 && (rec.h1NightH || 0) < BACKUP.heatH && loss !== null && ran < (loss - fill) / 4;
     const open = rec.openNightH >= BACKUP.openH && !(idle && above !== null && !far);
     if (steady || open) return blind && !open ? { kind: 'cant', unread: true } : { kind: 'cant' };
     const fire = ran + fill;

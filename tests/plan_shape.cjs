@@ -828,6 +828,10 @@
     'lrfNext.houses.*.gear.*.gone': 'bool',
     'lrfNext.houses.*.gear.*.n': 'number',
     'lrfNext.houses.*.gear.*.atF': 'number',
+    'lrfNext.houses.*.gear.*.was': 'list',        // #1133: a backup thermostat's earlier settings, each in force before its day
+    'lrfNext.houses.*.gear.*.was[]': 'object',
+    'lrfNext.houses.*.gear.*.was[].to': 'text',
+    'lrfNext.houses.*.gear.*.was[].atF': 'number',
     'lrfNext.houses.*.gear.*.btu': 'number',
     'lrfNext.houses.*.gear.*.long': 'number',
     'lrfNext.houses.*.gear.*.gap': 'number',
