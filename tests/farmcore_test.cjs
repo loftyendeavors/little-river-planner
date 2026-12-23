@@ -161,6 +161,20 @@ t('unread hours that cannot be sized give no count; hours that could hold no gas
   assert.equal(F.backupDay(night({ uncountedH: 0.2 }), 40).kind, 'about');
 });
 
+t('a finished day whose readings stopped in the evening has the rest of its night unread', () => {
+  const cut = night({ fires: [], uncountedH: 0, nightH: 5.5, nightF: 50, nightLowF: 46, outNightF: 36 });
+  const a = F.backupDay(cut, 40, null, '2026-12-18');
+  assert.equal(a.kind, 'range', JSON.stringify(a));   // "up to about $1", not "did not light"
+  assert.ok(a.low === 0 && Math.abs(a.high - 0.0128 * 9.5 * 3.5) < 0.001, JSON.stringify(a));
+  const b = F.backupDay(night({ fires: fired(13, 5.8), nightH: 5.5, uncountedH: 0 }), 40, null, '2026-12-18');
+  assert.equal(b.kind, 'range', JSON.stringify(b));
+  assert.deepEqual([b.low, b.high].map(h => Math.round(h * 1.5 * 1.977)), [3, 5]);
+  assert.equal(F.backupDay(cut, 40).kind, 'none');   // today's record: the hours to come are not unread
+  // the night the clocks go forward has 8 hours, the night they go back 10
+  assert.equal(F.backupDay({ ...cut, nightH: 8 }, 40, null, '2027-03-14').kind, 'none');
+  assert.equal(F.backupDay({ ...cut, nightH: 9 }, 40, null, '2026-11-01').high, 0.0128 * 9.5 * 1);
+});
+
 // ── who stands where, through the engine ──
 t('House A with no zones set gets one proposed zone for its one crop; its tomatoes are read from the engine', () => {
   const u = F.units(eng, A, DATE);

@@ -4836,14 +4836,23 @@
   /* One day of one house. rec: the service's record. setting: the thermostat's that day. out: the night's outside mean where the
      record has none. { kind: 'about', hours, lit } | { kind: 'range', low, high, lit } | { kind: 'none' } | { kind: 'cant', unread?, gaps? };
      null when there is nothing to go by. */
-  function backupDay(rec, setting, out = null) {
+  /* The hours of 8 pm to 5 am that a farm day holds: 8 the night the clocks go forward (second Sunday of March), 10 the night
+     they go back (first Sunday of November). */
+  function nightHoursOf(date) {
+    const [y, m, d] = date.split('-').map(Number), first = 1 + (7 - new Date(Date.UTC(y, m - 1, 1)).getUTCDay()) % 7;
+    return m === 3 && d === first + 7 ? 8 : m === 11 && d === first ? 10 : 9;
+  }
+  /* finished: the record's date where that day is over. A record built while its day was under way counts its night only up to
+     the last reading; what came after is unread. */
+  function backupDay(rec, setting, out = null, finished = null) {
     if (!rec || !finite(setting) || !Array.isArray(rec.fires) || !finite(rec.nightH)) return null;
     const near = f => f[1] <= setting + BACKUP.over, hoursOf = list => list.reduce((a, f) => a + f[2], 0) * BACKUP.ratio / 60;
     const lit = rec.fires.filter(near), ran = hoursOf(lit);
     // climbs the service could not count because Heat 1 was not read: they may have been the backup, or Heat 1 itself
     const unsure = (Array.isArray(rec.unsure) ? rec.unsure : []).filter(near), more = hoursOf(unsure);
     const blind = unsure.length > 0 || (rec.h1UnreadH || 0) >= BACKUP.heatH;
-    const outF = finite(rec.outNightF) ? rec.outNightF : out, per = rec.lossPerF, unread = rec.uncountedH || 0, read = Math.max(0, rec.nightH - unread);
+    const nightH = finished ? Math.max(rec.nightH, nightHoursOf(finished)) : rec.nightH, unread = (rec.uncountedH || 0) + (nightH - rec.nightH);
+    const outF = finite(rec.outNightF) ? rec.outNightF : out, per = rec.lossPerF, read = Math.max(0, nightH - unread);
     const above = finite(outF) && finite(rec.nightF) ? rec.nightF - outF : null;
     // hours with no readings are filled from the setting and the night outside, into both ways of counting, where the hours that
     // were read show the backup holding the house (a climb that may have been its own, or a low within its reach) or none were

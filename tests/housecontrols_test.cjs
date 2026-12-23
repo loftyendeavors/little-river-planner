@@ -30,7 +30,10 @@ same('an output sends its mode and offset together; a vent only what moved', [HC
   const one = HC.putThing(start, undefined, 'backup', { atF: 45 }, at(20));
   const two = HC.putThing(start, one, 'backup', { atF: 46 }, at(20)), three = HC.putThing(start, two, 'backup', { atF: 42 }, at(22));
   same('a backup thermostat’s earlier settings are kept, each with the day it was changed, one a day (#1133)', three.gear.backup.was, [{ to: '2026-12-20', atF: 40 }, { to: '2026-12-22', atF: 46 }]);
-  check('a change of its size keeps no earlier setting', HC.putThing(start, undefined, 'backup', { btu: 100000 }, at(20)).gear.backup.was === undefined, null);
+  const out = HC.putThing(start, one, 'backup', { by: 'none' }, at(22)), back = HC.putThing(start, out, 'backup', { by: 'own' }, at(23));
+same('a backup taken out and put back keeps its earlier settings, and the one it was taken out at (#1133)', [out.gear.backup.gone, out.gear.backup.was, back.gear.backup.was],
+  [true, [{ to: '2026-12-20', atF: 40 }], [{ to: '2026-12-20', atF: 40 }, { to: '2026-12-23', atF: 45 }]]);
+check('a change of its size keeps no earlier setting', HC.putThing(start, undefined, 'backup', { btu: 100000 }, at(20)).gear.backup.was === undefined, null);
 }
 const C = require(path.join(path.resolve(process.argv[2] || path.join(__dirname, '..')), 'js/climate.js'));
 const prog = { daysp: 70, nitsp: 62, difsp: 65, dayst: '08:00', nitst: '19:00', difst: '04:00' };

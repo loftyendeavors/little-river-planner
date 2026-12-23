@@ -469,7 +469,7 @@
       if (!rec) continue;
       const night = ((live.hours[h.id] || {})[date] || []).filter(p => (p.hour >= 20 || p.hour < 5) && typeof p.outF === 'number');
       const setting = F.backupSetting(gear, date);
-      days[date] = F.backupDay(rec, setting, night.length ? night.reduce((a, p) => a + p.outF, 0) / night.length : null);
+      days[date] = F.backupDay(rec, setting, night.length ? night.reduce((a, p) => a + p.outF, 0) / night.length : null, date < today ? date : null);
       week.push({ rec, setting });
       per = rec.lossPerF;
     }
