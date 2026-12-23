@@ -30,6 +30,14 @@ const KNOWN = {
 };
 const LEAD = 36; // three rounds of leaf mold at 12 days each: an alert further ahead than this is counted as false
 
+/* cucumber downy mildew: the wet hours it needs at the temperature of the wet hours (ont-cdm). Partly: half of them, a choice. */
+const NEED = f => f >= 68 ? 2 : f >= 59 ? 6 : f >= 50 ? 12 : Infinity;
+function downy(n) {
+  const wet = n.hours.filter(h => h.state === 'WET');
+  if (!n.counts) return '';
+  const need = wet.length ? NEED(wet.reduce((a, h) => a + h.tempF, 0) / wet.length) : Infinity, h = n.counts.effectiveWetHours;
+  return h >= need ? 'suits' : h >= need / 2 ? 'partly' : 'no';
+}
 function nights(house, shift) {
   const out = [];
   let prior;
@@ -40,7 +48,7 @@ function nights(house, shift) {
     prior = n.nextPrior;
     const lv = id => (n.risks || []).find(r => r.id === id);
     out.push({ d, h85: n.counts ? n.counts.rh85Hours : null, wet: n.counts ? n.counts.effectiveWetHours : null, run: n.counts ? n.counts.maxContinuousWetHours : null,
-      gray: (lv('tomato-gray-mold') || {}).level, downy: (lv('cucumber-downy-mildew') || {}).level, ok: n.dataQuality.observedHours / n.dataQuality.expectedHours >= 0.5 });
+      gray: (lv('tomato-gray-mold') || {}).level, downy: downy(n), ok: n.dataQuality.observedHours / n.dataQuality.expectedHours >= 0.5 });
   }
   return out;
 }
@@ -78,7 +86,7 @@ function judge(list) {
   for (const d of list) { const g = gap(d, KNOWN.seenLeafMold); (g < 0 ? r.after : g <= LEAD ? r.hit : r.falseAlarm).push(d.slice(5)); }
   return r;
 }
-module.exports = { nights, damp, average, starts, fiveNights, judge, KNOWN, all };
+module.exports = { downy, NEED, nights, damp, average, starts, fiveNights, judge, KNOWN, all };
 if (require.main !== module) return;
 
 const show = r => `hit ${r.hit.join(' ') || '-'} | false ${r.falseAlarm.join(' ') || '-'} | after it was seen ${r.after.join(' ') || '-'}`;
@@ -102,10 +110,10 @@ console.log('\nHow much the two-week line depends on the two figures picked (Hou
   for (const win of [7, 10, 14, 21, 28]) console.log('  ' + String(win).padStart(2), 'days:', [8, 9, 10, 11, 12].map(t => { const M = average(D, win); const r = judge(starts(all.map(d => [d, M.get(d) != null && M.get(d) >= t]), 3)); return `${t} h ${r.hit.length}/${r.falseAlarm.length} first ${[...r.falseAlarm, ...r.hit].sort()[0] || '-'}`; }).join(' | ')); }
 for (const shift of [-4, 0, 4]) {
   const N = nights('B', shift), S = N.filter(n => n.d >= '2026-04-01' && n.d <= '2026-07-05' && n.ok);
-  const W = S.filter(n => n.downy === 'bad'), late = N.filter(n => n.d > '2026-07-05' && n.ok && n.downy === 'bad');
+  const W = S.filter(n => n.downy === 'suits'), late = N.filter(n => n.d > '2026-07-05' && n.ok && n.downy === 'suits');
   console.log(`\nHouse B, humidity ${shift >= 0 ? '+' : ''}${shift}: cucumber downy mildew weather, Apr 1 to Jul 5: ${W.length} of ${S.length} nights, first ${W[0] && W[0].d}, last ${W.length && W[W.length - 1].d}; with a report within reach: ${W.filter(n => n.d >= KNOWN.downyMildewNear).length}. After Jul 5: ${late.length}`);
   if (!shift) console.log('  ', W.map(n => n.d.slice(5) + ' ' + n.wet).join(', '), '\n   May 24:', JSON.stringify(N.find(n => n.d === '2026-05-24')));
 }
 const A = nights('A', 0), DA = damp('A', 0), MA = average(DA, 14), B = nights('B', 0), DB = damp('B', 0), MB = average(DB, 14);
-fs.writeFileSync(path.join(__dirname, 'replay_2026.csv'), 'house,date,humid_hours_85,wet_leaf_hours,damp_hours_day,damp_hours_two_week_average,gray_mold_level,cucumber_downy_level,enough_readings\n' +
+fs.writeFileSync(path.join(__dirname, 'replay_2026.csv'), 'house,date,humid_hours_85,wet_leaf_hours,damp_hours_day,damp_hours_two_week_average,gray_mold_level,cucumber_downy_weather,enough_readings\n' +
   [['A', A, DA, MA], ['B', B, DB, MB]].flatMap(([h, n, d, m]) => n.map(r => [h, r.d, r.h85, r.wet, d.get(r.d) == null ? '' : d.get(r.d).toFixed(1), m.get(r.d) == null ? '' : m.get(r.d).toFixed(2), r.gray || '', r.downy || '', +r.ok].join(','))).join('\n') + '\n');

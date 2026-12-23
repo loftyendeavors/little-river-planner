@@ -67,6 +67,7 @@ umaine-lb,"Maine: late blight prediction, Bulletin 2418",https://extension.umain
 unh-cdm,"UNH: cucurbit downy mildew alert, Aug 26, 2026",https://extension.unh.edu/blog/2026/08/cucurbit-downy-mildew-alert-august-26-2026,search extract,
 omafra-ppm,Ontario: powdery mildew of pepper,https://www.omafra.gov.on.ca/IPM/english/peppers/diseases-and-disorders/powdery-mildew.html,search extract,
 ab-pep,Alberta: diseases of sweet pepper,https://www.alberta.ca/diseases-of-sweet-pepper,search extract,
+ont-cdm,Ontario: downy mildew of greenhouse cucumber,https://www.ontario.ca/page/downy-mildew-greenhouse-cucumber,page summary,
 yunis,"Yunis et al. 1990, gray mold of cucumbers in unheated greenhouses",https://searchworks.jioinstitute.edu.in/articles/edb__71578421,abstract only,
 dw,"js/diseaseweather.js in this repository, and the sources beside each of its figures",../../../js/diseaseweather.js,in the repository,"sourced Dec 17, 2026 (#349)"
 iem,"Iowa Environmental Mesonet: Hyannis airport (HYA), hourly",https://mesonet.agron.iastate.edu/request/download.phtml?network=MA_ASOS,data,

@@ -49,9 +49,9 @@ gray-mold,weather,"wet leaves, greenhouse crops","8 to 12, unbroken",hours,um-bo
 gray-mold,weather,temperature,55 to 75,°F,um-bot,psu-bot and uconn-bot: 55 to 65,overlap,A
 gray-mold,defences,a pruning cut stays open to it,"60% take at once, 8% after 24 hours",of cuts,dw,,"O’Neill 1997, in the file",B
 gray-mold-cut-flowers,weather,wet blooms,8 to 12 hours at 55 to 65 °F,hours,um-botcf,,one source,B
-cucumber-downy,weather,wet leaves,2 hours near 68 °F,hours,dw,,sourced in the file,A
+cucumber-downy,weather,"wet leaves, by temperature",2 hours from 68 °F; 6 at 59 to 66; 12 at 50 to 59,hours,ont-cdm,"dw: 2 hours at 68 °F agrees, but the file uses it at every temperature",agree at 68 °F; the file is too quick below it,A
 cucumber-downy,arrival,does not live over winter here; blows in,"around mid August, generally September in southern New England, some years July",weeks,um-cdm,"um-notes: first confirmed Sep 16, 2026; usually by Sep 1",agree,A
-cucumber-downy,what next,shows after,4 to 7 days,days,dw,,sourced in the file,A
+cucumber-downy,what next,shows after,4 to 7 days,days,dw,ont-cdm: new spores in 4 to 5 days,agree,A
 cucumber-powdery,what next,shows after,3 to 7 days,days,um-cpm,dw,agree,A
 basil-downy,weather,spores form; leaves infected,over 85% in the dark at 50 to 78 °F; 4 hours wet at 41 to 83 °F,,um-bdm,"dw: 4 hours wet agrees; for spores it needs 95% and 7.5 dark hours, and almost none form at 85%",disagree on the humidity: 85 against 95%,B
 basil-downy,arrival,does not live over winter here,"around mid July, some years earlier",weeks,um-bdm,"um-notes: first confirmed the week of Sep 17, 2026, later than normal",2026 ran two months late,B

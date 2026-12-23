@@ -34,7 +34,7 @@ An input changes the level only when a published figure or his own record says b
 |---|---|---|---|
 | Leaf mold, tomato | 10 or more damp hours a day over two weeks (85% or more at 50 to 90 °F). **Fitted to 2026** | 7 to 10 | House A had it in 2026, so yes from planting |
 | Gray mold, tomato | 8 or more wet-leaf hours in a night at 55 to 75 °F | 5 to 8 | Always |
-| Downy mildew, cucumber | 2 wet-leaf hours in a night at 46 to 81 °F | Close calls that add to 2 | By report only |
+| Downy mildew, cucumber | Wet-leaf hours in a night: 2 from 68 °F, 6 at 59 to 68, 12 at 50 to 59 (Ontario) | Half of those hours, a choice | By report only |
 | Downy mildew, basil | 4 wet-leaf hours in a row, or 7.5 dark hours over 95% (`js/diseaseweather.js`; UMass says 85%) | As in that file | By report only |
 | Downy mildew, lettuce | 3 wet-leaf hours in a night at 41 to 75 °F | 2 to 3 | Not settled whether it winters here |
 | Late blight | 18 severity points since planting | 9 to 18, a choice | By report only |
@@ -66,7 +66,7 @@ Each day used only the readings and reports there were by that day. He saw leaf 
 |---|---|---|
 | House A gray mold, 5 hours | 77 of 240 | None reported by him |
 | House A gray mold, 8 hours | 42 of 240 | None reported by him |
-| House B cucumber downy mildew, to Jul 5 | 20 of 85 | None near until September. With reports counted: 0 alarms |
+| House B cucumber downy mildew, to Jul 5 | 18 of 85 | None near until September. With reports counted: 0 alarms |
 | Late blight, outside | Over the line from Jun 28 on | No Massachusetts case found |
 
 **The new model does not beat his line in a way to trust.** On paper it has the same hits and no false alarm. But July's peak was 9.93 against a line of 10, so half a point of humidity brings three false alarms back. Both lines were fitted to one outbreak. What clearly helps is asking whether the disease is about. What would settle it is a second humidity reading in the canopy: 4 points of sensor error move every row above.
@@ -111,4 +111,5 @@ No product or spray is named, no release is logged, nothing is sent to a control
 1. Read steady 99% humidity as wet, not as a stuck sensor (#1018).
 2. A place for a variety's resistance (leaf mold, downy and powdery mildew).
 3. A one-press "reported near", with the place and date.
-4. Run it silently beside the five-night line through 2027, then compare.
+4. Cucumber downy mildew by temperature in `js/diseaseweather.js`: it takes 2 wet hours at any temperature, which is too soon in a cool house.
+5. Run it silently beside the five-night line through 2027, then compare.
