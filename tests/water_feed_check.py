@@ -1721,6 +1721,170 @@ try:
                'nop_ok': nop_ok, 'step_b_saved': step_b_saved, 'water': [audit_a['water'], audit_b['water']],
                'feed0_yellow': audit_b['feed0_yellow'], 'broken': [audit_a['broken'], audit_b['broken']],
                'codes_check': codes_check, 'errors': errors})
+        # #1103: Open finds across 3 Mondays at 360x640 (Leaf mold June 21 -> June 28 Better -> July 5 Gone -> July 12 not asked;
+        # Thrips with grower photo stays open when Same; Back shows saved answer pressed; Undo takes back one answer).
+        page.set_viewport_size({'width': 360, 'height': 640})
+        page.clock.set_fixed_time('2027-06-28T13:00:00Z')
+        tiny_png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+        page.evaluate("""uri => {
+            const K = LRFWalkLog;
+            LRFThumbs.put('walk-thrips-june21', uri);
+            let b = {};
+            b = K.problem(b, 'g-house-a', '2027-06-21', {
+                id: 'mold-june21',
+                code: 'leafMold',
+                severity: 'few',
+                places: [{ bedId: 'house-a-3', spot: 'middle' }],
+                at: '2027-06-21T13:00:00Z'
+            });
+            b = K.problem(b, 'g-house-a', '2027-06-21', {
+                id: 'thrips-june21',
+                code: 'thrips',
+                severity: 'few',
+                places: [{ bedId: 'house-a-2', spot: 'back' }, { bedId: 'house-a-3', spot: 'door' }],
+                photo: 'walk-thrips-june21',
+                at: '2027-06-21T13:05:00Z'
+            });
+            LRFApp.saveWaterFeed(b, 'Seed June 21 finds for #1103');
+        }""", tiny_png)
+        def walk_to_problems():
+            page.locator('[data-hook="wf-walk"]').click()
+            stop.locator('[data-hook="walk-plants"]').click()
+            for _ in range(8):
+                pg_id = walk.locator('[data-page]').get_attribute('data-page') or ''
+                if pg_id.startswith('open:') or pg_id == 'new':
+                    break
+                page.wait_for_timeout(320)
+                next_key.click()
+        walk_to_problems()
+        open1_pg = walk.locator('[data-page^="open:"]')
+        open1_pg.wait_for()
+        mold_note = walk.locator('.w-q p').inner_text().strip()
+        mold_init_ok = (walk.locator('.w-q h1').inner_text().strip() == 'Leaf mold'
+                        and mold_note == 'Is it better? Bed 3, in the middle, June 21.'
+                        and next_key.is_disabled() and next_key.inner_text().strip() == 'Choose one'
+                        and 'lab result is back' not in walk.inner_text().lower())
+        mold_before = btn_rects()
+        walk.locator('[data-answer="better"]').click()
+        mold_still = same_rects(mold_before, btn_rects())
+        fit_open_360 = fit_360_check()
+        page.wait_for_timeout(320)
+        next_key.click()
+        # Second open find: Thrips with grower's own photo.
+        walk.locator('[data-page^="open:"]').wait_for()
+        thrips_open_ok = (walk.locator('.w-q h1').inner_text().strip() == 'Thrips'
+                          and walk.locator('.w-stage img').get_attribute('src') == tiny_png
+                          and 'Bed 2, at the back; bed 3, by the door, June 21.' in walk.locator('.w-q p').inner_text())
+        walk.locator('[data-answer="same"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        june28_reached_new = walk.locator('[data-page="new"]').is_visible()
+        # Pressing Back returns to Thrips with Same still pressed and Next enabled.
+        press_back()
+        back_pressed_ok = (walk.locator('[data-answer="same"]').get_attribute('aria-pressed') == 'true'
+                           and next_key.inner_text().strip() == 'Next' and not next_key.is_disabled())
+        walk.locator('[data-hook="walk-close"]').click()
+        # Monday July 5: Leaf mold comes back; answer Gone, test Undo, re-answer Gone; Thrips Same.
+        page.clock.set_fixed_time('2027-07-05T13:00:00Z')
+        walk_to_problems()
+        walk.locator('[data-page^="open:"]').wait_for()
+        july5_mold_back = walk.locator('.w-q h1').inner_text().strip() == 'Leaf mold'
+        walk.locator('[data-answer="gone"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        july5_undo_ok = page.evaluate("""() => {
+            const w1 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-07-05'];
+            const hadGone = Object.values(w1?.answers || {}).some(a => a.find === 'mold-june21' && a.answer === 'gone');
+            LRFApp.undo();
+            const w2 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-07-05'];
+            const cleared = !Object.values(w2?.answers || {}).some(a => a.find === 'mold-june21');
+            return hadGone && cleared;
+        }""")
+        walk_to_problems()
+        walk.locator('[data-page^="open:"]').wait_for()
+        walk.locator('[data-answer="gone"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-page^="open:"]').wait_for()
+        walk.locator('[data-answer="same"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        july5_reached_new = walk.locator('[data-page="new"]').is_visible()
+        walk.locator('[data-hook="walk-close"]').click()
+        # Monday July 12: Leaf mold is closed (not asked); only Thrips appears before Anything new? (1 open page).
+        page.clock.set_fixed_time('2027-07-12T13:00:00Z')
+        walk_to_problems()
+        walk.locator('[data-page^="open:"]').wait_for()
+        july12_only_thrips = walk.locator('.w-q h1').inner_text().strip() == 'Thrips'
+        walk.locator('[data-answer="gone"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        july12_reached_new = walk.locator('[data-page="new"]').is_visible()
+        walk.locator('[data-hook="walk-close"]').click()
+        # Sample tick on wherePage (runs once #1091 K.sample is merged).
+        has_samples_api = page.evaluate("typeof LRFWalkLog.sample === 'function' && typeof LRFWalkLog.openSamples === 'function'")
+        sample_ok = True
+        if has_samples_api:
+            page.clock.set_fixed_time('2027-06-28T13:00:00Z')
+            page.evaluate("LRFApp.saveWaterFeed({}, 'Clear walk for sample tick check')")
+            page.locator('[data-hook="wf-walk"]').click()
+            stop.get_by_role('button', name=re.compile('^Anything')).click()
+            walk.locator('[data-group="feed"]').click()
+            walk.locator('[data-feed-side="0"]').click()
+            walk.locator('[data-code="kDef"]').click()
+            page.wait_for_timeout(320)
+            next_key.click()
+            walk.locator('[data-bed="house-a-2"][data-spot="door"]').click()
+            sample_btn = walk.locator('[data-hook="walk-sample"]')
+            sample_btn_ok = sample_btn.is_visible() and sample_btn.inner_text().strip() == 'Tissue sample taken'
+            s_before = btn_rects()
+            sample_btn.click()
+            sample_still = same_rects(s_before, btn_rects())
+            page.wait_for_timeout(320)
+            next_key.click()
+            walk.locator('[data-page="new"]').wait_for()
+            sample_saved = page.evaluate("""() => {
+                const w = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28'];
+                const prob = Object.values(w?.problems || {}).find(r => r.code === 'kDef');
+                const samp = prob ? w?.samples?.[prob.id] : null;
+                return Boolean(prob && samp && samp.kind === 'tissue' && samp.takenOn === '2027-06-28');
+            }""")
+            sample_undo = page.evaluate("""() => {
+                LRFApp.undo();
+                const w = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28'];
+                return !Object.keys(w?.problems || {}).length && !Object.keys(w?.samples || {}).length;
+            }""")
+            # Re-add with sample, jump to July 5 and check "7 days at the lab".
+            page.locator('[data-hook="wf-walk"]').click()
+            stop.get_by_role('button', name=re.compile('^Anything')).click()
+            walk.locator('[data-group="feed"]').click()
+            walk.locator('[data-feed-side="0"]').click()
+            walk.locator('[data-code="kDef"]').click()
+            page.wait_for_timeout(320)
+            next_key.click()
+            walk.locator('[data-bed="house-a-2"][data-spot="door"]').click()
+            walk.locator('[data-hook="walk-sample"]').click()
+            page.wait_for_timeout(320)
+            next_key.click()
+            walk.locator('[data-hook="walk-close"]').click()
+            page.clock.set_fixed_time('2027-07-05T13:00:00Z')
+            walk_to_problems()
+            walk.locator('[data-page^="open:"]').wait_for()
+            lab_days_ok = ('7 days at the lab.' in walk.locator('.w-q p').inner_text()
+                           and 'lab result is back' not in walk.inner_text().lower())
+            walk.locator('[data-hook="walk-close"]').click()
+            sample_ok = sample_btn_ok and sample_still and sample_saved and sample_undo and lab_days_ok
+        page.set_viewport_size({'width': 390, 'height': 844})
+        check('Open finds come back before Anything new? across three Mondays with user photo, Back state, Undo, 0px drift, and 360x640 fit',
+              mold_init_ok and mold_still and fit_open_360['noX'] and fit_open_360['noY'] and fit_open_360['keysInView']
+              and thrips_open_ok and june28_reached_new and back_pressed_ok
+              and july5_mold_back and july5_undo_ok and july5_reached_new
+              and july12_only_thrips and july12_reached_new and sample_ok and not errors,
+              {'mold_init_ok': mold_init_ok, 'mold_note': mold_note, 'mold_still': mold_still,
+               'fit': fit_open_360, 'thrips_open_ok': thrips_open_ok, 'june28_new': june28_reached_new,
+               'back_pressed_ok': back_pressed_ok, 'july5': [july5_mold_back, july5_undo_ok, july5_reached_new],
+               'july12': [july12_only_thrips, july12_reached_new], 'has_samples_api': has_samples_api,
+               'sample_ok': sample_ok, 'errors': errors})
         page.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
             const gardenId = 'g-house-a';
