@@ -73,3 +73,24 @@ His words at 12:06 pm: "I like choice b, though it still needs refinement partic
 - **Given up:** the bar's letters are 1 px smaller than in round 9, though wider. Not yet read in real sun.
 - Pressed through both houses at 390x844, reduced motion, 390x664 and 360x640: no errors, nothing moves after a press, nothing under 48 px.
 - His word at 12:17 pm: "you fixed the text and padding issues in z1 but it didnt make into the boards" (z1 was a working sheet of whole phones). The drawing was the same; the board had cut the pages into strips, put number badges on them and shrunk the phones. Boards are now `1-before-and-now`, `2-house-a` and `3-jobs-and-house-b`: **whole phones, two across, nothing drawn on top of them, the changes in words underneath.** Keep to that.
+
+## Round 12: the last polish (start here). His word, Dec 23, 2026, 12:27 pm: "its all looks great and just needs another polish"
+**Settled, don't redraw:** the large photo with the words under it, the white pill on the pale scale with round 11's lettering and spacing, the bed map, one key at the bottom. Fix what is listed, on the pages it is listed for, and leave the rest.
+
+**Faults seen at full size on round 11, worst first**
+1. **Where (both houses):** the pin covers the variety's name ("Hot" of Hot Streak). "Marmango" runs out of its piece on a 360 px phone.
+2. **Moist:** the hand's photo ends in a hard line near the top; the wrist is cut straight across.
+3. **What got done:** the top half is empty and the three jobs sit low. He gave a 5 to a tick after which the row folds away.
+4. **Which pest?:** it asks twice ("Which one do you see?", "Which pest?"). With nothing chosen the bar reads as a strip of text, and the pale key looks broken.
+5. **Pill at the red end** (Found one, Didn't, Worse): the last of the scale shows as a thin red rim round the pill, like an error.
+6. **Chosen is shown two ways:** a white pill on the bar, a dark ring round Plant 3 on Stem. One way.
+7. **Anything new:** the top two pictures sit under the round keys.
+8. **Amount:** nothing says what the dots are (plants in a bed).
+9. **Not yet shown to him in this look:** Houses, Lab result, Other ways, Photo, Add one, and the end of a house. Put them on a board.
+10. **Movement:** the pill following the thumb and pages sliding both ways (each a 5) have not been judged as movement, only pressed by a script. Nothing moves for show ("useless").
+
+**From his ratings, only where it fits:** the small map with numbers tied to a list (5) could join the bed map to the week's jobs. `docs/design/library/rating-board-1/ratings.md` and `rating-board-2/ratings.md` (branch `docs/widget-board-2` until merged).
+
+**Then stop drawing.** What is left after this can't be found in a drawing: a real iPhone, Safari, gloves, sun in the house. Ask him to walk round 12 on his own phone, then for "keep it".
+
+**How:** `round-11/build.py` makes the page from this repository alone (proved the same as the page he has). `round-11/test.py <page>` presses through both houses at four settings. `shot12.py` and `board12.py` make the boards: whole phones, two across, nothing drawn on them, what changed in words underneath, no board over 8,000 px tall.
