@@ -67,6 +67,8 @@ faults = [
     ("connection.mjs", "(replace || !emails.length)", "true"),
     ("connection.mjs", "|| certain(names,free);", "|| likely(names,free);"),
     ("connection.mjs", "  await keepContacts(env);\n", ""),
+    ("connection.mjs", "await matchBooks(env,kitchens,send);", "await matchBooks(env,kitchens.slice(0,20),send);"),
+    ("service.mjs", "await findStandin(raw,send).catch(()=>{});", "null;"),
     ("billing.mjs", "checked:input.ok === true ? today : ''", "checked:input.ok === true ? today : contactOf(data,b.id)?.checked || ''"),
     ("billing.mjs", "input.revision === data.revision", "true"),
     ("billing.mjs", "need(!input.ok || emails.length && address,", "need(true,"),
