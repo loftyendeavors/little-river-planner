@@ -1128,24 +1128,34 @@
   }
   /** A tick this many days or more before a task's day asks first; within a week it records at once. */
   const AHEAD_ASK = 7;
+  // #779: what one day for all leaves open, said by the kind of job and the day each is now due
+  const OPEN_JOB = { potup: 'potting-up job', harden: 'hardening job', field: 'planting-out job', move: 'moving-out job', out: 'pull-out job' };
+  const waitingText = waiting => Object.keys(OPEN_JOB).map(kind => {
+    const mine = waiting.filter(w => w.kind === kind), due = mine.map(w => w.due).sort();
+    return mine.length ? `${plural(mine.length, OPEN_JOB[kind])} now due ${day(d(due[0]))}${due[due.length - 1] !== due[0] ? ` to ${day(d(due[due.length - 1]))}` : ''}` : '';
+  }).filter(Boolean).join(' · ');
+  /** The box "The later jobs were done that day too" is offered where a planting in these rows has its sowing and a later job. */
+  const sowingAndLater = rows => { const sown = new Set(rows.filter(t => t.sow).flatMap(t => t.items().map(i => i.id))); return rows.some(t => !t.sow && t.items().some(i => sown.has(i.id))); };
   /** "Mark all done": the tasks of one group recorded on one day, as one step with Undo, and what that did said once. */
-  function finishAll(keys, date) {
+  function finishAll(keys, date, together) {
     // "each": every task on the day it was due, so that nothing moves; otherwise all of them on the one day chosen
     const each = date === 'each', list = keys.map(byKey).filter(t => t && isOpen(t)), items = list.flatMap(t => t.items().map(i => (each ? { ...i, date: t.due } : i)));
     if (each) date = App.today();
     if (!items.length) return;
     const taskItems = list.map(t => ({ t, items: t.items() }));
     const now = App.today(), before = where(items.map(i => i.id)), ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date: i.date || date })));
-    const done = App.recordWork(items, { date, follow: true });
+    const done = App.recordWork(items, { date, follow: true, together });
     if (!done) return;
     const normKind = k => (k === 'out' ? 'flip' : k);
     const doneSet = new Set(done.done.map(r => `${r.id}|${normKind(r.kind)}`));
     const succeeded = taskItems.filter(x => x.items.some(i => doneSet.has(`${i.id}|${normKind(i.kind)}`)));
     const count = succeeded.length || done.done.length;
     const allSowings = succeeded.length > 0 && succeeded.every(x => x.t.sow);
-    const head = allSowings && !each
-      ? `${plural(count, 'sowing')} completed${date === now ? '' : ' ' + shortDay(date)}`
-      : `${plural(count, 'task')} recorded ${each ? 'each on the day it was due' : date === now ? 'today' : shortDay(date)}`;
+    const head = done.waiting.length
+      ? `${plural(count, allSowings ? 'sowing' : 'task')} ${date === now ? 'today' : shortDay(date)} · ${waitingText(done.waiting)}`
+      : allSowings && !each
+        ? `${plural(count, 'sowing')} completed${date === now ? '' : ' ' + shortDay(date)}`
+        : `${plural(count, 'task')} recorded ${each ? 'each on the day it was due' : date === now ? 'today' : shortDay(date)}`;
     const moved = movedText(before, list.every(t => t.id === 'plant' || t.id === 'direct')), said = closes.after(), sown = said.n;
     UI.toast([head, groundText(was, ids, done.overlaps),
       seedSummaryText(done.seedSummary, null),
@@ -1296,7 +1306,7 @@
     }
     const pop = $('tkPop');
     const active = document.activeElement && pop.contains(document.activeElement) ? document.activeElement : null;
-    const attrs = ['pick', 'month', 'ahead', 'more', 'close'];
+    const attrs = ['pick', 'month', 'ahead', 'more', 'close', 'also'];
     const heldAttr = active && active.dataset ? attrs.find(k => active.dataset[k] != null) : null;
     const heldVal = heldAttr ? active.dataset[heldAttr] : null;
     drawPop();
@@ -1320,9 +1330,14 @@
     }
     if (p.mode === 'all') {
       // what one day for all of them moves: plantings pushed out later by late sowing or hardening off, and harvests counted from a later day in the ground
-      const list = p.keys.map(byKey).filter(Boolean), pre = App.previewWork(list.flatMap(x => x.items()), { date: k, follow: true }, { impact: false, firsts: true }), moved = pre.moved || [], firsts = (pre.firsts || []).filter(f => !f.none);
+      const list = p.keys.map(byKey).filter(Boolean), pre = App.previewWork(list.flatMap(x => x.items()), { date: k, follow: true, together: p.together }, { impact: false, firsts: true }), moved = pre.moved || [], firsts = (pre.firsts || []).filter(f => !f.none);
       const said = [moved.length ? `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out up to ${days(Math.max(...moved.map(m => m.days)))} later` : '', firsts.length ? `${plural(firsts.length, 'first harvest')} ${firsts.length === 1 ? 'moves' : 'move'}` : '', noneText(pre.firsts)].filter(Boolean);
-      return [head, ` · ${plural(list.length, 'task')} · ${[said.length ? said.join(' · ') : 'nothing moves', sownText(sown, true)].filter(Boolean).join(' · ')}`];
+      const rest = [said.length ? said.join(' · ') : 'nothing moves', sownText(sown, true)].filter(Boolean).join(' · ');
+      if (!pre.waiting.length) return [head, ` · ${plural(list.length, 'task')} · ${rest}`];
+      // some of the list stays open: how many are recorded on the day, and what stays
+      const open = new Set(pre.waiting.map(w => `${w.id}|${w.kind}`)), cannot = new Set(pre.failed.map(f => f.id));
+      const recorded = list.filter(t => t.items().some(i => !open.has(`${i.id}|${i.kind}`) && !cannot.has(i.id)));
+      return [h('b', `${plural(recorded.length, recorded.every(t => t.sow) ? 'sowing' : 'task')} ${k === App.today() ? 'today' : shortDay(k)}`), ` · ${waitingText(pre.waiting)} · ${rest}`];
     }
     const off = diff(k, t.due);
     if (p.mode === 'delay' && t && t.id === 'out') {
@@ -1346,6 +1361,8 @@
     if (p.mode === 'go') return ui.day ? 'Pick any day to see what it holds.' : 'Pick any day to see its week.';
     if (p.mode === 'delay' && t && t.id === 'out') return 'Pick the new last picking day.';
     if (p.mode === 'delay') return 'Pick the day you mean to do it.';
+    // where Today would leave a job open, that is said as soon as the calendar opens: a phone has no hover
+    if (p.mode === 'all' && App.previewWork(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items()), { date: App.today(), follow: true }, { impact: false }).waiting.length) return dayHint(App.today());
     if (p.mode === 'all') { const sown = sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length; return 'One day for all of them, or each on the day it was due. A sowing or hardening off recorded after its day moves planting out, and the harvest, by as many days.' + (sown ? ` Whichever day: ${sownText(sown, true)}.` : ''); }
     const sown = t ? sownWith(t.items()).length : 0, also = sown ? ` Whichever day: ${sownText(sown, true)}.` : '';
     return (t && (t.id === 'plugs' || t.id === 'rockwool' || t.id === 'harden') ? 'The circled day is when it was due: nothing moves. A later day moves planting out, and the harvest, by as many days.' : 'The circled day is when it was due.') + also;
@@ -1406,6 +1423,8 @@
         { type: 'button', disabled: !ok, dataset: ok ? { pick: k } : {}, 'aria-label': `${shortDay(k)}${due ? ', the day it was due' : cur ? ', where it is now' : k === now ? ', today' : ''}` }, String(i)));
     }
     const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
+    const tie = p.mode === 'all' && sowingAndLater(p.keys.map(byKey).filter(x => x && isOpen(x)));
+    if (!tie) p.together = false;
     const popTitle = p.mode === 'go' ? 'Go to a day' : p.mode === 'delay' ? (t && t.id === 'out' ? 'Keep picking until' : 'Delay it to') : p.mode === 'all' ? 'When were they done?' : 'When was it done?';
     const popSub = t ? `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}` : p.mode === 'all' ? `${plural(p.keys.length, 'task')}, all marked done on one day` : 'A dot marks a day with tasks';
     clear(pop);
@@ -1414,6 +1433,7 @@
         h('button.tk-x', { type: 'button', 'aria-label': 'Close', dataset: { close: '1' } }, '×')),
       quick ? h('div.tk-quick', h('button', { type: 'button', dataset: { pick: quick[0], hook: 'tasks-quick' } }, quick[1], h('small', shortDay(quick[0])))) : null,
       p.mode === 'all' ? h('div.tk-quick.each', h('button', { type: 'button', dataset: { pick: 'each', hook: 'tasks-mark-all-each' }, title: 'Each recorded on the day it was due: nothing moves' }, 'Each on the day it was due', h('small', eachSown ? `nothing moves · ${plural(eachSown, 'sowing')} ${eachSown === 1 ? 'counts' : 'count'} as done` : 'nothing moves'))) : null,
+      tie ? h('label.tk-also', h('input', { type: 'checkbox', checked: p.together, dataset: { also: '1', hook: 'tasks-mark-all-together' } }), 'The later jobs were done that day too') : null,
       h('div.tk-calhead', h('b', `${MONTH[p.m]} ${p.y}`), h('button', { type: 'button', 'aria-label': 'The month before', disabled: lastOfPrev < p.lo, dataset: { month: '-1' } }, '‹'), h('button', { type: 'button', 'aria-label': 'The month after', disabled: firstOfNext > p.hi, dataset: { month: '1' } }, '›')),
       h('div.tk-cal', ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => h('span', { 'aria-hidden': 'true' }, x)), cells),
       h('p.tk-hint', { id: 'tkHint' }, restHint()));
@@ -1428,7 +1448,7 @@
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
     if (p.bench) { root.LRFTraysView.benchesOn(k, true); return; }
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
-    if (p.mode === 'all') { ui.open = null; finishAll(p.keys, k); render(); return; }
+    if (p.mode === 'all') { ui.open = null; finishAll(p.keys, k, p.together); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }
     if (p.mode === 'delay') { ui.open = null; delayTo(t, k); render(); return; }
     if (row) row.classList.remove('pending');
@@ -1477,6 +1497,7 @@
   const span = (a, names) => { const x = d(a), y = d(plus(a, 6)); return `${names[x.getMonth()]} ${x.getDate()} – ${y.getMonth() === x.getMonth() ? '' : names[y.getMonth()] + ' '}${y.getDate()}`; };
 
   function harvestSheet() {
+    wake();
     if (completion) render();
     if (isPhone()) {
       const t = $('toast');
@@ -1506,23 +1527,45 @@
       const label = [eng.crop(p.cropId)?.name, eng.variety(p.varietyId)?.name, App.bedLabel(r.b), day(r.field)].filter(Boolean).join(' · ');
       return {p,r,label};
     }).filter(Boolean);
-    let products = [];
+    // two that read the same are told apart by their rows, and by where along the bed, said first so that a narrow box keeps it
+    const alike = new Map();
+    for (const x of plantings) alike.set(x.label, (alike.get(x.label) || 0) + 1);
+    for (const x of plantings) {
+      const l = x.r.layout;
+      x.sort = x.label;
+      if (l && alike.get(x.label) > 1) x.label = [l.rowCount > 1 ? `Rows ${l.rowStart + 1}–${l.rowStart + l.rowCount}` : `Row ${l.rowStart + 1}`, l.startFt > 0 ? `from ${num(l.startFt,1)} ft` : '', x.label].filter(Boolean).join(' · ');
+    }
+    // `shown`: the planting and product last on screen; quantities typed for one never go to another (#742)
+    let products = [], shown = null;
     function quantities() {
       const item = products[product.selectedIndex], counted = item && root.LRFForecast.counted(item.unit);
+      let dropped = false;
+      if (item) {
+        const now = {id:place.value, thing:item.thing, unit:item.unit};
+        if (shown && (shown.id !== now.id || shown.thing !== now.thing || shown.unit !== now.unit)) for (const box of [marketable,culls]) {
+          if (box.value || !box.validity.valid) dropped = true;
+          box.value = '';
+        }
+        shown = now;
+      }
       for (const box of [marketable,culls]) box.step = counted ? '1' : 'any';
-      status.textContent = !marketable.validity.valid || !culls.validity.valid ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : !date.validity.valid ? 'Choose a date on or before today.' : '';
-      save.disabled = !item || !date.value || !date.validity.valid || !marketable.validity.valid || !culls.validity.valid || !((marketable.valueAsNumber || 0) + (culls.valueAsNumber || 0) > 0);
+      date.max = App.today();   // a form left open over midnight takes the new day
+      const early = item && date.value ? App.pickRefusal(place.value, date.value) : '';
+      status.textContent = !marketable.validity.valid || !culls.validity.valid ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : !date.validity.valid ? 'Choose a date on or before today.' : early || (dropped ? 'Quantities cleared: they were typed for another planting or unit.' : '');
+      save.disabled = !item || !!early || !date.value || !date.validity.valid || !marketable.validity.valid || !culls.validity.valid || !((marketable.valueAsNumber || 0) + (culls.valueAsNumber || 0) > 0);
     }
     function units() {
       products = App.harvestProducts(eng.planting(place.value));
       clear(product);
       for (const item of products) product.append(h('option', item.name + ' · ' + item.unit));
+      const again = shown && shown.id === place.value ? products.findIndex(x => x.thing === shown.thing && x.unit === shown.unit) : -1;
+      if (again >= 0) product.selectedIndex = again;
       quantities();
     }
     function list() {
-      const old = place.value, q = search.value.trim().toLowerCase(), at = d(date.value);
+      const old = place.value || (shown && shown.id), q = search.value.trim().toLowerCase(), at = d(date.value);
       const ready = r => r.first <= at && r.last >= at;
-      const choices = plantings.filter(x=>x.label.toLowerCase().includes(q)).sort((a,b)=>Number(ready(b.r))-Number(ready(a.r)) || a.label.localeCompare(b.label));
+      const choices = plantings.filter(x=>x.label.toLowerCase().includes(q)).sort((a,b)=>Number(ready(b.r))-Number(ready(a.r)) || a.sort.localeCompare(b.sort));
       clear(place);
       for (const x of choices) place.append(h('option',{value:x.p.id}, (ready(x.r) ? 'Ready · ' : '') + x.label));
       if (choices.some(x => x.p.id === old)) place.value = old;
@@ -1882,6 +1925,8 @@
     if (e.target.closest('[data-close]')) { closePop(); return; }
     const m = e.target.closest('[data-month]');
     if (m) { const to = new Date(p.y, p.m + (+m.dataset.month), 1); p.y = to.getFullYear(); p.m = to.getMonth(); drawPop(); return; }
+    const also = e.target.closest('[data-also]');
+    if (also) { p.together = also.checked; hint(restHint()); return; }
     const cell = e.target.closest('[data-pick]');
     if (cell) { pick(cell.dataset.pick); return; }
     if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); focusBack(listHost(), p.back); return; }
@@ -2008,7 +2053,24 @@
     lastView = view;
     render();
   }
+  // a page left on Today goes with the day (#742): looked at on coming back, each half minute, and before a pick is entered
+  let seenToday = '';
+  function wake() {
+    const now = App.today(), was = seenToday;
+    seenToday = now;
+    if (!was || was === now) return;
+    // a day or week picked by hand stays; the one that was today, or this week, is today's now
+    if (ui.day === was) { ui.day = now; ui.week = T.monday(now); }
+    else if (!ui.day && ui.week === T.monday(was)) ui.week = T.monday(now);
+    else return;
+    if (!App.state.ready) return;
+    if (onNursery()) root.LRFTraysView.dated(ui.day || dayIn(ui.week));
+    refresh();
+  }
   function init() {
+    seenToday = App.today();
+    for (const [on, name] of [[document, 'visibilitychange'], [root, 'focus'], [root, 'pageshow']]) on.addEventListener(name, wake);
+    setInterval(wake, 30000);
     const syncShown = () => `${App.friendsFarm() ? 1 : 0}${root.LRFWaterView && root.LRFWaterView.on() ? 1 : 0}${root.LRFClimateView && root.LRFClimateView.on() ? 1 : 0}`;
     let shownSync = '';
     const onPlan = () => {

@@ -166,7 +166,8 @@
       .filter(r => all || target.id === r.id || actions.norm(r.name).includes(q))
       .slice(0, all ? routes.length : 3)
       .forEach(offer);
-    if (!body.childElementCount) button('Ask Scout', submit);
+    if (!body.childElementCount)
+      button('Ask Scout', submit, service() && 'What the planner can’t answer goes to Anthropic, through your Cloudflare account, with only the farm records it needs.');
   }
   function stamp() {
     return { plan: A.state.plan, map: +A.state.date, day: A.today(), source: A.linkService()?.base };
@@ -255,21 +256,63 @@
       );
   }
 
-  // Permission lasts for the exact displayed submission only, and covers the words and the few records that question needs
-  // (js/scoutreads.js). No automatic retry, history, identifiers, plan or route list in the body.
+  // Sending a question the planner can't settle is the permission: for those words and the few records they need
+  // (js/scoutreads.js), once (owner's word, Dec 22, 2026). No automatic retry, history, identifiers, plan or route list in the body.
   // A spoken clip goes by itself, to be written down (writeDown below), and never with a question.
   function service() {
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
   }
-  async function cloud(text, state) {
+  // Nobody looks the words over before they go, so words that hold a customer, a customer's request or money stay here.
+  // A customer is known by any telling word of the name, as a grower would shorten it. Common words, and the farm's own
+  // gardens, crops and varieties, tell nothing unless the whole name is said.
+  const NUMBER = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)';
+  const MONEY = new RegExp(
+    '[$¢]|\\b(?:dollars?|bucks|cents)\\b|\\b' + NUMBER + ' ?(?:each|apiece|(?:an?|per|the|/) ?(?:lbs?|pounds?|heads?|bunch(?:es)?|cases?|box(?:es)?|pints?|quarts?|bags?|stems?|ounces?|oz)|/ ?(?:lbs?|pounds?|ea))\\b' +
+      '|(?=.*\\b' + NUMBER + '\\b).*\\b(?:prices?|priced|pric(?:ey|ing)|charg(?:e|es|ed|ing)|sell(?:s|ing)?|sold|worth|pay(?:s|ing)?|paid|costs?|fair|owes?|owed)\\b',
+    'i'
+  );
+  const COMMON = new Set(
+    'the and restaurant restaurants group inn cafe bistro kitchen bar bars grill grille market markets club hotel resort house houses farm farms garden gardens field beach table food foods fresh local green water north south east west little big new old cape cod island river llc inc company catering private chef chefs'.split(' ')
+  );
+  function keptHere(text) {
+    if (MONEY.test(text) || /\b(?:chef|restaurant|customer|buyer)s?\b/i.test(text)) return true;
+    const plan = A.state.plan,
+      parts = name => actions.norm(name).split(' ').filter(Boolean),
+      said = parts(text),
+      saidWord = w => said.includes(w) || said.includes(w + 's');
+    const eng = A.seenEngine();
+    const own = new Set([...plan.gardens, ...plan.varieties, ...plan.varieties.map(v => eng.crop(v.cropId))].flatMap(x => parts(x?.name)));
+    return [...(plan.customers || []).map(c => c?.name), ...(plan.lrfNext?.buyerDemand || []).map(d => d?.buyer)].some(name => {
+      const words = parts(name);
+      return (
+        (words.length && (' ' + said.join(' ') + ' ').includes(' ' + words.join(' ') + ' ')) ||
+        words.some(w => w.length > 2 && !COMMON.has(w) && !own.has(w) && !own.has(w.replace(/e?s$/, '')) && saidWord(w))
+      );
+    });
+  }
+  const SONNET = 'claude-sonnet-5.6';
+  // Who answered and who was sent the words. The service turns to its older AI when Claude Sonnet can't answer; Claude may have had the words by then.
+  const sentTo = (sonnet, claude) =>
+    sonnet
+      ? 'Sent to Anthropic through Cloudflare: '
+      : 'Answered by gpt-oss-120b on Cloudflare. ' + (claude ? 'Sent there and to Anthropic: ' : 'Sent there: ');
+  function search(query) {
+    button('Search the planner', () => {
+      close();
+      F.ask(query);
+    });
+  }
+  async function cloud(text, query, state) {
     const s = service();
     if (!fresh(state) || !s) return stale();
-    frame('Asking Cloudflare AI…');
+    frame('Scout is looking…');
     const ctl = (request = new AbortController());
     const timer = setTimeout(() => ctl.abort(), 45000);
     const reads = [];
-    let last = false;
+    let last = false,
+      older = false,   // Claude was slow in this question, so the rest of it goes to the older AI
+      claude = false;   // whether any of it may have reached Claude
     try {
       let data;
       for (;;) {
@@ -281,14 +324,19 @@
           cache: 'no-store',
           referrerPolicy: 'no-referrer',
           headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}) }),
+          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}), ...(older ? { older } : {}) }),
         });
         data = await res.json();
         if (request !== ctl) return;
         if (ctl.signal.aborted) throw Error();
         if (!fresh(state) || service()?.base !== s.base) return stale();
-        if (res.status === 429) return frame('Daily AI limit reached', 'Local commands still work.');
+        if (res.status === 429) {
+          frame('Daily AI limit reached', 'Local commands still work.');
+          return search(query);
+        }
         if (!res.ok) throw Error();
+        older = older || data.first === 'slow';
+        if (data.model === SONNET || (data.first && !['credits', 'budget'].includes(data.first))) claude = true;
         if (!data.look || last) break;
         // The AI names a record; the planner reads it here and sends that one back. Asking twice for the same one ends the looking.
         const got = await root.LRFScoutReads.read(data.look);
@@ -300,8 +348,8 @@
         if (reads.length >= 3) last = true;
       }
       if (typeof data.answer !== 'string' || data.answer.length > 480) throw Error();
-      frame(reads.some(r => !r.gap) ? 'Cloudflare AI · From your records' : 'Cloudflare AI · Advice only', data.answer);
-      add('small', reads.length ? 'Sent: your question and ' + reads.map(root.LRFScoutReads.told).join(', ') + '. Nothing was changed.' : 'Sent: your question only. Nothing was changed.');
+      frame(reads.some(r => !r.gap) ? 'Scout · From your records' : 'Scout · Advice only', data.answer);
+      add('small', sentTo(data.model === SONNET, claude) + (reads.length ? 'your question and ' + reads.map(root.LRFScoutReads.told).join(', ') : 'your question only') + '. Nothing was changed.');
       // A suggested workflow can be opened deliberately. Re-read every
       // parameter locally from the submitted words, never from the answer.
       if (data.topic === 'recordHarvest' || data.topic === 'countSeeds') {
@@ -316,19 +364,23 @@
           });
       }
       if (Object.hasOwn(topics, data.topic)) offer(F.riverRoutes().find(r => r.id === 'view:' + topics[data.topic]));
+      search(query);
     } catch (_) {
-      if (request === ctl && !bar.hidden) frame('AI unavailable', 'Local commands still work.');
+      if (request === ctl && !bar.hidden) {
+        frame('AI unavailable', 'Local commands still work.');
+        search(query);
+      }
     } finally {
       clearTimeout(timer);
     }
   }
   function unfamiliar(text, query, state, routes) {
+    const kept = service() && keptHere(text);
+    // Asked to find or go somewhere, Scout searches; anything else goes straight to its AI.
+    if (service() && !kept && !/^(?:please )?(?:find|search|look up|go to|take me to)\b/.test(actions.norm(text))) return cloud(text, query, state);
     frame('Find in the planner', text);
-    button('Search', () => {
-      close();
-      F.ask(query);
-    });
-    if (service()) button('Ask Cloudflare AI once', () => cloud(text, state), 'Sends the words above and only the farm records they need. Never prices, customers or orders.');
+    if (kept) add('p', 'Not sent to Scout’s AI: customers, their orders and prices stay in the planner.');
+    search(query);
     button('All actions', () => suggest(true));
     const ctl = (request = new AbortController());
     root.LRFRiverNav.suggest(root.LanguageModel, text, routes, ctl.signal).then(id => {

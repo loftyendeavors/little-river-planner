@@ -14,7 +14,8 @@ const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, ISSUE } = process.env;
 delete process.env.GH_TOKEN; delete process.env.ANTHROPIC_API_KEY;
 const ROOT = process.cwd();
 const MAX_TURNS = 40, OUT_CAP = 20_000;
-const MODELS = { T1: 'claude-haiku-5-5', T2: 'claude-sonnet-5-5', T3: 'claude-opus-5-5' };
+const MODELS = { T1: 'claude-sonnet-5-6', T2: 'claude-sonnet-5-6', T3: 'claude-opus-5-6' };
+const EFFORT = { T1: 'low', T2: 'medium', T3: 'high' };
 
 async function gh(path, init = {}) {
   const r = await fetch(`https://api.github.com/repos/${REPO}/${path}`, {
@@ -107,7 +108,7 @@ for (let turn = 0; turn < MAX_TURNS && !result; turn++) {
       r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
-        body: JSON.stringify({ model, max_tokens: 16000, output_config: { effort: 'medium' }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], tools, messages }),
+        body: JSON.stringify({ model, max_tokens: 32000, output_config: { effort: EFFORT[tier] }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], tools, messages }),
         signal: AbortSignal.timeout(600_000),
       });
       out = await r.json();
@@ -120,6 +121,7 @@ for (let turn = 0; turn < MAX_TURNS && !result; turn++) {
   if (!r.ok) { await say(`API builder (${model}) stopped: ${out.error?.type ?? r.status}: ${out.error?.message ?? ''}`); process.exit(1); }
   usage.in += out.usage.input_tokens + (out.usage.cache_read_input_tokens || 0) + (out.usage.cache_creation_input_tokens || 0);
   usage.out += out.usage.output_tokens;
+  if (out.stop_reason === 'refusal') { await say(`API builder (${model}) was stopped by a safety check${out.stop_details?.category ? ` (${out.stop_details.category})` : ''} on turn ${turn + 1}. Nothing was opened; this part needs another builder.`); process.exit(1); }
   messages.push({ role: 'assistant', content: out.content });
   const calls = out.content.filter((c) => c.type === 'tool_use');
   if (!calls.length) { messages.push({ role: 'user', content: 'Use the tools; call finish when done.' }); continue; }

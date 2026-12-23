@@ -379,7 +379,24 @@
       if (hasFrozenNursery(p, tw) && gh) {
         return { planned: gh, baseline: 'frozen' };
       }
-      return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'unknown' };
+      // An older sowing has no recorded planned day, so its lateness is uncertain (js/week.js adds no push for it)
+      // and hardening off recorded late leaves it on the day it was sown (#1065).
+      return { planned: s2d(doneSow), baseline: 'unknown' };
+    }
+    /** Unpushed planned sowing day used to keep sowings planned for different days apart when recorded dates meet (#1064). */
+    function sowGroupPlannedDate(p, r) {
+      if (!r || !r.plannedSow) return null;
+      const doneSow = doneOf(p, 'sow');
+      if (!doneSow) return r.plannedSow;
+      const { sowPush, hardenPush } = sowPushState(p);
+      const sowOrigin = [hardenPush, sowPush].find(f => f && isIsoDay(f.sowOn) && f.sowOn < f.from);
+      if (sowOrigin && !r.sowSet) return s2d(sowOrigin.sowOn);
+      const rec = lastWorkRecord(p, 'sow');
+      if (rec && isIsoDay(rec.planned)) return s2d(rec.planned);
+      if (sowPush) return addDays(s2d(doneSow), -sowPush.days);
+      const pushShift = (sowPush ? sowPush.days : 0) + (hardenPush ? hardenPush.days : 0);
+      if (pushShift && hasFrozenNursery(p, r.tw)) return addDays(r.plannedSow, -pushShift);
+      return hardenPush ? s2d(doneSow) : r.plannedSow;
     }
 
     // ── which crop / variety numbers apply to this planting ──
@@ -976,7 +993,7 @@
     const sheet = Sow && Sow.ROCKWOOL_SHEET;
     // Plantings are batched by the plan's potting day: one delayed or potted late keeps the tray it was sown in with the others (#781).
     const sowOptions = (p, r) => ({ id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true,
-      sowDate: dayText(r.sow), plannedSowDate: dayText(r.plannedSow), fieldDate: dayText(r.field), potUpDate: dayText(potUpPlanned(r)), hardenDate: dayText(hardenStart(r)) });
+      sowDate: dayText(r.sow), plannedSowDate: dayText(sowGroupPlannedDate(p, r)), fieldDate: dayText(r.field), potUpDate: dayText(potUpPlanned(r)), hardenDate: dayText(hardenStart(r)) });
     function defaultRowSpan(plan) {
       if (!plan || plan.error || plan.legacy || plan.medium === 'pots') return {};
       if (!Number.isInteger(plan.rowsSown) || !(plan.rowsSown > 0)) return {};
@@ -988,6 +1005,15 @@
       const span = defaultRowSpan(plan);
       const batch = { ...plan, ...span };
       return { ...batch, batchId: 'individual:' + p.id, batch, memberIds: [p.id], shared: false, allocation: false };
+    }
+    /** A planting already sown is batched by the field and hardening days it had when sown, so hardening off recorded
+     *  later does not split it from the trays it stands in (#1065). */
+    function asSown(p, r, opts) {
+      if (!doneOf(p, 'sow')) return opts;
+      const { hardenPush } = sowPushState(p);
+      const field = hardenPush ? s2d(hardenPush.from) : r.planned;
+      const atSow = field && +field !== +r.field ? { ...r, field } : r;
+      return { ...opts, fieldDate: dayText(field), hardenDate: dayText(hardenPlanned(atSow)) };
     }
     const APART = 'sown apart';   // marks the id of a half that keeps its own rows; shareOut leaves it out when it matches trays
     /** One line's plantings as the batches they stand in: [id, members, sowing]. A line stays one batch while any half was saved
@@ -1020,7 +1046,7 @@
         if (!r || r.b.active === false || r.g.active === false) continue;
         // a planting marked failed before it was sown is sown with nobody: it takes no cells or trays of a lot it would have shared
         if (failedOn(p) && !['sow', 'field'].some(k => doneOf(p, k))) { plans.set(p, sowSingle(p, r)); continue; }
-        const opts = sowOptions(p, r), key = Sow.batchKey(opts, p.id);
+        const opts = asSown(p, r, sowOptions(p, r)), key = Sow.batchKey(opts, p.id);
         if (!key) continue;
         // sowings planned for different days stay apart even when their recorded dates happen to meet
         // Separate benches need separate trays, even if neither batch has a hardening date.
