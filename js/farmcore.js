@@ -3973,7 +3973,7 @@
     const cropsOf = list => list.map(crop => MOVE_CROP_LABELS[crop].plural).join(' and ');
     const LOOKS = { '-1': 'Lean', 0: 'Balanced', 1: 'Lush' };
     const lookWord = look => LOOKS[Math.sign(look)];
-    const cantTell = week.missed === 2 || week.missed === 'never' || (week.flags.some(f => f.code === 'probe-unstable') && !plant.length);
+    const cantTell = week.missed === 2 || week.missed === 'never' || (week.flags.some(f => f.code === 'probe-unstable') && !plant.length && !Object.keys(move.looks).length);
     let headline = 'On track: hold steady';
     let say;
     if (week.mode === 'guard') {

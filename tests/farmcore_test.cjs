@@ -1493,6 +1493,10 @@ t('digest: a move names the crop it is for and no other; a missed walk holds non
   const weekOf = more => F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkins: [walkFor(eng, B, '2027-05-06', looks(2, 0))], state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 }, ...more });
   const moved = F.digest(weekOf({ checkin: walkFor(eng, B, DATE, looks(2, 0)) }));
   assert.deepStrictEqual([moved.headline, named(moved), moved.basis], ['Warmer nights', ['peppers'], { by: 'eye', adviceOnly: false }]);
+  // a probe that swings says nothing about plants he has read by eye: the summary still names the move Climate carries out
+  const swings = weekOf({ checkin: walkFor(eng, B, DATE, looks(2, 0)), evidence: { sme: [], probe: 2, calibration: { factor: 1, unstable: true } } });
+  assert.ok(swings.flags.some(f => f.code === 'probe-unstable') && swings.rows.climate.step);
+  assert.deepStrictEqual([F.digest(swings).headline, F.digest(swings).approve], ['Warmer nights', true]);
   const missed = F.digest(weekOf({ date: '2027-05-14' }));
   assert.deepStrictEqual([missed.headline, missed.say.plant, missed.approve], ['On track: hold steady', 'No farm walk this week', false]);
 
