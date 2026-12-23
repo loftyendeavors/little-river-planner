@@ -5322,6 +5322,82 @@
     return readings;
   }
 
+  /* ---------- The shade cloth (#1117) ----------
+     Its days are a starting rule on last season's own record: weeks run Monday to Sunday from May 1, and the cloth goes on with the
+     first week that had 12 or more hours over 90 °F and comes off the Monday after the last one. April is left out: a hot April week
+     is before any crop wants shade. Moving the days by the forecast is not built. The light it takes is a clear July day's, from
+     the sun's path over the arch of a Rimol house; it says nothing about the air's warmth. */
+  const CLOTH = { hours: 12, from: '05-01', to: '11-12' };
+  const HOT_SOURCES = ['tomato-day-v1', 'house-day-v2', 'headgrower-day-v1'];
+  /** The marks of the cloth that count, in the order they were made: [{ id, first, end, day, at, was, season }]. log: lrfNext.houses[h].log.
+   * A corrected day is a mark of its own that names the first one (`fixes`); of a mark and its corrections the newest stands, in the first
+   * one's place in the order. On any day the last made of those with that day or an earlier one says whether the cloth was on. `season` is
+   * the year it went on, also for a cloth taken off after New Year. */
+  function clothMarks(log) {
+    const rows = Object.entries(log && typeof log === 'object' ? log : {}).filter(([, c]) => c && c.kind === 'cloth' && (c.end === 'on' || c.end === 'off') && finite(Date.parse(c.at)) && /^\d{4}-\d\d-\d\d$/.test(c.day));
+    const by = (a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1), stands = new Map();
+    for (const c of rows.map(([id, c]) => ({ ...c, id, first: c.fixes || id })).sort(by)) stands.set(c.first, { ...c, made: stands.get(c.first)?.made || { at: c.at, id: c.first } });
+    let season = 0;
+    return [...stands.values()].sort((a, b) => by(a.made, b.made)).map(({ made, ...c }) => {
+      const year = Number(c.day.slice(0, 4));
+      season = c.end === 'on' ? year : season || year;
+      return { ...c, season };
+    });
+  }
+  /** days: one house's season as the greenhouse service gives it, [{ date, reference }]. Gives { on, off, last, hours, why }: month and
+   * day ('06-29'), the last day with any time over 90 °F, the hours of each day read, and why there are no days ('no-hours', 'no-hot-week'). */
+  function clothDays(days) {
+    const weeks = {}, hours = {};
+    for (const d of Array.isArray(days) ? days : []) {
+      const h = HOT_SOURCES.map(source => d.reference?.find(r => r.source === source)?.metrics?.gt90).find(finite), md = String(d.date).slice(5);
+      if (h === undefined || md < CLOTH.from || md > CLOTH.to) continue;
+      hours[md] = h;
+      const monday = addDays(d.date, -((asDate(d.date).getDay() + 6) % 7));
+      weeks[monday] = (weeks[monday] || 0) + h;
+    }
+    const last = Object.keys(hours).filter(md => hours[md] > 0).sort().at(-1) || null;
+    const hot = Object.keys(weeks).filter(w => round(weeks[w], 1) >= CLOTH.hours).sort();
+    if (!hot.length) return { on: null, off: null, last, hours, why: Object.keys(hours).length ? 'no-hot-week' : 'no-hours' };
+    return { on: hot[0].slice(5), off: addDays(hot.at(-1), 7).slice(5), last, hours, why: null };
+  }
+  const roof = (() => {
+    const arch = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24; arch.push([2 * (1 - t) * t * 11.6 + t * t * 13, (1 - t) * (1 - t) * 15 + 2 * (1 - t) * t * 12.6 + t * t * 5]); }
+    arch.push([13, 0]);
+    let s = 0;
+    return arch.slice(1).map((b, i) => { const a = arch[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), o = { s, L, n: [-dz / L, dx / L] }; s += L; return o; });
+  })();
+  /** The width of a cloth over the whole roof, in feet: the ridge down to the top of the side wall, both ways. */
+  const roofOver = wide => 2 * Math.round((roof.at(-1).s + roof.at(-1).L - 5) * wide / 26);
+  /** A clear July day by the quarter hour: [hour, light with no cloth, light under this one]. cloth: { side, wide, long, op }; house:
+   * { wide, long }; ridge: whether there is a roof vent, which the cloth starts below. */
+  function clothCourse(cloth, house, ridge) {
+    const k = house.wide / 26, whole = cloth.side === 'Whole roof', from = whole || !ridge ? 0 : 1.5, to = from + (whole ? cloth.wide / 2 : cloth.wide);
+    const covered = (g, side) => (!whole && cloth.side !== 'Both' && cloth.side !== side ? 0 : Math.max(0, Math.min((g.s + g.L) * k, to) - Math.max(g.s * k, from)) / (g.L * k) * Math.min(1, cloth.long / house.long));
+    const R = Math.PI / 180, lat = 41.6 * R, dec = 23.1 * R, out = [];
+    for (let h = 4.75; h <= 20.75; h += 0.25) {
+      const A = (h - 12.77) * 15 * R, z = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(A), e = -Math.cos(dec) * Math.sin(A);
+      let all = 0, under = 0;
+      if (z > 0.02) {
+        const I = Math.exp(-0.22 / z);
+        for (const sd of [1, -1]) {
+          for (const g of roof) {
+            const c = covered(g, sd > 0 ? 'East' : 'West') * cloth.op / 100, f = (Math.max(0, sd * g.n[0] * e + g.n[1] * z) * I + 0.14 * I * z ** 0.4 * (1 + g.n[1]) / 2) * g.L;
+            all += f;
+            under += f * (1 - c);
+          }
+        }
+      }
+      out.push([h, all, under]);
+    }
+    return out;
+  }
+  /** The share of the day's light the cloth takes, in percent. */
+  function clothLight(cloth, house, ridge) {
+    const day = clothCourse(cloth, house, ridge), all = day.reduce((n, q) => n + q[1], 0);
+    return all ? Math.round(100 * (1 - day.reduce((n, q) => n + q[2], 0) / all)) : 0;
+  }
+
   /* ---------- Next season's climate settings (#1021) ----------
      What last season would have been with a setting moved, from each house's own days. seasonTotals works one season out for a set
      of moves; a move's effect is the difference between two of them, so effects add up to the totals exactly. seasonChanges says
@@ -5487,7 +5563,7 @@
       action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
   }
 
-  const api = { doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
+  const api = { clothMarks, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveWay, stepOn,
     weekPlan, removalRecord, answered, digest,

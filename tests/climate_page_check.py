@@ -60,6 +60,7 @@ service = {
     "weather": None,
     "season_before": None,
     "season_extra": {},
+    "season_hot": False,   # the season's days also carry their hours over 90 °F, as the greenhouse service counts them (#1117)
 }
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
@@ -150,6 +151,18 @@ def seasons():
 
 
 SEASON, WEATHER_DAYS = seasons()
+
+
+def hot_hours():
+    """Each day's hours at 90 °F or over in Houses A and B, from the 2026 hourly record."""
+    out = {}
+    for r in csv.DictReader(open(Path(__file__).resolve().parent.parent / "docs/data/houses-climate-2026/data/houses_ab_hourly_2026.csv", newline="", encoding="utf-8")):
+        key = (r["house"].lower(), r["local_date"])
+        out[key] = out.get(key, 0) + (1 if r["temp_f"] and float(r["temp_f"]) >= 90 else 0)
+    return out
+
+
+HOT = hot_hours()
 
 
 def make_weather(today_dt, days_ahead=6, overrides=None):
@@ -260,6 +273,8 @@ def reply(route, path, query=""):
             for d in extra:
                 by_d[d["date"]] = d
             days = [by_d[k] for k in sorted(by_d)]
+        if service["season_hot"]:
+            days = [{**d, "reference": d["reference"] + [{"source": "tomato-day-v1", "metrics": {"gt90": HOT[(ask["house"], d["date"])]}}]} if (ask["house"], d["date"]) in HOT else d for d in days]
         if service.get("backup") and ask["house"] in ("a", "b"):
             last = ((service["now_at"] or NOW) - timedelta(days=1)).strftime("%Y-%m-%d")
             if ask["from"] <= last <= ask["to"]:
@@ -1177,6 +1192,59 @@ with sync_playwright() as pw:
     context.close()
     service["weather"] = None
 
+    # the shade cloth (#1117): Scout's days from last season's hours over 90 °F, one press on and off, late on both pages
+    service["season_hot"] = True
+    row = "() => document.querySelector('.cl-house [data-hook=climate-cloth]')?.innerText.replaceAll('\\u00a0', ' ') || ''"
+    logged = "() => Object.values((((LRFApp.state.plan.lrfNext || {}).houses || {}).a || {}).log || {}).map(c => [c.kind, c.end, c.day])"
+    todos = "() => LRFWalkLog.tasks(LRFApp.state.plan.lrfNext?.waterFeed || {}).filter(t => t.id.startsWith('cloth-')).map(t => [t.id, t.due, !!t.done]).sort()"
+    context, page = opened(now=datetime.fromisoformat("2027-05-10T09:30:00-04:00"))
+    show(page, "51°")
+    open_house_controls(page, "House A")
+    wait(page, "Aug 17")
+    before = page.evaluate(row)
+    door("cloth.todo")
+    on_list = page.evaluate(todos)
+    door("cloth.puton")
+    marked = [page.evaluate(logged), page.evaluate(todos), page.evaluate(row)]
+    door("cloth.undo")
+    check("Scout's days show, Put both days on To do adds two, putting the cloth on ticks its own, and Undo takes both back",
+          "Put the cloth on June 29, off August 17" in before and "9%" in before and on_list == [["cloth-2027-a-off", "2027-08-17", False], ["cloth-2027-a-on", "2027-06-29", False]]
+          and marked[0] == [["cloth", "on", "2027-05-10"]] and [t[2] for t in marked[1]] == [False, True] and page.evaluate(logged) == [] and page.evaluate(todos) == on_list, [before, on_list, marked])
+    door("cloth.off")
+    page.evaluate("() => document.querySelector('[data-hook=card-cal-day][data-day=\\'2027-08-25\\']').click()")
+    page.clock.run_for(500)
+    mine = [page.evaluate(row), page.evaluate(todos)]
+    door("cloth.scout")
+    check("a day he picks on the calendar wins, the page still says Scout's, its To do moves, and Scout's days can be had back",
+          "off August 25" in mine[0] and "August 17" in mine[0] and mine[1][0][1] == "2027-08-25" and "off August 17" in page.evaluate(row) and page.evaluate(todos) == on_list and not service["sent"] and not errors,
+          [mine, page.evaluate(row), errors[:2]])
+    context.close()
+
+    for day, width, height, say in (("2027-07-02", 390, 844, "Take the cloth off about August 17"), ("2027-08-28", 1280, 800, "Take the cloth off now")):
+        context, page = opened(width, height, now=datetime.fromisoformat(day + "T09:30:00-04:00"))
+        page.evaluate("() => LRFApp.commit('Cloth', [{ kind: 'own', key: 'houses', before: LRFApp.state.plan.lrfNext?.houses || {}, after: { a: { log: { x: { at: '2027-06-29T12:00:00.000Z', kind: 'cloth', end: 'on', day: '2027-06-29', by: 'hand' } } } } }], { unchecked: true })")
+        show(page, "51°")
+        wait(page, "Cloth on")
+        page.clock.run_for(2000)
+        said_all = page.evaluate(all_houses).replace("\u00a0", " ")
+        open_house_controls(page, "House A")
+        wait(page, "Aug 17")
+        on_house = page.evaluate(row)
+        check(f"on {day} with the cloth on: {say}" + (", 11 days late, on the house's page and on All houses" if "now" in say else ""),
+              say in on_house and "Cloth on" in said_all and (("11 days past August 17" in on_house and say in said_all) if "now" in say else "Take the cloth" not in said_all) and not errors,
+              [on_house, said_all, errors[:2]])
+        context.close()
+
+    service["season"] = 404
+    context, page = opened(now=datetime.fromisoformat("2027-07-02T09:30:00-04:00"))
+    show(page, "51°")
+    open_house_controls(page, "House A")
+    wait(page, "No record of the 2026 season")
+    none = page.evaluate(row)
+    check("a house with no season record gives no days and says why", "Scout has no days for the cloth" in none and "No record of the 2026 season" in none and "Aug" not in none and not errors, [none, errors[:2]])
+    context.close()
+    service["season"], service["season_hot"] = "ok", False
+
     # what one browser held of the houses (#1046): into the plan once, then dropped; with Climate off, or no greenhouse service, nothing is written
     remembered = """{ localStorage.setItem('lrf-next:climate-equipment', JSON.stringify({ a: { heater: { btu: 200000 }, shutter: { cfm: 4000 } } })); localStorage.setItem('lrf-next:climate-free-outputs', JSON.stringify({ glass: { c2: true } })); }"""
     held = "() => [(LRFApp.state.plan.lrfNext || {}).houses || null, !!localStorage.getItem('lrf-next:climate-equipment')]"
@@ -1535,8 +1603,8 @@ with sync_playwright() as pw:
           and "too far off" in hot1280["svgText"] and "0°" not in hot1280["svgText"]
           and "Usual error:" in hot1280["foot"] and "forecast itself misses" in hot1280["foot"] and "Humidity inside" in hot1280["foot"],
           {"1280": hot1280, "390_svg": hot390["svgText"]})
-    check("coming week reads /houses/season once a day (not on refresh), sends only GETs, and leaves the plan untouched",
-          season_calls_1 == 1 and season_calls_2 == 1 and hot_gets_only and hot_plan_same,
+    check("coming week reads /houses/season once a day (not on refresh), as the cloth does for Houses A and B, sends only GETs, and leaves the plan untouched",
+          season_calls_1 == 3 and season_calls_2 == 3 and hot_gets_only and hot_plan_same,
           {"calls1": season_calls_1, "calls2": season_calls_2, "gets": hot_gets_only, "plan": hot_plan_same})
 
     # 2. Mild week (House A, Oct 4 -> Oct 5..10): leads with heat + $, No change needed, no 90 F zone
