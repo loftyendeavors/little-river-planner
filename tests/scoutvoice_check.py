@@ -3,6 +3,7 @@ import functools
 import http.server
 import json
 import math
+import os
 import struct
 import sys
 import tempfile
@@ -39,6 +40,7 @@ def sound(path, *parts):
     return str(path)
 
 
+CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
 SERVICE = "https://lrf-plan-sync.example.workers.dev"
 HEAR = """how => new Promise(done => {
   const log = [], t0 = performance.now(), say = (...x) => log.push(x);
@@ -58,7 +60,7 @@ HEAR = """how => new Promise(done => {
 
 def run(p, mic, line, how=None):
     """line: what the live line does with the sound it is given, or None where the service has none."""
-    browser = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={mic}", "--autoplay-policy=no-user-gesture-required"])
+    browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={mic}", "--autoplay-policy=no-user-gesture-required"])
     page = browser.new_page()
     seen = {"bytes": 0, "loud": 0, "protocols": None, "closed": False, "key": None}
 
@@ -115,7 +117,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     check("stopping throws it away, and the microphone goes off", log == [["began"], ["ended", "", "ended"]], log)
 
     # speaking
-    browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+    browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", "--autoplay-policy=no-user-gesture-required"])
     page = browser.new_page()
     asked, reply = [], {"status": 200, "body": Path(sound(Path(d) / "say.wav", (0.6, 0.2))).read_bytes(), "wait": 0}
 
