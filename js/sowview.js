@@ -304,12 +304,37 @@
     const m = shownMembers(line)[0] || line.members[0];
     return m ? Week.nextHere(App.state.engine, m.p, m.r) : '';
   };
+  /**
+   * The plug trays a hardening job's crew carries (#783), from the sowings that filled them: each tray once, shared ones included.
+   * { ids, word, text: "trays 1–2 · shared with Flint Dawn", where: a line a sowing, with its rows }; null where no sowing says.
+   */
+  function carried(line) {
+    if (line.section !== 'harden') return null;
+    const ids = shownMembers(line).filter(m => !m.potted && m.r.plannedSow && m.r.sowing && !m.r.sowing.error && m.r.sowing.trays).map(m => m.p.id);
+    if (!ids.length) return null;
+    const { sowings, all } = root.LRFTrayMap.standing(figures().list, ids);
+    if (!all) return null;
+    const trays = new Map(sowings.flatMap(x => x.trays).map(t => [t.id, t.at])), nums = [...trays.values()];
+    const word = sowings[0].line.kind === 'rockwool' ? 'sheet' : 'tray';
+    const others = [...new Set(sowings.flatMap(x => x.others.map(o => o.name)))].filter(name => name !== line.name);
+    // trays are named by number only where one day's one set of trays is meant: numbers start again with each
+    const oneSet = new Set(sowings.map(x => x.line.date + '|' + (x.line.group ? x.line.group.id : x.line.key))).size === 1 && nums.every(n => n != null);
+    nums.sort((a, b) => a - b);
+    const run = nums.length > 1 && nums.every((n, i) => !i || n === nums[i - 1] + 1);
+    const count = others.length && oneSet ? `${word}${nums.length > 1 ? 's' : ''} ${run ? `${nums[0]}–${nums[nums.length - 1]}` : nums.join(', ')}` : plural(trays.size, word);
+    const shared = others.length ? `shared with ${others.slice(0, 2).join(', ')}${others.length > 2 ? ` +${others.length - 2}` : ''}` : '';
+    const where = sowings.map(x => `${day(d(x.line.date))} sowing: ${x.line.group && x.trays.every(t => t.at != null) ? slotText(x.line) : `${plural(x.trays.length, word)}${x.others.length ? '' : ' of its own'}`}`);
+    return { ids: [...trays.keys()], word, text: [count, shared].filter(Boolean).join(' · '), where: [...new Set(where)] };
+  }
   /** How much there is to handle, and of what: [figure, note]. */
   function jobHow(line) {
     const shown = shownMembers(line);
     const trays = whole(line.trays);
     if (line.section === 'potup') return [plural(line.pots, 'pot'), trays ? `from ${plural(trays, 'tray')}` : ''];
-    if (line.section === 'harden') return [trays ? plural(trays, 'tray') : plural(line.pots, 'pot'), `${num(line.plants)} plants`];
+    if (line.section === 'harden') {
+      const load = carried(line);
+      return [load ? load.text : trays ? plural(trays, 'tray') : plural(line.pots, 'pot'), `${num(line.plants)} plants`];
+    }
     if (line.section === 'move') return [plural(line.containers, 'container'), `${num(line.plants)} plants`];
     if (line.section === 'out') {
       const beds = new Set(shown.map(m => m.r.b.id)).size;
@@ -319,8 +344,10 @@
     const v = App.shows();   // a kind of space a part switched off hides is not counted in words (#355); the plants are all there
     return [amountText(whole(line.plants), line.stock ? line.stock.unit : 'plants'), [beds ? plural(beds, 'bed') : '', towers && v.towers ? plural(towers, 'tower') : '', line.containers && v.crates ? plural(line.containers, 'container') : ''].filter(Boolean).join(' · ')];
   }
-  /** How much a line is to handle, said as its row and the week's sheet say it: for the crew's sheet. */
-  const handling = line => (line.section ? jobHow(line) : [howText(line), howNote(line), line.state === 'part' && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
+  /** A job's figures as a printed sheet gives them: a hardening also says which rows of which trays, to find the plugs by. */
+  const jobSaid = line => [...jobHow(line), ...((carried(line) || {}).where || [])];
+  /** How much a line is to handle, said as the week's sheet says it: for the crew's sheet. */
+  const handling = line => (line.section ? jobSaid(line) : [howText(line), howNote(line), line.state === 'part' && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
   /** Where the work is, or what it is for. */
   function jobWhere(line) {
     if (line.section === 'out') return [outPlace(line), outNext(line)].filter(Boolean).join(' · ');
@@ -624,6 +651,7 @@
         flag ? h('span.tk-flag', sf ? { title: sf.full } : null, WARN(), flag) : null,
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
       h('div.tk-drawer', h('div', shown ? h('div.tk-inner',
+        ((!t.sow && carried(l)) || { where: [] }).where.map(text => h('p.tk-stand', text)),
         h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${labelWho}`, dataset: { note: t.key } }),
         h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, isOut ? 'Keep picking longer…' : 'Delay…'), isOut ? null : h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
           mapWrap(t, isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map')))) : null)));
@@ -703,14 +731,39 @@
       const list = byGroup.get(t.line.group);
       return list && list.length > 1 ? t.line.group : null;
     };
+    const loads = hardenLoads(rows.filter(t => !t.sow && isOpen(t))), loadOf = t => loads.find(x => x.rows.includes(t));
     return rows.flatMap((t, i) => {
-      const group = shareGroup(t);
+      const group = shareGroup(t), load = loadOf(t);
       const el = rowEl(t, stock, now);
+      if (load) {
+        el.classList.add('shared');
+        return !i || loadOf(rows[i - 1]) !== load ? [loadLine(load), el] : [el];
+      }
       if (!group) return [el];
       el.classList.add('shared');
       return !i || shareGroup(rows[i - 1]) !== group ? [shareLine(t.line, byGroup.get(group)), el] : [el];
     });
   };
+  /**
+   * Hardening jobs that stand in the same trays are one carry for the crew (#783): the trays counted once, the jobs left apart.
+   * Only those that stand together in the list get the line; each row names whom it shares with wherever it stands.
+   */
+  function hardenLoads(rows) {
+    const loads = [];
+    rows.forEach((t, at) => {
+      const c = carried(t.line);
+      if (!c) return;
+      const hit = loads.filter(x => c.ids.some(id => x.ids.has(id)));
+      for (const x of hit) loads.splice(loads.indexOf(x), 1);
+      loads.push({ word: c.word, ids: new Set([...hit.flatMap(x => [...x.ids]), ...c.ids]), rows: [...hit.flatMap(x => x.rows), t], at: [...hit.flatMap(x => x.at), at] });
+    });
+    return loads.filter(x => new Set(x.rows.map(t => t.line.name)).size > 1 && Math.max(...x.at) - Math.min(...x.at) === x.at.length - 1);
+  }
+  function loadLine(load) {
+    const crop = [...new Set(load.rows.map(t => T.short(t.line.crop.name)))].join(' and ');
+    const lead = `${crop}: ${plural(new Set(load.rows.map(t => t.line.name)).size, 'variety', 'varieties')} share ${plural(load.ids.size, load.word)}`;
+    return h('div.tk-share', { dataset: { group: load.rows[0].key, hook: 'tasks-carry' } }, h('b', TRAY(), h('span', lead)));
+  }
   /**
    * What is late stands under today's work as one line that opens: the word Late, how much it holds (as a group's line says it)
    * and how far back it goes. A press opens its rows in place, oldest first, with "Mark all done"; another folds them. Each half
@@ -1964,9 +2017,16 @@
   const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();
   /** A sowing's trays in ink on the printed sheet, its own rows black: the same picture as on the page. */
   const trayInk = l => (!l.section && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(l.key, { print: true }) : null);
+  /** The trays all of a sheet's hardening takes, each once however many varieties stand in it (#783). */
+  function carryRow(lines) {
+    const ids = { tray: new Set(), sheet: new Set() };
+    for (const load of lines.filter(l => l.state !== 'done').map(carried).filter(Boolean)) for (const id of load.ids) ids[load.word].add(id);
+    const said = [ids.tray.size ? plural(ids.tray.size, 'tray') : '', ids.sheet.size ? plural(ids.sheet.size, 'rockwool sheet') : ''].filter(Boolean).join(' and ');
+    return said ? h('tr.wkp-head.wkp-carry', h('th', { colSpan: 6 }, `${said} to carry in all`)) : null;
+  }
   function sheetRows(title, lines, cells) {
     if (!lines.length) return null;
-    return [h('tr.wkp-head', h('th', { colSpan: 6 }, title)), lines.map(l => { const c = cells(l), over = l.state === 'done'; return h('tr', h('td.wkp-box', over ? '☑' : '☐'), h('td.wkp-day', c[0]), h('td', h('b', l.name), l.sub ? h('span', ` ${l.sub}`) : null), h('td', trayInk(l), c[1]), h('td', c[2]), h('td.wkp-done', over && l.doneOn ? day(d(l.doneOn)) : '')); })];
+    return [h('tr.wkp-head', h('th', { colSpan: 6 }, title)), carryRow(lines), lines.map(l => { const c = cells(l), over = l.state === 'done'; return h('tr', h('td.wkp-box', over ? '☑' : '☐'), h('td.wkp-day', c[0]), h('td', h('b', l.name), l.sub ? h('span', ` ${l.sub}`) : null), h('td', trayInk(l), c[1]), h('td', c[2]), h('td.wkp-done', over && l.doneOn ? day(d(l.doneOn)) : '')); })];
   }
   function sheetTable(sow, other, withWeek) {
     const when = l => { const x = d(l.date); return withWeek ? `${day(x)}` : `${UI.DAYS[x.getDay()]} ${x.getDate()}`; };
@@ -1974,7 +2034,7 @@
     for (const [id, title, , kinds, jobKinds] of GROUPS) {
       const rows = [
         ...KINDS.filter(k => kinds.includes(k[0])).map(([kind, name]) => sheetRows(kind === 'direct' ? 'Sow in the ground' : `Sow: ${name.toLowerCase()}`, sow.filter(l => l.kind === kind && seen(l)), l => [when(l), [howText(l), howNote(l), sheetSeedText(l)].filter(Boolean).join(' · '), whereText(l)])),
-        ...JOBS.filter(k => jobKinds.includes(k[0])).map(([job, name]) => sheetRows(name, other.filter(l => l.section === job && !l.passed && seen(l)), l => [when(l), jobHow(l).filter(Boolean).join(' · '), jobWhere(l)]))].filter(Boolean);
+        ...JOBS.filter(k => jobKinds.includes(k[0])).map(([job, name]) => sheetRows(name, other.filter(l => l.section === job && !l.passed && seen(l)), l => [when(l), jobSaid(l).filter(Boolean).join(' · '), jobWhere(l)]))].filter(Boolean);
       if (!rows.length) continue;
       body.push(h('tr.wkp-half', { dataset: { half: id } }, h('th', { colSpan: 6 }, title)));
       body.push(...rows);

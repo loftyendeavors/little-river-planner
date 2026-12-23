@@ -1360,6 +1360,7 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-drawer > div { overflow: hidden; }
 .tk-row.open .tk-drawer { grid-template-rows: 1fr; }
 .tk-inner { padding: 0 var(--space-16) var(--space-12) 112px; display: flex; flex-direction: column; gap: var(--space-8); }
+.tk-stand { margin: 0; font-size: var(--type-13); color: var(--muted); font-variant-numeric: tabular-nums; }
 .tk-note { width: 100%; border: 0; background: var(--tk-soft); border-radius: var(--corner-12); padding: var(--space-8) var(--space-12); font: inherit; color: inherit; }
 .tk-note::placeholder { color: var(--muted); }
 .tk-acts { display: flex; gap: var(--space-8); align-items: center; flex-wrap: wrap; }

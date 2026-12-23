@@ -618,6 +618,7 @@
         const at = m.st.done ? s2d(m.st.done) : m.st.planned;
         return !!(pd && pd <= at);
       };
+      for (const m of line.members) m.potted = inPots(m);   // in pots by then, so not among the plug trays (#783)
       line.trays = shown.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && !inPots(m) && m.r.sowing.trays) || 0), 0);
       line.pots = shown.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && (line.section === 'potup' || inPots(m)) && m.r.sowing.potUpCells) || 0), 0);
       line.containers = shown.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);

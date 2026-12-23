@@ -72,6 +72,24 @@ const potLines = lines.filter(l => l.section === 'potup');
 check('potting up keeps both its pots and the plug trays they come from', potLines.length > 0 && potLines.every(l => l.pots > 0 && l.trays > 0), potLines.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
 const trayHarden = lines.filter(l => l.section === 'harden' && l.members.every(m => !m.r.tw && m.r.c.prop !== 'potup' && m.r.c.prop !== 'pot'));
 check('harden-off for a tray crop counts trays, not pots', trayHarden.length > 0 && trayHarden.every(l => l.trays > 0 && l.pots === 0), trayHarden.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
+// ── 3b. #783: the trays a hardening takes, from the sowings that filled them, shared trays included ──
+if (eng.planting('p0001') && eng.planting('p0002')) {
+  const TM = req(app, 'js/traymap.js');
+  check('#783: a hardening job says which of its plantings are in pots by then', potHarden.every(l => l.members.every(m => m.potted === true)) && trayHarden.every(l => l.members.every(m => m.potted === false)));
+  const sown = eng.sowingBatches().filter(b => b.plan.medium === 'plugs').map(b => ({
+    key: 'batch:' + b.memberIds[0] + '|' + iso(b.members[0].r.sow), kind: 'plugs', date: iso(b.members[0].r.sow), skipped: null, members: b.members,
+    batch: b.plan, group: b.plan.trayGroup || null, rowsFrom: b.plan.rowsFrom, rowsTo: b.plan.rowsTo, crop: b.members[0].r.c, name: b.members.map(m => m.p.id).join('+')
+  }));
+  const of = ids => TM.standing(sown, ids), count = x => new Set(x.sowings.flatMap(s => s.trays.map(t => t.id))).size;
+  const marsh = of(['p0001']), flint = of(['p0002']), pair = of(['p0001', 'p0002']);
+  check('#783: a variety that crosses into a second tray stands in two, and is told who shares them', marsh.all && count(marsh) === 2 && marsh.sowings[0].trays.map(t => t.at).join() === '1,2' && marsh.sowings[0].others.map(o => o.name).join() === 'p0002', marsh.sowings.map(s => [s.trays, s.others.map(o => o.name)]));
+  check('#783: the variety beside it stands in one of those two, and two jobs together take each tray once', count(flint) === 1 && flint.sowings[0].trays[0].id === marsh.sowings[0].trays[0].id && count(pair) === 2, [count(flint), count(pair)]);
+  const later = of(['p0005']);
+  check('#783: trays of another sowing day are other trays, though they are numbered alike', later.all && later.sowings[0].trays.map(t => t.at).join() === '1,2' && later.sowings[0].trays.every(t => !marsh.sowings[0].trays.some(m => m.id === t.id)), [later.sowings[0].trays, marsh.sowings[0].trays]);
+  const gone = TM.standing(sown.map(l => (l.name === 'p0002' ? { ...l, skipped: '2027-03-17' } : l)), ['p0001']);
+  check('#783: a sowing that was skipped shares nothing', gone.sowings[0].others.length === 0, gone.sowings[0].others.map(o => o.name));
+  check('#783: a planting no sowing lists is said to be missing, not counted as no tray', of(['p0001', 'nope']).all === false && of([]).all === true);
+}
 {
   const ph = all.find(x => !x.r.tw && x.r.c.prop === 'potup' && x.st.some(s => s.kind === 'harden') && E.dayDiff(eng.hardenPlanned(x.r), x.r.sow) >= 1 && String(x.p.date).slice(0, 4) === String(year));
   if (ph) {
