@@ -9,17 +9,18 @@
 })(typeof self !== 'undefined' ? self : this, function (SL) {
   'use strict';
 
-  const clean = s => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  const clean = s => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
   const tidy = n => +n.toFixed(6);
   const valid = (q, u) => Number.isFinite(q) && q >= 0 && q <= Number.MAX_SAFE_INTEGER &&
     (u === 'g' ? tidy(q) === q : Number.isInteger(q));
   const seedUnits = ['seeds', 'g'];
   const variety = { type: 'string', description: 'Exact variety name, optionally followed by the crop name.' };
+  const varietyId = { type: 'string', description: 'Exact variety record id.' };
   const tools = [
     {
       name: 'seed_stock', version: 1,
       description: 'Check seed on hand and on order separately, with the next outstanding sowing in each unit.',
-      parameters: { type: 'object', properties: { variety }, required: ['variety'], additionalProperties: false }
+      parameters: { type: 'object', properties: { variety, varietyId }, required: [], additionalProperties: false }
     },
     {
       name: 'preview_seed_count', version: 1,
@@ -28,11 +29,12 @@
         type: 'object',
         properties: {
           variety,
+          varietyId,
           quantity: { type: 'number', minimum: 0 },
           unit: { type: 'string', enum: seedUnits },
           lot: { type: 'string', description: 'The printed lot number, when known.' }
         },
-        required: ['variety', 'quantity', 'unit'], additionalProperties: false
+        required: ['quantity', 'unit'], additionalProperties: false
       }
     }
   ];
@@ -51,6 +53,7 @@
     if (!tool || !args || typeof args !== 'object' || Array.isArray(args)) return false;
     const { properties, required } = tool.parameters;
     if (!required.every(k => Object.hasOwn(args, k))) return false;
+    if (name !== destination.name && !Object.hasOwn(args, 'variety') && !Object.hasOwn(args, 'varietyId')) return false;
     return Object.entries(args).every(([k, v]) => {
       if (!Object.hasOwn(properties, k)) return false;
       const p = properties[k];
@@ -83,21 +86,49 @@
     return { day, need, short: Math.max(0, tidy(need - onHand)) };
   }
 
+  const reqCache = new WeakMap();
+  function requiredFor(engine, today) {
+    let byDay = reqCache.get(engine);
+    if (!byDay) {
+      byDay = new Map();
+      reqCache.set(engine, byDay);
+    }
+    let req = byDay.get(today);
+    if (!req) {
+      req = SL.required(engine, { today });
+      byDay.set(today, req);
+    }
+    return req;
+  }
+
   function read(ctx, args, preview) {
     const { engine, inventory, today } = ctx;
     if (!engine || !Array.isArray(inventory?.lots) || !SL.realDay(today)) return { status: 'unavailable' };
-    const query = clean(args.variety);
     const live = engine.plan.varieties.filter(v => v.active !== false && !v.deleted && typeof v.name === 'string');
-    const full = v => clean(v.name + ' ' + (engine.crop(v.cropId)?.name || ''));
-    const matches = live.filter(v => clean(v.name) === query || full(v) === query);
-    if (matches.length !== 1) {
-      const possible = matches.length ? matches : live.filter(v => full(v).includes(query));
-      return {
-        status: 'variety',
-        choices: possible.slice(0, 8).map(v => ({ id: v.id, name: v.name, crop: engine.crop(v.cropId)?.name, supplier: v.supplier || '' }))
-      };
+    let v = null;
+    if (Object.hasOwn(args, 'varietyId')) {
+      const byId = live.filter(x => x.id === args.varietyId);
+      if (byId.length > 1) return { status: 'unavailable' };
+      if (!byId.length) return { status: 'variety', choices: [] };
+      v = byId[0];
+      if (Object.hasOwn(args, 'variety')) {
+        const query = clean(args.variety);
+        const full = clean(v.name + ' ' + (engine.crop(v.cropId)?.name || ''));
+        if (clean(v.name) !== query && full !== query) return { status: 'variety', choices: [] };
+      }
+    } else {
+      const query = clean(args.variety);
+      const full = x => clean(x.name + ' ' + (engine.crop(x.cropId)?.name || ''));
+      const matches = live.filter(x => clean(x.name) === query || full(x) === query);
+      if (matches.length !== 1) {
+        const possible = matches.length ? matches : live.filter(x => full(x).includes(query));
+        return {
+          status: 'variety',
+          choices: possible.slice(0, 8).map(x => ({ id: x.id, name: x.name, crop: engine.crop(x.cropId)?.name, supplier: x.supplier || '' }))
+        };
+      }
+      v = matches[0];
     }
-    const v = matches[0];
     if (!v.id || engine.plan.varieties.filter(x => x.id === v.id).length !== 1) return { status: 'unavailable' };
     const key = 'v:' + v.id;
     const target = { varietyId: v.id, variety: v.name };
@@ -109,7 +140,7 @@
         l.quantity == null || String(l.quantity).trim() === '' || !valid(Number(l.quantity), l.unit))) {
       return { status: 'check_lots', ...target };
     }
-    const rows = SL.required(engine, { today }).rows.filter(r => r.variety?.id === v.id);
+    const rows = requiredFor(engine, today).rows.filter(r => r.variety?.id === v.id);
     // The library stores bulbs, cloves and seed pieces in the same bucket as seeds.
     if (rows.some(r => r.unit !== 'seeds' && SL.stockUnit(r.unit) === 'seeds')) {
       return { status: 'material', ...target };
