@@ -799,7 +799,7 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'pages', 'picks', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
@@ -974,6 +974,39 @@
               }
               if (!['setting', 'dropping'].includes(row.answer)) {
                 note(`${here}.answer`, `a fruit set answer is not setting or dropping (${row.answer})`);
+              }
+            }
+            if (part === 'pages') {
+              const fixed = ['stem', 'leaks', 'mid', 'soil', 'new', 'done', 'worked', 'set', 'move', 'also', 'finish'];
+              const idx = id.indexOf(':');
+              const prefOk = idx > 0 && ['look', 'signs', 'open'].includes(id.slice(0, idx)) && id.slice(idx + 1).length > 0 && id.slice(idx + 1) === id.slice(idx + 1).trim();
+              if (id !== id.trim() || (!fixed.includes(id) && !prefOk)) {
+                note(here, `a walk page name is unknown (${id})`);
+              }
+            }
+            if (part === 'picks') {
+              if (id === 'way') {
+                if (typeof row.id !== 'string' || !row.id.trim()) {
+                  note(`${here}.id`, 'a chosen way does not name the move');
+                }
+                if (typeof row.crop !== 'string' || !row.crop.trim()) {
+                  note(`${here}.crop`, 'a chosen way does not name the crop');
+                }
+              } else if (id === 'worked') {
+                if (typeof row.week !== 'string' || !/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/.test(row.week)) {
+                  note(`${here}.week`, `a last-week move check names a week that does not read as one (${row.week})`);
+                }
+                if (typeof row.id !== 'string' || !row.id.trim()) {
+                  note(`${here}.id`, 'a last-week move check does not name the move');
+                }
+                if (typeof row.crop !== 'string' || !row.crop.trim()) {
+                  note(`${here}.crop`, 'a last-week move check does not name the crop');
+                }
+                if (!['worked', 'partly', 'didnt'].includes(row.answer)) {
+                  note(`${here}.answer`, `a last-week move answer is not worked, partly or didnt (${row.answer})`);
+                }
+              } else {
+                note(here, `a walk pick is not way or worked (${id})`);
               }
             }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
