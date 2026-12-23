@@ -100,7 +100,7 @@
       if (!s || !(s.unit === 'seeds' || s.unit === 'g') || (s.failed && !s.done)) continue;   // a planting marked failed is listed only for what was recorded
       const r = s.r, planned = s.planned;
       if (r.b.active === false || r.g.active === false || !E.validDate(planned)) continue;
-      const w = r.sowing, kind = r.rack ? 'live' : s.kind !== 'sow' ? 'direct' : r.tw ? 'rockwool' : 'plugs', iso = E.d2s(planned);
+      const w = eng.sowingAsOf(p, now), kind = r.rack ? 'live' : s.kind !== 'sow' ? 'direct' : r.tw ? 'rockwool' : 'plugs', iso = E.d2s(planned);
       // a batch is known by its first planting, so the line keeps its name when recording it changes the batch's own dates
       const key = kind === 'live' ? 'live:' + p.id : kind === 'direct' ? ['direct', s.key, iso, r.g.id].join('|') : w ? 'batch:' + (w.memberIds || [p.id])[0] + '|' + iso : 'own:' + p.id;
       let line = lines.get(key);
@@ -143,7 +143,7 @@
     const byG = new Map();
     for (const line of list) {
       const g = groupOf(line);
-      if (!g) continue;
+      if (!g || g.set) continue;   // a kept set is laid out for today already (engine.sowingAsOf)
       if (!byG.has(g)) byG.set(g, []);
       byG.get(g).push(line);
     }
