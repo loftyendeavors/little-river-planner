@@ -80,6 +80,7 @@
       signIn = key;
       live = blank();
       if (SEASON) SEASON.forget();
+      if (WEEK) WEEK.forget();
       asked += 1;
       busy = false;
     }
@@ -237,6 +238,7 @@
         render();
       }
     });
+    WEEK = root.LRFClimateWeek ? root.LRFClimateWeek.start({ ask: get, weather: () => K.W, weatherRows: () => K.WX.long, weatherAt: () => live.weatherAt, saved }) : null;
     for (const b of $('#clPages').children) b.addEventListener('click', () => SEASON.show(b.dataset.page === 'season'));
     GEAR = root.LRFClimateGear.start({
       houseOf,
@@ -357,6 +359,7 @@
   /** The weather service's warnings that stand now or begin in the next day: { name, title, gust, from, to, item }. */
   const warned = () => weatherNeeds().filter(i => i.alert).map(i => ({ ...i.alert, title: i.title, item: i.id })).filter(a => a.from < Date.now() + 24 * HOUR);
   let SEASON = null;        // last season's settings, moved (js/climateseason.js)
+  let WEEK = null;          // a house's coming week (js/climateweek.js)
   let SCN = null;           // the scene, once there is a house to draw
   const MN = {}, LB = {};   // each house's card, and its label in the scene
   const houseOf = id => K.S.houses[id];
@@ -902,7 +905,10 @@
     R.classList.toggle('ctl-open', tab === 'controls');
     placeSet();
     SET.draw(houseOf(B.id));
-    if (tab === 'reads') fillDay(houseOf(B.id));
+    if (tab === 'reads') {
+      fillDay(houseOf(B.id));
+      if (WEEK) WEEK.draw(B.week, houseOf(B.id));
+    }
     if (tab === 'gear') GEAR.page(houseOf(B.id));
   }
   /** page: reads, controls or gear; without one, its readings, or the page that was in front of the house before it. */
@@ -1066,6 +1072,13 @@
     {
       const { p, note } = block('cl-half', 'Humidity');
       B.rh = { cap: note, box: chart(p, drawHumidity) };
+      B.week = grid.appendChild(el('section', 'cl-blk cl-week'));
+      B.week.hidden = true;
+      B.week.dataset.hook = 'climate-week';
+      B.boxes.push(B.week);
+      observe(B.week, () => {
+        if (house() && WEEK) WEEK.draw(B.week, house());
+      });
       B.wk = { box: chart(block('cl-half', 'Highs and lows', 'last 7 days').p, drawWeek) };
     }
     {
@@ -1115,6 +1128,7 @@
     SET.fill(h, B.set);
     fillGas(h);
     fillTonight(h);
+    if (WEEK) WEEK.mount(B.week, h);
     fillTodo(h);
     if (root.LRFWaterSeason) root.LRFWaterSeason.mount(B.season, h);
   }

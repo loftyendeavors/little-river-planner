@@ -133,6 +133,8 @@ NODE = [
   ('client: #908 cheflinks ignores friendsFarm()', 'js/cheflinks.js', "if (app.friendsFarm?.()) return null;", "if (false && app.friendsFarm?.()) return null;", 'worker'),
   ('client: #908 cheflinks fabricates chefOrigin when absent', 'js/cheflinks.js', "if (!origin) return '';", "if (!origin) return 'https://chef.example';", 'worker'),
   ('client: #990 cheflinks waiting reports another window on a friend farm', 'js/cheflinks.js', "if (!ownerService()) return 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';", "if (false && !ownerService()) return 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';", 'worker'),
+  ('worker: #1053 chefFood drops variety weekly amounts', 'worker/lrf-plan-sync.js', "        item.weekly = v.weekly;\n", "", 'worker'),
+  ('worker: #1053 chefFood drops variety price', 'worker/lrf-plan-sync.js', "      if (v.price !== undefined) item.price = price(v.price);\n", "", 'worker'),
 ]
 PAGE = [
   ('app: a stored plan held at start-up is not held from sync', 'js/appsave.js', "mode: () => (state.unreadable || elsewhere() ? 'held'", "mode: () => (elsewhere() ? 'held'"),
