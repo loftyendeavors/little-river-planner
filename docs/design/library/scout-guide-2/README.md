@@ -1,6 +1,6 @@
 # Scout takes you through the day, second drawing
 
-December 23, 2026, about 3:15 pm. Carries on from `../scout-guide-1/`, whose rules stand unless changed below. **Not kept yet; nothing is built from it.** Issue #1256.
+December 23, 2026, about 3:15 pm. Carries on from `../scout-guide-1/`, whose rules stand unless changed below. **Kept December 23, 3:29 pm, to be built in two steps** (#1256): her bar, her questions and the saving over today's Tasks list first; the large job, its motion and the jobs Tasks doesn't hold after the home page is settled.
 
 His words on the first film, 2:56 pm: "love the general motion, but do a refinement run on that the bottom bar that show her, her progress and make sure her asnwers and questions are as clear as possible using natural language".
 
@@ -21,7 +21,7 @@ His words on the first film, 2:56 pm: "love the general motion, but do a refinem
 ## What changed in the rules
 1. **Her bar, from the top:** her crest with a ring around it, 76 across; her name and "Job 3 of 9, 1 left for later"; a pause key; what leads up to the question at 16; the question at 23, always right above the keys; the keys, 54 high.
 2. **Whose turn it is shows as a glow outside the ring:** green and moving with her voice, blue while she listens, none while she waits for a press. The words beside it say the same, so nothing hangs on color.
-3. **The ring is the progress:** green for done, then amber for left for later, filling in 0.5 s as each job is answered. There is no line of marks. (His words, 3:05 pm: "I dont love the task progress bar for scout. can you restyle a more attractive version please?") `progress-looks.png` has the two looks not taken; which one stands is his to say.
+3. **The ring is the progress:** green for done, then amber for left for later, filling in 0.5 s as each job is answered. There is no line of marks. (His words, 3:05 pm: "I dont love the task progress bar for scout. can you restyle a more attractive version please?") He keeps the ring; `progress-looks.png` has the two looks not taken.
 4. **What he said stands where the keys were,** as she heard it.
 5. **A key says what it does:** "Yes, sown", "Yes, save 22 lb".
 6. **She speaks in whole sentences:** first an answer to what he said ("Okay, they'll stay on your list"), then where they are going, then one question. A question makes sense without the screen.
