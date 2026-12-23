@@ -1,6 +1,6 @@
 # Making the planner look and move like something made now
 
-December 23, 2026. A proposal. Nothing here is decided until the owner's ratings are in, except what is marked as a fault.
+December 23, 2026. A proposal. **Step 1 is done:** his ratings are in `rating-board-1/ratings.md`. He asked next for a board of widgets and how information is shown (`board-2-brief.md`), so step 8 comes before step 3.
 
 ## What is wrong, measured
 
