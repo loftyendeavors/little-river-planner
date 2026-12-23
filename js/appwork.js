@@ -962,8 +962,12 @@
       const recorded = [SL.doneDate(p, 'sow'), SL.doneDate(p, 'field')].filter(Boolean).sort()[0] || null, planned = E.d2s(r.start), first = recorded && recorded < planned ? recorded : planned;
       const lo = days.length && days[days.length - 1] > first ? days[days.length - 1] : first;
       const held = state.engine.occupancyThrough(p, r), today = todayText(), hi = held !== Infinity && E.d2s(held) < today ? E.d2s(held) : today;
+      // a pick is a fact too (#768): it failed that day or later, even where the forecast had freed its bed
+      const pick = Week.lastPick(state.plan, p.id);
+      if (pick && pick.date <= today && pick.date >= lo) return { lo: pick.date, hi: pick.date > hi ? pick.date : hi, pick };
       return lo <= hi ? { lo, hi } : null;
     }
+    const pickSaid = x => `It was picked on ${day(E.s2d(x.date))} (${x.marketable} marketable, ${x.culls} culls, ${x.unit}).`;
     const failedTo = (p, date) => Week.fail(p, date, new Date().toISOString());
     /** Why a day cannot be the day a planting failed, in words; null when it can. */
     function failedRefusal(p, date) {
@@ -971,6 +975,7 @@
       if (!range) return 'It has not been started yet, so it cannot have failed. Remove it instead, or move it.';
       if (!SL.realDay(date)) return 'Choose a real calendar date.';
       if (date > range.hi) return range.hi < todayText() ? `Its bed was free after ${day(E.s2d(range.hi))}: choose that day or an earlier one.` : 'A failure is marked on the day it happened: today or an earlier day.';
+      if (range.pick && date < range.lo) return `${pickSaid(range.pick)} Choose that day or later. If that entry is wrong, take it back first (Record harvest, on that day).`;
       if (date < range.lo) return `That is before ${SL.doneDate(p, 'sow') === range.lo || E.d2s(state.engine.calc(p).start) === range.lo ? 'it was started' : 'the last work recorded on it'} (${day(E.s2d(range.lo))}).`;
       return null;
     }
