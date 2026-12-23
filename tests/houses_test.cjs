@@ -112,6 +112,20 @@ t('what a house burns is not known: hours, and no dollars', () => {
   const d = H.day([row(1, { heatPct: 50 })], TODAY, null, NOW);
   assert.deepEqual([d.heaterHours, d.therms, d.usd], [0.5, null, null]);
 });
+t('shipped house records (#1116): Houses A and B count 150,000 Btu/h (1.5 therms/h at $1.977) and Glass GH stays unpriced', () => {
+  require(path.resolve(app, 'js/housesdata.js'));
+  const byId = Object.fromEntries(global.LRFHousesData.map(r => [r.id, r]));
+  assert.deepEqual([byId.a.gear.heater.btu, byId.a.gas.thermsPerHour, byId.a.gas.dollarsPerTherm], [150000, 1.5, 1.977]);
+  assert.deepEqual([byId.b.gear.heater.btu, byId.b.gas.thermsPerHour, byId.b.gas.dollarsPerTherm], [150000, 1.5, 1.977]);
+  assert.equal(byId.glass.gas, null);
+  const ten = Array.from({ length: 10 }, (_, i) => row(i, { date: '2027-01-11', heatPct: 100 }));
+  const a = H.day(ten, '2027-01-11', byId.a.gas, NOW);
+  const b = H.day(ten, '2027-01-11', byId.b.gas, NOW);
+  const g = H.day(ten, '2027-01-11', byId.glass.gas, NOW);
+  assert.deepEqual([a.heaterHours, a.therms, a.usd], [10, 15, 30]);
+  assert.deepEqual([b.heaterHours, b.therms, b.usd], [10, 15, 30]);
+  assert.deepEqual([g.heaterHours, g.therms, g.usd], [10, null, null]);
+});
 t('the low and the high of a day are the hours’ own, not their averages', () => {
   const d = H.day([row(1, { tmin: 41 }), row(2, { tmax: 66 })], TODAY, null, NOW);
   assert.deepEqual([d.minF, d.maxF, d.meanF], [41, 66, 48]);
