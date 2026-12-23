@@ -5825,6 +5825,25 @@ body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plat
 }
 @media (prefers-reduced-motion: reduce) { .cs-sh > i, .cs-pl.now { transition: none; } }
 
+/* Climate: a house's coming week (js/climateweek.js, #1125) */
+.cl-week { grid-column: 1 / -1; gap: var(--space-12); }
+.cl-week .cw-head { justify-content: flex-start; gap: var(--space-8); }
+.cl-week .cw-head small { font-size: var(--type-13); color: var(--muted); }
+.cw-say { font: 700 var(--type-24)/1.25 var(--body); letter-spacing: -0.015em; color: var(--ink); text-wrap: balance; }
+.cw-act-row { display: flex; flex-wrap: wrap; align-items: center; }
+.cw-act { display: inline-block; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: #e3f1e7; color: #0f5f2c; font-size: var(--type-15); font-weight: 600; line-height: 1.25; }
+.cw-act.warn { background: var(--warn-soft); color: var(--warn); }
+.cw-key { font-size: var(--type-13); color: var(--muted); }
+.cw-key b.hot { color: #b4471a; }
+.cw-key b.ok { color: #15803d; }
+.cw-key b.out { color: var(--muted); }
+.cw-chart { min-width: 0; }
+.cw-svg { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--body); }
+.cw-foot { padding-top: var(--space-12); border-top: 1px solid var(--line-soft); font-size: var(--type-13); line-height: 1.45; color: var(--muted); }
+@container clhouse (max-width: 600px) {
+  .cw-say { font-size: var(--type-18); }
+}
+
 /* the picture */
 .cl-slot { position: relative; min-height: clamp(220px, 25vh, 440px); }
 .cl-slot:has(> .scene.open, > .scene.flying) { z-index: 85; pointer-events: none; }
