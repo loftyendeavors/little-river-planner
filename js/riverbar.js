@@ -2155,8 +2155,12 @@
       },
     });
     const stop = reason => {
+      const waiting = !on && stopVoice === stop;
       live(reason);
       over();
+      if (!waiting) return;
+      transient = null;                                // "Writing it down…", for words that are no longer wanted
+      render(false);
     };
     stop.finish = live.finish;
     stopVoice = stop;

@@ -144,7 +144,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     page.add_script_tag(path=str(app / "js/scoutvoice.js"))
     SAY = "stop => new Promise(done => { const t = performance.now(); const off = LRFScoutVoice.say({ base: '%s', key: 'k' }, 'Shall I save it?', how => done([how, Math.round(performance.now() - t)])); if (stop) setTimeout(off, stop); })" % SERVICE
     got = page.evaluate(SAY, 0)
-    check("Scout says it to its end, and then says so", got[0] is True and got[1] >= 550 and asked == ['{"text":"Shall I save it?"}'], [got, asked])
+    check("Scout says it to its end, and then says so", got[0] is True and got[1] >= 850 and asked == ['{"text":"Shall I save it?"}'], [got, asked])
     got = page.evaluate(SAY, 200)
     check("stopping her stops her at once", got[0] is None and got[1] < 500, got)
     said = len(asked)

@@ -55,6 +55,7 @@
       if (!got.ok) throw Error();
       used = Date.now();
       const sound = await out.decodeAudioData(await got.arrayBuffer());
+      if (over) return;
       session('playback');
       if (out.state !== 'running') await out.resume();
       if (over) return;
@@ -63,7 +64,8 @@
       source.connect(out.destination);
       source.onended = () => {
         playing = false;
-        end(true);
+        // a speaker, Bluetooth above all, is still saying the last word: she must not hear her own "save it" as his answer
+        setTimeout(() => end(true), 250 + Math.min(1000, (out.outputLatency || 0) * 1000));
       };
       source.start();
       playing = true;
