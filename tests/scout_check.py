@@ -27,7 +27,7 @@ SEEN = """() => {
   const stock = {};
   for (const name of ['Sable Sprite', 'Zephyr Glow']) {
     const s = LRFFind.river.call('seed_stock', { variety: name }).summary[0];
-    stock[name] = { onHand: s.onHand, onOrder: s.onOrder, need: s.next?.need, day: s.next?.day };
+    stock[name] = { onHand: s.onHand, onOrder: s.onOrder, need: s.next?.need, short: s.next?.short, day: s.next?.day };
   }
   const tasks = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state))
     .map(t => ({ due: t.due, half: t.half, sow: !!t.sow, title: t.title, crop: t.line.crop?.name || '', variety: t.line.variety?.name || '' }));
