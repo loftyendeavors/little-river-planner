@@ -31,3 +31,9 @@ December 23, 2026, 2:30 to 2:38 pm. All 25 rated. His notes are word for word. T
 6. **Counting seed is a fast list with a picture of the packet and its level on every row,** in alphabetical order. The laptop's typed column gets the same picture in place of bare fractions. In order of sowing got 1: at most a choice in the sorting, never the start.
 7. **A sowing is recorded on his own trays:** press the last row sown. "As planned" stays one large key above it (5C, 4). Minus and plus got 1 here, though it got 4 for a temperature on board 1: he counts trays, not numbers.
 8. **Every "as it is now" got 1 or 2.**
+
+## Added after the ratings (2:42 and 2:43 pm)
+
+"when you tape on a tray in the nursery on your phone, id like to see a full screen version of the tray diagram with what seeds you need listed for that tray"; "so you have the option for a detailed view per tray after the list of daily trays".
+
+Drawn once, `tray/one-tray-full-screen.png` (`tray/page.html`; put the face from board 1 in place of FACE to open it): the day's trays in filling order, one tray full screen, the same partly sown. Pressing a variety's rows records it, which is where 5D goes. The laptop's tray map in the Nursery already holds the rules (`js/traymapview.js`, `trayCard`): build from it, not beside it. Its colors for varieties of one crop are nearly the same dark red; the drawing gives each variety its own.
