@@ -120,6 +120,37 @@ with sync_playwright() as pw:
     page.get_by_label("Harvest date").fill("2027-05-10")
     assert "72 marketable, 8 culls" in page.get_by_role("dialog").inner_text()
     page.get_by_role("button",name="Close",exact=True).click()
+    # quantities typed for one planting never go to another, and a day before the crop was started is not saved (#742)
+    hook("task-pick").click()
+    page.get_by_label("Find planting").fill("Test tower 3")
+    page.get_by_label("Marketable quantity").fill("3")
+    page.get_by_label("Find planting").fill("Test tower 3 ")
+    assert page.get_by_label("Marketable quantity").input_value() == "3", "the same planting keeps what was typed"
+    page.get_by_label("Find planting").fill("no such planting")
+    page.get_by_label("Find planting").fill("Test tower 4")
+    assert page.get_by_label("Marketable quantity").input_value() == "", "quantities went to another planting"
+    assert "Quantities cleared" in page.get_by_role("dialog").inner_text()
+    page.get_by_label("Marketable quantity").fill("3")
+    page.get_by_label("Harvest date").fill("2027-01-04")
+    assert not hook("pick-save").is_enabled() and "was not started until" in page.get_by_role("dialog").inner_text()
+    assert page.get_by_label("Marketable quantity").input_value() == "3", "the draft is kept to be corrected"
+    page.get_by_role("button",name="Close",exact=True).click()
+    # two that read the same are told apart by their rows
+    hook("task-pick").click()
+    page.get_by_label("Find planting").fill("Yarrow")
+    said = page.get_by_label("Harvest planting").locator("option").all_text_contents()
+    assert len(said) == len(set(said)) and any("Row 1 · " in s for s in said) and any("Rows 3–4 · " in s for s in said), said
+    page.get_by_role("button",name="Close",exact=True).click()
+    # a page left on Today goes with the day; a day picked by hand stays
+    page.clock.set_fixed_time("2027-06-02T16:00:00Z")
+    hook("task-pick").click()
+    assert page.get_by_label("Harvest date").input_value() == "2027-06-02"
+    page.get_by_role("button",name="Close",exact=True).click()
+    page.evaluate("LRFSowView.show('2027-05-31')")
+    page.clock.set_fixed_time("2027-06-03T16:00:00Z")
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    assert page.evaluate("LRFSowView.where().day") == "2027-05-31"
+    page.clock.set_fixed_time("2027-06-01T16:00:00Z")
     page.set_viewport_size({"width":1480,"height":950})
     page.evaluate("LRFApp.setView('harvest')")
     hook("fc-recorded").click()
@@ -178,8 +209,12 @@ with sync_playwright() as pw:
       const jan = {...dec, id:'check-jan-basil', date:'2027-01-01'};
       A.commit('Prepare two winter pickings', [{kind:'garden',before:null,after:winter},{kind:'bed',before:null,after:space},
         {before:null,after:dec},{before:null,after:jan}], {unchecked:true});
+      // put in as records already in the plan: several of these days are before the planting they name was started, which the
+      // form and the write refuse (#742), and an older plan may hold them
       function pick(id, plantingId, date, marketable, culls) {
-        if (!A.recordHarvest({id,plantingId,date,thing:'',unit:'lb',marketable,culls})) throw Error('Could not record ' + id);
+        const before = A.harvestEntries(), p = A.state.engine.planting(plantingId);
+        if (!A.commit('Record harvest', [{kind:'own',key:'harvestEntries',before:before.length?before:null,after:[...before,
+          {id,plantingId,cropId:p.cropId,date,name:A.harvestProducts(p)[0].name,unit:'lb',thing:'',space:'',marketable,culls}]}])) throw Error('Could not record ' + id);
       }
       const first = E.d2s(col.start), last = E.d2s(col.end);
       pick('check-basil-first', source.id, first, 2.25, 1.25);

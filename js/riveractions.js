@@ -655,6 +655,8 @@ window.LRFRiverActions = (() => {
     const q = quantity(d, [u]);
     if (q) return q;
     if (LRFForecast.counted(u) && !Number.isSafeInteger(d.qty)) return held('Use a whole number for ' + u + '.');
+    const early = A.pickRefusal(r.p.id, date);
+    if (early) return held(early);
     const data = { id: crypto.randomUUID(), plantingId: r.p.id, thing: r.prod.thing, unit: u, date, marketable: d.qty, culls: 0 };
     const duplicate = A.harvestEntries().some(
       e => e.plantingId === r.p.id && e.thing === r.prod.thing && e.date === date && e.marketable === d.qty && e.unit === u
