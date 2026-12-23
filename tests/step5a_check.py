@@ -163,6 +163,10 @@ with sync_playwright() as pw:
         js(ROW + " el('p0002').querySelector('[data-hook=\"tasks-tick\"]').click(); return null;"); wait(900)
         after = js(ROW + " return { flint: of('p0002').state, marsh: of('p0001').state, sub: el('p0001').querySelector('.tk-sub').textContent };")
         check("every tray: ticking one variety leaves the other to do, its trays as before", after["flint"] == "done" and after["marsh"] == "open" and "trays 1–2 · shared with Flint Dawn" in after["sub"], after)
+        # two cabbages sown as one batch of three trays, one already hardened: the other's row and the sheet count its own share
+        page.evaluate("(async () => { " + PRE + " const day = V.figures().list.find(l => l.members.some(m => m.p.id === 'p0043')).date; await A.recordWork([{ id: 'p0043', kind: 'sow' }, { id: 'p0084', kind: 'sow' }], { date: day, follow: false }); await A.recordWork([{ id: 'p0084', kind: 'harden' }], { date: A.today(), follow: false }); })()"); wait(900)
+        part = js("const l = V.jobs().find(x => x.section === 'harden' && x.members.some(m => m.p.id === 'p0043')); return { row: V.handling(l, true), sheet: V.sheet().textContent };")
+        check("every tray: with one planting of a batch hardened, the other says its own trays, and the week counts them", part["row"].startswith("1 tray · ") and "sowing" not in part["row"] and "12 trays to carry in all" in part["sheet"], [part["row"], part["sheet"][:500]])
         ctx.close()
     catching_up()
     every_tray()

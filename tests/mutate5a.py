@@ -123,6 +123,7 @@ NODE = [
  ("shareOut drops trayOffset on a sealed fresh tray group (#678)", "js/engine.js", "packGroup(id + '|open', openList, keptMax);", "packGroup(id + '|open', openList, 0);"),
  ("dayTrays ignores trayOffset on a sealed fresh tray group (#678)", "js/traymap.js", "off: (g && g.trayOffset) || 0,", "off: 0,"),
  ("#783: trays of two batches numbered alike are taken for one tray", "js/traymap.js", "id: `${set}|${t.at}`, at: t.at", "id: `${t.at}`, at: t.at"),
+ ("#783: a row for part of a sowing claims every tray of it", "js/traymap.js", "if (part && trays.length > 1) unplaced = true;", ""),
  ("#783: a skipped sowing is said to share the trays", "js/traymap.js", "x !== l && !x.skipped", "x !== l"),
  ("#783: a planting no sowing lists is counted as found", "js/traymap.js", "all: found.size === want.size", "all: true"),
  ("#783: a hardening counts trays for plantings already in pots", "js/week.js", "m.potted = inPots(m);", "m.potted = false;"),

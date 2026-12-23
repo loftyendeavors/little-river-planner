@@ -76,10 +76,11 @@ check('harden-off for a tray crop counts trays, not pots', trayHarden.length > 0
 if (eng.planting('p0001') && eng.planting('p0002')) {
   const TM = req(app, 'js/traymap.js');
   check('#783: a hardening job says which of its plantings are in pots by then', potHarden.every(l => l.members.every(m => m.potted === true)) && trayHarden.every(l => l.members.every(m => m.potted === false)));
-  const sown = eng.sowingBatches().filter(b => b.plan.medium === 'plugs').map(b => ({
+  const linesOf = e => e.sowingBatches().filter(b => b.plan.medium === 'plugs').map(b => ({
     key: 'batch:' + b.memberIds[0] + '|' + iso(b.members[0].r.sow), kind: 'plugs', date: iso(b.members[0].r.sow), skipped: null, members: b.members,
     batch: b.plan, group: b.plan.trayGroup || null, rowsFrom: b.plan.rowsFrom, rowsTo: b.plan.rowsTo, crop: b.members[0].r.c, name: b.members.map(m => m.p.id).join('+')
   }));
+  const sown = linesOf(eng);
   const of = ids => TM.standing(sown, ids), count = x => new Set(x.sowings.flatMap(s => s.trays.map(t => t.id))).size;
   const marsh = of(['p0001']), flint = of(['p0002']), pair = of(['p0001', 'p0002']);
   check('#783: a variety that crosses into a second tray stands in two, and is told who shares them', marsh.all && count(marsh) === 2 && marsh.sowings[0].trays.map(t => t.at).join() === '1,2' && marsh.sowings[0].others.map(o => o.name).join() === 'p0002', marsh.sowings.map(s => [s.trays, s.others.map(o => o.name)]));
@@ -89,6 +90,19 @@ if (eng.planting('p0001') && eng.planting('p0002')) {
   const gone = TM.standing(sown.map(l => (l.name === 'p0002' ? { ...l, skipped: '2027-03-17' } : l)), ['p0001']);
   check('#783: a sowing that was skipped shares nothing', gone.sowings[0].others.length === 0, gone.sowings[0].others.map(o => o.name));
   check('#783: a planting no sowing lists is said to be missing, not counted as no tray', of(['p0001', 'nope']).all === false && of([]).all === true);
+  // two cabbages sown as one batch of three trays: a row for one of them cannot say which of the three are its own
+  const two = ['p0043', 'p0084'], whole = of(two), when = iso(W.step(eng, eng.planting('p0043'), 'harden').planned);
+  check('#783: a row for both plantings of a batch takes its three trays', whole.all && count(whole) === 3, [whole.all, count(whole)]);
+  // both sown on record first, so that what is put off later leaves them one batch
+  const sowDay = iso(eng.calc(eng.planting('p0043')).plannedSow);
+  const sownBoth = two.reduce((pl, id) => { const e = E.create(pl, Lib); return withP(pl, W.record(e, inv0, e.planting(id), 'sow', { date: sowDay }, ctx()).planting); }, plan), e0 = E.create(sownBoth, Lib);
+  [['one already hardened', W.record(e0, inv0, e0.planting('p0084'), 'harden', { date: when }, ctx()).planting], ['one put off to another day', W.delay(e0, e0.planting('p0084'), 'harden', plus(when, 3)).planting]].forEach(([what, q]) => {
+    const pl = withP(sownBoth, q), e = E.create(pl, Lib), now = linesOf(e);
+    const left = W.lines(e, pl, year).filter(l => l.section === 'harden' && l.members.some(x => two.includes(x.p.id)) && l.members.some(x => !x.st.done));
+    // what a row would say: the trays its sowings place for it, or where they cannot, the trays its own cells take
+    const said = left.map(l => { const ids = l.members.filter(x => !x.st.done && !x.potted).map(x => x.p.id), got = TM.standing(now, ids), own = Math.ceil(l.trays - 1e-9); return [ids.join(), got.all ? count(got) : own, own]; });
+    check(`#783: with ${what}, no row claims the whole batch's trays, and each still counts its own`, said.length > 0 && said.every(x => x[0].split(',').length === 1 && x[1] === x[2] && x[1] < 3) && said.some(x => x[0] === 'p0043' && x[2] === 1), said);
+  });
 }
 {
   const ph = all.find(x => !x.r.tw && x.r.c.prop === 'potup' && x.st.some(s => s.kind === 'harden') && E.dayDiff(eng.hardenPlanned(x.r), x.r.sow) >= 1 && String(x.p.date).slice(0, 4) === String(year));

@@ -120,10 +120,12 @@
    * `lines` are every sowing line, `ids` the plantings. Gives { sowings: [{ line, trays: [{ id, at }], others }], all }:
    * `id` names one physical tray, the same for every job that stands in it (another day's or batch's tray has another id, though
    * it may be numbered alike); `at` is its number as the sowing's row says it, null where its rows are not known; `others` are the
-   * sowings that share those trays; `all` says every planting was found in a sowing.
+   * sowings that share those trays; `all` says every planting was found in a sowing
+   * and its trays could be told; `part` that a sowing holds others too (its rows are then not theirs).
    */
   function standing(lines, ids) {
     const want = new Set(ids), found = new Set(), sets = new Map(), sowings = [];
+    let unplaced = false;
     const sown = lines.filter(l => inTrays(l) && l.batch && l.batch.medium !== 'pots');
     const setOf = l => (l.group ? 'g:' + l.group.id.replace(/\|open$/, '') : 'l:' + l.key);
     for (const l of sown) {
@@ -136,9 +138,12 @@
       const trays = on.length ? on.map(t => ({ id: `${set}|${t.at}`, at: t.at }))
         : Array.from({ length: whole((l.group || l.batch).trays) }, (_, i) => ({ id: `${set}|${i + 1}`, at: null }));
       const near = on.length ? on.flatMap(t => t.parts.map(p => p.line)) : sets.get(set);
-      sowings.push({ line: l, trays, others: [...new Set(near)].filter(x => x !== l && !x.skipped) });
+      // only some of a sowing's plantings: which of its several trays are theirs is not recorded, so none are claimed
+      const part = mine.length < l.members.length;
+      if (part && trays.length > 1) unplaced = true;
+      sowings.push({ line: l, part, trays, others: [...new Set(near)].filter(x => x !== l && !x.skipped) });
     }
-    return { sowings, all: found.size === want.size };
+    return { sowings, all: found.size === want.size && !unplaced };
   }
 
   /**

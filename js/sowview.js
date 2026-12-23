@@ -323,7 +323,7 @@
     const run = nums.length > 1 && nums.every((n, i) => !i || n === nums[i - 1] + 1);
     const count = others.length && oneSet ? `${word}${nums.length > 1 ? 's' : ''} ${run ? `${nums[0]}–${nums[nums.length - 1]}` : nums.join(', ')}` : plural(trays.size, word);
     const shared = others.length ? `shared with ${others.slice(0, 2).join(', ')}${others.length > 2 ? ` +${others.length - 2}` : ''}` : '';
-    const where = sowings.map(x => `${day(d(x.line.date))} sowing: ${x.line.group && x.trays.every(t => t.at != null) ? slotText(x.line) : `${plural(x.trays.length, word)}${x.others.length ? '' : ' of its own'}`}`);
+    const where = sowings.map(x => `${day(d(x.line.date))} sowing: ${x.line.group && !x.part && x.trays.every(t => t.at != null) ? slotText(x.line) : `${plural(x.trays.length, word)}${x.others.length ? '' : ' of its own'}`}`);
     return { ids: [...trays.keys()], word, text: [count, shared].filter(Boolean).join(' · '), where: [...new Set(where)] };
   }
   /** How much there is to handle, and of what: [figure, note]. */
@@ -2152,7 +2152,13 @@
   /** The trays all of a sheet's hardening takes, each once however many varieties stand in it (#783). */
   function carryRow(lines) {
     const ids = { tray: new Set(), sheet: new Set() };
-    for (const load of lines.filter(l => l.state !== 'done').map(carried).filter(Boolean)) for (const id of load.ids) ids[load.word].add(id);
+    for (const l of lines.filter(x => x.section === 'harden' && x.state !== 'done')) {
+      const load = carried(l);
+      if (load) { for (const id of load.ids) ids[load.word].add(id); continue; }
+      // a row whose trays cannot be told one by one still takes its own count
+      const word = shownMembers(l).some(m => m.r.tw) ? 'sheet' : 'tray';
+      for (let i = 0; i < whole(l.trays || 0); i++) ids[word].add(`${l.key}|${i}`);
+    }
     const said = [ids.tray.size ? plural(ids.tray.size, 'tray') : '', ids.sheet.size ? plural(ids.sheet.size, 'rockwool sheet') : ''].filter(Boolean).join(' and ');
     return said ? h('tr.wkp-head.wkp-carry', h('th', { colSpan: 6 }, `${said} to carry in all`)) : null;
   }
