@@ -280,28 +280,12 @@
   }
   // each part of the life bar by its hook, written out so the checks can find who writes it (tests/hooks_test.cjs; #87)
   const BAR_PART = { grow: { hook: 'card-bar-grow' }, pick: { hook: 'card-bar-pick' } };
-  /** Show the quantity with enough decimals that shown amount × price agrees with the rounded dollars (the figure itself never moves). */
-  function shownAmount(F, units, unit, price, personal) {
-    const base = F.amount(units, unit, 'produce');
-    if (personal || !(price > 0) || !(units > 0)) return base;
-    const dollars = Math.round(units * price);
-    if (Math.round(F.shown(units) * price) === dollars) return base;
-    for (const d of [1, 2, 3]) {
-      const scale = 10 ** d;
-      const v = Math.round(units * scale) / scale;
-      if (Math.round(v * price) === dollars) {
-        const w = F.unitWord(v, unit, 'produce');
-        return `${num(v, d)}${w ? ' ' + w : ''}`;
-      }
-    }
-    return base;
-  }
   /** One line of what a planting comes to: its amount, its price and its worth, as the forecast counts them. */
   function comesTo(p, r) {
     const e = eng(), F = root.LRFForecast, y = e.yieldOf(p, r);
     if (!y) return e.isCoverCrop(r.c) ? 'A cover crop: nothing picked' : 'No yield is set for this crop';
     const personal = F.useOf(e, p).personal, parts = e.soldOf(p, r, y);
-    const one = (units, unit, price) => `${shownAmount(F, units, unit, price, personal)}${!personal && price > 0 ? ` at $${num(price, 2)} · ${money(units * price)}` : ''}`;
+    const one = (units, unit, price) => `${root.LRFCardKit.shownAmount(F, units, unit, price, personal)}${!personal && price > 0 ? ` at $${num(price, 2)} · ${money(units * price)}` : ''}`;
     const text = parts ? parts.map(x => (x.thing ? `${x.name}: ` : '') + one(x.units, x.unit, x.price)).join('; ') : one(y.units, y.unit, y.price);
     return personal ? `${text} · personal use` : text;
   }

@@ -216,7 +216,7 @@
   function soldAs(x) {
     const w = K.worth(x.p, x.r);
     if (!w || !w.parts) return null;
-    const F = root.LRFForecast, one = s => `${F.amount(s.units, s.unit, 'produce')}${!w.personal && s.price > 0 ? ` at ${K.cash(s.price)} · ${UI.dollars(s.units * s.price)}` : ''}`;
+    const F = root.LRFForecast, one = s => `${K.shownAmount(F, s.units, s.unit, s.price, w.personal)}${!w.personal && s.price > 0 ? ` at ${K.cash(s.price)} · ${UI.dollars(s.units * s.price)}` : ''}`;
     return h('ul.gc-sold', { dataset: { hook: 'gc-sold' } }, w.parts.map(s => h('li', h('span', s.thing ? s.name : x.r.c.name), h('b', one(s)))));
   }
   /** Where its days and yield come from, and the way back to Crop data's days once it has its own. */

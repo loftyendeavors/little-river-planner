@@ -92,11 +92,27 @@
   const cash = n => '$' + Number(n).toFixed(2).replace(/\.00$/, '');
   const placeName = b => App.bedLabel(b).replace(' · ', ' ');
 
+  /** Show the quantity with enough decimals that shown amount × price agrees with the rounded dollars (the figure itself never moves). */
+  function shownAmount(F, units, unit, price, personal) {
+    const base = F.amount(units, unit, 'produce');
+    if (personal || !(price > 0) || !(units > 0)) return base;
+    const dollars = Math.round(units * price);
+    if (Math.round(F.shown(units) * price) === dollars) return base;
+    for (const d of [1, 2, 3]) {
+      const scale = 10 ** d;
+      const v = Math.round(units * scale) / scale;
+      if (Math.round(v * price) === dollars) {
+        const w = F.unitWord(v, unit, 'produce');
+        return `${num(v, d)}${w ? ' ' + w : ''}`;
+      }
+    }
+    return base;
+  }
   /** What a planting comes to: its amount and its money, as the forecast counts them; null where nothing is picked. */
   function worth(p, r) {
     const e = eng(), F = root.LRFForecast, y = e.yieldOf(p, r);
     if (!y) return null;
-    const sold = e.soldOf(p, r, y) || [y], personal = F.useOf(e, p).personal, said = F.amount(y.units, y.unit, 'produce');
+    const sold = e.soldOf(p, r, y) || [y], personal = F.useOf(e, p).personal, said = shownAmount(F, y.units, y.unit, y.price, personal);
     return { amount: /\d$/.test(said) ? said + ' each' : said, money: personal ? 'Personal use' : UI.dollars(sold.reduce((n, x) => n + x.units * (x.price || 0), 0)),
       total: sold.reduce((n, x) => n + x.units * (x.price || 0), 0), units: y.units, unit: y.unit, price: y.price, personal, parts: sold.length > 1 ? sold : null };
   }
@@ -194,6 +210,6 @@
   const dayDiffWords = (later, earlier) => plural(E.dayDiff(later, earlier), 'day');
 
   root.LRFCardKit = { eng, plural, clamp, readOnly, PAD, inWidth, plateWidth, after, read, outOf, freeOf, clashes, cross, nearest, pushed,
-    shortName, niceName, joined, inch, halfNumber, cash, placeName, worth, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
+    shortName, niceName, joined, inch, halfNumber, cash, placeName, worth, shownAmount, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
     svgEl, art, CREST, MIC, DOWN, cell, dayDiffWords, day };
 })(window);
