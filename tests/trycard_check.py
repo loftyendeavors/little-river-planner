@@ -158,7 +158,7 @@ def run(pw):
         .filter(x => { const e = document.elementFromPoint(x.x, x.y); return e && e.closest('[data-bed]')?.dataset.bed === x.id; });
       const plain = found.filter(x => x.r < m.left + m.width * 0.5).sort((a, b) => a.l - b.l)[0] || null;
       // in the card's upper part, where even a short card stands over it
-      const right = found.filter(x => x.l > m.right - 384 - 24 && x.r < m.right - 12 && x.t < Math.max(top + 20, m.top + 260)).sort((a, b) => b.r - a.r)[0] || null;
+      const right = found.filter(x => x.l > m.right - 384 - 24 && x.r < m.right - 12 && (x.t < Math.max(top + 20, m.top + 260) || x.b < Math.max(top + 60, m.top + 360))).sort((a, b) => b.r - a.r)[0] || null;
       return { plain, right };"""
     subj = js(SPACES)
     PHOTO_NOW = "const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { pl: p.left - m.left, pr: m.right - p.right, pt: p.top - m.top, pb: m.bottom - p.bottom, pw: p.width, ph: p.height, mw: m.width, mh: m.height };"
@@ -1044,6 +1044,7 @@ def run(pw):
     check("his date set mid-walk, then › to the next thing to settle, then ×: the date left is his, not the walk's", js("return E.d2s(S.date);") == hand2 and rings() == [], [hand2, moved, js("return E.d2s(S.date);")])
     # a walk started by a mend on a bed picked on the map gives the date back as well
     js(f"A.setDate(E.s2d('{pick['date']}')); A.select({{ type: 'bed', id: arg }}); return null;", items[0]["beds"][0]); wait(500)
+    press(page, "[data-hook='card-settle-open']", 300)   # outside a walk the mends stand behind one press
     if k is not None: press(page, f"[data-hook='card-settle-mend'] >> nth={k}", 700)
     started = js("return { walking: LRFCard.walking(), d: E.d2s(S.date) };")
     press(page, "[data-hook='card-undo']", 600)
