@@ -161,14 +161,7 @@
   /* a day's low, high and heat, from its hours; nothing for a day the service has no hours of */
   function dayStats(h, ms) {
     const doc = (S.days[h.id] || {})[dateKey(new Date(ms))];
-    return doc ? { min: doc.minF, max: doc.maxF, hh: doc.heaterHours, usd: burned(h, doc.usd) } : { min: null, max: null, hh: null, usd: null };
-  }
-  /* The service works out a day's gas for the heater the house started with. One whose size was changed on Setup burns in
-     proportion; one on a fuel whose price is not known has no dollars. */
-  function burned(h, usd) {
-    const was = ((root.LRFHousesData || []).find(r => r.id === h.id) || {}).gas;
-    if (usd == null || !h.gas || !was) return usd;
-    return h.gas.dollarsPerTherm ? usd * h.gas.thermsPerHour / was.thermsPerHour : null;
+    return doc ? { min: doc.minF, max: doc.maxF, hh: doc.heaterHours, usd: doc.usd } : { min: null, max: null, hh: null, usd: null };
   }
   /* tonight at this house: from the controller's night stage to its day stage, or the next one when it is already day; and at least until an
      hour past sunrise, because a house that goes back to a lower day set point in the dark is coldest then */
@@ -814,7 +807,6 @@
     dateKey,
     dayLabel,
     dayStart,
-    burned,
     dayStats,
     dayWord,
     el,

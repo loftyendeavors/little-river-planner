@@ -1135,9 +1135,9 @@
   }
   function fillGas(h) {
     const B = CD, days = H.dates(Date.now()).map(d => (K.S.days[h.id] || {})[d] || null), priced = !!(h.gas && h.gas.dollarsPerTherm), key = priced ? 'usd' : 'heaterHours', today = days[days.length - 1];
-    const read = days.filter(Boolean), sum = read.reduce((x, d) => x + (priced ? K.burned(h, d.usd) : d[key]), 0), say = v => (priced ? money(v) : num(v, 1) + ' h');
+    const read = days.filter(Boolean), sum = read.reduce((x, d) => x + d[key], 0), say = v => (priced ? money(v) : num(v, 1) + ' h');
     setText(B.gasT, priced ? 'Gas' : 'Heater hours');
-    setText(B.gasCap, !today ? 'none read today' : `${say(priced ? K.burned(h, today.usd) : today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}`);
+    setText(B.gasCap, !today ? 'none read today' : `${say(today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}`);
     drawGas(B.gasBox, h);
     clr(B.gasFoot);
     if (sum) B.gasFoot.append(el('b', null, say(sum)), read.length < days.length ? ` over the ${read.length === 1 ? 'one day' : read.length + ' days'} with readings. ` : ' over 7 days. ');

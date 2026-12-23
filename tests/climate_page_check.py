@@ -1023,7 +1023,7 @@ with sync_playwright() as pw:
     on_page("setup")
     tap("row.heater")
     tap("heater.btu1", 10)
-    row = "() => document.querySelector('#clSetup [data-k=heater]').innerText"
+    row = "() => document.querySelector('#clSetup section[data-k=heater]').innerText"
     bigger = page.evaluate(row)
     tap("undo")
     back = page.evaluate(row)
