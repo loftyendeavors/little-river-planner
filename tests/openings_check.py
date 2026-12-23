@@ -454,6 +454,7 @@ def run_page(page):
     check("a week that no default opening date supplied now finds dates that supply it, and Show all dates still returns the full crop list",
           bool(found_def) and found_def["want"] > 0 and found_def["got"] == found_def["want_ids"] and found_def["all"] and found_def["then"], found_def)
     press(page, hook("openings-done"), 200)
+    page.click('[data-view-btn="timeline"]'); page.wait_for_timeout(400)
     press(page, hook("openings-open"), 500)
     check("the Timeline's button opens the general list, on no week", not page.evaluate(WEEK)["week"] and page.evaluate("LRFOpenings.view().cropId") == "")
     press(page, hook("openings-done"), 200)
@@ -593,9 +594,15 @@ def run_june2(browser):
             press(page, f'{hook("openings-row")}[data-opening="{row["id"]}"] {hook("openings-plant")}', 450)
             after_fc = page.evaluate("""w => { const m = LRFHarvestView.model('commercial'), r = m.rows.find(x => x.key === w.key);
               const amt = r ? LRFForecast.sendShown(LRFForecast.sum(r.days, m.index(LRFEngine.s2d(w.from)), m.index(LRFEngine.s2d(w.to))), w.unit) : 0;
-              return { amt, dlg: !!document.querySelector('[data-hook="fc-from"][open]'), lead: (document.querySelector('[data-hook="fc-from-lead"]') || {}).textContent || '', undo: !!document.querySelector('[data-hook="fc-from-undo"]') }; }""", jul)
+              const td = document.querySelector('#hvTable tr.hv-row[data-crop="' + w.crop + '"] [data-hook="fc-period"][data-from="' + w.from + '"]');
+              return { amt, cell: td ? td.textContent.trim() : '', dlg: !!document.querySelector('[data-hook="fc-from"][open]'),
+                lead: (document.querySelector('[data-hook="fc-from-lead"]') || {}).textContent || '',
+                shortfall: (document.querySelector('[data-hook="fc-shortfall"]') || {}).textContent || '',
+                undo: !!document.querySelector('[data-hook="fc-from-undo"]') }; }""", jul)
             want_r = jul_want.get(row["id"])
-            jul_exact.append({"id": row["id"], "got": after_fc["amt"], "want": want_r and want_r["n"], "in_row": bool(want_r and want_r["said"] in row["amt"]), "dlg": after_fc["dlg"], "undo": after_fc["undo"], "in_lead": bool(want_r and want_r["said"] in after_fc["lead"])})
+            jul_exact.append({"id": row["id"], "got": after_fc["amt"], "want": want_r and want_r["n"], "cell": after_fc["cell"],
+                              "in_row": bool(want_r and want_r["said"] in row["amt"]), "dlg": after_fc["dlg"], "undo": after_fc["undo"],
+                              "in_fc": bool(want_r and after_fc["cell"] == str(want_r["n"]) and want_r["said"] in after_fc["shortfall"] and "1 planting" in after_fc["lead"])})
             if not press(page, hook("fc-from-undo"), 400):
                 page.evaluate("LRFApp.undo()"); page.wait_for_timeout(300)
             if not page.evaluate("__op.shown()") and not press(page, hook("fc-openings"), 500):
@@ -615,8 +622,8 @@ def run_june2(browser):
         press(page, hook("openings-done"), 200)
         page.click('[data-view-btn="harvest"]'); page.wait_for_timeout(400)
     check("Cilantro, week of July 19, on June 2, 2027: finds every feasible opening and each row's amount is what Forecast shows after planting it",
-          bool(jul_got) and len(jul_want) == 9 and len(jul_got["rows"]) == 9 and sorted(r["id"] for r in jul_got["rows"]) == sorted(jul_want) and all(f["sow"] >= "2027-06-02" for f in jul_got["fits"]) and len(jul_exact) == 9 and all(x["got"] == x["want"] and x["in_row"] and x["dlg"] and x["undo"] and x["in_lead"] for x in jul_exact),
-          {"want": len(jul_want), "got": jul_got and len(jul_got["rows"]), "exact": jul_exact[:3], "fits": jul_got and jul_got["fits"][:3]})
+          bool(jul_got) and len(jul_want) == 9 and len(jul_got["rows"]) == 9 and sorted(r["id"] for r in jul_got["rows"]) == sorted(jul_want) and all(f["sow"] >= "2027-06-02" for f in jul_got["fits"]) and len(jul_exact) == 9 and all(x["got"] == x["want"] and x["in_row"] and x["dlg"] and x["undo"] and x["in_fc"] for x in jul_exact),
+          {"want": len(jul_want), "got": jul_got and len(jul_got["rows"]), "exact": [x for x in jul_exact if not (x["got"] == x["want"] and x["in_row"] and x["dlg"] and x["undo"] and x["in_fc"])][:3], "fits": jul_got and jul_got["fits"][:3]})
     check("every Cilantro option that picks in July carries its summer warning, and untracked seed stock is never said as short",
           bool(jul_got) and len(jul_got["rows"]) == 9 and all("summer" in r["summer"].lower() and "14 of 14" in (r["summer"] + " " + r["summerTitle"]) for r in jul_got["rows"]) and all(r["seed"] is None for r in jul_got["rows"]) and all("short" not in r["amt"].lower() for r in jul_got["rows"]),
           jul_got and jul_got["rows"][:3])
@@ -712,8 +719,8 @@ def run_june2(browser):
         untracked = page.evaluate("""cropId => { const e = LRFApp.state.engine, st = LRFApp.stockNow();
           return e.varietiesOf(cropId).filter(v => !(st['v:' + v.id + '|seeds'] && st['v:' + v.id + '|seeds'].lots > 0)).map(v => ({ id: v.id, name: v.name })); }""", jul["crop"])
         if untracked:
-            page.evaluate("""vars => { LRFApp.editStock('Test zero stock', (inv, ctx) => { let cur = inv;
-              for (const v of vars) cur = LRFSeedLib.quickLot(LRFApp.state.plan, cur, { varietyId: v.id, name: v.name, cropId: '', vendor: '', year: ctx.year, quantity: 0, unit: 'seeds', status: 'usable' }, ctx).inventory;
+            page.evaluate("""vars => { LRFApp.editStock('Test low stock', (inv, ctx) => { let cur = inv;
+              for (const v of vars) cur = LRFSeedLib.quickLot(LRFApp.state.plan, cur, { varietyId: v.id, name: v.name, cropId: '', vendor: '', year: ctx.year, quantity: 1, unit: 'seeds', status: 'usable' }, ctx).inventory;
               return cur; }); }""", untracked)
             page.wait_for_timeout(300)
             page.evaluate(click_week, [jul["crop"], jul["from"]]); page.wait_for_timeout(350)
