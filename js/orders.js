@@ -511,8 +511,13 @@
     let tab = 'orders', query = '', finding = false, earlier = false, sheetDay = '', stockWeek = '';
     // Where one column fits, the list and the open order take turns.
     let modal = null, waiting = null, opened = false;
+    const check = {open:'',line:'',typed:{},error:null,people:null};
     const $ = s => host.querySelector(s);
-    const top = () => host.closest('.view-orders')?.scrollTo(0,0);
+    // To the top of the orders: past the billing check, where it stands over them.
+    const top = () => {
+      const page = host.closest('.view-orders'), over = $('.bc');
+      if (page) page.scrollTo(0,over?.offsetHeight ? page.scrollTop+over.getBoundingClientRect().bottom-page.getBoundingClientRect().top-parseFloat(root.getComputedStyle(page).paddingTop) : 0);
+    };
     const active = () => data?.orders.find(o => o.key === selected);
 
     // Private drafts, resumed on this device. The service always verifies the
@@ -721,27 +726,23 @@
       $('#fo-total').textContent = draft.amount===null ? '—' : cash(draft.amount);
       $('[data-go="pack"]').disabled = !open;
     }
-    // Where a kitchen's invoice goes. An order service without the choice names one address at most.
-    const billing = buyer => data.billing?.[buyer] ||
-      {emails:data.billTo?.[buyer] ? [data.billTo[buyer]] : [],address:[],paper:false,ready:false};
-    const line1 = (i,text,none) => `<span class="ig-line ${none?'none':''}">${icon(i)}<span>${text}</span></span>`;
-    // One line for the bill: its number, its PDF, the paper copy, and one press that mails it to every address shown.
+    const billing = buyer => data.billing?.[buyer] || {business:'',emails:[],address:[],place:null,checked:''};
+    const line1 = (i,text) => `<span class="ig-line">${icon(i)}<span>${text}</span></span>`;
+    // One line for the bill: its number, its PDF, and one press that mails it to every address shown.
     function invoiceRow(o) {
       const j = o.invoice, m = j?.mail, b = billing(o.buyer), to = b.emails;
-      const made = j?.state==='created';
+      const made = j?.state==='created', practice = data.mode==='sandbox';
       const word = !j ? '' : !made ? j.state==='check' ? esc(j.reason || 'Check this invoice in QuickBooks.') : 'Being made in QuickBooks' :
-        m?.state==='sent' ? '<span class="good">Emailed</span>' : m ? `<span class="late">${esc(m.reason)}</span>` : 'Not sent yet';
-      const asks = confirm==='bill' && to.length;
+        m?.state==='sent' ? '<span class="good">Emailed</span>' : m ? `<span class="late">${esc(m.reason)}</span>` : practice ? 'Practice company: nothing is sent' : 'Not sent yet';
+      const asks = confirm==='bill' && b.checked;
       return `<div class="fo-inv"><div><b>Invoice${j?.number?' '+esc(j.number):''}</b><small>${word}</small></div>
         ${j?.state==='check' && !j.id && data.mode!=='off'?button('retry','Retry same invoice'):''}
         ${j?.id && data.quickbooks?button('pdf','<span><span class="fo-wide">View </span>PDF</span>','aria-label="View the invoice PDF"'):''}
-        ${j?.id && data.quickbooks && b.paper?button('pdf',icon('print')+'Print','aria-label="Print the paper copy"'):''}
-        ${made && data.quickbooks && m?.state!=='sent' && !asks?to.length?button('bill','Send'+(m?' again':'')):
-          data.billing?button('ig-change','Add an email'):'<small>No email on file for this kitchen. Choosing one needs the order service updated.</small>':''}
+        ${made && data.quickbooks && !practice && m?.state!=='sent' && !asks?b.checked?button('bill','Send'+(m?' again':'')):button('bc-show','Check email and address'):''}
         ${m?.state==='sent'?`<div class="ig-to">${line1('mail',m.to.split(', ').map(esc).join('<br>'))}</div>`:''}
         ${asks?`<div class="fo-ask"><div class="ig-to"><b>Send this invoice to</b>${line1('mail',to.map(esc).join('<br>'))}
-          ${b.address.length?line1('pin',b.address.map(esc).join('<br>')+(b.paper?'<br><small>Paper copy: print and mail it yourself</small>':'')):''}
-          ${data.billing?`<span>${button('ig-change','Change','class="txt"')}</span>`:''}</div>${button('back','Not yet','class="big"')}${button('bill-yes','Send','class="big main grow"')}</div>`:''}</div>`;
+          ${line1('pin',[b.business,...b.address].map(esc).join('<br>'))}
+          <span>${button('bc-show','Change','class="txt"')}</span></div>${button('back','Not yet','class="big"')}${button('bill-yes','Send','class="big main grow"')}</div>`:''}</div>`;
     }
     function ready(o) {
       const off = o.state==='declined';
@@ -976,124 +977,119 @@
       for (const c of source?.app?.state?.plan?.customers || []) if (c?.id && c.name && c.active!==false && c.kind!=='retail' && !c.retail) seen.set(c.id,{id:c.id,name:c.name});
       return [...seen.values()].sort((a,b)=>a.name.localeCompare(b.name));
     };
-    // Always under the tabs: connecting is the filled button until it is done, then who is not ready and the way in.
-    function booksBar() {
-      if (!data.quickbooks) return '';
-      const off = data.mode==='off', books = data.mode==='sandbox'?'Practice company':'The farm’s own books';
-      let title = 'QuickBooks isn’t set up yet', under = 'You can finish packing and send invoices once it is.';
-      let act = button('qb','Connect QuickBooks','class="big main"');
-      if (!off && data.billing) {
-        const all = kitchens(), bad = all.filter(k=>!data.billing[k.id]?.ready);
-        title = !all.length ? 'No customers yet' : !bad.length ? 'Every customer is ready' :
-          bad.length===1 ? esc(bad[0].name)+' isn’t ready' : bad.length+' customers aren’t ready';
-        under = books;
-        act = button('qb','Where invoices go',bad.length?'class="late"':'');
-      } else if (!off) {
-        title = 'QuickBooks connected';
-        under = books+'. Choosing where invoices go needs the order service updated.';
-        act = button('qb','Settings','aria-label="QuickBooks settings"');
+
+    // ---- Do invoices go here? ----
+    // Every kitchen's invoice emails and mailing address stand on Orders to read, and one press says both are right. A wrong line is
+    // changed where it stands; what is typed stays with its kitchen until it is saved.
+    const EMAIL = /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]{2,}$/;
+    const wide = () => !!root.matchMedia?.('(min-width: 900px)').matches;
+    const formOf = k => {
+      const c = billing(k.id), t = check.typed[k.id] || {};
+      return {emails:t.emails || (c.emails.length?c.emails:['']),business:t.business ?? (c.business || k.name),street:t.street ?? c.place?.street ?? '',
+        town:t.town ?? c.place?.town ?? '',state:t.state ?? c.place?.state ?? 'MA',zip:t.zip ?? c.place?.zip ?? ''};
+    };
+    const typedEmails = f => [...new Set(f.emails.map(e=>e.trim().toLowerCase()).filter(Boolean))];
+    // What is wrong with a line as it is typed, in one sentence.
+    const wrong = {
+      emails:f => { const list = typedEmails(f); return !list.length || !list.every(e=>EMAIL.test(e)) ? 'Check that email address.' :
+        list.join(', ').length>100 ? 'QuickBooks has room for 100 characters of email. Take one off.' : ''; },
+      place:f => f.business.trim() && f.street.trim() && f.town.trim() && /^[A-Za-z]{2}$/.test(f.state.trim()) && /^\d{5}(-\d{4})?$/.test(f.zip.trim()) ? '' :
+        'Fill in the street, town, state and ZIP.'
+    };
+    // A line with nothing on it is already a form.
+    const forms = k => { const c = billing(k.id); return {emails:!c.emails.length || check.line===k.id+' emails',place:!c.place || check.line===k.id+' place'}; };
+    const editing = k => check.line.startsWith(k.id+' ');
+    const waits = k => { const f = formOf(k), open = forms(k); return !!(open.emails && wrong.emails(f) || open.place && wrong.place(f)); };
+    // Open: each kitchen still to check on a wide screen, the first of them on a phone, and the one he pressed.
+    function openCards(all) {
+      const todo = all.filter(k=>!billing(k.id).checked || billing(k.id).books?.state==='ask');
+      return new Set((wide() ? [...todo.map(k=>k.id),check.open] : [check.open || todo[0]?.id]).filter(Boolean));
+    }
+    const billBox = (k,name,label,value,attrs='') => `<input data-bill="${name}" data-id="${esc(k.id)}" aria-label="${label}" autocomplete="off" ${attrs} value="${esc(value)}">`;
+    function checkCard(k) {
+      const c = billing(k.id), f = formOf(k), open = forms(k), b = c.books, id = `data-id="${esc(k.id)}"`;
+      const line = (i,label,name,shown,form) => `<div class="bc-l ${open[name]?'on':''}">${icon(i)}<small>${label}</small>${open[name]?`<div>${form}
+        ${check.line===k.id+' '+name?`<div class="bc-two">${button('bc-cancel','Cancel')}<button type="submit" class="main grow">Save</button></div>`:''}</div>`:
+        `${button('bc-edit','Change',`${id} data-line="${name}" aria-label="Change ${name==='emails'?'the email':'the address'}"`)}<b>${shown}</b>`}</div>`;
+      const books = !b || b.state==='kept' ? '' : `<div class="bc-l"><span></span><small>${b.state==='ask'?'Which customer is this in QuickBooks?':b.state==='later'?'QuickBooks':'QuickBooks has'}</small>
+        ${b.state==='differs'?button('bc-replace','Use mine there',id)+`<b>${[...(b.emails || []),...(b.address || [])].map(esc).join('<br>')}</b>`:
+          b.state==='later'?button('bc-again','Try again',id)+`<b class="bc-say">${esc(b.reason)}</b>`:
+          `<div>${check.people?`<select data-bcust ${id} aria-label="Customer in QuickBooks"><option value="">Choose</option>${check.people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`:
+            `<div class="bc-two">${b.likely?button('bc-who',esc(b.likely.name),`${id} data-who="${esc(b.likely.id)}" class="main grow"`):''}${button('bc-people',b.likely?'Another':'Choose a customer',id)}</div>`}</div>`}</div>`;
+      return `<form class="bc-c" data-check="${esc(k.id)}" novalidate><h3>${c.checked?button('bc-fold',esc(k.name)+icon('right'),`${id} aria-expanded="true"`):esc(k.name)}</h3>
+        ${line('mail',c.emails.length?'Invoices are emailed to':'No email for invoices yet','emails',c.emails.map(esc).join('<br>'),
+          f.emails.map((e,i)=>billBox(k,'emails',i?'Another email':'Email',e,`data-i="${i}" type="email" inputmode="email" placeholder="name@restaurant.com"`)).join('')+
+          (c.emails.length && f.emails.length<5?button('bc-more','Add another email',`${id} class="txt"`):''))}
+        ${line('pin',c.place?'Mailing address on the invoice':'No mailing address on the invoice yet','place',[c.business,...c.address].map(esc).join('<br>'),
+          billBox(k,'business','Business name',f.business)+billBox(k,'street','Street or PO box',f.street,'placeholder="Street or PO box"')+
+          `<div class="bc-three">${billBox(k,'town','Town',f.town,'placeholder="Town"')}${billBox(k,'state','State',f.state,'maxlength="2"')}${billBox(k,'zip','ZIP',f.zip,'placeholder="ZIP" inputmode="numeric" maxlength="10"')}</div>`)}
+        ${books}${check.error?.id===k.id?`<p class="late" role="alert">${esc(check.error.text)}</p>`:''}
+        ${editing(k)?'':`<button type="submit" class="main bc-yes" data-yes="${esc(k.id)}" ${waits(k)?'disabled':''}>${icon('check')}${open.emails || open.place?'Save, both are right':'Yes, both are right'}</button>`}</form>`;
+    }
+    function checkRow(k) {
+      const c = billing(k.id), day = c.checked && new Date(c.checked+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+      const note = {differs:'QuickBooks has something else',later:'QuickBooks has not answered',ask:'Which customer in QuickBooks?'}[c.books?.state];
+      return `<button type="button" class="bc-r" data-go="bc-open" data-id="${esc(k.id)}"><span class="${day?'ok':'no'}">${day?icon('check'):''}</span><span class="t"><b>${esc(k.name)}</b>
+        <small>${day?`${c.emails.map(esc).join('<br>')}<br>${esc(c.place.street)}, ${esc(c.place.town)} · <span class="day">checked ${day}</span>${note?`<br><span class="late">${note}</span>`:''}`:'Not checked yet'}</small></span>${icon('right')}</button>`;
+    }
+    function billingCheck() {
+      const all = data.billing && data.billingRevision!==undefined ? kitchens() : [], done = all.filter(k=>billing(k.id).checked).length;
+      if (!all.length) return '';
+      const open = openCards(all);
+      return `<section class="bc" aria-label="Where invoices go">${done<all.length?`<div class="bc-h"><h2>Do invoices go here?</h2><small>${done} of ${all.length} checked</small></div>`:''}
+        ${all.map(k=>open.has(k.id)?checkCard(k):checkRow(k)).join('')}</section>`;
+    }
+    // Yes saves both lines and puts the day on them. Save changes one line, which takes the day off until he says Yes again.
+    async function saveCheck(id,yes,more={}) {
+      const k = kitchens().find(x=>x.id===id);
+      if (busy || !k) return;
+      const c = billing(id), f = formOf(k), open = forms(k), t = check.typed[id] || {};
+      const use = {emails:open.emails && (yes || check.line===id+' emails'),place:open.place && (yes || check.line===id+' place')};
+      const refuse = text => { check.error = {id,text}; paint(); };
+      const bad = use.emails && wrong.emails(f) || use.place && wrong.place(f);
+      if (bad) return refuse(bad);
+      const emails = use.emails ? typedEmails(f) : c.emails, business = use.place ? f.business.trim() : c.business || k.name;
+      const address = use.place ? {street:f.street.trim(),town:f.town.trim(),state:f.state.trim().toUpperCase(),zip:f.zip.trim()} : c.place;
+      const same = JSON.stringify([emails,business,address])===JSON.stringify([c.emails,c.business,c.place]);
+      const clean = () => {
+        const rest = {...t};
+        if (use.emails) delete rest.emails;
+        if (use.place) for (const n of ['business','street','town','state','zip']) delete rest[n];
+        check.typed[id] = rest;
+        check.line = '';
+        check.error = null;
+      };
+      if (!yes && same) { clean(); return paint(); }
+      busy = true;
+      host.inert = true;
+      try {
+        data = await call({action:'bill-contact',kitchens:kitchens(),kitchen:id,business,emails,address,ok:yes,revision:data.billingRevision,...more});
+        clean();
+        check.people = null;
+        if (yes) check.open = '';
+        else check.open = id;
+      } catch (e) {
+        check.error = {id,text:e.message || 'That was not saved. Try again.'};
+        // Someone else may have changed it: show what is kept now, beside what he typed.
+        data = await call({action:'list'}).catch(()=>data);
+      } finally {
+        busy = false;
+        host.inert = false;
+        paint();
+        if (!check.error) $('.bc-yes')?.focus({preventScroll:true});
       }
-      return `<div class="fo-books"><span><b>${title}</b><small>${under}</small></span>${act}</div>`;
+    }
+    // From an invoice: that kitchen's card, in view.
+    function showCheck(id) {
+      Object.assign(check,{open:id,line:'',error:null});
+      confirm = '';
+      opened = false;
+      tab = 'orders';
+      paint();
+      $(`[data-check="${root.CSS.escape(id)}"]`)?.scrollIntoView?.({block:'start'});
     }
 
-    // ---- Where invoices go ----
-    // A choice is a draft until Save, which writes the customer in QuickBooks and in the order service at once.
-    const lined = a => a.lines.join('\n').toLowerCase();
-    const copy = x => JSON.parse(JSON.stringify(x));
-    const person = id => modal.qb.people.find(p=>p.id===id);
-    // The choices of another QuickBooks customer: what he ticked or typed stays, the rest is that customer's.
-    function useCustomer(d,id) {
-      const p = person(id), has = p?.emails || [], picked = d.addresses[d.pick];
-      d.customer = id;
-      d.emails = d.emails.filter(e=>e.on || !e.inQb).map(e=>({...e,inQb:has.includes(e.email)}));
-      for (const email of has) if (!d.emails.some(e=>e.email===email)) d.emails.push({email,who:'',on:false,inQb:true});
-      const list = copy(p?.addresses || []);
-      for (const a of d.addresses) if ((!a.from || a===picked) && !list.some(x=>lined(x)===lined(a))) list.push({...a,from:''});
-      d.addresses = list;
-      d.pick = picked ? list.findIndex(x=>lined(x)===lined(picked)) : -1;
-    }
-    function openCustomer(id) {
-      const k = modal.qb.kitchens.find(x=>x.id===id);
-      if (!k) return;
-      const d = {id:k.id,name:k.name,customer:k.customer,link:'',pick:k.pick,paper:k.paper,
-        emails:copy(k.emails),addresses:copy(k.addresses)};
-      // A match by name is offered; nothing is saved until Save.
-      if (!d.customer && k.likely) useCustomer(d,k.likely);
-      Object.assign(modal,{edit:d,first:JSON.stringify(d),adding:'',typed:{},leave:'',sure:false,note:'',fresh:'',error:'',top:true});
-    }
-    const closeCustomer = () => Object.assign(modal,{edit:null,adding:'',typed:{},leave:'',error:'',top:true});
-    const typed = () => Object.entries(modal.typed || {}).some(([k,v])=>k!=='state' && v.trim());
-    const changed = () => !!modal.edit && (JSON.stringify(modal.edit)!==modal.first || typed());
-    // Takes what is in the open form into the draft. A refusal keeps what was typed.
-    function take() {
-      const v = name => (modal.typed[name] ?? (name==='state'?'MA':'')).trim(), d = modal.edit;
-      if (modal.adding==='email') {
-        const email = v('email').toLowerCase();
-        if (email.length>100 || !/^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]{2,}$/.test(email)) { modal.error = 'Check that email address.'; return false; }
-        const had = d.emails.find(e=>e.email===email);
-        if (had) Object.assign(had,{on:true,who:v('who') || had.who});
-        else d.emails.push({email,who:v('who'),on:true,inQb:false});
-      } else {
-        const street = v('street'), town = v('town'), state = v('state').toUpperCase(), zip = v('zip');
-        if (!street || !town || !/^[A-Z]{2}$/.test(state) || !/^\d{5}(-\d{4})?$/.test(zip)) { modal.error = 'Fill in the street, town, state and ZIP.'; return false; }
-        d.addresses.push({value:{Line1:street,City:town,CountrySubDivisionCode:state,PostalCode:zip},lines:[street,town+', '+state+' '+zip],from:''});
-        d.pick = d.addresses.length-1;
-      }
-      Object.assign(modal,{adding:'',typed:{},error:''});
-      return true;
-    }
-    async function saveCustomer() {
-      const d = modal.edit, refuse = text => { modal.leave = ''; modal.error = text; paint(); };
-      if (modal.adding && typed() && !take()) return refuse(modal.error);
-      const ticked = d.emails.filter(e=>e.on).map(e=>e.email);
-      if (!d.customer) return refuse('Choose which customer this is in QuickBooks.');
-      if (!ticked.length && !(d.paper && d.pick>=0)) return refuse('Tick at least one email.');
-      if (ticked.join(', ').length>100) return refuse('QuickBooks has room for 100 characters of email. Untick one.');
-      modal.leave = '';
-      const q = await books('qb-contact',{company:modal.qb.company,revision:modal.qb.revision,kitchen:d.id,name:d.name,customer:d.customer,
-        emails:d.emails.map(({email,who,on})=>({email,who,on})),address:d.pick>=0?d.addresses[d.pick].value:null,paper:d.paper && d.pick>=0});
-      if (!q) return;
-      closeCustomer();
-      Object.assign(modal,{fresh:d.id,note:d.name+' saved'});
-      paint();
-    }
-    // Leaving with changes asks first. Says whether it left.
-    function leave(to) {
-      if (modal?.kind==='books' && modal.edit && changed() && !modal.leave) { modal.leave = to; paint(); return false; }
-      if (to==='list') closeCustomer();
-      else modal = null;
-      paint();
-      return true;
-    }
-    function customerRow(k) {
-      const emails = k.emails.filter(e=>e.on).map(e=>esc(e.email)), address = k.pick>=0 ? k.addresses[k.pick] : null;
-      return `<button type="button" class="ig-row ${modal.fresh===k.id?'new':''}" data-go="ig-open" data-id="${esc(k.id)}"><span class="who"><b>${esc(k.name)}</b>
-        ${line1('mail',emails.length?emails.join('<br>'):'No email yet',!emails.length)}
-        ${line1('pin',address?address.lines.map(esc).join('<br>'):'No mailing address yet',!address)}
-        ${k.paper?line1('print','Paper copy too'):''}</span>
-        ${k.ready?`<span class="fo-ok" role="img" aria-label="Ready" title="Ready">${icon('check')}</span>`:'<small class="fo-dot late">Not ready</small>'}${icon('right')}</button>`;
-    }
-    const opt = (type,attrs,yes,text,sub='') => `<label class="ig-opt ${type==='radio'?'round':''}"><input type="${type}" ${attrs} ${yes?'checked':''}><i>${icon('check')}</i><span><b>${text}</b>${sub?`<small>${sub}</small>`:''}</span></label>`;
-    const field = (name,label,attrs='',cls='') => `<label class="${cls}">${label}<input data-field="${name}" autocomplete="off" ${attrs} value="${esc(modal.typed[name] ?? (name==='state'?'MA':''))}"></label>`;
-    const adder = fields => `<form class="ig-form" data-add novalidate>${fields}<div class="fo-foot">${button('ig-noadd','Cancel','class="big"')}<button type="submit" class="big main grow">Add</button></div></form>`;
-    function customerForm() {
-      const d = modal.edit, q = modal.qb, asks = !d.customer || d.customer==='new' || d.link;
-      const taken = new Set(q.kitchens.filter(k=>k.id!==d.id && k.customer).map(k=>k.customer));
-      return `<div class="ig-body">
-        ${asks?`<section class="ig-sec"><h4>Which customer in QuickBooks?</h4><div class="ig-opts">
-          ${opt('radio','name="ig-link" data-link="new"',d.link==='new','Add '+esc(d.name),'A new customer in QuickBooks')}
-          ${opt('radio','name="ig-link" data-link="old"',d.link==='old','One that’s already there')}
-          ${d.link==='old'?`<label class="ig-pick">Customer<select data-cust><option value="">Choose</option>${q.people.filter(p=>!taken.has(p.id)).map(p=>`<option value="${esc(p.id)}" ${p.id===d.customer?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:''}</div></section>`:''}
-        <section class="ig-sec"><h4>${icon('mail')}Email invoices to</h4><div class="ig-opts">
-          ${d.emails.map((e,i)=>`<div class="ig-item">${opt('checkbox',`data-em="${i}"`,e.on,esc(e.email),esc(e.who || (e.inQb?'In QuickBooks':'')))}${e.inQb?'':button('ig-rmem',icon('off'),`class="ig-ico" data-i="${i}" aria-label="Remove ${esc(e.email)}"`)}</div>`).join('')}
-          ${modal.adding==='email'?adder(field('email','Email','type="email" inputmode="email" placeholder="name@restaurant.com"','all')+field('who','Who is it? (optional)','maxlength="80" placeholder="Dana, bookkeeper"','all')):
-            button('ig-addemail',icon('plus')+'Add an email','class="ig-add"')}</div></section>
-        <section class="ig-sec"><h4>${icon('pin')}Mailing address</h4><div class="ig-opts">
-          ${d.addresses.map((a,i)=>`<div class="ig-item">${opt('radio',`name="ig-address" data-ad="${i}"`,d.pick===i,a.lines.map(esc).join('<br>'),esc(a.from || ''))}${a.from?'':button('ig-rmad',icon('off'),`class="ig-ico" data-i="${i}" aria-label="Remove ${esc(a.lines[0])}"`)}</div>`).join('')}
-          ${modal.adding==='addr'?adder(field('street','Street or PO box','','all')+field('town','Town')+field('state','State','maxlength="2"')+field('zip','ZIP','inputmode="numeric" maxlength="10"')):
-            button('ig-addaddr',icon('plus')+'Add an address','class="ig-add"')}
-          ${d.pick>=0?opt('checkbox','data-paper',d.paper,'Mail a paper copy too','You print it from the order. QuickBooks only emails.'):''}</div></section></div>`;
-    }
+    // ---- QuickBooks: connecting, the company and what crops bill under ----
     // Asked only where the company's items are not found by name.
     function itemAsks() {
       const q = modal.qb, missing = kinds.filter(([k])=>!q.items[k]?.item);
@@ -1101,35 +1097,24 @@
     }
     // One dialog: its head, what it shows, and what can be pressed.
     function booksForm() {
-      const q = modal.qb, d = modal.edit;
+      const q = modal.qb;
       const said = modal.error ? `<p class="late full" role="alert">${esc(modal.error)}</p>` : '';
       const close = button('close','Close','class="big"');
       const shape = (title,main,foot) => `<div class="ig-head"><div><h3>${title}</h3></div>${button('close',icon('off'),'class="ig-ico" aria-label="Close"')}</div>
         <div class="ig-main">${main}</div><div class="ig-foot">${foot}</div>`;
       const say = text => `<div class="ig-co"><p>${text}</p></div>`;
-      if (!q) return shape('Where invoices go',say('Looking at QuickBooks…'),said+close);
-      if (!q.ready) return shape('Where invoices go',`<div class="ig-co"><p>The order service has no QuickBooks keys yet. They come from your Intuit app and are pasted in Cloudflare, never here.</p>${source?.base?`<label class="fo-wideline">Return address for the Intuit app<input readonly value="${esc(new URL(source.base).origin)}/quickbooks/callback"></label>`:''}</div>`,said+close);
-      if (!q.signedIn) return shape('Where invoices go',say(q.lapsed?'QuickBooks needs you to sign in again.':'You sign in on Intuit’s own page and pick the farm’s company. The planner never sees your password.'),
+      if (!q) return shape('QuickBooks',say('Looking at QuickBooks…'),said+close);
+      if (!q.ready) return shape('QuickBooks',`<div class="ig-co"><p>The order service has no QuickBooks keys yet. They come from your Intuit app and are pasted in Cloudflare, never here.</p>${source?.base?`<label class="fo-wideline">Return address for the Intuit app<input readonly value="${esc(new URL(source.base).origin)}/quickbooks/callback"></label>`:''}</div>`,said+close);
+      if (!q.signedIn) return shape('QuickBooks',say(q.lapsed?'QuickBooks needs you to sign in again.':'You sign in on Intuit’s own page and pick the farm’s company. The planner never sees your password.'),
         said+close+(modal.away?button('qb-look','I have signed in','class="big main grow"'):button('qb-go','Connect QuickBooks','class="big main grow"')));
       const practice = q.mode==='sandbox';
-      const sure = `<p class="full"><b>Disconnect QuickBooks?</b><br><small>No invoices go out until you connect again. These choices are kept.</small></p>${button('ig-keep','Keep it','class="big grow"')}${button('qb-off','Disconnect','class="big red"')}`;
-      const company = `<div class="ig-co"><b>${esc(q.company)}</b>${practice?'<small>Intuit’s practice company. Nothing here is real.</small>':''}`;
-      if (!data.billing) return shape('Where invoices go',company+'<p>Choosing where invoices go is not available yet. The order service needs its update first.</p></div>',
-        modal.sure?sure:said+close+button('ig-sure','Disconnect','class="txt"'));
-      if (!q.confirmed) return shape('Is this the farm’s company?',company+'</div>',
+      const company = `<div class="ig-co"><b>${esc(q.company)}</b>${practice?'<small>Intuit’s practice company. Nothing here is real.</small>':'<small>The farm’s own books</small>'}</div>`;
+      if (!q.confirmed) return shape('Is this the farm’s company?',company,
         said+button('qb-off','No, disconnect','class="big"')+button('qb-yes','Yes, it is','class="big main grow"'));
-      if (d) {
-        const name = d.customer==='new' ? '' : person(d.customer)?.name || q.kitchens.find(k=>k.id===d.id)?.customerName || d.name;
-        return `<div class="ig-head in">${button('ig-back',icon('back'),'class="ig-ico" aria-label="All customers"')}<div><h3>${esc(d.name)}</h3>
-          ${d.customer && d.customer!=='new' && !d.link?`<span class="ig-as"><span>In QuickBooks: ${esc(name)}</span>${button('ig-link','Change','class="txt" aria-label="Change the QuickBooks customer"')}</span>`:''}</div>${button('close',icon('off'),'class="ig-ico" aria-label="Close"')}</div>
-          <div class="ig-main">${customerForm()}</div><div class="ig-foot">${modal.leave?`<p class="full"><b>Save your changes to ${esc(d.name)}?</b></p>${button('ig-drop','Don’t save','class="big"')}${button('ig-save','Save','class="big main grow"')}`:
-            `${said}${button('ig-save','Save','class="big main full"')}<small class="full ig-mid">${d.customer==='new'?'Also adds '+esc(d.name)+' to QuickBooks':'Also updates '+esc(name)+' in QuickBooks'}</small>`}</div>`;
-      }
-      const list = [...q.kitchens].sort((a,b)=>Number(a.ready)-Number(b.ready) || a.name.localeCompare(b.name));
-      return shape('Where invoices go',itemAsks()+(list.map(customerRow).join('') || say('No restaurants on the plan yet.')),
-        modal.sure?sure:`${said}${q.test?`<p class="good full" role="status">Test invoice ${esc(q.test.number)} made. Look for it in the practice company.</p>`:
-          modal.note?`<p class="good full" role="status">${esc(modal.note)}</p>`:''}<small>QuickBooks: ${practice?'practice company':'the farm’s own books'}</small>
-          ${practice && list.some(k=>k.ready)?button('qb-test','Make a test invoice','class="txt"'):''}${button('ig-sure','Disconnect','class="txt"')}`);
+      if (modal.sure) return shape('Disconnect QuickBooks?',say('No invoices go out until you connect again. The emails and addresses are kept.'),
+        said+button('ig-keep','Keep it','class="big grow"')+button('qb-off','Disconnect','class="big red"'));
+      return shape('QuickBooks',company+itemAsks(),`${said}${q.test?`<p class="good full" role="status">Test invoice ${esc(q.test.number)} made. Look for it in the practice company.</p>`:''}
+        ${practice?button('qb-test','Make a test invoice','class="txt"'):''}${button('ig-sure','Disconnect','class="txt"')}`);
     }
     async function books(action,more={}) {
       if (busy) return;
@@ -1140,11 +1125,7 @@
         const next = await call({action,kitchens:kitchens(),...more});
         data = next;
         if (next.qb && !next.qb.go) {
-          Object.assign(modal,{qb:next.qb,away:modal.away && !next.qb.signedIn});
-          if (modal.want && next.billing && next.qb.confirmed) {
-            openCustomer(modal.want);
-            modal.want = '';
-          }
+          Object.assign(modal,{qb:next.qb,away:modal.away && !next.qb.signedIn,sure:false});
         }
         return next.qb;
       } catch (e) {
@@ -1276,10 +1257,8 @@
     }
     function paint() {
       const held = root.document?.activeElement, focus = held && host.contains?.(held) ? held : null;
-      const at = focus && (focus.id ? '#'+focus.id : ['go','i','key','row','unit','pack','why','set','find','id','em','ad','paper','link','cust','field','item'].filter(k=>focus.dataset?.[k]!==undefined)
+      const at = focus && (focus.id ? '#'+focus.id : ['go','i','key','row','unit','pack','why','set','find','id','bill','line','yes','bcust','item'].filter(k=>focus.dataset?.[k]!==undefined)
         .map(k=>`[data-${k}="${root.CSS.escape(focus.dataset[k])}"]`).join(''));
-      const scrolled = modal?.top ? 0 : $('.ig-main')?.scrollTop || 0;
-      if (modal) modal.top = false;
       const errorBar = error ? `<p class="fo-warn" role="status">${esc(error)}</p>` : '';
       if (waiting) {
         host.innerHTML = `<section class="fo-card fo-det"><h3>Basket saved on this device</h3>
@@ -1299,23 +1278,19 @@
       host.innerHTML = `<h2 class="fo-sr">Restaurant orders</h2>
         <div class="fo-top"><nav class="fo-tabs" aria-label="Orders">${tabs.map(([k,i,t])=>button(k,icon(i)+t+(k==='orders' && pending?`<em>${pending}</em>`:''),`aria-pressed="${tab===k}"`)).join('')}</nav>
           ${button('harvest',icon('plus')+'Harvest','class="main" aria-label="Record harvest"')}</div>
-        ${booksBar()}
         <p class="fo-result" role="status" data-changes hidden>Orders changed. ${button('refresh','Refresh')}</p>
-        ${modal?'':errorBar}${answer()}${deficits()}
+        ${tab==='orders'?billingCheck():''}${modal?'':errorBar}${answer()}${deficits()}
         ${tab==='orders'?ordersTab():tab==='sheet'?sheetTab():stockTab()}
-        <div class="fo-end"><small>${mail}</small>${button('refresh',icon('refresh')+'Refresh','class="quiet"')}</div>
-        ${!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="Where invoices go">${booksForm()}</dialog>`:
+        <div class="fo-end"><small>${mail}</small>${data.quickbooks?button('qb','QuickBooks','class="quiet"'):''}${button('refresh',icon('refresh')+'Refresh','class="quiet"')}</div>
+        ${!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
           `<dialog class="fo-dialog" aria-label="${modal.kind==='use'?'Other use':'Record harvest'}"><h3>${modal.kind==='use'?'Other use':'Record harvest'}</h3>${modal.kind==='use'?useForm():pickForm()}</dialog>`}`;
       drawPhotos();
       updatePack();
       if (tab==='sheet') checkSplits();
       const box = $('dialog');
       if (box?.showModal) {
-        box.oncancel = e => { e.preventDefault(); leave('close'); };
-        // A browser may close a dialog on a second Escape whatever was answered: an open question stays open.
-        box.onclose = () => { if (modal && box.isConnected) paint(); };
+        box.oncancel = e => { e.preventDefault(); modal = null; paint(); };
         box.showModal();
-        if (scrolled) $('.ig-main').scrollTop = scrolled;
       }
       const back = at && $(at);
       if (back) {
@@ -1400,21 +1375,10 @@
     host.onchange = e => {
       const t = e.target;
       if (modal?.kind==='books') {
-        const d = modal.edit, has = k => t.dataset[k]!==undefined;
-        if (has('item') && t.value) return books('qb-items',{company:modal.qb.company,revision:modal.qb.revision,items:{[t.dataset.item]:t.value}});
-        if (!d) return;
-        if (has('em')) d.emails[+t.dataset.em].on = t.checked;
-        else if (has('ad')) d.pick = +t.dataset.ad;
-        else if (has('paper')) d.paper = t.checked;
-        else if (has('link')) {
-          d.link = t.dataset.link;
-          useCustomer(d,d.link==='new'?'':d.customer==='new'?'':d.customer);
-          if (d.link==='new') d.customer = 'new';
-        } else if (has('cust')) useCustomer(d,t.value);
-        else return;
-        modal.error = modal.leave = '';
-        return paint();
+        if (t.dataset.item && t.value) return books('qb-items',{company:modal.qb.company,revision:modal.qb.revision,items:{[t.dataset.item]:t.value}});
+        return;
       }
+      if (t.matches('[data-bcust]')) return t.value && saveCheck(t.dataset.id,true,{customer:t.value});
       if (t.matches('[data-offer]')) {
         const r = decisionsFor(active())[+t.dataset.offer];
         if (!r.bad) return;
@@ -1440,8 +1404,12 @@
     };
     host.oninput = e => {
       const t = e.target;
-      if (t.matches('[data-field]')) {
-        modal.typed[t.dataset.field] = t.value;
+      if (t.matches('[data-bill]')) {
+        const {id,bill} = t.dataset, k = kitchens().find(x=>x.id===id), held = check.typed[id] ||= {};
+        if (bill==='emails') (held.emails ||= [...formOf(k).emails])[+t.dataset.i] = t.value;
+        else held[bill] = t.value;
+        const yes = t.form.querySelector('.bc-yes');
+        if (yes) yes.disabled = waits(k);
         return;
       }
       if (t.matches('[data-find]')) {
@@ -1467,13 +1435,10 @@
     host.onsubmit = e => {
       e.preventDefault();
       const form = e.target;
-      if (busy || !data || !modal) return;
+      if (busy || !data) return;
+      if (form.dataset.check) return saveCheck(form.dataset.check,!check.line.startsWith(form.dataset.check+' '));
+      if (!modal) return;
       if (modal.kind==='pick') return capturePick(form);
-      if (modal.kind==='books') {
-        if (take()) return paint();
-        paint();
-        return $('[data-field]')?.focus();
-      }
       const s = data.stock[+form.dataset.stock], field = form.querySelector('input');
       const amount = otherUseAmount(s,field.value);
       modal.amount = field.value;
@@ -1552,40 +1517,27 @@
       if (k==='reopen') return reopen(b.dataset.key ? data.orders.find(x=>x.key===b.dataset.key) : o);
       if (k==='dispatch-yes') return decide('dispatch');
       if (k==='qb' || k==='qb-look') return books('qb');
-      if (k==='ig-change') {
-        modal = {kind:'books',want:o.buyer};
-        return books('qb');
+      if (k==='bc-show') return showCheck(o.buyer);
+      if (k.startsWith('bc-')) {
+        const {id,line,who} = b.dataset;
+        check.error = null;
+        if (k==='bc-replace') return saveCheck(id,true,{replace:true});
+        if (k==='bc-again') return saveCheck(id,true);
+        if (k==='bc-who') return saveCheck(id,true,{customer:who});
+        if (k==='bc-people') return books('qb').then(q=>{ check.people = q?.people || null; check.open = id; if (q) modal = null; paint(); });
+        if (k==='bc-more') (check.typed[id] ||= {}).emails = [...formOf(kitchens().find(x=>x.id===id)).emails,''];
+        if (k==='bc-edit') Object.assign(check,{open:id,line:id+' '+line});
+        if (k==='bc-cancel') { check.typed[check.line.split(' ')[0]] = {}; check.line = ''; }
+        if (k==='bc-open' || k==='bc-fold') Object.assign(check,{open:k==='bc-open'?id:'',line:'',people:null});
+        paint();
+        const at = k==='bc-more' ? [...host.querySelectorAll(`[data-bill="emails"][data-id="${root.CSS.escape(id)}"]`)].at(-1) :
+          k==='bc-edit' ? $(`[data-check="${root.CSS.escape(id)}"] .bc-l.on input`) : null;
+        return at?.focus();
       }
       if (k==='qb-yes') return books('qb-company',{company:modal.qb.company});
       if (k==='qb-off') return books('qb-disconnect').then(q=>{ if (q) { modal = null; paint(); } });
       if (k==='qb-test') return books('qb-test');
-      if (k==='ig-open') { openCustomer(b.dataset.id); return paint(); }
-      if (k==='ig-back') return leave('list');
-      if (k==='ig-save') return saveCustomer();
-      if (k==='ig-drop') {
-        const to = modal.leave;
-        modal.first = JSON.stringify(modal.edit);
-        modal.typed = {};
-        modal.leave = '';
-        return leave(to);
-      }
       if (k==='ig-sure' || k==='ig-keep') { modal.sure = k==='ig-sure'; return paint(); }
-      if (k==='ig-addemail' || k==='ig-addaddr' || k==='ig-noadd') {
-        Object.assign(modal,{adding:k==='ig-addemail'?'email':k==='ig-addaddr'?'addr':'',typed:{},error:'',leave:''});
-        paint();
-        const first = $('[data-field]');
-        first?.focus();
-        return first?.closest('form').scrollIntoView?.({block:'nearest'});
-      }
-      if (k==='ig-link') { modal.edit.link = 'old'; return paint(); }
-      if (k==='ig-rmem') { modal.edit.emails.splice(i,1); return paint(); }
-      if (k==='ig-rmad') {
-        const d = modal.edit;
-        d.addresses.splice(i,1);
-        d.pick = d.pick===i ? -1 : d.pick>i ? d.pick-1 : d.pick;
-        if (d.pick<0) d.paper = false;
-        return paint();
-      }
       if (k==='qb-go') {
         const page = root.open('','_blank');
         return books('qb-connect').then(q=>{
@@ -1597,7 +1549,7 @@
         });
       }
       if (k==='pdf') return pdf(o);
-      if (k==='bill-yes') return decide('invoice-send',{to:data.billing?billing(o.buyer).emails:data.billTo?.[o.buyer]});
+      if (k==='bill-yes') return decide('invoice-send',{to:billing(o.buyer).emails});
       if (k==='dispatch' || k==='back' || k==='bill') {
         confirm = k==='back' ? '' : k;
         paint();
@@ -1668,7 +1620,7 @@
         step(form.querySelector('[data-amount]'),modal.kind==='use'?data.stock[modal.index].unit:modal.g.unit,k==='mmore');
         return editPick(form);
       }
-      if (k==='close') return leave('close');
+      if (k==='close') { modal = null; return paint(); }
       if (k==='record-task' && source) {
         modal = null;
         paint();
