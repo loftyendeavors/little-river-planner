@@ -7,7 +7,9 @@
  *     plants    by planting and marked plant (1 to 3: the stem check reads three)  soil    by water zone, or by bed where no zone is set
  *               signs: the second signs seen on it, by the farm model's own ids (farmcore.SECOND_SIGNS)
  *     problems  by id (places [{ bedId, spot }] with derived beds, or older rows by beds/spots or problem and place; up to three photos)
- *     answers   one row per prior find asked again: { walk, find, answer, at } (gone, better, same, worse)   jobs    his one-tap answer, by job and crop
+ *     answers   one row per prior find asked again: { walk, find, answer, at } (gone, better, same, worse)
+ *     suggestions  Scout's guesses for an unnamed find, kept apart from his own name: { find, state, askedAt, answeredAt, names, check, at }
+ *     jobs      his one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
  *   tasks."<id>"   his own tasks: the words (body) and the tick, each with its own time, so a tick and a rewording both stand
@@ -32,6 +34,9 @@
   const MAX_PHOTOS = 3;
   const ANSWERS = ['gone', 'better', 'same', 'worse'];
   const GONE_TO_CLOSE = 1;
+  const SUGGESTION_STATES = ['waiting', 'answered', 'failed'];
+  const MAX_SUGGESTIONS = 3;
+  const NAMED_BY = ['grower', 'scout'];
   // Fruit scars/splits (old fruit cannot heal), non-wilt physiological disorders, and drip observations are not asked again.
   const NOT_ASKED_AGAIN = [
     'edema', 'aerialRoots', 'bullish', 'leafRoll',
@@ -371,7 +376,24 @@
         row.photo = text(was.photo);
       }
     }
-    return keep(book, gardenId, day, 'problems', id, row, fields.at);
+    const stamp = A.stampAfter(was, fields.at);
+    if (row.id && isObj(was)) {
+      if (row.code === was.code) {
+        if (NAMED_BY.includes(was.namedBy)) {
+          row.namedBy = was.namedBy;
+        }
+        if (typeof was.namedAt === 'string' && Number.isFinite(Date.parse(was.namedAt))) {
+          row.namedAt = was.namedAt;
+        }
+        if (was.keptUnknown === true && row.code === 'unknown') {
+          row.keptUnknown = true;
+        }
+      } else {
+        row.namedBy = 'grower';
+        row.namedAt = A.stampAfter(was.namedAt ? { at: was.namedAt } : null, stamp);
+      }
+    }
+    return keep(book, gardenId, day, 'problems', id, row, stamp);
   }
   function findOnWalk(book, walkKey, findId) {
     const probs = mapOf(mapOf(mapOf(book && book.walks)[walkKey]).problems);
@@ -384,6 +406,46 @@
       }
     }
     return null;
+  }
+  function locateFind(book, gardenId, day, findId, explicitWalk) {
+    if (given(explicitWalk)) {
+      const originWalk = need(explicitWalk, 'the walk where the problem was found');
+      const origin = parseWalkKey(originWalk);
+      if (origin.gardenId !== gardenId) {
+        throw Error('Choose a problem from this house.');
+      }
+      if (day < origin.day) {
+        throw Error('Enter a day on or after the problem was found.');
+      }
+      const hit = findOnWalk(book, originWalk, findId);
+      if (!hit) {
+        throw Error('Choose a problem that is still on that walk.');
+      }
+      return { walkKey: originWalk, gardenId: origin.gardenId, day: origin.day, hit };
+    }
+    const sameWalk = keyOf(gardenId, day);
+    const sameHit = findOnWalk(book, sameWalk, findId);
+    if (sameHit) {
+      return { walkKey: sameWalk, gardenId, day, hit: sameHit };
+    }
+    const matches = [];
+    for (const w of walks(book, gardenId)) {
+      if (w.date > day) {
+        continue;
+      }
+      const wk = w.gardenId + '|' + w.date;
+      const hit = findOnWalk(book, wk, findId);
+      if (hit) {
+        matches.push({ walkKey: wk, gardenId: w.gardenId, day: w.date, hit });
+      }
+    }
+    if (matches.length === 1) {
+      return matches[0];
+    }
+    if (matches.length > 1) {
+      throw Error('Choose which walk the problem belongs to.');
+    }
+    throw Error('Choose a problem on or before this day.');
   }
   function askedAgain(code) {
     return typeof code === 'string' && Boolean(F.PROBLEMS[code]) && !NOT_ASKED_AGAIN.includes(code);
@@ -410,6 +472,147 @@
     const ans = word(fields.answer, ANSWERS, 'how the problem looks');
     const id = originWalk + '|' + hit.key;
     return keep(book, gardenId, day, 'answers', id, { walk: originWalk, find: hit.key, answer: ans }, fields.at);
+  }
+  /** Scout's suggested names for an unnamed problem, kept apart from the find so sync never overwrites a grower's name. */
+  function suggest(book, gardenId, day, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose the suggestion details.');
+    }
+    keyOf(gardenId, day);
+    const findId = need(fields.find, 'the problem');
+    const found = locateFind(book, gardenId, day, findId, fields.walk);
+    const hit = found.hit;
+    if (hit.row.code !== 'unknown') {
+      throw Error('Choose an unnamed problem for Scout to look at.');
+    }
+    if (hit.row.keptUnknown === true) {
+      throw Error('Choose an unnamed problem that has not been kept unknown.');
+    }
+    const state = word(fields.state, SUGGESTION_STATES, 'the suggestion state');
+    const was = mapOf(mapOf(mapOf(book && book.walks)[found.walkKey]).suggestions)[hit.key];
+    const stamp = A.stampAfter(was, fields.at);
+    let askedAt = '';
+    if (given(fields.askedAt)) {
+      if (typeof fields.askedAt !== 'string' || !Number.isFinite(Date.parse(fields.askedAt))) {
+        throw Error('Enter when Scout was asked.');
+      }
+      askedAt = fields.askedAt;
+    } else if (isObj(was) && typeof was.askedAt === 'string' && Number.isFinite(Date.parse(was.askedAt))) {
+      askedAt = was.askedAt;
+    } else {
+      askedAt = stamp;
+    }
+    let answeredAt = '';
+    if (given(fields.answeredAt)) {
+      if (typeof fields.answeredAt !== 'string' || !Number.isFinite(Date.parse(fields.answeredAt))) {
+        throw Error('Enter when Scout answered.');
+      }
+      answeredAt = fields.answeredAt;
+    } else if (state === 'answered') {
+      answeredAt = stamp;
+    }
+    const names = [];
+    if (fields.names !== undefined && fields.names !== null) {
+      if (!Array.isArray(fields.names)) {
+        throw Error('Choose up to ' + MAX_SUGGESTIONS + ' suggested names.');
+      }
+      if (fields.names.length > MAX_SUGGESTIONS) {
+        throw Error('Enter at most ' + MAX_SUGGESTIONS + ' suggested names.');
+      }
+      const seen = new Set();
+      for (const item of fields.names) {
+        if (!isObj(item) || typeof item.code !== 'string' || !F.PROBLEMS[item.code] || item.code === 'unknown') {
+          throw Error('Choose each suggested problem from the crop guide.');
+        }
+        if (item.likely !== undefined && item.likely !== null && typeof item.likely !== 'string') {
+          throw Error('Enter how likely each guess is.');
+        }
+        if (item.why !== undefined && item.why !== null && typeof item.why !== 'string') {
+          throw Error('Enter the reason for each guess.');
+        }
+        if (seen.has(item.code)) {
+          continue;
+        }
+        seen.add(item.code);
+        names.push({ code: item.code, likely: text(item.likely), why: text(item.why) });
+      }
+    }
+    if (state === 'answered' && !names.length) {
+      throw Error('Enter at least one suggested name.');
+    }
+    if (fields.check !== undefined && fields.check !== null && typeof fields.check !== 'string') {
+      throw Error('Enter the check as text.');
+    }
+    const checkText = text(fields.check);
+    if (isObj(was) && was.state === 'answered' && Array.isArray(was.names) && was.names.length && state !== 'answered') {
+      return book;
+    }
+    const row = { find: hit.key, state, askedAt };
+    if (answeredAt) {
+      row.answeredAt = answeredAt;
+    }
+    if (names.length) {
+      row.names = names;
+    }
+    if (checkText) {
+      row.check = checkText;
+    }
+    return keep(book, found.gardenId, found.day, 'suggestions', hit.key, row, stamp);
+  }
+  function keepNamedProblem(book, gardenId, day, key, row) {
+    const walkKey = keyOf(gardenId, day);
+    const allWalks = mapOf(book && book.walks);
+    const walk = mapOf(allWalks[walkKey]);
+    const probs = mapOf(walk.problems);
+    return { ...(book || {}), walks: { ...allWalks, [walkKey]: { ...walk, gardenId, date: day, problems: { ...probs, [key]: row } } } };
+  }
+  /** Name an existing find on its walk or any day after it, or keep it unknown. Preserves id, places, beds, spots, photos, body edit time and walk day. */
+  function name(book, gardenId, day, id, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose a name for the problem.');
+    }
+    keyOf(gardenId, day);
+    const findId = need(id, 'the problem');
+    const found = locateFind(book, gardenId, day, findId, fields.walk);
+    const prev = found.hit.row;
+    let namedAt;
+    if (given(fields.namedAt)) {
+      if (typeof fields.namedAt !== 'string' || !Number.isFinite(Date.parse(fields.namedAt))) {
+        throw Error('Enter when the problem was named.');
+      }
+      namedAt = fields.namedAt;
+    } else {
+      namedAt = A.stampAfter(prev.namedAt ? { at: prev.namedAt } : null, fields.at);
+    }
+    const bodyAt = typeof prev.at === 'string' && Number.isFinite(Date.parse(prev.at)) ? prev.at : namedAt;
+    const keepUnknown = fields.keptUnknown === true || fields.keepUnknown === true;
+    const base = untimed(prev);
+    if (keepUnknown) {
+      if (given(fields.by) && fields.by !== 'grower') {
+        throw Error('Choose grower when keeping a problem unknown.');
+      }
+      if (given(fields.code) && fields.code !== 'unknown') {
+        throw Error('Choose a problem name or keep it unknown, not both.');
+      }
+      if (prev.code !== 'unknown') {
+        throw Error('Choose an unnamed problem to keep unknown.');
+      }
+      const nextRow = { ...base, code: 'unknown', keptUnknown: true, namedBy: 'grower', namedAt, at: bodyAt };
+      return keepNamedProblem(book, found.gardenId, found.day, found.hit.key, nextRow);
+    }
+    const validCodes = Object.keys(F.PROBLEMS).filter(c => c !== 'unknown');
+    const code = word(fields.code, validCodes, 'the problem');
+    const by = given(fields.by) ? word(fields.by, NAMED_BY, 'who named it') : 'grower';
+    if (by === 'scout') {
+      const sug = mapOf(mapOf(mapOf(book && book.walks)[found.walkKey]).suggestions)[found.hit.key];
+      const allowed = isObj(sug) && sug.state === 'answered' && Array.isArray(sug.names) && sug.names.some(n => isObj(n) && n.code === code);
+      if (!allowed) {
+        throw Error('Choose a name from Scout’s list, or name it yourself.');
+      }
+    }
+    const nextRow = { ...base, code, namedBy: by, namedAt, at: bodyAt };
+    delete nextRow.keptUnknown;
+    return keepNamedProblem(book, found.gardenId, found.day, found.hit.key, nextRow);
   }
   // A clear check is not a dismissal. It must never replace a find, even on the same valve and day.
   function leak(book, gardenId, day, fields) {
@@ -656,7 +859,7 @@
     return out;
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, keyOf, plant, soil, drain, problem, placesOf, answer, openFinds, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, keyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, openFinds, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

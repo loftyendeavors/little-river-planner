@@ -1,14 +1,16 @@
 // Run with node --test tools/orders_test.mjs. No requests leave the process.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { fakeBucket } from './fake_r2.mjs';
 import worker from '../worker/lrf-plan-sync.js';
 import { handle, drain } from '../worker/orders/service.mjs';
 import { target } from '../worker/orders/quickbooks.mjs';
 import { callback } from '../worker/orders/connection.mjs';
-import { monday } from '../worker/orders/book.mjs';
+import { monday, offers } from '../worker/orders/book.mjs';
 import ui from '../js/orders.js';
 import Sales from '../js/sales.js';
+const require = createRequire(import.meta.url);
 const now = Date.parse('2027-08-11T01:00:00Z');
 const day = '2027-08-10';
 const week = '2027-08-09';
@@ -1444,5 +1446,270 @@ test('rule 4 new customer: ignores browser requestId across kitchens and refuses
     emails:[{email:'chef@newk.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/already matched/);
   assert.equal(await rig.stored(),snap);
 });
+
+test('#1053 made-up farm examples hold through sheet, sync worker, offer, order and invoice', async () => {
+  const ChefLinks = require('../js/cheflinks.js');
+  const E = require('../js/engine.js');
+  const F = require('../js/forecast.js');
+  const library = require('../js/library.js');
+  const farmPlan = structuredClone(require('../tests/farm/data/backup-plan.json'));
+  const engine = E.create(farmPlan, library);
+  const model = F.kept(engine, { use: 'commercial' });
+  const bistro = farmPlan.customers.find(c => c.kind === 'wholesale');
+  const grocer = farmPlan.customers.find(c => c.kind === 'wholesale' && c.id !== bistro.id);
+  const built = ChefLinks.buildSheet(farmPlan, engine, bistro.id, model);
+  const builtGrocer = ChefLinks.buildSheet(farmPlan, engine, grocer.id, model);
+
+  // Publish through the real sync worker and read back so dropped fields cannot hide.
+  const { bucket } = fakeBucket();
+  const stamp = (await bucket.put('plan', 'farm-plan')).etag;
+  const syncEnv = { PLAN: bucket, SYNC_KEY: crypto.randomUUID() };
+  const site = 'https://loftyendeavors.github.io';
+  const login = await worker.fetch(new Request('https://sync/login', {
+    method: 'POST', headers: { origin: site, 'content-type': 'application/json' },
+    body: JSON.stringify({ key: syncEnv.SYNC_KEY })
+  }), syncEnv);
+  const { token } = await login.json();
+  const publish = async (tok, s, create = true) => {
+    const put = await worker.fetch(new Request('https://sync/chef/links/' + tok, {
+      method: 'PUT',
+      headers: { origin: site, authorization: 'Bearer ' + token, 'x-lrf-base': stamp, 'content-type': 'application/json' },
+      body: JSON.stringify({ sheet: s, create })
+    }), syncEnv);
+    assert.equal(put.status, 200);
+    const read = await worker.fetch(new Request('https://sync/chef/s/' + tok), syncEnv);
+    assert.equal(read.status, 200);
+    return (await read.json()).sheet;
+  };
+  const liveSheet = await publish('b'.repeat(43), built);
+  const grocerSheet = await publish('g'.repeat(43), builtGrocer);
+
+  for (const [wk, cropRe, varRe, expectedAmt, overAmt] of [
+    ['2027-08-16', /^Lettuce$/, /Meadow Tide/, 2, 3],
+    ['2027-06-14', /^Beets$/, /Pewter Rose/, 1, 2],
+    ['2027-07-26', /^Asian eggplant$/, /Quill Bell/, 0.5, 1],
+  ]) {
+    const wi = liveSheet.mondays.indexOf(wk);
+    const c = liveSheet.crops.find(x => cropRe.test(x.name));
+    const v = c.varieties.find(x => varRe.test(x.name));
+    assert.ok(Array.isArray(v.weekly));
+    assert.equal(v.weekly[wi], expectedAmt);
+    const at = Date.parse(wk + 'T14:00:00Z');
+    const env = { BOOK: fakeBucket().bucket };
+    const menu = await handle(env, '/kitchen', { input: { action: 'menu' }, sheet: liveSheet }, at);
+    const offer = menu.weeks.find(w => w.week === wk).items.find(x => x.row === c.id);
+    const vo = offer.varieties.find(x => x.id === v.id);
+    assert.equal(vo.cap, Math.round(expectedAmt * 1000));
+    assert.equal(vo.remaining, Math.round(expectedAmt * 1000));
+    assert.equal(vo.min, Math.min(offer.min, vo.cap));
+    await assert.rejects(handle(env, '/kitchen', {
+      input: { action: 'submit', id: crypto.randomUUID(), day: wk, items: [{ row: c.id, variant: v.id, unit: c.unit, amount: Math.round(overAmt * 1000), cents: vo.cents }] },
+      sheet: liveSheet
+    }, at), { status: 409 });
+    const after = await handle(env, '/kitchen', {
+      input: { action: 'submit', id: crypto.randomUUID(), day: wk, items: [{ row: c.id, variant: v.id, unit: c.unit, amount: Math.round(expectedAmt * 1000), cents: vo.cents }] },
+      sheet: liveSheet
+    }, at);
+    const voAfter = after.weeks.find(w => w.week === wk).items.find(x => x.row === c.id).varieties.find(x => x.id === v.id);
+    assert.equal(voAfter.remaining, 0);
+    assert.equal(after.weeks.find(w => w.week === wk).items.find(x => x.row === c.id).remaining, offer.cap - Math.round(expectedAmt * 1000));
+  }
+
+  // What rounds down to nothing stays in the list with 0 remaining and cannot be ordered.
+  const qWeek = '2027-07-26';
+  const qAt = Date.parse(qWeek + 'T14:00:00Z');
+  const qCrop = grocerSheet.crops.find(x => /^Asian eggplant$/.test(x.name));
+  const qVar = qCrop.varieties.find(x => /Quill Bell/.test(x.name));
+  assert.ok(Array.isArray(qVar.weekly));
+  assert.equal(qVar.weekly[grocerSheet.mondays.indexOf(qWeek)], 0);
+  const qEnv = { BOOK: fakeBucket().bucket };
+  const qMenu = await handle(qEnv, '/kitchen', { input: { action: 'menu' }, sheet: grocerSheet }, qAt);
+  const qOffer = qMenu.weeks.find(w => w.week === qWeek).items.find(x => x.row === qCrop.id);
+  const qVo = qOffer.varieties.find(x => x.id === qVar.id);
+  assert.ok(qVo && qVo.cap === 0 && qVo.remaining === 0);
+  for (const amount of [500, 0]) {
+    await assert.rejects(handle(qEnv, '/kitchen', {
+      input: { action: 'submit', id: crypto.randomUUID(), day: qWeek, items: [{ row: qCrop.id, variant: qVar.id, unit: qCrop.unit, amount, cents: qVo.cents }] },
+      sheet: grocerSheet
+    }, qAt), { status: 409 });
+  }
+
+  // $9.00 lettuce variety at 30 heads bills $270.00 (not $52.50), refuses stale $1.75 price, and customer price still wins first.
+  const pricedPlan = structuredClone(farmPlan);
+  const letSheetCrop = built.crops.find(c => c.id === 'lettuce_head');
+  const bigVar = letSheetCrop.varieties.find(v => v.weekly.some(n => n >= 30));
+  assert.ok(bigVar);
+  const wi30 = bigVar.weekly.findIndex(n => n >= 30);
+  const wk30 = built.mondays[wi30];
+  pricedPlan.assumptions = pricedPlan.assumptions || {};
+  pricedPlan.assumptions.sellV = { ...(pricedPlan.assumptions.sellV || {}), [bigVar.id]: { price: 9 } };
+  const pEng = E.create(pricedPlan, library);
+  const pSheet = await publish('b'.repeat(43), ChefLinks.buildSheet(pricedPlan, pEng, bistro.id, F.kept(pEng, { use: 'commercial' })), false);
+  const pLet = pSheet.crops.find(c => c.id === 'lettuce_head');
+  assert.equal(pLet.price, 1.75);
+  assert.equal(pLet.varieties.find(v => v.id === bigVar.id).price, 9);
+
+  const at30 = Date.parse(wk30 + 'T14:00:00Z');
+  const posts = [];
+  const qbSend = async (url, options) => {
+    if (url.includes('/tokens/')) return Response.json({ access_token: 'valid', refresh_token: 'rot', expires_in: 3600 });
+    posts.push(JSON.parse(options.body));
+    const b = posts.at(-1);
+    return Response.json({ Invoice: { Id: '9', DocNumber: '309', CustomerRef: b.CustomerRef, TotalAmt: b.Line.reduce((n, l) => n + l.Amount, 0) } });
+  };
+  const invEnv = {
+    BOOK: fakeBucket().bucket,
+    QBO_MAP: { realm: '100', mode: 'sandbox', customers: { [bistro.id]: '10' }, items: { 'lettuce_head|head': '22' } },
+    QBO_CLIENT_ID: 'test', QBO_CLIENT_SECRET: 'test', QBO_REFRESH_TOKEN: 'test'
+  };
+  await assert.rejects(handle(invEnv, '/kitchen', {
+    input: { action: 'submit', id: crypto.randomUUID(), day: wk30, items: [{ row: 'lettuce_head', variant: bigVar.id, unit: 'head', amount: 30000, cents: 175 }] },
+    sheet: pSheet
+  }, at30), { status: 412 });
+  await handle(invEnv, '/kitchen', {
+    input: { action: 'submit', id: crypto.randomUUID(), day: wk30, items: [{ row: 'lettuce_head', variant: bigVar.id, unit: 'head', amount: 30000, cents: 900 }] },
+    sheet: pSheet
+  }, at30);
+  const letHarvest = [{ row: 'lettuce_head', sku: 'lettuce_head|head', unit: 'head', week: wk30, picked: 50000 }];
+  const view = await handle(invEnv, '/farm', { input: { action: 'list' }, harvest: letHarvest, sheet: pSheet }, at30);
+  await assert.doesNotReject(handle(invEnv, '/farm', { input: { action: 'approve', key: view.orders[0].key, revision: view.revision }, harvest: letHarvest, sheet: pSheet }, at30));
+  await drain(invEnv, qbSend, at30);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].Line[0].Amount, 270);
+  assert.deepEqual(posts[0].Line[0].SalesItemLineDetail, { ItemRef: { value: '22' }, Qty: 30, UnitPrice: 9 });
+
+  const custPlan = structuredClone(pricedPlan);
+  custPlan.customers.find(c => c.id === bistro.id).prices = { lettuce_head: { unit: 'head', price: 2.5 } };
+  const cEng = E.create(custPlan, library);
+  const cSheet = ChefLinks.buildSheet(custPlan, cEng, bistro.id, F.kept(cEng, { use: 'commercial' }));
+  const cLet = cSheet.crops.find(c => c.id === 'lettuce_head');
+  assert.equal(cLet.price, 2.5);
+  assert.equal(cLet.varieties.find(v => v.id === bigVar.id).price, undefined);
+});
+
+test('#1053 two orders of a variety, Farm choice plus a variety, and Farm choice defaults all hold', async () => {
+  const s = () => ({
+    v: 1, restaurant: { id: 'a', name: 'Kitchen a' }, updated: day, farm: { name: 'Farm' }, mondays: [week],
+    crops: [{
+      id: 'let', kind: 'veg', name: 'Lettuce', unit: 'head', min: 2, price: 2, weekly: [10], photo: '',
+      varieties: [
+        { id: 'v1', name: 'Crisp', weeks: [0], weekly: [4], price: 5 },
+        { id: 'v2', name: 'Butter', weeks: [0], weekly: [6] },
+        { id: 'v3', name: 'Tiny', weeks: [0], weekly: [1] }
+      ]
+    }],
+    trays: { mixes: [] }
+  });
+  const line = (variant, amount, cents = variant === 'v1' ? 500 : 200) => ({ row: 'let', variant, unit: 'head', amount, cents });
+  const env = { BOOK: fakeBucket().bucket };
+  const chef = input => handle(env, '/kitchen', { input, sheet: s() }, now);
+
+  // Farm's choice keeps the crop's minimum (2) and price ($2).
+  await assert.rejects(chef(cart(line('', 1000, 200))), { status: 409 });
+  await assert.rejects(chef(cart(line('', 2000, 500))), { status: 412 });
+
+  // Short variety (v3: cap 1 < crop min 2) allows 1, refuses 2.
+  await assert.rejects(chef(cart(line('v3', 2000))), { status: 409 });
+
+  // Two orders of v1 cannot exceed its 4-head limit together.
+  await chef(cart(line('v1', 2000)));
+  await assert.rejects(chef(cart(line('v1', 3000))), { status: 409 });
+  await chef(cart(line('v1', 2000)));
+  await assert.rejects(chef(cart(line('v1', 2000))), { status: 409 });
+
+  // 6 heads of crop remain (4 used by v1). Single order of Farm's choice (4) + v2 (3) exceeds crop's 6.
+  await assert.rejects(chef(cart(line('', 4000), line('v2', 3000))), { status: 409 });
+  await assert.rejects(chef(cart(line('v2', 3000), line('', 4000))), { status: 409 });
+  const done = await chef(cart(line('', 3000), line('v2', 3000)));
+  const itemOffer = done.weeks[0].items[0];
+  assert.equal(itemOffer.remaining, 0);
+  assert.equal(itemOffer.varieties.find(v => v.id === 'v2').remaining, 0);
+  assert.equal(itemOffer.varieties.find(v => v.id === 'v3').remaining, 0);
+
+  // Fresh book: Farm's choice takes 9 of 10 -> v1 (cap 4) is capped by remaining crop (1).
+  const env2 = { BOOK: fakeBucket().bucket };
+  const chef2 = input => handle(env2, '/kitchen', { input, sheet: s() }, now);
+  const after9 = await chef2(cart(line('', 9000)));
+  assert.equal(after9.weeks[0].items[0].varieties.find(v => v.id === 'v1').remaining, 1000);
+  await assert.rejects(chef2(cart(line('v1', 2000))), { status: 409 });
+  await chef2(cart(line('v3', 1000)));
+  assert.equal((await chef2({ action: 'menu' })).weeks[0].items[0].remaining, 0);
+});
+
+test('#1053 approving, line review and taking back an approval hold named varieties to their limit and price', async () => {
+  const mkSheet = (v1Cap = 4, v1Price = 5, v2Cap = 6) => ({
+    v: 1, restaurant: { id: 'a', name: 'Kitchen a' }, updated: day, farm: { name: 'Farm' }, mondays: [week],
+    crops: [{
+      id: 'tom', kind: 'veg', name: 'Tomato', unit: 'lb', min: 1, price: 2, weekly: [18], photo: '',
+      varieties: [
+        { id: 'v1', name: 'Quirk', weeks: [0], weekly: [v1Cap], price: v1Price },
+        { id: 'v2', name: 'Sweet', weeks: [0], weekly: [v2Cap] }
+      ]
+    }],
+    trays: { mixes: [] }
+  });
+  const { env } = setup();
+  const chef = (input, sh = mkSheet()) => handle(env, '/kitchen', { input, sheet: sh }, now);
+  const farm = (input = { action: 'list' }, sh = mkSheet()) => handle(env, '/farm', { input, harvest, sheet: sh }, now);
+
+  // Submit 4 lb of v1 at $5/lb and 3 lb of v2 at $2/lb.
+  await chef(cart(
+    { row: 'tom', variant: 'v1', unit: 'lb', amount: 4000, cents: 500 },
+    { row: 'tom', variant: 'v2', unit: 'lb', amount: 3000, cents: 200 }
+  ));
+  let v = await farm();
+  const key1 = v.orders[0].key;
+
+  // Shrinking v1 cap to 3 lb blocks approval even though crop cap (18 lb) easily covers 7 lb.
+  await assert.rejects(farm({ action: 'approve', key: key1, revision: v.revision }, mkSheet(3, 5, 6)), { status: 412 });
+  // Changing v1 price blocks approval; changing v1 cap to 0 blocks approval.
+  await assert.rejects(farm({ action: 'approve', key: key1, revision: v.revision }, mkSheet(4, 6, 6)), { status: 412 });
+  await assert.rejects(farm({ action: 'approve', key: key1, revision: v.revision }, mkSheet(0, 5, 6)), { status: 412 });
+
+  // Line review can deny the shrunken v1 while approving v2.
+  const partial = await farm({
+    action: 'reserve', key: key1, revision: v.revision,
+    decisions: ['Unavailable', 'approve'], amounts: [0, 3000]
+  }, mkSheet(3, 5, 6));
+  assert.equal(partial.orders[0].state, 'reserved');
+  // Taking that back against the shrunken sheet is refused (v1 requested 4 > 3).
+  await assert.rejects(farm({ action: 'reopen', key: key1, revision: partial.revision }, mkSheet(3, 5, 6)), { status: 409 });
+  // Taking it back against the original sheet (v1 cap 4) succeeds.
+  v = await farm({ action: 'reopen', key: key1, revision: partial.revision }, mkSheet(4, 5, 6));
+  assert.equal(v.orders[0].state, 'pending');
+
+  // Reserve Order 1 at reduced v1 = 2 lb (freeing 2 lb of v1), then kitchen orders 2 lb of v1 in Order 2.
+  v = await farm({ action: 'reserve', key: key1, revision: v.revision, amounts: [2000, 3000] });
+  await chef(cart({ row: 'tom', variant: 'v1', unit: 'lb', amount: 2000, cents: 500 }));
+  v = await farm();
+  const key2 = v.orders[0].key;
+  // Reopening Order 1 (which wants 4 lb of v1) fails while Order 2 holds 2 lb of v1 (2 + 4 > 4), even though crop cap is 18 lb!
+  await assert.rejects(farm({ action: 'reopen', key: key1, revision: v.revision }),
+    e => e.status === 409 && /Quirk/.test(e.message));
+  // Declining Order 2 frees the 2 lb of v1 so reopening Order 1 succeeds.
+  v = await farm({ action: 'decline', key: key2, revision: v.revision });
+  v = await farm({ action: 'reopen', key: key1, revision: v.revision });
+  assert.equal(v.orders.find(o => o.key === key1).state, 'pending');
+});
+
+test('#1053 old sheets without variety weekly or price give today’s offers exactly', async () => {
+  const old = sheet('a');
+  assert.equal(old.crops[0].varieties[0].weekly, undefined);
+  assert.equal(old.crops[0].varieties[0].price, undefined);
+  const [offer] = offers({ orders: [], uses: [] }, old, week);
+  const vo = offer.varieties[0];
+  assert.equal(vo.cap, offer.cap);
+  assert.equal(vo.remaining, offer.remaining);
+  assert.equal(vo.min, offer.min);
+  assert.equal(vo.cents, offer.cents);
+  const { chef, farm, act } = setup();
+  await chef(cart({ ...item(18000), variant: 'red' }));
+  const v = await farm();
+  const res = await farm(act(v, 'reserve'));
+  assert.equal(res.orders[0].state, 'reserved');
+  const back = await farm(act(res, 'reopen'));
+  assert.equal(back.orders[0].state, 'pending');
+});
+
 
 

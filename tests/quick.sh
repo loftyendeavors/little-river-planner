@@ -78,6 +78,8 @@ node $T/farmweek_test.cjs $APP $PLAN | named "house week, backup"   # #493: a ho
 node $T/farmweek_test.cjs $APP $SHIP | named "house week, compact"
 TZ=Europe/Berlin node $T/farmweek_test.cjs $APP $PLAN | named "house week, backup, Berlin"
 TZ=Pacific/Auckland node $T/farmweek_test.cjs $APP $SHIP | named "house week, compact, Auckland"
+node $T/one_move_test.cjs $APP $PLAN | named "one move, backup"   # #1011: the joined-up check: one walk in, and the engine, Climate, Water, Feed, To do, the summary and the season record name one move
+node $T/one_move_test.cjs $APP $SHIP | named "one move, compact"
 node $T/waterneed_test.cjs $APP $PLAN | named "bed water need, backup"   # #629: weekly outdoor bed water need against water received (js/waterneed.js)
 node $T/waterneed_test.cjs $APP $SHIP | named "bed water need, compact"
 TZ=Europe/Berlin node $T/waterneed_test.cjs $APP $PLAN | named "bed water need, backup, Berlin"
@@ -123,6 +125,8 @@ node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner
 node $T/tape_test.cjs $APP $PLAN | named "drip tape and lines"   # H0: tape, regulators and injectors; a planting's lines, one count a bed at a time; flow from the plantings in the ground; the ledger by bed
 node $T/start_plan_test.cjs $APP | named "start a plan"   # a plan started from nothing: the field dates worked from the two frosts, and the empty plan itself
 node $T/first_planting_test.cjs $APP $PLAN $OLD | named "first planting"   # L1 (#367): first sensible date on early drops and deduplicated date warnings; nothing moves on the existing plan
+node $T/scoutneeds_test.cjs $APP $PLAN $OLD | named "scout needs, backup"   # #1158: Scout what-needs-me order, engine warning day fields, varietyId seed stock, ring rule, zero movement
+node $T/scoutneeds_test.cjs $APP $SHIP $OLD | named "scout needs, compact"
 node $T/store_test.cjs $APP | named "store"   # saving with two windows of one browser open: the count beside the plan, the one window that holds it
 node $T/backup_io_test.cjs $APP | named "backup zip and carry"   # zip reading bounds/CRC (js/zip.js) and restore carry of sales/saleItems (js/planio.js)
 node $T/folder_test.cjs $APP | named "folder"   # saving to the plan folder: same-second writes, queued force saves, and mid-save forget

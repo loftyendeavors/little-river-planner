@@ -717,6 +717,14 @@ with sync_playwright() as pw:
     ctx.close()
 
     # ── #776: taking back two late jobs in either order on the planting card, with reloads and Undo/Redo ──
+    def farm_stock(p):
+        """All of the made-up farm's seed on hand, as tests/today_first_check.py gives it: the built site's backup holds none."""
+        if backup and not p.evaluate("((LRFApp.state.plan.seedInventory || {}).lots || []).length"):
+            lots = json.loads((Path(__file__).resolve().parent / "farm/data/inventory.json").read_text())["lots"]
+            p.evaluate("(arg) => { LRFApp.editStock('Farm seed', (lib, ctx) => arg.reduce((l, a) => LRFSeedLib.addLot(l, { key: a.key, unit: a.unit, quantity: a.quantity, status: 'usable', year: 2026 }, ctx), lib), 'check'); LRFSowView.render(); }",
+                       [{k: a[k] for k in ("key", "unit", "quantity")} for a in lots if a.get("usable")])
+            p.wait_for_timeout(900)
+
     def open_card_page(year=2027):
         c = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
         p = c.new_page()
@@ -731,8 +739,9 @@ with sync_playwright() as pw:
             p.wait_for_timeout(400)
             if p.locator("dialog[open] .btn.primary").count():
                 p.locator("dialog[open] .btn.primary").click()
-            p.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)", timeout=60000)
+            p.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000)
             p.wait_for_timeout(1200)
+        farm_stock(p)
         return c, p
 
     def check_take_back_order(first_kind, second_kind):
