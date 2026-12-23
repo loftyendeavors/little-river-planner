@@ -446,7 +446,7 @@ def run(browser, width):
     check("each look-up is read here and sent back alone", len(sent) == 3 and [r["kind"] for r in sent[2]["reads"]] == ["bed", "stock"] and
           sent[2]["reads"][0]["plantings"][0]["variety"] == "Ember Field" and sent[2]["reads"][1]["rows"][0]["onHand"] == 25, sent)
     check("no price, note or customer is in what was sent", not any(w in json.dumps(sent).lower() for w in ['"price', '"note', '"customer', '"grown', '"order', '$']), sent)
-    check("the answer says what was sent and to whom, and offers nothing to confirm", "Anthropic through Cloudflare" in body.inner_text() and "House A bed 2, Sable Sprite seed" in body.inner_text() and not confirm.count(), body.inner_text())
+    check("the answer says what was sent and to whom, and offers nothing to confirm", "Sent to Anthropic: " in body.inner_text() and "Cloudflare" not in body.inner_text() and "House A bed 2, Sable Sprite seed" in body.inner_text() and not confirm.count(), body.inner_text())
     # With no credits the older AI answers, and the line says whose words these are and who was sent them.
     for first, anthropic in (("credits", False), ("slow", True)):
         ev("first => { calls.length = 0; window.script = [{topic:'map', answer:'Ember Field, ' + first, model:'gpt-oss-120b', first}] }", first)
@@ -498,7 +498,7 @@ def run(browser, width):
     field.fill("")
     page.click("#pmic")
     use.wait_for()
-    check("a device that has to send its clip asks first, and records nothing until then", ev("lights") == 0 and "Cloudflare" in body.inner_text() and "kept" in body.inner_text())
+    check("a device that has to send its clip asks first, and records nothing until then", ev("lights") == 0 and "cloud account" in body.inner_text() and "kept" in body.inner_text())
     use.click()
     listening()
     check("nothing is sent while the grower is speaking", ev("heard.length") == 0 and ev("lights") == 1)

@@ -39,6 +39,8 @@ faults = {
         ("a backup heater under the controller's is said to hold the house", "climatekit.js", "&& !(other.atF <= point(p.ms))", "", "a backup heater set under"),
         ("a day is judged damp from its average", "climatekit.js", "wet.filter(p => p.rh > damp)", "wet.filter(p => p.rh >= 70)", "the last day"),
         ("a glass-house heat start of 49 F is allowed in controls", "housecontrols.js", "glass: 50", "glass: 38", "the glass house floor is 50 F"),
+        ("the cost ignores the fuel", "housecontrols.js", "...(g.fuel && g.fuel !== 'natural-gas' && { dollarsPerTherm: null }) };", "};", "a heater size he wrote moves the gas"),
+        ("the browser's copy wins over the plan", "housecontrols.js", " || (plan && plan.gear && plan.gear[kind])) continue;", ") continue;", "what one browser remembered is taken into the plan once"),
     ],
     "page": [
         ("the page asks with Climate off", "climateview.js", "if (!yes && App.state.view === 'climate') {", "if (false) {", "with Climate off"),

@@ -91,6 +91,10 @@
     ['lrfNext.waterFeed.cropTargets', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.cropTargets : undefined)],
     ['lrfNextKeep.keep.waterFeed.cropTargets', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.cropTargets : undefined)],
   ];
+  const HOUSES = [
+    ['lrfNext.houses', plan => (isObj(plan.lrfNext) ? plan.lrfNext.houses : undefined)],
+    ['lrfNextKeep.keep.houses', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.houses : undefined)],
+  ];
   const FERTILITY_CHECKS = [
     ['lrfNext.waterFeed.fertilityChecks', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.fertilityChecks : undefined)],
     ['lrfNextKeep.keep.waterFeed.fertilityChecks', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.fertilityChecks : undefined)],
@@ -223,6 +227,18 @@
           out.push({ level: 'hold', where: `${where}.${key}.sampleName`, what: 'has lab sample links with a name that is not text' });
           break;
         }
+      }
+    }
+    // #1046: what stands in each house. Every screen of Climate reads it through LRFHouseControls.record(), which takes these for maps and records.
+    for (const [where, of] of HOUSES) {
+      const map = of(plan);
+      if (map == null) {
+        continue;
+      }
+      const bad = !isObj(map) || Object.values(map).some(house => !isObj(house) || ['gear', 'free'].some(k => house[k] != null && !isObj(house[k])) ||
+        Object.values(house.gear || {}).some(thing => !isObj(thing) || ['by', 'next', 'fuel', 'src', 'at'].some(k => thing[k] !== null && typeof thing[k] === 'object')));
+      if (bad) {
+        out.push({ level: 'hold', where, what: 'has greenhouse equipment that is not kept by house and thing' });
       }
     }
     for (const [where, of] of CROP_TARGETS) {

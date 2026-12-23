@@ -92,7 +92,7 @@
     'lrfNext.waterFeed.dosatrons.*',   // #416: a Dosatron's scale and what is mixed for it are one decision (js/dosatrons.js)
     'lrfNext.waterFeed.waters.*',
     'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
-    'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labTests[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
+    'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labTests[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.houses.*.gear.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     // #317: the season's record of advice, one week of one house joined key by key; each day's advice, run, verdict and link taken whole (js/advicelog.js)
     'lrfNext.waterFeed.weeks.*.days.*.advised', 'lrfNext.waterFeed.weeks.*.days.*.ran', 'lrfNext.waterFeed.weeks.*.days.*.after', 'lrfNext.waterFeed.weeks.*.days.*.links.*',
     'plantings[].bedLayout', 'plantings[].growingDefaults', 'plantings[].liveTray', 'varieties[].supplierPacks', 'varieties[].prices', 'varieties[].webImport',
@@ -192,7 +192,7 @@
   }
   /** The rule of its own for a place written with * for a key the data chose (#451: the farm walk's records). */
   function starredRule(ctx, pat) {
-    if (!pat.includes('waterFeed.')) return null;
+    if (!pat.includes('waterFeed.') && !pat.includes('houses.')) return null;
     for (const p of alike(pat)) {
       const place = parts(p);
       const hit = STARRED_RULES.find(([written]) => fitsStars(written, place));
@@ -1743,6 +1743,23 @@
     said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
     return t;
   }
+  /**
+   * One thing standing in a greenhouse, taken whole (#1046): `at` is when it was said, so the same word said on two devices is one.
+   * Taken out here and changed there, or the other way round: it stays, as changed. So does one a side undid.
+   */
+  function joinThing(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    const bare = o => (isObj(o) ? { ...o, at: null } : o), later = String(m.at) > String(t.at) ? m : t;
+    if (same(bare(m), bare(t))) return later;
+    if (isObj(s) && same(bare(s), bare(t))) return m;
+    if (isObj(s) && same(bare(s), bare(m))) return t;
+    if (!m.gone !== !t.gone) {
+      said(ctx, { kind: 'kept', path, id: String(path[path.length - 1]), removedBy: m.gone ? 'mine' : 'theirs' });
+      return m.gone ? t : m;
+    }
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return t;
+  }
   /** The whole water and feed book gone in the cloud, and changed here: gone, as ever, but for the walk's and the week's records. */
   function joinBook(ctx, pat, path, s, m, t) {
     if (isObj(m) && isObj(t) && (s == null || isObj(s))) return joinObject(ctx, pat, path, s || {}, m, t);
@@ -1881,6 +1898,11 @@
     'plantings[]': joinPlanting,
     'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,   // a lot's count is worked out afterwards, from all three plans
     'lrfNext.sales[]': joinSale,
+    'lrfNext.houses': joinMissing,
+    'lrfNext.houses.*': joinMissing,
+    'lrfNext.houses.*.gear': joinMissing,
+    'lrfNext.houses.*.gear.*': joinThing,
+    'lrfNext.houses.*.free': joinMissing,
     'lrfNext.waterFeed': joinBook,
     'lrfNext.waterFeed.labs': joinMissing,
     'lrfNext.waterFeed.labs.*': joinWholeKept,
@@ -1963,6 +1985,17 @@
    *                                                        it (`kept`): that sowing's seed stays used. It may be the very sowing the other
    *                                                        side recorded, which then drew seed twice: that is for the grower to say
    */
+  /**
+   * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
+   * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held.
+   */
+  function unsaid(start, side) {
+    const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
+    return at.reduce((plan, of, i) => {
+      const was = of(start)?.houses, own = of(plan);
+      return was !== undefined && (own === undefined || (isObj(own) && own.houses === undefined)) ? put[i](plan, { ...own, houses: was }) : plan;
+    }, side);
+  }
   function merge(start, mine, theirs, options) {
     const report = { items: [], dropped: [] };
     try {
@@ -1971,6 +2004,8 @@
         const not = unreadable(plan);
         if (not) throw new Error(`The plan ${name} ${not}.`);
       }
+      mine = unsaid(start, mine);
+      theirs = unsaid(start, theirs);
       const order = options && Array.isArray(options.order) ? options.order.filter(pair => Array.isArray(pair) && pair.length === 2) : [];
       const ctx = { report, rules: RULES, order, sowings: new Map() };
       let plan = join(ctx, '', [], start, mine, theirs);
