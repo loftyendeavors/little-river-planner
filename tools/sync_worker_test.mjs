@@ -1417,7 +1417,7 @@ for (const wildcard of [true, false, 'throws']) {
     const r = await open(one);
     check('a good ticket opens one line, to the listener that knows when he has stopped, and the sound is not used for training',
       r.opened && r.headers.get('sec-websocket-protocol') === 'scout' && r.webSocket === pair[0] && runs.length === 1 && runs[0][0] === '@cf/deepgram/flux' &&
-      runs[0][1].sample_rate === '16000' && runs[0][1].mip_opt_out === 'true' && runs[0][2].websocket === true, runs[0]);
+      runs[0][1].sample_rate === '16000' && runs[0][1].mip_opt_out === 'true' && runs[0][1].eot_timeout_ms === '1000' && runs[0][2].websocket === true, runs[0]);
     check('the same ticket opens no second line', (await open(one)).status === 401 && runs.length === 1);
     const clip = new Uint8Array([1, 2, 3, 4]).buffer;
     pair[1].fire('message', { data:clip });

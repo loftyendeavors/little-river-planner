@@ -1834,8 +1834,10 @@ async function riverHear(request, env, bucket, scope, now) {
       return kept.n >= VOICE.LINES ? 429 : { keep:{ n:kept.n + 1, used:[...kept.used.filter(u => u[1] > now), [m[3], +m[2]]] } };
     });
     if (taken) return refuse(taken);
-    // eager: it says early that he has probably finished. mip_opt_out: the sound is not used to train anyone's model.
-    line = (await env.RIVER_AI.run('@cf/deepgram/flux', { encoding:'linear16', sample_rate:'16000', eager_eot_threshold:'0.4', mip_opt_out:'true' }, { websocket:true })).webSocket;
+    // eager: it says early that he has probably finished. timeout: a second of quiet ends it even when it is not sure, as beside a fan, where
+    // it took two to five seconds without this. mip_opt_out: the sound is not used to train anyone's model.
+    line = (await env.RIVER_AI.run('@cf/deepgram/flux', { encoding:'linear16', sample_rate:'16000', eager_eot_threshold:'0.4', eot_timeout_ms:'1000', mip_opt_out:'true' },
+      { websocket:true })).webSocket;
   } catch { /* said below */ }
   if (!line) return refuse(502);
 
