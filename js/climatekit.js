@@ -237,7 +237,7 @@
       prev = r.ms;
       if (r.ms <= p.startMs) continue;
       const w = clamp((r.ms - p.startMs) / (WXK.blendH * HOUR), 0, 1);
-      pts.push({ ms: r.ms, tempF: Math.round(lerp(p.startT, ema, w) * 10) / 10, outF: r.tempF, ...(air && { door: air.state, cfm: air.cfm ? air.cfm.mid : null }) });
+      pts.push({ ms: r.ms, tempF: Math.round(lerp(p.startT, ema, w) * 10) / 10, outF: r.tempF, ...(air && { door: air.state, cfm: air.cfm ? air.cfm.mid : null, doorWhy: air.why }) });
     }
     return pts;
   }
@@ -350,10 +350,13 @@
     const [a, b] = tonight(h), pts = ((TL[h.id] || {}).pts || []).filter(p => p.src === 'f' && p.ms >= a && p.ms < b);
     const open = pts.filter(p => p.door === 'both' || p.door === 'one');
     if (!open.length) return null;
-    const called = p => { const hp = heatPointAt(h, p.ms); return hp !== null && p.tempF <= hp + 2; };
-    const therms = root.LRFCore.doorTherms(pts.map(p => ({ inF: p.tempF, outF: p.outF, cfm: p.door ? p.cfm : 0, called: called(p) })), { therms: h.gas && h.gas.thermsPerHour });
-    const doors = doorsAt(h.id, { ms: open[0].ms, tempF: open[0].outF });
-    return { therms, why: therms !== null ? null : open.some(p => p.door === 'one') ? 'one' : (doors && doors.air && doors.air.why) || 'wind' };
+    const called = p => {
+      const hp = heatPointAt(h, p.ms);
+      return hp !== null && p.tempF <= hp + 2;
+    };
+    /* an hour with the doors shut adds nothing; one with them not said is not known */
+    const therms = root.LRFCore.doorTherms(pts.map(p => ({ inF: p.tempF, outF: p.outF, cfm: !p.door || p.door === 'shut' ? 0 : p.cfm, called: called(p) })), { therms: h.gas && h.gas.thermsPerHour });
+    return { therms, why: therms !== null ? null : open.some(p => p.door === 'one') ? 'one' : (open.find(p => p.doorWhy) || {}).doorWhy || 'wind' };
   }
   /** The last day of a house, from its hours: the 24-hour average, and how many of its hours the air was damp. Null with under 12 hours read. */
   function lastDay(h, damp) {

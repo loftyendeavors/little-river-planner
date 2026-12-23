@@ -109,6 +109,34 @@ t('the water need follows the light: 9% less under the cloth, the same outside i
   const bed = eng => F.valveConsensus(eng, { zones: { z: zone } }, zone, '2027-07-02', { weather: wx }).et0In;
   near(bed(covered) / bed(bare), 0.91, 0.01);
 });
+/* One forecast hour. Both doors pressed open at 6 pm on May 13, read at 8 pm. An hour before the press knows nothing of it; the hours since
+ * and ahead have it. The usual day (9 am to 4 pm, over 70 °F) shuts them at 4 pm on the 14th only where that hour's night and next day are
+ * known to be neither cold nor windy. 8 × 8 ft doors, 5 mph from the north: 15,488 cfm. */
+const hourAt = (h, d = 13) => new Date(2027, 4, d, h).getTime();
+const usual = { set: true, which: 'Both', far: 'All the way', o: 9, c: 16, t: 70 };
+const sized = { ...A, gear: { ...A.gear, doors: { ...A.gear.doors, wide: 8, high: 8 } } };
+const byUsual = { ...sized, gear: { ...sized.gear, usual } };
+const pressed = H.pressed(H.pressed(undefined, 'north', 1, hourAt(18), 'n'), 'south', 1, hourAt(18), 's');
+const calm = { high: 75, low: 55, gust: 10 }, unknown = { high: null, low: null, gust: null };
+const hour = (r, log, ms, cond = calm, row = { windMph: 5, windDir: 'N' }) => {
+  const d = H.doorHour(r, log, { ms, ...row }, hourAt(20), cond);
+  return d && [d.air.state, d.air.cfm && Math.round(d.air.cfm.mid), d.air.why];
+};
+t('a time already gone stands as it did then: a later press is no part of it', () => {
+  assert.strictEqual(hour(sized, pressed, hourAt(12)), null);
+  assert.deepStrictEqual(hour(sized, pressed, hourAt(19)), ['both', 15488, null]);
+  assert.deepStrictEqual(hour(byUsual, H.pressed(H.pressed(undefined, 'north', 0, hourAt(18), 'n'), 'south', 0, hourAt(18), 's'), hourAt(12)), ['both', 15488, null]);
+});
+t('an hour ahead: the press stands until the usual day’s shut, and over it where cold, wind or no forecast is ahead', () => {
+  assert.deepStrictEqual(hour(byUsual, pressed, hourAt(3, 14)), ['both', 15488, null]);
+  assert.deepStrictEqual(hour(byUsual, pressed, hourAt(17, 14))[0], 'shut');
+  for (const cond of [{ ...calm, low: 35 }, { ...calm, gust: 40 }, unknown]) assert.strictEqual(hour(byUsual, pressed, hourAt(17, 14), cond)[0], 'both');
+});
+t('an hour with no weather: a marked door stays marked and its air is not known; an unmarked one is not supposed open', () => {
+  assert.deepStrictEqual(hour(byUsual, pressed, hourAt(17, 14), unknown, {}), ['both', null, 'wind']);
+  assert.strictEqual(hour(byUsual, undefined, hourAt(12, 14), unknown, {}), null);
+  assert.strictEqual(hour({ ...sized, gear: { ...sized.gear, net: { by: 'all' } } }, pressed, hourAt(19)), null);
+});
 /* Done when 3 */
 t('a house with nothing marked has the figures it had', () => {
   const none = withHouses({ a: { log: {} }, b: { gear: {} } });

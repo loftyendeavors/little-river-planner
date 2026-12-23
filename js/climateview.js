@@ -257,13 +257,13 @@
       App,
       saved,
       write,
-      houses: () => sortedHouses().map(h => h.id),
       record: id => (records() || []).find(r => r.id === id),
       name: id => (houseOf(id) ? viewName(houseOf(id)) : id),
       wind: windAhead,
       low: lowTonight,
       high: highToday,
-      highOn: ms => { const day = H.dateKey(ms), v = K.WX.long.filter(r => r.tempF != null && H.dateKey(r.ms) === day).map(r => r.tempF); return v.length ? Math.max(...v) : null; },
+      // for one time: that day's high, the low of the night ahead of it and the strongest gust of its next day, by the page's own rules
+      ahead: ms => ({ high: highToday(ms), low: (lowTonight(ms) || {}).v, gust: (windAhead(ms) || {}).gust }),
       // the house as read, and the outside as read or forecast for this hour; null for what is not known
       live: id => {
         const h = houseOf(id), n = (h && h.now) || {}, fresh = !!h && !!h.now && !oldRead(h);
@@ -382,14 +382,14 @@
   }
   let drawn;   // the plan's record the page was last drawn from
   /** The strongest gust of the next day, and the hour the wind has dropped for good after it; null with no forecast. */
-  function windAhead() {
-    const now = Date.now(), rows = WX.rows.filter(r => r.ms >= now - HOUR && r.gustMph != null), day = rows.filter(r => r.ms < now + 24 * HOUR);
+  function windAhead(at) {
+    const now = at ?? Date.now(), rows = ((at !== undefined && WX.long) || WX.rows).filter(r => r.ms >= now - HOUR && r.gustMph != null), day = rows.filter(r => r.ms < now + 24 * HOUR);
     if (!day.length) return null;
     const top = day.reduce((a, r) => (r.gustMph > a.gustMph ? r : a)), i = rows.findIndex((r, n) => r.ms > top.ms && rows.slice(n, n + 3).every(q => q.gustMph < 25));
-    return { gust: Math.max(Math.round(top.gustMph), ...warned().filter(a => a.gust).map(a => a.gust)), at: top.ms, calm: i < 0 ? 0 : rows[i].ms };   // one figure for one wind: the advisory's, where it is the stronger
+    return { gust: Math.max(Math.round(top.gustMph), ...warned(now).filter(a => a.gust).map(a => a.gust)), at: top.ms, calm: i < 0 ? 0 : rows[i].ms };   // one figure for one wind: the advisory's, where it is the stronger
   }
   /** The weather service's warnings that stand now or begin in the next day: { name, title, gust, from, to, item }. */
-  const warned = () => weatherNeeds().filter(i => i.alert).map(i => ({ ...i.alert, title: i.title, item: i.id })).filter(a => a.from < Date.now() + 24 * HOUR);
+  const warned = (now = Date.now()) => weatherNeeds().filter(i => i.alert).map(i => ({ ...i.alert, title: i.title, item: i.id })).filter(a => a.from < now + 24 * HOUR && !(a.to && a.to <= now));
   let SEASON = null;        // last season's settings, moved (js/climateseason.js)
   let WEEK = null;          // a house's coming week (js/climateweek.js)
   let SCN = null;           // the scene, once there is a house to draw
@@ -476,7 +476,6 @@
     dirty = true;
     kick();
     setTimeout(takeIn);   // not in the middle of a drawing: a change redraws the page
-    setTimeout(HAND.note);
   }
   const drawAutopilot = () => {
     if (houseOf(FOCUS.id)) BOARD.autopilot(houseOf(FOCUS.id));
@@ -636,8 +635,8 @@
 
   // ── tonight: how cold it gets, and where each house's heat will come from ──
   /** The lowest outside before the morning: one night for the whole farm, from sunset (or now) to an hour past sunrise. */
-  function lowTonight() {
-    const now = Date.now(), rise = [0, 24].map(h => wxSunTimes(now + h * HOUR).rise).find(t => t && t + HOUR > now);
+  function lowTonight(now = Date.now()) {
+    const rise = [0, 24].map(h => wxSunTimes(now + h * HOUR).rise).find(t => t && t + HOUR > now);
     if (!rise) return null;
     const from = Math.max(now, wxSunTimes(rise - 24 * HOUR).set || 0), pts = K.OUT.filter(p => p.ms >= from && p.ms <= rise + HOUR);
     if (pts.length < 3) return null;
@@ -650,8 +649,8 @@
     box.append(ico('moon', 24), el('b', null, low ? low.v + '°F' : '–'), el('span', null, low ? `lowest outside, ${low.when}` : 'no forecast covers tonight'));
   }
   /** The warmest it is outside today, by what has been read and what is forecast; null where neither says. */
-  function highToday() {
-    const today = H.dateKey(Date.now()), pts = K.OUT.filter(p => H.dateKey(p.ms) === today);
+  function highToday(now = Date.now()) {
+    const today = H.dateKey(now), pts = K.OUT.filter(p => H.dateKey(p.ms) === today);
     return pts.length ? Math.max(...pts.map(p => p.v)) : null;
   }
   /** The houses' nights side by side: how far each stays over the cold outside, and what holds it there. */
