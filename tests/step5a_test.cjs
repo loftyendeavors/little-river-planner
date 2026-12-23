@@ -571,7 +571,13 @@ if (shared) {
     const eRenBase = E.create(plRenBase, Lib);
     const recQRen = W.record(eRenBase, inv0, eRenBase.planting(pQuill.id), 'sow', { date: late1 }, ctx());
     const devLateB = withP(plRenBase, recQRen.planting);
-    const mergedLate = M.merge(plan, devLateA, devLateB);
+    // records as saved before #1048, each alone in its own rows from the top: both claim rows 1-3
+    const aloneSaved = (pl, id, to) => {
+      const p = pl.plantings.find(x => x.id === id), history = p.workflow.history.slice(), last = history.length - 1;
+      history[last] = { ...history[last], traySlot: { ...history[last].traySlot, shared: false, from: 0, to } };
+      return withP(pl, { ...p, workflow: { ...p.workflow, history } });
+    };
+    const mergedLate = M.merge(plan, aloneSaved(devLateA, pEmber.id, 3), aloneSaved(devLateB, pQuill.id, 6));
     const eMergedLate = mergedLate.ok ? E.create(mergedLate.plan, Lib) : null;
     const mlE = eMergedLate && slotOf(eMergedLate, pEmber.id);
     const mlQ = eMergedLate && slotOf(eMergedLate, pQuill.id);
@@ -990,9 +996,9 @@ if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && e
     const b372 = slotOf(ePair, 'p0372'), b373 = slotOf(ePair, 'p0373');
     const eThird = runSteps(pairPl, [['p0374', d372]], 5).eng;
     const a372 = slotOf(eThird, 'p0372'), a373 = slotOf(eThird, 'p0373'), a374 = slotOf(eThird, 'p0374');
-    check('#1063: a repacked off-day pair (p0372+p0373) stays in its rows when p0374 joins on the same day',
-      !!b372 && !!b373 && b372.from === 0 && b372.to === 6 && b373.from === 6 && b373.to === 9
-        && !!a372 && !!a373 && !!a374 && a372.from === 0 && a372.to === 6 && a373.from === 6 && a373.to === 9 && a374.from === 9 && a374.to === 12,
+    check('#1063: an off-day pair from a one-tray set (p0372+p0373) stays in its rows when p0374 joins on the same day',
+      !!b372 && !!b373 && b372.from === 6 && b372.to === 12 && b373.from === 3 && b373.to === 6
+        && !!a372 && !!a373 && !!a374 && a372.from === 6 && a372.to === 12 && a373.from === 3 && a373.to === 6 && a374.from === 0 && a374.to === 3,
       { before: [b372, b373], after: [a372, a373, a374] });
   }
 }
@@ -1123,6 +1129,71 @@ if (eng.planting('p0021') && eng.planting('p0022') && eng.planting('p0080')) {
     check('#1064 + #1067: unequal halves ticked together a day late beside a same-planned-day partner stay one batch at the same cells',
       s97.batchId === s128.batchId && s97.batch.cells === baseCells,
       { b97: s97.batchId, b128: s128.batchId, cells: s97.batch.cells, baseCells });
+  }
+}
+// ── 13f. #1048: a one-tray set sown a day late and ticked one variety at a time keeps its rows ──
+if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
+  const ids = ['p0372', 'p0373', 'p0374'], day = plus(iso(eng.calc(eng.planting('p0372')).plannedSow), 1);
+  const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+  const rows = (pl, id) => { const e = E.create(pl, Lib, { today: day }), w = e.calc(e.planting(id)).sowing; return w.trayGroup ? w.rowsFrom + '-' + w.rowsTo : 'alone'; };
+  const said = ids.map(id => rows(plan, id)).join(' ');
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], wrong = [];
+  for (const follow of [true, false]) for (const order of orders) {
+    let pl = plan, inv = inv0, m = 0;
+    for (const i of order) {
+      const e = E.create(pl, Lib, { today: day });
+      const r = W.record(e, inv, e.planting(ids[i]), 'sow', { date: day, follow }, { ...ctx(), now: new Date(Date.UTC(2027, 11, 1) + m++ * 60000).toISOString(), uid: () => `u1048-${m}` });
+      pl = reload(withP(pl, r.planting)); if (r.inventory) inv = r.inventory;
+      const now = ids.map(id => rows(pl, id)).join(' ');
+      if (now !== said) wrong.push([follow, order.join(''), m, now]);
+    }
+    const e = E.create(pl, Lib, { today: day });
+    const undone = reload(withP(pl, W.takeBack(e, inv, e.planting(ids[order[0]]), 'sow', ctx()).planting));
+    if (ids.map(id => rows(undone, id)).join(' ') !== said) wrong.push([follow, order.join(''), 'undo', ids.map(id => rows(undone, id)).join(' ')]);
+  }
+  check('#1048: a one-tray set ticked a day late, one variety at a time in any order, says the same rows before the first tick, between ticks, after the last and after an undo',
+    said === '6-12 3-6 0-3' && wrong.length === 0, { said, wrong: wrong.slice(0, 4) });
+}
+// ── 13g. #1048, #678: ticks made on phones that had not synced, on different late days, stay in different trays ──
+if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
+  const M = req(app, 'js/merge.js');
+  const due = iso(eng.calc(eng.planting('p0372')).plannedSow);
+  const phone = (id, late, follow) => {
+    const day = plus(due, late), e = E.create(plan, Lib, { today: day });
+    const r = W.record(e, inv0, e.planting(id), 'sow', { date: day, follow }, { ...ctx(), now: `${day}T12:00:00.000Z`, uid: () => `u13g-${id}-${late}` });
+    return { id, day, p: r.planting, pl: withP(plan, r.planting) };
+  };
+  const drawOf = p => JSON.stringify([p.done, p.workflow.seedUse, p.workflow.history]);
+  // the phones sync one after another, in the order given
+  const synced = order => order.slice(1).reduce((pl, x) => { const m = M.merge(plan, pl, x.pl); return m.ok ? m.plan : pl; }, order[0].pl);
+  const orders = list => list.length < 2 ? [list] : list.flatMap((x, i) => orders(list.filter((_, j) => j !== i)).map(rest => [x, ...rest]));
+  const apart = phones => {
+    const wrong = [];
+    for (const order of orders(phones)) {
+      const pl = synced(order), last = phones.map(x => x.day).sort().pop();
+      for (const today of [last, plus(last, 1)]) {
+        const e = E.create(pl, Lib, { today });
+        const got = phones.map(x => {
+          const r = e.calc(e.planting(x.id)), w = r.sowing;
+          return { id: x.id, day: x.day, tray: w.trayGroup ? w.trayGroup.id : 'own ' + x.id, trays: r.trays, same: drawOf(e.planting(x.id)) === drawOf(x.p) };
+        });
+        const days = new Map();
+        for (const g of got) days.set(g.tray, new Set([...(days.get(g.tray) || []), g.day]));
+        const filled = got.reduce((n, g) => n + g.trays, 0);
+        if ([...days.values()].some(d => d.size > 1) || days.size !== phones.length || Math.abs(filled - phones.length) > 1e-9 || got.some(g => !g.same))
+          wrong.push({ first: order[0].id, today, filled, got });
+      }
+    }
+    return wrong;
+  };
+  for (const follow of [true, false]) {
+    const how = follow ? 'the later dates following' : 'the later dates held';
+    const two = apart([phone('p0372', 1, follow), phone('p0373', 2, follow)]);
+    check(`#1048 + #678: two phones that tick two varieties of one tray on two late days sync to two trays, in either direction, with each seed draw as recorded (${how})`, !two.length, two.slice(0, 2));
+    const three = apart([phone('p0372', 1, follow), phone('p0373', 2, follow), phone('p0374', 3, follow)]);
+    check(`#1048 + #678: three phones on three late days sync to three trays, in any order (${how})`, !three.length, three.slice(0, 2));
+    const mixed = apart([phone('p0374', 0, follow), phone('p0372', 1, follow), phone('p0373', 2, follow)]);
+    check(`#1048 + #678: one variety ticked on the planned day and two on two late days sync to three trays, in any order (${how})`, !mixed.length, mixed.slice(0, 2));
   }
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
