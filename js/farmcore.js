@@ -11,13 +11,13 @@
      from raw planting fields.
    - OBSERVATIONS: the weekly farm walk, sensors and lab tests are dated facts, added and never edited.
    - KNOWLEDGE: a crop profile says what a crop wants, with sources; figures without a source are marked START.
-   - DECISIONS: once a week the walk sets each house's intent (the lean). Each lever (climate, water, feed) turns it into a
-     proposal whose every number is a sum of named layers. One lever moves at a time, fastest first. Climate goes to Houses
-     as air targets; Houses asks a quick approval before each change. A reading never moves a figure by itself.
+   - DECISIONS: once a week the walk leads to one move a house, or to none (houseMove, #1011). Climate, water, feed or a job by
+     hand carries it out, and no other part leans that week; a week told to wait stays at age and light. Every number is a sum
+     of named layers. Climate goes to Houses as air targets; Houses asks a quick approval before each change. A reading never
+     moves a figure by itself.
 
-   Words: a crop "runs to fruit" (thin heads) or "to leaf" (thick heads); the grower "steers to leaf" or "to fruit". lean follows
-   js/climate.js: -3 (all leaf) to +3 (all fruit). Units are the farm's: °F, inches, gallons, ppm and mS/cm, feet. Dates are
-   YYYY-MM-DD in farm time. */
+   Words: a crop "runs to fruit" (thin heads) or "to leaf" (thick heads); the grower "steers to leaf" or "to fruit". Units are
+   the farm's: °F, inches, gallons, ppm and mS/cm, feet. Dates are YYYY-MM-DD in farm time. */
 (function (root) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
@@ -214,8 +214,9 @@
   /* ---------- The weekly farm walk: reading the plants ----------
      checkin: { id, date, gardenId, entries: [{ plantingId, varietyId, headScale, headMm, newClusters, fruitSet }] }
      Head thickness comes two ways: headScale, a slider against pictures, -2 (very thin) to +2 (very thick), 0 = this variety's
-     normal, ±1 = just outside it; headMm, the caliper, the backup and the check. Both given: the caliper wins, and the pair
-     tells how far the eye runs from the caliper (eyeBias). A variety's normal is the median of its last readings (two at
+     normal, ±1 = just outside it; headMm, the caliper, the backup and the check. Both given: the pair tells how
+     far the eye runs from the caliper (eyeBias, from three pairs on). A crop read by the slider on a walk is read by it alone:
+     its stems are then the second sign (houseMove), not a second look. A variety's normal is the median of its last readings (two at
      least); until then the crop's band. */
   function readPace(entry, history, p) {
     if (!p || !p.pace || !finite(entry[p.pace])) return { pace: null };
@@ -224,14 +225,15 @@
     const d = entry[p.pace] - median(own);
     return { pace: d < -p.paceTolerance ? 'slow' : d > p.paceTolerance ? 'fast' : 'on', paceBasis: 'variety normal' };
   }
+  const EYE_PAIRS = 3;   // START: one or two checks say nothing about his eye (#1011)
   function eyeBias(history, varietyId, profileOrPlant) {
     const p = profileOrPlant && profileOrPlant.plant ? profileOrPlant.plant : profileOrPlant;
     if (!p || !p.measure) return null;
     const own = history.filter(h => h.varietyId === varietyId && finite(h[p.measure]));
     const normal = own.length >= 2 ? median(own.map(h => h[p.measure]).slice(-4)) : p.band ? (p.band[0] + p.band[1]) / 2 : null;
     if (!finite(normal)) return null;
-    const pairs = own.filter(h => finite(h.headScale)).slice(-3).map(h => h.headScale - (h[p.measure] - normal) / p.tolerance);
-    return pairs.length ? { bias: round(median(pairs), 2), pairs: pairs.length } : null;
+    const pairs = own.filter(h => finite(h.headScale)).slice(-EYE_PAIRS).map(h => h.headScale - (h[p.measure] - normal) / p.tolerance);
+    return pairs.length >= EYE_PAIRS ? { bias: round(median(pairs), 2), pairs: pairs.length } : null;
   }
   function readPlant(entry, history, profile) {
     const p = profile && profile.plant;
@@ -259,10 +261,13 @@
     const byPlanting = new Map(occupantsHere.map(o => [o.plantingId, o]));
     const groups = new Map();
     const paces = new Map();
+    const cropIdOf = e => (byPlanting.get(e.plantingId) || {}).cropId;
+    const bySlider = new Set((checkin.entries || []).filter(e => finite(e.headScale)).map(cropIdOf));
     const plants = (checkin.entries || []).map(e => {
       const o = byPlanting.get(e.plantingId);
       if (!o) return { ...e, balance: null, basis: 'not in this house' };
-      const r = readPlant(e, history, profileOf(o.crop, overrides));
+      const measure = (profileOf(o.crop, overrides) || { plant: {} }).plant.measure;
+      const r = readPlant(bySlider.has(o.cropId) && measure ? { ...e, [measure]: undefined } : e, history, profileOf(o.crop, overrides));
       if (r.balance) {
         const g = groups.get(o.crop) || [];
         g.push({ id: o.plantingId, v: r.balance === 'fruity' ? -1 : r.balance === 'leafy' ? 1 : 0, w: o.weight });
@@ -294,24 +299,17 @@
   }
 
   /* ---------- Modes and missed walks ----------
-     state: { mode: 'guard'|'follow'|'lean'|'hand', lean, until, lastCheckin }. A missed walk holds the last plan a week; two
-     missed fall back to follow with no lean; an empty house is guard (frost floor and gas only). */
+     state: { mode, until, lastCheckin }. Set by hand holds until its day; an empty house is guard (frost floor and gas only);
+     any other house follows age and light, and 'lean' is a week with a move (weekPlan). A move is for its own week: a missed
+     walk holds none over. */
   function modeOf(state, date, hasCrop) {
-    if (!hasCrop) return { mode: 'guard', lean: 0, note: 'No crop: freeze floor and gas only.' };
+    if (!hasCrop) return { mode: 'guard', note: 'No crop: freeze floor and gas only.' };
     const s = state || {};
-    if (s.mode === 'hand' && s.until && day(s.until) >= day(date)) return { mode: 'hand', lean: s.lean || 0, note: `Set by hand until ${s.until}.` };
+    if (s.mode === 'hand' && s.until && day(s.until) >= day(date)) return { mode: 'hand', note: `Set by hand until ${s.until}.` };
     const since = s.lastCheckin ? daysBetween(s.lastCheckin, date) : Infinity;
-    if (since > 14) return { mode: 'follow', lean: 0, missed: since === Infinity ? 'never' : 2, note: since === Infinity ? 'No farm walk yet: following age and light.' : 'Two farm walks missed: back to following age and light.' };
-    if (since > 7) return { mode: s.mode === 'lean' ? 'lean' : 'follow', lean: s.lean || 0, missed: 1, note: 'Farm walk missed: last week\'s plan holds one more week.', held: true };
-    return { mode: (s.lean || 0) ? 'lean' : 'follow', lean: s.lean || 0, note: null };
-  }
-  const PACE_STEP = Object.fromEntries(Object.entries(C.recipes).map(([crop, recipe]) => [crop, recipe.paceStep]));
-  function paceStep(previous, pace) {
-    const was = clamp(Math.round(previous || 0), -2, 2);
-    if (pace === 'slow') return Math.min(2, was + 1);
-    if (pace === 'fast') return Math.max(-2, was - 1);
-    if (pace === 'on') return was - Math.sign(was);
-    return was;
+    if (since > 14) return { mode: 'follow', missed: since === Infinity ? 'never' : 2, note: since === Infinity ? 'No farm walk yet: following age and light.' : 'Two farm walks missed: following age and light.' };
+    if (since > 7) return { mode: 'follow', missed: 1, note: 'Farm walk missed: following age and light until the next one.' };
+    return { mode: 'follow', note: null };
   }
   /* Crop events the walk records: the first date any plant of a crop in the house is marked fruitSet. */
   function deriveEvents(checkins, occupantsHere) {
@@ -329,7 +327,8 @@
   /* ---------- Lever: climate ----------
      Each crop's targets come from climate.advise; several crops take the weighted mean, never under any crop's night floor
      nor over any crop's lowest day limit. A floor over a ceiling is a clash: no proposal. Every target is a stack:
-     stage + light + lean + pace + protection = the figure. */
+     stage + light + move + protection = the figure. The move is the week's one move where it is the climate's (input.step), the
+     same number of degrees for every crop in the air but one still settling in. */
   /* A crop's age for climate: the age that holds most of its ground (the weighted median), so one young planting set among
      established ones does not hold the whole house at settling temperatures, nor one old one rush a young house. */
   function groundAge(occ) {
@@ -342,6 +341,13 @@
     }
     return sorted[sorted.length - 1].ageDays;
   }
+  /* One crop's targets with the week's step. Cooler days alone never go under where a dull day vents (cropguide's leanStep). */
+  function stepped(lit, step, recipe) {
+    const low = step.day < 0 && !step.night ? Math.min(lit.day, recipe.day[0]) : -Infinity;
+    const out = { ...lit, night: lit.night + step.night, day: Math.max(low, lit.day + step.day) };
+    if (finite(lit.dayHeat)) out.dayHeat = lit.dayHeat + (step.night ? step.day : 0);
+    return out;
+  }
   function climateFor(unit, input) {
     const groups = new Map();
     for (const o of unit.occupants) {
@@ -353,20 +359,19 @@
       return { lever: 'climate', unitId: unit.id, status: 'no-crop' };
     }
     const sun = finite(input.sun) ? clamp(input.sun, 0, 1) : 0.5;
-    const lean = input.lean || 0;
-    const paceSteps = clamp(Math.round(input.pace || 0), -2, 2);
-    const blockedBy = [];
+    const step = input.step || null;
+    const stepBlock = step && C.sendBlocker(step.crop, step.path, G.crops[step.crop].climate[step.path.split('.')[1]]);
+    const blockedBy = stepBlock ? [stepBlock] : [];
     const per = [...groups].map(([crop, occ]) => {
       const climateKey = PROFILES[crop].climate;
       const r = C.recipes[climateKey];
       const guideCrop = G.crops[climateKey];
       const ageDays = groundAge(occ);
       const w = occ.reduce((a, o) => a + o.weight, 0);
-      const at = (s, l) => C.advise({ crop: climateKey, daysIn: ageDays, sun: s, lean: l });
-      const stageAdv = at(0.5, 0);
-      const litAdv = at(sun, 0);
-      const leanedAdv = at(sun, lean);
-      const blockers = [...leanedAdv.blockedBy];
+      const at = s => C.advise({ crop: climateKey, daysIn: ageDays, sun: s });
+      const stageAdv = at(0.5);
+      const litAdv = at(sun);
+      const blockers = [...litAdv.blockedBy];
       const floorEntry = guideCrop.bounds.flowerFloor || guideCrop.bounds.flowerDrop;
       const floorPath = guideCrop.bounds.flowerFloor ? 'bounds.flowerFloor' : 'bounds.flowerDrop';
       const floorBlock = C.sendBlocker(crop, floorPath, floorEntry);
@@ -377,12 +382,6 @@
       if (dropBlock) {
         blockers.push(dropBlock);
       }
-      if (paceSteps) {
-        const paceBlock = C.sendBlocker(crop, 'climate.paceStep', guideCrop.climate.paceStep);
-        if (paceBlock) {
-          blockers.push(paceBlock);
-        }
-      }
       for (const b of blockers) {
         if (!blockedBy.some(x => x.crop === b.crop && x.path === b.path)) {
           blockedBy.push(b);
@@ -390,8 +389,7 @@
       }
       return {
         crop, w, floor: r.floor, dayFloor: r.dayFloor, ceiling: Math.min(r.ceiling, r.drop[1]),
-        paceStep: r.paceStep,
-        stage: stageAdv.targets, lit: litAdv.targets, leaned: leanedAdv.targets, settling: leanedAdv.settling
+        stage: stageAdv.targets, lit: litAdv.targets, moved: step && !litAdv.settling ? stepped(litAdv.targets, step, r) : litAdv.targets, settling: litAdv.settling
       };
     });
     const floor = Math.max(...per.map(p => p.floor));
@@ -401,24 +399,22 @@
     if (floor > ceiling || dayFloor > ceiling) {
       return { lever: 'climate', unitId: unit.id, status: 'clash', floor, ceiling, crops: per.map(p => ({ crop: p.crop, floor: p.floor, ceiling: p.ceiling })) };
     }
-    const pace = paceSteps * weightedMean(per.map(p => ({ v: p.paceStep, w: p.w })));
     const mix = (key, part) => weightedMean(per.map(p => ({ v: p[part][key], w: p.w })));
     const stack = (key, lo, hi) => {
       const stage = mix(key, 'stage');
       const lit = mix(key, 'lit');
-      const leaned = mix(key, 'leaned');
-      const raw = leaned + pace;
-      const kept = clamp(raw, lo, hi);
-      const layers = { stage: round(stage), light: round(lit - stage), lean: round(leaned - lit), pace: round(pace), protection: round(kept - raw) };
+      const moved = mix(key, 'moved');
+      const kept = clamp(moved, lo, hi);
+      const layers = { stage: round(stage), light: round(lit - stage), move: round(moved - lit), protection: round(kept - moved) };
       return { target: round(kept), layers };
     };
     const night = stack('night', floor, ceiling);
     const dayT = stack('day', dayFloor, ceiling);
-    const hasHeat = per.every(p => finite(p.leaned.dayHeat));
+    const hasHeat = per.every(p => finite(p.moved.dayHeat));
     const dayHeat = hasHeat ? stack('dayHeat', dayFloor, dayT.target) : null;
-    const cost = per.map(p => ({ crop: p.crop, nightOff: round(night.target - p.leaned.night), dayOff: round(dayT.target - p.leaned.day) }));
+    const cost = per.map(p => ({ crop: p.crop, nightOff: round(night.target - p.moved.night), dayOff: round(dayT.target - p.moved.day) }));
     const out = {
-      lever: 'climate', unitId: unit.id, status: 'ok', sun, lean, pace: input.pace || 0,
+      lever: 'climate', unitId: unit.id, status: 'ok', sun, step: step ? { id: step.id, night: step.night, day: step.day } : null,
       night, day: dayT, floor, ceiling, compromise: per.length > 1 ? cost : null,
       settling: per.some(p => p.settling), canSend: blockedBy.length === 0, blockedBy
     };
@@ -430,7 +426,7 @@
     }
     return out;
   }
-  /* The week's range for a house: the air targets (°F) the daily light step may reach, dull day to bright, at the week's lean. */
+  /* The week's range for a house: the air targets (°F) the daily light step may reach, dull day to bright, with the week's step. */
   function climateEnvelope(unit, input) {
     const dull = climateFor(unit, { ...input, sun: 0 });
     const bright = climateFor(unit, { ...input, sun: 1 });
@@ -448,7 +444,7 @@
   /* ---------- Lever: water ----------
      Under cover the need follows light (#316): bright, mixed and dull days give full, two thirds and one third of a zone's
      bright-day minutes; a young planting gets its share of full size; heat adds 20% at 85°F and 30% at 95°F (trial figure).
-     The last run ends lastRunHours before sunset (soil 4, bag 2); to fruit an hour earlier, to leaf an hour later, never
+     The last run ends lastRunHours before sunset (soil 4, bag 2); where the week's move is this zone's, to fruit an hour earlier, to leaf an hour later, never
      later on a damp night or with edema or a leaf disease seen. A shared zone takes the weighted size and the earliest last
      run. referenceMinutes is the zone's own bright-day full-size run, set by the grower. */
   function waterFor(zone, input) {
@@ -2054,33 +2050,35 @@
     return [id, row];
   }));
   const REPLIES = { done: 'Done', some: 'Some of it', not: 'Not yet', other: 'Did something else' };
-  /* Which jobs to suggest for a house this week, from its steer, the problems seen, the leaf count and each crop's day out.
+  /* Which jobs to suggest for a house this week, from its move, the problems seen, the leaf count and each crop's day out.
+     A job that steers (thinning clusters) is suggested only where it is the week's move, and says what the move says.
      input.daysToOut: { crop: days to its earliest day out }; input.done: ids answered done earlier this season ('topPlants:tomato'). */
   function cropWork(week, input = {}) {
-    const crops = [...new Set(((week.read && week.read.crops) || []).map(c => c.crop).concat(Object.keys((week.state || {}).leanByCrop || {})).concat(Object.keys(input.daysToOut || {})))].filter(Boolean);
+    const crops = [...new Set(((week.read && week.read.crops) || []).map(c => c.crop).concat(Object.keys(input.daysToOut || {})))].filter(Boolean);
     const has = c => crops.includes(c);
     const out = [];
     const add = (id, crop, because) => {
       if (!out.some(j => j.id === id && j.crop === crop)) out.push({ id, crop, because, ...CROP_WORK[id] });
     };
-    const lean = (week.state && week.state.leanByCrop) || {};
+    const move = week.move || {};
+    const toFruit = c => Object.entries(move.looks || {}).some(([k, look]) => look < 0 && profileKeyOfMoveCrop(k) === c);
     const ending = c => {
       const d = (input.daysToOut || {})[c];
       const top = (PROFILES[c] && PROFILES[c].end && PROFILES[c].end.topDays) || null;
       return finite(d) && top && d >= 0 && d <= top;
     };
     for (const c of crops) if (ending(c) && CROP_WORK.topPlants.crops.includes(c) && !(input.done || []).includes(`topPlants:${c}`)) add('topPlants', c, `out in ${input.daysToOut[c]} days`);
-    if (has('tomato') && (lean.tomato || 0) < 0 && !ending('tomato')) {
-      add('thinClusters', 'tomato', 'running to fruit');
-      add('keepLeaves', 'tomato', 'running to fruit');
+    if (move.kind === 'move' && move.first.id === 'fewer') {
+      add('thinClusters', 'tomato', 'this week’s move');
+      out.at(-1).how = move.first.how;
     }
     const damp = (week.flags || []).some(f => f.code === 'keep-air-drier');
-    for (const c of crops) if (damp && CROP_WORK.lowerLeaves.crops.includes(c) && !(c === 'tomato' && (lean.tomato || 0) < 0)) add('lowerLeaves', c, 'damp air or a leaf problem');
+    for (const c of crops) if (damp && CROP_WORK.lowerLeaves.crops.includes(c) && !(c === 'tomato' && toFruit(c))) add('lowerLeaves', c, 'damp air or a leaf problem');
     for (const c of crops) if (CROP_WORK.removeAffected.crops.includes(c) && ((week.problems || {}).leafDiseaseAny || ((week.problems || {}).leafDiseases || []).includes(c))) add('removeAffected', c, 'a leaf disease seen');
     for (const c of crops) {
       const n = (input.leafCount || {})[c];
       const max = (PROFILES[c] || {}).plant && PROFILES[c].plant.matureLeaves;
-      if (finite(n) && finite(max) && n > max && !((lean[c] || 0) < 0)) add('lowerLeaves', c, `${n} leaves, more than ${max}`);
+      if (finite(n) && finite(max) && n > max && !toFruit(c)) add('lowerLeaves', c, `${n} leaves, more than ${max}`);
     }
     if (has('tomato') && !ending('tomato')) add('suckers', 'tomato', 'every week');
     // a job answered "not yet" last week comes back once, marked; a second miss drops it
@@ -2154,7 +2152,9 @@
     const Q = node ? require('./equipment.js') : root.LRFEquipment;
     const tz = Q.farmTimeZone(eng.plan);
     const intent = book.weeks?.[A.keyOf(u.gardenId, date)]?.intent;
-    const steering = intent?.lever === 'water' && intent.direction === 'fruit' && finite(Date.parse(intent.at)) && Q.farmDayOf(Date.parse(intent.at), tz) <= date;
+    // the kept move, in a crop's own ground; a week kept before moves were (#1011) has a lever for the whole house
+    const kept = intent && finite(Date.parse(intent.at)) && Q.farmDayOf(Date.parse(intent.at), tz) <= date ? intent : null;
+    const drying = crop => !!kept && (kept.move ? kept.move.lever === 'water' && kept.move.dir > 0 && kept.move.crop === crop : kept.lever === 'water' && kept.direction === 'fruit');
     const air = opts.houseAir?.[u.gardenId];
     const highs = Object.values(air?.days || {}).filter(d => d?.date >= addDays(date, -2) && d.date <= date)
       .map(d => ({ kind: 'heat', date: d.date, highF: d.highF ?? d.maxF ?? d.high }))
@@ -2175,7 +2175,7 @@
         const here = z.bedIds.filter(id => beds.has(id));
         if (!here.length || z.proposed) continue;
         const zoneId = z.id;
-        if (steering || opts.dryBack?.includes(zoneId)) reasons.push({ kind: 'dryBack', zoneId });
+        if (drying(crop) || opts.dryBack?.includes(zoneId)) reasons.push({ kind: 'dryBack', zoneId });
         const leak = leaks.find(item => item.zoneIds.includes(zoneId));
         if (leak) reasons.push({ kind: 'leak', zoneId, signs: leak.signs });
         const direct = opts.soilMeter?.[zoneId];
@@ -2315,19 +2315,6 @@
     return { stops, complete: stops.every(s => !s.missing.length), tasks: (walk.tasks || []).length, problems: stops.reduce((a, s) => a + s.problems, 0) };
   }
 
-  /* ---------- Which lever moves this week ----------
-     Fastest first (climate, water, feed), one at a time; move to the next only when the same direction was held a week and
-     the plant did not move. */
-  const ORDER = ['climate', 'water', 'feed'];
-  function chooseLever({ direction, enabled, last }) {
-    if (!direction) return null;
-    const on = ORDER.filter(l => enabled.includes(l) || (l === 'water' && enabled.includes('water-timing')));
-    if (!on.length) return null;
-    if (!last || last.direction !== direction || !on.includes(last.lever)) return on[0];
-    if (last.answered !== false) return last.lever;   // not known (a walk missed) is no reason to move on
-    return on[Math.min(on.indexOf(last.lever) + 1, on.length - 1)];
-  }
-
   /* What he felt in a zone's soil on the walk, oldest first: each on its own day where it was not the day the plants were read. */
   const feltIn = (zoneId, bedIds, checkin) => ((checkin && checkin.soil) || [])
     .filter(x => x.zoneId === zoneId || (x.bedId && (bedIds || []).includes(x.bedId)))
@@ -2421,7 +2408,7 @@
     if (occ.crop === 'tomato') {
       const c = eng && typeof eng.crop === 'function' ? eng.crop(occ.cropId) : null;
       const raw = `${occ.cropId || ''} ${(c && c.id) || ''} ${(c && c.name) || ''} ${(c && c.kind) || ''}`.toLowerCase();
-      return /cherry/.test(raw) ? 'cherry' : 'tomato';
+      return /cherry|grape/.test(raw) ? 'cherry' : 'tomato';   // grape is steered with cherry (owner, Dec 22, 2026)
     }
     return normalizeMoveCrop(occ.crop);
   }
@@ -2689,14 +2676,25 @@
     return waterProblemReason(c);
   }
 
-  /* Canonical steering ways per crop and direction. Fewer leaves and stronger feed stay last (owner, Dec 16-17). */
+  /* Degrees as the week's air will really move them, so that the words and the target cannot differ. */
+  const degrees = n => `${Math.abs(n)}°`;
+  const allRound = way => c => {
+    const { night, day: byDay } = c.air(way);
+    const word = night + byDay < 0 ? 'lower' : 'warmer';
+    if (night === byDay) return `${degrees(night)} ${word} all round.`;
+    if (!night || !byDay) return night ? `Nights ${degrees(night)} ${word}. The days are at their limit.` : `Days ${degrees(byDay)} ${word}. The nights are at their limit.`;
+    return `Nights ${degrees(night)} and days ${degrees(byDay)} ${word}.`;
+  };
+  /* Canonical steering ways per crop and direction. Fewer leaves and stronger feed stay last (owner, Dec 16-17). A climate way's
+     size is its crop's figure in js/cropguide.js (air.key), by night and by day as air says. */
   const MOVE_LEVERS = {
     tomFruit: [
       {
         id: 'days',
         lever: 'climate',
         label: 'Warmer days',
-        how: () => 'Vents open 2° later. Nights the same.',
+        how: c => `Vents open ${degrees(c.air('days').day)} later. Nights the same.`,
+        air: { key: 'leanStep', night: 0, day: 1 },
         why: 'A wider gap between day and night pushes a tomato to fruit.',
         slow: false,
         scope: 'air',
@@ -2774,7 +2772,8 @@
         id: 'cooler',
         lever: 'climate',
         label: 'Cooler, day and night',
-        how: () => '2° lower all round.',
+        how: allRound('cooler'),
+        air: { key: 'coolStep', night: -1, day: -1 },
         why: 'The week was dull and the house ran warm for it. That makes thin plants.',
         slow: false,
         scope: 'air',
@@ -2795,7 +2794,8 @@
         id: 'close',
         lever: 'climate',
         label: 'Cooler days',
-        how: () => 'Vents open 2° sooner. Nights the same.',
+        how: c => `Vents open ${degrees(c.air('close').day)} sooner. Nights the same.`,
+        air: { key: 'leanStep', night: 0, day: -1 },
         why: 'Day and night closer together puts more into leaf and stem.',
         slow: false,
         scope: 'air',
@@ -2839,7 +2839,8 @@
         id: 'nights',
         lever: 'climate',
         label: 'Warmer nights',
-        how: () => '3° warmer. Days the same.',
+        how: c => `${degrees(c.air('nights').night)} warmer. Days the same.`,
+        air: { key: 'nightStep', night: 1, day: 0 },
         why: 'Big flowers on thick stalks mean nights are too cool.',
         slow: false,
         scope: 'air',
@@ -2862,7 +2863,8 @@
         id: 'cool3',
         lever: 'climate',
         label: 'Cooler, day and night',
-        how: () => '3° lower all round.',
+        how: allRound('cool3'),
+        air: { key: 'coolStep', night: -1, day: -1 },
         why: 'Small weak flowers mean the plant is running too fast.',
         slow: false,
         scope: 'air',
@@ -2885,7 +2887,8 @@
         id: 'nights',
         lever: 'climate',
         label: 'Warmer nights',
-        how: () => '3° warmer. Days the same.',
+        how: c => `${degrees(c.air('nights').night)} warmer. Days the same.`,
+        air: { key: 'nightStep', night: 1, day: 0 },
         why: 'A thick, bunched tip comes from cool nights.',
         slow: false,
         scope: 'air',
@@ -2918,14 +2921,59 @@
         id: 'wide',
         lever: 'climate',
         label: 'Warmer days',
-        how: () => '3° warmer for three days, then back.',
+        how: c => `${degrees(c.air('wide').day)} warmer for ${c.air('wide').days} days, then back.`,
+        air: { key: 'dayStep', night: 0, day: 1, days: 'dayStepDays' },
         why: 'A thin tip can mean day and night are too close.',
         slow: false,
         scope: 'air',
         off: c => settlingReason(c) || hotHouseReason(c)
       }
+    ],
+    /* The plants' own speed. Never beside a balance move, and only with every crop read Balanced (#1011). */
+    slow: [
+      {
+        id: 'faster',
+        lever: 'climate',
+        label: 'Warmer, day and night',
+        how: allRound('faster'),
+        air: { key: 'paceStep', night: 1, day: 1 },
+        why: 'New clusters come slower than these plants’ own normal.',
+        slow: false,
+        scope: 'air',
+        off: c => settlingReason(c) || hotHouseReason(c)
+      }
+    ],
+    fast: [
+      {
+        id: 'slower',
+        lever: 'climate',
+        label: 'Cooler, day and night',
+        how: allRound('slower'),
+        air: { key: 'paceStep', night: -1, day: -1 },
+        why: 'New clusters come faster than these plants’ own normal.',
+        slow: false,
+        scope: 'air',
+        off: settlingReason
+      }
     ]
   };
+  /* A way by its id. Its words are looked up here; the record keeps the id alone (js/advicelog.js). */
+  const WAYS = new Map(Object.values(MOVE_LEVERS).flat().map(way => [way.id, way]));
+  const moveWay = id => WAYS.get(id) || null;
+  const PACE_DIR = { slow: 1, on: 0, fast: -1 };
+  const isPaceMove = id => id === 'faster' || id === 'slower';
+  /* A climate way's step for a crop, °F by night and by day, and the days it lasts where it is not the week. */
+  function airStep(way, profileKey) {
+    const guide = G.crops[profileKey].climate;
+    const { value } = guide[way.air.key];
+    const size = Array.isArray(value) ? (value[0] + value[1]) / 2 : value;
+    return { id: way.id, night: way.air.night * size, day: way.air.day * size, days: way.air.days ? guide[way.air.days].value : null, crop: profileKey, path: `climate.${way.air.key}` };
+  }
+  /* The step the air takes on a day: the week's move where it is the climate's and that day is one of its own. */
+  function stepOn(move, date) {
+    const first = move && move.kind === 'move' ? move.first : null;
+    return first && first.step && (!first.lands.days || first.lands.days.includes(date)) ? first.step : null;
+  }
 
   function leverListFor(crop, dir) {
     const k = normalizeMoveCrop(crop);
@@ -2975,7 +3023,9 @@
     const walkLook = walk && readCropMapValue(walk.looks, crop);
     const signs = new Set();
     const stems = [];
-    const points = [];
+    const said = [];
+    const measured = [];
+    const eyes = [];
     const profileKey = profileKeyOfMoveCrop(crop);
     const profile = profileOf(profileKey, overrides);
     for (const e of (walk && walk.entries) || []) {
@@ -2994,15 +3044,19 @@
       if (finite(e.headScale)) {
         const eye = profile && profile.plant && profile.plant.measure ? eyeBias(history, e.varietyId, profile.plant) : null;
         const adjusted = round(e.headScale - (eye ? eye.bias : 0), 2);
-        points.push({ id: o.plantingId, v: snapPlantScale(adjusted), w: o.weight });
+        if (eye && eye.bias) {
+          eyes.push(eye);
+        }
+        said.push({ id: o.plantingId, v: snapPlantScale(adjusted), w: o.weight });
       } else if (finite(e.headMm)) {
         const r = readPlant(e, history, profile);
         if (r.balance) {
           const v = r.balance === 'fruity' ? -1 : r.balance === 'leafy' ? 1 : 0;
-          points.push({ id: o.plantingId, v, w: o.weight });
+          measured.push({ id: o.plantingId, v, w: o.weight });
         }
       }
     }
+    const points = said.length ? said : measured;   // stems beside a slider answer are the second sign, never a second look
     const walkSigns = walk && readCropMapValue(walk.signs, crop);
     if (Array.isArray(walkSigns)) {
       for (const s of walkSigns) {
@@ -3047,6 +3101,8 @@
     return {
       look,
       readAny,
+      bySlider: said.length > 0 || finite(overrideLook) || finite(walkLook),
+      eye: eyes.length ? { bias: round(median(eyes.map(x => x.bias)), 2), pairs: Math.max(...eyes.map(x => x.pairs)) } : null,
       stem: stems.length ? median(stems) : null,
       signs: [...signs]
     };
@@ -3124,17 +3180,83 @@
     return { used: false, feel: null };
   }
 
+  /* What a stem says against his slider answer for a full-size tomato; null where they agree or no stem was measured. */
+  function stemsAgainst(look, stem) {
+    if (!finite(stem) || stem <= 0) {
+      return null;
+    }
+    const word = stem > G.crops.tomato.plant.stem.value[1] ? 'thick' : stem < STEM_LEAN_MM ? 'thin' : 'normal';
+    return word === (look > 0 ? 'thick' : look < 0 ? 'thin' : 'normal') ? null : word;
+  }
+
+  /* ---------- Did a kept move answer? ----------
+     moves: the weeks' kept moves, [{ date (the week's Monday), id, crop, dir }]. walks: the house's walks, any order. A move is
+     judged by the crop's look on the next walk that read it, a slow one by the second; it answered when the look left that side
+     or came nearer Balanced. answered: true, false, or null (no such walk yet, or more than two weeks went by without one). out:
+     it did not answer and the crop has not read Balanced or gone the other way since, so it is not offered again. A pace move is
+     judged by the house's pace the same way. */
+  function judgeMoves(eng, gardenId, moves, walks, { links, overrides, now } = {}) {
+    if (!moves || !moves.length) {
+      return [];
+    }
+    const from = moves.map(m => m.date).sort()[0];
+    const sorted = (walks || []).filter(w => w && w.date).sort((a, b) => day(a.date) - day(b.date));
+    const history = [];
+    const read = [];
+    for (const w of sorted) {
+      if (w.date >= from) {
+        read.push({ date: w.date, walk: w, history: [...history], occ: units(eng, gardenId, w.date, links).climate.occupants, seen: new Map() });
+      }
+      history.push(...(w.entries || []).map(e => ({ ...e, date: w.date })));
+    }
+    const valueOn = (r, move) => {
+      const key = isPaceMove(move.id) ? 'pace' : move.crop;
+      if (!r.seen.has(key)) {
+        let value = null;
+        if (key === 'pace') {
+          const { pace } = readHouse(r.walk, r.history, r.occ, overrides);
+          value = pace ? PACE_DIR[pace] : null;
+        } else {
+          const occ = r.occ.filter(o => moveCropOf(eng, o) === key);
+          const got = occ.length ? readWalkCropLook(eng, r.walk, key, occ, r.history, overrides, null) : null;
+          value = got && got.readAny ? got.look : null;
+        }
+        r.seen.set(key, value);
+      }
+      return r.seen.get(key);
+    };
+    const standing = (occ, crop) => occ.filter(o => moveCropOf(eng, o) === crop).map(o => o.plantingId);
+    return moves.map(move => {
+      const sunday = addDays(move.date, 6);
+      const values = read.filter(r => r.date >= move.date).map(r => ({ date: r.date, occ: r.occ, v: valueOn(r, move) })).filter(r => r.v !== null);
+      const own = values.filter(r => r.date <= sunday).at(-1);
+      const after = values.filter(r => r.date > sunday);
+      const wait = (moveWay(move.id) || {}).slow ? 2 : 1;
+      const judge = after[wait - 1];
+      let answered = null;
+      if (own && Math.sign(own.v) === move.dir && judge && daysBetween(own.date, judge.date) <= 14 * wait) {
+        answered = Math.sign(judge.v) !== move.dir || Math.abs(judge.v) < Math.abs(own.v);
+      }
+      const left = after.some(r => Math.sign(r.v) !== move.dir);
+      const same = !now || !own || standing(own.occ, move.crop).some(id => standing(now, move.crop).includes(id));   // a new planting starts afresh
+      return { ...move, answered, out: answered === false && !left && same };
+    });
+  }
+
   /* One move a house a week, with the reason each other way is out, where each way lands, shared-valve crops,
-     and which of the 14 engine inputs decided it (#701 + Dec 18 11:15 am amendment). Pure function; no screen, no saving. */
+     and which of the 14 engine inputs decided it (#701 + Dec 18 11:15 am amendment). Pure function; no screen, no saving.
+     kind: 'move' acts; 'watch' (a crop is off and waits for a second sign, or his slider and the stems disagree), 'stuck' (every
+     way is out) and 'none' change nothing. input.pastMoves: the moves kept in earlier weeks (judgeMoves). */
   function houseMove(input) {
+    const nothing = () => ({ kind: 'none', lead: null, first: null, ways: [], off: [], disagree: [], looks: {}, rests: [] });
     const eng = input && input.engine;
     if (!eng || !input.gardenId || !input.date) {
-      return { kind: 'none', lead: null, first: null, ways: [], off: [], rests: [] };
+      return nothing();
     }
     const u = input.units || units(eng, input.gardenId, input.date, input.links);
     const modeName = typeof input.mode === 'string' ? input.mode : null;
     if (modeName === 'guard' || modeName === 'hand') {
-      return { kind: 'none', lead: null, first: null, ways: [], off: [], rests: [] };
+      return nothing();
     }
     const byCrop = new Map();
     for (const o of u.climate.occupants) {
@@ -3148,12 +3270,12 @@
       byCrop.get(mc).push(o);
     }
     if (!byCrop.size) {
-      return { kind: 'none', lead: null, first: null, ways: [], off: [], rests: [] };
+      return nothing();
     }
     const checkin = input.checkin || null;
     const directLooks = input.looks || null;
     if (!checkin && !directLooks) {
-      return { kind: 'none', lead: null, first: null, ways: [], off: [], rests: [] };
+      return nothing();
     }
     const validIsoDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
     const past = Array.isArray(input.past)
@@ -3170,7 +3292,7 @@
       history: sortedPast.filter(c => c.date < w.date).flatMap(c => (c.entries || []).map(e => ({ ...e, date: c.date }))),
       occ: units(eng, input.gardenId, w.date, input.links).climate.occupants
     }));
-    const directLastLooks = input.lastLooks || (input.last && typeof input.last === 'object' && !('lever' in input.last) ? input.last : null);
+    const directLastLooks = input.lastLooks || null;
     const houseBedOrder = new Map(gardenBeds(eng, input.gardenId).map((id, i) => [id, i]));
     const restsSet = new Set();
     let anyBalanceRead = false;
@@ -3207,7 +3329,11 @@
         }
       }
       const stem = crop === 'tomato' ? (finite(current.stem) ? current.stem : finite(input.stem) ? input.stem : null) : null;
+      const against = crop === 'tomato' && current.bySlider ? stemsAgainst(current.look, stem) : null;
       const ask = asks(crop, current.look, signs, lastWeek, stem);
+      if (against) {
+        ask.speaks = false;   // his answer and the stems disagree: said, and the week waits
+      }
       const ageDays = groundAge(occ);
       const settleSpec = G.crops[profileKey] && G.crops[profileKey].stages && G.crops[profileKey].stages.settle && G.crops[profileKey].stages.settle.value;
       const settling = settleSpec ? C.settleTemp(settleSpec, ageDays) !== null : false;
@@ -3223,6 +3349,9 @@
         weight,
         where: bedWhere(eng, bedIds),
         look: current.look,
+        read: current.readAny,
+        eye: current.eye,
+        against,
         lastWeek,
         signs,
         stem,
@@ -3234,7 +3363,7 @@
     if (anyBalanceRead) {
       restsSet.add('walkBalance');
     }
-    if (anyPastRead || (input.pastMoves && input.pastMoves.length) || (input.last && typeof input.last === 'object' && 'lever' in input.last)) {
+    if (anyPastRead || (input.pastMoves && input.pastMoves.length)) {
       restsSet.add('pastMoves');
     }
     const off = evaluated.filter(x => x.look !== 0).map(x => ({
@@ -3246,18 +3375,33 @@
     const up = evaluated
       .filter(x => x.speaks)
       .sort((a, b) => (b.bedsCount - a.bedsCount) || (Math.abs(b.look) - Math.abs(a.look)) || (b.weight - a.weight) || a.crop.localeCompare(b.crop));
-    if (!up.length) {
+    const disagree = evaluated.filter(x => x.against).map(x => ({ crop: x.crop, look: x.look, stems: x.against }));
+    const looks = Object.fromEntries(evaluated.filter(x => x.read).map(x => [x.crop, x.look]));
+    // the plants' speed may be the week's move only where no crop is off and nothing is waited for
+    let pace = null;
+    if (!up.length && !off.length && !disagree.length && checkin) {
+      const read = input.read || readHouse(checkin, history, u.climate.occupants, input.overrides);
+      if (PACE_DIR[read.pace]) {
+        const those = new Set(read.plants.filter(x => x.pace === read.pace).map(x => x.plantingId));
+        const ground = x => x.occ.filter(o => those.has(o.plantingId)).reduce((sum, o) => sum + o.weight, 0);
+        const most = evaluated.filter(x => ground(x) > 0).sort((x, y) => (ground(y) - ground(x)) || x.crop.localeCompare(y.crop))[0];
+        pace = most ? { ...most, dir: PACE_DIR[read.pace], pace: read.pace } : null;
+      }
+    }
+    if (!up.length && !pace) {
       return {
-        kind: off.length ? 'watch' : 'none',
+        kind: off.length || disagree.length ? 'watch' : 'none',
         lead: null,
         first: null,
         ways: [],
         off,
+        disagree,
+        looks,
         rests: ENGINE_INPUTS.filter(k => restsSet.has(k))
       };
     }
 
-    const a = up[0];
+    const a = up[0] || pace;
     restsSet.add('cropStage');
     const others = evaluated.filter(x => x.crop !== a.crop);
     const clashingOf = list => list.filter(mc => others.some(x => x.crop === mc && x.look !== 0 && Math.sign(x.look) === -a.dir));
@@ -3505,7 +3649,24 @@
       highLeafN
     };
 
-    const leverDefs = leverListFor(a.crop, a.dir);
+    const leverDefs = a.pace ? MOVE_LEVERS[a.pace] : leverListFor(a.crop, a.dir);
+    // what each climate way does to the week's targets, at its light and inside the crops' limits
+    const sun = input.forecast && input.forecast.sun;
+    const flat = climateFor(u.climate, { sun });
+    const airOf = new Map(leverDefs.filter(m => m.air).map(m => {
+      const step = airStep(m, a.profileKey);
+      const stepAir = climateFor(u.climate, { sun, step });
+      const moved = what => (flat.status === 'ok' && stepAir.status === 'ok' ? round(stepAir[what].target - flat[what].target) : 0);
+      const real = { night: moved('night'), day: moved('day'), days: step.days };
+      return [m.id, { step, real, room: Math.max(Math.abs(real.night), Math.abs(real.day)) >= 1 }];
+    }));
+    ctx.air = id => (airOf.get(id).room ? airOf.get(id).real : airOf.get(id).step);
+    const failed = judgeMoves(eng, input.gardenId, (input.pastMoves || []).filter(m => (a.pace ? isPaceMove(m.id) : m.crop === a.crop && !isPaceMove(m.id)) && m.dir === a.dir),
+      sortedPast.concat(checkin ? [{ ...checkin, date: checkin.date || input.date }] : []), { links: input.links, overrides: input.overrides, now: u.climate.occupants }).filter(m => m.out);
+    const triedReason = id => {
+      const m = failed.filter(x => x.id === id).at(-1);
+      return m ? `Tried the week of ${asDate(m.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}: the plants did not change.` : '';
+    };
     const checksEC = leverDefs.some(m => m.id === 'drier' || m.id === 'bagdry' || m.id === 'bagdryc' || m.lever === 'feed');
     if (checksEC && hasSoilTest) {
       restsSet.add('soilTest');
@@ -3531,7 +3692,7 @@
             ? [...sameValve]
             : [];
       const valvePeers = m.scope === 'valve' ? [...sameValve] : [];
-      let ruledOut = m.off ? m.off(ctx) : '';
+      let ruledOut = triedReason(m.id) || (m.off ? m.off(ctx) : '');
       if (m.lever === 'water' && midday.length) {
         const wetter = m.id === 'fuller' || m.id === 'bagwet';
         if (wetter && midday.some(r => r.roots)) ruledOut = 'Look at the roots before giving more water.';
@@ -3544,12 +3705,16 @@
           ruledOut = `It would push the ${MOVE_CROP_LABELS[clashing[0]].plural} further off.`;
         }
       }
+      const air = airOf.get(m.id);
+      if (!ruledOut && air && !air.room) {
+        ruledOut = 'The air is already at the limit for these crops.';
+      }
       let lands;
       if (m.lever === 'water') {
         const days = m.daysKind === 'bright' ? (brightDay ? [brightDay] : []) : [...weekDays];
         lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days };
       } else if (m.lever === 'climate') {
-        lands = { where: 'climate' };
+        lands = air.step.days ? { where: 'climate', days: weekDays.slice(0, air.step.days) } : { where: 'climate' };
       } else if (m.lever === 'feed') {
         lands = { where: 'tank' };
       } else {
@@ -3565,28 +3730,32 @@
         slow: Boolean(m.slow),
         alsoReaches: reaches,
         sameValve: valvePeers,
-        lands
+        lands,
+        ...(air ? { step: air.step } : {})
       };
     });
 
     const first = ways.find(w => !w.ruledOut) || null;
     return {
       kind: first ? 'move' : 'stuck',
-      lead: { crop: a.crop, look: a.look, dir: a.dir },
+      lead: { crop: a.crop, look: a.look, dir: a.dir, ...(a.pace ? { pace: a.pace } : {}), ...(a.eye ? { eye: a.eye } : {}) },
       first,
       ways,
       off,
+      disagree,
+      looks,
       rests: ENGINE_INPUTS.filter(k => restsSet.has(k))
     };
   }
 
   /* ---------- The week's plan for one house ----------
      input: engine, gardenId, date (the walk's), links, checkin, checkins, history, state, forecast { sun, highF, dewRisk }, events,
-     last, limits ({ night, day } °F), overrides, levers, soil, feedWeek, evidence ({ sme, tissue, probe, calibration, problem,
+     pastMoves (the moves kept in earlier weeks, [{ date, id, crop, dir }]), limits ({ night, day } °F), overrides, levers, soil, feedWeek, evidence ({ sme, tissue, probe, calibration, problem,
      ranges }), labOverdue (from main's waterfeed.labReportStatus; false once any test has been taken after `date`), labSince (the day
      of a lab test with a salts figure taken after `date`, where the week is asked for later than its walk: no sample is asked for
      again, and no figure of the week changes), leafCount, lastAnswers, workDone, referenceMinutes, waterEC.
-     Returns rows for climate, water and feed, the lever, the range to approve, the house's end, the tasks, the jobs and the week's move. */
+     Returns the week's move (houseMove), the rows for climate, water and feed with that move carried out in the one it is for, the
+     range to approve, the house's end, the tasks and the jobs. The move is the only decision: with none, every row is age and light. */
   function weekPlan(input) {
     const eng = input.engine;
     const u = units(eng, input.gardenId, input.date, input.links);
@@ -3595,10 +3764,7 @@
     const past = (input.checkins || []).filter(c => c.gardenId === undefined || c.gardenId === input.gardenId);
     const history = (input.history || []).concat(past.flatMap(c => (c.entries || []).map(e => ({ ...e, date: c.date }))));
     const read = input.checkin ? readHouse(input.checkin, history, u.climate.occupants, input.overrides) : null;
-    // the lean is kept per crop; the house's lean is their weighted mean when they agree, and 0 when they pull apart
-    const state = { ...(input.state || {}), leanByCrop: { ...((input.state || {}).leanByCrop || {}) } };
-    const seedLean = (input.state || {}).lean;
-    if (!Object.keys(state.leanByCrop).length && seedLean) for (const o of u.climate.occupants) if (o.crop) state.leanByCrop[o.crop] = seedLean;
+    const state = { ...(input.state || {}) };
     const cropOfPlanting = id => (u.climate.occupants.find(o => o.plantingId === id) || {}).crop;
     const sig = problemSignals(((input.checkin || {}).problems || []).map(p => ({ ...p, crop: p.crop || cropOfPlanting(p.plantingId) })));
     if (read) {
@@ -3609,49 +3775,18 @@
           c.fromProblem = true;
         }
       }
-      for (const c of read.crops) if (c.balance) state.leanByCrop[c.crop] = C.lean(state.leanByCrop[c.crop] || 0, c.balance);
-      state.pace = paceStep(state.pace, read.pace);
       if (plantsRead(read.plants, u.climate.occupants)) state.lastCheckin = input.checkin.date;
     }
-    const weights = new Map();
-    for (const o of u.climate.occupants) if (o.crop) weights.set(o.crop, (weights.get(o.crop) || 0) + o.weight);
-    const cropLeans = [...weights].map(([crop, w]) => ({ crop, v: state.leanByCrop[crop] || 0, w }));
-    const leanSigns = new Set(cropLeans.filter(c => c.v).map(c => Math.sign(c.v)));
-    const agree = leanSigns.size <= 1;
-    state.lean = agree && cropLeans.length ? Math.round(weightedMean(cropLeans) || 0) : 0;
     const mode = modeOf(state, input.date, hasCrop);
-    const fallBack = mode.mode === 'follow' && !mode.lean && state.lean !== 0;
-    if (fallBack || mode.mode === 'guard') {
-      state.leanByCrop = {};
-      state.pace = 0;
-    }
-    const cropLean = crop => (fallBack || mode.mode === 'guard' ? 0 : state.leanByCrop[crop] || 0);
-    const leans = cropLeans.map(c => ({ crop: c.crop, lean: cropLean(c.crop) }));
     const enabled = input.levers || [...new Set(u.climate.occupants.flatMap(o => (o.crop ? PROFILES[o.crop].levers[o.method] || PROFILES[o.crop].levers.soil : [])))];
-    const direction = Math.sign(mode.lean) > 0 ? 'fruit' : Math.sign(mode.lean) < 0 ? 'leaf' : null;
-    const waterOn = enabled.includes('water') || enabled.includes('water-timing');
-    // crops that pull apart cannot be steered by the house's climate or a shared Dosatron; separate water zones still can
-    const steerless = mode.mode === 'hand' || mode.mode === 'guard';
-    const lever = steerless ? null : !agree ? (waterOn ? 'water' : null) : chooseLever({ direction, enabled, last: input.last });
-    const unitLean = (l, occ) => {
-      if (lever !== l) return 0;
-      const here = [...new Set(occ.map(o => o.crop).filter(Boolean))];
-      if (here.length === 1) return cropLean(here[0]);
-      return agree ? mode.lean : 0;
-    };
-    const pace = steerless || fallBack ? 0 : state.pace || 0;
     const f = input.forecast || {};
-    const climate = hasCrop && mode.mode !== 'hand' ? climateFor(u.climate, { sun: f.sun, lean: unitLean('climate', u.climate.occupants), pace }) : { lever: 'climate', status: mode.mode };
-    const envelope = climate.status === 'ok' ? climateEnvelope(u.climate, { lean: unitLean('climate', u.climate.occupants), pace }) : null;
-    const limited = envelope && input.limits ? Object.fromEntries(Object.entries(envelope).map(([k, [lo, hi]]) => [k, input.limits[k] ? [Math.max(lo, input.limits[k][0]), Math.min(hi, input.limits[k][1])] : [lo, hi]])) : envelope;
     const leaks = input.leaks || leakReport(eng, input.asOf || input.date, input);
     const today = input.asOf || input.date;
+    const waterRow = (z, lean) => waterFor({ ...z, referenceMinutes: (input.referenceMinutes || {})[z.id] },
+      { sun: f.sun, highF: f.highF, dewRisk: f.dewRisk, noLater: sig.noLater, lean, enabled });
     const water = u.zones.map(z => {
       const turgor = middayOn(eng, z, input.checkin, today);
-      const lean = unitLean('water', z.occupants);
-      const blocked = lean < 0 ? turgor.some(r => r.roots) : turgor.some(r => r.agrees && r.reading === 'more');
-      const row = waterFor({ ...z, referenceMinutes: (input.referenceMinutes || {})[z.id] },
-        { sun: f.sun, highF: f.highF, dewRisk: f.dewRisk, noLater: sig.noLater, lean: blocked ? 0 : lean, enabled });
+      const row = waterRow(z, 0);
       if (turgor.length) row.turgor = turgor;
       return row;
     });
@@ -3673,17 +3808,54 @@
       const days = (acct.days || []).length ? acct.days : [{ date: obs.at(-1).date, etcIn: 0, appliedIn: 0 }];
       const counted = countedDays(eng, row.unitId, days, leak?.intervals);
       row.soil = soilWater({ ...acct.zone, crop, method }, counted, obs);
-      if (leak?.held) continue;
-      const zoneLean = sig.soilDrier ? Math.max(1, unitLean('water', z.occupants)) : unitLean('water', z.occupants);
-      row.call = irrigationCall({ id: row.unitId, method, inPerHour: (acct.zone || {}).inPerHour }, row.soil, { lean: zoneLean, etcIn: (acct.days || []).slice(-1).map(d => d.etcIn)[0] });
     }
     const events = { ...deriveEvents(past.concat(input.checkin ? [input.checkin] : []), u.climate.occupants), ...(input.events || {}) };
     const targets = targetsOf(eng, u.climate.occupants);
-    const feed = u.feeds.map(s => feedFor(s, { lean: unitLean('feed', s.occupants), enabled, targets, events, waterEC: input.waterEC }));
+    const crops = [...new Set(u.climate.occupants.map(o => o.crop).filter(Boolean))];
+    /* A lab report read from an uploaded PDF counts only once he has checked the values (status 'confirmed'); typed entries
+       carry no status and count as given. */
+    const counts = r => r && r.status !== 'read';
+    const ev0 = input.evidence || {};
+    const ev = { ...ev0, sme: (ev0.sme || []).filter(counts), tissue: counts(ev0.tissue) ? ev0.tissue : null };
+    const calibration = ev.calibration || null;
+    const rootRow = rootZoneEC({ date: input.date, sme: ev.sme, probe: ev.probe, calibration });
+    const rootBands = crops.map(c => bandOf(u.climate.occupants.filter(o => o.crop === c), targets, 'root')).filter(Boolean);
+    if (rootRow.ec !== null && rootBands.length) {
+      const lo = Math.max(...rootBands.map(b => b[0]));
+      const hi = Math.min(...rootBands.map(b => b[1]));
+      rootRow.band = [lo, hi];
+      rootRow.status = rootRow.ec > hi ? 'high' : rootRow.ec < lo ? 'low' : 'in band';
+      if (rootRow.status !== 'in band') rootRow.act = rootRow.trust === TRUST.sensor ? (input.labSince ? `Go by the SME test taken ${input.labSince} before acting.` : 'Confirm with an SME test before acting.') : rootRow.status === 'high' ? 'Lower the feed or water to drain; the move does not change.' : 'Raise the feed a step; the move does not change.';
+    }
+
+    // the week's one move, and then only the part it is for carries it out
+    const move = houseMove({ ...input, units: u, mode: mode.mode, past, history, read, problemsSignal: sig, rows: { water, root: rootRow }, targets, events });
+    const acting = move.kind === 'move' ? move.first : null;
+    const steering = lever => !!acting && acting.lever === lever;
+    if (acting) mode.mode = 'lean';
+    const climate = hasCrop && mode.mode !== 'hand' ? climateFor(u.climate, { sun: f.sun, step: stepOn(move, input.date) }) : { lever: 'climate', status: mode.mode };
+    const spans = climate.status === 'ok' ? [climateEnvelope(u.climate, { step: stepOn(move, input.date) })] : [];
+    if (spans.length && steering('climate') && acting.lands.days) spans.push(climateEnvelope(u.climate, {}));   // a move of a few days: the rest of the week is age and light
+    const envelope = spans.length ? Object.fromEntries(Object.keys(spans[0]).map(k => [k, [Math.min(...spans.map(e => e[k][0])), Math.max(...spans.map(e => e[k][1]))]])) : null;
+    const limited = envelope && input.limits ? Object.fromEntries(Object.entries(envelope).map(([k, [lo, hi]]) => [k, input.limits[k] ? [Math.max(lo, input.limits[k][0]), Math.min(hi, input.limits[k][1])] : [lo, hi]])) : envelope;
+    for (const row of water) {
+      const z = u.zones.find(q => q.id === row.unitId);
+      const lean = steering('water') && acting.lands.zoneId === z.id ? move.lead.dir : 0;
+      if (lean) {
+        const { lastRunHoursBeforeSunset, timing } = waterRow(z, lean);
+        Object.assign(row, { lastRunHoursBeforeSunset, timing });
+      }
+      if (!row.soil || row.status === 'as-approved') continue;
+      const acct = (input.soil || {})[z.id] || {};
+      row.call = irrigationCall({ id: z.id, method: (z.occupants[0] || {}).method || 'soil', inPerHour: (acct.zone || {}).inPerHour }, row.soil,
+        { lean: sig.soilDrier ? Math.max(1, lean) : lean, etcIn: (acct.days || []).slice(-1).map(d => d.etcIn)[0] });
+    }
+    const fedBy = s => steering('feed') && s.occupants.some(o => moveCropOf(eng, o) === move.lead.crop);
+    const feed = u.feeds.map(s => feedFor(s, { lean: fedBy(s) ? move.lead.dir : 0, enabled: fedBy(s) ? [...enabled, 'feed'] : enabled, targets, events, waterEC: input.waterEC }));
     const tasks = [...leaks.items, ...leaks.tasks].filter(t => t.gardenId === input.gardenId);
     for (const row of water) {
       if (!row.turgor) continue;
-      if (!steerless) middayCall(row, today);
+      if (mode.mode !== 'hand' && mode.mode !== 'guard') middayCall(row, today);
       for (const reading of row.turgor.filter(r => r.roots)) {
         const bedId = reading.meter.bedId;
         if (tasks.some(t => t.kind === 'roots' && t.bedId === bedId)) continue;
@@ -3693,23 +3865,11 @@
     }
     for (const z of water) if (z.proposedZone && z.status === 'ok') tasks.push({ kind: 'zone', text: `Set up a Hydrawise zone for ${z.unitId.split(':').pop()}, or tell the plan which zone it is on.` });
     for (const s of feed) if (s.task) tasks.push({ kind: 'dial', text: `Turn ${s.unitId} from ${s.task.from} to ${s.task.to}.`, ...s.task });
+    // a move no controller here can carry out is his to do by hand
+    const byHand = acting && { gardenId: input.gardenId, crop: move.lead.crop, text: `${acting.label}: ${acting.how}` };
+    if (steering('hand') || (steering('water') && !acting.lands.zoneId)) tasks.push({ kind: 'move', id: acting.id, ...byHand });
+    if (steering('feed') && !feed.some(s => s.task && s.task.reason === 'steering')) tasks.push({ kind: 'fill', ...byHand });
     for (const s of feed) if (s.recipeTask) tasks.push({ text: `Mix the ${s.recipeTask.to} recipe for ${s.unitId} (was ${s.recipeTask.from}).`, ...s.recipeTask });
-    /* A lab report read from an uploaded PDF counts only once he has checked the values (status 'confirmed'); typed entries
-       carry no status and count as given. */
-    const counts = r => r && r.status !== 'read';
-    const ev0 = input.evidence || {};
-    const ev = { ...ev0, sme: (ev0.sme || []).filter(counts), tissue: counts(ev0.tissue) ? ev0.tissue : null };
-    const crops = [...new Set(u.climate.occupants.map(o => o.crop).filter(Boolean))];
-    const calibration = ev.calibration || null;
-    const rootRow = rootZoneEC({ date: input.date, sme: ev.sme, probe: ev.probe, calibration });
-    const rootBands = crops.map(c => bandOf(u.climate.occupants.filter(o => o.crop === c), targets, 'root')).filter(Boolean);
-    if (rootRow.ec !== null && rootBands.length) {
-      const lo = Math.max(...rootBands.map(b => b[0]));
-      const hi = Math.min(...rootBands.map(b => b[1]));
-      rootRow.band = [lo, hi];
-      rootRow.status = rootRow.ec > hi ? 'high' : rootRow.ec < lo ? 'low' : 'in band';
-      if (rootRow.status !== 'in band') rootRow.act = rootRow.trust === TRUST.sensor ? (input.labSince ? `Go by the SME test taken ${input.labSince} before acting.` : 'Confirm with an SME test before acting.') : rootRow.status === 'high' ? 'Lower the feed or water to drain; the lean does not change.' : 'Raise the feed a step; the lean does not change.';
-    }
     const problemNoted = !!ev.problem || (rootRow.status && rootRow.status !== 'in band' && rootRow.trust === TRUST.sensor);
     // a lab test when main's rule says one is overdue, or at once for a problem; never in a crop's last two weeks, nor once one with a salts figure has been taken since
     const ending = end.empties && daysBetween(input.date, end.empties) <= 14;
@@ -3736,7 +3896,8 @@
     if (unread) tasks.push({ kind: 'lab-review', count: unread, text: `Check the ${unread === 1 ? 'lab result' : unread + ' lab results'} read from the PDF; until then ${unread === 1 ? 'it changes' : 'they change'} nothing.` });
     const flags = [];
     if (climate.status === 'clash') flags.push({ code: 'climate-clash', ...climate });
-    if (!agree) flags.push({ code: 'crops-disagree', leans, note: 'Climate and a shared Dosatron hold; each crop is steered through its own water zone.' });
+    const sides = new Set(move.off.map(x => x.dir));
+    if (sides.size > 1) flags.push({ code: 'crops-disagree', crops: move.off.map(x => ({ crop: x.crop, dir: x.dir })), note: 'What the crops share is left where it is: a move for one would push the other further off.' });
     if (calibration && calibration.unstable) flags.push({ code: 'probe-unstable', factor: calibration.factor });
     if (sig.airDrier) flags.push({ code: 'keep-air-drier', note: 'A problem seen points to damp air: heat-and-vent at dusk and dawn.' });
     if (sig.steadier) flags.push({ code: 'water-steadier', note: 'Keep watering even: no long dry-downs this week.' });
@@ -3749,34 +3910,22 @@
       const d = daysBetween(input.date, o.out);
       if (!(o.crop in daysToOut) || d < daysToOut[o.crop]) daysToOut[o.crop] = d;
     }
-    const jobs = mode.mode === 'guard' ? [] : cropWork({ read, state, flags, problems: sig }, { leafCount: input.leafCount, lastAnswers: input.lastAnswers, daysToOut, done: input.workDone });
-    const paceLever = pace ? 'climate' : null;   // a pace step moves day and night: the record judges it as the climate's
+    const jobs = mode.mode === 'guard' ? [] : cropWork({ read, move, flags, problems: sig }, { leafCount: input.leafCount, lastAnswers: input.lastAnswers, daysToOut, done: input.workDone });
     const measured = crops.length ? crops.some(c => PROFILES[c].plant.measure) : null;
-    const move = houseMove({
-      ...input,
-      units: u,
-      mode: mode.mode,
-      past,
-      history,
-      problemsSignal: sig,
-      rows: { climate, water, feed, root: rootRow },
-      targets,
-      events
-    });
-    return { jobs, gardenId: input.gardenId, date: input.date, mode: mode.mode, note: mode.note, missed: mode.missed || 0, lean: mode.lean, leans, pace, paceLever, measured, agree, events, direction, lever, move, read, end,
-      rows: { climate, water, feed, root: rootRow }, problems: sig, envelope: limited, tasks, flags, state: { ...state, mode: mode.mode, lean: mode.lean, pace, followUps: sig.followUps } };
+    return { jobs, gardenId: input.gardenId, date: input.date, mode: mode.mode, note: mode.note, missed: mode.missed || 0, measured, events, move, read, end,
+      rows: { climate, water, feed, root: rootRow }, problems: sig, envelope: limited, tasks, flags, state: { ...state, mode: mode.mode, followUps: sig.followUps } };
   }
 
   /* ---------- The season record ----------
      One record a house a week, kept by js/advicelog.js: what was read, intended, proposed and answered, and what Houses read
-     back. Whether a week's steer worked is read from the next walk (answered). */
+     back. Whether a week's move worked is read from the walks after it (judgeMoves); a week kept before moves were, by answered. */
   /* A crop's day out against the plan's, for learning each place's season length. */
   const removalRecord = (eng, p) => {
     const o = eng.removalOf(p);
     if (!o) return null;
     return { plantingId: p.id, planned: iso(o.planned), actual: iso(o.actual), lateDays: o.actual && o.planned !== Infinity ? daysBetween(iso(o.planned), iso(o.actual)) : null };
   };
-  /* Did last week's steer show? The house score moved in the steered direction by a quarter of the scale or more; for a pace
+  /* Did a week's steer show, for a week kept with a lever and no move? The house score moved in the steered direction by a quarter of the scale or more; for a pace
      step alone, the pace moved the way the step pushed it by as much. */
   function answered(previous, current) {
     if (!previous || !previous.intent || !previous.read || !current) return null;
@@ -3790,8 +3939,9 @@
   /* ---------- The digest: what a screen shows ----------
      A house's week comes down to a status, one sentence, where each crop sits (-1 running to fruit … +1 running to leaf), the
      few things that change (each a picture: thermometer, clock, jug), what needs him, the house's end, and whether there is
-     anything to approve. Numbers ride along under `why`. current: the air targets (°F) Houses holds now ({ night, day }); with none
-     given, only a lever or a pace step makes a climate change. */
+     anything to approve. The words are the
+     week's move and nothing else's. Numbers ride along under `why`. current: the air targets (°F) Houses holds now ({ night, day });
+     with none given, only a climate move makes a climate change. */
   const cap = w => w.charAt(0).toUpperCase() + w.slice(1);
   const NEEDS_YOU = ['leak', 'roots', 'blockage', 'lab-review', 'zone', 'lab', 'nutrient', 'scout', 'problem', 'house-empties', 'zone-off'];
   function digest(week, current = {}) {
@@ -3799,7 +3949,9 @@
     const plant = ((week.read && week.read.crops) || []).filter(c => c.score !== null).map(c => ({ crop: c.crop, position: c.score, word: words[c.balance] }));
     const changes = [];
     const c = week.rows.climate;
-    const steered = week.lever === 'climate' || !!week.pace;
+    const { move } = week;
+    const acting = move.kind === 'move' ? move.first : null;
+    const steered = !!acting && acting.lever === 'climate';
     if (c && c.status === 'ok') {
       for (const what of ['night', 'day']) {
         const from = finite(current[what]) ? current[what] : null;
@@ -3809,7 +3961,8 @@
         changes.push({ module: 'climate', what: 'dayHeat', from: current.dayHeat, to: c.dayHeat.target, picture: 'thermometer' });
       }
     }
-    for (const z of week.rows.water) if (z.status === 'ok' && week.lever === 'water' && z.timing && z.timing.lean) changes.push({ module: 'water', what: 'last run', unitId: z.unitId, to: z.lastRunHoursBeforeSunset, shift: z.timing.lean, picture: 'clock' });
+    for (const z of week.rows.water) if (z.status === 'ok' && z.timing && z.timing.lean) changes.push({ module: 'water', what: 'last run', unitId: z.unitId, to: z.lastRunHoursBeforeSunset, shift: z.timing.lean, picture: 'clock' });
+    for (const t of week.tasks) if (t.kind === 'move' || t.kind === 'fill') changes.push({ module: t.kind === 'fill' ? 'feed' : 'hand', what: t.kind, from: null, to: acting.label, picture: t.kind === 'fill' ? 'jug' : 'hand' });
     for (const t of week.tasks) if (t.kind === 'dial' || t.kind === 'recipe') changes.push({ module: 'feed', what: t.kind, from: t.from, to: t.to, picture: 'jug' });
     for (const z of week.rows.water) if (z.call && z.call.why === 'too-wet') changes.push({ module: 'water', what: 'hold', unitId: z.unitId, days: z.call.nextRunDays, picture: 'drop-off' });
     for (const z of week.rows.water) {
@@ -3817,38 +3970,41 @@
       changes.push({ module: 'water', what: z.call.action, unitId: z.unitId, oneOff: z.call.oneOff, date: z.call.date, picture: z.call.run ? 'drop' : 'drop-off' });
     }
     const needsYou = week.tasks.filter(t => NEEDS_YOU.includes(t.kind)).map(t => t.text);
-    const split = week.flags.find(f => f.code === 'crops-disagree');
-    let headline;
-    if (week.mode === 'guard') headline = 'Empty house: frost guard only';
-    else if (week.mode === 'hand') headline = 'Set by hand: nothing changes';
-    else if (split) headline = split.leans.filter(l => l.lean).map(l => `${cap(l.crop)} to ${l.lean > 0 ? 'fruit' : 'leaf'}`).join(', ') + ': each by its own water';
-    else if (week.direction && week.lever) {
-      const how = { climate: { leaf: 'cooler days', fruit: 'warmer days' }, water: { leaf: 'water later in the day', fruit: 'finish watering earlier' }, feed: { leaf: 'softer feed', fruit: 'stronger feed' } };
-      headline = `${week.direction === 'leaf' ? 'Grow more leaf' : 'Push to fruit'}: ${how[week.lever][week.direction]}`;
-    } else if (week.pace > 0) headline = 'Speed up: a little warmer, day and night';
-    else if (week.pace < 0) headline = 'Slow down: a little cooler, day and night';
-    else headline = 'On track: hold steady';
-    const doing = { fruity: 'putting too much into fruit', leafy: 'putting too much into leaves', balanced: 'growing evenly' };
-    const plainAct = { climate: { leaf: 'Slightly cooler days, so they grow more leaf', fruit: 'Slightly warmer days, so they set more fruit' },
-      water: { leaf: 'Water a little later in the day, so they grow more leaf', fruit: 'Stop watering a little earlier, so they set more fruit' },
-      feed: { leaf: 'A slightly weaker feed, so they grow more leaf', fruit: 'A slightly stronger feed, so they set more fruit' } };
-    const named = list => list.map(p => (p.crop === 'tomato' ? 'tomatoes' : p.crop === 'pepper' ? 'peppers' : p.crop === 'cucumber' ? 'cucumbers' : p.crop)).join(' and ');
-    // a steer's sentence names the crops it is for, not those read: a missed walk holds the steer and reads none, and a crop without a head to measure has a pace alone
-    const leaning = week.leans.filter(l => (week.direction === 'leaf' ? l.lean < 0 : l.lean > 0));
-    // a pace is the house's: the crops read that way this week, or with none read the only crop in the house; else which crop it is for is not known, or it is easing off
-    const paceRead = ((week.read && week.read.crops) || []).filter(x => finite(x.paceScore));
-    const paced = paceRead.length ? paceRead.filter(x => x.pace === (week.pace > 0 ? 'slow' : 'fast')) : week.leans.length === 1 ? week.leans : [];
+    const cropsOf = list => list.map(crop => MOVE_CROP_LABELS[crop].plural).join(' and ');
+    const LOOKS = { '-1': 'Lean', 0: 'Balanced', 1: 'Lush' };
+    const lookWord = look => LOOKS[Math.sign(look)];
     const cantTell = week.missed === 2 || week.missed === 'never' || (week.flags.some(f => f.code === 'probe-unstable') && !plant.length);
+    let headline = 'On track: hold steady';
     let say;
-    if (week.mode === 'guard') say = { plant: 'Nothing is growing here', action: 'Only frost protection is on' };
-    else if (cantTell) say = { plant: "We can't tell how they're doing", action: week.missed === 'never' ? 'Do a first farm walk to get advice' : 'No farm walk for two weeks. Do one to get advice again' };
-    else if (week.mode === 'hand') say = { plant: 'You are in charge here', action: 'Nothing changes until your date' };
-    else if (split) say = { plant: `${cap(named(split.leans.filter(l => l.lean)))} want opposite things`, action: 'Each gets its own watering time' };
-    else if (week.direction && week.lever) say = { plant: `Your ${named(leaning)} are ${doing[week.direction === 'leaf' ? 'fruity' : 'leafy']}`, action: plainAct[week.lever][week.direction] };
-    else if (week.pace) say = { plant: paced.length ? `Your ${named(paced)} are growing a little ${week.pace > 0 ? 'slowly' : 'fast'}` : 'Carrying on from last week', action: week.pace > 0 ? 'A touch warmer, day and night' : 'A touch cooler, day and night' };
-    else say = { plant: plant.length ? `Your ${named(plant)} are growing evenly` : 'All steady', action: 'Nothing to change this week' };
+    if (week.mode === 'guard') {
+      headline = 'Empty house: frost guard only';
+      say = { plant: 'Nothing is growing here', action: 'Only frost protection is on' };
+    } else if (cantTell) {
+      say = { plant: "We can't tell how they're doing", action: week.missed === 'never' ? 'Do a first farm walk to get advice' : 'No farm walk for two weeks. Do one to get advice again' };
+    } else if (week.mode === 'hand') {
+      headline = 'Set by hand: nothing changes';
+      say = { plant: 'You are in charge here', action: 'Nothing changes until your date' };
+    } else if (acting) {
+      const { crop, dir, pace, eye } = move.lead;
+      const doing = pace ? (pace === 'slow' ? 'growing slowly' : 'growing fast') : dir > 0 ? 'putting too much into leaves' : 'putting too much into fruit';
+      headline = acting.label;
+      say = { plant: `Your ${cropsOf([crop])} are ${doing}${eye ? `, by your eye as ${eye.pairs} stem checks correct it` : ''}`, action: `${acting.label}: ${acting.how.replace(/\.$/, '')}`, why: acting.why };
+    } else if (move.kind === 'stuck') {
+      headline = 'No move left: wait';
+      say = { plant: `Your ${cropsOf([move.lead.crop])} are still ${move.lead.pace ? 'off their pace' : lookWord(move.lead.look)}`, action: 'Nothing changes this week: every way is ruled out', why: move.ways.map(x => `${x.label}: ${x.ruledOut}`).join(' ') };
+    } else if (move.disagree.length) {
+      const { crop, look, stems } = move.disagree[0];
+      headline = 'Wait: your eye and the stems disagree';
+      say = { plant: `You said ${lookWord(look)} for the ${cropsOf([crop])}; the stems say ${stems}`, action: 'Nothing changes until the next walk' };
+    } else if (move.kind === 'watch') {
+      headline = 'Wait: not sure yet';
+      say = { plant: move.off.map(x => `Your ${cropsOf([x.crop])} look ${lookWord(x.look)}`).join('. '), action: 'Nothing changes until a second sign or the next walk' };
+    } else {
+      const read = Object.keys(move.looks);
+      say = { plant: read.length ? `Your ${cropsOf(read)} are growing evenly` : week.missed ? 'No farm walk this week' : 'All steady', action: 'Nothing to change this week' };
+    }
     const midday = week.rows.water.find(z => z.call?.why === 'turgor');
-    if (midday && (!week.lever || week.lever === 'water')) {
+    if (midday && !acting) {
       headline = midday.call.action;
       say = { plant: midday.call.run ? 'The plants flagged and the meter is low' : 'Still limp by evening on damp ground', action: headline };
     }
@@ -3856,9 +4012,10 @@
     const status = cantTell ? 'cant-tell' : act ? 'act' : needsYou.length ? 'needs-you' : week.mode === 'hand' ? 'held' : 'ok';
     const jobs = (week.jobs || []).map(j => ({ id: j.id, crop: j.crop, label: j.label, how: j.how, why: j.why, picture: j.picture, again: !!j.again, end: !!j.end, replies: Object.keys(REPLIES) }));
     const ending = week.end ? { comingOut: week.end.comingOut, empties: week.end.empties, refills: week.end.refills } : null;
-    const basis = { by: week.measured === false ? 'age-and-light' : week.measured ? 'heads' : null, adviceOnly: week.measured === false };
+    const byEye = week.measured === false && Object.keys(move.looks).length > 0;
+    const basis = { by: byEye ? 'eye' : week.measured === false ? 'age-and-light' : week.measured ? 'heads' : null, adviceOnly: week.measured === false && !byEye };
     return { gardenId: week.gardenId, date: week.date, status, headline, say, plant, changes, needsYou, approve: act, jobs, ending, basis,
-      why: { mode: week.mode, note: week.note, lean: week.lean, lever: week.lever, pace: week.pace, climate: c && c.status === 'ok' ? { night: c.night.layers, day: c.day.layers, ...(c.dayHeat ? { dayHeat: c.dayHeat.layers } : {}) } : null, envelope: week.envelope, flags: week.flags } };
+      why: { mode: week.mode, note: week.note, move: acting ? { id: acting.id, lever: acting.lever } : null, climate: c && c.status === 'ok' ? { night: c.night.layers, day: c.day.layers, ...(c.dayHeat ? { dayHeat: c.dayHeat.layers } : {}) } : null, envelope: week.envelope, flags: week.flags } };
   }
 
   /* ================= What the screens show (outputs) =================
@@ -3867,7 +4024,7 @@
      - houseCard: the house card's rows, each with a status dot and a word, closed; the chart data rides along for the open row;
      - sectionSignals: for the whole farm on a date, what each part of the planner shows (Map, Timeline, Tasks, Loose ends,
        Forecast, Seeds, crew sheet, Houses). Statuses are the digest's: act, needs-you, ok, held, cant-tell, none. */
-  const WEEK_STEER = { climate: 'thermometer', water: 'clock', feed: 'jug' };
+  const WEEK_STEER = { climate: 'thermometer', water: 'clock', feed: 'jug', hand: 'hand' };
   /* weeks: [{ week: weekPlan(), digest: digest(week), answers: answerWork().lines }] for one house, oldest first. */
   function seasonSeries(weeks) {
     const rows = [];
@@ -3877,13 +4034,18 @@
       const d = w.digest || digest(wk, {});
       const crops = {};
       for (const c of (wk.read && wk.read.crops) || []) if (c.score !== null) crops[c.crop] = { score: c.score, balance: c.balance };
-      const worked = prev && wk.read ? answered(prev, { score: wk.read.score, paceScore: wk.read.paceScore }) : null;
-      const steer = wk.lever && wk.direction ? { lever: wk.lever, direction: wk.direction, picture: WEEK_STEER[wk.lever] } : null;
+      const now = lead => (lead.pace ? (wk.read && wk.read.pace ? PACE_DIR[wk.read.pace] : undefined) : wk.move.looks[lead.crop]);
+      const value = prev ? now(prev.lead) : undefined;
+      // as judgeMoves has it, from the weeks given; a slow move is not judged by the next walk
+      const worked = value === undefined || prev.slow ? null : Math.sign(value) !== prev.lead.dir || Math.abs(value) < Math.abs(prev.lead.pace ? 1 : prev.lead.look);
+      const { kind, lead, first } = wk.move;
+      const steer = kind === 'move' ? { id: first.id, label: first.label, lever: first.lever, crop: lead.crop, dir: lead.dir, picture: WEEK_STEER[first.lever] } : null;
       const ans = w.answers || [];
-      rows.push({ date: wk.date, status: d.status, score: wk.read ? wk.read.score : null, crops, lean: wk.lean, pace: wk.pace, paceLever: wk.paceLever || null, steer,
+      rows.push({ date: wk.date, status: d.status, score: wk.read ? wk.read.score : null, crops, steer,
         answered: worked, problems: ((wk.problems || {}).tasks || []).length, jobs: { done: ans.filter(a => a.reply === 'done' || a.reply === 'some').length, of: ans.length },
         missed: wk.missed || 0, mode: wk.mode });
-      if (wk.read && (wk.read.score !== null || wk.read.paceScore !== null)) prev = { intent: wk, read: wk.read };
+      if (steer) prev = { lead, slow: first.slow };
+      else if (value !== undefined) prev = null;
     }
     const steered = rows.filter(r => r.steer);
     return { weeks: rows, summary: { walks: rows.filter(r => r.score !== null).length, missed: rows.filter(r => r.missed).length, steers: steered.length,
@@ -3892,6 +4054,7 @@
   /* The house card, closed: one row per part, each a status and a word; `chart` names the series the open row draws. */
   function houseCard(week, current = {}) {
     const d = digest(week, current);
+    const acting = week.move.kind === 'move' ? week.move.first : null;
     const row = (key, status, word, chart = null) => ({ key, status, word, chart });
     const plantWord = d.plant.length ? d.plant.map(p => `${p.crop}: ${p.word}`).join(' · ') : d.status === 'cant-tell' ? "can't tell: no recent walk" : 'not read';
     const clim = week.rows.climate;
@@ -3901,11 +4064,11 @@
     const proposed = week.rows.water.some(z => z.proposedZone && z.status === 'ok');
     const nextRun = week.rows.water.map(z => z.call && z.call.nextRunDays).filter(finite).sort((a, b) => a - b)[0];
     const midday = week.rows.water.find(z => z.call?.why === 'turgor');
-    const waterWord = midday ? midday.call.action : held ? `too wet: held about ${held.call.nextRunDays} days` : proposed ? 'zone not set' : week.lever === 'water' ? 'watering time steered' : finite(nextRun) ? `next run in ${nextRun} days` : 'by light';
+    const waterWord = midday ? midday.call.action : held ? `too wet: held about ${held.call.nextRunDays} days` : proposed ? 'zone not set' : acting && acting.lever === 'water' ? acting.label : finite(nextRun) ? `next run in ${nextRun} days` : 'by light';
     const dial = week.tasks.find(t => t.kind === 'dial');
     const recipe = week.tasks.find(t => t.kind === 'recipe');
     const feedOn = week.rows.feed.some(f => f.status === 'ok');
-    const feedWord = dial ? `dial ${dial.from} → ${dial.to}` : recipe ? `${recipe.to} mix next` : feedOn ? 'in band' : 'follows stage';
+    const feedWord = acting && acting.lever === 'feed' && !dial ? acting.label : dial ? `dial ${dial.from} → ${dial.to}` : recipe ? `${recipe.to} mix next` : feedOn ? 'in band' : 'follows stage';
     const probs = (week.problems || {}).tasks || [];
     const lab = week.tasks.find(t => t.kind === 'lab' || t.kind === 'lab-review');
     const root = week.rows.root || {};
@@ -3915,7 +4078,7 @@
       row('plants', d.status === 'cant-tell' ? 'cant-tell' : d.plant.some(p => p.word !== 'on track') ? 'act' : 'ok', plantWord, 'position'),
       row('climate', climChange.length && d.approve ? 'act' : week.mode === 'guard' ? 'held' : 'ok', climWord, 'climate-band'),
       row('water', held ? 'held' : proposed ? 'needs-you' : 'ok', waterWord, 'soil-account'),
-      row('feed', dial || recipe ? 'needs-you' : 'ok', feedWord, 'root-ec'),
+      row('feed', dial || recipe || (acting && acting.lever === 'feed') ? 'needs-you' : 'ok', feedWord, 'root-ec'),
       row('problems', probs.some(t => t.urgent) ? 'act' : probs.length ? 'needs-you' : 'ok', probs.length ? probs.map(t => (PROBLEMS[t.code] || {}).label || t.code).join(', ') : 'nothing seen', 'problem-strip'),
       row('lab', lab ? 'needs-you' : 'ok', lab ? lab.text : root.ec !== null && root.ec !== undefined ? `root zone ${root.ec} mS/cm (${root.source})` : 'no reading', 'root-ec'),
       row('jobs', (week.jobs || []).length ? 'needs-you' : 'none', (week.jobs || []).length ? `${week.jobs.length} this week` : 'none', 'jobs'),
@@ -4503,8 +4666,8 @@
      makes the change (owner, Dec 15; the contract is #480's). freezeGuard is Houses' own rule as an early check (every heat
      stage in AUTO on at 34 °F or warmer in Houses A and B, 50 °F in the Glass GH, one stage at least in AUTO); Houses' stands. */
   const HOUSES = { heatOnFloor: { a: 34, b: 34, glass: 50 } };
-  /* The week's air targets (°F): night and day by the week's light, the light step's range, the lean and pace steps, the crops'
-     floor and ceiling. Nothing without a climate proposal. */
+  /* The week's air targets (°F): night and day by the week's light, the light step's range, the week's move where it is the
+     climate's (with its days, where it is not the week), the crops' floor and ceiling. Nothing without a climate proposal. */
   function toHouses(week) {
     const c = week && week.rows && week.rows.climate;
     if (!c || c.status !== 'ok') {
@@ -4521,8 +4684,7 @@
       night: c.night.target,
       day: c.day.target,
       range: week.envelope,
-      lean: c.lean,
-      pace: c.pace,
+      move: c.step ? { ...c.step, days: week.move.first.lands.days || null } : null,
       limits,
       canSend: !!c.canSend,
       blockedBy: c.blockedBy || []
@@ -4941,9 +5103,9 @@
       action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
   }
 
-  const api = { doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, paceStep, deriveEvents, PACE_STEP,
-    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, chooseLever, feltIn,
-    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove,
+  const api = { doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
+    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
+    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveWay, stepOn,
     weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,

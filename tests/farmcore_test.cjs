@@ -25,7 +25,7 @@ const A = 'g-house-a', B = 'g-house-b', DATE = '2027-05-13';
 const bedOfCrop = (g, crop, date = DATE) => F.units(eng, g, date).climate.occupants.find(o => o.crop === crop).bedId;
 const ZONES_B = () => ({ zones: { zp: { id: 'zp', gardenId: B, name: 'Peppers', beds: [bedOfCrop(B, 'pepper')] }, zc: { id: 'zc', gardenId: B, name: 'Cucumber', beds: [bedOfCrop(B, 'cucumber')] } } });
 const targetsB = e => F.targetsOf(e, F.units(e, B, DATE).climate.occupants);   // main's crop targets (waterfeed.cropTargetFor)
-const thinTomatoes = (u) => u.climate.occupants.filter(o => o.crop === 'tomato').map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: 8 }));
+const thinTomatoes = (u) => u.climate.occupants.filter(o => o.crop === 'tomato').map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: 7.5 }));
 
 // ── who stands where, through the engine ──
 t('House A with no zones set gets one proposed zone for its one crop; its tomatoes are read from the engine', () => {
@@ -93,21 +93,33 @@ t('House B compromise: the night never under the cucumber floor, the day never o
   const sum = l => Object.values(l).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(sum(c.night.layers) - c.night.target) < 0.11);
 });
-t('thin heads read as running to fruit; the lean steps toward leaf and the day comes down', () => {
+t('thin heads read as running to fruit; the week\'s move is Cooler days, and only the day comes down, never under where a dull day vents', () => {
   const u = F.units(eng, A, DATE), entries = thinTomatoes(u);
   assert.strictEqual(F.readHouse({ date: DATE, entries }, [], u.climate.occupants).balance, 'fruity');
   const w = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, entries }, forecast: { sun: 0.5 } });
-  assert.deepStrictEqual([w.lean, w.direction, w.lever], [-1, 'leaf', 'climate']);
-  assert.ok(w.rows.climate.day.target < F.climateFor(u.climate, { sun: 0.5, lean: 0 }).day.target);
+  const flat = F.climateFor(u.climate, { sun: 0.5 });
+  assert.deepStrictEqual([w.mode, w.move.first.id, w.rows.climate.night.target - flat.night.target, w.rows.climate.day.layers.move], ['lean', 'close', 0, -2.5]);
+  assert.strictEqual(w.rows.climate.day.target, 70);
+  assert.strictEqual(w.move.first.how, 'Vents open 2.5° sooner. Nights the same.', 'the words say what the target does, not the guide\'s 3');
+  // on a dull week the day already stands there: a move that would change nothing is no move
+  const dull = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, entries }, forecast: { sun: 0 } }).move.ways.find(x => x.id === 'close');
+  assert.match(dull.ruledOut, /already at the limit/);
 });
-t('pace: clusters below a variety\'s normal warm day and night by a step', () => {
+t('pace: clusters below a variety\'s normal, with every crop Balanced, are the week\'s move: day and night warmer by the guide\'s step', () => {
   const u = F.units(eng, A, DATE);
   const entry = n => u.climate.occupants.map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: 11, newClusters: n }));
   const past = ['2027-04-29', '2027-05-06'].map(d => ({ date: d, gardenId: A, entries: entry(1) }));
-  const w = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: entry(0) }, checkins: past, forecast: { sun: 0.5 } });
-  assert.deepStrictEqual([w.read.pace, w.pace, w.rows.climate.night.layers.pace], ['slow', 1, 2.5]);
-  assert.strictEqual(F.climateFor(F.units(eng, B, DATE).climate, { sun: 0.5, lean: 0, pace: 1 }).night.layers.pace, 1);
-  assert.deepStrictEqual([F.paceStep(2, 'slow'), F.paceStep(2, 'on')], [2, 1]);
+  const at = (n, more) => F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: entry(n) }, checkins: past, forecast: { sun: 0.5 }, ...more });
+  const w = at(0);
+  assert.deepStrictEqual([w.read.pace, w.move.first.id, w.move.lead.dir, w.rows.climate.night.layers.move, w.rows.climate.day.layers.move], ['slow', 'faster', 1, 2.5, 2.5]);
+  const fast = at(4);
+  assert.deepStrictEqual([fast.move.first.id, fast.move.lead.dir, fast.rows.climate.night.layers.move], ['slower', -1, -2.5]);
+  // a crop off and waited for: the speed waits too
+  const waits = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: entry(0).map(e => ({ ...e, headMm: undefined, headScale: 1 })) }, checkins: past, forecast: { sun: 0.5 } });
+  assert.deepStrictEqual([waits.read.pace, waits.move.kind, waits.rows.climate.step], ['slow', 'watch', null]);
+  // still slow a week after the step was kept: it did not answer, so it is not offered again
+  const again = at(0, { pastMoves: [{ date: '2027-05-03', id: 'faster', crop: w.move.lead.crop, dir: 1 }], checkins: [{ ...past[0], date: '2027-04-22' }, { ...past[0] }, { ...past[1], entries: entry(0) }] });
+  assert.deepStrictEqual([again.move.kind, /May 3/.test(again.move.ways[0].ruledOut), again.rows.climate.night.layers.move], ['stuck', true, 0]);
 });
 
 // ── readings ──
@@ -116,25 +128,20 @@ t('a variety that always runs thick is judged against its own normal', () => {
   assert.strictEqual(F.readPlant({ varietyId: 'v', headMm: 12.8 }, h, p).balance, 'balanced');
   assert.strictEqual(F.readPlant({ varietyId: 'v', headMm: 12.8 }, [], p).balance, 'leafy');
 });
-t('head by slider: past ±1 reads fruity or leafy; the caliper corrects the eye; together the caliper wins', () => {
+t('head by slider: past ±1 reads fruity or leafy; the caliper corrects the eye from three checks on; together the caliper wins', () => {
   const p = F.profileOf('tomato');
   const h = [{ varietyId: 'v', headMm: 10.5 }, { varietyId: 'v', headMm: 11 }];
   assert.strictEqual(F.readPlant({ varietyId: 'v', headScale: -1.5 }, h, p).balance, 'fruity');
-  const eyed = [{ varietyId: 'v', headMm: 11, headScale: -1 }, { varietyId: 'v', headMm: 11, headScale: -1 }];
+  const eyed = Array.from({ length: 3 }, () => ({ varietyId: 'v', headMm: 11, headScale: -1 }));
+  assert.strictEqual(F.eyeBias(eyed.slice(1), 'v', p), null, 'two checks correct nothing');
   assert.strictEqual(F.eyeBias(eyed, 'v', p).bias, -1);
   assert.deepStrictEqual(F.readPlant({ varietyId: 'v', headScale: -1.5 }, eyed, p).balance, 'balanced');
   assert.strictEqual(F.readPlant({ varietyId: 'v', headMm: 11, headScale: -2 }, h, p).basis, 'variety normal');
 });
-t('modes: a missed walk holds the plan a week; two fall back to follow; no crop is guard', () => {
-  assert.strictEqual(F.modeOf({ lean: -1, mode: 'lean', lastCheckin: '2027-05-03' }, DATE, true).held, true);
-  assert.deepStrictEqual(['mode', 'lean'].map(k => F.modeOf({ lean: -1, mode: 'lean', lastCheckin: '2027-04-20' }, DATE, true)[k]), ['follow', 0]);
+t('modes: a missed walk holds no move over, one or two; set by hand holds to its day; no crop is guard', () => {
+  assert.deepStrictEqual(['2027-05-03', '2027-04-20'].map(lastCheckin => F.modeOf({ mode: 'lean', lastCheckin }, DATE, true)).map(m => [m.mode, m.missed]), [['follow', 1], ['follow', 2]]);
+  assert.deepStrictEqual([DATE, '2027-05-12'].map(until => F.modeOf({ mode: 'hand', until, lastCheckin: DATE }, DATE, true).mode), ['hand', 'follow']);
   assert.strictEqual(F.modeOf({}, DATE, false).mode, 'guard');
-});
-t('one lever at a time, fastest first, moving on only when the plant did not answer', () => {
-  const on = ['climate', 'water', 'feed'];
-  assert.strictEqual(F.chooseLever({ direction: 'fruit', enabled: on }), 'climate');
-  assert.strictEqual(F.chooseLever({ direction: 'fruit', enabled: on, last: { lever: 'climate', direction: 'fruit', answered: false } }), 'water');
-  assert.strictEqual(F.chooseLever({ direction: 'leaf', enabled: on, last: { lever: 'water', direction: 'fruit', answered: false } }), 'climate');
 });
 
 // ── water and feed ──
@@ -149,13 +156,6 @@ t('water: light scales the run; a later last run is refused on a damp night', ()
   assert.ok(Math.abs(F.waterFor(z, { sun: 0.9 }).factor / F.waterFor(z, { sun: 0.1 }).factor - 3) < 0.1);   // factors are rounded to 0.01
   assert.strictEqual(F.waterFor(z, { sun: 0.5, lean: -1 }).lastRunHoursBeforeSunset, 3);
   assert.strictEqual(F.waterFor(z, { sun: 0.5, lean: -1, dewRisk: true }).lastRunHoursBeforeSunset, 4);
-});
-t('crops that pull apart: climate and the shared Dosatron hold; each crop steers through its own zone', () => {
-  const w = F.weekPlan({ engine: withWater(ZONES_B()), gardenId: B, date: DATE, links: { [B]: { method: 'bag' } }, state: { leanByCrop: { pepper: 1, cucumber: -1 }, lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 }, levers: ['climate', 'water', 'feed'] });
-  assert.deepStrictEqual([w.agree, w.lever, w.rows.climate.lean], [false, 'water', 0]);
-  assert.strictEqual(w.rows.water.find(z => z.unitId === 'zp').lastRunHoursBeforeSunset, 3);
-  assert.strictEqual(w.rows.water.find(z => z.unitId === 'zc').lastRunHoursBeforeSunset, 1);
-  assert.ok(/Pepper to fruit/.test(F.digest(w, {}).headline));
 });
 t('FAO-56: Table 22 depletion at 5 mm a day, more allowed when the crop drinks less; a squeeze test overrules the account', () => {
   assert.deepStrictEqual([F.depletionP('tomato', 5), F.depletionP('pepper', 5), F.depletionP('cucumber', 5), F.depletionP('tomato', 2)], [0.4, 0.3, 0.5, 0.52]);
@@ -195,13 +195,13 @@ t('a house where a crop already in stands past the others\' day out does not emp
   assert.ok(tun.lastOut && tun.empties === null, JSON.stringify(tun));
 });
 t('six weeks before the tomatoes come out the plants are topped; not before, and not once it is done', () => {
-  const week = { read: { crops: [{ crop: 'tomato' }] }, state: { leanByCrop: { tomato: -1 } }, flags: [], problems: { tasks: [] } };
+  const week = { read: { crops: [{ crop: 'tomato' }] }, flags: [], problems: { tasks: [] } };
   const near = F.cropWork(week, { daysToOut: { tomato: 30 } });
   assert.ok(near.some(j => j.id === 'topPlants' && j.end));
   assert.ok(!near.some(j => j.id === 'thinClusters' || j.id === 'suckers'), 'no steering or side shoots on a crop being finished');
   assert.ok(!F.cropWork(week, { daysToOut: { tomato: 60 } }).some(j => j.id === 'topPlants'));
   assert.ok(!F.cropWork(week, { daysToOut: { tomato: 30 }, done: ['topPlants:tomato'] }).some(j => j.id === 'topPlants'));
-  assert.ok(!F.cropWork({ ...week, read: { crops: [{ crop: 'pepper' }] }, state: {} }, { daysToOut: { pepper: 30 } }).some(j => j.id === 'topPlants'));
+  assert.ok(!F.cropWork({ ...week, read: { crops: [{ crop: 'pepper' }] } }, { daysToOut: { pepper: 30 } }).some(j => j.id === 'topPlants'));
 });
 t('in the week plan: House A in late December offers frost guard from its empty day, asks no lab even when one is overdue, and tops nothing so late', () => {
   const w = F.weekPlan({ engine: eng, gardenId: A, date: '2027-12-27', state: { lastCheckin: '2027-12-20' }, forecast: { sun: 0.3 }, labOverdue: true });
@@ -253,10 +253,15 @@ t('in the week plan: edema stops the later watering the cucumber steer asked for
   assert.deepStrictEqual([zc.lastRunHoursBeforeSunset, zc.soil.state, zc.call.why], [2, 'saturated', 'too-wet']);
   assert.ok(F.digest(w, {}).changes.some(c => c.what === 'hold'));
 });
-t('crop work: running to fruit thins clusters and keeps leaves; damp air strips leaves elsewhere; a job not done twice drops', () => {
-  const week = { read: { crops: [{ crop: 'tomato' }, { crop: 'cucumber' }] }, state: { leanByCrop: { tomato: -1 } }, flags: [{ code: 'keep-air-drier' }], problems: { tasks: [] } };
-  assert.deepStrictEqual(F.cropWork(week, {}).map(j => `${j.id}:${j.crop}`), ['thinClusters:tomato', 'keepLeaves:tomato', 'lowerLeaves:cucumber', 'suckers:tomato']);
-  const bal = { read: { crops: [{ crop: 'tomato' }] }, state: { leanByCrop: { tomato: 0 } }, flags: [], problems: { tasks: [] } };
+/** A week whose one move is Less fruit, as houseMove gives it. */
+const LESS_FRUIT = { kind: 'move', lead: { crop: 'tomato', look: -1, dir: -1 }, first: { id: 'fewer', lever: 'hand', how: 'Leave 3 per new cluster, not 4.' }, looks: { tomato: -1 } };
+t('crop work: clusters are thinned only where Less fruit is the week\'s move, in its own figure; damp air strips no leaves off a crop running to fruit; a job not done twice drops', () => {
+  const week = { read: { crops: [{ crop: 'tomato' }, { crop: 'cucumber' }] }, move: LESS_FRUIT, flags: [{ code: 'keep-air-drier' }], problems: { tasks: [] } };
+  assert.deepStrictEqual(F.cropWork(week, {}).map(j => `${j.id}:${j.crop}`), ['thinClusters:tomato', 'lowerLeaves:cucumber', 'suckers:tomato']);
+  assert.strictEqual(F.cropWork(week, {})[0].how, 'Leave 3 per new cluster, not 4.');
+  const waits = { ...week, move: { kind: 'watch', lead: null, first: null, looks: { tomato: -1 } } };
+  assert.deepStrictEqual(F.cropWork(waits, {}).map(j => `${j.id}:${j.crop}`), ['lowerLeaves:cucumber', 'suckers:tomato'], 'a week told to wait thins nothing');
+  const bal = { read: { crops: [{ crop: 'tomato' }] }, flags: [], problems: { tasks: [] } };
   assert.ok(F.cropWork(bal, { leafCount: { tomato: 22 }, lastAnswers: [{ id: 'lowerLeaves', crop: 'tomato', reply: 'not' }] }).find(j => j.id === 'lowerLeaves').again);
   assert.ok(!F.cropWork(bal, { leafCount: { tomato: 22 }, lastAnswers: [{ id: 'lowerLeaves', crop: 'tomato', reply: 'not', repeated: true }] }).some(j => j.id === 'lowerLeaves'));
 });
@@ -307,11 +312,11 @@ t('digest: House A comes down to one sentence, a crop dot, one change and an app
   const u = F.units(eng, A, DATE);
   const w = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: thinTomatoes(u) }, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
   const d = F.digest(w, { night: w.rows.climate.night.target, day: w.rows.climate.day.target + 2 });
-  assert.strictEqual(d.headline, 'Grow more leaf: cooler days');
+  assert.strictEqual(d.headline, 'Cooler days');
   assert.deepStrictEqual(d.changes.map(c => [c.what, c.from - c.to]), [['day', 2]]);
   assert.deepStrictEqual([d.status, d.approve, d.plant[0].word], ['act', true, 'running to fruit']);
-  assert.deepStrictEqual(d.say, { plant: 'Your tomatoes are putting too much into fruit', action: 'Slightly cooler days, so they grow more leaf' });
-  assert.ok(d.jobs.some(j => j.id === 'thinClusters') && d.jobs[0].replies.length === 4);
+  assert.deepStrictEqual(d.say, { plant: 'Your full-size tomatoes are putting too much into fruit', action: 'Cooler days: Vents open 2.5° sooner. Nights the same', why: 'Day and night closer together puts more into leaf and stem.' });
+  assert.ok(d.jobs.length && !d.jobs.some(j => j.id === 'thinClusters') && d.jobs[0].replies.length === 4, 'no second move among the jobs');
 });
 t('digest: nothing to change says so; two missed walks say "can\'t tell" and offer nothing to approve', () => {
   const w = F.weekPlan({ engine: eng, gardenId: A, date: DATE, state: { lastCheckin: DATE }, forecast: { sun: 0.5 } });
@@ -320,58 +325,30 @@ t('digest: nothing to change says so; two missed walks say "can\'t tell" and off
   const stale = F.digest(F.weekPlan({ engine: eng, gardenId: A, date: DATE, state: { lastCheckin: '2027-04-20' }, forecast: { sun: 0.5 } }), {});
   assert.deepStrictEqual([stale.status, stale.approve], ['cant-tell', false]);
 });
-t('digest: a steer names the crops it is for, read this week or not: a lean or a pace held over a missed walk, and a pace read on a crop whose heads are not measured', () => {
-  const say = (gardenId, state, checkin) => F.digest(F.weekPlan({ engine: eng, gardenId, date: DATE, checkin, state: { lastCheckin: '2027-05-04', ...state }, forecast: { sun: 0.5 } })).say.plant;
-  const named = text => ['tomatoes', 'cucumbers', 'peppers'].filter(crop => text.includes(crop));
-  assert.deepStrictEqual(named(say(A, { mode: 'lean', lean: -1, leanByCrop: { tomato: -1 } })), ['tomatoes']);
-  assert.deepStrictEqual(named(say(A, { mode: 'follow', lean: 0, pace: 1 })), ['tomatoes']);
-  assert.deepStrictEqual(named(say(B, { mode: 'lean', lean: 1, leanByCrop: { pepper: 2, cucumber: 0 } })), ['peppers']);
-  const pepper = F.units(eng, B, DATE).climate.occupants.find(o => o.crop === 'pepper');
-  const key = F.profileOf('pepper').plant.pace;
-  const entry = n => ({ plantingId: pepper.plantingId, varietyId: pepper.varietyId, [key]: n });
-  const past = ['2027-04-22', '2027-04-29'].map(date => ({ date, gardenId: B, entries: [entry(9)] }));
-  const paced = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkin: { date: DATE, gardenId: B, entries: [entry(0)] }, checkins: past, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
-  assert.deepStrictEqual([paced.pace, named(F.digest(paced).say.plant)], [1, ['peppers']]);
-});
-t('digest: of two crops read, only the one growing slowly or fast is said to be; where a pace is held or easing off and no crop is known to be off its pace, none is', () => {
-  const crops = ['pepper', 'cucumber'];
-  const plants = crops.map(crop => F.units(eng, B, DATE).climate.occupants.find(o => o.crop === crop));
-  const entries = clusters => plants.map((o, i) => ({ plantingId: o.plantingId, varietyId: o.varietyId, newClusters: clusters[i] }));
-  const checkins = ['2027-04-22', '2027-04-29'].map(date => ({ date, gardenId: B, entries: entries([4, 4]) }));
-  /** The crops said to be off their pace, and the pace the house is steered by; each normally opens 4 clusters a week. */
-  const said = (clusters, pace = 0) => {
-    const w = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkins, checkin: clusters && { date: DATE, gardenId: B, entries: entries(clusters) }, state: { lastCheckin: '2027-05-04', pace }, forecast: { sun: 0.5 } });
-    const { plant } = F.digest(w).say;
-    return [w.pace, crops.filter(crop => plant.includes(crop))];
-  };
-  assert.deepStrictEqual([said([0, 4]), said([4, 0]), said([0, 0])], [[1, ['pepper']], [1, ['cucumber']], [1, crops]]);
-  assert.deepStrictEqual([said([8, 4]), said([4, 8])], [[-1, ['pepper']], [-1, ['cucumber']]]);
-  assert.deepStrictEqual([said([4, 4], 2), said([4, 4], -2), said([8, 8], 2), said(undefined, 1)], [[1, []], [-1, []], [1, []], [1, []]]);
-});
-t('"did it work": the house moved the steered way by a quarter of the scale', () => {
+t('"did it work", for a week kept with a lever before moves were: the house moved the steered way by a quarter of the scale', () => {
   const prev = { intent: { lever: 'climate', lean: -1 }, read: { score: -0.6 } };
   assert.deepStrictEqual([F.answered(prev, { score: -0.2 }), F.answered(prev, { score: -0.5 })], [true, false]);
 });
 
 // ── what the screens show ──
-t('season series: a thin-headed week steers to leaf; heads back to normal the next week reads as "it worked"', () => {
+t('season series: a thin-headed week\'s move is named; heads back to normal the next week reads as "it worked"', () => {
   const u = F.units(eng, A, DATE);
   const heads = mm => u.climate.occupants.filter(o => o.crop === 'tomato').map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: mm }));
-  const w1 = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: heads(8) }, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
+  const w1 = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: heads(7.5) }, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
   const w2 = F.weekPlan({ engine: eng, gardenId: A, date: '2027-05-20', checkin: { date: '2027-05-20', gardenId: A, entries: heads(11) }, state: w1.state, forecast: { sun: 0.5 } });
   const s = F.seasonSeries([{ week: w1 }, { week: w2, answers: [{ id: 'thinClusters', reply: 'done' }, { id: 'suckers', reply: 'not' }] }]);
-  assert.deepStrictEqual(s.weeks.map(w => w.steer && w.steer.lever), ['climate', s.weeks[1].steer && s.weeks[1].steer.lever]);
+  assert.deepStrictEqual(s.weeks.map(w => w.steer && [w.steer.id, w.steer.lever, w.steer.crop, w.steer.dir]), [['close', 'climate', 'tomato', -1], null]);
   assert.strictEqual(s.weeks[0].crops.tomato.balance, 'fruity');
   assert.strictEqual(s.weeks[1].answered, true);
   assert.deepStrictEqual(s.weeks[1].jobs, { done: 1, of: 2 });
   assert.deepStrictEqual([s.summary.walks, s.summary.worked], [2, 1]);
 });
-t('a house of peppers and cucumbers: a pace step carries its lever and the next walk judges it; the screen is told it follows age and light, advice only', () => {
+t('a house of peppers and cucumbers: a pace move is judged by the next walk; the screen is told no head was read', () => {
   const occ = F.units(eng, B, DATE).climate.occupants.filter(o => o.crop);
   const walk = (date, n) => ({ date, gardenId: B, entries: occ.map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, newClusters: n })) });
   const past = [walk('2027-04-29', 2), walk('2027-05-06', 2)];
   const w1 = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkin: walk(DATE, 0), checkins: past, forecast: { sun: 0.5 } });
-  assert.deepStrictEqual([w1.lever, w1.pace, w1.paceLever], [null, 1, 'climate']);
+  assert.deepStrictEqual([w1.move.first.id, w1.move.lead.pace], ['faster', 'slow']);
   const w2 = F.weekPlan({ engine: eng, gardenId: B, date: '2027-05-20', checkin: walk('2027-05-20', 2), checkins: past.concat(walk(DATE, 0)), state: w1.state, forecast: { sun: 0.5 } });
   assert.strictEqual(F.seasonSeries([{ week: w1 }, { week: w2 }]).weeks[1].answered, true);
   assert.deepStrictEqual(F.digest(w1).basis, { by: 'age-and-light', adviceOnly: true });
@@ -441,7 +418,7 @@ t('a zone\'s water use for the day comes from the crops standing in it, weighted
 t('Houses gets the week\'s air targets, never set points; the freeze guard is an early check of Houses\' own rule', () => {
   const w = F.weekPlan({ engine: eng, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: thinTomatoes(F.units(eng, A, DATE)) }, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
   const h = F.toHouses(w);
-  assert.deepStrictEqual([h.night, h.day, h.lean, h.to], [w.rows.climate.night.target, w.rows.climate.day.target, -1, '2027-05-19']);
+  assert.deepStrictEqual([h.night, h.day, h.move, h.to], [w.rows.climate.night.target, w.rows.climate.day.target, { id: 'close', night: 0, day: -3, days: null }, '2027-05-19']);
   assert.ok(h.range.day[0] <= h.day && h.day <= h.range.day[1] && h.limits.floor <= h.night && h.day <= h.limits.ceiling, JSON.stringify(h));
   assert.strictEqual(F.toHouses(F.weekPlan({ engine: eng, gardenId: A, date: '2027-01-05', forecast: {} })), null, 'an empty house: nothing to hand over');
   assert.strictEqual(F.freezeGuard('a', { nitsp1: 38 }, [{ mode: 'AUTO', offset: 2 }]), null, 'the winter guard in force (38, heat on 36) passes');
@@ -469,11 +446,11 @@ t('the walk\'s time: budgeted from his own walks; over 20 min, pepper and cucumb
   const slow = F.walkBudget(route, { target: 60, history: [180, 200, 220].map(s => ({ step: 'soil', seconds: s })) });
   assert.ok(slow.minutes > easy.minutes, 'three timed soil checks of 3+ min replace the starting minute');
 });
-t('section signals: a walked house with no lever and no pace step is ok and asks nothing; the controller\'s figures by house make a change', () => {
+t('section signals: a walked house with no move is ok and asks nothing; the controller\'s figures by house make a change', () => {
   const zoned = withWater({ zones: { za: { id: 'za', gardenId: A, name: 'Tomatoes', beds: [...new Set(F.units(eng, A, DATE).climate.occupants.map(o => o.bedId))] } } });
   const u = F.units(zoned, A, DATE);
   const w = F.weekPlan({ engine: zoned, gardenId: A, date: DATE, checkin: { date: DATE, gardenId: A, entries: u.climate.occupants.map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: 11 })) }, state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 } });
-  assert.deepStrictEqual([w.lever, w.pace], [null, 0]);
+  assert.strictEqual(w.move.kind, 'none');
   const sig = F.sectionSignals(zoned, DATE, { weeks: { [A]: w } });
   assert.strictEqual(sig.map.find(m => m.gardenId === A).status, 'ok');
   assert.ok(!sig.looseEnds.needsYou.some(n => n.gardenId === A), JSON.stringify(sig.looseEnds.needsYou));
@@ -486,7 +463,7 @@ t('section signals carry the walk\'s budget', () => {
 });
 
 // ── #450: bed growing media (soil | bag | container) and #309 probe states ──
-t('House B beds 1–3 marked as grow bags: units() gives method bag, cucumber base last run is 2 h before sunset, feed lever turns on, and leaching share applies', () => {
+t('House B beds 1–3 marked as grow bags: units() gives method bag, cucumber base last run is 2 h before sunset, a feed move turns the tank up, and leaching share applies', () => {
   const bBeds = new Set(['house-b-1', 'house-b-2', 'house-b-3']);
   const bagPlan = {
     ...plan,
@@ -508,11 +485,10 @@ t('House B beds 1–3 marked as grow bags: units() gives method bag, cucumber ba
     engine: eBag,
     gardenId: B,
     date: DATE,
-    state: { leanByCrop: { pepper: 1, cucumber: 1 }, lastCheckin: '2027-05-06' },
+    state: { lastCheckin: '2027-05-06' },
     forecast: { sun: 0.5 },
-    last: { lever: 'water', direction: 'fruit', answered: false },
   });
-  assert.strictEqual(wBag.lever, 'feed');
+  assert.strictEqual(wBag.rows.feed[0].layers.lean, 0, 'no walk, no move: the tank stays where the crop\'s stage puts it');
   assert.strictEqual(wBag.rows.water.find(z => z.unitId === 'zc').lastRunHoursBeforeSunset, 2);
   const readySoil = F.soilWater({ id: 'zc', crop: 'cucumber', method: 'bag' }, [{ etcIn: 0.08 }], []);
   const callBag = F.irrigationCall({ id: 'zc', method: 'bag', inPerHour: 0.2 }, readySoil, { etcIn: 0.08 });
@@ -540,10 +516,10 @@ t('methodOf reads bed.media first (soil, bag, container), overrides bed.use and 
     engine: eCon,
     gardenId: B,
     date: DATE,
-    state: { leanByCrop: { pepper: 1, cucumber: 1 }, lastCheckin: '2027-05-06' },
+    state: { lastCheckin: '2027-05-06' },
     forecast: { sun: 0.5 },
   });
-  assert.strictEqual(wCon.lever, 'climate');
+  assert.strictEqual(wCon.move.kind, 'none');
   assert.strictEqual(wCon.rows.water[0].lastRunHoursBeforeSunset, 4);
 });
 t('probeState (#309 carried into #450): towers and benches carry no status; unprobed or ended beds say No probe; under 24 h says Learning; full day is ready', () => {
@@ -996,10 +972,16 @@ t('houseMove case 1: a crop speaks only on two signs the same week or the same s
   // Farmcore's eyeBias corrects eye-scale readings inside houseMove too
   const biasedHistory = moveOcc(eng, A, JUN28).filter(o => F.moveCropOf(eng, o) === 'tomato').flatMap(o => [
     { varietyId: o.varietyId, headMm: 11, headScale: 1 },
+    { varietyId: o.varietyId, headMm: 11, headScale: 1 },
     { varietyId: o.varietyId, headMm: 11, headScale: 1 }
   ]);
   const mBiased = F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: w1, history: biasedHistory });
   assert.strictEqual(mBiased.kind, 'none');
+  // where a corrected eye still leads to a move, the move says so
+  const strong = walkFor(eng, A, JUN28, { tomato: { headScale: 2, signs: ['curl', 'pale'] }, cherry: { headScale: 0 } });
+  const corrected = F.weekPlan({ engine: eng, gardenId: A, date: JUN28, checkin: strong, history: biasedHistory, state: { lastCheckin: JUN21 }, forecast: { sun: 0.5 } });
+  assert.deepStrictEqual(corrected.move.lead, { crop: 'tomato', look: 1, dir: 1, eye: { bias: 1, pairs: 3 } });
+  assert.match(F.digest(corrected).say.plant, /3 stem checks/);
 });
 
 t('houseMove case 2 and expected example: second week bullish at 82 F picks Warmer days; at 86 F rules it out and picks Drier beds in canonical order', () => {
@@ -1480,26 +1462,73 @@ t('houseMove amendment: all 14 engine inputs and their precedence (hand > meter 
   assert.strictEqual('yield' in topped, false);
 });
 
-t('weekPlan House B eye-scale readings leave existing lean, mode, direction, lever and climate unchanged while move still runs', () => {
+t('weekPlan House B: the slider alone moves the house, by the nights only, and a first week moves nothing', () => {
   const prevB = walkFor(eng, B, '2027-05-06', { pepper: { headScale: 2 }, cucumber: { headScale: 2 } });
   const currB = walkFor(eng, B, DATE, { pepper: { headScale: 2 }, cucumber: { headScale: 2 } });
   const wPrev = F.weekPlan({ engine: eng, gardenId: B, date: '2027-05-06', checkin: prevB, forecast: { sun: 0.5 } });
   const wCurr = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkin: currB, checkins: [prevB], state: wPrev.state, forecast: { sun: 0.5 } });
-  assert.strictEqual(wPrev.lean, 0);
-  assert.strictEqual(wPrev.mode, 'follow');
-  assert.strictEqual(wPrev.direction, null);
-  assert.strictEqual(wPrev.lever, null);
-  assert.strictEqual(wCurr.lean, 0);
-  assert.strictEqual(wCurr.mode, 'follow');
-  assert.strictEqual(wCurr.direction, null);
-  assert.strictEqual(wCurr.lever, null);
-  assert.strictEqual(wCurr.rows.climate.lean, 0);
-  assert.strictEqual(wCurr.state.lean, 0);
-  assert.deepStrictEqual(wCurr.state.leanByCrop, {});
-  assert.strictEqual(wCurr.move.kind, 'move');
-  assert.strictEqual(wCurr.move.first.id, 'nights');
+  assert.deepStrictEqual([wPrev.mode, wPrev.move.kind, wPrev.rows.climate.step], ['follow', 'watch', null]);
+  assert.deepStrictEqual([wCurr.mode, wCurr.move.first.id, wCurr.rows.climate.night.layers.move, wCurr.rows.climate.day.layers.move], ['lean', 'nights', 3, 0]);
+  // the cucumbers' own night limit of 65° stands under the peppers' cooler nights: the days alone come down, and the words say so
+  const lean = date => walkFor(eng, B, date, { pepper: { headScale: -1 }, cucumber: { headScale: 0 } });
+  const cool = F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkin: lean(DATE), checkins: [lean('2027-05-06')], forecast: { sun: 0 } });
+  assert.deepStrictEqual([cool.move.first.how, cool.rows.climate.night.target], ['Days 3° lower. The nights are at their limit.', 65]);
 });
+t('crops that pull apart: the air is left alone, one crop\'s own valve moves and the other\'s does not', () => {
+  const e = withWater(ZONES_B());
+  const looks = { pepper: { headScale: 1 }, cucumber: { headScale: -1 } };
+  const w = F.weekPlan({ engine: e, gardenId: B, date: DATE, checkin: walkFor(e, B, DATE, looks), checkins: [walkFor(e, B, '2027-05-06', looks)], forecast: { sun: 0.5 } });
+  assert.deepStrictEqual([w.move.lead.crop, w.move.first.lever, w.rows.climate.step], ['cucumber', 'hand', null]);
+  assert.ok(w.rows.water.every(z => z.timing.lean === 0), 'a hand move leaves the water');
+  assert.ok(w.flags.some(f => f.code === 'crops-disagree'));
+  // with the cucumbers read on this walk only, the peppers' turn: the nights would push the cucumbers off, their own valve does not
+  const p = F.weekPlan({ engine: e, gardenId: B, date: DATE, checkin: walkFor(e, B, DATE, looks), checkins: [walkFor(e, B, '2027-05-06', { pepper: { headScale: 1 }, cucumber: { headScale: 0 } })], forecast: { sun: 0.5 } });
+  assert.deepStrictEqual([p.move.first.id, p.move.first.lands.zoneId, p.rows.climate.step], ['bagdry', 'zp', null]);
+  assert.deepStrictEqual(p.rows.water.map(z => [z.unitId, z.lastRunHoursBeforeSunset]), [['zp', 5], ['zc', 4]]);
+});
+t('digest: a move names the crop it is for and no other; a missed walk holds none over; a pace names the crop that is off its pace', () => {
+  const crops = ['peppers', 'cucumbers'];
+  const named = d => crops.filter(crop => d.say.plant.includes(crop));
+  const looks = (pepper, cucumber) => ({ pepper: { headScale: pepper }, cucumber: { headScale: cucumber } });
+  const weekOf = more => F.weekPlan({ engine: eng, gardenId: B, date: DATE, checkins: [walkFor(eng, B, '2027-05-06', looks(2, 0))], state: { lastCheckin: '2027-05-06' }, forecast: { sun: 0.5 }, ...more });
+  const moved = F.digest(weekOf({ checkin: walkFor(eng, B, DATE, looks(2, 0)) }));
+  assert.deepStrictEqual([moved.headline, named(moved), moved.basis], ['Warmer nights', ['peppers'], { by: 'eye', adviceOnly: false }]);
+  const missed = F.digest(weekOf({ date: '2027-05-14' }));
+  assert.deepStrictEqual([missed.headline, missed.say.plant, missed.approve], ['On track: hold steady', 'No farm walk this week', false]);
 
+  const plants = ['pepper', 'cucumber'].map(crop => F.units(eng, B, DATE).climate.occupants.find(o => o.crop === crop));
+  const entries = clusters => plants.map((o, i) => ({ plantingId: o.plantingId, varietyId: o.varietyId, newClusters: clusters[i] }));
+  const checkins = ['2027-04-22', '2027-04-29'].map(date => ({ date, gardenId: B, entries: entries([4, 4]) }));
+  const paced = clusters => {
+    const w = weekOf({ checkins, checkin: { date: DATE, gardenId: B, entries: entries(clusters) } });
+    return [w.move.first && w.move.first.id, named(F.digest(w))];
+  };
+  assert.deepStrictEqual([paced([0, 4]), paced([4, 0]), paced([8, 4]), paced([4, 8]), paced([4, 4])],
+    [['faster', ['peppers']], ['faster', ['cucumbers']], ['slower', ['peppers']], ['slower', ['cucumbers']], [null, []]]);
+});
+t('a move no controller here can carry out goes to To do: water with no zone set up, and feed with no known tank', () => {
+  const looks = { tomato: { headScale: 1 }, cherry: { headScale: 0 } };
+  const base = { engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, looks), checkins: ['2027-06-07', '2027-06-14', JUN21].map(d => walkFor(eng, A, d, looks)), houseAir: { highF: 90 }, forecast: { sun: 0.5 } };
+  const dry = F.weekPlan(base);
+  assert.deepStrictEqual([dry.move.first.id, dry.move.first.lands.zoneId, dry.tasks.filter(x => x.kind === 'move').map(x => x.id)], ['drier', null, ['drier']]);
+  assert.ok(dry.rows.water.every(z => !z.timing.lean), 'no row leans that no zone carries out');
+  const kept = ['drier', 'leaf', 'more'].map(id => ({ date: '2027-06-07', id, crop: 'tomato', dir: 1 }));
+  const feed = F.weekPlan({ ...base, pastMoves: kept });
+  assert.deepStrictEqual([feed.move.first.id, feed.tasks.filter(x => x.kind === 'fill').map(x => x.text)], ['feed', ['Stronger feed: One step up at the next fill.']]);
+  assert.strictEqual(F.digest(feed).approve, true);
+});
+t('what a kept move did: the next walk judges a quick one and the second a slow one; no walk in two weeks, or another crop since, says nothing', () => {
+  const walks = looks => looks.map(([date, look]) => walkFor(eng, A, date, { tomato: { headScale: look }, cherry: { headScale: 0 } }));
+  const judge = (id, looks, more) => { const [m] = F.judgeMoves(eng, A, [{ date: '2027-06-07', id, crop: 'tomato', dir: 1 }], walks(looks), more); return [m.answered, m.out]; };
+  assert.deepStrictEqual(judge('days', [['2027-06-07', 1], ['2027-06-14', 1]]), [false, true]);
+  assert.deepStrictEqual(judge('days', [['2027-06-07', 2], ['2027-06-14', 1]]), [true, false], 'nearer Balanced is an answer');
+  assert.deepStrictEqual(judge('days', [['2027-06-07', 1], ['2027-06-14', 1], [JUN21, 0], [JUN28, 1]]), [false, false], 'Balanced since: free to be tried again');
+  assert.deepStrictEqual(judge('days', [['2027-06-07', 1]]), [null, false]);
+  assert.deepStrictEqual(judge('days', [['2027-06-07', 1], [JUN28, 1]]), [null, false]);
+  assert.deepStrictEqual(judge('more', [['2027-06-07', 1], ['2027-06-14', 1]]), [null, false]);
+  assert.deepStrictEqual(judge('more', [['2027-06-07', 1], ['2027-06-14', 1], [JUN21, 1]]), [false, true]);
+  assert.deepStrictEqual(judge('days', [['2027-06-07', 1], ['2027-06-14', 1]], { now: [] }), [false, false], 'those plants are gone');
+});
 t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out climate ways; only houseAir sets the house high', () => {
   const prevBull = walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
   const currBull = walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
@@ -2409,7 +2438,6 @@ t('walk feeding signs and fruit troubles (#1088 expected example, House A, June 
     date: JUN28,
     links: { [A]: { method: 'bag' } },
     levers: ['climate', 'water', 'feed'],
-    last: { lever: 'water', direction: 'fruit', answered: false },
     checkins: [prev],
     state: { lastCheckin: JUN21 },
     houseAir: { highF: 82 },

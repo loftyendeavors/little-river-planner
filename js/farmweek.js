@@ -121,20 +121,12 @@
     return { week, walk: walkOf(week), past: before(week), read: readOf(week), season };
   }
 
-  /** Where the week starts from: the week before's plan, never this week's own, and whether its lever worked. */
+  /** Where the week starts from: a house set by hand stays so until its day, and the last walk says whether one was missed. */
   function startOf(kept, book, gardenId, day) {
     const was = A.weekBefore(book, gardenId, day);
-    const state = (was && was.intent.state) || {};
+    const { mode, until = null, lastCheckin } = (was && was.intent.state) || {};
     const walk = kept.past.filter(w => w.read).at(-1);
-    const lastCheckin = [state.lastCheckin, walk && walk.date].filter(Boolean).sort().pop() || null;
-    const { mode, missed } = F.modeOf({ ...state, lastCheckin }, day, true);
-    if (mode === 'hand') return { state: { ...state, lastCheckin }, last: null };
-    // two walks missed: the house went back to following age and light, so this walk does not pick the old lean up again.
-    // A walk since the last plan kept: what that week led to is not known, so the older lean is not carried over it.
-    if (missed === 2 || (was && walk && weekOfWalk(walk) > was.week)) return { state: { lastCheckin }, last: null };
-    const line = was && kept.season.find(rec => rec.week === was.week);
-    const last = line ? { lever: line.intent.lever, direction: line.intent.direction, answered: F.answered(line, kept.read) } : null;
-    return { state: { ...state, lastCheckin }, last };
+    return { ...(mode === 'hand' ? { mode, until } : {}), lastCheckin: [lastCheckin, walk && walk.date].filter(Boolean).sort().pop() || null };
   }
 
   // ── the evidence ──
@@ -348,7 +340,8 @@
     const linesFor = (week, current) => zones.map(z => valveLine(ctx, z, { week, walk: kept.walk, day, seen, current, areaOf, consensus: consensuses[z.id] || null }));
     if (here.length && !here.some(o => o.crop)) return { season: kept.season, valves: linesFor(), notKnown: ['steered-crop'] };   // no week, and never "empty": something stands here that the model does not steer
     const current = heldNow(kept.season, date, farmDay);
-    const { state, last } = startOf(kept, book, gardenId, day);
+    const state = startOf(kept, book, gardenId, day);
+    const pastMoves = A.movesOf(kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
     // any test since settles an overdue one; only a salts figure, and not one of ground still unplanted, settles an unchecked probe
@@ -376,7 +369,7 @@
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, last, asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      state, pastMoves, asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
@@ -431,8 +424,8 @@
   }
 
   // Read-only preview. Recompute age and neighbours on each forecast day.
-  // Read the lean chosen for CLIMATE by the walk, never the overall lean,
-  // which may have gone to water instead. Do not carry it into another week.
+  // The week's move counts only where it is the climate's, and only on its
+  // own days. Do not carry it into another week.
   function climateOutlook(eng, gardenId, date, days, opts = {}) {
     const current = farmWeek(eng, date, opts).weeks[gardenId];
     const row = current?.rows?.climate;
@@ -465,7 +458,7 @@
         hold('missing-light');
         continue;
       }
-      const projected = F.climateFor(here, { sun, lean: row.lean, pace: row.pace });
+      const projected = F.climateFor(here, { sun, step: F.stepOn(current.move, on) });
       if (projected.status !== 'ok') {
         hold(projected.status);
         continue;
@@ -476,7 +469,7 @@
         hold('review-band');
         continue;
       }
-      result.push({ date: on, status: 'preview', canSend: false, sun, lean: projected.lean, pace: projected.pace,
+      result.push({ date: on, status: 'preview', canSend: false, sun, move: projected.step ? projected.step.id : null,
         dayF: projected.day.target, nightF: projected.night.target, dayHeatF: projected.dayHeat?.target ?? null,
         floor: projected.floor, ceiling: projected.ceiling, settling: projected.settling, blockedBy: projected.blockedBy,
         basis: forecast.basis || 'Forecast light and this week’s crop band' });
@@ -637,11 +630,6 @@
           for (const d of resolveSkipSet(firstMove.lands.days, weekDays)) {
             skipSet.add(d);
           }
-        }
-      } else if (wk.lever === 'water' && wk.rows && Array.isArray(wk.rows.water)) {
-        const row = wk.rows.water.find(r => r && r.unitId === z.id);
-        if (row && row.status === 'ok' && row.timing && row.timing.lean !== 0) {
-          steerWeek = true;
         }
       }
     }

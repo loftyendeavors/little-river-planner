@@ -13,7 +13,8 @@
  * Beside its days a week keeps what the farm walk led to (#451), each part with its own time (js/merge.js, joinByTime):
  *   read     how the house read when the advice was worked out: the walk, how many plants, the score       the later stands
  *   call     the owner's own call for the week, made before the advice is shown                            the earlier stands
- *   intent   the week's plan: the lean, the lever, the pace, and the state it leaves for the next week     the later stands
+ *   intent   the week's plan: its one move (id, lever, crop, dir; null for a week with none), and the state it
+ *            leaves for the next week. A week kept before #1011 has a lean, a lever and a pace instead      the later stands
  *   changes  each figure: what was proposed, and apart from it what he answered and for which figure       the later of each
  *   houses   each set point as Houses holds it, read back                                                  the later stands
  * Nothing here carries a yield or a price: no figure is attached to any advice until a season of readings backs it (owner,
@@ -55,6 +56,13 @@
     const first = Date.UTC(year, 0, 1);
     const n = 1 + Math.floor((+thursday - first) / 86400000 / 7);
     return year + '-W' + String(n).padStart(2, '0');
+  }
+  /** The Monday a week starts on: "2027-W22" is "2027-05-31". */
+  function mondayOf(week) {
+    const [year, n] = week.split('-W').map(Number);
+    const jan4 = new Date(Date.UTC(year, 0, 4));
+    jan4.setUTCDate(4 - ((jan4.getUTCDay() + 6) % 7) + (n - 1) * 7);
+    return jan4.toISOString().slice(0, 10);
   }
   /** The record's key: one per house per week. */
   function keyOf(gardenId, day) {
@@ -118,6 +126,7 @@
   // ── what the farm walk led to that week (#451) ──
   const MODES = ['guard', 'follow', 'lean', 'hand'];
   const LEVERS = ['climate', 'water', 'feed'];
+  const MOVE_LEVERS = [...LEVERS, 'hand'];
   const CALLS = ['leaf', 'hold', 'fruit'];
   const ANSWERS = ['approved', 'declined', 'held'];
   /** When a reading was taken, as an ISO time. One that replaces another is stamped after it, even where this device's clock runs behind the one that took the first. */
@@ -147,22 +156,27 @@
     const row = { lean: word(fields.lean, CALLS, 'your call'), note: note(fields.note), at: new Date(stamp(fields.at)).toISOString() };
     return keepWeek(book, gardenId, day, () => ({ call: row }));
   }
+  /** The move a week keeps: which one, never its words, which are looked up from the id (farmcore.moveWay). Null where nothing acts. */
+  function moveKept(move) {
+    if (!isObj(move) || move.kind !== 'move') return null;
+    const id = note(move.first.id), crop = note(move.lead.crop);
+    if (!id || !crop) throw Error('Choose the move and its crop.');
+    return { id, lever: word(move.first.lever, MOVE_LEVERS, 'the lever'), crop, dir: word(move.lead.dir, [1, -1], 'the direction') };
+  }
+  /** The kept moves of some weeks' records, each with the Monday of its week, oldest first. */
+  function movesOf(records) {
+    return records.filter(rec => isObj(rec) && WEEK.test(rec.week) && isObj(rec.intent) && isObj(rec.intent.move))
+      .map(rec => ({ ...rec.intent.move, week: rec.week, date: mondayOf(rec.week) })).sort((a, b) => a.week.localeCompare(b.week));
+  }
   /** The week's plan for the house (farmcore's weekPlan), with the state it leaves for the week after. */
   function intendWeek(book, gardenId, day, plan) {
     const state = isObj(plan.state) ? plan.state : {};
     return keepWeek(book, gardenId, day, was => ({
       intent: {
         mode: word(plan.mode, MODES, 'the mode'),
-        lean: figure(plan.lean) || 0,
-        direction: oneOf(plan.direction, ['fruit', 'leaf'], 'the direction'),
-        lever: oneOf(plan.lever, LEVERS, 'the lever'),
-        pace: figure(plan.pace) || 0,
-        paceLever: oneOf(plan.paceLever, LEVERS, 'the lever'),
+        move: moveKept(plan.move),
         state: {
           mode: word(state.mode || plan.mode, MODES, 'the mode'),
-          lean: figure(state.lean) || 0,
-          leanByCrop: { ...(isObj(state.leanByCrop) ? state.leanByCrop : {}) },
-          pace: figure(state.pace) || 0,
           until: state.until || null,
           lastCheckin: state.lastCheckin || null
         },
@@ -170,7 +184,7 @@
       }
     }));
   }
-  /** The last week before this one that has a plan, or null: the one a week's plan starts from. Never this week's own, or one walk worked out twice would move the lean twice. */
+  /** The last week before this one that has a plan, or null: the one a week's plan starts from. Never this week's own. */
   function weekBefore(book, gardenId, day) {
     const before = weekOf(day);
     const kept = Object.values(isObj(book && book.weeks) ? book.weeks : {})
@@ -298,7 +312,7 @@
   const linkName = key => (LINKS.find(l => l.key === key) || { name: key }).name;
 
   const api = { notALeak, leakAnswers, LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, dayOf, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
-    CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, weekBefore, propose, answerChange, fateOf, readBack };
+    CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, movesOf, weekBefore, propose, answerChange, fateOf, readBack };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.LRFAdviceLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

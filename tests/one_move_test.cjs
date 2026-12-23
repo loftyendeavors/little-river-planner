@@ -90,7 +90,7 @@ function approve(book, g, day, w, time = '14:00') {
 const intentOf = (book, g, day) => book.weeks[A.keyOf(g, day)].intent;
 
 // ── what each part says ──
-const baseline = (eng, w) => F.climateFor(F.units(eng, w.gardenId, w.date).climate, { sun: SUN, lean: 0, pace: 0 });
+const baseline = (eng, w) => F.climateFor(F.units(eng, w.gardenId, w.date).climate, { sun: SUN });
 const round = n => Number(n.toFixed(1));
 const air = (eng, w) => {
   const flat = baseline(eng, w), now = w.rows.climate;
@@ -190,11 +190,14 @@ t('three days, then back: Warmer days for cucumbers is three dated days, not the
   const same = { pepper: EVEN, cucumber: LEAN };
   const book = walk(season(bookOf(ZONES.houseB), HB, [[JUN7, same], [JUN14, same]], base), HB, JUN21, same, base);
   const eng = engOf(book, base);
-  const days = forecast(JUN21).days.map(d => ({ date: d.date, sun: SUN }));
-  const out = FW.climateOutlook(eng, HB, JUN21, days, { forecast: forecast(JUN21) });
+  // at the light the other cases use (0.6) the day already stands at 77.1° and the peppers' limit of 80° takes a tenth off: that is the second half
+  const outlook = sun => FW.climateOutlook(eng, HB, JUN21, forecast(JUN21).days.map(d => ({ date: d.date, sun })), { forecast: { ...forecast(JUN21), sun } });
+  const mixed = 0.5, out = outlook(mixed);
   assert.deepStrictEqual(out.map(d => d.status), Array(7).fill('preview'));
-  const flat = d => F.climateFor(F.units(eng, HB, d).climate, { sun: SUN, lean: 0, pace: 0 }).day.target;
-  assert.deepStrictEqual(out.map(d => round(d.dayF - flat(d.date))), [3, 3, 3, 0, 0, 0, 0]);
+  const flat = (d, sun) => F.climateFor(F.units(eng, HB, d).climate, { sun }).day.target;
+  assert.deepStrictEqual(out.map(d => round(d.dayF - flat(d.date, mixed))), [3, 3, 3, 0, 0, 0, 0]);
+  assert.deepStrictEqual(outlook(SUN).map(d => d.dayF).slice(0, 4), [80, 80, 80, 77.1], 'never over the peppers’ limit');
+  assert.match(farmWeek(book, JUN21, base).weeks[HB].move.first.how, /^2\.9° warmer for 3 days/, 'and the words say what is left');
 });
 
 // ── no move changes nothing ──
@@ -289,6 +292,13 @@ t('a week he did not approve keeps no move, so nothing is ruled out by it', () =
   for (const day of [JUN7, JUN14, JUN21]) book = walk(book, HA, day, { tomato: LUSH, cherry: EVEN });
   const got = farmWeek(book, JUN21);
   sayTheSame(book, HA, JUN21, got.weeks[HA], got.valves[HA], { id: 'days', crop: 'tomato', dir: 1, air: { night: 0, day: 3 } });
+});
+
+t('Water’s season judges a kept move as the engine does: No change for one that is ruled out, Worked for one after which the crop read Balanced', () => {
+  const same = { tomato: LUSH, cherry: EVEN };
+  const book = season(bookOf(ZONES.shared), HA, [[JUN7, same], [JUN14, same], [JUN21, same], [JUN28, { tomato: EVEN, cherry: EVEN }]]);
+  const steers = WS.collectHouseSeason(engOf(book), HA, { today: JUN28, year: 2027 }).zones[0].steers;
+  assert.deepStrictEqual(steers.map(s => [s.title, s.verdict]), [['Warmer days', 'No change'], ['Drier beds', 'Worked']]);
 });
 
 // ── a stem check beside the slider ──

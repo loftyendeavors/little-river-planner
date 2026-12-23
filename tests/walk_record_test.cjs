@@ -138,32 +138,40 @@ check('his own call: of two, the earlier stands, since the later may follow the 
 check('how the house read, the week\'s plan and a set point read back are each taken whole from the later', () => {
   const side = (n, when) => {
     let b = A.readWeek(BARE, A1, DAY, { walk: WALK, plants: n, score: -n / 10, balance: 'fruity', at: when });
-    b = A.intendWeek(b, A1, DAY, { mode: 'lean', lean: -n, lever: 'climate', direction: 'leaf', state: { lean: -n, leanByCrop: { tomato: -n } }, at: when });
+    b = A.intendWeek(b, A1, DAY, { mode: 'lean', move: { kind: 'move', lead: { crop: 'tomato', dir: -1 }, first: { id: ['close', 'fewer'][n - 1], lever: ['climate', 'hand'][n - 1] } }, state: {}, at: when });
     return A.readBack(b, A1, DAY, 'night', { value: 60 + n, at: when });
   };
-  return bothWays(BARE, side(1, at(9)), side(2, at(10)), b => b.weeks[WEEK].read.plants === 2 && b.weeks[WEEK].intent.state.leanByCrop.tomato === -2 && b.weeks[WEEK].houses.night.value === 62);
+  return bothWays(BARE, side(1, at(9)), side(2, at(10)), b => b.weeks[WEEK].read.plants === 2 && JSON.stringify(b.weeks[WEEK].intent.move) === '{"id":"fewer","lever":"hand","crop":"tomato","dir":-1}' && b.weeks[WEEK].houses.night.value === 62);
+});
+check('a week keeps its move only where one acts, a hand move too; a move that does not read as one is refused, and noted in a plan that holds it', () => {
+  const move = (more, lead) => ({ kind: 'move', lead: { crop: 'tomato', dir: -1, ...lead }, first: { id: 'fewer', lever: 'hand', ...more } });
+  const kept = m => A.intendWeek(BARE, A1, DAY, { mode: 'follow', move: m, at: at(9) }).weeks[WEEK].intent.move;
+  const noted = m => Shape.notes(withBook({ ...BARE, weeks: { [WEEK]: { gardenId: A1, week: '2027-W20', intent: { mode: 'lean', move: m, at: at(9) } } } })).some(n => /move that does not read/.test(JSON.stringify(n)));
+  return [kept(move()).lever === 'hand' && [{ kind: 'watch' }, { ...move(), kind: 'stuck' }, undefined].every(m => kept(m) === null)
+    && refused(() => kept(move({ lever: 'guess' }))) && refused(() => kept(move({}, { dir: 0 }))) && refused(() => kept(move({ id: '' })))
+    && !noted(kept(move())) && !noted(null) && noted({ id: 'fewer', lever: 'guess', crop: 'tomato', dir: -1 }) && noted({ lever: 'hand', crop: 'tomato', dir: 1 }), kept(move())];
 });
 check('a week with only what the walk led to draws no empty line of watering advice', () => [A.weeks(proposed).length === 0 && A.weeks(A.ran(proposed, A1, DAY, { minutes: 5, at: at(7) })).length === 1]);
 
 // ── 6. the walk read back by the farm model ──
-const thin = day => tomatoes.reduce((b, o) => K.plant(b, A1, day, { plantingId: o.plantingId, varietyId: o.varietyId, headMm: 8, at: `${day}T13:00:00.000Z` }), BARE);
+const thin = day => tomatoes.reduce((b, o) => K.plant(b, A1, day, { plantingId: o.plantingId, varietyId: o.varietyId, headMm: 7.5, at: `${day}T13:00:00.000Z` }), BARE);
 check('a walk kept gives the same week as the readings built by hand', () => {
   const book = K.soil(thin(DAY), A1, DAY, { bedId: tomatoes[0].bedId, feel: 'moist', at: at(13) });
-  const byHand = { id: WALK, date: DAY, gardenId: A1, entries: tomatoes.map(o => ({ plantingId: o.plantingId, plant: 1, ...(o.varietyId ? { varietyId: o.varietyId } : {}), headMm: 8 })), soil: [{ bedId: tomatoes[0].bedId, feel: 'moist' }], problems: [] };
+  const byHand = { id: WALK, date: DAY, gardenId: A1, entries: tomatoes.map(o => ({ plantingId: o.plantingId, plant: 1, ...(o.varietyId ? { varietyId: o.varietyId } : {}), headMm: 7.5 })), soil: [{ bedId: tomatoes[0].bedId, feel: 'moist' }], problems: [] };
   const plan = checkin => F.weekPlan({ engine: eng, gardenId: A1, date: DAY, checkin, forecast: { sun: 0.5 } });
   const kept = plan(K.checkinOf(K.walks(book, A1)[0])), hand = plan(byHand);
-  return [kept.lean === -1 && JSON.stringify(kept) === JSON.stringify(hand), { lean: kept.lean }];
+  return [kept.move.first.id === 'close' && JSON.stringify(kept) === JSON.stringify(hand), kept.move];
 });
-check('a week starts from the week before, so one walk worked out twice moves the lean once', () => {
+check('a week starts from the weeks before, never its own, so one walk worked out twice gives one move', () => {
   let book = thin(DAY);
   const work = day => {
     const before = A.weekBefore(book, A1, day);
-    const w = F.weekPlan({ engine: eng, gardenId: A1, date: day, checkin: K.checkinOf(K.walks(thin(day), A1)[0]), state: before ? before.intent.state : {}, forecast: { sun: 0.5 } });
+    const w = F.weekPlan({ engine: eng, gardenId: A1, date: day, checkin: K.checkinOf(K.walks(thin(day), A1)[0]), state: before ? before.intent.state : {}, checkins: day === DAY ? [] : [K.checkinOf(K.walks(thin(DAY), A1)[0])], pastMoves: A.movesOf(Object.values(book.weeks || {})).filter(m => m.week < A.weekOf(day)), forecast: { sun: 0.5 } });
     book = A.intendWeek(book, A1, day, w);
-    return w.lean;
+    return w.move.first.id;
   };
-  const leans = [work(DAY), work(DAY), work('2027-05-27'), work('2027-05-27')];
-  return [leans.join() === '-1,-1,-2,-2', leans];
+  const moves = [work(DAY), work(DAY), work('2027-05-27'), work('2027-05-27')];
+  return [moves.join() === 'close,close,fewer,fewer', moves];
 });
 check('a step\'s seconds are a count, read as the seconds one took', () => {
   const b = K.step(K.step(BARE, A1, DAY, 'plants', { seconds: 300, n: 5, at: at(9) }), A1, DAY, 'look', { at: at(9, 5) });
