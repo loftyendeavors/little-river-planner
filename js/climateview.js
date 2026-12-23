@@ -253,8 +253,20 @@
       }
     });
     for (const b of $('#clPages').children) b.addEventListener('click', () => turnPage(b.dataset.page));
+    HAND = root.LRFClimateHand.start({
+      App,
+      saved,
+      write,
+      record: id => (records() || []).find(r => r.id === id),
+      name: id => (houseOf(id) ? viewName(houseOf(id)) : id),
+      wind: windAhead,
+      low: lowTonight,
+      high: highToday,
+      setup: id => turnPage('setup', id, 'doors')
+    });
     BOARD = root.LRFClimateBoard.start({
       set: SET,
+      hand: HAND,
       pilot: $('#clPilot'),
       ask: $('#clAsk'),
       houseOf,
@@ -295,6 +307,7 @@
   let SET = null;           // what is changed and not yet sent, and a house's set points in their block (js/climateset.js)
   let BOARD = null;         // the panel of switches, and an open house's controls (js/climateboard.js)
   let SETUP = null;         // what each house has, set up and changed (js/climatesetup.js)
+  let HAND = null;          // what is worked by hand: the doors (js/climatehand.js)
   const paged = () => SEASON.isOn() || SETUP.isOn();   // a page of its own stands where the houses do
   /** Now, Season or Setup; for Setup, the house and the thing to open. */
   function turnPage(page, id, kind) {
@@ -430,6 +443,7 @@
     placeCards();
     for (const h of hs) {
       fillCard(MN[h.id], h);
+      HAND.lines(h.id, MN[h.id].card, () => openHouse(h.id, 'controls'));
       fillLabel(LB[h.id], h);
     }
     WEATHER.bar();
@@ -616,6 +630,11 @@
     const low = lowTonight();
     clr(box);
     box.append(ico('moon', 24), el('b', null, low ? low.v + '°F' : '–'), el('span', null, low ? `lowest outside, ${low.when}` : 'no forecast covers tonight'));
+  }
+  /** The warmest it is outside today, by what has been read and what is forecast; null where neither says. */
+  function highToday() {
+    const today = H.dateKey(Date.now()), pts = K.OUT.filter(p => H.dateKey(p.ms) === today);
+    return pts.length ? Math.max(...pts.map(p => p.v)) : null;
   }
   /** The houses' nights side by side: how far each stays over the cold outside, and what holds it there. */
   function fillNight() {

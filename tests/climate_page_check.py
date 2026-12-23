@@ -1093,6 +1093,74 @@ with sync_playwright() as pw:
     check("changing the cloth's side from east to west leaves the width he set", "22 ×" in cloth.replace("\xa0", " ") and "west side" in cloth, cloth)
     context.close()
 
+    # doors worked by hand (#824): marked on a house's Controls, kept with the plan, said on All houses, and nothing sent
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    all_houses = "() => document.querySelector('#clCards .cl-card[data-id=a]').innerText"
+    unmarked = page.evaluate(all_houses)
+    open_house_controls(page, "House A")
+    hand = "() => document.querySelector('.cl-house [data-hook=climate-hand]').innerText"
+    kept = "() => Object.values((((LRFApp.state.plan.lrfNext || {}).houses || {}).a || {}).log || {}).map(c => [c.end, c.far, c.by])"
+    def door(at):
+        page.evaluate("at => document.querySelector(`.cl-house [data-at=\"${at}\"]`).click()", at)
+        page.clock.run_for(500)
+    first = page.evaluate(hand)
+    door("north.0.5")
+    marked = [page.evaluate(kept), page.evaluate(hand), page.evaluate("() => document.querySelector('.cl-house [data-hook=climate-shut] small').textContent")]
+    door("north.undo")
+    check("a door marked half open is kept with house, end, how far and whose it was, is named on Close up the house, and Undo takes it back",
+          marked[0] == [["north", 0.5, "hand"]] and "you, 9:30\u00a0am" in marked[1] and "north door" in marked[2].lower() and page.evaluate(kept) == [], [first, marked])
+    door("south.picture")
+    page.evaluate("() => document.querySelector('.cl-house [data-at=\"north.picture\"]').focus()")
+    page.keyboard.press("ArrowRight")
+    page.clock.run_for(500)
+    pressed = sorted(page.evaluate(kept))
+    page.evaluate("() => document.querySelector('[data-hook=climate-close]').click()")
+    page.clock.run_for(1500)
+    said_all = page.evaluate(all_houses)
+    check("the picture and the arrow keys move a door, All houses says how a marked house's doors are and nothing of an unmarked one, and nothing was sent",
+          pressed == [["north", 0.5, "hand"], ["south", 1, "hand"]] and "Door" not in unmarked and "north half open, south open" in said_all and not service["sent"] and not errors,
+          [pressed, unmarked, said_all, service["sent"], errors[:2]])
+    context.close()
+
+    # a press on the picture let go off it (#824): the card goes on answering
+    context, page = opened()
+    show(page, "51°")
+    open_house_controls(page, "House A")
+    north = '.cl-house [data-at="north.picture"]'
+    page.locator(north).scroll_into_view_if_needed()
+    box = page.locator(north).bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] + 60, steps=5)
+    page.mouse.up()
+    page.locator('.cl-house [data-at="north.1"]').click()
+    page.clock.run_for(500)
+    after = page.evaluate("() => [document.querySelector('.cl-house [data-at=\\\"north.1\\\"]').getAttribute('aria-pressed'), !!document.querySelector('.cl-house [data-at=\\\"north.undo\\\"]')]")
+    box = page.locator(north).bounding_box()
+    page.mouse.move(box["x"] + 5, box["y"] + box["height"] / 2)
+    page.mouse.move(box["x"] + box["width"] - 5, box["y"] + box["height"] / 2, steps=5)
+    far = page.evaluate("s => document.querySelector(s).style.getPropertyValue('--o')", north)
+    check("a mouse press on a door's picture let go off it leaves the card answering, and a mouse with no button held slides nothing",
+          after == ["true", True] and far == "1" and not errors, [after, far, errors[:2]])
+    context.close()
+
+    # a cold night ahead (#824): a door left half open is to be shut, said on the house's page and on All houses
+    service["weather"] = {"cols": ["t", "tempF", "gustMph", "windMph"], "hours": [[(NOW + timedelta(hours=i)).isoformat(), 28 if 8 <= i <= 22 else 45, 10, 5] for i in range(-2, 48)]}
+    context, page = opened()
+    show(page, "51°")
+    open_house_controls(page, "House A")
+    door("north.0.5")
+    on_house = page.evaluate(hand)
+    page.evaluate("() => document.querySelector('[data-hook=climate-close]').click()")
+    page.clock.run_for(1500)
+    said_all = page.evaluate(all_houses)
+    check("a door left half open with a night under 40 °F ahead: Shut the north door, on the house's Controls and on All houses",
+          "Shut the north door" in on_house and "28\u00a0°F forecast tonight" in on_house and "Shut the north door" in said_all and not service["sent"], [on_house, said_all])
+    context.close()
+    service["weather"] = None
+
     # what one browser held of the houses (#1046): into the plan once, then dropped; with Climate off, or no greenhouse service, nothing is written
     remembered = """{ localStorage.setItem('lrf-next:climate-equipment', JSON.stringify({ a: { heater: { btu: 200000 }, shutter: { cfm: 4000 } } })); localStorage.setItem('lrf-next:climate-free-outputs', JSON.stringify({ glass: { c2: true } })); }"""
     held = "() => [(LRFApp.state.plan.lrfNext || {}).houses || null, !!localStorage.getItem('lrf-next:climate-equipment')]"
