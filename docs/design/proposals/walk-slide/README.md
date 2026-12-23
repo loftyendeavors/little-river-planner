@@ -1,6 +1,6 @@
-# Walk: in the house (round 8, third pass, Dec 23, 2026)
+# Walk: in the house (round 8, third pass, and round 9, Dec 23, 2026)
 
-**He likes this look very much; it gets a round of refinement (round 9) before "keep it". Do not build from it yet.** `what-changed.png` is the board with the changes marked, the form he wants from now on.
+**He likes this look very much; round 9 below refines it and waits for his answer. Do not build from it yet.** `what-changed.png` is round 8's board with the changes marked, the form he wants from now on.
 
 ## His words, Dec 23, in order
 - 9:56 am, on the built round 7: "I actually dont like this walk style with the three pictures, I think a more glove hand friendly slide or swap mechanic would be better. I do think we regressed in this polish version"
@@ -29,12 +29,29 @@
 
 Not checked: a real iPhone, Safari, a real voice, fans running, gloves, sun.
 
-## Round 9: refine, not redraw
-Keep: the greenhouse photo, the fade, one centered column, the colored bar with a white handle, one key, the spoken stem. Claude's list, not his, weakest first:
-1. **The five words on the bar are 13 px,** the smallest thing on the page and the one a gloved hand aims at. "Balanced" nearly touches its neighbors. Try larger words, or only the ends and the chosen one named.
-2. **Glare.** The question, the line under the answer and the bar's words are soft on soft. Check contrast in figures and against a washed-out photo.
-3. **The three sign photos** are 448 px and look soft. Make larger ones; the stem close-up is a little too striped.
-4. **The other crops:** cherry, cucumber and pepper have plant strips (`pictures/look-*.webp`, 560 px a frame) but have not been seen in this setting. House B has never been drawn in it. No stem sizes exist for them.
-5. **The rest of the walk in this look,** so it is one thing from the first page to the last: the first page with the two houses, leaks and where, Anything new?, last Monday's problems, what got done, this week's move, the week's list, the lab result.
-6. **How it moves:** from page to page, the bar's first appearance on Midday (nothing chosen), the big word gliding, reduced motion.
-7. **Weight:** four pictures here are 2.9 MB; the app must open them with no signal.
+## Round 9: drawn, sent Dec 23, 2026, about 11:45 am. Waiting for his answer
+Everything is in `round-9/`. `what-changed.webp` is the board (29 numbered changes, before and now). The page to press is `src.html` with the pictures put in by `bake.py`; `mk.py` makes `src.html` from round 8's, so the difference can be read. **Not "keep it" yet: don't build.**
+
+### His words during the round
+- 11:31 am, on where a find is: "the bed door middle thing needs work, something more simple. maybe just allow user to click approximate location and display the actual beds"
+- 11:35: "a map the resemble the main app map with division to indicate position of varieties would be most useful dont need to waste time on photorealistic renderings"
+
+### What changed
+1. **Words and light.** Bar words 17 px (were 13), narrow cut of the same typeface (`font-stretch`, already in the font file); question 18 px semibold; dark ink on lighter colors; a 2.5 px dark ring on the handle and on pressed signs, so the choice shows without color. Contrast read off the picture: question 7.4 to 14.3, bar words 4.5 to 6.5 up to 9.0 to 12.7, line under the answer 7.5 to 11.6 (`contrast.py`). With sun imitated the gain is small (about 2.7 to 3.2): size and the ring carry it there, not color.
+2. **Pictures.** The five sign pictures are the 1,024 px originals out of the Figma file (`37IH7940kGHyxGSSatOaAL`, frames 3:16 to 3:20). The stem is less striped. Cherry, cucumber and pepper strips are rendered at 900 px a frame; the cucumber and pepper leaves are new. House B has its own aisle, floor and leak picture. New Figma frames: 12:2, 13:2, 13:3, 15:2, 15:3.
+3. **Where is it?** The house from above in the Map's look: beds in map order (bed 1 on the right), crop colors, a division and a name for each variety. Press drops a pin, slide moves it, a press on it takes it off; several pins are allowed. It says bed, feet from the nearer door (to 5 ft) and the variety. The beds and varieties are his plan's, from phone layout round 5. Along the bed the varieties stand in the order the Map draws them, sized by their feet.
+4. **The rest of the walk** is in the same look: first page, soil, last Monday's problem, Anything new?, which one, amount, what got done, did it work, the move, the list, leaks, lab result. Round 7's questions, order and rules stand.
+5. **Movement.** Going on, the photo fades over 0.26 s and the words come from the right; going back, from the left. The bar and the key stay put. On a page with nothing chosen the bar wipes in from the left once. Reduced motion turns all of it off.
+
+### The one choice before him
+The five words on the bar: **A, all five** (recommended: any word can be read and pressed straight off) or B, only the ends and the chosen one, with dots between.
+
+### For the build, once kept
+- **Where needs a change to the saved record (T3, `js/walklog.js`):** a place is `{ bedId, spot }` with door, middle or back. It needs feet along the bed, and older rows still read. Both houses have a door at each end (`js/housesdata.js`), so "door" was never one place. The soil squeeze and the soil meters use the same three words; they are not changed here.
+- The Map keeps no exact position for a variety inside a shared bed unless it has been placed; where it hasn't, the name is the Map's guess.
+- **Weight:** the five plant strips are 5.2 MB. AVIF saves only about 18%. Fewer frames (17 to 9 for wilting, 13 to 9 for the others) would save about a third; to be judged by eye in the build.
+- No stem sizes for cherry, cucumber or pepper.
+- Not drawn: Other ways, photos, Feeding's two questions, fruit set, the lab's figures. They follow the same page.
+
+### Checked, and not
+Pressed through both houses at 390x844, 390x664 and 360x640, and with reduced motion: no script error, nothing changes place after a press, nothing to press under 48 px, a finger that lands doesn't move the handle. **Not checked:** a real iPhone, Safari, a glove, real sun, a real voice. The pictures are AI made and not checked by a plant lab.
