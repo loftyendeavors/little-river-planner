@@ -374,10 +374,13 @@ for (const wildcard of [true, false, 'throws']) {
     r.status === 401 && gW.store.has('farms/meadow/guard') && !gW.store.has('guard') && !gW.store.has('farms/hollow-oak/guard'), [r.status, [...gW.store.keys()]]);
   const mTok = await loginFarm(gW, 'meadow', MEADOW_KEY);
   gW.env.RIVER_AI = { run:async () => { throw Error('No AI on shared farms'); } };
+  const gState = await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json();
   check('a valid friend token never gets Scout even with the binding present',
     (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
     (await askFarm(gW,'meadow','listen',{ method:'POST',token:mTok.token,body:new Uint8Array(9),headers:{ 'content-type':'audio/mp4' } })).status === 404 &&
-    !(await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json()).river);
+    (await askFarm(gW,'meadow','say',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
+    (await askFarm(gW,'meadow','hear',{ method:'POST',token:mTok.token })).status === 404 &&
+    !['river','voice'].some(k => k in gState));
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
   check('friend farm login gives a farm-scoped v2 token containing no passphrase',
     mTok.status === 200 && /^v2\.meadow\.\d+\./.test(mTok.token) && !mTok.token.includes(MEADOW_KEY) && mStateOk, [mTok, mStateOk]);
@@ -1325,6 +1328,136 @@ for (const wildcard of [true, false, 'throws']) {
   check('without the AI bound it says so', (await say({ e:{ ...s.env, RIVER_AI:undefined } })).status === 503);
 }
 
+// ── Scout's voice (/say) ──
+{
+  const s = make(), token = (await login(s)).token, runs = [], real = globalThis.fetch, wait = globalThis.setTimeout, fetched = [];
+  const sound = new Uint8Array(5000).map((_, i) => (i * 11) % 256), LINK = 'https://outputs.example/a.mp3?signed=yes';
+  let made = { state:'Completed', result:{ audio:LINK } }, file = () => new Response(sound, { headers:{ 'content-type':'audio/mpeg' } });
+  s.env.RIVER_AI = { run:async (...given) => { runs.push(given); if (made instanceof Error) throw made; return made; } };
+  globalThis.fetch = async href => { fetched.push(href); return file(); };
+  const WORDS = 'Eight and a half pounds of tomatoes, House A, bed two. Shall I save it?';
+  const say = (data = { text:WORDS }, opts = {}) => ask(s, 'say', { method:'POST', token, body:JSON.stringify(data), ...opts });
+  const key = () => [...s.store.keys()].find(k => k.startsWith('river/say/')), used = async () => (key() ? (await s.bucket.get(key())).json() : 0);
+  const before = [...s.store.keys()];
+  try {
+    check('Scout speaks only for the owner, from the planner',
+      (await say(undefined, { token:null })).status === 401 && (await say(undefined, { origin:'http://localhost:8000' })).status !== 200 &&
+      (await ask(s, 'f/friend/say', { method:'POST', token, body:JSON.stringify({ text:WORDS }) })).status !== 200 && !runs.length);
+    check('what is not one short reply, or holds money or an address, is refused before the voice and is not counted',
+      (await Promise.all([{}, { text:' ' }, { text:'x'.repeat(481) }, { text:'Hi', voice_id:'other' }, { text:'That is $40.' }, { text:'See https://a.example' }].map(d => say(d).then(r => r.status)))).join() === '400,400,400,400,400,400' &&
+      (await say(undefined, { body:'not json' })).status === 400 && !runs.length && (await used()) === 0);
+    const r = await say(), back = Buffer.from(await r.arrayBuffer());
+    check('the reply comes back as sound, whole, and without the address it was kept at',
+      r.status === 200 && r.headers.get('content-type') === 'audio/mpeg' && r.headers.get('cache-control') === 'no-store' && Buffer.compare(back, Buffer.from(sound)) === 0 &&
+      fetched.join() === LINK && ![...r.headers.values()].some(v => v.includes('outputs.example')));
+    check("it is the film's voice, given the words alone, at the owner's gateway with nothing logged",
+      runs[0][0] === 'elevenlabs/eleven-flash-v2-5' && runs[0][1].voice_id === 'pp21kgdBvMyqnWg2wM1C' && runs[0][1].text === WORDS &&
+      Object.keys(runs[0][1]).sort().join() === 'output_format,text,voice_id' && runs[0][2].gateway.id === 'scout' && runs[0][2].gateway.collectLog === false, runs[0]);
+    check("the words are not kept: only the day's count of characters is, apart from Scout's questions",
+      [...s.store.keys()].filter(k => !before.includes(k)).join() === key() && (await used()) === WORDS.length);
+    made = Error('voice offline at 10.0.0.1'); const down = await say(); check('a voice that is down is said, and nothing of why', down.status === 502 && !/offline|10\.0/.test(await down.text()));
+    made = {}; check('an answer with no sound in it is not passed on', (await say()).status === 502);
+    made = { result:{ audio:LINK } }; file = () => new Response('<Error/>', { headers:{ 'content-type':'application/xml' } });
+    check('a sound file that is not sound is not passed on', (await say()).status === 502);
+    file = () => new Response('gone', { status:403, headers:{ 'content-type':'audio/mpeg' } }); check('nor one that could not be fetched', (await say()).status === 502);
+    let given = 0; file = () => new Promise(() => {});
+    globalThis.setTimeout = (f, ms) => { given = ms; return wait(f, 0); };
+    check('a slow voice is given up in four seconds, so the page can use its own', (await say()).status === 504 && given > 0 && given <= 4000, given);
+    globalThis.setTimeout = wait;
+    check('without the AI bound it says so', (await say(undefined, { e:{ ...s.env, RIVER_AI:undefined } })).status === 503);
+    file = () => new Response(sound, { headers:{ 'content-type':'audio/mpeg' } });
+    await s.bucket.put(key(), String(30000 - WORDS.length));
+    const last = (await Promise.all([say(), say()])).map(r => r.status).sort().join(), asked = runs.length;
+    check("the voice has a day's limit of its own: the last reply goes once, and after it none is asked for",
+      last === '200,429' && (await say()).status === 429 && runs.length === asked && (await used()) === 30000, last);
+    later(24 * 3600); check('and it speaks again the next day', (await say()).status === 200);
+  } finally { globalThis.fetch = real; globalThis.setTimeout = wait; }
+}
+
+// ── Hearing when the grower has stopped (/hear) ──
+{
+  // Node has no WebSocketPair and no 101 answer, so both are stood in for; the live service is the only place the real ones are tried.
+  const realResponse = globalThis.Response, realPair = globalThis.WebSocketPair, wait = globalThis.setTimeout, clear = globalThis.clearTimeout;
+  class Sock {
+    constructor() { this.on = {}; this.sent = []; this.closed = null; }
+    accept() { this.accepted = this.binaryType; }
+    addEventListener(kind, f) { (this.on[kind] ||= []).push(f); }
+    send(data) { if (this.closed !== null) throw Error('closed'); this.sent.push(data); }
+    close(code) { if (this.closed === null) this.closed = code; }
+    fire(kind, event = {}) { for (const f of this.on[kind] || []) f(event); }
+    words() { return this.sent.map(x => JSON.parse(x)); }
+  }
+  let pair, line, fails = false; const runs = [], timers = [];
+  globalThis.WebSocketPair = class { constructor() { pair = this; this[0] = new Sock(); this[1] = new Sock(); } };
+  globalThis.Response = class extends realResponse {
+    constructor(body, init = {}) { super(body, init.status === 101 ? { ...init, status:200 } : init); if (init.status === 101) { this.opened = true; this.webSocket = init.webSocket; } }
+  };
+  globalThis.setTimeout = (f, ms) => { if (ms !== 20000) return wait(f, ms); timers.push(f); return { mine:timers.length }; };
+  globalThis.clearTimeout = t => { if (t?.mine) timers[t.mine - 1] = null; else clear(t); };
+  try {
+    const s = make(), token = (await login(s)).token;
+    s.env.RIVER_AI = { run:async (...given) => { runs.push(given); if (fails) throw Error('down'); return { webSocket:line = new Sock() }; } };
+    const ticket = async (opts = {}) => (await (await ask(s, 'hear', { method:'POST', token, ...opts })).json()).ticket;
+    const open = (t, { path = 'hear', origin, e, upgrade = 'websocket' } = {}) => ask(s, path, { origin, e, headers:{ upgrade, 'sec-websocket-protocol':'scout, ' + t } });
+    const hears = (transcript, event = 'Update') => line.fire('message', { data:JSON.stringify({ type:'TurnInfo', event, transcript }) });
+    const key = () => [...s.store.keys()].find(k => k.startsWith('river/hear/')), kept = async () => (await s.bucket.get(key())).json();
+    const before = [...s.store.keys()];
+
+    check('a ticket is for the signed-in owner, from the planner',
+      (await ask(s, 'hear', { method:'POST' })).status === 401 && (await ask(s, 'hear', { method:'POST', token, origin:'http://localhost:8000' })).status !== 200 &&
+      (await ask(s, 'f/friend/hear', { method:'POST', token })).status !== 200 && (await ask(s, 'hear', { method:'POST', token, e:{ ...s.env, RIVER_AI:undefined } })).status === 503);
+    const one = await ticket();
+    check('a ticket does not open the plan, and the sign-in does not open a line',
+      (await ask(s, 'plan', { token:one })).status === 401 && (await open(token)).status === 401 && !one.includes(token) && !runs.length);
+    const [, , nonce, sig] = one.split('.'), longer = `hear.${Math.floor(clock / 1000) + 9999}.${nonce}.${sig}`;
+    check('a ticket that was changed, one sent from another site or to a friend\'s farm, and a plain request open nothing',
+      (await open(longer)).status === 401 && (await open(one.slice(0, -2) + 'AA')).status === 401 && !(await open(one, { origin:'http://localhost:8000' })).opened &&
+      !(await open(one, { path:'f/friend/hear' })).opened && !(await open(one, { upgrade:'' })).opened && !runs.length);
+
+    const r = await open(one);
+    check('a good ticket opens one line, to the listener that knows when he has stopped, and the sound is not used for training',
+      r.opened && r.headers.get('sec-websocket-protocol') === 'scout' && r.webSocket === pair[0] && runs.length === 1 && runs[0][0] === '@cf/deepgram/flux' &&
+      runs[0][1].sample_rate === '16000' && runs[0][1].mip_opt_out === 'true' && runs[0][2].websocket === true, runs[0]);
+    check('the same ticket opens no second line', (await open(one)).status === 401 && runs.length === 1);
+    const clip = new Uint8Array([1, 2, 3, 4]).buffer;
+    pair[1].fire('message', { data:clip });
+    check('his sound goes on as it came, to a line set to take it', line.sent[0] === clip && line.accepted === 'arraybuffer' && pair[1].accepted === 'arraybuffer');
+    line.fire('message', { data:'{"type":"Connected"}' }); line.fire('message', { data:'not json' }); hears('', 'EndOfTurn');
+    hears('eight and a half'); hears('eight and a half'); hears('eight and a half pounds', 'EagerEndOfTurn'); hears('eight and a half pounds', 'TurnResumed');
+    check('nothing said yet does not end the line, and each new word is passed on once', line.closed === null && JSON.stringify(pair[1].words()) ===
+      '[{"text":"eight and a half"},{"text":"eight and a half pounds","soon":true},{"text":"eight and a half pounds"}]', pair[1].sent);
+    hears('eight and a half pounds of  tomatoes,\n House A, bed two.', 'EndOfTurn'); hears('and more');
+    check('when he has stopped, the words come whole, once, and both ends close', JSON.stringify(pair[1].words().at(-1)) === '{"text":"eight and a half pounds of tomatoes, House A, bed two.","done":true}' &&
+      pair[1].sent.length === 4 && line.closed === 1000 && pair[1].closed === 1000 && timers[0] === null, pair[1].sent);
+
+    await open(await ticket()); hears('nine pounds of'); timers.at(-1)();
+    check('after twenty seconds it closes and says the words were cut', JSON.stringify(pair[1].words().at(-1)) === '{"text":"nine pounds of","done":true,"cut":true}' && line.closed === 1000);
+    await open(await ticket()); hears('nine'); pair[1].fire('close');
+    check('leaving the page closes the listener', line.closed === 1000 && timers.at(-1) === null);
+    await open(await ticket()); hears('nine pounds'); line.fire('close');
+    check('a listener that drops never passes for a finished sentence', pair[1].closed === 1000 && !pair[1].words().some(w => w.done));
+    await open(await ticket()); pair[1].fire('message', { data:new ArrayBuffer(800000) }); const took = line.sent.length; pair[1].fire('message', { data:new ArrayBuffer(2) });
+    check('more sound than twenty seconds holds closes it', took === 1 && line.sent.length === 1 && line.closed === 1000);
+    await open(await ticket()); pair[1].fire('message', { data:'{"type":"Configure"}' });
+    check('the page cannot give the listener orders', !line.sent.length && line.closed === 1000);
+    fails = true; check('a listener that is down is a plain status', (await open(await ticket())).status === 502); fails = false;
+
+    const late = await ticket(); later(31); check('a ticket is good for half a minute', (await open(late)).status === 401);
+    const k = await kept();
+    check('neither the words nor the sound is kept: only the count, and tickets that could still be used',
+      [...s.store.keys()].filter(x => !before.includes(x)).join() === key() && Object.keys(k).sort().join() === 'n,used' && k.n === 7 && k.used.every(u => u.length === 2) && !/pounds/.test(JSON.stringify(k)), k);
+    await open(await ticket()); check('and old ones are let go of', (await kept()).used.length === 1);
+    clock = Date.UTC(2026, 11, 1, 23, 59, 50); const night = await ticket(), first = (await open(night)).opened; later(15);
+    check('a ticket is used once even across midnight', first && (await open(night)).status === 401);
+    const both = await ticket(), two = await Promise.all([open(both), open(both)]);
+    check('two hands on one ticket open one line', two.filter(x => x.opened).length === 1);
+    const now = [...s.store.keys()].filter(x => x.startsWith('river/hear/')).at(-1);
+    await s.bucket.put(now, '{"n":299,"used":[]}');
+    const asked = runs.length; await open(await ticket());
+    check("the lines have a day's limit of their own", (await open(await ticket())).status === 429 && runs.length === asked + 1);
+  } finally { globalThis.Response = realResponse; globalThis.WebSocketPair = realPair; globalThis.setTimeout = wait; globalThis.clearTimeout = clear; }
+}
+
 // ── Scout's questions (/river) ──
 const SAYS = (answer, topic = 'map') => ({ action:'answer', look:'none', name:'', day:'', topic, answer });
 const LOOKS = (look, name, day = '') => ({ action:'look', look, name, day, topic:'map', answer:'' });
@@ -1363,7 +1496,7 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
     'a fourth record': [BED, BED, BED, BED], 'the plan itself': [{ kind:'bed', asked:'all', plantings:Array(11).fill(BED.plantings[0]) }], 'something that is not a list': { 0:BED }
   })) if ((await with_(bad)).status !== 400) refused.push(name);
   check('the service refuses every record or field that is not on its list, and the AI never sees it', !refused.length && !calls.length, refused);
-  check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true);
+  check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true && (await (await ask(s,'state',{token})).json()).voice === true);
   const result = await go();
   check('the model receives only static instructions, the submitted text and the day',
     result.ok && (await result.json()).topic === 'nursery' && calls[0].messages.length === 1 &&
