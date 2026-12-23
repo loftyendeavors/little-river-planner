@@ -459,4 +459,174 @@ t('the week gives one answer: the older lever is gone from the engine', () => {
   assert.ok(!('lever' in farmWeek(book, JUN28).weeks[HA]), 'week.lever');
   assert.strictEqual(F.chooseLever, undefined);
 });
+
+// ── #1012: joined-up readings, House B begun, and mid-week Drier beds ──
+t('#1012 joined-up example 1 through farmWeek + weekOpts with all readings on: Warmer days ruled out at 86°, every part names Drier beds', () => {
+  const allBeds = ['house-a-1', 'house-a-2', 'house-a-3', 'house-a-4'];
+  let book = {
+    zones: { 'a-all': { ...ZONES.shared['a-all'], rate: 2 } },
+    dosatrons: { i1: { id: 'i1', name: 'Tank 1', ratio: 100, ec: 1.5, tanks: { a: { gallons: 5 } } } },
+    fedBy: { [`garden:${HA}`]: 'i1' },
+    reports: {
+      r1: { id: 'r1', job: 'r1', kind: 'run', zoneId: 'a-all', gardenId: HA, beds: allBeds, at: at('2027-06-27', '12:00'), entered: at('2027-06-27', '13:00'), status: 'Completed', elapsed: 60, rate: 2, source: 'Grower observation' }
+    },
+    labTests: [
+      { id: 'soil-1', kind: 'soil', date: '2027-06-25', gardenId: HA, bedIds: [], readings: [{ analyte: 'Soluble Salts', value: '2.5', unit: 'mS/cm', method: 'SME' }] },
+      { id: 'leaf-1', kind: 'tissue', date: '2027-06-20', gardenId: HA, bedIds: [], readings: [{ analyte: 'N', value: '4.2', unit: '%', method: '' }] },
+      { id: 'water-1', kind: 'water', date: '2027-06-01', gardenId: HA, bedIds: [], readings: [{ analyte: 'EC', value: '0.4', unit: 'mS/cm', method: '' }] }
+    ]
+  };
+  book = walk(walk(book, HA, JUN21, { tomato: LUSH, cherry: EVEN }), HA, JUN28, { tomato: LUSH, cherry: EVEN });
+  const eng = engOf(book);
+  const climate = {
+    houses: { 'house-a': { id: 'house-a', name: 'Production House A', now: { at: at(JUN28, '12:00'), tempF: 79 } } },
+    days: { 'house-a': { '2027-06-24': { date: '2027-06-24', maxF: 86 }, '2027-06-27': { date: '2027-06-27', maxF: 80 } } }
+  };
+  const weather = {
+    madeAt: at(JUN28, '11:00'),
+    days: Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(JUN28), i))).map(date => ({
+      date, light: date === BRIGHT ? 'bright' : 'mixed', sun: date === BRIGHT ? 0.84 : 0.56, et0In: 0.18
+    }))
+  };
+  const opts = FW.weekOpts(eng, JUN28, { climate, weather, now: Date.parse(at(JUN28, '13:00')) });
+  const got = FW.farmWeek(eng, JUN28, opts);
+  const w = got.weeks[HA];
+  assert.match(reason(w, 'days'), /86/);
+  assert.deepStrictEqual(w.move.first.lands, { where: 'water', zoneId: 'a-all', days: [BRIGHT] });
+  for (const r of ['houseAir', 'forecast', 'pastWater', 'soilTest', 'leafSapTest', 'tankStrength']) {
+    assert.ok(w.move.rests.includes(r), `rests includes ${r}`);
+  }
+  assert.deepStrictEqual(got.notKnown[HA].filter(k => !FW.NO_PLACE.includes(k) && k !== 'probe' && k !== 'held-now' && k !== 'soil-meter'), []);
+  sayTheSame(book, HA, JUN28, w, got.valves[HA], { id: 'drier', crop: 'tomato', dir: 1, water: ['a-all'] });
+});
+
+t('#1012 House B begun: a move blocked on Monday and cleared on Thursday starts Thursday, never past days', () => {
+  const thursday = '2027-06-24';
+  const base = { ...plan, plantings: plan.plantings.filter(p => p.bedId !== 'house-b-3') };
+  const cukeLean = { cucumber: LEAN, pepper: EVEN };
+  let book = season(bookOf(ZONES.houseB), HB, [[JUN7, cukeLean], [JUN14, cukeLean]], base);
+  // Monday June 21: cucumbers Lean (small failed), peppers Lush blocks shared-air Warmer days -> stuck
+  book = walk(book, HB, JUN21, { cucumber: LEAN, pepper: LUSH }, base);
+  const wMon = farmWeek(book, JUN21, base).weeks[HB];
+  assert.strictEqual(wMon.move.kind, 'stuck');
+  // Thursday June 24: peppers Balanced -> Warmer days opens and starts Thursday (Jun 24-26), NOT Monday (Jun 21-23)
+  book = walk(book, HB, thursday, cukeLean, base);
+  const wThu = farmWeek(book, thursday, base).weeks[HB];
+  assert.strictEqual(wThu.move.kind, 'move');
+  assert.strictEqual(wThu.move.first.id, 'wide');
+  assert.deepStrictEqual(wThu.move.first.lands.days, ['2027-06-24', '2027-06-25', '2027-06-26']);
+});
+
+t('#1012 mid-week Drier beds via weekOpts: earlier bright day kept on Thursday; move cleared mid-week skips Friday, not Tuesday', () => {
+  const thursday = '2027-06-24', tue = '2027-06-22', fri = '2027-06-25';
+  const book = [JUN14, JUN21, thursday].reduce((b, d) => walk(b, HA, d, { tomato: LUSH, cherry: EVEN }), bookOf(ZONES.shared));
+  const eng = engOf(book);
+  const weather = {
+    madeAt: at(thursday, '11:00'),
+    days: Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(JUN21), i))).map(date => ({
+      date, light: (date === tue || date === fri) ? 'bright' : 'mixed', sun: (date === tue || date === fri) ? 0.85 : 0.5
+    }))
+  };
+  const nowThu = Date.parse(at(thursday, '13:00'));
+  // Already hot on Sunday/Monday -> Drier beds was offered Monday -> keeps Tuesday, does NOT skip Friday
+  const hotMon = {
+    houses: { 'house-a': { id: 'house-a', name: 'Production House A', now: { at: at(thursday, '12:00'), tempF: 79 } } },
+    days: { 'house-a': { '2027-06-20': { date: '2027-06-20', maxF: 86 }, '2027-06-21': { date: '2027-06-21', maxF: 86 }, '2027-06-24': { date: '2027-06-24', maxF: 80 } } }
+  };
+  const wKept = FW.farmWeek(eng, thursday, FW.weekOpts(eng, thursday, { climate: hotMon, weather, now: nowThu })).weeks[HA];
+  assert.deepStrictEqual([wKept.move.first.id, wKept.move.first.lands.days], ['drier', [tue]]);
+
+  // Cool on Monday (offered Warmer days), hits 86° Wednesday -> Drier beds cleared Thursday -> skips Friday, NOT Tuesday
+  const hotWed = {
+    houses: hotMon.houses,
+    days: { 'house-a': { '2027-06-20': { date: '2027-06-20', maxF: 78 }, '2027-06-21': { date: '2027-06-21', maxF: 78 }, '2027-06-23': { date: '2027-06-23', maxF: 86 }, '2027-06-24': { date: '2027-06-24', maxF: 80 } } }
+  };
+  const wCleared = FW.farmWeek(eng, thursday, FW.weekOpts(eng, thursday, { climate: hotWed, weather, now: nowThu })).weeks[HA];
+  assert.deepStrictEqual([wCleared.move.first.id, wCleared.move.first.lands.days], ['drier', [fri]]);
+
+  // Reload on Thursday (or another device) with a live forecast starting Thursday (Mon-Wed missing):
+  // when Drier beds began Monday, refuse to skip Friday and tell the grower earlier days are not in this forecast
+  const thuOnlyWeather = {
+    madeAt: at(thursday, '11:00'),
+    days: [thursday, fri, '2027-06-26', '2027-06-27'].map(date => ({
+      date, light: date === fri ? 'bright' : 'mixed', sun: date === fri ? 0.85 : 0.5, et0In: 0.19
+    }))
+  };
+  const wReload = FW.farmWeek(eng, thursday, FW.weekOpts(eng, thursday, { climate: hotMon, weather: thuOnlyWeather, now: nowThu })).weeks[HA];
+  assert.strictEqual(wReload.move.first.id, 'drier');
+  assert.deepStrictEqual(wReload.move.first.lands, { where: 'water', zoneId: 'a-all', days: [], earlierUnknown: true });
+  assert.match(wReload.move.first.how, /earlier days/i);
+  assert.match(F.digest(wReload).say.action, /earlier days/i);
+  const demandDays = weather.days.map(d => ({ ...d, et0In: 0.19 }));
+  const zSpec = { id: 'a-all', kind: 'house', tawIn: 1.5, refill: 60, inPerHour: 0.26, minutesARun: 14, runsADay: 3, maxMinutes: 30 };
+  const sized = FW.sizeWeek({ date: JUN21, week: wReload, startLevel: 80, forecastDays: demandDays }, zSpec);
+  assert.deepStrictEqual(sized.skipDays, []);
+
+  // Same Thu-only forecast when Drier beds first opens Thursday (begun === Thu): earlier days are not needed, so Friday IS skipped
+  const wOpenedThu = FW.farmWeek(eng, thursday, FW.weekOpts(eng, thursday, { climate: hotWed, weather: thuOnlyWeather, now: nowThu })).weeks[HA];
+  assert.strictEqual(wOpenedThu.move.first.id, 'drier');
+  assert.deepStrictEqual(wOpenedThu.move.first.lands, { where: 'water', zoneId: 'a-all', days: [fri] });
+  const sizedOpened = FW.sizeWeek({ date: JUN21, week: wOpenedThu, startLevel: 80, forecastDays: demandDays }, zSpec);
+  assert.deepStrictEqual(sizedOpened.skipDays, [fri]);
+
+  // Single-walk week (Monday walk only, no Thursday walk): reload on Thursday with a live forecast starting Thursday
+  // must STILL refuse to skip Friday (begun Monday < asOf Thursday) and keep Tuesday when full-week forecast is present
+  const monOnlyBook = [JUN14, JUN21].reduce((b, d) => walk(b, HA, d, { tomato: LUSH, cherry: EVEN }), bookOf(ZONES.shared));
+  const monOnlyEng = engOf(monOnlyBook);
+  const wMonReload = FW.farmWeek(monOnlyEng, thursday, FW.weekOpts(monOnlyEng, thursday, { climate: hotMon, weather: thuOnlyWeather, now: nowThu })).weeks[HA];
+  assert.strictEqual(wMonReload.move.first.id, 'drier');
+  assert.deepStrictEqual(wMonReload.move.first.lands, { where: 'water', zoneId: 'a-all', days: [], earlierUnknown: true });
+  assert.match(wMonReload.move.first.how, /earlier days/i);
+  const sizedMonReload = FW.sizeWeek({ date: JUN21, week: wMonReload, startLevel: 80, forecastDays: demandDays }, zSpec);
+  assert.deepStrictEqual(sizedMonReload.skipDays, []);
+  const wMonFull = FW.farmWeek(monOnlyEng, thursday, FW.weekOpts(monOnlyEng, thursday, { climate: hotMon, weather, now: nowThu })).weeks[HA];
+  assert.deepStrictEqual(wMonFull.move.first.lands, { where: 'water', zoneId: 'a-all', days: [tue] });
+});
+
+t('#1012 mid-week begun probe uses Monday soil meter reading so a dry meter on Monday does not backdate Drier beds cleared Thursday', () => {
+  const thursday = '2027-06-24', tue = '2027-06-22', fri = '2027-06-25';
+  const fullBed = 'house-a-1';
+  let book = {
+    ...bookOf(ZONES.shared),
+    probePlacements: {
+      p1: {
+        id: 'p1', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1',
+        gardenId: HA, bedId: fullBed, startAt: '2027-05-01T00:00:00.000Z',
+        marks: {
+          full: { reading: 30, at: '2027-05-05T12:00:00.000Z' },
+          refill: { reading: 15, at: '2027-05-05T12:00:00.000Z' }
+        }
+      }
+    },
+    soil: {
+      sMon: { id: 'sMon', kind: 'soilmoisture', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, observedAt: at(JUN21, '11:00'), value: 15 },
+      sThu: { id: 'sThu', kind: 'soilmoisture', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, observedAt: at(thursday, '11:00'), value: 27 }
+    }
+  };
+  book = [JUN14, JUN21, thursday].reduce((b, d) => walk(b, HA, d, { tomato: LUSH, cherry: EVEN }), book);
+  const eng = engOf(book);
+  const hotMon = {
+    houses: { 'house-a': { id: 'house-a', name: 'Production House A', now: { at: at(thursday, '12:00'), tempF: 79 } } },
+    days: { 'house-a': { '2027-06-20': { date: '2027-06-20', maxF: 86 }, '2027-06-21': { date: '2027-06-21', maxF: 86 }, '2027-06-24': { date: '2027-06-24', maxF: 80 } } }
+  };
+  const weather = {
+    madeAt: at(thursday, '11:00'),
+    days: Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(JUN21), i))).map(date => ({
+      date, light: (date === tue || date === fri) ? 'bright' : 'mixed', sun: (date === tue || date === fri) ? 0.85 : 0.5
+    }))
+  };
+  // On Monday, the dry meter at refill blocks Drier beds
+  const monClimate = {
+    houses: { 'house-a': { id: 'house-a', name: 'Production House A', now: { at: at(JUN21, '12:00'), tempF: 79 } } },
+    days: { 'house-a': { '2027-06-20': { date: '2027-06-20', maxF: 86 }, '2027-06-21': { date: '2027-06-21', maxF: 86 } } }
+  };
+  const wMon = FW.farmWeek(eng, JUN21, FW.weekOpts(eng, JUN21, { climate: monClimate, weather: { ...weather, madeAt: at(JUN21, '11:00') }, now: Date.parse(at(JUN21, '13:00')) })).weeks[HA];
+  assert.match(reason(wMon, 'drier'), /soil meter/i);
+  assert.notStrictEqual(wMon.move.first && wMon.move.first.id, 'drier');
+
+  // On Thursday, the meter is moist so Drier beds opens Thursday and skips Friday, NOT past Tuesday
+  const wThu = FW.farmWeek(eng, thursday, FW.weekOpts(eng, thursday, { climate: hotMon, weather, now: Date.parse(at(thursday, '13:00')) })).weeks[HA];
+  assert.strictEqual(wThu.move.first.id, 'drier');
+  assert.deepStrictEqual(wThu.move.first.lands.days, [fri]);
+});
 finished = true;

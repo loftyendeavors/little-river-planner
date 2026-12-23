@@ -5,7 +5,9 @@
  * Kept in the water and feed book (plan.lrfNext.waterFeed):
  *   dosatrons.<id>  { id, name, ratio, tanks: { a: { gallons }, b?: { gallons } }, formula (a pair's second tank), productId and ppm
  *                   (a single tank), ec (the feed on the meter, mS/cm, where measured), also (what it feeds by hand),
- *                   water ('town', 'well' or ''), ph: null or { way: 'down' | 'up', ratio, gallons } }.
+ *                   water ('town', 'well' or ''), ph: null or { way: 'down' | 'up', ratio, gallons },
+ *                   recipe: null or { a: { productId: lb }, b: { productId: lb } } (pounds a gallon at 1:200, in place of formula),
+ *                   at: null or { x, y } }.
  *                   Taken whole when two devices meet: a scale and the weights mixed for it are one decision. A pair has one
  *                   ratio, because both its scales must read the same; the pH tank has its own, because it is turned by itself.
  *   waters.<key>    { alkalinity }: ppm as calcium carbonate, from a water test; null where nobody has tested it.
@@ -57,6 +59,34 @@
     lettuce: { name: '8-15-36', says: 'Lettuce 8-15-36 and Epsom salt', a: { [CALCIUM]: 0.78125 }, b: { 'masterblend-8-15-36': 0.78125, [EPSOM]: 0.46875 }, most: null },
     nitrates: { name: 'Potassium nitrate', says: 'Potassium nitrate, for crops in soil', a: { [CALCIUM]: 0.65 }, b: { [NITRATE]: 0.48 }, most: 1.7 }
   };
+  for (const f of Object.values(FORMULAS)) {
+    Object.freeze(f.a);
+    Object.freeze(f.b);
+    Object.freeze(f);
+  }
+  Object.freeze(FORMULAS);
+  const MG_PER_L = 453592.37 / 3.785411784;
+  const LB_TO_MG = 453592.37;
+  const SQM_PER_1000_SQFT = 1000 * 0.3048 * 0.3048;
+  const P2O5_TO_P = 0.436;
+  const K2O_TO_K = 0.830;
+  const ELEMENT_KEYS = ['N', 'P', 'K', 'Ca', 'Mg', 'S'];
+  const LACKS_NITRATES = ['P', 'Mg', 'S'];
+  /** Known elemental shares (% by weight) for single salts. Blended products leave Ca, Mg and S unknown. */
+  const KNOWN_ELEMENTS = {
+    [CALCIUM]: { Ca: 19, Mg: 0, S: 0 },
+    [NITRATE]: { K: 38.2, Ca: 0, Mg: 0, S: 0 },
+    [EPSOM]: { Ca: 0, Mg: 9.8, S: 12.9 }
+  };
+  /** UVM Extension tunnel tomato table (Modified Morgan K, lb/acre, at 3 lb fruit/sq ft): lb K2O per lb N. */
+  const SOIL_K_RATIO = {
+    low: 600 / 300,
+    medium: 400 / 300,
+    optimum: 200 / 300,
+    over: 0
+  };
+  const own = (obj, key) => Boolean(obj) && Object.prototype.hasOwnProperty.call(obj, key);
+  const knownProduct = (book, pid) => (own(book?.products, pid) ? book.products[pid] : own(PRODUCTS, pid) ? PRODUCTS[pid] : null);
 
   const all = book => W.values(book?.dosatrons).filter(d => isObj(d) && d.id).sort((x, y) => String(x.name).localeCompare(String(y.name)) || String(x.id).localeCompare(String(y.id)));
   const one = (book, id) => (id && isObj(book?.dosatrons?.[id]) ? book.dosatrons[id] : null);
@@ -95,6 +125,57 @@
     }
     return { x: round2(x), y: round2(y) };
   }
+  function tankAIncompatible(pid, p) {
+    const label = `${pid} ${p?.name || ''}`;
+    if ((p?.p != null && !blank(p.p) && Number(p.p) > 0) || /phosphat|phosphor|\bmkp\b|\bkh2po4\b/i.test(label)) {
+      return 'phosphate';
+    }
+    if (pid === EPSOM || pid === ACID || (own(KNOWN_ELEMENTS, pid) && KNOWN_ELEMENTS[pid].S > 0) || /sulfat|sulphat|sulfuric|sulphuric|epsom|\bmgso4\b|\bk2so4\b/i.test(label)) {
+      return 'sulfate';
+    }
+    return '';
+  }
+  function cleanRecipe(raw, book) {
+    if (raw == null) {
+      return null;
+    }
+    if (!isObj(raw) || !isObj(raw.a) || !isObj(raw.b)) {
+      throw Error('Enter a pair recipe with both tanks (a and b).');
+    }
+    if (Object.keys(raw).some(k => !SLOTS.includes(k))) {
+      throw Error('A pair recipe only has tanks a and b.');
+    }
+    const out = { a: {}, b: {} };
+    for (const slot of SLOTS) {
+      for (const [rawId, rawLb] of Object.entries(raw[slot])) {
+        const pid = String(rawId || '').trim();
+        if (!pid || pid !== rawId) {
+          throw Error('Choose a saved fertilizer for the recipe.');
+        }
+        const p = knownProduct(book, pid);
+        if (!p) {
+          throw Error(`Choose a saved fertilizer for the recipe (${pid} is not saved).`);
+        }
+        const lb = coord(rawLb);
+        if (!Number.isFinite(lb)) {
+          throw Error(`Enter the pounds a gallon for ${p.name}.`);
+        }
+        if (lb < 0) {
+          throw Error(`Pounds a gallon for ${p.name} cannot be under zero.`);
+        }
+        if (slot === 'a') {
+          const bad = tankAIncompatible(pid, p);
+          if (bad) {
+            throw Error(`${p.name} has ${bad} and cannot go in tank A with calcium nitrate; put it in tank B.`);
+          }
+        }
+        if (lb > 0) {
+          out[slot][pid] = lb;
+        }
+      }
+    }
+    return out;
+  }
   function dosatron(id, fields, book) {
     const rowId = String(id || '').trim();
     if (!rowId || rowId.includes(':')) throw Error('Each Dosatron needs an identity of its own.');
@@ -111,12 +192,15 @@
       ec: blank(fields?.ec) ? null : W.number(fields.ec, 'the feed on the meter, from 0 to 10 mS/cm', 0, 10),
       also: String(fields?.also || '').trim(), water,
       ph: way ? { way, ratio: scale(fields.ph.ratio ?? USUAL_RATIO), gallons: size(fields.ph).gallons } : null,
+      recipe: cleanRecipe(fields?.recipe, book),
       at: mapPoint(fields?.at) };
   }
   /** The formula products a set-up weighs out, put among the book's products so that the shelf can be counted. */
   function withProducts(book, d) {
     const f = isPair(d) && FORMULAS[d.formula];
-    const ids = [...(f ? [...Object.keys(f.a), ...Object.keys(f.b)] : []), ...(d.ph?.way === 'down' ? [ACID] : [])].filter(id => !book?.products?.[id]);
+    const recIds = isPair(d) && d.recipe ? [...Object.keys(d.recipe.a || {}), ...Object.keys(d.recipe.b || {})] : [];
+    const ids = [...new Set([...(f ? [...Object.keys(f.a), ...Object.keys(f.b)] : []), ...recIds, ...(d.ph?.way === 'down' ? [ACID] : [])])]
+      .filter(id => !own(book?.products, id) && own(PRODUCTS, id));
     return ids.reduce((next, id) => W.put(next, 'products', W.product(id, PRODUCTS[id])), book || {});
   }
   function save(book, id, fields) {
@@ -202,8 +286,8 @@
   /** Pounds of each product in a gallon of a tank's stock at the scale as set; null where what goes in has not been said. */
   function mixOf(book, d, slot) {
     if (isPair(d)) {
-      const f = FORMULAS[d.formula];
-      return f ? Object.fromEntries(Object.entries(f[slot]).map(([id, lb]) => [id, lb * d.ratio / 200])) : null;
+      const src = d.recipe ? (isObj(d.recipe[slot]) ? d.recipe[slot] : null) : FORMULAS[d.formula]?.[slot];
+      return src ? Object.fromEntries(Object.entries(src).map(([id, lb]) => [id, lb * d.ratio / 200])) : null;
     }
     const p = book?.products?.[d?.productId];
     if (!p || !(p.n > 0) || !(d.ppm > 0)) return null;
@@ -239,7 +323,8 @@
   /** Is a pair's second tank asked to hold more than will dissolve? */
   function tooThick(book, d) {
     const most = isPair(d) && FORMULAS[d.formula]?.most;
-    return !!most && Object.values(mixOf(book, d, 'b')).reduce((sum, lb) => sum + lb, 0) > most;
+    const mix = most && mixOf(book, d, 'b');
+    return !!mix && Object.values(mix).reduce((sum, lb) => sum + lb, 0) > most;
   }
   /** Feed at the emitter, ppm on a label basis: both tanks together, or one of them alone. A tank whose mix is not said leaves it unknown. */
   function strength(book, d, only = '') {
@@ -249,6 +334,112 @@
     });
     const sum = key => (!parts.length || parts.some(p => p?.[key] == null) ? null : parts.reduce((total, p) => total + p[key], 0));
     return { n: sum('n'), p: sum('p'), k: sum('k') };
+  }
+  /** Elemental weight percentages for one product; null where that element cannot be read from the product record. */
+  function elementShares(book, pid) {
+    const p = knownProduct(book, pid);
+    if (!p) {
+      return { N: null, P: null, K: null, Ca: null, Mg: null, S: null };
+    }
+    const known = own(KNOWN_ELEMENTS, pid) ? KNOWN_ELEMENTS[pid] : null;
+    const n = blank(p.n) ? null : Number(p.n);
+    const pLabel = blank(p.p) ? null : Number(p.p);
+    const kLabel = blank(p.k) ? null : Number(p.k);
+    const phos = pLabel == null ? null : pLabel * P2O5_TO_P;
+    const pot = kLabel == null ? null : (known?.K != null && kLabel === PRODUCTS[pid]?.k ? known.K : kLabel * K2O_TO_K);
+    return {
+      N: n != null && Number.isFinite(n) ? n : null,
+      P: phos != null && Number.isFinite(phos) ? phos : null,
+      K: pot != null && Number.isFinite(pot) ? pot : null,
+      Ca: known ? known.Ca : null,
+      Mg: known ? known.Mg : null,
+      S: known ? known.S : null
+    };
+  }
+  /** Elemental ppm at the dripper from a list of per-tank stock mixes (pounds a gallon at ratio). */
+  function elementsOfMixes(book, mixes, ratio) {
+    const empty = () => ({ N: null, P: null, K: null, Ca: null, Mg: null, S: null, unknown: [] });
+    if (!mixes.length || !(Number.isFinite(ratio) && ratio >= 1) || mixes.some(m => !m)) {
+      return empty();
+    }
+    const totals = { N: 0, P: 0, K: 0, Ca: 0, Mg: 0, S: 0 };
+    const unknown = new Set();
+    for (const items of mixes) {
+      for (const [pid, lb] of Object.entries(items)) {
+        if (!(Number.isFinite(lb) && lb >= 0)) {
+          return empty();
+        }
+        if (lb === 0) {
+          continue;
+        }
+        const shares = elementShares(book, pid);
+        for (const el of ELEMENT_KEYS) {
+          if (shares[el] == null) {
+            totals[el] = null;
+            unknown.add(pid);
+          } else if (totals[el] != null) {
+            totals[el] += lb * (shares[el] / 100) * MG_PER_L / ratio;
+          }
+        }
+      }
+    }
+    return { ...totals, unknown: [...unknown] };
+  }
+  /** Every element at the dripper (N, P, K, Ca, Mg, S in ppm as elements), both tanks together, or null where a tank's mix is not said or a product's share is unknown. */
+  function elements(book, d, only = '') {
+    const tanks = tanksOf(d).filter(t => !only || t.slot === only);
+    return elementsOfMixes(book, tanks.map(t => mixOf(book, d, t.slot)), d?.ratio);
+  }
+  /** Base recipe for a soil pair on calcium nitrate and potassium nitrate (formula: 'nitrates'), from target ppm N and UVM Modified Morgan soil K class. */
+  function baseRecipe({ ppmN, soilK = null, ratio = USUAL_RATIO } = {}) {
+    const targetN = coord(ppmN);
+    if (!Number.isFinite(targetN) || targetN < 0 || targetN > 2000) {
+      throw Error('Enter the target nitrogen in ppm, from 0 to 2,000.');
+    }
+    const rawRatio = ratio ?? USUAL_RATIO;
+    const r = scale(typeof rawRatio === 'boolean' ? NaN : rawRatio);
+    const assumed = soilK == null || soilK === '';
+    if (!assumed && !(typeof soilK === 'string' && own(SOIL_K_RATIO, soilK))) {
+      throw Error('Choose a soil potassium level: low, medium, optimum or over.');
+    }
+    const level = assumed ? 'medium' : soilK;
+    const k2oPerN = SOIL_K_RATIO[level];
+    const ppmK2O = targetN * k2oPerN;
+    const kno3At200 = ppmK2O > 0 ? ppmK2O * USUAL_RATIO / (MG_PER_L * (PRODUCTS[NITRATE].k / 100)) : 0;
+    const nFromKno3 = kno3At200 * (PRODUCTS[NITRATE].n / 100) * MG_PER_L / USUAL_RATIO;
+    const nRem = Math.max(0, targetN - nFromKno3);
+    const cano3At200 = nRem > 0 ? nRem * USUAL_RATIO / (MG_PER_L * (PRODUCTS[CALCIUM].n / 100)) : 0;
+    const recipe = {
+      a: cano3At200 > 0 ? { [CALCIUM]: cano3At200 } : {},
+      b: kno3At200 > 0 ? { [NITRATE]: kno3At200 } : {}
+    };
+    const atRatio = slot => Object.fromEntries(Object.entries(recipe[slot]).map(([id, lb]) => [id, lb * r / USUAL_RATIO]));
+    const a = atRatio('a');
+    const b = atRatio('b');
+    const { N, P, K, Ca, Mg, S } = elementsOfMixes(null, [a, b], r);
+    return {
+      soilK: level,
+      assumed,
+      note: assumed ? 'no soil test yet' : '',
+      ratio: r,
+      a,
+      b,
+      recipe,
+      elements: { N, P, K, Ca, Mg, S },
+      lacks: [...LACKS_NITRATES]
+    };
+  }
+  /** Target nitrogen in ppm at the dripper from weekly crop need (lb N per 1,000 sq ft) and daily water (litres per sq m). */
+  function ppmFor({ lbNPer1000SqFtWeek, litresPerSqMDay } = {}) {
+    const lbN = coord(lbNPer1000SqFtWeek);
+    if (!Number.isFinite(lbN) || lbN < 0) {
+      throw Error('Enter the nitrogen need in pounds per 1,000 sq ft a week (0 or more).');
+    }
+    const water = coord(litresPerSqMDay);
+    if (!Number.isFinite(water) || !(water > 0)) {
+      throw Error('Enter the water in litres a square metre a day, greater than zero.');
+    }
+    return (lbN * LB_TO_MG) / (water * 7 * SQM_PER_1000_SQFT);
   }
   /** The share of a pair's nitrogen that still goes in with one tank run out. By the gallon of stock, never by the tank: both are drawn at one rate, whatever their sizes. */
   function nitrogenWithout(book, d, slot) {
@@ -422,6 +613,6 @@
   const usualDays = lasted => (lasted?.length ? Math.max(1, Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length)) : null);
 
   const api = { USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, placeOnMap, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
-    weigh, batches, feedOf, tooThick, strength, nitrogenWithout, fed, acid, saveWater, oldMix, scaleThen, ranDry, refill, empty, level, usualDays, outOfStep };
+    weigh, batches, feedOf, tooThick, strength, elements, baseRecipe, ppmFor, nitrogenWithout, fed, acid, saveWater, oldMix, scaleThen, ranDry, refill, empty, level, usualDays, outOfStep };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFDosatrons = api;
 })(typeof self !== 'undefined' ? self : this);

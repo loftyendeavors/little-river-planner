@@ -218,6 +218,18 @@ faults = {
          "const labs = LT ? LT.all(book).length : countList(book.labTests) + countList(book.labReports) + countMap(book.labs);",
          "const labs = countList(book.labReports) + countMap(book.labs);",
          "a backup counts saved labTests"),
+        ("a lab word disagreeing with value and range is accepted", "labtests.js",
+         "if (fromRange !== word) {",
+         "if (false && fromRange !== word) {",
+         "#1091 tissue/sap readings"),
+        ("word-only reading is accepted on a soil test", "labtests.js",
+         "if (item.value === '' && kind !== 'tissue' && kind !== 'sap') {",
+         "if (false) {",
+         "#1091 tissue/sap readings"),
+        ("offline tissue tests with different words are deduplicated as one", "merge.js",
+         "    normLabText(r.word),\n    normLabText(r.method),",
+         "    normLabText(r.method),",
+         "#1091 tissue/sap readings"),
     ],
 }
 
