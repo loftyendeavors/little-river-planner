@@ -51,6 +51,7 @@ last-picking
 frostrule
 forecast
 trycard
+cropcard
 swap
 tasks2
 tick
@@ -159,6 +160,7 @@ script() {
     frostrule) SCRIPT=$T/mutate_frostrule.py; ARGS="$APP $F $T $PLAN" ;;
     forecast) SCRIPT=$T/mutate_forecast.py; ARGS="$APP $F $T" ;;
     trycard) SCRIPT=$T/mutate_trycard.py; ARGS="$APP $F $T" ;;
+    cropcard) SCRIPT=$T/mutate_cropcard.py; ARGS="$APP $F $T $PLAN" ;;   # #1123: seed short and the sentence (node), the card's pulls and a pressed bed (page)
     swap) SCRIPT=$T/mutate_swap.py; ARGS="$APP $F $T $PLAN" ;;
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;

@@ -557,10 +557,16 @@
     const d = +App.state.date, all = e.plantingsIn(bed.id).map(K.read).filter(Boolean).sort((a, b) => a.from - b.from);
     const inIt = all.find(q => +q.from <= d && d < +(q.free || 1e15));
     if (inIt) return crop(inIt.p);
-    const o = list.find(q => +q.opening.from <= d && d <= +q.opening.to) || list[0];
+    const next = all.find(q => +q.from > d), o = openOn(list, d, next);
     if (o) return openGround(bed, o.opening, o.fits);
-    const next = all.find(q => +q.from > d) || all[all.length - 1];
-    return next ? crop(next.p) : emptySpace(bed);
+    const then = next || all[all.length - 1];
+    return then ? crop(then.p) : emptySpace(bed);
+  }
+  /** The open ground for a day: the stretch holding it, else one that starts before anything else goes in. */
+  function openOn(list, d, next) {
+    const holding = list.find(q => +q.opening.from <= d && d <= +q.opening.to);
+    const before = list.find(q => +q.opening.from > d && (!next || +q.opening.from < +next.from));
+    return holding || before || (next ? null : list[list.length - 1]);
   }
   /** Open a part of the card from outside it (a menu of the map or the Timeline). */
   function show(name) {

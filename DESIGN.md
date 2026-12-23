@@ -25,7 +25,9 @@ and what it leaves alone.
 2. **One card for whatever is picked.** A bed, a planting, an opening, a run or a variety opens the same floating card: head
    (what it is, "⋯", ×), one picture, one line of what it comes to, the one or two boxes changed most, a tick, then rows that
    open in place and show their figures when closed. With nothing picked there is no panel. A hint (what a thing is), a help
-   ("?"), a calendar and a right-click menu are the same card, smaller.
+   ("?"), a calendar and a right-click menu are the same card, smaller. A crop in a bed opens the crop card: two pictures, its
+   year and its bed, each with one line of four figures under it, and Scout at the foot. Everything else is one press on the
+   revenue.
 3. **One answer for each action, where the action happened, with Undo.** Never two. Nothing that answers lies over a control.
 4. **One list for what needs the grower.** Loose ends, in the header, in two kinds: needs you (counted, in orange) and when
    you have a minute (not counted). The button is in the header only while something is counted. A state of things (seed on order) is a filter on its own page, not a notice. A flag
@@ -55,7 +57,9 @@ and what it leaves alone.
   track, the chosen side raised in white. One filter pill: the chosen one a tint. A round tick finishes a job; a square tick sets
   a yes or a no. A box in a table row has no ring until the pointer or the keyboard is on it; every drop-down keeps room for its
   arrow. Scroll bars are thin.
-- **Colour**: the page is a daylight grey (`--look-ground`), never cream; what is drawn on it is white. Ink is for the one main
+- **Colour**: the page is a daylight grey (`--look-ground`), never cream; what is drawn on it is white. Soil is `#e4ddd1`, darker
+  at a bed's two shoulders, `#cdc3b2`, and drip lines are `#1f5a99`: in the picture of a bed only, never a panel, a control or a
+  chart. A pale crop is deepened in its own hue until it stands clear of what it is drawn on. Ink is for the one main
   button of a screen and for today, never for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
   here now": the thing picked, today's line, where a drop will land, what is late or needs the grower. How a thing stands is
   a dot and a word: green (done, room to spare), amber (short of something), red (cannot be). One amber. Never a coloured
@@ -99,6 +103,8 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
 | The answer block | `.sc-answer` (`data-state` short or covered) | The one tinted block allowed (Colour, above): a lead of 15 over a line or two of 13, and one button at the right. On a variety's card only |
 | A meter | `.sc-meter` | 6 high, a pill: what is on hand in ink, what is on order in lighter ink, on the neutral track. Under a line of figures on a variety's card |
+| A plate | `.gc-plate` | The ground a picture inside a card is drawn on: the page's grey, corner 12, 12 of margin. The bed on it is white in the year, and soil from above. It keeps its height whatever it shows |
+| A measured distance | `.dim` | A hairline with an arrow at both ends and the inches on it, in ink; orange where it does not fit. Too short for that, the arrows point in from outside. Pressed, its figure is typed. In a picture only |
 | Loose ends | `#settleBadge`, `.loose`, `.loose-row`; in a script, `LRFPanels.looseEnds()` | The button in the header: on the header's neutral track, its count alone in orange. The list it opens: floating, corner 12, a row of the parts without its photograph for each loose end, under one of two kinds |
 
 A control's height is one of three, named at the head of the style sheet: `--control` (32, on a page), `--control-in` (28,
@@ -158,7 +164,7 @@ grower looks for most, price and its unit (both set there) and revenue, and the 
   under its name, on the same columns as the days, where the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch").
   A price with no share of the harvest is kept, asked about and not counted.
 - **All figures** is the list grown wide: the same rows, with every figure in its column. On a phone, pick a group of columns. From 2,200 px the list is always wide, beside the sheet.
-- A planting's card leads here ("Crop data", at its foot) and the sheet leads back to the planting.
+- A planting's card leads here ("Crop data", in its ⋯ and on its price) and the sheet leads back to the planting.
 
 ## Words
 
@@ -177,7 +183,7 @@ first kind.
 
 | Kind | What is listed | Where it opens |
 |---|---|---|
-| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, at its list of fixes |
+| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, at its list of fixes, each said by Scout at the foot of its card |
 | | Seed no row can count | Seeds, with the lots shown in the panel as the thing picked |
 | When you have a minute (not counted) | Plantings with figures of their own | Crop data, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crop data, at Check |

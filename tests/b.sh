@@ -115,6 +115,7 @@ for n in "$@"; do
     loose-site) python3 -I $T/loose_check.py $SITE $S/loose-site $ZIP 2>&1 | tally loose-ends-built-site ;;
     room) python3 -I $T/room_check.py $APP $S/room 2>&1 | tally room-for-a-crop ;;   # the Timeline and the library: room for a crop, a shut garden's band, To place
     room-site) python3 -I $T/room_check.py $SITE $S/room-site $ZIP 2>&1 | tally room-for-a-crop-built-site ;;
+    cropcard) python3 -I $T/cropcard_check.py $APP $S/cropcard 2>&1 | tally crop-card ;;   # #1123: the crop card's pulls and typed figures with Undo, a pressed bed, the walk, a window only reading
     trycard) python3 -I $T/trycard_check.py $APP $S/trycard 2>&1 | tally try-the-card ;;   # the card, part 1, behind its tick
     trycard-site) python3 -I $T/trycard_check.py $SITE $S/trycard-site $ZIP 2>&1 | tally try-the-card-built-site ;;
     failed-buyer-risk) python3 -I $T/failed_buyer_risk_check.py $APP $S/failed-buyer-risk 2>&1 | tally failed-buyer-risk ;;   # #767: buyer requests/approvals at risk when marking a crop failed

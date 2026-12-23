@@ -30,6 +30,8 @@ node $REPO/tools/scale.mjs check $REPO | named "scale"   # every size, corner an
 node $T/traymap_test.cjs $REPO | named "tray map"   # which rows of which tray, what the day takes, where a label stands (js/traymap.js)
 node $T/benchfloor_test.cjs $REPO | named "bench floor"   # a day's load set out bench by bench, and how a bench's spaces are drawn (js/nursery.js)
 node $T/rockwool_test.cjs $APP $PLAN | named "rockwool"
+node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
+node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"
 node $T/step1_test.cjs $APP $SHIP | named "step1, compact"
 node $T/step3a_test.cjs $APP $PLAN $OLD | named "step3a, backup"

@@ -8244,8 +8244,6 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-cell.diff b, .gc-cell.warn b { color: var(--flag-deep); }
 .gc-cell input { width: 100%; min-width: 0; height: 20px; padding: 0 var(--space-4); border: 0; border-radius: var(--corner-4); box-shadow: 0 0 0 2px var(--flag); background: #fff; color: var(--ink); font: 600 var(--type-13)/1 var(--body); outline: 0; appearance: textfield; -moz-appearance: textfield; }
 .gc-cell input::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.gc-ticked { position: relative; min-width: 0; display: grid; }
-.gc-ticked .gc-tick { position: absolute; right: 8px; top: 0; }
 
 /* the plate both pictures are drawn on: the floor grey, the bed white, colour only for the crop. Neither ever changes its height, so nothing under it moves from crop to crop */
 .gc-plate { position: relative; overflow: hidden; border-radius: var(--corner-12); background: var(--look-ground, var(--paper)); }
@@ -8303,23 +8301,19 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-lines { display: flex; gap: var(--space-8); }
 .gc-lines button { min-width: 28px; height: 24px; padding: 0 var(--space-4); border: 0; border-radius: var(--corner-8); background: #e8f0f9; color: #1f5a99 !important; font: 600 var(--type-11)/1 var(--body); } .gc-lines button.w { padding: 0 var(--space-12); } .gc-lines button:hover { background: #cfe0f3; }
 
-.gc-tick { width: 15px; height: 15px; padding: 0; border: 2px solid #93a399; border-radius: var(--corner-pill); background: #fff; } .gc-tick::after { content: ""; position: absolute; inset: -8px; }
-.gc-tick:hover { border-color: var(--ink); background: var(--ink); } .gc-tick[data-done] { border-color: var(--good); background: var(--good); }
 
 /* the two lines on the card's face lead; a figure in the panel is a size down */
 .gc-time > .gc-five b, .gc-lie > .gc-five b { font-size: var(--type-18); line-height: 22px; letter-spacing: -0.015em; }
 
 /* the exact boxes, where they are pressed */
 .gc-more { display: grid; gap: var(--space-16); padding: var(--space-16) 0; border-top: 1px solid var(--line-soft); }
-.gc-box { display: grid; gap: var(--space-4); font-size: var(--type-11); color: var(--muted); }
-.gc-box input { width: 100%; min-width: 0; height: 32px; padding: 0 var(--space-8); border: 0; border-radius: var(--corner-8); background: var(--paper); color: var(--ink); font: 600 var(--type-13) var(--body); }
 .gc-more .seg { background: rgb(19 36 28 / 0.07); }
 .gc-more .schedule { margin: 0; padding-left: var(--space-4); }
 .gc-more .schedule li { flex-wrap: wrap; align-items: center; min-height: 40px; padding: 0 0 0 var(--space-16); } .gc-more .schedule li::before { top: 16px; } .gc-more .schedule li:first-child { border-image: linear-gradient(transparent 20px, var(--line) 20px) 1; } .gc-more .schedule li:last-child { border-image: linear-gradient(var(--line) 20px, transparent 20px) 1; }
 .gc-more .schedule li:only-child { border-color: transparent; border-image: none; } .gc-more .schedule b { font-family: var(--body); font-variant-numeric: tabular-nums; }
 /* the seed a sowing used, on the sowing's own step */
 .gc-more .schedule li:has(> .card-sow) { padding-top: var(--space-12); }
-.gc-more .card-sow { flex: 1 0 100%; gap: var(--space-4); padding: 0 0 var(--space-12); border: 0; } .gc-more .card-sow h3, .gc-more li .card-box > span[data-hook], .gc-more li div.card-box > span { display: none; }
+.gc-more .card-sow { flex: 1 0 100%; gap: var(--space-4); padding: 0 0 var(--space-12); border: 0; } .gc-more .card-sow h3, .gc-more li div.card-box > span { display: none; }
 .gc-more .card-boxes { grid-template-columns: auto auto; justify-content: start; align-items: center; } .gc-more label.card-box { display: flex; align-items: center; gap: var(--space-8); white-space: nowrap; } .gc-more label.card-box > span { font-size: var(--type-13); } .gc-more .card-box input { width: 80px; height: 32px; } .gc-more .card-note { margin: 0; font-size: var(--type-11); }
 /* where it is raised: the bench, and its rows in the day's trays */
 .gc-more .sow-how { display: grid; gap: var(--space-8); margin: 0; border: 0; border-radius: 0; background: none; overflow: visible; } .gc-more .sow-head, .gc-more .sow-figs { display: none; }
@@ -8332,11 +8326,9 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-crest { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--corner-pill); background: #fff; box-shadow: 0 0 0 1px var(--line-soft); cursor: pointer; }
 .gc-crest svg { display: block; width: 26px; height: 26px; }
 .gc-scout p { flex: 1; margin: 0; min-width: 0; font-size: var(--type-13); line-height: 1.35; } .gc-scout p b { display: block; font-weight: 600; } .gc-scout p small { font-size: var(--type-11); color: var(--muted); } .gc-scout[data-state="bad"] p small { color: var(--flag-deep); }
-.gc-scout p .gc-top { position: relative; padding: 0; border: 0; background: none; color: var(--flag-deep); font: 500 var(--type-11)/1.35 var(--body); text-align: left; text-decoration: underline; text-underline-offset: 2px; } .gc-top::after { content: ""; position: absolute; inset: -4px 0; }
 .gc-tell { flex: 1; height: 36px; padding: 0 var(--space-16); border: 0; border-radius: var(--corner-pill); background: var(--paper); text-align: left; color: var(--muted) !important; font-size: var(--type-13); }
 .gc-tell:hover { color: var(--ink) !important; }
 .gc-act, .gc-keep, .gc-add { flex: none; height: 32px; padding: 0 var(--space-12); border: 0; border-radius: var(--corner-8); font: 600 var(--type-13)/1 var(--body); white-space: nowrap; }
-.gc-scout:has(p > .gc-top) { padding-top: var(--space-4); padding-bottom: var(--space-4); } .gc-act.gc-top { position: static; } .gc-act.gc-top::after { content: none; }
 .gc-act { background: #fff; box-shadow: 0 0 0 1px var(--line); } .gc-act:hover { box-shadow: 0 0 0 2px var(--ink); }
 .gc-keep, .gc-add { background: var(--ink); color: #fff !important; }
 .gc-back { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--corner-pill); background: none; color: var(--muted) !important; font-size: var(--type-18); }
@@ -8355,7 +8347,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 
 
 /* a press answers at once */
-.gc-cell, .gc-near, .gc-crophead .gc-back, .gc-all, .gc-act, .gc-tell, .gc-tr, .gc-tick { transition: background-color var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease), filter var(--speed-press) var(--ease); }
+.gc-cell, .gc-near, .gc-crophead .gc-back, .gc-all, .gc-act, .gc-tell, .gc-tr { transition: background-color var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease), filter var(--speed-press) var(--ease); }
 .gc-end::after { transition: top var(--speed-press) var(--ease), bottom var(--speed-press) var(--ease); }
 
 /* the varieties */
@@ -8394,7 +8386,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
   .gc-name { display: block; min-height: 44px; margin: -10px 0 -10px; }
   .gc-head .icon-btn { width: 44px; height: 44px; }
   .gc-crest { width: 44px; height: 44px; margin: -6px; box-shadow: none; background: none; }
-  .gc-crest svg { width: 32px; height: 32px; padding: 3px; box-sizing: border-box; border-radius: var(--corner-pill); background: #fff; box-shadow: 0 0 0 1px var(--line-soft); }
+  .gc-crest svg { width: 32px; height: 32px; padding: var(--space-4); box-sizing: border-box; border-radius: var(--corner-pill); background: #fff; box-shadow: 0 0 0 1px var(--line-soft); }
   .gc-scout[data-state="bad"] .gc-crest { box-shadow: none; }
   .gc-scout[data-state="bad"] .gc-crest svg { box-shadow: 0 0 0 2px var(--flag); }
   .gc-lines button { height: 44px; min-width: 44px; }

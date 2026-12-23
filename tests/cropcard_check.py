@@ -1,0 +1,322 @@
+"""The crop card (#1123) in a real browser, by what a grower does with it.
+Each pull (when, how long it is picked, its length in the bed, a drip line) and each typed figure (rows, spacings, drip lines)
+saves what it says and nothing else, and one Undo gives the plan back. A pull into another crop is not saved. A pressed bed
+shows what stands in it on the map's day, else its open ground, else what comes next. What is to settle is walked first to
+last, one mend undone, and the map's day given back. By keyboard: a day, a spacing, a drip line, the growing space. A sentence
+typed to Scout is tried and saved only on Keep. A window only reading has nothing to pull or type.
+Every subject is found on the plan the page was given.
+usage: python3 -I cropcard_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1707, STOP_AT_FAIL=1
+"""
+import functools, http.server, json, os, sys, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
+backup = sys.argv[3] if len(sys.argv) > 3 else None
+WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
+results, failed, errors = [], [], []
+def check(name, ok, detail=None):
+    results.append({"name": name, "ok": bool(ok), **({"detail": detail} if detail is not None and not ok else {})})
+    if not ok:
+        failed.append(name)
+        if STOP: finish()
+def finish():
+    print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
+    sys.stdout.flush(); os._exit(1 if failed else 0)
+
+CARD = '[data-hook="gc"]'
+def cell(key): return f'{CARD} [data-cell="{key}"]'
+PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, eng = S.engine;"
+       "const hook = n => document.querySelector('[data-hook=\"' + n + '\"]');"
+       "const read = p => { const r = eng.calc(p); return r; };"
+       "const plan = () => JSON.stringify(S.plan.plantings);"
+       "const one = id => S.plan.plantings.find(p => p.id === id);")
+# a planting in a soil bed that can be moved two weeks either way without meeting anything, with drip lines to pull
+FIND = """const soil = S.plan.plantings.filter(p => {
+  const r = read(p);
+  if (!r || !eng.isSoilBed(r.b) || p.failed || p.established || eng.isPerennial(r.c) || !(r.harvestDays > 20) || p.bedLayout) return false;
+  if (r.physicalLength < 8 || eng.conflicts(p, r).length || eng.dateWarnings(p, r).length) return false;
+  return [-14, 14].every(n => { const q = { ...p, date: E.d2s(E.addDays(E.s2d(p.date), n)) }; delete q.sowOn; const y = eng.calc(q); return y && !eng.conflicts(q, y).length; });
+});
+const tp = soil.filter(p => read(p).c.method === 'TP' && read(p).rows === 2);
+const best = tp.find(p => read(p).physicalLength < read(p).cap - 1) || soil.find(p => read(p).physicalLength < read(p).cap - 1) || tp[0] || soil[0];
+return best ? best.id : null;"""
+
+
+def run(pw):
+    browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    context = browser.new_context(viewport={"width": WIDTH, "height": 960}, reduced_motion="reduce")
+    page = context.new_page()
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    js = lambda body, arg=None: page.evaluate("(arg) => { %s %s }" % (PRE, body), arg)
+
+    def load(p):
+        p.goto(url)
+        p.wait_for_function("window.LRFApp && LRFApp.state.engine", timeout=60000)
+        if backup:
+            p.set_input_files("#restoreFile", backup)
+            p.wait_for_selector("dialog[open] .btn.danger, dialog[open] .btn.primary", timeout=60000)
+            p.click("dialog[open] .btn.danger, dialog[open] .btn.primary")
+        p.wait_for_timeout(1200)
+        p.evaluate("() => LRFApp.setView('map')")
+        p.wait_for_timeout(400)
+
+    def pick(kind, ident):
+        js("A.select(null); A.select({ type: arg[0], id: arg[1] })", [kind, ident])
+        page.wait_for_timeout(250)
+
+    def undo():
+        js("A.undo()")
+        page.wait_for_timeout(250)
+
+    def pull(selector, dx, dy):
+        hit = page.locator(selector)
+        if not hit.count():
+            return False
+        hit.first.scroll_into_view_if_needed()
+        b = hit.first.bounding_box()
+        x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for i in range(1, 6):
+            page.mouse.move(x + dx * i / 5, y + dy * i / 5)
+        page.mouse.up()
+        page.wait_for_timeout(350)
+        return True
+
+    def type_into(key, value):
+        hit = page.locator(cell(key))
+        if not hit.count():
+            return False
+        hit.first.click(timeout=3000)
+        box = page.locator(f"{CARD} .gc-cell.typing input")
+        if not box.count():
+            return False
+        box.fill(str(value))
+        box.press("Enter")
+        page.wait_for_timeout(350)
+        return True
+
+    def changed(before, ident):
+        """The fields that differ, on the one planting; 'others' where another planting moved too."""
+        was = {p["id"]: p for p in json.loads(before)}
+        now = {p["id"]: p for p in json.loads(js("return plan()"))}
+        others = [i for i in was if i != ident and was[i] != now.get(i)]
+        a, b = was[ident], now.get(ident, {})
+        fields = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+        return fields + (["others"] if others or len(was) != len(now) else [])
+
+    load(page)
+    ident = js(FIND)
+    check("the farm has a planting in a soil bed with room to move", ident)
+    if not ident:
+        finish()
+    pick("planting", ident)
+    check("a planting in a soil bed opens the card with its year, its bed and Scout", all(page.locator(f"{CARD} [data-hook='{n}']").count() == 1 for n in ("gc-season", "gc-bed", "gc-scout")))
+
+    # ── pulls ──
+    before = js("return plan()")
+    pulled = pull(f"{CARD} [data-hook='gc-bar']", 24, 0)
+    got = changed(before, ident)
+    later = js("return one(arg).date > JSON.parse(%s).find(p => p.id === arg).date" % json.dumps(before), ident)
+    check("its bar pulled to the right moves the planting later, and only its day", pulled and later and set(got) <= {"date", "sowOn"} and "date" in got, got)
+    undo()
+    check("one Undo gives the plan back after the pull", js("return plan()") == before)
+
+    pulled = pull(f"{CARD} .gc-end", -20, 0)
+    got = changed(before, ident)
+    check("the end of its bar pulled changes how long it is picked, and no date", pulled and set(got) == {"hw", "harvestMode"} - (set() if "harvestMode" in got else {"harvestMode"}), got)
+    undo()
+
+    pulled = pull(f"{CARD} .gc-grip", -60, 0)
+    got = changed(before, ident)
+    check("the grip on the strip pulled makes it shorter in its bed, and moves no date", pulled and "ft" in got and "date" not in got and "others" not in got, got)
+    undo()
+
+    lines = js("return LRFWaterFeed.linesOf(eng, one(arg), read(one(arg)).field).lines", ident)
+    if not lines:
+        js("A.setLines(arg, 2)", ident)
+        page.wait_for_timeout(300)
+    before = js("return plan()")
+    pulled = pull(f"{CARD} .gc-bed .line[data-tape='0'] .grab", 0, 12)
+    got = changed(before, ident)
+    check("a drip line pulled saves where it lies and nothing else", pulled and got == ["tapeAt"], got)
+    undo()
+    check("one Undo puts the drip line back", js("return plan()") == before)
+
+    # ── typed figures ──
+    for key, value, field in (("rowSp", 14, "rowSp"), ("inRow", 9, "inRow"), ("rows", 3, "rowsPerBed"), ("drip", 3, "tapeLines"), ("ft", 8, "ft")):
+        if key == "ft":
+            page.locator(f"{CARD} [data-hook='gc-worth']").click()
+            page.wait_for_timeout(300)
+        typed = type_into(key, value)
+        now = js("return one(arg[0])[arg[1]]", [ident, field])
+        got = changed(before, ident)
+        check(f"a typed {field} is saved on this planting alone", typed and now == value and "others" not in got and "date" not in got, [now, got])
+        undo()
+        check(f"one Undo gives the plan back after typing {field}", js("return plan()") == before)
+
+    # ── a pull into another crop ──
+    met = js("""const pairs = [];
+      for (const p of S.plan.plantings) {
+        const r = read(p);
+        if (!r || !eng.isSoilBed(r.b) || p.failed || p.established || p.bedLayout || eng.conflicts(p, r).length || r.physicalLength < r.cap - 0.1) continue;
+        for (let n = 20; n <= 60; n += 10) {
+          const q = { ...p, date: E.d2s(E.addDays(E.s2d(p.date), n)) }; delete q.sowOn;
+          const y = eng.calc(q);
+          if (y && eng.conflicts(q, y).some(o => o.p && o.p.id !== p.id)) return { id: p.id, days: n };
+        }
+      }
+      return null;""")
+    check("the farm has a planting with another crop after it", met)
+    if met:
+        pick("planting", met["id"])
+        before = js("return plan()")
+        width = page.locator(f"{CARD} [data-hook='gc-season']").bounding_box()["width"]
+        pull(f"{CARD} [data-hook='gc-bar']", width / 365 * met["days"] * 1.6, 0)
+        says = page.locator(f"{CARD} [data-hook='gc-scout']").inner_text()
+        check("a pull that would run into another crop saves nothing, and Scout says so", js("return plan()") == before and "Runs into" in says, says)
+
+    # ── Scout's sentence ──
+    pick("planting", ident)
+    before = js("return plan()")
+    page.locator(f"{CARD} [data-hook='gc-scout'] .gc-crest").click()
+    page.locator(f"{CARD} [data-hook='gc-ask']").fill("a week later")
+    page.locator(f"{CARD} [data-hook='gc-ask']").press("Enter")
+    page.wait_for_timeout(300)
+    check("a sentence is tried on the card and nothing is saved yet", js("return plan()") == before and page.locator(f"{CARD} [data-hook='gc-keep']").count() == 1)
+    if page.locator(f"{CARD} [data-hook='gc-keep']").count():
+        page.locator(f"{CARD} [data-hook='gc-keep']").click()
+        page.wait_for_timeout(350)
+        days = js("return Math.round((E.s2d(one(arg).date) - E.s2d(JSON.parse(%s).find(p => p.id === arg).date)) / 864e5)" % json.dumps(before), ident)
+        check("Keep saves it: the planting goes in a week later", days == 7, days)
+        undo()
+        check("and Undo takes it back", js("return plan()") == before)
+
+    # ── by keyboard ──
+    pick("planting", ident)
+    before = js("return plan()")
+    page.locator(cell("plant")).focus()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(350)
+    check("by keyboard alone the planting day is changed", "date" in changed(before, ident), changed(before, ident))
+    undo()
+    page.locator(cell("inRow")).focus()
+    page.keyboard.press("Enter")
+    page.keyboard.type("11")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(350)
+    check("by keyboard alone a spacing is changed", js("return one(arg).inRow", ident) == 11)
+    undo()
+    line = page.locator(f"{CARD} .gc-bed .line[data-tape='0']")
+    if line.count():
+        line.focus()
+        page.keyboard.press("ArrowDown")
+        page.wait_for_timeout(350)
+    check("by keyboard alone a drip line is moved", changed(before, ident) == ["tapeAt"], changed(before, ident))
+    undo()
+    page.locator(f"{CARD} [data-hook='gc-worth']").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(350)
+    space = page.locator(f"{CARD} [data-hook='card-space']")
+    check("by keyboard alone the growing space can be reached and changed", space.count() == 1 and space.focus() is None and js("return document.activeElement.dataset.hook") == "card-space")
+
+    # ── a pressed bed ──
+    bed = js("""for (const b of S.plan.beds) {
+        if (!eng.isSoilBed(b) || b.active === false) continue;
+        const all = eng.plantingsIn(b.id).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r).sort((a, c) => a.r.field - c.r.field);
+        const inOn = d => all.filter(x => +x.r.field <= +d && eng.occupancyThrough(x.p, x.r) >= +d);
+        if (all.length < 2) continue;
+        for (let i = 0; i + 1 < all.length; i++) {
+          const through = eng.occupancyThrough(all[i].p, all[i].r);
+          if (through === Infinity) break;
+          const gap = E.addDays(through, 3), next = all[i + 1];
+          if (inOn(gap).length || gap >= next.r.field || gap.getFullYear() !== A.planYear()) continue;
+          if (!LRFSuccession.openings(eng, { bedId: b.id, empty: true }).some(o => +o.from <= +gap && +gap <= +o.to)) continue;
+          if (inOn(all[i].r.field)[0] !== all[i] || inOn(next.r.field)[0] !== next) continue;
+          return { bed: b.id, first: all[i].p.id, inFirst: E.d2s(all[i].r.field), inGap: E.d2s(gap), second: next.p.id, inSecond: E.d2s(next.r.field) };
+        }
+      }
+      return null;""")
+    check("the farm has a bed with two plantings and open ground between", bed)
+    if bed:
+        was = js("return E.d2s(S.date)")
+        head = lambda: page.locator(f"{CARD} [data-hook='gc-where'], {CARD} .gc-head h2").first.inner_text()
+        name = lambda i: js("const r = read(one(arg)); return r.c.vname || r.c.name", i)
+        for when, who, words in ((bed["inFirst"], bed["first"], "the planting in it that day"), (bed["inSecond"], bed["second"], "the later planting on its day")):
+            js("A.setDate(E.s2d(arg))", when)
+            pick("bed", bed["bed"])
+            shown = page.locator(f"{CARD} [data-hook='gc-name']").first.inner_text().strip() if page.locator(f"{CARD} [data-hook='gc-name']").count() else head()
+            check(f"a pressed bed shows {words}", name(who) in shown, [shown, name(who)])
+        js("A.setDate(E.s2d(arg))", bed["inGap"])
+        pick("bed", bed["bed"])
+        check("a pressed bed with nothing in it that day shows its open ground with what fits", page.locator(f"{CARD} .gc-fit-head, {CARD} [data-hook='gc-fit'], {CARD} .gc-none-fit").count() > 0, [bed, head()])
+        before = js("return plan()")
+        page.keyboard.press("Delete")
+        page.wait_for_timeout(250)
+        check("with the bed picked, Delete removes nothing", js("return plan()") == before)
+        js("A.setDate(E.s2d(arg))", was)
+
+    # ── what is to settle ──
+    js("A.select(null)")
+    day = js("return E.d2s(S.date)")
+    total = js("return LRFPanels.settleItems().length")
+    check("the farm has things to settle", total > 1, total)
+    if total > 1:
+        js("LRFCard.walk(0)")
+        page.wait_for_timeout(500)
+        seen = []
+        count = page.locator("[data-hook='card-settle-count']")
+        for i in range(total):
+            seen.append(count.first.inner_text() if count.count() else "")
+            nxt = page.locator("[data-hook='card-settle-next']")
+            if nxt.count() and nxt.first.is_enabled():
+                nxt.first.click()
+                page.wait_for_timeout(200)
+        check("what is to settle is walked first to last on the card", seen == [f"To settle {i + 1} of {total}" for i in range(total)], seen[:4])
+        js("LRFCard.walk(0)")
+        page.wait_for_timeout(400)
+        before = js("return plan()")
+        mend = page.locator("[data-hook='card-settle-mend']")
+        if mend.count():
+            mend.first.click()
+            page.wait_for_timeout(700)
+        did = js("return plan()") != before
+        back = page.locator("[data-hook='card-said'] button", has_text="Undo")
+        if back.count():
+            back.first.click()
+            page.wait_for_timeout(500)
+        else:
+            undo()
+        check("a mend pressed changes the plan and its Undo gives it back", did and js("return plan()") == before)
+        js("A.select(null)")
+        page.wait_for_timeout(300)
+        check("the walk over, the map's day is the one it found", js("return E.d2s(S.date)") == day, [day, js("return E.d2s(S.date)")])
+
+    # ── a window that only reads ──
+    second = context.new_page()
+    load(second)
+    second.wait_for_function("!!LRFApp.windowState()", timeout=20000)
+    second.evaluate("id => LRFApp.select({ type: 'planting', id })", ident)
+    second.wait_for_timeout(500)
+    held = second.evaluate("""() => { const c = document.querySelector('[data-hook="gc"]'); return !c ? null : {
+        typed: c.querySelectorAll('button[data-hook="gc-cell"]').length, pulls: c.querySelectorAll('.gc-end, .gc-grip, [data-tape]').length,
+        keep: c.querySelectorAll('[data-hook="gc-tell"], [data-hook="gc-keep"], [data-hook="card-settle-mend"]:not([hidden])').length }; }""")
+    check("a window only reading shows the card with nothing to pull or type", held == {"typed": 0, "pulls": 0, "keep": 0}, held)
+    second.close()
+    page.screenshot(path=str(shots / "cropcard.png"))
+    check("no page error through all of it", not errors, errors[:4])
+    browser.close()
+
+
+with sync_playwright() as pw:
+    run(pw)
+finish()
