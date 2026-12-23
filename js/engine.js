@@ -1015,6 +1015,22 @@
       const atSow = field && +field !== +r.field ? { ...r, field } : r;
       return { ...opts, fieldDate: dayText(field), hardenDate: dayText(hardenPlanned(atSow)) };
     }
+    /** For a sowing recorded on another day than planned: the day, and the batch key it had before it was sown, the one its
+     *  still-open partners have (#1048). */
+    function offDay(members) {
+      let done = null, key = null;
+      for (const { p, r } of members) {
+        const d = doneOf(p, 'sow'), planned = sowGroupPlannedDate(p, r);
+        if (!d || !planned || d === dayText(planned)) return null;
+        if (!done || d > done) done = d;
+        if (key) continue;
+        const { sowPush, hardenPush } = sowPushState(p), from = (sowPush || hardenPush || {}).from;
+        const at = { ...r, sow: planned, field: from ? s2d(from) : r.field };
+        const opts = { ...sowOptions(p, at), sowDate: dayText(planned), hardenDate: dayText(hardenPlanned(at)) };
+        key = JSON.stringify([Sow.batchKey(opts, p.id), dayText(planned), ...(raisedOutside(r) ? ['outside'] : [])]);
+      }
+      return { done, id: key };
+    }
     const APART = 'sown apart';   // marks the id of a half that keeps its own rows; shareOut leaves it out when it matches trays
     /** One line's plantings as the batches they stand in: [id, members, sowing]. A line stays one batch while any half was saved
      *  with the whole line's rows, or none was saved. Halves saved only with fewer rows of a shared tray were sown apart, so each
@@ -1063,7 +1079,7 @@
           const allocation = result.members.find(x => x.id === item.p.id);
           plans.set(item.p, { ...batch, ...allocation, batchId: key, batch, memberIds, shared, allocation: shared, targetPlants: allocation.plants, extraCells: Math.max(0, allocation.cells - allocation.minimumCells) });
         }
-        batches.push({ id: key, plan: batch, memberIds, members: members.map(x => ({ p: x.p, r: x.r })) });
+        batches.push({ id: key, plan: batch, memberIds, members: members.map(x => ({ p: x.p, r: x.r })), off: offDay(members) });
       }
       if (shareTrays) shareOut(batches, plans);
       return (sowBuilt = { plans, batches, known: new Set(S.plantings || []) });
@@ -1181,11 +1197,33 @@
         return best;
       };
 
+      // What sowings must have alike to share trays; null for a planting that stands alone, which has no dates to match on.
+      const shareKey = (id, medium) => {
+        let outer;
+        try { outer = JSON.parse(id); } catch (_) { return null; }
+        if (!Array.isArray(outer) || typeof outer[0] !== 'string' || outer[0][0] !== '[') return null;
+        const inner = JSON.parse(outer[0]);
+        // rockwool: the sowing day and the sheet, nothing else has to match.
+        // Plug trays: crop, nursery dates, propagation kind, tower flag, and tray shape — not per-variety germ, buffer, spc or station.
+        return JSON.stringify([medium === 'rockwool' ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], ...outer.slice(1).filter(x => !(Array.isArray(x) && x[0] === APART))]);
+      };
+
+      // Each set as planned: its size, the same before the first tick and after the last, and whether any of it was sown on the day.
+      const planned = new Map();
+      for (const b of batches) {
+        const key = b.plan && b.plan.tray && shareKey(b.off ? b.off.id : b.id, b.plan.medium);
+        if (!key) continue;
+        const set = planned.get(key) || { rows: 0, cells: 0, onDay: false };
+        planned.set(key, { rows: set.rows + b.plan.rowsSown, cells: set.cells + b.plan.cells, onDay: set.onDay || (!b.off && !!batchDoneDay(b)) });
+      }
+
       const groups = new Map();
       for (const b of batches) {
         const plan = b.plan;
         if (!plan || plan.legacy || plan.medium === 'pots' || !plan.cells) continue;
         const slot = batchLockedSlot(b);
+        // Ticked late on one phone while another had sown a partner on the day: two days, so two trays (#678).
+        if (slot && slot.shared && b.off && (planned.get(slot.group) || {}).onDay) slot.shared = false;
         if (slot && slot.shared) {
           b._lockedSlot = slot;
           if (!groups.has(slot.group)) groups.set(slot.group, []);
@@ -1195,16 +1233,30 @@
         if (slot && !slot.shared) {
           b._lockedSlot = slot;
         }
-        let outer;
-        try { outer = JSON.parse(b.id); } catch (_) { continue; }
-        if (!Array.isArray(outer) || typeof outer[0] !== 'string' || outer[0][0] !== '[') continue;   // a planting that stands alone has no dates to match on
-        const inner = JSON.parse(outer[0]);
-        const wool = plan.medium === 'rockwool';
-        // rockwool: the sowing day and the sheet, nothing else has to match.
-        // Plug trays: crop, nursery dates, propagation kind, tower flag, and tray shape — not per-variety germ, buffer, spc or station.
-        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], ...outer.slice(1).filter(x => !(Array.isArray(x) && x[0] === APART))]);
+        const key = shareKey(b.id, plan.medium);
+        if (!key) continue;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(b);
+      }
+
+      // A small tray sown late and ticked one variety at a time is still the one tray (#1048): until that late day is past,
+      // the ticked ones stay with their partners planned for the same day, so each open one is told rows still empty.
+      // Only when they all fit one tray: a larger set packs what was sown late from row 1 (#1063).
+      for (const [from, list] of [...groups]) {
+        for (const b of list.slice()) {
+          const tray = b.plan.tray;
+          if (!b.off || !tray || (b._lockedSlot && b._lockedSlot.shared) || cutoffFor([b]) > b.off.done) continue;
+          // Half a line, with its other half still open: the half keeps its own tray rows until the line is ticked whole.
+          if (batches.some(x => x !== b && x.id === b.off.id)) continue;
+          const to = shareKey(b.off.id, b.plan.medium), stay = to && to !== from && groups.get(to);
+          if (!stay) continue;   // no partner, open or ticked, is left on the planned day
+          if (stay.some(x => batchDoneDay(x) && batchDoneDay(x) !== b.off.done)) continue;   // filled on another day (#678)
+          const size = planned.get(to);
+          if (!size || size.rows > tray.rows || size.cells > tray.cells) continue;
+          stay.push(b);
+          list.splice(list.indexOf(b), 1);
+          if (!list.length) groups.delete(from);
+        }
       }
 
       function packGroup(id, list, trayOffset = 0) {

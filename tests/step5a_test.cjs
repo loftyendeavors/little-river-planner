@@ -990,9 +990,9 @@ if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && e
     const b372 = slotOf(ePair, 'p0372'), b373 = slotOf(ePair, 'p0373');
     const eThird = runSteps(pairPl, [['p0374', d372]], 5).eng;
     const a372 = slotOf(eThird, 'p0372'), a373 = slotOf(eThird, 'p0373'), a374 = slotOf(eThird, 'p0374');
-    check('#1063: a repacked off-day pair (p0372+p0373) stays in its rows when p0374 joins on the same day',
-      !!b372 && !!b373 && b372.from === 0 && b372.to === 6 && b373.from === 6 && b373.to === 9
-        && !!a372 && !!a373 && !!a374 && a372.from === 0 && a372.to === 6 && a373.from === 6 && a373.to === 9 && a374.from === 9 && a374.to === 12,
+    check('#1063: an off-day pair from a one-tray set (p0372+p0373) stays in its rows when p0374 joins on the same day',
+      !!b372 && !!b373 && b372.from === 6 && b372.to === 12 && b373.from === 3 && b373.to === 6
+        && !!a372 && !!a373 && !!a374 && a372.from === 6 && a372.to === 12 && a373.from === 3 && a373.to === 6 && a374.from === 0 && a374.to === 3,
       { before: [b372, b373], after: [a372, a373, a374] });
   }
 }
@@ -1124,6 +1124,29 @@ if (eng.planting('p0021') && eng.planting('p0022') && eng.planting('p0080')) {
       s97.batchId === s128.batchId && s97.batch.cells === baseCells,
       { b97: s97.batchId, b128: s128.batchId, cells: s97.batch.cells, baseCells });
   }
+}
+// ── 13f. #1048: a one-tray set sown a day late and ticked one variety at a time keeps its rows ──
+if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
+  const ids = ['p0372', 'p0373', 'p0374'], day = plus(iso(eng.calc(eng.planting('p0372')).plannedSow), 1);
+  const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+  const rows = (pl, id) => { const e = E.create(pl, Lib, { today: day }), w = e.calc(e.planting(id)).sowing; return w.trayGroup ? w.rowsFrom + '-' + w.rowsTo : 'alone'; };
+  const said = ids.map(id => rows(plan, id)).join(' ');
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], wrong = [];
+  for (const follow of [true, false]) for (const order of orders) {
+    let pl = plan, inv = inv0, m = 0;
+    for (const i of order) {
+      const e = E.create(pl, Lib, { today: day });
+      const r = W.record(e, inv, e.planting(ids[i]), 'sow', { date: day, follow }, { ...ctx(), now: new Date(Date.UTC(2027, 11, 1) + m++ * 60000).toISOString(), uid: () => `u1048-${m}` });
+      pl = reload(withP(pl, r.planting)); if (r.inventory) inv = r.inventory;
+      const now = ids.map(id => rows(pl, id)).join(' ');
+      if (now !== said) wrong.push([follow, order.join(''), m, now]);
+    }
+    const e = E.create(pl, Lib, { today: day });
+    const undone = reload(withP(pl, W.takeBack(e, inv, e.planting(ids[order[0]]), 'sow', ctx()).planting));
+    if (ids.map(id => rows(undone, id)).join(' ') !== said) wrong.push([follow, order.join(''), 'undo', ids.map(id => rows(undone, id)).join(' ')]);
+  }
+  check('#1048: a one-tray set ticked a day late, one variety at a time in any order, says the same rows before the first tick, between ticks, after the last and after an undo',
+    said === '6-12 3-6 0-3' && wrong.length === 0, { said, wrong: wrong.slice(0, 4) });
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {

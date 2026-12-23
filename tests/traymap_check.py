@@ -1126,6 +1126,22 @@ with sync_playwright() as p:
           read_1064)
     pg_1064.context.close()
 
+    # #1048: the snapdragon tray (due Feb 15) sown Feb 16 and ticked one variety at a time on a phone keeps each variety's rows
+    pg_1048 = new_page(clock="2027-02-16T10:00:00")
+    pg_1048.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    rows_1048 = """() => ['p0374', 'p0373', 'p0372'].map(id => {
+      const l = LRFSowView.figures().list.find(x => x.members.some(m => m.p.id === id));
+      return l ? [l.rowsFrom ?? null, l.rowsTo ?? null] : null;
+    })"""
+    seen_1048 = [pg_1048.evaluate(rows_1048)]
+    for pid in ["p0374", "p0373", "p0372"]:
+        pg_1048.evaluate("id => { LRFApp.recordWork([{ id, kind: 'sow' }], { date: '2027-02-16' }); }", pid)
+        pg_1048.wait_for_timeout(200)
+        seen_1048.append(pg_1048.evaluate(rows_1048))
+    check("#1048 (browser): ticking the Feb 15 snapdragon tray a day late, one variety at a time, leaves every variety on the rows first said",
+          all(x == [[0, 3], [3, 6], [6, 12]] for x in seen_1048), seen_1048)
+    pg_1048.context.close()
+
     check("no error on the page", not errors, errors[:3])
     browser.close()
 
