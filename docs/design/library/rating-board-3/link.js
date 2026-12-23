@@ -1,7 +1,7 @@
 // The board behind a link: one question at a time, and every rating saved where Claude can read it.
-const KEY='lrf-ratings-3';let R={};try{R=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+const KEY='lrf-ratings-3'+(N0?'b':'');let R={};try{R=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches,cl=(x,a,b)=>Math.max(a,Math.min(b,x)),ORDER=G,all=()=>ORDER.flatMap(g=>g.i),img=h=>h.replace(/%([\w-]+)%/g,(m,k)=>I[k]||m);
-const NAMES=['How full','Calendar bar','Many columns','Counting seed','One figure'];
+const NAMES=N0?['Calendar bar','Finding and sorting','Changing the plan','A whole season','Empty, saved, undone, wrong']:['How full','Calendar bar','Many columns','Counting seed','One figure'];
 const root=document.getElementById('all'),jump=document.getElementById('jump'),say2=document.getElementById('state'),nextB=document.getElementById('next');
 let col=null,step=0,busy={},again2={},failed=false,ready=false;
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(R))}catch(e){}};
@@ -19,7 +19,7 @@ nextB.onclick=()=>{show((step+1)%ORDER.length);scrollTo({top:jump.offsetTop-8,be
 /* the pages in question 10 are drawn full size and scaled to the space they have */
 const fit=()=>document.querySelectorAll('.grp:not([hidden]) .lapwrap,.grp:not([hidden]) .phwrap').forEach(b=>{const c=b.firstElementChild;if(!c.matches('.lapin,.phin'))return;const k0=b.clientWidth/c.offsetWidth,k=c.matches('.lapin')?Math.max(k0,.62):k0;c.style.transform=`scale(${k})`;b.style.height=c.offsetHeight*k+'px';b.classList.toggle('slide',k>k0)});addEventListener('resize',fit);document.fonts?.ready.then(fit);
 let at0=0;try{at0=cl(+localStorage.getItem(KEY+'-step')||0,0,ORDER.length-1)}catch(e){}show(at0);state();
-document.getElementById('copy').onclick=async()=>{const t='My ratings, board 3\n'+ORDER.map(g=>{const l=g.i.filter(o=>R[o.id]&&(R[o.id].s||R[o.id].t)).map(o=>`${o.id} ${R[o.id].s||'-'}${R[o.id].t?' ('+R[o.id].t+')':''}`);return l.length?g.t+': '+l.join(', '):''}).filter(Boolean).join('\n');const O=document.querySelector('.out'),T=O.querySelector('textarea');T.value=t;O.classList.add('on');let ok=0;try{await navigator.clipboard.writeText(t);ok=1}catch(e){T.focus();T.select();try{ok=document.execCommand('copy')}catch(x){}}O.querySelector('p').textContent=ok?'Copied. Paste it into the chat.':'Press and hold the text to copy it, then paste it into the chat.'};
+document.getElementById('copy').onclick=async()=>{const t='My ratings, board 3'+(N0?', second half':'')+'\n'+ORDER.map(g=>{const l=g.i.filter(o=>R[o.id]&&(R[o.id].s||R[o.id].t)).map(o=>`${o.id} ${R[o.id].s||'-'}${R[o.id].t?' ('+R[o.id].t+')':''}`);return l.length?g.t+': '+l.join(', '):''}).filter(Boolean).join('\n');const O=document.querySelector('.out'),T=O.querySelector('textarea');T.value=t;O.classList.add('on');let ok=0;try{await navigator.clipboard.writeText(t);ok=1}catch(e){T.focus();T.select();try{ok=document.execCommand('copy')}catch(x){}}O.querySelector('p').textContent=ok?'Copied. Paste it into the chat.':'Press and hold the text to copy it, then paste it into the chat.'};
 document.getElementById('shut').onclick=()=>document.querySelector('.out').classList.remove('on');
 (async()=>{const slow=setTimeout(()=>{ready=true;state()},10000);let db=null;try{db=await window.claude?.use?.('db')}catch(e){}clearTimeout(slow);ready=true;if(!db){state();return}col=db.collection('ratings');
  let first=true;col.onSnapshot(s=>{const on={};s.docs.forEach(d=>{const v=d.data(),id=d.id;on[id]=1;if(!document.getElementById(id)||busy[id]||document.activeElement?.id=='note-'+id)return;R[id]={s:+v.s||0,t:String(v.t||'')};paint(id)});
