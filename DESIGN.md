@@ -18,7 +18,7 @@ new look alone and by accident. At the unification this section is folded into t
 
 | | The rule below | The next look | His rating |
 |---|---|---|---|
-| **What leads** | One line of figures; one may lead, at 32 | One thing leads each page, at least twice the size of what comes next: a job, a sentence or a figure | One job leads 4; both home pages 5 |
+| **What leads** | One line of figures; one may lead, at 32 | A page that sums up (Home, a house) leads with one thing, at least twice the size of what comes next: a job, a sentence or a figure. **A list he works from has no large job:** every line stands at one size, grouped by what is done together | Home: one job leads 4, both pages 5. The Nursery's list: one job made larger, 1 |
 | **Blocks** | No row of tiles | A page that sums up (Home, a house) is made of blocks of different sizes, each with its figure, the facts behind it and what to do. A page of work (Tasks, Seeds, Forecast) stays a list or a table | Figure, facts, what to do 4; a figure alone 1 |
 | **Lettering** | 11, 13, 15, 18, 24, 32 | 13, 15, 18, 24, 32, 44, 64, still Instrument Sans in two weights. Nothing under 13, except in the Timeline, the Forecast table and labels on the map | Louder 4; today's small setting 1 |
 | **Color** | Never a colored panel | The one block that leads Home: orange for late work, dark green otherwise. The key that says yes (Accept, Approve, Save) is green. Everything else stands: sage grey, orange for "look here now" | Today's colors 5, all others 1 |
