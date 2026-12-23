@@ -3919,14 +3919,16 @@
         first.lands = { where: 'climate', days: Array.from({ length: first.step.days }, (_, i) => addDays(begun, i)) };
       } else if (first.lever === 'water' && first.id === 'drier') {
         const fcDays = Array.isArray(forecast && forecast.days) ? forecast.days : [];
+        const capAsOf = validIsoDay(input.asOf) ? (input.asOf > weekDays[6] ? weekDays[6] : input.asOf) : input.date;
+        const coverUntil = capAsOf > input.date ? capAsOf : input.date;
         let earlierCovered = true;
-        if (begun < input.date) {
+        if (begun < coverUntil) {
           const seenLight = new Set(
             fcDays
               .filter(d => d && typeof d.date === 'string' && (d.light === 'bright' || d.light === 'mixed' || d.light === 'dull' || finite(d.sun)))
               .map(d => d.date)
           );
-          for (let d = begun; d <= input.date; d = addDays(d, 1)) {
+          for (let d = begun; d <= coverUntil; d = addDays(d, 1)) {
             if (!seenLight.has(d)) {
               earlierCovered = false;
               break;

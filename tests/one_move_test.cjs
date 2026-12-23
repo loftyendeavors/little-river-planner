@@ -568,6 +568,19 @@ t('#1012 mid-week Drier beds via weekOpts: earlier bright day kept on Thursday; 
   assert.deepStrictEqual(wOpenedThu.move.first.lands, { where: 'water', zoneId: 'a-all', days: [fri] });
   const sizedOpened = FW.sizeWeek({ date: JUN21, week: wOpenedThu, startLevel: 80, forecastDays: demandDays }, zSpec);
   assert.deepStrictEqual(sizedOpened.skipDays, [fri]);
+
+  // Single-walk week (Monday walk only, no Thursday walk): reload on Thursday with a live forecast starting Thursday
+  // must STILL refuse to skip Friday (begun Monday < asOf Thursday) and keep Tuesday when full-week forecast is present
+  const monOnlyBook = [JUN14, JUN21].reduce((b, d) => walk(b, HA, d, { tomato: LUSH, cherry: EVEN }), bookOf(ZONES.shared));
+  const monOnlyEng = engOf(monOnlyBook);
+  const wMonReload = FW.farmWeek(monOnlyEng, thursday, FW.weekOpts(monOnlyEng, thursday, { climate: hotMon, weather: thuOnlyWeather, now: nowThu })).weeks[HA];
+  assert.strictEqual(wMonReload.move.first.id, 'drier');
+  assert.deepStrictEqual(wMonReload.move.first.lands, { where: 'water', zoneId: 'a-all', days: [], earlierUnknown: true });
+  assert.match(wMonReload.move.first.how, /earlier days/i);
+  const sizedMonReload = FW.sizeWeek({ date: JUN21, week: wMonReload, startLevel: 80, forecastDays: demandDays }, zSpec);
+  assert.deepStrictEqual(sizedMonReload.skipDays, []);
+  const wMonFull = FW.farmWeek(monOnlyEng, thursday, FW.weekOpts(monOnlyEng, thursday, { climate: hotMon, weather, now: nowThu })).weeks[HA];
+  assert.deepStrictEqual(wMonFull.move.first.lands, { where: 'water', zoneId: 'a-all', days: [tue] });
 });
 
 t('#1012 mid-week begun probe uses Monday soil meter reading so a dry meter on Monday does not backdate Drier beds cleared Thursday', () => {
