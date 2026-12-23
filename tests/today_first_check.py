@@ -128,6 +128,13 @@ def farm_seed(page):
     if backup and not js(page, "return (A.stockNow()['v:v_named_m2zp87|seeds'] || {}).onHand || 0;"):
         js(page, "A.editStock('Farm seed', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:v_named_m2zp87', unit: 'seeds', quantity: 25, status: 'usable', year: 2026 }, ctx), 'check'); V.render(); return null;")
         settle(page)
+def farm_stock(page):
+    """All of the made-up farm's seed on hand, for checks that count a packet down (#777): the built site's backup holds none."""
+    if backup and not js(page, "return ((S.plan.seedInventory || {}).lots || []).length;"):
+        lots = json.loads((Path(__file__).resolve().parent / "farm/data/inventory.json").read_text())["lots"]
+        js(page, "A.editStock('Farm seed', (lib, ctx) => arg.reduce((l, a) => LRFSeedLib.addLot(l, { key: a.key, unit: a.unit, quantity: a.quantity, status: 'usable', year: 2026 }, ctx), lib), 'check'); V.render(); return null;",
+           [{k: a[k] for k in ("key", "unit", "quantity")} for a in lots if a.get("usable")])
+        settle(page)
 LOTS_OF = "const lotsOf = key => ((S.plan.seedInventory || {}).lots || []).filter(l => l.key === key && l.deleted !== true).map(l => ({ id: l.id, year: l.year, q: Number(l.quantity) }));"
 def give_lots(page, subjects, case):
     keys = {}
@@ -1157,6 +1164,7 @@ def run(pw):
 
     # ── #777: Seeds used preview matches stock deduction (card, panel, grams, phone 390/430 px, multi-planting share, late, cancel, reload, Undo, take-back) ──
     b777, p777 = open_page(pw, 1280, 900, phone=False, when=(2, 17))
+    farm_stock(p777)
     wait_until(p777, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
     settle(p777)
     # Desktop expanded sowing row does NOT show Adjust seed used
@@ -1253,6 +1261,7 @@ def run(pw):
     # Phone widths (390 px and 430 px) on March 17: Adjust seed used, Cancel, blank, 0, 40, reload, Undo, take-back, round tick, late calendar, two-planting share (25)
     for w777 in (390, 430):
         bp, pp = open_page(pw, w777, 844, phone=True, when=(2, 17))
+        farm_stock(pp)
         wait_until(pp, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
         settle(pp)
         # Round tick still records planned 80 immediately; Undo restores 100
@@ -1345,6 +1354,7 @@ def run(pw):
 
     # Multi-planting row (batch:p0043|2027-03-14, Dapple Brook cabbage: p0043=39 + p0084=123) sharing 25 as whole seeds + late calendar check on March 18
     bm, pm = open_page(pw, 390, 844, phone=True, when=(2, 18))
+    farm_stock(pm)
     wait_until(pm, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
     settle(pm)
     js(pm, """const k = 'v:v_named_q3r895';
