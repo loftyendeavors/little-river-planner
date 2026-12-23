@@ -37,3 +37,7 @@ December 23, 2026, 2:30 to 2:38 pm. All 25 rated. His notes are word for word. T
 "when you tape on a tray in the nursery on your phone, id like to see a full screen version of the tray diagram with what seeds you need listed for that tray"; "so you have the option for a detailed view per tray after the list of daily trays".
 
 Drawn once, `tray/one-tray-full-screen.png` (`tray/page.html`; put the face from board 1 in place of FACE to open it): the day's trays in filling order, one tray full screen, the same partly sown. Pressing a variety's rows records it, which is where 5D goes. The laptop's tray map in the Nursery already holds the rules (`js/traymapview.js`, `trayCard`): build from it, not beside it. Its colors for varieties of one crop are nearly the same dark red; the drawing gives each variety its own.
+
+**Round 1, his word (2:46 pm):** "looks like what I want in general but the padding is all fucked up and colors are weird". What was wrong: gaps that changed from block to block, labels squeezed against the tray, stretched cells, and loud fruit colors beside the sage.
+
+**Round 2,** `tray/one-tray-full-screen-2.png` (`tray/page.html` is this round): 16 to every edge and between blocks, 8 inside one; each label starts at its own first row, under a thin line; the day's trays stand along the bottom in place of arrows. Three colorings, A soft fruit colors, B sage shades, C the crop's red in three shades. A is recommended: neighbors can be told apart at a glance. Waits for his pick and his "keep it".
