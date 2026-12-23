@@ -62,11 +62,31 @@
     }
     return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, turgor, problems: part('problems'), jobs: part('jobs') };
   }
-  /** A walk in weekPlan's shape, each plant and problem with its variety: the plan's own where the reading does not say. */
+  /** A walk in weekPlan's shape, each plant and problem with its crop and variety: the plan's own where the reading does not say. */
   function checkin(eng, walk) {
     const named = row => {
-      const planting = row.varietyId || !row.plantingId ? null : eng.planting(row.plantingId);
-      return planting && planting.varietyId ? { ...row, varietyId: planting.varietyId } : row;
+      let out = row;
+      if (!out.varietyId && out.plantingId) {
+        const planting = eng.planting(out.plantingId);
+        if (planting && planting.varietyId) out = { ...out, varietyId: planting.varietyId };
+      }
+      const bedIds = Array.isArray(out.beds) ? [...new Set(out.beds)] : [];
+      if (bedIds.length && walk && walk.date && (!out.crop || (!out.varietyId && !out.plantingId))) {
+        const occ = F.occupants(eng, bedIds, walk.date);
+        if (occ.length) {
+          const add = {};
+          if (!out.crop && occ.every(o => o.crop || o.cropId)) {
+            const crops = [...new Set(occ.map(o => o.crop || o.cropId))];
+            if (crops.length === 1) add.crop = crops[0];
+          }
+          if (!out.varietyId && !out.plantingId && occ.every(o => o.varietyId)) {
+            const varieties = [...new Set(occ.map(o => o.varietyId))];
+            if (varieties.length === 1) add.varietyId = varieties[0];
+          }
+          if (Object.keys(add).length) out = { ...out, ...add };
+        }
+      }
+      return out;
     };
     const c = K.checkinOf(walk);
     return { ...c, entries: c.entries.map(named), problems: c.problems.map(named) };

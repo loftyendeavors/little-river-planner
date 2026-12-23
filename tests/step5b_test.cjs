@@ -653,6 +653,337 @@ if (micro.length) {
     ratio < 5,
     { smallMs: +medSmall.toFixed(2), bigMs: +medBig.toFixed(2), ratio: +ratio.toFixed(2) });
 }
+
+// ── 9d. #780: occupied plug trays stay whole on the bench when one planting in a shared tray fails ──
+{
+  const inv0 = plan.seedInventory || SL.emptyInventory();
+  const at = d => `${d}T12:00:00.000Z`;
+  const sowAll = (basePlan, list, sowIso) => {
+    const e0 = E.create(basePlan, Lib);
+    const ctx = { now: at(sowIso), uid, today: `${year}-12-31`, year };
+    let inv = inv0;
+    const out = [];
+    for (const p of list) {
+      const res = W.record(e0, inv, p, 'sow', { date: sowIso, follow: false }, ctx);
+      out.push(res.planting);
+      if (res.inventory) inv = res.inventory;
+    }
+    return { plantings: out, seedInventory: inv };
+  };
+  const plugSum = tr => tr.plug.reduce((n, x) => n + x.n, 0);
+  const poolsConsistent = row => {
+    const pSum = N.KIND_IDS.reduce((n, k) => n + row.pools[k].used, 0);
+    if (!near(pSum, row.total, 1e-6)) return false;
+    for (const k of N.KIND_IDS) {
+      const itemSum = row.items.reduce((n, it) => n + (it.space ? it.space[k] : 0), 0);
+      if (!near(itemSum, row.pools[k].used, 1e-6)) return false;
+    }
+    return true;
+  };
+
+  // 1. Find a 1-tray 2-planting shared plug batch (preferably potup) where one planting has < 0.5 tray share
+  const batchesByKey = new Map();
+  for (const p of P) {
+    const r = eng.calc(p);
+    if (!r || !r.sow || r.tw || r.c.prop === 'pot' || !r.sowing || r.sowing.trayGroup || !r.sowing.shared) continue;
+    if (r.sowing.batch && r.sowing.batch.trays !== 1) continue;
+    const list = batchesByKey.get(r.sowing.batchId) || [];
+    list.push({ p, r });
+    batchesByKey.set(r.sowing.batchId, list);
+  }
+  const pairBatches = [...batchesByKey.values()].filter(l => l.length === 2 && l.some(x => x.r.sowing.trays < 0.5) && l.some(x => x.r.sowing.trays >= 0.5));
+  const pickedPair = pairBatches.find(l => l[0].r.c.prop === 'potup' && eng.potUpDate(l[0].r) && E.dayDiff(eng.potUpDate(l[0].r), l[0].r.sow) > 3) || pairBatches[0];
+  check('#780: sample plan has a 1-tray shared plug batch with a sub-half planting', !!pickedPair, { count: pairBatches.length });
+  if (pickedPair) {
+    const sorted = pickedPair.slice().sort((a, b) => b.r.sowing.trays - a.r.sowing.trays);
+    const big = sorted[0], small = sorted[1];
+    const sowIso = iso(big.r.sow);
+    const pd0 = eng.potUpDate(big.r);
+    const checkDate = pd0 && pd0 > E.addDays(big.r.sow, 2) ? E.addDays(pd0, -2) : E.addDays(big.r.sow, 2);
+    const checkIso = iso(checkDate);
+    const isoBase = { ...plan, plantings: [big.p, small.p] };
+    const { plantings: sownPair, seedInventory: invAfter } = sowAll(isoBase, [big.p, small.p], sowIso);
+    const planBoth = { ...isoBase, plantings: sownPair, seedInventory: invAfter };
+    const planFailBig = { ...planBoth, plantings: [W.fail(sownPair[0], checkIso, at(checkIso)), sownPair[1]] };
+    const planFailSmall = { ...planBoth, plantings: [sownPair[0], W.fail(sownPair[1], checkIso, at(checkIso))] };
+    const planFailBoth = { ...planBoth, plantings: [W.fail(sownPair[0], checkIso, at(checkIso)), W.fail(sownPair[1], checkIso, at(checkIso))] };
+    const planUndo = { ...planBoth, plantings: [W.fail(planFailBig.plantings[0], null), sownPair[1]] };
+    const planReload = IO.unpack(JSON.parse(JSON.stringify(IO.pack(planFailBig))));
+
+    const eBoth = E.create(planBoth, Lib), eFailBig = E.create(planFailBig, Lib), eFailSmall = E.create(planFailSmall, Lib);
+    const eFailBoth = E.create(planFailBoth, Lib), eUndo = E.create(planUndo, Lib), eReload = E.create(planReload, Lib);
+    const bdBoth = eBoth.benchDay(checkDate, true), bdFailBig = eFailBig.benchDay(checkDate, true);
+    const bdFailSmall = eFailSmall.benchDay(checkDate, true), bdFailBoth = eFailBoth.benchDay(checkDate, true);
+    const bdUndo = eUndo.benchDay(checkDate, true), bdReload = eReload.benchDay(checkDate, true);
+    const trFailBig = eFailBig.traysOn(checkDate), trFailSmall = eFailSmall.traysOn(checkDate), trFailBoth = eFailBoth.traysOn(checkDate);
+
+    check('#780: failing bed 1, bed 2, neither, or both keeps 1 space while any survivor remains and frees it when both fail (plus undo and reload)',
+      near(bdBoth.tray, 1) && near(bdBoth.pools.heated.used, 1) && poolsConsistent(bdBoth)
+      && near(bdFailBig.tray, 1) && near(bdFailBig.pools.heated.used, 1) && Math.round(bdFailBig.pools.heated.used) === 1
+      && plugSum(trFailBig) === 1 && bdFailBig.items.length === 1 && near(bdFailBig.items[0].space.heated, 1) && poolsConsistent(bdFailBig)
+      && near(bdFailSmall.tray, 1) && near(bdFailSmall.pools.heated.used, 1) && plugSum(trFailSmall) === 1 && poolsConsistent(bdFailSmall)
+      && near(bdFailBoth.tray, 0) && near(bdFailBoth.total, 0) && plugSum(trFailBoth) === 0 && bdFailBoth.items.length === 0
+      && near(bdUndo.tray, 1) && bdUndo.items.length === 2
+      && near(bdReload.tray, 1) && near(bdReload.pools.heated.used, 1) && bdReload.items.length === 1,
+      {
+        both: bdBoth.pools.heated.used, failBig: [bdFailBig.tray, bdFailBig.pools.heated.used, plugSum(trFailBig)],
+        failSmall: [bdFailSmall.tray, plugSum(trFailSmall)], failBoth: [bdFailBoth.tray, plugSum(trFailBoth)],
+        reload: [bdReload.tray, bdReload.items.length]
+      });
+
+    // Recorded seed, already-filled tray in Supplies, survivor yield and dates stay unchanged
+    const seedKey = SL.sowing(eBoth, sownPair[0]).key + '|' + SL.sowing(eBoth, sownPair[0]).unit;
+    const reqRow = e => SL.required(e).rows.find(x => x.key === seedKey);
+    const supTray = e => N.supplies(e, year, null).rows.find(r => r.id === 'tray-' + big.r.sowing.tray.cells);
+    const rSurvBefore = eBoth.calc(sownPair[1]), rSurvAfter = eFailBig.calc(planFailBig.plantings[1]);
+    const ySurvBefore = eBoth.yieldOf(sownPair[1], rSurvBefore), ySurvAfter = eFailBig.yieldOf(planFailBig.plantings[1], rSurvAfter);
+    check('#780: keeping the occupied tray keeps recorded seed and filled tray history without moving survivor dates or yields',
+      reqRow(eFailBig).total === reqRow(eBoth).total && reqRow(eFailBoth).total === reqRow(eBoth).total
+      && supTray(eFailBig).fills === 1 && supTray(eFailBoth).fills === 1
+      && iso(rSurvAfter.sow) === iso(rSurvBefore.sow) && iso(rSurvAfter.field) === iso(rSurvBefore.field)
+      && near(ySurvAfter.units, ySurvBefore.units, 1e-6),
+      { req: [reqRow(eBoth).total, reqRow(eFailBig).total, reqRow(eFailBoth).total], fills: [supTray(eFailBig).fills, supTray(eFailBoth).fills] });
+
+    // Potting transition: before pot-up = 1 plug tray; early pot-up of bed 1 keeps bed 2's 1 plug tray alongside pots; on pot-up day plug tray leaves
+    if (pd0 && pd0 > E.addDays(big.r.sow, 2)) {
+      const earlyPotIso = iso(E.addDays(pd0, -2));
+      const p0PotEarly = { ...sownPair[0], done: { ...sownPair[0].done, potup: earlyPotIso } };
+      const eEarlyPot = E.create({ ...planBoth, plantings: [p0PotEarly, sownPair[1]] }, Lib);
+      const bdEarly = eEarlyPot.benchDay(E.s2d(earlyPotIso), true);
+      const bdOnPot = eFailBig.benchDay(pd0, true);
+      // Also check a locked multi-variety shared pot-up trayGroup where one variety pots up early while its partner stays in the shared tray
+      const soilBeds = plan.beds.filter(b => eng.isSoilBed(b) && b.active !== false && b.l >= 20);
+      const potCrop = { ...big.r.c, id: 'c780-potgrp', name: 'Test 780 PotGrp', prop: 'potup', tray: 50, gh: 6, startDays: 42, potUpWk: 2, potSize: 4.5, germ: 100, spare: 0, inRow: 12, rowSp: 12 };
+      const vP1 = { id: 'v780-p1', cropId: potCrop.id, name: 'Pot Var 1' };
+      const vP2 = { id: 'v780-p2', cropId: potCrop.id, name: 'Pot Var 2' };
+      const pG1 = { id: 'p780-g1', cropId: potCrop.id, varietyId: vP1.id, bedId: soilBeds[0].id, date: `${year}-05-28`, ft: 15, startFt: 0, rowsPerBed: 1, inRow: 12, rowSp: 12, sowRounding: 'row' };
+      const pG2 = { id: 'p780-g2', cropId: potCrop.id, varietyId: vP2.id, bedId: soilBeds[1].id, date: `${year}-05-28`, ft: 10, startFt: 0, rowsPerBed: 1, inRow: 12, rowSp: 12, sowRounding: 'row' };
+      const nextClean = { ...(plan.lrfNext || {}) };
+      delete nextClean.trays;
+      const potBase = { ...plan, lrfNext: nextClean, crops: [...(plan.crops || []), potCrop], varieties: [...plan.varieties, vP1, vP2], plantings: [pG1, pG2] };
+      const ePotBase = E.create(potBase, Lib);
+      const gSowIso = iso(ePotBase.calc(pG1).sow);
+      const gPd = ePotBase.potUpDate(ePotBase.calc(pG1));
+      const { plantings: sownGrp } = sowAll(potBase, [pG1, pG2], gSowIso);
+      const gEarlyIso = iso(E.addDays(gPd, -2));
+      const eGrpEarly = E.create({ ...potBase, plantings: [{ ...sownGrp[0], done: { ...sownGrp[0].done, potup: gEarlyIso } }, sownGrp[1]] }, Lib);
+      const bdGrpEarly = eGrpEarly.benchDay(E.s2d(gEarlyIso), true);
+      const bdGrpOnPot = eGrpEarly.benchDay(gPd, true);
+      check('#780: potting transitions keep 1 plug tray while one member stays in plugs and release the plug tray on pot-up day',
+        near(bdEarly.tray, 1) && bdEarly.pot > 0 && plugSum(eEarlyPot.traysOn(E.s2d(earlyPotIso))) === 1 && poolsConsistent(bdEarly)
+        && near(bdOnPot.tray, 0) && bdOnPot.pot > 0 && plugSum(eFailBig.traysOn(pd0)) === 0 && poolsConsistent(bdOnPot)
+        && near(bdGrpEarly.tray, 1) && bdGrpEarly.pot > 0 && plugSum(eGrpEarly.traysOn(E.s2d(gEarlyIso))) === 1 && poolsConsistent(bdGrpEarly)
+        && near(bdGrpOnPot.tray, 0) && bdGrpOnPot.pot > 0 && plugSum(eGrpEarly.traysOn(gPd)) === 0 && poolsConsistent(bdGrpOnPot),
+        { early: { tray: bdEarly.tray, pot: bdEarly.pot }, onPot: { tray: bdOnPot.tray, pot: bdOnPot.pot }, grpEarly: { tray: bdGrpEarly.tray, pot: bdGrpEarly.pot }, grpOnPot: { tray: bdGrpOnPot.tray, pot: bdGrpOnPot.pot } });
+    }
+  }
+
+  // 2. Full sample cross-check: every shared plug group/batch isolated, each member failed one by one the day after sowing
+  const sharedPlugLots = new Map();
+  for (const p of P) {
+    const r = eng.calc(p);
+    if (!r || !r.sow || r.tw || r.c.prop === 'pot' || !r.sowing) continue;
+    const k = r.sowing.trayGroup ? 'G:' + r.sowing.trayGroup.id : r.sowing.shared ? 'B:' + r.sowing.batchId : null;
+    if (!k) continue;
+    const list = sharedPlugLots.get(k) || [];
+    list.push({ p, r });
+    sharedPlugLots.set(k, list);
+  }
+  const mismatches = [];
+  let cases = 0;
+  for (const members of sharedPlugLots.values()) {
+    if (members.length < 2) continue;
+    const sowIso = iso(members[0].r.sow);
+    const nextDay = E.addDays(members[0].r.sow, 1);
+    const nextIso = iso(nextDay);
+    const sown = members.map(m => ({ ...m.p, done: { ...(m.p.done || {}), sow: sowIso } }));
+    for (let i = 0; i < sown.length; i++) {
+      cases++;
+      const testP = sown.map((p, j) => (j === i ? W.fail(p, nextIso, at(nextIso)) : p));
+      const eT = E.create({ ...plan, plantings: testP }, Lib);
+      const bdT = eT.benchDay(nextDay, true);
+      const trT = eT.traysOn(nextDay);
+      const trN = plugSum(trT);
+      if (!near(bdT.tray, trN, 1e-6) || Math.round(bdT.pools.heated.used) < trN || !poolsConsistent(bdT)) {
+        mismatches.push({ failed: sown[i].id, bdTray: bdT.tray, trN, heated: bdT.pools.heated.used });
+      }
+    }
+  }
+  check('#780: across every shared plug group in the sample plan, failing any single member keeps benchDay matching traysOn with zero vanished trays',
+    cases >= 20 && mismatches.length === 0,
+    { cases, mismatches: mismatches.slice(0, 5) });
+
+  // 3. Two partial groups on the same day, capacity warning, and bench floor drawing (N.floor)
+  {
+    const soilBeds = plan.beds.filter(b => eng.isSoilBed(b) && b.active !== false && b.l >= 20);
+    const tpCrops = Lib.crops.filter(c => c.method === 'TP' && !c.micro && c.prop !== 'pot' && c.plantingMaterial !== 'plant' && (c.plantingMaterial || c.material) !== 'bulb');
+    const c1 = { ...tpCrops[0], id: 'c780-a', name: 'Test 780 A', prop: 'tray', tray: 50, gh: 4, startDays: 28, inRow: 12, rowSp: 12 };
+    const c2 = { ...tpCrops[1], id: 'c780-b', name: 'Test 780 B', prop: 'tray', tray: 72, gh: 4, startDays: 28, inRow: 12, rowSp: 12 };
+    const v1 = { id: 'v780-a', cropId: c1.id, name: 'Var 780 A' };
+    const v2 = { id: 'v780-b', cropId: c2.id, name: 'Var 780 B' };
+    const fieldIso = `${year}-05-15`;
+    const mk = (id, cropId, varietyId, bedId, ft) => ({ id, cropId, varietyId, bedId, date: fieldIso, ft, startFt: 0, rowsPerBed: 1, inRow: 12, rowSp: 12, sowRounding: 'row' });
+    const g1Big = mk('p780-1a', c1.id, v1.id, soilBeds[0].id, 13);
+    const g1Small = mk('p780-1b', c1.id, v1.id, soilBeds[1].id, 10);
+    const g2Big = mk('p780-2a', c2.id, v2.id, soilBeds[0].id, 20);
+    const g2Small = mk('p780-2b', c2.id, v2.id, soilBeds[1].id, 8);
+    const tightNursery = { packing: 85, harden: 7, spaces: [{ id: 'b780-h', name: 'Small heated', w: 3, l: 6, kind: 'heated', active: true, holds: 1 }], benchAreas: [] };
+    const roomyNursery = { packing: 85, harden: 7, spaces: [{ id: 'b780-h', name: 'Roomy heated', w: 3, l: 6, kind: 'heated', active: true, holds: 4 }], benchAreas: [] };
+    const baseTwo = { ...plan, crops: [...(plan.crops || []), c1, c2], varieties: [...plan.varieties, v1, v2], plantings: [g1Big, g1Small, g2Big, g2Small] };
+    const sowDayTwo = iso(E.create(baseTwo, Lib).calc(g1Big).sow);
+    const failIso = iso(E.addDays(E.s2d(sowDayTwo), 3));
+    const failDate = E.s2d(failIso);
+    const twoPlantings = [
+      W.fail({ ...g1Big, done: { sow: sowDayTwo } }, failIso, at(failIso)),
+      { ...g1Small, done: { sow: sowDayTwo } },
+      W.fail({ ...g2Big, done: { sow: sowDayTwo } }, failIso, at(failIso)),
+      { ...g2Small, done: { sow: sowDayTwo } }
+    ];
+    const eTight = E.create({ ...baseTwo, nursery: tightNursery, plantings: twoPlantings }, Lib);
+    const eRoomy = E.create({ ...baseTwo, nursery: roomyNursery, plantings: twoPlantings }, Lib);
+    const bdTight = eTight.benchDay(failDate, true);
+    const bdRoomy = eRoomy.benchDay(failDate, true);
+    const figTight = N.season(eTight, year);
+    const loadsOf = row => ({ heated: row.items.map(it => ({ stand: it.kind, key: `${it.kind}|${it.p.cropId}`, n: it.space.heated })), unheated: [], outside: [] });
+    const flTight = N.floor(eTight.benchList(), bdTight.pools, loadsOf(bdTight));
+    const flRoomy = N.floor(eRoomy.benchList(), bdRoomy.pools, loadsOf(bdRoomy));
+    check('#780: two partial plug groups sum to 2 spaces, trigger capacity warning on a 1-space bench, and draw 2 trays when room allows',
+      near(bdTight.tray, 2) && near(bdTight.pools.heated.used, 2) && near(bdTight.pools.heated.over, 1) && near(bdTight.over, 1)
+      && plugSum(eTight.traysOn(failDate)) === 2 && figTight.pools.heated.over.length > 0
+      && flTight.kinds.heated.used === 2 && flTight.kinds.heated.over === 1 && flTight.benches[0].used === 1
+      && flRoomy.kinds.heated.used === 2 && flRoomy.kinds.heated.over === 0 && flRoomy.benches[0].used === 2 && flRoomy.benches[0].parts.length === 2,
+      { tight: [bdTight.tray, bdTight.over, flTight.kinds.heated], roomy: [bdRoomy.tray, flRoomy.kinds.heated, flRoomy.benches[0].parts] });
+  }
+
+  // 4. Multi-tray shared plug group using #678 row identity (1-tray survivor vs 2-tray straddling survivor vs 3-variety middle failure)
+  {
+    const soilBeds = plan.beds.filter(b => eng.isSoilBed(b) && b.active !== false && b.l >= 20);
+    const tpCrop = Lib.crops.find(c => c.method === 'TP' && !c.micro && c.prop !== 'pot' && c.plantingMaterial !== 'plant' && (c.plantingMaterial || c.material) !== 'bulb');
+    const cMulti = { ...tpCrop, id: 'c780-multi', name: 'Test 780 Multi', prop: 'tray', tray: 50, gh: 4, startDays: 28, germ: 100, spare: 0, inRow: 12, rowSp: 12 };
+    const vA = { id: 'v780-mA', cropId: cMulti.id, name: 'AAA Early' };
+    const vB = { id: 'v780-mB', cropId: cMulti.id, name: 'BBB Span' };
+    const vC = { id: 'v780-mC', cropId: cMulti.id, name: 'CCC Tail' };
+    const fieldIso = `${year}-05-20`;
+    const nextClean = { ...(plan.lrfNext || {}) };
+    delete nextClean.trays;
+    // 50-cell tray = 10 rows x 5 cols.
+    // Two-variety group: A = 40 plants (8 rows: 0..8, tray 0 only), B = 15 plants (3 rows: 8..11, trays 0 and 1). Total 55 cells = 2 trays.
+    const mk = (id, vId, bedId, ft) => ({ id, cropId: cMulti.id, varietyId: vId, bedId, date: fieldIso, ft, startFt: 0, rowsPerBed: 1, inRow: 12, rowSp: 12, sowRounding: 'row' });
+    const pA = mk('p780-mA', vA.id, soilBeds[0].id, 40);
+    const pB = mk('p780-mB', vB.id, soilBeds[1].id, 15);
+    const base2 = { ...plan, lrfNext: nextClean, crops: [...(plan.crops || []), cMulti], varieties: [...plan.varieties, vA, vB, vC], plantings: [pA, pB] };
+    const e2Base = E.create(base2, Lib);
+    const sowIso = iso(e2Base.calc(pA).sow);
+    const dCheck = E.addDays(E.s2d(sowIso), 2), isoCheck = iso(dCheck);
+    const sA = { ...pA, done: { sow: sowIso } }, sB = { ...pB, done: { sow: sowIso } };
+    const e2Both = E.create({ ...base2, plantings: [sA, sB] }, Lib);
+    const e2FailA = E.create({ ...base2, plantings: [W.fail(sA, isoCheck, at(isoCheck)), sB] }, Lib);
+    const e2FailB = E.create({ ...base2, plantings: [sA, W.fail(sB, isoCheck, at(isoCheck))] }, Lib);
+    const e2FailBoth = E.create({ ...base2, plantings: [W.fail(sA, isoCheck, at(isoCheck)), W.fail(sB, isoCheck, at(isoCheck))] }, Lib);
+    const rA2 = e2Both.calc(sA), rB2 = e2Both.calc(sB);
+    check('#780: multi-tray plug group uses #678 row identity (straddling survivor keeps 2 trays, single-tray survivor drops to 1 tray)',
+      rA2.sowing.rowsFrom === 0 && rA2.sowing.rowsTo === 8 && rB2.sowing.rowsFrom === 8 && rB2.sowing.rowsTo === 11
+      && near(e2Both.benchDay(dCheck).tray, 2) && plugSum(e2Both.traysOn(dCheck)) === 2
+      && near(e2FailA.benchDay(dCheck).tray, 2) && plugSum(e2FailA.traysOn(dCheck)) === 2 && poolsConsistent(e2FailA.benchDay(dCheck, true))
+      && near(e2FailB.benchDay(dCheck).tray, 1) && plugSum(e2FailB.traysOn(dCheck)) === 1 && poolsConsistent(e2FailB.benchDay(dCheck, true))
+      && near(e2FailBoth.benchDay(dCheck).tray, 0) && plugSum(e2FailBoth.traysOn(dCheck)) === 0,
+      {
+        spans: [[rA2.sowing.rowsFrom, rA2.sowing.rowsTo], [rB2.sowing.rowsFrom, rB2.sowing.rowsTo]],
+        both: [e2Both.benchDay(dCheck).tray, plugSum(e2Both.traysOn(dCheck))],
+        failA: [e2FailA.benchDay(dCheck).tray, plugSum(e2FailA.traysOn(dCheck))],
+        failB: [e2FailB.benchDay(dCheck).tray, plugSum(e2FailB.traysOn(dCheck))]
+      });
+
+    // Three-variety 2-tray group: A = 10 cells (rows 0..2, tray 0), B = 50 cells (rows 2..12, trays 0 & 1), C = 10 cells (rows 12..14, tray 1).
+    // When B fails, A and C together have sum(n) < 1, yet sit on two separate physical trays (0 and 1).
+    const p3A = mk('p780-3A', vA.id, soilBeds[0].id, 10);
+    const p3B = mk('p780-3B', vB.id, soilBeds[1].id, 50);
+    const p3C = mk('p780-3C', vC.id, soilBeds[2].id, 10);
+    const s3 = [p3A, p3B, p3C].map(p => ({ ...p, done: { sow: sowIso } }));
+    const e3FailMid = E.create({ ...base2, plantings: [s3[0], W.fail(s3[1], isoCheck, at(isoCheck)), s3[2]] }, Lib);
+    const bd3 = e3FailMid.benchDay(dCheck, true);
+    check('#780: when middle variety fails across a 2-tray group, surviving varieties on tray 1 and tray 2 keep 2 spaces',
+      near(bd3.tray, 2) && plugSum(e3FailMid.traysOn(dCheck)) === 2 && poolsConsistent(bd3),
+      { bdTray: bd3.tray, trN: plugSum(e3FailMid.traysOn(dCheck)) });
+
+    // Non-standard tray footprint (15 x 20 in = 1.5 tray spaces) scales by tray area, not 1.0
+    const wideTray = { id: 'tray-780-wide', name: 'Wide 50-cell', cells: 50, rows: 10, columns: 5, widthIn: 15, lengthIn: 20, active: true };
+    const pW1 = { ...mk('p780-w1', vA.id, soilBeds[0].id, 15), trayId: wideTray.id };
+    const pW2 = { ...mk('p780-w2', vA.id, soilBeds[1].id, 10), trayId: wideTray.id };
+    const baseWide = { ...base2, nursery: { ...(plan.nursery || {}), trayTypes: [...((plan.nursery && plan.nursery.trayTypes) || []), wideTray] }, plantings: [pW1, pW2] };
+    const sW1 = { ...pW1, done: { sow: sowIso } }, sW2 = { ...pW2, done: { sow: sowIso } };
+    const eWideFail = E.create({ ...baseWide, plantings: [W.fail(sW1, isoCheck, at(isoCheck)), sW2] }, Lib);
+    const bdWide = eWideFail.benchDay(dCheck, true);
+    check('#780: custom-footprint shared tray keeps its full tray-space footprint (1.5 spaces) when one planting fails',
+      near(bdWide.tray, 1.5) && near(bdWide.pools.heated.used, 1.5) && plugSum(eWideFail.traysOn(dCheck)) === 1 && poolsConsistent(bdWide),
+      { bdTray: bdWide.tray, heated: bdWide.pools.heated.used, trN: plugSum(eWideFail.traysOn(dCheck)) });
+  }
+
+  // 5. Outdoor starts, cool-rule crops, and hardening off preserve accurate pool locations when a shared plug tray loses one planting
+  {
+    const soilBeds = plan.beds.filter(b => eng.isSoilBed(b) && b.active !== false && b.l >= 20);
+    const tpCrop = Lib.crops.find(c => c.method === 'TP' && !c.micro && c.prop !== 'pot' && c.plantingMaterial !== 'plant' && (c.plantingMaterial || c.material) !== 'bulb');
+    const cLoc = { ...tpCrop, id: 'c780-loc', name: 'Test 780 Loc', prop: 'tray', tray: 50, gh: 4, startDays: 28, hardenDays: 7, inRow: 12, rowSp: 12 };
+    const vLoc = { id: 'v780-loc', cropId: cLoc.id, name: 'Var 780 Loc' };
+    const fieldIso = `${year}-05-20`;
+    const mk = (id, bedId, ft, extra = {}) => ({ id, cropId: cLoc.id, varietyId: vLoc.id, bedId, date: fieldIso, ft, startFt: 0, rowsPerBed: 1, inRow: 12, rowSp: 12, sowRounding: 'row', ...extra });
+    const baseNursery = {
+      packing: 85, harden: 7, benchAreas: [],
+      spaces: [
+        { id: 'b780-h', name: 'Heat', w: 3, l: 6, kind: 'heated', active: true, holds: 10 },
+        { id: 'b780-u', name: 'Cold', w: 3, l: 6, kind: 'unheated', active: true, holds: 10 },
+        { id: 'b780-o', name: 'Out', w: 3, l: 6, kind: 'outside', active: true, holds: 10 }
+      ]
+    };
+    const p1 = mk('p780-l1', soilBeds[0].id, 13);
+    const p2 = mk('p780-l2', soilBeds[1].id, 10);
+    const baseLoc = { ...plan, nursery: baseNursery, crops: [...(plan.crops || []), cLoc], varieties: [...plan.varieties, vLoc], plantings: [p1, p2] };
+    const sowIso = iso(E.create(baseLoc, Lib).calc(p1).sow);
+    const failIso = iso(E.addDays(E.s2d(sowIso), 2));
+    const hardenDay = E.addDays(E.s2d(fieldIso), -3);
+    const coolDay = E.addDays(E.s2d(sowIso), 10);
+
+    // Hardening off: surviving half keeps 1 full tray in harden / unheated pool (0 heated)
+    const pairFail = [W.fail({ ...p1, done: { sow: sowIso } }, failIso, at(failIso)), { ...p2, done: { sow: sowIso } }];
+    const eHarden = E.create({ ...baseLoc, plantings: pairFail }, Lib);
+    const bdHarden = eHarden.benchDay(hardenDay, true);
+
+    // Cool rule: surviving half keeps 1 full tray in cool / unheated pool (0 heated)
+    const coolNursery = N.setCool(baseNursery, cLoc.id, { from: '', to: '', after: 3 });
+    const eCool = E.create({ ...baseLoc, nursery: coolNursery, plantings: pairFail }, Lib);
+    const bdCool = eCool.benchDay(coolDay, true);
+
+    // Raised outside: surviving half keeps 1 full tray in outside pool (0 heated)
+    const outFail = pairFail.map(p => ({ ...p, raisedOutside: true }));
+    const eOut = E.create({ ...baseLoc, plantings: outFail }, Lib);
+    const bdOut = eOut.benchDay(coolDay, true);
+
+    check('#780: surviving partial plug trays keep 1 full space in their true pool (hardening, cool-rule unheated, and raised-outside)',
+      near(bdHarden.harden, 1) && near(bdHarden.pools.unheated.used, 1) && near(bdHarden.pools.heated.used, 0) && poolsConsistent(bdHarden)
+      && near(bdCool.cool, 1) && near(bdCool.pools.unheated.used, 1) && near(bdCool.pools.heated.used, 0) && poolsConsistent(bdCool)
+      && near(bdOut.pools.outside.used, 1) && near(bdOut.pools.heated.used, 0) && near(bdOut.items[0].space.outside, 1) && poolsConsistent(bdOut),
+      { harden: bdHarden.pools, cool: bdCool.pools, out: bdOut.pools });
+  }
+
+  // 6. Shared rockwool keeps existing behavior when one crop fails
+  {
+    const towers = P.map(p => ({ p, r: eng.calc(p) })).filter(x => x.r && x.r.tw && x.r.sowing && x.r.sowing.trayGroup && x.r.sowing.trayGroup.medium === 'rockwool');
+    const twGroup = towers.length ? towers[0].r.sowing.trayGroup : null;
+    const twMembers = twGroup ? towers.filter(x => x.r.sowing.trayGroup === twGroup) : [];
+    check('#780: sample plan has a shared rockwool group to verify rockwool behavior stays intact', twMembers.length >= 2);
+    if (twMembers.length >= 2) {
+      const sowIso = iso(twMembers[0].r.sow);
+      const nextDay = E.addDays(twMembers[0].r.sow, 1), nextIso = iso(nextDay);
+      const sown = twMembers.map(m => ({ ...m.p, done: { ...(m.p.done || {}), sow: sowIso } }));
+      const eRw = E.create({ ...plan, plantings: [W.fail(sown[0], nextIso, at(nextIso)), ...sown.slice(1)] }, Lib);
+      const bdRw = eRw.benchDay(nextDay, true), trRw = eRw.traysOn(nextDay);
+      check('#780: shared rockwool keeps whole open carrier trays matching traysOn when one member fails',
+        trRw.carriers >= 1 && near(bdRw.rockwool, trRw.carriers, 1e-6) && poolsConsistent(bdRw),
+        { rockwool: bdRw.rockwool, carriers: trRw.carriers });
+    }
+  }
+}
 finished = true;
+
 
 

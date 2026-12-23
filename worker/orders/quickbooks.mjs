@@ -27,8 +27,11 @@ export function invoiceBody(o, map) {
       SalesItemLineDetail:{ ItemRef, Qty:l.final/1000, UnitPrice:l.cents/100 } });
   }
   const bill = map.bill && Object.hasOwn(map.bill,o.buyer) ? map.bill[o.buyer] : {};
+  const email = Array.isArray(bill.emails) ? bill.emails.filter(e=>e.on).map(e=>e.email).join(', ') : bill.email || '';
+  const addr = bill.address && typeof bill.address === 'object' ? { ...bill.address } : null;
   return { CustomerRef, TxnDate:o.invoice.date, PrivateNote:'Farm order ' + o.key, Line,
-    ...(bill.term ? {SalesTermRef:{value:bill.term}} : {}), ...(bill.email ? {BillEmail:{Address:bill.email}} : {}),
+    ...(bill.term ? {SalesTermRef:{value:bill.term}} : {}), ...(email ? {BillEmail:{Address:email}} : {}),
+    ...(addr ? {BillAddr:addr} : {}),
     ...(bill.card ? {AllowOnlineCreditCardPayment:true} : {}), ...(bill.bank ? {AllowOnlineACHPayment:true} : {}) };
 }
 const refreshURL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer';
@@ -83,6 +86,50 @@ export async function api(env, where, path, send, accept = 'application/json') {
   if (!res?.ok) throw new OrderError(res && res.status !== 401 ? 'QuickBooks did not answer. Try again in a minute.' : 'Sign in to QuickBooks again.',409);
   return accept === 'application/json' ? res.json() : res;
 }
+export async function readCustomer(env, where, customerId, send = fetch) {
+  const token = await access(env,send,where);
+  if (!token) throw new OrderError('Sign in to QuickBooks again.',409);
+  let res;
+  try {
+    res = await send(books(where)+'customer/'+customerId,{ redirect:'manual',signal:AbortSignal.timeout(12000),
+      headers:{ Accept:'application/json',Authorization:'Bearer '+token } });
+  } catch { res = null; }
+  if (res?.status === 401) throw new OrderError('Sign in to QuickBooks again.',409);
+  if (res && res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+    throw new OrderError('That customer is no longer in QuickBooks. Choose another.',409);
+  }
+  if (!res?.ok) throw new OrderError('QuickBooks did not answer. Try again in a minute.',409);
+  const body = await res.json().catch(()=>null);
+  if (!body?.Customer?.Id || String(body.Customer.Id) !== customerId) {
+    throw new OrderError('QuickBooks did not return that customer. Try again in a minute.',409);
+  }
+  return body.Customer;
+}
+export async function writeCustomer(env, where, body, send = fetch, requestId = '') {
+  const token = await access(env,send,where);
+  if (!token) return { state:'auth',reason:'Sign in to QuickBooks again.' };
+  const url = books(where)+'customer'+(requestId ? '?requestid='+encodeURIComponent(requestId) : '');
+  let res;
+  try {
+    res = await send(url,{ ...options(),
+      headers:{ Accept:'application/json','Content-Type':'application/json',Authorization:'Bearer '+token },
+      body:JSON.stringify(body) });
+  } catch { res = null; }
+  if (res?.status === 401) return { state:'auth',reason:'Sign in to QuickBooks again.' };
+  if (!res || res.status === 408 || res.status === 429 || res.status >= 500) {
+    return { state:'unsure',reason:'QuickBooks did not confirm saving this customer. Press Save again.' };
+  }
+  if (!res.ok) {
+    return { state:'refused',reason:requestId ? 'QuickBooks did not add this customer. Check whether the name is already used there.' :
+      'QuickBooks refused the customer update. Check the email and address.' };
+  }
+  const reply = await res.json().catch(()=>null);
+  const customer = reply?.Customer;
+  if (!customer?.Id || (body.Id && String(customer.Id) !== body.Id)) {
+    return { state:'unsure',reason:'QuickBooks did not confirm saving this customer. Press Save again.' };
+  }
+  return { state:'ok',customer };
+}
 const mine = (env,job) => !!job?.id && !!job.target && target(env) === job.target;
 export async function invoicePdf(env, job, send = fetch) {
   if (!mine(env,job)) throw new OrderError('This order has no invoice in the connected company.',409);
@@ -92,14 +139,20 @@ export async function invoicePdf(env, job, send = fetch) {
   for (let i=0;i<bytes.length;i+=8192) text += String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(text);
 }
+// One place for how QuickBooks receives several email addresses on Send; adjust here after the practice-company test.
+function sendInvoiceMail(where, id, recipients, token, send) {
+  return send(books(where)+'invoice/'+id+'/send?sendTo='+encodeURIComponent(recipients.join(',')),{ ...options(),
+    headers:{ Accept:'application/json','Content-Type':'application/octet-stream',Authorization:'Bearer '+token } });
+}
 // QuickBooks mails its own invoice with the farm's own message. One press, one attempt: an unsure answer is never repeated here.
 export async function mailInvoice(env, job, to, send = fetch) {
   const token = await access(env,send,job.target);
   if (!token) return { state:'failed',reason:'Sign in to QuickBooks again.' };
+  const list = Array.isArray(to) ? to : [to];
+  if (!list.length) return { state:'failed',reason:'Add an email address for this kitchen first.' };
   let res;
   try {
-    res = await send(books(job.target)+'invoice/'+job.id+'/send?sendTo='+encodeURIComponent(to),{ ...options(),
-      headers:{ Accept:'application/json','Content-Type':'application/octet-stream',Authorization:'Bearer '+token } });
+    res = await sendInvoiceMail(job.target,job.id,list,token,send);
   } catch { res = null; }
   if (res?.ok) return { state:'sent',reason:'' };
   return res && res.status < 500 && res.status !== 408 ? { state:'failed',reason:'QuickBooks did not send it. Check the address there.' } :
