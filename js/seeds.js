@@ -926,14 +926,16 @@
   }
 
   const LIST_COLS = [['name', 'Variety'], ['sup', 'Supplier', 0, 122, 1], ['days', 'Days', 1, 84], ['from', 'Days counted from', 0, 138], ['tosow', 'To sow', 1, 88],
-    ['hand', 'On hand', 1, 130], ['short', 'Short', 1, 88], ['size', 'Vendor size', 1, 134, 4], ['first', 'First sow', 1, 84, 3], ['uses', 'Plantings', 1, 84, 2]];
+    ['hand', 'On hand', 1, 130], ['short', 'Short', 1, 62], ['size', 'Vendor size', 1, 134, 4], ['first', 'First sow', 1, 84, 3], ['uses', 'Plantings', 1, 84, 2]];
   const NAME_MIN = 190;
   function listCols() {
     const room = ($('sdScroll').clientWidth || 1240) - 40;
     let cols = LIST_COLS;
     const fixed = () => cols.reduce((n, c) => n + (c[3] || 0), 0);
     for (const rank of [1, 2, 3, 4]) { if (fixed() + NAME_MIN <= room) break; cols = cols.filter(c => c[4] !== rank); }
-    return { cols, fixed: fixed(), key: cols.map(c => c[0]).join(' ') };
+    // Short takes a five-figure amount: the name gives up the room for it, never another column.
+    if (fixed() + 26 + NAME_MIN - 30 <= room) cols = cols.map(c => c[0] === 'short' ? [...c.slice(0, 3), 88, ...c.slice(4)] : c);
+    return { cols, fixed: fixed(), key: cols.map(c => c[0]).join(' ') + (cols.some(c => c[3] === 62) ? '' : ' wide') };
   }
   // Rows of the list are kept from one drawing to the next. A row is built again only when what it shows has changed:
   // its variety's record, what the plan needs of it, its lots, its picture, or the columns. The rest stay where they are,
