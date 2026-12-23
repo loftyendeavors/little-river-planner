@@ -99,7 +99,7 @@ NODE = [
  ("two phones on two days share one tray (#1048)", "js/engine.js", "slot.shared = false;", "slot.shared = true;"),
  ("a kept shared group counts the empty trays before its rows as bench room (#791 reading)", "js/engine.js", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size);", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size ? Math.max(...touched) + 1 : 0);"),
  ("recording a sowing drops its physical traySlot (#678)", "js/seedlib.js", "if (traySlot) entry.traySlot = traySlot;", "if (false) entry.traySlot = traySlot;"),
- ("shareOut excludes unshared recorded sowings from sharing on a late day (#678)", "js/engine.js", "const slot = batchLockedSlot(b);\n        if (slot && slot.shared) {", "const slot = batchLockedSlot(b);\n        if (slot && !slot.shared) continue;\n        if (slot && slot.shared) {"),
+ ("shareOut excludes unshared recorded sowings from sharing on a late day (#678)", "js/engine.js", "        if (slot && slot.shared) {", "        if (slot && !slot.shared) continue;\n        if (slot && slot.shared) {"),
  ("old sowing record without baseline shifts plannedSow by hardenPush (#1065)", "js/engine.js", "return { planned: s2d(doneSow), baseline: 'unknown' };", "return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'unknown' };"),
  ("already-sown batch key uses post-harden field date instead of pre-harden schedule (#1065)", "js/engine.js", "const field = hardenPush ? s2d(hardenPush.from) : r.planned;", "const field = r.field;"),
  ("already-sown batch key uses actual hardenStart instead of pre-harden hardenPlanned (#1065)", "js/engine.js", "hardenDate: dayText(hardenPlanned(atSow)) };", "hardenDate: dayText(hardenStart(r)) };"),
