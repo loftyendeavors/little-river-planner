@@ -9,6 +9,29 @@ The numbers of the scale are held by a check, `tools/scale.mjs`, which runs on e
 fails on a size, a corner or a speed that is not a step. [How the scale is held](#how-the-scale-is-held) says what it reads
 and what it leaves alone.
 
+## The next look: for drawings now, for code at the unification
+
+From the owner's ratings of December 23, 2026 (`docs/design/library/rating-board-1/ratings.md`, `rating-board-2/ratings.md`) and the
+home page drawn from them. **A new drawing follows this table where it differs from the rules below. Code follows the rules below, and
+`tools/scale.mjs` goes on holding them, until a page's drawing is kept and its build issue names this section.** So no page moves to the
+new look alone and by accident. At the unification this section is folded into the rules and goes.
+
+| | The rule below | The next look | His rating |
+|---|---|---|---|
+| **What leads** | One line of figures; one may lead, at 32 | One thing leads each page, at least twice the size of what comes next: a job, a sentence or a figure | One job leads 4; both home pages 5 |
+| **Blocks** | No row of tiles | A page that sums up (Home, a house) is made of blocks of different sizes, each with its figure, the facts behind it and what to do. A page of work (Tasks, Seeds, Forecast) stays a list or a table | Figure, facts, what to do 4; a figure alone 1 |
+| **Lettering** | 11, 13, 15, 18, 24, 32 | 13, 15, 18, 24, 32, 44, 64, still Instrument Sans in two weights. Nothing under 13, except in the Timeline, the Forecast table and labels on the map | Louder 4; today's small setting 1 |
+| **Color** | Never a colored panel | The one block that leads Home: orange for late work, dark green otherwise. The key that says yes (Accept, Approve, Save) is green. Everything else stands: sage grey, orange for "look here now" | Today's colors 5, all others 1 |
+| **Keys** | 32 high on a page, 44 on a phone | A key that finishes or sends something is 40 on a page and 44 on a phone | |
+| **A figure** | | A sentence that says it, then a picture that can be read by the day. A dial for a temperature, always with − and + beside it. Plain bars before clever pictures | Dial 5, twice; sentence, then proof 4; crates 1 |
+| **Movement** | 120 and 240 ms, one easing | It answers a press or says that a figure changed; never for show. A press shows in the next frame; a tick draws in 240 ms; a finished job folds in 300; a page slides in 300; the bar's marker goes to the place pressed. A page pulled by the finger follows it. A button that sends fills as the sending goes. None of it with reduced motion on | Tick and fold 5; slide 5; marker 5; button that is the progress 5; movement for show "useless" |
+| **Skill** | | No job needs a swipe, a hold or a drag: a press always does the same. A slide to send only for the large climate and water changes | Swipe, hold and stack 1; slide to send 4 |
+| **Said once** | | A thing stands in one place on a page. Where a job stands in two (the list and the walk), it is one record | |
+
+Unchanged: one card for what is picked, one answer with Undo, Loose ends, the spaces, the corners, no glass, and the parts listed under
+"Leave alone". The kept designs (the walk, Water and feed, Climate, the chef link) are not redrawn for this; what clashes in them is
+settled at the unification, one question at a time.
+
 ## The five rules
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
