@@ -1,7 +1,9 @@
-/* Doors and shade cloth worked by hand (#824, #1117, js/climatehand.js; the cloth's days and light are js/farmcore.js's): the record of each change, two devices, Undo, a press against the usual day, wind and a
- * night under 40 °F, a netted house, Glass GH with no door size, Scout's days from the 2026 record, a late cloth, his own day, no season record.   node climatehand_test.cjs <app-dir> <plan.json> */
+/* Doors and shade cloth worked by hand (#824, #1117, js/climatehand.js; the cloth's days and light are js/farmcore.js's): the record of each press, two devices, Undo, a press against the usual day, wind and a
+ * night under 40 °F, a netted house, and Glass GH with no door size;
+ * Scout's days from the 2026 record, a late cloth, his own day, no season record. The rules that must always hold are asserted at every step of random
+ * histories, through the card's own buttons.   node climatehand_test.cjs <app-dir> <plan.json> [histories, 20] [first seed, 1] */
 const assert = require('assert'), fs = require('fs'), path = require('path');
-const [app, planFile] = process.argv.slice(2), js = f => require(path.resolve(app, 'js', f));
+const [app, planFile, HISTORIES = 20, SEED = 1] = process.argv.slice(2), js = f => require(path.resolve(app, 'js', f));
 const F = js('farmcore.js'), W = js('walklog.js'), H = js('climatehand.js'), M = js('merge.js'), HC = js('housecontrols.js'), DATA = js('housesdata.js'), PS = js('planshape.js');
 const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 const out = { passed: 0, of: 0, failed: [] };
@@ -18,11 +20,10 @@ const far = s => s.doors.map(d => d.far);
 const withLog = (log, base = plan) => ({ ...base, lrfNext: { ...base.lrfNext, houses: { a: { log } } } });
 const logOf = p => p.lrfNext.houses.a.log;
 
-t('a house with nothing marked has nothing to say: no door counted, nothing to do, nothing to write', () => {
+t('a house with nothing marked has nothing to say: no door counted, nothing to do', () => {
   const s = read(undefined, at(12));
   assert.deepStrictEqual([s.known, s.open, s.held], [false, [], []]);
   assert.strictEqual(H.advice(s, { low: 20, gust: 60 }), null);
-  assert.strictEqual(H.noted(undefined, s, at(12)), null);
 });
 t('a press is kept with the house, end, how far, when and by whom', () => {
   const log = H.pressed(undefined, 'north', 0.5, at(10), 'x1');
@@ -30,11 +31,12 @@ t('a press is kept with the house, end, how far, when and by whom', () => {
   assert.deepStrictEqual(far(read(log, at(11))), [0.5, 0]);
   assert.deepStrictEqual(read(log, at(11)).doors.map(d => d.known), [true, false]);
 });
-t('a second press on a door within a moment corrects the first; a later one is a change of its own', () => {
-  const one = H.pressed(undefined, 'north', 1, at(10), 'x1');
-  assert.deepStrictEqual(Object.keys(H.pressed(one, 'north', 0.5, at(10, 1), 'x2')), ['x2']);
-  assert.deepStrictEqual(Object.keys(H.pressed(one, 'north', 0, at(10, 5), 'x3')), ['x1', 'x3']);
-  assert.deepStrictEqual(Object.keys(H.pressed(one, 'south', 1, at(10, 1), 'x4')), ['x1', 'x4']);
+t('every press is kept, a quick second one too; the record is bounded, and one door never pushes out the other’s last press', () => {
+  let log = H.pressed(H.pressed(H.pressed(undefined, 'north', 1, at(10), 'x1'), 'north', 0.5, at(10), 'x2'), 'north', 0, at(10), 'x3');
+  assert.deepStrictEqual([Object.keys(log), far(read(log, at(11)))[0]], [['x1', 'x2', 'x3'], 0]);   // pressed in one instant: the last one stands
+  log = H.pressed(undefined, 'north', 1, at(8), 'old');
+  for (let i = 0; i < H.KEPT + 50; i++) log = H.pressed(log, 'south', i % 2, at(9) + i * 60000, 's' + i);
+  assert.deepStrictEqual([Object.keys(log).length, !!log.old, far(read(log, at(23)))], [H.KEPT + 1, true, [1, 1]]);
 });
 t('two devices: each keeps its own change, and both doors read on either', () => {
   const start = withLog(H.pressed(undefined, 'north', 0, at(8), 's'));
@@ -64,31 +66,19 @@ t('a change in Setup leaves the door record in place', () => {
   const after = HC.putThing(A, houses.a, 'doors', { n: 2, wide: 8, high: 7 }, new Date(at(11)).toISOString());
   assert.ok(after.log.p);
 });
-t('the usual day opens and shuts the doors, and a press by hand holds until its next change', () => {
-  const s = (h, log, d = 13) => far(read(log, at(h, 0, d), {}, withUsual));
-  assert.deepStrictEqual([s(10), s(17)], [[1, 1], [0, 0]]);
+t('the usual day opens on a warm day and its shut hour comes every day; a press by hand holds until its next change', () => {
+  const s = (h, log, d = 13, more = {}) => far(read(log, at(h, 0, d), more, withUsual));
+  assert.deepStrictEqual([s(8), s(10), s(17), s(10, undefined, 13, { high: 70 })], [[0, 0], [1, 1], [0, 0], [0, 0]]);
   const log = H.pressed(undefined, 'north', 0, at(11), 'p');
   assert.deepStrictEqual([s(12, log), s(17, log)], [[0, 1], [0, 0]]);
   const late = H.pressed(undefined, 'south', 0.5, at(18), 'q');
-  assert.deepStrictEqual(s(20, late), [0, 0.5]);
-  assert.deepStrictEqual(s(10, late, 14), [1, 1]);
-  assert.strictEqual(read(undefined, at(10), { high: 70 }, withUsual).known, false);
-  assert.strictEqual(read(undefined, at(10), { high: null }, withUsual).known, false);
+  assert.deepStrictEqual([s(20, late), s(10, late, 14), s(8, late, 15)], [[0, 0.5], [1, 1], [0, 0]]);
+  for (const more of [{ high: null }, { high: 60, low: null }, { high: 60, gust: null }]) assert.strictEqual(read(undefined, at(10), more, withUsual).known, false);   // not known to be cool: not said to be shut
 });
-t('the usual day is written down once the doors have opened by it, the same by any device, and read on a later day', () => {
-  assert.strictEqual(H.noted(undefined, read(undefined, at(8), {}, withUsual), at(8)), null);
-  const one = H.noted(undefined, read(undefined, at(10), {}, withUsual), at(10)), two = H.noted(undefined, read(undefined, at(15), {}, withUsual), at(15));
-  assert.deepStrictEqual(one, two);
-  assert.deepStrictEqual(Object.values(one).map(c => c.by + ' ' + c.end + ' ' + c.far).sort(), ['usual north 0', 'usual north 1', 'usual south 0', 'usual south 1']);
-  assert.strictEqual(H.noted(one, read(one, at(11), {}, withUsual), at(11)), null);
-  assert.deepStrictEqual(far(read(one, at(12, 0, 14), { high: 60 }, withUsual)), [0, 0]);
-  assert.strictEqual(read(one, at(12, 0, 14), { high: 60 }, withUsual).known, true);
-});
-t('a cold night or wind counts the usual day as shut and writes nothing', () => {
+t('a cold night or wind counts the usual day as shut', () => {
   for (const more of [{ low: 39 }, { gust: 35 }]) {
     const s = read(undefined, at(10), more, withUsual);
     assert.deepStrictEqual([s.open, s.held], [[], ['north', 'south']]);
-    assert.strictEqual(H.noted(undefined, s, at(10)), null);
   }
   assert.deepStrictEqual(read(undefined, at(10), { low: 40, gust: 34 }, withUsual).held, []);
 });
@@ -102,15 +92,214 @@ t('a door left half open on a cold night, or in wind: shut that door; a press st
   const both = H.pressed(log, 'south', 1, at(11), 'q');
   assert.strictEqual(H.advice(read(both, at(17), { low: 28 }), { low: 28, gust: 10 }).say, 'Shut both doors');
 });
-t('a door marked open by hand is never counted shut by a later usual change: the cold night or wind still says shut it', () => {
-  for (const more of [{ low: 28 }, { gust: 45 }]) for (const [pressedAt, seenAt] of [[8, 10], [8, 17], [11, 17]]) for (const to of [1, 0.5]) {
-    const log = H.pressed(undefined, 'north', to, at(pressedAt), 'p'), s = read(log, at(seenAt), more, withUsual);
-    const say = H.advice(s, { low: 55, gust: 10, ...more });
-    assert.deepStrictEqual([far(s)[0], s.open, say && say.say], [to, ['north'], 'Shut the north door'], `${JSON.stringify(more)} ${pressedAt} ${seenAt} ${to}`);
-    assert.strictEqual(s.held.includes('north'), false);
+t('a door he marked open is never counted shut by the usual day with wind or a cold night ahead, or no forecast: that day, past midnight, or days later', () => {
+  for (const to of [1, 0.5]) for (const pressedAt of [8, 11, 18]) for (const hours of [2, 9, 14, 30, 200]) {
+    const log = H.pressed(undefined, 'north', to, at(pressedAt), 'p');
+    for (const more of [{ low: 28 }, { gust: 45 }, { low: 28, gust: null }, { low: null, gust: 45 }]) {
+      const s = read(log, at(pressedAt + hours), more, withUsual), tip = H.advice(s, { low: 55, gust: 10, ...more });
+      assert.deepStrictEqual([far(s)[0], s.open, tip && tip.say, s.held.includes('north')], [to, ['north'], 'Shut the north door', false], `${JSON.stringify(more)} ${pressedAt} +${hours} ${to}`);
+    }
+    for (const more of [{ low: null }, { gust: null }, { low: null, gust: null, high: null }]) assert.strictEqual(far(read(log, at(pressedAt + hours), more, withUsual))[0], to);
   }
   const shut = H.pressed(undefined, 'north', 0, at(8), 'p');
   assert.deepStrictEqual(read(shut, at(10), { low: 28 }, withUsual).held, ['north', 'south']);
+});
+// ── the card and its buttons, on just enough of a page ──
+class Box {
+  constructor() { Object.assign(this, { kids: [], dataset: {}, on: {}, attrs: {}, style: { setProperty() {} }, classList: { add() {}, remove() {} } }); }
+  appendChild(k) { this.kids.push(k); return k; }
+  append(...all) { for (const k of all) this.kids.push(typeof k === 'string' ? { textContent: k } : k); }
+  addEventListener(name, run) { this.on[name] = run; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  querySelectorAll() { return []; }
+  querySelector() { return this.appendChild(new Box()); }
+  get lastChild() { return this.kids.at(-1) || this.appendChild(new Box()); }
+  getBoundingClientRect() { return {}; }
+  set innerHTML(html) { this.html = html; if (html.startsWith('<header')) this.kids = [new Box()]; }
+  get firstChild() { return this.kids[0]; }
+  set textContent(v) { this.words = v; }
+  get textContent() { return (this.words || '') + (this.html || '').replace(/<[^>]*>/g, ' ') + this.kids.map(k => k.textContent).join(' '); }
+}
+const every = b => [b, ...(b.kids || []).flatMap(every)];
+globalThis.document = { createElement: () => new Box() };
+globalThis.requestAnimationFrame = () => {};
+let picked = null;   // the day the next calendar is given: a part of the way from its first day to its last
+globalThis.LRFCard = { pickDay: (from, o) => { const n = Math.round((Date.parse(o.max) - Date.parse(o.min)) / 864e5); if (n >= 0) o.pick(new Date(Date.parse(o.min) + Math.round(picked * n) * 864e5).toISOString().slice(0, 10)); } };
+let clock = at(7);
+Date.now = () => clock;
+/** A page open on a plan's houses: what it shows of House A, and its buttons. `sky` is the weather as it is known, for every page. */
+const UNLIT = { ...A, gear: { ...A.gear, cloth: { ...A.gear.cloth, side: '' } } };   // no side said: the light it takes is not worked out at every look
+function device(sky, houses, base = UNLIT) {
+  const d = { houses, book: null, writes: 0 };
+  const hand = H.start({
+    App: { state: { ready: true, get plan() { return { lrfNext: { houses: d.houses, waterFeed: d.book } }; } }, commit: (label, ops) => { for (const o of ops) d[o.key === 'houses' ? 'houses' : 'book'] = o.after; d.writes++; return true; }, isSample: () => false, windowState: () => null }, saved: () => d.houses, write: next => { d.houses = next; d.writes++; return true; },
+    houses: () => [base.id], record: () => HC.record(base, (d.houses || {})[base.id]), name: () => base.name, setup() {}, redraw() {}, ask: () => new Promise(() => {}), high: () => sky.high,
+    wind: () => (sky.gust === null ? null : { gust: sky.gust }), low: () => (sky.low === null ? null : { v: sky.low })
+  });
+  const buttons = () => every(hand.card(base.id)).filter(b => b.dataset && b.dataset.at);
+  d.press = name => { const b = buttons().find(x => x.dataset.at === name); if (b) b.on.click({}); return !!b; };
+  d.names = () => buttons().map(b => b.dataset.at);
+  d.log = () => ((d.houses || {})[base.id] || {}).log || {};
+  /** Each door: how far the card shows it, and since when and by whom; what the card and All houses say; what Close up the house names. */
+  d.look = () => {
+    const card = hand.card(base.id), all = new Box(), kids = every(card);
+    hand.lines(base.id, all, () => {});
+    return {
+      doors: kids.filter(b => b.dataset && b.dataset.end).map(b => {
+        const on = every(b).find(x => x.attrs && x.attrs['aria-pressed'] === 'true');
+        return [b.dataset.end, on ? Number(on.dataset.at.split('.').slice(1).join('.')) : null, b.kids[0].kids[1].textContent];
+      }),
+      card: card.textContent.replace(/\s+/g, ' '), all: all.textContent.replace(/\s+/g, ' '), open: hand.open(base.id)
+    };
+  };
+  d.passes = () => { if (hand.note) hand.note(); };   // what the page does by itself after a drawing
+  return d;
+}
+const bare = { ...plan, plantings: [], nursery: undefined, map: undefined, gardens: plan.gardens.slice(0, 1), beds: plan.beds.slice(0, 1), varieties: plan.varieties.slice(0, 1) };   // enough of a plan to be joined, quickly
+const joined = (base, mine, theirs, books) => { const wrap = (houses, i) => ({ ...bare, lrfNext: { houses, ...(books && books[i] ? { waterFeed: books[i] } : {}) } }); const j = M.merge(wrap(base, 0), wrap(mine, 1), wrap(theirs, 2)); assert.ok(j.ok, j.why); if (books) books.out = j.plan.lrfNext.waterFeed || null; return j.plan.lrfNext.houses; };
+
+const random = r => () => { r = (r + 0x6D2B79F5) | 0; let x = Math.imul(r ^ (r >>> 15), 1 | r); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+/** One random history on two devices. The rules are checked after every step; what is wrong is said by rule, with where. */
+function history(seed, wrong) {
+  const rnd = random(seed * 7919);
+  const pick = list => list[Math.floor(rnd() * list.length)], sky = { high: 75, low: 55, gust: 10 };
+  clock = at(7) + Math.floor(rnd() * 864e5);
+  let shared = {}, trail = [];
+  const pages = [device(sky, shared), device(sky, shared)], marks = [{}, {}];   // marks: the presses each device should hold, by id
+  const say = (rule, more) => { (wrong[rule] = wrong[rule] || []).push(`seed ${seed}: ${trail.slice(-6).join('; ')}: ${more}`); };
+  const usualOf = d => (HC.record(A, d.houses.a).gear.usual);
+  const last = (i, end) => Object.values(marks[i]).filter(m => m.end === end).sort((a, b) => b.at - a.at)[0];
+  const lasts = { ...marks };
+  const check = () => pages.forEach((d, i) => {
+    const wrote = d.writes;
+    d.passes();
+    const look = d.look(), danger = sky.gust >= 35 || (sky.low !== null && sky.low < 40), unknown = sky.gust === null || sky.low === null, usual = usualOf(d);
+    if (d.writes !== wrote) say('nothing is written but a press', 'the page wrote by itself');
+    if (Object.values(marks[i]).some(m => !d.log()[m.id])) say('every press is kept', 'one is gone');
+    for (const [end, shown, who] of look.doors) {
+      const m = last(i, end), names = look.open === 'both doors' || look.open === `the ${end} door`;
+      if (!m) {
+        if (!usual.set && shown !== null) say('nothing marked, nothing said', `${end} shows ${shown}`);
+        continue;
+      }
+      if (m.far > 0 && (danger || unknown)) {
+        if (shown !== m.far || !who.startsWith('you') || !names) say(`a door marked open is never silently counted shut${d.log()[m.id] ? '' : ', nor its press lost'}`, `${end} marked ${m.far}, shows ${shown} (${who})`);
+        else if (danger && !(/Shut (both doors|the)/.test(look.card) && /Shut (both doors|the)/.test(look.all))) say('wind or a cold night says to shut it', end);
+      }
+      /* with none of the usual day's hours since the press, the press stands, whatever the weather */
+      const covers = usual.set && (usual.which === 'Both' || usual.which.toLowerCase() === end);
+      const hours = [];
+      for (const x = new Date(m.at); covers && x.getTime() < clock + 864e5; x.setDate(x.getDate() + 1)) for (const h of [usual.o, usual.c]) hours.push(new Date(x).setHours(h, 0, 0, 0));
+      if (!hours.some(h => h >= m.at && h <= clock) && (shown !== m.far || !who.startsWith('you'))) say('a press holds until the usual day’s next change', `${end} marked ${m.far}, shows ${shown} (${who})`);
+    }
+    if (!Object.keys(marks[i]).length && !usual.set && look.all.trim()) say('nothing marked, nothing said', look.all);
+  });
+  const seen = d => JSON.stringify(d.look()).replaceAll('Undo', '').replace(/ +/g, ' ');
+  const press = (i, name, end) => {
+    const d = pages[i], had = new Set(Object.keys(d.log()));
+    d.press(name);
+    const fresh = Object.entries(d.log()).filter(([id]) => !had.has(id));
+    const to = name.endsWith('picture') ? null : Number(name.split('.').slice(1).join('.'));
+    if (fresh.length !== 1) say('every press is kept', `${name} wrote ${fresh.length}`);
+    const [id, c] = fresh[0] || ['lost' + clock, { far: to, at: new Date(clock).toISOString() }];
+    if (to !== null && c.far !== to) say('every press is kept', `${name} kept as ${c.far}`);
+    marks[i] = { ...marks[i], [id]: { id, end, far: c.far === null ? 1 : c.far, at: Date.parse(c.at) } };
+    const shown = d.look().doors.find(x => x[0] === end);
+    if (fresh.length === 1 && shown[1] !== c.far) say('a press shows at once', `${name} shows ${shown[1]}`);
+    return id;
+  };
+  for (let step = 0; step < 90; step++) {
+    clock += pick([12e3, 45e3, 5 * 6e4, 36e5, 3 * 36e5, 6 * 36e5]);
+    const i = pick([0, 1]), d = pages[i], end = pick(['north', 'south']), act = rnd();
+    if (act < 0.35) {
+      const name = pick([`${end}.0`, `${end}.0.5`, `${end}.1`, `${end}.1`, `${end}.picture`]);
+      trail.push(`${new Date(clock).toString().slice(4, 21)} ${name} on ${i}`);
+      press(i, name, end);
+    } else if (act < 0.55) {   // one to three quick presses, each then taken back in turn
+      const stood = [], n = pick([1, 2, 3]);
+      for (let k = 0; k < n; k++) {
+        stood.push([d.houses, marks[i]]);
+        const name = pick([`${end}.0`, `${end}.0.5`, `${end}.1`]);
+        trail.push(`${new Date(clock).toString().slice(4, 21)} ${name} on ${i}`);
+        press(i, name, end);
+        clock += pick([2e3, 20e3, 70e3]);
+      }
+      trail.push('Undo');
+      for (let k = pick([1, n]); k > 0; k--) {
+        const [houses, held] = stood.pop();
+        if (!d.press(`${end}.undo`)) say('Undo gives back what stood', 'no Undo to press');
+        const was = seen(device(sky, houses)), is = seen(d), rows = l => JSON.stringify(Object.entries(l).sort());
+        if (was !== is || rows(d.log()) !== rows((houses.a || {}).log || {})) say('Undo gives back what stood', `${JSON.stringify(d.look().doors)}, not ${JSON.stringify(device(sky, houses).look().doors)}`);
+        marks[i] = held;
+      }
+    } else if (act < 0.75) {
+      Object.assign(sky, { high: pick([null, 60, 75, 85]), low: pick([null, 28, 39, 45, 55]), gust: pick([null, 10, 20, 45]) });
+      trail.push('weather ' + JSON.stringify(sky));
+    } else if (act < 0.83) {
+      const fields = pick([{ set: false }, { set: true, which: 'Both', far: 'All the way', o: 9, c: 16 }, { set: true, which: 'Both', o: 7, c: 19 }, { set: true, which: 'North', far: 'Half' }]);
+      const next = HC.putThing(A, d.houses.a, 'usual', fields, new Date(clock).toISOString());
+      if (next) d.houses = { ...d.houses, a: next };
+      trail.push(`usual ${JSON.stringify(fields)} on ${i}`);
+    } else {
+      const one = joined(shared, pages[0].houses, pages[1].houses), two = joined(shared, pages[1].houses, pages[0].houses), log = h => JSON.stringify(Object.entries((h.a || {}).log || {}).sort());
+      trail.push('join');
+      if (log(one) !== log(two)) say('two devices agree', 'the records differ');
+      const all = { ...marks[0], ...marks[1] }, gone = Object.keys(all).filter(id => (lasts.shared || {})[id] && (!marks[0][id] || !marks[1][id]));   // taken back on either
+      for (const id of gone) delete all[id];
+      shared = one;
+      pages.forEach((p, k) => { p.houses = shared; marks[k] = all; });
+      lasts.shared = all;
+      if (JSON.stringify(pages[0].look().doors) !== JSON.stringify(pages[1].look().doors)) say('two devices agree', 'the pages differ');
+    }
+    check();
+  }
+}
+t(`${HISTORIES} random histories on two devices: a door marked open is never silently counted shut, every press is kept, Undo gives back what stood, and both devices agree`, () => {
+  const wrong = {};
+  for (let n = 0; n < HISTORIES; n++) history(Number(SEED) + n, wrong);
+  assert.ok(!Object.keys(wrong).length, Object.entries(wrong).map(([rule, all]) => `[${rule}] ${all.length} times, first ${all[0]}`).join(' | '));
+});
+/* what three readings found one after the other (#1238), each on the page */
+const usualPage = sky => device(sky, { a: HC.putThing(A, undefined, 'usual', { set: true }, new Date(at(7)).toISOString()) });
+t('pressing Open on a door the usual day has open is his word: gusts later that day say to shut it', () => {
+  const sky = { high: 75, low: 55, gust: 10 }, d = usualPage(sky);
+  clock = at(10);
+  assert.deepStrictEqual(d.look().doors.map(x => x[1]), [1, 1]);
+  d.press('north.1');
+  clock = at(15);
+  sky.gust = 45;
+  assert.ok(d.look().all.includes('Shut the north door') && d.look().open === 'the north door', d.look().all);
+});
+t('a forecast that could not be read is not a calm one: it never lets go of a door marked open', () => {
+  const sky = { high: 75, low: 55, gust: 10 }, d = usualPage(sky);
+  clock = at(11);
+  d.press('north.1');
+  clock = at(10, 0, 14);
+  Object.assign(sky, { low: null, gust: null });
+  d.passes();
+  assert.deepStrictEqual(d.look().doors[0].slice(0, 2), ['north', 1]);
+  clock = at(17, 0, 14);
+  Object.assign(sky, { low: 55, gust: 45 });
+  assert.ok(d.look().all.includes('Shut the north door'), d.look().all);
+});
+t('Undo after a quick second press gives the first one back, and Undo again what stood before both', () => {
+  const d = usualPage({ high: 60, low: 55, gust: 10 });
+  clock = at(10);
+  d.press('north.1');
+  clock += 4e4;
+  d.press('north.0');
+  d.press('north.undo');
+  assert.deepStrictEqual(d.look().doors[0], ['north', 1, 'you, 10\u00a0am']);
+  d.press('north.undo');
+  assert.deepStrictEqual([d.log(), d.names().includes('north.undo')], [{}, false]);
+});
+t('a house with a net has no door to press and says nothing of one; Glass GH asks for its door’s size', () => {
+  const sky = { high: 75, low: 28, gust: 45 }, marked = { log: H.pressed(undefined, 'south', 1, at(10), 'p') };
+  clock = at(12);
+  const net = device(sky, { a: { ...marked, gear: { net: { mesh: '50 mesh', at: 'x' } } } });
+  assert.deepStrictEqual([net.look().doors, net.look().card.includes('The doors stay shut'), net.look().all.trim(), net.look().open], [[], true, '', '']);
+  const glass = device(sky, {}, GLASS);
+  assert.deepStrictEqual([glass.names().includes('size'), glass.look().doors, glass.look().all.trim(), H.endsOf(GLASS), H.endsOf(A)], [true, [], '', ['south'], ['north', 'south']]);
 });
 // ── the shade cloth (#1117) ──
 const csv = f => { const [head, ...rows] = fs.readFileSync(path.resolve(__dirname, '../docs/data/houses-climate-2026', f), 'utf8').trim().split(/\r?\n/).map(l => l.split(',')); return rows.map(r => Object.fromEntries(head.map((k, i) => [k, r[i]]))); };
@@ -198,6 +387,19 @@ t('the light the cloth takes reads 9% for his cloth and 18% for both sides', () 
   const g = A.gear, takes = more => F.clothLight({ ...g.cloth, ...more }, g.house, !!g.ridge);
   assert.deepStrictEqual([takes(), takes({ side: 'Both' })], [9, 18]);
 });
+t('a season never marked off ends with the next one, and a mark stands over one from a clock that runs ahead', () => {
+  let log = mark(mark(mark(undefined, 'on', '2027-06-29', 'x'), 'on', '2028-06-29', 'y'), 'off', '2028-08-20', 'z');
+  assert.deepStrictEqual([H.clothRead(log, '2028-08-28').isOn, H.clothRead(log, '2028-08-28').year], [false, 2028]);
+  log = H.clothMark(H.clothMark(undefined, 'on', '2027-06-29', at(12, 5), 'ahead'), 'off', '2027-06-29', at(12), 'now');
+  assert.strictEqual(H.clothRead(log, '2027-06-29').isOn, false);
+});
+t('the cloth’s record is bounded, and leaves the doors’ alone', () => {
+  let log = H.pressed(undefined, 'north', 1, at(8), 'door');
+  for (let i = 0; i < H.KEPT + 20; i++) log = H.clothMark(H.clothOwn(log, 'on', 2027, '06-20', at(9) + i * 6e4, 'd' + i), i % 2 ? 'off' : 'on', '2027-06-29', at(9) + i * 6e4, 'm' + i);
+  assert.deepStrictEqual([Object.keys(log).length, !!log.door], [H.KEPT * 2 + 21, true]);
+  for (let i = 0; i < H.KEPT * 2; i++) log = H.clothMark(log, 'on', '2027-06-29', at(9, 0, 20) + i, 'n' + i);
+  assert.strictEqual(Object.values(log).filter(c => c.kind === 'cloth' && c.end === 'on').length, H.KEPT);
+});
 t('a cloth left on over the winter comes off when he says so, and that season’s To do is the one ticked', () => {
   const on = mark(undefined, 'on', '2027-06-29', 'x');
   for (const date of ['2028-01-10', '2028-04-10']) {
@@ -208,12 +410,67 @@ t('a cloth left on over the winter comes off when he says so, and that season’
   const next = mark(mark(on, 'off', '2028-01-10', 'y'), 'on', '2028-06-29', 'z');
   assert.deepStrictEqual([H.clothRead(next, '2028-07-01').isOn, H.clothRead(next, '2028-07-01').year], [true, 2028]);
 });
-t('a netted house is known as one, Glass GH has one door and no size until one is said', () => {
-  const net = HC.record(A, { gear: { net: { mesh: '50 mesh', at: 'x' } } });
-  assert.ok(net.gear.net);
-  assert.deepStrictEqual(H.endsOf(GLASS), ['south']);
-  assert.deepStrictEqual(H.endsOf(A), ['north', 'south']);
-  assert.ok(!GLASS.gear.doors.wide);
+/** One random history of the cloth, on two devices, over two years: his days set, both To dos, marks, corrections and Undo. */
+function clothHistory(seed, wrong) {
+  const rnd = random(seed * 104729), pick = list => list[Math.floor(rnd() * list.length)], sky = { high: 60, low: 55, gust: 10 };
+  clock = at(9) - 30 * 864e5;
+  const log = [2027, 2028, 2029].reduce((l, y) => H.clothOwn(H.clothOwn(l, 'on', y, '06-20', clock, 'on' + y), 'off', y, '08-20', clock, 'off' + y), undefined);
+  let shared = { a: { log } }, book = null, trail = [];
+  const pages = [device(sky, shared), device(sky, shared)];
+  const say = (rule, more) => { (wrong[rule] = wrong[rule] || []).push(`seed ${seed}: ${trail.slice(-6).join('; ')}: ${more}`); };
+  const cloths = d => Object.entries(d.log()).filter(([, c]) => c.kind === 'cloth'), dones = d => JSON.stringify(W.tasks(d.book || {}).map(x => [x.id, x.due, x.done]).sort());
+  const words = d => d.look().card.replaceAll('Undo', '').replace(/ +/g, ' '), rows = d => JSON.stringify(Object.entries(d.log()).sort()), isOn = d => H.clothRead(d.log(), today()).isOn, today = () => new Date(clock).toLocaleDateString('en-CA');
+  for (let step = 0; step < 70; step++) {
+    clock += pick([6e4, 36e5, 864e5, 864e5, 9 * 864e5, 25 * 864e5]);
+    const i = pick([0, 1]), d = pages[i], act = rnd(), names = d.names().filter(n => /^cloth\.(puton|tookoff|on|off|todo)$/.test(n));
+    if (act < 0.65 && names.length) {
+      const n = pick([1, 1, 2]), stood = [];
+      for (let k = 0; k < n; k++) {
+        const name = pick(d.names().filter(x => /^cloth\.(puton|tookoff|on|off|todo)$/.test(x))), was = cloths(d).length, had = { houses: d.houses, book: d.book };
+        if (!name) break;
+        picked = rnd();
+        trail.push(`${today()} ${name} on ${i}`);
+        d.press(name);
+        if (cloths(d).length === was + 1) stood.push(had);
+        else if (/puton|tookoff/.test(name)) say('every mark is kept', `${was}, now ${cloths(d).length}`);
+        else stood.length = 0;
+        if (name === 'cloth.puton' && !isOn(d) || name === 'cloth.tookoff' && isOn(d)) say('a mark shows at once', `${name}, on: ${isOn(d)}`);
+        if (name === 'cloth.puton' && !d.look().all.includes('Cloth on') || name === 'cloth.tookoff' && d.look().all.includes('Cloth on')) say('a mark shows at once', d.look().all);
+        clock += pick([0, 5e3]);
+      }
+      if (rnd() < 0.5) for (const had of stood.reverse()) {
+        trail.push('Undo');
+        if (!d.press('cloth.undo')) { say('Undo gives back what stood', 'no Undo to press'); break; }
+        const ghost = device(sky, had.houses);
+        ghost.book = had.book;
+        if (rows(d) !== rows(ghost) || dones(d) !== dones(ghost) || words(d) !== words(ghost)) say('Undo gives back what stood', `${dones(d)} ${words(d).slice(-300)}, not ${dones(ghost)} ${words(ghost).slice(-300)}`);
+      }
+    } else if (act < 0.75 && d.book) {   // a To do ticked on the To do page itself
+      const open = pick(W.tasks(d.book).filter(x => !x.done));
+      if (open) { d.book = W.tick(d.book, open.id, today(), new Date(clock).toISOString()); trail.push(`ticked ${open.id} on ${i}`); }
+    } else if (act > 0.85) {
+      const books = [book, pages[0].book, pages[1].book], back = [book, pages[1].book, pages[0].book], one = joined(shared, pages[0].houses, pages[1].houses, books), two = joined(shared, pages[1].houses, pages[0].houses, back);
+      trail.push('join');
+      const all = new Set([...cloths(pages[0]), ...cloths(pages[1])].map(x => x[0])), before = new Set(Object.keys(shared.a.log)), kept = new Set(Object.keys(one.a.log));
+      for (const id of all) if (!before.has(id) && !kept.has(id)) say('two devices keep both', id);
+      shared = one;
+      book = books.out;
+      pages.forEach(p => { p.houses = shared; p.book = book; });
+      const is = rows(pages[0]);
+      if (is !== JSON.stringify(Object.entries(two.a.log).sort())) say('two devices agree', 'the records differ');
+    }
+    pages.forEach(p => {
+      const read = H.clothRead(p.log(), today()), look = p.look(), due = `${read.year}-${read.own.off}`;
+      if (read.isOn && today() > due && !(look.card.includes('Take the cloth off now') && look.all.includes('Take the cloth off now'))) say('a cloth past its day says so on both pages', look.all);
+      const last = cloths(p).sort((a, b) => Date.parse(a[1].at) - Date.parse(b[1].at)).at(-1);
+      if (last && last[1].end === 'off' && read.isOn && cloths(p).every(([, c]) => c.day <= last[1].day)) say('a cloth taken off is off', `${JSON.stringify(cloths(p).map(x => [x[1].end, x[1].day]))}`);
+    });
+  }
+}
+t(`${HISTORIES / 2} random histories of the cloth on two devices: every mark is kept, Undo gives back the marks and the To dos as they stood, and a late cloth says so on both pages`, () => {
+  const wrong = {};
+  for (let n = 0; n < HISTORIES / 2; n++) clothHistory(Number(SEED) + n, wrong);
+  assert.ok(!Object.keys(wrong).length, Object.entries(wrong).map(([rule, all]) => `[${rule}] ${all.length} times, first ${all[0]}`).join(' | '));
 });
 t('the plan shape holds a door record that is not kept change by change, and passes one that is', () => {
   const said = p => JSON.stringify(PS.check(p)).includes('door record');

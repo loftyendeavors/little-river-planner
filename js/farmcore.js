@@ -5157,16 +5157,20 @@
 
   // Resolve hand reports and the routine at one instant. The caller
   // supplies dated changes, including the routine's open AND close events.
+  // The newest change stands, but the routine never shuts a door reported
+  // open while wind or a cold night is ahead, or the forecast is not known
+  // (`forecast` false): that door is open until a hand report says otherwise.
   // A safety override changes the plan, never a door reported open.
   // How far: 0, 0.5 or 1 as `far` (#824); `open` true or false stands for 1 or 0. `ends`: the doors the house has.
-  function doorContext({ house, at, changes = [], swing, score, windWarning, lowF, ends = ['north', 'south'] }) {
+  function doorContext({ house, at, changes = [], swing, score, windWarning, lowF, forecast = true, ends = ['north', 'south'] }) {
     if (!house || !finite(at)) return null;
     const unsafe = windWarning === true || (finite(lowF) && lowF < 40);
     const farOf = c => ([0, 0.5, 1].includes(c.far) ? c.far : typeof c.open === 'boolean' ? Number(c.open) : null);
     const states = ends.map(end => {
-      const event = changes.filter(c => c.house === house && c.end === end && finite(c.at) && c.at <= at &&
+      const dated = changes.filter(c => c.house === house && c.end === end && finite(c.at) && c.at <= at &&
         (c.source === 'manual' || c.source === 'schedule') && farOf(c) !== null)
-        .sort((a, b) => b.at - a.at || Number(b.source === 'manual') - Number(a.source === 'manual'))[0];
+        .sort((a, b) => b.at - a.at || Number(b.source === 'manual') - Number(a.source === 'manual'));
+      const report = dated.find(c => c.source === 'manual'), event = (unsafe || !forecast) && report && farOf(report) > 0 ? report : dated[0];
       if (!event || (event.until != null && (!finite(event.until) || event.until <= at))) return { end, open: null };
       const far = farOf(event), override = unsafe && event.source === 'schedule' && far > 0;
       return { end, open: !override && far > 0, far: override ? 0 : far, source: event.source, since: event.at, override, id: event.id };

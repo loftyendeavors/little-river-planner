@@ -4,15 +4,16 @@
  * The kept drawing: docs/design/proposals/1046-824 on design/climate-setup-and-by-hand. Nothing here is sent to a controller, and no
  * door is ever supposed to have moved. What a door does to cooling, gas and damp is #1118.
  *
- * The record is plan.lrfNext.houses[house].log = { [id]: { at, kind: 'door', end, far, by } }: far is 0, 0.5 or 1, by is 'hand' or
- * 'usual'. One key a change, so two devices keep both (js/merge.js). The usual door day is worked out from Setup; its changes for a day
- * are written down once the page has seen the day qualify, so that the days behind can still be read.
+ * The record is plan.lrfNext.houses[house].log = { [id]: { at, kind: 'door', end, far, by: 'hand' } }, far 0, 0.5 or 1: his presses, every
+ * one, and no guess. One key a press, so two devices keep both (js/merge.js). What the usual door day says is worked out from Setup
+ * whenever it is read and never written, so a guess can never stand in the record against his word. Which of the two a door stands by is
+ * settled in one place, LRFCore.doorContext.
  *
  * The cloth is in the same record. { at, kind: 'cloth', end: 'on' | 'off', day, by: 'hand' } says it went on or came off on a day, and
  * { at, kind: 'clothday', end, year, day, by: 'hand' } is his own day for it ('MM-DD', or '' for Scout's again). The newest entry for
- * a season's end stands. Scout's days are js/farmcore.js's clothDays(), from last season's record; they are kept nowhere.
+ * a season's end stands. A mark that ticked a To do carries the day it was ticked on before ('' for none) as `was`, for Undo. Scout's days are js/farmcore.js's clothDays(), from last season's record; they are kept nowhere.
  *
- * start(view): { card(house), line(house), open(house), note() }. view: App, saved() (plan.lrfNext.houses), write(houses, label),
+ * start(view): { card(house), lines(house, host, go), open(house) }. view: App, saved() (plan.lrfNext.houses), write(houses, label),
  * record(id) (js/housecontrols.js), name(house), wind() ({ gust } or null), low() ({ v } or null), high() (today's high outside, or
  * null), setup(house), ask(path) (the greenhouse service), redraw().
  */
@@ -20,51 +21,47 @@
   'use strict';
   const node = typeof module === 'object' && module.exports;
   const Core = () => (node ? require('./farmcore.js') : root.LRFCore);
-  /* a second press on a door this soon after the first corrects it: the first was never how the door stood */
-  const SLIP_MS = 90000;
-  const KEPT = 1000;   // changes a house, the newest: about two seasons of pressing
+  const KEPT = 500;   // presses a door, the newest: about two seasons of them. By door, so that one never pushes out the other's last word. As many of each kind for the cloth
   const GUST = 35, COLD = 40;
   const FAR = [[0, 'Shut'], [0.5, 'Half'], [1, 'Open']];
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
   const day = ms => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  const atHour = (ms, h) => { const d = new Date(ms); d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0); return d.getTime(); };
+  const atHour = (ms, h, back = 0) => { const d = new Date(ms); d.setDate(d.getDate() - back); d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0); return d.getTime(); };
 
   /** The doors a house has, by end: two where Setup counts two, else the one at the south. */
   const endsOf = r => (r && r.gear && r.gear.doors && r.gear.doors.n === 1 ? ['south'] : ['north', 'south']);
   const netted = r => !!(r && r.gear && r.gear.net && r.gear.net.by !== 'none');
   const sized = r => { const d = r && r.gear && r.gear.doors; return !!d && Number.isFinite(d.wide) && Number.isFinite(d.high); };
 
-  /** The record's door changes that can be read, each with its id. */
-  const changesOf = log => Object.entries(isObj(log) ? log : {}).filter(([, c]) => isObj(c) && c.kind === 'door' && Number.isFinite(Date.parse(c.at)) && FAR.some(f => f[0] === c.far) && (c.by === 'hand' || c.by === 'usual')).map(([id, c]) => ({ ...c, id }));
+  /** The presses in the record that can be read, each with its id, the newest first. Two in one instant: the wider open. */
+  const pressesOf = log => Object.entries(isObj(log) ? log : {}).filter(([, c]) => isObj(c) && c.kind === 'door' && c.by === 'hand' && Number.isFinite(Date.parse(c.at)) && FAR.some(f => f[0] === c.far))
+    .map(([id, c]) => ({ end: c.end, far: c.far, at: Date.parse(c.at), id })).sort((a, b) => b.at - a.at || b.far - a.far || (a.id < b.id ? 1 : -1));
 
-  /** What the usual door day makes of the day `now` is in: each door open and then shut. Nothing until he has set it, or where the day is
-   * not said to be warm enough: an unknown high is not supposed to be a warm one. */
-  function usualToday(usual, ends, now, highF) {
-    if (!usual || usual.set !== true || !Number.isFinite(highF) || !(highF > usual.t) || !(usual.c > usual.o)) return {};
-    const out = {}, far = usual.far === 'Half' ? 0.5 : 1;
-    for (const end of ends) {
-      if (usual.which !== 'Both' && String(usual.which).toLowerCase() !== end) continue;
-      for (const [k, hour, to] of [['o', usual.o, far], ['c', usual.c, 0]]) out[`u-${day(now)}-${end}-${k}`] = { at: new Date(atHour(now, hour)).toISOString(), kind: 'door', end, far: to, by: 'usual' };
-    }
-    return out;
+  /** The last change the usual door day makes to a door by `now`: { at, far }, or null where it says nothing. It opens on a day known to be
+   * over its heat, and its shut hour comes every day. In its open hours, on a day not known to be warm or cool, it says nothing. */
+  function usualSays(usual, end, now, high, known) {
+    if (!usual || usual.set !== true || !(usual.c > usual.o) || (usual.which !== 'Both' && String(usual.which).toLowerCase() !== end)) return null;
+    const open = atHour(now, usual.o), shut = atHour(now, usual.c);
+    if (now >= shut) return { at: shut, far: 0 };
+    if (now < open) return { at: atHour(now, usual.c, 1), far: 0 };
+    if (high > usual.t) return { at: open, far: usual.far === 'Half' ? 0.5 : 1 };
+    return known && Number.isFinite(high) ? { at: atHour(now, usual.c, 1), far: 0 } : null;
   }
 
-  /** Each door as it stands, by the farm model's rule (LRFCore.doorContext). A press by hand holds until the usual day's next change.
-   * record: the house as Setup has it; log: its record of changes; high, low, gust: today's high and tonight's low outside, the strongest
-   * gust of the next day. */
+  /** Each door as it stands, by the farm model's rule (LRFCore.doorContext). record: the house as Setup has it; log: its record; high, low,
+   * gust: today's high and tonight's low outside and the strongest gust of the next day, each null where it is not known. */
   function read(record, log, { now, high, low, gust }) {
-    const ends = endsOf(record), live = usualToday(record.gear && record.gear.usual, ends, now, high), today = day(now);
-    const kept = changesOf(log).filter(c => !(c.by === 'usual' && day(Date.parse(c.at)) === today));
+    const ends = endsOf(record), presses = pressesOf(log), known = Number.isFinite(low) && Number.isFinite(gust), changes = [];
     const windy = Number.isFinite(gust) && gust >= GUST, cold = Number.isFinite(low) && low < COLD;
-    /* on such a day the usual day is counted as shut, but it never overrules a door he marked open: that door is still to be shut */
-    const newest = end => kept.filter(c => c.end === end && Date.parse(c.at) <= now).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || Number(b.by === 'hand') - Number(a.by === 'hand'))[0];
-    const stands = c => (windy || cold) && ((m => !!m && m.by === 'hand' && m.far > 0)(newest(c.end)));
-    const rows = [...kept, ...changesOf(live).filter(c => !stands(c))];
-    const context = Core().doorContext({ house: record.id, ends, at: now, windWarning: windy, lowF: cold ? low : undefined,
-      changes: rows.map(c => ({ house: record.id, end: c.end, at: Date.parse(c.at), far: c.far, source: c.by === 'hand' ? 'manual' : 'schedule', id: c.id })) });
+    for (const end of ends) {
+      const hand = presses.find(c => c.end === end), usual = usualSays(record.gear && record.gear.usual, end, now, high, known);
+      if (hand) changes.push({ ...hand, at: Math.min(hand.at, now), house: record.id, source: 'manual' });   // another device's clock may run ahead
+      if (usual) changes.push({ ...usual, end, house: record.id, source: 'schedule' });
+    }
+    const context = Core().doorContext({ house: record.id, ends, at: now, windWarning: windy, lowF: cold ? low : undefined, forecast: known, changes });
     const doors = context.states.map(s => ({ end: s.end, known: s.open !== null, far: s.open === null ? 0 : s.far, by: s.source === 'manual' ? 'hand' : s.source ? 'usual' : '', since: s.since, id: s.id, counted: !!s.override }));
-    return { doors, known: doors.some(d => d.known), open: doors.filter(d => d.far > 0).map(d => d.end), held: doors.filter(d => d.counted).map(d => d.end), windy, cold, live };
+    return { doors, known: doors.some(d => d.known), open: doors.filter(d => d.far > 0).map(d => d.end), held: doors.filter(d => d.counted).map(d => d.end), windy, cold };
   }
 
   const names = (list, all) => (list.length > 1 ? 'both doors' : all === 1 ? 'the door' : `the ${list[0]} door`);
@@ -86,29 +83,12 @@
     return 'Doors: ' + d.map(x => `${x.end} ${x.known ? state(x.far) : 'not marked'}`).join(', ');
   }
 
-  /** The record with a press in it. The newest KEPT stay. */
+  /** The record with a press in it, after every press on that door it holds. The newest KEPT of each door stay. */
   function pressed(log, end, far, now, id) {
-    const out = { ...(isObj(log) ? log : {}) };
-    for (const c of changesOf(out)) if (c.by === 'hand' && c.end === end && now - Date.parse(c.at) >= 0 && now - Date.parse(c.at) < SLIP_MS) delete out[c.id];
-    out[id] = { at: new Date(now).toISOString(), kind: 'door', end, far, by: 'hand' };
-    const rows = changesOf(out);
-    if (rows.length > KEPT) for (const c of rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, rows.length - KEPT)) delete out[c.id];
+    const before = pressesOf(log).filter(c => c.end === end), out = { ...(isObj(log) ? log : {}) };
+    out[id] = { at: new Date(before.length ? Math.max(now, before[0].at + 1) : now).toISOString(), kind: 'door', end, far, by: 'hand' };
+    for (const c of before.slice(KEPT - 1)) delete out[c.id];
     return out;
-  }
-
-  /** The record with today's usual changes written into it, once the doors have opened by it; null where there is nothing to add. A day
-   * the wind or the cold counts as shut is not written as open. */
-  function noted(log, seen, now) {
-    const out = { ...(isObj(log) ? log : {}) };
-    let added = false;
-    if (seen.windy || seen.cold) return null;
-    for (const [id, c] of Object.entries(seen.live)) {
-      const first = seen.live[id.replace(/-c$/, '-o')];
-      if (Date.parse(first.at) > now || JSON.stringify(out[id]) === JSON.stringify(c)) continue;
-      out[id] = c;
-      added = true;
-    }
-    return added ? out : null;
   }
 
   // ───────────────────────────── the shade cloth (#1117) ─────────────────────────────
@@ -134,7 +114,7 @@
   function clothRead(log, today) {
     const marks = clothRows(log, 'cloth'), of = (year, end) => marks.filter(m => m.end === end && clothSeason(marks, m) === year).at(-1) || null;
     const isOn = year => { const on = of(year, 'on'), off = of(year, 'off'); return !!on && (!off || off.day < on.day || (off.day === on.day && Date.parse(off.at) < Date.parse(on.at))); };
-    const still = [...new Set(marks.map(m => clothSeason(marks, m)))].filter(isOn).sort().at(-1);
+    const newest = Math.max(...marks.map(m => clothSeason(marks, m))), still = marks.length && isOn(newest) ? newest : 0;   // an older season never marked off ended with the next
     const year = still || Number(today.slice(0, 4)) + (today.slice(5) > SEASON_OVER ? 1 : 0);
     const own = end => clothRows(log, 'clothday').filter(c => c.end === end && c.year === year).at(-1)?.day || '';
     return { year, isOn: !!still, on: of(year, 'on'), off: of(year, 'off'), own: { on: own('on'), off: own('off') }, latest: marks.at(-1) || null };
@@ -164,8 +144,15 @@
     return { say: `Put the cloth on ${word(on)}, off ${word(off)}`, why: mine ? `Your days.${has ? ` Scout said ${word(scout.on)} and ${word(scout.off)}.` : ''}` : `From the first to the last week of ${was} with 12 or more hours over 90 °F.` };
   }
 
-  const clothMark = (log, end, date, at, id) => ({ ...(isObj(log) ? log : {}), [id]: { at: new Date(at).toISOString(), kind: 'cloth', end, day: date, by: 'hand' } });
-  const clothOwn = (log, end, year, md, at, id) => ({ ...(isObj(log) ? log : {}), [id]: { at: new Date(at).toISOString(), kind: 'clothday', end, year, day: md, by: 'hand' } });
+  /** The record with an entry of the cloth's in it, after those of its kind and end it holds; of those the newest KEPT stay. */
+  function clothPut(log, entry, at, id) {
+    const before = clothRows(log, entry.kind), same = before.filter(c => c.end === entry.end), out = { ...(isObj(log) ? log : {}) };
+    out[id] = { at: new Date(before.length ? Math.max(at, Date.parse(before.at(-1).at) + 1) : at).toISOString(), ...entry, by: 'hand' };
+    for (const c of same.slice(0, Math.max(0, same.length - KEPT + 1))) delete out[c.id];
+    return out;
+  }
+  const clothMark = (log, end, date, at, id, was) => clothPut(log, { kind: 'cloth', end, day: date, ...(was === undefined ? {} : { was }) }, at, id);
+  const clothOwn = (log, end, year, md, at, id) => clothPut(log, { kind: 'clothday', end, year, day: md }, at, id);
 
   const Walk = () => (node ? require('./walklog.js') : root.LRFWalkLog);
   const todoId = (house, year, end) => `cloth-${year}-${house}-${end}`;
@@ -219,7 +206,7 @@
 
   function start(view) {
     const { App } = view;
-    const mine = {}, drawn = {}, told = new Set(), seasons = {}, shownWhy = new Set();
+    const mine = new Set(), drawn = {}, seasons = {}, shownWhy = new Set();   // mine: the door presses made on this page, which Undo takes back
     let drag = null, pressedByDrag = false;
     const now = () => Date.now();
     const logOf = id => (((view.saved() || {})[id]) || {}).log;
@@ -234,30 +221,18 @@
       const all = view.saved() || {};
       return view.write({ ...all, [id]: { ...all[id], log } }, label);
     };
+    /** A press: always kept, also where the usual day says the same, for only his own word stands against the usual day. */
     function mark(id, end, far) {
-      const s = seen(id), d = s && s.doors.find(x => x.end === end);
-      if (!d || (d.known && d.far === far && !d.counted)) return;
+      const s = seen(id);
+      if (!s || s.net || !s.doors.some(x => x.end === end)) return;
       const key = 'h' + now().toString(36) + Math.random().toString(36).slice(2, 6);
-      mine[id + end] = key;
+      mine.add(key);
       put(id, pressed(logOf(id), end, far, now(), key), `${view.name(id)}: ${end} door ${state(far)}`);
     }
-    function takeBack(id, end) {
+    function takeBack(id, end, key) {
       const log = { ...logOf(id) };
-      delete log[mine[id + end]];
-      delete mine[id + end];
+      delete log[key];
       put(id, log, `${view.name(id)}: ${end} door mark taken back`);
-    }
-    /** Today's usual changes, written once. Not on a made-up plan, and not while another window holds the plan. */
-    function note() {
-      if (!App.state.ready || App.isSample() || App.windowState()) return;
-      for (const id of view.houses()) {
-        const s = seen(id);
-        if (!s || s.net) continue;
-        const log = noted(logOf(id), s, s.at.now), key = log && id + JSON.stringify(s.live);
-        if (!log || told.has(key)) continue;
-        told.add(key);   // once: an Undo of it is not written straight back
-        put(id, log, `${view.name(id)}: usual door day noted`);
-      }
     }
 
     const el = (tag, cls, html) => {
@@ -283,7 +258,7 @@
       const head = box.appendChild(el('header'));
       head.appendChild(el('b')).textContent = word;
       head.appendChild(el('span')).textContent = nb(since(d, s.at.now));
-      if (mine[id + d.end] && mine[id + d.end] === d.id) head.appendChild(press('cl-link', 'Undo', `${d.end}.undo`, () => takeBack(id, d.end)));
+      if (mine.has(d.id)) head.appendChild(press('cl-link', 'Undo', `${d.end}.undo`, () => takeBack(id, d.end, d.id)));
       const frame = box.appendChild(el('div', 'dw-box')), pic = frame.appendChild(el('button', 'dw-pic'));
       pic.type = 'button';
       pic.dataset.at = d.end + '.picture';
@@ -302,7 +277,8 @@
         const step = { ArrowRight: 0.5, ArrowUp: 0.5, ArrowLeft: -0.5, ArrowDown: -0.5 }[e.key];
         if (!step) return;
         e.preventDefault();
-        mark(id, d.end, Math.max(0, Math.min(1, d.far + step)));
+        const far = Math.max(0, Math.min(1, d.far + step));
+        if (!e.repeat || far !== d.far) mark(id, d.end, far);   // a key held down at the end of its way says nothing more
       });
       pic.addEventListener('pointerdown', e => {
         const r = pic.getBoundingClientRect();
@@ -387,17 +363,17 @@
     }
     const stamp = () => new Date(now()).toISOString();
     function clothDone(id, end, date) {
-      const log = clothMark(logOf(id), end, date, now(), key()), year = clothSeason(clothRows(log, 'cloth'), { end, day: date });
+      const year = clothSeason(clothRows(logOf(id), 'cloth'), { end, day: date }), todo = todoOf(book(), todoId(id, year, end));
+      const log = clothMark(logOf(id), end, date, now(), key(), todo ? todo.done || '' : undefined);
       save(id, log, clothTick(book(), id, year, end, date, stamp()), `${view.name(id)}: cloth ${end === 'on' ? 'put on' : 'taken off'}`);
     }
-    /** The last mark taken back, and its To do unticked. */
+    /** The last mark taken back, and its To do ticked or not as it was before it. */
     function clothBack(id) {
-      const m = clothRead(logOf(id), today()).latest;
+      const marks = clothRows(logOf(id), 'cloth'), m = marks.at(-1);
       if (!m) return;
-      const log = { ...logOf(id) }, year = clothSeason(clothRows(log, 'cloth'), m);
+      const log = { ...logOf(id) };
       delete log[m.id];
-      const marks = clothRows(log, 'cloth'), other = marks.filter(c => c.end === m.end && clothSeason(marks, c) === year).at(-1);
-      save(id, log, clothTick(book(), id, year, m.end, other ? other.day : null, stamp()), `${view.name(id)}: cloth mark taken back`);
+      save(id, log, m.was === undefined ? null : clothTick(book(), id, clothSeason(marks, m), m.end, m.was || null, stamp()), `${view.name(id)}: cloth mark taken back`);
     }
     /** His own day, or '' for Scout's again; a To do already there moves with it. */
     function clothDay(id, ends, year, scout) {
@@ -582,9 +558,9 @@
       const s = seen(id);
       return s && !s.net && s.open.length ? names(s.open, s.doors.length) : '';
     }
-    return { card, lines, open, note };
+    return { card, lines, open };
   }
 
-  const api = { clothRead, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualToday, read, advice, words, pressed, noted, picture, start, KEPT };
+  const api = { clothRead, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualSays, read, advice, words, pressed, picture, start, KEPT };
   if (node) module.exports = api; else root.LRFClimateHand = api;
 })(typeof window !== 'undefined' ? window : globalThis);

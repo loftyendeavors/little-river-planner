@@ -257,7 +257,6 @@
       App,
       saved,
       write,
-      houses: () => sortedHouses().map(h => h.id),
       record: id => (records() || []).find(r => r.id === id),
       name: id => (houseOf(id) ? viewName(houseOf(id)) : id),
       wind: windAhead,
@@ -462,7 +461,6 @@
     dirty = true;
     kick();
     setTimeout(takeIn);   // not in the middle of a drawing: a change redraws the page
-    setTimeout(HAND.note);
   }
   const drawAutopilot = () => {
     if (houseOf(FOCUS.id)) BOARD.autopilot(houseOf(FOCUS.id));
