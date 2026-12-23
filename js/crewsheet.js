@@ -226,7 +226,7 @@
       for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && !j.passed && j.state !== 'done' && Tasks.seen(j) && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
         if (j.section === 'plant' && !j.members.some(m => m.r.plannedSow && m.r.sowing)) continue;   // bulbs, canes and bought-in plants never stood on a bench
         const where = j.section === 'plant' && j.garden ? `to ${j.garden.name}` : j.section === 'harden' ? 'harden off' : 'pot up';
-        out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [Tasks.handling(j), where].filter(Boolean).join(' · ') });
+        out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [Tasks.handling(j, true), where].filter(Boolean).join(' · ') });
       }
     }
     const list = (rows, title) => h('div.crew-week', h('h2', title), rows.length ? h('table.crew-list', h('tbody', rows.sort((a, b) => a.date.localeCompare(b.date)).map(r => h('tr' + (r.date === today ? '.crew-today' : ''), { dataset: r.date === today ? { today: '1' } : {} },

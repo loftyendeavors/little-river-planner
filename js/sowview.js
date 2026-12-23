@@ -346,8 +346,8 @@
   }
   /** A job's figures as a printed sheet gives them: a hardening also says which rows of which trays, to find the plugs by. */
   const jobSaid = line => [...jobHow(line), ...((carried(line) || {}).where || [])];
-  /** How much a line is to handle, said as the week's sheet says it: for the crew's sheet. */
-  const handling = line => (line.section ? jobSaid(line) : [howText(line), howNote(line), line.state === 'part' && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
+  /** How much a line is to handle, said as its row says it; with `find`, a job's rows of trays too, as the week's sheet says them. */
+  const handling = (line, find) => (line.section ? (find ? jobSaid(line) : jobHow(line)) : [howText(line), howNote(line), line.state === 'part' && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
   /** Where the work is, or what it is for. */
   function jobWhere(line) {
     if (line.section === 'out') return [outPlace(line), outNext(line)].filter(Boolean).join(' · ');
