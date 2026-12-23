@@ -1200,12 +1200,6 @@
     const probeP = { id: 'opening-probe', bedId: opening.bed.id, cropId: crop.id, ...(options.varietyId ? { varietyId: options.varietyId } : {}), date: E.d2s(lo) };
     const pr = eng.evaluate(probeP);
     if (!pr) return null;
-    if (cut) {
-      const lead = pr.sow && E.validDate(pr.sow) ? Math.max(0, E.dayDiff(pr.field, pr.sow)) : 0;
-      const minByToday = E.addDays(cut, Math.max(0, lead - 1));
-      if (minByToday > lo) lo = minByToday;
-      if (lo > hi) return null;
-    }
     const y0 = eng.yieldOf(probeP, pr);
     const parts = (y0 && eng.soldOf && eng.soldOf(probeP, pr, y0)) || (y0 ? [y0] : []);
     const part = parts.find(x => (crop.id + '|' + x.unit + (x.thing ? '|' + x.thing : '')) === options.key);

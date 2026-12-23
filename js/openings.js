@@ -101,11 +101,7 @@
     if (!fit) return 0;
     const k = source(), w = view.week, key = [w.key, w.use, +w.from, +w.to, w.grain, o.id, fit.p.date].join('|');
     if (!k.adds.has(key)) {
-      let n = fit.addsRaw;
-      if (n == null) {
-        const seen = App.seenEngine(), trial = E.create({ ...seen.plan, plantings: [fit.p] }, seen.lib, { sowing: false });
-        n = F.spanSupply(F.build(trial, { year: App.planYear(), use: w.use }), trial, w.key, w.from, w.to, { use: w.use }).available;
-      }
+      const n = fit.addsRaw || 0;
       k.adds.set(key, w.grain === 'day' ? F.shown(n) : F.sendShown(n, w.unit));
     }
     return k.adds.get(key);
@@ -178,7 +174,6 @@
       if (here) { total++; if (any) fitting++; }
       if (!any && (view.cropId || (!view.all && !scoped))) continue;
       const adds = week ? addsIn(o, fit) : 0;                               // a week asked about: only what supplies it, in the list and its counts
-      if (week && !(adds > 0)) continue;
       counts.all++; counts[kind] = (counts[kind] || 0) + 1;
       if (!here) continue;
       out.push({ o, fit, any, adds });
