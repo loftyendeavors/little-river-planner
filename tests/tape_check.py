@@ -2,7 +2,7 @@
 
   python3 -I tape_check.py <app folder>
 
-The lines of tape on a planting's panel and card and on a bed's (hook card-lines): one press writes the planting pressed, its
+The lines of tape on a planting's panel and card and on a bed's (hook card-lines on the panel, the card's "Drip lines" figure): one press writes the planting pressed, its
 bed-mates show the bed's one count, one Undo; none on a tower, a bench, containers or a live tray. A planting moved into an
 occupied bed follows that bed's count. The crop's usual count on Seeds. On the Water page: the three lists; a garden's tape
 chosen with each zone's flow now and with the tape, and its past runs' gallons before and after, shown first; a watering's flow
@@ -141,40 +141,24 @@ try:
         page.clock.set_fixed_time(f'{year}-07-15T14:00:00Z')
         js("LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-a' })")
         page.wait_for_timeout(200)
-        card = page.locator('[data-hook=card] [data-hook=card-lines]')
-        check('On a planting\'s card its lines stand always shown, outside any folded row',
-              card.count() == 1 and card.is_visible() and card.evaluate("el => !el.closest('[data-hook=card-row]')"))
-        card.locator('button[data-lines="4"]').click()
-        check('The card\'s one press changes what its bed-mate shows, and writes only the planting pressed', field('h0-a') == 4 and field('h0-b') is None and resolved('h0-b') == 4)
+        cell = page.locator('[data-hook=card] [data-cell=drip]')
+        shown = lambda: cell.locator('b').inner_text() if cell.count() == 1 and cell.is_visible() else None
+        check('On a planting\'s card its drip lines stand with nothing pressed', shown() == '2', shown())
+        cell.click()
+        typing = page.locator('[data-hook=card] .gc-cell.typing input')
+        typing.fill('4')
+        typing.press('Enter')
+        page.wait_for_timeout(150)
+        check('The count typed on the card changes what its bed-mate shows, and writes only the planting pressed', field('h0-a') == 4 and field('h0-b') is None and resolved('h0-b') == 4)
         js('LRFApp.undo()')
         js(f"LRFApp.setDate(new Date({year}, 6, 15)); LRFApp.select({{ type: 'bed', id: 'h0-bed-1' }})")
         page.wait_for_timeout(200)
-        wide = page.locator('[data-hook=card] [data-hook=card-lines]')
-        check('A bed\'s card at a desk\'s width (its season) has the lines of the planting in the ground then',
-              wide.count() == 1 and wide.locator('button[aria-pressed=true]').inner_text() == '4', wide.count())
+        check('A pressed bed\'s card at a desk\'s width has the lines of the planting in the ground on the map\'s day', shown() == '4', shown())
         page.set_viewport_size({'width': 600, 'height': 900})
         js("LRFSowView.leavePhone(); LRFApp.setView('map'); LRFApp.select(null); LRFApp.select({ type: 'bed', id: 'h0-bed-1' })")   # "Full planner" in a narrow window
         page.wait_for_timeout(300)
-        narrow = page.locator('[data-hook=card] [data-hook=card-lines]')
-        check('A bed\'s card in a narrow window (Full planner) has them too', narrow.count() == 1 and narrow.locator('button[aria-pressed=true]').inner_text() == '4', narrow.count())
+        check('A pressed bed\'s card in a narrow window (Full planner) has them too', shown() == '4', shown())
         page.set_viewport_size({'width': 1480, 'height': 900})
-        unset_p = js("""(() => { const e = LRFApp.state.engine, W = LRFWaterFeed;
-          for (const p of LRFApp.state.plan.plantings) { const r = e.calc(p); if (!r || !e.isSoilBed(r.b) || e.isPool(r.b)) continue;
-            if (!W.linesOf(e, p, r.field).from) return { pid: p.id, bedId: r.b.id, date: LRFEngine.d2s(r.field) }; } return null; })()""")
-        water_off = None
-        if unset_p:
-            js(f"LRFApp.setFeature('water', false); LRFApp.setDate(LRFEngine.s2d({json.dumps(unset_p['date'])})); LRFApp.select({{ type: 'planting', id: {json.dumps(unset_p['pid'])} }})")
-            page.wait_for_timeout(150)
-            p_note = page.locator('[data-hook=card] [data-hook=card-lines]').inner_text()
-            js(f"LRFApp.select({{ type: 'bed', id: {json.dumps(unset_p['bedId'])} }})")
-            page.wait_for_timeout(150)
-            b_note = page.locator('[data-hook=card] [data-hook=card-lines]').inner_text()
-            js("LRFApp.undo()")
-            page.wait_for_timeout(150)
-            on_note = page.locator('[data-hook=card] [data-hook=card-lines]').inner_text()
-            water_off = {'planting': p_note, 'bed': b_note, 'on': on_note}
-        check('With Water off, unset tape lines on a planting or bed card do not speak of the bed\'s water',
-              bool(water_off) and 'water' not in water_off['planting'].lower() and 'water' not in water_off['bed'].lower() and 'water' in water_off['on'].lower(), water_off)
         js('LRFApp.select(null)')
 
         # ── the crop's usual count on Crop data ──

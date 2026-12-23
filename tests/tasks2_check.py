@@ -613,7 +613,7 @@ def run(pw):
         settle(page)
         says = None
         if not page.locator("[data-hook='card-job-record'][data-job='field']").count():
-            press(page, "[data-hook='card-row'][data-row='work'] .card-row-head")
+            press(page, "[data-hook='gc-worth']")
         if press(page, "[data-hook='card-job-record'][data-job='field']"):
             for _ in range(12):
                 if page.locator(f"[data-hook='card-cal-day'][data-day='{lt['k']}']").count() or not page.locator("[data-hook='card-cal'] [aria-label='The month before']").count(): break
@@ -678,7 +678,7 @@ def run(pw):
         settle(page)
         says = None
         if not page.locator("[data-hook='card-job-record'][data-job='field']").count():
-            press(page, "[data-hook='card-row'][data-row='work'] .card-row-head")
+            press(page, "[data-hook='gc-worth']")
         if press(page, "[data-hook='card-job-record'][data-job='field']"):
             for _ in range(3):
                 if page.locator(f"[data-hook='card-cal-day'][data-day='{fr['k']}']").count() or not page.locator("[data-hook='card-cal'] [aria-label='The month before']").count(): break
@@ -735,8 +735,8 @@ def run(pw):
               len(own) == 1 and own[0]["label"] == "No harvest" and own[0]["value"] == "frost " + nh["frost"] and not any(x["label"] in ("First harvest", "Days to harvest", "Last harvest") or nh["first"] in x["value"] for x in sched), {"schedule": sched, **nh})
         js(page, "LRFCard.turn(true); A.select(null); A.select({ type: 'planting', id: arg }); return null;", nh["id"])
         settle(page)
-        bar = js(page, "const el = document.querySelector('[data-hook=\"card-bar\"] [data-day=\"pick\"]'); return el ? el.textContent : null;")
-        check("its card says it is picked on no day (#153)", bar is not None and bar.endswith("none") and nh["first"] not in bar, {"pick": bar, **nh})
+        bar = js(page, "const el = [...document.querySelectorAll('[data-hook=\"gc-cell\"]')].find(c => c.querySelector('small').textContent === 'First picking'); return el ? el.querySelector('b').textContent : null;")
+        check("its card says it is picked on no day (#153)", bar == "None" and nh["first"] not in bar, {"pick": bar, **nh})
         js(page, "A.select(null); LRFCard.turn(arg); A.setView('timeline'); return null;", was_on)
         settle(page)
         js(page, "const b = document.querySelector('.tl-bar[data-planting=\"' + arg + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return null;", nh["id"])

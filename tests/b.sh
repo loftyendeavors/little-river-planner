@@ -171,7 +171,7 @@ for n in "$@"; do
     ground) WIDTHS=$(widths 1280) python3 -I $REPO/tools/ground_check.py $APP $S/ground 2>&1 | tally garden-ground ;;   # a garden's own ground (#180): the grips in Edit layout, its size typed and dragged, guard rails, pots it holds
     map-views) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_views_check.py $APP $S/map-views 2>&1 | tally map-and-every-other-view ;;
     crew-sheet) python3 -I $T/crew_sheet_check.py $APP 2>&1 | tally crew-sheet ;;   # the crew's map sheet and bench sheet (#269)
-    map-keys) python3 -I $T/map_keys_check.py $APP 2>&1 | tally map-keys ;;   # the map by keyboard, the scale bar zoomed right in, a bed's next change (#252)
+    map-keys) python3 -I $T/map_keys_check.py $APP 2>&1 | tally map-keys ;;   # the map by keyboard, the scale bar zoomed right in (#252)
     map-labels) python3 -I $T/map_labels_check.py $APP 2>&1 | tally map-labels ;;   # Labels: Off, Names, Names and call-outs; call-outs only zoomed in to work (#294)
     map-place) python3 -I $T/map_place_check.py $APP $S/map-place $REPO 2>&1 | tally map-place ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     map-lenses) WIDTHS=$(widths 1280,1707,3440) python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;

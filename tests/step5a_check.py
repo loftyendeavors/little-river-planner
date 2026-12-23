@@ -742,9 +742,8 @@ with sync_playwright() as pw:
         def open_work(pid):
             ev(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(pid)} }});")
             p.wait_for_timeout(500)
-            btn = p.locator('[data-hook="card-row"][data-row="work"] > button')
-            if btn.count() and btn.first.get_attribute("aria-expanded") == "false":
-                btn.first.click()
+            if not p.locator('[data-hook="gc-more"]').count() and p.locator('[data-hook="gc-worth"]').count():   # every figure and step
+                p.click('[data-hook="gc-worth"]')
                 p.wait_for_timeout(350)
         def snap(pid, weeks):
             return ev(f"""const q = S.engine.planting({json.dumps(pid)}), r = S.engine.calc(q), s = SL.sowing(S.engine, q), y = S.engine.yieldOf(q, r);

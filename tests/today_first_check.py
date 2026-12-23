@@ -315,8 +315,8 @@ def sowing_row(page, SOWN):
     # the card, from the same code: Mark all done again, the card on
     js(page, GIVE, sub["key"]); js(page, "A.recordWork([{ id: arg, kind: 'harden' }], { date: plus(now, -4) }); return null;", sub["id"])
     js(page, "LRFCard.turn(true); return null;"); panel()
-    if not js(page, "const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"):
-        press("[data-hook='card-row'][data-row='work'] .card-row-head")
+    if not js(page, "return !!document.querySelector('[data-hook=\"gc-more\"]');"):
+        press("[data-hook='gc-worth']")
     c = js(page, "const c = hook('card-sow'); return c ? { state: c.dataset.state, said: (hook('card-sow-later-said') || {}).textContent, amount: (hook('card-sow-later-quantity') || {}).value, buttons: [...c.querySelectorAll('button')].map(b => b.textContent) } : null;")
     cw = js(page, "return { when: (hook('card-sow-later-when') || {}).textContent, note: (hook('card-sow-later-note') || {}).textContent };")
     page.fill("[data-hook='card-sow-later-quantity']", "30"); press("[data-hook='card-sow-later-take']")
@@ -380,8 +380,8 @@ def sowing_row(page, SOWN):
     if two:
         sub = two; panel(); r2 = js(page, ROW, two["id"])
         js(page, "LRFCard.turn(true); return null;"); panel()
-        if not js(page, "const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"):
-            press("[data-hook='card-row'][data-row='work'] .card-row-head")
+        if not js(page, "return !!document.querySelector('[data-hook=\"gc-more\"]');"):
+            press("[data-hook='gc-worth']")
         w2 = js(page, "return (hook('card-sow-later-when') || {}).textContent;"); press("[data-hook='card-sow-later-take']")
         s2 = js(page, "const s = hook('card-cal-says'), c = document.querySelector('[data-hook=\"card-cal-day\"][aria-current=\"date\"]'); return [s ? s.textContent : '', c ? c.dataset.day : null];")
         page.keyboard.press("Escape")
@@ -1176,8 +1176,8 @@ def run(pw):
     # Card on Marsh Spire p0001 (100 on hand, 80 planned): blank, Use planned 80, -5, 2.5, 0, 40, reload, Undo, take-back
     js(p777, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: 'p0001' }); return null;")
     settle(p777)
-    if not js(p777, "const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"):
-        p777.locator('[data-hook="card-row"][data-row="work"] .card-row-head').click()
+    if not js(p777, "return !!document.querySelector('[data-hook=\"gc-more\"]');"):
+        p777.locator('[data-hook="gc-worth"]').click()
         settle(p777)
     card777 = js(p777, """const inp = hook('card-sow-quantity'), rec = hook('card-sow-record'), planBtn = hook('card-sow-planned'), note = () => (hook('card-sow-note') || {}).textContent || '';
       const set = v => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); };
