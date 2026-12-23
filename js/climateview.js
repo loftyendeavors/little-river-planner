@@ -80,6 +80,7 @@
     if (key !== signIn) {
       signIn = key;
       live = blank();
+      if (SEASON) SEASON.forget();
       asked += 1;
       busy = false;
     }
@@ -141,11 +142,12 @@
   const arrow = (id, way, label) => `<button type="button" class="icon-btn" id="${id}" aria-label="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ARROW[way]}"/></svg></button>`;
   const FRAME = `
     <header class="cl-head" id="clHead">
-      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div></div>
+      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div><div class="seg" id="clPages" role="group" aria-label="What to show"><button type="button" data-page="now" data-hook="climate-page-now">Now</button><button type="button" data-page="season" data-hook="climate-page-season">Season</button></div></div>
       <button type="button" class="btn quiet cl-read" id="clRead" data-hook="climate-read" title="When the greenhouses were last read. Press to look again."><i class="cl-dot" id="clReadDot"></i><span id="clReadT" role="status"></span></button>
     </header>
     <div class="cl-desk" id="clDesk">
       <div class="card cl-note" id="clNote" role="status" data-hook="climate-note" hidden><span id="clNoteT"></span><button type="button" class="btn" id="clNoteB" hidden></button></div>
+      <div class="cs" id="clSeason" aria-label="Last season, and the next" hidden></div>
       <div class="cl-all" id="clAll" hidden>
         <section class="card cl-brief" id="clBrief" aria-label="What matters most now" data-hook="climate-headline"></section>
         <div class="card cl-figs" id="clFigs" role="group" aria-label="The farm’s figures"></div>
@@ -216,13 +218,27 @@
       caution: h => BOARD.caution(h),
       piloted: h => BOARD.piloted(h),
       elsewhere: () => !!CD.id && CD.tab === 'controls' && !!houseOf(CD.id).settings,   // that page has the change's button at its foot
-      /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step */
+      /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step; not on a phone, where that takes the step and its Send off the screen */
       changed(h, first) {
         if (CD.id !== h.id || CD.tab !== 'reads') return;
         fillDay(h);
-        if (first) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
+        if (first && !matchMedia('(max-width: 720px)').matches) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
       }
     });
+    SEASON = root.LRFClimateSeason.start({
+      host: $('#clSeason'),
+      ask: get,
+      App,
+      names: () => Object.fromEntries(records().map(h => [h.id, viewName(h)])),
+      tomatoes: day => records().filter(h => growsTomatoes(viewName(h), day)).map(h => h.id),
+      today: () => H.dates(Date.now()).at(-1),
+      stamp: () => new Date().toISOString(),
+      onShow() {
+        closeHouse(true);
+        render();
+      }
+    });
+    for (const b of $('#clPages').children) b.addEventListener('click', () => SEASON.show(b.dataset.page === 'season'));
     /* what is said of a house's equipment is read by everything that draws it, at once */
     const heed = () => setTimeout(render);
     GEAR = root.LRFClimateGear.start({
@@ -332,6 +348,7 @@
   }
   /** The weather service's warnings that stand now or begin in the next day: { name, title, gust, from, to, item }. */
   const warned = () => weatherNeeds().filter(i => i.alert).map(i => ({ ...i.alert, title: i.title, item: i.id })).filter(a => a.from < Date.now() + 24 * HOUR);
+  let SEASON = null;        // last season's settings, moved (js/climateseason.js)
   let SCN = null;           // the scene, once there is a house to draw
   const MN = {}, LB = {};   // each house's card, and its label in the scene
   const houseOf = id => K.S.houses[id];
@@ -340,14 +357,16 @@
     if (!R) build();
     const said = note(), any = !!live.now && live.status && live.status.configured === true;
     $('#clBack').hidden = !phone();
-    $('#clViews').hidden = !any;
+    $('#clViews').hidden = $('#clPages').hidden = !any;
+    if (!any) SEASON.show(false);
     $('#clNote').hidden = !said;
     if (said) {
       setText($('#clNoteT'), said.text);
       $('#clNoteB').hidden = !said.act;
       setText($('#clNoteB'), said.act === 'signin' ? 'Cloud sync…' : 'Try again');
     }
-    for (const id of ['#clAll', '#clTime']) $(id).hidden = !any;
+    for (const id of ['#clAll', '#clTime']) $(id).hidden = !any || SEASON.isOn();
+    for (const b of $('#clPages').children) b.setAttribute('aria-pressed', String((b.dataset.page === 'season') === SEASON.isOn()));
     $('#clRead').hidden = !any;
     if (!any) {
       closeHouse(true);
@@ -417,6 +436,16 @@
     $('#clReadDot').className = 'cl-dot ' + (quiet ? 'silent' : age > H.OLD ? 'watch' : 'ok');
     setText($('#clReadT'), quiet ? 'No signal' : 'Updated ' + ago(age));
   }
+  function seasonOf(id) {
+    SEASON.turn(id);
+    fillViews();
+  }
+  /** Whether a house, by its name in the plan, holds tomatoes on a day. */
+  function growsTomatoes(name, day) {
+    const eng = App.state.engine, plain = s => String(s).toLowerCase().replace('production ', '').trim();
+    const garden = (App.state.plan.gardens || []).find(g => plain(g.name) === plain(name));
+    return !!garden && root.LRFCore.units(eng, garden.id, day).climate.occupants.some(o => o.crop === 'tomato');
+  }
   /** The switch of houses: all of them, or the one that is open. One that needs something says so with a dot. */
   function fillViews() {
     const nav = $('#clViews'), want = ['all', ...sortedHouses().map(h => h.id)];
@@ -428,7 +457,7 @@
         b.dataset.id = id;
         b.dataset.hook = 'climate-house';
         b.append(el('span'), el('i', 'cl-dot'));
-        b.addEventListener('click', () => (id === 'all' ? closeHouse() : openHouse(id)));
+        b.addEventListener('click', () => (SEASON.isOn() ? seasonOf(id) : id === 'all' ? closeHouse() : openHouse(id)));
       }
     }
     for (const b of nav.children) {
@@ -437,7 +466,7 @@
       dot.hidden = !n.length;
       dot.className = 'cl-dot ' + (n.some(i => i.level === 'alert') ? 'alert' : 'watch');
       b.setAttribute('aria-label', name + (n.length ? `, ${n.length === 1 ? 'one thing needs' : n.length + ' things need'} you` : ''));
-      b.setAttribute('aria-pressed', String(all ? !CD.id : CD.id === id));
+      b.setAttribute('aria-pressed', String(SEASON.isOn() ? SEASON.house() === id : all ? !CD.id : CD.id === id));
     }
   }
 
@@ -1339,13 +1368,14 @@
       tick = setInterval(() => { if (!T.drag) render(); }, 60000);
       load();
     } else if (Service.signIn() !== signIn) load();
+    else if (SEASON) SEASON.follow();
   }
   function keys(e) {
     if (!shown() || !R || document.querySelector('dialog[open]') || R.querySelector('dialog[open]')) return;
     const path = e.composedPath(), here = path.includes(R) || path[0] === document.body;
     if (!here || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape' && CD.id) closeHouse();
-    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !CD.id) stepFocus(e.key === 'ArrowLeft' ? -1 : 1);
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !CD.id && !SEASON.isOn()) stepFocus(e.key === 'ArrowLeft' ? -1 : 1);
     else return;
     e.preventDefault();
   }

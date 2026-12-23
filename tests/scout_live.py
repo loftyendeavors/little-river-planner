@@ -60,7 +60,7 @@ with sync_playwright() as pw:
                     turn["last"] = True
             else:
                 turn["answer"] = reply.get("answer", "")
-                turn["status"] = reply.get("status", 200)
+                turn["status"] = f'{reply.get("status", 200)} {reply.get("why") or ""}'.strip()
     if step in ("start", "next"):
         pathlib.Path(turns_file).write_text(json.dumps(turns, ensure_ascii=False, indent=1), encoding="utf-8")
         waiting = {k: {x: t[x] for x in ("text", "today", "reads", "last") if x in t} for k, t in turns.items() if "answer" not in t}

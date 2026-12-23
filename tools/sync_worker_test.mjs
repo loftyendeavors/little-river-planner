@@ -1122,6 +1122,169 @@ for (const wildcard of [true, false, 'throws']) {
   check('chef requests for a second-unit row validate and match the right row in Chef inbox',
     pintSent.ok && multiInbox.lines.length === 1 && multiInbox.lines[0].row.unit === 'pint' && multiInbox.lines[0].wanted === 3);
   await multiLink.withdraw();
+
+  // #908: friend farms (/f/<slug>) never receive chefOrigin or reach /chef/links* or /chef/requests,
+  // while owner root and public /chef/s/<token> stay working; client cheflinks rejects /f/ and absent chefOrigin.
+  const isoSite = make();
+  const MEADOW_PASS = 'meadow chef gate pass';
+  isoSite.env.SYNC_FARMS = JSON.stringify({ meadow: MEADOW_PASS });
+  isoSite.env.CHEF_ORIGIN = 'https://chef.example/';
+  const ownerTok = (await login(isoSite)).token;
+  const meadowTok = (await (await ask(isoSite, 'f/meadow/login', { method: 'POST', body: JSON.stringify({ key: MEADOW_PASS }) })).json()).token;
+  const ownerRev = (await (await putPlan(isoSite, ownerTok, 'OWNER PLAN', 'none')).json()).plan.etag;
+  const meadowRev = (await (await ask(isoSite, 'f/meadow/plan', {
+    method: 'PUT', token: meadowTok, body: 'MEADOW PLAN',
+    headers: { 'x-lrf-base': 'none', 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString(), device: 'd-meadow', plantings: 1 }) }
+  })).json()).plan.etag;
+  const ownerState = await (await ask(isoSite, 'state', { token: ownerTok })).json();
+  const meadowState = await (await ask(isoSite, 'f/meadow/state', { token: meadowTok })).json();
+  const siblingMeadow = await worker.fetch(new Request('https://lrf-plan-sync.test-account.workers.dev/f/meadow/state', {
+    headers: { origin: SITE, authorization: 'Bearer ' + meadowTok }
+  }), { ...isoSite.env, CHEF_ORIGIN: undefined });
+  const siblingMeadowBody = await siblingMeadow.json();
+  const siblingOwner = await worker.fetch(new Request('https://lrf-plan-sync.test-account.workers.dev/state', {
+    headers: { origin: SITE, authorization: 'Bearer ' + ownerTok }
+  }), { ...isoSite.env, CHEF_ORIGIN: undefined });
+  const siblingOwnerBody = await siblingOwner.json();
+  check('friend farm /state omits chefOrigin under explicit CHEF_ORIGIN and sibling workers.dev fallback while owner root keeps it',
+    ownerState.chefOrigin === 'https://chef.example' && !Object.hasOwn(meadowState, 'chefOrigin') &&
+    siblingOwnerBody.chefOrigin === 'https://lrf-chef-link.test-account.workers.dev' && !Object.hasOwn(siblingMeadowBody, 'chefOrigin'),
+    { ownerState: ownerState.chefOrigin, meadowHas: Object.hasOwn(meadowState, 'chefOrigin'), siblingOwner: siblingOwnerBody.chefOrigin, siblingMeadowHas: Object.hasOwn(siblingMeadowBody, 'chefOrigin') });
+
+  const carrotPlan = {
+    settings: { farm: 'Test farm', year: 2027 },
+    customers: [{ id: 'hb', name: 'Harbor Bistro', share: 40 }],
+    plantings: [{ cropId: 'carrots', varietyId: 'napoli', amount: 20, date: 2, use: 'commercial' }]
+  };
+  const carrotEngine = {
+    plan: carrotPlan,
+    crop: id => ({ id, name: 'Carrots' }),
+    unitOf: () => 'lb',
+    cropColor: () => '',
+    yieldOf: p => ({ set: true, price: 4, units: p.amount, unit: 'lb', pattern: 'once' }),
+    variety: id => ({ id, name: 'Napoli' }),
+    pickedOn: () => true,
+    harvestFor: () => ({ unit: { value: 'lb' }, price: { value: 4 } }),
+    calc: p => ({ b: {}, g: {}, harvestDays: 1, first: new Date(2027, 7, p.date), last: new Date(2027, 7, p.date) })
+  };
+  const carrotSend = (url, options) => worker.fetch(new Request(url, { ...options, headers: { ...options.headers, origin: SITE } }), isoSite.env);
+  const ownerLinks = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    sync: () => ({ chefBase: () => ownerRev, chefOrigin: () => ownerState.chefOrigin }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, carrotSend, () => { throw new Error('Owner publication failed.'); });
+  const ownerLink = await (await ownerLinks.manage(carrotPlan.customers[0])).create();
+  const ownerToken = ownerLink.url.split('/').at(-1);
+  const ownerPublic = await worker.fetch(new Request('https://sync/chef/s/' + ownerToken), isoSite.env);
+  const ownerPublicBody = await ownerPublic.json();
+  const carrotWeek = ownerPublicBody.sheet.mondays.indexOf('2027-08-02');
+  const chefSubmitOk = await worker.fetch(new Request('https://sync/chef/s/' + ownerToken + '/batches', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: crypto.randomUUID(), version: ownerPublicBody.version,
+      items: [{ kind: 'amount', row: 'carrots', variant: 'napoli', unit: 'lb', dates: ['2027-08-02'], amount: 8 }] })
+  }), isoSite.env);
+  const ownerInboxRes = await ownerLinks.inbox();
+  check('owner root keeps 40% of 20 lb carrots (8 lb) on public /chef/s/<token> and in Chef inbox',
+    ownerPublic.ok && ownerPublicBody.sheet.crops[0].weekly[carrotWeek] === 8 && chefSubmitOk.ok &&
+    ownerInboxRes.batches.length === 1 && ownerInboxRes.batches[0].batch.items[0].amount === 8,
+    { weekly: ownerPublicBody.sheet.crops[0]?.weekly[carrotWeek], submit: chefSubmitOk.status, batches: ownerInboxRes.batches.length });
+
+  const sampleToken = 'm'.repeat(43);
+  const meadowChefGets = await Promise.all([
+    ask(isoSite, 'f/meadow/chef/links', { token: meadowTok }),
+    ask(isoSite, 'f/meadow/chef/links/' + sampleToken, {
+      method: 'PUT', token: meadowTok, headers: { 'x-lrf-base': meadowRev },
+      body: JSON.stringify({ sheet: ownerPublicBody.sheet, create: true })
+    }),
+    ask(isoSite, 'f/meadow/chef/links/' + ownerToken, { method: 'DELETE', token: meadowTok }),
+    ask(isoSite, 'f/meadow/chef/requests', { token: meadowTok, headers: { 'x-lrf-base': meadowRev } })
+  ]);
+  const meadowChefKeys = [...isoSite.store.keys()].filter(k => k.startsWith('farms/meadow/chef/'));
+  const unauthKnown = (await ask(isoSite, 'f/meadow/chef/links')).status;
+  const unauthUnset = (await ask(isoSite, 'f/nobody/chef/links')).status;
+  check('friend farm /chef/links* and /chef/requests return 404 without writing bucket keys or disturbing owner links',
+    meadowChefGets.every(res => res.status === 404) && meadowChefKeys.length === 0 &&
+    (await worker.fetch(new Request('https://sync/chef/s/' + ownerToken), isoSite.env)).status === 200 &&
+    unauthKnown === 401 && unauthUnset === 401,
+    { statuses: meadowChefGets.map(x => x.status), meadowChefKeys, unauthKnown, unauthUnset });
+
+  const legacyToken = 'L'.repeat(43);
+  const legacyKey = 'farms/meadow/chef/links/' + legacyToken + '.json';
+  const legacyPut = await isoSite.bucket.put(legacyKey, JSON.stringify(ownerPublicBody.sheet), {
+    customMetadata: { account: 'hb', year: '2027', base: meadowRev },
+    httpMetadata: { contentType: 'application/json' }
+  });
+  const legacyReadBinding = await worker.fetch(new Request('https://sync/f/meadow/chef/s/' + legacyToken), isoSite.env);
+  const legacyReadSite = await ask(isoSite, 'f/meadow/chef/s/' + legacyToken);
+  const legacySubmit = await worker.fetch(new Request('https://sync/f/meadow/chef/s/' + legacyToken + '/batches', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: crypto.randomUUID(), version: legacyPut.etag,
+      items: [{ kind: 'amount', row: 'carrots', variant: 'napoli', unit: 'lb', dates: ['2027-08-02'], amount: 8 }] })
+  }), isoSite.env);
+  const legacyAfter = await (await isoSite.bucket.get(legacyKey)).json();
+  check('a pre-existing friend-farm chef link returns 404 on public read and batch submit without modifying it',
+    legacyReadBinding.status === 404 && legacyReadSite.status === 404 && legacySubmit.status === 404 && !legacyAfter._batch,
+    { readBinding: legacyReadBinding.status, readSite: legacyReadSite.status, submit: legacySubmit.status, hasBatch: !!legacyAfter._batch });
+  await isoSite.bucket.delete(legacyKey);
+
+  let friendCalls = 0;
+  const countSend = async () => { friendCalls++; return Response.json({}); };
+  const friendPathLinks = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    sync: () => ({ chefBase: () => meadowRev, chefOrigin: () => 'https://chef.example' }),
+    linkService: () => ({ base: 'https://sync.example/f/meadow', key: meadowTok })
+  }, countSend, () => {});
+  let friendInboxFailed = false;
+  let friendManageFailed = false;
+  try { await friendPathLinks.inbox(); } catch (_) { friendInboxFailed = true; }
+  try { await friendPathLinks.manage(carrotPlan.customers[0]); } catch (_) { friendManageFailed = true; }
+  const friendPublishRes = await friendPathLinks.publish();
+  check('cheflinks rejects /f/<slug> friend farm paths even when chefOrigin is present',
+    !friendPathLinks.available() && !friendPathLinks.eligible(carrotPlan.customers[0]) &&
+    friendInboxFailed && friendManageFailed && friendPublishRes === false && friendCalls === 0,
+    { avail: friendPathLinks.available(), friendInboxFailed, friendManageFailed, friendPublishRes, friendCalls });
+
+  const flaggedFriendLinks = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => true,
+    sync: () => ({ chefBase: () => ownerRev, chefOrigin: () => 'https://chef.example' }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, countSend, () => {});
+  check('cheflinks rejects when app.friendsFarm() is true',
+    !flaggedFriendLinks.available() && !flaggedFriendLinks.eligible(carrotPlan.customers[0]) &&
+    (await flaggedFriendLinks.publish()) === false && friendCalls === 0);
+
+  const noOriginLinks = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => false,
+    sync: () => ({ chefBase: () => ownerRev, chefOrigin: () => '' }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, countSend, () => {});
+  let noOriginInboxFailed = false;
+  try { await noOriginLinks.inbox(); } catch (_) { noOriginInboxFailed = true; }
+  check('cheflinks stays unavailable when chefOrigin is absent',
+    noOriginLinks.owner() && !noOriginLinks.available() && !noOriginLinks.eligible(carrotPlan.customers[0]) &&
+    noOriginInboxFailed && (await noOriginLinks.publish()) === false && friendCalls === 0);
+
+  const ownerSecondWindow = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => false,
+    windowState: () => 'window',
+    sync: () => ({ chefBase: () => null, chefOrigin: () => '' }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, countSend, () => {});
+  const friendSecondWindow = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => true,
+    windowState: () => 'window',
+    sync: () => ({ chefBase: () => null, chefOrigin: () => '' }),
+    linkService: () => ({ base: 'https://sync.example/f/meadow', key: meadowTok })
+  }, countSend, () => {});
+  check('cheflinks reports owner second window as waiting on another window, never on a friend farm',
+    ownerSecondWindow.owner() && !ownerSecondWindow.available() && /another window.*Use this window instead/.test(ownerSecondWindow.waiting()) &&
+    !friendSecondWindow.owner() && !friendSecondWindow.available() && !/another window/.test(friendSecondWindow.waiting()),
+    { owner: ownerSecondWindow.owner(), ownerMsg: ownerSecondWindow.waiting(), friend: friendSecondWindow.owner(), friendMsg: friendSecondWindow.waiting() });
+  await ownerLink.withdraw();
 }
 
 // ── What was said to Scout, written down (/listen) ──
@@ -1247,6 +1410,22 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
     pair.filter(x => x.ok).length === 1 && pair.some(x => x.status === 429) &&
     calls.length === 60 && !(await s.bucket.head('plan')), [calls.length, pair.map(x => x.status)]);
   check('the status page says whether Scout\'s AI is bound', /RIVER_AI: yes/.test(await (await ask(s, '')).text()) && /RIVER_AI: no/.test(await (await ask(make(), '')).text()));
+}
+{
+  // the days of a pick, however they are said (#1076)
+  const s = make(), token = (await login(s)).token;
+  const two = { ...BED, plantings:[['Ember Field', 'Jul 21, 2027'], ['Sable Sprite', 'Jul 22, 2027']].map(([variety, firstPick]) => ({ variety, firstPick, plants:64, plantOut:'May 12, 2027' })) };
+  const said = async answer => {
+    s.env.RIVER_AI = { run:async () => ({ response:SAYS(answer) }) };
+    return (await (await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'When is it ready?', today:'2027-06-27', reads:[two] }) })).json()).answer === answer;
+  };
+  const lost = [], through = [];
+  for (const a of ['Ready July 21–22.', 'Ready July 21-22 in House A.', 'Between July 21 and 22, 2027.', 'From 21 July.', 'The 21st and 22nd of July 2027.', 'July 21 and 22 for the two varieties.', 'July 21st and the 22nd.', 'July 21 and 22, 2027 in House A.'])
+    if (!await said(a)) lost.push(a);
+  check('a range of days and a day-first date pass when each day is in the records', !lost.length, lost);
+  for (const a of ['Ready July 21–25.', 'Ready July 20 to 22.', 'Ready 23 July.', 'July 21 and 22 plants.', 'July 21 and 22 on order.', 'July 21, 22% humidity.', 'July 21 and 22.5 lb.', 'About 12 may be ready.', 'Pick 22 lb by July 21.', 'Space the 21 marigolds.', 'Ready 21 August.', 'Sow on 22 July, 1500 seeds.', 'July 22, 1500 seeds.', 'July 21 and 22, 1500.', 'Ready July 21, 2026.'])
+    if (await said(a)) through.push(a);
+  check('a day that is not in the records is held back, and so is a count or an amount that only matches a day', !through.length, through);
 }
 {
   // Both devices read the same count before either writes: the bucket, not the reading, has to settle who gets the slot.

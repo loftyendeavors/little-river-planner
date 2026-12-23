@@ -12,7 +12,7 @@ globalThis.scoutTurns = async turns => {
         headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
       });
       const data = await res.json();
-      out[id] = res.ok ? data : { status: res.status };
+      out[id] = res.ok ? data : { status: res.status, why: data.why };
       if (res.status === 429) break;
     } catch (e) { out[id] = { status: 0 }; }
   }
