@@ -308,6 +308,18 @@ with sync_playwright() as pw:
     for _ in range(3):
         page.evaluate("LRFApp.undo()")
     assert picked() == before and bare(), ["Undo of the three", marks()]
+    # a bed switched here is kept over a loaded backup: the file's bare picks stay as the file reads them
+    older = json.loads(Path(kept.value.path()).read_text())
+    for row in older["lrfNextKeep"]["keep"]["harvestEntries"]:
+        row.pop("use", None)
+    kept_bed = browser.new_page()
+    kept_bed.goto(url)
+    kept_bed.wait_for_function("window.LRFApp?.state.ready")
+    assert kept_bed.evaluate("b => !!LRFApp.setUse('bed',[b],'personal')", bed)
+    assert kept_bed.evaluate("async b => LRFApp.importBackup(new File([b],'example.json',{type:'application/json'}),{quiet:true,asked:true})", json.dumps(older))
+    held = kept_bed.evaluate("s => [LRFForecast.useOfBed(LRFApp.state.engine, LRFApp.state.engine.bedOf(s)).use, LRFApp.harvestEntries().find(x => x.id === 'check-basil-first').use]", bed)
+    assert held == ["personal", "commercial"], held
+    kept_bed.close()
     passed.append("A recorded pick keeps what it was grown for when Grown for sale changes, through Undo and a backup")
     page.evaluate("""() => {const A=LRFApp, before=A.state.plan.settings;
       A.commit('View previous calendar year',[{kind:'settings',before,after:{...before,year:2026}}]);}""")
