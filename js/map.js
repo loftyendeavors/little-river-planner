@@ -116,6 +116,7 @@
     $('mapPhotoToggle').hidden = !hasPhoto;
 
     const slots = unplacedSlots(plan, eng), shows = App.shows(eng);
+    const bedFrag = document.createDocumentFragment(), plateFrag = document.createDocumentFragment(), labelFrag = document.createDocumentFragment();
     for (const bed of plan.beds) {
       if (bed.active === false || (eng.gardenOf(bed) || {}).active === false || eng.isPool(bed)) continue;
       if (!shows.bed(bed) || !shows.garden(eng.gardenOf(bed))) continue;   // Towers or Crates and containers off (#355): not drawn, still kept
@@ -125,7 +126,7 @@
       const base = shape('bed-base'), fills = s('g.bed-fills'), edge = shape('bed-edge');
       const tag = s('text.bed-tag', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, String(bed.bed));
       g.append(base, fills, edge, tag);
-      world.append(g);
+      bedFrag.append(g);
       beds.set(bed.id, { bed, geo, g, base, fills, tag, parts: [] });
     }
     // A plate under each garden lifts its beds off the photo; the name sits cleanly above its plate.
@@ -144,20 +145,20 @@
       // a garden with a ground of its own is drawn to it; any other round its spaces, a margin out
       const traced = ground && outlineOf(garden);
       if (traced) {
-        plates.append(s('polygon.plate', { points: traced.map(p => p.map(n => n.toFixed(2)).join(',')).join(' '), 'data-garden': garden.id, 'data-outline': traced.length }));
+        plateFrag.append(s('polygon.plate', { points: traced.map(p => p.map(n => n.toFixed(2)).join(',')).join(' '), 'data-garden': garden.id, 'data-outline': traced.length }));
         plateLeftX = Math.min(...traced.map(p => p[0]));
         plateRightX = Math.max(...traced.map(p => p[0]));
         plateTopY = Math.min(...traced.map(p => p[1]));
         plateBotY = Math.max(...traced.map(p => p[1]));
       } else if (ground) {
-        plates.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: Math.min(pad * 0.9, ground.W / 4, ground.L / 4), 'data-garden': garden.id }));
+        plateFrag.append(s('rect.plate', { transform: `translate(${ground.x} ${ground.y}) rotate(${ground.rot})`, x: -ground.W / 2, y: -ground.L / 2, width: ground.W, height: ground.L, rx: Math.min(pad * 0.9, ground.W / 4, ground.L / 4), 'data-garden': garden.id }));
         const gPts = corners(ground);
         plateLeftX = Math.min(...gPts.map(p => p[0]));
         plateRightX = Math.max(...gPts.map(p => p[0]));
         plateTopY = Math.min(...gPts.map(p => p[1]));
         plateBotY = Math.max(...gPts.map(p => p[1]));
       } else {
-        plates.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: pad * 0.9, 'data-garden': garden.id }));
+        plateFrag.append(s('rect.plate', { transform: `rotate(${theta})`, x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: pad * 0.9, 'data-garden': garden.id }));
         const c = Math.cos(theta * Math.PI / 180), sn = Math.sin(theta * Math.PI / 180);
         const platePts = [[x0 - pad, y0 - pad], [x1 + pad, y0 - pad], [x0 - pad, y1 + pad], [x1 + pad, y1 + pad]].map(([u, v]) => [u * c - v * sn, u * sn + v * c]);
         plateLeftX = Math.min(...platePts.map(p => p[0]));
@@ -172,8 +173,11 @@
         s('title', `Zoom to ${garden.name}`),
         s('rect.garden-pill'),
         s('text', { 'text-anchor': 'middle' }, garden.name));
-      labels.append(gl);
+      labelFrag.append(gl);
     }
+    world.append(bedFrag);
+    plates.append(plateFrag);
+    labels.append(labelFrag);
     // The photo kept in the browser is read after the plan is ready: the first fit frames the spaces alone. When it comes (or goes,
     // or changes shape) the farm is framed again with it, unless the grower has moved the map since; then it is only held to it.
     const photoNow = hasPhoto ? `${map.imgW || 2000}x${map.imgH || 1200}` : '', photoCame = view.fitted && photoSeen !== null && photoNow !== photoSeen;
@@ -1689,11 +1693,17 @@
     const to = framed([...beds.values()], 0.05, 30, 60, true);
     return to ? bounded(settlePhoto(noSliver(to))) : null;
   }
+  let lastBoxW = 0, lastBoxH = 0;
+  function syncBoxSize() {
+    const r = $('map').getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) { lastBoxW = Math.round(r.width); lastBoxH = Math.round(r.height); }
+  }
   function fit(later, eased) {
     if (later === true) { view.fitted = false; return; }
     ensureBuilt();
     const home = homeView();
     if (!home) return;
+    syncBoxSize();
     fitIds = new Set(beds.keys());   // the spaces this framed (#216)
     view.home = home.z; view.fitted = true; view.moved = false; returnTo = null;
     go(home, eased === true);
@@ -2248,12 +2258,18 @@
     // Untouched by hand, the map frames the farm again when its size changes. A card open on the map is work in hand: while it stands
     // the map holds its zoom and place as after a move by hand, only held to the farm's bounds, and the card moves a space it would
     // cover (revealBed). Fit farm frames it again.
-    new ResizeObserver(() => {
+    new ResizeObserver(entries => {
+      const rect = entries && entries[0] && entries[0].contentRect;
+      const w = rect ? Math.round(rect.width) : 0, hgt = rect ? Math.round(rect.height) : 0;
+      if (!App.state.ready || App.state.view !== 'map' || !w || !hgt) return;
+      const sameSize = w === lastBoxW && hgt === lastBoxH;
+      lastBoxW = w; lastBoxH = hgt;
+      if (sameSize && view.fitted && !legendStale) return;
       if (root.LRFCard && (root.LRFCard.docked() || cardOnMap())) view.moved = true;
-      if (App.state.ready && App.state.view === 'map' && (!view.fitted || !view.moved)) fit();
-      else if (App.state.ready && App.state.view === 'map') rebound(false);   // moved by hand: kept, only held to the farm (Codex on #146)
-      if (App.state.ready && cardOnMap()) revealPick();   // a window made larger or smaller keeps what is picked clear of the card
-      if (App.state.ready) fitLegend();
+      if (!view.fitted || !view.moved) fit();
+      else rebound(false);   // moved by hand: kept, only held to the farm (Codex on #146)
+      if (cardOnMap()) revealPick();   // a window made larger or smaller keeps what is picked clear of the card
+      fitLegend();
     }).observe(svg);
     $('legendMore').addEventListener('click', () => { legendOpen = !legendOpen; fitLegend(); scheduleLabels(); });
     const repaintIfShown = () => {
