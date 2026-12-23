@@ -1,0 +1,42 @@
+{
+ "1-laptop": [
+  [
+   "boards.js"
+  ],
+  "LAPBOARD()",
+  2780,
+  1
+ ],
+ "2-phone": [
+  [
+   "boards.js"
+  ],
+  "PHOBOARD()",
+  1500,
+  1.25
+ ],
+ "3-quiet-day": [
+  [
+   "boards.js"
+  ],
+  "QUIET()",
+  1880,
+  1.25
+ ],
+ "4-winter-day": [
+  [
+   "boards.js"
+  ],
+  "WINTER()",
+  1880,
+  1.25
+ ],
+ "5-nothing-to-show-yet": [
+  [
+   "boards.js"
+  ],
+  "EMPTY()",
+  1420,
+  1.25
+ ]
+}
