@@ -22,3 +22,6 @@ Every tile is one figure, one picture and one line saying what to do. The first 
 **Stand-ins:** the beds; heat, vents and louvers on the two 2026 days; outside air by the hour on those days (drawn from the daily figures), and so 91%, 82% and 93°; August 21's 12 hours are what the house did next. **Checked:** 155 screens at five widths, 360 to 2560: no errors, nothing cut off. Not on a real phone.
 
 `build.py` (set `LRF` for another checkout), `check.py`, `shot.py`.
+
+## After round 4 (December 22, 2026, 7:24 pm)
+His word: "i like s2 and s3. this is a conceptual improvement but still falls short, keep iterating and improving". `liked/` holds the two sheets by those names: s2 is Tonight on the computer, both versions; s3 is the phone (damp, hot and tonight in version 1, damp in version 2).
