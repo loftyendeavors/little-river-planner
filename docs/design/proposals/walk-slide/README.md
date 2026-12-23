@@ -58,3 +58,9 @@ Same message: "we are doing some general design direction work, should wait on f
 
 ### Checked, and not
 Pressed through both houses at 390x844, 390x664 and 360x640, and with reduced motion: no script error, nothing changes place after a press, nothing to press under 48 px, a finger that lands doesn't move the handle. **Not checked:** a real iPhone, Safari, a glove, real sun, a real voice. The pictures are AI made and not checked by a plant lab.
+
+## Round 10: the bar and the type round it, three ways (Dec 23, 2026, 12:10 pm). Waiting for his pick
+His word at 12:00 pm, on the bar's lettering: "this needs to look better". Round 9's black ring and strong wash are dropped: they were added for glare and made it clumsier than round 8, which he liked. `round-10/three-ways.webp`; `mk10.py` makes `src.html` from round 9's.
+- **A (recommended):** sage track, the pill carries the state's own color. **B:** white pill on a paler scale. **C:** words over a colored scale.
+- **In all three:** the answer at 52 px semibold, the question and the line under it at 17 px in a quieter ink; bar 76 high with 28 px corners, pill 22, key 26, so they are one family. The press area stays 96 high.
+- The words, their spacing, their order and what a press does are round 9's.
