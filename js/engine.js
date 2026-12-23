@@ -1332,8 +1332,12 @@
           }
         }
         sharedLocked.sort(compareLockedSlot);
+        // Kept rows are saved from the set's first tray. A sync can put more trays ahead of this day's than there were then:
+        // the day's kept sowings all move on by the same whole trays, each keeping its rows in the tray and its partners (#1048).
+        let lift = 0;
+        for (const b of sharedLocked) if (b._lockedSlot.keep) lift = Math.max(lift, Math.ceil((trayOffset * tray.rows - b._lockedSlot.from) / tray.rows));
         for (const b of sharedLocked) {
-          const base = b._lockedSlot.keep ? trayOffset * tray.rows : 0;   // saved from the set's first tray
+          const base = b._lockedSlot.keep ? (trayOffset - lift) * tray.rows : 0;
           const from = b._lockedSlot.from - base;
           const to = b._lockedSlot.to - base;
           const sharedClashes = occupied.some(o => from < o.to && to > o.from);

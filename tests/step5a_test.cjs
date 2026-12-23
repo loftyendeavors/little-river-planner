@@ -1328,6 +1328,7 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
 }
 // ── 13h. #1048: a set of several trays sown late and ticked one variety at a time keeps the rows it showed before the first tick ──
 {
+  const M = req(app, 'js/merge.js');
   const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
   const sets = new Map();
   for (const b of eng.sowingBatches()) {
@@ -1404,6 +1405,21 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
       const span = x => x.split('-').map(Number), hits = later.filter((x, k) => k > 1 && span(x)[0] < span(sown)[1] && span(sown)[0] < span(x)[1]);
       check(`#1048: ${kind}: sown over three days${marked ? '' : ' (saved without kept rows)'}, the second day's variety keeps its rows and nothing open is sent to them`,
         sown === rows(one, set, next)[1] && later[1] === sown && !hits.length, { shown: rows(one, set, next), sown, later });
+    }
+    // two phones: one ticks a variety on the first tray and, a day later, another on the fresh tray then shown; the other phone,
+    // out of touch, ticks the variety planned on that second tray on the first day. Joined either way, each has its own rows
+    {
+      const per = set.g.tray.rows, from = x => +x.split('-')[0];
+      const A = said.findIndex(x => from(x) === 0), D = said.findIndex(x => from(x) === per);
+      if (A >= 0 && D >= 0) {
+        const one = step(plan, [set.list[A]], day, 0), shown = rows(one, set, next);
+        const B = shown.map((x, k) => [from(x), k]).filter(([n, k]) => k !== A && k !== D && n >= per).sort((x, y) => x[0] - y[0])[0][1];
+        const Y = step(one, [set.list[B]], next, 1, next), X = step(plan, [set.list[D]], day, 2);
+        const seen = [M.merge(plan, Y, X), M.merge(plan, X, Y)].map(r => r.ok && rows(reload(r.plan), set, next));
+        const span = x => x.match(/^(\d+)-(\d+)$/);
+        const bad = seen.filter(now => !now || [A, B, D].some(k => !span(now[k])) || [[A, B], [A, D], [B, D]].some(([i, j]) => +span(now[i])[1] < +span(now[j])[2] && +span(now[j])[1] < +span(now[i])[2]));
+        check(`#1048: ${kind}: two phones sown on two days, joined either way: no rows below the first and none sown twice`, !bad.length && seen[0].join() === seen[1].join(), { said, A, B, D, seen });
+      }
     }
     // taking one back moves no other sowing: two marked done together; then one ticked and the rest marked done
     const moved = (pl, undo, keep) => { const was = rows(pl, set, day), now = rows(back(pl, set.list[undo], day), set, day); return keep.filter(k => was[k] !== now[k]).map(k => ({ k, was: was[k], now: now[k] })); };
