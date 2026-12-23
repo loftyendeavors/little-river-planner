@@ -44,7 +44,9 @@ umn-spot,Minnesota: bacterial spot of tomato and pepper,https://extension.umn.ed
 osu-speck,Ohio State: bacterial speck of tomato,https://u.osu.edu/vegetablediseasefacts/?p=215,search extract,spot and speck look the same on leaves
 ucipm-tomcast,"UC IPM: disease severity table (FAST, used by TOM-CAST)",https://ipm.ucanr.edu/DISEASE/DATABASE/dsvtable.html,search extract,"Madden and others, 1978"
 uconn-eb,UConn: early blight in fresh market tomatoes,https://ipm.cahnr.uconn.edu/early-blight-management-in-fresh-market-tomatoes/,search extract,
-rut-tomcast,"Rutgers: tomato report, July 31, 2012",https://plant-pest-advisory.rutgers.edu/wp-content/uploads/2013/01/7-31-12-Tomato-Report.pdf,search extract,"lines of 15, 20 or 25 points"
+rut-tomcast,"Rutgers: tomato report, July 31, 2012",https://plant-pest-advisory.rutgers.edu/wp-content/uploads/2013/01/7-31-12-Tomato-Report.pdf,summary of the page (Dec 23),"35 points for the first line, then 15, 20 or 25 more"
+fast-1978,"Madden, Pennypacker and MacNab: FAST, a forecast system for Alternaria solani on tomato, 1978",https://www.apsnet.org/publications/phytopathology/backissues/Documents/1978Articles/Phyto68n09_1354.pdf,summary of a poor scan (Dec 23),open the page before its figures go in the code
+plant-dis-1986,"Plant Disease 70: potato early blight forecasting compared, 1986",https://www.apsnet.org/publications/plantdisease/backissues/Documents/1986Articles/PlantDisease70n10_915.PDF,summary of a poor scan (Dec 23),restates the 1978 rule
 osu-tpm,Ohio State: powdery mildew in high tunnel tomatoes,https://u.osu.edu/hightunneldiseasefacts/?p=202,search extract,
 uconn-tpm,UConn: powdery mildew on greenhouse tomatoes,https://ipm.cahnr.uconn.edu/wp-content/uploads/sites/3216/2022/12/2020powderymildewongreenhousetomatoesfinal.pdf,search extract,
 inrae-tpm,"INRAE: tomato powdery mildew, Oidium neolycopersici",https://ephytia.inrae.fr/en/C/5286/Tomato-Biology-epidemiology,search extract,
