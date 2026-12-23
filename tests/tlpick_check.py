@@ -274,6 +274,66 @@ def run(pw):
               bool(drop_setup.get("copySpot")) and alt_res.get("before") is False and alt_res.get("down") is True and alt_res.get("up") is False and alt_res.get("dropped", {}).get("count") == drop_setup["count"] + 1 and alt_res.get("dropped", {}).get("origThere") is True,
               alt_res)
 
+    # ── #1236: returning to the Timeline keeps scale and scroll; editing growing days on Crop data updates its bar ──
+    keep_tl = js("""A.select(null); A.setView('timeline'); await sleep(300);
+      LRFTimeline.setScale(12); await sleep(200);
+      sc.scrollTop = Math.min(320, Math.max(0, sc.scrollHeight - sc.clientHeight));
+      sc.scrollLeft = Math.min(400, Math.max(0, sc.scrollWidth - sc.clientWidth));
+      await sleep(150);
+      const before = { scale: LRFTimeline.scale(), ...at() };
+      A.setView('assume'); await sleep(250);
+      A.setView('timeline'); await sleep(300);
+      const after = { scale: LRFTimeline.scale(), ...at() };
+      return { before, after };""")
+    check("returning to the Timeline with nothing picked keeps its scale and scroll place (#1236)",
+          keep_tl["before"]["top"] > 40 and keep_tl["before"]["left"] > 40
+          and abs(keep_tl["after"]["scale"] - keep_tl["before"]["scale"]) < 1e-6
+          and abs(keep_tl["after"]["top"] - keep_tl["before"]["top"]) <= 2
+          and abs(keep_tl["after"]["left"] - keep_tl["before"]["left"]) <= 2,
+          keep_tl)
+
+    fresh_cand = js("""const yearEnd = new Date(A.planYear(), 10, 15);
+      for (const bar of document.querySelectorAll('#tlBody [data-hook="tl-planting"]')) {
+        const p = eng.planting(bar.dataset.planting);
+        if (!p || p.days != null) continue;
+        const b = eng.bedOf(p.bedId), r = eng.calc(p);
+        if (!b || !eng.isSoilBed(b) || !r || r.failed || r.last >= yearEnd) continue;
+        const env = eng.envOf(b);
+        if (env !== 'field') continue;
+        const m = LRFCropData.crop(eng, p.cropId, A.shows(eng), A.seenEngine());
+        const pl = m && m.places.find(x => x.env === 'field');
+        if (!pl || pl.varies || pl.season || pl.bed < 20) continue;
+        const n0 = parseFloat(bar.style.getPropertyValue('--n'));
+        if (!Number.isFinite(n0)) continue;
+        return { id: p.id, cropId: p.cropId, bed: pl.bed, n0 };
+      }
+      return null;""")
+    fresh_tl = None
+    if fresh_cand:
+        page.evaluate("cid => LRFCropView.open(cid)", fresh_cand["cropId"])
+        wait(350)
+        box_sel = f'#cdSheet [data-key="strip|{fresh_cand["cropId"]}|field|growing"]'
+        grow_box = page.query_selector(box_sel)
+        if grow_box:
+            grow_box.click()
+            grow_box.fill(str(int(fresh_cand["bed"]) - 5))
+            grow_box.press("Enter")
+            wait(250)
+            if page.locator("dialog[open] .btn.primary").count():
+                page.locator("dialog[open] .btn.primary").click()
+                wait(250)
+        fresh_tl = js("""A.setView('timeline'); await sleep(400);
+          const b1 = barOf(arg.id), n1 = b1 ? parseFloat(b1.style.getPropertyValue('--n')) : null;
+          A.setView('assume'); await sleep(200);
+          A.undo({ quiet: true }); await sleep(250);
+          A.setView('timeline'); await sleep(400);
+          const b2 = barOf(arg.id), n2 = b2 ? parseFloat(b2.style.getPropertyValue('--n')) : null;
+          return { n0: arg.n0, n1, n2, boxFound: arg.boxFound };""", {**fresh_cand, "boxFound": bool(grow_box)})
+    check("editing a crop's growing days on Crop data updates its Timeline bar when opened, and Undo restores it (#1236)",
+          bool(fresh_tl) and fresh_tl.get("boxFound") and fresh_tl.get("n1") == fresh_tl.get("n0") - 5
+          and fresh_tl.get("n2") == fresh_tl.get("n0"),
+          fresh_tl or fresh_cand)
+
     page.screenshot(path=str(shots / "tlpick.png"))
     check("no error on the page", not [e for e in errors if "pageerror" in e], errors[:4])
     page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
