@@ -12,7 +12,7 @@
 
 The page to press is `docs/design/phone-layout/round-5/Phone-layout-round-5.html` on the branch `design/phone-layout-round-1`: Today, then Walk on House A. Screens lists every page.
 
-**The look is not settled by "Go with 7".** Claude proposes the one in `look/`: the same questions with answers, Back and Next 72 high, a chosen answer as a tint with a ring, and dark only for the key that goes on. It fills the screen, so it does not need the phone's bottom bar to be built first.
+**The look is the one in `look/`** (owner, Dec 23, 2026, 7:23 am: yes, for the walk's pages only): the same questions with answers, Back and Next 72 high, a chosen answer as a tint with a ring, and dark only for the key that goes on. It fills the screen, so it does not need the phone's bottom bar. The build is #1173 to #1186, #1089 to #1091 and #1102 to #1104.
 
 ## Rules of every page
 - One question a page. The same rows in the same place: house and part, Scout and Close; five parts; the question; picture and answers; one optional row; Back and the key. Nothing changes place after a press.
