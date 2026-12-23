@@ -1194,16 +1194,23 @@ def run(browser, width):
     page.wait_for_function("window._said.length === 1")
     half_pints_rejected = not confirm.count() and "0.5" not in body.inner_text()
     ev("finishSpeech()")
-    ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked two twenty five and a half pounds of tomatoes in House A bed 2' }]; }")
+    ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked two twenty five and a half lb tomatoes in House A bed 2' }]; }")
     page.click("#pmic")
     listening()
     page.click("#pmic")
     page.wait_for_function("window._said.length === 1")
-    stray_num_rejected = not confirm.count() and "25.5" not in body.inner_text()
+    stray_num_rejected = not confirm.count() and "0.5" not in body.inner_text() and "25.5" not in body.inner_text()
+    ev("finishSpeech()")
+    ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked eight and half pound of tomatoes in House A bed 2' }]; }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    got_85_no_a = confirm.count() == 1 and "8.5 lb" in body.inner_text() and "8.5 pounds" in ev("_said[0]")
     ev("finishSpeech()")
     check("compound spoken numbers parse in full while 12 half pints and stray adjacent numbers are refused",
-          got_255 and got_2575 and half_pints_rejected and stray_num_rejected,
-          [got_255, got_2575, half_pints_rejected, stray_num_rejected, body.inner_text()])
+          got_255 and got_2575 and got_85_no_a and half_pints_rejected and stray_num_rejected,
+          [got_255, got_2575, got_85_no_a, half_pints_rejected, stray_num_rejected, body.inner_text()])
     # (2) MediaRecorder path clears "Writing it down…" and keeps live Confirm + inline note on refused spoken yes and unclear reply
     page.keyboard.press("Escape")
     page.keyboard.press("Alt+k")

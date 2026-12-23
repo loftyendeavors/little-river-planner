@@ -152,15 +152,16 @@
   const CARDINAL_WORDS_RE = `(?:(?:a|${SMALL_RE})\\s+hundred(?:(?:\\s+and)?\\s+${UNDER_100_RE})?|${UNDER_100_RE})`;
   const CARDINAL_RE = `(?:${CARDINAL_WORDS_RE}|\\d+)`;
   const PRIOR_NUM_RE = new RegExp(
-    `(?:^|[\\s,-])(?:\\d+|${Object.keys(SPOKEN_NUMS).join('|')}|hundred|thousand|million|dozen|couple|few|several|half|quarter)[\\s-]+$`,
+    `(?:^|[\\s,-])(?:\\d+|${Object.keys(SPOKEN_NUMS).join('|')}|hundred|thousand|million|dozen|couple|few|several|half|quarter)[\\s-]+$|\\d+\\.$`,
     'i'
   );
   const NEXT_NUM_RE = new RegExp(
     `^[\\s-]+(?:\\d+|${Object.keys(SPOKEN_NUMS).join('|')}|hundred|thousand|million|dozen|half|quarter)\\b`,
     'i'
   );
-  const FRACTION_RE = new RegExp(`\\b(${CARDINAL_RE})\\s+and\\s+(a\\s+half|a\\s+quarter|three\\s+quarters?)\\b`, 'gi');
+  const FRACTION_RE = new RegExp(`\\b(${CARDINAL_RE})\\s+and\\s+((?:a\\s+)?half|(?:a\\s+)?quarter|three\\s+quarters?)\\b`, 'gi');
   const HALF_UNIT_RE = /\b(?:a\s+)?half\s+(?:a\s+|an\s+)?(pound|lb|gram|g|pint|quart)\b/gi;
+  const PRIOR_AND_RE = /\band[\s-]+$/i;
 
   function parseCardinal(phrase) {
     const s = String(phrase || '').trim().toLowerCase();
@@ -193,7 +194,7 @@
       })
       .replace(HALF_UNIT_RE, (match, unit, offset, whole) => {
         const before = whole.slice(0, offset);
-        if (PRIOR_NUM_RE.test(before)) return match;
+        if (PRIOR_NUM_RE.test(before) || PRIOR_AND_RE.test(before)) return match;
         return '0.5 ' + unit;
       });
     return out;
