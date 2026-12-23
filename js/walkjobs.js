@@ -359,22 +359,16 @@
     return out;
   }
 
-  function isGrowerEdited(row) {
-    if (!isObj(row) || !isObj(row.body)) {
-      return false;
-    }
-    if (!given(row.body.autoText)) {
-      return true;
-    }
-    return text(row.body.text) !== text(row.body.autoText) || text(row.body.note) !== text(row.body.autoNote);
+  function hasWords(row) {
+    return isObj(row) && (isObj(row.body) || isObj(row.auto));
   }
 
-  function differsFrom(row, words, note, bedId) {
-    const body = mapOf(row && row.body);
-    return text(body.text) !== words || text(body.note) !== note || (text(body.bedId) || null) !== bedId;
+  function differsFromAuto(row, words, note, bedId) {
+    const src = mapOf(row && row.auto);
+    return text(src.text) !== words || text(src.note) !== note || (text(src.bedId) || null) !== bedId;
   }
 
-  /** Write today's walk jobs into waterFeed.tasks on Finish. Keeps open earlier jobs under their original day (updating unedited instructions if they changed), prunes unticked dropped jobs from today, and never changes or removes a ticked job. */
+  /** Write today's walk jobs into waterFeed.tasks on Finish. Keeps open earlier jobs under their original day (updating generated `auto` words if they changed and the grower has not edited `body`), prunes unticked dropped jobs from today, and never changes or removes a ticked job. */
   function keepJobs(book, gardenId, day, rows, at) {
     const walkKey = K.keyOf(gardenId, day);
     if (!Array.isArray(rows)) {
@@ -383,7 +377,7 @@
     const prefix = 'walk|' + walkKey + '|';
     const earlierOpenByKey = new Map();
     for (const row of Object.values(mapOf(book && book.tasks))) {
-      if (!isObj(row) || !isObj(row.body) || !isObj(row.from) || isTicked(row)) {
+      if (!hasWords(row) || !isObj(row.from) || isTicked(row)) {
         continue;
       }
       const origin = parseWalk(row.from.walk);
@@ -415,8 +409,8 @@
       if (earlierList && earlierList.length) {
         for (const entry of earlierList) {
           const cur = mapOf(next.tasks)[entry.row.id];
-          if (isObj(cur) && !isTicked(cur) && !isGrowerEdited(cur) && differsFrom(cur, words, note, bedId)) {
-            next = K.task(next, { id: cur.id, text: words, note, bedId, autoText: words, autoNote: note, at });
+          if (isObj(cur) && !isTicked(cur) && !isObj(cur.body) && differsFromAuto(cur, words, note, bedId)) {
+            next = K.walkTask(next, { id: cur.id, text: words, note, gardenId, bedId, date: cur.created, at });
           }
         }
         continue;
@@ -425,24 +419,21 @@
       wanted.add(id);
       const existing = mapOf(next.tasks)[id];
       if (isObj(existing)) {
-        if (!isTicked(existing) && !isGrowerEdited(existing) && differsFrom(existing, words, note, bedId)) {
-          next = K.task(next, { id, text: words, note, bedId, autoText: words, autoNote: note, at });
+        if (!isTicked(existing) && !isObj(existing.body) && differsFromAuto(existing, words, note, bedId)) {
+          next = K.walkTask(next, { id, text: words, note, gardenId, bedId, date: existing.created, at });
         }
         continue;
       }
-      const fields = {
+      next = K.walkTask(next, {
         id,
         text: words,
         note,
-        autoText: words,
-        autoNote: note,
         gardenId,
         bedId,
         date: day,
         from: { walk: walkKey, key },
         at
-      };
-      next = K.task(next, fields);
+      });
     }
 
     for (const [id, row] of Object.entries(mapOf(next.tasks))) {
@@ -473,13 +464,13 @@
     const walksByKey = new Map();
     const own = [];
     for (const row of Object.values(mapOf(book && book.tasks))) {
-      if (!isObj(row) || !isObj(row.body) || isTicked(row)) {
+      if (!hasWords(row) || isTicked(row)) {
         continue;
       }
       if (openLeakIds.has(row.id)) {
         continue;
       }
-      const body = row.body;
+      const body = isObj(row.body) ? row.body : row.auto;
       const origin = isObj(row.from) && given(row.from.walk) ? parseWalk(row.from.walk) : null;
       const inHouse = body.gardenId === gardenId || (origin && origin.gardenId === gardenId);
       if (!inHouse) {
@@ -515,8 +506,9 @@
         continue;
       }
       const origin = parseWalk(row.from.walk);
-      const house = (origin && origin.gardenId) || text(mapOf(row.body).gardenId);
-      if (given(gardenId) && house !== gardenId && mapOf(row.body).gardenId !== gardenId) {
+      const body = isObj(row.body) ? row.body : mapOf(row.auto);
+      const house = (origin && origin.gardenId) || text(body.gardenId);
+      if (given(gardenId) && house !== gardenId && body.gardenId !== gardenId) {
         continue;
       }
       const rest = key.slice('work:'.length);
@@ -537,7 +529,7 @@
       list.sort((a, b) => a.originDay.localeCompare(b.originDay) || a.date.localeCompare(b.date));
       let lastEnd = '';
       for (const cur of list) {
-        if (lastEnd && cur.originDay <= lastEnd) {
+        if (lastEnd && (cur.originDay < lastEnd || cur.date === lastEnd)) {
           if (cur.date > lastEnd) {
             lastEnd = cur.date;
           }
