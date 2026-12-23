@@ -346,7 +346,7 @@ def run_page(page):
 
     # one Esc closes Find and nothing under it: a card's calendar open under Find stays open
     page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(300)
-    cal = page.evaluate("(b => { if (!b) return false; b.click(); return true; })(document.querySelector('[data-hook=\"card-date\"]'))")
+    cal = page.evaluate("(b => { if (!b) return false; b.click(); return true; })(document.querySelector('[data-cell=\"plant\"]'))")
     page.wait_for_timeout(300)
     cal_open = page.evaluate("!!document.querySelector('[data-hook=\"card-cal\"]')")
     page.keyboard.press("Control+k"); page.wait_for_timeout(150)
