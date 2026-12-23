@@ -72,3 +72,4 @@ His words at 12:06 pm: "I like choice b, though it still needs refinement partic
 - **Page:** question 17/500, answer 48/600, line under it 17/400, with space between all three; bar to key 16 px; the key is 64 high with 24 px corners, like the bar. The press area is 88 high.
 - **Given up:** the bar's letters are 1 px smaller than in round 9, though wider. Not yet read in real sun.
 - Pressed through both houses at 390x844, reduced motion, 390x664 and 360x640: no errors, nothing moves after a press, nothing under 48 px.
+- His word at 12:17 pm: "you fixed the text and padding issues in z1 but it didnt make into the boards" (z1 was a working sheet of whole phones). The drawing was the same; the board had cut the pages into strips, put number badges on them and shrunk the phones. Boards are now `1-before-and-now`, `2-house-a` and `3-jobs-and-house-b`: **whole phones, two across, nothing drawn on top of them, the changes in words underneath.** Keep to that.
