@@ -162,11 +162,11 @@ t('an output a thing stands on is never read as joined to nothing: said again it
 });
 t('what one browser remembered is taken into the plan once: the plan’s own word stands, and 200,000 is not taken for A or B', () => {
   const list = shipped();
-  const owned = { a: { heater: { btu: 200000 }, haf: { cfm: 1410 }, backup: { atF: 45 } }, b: { heater: { btu: 200000 } }, glass: { louvers: { n: 3 } } };
+  const owned = { a: { heater: { btu: 200000 }, haf: { cfm: 1500 }, backup: { atF: 45 } }, b: { heater: { btu: 200000 } }, glass: { louvers: { n: 3 } } };
   const freed = { glass: { c2: true, c3: true } };
   const planned = { a: { gear: { backup: { by: 'own', atF: 38, src: 'You', at: STAMP } } } };
   const took = HC.takeIn(list, planned, owned, freed, STAMP);
-  assert.deepEqual([took.a.gear.haf.cfm, took.a.gear.backup.atF, 'heater' in took.a.gear, 'b' in took], [1410, 38, false, false]);
+  assert.deepEqual([took.a.gear.haf.cfm, took.a.gear.backup.atF, 'heater' in took.a.gear, 'b' in took], [1500, 38, false, false]);
   assert.equal(took.glass.gear.louvers.n, 3);
   assert.deepEqual(took.glass.free, { c2: true }, 'c3 was joined to nothing already');
   assert.equal(HC.takeIn(list, took, owned, freed, STAMP), null, 'a second opening takes nothing in');

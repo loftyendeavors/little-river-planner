@@ -395,7 +395,7 @@
     const pastWater = {};
     // Pass the week's existing soil account in the units walkRoute takes.
     if (leaks.meters?.length) {
-      for (const week of Object.values(root.LRFFarmWeek.farmWeek(eng, day).weeks)) {
+      for (const week of Object.values(root.LRFFarmWeek.farmWeek(eng, day, root.LRFFarmWeek.weekOpts(eng, day)).weeks)) {
         for (const { unitId, soil } of week.rows.water) {
           if (soil?.tawIn > 0) pastWater[unitId] = { pctFull: 100 * (1 - soil.drIn / soil.tawIn), dryLine: 100 * (1 - soil.p) };
         }

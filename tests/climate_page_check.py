@@ -1043,46 +1043,54 @@ with sync_playwright() as pw:
     check("the two vents go together, each with its own changed fields, in the controller's terms", service["sent"] and service["sent"][0][1]["changes"] == [{"key": "vent3", "value": {"mode": "5-STEP", "st": 11}}, {"key": "vent4", "value": {"mode": "5-STEP", "st": 11}}] and service["sent"][1][0] == "/houses/approve", service["sent"])
     context.close()
 
-    # what stands in the house (Equipment tab): a record, nothing of it sent
+    # Setup (#1046): a fuel or size changed there is kept with the plan and moves that house's gas figure; nothing of it is sent
     service["sent"].clear()
     context, page = opened()
     show(page, "51°")
-    page.evaluate(PRESS, "House A")
-    wait(page, "Equipment")
-    page.evaluate("() => document.querySelector('[data-hook=climate-tab-gear]').click()")
-    wait(page, "The controller’s terminals")
-    unsaid = page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-port]')].map(b => b.dataset.port).join()")
-    page.evaluate("() => document.querySelector('[data-hook=climate-more-ports]').click()")
-    said = page.evaluate("() => ['c1', 'c2'].map(k => document.querySelector(`[data-port=${k}] b`)).filter(Boolean).map(b => b.textContent).join()")
-    check("what the house does not have, and the terminals that are known or free, stay out of sight until they are asked for", unsaid == "" and page.evaluate("() => !document.querySelector('[data-kind=boiler]') && (document.querySelector('[data-hook=climate-more-all]').click(), !!document.querySelector('[data-kind=boiler]') && !!document.querySelector('[data-port=c3]'))"), [unsaid, said])
-    page.evaluate("() => document.querySelector('.cl-gear [data-kind=ridge]').click()")
-    vent = page.evaluate("() => document.querySelector('.cl-gear-e').innerText")
-    page.evaluate("() => document.querySelector('.cl-gear [data-kind=shutter]').click()")
-    for typed in ("5,000", "9"):
-        page.locator("[data-at=ask-shutter-cfm]").fill(typed)
-        page.keyboard.press("Enter")
+
+    def on_page(name):
+        page.evaluate("n => document.querySelector(`[data-hook=climate-page-${n}]`).click()", name)
         page.clock.run_for(500)
-    fan = page.evaluate("() => document.querySelector('.cl-gear [data-kind=shutter]').innerText")
-    check("a vent is asked no make, and cannot be always on; a fan's cfm is kept, and one no fan can have is not taken", "Make" not in vent and "Always on" not in vent and "5,000 cfm" in fan, [vent, fan])
-    at = "() => document.querySelector('[data-hook=climate-safety]').innerText"
-    before = page.evaluate(at)
-    page.evaluate("() => document.querySelector('[data-hook=climate-safety] [data-at=gear-f1]').dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }))")
-    page.clock.run_for(500)
-    check("the backup heater's thermostat stands at the top of the equipment at 40°, and one press writes down another", "40°F" in before and "41°F" in page.evaluate(at), before)
-    page.evaluate("() => document.querySelector('[data-port=c2]').click()")
-    page.evaluate(PRESS, "It is wired now")
-    page.clock.run_for(500)
-    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
-    page.clock.run_for(500)
-    check("the louvers are on Cool 1, Cool 2 waits for its fan, and once that is wired the fan has a switch", said == "Louvers,Shutter fan to come" and page.evaluate("() => !!document.querySelector('.cl-house .cl-unit[data-id=c2]')"), said)
-    page.evaluate("() => document.querySelector('[data-hook=climate-tab-gear]').click()")
-    page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-safety] .seg button')].find(b => b.textContent === 'No').click()")
-    page.clock.run_for(500)
-    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
-    page.clock.run_for(500)
-    check("a house said to have no backup heater has none in what comes on when, and nothing of its equipment was sent", page.evaluate(AT, "other") is None and page.evaluate(AT, "h1") == "43°" and not service["sent"], service["sent"])
-    kept = page.evaluate("() => (LRFApp.state.plan.lrfNext.houses || {}).a")
-    check("what was said of House A's equipment is saved with the plan, thing by thing, and not in the browser", kept["gear"]["shutter"]["cfm"] == 5000 and kept["gear"]["shutter"]["src"] == "You" and kept["gear"]["backup"]["gone"] and "heater" not in kept["gear"] and not page.evaluate("() => localStorage.getItem('lrf-next:climate-equipment')"), kept)
+
+    def tap(at, times=1):
+        for _ in range(times):
+            page.evaluate("at => document.querySelector(`#clSetup [data-at=\"${at}\"]`).click()", at)
+        page.clock.run_for(500)
+
+    def gas_a():
+        on_page("now")
+        if not page.evaluate("() => !!document.querySelector('.cl-house') && !!document.querySelector('.cl-house').getClientRects().length"):
+            page.evaluate(PRESS, "House A")
+        until(page, "() => / therms an hour|Cost: Not said/.test(document.querySelector('.cl-house').innerText)")
+        return page.evaluate("() => document.querySelector('.cl-house').innerText")
+
+    was = gas_a()
+    on_page("setup")
+    tap("row.heater")
+    tap("heater.btu1", 10)
+    row = "() => document.querySelector('#clSetup section[data-k=heater]').innerText"
+    bigger = page.evaluate(row)
+    tap("undo")
+    back = page.evaluate(row)
+    check("Setup: ten presses on the heater's size are one change, and one Undo takes them all back", "200,000" in bigger and "150,000" in back, [bigger, back])
+    tap("heater.btu1", 10)
+    page.reload()
+    page.wait_for_function("() => window.LRFApp && LRFApp.state.ready", timeout=60000)
+    page.evaluate("() => { LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'made-up', v: 1 }); LRFApp.setFeature('climate', true); }")
+    show(page, "51°")
+    now = gas_a()
+    check("after a reload the size is as it was set, and House A's gas figure has moved with it", "$18 over" in was and "$24 over" in now and "at 2 therms an hour" in now, [was[-500:], now[-500:]])
+    on_page("setup")
+    tap("row.heater")
+    tap("heater.fuel.propane")
+    dear = gas_a()
+    check("on propane House A's gas reads Not said, never a figure, and nothing was sent", "Cost: Not said" in dear and "$24" not in dear and not service["sent"] and not errors, [dear[-500:], service["sent"], errors[:2]])
+    on_page("setup")
+    tap("row.cloth")
+    tap("cloth.wide1")
+    tap("cloth.side.West")
+    cloth = page.evaluate("() => document.querySelector('#clSetup section[data-k=cloth]').innerText")
+    check("changing the cloth's side from east to west leaves the width he set", "22 ×" in cloth.replace("\xa0", " ") and "west side" in cloth, cloth)
     context.close()
 
     # what one browser held of the houses (#1046): into the plan once, then dropped; with Climate off, or no greenhouse service, nothing is written
