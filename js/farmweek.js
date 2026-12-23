@@ -22,7 +22,8 @@
   const K = node ? require('./walklog.js') : root.LRFWalkLog;
   const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
   const L = node ? require('./labtests.js') : root.LRFLabTests;
-  if (!E || !W || !Q || !A || !F || !K || !D || !L) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, farmcore.js and walklog.js loaded first.');
+  const C = node ? require('./climate.js') : root.LRFClimate;
+  if (!E || !W || !Q || !A || !F || !K || !D || !L || !C) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, climate.js, farmcore.js and walklog.js loaded first.');
 
   const finite = Number.isFinite;
   const round = (n, places) => Number(n.toFixed(places));
@@ -312,6 +313,110 @@
     if (!report.preSeason || !beds.length) return false;
     return !F.units(eng, gardenId, report.date, links).climate.occupants.some(o => beds.includes(o.bedId));
   }
+  const LIGHT_WORDS = ['dull', 'mixed', 'bright'];
+  const DEFAULT_LAT = 41.63;
+  function sunFromDay(d) {
+    if (finite(d.sun) && d.sun >= 0 && d.sun <= 1) {
+      return d.sun;
+    }
+    if (finite(d.mj) && d.mj >= 0 && L.validDate(d.date)) {
+      return C.sunniness(d.mj * 2.06, DEFAULT_LAT, d.date);
+    }
+    if (finite(d.lightMol) && d.lightMol >= 0 && L.validDate(d.date)) {
+      return C.sunniness(d.lightMol, DEFAULT_LAT, d.date);
+    }
+    return null;
+  }
+  /** The house's own high and light since the last walk, seven days at most (#1012). A silent or stale house never counts as cool. */
+  function houseAirOf(opts, gardenId, day, lastCheckin) {
+    const raw = opts && opts.houseAir && opts.houseAir[gardenId];
+    if (!isRow(raw)) {
+      return { air: undefined, known: false };
+    }
+    if (raw.days !== undefined) {
+      const sevenBack = addDays(day, 1 - SAME_WEEK);
+      const afterLast = lastCheckin && L.validDate(lastCheckin) && lastCheckin < day ? addDays(lastCheckin, 1) : '';
+      const from = afterLast && afterLast > sevenBack ? afterLast : sevenBack;
+      const entries = Array.isArray(raw.days)
+        ? raw.days.filter(isRow)
+        : isRow(raw.days)
+          ? Object.entries(raw.days).filter(([, d]) => isRow(d)).map(([k, d]) => ({ ...d, date: d.date || k }))
+          : [];
+      const inWindow = entries.filter(d => L.validDate(d.date) && d.date >= from && d.date <= day);
+      const byDay = new Map();
+      for (const d of inWindow) {
+        const highF = [d.highF, d.maxF, d.high, d.max].find(finite);
+        if (highF === undefined) {
+          continue;
+        }
+        const prev = byDay.get(d.date);
+        if (prev === undefined || highF > prev) {
+          byDay.set(d.date, highF);
+        }
+      }
+      const windowDays = [...byDay.entries()]
+        .map(([date, highF]) => ({ date, highF }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const maxHigh = windowDays.length ? Math.max(...windowDays.map(d => d.highF)) : null;
+      const latestDay = windowDays.length ? windowDays.at(-1).date : null;
+      const stale = !latestDay || latestDay < addDays(day, -1);
+      const silent = Boolean(raw.silent) || stale;
+      let sunVal = null;
+      let lightWord = null;
+      if (!silent) {
+        const suns = inWindow.map(sunFromDay).filter(finite);
+        if (suns.length) {
+          sunVal = round(suns.reduce((sum, x) => sum + x, 0) / suns.length, 2);
+        } else {
+          const words = inWindow.map(d => d.light).filter(w => LIGHT_WORDS.includes(w));
+          if (words.length) {
+            const dullCount = words.filter(w => w === 'dull').length;
+            const brightCount = words.filter(w => w === 'bright').length;
+            lightWord = dullCount > words.length / 2 ? 'dull' : brightCount > words.length / 2 ? 'bright' : 'mixed';
+          }
+        }
+      }
+      if (maxHigh === null && sunVal === null && !lightWord) {
+        return { air: undefined, known: false };
+      }
+      const air = {};
+      if (maxHigh !== null) {
+        air.highF = maxHigh;
+      }
+      if (windowDays.length) {
+        air.days = windowDays;
+      }
+      if (sunVal !== null) {
+        air.sun = sunVal;
+      } else if (lightWord) {
+        air.light = lightWord;
+      }
+      if (silent) {
+        air.silent = true;
+      }
+      return { air, known: maxHigh !== null && !silent };
+    }
+    const silent = Boolean(raw.silent);
+    const directHigh = [raw.highF, raw.high].find(finite);
+    const directSun = !silent && finite(raw.sun) && raw.sun >= 0 && raw.sun <= 1 ? raw.sun : null;
+    const directLight = !silent && LIGHT_WORDS.includes(raw.light) ? raw.light : null;
+    if (directHigh === undefined && directSun === null && !directLight) {
+      return { air: undefined, known: false };
+    }
+    const air = {};
+    if (directHigh !== undefined) {
+      air.highF = directHigh;
+    }
+    if (directSun !== null) {
+      air.sun = directSun;
+    } else if (directLight) {
+      air.light = directLight;
+    }
+    if (silent) {
+      air.silent = true;
+    }
+    return { air, known: directHigh !== undefined && !silent };
+  }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
     const links = opts.links || {};
@@ -341,6 +446,7 @@
     if (here.length && !here.some(o => o.crop)) return { season: kept.season, valves: linesFor(), notKnown: ['steered-crop'] };   // no week, and never "empty": something stands here that the model does not steer
     const current = heldNow(kept.season, date, farmDay);
     const state = startOf(kept, book, gardenId, day);
+    const houseAirInfo = houseAirOf(opts, gardenId, day, state.lastCheckin);
     const pastMoves = A.movesOf(kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
@@ -369,9 +475,9 @@
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
-    const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
+    const missing = { walk: !walked, forecast: !opts.forecast, 'house-air': !houseAirInfo.known, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
   }
   /** The air targets Houses holds now, as last read back within the week: `night`, `dayHeat` and `day` must be air targets, set points go under names of their own (#480, #665). */

@@ -3448,6 +3448,9 @@
     // House air and weather forecast: only the house's own reading sets inside high; outdoor forecast supplies light and the next bright day.
     const houseAir = input.houseAir || input.week || null;
     const forecast = input.forecast || null;
+    const ceiling = G.crops[a.profileKey] && G.crops[a.profileKey].bounds && G.crops[a.profileKey].bounds.dayCeiling
+      ? G.crops[a.profileKey].bounds.dayCeiling.value
+      : null;
     const weekDays = [];
     for (let i = 0; i < 7; i++) {
       weekDays.push(addDays(input.date, i));
@@ -3455,16 +3458,17 @@
     const forecastDays = Array.isArray(forecast && forecast.days)
       ? [...forecast.days].filter(d => d && typeof d.date === 'string' && d.date >= input.date && d.date <= weekDays[6]).sort((x, y) => x.date.localeCompare(y.date))
       : [];
+    const airSilent = Boolean(houseAir && houseAir.silent);
+    const rawHigh = houseAir && finite(houseAir.highF)
+      ? houseAir.highF
+      : (houseAir && finite(houseAir.high) ? houseAir.high : null);
     let high = null;
     let highSource = null;
-    if (houseAir && finite(houseAir.highF)) {
-      high = houseAir.highF;
-      highSource = 'houseAir';
-    } else if (houseAir && finite(houseAir.high)) {
-      high = houseAir.high;
+    if (rawHigh !== null && (!airSilent || (finite(ceiling) && rawHigh >= ceiling))) {
+      high = rawHigh;
       highSource = 'houseAir';
     }
-    let light = classifyLight(houseAir);
+    let light = airSilent ? null : classifyLight(houseAir);
     let lightSource = light ? 'houseAir' : null;
     if (!light) {
       light = classifyLight(forecast);
@@ -3641,9 +3645,6 @@
 
     const workDone = Array.isArray(input.workDone) ? input.workDone : [];
     const topped = a.ending || workDone.includes(`topPlants:${a.profileKey}`);
-    const ceiling = G.crops[a.profileKey] && G.crops[a.profileKey].bounds && G.crops[a.profileKey].bounds.dayCeiling
-      ? G.crops[a.profileKey].bounds.dayCeiling.value
-      : null;
 
     const ctx = {
       crop: a.crop,
