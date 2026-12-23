@@ -731,7 +731,75 @@ def run_june2(browser):
     check("when seed stock is confirmed short for the crop, every row warns seed short before Plant",
           bool(seed_res) and len(seed_res) == 9 and all(r["seed"] and r["seed"]["state"] == "short" and "seed short" in r["seed"]["text"].lower() for r in seed_res), seed_res and seed_res[:3])
 
-    # 7. Opening, looking, closing and Undoing leave the plan unchanged
+    # 7. Saved buyer demand is measured against commercial supply even with personal-use beds and Forecast on All or Personal
+    pers_dem = None
+    if jul:
+        page.evaluate("""w => {
+          LRFApp.addPlantings([{ id: 'test-pers-cil', bedId: 'new-ground-1', cropId: w.crop, date: '2027-06-02' }], 'Test personal cilantro', { quiet: true });
+          LRFApp.setUse('bed', ['new-ground-1', 'new-ground-2'], 'personal');
+          const before = LRFApp.state.plan.lrfNext?.buyerDemand || null;
+          const rec = { id: JSON.stringify([w.from, w.key, 'name/bistro']), buyerId: 'name/bistro', buyer: 'Bistro', week: w.from, product: w.key, cropId: w.crop, name: 'Cilantro', unit: w.unit, amount: 25 };
+          LRFApp.commit('Test personal buyer demand', [{ kind: 'own', key: 'buyerDemand', before, after: [...(before || []), rec] }]);
+        }""", jul)
+        page.wait_for_timeout(400)
+        # Forecast on All: personal bed gives 27 (> 25 demand), commercial gives 0 (< 25 demand)
+        press(page, '#hvUse [data-hv-use="all"]', 400)
+        page.evaluate(click_week, [jul["crop"], jul["from"]]); page.wait_for_timeout(350)
+        all_link = press(page, hook("fc-openings"), 500)
+        all_read = page.evaluate(READ) if all_link else None
+        press(page, hook("openings-done"), 200)
+        # Forecast on Personal: still commercial for buyer demand, never offers personal beds
+        press(page, '#hvUse [data-hv-use="personal"]', 400)
+        page.evaluate(click_week, [jul["crop"], jul["from"]]); page.wait_for_timeout(350)
+        pers_link = press(page, hook("fc-openings"), 500)
+        pers_read = page.evaluate(READ) if pers_link else None
+        press(page, hook("openings-done"), 200)
+        press(page, '#hvUse [data-hv-use="all"]', 300)
+        page.evaluate("LRFApp.undo(); LRFApp.undo(); LRFApp.undo()"); page.wait_for_timeout(400)
+        all_sf = next((r["amt"] for r in (all_read["rows"] if all_read else []) if r["bed"] == "south-field-15"), "")
+        pers_sf = next((r["amt"] for r in (pers_read["rows"] if pers_read else []) if r["bed"] == "south-field-15"), "")
+        pers_dem = {
+            "all_link": all_link, "pers_link": pers_link,
+            "all_week": all_read and all_read["week"], "pers_week": pers_read and pers_read["week"],
+            "all_beds": all_read and [r["bed"] for r in all_read["rows"]],
+            "pers_beds": pers_read and [r["bed"] for r in pers_read["rows"]],
+            "all_sf": all_sf, "pers_sf": pers_sf,
+        }
+    check("saved buyer demand measures commercial supply only and never counts or offers personal-use beds, even with Forecast on All or Personal",
+          bool(pers_dem) and pers_dem["all_link"] and pers_dem["pers_link"]
+          and "25 bunches short" in (pers_dem["all_week"] or "") and "25 bunches short" in (pers_dem["pers_week"] or "")
+          and "new-ground-2" not in (pers_dem["all_beds"] or []) and "new-ground-2" not in (pers_dem["pers_beds"] or [])
+          and "of the 25 bunches short" in pers_dem["all_sf"] and "5 bunches still short" in pers_dem["all_sf"]
+          and "of the 25 bunches short" in pers_dem["pers_sf"] and "5 bunches still short" in pers_dem["pers_sf"], pers_dem)
+
+    # 8. Fractional existing and added supply round together (haveRaw + addRaw) so "fills" / "still short" agree with Forecast after Plant
+    frac_res = None
+    if jul:
+        # 13 ft on new-ground-1 yields 8.775 bunches raw (8 shown); shade-house-1 (8 ft) adds 5.4 raw (5 shown); combined 14.175 -> 14 shown!
+        page.evaluate("""w => { LRFApp.addPlantings([{ id: 'test-frac-cil', bedId: 'new-ground-1', cropId: w.crop, date: '2027-06-02', ft: 13 }], 'Test fractional cilantro', { quiet: true }); }""", jul)
+        page.wait_for_timeout(400)
+        page.evaluate(click_week, [jul["crop"], jul["from"]]); page.wait_for_timeout(350)
+        page.fill(hook("fc-target"), "14"); page.wait_for_timeout(200)
+        frac_link = press(page, hook("fc-openings"), 500)
+        frac_read = page.evaluate(READ) if frac_link else None
+        sh = next((r for r in (frac_read["rows"] if frac_read else []) if r["bed"] == "shade-house-1"), None)
+        after_amt = None
+        if sh:
+            press(page, f'{hook("openings-row")}[data-opening="{sh["id"]}"] {hook("openings-plant")}', 500)
+            after_amt = page.evaluate("""w => { const m = LRFHarvestView.model('commercial'), r = m.rows.find(x => x.key === w.key);
+              return r ? LRFForecast.sendShown(LRFForecast.sum(r.days, m.index(LRFEngine.s2d(w.from)), m.index(LRFEngine.s2d(w.to))), w.unit) : 0; }""", jul)
+            if not press(page, hook("fc-from-undo"), 400):
+                page.evaluate("LRFApp.undo()"); page.wait_for_timeout(300)
+            page.keyboard.press("Escape"); page.wait_for_timeout(200)
+        else:
+            press(page, hook("openings-done"), 200)
+        page.evaluate("LRFApp.undo()"); page.wait_for_timeout(400)
+        frac_res = {"link": frac_link, "sh": sh, "after_amt": after_amt}
+    check("fractional existing and added supply round together so fills and still short match Forecast after Plant",
+          bool(frac_res) and frac_res["link"] and bool(frac_res["sh"]) and frac_res["after_amt"] == 14
+          and "fills the 6 bunches short" in frac_res["sh"]["amt"] and "still short" not in frac_res["sh"]["amt"], frac_res)
+
+    # 9. Opening, looking, closing and Undoing leave the plan unchanged
     check("opening, looking, closing and Undoing on June 2, 2027 leave the plan unchanged",
           page.evaluate("JSON.stringify(LRFApp.state.plan)") == plan0)
     ctx.close()

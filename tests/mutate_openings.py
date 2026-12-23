@@ -47,7 +47,7 @@ PAGE = [
  ("#748: the week's list keeps the general order, not what each adds", OP, "if (week.ranked) out.sort((a, b) => b.adds - a.adds);", ""),
  ("#748: a row's figure for the week is its whole season's", OP, "k.adds.set(key, w.grain === 'day' ? F.shown(n) : F.sendShown(n, w.unit));", "k.adds.set(key, n > 0 ? fit.units : 0);"),
  ("#748: a week asked as commercial counts a personal bed", SU, "const use = options.use === 'commercial' || options.use === 'personal' ? options.use : 'all';", "const use = 'all';"),
- ("#748: with nothing marked for personal use, a bed marked personal still supplies a week", HV, "use: model().personal ? shownModel().use : 'commercial' }", "use: shownModel().use }"),
+ ("#748: with nothing marked for personal use, a bed marked personal still supplies a week", HV, "target > 0 ? 'commercial' : model().personal ? shownModel().use : 'commercial' }", "target > 0 ? 'commercial' : shownModel().use }"),
  ("#748: Show all dates keeps the week", OP, "onclick: () => set({ week: null }) }, 'Show all dates')", "onclick: () => set({}) }, 'Show all dates')"),
  ("Codex on #121: text that names no crop leaves the box saying it while the list stays on the old crop", OP, "if (v && !c) { input.value = crop ? crop.name : ''; input.select(); note.hidden = true; return; }", "if (v && !c) return;"),
  ("a crop typed by the start of its name is not taken", OP, "(starts.length === 1 ? starts[0] : null)", "null"),
@@ -65,11 +65,13 @@ PAGE = [
  ("#1214: transplant nursery lead time is ignored against today", SU, "if (minSow) {\n      const start = r.sow || r.field;", "if (minSow) {\n      const start = r.field;"),
  ("#1214: the summer note is dropped", SU, "if (summer) base.summer = summer;", ""),
  ("#1214: week mode uses each opening's default date instead of searching", OP, "fit = week ? weekFit(o, view.cropId, week) : cropFit(o, view.cropId);", "fit = cropFit(o, view.cropId);"),
- ("#1214: remaining shortfall is dropped when a target or buyer demand is known", OP, "if (short > 0) {", "if (false && short > 0) {"),
+ ("#1214: remaining shortfall is dropped when a target or buyer demand is known", OP, "if (gap && gap.short > 0) {", "if (false && gap && gap.short > 0) {"),
  ("#1214: untracked seed stock is reported as short", SU, "if (hasUntracked) return info;", "if (false && hasUntracked) return info;"),
  ("#1214: confirmed seed short warning is dropped", OP, "if (st.state === 'short') {", "if (false && st.state === 'short') {"),
  ("#1214: Plant from a Forecast week stays in Openings instead of returning to Forecast", OP, "if (view.week) {", "if (false && view.week) {"),
  ("#1214: On the map opens Timeline instead of Map", OP, "if (App.state.view !== 'map') App.setView('map');", "if (App.state.view !== 'timeline') App.setView('timeline');"),
+ ("#1214: buyer demand uses Forecast's personal or all view instead of commercial", HV, "target > 0 ? 'commercial' : model().personal ? shownModel().use : 'commercial'", "model().personal ? shownModel().use : 'commercial'"),
+ ("#1214: still short rounds existing and added supply separately instead of combining raw supply", OP, "const after = roundWeek(gap.haveRaw + (t.addsRaw || 0), w);", "const after = gap.have + adds;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

@@ -106,14 +106,15 @@
     }
     return k.adds.get(key);
   }
-  /** How much the period is still short against buyer demand or a typed target; null when no target is known. */
-  function weekShort(w) {
+  const roundWeek = (n, w) => (w.grain === 'day' ? F.shown(n) : F.sendShown(n, w.unit));
+  /** Current target, raw existing supply, and rounded gap for the period; null when no target is known. */
+  function weekGap(w) {
     if (!w || !(w.target > 0)) return null;
     const seen = App.seenEngine();
     const haveRaw = F.spanSupply(F.kept(seen, { year: App.planYear(), use: w.use }), seen, w.key, w.from, w.to, { use: w.use }).available;
-    const have = w.grain === 'day' ? F.shown(haveRaw) : F.sendShown(haveRaw, w.unit);
-    const gap = Math.round((w.target - have) * 1e6) / 1e6;
-    return gap > 1e-6 ? gap : 0;
+    const have = roundWeek(haveRaw, w);
+    const short = Math.round((w.target - have) * 1e6) / 1e6;
+    return { target: w.target, haveRaw, have, short: short > 1e-6 ? short : 0 };
   }
   /** True when even sowing today (with nursery lead time for a transplant) could not reach the period's last day. */
   function neededBeforeToday(eng, cropId, w, todayIso) {
@@ -188,7 +189,7 @@
       neededBeforeToday(k.eng, view.cropId, week, k.today)
       || k.all.some(o => { const fit = weekFit(o, view.cropId, week, null); return !!fit && addsIn(o, fit) > 0; })
     );
-    return { list: out, counts, total, fitting, elsewhere, past, short: weekShort(week) };
+    return { list: out, counts, total, fitting, elsewhere, past, gap: weekGap(week) };
   }
 
   // ── the sheet ──
@@ -245,8 +246,8 @@
   function draw(first) {
     if (!sheet) return;
     const keep = first ? view.scroll : list.scrollTop;
-    const eng = App.state.engine, { list: shown, counts, total, fitting, elsewhere, past, short } = rows(), crop = view.cropId ? eng.crop(view.cropId) : null;
-    const week = view.week, groups = (App.state.plan.lrfNext || {}).groups;
+    const eng = App.state.engine, { list: shown, counts, total, fitting, elsewhere, past, gap } = rows(), crop = view.cropId ? eng.crop(view.cropId) : null;
+    const week = view.week, groups = (App.state.plan.lrfNext || {}).groups, short = gap ? gap.short : null;
     const bed = view.bedId ? eng.bedOf(view.bedId) : null;
     const fromDate = view.from ? E.s2d(view.from) : null;
     const mineWord = A().state.O.mine ? 'on your crop list' : 'in the library', hidden = crop || bed ? 0 : total - fitting;
@@ -284,7 +285,7 @@
     list.classList.toggle('one', !!crop);
     const ans = answer && answer.eng === eng ? answer : null;
     if (!ans) answer = null;
-    shown.forEach((x, i) => { if (ans && ans.at === i) list.append(answerRow(ans)); list.append(row(x, short)); });
+    shown.forEach((x, i) => { if (ans && ans.at === i) list.append(answerRow(ans)); list.append(row(x, gap)); });
     if (ans && ans.at >= shown.length) list.append(answerRow(ans));
     if (!shown.length) list.append(h('p.op-none', { dataset: { hook: 'openings-empty' } }, week
       ? weekEmptyWords(week, elsewhere, past)
@@ -359,7 +360,7 @@
       near.map((x, i) => x ? h('i.op-near', { style: { ...x, '--crop': eng.cropColor((i ? o.before : o.after).r.c) } }) : null),
       h('i.op-span', { style: at(o.from, E.addDays(o.to, 1)) || {} }), mark);
   }
-  function row(x, short) {
+  function row(x, gap) {
     const eng = App.state.engine, o = x.o, fitDate = view.week && x.fit ? x.fit.p.date : '';
     const around = [o.after ? `after ${lower(o.after.r.c)}` : null, o.before ? `before ${lower(o.before.r.c)}` : null].filter(Boolean).join(' · ') || (o.planted ? (o.rests ? 'until the bed rests' : 'nothing after it') : 'nothing planned this season');
     const fits = h('div.op-fits', { dataset: { opening: o.id } }), more = h('span.op-more-slot');
@@ -371,7 +372,7 @@
         h('span.op-bed', App.bedLabel(o.bed)), h('span.op-around', around)), mapBtn, more),
       h('span.op-when', h('b', span(o.from, o.to)), h('span.op-size', `${num(o.days)} days · ${o.whole ? `${num(o.length, 1)} ft` : `${num(o.length, 1)} of ${num(o.cap, 1)} ft`}`), seasonBar(eng, o)),
       fits);
-    if (x.fit) fillFits(fits, o, [x.fit], true, 1, x.adds, short);
+    if (x.fit) fillFits(fits, o, [x.fit], true, 1, x.adds, gap);
     else if (x.any === false) fillFits(fits, o, [], false);
     else if (observer) { fits.classList.add('waiting'); observer.observe(fits); }
     else fillFits(fits, o, fitsOf(o).slice(0, 3), false);
@@ -394,11 +395,12 @@
   };
   const frostWords = t => (t.r.frostCut ? `frost: ${num(t.r.harvestDays)} of ${num(t.r.frostCut.plannedDays)} days` : 'frost');
   const summerWords = t => (t.r && t.r.blackoutDays > 0 ? `summer: ${num(t.r.blackoutDays)} of ${num(E.dayDiff(t.r.last, t.r.first) + 1)} days` : 'summer heat');
-  function weekWords(adds, short, crop, groups) {
+  function weekWords(adds, t, gap, crop, groups) {
     const w = view.week, addsStr = amount({ units: adds, unit: w.unit }, crop, groups);
-    if (short > 0) {
-      const shortStr = exactAmount(short, w.unit, crop, groups);
-      const left = Math.round((short - adds) * 1e6) / 1e6;
+    if (gap && gap.short > 0) {
+      const shortStr = exactAmount(gap.short, w.unit, crop, groups);
+      const after = roundWeek(gap.haveRaw + (t.addsRaw || 0), w);
+      const left = Math.max(0, Math.round((gap.target - after) * 1e6) / 1e6);
       if (left > 1e-6) return `${addsStr} of the ${shortStr} short · ${exactAmount(left, w.unit, crop, groups)} still short · `;
       return `${addsStr} this ${w.grain} · fills the ${shortStr} short · `;
     }
@@ -426,7 +428,7 @@
     if (k.mine && k.lib.get(o.id)) return 'Nothing on your crop list fits here.';
     return k.mine ? 'No crop fits here, on your crop list or in the library.' : 'No crop in the library fits here.';
   }
-  function fillFits(host, o, list3, one, total, adds, gapShort) {
+  function fillFits(host, o, list3, one, total, adds, gap) {
     const eng = App.state.engine, groups = (App.state.plan.lrfNext || {}).groups, readOnly = !!App.windowState(), weekMode = !!view.week;
     clear(host);
     host.style.gridAutoRows = weekMode ? 'auto' : '';
@@ -441,7 +443,7 @@
           root.LRFThumbs.el({ cropId: crop.id, color: eng.cropColor(crop), label: crop.name, size: 28 }),
           h('span.op-crop-copy', h('b', crop.name),
             h('small', { style: wrapStyle },
-              adds ? h('b', { style: wrapStyle, dataset: { hook: 'openings-week-amount' } }, weekWords(adds, gapShort, crop, groups)) : null,
+              adds ? h('b', { style: wrapStyle, dataset: { hook: 'openings-week-amount' } }, weekWords(adds, t, gap, crop, groups)) : null,
               `${sowLead}in ${day(t.r.field)}`,
               short ? h('span.op-short', { dataset: { hook: 'openings-short' }, title: 'The plan has little or none of it while this would be picked' }, h('i', { 'aria-hidden': 'true' }), 'fills a short week') : null,
               t.frost ? h('span.op-frost', { dataset: { hook: 'openings-frost' }, title: UI.plainDays(t.frost) }, frostWords(t)) : null,

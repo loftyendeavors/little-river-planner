@@ -778,8 +778,8 @@
     const eng = App.state.engine, S = root.LRFSuccession, c = eng.crop(row.cropId);
     if (!root.LRFOpenings || !S || !c || part === 'carried' || !S.candidates(eng, false).includes(c)) return false;
     if (target > 0) {
-      const useNow = model().personal ? shownModel().use : 'commercial';
-      const have = F.spanSupply(F.kept(App.seenEngine(), { year: App.planYear(), use: useNow }), App.seenEngine(), row.key, col.start, col.end, { use: useNow }).available;
+      const haveRaw = F.spanSupply(model('commercial'), App.seenEngine(), row.key, col.start, col.end, { use: 'commercial' }).available;
+      const have = grain === 'day' ? F.shown(haveRaw) : F.sendShown(haveRaw, row.unit);
       if (target > have + 1e-9) return true;
     }
     if (grain === 'week') {
@@ -850,7 +850,12 @@
     const drawOpenings = () => {
       clear(openingsSlot);
       if (!shortHere(row, col, part, targetNow())) return;
-      openingsSlot.append(h('p.hv-openings', h('button.link', { type: 'button', dataset: { hook: 'fc-openings' }, title: `The openings where ${row.name.toLowerCase()} would supply this ${grain}, with what each would add`, onclick: () => { const target = targetNow(); close(); root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: col.start, to: col.end, grain, label: colTitle(col), target, part, use: model().personal ? shownModel().use : 'commercial' } }); } }, 'Openings that fit')));
+      openingsSlot.append(h('p.hv-openings', h('button.link', { type: 'button', dataset: { hook: 'fc-openings' }, title: `The openings where ${row.name.toLowerCase()} would supply this ${grain}, with what each would add`, onclick: () => {
+        const typed = targetNow(), demand = grain === 'week' ? buyerDemand(row, col.key).reduce((n, x) => n + x.amount, 0) : 0;
+        const target = typed ?? (demand > 0 ? demand : null);
+        close();
+        root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: col.start, to: col.end, grain, label: colTitle(col), target, part, use: target > 0 ? 'commercial' : model().personal ? shownModel().use : 'commercial' } });
+      } }, 'Openings that fit')));
     };
     drawOpenings();
     if (planning && planning.target) planning.target.addEventListener('input', drawOpenings);
@@ -887,6 +892,7 @@
   /** Reopen a Forecast period popup (the way back from Openings after Plant, and after Undo there). */
   function showPeriod(week, opts = {}) {
     if (!week) return false;
+    if (week.use === 'commercial' && use === 'personal') { use = 'commercial'; dirty = true; }
     if (App.state.view !== 'harvest') App.setView('harvest');
     if (dirty) render();
     const m = shownModel();
