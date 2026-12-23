@@ -630,11 +630,16 @@
     return base.filter(p => p.toLowerCase() !== asked);
   }
 
+  // Her own voice is made by the farm's service. A customer or a price never goes there: the device's voice says those.
+  function aloud(text, opts) {
+    const s = A.state.plan ? service() : null;
+    root.LRFScoutDay.speak(text, { ...opts, service: s && !keptHere(text) ? s : null });
+  }
+
   function speakTurn(t, opts = {}) {
     if (!t?.speech || bar.hidden) return;
     stopVoice?.();
-    const dayMod = root.LRFScoutDay;
-    dayMod.speak(t.speech, {
+    aloud(t.speech, {
       control: t.listenBtn || null,
       token: t.id,
       quiet: opts.quiet !== false,
@@ -658,7 +663,7 @@
       dayMod.prepare();
       if (dayMod.currentToken() === t.id) return dayMod.stop();
       if (t.onListen) return t.onListen(btn);
-      dayMod.speak(t.speech, { control: btn, token: t.id, quiet: false });
+      aloud(t.speech, { control: btn, token: t.id, quiet: false });
     };
     t.listenBtn = btn;
     if (active) dayMod.setControl(t.id, btn);
@@ -1510,7 +1515,7 @@
     const holdTimer = spoken
       ? setTimeout(() => {
           if (request === ctl && !ctl.signal.aborted && !bar.hidden) {
-            root.LRFScoutDay.speak('Let me look.', { quiet: true });
+            aloud('Let me look.', { quiet: true });
           }
         }, 1000)
       : 0;
@@ -1662,7 +1667,7 @@
       onListen: btn => {
         if (!fresh(state)) return stale(null);
         const cur = turns.find(t => t.listenBtn === btn);
-        dayMod.speak(speech, { control: btn, token: cur?.id || null, quiet: false });
+        aloud(speech, { control: btn, token: cur?.id || null, quiet: false });
       },
     };
     if (q == null) updateTurn(nodes, turnOpts);
@@ -1734,7 +1739,7 @@
       else cur.nodes.push(note);
     }
     render(false);
-    if (spoken && msg) root.LRFScoutDay.speak(msg, { quiet: true });
+    if (spoken && msg) aloud(msg, { quiet: true });
   }
 
   function parseDraftFor(text, spoken) {
@@ -2053,7 +2058,7 @@
   let writing = null;
 
   function speakAway(note, followUp = false) {
-    if (!service() || !root.LRFRiverWalk.canRecord()) {
+    if (!service() || !(root.LRFScoutVoice.canHear() || root.LRFRiverWalk.canRecord())) {
       if (!followUp) meanwhile('On-device speech unavailable', note);
       return;
     }
@@ -2083,6 +2088,7 @@
     if (document.hidden) return followUp ? undefined : comeBack();
     if (!followUp) meanwhile('Starting the microphone…');
     micOn(true);
+    if (root.LRFScoutVoice.canHear()) return hearLive(followUp);
     stopVoice = root.LRFRiverWalk.record(
       () => {
         if (!followUp) meanwhile('Listening…', 'Stop talking when done, or press the square. Up to 20 seconds.');
@@ -2096,6 +2102,46 @@
       },
       { followUp }
     );
+  }
+
+  // The live line: the words come when he has stopped talking. After her own question the review stays on the screen, and silence ends it.
+  function hearLive(followUp) {
+    let on = true;
+    const over = () => {
+      if (stopVoice === stop) stopVoice = null;
+    };
+    const live = root.LRFScoutVoice.hear(service(), {
+      patience: followUp ? 6000 : 0,
+      began: () => {
+        if (!followUp) meanwhile('Listening…', 'Stop talking when done, or press the square. Up to 20 seconds.');
+      },
+      words: text => {
+        if (on && !followUp && text) meanwhile('Listening…', text);
+      },
+      ended: (reason, more) => {
+        on = false;
+        micOn(false);
+        if (!more) over();
+        if (followUp) return;
+        if (reason) meanwhile('Microphone off', reason);
+        else if (more) meanwhile('Writing it down…');
+        else resetBody();
+      },
+      heard: (text, cut) => {
+        over();
+        heard(text, cut);
+      },
+      clip: (blob, cut) => {
+        over();
+        writeDown(blob, followUp, cut);
+      },
+    });
+    const stop = reason => {
+      live(reason);
+      over();
+    };
+    stop.finish = live.finish;
+    stopVoice = stop;
   }
 
   function failFollowUp() {

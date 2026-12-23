@@ -147,6 +147,7 @@ window.LRFScoutDay = (() => {
     }
   }
   function prepare() {
+    window.LRFScoutVoice?.wake();
     const synth = window.speechSynthesis;
     if (!synth) return;
     try {
@@ -167,7 +168,8 @@ window.LRFScoutDay = (() => {
     const voices = (synth?.getVoices?.() || []).filter(v => v.localService && /^en(?:[-_]|$)/i.test(v.lang));
     return voices.find(v => v.default) || voices[0] || null;
   }
-  // One speech path for Scout (#1210, #1216, #1217). Selects an installed local English voice explicitly.
+  // One speech path for Scout (#1210, #1216, #1217). With opts.service she speaks in her own voice, made there; without it, or when that
+  // can't be reached, in an installed local English voice, chosen explicitly. onDone(true) only when she has said it to its end.
   function speak(text, controlOrOpts) {
     stop();
     const isEl = controlOrOpts && typeof controlOrOpts === 'object' && 'textContent' in controlOrOpts && !('control' in controlOrOpts);
@@ -182,6 +184,7 @@ window.LRFScoutDay = (() => {
     }
     return new Promise(resolve => {
       let utter = null;
+      let hush = null;
       let waitTimer = 0;
       let onVoices = null;
       let settled = false;
@@ -220,6 +223,7 @@ window.LRFScoutDay = (() => {
         const hadUtter = !!utter;
         utter = null;
         done(false);
+        hush?.();
         if (hadUtter) {
           try {
             synth?.cancel?.();
@@ -255,31 +259,38 @@ window.LRFScoutDay = (() => {
         }
       };
 
+      const local = () => {
+        if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') return unavailable();
+        let rawVoices = [];
+        try {
+          rawVoices = synth.getVoices ? synth.getVoices() : [];
+        } catch (_) {
+          return unavailable();
+        }
+        if (!rawVoices.length && typeof synth.addEventListener === 'function') {
+          onVoices = () => {
+            clearWait();
+            begin();
+          };
+          synth.addEventListener('voiceschanged', onVoices);
+          waitTimer = setTimeout(() => {
+            clearWait();
+            begin();
+          }, 600);
+          return;
+        }
+        begin();
+      };
+
       halt = cancel;
-      if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') {
-        unavailable();
-        return;
-      }
-      let rawVoices = [];
-      try {
-        rawVoices = synth.getVoices ? synth.getVoices() : [];
-      } catch (_) {
-        unavailable();
-        return;
-      }
-      if (!rawVoices.length && typeof synth.addEventListener === 'function') {
-        onVoices = () => {
-          clearWait();
-          begin();
-        };
-        synth.addEventListener('voiceschanged', onVoices);
-        waitTimer = setTimeout(() => {
-          clearWait();
-          begin();
-        }, 600);
-        return;
-      }
-      begin();
+      if (!opts.service) return local();
+      if (activeControl) activeControl.textContent = 'Stop';
+      hush = window.LRFScoutVoice.say(opts.service, spoken, how => {
+        hush = null;
+        if (settled) return;
+        if (how) done(true);
+        else local();
+      });
     });
   }
   function page(data, offset) {
