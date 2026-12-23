@@ -324,19 +324,24 @@ t('nothing that can send to a controller accepts an opened: false or starting va
           assert.equal(adv.canSend, !advShouldBlock, `advise.canSend mismatch for ${crop} daysIn=${daysIn} sun=${sun} lean=${lean}`);
           assert.equal(adv.blockedBy.length > 0, advShouldBlock, `advise.blockedBy mismatch for ${crop}`);
 
-          for (const pace of [-1, 0, 1]) {
-            const clim = F.climateFor(unitFor(crop, daysIn), { sun, lean, pace });
-            const fakeWeek = { gardenId: `g-${crop}`, date: DATE, envelope: F.climateEnvelope(unitFor(crop, daysIn), { lean, pace }), rows: { climate: clim } };
+          // the week's move is refused by its own figure in the guide, whichever move it is
+          for (const key of lean ? [] : [null, 'leanStep', 'paceStep', 'coolStep', 'nightStep', 'dayStep']) {
+            if (key && !gc.climate[key]) {
+              continue;
+            }
+            const step = key && { id: 'days', night: 0, day: 1, crop, path: `climate.${key}` };
+            const clim = F.climateFor(unitFor(crop, daysIn), { sun, step });
+            const fakeWeek = { gardenId: `g-${crop}`, date: DATE, move: { first: { lands: {} } }, envelope: F.climateEnvelope(unitFor(crop, daysIn), { step }), rows: { climate: clim } };
             const houses = F.toHouses(fakeWeek);
             const allEntries = [
               ...advEntries,
               gc.bounds.flowerFloor || gc.bounds.flowerDrop,
               gc.bounds.flowerDrop,
-              ...(pace ? [gc.climate.paceStep] : [])
+              ...(key ? [gc.climate[key]] : [])
             ];
             const shouldBlock = allEntries.some(isBlocked);
-            assert.equal(clim.canSend, !shouldBlock, `climateFor.canSend mismatch for ${crop} daysIn=${daysIn} pace=${pace}`);
-            assert.equal(houses.canSend, !shouldBlock, `toHouses.canSend mismatch for ${crop} daysIn=${daysIn} pace=${pace}`);
+            assert.equal(clim.canSend, !shouldBlock, `climateFor.canSend mismatch for ${crop} daysIn=${daysIn} step=${key}`);
+            assert.equal(houses.canSend, !shouldBlock, `toHouses.canSend mismatch for ${crop} daysIn=${daysIn} step=${key}`);
             assert.equal(houses.blockedBy.length > 0, shouldBlock, `toHouses.blockedBy mismatch for ${crop}`);
           }
         }
@@ -349,8 +354,8 @@ t('nothing that can send to a controller accepts an opened: false or starting va
   assert.equal(tomAdv.canSend, false);
   assert.ok(tomAdv.blockedBy.every(b => b.opened === false));
 
-  const pepPace0 = F.climateFor(unitFor('pepper', 30), { sun: 0.5, lean: 0, pace: 0 });
-  const pepPace1 = F.climateFor(unitFor('pepper', 30), { sun: 0.5, lean: 0, pace: 1 });
+  const pepPace0 = F.climateFor(unitFor('pepper', 30), { sun: 0.5 });
+  const pepPace1 = F.climateFor(unitFor('pepper', 30), { sun: 0.5, step: { id: 'faster', night: 1, day: 1, crop: 'pepper', path: 'climate.paceStep' } });
   assert.equal(pepPace0.canSend, true);
   assert.equal(pepPace1.canSend, false);
   assert.ok(pepPace1.blockedBy.some(b => b.path === 'climate.paceStep' && b.kind === 'starting'));
@@ -362,7 +367,7 @@ t('nothing that can send to a controller accepts an opened: false or starting va
       { plantingId: 'p2', crop: 'pepper', weight: 100, ageDays: 30, method: 'soil' }
     ]
   };
-  assert.equal(F.climateFor(mixedUnit, { sun: 0.5, lean: 0, pace: 0 }).canSend, false);
+  assert.equal(F.climateFor(mixedUnit, { sun: 0.5 }).canSend, false);
 });
 
 // ── 6. No crop steering/climate/water-model figure table in any other js/ file ──
@@ -418,8 +423,8 @@ t('no crop steering, climate or water-model figure table sits in any other file 
   if (/\bconst\s+CROP_WORK\s*=\s*\{\s*thinClusters\s*:/.test(farmcoreCode)) {
     findings.push('js/farmcore.js still holds inline CROP_WORK');
   }
-  if (/\bconst\s+PACE_STEP\s*=\s*\d/.test(farmcoreCode)) {
-    findings.push('js/farmcore.js still hardcodes numeric PACE_STEP');
+  if (/\bconst\s+size\s*=\s*\d/.test(farmcoreCode)) {
+    findings.push('js/farmcore.js hardcodes the size of a climate move');
   }
 
   // Broad check across every other js/ file: no crop-keyed numeric table ({ tomato: ..., pepper: ... } or { tomato: ..., cucumber: ... })
@@ -483,13 +488,14 @@ t('tomato advice matches the Dec 16 guide on dull, mixed and bright days, settli
 
   // Farmcore pace step (2.5 °F = middle of 2–3 °F) and flower/flowering floors (60 / 64 °F)
   const tomUnit = { id: 'climate:t', occupants: [{ plantingId: 'p1', crop: 'tomato', weight: 100, ageDays: 30, method: 'soil' }] };
-  const pPlus = F.climateFor(tomUnit, { sun: 0, lean: 0, pace: 1 });
-  assert.deepEqual([pPlus.night.target, pPlus.dayHeat.target, pPlus.day.target, pPlus.night.layers.pace], [65, 68.5, 72.5, 2.5]);
-  const pMinus2 = F.climateFor(tomUnit, { sun: 0, lean: 0, pace: -2 });
+  const by = n => ({ id: 'faster', night: n, day: n, crop: 'tomato', path: 'climate.paceStep' });
+  const pPlus = F.climateFor(tomUnit, { sun: 0, step: by(2.5) });
+  assert.deepEqual([pPlus.night.target, pPlus.dayHeat.target, pPlus.day.target, pPlus.night.layers.move], [65, 68.5, 72.5, 2.5]);
+  const pMinus2 = F.climateFor(tomUnit, { sun: 0, step: by(-5) });
   assert.deepEqual([pMinus2.night.target, pMinus2.dayHeat.target, pMinus2.day.target], [60, 64, 65]);
   assert.equal(pMinus2.night.layers.protection, 2.5);
   assert.equal(pMinus2.dayHeat.layers.protection, 3);
-  assert.deepEqual(F.climateEnvelope(tomUnit, { lean: 0, pace: 0 }), { night: [62.5, 64.5], day: [70, 75], dayHeat: [66, 70] });
+  assert.deepEqual(F.climateEnvelope(tomUnit, {}), { night: [62.5, 64.5], day: [70, 75], dayHeat: [66, 70] });
 
   if (eng) {
     const wA = F.weekPlan({ engine: eng, gardenId: HA, date: DATE, state: { lastCheckin: DATE }, forecast: { sun: 0 } });
@@ -521,7 +527,7 @@ t('pepper and cucumber targets, bounds, settling, pace step, depletionP and Kc s
   assert.deepEqual(cukeBright.set, { daysp1: 81, nitsp1: 76, difsp1: 76 });
   assert.deepEqual([cukeSettle.settling, cukeSettle.targets.night, cukeSettle.targets.day], [true, 75, 75]);
 
-  assert.deepEqual([F.PACE_STEP.pepper, F.PACE_STEP.cucumber], [1, 1]);
+  assert.deepEqual([G.crops.pepper.climate.paceStep.value, G.crops.cucumber.climate.paceStep.value], [1, 1]);
   assert.deepEqual([F.depletionP('pepper', 5), F.depletionP('cucumber', 5)], [0.3, 0.5]);
   assert.deepEqual(F.KC.pepper, { ini: 0.6, mid: 1.05, end: 0.9, stages: [25, 35, 40, 20] });
   assert.deepEqual(F.KC.cucumber, { ini: 0.6, mid: 1.0, end: 0.75, stages: [20, 30, 40, 15] });
@@ -689,7 +695,6 @@ t('walk feeding signs and fruit troubles (#1088): all 16 can be recorded as diso
       date: '2027-06-28',
       links: { [HA]: { method: 'bag' } },
       levers: ['climate', 'water', 'feed'],
-      last: { lever: 'water', direction: 'fruit', answered: false },
       state: { lastCheckin: '2027-06-21' },
       forecast: { sun: 0.5 },
       feedWeek: { d1: { ppmAtEtc: 150, etcIn: 1, plannedIn: 1, ppmNow: 150, ratioNow: 100 } }

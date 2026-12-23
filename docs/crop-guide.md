@@ -29,6 +29,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|
 | Day step per lean | 3 °F | sourced, not yet opened | 2026-12-15 | New England guide (tomato) (Toward fruit, day-night spread raised up to 9 °F (three steps of 3); toward leaf, day lowered and never under dull vent-at) |
 | 24-hour average moves by | 2 to 3 °F | sourced, not yet opened | 2026-12-15 | Alberta commercial greenhouse tomato production (2 to 3 °F at a time) |
+| Cooler day and night, a move | 2 °F | sourced, not yet opened | 2026-12-15 | Alberta commercial greenhouse tomato production (The low end of 2 to 3 °F at a time) |
 
 ### Hard bounds
 
@@ -91,6 +92,8 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|
 | Day step per lean | 0 °F | sourced, opened | 2026-12-14 | Alberta production of sweet bell peppers (No DIF step given: source steers peppers by fruit load and 24-hour average) |
 | 24-hour average moves by | 1 °F | starting value | 2026-12-15 | Starting value, no source |
+| Warmer nights, a move | 3 °F | starting value | 2026-12-23 | Starting value, no source |
+| Cooler day and night, a move | 3 °F | starting value | 2026-12-23 | Starting value, no source |
 
 ### Hard bounds
 
@@ -141,6 +144,9 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|
 | Day step per lean | 0 °F | sourced, opened | 2026-12-14 | Purdue ID-521-W (greenhouse cucumber) (No DIF step given) |
 | 24-hour average moves by | 1 °F | starting value | 2026-12-15 | Starting value, no source |
+| Warmer nights, a move | 3 °F | starting value | 2026-12-23 | Starting value, no source |
+| Warmer days, a move | 3 °F | starting value | 2026-12-23 | Starting value, no source |
+| Warmer days last | 3 days | starting value | 2026-12-23 | Starting value, no source |
 
 ### Hard bounds
 
@@ -257,7 +263,6 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|---|---|
 | thinClusters | Thin new flower clusters | tomato | Leave 4 to 5 flowers on each new cluster. | starting value | 2026-12-15 | Starting value, no source |
 | lowerLeaves | Strip the lower leaves | tomato, cucumber, pepper | Take leaves off below the lowest ripening cluster. | starting value | 2026-12-15 | Starting value, no source |
-| keepLeaves | Leave the leaves on this week | tomato | Skip the usual leaf stripping. | starting value | 2026-12-15 | Starting value, no source |
 | suckers | Take off side shoots | tomato | Snap off shoots in the leaf joints while small. | starting value | 2026-12-15 | Starting value, no source |
 | removeAffected | Remove affected leaves | tomato, cucumber, pepper | Bag them and take them out of the house. | sourced, not yet opened | 2026-12-15 | Disease risk notes (issue #349) |
 | topPlants | Top the plants | tomato | Pinch out each head above the last cluster, and the flowers that have not set. | sourced, not yet opened | 2026-12-15 | Produce Grower, "Tomatoes 101, part II"; CropKing |

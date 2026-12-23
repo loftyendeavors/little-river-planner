@@ -780,7 +780,7 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
@@ -841,6 +841,29 @@
                 note(`${here}.photos`, 'a problem has an invalid photo list or more than three photos');
               }
             }
+            if (part === 'answers') {
+              if (typeof row.walk !== 'string' || !row.walk.includes('|')) {
+                note(`${here}.walk`, 'an answer does not name the walk it answers');
+              } else {
+                const idx = row.walk.lastIndexOf('|');
+                const originGarden = row.walk.slice(0, idx);
+                const originDay = row.walk.slice(idx + 1);
+                if (!originGarden || (walk.gardenId && originGarden !== walk.gardenId)) {
+                  note(`${here}.walk`, 'an answer names a walk from another house');
+                }
+                if (!(originDay.length === 10 && isDay(originDay))) {
+                  note(`${here}.walk`, `an answer names a walk day that does not read as one (${originDay})`);
+                } else if (dated && walk.date < originDay) {
+                  note(`${here}.walk`, 'an answer is dated before the problem was found');
+                }
+              }
+              if (typeof row.find !== 'string' || !row.find.trim()) {
+                note(`${here}.find`, 'an answer does not name the problem');
+              }
+              if (!['gone', 'better', 'same', 'worse'].includes(row.answer)) {
+                note(`${here}.answer`, `an answer is not gone, better, same or worse (${row.answer})`);
+              }
+            }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
             outside(`${here}.headMm`, row.headMm, 0, 40, 'a head in millimetres');
             outside(`${here}.headScale`, row.headScale, -2, 2, 'a head against the pictures');
@@ -853,6 +876,10 @@
       }
       for (const [key, week] of entriesOf(book, 'weeks')) {
         for (const part of ['read', 'call', 'intent']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);
+        const move = isObj(week.intent) ? week.intent.move : null;
+        if (given(move) && !(isObj(move) && ['climate', 'water', 'feed', 'hand'].includes(move.lever) && [1, -1].includes(move.dir) && move.id && move.crop)) {
+          note(`${where}.weeks.${key}.intent.move`, 'a week’s move that does not read as one');
+        }
       }
     }
     for (const [where, of] of SALES) {

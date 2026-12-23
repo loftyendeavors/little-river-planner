@@ -62,7 +62,9 @@ late-blight,weather,severity points,hours at 90% or more by temperature; 18 poin
 late-blight,what next,first blight expected,7 to 10 days after 18 points,days,umaine-lb,,one source,B
 late-blight,arrival,does not live over winter in tomato,blows in; last confirmed in Massachusetts in 2017,,um-notes,um-lb,agree,A
 septoria,weather,points a day from wet hours,"0 to 4: at 70 to 77 °F, 3 wet hours give 1, 6 give 2, 13 give 3, 21 give 4",points,ucipm-tomcast,,"one table, made for early blight; used for Septoria too",B
-septoria,weather,line,"15, 20 or 25 points",points,rut-tomcast,uconn-eb: used in New England,agree,A
+septoria,weather,first line of a season,35,points since transplanting,rut-tomcast,uconn-eb: 35 or the first week of July,agree,A
+septoria,weather,line after the first,"15, 20 or 25 points since the last spray; not usable here, no spray is recorded",points,rut-tomcast,uconn-eb: back to zero after a spray,agree,A
+septoria,weather,line by the week,"more than 11 in the last seven days, once the season has 35 and the plants five weeks in the field",points,fast-1978,plant-dis-1986: the same rule,"agree; made for early blight, read through a summary of a scan",C
 septoria,weather,temperature,60 to 80,°F,um-sep,,the UMass tomato disease sheet,B
 bacterial-spot,weather,temperature,75 to 86,°F,umn-spot,um-bs: 80 to 90,overlap,A
 bacterial-spot,weather,hours,No rule yet,,umn-spot,,high humidity and rain; no hours given,none
