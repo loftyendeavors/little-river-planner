@@ -1,4 +1,4 @@
-"""Add one crop from the Map card, on the whole bed or an explicitly chosen opening."""
+"""Add one crop from the Map card's ⋯, on the whole bed or an explicitly chosen opening."""
 import functools
 import http.server
 import json
@@ -44,8 +44,18 @@ def run(page):
           return { p, len: r.physicalLength, start: f.a0, end: f.a1, crop: r.c.id };
         });""", bed)
 
+    def open_add():
+        hook("card-more").click()
+        page.locator('[data-hook="card-menu-item"][data-act="add"]').click()
+
+    def offered():
+        hook("card-more").click()
+        n = page.locator('[data-hook="card-menu-item"][data-act="add"]').count()
+        page.keyboard.press("Escape")
+        return n
+
     def start(pick):
-        hook("bed-add-open").click()
+        open_add()
         hook("bed-add-query").fill(subject["name"])
         choice = hook("bed-add-choice").and_(page.locator(f'[data-crop="{subject["crop"]}"][data-variety="{subject["variety"]}"]'))
         if pick:
@@ -89,7 +99,7 @@ def run(page):
     js("A.setView('map'); A.setDate(E.s2d(arg.date)); LRFCard.turn(true); LRFMap.fitGarden(arg.garden); A.select({ type: 'bed', id: arg.bed });", subject)
     bed = subject["bed"]
     # #178: the picker lists every crop and variety at once, and a crop's name keeps all of its varieties, with no cut-off.
-    hook("bed-add-open").click()
+    open_add()
     want = js("""const e = S.engine, crops = e.crops().filter(c => !c.micro);
       const big = crops.slice().sort((a, b) => e.varietiesOf(b.id).length - e.varietiesOf(a.id).length)[0];
       const q = big.name.toLowerCase();
@@ -112,7 +122,7 @@ def run(page):
     hook("bed-add-query").press("Enter")
     check("the arrow keys and Enter pick from the list", f'· {want["name"]}' in page.locator(".bed-add-chosen b").inner_text())
     hook("bed-add-cancel").click()
-    hook("bed-add-open").click()
+    open_add()
     only = js("""const e = S.engine;
       for (const c of e.crops().filter(c => !c.micro)) for (const v of e.varietiesOf(c.id)) {
         const own = `${c.name} ${c.family || ''}`.toLowerCase();
@@ -195,7 +205,7 @@ def run(page):
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     check("the saved part-bed planting persists on reload", len(saved) == 2 and records(bed) == saved)
     js("A.setView('timeline'); A.select({ type: 'bed', id: arg });", bed)
-    check("the Timeline does not offer this Map action", not hook("bed-add-open").count())
+    check("the Timeline does not offer this Map action", hook("card-more").count() and not offered())
     if full.is_visible():
         full.click()
     winter = js("""const e = S.engine, b = e.bedOf(arg), y = A.planYear(), end = new Date(y, 11, 31);
@@ -213,7 +223,7 @@ def run(page):
         js("""const b = S.engine.bedOf(arg.bed);
           A.updateBeds([arg.bed], { restPeriods: [{ from: arg.date, to: arg.to }] }, 'Rest the test bed');
           A.setView('map'); A.setDate(E.s2d(arg.date)); LRFCard.turn(true); A.select({ type: 'bed', id: b.id });""", {"bed": bed, **winter})
-        hook("bed-add-open").click()
+        open_add()
         hook("bed-add-query").fill(winter["name"])
         hook("bed-add-choice").and_(page.locator(f'[data-crop="{winter["crop"]}"][data-variety=""]')).click()
         offer = hook("bed-add-next")
@@ -235,7 +245,7 @@ def run(page):
     if late:
         js("""A.updateBeds([arg.bed], { restPeriods: [{ from: arg.date, to: arg.to }] }, 'Rest the test bed');
           A.setDate(E.s2d(arg.date)); A.select({ type: 'bed', id: arg.bed });""", {"bed": bed, **late})
-        hook("bed-add-open").click()
+        open_add()
         hook("bed-add-query").fill(late["name"])
         hook("bed-add-choice").and_(page.locator(f'[data-crop="{late["crop"]}"][data-variety=""]')).click()
         offer = hook("bed-add-next")
