@@ -262,14 +262,22 @@
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
   }
+  const SONNET = 'claude-sonnet-5.6';
+  // Who answered and who was sent the words. The service turns to its older AI when Claude Sonnet can't answer; Claude may have had the words by then.
+  const sentTo = (sonnet, claude) =>
+    sonnet
+      ? 'Sent to Anthropic through Cloudflare: '
+      : 'Answered by gpt-oss-120b on Cloudflare. ' + (claude ? 'Sent there and to Anthropic: ' : 'Sent there: ');
   async function cloud(text, state) {
     const s = service();
     if (!fresh(state) || !s) return stale();
-    frame('Asking Cloudflare AI…');
+    frame('Scout is looking…');
     const ctl = (request = new AbortController());
     const timer = setTimeout(() => ctl.abort(), 45000);
     const reads = [];
-    let last = false;
+    let last = false,
+      older = false,   // Claude was slow in this question, so the rest of it goes to the older AI
+      claude = false;   // whether any of it may have reached Claude
     try {
       let data;
       for (;;) {
@@ -281,7 +289,7 @@
           cache: 'no-store',
           referrerPolicy: 'no-referrer',
           headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}) }),
+          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}), ...(older ? { older } : {}) }),
         });
         data = await res.json();
         if (request !== ctl) return;
@@ -289,6 +297,8 @@
         if (!fresh(state) || service()?.base !== s.base) return stale();
         if (res.status === 429) return frame('Daily AI limit reached', 'Local commands still work.');
         if (!res.ok) throw Error();
+        older = older || data.first === 'slow';
+        if (data.model === SONNET || (data.first && !['credits', 'budget'].includes(data.first))) claude = true;
         if (!data.look || last) break;
         // The AI names a record; the planner reads it here and sends that one back. Asking twice for the same one ends the looking.
         const got = await root.LRFScoutReads.read(data.look);
@@ -300,8 +310,8 @@
         if (reads.length >= 3) last = true;
       }
       if (typeof data.answer !== 'string' || data.answer.length > 480) throw Error();
-      frame(reads.some(r => !r.gap) ? 'Cloudflare AI · From your records' : 'Cloudflare AI · Advice only', data.answer);
-      add('small', reads.length ? 'Sent: your question and ' + reads.map(root.LRFScoutReads.told).join(', ') + '. Nothing was changed.' : 'Sent: your question only. Nothing was changed.');
+      frame(reads.some(r => !r.gap) ? 'Scout · From your records' : 'Scout · Advice only', data.answer);
+      add('small', sentTo(data.model === SONNET, claude) + (reads.length ? 'your question and ' + reads.map(root.LRFScoutReads.told).join(', ') : 'your question only') + '. Nothing was changed.');
       // A suggested workflow can be opened deliberately. Re-read every
       // parameter locally from the submitted words, never from the answer.
       if (data.topic === 'recordHarvest' || data.topic === 'countSeeds') {
@@ -328,7 +338,7 @@
       close();
       F.ask(query);
     });
-    if (service()) button('Ask Cloudflare AI once', () => cloud(text, state), 'Sends the words above and only the farm records they need. Never prices, customers or orders.');
+    if (service()) button('Ask Scout’s AI', () => cloud(text, state), 'Sends the words above and only the farm records they need to Anthropic, through your Cloudflare account. Never prices, customers, orders or invoices.');
     button('All actions', () => suggest(true));
     const ctl = (request = new AbortController());
     root.LRFRiverNav.suggest(root.LanguageModel, text, routes, ctl.signal).then(id => {

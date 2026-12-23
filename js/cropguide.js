@@ -1181,6 +1181,7 @@
     },
     leafMold: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'Yellow spots on top, olive fuzz below',
       also: 'leaf mould',
       picture: 'leaf-mold',
@@ -1193,6 +1194,7 @@
     },
     powderyMildew: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'White powder on leaves',
       also: 'powdery mildew',
       picture: 'powdery',
@@ -1204,6 +1206,7 @@
     },
     downyMildew: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'Angular yellow patches, grey underneath',
       also: 'downy mildew',
       picture: 'downy',
@@ -1319,6 +1322,7 @@
     },
     septoria: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'Septoria leaf spot',
       crops: ['tomato'],
       signals: { task: 'Take off the spotted lower leaves and bag them.' },
@@ -1329,6 +1333,7 @@
     },
     earlyBlight: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'Early blight',
       crops: ['tomato'],
       signals: { task: 'Take off the spotted lower leaves and bag them.' },

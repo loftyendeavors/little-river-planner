@@ -1477,6 +1477,7 @@
   const span = (a, names) => { const x = d(a), y = d(plus(a, 6)); return `${names[x.getMonth()]} ${x.getDate()} – ${y.getMonth() === x.getMonth() ? '' : names[y.getMonth()] + ' '}${y.getDate()}`; };
 
   function harvestSheet() {
+    wake();
     if (completion) render();
     if (isPhone()) {
       const t = $('toast');
@@ -1506,23 +1507,45 @@
       const label = [eng.crop(p.cropId)?.name, eng.variety(p.varietyId)?.name, App.bedLabel(r.b), day(r.field)].filter(Boolean).join(' · ');
       return {p,r,label};
     }).filter(Boolean);
-    let products = [];
+    // two that read the same are told apart by their rows, and by where along the bed, said first so that a narrow box keeps it
+    const alike = new Map();
+    for (const x of plantings) alike.set(x.label, (alike.get(x.label) || 0) + 1);
+    for (const x of plantings) {
+      const l = x.r.layout;
+      x.sort = x.label;
+      if (l && alike.get(x.label) > 1) x.label = [l.rowCount > 1 ? `Rows ${l.rowStart + 1}–${l.rowStart + l.rowCount}` : `Row ${l.rowStart + 1}`, l.startFt > 0 ? `from ${num(l.startFt,1)} ft` : '', x.label].filter(Boolean).join(' · ');
+    }
+    // `shown`: the planting and product last on screen; quantities typed for one never go to another (#742)
+    let products = [], shown = null;
     function quantities() {
       const item = products[product.selectedIndex], counted = item && root.LRFForecast.counted(item.unit);
+      let dropped = false;
+      if (item) {
+        const now = {id:place.value, thing:item.thing, unit:item.unit};
+        if (shown && (shown.id !== now.id || shown.thing !== now.thing || shown.unit !== now.unit)) for (const box of [marketable,culls]) {
+          if (box.value || !box.validity.valid) dropped = true;
+          box.value = '';
+        }
+        shown = now;
+      }
       for (const box of [marketable,culls]) box.step = counted ? '1' : 'any';
-      status.textContent = !marketable.validity.valid || !culls.validity.valid ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : !date.validity.valid ? 'Choose a date on or before today.' : '';
-      save.disabled = !item || !date.value || !date.validity.valid || !marketable.validity.valid || !culls.validity.valid || !((marketable.valueAsNumber || 0) + (culls.valueAsNumber || 0) > 0);
+      date.max = App.today();   // a form left open over midnight takes the new day
+      const early = item && date.value ? App.pickRefusal(place.value, date.value) : '';
+      status.textContent = !marketable.validity.valid || !culls.validity.valid ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : !date.validity.valid ? 'Choose a date on or before today.' : early || (dropped ? 'Quantities cleared: they were typed for another planting or unit.' : '');
+      save.disabled = !item || !!early || !date.value || !date.validity.valid || !marketable.validity.valid || !culls.validity.valid || !((marketable.valueAsNumber || 0) + (culls.valueAsNumber || 0) > 0);
     }
     function units() {
       products = App.harvestProducts(eng.planting(place.value));
       clear(product);
       for (const item of products) product.append(h('option', item.name + ' · ' + item.unit));
+      const again = shown && shown.id === place.value ? products.findIndex(x => x.thing === shown.thing && x.unit === shown.unit) : -1;
+      if (again >= 0) product.selectedIndex = again;
       quantities();
     }
     function list() {
-      const old = place.value, q = search.value.trim().toLowerCase(), at = d(date.value);
+      const old = place.value || (shown && shown.id), q = search.value.trim().toLowerCase(), at = d(date.value);
       const ready = r => r.first <= at && r.last >= at;
-      const choices = plantings.filter(x=>x.label.toLowerCase().includes(q)).sort((a,b)=>Number(ready(b.r))-Number(ready(a.r)) || a.label.localeCompare(b.label));
+      const choices = plantings.filter(x=>x.label.toLowerCase().includes(q)).sort((a,b)=>Number(ready(b.r))-Number(ready(a.r)) || a.sort.localeCompare(b.sort));
       clear(place);
       for (const x of choices) place.append(h('option',{value:x.p.id}, (ready(x.r) ? 'Ready · ' : '') + x.label));
       if (choices.some(x => x.p.id === old)) place.value = old;
@@ -2008,7 +2031,24 @@
     lastView = view;
     render();
   }
+  // a page left on Today goes with the day (#742): looked at on coming back, each half minute, and before a pick is entered
+  let seenToday = '';
+  function wake() {
+    const now = App.today(), was = seenToday;
+    seenToday = now;
+    if (!was || was === now) return;
+    // a day or week picked by hand stays; the one that was today, or this week, is today's now
+    if (ui.day === was) { ui.day = now; ui.week = T.monday(now); }
+    else if (!ui.day && ui.week === T.monday(was)) ui.week = T.monday(now);
+    else return;
+    if (!App.state.ready) return;
+    if (onNursery()) root.LRFTraysView.dated(ui.day || dayIn(ui.week));
+    refresh();
+  }
   function init() {
+    seenToday = App.today();
+    for (const [on, name] of [[document, 'visibilitychange'], [root, 'focus'], [root, 'pageshow']]) on.addEventListener(name, wake);
+    setInterval(wake, 30000);
     const syncShown = () => `${App.friendsFarm() ? 1 : 0}${root.LRFWaterView && root.LRFWaterView.on() ? 1 : 0}${root.LRFClimateView && root.LRFClimateView.on() ? 1 : 0}`;
     let shownSync = '';
     const onPlan = () => {
