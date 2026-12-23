@@ -172,14 +172,25 @@ def run(browser, width):
           page.locator('[data-hook="scout-needs"] .sc-row').count() <= 3 and
           "Seed counts, jobs and the season as planned" in brief_txt, brief_txt)
     ask("Read my field tasks")
-    check("field detail follows the three open plantings without changing the plan",
-          ev("said.length===1 && said[0][1] && said[0][0].includes('Juniper Crown') && said[0][0].includes('99 plants') && !said[0][0].includes('basil')") and
+    check("typed field briefing stays silent until Listen is pressed and does not change the plan",
+          ev("said.length===0") and "Juniper Crown" in body.inner_text() and "99 plants" in body.inner_text() and
           not confirm.count() and ev("LRFApp.state.undo.length")==initial)
+    body.locator('[data-hook="scout-listen"]').click()
+    check("field detail reads aloud on Listen with a local voice and switches to Stop",
+          ev("said.length===1 && said[0][1] && said[0][0].includes('Juniper Crown') && said[0][0].includes('99 plants') && !said[0][0].includes('basil')") and
+          body.locator('[data-hook="scout-listen"]').inner_text() == "Stop")
     ask("Tomorrow's briefing")
-    check("tomorrow has its own jobs", ev("said.at(-1)[0].includes('scallion') && !said.at(-1)[0].includes('basil')"))
+    check("new typed briefing stops earlier speech and stays silent until Listen", ev("said.at(-1)==='stop' && said.length===2"))
+    body.locator('[data-hook="scout-listen"]').click()
+    check("tomorrow has its own jobs when Listen is pressed", ev("said.at(-1)[0].includes('scallion') && !said.at(-1)[0].includes('basil')"))
     ev("speechSynthesis.getVoices=()=>[{lang:'en-US',localService:false}]")
     ask("Read my tasks")
-    check("text stays usable when only remote voices are installed", ev("said.at(-1)==='stop'") and "basil" in body.inner_text())
+    check("text stays usable and silent with no error when only remote voices are installed",
+          ev("said.at(-1)==='stop'") and "basil" in body.inner_text() and
+          body.locator('[data-hook="scout-listen"]').inner_text() == "Listen")
+    body.locator('[data-hook="scout-listen"]').click()
+    check("pressing Listen with only remote voices says no voice on device",
+          body.locator('[data-hook="scout-listen"]').inner_text() == "No voice on device" and "basil" in body.inner_text())
     ev("delete window.speechSynthesis")
     pick = "Hey Scout, I picked 8 lb tomatoes in House A bed 2"
     ev("""() => {
@@ -223,19 +234,22 @@ def run(browser, width):
     page.keyboard.press("Escape")
     page.keyboard.press("Alt+k")
     page.click("#pmic")
-    page.wait_for_function("document.querySelector('#pinput').value.length > 0")
-    check("the first press gets the pack once and then listens", ev("window.packAsked") == 1 and field.input_value() == pick and not confirm.count(), body.inner_text())
-    field.fill("")
+    confirm.wait_for()
+    check("the first press gets the pack once, listens, and sends the spoken words for review without saving",
+          ev("window.packAsked") == 1 and pick in body.locator(".sc-said").inner_text() and confirm.count() == 1 and ev(count) == old,
+          body.inner_text())
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
     page.click("#pmic")
-    page.wait_for_function("document.querySelector('#pinput').value.length > 0")
-    check("on-device speech leaves an editable transcript without submitting", field.input_value() == pick and
-          not confirm.count() and ev(count) == old)
+    confirm.wait_for()
+    check("on-device speech sends spoken words cleanly to review without saving",
+          pick in body.locator(".sc-said").inner_text() and confirm.count() == 1 and ev(count) == old)
     ask("I picked tomatoes in House A bed 2")
     check("missing amount cannot be confirmed", not confirm.count())
     ask("8 lb")
     check("correction replaces the quantity", "8.5 lb" in ask("Actually 8.5 lb"))
     ask("yes")
-    check("words do not commit", ev(count) == old)
+    check("typed yes does not commit", ev(count) == old)
     confirm.evaluate("b => { b.click(); b.click(); }")
     check("double tap records exactly one corrected harvest", ev(count) == old + 1 and
           ev("LRFApp.harvestEntries().at(-1).marketable") == 8.5)
@@ -292,7 +306,7 @@ def run(browser, width):
     check("a job cannot be put off past the plan's year", not confirm.count(), text)
     ask("I sowed Orchard Moon 2027-01-02")
     check("work with no job near its day is asked about, not matched to today's", not confirm.count(), body.inner_text())
-    body.locator("button").nth(-2).click()   # the latest job of those listed: the last button is Cancel
+    body.locator(".sc-stack button").nth(-2).click()   # the latest job of those listed: the last button is Cancel
     check("work recorded months before its job is refused, even when the job is picked", "too long before" in body.inner_text() and not confirm.count(), body.inner_text())
     text = ask("I sowed Sable Sprite on Friday")
     check("work told with its day is the job of that day, not today's", text.count("Jun 25, 2027") == 2 and confirm.count() == 1, text)
@@ -505,21 +519,20 @@ def run(browser, width):
     listening()
     check("nothing is sent while the grower is speaking", ev("heard.length") == 0 and ev("lights") == 1)
     page.click("#pmic")
-    wrote()
-    check("the second press sends one clip and the words wait in the box, unsent", ev("heard") == [["audio/mp4", "clip"]] and field.input_value() == "I picked 8 lb tomatoes in House A bed 2" and
-          not confirm.count() and ev(count) == old and ev("lights") == 0, [ev("heard"), field.input_value(), ev("lights")])
-    page.keyboard.press("Enter")
     confirm.wait_for()
-    check("sent by hand, they are a change to review, not a change made", "8 lb" in body.inner_text() and ev(count) == old, body.inner_text())
+    check("the second press sends one clip, turns the mic off, and opens a review without saving",
+          ev("heard") == [["audio/mp4", "clip"]] and "I picked 8 lb tomatoes in House A bed 2" in body.locator(".sc-said").inner_text() and
+          "8 lb" in body.inner_text() and confirm.count() == 1 and ev(count) == old and ev("lights") == 0,
+          [ev("heard"), body.inner_text(), ev("lights")])
     ev("reply = [200, {text:'Actually 8.5 lb'}]")
     page.click("#pmic")
     listening()
     check("the device is asked once", not use.count())
     page.click("#pmic")
-    wrote()
-    page.keyboard.press("Enter")
     page.wait_for_function("/8\\.5 lb/.test(document.querySelector('#pbody').innerText)")
-    check("a correction can be spoken on a change waiting for review", confirm.count() == 1 and ev(count) == old, body.inner_text())
+    check("a correction can be spoken on a change waiting for review",
+          confirm.count() == 1 and "Actually 8.5 lb" in body.locator(".sc-said").inner_text() and ev(count) == old,
+          body.inner_text())
     sent = ev("heard.length")
     # typing, Escape and leaving the page each throw the clip away
     page.click("#pmic")
@@ -575,11 +588,12 @@ def run(browser, width):
     check("a clip with no voice in it puts nothing in the box", "No words" in spoken(200, {"text": ""}) and field.input_value() == "")
     check("a service that cannot be reached is said", "unavailable" in spoken(502, {"error": "x"}) and page.is_visible("#pmic"))
     # the 20 seconds, without waiting for them
-    ev("() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 20000 ? 40 : ms, ...a); }")
+    ev("() => { window._realSetTimeout = window.setTimeout; window.setTimeout = (f, ms, ...a) => window._realSetTimeout(f, ms === 20000 ? 40 : ms, ...a); }")
     long = "I picked 8 lb tomatoes in House A bed 2 and the lower leaves on the row by the door are starting to curl up at the edges"
     ev("text => { window.reply = [200, {text}]; }", long)
     page.click("#pmic")
     wrote()
+    ev("() => { window.setTimeout = window._realSetTimeout; delete window._realSetTimeout; }")
     check("a clip ends by itself after 20 seconds and is written down", field.input_value() == long and ev("lights") == 0)
     check("on a phone, words longer than the box can be read in full before they are sent", width > 1000 or long in body.inner_text(), body.inner_text())
     field.fill("")
@@ -837,6 +851,327 @@ def run(browser, width):
           bool(ring_early) and not ring_early["markHot"] and not ring_early["crestHot"] and
           "2 days early" in ring_early["emptyText"] and "2 days early" in ring_early["plantingText"],
           ring_early)
+    # Scout talks back (#1210): auto-send spoken words, natural speech read-back, formatSpeech,
+    # Listen/Stop on typed and folded turns, all Rule 8 stop triggers, voiceschanged wait,
+    # missing-bed follow-up, Rule 11 spoken yes/no/correction/unclear/silence/undo/planting refusal,
+    # cloud slow "Let me look." and backup-AI exclusion, and quiet-end recording.
+    ev("""() => {
+      window._voices = [{ lang: 'en-US', localService: true, default: true }];
+      window._vListeners = new Set();
+      window._said = [];
+      window._cancels = 0;
+      window._utter = null;
+      window._micStarts = 0;
+      window._heardQueue = [];
+      window.finishSpeech = () => { const u = window._utter; window._utter = null; u?.onend?.(); };
+      Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+        getVoices: () => window._voices,
+        addEventListener: (ev, fn) => { if (ev === 'voiceschanged') window._vListeners.add(fn); },
+        removeEventListener: (ev, fn) => { if (ev === 'voiceschanged') window._vListeners.delete(fn); },
+        speak: u => { window._utter = u; window._said.push(u.text); },
+        cancel: () => { window._cancels++; window._utter = null; },
+      }});
+      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+      window.SpeechRecognition = class {
+        static async available(o) { return o.processLocally ? 'available' : 'unavailable'; }
+        abort() { this._aborted = true; }
+        start() {
+          window._micStarts++;
+          const next = window._heardQueue.shift();
+          if (next && typeof next === 'object' && next.hold) return;
+          setTimeout(() => {
+            if (this._aborted) return;
+            const txt = typeof next === 'string' ? next : next?.text || '';
+            if (txt && this.processLocally) {
+              const r = [{ transcript: txt }];
+              r.isFinal = true;
+              this.onresult?.({ resultIndex: 0, results: [r] });
+            }
+            this.onend?.();
+          }, 12);
+        }
+      };
+      SpeechRecognition.prototype.processLocally = false;
+    }""")
+    # Rule 6: formatSpeech converts dates, units, arrows, and middle dots to spoken English
+    fmt = ev("LRFScoutDay.formatSpeech('Jul 10 · 8.5 lb · 40 row-ft · 2027-07-12 · 72 °F')")
+    check("formatSpeech says dates, units, and separators as words",
+          fmt == "July 10, 8.5 pounds, 40 row feet, July 12, 72 degrees", fmt)
+    # Rule 9: voiceschanged wait when voice list starts empty
+    ev("() => { window._voices = []; LRFApp.select(null); }")
+    page.keyboard.press("Alt+k")
+    ask("What’s next?")
+    check("typed local question stays silent until Listen is pressed", ev("_said.length") == 0 and body.locator('[data-hook="scout-listen"]').inner_text() == "Listen")
+    body.locator('[data-hook="scout-listen"]').click()
+    page.wait_for_timeout(30)
+    still_waiting = ev("_said.length") == 0
+    ev("() => { window._voices = [{ lang: 'en-US', localService: true, default: true }]; for (const fn of [...window._vListeners]) fn(); }")
+    check("waits for voiceschanged when voice list starts empty, then speaks once",
+          still_waiting and ev("_said.length") == 1 and body.locator('[data-hook="scout-listen"]').inner_text() == "Stop")
+    ev("finishSpeech()")
+    check("Listen button returns to Listen when speech ends", body.locator('[data-hook="scout-listen"]').inner_text() == "Listen")
+    # Rule 1, 2, 5, 7: spoken question goes out with no press, answered aloud once, mic off while speaking, folded turn Listen works
+    if len(pair) == 2:
+        ev("id => { window._said.length = 0; LRFApp.select({ type: 'planting', id }); }", pair[0]["pid"])
+        ask("When is it ready?")
+        check("typed planting answer stays silent", ev("_said.length") == 0)
+        ev("() => { window._heardQueue.push('What comes after?'); }")
+        page.click("#pmic")
+        page.wait_for_function("window._said.length === 1")
+        check("spoken question auto-sends with no press, is answered aloud once, and mic is off while speaking",
+              "What comes after?" in body.locator(".sc-said").inner_text() and
+              page.locator("#pmic").get_attribute("aria-pressed") == "false" and
+              body.locator('[data-hook="scout-listen"]').inner_text() == "Stop" and
+              ev("_said[0].length > 5 && !_said[0].includes('Listen')"),
+              ev("_said"))
+        ev("finishSpeech()")
+        # Reopen folded typed turn and press its Listen button
+        page.locator('[data-hook="scout-history"] button.sc-was').first.click()
+        hist_listen = page.locator('[data-hook="scout-history"] [data-hook="scout-listen"]').first
+        hist_listen.click()
+        check("folded turn reopened has working Listen button",
+              ev("_said.length === 2 && /First picking/i.test(_said[1])") and hist_listen.inner_text() == "Stop", ev("_said"))
+        # Rule 8: every stop trigger stops speech at once
+        c0 = ev("_cancels")
+        hist_listen.click()
+        c_stop = ev("_cancels") == c0 + 1 and hist_listen.inner_text() == "Listen"
+        body.locator('[data-hook="scout-listen"]').click()
+        c1 = ev("_cancels")
+        ev("() => { window._heardQueue.push({ hold: true }); }")
+        page.click("#pmic")
+        page.wait_for_timeout(30)
+        c_mic = ev("_cancels") == c1 + 1 and ev("_utter === null")
+        page.click("#pmic")
+        body.locator('[data-hook="scout-listen"]').click()
+        c2 = ev("_cancels")
+        field.press_sequentially("a")
+        c_type = ev("_cancels") == c2 + 1 and ev("_utter === null")
+        field.fill("")
+        body.locator('[data-hook="scout-listen"]').click()
+        c3 = ev("_cancels")
+        ask("How many plants?")
+        c_new = ev("_cancels") == c3 + 1 and ev("_utter === null")
+        body.locator('[data-hook="scout-listen"]').click()
+        c4 = ev("_cancels")
+        page.keyboard.press("Escape")
+        c_esc = ev("_cancels") == c4 + 1 and not page.is_visible("#pcard")
+        page.keyboard.press("Alt+k")
+        ask("When is it ready?")
+        body.locator('[data-hook="scout-listen"]').click()
+        c5 = ev("_cancels")
+        page.click("#pclose")
+        c_close = ev("_cancels") == c5 + 1 and not page.is_visible("#pcard")
+        page.keyboard.press("Alt+k")
+        ask("When is it ready?")
+        body.locator('[data-hook="scout-listen"]').click()
+        c6 = ev("_cancels")
+        ev("() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }")
+        c_vis = ev("_cancels") == c6 + 1 and ev("_utter === null")
+        check("every stop trigger in rule 8 stops speech at once",
+              all([c_stop, c_mic, c_type, c_new, c_esc, c_close, c_vis]),
+              dict(stop=c_stop, mic=c_mic, typing=c_type, new_q=c_new, esc=c_esc, close=c_close, vis=c_vis))
+    # Rule 4 & 5: slow cloud AI says "Let me look." and excludes heading/buttons/backup-AI line from spoken answer
+    ev("""() => {
+      window._said.length = 0;
+      window._realTO = window.setTimeout;
+      window.setTimeout = (f, ms, ...a) => window._realTO(f, ms === 1000 ? 20 : ms, ...a);
+      window._origFetch1210 = window.fetch;
+      window.fetch = (url, opts) => {
+        if (!String(url).endsWith('/river')) return window._origFetch1210(url, opts);
+        return new Promise(go => window._realTO(() => go(Response.json({
+          topic: 'map', model: 'gpt-oss-120b', first: 'credits', answer: 'Water early before the sun hits.'
+        })), 70));
+      };
+      window._heardQueue.push('Why do leaves wilt at noon?');
+    }""")
+    page.click("#pmic")
+    page.wait_for_function("window._said.some(s => s.includes('Water early before the sun hits.'))")
+    ev("() => { window.setTimeout = window._realTO; delete window._realTO; window.fetch = window._origFetch1210; delete window._origFetch1210; finishSpeech(); }")
+    check("slow AI answer says Let me look and speaks only the answer without heading or backup-AI line",
+          ev("_said.includes('Let me look.') && _said.at(-1) === 'Water early before the sun hits.'") and
+          "gpt-oss-120b" in body.inner_text(), ev("_said"))
+    # Rule 3: harvest told without its bed asks "Which bed?" and nothing else, then listens again without another press
+    page.keyboard.press("Escape")
+    ev("() => { LRFApp.select(null); window._said.length = 0; window._micStarts = 0; }")
+    page.keyboard.press("Alt+k")
+    ev("() => { window._heardQueue.push('I picked 8 lb tomatoes', 'House A bed 2'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    asked_bed = ev("_said[0]")
+    mic_while_asking = page.locator("#pmic").get_attribute("aria-pressed")
+    starts_before_end = ev("_micStarts")
+    ev("finishSpeech()")
+    page.wait_for_function("window._said.length === 2")
+    check("harvest without bed asks Which bed only, waits until speech ends, listens again, and reads back review",
+          asked_bed == "Which bed?" and mic_while_asking == "false" and starts_before_end == 1 and
+          ev("_micStarts") == 2 and confirm.count() == 1 and ev(count) == old and
+          ev("/House A, bed 2.*Shall I save it\\?$/i.test(_said[1])"),
+          [asked_bed, mic_while_asking, starts_before_end, ev("_micStarts"), ev("_said")])
+    ev("finishSpeech()")
+    # Rule 11: spoken yes/no/correction/unclear/silence/no-review yes/planting refusal/spoken undo -> exact contentKey()
+    page.keyboard.press("Escape")
+    key0 = ev("LRFApp.contentKey()")
+    page.keyboard.press("Alt+k")
+    # Spoken yes with no review open saves nothing
+    ev("() => { window._said.length = 0; window._heardQueue.push('yes'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    check("spoken yes with no review open saves nothing", ev("LRFApp.contentKey()") == key0 and ev(count) == old and not confirm.count())
+    ev("finishSpeech()")
+    # Expected example -> correction ("no, nine and a half") -> automatic follow-up silence -> unclear -> "no" -> nothing saved
+    ev("() => { window._said.length = 0; window._heardQueue.push('eight and a half pounds of tomatoes from House A bed 2', 'no, nine and a half', ''); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    first_readback = ev("_said[0]")
+    confirm_85 = confirm.count() == 1 and "8.5 lb" in body.inner_text() and ev(count) == old
+    ev("finishSpeech()")
+    page.wait_for_function("window._said.length === 2")
+    second_readback = ev("_said[1]")
+    confirm_95 = confirm.count() == 1 and "9.5 lb" in body.inner_text() and ev(count) == old
+    # Automatic follow-up hears silence -> turns mic off silently, keeps Confirm, saves nothing
+    ev("finishSpeech()")
+    page.wait_for_timeout(40)
+    silence_ok = ev(count) == old and confirm.count() == 1 and page.locator("#pmic").get_attribute("aria-pressed") == "false"
+    # Unclear words save nothing and keep Confirm
+    ev("() => { window._heardQueue.push('maybe later'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 3")
+    unclear_ok = ev(count) == old and confirm.count() == 1 and "nothing was saved" in ev("_said[2]").lower()
+    ev("finishSpeech()")
+    # Spoken "no" clears review and saves nothing
+    ev("() => { window._heardQueue.push('no'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 4")
+    no_ok = ev(count) == old and not confirm.count() and ev("LRFApp.contentKey()") == key0
+    ev("finishSpeech()")
+    check("spoken correction, unclear words, silence, and no each save nothing and revise cleanly",
+          confirm_85 and confirm_95 and unclear_ok and silence_ok and no_ok and
+          "8.5 pounds" in first_readback and "Shall I save it?" in first_readback and
+          "9.5 pounds" in second_readback and "Shall I save it?" in second_readback,
+          [first_readback, second_readback, confirm_85, confirm_95, unclear_ok, silence_ok, no_ok])
+    # Spoken "yes" saves harvest once, then spoken "undo" returns to exact contentKey()
+    ev("() => { window._said.length = 0; window._heardQueue.push('eight and a half pounds of tomatoes from House A bed 2', 'yes'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    ev("finishSpeech()")
+    page.wait_for_function("window._said.length === 2")
+    saved_harvest = (ev(count) == old + 1 and ev("LRFApp.harvestEntries().at(-1).marketable") == 8.5 and
+                     "harvest log" in ev("_said[1]").lower())
+    ev("finishSpeech()")
+    ev("() => { window._heardQueue.push('undo'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 3")
+    ev("finishSpeech()")
+    undid_harvest = ev("LRFApp.contentKey()") == key0 and ev(count) == old
+    check("spoken yes saves harvest once and spoken undo returns the exact contentKey",
+          saved_harvest and undid_harvest, [saved_harvest, undid_harvest, ev("_said")])
+    # Spoken "yes" saves seed count and finished job, and spoken "undo" puts each back
+    ev("() => { window._said.length = 0; window._heardQueue.push('Count 30 seeds Sable Sprite', \"that's right\"); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    ev("finishSpeech()")
+    page.wait_for_function("window._said.length === 2")
+    saved_count = ev(lot) == 30
+    ev("finishSpeech()")
+    ev("() => { window._heardQueue.push('undo'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 3")
+    ev("finishSpeech()")
+    undid_count = ev(lot) == 25 and ev("LRFApp.contentKey()") == key0
+    ev("() => { window._said.length = 0; window._heardQueue.push('I sowed basil', 'save it'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    ev("finishSpeech()")
+    page.wait_for_function("window._said.length === 2")
+    saved_done = ev("LRFApp.state.undo.length") == initial + 1
+    ev("finishSpeech()")
+    ev("() => { window._heardQueue.push('undo'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 3")
+    ev("finishSpeech()")
+    undid_done = ev("LRFApp.state.undo.length") == initial and ev("LRFApp.contentKey()") == key0
+    check("spoken yes and spoken undo work on seed counts and finished tasks too",
+          saved_count and undid_count and saved_done and undid_done,
+          [saved_count, undid_count, saved_done, undid_done])
+    # Planting edit is NEVER saved by spoken "yes", and does not auto-listen
+    ev("() => { window._said.length = 0; window._micStarts = 0; window._heardQueue.push('Set planting length of Ember Field in House A bed 2 to 40 ft'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    ev("finishSpeech()")
+    page.wait_for_timeout(30)
+    no_auto_listen = ev("_micStarts") == 1
+    ev("() => { window._heardQueue.push('yes'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 2")
+    ev("finishSpeech()")
+    check("a planting change is never saved by spoken yes and says Press Confirm to save that",
+          no_auto_listen and confirm.count() == 1 and ev("LRFApp.contentKey()") == key0 and
+          "Press Confirm to save that." in ev("_said[0]") and "Press Confirm to save that." in ev("_said[1]"),
+          [no_auto_listen, ev("_said")])
+    # Typed review is NEVER saved by spoken "yes", and interrupted readback is NEVER saved by spoken "yes"
+    ask("I picked 8 lb tomatoes in House A bed 2")
+    ev("() => { window._said.length = 0; window._heardQueue.push('yes'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    ev("finishSpeech()")
+    typed_refused = ev(count) == old and confirm.count() == 1
+    ev("() => { window._said.length = 0; window._heardQueue.push('I picked 8 lb tomatoes in House A bed 2'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    # Interrupt readback before finishSpeech() and say yes
+    ev("() => { window._heardQueue.push('yes'); }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 2")
+    ev("finishSpeech()")
+    interrupted_refused = ev(count) == old and confirm.count() == 1
+    check("typed review and interrupted readback cannot be saved by spoken yes",
+          typed_refused and interrupted_refused, [typed_refused, interrupted_refused, ev("_said")])
+    # Rule 10: no voice on device shows answer with no error; only pressing Listen says No voice on device
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    ev("() => { window._voices = []; window._said.length = 0; window._heardQueue.push('What needs me?'); }")
+    page.click("#pmic")
+    page.wait_for_function("document.querySelectorAll('[data-hook=\"scout-needs\"] .sc-row').length >= 1")
+    page.wait_for_timeout(650)
+    no_voice_silent = ev("_said.length") == 0 and body.locator('[data-hook="scout-listen"]').inner_text() == "Listen" and "No voice" not in body.inner_text()
+    body.locator('[data-hook="scout-listen"]').click()
+    page.wait_for_timeout(650)
+    no_voice_clicked = body.locator('[data-hook="scout-listen"]').inner_text() == "No voice on device"
+    check("with no voice on device, spoken answer shows with no error and only Listen reports no voice",
+          no_voice_silent and no_voice_clicked, [no_voice_silent, no_voice_clicked])
+    # Rule 1: quiet-end recording (~1s of quiet after speech ends recording automatically without pressing square)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    ev("""() => {
+      delete window.SpeechRecognition; delete window.webkitSpeechRecognition;
+      window.denied = false;
+      window.reply = [200, { text: 'What needs me?' }];
+      window._heardBefore = window.heard.length;
+      window._audioClosed = 0;
+      window._ticks = 0;
+      window._origAC = window.AudioContext;
+      window.AudioContext = class {
+        createMediaStreamSource() { return { connect() {} }; }
+        createAnalyser() {
+          return {
+            fftSize: 512,
+            getByteTimeDomainData(buf) {
+              window._ticks++;
+              buf.fill(window._ticks <= 2 ? 200 : 128);
+            },
+          };
+        }
+        close() { window._audioClosed++; return Promise.resolve(); }
+      };
+    }""")
+    page.click("#pmic")
+    page.wait_for_function("window.heard.length === window._heardBefore + 1 && document.querySelector('#pbody .sc-said')?.textContent?.includes('What needs me?')", timeout=5000)
+    ev("() => { window.AudioContext = window._origAC; delete window._origAC; }")
+    check("recording ends by itself after about a second of quiet, stops tracks, closes AudioContext, and sends clip",
+          ev("lights === 0 && _audioClosed >= 1") and "What needs me?" in body.locator(".sc-said").inner_text(),
+          [ev("lights"), ev("_audioClosed"), ev("_ticks"), body.inner_text()])
+    page.keyboard.press("Escape")
+    check("all #1210 voice checks left the plan unchanged", ev("LRFApp.contentKey()") == key0 and ev(count) == old)
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
     page.keyboard.press("Alt+k")
