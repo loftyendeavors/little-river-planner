@@ -112,6 +112,20 @@ t('what a house burns is not known: hours, and no dollars', () => {
   const d = H.day([row(1, { heatPct: 50 })], TODAY, null, NOW);
   assert.deepEqual([d.heaterHours, d.therms, d.usd], [0.5, null, null]);
 });
+t('shipped house records (#1116): Houses A and B count 150,000 Btu/h (1.5 therms/h at $1.977) and Glass GH stays unpriced', () => {
+  require(path.resolve(app, 'js/housesdata.js'));
+  const byId = Object.fromEntries(global.LRFHousesData.map(r => [r.id, r]));
+  assert.deepEqual([byId.a.gear.heater.btu, byId.a.gas.thermsPerHour, byId.a.gas.dollarsPerTherm], [150000, 1.5, 1.977]);
+  assert.deepEqual([byId.b.gear.heater.btu, byId.b.gas.thermsPerHour, byId.b.gas.dollarsPerTherm], [150000, 1.5, 1.977]);
+  assert.equal(byId.glass.gas, null);
+  const ten = Array.from({ length: 10 }, (_, i) => row(i, { date: '2027-01-11', heatPct: 100 }));
+  const a = H.day(ten, '2027-01-11', byId.a.gas, NOW);
+  const b = H.day(ten, '2027-01-11', byId.b.gas, NOW);
+  const g = H.day(ten, '2027-01-11', byId.glass.gas, NOW);
+  assert.deepEqual([a.heaterHours, a.therms, a.usd], [10, 15, 30]);
+  assert.deepEqual([b.heaterHours, b.therms, b.usd], [10, 15, 30]);
+  assert.deepEqual([g.heaterHours, g.therms, g.usd], [10, null, null]);
+});
 t('the low and the high of a day are the hours’ own, not their averages', () => {
   const d = H.day([row(1, { tmin: 41 }), row(2, { tmax: 66 })], TODAY, null, NOW);
   assert.deepEqual([d.minF, d.maxF, d.meanF], [41, 66, 48]);
@@ -158,6 +172,12 @@ t('a backup heater set over the controller is what holds the house', () => kitAt
 t('a backup heater set under the controller is not what holds the house', () => kitAt(read({ prog, t: 68, setF: 68 }), 20, h => {
   assert.equal(K.heatTonight(h).by, 'controller');
 }, { record: { plan: { heaters: [{ role: 'backup', startsAtF: 40 }] } } }));
+require(path.resolve(app, 'js/housesdata.js'));
+const glass = global.LRFHousesData.find(r => r.id === 'glass');
+t('the glass house on a 35 °F night is expected near 49 °F, as its boiler has held it (#1054)', () => kitAt(read({ prog: { ...prog, daysp: 45, nitsp: 45, difsp: 45 } }), 35, h => {
+  const heat = K.heatTonight(h);
+  assert.deepEqual([heat.by, Math.round(heat.lowF)], ['other', 49]);
+}, { record: { plan: glass.plan, gear: glass.gear, ownThermostatF: glass.ownThermostatF } }));
 t('the last day: its average, and how many of its hours were damp', () => {
   const hours = { a: { [TODAY]: Array.from({ length: 9 }, (_, i) => row(i, { t: 50, rh: i < 3 ? 90 : 70 })), '2027-01-11': Array.from({ length: 6 }, (_, i) => row(18 + i, { date: '2027-01-11', t: 60, rh: 95 })) } };
   kitAt(read(), 20, h => assert.deepEqual(K.lastDay(h, 85), { meanF: 54, hours: 15, damp: 9 }), { hours });

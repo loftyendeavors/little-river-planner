@@ -985,6 +985,100 @@ with sync_playwright() as p:
     else:
         sp.context.close()
 
+    # #1063: off-day pairs from multi-sheet rockwool (p0246 + p0239 on Apr 6) and multi-tray plugs (p0098 + p0097 on Mar 6) pack tightly from row 1 across reload
+    pg_rw = new_page(clock="2027-04-06T10:00:00")
+    pg_rw.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    pg_rw.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0246', kind: 'sow' }], { date: '2027-04-06' });
+      LRFApp.recordWork([{ id: 'p0239', kind: 'sow' }], { date: '2027-04-06' });
+    }""")
+    pg_rw.wait_for_timeout(200)
+    if pg_rw.evaluate("LRFApp.storage() !== 'memory'"):
+        pg_rw.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+        pg_rw.reload()
+        pg_rw.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+    rw_read = pg_rw.evaluate("""() => {
+      const apr6 = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === '2027-04-06' && l.kind === 'rockwool');
+      const dt = LRFTrayMap.dayTrays(apr6);
+      const mat = LRFTrayMap.materials(apr6, () => null, 2.8);
+      return {
+        sheets: mat.sheets,
+        trays: dt.trays.map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => [p.from, p.to]) }))
+      };
+    }""")
+    check("#1063 (browser): rockwool p0246 + p0239 recorded on Apr 6 draw 1 sheet (sheet 1 of 1) across reload",
+          rw_read["sheets"] == 1
+          and len(rw_read["trays"]) == 1
+          and rw_read["trays"][0]["at"] == 1 and rw_read["trays"][0]["of"] == 1
+          and rw_read["trays"][0]["parts"] == [[1, 7], [8, 14]],
+          rw_read)
+    pg_rw.context.close()
+
+    pg_pl = new_page(clock="2027-03-06T10:00:00")
+    pg_pl.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    pg_pl.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0098', kind: 'sow' }], { date: '2027-03-06' });
+      LRFApp.recordWork([{ id: 'p0097', kind: 'sow' }], { date: '2027-03-06' });
+    }""")
+    pg_pl.wait_for_timeout(200)
+    if pg_pl.evaluate("LRFApp.storage() !== 'memory'"):
+        pg_pl.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+        pg_pl.reload()
+        pg_pl.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+    pl_read = pg_pl.evaluate("""() => {
+      const mar6 = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === '2027-03-06' && l.crop && l.crop.id === 'parsley');
+      const dt = LRFTrayMap.dayTrays(mar6);
+      const mat = LRFTrayMap.materials(mar6, id => id === 'tray-128' ? 0.11 : null, 2.8);
+      return {
+        traysCount: mat.trays,
+        mix: Math.round(mat.mix * 1000) / 1000,
+        trays: dt.trays.map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => [p.from, p.to]) }))
+      };
+    }""")
+    check("#1063 (browser): plug trays p0098 + p0097 recorded on Mar 6 draw 1 tray (1 of 1) and 0.11 cu ft mix across reload",
+          pl_read["traysCount"] == 1
+          and abs(pl_read["mix"] - 0.11) < 1e-6
+          and len(pl_read["trays"]) == 1
+          and pl_read["trays"][0]["at"] == 1 and pl_read["trays"][0]["of"] == 1
+          and pl_read["trays"][0]["parts"] == [[1, 4], [5, 12]],
+          pl_read)
+    pg_pl.context.close()
+
+    # #1064: recording late Jul 3 pair (p0021 + p0022) on Jul 4 stays apart from unsown Jul 4 p0080 (4 trays, 0.44 cu ft mix, no 17-row empty gap)
+    pg_1064 = new_page(clock="2027-07-04T10:00:00")
+    pg_1064.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    pg_1064.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0021', kind: 'sow' }], { date: '2027-07-04', follow: true });
+      LRFApp.recordWork([{ id: 'p0022', kind: 'sow' }], { date: '2027-07-04', follow: true });
+    }""")
+    pg_1064.wait_for_timeout(200)
+    if pg_1064.evaluate("LRFApp.storage() !== 'memory'"):
+        pg_1064.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+        pg_1064.reload()
+        pg_1064.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+    read_1064 = pg_1064.evaluate("""() => {
+      const jul4 = LRFSowView.figures().list.filter(l => l.kind === 'plugs' && l.date === '2027-07-04' && l.crop && l.crop.id === 'lettuce_head');
+      const by = id => {
+        const l = jul4.find(x => x.members.some(m => m.p.id === id));
+        return l ? { group: l.group ? l.group.id : null, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, trays: l.trays } : null;
+      };
+      const dt = LRFTrayMap.dayTrays(jul4);
+      const mat = LRFTrayMap.materials(jul4, id => id === 'tray-128' ? 0.11 : null, 2.8);
+      return {
+        p21: by('p0021'), p22: by('p0022'), p80: by('p0080'),
+        trayCount: dt.trays.length, matTrays: mat.trays, mix: Math.round(mat.mix * 1000) / 1000
+      };
+    }""")
+    check("#1064 (browser): recording late p0021 + p0022 on Jul 4 stays apart from unsown p0080 at 4 trays and 0.44 cu ft mix across reload",
+          read_1064["p21"] and read_1064["p22"] and read_1064["p80"]
+          and read_1064["p21"]["group"] is not None
+          and read_1064["p21"]["group"] == read_1064["p22"]["group"]
+          and read_1064["p80"]["group"] != read_1064["p21"]["group"]
+          and read_1064["trayCount"] == 4 and read_1064["matTrays"] == 4
+          and abs(read_1064["mix"] - 0.44) < 1e-6,
+          read_1064)
+    pg_1064.context.close()
+
     check("no error on the page", not errors, errors[:3])
     browser.close()
 

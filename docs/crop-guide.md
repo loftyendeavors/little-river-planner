@@ -234,6 +234,22 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | gummyStem | disease | Gummy stem blight | cucumber | Check the stem base for amber drops. | sourced, opened | 2026-12-22 | Alberta Agriculture (reading the cucumber plant) |
 | wilt | disorder | Wilting plants | all | Check the stem base and the roots before you water. | sourced, opened | 2026-12-22 | MSU Extension (diseases and abiotic problems of greenhouse tomatoes) |
 | unknown | other | Not named yet | all |  | owner's | 2026-12-22 | Owner kept walk plant reading drawing, Dec 22, 2026 (#1079) |
+| nDef | disorder | Looks like low nitrogen | all | Check the injector, the dial and the stock tank first. Then a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
+| pDef | disorder | Looks like low phosphorus | all | Check how cold the roots are. Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
+| kDef | disorder | Looks like low potassium | all | Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016); NSW DPI (greenhouse cucumber nutrition) |
+| yellowLower | disorder | Looks like low magnesium | all | Take a tissue sample. | sourced, opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
+| feDef | disorder | Looks like low iron | all | Check the pH first. Then a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016) |
+| mnDef | disorder | Looks like low manganese | tomato | Check the pH first. Then a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016) |
+| bDef | disorder | Looks like low boron | tomato | Take a tissue sample: calcium looks nearly the same. | sourced, opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016) |
+| caDef | disorder | Looks like low calcium | all | Keep watering even. Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016); Greenhouse Canada (signs your greenhouse cucumbers need calcium, 2020) |
+| sDef | disorder | Looks like low sulfur | all | Take a tissue sample. | sourced, opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
+| paleTop | disorder | Pale new leaves | pepper | Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016) |
+| sunscald | disorder | Sunscald | tomato, pepper | Keep leaves over the fruit. | sourced, opened | 2026-12-22 | MSU Extension P2975 (tomato troubles: common problems with tomatoes) |
+| zipper | disorder | Zipper scars | tomato | Note the variety. | sourced, not yet opened | 2026-12-22 | UC ANR (tomato problems) |
+| puffy | disorder | Puffy fruit | tomato | Check the temperatures while those fruit set. | sourced, not yet opened | 2026-12-22 | UMD Extension (physiological disorders of tomato fruit); NC State, M.M. Peet (physiological disorders in tomato fruit development, 2009) |
+| blossomDrop | disorder | Flowers dropping | all | Check day and night temperatures. Keep every fruit that sets. | sourced, not yet opened | 2026-12-22 | Iowa State Extension (tomato diseases and disorders); UC ANR (tomato problems) |
+| crooked | disorder | Crooked or pinched cucumbers | cucumber | Check the last week's heat and watering. | sourced, opened | 2026-12-22 | University of Delaware Weekly Crop Update (fruit and fruiting disorders in summer squash and cucumbers) |
+| fruitYellow | disorder | Young cucumbers yellowing | cucumber | Check heat, watering and how many fruit each plant carries. | sourced, not yet opened | 2026-12-22 | University of Delaware Weekly Crop Update (fruit and fruiting disorders in summer squash and cucumbers); UMN Extension (weekly vegetable update, July 2023) |
 
 ## Weekly hand jobs
 
@@ -297,3 +313,14 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 - **MSU Extension (diseases and abiotic problems of greenhouse tomatoes)** (`msuGreenhouseTomatoDiseases`): <https://extension.msstate.edu/agriculture/crops/commercial-horticulture/greenhouse-tomatoes/diseases-and-abiotic-problems-greenhouse-tomatoes>
 - **UMN Extension (angular leaf spot)** (`umnAngularLeafSpot`): <https://extension.umn.edu/diseases/angular-leaf-spot>
 - **Alberta Agriculture (reading the cucumber plant)** (`albertaCucumberReading`): <https://www1.agric.gov.ab.ca/$department/deptdocs.nsf/ba3468a2a8681f69872569d60073fde1/273bb2c6e458857287256beb005a8d85!OpenDocument>
+- **UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016)** (`umassKeyNutrients`): <https://ag.umass.edu/sites/ag.umass.edu/files/fact-sheets/pdf/16febkeynutrientdisordersgnjue.pdf>
+- **NSW DPI (greenhouse cucumber nutrition)** (`nswCucumberNutrition`): <https://www.dpi.nsw.gov.au/agriculture/horticulture/greenhouse/pests,-diseases-and-disorders/cucumber-nutrition>
+- **UMass Extension (identifying nutrient disorders of greenhouse crops, 2016)** (`umassOutlineNutrients`): <https://ag.umass.edu/sites/ag.umass.edu/files/fact-sheets/pdf/16feboutlinenutrientdisordersgnjue.pdf>
+- **Greenhouse Canada (signs your greenhouse cucumbers need calcium, 2020)** (`greenhouseCanadaCucumberCa`): <https://www.greenhousecanada.com/signs-your-greenhouse-cucumbers-need-calcium>
+- **MSU Extension P2975 (tomato troubles: common problems with tomatoes)** (`msuTomatoTroubles`): <https://extension.msstate.edu/publications/tomato-troubles-common-problems-tomatoes>
+- **UC ANR (tomato problems)** (`ucTomatoProblems`): <https://ucanr.edu/node/163995>
+- **UMD Extension (physiological disorders of tomato fruit)** (`umdTomatoFruitDisorders`): <https://extension.umd.edu/agnr.umd.edu/sites/extension.umd.edu/files/2021-06/PhysiologicalDisordersTomatoFruit.pdf>
+- **NC State, M.M. Peet (physiological disorders in tomato fruit development, 2009)** (`ncsuPeetTomatoDisorders`): <https://ccfruitandnuts.ucanr.edu/sites/default/files/2018-11/294661.pdf>
+- **Iowa State Extension (tomato diseases and disorders)** (`iastateTomatoDisorders`): <https://hortnews.extension.iastate.edu/1997/7-18-1997/tomdis.html>
+- **University of Delaware Weekly Crop Update (fruit and fruiting disorders in summer squash and cucumbers)** (`udelCucumberDisorders`): <https://sites.udel.edu/weeklycropupdate/?p=10778>
+- **UMN Extension (weekly vegetable update, July 2023)** (`umnVegUpdate2023`): <https://blog-fruit-vegetable-ipm.extension.umn.edu/2023/07/weekly-vegetable-update-752023.html>

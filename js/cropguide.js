@@ -202,6 +202,50 @@
     albertaCucumberReading: {
       name: 'Alberta Agriculture (reading the cucumber plant)',
       url: 'https://www1.agric.gov.ab.ca/$department/deptdocs.nsf/ba3468a2a8681f69872569d60073fde1/273bb2c6e458857287256beb005a8d85!OpenDocument'
+    },
+    umassKeyNutrients: {
+      name: 'UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016)',
+      url: 'https://ag.umass.edu/sites/ag.umass.edu/files/fact-sheets/pdf/16febkeynutrientdisordersgnjue.pdf'
+    },
+    nswCucumberNutrition: {
+      name: 'NSW DPI (greenhouse cucumber nutrition)',
+      url: 'https://www.dpi.nsw.gov.au/agriculture/horticulture/greenhouse/pests,-diseases-and-disorders/cucumber-nutrition'
+    },
+    umassOutlineNutrients: {
+      name: 'UMass Extension (identifying nutrient disorders of greenhouse crops, 2016)',
+      url: 'https://ag.umass.edu/sites/ag.umass.edu/files/fact-sheets/pdf/16feboutlinenutrientdisordersgnjue.pdf'
+    },
+    greenhouseCanadaCucumberCa: {
+      name: 'Greenhouse Canada (signs your greenhouse cucumbers need calcium, 2020)',
+      url: 'https://www.greenhousecanada.com/signs-your-greenhouse-cucumbers-need-calcium'
+    },
+    msuTomatoTroubles: {
+      name: 'MSU Extension P2975 (tomato troubles: common problems with tomatoes)',
+      url: 'https://extension.msstate.edu/publications/tomato-troubles-common-problems-tomatoes'
+    },
+    ucTomatoProblems: {
+      name: 'UC ANR (tomato problems)',
+      url: 'https://ucanr.edu/node/163995'
+    },
+    umdTomatoFruitDisorders: {
+      name: 'UMD Extension (physiological disorders of tomato fruit)',
+      url: 'https://extension.umd.edu/agnr.umd.edu/sites/extension.umd.edu/files/2021-06/PhysiologicalDisordersTomatoFruit.pdf'
+    },
+    ncsuPeetTomatoDisorders: {
+      name: 'NC State, M.M. Peet (physiological disorders in tomato fruit development, 2009)',
+      url: 'https://ccfruitandnuts.ucanr.edu/sites/default/files/2018-11/294661.pdf'
+    },
+    iastateTomatoDisorders: {
+      name: 'Iowa State Extension (tomato diseases and disorders)',
+      url: 'https://hortnews.extension.iastate.edu/1997/7-18-1997/tomdis.html'
+    },
+    udelCucumberDisorders: {
+      name: 'University of Delaware Weekly Crop Update (fruit and fruiting disorders in summer squash and cucumbers)',
+      url: 'https://sites.udel.edu/weeklycropupdate/?p=10778'
+    },
+    umnVegUpdate2023: {
+      name: 'UMN Extension (weekly vegetable update, July 2023)',
+      url: 'https://blog-fruit-vegetable-ipm.extension.umn.edu/2023/07/weekly-vegetable-update-752023.html'
     }
   };
 
@@ -1137,6 +1181,7 @@
     },
     leafMold: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'Yellow spots on top, olive fuzz below',
       also: 'leaf mould',
       picture: 'leaf-mold',
@@ -1149,6 +1194,7 @@
     },
     powderyMildew: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'White powder on leaves',
       also: 'powdery mildew',
       picture: 'powdery',
@@ -1160,6 +1206,7 @@
     },
     downyMildew: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'Angular yellow patches, grey underneath',
       also: 'downy mildew',
       picture: 'downy',
@@ -1275,6 +1322,7 @@
     },
     septoria: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'Septoria leaf spot',
       crops: ['tomato'],
       signals: { task: 'Take off the spotted lower leaves and bag them.' },
@@ -1285,6 +1333,7 @@
     },
     earlyBlight: {
       problemKind: 'disease',
+      leafDisease: true,
       label: 'Early blight',
       crops: ['tomato'],
       signals: { task: 'Take off the spotted lower leaves and bag them.' },
@@ -1427,6 +1476,167 @@
       source: 'Owner kept walk plant reading drawing, Dec 22, 2026 (#1079)',
       checked: '2026-12-22',
       kind: 'owner'
+    },
+    nDef: {
+      problemKind: 'disorder',
+      label: 'Looks like low nitrogen',
+      element: 'N',
+      signals: { task: 'Check the injector, the dial and the stock tank first. Then a tissue sample.' },
+      source: ['umassKeyNutrients'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    pDef: {
+      problemKind: 'disorder',
+      label: 'Looks like low phosphorus',
+      element: 'P',
+      signals: { task: 'Check how cold the roots are. Take a tissue sample.' },
+      source: ['umassKeyNutrients'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    kDef: {
+      problemKind: 'disorder',
+      label: 'Looks like low potassium',
+      element: 'K',
+      signals: { task: 'Take a tissue sample.' },
+      source: ['umassKeyNutrients', 'nswCucumberNutrition'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    yellowLower: {
+      problemKind: 'disorder',
+      label: 'Looks like low magnesium',
+      element: 'Mg',
+      signals: { task: 'Take a tissue sample.' },
+      source: ['umassKeyNutrients'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    feDef: {
+      problemKind: 'disorder',
+      label: 'Looks like low iron',
+      element: 'Fe',
+      signals: { task: 'Check the pH first. Then a tissue sample.' },
+      source: ['umassOutlineNutrients'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    mnDef: {
+      problemKind: 'disorder',
+      label: 'Looks like low manganese',
+      crops: ['tomato'],
+      element: 'Mn',
+      signals: { task: 'Check the pH first. Then a tissue sample.' },
+      source: ['umassOutlineNutrients'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    bDef: {
+      problemKind: 'disorder',
+      label: 'Looks like low boron',
+      crops: ['tomato'],
+      element: 'B',
+      signals: { task: 'Take a tissue sample: calcium looks nearly the same.' },
+      source: ['umassOutlineNutrients'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    caDef: {
+      problemKind: 'disorder',
+      label: 'Looks like low calcium',
+      element: 'Ca',
+      signals: { task: 'Keep watering even. Take a tissue sample.' },
+      source: ['umassOutlineNutrients', 'greenhouseCanadaCucumberCa'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    sDef: {
+      problemKind: 'disorder',
+      label: 'Looks like low sulfur',
+      element: 'S',
+      signals: { task: 'Take a tissue sample.' },
+      source: ['umassKeyNutrients'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    paleTop: {
+      problemKind: 'disorder',
+      label: 'Pale new leaves',
+      crops: ['pepper'],
+      signals: { task: 'Take a tissue sample.' },
+      source: ['umassOutlineNutrients'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    sunscald: {
+      problemKind: 'disorder',
+      label: 'Sunscald',
+      crops: ['tomato', 'pepper'],
+      signals: { task: 'Keep leaves over the fruit.' },
+      source: ['msuTomatoTroubles'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    zipper: {
+      problemKind: 'disorder',
+      label: 'Zipper scars',
+      crops: ['tomato'],
+      signals: { task: 'Note the variety.' },
+      source: ['ucTomatoProblems'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    puffy: {
+      problemKind: 'disorder',
+      label: 'Puffy fruit',
+      crops: ['tomato'],
+      signals: { task: 'Check the temperatures while those fruit set.' },
+      source: ['umdTomatoFruitDisorders', 'ncsuPeetTomatoDisorders'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    blossomDrop: {
+      problemKind: 'disorder',
+      label: 'Flowers dropping',
+      signals: { task: 'Check day and night temperatures. Keep every fruit that sets.' },
+      source: ['iastateTomatoDisorders', 'ucTomatoProblems'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
+    },
+    crooked: {
+      problemKind: 'disorder',
+      label: 'Crooked or pinched cucumbers',
+      crops: ['cucumber'],
+      signals: { task: "Check the last week's heat and watering." },
+      source: ['udelCucumberDisorders'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: true
+    },
+    fruitYellow: {
+      problemKind: 'disorder',
+      label: 'Young cucumbers yellowing',
+      crops: ['cucumber'],
+      signals: { task: 'Check heat, watering and how many fruit each plant carries.' },
+      source: ['udelCucumberDisorders', 'umnVegUpdate2023'],
+      checked: '2026-12-22',
+      kind: 'sourced',
+      opened: false
     }
   };
 
