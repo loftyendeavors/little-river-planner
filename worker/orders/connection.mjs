@@ -141,7 +141,9 @@ export async function matchBooks(env,kitchens,send,{customer='',replace=false}={
   const snap = await load(env), {data} = snap, where = at(k,data), ctx = {...env,...k};
   if (!where || !data.confirmed) return;
   const read = (await loadContacts(env)).data, found = {}, todo = [];
-  const note = (b,books) => { if (contactOf(read,b.id)?.checked) found[b.id] = {where,...books}; };
+  const note = (b,books) => {
+    if (contactOf(read,b.id)?.checked) found[b.id] = {where,...books};
+  };
   try {
     need(await access(ctx,send,where),'Sign in to QuickBooks again.');
     const {people} = await lists(ctx,where,send), customers = {...data.customers};
