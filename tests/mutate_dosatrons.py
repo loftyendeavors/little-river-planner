@@ -37,6 +37,7 @@ faults = {
         ("a Dosatron's line that is an object is let through", "planshape.js", "        if (isObj(d) && isNonTextObj(d.also)) {", "        if (false) {", "a Dosatron’s line that is an object"),
         ("a new scale keeps the old pounds", "dosatrons.js", "[id, lb * d.ratio / 200]", "[id, lb]", "at 1:100 the weights halve"),
         ("a formula's calcium is another's", "dosatrons.js", "a: { [CALCIUM]: 1.075 }", "a: { [CALCIUM]: 1 }", "each formula gives"),
+        ("potassium nitrate goes in at the calcium's weight", "dosatrons.js", "b: { [NITRATE]: 0.48 }", "b: { [NITRATE]: 0.65 }", "calcium nitrate with potassium nitrate"),
         ("a mix that will not dissolve is not said", "dosatrons.js", "reduce((sum, lb) => sum + lb, 0) > most", "reduce((sum, lb) => sum + lb, 0) > most * 10", "5-11-26 at 1:500"),
         ("one bed moved takes its garden with it", "dosatrons.js", "bedIds.includes(b.id) ? dosatronId : now(b)", "dosatronId", "one house on two Dosatrons"),
         ("a bed taken back to not said is still fed by its garden", "dosatrons.js", "if ([...want.values()].includes(null)) delete fedBy[key];", "", "one bed taken back"),

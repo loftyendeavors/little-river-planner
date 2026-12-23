@@ -1253,7 +1253,15 @@ function chefFood(s) {
     out.varieties = unique((c.varieties || []).map(v => {
       requireField(Array.isArray(v.weeks) && v.weeks.length && v.weeks.every((w,i) =>
         Number.isInteger(w) && w >= 0 && w < mondays.length && c.weekly[w] > 0 && (!i || w > v.weeks[i-1])));
-      return { id: id(v.id), name: label(v.name, 40), photo: v.photo ? id(v.photo) : '', weeks: v.weeks };
+      const item = { id: id(v.id), name: label(v.name, 40), photo: v.photo ? id(v.photo) : '', weeks: v.weeks };
+      if (v.weekly !== undefined) {
+        const listed = new Set(v.weeks);
+        requireField(Array.isArray(v.weekly) && v.weekly.length === mondays.length &&
+          v.weekly.every((q,i) => Number.isFinite(q) && q >= 0 && q <= c.weekly[i] && (!q || listed.has(i))));
+        item.weekly = v.weekly;
+      }
+      if (v.price !== undefined) item.price = price(v.price);
+      return item;
     }));
     return out;
   });
