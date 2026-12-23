@@ -97,6 +97,7 @@ NODE = [
  ("half a line leaves its twin when ticked late (#1048)", "js/engine.js", "if (batches.some(x => x !== b && x.id === b.off.id)) continue;", ""),
  ("a set partly filled on another day takes late ticks too (#1048, #678)", "js/engine.js", "if (stay.some(x => batchDoneDay(x) && batchDoneDay(x) !== b.off.done)) continue;", ""),
  ("two phones on two days share one tray (#1048)", "js/engine.js", "slot.shared = false;", "slot.shared = true;"),
+ ("ticks synced from two late days are joined into one tray (#1048, #678)", "js/engine.js", " || slot.day > firstOff.get(slot.group)", ""),
  ("a kept shared group counts the empty trays before its rows as bench room (#791 reading)", "js/engine.js", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size);", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size ? Math.max(...touched) + 1 : 0);"),
  ("recording a sowing drops its physical traySlot (#678)", "js/seedlib.js", "if (traySlot) entry.traySlot = traySlot;", "if (false) entry.traySlot = traySlot;"),
  ("shareOut excludes unshared recorded sowings from sharing on a late day (#678)", "js/engine.js", "        if (slot && slot.shared) {", "        if (slot && !slot.shared) continue;\n        if (slot && slot.shared) {"),

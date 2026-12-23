@@ -1154,6 +1154,48 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   check('#1048: a one-tray set ticked a day late, one variety at a time in any order, says the same rows before the first tick, between ticks, after the last and after an undo',
     said === '6-12 3-6 0-3' && wrong.length === 0, { said, wrong: wrong.slice(0, 4) });
 }
+// ── 13g. #1048, #678: ticks made on phones that had not synced, on different late days, stay in different trays ──
+if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
+  const M = req(app, 'js/merge.js');
+  const due = iso(eng.calc(eng.planting('p0372')).plannedSow);
+  const phone = (id, late, follow) => {
+    const day = plus(due, late), e = E.create(plan, Lib, { today: day });
+    const r = W.record(e, inv0, e.planting(id), 'sow', { date: day, follow }, { ...ctx(), now: `${day}T12:00:00.000Z`, uid: () => `u13g-${id}-${late}` });
+    return { id, day, p: r.planting, pl: withP(plan, r.planting) };
+  };
+  const drawOf = p => JSON.stringify([p.done, p.workflow.seedUse, p.workflow.history]);
+  // the phones sync one after another, in the order given
+  const synced = order => order.slice(1).reduce((pl, x) => { const m = M.merge(plan, pl, x.pl); return m.ok ? m.plan : pl; }, order[0].pl);
+  const orders = list => list.length < 2 ? [list] : list.flatMap((x, i) => orders(list.filter((_, j) => j !== i)).map(rest => [x, ...rest]));
+  const apart = phones => {
+    const wrong = [];
+    for (const order of orders(phones)) {
+      const pl = synced(order), last = phones.map(x => x.day).sort().pop();
+      for (const today of [last, plus(last, 1)]) {
+        const e = E.create(pl, Lib, { today });
+        const got = phones.map(x => {
+          const r = e.calc(e.planting(x.id)), w = r.sowing;
+          return { id: x.id, day: x.day, tray: w.trayGroup ? w.trayGroup.id : 'own ' + x.id, trays: r.trays, same: drawOf(e.planting(x.id)) === drawOf(x.p) };
+        });
+        const days = new Map();
+        for (const g of got) days.set(g.tray, new Set([...(days.get(g.tray) || []), g.day]));
+        const filled = got.reduce((n, g) => n + g.trays, 0);
+        if ([...days.values()].some(d => d.size > 1) || days.size !== phones.length || Math.abs(filled - phones.length) > 1e-9 || got.some(g => !g.same))
+          wrong.push({ first: order[0].id, today, filled, got });
+      }
+    }
+    return wrong;
+  };
+  for (const follow of [true, false]) {
+    const how = follow ? 'the later dates following' : 'the later dates held';
+    const two = apart([phone('p0372', 1, follow), phone('p0373', 2, follow)]);
+    check(`#1048 + #678: two phones that tick two varieties of one tray on two late days sync to two trays, in either direction, with each seed draw as recorded (${how})`, !two.length, two.slice(0, 2));
+    const three = apart([phone('p0372', 1, follow), phone('p0373', 2, follow), phone('p0374', 3, follow)]);
+    check(`#1048 + #678: three phones on three late days sync to three trays, in any order (${how})`, !three.length, three.slice(0, 2));
+    const mixed = apart([phone('p0374', 0, follow), phone('p0372', 1, follow), phone('p0373', 2, follow)]);
+    check(`#1048 + #678: one variety ticked on the planned day and two on two late days sync to three trays, in any order (${how})`, !mixed.length, mixed.slice(0, 2));
+  }
+}
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {
   const D = req(app, 'js/cropdata.js');

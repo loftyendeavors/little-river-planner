@@ -329,7 +329,8 @@
         medium: s.medium,
         group: s.group,
         shared: s.shared === true,
-        at: typeof rec.at === 'string' ? rec.at : ''
+        at: typeof rec.at === 'string' ? rec.at : '',
+        day: doneOf(p, 'sow')
       };
     }
     function sowPushState(p) {
@@ -1217,13 +1218,20 @@
         planned.set(key, { rows: set.rows + b.plan.rowsSown, cells: set.cells + b.plan.cells, onDay: set.onDay || (!b.off && !!batchDoneDay(b)) });
       }
 
+      // Phones that had not synced can each save the planned tray from a different day: the earliest of those days keeps it.
+      const firstOff = new Map();
+      for (const b of batches) {
+        const slot = b.off && batchLockedSlot(b);
+        if (slot && slot.shared && !(firstOff.get(slot.group) <= slot.day)) firstOff.set(slot.group, slot.day);
+      }
+
       const groups = new Map();
       for (const b of batches) {
         const plan = b.plan;
         if (!plan || plan.legacy || plan.medium === 'pots' || !plan.cells) continue;
         const slot = batchLockedSlot(b);
-        // Ticked late on one phone while another had sown a partner on the day: two days, so two trays (#678).
-        if (slot && slot.shared && b.off && (planned.get(slot.group) || {}).onDay) slot.shared = false;
+        // Ticked late on one phone while another had sown a partner on the day, or on an earlier late day: two days, so two trays (#678).
+        if (slot && slot.shared && b.off && ((planned.get(slot.group) || {}).onDay || slot.day > firstOff.get(slot.group))) slot.shared = false;
         if (slot && slot.shared) {
           b._lockedSlot = slot;
           if (!groups.has(slot.group)) groups.set(slot.group, []);
