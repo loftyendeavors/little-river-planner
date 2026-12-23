@@ -1554,6 +1554,28 @@ with sync_playwright() as pw:
     page.screenshot(path=str(shots / "house-backup-1280.png"))
     check("House B, whose two counts are far apart, says both ends", page.evaluate(PRESS, "House B") and wait(page, "Backup heater, estimated: $3 to $7, lit 16 times yesterday."), page.evaluate(TEXT)[:2500])
     context.close()
+    # the two heaters' figures stay apart and clear of each other, on a phone and on a wide screen
+    read_figures = """() => {
+      const svg = document.querySelector('[data-hook="climate-backup-bar"]').closest('svg'), box = e => e.getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 1.5 && b.top < a.bottom - 1.5;
+      const texts = [...svg.querySelectorAll('text')].map(box), parts = [...svg.querySelectorAll('[data-hook="climate-backup-bar"]')].map(box);
+      const all = name => [...svg.querySelectorAll('[data-hook="' + name + '"]')];
+      return { ours: all('climate-backup-figure').map(e => e.textContent), main: all('climate-gas-figure').map(e => e.textContent),
+        collide: texts.some((a, i) => texts.some((b, j) => j > i && hit(a, b))),
+        onPart: [...all('climate-backup-figure'), ...all('climate-gas-figure')].filter(e => parts.some(p => hit(box(e), p))).map(e => e.textContent) };
+    }"""
+    seen = {}
+    for width, height in ((390, 844), (1280, 900), (1707, 960)):
+        for name in ("House A", "House B"):
+            context, page = opened(width=width, height=height)
+            show(page, "51°")
+            page.evaluate("n => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes(n)).click()", name)
+            until(page, """() => !!document.querySelector('[data-hook="climate-backup-figure"]')""")
+            seen[f"{name} {width}"] = page.evaluate(read_figures)
+            page.locator('[data-hook="climate-backup-bar"]').first.locator("xpath=ancestor::*[local-name()='svg'][1]/ancestor::*[2]").screenshot(path=str(shots / f"gas-{name[-1]}-{width}.png"))
+            context.close()
+    check("at 390, 1280 and 1707 the backup's figure stands clear over its own part, apart from the main heater's",
+          all(v["ours"] and v["main"] and not v["collide"] and not v["onPart"] for v in seen.values()), seen)
     service["backup"] = False
     check("no script error", not errors, errors[:4])
     browser.close()

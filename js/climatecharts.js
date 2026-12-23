@@ -552,6 +552,23 @@
       'Daily high and low, last ' + days.length + ' days: ' + days.map(d => d.day + ' ' + d.v[0] + ' to ' + d.v[1]).join(', ') + '.'
     );
   }
+  /** The backup's own figure over its light part, never added to the main heater's: one amount, or the two ends of a range. */
+  function estimateWords(low, high, gk) {
+    const under = v => gk && v < 0.5, say = v => (under(v) ? 'under $1' : gk ? money(v) : num(v, 1) + ' h');
+    if (say(low) === say(high)) return under(high) ? say(high) : 'about ' + say(high);
+    if (under(low)) return 'up to ' + say(high);
+    return gk ? say(low) + '–' + say(high) : num(low, 1) + '–' + say(high);
+  }
+  /** On one line where the day's column holds it, else on two; a range that still will not fit is set smaller. */
+  function backupFigure(s, x, y, width, words) {
+    const one = T(s, x, y, words, 11, INK2, 600, 'middle');
+    one.dataset.hook = 'climate-backup-figure';
+    if (one.getComputedTextLength() <= width) return;
+    const cut = words.lastIndexOf(' ');
+    if (cut < 0) return one.setAttribute('font-size', '9.5');
+    one.textContent = words.slice(cut + 1);
+    T(s, x, y - 13.5, words.slice(0, cut), 11, INK2, 600, 'middle').dataset.hook = 'climate-backup-figure';
+  }
   function drawGas(box, h) {
     const Wd = box.clientWidth;
     if (!Wd) return;
@@ -566,7 +583,9 @@
       },
       est = days.map(estimate),
       have = days.filter((d, i) => d.v != null || est[i][1]),
-      Hh = 124;
+      beside = est.some(e => e[1]),   // the backup's own figure needs room of its own over its part
+      Hh = beside ? 158 : 124,
+      room = 78;
     if (!have.length) {
       box.appendChild(el('p', 'cl-none', gk ? 'No gas recorded this week.' : 'No heater hours recorded this week.'));
       return;
@@ -583,21 +602,30 @@
     days.forEach((d, i) => {
       const x = i * bw + bw * 0.2,
         w = bw * 0.6,
-        bh = d.v == null ? 0 : Math.max(3, ((Hh - 46) * d.v) / mx);
-      const px = v => ((Hh - 46) * v) / mx;
-      let top = Hh - 22 - bh;
+        px = v => (room * v) / mx,
+        bh = d.v == null ? 0 : Math.max(3, px(d.v)),
+        [low, high] = est[i];
+      let top = Hh - 22 - bh, figure = null, lift = 0;
+      if (d.v != null) {
+        const r = sv('rect', { x: P1(x), y: P1(top), width: P1(w), height: P1(bh), rx: 5, fill: HEATC }, s);
+        if (!d.today) r.setAttribute('opacity', '.62');
+        figure = T(s, x + w / 2, Hh - 28 - bh, say(d.v), 11, INK, 700, 'middle');
+        figure.dataset.hook = 'climate-gas-figure';
+        // beside an estimate the main heater's figure is inside its own bar; on a bar too small for it, it stays on top and the backup's part starts above it
+        if (beside && bh >= 18 && figure.getComputedTextLength() <= w) {
+          figure.setAttribute('y', P1(top + 13));
+          if (d.today) figure.setAttribute('fill', '#fff');
+        } else if (high) lift = 16;
+      } else if (!high) T(s, x + w / 2, Hh - 28, '–', 11, MUTED, 500, 'middle');
+      top -= lift;
       // the low end of the estimate, then the rest of a range fainter still
-      for (const [v, opacity] of [[est[i][0], '.32'], [est[i][1] - est[i][0], '.14']]) {
+      for (const [v, opacity] of [[low, '.32'], [high - low, '.14']]) {
         if (!v) continue;
         top -= px(v);
         const part = sv('rect', { x: P1(x), y: P1(top), width: P1(w), height: P1(px(v)), rx: 3, fill: HEATC, opacity }, s);
         part.dataset.hook = 'climate-backup-bar';
       }
-      if (d.v != null) {
-        const r = sv('rect', { x: P1(x), y: P1(Hh - 22 - bh), width: P1(w), height: P1(bh), rx: 5, fill: HEATC }, s);
-        if (!d.today) r.setAttribute('opacity', '.62');
-        T(s, x + w / 2, Hh - 28 - bh, say(d.v), 11, INK, 700, 'middle');
-      } else if (!est[i][1]) T(s, x + w / 2, Hh - 28, '–', 11, MUTED, 500, 'middle');
+      if (high) backupFigure(s, x + w / 2, top - 4, bw - 3, estimateWords(low, high, gk));
       T(s, x + w / 2, Hh - 5, d.today ? 'Today' : d.day, 11, d.today ? INK : MUTED, d.today ? 700 : 500, 'middle');
     });
     s.setAttribute('aria-label', (gk ? 'Gas by day: ' : 'Heater hours by day: ') + days.map((d, i) => [d, est[i]]).filter(([d, e]) => d.v != null || e[1])
