@@ -244,7 +244,6 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 | Date | Decision |
 |---|---|
 | Dec 23, 2026 | **Canopy sensors in House A: two Ecowitt WN31EP probes and one WN35 leaf wetness sensor** (7:32 am). See "Houses". |
-| Dec 23, 2026 | **The farm walk, round 7, is kept** (7:20 am: "Go with 7"). It replaces rounds 4 to 6 for its pages, their order and controls; bag drainage is no longer asked. Its look in the app is still to be settled. See "The farm walk". |
 | Dec 23, 2026 | **The farm walk, round 7, is kept** (7:20 am: "Go with 7"). It replaces rounds 4 to 6 for its pages, their order and controls; bag drainage is no longer asked. Its look is the one in `look/`, for the walk's pages only (7:23 am). See "The farm walk". |
 | Dec 22, 2026 | **Pests and diseases: a module of its own, for all crops, with arrival times, on a validated data set for Cape Cod** (7:59, 8:00 and 8:08 pm). Direction only; nothing is kept or built. See "Houses". |
 | Dec 22, 2026 | Work mainly with Opus 5.6 and Sonnet 5.6, and no more tests or reviews than the tier asks for. See AGENTS.md §1. |
