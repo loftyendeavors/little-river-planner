@@ -149,7 +149,7 @@
     if (G.heater) { o += hot('heater', heat(-8.7 * k, 6.3, true)); pin('heater', -8.7 * k, 7.6); }
     if (G.backup) { o += hot('backup', heat(8.7 * k, 6.3, false)); pin('backup', 8.7 * k, 7.6); }
     if (G.boiler) { const x = -5.1 * W / 7; o += hot('boiler', A(x, 0.2, 1.9, 2.7, '#f4f5f1', st('#6b7d7a', 0.14) + ' rx=".22"') + `<circle cx="${x}" cy="-2.1" r=".42" fill="#fff" ${st('#6b7d7a', 0.12)}/>` + A(x, 0.6, 1.1, 0.55, '#e3a23c', 'rx=".12"')); pin('boiler', x, 2.1); }
-    if (G.haf) { const x = small ? 5.9 : 11 * k, y = small ? 6 : 4.5; o += hot('haf', [-x, x].map(q => fan(q, y, 0.88, 3, true, true)).join('')); pin('haf', -x, y); }
+    if (G.haf) { const x = small ? 5.9 : 11 * k, y = small ? 6 : 4.5; o += hot('haf', [-x, x].map(q => fan(q, y, 0.88, 3, true)).join('')); pin('haf', -x, y); }
     if (G.paddle) {
       const x = at(2.6, 2.6) ?? 3.7 * k, y = at(7.4, 7.4) ?? 9.7;
       o += hot('paddle', [-x, x].map(q => `<path d="M${q} ${-y}v-1.1" ${st('#6b7d7a', 0.12)}/><g class="fs-setup-sweep" style="transform-origin:${q}px 0"><rect x="${q - 1.5}" y="${-y - 0.02}" width="3" height=".2" rx=".1" fill="#7fa3b5"/></g><rect x="${q - 0.32}" y="${-y - 0.2}" width=".64" height=".5" rx=".16" fill="#54666a"/>`).join(''));
