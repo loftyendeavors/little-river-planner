@@ -1894,15 +1894,15 @@
       const t = fieldStartWarning(p, r);
       return t && !fieldStartWarning(p, r, false) ? t : null;
     }
-    /** @returns {{k:string,t:string}[]} k = field | frost | closed | season | rotation | overlap | timing | outcome */
+    /** @returns {{k:string,t:string,day?:string,side?:string}[]} k = field | frost | closed | season | rotation | overlap | timing | outcome */
     function warnings(p, r) {
       r = r || calc(p);
       if (!r) return [];
       const out = [], g = r.g || {}, od = outDate(p, r), covered = !!od, year = r.field.getFullYear();
       const coverAdvance = rowCoverAdvance(p, r.b, r.c), early = fieldStartWarning(p, r);
-      if (early) out.push({ k: 'field', t: early });
+      if (early) out.push({ k: 'field', side: 'early', day: d2s(firstFieldDate(r.c, r.b, year, p, true)), t: early });
       const outdoorField = shelterValid(r.b) && (isTower(r.b) || isCt(r.b)) ? outDate(p, r) || r.field : r.field, lastOutdoor = lastFieldDate(r.c, r.b, outdoorField.getFullYear());
-      if (!p.established && lastOutdoor && outdoorField > lastOutdoor) out.push({ k: 'field', t: `Outdoor planting ends ${d2s(lastOutdoor)}; this goes in ${d2s(outdoorField)}.` });
+      if (!p.established && lastOutdoor && outdoorField > lastOutdoor) out.push({ k: 'field', side: 'late', day: d2s(lastOutdoor), t: `Outdoor planting ends ${d2s(lastOutdoor)}; this goes in ${d2s(outdoorField)}.` });
       if (failedOn(p)) out.push({ k: 'outcome', t: `Marked failed ${p.failed.on}: its bed is free from that day.` });
       else if (p.workflow && p.workflow.outcome === 'failed') out.push({ k: 'outcome', t: `Crop failure recorded ${p.workflow.failureDate}.` });
       else if (!isCoverCrop(r.c) && r.harvestDays === 0 && !r.frostCut) out.push({ k: 'timing', t: `First harvest (${d2s(r.first)}) falls after the harvest period ends (${d2s(r.last)}).` });
@@ -1912,7 +1912,7 @@
       if (!isCoverCrop(r.c) && p.harvestEnd && r.harvestMode === 'season' && r.last > r.automaticEnd) out.push({ k: 'season', t: `Harvest end ${d2s(r.last)} runs past the automatic season end ${d2s(r.automaticEnd)}.` });
       if (r.frostCut && !isCoverCrop(r.c)) {
         const fc = r.frostCut, once = sellRule(p.cropId).pattern === 'once';
-        out.push({ k: 'frost', t: !r.harvestDays ? `Ready ${d2s(r.first)}, after the first frost (${d2s(fc.day)}): nothing is picked.`
+        out.push({ k: 'frost', side: 'fall', day: d2s(fc.day), t: !r.harvestDays ? `Ready ${d2s(r.first)}, after the first frost (${d2s(fc.day)}): nothing is picked.`
           : once ? `Cleared before the first frost (${d2s(fc.day)}), which ends its harvest days.`
             : `The first frost (${d2s(fc.day)}) ends its harvest: ${r.harvestDays} of ${fc.plannedDays} days are picked, and the yield follows.` });
       }
@@ -1933,9 +1933,9 @@
         const exposed = od && od > r.field ? od : r.field;
         if (exposed <= r.last) {
           const off = finite(g.frostOffset), spring = addDays(frostDates(exposed.getFullYear()).last, -off - coverAdvance);
-          if (exposed < spring) out.push({ k: 'frost', t: `Goes out ${d2s(exposed)}, before the last-frost planning date ${d2s(spring)} in ${g.name}.` });
+          if (exposed < spring) out.push({ k: 'frost', side: 'spring', day: d2s(spring), t: `Goes out ${d2s(exposed)}, before the last-frost planning date ${d2s(spring)} in ${g.name}.` });
           const fall = addDays(frostDates(r.last.getFullYear()).first, off);
-          if (r.last > fall) out.push({ k: 'frost', t: `Harvest runs past the first frost (${d2s(fall)}).` });
+          if (r.last > fall) out.push({ k: 'frost', side: 'fall', day: d2s(fall), t: `Harvest runs past the first frost (${d2s(fall)}).` });
         }
       }
       const win = gWindow(g, year);
