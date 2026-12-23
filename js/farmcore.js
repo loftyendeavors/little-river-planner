@@ -4834,11 +4834,15 @@
     return { therms, dollars: (!gear.fuel || gear.fuel === 'natural-gas') && priced(gas) ? therms * gas.dollarsPerTherm : null };
   }
   /* One day of one house. rec: the service's record. setting: the thermostat's that day. out: the night's outside mean where the
-     record has none. { kind: 'about', hours, lit } | { kind: 'range', low, high, lit } | { kind: 'none' } | { kind: 'cant' };
+     record has none. { kind: 'about', hours, lit } | { kind: 'range', low, high, lit } | { kind: 'none' } | { kind: 'cant', unread? };
      null when there is nothing to go by. */
   function backupDay(rec, setting, out = null) {
     if (!rec || !finite(setting) || !Array.isArray(rec.fires) || !finite(rec.nightH)) return null;
-    const lit = rec.fires.filter(f => f[1] <= setting + BACKUP.over), ran = lit.reduce((a, f) => a + f[2], 0) * BACKUP.ratio / 60;
+    const near = f => f[1] <= setting + BACKUP.over, hoursOf = list => list.reduce((a, f) => a + f[2], 0) * BACKUP.ratio / 60;
+    const lit = rec.fires.filter(near), ran = hoursOf(lit);
+    // climbs the service could not count because Heat 1 was not read: they may have been the backup, or Heat 1 itself
+    const unsure = (Array.isArray(rec.unsure) ? rec.unsure : []).filter(near), more = hoursOf(unsure);
+    const blind = unsure.length > 0 || (rec.h1UnreadH || 0) >= BACKUP.heatH;
     const outF = finite(rec.outNightF) ? rec.outNightF : out, per = rec.lossPerF, unread = rec.uncountedH || 0, read = Math.max(0, rec.nightH - unread);
     const above = finite(outF) && finite(rec.nightF) ? rec.nightF - outF : null;
     // hours with no readings are filled from the setting and the night outside, into both ways of counting
@@ -4849,11 +4853,12 @@
     const far = above !== null && above >= BACKUP.farF;
     const steady = far && (rec.h1NightH || 0) < BACKUP.heatH && loss !== null && ran < loss / 4;
     const open = rec.openNightH >= BACKUP.openH && !(idle && above !== null && !far);
-    if (steady || open) return { kind: 'cant' };
+    if (steady || open) return blind && !open ? { kind: 'cant', unread: true } : { kind: 'cant' };
     const fire = ran + fill;
-    if (!lit.length && !fill && (idle || (loss !== null && loss < BACKUP.heatH) || (loss === null && read > 0))) return { kind: 'none' };
-    if (loss === null) return lit.length || fill ? { kind: 'about', hours: fire, lit: lit.length, unchecked: true } : null;
-    const low = Math.min(fire, loss), high = Math.max(fire, loss);
+    if (!lit.length && !unsure.length && !fill && (idle || (loss !== null && loss < BACKUP.heatH) || (loss === null && !blind && read > 0))) return { kind: 'none' };
+    // with Heat 1 unread the count is only the least the backup can have run: without a heat loss to set over it, it is not a figure
+    if (loss === null) return blind ? { kind: 'cant', unread: true } : lit.length || fill ? { kind: 'about', hours: fire, lit: lit.length, unchecked: true } : null;
+    const low = Math.min(fire, loss), high = Math.max(fire + more, loss);
     if (high <= 0) return { kind: 'none' };
     return high <= low * BACKUP.close ? { kind: 'about', hours: fire, lit: lit.length } : { kind: 'range', low, high, lit: lit.length };
   }

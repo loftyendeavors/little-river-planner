@@ -77,6 +77,20 @@ t('firings that keep starting far from the setting are asked about', () => {
   assert.equal(F.backupLighting([{ rec: night({ fires: fired(12, 5, 55, 600) }), setting: 40 }]), null);   // the sun's climbs by day
 });
 
+t('climbs left out because Heat 1 was not read are never a single figure: both ends, or no count', () => {
+  const dark = { fires: [], unsure: fired(20, 5.8), h1UnreadH: 9, outNightF: 34 };
+  const v = F.backupDay(night(dark), 40);
+  assert.equal(v.kind, 'range');
+  assert.equal(v.low, 0);
+  assert.ok(Math.abs(v.high - 20 * 5.8 * 0.79 / 60) < 0.01, JSON.stringify(v));   // the climbs, more than the 1.38 h of heat loss
+  assert.ok(Math.abs(F.backupDay(night({ ...dark, unsure: [] }), 40).high - 0.0128 * 12 * 9) < 0.01);
+  assert.equal(F.backupDay(night({ fires: [], unsure: [], h1UnreadH: 9, outNightF: 30 }), 40).unread, true);   // far over outside: not countable
+  assert.equal(F.backupDay(night({ ...dark, outNightF: null }), 40).unread, true);   // and nothing to set over the count
+  const few = F.backupDay(night({ fires: fired(8, 5.8), unsure: fired(12, 5.8, 41, 400), h1UnreadH: 0.1, outNightF: 34 }), 40);
+  assert.equal(few.kind, 'range');
+  assert.ok(Math.abs(few.high - 20 * 5.8 * 0.79 / 60) < 0.01, JSON.stringify(few));
+  assert.equal(F.backupDay(night({ unsure: fired(3, 5, 55) }), 40).kind, 'about');   // climbs far from the setting were never the backup
+});
 // ── who stands where, through the engine ──
 t('House A with no zones set gets one proposed zone for its one crop; its tomatoes are read from the engine', () => {
   const u = F.units(eng, A, DATE);

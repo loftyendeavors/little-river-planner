@@ -484,7 +484,7 @@
   function backupSays(b) {
     const v = b.yesterday;
     if (!v) return 'No estimate for the backup heater yesterday.';
-    if (v.kind === 'cant') return 'Yesterday: another heater is running and can’t be counted.';
+    if (v.kind === 'cant') return v.unread ? 'Yesterday: Heat 1 was not read, so the backup heater can’t be counted.' : 'Yesterday: another heater is running and can’t be counted.';
     if (v.kind === 'none') return 'Backup heater, estimated: it did not light yesterday.';
     let cost = v.kind === 'about' ? backupAbout(b, v.hours) : '';
     if (v.kind === 'range') {
