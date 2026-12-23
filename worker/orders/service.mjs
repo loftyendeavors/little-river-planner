@@ -1,7 +1,7 @@
 // Private service binding only. Never publish a route or a workers.dev endpoint.
 import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target, invoicePdf, mailInvoice } from './quickbooks.mjs';
-import { connected, setup, callback, kitchensOf, matchBooks } from './connection.mjs';
+import { connected, setup, callback, kitchensOf, matchBooks, findStandin } from './connection.mjs';
 import { saveContact, contactOf, contactView } from './billing.mjs';
 
 import { queueNotice, queueDecision, noticeStatus, flushNotices, mailRelay } from './notifications.mjs';
@@ -120,6 +120,8 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
   const { input, sheet, harvest } = payload;
   const today = day(now);
   const raw = env;
+  // If Intuit does not answer, the order goes on and its invoice is held; Retry looks again.
+  if (path === '/farm' && ['approve','pack','retry'].includes(input.action)) await findStandin(raw,send).catch(()=>{});
   env = await connected(env);
   const view = (book,more={}) => {
     const ids = new Set([...kitchensOf(book,input).map(b=>b.id),...Object.keys(env.contacts.kitchens)]);

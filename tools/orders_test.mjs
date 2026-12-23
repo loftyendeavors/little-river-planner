@@ -1239,6 +1239,22 @@ test('on Intuit’s practice company nothing about a restaurant is written, bill
   const t = await rig.farm({action:'qb-test'});
   assert.equal(t.qb.test.number,'1082');
 });
+test('a practice company confirmed before this change still bills, once Intuit answers',async()=>{
+  const rig = booksRig();
+  await rig.signIn(); await rig.confirmCompany();
+  const {standin,...old} = JSON.parse(await rig.stored());
+  assert.equal(standin,'40');
+  await rig.env.BOOK.put('quickbooks/v1',JSON.stringify(old));
+  const v = await billed(rig);
+  assert.deepEqual([v.orders[0].invoice.state,rig.invoices()[0]?.CustomerRef.value],['created','40']);
+});
+test('confirming the real books matches every kitchen, however many',async()=>{
+  const many = Array.from({length:25},(_,i)=>({id:'k'+i,name:'Bistro '+i}));
+  const rig = booksRig({production:true,customers:many.map((k,i)=>({Id:String(100+i),SyncToken:'0',Active:true,DisplayName:k.name}))});
+  await rig.signIn();
+  await rig.farm({action:'qb-company',company:rig.qb.company,kitchens:many});
+  assert.deepEqual(Object.values(JSON.parse(await rig.stored()).customers).map(c=>c.id),many.map((_,i)=>String(100+i)));
+});
 test('an unchecked kitchen is packed and billed, and Send waits until its details are checked',async()=>{
   const rig = booksRig({production:true});
   await rig.signIn(); await rig.confirmCompany();

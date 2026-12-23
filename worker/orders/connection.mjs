@@ -131,6 +131,18 @@ export function kitchensOf(book,input) {
   return [...seen.values()];
 }
 
+// Every kitchen's invoice on the practice company goes to the first of Intuit's made-up customers.
+const standIn = people => people[0]?.id || '';
+// A practice company confirmed before there was one gets it at the first press that needs it.
+export async function findStandin(env,send) {
+  const k = keys(env);
+  if (env.QBO_MAP || k?.mode !== 'sandbox') return;
+  const snap = await load(env), {data} = snap, where = at(k,data), ctx = {...env,...k};
+  if (!where || !data.confirmed || data.standin || !await access(ctx,send,where)) return;
+  data.standin = standIn((await lists(ctx,where,send)).people);
+  await store(env,snap);
+}
+
 const freeFor = (buyer,saved,people) => people.filter(p=>!Object.entries(saved).some(([other,c])=>other !== buyer && c?.id === p.id));
 
 // On the real books, once the company is confirmed: match each kitchen, and give QuickBooks a checked email or address where it
@@ -233,9 +245,9 @@ export async function setup(env,input,book,origin,now,send=fetch) {
       if (pick) chosen[n] = pick;
     }
     Object.assign(data,{items:chosen,confirmed:true,revision:(data.revision || 0)+1});
-    if (k.mode === 'sandbox') data.standin = people[0]?.id || '';
+    if (k.mode === 'sandbox') data.standin = standIn(people);
     await store(env,snap);
-    await matchBooks(env,kitchens.slice(0,20),send);
+    await matchBooks(env,kitchens,send);
     return settings(env,kitchens,send);
   }
   if (input.action === 'qb-items') {
@@ -263,13 +275,13 @@ export async function setup(env,input,book,origin,now,send=fetch) {
   if (input.action === 'qb-test') {
     need(k.mode === 'sandbox','A test invoice is made only in the QuickBooks sandbox.');
     need(data.confirmed,'Confirm the company first.');
+    await findStandin(env,send);
     const live = await connected(env);
-    data.standin ||= (await lists(ctx,where,send)).people[0]?.id || '';
-    need(data.standin,'The practice company has no customer to bill.');
+    need(live.QBO_MAP.standin,'The practice company has no customer to bill.');
     const lines = example.map(([name,unit,kind,cents,final])=>({name,unit,kind,cents,final,variety:''}));
     const total = lines.reduce((n,l)=>n+Math.floor((l.cents*l.final+500)/1000),0);
     const date = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date(now));
-    const body = invoiceBody({key:'test',buyer:'',lines,invoice:{date}},{...live.QBO_MAP,standin:data.standin});
+    const body = invoiceBody({key:'test',buyer:'',lines,invoice:{date}},live.QBO_MAP);
     need(body,'Choose the item for vegetables first.');
     const made = await createInvoice(live,{target:where,requestId:crypto.randomUUID(),body,total},send);
     need(made.state === 'created',made.reason || 'QuickBooks did not confirm the test invoice.');
