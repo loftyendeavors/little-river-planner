@@ -249,6 +249,7 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 23, 2026 | **The designs feel "a bit outdated" and should "look and operate more smoothly"** (10:32 am), for the phone and the whole planner. Every reference, skill and plugin is to be gathered in one place, with many designs for him to rate, then a plan (10:35 am). The library, the first board and the proposed plan are in `docs/design/library/`. Nothing in it is decided until his ratings. |
 | Dec 23, 2026 | **Soil meters for 2027: 28 shallow and 7 deep, by crops that drink alike, not one a garden** (9:40 am). See "Water and feed". |
 | Dec 23, 2026 | **Canopy sensors in House A: two Ecowitt WN31EP probes and one WN35 leaf wetness sensor** (7:32 am). See "Houses". |
 | Dec 23, 2026 | **The farm walk, round 7, is kept** (7:20 am: "Go with 7"). It replaces rounds 4 to 6 for its pages, their order and controls; bag drainage is no longer asked. Its look is the one in `look/`, for the walk's pages only (7:23 am). See "The farm walk". |
