@@ -344,20 +344,40 @@
           ? Object.entries(raw.days).filter(([, d]) => isRow(d)).map(([k, d]) => ({ ...d, date: d.date || k }))
           : [];
       const inWindow = entries.filter(d => L.validDate(d.date) && d.date >= from && d.date <= day);
-      const byDay = new Map();
-      for (const d of inWindow) {
-        const highF = [d.highF, d.maxF, d.high, d.max].find(finite);
-        if (highF === undefined) {
-          continue;
+      const historyFrom = addDays(mondayOf(day), 1 - SAME_WEEK);
+      const collectHighs = list => {
+        const map = new Map();
+        for (const d of list) {
+          const highF = [d.highF, d.maxF, d.high, d.max].find(finite);
+          if (highF === undefined) {
+            continue;
+          }
+          const sun = sunFromDay(d);
+          const light = LIGHT_WORDS.includes(d.light) ? d.light : null;
+          const prev = map.get(d.date);
+          if (!prev) {
+            map.set(d.date, {
+              date: d.date,
+              highF,
+              ...(sun !== null ? { sun } : {}),
+              ...(light ? { light } : {})
+            });
+          } else {
+            if (highF > prev.highF) {
+              prev.highF = highF;
+            }
+            if (sun !== null) {
+              prev.sun = sun;
+            }
+            if (light) {
+              prev.light = light;
+            }
+          }
         }
-        const prev = byDay.get(d.date);
-        if (prev === undefined || highF > prev) {
-          byDay.set(d.date, highF);
-        }
-      }
-      const windowDays = [...byDay.entries()]
-        .map(([date, highF]) => ({ date, highF }))
-        .sort((a, b) => a.date.localeCompare(b.date));
+        return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+      };
+      const windowDays = collectHighs(inWindow);
+      const historyDays = collectHighs(entries.filter(d => L.validDate(d.date) && d.date >= historyFrom && d.date <= day));
       const maxHigh = windowDays.length ? Math.max(...windowDays.map(d => d.highF)) : null;
       const latestDay = windowDays.length ? windowDays.at(-1).date : null;
       const stale = !latestDay || latestDay < addDays(day, -1);
@@ -384,8 +404,8 @@
       if (maxHigh !== null) {
         air.highF = maxHigh;
       }
-      if (windowDays.length) {
-        air.days = windowDays;
+      if (historyDays.length) {
+        air.days = historyDays;
       }
       if (sunVal !== null) {
         air.sun = sunVal;
@@ -466,7 +486,7 @@
     };
     const parseReading = (reading, p, ms, rDay) => {
       const pFrac = depletionFor(p);
-      const dryLine = Math.round((1 - pFrac) * 100);
+      const dryLine = round((1 - pFrac) * 100, 1);
       if (finite(reading.pctUsable) || finite(reading.pctFull)) {
         const pct = clamp(finite(reading.pctUsable) ? reading.pctUsable : reading.pctFull, 0, 100);
         return { pctFull: round(pct, 1), dryLine, ready: true, score: pct, ms, rDay, placement: p };
@@ -621,7 +641,7 @@
     const takeDriest = (targetKey, m) => {
       if (!(targetKey in scores) || m.score < scores[targetKey]) {
         scores[targetKey] = m.score;
-        const entry = { ready: true };
+        const entry = { ready: true, date: m.rDay };
         if (finite(m.pctFull)) {
           entry.pctFull = m.pctFull;
           entry.dryLine = m.dryLine;
@@ -769,7 +789,10 @@
     zn: 'Zn',
     zinc: 'Zn',
     cu: 'Cu',
-    copper: 'Cu'
+    copper: 'Cu',
+    'no3-n': 'NO3-N',
+    'n-no3': 'NO3-N',
+    nitrate: 'NO3-N'
   };
   const TISSUE_MACRO = new Set(['N', 'P', 'K', 'Ca', 'Mg', 'S']);
   const normUnit = raw => String(raw == null ? '' : raw).trim().toLowerCase().replace(/\s+/g, '');
@@ -858,6 +881,9 @@
         }
         const { val, unit } = list[0];
         if (t.kind === 'tissue') {
+          if (el === 'NO3-N') {
+            continue;
+          }
           if (TISSUE_MACRO.has(el)) {
             if (unit === '%' || unit === 'pct' || unit === 'percent' || unit === 'g/100g') {
               values[el] = val;
@@ -868,6 +894,10 @@
         } else if (unit === 'ppm' || unit === 'mg/l') {
           sapValues[el] = val;
         }
+      }
+      const hasValues = t.kind === 'sap' ? Object.keys(sapValues).length > 0 : Object.keys(values).length > 0;
+      if (!hasValues) {
+        continue;
       }
       return {
         id: t.id,
@@ -1939,7 +1969,349 @@
     };
   }
 
-  const api = { climateOutlook, farmWeek, sizeWeek, sizeOneOff, NO_PLACE };
+  // ── shared opts for every screen (#1012) ──
+  const HOUR_MS = 3600000;
+  const FORECAST_MAX_ISSUED_MS = 12 * HOUR_MS;
+  const FORECAST_MAX_RECEIVED_MS = 6 * HOUR_MS;
+  const HOUSE_SILENT_MIN = 180;
+  const liveWeekCache = new Map();
+  function parseStampMs(raw) {
+    if (finite(raw)) {
+      return raw;
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      const ms = Date.parse(raw.trim());
+      return finite(ms) ? ms : NaN;
+    }
+    return NaN;
+  }
+  function weatherHoursOf(weather) {
+    if (!isRow(weather) || !Array.isArray(weather.hours)) {
+      return [];
+    }
+    const num = v => (v == null || v === '' || !finite(+v) ? null : +v);
+    if (Array.isArray(weather.cols)) {
+      const ix = {};
+      weather.cols.forEach((c, i) => {
+        ix[c] = i;
+      });
+      const col = (r, k) => (ix[k] == null || !Array.isArray(r) ? null : r[ix[k]]);
+      return weather.hours
+        .map(r => ({
+          ms: parseStampMs(col(r, 't')),
+          tempF: num(col(r, 'tempF')),
+          dewF: num(col(r, 'dewF')),
+          skyPct: num(col(r, 'skyPct')),
+          popPct: num(col(r, 'popPct')),
+          rainIn: num(col(r, 'rainIn')) ?? num(col(r, 'precipIn'))
+        }))
+        .filter(r => finite(r.ms))
+        .sort((a, b) => a.ms - b.ms);
+    }
+    return weather.hours
+      .filter(isRow)
+      .map(r => ({
+        ms: finite(r.ms) ? r.ms : parseStampMs(r.t),
+        tempF: num(r.tempF),
+        dewF: num(r.dewF),
+        skyPct: num(r.skyPct),
+        popPct: num(r.popPct),
+        rainIn: num(r.rainIn) ?? num(r.precipIn)
+      }))
+      .filter(r => finite(r.ms))
+      .sort((a, b) => a.ms - b.ms);
+  }
+  function classifySun(sun) {
+    if (!finite(sun)) {
+      return null;
+    }
+    return sun < 1 / 3 ? 'dull' : sun >= 2 / 3 ? 'bright' : 'mixed';
+  }
+  /**
+   * Build the week's forecast for farmWeek from Climate's weather snapshot, keeping the week's earlier days
+   * (Monday through Sunday) so Drier beds never skips a second bright day when re-read mid-week (#1012, PR #1190).
+   * Returns null when weather is missing, stale (> 12 h issued or > 6 h received), or has no upcoming days.
+   */
+  function weekForecast(weather, day, opts = {}) {
+    A.weekOf(day);
+    if (!isRow(weather) || weather.stale === true) {
+      return null;
+    }
+    const nowMs = finite(opts.now) ? opts.now : Date.now();
+    const hasIssued = weather.issued !== undefined || weather.madeAt !== undefined;
+    const hasReceived = weather.received !== undefined || weather.receivedAt !== undefined;
+    const issued = hasIssued ? parseStampMs(weather.issued !== undefined ? weather.issued : weather.madeAt) : NaN;
+    const received = hasReceived ? parseStampMs(weather.received !== undefined ? weather.received : weather.receivedAt) : NaN;
+    if (hasIssued && (!finite(issued) || issued > nowMs + 5 * 60000 || nowMs - issued > FORECAST_MAX_ISSUED_MS)) {
+      return null;
+    }
+    if (hasReceived && (!finite(received) || received > nowMs + 5 * 60000 || nowMs - received > FORECAST_MAX_RECEIVED_MS)) {
+      return null;
+    }
+    if (finite(issued) && finite(received) && issued > received) {
+      return null;
+    }
+    const hasPrebuiltDays = Array.isArray(weather.days) && weather.days.length > 0;
+    if (!hasPrebuiltDays && !hasIssued && !hasReceived) {
+      return null;
+    }
+    const timeZone = opts.timeZone || Q.farmTimeZone();
+    const lat = finite(opts.latitude) ? opts.latitude : DEFAULT_LAT;
+    const farmDay = ms => {
+      try {
+        return Q.farmDayOf(ms, timeZone);
+      } catch {
+        return null;
+      }
+    };
+    const hourFmt = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' });
+    const farmHour = ms => Number(hourFmt.format(new Date(ms)));
+    const weekStart = mondayOf(day);
+    const weekEnd = addDays(day, 6);
+    const weekDays = [];
+    for (let d = weekStart; d <= weekEnd; d = addDays(d, 1)) {
+      weekDays.push(d);
+    }
+    const dayMap = new Map();
+    if (hasPrebuiltDays) {
+      for (const rawDay of weather.days) {
+        if (!isRow(rawDay) || !L.validDate(rawDay.date) || rawDay.date < weekStart || rawDay.date > weekEnd) {
+          continue;
+        }
+        const sun = sunFromDay(rawDay);
+        const light = LIGHT_WORDS.includes(rawDay.light) ? rawDay.light : classifySun(sun);
+        const highF = [rawDay.highF, rawDay.tmaxF, rawDay.omax].find(finite);
+        const lowF = [rawDay.lowF, rawDay.tminF].find(finite);
+        const entry = { date: rawDay.date };
+        if (sun !== null) {
+          entry.sun = round(sun, 2);
+        }
+        if (light) {
+          entry.light = light;
+        }
+        if (highF !== undefined) {
+          entry.highF = round(highF, 1);
+          entry.tmaxF = round(highF, 1);
+        }
+        if (lowF !== undefined) {
+          entry.lowF = round(lowF, 1);
+          entry.tminF = round(lowF, 1);
+        }
+        if (finite(rawDay.dewF)) {
+          entry.dewF = round(rawDay.dewF, 1);
+        }
+        if (typeof rawDay.dewRisk === 'boolean') {
+          entry.dewRisk = rawDay.dewRisk;
+        }
+        if (finite(rawDay.et0In) && rawDay.et0In >= 0) {
+          entry.et0In = rawDay.et0In;
+        }
+        if (finite(rawDay.et0Mm) && rawDay.et0Mm >= 0) {
+          entry.et0Mm = rawDay.et0Mm;
+        }
+        if (finite(rawDay.etcIn) && rawDay.etcIn >= 0) {
+          entry.etcIn = rawDay.etcIn;
+        }
+        if (finite(rawDay.rainIn) && rawDay.rainIn >= 0) {
+          entry.rainIn = rawDay.rainIn;
+        }
+        dayMap.set(rawDay.date, entry);
+      }
+    }
+    const rows = weatherHoursOf(weather);
+    if (rows.length) {
+      const byDay = new Map();
+      const seenMs = new Set();
+      for (const r of rows) {
+        if (r.ms % HOUR_MS !== 0 || seenMs.has(r.ms)) {
+          continue;
+        }
+        seenMs.add(r.ms);
+        const d = farmDay(r.ms);
+        if (!d || d < weekStart || d > weekEnd) {
+          continue;
+        }
+        if (!byDay.has(d)) {
+          byDay.set(d, []);
+        }
+        byDay.get(d).push(r);
+      }
+      for (const d of weekDays) {
+        if (dayMap.has(d)) {
+          continue;
+        }
+        const list = (byDay.get(d) || []).sort((a, b) => a.ms - b.ms);
+        if (!list.length) {
+          continue;
+        }
+        const validTemps = list.every(r => finite(r.tempF) && r.tempF >= -80 && r.tempF <= 140);
+        if (!validTemps) {
+          continue;
+        }
+        const complete = list.length >= 23
+          && farmDay(list[0].ms - HOUR_MS) === addDays(d, -1)
+          && farmDay(list.at(-1).ms + HOUR_MS) === addDays(d, 1)
+          && list.every((r, i) => i === 0 || r.ms - list[i - 1].ms === HOUR_MS);
+        const mj = weather.light && finite(weather.light[d]) && weather.light[d] >= 0 ? weather.light[d] : null;
+        const noon = list.filter(r => {
+          const h = farmHour(r.ms);
+          return h >= 10 && h < 16;
+        });
+        const sky = noon.length >= 6 && noon.every(r => finite(r.skyPct) && r.skyPct >= 0 && r.skyPct <= 100)
+          ? noon.reduce((sum, r) => sum + r.skyPct, 0) / noon.length
+          : null;
+        const sun = mj !== null ? C.sunniness(mj * 2.06, lat, d) : (sky !== null ? round(1 - sky / 100, 2) : null);
+        if (!complete && !(d <= day && sun !== null)) {
+          continue;
+        }
+        const light = classifySun(sun);
+        const entry = { date: d };
+        if (complete) {
+          const temps = list.map(r => r.tempF);
+          const highF = round(Math.max(...temps), 1);
+          const lowRow = list.reduce((a, b) => (a.tempF <= b.tempF ? a : b));
+          entry.highF = highF;
+          entry.tmaxF = highF;
+          entry.lowF = round(lowRow.tempF, 1);
+          entry.tminF = entry.lowF;
+          if (finite(lowRow.dewF)) {
+            entry.dewF = round(lowRow.dewF, 1);
+          }
+          const rains = list.map(r => r.rainIn).filter(v => finite(v) && v >= 0);
+          if (rains.length) {
+            entry.rainIn = round(rains.reduce((sum, x) => sum + x, 0), 3);
+          }
+        }
+        if (sun !== null) {
+          entry.sun = round(sun, 2);
+        }
+        if (light) {
+          entry.light = light;
+        }
+        dayMap.set(d, entry);
+      }
+    }
+    for (const prev of Array.isArray(opts.earlierDays) ? opts.earlierDays : []) {
+      if (!isRow(prev) || !L.validDate(prev.date) || prev.date < weekStart || prev.date >= day || dayMap.has(prev.date)) {
+        continue;
+      }
+      dayMap.set(prev.date, { ...prev });
+    }
+    const days = [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const coming = days.filter(d => d.date >= day);
+    if (!coming.length) {
+      return null;
+    }
+    const suns = coming
+      .map(d => (finite(d.sun) ? d.sun : (d.light === 'bright' ? 0.85 : d.light === 'dull' ? 0.15 : d.light === 'mixed' ? 0.5 : null)))
+      .filter(finite);
+    const sun = suns.length ? round(suns.reduce((sum, x) => sum + x, 0) / suns.length, 2) : null;
+    const light = classifySun(sun);
+    const highs = coming.map(d => [d.highF, d.tmaxF].find(finite)).filter(finite);
+    const highF = highs.length ? round(Math.max(...highs), 1) : null;
+    const dewDays = coming.filter(d => typeof d.dewRisk === 'boolean' || (finite(d.lowF) && finite(d.dewF)));
+    const dewRisk = dewDays.length
+      ? dewDays.some(d => d.dewRisk === true || (finite(d.lowF) && finite(d.dewF) && d.lowF - d.dewF <= 3))
+      : undefined;
+    const hasWater = coming.some(d => finite(d.et0In) || finite(d.et0Mm) || (finite(d.tmaxF) && finite(d.tminF)));
+    if (sun === null && highF === null && !hasWater) {
+      return null;
+    }
+    return {
+      ...(sun !== null ? { sun } : {}),
+      ...(light ? { light } : {}),
+      ...(highF !== null ? { highF } : {}),
+      ...(dewRisk !== undefined ? { dewRisk } : {}),
+      days
+    };
+  }
+  /**
+   * The one place every screen builds `opts` for farmWeek(eng, day, opts) (#1012), so two screens never give two answers.
+   * Reads house highs from Climate's walkDays (marking silent houses so they never count as cool) and the week's forecast
+   * from Climate's weather (keeping the week's earlier days).
+   */
+  function weekOpts(eng, day, sources = {}) {
+    A.weekOf(day);
+    const nowMs = finite(sources.now) ? sources.now : Date.now();
+    const climate = sources.climate !== undefined
+      ? sources.climate
+      : (root.LRFClimateView && typeof root.LRFClimateView.walkDays === 'function' ? root.LRFClimateView.walkDays() : null);
+    const H = root.LRFHouses;
+    const shortName = house => {
+      if (!house || !house.name) {
+        return '';
+      }
+      const raw = H && typeof H.short === 'function' ? H.short(house) : String(house.name).replace(/^Production\s+/i, '');
+      return String(raw || '').trim().toLowerCase();
+    };
+    const houseAir = {};
+    if (isRow(climate) && isRow(climate.houses) && eng && eng.plan && Array.isArray(eng.plan.gardens)) {
+      const gardens = eng.plan.gardens.filter(g => g && g.active !== false);
+      const houses = Object.values(climate.houses).filter(isRow);
+      for (const house of houses) {
+        const hName = shortName(house);
+        const same = g => hName && hName === shortName(g);
+        const match = gardens.find(g => g.id === house.id)
+          || (hName && gardens.filter(same).length === 1 && houses.filter(same).length === 1 && gardens.find(same));
+        if (!match) {
+          continue;
+        }
+        const hasNow = Object.prototype.hasOwnProperty.call(house, 'now');
+        const silent = Boolean(house.silent) || (hasNow && (
+          house.now === null
+          || (H && typeof H.isSilent === 'function'
+            ? H.isSilent(house, nowMs)
+            : !finite(Date.parse(house.now && house.now.at)) || (nowMs - Date.parse(house.now.at)) / 60000 > HOUSE_SILENT_MIN)
+        ));
+        const days = climate.days && climate.days[house.id];
+        houseAir[match.id] = {
+          ...(days !== undefined ? { days } : {}),
+          ...(silent ? { silent: true } : {})
+        };
+      }
+    }
+    const useLiveWeather = sources.weather === undefined;
+    const rawWeather = !useLiveWeather
+      ? sources.weather
+      : (climate ? (climate.weather || (root.LRFClimateKit && root.LRFClimateKit.W) || null) : null);
+    const signInKey = useLiveWeather && climate && root.LRFService && typeof root.LRFService.signIn === 'function'
+      ? String(root.LRFService.signIn() || '')
+      : '';
+    const cacheKey = signInKey ? `${signInKey}|${A.weekOf(day)}` : '';
+    const earlierDays = Array.isArray(sources.earlierDays)
+      ? sources.earlierDays
+      : (cacheKey ? liveWeekCache.get(cacheKey) : undefined);
+    const timeZone = eng && eng.plan ? Q.farmTimeZone(eng.plan) : Q.farmTimeZone();
+    const forecast = rawWeather
+      ? weekForecast(rawWeather, day, { now: nowMs, timeZone, earlierDays, latitude: sources.latitude })
+      : null;
+    if (cacheKey && forecast && Array.isArray(forecast.days)) {
+      liveWeekCache.set(cacheKey, forecast.days.map(d => ({ ...d })));
+      if (liveWeekCache.size > 4) {
+        const oldest = liveWeekCache.keys().next().value;
+        liveWeekCache.delete(oldest);
+      }
+    }
+    const out = {};
+    if (Object.keys(houseAir).length) {
+      out.houseAir = houseAir;
+    }
+    if (forecast) {
+      out.forecast = forecast;
+    }
+    if (sources.links) {
+      out.links = sources.links;
+    }
+    if (sources.tissueRanges) {
+      out.tissueRanges = sources.tissueRanges;
+    }
+    if (sources.ranges) {
+      out.ranges = sources.ranges;
+    }
+    return out;
+  }
+
+  const api = { climateOutlook, farmWeek, weekOpts, weekForecast, sizeWeek, sizeOneOff, NO_PLACE };
   if (node) module.exports = api;
   root.LRFFarmWeek = api;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -3481,16 +3481,13 @@
         lightSource = 'forecast';
       }
     }
-    // the week's move starts on its first walk that asked for it: a second reading in the week neither starts three days over nor skips a second bright day
-    const begun = (input.sameWeek || []).filter(w => {
-      const { look, signs, stem, bySlider, measured } = readWalkCropLook(eng, w, a.crop, a.occ, history, input.overrides, null);
-      const said = asks(a.crop, look, signs, a.lastWeek, a.crop === 'tomato' ? stem : null);
-      return said.speaks && said.dir === a.dir && !(a.crop === 'tomato' && bySlider && stemsAgainst(look, measured));
-    }).map(w => w.date).sort()[0] || input.date;
-    const brightDayObj = (Array.isArray(forecast && forecast.days) ? forecast.days : [])
-      .filter(d => d && typeof d.date === 'string' && d.date >= begun && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
-      .sort((x, y) => x.date.localeCompare(y.date))[0] || null;
-    const brightDay = brightDayObj ? brightDayObj.date : null;
+    const brightDayFrom = startDay => {
+      const hit = (Array.isArray(forecast && forecast.days) ? forecast.days : [])
+        .filter(d => d && typeof d.date === 'string' && d.date >= startDay && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
+        .sort((x, y) => x.date.localeCompare(y.date))[0] || null;
+      return hit ? hit.date : null;
+    };
+    const defaultBrightDay = brightDayFrom(input.date);
     if (highSource === 'houseAir' || lightSource === 'houseAir') {
       restsSet.add('houseAir');
     }
@@ -3733,10 +3730,10 @@
       }
       let lands;
       if (m.lever === 'water') {
-        const days = m.daysKind === 'bright' ? (brightDay ? [brightDay] : []) : [...weekDays];
+        const days = m.daysKind === 'bright' ? (defaultBrightDay ? [defaultBrightDay] : []) : [...weekDays];
         lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days };
       } else if (m.lever === 'climate') {
-        lands = air.step.days ? { where: 'climate', days: Array.from({ length: air.step.days }, (_, i) => addDays(begun, i)) } : { where: 'climate' };
+        lands = air.step.days ? { where: 'climate', days: Array.from({ length: air.step.days }, (_, i) => addDays(input.date, i)) } : { where: 'climate' };
       } else if (m.lever === 'feed') {
         lands = { where: 'tank' };
       } else {
@@ -3758,6 +3755,156 @@
     });
 
     const first = ways.find(w => !w.ruledOut) || null;
+    // the week's move starts on the first walk of the week that offered that same move: a second reading neither starts three days over nor skips a second bright day, and a move cleared mid-week is never given days already past
+    const needsBegun = Boolean(first && ((first.lever === 'water' && first.id === 'drier') || (first.lever === 'climate' && first.step && first.step.days)));
+    if (needsBegun) {
+      let begun = input.date;
+      const earlier = (input.sameWeek || []).filter(w => w && validIsoDay(w.date) && w.date < input.date);
+      if (earlier.length) {
+        const probeDates = [...new Set(earlier.map(w => w.date))].sort();
+        for (const probeDate of probeDates) {
+          const upTo = earlier.filter(w => w.date <= probeDate).sort((x, y) => x.date.localeCompare(y.date));
+          let probeCheckin = upTo[0];
+          if (upTo.length > 1) {
+            const entryMap = new Map();
+            const turgorMap = new Map();
+            const problemList = [];
+            const soilList = [];
+            const drainMap = {};
+            for (const w of upTo) {
+              for (const e of w.entries || []) {
+                entryMap.set(`${e.plantingId || ''}|${e.plant || 1}`, e);
+              }
+              for (const s of w.soil || []) {
+                soilList.push({ ...s, date: s.date || w.date });
+              }
+              for (const p of w.problems || []) {
+                problemList.push(p);
+              }
+              Object.assign(drainMap, w.drain || {});
+              for (const tr of w.turgor || []) {
+                if (tr && tr.crop) {
+                  turgorMap.set(tr.crop, { ...tr, date: tr.date || w.date });
+                }
+              }
+            }
+            probeCheckin = {
+              id: `${input.gardenId}|${probeDate}`,
+              date: probeDate,
+              gardenId: input.gardenId,
+              entries: [...entryMap.values()],
+              soil: soilList,
+              problems: problemList,
+              drain: drainMap,
+              turgor: [...turgorMap.values()]
+            };
+          }
+          let probeAir = houseAir;
+          if (houseAir && Array.isArray(houseAir.days)) {
+            const pastBefore = sortedPast.filter(w => w.date < probeDate).at(-1);
+            const stateLast = input.state && validIsoDay(input.state.lastCheckin) && input.state.lastCheckin < probeDate ? input.state.lastCheckin : '';
+            const lastBeforeProbe = [pastBefore && pastBefore.date, stateLast].filter(Boolean).sort().pop() || '';
+            const sevenBack = addDays(probeDate, -6);
+            const afterLast = lastBeforeProbe ? addDays(lastBeforeProbe, 1) : '';
+            const probeFrom = afterLast && afterLast > sevenBack ? afterLast : sevenBack;
+            const priorDays = houseAir.days
+              .filter(d => d && typeof d.date === 'string' && d.date >= probeFrom && d.date <= probeDate && finite(d.highF))
+              .sort((x, y) => x.date.localeCompare(y.date));
+            if (priorDays.length) {
+              const maxPrior = Math.max(...priorDays.map(d => d.highF));
+              const lastPrior = priorDays.at(-1).date;
+              const priorSilent = lastPrior < addDays(probeDate, -1);
+              const priorSuns = !priorSilent ? priorDays.map(d => d.sun).filter(finite) : [];
+              const priorLights = !priorSilent ? priorDays.map(d => d.light).filter(w => w === 'dull' || w === 'mixed' || w === 'bright') : [];
+              const priorLight = priorLights.length
+                ? (priorLights.filter(w => w === 'dull').length > priorLights.length / 2
+                  ? 'dull'
+                  : priorLights.filter(w => w === 'bright').length > priorLights.length / 2 ? 'bright' : 'mixed')
+                : null;
+              probeAir = {
+                highF: maxPrior,
+                days: priorDays,
+                ...(priorSuns.length ? { sun: round(priorSuns.reduce((s, x) => s + x, 0) / priorSuns.length, 2) } : priorLight ? { light: priorLight } : {}),
+                ...(priorSilent ? { silent: true } : {})
+              };
+            } else {
+              probeAir = null;
+            }
+          }
+          let probeSoil = input.soil;
+          if (input.soil && typeof input.soil === 'object') {
+            probeSoil = {};
+            for (const [zid, acct] of Object.entries(input.soil)) {
+              if (!acct || typeof acct !== 'object') {
+                continue;
+              }
+              const days = Array.isArray(acct.days) ? acct.days.filter(d => d && d.date <= probeDate) : undefined;
+              const obs = Array.isArray(acct.obs) ? acct.obs.filter(o => !o || !o.date || o.date <= probeDate) : undefined;
+              probeSoil[zid] = {
+                ...acct,
+                ...(days !== undefined ? { days } : {}),
+                ...(obs !== undefined ? { obs } : {})
+              };
+            }
+          }
+          let probeMeter = input.soilMeter;
+          if (input.soilMeter && typeof input.soilMeter === 'object' && !Array.isArray(input.soilMeter)) {
+            const hasDirect = 'pctFull' in input.soilMeter || 'feel' in input.soilMeter || 'ratio' in input.soilMeter || 'ready' in input.soilMeter || 'steppedOut' in input.soilMeter || 'silent' in input.soilMeter;
+            if (hasDirect) {
+              probeMeter = input.soilMeter.date && input.soilMeter.date > probeDate ? null : input.soilMeter;
+            } else {
+              probeMeter = {};
+              for (const [k, m] of Object.entries(input.soilMeter)) {
+                if (m && (!m.date || m.date <= probeDate)) {
+                  probeMeter[k] = m;
+                }
+              }
+            }
+          }
+          let probeEvidence = input.evidence;
+          if (input.evidence && typeof input.evidence === 'object') {
+            const smeList = Array.isArray(input.evidence.sme) ? input.evidence.sme.filter(r => !r || !r.date || r.date <= probeDate) : input.evidence.sme;
+            const tissueItem = input.evidence.tissue && (!input.evidence.tissue.date || input.evidence.tissue.date <= probeDate) ? input.evidence.tissue : null;
+            probeEvidence = { ...input.evidence, sme: smeList, tissue: tissueItem };
+          }
+          let probeRows = null;
+          if (first.lever === 'water' && primaryZone) {
+            const probeLeaks = leakReport(eng, probeDate);
+            if (probeLeaks && probeLeaks.states && probeLeaks.states[primaryZone.id] && probeLeaks.states[primaryZone.id].held) {
+              probeRows = { water: [{ unitId: primaryZone.id, status: 'as-approved' }] };
+            }
+          }
+          const prev = houseMove({
+            ...input,
+            date: probeDate,
+            checkin: probeCheckin,
+            sameWeek: [],
+            read: null,
+            units: null,
+            problemsSignal: null,
+            rows: probeRows,
+            events: null,
+            houseAir: probeAir,
+            soil: probeSoil,
+            soilMeter: probeMeter,
+            evidence: probeEvidence,
+            asOf: probeDate
+          });
+          if (prev.kind === 'move' && prev.first && prev.first.id === first.id && prev.lead && prev.lead.crop === a.crop && prev.lead.dir === a.dir) {
+            begun = probeDate;
+            break;
+          }
+        }
+      }
+      if (first.lever === 'climate' && first.step && first.step.days) {
+        first.lands = { where: 'climate', days: Array.from({ length: first.step.days }, (_, i) => addDays(begun, i)) };
+      } else if (first.lever === 'water' && first.id === 'drier') {
+        const brightDayObj = (Array.isArray(forecast && forecast.days) ? forecast.days : [])
+          .filter(d => d && typeof d.date === 'string' && d.date >= begun && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
+          .sort((x, y) => x.date.localeCompare(y.date))[0] || null;
+        first.lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days: brightDayObj ? [brightDayObj.date] : [] };
+      }
+    }
     return {
       kind: first ? 'move' : 'stuck',
       lead: { crop: a.crop, look: a.look, dir: a.dir, ...(a.pace ? { pace: a.pace } : {}), ...(a.eye ? { eye: a.eye } : {}) },

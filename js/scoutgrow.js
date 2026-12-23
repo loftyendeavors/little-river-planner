@@ -110,7 +110,7 @@ window.LRFScoutGrow = (() => {
     return lines;
   }
   function week(eng, g, day, unit, steering) {
-    const farm = LRFFarmWeek.farmWeek(eng, day),
+    const farm = LRFFarmWeek.farmWeek(eng, day, LRFFarmWeek.weekOpts(eng, day)),
       w = farm.weeks[g.id];
     if (!w) return ['No weekly reading for this crop mix. Check the crop profiles.'];
     if (w.mode === 'hand') return ['This house is on manual hold. Review the hold before considering a change.'];
