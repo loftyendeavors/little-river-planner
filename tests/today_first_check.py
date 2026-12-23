@@ -836,7 +836,7 @@ def run(pw):
         settle(page)
     # field work is finished an area at a time (#758): the calendar is the one an area's button opens, for that button's jobs
     al = js(page, CLOSES + """if (lateLine('field').getAttribute('aria-expanded') !== 'true') lateLine('field').click();
-      const all = [...list('field').querySelectorAll('[data-hook="tasks-area-all"]')], at = all.findIndex(b => closes(JSON.parse(b.dataset.jobs)) > 0);
+      const all = [...lateGroup('field').querySelectorAll('[data-hook="tasks-area-all"]')], at = all.findIndex(b => closes(JSON.parse(b.dataset.jobs)) > 0);
       return at < 0 ? null : { at, n: closes(JSON.parse(all[at].dataset.jobs)) };""")
     check("the field's late work holds plantings whose sowing was never recorded, for the check", al and al["n"] > 0, al)
     if al and al["n"] > 0:
