@@ -113,7 +113,6 @@
     }, label);
     txt.setAttribute('font-size', '48');
     txt.setAttribute('font-weight', '600');
-    txt.setAttribute('font-family', 'Instrument Sans');
     svg.replaceChildren(
       s('path', {
         d: `M${left} ${y - 60}V${y + 60}M${right} ${y - 60}V${y + 60}`,
