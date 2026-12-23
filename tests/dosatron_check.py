@@ -148,7 +148,7 @@ AUDIT_FEED_JS = r"""(width) => {
     }
   }
   if (width <= 420) {
-    const controls = host.querySelectorAll('.fd button, .fd label.fd-weigh-item');
+    const controls = host.querySelectorAll('.wf-dashboard-head button, .fd button, .fd label.fd-weigh-item');
     for (const el of controls) {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
@@ -750,6 +750,31 @@ try:
             page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-record.png'))
 
         page.evaluate(CLEAR_FEED_GUIDE)
+        # #969 (part 1): phone Feed keeps the Water tab switcher alongside Water + date and a >= 44 px Back to Tasks button
+        water_tabs = page.locator('#wfWrap [role="group"][aria-label="Water page"] button')
+        feed_tabs_before = water_tabs.all_inner_texts()
+        back_before = page.locator('[data-hook=wf-return-tasks]').bounding_box()
+        date_visible = page.locator('#wfWrap .fd-phone-date').is_visible()
+        if water_tabs.count() >= 4:
+            water_tabs.filter(has_text='Clocks').click()
+            clocks_pressed = water_tabs.filter(has_text='Clocks').get_attribute('aria-pressed')
+            water_tabs.filter(has_text='Feed').click()
+        else:
+            clocks_pressed = None
+        feed_tabs_after = water_tabs.all_inner_texts()
+        feed_pressed = water_tabs.filter(has_text='Feed').get_attribute('aria-pressed') if water_tabs.count() else None
+        back_after = page.locator('[data-hook=wf-return-tasks]').bounding_box()
+        check('On a 390 px phone, Feed keeps the Water tab switcher alongside Water + date across Clocks -> Feed and Back to Tasks is >= 44 px tall',
+              date_visible
+              and feed_tabs_before == ['Feed', 'Fertility', 'Irrigation', 'Clocks']
+              and clocks_pressed == 'true'
+              and feed_tabs_after == ['Feed', 'Fertility', 'Irrigation', 'Clocks']
+              and feed_pressed == 'true'
+              and bool(back_before) and back_before['height'] >= 43.5
+              and bool(back_after) and back_after['height'] >= 43.5
+              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
+              {'date': date_visible, 'before': feed_tabs_before, 'clocks': clocks_pressed, 'after': feed_tabs_after,
+               'feed': feed_pressed, 'back_before': back_before, 'back_after': back_after})
         page.locator('[data-hook=wf-return-tasks]').click()
         check('Back to Tasks leads back, with the tank that is nearly due',
               page.evaluate("LRFApp.state.view") == 'sow' and page.locator('[data-hook=wf-tasks] [data-hook=dv-tank]').count() == 1)

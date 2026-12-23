@@ -27,7 +27,7 @@ SEEN = """() => {
   const stock = {};
   for (const name of ['Sable Sprite', 'Zephyr Glow']) {
     const s = LRFFind.river.call('seed_stock', { variety: name }).summary[0];
-    stock[name] = { onHand: s.onHand, onOrder: s.onOrder, need: s.next?.need, day: s.next?.day };
+    stock[name] = { onHand: s.onHand, onOrder: s.onOrder, need: s.next?.need, short: s.next?.short, day: s.next?.day };
   }
   const tasks = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state))
     .map(t => ({ due: t.due, half: t.half, sow: !!t.sow, title: t.title, crop: t.line.crop?.name || '', variety: t.line.variety?.name || '' }));
@@ -81,12 +81,33 @@ with sync_playwright() as pw:
         name: tomato.name, inRow: tomato.inRowInches ?? null, spacings: spacings.size, one: [...spacings][0],
         bed: !!(await R({ kind: 'bed', name: 'House A bed 2', day: today })).plantings?.length,
         gap: !!(await R({ kind: 'crop', name: 'Okra', day: today })).gap,
+        // a variety said with its crop, the way a grower says it, is that variety; with another crop it is nobody's
+        lost: await (async () => {
+          const eng = LRFApp.state.engine, out = [], seen = new Set();
+          for (const r of LRFApp.state.engine.plan.plantings.map(p => ({ p, ...eng.calc(p) })).filter(r => r.c && r.last >= LRFEngine.s2d(today))) {
+            const v = eng.variety(r.p.varietyId), word = r.c.name.split(' (')[0].toLowerCase();
+            if (!v || seen.has(v.id)) continue;
+            seen.add(v.id);
+            for (const said of [v.name + ' ' + word, word + ' ' + v.name]) {
+              const got = await R({ kind: 'crop', name: said, day: today });
+              if (got.gap || !got.name.startsWith(v.name + ' (')) out.push(said);
+            }
+          }
+          return { tried: seen.size, out };
+        })(),
+        seed: (await R({ kind: 'stock', name: 'Sable Sprite lettuce', day: '' })).rows?.[0]?.onHand,
+        misheard: (await R({ kind: 'crop', name: 'Sable Sprit lettuce', day: today })).near ?? [],
+        other: !!(await R({ kind: 'crop', name: 'Sable Sprite tomato', day: today })).gap,
         told: LRFScoutReads.told({ kind: 'tasks', asked: 'today', gap: 'x' }),
         same: JSON.stringify(LRFApp.state.plan) === before };
     }""")
     for name, ok in [("two crops of one name are both named", not reads["mixed"] or "," in reads["name"]),
                      ("a spacing is sent only where every planting shares it", reads["inRow"] == (reads["one"] if reads["spacings"] == 1 else None)),
                      ("a bed is read", reads["bed"]), ("a crop not in the plan is a gap", reads["gap"]),
+                     ("a variety said with its crop is found, either way round", reads["lost"]["tried"] > 20 and not reads["lost"]["out"]),
+                     ("its seed is found the same way", reads["seed"] == 25),
+                     ("a misheard variety said with its crop is offered back", "Sable Sprite" in reads["misheard"]),
+                     ("a variety said with another crop is a gap", reads["other"]),
                      ("the line under an answer never reads undefined", "undefined" not in reads["told"]),
                      ("a look-up changes nothing", reads["same"])]:
         if ok:

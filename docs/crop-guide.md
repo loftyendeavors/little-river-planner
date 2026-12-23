@@ -209,6 +209,47 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | downyMildew | disease | Angular yellow patches, grey underneath (downy mildew) | cucumber | air: drier; soil: no-later; Act today: it spreads in days. | sourced, not yet opened | 2026-12-15 | Disease risk notes (issue #349) |
 | pests | pest | Insects or mites | all | Note which, and where; check traps. | starting value | 2026-12-15 | Starting value, no source |
 | other | other | Something else | all | Add a photo; it goes to the season record. | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
+| thrips | pest | Thrips | all | Check the flowers and the sticky cards; look for spotted wilt nearby. | sourced, opened | 2026-12-22 | UMD Extension (thrips in greenhouse and high tunnel vegetables, 2021); UConn and UMass Extension (scouting vegetable bedding plants and transplants) |
+| aphids | pest | Aphids | all | Look under leaves and at the tips on the plants either side. | sourced, opened | 2026-12-22 | UConn and UMass Extension (scouting vegetable bedding plants and transplants) |
+| mites | pest | Spider mites | all | Look under leaves with a hand lens on the plants either side. | sourced, not yet opened | 2026-12-22 | UConn and UMass Extension (scouting vegetable bedding plants and transplants) |
+| whitefly | pest | Whitefly | all | Check the top leaves on the plants either side. | sourced, opened | 2026-12-22 | UMass Extension (greenhouse IPM scouting and decision making) |
+| russetMites | pest | Russet mites | tomato | Check the green leaves just above the bronzed ones with a 14x lens. | sourced, opened | 2026-12-22 | UC IPM (tomato russet mite); UMass Extension (tomato russet mite) |
+| broadMites | pest | Broad mites | pepper | Check the newest leaves with a 20x lens. | sourced, opened | 2026-12-22 | UConn Extension (broad mites and cyclamen mites on greenhouse crops) |
+| leafminers | pest | Leaf miners | tomato | Note how far up the plant the trails go. | sourced, not yet opened | 2026-12-22 | UC IPM (tomato preharvest pests) |
+| caterpillars | pest | Caterpillars | all | Look for droppings; pick off what you find. | sourced, not yet opened | 2026-12-22 | UMass Extension (tomato hornworm) |
+| fungusGnats | pest | Fungus gnats | cucumber, pepper | Check the root zone for larvae with a slice of potato. | sourced, opened | 2026-12-22 | UMass Extension (greenhouse IPM scouting and decision making) |
+| septoria | disease | Septoria leaf spot | tomato | Take off the spotted lower leaves and bag them. | sourced, opened | 2026-12-22 | NC State Extension (Septoria leaf spot of tomato); UMN Extension (tomato leaf spot diseases) |
+| earlyBlight | disease | Early blight | tomato | Take off the spotted lower leaves and bag them. | sourced, not yet opened | 2026-12-22 | UMass Extension (recognizing tomato blights) |
+| lateBlight | disease | Late blight | tomato | Photograph it and send a sample to a lab today. | sourced, opened | 2026-12-22 | UMass Extension (recognizing tomato blights) |
+| bacterial | disease | Bacterial spot or speck | tomato | Look at a green fruit nearby; keep hands and tools off wet leaves. | sourced, opened | 2026-12-22 | MSU Extension P3361 (bacterial speck and bacterial spot in tomatoes) |
+| bactSpeck | disease | Bacterial speck | tomato | Keep hands and tools off wet leaves. | sourced, opened | 2026-12-22 | MSU Extension P3361 (bacterial speck and bacterial spot in tomatoes) |
+| bactSpot | disease | Bacterial spot | tomato, pepper | Keep hands and tools off wet leaves. | sourced, opened | 2026-12-22 | UMN Extension (bacterial spot of tomato and pepper) |
+| tswv | disease | Spotted wilt | tomato, pepper | Pull the plant and bag it; look for thrips. | sourced, opened | 2026-12-22 | UNH Extension (tomato spotted wilt virus); UMD Extension (tomato spotted wilt virus in field tomatoes) |
+| ghostSpot | disease | Ghost spots | tomato | air: drier; Look for gray mold cankers nearby. | sourced, opened | 2026-12-22 | UConn Extension (foliar diseases on greenhouse tomatoes); UMass Extension (greenhouse tomato ghost spot, Botrytis) |
+| grayMoldFruit | disease | Gray mold on fruit | all | air: drier; soil: no-later; Take off the affected fruit and old flowers. | sourced, opened | 2026-12-22 | CT CAES (gray mold of tomato, 2020) |
+| bacterialCanker | disease | Bacterial canker? | tomato | Cut a stem low down and look; send a sample to a lab. | sourced, not yet opened | 2026-12-22 | UF/IFAS U-Scout (tomato bacterial canker) |
+| pith | disease | Hollow or dark pith | tomato | Cut a stem lengthwise and look. | sourced, opened | 2026-12-22 | UMN Extension (pith necrosis of tomato); UMass Extension (tomato pith necrosis) |
+| rootRot | disease | Brown roots | all | Look at the roots before any change to the water. | sourced, not yet opened | 2026-12-22 | MSU Extension (diseases and abiotic problems of greenhouse tomatoes) |
+| angularLeafSpot | disease | Angular leaf spot | cucumber | Look underneath early in the day: fuzz would be downy mildew. | sourced, not yet opened | 2026-12-22 | UMN Extension (angular leaf spot) |
+| gummyStem | disease | Gummy stem blight | cucumber | Check the stem base for amber drops. | sourced, opened | 2026-12-22 | Alberta Agriculture (reading the cucumber plant) |
+| wilt | disorder | Wilting plants | all | Check the stem base and the roots before you water. | sourced, opened | 2026-12-22 | MSU Extension (diseases and abiotic problems of greenhouse tomatoes) |
+| unknown | other | Not named yet | all |  | owner's | 2026-12-22 | Owner kept walk plant reading drawing, Dec 22, 2026 (#1079) |
+| nDef | disorder | Looks like low nitrogen | all | Check the injector, the dial and the stock tank first. Then a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
+| pDef | disorder | Looks like low phosphorus | all | Check how cold the roots are. Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
+| kDef | disorder | Looks like low potassium | all | Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016); NSW DPI (greenhouse cucumber nutrition) |
+| yellowLower | disorder | Looks like low magnesium | all | Take a tissue sample. | sourced, opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
+| feDef | disorder | Looks like low iron | all | Check the pH first. Then a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016) |
+| mnDef | disorder | Looks like low manganese | tomato | Check the pH first. Then a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016) |
+| bDef | disorder | Looks like low boron | tomato | Take a tissue sample: calcium looks nearly the same. | sourced, opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016) |
+| caDef | disorder | Looks like low calcium | all | Keep watering even. Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016); Greenhouse Canada (signs your greenhouse cucumbers need calcium, 2020) |
+| sDef | disorder | Looks like low sulfur | all | Take a tissue sample. | sourced, opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
+| paleTop | disorder | Pale new leaves | pepper | Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (identifying nutrient disorders of greenhouse crops, 2016) |
+| sunscald | disorder | Sunscald | tomato, pepper | Keep leaves over the fruit. | sourced, opened | 2026-12-22 | MSU Extension P2975 (tomato troubles: common problems with tomatoes) |
+| zipper | disorder | Zipper scars | tomato | Note the variety. | sourced, not yet opened | 2026-12-22 | UC ANR (tomato problems) |
+| puffy | disorder | Puffy fruit | tomato | Check the temperatures while those fruit set. | sourced, not yet opened | 2026-12-22 | UMD Extension (physiological disorders of tomato fruit); NC State, M.M. Peet (physiological disorders in tomato fruit development, 2009) |
+| blossomDrop | disorder | Flowers dropping | all | Check day and night temperatures. Keep every fruit that sets. | sourced, not yet opened | 2026-12-22 | Iowa State Extension (tomato diseases and disorders); UC ANR (tomato problems) |
+| crooked | disorder | Crooked or pinched cucumbers | cucumber | Check the last week's heat and watering. | sourced, opened | 2026-12-22 | University of Delaware Weekly Crop Update (fruit and fruiting disorders in summer squash and cucumbers) |
+| fruitYellow | disorder | Young cucumbers yellowing | cucumber | Check heat, watering and how many fruit each plant carries. | sourced, not yet opened | 2026-12-22 | University of Delaware Weekly Crop Update (fruit and fruiting disorders in summer squash and cucumbers); UMN Extension (weekly vegetable update, July 2023) |
 
 ## Weekly hand jobs
 
@@ -248,3 +289,38 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 - **MSU P2975 and UF/IFAS (catfacing)** (`msuUfCatface`)
 - **UMass and NCSU (blotchy ripening)** (`umassNcsuBlotchy`)
 - **Disease risk notes (issue #349)** (`issue349`)
+- **UMD Extension (thrips in greenhouse and high tunnel vegetables, 2021)** (`umdThrips`): <https://extension.umd.edu/resource/thrips-damage-greenhouse-and-high-tunnel-vegetables-widespread-and-serious-year-2021>
+- **UConn and UMass Extension (scouting vegetable bedding plants and transplants)** (`uconnUmassScouting`): <https://ipm.cahnr.uconn.edu/scouting-guidelines-and-biological-control-options-for-vegetable-bedding-plants-and-transplants/>
+- **UMass Extension (greenhouse IPM scouting and decision making)** (`umassIpmScouting`): <https://www.umass.edu/agriculture-food-environment/greenhouse-floriculture/fact-sheets/ipm-scouting-decision-making>
+- **UC IPM (tomato russet mite)** (`ucIpmRussetMite`): <https://ipm.ucanr.edu/agriculture/tomato/tomato-russet-mite/>
+- **UMass Extension (tomato russet mite)** (`umassRussetMite`): <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-russet-mite>
+- **UConn Extension (broad mites and cyclamen mites on greenhouse crops)** (`uconnBroadMites`): <https://ipm-cahnr.media.uconn.edu/wp-content/uploads/sites/3216/2023/10/2023broadmitescyclamenmitesfinal.pdf>
+- **UC IPM (tomato preharvest pests)** (`ucIpmLeafminers`): <https://ipm.ucanr.edu/PMG/C783/m783hpothrpests.html>
+- **UMass Extension (tomato hornworm)** (`umassHornworm`): <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-hornworm>
+- **NC State Extension (Septoria leaf spot of tomato)** (`ncsuSeptoria`): <https://content.ces.ncsu.edu/septoria-leaf-spot-of-tomato>
+- **UMN Extension (tomato leaf spot diseases)** (`umnTomatoLeafSpot`): <https://extension.umn.edu/plant-diseases/tomato-leaf-spot-diseases>
+- **UMass Extension (recognizing tomato blights)** (`umassTomatoBlights`): <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/recognizing-tomato-blights>
+- **MSU Extension P3361 (bacterial speck and bacterial spot in tomatoes)** (`msuBacterialSpeckSpot`): <https://extension.msstate.edu/publications/bacterial-speck-and-bacterial-spot-tomatoes>
+- **UMN Extension (bacterial spot of tomato and pepper)** (`umnBacterialSpot`): <https://extension.umn.edu/disease-management/bacterial-spot-tomato-and-pepper>
+- **UNH Extension (tomato spotted wilt virus)** (`unhTswv`): <https://extension.unh.edu/node/16077>
+- **UMD Extension (tomato spotted wilt virus in field tomatoes)** (`umdTswv`): <https://extension.umd.edu/resource/tomato-spotted-wilt-virus-found-field-tomatos>
+- **UConn Extension (foliar diseases on greenhouse tomatoes)** (`uconnTomatoFoliar`): <https://ipm.cahnr.uconn.edu/foliar-diseases-on-greenhouse-tomatoes/>
+- **UMass Extension (greenhouse tomato ghost spot, Botrytis)** (`umassGhostSpot`): <https://www.umass.edu/agriculture-food-environment/greenhouse-floriculture/photos/greenhouse-tomato-ghost-spot-botrytis>
+- **CT CAES (gray mold of tomato, 2020)** (`ctCaesGrayMold`): <https://portal.ct.gov/-/media/caes/documents/publications/fact_sheets/plant_pathology_and_ecology/2020/gray-mold-of-tomato-(1).pdf>
+- **UF/IFAS U-Scout (tomato bacterial canker)** (`ufIfasBacterialCanker`): <https://plantpath.ifas.ufl.edu/u-scout/tomato/bacterial-canker.html>
+- **UMN Extension (pith necrosis of tomato)** (`umnPithNecrosis`): <https://extension.umn.edu/diseases/pith-necrosis-tomato>
+- **UMass Extension (tomato pith necrosis)** (`umassPithNecrosis`): <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-pith-necrosis>
+- **MSU Extension (diseases and abiotic problems of greenhouse tomatoes)** (`msuGreenhouseTomatoDiseases`): <https://extension.msstate.edu/agriculture/crops/commercial-horticulture/greenhouse-tomatoes/diseases-and-abiotic-problems-greenhouse-tomatoes>
+- **UMN Extension (angular leaf spot)** (`umnAngularLeafSpot`): <https://extension.umn.edu/diseases/angular-leaf-spot>
+- **Alberta Agriculture (reading the cucumber plant)** (`albertaCucumberReading`): <https://www1.agric.gov.ab.ca/$department/deptdocs.nsf/ba3468a2a8681f69872569d60073fde1/273bb2c6e458857287256beb005a8d85!OpenDocument>
+- **UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016)** (`umassKeyNutrients`): <https://ag.umass.edu/sites/ag.umass.edu/files/fact-sheets/pdf/16febkeynutrientdisordersgnjue.pdf>
+- **NSW DPI (greenhouse cucumber nutrition)** (`nswCucumberNutrition`): <https://www.dpi.nsw.gov.au/agriculture/horticulture/greenhouse/pests,-diseases-and-disorders/cucumber-nutrition>
+- **UMass Extension (identifying nutrient disorders of greenhouse crops, 2016)** (`umassOutlineNutrients`): <https://ag.umass.edu/sites/ag.umass.edu/files/fact-sheets/pdf/16feboutlinenutrientdisordersgnjue.pdf>
+- **Greenhouse Canada (signs your greenhouse cucumbers need calcium, 2020)** (`greenhouseCanadaCucumberCa`): <https://www.greenhousecanada.com/signs-your-greenhouse-cucumbers-need-calcium>
+- **MSU Extension P2975 (tomato troubles: common problems with tomatoes)** (`msuTomatoTroubles`): <https://extension.msstate.edu/publications/tomato-troubles-common-problems-tomatoes>
+- **UC ANR (tomato problems)** (`ucTomatoProblems`): <https://ucanr.edu/node/163995>
+- **UMD Extension (physiological disorders of tomato fruit)** (`umdTomatoFruitDisorders`): <https://extension.umd.edu/agnr.umd.edu/sites/extension.umd.edu/files/2021-06/PhysiologicalDisordersTomatoFruit.pdf>
+- **NC State, M.M. Peet (physiological disorders in tomato fruit development, 2009)** (`ncsuPeetTomatoDisorders`): <https://ccfruitandnuts.ucanr.edu/sites/default/files/2018-11/294661.pdf>
+- **Iowa State Extension (tomato diseases and disorders)** (`iastateTomatoDisorders`): <https://hortnews.extension.iastate.edu/1997/7-18-1997/tomdis.html>
+- **University of Delaware Weekly Crop Update (fruit and fruiting disorders in summer squash and cucumbers)** (`udelCucumberDisorders`): <https://sites.udel.edu/weeklycropupdate/?p=10778>
+- **UMN Extension (weekly vegetable update, July 2023)** (`umnVegUpdate2023`): <https://blog-fruit-vegetable-ipm.extension.umn.edu/2023/07/weekly-vegetable-update-752023.html>

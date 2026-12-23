@@ -36,12 +36,13 @@
       plan: { ...arch, heaters: [{ corner: 'sw', role: 'controller' }, backup] } },
     // tried one by one with the owner in the house, Dec 22, 2026: Heat 1 fires the boiler, Cool 1 opens the front louvers, Cool 2 runs the exhaust fan, Vent C opens the roof vents and
     // Vent D the side vents; Heat 2, Cool 3 and Cool 4 move nothing. The boiler also has a fail-safe thermostat of its own, wired to a low of 50 °F and left there (the owner, Dec 16, 2026, 3:03 pm).
-    // With the controller's heat off the house's sensor was measured staying at 55 to 57 °F every night, so the estimates go by 56 and the page shows 50
+    // With the controller's heat off the sensor was measured at 48 to 49 °F on cold nights (27 to 35 °F outside, Dec 17 to 22, 2026) and 57 to 58 on mild ones (54 to 55 outside),
+    // so the estimates go by 49 and the page shows the thermostat's 50 (#1054)
     // the two ceiling fans always run, there are no circulation fans, and the lights are not in yet (the owner, that day)
     { id: 'glass', name: 'Glass GH', structure: 'Glass greenhouse', gas: null,
       drives: { h1: { as: 'heater', name: 'Boiler' }, h2: { as: 'none' }, c1: { as: 'louvers', name: 'Front louvers' }, c2: { as: 'exhaust', name: 'Exhaust fan' }, c3: { as: 'none' }, c4: { as: 'none' } },
-      gear: { boiler: { by: 'own', atF: 50, over: 6 }, ridge: { by: 'vent3' }, sides: { by: 'vent4' }, louvers: { by: 'c1', n: 2 }, exhaust: { by: 'c2', n: 1 }, paddle: { by: 'always', n: 2 }, lights: { by: 'none' } },
+      gear: { boiler: { by: 'own', atF: 50, over: -1 }, ridge: { by: 'vent3' }, sides: { by: 'vent4' }, louvers: { by: 'c1', n: 2 }, exhaust: { by: 'c2', n: 1 }, paddle: { by: 'always', n: 2 }, lights: { by: 'none' } },
       plan: { shape: 'glass', widthFt: 14, lengthFt: 37.2, cover: 'glass', doors: ['south'], benches: 'benches', ridgeVent: true,
-        heaters: [{ corner: 'nw', role: 'controller' }] }, ownThermostatF: 56 }
+        heaters: [{ corner: 'nw', role: 'controller' }] }, ownThermostatF: 49 }
   ];
 })(typeof window !== 'undefined' ? window : globalThis);

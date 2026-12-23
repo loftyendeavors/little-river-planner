@@ -120,6 +120,18 @@ faults = {
          "| Day, heat to | 66 °F | 70 °F |",
          "| Day, heat to | 67 °F | 70 °F |",
          "docs/crop-guide.md matches what tools/crop_guide_doc.cjs writes"),
+        ("wilt is given a water signal", "js/cropguide.js",
+         "      label: 'Wilting plants',\n      signals: { task: 'Check the stem base and the roots before you water.' },",
+         "      label: 'Wilting plants',\n      signals: { soil: 'drier', task: 'Check the stem base and the roots before you water.' },",
+         "walk problem names (#1087)"),
+        ("a feeding sign leans the feed", "js/cropguide.js",
+         "      label: 'Looks like low potassium',\n      element: 'K',",
+         "      label: 'Looks like low potassium',\n      element: 'K',\n      balance: 'leafy',",
+         "walk feeding signs and fruit troubles (#1088)"),
+        ("thrips is flagged as a leaf disease", "js/cropguide.js",
+         "    thrips: {\n      problemKind: 'pest',\n      label: 'Thrips',",
+         "    thrips: {\n      problemKind: 'pest',\n      leafDisease: true,\n      label: 'Thrips',",
+         "leaf disease flag (#1112)"),
     ],
 }
 

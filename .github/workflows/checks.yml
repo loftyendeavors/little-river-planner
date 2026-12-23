@@ -118,14 +118,17 @@ jobs:
           fi
           echo "$EVENT on $REF: $mode ($parts)"
           { echo "mode=$mode"; echo "parts=$parts"; echo "note=$note"; } >> "$GITHUB_OUTPUT"
-  # What this run's commit changes, against where it left main (on main, the commit before the push). When it changes only notes
-  # about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/, tools/, worker/, .github/,
-  # .agents/ or .claude/; not DESIGN.md, which tools/scale.mjs reads, and not .github/claude/*.mjs, which leave notes under
-  # #796), nothing the app runs or the site serves as the planner has changed: the parts and lint are skipped and Parts and lint
-  # says so. Rules files among those .md files (AGENTS.md, CLAUDE.md, tests/REVIEW.md, .agents/**, .claude/**, .github/**) still
-  # wait on Reading gate until a reading names the head SHA. Any other file, a file renamed or moved (both its names are counted),
-  # an empty change or a base that cannot be found runs everything. It reads git only and runs nothing of the branch; it does not
-  # run when the plan says a pull request's own run will.
+  # What this run's commit changes, against where it left main (on main, the commit before the push). Gives one of three answers:
+  #   notes       every file is a note about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/,
+  #               tools/, worker/, .github/, .agents/ or .claude/): the parts and lint are skipped and Parts and lint says so.
+  #   no_browser  every file is one of those notes or .github/claude/*.mjs, tests/api_review_test.mjs, tests/reading_gate_test.mjs,
+  #               tests/t3_list_test.mjs, DESIGN.md, or any file under docs/: only the node part and lint run (no browser, build
+  #               or site part).
+  #   full        anything else, a file renamed out of or into those lists (both its names are counted), an empty change, a base
+  #               that cannot be found, or any run on main (#296): every part runs.
+  # Rules files among those paths (AGENTS.md, CLAUDE.md, tests/REVIEW.md, .agents/**, .claude/**, .github/**) still wait on
+  # Reading gate until a reading names the head SHA. It reads git only and runs nothing of the branch; it does not run when the
+  # plan says a pull request's own run will.
   scope:
     name: scope
     needs: plan
@@ -133,40 +136,44 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      docs_only: ${{ steps.scope.outputs.docs_only }}
+      scope: ${{ steps.scope.outputs.scope }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Only notes about the planner changed?
+      - name: Notes only, no browser, or full?
         id: scope
         shell: bash
         env:
           BEFORE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before || '' }}
+          REF: ${{ github.ref }}
         run: |
           base="$BEFORE"
-          # main itself is never let off as notes only: its run is the one the site is published from (#296)
-          if [ -n "$BEFORE" ]; then echo "docs_only=false" | tee -a "$GITHUB_OUTPUT"; exit 0; fi
+          # main itself is never let off as notes only or no browser: its run is the one the site is published from (#296)
+          if [ -n "$BEFORE" ] || [ "$REF" = refs/heads/main ]; then echo "scope=full" | tee -a "$GITHUB_OUTPUT"; exit 0; fi
           if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" > /dev/null; then base=$(git merge-base HEAD origin/main 2> /dev/null || true); fi
-          docs=false
+          scope=full
           if [ -n "$base" ] && [ "$(git rev-parse "$base")" != "$(git rev-parse HEAD)" ]; then
             files=$(git diff --no-renames --name-only "$base" HEAD)
             printf '%s\n' "$files"
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github|\.agents|\.claude)/([^/]+/)*[^/]+\.md$' | grep -q .; then docs=true; fi
+            notes_re='^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github|\.agents|\.claude)/([^/]+/)*[^/]+\.md$'
+            no_browser_re="$notes_re"'|^DESIGN\.md$|^docs/.+$|^\.github/claude/[^/]+\.mjs$|^tests/(api_review|reading_gate|t3_list)_test\.mjs$'
+            if [ -n "$files" ] && ! grep -qEv "$notes_re" <<< "$files"; then scope=notes
+            elif [ -n "$files" ] && ! grep -qEv "$no_browser_re" <<< "$files"; then scope=no_browser; fi
           fi
-          echo "docs_only=$docs" | tee -a "$GITHUB_OUTPUT"
+          echo "scope=$scope" | tee -a "$GITHUB_OUTPUT"
   part:
     name: ${{ matrix.part || 'parts' }}
     needs: [plan, scope]
-    if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.docs_only != 'true' }}
+    if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.scope != 'notes' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+        part: ${{ fromJSON(needs.scope.outputs.scope == 'no_browser' && '["node"]' || needs.plan.outputs.parts) }}
     env:
       LRF_WORK: ${{ github.workspace }}/../lrf-work
       # on main the build before is what main was before this push; on a branch setup.sh finds where the branch left main
@@ -242,7 +249,7 @@ jobs:
   lint:
     name: lint
     needs: [plan, scope]
-    if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.docs_only != 'true' }}
+    if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.scope != 'notes' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -264,17 +271,23 @@ jobs:
     steps:
       - name: Every part passed
         env:
+          PLAN: ${{ needs.plan.result }}
           MODE: ${{ needs.plan.outputs.mode }}
           NOTE: ${{ needs.plan.outputs.note }}
           SCOPE: ${{ needs.scope.result }}
-          DOCS: ${{ needs.scope.outputs.docs_only }}
+          ANSWER: ${{ needs.scope.outputs.scope }}
           PART: ${{ needs.part.result }}
           LINT: ${{ needs.lint.result }}
         run: |
-          if [ "$MODE" = none ]; then echo "this branch has an open pull request: the run of the pull request says every check, if the pull request has no conflict with main (GitHub starts none while it has)"; exit 0; fi
-          if [ "$SCOPE" = success ] && [ "$DOCS" = true ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "Only notes about the planner changed: nothing the app runs was checked"; exit 0; fi
-          if [ -n "$NOTE" ]; then echo "$NOTE"; fi
-          test "${{ needs.part.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
+          if [ "$PLAN" = success ] && [ "$MODE" = none ]; then echo "this branch has an open pull request: the run of the pull request says every check, if the pull request has no conflict with main (GitHub starts none while it has)"; exit 0; fi
+          if [ "$PLAN" = success ] && [ "$SCOPE" = success ] && [ "$ANSWER" = notes ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "scope: notes — only notes about the planner changed: parts and lint were skipped"; exit 0; fi
+          if [ "$ANSWER" = no_browser ]; then
+            echo "scope: no_browser — only drawings, notes or review scripts changed: node and lint ran; browser, build and site parts were skipped"
+          else
+            echo "scope: ${ANSWER:-unknown}"
+            if [ -n "$NOTE" ]; then echo "$NOTE"; fi
+          fi
+          test "$PLAN" = "success" && test "$SCOPE" = "success" && test "$PART" = "success" && test "$LINT" = "success"
       # bookkeeping, after the verdict and unable to change it: where the run's time went
       - uses: actions/checkout@v4
         if: always()

@@ -1,7 +1,7 @@
 // Private service binding only. Never publish a route or a workers.dev endpoint.
 import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target, invoicePdf, mailInvoice } from './quickbooks.mjs';
-import { connected, setup, callback } from './connection.mjs';
+import { connected, setup, callback, splitEmails, formatAddrLines } from './connection.mjs';
 
 import { queueNotice, queueDecision, noticeStatus, flushNotices, mailRelay } from './notifications.mjs';
 const key = 'orders/v1';
@@ -87,19 +87,33 @@ function prepare(env,o) {
   job.reason = job.body ? '' : 'Match this customer and each crop and unit in QuickBooks.';
   job.until = 0;
 }
+function billSummary(c) {
+  const emails = Array.isArray(c?.emails) ? c.emails.filter(e=>e.on).map(e=>e.email) : splitEmails(c?.email);
+  const address = formatAddrLines(c?.address);
+  const paper = !!(c?.paper && address.length);
+  return { emails,address,paper,ready:typeof c?.ready === 'boolean' ? c.ready : !!(c?.id && (emails.length > 0 || paper)) };
+}
+function sameRecipients(asked,current) {
+  if (Array.isArray(asked)) {
+    return asked.length === current.length && asked.every((e,i)=>typeof e === 'string' && e.trim().toLowerCase() === current[i]);
+  }
+  return typeof asked === 'string' && asked === current.join(', ');
+}
 // Mailing an invoice is written down before it is tried, so a second press or a lost answer cannot mail it twice.
 async function sendInvoice(env, input, now, send) {
-  let snap = await read(env), job = snap.book.orders.find(o=>o.key===input.key)?.invoice, order = snap.book.orders.find(o=>o.key===input.key);
-  const to = order && env.QBO_MAP?.bill?.[order.buyer]?.email;
+  let snap = await read(env), order = snap.book.orders.find(o=>o.key===input.key), job = order?.invoice;
+  const bill = order && env.QBO_MAP?.bill?.[order.buyer];
+  const emails = bill ? (Array.isArray(bill.emails) ? bill.emails.filter(e=>e.on).map(e=>e.email) : splitEmails(bill.email)) : [];
+  const to = emails.join(', ');
   if (input.revision !== snap.book.revision) throw new OrderError('Orders changed. Refresh and try again.',409);
   if (job?.state !== 'created' || !job.id || job.target !== target(env)) throw new OrderError('This order has no finished invoice to send.',409);
-  if (!to) throw new OrderError('Add an email address for this kitchen in QuickBooks, then save the QuickBooks settings again.',409);
-  if (input.to !== to) throw new OrderError('The address changed. Check it and press Send again.',409);
+  if (!emails.length) throw new OrderError('Add an email address for this kitchen in Where invoices go, then save.',409);
+  if (!sameRecipients(input.to,emails)) throw new OrderError('The email address changed. Check it and press Send again.',409);
   if (job.mail && !(job.mail.state === 'failed' || input.again === true && job.mail.at < now-60000)) throw new OrderError('This invoice was already sent.',409);
   const lease = crypto.randomUUID();
   job.mail = { state:'check',reason:'Check in QuickBooks whether it was sent before sending again.',to,at:now,lease };
   await write(env,snap);
-  const outcome = await mailInvoice(env,job,to,send);
+  const outcome = await mailInvoice(env,job,emails,send);
   for (let n=0;n<4;n++) {
     snap = await read(env);
     job = snap.book.orders.find(o=>o.key===input.key)?.invoice;
@@ -113,9 +127,13 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
   const today = day(now);
   const raw = env;
   env = await connected(env);
-  const view = (book,more={}) => ({ ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:workSummary(book),
-    mode:target(env).split('/')[0] || 'off', quickbooks:true,
-    billTo:Object.fromEntries(Object.entries(env.QBO_MAP?.bill || {}).map(([buyer,c])=>[buyer,c.email])), ...more });
+  const view = (book,more={}) => {
+    const bills = Object.entries(env.QBO_MAP?.bill || {}).map(([buyer,c])=>[buyer,billSummary(c)]);
+    return { ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:workSummary(book),
+      mode:target(env).split('/')[0] || 'off', quickbooks:true,
+      billTo:Object.fromEntries(bills.map(([buyer,b])=>[buyer,b.emails.join(', ')])),
+      billing:Object.fromEntries(bills), ...more };
+  };
   if (path === '/farm' && Array.isArray(harvest) && /^(qb|invoice-)/.test(input.action)) {
     const { book } = await read(env);
     if (input.action === 'invoice-pdf') return view(book,{pdf:await invoicePdf(env,book.orders.find(o=>o.key===input.key)?.invoice,send)});

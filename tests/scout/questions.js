@@ -48,7 +48,7 @@
     { id: 'house-plan', by: 'planner', ask: 'Crop plan for House B', right: f => ({ says: [f.bed('House B', 1)[0].variety] }) },
     { id: 'seed-left', by: 'planner', ask: 'How many Sable Sprite seeds do I have?', right: f => ({ says: [String(f.stock['Sable Sprite'].onHand)], never: ['check the variety'] }) },
     { id: 'seed-on-order', by: 'planner', ask: 'How many Zephyr Glow seeds do I have left?', right: f => ({ says: ['0 seeds', String(f.stock['Zephyr Glow'].onOrder)] }) },
-    { id: 'seed-enough', by: 'ai', ask: 'Do I have enough Sable Sprite for the next sowing?', right: f => ({ says: [['no', 'short', 'not enough'], String(f.stock['Sable Sprite'].need)] }) },
+    { id: 'seed-enough', by: 'ai', ask: 'Do I have enough Sable Sprite for the next sowing?', right: f => ({ says: [[/\bno\b/i, 'short', 'not enough'], [String(f.stock['Sable Sprite'].need), String(f.stock['Sable Sprite'].short)]] }) },
     { id: 'today-sowing', by: 'ai', ask: 'What do I need to sow today?', right: f => ({ says: [...new Set(f.jobs(f.today).filter(t => t.sow).map(t => t.crop.toLowerCase()))] }) },
     { id: 'today-field', by: 'planner', ask: 'Read my field tasks', right: f => ({ says: f.jobs(f.today).filter(t => t.half === 'field').map(t => t.variety).slice(0, 3) }) },
     { id: 'tomorrow', by: 'planner', ask: "What's due tomorrow?", right: f => ({ says: ['7'], never: ['search'] }) },
