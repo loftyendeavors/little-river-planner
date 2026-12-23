@@ -29,7 +29,7 @@
 
 Not checked: a real iPhone, Safari, a real voice, fans running, gloves, sun.
 
-## Round 9: drawn, sent Dec 23, 2026, about 11:45 am. Waiting for his answer
+## Round 9: drawn, sent Dec 23, 2026, about 11:45 am. Bar settled 11:46 am; the look is held for the design direction
 Everything is in `round-9/`. `what-changed.webp` is the board (29 numbered changes, before and now). The page to press is `src.html` with the pictures put in by `bake.py`; `mk.py` makes `src.html` from round 8's, so the difference can be read. **Not "keep it" yet: don't build.**
 
 ### His words during the round
@@ -43,8 +43,11 @@ Everything is in `round-9/`. `what-changed.webp` is the board (29 numbered chang
 4. **The rest of the walk** is in the same look: first page, soil, last Monday's problem, Anything new?, which one, amount, what got done, did it work, the move, the list, leaks, lab result. Round 7's questions, order and rules stand.
 5. **Movement.** Going on, the photo fades over 0.26 s and the words come from the right; going back, from the left. The bar and the key stay put. On a page with nothing chosen the bar wipes in from the left once. Reduced motion turns all of it off.
 
-### The one choice before him
-The five words on the bar: **A, all five** (recommended: any word can be read and pressed straight off) or B, only the ends and the chosen one, with dots between.
+### The bar: all five words (his word, 11:46 am)
+"all five words on bar, just improve the font / style padding on them please." Done the same hour (`the-words-on-the-bar.webp`, before and now): each word gets room for its own length, so the space around every word is equal; the pill takes the width of its word; near-regular letter width (`font-stretch` 86 to 100% by the number of words, 80% at 360 px); one lettering on every bar, 17 or 18 px semibold, bold when chosen; millimeters lighter than the words.
+
+### Held until the design direction is settled
+Same message: "we are doing some general design direction work, should wait on final [build] until thats determined as it may influence these cards?" **Yes, for the look only.** Likely to be touched by board 2 and the phone's kit: header, key, list rows, type sizes, how much the first page and the list say. Not likely: one photo, one bar, the spoken stem, the beds map. Nothing with a look is built until then. Records and the engine go on. Needed before the first walk of House A, planted in late March 2027.
 
 ### For the build, once kept
 - **Where needs a change to the saved record (T3, `js/walklog.js`):** a place is `{ bedId, spot }` with door, middle or back. It needs feet along the bed, and older rows still read. Both houses have a door at each end (`js/housesdata.js`), so "door" was never one place. The soil squeeze and the soil meters use the same three words; they are not changed here.

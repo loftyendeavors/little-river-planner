@@ -77,6 +77,11 @@ button:focus-visible,[role=slider]:focus-visible{outline:3px solid var(--ink);ou
 @media(prefers-reduced-motion:reduce){.was{display:none}.rl.one b{animation:none}*{transition-duration:.01ms!important}}
 .sun::after{content:"";position:absolute;inset:0;z-index:9;pointer-events:none;background:linear-gradient(165deg,#ffffffb5,#ffffff8f 60%,#ffffffa3)}
 .end{flex:1;display:grid;place-items:center;align-content:center;text-align:center;gap:18px;padding:28px}.end .k{flex:none;padding:0 40px}
+#app .lb>span,#app .lb .tw{font-size:17px;line-height:21px;font-stretch:90%;font-weight:600;letter-spacing:0}
+#app .n5 .lb>span,#app .n5 .lb .tw{font-stretch:86%}#app .n4 .lb>span{font-stretch:92%}#app .n3 .lb>span,#app .n2 .lb>span{font-size:18px;font-stretch:100%}
+#app .lb>span.big,#app .hn .lb>span,#app .hn .lb .tw,#app .lb>span.mk,#app .big .tw{font-weight:700}#app .lb .tw i{font-weight:500;font-size:16px}#app .hn .lb .tw i{font-weight:600}
+#app .hn,#app .pk{top:10px;bottom:10px;border-radius:34px}#app .grab .hn{top:2px;bottom:2px}#app .hn{will-change:transform,width}
+@media(max-height:700px){#app .hn,#app .pk{border-radius:27px}}@media(max-width:380px){#app .n5 .lb>span,#app .n5 .lb .tw{font-size:16px;font-stretch:80%}#app .lb .tw i{font-size:15px!important}#app .n4 .lb>span{font-size:16.500px;font-stretch:84%}#app .n3 .lb>span{font-size:17px;font-stretch:92%}}
 </style></head><body><div id="app"></div><script>
 'use strict';
 const IMG=@@IMG@@,NF={look:13,cherry:13,cuke:13,pepper:13,wilt:17};
@@ -92,11 +97,11 @@ const BG=()=>`<img class="bg" src="${H()==='B'?IMG.roomB:IMG.room}" alt="">`;
 const CREST='<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#10231c" d="M19 87Q42 60 25 41L62 24Q69 31 72 39Q80 40 87 48Q80 47 74 51C81 63 72 68 68 58Q65 69 81 87Q51 108 19 87Z"/><path fill="#fff" stroke="#10231c" stroke-width="4.8" stroke-linejoin="round" d="M32 57Q25 53 30 44Q20 48 16 55C7 50 11 35 23 30Q16 31 11 36C9 20 29 10 47 17Q44 13 37 12C46 0 68 3 71 17Q83 12 88 26L82 25Q91 37 79 41Q78 36 73 33Q74 38 70 41L61 36Q58 45 46 47Q35 48 32 57Z"/><circle cx="64.5" cy="45.5" r="3.2" fill="#fff"/></svg>';
 const X_='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',LT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 /** Swaps the page: the last photo stays a moment underneath and fades. */
-function paper(h){const o=calm?null:$('.pg>.ph'),row=$('.try'),x=row?row.scrollLeft:0;$('#app').innerHTML=`<div class="try"><button class="tg ${sun?'on':''}" data-sun>Sun</button><button class="tg ${opt==='B'?'on':''}" data-opt>Words ${opt}</button>${PAGES.map((p,j)=>`<button data-j="${j}" class="${j===at?'on':''}">${p[1]}</button>`).join('')}</div><div class="pg ${way}">${h}</div>`;
+function paper(h){const o=calm?null:$('.pg>.ph'),row=$('.try'),x=row?row.scrollLeft:0;$('#app').innerHTML=`<div class="try"><button class="tg ${sun?'on':''}" data-sun>Sun</button>${PAGES.map((p,j)=>`<button data-j="${j}" class="${j===at?'on':''}">${p[1]}</button>`).join('')}</div><div class="pg ${way}">${h}</div>`;
   const n=$('.try');n.scrollLeft=x;const b=$('.try [data-j].on').getBoundingClientRect(),l=n.getBoundingClientRect();if(b.left<l.left+8||b.right>l.right-8)n.scrollLeft+=b.left-l.left-l.width/2+b.width/2;
   if(o&&way){o.classList.add('was');o.querySelectorAll('.ab,button').forEach(e=>e.remove());const P=$('.pg>.ph');P?P.after(o):0;o.style.pointerEvents='none';setTimeout(()=>o.remove(),270)}
   $('#app').classList.toggle('sun',sun);t0=performance.now();
-  $$('[data-j]').forEach(b=>b.onclick=()=>{way='';at=+b.dataset.j;draw()});$('[data-sun]').onclick=()=>{sun=!sun;way='';draw()};$('[data-opt]').onclick=()=>{opt=opt==='A'?'B':'A';way='';draw()};
+  $$('[data-j]').forEach(b=>b.onclick=()=>{way='';at=+b.dataset.j;draw()});$('[data-sun]').onclick=()=>{sun=!sun;way='';draw()};
   const bk=$('[data-b]');if(bk)bk.onclick=()=>{if(performance.now()-t0>300)to(prev(),'bwd')};$$('[data-x]').forEach(b=>b.onclick=()=>to(0,'bwd'))}
 function to(n,w='fwd'){way=w;at=typeof n==='string'?idx(n):n;draw()}
 const LINE={A:['full','signs','stem','cherry','mid','soil','open','fresh','done','worked','move','week'],B:['cuke','pepper','leak','leakat','moveB']},SUB={pest:'fresh',much:'pest',where:'much',lab:'open',home:'home'};
@@ -120,14 +125,18 @@ function page(o){
   $('.rail').style.setProperty('--g',o.g||'#e4ebe2');
   $('[data-n]').onclick=()=>{if(performance.now()-t0>300)next()};o.wire&&o.wire();
   const ph=$('.ph'),rail=$('.rail'),hn=$('.hn'),[A,B]=$$('.lb',rail);
-  let W,hw,gap,x0;const X=v=>x0+v*gap;
-  function lay(){W=rail.clientWidth;if(!W)return;hw=n===5?Math.min(74,W/n+5):n===4?W/n+4:W/n+2;x0=n>3?hw/2+6:W/n/2+4;gap=(W-2*x0)/(n-1);place();hn.style.width=hw+'px';B.style.width=W+'px';
-    const m=o.words.map((w,j)=>`<span style="left:${X(j)}px" class="${o.marks&&o.marks(j)?'mk':''} ${j&&j<n-1?'in':''}">${o.short?o.short[j]:w}</span>`).join('');A.innerHTML=(o.multi?o.words.map((w,j)=>`<div class="pk" style="left:${X(j)-W/n/2+5}px;width:${W/n-10}px"><i>${TK}</i></div>`).join(''):'')+m;B.innerHTML=m;paint();if(o.multi)show()}
+  let W,gap,C=[],Q=[],L0=[];const IN=10,mixed=(A,v)=>{const j=clamp(Math.floor(v),0,n-2),q=v-j;return A[j]+(A[j+1]-A[j])*q},X=v=>mixed(C,v),HW=v=>mixed(Q,clamp(v,0,n-1));
+  /** the word a press lands on */
+  const near=x=>{for(let j=0;j<n-1;j++)if(x<L0[j+1])return j;return n-1};
+  function lay(){W=rail.clientWidth;if(!W)return;gap=W/n;place();B.style.width=W+'px';
+    /* each word at its bold width, then the room left over shared out evenly */
+    const probe=document.createElement('div');probe.className='lb';probe.style.cssText='visibility:hidden';probe.innerHTML=o.words.map((w,j)=>`<span class="big">${o.short?o.short[j]:w}</span>`).join('');rail.append(probe);const ws=[...probe.children].map(e=>e.offsetWidth);probe.remove();const p=(W-2*IN-ws.reduce((a,b)=>a+b,0))/(2*n);let x=IN;C=[];Q=[];L0=[];ws.forEach(w=>{L0.push(x);Q.push(w+2*p);C.push(x+w/2+p);x+=w+2*p});rail.dataset.pad=p.toFixed(1);
+    const m=o.words.map((w,j)=>`<span style="left:${X(j)}px" class="${o.marks&&o.marks(j)?'mk':''} ${j&&j<n-1?'in':''}">${o.short?o.short[j]:w}</span>`).join('');A.innerHTML=(o.multi?o.words.map((w,j)=>`<div class="pk" style="left:${L0[j]}px;width:${Q[j]}px"><i>${TK}</i></div>`).join(''):'')+m;B.innerHTML=m;paint();if(o.multi)show()}
   /* the photo's furniture sits just above the words, wherever they start */
   function place(){const y=$('.pg').clientHeight-$('.sh').offsetTop;$('.mist').style.height=y+100+'px';$$('.ab').forEach(e=>e.style.bottom=y+(+e.dataset.y||18)+'px');ph.H=$('.sh').offsetTop+76;ph.style.setProperty('--ph',ph.H+'px')}
   function reel(v){const r=$('.rl'),T=o.head&&o.head();if(T||(i==null&&o.def==null)){const t=T?T[0]:o.ask[0];if(r.dataset.t!==t){r.dataset.t=t;r.className='rl one';r.innerHTML=`<b class="${t.length>13?'md':''}">${t}</b>`}return}
     if(r.dataset.t!=='*'){r.dataset.t='*';r.className='rl';r.innerHTML=o.words.map(w=>`<b>${w}</b>`).join('')}[...r.children].forEach((b,j)=>{const d=j-v;b.style.transform=`translateX(${clamp(d,-1.5,1.5)*64}%)`;b.style.opacity=clamp(1-Math.abs(d)*1.9,0,1)})}
-  function paint(){const v=clamp(u,-.12,n-.88),l=clamp(X(v)-hw/2,6,W-hw-6);hn.style.transform=`translateX(${l}px)`;B.style.transform=`translateX(${-l}px)`;reel(clamp(u,0,n-1));o.paint(clamp(u,0,n-1),i==null&&o.def==null)}
+  function paint(){const v=clamp(u,-.12,n-.88),w=HW(v),l=clamp(X(v)-w/2,IN,W-w-IN);hn.style.width=w+'px';hn.style.transform=`translateX(${l}px)`;B.style.transform=`translateX(${-l}px)`;reel(clamp(u,0,n-1));o.paint(clamp(u,0,n-1),i==null&&o.def==null)}
   function show(){const h=i??o.def,un=h==null;rail.classList.toggle('none',!!o.multi||un);rail.setAttribute('aria-valuenow',h??0);rail.setAttribute('aria-valuetext',un?'Not chosen':o.words[h]);
     const T=o.head&&o.head();$('.tx p').textContent=T?T[1]:un?o.ask[1]:o.say[h];reel(clamp(u,0,n-1));
     const g=$('[data-n]');g.disabled=un&&!o.fixed;g.textContent=o.key?o.key(i):i==null&&!un?o.defKey:un?'Press or slide':'Next';if(o.multi){$$('.lb:not(.hn .lb)>span',rail).forEach((s,j)=>s.classList.toggle('mk',o.marks(j)));$$('.pk',rail).forEach((s,j)=>{s.classList.toggle('mk',o.marks(j));s.classList.toggle('at',j===h)})}}
@@ -136,11 +145,11 @@ function page(o){
   /* a finger that lands moves nothing. It slides from where the handle is, or a plain press goes to the state under it */
   function on(el,step,press){
     el.addEventListener('pointerdown',e=>{if(e.button||D||e.target.closest('button'))return;D={x:e.clientX,u0:u,far:false,lx:e.clientX,lt:e.timeStamp,v:0,id:e.pointerId};run++;el.setPointerCapture(e.pointerId)});
-    el.addEventListener('pointermove',e=>{if(!D||e.pointerId!==D.id)return;const dx=e.clientX-D.x;if(!D.far){if(Math.abs(dx)<12)return;D.far=true;D.x+=Math.sign(dx)*12;rail.classList.add('grab');if(i==null&&o.rest==null&&o.def==null&&press){D.u0=u=clamp(Math.round((D.x-rail.getBoundingClientRect().left-x0)/gap),0,n-1);pick(u)}}
+    el.addEventListener('pointermove',e=>{if(!D||e.pointerId!==D.id)return;const dx=e.clientX-D.x;if(!D.far){if(Math.abs(dx)<12)return;D.far=true;D.x+=Math.sign(dx)*12;rail.classList.add('grab');if(i==null&&o.rest==null&&o.def==null&&press){D.u0=u=near(D.x-rail.getBoundingClientRect().left);pick(u)}}
       const dt=e.timeStamp-D.lt;if(dt>0)D.v=.6*D.v+.4*(e.clientX-D.lx)/dt;D.lx=e.clientX;D.lt=e.timeStamp;let w=D.u0+(o.flip&&!press?-1:1)*(e.clientX-D.x)/step();if(w<0)w*=.2;if(w>n-1)w=n-1+(w-n+1)*.2;u=w;
       const c=i??o.def,j=clamp(Math.round(w),0,n-1);if(i==null||c==null||(j!==c&&Math.abs(w-c)>.58))pick(j);paint()});
     const up=e=>{if(!D||e.pointerId!==D.id)return;const d=D;D=null;rail.classList.remove('grab');if(e.type==='pointercancel'||(!d.far&&!press)){glide(i??o.def??o.rest??0);return}
-      if(!d.far){const j=clamp(Math.round((e.clientX-rail.getBoundingClientRect().left-x0)/gap),0,n-1);if(o.multi)o.multi(j);set(j);show();return}
+      if(!d.far){const j=near(e.clientX-rail.getBoundingClientRect().left);if(o.multi)o.multi(j);set(j);show();return}
       let j=i;const s=(o.flip&&!press?-1:1)*Math.sign(d.v);if(n<6&&Math.abs(d.v)>.5&&j===Math.round(clamp(d.u0,0,n-1)))j+=s;set(j)};
     el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('touchmove',e=>e.preventDefault(),{passive:false})}
   if(o.fixed){rail.removeAttribute('tabindex');rail.setAttribute('role','img')}else{on(rail,()=>gap,true);on(ph,()=>o.step||gap,false)}

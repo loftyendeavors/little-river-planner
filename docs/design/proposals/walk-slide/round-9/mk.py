@@ -168,3 +168,25 @@ draw();
 r("function strip(c,k,pos,o={}){","function strip(c,k,pos,o={}){if(!c)return;")
 r("const c=$('.ph canvas'),W=c.clientWidth","const c=$('.ph canvas');if(!c)return;const W=c.clientWidth")
 open('src.html','w').write(s)
+# ---- round 9b: every word on a bar gets room for its own length, so the space around each is the same
+s=open('src.html').read()
+r("let W,hw,gap,x0;const X=v=>x0+v*gap;","""let W,gap,C=[],Q=[],L0=[];const IN=10,mixed=(A,v)=>{const j=clamp(Math.floor(v),0,n-2),q=v-j;return A[j]+(A[j+1]-A[j])*q},X=v=>mixed(C,v),HW=v=>mixed(Q,clamp(v,0,n-1));
+  /** the word a press lands on */
+  const near=x=>{for(let j=0;j<n-1;j++)if(x<L0[j+1])return j;return n-1};""")
+r("hw=n===5?Math.min(74,W/n+5):n===4?W/n+4:W/n+2;x0=n>3?hw/2+6:W/n/2+4;gap=(W-2*x0)/(n-1);place();hn.style.width=hw+'px';B.style.width=W+'px';","""gap=W/n;place();B.style.width=W+'px';
+    /* each word at its bold width, then the room left over shared out evenly */
+    const probe=document.createElement('div');probe.className='lb';probe.style.cssText='visibility:hidden';probe.innerHTML=o.words.map((w,j)=>`<span class="big">${o.short?o.short[j]:w}</span>`).join('');rail.append(probe);const ws=[...probe.children].map(e=>e.offsetWidth);probe.remove();const p=(W-2*IN-ws.reduce((a,b)=>a+b,0))/(2*n);let x=IN;C=[];Q=[];L0=[];ws.forEach(w=>{L0.push(x);Q.push(w+2*p);C.push(x+w/2+p);x+=w+2*p});rail.dataset.pad=p.toFixed(1);""")
+r("style=\"left:${X(j)-W/n/2+5}px;width:${W/n-10}px\"","style=\"left:${L0[j]}px;width:${Q[j]}px\"")
+r("l=clamp(X(v)-hw/2,6,W-hw-6);","w=HW(v),l=clamp(X(v)-w/2,IN,W-w-IN);hn.style.width=w+'px';")
+r("D.u0=u=clamp(Math.round((D.x-rail.getBoundingClientRect().left-x0)/gap),0,n-1)","D.u0=u=near(D.x-rail.getBoundingClientRect().left)")
+r("const j=clamp(Math.round((e.clientX-rail.getBoundingClientRect().left-x0)/gap),0,n-1)","const j=near(e.clientX-rail.getBoundingClientRect().left)")
+# one type style for every bar: the regular cut, the same size chosen or not; chosen is only bolder
+r('</style>','''#app .lb>span,#app .lb .tw{font-size:17px;line-height:21px;font-stretch:90%;font-weight:600;letter-spacing:0}
+#app .n5 .lb>span,#app .n5 .lb .tw{font-stretch:86%}#app .n4 .lb>span{font-stretch:92%}#app .n3 .lb>span,#app .n2 .lb>span{font-size:18px;font-stretch:100%}
+#app .lb>span.big,#app .hn .lb>span,#app .hn .lb .tw,#app .lb>span.mk,#app .big .tw{font-weight:700}#app .lb .tw i{font-weight:500;font-size:16px}#app .hn .lb .tw i{font-weight:600}
+#app .hn,#app .pk{top:10px;bottom:10px;border-radius:34px}#app .grab .hn{top:2px;bottom:2px}#app .hn{will-change:transform,width}
+@media(max-height:700px){#app .hn,#app .pk{border-radius:27px}}@media(max-width:380px){#app .n5 .lb>span,#app .n5 .lb .tw{font-size:16px;font-stretch:80%}#app .lb .tw i{font-size:15px!important}#app .n4 .lb>span{font-size:16.500px;font-stretch:84%}#app .n3 .lb>span{font-size:17px;font-stretch:92%}}
+</style>''')
+r("<button class=\"tg ${opt==='B'?'on':''}\" data-opt>Words ${opt}</button>","")
+r("$('[data-opt]').onclick=()=>{opt=opt==='A'?'B':'A';way='';draw()};","")
+open('src.html','w').write(s)
