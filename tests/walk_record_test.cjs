@@ -1406,4 +1406,65 @@ check('#1091 two devices: linking a lab test on one while adding a find on the o
   ];
 });
 
+// ── #1175: weekly fruit set answer (setting or dropping) ──
+check('#1175 example: July 5 dropping sets blossomDrop in checkinOf without moving first-set day, next walk starts blank, and setting changes nothing in checkinOf', () => {
+  const jul05 = '2027-07-05';
+  const jul12 = '2027-07-12';
+  const wk05 = `${A1}|${jul05}`;
+  const wk12 = `${A1}|${jul12}`;
+  const baseWalk = K.plant(BARE, A1, jul05, { plantingId: P1, headScale: 0, fruitSet: false, at: `${jul05}T08:50:00.000Z` });
+  const baseNext = K.plant(baseWalk, A1, jul12, { plantingId: P1, headScale: 0, at: `${jul12}T08:50:00.000Z` });
+  const withDrop = K.setting(baseNext, A1, jul05, { crop: 'tomato', answer: 'dropping', at: `${jul05}T09:00:00.000Z` });
+  const withSetting = K.setting(baseNext, A1, jul05, { crop: 'tomato', answer: 'setting', at: `${jul05}T09:00:00.000Z` });
+  const ciBase = K.checkinOf(baseNext.walks[wk05]);
+  const ciDrop = K.checkinOf(withDrop.walks[wk05]);
+  const ciSet = K.checkinOf(withSetting.walks[wk05]);
+  const ciNext = K.checkinOf(withDrop.walks[wk12]);
+  const plantRow = Object.values(withDrop.walks[wk05].plants)[0];
+  return [
+    ciDrop.blossomDrop === true
+    && ciDrop.set === undefined
+    && plantRow.fruitSet === false
+    && ciNext.blossomDrop === undefined && ciNext.set === undefined
+    && !withDrop.walks[wk12].set
+    && JSON.stringify(ciSet) === JSON.stringify(ciBase)
+    && ciSet.blossomDrop === undefined && ciSet.set === undefined
+    && refused(() => K.setting(baseNext, A1, jul05, { crop: 'tomato', answer: 'maybe' }))
+    && refused(() => K.setting(baseNext, A1, jul05, { crop: '', answer: 'dropping' })),
+    { ciDrop, ciSet, ciNext, plantRow }
+  ];
+});
+
+check('#1175 two phones answering fruit set keep both crops or later answer, lost set fails verify, and shape/guard hold', () => {
+  const jul05 = '2027-07-05';
+  const wk05 = `${A1}|${jul05}`;
+  const p1 = K.setting(BARE, A1, jul05, { crop: 'tomato', answer: 'setting', at: `${jul05}T09:00:00.000Z` });
+  const p2 = K.setting(BARE, A1, jul05, { crop: 'cherry', answer: 'dropping', at: `${jul05}T09:05:00.000Z` });
+  const p1Late = K.setting(BARE, A1, jul05, { crop: 'tomato', answer: 'dropping', at: `${jul05}T09:10:00.000Z` });
+  const twoCrops = [
+    bothWays(BARE, p1, p2, b => Object.keys(b.walks[wk05].set).length === 2),
+    bothWays(BARE, p1, p2, b => Object.keys(b.walks[wk05].set).length === 2, asFile)
+  ];
+  const sameCrop = bothWays(BARE, p1, p1Late, b => b.walks[wk05].set.tomato.answer === 'dropping');
+  const lost = M.verify(withBook(BARE), withBook(p1), withBook(BARE), withBook(BARE), { items: [] });
+  const shapeRes = [withBook(p1Late), asFile(p1Late)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [wk05]: {
+        gardenId: A1, date: jul05,
+        set: { bad: { crop: '', answer: 'low', at: `${jul05}T09:00:00.000Z` } }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  return [
+    twoCrops.every(r => r[0]) && sameCrop[0] && /\.set\./.test(lost)
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(p1Late)).length
+    && notes.every(x => x.level === 'note')
+    && notes.some(x => x.where.endsWith('bad.crop'))
+    && notes.some(x => x.where.endsWith('bad.answer')),
+    { twoCrops, sameCrop, lost, shapeRes, notes }
+  ];
+});
+
 finished = true;

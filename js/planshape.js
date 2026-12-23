@@ -794,7 +794,7 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
@@ -937,6 +937,14 @@
                     note(`${here}.answer.on`, 'a disease lab answer is dated before the sample was taken');
                   }
                 }
+              }
+            }
+            if (part === 'set') {
+              if (typeof row.crop !== 'string' || !row.crop.trim()) {
+                note(`${here}.crop`, 'a fruit set answer does not name the crop');
+              }
+              if (!['setting', 'dropping'].includes(row.answer)) {
+                note(`${here}.answer`, `a fruit set answer is not setting or dropping (${row.answer})`);
               }
             }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
