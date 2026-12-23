@@ -571,7 +571,13 @@ if (shared) {
     const eRenBase = E.create(plRenBase, Lib);
     const recQRen = W.record(eRenBase, inv0, eRenBase.planting(pQuill.id), 'sow', { date: late1 }, ctx());
     const devLateB = withP(plRenBase, recQRen.planting);
-    const mergedLate = M.merge(plan, devLateA, devLateB);
+    // records as saved before #1048, each alone in its own rows from the top: both claim rows 1-3
+    const aloneSaved = (pl, id, to) => {
+      const p = pl.plantings.find(x => x.id === id), history = p.workflow.history.slice(), last = history.length - 1;
+      history[last] = { ...history[last], traySlot: { ...history[last].traySlot, shared: false, from: 0, to } };
+      return withP(pl, { ...p, workflow: { ...p.workflow, history } });
+    };
+    const mergedLate = M.merge(plan, aloneSaved(devLateA, pEmber.id, 3), aloneSaved(devLateB, pQuill.id, 6));
     const eMergedLate = mergedLate.ok ? E.create(mergedLate.plan, Lib) : null;
     const mlE = eMergedLate && slotOf(eMergedLate, pEmber.id);
     const mlQ = eMergedLate && slotOf(eMergedLate, pQuill.id);
