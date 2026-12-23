@@ -55,8 +55,12 @@
    * gust of the next day. */
   function read(record, log, { now, high, low, gust }) {
     const ends = endsOf(record), live = usualToday(record.gear && record.gear.usual, ends, now, high), today = day(now);
-    const rows = [...changesOf(log).filter(c => !(c.by === 'usual' && day(Date.parse(c.at)) === today)), ...changesOf(live)];
+    const kept = changesOf(log).filter(c => !(c.by === 'usual' && day(Date.parse(c.at)) === today));
     const windy = Number.isFinite(gust) && gust >= GUST, cold = Number.isFinite(low) && low < COLD;
+    /* on such a day the usual day is counted as shut, but it never overrules a door he marked open: that door is still to be shut */
+    const newest = end => kept.filter(c => c.end === end && Date.parse(c.at) <= now).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || Number(b.by === 'hand') - Number(a.by === 'hand'))[0];
+    const stands = c => (windy || cold) && ((m => !!m && m.by === 'hand' && m.far > 0)(newest(c.end)));
+    const rows = [...kept, ...changesOf(live).filter(c => !stands(c))];
     const context = Core().doorContext({ house: record.id, ends, at: now, windWarning: windy, lowF: cold ? low : undefined,
       changes: rows.map(c => ({ house: record.id, end: c.end, at: Date.parse(c.at), far: c.far, source: c.by === 'hand' ? 'manual' : 'schedule', id: c.id })) });
     const doors = context.states.map(s => ({ end: s.end, known: s.open !== null, far: s.open === null ? 0 : s.far, by: s.source === 'manual' ? 'hand' : s.source ? 'usual' : '', since: s.since, id: s.id, counted: !!s.override }));
@@ -119,12 +123,18 @@
   const clothRows = (log, kind) => Object.entries(isObj(log) ? log : {}).filter(([, c]) => isObj(c) && c.kind === kind && (c.end === 'on' || c.end === 'off') && Number.isFinite(Date.parse(c.at)) &&
     (kind === 'cloth' ? isDate(c.day) : Number.isInteger(c.year) && typeof c.day === 'string')).map(([id, c]) => ({ ...c, id })).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1));
 
+  /** The season a mark belongs to. Taking it off ends the last cloth put on by then, even where that was a year before. */
+  const clothSeason = (marks, m) => {
+    const ons = m.end === 'off' ? marks.filter(o => o.end === 'on' && o.day <= m.day).map(o => o.day).sort() : [];
+    return Number((ons.at(-1) || m.day).slice(0, 4));
+  };
+
   /** How the cloth stands on a day ('2027-07-02') by what was marked: the season being looked at, its marks, whether the cloth is on,
    * and his own days for it. A cloth never marked off stays on into the next year. */
   function clothRead(log, today) {
-    const marks = clothRows(log, 'cloth'), of = (year, end) => marks.filter(m => m.end === end && m.day.startsWith(year + '-')).at(-1) || null;
+    const marks = clothRows(log, 'cloth'), of = (year, end) => marks.filter(m => m.end === end && clothSeason(marks, m) === year).at(-1) || null;
     const isOn = year => { const on = of(year, 'on'), off = of(year, 'off'); return !!on && (!off || off.day < on.day || (off.day === on.day && Date.parse(off.at) < Date.parse(on.at))); };
-    const still = [...new Set(marks.map(m => Number(m.day.slice(0, 4))))].filter(isOn).sort().at(-1);
+    const still = [...new Set(marks.map(m => clothSeason(marks, m)))].filter(isOn).sort().at(-1);
     const year = still || Number(today.slice(0, 4)) + (today.slice(5) > SEASON_OVER ? 1 : 0);
     const own = end => clothRows(log, 'clothday').filter(c => c.end === end && c.year === year).at(-1)?.day || '';
     return { year, isOn: !!still, on: of(year, 'on'), off: of(year, 'off'), own: { on: own('on'), off: own('off') }, latest: marks.at(-1) || null };
@@ -297,10 +307,16 @@
       pic.addEventListener('pointerdown', e => {
         const r = pic.getBoundingClientRect();
         pressedByDrag = false;
-        drag = { x: e.clientX, y: e.clientY, side: e.clientX < r.left + r.width / 2 ? -1 : 1, unit: r.width * 0.23, from: d.far, to: null };
+        if (e.button !== 0) return;
+        const g = drag = { x: e.clientX, y: e.clientY, side: e.clientX < r.left + r.width / 2 ? -1 : 1, unit: r.width * 0.23, from: d.far, to: null };
+        /* let go anywhere, the press is over: before it moves sideways the picture does not hold the pointer */
+        const over = () => { removeEventListener('pointerup', over); removeEventListener('pointercancel', over); if (drag === g) drag = null; };
+        addEventListener('pointerup', over);
+        addEventListener('pointercancel', over);
       });
       pic.addEventListener('pointermove', e => {
         if (!drag) return;
+        if (!e.buttons) { drag = null; return; }
         const dx = e.clientX - drag.x;
         if (drag.to === null) {
           if (Math.abs(dx) <= 6 || Math.abs(dx) <= Math.abs(e.clientY - drag.y)) return;
@@ -371,15 +387,16 @@
     }
     const stamp = () => new Date(now()).toISOString();
     function clothDone(id, end, date) {
-      save(id, clothMark(logOf(id), end, date, now(), key()), clothTick(book(), id, Number(date.slice(0, 4)), end, date, stamp()), `${view.name(id)}: cloth ${end === 'on' ? 'put on' : 'taken off'}`);
+      const log = clothMark(logOf(id), end, date, now(), key()), year = clothSeason(clothRows(log, 'cloth'), { end, day: date });
+      save(id, log, clothTick(book(), id, year, end, date, stamp()), `${view.name(id)}: cloth ${end === 'on' ? 'put on' : 'taken off'}`);
     }
     /** The last mark taken back, and its To do unticked. */
     function clothBack(id) {
       const m = clothRead(logOf(id), today()).latest;
       if (!m) return;
-      const log = { ...logOf(id) }, year = Number(m.day.slice(0, 4));
+      const log = { ...logOf(id) }, year = clothSeason(clothRows(log, 'cloth'), m);
       delete log[m.id];
-      const other = clothRows(log, 'cloth').filter(c => c.end === m.end && c.day.startsWith(year + '-')).at(-1);
+      const marks = clothRows(log, 'cloth'), other = marks.filter(c => c.end === m.end && clothSeason(marks, c) === year).at(-1);
       save(id, log, clothTick(book(), id, year, m.end, other ? other.day : null, stamp()), `${view.name(id)}: cloth mark taken back`);
     }
     /** His own day, or '' for Scout's again; a To do already there moves with it. */
@@ -415,7 +432,7 @@
       const other = end === 'on' ? (read.off ? read.off.day : planned(read, scout, 'off') && `${y}-${planned(read, scout, 'off')}`) : (read.on ? read.on.day : planned(read, scout, 'on') && `${y}-${planned(read, scout, 'on')}`);
       const step = (d, k) => day(new Date(d + 'T12:00:00').getTime() + k * 864e5);
       let min = end === 'off' && other ? step(other, 1) : `${y}-04-01`, max = end === 'on' && other && (!mark || read.off) ? step(other, -1) : `${y}-11-30`;
-      if (mark && max > today()) max = today();
+      if (mark && (max > today() || mark.day > max)) max = today();
       root.LRFCard.pickDay(from, { title: end === 'on' ? (mark ? 'Put on' : 'Put the cloth on') : (mark ? 'Came off' : 'Take the cloth off'), sub: view.name(id),
         value: mark ? mark.day : `${y}-${planned(read, scout, end)}`, min, max, hook: 'cloth-cal', says: date => tell(c, end, date),
         pick: date => (mark ? clothDone(id, end, date) : clothDay(id, { [end]: scout && date.slice(5) === scout[end] ? '' : date.slice(5) }, y, scout)) });
@@ -502,7 +519,7 @@
     const cards = {};
     /** The card on a house's Controls; null where the house has neither a door nor a cloth written down. */
     function card(id) {
-      if (drag && cards[id]) return cards[id];   // not drawn anew under the finger
+      if (drag && drag.to !== null && cards[id]) return cards[id];   // not drawn anew under the finger
       const s = seen(id), c = cloth(id);
       if (!s && !c) return null;
       const box = el('section', 'cs hb', `<header class="cs-grp"><h3>Worked by hand</h3><span>Mark what you did. Nothing here moves by itself</span></header>`);
