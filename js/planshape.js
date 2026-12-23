@@ -785,11 +785,12 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
-            timed(here, row, dated && !found ? walk.date : null);
+            const laterOk = found || part === 'suggestions' || (part === 'problems' && given(row.namedAt));
+            timed(here, row, dated && !laterOk ? walk.date : null);
             if (found && (!Number.isFinite(Date.parse(row.foundAt)) || !row.zoneId || !row.bedId)) {
               note(here, 'a leak without a time, a zone or a bed');
             }
@@ -845,6 +846,15 @@
               if (row.photos !== undefined && (!Array.isArray(row.photos) || row.photos.length > 3 || row.photos.some(p => typeof p !== 'string' || !p.trim()))) {
                 note(`${here}.photos`, 'a problem has an invalid photo list or more than three photos');
               }
+              if (given(row.namedBy) && !['grower', 'scout'].includes(row.namedBy)) {
+                note(`${here}.namedBy`, `a problem has an unknown namer (${row.namedBy})`);
+              }
+              if (given(row.namedAt) && !(typeof row.namedAt === 'string' && Number.isFinite(Date.parse(row.namedAt)))) {
+                note(`${here}.namedAt`, `a problem naming time does not read as one (${row.namedAt})`);
+              }
+              if (row.keptUnknown !== undefined && typeof row.keptUnknown !== 'boolean') {
+                note(`${here}.keptUnknown`, 'a problem keptUnknown mark is not true or false');
+              }
             }
             if (part === 'answers') {
               if (typeof row.walk !== 'string' || !row.walk.includes('|')) {
@@ -867,6 +877,25 @@
               }
               if (!['gone', 'better', 'same', 'worse'].includes(row.answer)) {
                 note(`${here}.answer`, `an answer is not gone, better, same or worse (${row.answer})`);
+              }
+            }
+            if (part === 'suggestions') {
+              if (typeof row.find !== 'string' || !row.find.trim()) {
+                note(`${here}.find`, 'a suggestion does not name the problem');
+              }
+              if (!['waiting', 'answered', 'failed'].includes(row.state)) {
+                note(`${here}.state`, `a suggestion has an unknown state (${row.state})`);
+              }
+              if (given(row.askedAt) && !(typeof row.askedAt === 'string' && Number.isFinite(Date.parse(row.askedAt)))) {
+                note(`${here}.askedAt`, `a suggestion asked time does not read as one (${row.askedAt})`);
+              }
+              if (given(row.answeredAt) && !(typeof row.answeredAt === 'string' && Number.isFinite(Date.parse(row.answeredAt)))) {
+                note(`${here}.answeredAt`, `a suggestion answered time does not read as one (${row.answeredAt})`);
+              }
+              if (row.names !== undefined) {
+                if (!Array.isArray(row.names) || row.names.length > 3 || row.names.some(n => !isObj(n) || typeof n.code !== 'string' || !n.code.trim() || n.code === 'unknown')) {
+                  note(`${here}.names`, 'a suggestion has an invalid list of names or more than three');
+                }
               }
             }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);

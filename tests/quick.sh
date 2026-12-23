@@ -126,6 +126,8 @@ node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner
 node $T/tape_test.cjs $APP $PLAN | named "drip tape and lines"   # H0: tape, regulators and injectors; a planting's lines, one count a bed at a time; flow from the plantings in the ground; the ledger by bed
 node $T/start_plan_test.cjs $APP | named "start a plan"   # a plan started from nothing: the field dates worked from the two frosts, and the empty plan itself
 node $T/first_planting_test.cjs $APP $PLAN $OLD | named "first planting"   # L1 (#367): first sensible date on early drops and deduplicated date warnings; nothing moves on the existing plan
+node $T/scoutneeds_test.cjs $APP $PLAN $OLD | named "scout needs, backup"   # #1158: Scout what-needs-me order, engine warning day fields, varietyId seed stock, ring rule, zero movement
+node $T/scoutneeds_test.cjs $APP $SHIP $OLD | named "scout needs, compact"
 node $T/store_test.cjs $APP | named "store"   # saving with two windows of one browser open: the count beside the plan, the one window that holds it
 node $T/backup_io_test.cjs $APP | named "backup zip and carry"   # zip reading bounds/CRC (js/zip.js) and restore carry of sales/saleItems (js/planio.js)
 node $T/folder_test.cjs $APP | named "folder"   # saving to the plan folder: same-second writes, queued force saves, and mid-save forget
