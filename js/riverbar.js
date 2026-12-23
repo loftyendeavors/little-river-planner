@@ -237,25 +237,44 @@
     return { p, r, b, color: eng.cropColor(r.c), name };
   }
 
-  function subjOfBed(b, eng, hint) {
+  const GENERIC_SUBJECT = new Set(['crop', 'crops', 'bed', 'beds', 'planting', 'plantings', 'plant', 'plants']);
+
+  function stemWord(w) {
+    if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y';
+    if (w.length > 4 && /(?:ch|sh|x|z|ss|o)es$/.test(w)) return w.slice(0, -2);
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+    return w;
+  }
+
+  function matchesCropHint(eng, p, r, hint) {
+    const want = actions.norm(hint).split(' ').filter(Boolean).map(stemWord);
+    if (!want.length) return true;
+    const words = new Set(
+      [r.c.name, r.c.group || '', eng.variety(p.varietyId)?.name || '']
+        .flatMap(s => actions.norm(s).split(' '))
+        .filter(Boolean)
+        .map(stemWord)
+    );
+    return want.every(w => words.has(w));
+  }
+
+  function subjOfBed(b, eng, hint, strict = false) {
     if (!b || !eng.gardenOf(b)) return null;
     const d = A.state.date;
     const ps = eng
       .plantingsIn(b.id)
       .map(p => ({ p, r: eng.calc(p) }))
-      .filter(x => x.r && E.validDate(x.r.field) && E.validDate(x.r.last))
+      .filter(x => x.r && !eng.neverInGround(x.p, x.r) && E.validDate(x.r.field) && E.validDate(x.r.last))
       .sort((a, b2) => a.r.field - b2.r.field);
     let pick = null;
     if (hint) {
-      const q = actions.norm(hint);
-      const activeNow = ps.filter(x => x.r.field <= d && x.r.last >= d);
-      const pool = activeNow.length ? activeNow : ps;
-      pick = pool.find(x => {
-        const cn = actions.norm(x.r.c.name);
-        const vn = actions.norm(eng.variety(x.p.varietyId)?.name || '');
-        const head = cn.split(' ')[0];
-        return (head && q.includes(head)) || (vn && q.includes(vn));
-      });
+      const matched = ps.filter(x => matchesCropHint(eng, x.p, x.r, hint));
+      pick =
+        matched.find(x => x.r.field <= d && x.r.last >= d) ||
+        matched.find(x => x.r.field > d) ||
+        matched.at(-1) ||
+        null;
+      if (strict && !pick) return null;
     }
     if (!pick) {
       pick = ps.find(x => x.r.field <= d && x.r.last >= d) || ps.find(x => x.r.field > d) || ps.at(-1);
@@ -781,10 +800,10 @@
       let best = 0;
       let from = null;
       let start = null;
-      for (let d = new Date(startAt); d <= z; d = E.addDays(d, 5)) {
-        if (!eng.bedStatus(b, d).crops.length) {
+      for (let d = new Date(startAt); d <= z; d = E.addDays(d, 1)) {
+        if (!eng.cropsAt(b.id, d).length) {
           if (!run) start = d;
-          run += 5;
+          run += 1;
           if (run > best) {
             best = run;
             from = start;
@@ -846,22 +865,34 @@
 
   function matchLocalIntent(q) {
     if (/^(?:which|what) beds? (?:are |stand )?(?:open|empty|free)(?: (?:this summer|in summer|now|for a month|a month(?: or more)?))?$|^any (?:open|empty|free) beds?$/.test(q)) {
-      return 'gaps';
+      return { kind: 'gaps', cropHint: '' };
     }
     if (/^(?:whats|what is) next$|^(?:next|upcoming) jobs?$/.test(q)) {
-      return 'next';
+      return { kind: 'next', cropHint: '' };
     }
     if (/^(?:(?:do (?:i|we)|have (?:i|we)(?: got)?|is there) )?(?:have )?enough seeds?(?: (?:left|on hand|for (?:it|this|this planting|this bed|the next sowing|that)))?$/.test(q)) {
-      return 'seed';
+      return { kind: 'seed', cropHint: '' };
     }
-    if (/^when (?:is|will|does|do) (?:(?:it|this|this bed|this planting|they|the [a-z ]+?) )?(?:be )?(?:ready(?: to (?:pick|harvest))?|pick(?:ed)?|harvest(?:ed)?|finish(?:ed)?|done)(?: (?:picking|harvesting))?$|^when (?:can|do) (?:i|we) (?:pick|harvest)(?: (?:it|this|them))?$|^when (?:is|are) (?:first |last )?(?:pick|picking|harvest)$|^ready to pick$/.test(q)) {
-      return 'ready';
+    const readyM =
+      /^when (?:is|are|will|does|do) (?:(?:it|this|this bed|this planting|they|the ([a-z ]+?)) )?(?:be )?(?:ready(?: to (?:pick|harvest))?|pick(?:ed)?|harvest(?:ed)?|finish(?:ed)?|done)(?: (?:picking|harvesting))?$|^when (?:can|do) (?:i|we) (?:pick|harvest)(?: (?:it|this|them|the ([a-z ]+?)))?$|^when (?:is|are) (?:first |last )?(?:pick|picking|harvest)$|^ready to pick$/.exec(
+        q
+      );
+    if (readyM) {
+      const rawHint = (readyM[1] || readyM[2] || '').trim();
+      const cropHint = rawHint && !GENERIC_SUBJECT.has(rawHint) ? rawHint : '';
+      return { kind: 'ready', cropHint };
     }
     if (/^what(?:s| is)? (?:comes? (?:after|next)|follows?|after(?: this| it)?|goes? in after(?: this| it)?)(?: (?:in (?:this bed|here)|this|it))?$/.test(q)) {
-      return 'after';
+      return { kind: 'after', cropHint: '' };
     }
-    if (/^how many (?:[a-z ]+? )?plants(?: (?:are|do i have|have i got|fit))?(?: (?:in(?: (?:it|this|this bed|here))?|there))?$|^plant count$/.test(q)) {
-      return 'plants';
+    const plantsM =
+      /^how many (?:([a-z ]+?) )?plants(?: (?:are|do i have|have i got|fit))?(?: (?:in(?: (?:it|this|this bed|here))?|there))?$|^plant count$/.exec(
+        q
+      );
+    if (plantsM) {
+      const rawHint = (plantsM[1] || '').trim();
+      const cropHint = rawHint && !GENERIC_SUBJECT.has(rawHint) ? rawHint : '';
+      return { kind: 'plants', cropHint };
     }
     return null;
   }
@@ -943,15 +974,33 @@
       return [h('h2.sc-h', many(r.plants || 0, 'plant')), det ? h('p.sc-d', det + '.') : null];
     }
     if (kind === 'after') {
-      const next = eng
+      if (!E.validDate(r.last)) {
+        return [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', 'Nothing is planned after this.')];
+      }
+      const others = eng
         .plantingsIn(s.b.id)
         .filter(p => p.id !== s.p.id)
         .map(p => ({ p, r: eng.calc(p) }))
-        .filter(x => x.r && E.validDate(x.r.field) && E.validDate(r.last) && x.r.field > r.last)
-        .sort((a, b2) => a.r.field - b2.r.field)[0];
+        .filter(x => x.r && !eng.neverInGround(x.p, x.r) && E.validDate(x.r.field))
+        .map(x => ({ ...x, end: eng.standsThrough(x.p, x.r) }))
+        .filter(x => x.end === Infinity || (E.validDate(x.end) && x.end > r.last));
+      const staying = others
+        .filter(x => x.r.field <= r.last)
+        .sort((a, b2) => (b2.end === Infinity ? 1 : a.end === Infinity ? -1 : b2.end - a.end));
+      const following = others.filter(x => x.r.field > r.last).sort((a, b2) => a.r.field - b2.r.field);
+      if (staying.length) {
+        const stay = staying[0];
+        const until = stay.end === Infinity ? 'all season' : `until ${day(stay.end)}`;
+        const also = following[0] ? ` ${following[0].r.c.name} goes in ${day(following[0].r.field)}.` : '';
+        return [
+          h('h2.sc-h', `${stay.r.c.name} stays ${until}`),
+          seasonBar(stay.r, true, T),
+          h('p.sc-d', `In this bed from ${day(stay.r.field)}.${also}`),
+        ];
+      }
+      const next = following[0];
       if (!next) {
-        const free = E.validDate(r.last) ? `The bed is free from ${day(E.addDays(r.last, 1))}.` : 'Nothing is planned after this.';
-        return [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', free)];
+        return [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', `The bed is free from ${day(E.addDays(r.last, 1))}.`)];
       }
       const gap = Math.round((next.r.field - r.last) / 864e5);
       return [
@@ -1329,22 +1378,44 @@
       if (spotted?.gap) {
         return sayInfo(text, 'I don’t have that', spotted.message);
       }
-      const on = spotted?.bed ? subjOfBed(spotted.bed, eng, spotted.rest) : null;
-      const localKind = spotted?.only ? intent || 'ready' : matchLocalIntent(spotted ? spotted.rest : qClean);
-      if (localKind) {
-        const subject = on || subj || seen();
-        if (on) adoptSubj(on, true);
-        else if (subject && !subj) adoptSubj(subject, false);
-        if (['ready', 'seed', 'after', 'plants'].includes(localKind)) intent = localKind;
-        if (localKind === 'seed' && subject?.r) {
-          showTransient(infoNodes('Checking seed inventory…'));
-          const ctl = (request = new AbortController());
-          await A.loadInventory();
-          if (ctl.signal.aborted) return;
-          if (!fresh(state)) return stale(text);
+      const matched = spotted?.only
+        ? { kind: intent || 'ready', cropHint: '' }
+        : matchLocalIntent(spotted ? spotted.rest : qClean);
+      if (matched) {
+        const localKind = matched.kind;
+        const cropHint = matched.cropHint;
+        let subject = null;
+        if (spotted?.bed) {
+          subject = subjOfBed(spotted.bed, eng, cropHint, !!cropHint);
+          if (!subject) {
+            return sayInfo(
+              text,
+              `No ${cropHint} in ${bedLabel(eng, spotted.bed)}`,
+              'Nothing by that name is planned in this bed.'
+            );
+          }
+          adoptSubj(subject, true);
+        } else {
+          const openSubj = subj || seen();
+          if (cropHint && !(openSubj?.r && matchesCropHint(eng, openSubj.p, openSubj.r, cropHint))) {
+            subject = null;
+          } else {
+            subject = openSubj;
+            if (subject && !subj) adoptSubj(subject, false);
+          }
         }
-        const nodes = answerLocal(localKind, subject);
-        if (nodes) return pushTurn(text, nodes, { rests: RESTS[localKind] || '', kind: 'local' });
+        if (!cropHint || subject) {
+          if (['ready', 'seed', 'after', 'plants'].includes(localKind)) intent = localKind;
+          if (localKind === 'seed' && subject?.r) {
+            showTransient(infoNodes('Checking seed inventory…'));
+            const ctl = (request = new AbortController());
+            await A.loadInventory();
+            if (ctl.signal.aborted) return;
+            if (!fresh(state)) return stale(text);
+          }
+          const nodes = answerLocal(localKind, subject);
+          if (nodes) return pushTurn(text, nodes, { rests: RESTS[localKind] || '', kind: 'local' });
+        }
       }
     }
 

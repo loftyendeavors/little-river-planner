@@ -683,6 +683,24 @@ def run(browser, width):
         t7 = ask("What's next?")
         check("open beds and what's next answer locally with nothing sent",
               ev("calls.length") == 0 and "open" in t6.lower() and ("Next is" in t7 or "No jobs" in t7), [t6, t7])
+        # Review finding 1: naming a different crop never returns the open planting's or another bed crop's figures.
+        ev("() => { window.calls.length = 0; }")
+        t_wrong_bed = ask(f"How many artichoke plants in {p2['garden']} {p2['bed']}?")
+        check("asking for a crop absent from a named bed does not fall back to another crop in that bed",
+              ev("calls.length") == 0 and "no artichoke" in t_wrong_bed.lower() and str(p2["plants"]) not in t_wrong_bed,
+              t_wrong_bed)
+        field.fill("How many artichoke plants?")
+        field.press("Enter")
+        page.wait_for_function("window.calls.length === 1 && !document.querySelector('#pbody').textContent.includes('Scout is looking')")
+        t_wrong_plants = body.inner_text()
+        field.fill("When is the artichoke ready?")
+        field.press("Enter")
+        page.wait_for_function("window.calls.length === 2 && !document.querySelector('#pbody').textContent.includes('Scout is looking')")
+        t_wrong_ready = body.inner_text()
+        check("naming another crop than the open planting falls through instead of returning the open crop's figures",
+              ev("calls.length") == 2 and "This planting’s spacing" not in t_wrong_plants and
+              "This planting’s own dates" not in t_wrong_ready,
+              [t_wrong_plants, t_wrong_ready])
         # Clearing subject via cross button clears map selection too
         page.click("#psubjClear")
         check("subject cross clears both Scout subject and map selection",
@@ -694,6 +712,67 @@ def run(browser, width):
               not page.locator('[data-hook="scout-history"]').is_visible())
         page.keyboard.press("Escape")
     check("speaking and local questions changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
+    # Review findings 2 & 3 (in-memory only, restored before reload):
+    # (2) "What comes after?" must not call an occupied bed free when an overlapping planting stays past r.last.
+    # (3) A 26-day gap (Jun 27 to Jul 22, planted Jul 23) must not pass the 30-day open-bed threshold.
+    overlap_setup = ev("""() => {
+      const plan = LRFApp.state.plan;
+      window._savedPlantings = plan.plantings.slice();
+      const eng = LRFApp.seenEngine();
+      const soilBed = plan.beds.find(b => b.active !== false && eng.isSoilBed(b) && eng.gardenOf(b)?.active !== false);
+      const crops = eng.crops();
+      const cropA = crops.find(c => !c.perennial && c.dtm > 0 && c.dtm <= 50 && c.harvestDays > 0) || crops[0];
+      const cropB = crops.find(c => c.id !== cropA.id && !c.perennial && c.dtm >= 60 && c.harvestDays >= 30) || crops[1];
+      if (!soilBed || !cropA || !cropB) return null;
+      const pA = { id: 'p-test-overlap-a', bedId: soilBed.id, cropId: cropA.id, date: '2027-05-15', len: soilBed.l || 50 };
+      const rA = eng.calc(pA);
+      if (!rA || !LRFEngine.validDate(rA.last)) return null;
+      const overlapStart = LRFEngine.d2s(LRFEngine.addDays(rA.last, -10));
+      const pB = { id: 'p-test-overlap-b', bedId: soilBed.id, cropId: cropB.id, date: overlapStart, len: soilBed.l || 50 };
+      const rB = eng.calc(pB);
+      if (!rB || !(rB.last > rA.last)) return null;
+      plan.plantings = plan.plantings.filter(p => p.bedId !== soilBed.id).concat([pA, pB]);
+      LRFApp.state.engine = LRFEngine.create(plan, eng.lib);
+      LRFApp.emit('plan');
+      LRFApp.select({ type: 'planting', id: pA.id });
+      return { bid: soilBed.id, bedName: eng.gardenOf(soilBed).name + ' ' + soilBed.bed, cropB: cropB.name };
+    }""")
+    check("prepared overlapping plantings for after-bed check", bool(overlap_setup), overlap_setup)
+    if overlap_setup:
+        page.keyboard.press("Alt+k")
+        t_after = ask("What comes after?")
+        check("what comes after reports an overlapping planting that stays past last picking instead of calling the bed free",
+              "free" not in t_after.lower() and "nothing yet" not in t_after.lower() and "stays" in t_after.lower(),
+              t_after)
+        page.keyboard.press("Escape")
+    gap_setup = ev("""() => {
+      const plan = LRFApp.state.plan;
+      const eng = LRFApp.seenEngine();
+      const soilBeds = plan.beds.filter(b => b.active !== false && eng.isSoilBed(b) && eng.gardenOf(b)?.active !== false);
+      const crops = eng.crops();
+      const longCrop = crops.find(c => !c.perennial && (c.dtm || 0) + (c.harvestDays || 0) >= 70) || crops[0];
+      if (!soilBeds.length || !longCrop) return null;
+      const target = soilBeds[0];
+      // Empty Jun 27..Jul 22 (26 days), planted Jul 23 through past Sep 15. Every other soil bed planted Jun 20 through past Sep 15.
+      const keep = plan.plantings.filter(p => !soilBeds.some(b => b.id === p.bedId));
+      keep.push({ id: 'p-test-gap-26', bedId: target.id, cropId: longCrop.id, date: '2027-07-23', len: target.l || 50 });
+      for (const b of soilBeds.slice(1)) {
+        keep.push({ id: 'p-test-full-' + b.id, bedId: b.id, cropId: longCrop.id, date: '2027-06-20', len: b.l || 50 });
+      }
+      plan.plantings = keep;
+      LRFApp.state.engine = LRFEngine.create(plan, eng.lib);
+      LRFApp.emit('plan');
+      LRFApp.select(null);
+      return { bed: String(target.bed), garden: eng.gardenOf(target).name };
+    }""")
+    check("prepared 26-day summer gap check", bool(gap_setup), gap_setup)
+    if gap_setup:
+        page.keyboard.press("Alt+k")
+        t_gap = ask("Which beds are open?")
+        check("a 26-day summer gap is not overstated as a month open",
+              "No bed stands open a month" in t_gap, t_gap)
+        page.keyboard.press("Escape")
+    ev("() => { if (window._savedPlantings) { const eng = LRFApp.seenEngine(); LRFApp.state.plan.plantings = window._savedPlantings; delete window._savedPlantings; LRFApp.state.engine = LRFEngine.create(LRFApp.state.plan, eng.lib); LRFApp.emit('plan'); } }")
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
     page.keyboard.press("Alt+k")
