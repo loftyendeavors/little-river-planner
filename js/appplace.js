@@ -221,10 +221,13 @@
     }
     /** Why a planting cannot have been picked on a day, in words; '' when it can. The form says it and the write holds to it. */
     function pickRefusal(plantingId, date) {
-      const p = state.engine.planting(plantingId), from = p && root.LRFWeek.pickDays(state.engine, p).from;
-      if (!from || date >= from) return '';
-      const start = E.s2d(from);
-      return `${cropLabel(p)} in ${bedLabel(state.engine.bedOf(p.bedId))} was not started until ${day(start)}, ${start.getFullYear()}. Choose that day or later. If it went in earlier, record that day on its card or change its planting date first.`;
+      const p = state.engine.planting(plantingId);
+      if (!p) return '';
+      const { from, to } = root.LRFWeek.pickDays(state.engine, p), early = !!from && date < from;
+      if (!early && !(to && date > to)) return '';
+      const at = E.s2d(early ? from : to), said = `${cropLabel(p)} in ${bedLabel(state.engine.bedOf(p.bedId))}`, on = `${day(at)}, ${at.getFullYear()}`;
+      return early ? `${said} was not started until ${on}. Choose that day or later. If it went in earlier, record that day on its card or change its planting date first.`
+        : `${said} was marked failed on ${on}. Choose that day or earlier. If that day is wrong, take the mark off on its card and mark it again.`;
     }
     function recordHarvest(input) {
       const p = state.engine.planting(input.plantingId), product = harvestProducts(p).find(x => x.thing === input.thing && x.unit === input.unit);
