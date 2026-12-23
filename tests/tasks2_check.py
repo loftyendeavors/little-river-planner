@@ -146,6 +146,9 @@ def run(pw):
       return { name: late ? 'Late' : (s.querySelector('.tk-sec-name') || {}).textContent, n: +((head.querySelector('.tk-sec-n') || {}).textContent || '0').split(' ')[0].replace(/,/g, ''), all: !!s.querySelector('[data-hook="tasks-mark-all"]'), half: s.closest('[data-half]') && s.closest('.tk-list').dataset.half }; });""")
     check("every Late or Today group of three or more has Mark all done on Nursery, and none of fewer has it; Field has none (#758)",
           all(g["all"] == (g["n"] >= 3 and g["half"] == "nursery") for g in groups if g["name"] in ("Late", "Today")) and any(g["all"] for g in groups), groups)
+    # Nursery's late work is long: all but its last 40 jobs are recorded first, to keep the check quick, and taken back after
+    trimmed = js(page, "const old = V.tasks().filter(t => open(t) && t.half === 'nursery' && t.due < now && !t.before).slice(0, -40); return old.length ? !!A.recordWork(old.flatMap(t => t.items().map(i => ({ ...i, date: t.due }))), { date: now, follow: true }) : false;")
+    settle(page)
     late = page.locator('[data-hook="tasks-late-group"][data-half="nursery"] [data-hook="tasks-mark-all"]')
     keys = json.loads(late.first.get_attribute("data-keys")) if late.count() else []
     check("the Nursery list has a late group with Mark all done, for the check", len(keys) >= 3, groups)
@@ -184,6 +187,9 @@ def run(pw):
         js(page, "A.undo(); return null;")
         settle(page)
         check("and Undo gives that back exactly too", snap(page)["plan"] == before["plan"])
+    if trimmed:
+        js(page, "A.undo(); return null;")
+        settle(page)
     today = page.locator('.tk-sec:not(.late) [data-hook="tasks-mark-all"]')
     if today.count():
         before = snap(page); tkeys = json.loads(today.first.get_attribute("data-keys"))
