@@ -381,7 +381,10 @@
     }
     const eng = A.seenEngine();
     const today = A.today();
-    const blocked = !!A.stockBlock();
+    // Not A.stockBlock(): that starts a failed read again, and this runs after every failure, so it would ask without end.
+    const stockRead = () => !!A.state.plan?.seedInventory || A.state.inventoryRead === 'ready';
+    if (!stockRead() && A.state.inventoryRead !== 'failed') A.loadInventory().catch(() => {});
+    const blocked = !stockRead();
     if (blocked && A.state.inventoryLoad && invLoadWatched !== A.state.inventoryLoad) {
       const load = (invLoadWatched = A.state.inventoryLoad);
       load.finally(() => {
