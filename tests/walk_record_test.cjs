@@ -859,6 +859,16 @@ check('#1089 two phones answering two finds keep both, same find keeps the later
     bothWays(start, p1, p2, b => Object.keys(b.walks[WALK_A_JUN28].answers).length === 2, asFile)
   ];
   const sameFind = bothWays(start, p1, p1Late, b => b.walks[WALK_A_JUN28].answers[`${wk21}|f1`].answer === 'gone');
+  const jul05 = '2027-07-05';
+  const jul12 = '2027-07-12';
+  const jul19 = '2027-07-19';
+  const pGone = K.answer(start, A1, jul05, { walk: wk21, find: 'f1', answer: 'gone', at: `${jul05}T09:00:00.000Z` });
+  const pWorse = K.answer(start, A1, jul12, { walk: wk21, find: 'f1', answer: 'worse', at: `${jul12}T09:00:00.000Z` });
+  const laterWorseStaysOpen = bothWays(start, pGone, pWorse, b => {
+    const open = K.openFinds(b, A1, jul19);
+    const hit = open.find(x => x.find === 'f1');
+    return Boolean(hit && hit.lastAnswer === 'worse' && hit.lastDay === jul12);
+  });
   const lost = M.verify(withBook(start), withBook(p1), withBook(start), withBook(start), { items: [] });
   const shapeRes = [withBook(p1), asFile(p1)].map(p => SH.check(p));
   const badAns = {
@@ -874,10 +884,10 @@ check('#1089 two phones answering two finds keep both, same find keeps the later
   const notes = guard(asFile(badAns));
   const ends = ['bad.walk', 'bad.find', 'bad.answer'];
   return [
-    twoFinds.every(r => r[0]) && sameFind[0] && /answers/.test(lost)
+    twoFinds.every(r => r[0]) && sameFind[0] && laterWorseStaysOpen[0] && /answers/.test(lost)
     && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(p1)).length
     && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
-    { twoFinds, sameFind, lost, shapeRes, notes }
+    { twoFinds, sameFind, laterWorseStaysOpen, lost, shapeRes, notes }
   ];
 });
 

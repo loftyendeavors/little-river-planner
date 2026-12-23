@@ -612,7 +612,6 @@
           continue;
         }
         let consecutiveGone = 0;
-        let closed = false;
         let lastAnswer = null;
         let lastDay = null;
         for (const aw of prior) {
@@ -633,19 +632,12 @@
             lastDay = aw.date;
             if (ansRow.answer === 'gone') {
               consecutiveGone += 1;
-              if (consecutiveGone >= GONE_TO_CLOSE) {
-                closed = true;
-                break;
-              }
             } else {
               consecutiveGone = 0;
             }
           }
-          if (closed) {
-            break;
-          }
         }
-        if (closed) {
+        if (consecutiveGone >= GONE_TO_CLOSE) {
           continue;
         }
         out.push({
