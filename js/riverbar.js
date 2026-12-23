@@ -762,8 +762,10 @@
     }
   }
 
+  // Whatever takes a review's place on the screen ends it: a "yes" is only ever about the review he can see.
   function pushTurn(q, nodes, opts = {}) {
     transient = null;
+    if (opts.kind !== 'review') pending = null;
     disarmOldReviews();
     for (const t of turns) t.shut = true;
     const turn = {
@@ -789,6 +791,7 @@
   function updateTurn(nodes, opts = {}) {
     transient = null;
     if (!turns.length) return pushTurn('', nodes, opts);
+    if (opts.kind !== 'review') pending = null;
     const cur = turns.at(-1);
     cur.id = ++turnSeq;
     cur.nodes = nodes.filter(Boolean);
@@ -1023,18 +1026,30 @@
     if (draft.kind === 'count') {
       const variety = rows[0]?.[0] || '';
       const nextCount = rowValue(rows, 'New count');
+      // with more than one lot, which one it is: the count replaces that lot's figure alone
+      const lot = rowValue(rows, 'All usable lots') === nextCount ? '' : /^Lot /.test(rows[0]?.[1]) ? ', ' + rows[0][1] : ', one lot of several';
       return {
-        text: `${nextCount} on hand for ${variety}.${warn} Shall I save it?`,
+        text: `${nextCount} on hand for ${variety}${lot}.${warn} Shall I save it?`,
         listenAfter: true,
         confirmable: true,
       };
     }
     if (draft.kind === 'done') {
-      const label = (rows[0]?.[0] || '').split(' · ')[0];
+      // the job as the card has it: what, which variety, where, how many plantings, and its day when that is not today
+      const [title, name = ''] = (rows[0]?.[0] || '').split(' · ');
+      const due = rows[0]?.[1] || '';
+      const many = rows[1]?.[1] || '';
+      const job = [
+        title.toLowerCase(),
+        title.toLowerCase().includes(name.toLowerCase()) ? '' : name,
+        (rows[2]?.[0] === 'For' ? 'for ' : '') + (rows[2]?.[1] || '').replace(/ bed /gi, ', bed '),
+        /^1 /.test(many) ? '' : many,
+        due && due !== todayLbl ? 'planned for ' + due : '',
+      ].filter(Boolean).join(', ');
       const completed = rowValue(rows, 'Completed');
       const when = completed && completed !== todayLbl ? `, ${completed}` : '';
       return {
-        text: `Mark ${label.toLowerCase()} done${when}.${warn} Shall I save it?`,
+        text: `Mark ${job}, done${when}.${warn} Shall I save it?`,
         listenAfter: true,
         confirmable: true,
       };
@@ -2108,6 +2123,17 @@
     }
   }
 
+  // He types instead: the words still being written down are dropped, so that an earlier "yes" can't save over his correction.
+  function dropWords() {
+    if (!writing) return;
+    const ctl = writing;
+    if (request === ctl) request = null;
+    writing = null;
+    ctl.abort();
+    transient = null;
+    render(false);
+  }
+
   async function writeDown(clip, followUp = false, cut = false) {
     const s = service();
     if (bar.hidden) return;
@@ -2241,11 +2267,13 @@
       if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete')) {
         root.LRFScoutDay.stop();
         stopVoice?.();
+        dropWords();
       }
     };
     box.oninput = () => {
       root.LRFScoutDay.stop();
       stopVoice?.();
+      dropWords();
       suggest();
     };
     get('bar').onsubmit = event => {
