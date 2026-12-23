@@ -1762,6 +1762,7 @@ async function riverListen(request, env, bucket, origin, now) {
 // ── Scout's voice, and hearing when the grower has stopped (#1216) ──
 // Neither reads or writes the plan, and neither keeps or logs a word or a sound: R2 holds only the day's counts. Both have limits of
 // their own, apart from Scout's 60 questions, sized for a whole walk by voice. They are the owner's alone, like the AI.
+/* global WebSocketPair */   // Cloudflare's own, named here for the linter
 const VOICE = {
   model:'elevenlabs/eleven-flash-v2-5', id:'pp21kgdBvMyqnWg2wM1C',   // Mary, Scout's voice in the film
   WAIT:4000,           // milliseconds before the page is told to use the device's own voice: usually under one second, about two after a quiet spell
