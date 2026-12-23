@@ -155,7 +155,7 @@ t('worked night 1 (safe), hour by hour (#349): all 15 rows, counts, all 4 crops 
     date: '2027-03-21',
     readings: toHoursReadings(NIGHT_1_TABLE, '2027-03-21'),
     crops: ['tomato', 'cucumber', 'lettuce', 'basil'],
-    prior: { leafMoldStreakNights: 1, prior24hRh85Hours: 10, borderlineStreakNights: 1 }
+    prior: { leafMoldStreakNights: 4, borderlineStreakNights: 1 }
   });
   assertWorkedTable(res, NIGHT_1_TABLE, 'Night 1');
   assert.deepStrictEqual(res.counts, {
@@ -210,8 +210,9 @@ t('worked night 2 (borderline) and Glass GH sensitivity, hour by hour (#349): al
   });
   assert.strictEqual(tom.level, 'watch');
   assert.strictEqual(riskBy(tom, 'tomato-gray-mold').level, 'watch');
-  assert.strictEqual(riskBy(tom, 'tomato-leaf-mold').level, 'watch');
+  assert.strictEqual(riskBy(tom, 'tomato-leaf-mold').level, 'safe');
   assert.strictEqual(riskBy(tom, 'tomato-leaf-mold').metrics.streakNights, 1);
+  assert.strictEqual(riskBy(tom, 'tomato-leaf-mold').metrics.alertDue, false);
   // Isolated tomato-only borderline night stays silent unless pruned
   assert.strictEqual(tom.wouldSpeak, false);
   assert.strictEqual(tom.spoken, null);
@@ -330,7 +331,8 @@ t('worked night 3 (bad), hour by hour (#349): all 15 rows, counts, all 4 crops, 
   });
   assert.strictEqual(res.level, 'bad');
   assert.strictEqual(riskBy(res, 'tomato-gray-mold').level, 'bad');
-  assert.strictEqual(riskBy(res, 'tomato-leaf-mold').level, 'watch'); // night 1 of 2
+  assert.strictEqual(riskBy(res, 'tomato-leaf-mold').level, 'safe'); // night 1 of 5 (#1018)
+  assert.strictEqual(riskBy(res, 'tomato-leaf-mold').metrics.streakNights, 1);
   assert.strictEqual(riskBy(res, 'cucumber-downy-mildew').level, 'bad');
   assert.strictEqual(riskBy(res, 'cucumber-downy-mildew').metrics.heavySporulation, true);
   assert.strictEqual(riskBy(res, 'cucumber-powdery-mildew').level, 'weekly-scout');
@@ -350,7 +352,7 @@ t('worked night 3 (bad), hour by hour (#349): all 15 rows, counts, all 4 crops, 
   assert.strictEqual(res.spoken.level, 'bad');
   assert.deepStrictEqual(res.spoken.scoutDays, [3, 5]);
 
-  // Night 3 as night 2+ of humid streak pushes tomato leaf mold to Bad
+  // Night 2 of humid streak stays safe for leaf mold (retired two-night rule is gone); night 5 triggers Bad + alertDue
   const night2Streak = DW.judgeNight({
     house: 'House A',
     date: '2027-03-22',
@@ -358,8 +360,18 @@ t('worked night 3 (bad), hour by hour (#349): all 15 rows, counts, all 4 crops, 
     crops: ['tomato'],
     prior: res.nextPrior
   });
-  assert.strictEqual(riskBy(night2Streak, 'tomato-leaf-mold').level, 'bad');
+  assert.strictEqual(riskBy(night2Streak, 'tomato-leaf-mold').level, 'safe');
   assert.strictEqual(riskBy(night2Streak, 'tomato-leaf-mold').metrics.streakNights, 2);
+  const night5Streak = DW.judgeNight({
+    house: 'House A',
+    date: '2027-03-25',
+    readings: toHoursReadings(NIGHT_3_TABLE, '2027-03-25'),
+    crops: ['tomato'],
+    prior: { leafMoldStreakNights: 4, borderlineStreakNights: 0 }
+  });
+  assert.strictEqual(riskBy(night5Streak, 'tomato-leaf-mold').level, 'bad');
+  assert.strictEqual(riskBy(night5Streak, 'tomato-leaf-mold').metrics.streakNights, 5);
+  assert.strictEqual(riskBy(night5Streak, 'tomato-leaf-mold').metrics.alertDue, true);
 });
 
 // ── 4. Expected example from #637 (57 F, 9 pm to 6 am, 97% vs 80% RH) ──
@@ -446,8 +458,8 @@ t('sensor error of +-4 points RH either way: Night 1 unchanged, Night 2 changes 
   assert.strictEqual(s3.changed, false);
 });
 
-// ── 6. Missing hours, stuck at 99%, silent sensor, no humidity sensor ──
-t('missing hours, stuck at 99%, silent sensor, and no humidity sensor each answer sensibly and name what was missing', () => {
+// ── 6. Missing hours, steady 99% counts as wet (#1018), silent sensor, no humidity sensor ──
+t('missing hours, steady 99% counts as wet, silent sensor, and no humidity sensor each answer sensibly and name what was missing', () => {
   // (a) 4 missing hours mid-night break continuous WET streak and evap carryover
   const partialNight3 = toHoursReadings(NIGHT_3_TABLE, '2027-03-21').filter(r => ![23, 0, 1, 2].includes(r.hour));
   const partial = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: partialNight3, crops: ['tomato'] });
@@ -496,35 +508,38 @@ t('missing hours, stuck at 99%, silent sensor, and no humidity sensor each answe
   assert.strictEqual(noRh.wouldSpeak, false);
   assert.strictEqual(noRh.risks.length, 0);
 
-  // Stuck at 99% all night -> sensor-stuck, flags sensor not crop, 0 disease lines
-  const stuckAllNight = toHoursReadings(NIGHT_1_TABLE, '2027-03-21').map(r => ({ ...r, rh: 99 }));
-  const stuck1 = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: stuckAllNight, crops: ['tomato', 'cucumber'] });
-  assert.strictEqual(stuck1.status, 'sensor-stuck');
-  assert.strictEqual(stuck1.dataQuality.sensorStuck, true);
-  assert.strictEqual(stuck1.wouldSpeak, false);
-  assert.strictEqual(stuck1.risks.length, 0);
-  assert.ok(/stuck/i.test(stuck1.sensorNote));
+  // Steady 99% RH all night counts as WET, not as a stuck sensor (#1018)
+  const steady99AllNight = toHoursReadings(NIGHT_1_TABLE, '2027-03-21').map(r => ({ ...r, rh: 99 }));
+  const s99a = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: steady99AllNight, crops: ['tomato', 'cucumber'] });
+  assert.strictEqual(s99a.status, 'bad');
+  assert.strictEqual(s99a.dataQuality.sensorStuck, false);
+  assert.strictEqual(s99a.counts.wetHours, 15);
+  assert.strictEqual(s99a.wouldSpeak, true);
+  assert.strictEqual(riskBy(s99a, 'tomato-gray-mold').level, 'bad');
+  assert.strictEqual(riskBy(s99a, 'cucumber-downy-mildew').level, 'bad');
 
-  // Stuck at 99% through a warm morning rise (60 -> 72 F) -> sensor-stuck
-  const stuckWarm = toHoursReadings(NIGHT_3_TABLE, '2027-03-21').map(r => (
+  // Steady 99% through a warm morning rise (60 -> 72 F) counts as WET, not stuck (#1018)
+  const steady99Warm = toHoursReadings(NIGHT_3_TABLE, '2027-03-21').map(r => (
     [0, 1, 2, 3, 4, 5, 6, 7, 8].includes(r.hour) ? { ...r, rh: 99 } : r
   ));
-  const stuck2 = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: stuckWarm, crops: ['tomato'] });
-  assert.strictEqual(stuck2.status, 'sensor-stuck');
-  assert.strictEqual(stuck2.wouldSpeak, false);
+  const s99b = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: steady99Warm, crops: ['tomato'] });
+  assert.strictEqual(s99b.status, 'bad');
+  assert.strictEqual(s99b.dataQuality.sensorStuck, false);
+  assert.strictEqual(s99b.wouldSpeak, true);
 
-  // Stuck at 99% across 3 warm midday hours (>= 70 F) -> sensor-stuck
-  const stuckMidday = [
+  // Steady 99% across warm midday hours does NOT reject the night either (#1018)
+  const steady99Midday = [
     ...toHoursReadings(NIGHT_3_TABLE, '2027-03-21'),
     { date: '2027-03-22', hour: 11, t: 74, rh: 99 },
     { date: '2027-03-22', hour: 12, t: 76, rh: 99 },
     { date: '2027-03-22', hour: 13, t: 77, rh: 99 }
   ];
-  const stuck3 = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: stuckMidday, crops: ['tomato'] });
-  assert.strictEqual(stuck3.status, 'sensor-stuck');
-  assert.strictEqual(stuck3.wouldSpeak, false);
+  const s99c = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: steady99Midday, crops: ['tomato'] });
+  assert.strictEqual(s99c.status, 'bad');
+  assert.strictEqual(s99c.dataQuality.sensorStuck, false);
+  assert.strictEqual(s99c.wouldSpeak, true);
 
-  // Legitimate saturated night peaking at 99% for 3 hours overnight then drying to 75% at 08:00 is NOT stuck
+  // Legitimate saturated night peaking at 99% for 3 hours overnight then drying to 75% at 08:00 stays Bad
   const realPeak99 = toHoursReadings(NIGHT_3_TABLE, '2027-03-21').map(r => (
     [1, 2, 3].includes(r.hour) ? { ...r, rh: 99 } : r
   ));
@@ -533,7 +548,7 @@ t('missing hours, stuck at 99%, silent sensor, and no humidity sensor each answe
   assert.strictEqual(notStuck.dataQuality.sensorStuck, false);
   assert.strictEqual(notStuck.wouldSpeak, true);
 
-  // Cooling saturated night (72 -> 65 F at 99% RH 18:00-23:00, then 98% overnight falling to 75% at 08:00) stays Bad, NOT stuck
+  // Cooling saturated night (72 -> 65 F at 99% RH 18:00-23:00, then 98% overnight falling to 75% at 08:00) stays Bad
   const coolingSaturated = [
     [18, 72.0, 99], [19, 70.0, 99], [20, 68.0, 99], [21, 67.0, 99], [22, 66.0, 99], [23, 65.0, 99],
     [0, 64.0, 98], [1, 63.0, 98], [2, 62.0, 98], [3, 61.0, 98], [4, 60.0, 98], [5, 60.5, 98],
@@ -550,27 +565,6 @@ t('missing hours, stuck at 99%, silent sensor, and no humidity sensor each answe
   assert.strictEqual(coolRes.counts.wetHours, 14);
   assert.strictEqual(coolRes.wouldSpeak, true);
   assert.strictEqual(coolRes.spoken.count, 1);
-
-  // Nighttime heater pulse (63 -> 70 F at 02:00 during night phase at 99% RH, then drying by 08:00) is NOT stuck
-  const nightHeaterPulse = coolingSaturated.map(r => (
-    [21, 22, 23, 0, 1].includes(r.hour) ? { ...r, t: 63.0, rh: 99 } : r.hour === 2 ? { ...r, t: 70.0, rh: 99 } : r
-  ));
-  const nightPulseRes = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: nightHeaterPulse, crops: ['tomato'] });
-  assert.strictEqual(nightPulseRes.status, 'bad');
-  assert.strictEqual(nightPulseRes.dataQuality.sensorStuck, false);
-  assert.strictEqual(nightPulseRes.wouldSpeak, true);
-
-  // Four 15-minute readings inside ONE warm midday hour count as 1 hour (< 3 h), NOT 4 hours
-  const oneHourMidday = [
-    ...toHoursReadings(NIGHT_3_TABLE, '2027-03-21'),
-    { at: '2027-03-22T15:00:00Z', tempF: 74, rh: 99 },
-    { at: '2027-03-22T15:15:00Z', tempF: 74, rh: 99 },
-    { at: '2027-03-22T15:30:00Z', tempF: 74, rh: 99 },
-    { at: '2027-03-22T15:45:00Z', tempF: 74, rh: 99 }
-  ];
-  const oneMidRes = DW.judgeNight({ house: 'House A', date: '2027-03-21', readings: oneHourMidday, crops: ['tomato'] });
-  assert.strictEqual(oneMidRes.status, 'bad');
-  assert.strictEqual(oneMidRes.dataQuality.sensorStuck, false);
 });
 
 // ── 7. Clock change nights: Spring Forward (14 h) and Fall Back (16 h) ──
@@ -606,11 +600,11 @@ t('clock change nights (DST spring-forward 14 h and fall-back 16 h) count real h
   const fallStartMs = Date.parse('2027-11-06T22:00:00Z'); // 18:00 EDT (-04:00)
   const fallReadings = [];
   for (let i = 0; i < 16; i++) {
-    // Make ONLY the two 01:00 hours (i=7 EDT, i=8 EST) wet -> 2 real wet hours
+    // Make ONLY the two 01:00 hours (i=7 EDT, i=8 EST) wet at 68 F -> 2 real wet hours (warm band needs 2 h)
     const wet = i === 7 || i === 8;
     fallReadings.push({
       at: new Date(fallStartMs + i * 3600000).toISOString(),
-      tempF: wet ? 61.0 : 68.0,
+      tempF: 68.0,
       rh: wet ? 96 : 70
     });
   }
@@ -627,7 +621,7 @@ t('clock change nights (DST spring-forward 14 h and fall-back 16 h) count real h
   assert.strictEqual(fall.dataQuality.missingHours, 0);
   assert.strictEqual(fall.hours[7].slot, '01:00');
   assert.strictEqual(fall.hours[8].slot, '01:00 (2nd)');
-  assert.strictEqual(fall.counts.wetHours, 2); // BOTH 01:00 hours counted -> crosses cucumber DM 2 h bar!
+  assert.strictEqual(fall.counts.wetHours, 2); // BOTH 01:00 hours counted -> crosses cucumber DM 2 h bar at 68 F!
   assert.strictEqual(riskBy(fall, 'cucumber-downy-mildew').level, 'bad');
 
   // Naive local-clock log missing the repeated 01:00 on fall-back reports 1 missing hour cleanly
@@ -651,24 +645,55 @@ t('clock change nights (DST spring-forward 14 h and fall-back 16 h) count real h
   assert.ok(fallGap.dataQuality.missingNote.includes('fall-back'));
 });
 
-// ── 8. Cucumber house vs tomato house on the same night, temperature gates, leaf mold multi-night, powdery mildew, basil split ──
+// ── 8. Cucumber house vs tomato house on the same night, temperature bands, five-night leaf mold, powdery mildew, basil split ──
 t('cucumber house and tomato house answer differently on the same night, with temperature gates and multi-night leaf mold', () => {
-  // (a) Short 3-hour wet night at 62 F: Cucumber = Bad (speaks), Tomato = Safe (silent)
-  const shortWet = NIGHT_1_TABLE.map(r => [...r]);
-  for (const idx of [3, 4, 5]) { // 21:00, 22:00, 23:00
-    shortWet[idx][2] = 62.0;
-    shortWet[idx][3] = 95;
-  }
-  const shortReadings = toHoursReadings(shortWet, '2027-05-10');
-  const cukeShort = DW.judgeNight({ house: 'House B', date: '2027-05-10', readings: shortReadings, crops: ['cucumber'] });
-  const tomShort = DW.judgeNight({ house: 'House A', date: '2027-05-10', readings: shortReadings, crops: ['tomato'] });
-  assert.strictEqual(cukeShort.level, 'bad');
-  assert.strictEqual(cukeShort.wouldSpeak, true);
-  assert.strictEqual(cukeShort.spoken.diseaseId, 'cucumber-downy-mildew');
-  assert.strictEqual(tomShort.level, 'safe');
-  assert.strictEqual(tomShort.wouldSpeak, false);
+  // (a) Cucumber downy mildew Ontario temperature bands (2 h >= 68 F, 6 h at 59-68 F, 12 h at 50-59 F; watch = half)
+  const makeWetHours = (idxs, tempF) => {
+    const rows = NIGHT_1_TABLE.map(r => [...r]);
+    for (const idx of idxs) {
+      rows[idx][2] = tempF;
+      rows[idx][3] = 96;
+    }
+    return toHoursReadings(rows, '2027-05-10');
+  };
+  // 3 wet hours at 68 F: Cucumber = Bad (needs 2 h), Tomato = Safe (needs 5 h)
+  const warmShortReadings = makeWetHours([3, 4, 5], 68.0);
+  const cukeWarmShort = DW.judgeNight({ house: 'House B', date: '2027-05-10', readings: warmShortReadings, crops: ['cucumber'] });
+  const tomWarmShort = DW.judgeNight({ house: 'House A', date: '2027-05-10', readings: warmShortReadings, crops: ['tomato'] });
+  assert.strictEqual(cukeWarmShort.level, 'bad');
+  assert.strictEqual(riskBy(cukeWarmShort, 'cucumber-downy-mildew').metrics.neededHours, 2);
+  assert.strictEqual(cukeWarmShort.wouldSpeak, true);
+  assert.strictEqual(cukeWarmShort.spoken.diseaseId, 'cucumber-downy-mildew');
+  assert.strictEqual(tomWarmShort.level, 'safe');
+  assert.strictEqual(tomWarmShort.wouldSpeak, false);
 
-  // (b) Warm 79 F wet night (6 WET hours at 79 F): Cucumber DM active (46–81 F) -> Bad; Tomato gray mold inactive (> 77 F) -> Safe
+  // 0 nominal WET hours + 5 MAYBE hours at 68 F (effective 2.5 h >= 2 h) stays Watch, NOT Bad (needs at least 1 nominal WET hour)
+  const maybeOnlyWarm = NIGHT_1_TABLE.map(r => [...r]);
+  for (const idx of [3, 4, 5, 6, 7]) {
+    maybeOnlyWarm[idx][2] = 68.0;
+    maybeOnlyWarm[idx][3] = 91; // MAYBE inside +4% sensor band, nominal DRY
+  }
+  const cukeMaybeWarm = DW.judgeNight({ house: 'House B', date: '2027-05-10', readings: toHoursReadings(maybeOnlyWarm, '2027-05-10'), crops: ['cucumber'] });
+  assert.strictEqual(cukeMaybeWarm.counts.wetHours, 0);
+  assert.strictEqual(cukeMaybeWarm.counts.effectiveWetHours, 2.5);
+  assert.strictEqual(riskBy(cukeMaybeWarm, 'cucumber-downy-mildew').level, 'watch');
+
+  // 3 wet hours at 62 F (mild band 59-68 F needs 6 h): Cucumber = Watch (3 >= 3), NOT Bad!
+  const mildShortReadings = makeWetHours([3, 4, 5], 62.0);
+  const cukeMildShort = DW.judgeNight({ house: 'House B', date: '2027-05-10', readings: mildShortReadings, crops: ['cucumber'] });
+  assert.strictEqual(riskBy(cukeMildShort, 'cucumber-downy-mildew').metrics.neededHours, 6);
+  assert.strictEqual(riskBy(cukeMildShort, 'cucumber-downy-mildew').level, 'watch');
+  // 6 wet hours at 62 F crosses mild band -> Bad
+  const cukeMildBad = DW.judgeNight({ house: 'House B', date: '2027-05-10', readings: makeWetHours([2, 3, 4, 5, 6, 7], 62.0), crops: ['cucumber'] });
+  assert.strictEqual(riskBy(cukeMildBad, 'cucumber-downy-mildew').level, 'bad');
+  // 6 wet hours at 54 F (cool band 50-59 F needs 12 h): Watch (6 >= 6), NOT Bad; 12 wet hours at 54 F -> Bad
+  const cukeCoolWatch = DW.judgeNight({ house: 'House B', date: '2027-05-10', readings: makeWetHours([2, 3, 4, 5, 6, 7], 54.0), crops: ['cucumber'] });
+  assert.strictEqual(riskBy(cukeCoolWatch, 'cucumber-downy-mildew').metrics.neededHours, 12);
+  assert.strictEqual(riskBy(cukeCoolWatch, 'cucumber-downy-mildew').level, 'watch');
+  const cukeCoolBad = DW.judgeNight({ house: 'House B', date: '2027-05-10', readings: makeWetHours([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 54.0), crops: ['cucumber'] });
+  assert.strictEqual(riskBy(cukeCoolBad, 'cucumber-downy-mildew').level, 'bad');
+
+  // (b) Warm 79 F wet night (6 WET hours at 79 F): Cucumber DM active (50–81 F) -> Bad; Tomato gray mold inactive (> 77 F) -> Safe
   const warmWet = NIGHT_1_TABLE.map(r => [...r]);
   for (const idx of [3, 4, 5, 6, 7, 8]) {
     warmWet[idx][2] = 79.0;
@@ -694,44 +719,60 @@ t('cucumber house and tomato house answer differently on the same night, with te
   assert.strictEqual(riskBy(hotRes, 'cucumber-downy-mildew').level, 'safe');
   assert.strictEqual(riskBy(hotRes, 'lettuce-downy-mildew').level, 'safe');
   assert.strictEqual(riskBy(hotRes, 'basil-downy-mildew').level, 'safe');
-  assert.strictEqual(riskBy(hotRes, 'tomato-leaf-mold').level, 'watch'); // 50–90 F still tracks night 1 of 2
+  assert.strictEqual(riskBy(hotRes, 'tomato-leaf-mold').level, 'safe'); // 50–90 F tracks night 1 of 5
+  assert.strictEqual(riskBy(hotRes, 'tomato-leaf-mold').metrics.streakNights, 1);
   assert.strictEqual(hotRes.wouldSpeak, false);
 
-  // (d) Multi-night leaf mold: 10 h at 86% RH (no leaf wetness) stays silent on night 1, speaks Bad on night 2
+  // (d) Five-night leaf mold alert (#1018): 10 h at 86% RH stays silent nights 1–4, alerts on night 5, stays silent nights 6–11, reminds on night 12
   const humidNoDew = NIGHT_1_TABLE.map(([h, p, tAir], idx) => [h, p, tAir, idx >= 2 && idx <= 11 ? 86 : 70]);
-  const lm1 = DW.judgeNight({
-    house: 'House A',
-    date: '2027-05-01',
-    readings: toHoursReadings(humidNoDew, '2027-05-01'),
-    crops: ['tomato']
-  });
-  assert.strictEqual(lm1.counts.wetHours, 0);
-  assert.strictEqual(lm1.counts.rh85Hours, 10);
-  assert.strictEqual(riskBy(lm1, 'tomato-leaf-mold').level, 'watch');
-  assert.strictEqual(lm1.wouldSpeak, false);
-  const lm2 = DW.judgeNight({
-    house: 'House A',
-    date: '2027-05-02',
-    readings: toHoursReadings(humidNoDew, '2027-05-02'),
-    crops: ['tomato'],
-    prior: lm1.nextPrior
-  });
-  assert.strictEqual(riskBy(lm2, 'tomato-leaf-mold').level, 'bad');
-  assert.strictEqual(lm2.wouldSpeak, true);
-  assert.strictEqual(lm2.spoken.diseaseId, 'tomato-leaf-mold');
+  let lmPrior;
+  for (let day = 1; day <= 12; day++) {
+    const iso = `2027-05-${String(day).padStart(2, '0')}`;
+    const res = DW.judgeNight({
+      house: 'House A',
+      date: iso,
+      readings: toHoursReadings(humidNoDew, iso),
+      crops: ['tomato'],
+      prior: lmPrior
+    });
+    const lm = riskBy(res, 'tomato-leaf-mold');
+    assert.strictEqual(lm.metrics.streakNights, day);
+    if (day < 5) {
+      assert.strictEqual(lm.level, 'safe', `leaf mold night ${day} must stay safe`);
+      assert.strictEqual(lm.metrics.alertDue, false);
+      assert.strictEqual(res.wouldSpeak, false, `leaf mold night ${day} must not speak`);
+    } else if (day === 5 || day === 12) {
+      assert.strictEqual(lm.level, 'bad', `leaf mold night ${day} must be bad`);
+      assert.strictEqual(lm.metrics.alertDue, true, `leaf mold night ${day} must have alertDue`);
+      assert.strictEqual(res.wouldSpeak, true, `leaf mold night ${day} must speak`);
+      assert.strictEqual(res.spoken.diseaseId, 'tomato-leaf-mold');
+    } else {
+      assert.strictEqual(lm.level, 'bad', `leaf mold night ${day} stays bad during spell`);
+      assert.strictEqual(lm.metrics.alertDue, false, `leaf mold night ${day} must wait for weekly reminder`);
+      assert.strictEqual(res.wouldSpeak, false, `leaf mold night ${day} must stay quiet between reminders`);
+    }
+    lmPrior = res.nextPrior;
+  }
 
-  // (e) Multi-night leaf mold 48 h cumulative path (18 h prior + 6 h tonight = 24 h across 2 nights -> Bad)
-  const sixHumid = NIGHT_1_TABLE.map(([h, p, tAir], idx) => [h, p, tAir, idx >= 2 && idx <= 7 ? 86 : 70]);
-  const lmCum = DW.judgeNight({
+  // (e) Mixed house on leaf mold night 6 (alertDue = false): another speakable risk is NOT silenced
+  const mixedRows = humidNoDew.map(r => [...r]);
+  for (const idx of [3, 4, 5]) { // 3 wet hours at 62 F -> cucumber DM watch (3 >= 3), tomato gray mold safe (3 < 4), leaf mold >= 8h @ 85%
+    mixedRows[idx][2] = 62.0;
+    mixedRows[idx][3] = 96;
+  }
+  const mixedNight6 = DW.judgeNight({
     house: 'House A',
-    date: '2027-05-03',
-    readings: toHoursReadings(sixHumid, '2027-05-03'),
-    crops: ['tomato'],
-    prior: { leafMoldStreakNights: 1, prior24hRh85Hours: 18, borderlineStreakNights: 0 }
+    date: '2027-05-06',
+    readings: toHoursReadings(mixedRows, '2027-05-06'),
+    crops: ['tomato', 'cucumber'],
+    prior: { leafMoldStreakNights: 5, borderlineStreakNights: 0 }
   });
-  assert.strictEqual(riskBy(lmCum, 'tomato-leaf-mold').metrics.cumulative48hHours, 24);
-  assert.strictEqual(riskBy(lmCum, 'tomato-leaf-mold').level, 'bad');
-  assert.strictEqual(lmCum.wouldSpeak, true);
+  assert.strictEqual(riskBy(mixedNight6, 'tomato-gray-mold').level, 'safe');
+  assert.strictEqual(riskBy(mixedNight6, 'tomato-leaf-mold').level, 'bad');
+  assert.strictEqual(riskBy(mixedNight6, 'tomato-leaf-mold').metrics.alertDue, false);
+  assert.strictEqual(riskBy(mixedNight6, 'cucumber-downy-mildew').level, 'watch');
+  assert.strictEqual(mixedNight6.wouldSpeak, true);
+  assert.strictEqual(mixedNight6.spoken.diseaseId, 'cucumber-downy-mildew');
 
   // (f) Lettuce downy mildew: 2 nominal WET hours lingering post-sunrise (06:00-07:00) escalates to Bad vs 2 mid-night WET hours (Watch)
   const dawnWet = NIGHT_1_TABLE.map(r => [...r]);
@@ -822,42 +863,48 @@ t('cucumber house and tomato house answer differently on the same night, with te
   assert.strictEqual(pmNight.weeklyScouts[0].id, 'cucumber-powdery-mildew');
 });
 
-// ── 9. Three-way comparison and monthly spoken-night counts (#637) ──
+// ── 9. Three-way comparison and monthly spoken-night counts (#637, #1018) ──
 t('three-way comparison runs rh85_4h, rh90_4h, and wet_hours on the same readings and counts spoken nights per month', () => {
-  // Build two months (May: 4 nights + midday-only day; June: 3 nights + 1 no-sensor skipped night)
+  // Build two months (May: 4 consecutive damp nights + gap + Night 2 + Night 3 + midday-only day; June: 5 consecutive damp nights + 1 no-sensor skipped night)
   const damp86 = NIGHT_1_TABLE.map(([h, p, tAir], idx) => [h, p, tAir, idx >= 2 && idx <= 9 ? 86 : 70]); // 8 h >= 85%, 0 h >= 90%, 0 wet
   const flatReadings = [
     // Midday-only day before May 1 must NOT spawn a phantom silent night on April 30
     { date: '2027-05-01', hour: 12, t: 74, rh: 60 },
     { date: '2027-05-01', hour: 13, t: 75, rh: 58 },
     ...toHoursReadings(NIGHT_1_TABLE, '2027-05-01'), // Safe: 85=no, 90=no, wet=no
-    ...toHoursReadings(damp86, '2027-05-02'),        // 86% 8h: 85=YES, 90=no, wet=no (isolated leaf mold night 1)
-    ...toHoursReadings(NIGHT_2_TABLE, '2027-05-05'), // Gap resets streak; isolated Night 2 tomato: 85=YES, 90=YES, wet=no
-    ...toHoursReadings(NIGHT_3_TABLE, '2027-05-06'), // Bad Night 3: 85=YES, 90=YES, wet=YES (bad)
-    ...toHoursReadings(damp86, '2027-06-01'),        // June night 1: 85=YES, 90=no, wet=no
-    ...toHoursReadings(damp86, '2027-06-02'),        // June night 2 (consecutive!): 85=YES, 90=no, wet=YES (leaf mold night 2!)
-    ...toHoursReadings(NIGHT_3_TABLE, '2027-06-03').map(r => ({ ...r, rh: 0 })) // No humidity sensor -> skipped by all 3!
+    ...toHoursReadings(damp86, '2027-05-02'),        // 86% 8h: leaf mold night 1 of 5
+    ...toHoursReadings(damp86, '2027-05-03'),        // 86% 8h: leaf mold night 2 of 5
+    ...toHoursReadings(damp86, '2027-05-04'),        // 86% 8h: leaf mold night 3 of 5
+    ...toHoursReadings(damp86, '2027-05-05'),        // 86% 8h: leaf mold night 4 of 5 (still silent!)
+    ...toHoursReadings(NIGHT_2_TABLE, '2027-05-08'), // 3-day gap resets streak from 4->0; isolated Night 2 tomato stays silent!
+    ...toHoursReadings(NIGHT_3_TABLE, '2027-05-09'), // Bad Night 3: 85=YES, 90=YES, wet=YES (bad)
+    ...toHoursReadings(damp86, '2027-06-01'),        // June night 1 of 5: 85=YES, 90=no, wet=no
+    ...toHoursReadings(damp86, '2027-06-02'),        // June night 2 of 5: 85=YES, 90=no, wet=no
+    ...toHoursReadings(damp86, '2027-06-03'),        // June night 3 of 5: 85=YES, 90=no, wet=no
+    ...toHoursReadings(damp86, '2027-06-04'),        // June night 4 of 5: 85=YES, 90=no, wet=no
+    ...toHoursReadings(damp86, '2027-06-05'),        // June night 5 of 5: 85=YES, 90=no, wet=YES (five-night leaf mold alert!)
+    ...toHoursReadings(NIGHT_3_TABLE, '2027-06-06').map(r => ({ ...r, rh: 0 })) // No humidity sensor -> skipped by all 3!
   ];
   const cmp = DW.compareMethods(flatReadings, { house: 'House A', crops: ['tomato'] });
   assert.deepStrictEqual(cmp.methods, ['rh85_4h', 'rh90_4h', 'wet_hours']);
   assert.deepStrictEqual(Object.keys(cmp.byMonth), ['2027-05', '2027-06']);
-  assert.strictEqual(cmp.nightsAnalyzed, 7);
+  assert.strictEqual(cmp.nightsAnalyzed, 13);
 
-  // May: 4 valid nights -> rh85_4h=3, rh90_4h=2, wet_hours=1
-  assert.strictEqual(cmp.byMonth['2027-05'].nights, 4);
-  assert.strictEqual(cmp.byMonth['2027-05'].validNights, 4);
-  assert.strictEqual(cmp.byMonth['2027-05'].rh85_4h.spokenNights, 3);
+  // May: 7 valid nights -> rh85_4h=6, rh90_4h=2, wet_hours=1 (streak reset across May 5->8 gap!)
+  assert.strictEqual(cmp.byMonth['2027-05'].nights, 7);
+  assert.strictEqual(cmp.byMonth['2027-05'].validNights, 7);
+  assert.strictEqual(cmp.byMonth['2027-05'].rh85_4h.spokenNights, 6);
   assert.strictEqual(cmp.byMonth['2027-05'].rh90_4h.spokenNights, 2);
   assert.strictEqual(cmp.byMonth['2027-05'].wet_hours.spokenNights, 1);
 
-  // June: 3 nights (2 valid, 1 skipped no-sensor) -> rh85_4h=2, rh90_4h=0, wet_hours=1 (multi-night leaf mold!)
-  assert.strictEqual(cmp.byMonth['2027-06'].nights, 3);
-  assert.strictEqual(cmp.byMonth['2027-06'].validNights, 2);
+  // June: 6 nights (5 valid, 1 skipped no-sensor) -> rh85_4h=5, rh90_4h=0, wet_hours=1 (five-night leaf mold!)
+  assert.strictEqual(cmp.byMonth['2027-06'].nights, 6);
+  assert.strictEqual(cmp.byMonth['2027-06'].validNights, 5);
   assert.strictEqual(cmp.byMonth['2027-06'].skippedNights, 1);
-  assert.strictEqual(cmp.byMonth['2027-06'].rh85_4h.spokenNights, 2);
+  assert.strictEqual(cmp.byMonth['2027-06'].rh85_4h.spokenNights, 5);
   assert.strictEqual(cmp.byMonth['2027-06'].rh90_4h.spokenNights, 0);
   assert.strictEqual(cmp.byMonth['2027-06'].wet_hours.spokenNights, 1);
-  assert.strictEqual(cmp.totals.rh85_4h.spokenNights, 5);
+  assert.strictEqual(cmp.totals.rh85_4h.spokenNights, 11);
   assert.strictEqual(cmp.totals.rh90_4h.spokenNights, 2);
   assert.strictEqual(cmp.totals.wet_hours.spokenNights, 2);
 });

@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner: greenhouse disease-weather rules (#637, #349 step 2).
+/* Little River Farm Planner: greenhouse disease-weather rules (#637, #349 step 2, #1206, #1018).
  * Pure rules only: no screen, no Tasks row, no saved data, no network, nothing sent to a controller.
  *
  * Uses dewPoint() and vpd() from js/climate.js (never a second copy of Tetens/Magnus math) and reads standing
@@ -7,8 +7,8 @@
  * js/houses.js (/houses/hours and day().points) as well as timestamped logs from js/climate.js.
  *
  * Every threshold is a named setting with its source beside it, and NONE is final (final: false): all figures
- * are counted against last year's kept controller logs (three methods side by side: RH >= 85% for 4 h,
- * RH >= 90% for 4 h, and the Section 2 estimated-wetness rule) before any screen uses them (owner, Dec 11).
+ * are calibrated against kept controller logs. A steady 99% RH reading counts as wet, not as a stuck sensor (#1018).
+ * Tomato leaf mold uses the owner's five-night line (#1018), never the retired two-night rule.
  * No product and no spray are ever named. */
 (function (root) {
   'use strict';
@@ -37,6 +37,7 @@
   /* ---------- Verified sources from #349 Step 1 (Parts 1 & 2, Dec 17, 2026) ---------- */
   const SOURCES = {
     ownerDec11: { name: 'Owner decision on #349 (Dec 11, 2026)', url: 'https://github.com/loftyendeavors/little-river-planner/issues/349' },
+    ownerLeafMoldLine: { name: 'Owner decision on #1018 (Dec 22, 2026)', url: 'https://github.com/loftyendeavors/little-river-planner/issues/1018' },
     umnGrayMold: { name: 'UMN Extension — Gray mold on tomatoes', url: 'https://extension.umn.edu/disease-management/gray-mold-tomatoes' },
     umnLeafMold: { name: 'UMN Extension — Tomato leaf mold', url: 'https://extension.umn.edu/disease-management/tomato-leaf-mold' },
     osuGrayMold: { name: 'OSU High Tunnel — Botrytis grey mold', url: 'https://u.osu.edu/hightunneldiseasefacts/tomato-diseases/botrytis-grey-mold/advanced/' },
@@ -140,16 +141,10 @@
     sensorHealth: {
       minCoverageShare: setting(0.5, 'share', 'starting', ['housesContract'], 'Minimum share of expected night hours required to call a quiet night safe rather than incomplete.'),
       silentMaxGapHours: setting(3, 'hours', 'starting', ['housesContract'], 'Consecutive missing hours treated as a sensor/controller silence gap (matches 180 min SILENT in js/houses.js).'),
-      stuckHighRh: setting(99, '% RH', 'starting', ['montross2006', 'both2015', 'chenChen2018'], 'Humidity reading pinned at or above 99% RH signals a waterlogged or stuck capacitive element.'),
-      stuckHighMinHours: setting(6, 'hours', 'starting', ['montross2006', 'both2015'], 'Minimum hours pinned at >= 99% RH across the night or through warming before flagging sensor stuck.'),
-      stuckHighFlatSpanPct: setting(1.0, '% RH', 'starting', ['montross2006'], 'Maximum RH range across an all-night pinned-high sequence flagged as stuck.'),
-      stuckHighWarmTempF: setting(70, '°F', 'starting', ['montross2006', 'both2015'], 'Warm morning/daytime air temperature where staying pinned at >= 99% RH flags a waterlogged sensor.'),
-      stuckHighWarmRiseF: setting(6, '°F', 'starting', ['montross2006', 'lawrence2005'], 'Air temperature rise while RH stays pinned >= 99% that indicates a stuck sensor rather than real saturation.'),
-      stuckHighMiddayHours: setting(3, 'hours', 'starting', ['montross2006', 'both2015'], 'Daytime hours at >= 70 °F pinned at >= 99% RH that flag a stuck humidity sensor.'),
       minPlausibleTempF: setting(-40, '°F', 'sourced', ['housesContract'], 'Lower plausible greenhouse air temperature bound (matches js/climate.js).'),
       maxPlausibleTempF: setting(150, '°F', 'sourced', ['housesContract'], 'Upper plausible greenhouse air temperature bound (matches js/climate.js).'),
       minPlausibleRh: setting(1, '% RH', 'sourced', ['housesContract'], 'Lower valid RH bound: 0 means no humidity sensor, never dry air (matches js/climate.js and js/houses.js).'),
-      maxPlausibleRh: setting(100, '% RH', 'sourced', ['housesContract'], 'Upper valid RH bound.')
+      maxPlausibleRh: setting(100, '% RH', 'sourced', ['housesContract'], 'Upper valid RH bound; steady 99% counts as wet, not stuck (#1018).')
     },
     candidates: {
       rh85_4h: {
@@ -211,9 +206,9 @@
       thresholds: {
         tempActiveF: setting([50, 90], '°F', 'sourced', ['umnLeafMold', 'ncsuTomatoFoliar', 'illinoisRpd941', 'inraeTomatoLeafMold'], 'Active 50–90 °F (peak 68–79 °F; limited below 52 °F).'),
         rhMinPct: setting(85, '% RH', 'sourced', ['umnLeafMold', 'cornellLeafMold', 'ncsuTomatoFoliar', 'illinoisRpd941', 'inraeTomatoLeafMold'], 'RH >= 85% drives germination and severe epidemics; free water is not required.'),
-        nightMinHours: setting(8, 'hours', 'starting', ['inraeTomatoLeafMold', 'ownerDec11'], 'Starting per-night humid duration (no single-night minimum published in U.S. extension pages; calibrate against logs).'),
-        consecutiveNightsForBad: setting(2, 'nights', 'starting', ['inraeTomatoLeafMold', 'ownerDec11'], 'Multi-night rule: >= 2 consecutive humid nights (never alerts on a single night).'),
-        cumulative48hHoursForBad: setting(24, 'hours', 'sourced', ['inraeTomatoLeafMold'], 'INRAE 24–48 h contamination period across multiple humid nights.'),
+        nightMinHours: setting(8, 'hours', 'starting', ['ownerLeafMoldLine', 'inraeTomatoLeafMold'], 'Owner per-night damp duration (8 h at >= 85% RH; #1018).'),
+        consecutiveNightsForAlert: setting(5, 'nights', 'starting', ['ownerLeafMoldLine', 'inraeTomatoLeafMold'], 'Owner five-night leaf mold alert (#1018): 85% RH for 8 h a night, 5 nights running; replaces the retired two-night rule.'),
+        reminderIntervalNights: setting(7, 'nights', 'starting', ['ownerLeafMoldLine'], 'After night 5 of a leaf mold spell, remind once a week while the spell lasts (#1018).'),
         scoutDays: setting([7, 15], 'days', 'sourced', ['cornellLeafMold', 'illinoisRpd941', 'inraeTomatoLeafMold'], 'Open scouting at day 7 (Cornell) and re-check at day 10–14 (Illinois/INRAE).'),
         spreadDays: setting([10, 12], 'days', 'sourced', ['umnLeafMold', 'cornellLeafMold', 'inraeTomatoLeafMold'], 'New lower-leaf spores form within 10–12 days (full window 8–15 d).')
       },
@@ -235,16 +230,20 @@
       borrowedFrom: null,
       borrowedNote: null,
       thresholds: {
-        tempActiveF: setting([46, 81], '°F', 'sourced', ['ontarioCucurbitDm', 'cornellCucurbitDm', 'inraeCucurbitDm', 'neufeldOjiambo2012'], 'Active infection 46–81 °F (peak 59–77 °F; daytime > 86 °F slows infection).'),
-        watchEffectiveWetHours: setting(2, 'hours', 'sourced', ['neufeldOjiambo2012', 'inraeCucurbitDm'], 'Watch bar at >= 2 effective wet hours when sensor-band hours could mask a 2 h infection window.'),
-        badNominalWetHours: setting(2, 'hours', 'sourced', ['neufeldOjiambo2012', 'inraeCucurbitDm', 'ontarioCucurbitDm'], 'Bad bar at >= 2 nominal wet hours (cucumber infects in 2 h at 68 °F per Neufeld & Ojiambo 2012 and INRAE).'),
-        badEffectiveWetHours: setting(5, 'hours', 'starting', ['neufeldOjiambo2012', 'ncsuCucurbitDm'], 'Bad bar also reached at >= 5 effective wet hours even when nominal wetness is short.'),
+        tempActiveF: setting([50, 81], '°F', 'sourced', ['ontarioCucurbitDm', 'cornellCucurbitDm', 'inraeCucurbitDm', 'neufeldOjiambo2012'], 'Active infection 50–81 °F by Ontario temperature bands (daytime > 86 °F slows infection).'),
+        warmTempF: setting(68, '°F', 'sourced', ['ontarioCucurbitDm', 'neufeldOjiambo2012', 'inraeCucurbitDm'], 'Warm band floor (>= 68 °F) where cucumber downy mildew infects in 2 wet hours.'),
+        warmWetHours: setting(2, 'hours', 'sourced', ['ontarioCucurbitDm', 'neufeldOjiambo2012', 'inraeCucurbitDm'], 'Wet-leaf hours needed from 68 °F (Ontario OMAFA; Neufeld & Ojiambo 2012).'),
+        mildTempF: setting(59, '°F', 'sourced', ['ontarioCucurbitDm'], 'Mild band floor (59 to < 68 °F) needing 6 wet hours (Ontario OMAFA).'),
+        mildWetHours: setting(6, 'hours', 'sourced', ['ontarioCucurbitDm'], 'Wet-leaf hours needed at 59 to < 68 °F (Ontario OMAFA).'),
+        coolTempF: setting(50, '°F', 'sourced', ['ontarioCucurbitDm'], 'Cool band floor (50 to < 59 °F) needing 12 wet hours (Ontario OMAFA).'),
+        coolWetHours: setting(12, 'hours', 'sourced', ['ontarioCucurbitDm'], 'Wet-leaf hours needed at 50 to < 59 °F (Ontario OMAFA).'),
+        watchShareOfBad: setting(0.5, 'share', 'starting', ['ontarioCucurbitDm', 'ownerDec11'], 'Watch bar at half the temperature-band wet hours (a starting choice, rules.md).'),
         sporulationWetHours: setting(6, 'hours', 'sourced', ['inraeCucurbitDm', 'ncsuCucurbitDm'], 'Heavy sporulation threshold: >= 6 hours near saturation / wet.'),
         scoutDays: setting([4, 7], 'days', 'sourced', ['ontarioCucurbitDm', 'cornellCucurbitDm', 'inraeCucurbitDm'], 'Scout day 4–7 after a wet night (extend to day 12 in cool spells).'),
         spreadDays: setting([3, 5], 'days', 'sourced', ['inraeCucurbitDm', 'ontarioCucurbitDm'], 'Fastest secondary spread: first sporangiophores in 3–4 d (INRAE), new sporangia within 5 d (Ontario).')
       },
       action: {
-        climate: 'Prevent even a 2-hour dew event with dusk and pre-sunrise heat-and-vent purges.',
+        climate: 'Prevent dew events with dusk and pre-sunrise heat-and-vent purges.',
         airflow: 'Run circulation fans continuously through dusk, night, and sunrise; keep trellised vines open.',
         watering: 'Drip only early in the day; stop at least 3 hours before sunset with no overhead misting.'
       }
@@ -730,77 +729,7 @@
     return { sunsetHour, sunriseHour };
   }
 
-  /* ---------- Sensor health checks (no humidity sensor, silent, stuck at 99%) ---------- */
-  function detectStuckHigh(observedHours, extraDayReadings) {
-    const sh = SETTINGS.sensorHealth;
-    const stuckRh = sh.stuckHighRh.value;
-    const minHours = sh.stuckHighMinHours.value;
-    const flatSpan = sh.stuckHighFlatSpanPct.value;
-    const warmTemp = sh.stuckHighWarmTempF.value;
-    const warmRise = sh.stuckHighWarmRiseF.value;
-    const middayMin = sh.stuckHighMiddayHours.value;
-
-    const valid = observedHours.filter(h => h.tempF !== null && h.rh !== null);
-    if (valid.length >= minHours) {
-      const rhs = valid.map(h => h.rh);
-      const minRh = Math.min(...rhs);
-      const maxRh = Math.max(...rhs);
-      if (minRh >= stuckRh - EPS && maxRh - minRh <= flatSpan + EPS) {
-        return {
-          stuck: true,
-          reason: `Humidity sensor stayed pinned at ${round(minRh, 1)}–${round(maxRh, 1)}% across all ${valid.length} observed hours.`
-        };
-      }
-      let runCount = 0;
-      let runMinTemp = Infinity;
-      for (const h of observedHours) {
-        if (h.tempF !== null && h.rh !== null && h.rh >= stuckRh - EPS) {
-          runCount++;
-          runMinTemp = Math.min(runMinTemp, h.tempF);
-          const warmingPhase = h.phase === 'sunrise' || h.phase === 'day';
-          const tempRise = h.tempF - runMinTemp;
-          if (warmingPhase && runCount >= minHours && h.tempF >= warmTemp - EPS && tempRise >= warmRise - EPS) {
-            return {
-              stuck: true,
-              reason: `Humidity sensor stayed pinned at >= ${stuckRh}% through a ${round(tempRise, 1)} °F warm-up to ${round(h.tempF, 1)} °F.`
-            };
-          }
-        } else {
-          runCount = 0;
-          runMinTemp = Infinity;
-        }
-      }
-    }
-    const middayBuckets = new Map();
-    for (const r of extraDayReadings || []) {
-      if (r.tempF === null || r.rh === null || !r.date || r.hour === null) {
-        continue;
-      }
-      const key = `${r.date} ${pad2(r.hour)}`;
-      if (!middayBuckets.has(key)) {
-        middayBuckets.set(key, { temps: [], rhs: [] });
-      }
-      const mb = middayBuckets.get(key);
-      mb.temps.push(r.tempF);
-      mb.rhs.push(r.rh);
-    }
-    let middayWarmStuckCount = 0;
-    for (const mb of middayBuckets.values()) {
-      const avgT = mb.temps.reduce((sum, v) => sum + v, 0) / mb.temps.length;
-      const avgRh = mb.rhs.reduce((sum, v) => sum + v, 0) / mb.rhs.length;
-      if (avgT >= warmTemp - EPS && avgRh >= stuckRh - EPS) {
-        middayWarmStuckCount++;
-      }
-    }
-    if (middayWarmStuckCount >= middayMin) {
-      return {
-        stuck: true,
-        reason: `Humidity sensor stayed pinned at >= ${stuckRh}% across ${middayWarmStuckCount} warm daytime hours (>= ${warmTemp} °F).`
-      };
-    }
-    return { stuck: false, reason: null };
-  }
-
+  /* ---------- Sensor gap helper (steady 99% counts as wet, never stuck; #1018) ---------- */
   function maxMissingRun(hours) {
     let best = 0;
     let cur = 0;
@@ -972,43 +901,59 @@
       const m = countInTempWindow(hours, th.tempActiveF.value);
       const nightQualifies = m.rh85Hours >= th.nightMinHours.value;
       const priorStreak = finite(prior.leafMoldStreakNights) && prior.leafMoldStreakNights > 0 ? Math.floor(prior.leafMoldStreakNights) : 0;
-      const prior24h = finite(prior.prior24hRh85Hours) && prior.prior24hRh85Hours > 0 ? prior.prior24hRh85Hours : 0;
       const streakNights = nightQualifies ? priorStreak + 1 : 0;
-      const cumulative48h = round(prior24h + m.rh85Hours, 1);
-      const multiNightCumulative = prior24h > 0 && m.rh85Hours > 0 && cumulative48h >= th.cumulative48hHoursForBad.value - EPS;
+      const alertNights = th.consecutiveNightsForAlert.value;
+      const reminderStep = th.reminderIntervalNights.value;
+      const spellActive = streakNights >= alertNights;
+      const alertDue = spellActive && (streakNights - alertNights) % reminderStep === 0;
       let level = 'safe';
-      let reason = 'Below multi-night >= 85% RH leaf mold threshold; streak reset to 0.';
-      if (streakNights >= th.consecutiveNightsForBad.value || multiNightCumulative) {
+      let reason = 'Below five-night >= 85% RH leaf mold alert; streak reset to 0.';
+      if (spellActive) {
         level = 'bad';
-        reason = streakNights >= th.consecutiveNightsForBad.value
-          ? `Night ${streakNights} of consecutive >= ${th.rhMinPct.value}% RH streak (${m.rh85Hours} h tonight in ${th.tempActiveF.value[0]}–${th.tempActiveF.value[1]} °F).`
-          : `${cumulative48h} cumulative h at >= ${th.rhMinPct.value}% RH over 48 h across multiple nights.`;
+        reason = `Night ${streakNights} of consecutive >= ${th.rhMinPct.value}% RH spell (${m.rh85Hours} h tonight in ${th.tempActiveF.value[0]}–${th.tempActiveF.value[1]} °F; ${alertDue ? 'alert due' : 'already alerted this week'}).`;
       } else if (nightQualifies) {
-        level = 'watch';
-        reason = `Night 1 of ${th.consecutiveNightsForBad.value} (${m.rh85Hours} h at >= ${th.rhMinPct.value}% RH); waiting for a second humid night before alerting.`;
+        reason = `Night ${streakNights} of ${alertNights} (${m.rh85Hours} h at >= ${th.rhMinPct.value}% RH); below the five-night alert line.`;
       }
       return {
         ...base,
         level,
-        nightWarning: level !== 'safe',
+        nightWarning: spellActive,
         reason,
-        metrics: { rh85Hours: m.rh85Hours, nightQualifies, streakNights, cumulative48hHours: cumulative48h }
+        metrics: { rh85Hours: m.rh85Hours, nightQualifies, streakNights, spellActive, alertDue }
       };
     }
 
     if (rule.id === 'cucumber-downy-mildew') {
       const m = countInTempWindow(hours, th.tempActiveF.value);
+      const wetRows = hours.filter(h => !h.missing && inTempBand(h.tempF, th.tempActiveF.value) && h.state === 'WET');
+      const tempRows = wetRows.length
+        ? wetRows
+        : hours.filter(h => !h.missing && inTempBand(h.tempF, th.tempActiveF.value) && h.state === 'MAYBE');
+      const meanWetTempF = tempRows.length
+        ? round(tempRows.reduce((sum, h) => sum + h.tempF, 0) / tempRows.length, 1)
+        : null;
+      let neededHours = null;
+      if (meanWetTempF !== null) {
+        if (meanWetTempF >= th.warmTempF.value - EPS) {
+          neededHours = th.warmWetHours.value;
+        } else if (meanWetTempF >= th.mildTempF.value - EPS) {
+          neededHours = th.mildWetHours.value;
+        } else if (meanWetTempF >= th.coolTempF.value - EPS) {
+          neededHours = th.coolWetHours.value;
+        }
+      }
+      const watchHours = neededHours !== null ? round(neededHours * th.watchShareOfBad.value, 1) : null;
       const heavySporulation = m.wetHours >= th.sporulationWetHours.value - EPS;
       let level = 'safe';
-      let reason = 'Below cucumber downy mildew 2 h wetness threshold.';
-      if (m.wetHours >= th.badNominalWetHours.value - EPS || m.effectiveWetHours >= th.badEffectiveWetHours.value - EPS) {
+      let reason = 'Below cucumber downy mildew temperature-adjusted wetness threshold.';
+      if (neededHours !== null && wetRows.length > 0 && m.effectiveWetHours >= neededHours - EPS) {
         level = 'bad';
-        reason = `${m.wetHours} nominal WET h (${m.effectiveWetHours} effective) in ${th.tempActiveF.value[0]}–${th.tempActiveF.value[1]} °F vs ${th.badNominalWetHours.value} h infection bar${heavySporulation ? ' (heavy sporulation window crossed)' : ''}.`;
-      } else if (m.effectiveWetHours >= th.watchEffectiveWetHours.value - EPS) {
+        reason = `${m.effectiveWetHours} effective wet h (${m.wetHours} nominal WET) at ${meanWetTempF} °F vs ${neededHours} h bar${heavySporulation ? ' (heavy sporulation window crossed)' : ''}.`;
+      } else if (watchHours !== null && m.effectiveWetHours >= watchHours - EPS) {
         level = 'watch';
-        reason = `${m.wetHours} nominal WET h (< ${th.badNominalWetHours.value} h), but ${m.effectiveWetHours} effective wet h inside the +${context.rhErrorPct}% sensor band.`;
+        reason = `${m.effectiveWetHours} effective wet h (${m.wetHours} nominal WET) at ${meanWetTempF} °F (${watchHours}–${neededHours} h watch band).`;
       }
-      return { ...base, level, nightWarning: level !== 'safe', reason, metrics: { ...m, heavySporulation } };
+      return { ...base, level, nightWarning: level !== 'safe', reason, metrics: { ...m, meanWetTempF, neededHours, watchHours, heavySporulation } };
     }
 
     if (rule.id === 'lettuce-downy-mildew') {
@@ -1133,35 +1078,49 @@
     if (!topRisk) {
       return null;
     }
-    const hasFastWatch = risks.some(r => r.level === 'watch' && r.fastWetLeaf);
+    const speakable = risks.filter(r =>
+      r.nightWarning &&
+      (r.level === 'bad' || r.level === 'watch') &&
+      (r.id !== 'tomato-leaf-mold' || !r.metrics || r.metrics.alertDue)
+    );
+    const chosen = pickTopRisk(speakable);
+    if (!chosen) {
+      return null;
+    }
+    const hasFastWatch = speakable.some(r => r.level === 'watch' && r.fastWetLeaf);
     const consecutiveBorderline = priorBorderline + 1 >= SETTINGS.speaking.consecutiveBorderlineSpeakNights.value;
-    if (topRisk.level === 'watch' && !hasFastWatch && !consecutiveBorderline) {
+    if (chosen.level === 'watch' && !hasFastWatch && !consecutiveBorderline) {
       return null;
     }
     const label = houseName || 'This house';
-    const borrowTag = topRisk.borrowed ? ' (figures borrowed from tomato gray mold)' : '';
-    const scout = earliestScoutWindow(risks, topRisk.level) || topRisk.scoutDays;
+    const borrowTag = chosen.borrowed ? ' (figures borrowed from tomato gray mold)' : '';
+    const scout = earliestScoutWindow(speakable, chosen.level) || chosen.scoutDays;
     const cutoff = SETTINGS.wetness.lastIrrigationCutoffHours.value;
     const tempSpan = counts.wetWindowTempRangeF ? ` (${counts.wetWindowTempRangeF[0]}–${counts.wetWindowTempRangeF[1]} °F)` : '';
     const missingTail = dataQuality.missingHours > 0 ? ` Note: ${dataQuality.missingNote}.` : '';
-    const line = topRisk.level === 'bad'
-      ? `${label}: ${topRisk.crop} ${topRisk.label.toLowerCase()} weather${borrowTag} — ${counts.wetHours} wet hours last night${tempSpan}. Stop watering ${cutoff} h before sunset, run dusk and sunrise heat-and-vent purges, keep circulation fans on, and scout in ${scout[0]}–${scout[1]} days.${missingTail}`
-      : `${label}: borderline damp for ${topRisk.crop} ${topRisk.label.toLowerCase()}${borrowTag} (${counts.wetHours} h wet, ${counts.maybeHours} h near dew point) — run the dusk heat-and-vent purge tonight and keep circulation fans on.${missingTail}`;
+    let line;
+    if (chosen.id === 'tomato-leaf-mold') {
+      line = `${label}: ${chosen.crop} ${chosen.label.toLowerCase()} weather — night ${chosen.metrics.streakNights} in a row at >= 85% RH (${chosen.metrics.rh85Hours} h last night). Keep circulation fans on, thin lower leaves when dry, and scout in ${scout[0]}–${scout[1]} days.${missingTail}`;
+    } else if (chosen.level === 'bad') {
+      line = `${label}: ${chosen.crop} ${chosen.label.toLowerCase()} weather${borrowTag} — ${counts.wetHours} wet hours last night${tempSpan}. Stop watering ${cutoff} h before sunset, run dusk and sunrise heat-and-vent purges, keep circulation fans on, and scout in ${scout[0]}–${scout[1]} days.${missingTail}`;
+    } else {
+      line = `${label}: borderline damp for ${chosen.crop} ${chosen.label.toLowerCase()}${borrowTag} (${counts.wetHours} h wet, ${counts.maybeHours} h near dew point) — run the dusk heat-and-vent purge tonight and keep circulation fans on.${missingTail}`;
+    }
     const borrowedRisks = risks
       .filter(r => r.borrowed && r.nightWarning)
       .map(r => ({ id: r.id, crop: r.crop, disease: r.disease, level: r.level, borrowedFrom: r.borrowedFrom }));
     return {
       count: 1,
-      level: topRisk.level,
+      level: chosen.level,
       house: label,
-      diseaseId: topRisk.id,
-      crop: topRisk.crop,
-      disease: topRisk.disease,
-      borrowed: topRisk.borrowed,
-      borrowedFrom: topRisk.borrowedFrom,
+      diseaseId: chosen.id,
+      crop: chosen.crop,
+      disease: chosen.disease,
+      borrowed: chosen.borrowed,
+      borrowedFrom: chosen.borrowedFrom,
       borrowedRisks,
       scoutDays: scout,
-      action: topRisk.action,
+      action: chosen.action,
       line
     };
   }
@@ -1219,7 +1178,7 @@
     }
 
     const prior = cfg.prior || {};
-    const emptyPrior = { leafMoldStreakNights: 0, prior24hRh85Hours: 0, borderlineStreakNights: 0 };
+    const emptyPrior = { leafMoldStreakNights: 0, borderlineStreakNights: 0 };
     const baseUsedSettings = { offsets, rhErrorPct, rhShiftPct, final: false };
     const makeResult = fields => ({
       date: eveningDate,
@@ -1266,11 +1225,8 @@
 
     // Bucket readings onto exact real hour slots (DST-safe)
     const buckets = grid.slots.map(() => ({ temps: [], rhs: [] }));
-    const extraDayReadings = [];
     const ignoredNonexistentDst = [];
     const localUsed = new Map();
-    const adjacentStartMs = grid.startMs - 12 * HOUR_MS;
-    const adjacentEndMs = grid.endMs + 12 * HOUR_MS;
 
     for (const r of flat) {
       let targetIdx = -1;
@@ -1280,8 +1236,6 @@
           if (targetIdx < 0 || targetIdx >= grid.slots.length) {
             targetIdx = -1;
           }
-        } else if (r.ms >= adjacentStartMs && r.ms <= adjacentEndMs && r.hour !== null && r.hour > grid.dayEndHour && r.hour < sunsetHour) {
-          extraDayReadings.push(r);
         }
       } else if (r.hour !== null) {
         const matches = [];
@@ -1308,8 +1262,6 @@
             targetIdx = matches[Math.min(count, matches.length - 1)];
             localUsed.set(key, count + 1);
           }
-        } else if (r.hour > grid.dayEndHour && r.hour < sunsetHour && (!r.date || r.date === eveningDate || r.date === grid.nextDate)) {
-          extraDayReadings.push(r);
         } else if (grid.clockChange === 'spring-forward' && r.date === grid.nextDate) {
           ignoredNonexistentDst.push(`${pad2(r.hour)}:00`);
         }
@@ -1497,7 +1449,6 @@
     const observedHours = expectedHours - missingHours;
     const missingSlots = missingRows.map(h => h.slot);
     const gaps = maxMissingRun(hours);
-    const stuckCheck = detectStuckHigh(hours, extraDayReadings);
 
     const counts = {
       wetHours: round(wetHours, 1),
@@ -1558,27 +1509,6 @@
           sensorStuck: false,
           sensorIssue: 'silent',
           missingNote: `Sensor silent: 0 of ${expectedHours} hours received.${clockNote ? ` ${clockNote}` : ''}`
-        }
-      });
-    }
-
-    if (stuckCheck.stuck) {
-      return makeResult({
-        status: 'sensor-stuck',
-        level: 'unknown',
-        hours,
-        counts,
-        sensorNote: `Humidity sensor stuck at >= ${SETTINGS.sensorHealth.stuckHighRh.value}%: ${stuckCheck.reason} Check the sensor before trusting disease alerts.`,
-        dataQuality: {
-          status: 'sensor-stuck',
-          expectedHours,
-          observedHours,
-          missingHours,
-          missingSlots,
-          silentGapHours: gaps.maxGap,
-          sensorStuck: true,
-          sensorIssue: 'stuck-high',
-          missingNote: `${stuckCheck.reason}${missingHours > 0 ? ` ${missingHours} of ${expectedHours} hours missing (${missingSlots.join(', ')}).` : ''}`
         }
       });
     }
@@ -1683,7 +1613,6 @@
     const isBorderlineOrWorse = topRisk !== null && (topRisk.level === 'watch' || topRisk.level === 'bad');
     const nextPrior = {
       leafMoldStreakNights: leafMold ? leafMold.metrics.streakNights : 0,
-      prior24hRh85Hours: leafMold ? leafMold.metrics.rh85Hours : 0,
       borderlineStreakNights: isBorderlineOrWorse ? priorBorderline + 1 : 0
     };
 
@@ -1738,7 +1667,6 @@
 
     const flat = flattenReadings(rawReadings);
     const byNight = new Map();
-    const middayByNight = new Map();
     const ensure = (map, date) => {
       if (!map.has(date)) {
         map.set(date, []);
@@ -1755,15 +1683,6 @@
         ensure(byNight, norm.date).push(raw);
       } else if (norm.hour <= dayEndHour) {
         ensure(byNight, addIsoDays(norm.date, -1)).push(raw);
-      } else {
-        ensure(middayByNight, addIsoDays(norm.date, -1)).push(raw);
-      }
-    }
-
-    for (const [date, readings] of byNight.entries()) {
-      const extra = middayByNight.get(date);
-      if (extra) {
-        readings.push(...extra);
       }
     }
 
@@ -1829,7 +1748,7 @@
       m.nights += 1;
       totals.nights += 1;
 
-      const skipped = ['no-humidity-sensor', 'sensor-silent', 'sensor-stuck', 'no-crop', 'no-modeled-crop', 'not-covered'].includes(rWet.status);
+      const skipped = ['no-humidity-sensor', 'sensor-silent', 'no-crop', 'no-modeled-crop', 'not-covered'].includes(rWet.status);
       if (skipped) {
         m.skippedNights += 1;
         totals.skippedNights += 1;
@@ -1893,6 +1812,8 @@
     FAST_WET_CROPS,
     cropsInHouse,
     resolveOffsets,
+    countInTempWindow,
+    groupReadingsByNight,
     judgeNight,
     sensorSensitivity,
     compareMethods
