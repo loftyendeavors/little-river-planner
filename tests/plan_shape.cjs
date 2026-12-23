@@ -503,6 +503,7 @@
     'lrfNext.waterFeed.walks.*.soil.*.at': 'text',
     'lrfNext.waterFeed.walks.*.drain': 'map rule',
     'lrfNext.waterFeed.walks.*.drain.*': 'object rule',
+    'lrfNext.waterFeed.walks.*.drain.*.band': 'text',
     'lrfNext.waterFeed.walks.*.drain.*.inOz': 'number',
     'lrfNext.waterFeed.walks.*.drain.*.outOz': 'number',
     'lrfNext.waterFeed.walks.*.drain.*.ec': 'number',
