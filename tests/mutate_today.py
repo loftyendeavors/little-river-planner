@@ -161,6 +161,7 @@ PAGE = [
  # #777: Seeds used preview matches stock deduction, phone Adjust seed used, multi-planting share
  ("#777: card preview reads blank as 0 again", "js/card.js", "      note.textContent = r.ok ? root.LRFPanels.onHandSays(s, r.value) : r.why;", "      note.textContent = root.LRFPanels.onHandSays(s, Math.max(0, +used.value || 0));"),
  ("#777: the round tick passes over an amount left in the open box", "js/sowview.js", "    if (seedWaiting([t])) return;\n", ""),
+ ("#777: a tick on another row closes the box and drops the typed amount", "js/sowview.js", "if (!ui.adjust || ui.adjust.key === t.key) { ui.open = null; ui.adjust = null; }", "{ ui.open = null; ui.adjust = null; }"),
  ("#777: Mark all done passes over an amount left in an open box", "js/sowview.js", "    if (!list.length || seedWaiting(list)) return;", "    if (!list.length) return;"),
  ("#777: the calendar holding a typed total stays when a planting of its row is recorded elsewhere", "js/sowview.js", " && (p.seedQty == null || openIds(t) === p.seedIds));", ");"),
  ("#777: the box holding a typed total stays when a planting of its row is recorded elsewhere", "js/sowview.js", "    if (ui.adjust && ui.adjust.key === t.key && ui.adjust.ids !== openIds(t)) ui.adjust = null;\n", ""),

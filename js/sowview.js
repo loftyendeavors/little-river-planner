@@ -1279,8 +1279,7 @@
   }
   /** Record each press now. Keep the other targets in place until the grower pauses. */
   function strike(t, row, date, seedQty) {
-    ui.open = null;
-    ui.adjust = null;
+    if (!ui.adjust || ui.adjust.key === t.key) { ui.open = null; ui.adjust = null; }   // #777: another row's open box keeps what is typed in it
     if (!row || !row.isConnected) { finishTick(t, date, seedQty); render(); return; }
     const fold = holdCompletion();
     fold.engine = null;

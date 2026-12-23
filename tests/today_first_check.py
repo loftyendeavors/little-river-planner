@@ -1406,6 +1406,17 @@ def run(pw):
     all_held = press_all(today777)
     check("#777 phone: Mark all done waits while an open box holds another amount than the plan's",
           all_held["of"] == 3 and all_held["open"] == 3 and all_held["box"] == str(int(plan777) + 1) and all_held["focus"] and all_held["said"] and not all_held["cal"], all_held)
+    # A tick on the row beside it leaves the box and its amount alone, so the box's own tick still waits
+    def tick_777(key):
+        pm.locator(f'[data-hook="tasks-row"][data-line={json.dumps(key)}] [data-hook="tasks-tick"]').first.click()
+    tick_777("batch:p0118|2027-03-18")
+    tick_777(today777)
+    settle(pm)
+    beside = js(pm, """const inp = hook('tasks-seed-input'); return { done: S.engine.planting('p0042').done?.sow || null, other: S.engine.planting('p0118').done?.sow || null, box: inp ? inp.value : null };""")
+    check("#777 phone: ticking another row keeps the typed amount, and the box's own tick still waits",
+          beside["done"] is None and beside["other"] == "2027-03-18" and beside["box"] == str(int(plan777) + 1), beside)
+    js(pm, "A.undo(); return null;")
+    settle(pm)
     one_press = []
     for how in ("planned", "closed"):
         if how == "planned": open_box(today777, plan777)
