@@ -1,6 +1,6 @@
 /* The log keeps standard time, so an hour is added until November 1, as in damp-data.py. */
 /* Round 4's findings from House A's 2026 record, by js/diseaseweather.js as it stands. Writes data.json's "r4". Run from this folder: node insights.cjs */
-const fs=require('fs'),path=require('path'),root=path.join(__dirname,'../../../..'),R=p=>path.join(root,p);
+const fs=require('fs'),path=require('path'),root=path.join(__dirname,'../../../../..'),R=p=>path.join(root,p);
 const DW=require(R('js/diseaseweather.js')),src=fs.readFileSync(R('docs/data/houses-climate-2026/results/damp_night_count.cjs'),'utf8');
 const sun=eval('(()=>{const LAT=41.63,LON=-70.39;'+src.slice(src.indexOf('function sun'),src.indexOf('const next'))+'return sun})()');
 const next=d=>new Date(Date.parse(d+'T12:00Z')+864e5).toISOString().slice(0,10);
@@ -12,4 +12,4 @@ const seg=n=>n.hrs.map(h=>[h.hour??h.localHour,h.state||h.wet||h.status]);
 const mon={};N.filter(n=>n.ok).forEach(n=>{const m=n.d.slice(5,7);mon[m]=mon[m]||[0,0];mon[m][0]++;if(n.g==='bad')mon[m][1]++});
 const out={wet:two.map(n=>[n.d,n.eff,n.g]),tonight:[N[i].eff,N[i].g],rows:N.slice(i-5,i+1).map(n=>[n.d,seg(n)]),months:mon};
 let run=0;for(let k=i-1;k>=0&&N[k].g==='bad';k--)run++;out.run=run;
-const d=JSON.parse(fs.readFileSync(__dirname+'/data.json'));d.r4=out;fs.writeFileSync(__dirname+'/data.json',JSON.stringify(d));console.log(JSON.stringify(out,null,0));
+const d=JSON.parse(fs.readFileSync(__dirname+'/../data.json'));d.r4=out;fs.writeFileSync(__dirname+'/../data.json',JSON.stringify(d));console.log(JSON.stringify(out,null,0));
