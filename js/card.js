@@ -208,9 +208,10 @@
     return h('header.card-head',
       thumb,
       h('div.card-title', h('h2', { dataset: { hook: 'card-title' } }, title), sub ? h('p.card-sub', sub) : null),
-      h('button.icon-btn.card-more', { type: 'button', 'aria-label': 'More', 'aria-haspopup': 'menu', title: 'More', dataset: { hook: 'card-more' }, onclick: e => openMenu(more(), e.currentTarget) }, '⋯'),
-      h('button.icon-btn.card-x', { type: 'button', 'aria-label': 'Close', dataset: { hook: 'card-close' }, onclick: () => App.select(null) }, '×'));
+      dots(more), cross());
   }
+  const dots = more => h('button.icon-btn.card-more', { type: 'button', 'aria-label': 'More', 'aria-haspopup': 'menu', title: 'More', dataset: { hook: 'card-more' }, onclick: e => openMenu(more(), e.currentTarget) }, '⋯');
+  const cross = () => h('button.icon-btn.card-x', { type: 'button', 'aria-label': 'Close', dataset: { hook: 'card-close' }, onclick: () => App.select(null) }, '×');
   const bedLink = bed => h('button.link', { type: 'button', dataset: { hook: 'card-bed' }, title: 'Back to the bed', onclick: () => App.select({ type: 'bed', id: bed.id }) }, App.bedLabel(bed));
   /** From a row of the bed's season ("Planting details"), the bed's name goes back to that row, open, as the panel's does. */
   const backLink = bed => (App.state.sel && App.state.sel.fromBedSeason ? h('button.link', { type: 'button', dataset: { hook: 'bed-planting-back' }, title: 'Back to the bed', onclick: () => backToBed(bed.id) }, App.bedLabel(bed)) : bedLink(bed));
@@ -342,15 +343,7 @@
           ? `${placedWhere} · ${plural(r.bulbs, matWord)}`
           : 'Planted out as it is';
     const canSeries = !!root.LRFSuccessions && root.LRFSuccessions.plans(e, e.crop(p.cropId), p);
-    // the growing space it stands in: the panel's own list, a space of its kind in any garden
-    const shows = App.shows(e);
-    const space = h('select', { dataset: { hook: 'card-space' }, onchange: ev => { if (!App.place({ plantingId: p.id }, ev.target.value, E.s2d(p.date), { noSwap: true })) draw(); } });
-    for (const garden of App.state.plan.gardens) {
-      if (garden.active === false && garden.id !== bed.gardenId) continue;
-      if (!shows.garden(garden) && garden.id !== bed.gardenId) continue;
-      const options = App.state.plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && (b.id === bed.id || (shows.bed(b) && e.spaceKind(b) === e.spaceKind(bed))));
-      if (options.length) space.append(h('optgroup', { label: garden.name }, options.map(b => h('option', { value: b.id, selected: b.id === bed.id }, `${garden.name} · ${e.isTower(b) ? 'Tower ' : ''}${b.bed}`))));
-    }
+    const space = spaceSelect(p, r);
     const stand = e.isPerennial(c) && !r.rack ? h('div.card-box', h('label.card-box', h('span', 'Stand planted in'), P.standBox(e, p, r, { name: 'card-stand', onFail: draw })), h('small.card-note', { dataset: { hook: 'stand-said' } }, P.standSays(e, p, r))) : null;
     const failedOn = p.failed && p.failed.on;
     const outInfo = comesOutInfo(e, p, r);
@@ -402,6 +395,19 @@
         h('button.link', { type: 'button', dataset: { hook: 'card-crop-data' }, title: `${r.c.name}: its price, days, yield and the rest, for every planting`, onclick: () => toCropData(p, r) }, 'Crop data'))];
   }
 
+  /** The growing space it stands in: the panel's own list, a space of its kind in any garden. */
+  function spaceSelect(p, r) {
+    const e = eng(), bed = r.b, shows = App.shows(e);
+    const space = h('select', { dataset: { hook: 'card-space' }, onchange: ev => { if (!App.place({ plantingId: p.id }, ev.target.value, E.s2d(p.date), { noSwap: true })) draw(); } });
+    for (const garden of App.state.plan.gardens) {
+      if (garden.active === false && garden.id !== bed.gardenId) continue;
+      if (!shows.garden(garden) && garden.id !== bed.gardenId) continue;
+      const options = App.state.plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && (b.id === bed.id || (shows.bed(b) && e.spaceKind(b) === e.spaceKind(bed))));
+      if (options.length) space.append(h('optgroup', { label: garden.name }, options.map(b => h('option', { value: b.id, selected: b.id === bed.id }, `${garden.name} · ${e.isTower(b) ? 'Tower ' : ''}${b.bed}`))));
+    }
+    return space;
+  }
+
   /** The crop of a planting on Crop data, at the place it grows in; the way back there is this card. */
   function toCropData(p, r) {
     const e = eng();
@@ -433,9 +439,14 @@
     return out;
   }
   function workRow(p, r) {
-    const e = eng(), steps = root.LRFWeek.steps(e, p), failedOn = p.failed && p.failed.on, Week = root.LRFWeek;
+    const steps = root.LRFWeek.steps(eng(), p), failedOn = p.failed && p.failed.on;
     const next = steps.find(st => !st.done && !st.passed && !st.skipped), done = steps.filter(st => st.done).length;
     const figs = failedOn ? `Failed ${day(E.s2d(failedOn))}` : !steps.length ? 'Nothing to record' : next ? `${done ? `${done} of ${steps.length} done · ` : ''}${jobWords(p, r, next)[0]} ${day(next.planned)}` : `All ${num(steps.length)} done`;
+    return fold('work', figs, () => workBody(p, r));
+  }
+  /** The steps of a planting, each recorded and taken back, the sowing with the seed it used, and the failure. */
+  function workBody(p, r) {
+    const e = eng(), steps = root.LRFWeek.steps(e, p), Week = root.LRFWeek;
     const today = App.today(), lowOf = planned => E.d2s(E.addDays(planned, 1 - root.LRFSeedLib.YEAR_DAYS));
     const line = st => {
       const w = jobWords(p, r, st);
@@ -463,7 +474,7 @@
           } }, 'Take back') : null),
         h('b', day(st.done ? E.s2d(st.done) : st.planned)));
     };
-    return fold('work', figs, () => [h('ol.schedule.card-work', steps.map(line)), sowPart(p), failPart(p)]);
+    return [h('ol.schedule.card-work', steps.map(line)), sowPart(p), failPart(p)];
   }
   /** The sowing (or the planting out) that uses the seed: what was used and a way to take it back, or the seed used and the day. */
   function sowPart(p) {
@@ -553,10 +564,10 @@
       title: App.cropLabel(p), sub: r ? `${App.bedLabel(r.b)} · in ${day(r.field)}` : '',
       items: [
         ['open', 'Open', () => App.select({ type: 'planting', id: p.id })],
-        ['date', 'Change the date…', () => { App.select({ type: 'planting', id: p.id }); requestAnimationFrame(() => { const b = card && card.querySelector('.card-date'); if (b) b.click(); }); }],
+        ['date', 'Change the date…', () => { App.select({ type: 'planting', id: p.id }); requestAnimationFrame(() => { const b = card && card.querySelector('.card-date, [data-cell="plant"]'); if (b) b.click(); }); }],
         r && root.LRFSuccessions && root.LRFSuccessions.plans(e, e.crop(p.cropId), p) ? ['succession', 'Plan a succession of this…', () => App.openAhead({ mode: 'succession', sourceId: p.id })] : null,
         ['full', 'Planting details…', () => { App.select({ type: 'planting', id: p.id }); openFull(); }],
-        canFail ? ['fail', 'Mark as failed…', () => { App.select({ type: 'planting', id: p.id }); opened.add('work'); draw(); requestAnimationFrame(() => { const b = card && card.querySelector('.card-fail-way .btn'); if (b) { b.scrollIntoView({ block: 'nearest' }); markFailed(p, b); } }); }] : null,
+        canFail ? ['fail', 'Mark as failed…', () => { App.select({ type: 'planting', id: p.id }); opened.add('work'); root.LRFCropCard.show('work'); draw(); requestAnimationFrame(() => { const b = card && card.querySelector('.card-fail-way .btn'); if (b) { b.scrollIntoView({ block: 'nearest' }); markFailed(p, b); } }); }] : null,
         null,
         ['wait', 'Send to To place', () => toWait(p)],
         ['remove', 'Remove planting', () => App.removePlantings([p.id]), null, 'bad']]
@@ -790,6 +801,11 @@
   }
 
   function openBedFromMap(bedId, plantingId) {
+    if (on && plantingId) {
+      App.select({ type: 'planting', id: plantingId });
+      revealPicked();
+      return;
+    }
     bedRow = plantingId ? { bedId, id: plantingId } : null;
     App.select({ type: 'bed', id: bedId });
     if (plantingId) {
@@ -799,8 +815,8 @@
     revealPicked();
   }
 
-  const canAddToBed = bed => App.state.view === 'map' && App.state.sel?.type === 'bed' && App.state.sel.id === bed?.id &&
-    eng().isSoilBed(bed) && bed.active !== false && eng().gardenOf(bed)?.active !== false && !App.windowState() && !root.LRFMapEdit?.on();
+  const takesAdd = bed => App.state.view === 'map' && eng().isSoilBed(bed) && bed.active !== false && eng().gardenOf(bed)?.active !== false && !App.windowState() && !root.LRFMapEdit?.on();
+  const canAddToBed = bed => App.state.sel?.type === 'bed' && App.state.sel.id === bed?.id && takesAdd(bed);
 
   function bedAddButton(bed) {
     if (!canAddToBed(bed)) return null;
@@ -1041,12 +1057,14 @@
   // The list is the side panel's own (LRFPanels.settleItems): the same sentence, the same mends and the same steps, with Undo.
   function settleList() { return root.LRFPanels.settleItems(App.seenEngine()); }
   /** The part under a bed's head (or a planting's) while its bed has something to settle: "To settle 1 of N", the sentence, the mends, ‹ ›. */
+  function settleFor(bedId) {
+    const items = settleList(), at = walking && items[walkAt] && items[walkAt].beds.includes(bedId) ? walkAt : items.findIndex(x => x.beds.includes(bedId));
+    return at < 0 ? null : { items, at };
+  }
   function settlePart(bedId) {
-    const items = settleList();
-    if (!items.length) return null;
-    const at = walking && items[walkAt] && items[walkAt].beds.includes(bedId) ? walkAt : items.findIndex(x => x.beds.includes(bedId));
-    if (at < 0) return null;
-    const x = items[at];
+    const found = settleFor(bedId);
+    if (!found) return null;
+    const { items, at } = found, x = items[at];
     return h('section.card-settle', { dataset: { hook: 'card-settle' } },
       h('div.card-settle-head', h('b', { dataset: { hook: 'card-settle-count' } }, `To settle ${num(at + 1)} of ${num(items.length)}`),
         h('button.icon-btn', { type: 'button', 'aria-label': 'The one before', title: 'The one before', disabled: at === 0, dataset: { hook: 'card-settle-prev' }, onclick: () => walk(at - 1) }, '‹'),
@@ -1054,7 +1072,7 @@
       h('p', { dataset: { hook: 'card-settle-says' } }, x.says),
       h('div.card-settle-mends', x.mends.map(m => h('button.fix-btn', { type: 'button', dataset: { hook: 'card-settle-mend' }, onclick: () => mend(at, m) }, h('b', m.label), m.detail ? h('small', m.detail) : null))));
   }
-  /** Go to the thing to settle at `at`: the day the list shows it on, and its bed's card. While walked, the map rings every bed with something to settle. */
+  /** Go to the thing to settle at `at`: the day the list shows it on, and the card of its planting, else of its bed. While walked, the map rings every bed with something to settle. */
   function walk(at) {
     const items = settleList();
     if (!items.length) { endWalk(); return; }
@@ -1064,7 +1082,7 @@
     // the date to give back when the walk ends: the one it found, or the last he set himself while it was walked (never the walk's own)
     if (!was) { ringsOf = null; walkDate = { give: E.d2s(App.state.date) }; if (root.LRFMap) root.LRFMap.repaint(); }
     if (E.validDate(x.date)) { walkMoving = true; try { App.setDate(x.date); } finally { walkMoving = false; } }
-    App.select({ type: 'bed', id: x.beds[0] });
+    App.select(x.planting && eng().planting(x.planting) ? { type: 'planting', id: x.planting } : { type: 'bed', id: x.beds[0] });
     // the answer to a mend goes with the card to what is next: said in the press that picks it, it goes with the pick (the 'sel' handler)
     revealPicked();
   }
@@ -1196,7 +1214,27 @@
     placeSaid();
   }
   /** What the card is made of for what it holds: null where there is nothing to show (an opening or a waiting planting gone). */
+  /** What the crop card (js/cropcard.js) asks of its host: the card's menus, calendar, walk and steps. */
+  const host = {
+    draw: () => draw(), dots, cross, openCalendar, pickDay, plantingMenu, bedMenu, workBody, toCropData, spaceSelect, settleFor, walk, mend, openBedFromMap,
+    openings: bed => openingsFor(eng(), bed),
+    canAdd: takesAdd,
+    /** Today's form, on its own card. */
+    startAdd: bed => {
+      App.select({ type: 'bed', id: bed.id });
+      bedAdd = { bedId: bed.id, date: E.d2s(App.state.date), query: '', crop: null, part: '' };
+      draw();
+    },
+    toSeeds: variety => {
+      App.setView('seeds');
+      if (variety) root.LRFSeeds.openVariety(variety);
+    },
+    justPlanted: () => !!said && said.key === keyOf(App.state.sel) && Date.now() - said.at < SAID_FOR && /^Plant /.test((App.lastChange() || {}).label || ''),
+  };
   function partsOf(what) {
+    const adding = what.kind === 'bed' && bedAdd && bedAdd.bedId === what.bed.id;
+    const crop = !adding && ['planting', 'bed', 'opening'].includes(what.kind) && root.LRFCropCard.parts(what, host);
+    if (crop) return crop;
     if (what.kind === 'planting') return plantingCard(what.p, what.r);
     if (what.kind === 'bed') return bedCard(what.bed);
     if (what.kind === 'opening') return openingCard(what.bed) || bedCard(what.bed);   // an opening that has gone gives way to its bed

@@ -1,0 +1,199 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Little River Farm Planner — what the crop card's parts share (#1123): a change tried on a copy of a planting, the crop's
+ * colour made to stand clear, a figure with its name, and the few words of a crop. The card works out no figure of its own:
+ * every one is the engine's.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
+  const { h, day, num } = UI;
+  const eng = () => App.state.engine;
+  const plural = (n, word) => `${num(n)} ${word}${Math.abs(n) === 1 ? '' : 's'}`;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const readOnly = () => !!App.windowState();
+
+  // ── the card's measures: both plates and both lines of figures are one width ──
+  const PAD = 12;
+  const cardWidth = () => Math.min(384, root.innerWidth - 24);
+  const inWidth = () => cardWidth() - 32;       // inside the card's margins
+  const plateWidth = () => inWidth() - 2 * PAD; // inside a plate: the year's track and the bed's top
+
+  // ── a change tried and not yet in the plan: worked out by the engine on a copy ──
+  function after(p, change) {
+    const q = { ...p };
+    for (const [key, value] of Object.entries(change || {})) {
+      if (value == null || value === '') delete q[key];
+      else q[key] = value;
+    }
+    if (change && change.date && !change.sowOn) delete q.sowOn;   // a sowing day set by hand belongs to the date it was set against
+    return q;
+  }
+  /** The day it comes out of its ground, and the first day the ground is free again (null: it stays). */
+  function outOf(p, r) {
+    const m = eng().removalOf && eng().removalOf(p, r);
+    return m && E.validDate(m.out) ? m.out : r.last;
+  }
+  function freeOf(p, r) {
+    const through = eng().occupancyThrough(p, r);
+    return through === Infinity ? null : E.addDays(through, 1);
+  }
+  /** One planting as the card draws it: { p, r, from, sow, out, free }, or null where it cannot be worked out. */
+  function read(p) {
+    const r = p && eng().calc(p);
+    return r ? { p, r, from: r.field, sow: r.sow && r.sow < r.field ? r.sow : null, out: outOf(p, r), free: freeOf(p, r) } : null;
+  }
+  const clashes = (p, r) => eng().conflicts(p, r).filter(o => o.p && o.p.id !== p.id);
+  /** Whether two plantings of a bed want the same feet and rows of it. */
+  function cross(a, b) {
+    const f = eng().footprint(a.p, a.r), g = eng().footprint(b.p, b.r);
+    if (!f || !g) return eng().conflicts(b.p, b.r).some(o => o.p && o.p.id === a.p.id);
+    return f.a0 < g.a1 - 0.01 && g.a0 < f.a1 - 0.01 && f.x0 < g.x1 - 0.01 && g.x0 < f.x1 - 0.01;
+  }
+  /** The nearest day to the one asked for, back toward the plan's own, on which it stands clear of every other crop. */
+  function nearest(p, change) {
+    if (!change.date) return null;
+    const to = E.s2d(change.date), by = E.dayDiff(to, E.s2d(p.date)), step = Math.sign(by);
+    for (let n = 1; n < Math.abs(by); n++) {
+      const c = { ...change, date: E.d2s(E.addDays(to, -step * n)) }, x = read(after(p, c));
+      if (x && !clashes(x.p, x.r).length) return c;
+    }
+    return null;
+  }
+  /** What stands after it in the same ground, moved on just far enough: one step, one Undo. Null where the season has no room. */
+  function pushed(p, change) {
+    const e = eng(), x = read(after(p, change)), was = read(p);
+    if (!x || !x.free) return null;
+    const ops = [{ before: p, after: x.p }], who = [];
+    let edge = x.free;
+    const later = e.plantingsIn(p.bedId).filter(q => q.id !== p.id).map(read).filter(o => o && +o.from >= +was.from && cross(o, x)).sort((a, b) => a.from - b.from);
+    for (const o of later) {
+      if (+o.from >= +edge) break;
+      if (root.LRFRails.fixed(e, { p: o.p })) return null;
+      const y = read(after(o.p, { date: E.d2s(E.addDays(E.s2d(o.p.date), E.dayDiff(edge, o.from))) }));
+      if (!y || !(y.r.harvestDays >= o.r.harvestDays) || root.LRFSuccession.seasonTrouble(e, y.p, y.r)) return null;
+      ops.push({ before: o.p, after: y.p });
+      who.push(joined(o.r));
+      if (!y.free) break;
+      edge = y.free;
+    }
+    return who.length && +x.free > +(was.free || 0) ? { ops, who } : null;
+  }
+
+  // ── the words for a crop ──
+  const shortName = c => c.name.replace(/ \(.*\)/, '');
+  const niceName = r => r.c.vname || r.c.name;
+  /** A crop as it is said inside a sentence: "the cabbage", "the tomatoes". */
+  function joined(r) {
+    const n = shortName(r.c);
+    return /^(Tomato|Potato)$/.test(n) ? n.toLowerCase() + 'es' : n.toLowerCase();
+  }
+  const inch = n => `${num(n, 1)} in`;
+  const halfNumber = n => num(Math.round(n * 2) / 2, 1);
+  const cash = n => '$' + Number(n).toFixed(2).replace(/\.00$/, '');
+  const placeName = b => App.bedLabel(b).replace(' · ', ' ');
+
+  /** What a planting comes to: its amount and its money, as the forecast counts them; null where nothing is picked. */
+  function worth(p, r) {
+    const e = eng(), F = root.LRFForecast, y = e.yieldOf(p, r);
+    if (!y) return null;
+    const sold = e.soldOf(p, r, y) || [y], personal = F.useOf(e, p).personal, said = F.amount(y.units, y.unit, 'produce');
+    return { amount: /\d$/.test(said) ? said + ' each' : said, money: personal ? 'Personal use' : UI.dollars(sold.reduce((n, x) => n + x.units * (x.price || 0), 0)),
+      total: sold.reduce((n, x) => n + x.units * (x.price || 0), 0), units: y.units, unit: y.unit, price: y.price, personal, parts: sold.length > 1 ? sold : null };
+  }
+
+  // ── colour: the crop's own, deepened until it is seen on what it is drawn on ──
+  let pen = null;
+  const ink = () => (pen = pen || document.createElement('canvas').getContext('2d'));
+  function hexOf(colour) {
+    ink().fillStyle = '#888';
+    pen.fillStyle = colour;
+    return pen.fillStyle;
+  }
+  function textWidth(text) {
+    ink().font = '600 11px "Instrument Sans", sans-serif';
+    return pen.measureText(text).width;
+  }
+  function channels(colour) {
+    if (/^rgb/.test(colour)) return colour.match(/\d+/g).map(Number);
+    let s = hexOf(colour).replace('#', '');
+    if (s.length === 3) s = s.replace(/./g, '$&$&');
+    return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16));
+  }
+  function mix(a, b, t) {
+    const p = channels(a), q = channels(b);
+    return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * t)).join(' ')})`;
+  }
+  /** How far a colour stands from white, as contrast is counted. */
+  function onWhite(colour) {
+    const n = channels(colour).map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 1.05 / (0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2] + 0.05);
+  }
+  function seen(tone, least = 3) {
+    let c = tone;
+    for (let k = 1; k < 12 && onWhite(c) < least; k++) c = mix(tone, '#13241c', k * 0.07);
+    return c;
+  }
+  /** The pale of a crop while it grows: as light as it can be and still be seen. */
+  function grown(tone) {
+    let k = 0.52;
+    while (k > 0 && onWhite(mix(tone, '#ffffff', k)) < 1.35) k -= 0.06;
+    return mix(tone, '#ffffff', Math.max(0, k));
+  }
+  const toneOf = r => hexOf(eng().cropColor(r.c));
+
+  // ── drawing ──
+  const NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attributes, ...kids) {
+    const n = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attributes || {})) if (value != null) n.setAttribute(key, value);
+    for (const kid of kids.flat()) if (kid != null) n.append(kid);
+    return n;
+  }
+  /** A drawing written in the source as markup, never from the plan. */
+  function art(markup, className) {
+    const span = h('span' + (className || ''));
+    span.innerHTML = markup;
+    return span;
+  }
+  const CREST = '<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#10231c" d="M19 87Q42 60 25 41L62 24Q69 31 72 39Q80 40 87 48Q80 47 74 51C81 63 72 68 68 58Q65 69 81 87Q51 108 19 87Z"/><path fill="#fff" stroke="#10231c" stroke-width="4.8" stroke-linejoin="round" d="M32 57Q25 53 30 44Q20 48 16 55C7 50 11 35 23 30Q16 31 11 36C9 20 29 10 47 17Q44 13 37 12C46 0 68 3 71 17Q83 12 88 26L82 25Q91 37 79 41Q78 36 73 33Q74 38 70 41L61 36Q58 45 46 47Q35 48 32 57Z"/><circle cx="64.5" cy="45.5" r="3.2" fill="#fff"/></svg>';
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  const DOWN = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
+
+  // ── a figure: its name over it, a word under it; pressed, it is typed where it stands, or opens what changes it ──
+  /** o: { under, press(anchor), type: { value, set(text), unit }, off, warn, key, title }. In a window only reading, no press. */
+  function cell(label, value, o = {}) {
+    const body = [h('small', label), h('b', value), o.under != null ? h('small.u', o.under) : null];
+    const attributes = { dataset: { hook: 'gc-cell', cell: o.key || '' } }, tone = (o.off ? '.off' : '') + (o.warn ? '.warn' : '');
+    if (readOnly() || (!o.type && !o.press)) return h('div.gc-cell' + tone, attributes, body);
+    const button = h('button.gc-cell' + tone, { type: 'button', title: o.title || 'Press to change', ...attributes }, body);
+    button.onclick = () => (o.press ? o.press(button) : typeInto(button, label, o));
+    return button;
+  }
+  function typeInto(button, label, o) {
+    const input = h('input', { type: 'number', step: 'any', min: 0, value: o.type.value, 'aria-label': label });
+    const box = h('div.gc-cell.typing', h('small', label), input, o.under != null ? h('small.u', o.type.unit || '') : null);
+    let done = false;
+    const end = keep => {
+      if (done) return;
+      done = true;
+      if (keep && input.value !== String(o.type.value)) o.type.set(input.value);
+      else if (box.isConnected) box.replaceWith(button);
+    };
+    input.onkeydown = ev => {
+      ev.stopPropagation();
+      if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+      ev.preventDefault();
+      end(ev.key === 'Enter');
+      if (button.isConnected) button.focus({ preventScroll: true });
+    };
+    input.onblur = () => end(true);
+    button.replaceWith(box);
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+  const dayDiffWords = (later, earlier) => plural(E.dayDiff(later, earlier), 'day');
+
+  root.LRFCardKit = { eng, plural, clamp, readOnly, PAD, inWidth, plateWidth, after, read, outOf, freeOf, clashes, cross, nearest, pushed,
+    shortName, niceName, joined, inch, halfNumber, cash, placeName, worth, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
+    svgEl, art, CREST, MIC, DOWN, cell, dayDiffWords, day };
+})(window);

@@ -805,6 +805,29 @@
     return { kind, unit, stockUnit: stock, key: v ? 'v:' + v.id : 'c:' + p.cropId, variety: v, crop: c, amount, prior, failed, estimate: failed ? 0 : Math.max(0, stock === 'g' ? trim6(amount - prior) : Math.ceil(amount - prior - 1e-9)),
       planned: kind === 'sow' && !r.rack ? r.plannedSow : r.planned, done: doneDate(p, kind), sown: SOWN_KINDS.some(k => doneDate(p, k)), uses, r };
   }
+  /** How many days ahead a sowing's short seed is said on its card. */
+  const SHORT_WITHIN = 28;
+  /**
+   * Is there seed for one sowing? Usable seed on hand, less what the open sowings of the same seed that come before it take,
+   * against what this one needs, in the unit its lots are kept in. Said only for a sowing due within SHORT_WITHIN days of
+   * options.today ('YYYY-MM-DD') or late. Null where nothing is short, nothing is due, the planting is already sown, failed or
+   * bought in as plants, or the farm keeps no seed lots at all.
+   */
+  function shortFor(engine, inventory, p, options = {}) {
+    const s = sowing(engine, p), today = realDay(options.today) ? options.today : isoOf(new Date());
+    if (!s || s.failed || s.sown || s.unit === 'plants' || !s.planned || !(s.estimate > 0)) return null;
+    if (!(inventory && Array.isArray(inventory.lots) && inventory.lots.some(l => l && l.deleted !== true))) return null;
+    const last = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10) + SHORT_WITHIN);
+    if (isoOf(s.planned) > isoOf(last)) return null;
+    const row = required(engine, { today }).rows.find(x => x.key === s.key + '|' + s.unit);
+    const items = row ? row.items : [], at = items.findIndex(i => i.p.id === p.id);
+    if (at < 0) return null;   // not counted as still to sow (Seeds says why)
+    const mine = +items[at].start;
+    const taken = items.filter((i, k) => +i.start < mine || (+i.start === mine && k < at)).reduce((n, i) => n + (sowing(engine, i.p) || { estimate: 0 }).estimate, 0);
+    const held = stock(inventory)[s.key + '|' + s.stockUnit] || { onHand: 0, onOrder: 0 };
+    const short = trim6(s.estimate - Math.max(0, held.onHand - taken));
+    return short > 0 ? { short, unit: s.unit, stockUnit: s.stockUnit, onOrder: held.onOrder, variety: s.variety, crop: s.crop } : null;
+  }
   /** Lots on hand for a sowing, in the order they are drawn from: oldest packed-for year first, then oldest record. */
   const lotsToUse = (inventory, key, unit) => {
     const su = stockUnit(unit);
@@ -1038,5 +1061,5 @@
   }
 
   return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
-    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
+    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, shortFor, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });
