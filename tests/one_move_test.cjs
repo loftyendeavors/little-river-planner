@@ -274,6 +274,23 @@ t('three weeks of failures with thick stems measured each week: the stems of Lus
     [JUN21, same, (b, day, w, v) => sayTheSame(b, HA, day, w, v, { id: 'more', crop: 'tomato', dir: 1 })],
     [JUN28, same, (b, day, w, v) => sayTheSame(b, HA, day, w, v, { id: 'more', crop: 'tomato', dir: 1 })]
   ]);
+  // plantings with no variety chosen, as the planting card allows: the walk keeps none with their readings
+  const plain = { ...plan, plantings: plan.plantings.map(p => (steered(engOf({}), HA, JUN28).some(o => o.plantingId === p.id && F.moveCropOf(engOf({}), o) === 'tomato') ? { ...p, varietyId: null } : p)) };
+  season(bookOf(ZONES.shared), HA, [[JUN7, same], [JUN14, same], [JUN21, same, (b, day, w) => { assert.deepStrictEqual([w.move.kind, w.move.first && w.move.first.id], ['move', 'more']); }]], plain);
+});
+t('Drier beds skips one bright day a week: read again after it was skipped, it does not skip a second; first asked for on Thursday, it skips Friday', () => {
+  const bright = ['2027-06-22', '2027-06-25'], thursday = '2027-06-24', cherry = EVEN;
+  const skips = (book, day) => {
+    const eng = engOf(book), walks = K.walks(book, HA).map(K.checkinOf);
+    const inWeek = w => A.weekOf(w.date) === A.weekOf(day);
+    const w = F.weekPlan({ engine: eng, gardenId: HA, date: day, checkin: walks.find(x => x.date === day), checkins: walks.filter(x => !inWeek(x)), sameWeek: walks.filter(inWeek), houseAir: { highF: 86 },
+      forecast: { sun: SUN, days: Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(JUN21), i))).map(date => ({ date, light: bright.includes(date) ? 'bright' : 'mixed' })) } });
+    return [w.move.first && w.move.first.id, w.move.first && w.move.first.lands.days];
+  };
+  const again = [JUN14, JUN21, thursday].reduce((b, day) => walk(b, HA, day, { tomato: LUSH, cherry }), bookOf(ZONES.shared));
+  assert.deepStrictEqual([skips(again, JUN21), skips(again, thursday)], [['drier', [bright[0]]], ['drier', [bright[0]]]]);
+  const later = walk(walk(bookOf(ZONES.shared), HA, JUN21, { tomato: LUSH, cherry }), HA, thursday, { tomato: { look: 1, signs: ['curl', 'pale'] }, cherry });
+  assert.deepStrictEqual([skips(later, JUN21), skips(later, thursday)], [[null, null], ['drier', [bright[1]]]]);
 });
 t('a problem logged with no plant ever read moves nothing: the summary cannot tell, so no part acts', () => {
   const book = [JUN21, JUN28].reduce((b, day) => K.problem(b, HA, day, { code: 'bullish', at: at(day) }), bookOf(ZONES.shared));

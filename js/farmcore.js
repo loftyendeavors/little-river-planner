@@ -3029,8 +3029,8 @@
     const profileKey = profileKeyOfMoveCrop(crop);
     const profile = profileOf(profileKey, overrides);
     // a variety's normal stem is learned on walks that did not call the crop off: a crop Lush for weeks would teach that thick is normal
-    const varieties = new Set(occupantsOfCrop.map(o => o.varietyId));
-    const offDays = new Set(history.filter(h => varieties.has(h.varietyId) && snapPlantScale(h.headScale) !== 0).map(h => h.date));
+    const varieties = new Set(occupantsOfCrop.map(o => o.varietyId || null));   // a planting with no variety chosen keeps none with its readings
+    const offDays = new Set(history.filter(h => varieties.has(h.varietyId || null) && snapPlantScale(h.headScale) !== 0).map(h => h.date));
     const settled = history.filter(h => !offDays.has(h.date));
     for (const e of (walk && walk.entries) || []) {
       const o = byPlanting.get(e.plantingId);
@@ -3477,7 +3477,15 @@
         lightSource = 'forecast';
       }
     }
-    const brightDayObj = forecastDays.find(d => d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)) || null;
+    // the week's move starts on its first walk that asked for it: a second reading in the week neither starts three days over nor skips a second bright day
+    const begun = (input.sameWeek || []).filter(w => {
+      const { look, signs, stem, bySlider, measured } = readWalkCropLook(eng, w, a.crop, a.occ, history, input.overrides, null);
+      const said = asks(a.crop, look, signs, a.lastWeek, a.crop === 'tomato' ? stem : null);
+      return said.speaks && said.dir === a.dir && !(a.crop === 'tomato' && bySlider && stemsAgainst(look, measured));
+    }).map(w => w.date).sort()[0] || input.date;
+    const brightDayObj = (Array.isArray(forecast && forecast.days) ? forecast.days : [])
+      .filter(d => d && typeof d.date === 'string' && d.date >= begun && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
+      .sort((x, y) => x.date.localeCompare(y.date))[0] || null;
     const brightDay = brightDayObj ? brightDayObj.date : null;
     if (highSource === 'houseAir' || lightSource === 'houseAir') {
       restsSet.add('houseAir');
@@ -3692,10 +3700,6 @@
         restsSet.add('leafSapTest');
       }
     }
-
-    // a move of a few days counts from the week's first walk that read the crop so, not from the last
-    const begun = (input.sameWeek || []).filter(w => readWalkCropLook(eng, w, a.crop, a.occ, history, input.overrides, null).look * a.dir > 0)
-      .map(w => w.date).sort()[0] || input.date;
 
     const ways = leverDefs.map(m => {
       const reaches = m.scope === 'air'
@@ -3987,7 +3991,7 @@
     const cropsOf = list => list.map(crop => MOVE_CROP_LABELS[crop].plural).join(' and ');
     const LOOKS = { '-1': 'Lean', 0: 'Balanced', 1: 'Lush' };
     const lookWord = look => LOOKS[Math.sign(look)];
-    const cantTell = week.missed === 2 || week.missed === 'never' || (week.flags.some(f => f.code === 'probe-unstable') && !plant.length && !Object.keys(move.looks).length);
+    const cantTell = week.missed === 2 || week.missed === 'never' || (week.flags.some(f => f.code === 'probe-unstable') && !plant.length && !acting && !Object.keys(move.looks).length);
     let headline = 'On track: hold steady';
     let say;
     if (week.mode === 'guard') {
