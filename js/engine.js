@@ -398,21 +398,6 @@
       if (pushShift && hasFrozenNursery(p, r.tw)) return addDays(r.plannedSow, -pushShift);
       return hardenPush ? s2d(doneSow) : r.plannedSow;
     }
-    /** Unpushed planned sowing day used to keep sowings planned for different days apart when recorded dates meet (#1064). */
-    function sowGroupPlannedDate(p, r) {
-      if (!r || !r.plannedSow) return null;
-      const doneSow = doneOf(p, 'sow');
-      if (!doneSow) return r.plannedSow;
-      const { sowPush, hardenPush } = sowPushState(p);
-      const sowOrigin = [hardenPush, sowPush].find(f => f && isIsoDay(f.sowOn) && f.sowOn < f.from);
-      if (sowOrigin && !r.sowSet) return s2d(sowOrigin.sowOn);
-      const rec = lastWorkRecord(p, 'sow');
-      if (rec && isIsoDay(rec.planned)) return s2d(rec.planned);
-      if (sowPush) return addDays(s2d(doneSow), -sowPush.days);
-      const pushShift = (sowPush ? sowPush.days : 0) + (hardenPush ? hardenPush.days : 0);
-      if (pushShift && hasFrozenNursery(p, r.tw)) return addDays(r.plannedSow, -pushShift);
-      return hardenPush ? s2d(doneSow) : r.plannedSow;
-    }
 
     // ── which crop / variety numbers apply to this planting ──
     // A planting may carry a snapshot of library values (growingDefaults) so a
