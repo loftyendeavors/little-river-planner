@@ -1,6 +1,8 @@
 # Board 3, the redraw round
 
-December 23, 2026, 4 pm. Drawn from his ratings and words in `../ratings.md`. Sent to him as picture files. **Waiting for his word on each.**
+December 23, 2026, 4 pm. Drawn from his ratings and words in `../ratings.md`. Sent to him as picture files. **Waiting for his word on each:** at 5:15 pm he said he will look from his computer and reapprove each section.
+
+**His words so far.** 5:14 pm, the calendar bar: "I like option b on calendar bar but it needs improvement" (B, not A; what to improve is not said yet). 5:14 pm, the charts: "I like this but miss the faint lines that help distinguish months on charts a little more clearly, is there another way to do this that fits?" Today's Timeline has month lines and the first drawing left them out.
 
 | Picture | Versions | Recommended |
 |---|---|---|
@@ -8,9 +10,10 @@ December 23, 2026, 4 pm. Drawn from his ratings and words in `../ratings.md`. Se
 | `crops.webp`: the crop list, closed, opening, open | A the drawer opens in the row; B today's sheet slides out beside the list | B |
 | `delay.webp`: putting off a job, laptop, phone, and a day that doesn't fit | one | |
 | `forecast.webp`: Forecast, one laptop screen each, then A's whole table | A every figure, the weeks' bars over their columns; B a figure said once for as long as it holds | A |
+| `months.webp`: telling the months apart on Timeline and Forecast (his ask, 5:14 pm) | 1 every other month lightly shaded; 2 the faint lines, as today | 1 |
 | `timeline.webp`: Timeline, one laptop screen each | A quieter; B quieter, and each garden says where its room is | B |
 
-**What each has to keep.** The calendar bar: Today, the arrows, the month behind the title, the week as well as the day, how much of a day is done (today's ring; a tick when all of it is). Crop data: all the sheet's figures. Forecast: the five buttons, every switch, the week in hand, all 47 crops by 38 weeks. Timeline: photo, crop and variety, nursery line, growing, picking, turnover, open days, frost, Play season, Season, the library.
+**What each has to keep.** The calendar bar: Today, the arrows, the month behind the title, the week as well as the day, how much of a day is done (today's ring; a tick when all of it is). Crop data: all the sheet's figures. Forecast: the five buttons, every switch, the week in hand, all 47 crops by 38 weeks. Timeline: photo, crop and variety, nursery line, growing, picking, turnover, open days, frost, telling the months apart, Play season, Season, the library.
 
 **Asks for a change to a rule.** #1239 saves a day that changes no amount on one press. `delay` shows the bed and the weeks first and saves with the green key, so one press more. Its other rules stand.
 

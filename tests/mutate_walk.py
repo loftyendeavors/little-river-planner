@@ -292,6 +292,70 @@ faults = {
          "} else if (readings.some(r => !elementOf(r && r.analyte))) {",
          "} else if (false) {",
          "#1091 tissue example"),
+        ("a second copy of an unticked walk job is written on the next walk", "walkjobs.js",
+         "if (sameWords.length) {",
+         "if (false && sameWords.length) {",
+         "#1174 example"),
+        ("every limp answer asks to look at the roots even on dry ground", "walkjobs.js",
+         "if (read && read.roots) {",
+         "if (row.answer === 'limp') {",
+         "#1174 jobsOf"),
+        ("a ticked walk job is removed when Finish drops it", "walkjobs.js",
+         "if (!fromThisWalk || wanted.has(id) || isTicked(row) || isGrowerTextOrNoteEdited(row)) {",
+         "if (!fromThisWalk || wanted.has(id) || isGrowerTextOrNoteEdited(row)) {",
+         "#1174 keepJobs"),
+        ("second Finish on the same day drops a grower-reworded walk job", "walkjobs.js",
+         "if (!fromThisWalk || wanted.has(id) || isTicked(row) || isGrowerTextOrNoteEdited(row)) {",
+         "if (!fromThisWalk || wanted.has(id) || isTicked(row)) {",
+         "#1174 write-once"),
+        ("re-saving a walk task overwrites its original from", "walklog.js",
+         "if (!was && fields.from !== undefined && fields.from !== null) {",
+         "if (fields.from !== undefined && fields.from !== null) {",
+         "#1174 keepJobs"),
+        ("walkTask rewrites an existing walk job row instead of write-once", "walklog.js",
+         "if (isObj(tasks[id])) {",
+         "if (false && isObj(tasks[id])) {",
+         "#1174 write-once"),
+        ("Finish drops a grower-reworded walk job when the walk instruction reverses", "walkjobs.js",
+         "if (isObj(cur) && !isTicked(cur) && !isGrowerTextOrNoteEdited(cur)) {",
+         "if (isObj(cur) && !isTicked(cur)) {",
+         "#1174 write-once"),
+        ("Finish leaves an unedited outdated walk job when the instruction reverses", "walkjobs.js",
+         "if (isObj(cur) && !isTicked(cur) && !isGrowerTextOrNoteEdited(cur)) {",
+         "if (false && isObj(cur)) {",
+         "#1174 write-once"),
+        ("outdated opposite walk jobs stay listed after two phones sync", "walklog.js",
+         "if (walkJobAfter(b, a)) {",
+         "if (false && walkJobAfter(b, a)) {",
+         "#1174 write-once"),
+        ("folding dueJobs by key alone hides a new instruction beside a reworded job", "walkjobs.js",
+         "const k = text(row.from.key) + '|' + genText(row);",
+         "const k = text(row.from.key);",
+         "#1174 write-once"),
+        ("folding tasks by key alone hides a new instruction beside a reworded job", "walklog.js",
+         "const groupKey = origin.gardenId + '|' + origin.key + '|' + origin.words;",
+         "const groupKey = origin.gardenId + '|' + origin.key;",
+         "#1174 write-once"),
+        ("ticking one offline copy of a walk job leaves another open copy behind", "walklog.js",
+         "if (row.on && !wasTicked && !otherTicked && !outdated.has(otherId) && o.day <= row.on) {",
+         "if (false && row.on && !wasTicked && !otherTicked && o.day <= row.on) {",
+         "#1174 two offline phones"),
+        ("unticking this week's walk job also unticks last week's job ticked the same day", "walklog.js",
+         "else if (!row.on && wasTicked && otherTicked && mapOf(other.tick).with === id) {",
+         "else if (!row.on && wasTicked && otherOn === prevOn) {",
+         "#1174 two offline phones"),
+        ("correcting or backdating an earlier walk job closes a newer week's open job", "walklog.js",
+         "if (row.on && !wasTicked && !otherTicked && !outdated.has(otherId) && o.day <= row.on) {",
+         "if (row.on && !otherTicked) {",
+         "#1174 two offline phones"),
+        ("overlapping offline walk job copies are counted twice in jobReplies", "walkjobs.js",
+         "if (lastEnd && (cur.originDay < lastEnd || cur.date === lastEnd)) {",
+         "if (false && lastEnd) {",
+         "#1174 two offline phones"),
+        ("weekly walk jobs ticked on the next Monday are dropped by jobReplies", "walkjobs.js",
+         "if (lastEnd && (cur.originDay < lastEnd || cur.date === lastEnd)) {",
+         "if (lastEnd && cur.originDay <= lastEnd) {",
+         "#1174 two offline phones"),
     ],
     "page": [
         ("a walk's photo is dropped as no variety's", "appsave.js",
@@ -313,18 +377,23 @@ work.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=work) as tmp:
     copy = Path(tmp) / "app"
     shutil.copytree(app, copy)
+    jobs_command = None
     if mode == "node":
         (copy / "tests").mkdir()
         check = copy / "tests/walk_record_test.cjs"
         shutil.copy2(tests / check.name, check)
         shutil.copy2(tests / "plan_shape.cjs", copy / "tests/plan_shape.cjs")
         command = ["node", str(check), str(copy), str(plan)]
+        if (tests / "walk_jobs_test.cjs").exists():
+            jobs_check = copy / "tests/walk_jobs_test.cjs"
+            shutil.copy2(tests / jobs_check.name, jobs_check)
+            jobs_command = ["node", str(jobs_check), str(copy), str(plan)]
     else:
         check = tests / "advice_record_check.py"
         command = ["python3", "-I", str(check), str(copy)]
 
-    def run():
-        result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+    def run(cmd=command):
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
         last = (result.stdout.strip().splitlines() or [""])[-1]
         try: return result, json.loads(last[last.index("{"):])
         except Exception: return result, None
@@ -332,6 +401,10 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
     baseline, said = run()
     if baseline.returncode or not said or said.get("failed") or said.get("passed") != said.get("of"):
         raise SystemExit("The unchanged check did not pass: " + (baseline.stderr or baseline.stdout)[-400:])
+    if jobs_command:
+        jb_res, jb_said = run(jobs_command)
+        if jb_res.returncode or not jb_said or jb_said.get("failed") or jb_said.get("passed") != jb_said.get("of"):
+            raise SystemExit("The unchanged walk_jobs check did not pass: " + (jb_res.stderr or jb_res.stdout)[-400:])
 
     for name, filename, before, after, line in selected:
         path = copy / "js" / filename
@@ -341,8 +414,9 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
             print("BROKEN", name, flush=True)
             continue
         path.write_text(original.replace(before, after))
+        cmd = jobs_command if jobs_command and line.startswith("#1174") else command
         try:
-            result, said = run()
+            result, said = run(cmd)
         finally:
             path.write_text(original)
         found = bool(said) and any(label.startswith(line) for label in said.get("failed", []))
