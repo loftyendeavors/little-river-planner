@@ -37,7 +37,7 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **The way into the phone checks for now** (Dec 20, 2026, relayed by ChatGPT on #876, in his words: "Keep the house list and recovery controls for now"): Today → Walk keeps its house list, Back, Undo and the bed inspections still open until the full walk is drawn.
 
-**Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders. The engine follows with #1011.
+**Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders.
 
 ## Steering: who decides, who sends, who explains
 
@@ -52,6 +52,7 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 - **One move, said the same everywhere.** Water, Climate, Scout, the house's page and the season record name the same move for a house in a week. The joined-up check on the made-up farm holds this: if two parts disagree, nothing merges (#1011).
 - **A wait is an answer.** A week told to wait changes nothing: age and light carry on as the baseline.
+- **How the one move behaves** (#1011). A move is for its own week: a missed walk holds none over. A move that did not answer stays out until the crop reads Balanced or leans the other way, and when every way is out nothing changes. The plants' speed (new clusters slow or fast) may be the week's move only when no crop is off. The words give the degrees the target really moves, limits included. Clusters are thinned only in a week whose move is Less fruit.
 - **Approving the week also keeps that week's move** in the season record, a hand job included, so the next walk can judge it (#702). A week not approved keeps no move.
 - **His own commands are not steering by autopilot.** They go straight to the clock or HeadGrower as decided on Dec 18 and 19.
 - **Autopilot sends nothing to the houses** until the in-person controls test has passed, and Climate shows the engine's move before it may send one (#1014, #480).

@@ -44,11 +44,11 @@ const kept = (book, day) => {
 // ── the walk ──
 t('House A with one walk kept: the same week as the readings built by hand, from the engine and the date alone, on the test\'s day and on a Monday', () => {
   for (const day of [DAY, MON]) {
-    const entries = here(HA, day).map(o => ({ plantingId: o.plantingId, plant: 1, varietyId: o.varietyId, headMm: 8 }));
+    const entries = here(HA, day).map(o => ({ plantingId: o.plantingId, plant: 1, varietyId: o.varietyId, headMm: 7.5 }));
     const hand = F.weekPlan({ engine: bare, gardenId: HA, date: day, checkin: { id: `${HA}|${day}`, date: day, gardenId: HA, entries, soil: [], problems: [] }, state: { lastCheckin: LAST }, forecast: { sun: 0.5 } });
-    const got = houseA(walked({}, day, 8), day);
+    const got = houseA(walked({}, day, 7.5), day, { forecast: { sun: 0.5 } });
     assert.deepStrictEqual(got, hand);
-    assert.strictEqual(F.digest(got).headline, 'Grow more leaf: cooler days');
+    assert.strictEqual(F.digest(got).headline, 'Cooler days');
   }
 });
 t('asked on Saturday, the house says what it said on the day of the walk', () => {
@@ -58,7 +58,7 @@ t('asked on Saturday, the house says what it said on the day of the walk', () =>
 t('a problem added two days after the walk joins that week and loses none of its plants', () => {
   const book = K.problem(walked({}, MON, 8), HA, '2027-05-12', { code: 'edema', plantingId: tomatoes[0].plantingId, at: at('2027-05-12') });
   const w = houseA(book, DAY);
-  assert.deepStrictEqual([w.date, w.lean, w.read.plants.length, w.problems.airDrier], [MON, -1, here(HA, MON).length, true]);
+  assert.deepStrictEqual([w.date, w.move.looks.tomato, w.read.plants.length, w.problems.airDrier], [MON, -1, here(HA, MON).length, true]);
 });
 t('a walk made after the day asked is not known on that day', () => {
   const w = week(walked({}, DAY, 8), '2027-05-12');
@@ -83,38 +83,40 @@ t('two marked plants of one planting share its ground: two thin heads on one and
 });
 
 // ── the week before ──
-t('thin heads two weeks running: the lean goes one step further and, the cooler days not having worked, the water moves next; kept and asked again it stays', () => {
-  let book = kept(walked({}, LAST, 8), LAST);
-  book = walked(book, DAY, 8);
+const VALVE = { zones: { za: { id: 'za', gardenId: HA, name: 'Tomato valve', beds: [...new Set(tomatoes.map(o => o.bedId))] } } };
+t('thin heads two weeks running: Cooler days not having answered, the next way comes up; kept and asked again it stays', () => {
+  let book = kept(walked(VALVE, LAST, 7.5), LAST);
+  assert.strictEqual(houseA(book, LAST).move.first.id, 'close');
+  book = walked(book, DAY, 7.5);
   const w = houseA(book, DAY);
-  assert.deepStrictEqual([w.lean, w.direction, w.lever], [-2, 'leaf', 'water']);
+  assert.match(w.move.ways.find(x => x.id === 'close').ruledOut, /May 3/);
+  assert.deepStrictEqual([w.move.first.id, w.rows.climate.step, w.tasks.filter(x => x.kind === 'move').map(x => x.id)], ['fewer', null, ['fewer']]);
   assert.deepStrictEqual(houseA(kept(book, DAY), DAY), w);
 });
-t('a missed walk holds last week\'s lever: not known whether it worked is no reason to move on', () => {
-  const w = houseA(kept(walked({}, LAST, 8), LAST), '2027-05-14');
-  assert.deepStrictEqual([w.missed, w.lean, w.lever], [1, -1, 'climate']);
+t('a missed walk holds no move over: the house goes back to age and light until it is walked', () => {
+  const w = houseA(kept(walked(VALVE, LAST, 7.5), LAST), '2027-05-14');
+  assert.deepStrictEqual([w.missed, w.move.kind, w.rows.climate.step], [1, 'none', null]);
 });
-t('after two missed walks the next walk starts afresh, not from the old lean', () => {
-  const old = A.intendWeek({}, HA, '2027-04-15', { mode: 'lean', lean: -2, direction: 'leaf', lever: 'climate', state: { mode: 'lean', lean: -2, leanByCrop: { tomato: -2 }, pace: 2, lastCheckin: '2027-04-15' }, at: at('2027-04-15') });
-  const w = houseA(walked(old, DAY, 8), DAY);
-  assert.deepStrictEqual([w.lean, w.pace, w.lever], [-1, 0, 'climate']);
-});
-const APRIL = A.intendWeek({}, HA, '2027-04-15', { mode: 'lean', lean: -2, direction: 'leaf', lever: 'climate', state: { mode: 'lean', lean: -2, leanByCrop: { tomato: -2 }, pace: 2, lastCheckin: '2027-04-15' }, at: at('2027-04-15') });
-t('a plan kept weeks ago does not steer on past a walk made since whose own plan was not kept; a house set by hand stays so until its day', () => {
-  const w = houseA(walked(walked(APRIL, LAST, 11), DAY, 8), DAY);
-  assert.deepStrictEqual([w.lean, w.pace, w.lever], [-1, 0, 'climate']);
-  const byHand = A.intendWeek({}, HA, '2027-04-15', { mode: 'hand', lean: 1, state: { mode: 'hand', lean: 1, until: '2027-05-20', lastCheckin: '2027-04-15' }, at: at('2027-04-15') });
+/** A week kept before moves were (#1011), as those versions wrote it. */
+const older = (gardenId, day, intent) => ({ weeks: { [A.keyOf(gardenId, day)]: { gardenId, week: A.weekOf(day), intent: { direction: null, lever: null, pace: 0, paceLever: null, at: at(day), ...intent } } } });
+const APRIL = older(HA, '2027-04-15', { mode: 'lean', lean: -2, direction: 'leaf', lever: 'climate', state: { mode: 'lean', lean: -2, leanByCrop: { tomato: -2 }, pace: 2, until: null, lastCheckin: '2027-04-15' } });
+t('a week kept with only its lever steers nothing after it and rules nothing out; a house set by hand stays so until its day', () => {
+  for (const book of [walked(APRIL, DAY, 7.5), walked(walked(APRIL, LAST, 11), DAY, 7.5)]) {
+    const w = houseA(book, DAY);
+    assert.deepStrictEqual([w.move.first.id, w.rows.climate.night.layers.move], ['close', 0]);
+  }
+  const byHand = older(HA, '2027-04-15', { mode: 'hand', lean: 1, state: { mode: 'hand', lean: 1, until: '2027-05-20', lastCheckin: '2027-04-15' } });
   assert.deepStrictEqual([DAY, '2027-05-21'].map(day => houseA(walked(byHand, LAST, 11), day).mode), ['hand', 'follow']);
 });
-t('a job tapped or a squeeze alone is no walk: the house still says it was missed, and an old lean runs out; the squeeze is passed on', () => {
+t('a job tapped or a squeeze alone is no walk: the house still says it was missed, and nothing steers; the squeeze is passed on', () => {
   const tapped = week(K.job({}, HA, DAY, { id: 'suckers', crop: 'tomato', reply: 'done', at: at(DAY) }));
   assert.deepStrictEqual([F.digest(tapped.weeks[HA]).status, tapped.weeks[HA].missed, tapped.notKnown[HA].includes('walk')], ['cant-tell', 'never', true]);
   let book = APRIL;
   for (const day of ['2027-04-22', BEFORE, LAST]) book = K.soil(book, HA, day, { bedId: tomatoes[2].bedId, feel: 'soggy', at: at(day) });
   const w = houseA(book, LAST);
-  assert.deepStrictEqual([w.missed, w.lean, w.rows.water[0].call.why], [2, 0, 'too-wet']);
+  assert.deepStrictEqual([w.missed, w.move.kind, w.rows.water[0].call.why], [2, 'none', 'too-wet']);
 });
-t('a walk on which only a crop the model does not steer was read is no walk of the house: the week and what is not known say so alike, and an older lean runs out', () => {
+t('a walk on which only a crop the model does not steer was read is no walk of the house: the week and what is not known say so alike', () => {
   const basil = day => here(HB, day).filter(o => !o.crop);
   assert.ok([LAST, DAY].every(day => basil(day).length), 'House B has basil in on both days');
   const readBasil = (book, day) => basil(day).reduce((b, o) => K.plant(b, HB, day, { plantingId: o.plantingId, newClusters: 2, at: at(day) }), book);
@@ -123,7 +125,7 @@ t('a walk on which only a crop the model does not steer was read is no walk of t
   const pepper = here(HB).find(o => o.crop === 'pepper');
   const both = week(K.plant(readBasil({}, MON), HB, '2027-05-12', { plantingId: pepper.plantingId, newClusters: 2, at: at('2027-05-12') }), SAT);
   assert.deepStrictEqual([both.weeks[HB].missed, both.notKnown[HB].includes('walk'), both.weeks[HB].date], [0, false, '2027-05-12']);
-  const old = A.intendWeek({}, HB, '2027-04-15', { mode: 'lean', lean: -1, direction: 'leaf', lever: 'climate', state: { mode: 'lean', lean: -1, leanByCrop: { pepper: -1 }, pace: 0, lastCheckin: '2027-04-15' }, at: at('2027-04-15') });
+  const old = older(HB, '2027-04-15', { mode: 'lean', lean: -1, direction: 'leaf', lever: 'climate', state: { mode: 'lean', lean: -1, leanByCrop: { pepper: -1 }, pace: 0, until: null, lastCheckin: '2027-04-15' } });
   assert.strictEqual(week(readBasil(old, LAST), DAY).weeks[HB].missed, 2);
 });
 t('a walk whose plan was never kept still counts as a walk', () => {
@@ -136,11 +138,11 @@ t('a set by hand week kept the week before holds until its day', () => {
 });
 t('the season\'s lines read each walk as it now stands, keep what was intended, and keep a declined change', () => {
   const change = { module: 'climate', what: 'day' };
-  let book = kept(K.plant({}, HA, LAST, { plantingId: tomatoes[2].plantingId, headMm: 14, at: at(LAST) }), LAST);
+  let book = kept(K.plant({}, HA, LAST, { plantingId: tomatoes[2].plantingId, headMm: 12, at: at(LAST) }), LAST);
   book = A.answerChange(A.propose(book, HA, LAST, { ...change, from: 74, to: 76, at: at(LAST) }), HA, LAST, { ...change, fate: 'declined', to: 76, at: at(LAST) });
   book = walked(book, LAST, 8, { at: at(LAST, '18:00') });   // the other phone's readings come in
   const [line, ...more] = week(book, DAY).season[HA];
-  assert.deepStrictEqual([line.read.plants, line.read.score, line.intent.lean, A.fateOf(line.changes['climate|day']), more.length], [here(HA, LAST).length, -1, 1, 'declined', 0]);
+  assert.deepStrictEqual([line.read.plants, line.read.score, line.intent.move, A.fateOf(line.changes['climate|day']), more.length], [here(HA, LAST).length, -1, null, 'declined', 0]);
 });
 t('a job answered "not yet" last week comes back once, marked; topping done on a crop since taken out does not count for the next', () => {
   let book = K.job(walked({}, LAST, 8), HA, LAST, { id: 'suckers', crop: 'tomato', reply: 'not', at: at(LAST) });
@@ -580,7 +582,7 @@ t('dayHeat read back from Houses within the week flows through current into dige
   assert.deepStrictEqual(F.digest(hbWeek.weeks[HB], hbWeek.current[HB]).changes.filter(c => c.what === 'dayHeat'), []);
 });
 t('what it gives is what the map, Tasks and Loose ends read; nothing in the plan is changed by asking', () => {
-  const book = K.problem(walked({}, MON, 8), HA, MON, { code: 'leafMold', plantingId: tomatoes[2].plantingId, at: at(MON) });
+  const book = K.problem(walked({}, MON, 7.5), HA, MON, { code: 'leafMold', plantingId: tomatoes[2].plantingId, at: at(MON) });
   const eng = engOf(book);
   const was = JSON.stringify(eng.plan);
   const signals = F.sectionSignals(eng, MON, FW.farmWeek(eng, MON));
@@ -590,7 +592,7 @@ t('what it gives is what the map, Tasks and Loose ends read; nothing in the plan
 t('one record that does not read stops no house: a plan kept without its state, a watering at no readable time', () => {
   const book = { ...reports([ran('zc', '2027-05-04T12:00:00.000Z', 20), { ...ran('zc', '2027-05-05T12:00:00.000Z', 20), at: 'noon' }]), weeks: { [`${HA}|2027-W18`]: { gardenId: HA, week: '2027-W18', intent: { mode: 'lean', lean: -1 } } } };
   const w = week(book);
-  assert.deepStrictEqual([w.weeks[HA].lean, w.valves[HB][0].lastWeek.runs], [0, 1]);
+  assert.deepStrictEqual([w.weeks[HA].move.kind, w.valves[HB][0].lastWeek.runs], ['none', 1]);
 });
 t('a row of a walk that is no reading is passed over, wherever it stands: every house keeps its week, and it takes no reading\'s place', () => {
   const bed = tomatoes[2].bedId;
@@ -667,12 +669,14 @@ t('multi-bed valves carry valveConsensus on valveLine and size with unset or dif
   const fourMin = FW.farmWeek(engOf(bookUnset, { plantings: bothFour }), DAY).weeks[HA].rows.water[0].call.minutes;
   assert.ok(diffMin > fourMin * 1.5, JSON.stringify({ diffMin, fourMin }));
 });
-t('the outlook reads the climate lever, holds the next walk and never offers a send', () => {
-  const book = walked(kept(walked({}, LAST, 8), LAST), DAY, 8);
+t('the outlook moves the air only for a climate move, holds the next walk and never offers a send', () => {
+  const book = walked(kept(walked({}, LAST, 7.5), LAST), DAY, 7.5);
   const eng = engOf(book);
   const rows = FW.climateOutlook(eng, HA, DAY, [{ date: DAY, sun: 0 }, { date: SAT, sun: 1 }]);
-  assert.strictEqual(houseA(book).lever, 'water');
-  assert.strictEqual(rows[0].lean, 0);
+  assert.strictEqual(houseA(book).move.first.lever, 'hand');
+  assert.strictEqual(rows[0].move, null);
+  const first = FW.climateOutlook(engOf(walked({}, DAY, 7.5)), HA, DAY, [{ date: DAY, sun: 1 }]);
+  assert.deepStrictEqual([first[0].move, first[0].dayF], ['close', 72]);
   assert.strictEqual(rows[1].status, 'missing-light');
   assert.ok(rows[0].nightF >= rows[0].floor && rows[2].dayF <= rows[2].ceiling);
   assert.ok(rows[0].nightF <= rows[2].nightF && rows[0].dayF <= rows[2].dayF);

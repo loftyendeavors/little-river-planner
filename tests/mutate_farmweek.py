@@ -1,9 +1,11 @@
 """Deliberate faults of a house's week (#493): each is put into a copy of the app, and the line named for it has to fail.
 
-  python3 -I mutate_farmweek.py <app> <work> <tests> <plan.json> list | node [words…]
+  python3 -I mutate_farmweek.py <app> <work> <tests> <plan.json> list | node | move [words…]
 
 The week gathered from the plan (js/farmweek.js) and the rules it rests on in js/farmcore.js and js/waterfeed.js, by
-farmweek_test.cjs and, for farmcore.js's own lines, farmcore_test.cjs. A fault names the first words of the line that has to fail.
+farmweek_test.cjs and, for farmcore.js's own lines, farmcore_test.cjs. The faults of
+the week's one move (#1011) are a set of their own, move, by one_move_test.cjs. A fault names the first words of the line that
+has to fail.
 """
 import json
 import os
@@ -39,7 +41,7 @@ faults = {
         ("midday asks at exactly 85", "farmcore.js", "d.highF > 85).sort", "d.highF >= 85).sort", "midday heat"),
         ("midday reaches back a fourth day", "farmcore.js", "d?.date >= addDays(date, -2)", "d?.date >= addDays(date, -3)", "midday heat"),
         ("midday ignores a one band disagreement", "farmcore.js", "meter.band !== balance", "false", "midday disagreement"),
-        ("midday ignores a dry-back", "farmcore.js", "steering || opts.dryBack?.includes(zoneId)", "steering", "midday disagreement"),
+        ("midday ignores a dry-back", "farmcore.js", "drying(crop) || opts.dryBack?.includes(zoneId)", "drying(crop)", "midday disagreement"),
         ("midday ignores a leak", "farmcore.js", "if (leak) reasons.push(", "if (false) reasons.push(", "a suspected leak asks"),
         ("midday flagged plants on a hot day ask for water", "farmcore.js", "return hot ? { ...row, action:", "return false ? { ...row, action:", "midday answers"),
         ("midday limp plants on wet ground ask for water", "farmcore.js", "reading: 'less', roots: true", "reading: 'more', roots: false", "midday answers"),
@@ -75,10 +77,8 @@ faults = {
         ("leak backdated repair ignores fixedOn", "farmcore.js", "if (fixedOn && (!hasFixedAt || rawEnd >= start))", "if (false && (!hasFixedAt || rawEnd >= start))", "backdated drip repair"),
         ("leak backdated repair drops legacy task tick fallback", "farmcore.js", "(tick && tick.at === row.fixedAt && isDayStr(tick.on) ? tick.on : null)", "null", "backdated drip repair"),
         ("leak backdated repair ignores farm timezone in countedDays", "farmcore.js", "lostWater(book, zoneId, x.at, tz)", "lostWater(book, zoneId, x.at)", "backdated drip repair"),
-        ("an old plan steers on past a walk made since", "farmweek.js",
-         " || (was && walk && weekOfWalk(walk) > was.week)", "", "a plan kept weeks ago"),
         ("a house set by hand is let go by a later walk", "farmweek.js",
-         "if (mode === 'hand') return { state: { ...state, lastCheckin }, last: null };", "", "a plan kept weeks ago"),
+         "...(mode === 'hand' ? { mode, until } : {}), ", "", "a week kept with only its lever"),
         ("a job tapped is a walk", "farmweek.js",
          "date, read: read.length > 0,", "date, read: true,", "a job tapped or a squeeze alone"),
         ("a past squeeze is a walk", "farmweek.js",
@@ -119,16 +119,8 @@ faults = {
          "problems: c.problems.map(named)", "problems: c.problems", "what it gives is what the map"),
         ("a planting with two marked plants counts twice", "farmcore.js",
          "w: x.w / list.filter(y => y.id === x.id).length", "w: x.w", "two marked plants of one planting"),
-        ("the week before is not read", "farmweek.js",
-         "const state = (was && was.intent.state) || {};", "const state = {};", "thin heads two weeks running"),
-        ("whether the lever worked is not asked", "farmweek.js",
-         "answered: F.answered(line, kept.read)", "answered: null", "thin heads two weeks running"),
-        ("not known moves to the next lever", "farmcore.js",
-         "if (last.answered !== false) return last.lever;", "if (last.answered) return last.lever;", "a missed walk holds last week's lever"),
-        ("the old lean comes back after two missed walks", "farmweek.js",
-         "if (missed === 2 ||", "if (missed === 9 ||", "after two missed walks"),
         ("a walk whose plan was not kept is no walk", "farmweek.js",
-         "[state.lastCheckin, walk && walk.date]", "[state.lastCheckin]", "a walk whose plan was never kept"),
+         "[lastCheckin, walk && walk.date]", "[lastCheckin]", "a walk whose plan was never kept"),
         ("a past week keeps the reading it was given", "farmweek.js",
          "        if (!read) return rec;", "        if (!read || rec.read) return rec;", "the season's lines read each walk"),
         ("last week's answers are not read", "farmweek.js",
@@ -220,20 +212,6 @@ faults = {
          " && (group.workConflict || group.chosen.status !== 'Skipped')", "", "a non-conflicting skipped run with an unreadable time"),
         ("a conflicting untimed skipped run is left out of noTime", "farmweek.js",
          "(group.workConflict || group.chosen.status !== 'Skipped')", "(group.chosen.status !== 'Skipped')", "a non-conflicting skipped run with an unreadable time"),
-        ("a steer held over a missed walk names no crop", "farmcore.js",
-         "named(leaning)", "named(plant)", "digest: a steer names"),
-        ("a steer names every crop of the house", "farmcore.js",
-         "named(leaning)", "named(week.leans)", "digest: a steer names"),
-        ("a pace held over a missed walk names no crop", "farmcore.js",
-         "week.leans.length === 1 ? week.leans : []", "[]", "digest: a steer names"),
-        ("a pace names every crop of the house", "farmcore.js",
-         "named(paced)", "named(week.leans)", "digest: a steer names"),
-        ("a crop read on its pace is said to be slow", "farmcore.js",
-         "paceRead.filter(x => x.pace === (week.pace > 0 ? 'slow' : 'fast'))", "paceRead", "digest: of two crops read"),
-        ("a pace names the crops that run the other way", "farmcore.js",
-         "x.pace === (week.pace > 0 ? 'slow' : 'fast')", "x.pace === (week.pace > 0 ? 'fast' : 'slow')", "digest: of two crops read"),
-        ("a pace held over a missed walk is said of every crop", "farmcore.js",
-         "week.leans.length === 1 ? week.leans : []", "week.leans", "digest: of two crops read"),
         ("the time in a report turned down is not read", "farmweek.js",
          "[group.chosen, ...group.reports].map", "[group.chosen, ...group.pending].map", "a watering whose first report"),
         ("the first writing is taken from the reports still open alone", "farmweek.js",
@@ -479,6 +457,47 @@ faults = {
          "    if (false && leakHeld) {",
          "farmWeek (#800 valveLine.thisWeek"),
     ],
+    # #1011: one steering move a house a week. The joined-up check (one_move_test.cjs) and the engine's own lines.
+    "move": [
+        ("a failed move is forgotten after a week", "farmweek.js", "A.movesOf(kept.season).filter(m => m.week < kept.week)", "A.movesOf(kept.season).filter(m => m.week < kept.week).slice(-1)", "three weeks running"),
+        ("a failed move is never free again", "farmcore.js", "answered === false && !left && same", "answered === false && same", "what a kept move did"),
+        ("a slow move is judged after one walk", "farmcore.js", ".slow ? 2 : 1;", ".slow ? 1 : 1;", "three weeks running"),
+        ("a move is judged however long after", "farmcore.js", "daysBetween(own.date, judge.date) <= 14 * wait", "true", "what a kept move did"),
+        ("a new planting inherits a failed move", "farmcore.js", "answered === false && !left && same", "answered === false && !left", "what a kept move did"),
+        ("nearer Balanced is no answer", "farmcore.js", "|| Math.abs(judge.v) < Math.abs(own.v)", "", "what a kept move did"),
+        ("stems beside a slider are a second look", "farmcore.js", "said.length ? said : measured", "said.concat(measured)", "a stem check that disagrees"),
+        ("stems are judged by one figure for every variety", "farmcore.js", "        const r = readPlant(e, settled, profile);", "        const r = readPlant(e, [], profile);", "stems are set against"),
+        ("the stems of Lush weeks become the normal", "farmcore.js", "        const r = readPlant(e, settled, profile);", "        const r = readPlant(e, history, profile);", "three weeks of failures with thick stems"),
+        ("the air moves in a house never read", "farmcore.js", "if (input.missed === 'never' || input.missed === 2)", "if (false)", "a problem logged with no plant"),
+        ("three warm days start over on a second walk", "farmcore.js", "addDays(begun, i)", "addDays(input.date, i)", "three warm days are three"),
+        ("a planting with no variety learns from its Lush weeks", "farmcore.js", "varieties.has(h.varietyId || null)", "varieties.has(h.varietyId)", "three weeks of failures with thick stems"),
+        ("a second reading skips a second bright day", "farmcore.js", "d.date >= begun && d.date <= weekDays[6]", "d.date >= input.date && d.date <= weekDays[6]", "Drier beds skips one"),
+        ("a week told to wait on Monday starts the move that day", "farmcore.js", "return said.speaks && said.dir", "return said.dir", "Drier beds skips one"),
+        ("a swinging probe hides a pace move", "farmcore.js", "!plant.length && !acting &&", "!plant.length &&", "digest: a move names"),
+        ("a hand move cannot be kept as a change", "advicelog.js", "word(fields.module, MOVE_LEVERS", "word(fields.module, LEVERS", "every change the summary offers"),
+        ("a stem check that disagrees is passed over", "farmcore.js", "ask.speaks = false;", "", "a stem check that disagrees"),
+        ("one pair corrects his eye", "farmcore.js", "const EYE_PAIRS = 3;", "const EYE_PAIRS = 1;", "head by slider"),
+        ("a corrected eye is not said", "farmcore.js", "${eye ? `, by your eye as", "${false ? `, by your eye as", "houseMove case 1"),
+        ("grape is steered as full size", "farmcore.js", "/cherry|grape/", "/cherry/", "grape Lush"),
+        ("slow growth moves the air while a crop waits", "farmcore.js", "!up.length && !off.length && !disagree.length", "!up.length", "pace: clusters below"),
+        ("slow growth warms a house already too hot", "farmcore.js", "        off: c => settlingReason(c) || hotHouseReason(c)\n      }\n    ],\n    fast:", "        off: settlingReason\n      }\n    ],\n    fast:", "slow growth with every crop"),
+        ("a pace names the crop that is on its pace", "farmcore.js", "x.pace === read.pace", "x.pace !== read.pace", "digest: a move names"),
+        ("a pace step takes the low end of its range", "farmcore.js", "(value[0] + value[1]) / 2 : value", "value[0] : value", "pace: clusters below"),
+        ("three days last the week", "farmcore.js", "(!first.lands.days || first.lands.days.includes(date))", "true", "three days, then back"),
+        ("a water move leans every valve", "farmcore.js", "steering('water') && acting.lands.zoneId === z.id", "steering('water')", "crops that pull apart: full size"),
+        ("a hand move is not on To do", "farmcore.js", "if (steering('hand') || (", "if ((", "a hand move"),
+        ("a feed move with no tank is not asked of him", "farmcore.js", "tasks.push({ kind: 'fill', ...byHand })", "tasks.push()", "a move no controller"),
+        ("the words give the guide's figure where a limit takes some off", "farmcore.js", "airOf.get(id).room ? airOf.get(id).real : airOf.get(id).step", "airOf.get(id).step", "three days, then back"),
+        ("a move that changes nothing is offered", "farmcore.js", "if (!ruledOut && air && !air.room)", "if (false)", "thin heads read"),
+        ("cooler days go under a dull day's venting", "farmcore.js", "step.day < 0 && !step.night ?", "false ?", "thin heads read"),
+        ("the summary names every crop", "farmcore.js", "cropsOf([crop])} are ${doing}", "cropsOf(Object.keys(move.looks))} are ${doing}", "digest: a move names"),
+        ("clusters are thinned in a week told to wait", "farmcore.js", "if (move.kind === 'move' && move.first.id === 'fewer')", "if (toFruit('tomato'))", "crop work: clusters"),
+        ("the record has no hand moves", "advicelog.js", "[...LEVERS, 'hand']", "[...LEVERS]", "a hand move"),
+        ("the record turns the move about", "advicelog.js", "dir: word(move.lead.dir", "dir: -word(move.lead.dir", "a climate move"),
+        ("the midday look forgets an older week", "farmcore.js", "kept.lever === 'water' && kept.direction === 'fruit'", "false", "the midday look for a dry-back"),
+        ("Water's season calls a failed move worked", "waterseason.js", "ans === true ? 'Worked' : ans === false ? 'No change'", "ans === false ? 'Worked' : ans === true ? 'No change'", "Water’s season judges"),
+        ("an older week loses its title", "waterseason.js", "Boolean(move || (intent.lever && intent.direction)", "Boolean(move || (false)", "a week kept before the move was"),
+    ],
 }
 if mode == "list":
     print(json.dumps({k: len(v) for k, v in faults.items()}))
@@ -494,7 +513,8 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
     (copy / "tests").mkdir()
     season = Path("docs/data/houses-climate-2026")   # the 2026 record the season lines read
     shutil.copytree(tests.parent / season, copy / season)
-    checks = [copy / "tests" / name for name in ("farmweek_test.cjs", "farmcore_test.cjs")]
+    checks = [copy / "tests" / name for name in (("one_move_test.cjs", "farmcore_test.cjs") if mode == "move" else ("farmweek_test.cjs", "farmcore_test.cjs"))]
+    shutil.copy2(tests / "plan_shape.cjs", copy / "tests" / "plan_shape.cjs")   # the joined-up check reads the plan's shape
     for check in checks:
         shutil.copy2(tests / check.name, check)
 
