@@ -780,7 +780,7 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
@@ -811,6 +811,26 @@
                   }
                 }
               }
+              if (row.places !== undefined) {
+                if (!Array.isArray(row.places) || !row.places.length) {
+                  note(`${here}.places`, 'a problem names places that are not a list');
+                } else {
+                  for (const pl of row.places) {
+                    if (!isObj(pl)) {
+                      note(`${here}.places`, 'a problem has a place that is not a bed and spot');
+                      continue;
+                    }
+                    if (typeof pl.bedId !== 'string' || !pl.bedId.trim()) {
+                      note(`${here}.places`, 'a problem place names a bed that is not text');
+                    } else if (!beds.has(pl.bedId)) {
+                      note(`${here}.places`, `a problem place names a bed that is not there (${pl.bedId})`);
+                    }
+                    if (!['door', 'middle', 'back'].includes(pl.spot)) {
+                      note(`${here}.places`, `a problem place names an unknown spot in the bed (${pl.spot})`);
+                    }
+                  }
+                }
+              }
               if (row.spots !== undefined && (!Array.isArray(row.spots) || row.spots.some(s => !['door', 'middle', 'back'].includes(s)))) {
                 note(`${here}.spots`, 'a problem names an unknown spot in the bed');
               }
@@ -819,6 +839,29 @@
               }
               if (row.photos !== undefined && (!Array.isArray(row.photos) || row.photos.length > 3 || row.photos.some(p => typeof p !== 'string' || !p.trim()))) {
                 note(`${here}.photos`, 'a problem has an invalid photo list or more than three photos');
+              }
+            }
+            if (part === 'answers') {
+              if (typeof row.walk !== 'string' || !row.walk.includes('|')) {
+                note(`${here}.walk`, 'an answer does not name the walk it answers');
+              } else {
+                const idx = row.walk.lastIndexOf('|');
+                const originGarden = row.walk.slice(0, idx);
+                const originDay = row.walk.slice(idx + 1);
+                if (!originGarden || (walk.gardenId && originGarden !== walk.gardenId)) {
+                  note(`${here}.walk`, 'an answer names a walk from another house');
+                }
+                if (!(originDay.length === 10 && isDay(originDay))) {
+                  note(`${here}.walk`, `an answer names a walk day that does not read as one (${originDay})`);
+                } else if (dated && walk.date < originDay) {
+                  note(`${here}.walk`, 'an answer is dated before the problem was found');
+                }
+              }
+              if (typeof row.find !== 'string' || !row.find.trim()) {
+                note(`${here}.find`, 'an answer does not name the problem');
+              }
+              if (!['gone', 'better', 'same', 'worse'].includes(row.answer)) {
+                note(`${here}.answer`, `an answer is not gone, better, same or worse (${row.answer})`);
               }
             }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);

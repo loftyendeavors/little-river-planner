@@ -195,7 +195,112 @@
     })();
     return stop;
   }
-  const api = { resolve, state, install, listen, canRecord, record };
+  const UNITS = /^(?:weeks?|days?|months?|years?|hours?|ft|feet|in|inch(?:es)?|lb|lbs|pounds?|oz|seeds?|grams?|g|plants?|trays?|heads?|bunch(?:es)?|stems?|boxes?|cases?|degrees?|f|c)\b/;
+  /** Resolve a bed named on its own ("and Front Field South 5?", "and bed 5?", "next bed")
+   *  or embedded inside a question ("When is Front Field South 5 ready?").
+   *  Returns { bed, only, rest } or { gap: true, message, only } or null. */
+  function spot(text, eng, anchor) {
+    if (!eng || !eng.plan) return null;
+    const raw = normal(text)
+      .replace(/^(?:hey )?scout /, '')
+      .replace(/^please /, '')
+      .replace(/ please$/, '');
+    if (!raw) return null;
+    const active = eng.plan.beds.filter(b => b.active !== false && eng.gardenOf(b) && eng.gardenOf(b).active !== false);
+    if (!active.length) return null;
+    const garden = b => eng.gardenOf(b).name;
+    const ordered = id => active
+      .filter(b => b.gardenId === id)
+      .sort((a, b) => String(a.bed).localeCompare(String(b.bed), undefined, { numeric: true }));
+    const numOf = tok => {
+      const i = numbers.indexOf(tok);
+      return i >= 0 ? String(i) : tok;
+    };
+    const matchBed = (beds, tok) => {
+      const want = [tok, numOf(tok)];
+      return beds.find(b => want.includes(normal(b.bed)));
+    };
+    const anchorBed = anchor ? active.find(b => b.id === anchor) : null;
+
+    // 1. "next bed" / "and the next bed" / "previous bed"
+    const step = /^(?:(?:and|what about|how about) )?(?:the )?(next|previous|prior) bed$/.exec(raw);
+    if (step) {
+      if (!anchorBed) return null;
+      const list = ordered(anchorBed.gardenId);
+      const next = step[1] === 'next';
+      const target = list[list.indexOf(anchorBed) + (next ? 1 : -1)];
+      if (!target) {
+        return {
+          gap: true,
+          only: true,
+          message: garden(anchorBed) + ' bed ' + anchorBed.bed + ' is the ' + (next ? 'last' : 'first') + ' bed.',
+        };
+      }
+      return { bed: target, only: true, rest: '' };
+    }
+
+    // Active gardens indexed by normalized name (longest first so "Front Field South" beats "Front Field").
+    const gardens = [];
+    const seenG = new Set();
+    for (const b of active) {
+      if (seenG.has(b.gardenId)) continue;
+      seenG.add(b.gardenId);
+      const g = eng.gardenOf(b);
+      const gNorm = normal(g.name);
+      gardens.push({ g, norm: gNorm, beds: ordered(g.id) });
+    }
+    gardens.sort((a, b) => b.norm.length - a.norm.length);
+
+    // 2. Place-only utterance: "[and|what about|how about] [the] <garden> [bed [number]] <id>"
+    //    or (with anchor and a follow-up connector) "[and|what about|how about] [bed [number]] <id>"
+    const follow = /^(and|what about|how about) (?:the )?(.+)$/.exec(raw);
+    const body = follow ? follow[2].trim() : raw;
+    for (const entry of gardens) {
+      const esc = entry.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const m = new RegExp('^' + esc + ' (?:bed (?:number )?)?([a-z0-9]+)$').exec(body) ||
+        new RegExp('^(?:bed (?:number )?)?([a-z0-9]+) in (?:the )?' + esc + '$').exec(body);
+      if (m) {
+        const hit = matchBed(entry.beds, m[1]);
+        if (hit) return { bed: hit, only: true, rest: '' };
+        return {
+          gap: true,
+          only: true,
+          message: entry.g.name + ' has ' + entry.beds.length + (entry.beds.length === 1 ? ' bed' : ' beds') + ' in the plan, and no bed ' + m[1] + '.',
+        };
+      }
+    }
+    if (follow && anchorBed) {
+      const m = /^(?:bed (?:number )?)?([a-z0-9]+)$/.exec(body);
+      if (m && (/^\d+$/.test(m[1]) || numbers.includes(m[1]))) {
+        const mine = ordered(anchorBed.gardenId);
+        const hit = matchBed(mine, m[1]);
+        if (hit) return { bed: hit, only: true, rest: '' };
+        return {
+          gap: true,
+          only: true,
+          message: garden(anchorBed) + ' has ' + mine.length + (mine.length === 1 ? ' bed' : ' beds') + ' in the plan, and no bed ' + m[1] + '.',
+        };
+      }
+    }
+
+    // 3. Bed mentioned inside a question: e.g. "When is Front Field South 5 ready?", "How many tomato plants in House A bed 2?"
+    for (const entry of gardens) {
+      const esc = entry.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp('(?:^| )(?:(?:in|on|for|at|from|of) )?(?:the )?' + esc + ' (bed (?:number )?)?([a-z0-9]+)(?= |$)');
+      const m = re.exec(raw);
+      if (!m) continue;
+      const after = raw.slice(m.index + m[0].length).trim();
+      if (!m[1] && UNITS.test(after)) continue;
+      const hit = matchBed(entry.beds, m[2]);
+      if (hit) {
+        const rest = (raw.slice(0, m.index) + ' ' + raw.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim();
+        return { bed: hit, only: false, rest };
+      }
+    }
+    return null;
+  }
+
+  const api = { resolve, spot, state, install, listen, canRecord, record };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFRiverWalk = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -6,7 +6,8 @@
  *   walks."<gardenId>|<day>"   one house on one day:
  *     plants    by planting and marked plant (1 to 3: the stem check reads three)  soil    by water zone, or by bed where no zone is set
  *               signs: the second signs seen on it, by the farm model's own ids (farmcore.SECOND_SIGNS)
- *     problems  by id (beds, spots, height on plant, up to three photos), or older rows by problem and place   jobs    his one-tap answer, by job and crop
+ *     problems  by id (places [{ bedId, spot }] with derived beds, or older rows by beds/spots or problem and place; up to three photos)
+ *     answers   one row per prior find asked again: { walk, find, answer, at } (gone, better, same, worse)   jobs    his one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
  *   tasks."<id>"   his own tasks: the words (body) and the tick, each with its own time, so a tick and a rewording both stand
@@ -29,6 +30,15 @@
   const SPOTS = ['door', 'middle', 'back'];
   const LEVELS = ['low', 'mid', 'top'];
   const MAX_PHOTOS = 3;
+  const ANSWERS = ['gone', 'better', 'same', 'worse'];
+  const GONE_TO_CLOSE = 1;
+  // Fruit scars/splits (old fruit cannot heal), non-wilt physiological disorders, and drip observations are not asked again.
+  const NOT_ASKED_AGAIN = [
+    'edema', 'aerialRoots', 'bullish', 'leafRoll',
+    'blossomEndRot', 'cracking', 'catface', 'blotchy',
+    'sunscald', 'zipper', 'puffy', 'blossomDrop', 'crooked', 'fruitYellow',
+    'other', 'drySpot', 'puddle'
+  ];
 
   function need(raw, what) {
     const value = text(raw);
@@ -173,31 +183,171 @@
     }
     return out;
   }
+  function placesFrom(raw) {
+    if (!Array.isArray(raw) || !raw.length) {
+      throw Error('Choose at least one bed and spot for the problem.');
+    }
+    const byBed = new Map();
+    for (const item of raw) {
+      if (!isObj(item) || typeof item.bedId !== 'string' || !text(item.bedId)) {
+        throw Error('Choose each bed from the house.');
+      }
+      const bedId = text(item.bedId);
+      const spot = word(item.spot, SPOTS, 'where in the bed');
+      if (!byBed.has(bedId)) {
+        byBed.set(bedId, new Set());
+      }
+      byBed.get(bedId).add(spot);
+    }
+    const places = [];
+    const beds = [];
+    for (const [bedId, spotSet] of byBed) {
+      beds.push(bedId);
+      for (const spot of SPOTS) {
+        if (spotSet.has(spot)) {
+          places.push({ bedId, spot });
+        }
+      }
+    }
+    return { places, beds };
+  }
+  /** The one way to read where a find is: `places` when there; else an older row's `beds` by `spots`, or whole beds (`spot: null`). */
+  function placesOf(row) {
+    if (!isObj(row)) {
+      return [];
+    }
+    if (Array.isArray(row.places) && row.places.length) {
+      const byBed = new Map();
+      for (const item of row.places) {
+        if (!isObj(item) || typeof item.bedId !== 'string' || !text(item.bedId) || !SPOTS.includes(item.spot)) {
+          continue;
+        }
+        const bedId = text(item.bedId);
+        if (!byBed.has(bedId)) {
+          byBed.set(bedId, new Set());
+        }
+        byBed.get(bedId).add(item.spot);
+      }
+      const out = [];
+      for (const [bedId, spotSet] of byBed) {
+        for (const spot of SPOTS) {
+          if (spotSet.has(spot)) {
+            out.push({ bedId, spot });
+          }
+        }
+      }
+      return out;
+    }
+    const rawBeds = Array.isArray(row.beds) && row.beds.length
+      ? row.beds
+      : (typeof row.bedId === 'string' && text(row.bedId) ? [row.bedId] : []);
+    const beds = [];
+    for (const b of rawBeds) {
+      if (typeof b === 'string' && text(b) && !beds.includes(text(b))) {
+        beds.push(text(b));
+      }
+    }
+    if (!beds.length) {
+      return [];
+    }
+    const rawSpots = Array.isArray(row.spots) ? row.spots : [];
+    const spots = SPOTS.filter(s => rawSpots.includes(s));
+    const out = [];
+    for (const bedId of beds) {
+      if (spots.length) {
+        for (const spot of spots) {
+          out.push({ bedId, spot });
+        }
+      } else {
+        out.push({ bedId, spot: null });
+      }
+    }
+    return out;
+  }
   function problem(book, gardenId, day, fields) {
-    if (!isObj(fields)) throw Error('Choose the problem.');
+    if (!isObj(fields)) {
+      throw Error('Choose the problem.');
+    }
     const walkKey = keyOf(gardenId, day);
     const row = { code: word(fields.code, [...Object.keys(F.PROBLEMS), 'drySpot', 'puddle'], 'the problem') };
-    if (given(fields.id)) row.id = need(fields.id, 'an id for the problem');
-    for (const key of ['plantingId', 'bedId', 'varietyId', 'note']) if (text(fields[key])) row[key] = text(fields[key]);
-    if (given(fields.severity)) row.severity = word(fields.severity, Object.keys(F.SEVERITY), 'how much of it');
-    if (fields.beds !== undefined && fields.beds !== null) {
-      if (!Array.isArray(fields.beds)) throw Error('Choose the beds as a list.');
-      const beds = [];
-      for (const b of fields.beds) {
-        if (typeof b !== 'string' || !text(b)) throw Error('Choose each bed from the house.');
-        const bed = text(b);
-        if (!beds.includes(bed)) beds.push(bed);
+    if (given(fields.id)) {
+      row.id = need(fields.id, 'an id for the problem');
+    }
+    for (const key of ['plantingId', 'bedId', 'varietyId', 'note']) {
+      if (text(fields[key])) {
+        row[key] = text(fields[key]);
       }
-      if (beds.length) row.beds = beds;
     }
-    if (fields.spots !== undefined && fields.spots !== null) {
-      if (!Array.isArray(fields.spots)) throw Error('Choose where in the bed: ' + SPOTS.join(', ') + '.');
-      const spots = [...new Set(fields.spots.map(s => word(s, SPOTS, 'where in the bed')))];
-      if (spots.length) row.spots = spots;
+    if (given(fields.severity)) {
+      row.severity = word(fields.severity, Object.keys(F.SEVERITY), 'how much of it');
     }
-    if (given(fields.level)) row.level = word(fields.level, LEVELS, 'where on the plant');
+    const hasPlaces = fields.places !== undefined && fields.places !== null;
+    const hasBeds = fields.beds !== undefined && fields.beds !== null;
+    const hasSpots = fields.spots !== undefined && fields.spots !== null;
+    if (hasPlaces && (hasBeds || hasSpots)) {
+      throw Error('Choose places, or beds and spots, not both.');
+    }
     const id = row.id || (row.code + '|' + (row.plantingId || row.bedId || 'house'));
     const was = mapOf(mapOf(mapOf(book && book.walks)[walkKey]).problems)[id];
+    if (hasPlaces) {
+      const pair = placesFrom(fields.places);
+      row.places = pair.places;
+      row.beds = pair.beds;
+    } else {
+      if (hasBeds) {
+        if (!Array.isArray(fields.beds)) {
+          throw Error('Choose the beds as a list.');
+        }
+        const beds = [];
+        for (const b of fields.beds) {
+          if (typeof b !== 'string' || !text(b)) {
+            throw Error('Choose each bed from the house.');
+          }
+          const bed = text(b);
+          if (!beds.includes(bed)) {
+            beds.push(bed);
+          }
+        }
+        if (beds.length) {
+          row.beds = beds;
+        }
+      }
+      if (hasSpots) {
+        if (!Array.isArray(fields.spots)) {
+          throw Error('Choose where in the bed: ' + SPOTS.join(', ') + '.');
+        }
+        const spots = [...new Set(fields.spots.map(s => word(s, SPOTS, 'where in the bed')))];
+        if (spots.length) row.spots = spots;
+      }
+      if (!hasBeds && !hasSpots && !row.bedId && row.id && isObj(was)) {
+        if (typeof was.bedId === 'string' && text(was.bedId)) {
+          row.bedId = text(was.bedId);
+        }
+        if (Array.isArray(was.places) && was.places.length) {
+          const kept = placesOf(was);
+          if (kept.length) {
+            row.places = kept;
+            row.beds = [...new Set(kept.map(p => p.bedId))];
+          }
+        } else {
+          if (Array.isArray(was.beds) && was.beds.length) {
+            const beds = was.beds.filter(b => typeof b === 'string' && text(b)).map(text);
+            if (beds.length) {
+              row.beds = [...new Set(beds)];
+            }
+          }
+          if (Array.isArray(was.spots) && was.spots.length) {
+            const spots = was.spots.filter(s => SPOTS.includes(s));
+            if (spots.length) {
+              row.spots = [...new Set(spots)];
+            }
+          }
+        }
+      }
+    }
+    if (given(fields.level)) {
+      row.level = word(fields.level, LEVELS, 'where on the plant');
+    }
     const hasPhotos = fields.photos !== undefined;
     const hasPhoto = fields.photo !== undefined;
     if (hasPhotos && fields.photos !== null) {
@@ -207,7 +357,9 @@
         row.photo = list[0];
       }
     } else if (hasPhoto) {
-      if (text(fields.photo)) row.photo = text(fields.photo);
+      if (text(fields.photo)) {
+        row.photo = text(fields.photo);
+      }
     } else if (!hasPhotos && row.id && isObj(was)) {
       if (Array.isArray(was.photos) && was.photos.length) {
         const kept = was.photos.filter(p => typeof p === 'string' && text(p)).map(text);
@@ -220,6 +372,44 @@
       }
     }
     return keep(book, gardenId, day, 'problems', id, row, fields.at);
+  }
+  function findOnWalk(book, walkKey, findId) {
+    const probs = mapOf(mapOf(mapOf(book && book.walks)[walkKey]).problems);
+    if (isObj(probs[findId])) {
+      return { key: findId, row: probs[findId] };
+    }
+    for (const [key, row] of Object.entries(probs)) {
+      if (isObj(row) && row.id === findId) {
+        return { key, row };
+      }
+    }
+    return null;
+  }
+  function askedAgain(code) {
+    return typeof code === 'string' && Boolean(F.PROBLEMS[code]) && !NOT_ASKED_AGAIN.includes(code);
+  }
+  /** Keep an answer (gone, better, same, worse) on today's walk for an earlier find, without editing the find itself. */
+  function answer(book, gardenId, day, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose an answer for the problem.');
+    }
+    keyOf(gardenId, day);
+    const originWalk = need(fields.walk, 'the walk where the problem was found');
+    const origin = parseWalkKey(originWalk);
+    if (origin.gardenId !== gardenId) {
+      throw Error('Choose a problem from this house.');
+    }
+    if (day < origin.day) {
+      throw Error('Enter a day on or after the problem was found.');
+    }
+    const findId = need(fields.find, 'the problem');
+    const hit = findOnWalk(book, originWalk, findId);
+    if (!hit) {
+      throw Error('Choose a problem that is still on that walk.');
+    }
+    const ans = word(fields.answer, ANSWERS, 'how the problem looks');
+    const id = originWalk + '|' + hit.key;
+    return keep(book, gardenId, day, 'answers', id, { walk: originWalk, find: hit.key, answer: ans }, fields.at);
   }
   // A clear check is not a dismissal. It must never replace a find, even on the same valve and day.
   function leak(book, gardenId, day, fields) {
@@ -400,7 +590,73 @@
     return out;
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, keyOf, plant, soil, drain, problem, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  /** Finds still open before `day` in one house, oldest first, each with its places and last answer/day. Worked out every time, never stored. */
+  function openFinds(book, gardenId, day) {
+    keyOf(gardenId, day);
+    const prior = walks(book, gardenId).filter(w => w.date < day);
+    const out = [];
+    for (const w of prior) {
+      const originWalk = w.gardenId + '|' + w.date;
+      const entries = Object.entries(mapOf(w.problems))
+        .filter(([, r]) => isObj(r))
+        .sort(([ka, a], [kb, b]) => {
+          const ta = typeof a.at === 'string' ? Date.parse(a.at) : NaN;
+          const tb = typeof b.at === 'string' ? Date.parse(b.at) : NaN;
+          if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) {
+            return ta - tb;
+          }
+          return ka.localeCompare(kb);
+        });
+      for (const [findKey, findRow] of entries) {
+        if (!askedAgain(findRow.code)) {
+          continue;
+        }
+        let consecutiveGone = 0;
+        let lastAnswer = null;
+        let lastDay = null;
+        for (const aw of prior) {
+          if (aw.date < w.date) {
+            continue;
+          }
+          for (const ansRow of rows(aw.answers)) {
+            if (ansRow.walk !== originWalk) {
+              continue;
+            }
+            if (ansRow.find !== findKey && !(findRow.id && ansRow.find === findRow.id)) {
+              continue;
+            }
+            if (!ANSWERS.includes(ansRow.answer)) {
+              continue;
+            }
+            lastAnswer = ansRow.answer;
+            lastDay = aw.date;
+            if (ansRow.answer === 'gone') {
+              consecutiveGone += 1;
+            } else {
+              consecutiveGone = 0;
+            }
+          }
+        }
+        if (consecutiveGone >= GONE_TO_CLOSE) {
+          continue;
+        }
+        out.push({
+          walk: originWalk,
+          find: findKey,
+          date: w.date,
+          code: findRow.code,
+          places: placesOf(findRow),
+          severity: findRow.severity || null,
+          row: untimed(findRow),
+          lastAnswer,
+          lastDay
+        });
+      }
+    }
+    return out;
+  }
+
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, keyOf, plant, soil, drain, problem, placesOf, answer, openFinds, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);
