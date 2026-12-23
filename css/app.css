@@ -1394,6 +1394,8 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-quick button:hover { opacity: 0.9; }
 .tk-quick.each button { background: var(--tk-soft); color: var(--ink) !important; }
 .tk-quick button:active { transform: scale(0.97); }
+.tk-also { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-in); font-size: var(--type-13); cursor: pointer; }
+body.phone .tk-also { min-height: var(--control-phone); }
 .tk-calhead { display: flex; align-items: center; gap: var(--space-4); }
 .tk-calhead b { flex: 1; font-size: var(--type-15); font-weight: 700; }
 .tk-calhead button { width: 30px; height: 30px; border-radius: var(--corner-pill); border: 0; background: none; font-size: var(--type-18) !important; font-weight: 600 !important; }
