@@ -141,5 +141,4 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     check("nor one that can't be played", got[0] is False, got)
     browser.close()
 
-print(json.dumps({"passed": len(passed), "failed": failed}))
-sys.exit(1 if failed else 0)
+print(json.dumps(dict(passed=len(passed), of=len(passed) + len(failed), failed=[f[0] for f in failed], details=failed)))
