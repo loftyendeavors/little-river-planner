@@ -3,7 +3,7 @@
  * into the planner, its look kept as far as the planner's scale allows (his word, Dec 16, 2026): the flat scene, the dials, the charts.
  * It asks the service five things (/houses/status, /now, /hours, /night, /weather), and a sixth, /settings, where the service says it takes
  * changes; until then what a controller is set to comes with its reading (/now, `set`) and is only shown; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, one-press owner sends, and two-press Autopilot suggestions) and
- * js/climateboard.js (Autopilot on the main page and each open house's controls); what stands in a house is js/climategear.js. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
+ * js/climateboard.js (Autopilot on the main page and each open house's controls); what stands in a house is set up on js/climatesetup.js. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
  * It asks every 5 minutes while the page is on screen and not at all when it is hidden, behind another tab, or switched off.
  * It stands on the planner's own parts and scale (DESIGN.md); what is its own is under "Climate" in css/app.css.
  */
@@ -141,12 +141,13 @@
   const arrow = (id, way, label) => `<button type="button" class="icon-btn" id="${id}" aria-label="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ARROW[way]}"/></svg></button>`;
   const FRAME = `
     <header class="cl-head" id="clHead">
-      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div><div class="seg" id="clPages" role="group" aria-label="What to show"><button type="button" data-page="now" data-hook="climate-page-now">Now</button><button type="button" data-page="season" data-hook="climate-page-season">Season</button></div></div>
+      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div><div class="seg" id="clPages" role="group" aria-label="What to show"><button type="button" data-page="now" data-hook="climate-page-now">Now</button><button type="button" data-page="season" data-hook="climate-page-season">Season</button><button type="button" data-page="setup" data-hook="climate-page-setup">Setup</button></div></div>
       <button type="button" class="btn quiet cl-read" id="clRead" data-hook="climate-read" title="When the greenhouses were last read. Press to look again."><i class="cl-dot" id="clReadDot"></i><span id="clReadT" role="status"></span></button>
     </header>
     <div class="cl-desk" id="clDesk">
       <div class="card cl-note" id="clNote" role="status" data-hook="climate-note" hidden><span id="clNoteT"></span><button type="button" class="btn" id="clNoteB" hidden></button></div>
       <div class="cs" id="clSeason" aria-label="Last season, and the next" hidden></div>
+      <div class="cs cset" id="clSetup" aria-label="What each greenhouse has" hidden></div>
       <div class="cl-all" id="clAll" hidden>
         <section class="card cl-brief" id="clBrief" aria-label="What matters most now" data-hook="climate-headline"></section>
         <div class="card cl-figs" id="clFigs" role="group" aria-label="The farm’s figures"></div>
@@ -188,7 +189,7 @@
     ['Close up the house', 'For wind: vents, louvers and fans off in one press, and a drying cycle with them. The heat is not touched. It stays closed until you open it up again.'],
     ['Autopilot', 'Suggest: what the rules would set, for you to use or leave. Autopilot: the set points follow the light by themselves, inside limits; everything else still asks you.'],
     ['Choose switches', 'Puts the ones you do not use out of sight. A hidden one still works, and shows itself while it runs or if something is wrong.'],
-    ['Equipment', 'What stands in each house and what works it. The controls follow it.'],
+    ['Setup', 'What each house has: heat, air, doors, cloth and size. Change it there. The controls follow it.'],
     ['Lock settings', 'Blocks every change sent from here to that house. The house keeps running on the settings it has.'],
     ['Dew point', 'Water condenses on anything at or below this temperature: leaves, fruit, the covering. The closer the air is to it, the wetter the house. Over 85% humidity is marked in blue.'],
     ['The headline', 'What matters most now and what to do, by a fixed order: a house in trouble, wind, the night, the day. The × puts it away until something else matters more, or until tomorrow; a short line of it stays beside the figures.'],
@@ -237,18 +238,19 @@
         render();
       }
     });
-    for (const b of $('#clPages').children) b.addEventListener('click', () => SEASON.show(b.dataset.page === 'season'));
-    GEAR = root.LRFClimateGear.start({
-      houseOf,
-      gear: h => h.gear,
-      put(id, kind, fields) {
-        sayOf(id, r => root.LRFHouseControls.putThing(r, (saved() || {})[id], kind, fields, stamp()));
-      },
-      free(id, output, kind) {
-        sayOf(id, r => root.LRFHouseControls.freeOutput(r, (saved() || {})[id], output, kind, stamp()));
-      },
-      runner: (h, key) => (h.settings && h.settings.run && !SET.look(h) ? BOARD.runner(h, { id: key, kind: key[0] === 'h' ? 'heat' : 'cool', keys: [key], name: root.LRFHouseControls.CODE[key] }, () => turnTo('controls')) : null)
+    SETUP = root.LRFClimateSetup.start({
+      host: $('#clSetup'),
+      App,
+      saved,
+      write,
+      stamp,
+      names: () => Object.fromEntries(sortedHouses().map(h => [h.id, viewName(h)])),
+      onShow() {
+        closeHouse(true);
+        render();
+      }
     });
+    for (const b of $('#clPages').children) b.addEventListener('click', () => turnPage(b.dataset.page));
     BOARD = root.LRFClimateBoard.start({
       set: SET,
       pilot: $('#clPilot'),
@@ -261,9 +263,7 @@
       open: openHouse,
       gear: h => h.gear,
       equipment(id, port, kind) {
-        if (port) GEAR.port(port === 'vent' ? 'vent3' : port);
-        else GEAR.pick(kind);
-        openHouse(id, 'gear');
+        turnPage('setup', id, kind || (port ? (port[0] === 'h' ? (houseOf(id).gear.boiler ? 'boiler' : 'heater') : port[0] === 'c' ? 'louvers' : 'ridge') : ''));
       },
       wind: windAhead,
       hidden: id => HIDDEN.at(id),
@@ -292,7 +292,16 @@
   let WEATHER = null;       // the weather's tiles, bar and sheet, once the frame stands (js/climateweather.js)
   let SET = null;           // what is changed and not yet sent, and a house's set points in their block (js/climateset.js)
   let BOARD = null;         // the panel of switches, and an open house's controls (js/climateboard.js)
-  let GEAR = null;          // what stands in a house, on its Equipment page (js/climategear.js)
+  let SETUP = null;         // what each house has, set up and changed (js/climatesetup.js)
+  const paged = () => SEASON.isOn() || SETUP.isOn();   // a page of its own stands where the houses do
+  /** Now, Season or Setup; for Setup, the house and the thing to open. */
+  function turnPage(page, id, kind) {
+    const from = id || CD.id || (SEASON.isOn() && SEASON.house() !== 'all' ? SEASON.house() : FOCUS.id);
+    if (page !== 'setup') SETUP.show(false);
+    if (page !== 'season') SEASON.show(false);
+    if (page === 'setup') SETUP.show(true, from, kind);
+    if (page === 'season') SEASON.show(true);
+  }
   /* small notes by house, kept in this browser: the day to be reminded of an output left off, and the switches put away. What stands in a house
    * and what is joined to nothing were kept here too until the plan had a place for them: takeIn() moves them there. */
   const notes = key => {
@@ -327,10 +336,6 @@
   const stamp = () => new Date().toISOString();
   /** The record written by the ordinary change path, so it can be undone and two devices see it. The map is never taken away, only emptied (js/merge.js). */
   const write = (houses, label) => App.commit(label, [{ kind: 'own', key: 'houses', before: saved() || {}, after: houses }], { unchecked: true });
-  function sayOf(id, change) {
-    const house = change(root.LRFHousesData.find(r => r.id === id));
-    if (house) write({ ...saved(), [id]: house }, 'Greenhouse equipment');
-  }
   /** What this browser held of the houses goes into the plan, once. Its own copy goes only after the plan has been saved. */
   let took = false;
   function takeIn() {
@@ -366,15 +371,18 @@
     const said = note(), any = !!live.now && live.status && live.status.configured === true;
     $('#clBack').hidden = !phone();
     $('#clViews').hidden = $('#clPages').hidden = !any;
-    if (!any) SEASON.show(false);
+    if (!any) {
+      SEASON.show(false);
+      SETUP.show(false);
+    }
     $('#clNote').hidden = !said;
     if (said) {
       setText($('#clNoteT'), said.text);
       $('#clNoteB').hidden = !said.act;
       setText($('#clNoteB'), said.act === 'signin' ? 'Cloud sync…' : 'Try again');
     }
-    for (const id of ['#clAll', '#clTime']) $(id).hidden = !any || SEASON.isOn();
-    for (const b of $('#clPages').children) b.setAttribute('aria-pressed', String((b.dataset.page === 'season') === SEASON.isOn()));
+    for (const id of ['#clAll', '#clTime']) $(id).hidden = !any || paged();
+    for (const b of $('#clPages').children) b.setAttribute('aria-pressed', String(b.dataset.page === (SETUP.isOn() ? 'setup' : SEASON.isOn() ? 'season' : 'now')));
     $('#clRead').hidden = !any;
     if (!any) {
       closeHouse(true);
@@ -428,9 +436,9 @@
     } else SCN.sync();
     if (CD.id) {
       fillHouse(houseOf(CD.id));
-      if (CD.tab === 'gear') GEAR.page(houseOf(CD.id));
     }
     drawAutopilot();
+    SETUP.draw();
     dirty = true;
     kick();
     setTimeout(takeIn);   // not in the middle of a drawing: a change redraws the page
@@ -445,6 +453,10 @@
     $('#clReadDot').className = 'cl-dot ' + (quiet ? 'silent' : age > H.OLD ? 'watch' : 'ok');
     setText($('#clReadT'), quiet ? 'No signal' : 'Updated ' + ago(age));
   }
+  function setupOf(id) {
+    SETUP.turn(id);
+    fillViews();
+  }
   function seasonOf(id) {
     SEASON.turn(id);
     fillViews();
@@ -457,7 +469,7 @@
   }
   /** The switch of houses: all of them, or the one that is open. One that needs something says so with a dot. */
   function fillViews() {
-    const nav = $('#clViews'), want = ['all', ...sortedHouses().map(h => h.id)];
+    const nav = $('#clViews'), setup = SETUP.isOn(), want = setup ? SETUP.houses() : ['all', ...sortedHouses().map(h => h.id)];
     if ([...nav.children].map(b => b.dataset.id).join() !== want.join()) {
       clr(nav);
       for (const id of want) {
@@ -466,16 +478,16 @@
         b.dataset.id = id;
         b.dataset.hook = 'climate-house';
         b.append(el('span'), el('i', 'cl-dot'));
-        b.addEventListener('click', () => (SEASON.isOn() ? seasonOf(id) : id === 'all' ? closeHouse() : openHouse(id)));
+        b.addEventListener('click', () => (SETUP.isOn() ? setupOf(id) : SEASON.isOn() ? seasonOf(id) : id === 'all' ? closeHouse() : openHouse(id)));
       }
     }
     for (const b of nav.children) {
-      const id = b.dataset.id, all = id === 'all', h = houseOf(id), [word, dot] = b.children, n = all ? [] : openOf(h), name = all ? 'All houses' : viewName(h);
+      const id = b.dataset.id, all = id === 'all', h = houseOf(id), [word, dot] = b.children, n = all || setup ? [] : openOf(h), name = all ? 'All houses' : setup ? SETUP.name(id) : viewName(h);
       setText(word, name);
       dot.hidden = !n.length;
       dot.className = 'cl-dot ' + (n.some(i => i.level === 'alert') ? 'alert' : 'watch');
       b.setAttribute('aria-label', name + (n.length ? `, ${n.length === 1 ? 'one thing needs' : n.length + ' things need'} you` : ''));
-      b.setAttribute('aria-pressed', String(SEASON.isOn() ? SEASON.house() === id : all ? !CD.id : CD.id === id));
+      b.setAttribute('aria-pressed', String(setup ? SETUP.house() === id : SEASON.isOn() ? SEASON.house() === id : all ? !CD.id : CD.id === id));
     }
   }
 
@@ -890,22 +902,20 @@
     else CD.lead.after(CD.setBox);
   }
   const behind = yes => { for (const id of ['#clCards', '#clAside', '#clPilot']) $(id).inert = yes; };
-  /** Which of the house's three pages is in front: its readings, its controls, or what stands in it. */
+  /** Which of the house's two pages is in front: its readings, or its controls. */
   function turnTo(tab) {
     const B = CD;
     B.tab = tab;
     for (const b of B.tabs.children) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
     B.reads.hidden = tab !== 'reads';
     B.ctl.hidden = tab !== 'controls';
-    B.gear.hidden = tab !== 'gear';
     B.card.classList.toggle('ctl', tab === 'controls');
     R.classList.toggle('ctl-open', tab === 'controls');
     placeSet();
     SET.draw(houseOf(B.id));
     if (tab === 'reads') fillDay(houseOf(B.id));
-    if (tab === 'gear') GEAR.page(houseOf(B.id));
   }
-  /** page: reads, controls or gear; without one, its readings, or the page that was in front of the house before it. */
+  /** page: reads or controls; without one, its readings, or the page that was in front of the house before it. */
   function openHouse(id, page) {
     const h = houseOf(id);
     if (!h) return;
@@ -937,7 +947,7 @@
     CD.tabs = head.appendChild(el('div', 'seg cl-tabs'));
     CD.tabs.setAttribute('role', 'group');
     CD.tabs.setAttribute('aria-label', 'What to show of this house');
-    for (const [tab, word] of [['reads', 'Readings'], ['controls', 'Controls'], ['gear', 'Equipment']]) {
+    for (const [tab, word] of [['reads', 'Readings'], ['controls', 'Controls']]) {
       const b = CD.tabs.appendChild(el('button', null, word));
       b.type = 'button';
       b.dataset.tab = tab;
@@ -952,10 +962,8 @@
     x.addEventListener('click', () => closeHouse());
     CD.reads = card.appendChild(el('div', 'cl-scroll'));
     CD.ctl = card.appendChild(el('div', 'cl-scroll'));
-    CD.gear = card.appendChild(el('div', 'cl-scroll'));
     buildHouse(CD.reads.appendChild(el('div', 'cl-grid')), id);
     BOARD.mount(CD.ctl);
-    GEAR.mount(CD.gear);
     R.appendChild(card);
     SET.fill(h, CD.set);   // before the picture is placed, which takes the room this leaves
     turnTo(page);
@@ -1127,9 +1135,9 @@
   }
   function fillGas(h) {
     const B = CD, days = H.dates(Date.now()).map(d => (K.S.days[h.id] || {})[d] || null), priced = !!(h.gas && h.gas.dollarsPerTherm), key = priced ? 'usd' : 'heaterHours', today = days[days.length - 1];
-    const read = days.filter(Boolean), sum = read.reduce((x, d) => x + d[key], 0), say = v => (priced ? money(v) : num(v, 1) + ' h');
+    const read = days.filter(Boolean), sum = read.reduce((x, d) => x + (priced ? K.burned(h, d.usd) : d[key]), 0), say = v => (priced ? money(v) : num(v, 1) + ' h');
     setText(B.gasT, priced ? 'Gas' : 'Heater hours');
-    setText(B.gasCap, !today ? 'none read today' : `${say(today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}`);
+    setText(B.gasCap, !today ? 'none read today' : `${say(priced ? K.burned(h, today.usd) : today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}`);
     drawGas(B.gasBox, h);
     clr(B.gasFoot);
     if (sum) B.gasFoot.append(el('b', null, say(sum)), read.length < days.length ? ` over the ${read.length === 1 ? 'one day' : read.length + ' days'} with readings. ` : ' over 7 days. ');
@@ -1389,7 +1397,8 @@
     const path = e.composedPath(), here = path.includes(R) || path[0] === document.body;
     if (!here || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape' && CD.id) closeHouse();
-    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !CD.id && !SEASON.isOn()) stepFocus(e.key === 'ArrowLeft' ? -1 : 1);
+    else if (e.key === 'Escape' && SETUP.isOn() && SETUP.close()) e.preventDefault();
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !CD.id && !paged()) stepFocus(e.key === 'ArrowLeft' ? -1 : 1);
     else return;
     e.preventDefault();
   }

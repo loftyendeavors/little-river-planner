@@ -47,34 +47,25 @@
     { key: 'timer2', name: 'Timer 2', page: true, takes: ['lights', 'mist'], does: 'Lights or mist, by the clock.' },
     { key: 'alarm', name: 'Alarm', page: false, takes: ['siren'], does: 'A siren or a phone dialer: too hot, too cold, or the power is out. Not free while Timer 1 draws a shade.' }
   ];
-  /* what can stand in a house. many: counted. as: what it is to things(), where an output works it. atF: what its thermostat is set to until it is said.
-   * What can work it beside the controller's outputs: own (a thermostat or timer of its own, in words), always (it runs all the time), hand (in words).
-   * asks: what is written down of it, and only what a sum can be made from: the fans' air and the openings, for working out a house's cooling (nothing
-   * reads them yet), and the gas the main heater burns. No make, no model. */
+  /* what can stand in a house and be worked. as: what it is to things(), where an output works it. hand: what working it by hand is called. */
   const GEAR = {
-    heater: { name: 'Main heater', as: 'heater', asks: ['btu'] },
-    backup: { name: 'Backup heater', as: 'heater', own: 'Own thermostat', atF: 40 },
-    boiler: { name: 'Boiler', as: 'heater', own: 'Own thermostat', atF: 50 },
-    ridge: { name: 'Roof vent', hand: 'By hand', asks: ['long', 'gap'] },
-    sides: { name: 'Side vents', hand: 'By hand', asks: ['long', 'gap'] },
-    louvers: { name: 'Louvers', as: 'louvers', many: true, own: 'Own thermostat', hand: 'By hand', asks: ['size'] },
-    exhaust: { name: 'Exhaust fan', as: 'exhaust', many: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
-    shutter: { name: 'Shutter fan', as: 'shutter', many: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
-    haf: { name: 'Circulation fans', many: true, always: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
-    paddle: { name: 'Ceiling fans', many: true, always: true, own: 'Own thermostat', hand: 'Wall switch' },
-    shade: { name: 'Shade curtain', hand: 'By hand' },
-    mist: { name: 'Misting', own: 'Own timer', hand: 'By hand' },
-    lights: { name: 'Grow lights', many: true, own: 'Own timer', hand: 'Wall switch' },
+    heater: { name: 'Main heater', as: 'heater' },
+    backup: { name: 'Backup heater', as: 'heater' },
+    boiler: { name: 'Boiler', as: 'heater' },
+    ridge: { name: 'Roof vent' },
+    sides: { name: 'Side vents' },
+    louvers: { name: 'Louvers', as: 'louvers' },
+    exhaust: { name: 'Exhaust fan', as: 'exhaust', hand: 'Wall switch' },
+    shutter: { name: 'Shutter fan', as: 'shutter', hand: 'Wall switch' },
+    haf: { name: 'Circulation fans', hand: 'Wall switch' },
+    paddle: { name: 'Ceiling fans', hand: 'Wall switch' },
+    shade: { name: 'Shade curtain' },
+    mist: { name: 'Misting' },
+    lights: { name: 'Grow lights', hand: 'Wall switch' },
     siren: { name: 'Alarm siren' }
   };
-  /* a figure written down of a thing. low, high: what is taken for a slip of the finger beyond them */
-  const ASKS = {
-    size: { name: 'Size', unit: 'in. across', low: 6, high: 96 },
-    cfm: { name: 'Air, each', unit: 'cfm', low: 50, high: 60000 },
-    long: { name: 'Length', unit: 'ft', low: 1, high: 500 },
-    gap: { name: 'Opens by', unit: 'in.', low: 1, high: 144 },
-    btu: { name: 'Gas burned at full fire', unit: 'Btu an hour', low: 10000, high: 3000000 }
-  };
+  /* what is written down of a house and worked by nothing: there or not there, with no `by` (#1046) */
+  const PARTS = ['house', 'doors', 'usual', 'cloth', 'net'];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -359,6 +350,12 @@
       for (const [key, d] of Object.entries(drives)) if (d.as === t.as && (kind !== 'backup' || key === 'h2') && (kind !== 'heater' || key === 'h1') && !held.has(key)) drives[key] = { as: 'none' };
       if (CODE[g.by]) drives[g.by] = { as: t.as, name: kind === 'heater' ? 'Main heat' : t.name };
     }
+    /* one output that works two things: both are kept, and it is named for both. A heater is what it is first of all, then louvers */
+    for (const key of [...HEAT, ...COOL]) {
+      const on = Object.keys(gear).filter(k => GEAR[k] && has(gear[k]) && gear[k].by === key);
+      const lead = on.find(k => GEAR[k].as === 'heater') || on.find(k => GEAR[k].as === 'louvers') || on.find(k => GEAR[k].as);
+      if (on.length > 1 && lead) drives[key] = { as: GEAR[lead].as, name: on.map((k, i) => (k === 'heater' ? 'Main heat' : i ? GEAR[k].name.toLowerCase() : GEAR[k].name)).join(' and ') };
+    }
     if (own.backup && r.plan) {
       const g = gear.backup, heaters = r.plan.heaters || [], rest = heaters.filter(x => x.role !== 'backup'), old = heaters.find(x => x.role === 'backup');
       out.plan = { ...r.plan, heaters: g.by === 'own' && g.atF ? [...rest, { corner: 'se', ...old, role: 'backup', startsAtF: g.atF }] : rest };
@@ -380,6 +377,7 @@
   /** One thing of a house, changed: the house's saved record as it becomes, or null when nothing differs. A box emptied (0, '') brings the start's figure back. */
   function putThing(r, saved, kind, fields, at) {
     const base = (r.gear || {})[kind], now = thingOf(saved && saved.gear && saved.gear[kind], base) || { by: 'none' }, next = plain(now);
+    if (PARTS.includes(kind) && fields.by === undefined && next.by === 'none') delete next.by;   // put (back) in: it is there once it is not 'none'
     for (const [k, v] of Object.entries(fields)) {
       if (k !== 'next' && (v === 0 || v === '' || v === null || v === undefined)) {
         if (base && base[k] !== undefined) next[k] = base[k];
@@ -437,6 +435,6 @@
     }
     return out === houses ? null : out;
   }
-  root.LRFHouseControls = { freeOutput, putThing, record, records, takeIn, ASKS, CODE, COOL, FAST, FLOORS, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, freezeAfter, heatFloor, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
+  root.LRFHouseControls = { freeOutput, putThing, record, records, takeIn, CODE, COOL, FAST, FLOORS, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, freezeAfter, heatFloor, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
   if (typeof module !== 'undefined') module.exports = root.LRFHouseControls;
 })(typeof window !== 'undefined' ? window : globalThis);
