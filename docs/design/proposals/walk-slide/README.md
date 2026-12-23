@@ -1,6 +1,6 @@
 # Walk: in the house (round 8, third pass, Dec 23, 2026)
 
-**A proposal. Not kept yet: do not build from it.**
+**He likes this look very much; it gets a round of refinement (round 9) before "keep it". Do not build from it yet.** `what-changed.png` is the board with the changes marked, the form he wants from now on.
 
 ## His words, Dec 23, in order
 - 9:56 am, on the built round 7: "I actually dont like this walk style with the three pictures, I think a more glove hand friendly slide or swap mechanic would be better. I do think we regressed in this polish version"
@@ -8,6 +8,7 @@
 - 10:19: "the stem sketch is clumsy". 10:28: "just a MM entry for stems thats entered by voice, also make qualititive description (spindly, thin, etc.) correspond with MM readings"
 - 10:31: "the "I see this" is clumsy"
 - 10:38, on the second pass: "this is a better direction but needs to be made more attractive"
+- 10:53, on the third: "I like this look very much, it just needs refinement"
 
 ## The page
 - The plant stands in a soft-focus greenhouse aisle (`room.webp`), edge to edge. The photo fades into the controls: no sheet, no slab.
@@ -27,3 +28,13 @@
 `room.webp` and `dusk.webp` come from `room.py`, `stem.webp` from `stems.py`. `look.webp` (13 frames) and `wilt.webp` (17 frames), 900 px each, rendered by `render.py` with `turgor.py` and `kit.py` in `docs/design/water-and-steering/source/round23/`. The sign photos are the 448 px ones enlarged; the build should have larger ones. `build.py` makes the one-file page from `src.html`; `shot.py` and `mic.py` press, slide and talk through it. Paths are the design chat's own.
 
 Not checked: a real iPhone, Safari, a real voice, fans running, gloves, sun.
+
+## Round 9: refine, not redraw
+Keep: the greenhouse photo, the fade, one centered column, the colored bar with a white handle, one key, the spoken stem. Claude's list, not his, weakest first:
+1. **The five words on the bar are 13 px,** the smallest thing on the page and the one a gloved hand aims at. "Balanced" nearly touches its neighbors. Try larger words, or only the ends and the chosen one named.
+2. **Glare.** The question, the line under the answer and the bar's words are soft on soft. Check contrast in figures and against a washed-out photo.
+3. **The three sign photos** are 448 px and look soft. Make larger ones; the stem close-up is a little too striped.
+4. **The other crops:** cherry, cucumber and pepper have plant strips (`pictures/look-*.webp`, 560 px a frame) but have not been seen in this setting. House B has never been drawn in it. No stem sizes exist for them.
+5. **The rest of the walk in this look,** so it is one thing from the first page to the last: the first page with the two houses, leaks and where, Anything new?, last Monday's problems, what got done, this week's move, the week's list, the lab result.
+6. **How it moves:** from page to page, the bar's first appearance on Midday (nothing chosen), the big word gliding, reduced motion.
+7. **Weight:** four pictures here are 2.9 MB; the app must open them with no signal.

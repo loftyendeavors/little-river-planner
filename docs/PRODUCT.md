@@ -249,6 +249,8 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 23, 2026 | **The walk's new look is liked, and gets one round of refinement before it is built** (10:53 am, on the third drawing: "I like this look very much, it just needs refinement"). One large photo in the greenhouse, one bar that is both the buttons and the slider, stems spoken in millimeters with the words matching the sizes, no "I see this". It replaces the look of round 7's pages (9:56 am: "I do think we regressed in this polish version"); round 7's questions, order and rules stay. Not built until he says keep it, and no walk page merges until then. Drawing and his words: `docs/design/proposals/walk-slide/`. |
+| Dec 23, 2026 | **Drawings are shown as a board with the changes marked** (10:53 am: "in teh future show me the most easy to see story/board artifacts with changes indicated so I can easily view and asses them"). One tall picture: a step a row, before and now side by side, a number on each change and a plain line for each. Sent as a picture in the chat; a page to press comes second. Example: `docs/design/proposals/walk-slide/what-changed.png`, made by `marks.py`. |
 | Dec 23, 2026 | **Soil meters for 2027: 28 shallow and 7 deep, by crops that drink alike, not one a garden** (9:40 am). See "Water and feed". |
 | Dec 23, 2026 | **Canopy sensors in House A: two Ecowitt WN31EP probes and one WN35 leaf wetness sensor** (7:32 am). See "Houses". |
 | Dec 23, 2026 | **The farm walk, round 7, is kept** (7:20 am: "Go with 7"). It replaces rounds 4 to 6 for its pages, their order and controls; bag drainage is no longer asked. Its look is the one in `look/`, for the walk's pages only (7:23 am). See "The farm walk". |
