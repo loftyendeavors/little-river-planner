@@ -91,6 +91,7 @@
     'lrfNext.waterFeed.constantFeed.*', 'lrfNext.waterFeed.targets.*', 'lrfNext.waterFeed.products.*', 'lrfNext.waterFeed.recipes.*', 'lrfNext.waterFeed.tanks.*', 'lrfNext.waterFeed.zones.*',
     'lrfNext.waterFeed.dosatrons.*',   // #416: a Dosatron's scale and what is mixed for it are one decision (js/dosatrons.js)
     'lrfNext.waterFeed.waters.*',
+    'lrfNext.houses.*.log.*',   // #824: one change worked by hand
     'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
     'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labTests[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.houses.*.gear.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     // #317: the season's record of advice, one week of one house joined key by key; each day's advice, run, verdict and link taken whole (js/advicelog.js)
@@ -2111,6 +2112,9 @@
     'lrfNext.houses.*.gear': joinMissing,
     'lrfNext.houses.*.gear.*': joinThing,
     'lrfNext.houses.*.free': joinMissing,
+    // #824: what was worked by hand, one key a change: two devices keep both, and one change written by both is taken whole
+    'lrfNext.houses.*.log': joinMissing,
+    'lrfNext.houses.*.log.*': (ctx, pat, path, s, m, t) => (m == null || t == null ? keepChanged(ctx, path, m, t) : t),
     'lrfNext.waterFeed': joinBook,
     'lrfNext.waterFeed.labs': joinMissing,
     'lrfNext.waterFeed.labs.*': joinWholeKept,
@@ -2163,6 +2167,7 @@
     'lrfNext.waterFeed.walks.*.steps.*': joinLater,
     'lrfNext.waterFeed.tasks': joinMissing,
     'lrfNext.waterFeed.tasks.*': joinKept,
+    'lrfNext.waterFeed.tasks.*.auto': joinLater,
     'lrfNext.waterFeed.tasks.*.body': joinLater,
     'lrfNext.waterFeed.tasks.*.tick': joinLater
   };

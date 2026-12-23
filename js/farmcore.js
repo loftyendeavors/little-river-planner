@@ -489,7 +489,7 @@
       const now = PROFILES[crop].feed.schedule.filter(s => s.from === 'planting' || events[`${crop}:${s.from}`]).pop();
       return { crop, recipe: now ? now.recipe : null };
     });
-    const out = { lever: 'feed', unitId: source.id, status: 'ok', recipes, task: null };
+    const out = { lever: 'feed', unitId: source.id, status: 'ok', recipes, task: null, ...(finite(input.waterEC) ? { waterEC: input.waterEC } : {}) };
     const due = [...new Set(recipes.map(r => r.recipe).filter(Boolean))];
     if (source.recipe && due.length === 1 && due[0] !== source.recipe) out.recipeTask = { kind: 'recipe', from: source.recipe, to: due[0] };
     if (!enabled.includes('feed')) return { ...out, status: 'off', note: 'Feed follows stage and tests in this house, not the weekly lean.' };
@@ -1135,7 +1135,8 @@
     let drained = 0;
     let lastObs = null;
     let source = 'account';
-    const byDate = new Map(obs.map(o => [o.date, o]));
+    const validObs = (obs || []).filter(o => o && FEEL[o.feel] !== undefined);
+    const byDate = new Map(validObs.map(o => [o.date, o]));
     for (const x of days) {
       const next = dr - (x.appliedIn || 0) + (x.etcIn || 0);
       if (next < 0) {
@@ -1143,11 +1144,20 @@
         dr = 0;
       } else dr = Math.min(next, taw);
       const o = byDate.get(x.date);
-      if (o && FEEL[o.feel] !== undefined) {
+      if (o) {
         dr = FEEL[o.feel] * raw;
         lastObs = o;
         source = o.from === 'probe' ? 'probe' : 'feel';
       }
+    }
+    const lastDay = days.map(x => x && x.date).filter(Boolean).sort().at(-1) || '';
+    const laterObs = validObs
+      .filter(o => !lastDay || (o.date && o.date > lastDay))
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    for (const o of laterObs) {
+      dr = FEEL[o.feel] * raw;
+      lastObs = o;
+      source = o.from === 'probe' ? 'probe' : 'feel';
     }
     const share = raw ? dr / raw : 0;
     const state = lastObs && lastObs.feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
@@ -3448,6 +3458,9 @@
     // House air and weather forecast: only the house's own reading sets inside high; outdoor forecast supplies light and the next bright day.
     const houseAir = input.houseAir || input.week || null;
     const forecast = input.forecast || null;
+    const ceiling = G.crops[a.profileKey] && G.crops[a.profileKey].bounds && G.crops[a.profileKey].bounds.dayCeiling
+      ? G.crops[a.profileKey].bounds.dayCeiling.value
+      : null;
     const weekDays = [];
     for (let i = 0; i < 7; i++) {
       weekDays.push(addDays(input.date, i));
@@ -3455,16 +3468,17 @@
     const forecastDays = Array.isArray(forecast && forecast.days)
       ? [...forecast.days].filter(d => d && typeof d.date === 'string' && d.date >= input.date && d.date <= weekDays[6]).sort((x, y) => x.date.localeCompare(y.date))
       : [];
+    const airSilent = Boolean(houseAir && houseAir.silent);
+    const rawHigh = houseAir && finite(houseAir.highF)
+      ? houseAir.highF
+      : (houseAir && finite(houseAir.high) ? houseAir.high : null);
     let high = null;
     let highSource = null;
-    if (houseAir && finite(houseAir.highF)) {
-      high = houseAir.highF;
-      highSource = 'houseAir';
-    } else if (houseAir && finite(houseAir.high)) {
-      high = houseAir.high;
+    if (rawHigh !== null && (!airSilent || (finite(ceiling) && rawHigh >= ceiling))) {
+      high = rawHigh;
       highSource = 'houseAir';
     }
-    let light = classifyLight(houseAir);
+    let light = airSilent ? null : classifyLight(houseAir);
     let lightSource = light ? 'houseAir' : null;
     if (!light) {
       light = classifyLight(forecast);
@@ -3477,16 +3491,13 @@
         lightSource = 'forecast';
       }
     }
-    // the week's move starts on its first walk that asked for it: a second reading in the week neither starts three days over nor skips a second bright day
-    const begun = (input.sameWeek || []).filter(w => {
-      const { look, signs, stem, bySlider, measured } = readWalkCropLook(eng, w, a.crop, a.occ, history, input.overrides, null);
-      const said = asks(a.crop, look, signs, a.lastWeek, a.crop === 'tomato' ? stem : null);
-      return said.speaks && said.dir === a.dir && !(a.crop === 'tomato' && bySlider && stemsAgainst(look, measured));
-    }).map(w => w.date).sort()[0] || input.date;
-    const brightDayObj = (Array.isArray(forecast && forecast.days) ? forecast.days : [])
-      .filter(d => d && typeof d.date === 'string' && d.date >= begun && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
-      .sort((x, y) => x.date.localeCompare(y.date))[0] || null;
-    const brightDay = brightDayObj ? brightDayObj.date : null;
+    const brightDayFrom = startDay => {
+      const hit = (Array.isArray(forecast && forecast.days) ? forecast.days : [])
+        .filter(d => d && typeof d.date === 'string' && d.date >= startDay && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
+        .sort((x, y) => x.date.localeCompare(y.date))[0] || null;
+      return hit ? hit.date : null;
+    };
+    const defaultBrightDay = brightDayFrom(input.date);
     if (highSource === 'houseAir' || lightSource === 'houseAir') {
       restsSet.add('houseAir');
     }
@@ -3561,7 +3572,18 @@
     const countsReport = r => r && r.status !== 'read';
     const ev0 = input.evidence || {};
     const confirmedSme = (ev0.sme || []).filter(countsReport);
-    const confirmedTissue = countsReport(ev0.tissue) ? ev0.tissue : null;
+    const matchesBeds = r => !Array.isArray(r.bedIds) || !r.bedIds.length || r.bedIds.some(id => a.bedIds.includes(id));
+    const newestFirst = (x, y) => String((y && y.date) || '').localeCompare(String((x && x.date) || ''));
+    const tissuePool = (Array.isArray(ev0.tissues)
+      ? ev0.tissues.filter(r => countsReport(r) && r.kind !== 'sap')
+      : (countsReport(ev0.tissue) && ev0.tissue.kind !== 'sap' ? [ev0.tissue] : [])
+    ).slice().sort(newestFirst);
+    const sapPool = (Array.isArray(ev0.saps)
+      ? ev0.saps.filter(r => countsReport(r) && r.kind === 'sap')
+      : (countsReport(ev0.tissue) && ev0.tissue.kind === 'sap' ? [ev0.tissue] : [])
+    ).slice().sort(newestFirst);
+    const confirmedTissue = tissuePool.find(matchesBeds) || null;
+    const confirmedSap = sapPool.find(matchesBeds) || null;
     const hasSoilTest = confirmedSme.length > 0 || Boolean(input.soilTest && input.soilTest.status !== 'read');
     const targets = input.targets || targetsOf(eng, u.climate.occupants);
     let rootRow = input.rows && input.rows.root ? input.rows.root : null;
@@ -3628,7 +3650,7 @@
       (input.tankStrength && input.tankStrength.atMax)
       || (finite(knownFeedStrength) && finite(feedMax) && knownFeedStrength >= feedMax)
     );
-    const hasLeafSap = Boolean(confirmedTissue || (input.leafSapTest && input.leafSapTest.status !== 'read'));
+    const hasLeafSap = Boolean(confirmedTissue || confirmedSap || (input.leafSapTest && input.leafSapTest.status !== 'read'));
     const tissueHighN = Boolean(
       confirmedTissue
       && confirmedTissue.values
@@ -3641,9 +3663,6 @@
 
     const workDone = Array.isArray(input.workDone) ? input.workDone : [];
     const topped = a.ending || workDone.includes(`topPlants:${a.profileKey}`);
-    const ceiling = G.crops[a.profileKey] && G.crops[a.profileKey].bounds && G.crops[a.profileKey].bounds.dayCeiling
-      ? G.crops[a.profileKey].bounds.dayCeiling.value
-      : null;
 
     const ctx = {
       crop: a.crop,
@@ -3729,10 +3748,10 @@
       }
       let lands;
       if (m.lever === 'water') {
-        const days = m.daysKind === 'bright' ? (brightDay ? [brightDay] : []) : [...weekDays];
+        const days = m.daysKind === 'bright' ? (defaultBrightDay ? [defaultBrightDay] : []) : [...weekDays];
         lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days };
       } else if (m.lever === 'climate') {
-        lands = air.step.days ? { where: 'climate', days: Array.from({ length: air.step.days }, (_, i) => addDays(begun, i)) } : { where: 'climate' };
+        lands = air.step.days ? { where: 'climate', days: Array.from({ length: air.step.days }, (_, i) => addDays(input.date, i)) } : { where: 'climate' };
       } else if (m.lever === 'feed') {
         lands = { where: 'tank' };
       } else {
@@ -3754,6 +3773,191 @@
     });
 
     const first = ways.find(w => !w.ruledOut) || null;
+    // the week's move starts on the first walk of the week that offered that same move: a second reading neither starts three days over nor skips a second bright day, and a move cleared mid-week is never given days already past
+    const needsBegun = Boolean(first && ((first.lever === 'water' && first.id === 'drier') || (first.lever === 'climate' && first.step && first.step.days)));
+    if (needsBegun) {
+      let begun = input.date;
+      const earlier = (input.sameWeek || []).filter(w => w && validIsoDay(w.date) && w.date < input.date);
+      if (earlier.length) {
+        const probeDates = [...new Set(earlier.map(w => w.date))].sort();
+        for (const probeDate of probeDates) {
+          const upTo = earlier.filter(w => w.date <= probeDate).sort((x, y) => x.date.localeCompare(y.date));
+          let probeCheckin = upTo[0];
+          if (upTo.length > 1) {
+            const entryMap = new Map();
+            const turgorMap = new Map();
+            const problemList = [];
+            const soilList = [];
+            const drainMap = {};
+            for (const w of upTo) {
+              for (const e of w.entries || []) {
+                entryMap.set(`${e.plantingId || ''}|${e.plant || 1}`, e);
+              }
+              for (const s of w.soil || []) {
+                soilList.push({ ...s, date: s.date || w.date });
+              }
+              for (const p of w.problems || []) {
+                problemList.push(p);
+              }
+              Object.assign(drainMap, w.drain || {});
+              for (const tr of w.turgor || []) {
+                if (tr && tr.crop) {
+                  turgorMap.set(tr.crop, { ...tr, date: tr.date || w.date });
+                }
+              }
+            }
+            probeCheckin = {
+              id: `${input.gardenId}|${probeDate}`,
+              date: probeDate,
+              gardenId: input.gardenId,
+              entries: [...entryMap.values()],
+              soil: soilList,
+              problems: problemList,
+              drain: drainMap,
+              turgor: [...turgorMap.values()]
+            };
+          }
+          let probeAir = houseAir;
+          if (houseAir && Array.isArray(houseAir.days)) {
+            const pastBefore = sortedPast.filter(w => w.date < probeDate).at(-1);
+            const stateLast = input.state && validIsoDay(input.state.lastCheckin) && input.state.lastCheckin < probeDate ? input.state.lastCheckin : '';
+            const lastBeforeProbe = [pastBefore && pastBefore.date, stateLast].filter(Boolean).sort().pop() || '';
+            const sevenBack = addDays(probeDate, -6);
+            const afterLast = lastBeforeProbe ? addDays(lastBeforeProbe, 1) : '';
+            const probeFrom = afterLast && afterLast > sevenBack ? afterLast : sevenBack;
+            const priorDays = houseAir.days
+              .filter(d => d && typeof d.date === 'string' && d.date >= probeFrom && d.date <= probeDate && finite(d.highF))
+              .sort((x, y) => x.date.localeCompare(y.date));
+            if (priorDays.length) {
+              const maxPrior = Math.max(...priorDays.map(d => d.highF));
+              const lastPrior = priorDays.at(-1).date;
+              const priorSilent = lastPrior < addDays(probeDate, -1);
+              const priorSuns = !priorSilent ? priorDays.map(d => d.sun).filter(finite) : [];
+              const priorLights = !priorSilent ? priorDays.map(d => d.light).filter(w => w === 'dull' || w === 'mixed' || w === 'bright') : [];
+              const priorLight = priorLights.length
+                ? (priorLights.filter(w => w === 'dull').length > priorLights.length / 2
+                  ? 'dull'
+                  : priorLights.filter(w => w === 'bright').length > priorLights.length / 2 ? 'bright' : 'mixed')
+                : null;
+              probeAir = {
+                highF: maxPrior,
+                days: priorDays,
+                ...(priorSuns.length ? { sun: round(priorSuns.reduce((s, x) => s + x, 0) / priorSuns.length, 2) } : priorLight ? { light: priorLight } : {}),
+                ...(priorSilent ? { silent: true } : {})
+              };
+            } else {
+              probeAir = null;
+            }
+          }
+          let probeSoil = input.soil;
+          if (input.soil && typeof input.soil === 'object') {
+            probeSoil = {};
+            for (const [zid, acct] of Object.entries(input.soil)) {
+              if (!acct || typeof acct !== 'object') {
+                continue;
+              }
+              const days = Array.isArray(acct.days) ? acct.days.filter(d => d && d.date <= probeDate) : undefined;
+              const obs = Array.isArray(acct.obs) ? acct.obs.filter(o => !o || !o.date || o.date <= probeDate) : undefined;
+              probeSoil[zid] = {
+                ...acct,
+                ...(days !== undefined ? { days } : {}),
+                ...(obs !== undefined ? { obs } : {})
+              };
+            }
+          }
+          let probeMeter = input.soilMeter;
+          if (input.soilMetersByDay && typeof input.soilMetersByDay === 'object' && Object.prototype.hasOwnProperty.call(input.soilMetersByDay, probeDate)) {
+            probeMeter = input.soilMetersByDay[probeDate];
+          } else if (input.soilMeter && typeof input.soilMeter === 'object' && !Array.isArray(input.soilMeter)) {
+            const hasDirect = 'pctFull' in input.soilMeter || 'feel' in input.soilMeter || 'ratio' in input.soilMeter || 'ready' in input.soilMeter || 'steppedOut' in input.soilMeter || 'silent' in input.soilMeter;
+            if (hasDirect) {
+              probeMeter = input.soilMeter.date && input.soilMeter.date > probeDate ? null : input.soilMeter;
+            } else {
+              probeMeter = {};
+              for (const [k, m] of Object.entries(input.soilMeter)) {
+                if (m && (!m.date || m.date <= probeDate)) {
+                  probeMeter[k] = m;
+                }
+              }
+            }
+          }
+          let probeEvidence = input.evidence;
+          if (input.evidence && typeof input.evidence === 'object') {
+            const smeList = Array.isArray(input.evidence.sme) ? input.evidence.sme.filter(r => !r || !r.date || r.date <= probeDate) : input.evidence.sme;
+            const tissueItem = input.evidence.tissue && (!input.evidence.tissue.date || input.evidence.tissue.date <= probeDate) ? input.evidence.tissue : null;
+            const tissueList = Array.isArray(input.evidence.tissues) ? input.evidence.tissues.filter(r => !r || !r.date || r.date <= probeDate) : input.evidence.tissues;
+            const sapList = Array.isArray(input.evidence.saps) ? input.evidence.saps.filter(r => !r || !r.date || r.date <= probeDate) : input.evidence.saps;
+            probeEvidence = {
+              ...input.evidence,
+              sme: smeList,
+              tissue: tissueItem,
+              ...(tissueList !== undefined ? { tissues: tissueList } : {}),
+              ...(sapList !== undefined ? { saps: sapList } : {})
+            };
+          }
+          let probeRows = null;
+          if (first.lever === 'water' && primaryZone) {
+            const probeLeaks = leakReport(eng, probeDate);
+            if (probeLeaks && probeLeaks.states && probeLeaks.states[primaryZone.id] && probeLeaks.states[primaryZone.id].held) {
+              probeRows = { water: [{ unitId: primaryZone.id, status: 'as-approved' }] };
+            }
+          }
+          const prev = houseMove({
+            ...input,
+            date: probeDate,
+            checkin: probeCheckin,
+            sameWeek: [],
+            read: null,
+            units: null,
+            problemsSignal: null,
+            rows: probeRows,
+            events: null,
+            houseAir: probeAir,
+            soil: probeSoil,
+            soilMeter: probeMeter,
+            soilMetersByDay: null,
+            evidence: probeEvidence,
+            asOf: probeDate
+          });
+          if (prev.kind === 'move' && prev.first && prev.first.id === first.id && prev.lead && prev.lead.crop === a.crop && prev.lead.dir === a.dir) {
+            begun = probeDate;
+            break;
+          }
+        }
+      }
+      if (first.lever === 'climate' && first.step && first.step.days) {
+        first.lands = { where: 'climate', days: Array.from({ length: first.step.days }, (_, i) => addDays(begun, i)) };
+      } else if (first.lever === 'water' && first.id === 'drier') {
+        const fcDays = Array.isArray(forecast && forecast.days) ? forecast.days : [];
+        const capAsOf = validIsoDay(input.asOf) ? (input.asOf > weekDays[6] ? weekDays[6] : input.asOf) : input.date;
+        const coverUntil = capAsOf > input.date ? capAsOf : input.date;
+        let earlierCovered = true;
+        if (begun < coverUntil) {
+          const seenLight = new Set(
+            fcDays
+              .filter(d => d && typeof d.date === 'string' && (d.light === 'bright' || d.light === 'mixed' || d.light === 'dull' || finite(d.sun)))
+              .map(d => d.date)
+          );
+          for (let d = begun; d <= coverUntil; d = addDays(d, 1)) {
+            if (!seenLight.has(d)) {
+              earlierCovered = false;
+              break;
+            }
+          }
+        }
+        const brightDayObj = earlierCovered
+          ? (fcDays
+            .filter(d => d && typeof d.date === 'string' && d.date >= begun && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
+            .sort((x, y) => x.date.localeCompare(y.date))[0] || null)
+          : null;
+        if (!earlierCovered) {
+          first.how = `Earlier days of the week are not in this forecast: check whether a bright day was already skipped before skipping another, ${a.where}.`;
+          first.lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days: [], earlierUnknown: true };
+        } else {
+          first.lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days: brightDayObj ? [brightDayObj.date] : [] };
+        }
+      }
+    }
     return {
       kind: first ? 'move' : 'stuck',
       lead: { crop: a.crop, look: a.look, dir: a.dir, ...(a.pace ? { pace: a.pace } : {}), ...(a.eye ? { eye: a.eye } : {}) },
@@ -3856,6 +4060,51 @@
     if (spans.length && steering('climate') && acting.lands.days) spans.push(climateEnvelope(u.climate, {}));   // a move of a few days: the rest of the week is age and light
     const envelope = spans.length ? Object.fromEntries(Object.keys(spans[0]).map(k => [k, [Math.min(...spans.map(e => e[k][0])), Math.max(...spans.map(e => e[k][1]))]])) : null;
     const limited = envelope && input.limits ? Object.fromEntries(Object.entries(envelope).map(([k, [lo, hi]]) => [k, input.limits[k] ? [Math.max(lo, input.limits[k][0]), Math.min(hi, input.limits[k][1])] : [lo, hi]])) : envelope;
+    const meterForZone = z => {
+      const raw = input && input.soilMeter;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return null;
+      }
+      const hasDirect = 'pctFull' in raw || 'feel' in raw || 'ratio' in raw || 'ready' in raw || 'steppedOut' in raw || 'silent' in raw;
+      const m = hasDirect ? raw : (z && z.id ? raw[z.id] : null);
+      if (!m || typeof m !== 'object' || m.steppedOut || m.silent || m.ready === false) {
+        return null;
+      }
+      if (finite(m.pctFull) || (typeof m.feel === 'string' && FEEL[m.feel] !== undefined) || finite(m.ratio)) {
+        return m;
+      }
+      return null;
+    };
+    const soilFromMeter = (meter, z, acct, accountSoil, etcIn) => {
+      const method = ((z.occupants || [])[0] || {}).method || 'soil';
+      const d0 = SOIL_DEFAULTS[method] || SOIL_DEFAULTS.soil;
+      const crop = (z.occupants || []).map(o => o.crop).find(Boolean);
+      const taw = accountSoil && finite(accountSoil.tawIn)
+        ? accountSoil.tawIn
+        : (acct && acct.zone && finite(acct.zone.tawIn) ? acct.zone.tawIn : d0.tawIn);
+      const p = finite(meter.dryLine) && meter.dryLine > 0 && meter.dryLine < 100
+        ? clamp(1 - meter.dryLine / 100, 0.1, 0.8)
+        : (accountSoil && finite(accountSoil.p) ? accountSoil.p : depletionP(crop, (finite(etcIn) ? etcIn : DEFAULT_ET0_IN) * 25.4));
+      const raw = taw * p;
+      if (finite(meter.pctFull)) {
+        const pct = clamp(meter.pctFull, 0, 100);
+        const dryLine = finite(meter.dryLine) ? meter.dryLine : round((1 - p) * 100, 1);
+        const dr = taw * (1 - pct / 100);
+        const share = raw ? dr / raw : 0;
+        const state = pct <= dryLine ? 'dry' : share < 0.25 ? 'wet' : 'ok';
+        return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p: round(p, 2), share: round(share, 2), state, drainedIn: 0, source: 'probe', observed: meter.date || null };
+      }
+      const feel = typeof meter.feel === 'string' && FEEL[meter.feel] !== undefined
+        ? meter.feel
+        : (finite(meter.ratio) ? probeFeel(meter.ratio) : null);
+      if (!feel || FEEL[feel] === undefined) {
+        return null;
+      }
+      const dr = FEEL[feel] * raw;
+      const share = raw ? dr / raw : 0;
+      const state = feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
+      return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p: round(p, 2), share: round(share, 2), state, drainedIn: 0, source: 'probe', observed: meter.date || null };
+    };
     for (const row of water) {
       const z = u.zones.find(q => q.id === row.unitId);
       const lean = steering('water') && acting.lands.zoneId === z.id ? move.lead.dir : 0;
@@ -3863,10 +4112,28 @@
         const { lastRunHoursBeforeSunset, timing } = waterRow(z, lean);
         Object.assign(row, { lastRunHoursBeforeSunset, timing });
       }
-      if (!row.soil || row.status === 'as-approved') continue;
+      if (row.status === 'as-approved') continue;
+      const hasHand = feltIn(z.id, z.bedIds, input.checkin).length > 0 || (row.soil && row.soil.source === 'feel');
+      const zoneMeter = !hasHand ? meterForZone(z) : null;
+      if (!row.soil && !zoneMeter) continue;
       const acct = (input.soil || {})[z.id] || {};
-      row.call = irrigationCall({ id: z.id, method: (z.occupants[0] || {}).method || 'soil', inPerHour: (acct.zone || {}).inPerHour }, row.soil,
-        { lean: sig.soilDrier ? Math.max(1, lean) : lean, etcIn: (acct.days || []).slice(-1).map(d => d.etcIn)[0] });
+      const etcIn = (acct.days || []).slice(-1).map(d => d.etcIn)[0];
+      const callZone = { id: z.id, method: (z.occupants[0] || {}).method || 'soil', inPerHour: (acct.zone || {}).inPerHour };
+      const callOpts = { lean: sig.soilDrier ? Math.max(1, lean) : lean, etcIn };
+      if (zoneMeter) {
+        const meterSoil = soilFromMeter(zoneMeter, z, acct, row.soil, etcIn);
+        if (meterSoil) {
+          if (meterSoil.state === 'wet' || meterSoil.state === 'ok') {
+            const etc = finite(etcIn) ? etcIn : DEFAULT_ET0_IN;
+            row.call = { zoneId: z.id, run: false, inches: 0, state: meterSoil.state, why: 'not-yet', nextRunDays: Math.max(1, Math.ceil(Math.max(0, meterSoil.rawIn - meterSoil.drIn) / Math.max(etc, 0.01))) };
+          } else {
+            row.call = irrigationCall(callZone, meterSoil, callOpts);
+          }
+          continue;
+        }
+      }
+      if (!row.soil) continue;
+      row.call = irrigationCall(callZone, row.soil, callOpts);
     }
     const fedBy = s => steering('feed') && s.occupants.some(o => moveCropOf(eng, o) === move.lead.crop);
     const feed = u.feeds.map(s => feedFor(s, { lean: fedBy(s) ? move.lead.dir : 0, enabled: fedBy(s) ? [...enabled, 'feed'] : enabled, targets, events, waterEC: input.waterEC }));
@@ -5096,17 +5363,23 @@
 
   // Resolve hand reports and the routine at one instant. The caller
   // supplies dated changes, including the routine's open AND close events.
+  // The newest change stands, but the routine never shuts a door reported
+  // open while wind or a cold night is ahead, or the forecast is not known
+  // (`forecast` false): that door is open until a hand report says otherwise.
   // A safety override changes the plan, never a door reported open.
-  function doorContext({ house, at, changes = [], swing, score, windWarning, lowF }) {
-    if (!['a', 'b'].includes(house) || !finite(at)) return null;
+  // How far: 0, 0.5 or 1 as `far` (#824); `open` true or false stands for 1 or 0. `ends`: the doors the house has.
+  function doorContext({ house, at, changes = [], swing, score, windWarning, lowF, forecast = true, ends = ['north', 'south'] }) {
+    if (!house || !finite(at)) return null;
     const unsafe = windWarning === true || (finite(lowF) && lowF < 40);
-    const states = ['north', 'south'].map(end => {
-      const event = changes.filter(c => c.house === house && c.end === end && finite(c.at) && c.at <= at &&
-        (c.source === 'manual' || c.source === 'schedule') && typeof c.open === 'boolean')
-        .sort((a, b) => b.at - a.at || Number(b.source === 'manual') - Number(a.source === 'manual'))[0];
+    const farOf = c => ([0, 0.5, 1].includes(c.far) ? c.far : typeof c.open === 'boolean' ? Number(c.open) : null);
+    const states = ends.map(end => {
+      const dated = changes.filter(c => c.house === house && c.end === end && finite(c.at) && c.at <= at &&
+        (c.source === 'manual' || c.source === 'schedule') && farOf(c) !== null)
+        .sort((a, b) => b.at - a.at || Number(b.source === 'manual') - Number(a.source === 'manual'));
+      const report = dated.find(c => c.source === 'manual'), event = (unsafe || !forecast) && report && farOf(report) > 0 ? report : dated[0];
       if (!event || (event.until != null && (!finite(event.until) || event.until <= at))) return { end, open: null };
-      const override = unsafe && event.source === 'schedule' && event.open;
-      return { end, open: override ? false : event.open, source: event.source, since: event.at, override };
+      const far = farOf(event), override = unsafe && event.source === 'schedule' && far > 0;
+      return { end, open: !override && far > 0, far: override ? 0 : far, source: event.source, since: event.at, override, id: event.id };
     });
     const marked = states.filter(s => s.open).length;
     const known = states.every(s => s.open !== null);
