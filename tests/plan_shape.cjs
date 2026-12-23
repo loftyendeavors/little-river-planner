@@ -737,6 +737,18 @@
     'lrfNext.waterFeed.probePlacements.*.steppedOut.since': 'text',
     'lrfNext.waterFeed.probePlacements.*.steppedOut.why': 'text',
     'lrfNext.waterFeed.probePlacements.*.steppedOutAt': 'null|text',   // #703: when stepped out or reseated
+    'lrfNext.waterFeed.probePlacements.*.marks': 'null|object',        // #801: full and refill marks in sensor % (join in part 2)
+    'lrfNext.waterFeed.probePlacements.*.marks.full': 'null|object',
+    'lrfNext.waterFeed.probePlacements.*.marks.full.reading': 'number',
+    'lrfNext.waterFeed.probePlacements.*.marks.full.at': 'text',
+    'lrfNext.waterFeed.probePlacements.*.marks.refill': 'null|object',
+    'lrfNext.waterFeed.probePlacements.*.marks.refill.reading': 'number',
+    'lrfNext.waterFeed.probePlacements.*.marks.refill.at': 'text',
+    'lrfNext.waterFeed.probePlacements.*.marks.history': 'lines one',
+    'lrfNext.waterFeed.probePlacements.*.marks.history[]': 'object',
+    'lrfNext.waterFeed.probePlacements.*.marks.history[].kind': 'text',
+    'lrfNext.waterFeed.probePlacements.*.marks.history[].reading': 'number',
+    'lrfNext.waterFeed.probePlacements.*.marks.history[].at': 'text',
     'lrfNext.waterFeed.probePlacements.*.depthIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.distanceTapeIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.startAt': 'text',

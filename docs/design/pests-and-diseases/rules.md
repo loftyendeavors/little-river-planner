@@ -13,7 +13,7 @@ His words, December 22, 2026. 7:59 pm: "The disease risk should be a more comple
 | Defences | What makes this planting more or less open? | Variety, cuts, net, crowding | Reasons only. None moves the level yet |
 | What next | When would it show, and where? | The threat's own delay | A date and a place for the walk |
 
-An input changes the level only when a published figure or his own record says by how much. No machine learning. No rule tunes itself.
+An input changes the level only when a published figure or his own record says by how much. **Machine learning** (his word, December 23, 2026) starts gathering with the season, is tracked and scored beside these rules, and is factored in as it proves more useful. Until then no rule tunes itself. One season and one dated outbreak are too little to train on, which is why it is scored first.
 
 ## His own list comes first
 `his_record.csv` orders each crop's threats; a published list only fills in behind it. What the rules can honestly say about each:
@@ -64,7 +64,7 @@ Humidity inside a house is not forecast (his Dec 19 decision). So the weather pa
 ## Leaf mold: which measure
 There were three: two nights running (`js/diseaseweather.js`), five nights running (his alert, #1018), and damp hours a day over two weeks (the Climate drawing).
 - **The tile shows the two-week average.** The disease takes 10 to 12 days a round, so two weeks is about one round. One dry night doesn't wipe it out, and it moves when he dries the house.
-- **His five-night line stays the only thing that alerts,** until a replay beats it and he agrees.
+- **His five-night line is the leaf mold alert,** until a replay beats it and he agrees. It is no longer the only alert (his word, December 23, 2026).
 - **The two-night rule goes** when this is built: it would have alerted 15 times in 2026.
 
 ## Replay of 2026
@@ -122,7 +122,7 @@ His word, 8:22 pm: "this should connect to photo disease pest identification eng
 | Photo for Scout | The crop's full list and look-alikes | What is expected, before it has answered |
 | Scout | The five answers to read out | A line or a cause of its own |
 
-No product or spray is named, no release is logged, nothing is sent to a controller, and no phone alert goes out in the first month.
+**Changed December 23, 2026, at his word:** products are named, but only materials and beneficials on his own list; releases and sprays are logged, with REI and PHI plain to see; releases are suggested; phone alerts go out from the start. This line used to rule all of that out. Nothing is sent to a controller. How it is drawn: `page/README.md` in this folder, on the branch `design/pests-page-round-1` until he keeps it.
 
 ## Before a build
 1. First-seen dates for his main problems, even to the week. Without them only leaf mold can be tested.

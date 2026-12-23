@@ -1089,6 +1089,16 @@
       h('p', 'Change a figure on Crop data. Click a figure to see its plantings.'),
       marked ? h('p.hv-note', { id: 'hvOwnNote' }, `${num(marked)} planting${marked === 1 ? ' is' : 's are'} marked for personal use. ${marked === 1 ? 'It is' : 'They are'} picked and counted like any other, ${m.use === 'commercial' ? 'and left out of this page while it shows Commercial' : m.use === 'personal' ? 'and this page shows only those' : 'so the quantities here include them'}; revenue, and “A list to send…”, count only what is grown to sell.`) : null);
   }
+  /** Draw the page afresh while Find a crop is being typed in: the new box takes the cursor, the selection and the phone's keyboard. */
+  function redrawTyping(box) {
+    const start = box.selectionStart, end = box.selectionEnd, dir = box.selectionDirection || 'none';
+    render();
+    const again = $('hvSearch');
+    if (!again) return;
+    again.focus({ preventScroll: true });
+    if (start != null && end != null) again.setSelectionRange(start, end, dir);
+    else again.setSelectionRange(query.length, query.length);
+  }
   /** What "?" shows: the words kept unseen in the page, as they stand when it is opened. */
   function helpText() {
     const kept = $('hvLead');
@@ -1109,18 +1119,7 @@
     const seg = (value, label) => h('button', { type: 'button', 'aria-pressed': String(!fit && grain === value), dataset: { hvGrain: value, hook: 'fc-by-choice' }, onclick: () => { grain = value; fit = false; render(); } }, label);
     const chip = (value, label, n) => h('button.chip', { type: 'button', 'aria-pressed': String(group === value), dataset: { hvGroup: value, hook: 'fc-filter' }, onclick: () => { group = value; render(); } }, label, h('small', num(n)));
     const search = h('input', { type: 'search', id: 'hvSearch', placeholder: 'Find a crop', value: query, autocomplete: 'off', 'aria-label': 'Find a crop or variety' });
-    search.addEventListener('input', () => {
-      const start = search.selectionStart;
-      const end = search.selectionEnd;
-      const dir = search.selectionDirection || 'none';
-      query = search.value;
-      render();
-      const again = $('hvSearch');
-      if (!again) return;
-      again.focus({ preventScroll: true });
-      if (start != null && end != null) again.setSelectionRange(start, end, dir);
-      else again.setSelectionRange(query.length, query.length);
-    });
+    search.addEventListener('input', () => { query = search.value; redrawTyping(search); });
     const noYield = m.unset.filter(u => u.why.startsWith('no yield'));
     if (!helpBtn) helpBtn = UI.help(helpText, () => $('hvWrap'), () => figNotes, { id: 'hvHelp', label: 'How the forecast is worked out' });
     helpBtn.dataset.hook = 'fc-help';
@@ -1194,7 +1193,8 @@
       if (!App.state.ready) { dirty = true; return; }
       if (syncKey() === drawnSync) return;
       if (App.state.view !== 'harvest') { dirty = true; return; }
-      render();
+      const box = $('hvSearch');
+      if (box && box === document.activeElement) redrawTyping(box); else render();
     };
     App.on('sync', onSyncChange);
     App.on('window', onSyncChange);

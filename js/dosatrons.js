@@ -28,11 +28,12 @@
   const TANK_SIZES = [5, 8, 20, 50];
   const WATERS = { town: 'Town water', well: 'Well water' };
   const DAY = 86400000;
-  const CALCIUM = 'calcium-nitrate', EPSOM = 'epsom-salt', ACID = 'sulfuric-acid-35';
+  const CALCIUM = 'calcium-nitrate', EPSOM = 'epsom-salt', NITRATE = 'potassium-nitrate', ACID = 'sulfuric-acid-35';
   /** What the formulas weigh out, under ids every device gives them. A bag's weight is the grower's to add. */
   const PRODUCTS = {
     [CALCIUM]: { name: 'Calcium nitrate', n: 15.5, p: 0, k: 0 },
     [EPSOM]: { name: 'Epsom salt', n: 0, p: 0, k: 0 },
+    [NITRATE]: { name: 'Potassium nitrate', n: 13.7, p: 0, k: 46 },
     'masterblend-4-18-38': { name: 'Masterblend 4-18-38', n: 4, p: 18, k: 38 },
     'hydroponic-5-11-26': { name: 'Hydroponic 5-11-26', n: 5, p: 11, k: 26 },
     'masterblend-8-15-36': { name: 'Masterblend 8-15-36', n: 8, p: 15, k: 36 },
@@ -46,11 +47,15 @@
    *   lettuce  University of Hawaii (CTAHR), for lettuce at 1.5 mS/cm: 1 lb of 8-15-36 with 0.6 lb of Epsom salt, and 1 lb of calcium
    *            nitrate apart, in a gallon of each stock, half an ounce of each stock to a gallon of water. That is 1:256, carried here
    *            to 1:200. The University of Georgia's sheet has the same proportions about a third stronger.
+   *   nitrates a starting point for a tomato in the ground whose soil potassium is medium: 100 ppm nitrogen, with 1.33 lb of K2O to each
+   *            lb of nitrogen (UVM Extension's tunnel tomato table, 400 lb to 300 at 3 lb a square foot). It brings no phosphorus,
+   *            magnesium or sulfur, so it is for soil that has them. 1.7 lb of potassium nitrate a gallon dissolve at 50 °F.
    */
   const FORMULAS = {
     tomato: { name: '4-18-38', says: '4-18-38 and Epsom salt', a: { [CALCIUM]: 1 }, b: { 'masterblend-4-18-38': 1, [EPSOM]: 0.625 }, most: 3.5 },
     fruiting: { name: '5-11-26', says: '5-11-26', a: { [CALCIUM]: 1.075 }, b: { 'hydroponic-5-11-26': 1.625 }, most: 3 },
-    lettuce: { name: '8-15-36', says: 'Lettuce 8-15-36 and Epsom salt', a: { [CALCIUM]: 0.78125 }, b: { 'masterblend-8-15-36': 0.78125, [EPSOM]: 0.46875 }, most: null }
+    lettuce: { name: '8-15-36', says: 'Lettuce 8-15-36 and Epsom salt', a: { [CALCIUM]: 0.78125 }, b: { 'masterblend-8-15-36': 0.78125, [EPSOM]: 0.46875 }, most: null },
+    nitrates: { name: 'Potassium nitrate', says: 'Potassium nitrate, for crops in soil', a: { [CALCIUM]: 0.65 }, b: { [NITRATE]: 0.48 }, most: 1.7 }
   };
 
   const all = book => W.values(book?.dosatrons).filter(d => isObj(d) && d.id).sort((x, y) => String(x.name).localeCompare(String(y.name)) || String(x.id).localeCompare(String(y.id)));
