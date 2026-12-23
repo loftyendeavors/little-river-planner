@@ -126,6 +126,53 @@ t('shipped house records (#1116): Houses A and B count 150,000 Btu/h (1.5 therms
   assert.deepEqual([b.heaterHours, b.therms, b.usd], [10, 15, 30]);
   assert.deepEqual([g.heaterHours, g.therms, g.usd], [10, null, null]);
 });
+// ── what stands in a house, the start and the plan together (#1046) ──
+const HC = require(path.resolve(app, 'js/housecontrols.js'));
+const STAMP = '2026-12-22T20:17:00.000Z';
+const shipped = () => require(path.resolve(app, 'js/housesdata.js'));
+const tenHours = Array.from({ length: 10 }, (_, i) => row(i, { date: '2027-01-11', heatPct: 100 }));
+const gasDay = r => { const d = H.day(tenHours, '2027-01-11', r.gas, NOW); return [d.heaterHours, d.therms, d.usd]; };
+t('nothing saved: every house is its record, as it was', () => {
+  const list = shipped();
+  assert.ok(HC.records(list, undefined).every((r, i) => r === list[i]));
+  assert.ok(HC.records(list, {}).every((r, i) => r === list[i]));
+});
+t('a heater size he wrote moves the gas; another fuel keeps the hours and has no cost, never $0 and never the natural gas price', () => {
+  const [a] = shipped(), put = fields => HC.record(a, HC.putThing(a, undefined, 'heater', fields, STAMP));
+  assert.deepEqual(gasDay(put({ btu: 100000 })), [10, 10, 20]);
+  assert.deepEqual(gasDay(put({ fuel: 'propane' })), [10, 15, null]);
+  const emptied = HC.putThing(a, HC.putThing(a, undefined, 'heater', { btu: 100000 }, STAMP), 'heater', { btu: 0 }, STAMP);
+  assert.equal(emptied.gear.heater.btu, 150000, 'a box emptied brings the record’s size back');
+  assert.equal(HC.putThing(a, undefined, 'heater', { btu: 150000 }, STAMP), null, 'the record’s own figure is no change');
+});
+t('a thing taken out is saved as gone, and Nothing on an output takes its thing out and frees it in one', () => {
+  const [a] = shipped(), house = HC.freeOutput(a, undefined, 'c1', 'louvers', STAMP);
+  assert.deepEqual([house.gear.louvers.gone, house.free], [true, { c1: true }]);
+  assert.deepEqual([HC.record(a, house).gear.louvers.by, HC.record(a, house).drives.c1], ['none', { as: 'none' }]);
+  const back = HC.putThing(a, house, 'louvers', { by: 'c1', next: '' }, STAMP);
+  assert.deepEqual([HC.record(a, back).gear.louvers.n, HC.record(a, back).drives.c1.as, back.free], [4, 'louvers', {}]);
+});
+t('an output a thing stands on is never read as joined to nothing: said again it clears the old word, and a second kind of heater takes no other off', () => {
+  const [a] = shipped(), both = { gear: { louvers: { by: 'c1', n: 3, src: 'You', at: STAMP } }, free: { c1: true } };
+  assert.equal(HC.record(a, both).drives.c1.as, 'louvers');
+  const again = HC.putThing(a, both, 'louvers', { by: 'c1', next: '' }, STAMP);
+  assert.deepEqual(again, { gear: both.gear, free: {} });
+  assert.equal(HC.putThing(a, again, 'louvers', { by: 'c1', next: '' }, STAMP), null);
+  for (const by of ['ask', 'own']) assert.deepEqual(HC.record(a, HC.putThing(a, undefined, 'boiler', { by }, STAMP)).drives.h1, a.drives.h1);
+});
+t('what one browser remembered is taken into the plan once: the plan’s own word stands, and 200,000 is not taken for A or B', () => {
+  const list = shipped();
+  const owned = { a: { heater: { btu: 200000 }, haf: { cfm: 1410 }, backup: { atF: 45 } }, b: { heater: { btu: 200000 } }, glass: { louvers: { n: 3 } } };
+  const freed = { glass: { c2: true, c3: true } };
+  const planned = { a: { gear: { backup: { by: 'own', atF: 38, src: 'You', at: STAMP } } } };
+  const took = HC.takeIn(list, planned, owned, freed, STAMP);
+  assert.deepEqual([took.a.gear.haf.cfm, took.a.gear.backup.atF, 'heater' in took.a.gear, 'b' in took], [1410, 38, false, false]);
+  assert.equal(took.glass.gear.louvers.n, 3);
+  assert.deepEqual(took.glass.free, { c2: true }, 'c3 was joined to nothing already');
+  assert.equal(HC.takeIn(list, took, owned, freed, STAMP), null, 'a second opening takes nothing in');
+  assert.equal(HC.takeIn(list, undefined, {}, {}, STAMP), null);
+});
+
 t('the low and the high of a day are the hours’ own, not their averages', () => {
   const d = H.day([row(1, { tmin: 41 }), row(2, { tmax: 66 })], TODAY, null, NOW);
   assert.deepEqual([d.minF, d.maxF, d.meanF], [41, 66, 48]);

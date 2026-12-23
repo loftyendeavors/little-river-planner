@@ -214,10 +214,12 @@ PRESS = "name => { const b = [...document.querySelectorAll('#climateView button'
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
 
-    def opened(width=1280, height=800, on=True, signed=True):
+    def opened(width=1280, height=800, on=True, signed=True, first=None):
         context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", timezone_id="America/New_York", service_workers="block")
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
+        if first:
+            page.add_init_script(first)
         # the built site's own worker would stand between the page and the stand-in service
         page.add_init_script("if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {});")
         page.route("**/sync/houses/**", answer)
@@ -1034,6 +1036,32 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
     page.clock.run_for(500)
     check("a house said to have no backup heater has none in what comes on when, and nothing of its equipment was sent", page.evaluate(AT, "other") is None and page.evaluate(AT, "h1") == "43°" and not service["sent"], service["sent"])
+    kept = page.evaluate("() => (LRFApp.state.plan.lrfNext.houses || {}).a")
+    check("what was said of House A's equipment is saved with the plan, thing by thing, and not in the browser", kept["gear"]["shutter"]["cfm"] == 5000 and kept["gear"]["shutter"]["src"] == "You" and kept["gear"]["backup"]["gone"] and "heater" not in kept["gear"] and not page.evaluate("() => localStorage.getItem('lrf-next:climate-equipment')"), kept)
+    context.close()
+
+    # what one browser held of the houses (#1046): into the plan once, then dropped; with Climate off, or no greenhouse service, nothing is written
+    remembered = """{ localStorage.setItem('lrf-next:climate-equipment', JSON.stringify({ a: { heater: { btu: 200000 }, shutter: { cfm: 4000 } } })); localStorage.setItem('lrf-next:climate-free-outputs', JSON.stringify({ glass: { c2: true } })); }"""
+    held = "() => [(LRFApp.state.plan.lrfNext || {}).houses || null, !!localStorage.getItem('lrf-next:climate-equipment')]"
+    for on, mode in ((False, ""), (True, "apart")):
+        service["mode"] = mode
+        context, page = opened(on=on, first=remembered)
+        if on:
+            show(page, "Climate")
+        page.clock.run_for(2000)
+        check("nothing is taken into a plan " + ("with no greenhouse service joined" if on else "with Climate off"), page.evaluate(held) == [None, True] and not errors, [page.evaluate(held), errors[:2]])
+        context.close()
+    service["mode"] = ""
+    context, page = opened(first=remembered)
+    show(page, "51°")
+    until(page, "() => !localStorage.getItem('lrf-next:climate-equipment')")
+    took = page.evaluate(held)
+    check("what the browser held goes into the plan and the browser's copy is dropped; the old 200,000 is not taken", took[1] is False and took[0]["a"]["gear"]["shutter"]["cfm"] == 4000 and "heater" not in took[0]["a"]["gear"] and took[0]["glass"]["free"] == {"c2": True}, took)
+    page.evaluate("() => LRFApp.commit('Greenhouse equipment', [{ kind: 'own', key: 'houses', before: LRFApp.state.plan.lrfNext.houses, after: { ...LRFApp.state.plan.lrfNext.houses, a: { gear: { heater: { by: 'h1', btu: 150000, fuel: 'propane', src: 'You', at: new Date().toISOString() } } } } }], { unchecked: true })")
+    page.evaluate(PRESS, "House A")
+    wait(page, "Heater hours")
+    gas = page.evaluate("() => document.querySelector('.cl-house').innerText")
+    check("a heater on propane shows its hours, and the cost reads Not said, never a figure", "Cost: Not said" in gas and not errors and not service["sent"], [gas[-400:], errors[:2]])
     context.close()
 
     # the houses are drawn before their settings are in: until then nothing can be stepped
