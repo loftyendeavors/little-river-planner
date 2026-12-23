@@ -8571,7 +8571,8 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
   .gc-crophead .gc-back { width: 44px; }
   .gc-all, button.gc-cell { min-height: 44px; }
   /* 44 px to the finger without moving what is around them */
-  .gc-worth { min-height: 44px; margin: -8px 0; }
+  .gc-worth { min-height: 44px; margin: -8px 0; padding: 8px 0; }
+  .gc-lead { column-gap: var(--space-4); } .gc-worth { column-gap: var(--space-4); } .gc-all { padding: 0; }
   .gc-name { display: block; min-height: 44px; margin: -10px 0 -10px; }
   .gc-head .icon-btn { width: 44px; height: 44px; }
   .gc-crest { width: 44px; height: 44px; margin: -6px; box-shadow: none; background: none; }
