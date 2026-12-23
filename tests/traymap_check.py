@@ -1044,6 +1044,41 @@ with sync_playwright() as p:
           pl_read)
     pg_pl.context.close()
 
+    # #1064: recording late Jul 3 pair (p0021 + p0022) on Jul 4 stays apart from unsown Jul 4 p0080 (4 trays, 0.44 cu ft mix, no 17-row empty gap)
+    pg_1064 = new_page(clock="2027-07-04T10:00:00")
+    pg_1064.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    pg_1064.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0021', kind: 'sow' }], { date: '2027-07-04', follow: true });
+      LRFApp.recordWork([{ id: 'p0022', kind: 'sow' }], { date: '2027-07-04', follow: true });
+    }""")
+    pg_1064.wait_for_timeout(200)
+    if pg_1064.evaluate("LRFApp.storage() !== 'memory'"):
+        pg_1064.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+        pg_1064.reload()
+        pg_1064.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+    read_1064 = pg_1064.evaluate("""() => {
+      const jul4 = LRFSowView.figures().list.filter(l => l.kind === 'plugs' && l.date === '2027-07-04' && l.crop && l.crop.id === 'lettuce_head');
+      const by = id => {
+        const l = jul4.find(x => x.members.some(m => m.p.id === id));
+        return l ? { group: l.group ? l.group.id : null, from: l.rowsFrom ?? null, to: l.rowsTo ?? null, trays: l.trays } : null;
+      };
+      const dt = LRFTrayMap.dayTrays(jul4);
+      const mat = LRFTrayMap.materials(jul4, id => id === 'tray-128' ? 0.11 : null, 2.8);
+      return {
+        p21: by('p0021'), p22: by('p0022'), p80: by('p0080'),
+        trayCount: dt.trays.length, matTrays: mat.trays, mix: Math.round(mat.mix * 1000) / 1000
+      };
+    }""")
+    check("#1064 (browser): recording late p0021 + p0022 on Jul 4 stays apart from unsown p0080 at 4 trays and 0.44 cu ft mix across reload",
+          read_1064["p21"] and read_1064["p22"] and read_1064["p80"]
+          and read_1064["p21"]["group"] is not None
+          and read_1064["p21"]["group"] == read_1064["p22"]["group"]
+          and read_1064["p80"]["group"] != read_1064["p21"]["group"]
+          and read_1064["trayCount"] == 4 and read_1064["matTrays"] == 4
+          and abs(read_1064["mix"] - 0.44) < 1e-6,
+          read_1064)
+    pg_1064.context.close()
+
     check("no error on the page", not errors, errors[:3])
     browser.close()
 

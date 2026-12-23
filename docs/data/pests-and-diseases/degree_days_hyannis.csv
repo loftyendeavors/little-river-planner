@@ -1,0 +1,14 @@
+threat,event,base_f,degree_days_f,2021,2022,2023,2024,2026
+seedcorn-maggot,first peak,40,360,04-29,04-18,04-30,05-08,05-08
+cabbage-maggot,first peak,40,452,05-06,04-29,05-07,05-16,05-16
+onion-maggot,first peak,40,735,05-22,05-19,05-26,05-31,05-29
+seedcorn-maggot,second peak,40,1080,06-07,06-04,06-14,06-14,06-13
+cabbage-maggot,second peak,40,1261,06-14,06-11,06-22,06-21,06-19
+onion-maggot,second peak,40,1752,06-30,06-30,07-08,07-07,07-05
+cabbage-maggot,third peak,40,2176,07-15,07-14,07-21,07-18,07-18
+onion-maggot,third peak,40,2975,08-08,08-04,08-15,08-12,08-12
+corn-borer,first flight starts,50,374,06-07,06-08,06-16,06-13,06-11
+corn-borer,first flight peaks,50,631,06-22,06-25,07-02,06-26,06-24
+corn-borer,second flight starts,50,1400,07-27,07-27,08-05,07-30,07-31
+corn-borer,second eggs hatch,50,1550,08-04,08-02,08-12,08-05,08-06
+allium-leafminer,spring flight starts,33.8,630,04-21,04-12,04-15,04-24,05-02
