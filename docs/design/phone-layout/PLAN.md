@@ -30,7 +30,7 @@ More rounds if he wants them. A round can be said to be done early.
 ## Measured on round 3, for the polish (Dec 22, 390 x 664, all 32 screens)
 | What | Found | Aim |
 |---|---|---|
-| Type sizes | 11, 13, 15, 18, 24, 32: all on `DESIGN.md`'s scale, but in 15 size-and-weight pairs, four weights among them | Two weights, fewer pairs |
+| Type sizes | 11, 13, 15, 18, 24, 32: all on `DESIGN.md`'s scale, but in 15 size-and-weight pairs, three weights among them | Two weights, fewer pairs |
 | Corners | 12 kinds; 10, 14, 16 and 22 are off the scale of 4, 8, 12, 20 and the pill | On the scale |
 | Space | 10 px is the commonest gap of all (573 places); 3, 5, 6 and 14 too. Off the scale of 4, 8, 12, 16, 24, 32 | On the scale |
 | Things pressed | 15 heights from 44 to 135 | Three or four, named |
