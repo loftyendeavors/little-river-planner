@@ -1467,4 +1467,69 @@ check('#1175 two phones answering fruit set keep both crops or later answer, los
   ];
 });
 
+// ── #1176: bag drainage by eye (band) alongside ounces ──
+check('#1176 example: cucumbers under a tenth reads little with no percent and F.leach null, while peppers 20 in 3 out reads 15% right', () => {
+  let b = K.drain(BARE, HB, JUNE28, 'cucumber', { band: 'little', at: atB(9) });
+  b = K.drain(b, HB, JUNE28, 'pepper', { inOz: 20, outOz: 3, at: atB(9, 5) });
+  const got = K.drainOf(b, WALK_B);
+  const leachCuke = F.leach('cucumber', got.cucumber);
+  const leachPepper = F.leach('pepper', got.pepper);
+  // Boundary checks against F.LEACH_SHARE [10, 20]
+  let bounds = K.drain(BARE, WALK_B, 'c9', { inOz: 100, outOz: 9, at: atB(9) });
+  bounds = K.drain(bounds, WALK_B, 'c10', { inOz: 20, outOz: 2, at: atB(9, 1) });
+  bounds = K.drain(bounds, WALK_B, 'c20', { inOz: 20, outOz: 4, at: atB(9, 2) });
+  bounds = K.drain(bounds, WALK_B, 'c21', { inOz: 100, outOz: 21, at: atB(9, 3) });
+  const bd = K.drainOf(bounds, WALK_B);
+  // Later answer replaces earlier whichever kind it was
+  const replacedByOz = K.drain(b, HB, JUNE28, 'cucumber', { inOz: 20, outOz: 5, ec: 2.5, at: atB(9, 10) });
+  const replacedByBand = K.drain(replacedByOz, HB, JUNE28, 'cucumber', { band: 'much', at: atB(9, 15) });
+  const rawAfterBand = replacedByBand.walks[WALK_B].drain.cucumber;
+  const readAfterBand = K.drainOf(replacedByBand, WALK_B).cucumber;
+  return [
+    got.cucumber.band === 'little' && got.cucumber.pct === null && got.cucumber.inOz === null && got.cucumber.outOz === null && got.cucumber.ec === null
+    && leachCuke === null
+    && got.pepper.pct === 15 && got.pepper.band === 'right' && got.pepper.inOz === 20 && got.pepper.outOz === 3 && got.pepper.ec === null
+    && leachPepper && leachPepper.pct === 15 && leachPepper.at === 0
+    && bd.c9.band === 'little' && bd.c10.band === 'right' && bd.c20.band === 'right' && bd.c21.band === 'much'
+    && K.drainOf(replacedByOz, WALK_B).cucumber.pct === 25 && K.drainOf(replacedByOz, WALK_B).cucumber.band === 'much'
+    && replacedByOz.walks[WALK_B].drain.cucumber.band === undefined
+    && rawAfterBand.band === 'much' && rawAfterBand.inOz === undefined && rawAfterBand.outOz === undefined && rawAfterBand.ec === undefined
+    && readAfterBand.band === 'much' && readAfterBand.pct === null
+    && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'little', inOz: 20, outOz: 1 }))
+    && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'little', ec: 2.2 }))
+    && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'dry' })),
+    { got, leachCuke, leachPepper, bd, rawAfterBand, readAfterBand }
+  ];
+});
+
+check('#1176 two phones replacing band with ounces keep later whole, and drain shape/guard hold', () => {
+  const p1 = K.drain(BARE, HB, JUNE28, 'cucumber', { band: 'little', at: atB(9) });
+  const p2 = K.drain(BARE, HB, JUNE28, 'cucumber', { inOz: 20, outOz: 3, at: atB(9, 10) });
+  const merged = [
+    bothWays(BARE, p1, p2, b => K.drainOf(b, WALK_B).cucumber.pct === 15 && K.drainOf(b, WALK_B).cucumber.band === 'right'),
+    bothWays(BARE, p1, p2, b => K.drainOf(b, WALK_B).cucumber.pct === 15 && K.drainOf(b, WALK_B).cucumber.band === 'right', asFile)
+  ];
+  const shapeRes = [withBook(p1), asFile(p1)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [WALK_B]: {
+        gardenId: HB, date: JUNE28,
+        drain: {
+          both: { band: 'little', inOz: 20, outOz: 2, at: atB(9) },
+          badBand: { band: 'wet', ec: 2.5, at: atB(9) },
+          badOz: { inOz: 0, outOz: 5, ec: 25, at: atB(9) }
+        }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  const ends = ['drain.both', 'badBand.band', 'badBand.ec', 'badOz.inOz', 'badOz.outOz', 'badOz.ec'];
+  return [
+    merged.every(r => r[0])
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(p1)).length && !guard(withBook(p2)).length
+    && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
+    { merged, shapeRes, notes }
+  ];
+});
+
 finished = true;
