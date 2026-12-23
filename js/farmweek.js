@@ -45,9 +45,9 @@
     const rowsOf = part => Object.fromEntries(Object.entries(walk[part] || {}).filter(([, row]) => isRow(row)));
     const plants = rowsOf('plants');
     const read = F.plantsRead(Object.values(plants), F.units(eng, walk.gardenId, walk.date, links).climate.occupants);
-    return { ...walk, plants, soil: rowsOf('soil'), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
+    return { ...walk, plants, soil: rowsOf('soil'), drain: K.drainOf(walk), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
   }
-  /** The walks of one week read as one: the later reading of a plant, a zone, a problem or a job stands. Its day is the last one plants were read on; each squeeze keeps its own. */
+  /** The walks of one week read as one: the later reading of a plant, a zone, a bag drain, a problem or a job stands. Its day is the last one plants were read on; each squeeze keeps its own. */
   function joined(walks) {
     if (!walks.length) return null;
     const part = name => Object.assign({}, ...walks.map(w => w[name]));
@@ -60,7 +60,7 @@
         if (F.TURGOR.includes(row.answer)) turgor[crop] = { ...row, date: walk.date };
       }
     }
-    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, turgor, problems: part('problems'), jobs: part('jobs') };
+    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, drain: part('drain'), turgor, problems: part('problems'), jobs: part('jobs') };
   }
   /** A walk in weekPlan's shape, each plant and problem with its crop and variety: the plan's own where the reading does not say. */
   function checkin(eng, walk) {
