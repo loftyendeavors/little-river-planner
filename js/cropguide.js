@@ -320,6 +320,16 @@
           checked: '2026-12-15',
           kind: 'sourced',
           opened: false
+        },
+        coolStep: {
+          label: 'Cooler day and night, a move',
+          value: 2,
+          unit: '°F',
+          source: ['albertaTomato'],
+          sourceDetail: 'The low end of 2 to 3 °F at a time',
+          checked: '2026-12-15',
+          kind: 'sourced',
+          opened: false
         }
       },
       bounds: {
@@ -622,6 +632,22 @@
           source: 'Starting value, no source',
           checked: '2026-12-15',
           kind: 'starting'
+        },
+        nightStep: {
+          label: 'Warmer nights, a move',
+          value: 3,
+          unit: '°F',
+          source: 'Starting value, no source',
+          checked: '2026-12-23',
+          kind: 'starting'
+        },
+        coolStep: {
+          label: 'Cooler day and night, a move',
+          value: 3,
+          unit: '°F',
+          source: 'Starting value, no source',
+          checked: '2026-12-23',
+          kind: 'starting'
         }
       },
       bounds: {
@@ -811,6 +837,30 @@
           unit: '°F',
           source: 'Starting value, no source',
           checked: '2026-12-15',
+          kind: 'starting'
+        },
+        nightStep: {
+          label: 'Warmer nights, a move',
+          value: 3,
+          unit: '°F',
+          source: 'Starting value, no source',
+          checked: '2026-12-23',
+          kind: 'starting'
+        },
+        dayStep: {
+          label: 'Warmer days, a move',
+          value: 3,
+          unit: '°F',
+          source: 'Starting value, no source',
+          checked: '2026-12-23',
+          kind: 'starting'
+        },
+        dayStepDays: {
+          label: 'Warmer days last',
+          value: 3,
+          unit: 'days',
+          source: 'Starting value, no source',
+          checked: '2026-12-23',
           kind: 'starting'
         }
       },
@@ -1659,17 +1709,6 @@
       how: 'Take leaves off below the lowest ripening cluster.',
       why: 'More air through the bottom of the plant; fewer leaves to feed.',
       crops: ['tomato', 'cucumber', 'pepper'],
-      source: 'Starting value, no source',
-      checked: '2026-12-15',
-      kind: 'starting'
-    },
-    keepLeaves: {
-      label: 'Leave the leaves on this week',
-      picture: 'leaves-keep',
-      how: 'Skip the usual leaf stripping.',
-      why: 'More leaf to pull the plant back toward growing.',
-      steer: 'leaf',
-      crops: ['tomato'],
       source: 'Starting value, no source',
       checked: '2026-12-15',
       kind: 'starting'

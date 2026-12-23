@@ -127,9 +127,10 @@ window.LRFScoutGrow = (() => {
       const d = C.digest(w, farm.current[g.id]);
       lines.push('Walk · ' + stamp(w.date), d.say.plant);
       if (d.status === 'cant-tell') lines.push('Check the crop again on the walk.');
-      else if (w.flags.some((f) => f.code === 'crops-disagree'))
-        lines.push('The crops need different steering. Check which controls they share.');
-      else lines.push(w.lever ? 'Review the ' + w.lever + ' choice before changing the plan.' : 'No steering move selected.');
+      else {
+        lines.push(w.move.kind === 'move' ? 'This week’s move · ' + d.say.action : d.say.action);
+        if (w.flags.some((f) => f.code === 'crops-disagree')) lines.push('The crops need different steering. Check which controls they share.');
+      }
       return lines;
     }
     const valves = farm.valves[g.id] || [];
