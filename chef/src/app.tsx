@@ -58,6 +58,7 @@ const kitchen = [
   ['Roots & bulbs', ['beets','carrots','rainbow_carrots_bunched','fennel','garlic','kohlrabi','leek','onions','potatoes','radishes','scallion','turnips','hakurei_turnip']],
   ['Summer vegetables', ['asian_eggplant','eggplant','bush_beans','pole_bean','cucumbers','mini_cucumber','pickling_cucumber','peppers','seasoning_peppers','snap_peas','summer_squash','sweet_corn','tomatillo','winter_squash']],
   ['Tomatoes', ['tomatoes','field_tomatoes','cherry_tomatoes','grape_tomatoes']],
+  ['Edible flowers', ['nasturtium','oxalis','agastache']],
   ['Berries', ['blackberries','raspberries','strawberry_day_neutral']]
 ] as const
 const kitchenOrder = new Map<string,{label:string,order:number}>(kitchen.flatMap(([label,ids],i)=>ids.map((id,j)=>[id,{label,order:i*100+j}] as const)))
@@ -2060,7 +2061,7 @@ function wishCrop(c:Product):WishCrop{
 const soldAs:Record<string,string>=Object.fromEntries([
   ['heads',['bok_choy','broccoli','cabbage','cauliflower','celery','lettuce','little_gem_lettuce','salanova_lettuce']],
   ['bunches',['cilantro','dill','kale','parsley','radishes','rainbow_carrots_bunched','scallion','swiss_chard']],
-  ['each',['fennel','sweet_corn']]
+  ['each',['fennel','sweet_corn','nasturtium','oxalis','agastache']]
 ].flatMap(([unit,ids]:any)=>ids.map((id:string)=>[id,unit])))
 // The crop's own picture is of this very variety.
 const sameShot:Record<string,string>={v_boldor:'beets',v_bolero:'cilantro',v_pancho:'tomatillo',v_pea_dwarf_grey_sugar:'m_pea_shoots',v_spicy_micro_mix:'m_spicy_greens'}
@@ -2226,7 +2227,8 @@ function Planning(){
           const ask=query.trim();set(l=>({...l,note:[l.note.trim(),'Could you grow '+ask+'?'].filter(Boolean).join('\n')}));search('');only('');look(true)}}>Ask for “{query.trim()}”</button></>}</div>}
       {!durable&&<p className="notice">Your list is kept for this visit only.</p>}
       <Coach/>
-      <p className="foot">{SNAP.farm.name}{mode==='library'?' · Seed library':''}{SNAP.updated?' · Updated '+md2(SNAP.updated):''}</p>
+      <p className="foot">{SNAP.farm.name}{mode==='library'?' · Seed library':''}{SNAP.updated?' · Updated '+md2(SNAP.updated):''}
+        {crops.some(c=>c.photo==='oxalis')&&<><br/><a href="https://flickr.com/photos/47439717@N05/9293783025" target="_blank" rel="noreferrer">Oxalis photo: Maja Dumat, CC BY 2.0</a></>}</p>
     </main>
     {waiting&&!crop&&!review&&<div className="unsentBar"><span><b>Not sent yet</b>{count?count+(count===1?' crop':' crops')+' on your list':'Your list changed'}</span>
       <button className="btn" onClick={()=>look(true)}>Review &amp; send</button></div>}
