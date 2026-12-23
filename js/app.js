@@ -135,14 +135,18 @@
     for (const op of ops) if (lists[op.kind] && op.after) facts = IO.note(facts, lists[op.kind], op.before, op.after, op.kind === 'crop' && Lib.crops.some(c => c.id === op.after.id));
     return JSON.stringify(facts) === JSON.stringify(was) ? ops : [...ops, { kind: 'own', key: 'facts', before: was, after: facts }];
   }
-  function commit(label, ops, options = {}) {
-    if (!ops.length) return false;
+  /**
+   * Everything that turns an edit down, and the plan as the edit would leave it. Nothing is written and nothing is said:
+   * commit takes its step from here, and a page that asks before pressing (a delay's calendar, #759) asks here too, so the
+   * two cannot disagree. `options.ask` builds the guard rails' own light engine (dates and ground, no sowing batches).
+   * Returns { refused: why, no? } or { ops, plan, engine }.
+   */
+  function judge(ops, options = {}) {
     // Stock that has not been read is not a plan with no stock: a first write would replace it with an empty list.
     const block = !state.plan.seedInventory && ops.some(op => op.kind === 'inventory' && !op.before) ? work.stockBlock() : '';
-    if (block) return refuse(block, options.quiet);
-    // options.quiet: a refusal is said by the page that asked, where it was asked (Tasks says a refused delay on its row), not in a message
-    if (placeMod.movesHarvestedPlanting(ops)) return refuse('This planting has a recorded harvest. Take back its harvest entries before changing its planting date or bed, or removing it.', options.quiet);
-    if (elsewhere()) return refuse(elsewhere(), options.quiet);
+    if (block) return { refused: block };
+    if (placeMod.movesHarvestedPlanting(ops)) return { refused: 'This planting has a recorded harvest. Take back its harvest entries before changing its planting date or bed, or removing it.' };
+    if (elsewhere()) return { refused: elsewhere() };
     // A sowing day set by hand belongs to the date it was set against: when the planting moves, the plan's own day applies again.
     const rawOps = ops;
     const clearSow = ops.some(op => !op.kind && op.before && op.after && op.after.sowOn && !op.after.liveTray && op.before.date !== op.after.date && op.before.sowOn === op.after.sowOn);
@@ -160,15 +164,23 @@
     const prebuilt = options.prebuilt;
     const reuse = Boolean(prebuilt && ops === rawOps && prebuilt.basePlan === state.plan && prebuilt.plan && prebuilt.engine);
     let plan = reuse ? prebuilt.plan : withOps(state.plan, ops, 'do');
-    let engine = reuse ? prebuilt.engine : E.create(plan, Lib);
+    const build = next => E.create(next, Lib, options.ask ? { sowing: false } : undefined);
+    let engine = reuse ? prebuilt.engine : build(plan);
     // a change of Grown for sale applies going forward (#771): picks it would reword are written as they read, in the same step
     const kept = root.LRFForecast.keptPicks(state.plan, plan);
     if (kept) {
       const op = { kind: 'own', key: 'harvestEntries', before: plan.lrfNext.harvestEntries, after: kept };
-      ops = [...ops, op]; plan = withOps(plan, [op], 'do'); engine = E.create(plan, Lib);
+      ops = [...ops, op]; plan = withOps(plan, [op], 'do'); engine = build(plan);
     }
     const no = options.unchecked ? null : Rails.refusal(state.engine, engine, touched(ops, engine));
-    if (no) return refuse(refusalText(no, engine), options.quiet);
+    if (no) return { refused: refusalText(no, engine), no, engine };
+    return { ops, plan, engine };
+  }
+  function commit(label, edits, options = {}) {
+    if (!edits.length) return false;
+    // options.quiet: a refusal is said by the page that asked, where it was asked (Tasks says a refused delay on its row), not in a message
+    const { refused, ops, plan, engine } = judge(edits, options);
+    if (refused) return refuse(refused, options.quiet);
     const step = { label, ops };
     state.undo.push(step);
     if (state.undo.length > 200) state.undo.shift();
@@ -457,6 +469,7 @@
     withOps,
     adopt,
     commit,
+    judge,
     refuse,
     Thumbs,
     SL,
@@ -752,7 +765,7 @@
     commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, setFeature: assumeMod.setFeature, friendsFarm: assumeMod.friendsFarm, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, mixing: () => state.mixing, endMixing: () => placeMod.setMixing(null), updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
     auditSurvey: assumeMod.auditSurvey, auditStudy: assumeMod.auditStudy, auditPreview: assumeMod.auditPreview, auditApply: assumeMod.auditApply,
     waiting: placeMod.waiting, waitingOne: placeMod.waitingOne, placeWaiting: placeMod.placeWaiting, removeWaiting: placeMod.removeWaiting, updateWaiting: placeMod.updateWaiting, runs: placeMod.runs, pickRefusal: placeMod.pickRefusal, addRun: placeMod.addRun, removeRun: placeMod.removeRun, runEditRecords: placeMod.runEditRecords, editMembers: placeMod.editMembers, previewRunEdit: placeMod.previewRunEdit, applyRunEdit: placeMod.applyRunEdit, harvestEntries: placeMod.harvestEntries, harvestProducts: placeMod.harvestProducts, recordHarvest: placeMod.recordHarvest, takeBackHarvest: placeMod.takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),
-    revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord: work.varietyRecord, keepVarietyRecord: work.keepVarietyRecord, keepThumb: work.keepThumb, addPhotos: work.addPhotos, openFiles: save.openFiles, rebuildThumbs: work.rebuildThumbs, photoGaps: work.photoGaps, photoSource: work.photoSource, loadInventory: work.loadInventory, stockBlock: work.stockBlock, inventoryNow: work.inventoryNow, stockNow: work.stockNow, editStock: work.editStock, packsFor: work.packsFor, coverFor: work.coverFor, sowingOf: work.sowingOf, recordSowing: work.recordSowing, takeBackSowing: work.takeBackSowing, recordSowings: work.recordSowings, takeBackSowings: work.takeBackSowings, planSowings: work.planSowings, recordWork: work.recordWork, previewWork: work.previewWork, takeBackWork: work.takeBackWork, delayWork: work.delayWork, skipWork: work.skipWork, noteWork: work.noteWork, failedRange: work.failedRange, previewFailed: work.previewFailed, failedBuyerRisks: work.failedBuyerRisks, markFailed: work.markFailed, seasonRecords: work.seasonRecords, takeBackSeason: work.takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'),
+    revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord: work.varietyRecord, keepVarietyRecord: work.keepVarietyRecord, keepThumb: work.keepThumb, addPhotos: work.addPhotos, openFiles: save.openFiles, rebuildThumbs: work.rebuildThumbs, photoGaps: work.photoGaps, photoSource: work.photoSource, loadInventory: work.loadInventory, stockBlock: work.stockBlock, inventoryNow: work.inventoryNow, stockNow: work.stockNow, editStock: work.editStock, packsFor: work.packsFor, coverFor: work.coverFor, sowingOf: work.sowingOf, recordSowing: work.recordSowing, takeBackSowing: work.takeBackSowing, recordSowings: work.recordSowings, takeBackSowings: work.takeBackSowings, planSowings: work.planSowings, recordWork: work.recordWork, previewWork: work.previewWork, takeBackWork: work.takeBackWork, delayWork: work.delayWork, delayCheck: work.delayCheck, skipWork: work.skipWork, noteWork: work.noteWork, failedRange: work.failedRange, previewFailed: work.previewFailed, failedBuyerRisks: work.failedBuyerRisks, markFailed: work.markFailed, seasonRecords: work.seasonRecords, takeBackSeason: work.takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'),
     yieldOps: assumeMod.yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays: work.saveTrays, removeTrays: work.removeTrays, trayRecords: work.trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,
     saveNow: save.saveNow, chooseFolder: save.chooseFolder, reconnectFolder: save.reconnectFolder, openFolderPlan: save.openFolderPlan, openMyFolder: save.openMyFolder, downloadStored: save.downloadStored, useShown: save.useShown, overwriteFolder: save.overwriteFolder, leaveFolder: save.leaveFolder, folder: save.folderInfo, saveToFolder: save.saveToFolder, isSample, setOwn: work.setOwn, saveWaterFeed: work.saveWaterFeed, setGardenFloor: assumeMod.setGardenFloor, editNursery: work.editNursery, setSupply: work.setSupply, setLiveSow: work.setLiveSow, traysToMonday: () => work.applyTrayStart(),

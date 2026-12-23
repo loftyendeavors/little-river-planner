@@ -20,6 +20,7 @@ The one page of what the planner is building next and in what order. The owner's
 |---|---|---|
 | Shared trays, one at a time because all change `js/engine.js`: #1060 (mended in #1067), then #1063 and #1064, then #1048 and #1065. **If #1060, #1063 or #1064 is not merged by the end of January 10, #791 is taken back out** (owner, Dec 22) | Antigravity | Jan 8 |
 | Nursery and seed bugs: #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap, #1048 included | Antigravity | Jan 15 |
+| **#1261: count seed by pressing the picture that looks like the packet.** He counts every packet before the first sowing and is away from January 20. Goes ahead of other seed work | Antigravity | Jan 8 |
 | #1053: a chef orders a named variety only up to what is available that week, and can ask for more | Antigravity | before the first chef orders |
 | #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | Jan 10 |
 | #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | Jan 10 |

@@ -173,7 +173,7 @@
       }
     }
     const labTestTextKeys = ['kind', 'date', 'lab', 'reportId', 'sampleName', 'gardenId', 'note'];
-    const labReadingTextKeys = ['analyte', 'value', 'unit', 'method'];
+    const labReadingTextKeys = ['analyte', 'value', 'unit', 'method', 'word'];
     for (const [where, of] of LAB_TESTS) {
       const list = of(plan);
       if (list == null) {
@@ -656,10 +656,24 @@
         if (!Array.isArray(t.readings) || !t.readings.length) {
           note(`${at}.readings`, 'a lab test with no readings');
         } else {
+          const wordOnlyOk = t.kind === 'tissue' || t.kind === 'sap';
           for (let i = 0; i < t.readings.length; i++) {
             const r = t.readings[i];
-            if (!isObj(r) || !given(r.analyte) || !given(r.value)) {
+            const validWord = isObj(r) && ['low', 'in-range', 'high'].includes(r.word);
+            if (!isObj(r) || !given(r.analyte) || (!given(r.value) && !(wordOnlyOk && validWord))) {
               note(`${at}.readings.${i}`, 'a lab reading with no analyte or value');
+            }
+            if (isObj(r) && given(r.word) && !validWord) {
+              note(`${at}.readings.${i}.word`, `a lab reading has an unknown word (${r.word})`);
+            }
+            if (isObj(r) && r.range !== undefined) {
+              const badRange = !Array.isArray(r.range) || r.range.length !== 2
+                || typeof r.range[0] !== 'number' || typeof r.range[1] !== 'number'
+                || !Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])
+                || r.range[0] < 0 || r.range[1] <= r.range[0];
+              if (badRange) {
+                note(`${at}.readings.${i}.range`, 'a lab reading has an invalid range');
+              }
             }
           }
         }
@@ -785,11 +799,11 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
-            const laterOk = found || part === 'suggestions' || (part === 'problems' && given(row.namedAt));
+            const laterOk = found || part === 'suggestions' || part === 'samples' || (part === 'problems' && given(row.namedAt));
             timed(here, row, dated && !laterOk ? walk.date : null);
             if (found && (!Number.isFinite(Date.parse(row.foundAt)) || !row.zoneId || !row.bedId)) {
               note(here, 'a leak without a time, a zone or a bed');
@@ -846,7 +860,7 @@
               if (row.photos !== undefined && (!Array.isArray(row.photos) || row.photos.length > 3 || row.photos.some(p => typeof p !== 'string' || !p.trim()))) {
                 note(`${here}.photos`, 'a problem has an invalid photo list or more than three photos');
               }
-              if (given(row.namedBy) && !['grower', 'scout'].includes(row.namedBy)) {
+              if (given(row.namedBy) && !['grower', 'scout', 'lab'].includes(row.namedBy)) {
                 note(`${here}.namedBy`, `a problem has an unknown namer (${row.namedBy})`);
               }
               if (given(row.namedAt) && !(typeof row.namedAt === 'string' && Number.isFinite(Date.parse(row.namedAt)))) {
@@ -898,6 +912,46 @@
                 }
               }
             }
+            if (part === 'samples') {
+              if (typeof row.find !== 'string' || !row.find.trim()) {
+                note(`${here}.find`, 'a sample does not name the problem');
+              }
+              if (!['tissue', 'disease'].includes(row.kind)) {
+                note(`${here}.kind`, `a sample kind is not tissue or disease (${row.kind})`);
+              }
+              const takenOk = typeof row.takenOn === 'string' && row.takenOn.length === 10 && isDay(row.takenOn);
+              if (!takenOk) {
+                note(`${here}.takenOn`, `a sample day does not read as one (${row.takenOn})`);
+              } else if (dated && row.takenOn < walk.date) {
+                note(`${here}.takenOn`, 'a sample day is before the problem was found');
+              }
+              if (given(row.testId) && row.kind !== 'tissue') {
+                note(`${here}.testId`, 'a disease sample links a tissue lab test');
+              }
+              if (row.answer !== undefined) {
+                if (row.kind !== 'disease' || !isObj(row.answer)) {
+                  note(`${here}.answer`, 'a sample has an invalid disease lab answer');
+                } else {
+                  if (typeof row.answer.code !== 'string' || !row.answer.code.trim() || row.answer.code === 'unknown') {
+                    note(`${here}.answer.code`, 'a disease lab answer has no valid result code');
+                  }
+                  const onOk = typeof row.answer.on === 'string' && row.answer.on.length === 10 && isDay(row.answer.on);
+                  if (!onOk) {
+                    note(`${here}.answer.on`, `a disease lab answer day does not read as one (${row.answer.on})`);
+                  } else if (takenOk && row.answer.on < row.takenOn) {
+                    note(`${here}.answer.on`, 'a disease lab answer is dated before the sample was taken');
+                  }
+                }
+              }
+            }
+            if (part === 'set') {
+              if (typeof row.crop !== 'string' || !row.crop.trim()) {
+                note(`${here}.crop`, 'a fruit set answer does not name the crop');
+              }
+              if (!['setting', 'dropping'].includes(row.answer)) {
+                note(`${here}.answer`, `a fruit set answer is not setting or dropping (${row.answer})`);
+              }
+            }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
             outside(`${here}.headMm`, row.headMm, 0, 40, 'a head in millimetres');
             outside(`${here}.headScale`, row.headScale, -2, 2, 'a head against the pictures');
@@ -906,7 +960,22 @@
         }
       }
       for (const [id, row] of entriesOf(book, 'tasks')) {
-        for (const part of ['body', 'tick']) if (isObj(row[part])) timed(`${where}.tasks.${id}.${part}`, row[part], null);
+        for (const part of ['auto', 'body', 'tick']) if (isObj(row[part])) timed(`${where}.tasks.${id}.${part}`, row[part], null);
+        if (isObj(row.tick) && row.tick.with !== undefined && (typeof row.tick.with !== 'string' || !row.tick.with.trim())) {
+          note(`${where}.tasks.${id}.tick.with`, 'a sibling tick does not name the task that closed it');
+        }
+        if (row.from !== undefined) {
+          if (!isObj(row.from) || typeof row.from.walk !== 'string' || !row.from.walk.includes('|') || typeof row.from.key !== 'string' || !row.from.key.trim()) {
+            note(`${where}.tasks.${id}.from`, 'a walk job does not name its walk and key');
+          } else {
+            const idx = row.from.walk.lastIndexOf('|');
+            const g = row.from.walk.slice(0, idx);
+            const d = row.from.walk.slice(idx + 1);
+            if (!g || !(d.length === 10 && isDay(d))) {
+              note(`${where}.tasks.${id}.from`, 'a walk job names a walk that does not read as one');
+            }
+          }
+        }
       }
       for (const [key, week] of entriesOf(book, 'weeks')) {
         for (const part of ['read', 'call', 'intent']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);
