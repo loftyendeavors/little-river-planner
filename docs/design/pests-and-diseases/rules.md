@@ -1,6 +1,6 @@
 # Pests and diseases: the rules
 
-Design, December 22, 2026. No app code. **Not kept yet:** the page and these rules wait for the owner's word. Data and sources: `docs/data/pests-and-diseases/`.
+Design, December 22, 2026. No app code. **Not kept yet:** the page and these rules wait for the owner's word. The Septoria line was mended December 23 for the kept Climate drawing (`docs/design/proposals/climate-charts/README.md` says why). Data and sources: `docs/data/pests-and-diseases/`.
 
 His words, December 22, 2026. 7:59 pm: "The disease risk should be a more complex model factoring in all available data and predictions ... an engine that can fit into our existing modules". 8:00 pm: "It should likely even be it's own module and interface and check conditions on all crops and predict arrival times and conditions for pests and diseases intelligently based on on farm data". 8:08 pm: "you need to make a rich repository of well validate data for pest and disease monitoring relevant to our area and style of farming". 8:32 pm: "tomato powdery mildew, botrytis, leaf mold, bacterial speck and spot biggest issues", "some septoria as well", "basil downy mildew is an issue we face", "cucumber downy mildew and powdery mildew", "big problems with thrips, aphids, and cucumber beetles". 8:33 pm: "minimal flea beetle issues".
 
@@ -24,7 +24,7 @@ An input changes the level only when a published figure or his own record says b
 | Gray mold | Which nights were wet enough | Whether that is right here: he gets it, but no date is recorded |
 | Leaf mold | The two-week average and his five-night line | A canopy reading |
 | Bacterial speck and spot | Seed lot, plugs, wet handling, and where to look | A weather line, or which of the two it is from a leaf |
-| Septoria | TOM-CAST points; 15 were reached in House A by June 23, 2026 | Wet days. Only nights are counted |
+| Septoria | Wet-leaf points over the last seven nights, once the season has reached 35 (July 23, 2026 in House A) | Wet days. Only nights are counted |
 | Downy mildew, cucumber and basil | Weather, held back until a report is near | A reading in the Cuke Tunnel or at the towers, where these crops are |
 | Thrips, aphids | How fast a round goes at that house's temperature: thrips 14 to 21 days in House B, by the month | How many there are. Only sticky cards and the walk count them |
 | Cucumber beetles | The usual weeks (late May to mid June, then early to mid August) and which cucumbers have no net | An exact date: no heat sum was found, and 2026's first report came about 3 weeks before the fact sheet's date. Nor how many: the line to act is 1 beetle for every 2 plants, counted by hand |
@@ -52,7 +52,7 @@ An input changes the level only when a published figure or his own record says b
 | Downy mildew, cucumber | Wet-leaf hours in a night: 2 from 68 °F, 6 at 59 to 68, 12 at 50 to 59 (Ontario) | Half of those hours, a choice | By report only |
 | Downy mildew, basil | 4 wet-leaf hours in a row, or 7.5 dark hours over 95% (`js/diseaseweather.js`; UMass says 85%) | As in that file | By report only |
 | Downy mildew, lettuce | 3 wet-leaf hours in a night at 41 to 75 °F | 2 to 3 | Not settled whether it winters here |
-| Septoria and early blight, tomato | 15 TOM-CAST points since planting (15, 20 and 25 are all in use) | 8 to 15, a choice | Old crop, stakes and clips; not settled for each bed |
+| Septoria and early blight, tomato | Once 35 points since planting and five weeks in the field: more than 11 in the last seven nights (FAST, 1978, made for early blight) | 6 to 11, a choice | Old crop, stakes and clips; not settled for each bed |
 | Late blight | 18 severity points since planting | 9 to 18, a choice | By report only |
 | Purple blotch, onion | Wet over 16 hours at 77 to 85 °F | 12 to 16 | Old onion leaves |
 | Gray mold, cut flowers | Blooms wet 8 hours at 55 to 65 °F | none given | Always |
@@ -82,7 +82,7 @@ Each day used only the readings and reports there were by that day. He saw leaf 
 |---|---|---|
 | House A gray mold, 5 hours | 77 of 240 | He gets gray mold, but no dates are recorded. Untested |
 | House A gray mold, 8 hours | 42 of 240 | The same |
-| House A Septoria and early blight | 15 points on June 23, 20 on June 28 | He gets some Septoria, no dates recorded. Untested |
+| House A Septoria and early blight | 6: August 1 to 4, 23 and 24. The season reached 35 points on July 23 | He gets some Septoria, no dates recorded. Untested |
 | House B cucumber downy mildew, to Jul 5 | 18 of 85 | None near until September. With reports counted: 0 alarms |
 | Late blight, outside | Over the line from Jun 28 on | No Massachusetts case found |
 
