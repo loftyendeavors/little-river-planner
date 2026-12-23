@@ -25,6 +25,13 @@ check('a heater on its own thermostat that comes on first is said', /40°F/.test
 check('vents that are fully open only past the hot alarm are said, and not while they are kept closed', !!HC.clashes(things, set, 84, null).vent && !HC.clashes(things, { ...set, vent3: { ...vent, mode: 'OFF' }, vent4: { ...vent, mode: 'OFF' } }, 84, null).vent, HC.clashes(things, set, 84, null));
 check('a cold alarm that goes before the heat is said', !!HC.clashes(things, set, 55, null).alarm && !HC.clashes(things, set, 62, null).alarm, null);
 same('an output sends its mode and offset together; a vent only what moved', [HC.moved('c1', set.c1, { mode: 'OFF', offset: 8 }), HC.moved('vent3', vent, { ...vent, st: 4 }), HC.moved('alarm1h', 98, 99)], [{ mode: 'OFF', offset: 8 }, { st: 4 }, 99]);
+{
+  const start = { id: 'a', gear: { backup: { by: 'own', atF: 40 } }, drives: {} }, at = d => new Date(2026, 11, d, 12).toISOString();
+  const one = HC.putThing(start, undefined, 'backup', { atF: 45 }, at(20));
+  const two = HC.putThing(start, one, 'backup', { atF: 46 }, at(20)), three = HC.putThing(start, two, 'backup', { atF: 42 }, at(22));
+  same('a backup thermostat’s earlier settings are kept, each with the day it was changed, one a day (#1133)', three.gear.backup.was, [{ to: '2026-12-20', atF: 40 }, { to: '2026-12-22', atF: 46 }]);
+  check('a change of its size keeps no earlier setting', HC.putThing(start, undefined, 'backup', { btu: 100000 }, at(20)).gear.backup.was === undefined, null);
+}
 const C = require(path.join(path.resolve(process.argv[2] || path.join(__dirname, '..')), 'js/climate.js'));
 const prog = { daysp: 70, nitsp: 62, difsp: 65, dayst: '08:00', nitst: '19:00', difst: '04:00' };
 const advise = s => (over, lean = 0) => ({ ...C.advise({ crop: 'tomato', sun: 1, lean, settings: { h1t: 2, c1t: over, daysp1: prog.daysp, nitsp1: prog.nitsp, difsp1: prog.difsp, ...s } }), sky: 'Bright', crop: 'tomatoes' });

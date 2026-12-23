@@ -16,6 +16,7 @@
     clamp,
     clockOf,
     clr,
+    dateKey,
     dayLabel,
     dayStart,
     dayStats,
@@ -557,17 +558,25 @@
     clr(box);
     const gk = !!(h.gas && h.gas.dollarsPerTherm),
       days = week(h, st => (gk ? st.usd : st.hh)),
-      have = days.filter(d => d.v != null),
+      each = gk ? (h.backup && h.backup.rate.dollars) : 1,   // #1133: the backup's estimate, in the chart's own unit, as a lighter part
+      estimate = d => {
+        const e = each && h.backup && h.backup.days[dateKey(new Date(d.t + 12 * HOUR))];
+        if (!e || !(e.kind === 'about' || e.kind === 'range')) return [0, 0];
+        return e.kind === 'about' ? [e.hours * each, e.hours * each] : [e.low * each, e.high * each];
+      },
+      est = days.map(estimate),
+      have = days.filter((d, i) => d.v != null || est[i][1]),
       Hh = 124;
     if (!have.length) {
       box.appendChild(el('p', 'cl-none', gk ? 'No gas recorded this week.' : 'No heater hours recorded this week.'));
       return;
     }
-    if (!maxOf(have.map(d => d.v))) {
+    const tops = days.map((d, i) => (d.v || 0) + est[i][1]);
+    if (!maxOf(tops)) {
       box.appendChild(el('p', 'cl-none', `Under ${gk ? '$1' : '0.1 h'} ${have.length === 1 ? 'on the one day' : `on each of the ${have.length} days`} with readings.`));
       return;
     }
-    const mx = Math.max(maxOf(have.map(d => d.v)), gk ? 4 : 0.5),
+    const mx = Math.max(maxOf(tops), gk ? 4 : 0.5),
       bw = Wd / days.length,
       s = sv('svg', { viewBox: '0 0 ' + Wd + ' ' + Hh, width: Wd, height: Hh, role: 'img', class: 'cl-chart' }, box),
       say = v => (gk ? money(v) : num(v, 1) + ' h');
@@ -575,14 +584,24 @@
       const x = i * bw + bw * 0.2,
         w = bw * 0.6,
         bh = d.v == null ? 0 : Math.max(3, ((Hh - 46) * d.v) / mx);
+      const px = v => ((Hh - 46) * v) / mx;
+      let top = Hh - 22 - bh;
+      // the low end of the estimate, then the rest of a range fainter still
+      for (const [v, opacity] of [[est[i][0], '.32'], [est[i][1] - est[i][0], '.14']]) {
+        if (!v) continue;
+        top -= px(v);
+        const part = sv('rect', { x: P1(x), y: P1(top), width: P1(w), height: P1(px(v)), rx: 3, fill: HEATC, opacity }, s);
+        part.dataset.hook = 'climate-backup-bar';
+      }
       if (d.v != null) {
         const r = sv('rect', { x: P1(x), y: P1(Hh - 22 - bh), width: P1(w), height: P1(bh), rx: 5, fill: HEATC }, s);
         if (!d.today) r.setAttribute('opacity', '.62');
         T(s, x + w / 2, Hh - 28 - bh, say(d.v), 11, INK, 700, 'middle');
-      } else T(s, x + w / 2, Hh - 28, '–', 11, MUTED, 500, 'middle');
+      } else if (!est[i][1]) T(s, x + w / 2, Hh - 28, '–', 11, MUTED, 500, 'middle');
       T(s, x + w / 2, Hh - 5, d.today ? 'Today' : d.day, 11, d.today ? INK : MUTED, d.today ? 700 : 500, 'middle');
     });
-    s.setAttribute('aria-label', (gk ? 'Gas by day: ' : 'Heater hours by day: ') + have.map(d => d.day + ' ' + say(d.v)).join(', ') + '.');
+    s.setAttribute('aria-label', (gk ? 'Gas by day: ' : 'Heater hours by day: ') + days.map((d, i) => [d, est[i]]).filter(([d, e]) => d.v != null || e[1])
+      .map(([d, e]) => d.day + (d.v != null ? ' ' + say(d.v) : '') + (e[1] ? `, backup estimated ${say(e[0])}${e[1] > e[0] ? ' to ' + say(e[1]) : ''}` : '')).join('; ') + '.');
   }
   /** One scale for every house's card, so that the three can be read against each other: the air inside and outside over the last day. A set
    * point far under all of it would press the lines flat: it is left out of the scale, and said at the foot. */

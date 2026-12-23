@@ -394,6 +394,13 @@
     const keys = [...new Set([...Object.keys(next), ...Object.keys(plain(now))])];
     if (keys.every(k => next[k] === plain(now)[k])) return stale ? { ...saved, free } : null;
     const thing = { ...(has(next) || next.next ? next : { gone: true }), src: 'You', at };
+    /* a backup thermostat's earlier setting is kept with the day it was changed: past days are counted by what was set then (#1133) */
+    const before = plain(now).atF;
+    if (kind === 'backup' && Number.isFinite(before) && next.atF !== before) {
+      const d = new Date(at), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+      const was = (saved && saved.gear && saved.gear.backup && saved.gear.backup.was) || [];
+      thing.was = was.some(w => w.to === day) ? was : [...was, { to: day, atF: before }];
+    }
     const house = { ...saved, gear: { ...(saved && saved.gear), [kind]: thing } };
     if (stale) house.free = free;
     return house;

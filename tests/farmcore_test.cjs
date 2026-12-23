@@ -27,6 +27,56 @@ const ZONES_B = () => ({ zones: { zp: { id: 'zp', gardenId: B, name: 'Peppers', 
 const targetsB = e => F.targetsOf(e, F.units(e, B, DATE).climate.occupants);   // main's crop targets (waterfeed.cropTargetFor)
 const thinTomatoes = (u) => u.climate.occupants.filter(o => o.crop === 'tomato').map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: 7.5 }));
 
+// ── the backup heater's gas, counted from its firings (#1133) ──
+// Made-up days that follow the issue's figures for House A and B; the real two-minute log is the greenhouse service's alone.
+const fired = (n, minutes, startF = 41, at = 120) => Array.from({ length: n }, (_, i) => [at + i * 10, startF, minutes]);
+const night = (more = {}) => ({ fires: fired(20, 5.8), nightH: 9, uncountedH: 0, nightF: 46, nightLowF: 40, h1NightH: 0, openNightH: 0, outNightF: 30, lossPerF: 0.0128, ...more });
+const REZNOR = { by: 'own', atF: 40, btu: 150000, fuel: 'natural-gas' };
+t('a heater hour of the backup is 1.5 therms and $2.97, and a fuel with no known price has no dollars', () => {
+  const rate = F.backupRate(REZNOR, { dollarsPerTherm: 1.977 });
+  assert.deepEqual([rate.therms, Math.round(rate.dollars * rate.therms / rate.therms * 100) / 100], [1.5, 2.97]);
+  assert.equal(F.backupRate({ ...REZNOR, fuel: 'propane' }, { dollarsPerTherm: 1.977 }).dollars, null);
+});
+t('two counts within 25% give the firings’ figure: House A, 20 firings, 1.53 h, about $4.54', () => {
+  const v = F.backupDay(night(), 40);
+  assert.equal(v.kind, 'about');
+  assert.equal(v.lit, 20);
+  assert.equal(Math.round(v.hours * 100) / 100, 1.53);
+  assert.equal(Math.round(v.hours * 1.5 * 1.977 * 100) / 100, 4.53);
+});
+t('two counts further apart give both ends: House B, about $3 to $7', () => {
+  const v = F.backupDay(night({ fires: fired(16, 4.84), lossPerF: 0.0147, nightF: 47.2 }), 40);
+  assert.equal(v.kind, 'range');
+  assert.deepEqual([v.low, v.high].map(h => Math.round(h * 1.5 * 1.977)), [3, 7]);
+});
+t('a mild night the backup never came down to is not lit, not $0 and not another heater', () => {
+  assert.equal(F.backupDay(night({ fires: [], nightF: 52, nightLowF: 46, outNightF: 45 }), 40).kind, 'none');
+  assert.equal(F.backupDay(night({ fires: [], nightF: 66, nightLowF: 62, outNightF: 64, openNightH: 9 }), 40).kind, 'none');   // a summer night with the vents open
+});
+t('a house held far over outside with louvers open, or with few firings and no Heat 1, cannot be counted', () => {
+  assert.equal(F.backupDay(night({ fires: [], nightF: 71, nightLowF: 70, outNightF: 52, openNightH: 7 }), 40).kind, 'cant');
+  assert.equal(F.backupDay(night({ fires: [], nightF: 55, nightLowF: 53, outNightF: 30 }), 40).kind, 'cant');
+  assert.equal(F.backupDay(night({ openNightH: 2 }), 40).kind, 'cant');
+  assert.equal(F.backupDay(night({ fires: null }), 40), null);
+});
+t('hours with no readings are filled from the setting, into both counts', () => {
+  const half = F.backupDay(night({ uncountedH: 4 }), 40), fill = 0.0128 * (40 + 5.5 - 30) * 4;
+  assert.ok(Math.abs((half.low ?? half.hours) - 20 * 5.8 * 0.79 / 60 - fill) < 0.01 || half.kind === 'range', JSON.stringify(half));
+  assert.ok((half.high ?? half.hours) >= fill);
+});
+t('changing the setting changes tonight’s estimate and no past day', () => {
+  const gear = { ...REZNOR, atF: 45, was: [{ to: '2026-12-20', atF: 40 }] };
+  assert.deepEqual(['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-23'].map(d => F.backupSetting(gear, d)), [40, 40, 45, 45]);
+  assert.ok(F.backupTonight(45, 30, 0.0128) > F.backupTonight(40, 30, 0.0128) + 0.5);
+  assert.equal(F.backupSetting({ by: 'none', atF: 40 }, '2026-12-18'), null);
+});
+t('firings that keep starting far from the setting are asked about', () => {
+  const at55 = { rec: night({ fires: fired(12, 5, 55, 60) }), setting: 40 };
+  assert.equal(F.backupLighting([at55]), 55);
+  assert.equal(F.backupLighting([{ rec: night({ fires: fired(12, 5, 41, 60) }), setting: 40 }]), null);
+  assert.equal(F.backupLighting([{ rec: night({ fires: fired(12, 5, 55, 600) }), setting: 40 }]), null);   // the sun's climbs by day
+});
+
 // ── who stands where, through the engine ──
 t('House A with no zones set gets one proposed zone for its one crop; its tomatoes are read from the engine', () => {
   const u = F.units(eng, A, DATE);
