@@ -361,6 +361,11 @@
     'lrfNext.waterFeed.dosatrons.*.at': 'null|object',     // #703: place on the farm map, unknown until placed
     'lrfNext.waterFeed.dosatrons.*.at.x': 'number',
     'lrfNext.waterFeed.dosatrons.*.at.y': 'number',
+    'lrfNext.waterFeed.dosatrons.*.recipe': 'null|object', // #856: a pair's own pounds a gallon at 1:200; taken whole with its Dosatron
+    'lrfNext.waterFeed.dosatrons.*.recipe.a': 'map',
+    'lrfNext.waterFeed.dosatrons.*.recipe.a.*': 'number',
+    'lrfNext.waterFeed.dosatrons.*.recipe.b': 'map',
+    'lrfNext.waterFeed.dosatrons.*.recipe.b.*': 'number',
     'lrfNext.waterFeed.waters': 'map',
     'lrfNext.waterFeed.waters.*': 'object whole',
     'lrfNext.waterFeed.waters.*.alkalinity': 'null|number',
@@ -610,6 +615,12 @@
     'lrfNext.waterFeed.tasks.*.from': 'object',
     'lrfNext.waterFeed.tasks.*.from.walk': 'text',
     'lrfNext.waterFeed.tasks.*.from.key': 'text',
+    'lrfNext.waterFeed.tasks.*.auto': 'object rule',
+    'lrfNext.waterFeed.tasks.*.auto.text': 'text',
+    'lrfNext.waterFeed.tasks.*.auto.note': 'text',
+    'lrfNext.waterFeed.tasks.*.auto.gardenId': 'text',
+    'lrfNext.waterFeed.tasks.*.auto.bedId': 'text',
+    'lrfNext.waterFeed.tasks.*.auto.at': 'text',
     'lrfNext.waterFeed.tasks.*.body': 'object rule',
     'lrfNext.waterFeed.tasks.*.body.text': 'text',
     'lrfNext.waterFeed.tasks.*.body.note': 'text',
@@ -621,6 +632,7 @@
     'lrfNext.waterFeed.tasks.*.body.at': 'text',
     'lrfNext.waterFeed.tasks.*.tick': 'object rule',
     'lrfNext.waterFeed.tasks.*.tick.on': 'null|text',
+    'lrfNext.waterFeed.tasks.*.tick.with': 'text',
     'lrfNext.waterFeed.tasks.*.tick.at': 'text',
     'lrfNext.waterFeed.standard': 'object',        // each kind chosen by itself: one key each, joined key by key
     'lrfNext.waterFeed.standard.tapes': 'text',

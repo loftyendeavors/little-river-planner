@@ -14,7 +14,7 @@ function reference(table, key) {
   return { value:id };
 }
 export function invoiceBody(o, map) {
-  const CustomerRef = reference(map.customers,o.buyer);
+  const CustomerRef = reference(map.customers,o.buyer) || reference(map,'standin');
   if (!CustomerRef) return null;
   const Line = [];
   for (const l of o.lines) {
@@ -27,11 +27,9 @@ export function invoiceBody(o, map) {
       SalesItemLineDetail:{ ItemRef, Qty:l.final/1000, UnitPrice:l.cents/100 } });
   }
   const bill = map.bill && Object.hasOwn(map.bill,o.buyer) ? map.bill[o.buyer] : {};
-  const email = Array.isArray(bill.emails) ? bill.emails.filter(e=>e.on).map(e=>e.email).join(', ') : bill.email || '';
-  const addr = bill.address && typeof bill.address === 'object' ? { ...bill.address } : null;
   return { CustomerRef, TxnDate:o.invoice.date, PrivateNote:'Farm order ' + o.key, Line,
-    ...(bill.term ? {SalesTermRef:{value:bill.term}} : {}), ...(email ? {BillEmail:{Address:email}} : {}),
-    ...(addr ? {BillAddr:addr} : {}),
+    ...(bill.term ? {SalesTermRef:{value:bill.term}} : {}), ...(bill.emails?.length ? {BillEmail:{Address:bill.emails.join(', ')}} : {}),
+    ...(bill.address ? {BillAddr:{...bill.address}} : {}),
     ...(bill.card ? {AllowOnlineCreditCardPayment:true} : {}), ...(bill.bank ? {AllowOnlineACHPayment:true} : {}) };
 }
 const refreshURL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer';

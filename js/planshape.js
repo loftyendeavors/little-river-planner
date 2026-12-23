@@ -955,7 +955,10 @@
         }
       }
       for (const [id, row] of entriesOf(book, 'tasks')) {
-        for (const part of ['body', 'tick']) if (isObj(row[part])) timed(`${where}.tasks.${id}.${part}`, row[part], null);
+        for (const part of ['auto', 'body', 'tick']) if (isObj(row[part])) timed(`${where}.tasks.${id}.${part}`, row[part], null);
+        if (isObj(row.tick) && row.tick.with !== undefined && (typeof row.tick.with !== 'string' || !row.tick.with.trim())) {
+          note(`${where}.tasks.${id}.tick.with`, 'a sibling tick does not name the task that closed it');
+        }
         if (row.from !== undefined) {
           if (!isObj(row.from) || typeof row.from.walk !== 'string' || !row.from.walk.includes('|') || typeof row.from.key !== 'string' || !row.from.key.trim()) {
             note(`${where}.tasks.${id}.from`, 'a walk job does not name its walk and key');
