@@ -1,4 +1,4 @@
-/* Climate, round 5: the house and one short list; three large graphs */
+/* Climate, round 6: the house and one short list; the diseases first on a damp night */
 .r5{--t1:#13241c;--t2:#36453d;--t3:#5f6b64;--plate:#fff;--track:rgb(19 36 28/.07);--hair:rgb(19 36 28/.14);--ghost:#b4bdb7;--damp:#2f6fd0;--damp2:#8fb8f2;--hot:#d9480f;--hot2:#f7a873;--ok:#1f8a55;--ok2:#7fd1a5;--warn:#b86e00;--bad:#c23b28;--gold:#d98a12;--gold2:#f3cb7a;
  height:100%;min-height:540px;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,9fr);gap:12px;margin-inline:12px;font-variant-numeric:tabular-nums;color:var(--t1)}
 .r5 *{box-sizing:border-box}.r5 svg text{font-family:var(--body);pointer-events:none}.r5 text.halo{paint-order:stroke;stroke:var(--plate);stroke-width:4px;stroke-linejoin:round}
@@ -13,7 +13,7 @@
 .r5 .grid{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1.12fr) minmax(0,1fr);gap:12px;min-width:0;min-height:0}.r5 .hero{grid-column:1/-1}
 /* the house as it is drawn today, where it stands, the steps, the one press */
 .r5 .lead{padding:8px}.r5 .view1{position:relative;flex:1 1 0;min-height:120px;border-radius:12px;overflow:hidden}.r5 .view1>.sc{position:absolute;left:0;top:0;transform-origin:0 0}.r5 .view1 .scene{position:absolute!important;left:0!important;top:0!important;z-index:0!important;border-radius:0!important;display:block!important}.r5 .view1 :is(.labs,.scene-cap,.flow-nav){display:none!important}
-.r5 .view1 .fs-h[data-id=a]>svg:first-of-type{filter:drop-shadow(0 0 10px var(--st))}
+.r5 .view1 .fs-h>svg:first-of-type{filter:drop-shadow(0 0 10px var(--st))}
 .r5 .plate{position:absolute;left:12px;top:12px;padding:8px 12px;border-radius:12px;background:#fff;box-shadow:0 6px 18px rgb(0 0 0/.18);display:grid}.r5 .plate small{font:600 13px/1.3 var(--body);color:var(--t2)}.r5 .plate b{font:700 24px/1.15 var(--body);letter-spacing:-.03em}.r5 .plate span{font:600 13px/1.3 var(--body)}
 .r5 .eq4{position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:4px 8px;padding:6px 8px;border-radius:12px;background:#fff;box-shadow:0 6px 18px rgb(0 0 0/.18)}.r5 .eq4>span:not(.sb){display:grid;grid-template-columns:auto auto;gap:0 6px;align-items:center;padding:2px 6px;border-radius:8px;transition:background 240ms var(--ease)}.r5 .eq4 .ch{background:color-mix(in srgb,var(--ok) 16%,transparent)}.r5 .eq4 svg{grid-row:1/3;width:18px;height:18px;fill:none;stroke:var(--t2);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}.r5 .eq4 small{font-size:11px;line-height:1.2;color:var(--t3);white-space:nowrap}.r5 .eq4 b{font:600 13px/1.2 var(--body);white-space:nowrap}
 .r5 .say{padding:12px 8px 0}.r5 .say h4{margin:0;font:700 22px/1.2 var(--body);letter-spacing:-.03em;text-wrap:balance}
@@ -38,5 +38,26 @@
 .r5 .more{position:fixed;inset:auto 8px 8px;max-height:88vh;overflow:auto;padding:16px;z-index:200;border-radius:20px}.r5 .hd4 h3{font-size:20px}.r5 .more .pic{height:270px}.shade4{position:fixed;inset:0;z-index:199;background:rgb(15 31 24/.45)}.r5 dl{gap:8px 20px}}
 @media(max-width:380px){.r5 .eq4 svg{display:none}.r5 .eq4>span:not(.sb){grid-template-columns:auto;padding:2px 5px}}
 @media(prefers-reduced-motion:reduce){.r5 .more{animation:none}}
+/* the diseases of the crops in the house: his order on the left, the one picked on the right */
+.r5 .grid.nt{grid-template-rows:minmax(0,1.32fr) minmax(0,1fr)}.r5 .dis{padding-bottom:12px}
+.r5 .dz{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,37%) minmax(0,1fr);gap:24px;margin-top:8px}
+.r5 .dl{display:grid;grid-auto-rows:minmax(0,1fr);gap:2px;align-content:stretch;max-height:310px}
+.r5 .dl button{display:flex;align-items:center;gap:8px;min-height:40px;margin-left:-12px;padding:2px 8px 2px 12px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background 120ms var(--ease)}.r5 .dl button:hover{background:var(--track)}.r5 .dl button[aria-pressed=true]{background:#e4ebe6}
+.r5 .dl button>span:first-child{flex:1;min-width:0;display:grid}.r5 .dl b{font:600 15px/1.25 var(--body)}.r5 .dl small{font-size:13px;line-height:1.3;color:var(--t3)}.r5 .dl [aria-pressed=true] small{color:var(--t2)}.r5 .wh{flex:none;text-align:right}
+.r5 .wd{display:inline-block;max-width:128px;padding:3px 10px;border-radius:12px;font:650 13px/1.25 var(--body);font-style:normal;text-align:center;text-wrap:balance}
+.r5 .w-bad{background:var(--bad);color:#fff}.r5 .w-warn{background:#f4d9a6;color:#5b3700}.r5 .w-ok{background:#cfeadb;color:#0e5532}.r5 .w-near{background:#d9e6fa;color:#173f80}.r5 .w-look{background:var(--t1);color:#fff}.r5 .w-none{background:var(--plate);box-shadow:inset 0 0 0 1.5px var(--t3);color:var(--t2)}
+.r5 .dg{display:flex;flex-direction:column;min-width:0;min-height:0}.r5 .dg h4{margin:0;font:700 20px/1.25 var(--body);letter-spacing:-.025em;text-wrap:balance}.r5 .dg .pic{margin:8px 0 4px}.r5 .tr{margin:0;font-size:13px;line-height:1.35;color:var(--t3);text-wrap:pretty}
+.r5 button.lk{min-height:28px;margin:0 -8px -6px 0;padding:0 8px;border:0;border-radius:8px;background:none;cursor:pointer}.r5 button.lk:hover{color:var(--t1);background:var(--track)}
+/* why, and where to look */
+.r5 .why{overflow:auto}.r5 .why .wd{max-width:none}.r5 .why .hd4 h3{flex:0 1 auto}.r5 .why .x{margin-left:auto}.r5 .two{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;margin-top:16px}.r5 .lf{display:flex;flex-direction:column;min-height:0;min-width:0}.r5 .lf strong{font:600 15px/1.3 var(--body);color:var(--t2)}.r5 .why .pic{margin:8px 0 12px}
+.r5 .at{list-style:decimal;margin:0;padding:0 0 0 20px;font:600 15px/1.4 var(--body)}.r5 .at li+li{margin-top:2px}.r5 ul.at{padding:0;list-style:none}.r5 ol.at li::marker{color:var(--hot);font-weight:700}
+.r5 dl.five{display:grid;align-content:start;gap:0;margin:0;font-size:15px}.r5 dl.five div{max-width:none;padding:12px 0}.r5 dl.five div+div{border-top:1px solid var(--track)}.r5 dl.five dd{line-height:1.4}
+.r5 .bt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}.r5 .bt button{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--t1);color:#fff;font:600 14px/1 var(--body);cursor:pointer}.r5 .bt button+button{background:var(--track);color:var(--t1)}.r5 .bt span{flex:1 1 260px;margin-left:8px;font-size:13px;line-height:1.4;color:var(--t3);text-wrap:pretty}
+.r5 .fx button.pm{display:none}
+@media(max-height:880px) and (min-width:701px){.r5 .dl small{line-height:1.2}.r5 .dl button{padding-block:0}}
+@media(max-width:1100px) and (min-width:701px){.r5 .grid.nt{grid-template-rows:400px 320px}.r5 .dz{grid-template-columns:280px minmax(0,1fr)}}
+@media(max-width:700px){.r5 .grid.nt{grid-template-rows:none}.r5 .dz{grid-template-columns:minmax(0,1fr);gap:12px}.r5 .dl{max-height:none;grid-auto-rows:auto;gap:0}.r5 .dl button{min-height:56px;margin:0 -8px;padding:4px 8px}.r5 .dl button:not([aria-pressed=true])+button:not([aria-pressed=true]){border-radius:0;box-shadow:0 -1px 0 var(--track)}.r5 .dg h4{min-height:50px}.r5 .tr{min-height:36px}.r5 button.lk{min-height:44px}
+.r5 .fx button.pm{display:flex;grid-column:1/-1;min-height:44px;padding:4px 6px 4px 10px;border:0;border-radius:12px;background:var(--track);color:inherit;font:inherit;text-align:left;cursor:pointer}.r5 .fx .pm .wd{max-width:none}.r5 .fx .pm small{font-size:14px;font-weight:600}
+.r5 .two{flex:none;grid-template-columns:minmax(0,1fr);gap:16px}.r5 .lf{display:block}.r5 .why .pic{height:260px}.r5 .bt button{flex:1}.r5 .bt span{margin:0;flex-basis:100%}}
 /* the drawing's own: the page's desk shows only this */
 .cl-desk{overflow:hidden auto}
