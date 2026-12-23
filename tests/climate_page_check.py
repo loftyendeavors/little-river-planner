@@ -369,6 +369,35 @@ with sync_playwright() as pw:
         check(f"with no season to give ({status}) the page says so and shows no totals", wait(page2, words) and page2.evaluate("() => !document.querySelector('.cs-tl')"), page2.evaluate(TEXT)[:300])
         context2.close()
     service["season"] = "ok"
+    # the season's To dos on Tasks when they are due (#1106): one late, one this week, one in March
+    context2, page2 = opened()
+    show(page2, "House A")
+    page2.evaluate("""() => { let b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+      for (const [id, text, due] of [['day-a', 'Turn the day heat down', '2027-01-14'], ['lit-a', 'Does Heat 1 fire up?', '2027-01-08'], ['dry', 'Turn on Dehumidify', '2027-03-17']]) b = LRFWalkLog.task(b, { id: 'season-2027-' + id, text, due, date: '2027-01-02', at: '2027-01-02T12:00:00Z' });
+      LRFApp.saveWaterFeed(b, 'Season To do'); }""")
+    ON_TASKS = "() => [...document.querySelectorAll('[data-hook=tasks-season]')].map(r => [r.dataset.line, r.querySelector('.tk-tick').getAttribute('aria-checked'), r.querySelector('.tk-when')?.textContent || ''])"
+    page2.evaluate("() => LRFApp.setView('sow')")
+    page2.clock.run_for(400)
+    listed = page2.evaluate(ON_TASKS)
+    check("a season To do is on Tasks in its week, a late one too, and not before", listed == [["season-2027-lit-a", "false", "4 days late"], ["season-2027-day-a", "false", ""]], listed)
+    page2.screenshot(path=str(shots / "tasks-season-1280.png"))
+    page2.focus("[data-line=season-2027-day-a] .tk-tick")
+    page2.keyboard.press("Enter")
+    page2.clock.run_for(400)
+    done = [page2.evaluate(ON_TASKS)[1], page2.evaluate("() => document.activeElement.closest('.tk-row')?.dataset.line")]
+    check("ticked on Tasks it stays there today, ticked, and the keyboard keeps its place", done == [["season-2027-day-a", "true", "Done"], "season-2027-day-a"], done)
+    page2.evaluate("() => LRFApp.setView('climate')")
+    season(page2)
+    both = page2.evaluate("() => document.querySelector('[data-task=season-2027-day-a]').checked")
+    page2.evaluate("() => document.querySelector('[data-task=season-2027-day-a]').click()")
+    page2.evaluate("() => { LRFApp.setView('sow'); window.signed = false; LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
+    page2.clock.run_for(400)
+    check("a tick on either page is a tick on both, and with Climate off and signed out they still show", both and page2.evaluate(ON_TASKS) == listed, [both, page2.evaluate(ON_TASKS)])
+    page2.evaluate("() => { for (let i = 0; i < 9; i++) document.querySelector('#swWrap [data-act=week][data-by=\"7\"]').click(); }")
+    page2.clock.run_for(400)
+    ahead = [[r[0] for r in page2.evaluate(ON_TASKS)], page2.evaluate("() => document.querySelector('#tkRange').textContent")]
+    check("a later week shows what falls due in it, and counts it", ahead[0] == ["season-2027-dry"] and "nothing planned" not in ahead[1], ahead)
+    context2.close()
     context2, page2 = opened(width=390, height=844)
     show(page2, "House A")
     page2.evaluate("() => document.querySelector('[data-hook=climate-page-season]').click()")
@@ -1205,6 +1234,15 @@ with sync_playwright() as pw:
     wait(page, "Temperature, yesterday to tomorrow")
     page.clock.run_for(1000)
     page.screenshot(path=str(shots / "house-390.png"))
+    page.evaluate("() => document.querySelector('.cl-stage.nite').scrollIntoView({ block: 'end' })")
+    AT = "() => Math.round(document.querySelector('.cl-stage.nite').getBoundingClientRect().top)"
+    was = page.evaluate(AT)
+    page.evaluate("() => document.querySelector('.cl-stage.nite [aria-label^=\"One degree higher\"]').click()")
+    page.wait_for_timeout(900)   # a smooth scroll runs on the browser's own time
+    page.clock.run_for(300)
+    held = [was, page.evaluate(AT), page.evaluate("() => document.querySelectorAll('[data-hook=climate-send]').length > 0")]
+    check("on a phone the page stays where it is when a set point is stepped", held[0] == held[1] and held[2], held)
+    page.evaluate(PRESS, "Cancel")
     page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
     wait(page, "What comes on when")
     page.clock.run_for(500)

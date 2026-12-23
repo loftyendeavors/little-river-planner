@@ -1779,11 +1779,11 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   if (path === '/orders' && method === 'POST' && !url.pathname.startsWith('/f/')) {
     return orderBridge(request,env,bucket,origin,null);
   }
-  if (path === '/chef/requests' && method === 'GET') return chefRequests(request, bucket, origin);
-  if (path === '/chef/links' || path.startsWith('/chef/links/')) return chefLinks(request, bucket, origin, path);
+  if (path === '/chef/requests' && method === 'GET' && !url.pathname.startsWith('/f/')) return chefRequests(request, bucket, origin);
+  if ((path === '/chef/links' || path.startsWith('/chef/links/')) && !url.pathname.startsWith('/f/')) return chefLinks(request, bucket, origin, path);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
-    return json(200, { v: VERSION, chefOrigin: chefPage(url, env),
+    return json(200, { v: VERSION, chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),
       ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true } : {}),
       ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
@@ -1855,14 +1855,14 @@ export default {
         if (order && ready && keyed) return orderBridge(request,env,env.PLAN,null,order[1]);
         const suffix = '/batches';
         const match = chef.path?.endsWith(suffix) && chef.path.slice(0, -suffix.length).match(chefPath);
-        if (!match || !ready || !chef.key || chef.unset) return chefUnknown(origin);
+        if (!match || !ready || !chef.key || chef.unset || chef.slug) return chefUnknown(origin);
         return chefSubmit(request, scopeBucket(env.PLAN, chef.prefix), match[1]);
       }
       if (request.method === 'GET' && (allowedOrigin(origin) || (!origin && url.hostname === 'sync'))) {
         const chef = resolveScope(url.pathname, env, farms);
         const match = chef.path?.match(chefPath);
         if (match) {
-          if (!ready || !chef.key || chef.unset) return chefUnknown(origin);
+          if (!ready || !chef.key || chef.unset || chef.slug) return chefUnknown(origin);
           return chefRead(scopeBucket(env.PLAN, chef.prefix), match[1], origin, !chef.slug && !!env.ORDERS);
         }
       }

@@ -2379,5 +2379,75 @@ t('walk problems (#1087 expected example, House A, June 28): thrips and septoria
   assert.strictEqual(legacy.tasks[0].kind, 'scout');
   assert.strictEqual(legacy.followUps[0].code, 'pests');
 });
+
+t('walk feeding signs and fruit troubles (#1088 expected example, House A, June 28): kDef adds one tissue-sample task and leaves Dosatron ratio, ppm and move unchanged; blossomDrop rules out More fruit', () => {
+  const occ = F.units(eng, A, JUN28).climate.occupants;
+  const bed2 = occ.find(o => o.bedId === 'house-a-2') || occ[0];
+  const fullBeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const allABeds = [...new Set(occ.map(o => o.bedId))];
+  const fedEng = withWater({
+    zones: { 'z-ha-1': { id: 'z-ha-1', gardenId: A, name: 'House A', beds: allABeds } },
+    cropTargets: { tomato_in_ground: { feedMin: 2.0, feedMax: 3.0 } },
+    fedBy: { [`garden:${A}`]: 'd1' },
+    dosatrons: {
+      d1: {
+        id: 'd1',
+        name: 'House A feed',
+        ratio: 100,
+        ec: 2.2,
+        tanks: { a: { gallons: 5, pounds: 4 } }
+      }
+    }
+  });
+  const prev = walkFor(fedEng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const baseWalk = walkFor(fedEng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const feedId = F.units(fedEng, A, JUN28).feeds[0].id;
+  assert.strictEqual(feedId, 'd1');
+  const common = {
+    engine: fedEng,
+    gardenId: A,
+    date: JUN28,
+    links: { [A]: { method: 'bag' } },
+    levers: ['climate', 'water', 'feed'],
+    last: { lever: 'water', direction: 'fruit', answered: false },
+    checkins: [prev],
+    state: { lastCheckin: JUN21 },
+    houseAir: { highF: 82 },
+    forecast: { sun: 0.5 },
+    feedWeek: { [feedId]: { ppmAtEtc: 150, etcIn: 1, plannedIn: 1, ppmNow: 150, ratioNow: 100 } }
+  };
+
+  const bare = F.weekPlan({ ...common, checkin: { ...baseWalk, problems: [] } });
+  assert.strictEqual(bare.rows.feed[0].status, 'ok');
+  assert.deepStrictEqual([bare.rows.feed[0].hold.ratio, bare.rows.feed[0].hold.ppm], [100, 150]);
+  const withK = F.weekPlan({
+    ...common,
+    checkin: {
+      ...baseWalk,
+      problems: [{ code: 'kDef', plantingId: bed2.plantingId, bedId: bed2.bedId, severity: 'patches' }]
+    }
+  });
+  const kTasks = withK.tasks.filter(x => x.code === 'kDef');
+  assert.strictEqual(kTasks.length, 1);
+  assert.strictEqual(kTasks[0].text, 'Take a tissue sample.');
+  assert.deepStrictEqual(withK.rows.feed, bare.rows.feed);
+  assert.deepStrictEqual(withK.move, bare.move);
+  assert.strictEqual(withK.tasks.some(x => x.kind === 'lab' && /potassium/i.test(x.text)), false);
+
+  const withDrop = F.weekPlan({
+    ...common,
+    checkin: {
+      ...baseWalk,
+      problems: [{ code: 'blossomDrop', bedId: fullBeds[0], severity: 'few' }]
+    }
+  });
+  const moreBare = bare.move.ways.find(w => w.id === 'more');
+  const moreDrop = withDrop.move.ways.find(w => w.id === 'more');
+  assert.strictEqual(moreBare.ruledOut, '');
+  assert.strictEqual(moreDrop.ruledOut, 'Blossoms are dropping. Keep every fruit that sets.');
+  assert.deepStrictEqual(withDrop.rows.feed, bare.rows.feed);
+  assert.deepStrictEqual(withDrop.rows.climate, bare.rows.climate);
+  assert.deepStrictEqual(withDrop.rows.water, bare.rows.water);
+});
 finished = true;
 

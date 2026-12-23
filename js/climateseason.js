@@ -64,6 +64,8 @@
     flame: path('M24 11c2 6 9 9 9 17a9 9 0 0 1-18 0c0-4 2-6 4-8c0 3 1 4 3 5c-1-6 0-10 2-14Z', full), drop: path('M24 10C29 17 33 22 33 28a9 9 0 0 1-18 0c0-6 4-11 9-18Z', full), vent: path('M15 19L33 12M15 28L33 21M15 37L33 30', line(4.4))
   };
   const icon = name => `<svg class="cs-ic" viewBox="0 0 48 48" aria-hidden="true">${ICON[name]}</svg>`;
+  /** The picture of a saved To do, by its id (season-2027-day-a): for Tasks, which has only what the plan keeps. */
+  const iconOf = id => icon({ dry: 'drop', wide: 'vent' }[id.split('-')[2]] || 'flame');
   const arrow = down => `<svg class="cs-way" viewBox="0 0 19 21" aria-hidden="true">${path(down ? 'M9.5 2V18M2.5 11.5L9.5 18.5L16.5 11.5' : 'M9.5 19V3M2.5 9.5L9.5 2.5L16.5 9.5', line(4))}</svg>`;
 
   function start({ host, ask, names, tomatoes, today, stamp, App, onShow }) {
@@ -345,7 +347,7 @@
       }
     };
   }
-  const api = { start, seasonRows, lastSeason };
+  const api = { start, seasonRows, lastSeason, iconOf };
   root.LRFClimateSeason = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
