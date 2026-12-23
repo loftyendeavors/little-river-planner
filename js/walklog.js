@@ -947,7 +947,7 @@
   }
 
   // ── his tasks ──
-  const BODY = ['text', 'gardenId', 'bedId', 'due', 'who', 'photo'];
+  const BODY = ['text', 'note', 'gardenId', 'bedId', 'due', 'who', 'photo'];
   /** A new task, or new words on one already there. `id` comes from the planner's id maker. */
   function task(book, fields) {
     const id = need(fields.id, 'an id for the task');
@@ -955,9 +955,27 @@
     const was = isObj(tasks[id]) ? tasks[id] : null;
     const said = { ...(was ? was.body : {}), ...fields };
     const row = F.farmerTask({ ...said, date: was ? was.created : fields.date, id });
+    if (given(said.note)) {
+      if (typeof said.note !== 'string') {
+        throw Error('Enter the task note as text.');
+      }
+      const cleanNote = text(said.note);
+      if (cleanNote) {
+        row.note = cleanNote;
+      }
+    }
     const body = Object.fromEntries(BODY.filter(key => given(row[key])).map(key => [key, row[key]]));
     body.at = A.stampAfter(was && was.body, fields.at);
     const next = { ...(was || {}), id, source: row.source, created: row.created, body };
+    if (!was && fields.from !== undefined && fields.from !== null) {
+      if (!isObj(fields.from)) {
+        throw Error('Choose the walk and key for this job.');
+      }
+      const originWalk = need(fields.from.walk, 'the walk for this job');
+      parseWalkKey(originWalk);
+      const fromKey = need(fields.from.key, 'the key for this job');
+      next.from = { walk: originWalk, key: fromKey };
+    }
     return { ...(book || {}), tasks: { ...tasks, [id]: next } };
   }
   /** Ticked on a day, or with no day unticked: said outright, so that the later tap stands on every device. */
@@ -1032,7 +1050,11 @@
   /** One task as farmerTask made it: `done` is the day it was ticked, or null. */
   function taskOf(row) {
     const { at, ...body } = mapOf(row.body);
-    return { id: row.id, source: row.source, gardenId: null, bedId: null, due: null, who: 'me', photo: null, ...body, created: row.created, done: mapOf(row.tick).on || null };
+    const out = { id: row.id, source: row.source, gardenId: null, bedId: null, due: null, who: 'me', photo: null, ...body, created: row.created, done: mapOf(row.tick).on || null };
+    if (isObj(row.from) && given(row.from.walk) && given(row.from.key)) {
+      out.from = { walk: text(row.from.walk), key: text(row.from.key) };
+    }
+    return out;
   }
   const tasks = book => rows(book && book.tasks).filter(row => isObj(row.body)).map(taskOf);
   /** Every counted step as walkBudget's history: the seconds one took. */

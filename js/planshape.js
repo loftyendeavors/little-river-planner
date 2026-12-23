@@ -948,6 +948,18 @@
       }
       for (const [id, row] of entriesOf(book, 'tasks')) {
         for (const part of ['body', 'tick']) if (isObj(row[part])) timed(`${where}.tasks.${id}.${part}`, row[part], null);
+        if (row.from !== undefined) {
+          if (!isObj(row.from) || typeof row.from.walk !== 'string' || !row.from.walk.includes('|') || typeof row.from.key !== 'string' || !row.from.key.trim()) {
+            note(`${where}.tasks.${id}.from`, 'a walk job does not name its walk and key');
+          } else {
+            const idx = row.from.walk.lastIndexOf('|');
+            const g = row.from.walk.slice(0, idx);
+            const d = row.from.walk.slice(idx + 1);
+            if (!g || !(d.length === 10 && isDay(d))) {
+              note(`${where}.tasks.${id}.from`, 'a walk job names a walk that does not read as one');
+            }
+          }
+        }
       }
       for (const [key, week] of entriesOf(book, 'weeks')) {
         for (const part of ['read', 'call', 'intent']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);
