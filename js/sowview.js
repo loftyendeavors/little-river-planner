@@ -442,7 +442,12 @@
    * when none is on hand or the lot is still on order.
    */
   function flagText(t, stock) {
-    return isOpen(t) ? bedText(t) || shortText(t, stock) : '';
+    return isOpen(t) ? pastJob(t) || bedText(t) || shortText(t, stock) : '';
+  }
+  /** A potting up put off past the job it has to come before, as a plan can already hold it (#782). */
+  function pastJob(t) {
+    const m = !t.sow && t.line.open.find(x => x.st.after);
+    return m ? `After ${m.st.after === 'harden' ? 'hardening' : 'planting out'}` : '';
   }
   function shortText(t, stock) {
     if (!stockReady()) return '';
@@ -1101,7 +1106,7 @@
     const items = t.items(), before = where(items.map(i => i.id)), off = diff(date, t.due), ids = items.map(i => i.id), was = groundPairs(ids), done = App.delayWork(items, date, { quiet: true });
     if (!done) return;
     // turned down by the plan's guard rails: said on the row it was asked on, once, and nothing changed (so nothing to undo)
-    if (done.refused) { ui.said = { key: t.key, word: 'Not delayed', text: `to ${shortDay(date)}: ${done.refused}. Nothing changed.` }; return; }
+    if (done.refused) { ui.said = { key: t.key, word: 'Not delayed', text: `to ${shortDay(date)}: ${done.refused.replace(/\.$/, '')}. Nothing changed.` }; return; }
     if (t.id === 'out') {
       UI.toast([`${Week.cropName(t.line.crop.name)} kept picking until ${day(d(date))}`, `last picking ${day(d(t.due))} → ${day(d(date))}`,
         done.failed.length ? `${plural(done.failed.length, 'planting')} left where it was: ${done.failed[0].why}` : '',
@@ -1306,7 +1311,7 @@
     }
     const pop = $('tkPop');
     const active = document.activeElement && pop.contains(document.activeElement) ? document.activeElement : null;
-    const attrs = ['pick', 'month', 'ahead', 'more', 'close', 'also'];
+    const attrs = ['pick', 'month', 'ahead', 'more', 'close', 'also', 'fit', 'review'];
     const heldAttr = active && active.dataset ? attrs.find(k => active.dataset[k] != null) : null;
     const heldVal = heldAttr ? active.dataset[heldAttr] : null;
     drawPop();
@@ -1343,6 +1348,8 @@
     if (p.mode === 'delay' && t && t.id === 'out') {
       return [head, ` · ${off > 0 ? `${days(off)} longer` : off < 0 ? `${days(-off)} sooner` : 'where it is now'} · last picking moves to ${day(d(k))}`];
     }
+    const past = p.mode === 'delay' && t ? Week.pastPotUp(App.state.engine, t.items(), k) : null;
+    if (past) return [head, ` · ${Week.pastText(past)}`];
     if (p.mode === 'delay') return [head, ` · ${off ? `${days(Math.abs(off))} ${off > 0 ? 'later' : 'sooner'}` : 'where it is now'} · ${t.line.members.some(m => Week.MOVES.includes(t.sow ? m.s.kind : t.line.kind)) ? 'what follows it moves as many days' : 'nothing else moves'}`];
     if (t && t.id === 'out') {
       const dropText = off < 0 ? outDrop(t.items(), k) : '';
@@ -1360,12 +1367,44 @@
     if (p.bench) return 'Pick any day to see its benches.';
     if (p.mode === 'go') return ui.day ? 'Pick any day to see what it holds.' : 'Pick any day to see its week.';
     if (p.mode === 'delay' && t && t.id === 'out') return 'Pick the new last picking day.';
+    const past = pastChosen();
+    if (past) return Week.pastText(past);
     if (p.mode === 'delay') return 'Pick the day you mean to do it.';
     // where Today would leave a job open, that is said as soon as the calendar opens: a phone has no hover
     if (p.mode === 'all' && App.previewWork(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items()), { date: App.today(), follow: true }, { impact: false }).waiting.length) return dayHint(App.today());
     if (p.mode === 'all') { const sown = sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length; return 'One day for all of them, or each on the day it was due. A sowing or hardening off recorded after its day moves planting out, and the harvest, by as many days.' + (sown ? ` Whichever day: ${sownText(sown, true)}.` : ''); }
     const sown = t ? sownWith(t.items()).length : 0, also = sown ? ` Whichever day: ${sownText(sown, true)}.` : '';
     return (t && (t.id === 'plugs' || t.id === 'rockwool' || t.id === 'harden') ? 'The circled day is when it was due: nothing moves. A later day moves planting out, and the harvest, by as many days.' : 'The circled day is when it was due.') + also;
+  }
+  /** The day pressed in the Delay calendar that was too late for potting up: the job it would come after, or null. */
+  function pastChosen() {
+    const p = ui.pop, t = p.mode === 'delay' && p.over && p.key ? byKey(p.key) : null;
+    return t ? Week.pastPotUp(App.state.engine, t.items(), p.over) : null;
+  }
+  /** Under that line: the last day that fits, saved in one press, and the way to the job in the way. */
+  function pastActions() {
+    const p = ui.pop, past = pastChosen();
+    if (!past) return null;
+    const fits = past.date >= p.lo && past.date !== p.due;
+    return [fits ? h('div.tk-quick', h('button', { type: 'button', dataset: { fit: past.date, hook: 'tasks-fit' } }, `${day(d(past.date))}, the last day that fits`)) : null,
+      h('button.tk-plain', { type: 'button', dataset: { review: '1', hook: 'tasks-review' } }, `Review ${past.kind === 'harden' ? 'hardening' : 'planting out'}`)];
+  }
+  /** Close the calendar and open the row of the job in the way, on the day it stands on. */
+  function review(past) {
+    const t = tasks().find(x => !x.sow && x.line.kind === past.kind && x.line.members.some(m => m.p.id === past.id));
+    closePop();
+    if (!t) return;
+    const now = App.today(), day = t.due > now ? t.due : now;
+    if (ui.scope !== 'all') ui.scope = t.half;
+    ui.tab = t.half;
+    keepPrefs();
+    if (t.due < now) ui.shown[t.half + ':late'] = true;
+    if (onNursery() && t.half !== 'nursery') { App.setView('sow'); }
+    if (!rowOf(t.key)) show(day, T.monday(day));
+    ui.open = t.key;
+    render();
+    const row = rowOf(t.key);
+    if (row) { row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); row.querySelector('.tk-words').focus({ preventScroll: true }); }
   }
   /**
    * Whose first harvest a record moves (App.previewWork's firsts), in a few words: from and to where they are one pair, else how
@@ -1425,6 +1464,7 @@
     const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
     const tie = p.mode === 'all' && sowingAndLater(p.keys.map(byKey).filter(x => x && isOpen(x)));
     if (!tie) p.together = false;
+    if (p.over && !pastChosen()) p.over = null;   // the plan changed under the calendar: the day fits now
     const popTitle = p.mode === 'go' ? 'Go to a day' : p.mode === 'delay' ? (t && t.id === 'out' ? 'Keep picking until' : 'Delay it to') : p.mode === 'all' ? 'When were they done?' : 'When was it done?';
     const popSub = t ? `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}` : p.mode === 'all' ? `${plural(p.keys.length, 'task')}, all marked done on one day` : 'A dot marks a day with tasks';
     clear(pop);
@@ -1436,10 +1476,19 @@
       tie ? h('label.tk-also', h('input', { type: 'checkbox', checked: p.together, dataset: { also: '1', hook: 'tasks-mark-all-together' } }), 'The later jobs were done that day too') : null,
       h('div.tk-calhead', h('b', `${MONTH[p.m]} ${p.y}`), h('button', { type: 'button', 'aria-label': 'The month before', disabled: lastOfPrev < p.lo, dataset: { month: '-1' } }, '‹'), h('button', { type: 'button', 'aria-label': 'The month after', disabled: firstOfNext > p.hi, dataset: { month: '1' } }, '›')),
       h('div.tk-cal', ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => h('span', { 'aria-hidden': 'true' }, x)), cells),
-      h('p.tk-hint', { id: 'tkHint' }, restHint()));
+      h('p.tk-hint', { id: 'tkHint', role: 'status' }, restHint()), pastActions());
   }
   function pick(k) {
     const { back } = ui.pop;
+    // a day too late for potting up saves nothing: the calendar stays, says why, and offers what does fit
+    const t = ui.pop.mode === 'delay' ? byKey(ui.pop.key) : null;
+    if (t && Week.pastPotUp(App.state.engine, t.items(), k)) {
+      ui.pop.over = k;
+      drawPop(); placePop();
+      const go = $('tkPop').querySelector('[data-fit], [data-review]');
+      if (go) go.focus();
+      return;
+    }
     answer(k);
     if (!ui.pop) focusBack(listHost(), back);
   }
@@ -1906,6 +1955,9 @@
     if (also) { p.together = also.checked; hint(restHint()); return; }
     const cell = e.target.closest('[data-pick]');
     if (cell) { pick(cell.dataset.pick); return; }
+    const fit = e.target.closest('[data-fit]');
+    if (fit) { pick(fit.dataset.fit); return; }
+    if (e.target.closest('[data-review]')) { const past = pastChosen(); if (past) review(past); return; }
     if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today()); else render(); focusBack(listHost(), p.back); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
@@ -2066,8 +2118,8 @@
     host.addEventListener('touchstart', e => { swipe = e.target.closest('.tk-week') ? e.touches[0].clientX : null; }, { passive: true });
     host.addEventListener('touchend', e => { if (swipe == null) return; const dx = e.changedTouches[0].clientX - swipe; swipe = null; if (Math.abs(dx) > 48) viewWeek(plus(ui.week, dx < 0 ? 7 : -7)); }, { passive: true });
     document.body.append(h('div.tk-scrim', { id: 'tkScrim', hidden: true, onclick: closePop }), h('div.tk-pop', { id: 'tkPop', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a day', hidden: true, onclick: onPop,
-      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop) hint(dayHint(c.dataset.pick)); },
-      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop) hint(restHint()); } }));
+      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over) hint(dayHint(c.dataset.pick)); },
+      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !ui.pop.over) hint(restHint()); } }));
   }
   /** A tick on the tray drawn beside the list: what the tick on its row does, with the same question when the day is past or a week off. */
   function tickKey(key) {

@@ -360,6 +360,8 @@
       if (!side.has(first) || !side.has(second) || side.get(first) === side.get(second)) continue;
       const day = kind => { const j = jobs.get(kind), job = side.get(kind) === 'm' ? j.jm : j.jt; return job ? String(job.date) : null; };
       if (day(first) == null || day(second) == null || day(first) <= day(second)) continue;
+      // a potting up put off past hardening or planting may be recorded after it, so the two stand together (#782)
+      if (first === 'potup' && [m, t].some(x => ((((x.tasks || {}).delay || {}).potup || {}).to || '') > day(second))) continue;
       const kind = side.get(first) === 'm' ? first : second, j = jobs.get(kind);
       said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: j.jm ? j.jm.date : null, theirs: j.jt ? j.jt.date : null, against: kind === first ? second : first });
       side.set(kind, 't'); moved = true;

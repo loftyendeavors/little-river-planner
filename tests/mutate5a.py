@@ -63,6 +63,13 @@ NODE = [
  ("a skipped job that is recorded still says skipped", "js/week.js", "st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;", "st.skipped = skipOf(p, st.kind);"),
  ("recorded work can be put off", "js/week.js", "    if (st.done) throw new Error(`This ${SL.DONE_WORD[kind] || 'work'} is already recorded, on ${st.done}.`);\n    if (!isDay(date)) throw new Error('Choose a real calendar date.');\n    const was", "    if (!isDay(date)) throw new Error('Choose a real calendar date.');\n    const was"),
  ("a job can be put off out of the plan's year", "js/week.js", "if (!SL.staysIn(engine, p, to)) {", "if (false) {"),
+ # #782: potting up is not put off past hardening or planting out, and they are not brought forward past it
+ ("#782: the limit is a day too late", "js/week.js", "limit && date > limit.date && date", "limit && dayDiff(s2d(date), s2d(limit.date)) > 1 && date"),
+ ("#782: a skipped hardening is still the limit", "js/week.js", "!x.done && !x.passed && !x.skipped);", "!x.done && !x.passed);"),
+ ("#782: a potting up set past hardening leaves the list", "js/week.js", "        pot.passed = false;\n", ""),
+ ("#782: hardening is brought forward past a potting up put off", "js/week.js", "if (!anyDay && days < 0) {", "if (false) {"),
+ ("#782: a potting up put off past hardening cannot be recorded after it", "js/week.js", "if (a === 'potup' && put && put.to > second) continue;", ""),
+ ("#782: the join of two devices drops one of the two records", "js/merge.js", "if (first === 'potup' && [m, t].some(", "if (false && [m, t].some("),
  ("a put-off with half its days is read as one", "js/week.js", "return x && isDay(x.from) && isDay(x.to) ? x : null; };", "return x && isDay(x.from) ? x : null; };"),
  ("a note cleared is kept as an empty one", "js/week.js", "if (value == null || value === '') delete group[kind]; else group[kind] = value;", "if (value == null) delete group[kind]; else group[kind] = value;"),
  ("a skip with no real day is kept", "js/week.js", "    if (day != null && !isDay(day)) throw new Error('Choose a real calendar date.');\n    return withTask(p, 'skip', kind, day);", "    return withTask(p, 'skip', kind, day);"),

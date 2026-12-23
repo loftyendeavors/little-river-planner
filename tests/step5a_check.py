@@ -135,6 +135,102 @@ with sync_playwright() as pw:
         js("A.undo(); return null;")
         ctx.close()
     catching_up()
+    def potting_past_hardening():
+        """#782: a potting up put off past hardening off (or planting out) saves nothing: the calendar says why and offers the last
+        day that fits. At a phone's width on April 30, with the two Gable Moon tomatoes sown April 16: pot up today, harden May 21, plant May 28."""
+        ctx, page = open_page(390, 844)
+        ctx.pages[0].close()
+        def at(month, day):
+            p = ctx.new_page(); p.add_init_script(fake(2027, month, day))
+            p.on("pageerror", lambda e: errors.append(str(e)))
+            p.goto(url); p.wait_for_function("window.LRFApp && LRFApp.state.ready"); p.wait_for_timeout(1200)
+            return p
+        page = at(4, 30)
+        js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
+        wait = lambda ms=600: page.wait_for_timeout(ms)
+        IDS = "['p0092', 'p0093']"
+        PLAN = "return JSON.stringify(S.plan);"
+        DAYS = f"return {IDS}.map(id => Object.fromEntries(W.steps(S.engine, S.engine.planting(id)).filter(s => s.kind !== 'sow' && s.kind !== 'move' && s.kind !== 'out').map(s => [s.kind, E.d2s(s.planned)])));"
+        js("A.setView('sow'); for (const id of " + IDS + ") A.recordWork([{ id, kind: 'sow' }], { date: '2027-04-16' }); V.setScope('nursery'); return null;"); wait(900)
+        key = lambda kind: js(f"return (V.tasks().find(t => !t.sow && t.line.kind === '{kind}' && t.line.members.some(m => m.p.id === 'p0092')) || {{}}).key || null;")
+        row = lambda k: page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(key(k))}]')
+        def delay(kind, iso):   # on a phone Delay is in the row's drawer, unless the job is late
+            late = row(kind).locator('.tk-put.late')
+            if late.count(): late.click()
+            else:
+                if not row(kind).locator('.tk-inner').count(): row(kind).locator('[data-hook="tasks-open"]').click(); wait(700)
+                row(kind).locator('.tk-soft[data-act="delay"]').click()
+            wait(500)
+            if iso[5:7] == "05" and not page.locator(f'#tkPop [data-pick="{iso}"]').count(): page.click('#tkPop [data-month="1"]'); wait(300)
+            page.click(f'#tkPop [data-pick="{iso}"]'); wait(1200)
+        shown = lambda: js("const p = $('tkPop'); return p.hidden ? null : { said: $('tkHint').textContent, fit: (p.querySelector('[data-fit]') || {}).textContent || '', review: (p.querySelector('[data-review]') || {}).textContent || '', focus: (document.activeElement.dataset || {}).hook || '' };")
+        before = js(PLAN)
+        check("potting order: April 30 has the two Gable Moons to pot up, hardening May 21 and planting out May 28", js(DAYS) == [{"potup": "2027-04-30", "harden": "2027-05-21", "field": "2027-05-28"}] * 2, js(DAYS))
+        delay("potup", "2027-05-23")
+        got = shown()
+        page.screenshot(path=str(shots / "potting-past-hardening-390.png"))
+        check("potting order: May 23 saves nothing; the calendar stays and says when hardening starts, with May 21 and Review hardening under it, both on the screen",
+              js(PLAN) == before and got == {"said": "Hardening starts May 21. Choose that day or earlier, or review hardening.", "fit": "May 21, the last day that fits", "review": "Review hardening", "focus": "tasks-fit"}
+              and all(page.locator(f'#tkPop [data-hook="{h}"]').bounding_box()["y"] + page.locator(f'#tkPop [data-hook="{h}"]').bounding_box()["height"] <= 844 for h in ("tasks-fit", "tasks-review")), got)
+        page.click('#tkPop [data-close]'); wait(500)
+        check("potting order: closing it changes nothing", js(PLAN) == before)
+        delay("potup", "2027-05-23"); page.click('#tkPop [data-hook="tasks-fit"]'); wait(1500)
+        check("potting order: one tap puts potting up on May 21 and leaves hardening and planting out where they were", shown() is None and js(DAYS) == [{"potup": "2027-05-21", "harden": "2027-05-21", "field": "2027-05-28"}] * 2, js(DAYS))
+        js("A.undo(); return null;"); wait(800)
+        check("potting order: one Undo gives the plan back", js(PLAN) == before)
+        delay("potup", "2027-05-23"); page.click('#tkPop [data-hook="tasks-review"]'); wait(1500)
+        opened = js("return { pop: V.where().pop, open: V.where().open };")
+        check("potting order: Review hardening closes the calendar and opens the hardening row, changing nothing",
+              opened == {"pop": None, "open": key("harden")} and row("harden").locator(".tk-inner").count() == 1 and js(PLAN) == before, opened)
+        js("V.show(A.today()); return null;"); wait(800)
+        delay("potup", "2027-05-07")
+        check("potting order: a day that fits is saved at once, with no word about order", shown() is None and js(DAYS) == [{"potup": "2027-05-07", "harden": "2027-05-21", "field": "2027-05-28"}] * 2, js(DAYS))
+        page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); wait(1500)
+        check("potting order: after a reload both jobs are listed", key("potup") and key("harden") and js(DAYS)[0]["potup"] == "2027-05-07", js(DAYS))
+        js("A.undo(); return null;"); js("A.setView('sow'); V.setScope('nursery'); return null;"); wait(900)
+        # a row of two plantings with different days: the earlier one holds both, and neither moves
+        start = js(PLAN)
+        js("A.delayWork([{ id: 'p0093', kind: 'harden' }], '2027-05-26'); return null;"); wait(900)
+        apart = js(PLAN)
+        out = js(f"return A.delayWork({IDS}.map(id => ({{ id, kind: 'potup' }})), '2027-05-24', {{ quiet: true }});")
+        check("potting order: a row of two is held to the earlier hardening day, and neither planting moves",
+              out["refused"].startswith("Hardening starts May 21.") and out["moved"] == [] and js(PLAN) == apart, out)
+        # taking the season back restores put-off jobs whatever their order
+        js("A.delayWork([{ id: 'p0093', kind: 'potup' }], '2027-05-24'); A.takeBackSeason(); return null;"); wait(1200)
+        back = js(f"return {IDS}.map(id => {{ const p = S.engine.planting(id); return {{ date: p.date, put: (p.tasks || {{}}).delay || null }}; }});")
+        check("potting order: taking the season back returns hardening to its day though a potting up was put off after the old one",
+              back[1]["put"] is None and js(DAYS)[1]["harden"] == "2027-05-21" and js(DAYS)[1]["field"] == "2027-05-28", {"back": back, "days": js(DAYS)})
+        js("A.undo(); A.undo(); A.undo(); return null;"); js("A.setView('sow'); V.setScope('nursery'); return null;"); wait(900)
+        check("potting order: and Undo gives the plan back", js(PLAN) == start)
+        # the reverse: hardening brought forward to before a potting up put off
+        js(f"A.delayWork({IDS}.map(id => ({{ id, kind: 'potup' }})), '2027-05-18'); V.show('2027-05-21'); return null;"); wait(900)
+        put = js(PLAN)
+        delay("harden", "2027-05-14")
+        said = page.locator('[data-hook="tasks-said"]').all_text_contents()
+        check("potting order: hardening brought forward past potting up is refused on its row, and nothing changes",
+              js(PLAN) == put and len(said) == 1 and "Potting up is set for May 18. Move it first. Nothing changed." in said[0] and ".." not in said[0], said)
+        # hardening skipped: planting out is what potting up has to come before
+        js(f"A.skipWork({IDS}.map(id => ({{ id, kind: 'harden' }})), A.today()); V.show('2027-05-18'); return null;"); wait(900)
+        delay("potup", "2027-05-29"); got = shown()
+        check("potting order: with hardening skipped the line names planting out", got and got["said"].startswith("Planting out is May 28.") and got["fit"] == "May 28, the last day that fits" and got["review"] == "Review planting out", got)
+        page.click('#tkPop [data-hook="tasks-review"]'); wait(1500)
+        opened = js("return { open: V.where().open, tab: V.where().tab };")
+        check("potting order: Review planting out opens the planting's row in Field", opened == {"open": key("field"), "tab": "field"} and row("field").is_visible(), opened)
+        # a plan that already holds a potting up past hardening: put off while hardening was skipped, which is then put back
+        js("A.setView('sow'); V.setScope('nursery'); V.show('2027-05-18'); return null;"); wait(900)
+        delay("potup", "2027-05-23")
+        js(f"A.skipWork({IDS}.map(id => ({{ id, kind: 'harden' }})), null); V.show('2027-05-23'); return null;"); wait(900)
+        flag = lambda: row("potup").locator(".tk-flag").all_text_contents()
+        check("potting order: a potting up the plan holds past hardening stays on its day, marked After hardening", js(DAYS)[0] == {"potup": "2027-05-23", "harden": "2027-05-21", "field": "2027-05-28"} and flag() == ["After hardening"], flag())
+        page.close()
+        page = at(5, 23)
+        js("A.setView('sow'); for (const id of " + IDS + ") A.recordWork([{ id, kind: 'harden' }], { date: '2027-05-21' }); V.setScope('nursery'); return null;"); wait(900)
+        check("potting order: on May 23, with hardening recorded, it is still on the list and still marked", key("potup") and row("potup").is_visible() and flag() == ["After hardening"], flag())
+        row("potup").locator('[data-hook="tasks-tick"]').click(); wait(1800)
+        done = js(f"return {IDS}.map(id => S.engine.planting(id).done);")
+        check("potting order: ticked, it is recorded as done May 23 after the hardening of May 21", done == [{"sow": "2027-04-16", "harden": "2027-05-21", "potup": "2027-05-23"}] * 2, done)
+        ctx.close()
+    potting_past_hardening()
     ctx, page = open_page(WIDTH, 900)
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
     ajs = lambda body: page.evaluate("(async () => { " + PRE + " " + body + " })()")
