@@ -30,8 +30,14 @@ NODE = [
     (
         "spring frost warning drops its day field",
         EN,
-        "if (exposed < spring) out.push({ k: 'frost', side: 'spring', day: d2s(spring), t:",
-        "if (exposed < spring) out.push({ k: 'frost', side: 'spring', t:",
+        "if (exposed < spring) out.push({ k: 'frost', side: 'spring', day: d2s(spring), ...(coverAdvance > 0 ? { covered: true } : {}), t:",
+        "if (exposed < spring) out.push({ k: 'frost', side: 'spring', ...(coverAdvance > 0 ? { covered: true } : {}), t:",
+    ),
+    (
+        "covered spring frost warning omits covered flag",
+        EN,
+        "...(coverAdvance > 0 ? { covered: true } : {}),",
+        "",
     ),
     (
         "fall frost-cut warning drops its day field",
@@ -121,6 +127,12 @@ NODE = [
         SN,
         "if (FAMILY_NOUNS.includes(tail)) return tail;",
         "if (false) return tail;",
+    ),
+    (
+        "kind 3 (early beds): sweet potato collapses into potato",
+        SN,
+        "if (DISTINCT_CROPS.has(phrase)) return phrase;",
+        "if (false) return phrase;",
     ),
     # Kind 4: summer open beds
     (

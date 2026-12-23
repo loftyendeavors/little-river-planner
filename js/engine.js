@@ -1933,7 +1933,7 @@
         const exposed = od && od > r.field ? od : r.field;
         if (exposed <= r.last) {
           const off = finite(g.frostOffset), spring = addDays(frostDates(exposed.getFullYear()).last, -off - coverAdvance);
-          if (exposed < spring) out.push({ k: 'frost', side: 'spring', day: d2s(spring), t: `Goes out ${d2s(exposed)}, before the last-frost planning date ${d2s(spring)} in ${g.name}.` });
+          if (exposed < spring) out.push({ k: 'frost', side: 'spring', day: d2s(spring), ...(coverAdvance > 0 ? { covered: true } : {}), t: `Goes out ${d2s(exposed)}, before the last-frost planning date ${d2s(spring)} in ${g.name}.` });
           const fall = addDays(frostDates(r.last.getFullYear()).first, off);
           if (r.last > fall) out.push({ k: 'frost', side: 'fall', day: d2s(fall), t: `Harvest runs past the first frost (${d2s(fall)}).` });
         }

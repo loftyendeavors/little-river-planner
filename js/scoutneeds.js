@@ -55,6 +55,8 @@
     return w;
   }
 
+  const DISTINCT_CROPS = new Set(['sweet potato', 'sweet pea']);
+
   /** Plain crop-group label for Rule 5 ("8 tomato beds go in 2 days early"). */
   function cropGroup(crop) {
     const raw = String(crop?.name || '').replace(/ \(.*/, '').trim();
@@ -63,6 +65,8 @@
     if (crop?.family === 'Cover crop' || /^cover\b/.test(low) || /^micro\b/.test(low)) return low;
     const words = low.split(/\s+/).filter(Boolean);
     const tail = singularToken(words.at(-1));
+    const phrase = words.length > 1 ? words.slice(0, -1).concat(tail).join(' ') : tail;
+    if (DISTINCT_CROPS.has(phrase)) return phrase;
     if (FAMILY_NOUNS.includes(tail)) return tail;
     if (words.length === 1) return tail;
     return low;
@@ -96,10 +100,10 @@
       if (!w || !w.day || !SL.realDay(w.day)) continue;
       if (w.k === 'field' && w.side === 'early') {
         if (planted) continue;
-        hits.push({ kind: 'field', to: w.day, from: r.field });
+        hits.push({ kind: 'field', to: w.day, from: r.field, covered: false });
       } else if (w.k === 'frost' && w.side === 'spring') {
         if (od && od > r.field ? !!moved : planted) continue;
-        hits.push({ kind: 'frost', to: w.day, from: exposed });
+        hits.push({ kind: 'frost', to: w.day, from: exposed, covered: !!w.covered });
       }
     }
     if (!hits.length) return null;
@@ -111,7 +115,7 @@
     if (fromIso < today) return null;
     const days = E.dayDiff(E.s2d(best.to), best.from);
     if (!(days > 0)) return null;
-    const frost = hits.some(h => h.kind === 'frost' && h.to === best.to);
+    const frost = hits.some(h => h.kind === 'frost' && h.to === best.to && !h.covered);
     return {
       day: fromIso,
       to: best.to,

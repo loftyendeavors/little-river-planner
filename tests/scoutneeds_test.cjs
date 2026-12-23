@@ -399,6 +399,54 @@ if (oldDir) {
     resNoInv.missing.seeds === true && !resNoInv.list.some(x => x.kind === 'seed'),
     { missing: resNoInv.missing, seeds: resNoInv.list.filter(x => x.kind === 'seed') }
   );
+
+  // Row-cover advance on spring frost warning says "Safe from", not "Last frost there",
+  // while an uncovered planting in the same garden keeps "Last frost there".
+  const covPlan = IO.blank(Lib, {
+    farm: 'Cover & Sweet Potato Farm',
+    year: 2027,
+    dates: { frostLast: '05-03', frostFirst: '10-15', firstCoolField: '04-01', firstWarmField: '05-01', lastOutdoorField: '09-15' },
+  });
+  covPlan.gardens.push({ id: 'gc', name: 'Front Field', type: 'field', frost: true, frostOffset: 0, active: true });
+  covPlan.beds.push(
+    { id: 'bc1', gardenId: 'gc', bed: '1', w: 3, l: 40, active: true },
+    { id: 'bc2', gardenId: 'gc', bed: '2', w: 3, l: 40, active: true },
+    { id: 'bc3', gardenId: 'gc', bed: '3', w: 3, l: 40, active: true },
+    { id: 'bc4', gardenId: 'gc', bed: '4', w: 3, l: 40, active: true }
+  );
+  const tomBase = Lib.crops.find(c => c.id === 'tomato');
+  covPlan.crops.push(
+    { ...tomBase, id: 'sweet_potato', name: 'Sweet potato', frostTender: true },
+    { ...tomBase, id: 'potato_test', name: 'Potato', frostTender: true }
+  );
+  covPlan.plantings.push(
+    { id: 'p-cov', bedId: 'bc1', cropId: 'tomato', date: '2027-04-17', ft: 40, rowCover: true, rowCoverAdvance: 14 },
+    { id: 'p-uncov', bedId: 'bc2', cropId: 'tomato', date: '2027-05-01', ft: 40 },
+    { id: 'p-sp', bedId: 'bc3', cropId: 'sweet_potato', date: '2027-05-01', ft: 40 },
+    { id: 'p-pot', bedId: 'bc4', cropId: 'potato_test', date: '2027-05-01', ft: 40 }
+  );
+  const covEng = E.create(covPlan, Lib, { sowing: false });
+  const covRes = Needs.read({ engine: covEng, today: '2027-04-01', tasks: [], settleCount: 0, inventory: { v: 1, lots: [] } });
+  const covEarly = covRes.list.find(x => x.kind === 'early' && x.day === '2027-04-17');
+  const uncovEarly = covRes.list.find(x => x.kind === 'early' && x.group === 'tomato' && x.day === '2027-05-01');
+  const spEarly = covRes.list.find(x => x.kind === 'early' && x.group === 'sweet potato');
+  const potEarly = covRes.list.find(x => x.kind === 'early' && x.group === 'potato');
+  check(
+    'covered spring-frost planting says Safe from instead of misreporting covered date as Last frost',
+    !!covEarly && covEarly.days === 2 && covEarly.to === '2027-04-19' && covEarly.frost === false &&
+      covEarly.why.includes('Safe from Apr 19') && !covEarly.why.includes('Last frost') &&
+      !!uncovEarly && uncovEarly.frost === true && uncovEarly.why.includes('Last frost there May 3'),
+    { covEarly, uncovEarly }
+  );
+  check(
+    'sweet potato stays separate from potato in cropGroup and early lines',
+    Needs.cropGroup({ name: 'Sweet potato' }) === 'sweet potato' &&
+      Needs.cropGroup({ name: 'Sweet potatoes' }) === 'sweet potato' &&
+      Needs.cropGroup({ name: 'Potato' }) === 'potato' &&
+      !!spEarly && spEarly.beds === 1 && spEarly.name.startsWith('1 sweet potato bed') &&
+      !!potEarly && potEarly.beds === 1 && potEarly.name.startsWith('1 potato bed'),
+    { spEarly, potEarly }
+  );
 }
 
 // ── 5. Rule 8 performance on the full made-up farm (< 200 ms) ──
