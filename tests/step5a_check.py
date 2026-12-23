@@ -157,7 +157,7 @@ with sync_playwright() as pw:
         opened = js(ROW + " const r = el('p0001'); return { where: [...r.querySelectorAll('.tk-stand')].map(e => e.textContent), wide: [...r.querySelectorAll('.tk-stand, .tk-sub')].some(e => e.getBoundingClientRect().right > innerWidth + 1) };")
         check("every tray: opened, the row says which rows of which tray, inside a phone's width", opened["where"] == ["Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4"] and not opened["wide"], opened)
         sheet = js("return V.sheet().textContent;")
-        check("every tray: the week's sheet says the trays, their rows, and the trays in all", all(x in sheet for x in ("trays 1–2 · shared with Flint Dawn", "Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4", "Mar 17 sowing: tray 1, rows 1–10", "2 trays to carry in all")), sheet[:600])
+        check("every tray: the week's sheet says the trays, their rows, and the week's trays in all, each once", all(x in sheet for x in ("trays 1–2 · shared with Flint Dawn", "Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4", "Mar 17 sowing: tray 1, rows 1–10", "14 trays to carry in all")), sheet[:600])
         bench = js("return LRFCrewSheet.benchSheet(E.s2d(A.today())).textContent;")
         check("every tray: the bench sheet says them too", "trays 1–2 · shared with Flint Dawn" in bench and "into tray 2 to row 4" in bench, bench[:600])
         js(ROW + " el('p0002').querySelector('[data-hook=\"tasks-tick\"]').click(); return null;"); wait(900)
