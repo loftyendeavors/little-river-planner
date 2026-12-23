@@ -75,6 +75,15 @@
     const $ = q => host.querySelector(q);
     const name = id => names()[id] || id;
     const book = () => (App.state.plan.lrfNext || {}).waterFeed || {};
+    const saved = () => (App.state.plan.lrfNext || {}).houses;
+    let drawn;   // the houses' record the page was drawn from
+    /** What Houses A and B burn, as their records stand, for the note under the page. */
+    function gasSays() {
+      const [a, b] = root.LRFHouseControls.records(root.LRFHousesData, saved()).filter(r => ['a', 'b'].includes(r.id)).map(r => r.gas), list = [['A', a], ['B', b]];
+      const priced = list.filter(([, g]) => g && g.dollarsPerTherm), unpriced = list.filter(([, g]) => g && !g.dollarsPerTherm);
+      if (priced.length === 2 && a.thermsPerHour === b.thermsPerHour) return `Gas is Houses A and B at ${a.thermsPerHour} therms an hour and $${a.dollarsPerTherm} a therm`;
+      return [...priced.map(([h, g]) => `Gas in House ${h} is ${g.thermsPerHour} therms an hour at $${g.dollarsPerTherm} a therm`), ...unpriced.map(([h]) => `The price of House ${h}’s fuel is not known, so the gas figure reads Not said`)].join('. ') || 'No main heater is written down for Houses A or B';
+    }
     const shownHouses = () => (house === 'all' ? IDS.filter(h => rows.some(r => r.house === h)) : [house]);
     const inHouse = (x, h) => (x.houses || [x.house]).includes(h);
     const here = x => shownHouses().some(h => inHouse(x, h));
@@ -94,8 +103,10 @@
       return m;
     };
     function sum(moves, how = 'mid') {
-      const by = Object.assign({}, ...shownHouses().map(h => F.seasonTotals(rows.filter(r => r.house === h), moves(h), how))), out = { by };
+      const by = Object.assign({}, ...shownHouses().map(h => F.seasonTotals(rows.filter(r => r.house === h), moves(h), how, saved()))), out = { by };
       for (const k of SAME) out[k] = Object.values(by).reduce((n, h) => (h[k] === null ? n : (n || 0) + h[k]), null);
+      // a house whose fuel has no known price: a total without it would read as the farm's
+      if (Object.values(by).some(h => h.unpriced)) Object.assign(out, { gas: null, unpriced: true });
       return out;
     }
     /** What one thing adds after the ones above it, so that they add up to the totals. */
@@ -171,11 +182,11 @@
         return;
       }
       const S = sets.filter(here), Q = checks.filter(here);
-      const gas = root.LRFHousesData[0].gas;   // Houses A and B share one record
+      drawn = saved();
       host.innerHTML = `<p class="cs-lead">Move a setting, see <span>${year}</span><svg viewBox="0 0 34 15" aria-hidden="true">${path('M2 7.5H31M25 2L31 7.5L25 13', line(3.4))}</svg><b>${year + 1}</b></p><div class="cs-tot"></div>` +
         (S.length ? `<section class="card cs-set" aria-label="Settings">${S.map((s, i) => (i && S[i - 1].costsCrop === s.costsCrop ? '' : `<header class="cs-grp"><h3>${s.costsCrop ? 'Your call' : 'Worth doing'}</h3>${s.costsCrop ? `<span>These cost the crop, so they start as in ${year}</span>` : ''}</header>`) + rowHTML(s)).join('')}</section>` : '') +
         (Q.length ? `<section class="card cs-chk" aria-label="Checks"><header class="cs-grp"><h3>Check at the houses</h3><span>A fault counts only once you find it</span></header>${Q.map(q => `<div class="cs-q" data-id="${q.id}">${icon(q.icon)}<div class="cs-nt"><b>${nb(q.ask)}</b><span>${nb(q.sub)}</span></div><div class="cs-ans" role="group" aria-label="${esc(q.ask)}"><button type="button" data-a="ok">${esc(q.ok)}</button><button type="button" data-a="no">${esc(q.no)}</button></div><div class="cs-im"></div></div>`).join('')}</section>` : '') +
-        `<div class="cs-end"><div class="cs-acts"></div><details class="cs-fine"><summary>How ${year + 1} is worked out</summary><p>${nb(`Estimates for April 2 to November 12, and the likely range for each, with ${year}’s weather and what the vents and heaters really did each night. A damp night averages 85% humidity or more; Glass GH has no humidity sensor. Each effect is what that change adds after the ones above it. Gas is Houses A and B at ${gas.thermsPerHour} therms an hour and $${gas.dollarsPerTherm} a therm, not checked against a bill, and leaves out any heater the controller doesn’t run. Nothing here is sent to a controller.`)}</p></details></div>`;
+        `<div class="cs-end"><div class="cs-acts"></div><details class="cs-fine"><summary>How ${year + 1} is worked out</summary><p>${nb(`Estimates for April 2 to November 12, and the likely range for each, with ${year}’s weather and what the vents and heaters really did each night. A damp night averages 85% humidity or more; Glass GH has no humidity sensor. Each effect is what that change adds after the ones above it. ${gasSays()}, not checked against a bill, and leaves out any heater the controller doesn’t run. Nothing here is sent to a controller.`)}</p></details></div>`;
       update();
     }
     const rowHTML = s => `<div class="cs-rw" data-id="${s.id}">${icon(s.icon)}<div class="cs-nt"><b>${nb(s.title)}</b><span>${nb(s.sub)} <button type="button" class="cl-link cs-why" data-do="why" aria-label="Why: ${esc(s.title)}">Why</button></span></div>
@@ -224,11 +235,11 @@
       if (held) (box.querySelector(held.task ? `[data-task="${held.task}"]` : `[data-do="${held.do}"]`) || box.querySelector('input,button'))?.focus({ preventScroll: true });
     }
     function totals(was, now, ends) {
-      const box = $('.cs-tot'), keys = SAME.filter(k => was[k] !== null), mine = ++run, t0 = performance.now();
-      if (box.dataset.k !== keys.join()) {
-        box.dataset.k = keys.join();
-        box.dataset.n = keys.length;
-        box.innerHTML = keys.map(k => `<div class="card cs-tl" data-k="${k}"><span>${nb(TOTAL[k][0])}</span><div class="cs-fg"><b></b><i></i></div><div class="cs-sh" role="img"><i></i><span><s></s></span></div><div class="cs-ft"><span class="cs-by"></span><span class="cs-rg"></span></div></div>`).join('');
+      const box = $('.cs-tot'), keys = SAME.filter(k => was[k] !== null), unsaid = was.unpriced ? `<div class="card cs-tl"><span>${TOTAL.gas[0]}</span><div class="cs-fg"><b>Not said</b></div></div>` : '', mine = ++run, t0 = performance.now();
+      if (box.dataset.k !== keys.join() + unsaid) {
+        box.dataset.k = keys.join() + unsaid;
+        box.dataset.n = keys.length + (unsaid ? 1 : 0);
+        box.innerHTML = keys.map(k => `<div class="card cs-tl" data-k="${k}"><span>${nb(TOTAL[k][0])}</span><div class="cs-fg"><b></b><i></i></div><div class="cs-sh" role="img"><i></i><span><s></s></span></div><div class="cs-ft"><span class="cs-by"></span><span class="cs-rg"></span></div></div>`).join('') + unsaid;
       }
       const jobs = keys.map(k => {
         const e = box.querySelector(`[data-k=${k}]`), f = TOTAL[k][2], b = e.querySelector('b'), A = was[k], B = now[k], from = b.dataset.v === undefined ? B : Number(b.dataset.v);
@@ -335,7 +346,7 @@
       },
       follow() {   // the plan has changed under the page: an Undo, another device, the houses' tomatoes
         if (!on || state !== 'ready') return;
-        if (String(grown()) === String(tomato)) return foot();
+        if (String(grown()) === String(tomato) && saved() === drawn) return foot();
         work();
         draw();
       },

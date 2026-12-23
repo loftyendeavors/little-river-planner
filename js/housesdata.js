@@ -1,8 +1,9 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The owner's greenhouses as they are built: size, shape, openings, heaters, fans, cover and what an hour of heat burns. Plain data,
  * read only, and no set point in it (those come with each reading). js/houses.js joins a record to its readings by `id`, and only
- * where the sync service says the greenhouse service is joined to it, so on any other farm this file is never used.
- * From the Houses page's own records, Dec 16, 2026. They move into the plan when a screen can edit them.
+ * where the sync service says the greenhouse service is joined to it, so on any other farm this file is never used. It is the start: what
+ * the plan has of a thing (lrfNext.houses) stands over it, joined by LRFHouseControls.record().
+ * From the Houses page’s own records, Dec 16, 2026. A thing he changes is saved with the plan and stands over these.
  *   heaters       corner of the house; `role` controller, or backup: on a thermostat of its own, which the controller does not see
  *   startsAtF     what a backup's thermostat is set to. It stays there: 40 °F in both houses (the owner, Dec 16, 2026, 3:03 pm)
  *   drives        what each of the controller's outputs moves, where somebody has stood in the house and seen it (the controls test, Dec 22, 2026); one that
@@ -20,13 +21,17 @@
   const reznor = { thermsPerHour: BTU / 100000, dollarsPerTherm: 1.977 };
   const arch = { shape: 'gothic', widthFt: 26, lengthFt: 48, cover: 'twin-wall polycarbonate', doors: ['north', 'south'], benches: 'none', ridgeVent: true, louvers: 4, paddleFans: 2, hafFans: 4, exhaustFans: 0, rollSides: false };
   const backup = { corner: 'se', role: 'backup', startsAtF: 40 };
+  /* where each thing's figures came from (#1046) */
+  const QUOTE = 'Rimol’s August 2026 quote', TRIED = 'Tried in the house with you, Dec 22', YOURS = 'Your word, Dec 22';
   /* tried one by one with the owner in House A, Dec 22, 2026: Heat 1 is the main heater, Cool 1 all the louvers, Vent C the one roof vent, and Heat 2,
    * Cool 2 to 4 and Vent D move nothing. House B is wired the same (his word, that day). The fan and shutter in the peak run on a thermostat of their own,
    * and are to go on Cool 2 */
   const free = { h2: { as: 'none' }, c2: { as: 'none' }, c3: { as: 'none' }, c4: { as: 'none' }, vent4: { as: 'none' } };
   const gear = {
-    heater: { by: 'h1', btu: BTU }, backup: { by: 'own', atF: 40 }, ridge: { by: 'vent3' }, louvers: { by: 'c1', n: 4 },
-    exhaust: { by: 'none', n: 0 }, shutter: { by: 'own', n: 1, next: 'c2' }, haf: { by: 'always', n: 4 }, paddle: { by: 'always', n: 2 }
+    heater: { by: 'h1', btu: BTU, fuel: 'natural-gas', src: QUOTE + ', and your word, Dec 22' },
+    backup: { by: 'own', atF: 40, btu: BTU, fuel: 'natural-gas', src: 'Thermostat: your word, Dec 16. Size: ' + QUOTE },
+    ridge: { by: 'vent3', src: QUOTE }, louvers: { by: 'c1', n: 4, src: QUOTE }, exhaust: { by: 'none', n: 0, src: TRIED },
+    shutter: { by: 'own', n: 1, next: 'c2', src: TRIED }, haf: { by: 'always', n: 4, src: QUOTE }, paddle: { by: 'always', n: 2, src: YOURS }
   };
   const data = [
     { id: 'a', name: 'Production House A', structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
@@ -41,9 +46,14 @@
     // the two ceiling fans always run, there are no circulation fans, and the lights are not in yet (the owner, that day)
     { id: 'glass', name: 'Glass GH', structure: 'Glass greenhouse', gas: null,
       drives: { h1: { as: 'heater', name: 'Boiler' }, h2: { as: 'none' }, c1: { as: 'louvers', name: 'Front louvers' }, c2: { as: 'exhaust', name: 'Exhaust fan' }, c3: { as: 'none' }, c4: { as: 'none' } },
-      gear: { boiler: { by: 'own', atF: 50, over: 6 }, ridge: { by: 'vent3' }, sides: { by: 'vent4' }, louvers: { by: 'c1', n: 2 }, exhaust: { by: 'c2', n: 1 }, paddle: { by: 'always', n: 2 }, lights: { by: 'none' } },
+      gear: { boiler: { by: 'own', atF: 50, over: 6, src: 'Heat 1: tried in the house with you, Dec 22. Fail-safe: your word, Dec 16' }, ridge: { by: 'vent3', src: TRIED }, sides: { by: 'vent4', src: TRIED },
+        louvers: { by: 'c1', n: 2, src: TRIED }, exhaust: { by: 'c2', n: 1, src: TRIED }, paddle: { by: 'always', n: 2, src: TRIED }, lights: { by: 'none', src: YOURS } },
       plan: { shape: 'glass', widthFt: 14, lengthFt: 37.2, cover: 'glass', doors: ['south'], benches: 'benches', ridgeVent: true,
-        heaters: [{ corner: 'nw', role: 'controller' }] }, ownThermostatF: 56 }
+        heaters: [{ corner: 'nw', role: 'controller' }] }, ownThermostatF: 56 },
+    // the cucumber house is being built and is not on the controller: it has a record, for the page its equipment is set up on, and no other (#1046)
+    { id: 'cuke', name: 'Cuke house', structure: 'Rimol Bobcat. Being built', offController: true, gas: null, drives: {}, plan: null,
+      gear: { sides: { by: 'own', long: 44, src: 'Rimol’s invoices, Jun and Nov 2026' }, louvers: { by: 'own', n: 1, size: 24, src: 'Rimol’s invoice, Jun 2026' },
+        shutter: { by: 'ask', n: 1, cfm: 2697, src: 'Rimol’s invoice, Jun 2026' }, haf: { by: 'ask', n: 2, cfm: 1020, src: 'Rimol’s invoice, Jun 2026' } } }
   ];
   root.LRFHousesData = data;
   if (typeof module === 'object' && module.exports) {

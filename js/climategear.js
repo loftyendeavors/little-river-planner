@@ -4,7 +4,7 @@
  * controller: it is a record, and the controls, the temperatures and the night's estimate read it. The kinds and the terminals are js/housecontrols.js's.
  *
  * LRFClimateGear.pic(kind, state, size): state { on, open (0 to 100), none }
- * LRFClimateGear.start(view): { page, mount }. view: houseOf, gear(h) (the house's record), put(id, kind, fields), runner(h, key) (a run
+ * LRFClimateGear.start(view): { page, mount }. view: houseOf, gear(h) (the house's record), put(id, kind, fields), free(id, output, kind), runner(h, key) (a run
  * to see what an output moves), redraw.
  */
 (function (root) {
@@ -251,8 +251,7 @@
       none.append(el('i', 'cl-hole'), el('span', null, 'Nothing'));
       none.setAttribute('aria-pressed', String(!on || !!on.next));
       none.addEventListener('click', () => {
-        if (real && view.gear(h)[on.kind]) view.put(h.id, on.kind, { by: 'none' });
-        view.free(h.id, key);
+        view.free(h.id, key, real && view.gear(h)[on.kind] ? on.kind : '');
         draw();
       });
       return d;
@@ -318,7 +317,7 @@
       const tile = AT.pick ? grid.querySelector(`[data-kind=${AT.pick}]`) : board.querySelector(`[data-port=${AT.port || 'none'}]`), e = AT.pick ? editor(h, AT.pick) : AT.port ? socket(h, AT.port) : null;
       if (e) (tile || safe).after(e);
       if (e && opened) e.classList.add('arrive');
-      box.appendChild(el('p', 'cl-cap', 'This is the planner’s own record of the house. It is kept in this browser for now, so a phone and a laptop each have their own. Nothing here is sent to the controller.'));
+      box.appendChild(el('p', 'cl-cap', 'This is the planner’s own record of the house. It is saved with the plan, so your other devices see it. Nothing here is sent to the controller.'));
       box.parentElement.scrollTop = top;
       const again = held && box.querySelector(`[data-at="${held}"]`);
       board.hidden = !board.firstChild;

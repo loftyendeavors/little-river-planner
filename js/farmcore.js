@@ -4612,16 +4612,19 @@
     return { minutes, target, over: minutes > target, cut, stops: stops.map(s => ({ gardenId: s.gardenId, name: s.name, minutes: Math.round(s.parts.reduce((a, p) => a + (p.cut ? 0 : p.min), 0)) })) };
   }
 
-  // Read a house's heater gas rate from js/housesdata.js when needed (farmcore loads before housesdata in the browser, and tests load farmcore without it).
-  function houseGas(house) {
+  // A house's heater gas rate, from js/housesdata.js with what the plan has of the heater over it (saved: plan.lrfNext.houses). Read when
+  // needed: farmcore loads before both files in the browser, and tests load farmcore without them. dollarsPerTherm is null where the fuel's price is not known.
+  function houseGas(house, saved) {
     const list = Array.isArray(root.LRFHousesData) ? root.LRFHousesData : (node ? require('./housesdata.js') : []);
-    const g = list.find(r => r.id === house)?.gas;
-    return g && finite(g.thermsPerHour) && g.thermsPerHour > 0 && finite(g.dollarsPerTherm) && g.dollarsPerTherm > 0 ? g : null;
+    const start = list.find(r => r.id === house);
+    const g = (start && saved?.[house] ? (root.LRFHouseControls || require('./housecontrols.js')).record(start, saved[house]) : start)?.gas;
+    return g && finite(g.thermsPerHour) && g.thermsPerHour > 0 ? g : null;
   }
+  const priced = g => (g && finite(g.dollarsPerTherm) && g.dollarsPerTherm > 0 ? g : null);
 
   // #826. Keep the chart, its scale and the figure together. A missing
   // channel is an unknown. Only the existing weekly walk can choose a move.
-  function climateReadings({ house, window, rows, profiles = [], models = {}, tomato = false, basis, asOf }) {
+  function climateReadings({ house, window, rows, profiles = [], models = {}, tomato = false, basis, asOf, houses }) {
     if (!['a', 'b', 'glass'].includes(house) || !['past', 'now', 'forecast'].includes(window) ||
         !Array.isArray(rows) || !basis?.trim()) throw Error('Give a house, window, days and source.');
     const live = window === 'now', future = window === 'forecast';
@@ -4669,7 +4672,7 @@
     const hours = covered ? total(dawn) : null;
     const early = points(d => d.earlyHeatHours);
     const beforeLastHour = !future && logged && covered && early.length === data.length ? total(early) : null;
-    const rate = houseGas(house);
+    const rate = priced(houseGas(house, houses));
     const dollars = h => finite(h) && rate ? round(h * rate.thermsPerHour * rate.dollarsPerTherm, 2) : null;
     add('dawn', dawn, future ? 'local hour' : 'h', future ? dawn[0]?.value : hours, future ? 'local hour' : 'h',
       future ? 'The first sunrise gives a starting point for the dawn rise.' :
@@ -4795,13 +4798,13 @@
     d.night >= d.spn + 2 && d.night - d.onight >= 10;
   const inWarm = d => d.date.slice(5) >= SEASON.warmFrom && d.date.slice(5) <= SEASON.warmTo;
   // moves: { day, dry, warm, tomato, lit, wide, stray }. day and warm move only the houses named in tomato. The last three are faults found and mended; wide is the °F it takes off.
-  function seasonTotals(rows, moves = {}, how = 'mid') {
+  function seasonTotals(rows, moves = {}, how = 'mid', houses) {
     if (!Array.isArray(rows) || !(how in SEASON.clears)) throw Error('Give the season’s days and low, mid or high.');
     const out = {};
     for (const house of ['a', 'b', 'glass']) {
       const days = rows.filter(d => d.house === house);
       if (!days.length) continue;
-      const tomato = !!moves.tomato?.includes(house), perF = SEASON.heatPerF[house], rate = houseGas(house);
+      const tomato = !!moves.tomato?.includes(house), perF = SEASON.heatPerF[house], burns = houseGas(house, houses), rate = priced(burns);
       let damp = 0, damps = 0, hot = 0, hots = 0, hours = 0, heats = 0, dollars = 0;
       for (const d of days) {
         const weak = weakNight(d), stray = house === 'b' && strayNight(d);
@@ -4839,7 +4842,8 @@
       }
       const half = n => n >= days.length / 2;   // half the days or more, or there is no figure: a gap is never a zero
       out[house] = { damp: half(damps) ? damp : null, hot: half(hots) ? hot : null, days: days.length,
-        gas: perF && rate && half(heats) ? Math.round((hours * rate.thermsPerHour * rate.dollarsPerTherm + dollars) / 10) * 10 : null };
+        gas: perF && rate && half(heats) ? Math.round((hours * rate.thermsPerHour * rate.dollarsPerTherm + dollars) / 10) * 10 : null,
+        ...(perF && burns && !rate && { unpriced: true }) };
     }
     return out;
   }

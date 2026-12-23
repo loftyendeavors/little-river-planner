@@ -428,7 +428,7 @@
         notes.push(carriedLP.note);
       }
     }
-    for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies']) if (mine[key]) keep[key] = mine[key];
+    for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {
       ...((next && next.lrfNext) || {}),
       ...(incomingKeep && typeof incomingKeep === 'object' ? incomingKeep : {})
