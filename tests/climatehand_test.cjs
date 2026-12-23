@@ -102,6 +102,16 @@ t('a door left half open on a cold night, or in wind: shut that door; a press st
   const both = H.pressed(log, 'south', 1, at(11), 'q');
   assert.strictEqual(H.advice(read(both, at(17), { low: 28 }), { low: 28, gust: 10 }).say, 'Shut both doors');
 });
+t('a door marked open by hand is never counted shut by a later usual change: the cold night or wind still says shut it', () => {
+  for (const more of [{ low: 28 }, { gust: 45 }]) for (const [pressedAt, seenAt] of [[8, 10], [8, 17], [11, 17]]) for (const to of [1, 0.5]) {
+    const log = H.pressed(undefined, 'north', to, at(pressedAt), 'p'), s = read(log, at(seenAt), more, withUsual);
+    const say = H.advice(s, { low: 55, gust: 10, ...more });
+    assert.deepStrictEqual([far(s)[0], s.open, say && say.say], [to, ['north'], 'Shut the north door'], `${JSON.stringify(more)} ${pressedAt} ${seenAt} ${to}`);
+    assert.strictEqual(s.held.includes('north'), false);
+  }
+  const shut = H.pressed(undefined, 'north', 0, at(8), 'p');
+  assert.deepStrictEqual(read(shut, at(10), { low: 28 }, withUsual).held, ['north', 'south']);
+});
 // ── the shade cloth (#1117) ──
 const csv = f => { const [head, ...rows] = fs.readFileSync(path.resolve(__dirname, '../docs/data/houses-climate-2026', f), 'utf8').trim().split(/\r?\n/).map(l => l.split(',')); return rows.map(r => Object.fromEntries(head.map((k, i) => [k, r[i]]))); };
 const season = (byDate, source = 'house-day-v2') => Object.entries(byDate).map(([date, gt90]) => ({ date, reference: [{ source, metrics: { gt90 } }] }));
@@ -188,7 +198,16 @@ t('the light the cloth takes reads 9% for his cloth and 18% for both sides', () 
   const g = A.gear, takes = more => F.clothLight({ ...g.cloth, ...more }, g.house, !!g.ridge);
   assert.deepStrictEqual([takes(), takes({ side: 'Both' })], [9, 18]);
 });
-
+t('a cloth left on over the winter comes off when he says so, and that season’s To do is the one ticked', () => {
+  const on = mark(undefined, 'on', '2027-06-29', 'x');
+  for (const date of ['2028-01-10', '2028-04-10']) {
+    const off = mark(on, 'off', date, 'y'), read = H.clothRead(off, date);
+    assert.deepStrictEqual([read.isOn, says(off, date).say.startsWith('The cloth came off') || says(off, date).say.startsWith('Put the cloth on')], [false, true], date);
+    assert.strictEqual(H.clothRead(off, '2027-09-01').isOn, false);
+  }
+  const next = mark(mark(on, 'off', '2028-01-10', 'y'), 'on', '2028-06-29', 'z');
+  assert.deepStrictEqual([H.clothRead(next, '2028-07-01').isOn, H.clothRead(next, '2028-07-01').year], [true, 2028]);
+});
 t('a netted house is known as one, Glass GH has one door and no size until one is said', () => {
   const net = HC.record(A, { gear: { net: { mesh: '50 mesh', at: 'x' } } });
   assert.ok(net.gear.net);
