@@ -1434,6 +1434,11 @@ body.phone .tk-also { min-height: var(--control-phone); }
 /* part 2: Mark all done, Trays to fill, Upcoming weeks, the page's "⋯", a tick ahead asked first, the take-back sheet */
 .tk-all { margin-left: auto; min-height: var(--control-in); border: 0; background: none; padding: 2px 0; font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--muted) !important; cursor: pointer; }
 .tk-all:hover, .tk-all:focus-visible { color: var(--ink) !important; text-decoration: underline; text-underline-offset: 3px; }
+.tk-area { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); padding: var(--space-4) var(--space-16) 0; }
+.tk-area-name { margin-right: auto; font-size: var(--type-13); font-weight: 700; color: var(--muted); }
+.tk-area-name i { font-style: normal; font-weight: 500; }
+.tk-area .tk-all { margin-left: 0; }
+body.phone .tk-area { min-height: var(--control-phone); }
 .tk-fill { padding-bottom: var(--space-12); border-bottom: 1px solid var(--tk-hair); }
 .tk-fill-head { display: flex; align-items: baseline; gap: var(--space-8); padding: var(--space-8) var(--space-16) var(--space-4); }
 .tk-fill-sizes { display: flex; flex-wrap: wrap; gap: var(--space-4); padding: var(--space-4) var(--space-16) 0; }

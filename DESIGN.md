@@ -127,6 +127,8 @@ get ready and the tray of the one picked; the benches, which stand under the job
 sheet, the week and its controls level with the page's headings and the seven days alone in a grey bar under them: a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
 Tasks, has its trays drawn small at the right with their number and size under them. They are drawn there only: Trays to fill, at the head of Tasks' list,
 gives the totals in figures. A tray has one number wherever it is said: its place among the trays its sowings share.
+Field jobs stand by work area in the plan's garden order, beds in natural order, and have no "Mark all done": where an area has two or more
+jobs of one kind free to do, its line carries one button that names them ("Finish 8 towers"), and a job whose bed is not free is never in it.
 Sowings that share trays stand under a neutral tag with a tray on it (bold, corner 8), and a grey rail down the left holds the rows it speaks for: it says how the
 trays are filled, so it is never amber. On the Nursery a day's line is the day at 18, its jobs and trays at the right, on a hairline. The day's benches are ground-grey floors (corner 12) inside
 the white sheet, one for each house and kind of bench, each bench a white top drawn to scale, and the trays on it in four colours for
