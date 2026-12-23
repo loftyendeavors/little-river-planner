@@ -7,7 +7,8 @@
   'use strict';
   const RATE = 16000;                                  // what the listener takes: 16-bit, one channel
   const LONGEST = 20000, QUIET = 1200, WAIT = 5000, JOIN = 3000;    // milliseconds
-  let ctx = null;
+  const COOLS = 240000;                                // and how long after a reply the voice is still quick
+  let ctx = null, used = 0;
 
   /** Safari lets a page make sound only where a press has started it: call this inside the press on the microphone or on "Listen". */
   function wake() {
@@ -25,6 +26,13 @@
     method: 'POST', signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     headers: { Authorization: 'Bearer ' + service.key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body
   });
+
+  /** After a quiet spell the first reply takes a second or more longer. So when he starts to speak, one word is asked for and thrown away. */
+  function warm(service) {
+    if (Date.now() - used < COOLS) return;
+    used = Date.now();
+    call(service, '/say', undefined, JSON.stringify({ text: 'Yes.' })).then(got => got.arrayBuffer()).catch(() => {});
+  }
 
   /**
    * Say one reply in Scout's voice. done(true) when it has been said to its end, done(false) when it could not be started (use the
@@ -45,7 +53,9 @@
     (async () => {
       const got = await call(service, '/say', ctl.signal, JSON.stringify({ text }));
       if (!got.ok) throw Error();
+      used = Date.now();
       const sound = await out.decodeAudioData(await got.arrayBuffer());
+      if (over) return;
       session('playback');
       if (out.state !== 'running') await out.resume();
       if (over) return;
@@ -54,7 +64,8 @@
       source.connect(out.destination);
       source.onended = () => {
         playing = false;
-        end(true);
+        // a speaker, Bluetooth above all, is still saying the last word: she must not hear her own "save it" as his answer
+        setTimeout(() => end(true), 250 + Math.min(1000, (out.outputLatency || 0) * 1000));
       };
       source.start();
       playing = true;
@@ -107,23 +118,25 @@
    * Listen until the grower has stopped talking. Call it inside the press.
    *   began()             the microphone is on
    *   words(text, soon)   what has been said so far; soon: he has probably finished
-   *   ended(reason)       the microphone is off; reason, when it was not he who ended it
+   *   ended(reason, more) the microphone is off; reason, when it was not he who ended it; more: heard() or clip() is still to come
    *   heard(text, cut)    the whole of it, after ended(); cut: the twenty seconds ran out, so it may be half a sentence
-   *   clip(blob)          the live line did not hold: the same sound as a recording, to be written down the way it was before
+   *   clip(blob, cut)     the live line did not hold: the same sound as a recording, to be written down the way it was before
+   *   patience            milliseconds to wait for his first word, where he may well say nothing; then it ends by itself
    * @returns a function that stops and throws everything away, with .finish() for the press that means "I have finished".
    */
-  function hear(service, { began, words, ended, heard, clip }) {
+  function hear(service, { began, words, ended, heard, clip, patience }) {
     const ctl = new AbortController(), held = [];
     let over = false, off = false, stream = null, tap = null, line = null, open = false, lost = false, late = false, ending = null;
-    let top = 0, quiet = 0;
+    let top = 0, quiet = 0, spoke = false, idle = null;
 
-    const still = reason => {                          // the microphone off, once: the phone's own recording light goes out
+    const still = (reason, more) => {                  // the microphone off, once: the phone's own recording light goes out
       if (off) return;
       off = true;
       clearTimeout(timer);
+      clearTimeout(idle);
       stream?.getTracks().forEach(t => t.stop());
       tap?.disconnect();
-      ended(reason);
+      ended(reason, !!more);
     };
     const close = () => {
       over = true;
@@ -134,11 +147,11 @@
     const settle = (tell, reason) => {                 // one end, whichever comes first
       if (over) return;
       close();
-      still(reason);
+      still(reason, tell);
       tell?.();
     };
     const stop = reason => settle(null, typeof reason === 'string' ? reason : undefined);
-    const recorded = () => settle(() => clip(wav(held)));
+    const recorded = () => settle(() => clip(wav(held), late));
     // the line is gone, or was too slow to open: go on recording, and end after a second or so of quiet
     const drop = () => {
       if (over || lost) return;
@@ -150,7 +163,7 @@
     stop.finish = () => {
       if (over || off) return;
       if (!held.length) return stop();                 // pressed again before the microphone was on
-      still();
+      still(undefined, true);
       if (!open) return recorded();
       // quiet is what tells the listener that he has finished; if that does not bring the words, the recording does
       const hush = new Int16Array(RATE / 10);
@@ -165,10 +178,10 @@
     function sound(piece) {
       if (over || off || !piece.length) return;
       held.push(piece);
-      if (open) return line.send(piece.buffer);
-      if (!lost) return;
       const loud = Math.sqrt(piece.reduce((s, v) => s + v * v, 0) / piece.length) / 32767;
-      top = Math.max(top, loud);                       // quiet is judged against his own voice, so that a fan going all the while is not him
+      top = Math.max(top, loud);
+      if (open) return line.send(piece.buffer);
+      if (!lost) return;                               // quiet is judged against his own voice, so that a fan going all the while is not him
       if (top < 0.012 || loud > top / 4) quiet = 0;
       else if ((quiet += (piece.length / RATE) * 1000) > QUIET) stop.finish();
     }
@@ -192,6 +205,7 @@
           return;
         }
         if (over || typeof said.text !== 'string') return;
+        spoke = spoke || !!said.text;
         if (!said.done) return words(said.text, !!said.soon);
         if (!said.text) return recorded();             // no words in it: the recording is asked, and says so
         settle(() => heard(said.text, late || !!said.cut));
@@ -233,6 +247,8 @@
         tap = mic.createMediaStreamSource(stream);
         tap.connect(ear);
         began();
+        // words tell whether he has spoken; with no line, only how loud it has been
+        if (patience) idle = setTimeout(() => (open ? spoke : top > 0.02) || stop(), patience);
         await lining;
       } catch (e) {
         stop(e?.name === 'NotAllowedError' ? 'The microphone is blocked for this page. Allow it in the browser’s settings, or type your request.'
@@ -242,5 +258,5 @@
     return stop;
   }
 
-  root.LRFScoutVoice = { wake, say, hear, canHear };
+  root.LRFScoutVoice = { wake, warm, say, hear, canHear };
 })(window);
