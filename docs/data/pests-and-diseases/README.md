@@ -1,0 +1,48 @@
+# Pests and diseases: the data for this farm
+
+Gathered December 22, 2026, for Little River Farm in Osterville: heated poly houses on drip, tomatoes leaned and lowered, peppers and cucumbers in bags, lettuce towers, raised beds outside, crates of cut flowers, and beneficial insects in place of sprays. Nothing here is loaded by the app. The rules that use it are in `docs/design/pests-and-diseases/rules.md`.
+
+| File | What it holds |
+|---|---|
+| `crops_in_plan_2026-12-22.csv` | The 602 plantings in the 2027 plan, as 39 crops, each with its threats, main ones first |
+| `threats.csv` | 50 threats: where on the farm, when, what weather, where to look, what is missing, how far to trust it |
+| `figures.csv` | 67 lines of figures and gaps, each with its source, a second look and a grade |
+| `reports_ma_2026.csv` | 41 dated reports from the 27 issues of UMass Vegetable Notes in 2026 |
+| `degree_days_hyannis.csv` | The dates 13 heat sums were reached at Hyannis airport in 2021, 2022, 2023, 2024 and 2026 |
+| `sources.csv` | 72 sources, and whether the page itself was read or only a search extract |
+| `replay/` | The 2026 replay: script, day-by-day results, and the outside sums |
+
+## What each threat is marked
+- **Can be dated (17):** a heat sum, or a usual few weeks that 2026's reports in Massachusetts did not contradict.
+- **Weather only (11):** weather decides, but it needs a humidity or wetness reading, and often a report that the disease is near.
+- **Watch for it (22):** no honest date and no weather line. The walk is the instrument.
+
+Fifteen threats say **No rule yet** where a weather line would go. That is not "Low".
+
+## Grades in `figures.csv`
+- **A:** two sources agree, or a source and 2026's reports agree. For `dw` figures the second source is in `js/diseaseweather.js`.
+- **B:** one source.
+- **C:** fitted to 2026, or read with an assumption.
+- **none:** looked for, not found.
+
+## What the checking turned up
+1. **Hyannis runs behind every station UMass lists.** By May 20, 2026 it had 574 degree days (base 40 °F); UMass's 15 stations had 665 (New Bedford) to 848. When UMass said onion maggot was past its peak on May 21, Hyannis reached that sum on May 29. State-wide dates must not be used as they are.
+2. **No report in the 27 issues names Barnstable County.** The nearest were Bristol County and "southeast Massachusetts".
+3. **Weather alone cries wolf outside.** Late blight's 18 points were reached at Hyannis on June 28, 2026, and 90 points, five times the line, by September 30. No Massachusetts case was found in the notes; UMass gives 2017 as the last.
+4. **Cucumber downy mildew was first confirmed in Massachusetts on September 16, 2026,** in South Deerfield (Vegetable Notes 38:24). An earlier project note gave August 28, from a New Hampshire report that was not opened again here. UMass confirms the state's cases, and on September 3 it still listed none in Massachusetts.
+5. **Basil downy mildew** was first confirmed the week of September 17, 2026, two months after its usual mid July.
+6. **Tomato leaf mold was in Massachusetts tunnels by June 11, 2026,** eleven weeks before it was seen in House A. Its spores last up to a year, so House A starts 2027 with it.
+7. **Gray mold's five wet hours is the shortest figure published.** UMass and Penn State give 8 to 12 unbroken hours for greenhouse crops.
+8. **Two sources disagree on basil downy mildew:** UMass has spores forming over 85% humidity, the planner's file at 95% with almost none at 85%. The stricter one is kept.
+9. **Allium leafminer and swede midge** are not known on Cape Cod from these sources.
+
+## Weak points
+- The words in "look for" are a plain description from the pages and general growing knowledge, not measured figures. They should be matched to the walk's own pictures before a build.
+- 13 sources were read only as a search extract, a summary or an abstract; `sources.csv` says which. Open the page before a figure that rests on one of them is built.
+- `allium-leafminer`: UMass prints 350 degree days, base 1 °C, without the unit. It is read here as Celsius days (630 in °F days).
+- Berries and cut flowers are thinner than vegetables. The UMass pages for carrot rust fly, carrot weevil and broad mite opened empty.
+- Hyannis airport is not Osterville, and 2025's spring could not be downloaded.
+- Not checked: whether NEWA, the cucurbit downy mildew network or UMass allow an automatic reading. Until they are asked, a report is marked by hand.
+
+## Keeping it up
+A new season adds its own reports file and a column of heat sums. A figure changes only with a source. A find on the walk stays in `js/walklog.js`; it is not copied here.
