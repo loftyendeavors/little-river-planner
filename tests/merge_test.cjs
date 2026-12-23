@@ -1732,6 +1732,17 @@ tryCase('houses: two devices change one thing: taken whole, the cloud\'s, and sa
   const alike = M.merge(EQUIPPED, changeGear('heater', thing('h1', { btu: 100000 })), changeGear('heater', thing('h1', { btu: 100000 }, '2027-01-06T10:00:00.000Z')));
   return [ok(r) && gearOf(r).heater.btu === 150000 && gearOf(r).heater.fuel === 'propane' && items(r, 'same-box').length === 1 && ok(alike) && !alike.report.items.length, [r.report, alike.report]];
 });
+tryCase('houses: the backup thermostat set on two devices keeps both settings by their days (both ways), and another field changed with it is still said', () => {
+  const at40 = changeGear('backup', thing('own', { atF: 40 }));
+  const one = changeGear('backup', thing('own', { atF: 45, was: [{ to: '2026-12-20', atF: 40 }] }, '2026-12-20T15:00:00.000Z'));
+  const two = changeGear('backup', thing('own', { atF: 42, was: [{ to: '2026-12-22', atF: 40 }] }, '2026-12-22T15:00:00.000Z'));
+  const got = [M.merge(at40, one, two), M.merge(at40, two, one)];
+  const want = thing('own', { atF: 42, was: [{ to: '2026-12-20', atF: 40 }, { to: '2026-12-22', atF: 45 }] }, '2026-12-22T15:00:00.000Z');
+  const sized = changeGear('backup', thing('own', { atF: 40, btu: 100000 }, '2026-12-23T15:00:00.000Z'));
+  const other = M.merge(at40, one, sized);
+  return [got.every(r => ok(r) && same(gearOf(r).backup, want) && !r.report.items.length) && ok(other) && gearOf(other).backup.atF === 45 && gearOf(other).backup.btu === 100000 &&
+    items(other, 'same-box').length === 1, [got.map(r => [gearOf(r).backup, r.report.items]), gearOf(other).backup]];
+});
 tryCase('houses: a thing taken out on one device and changed on the other stays, as changed (both ways)', () => {
   const gone = changeGear('haf', { gone: true, src: 'You', at: '2027-01-07T10:00:00.000Z' }), changed = changeGear('haf', thing('always', { n: 2 }));
   const a = M.merge(EQUIPPED, gone, changed), b = M.merge(EQUIPPED, changed, gone);

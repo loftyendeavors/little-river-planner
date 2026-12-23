@@ -87,8 +87,8 @@ const saved = { a: { log: { on: mark('on', '2027-06-29'), off: mark('off', '2027
 t('the cloth takes 9% of House A’s light from the day it went on until the day it came off, and only then', () => {
   assert.deepStrictEqual(['2027-06-28', '2027-06-29', '2027-07-02', '2027-08-16', '2027-08-17'].map(d => F.clothCut('a', saved, d)), [0, 0.09, 0.09, 0.09, 0]);
   assert.strictEqual(F.clothCut('b', saved, '2027-07-02'), 0);
-  const corrected = { a: { log: { ...saved.a.log, on2: mark('on', '2027-07-10', '2027-07-11') } } };
-  assert.strictEqual(F.clothCut('a', corrected, '2027-07-02'), 0);
+  const open = { a: { log: { on: mark('on', '2026-06-20') } } };
+  assert.strictEqual(F.clothCut('a', open, '2027-01-15'), 0.09);   // never marked off: still on the next year
 });
 /* 25 MJ outside: the tomato's 24-hour mean is 18 + 0.2 × (25 − 5) = 22 °C = 71.6 °F; under the cloth 22.75 MJ: 21.55 °C = 70.79 °F. */
 t('the light behind the temperature target is the light under the cloth', () => {
@@ -108,6 +108,17 @@ t('the water need follows the light: 9% less under the cloth, the same outside i
   const zone = { id: 'z', gardenId: GA, name: 'A', beds, inPerHour: 0.4 };
   const bed = eng => F.valveConsensus(eng, { zones: { z: zone } }, zone, '2027-07-02', { weather: wx }).et0In;
   near(bed(covered) / bed(bare), 0.91, 0.01);
+});
+/* The day it went on, corrected from June 29 to July 10 (the correction names the mark it replaces): July 2 is a day with no cloth,
+ * July 12 one under it, and June 29 counts nowhere. */
+t('a corrected cloth day moves the light and the water sums; the replaced day counts nowhere', () => {
+  const fixed = { a: { log: { ...saved.a.log, again: { ...mark('on', '2027-07-10', '2027-07-11'), fixes: 'on' } } } };
+  const light = date => F.climateReadings({ house: 'a', window: 'forecast', rows: [{ house: 'a', date, mj: 25 }], tomato: true, basis: 'test', houses: fixed }).find(r => r.id === 'light').figure.value;
+  near(light('2027-07-02'), 71.6, 0.01);
+  near(light('2027-07-12'), 70.79, 0.02);
+  const eng = withHouses(fixed), etc = (e, date) => F.etcDay(e, beds, date, wx).etcIn;
+  for (const date of ['2027-06-29', '2027-07-02', '2027-07-09']) assert.strictEqual(etc(eng, date), etc(bare, date));
+  near(etc(eng, '2027-07-12') / etc(bare, '2027-07-12'), 0.91, 0.01);
 });
 /* One forecast hour. Both doors pressed open at 6 pm on May 13, read at 8 pm. An hour before the press knows nothing of it; the hours since
  * and ahead have it. The usual day (9 am to 4 pm, over 70 °F) shuts them at 4 pm on the 14th only where that hour's night and next day are

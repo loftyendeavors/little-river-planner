@@ -1966,8 +1966,28 @@
       said(ctx, { kind: 'kept', path, id: String(path[path.length - 1]), removedBy: m.gone ? 'mine' : 'theirs' });
       return m.gone ? t : m;
     }
-    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
-    return t;
+    // #1133: a thermostat set on both sides keeps both settings, each from its day; only what else differs is a choice between them
+    const set = joinSettings(s, m, t), rest = o => ({ ...o, at: null, atF: null, was: null });
+    if (!set || !same(rest(m), rest(t))) said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return set ? { ...t, ...set, at: later.at } : t;
+  }
+  /** The backup thermostat's two histories as one, by the days of the changes (`was`: the setting in force before the day `to`).
+   *  Of two changes on one day the later said stands. Null where a side's setting is not told by its history. */
+  function joinSettings(s, m, t) {
+    const changes = o => (Array.isArray(o.was) ? [...o.was].sort((a, b) => (a.to < b.to ? -1 : 1)).map((w, i, all) => ({ day: w.to, from: w.atF, atF: i + 1 < all.length ? all[i + 1].atF : o.atF, at: String(o.at) })) : []);
+    const before = isObj(s) ? changes(s) : [], fresh = o => changes(o).filter(c => !before.some(b => b.day === c.day && b.atF === c.atF));
+    const told = o => fresh(o).length > 0 || (isObj(s) && o.atF === s.atF);
+    const mine = fresh(m), theirs = fresh(t);
+    if (!(mine.length || theirs.length) || !told(m) || !told(t)) return null;
+    const days = new Map();
+    for (const c of [...before, ...[...mine, ...theirs].sort((a, b) => (a.at < b.at ? -1 : 1))]) days.set(c.day, c);
+    const all = [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1)), was = [];
+    let atF = all[0].from;
+    for (const c of all) {
+      if (c.atF !== atF) was.push({ to: c.day, atF });
+      atF = c.atF;
+    }
+    return { atF, was };
   }
   /** The whole water and feed book gone in the cloud, and changed here: gone, as ever, but for the walk's and the week's records. */
   function joinBook(ctx, pat, path, s, m, t) {

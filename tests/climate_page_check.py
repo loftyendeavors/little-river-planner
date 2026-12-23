@@ -190,6 +190,13 @@ def make_weather(today_dt, days_ahead=6, overrides=None):
     }
 
 
+def backup_day(house, fires):
+    """A day as the greenhouse service counts it, on the issue's figures: House A's two counts agree, House B's are 2.2 times apart."""
+    minutes, per, inside = (5.8, 0.0128, 46) if house == "a" else (4.84, 0.0147, 47.2)
+    return {"v": 1, "fires": [[60 + i * 10, 41, minutes] for i in range(fires)], "nightH": 9, "uncountedH": 0, "nightF": inside, "nightLowF": 40,
+            "h1NightH": 0, "openNightH": 0, "outNightF": 30, "lossPerF": per}
+
+
 def answer(route):
     path, _, query = route.request.url.split("/sync", 1)[1].partition("?")
     service["calls"].append([route.request.method, path])
@@ -232,6 +239,10 @@ def reply(route, path, query=""):
                 continue
             p = house_prog(h)
             body[h] = {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": p["daysp"], "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE", "prog": p, "writes": True, "hold": service["hold"]}
+        if service.get("backup"):   # a greenhouse service that counts the backup says so with each reading of A and B (#1133)
+            for h in ("a", "b"):
+                if h in body:
+                    body[h]["backup"] = {"days": {(service["now_at"] or NOW).strftime("%Y-%m-%d"): backup_day(h, 0)}}
         if service["set"]:   # what each controller is set to comes with its reading
             keys = ("h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h", "hc_delay", "on2auto")
             for h in body:
@@ -264,6 +275,10 @@ def reply(route, path, query=""):
             days = [by_d[k] for k in sorted(by_d)]
         if service["season_hot"]:
             days = [{**d, "reference": d["reference"] + [{"source": "tomato-day-v1", "metrics": {"gt90": HOT[(ask["house"], d["date"])]}}]} if (ask["house"], d["date"]) in HOT else d for d in days]
+        if service.get("backup") and ask["house"] in ("a", "b"):
+            last = ((service["now_at"] or NOW) - timedelta(days=1)).strftime("%Y-%m-%d")
+            if ask["from"] <= last <= ask["to"]:
+                days = [d for d in days if d["date"] != last] + [{"date": last, "reference": [{"source": "backup-day-v1", "metrics": backup_day(ask["house"], 20 if ask["house"] == "a" else 16)}]}]
         body = {"house": ask["house"], "from": ask["from"], "to": ask["to"], "days": days}
     route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
@@ -352,6 +367,7 @@ with sync_playwright() as pw:
     text = page.evaluate(TEXT)
     check("the open house says last night, and the days the service has no reading for are not counted as nought", "Low last night 44°F" in text and "$18 over the 3 days with readings" in text and "at 1.5 therms an hour" in text, text[:2500])
     page.screenshot(path=str(shots / "house-1280.png"))
+    check("with a service that does not count the backup, the Gas card reads as before", "The backup heater is not counted." in text and "Light part" not in text and not page.evaluate("() => document.querySelector('[data-hook=\\\"climate-backup-bar\\\"]')"), text[:2500])
     now = page.evaluate("() => document.querySelector('.cl-say').textContent")
     for _ in range(6):
         page.evaluate(PRESS, "An hour earlier")
@@ -1675,6 +1691,42 @@ with sync_playwright() as pw:
           not no_season["shown"] and still_tonight, [no_season, still_tonight])
 
     service.update({"now_at": None, "weather": None, "season": "ok", "season_before": None, "season_extra": {}, "prog_by_house": {}})
+    # the backup heater's gas, from a greenhouse service that counts it (#1133)
+    service["backup"] = True
+    context, page = opened()
+    page.evaluate("() => document.querySelector('[data-view-btn=\\\"climate\\\"]').click()")
+    wait(page, "51°")
+    page.evaluate(PRESS, "House A")
+    said = wait(page, "Backup heater, estimated: about $5, lit 20 times yesterday.")
+    text = page.evaluate(TEXT)
+    bars = page.evaluate("() => document.querySelectorAll('[data-hook=\\\"climate-backup-bar\\\"]').length")
+    check("House A says the backup's estimate as one figure, draws it as a lighter part, and no longer calls it not counted", said and bars >= 1 and "not counted" not in text and "Main heater: " in text, [bars, text[:2500]])
+    page.screenshot(path=str(shots / "house-backup-1280.png"))
+    check("House B, whose two counts are far apart, says both ends", page.evaluate(PRESS, "House B") and wait(page, "Backup heater, estimated: $3 to $7, lit 16 times yesterday."), page.evaluate(TEXT)[:2500])
+    context.close()
+    # the two heaters' figures stay apart and clear of each other, on a phone and on a wide screen
+    read_figures = """() => {
+      const svg = document.querySelector('[data-hook="climate-backup-bar"]').closest('svg'), box = e => e.getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 1.5 && b.top < a.bottom - 1.5;
+      const texts = [...svg.querySelectorAll('text')].map(box), parts = [...svg.querySelectorAll('[data-hook="climate-backup-bar"]')].map(box);
+      const all = name => [...svg.querySelectorAll('[data-hook="' + name + '"]')];
+      return { ours: all('climate-backup-figure').map(e => e.textContent), main: all('climate-gas-figure').map(e => e.textContent),
+        collide: texts.some((a, i) => texts.some((b, j) => j > i && hit(a, b))),
+        onPart: [...all('climate-backup-figure'), ...all('climate-gas-figure')].filter(e => parts.some(p => hit(box(e), p))).map(e => e.textContent) };
+    }"""
+    seen = {}
+    for width, height in ((390, 844), (1280, 900), (1707, 960)):
+        for name in ("House A", "House B"):
+            context, page = opened(width=width, height=height)
+            show(page, "51°")
+            page.evaluate("n => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes(n)).click()", name)
+            until(page, """() => !!document.querySelector('[data-hook="climate-backup-figure"]')""")
+            seen[f"{name} {width}"] = page.evaluate(read_figures)
+            page.locator('[data-hook="climate-backup-bar"]').first.locator("xpath=ancestor::*[local-name()='svg'][1]/ancestor::*[2]").screenshot(path=str(shots / f"gas-{name[-1]}-{width}.png"))
+            context.close()
+    check("at 390, 1280 and 1707 the backup's figure stands clear over its own part, apart from the main heater's",
+          all(v["ours"] and v["main"] and not v["collide"] and not v["onPart"] for v in seen.values()), seen)
+    service["backup"] = False
     check("no script error", not errors, errors[:4])
     browser.close()
 print(json.dumps({"passed": len(passed), "of": len(passed) + len(failed), "failed": failed}, ensure_ascii=False, default=str))

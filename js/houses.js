@@ -220,7 +220,7 @@
     if (!n || n.date !== dateKey(now)) return '';
     const low = `${n.complete === false ? 'Low so far tonight' : 'Low last night'} ${Math.round(n.lowF)}°F${fin(n.outLowF) ? `, with ${Math.round(n.outLowF)}°F outside` : ''}.`;
     const heat = fin(n.heaterHours) && n.heaterHours > 0 ? `The main heat ran ${hoursWord(n.heaterHours)}.` : "The main heat did not run.";
-    const other = isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Other heat ran about ${hoursWord(n.otherHeat.estBurnerHours)}, estimated.` : '';
+    const other = !h.backupCounted && isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Other heat ran about ${hoursWord(n.otherHeat.estBurnerHours)}, estimated.` : '';
     return `${low} ${heat}${other}`;
   }
   root.LRFHouses = { OFFLINE, OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOffline, isOld, isSilent, state, needs, nightWords, short };

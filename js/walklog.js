@@ -43,6 +43,7 @@
   const NAMED_BY = ['grower', 'scout', 'lab'];
   const SAMPLE_KINDS = ['tissue', 'disease'];
   const SET_ANSWERS = ['setting', 'dropping'];
+  const DRAIN_BANDS = ['little', 'right', 'much'];
   const ELEMENT_ALIASES = {
     n: 'N', nitrogen: 'N', 'no3-n': 'N', 'nitrate-n': 'N', nitrate: 'N', 'nh4-n': 'N', 'ammonium-n': 'N',
     p: 'P', phosphorus: 'P',
@@ -168,7 +169,7 @@
     }
     return next;
   }
-  /** The leachate check for one bag crop on one walk: ounces in from the spare dripper, ounces drained, and optional drain EC. */
+  /** The leachate check for one bag crop on one walk: either ounces (in/out and optional EC) or a band by eye (little, right, much). */
   function drain(book, walkKey, crop, fields, more) {
     const fiveArg = isObj(more);
     const place = fiveArg ? { gardenId: need(walkKey, 'the house'), day: crop } : parseWalkKey(walkKey);
@@ -178,7 +179,19 @@
     const cropKey = need(fiveArg ? fields : crop, 'the crop');
     const data = fiveArg ? more : fields;
     if (!isObj(data)) {
-      throw Error('Enter ounces in and ounces out.');
+      throw Error('Enter ounces in and ounces out, or choose how much drained.');
+    }
+    const hasBand = given(data.band);
+    const hasOz = given(data.inOz) || given(data.outOz);
+    if (hasBand && hasOz) {
+      throw Error('Choose how much drained or enter ounces, not both.');
+    }
+    if (hasBand) {
+      if (given(data.ec)) {
+        throw Error('Enter ounces when recording drain EC.');
+      }
+      const band = word(data.band, DRAIN_BANDS, 'how much drained');
+      return keep(book, place.gardenId, place.day, 'drain', cropKey, { band }, data.at);
     }
     const inOz = decimal(data.inOz);
     if (!Number.isFinite(inOz) || inOz <= 0) {
@@ -1209,12 +1222,17 @@
       .filter(w => typeof w.date === 'string' && A.dayOf(w.date) && (!gardenId || w.gardenId === gardenId))
       .sort((a, b) => a.date.localeCompare(b.date) || String(a.gardenId).localeCompare(String(b.gardenId)));
   }
-  /** One walk's leachate checks, by crop: { crop: { pct, inOz, outOz, ec } }. Accepts a walk or (book, walkKey). */
+  /** One walk's leachate checks, by crop: ounce rows with band from LEACH_SHARE, or band-only rows with null figures. Accepts a walk or (book, walkKey). */
   function drainOf(walkOrBook, walkKey) {
     const walk = typeof walkKey === 'string' ? mapOf(mapOf(walkOrBook && walkOrBook.walks)[walkKey]) : mapOf(walkOrBook);
+    const [lo, hi] = Array.isArray(F.LEACH_SHARE) && F.LEACH_SHARE.length === 2 ? F.LEACH_SHARE : [10, 20];
     const out = {};
     for (const [crop, row] of Object.entries(mapOf(walk.drain))) {
       if (!isObj(row)) {
+        continue;
+      }
+      if (DRAIN_BANDS.includes(row.band) && !given(row.inOz) && !given(row.outOz)) {   // null too: the week reads a walk already read once (js/farmweek.js readable)
+        out[crop] = { band: row.band, pct: null, inOz: null, outOz: null, ec: null };
         continue;
       }
       if (typeof row.inOz !== 'number' || !Number.isFinite(row.inOz) || row.inOz <= 0) {
@@ -1223,12 +1241,14 @@
       if (typeof row.outOz !== 'number' || !Number.isFinite(row.outOz) || row.outOz < 0 || row.outOz > row.inOz) {
         continue;
       }
-      out[crop] = {
+      const entry = {
         pct: Math.round((row.outOz / row.inOz) * 100),
         inOz: row.inOz,
         outOz: row.outOz,
         ec: typeof row.ec === 'number' && Number.isFinite(row.ec) ? row.ec : null
       };
+      entry.band = entry.pct < lo ? 'little' : entry.pct > hi ? 'much' : 'right';
+      out[crop] = entry;
     }
     return out;
   }
@@ -1435,7 +1455,7 @@
     return out;
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

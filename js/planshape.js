@@ -242,7 +242,7 @@
       }
       // #824: what was worked by hand, one change a key (js/climatehand.js)
       if (isObj(map) && Object.values(map).some(house => isObj(house) && house.log != null && (!isObj(house.log) ||
-        Object.values(house.log).some(c => !isObj(c) || ['at', 'kind', 'end', 'by', 'day'].some(k => c[k] !== null && typeof c[k] === 'object'))))) {
+        Object.values(house.log).some(c => !isObj(c) || ['at', 'kind', 'end', 'by', 'day', 'fixes'].some(k => c[k] !== null && typeof c[k] === 'object'))))) {
         out.push({ level: 'hold', where, what: 'has a greenhouse door record or shade cloth record that is not kept change by change' });
       }
     }
@@ -799,12 +799,36 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
             const laterOk = found || part === 'suggestions' || part === 'samples' || (part === 'problems' && given(row.namedAt));
             timed(here, row, dated && !laterOk ? walk.date : null);
+            if (part === 'drain') {
+              const hasBand = row.band !== undefined && row.band !== null;
+              const hasOz = row.inOz !== undefined || row.outOz !== undefined;
+              if (hasBand && hasOz) {
+                note(here, 'a drain check has both a band and ounces');
+              } else if (hasBand) {
+                if (!['little', 'right', 'much'].includes(row.band)) {
+                  note(`${here}.band`, `a drain band is not little, right or much (${row.band})`);
+                }
+                if (row.ec !== undefined && row.ec !== null) {
+                  note(`${here}.ec`, 'a drain band cannot carry drain EC');
+                }
+              } else {
+                if (typeof row.inOz !== 'number' || !Number.isFinite(row.inOz) || row.inOz <= 0) {
+                  note(`${here}.inOz`, `a drain ounces-in figure is not above zero (${row.inOz})`);
+                }
+                if (typeof row.outOz !== 'number' || !Number.isFinite(row.outOz) || row.outOz < 0 || (typeof row.inOz === 'number' && Number.isFinite(row.inOz) && row.outOz > row.inOz)) {
+                  note(`${here}.outOz`, `a drain ounces-out figure is out of range (${row.outOz})`);
+                }
+                if (row.ec !== undefined && row.ec !== null && (typeof row.ec !== 'number' || !Number.isFinite(row.ec) || row.ec < 0 || row.ec > 20)) {
+                  note(`${here}.ec`, `a drain EC is out of range (${row.ec})`);
+                }
+              }
+            }
             if (found && (!Number.isFinite(Date.parse(row.foundAt)) || !row.zoneId || !row.bedId)) {
               note(here, 'a leak without a time, a zone or a bed');
             }
