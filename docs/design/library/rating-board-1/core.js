@@ -1,0 +1,22 @@
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cl=(x,a,b)=>Math.max(a,Math.min(b,x)),$=(s,e)=>e.querySelector(s),$$=(s,e)=>[...e.querySelectorAll(s)];
+// a spring that can be caught and turned round at any moment; it keeps the finger's speed
+function spring(x,to,v,fn,o={}){const k=o.k||300,c=o.c||30;let id,last=performance.now(),dead=false;const h={get x(){return x},get v(){return v},stop(){dead=true;cancelAnimationFrame(id)}};
+ if(RM){fn(to);o.end&&o.end();return h}
+ const f=t=>{if(dead)return;let d=Math.min(40,t-last)/1000;last=t;for(let i=0;i<5;i++){const s=d/5;v+=(-k*(x-to)-c*v)*s;x+=v*s}if(Math.abs(x-to)<(o.eps||.3)&&Math.abs(v)<(o.eps||.3)*20){x=to;fn(x);o.end&&o.end();return}fn(x);id=requestAnimationFrame(f)};id=requestAnimationFrame(f);return h}
+function drag(el,h){let id=null,sx,sy,p=[];el.addEventListener('pointerdown',e=>{if(e.button)return;if(h.skip&&h.skip(e))return;id=e.pointerId;sx=e.clientX;sy=e.clientY;p=[[e.timeStamp,sx,sy]];if(h.now)el.setPointerCapture(id);h.start&&h.start(e)});
+ el.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;const dx=e.clientX-sx,dy=e.clientY-sy;if(!h.now&&!el.hasPointerCapture(id)){if(Math.hypot(dx,dy)<6)return;el.setPointerCapture(id)}p.push([e.timeStamp,e.clientX,e.clientY]);if(p.length>6)p.shift();h.move&&h.move(dx,dy,e)});
+ const up=e=>{if(e.pointerId!==id)return;id=null;const a=p[0],b=p[p.length-1],t=Math.max(8,b[0]-a[0])/1000;h.end&&h.end(b[1]-sx,b[2]-sy,(b[1]-a[1])/t,(b[2]-a[2])/t,e)};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)}
+const an=(el,k,o)=>el.animate(k,{duration:RM?1:260,easing:'cubic-bezier(.22,.9,.3,1)',fill:'both',...(typeof o=='number'?{duration:RM?1:o}:o)});
+const SP='linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)';
+const ic=(p,w=26)=>`<svg class="i" width="${w}" height="${w}" viewBox="0 0 24 24">${p}</svg>`;
+const IC={today:'<rect x="4" y="5" width="16" height="15" rx="4"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>',map:'<path d="M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4ZM9 4v13.6M15 6.4V20"/>',houses:'<path d="M3.5 20v-9a8.5 7 0 0 1 17 0v9zM12 4v16M3.5 12h17"/>',harvest:'<path d="M4 10h16l-1.6 9.2a1 1 0 0 1-1 .8H6.6a1 1 0 0 1-1-.8zM8 10l3-6M16 10l-3-6M10 14v3M14 14v3"/>',more:'<circle cx="5.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18.5" cy="12" r="1"/>',right:'<path d="m9 5 7 7-7 7"/>',back:'<path d="m15 5-7 7 7 7"/>',check:'<path d="m5 13 4.5 4.5L19 7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',find:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'};
+const NAV=[['today','Today'],['map','Map'],['houses','Houses'],['harvest','Harvest'],['more','More']];
+const JOBS=[['Take 2 extra leaves a plant','House A, full size','Late since Sunday','set'],['Sow Rosé cabbage','120 plants, Hill Garden 1','Today','soil'],['Sow Caraflex cabbage','120 plants, Hill Garden 2','Today','soil2'],['Walk House A','2 problems still open','Today','shoot'],['Walk House B','1 problem still open','Today','mellow']];
+const tick=(id='')=>`<svg class="tk" viewBox="0 0 30 30"><circle cx="15" cy="15" r="12.5"/><circle class="f" cx="15" cy="15" r="13.5" style="fill:#2b7a4b;stroke:none;transform-origin:15px 15px;transform:scale(0)"/><path d="m9.2 15.4 4 4 7.6-8.4"/></svg>`;
+const doTick=s=>{an($('.f',s),[{transform:'scale(0)'},{transform:'scale(1)'}],{duration:RM?1:420,easing:SP});an($('path',s),[{strokeDashoffset:22},{strokeDashoffset:0}],{duration:RM?1:220,delay:90})};
+// the last 24 hours in House A, drawn for the picture (made up)
+const T24=[61,60.6,60.2,60.4,60.1,60.8,62,64.5,68,71.6,74.8,77,78.4,79,78.6,77,74.6,71.5,68.4,66,64.4,63.4,62.8,62.4,62.2];
+const path=(a,w,h,lo,hi)=>{const p=a.map((v,i)=>[i/(a.length-1)*w,h-(v-lo)/(hi-lo)*h]),r=x=>x.toFixed(1);let d=`M${r(p[0][0])} ${r(p[0][1])}`;for(let i=0;i<p.length-1;i++){const o=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;d+=`C${r(b[0]+(c[0]-o[0])/6)} ${r(b[1]+(c[1]-o[1])/6)} ${r(c[0]-(e[0]-b[0])/6)} ${r(c[1]-(e[1]-b[1])/6)} ${r(c[0])} ${r(c[1])}`}return d};
+const hr=h=>h%24==0?'midnight':h%24==12?'noon':(h%12)+(h%24<12?' am':' pm');
+const G=[];const grp=(k,t,p,w)=>G.push({k,t,p,w,i:[]}),it=(n,how,css,html,run)=>{const g=G[G.length-1];g.i.push({id:g.k+(g.i.length+1),n,how,css,html,run})};

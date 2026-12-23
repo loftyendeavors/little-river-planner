@@ -166,17 +166,19 @@ def run(browser, width):
       }});
       window.SpeechSynthesisUtterance = class { constructor(text) {this.text=text} };
     }""")
-    ask("Scout, morning briefing")
-    check("due today excludes the backlog and uses only local speech",
-          ev("said.length===1 && said[0][1] && /10 jobs/.test(said[0][0]) && /7 in the nursery/.test(said[0][0]) && /3 in the field/.test(said[0][0])"))
+    brief_txt = ask("Scout, morning briefing")
+    check("morning briefing becomes what needs me with no speech and shows needs rows",
+          ev("said.length===0") and page.locator('[data-hook="scout-needs"] .sc-row').count() >= 1 and
+          page.locator('[data-hook="scout-needs"] .sc-row').count() <= 3 and
+          "Seed counts, jobs and the season as planned" in brief_txt, brief_txt)
     ask("Read my field tasks")
     check("field detail follows the three open plantings without changing the plan",
-          ev("said[1]==='stop' && said[2][0].includes('Juniper Crown') && said[2][0].includes('99 plants') && !said[2][0].includes('basil')") and
+          ev("said.length===1 && said[0][1] && said[0][0].includes('Juniper Crown') && said[0][0].includes('99 plants') && !said[0][0].includes('basil')") and
           not confirm.count() and ev("LRFApp.state.undo.length")==initial)
     ask("Tomorrow's briefing")
     check("tomorrow has its own jobs", ev("said.at(-1)[0].includes('scallion') && !said.at(-1)[0].includes('basil')"))
     ev("speechSynthesis.getVoices=()=>[{lang:'en-US',localService:false}]")
-    ask("Describe my day")
+    ask("Read my tasks")
     check("text stays usable when only remote voices are installed", ev("said.at(-1)==='stop'") and "basil" in body.inner_text())
     ev("delete window.speechSynthesis")
     pick = "Hey Scout, I picked 8 lb tomatoes in House A bed 2"
@@ -772,7 +774,69 @@ def run(browser, width):
         check("a 26-day summer gap is not overstated as a month open",
               "No bed stands open a month" in t_gap, t_gap)
         page.keyboard.press("Escape")
-    ev("() => { if (window._savedPlantings) { const eng = LRFApp.seenEngine(); LRFApp.state.plan.plantings = window._savedPlantings; delete window._savedPlantings; LRFApp.state.engine = LRFEngine.create(LRFApp.state.plan, eng.lib); LRFApp.emit('plan'); } }")
+    # Scout what-needs-me (#1158): empty opening list (<= 3 items + more line), speed < 200 ms,
+    # What needs me / Daily briefing, orange ring on/off, and open-planting early warning row.
+    ev("() => { if (window._savedPlantings) { const eng = LRFApp.seenEngine(); LRFApp.state.plan.plantings = window._savedPlantings; delete window._savedPlantings; LRFApp.state.engine = LRFEngine.create(LRFApp.state.plan, eng.lib); LRFApp.emit('plan'); } LRFApp.select(null); window.calls.length = 0; }")
+    open_ms = ev("() => { const t0 = performance.now(); document.getElementById('pmark').click(); return performance.now() - t0; }")
+    needs_open = ev("""() => ({
+      rows: document.querySelectorAll('[data-hook="scout-needs"] .sc-row').length,
+      text: document.getElementById('pbody').innerText,
+      markHot: document.getElementById('pmark').classList.contains('scout-hot'),
+      crestHot: document.getElementById('pcrest').classList.contains('scout-hot'),
+    })""")
+    check("empty Scout opens under 200 ms with up to 3 needs rows and lights the orange ring when hot",
+          open_ms < 200 and 1 <= needs_open["rows"] <= 3 and needs_open["markHot"] and needs_open["crestHot"],
+          {"open_ms": round(open_ms, 1), **needs_open})
+    t_needs = ask("What needs me?")
+    t_daily = ask("Daily briefing")
+    check("What needs me and Daily briefing answer locally with the same needs list and zero AI calls",
+          ev("calls.length") == 0 and "Seed counts, jobs and the season as planned" in t_needs and
+          "Seed counts, jobs and the season as planned" in t_daily and
+          page.locator('[data-hook="scout-needs"] .sc-row').count() >= 1,
+          [t_needs, t_daily])
+    page.keyboard.press("Escape")
+    # Early-planting warning row on an open planting & orange ring off when nothing is late/settle/within 28 days (in-memory only)
+    ring_early = ev("""() => {
+      const plan = LRFApp.state.plan;
+      const eng0 = LRFApp.seenEngine();
+      window._saved1158 = { plantings: plan.plantings.slice(), frostLast: plan.settings.frostLast, firstWarmField: plan.settings.firstWarmField };
+      const fieldG = plan.gardens.find(g => g.active !== false && g.type === 'field');
+      const soilBeds = plan.beds.filter(b => b.active !== false && eng0.isSoilBed(b) && eng0.gardenOf(b)?.active !== false);
+      const targetBed = soilBeds.find(b => b.gardenId === fieldG.id);
+      if (!fieldG || !targetBed) return null;
+      fieldG.frost = true;
+      fieldG.frostOffset = 0;
+      plan.settings.frostLast = '09-12';
+      plan.settings.firstWarmField = '09-10';
+      // Planted Sep 10 (sown Aug 1: neither sowing nor planting is late or within 28 days of Jun 27 -> NOT hot!),
+      // 2 days before Sep 12 frost -> early row on both empty list and planting card!
+      const pEarly = { id: 'p-test-early-1158', bedId: targetBed.id, cropId: 'tomato', date: '2027-09-10', sowOn: '2027-08-01', ft: targetBed.l || 40 };
+      plan.plantings = [pEarly];
+      LRFApp.state.engine = LRFEngine.create(plan, eng0.lib);
+      LRFApp.emit('plan');
+      LRFApp.select(null);
+      document.getElementById('pmark').click();
+      const emptyState = {
+        markHot: document.getElementById('pmark').classList.contains('scout-hot'),
+        crestHot: document.getElementById('pcrest').classList.contains('scout-hot'),
+        emptyText: document.getElementById('pbody').innerText,
+      };
+      LRFApp.select({ type: 'planting', id: pEarly.id });
+      const plantingText = document.getElementById('pbody').innerText;
+      document.getElementById('pclose').click();
+      plan.plantings = window._saved1158.plantings;
+      plan.settings.frostLast = window._saved1158.frostLast;
+      plan.settings.firstWarmField = window._saved1158.firstWarmField;
+      delete window._saved1158;
+      LRFApp.state.engine = LRFEngine.create(plan, eng0.lib);
+      LRFApp.emit('plan');
+      LRFApp.select(null);
+      return { ...emptyState, plantingText };
+    }""")
+    check("orange ring turns off when nothing is late, unsettled, or within 28 days, and an early planting shows its days-early row",
+          bool(ring_early) and not ring_early["markHot"] and not ring_early["crestHot"] and
+          "2 days early" in ring_early["emptyText"] and "2 days early" in ring_early["plantingText"],
+          ring_early)
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
     page.keyboard.press("Alt+k")

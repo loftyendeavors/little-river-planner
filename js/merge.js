@@ -1041,6 +1041,8 @@
     normLabText(r.analyte),
     normLabTestVal(r.value),
     normLabText(r.unit),
+    Array.isArray(r.range) && r.range.length === 2 ? r.range : null,
+    normLabText(r.word),
     normLabText(r.method),
   ])).sort();
   function sameLabTest(a, b) {
@@ -1095,6 +1097,7 @@
         return wf;
       }
       const gone = new Set();
+      const remapped = new Map();
       const keptReplaces = new Map();
       const cleanRefs = list => (Array.isArray(list) ? list.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim()) : []);
       for (const x of newMine) {
@@ -1104,6 +1107,7 @@
         }
         const [y] = leftTheirs.splice(idx, 1);
         gone.add(x.id);
+        remapped.set(x.id, y.id);
         const mergedRefs = [...new Set([...cleanRefs(y.replaces), ...cleanRefs(x.replaces)])].sort();
         if (mergedRefs.length) {
           keptReplaces.set(y.id, mergedRefs);
@@ -1116,7 +1120,33 @@
       const nextTests = wf.labTests
         .filter(x => !(isObj(x) && gone.has(x.id)))
         .map(x => (isObj(x) && keptReplaces.has(x.id) ? { ...x, replaces: keptReplaces.get(x.id) } : x));
-      return { ...wf, labTests: nextTests };
+      let nextWalks = wf.walks;
+      if (remapped.size && isObj(wf.walks)) {
+        let walksChanged = false;
+        const copyWalks = { ...wf.walks };
+        for (const [wKey, walk] of Object.entries(wf.walks)) {
+          if (!isObj(walk) || !isObj(walk.samples)) {
+            continue;
+          }
+          let samplesChanged = false;
+          const copySamples = { ...walk.samples };
+          for (const [sKey, smp] of Object.entries(walk.samples)) {
+            if (!isObj(smp) || typeof smp.testId !== 'string' || !remapped.has(smp.testId)) {
+              continue;
+            }
+            copySamples[sKey] = { ...smp, testId: remapped.get(smp.testId) };
+            samplesChanged = true;
+          }
+          if (samplesChanged) {
+            copyWalks[wKey] = { ...walk, samples: copySamples };
+            walksChanged = true;
+          }
+        }
+        if (walksChanged) {
+          nextWalks = copyWalks;
+        }
+      }
+      return nextWalks !== wf.walks ? { ...wf, labTests: nextTests, walks: nextWalks } : { ...wf, labTests: nextTests };
     };
     const out = { ...plan };
     if (isObj(wfOf(plan))) {
@@ -1426,7 +1456,7 @@
     const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
     const add = (place, rec) => { if (isObj(rec)) out.set(place, rec); };
     for (const [key, walk] of mapOf(book, 'walks')) {
-      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'jobs', 'steps']) {
+      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'jobs', 'steps']) {
         for (const [id, rec] of mapOf(walk, part)) add(['walks', key, part, id].join('.'), rec);
       }
     }
@@ -1707,6 +1737,144 @@
   }
   const joinLater = joinByTime(1);
   const joinEarlier = joinByTime(-1);
+  const PROBLEM_NAMING = ['code', 'namedBy', 'namedAt', 'keptUnknown'];
+  function namedAtMs(rec) {
+    const ms = isObj(rec) && typeof rec.namedAt === 'string' ? Date.parse(rec.namedAt) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  }
+  function hasProblemNaming(rec) {
+    return isObj(rec) && (namedAtMs(rec) !== null || Boolean(rec.namedBy) || rec.keptUnknown === true);
+  }
+  function problemNamingOf(rec) {
+    if (!isObj(rec)) return null;
+    const out = {};
+    for (const k of PROBLEM_NAMING) {
+      if (Object.prototype.hasOwnProperty.call(rec, k)) out[k] = rec[k];
+    }
+    return out;
+  }
+  function problemBodyOf(rec) {
+    if (!isObj(rec)) return null;
+    const out = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (!PROBLEM_NAMING.includes(k)) out[k] = v;
+    }
+    return out;
+  }
+  /**
+   * One walk find changed on both sides (#1090): naming fields (code, namedBy, namedAt, keptUnknown) join by namedAt and the
+   * rest (places, severity, photos, note, at) join by at, so an offline edit never erases a name and a name never erases a photo.
+   */
+  function joinProblem(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    if (!isObj(m) || !isObj(t)) {
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      return t;
+    }
+    if (!hasProblemNaming(m) && !hasProblemNaming(t) && !hasProblemNaming(s)) {
+      return joinLater(ctx, pat, path, s, m, t);
+    }
+    const baseOk = isObj(s);
+    const sBody = baseOk ? problemBodyOf(s) : null;
+    const mBody = problemBodyOf(m);
+    const tBody = problemBodyOf(t);
+    let bodyWin;
+    if (baseOk && same(mBody, sBody) && !same(tBody, sBody)) bodyWin = t;
+    else if (baseOk && same(tBody, sBody) && !same(mBody, sBody)) bodyWin = m;
+    else if (same(mBody, tBody)) bodyWin = t;
+    else bodyWin = joinLater(ctx, pat, path, s, m, t);
+
+    const sName = baseOk ? problemNamingOf(s) : null;
+    const mName = problemNamingOf(m);
+    const tName = problemNamingOf(t);
+    let nameWin;
+    if (baseOk && same(mName, sName) && !same(tName, sName)) nameWin = t;
+    else if (baseOk && same(tName, sName) && !same(mName, sName)) nameWin = m;
+    else if (same(mName, tName)) nameWin = t;
+    else {
+      const mNamed = namedAtMs(m);
+      const tNamed = namedAtMs(t);
+      const mMs = mNamed !== null ? mNamed : (baseOk && m.code !== s.code ? takenAt(m) : null);
+      const tMs = tNamed !== null ? tNamed : (baseOk && t.code !== s.code ? takenAt(t) : null);
+      if (!baseOk && m.code !== t.code && (mNamed === null) !== (tNamed === null)) {
+        said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+        nameWin = t;
+      } else if (mMs !== null && tMs !== null && mMs !== tMs) {
+        nameWin = mMs > tMs ? m : t;
+      } else if (mMs !== null && tMs === null) {
+        nameWin = m;
+      } else if (mMs === null && tMs !== null) {
+        nameWin = t;
+      } else {
+        said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+        nameWin = t;
+      }
+    }
+
+    const out = { ...bodyWin };
+    for (const k of PROBLEM_NAMING) {
+      if (Object.prototype.hasOwnProperty.call(nameWin, k)) out[k] = nameWin[k];
+      else delete out[k];
+    }
+    return out;
+  }
+  /** Scout's guesses for one find (#1090): an answered row stands over waiting or failed whatever the times; later time decides between two answers. */
+  function joinSuggestion(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    if (!isObj(m) || !isObj(t)) {
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      return t;
+    }
+    const mAns = m.state === 'answered' && Array.isArray(m.names) && m.names.length > 0;
+    const tAns = t.state === 'answered' && Array.isArray(t.names) && t.names.length > 0;
+    if (mAns && !tAns) return m;
+    if (tAns && !mAns) return t;
+    return joinLater(ctx, pat, path, s, m, t);
+  }
+  function sampleMetaOf(rec) {
+    if (!isObj(rec)) return null;
+    const out = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (k !== 'testId' && k !== 'answer' && k !== 'at') out[k] = v;
+    }
+    return out;
+  }
+  /** One lab sample row (#1091): keeps a linked tissue test or disease lab answer alongside an offline metadata edit in either time order. */
+  function joinSample(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    if (!isObj(m) || !isObj(t) || m.kind !== t.kind) return joinLater(ctx, pat, path, s, m, t);
+    const resKey = m.kind === 'tissue' ? 'testId' : m.kind === 'disease' ? 'answer' : '';
+    if (!resKey) return joinLater(ctx, pat, path, s, m, t);
+    const mHas = m.kind === 'tissue' ? (typeof m.testId === 'string' && Boolean(m.testId.trim())) : isObj(m.answer);
+    const tHas = t.kind === 'tissue' ? (typeof t.testId === 'string' && Boolean(t.testId.trim())) : isObj(t.answer);
+    const baseOk = isObj(s) && s.kind === m.kind;
+    const sMeta = baseOk ? sampleMetaOf(s) : null;
+    const mMeta = sampleMetaOf(m);
+    const tMeta = sampleMetaOf(t);
+    let metaWin;
+    if (baseOk && same(mMeta, sMeta) && !same(tMeta, sMeta)) metaWin = t;
+    else if (baseOk && same(tMeta, sMeta) && !same(mMeta, sMeta)) metaWin = m;
+    else if (same(mMeta, tMeta)) metaWin = t;
+    else metaWin = joinLater(ctx, pat, path, s, m, t);
+
+    let resWin;
+    if (baseOk && same(m[resKey], s[resKey]) && !same(t[resKey], s[resKey])) resWin = t;
+    else if (baseOk && same(t[resKey], s[resKey]) && !same(m[resKey], s[resKey])) resWin = m;
+    else if (same(m[resKey], t[resKey])) resWin = t;
+    else if (mHas && !tHas) resWin = m;
+    else if (tHas && !mHas) resWin = t;
+    else resWin = joinLater(ctx, pat, path, s, m, t);
+
+    const out = { ...metaWin };
+    if (Object.prototype.hasOwnProperty.call(resWin, resKey)) out[resKey] = resWin[resKey];
+    else delete out[resKey];
+    const mAt = takenAt(m);
+    const tAt = takenAt(t);
+    if (mAt !== null && tAt !== null) out.at = mAt >= tAt ? m.at : t.at;
+    else if (mAt !== null) out.at = m.at;
+    else if (tAt !== null) out.at = t.at;
+    return out;
+  }
   /**
    * One fertility check changed on both sides: two readings that each say when, the later. A check is also edited in its own
    * sheet, and one moved to another day has lost its time (js/waterfeed.js), so a time on one side alone says nothing of which
@@ -1976,9 +2144,13 @@
     'lrfNext.waterFeed.walks.*.turgor': joinMissing,
     'lrfNext.waterFeed.walks.*.turgor.*': joinLater,
     'lrfNext.waterFeed.walks.*.problems': joinMissing,
-    'lrfNext.waterFeed.walks.*.problems.*': joinLater,
+    'lrfNext.waterFeed.walks.*.problems.*': joinProblem,
     'lrfNext.waterFeed.walks.*.answers': joinMissing,
     'lrfNext.waterFeed.walks.*.answers.*': joinLater,
+    'lrfNext.waterFeed.walks.*.suggestions': joinMissing,
+    'lrfNext.waterFeed.walks.*.suggestions.*': joinSuggestion,
+    'lrfNext.waterFeed.walks.*.samples': joinMissing,
+    'lrfNext.waterFeed.walks.*.samples.*': joinSample,
     'lrfNext.waterFeed.walks.*.jobs': joinMissing,
     'lrfNext.waterFeed.walks.*.jobs.*': joinLater,
     'lrfNext.waterFeed.walks.*.steps': joinMissing,

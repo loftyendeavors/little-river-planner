@@ -40,7 +40,7 @@
     climate: 'climate',
   };
   const examples = [
-    ['Daily briefing', 'Daily briefing'],
+    ['What needs me?', 'What needs me?'],
     ['House crop plan', 'Crop plan'],
     ['Crop fit', 'Crop fit'],
     ['Crop steering', 'Crop steering'],
@@ -64,6 +64,7 @@
   };
   const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
   const RESTS = {
+    needs: 'Seed counts, jobs and the season as planned',
     gaps: 'The season as planned',
     next: 'Tasks as planned',
     ready: 'This planting’s own dates',
@@ -100,6 +101,9 @@
   let lastPlan = null;
   let lastChangeAt = 0;
   let sessionPlanKey = '';
+  let needsCache = null;
+  let ringTimer = 0;
+  let invLoadWatched = null;
 
   const isPhone = () => innerWidth <= 700 || document.body.classList.contains('phone');
   const todayDate = () => E.s2d(A.today());
@@ -358,34 +362,178 @@
       .sort((a, b) => a.due.localeCompare(b.due));
   }
 
+  function applyRing(hot) {
+    get('mark').classList.toggle('scout-hot', !!hot);
+    crest.classList.toggle('scout-hot', !!hot);
+  }
+
+  function needsNow() {
+    if (!A.state.ready || A.state.unreadable) {
+      return {
+        today: A.today(),
+        lead: 'Nothing is late.',
+        list: [],
+        hot: false,
+        lateCount: 0,
+        nextJob: null,
+        missing: { seeds: false },
+      };
+    }
+    const eng = A.seenEngine();
+    const today = A.today();
+    // Not A.stockBlock(): that starts a failed read again, and this runs after every failure, so it would ask without end.
+    const stockRead = () => !!A.state.plan?.seedInventory || A.state.inventoryRead === 'ready';
+    if (!stockRead() && A.state.inventoryRead !== 'failed') A.loadInventory().catch(() => {});
+    const blocked = !stockRead();
+    if (blocked && A.state.inventoryLoad && invLoadWatched !== A.state.inventoryLoad) {
+      const load = (invLoadWatched = A.state.inventoryLoad);
+      load.finally(() => {
+        if (invLoadWatched !== load) return;
+        needsCache = null;
+        if (!bar.hidden) render(false);
+        else scheduleRing();
+      });
+    }
+    const invKey = blocked
+      ? 'blocked:' + (A.state.inventoryRead || '')
+      : A.state.plan?.seedInventory || A.state.inventoryBase || 'empty';
+    if (
+      needsCache &&
+      needsCache.plan === A.state.plan &&
+      needsCache.eng === eng &&
+      needsCache.today === today &&
+      needsCache.invKey === invKey
+    ) {
+      return needsCache.data;
+    }
+    const inv = blocked ? null : A.inventoryNow();
+    const data = root.LRFScoutNeeds.read({
+      engine: eng,
+      today,
+      tasks: root.LRFSowView ? root.LRFSowView.tasks() : [],
+      settleCount: root.LRFPanels ? root.LRFPanels.settleCount(eng) : 0,
+      inventory: inv,
+      seedStock: args => F.river.call('seed_stock', args),
+      shows: A.shows(eng),
+    });
+    needsCache = { plan: A.state.plan, eng, today, invKey, data };
+    return data;
+  }
+
+  function syncRing() {
+    ringTimer = 0;
+    if (!A.state.ready || A.state.unreadable) {
+      applyRing(false);
+      return;
+    }
+    applyRing(needsNow().hot);
+  }
+
+  function scheduleRing() {
+    needsCache = null;
+    if (ringTimer) clearTimeout(ringTimer);
+    if (!bar.hidden) {
+      syncRing();
+    } else {
+      ringTimer = setTimeout(syncRing, 0);
+    }
+  }
+
+  function runNeedsAction(act) {
+    if (!act) return;
+    if (act.kind === 'tasks') return go('view:sow');
+    if (act.kind === 'settle') {
+      close(false);
+      root.LRFPanels?.showSettle();
+      return;
+    }
+    if (act.kind === 'seeds') {
+      if (act.varietyId && F.riverRoutes().some(r => r.id === 'view:seeds') && root.LRFSeeds?.showFound) {
+        root.LRFSeeds.showFound({ varietyId: act.varietyId });
+      }
+      return go('view:seeds');
+    }
+    if (act.kind === 'planting') {
+      if (isPhone()) close(false);
+      A.setView('map');
+      if (act.day && Number(act.day.slice(0, 4)) === A.planYear()) A.setDate(E.s2d(act.day));
+      A.select({ type: 'planting', id: act.plantingId });
+      return;
+    }
+    if (act.kind === 'bed') {
+      if (isPhone()) close(false);
+      A.setView('map');
+      if (act.date && Number(act.date.slice(0, 4)) === A.planYear()) A.setDate(E.s2d(act.date));
+      A.select({ type: 'bed', id: act.bedId });
+    }
+  }
+
+  function renderNeeds(k) {
+    const rows = k.list.slice(0, 3).map(item =>
+      makeRow({
+        c: item.crop,
+        v: item.variety,
+        mark: item.mark,
+        name: item.name,
+        why: item.why,
+        late: item.late,
+        pic: item.kind === 'seed' ? seedMeter(item.have, item.need) : null,
+        act: item.action ? [item.action.label, () => runNeedsAction(item.action)] : null,
+      })
+    );
+    const out = [h('h2.sc-h', k.lead)];
+    if (rows.length) out.push(h('div.sc-list', { dataset: { hook: 'scout-needs' } }, rows));
+    const rest = k.list.slice(3);
+    if (rest.length) {
+      const allLater =
+        !rest.some(item => item.hot) &&
+        rest.every(item => !item.day || !k.list[2].day || item.day > k.list[2].day);
+      out.push(h('p.sc-d', allLater ? `${rest.length} more, all later.` : `${rest.length} more.`));
+    }
+    if (k.missing?.seeds && F.riverRoutes().some(r => r.id === 'view:seeds')) {
+      const note =
+        A.state.inventoryRead === 'failed'
+          ? 'Seed counts could not be read.'
+          : 'Seed counts aren’t loaded yet.';
+      out.push(h('p.sc-d', note));
+    }
+    return out;
+  }
+
   function openingNodes() {
     if (subj) {
       if (subj.r) {
+        const eng = A.seenEngine();
         const r = subj.r;
         const T = todayDate();
         const heading = E.validDate(r.field)
           ? `${r.c.name}, ${r.field > T ? 'in ' + day(r.field) : 'in since ' + day(r.field)}`
           : r.c.name;
-        return [h('h2.sc-h', heading), seasonBar(r, true, T)];
+        const soon = root.LRFScoutNeeds.earlyOf(eng, subj.p, r, A.today());
+        const warnRow = soon
+          ? makeRow({
+              mark: '!',
+              late: true,
+              name: `${many(soon.days, 'day')} early`,
+              why: soon.frost
+                ? `Last frost in ${eng.gardenOf(subj.b).name} is ${day(E.s2d(soon.to))}`
+                : `Safe there from ${day(E.s2d(soon.to))}`,
+            })
+          : null;
+        return [h('h2.sc-h', heading), seasonBar(r, true, T), warnRow].filter(Boolean);
       }
       return [h('h2.sc-h', 'Nothing planted here'), h('p.sc-d', `${subj.name} has no planting in this season.`)];
     }
-    const jobs = openTasks();
-    const late = jobs.filter(t => t.due < A.today());
-    const next = jobs.find(t => t.due >= A.today());
-    const line = late.length
-      ? `${many(late.length, 'job')} late. Start there.`
-      : next
-        ? `Nothing is late. Next is ${next.title.replace(/^./, c => c.toLowerCase())}, ${day(E.s2d(next.due))}.`
-        : 'Nothing is late.';
-    return [h('h2.sc-h', line)];
+    return renderNeeds(needsNow());
   }
 
   function pillList() {
     if (transient || pending) return [];
     const base = subj?.r
       ? ['When is it ready?', 'Enough seed?', 'What comes after?', 'How many plants?']
-      : ['Which beds are open?', 'What’s next?'];
+      : turns.length
+        ? ['What needs me?', 'Which beds are open?']
+        : ['Which beds are open?', 'What’s next?'];
     const asked = turns.at(-1)?.q?.toLowerCase();
     return base.filter(p => p.toLowerCase() !== asked);
   }
@@ -402,6 +550,7 @@
   function render(scrollToEnd = false) {
     if (bar.hidden) return;
     headDate.textContent = fullDate(todayDate());
+    applyRing(A.state.ready && !A.state.unreadable && needsNow().hot);
     if (subj) {
       subjEl.hidden = false;
       subjColor.style.background = subj.color;
@@ -785,82 +934,17 @@
   // ── local engine answers (Rule 5) ──
   function summerGaps() {
     const eng = A.seenEngine();
-    const shows = A.shows(eng);
-    const yr = A.planYear();
-    const a = E.s2d(`${yr}-05-15`);
-    const z = E.s2d(`${yr}-09-15`);
-    const startAt = new Date(Math.max(+a, +todayDate()));
-    if (startAt > z) return [];
-    const out = [];
-    for (const b of eng.plan.beds) {
-      if (b.active === false || !eng.isSoilBed(b) || !shows.bed(b)) continue;
-      const g = eng.gardenOf(b);
-      if (!g || g.active === false || !shows.garden(g)) continue;
-      let run = 0;
-      let best = 0;
-      let from = null;
-      let start = null;
-      for (let d = new Date(startAt); d <= z; d = E.addDays(d, 1)) {
-        if (!eng.cropsAt(b.id, d).length) {
-          if (!run) start = d;
-          run += 1;
-          if (run > best) {
-            best = run;
-            from = start;
-          }
-        } else {
-          run = 0;
-        }
-      }
-      if (best >= 30) out.push({ b, days: best, from });
-    }
-    return out.sort((p, q2) => q2.days - p.days);
+    return root.LRFScoutNeeds.summerGaps(eng, A.today(), A.shows(eng));
   }
 
-  function seedSummaryFor(v, eng) {
-    const reply = F.river.call('seed_stock', { variety: v.name });
-    if (reply.status === 'stock') return reply;
-    if (reply.status === 'variety') {
-      const SL = root.LRFSeedLib;
-      const inv = A.inventoryNow();
-      const key = 'v:' + v.id;
-      const stock = SL.stock(inv);
-      const rows = SL.required(eng, { today: A.today() }).rows.filter(r => r.variety?.id === v.id);
-      const summary = [];
-      for (const unit of ['seeds', 'g']) {
-        const total = stock[key + '|' + unit];
-        if (!total) continue;
-        const onHand = +total.onHand.toFixed(6);
-        const onOrder = +total.onOrder.toFixed(6);
-        const days = new Map();
-        let unknown = false;
-        for (const row of rows) {
-          if (row.unit !== unit) continue;
-          for (const item of row.items) {
-            const job = SL.sowing(eng, item.p);
-            if (!job || job.sown || job.failed) continue;
-            if (!(item.amount > 0) || !Number.isFinite(job.estimate) || !E.validDate(item.start)) {
-              unknown = true;
-              break;
-            }
-            if (job.estimate <= 0) continue;
-            const dStr = E.d2s(item.start);
-            days.set(dStr, (days.get(dStr) || 0) + job.estimate);
-          }
-        }
-        let next = null;
-        if (unknown) {
-          next = { unknown: true };
-        } else if (days.size) {
-          const d0 = [...days.keys()].sort()[0];
-          const need = +days.get(d0).toFixed(6);
-          next = { day: d0, need, short: Math.max(0, +(need - onHand).toFixed(6)) };
-        }
-        summary.push({ unit, onHand, onOrder, next });
-      }
-      return { status: 'stock', varietyId: v.id, variety: v.name, summary };
-    }
-    return reply;
+  function seedSummaryFor(v) {
+    return F.river.call('seed_stock', { varietyId: v.id });
+  }
+
+  function isNeedsAsk(q) {
+    return /^(?:what needs me|what needs my attention|what needs attention|anything need me|what should i (?:look at|do first)|daily briefing|morning briefing|briefing|check in)$/.test(
+      q
+    );
   }
 
   function matchLocalIntent(q) {
@@ -1011,7 +1095,16 @@
     }
     if (kind === 'seed') {
       if (!v) return [h('p.sc-d', 'No variety is chosen for this planting, so there is no seed to count.')];
-      const reply = seedSummaryFor(v, eng);
+      const reply = seedSummaryFor(v);
+      if (reply.status === 'unavailable') {
+        return [h('h2.sc-h', 'Seed counts aren’t available right now.')];
+      }
+      if (reply.status === 'check_lots') {
+        return [
+          h('h2.sc-h', 'Check the lot records in Seeds'),
+          h('p.sc-d', `${v.name} has a lot record that needs attention.`),
+        ];
+      }
       if (reply.status !== 'stock' || !reply.summary.length) {
         const seedsAct = F.riverRoutes().some(x => x.id === 'view:seeds')
           ? h('div.sc-acts', makeBtn('Add a lot', () => go('view:seeds'), { small: true }))
@@ -1229,7 +1322,9 @@
       }
       if (page.more) btns.push(makeBtn('Next jobs', () => briefing(opts, state, offset + 3, true, null)));
       if (offset) btns.push(makeBtn('Previous jobs', () => briefing(opts, state, offset - 3, true, null)));
-      btns.push(makeBtn('Day at a glance', () => briefing(opts, state, 0, false, null)));
+      if (opts.when !== 'today' || opts.scope !== 'all') {
+        btns.push(makeBtn('Day at a glance', () => briefing(opts, state, 0, false, null)));
+      }
     } else {
       for (const group of data.groups) {
         const label = group.id === 'field' ? 'Field' : 'Nursery';
@@ -1317,6 +1412,22 @@
     const insight = root.LRFScoutGrow.request(text);
     if (insight && !previous) return grow(insight, state, undefined, undefined, text);
     const daily = root.LRFScoutDay.request(text);
+    if (
+      !previous &&
+      (isNeedsAsk(qClean) || (daily && daily.when === 'today' && daily.scope === 'all' && !daily.list))
+    ) {
+      if (A.stockBlock() && F.riverRoutes().some(r => r.id === 'view:seeds')) {
+        showTransient(infoNodes('Checking seed inventory…'));
+        const ctl = (request = new AbortController());
+        await A.loadInventory();
+        if (ctl.signal.aborted) return;
+        if (!fresh(state)) return stale(text);
+        needsCache = null;
+      }
+      const k = needsNow();
+      applyRing(k.hot);
+      return pushTurn(text, renderNeeds(k), { rests: RESTS.needs, kind: 'local' });
+    }
     if (daily && !previous) return briefing(daily, state, 0, daily.list, text);
 
     const target = root.LRFRiverNav.request(text);
@@ -1678,6 +1789,7 @@
     });
     A.on('plan', () => {
       root.LRFScoutDay.stop();
+      needsCache = null;
       const nextKey = planIdentity();
       const nextChangeAt = A.lastChange()?.at || 0;
       const changedHands =
@@ -1687,7 +1799,10 @@
       lastPlan = A.state.plan;
       lastChangeAt = nextChangeAt;
       sessionPlanKey = nextKey;
-      if (bar.hidden) return;
+      if (bar.hidden) {
+        scheduleRing();
+        return;
+      }
       if (changedHands) {
         turns = [];
         transient = null;
@@ -1726,6 +1841,7 @@
     });
     root.addEventListener('resize', place);
     root.visualViewport?.addEventListener('resize', place);
+    scheduleRing();
   }
 
   root.LRFRiverBar = { init };

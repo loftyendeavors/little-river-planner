@@ -28,7 +28,7 @@ global.window = global;
 const req = f => require(path.join(path.resolve(APP), 'js', f));
 const Lib = req('library.js'), E = req('engine.js'), IO = req('planio.js');
 global.LRFLibrary = global.LRFLibrary || Lib;
-const F = req('farmcore.js'), A = req('advicelog.js'), K = req('walklog.js'), W = req('waterfeed.js'), Shape = req('planshape.js'), M = req('merge.js');
+const F = req('farmcore.js'), A = req('advicelog.js'), L = req('labtests.js'), K = req('walklog.js'), W = req('waterfeed.js'), Shape = req('planshape.js'), M = req('merge.js');
 const SH = require('./plan_shape.cjs');
 
 const farm = IO.split(JSON.parse(fs.readFileSync(PLAN, 'utf8'))).core, eng = E.create(farm, Lib);
@@ -896,6 +896,513 @@ check('#1089 two phones answering two finds keep both, same find keeps the later
     && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(p1)).length
     && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
     { twoFinds, sameFind, laterWorseStaysOpen, lost, shapeRes, notes }
+  ];
+});
+
+// ── #1090: Scout suggestions beside grower naming, and naming an unknown later ──
+check('#1090 example: unknown on bed 2 with three photos gets Scout guesses without changing the week, then June 29 confirms Bacterial speck or keeps unknown', () => {
+  const jun29 = '2027-06-29';
+  const jul05 = '2027-07-05';
+  const jul12 = '2027-07-12';
+  let b = K.plant(BARE, A1, JUNE28, { plantingId: P1, headScale: 0, at: atB(8, 55) });
+  b = K.problem(b, A1, JUNE28, {
+    id: 'unk-1', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }],
+    severity: 'few', photos: ['u1', 'u2', 'u3'], at: atB(9)
+  });
+  const weekBefore = JSON.stringify(FW1086.farmWeek(engWithBook(b), JUNE28));
+  const waiting = K.suggest(b, A1, JUNE28, { find: 'unk-1', state: 'waiting', askedAt: atB(9, 1), at: atB(9, 1) });
+  const answered = K.suggest(waiting, A1, JUNE28, {
+    find: 'unk-1', state: 'answered',
+    names: [
+      { code: 'bacterial', likely: 'most likely', why: 'Small dark spots with yellow halos.' },
+      { code: 'septoria', likely: 'less likely', why: 'No gray centres seen.' },
+      { code: 'earlyBlight', likely: 'unlikely', why: 'No target rings.' }
+    ],
+    check: 'Look at a green fruit nearby to tell speck from spot.',
+    answeredAt: atB(9, 5), at: atB(9, 5)
+  });
+  const weekWithGuess = JSON.stringify(FW1086.farmWeek(engWithBook(answered), JUNE28));
+  const chkWithGuess = K.checkinOf(answered.walks[WALK_A_JUN28]);
+  const refined = K.suggest(answered, A1, JUNE28, {
+    find: 'unk-1', state: 'answered',
+    names: [
+      { code: 'bactSpeck', likely: 'most likely', why: 'Flat specks on green fruit.' },
+      { code: 'septoria', likely: 'less likely', why: 'No gray centres seen.' },
+      { code: 'earlyBlight', likely: 'unlikely', why: 'No target rings.' }
+    ],
+    answeredAt: `${jun29}T08:00:00.000Z`, at: `${jun29}T08:00:00.000Z`
+  });
+  const named = K.name(refined, A1, jun29, 'unk-1', { code: 'bactSpeck', by: 'scout', at: `${jun29}T10:00:00.000Z` });
+  const namedRow = named.walks[WALK_A_JUN28].problems['unk-1'];
+  const editedAfterName = K.problem(named, A1, JUNE28, { id: 'unk-1', code: 'bactSpeck', severity: 'patches', at: `${jun29}T11:00:00.000Z` });
+  const kept = K.name(answered, A1, jun29, 'unk-1', { keptUnknown: true, at: `${jun29}T10:00:00.000Z` });
+  const keptRow = kept.walks[WALK_A_JUN28].problems['unk-1'];
+  let withWeeks = A.intendWeek(answered, A1, JUNE28, { mode: 'follow', lean: 0, state: { lean: 0 }, at: atB(12) });
+  withWeeks = A.intendWeek(withWeeks, A1, jul05, { mode: 'follow', lean: 0, state: { lean: 0 }, at: `${jul05}T12:00:00.000Z` });
+  const weeksSnap = JSON.stringify(withWeeks.weeks);
+  const jul05Before = JSON.stringify(FW1086.farmWeek(engWithBook(withWeeks), jul05).weeks[A1]);
+  const namedLater = K.name(withWeeks, A1, jul12, 'unk-1', { code: 'bactSpeck', by: 'grower', at: `${jul12}T09:00:00.000Z` });
+  const jul05After = JSON.stringify(FW1086.farmWeek(engWithBook(namedLater), jul05).weeks[A1]);
+  return [
+    weekBefore === weekWithGuess
+    && !('suggestions' in chkWithGuess)
+    && FW1086.farmWeek(engWithBook(answered), JUNE28).weeks[A1].problems.tasks.length === 0
+    && Object.keys(named.walks).length === 1
+    && Object.keys(named.walks[WALK_A_JUN28].problems).length === 1
+    && namedRow.code === 'bactSpeck' && namedRow.namedBy === 'scout' && namedRow.namedAt === `${jun29}T10:00:00.000Z`
+    && JSON.stringify(namedRow.photos) === '["u1","u2","u3"]' && JSON.stringify(K.placesOf(namedRow)) === JSON.stringify([{ bedId: bedA2, spot: 'door' }])
+    && editedAfterName.walks[WALK_A_JUN28].problems['unk-1'].namedBy === 'scout'
+    && keptRow.code === 'unknown' && keptRow.keptUnknown === true && keptRow.namedBy === 'grower'
+    && JSON.stringify(keptRow.photos) === '["u1","u2","u3"]'
+    && refused(() => K.suggest(kept, A1, JUNE28, { find: 'unk-1', state: 'waiting', at: `${jun29}T12:00:00.000Z` }))
+    && JSON.stringify(namedLater.weeks) === weeksSnap && jul05Before === jul05After,
+    { namedRow, keptRow, sug: answered.walks[WALK_A_JUN28].suggestions['unk-1'] }
+  ];
+});
+
+check('#1090 refusals: bad codes, over three names, non-unknown finds, unconfirmed scout names, and naming before find day', () => {
+  let b = K.problem(BARE, A1, JUNE28, { id: 'unk-r', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], at: atB(9) });
+  b = K.problem(b, A1, JUNE28, { id: 'kn-r', code: 'leafMold', places: [{ bedId: bedA3, spot: 'middle' }], at: atB(9, 1) });
+  const waiting = K.suggest(b, A1, JUNE28, { find: 'unk-r', state: 'waiting', at: atB(9, 2) });
+  const answered = K.suggest(waiting, A1, JUNE28, {
+    find: 'unk-r', state: 'answered',
+    names: [{ code: 'septoria', likely: 'most likely', why: 'Spots.' }], at: atB(9, 5)
+  });
+  return [
+    refused(() => K.suggest(b, A1, JUNE28, { find: 'kn-r', state: 'waiting' }))
+    && refused(() => K.suggest(b, A1, JUNE28, { find: 'no-such', state: 'waiting' }))
+    && refused(() => K.suggest(b, A1, JUNE28, { find: 'unk-r', state: 'answered', names: [{ code: 'rust', likely: 'most likely', why: '' }] }))
+    && refused(() => K.suggest(b, A1, JUNE28, { find: 'unk-r', state: 'answered', names: [{ code: 'unknown', likely: 'most likely', why: '' }] }))
+    && refused(() => K.suggest(b, A1, JUNE28, {
+      find: 'unk-r', state: 'answered',
+      names: [{ code: 'septoria' }, { code: 'earlyBlight' }, { code: 'leafMold' }, { code: 'grayMold' }]
+    }))
+    && refused(() => K.name(waiting, A1, JUNE28, 'unk-r', { code: 'septoria', by: 'scout' }))
+    && refused(() => K.name(answered, A1, JUNE28, 'unk-r', { code: 'leafMold', by: 'scout' }))
+    && refused(() => K.name(answered, A1, '2027-06-27', 'unk-r', { code: 'septoria', by: 'grower' }))
+    && refused(() => K.name(answered, A1, JUNE28, 'unk-r', { code: 'rust', by: 'grower' })),
+    { answered: answered.walks[WALK_A_JUN28].suggestions }
+  ];
+});
+
+check('#1090 two devices: grower naming on one while Scout answers on the other keeps both, lost suggestion fails verify, and shape/guard hold', () => {
+  const start = K.problem(BARE, A1, JUNE28, {
+    id: 'unk-m', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], photos: ['p1'], at: atB(9)
+  });
+  const laptop = K.name(start, A1, '2027-06-29', 'unk-m', { code: 'septoria', by: 'grower', at: '2027-06-29T10:00:00.000Z' });
+  const phone = K.suggest(start, A1, '2027-06-29', {
+    find: 'unk-m', state: 'answered',
+    names: [{ code: 'earlyBlight', likely: 'most likely', why: 'Rings.' }],
+    check: 'Check with a lens.', answeredAt: '2027-06-29T11:00:00.000Z', at: '2027-06-29T11:00:00.000Z'
+  });
+  const keepBoth = b => b.walks[WALK_A_JUN28].problems['unk-m'].code === 'septoria'
+    && b.walks[WALK_A_JUN28].problems['unk-m'].namedBy === 'grower'
+    && b.walks[WALK_A_JUN28].suggestions['unk-m'].state === 'answered'
+    && b.walks[WALK_A_JUN28].suggestions['unk-m'].names[0].code === 'earlyBlight';
+  const merged = [bothWays(start, laptop, phone, keepBoth), bothWays(start, laptop, phone, keepBoth, asFile)];
+  const lost = M.verify(withBook(start), withBook(phone), withBook(start), withBook(start), { items: [] });
+  const laterNamed = K.name(phone, A1, '2027-07-12', 'unk-m', { code: 'earlyBlight', by: 'scout', at: '2027-07-12T09:00:00.000Z' });
+  const shapeRes = [withBook(laterNamed), asFile(laterNamed)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [WALK_A_JUN28]: {
+        gardenId: A1, date: JUNE28,
+        problems: {
+          'p-bad': { id: 'p-bad', code: 'septoria', namedBy: 'ai', namedAt: 'noon', keptUnknown: 'yes', at: atB(9) }
+        },
+        suggestions: {
+          's-bad': { find: '', state: 'done', askedAt: 'bad', answeredAt: 'bad', names: [{ code: 'septoria' }, { code: 'leafMold' }, { code: 'grayMold' }, { code: 'earlyBlight' }], at: atB(9) }
+        }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  const ends = ['p-bad.namedBy', 'p-bad.namedAt', 'p-bad.keptUnknown', 's-bad.find', 's-bad.state', 's-bad.askedAt', 's-bad.answeredAt', 's-bad.names'];
+  return [
+    merged.every(r => r[0]) && /suggestions/.test(lost)
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(laterNamed)).length
+    && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
+    { merged, lost, shapeRes, guardOk: guard(withBook(laterNamed)), notes }
+  ];
+});
+
+check('#1090 two devices: offline edit never erases grower name or keep-unknown in either time order, and answered Scout guesses stand over later failed or waiting', () => {
+  const start = K.problem(BARE, A1, JUNE28, {
+    id: 'unk-sync', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', photos: ['p1'], at: atB(9)
+  });
+  // Finding 1 order A: laptop names at 10:00, phone edits severity & adds photo later at 11:00.
+  const laptopName = K.name(start, A1, '2027-06-29', 'unk-sync', { code: 'septoria', by: 'grower', at: '2027-06-29T10:00:00.000Z' });
+  const phoneLater = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', photos: ['p1', 'p2'], at: '2027-06-29T11:00:00.000Z'
+  });
+  // Finding 1 order B: phone edits severity & adds photo earlier at 09:30, laptop names later at 10:00.
+  const phoneEarlier = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', photos: ['p1', 'p2'], at: '2027-06-29T09:30:00.000Z'
+  });
+  const keepNameAndEdit = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'septoria' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T10:00:00.000Z'
+      && r.severity === 'patches' && Array.isArray(r.photos) && r.photos.length === 2 && r.photos[1] === 'p2';
+  };
+  const orderA = [bothWays(start, laptopName, phoneLater, keepNameAndEdit), bothWays(start, laptopName, phoneLater, keepNameAndEdit, asFile)];
+  const orderB = [bothWays(start, laptopName, phoneEarlier, keepNameAndEdit), bothWays(start, laptopName, phoneEarlier, keepNameAndEdit, asFile)];
+  // Keep it unknown also stands alongside a later offline edit.
+  const laptopKeep = K.name(start, A1, '2027-06-29', 'unk-sync', { keptUnknown: true, at: '2027-06-29T10:00:00.000Z' });
+  const keepUnknownAndEdit = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'unknown' && r.keptUnknown === true && r.namedBy === 'grower' && r.severity === 'patches';
+  };
+  const orderKeep = bothWays(start, laptopKeep, phoneLater, keepUnknownAndEdit);
+
+  // Finding 2: answered Scout guesses stand over a later failed or waiting on another device, and on the same device.
+  const sugStart = K.suggest(start, A1, JUNE28, { find: 'unk-sync', state: 'waiting', at: atB(9, 1) });
+  const answeredA = K.suggest(sugStart, A1, JUNE28, {
+    find: 'unk-sync', state: 'answered',
+    names: [{ code: 'bactSpeck', likely: 'most likely', why: 'Dark specks.' }, { code: 'septoria', likely: 'less likely', why: 'Spots.' }],
+    check: 'Check green fruit.', at: atB(9, 5)
+  });
+  const failedB = K.suggest(sugStart, A1, JUNE28, { find: 'unk-sync', state: 'failed', at: atB(9, 6) });
+  const waitingB = K.suggest(sugStart, A1, JUNE28, { find: 'unk-sync', state: 'waiting', at: atB(9, 7) });
+  const keepAnswer = b => {
+    const s = b.walks[WALK_A_JUN28].suggestions['unk-sync'];
+    if (!s || s.state !== 'answered' || !Array.isArray(s.names) || s.names[0].code !== 'bactSpeck' || s.check !== 'Check green fruit.') {
+      return false;
+    }
+    const confirmed = K.name(b, A1, '2027-06-29', 'unk-sync', { code: 'bactSpeck', by: 'scout', at: '2027-06-29T10:00:00.000Z' });
+    return confirmed.walks[WALK_A_JUN28].problems['unk-sync'].code === 'bactSpeck';
+  };
+  const ansVsFailed = [bothWays(sugStart, answeredA, failedB, keepAnswer), bothWays(sugStart, answeredA, failedB, keepAnswer, asFile)];
+  const ansVsWaiting = bothWays(sugStart, answeredA, waitingB, keepAnswer);
+  // Two answered rows still take the later one.
+  const answeredLater = K.suggest(sugStart, A1, JUNE28, {
+    find: 'unk-sync', state: 'answered',
+    names: [{ code: 'septoria', likely: 'most likely', why: 'Gray centres.' }], at: atB(9, 8)
+  });
+  const laterAnswerWins = bothWays(sugStart, answeredA, answeredLater, b => b.walks[WALK_A_JUN28].suggestions['unk-sync'].names[0].code === 'septoria');
+  // Single-device failed or waiting retry after an answer keeps the answer intact.
+  const retryFailed = K.suggest(answeredA, A1, JUNE28, { find: 'unk-sync', state: 'failed', at: atB(9, 9) });
+  const retryWaiting = K.suggest(answeredA, A1, JUNE28, { find: 'unk-sync', state: 'waiting', at: atB(9, 10) });
+
+  // Opus round 2 finding 1: name() / keepUnknown against problem() code change in both time orders + no-base conflict.
+  const phoneLaterCode = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', at: '2027-06-29T11:00:00.000Z'
+  });
+  const phoneEarlierCode = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', at: '2027-06-29T09:30:00.000Z'
+  });
+  const laterCodeWins = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'leafMold' && r.severity === 'patches' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T11:00:00.000Z' && !r.keptUnknown;
+  };
+  const laterNameWinsOverCode = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'septoria' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T10:00:00.000Z' && r.severity === 'patches';
+  };
+  const laterKeepWinsOverCode = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'unknown' && r.keptUnknown === true && r.namedBy === 'grower' && r.severity === 'patches';
+  };
+  const codeLaterVsName = [bothWays(start, laptopName, phoneLaterCode, laterCodeWins), bothWays(start, laptopName, phoneLaterCode, laterCodeWins, asFile)];
+  const codeLaterVsKeep = [bothWays(start, laptopKeep, phoneLaterCode, laterCodeWins), bothWays(start, laptopKeep, phoneLaterCode, laterCodeWins, asFile)];
+  const codeEarlierVsName = [bothWays(start, laptopName, phoneEarlierCode, laterNameWinsOverCode), bothWays(start, laptopName, phoneEarlierCode, laterNameWinsOverCode, asFile)];
+  const codeEarlierVsKeep = [bothWays(start, laptopKeep, phoneEarlierCode, laterKeepWinsOverCode), bothWays(start, laptopKeep, phoneEarlierCode, laterKeepWinsOverCode, asFile)];
+  // Older-build phone changing code without namedAt still beats an earlier name via row.at fallback, and conflicts without base.
+  const legacyLaterCode = JSON.parse(JSON.stringify(phoneLaterCode));
+  delete legacyLaterCode.walks[WALK_A_JUN28].problems['unk-sync'].namedBy;
+  delete legacyLaterCode.walks[WALK_A_JUN28].problems['unk-sync'].namedAt;
+  const legacyCodeWins = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'leafMold' && r.severity === 'patches' && !r.namedAt && !r.namedBy && !r.keptUnknown;
+  };
+  const legacyVsName = bothWays(start, laptopName, legacyLaterCode, legacyCodeWins);
+  const noBaseJoin = M.merge(withBook(BARE), withBook(laptopName), withBook(legacyLaterCode));
+  const noBaseConflict = noBaseJoin.report.items.some(i => i.kind === 'same-box' && i.path.includes('unk-sync'));
+
+  // Claude Opus reading case 1: phone problem() leafMold at 10:00 then patches at 12:00 vs laptop name() septoria / keepUnknown at 11:00.
+  const phoneDiagThenPatches = K.problem(
+    K.problem(start, A1, JUNE28, {
+      id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', photos: ['p1'], at: '2027-06-29T10:00:00.000Z'
+    }),
+    A1, JUNE28, {
+      id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', photos: ['p1'], at: '2027-06-29T12:00:00.000Z'
+    }
+  );
+  const laptopName11 = K.name(start, A1, '2027-06-29', 'unk-sync', { code: 'septoria', by: 'grower', at: '2027-06-29T11:00:00.000Z' });
+  const laptopKeep11 = K.name(start, A1, '2027-06-29', 'unk-sync', { keptUnknown: true, at: '2027-06-29T11:00:00.000Z' });
+  const keepSep11AndPatches = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'septoria' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T11:00:00.000Z' && r.severity === 'patches' && !r.keptUnknown;
+  };
+  const keepUnk11AndPatches = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'unknown' && r.keptUnknown === true && r.namedBy === 'grower' && r.namedAt === '2027-06-29T11:00:00.000Z' && r.severity === 'patches';
+  };
+  const case1Name = [bothWays(start, phoneDiagThenPatches, laptopName11, keepSep11AndPatches), bothWays(start, phoneDiagThenPatches, laptopName11, keepSep11AndPatches, asFile)];
+  const case1Keep = [bothWays(start, phoneDiagThenPatches, laptopKeep11, keepUnk11AndPatches), bothWays(start, phoneDiagThenPatches, laptopKeep11, keepUnk11AndPatches, asFile)];
+
+  // Claude Opus reading case 2: laptop name() septoria at 10:00 then problem() leafMold at 11:00 vs phone patches at 12:00 still unknown.
+  const laptopNameThenDiag = K.problem(laptopName, A1, JUNE28, {
+    id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', photos: ['p1'], at: '2027-06-29T11:00:00.000Z'
+  });
+  const phonePatches12 = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', photos: ['p1'], at: '2027-06-29T12:00:00.000Z'
+  });
+  const keepLeaf11AndPatches = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'leafMold' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T11:00:00.000Z' && r.severity === 'patches' && !r.keptUnknown;
+  };
+  const case2 = [bothWays(start, laptopNameThenDiag, phonePatches12, keepLeaf11AndPatches), bothWays(start, laptopNameThenDiag, phonePatches12, keepLeaf11AndPatches, asFile)];
+  return [
+    orderA.every(r => r[0]) && orderB.every(r => r[0]) && orderKeep[0]
+    && ansVsFailed.every(r => r[0]) && ansVsWaiting[0] && laterAnswerWins[0]
+    && keepAnswer(retryFailed) && keepAnswer(retryWaiting)
+    && codeLaterVsName.every(r => r[0]) && codeLaterVsKeep.every(r => r[0])
+    && codeEarlierVsName.every(r => r[0]) && codeEarlierVsKeep.every(r => r[0])
+    && legacyVsName[0] && noBaseConflict
+    && case1Name.every(r => r[0]) && case1Keep.every(r => r[0]) && case2.every(r => r[0]),
+    { orderA, orderB, orderKeep, ansVsFailed, ansVsWaiting, laterAnswerWins, codeLaterVsName, codeLaterVsKeep, codeEarlierVsName, codeEarlierVsKeep, legacyVsName, noBaseConflict, case1Name, case1Keep, case2 }
+  ];
+});
+
+// ── #1091: tissue and disease lab samples tied to walk finds ──
+check('#1091 tissue example: June 28 looks like low K waits 7 days with unchanged feed, July 8 linked UMass test closes sample without closing find, removed test reopens, and word-only + look-alike naming work', () => {
+  const jul05 = '2027-07-05';
+  const jul08 = '2027-07-08';
+  const jul12 = '2027-07-12';
+  const noFindWalk = K.plant(BARE, A1, jul05, { plantingId: P1, headScale: 0, at: `${jul05}T08:50:00.000Z` });
+  const feedBase = JSON.stringify(FW1086.farmWeek(engWithBook(noFindWalk), jul05).weeks[A1].rows.feed);
+  let b = K.problem(noFindWalk, A1, JUNE28, {
+    id: 'k-1', code: 'kDef', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', at: atB(9)
+  });
+  b = K.sample(b, A1, JUNE28, { find: 'k-1', kind: 'tissue', lab: 'UMass', sampleName: 'House A K', at: atB(9, 2) });
+  const wait05 = K.openSamples(b, jul05);
+  const feedWait = JSON.stringify(FW1086.farmWeek(engWithBook(b), jul05).weeks[A1].rows.feed);
+  const ciBefore = K.checkinOf(b.walks[WALK_A_JUN28]);
+  b = L.save(b, 't-umass-k', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', sampleName: 'House A K', gardenId: A1, bedIds: [bedA2],
+    readings: [{ analyte: 'Potassium', value: '2.8', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  b = K.linkSample(b, A1, jul08, 'k-1', 't-umass-k', { at: `${jul08}T16:40:00.000Z` });
+  const sampleRow = b.walks[WALK_A_JUN28].samples['k-1|tissue'];
+  const wait08 = K.openSamples(b, jul08);
+  const stillOpenFind = K.openFinds(b, A1, jul12).some(f => f.find === 'k-1');
+  const namedLowK = K.name(b, A1, jul08, 'k-1', { code: 'kDef', by: 'lab', at: `${jul08}T16:41:00.000Z` });
+  const afterRemove = L.remove(b, 't-umass-k');
+  const reopened = K.openSamples(afterRemove, jul08);
+  const nameAfterRemoveRefused = refused(() => K.name(afterRemove, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
+  // Word-only tissue test (3 taps, no figures) + in-range look-alike (Mg -> yellowLower)
+  let bWord = L.save(afterRemove, 't-word-low', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium', word: 'low' }]
+  }, farm);
+  bWord = K.linkSample(bWord, A1, jul08, 'k-1', 't-word-low', { at: `${jul08}T16:45:00.000Z` });
+  const namedWordLow = K.name(bWord, A1, jul08, 'k-1', { code: 'kDef', by: 'lab', at: `${jul08}T16:46:00.000Z` });
+  let bInRange = L.save(afterRemove, 't-k-ok', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium', value: '4.2', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  bInRange = K.linkSample(bInRange, A1, jul08, 'k-1', 't-k-ok', { at: `${jul08}T16:50:00.000Z` });
+  const kInRangeRefused = refused(() => K.name(bInRange, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
+  const diseaseViaTissueRefused = refused(() => K.name(bInRange, A1, jul08, 'k-1', { code: 'bacterialCanker', by: 'lab' }));
+  const lookAlikeMg = K.name(bInRange, A1, jul08, 'k-1', { code: 'yellowLower', by: 'lab', at: `${jul08}T16:51:00.000Z` });
+  // Printed lab forms like "Potassium (K)", "K (%)", "Total Nitrogen (N) (%)" are normalized; unrecognized analytes are refused.
+  let bPrintedOk = L.save(afterRemove, 't-printed-ok', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium (K)', value: '4.2', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  bPrintedOk = K.linkSample(bPrintedOk, A1, jul08, 'k-1', 't-printed-ok', { at: `${jul08}T16:52:00.000Z` });
+  let bUnitPctOk = L.save(afterRemove, 't-unit-ok', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'K (%)', value: '4.2', range: [3.5, 5.0] }]
+  }, farm);
+  bUnitPctOk = K.linkSample(bUnitPctOk, A1, jul08, 'k-1', 't-unit-ok', { at: `${jul08}T16:53:00.000Z` });
+  let bPrintedLow = L.save(afterRemove, 't-printed-low', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium (K)', value: '2.6', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  bPrintedLow = K.linkSample(bPrintedLow, A1, jul08, 'k-1', 't-printed-low', { at: `${jul08}T16:54:00.000Z` });
+  let bUnrecognized = L.save(afterRemove, 't-unrec', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potash', value: '4.2', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  bUnrecognized = K.linkSample(bUnrecognized, A1, jul08, 'k-1', 't-unrec', { at: `${jul08}T16:55:00.000Z` });
+  const printedInRangeRefused = refused(() => K.name(bPrintedOk, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
+  const unitPctInRangeRefused = refused(() => K.name(bUnitPctOk, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
+  const printedLookAlikeOk = K.name(bPrintedOk, A1, jul08, 'k-1', { code: 'yellowLower', by: 'lab', at: `${jul08}T16:56:00.000Z` });
+  const printedLowOk = K.name(bPrintedLow, A1, jul08, 'k-1', { code: 'kDef', by: 'lab', at: `${jul08}T16:57:00.000Z` });
+  const unrecognizedKRefused = refused(() => K.name(bUnrecognized, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
+  const unrecognizedAltRefused = refused(() => K.name(bUnrecognized, A1, jul08, 'k-1', { code: 'yellowLower', by: 'lab' }));
+  return [
+    wait05.length === 1 && wait05[0].find === 'k-1' && wait05[0].kind === 'tissue' && wait05[0].days === 7
+    && feedBase === feedWait && ciBefore.samples === undefined
+    && sampleRow.testId === 't-umass-k' && sampleRow.readings === undefined && sampleRow.value === undefined
+    && wait08.length === 0 && stillOpenFind
+    && namedLowK.walks[WALK_A_JUN28].problems['k-1'].code === 'kDef'
+    && namedLowK.walks[WALK_A_JUN28].problems['k-1'].namedBy === 'lab'
+    && reopened.length === 1 && reopened[0].find === 'k-1' && reopened[0].days === 10
+    && nameAfterRemoveRefused
+    && K.openSamples(bWord, jul08).length === 0
+    && namedWordLow.walks[WALK_A_JUN28].problems['k-1'].namedBy === 'lab'
+    && kInRangeRefused && diseaseViaTissueRefused
+    && bInRange.walks[WALK_A_JUN28].problems['k-1'].code === 'kDef'
+    && lookAlikeMg.walks[WALK_A_JUN28].problems['k-1'].code === 'yellowLower'
+    && lookAlikeMg.walks[WALK_A_JUN28].problems['k-1'].namedBy === 'lab'
+    && printedInRangeRefused && unitPctInRangeRefused
+    && printedLookAlikeOk.walks[WALK_A_JUN28].problems['k-1'].code === 'yellowLower'
+    && printedLowOk.walks[WALK_A_JUN28].problems['k-1'].code === 'kDef'
+    && unrecognizedKRefused && unrecognizedAltRefused,
+    { wait05, wait08, reopened, sampleRow, kInRangeRefused, printedInRangeRefused, unitPctInRangeRefused, unrecognizedKRefused, unrecognizedAltRefused }
+  ];
+});
+
+check('#1091 disease example: bacterial canker? sent June 28, lab confirms July 2 without auto-renaming, grower confirms by lab, none closes sample without renaming, and refusals hold', () => {
+  const jun30 = '2027-06-30';
+  const jul02 = '2027-07-02';
+  let b = K.problem(BARE, A1, JUNE28, {
+    id: 'cank-1', code: 'bacterialCanker', places: [{ bedId: bedA4, spot: 'middle' }], severity: 'few', at: atB(9)
+  });
+  b = K.sample(b, A1, JUNE28, { find: 'cank-1', kind: 'disease', lab: 'UMass', sampleName: 'House A stem', at: atB(9, 5) });
+  b = K.problem(b, A1, JUNE28, {
+    id: 'cank-none', code: 'bacterialCanker', places: [{ bedId: bedA3, spot: 'back' }], severity: 'few', at: atB(9, 6)
+  });
+  b = K.sample(b, A1, JUNE28, { find: 'cank-none', kind: 'disease', lab: 'UMass', at: atB(9, 7) });
+  const answered = K.sampleAnswer(b, A1, jul02, 'cank-1', { code: 'bacterialCanker', on: jul02, note: 'Confirmed by lab', at: `${jul02}T15:20:00.000Z` });
+  const beforeConfirm = answered.walks[WALK_A_JUN28].problems['cank-1'];
+  const confirmed = K.name(answered, A1, jul02, 'cank-1', { code: 'bacterialCanker', by: 'lab', at: `${jul02}T15:25:00.000Z` });
+  const afterConfirm = confirmed.walks[WALK_A_JUN28].problems['cank-1'];
+  const answeredNone = K.sampleAnswer(answered, A1, jul02, 'cank-none', { code: 'none', on: jul02, note: 'Nothing clear', at: `${jul02}T15:30:00.000Z` });
+  // Linking refusals: soil test, other house tissue test, missing testId
+  let bTests = K.problem(BARE, A1, JUNE28, { id: 'k-ref', code: 'kDef', places: [{ bedId: bedA2, spot: 'door' }], at: atB(9) });
+  bTests = K.sample(bTests, A1, JUNE28, { find: 'k-ref', kind: 'tissue', at: atB(9, 1) });
+  bTests = L.save(bTests, 'soil-a', { kind: 'soil', date: JUNE28, gardenId: A1, readings: [{ analyte: 'pH', value: '6.4' }] }, farm);
+  bTests = L.save(bTests, 'tissue-b', { kind: 'tissue', date: JUNE28, gardenId: HB, readings: [{ analyte: 'Potassium', word: 'low' }] }, farm);
+  return [
+    !beforeConfirm.namedBy
+    && K.openSamples(answered, jun30, A1).some(s => s.find === 'cank-1' && s.days === 2)
+    && !K.openSamples(answered, jul02, A1).some(s => s.find === 'cank-1')
+    && afterConfirm.code === 'bacterialCanker' && afterConfirm.namedBy === 'lab'
+    && JSON.stringify(K.placesOf(afterConfirm)) === JSON.stringify([{ bedId: bedA4, spot: 'middle' }])
+    && K.openFinds(confirmed, A1, '2027-07-05').some(f => f.find === 'cank-1')
+    && !K.openSamples(answeredNone, jul02, A1).some(s => s.find === 'cank-none')
+    && !answeredNone.walks[WALK_A_JUN28].problems['cank-none'].namedBy
+    && refused(() => K.name(answeredNone, A1, jul02, 'cank-none', { code: 'bacterialCanker', by: 'lab' }))
+    && refused(() => K.name(answered, A1, jul02, 'cank-1', { code: 'septoria', by: 'lab' }))
+    && refused(() => K.name(answered, A1, jun30, 'cank-1', { code: 'bacterialCanker', by: 'lab' }))
+    && refused(() => K.linkSample(bTests, A1, jul02, 'k-ref', 'soil-a'))
+    && refused(() => K.linkSample(bTests, A1, jul02, 'k-ref', 'tissue-b'))
+    && refused(() => K.linkSample(bTests, A1, jul02, 'k-ref', 'missing-id'))
+    && refused(() => K.sampleAnswer(bTests, A1, jul02, 'k-ref', { code: 'septoria', on: jul02 }))
+    && refused(() => K.linkSample(b, A1, jul02, 'cank-1', 'tissue-b'))
+    && refused(() => K.sampleAnswer(b, A1, jul02, 'cank-1', { code: 'unknown', on: jul02 }))
+    && refused(() => K.sampleAnswer(b, A1, jul02, 'cank-1', { code: 'bacterialCanker', on: '2027-06-27' })),
+    { beforeConfirm, afterConfirm }
+  ];
+});
+
+check('#1091 two devices: linking a lab test on one while adding a find on the other keeps both, tissue and disease samples on one find both stand, duplicate lab tests remap linked samples, lost sample fails verify, and shape/guard hold', () => {
+  const jul02 = '2027-07-02';
+  const jul08 = '2027-07-08';
+  const withFind = K.problem(BARE, A1, JUNE28, { id: 'k-m', code: 'kDef', places: [{ bedId: bedA2, spot: 'door' }], at: atB(9) });
+  const start = K.sample(withFind, A1, JUNE28, { find: 'k-m', kind: 'tissue', lab: 'UMass', at: atB(9, 2) });
+  let phoneA = L.save(start, 't-m-1', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium', value: '2.9', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  phoneA = K.linkSample(phoneA, A1, jul08, 'k-m', 't-m-1', { at: `${jul08}T10:00:00.000Z` });
+  const phoneB = K.problem(start, A1, JUNE28, { id: 'f-extra', code: 'thrips', places: [{ bedId: bedA3, spot: 'middle' }], at: atB(9, 10) });
+  const keepBoth = b => b.walks[WALK_A_JUN28].samples['k-m|tissue'].testId === 't-m-1'
+    && Boolean(L.one(b, 't-m-1'))
+    && b.walks[WALK_A_JUN28].problems['f-extra'].code === 'thrips'
+    && K.openSamples(b, jul08).length === 0;
+  const merged = [bothWays(start, phoneA, phoneB, keepBoth), bothWays(start, phoneA, phoneB, keepBoth, asFile)];
+  const lost = M.verify(withBook(withFind), withBook(start), withBook(withFind), withBook(withFind), { items: [] });
+  let good = K.name(phoneA, A1, jul08, 'k-m', { code: 'kDef', by: 'lab', at: `${jul08}T10:05:00.000Z` });
+  good = K.problem(good, A1, JUNE28, { id: 'd-m', code: 'bacterialCanker', places: [{ bedId: bedA4, spot: 'back' }], at: atB(9, 15) });
+  good = K.sample(good, A1, JUNE28, { find: 'd-m', kind: 'disease', lab: 'UMass', answer: { code: 'none', on: jul08, note: 'Nothing clear' }, at: `${jul08}T10:10:00.000Z` });
+  const shapeRes = [withBook(good), asFile(good)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [WALK_A_JUN28]: {
+        gardenId: A1, date: JUNE28,
+        samples: {
+          's-bad': { find: '', kind: 'water', takenOn: '2027-06-27', testId: 't1', answer: { code: 'unknown', on: '2027-06-20' }, at: atB(9) },
+          'd-bad': { find: 'd-m', kind: 'disease', takenOn: JUNE28, testId: 't1', answer: { code: 'unknown', on: '2027-06-20' }, at: atB(9) }
+        }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  const ends = ['s-bad.find', 's-bad.kind', 's-bad.takenOn', 'd-bad.testId', 'd-bad.answer.code', 'd-bad.answer.on'];
+  // Offline sample metadata edit never erases linked testId or disease answer in either time order.
+  const metaLater = K.sample(start, A1, jul08, { find: 'k-m', kind: 'tissue', sampleName: 'House A bed 2', at: `${jul08}T11:00:00.000Z` });
+  const metaEarlier = K.sample(start, A1, jul08, { find: 'k-m', kind: 'tissue', sampleName: 'House A bed 2', at: `${jul08}T09:30:00.000Z` });
+  const keepTissueBoth = b => b.walks[WALK_A_JUN28].samples['k-m|tissue'].testId === 't-m-1'
+    && b.walks[WALK_A_JUN28].samples['k-m|tissue'].sampleName === 'House A bed 2';
+  const tissueOrders = [
+    bothWays(start, phoneA, metaLater, keepTissueBoth),
+    bothWays(start, phoneA, metaEarlier, keepTissueBoth),
+    bothWays(start, phoneA, metaLater, keepTissueBoth, asFile)
+  ];
+  const dStart = K.sample(K.problem(BARE, A1, JUNE28, { id: 'd-sync', code: 'bacterialCanker', places: [{ bedId: bedA4, spot: 'back' }], at: atB(9) }), A1, JUNE28, { find: 'd-sync', kind: 'disease', lab: 'UMass', at: atB(9, 2) });
+  const dAns = K.sampleAnswer(dStart, A1, jul02, 'd-sync', { code: 'bacterialCanker', on: jul02, note: 'Confirmed', at: `${jul02}T10:00:00.000Z` });
+  const dMetaLater = K.sample(dStart, A1, jul02, { find: 'd-sync', kind: 'disease', lab: 'UMass Diagnostic', at: `${jul02}T11:00:00.000Z` });
+  const dMetaEarlier = K.sample(dStart, A1, jul02, { find: 'd-sync', kind: 'disease', lab: 'UMass Diagnostic', at: `${jul02}T09:30:00.000Z` });
+  const keepDiseaseBoth = b => b.walks[WALK_A_JUN28].samples['d-sync|disease'].answer?.code === 'bacterialCanker'
+    && b.walks[WALK_A_JUN28].samples['d-sync|disease'].lab === 'UMass Diagnostic';
+  const diseaseOrders = [
+    bothWays(dStart, dAns, dMetaLater, keepDiseaseBoth),
+    bothWays(dStart, dAns, dMetaEarlier, keepDiseaseBoth)
+  ];
+  // Finding 1: tissue and disease samples on the same find coexist on one device and across two devices.
+  const bothKindsOneDevice = K.sample(start, A1, JUNE28, { find: 'k-m', kind: 'disease', lab: 'UMass', at: atB(9, 8) });
+  const openBothKinds = K.openSamples(bothKindsOneDevice, jul02, A1);
+  let devTissue = L.save(withFind, 't-both-1', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium', value: '2.8', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  devTissue = K.sample(devTissue, A1, JUNE28, { find: 'k-m', kind: 'tissue', lab: 'UMass', at: atB(9, 2) });
+  devTissue = K.linkSample(devTissue, A1, jul02, 'k-m', 't-both-1', { at: `${jul02}T09:00:00.000Z` });
+  let devDisease = K.sample(withFind, A1, JUNE28, { find: 'k-m', kind: 'disease', lab: 'UMass', at: atB(9, 5) });
+  devDisease = K.sampleAnswer(devDisease, A1, jul02, 'k-m', { code: 'septoria', on: jul02, note: 'Found septoria', at: `${jul02}T11:00:00.000Z` });
+  const keepBothKinds = b => b.walks[WALK_A_JUN28].samples['k-m|tissue']?.testId === 't-both-1'
+    && b.walks[WALK_A_JUN28].samples['k-m|disease']?.answer?.code === 'septoria'
+    && K.openSamples(b, jul02, A1).length === 0
+    && K.name(b, A1, jul02, 'k-m', { code: 'septoria', by: 'lab', at: `${jul02}T12:00:00.000Z` }).walks[WALK_A_JUN28].problems['k-m'].code === 'septoria'
+    && K.name(b, A1, jul02, 'k-m', { code: 'kDef', by: 'lab', at: `${jul02}T12:00:00.000Z` }).walks[WALK_A_JUN28].problems['k-m'].code === 'kDef';
+  const bothKindsMerged = [bothWays(withFind, devTissue, devDisease, keepBothKinds), bothWays(withFind, devTissue, devDisease, keepBothKinds, asFile)];
+  // Finding 2: merging identical lab tests entered on two phones remaps samples pointing at the dropped id in both orders.
+  let dupStart = K.problem(BARE, A1, JUNE28, { id: 'k-1', code: 'kDef', places: [{ bedId: bedA2, spot: 'door' }], at: atB(9) });
+  dupStart = K.problem(dupStart, A1, JUNE28, { id: 'k-2', code: 'kDef', places: [{ bedId: bedA3, spot: 'middle' }], at: atB(9, 1) });
+  dupStart = K.sample(dupStart, A1, JUNE28, { find: 'k-1', kind: 'tissue', lab: 'UMass', at: atB(9, 2) });
+  dupStart = K.sample(dupStart, A1, JUNE28, { find: 'k-2', kind: 'tissue', lab: 'UMass', at: atB(9, 3) });
+  const dupSheet = {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', sampleName: 'House A leaf', gardenId: A1, bedIds: [bedA2],
+    readings: [{ analyte: 'Potassium (K)', value: '2.6', unit: '%', range: [3.5, 5.0] }]
+  };
+  let dupA = L.save(dupStart, 't-dup-a', dupSheet, farm);
+  dupA = K.linkSample(dupA, A1, jul08, 'k-1', 't-dup-a', { at: `${jul08}T10:00:00.000Z` });
+  let dupB = L.save(dupStart, 't-dup-b', dupSheet, farm);
+  dupB = K.linkSample(dupB, A1, jul08, 'k-2', 't-dup-b', { at: `${jul08}T10:05:00.000Z` });
+  const keepDupRemapped = b => {
+    if (!Array.isArray(b.labTests) || b.labTests.length !== 1) return false;
+    const survId = b.labTests[0].id;
+    const s1 = b.walks[WALK_A_JUN28].samples['k-1|tissue'];
+    const s2 = b.walks[WALK_A_JUN28].samples['k-2|tissue'];
+    return s1?.testId === survId && s2?.testId === survId
+      && K.openSamples(b, jul08, A1).length === 0
+      && K.name(b, A1, jul08, 'k-1', { code: 'kDef', by: 'lab', at: `${jul08}T11:00:00.000Z` }).walks[WALK_A_JUN28].problems['k-1'].namedBy === 'lab'
+      && K.name(b, A1, jul08, 'k-2', { code: 'kDef', by: 'lab', at: `${jul08}T11:00:00.000Z` }).walks[WALK_A_JUN28].problems['k-2'].namedBy === 'lab';
+  };
+  const dupMerged = [bothWays(dupStart, dupA, dupB, keepDupRemapped), bothWays(dupStart, dupA, dupB, keepDupRemapped, asFile)];
+  return [
+    merged.every(r => r[0]) && /samples/.test(lost)
+    && tissueOrders.every(r => r[0]) && diseaseOrders.every(r => r[0])
+    && openBothKinds.length === 2 && openBothKinds.some(s => s.kind === 'tissue') && openBothKinds.some(s => s.kind === 'disease')
+    && bothKindsMerged.every(r => r[0])
+    && dupMerged.every(r => r[0])
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(good)).length
+    && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
+    { merged, lost, tissueOrders, diseaseOrders, openBothKinds, bothKindsMerged, dupMerged, shapeRes, guardOk: guard(withBook(good)), notes }
   ];
 });
 

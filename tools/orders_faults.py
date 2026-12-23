@@ -73,6 +73,20 @@ faults = [
     ("connection.mjs", "emails.push({ email:e,who:'',on:false,inQb:true });", "emails.push({ email:e,who:'',on:true,inQb:true });"),
     ("connection.mjs", "need(custName.toLowerCase() === kitchenName.toLowerCase(),", "need(true,"),
     ("connection.mjs", "need(!duplicate,'That QuickBooks customer is already matched to another kitchen.',409);", "need(true,'That QuickBooks customer is already matched to another kitchen.',409);"),
+    ("js/cheflinks.js", "return Math.max(0, Math.min(weekly[i], roundDown(share, unit)));", "return weekly[i];"),
+    ("js/cheflinks.js", "return Math.max(0, Math.min(weekly[i], roundDown(share, unit)));", "const vn = Math.max(0, Math.min(weekly[i], roundDown(share, unit))); return vn >= min ? vn : 0;"),
+    ("js/cheflinks.js", "if (row.thing || customerPrice(buyer, row.cropId, row.unit) > 0) return 0;", "if (row.thing) return 0;"),
+    ("js/chefsnap.js", "item.weekly = Array.from({ length: weeks },", "if (false) item.weekly = Array.from({ length: weeks },"),
+    ("js/chefsnap.js", "if (Number.isFinite(vp) && vp > 0) item.price = vp;", ""),
+    ("lrf-plan-sync.js", "        item.weekly = v.weekly;\n", ""),
+    ("lrf-plan-sync.js", "      if (v.price !== undefined) item.price = price(v.price);\n", ""),
+    ("book.mjs", "const hasWeekly = v.weekly != null;", "const hasWeekly = false;"),
+    ("book.mjs", "const vMin = hasWeekly && vCap > 0 ? Math.min(min, vCap) : min;", "const vMin = min;"),
+    ("book.mjs", "const hasPrice = v.price != null;", "const hasPrice = false;"),
+    ("book.mjs", "const limit = v ? Math.min(row.remaining, v.remaining) : row.remaining;", "const limit = v ? v.remaining : row.remaining;"),
+    ("book.mjs", "(!v || claimed(book,o.buyer,l,o.week,l.variant) - (removedV.get(slot(l,o.week)+'|'+l.variant)||0) <= v.cap)", "true"),
+    ("book.mjs", "(v ? v.cents : c.cents) === l.cents", "c.cents === l.cents"),
+    ("book.mjs", "check(othersV + sameV.reduce((n,x) => n + x.requested,0) <= vCap,", "check(true,"),
 ]
 
 def test(folder):
@@ -86,7 +100,11 @@ with TemporaryDirectory() as temp:
     for directory in ["tools", "js", "worker"]:
         copytree(root / directory, scratch / directory, ignore=lambda d, names: [
             n for n in names if n not in ["fake_r2.mjs", "orders_test.mjs", "orders.js",
-                "sales.js", "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "connection.mjs", "service.mjs", "notifications.mjs"]])
+                "sales.js", "cheflinks.js", "chefsnap.js", "engine.js", "forecast.js", "sowing.js", "library.js",
+                "orders", "lrf-plan-sync.js", "book.mjs", "quickbooks.mjs", "connection.mjs", "service.mjs", "notifications.mjs"]])
+    farm_data = scratch / "tests" / "farm" / "data"
+    farm_data.mkdir(parents=True)
+    (farm_data / "backup-plan.json").write_bytes((root / "tests" / "farm" / "data" / "backup-plan.json").read_bytes())
     if test(scratch).returncode:
         raise SystemExit("Test fixture incomplete")
     for name, old, new in faults:

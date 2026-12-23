@@ -16,14 +16,16 @@ changes the plan; and where the service says it takes changes:
     edits at 40 °F, and refuses any heat edit leaving heat start below 50 °F (49 °F refused, 50 °F allowed);
   - the 24-setting hourly limit is visible before a send that would pass it.
 """
-import csv, functools, http.server, json, sys, threading
+import csv, functools, http.server, json, math, sys, threading
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 shots.mkdir(parents=True, exist_ok=True)
+FARM_TZ = ZoneInfo("America/New_York")
 NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
 passed, failed, errors = [], [], []
 service = {
@@ -55,6 +57,9 @@ service = {
     "can_extra": [],
     "pilot": {},
     "season": "ok",
+    "weather": None,
+    "season_before": None,
+    "season_extra": {},
 }
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
@@ -125,22 +130,51 @@ def seasons():
     base, n = Path(__file__).resolve().parent.parent / "docs/data/houses-climate-2026", lambda v: None if v in ("", None) else float(v)
     rows = lambda f: csv.DictReader(open(base / f, newline="", encoding="utf-8"))
     own = {(r["house"], r["date"]): r for r in rows("data/season_days_2026.csv")}
-    out = {"a": [], "b": [], "glass": []}
+    out, wx = {"a": [], "b": [], "glass": []}, {}
     for r in rows("results/houses_daily_inside_outside.csv"):
+        if r["date"] not in wx and r["omax"] and r["omean"]:
+            wx[r["date"]] = (float(r["omax"]), float(r["omean"]))
         x = own.get((r["house"], r["date"]))
-        if not x:
-            continue
-        paired = {k: n(r[k]) for k in ("onight", "ornight", "omax", "omean", "h1h")}
+        paired = {k: n(r[k]) for k in ("n", "sp", "onight", "ornight", "omax", "omean", "h1h")}
         day = {k: n(r[k]) for k in ("night", "rhnight", "max", "ventday", "h1h")}
-        day.update({"nightOpen": n(x["night_open"]), "mj": n(x["sun_mj"]), "spd": n(x["set_day"]), "spn": n(x["set_night"]), "h1d": n(x["h1_day"]), "omax": None})
-        day["h1at"] = {k: n(x["h1_at_" + k]) for k in ("66", "68", "70", "72", "74")} if x["h1_day"] else None
-        if r["house"] == "B" and r["date"] < "2026-04-15":   # read every 11 minutes then, so its own summary holds a sixth of the day's heat
-            day.update({"heatHours": 4.3, "h1h": day["h1h"] / 6})
+        if x:
+            day.update({"nightOpen": n(x["night_open"]), "mj": n(x["sun_mj"]), "spd": n(x["set_day"]), "spn": n(x["set_night"]), "h1d": n(x["h1_day"]), "omax": None})
+            day["h1at"] = {k: n(x["h1_at_" + k]) for k in ("66", "68", "70", "72", "74")} if x["h1_day"] else None
+            if r["house"] == "B" and r["date"] < "2026-04-15":   # read every 11 minutes then, so its own summary holds a sixth of the day's heat
+                day.update({"heatHours": 4.3, "h1h": day["h1h"] / 6})
+        else:
+            hrs = n(r["n"])
+            day.update({"spd": n(r["sp"]), "spn": n(r["sp"]), "omax": None, "observedHours": hrs, "heatHours": hrs, "samples": 720 if (hrs or 0) >= 22 else 0})
         out[r["house"].lower()].append({"date": r["date"], "reference": [{"source": "headgrower-hya-daily-v1", "metrics": paired}, {"source": "house-day-v2", "metrics": day}]})
-    return out
+    return out, wx
 
 
-SEASON = seasons()
+SEASON, WEATHER_DAYS = seasons()
+
+
+def make_weather(today_dt, days_ahead=6, overrides=None):
+    """Build a /houses/weather payload covering today and `days_ahead` complete coming days from the 2026 record."""
+    overrides = overrides or {}
+    cols = ["t", "tempF", "dewF", "skyPct", "popPct", "windMph", "gustMph", "rh"]
+    hours = []
+    base_day = today_dt.date()
+    for offset in range(0, days_ahead + 1):
+        d = base_day + timedelta(days=offset)
+        iso = d.isoformat()
+        omax, omean = overrides.get(iso, WEATHER_DAYS.get(iso, (65.0, 55.0)))
+        amp = max(0.0, omax - omean)
+        for h in range(24):
+            dt = datetime(d.year, d.month, d.day, h, 0, tzinfo=FARM_TZ)
+            temp = round(omean + amp * math.cos(2 * math.pi * (h - 14) / 24), 4)
+            hours.append([dt.isoformat(), temp, round(temp - 10, 1), 25, 10, 6, 10, 62])
+    return {
+        "source": "National Weather Service",
+        "madeAt": (today_dt - timedelta(hours=1)).isoformat(),
+        "readAt": (today_dt - timedelta(minutes=15)).isoformat(),
+        "cols": cols,
+        "hours": hours,
+        "alerts": [],
+    }
 
 
 def answer(route):
@@ -190,7 +224,10 @@ def reply(route, path, query=""):
             for h in body:
                 body[h]["set"] = {k: v for k, v in settings(h)["set"].items() if k in keys}
     elif path == "/houses/hours":
-        n = 10 if ask["date"] == "2027-01-12" else 24 if ask["date"] >= "2027-01-10" else 0
+        ref_day = service["now_at"] or NOW
+        today_d = ref_day.strftime("%Y-%m-%d")
+        past2_d = (ref_day - timedelta(days=2)).strftime("%Y-%m-%d")
+        n = 10 if ask["date"] == today_d else 24 if ask["date"] >= past2_d else 0
         sp = house_prog(ask["house"])["daysp"]
         body = [{"date": ask["date"], "hour": i, "n": 30, "t": TEMPS[ask["house"]] - 2, "tmin": 40, "tmax": 60, "rh": 80, "setF": sp, "heatPct": 50 if i < 4 else 0, "heat2Pct": 0, "vent": 0, "coolPct": 0, "outF": 30} for i in range(n)]
     elif path == "/houses/night":
@@ -200,11 +237,19 @@ def reply(route, path, query=""):
             return route.fulfill(status=502, content_type="application/json", body=json.dumps({"error": "The greenhouse service did not answer."}))
         body = settings(ask["house"])
     elif path == "/houses/weather":
-        body = None
+        body = service["weather"]
     elif path == "/houses/season":
         if service["season"] != "ok":
             return route.fulfill(status=service["season"], content_type="application/json", body=json.dumps({"error": "Nothing is served at that address."}))
-        body = {"house": ask["house"], "from": ask["from"], "to": ask["to"], "days": [d for d in SEASON[ask["house"]] if ask["from"] <= d["date"] <= ask["to"]]}
+        cap = service["season_before"]
+        days = [d for d in SEASON[ask["house"]] if ask["from"] <= d["date"] <= ask["to"] and (not cap or d["date"] < cap)]
+        extra = [d for d in service["season_extra"].get(ask["house"], []) if ask["from"] <= d["date"] <= ask["to"]]
+        if extra:
+            by_d = {d["date"]: d for d in days}
+            for d in extra:
+                by_d[d["date"]] = d
+            days = [by_d[k] for k in sorted(by_d)]
+        body = {"house": ask["house"], "from": ask["from"], "to": ask["to"], "days": days}
     route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
 
@@ -214,7 +259,7 @@ PRESS = "name => { const b = [...document.querySelectorAll('#climateView button'
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
 
-    def opened(width=1280, height=800, on=True, signed=True, first=None):
+    def opened(width=1280, height=800, on=True, signed=True, first=None, now=NOW):
         context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", timezone_id="America/New_York", service_workers="block")
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -224,7 +269,7 @@ with sync_playwright() as pw:
         page.add_init_script("if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {});")
         page.route("**/sync/houses/**", answer)
         page.route("https://**", lambda route: route.abort())
-        page.clock.install(time=NOW)
+        page.clock.install(time=now)
         page.goto(origin + "/index.html")
         page.wait_for_function("() => window.LRFApp && LRFApp.state")
         if backup and not page.evaluate("() => LRFApp.state.ready"):
@@ -998,46 +1043,54 @@ with sync_playwright() as pw:
     check("the two vents go together, each with its own changed fields, in the controller's terms", service["sent"] and service["sent"][0][1]["changes"] == [{"key": "vent3", "value": {"mode": "5-STEP", "st": 11}}, {"key": "vent4", "value": {"mode": "5-STEP", "st": 11}}] and service["sent"][1][0] == "/houses/approve", service["sent"])
     context.close()
 
-    # what stands in the house (Equipment tab): a record, nothing of it sent
+    # Setup (#1046): a fuel or size changed there is kept with the plan and moves that house's gas figure; nothing of it is sent
     service["sent"].clear()
     context, page = opened()
     show(page, "51°")
-    page.evaluate(PRESS, "House A")
-    wait(page, "Equipment")
-    page.evaluate("() => document.querySelector('[data-hook=climate-tab-gear]').click()")
-    wait(page, "The controller’s terminals")
-    unsaid = page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-port]')].map(b => b.dataset.port).join()")
-    page.evaluate("() => document.querySelector('[data-hook=climate-more-ports]').click()")
-    said = page.evaluate("() => ['c1', 'c2'].map(k => document.querySelector(`[data-port=${k}] b`)).filter(Boolean).map(b => b.textContent).join()")
-    check("what the house does not have, and the terminals that are known or free, stay out of sight until they are asked for", unsaid == "" and page.evaluate("() => !document.querySelector('[data-kind=boiler]') && (document.querySelector('[data-hook=climate-more-all]').click(), !!document.querySelector('[data-kind=boiler]') && !!document.querySelector('[data-port=c3]'))"), [unsaid, said])
-    page.evaluate("() => document.querySelector('.cl-gear [data-kind=ridge]').click()")
-    vent = page.evaluate("() => document.querySelector('.cl-gear-e').innerText")
-    page.evaluate("() => document.querySelector('.cl-gear [data-kind=shutter]').click()")
-    for typed in ("5,000", "9"):
-        page.locator("[data-at=ask-shutter-cfm]").fill(typed)
-        page.keyboard.press("Enter")
+
+    def on_page(name):
+        page.evaluate("n => document.querySelector(`[data-hook=climate-page-${n}]`).click()", name)
         page.clock.run_for(500)
-    fan = page.evaluate("() => document.querySelector('.cl-gear [data-kind=shutter]').innerText")
-    check("a vent is asked no make, and cannot be always on; a fan's cfm is kept, and one no fan can have is not taken", "Make" not in vent and "Always on" not in vent and "5,000 cfm" in fan, [vent, fan])
-    at = "() => document.querySelector('[data-hook=climate-safety]').innerText"
-    before = page.evaluate(at)
-    page.evaluate("() => document.querySelector('[data-hook=climate-safety] [data-at=gear-f1]').dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }))")
-    page.clock.run_for(500)
-    check("the backup heater's thermostat stands at the top of the equipment at 40°, and one press writes down another", "40°F" in before and "41°F" in page.evaluate(at), before)
-    page.evaluate("() => document.querySelector('[data-port=c2]').click()")
-    page.evaluate(PRESS, "It is wired now")
-    page.clock.run_for(500)
-    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
-    page.clock.run_for(500)
-    check("the louvers are on Cool 1, Cool 2 waits for its fan, and once that is wired the fan has a switch", said == "Louvers,Shutter fan to come" and page.evaluate("() => !!document.querySelector('.cl-house .cl-unit[data-id=c2]')"), said)
-    page.evaluate("() => document.querySelector('[data-hook=climate-tab-gear]').click()")
-    page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-safety] .seg button')].find(b => b.textContent === 'No').click()")
-    page.clock.run_for(500)
-    page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
-    page.clock.run_for(500)
-    check("a house said to have no backup heater has none in what comes on when, and nothing of its equipment was sent", page.evaluate(AT, "other") is None and page.evaluate(AT, "h1") == "43°" and not service["sent"], service["sent"])
-    kept = page.evaluate("() => (LRFApp.state.plan.lrfNext.houses || {}).a")
-    check("what was said of House A's equipment is saved with the plan, thing by thing, and not in the browser", kept["gear"]["shutter"]["cfm"] == 5000 and kept["gear"]["shutter"]["src"] == "You" and kept["gear"]["backup"]["gone"] and "heater" not in kept["gear"] and not page.evaluate("() => localStorage.getItem('lrf-next:climate-equipment')"), kept)
+
+    def tap(at, times=1):
+        for _ in range(times):
+            page.evaluate("at => document.querySelector(`#clSetup [data-at=\"${at}\"]`).click()", at)
+        page.clock.run_for(500)
+
+    def gas_a():
+        on_page("now")
+        if not page.evaluate("() => !!document.querySelector('.cl-house') && !!document.querySelector('.cl-house').getClientRects().length"):
+            page.evaluate(PRESS, "House A")
+        until(page, "() => / therms an hour|Cost: Not said/.test(document.querySelector('.cl-house').innerText)")
+        return page.evaluate("() => document.querySelector('.cl-house').innerText")
+
+    was = gas_a()
+    on_page("setup")
+    tap("row.heater")
+    tap("heater.btu1", 10)
+    row = "() => document.querySelector('#clSetup section[data-k=heater]').innerText"
+    bigger = page.evaluate(row)
+    tap("undo")
+    back = page.evaluate(row)
+    check("Setup: ten presses on the heater's size are one change, and one Undo takes them all back", "200,000" in bigger and "150,000" in back, [bigger, back])
+    tap("heater.btu1", 10)
+    page.reload()
+    page.wait_for_function("() => window.LRFApp && LRFApp.state.ready", timeout=60000)
+    page.evaluate("() => { LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'made-up', v: 1 }); LRFApp.setFeature('climate', true); }")
+    show(page, "51°")
+    now = gas_a()
+    check("after a reload the size is as it was set, and House A's gas figure has moved with it", "$18 over" in was and "$24 over" in now and "at 2 therms an hour" in now, [was[-500:], now[-500:]])
+    on_page("setup")
+    tap("row.heater")
+    tap("heater.fuel.propane")
+    dear = gas_a()
+    check("on propane House A's gas reads Not said, never a figure, and nothing was sent", "Cost: Not said" in dear and "$24" not in dear and not service["sent"] and not errors, [dear[-500:], service["sent"], errors[:2]])
+    on_page("setup")
+    tap("row.cloth")
+    tap("cloth.wide1")
+    tap("cloth.side.West")
+    cloth = page.evaluate("() => document.querySelector('#clSetup section[data-k=cloth]').innerText")
+    check("changing the cloth's side from east to west leaves the width he set", "22 ×" in cloth.replace("\xa0", " ") and "west side" in cloth, cloth)
     context.close()
 
     # what one browser held of the houses (#1046): into the plan once, then dropped; with Climate off, or no greenhouse service, nothing is written
@@ -1285,6 +1338,193 @@ with sync_playwright() as pw:
     check("and there is a way back to Tasks", page.evaluate("() => LRFApp.state.view") == "sow", page.evaluate("() => LRFApp.state.view"))
     context.close()
     service["changes"] = False
+    service["sent"].clear()
+
+    # Coming week (#1125): hot week, mild week, December week, Glass GH, uncalled day, set-point change, 404, once-a-day GET-only
+    WEEK_INFO = """() => {
+      const sec = document.querySelector('[data-hook=climate-week]');
+      if (!sec || sec.hidden) return { shown: false };
+      const svg = sec.querySelector('.cw-svg');
+      if (!svg) return { shown: true, svg: false };
+      const texts = [...svg.querySelectorAll('text')].map(el => ({ t: el.textContent.trim(), r: el.getBoundingClientRect() }));
+      const lines = [...svg.querySelectorAll('line')].map(el => ({ r: el.getBoundingClientRect() }));
+      const hitLine = [], hitText = [];
+      for (const tx of texts) {
+        for (const ln of lines) {
+          if (tx.r.left < ln.r.right && tx.r.right > ln.r.left && tx.r.top < ln.r.bottom && tx.r.bottom > ln.r.top) {
+            hitLine.push([tx.t, Math.round(tx.r.top), Math.round(tx.r.bottom), Math.round(ln.r.top)]);
+          }
+        }
+      }
+      for (let i = 0; i < texts.length; i++) {
+        for (let j = i + 1; j < texts.length; j++) {
+          const a = texts[i], b = texts[j];
+          if (a.r.left < b.r.right && a.r.right > b.r.left && a.r.top < b.r.bottom && a.r.bottom > b.r.top) {
+            hitText.push([a.t, b.t]);
+          }
+        }
+      }
+      const dashed = sec.querySelectorAll('[stroke-dasharray]').length + [...sec.querySelectorAll('*'), sec].filter(el => {
+        const s = getComputedStyle(el);
+        return [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle, s.outlineStyle].some(v => v === 'dashed' || v === 'dotted');
+      }).length;
+      const grid = sec.closest('.cl-grid');
+      return {
+        shown: true,
+        lead: (sec.querySelector('.cw-say')?.textContent || '').replace(/\u00a0/g, ' ').trim(),
+        action: (sec.querySelector('.cw-act')?.textContent || '').replace(/\u00a0/g, ' ').trim(),
+        foot: (sec.querySelector('.cw-foot')?.textContent || '').replace(/\u00a0/g, ' ').trim(),
+        svgText: texts.map(x => x.t),
+        ticks: [...svg.querySelectorAll('text[text-anchor=end]')].map(e => e.textContent.trim()),
+        hotZone: !!svg.querySelector('rect[fill="#fbeee6"]'),
+        fullWidth: grid ? sec.getBoundingClientRect().width >= grid.getBoundingClientRect().width - 2 : false,
+        dashed,
+        hitLine,
+        hitText,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    }"""
+
+    def open_week(now_iso, house_name="House A", width=1280, height=900, progs=None, overrides=None, season_extra=None, season_status="ok"):
+        dt = datetime.fromisoformat(now_iso)
+        cap = (dt.date() - timedelta(days=1)).isoformat()
+        service.update({
+            "now_at": dt - timedelta(minutes=5),
+            "weather": make_weather(dt, days_ahead=6, overrides=overrides),
+            "season": season_status,
+            "season_before": cap,
+            "season_extra": season_extra or {},
+            "prog_by_house": progs or {},
+        })
+        ctx, pg = opened(width=width, height=height, now=dt)
+        key0 = pg.evaluate("() => LRFApp.contentKey()")
+        show(pg, "51°")
+        on_main = pg.evaluate("() => { const s = document.querySelector('[data-hook=climate-week]'); return !!s && !s.hidden && !!s.getClientRects().length; }")
+        pg.evaluate("n => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes(n)).click()", house_name)
+        wait(pg, "Tonight")
+        if season_status == "ok":
+            until(pg, "() => !!document.querySelector('[data-hook=climate-week]:not([hidden]) .cw-svg')")
+        else:
+            pg.clock.run_for(800)
+            pg.wait_for_timeout(150)
+        return ctx, pg, key0, on_main
+
+    # 1. Hot week (House A, Jun 30 -> Jul 1..6) with null-channel missing day & 15 h part day injected on Jun 29
+    bad_jun = {
+        "a": [
+            {"date": "2026-06-10", "reference": [{"source": "house-day-v2", "metrics": {"max": None, "h1h": None, "omax": None, "omean": None, "sp": None, "observedHours": 0, "heatHours": 0, "samples": 0}}]},
+            {"date": "2026-06-29", "reference": [{"source": "house-day-v2", "metrics": {"max": 70, "h1h": 0, "omax": 60, "omean": 55, "sp": 74, "observedHours": 15, "heatHours": 15, "samples": 450}}]},
+        ]
+    }
+    ctx, pg, key0, on_main = open_week("2026-06-30T09:30:00-04:00", "House A", 1280, 900, {"a": {"daysp": 74, "nitsp": 65, "difsp": 65}}, season_extra=bad_jun)
+    hot1280 = pg.evaluate(WEEK_INFO)
+    pg.locator("[data-hook=climate-week]").screenshot(path=str(shots / "week-hot-1280.png"))
+    season_calls_1 = count("/houses/season")
+    pg.evaluate("() => document.querySelector('#clRead').click()")
+    pg.clock.run_for(6 * 60000)
+    pg.wait_for_timeout(150)
+    season_calls_2 = count("/houses/season")
+    # check 860 and 1707 widths too
+    widths_ok = {}
+    for w in (860, 1707):
+        pg.set_viewport_size({"width": w, "height": 900})
+        pg.wait_for_timeout(150)
+        info = pg.evaluate(WEEK_INFO)
+        widths_ok[w] = {"hitLine": info["hitLine"], "hitText": info["hitText"], "overflow": info["overflow"], "dashed": info["dashed"]}
+    hot_plan_same = pg.evaluate("() => LRFApp.contentKey()") == key0
+    hot_gets_only = all(c[0] == "GET" for c in service["calls"]) and not service["sent"]
+    ctx.close()
+    ctx, pg, _, _ = open_week("2026-06-30T09:30:00-04:00", "House A", 390, 844, {"a": {"daysp": 74, "nitsp": 65, "difsp": 65}}, season_extra=bad_jun)
+    hot390 = pg.evaluate(WEEK_INFO)
+    pg.locator("[data-hook=climate-week]").screenshot(path=str(shots / "week-hot-390.png"))
+    ctx.close()
+    check("coming week sits only on the open house's Readings, full width, with no dashed lines or colliding labels across widths",
+          not on_main and hot1280["shown"] and hot1280["fullWidth"] and hot1280["dashed"] == 0
+          and not hot1280["hitLine"] and not hot1280["hitText"] and not hot1280["overflow"]
+          and all(not v["hitLine"] and not v["hitText"] and not v["overflow"] and v["dashed"] == 0 for v in widths_ok.values())
+          and hot390["shown"] and hot390["dashed"] == 0 and not hot390["hitLine"] and not hot390["hitText"] and not hot390["overflow"],
+          {"on_main": on_main, "1280": hot1280, "widths": widths_ok, "390": hot390})
+    check("hot week leads with days over 90 F, calls Doors open by 9 am (never Shade on), shows over 95 and too far off, and ignores null/partial days",
+          hot1280["lead"].startswith("Over 90 °F") and hot1280["action"] == "Doors open by 9 am" and "Shade" not in hot1280["action"]
+          and hot1280["hotZone"] and any(t.startswith("over 9") for t in hot1280["svgText"])
+          and any("9" in t and t.endswith("°+") for t in hot390["svgText"])
+          and "too far off" in hot1280["svgText"] and "0°" not in hot1280["svgText"]
+          and "Usual error:" in hot1280["foot"] and "forecast itself misses" in hot1280["foot"] and "Humidity inside" in hot1280["foot"],
+          {"1280": hot1280, "390_svg": hot390["svgText"]})
+    check("coming week reads /houses/season once a day (not on refresh), sends only GETs, and leaves the plan untouched",
+          season_calls_1 == 1 and season_calls_2 == 1 and hot_gets_only and hot_plan_same,
+          {"calls1": season_calls_1, "calls2": season_calls_2, "gets": hot_gets_only, "plan": hot_plan_same})
+
+    # 2. Mild week (House A, Oct 4 -> Oct 5..10): leads with heat + $, No change needed, no 90 F zone
+    ctx, pg, _, _ = open_week("2026-10-04T09:30:00-04:00", "House A", 1280, 900, {"a": {"daysp": 78, "nitsp": 65, "difsp": 65}})
+    mild1280 = pg.evaluate(WEEK_INFO)
+    pg.locator("[data-hook=climate-week]").screenshot(path=str(shots / "week-mild-1280.png"))
+    ctx.close()
+    ctx, pg, _, _ = open_week("2026-10-04T09:30:00-04:00", "House A", 390, 844, {"a": {"daysp": 78, "nitsp": 65, "difsp": 65}})
+    mild390 = pg.evaluate(WEEK_INFO)
+    pg.locator("[data-hook=climate-week]").screenshot(path=str(shots / "week-mild-390.png"))
+    ctx.close()
+    check("mild week leads with heat hours and cost, says No change needed when the uncalled day is cool, and hides the 90 F zone",
+          "hours of heat" in mild1280["lead"] and "$" in mild1280["lead"] and mild1280["action"] == "No change needed"
+          and not mild1280["hotZone"] and "too far off" in mild1280["svgText"]
+          and not mild1280["hitLine"] and not mild1280["hitText"] and not mild390["hitLine"] and not mild390["hitText"] and not mild390["overflow"],
+          {"1280": mild1280, "390": mild390})
+
+    # 3. Uncalled day >= 75 F outside is never an all-clear
+    ctx, pg, _, _ = open_week("2026-10-04T09:30:00-04:00", "House A", 1280, 900, {"a": {"daysp": 78, "nitsp": 65, "difsp": 65}}, overrides={"2026-10-10": (78.0, 66.0)})
+    uncalled_warm = pg.evaluate(WEEK_INFO)
+    ctx.close()
+    check("an uncalled day at 75 F or warmer outside never gives No change needed",
+          uncalled_warm["shown"] and uncalled_warm["action"] != "No change needed" and "October 10" in uncalled_warm["action"],
+          uncalled_warm)
+
+    # 4. Set point changed (> 1 F from newest day's spd/spn): Heat 1 row reads Not said
+    ctx, pg, _, _ = open_week("2026-10-04T09:30:00-04:00", "House A", 1280, 900, {"a": {"daysp": 72, "nitsp": 65, "difsp": 65}})
+    sp_changed = pg.evaluate(WEEK_INFO)
+    ctx.close()
+    check("when the set point has just changed, the heat row reads Not said and the foot says why",
+          sp_changed["shown"] and "Not said" in sp_changed["svgText"] and "$" not in sp_changed["lead"]
+          and "set point has just changed" in sp_changed["foot"],
+          sp_changed)
+
+    # 5. December week (House A, Dec 12 -> Dec 13..18): winter scale (not 60-106), heat hours + $
+    ctx, pg, _, _ = open_week("2026-12-12T09:30:00-05:00", "House A", 1280, 900, {"a": {"daysp": 60, "nitsp": 60, "difsp": 60}})
+    dec1280 = pg.evaluate(WEEK_INFO)
+    pg.locator("[data-hook=climate-week]").screenshot(path=str(shots / "week-dec-1280.png"))
+    ctx.close()
+    ctx, pg, _, _ = open_week("2026-12-12T09:30:00-05:00", "House A", 390, 844, {"a": {"daysp": 60, "nitsp": 60, "difsp": 60}})
+    dec390 = pg.evaluate(WEEK_INFO)
+    pg.locator("[data-hook=climate-week]").screenshot(path=str(shots / "week-dec-390.png"))
+    ctx.close()
+    check("December week scales from its own winter figures (no 90 F zone), leads with heat hours and cost, and keeps labels clear",
+          "hours of heat" in dec1280["lead"] and "$" in dec1280["lead"] and not dec1280["hotZone"]
+          and dec1280["ticks"][0] == "40°" and dec1280["ticks"][-1] == "80°"
+          and "too far off" in dec1280["svgText"] and dec1280["action"] == "No change needed"
+          and not dec1280["hitLine"] and not dec1280["hitText"] and not dec390["hitLine"] and not dec390["hitText"] and not dec390["overflow"],
+          {"1280": dec1280, "390": dec390})
+
+    # 6. Glass GH: singular "Door open by 9 am" on hot week; heat hours with no cost and "its gas is not known" in December
+    ctx, pg, _, _ = open_week("2026-06-30T09:30:00-04:00", "Glass GH", 1280, 900, {"glass": {"daysp": 70, "nitsp": 60, "difsp": 60}})
+    glass_hot = pg.evaluate(WEEK_INFO)
+    ctx.close()
+    ctx, pg, _, _ = open_week("2026-12-12T09:30:00-05:00", "Glass GH", 1280, 900, {"glass": {"daysp": 60, "nitsp": 60, "difsp": 60}})
+    glass_dec = pg.evaluate(WEEK_INFO)
+    ctx.close()
+    check("Glass GH uses Door open by 9 am and shows heat hours with no cost (its gas is not known)",
+          glass_hot["shown"] and glass_hot["action"] == "Door open by 9 am"
+          and glass_dec["shown"] and "hours of heat" in glass_dec["lead"] and "$" not in glass_dec["lead"]
+          and "its gas is not known" in glass_dec["lead"].lower(),
+          {"hot": glass_hot, "dec": glass_dec})
+
+    # 7. Season 404: card stays hidden and House A's Readings look as they do today
+    ctx, pg, _, _ = open_week("2026-06-30T09:30:00-04:00", "House A", 1280, 900, {"a": {"daysp": 74, "nitsp": 65, "difsp": 65}}, season_status=404)
+    no_season = pg.evaluate(WEEK_INFO)
+    still_tonight = "Tonight" in pg.evaluate(TEXT)
+    ctx.close()
+    check("with /houses/season answering 404, Coming week is hidden and House A Readings stay unchanged",
+          not no_season["shown"] and still_tonight, [no_season, still_tonight])
+
+    service.update({"now_at": None, "weather": None, "season": "ok", "season_before": None, "season_extra": {}, "prog_by_house": {}})
     check("no script error", not errors, errors[:4])
     browser.close()
 print(json.dumps({"passed": len(passed), "of": len(passed) + len(failed), "failed": failed}, ensure_ascii=False, default=str))
