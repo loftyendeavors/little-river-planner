@@ -30,3 +30,6 @@ His words, 7:24 pm on round 4: "i like s2 and s3. this is a conceptual improveme
 **Not drawn:** All houses, House B, the glass house.
 
 `build.py` (set `LRF` for another checkout), `check.py` (every mix of steps and every detail at six windows, 360 to 2560), `shot.py damp-d-110`. Not on a real phone.
+
+## Raised while this was drawn (7:43 pm): "should leaf mold risk be broadened to disease risk, being able to switch between diasese profiles and models"
+Not drawn yet. `js/diseaseweather.js` already holds nine crop-and-disease rules (tomato, cucumber, lettuce, basil). Run on House A's August 2026 as if each crop stood there, nights at the top level of 31: leaf mold 25; tomato gray mold, cucumber downy and basil downy mildew 18 each; lettuce downy mildew 16. All read the same wet hours, so they mostly rise together. Cucumber powdery mildew never fires: it has no weather trigger. Claude's recommendation: "Disease risk", the diseases of the crops standing in that house, worst first, switch between them; one model each, never a choice of models. The leaf mold tile's two-week average is a different measure from that file's leaf mold rule; one has to be picked before a build (#1018).
