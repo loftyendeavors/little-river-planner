@@ -65,6 +65,8 @@ def run(p, mic, line, how=None):
     seen = {"bytes": 0, "loud": 0, "protocols": None, "closed": False, "key": None}
 
     def ticket(route):
+        if line == "never":
+            return   # the service takes the call and does not answer
         seen["key"] = route.request.headers.get("authorization")
         route.fulfill(status=200 if line else 429, headers={"access-control-allow-origin": "*"}, body=json.dumps({"ticket": "hear.1.a.b"}))
 
@@ -109,6 +111,10 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
 
     log, _ = run(p, pause, None)
     check("no live line at all: a second or so of quiet ends the recording", log[-1][0] == "clip" and 1.3 < log[-1][3] < 4.5 and log[-1][4] > 12000, log)
+
+    late = sound(Path(d) / "late.wav", (4.5, 0.5), (25, 0.001))
+    log, _ = run(p, late, "never")
+    check("a line that never opens is given up, and the recording still ends by itself", log[-1][0] == "clip" and log[-1][5] < 9000, log)
 
     log, seen = run(p, talk, listener(10**9), {"finish": 1500})
     check("the press that means finished, and a listener that stays silent: the recording is used", log[-1][0] == "clip" and [x[0] for x in log].count("ended") == 1, log)

@@ -6,7 +6,7 @@
 (root => {
   'use strict';
   const RATE = 16000;                                  // what the listener takes: 16-bit, one channel
-  const LONGEST = 20000, QUIET = 1200, WAIT = 5000;    // milliseconds
+  const LONGEST = 20000, QUIET = 1200, WAIT = 5000, JOIN = 3000;    // milliseconds
   let ctx = null;
 
   /** Safari lets a page make sound only where a press has started it: call this inside the press on the microphone or on "Listen". */
@@ -139,11 +139,12 @@
     };
     const stop = reason => settle(null, typeof reason === 'string' ? reason : undefined);
     const recorded = () => settle(() => clip(wav(held)));
-    // the line is gone: go on recording, and end after a second or so of quiet
+    // the line is gone, or was too slow to open: go on recording, and end after a second or so of quiet
     const drop = () => {
       if (over || lost) return;
       lost = true;
       open = false;
+      line?.close();
       if (off) recorded();
     };
     stop.finish = () => {
@@ -172,10 +173,11 @@
       else if ((quiet += (piece.length / RATE) * 1000) > QUIET) stop.finish();
     }
     async function join() {
+      setTimeout(() => open || drop(), JOIN);
       const got = await call(service, '/hear', ctl.signal);
       if (!got.ok) return drop();
       const { ticket } = await got.json();
-      if (over || off) return drop();
+      if (over || off || lost) return drop();
       line = new root.WebSocket(service.base.replace(/^http/, 'ws') + '/hear', ['scout', ticket]);
       line.onopen = () => {
         if (over || off) return drop();
