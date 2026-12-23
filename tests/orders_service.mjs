@@ -8,15 +8,60 @@ import { callback } from '../worker/orders/connection.mjs';
 
 let env = { BOOK: fakeBucket().bucket, QBO_MAP: { realm: '100', mode: 'sandbox', customers: {}, items: {} },
   QBO_CLIENT_ID: 'test', QBO_CLIENT_SECRET: 'test', QBO_REFRESH_TOKEN: 'test' };
-let sheets = {}, invoice = 1081;
+let sheets = {}, invoice = 1081, nextCust = 50;
+const initialCustomers = () => [
+  { Id: '40', SyncToken: '0', Active: true, DisplayName: 'Guest Kitchen', PrimaryEmailAddr: { Address: 'office@guest.example' },
+    BillAddr: { Line1: '10 Pier Road', City: 'Wellfleet', CountrySubDivisionCode: 'MA', PostalCode: '02667' } },
+  { Id: '41', SyncToken: '0', Active: true, DisplayName: 'HARBOR CAFE LLC', PrimaryEmailAddr: { Address: 'books@harbor.example' },
+    BillAddr: { Line1: 'PO Box 12', City: 'Exampletown', CountrySubDivisionCode: 'MA', PostalCode: '02000' },
+    ShipAddr: { Line1: '34 Harbor Road', City: 'Exampletown', CountrySubDivisionCode: 'MA', PostalCode: '02000' } },
+  { Id: '42', SyncToken: '0', Active: true, DisplayName: 'Dune House' }
+];
+let customers = initialCustomers(), createdByReq = new Map();
 const intuit = async (url, options = {}) => {
-  const u = new URL(url), q = u.searchParams.get('query') || '';
+  const u = new URL(url), q = u.searchParams.get('query') || '', method = options.method || 'GET';
   if (u.pathname.endsWith('/tokens/bearer')) return Response.json({ access_token: 'made-up', refresh_token: 'made-up', expires_in: 3600 });
   if (u.pathname.includes('/companyinfo/')) return Response.json({ CompanyInfo: { CompanyName: 'Example Farm' } });
   if (u.pathname.endsWith('/pdf')) return new Response('%PDF-1.4');
-  if (/from Customer/.test(q)) return Response.json({ QueryResponse: { Customer: [{ Id: '40', DisplayName: 'Guest Kitchen', PrimaryEmailAddr: { Address: 'office@guest.example' } },
-    { Id: '41', DisplayName: 'HARBOR CAFE LLC', PrimaryEmailAddr: { Address: 'books@harbor.example' } }, { Id: '42', DisplayName: 'Dune House' }] } });
-  if (/from Item/.test(q)) return Response.json({ QueryResponse: { Item: [{ Id: '3', Name: 'Vegetables' }, { Id: '4', Name: 'Flowers' }, { Id: '6', Name: 'Microgreens' }] } });
+  if (u.pathname.endsWith('/send')) return Response.json({});
+  const custRead = u.pathname.match(/\/customer\/([1-9]\d*)$/);
+  if (custRead && method === 'GET') {
+    const c = customers.find(x => x.Id === custRead[1]);
+    return c ? Response.json({ Customer: structuredClone(c) }) : new Response('not found', { status: 400 });
+  }
+  if (u.pathname.endsWith('/customer') && method === 'POST') {
+    const b = JSON.parse(options.body), reqId = u.searchParams.get('requestid') || '';
+    if (b.Id) {
+      const c = customers.find(x => x.Id === String(b.Id));
+      if (!c || c.SyncToken !== String(b.SyncToken)) return new Response('stale', { status: 400 });
+      if (b.PrimaryEmailAddr !== undefined) c.PrimaryEmailAddr = b.PrimaryEmailAddr;
+      if (b.BillAddr !== undefined) c.BillAddr = b.BillAddr;
+      c.SyncToken = String(Number(c.SyncToken) + 1);
+      return Response.json({ Customer: structuredClone(c) });
+    }
+    if (reqId && createdByReq.has(reqId)) return Response.json({ Customer: structuredClone(createdByReq.get(reqId)) });
+    if (customers.some(x => x.DisplayName.toLowerCase() === String(b.DisplayName || '').toLowerCase())) return new Response('duplicate', { status: 400 });
+    const made = { Id: String(++nextCust), SyncToken: '0', Active: true, DisplayName: b.DisplayName,
+      ...(b.PrimaryEmailAddr ? { PrimaryEmailAddr: b.PrimaryEmailAddr } : {}), ...(b.BillAddr ? { BillAddr: b.BillAddr } : {}) };
+    customers.push(made);
+    if (reqId) createdByReq.set(reqId, made);
+    return Response.json({ Customer: structuredClone(made) });
+  }
+  if (/from Customer/.test(q)) {
+    const all = /Active IN \(true,\s*false\)/i.test(q);
+    let list = customers.filter(c => all || c.Active !== false);
+    const nameMatch = q.match(/DisplayName\s*=\s*'((?:\\.|[^'])*)'/i);
+    if (nameMatch) {
+      const want = nameMatch[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\').toLowerCase();
+      list = list.filter(c => c.DisplayName.toLowerCase() === want);
+    }
+    return Response.json({ QueryResponse: { Customer: structuredClone(list) } });
+  }
+  if (/from Item/.test(q)) {
+    return Response.json({ QueryResponse: { Item: [
+      { Id: '3', Name: 'Vegetables', Type: 'Service' }, { Id: '4', Name: 'Flowers', Type: 'Service' }, { Id: '6', Name: 'Microgreens', Type: 'Service' }
+    ] } });
+  }
   if (/from Invoice/.test(q) || !options.body) return Response.json({ QueryResponse: {} });
   const b = JSON.parse(options.body);
   return Response.json({ Invoice: { Id: String(++invoice), DocNumber: String(invoice), CustomerRef: b.CustomerRef, TotalAmt: b.Line.reduce((n, l) => n + l.Amount, 0) } });
@@ -29,7 +74,11 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
       sheets = setup;
       reply = { ok: true };
     } else if (books) {
-      env = { BOOK: env.BOOK, ...(books === 'keys' ? { QBO_CLIENT_ID: 'made-up', QBO_CLIENT_SECRET: 'made-up' } : {}) };
+      customers = initialCustomers();
+      createdByReq = new Map();
+      const creds = books === 'keys' ? { QBO_CLIENT_ID: 'made-up', QBO_CLIENT_SECRET: 'made-up' }
+        : books === 'sandbox' ? { QBO_SANDBOX_ID: 'made-up', QBO_SANDBOX_SECRET: 'made-up' } : {};
+      env = { BOOK: env.BOOK, ...creds };
       reply = { ok: true };
     } else if (signedIn) {
       const { pending } = await (await env.BOOK.get('quickbooks/v1')).json();
