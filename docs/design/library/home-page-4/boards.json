@@ -1,0 +1,26 @@
+{
+ "1-phone": [
+  [
+   "boards.js"
+  ],
+  "PHONE4()",
+  1560,
+  1.25
+ ],
+ "2-busiest-day": [
+  [
+   "boards.js"
+  ],
+  "BUSY()",
+  1640,
+  1.25
+ ],
+ "3-your-screens": [
+  [
+   "boards.js"
+  ],
+  "SCREENS()",
+  3620,
+  0.75
+ ]
+}
