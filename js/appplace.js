@@ -219,12 +219,21 @@
       return ids.size > 0 && ops.some(op => !op.kind && op.before && ids.has(op.before.id) &&
         (!op.after || op.after.date !== op.before.date || op.after.bedId !== op.before.bedId));
     }
+    /** Why a planting cannot have been picked on a day, in words; '' when it can. The form says it and the write holds to it. */
+    function pickRefusal(plantingId, date) {
+      const p = state.engine.planting(plantingId), from = p && root.LRFWeek.pickDays(state.engine, p).from;
+      if (!from || date >= from) return '';
+      const start = E.s2d(from);
+      return `${cropLabel(p)} in ${bedLabel(state.engine.bedOf(p.bedId))} was not started until ${day(start)}, ${start.getFullYear()}. Choose that day or later. If it went in earlier, record that day on its card or change its planting date first.`;
+    }
     function recordHarvest(input) {
       const p = state.engine.planting(input.plantingId), product = harvestProducts(p).find(x => x.thing === input.thing && x.unit === input.unit);
       const when = E.s2d(input.date);
       if (!product || !E.validDate(when) || E.d2s(when) !== input.date || input.date > todayText()) return refuse('Choose a planting, its selling unit and a harvest date on or before today.');
       const values = [input.marketable, input.culls];
       if (!input.id || values.some(v => !Number.isFinite(v) || v < 0 || (root.LRFForecast.counted(product.unit) && !Number.isSafeInteger(v))) || !values.some(v => v > 0)) return refuse('Enter a positive harvest quantity. Use whole numbers for items sold by count.');
+      const why = pickRefusal(p.id, input.date);
+      if (why) return refuse(why);
       const before = harvestEntries();
       if (before.some(x => x.id === input.id)) return false;
       const entry = {id:input.id, plantingId:p.id, cropId:p.cropId, date:input.date, name:product.name, unit:product.unit, thing:product.thing,
@@ -580,6 +589,7 @@
       harvestEntries,
       harvestProducts,
       movesHarvestedPlanting,
+      pickRefusal,
       recordHarvest,
       takeBackHarvest,
       runEditRecords,
