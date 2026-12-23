@@ -417,6 +417,332 @@
     }
     return { air, known: directHigh !== undefined && !silent };
   }
+  const FEEL_WORDS = ['dry', 'moist', 'wet', 'soggy'];
+  const FEEL_SHARE = { soggy: 0, wet: 0.15, moist: 0.5, dry: 1.1 };
+  const DEFAULT_ET0_IN = 0.15;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  /** Latest moisture and optional epoch seconds from a book.soilDays summary.soilmoisture array (matching waterseason.js). */
+  function readSoilDayMoisture(arr) {
+    if (!Array.isArray(arr) || !arr.length) {
+      return null;
+    }
+    if (arr.length >= 3) {
+      const latest = finite(arr[2]) ? arr[2] : null;
+      if (latest === null) {
+        return null;
+      }
+      const epochSec = arr.length >= 4 && finite(arr[3]) && arr[3] > 0 ? arr[3] : null;
+      return { value: latest, epochSec };
+    }
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (finite(arr[i])) {
+        return { value: arr[i], epochSec: null };
+      }
+    }
+    return null;
+  }
+  /** Fresh soil moisture meters from book.soil and book.soilDays, driest per valve and per crop (#1012). Raw unmarked Ecowitt % is never read as % usable water. */
+  function soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay) {
+    const placements = Q.activePlacements(seen);
+    if (!placements.length) {
+      return { map: undefined, known: false };
+    }
+    const voids = seen.voids || {};
+    const freshFrom = addDays(day, -1);
+    const inHouse = p => {
+      if (!p || Q.isSteppedOut(p)) {
+        return false;
+      }
+      if (p.gardenId && p.gardenId === gardenId) {
+        return true;
+      }
+      const bed = p.bedId ? eng.bedOf(p.bedId) : null;
+      return Boolean(bed && bed.gardenId === gardenId);
+    };
+    const depletionFor = p => {
+      const crop = here.find(o => o.bedId === p.bedId && o.crop)?.crop || null;
+      return F.depletionP(crop, DEFAULT_ET0_IN * 25.4);
+    };
+    const parseReading = (reading, p, ms, rDay) => {
+      const pFrac = depletionFor(p);
+      const dryLine = Math.round((1 - pFrac) * 100);
+      if (finite(reading.pctUsable) || finite(reading.pctFull)) {
+        const pct = clamp(finite(reading.pctUsable) ? reading.pctUsable : reading.pctFull, 0, 100);
+        return { pctFull: round(pct, 1), dryLine, ready: true, score: pct, ms, rDay, placement: p };
+      }
+      const full = p.marks && p.marks.full;
+      const refill = p.marks && p.marks.refill;
+      if (finite(reading.value) && finite(full?.reading) && finite(refill?.reading) && full.reading > refill.reading) {
+        const fullMs = full.at != null && full.at !== '' ? Date.parse(String(full.at)) : -Infinity;
+        const refillMs = refill.at != null && refill.at !== '' ? Date.parse(String(refill.at)) : -Infinity;
+        const marksValid = (full.at == null || full.at === '' || finite(fullMs))
+          && (refill.at == null || refill.at === '' || finite(refillMs));
+        const marksBefore = finite(ms)
+          ? (fullMs <= ms && refillMs <= ms)
+          : ((!finite(fullMs) || farmDay(fullMs) <= rDay) && (!finite(refillMs) || farmDay(refillMs) <= rDay));
+        if (marksValid && marksBefore) {
+          const pct = clamp(100 * (1 - pFrac * (full.reading - reading.value) / (full.reading - refill.reading)), 0, 100);
+          return { pctFull: round(pct, 1), dryLine, ready: true, score: pct, ms, rDay, placement: p };
+        }
+      }
+      if (typeof reading.feel === 'string' && FEEL_WORDS.includes(reading.feel)) {
+        const score = clamp(100 * (1 - FEEL_SHARE[reading.feel] * pFrac), 0, 100);
+        return { feel: reading.feel, ready: true, score, ms, rDay, placement: p };
+      }
+      if (finite(reading.ratio)) {
+        const feel = F.probeFeel(reading.ratio);
+        if (feel) {
+          const score = clamp(100 * (1 - FEEL_SHARE[feel] * pFrac), 0, 100);
+          return { ratio: reading.ratio, feel, ready: true, score, ms, rDay, placement: p };
+        }
+      }
+      return null;
+    };
+    const byPlacement = new Map();
+    const takeLatest = candidate => {
+      if (!candidate) {
+        return;
+      }
+      const key = candidate.placement.id;
+      const prev = byPlacement.get(key);
+      if (!prev) {
+        byPlacement.set(key, candidate);
+        return;
+      }
+      if (candidate.rDay > prev.rDay) {
+        byPlacement.set(key, candidate);
+      } else if (candidate.rDay === prev.rDay) {
+        const prevMs = finite(prev.ms) ? prev.ms : -Infinity;
+        const nextMs = finite(candidate.ms) ? candidate.ms : -Infinity;
+        if (nextMs > prevMs) {
+          byPlacement.set(key, candidate);
+        }
+      }
+    };
+    for (const [key, r] of Object.entries(seen.soil || {})) {
+      if (!isRow(r) || voids[key] || (r.id && voids[r.id])) {
+        continue;
+      }
+      if (r.kind && r.kind !== 'soilmoisture') {
+        continue;
+      }
+      const hasMoisture = r.kind === 'soilmoisture' || finite(r.pctUsable) || finite(r.pctFull) || finite(r.ratio) || (typeof r.feel === 'string' && FEEL_WORDS.includes(r.feel));
+      if (!hasMoisture) {
+        continue;
+      }
+      const at = r.observedAt !== undefined ? r.observedAt : r.at;
+      const ms = Date.parse(String(at || ''));
+      if (!finite(ms)) {
+        continue;
+      }
+      const rDay = farmDay(ms);
+      if (!rDay || rDay < freshFrom || rDay > day) {
+        continue;
+      }
+      const resolved = Q.resolvePlacement(placements, r, at);
+      if (!resolved || resolved.status === 'conflict' || !resolved.placement || !inHouse(resolved.placement)) {
+        continue;
+      }
+      takeLatest(parseReading(r, resolved.placement, ms, rDay));
+    }
+    const placementCoversDay = (cand, row) => {
+      if (!Q.sameProbeSource(row, cand)) {
+        return false;
+      }
+      if (row.gardenId && cand.gardenId && row.gardenId !== cand.gardenId) {
+        return false;
+      }
+      const startMs = cand.startAt != null && String(cand.startAt).trim() !== '' ? Date.parse(String(cand.startAt)) : NaN;
+      const endMs = cand.endAt != null && String(cand.endAt).trim() !== '' ? Date.parse(String(cand.endAt)) : NaN;
+      if (cand.startAt != null && String(cand.startAt).trim() !== '' && !finite(startMs)) {
+        return false;
+      }
+      if (cand.endAt != null && String(cand.endAt).trim() !== '' && !finite(endMs)) {
+        return false;
+      }
+      if (finite(startMs) && finite(endMs) && endMs <= startMs) {
+        return false;
+      }
+      const dayOfMs = ms => (Q.isLegacyUtcDay && Q.isLegacyUtcDay(row) ? new Date(ms).toISOString().slice(0, 10) : farmDay(ms));
+      if (finite(startMs) && row.date < dayOfMs(startMs)) {
+        return false;
+      }
+      if (finite(endMs) && row.date > dayOfMs(endMs - 1)) {
+        return false;
+      }
+      return true;
+    };
+    for (const [key, row] of Object.entries(seen.soilDays || {})) {
+      if (!isRow(row) || voids[key] || (row.id && voids[row.id])) {
+        continue;
+      }
+      if (!L.validDate(row.date) || !isRow(row.summary) || !Array.isArray(row.summary.soilmoisture)) {
+        continue;
+      }
+      const parsed = readSoilDayMoisture(row.summary.soilmoisture);
+      if (!parsed) {
+        continue;
+      }
+      let p = null;
+      let obsMs = NaN;
+      let rDay = row.date;
+      if (parsed.epochSec !== null) {
+        obsMs = parsed.epochSec * 1000;
+        rDay = Q.isLegacyUtcDay && Q.isLegacyUtcDay(row) ? row.date : (farmDay(obsMs) || row.date);
+        if (!rDay || rDay < freshFrom || rDay > day) {
+          continue;
+        }
+        const resolved = Q.resolvePlacement(placements, row, new Date(obsMs).toISOString());
+        if (!resolved || resolved.status === 'conflict' || !resolved.placement) {
+          continue;
+        }
+        p = resolved.placement;
+      } else {
+        if (rDay < freshFrom || rDay > day) {
+          continue;
+        }
+        const matches = placements.filter(cand => placementCoversDay(cand, row));
+        if (matches.length !== 1) {
+          continue;
+        }
+        p = matches[0];
+      }
+      if (!inHouse(p)) {
+        continue;
+      }
+      takeLatest(parseReading({ value: parsed.value }, p, obsMs, rDay));
+    }
+    if (!byPlacement.size) {
+      return { map: undefined, known: false };
+    }
+    const chosen = {};
+    const scores = {};
+    const takeDriest = (targetKey, m) => {
+      if (!(targetKey in scores) || m.score < scores[targetKey]) {
+        scores[targetKey] = m.score;
+        const entry = { ready: true };
+        if (finite(m.pctFull)) {
+          entry.pctFull = m.pctFull;
+          entry.dryLine = m.dryLine;
+        }
+        if (m.feel) {
+          entry.feel = m.feel;
+        }
+        if (finite(m.ratio)) {
+          entry.ratio = m.ratio;
+        }
+        chosen[targetKey] = entry;
+      }
+    };
+    const houseZoneIds = new Set(zones.map(z => z.id));
+    for (const m of byPlacement.values()) {
+      const bedId = m.placement.bedId;
+      const directZone = Q.zoneOfPlacement(m.placement, seen);
+      if (directZone && houseZoneIds.has(directZone.id)) {
+        takeDriest(directZone.id, m);
+      }
+      for (const z of zones) {
+        if (bedId && z.bedIds.includes(bedId)) {
+          takeDriest(z.id, m);
+        }
+      }
+      for (const o of here) {
+        if (o.bedId !== bedId) {
+          continue;
+        }
+        const mc = F.moveCropOf(eng, o);
+        if (mc) {
+          takeDriest(mc, m);
+        }
+      }
+    }
+    const known = Object.keys(chosen).length > 0;
+    return { map: known ? chosen : undefined, known };
+  }
+  /** Weighted crop Kc standing in a zone's beds on a given day, falling back to 1 when no crop Kc is known. */
+  function zoneKcOn(eng, bedIds, date, link) {
+    let sum = 0;
+    let weight = 0;
+    for (const o of F.occupants(eng, bedIds, date, link)) {
+      const kc = F.kcOn(o.crop, addDays(date, -o.ageDays), o.out, date);
+      if (finite(kc) && kc > 0) {
+        sum += kc * o.weight;
+        weight += o.weight;
+      }
+    }
+    return weight > 0 ? sum / weight : 1;
+  }
+  /** Past watering days for one valve over the last week up to `day` (#1012). Disputed, untimed or unknown-inch runs return null instead of fabricating 0. */
+  function pastWaterDays(ctx, zone, day, areaOf, forecast, link) {
+    const { eng, runs, farmDay } = ctx;
+    const winStart = addDays(day, 1 - SAME_WEEK);
+    const timeOf = group => [group.chosen, ...group.reports].map(r => r.at).find(farmDay);
+    const dayOf = group => farmDay(timeOf(group));
+    const ofValve = runs.filter(group => group.chosen.zoneId === zone.id);
+    const hasNoTime = ofValve.some(group => !dayOf(group)
+      && (group.workConflict || group.chosen.status !== 'Skipped')
+      && !(farmDay(group.reports[0] && group.reports[0].entered) < winStart));
+    if (hasNoTime) {
+      return null;
+    }
+    const mine = ofValve.filter(group => {
+      const d = dayOf(group);
+      return d && d >= winStart && d <= day;
+    });
+    if (!mine.length) {
+      return null;
+    }
+    const appliedByDay = new Map();
+    let firstDay = null;
+    for (const group of mine) {
+      if (group.workConflict) {
+        return null;
+      }
+      const d = dayOf(group);
+      if (!firstDay || d < firstDay) {
+        firstDay = d;
+      }
+      if (group.chosen.status === 'Skipped') {
+        if (!appliedByDay.has(d)) {
+          appliedByDay.set(d, 0);
+        }
+        continue;
+      }
+      const { gallons } = W.water(group);
+      const shares = W.runBeds(group);
+      const beds = shares ? shares.filter(b => b.gpm !== 0).map(b => b.id) : group.chosen.beds;
+      const area = groundOf(beds, areaOf);
+      if (gallons === null || !area) {
+        return null;
+      }
+      appliedByDay.set(d, (appliedByDay.get(d) || 0) + W.inchesOver(gallons, area));
+    }
+    const endDay = appliedByDay.has(day) ? day : (firstDay < day ? addDays(day, -1) : day);
+    const fcByDate = new Map();
+    if (forecast && Array.isArray(forecast.days)) {
+      for (const item of forecast.days) {
+        if (item && typeof item.date === 'string') {
+          fcByDate.set(item.date, item);
+        }
+      }
+    }
+    const fallbackEt0 = forecast && finite(forecast.et0In) && forecast.et0In >= 0
+      ? forecast.et0In
+      : (forecast && finite(forecast.et0Mm) && forecast.et0Mm >= 0 ? forecast.et0Mm / MM_PER_IN : DEFAULT_ET0_IN);
+    const days = [];
+    for (let d = firstDay; d <= endDay; d = addDays(d, 1)) {
+      const fd = fcByDate.get(d);
+      let etcIn;
+      if (fd && finite(fd.etcIn) && fd.etcIn >= 0) {
+        etcIn = fd.etcIn;
+      } else {
+        const et0 = et0FromEntry(fd, d, true) ?? fallbackEt0;
+        etcIn = et0 * zoneKcOn(eng, zone.bedIds, d, link);
+      }
+      days.push({ date: d, etcIn: round(etcIn, 3), appliedIn: round(appliedByDay.get(d) || 0, 3) });
+    }
+    return days.length ? days : null;
+  }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
     const links = opts.links || {};
@@ -447,6 +773,7 @@
     const current = heldNow(kept.season, date, farmDay);
     const state = startOf(kept, book, gardenId, day);
     const houseAirInfo = houseAirOf(opts, gardenId, day, state.lastCheckin);
+    const meterInfo = soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay);
     const pastMoves = A.movesOf(kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
@@ -467,17 +794,23 @@
       const leadRate = consensus && consensus.lead && finite(consensus.lead.inPerHour) ? round(consensus.lead.inPerHour, 3) : null;
       const useConsensusRate = Boolean(consensus && (distinctCrops > 1 || hasAssumed || varyingRates || (plantedBeds > 1 && !rate)) && leadRate > 0);
       const effectiveRate = useConsensusRate ? leadRate : rate;
-      if (effectiveRate) {
-        soil[z.id] = { zone: { inPerHour: effectiveRate } };
+      const days = pastWaterDays(ctx, z, day, areaOf, opts.forecast, links[gardenId]);
+      if (effectiveRate || days) {
+        soil[z.id] = {
+          ...(effectiveRate ? { zone: { inPerHour: effectiveRate } } : {}),
+          ...(days ? { days } : {})
+        };
       }
     }
+    const steeredZones = zones.filter(z => z.occupants.some(o => o.crop));
+    const hasPastWater = steeredZones.length > 0 && steeredZones.every(z => Boolean(soil[z.id] && soil[z.id].days && soil[z.id].days.length));
     const daysIn = crop => Math.max(...here.filter(o => o.crop === crop).map(o => o.ageDays), -1);
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
-    const missing = { walk: !walked, forecast: !opts.forecast, 'house-air': !houseAirInfo.known, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
+    const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day), 'house-air': !houseAirInfo.known, 'soil-meter': !meterInfo.known, 'past-water': !hasPastWater };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
   }
   /** The air targets Houses holds now, as last read back within the week: `night`, `dayHeat` and `day` must be air targets, set points go under names of their own (#480, #665). */
