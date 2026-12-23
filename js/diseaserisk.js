@@ -76,39 +76,39 @@
 
   const SETTINGS = {
     leafMold: {
-      dampMinRhPct: setting(85, '% RH', 'sourced', ['um-lm', 'dw'], 'Damp >= 85% RH.'),
-      dampTempRangeF: setting([50, 90], '°F', 'sourced', ['dw'], 'Active 50–90 °F.'),
-      minObservedHoursPerDay: setting(12, 'hours', 'starting', ['owner'], 'Min valid h/day to scale 24 h damp total.'),
-      windowDays: setting(14, 'days', 'starting', ['um-lm', 'dw'], 'Two-week rolling window (~one 10–12 d round).'),
-      minValidDaysInWindow: setting(10, 'days', 'starting', ['owner'], 'Min valid days of 14 for average.'),
-      highAvgDampHoursPerDay: setting(10, 'hours/day', 'fitted', ['owner'], 'Fitted to House A 2026: >= 10 damp h/day is High.'),
-      mediumAvgDampHoursPerDay: setting(7, 'hours/day', 'starting', ['owner'], '7 to < 10 damp h/day is Medium.'),
-      alertConsecutiveNights: setting(5, 'nights', 'fitted', ['owner'], 'Owner five-night alert line (#1018).'),
-      alertNightMinHours: setting(8, 'hours', 'fitted', ['owner'], 'Owner per-night damp hours (#1018).'),
-      alertReminderDays: setting(7, 'nights', 'starting', ['owner'], 'Weekly reminder cadence (#1018).')
+      dampMinRhPct: setting(85, '% RH', 'sourced', ['um-lm', 'dw'], '>= 85% RH.'),
+      dampTempRangeF: setting([50, 90], '°F', 'sourced', ['dw'], '50–90 °F.'),
+      minObservedHoursPerDay: setting(12, 'hours', 'starting', ['owner'], 'Min valid h/day to scale 24 h.'),
+      windowDays: setting(14, 'days', 'starting', ['um-lm', 'dw'], '2-week window (~1 round).'),
+      minValidDaysInWindow: setting(10, 'days', 'starting', ['owner'], 'Min 10/14 valid days.'),
+      highAvgDampHoursPerDay: setting(10, 'hours/day', 'fitted', ['owner'], 'House A 2026: >= 10 High.'),
+      mediumAvgDampHoursPerDay: setting(7, 'hours/day', 'starting', ['owner'], '7–<10 Medium.'),
+      alertConsecutiveNights: setting(5, 'nights', 'fitted', ['owner'], '5-night alert (#1018).'),
+      alertNightMinHours: setting(8, 'hours', 'fitted', ['owner'], '8 h/night (#1018).'),
+      alertReminderDays: setting(7, 'nights', 'starting', ['owner'], 'Weekly reminder (#1018).')
     },
     grayMold: {
-      tempRangeF: setting([55, 75], '°F', 'sourced', ['um-bot', 'psu-bot', 'uconn-bot'], 'Active 55–75 °F.'),
-      highWetHours: setting(8, 'hours', 'sourced', ['um-bot', 'psu-bot', 'uconn-bot', 'dw'], '>= 8 wet h in 55–75 °F is High.'),
-      mediumWetHours: setting(5, 'hours', 'sourced', ['dw'], '5 to < 8 wet h in 55–75 °F is Medium.')
+      tempRangeF: setting([55, 75], '°F', 'sourced', ['um-bot', 'psu-bot', 'uconn-bot'], '55–75 °F.'),
+      highWetHours: setting(8, 'hours', 'sourced', ['um-bot', 'psu-bot', 'uconn-bot', 'dw'], '>= 8 h High.'),
+      mediumWetHours: setting(5, 'hours', 'sourced', ['dw'], '5–<8 h Medium.')
     },
     septoria: {
-      firstSeasonPoints: setting(35, 'points', 'sourced', ['fast-1978', 'rut-tomcast', 'uconn-eb'], '35 season points gate (Madden 1978, pp. 1355, 1357).'),
-      minDaysInField: setting(35, 'days', 'sourced', ['fast-1978'], 'At least 5 weeks (35 d) in field (Madden 1978).'),
-      rollingWindowDays: setting(7, 'days', 'sourced', ['fast-1978', 'plant-dis-1986'], 'Seven-night rolling sum (CS) of Table 1 points.'),
-      highSevenDayPoints: setting(null, 'points', 'starting', ['fast-1978', 'plant-dis-1986'], 'Left null: Madden 1978 uses >= (not >) with CS >= 14 and CS >= 11 both optimal on tomato (#1206).'),
-      mediumSevenDayPoints: setting(6, 'points', 'starting', ['owner'], '>= 6 pts in 7 nights (after gate) is Medium; <= 5 Low.')
+      firstSeasonPoints: setting(35, 'points', 'sourced', ['fast-1978', 'rut-tomcast', 'uconn-eb'], '35-pt gate (Madden 1978).'),
+      minDaysInField: setting(35, 'days', 'sourced', ['fast-1978'], '5 weeks in field (Madden 1978).'),
+      rollingWindowDays: setting(7, 'days', 'sourced', ['fast-1978', 'plant-dis-1986'], '7-night rolling CS.'),
+      highSevenDayPoints: setting(null, 'points', 'starting', ['fast-1978', 'plant-dis-1986'], 'Null: Madden 1978 uses >= (CS >= 14 or >= 11); High line held open (#1206).'),
+      mediumSevenDayPoints: setting(6, 'points', 'starting', ['owner'], '>= 6 Medium; <= 5 Low.')
     },
     flowerGrayMold: {
-      tempRangeF: setting([55, 65], '°F', 'sourced', ['um-botcf'], 'Cut flower Botrytis 55–65 °F.'),
-      highWetHours: setting(8, 'hours', 'sourced', ['um-botcf'], 'Blooms wet >= 8 h at 55–65 °F is High.')
+      tempRangeF: setting([55, 65], '°F', 'sourced', ['um-botcf'], '55–65 °F.'),
+      highWetHours: setting(8, 'hours', 'sourced', ['um-botcf'], '>= 8 h High.')
     },
     bacterialSpot: {
-      warmthRangeF: setting([75, 86], '°F', 'sourced', ['umn-spot', 'um-bs'], 'Warmth band shown on graph only; always No rule yet.')
+      warmthRangeF: setting([75, 86], '°F', 'sourced', ['umn-spot', 'um-bs'], 'Graph band only; No rule yet.')
     },
-    nearRegions: setting(['MA', 'RI', 'CT', 'LI'], 'regions', 'starting', ['owner'], 'Near = reported this season in MA, RI, CT, or Long Island.'),
+    nearRegions: setting(['MA', 'RI', 'CT', 'LI'], 'regions', 'starting', ['owner'], 'Near = MA, RI, CT, or LI.'),
     coverage: {
-      maxMissingShare: setting(0.5, 'share', 'starting', ['dw', 'owner'], 'Half or more of a night missing without Suits it -> No reading, never Low.')
+      maxMissingShare: setting(0.5, 'share', 'starting', ['dw', 'owner'], '>= 50% missing -> No reading, never Low.')
     }
   };
 
@@ -246,6 +246,7 @@
     const lmMinRh = SETTINGS.leafMold.dampMinRhPct.value;
     const lmTemp = SETTINGS.leafMold.dampTempRangeF.value;
     const spotWarm = SETTINGS.bacterialSpot.warmthRangeF.value;
+    const rhShift = finite(cfg.rhShiftPct) ? cfg.rhShiftPct : 0;
     let dayObservedTempHours = 0;
     let dayObservedRhHours = 0;
     let dayDampRaw = 0;
@@ -254,7 +255,7 @@
     let dayMaxTempF = null;
     for (const b of byHour.values()) {
       const tMean = b.t.length ? b.t.reduce((a, v) => a + v, 0) / b.t.length : null;
-      const rhMean = b.rh.length ? b.rh.reduce((a, v) => a + v, 0) / b.rh.length : null;
+      const rhMean = b.rh.length ? clamp(b.rh.reduce((a, v) => a + v, 0) / b.rh.length + rhShift, 0, 100) : null;
       if (tMean !== null) {
         dayObservedTempHours += 1;
         dayMinTempF = dayMinTempF === null ? tMean : Math.min(dayMinTempF, tMean);
@@ -495,7 +496,7 @@
         const rec = typeof cfg.engine.crop === 'function' ? cfg.engine.crop(o.cropId) : null;
         const key = matchCropKey(`${o.crop || ''} ${(rec && rec.kind) || ''} ${(rec && rec.name) || ''} ${o.cropId || ''}`);
         if (key) {
-          add(key, { bedId: o.bedId || null, planted: finite(o.ageDays) ? addIsoDays(planDate, -Math.max(0, Math.round(o.ageDays))) : null, out: isIsoDate(o.out) ? o.out : null, varietyId: o.varietyId || null });
+          add(key, { bedId: o.bedId || null, planted: isIsoDate(o.planted) ? o.planted : (finite(o.ageDays) ? addIsoDays(planDate, -Math.max(0, Math.round(o.ageDays))) : null), out: isIsoDate(o.out) ? o.out : null, varietyId: o.varietyId || null });
         }
       }
       return byCrop;
@@ -562,9 +563,9 @@
       const rhRaw = rhAtTempForDewPoint(t2, dp2);
       const rh2 = rhRaw === null ? n.rh : Math.min(n.rh, rhRaw);
       const out = { ...raw };
-      const tKey = 'tempF' in raw ? 'tempF' : ('temp' in raw ? 'temp' : (typeof raw.t === 'number' ? 't' : 'tempF'));
+      const tKey = finite(raw.tempF) ? 'tempF' : (finite(raw.temp) ? 'temp' : (finite(raw.t) ? 't' : 'tempF'));
       out[tKey] = round(t2, 1);
-      out['hum' in raw && !('rh' in raw) ? 'hum' : 'rh'] = round(rh2, 1);
+      out[finite(raw.rh) ? 'rh' : (finite(raw.hum) ? 'hum' : 'rh')] = round(rh2, 1);
       return out;
     });
   }
@@ -838,12 +839,10 @@
       });
       let lmStep = null;
       if (stepSim && lmRoll.avg !== null && !stepSim.base.noHumiditySensor && stepSim.base.nightStatus !== 'sensor-silent') {
-        const past14 = Array.from({ length: 14 }, (_, i) => dayMap.get(addIsoDays(date, i - 13))).filter(s => s && finite(s.dayDampHours)).map(s => s.dayDampHours);
+        const last7 = Array.from({ length: 7 }, (_, i) => dayMap.get(addIsoDays(date, i - 6))).filter(s => s && finite(s.dayDampHours)).map(s => s.dayDampHours);
         const cut = Math.max(0, stepSim.base.rh85Hours - stepSim.after.rh85Hours);
-        const r7 = past14.slice(-7);
-        const asIsDay = r7.length ? r7.reduce((a, b) => a + b, 0) / r7.length : lmRoll.avg;
-        const kept7 = past14.slice(7);
-        const avgWith = v => kept7.length ? round((kept7.reduce((a, b) => a + b, 0) + v * 7) / (kept7.length + 7), 1) : round(v, 1);
+        const asIsDay = last7.length ? last7.reduce((a, b) => a + b, 0) / last7.length : lmRoll.avg;
+        const avgWith = v => last7.length ? round((last7.reduce((a, b) => a + b, 0) + v * 7) / (last7.length + 7), 1) : round(v, 1);
         const asIsAhead = avgWith(asIsDay);
         const proj = avgWith(Math.max(0, asIsDay - cut));
         const pLv = combineLevel(proj >= lmH - EPS ? 'suits' : proj >= lmM - EPS ? 'partly' : 'no', lmAb);
@@ -852,6 +851,8 @@
       const lmMiss = ['2027 resistance.', 'Second canopy RH sensor.'];
       if (lmRoll.avg === null) {
         lmMiss.unshift(`Need >= ${SETTINGS.leafMold.minValidDaysInWindow.value}/14 days (have ${lmRoll.validDays}).`);
+      } else if (noReading) {
+        lmMiss.unshift(today && today.sensorNote ? today.sensorNote : 'No humidity reading tonight.');
       } else if (partialMissing && today.nightMissingNote) {
         lmMiss.unshift(today.nightMissingNote);
       }
@@ -902,10 +903,13 @@
         const a7 = Math.max(0, sept.sevenDayPoints + delta);
         const aS = Math.max(0, sept.seasonPoints + delta);
         const aNo = stepSim.after.noHumiditySensor || stepSim.after.nightStatus === 'sensor-silent';
-        const aLv = combineLevel(septStOf(a7, aS, sept.daysInField, aS >= sFirst && sept.daysInField >= sMinD, aNo, stepSim.after.halfMissing), sAb);
-        sStep = { applied: true, moved: a7 !== sept.sevenDayPoints || aLv.level !== sLv.level, beforeLevel: sLv.level, afterLevel: aLv.level, beforeFigure: sept.sevenDayPoints, afterFigure: a7, sentence: `Dry leaves keep week at ${a7} pts (${aLv.level}).` };
+        const aSt = septStOf(a7, aS, sept.daysInField, aS >= sFirst && sept.daysInField >= sMinD, aNo, stepSim.after.halfMissing);
+        const aLv = combineLevel(aSt, sAb);
+        const bFig = sSt === 'no-reading' ? null : sSt === 'too-early' ? sept.seasonPoints : sept.sevenDayPoints;
+        const aFig = aSt === 'no-reading' ? null : aSt === 'too-early' ? aS : a7;
+        sStep = { applied: true, moved: aFig !== bFig || aLv.level !== sLv.level, beforeLevel: sLv.level, afterLevel: aLv.level, beforeFigure: bFig, afterFigure: aFig, sentence: aFig === null ? NO_RD_TX : `Dry leaves keep count at ${aFig} pts (${aLv.level}).` };
       }
-      const sMiss = ['High line null: Madden 1978 uses >= with CS >= 14 and >= 11 both optimal (#1206).', 'Nights only.', 'No farm dates.'];
+      const sMiss = ['High line null: Madden 1978 uses >= (CS >= 14 or >= 11); High line held open (#1206).', 'Nights only.', 'No farm dates.'];
       if (sept.planted === null) {
         sMiss.unshift('Planting date needed.');
       }
