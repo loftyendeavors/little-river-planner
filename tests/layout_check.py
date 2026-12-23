@@ -288,7 +288,7 @@ with sync_playwright() as pw:
               const sr = s && drawn(s) ? s.getBoundingClientRect() : null;
               const card = hook('card');
               const inputs = card ? [...card.querySelectorAll('button.gc-cell')].map(el => el.getBoundingClientRect()).filter(r => r.height > 0) : [];
-              const covers = !!(sr && inputs.some(ir => ir.top < sr.bottom && ir.bottom > sr.top && ir.left < sr.right && ir.right > sr.left));
+              const covers = !!(sr && inputs.some(ir => ir.top < sr.bottom && Math.min(ir.bottom, card.getBoundingClientRect().bottom) > Math.max(sr.top, ir.top) && ir.left < sr.right && ir.right > sr.left));
               return { drawn: !!sr, inVp: !!sr && sr.top >= 0 && sr.bottom <= innerHeight + 1, covers };
             })()""")
             pg.evaluate("LRFApp.undo()")

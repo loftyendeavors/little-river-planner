@@ -108,6 +108,7 @@
     saidEl.hidden = true;
     saidEl.dataset.state = 'idle';
     clear(saidEl);
+    if (fullHeight()) place();   // the card takes its height back
   }
   function placeSaid() {
     if (!saidEl || saidEl.hidden || !card || !card.isConnected || card.classList.contains('leaving')) return;
@@ -122,7 +123,9 @@
       : [];
     const foot = (fullHeight() ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12) - s.top;
     const hgt = saidEl.offsetHeight;
-    const below = Math.round(c.bottom - s.top + 8);
+    // a card at full height reaches the window's foot: it ends above the answer for as long as that stands, so no figure is under it
+    if (fullHeight() && !docked()) card.style.maxHeight = Math.max(160, Math.round(foot - (c.top - s.top) - hgt - 8)) + 'px';
+    const below = Math.round(card.getBoundingClientRect().bottom - s.top + 8);
     const top = Math.max(Math.round(c.top - s.top), Math.min(below, Math.round(foot - hgt)));
     saidEl.style.top = top + 'px';
   }
@@ -196,7 +199,7 @@
       } else {
         add(el, h('span', { dataset: { hook: 'card-said-text' } }, h('b', 'Not changed'), ` · ${last.text}`));
       }
-    } else { el.dataset.state = 'idle'; el.hidden = true; return; }
+    } else { el.dataset.state = 'idle'; el.hidden = true; if (fullHeight()) place(); return; }
     el.hidden = false;
     placeSaid();
     const at = change ? last.at : said.at;
