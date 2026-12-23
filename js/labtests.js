@@ -42,6 +42,19 @@
     water: 'water',
   });
   const RENEWAL_MONTHS = 12;
+  const READING_WORDS = Object.freeze({
+    low: 'Low',
+    'in-range': 'In range',
+    high: 'High',
+  });
+  const WORD_ALIASES = Object.freeze({
+    low: 'low',
+    'in-range': 'in-range',
+    'in range': 'in-range',
+    in_range: 'in-range',
+    ok: 'in-range',
+    high: 'high',
+  });
 
   const ANALYTE_ALIASES = Object.freeze({
     ph: 'ph',
@@ -268,23 +281,108 @@
     return true;
   }
 
+  function wordKey(raw) {
+    if (isNonTextObj(raw)) {
+      return '';
+    }
+    return WORD_ALIASES[normText(raw)] || '';
+  }
+
+  function cleanRange(raw) {
+    if (raw == null) {
+      return null;
+    }
+    let loRaw;
+    let hiRaw;
+    if (Array.isArray(raw)) {
+      if (raw.length !== 2) {
+        throw Error('Enter the lab range as low and high numbers, low below high.');
+      }
+      loRaw = raw[0];
+      hiRaw = raw[1];
+    } else if (isObj(raw)) {
+      loRaw = raw.low;
+      hiRaw = raw.high;
+    } else {
+      throw Error('Enter the lab range as low and high numbers, low below high.');
+    }
+    const lo = numeric(loRaw);
+    const hi = numeric(hiRaw);
+    if (lo === null || hi === null || lo < 0 || hi <= lo) {
+      throw Error('Enter the lab range as low and high numbers, low below high.');
+    }
+    return [lo, hi];
+  }
+
+  function sameRange(a, b) {
+    if (!a && !b) {
+      return true;
+    }
+    if (!a || !b) {
+      return false;
+    }
+    return Math.abs(a[0] - b[0]) <= 1e-6 && Math.abs(a[1] - b[1]) <= 1e-6;
+  }
+
+  function readingWord(r) {
+    if (!isObj(r)) {
+      return '';
+    }
+    if (Array.isArray(r.range) && r.range.length === 2) {
+      const lo = numeric(r.range[0]);
+      const hi = numeric(r.range[1]);
+      const n = numeric(r.value);
+      if (lo !== null && hi !== null && lo >= 0 && hi > lo && n !== null) {
+        return n < lo ? 'low' : n > hi ? 'high' : 'in-range';
+      }
+    }
+    return wordKey(r.word);
+  }
+
   function reading(raw) {
     if (!isObj(raw)) {
       throw Error('Each lab reading needs what was tested and a value.');
     }
     const analyte = reqText(raw.analyte, 'what was tested');
+    const rawWord = raw.word == null ? '' : cleanText(raw.word, 'the lab word');
+    const word = rawWord ? wordKey(rawWord) : '';
+    if (rawWord && !word) {
+      throw Error('Choose the lab word: low, in range or high.');
+    }
+    const range = cleanRange(raw.range);
     let value;
     if (typeof raw.value === 'number') {
       if (!Number.isFinite(raw.value)) {
         throw Error('Enter a reading value as the lab printed it.');
       }
       value = String(raw.value);
+    } else if (raw.value == null || (typeof raw.value === 'string' && raw.value.trim() === '')) {
+      if (!word) {
+        throw Error('Enter a reading value.');
+      }
+      value = '';
     } else {
       value = reqText(raw.value, 'a reading value');
     }
+    if (range && word) {
+      const n = numeric(value);
+      if (n !== null) {
+        const fromRange = n < range[0] ? 'low' : n > range[1] ? 'high' : 'in-range';
+        if (fromRange !== word) {
+          throw Error('Choose a lab word that agrees with the value and range.');
+        }
+      }
+    }
     const unit = cleanText(raw.unit, 'the unit');
     const method = cleanText(raw.method, 'the extraction method or stage');
-    return { analyte, value, unit, method };
+    const out = { analyte, value, unit, method };
+    if (range) {
+      out.range = range;
+    }
+    if (word) {
+      out.word = word;
+    }
+    return out;
   }
 
   function cleanReplaces(raw) {
@@ -359,6 +457,9 @@
     const readings = [];
     for (const raw of fields.readings) {
       const item = reading(raw);
+      if (item.value === '' && kind !== 'tissue' && kind !== 'sap') {
+        throw Error('Enter a reading value.');
+      }
       const aKey = analyteKey(item.analyte);
       const uKey = unitKey(item.unit, aKey);
       const mKey = normText(item.method);
@@ -369,6 +470,9 @@
       if (existing) {
         if (!sameValue(existing.value, item.value)) {
           throw Error(`Two readings in the same test disagree on ${item.analyte} (${existing.value} vs ${item.value}).`);
+        }
+        if ((existing.word || '') !== (item.word || '') || !sameRange(existing.range, item.range)) {
+          throw Error(`Two readings in the same test disagree on ${item.analyte}.`);
         }
         continue;
       }
@@ -532,12 +636,24 @@
   // ── reading saved tests together with legacy labReports and labs without mutating the book ──
 
   function copyReading(r) {
-    return {
+    const out = {
       analyte: isNonTextObj(r?.analyte) ? '' : String(r?.analyte == null ? '' : r.analyte).trim(),
       value: isNonTextObj(r?.value) ? '' : String(r?.value == null ? '' : r.value).trim(),
       unit: isNonTextObj(r?.unit) ? '' : String(r?.unit == null ? '' : r.unit).trim(),
       method: isNonTextObj(r?.method) ? '' : String(r?.method == null ? '' : r.method).trim(),
     };
+    if (Array.isArray(r?.range) && r.range.length === 2) {
+      const lo = numeric(r.range[0]);
+      const hi = numeric(r.range[1]);
+      if (lo !== null && hi !== null && lo >= 0 && hi > lo) {
+        out.range = [lo, hi];
+      }
+    }
+    const word = wordKey(r?.word);
+    if (word) {
+      out.word = word;
+    }
+    return out;
   }
 
   function readingMatchesForReconcile(a, b) {
@@ -1253,7 +1369,10 @@
   const api = {
     KINDS,
     RENEWAL_MONTHS,
+    READING_WORDS,
     kindKey,
+    wordKey,
+    readingWord,
     isSoil,
     validDate,
     addMonths,

@@ -1805,7 +1805,7 @@
       h('div.le-tools',
         h('button.le-tool', { type: 'button', id: 'leNew', 'aria-pressed': String(S.tool === 'block'), onclick: () => setTool('block') }, h('b', 'New garden…'), h('small', 'Drag a block on the map; beds fill it')),
         h('button.le-tool', { type: 'button', id: 'leTape', 'aria-pressed': String(S.tool === 'tape'), onclick: () => setTool('tape') }, h('b', 'Measure…'), h('small', `A distance on the ${ph()}, and its scale`))),
-      topsPart(),
+      topsPart() || '',   // null with no soil bed, which a plain append writes out as a word
       h('p.lib-meta', 'Gardens'), list,
       h('p.lib-hint', 'Click a garden to pick all of it. Shift-click adds another.'));
     // what is picked is kept in sight in the list, as it is on the map
