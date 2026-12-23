@@ -265,6 +265,9 @@ faults = {
          "was.totalRows !== is.totalRows || Math.abs(was.rowSp - is.rowSp) > 1e-6",
          "was.totalRows !== is.totalRows",
          "releasing a row keeps drip line places, while changing row spacing drops them"),
+        ("a change from elsewhere in the step keeps the drip line places", "bedlines.js",
+         "for (const p of beforeEng.plan.plantings) {", "for (const p of []) {",
+         "a count or a row change that comes from elsewhere in the step"),
     ],
     "page": [
         ("a planting's panel has no lines", "panels.js",
