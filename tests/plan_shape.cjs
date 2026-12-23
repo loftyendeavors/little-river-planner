@@ -361,6 +361,11 @@
     'lrfNext.waterFeed.dosatrons.*.at': 'null|object',     // #703: place on the farm map, unknown until placed
     'lrfNext.waterFeed.dosatrons.*.at.x': 'number',
     'lrfNext.waterFeed.dosatrons.*.at.y': 'number',
+    'lrfNext.waterFeed.dosatrons.*.recipe': 'null|object', // #856: a pair's own pounds a gallon at 1:200; taken whole with its Dosatron
+    'lrfNext.waterFeed.dosatrons.*.recipe.a': 'map',
+    'lrfNext.waterFeed.dosatrons.*.recipe.a.*': 'number',
+    'lrfNext.waterFeed.dosatrons.*.recipe.b': 'map',
+    'lrfNext.waterFeed.dosatrons.*.recipe.b.*': 'number',
     'lrfNext.waterFeed.waters': 'map',
     'lrfNext.waterFeed.waters.*': 'object whole',
     'lrfNext.waterFeed.waters.*.alkalinity': 'null|number',
