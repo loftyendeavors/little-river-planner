@@ -35,20 +35,22 @@
       const tray = gridOf(l);
       if (!tray) { rest.push(l); continue; }
       const g = l.group || null, key = g ? 'g:' + g.id : 'l:' + l.key;
-      if (!sets.has(key)) sets.set(key, { tray, n: whole(g ? g.trays : l.batch.trays), off: (g && g.trayOffset) || 0, of: (g && g.of) || 0, wool: l.kind === 'rockwool', parts: [], base: g && g.set ? 'g:' + g.set : key.endsWith('|open') ? key.slice(0, -5) : key });
+      if (!sets.has(key)) sets.set(key, { tray, n: whole(g ? g.trays : l.batch.trays), off: (g && g.trayOffset) || 0, of: (g && g.of) || 0, wool: l.kind === 'rockwool', parts: [] });
       // a line that shares trays was told its rows (js/sowview.js); one sown by itself starts its own tray at row 1
       sets.get(key).parts.push({ line: l, from: g && Number.isInteger(l.rowsFrom) ? l.rowsFrom : 0, to: g && Number.isInteger(l.rowsTo) ? l.rowsTo : l.batch.rowsSown });
     }
     const maxOf = new Map();
-    for (const set of sets.values()) {
+    for (const [key, set] of sets) {
       const per = set.tray.rows, used = Math.max(Math.ceil(Math.max(...set.parts.map(p => p.to)) / per), 1);
       set.used = used;
-      maxOf.set(set.base, Math.max(maxOf.get(set.base) || 0, used + set.off, set.of));
+      const base = key.endsWith('|open') ? key.slice(0, -5) : key;
+      maxOf.set(base, Math.max(maxOf.get(base) || 0, used + set.off, set.of));   // a set sown over days says its last tray's number itself (js/engine.js)
     }
     const trays = [];
-    for (const set of sets.values()) {
+    for (const [key, set] of sets) {
       const per = set.tray.rows, cols = set.tray.columns, off = set.off, used = set.used;
-      const total = maxOf.get(set.base) || (used + off);
+      const base = key.endsWith('|open') ? key.slice(0, -5) : key;
+      const total = maxOf.get(base) || (used + off);
       for (let k = 0; k < used; k++) {
         const a = k * per, b = a + per, parts = [];
         for (const p of set.parts) {

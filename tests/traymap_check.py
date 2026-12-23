@@ -1085,7 +1085,7 @@ with sync_playwright() as p:
           and abs(pl_read["mix"] - 0.11) < 1e-6
           and len(pl_read["trays"]) == 1
           and pl_read["trays"][0]["at"] == 1 and pl_read["trays"][0]["of"] == 2
-          and pl_read["trays"][0]["parts"] == [[1, 8], [9, 12]]   # in the order Tasks lists them,
+          and pl_read["trays"][0]["parts"] == [[1, 8], [9, 12]],   # in the order Tasks lists them
           pl_read)
     pg_pl.context.close()
 
@@ -1116,14 +1116,15 @@ with sync_playwright() as p:
       const all = LRFSowView.figures().list, of = all.find(x => x.members.some(m => m.p.id === 'p0197')).group.set;
       const lines = all.filter(l => l.group && l.group.set === of), dt = LRFTrayMap.dayTrays(lines), need = LRFTrayMap.materials(lines, null, 0);
       return { days: dt.trays.map(t => [...new Set(t.parts.map(p => p.line.doneOn || 'open'))]), rows: dt.trays.flatMap(t => t.parts.map(p => t.at + ':' + p.from)), at: dt.trays.map(t => t.at),
-        sown: ['p0246', 'p0239', 'p0197'].map(id => { const l = lines.find(x => x.members.some(m => m.p.id === id)); return [l.rowsFrom, l.rowsTo]; }), sheets: need.sheets };
+        sown: ['p0246', 'p0239', 'p0197'].map(id => { const l = lines.find(x => x.members.some(m => m.p.id === id)); return [l.rowsFrom, l.rowsTo]; }), sheets: need.sheets, open: ['p0218', 'p0253'].map(id => { const l = lines.find(x => x.members.some(m => m.p.id === id)), per = l.group.tray.rows, t = Math.floor(l.rowsFrom / per); return [LRFTrayMapView.plantingTrays(id).textContent, `Sheet ${t + 1}, rows ${l.rowsFrom - t * per + 1}–${l.rowsTo - t * per}`]; }) };
     }"""
     second_day = pg_set.evaluate(read_days)
     pg_set.clock.set_fixed_time("2027-04-08T10:00:00")
     third_day = pg_set.evaluate(read_days)
-    check("#1048 (browser): the same set on the third morning: every sheet drawn is of one day, no row is given twice, the sown ones have not moved and the sheets to fill are the sheets drawn",
+    check("#1048 (browser): the same set on the third morning: every sheet drawn is of one day, no row is given twice, the sown ones have not moved the sheets to fill are the sheets drawn, and the drawn rows are the rows told",
           all(len(x) == 1 for x in third_day["days"]) and len(set(third_day["rows"])) == len(third_day["rows"]) and len(set(third_day["at"])) == len(third_day["at"])
-          and third_day["sown"] == second_day["sown"] and len(third_day["at"]) > 3 and third_day["sown"][:2] == seen_set[0]["rows"][:2] and third_day["sheets"] == len(third_day["at"]), [second_day, third_day])
+          and third_day["sown"] == second_day["sown"] and len(third_day["at"]) > 3 and third_day["sown"][:2] == seen_set[0]["rows"][:2] and third_day["sheets"] == len(third_day["at"])
+          and all(drawn == told for x in (second_day, third_day) for drawn, told in x["open"]) and second_day["open"] != third_day["open"], [second_day, third_day])
     pg_set.context.close()
 
     # #1064: recording late Jul 3 pair (p0021 + p0022) on Jul 4 stays apart from unsown Jul 4 p0080 (4 trays, 0.44 cu ft mix, no 17-row empty gap)
