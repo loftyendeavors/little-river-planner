@@ -78,7 +78,7 @@ faults = {
         ("leak backdated repair drops legacy task tick fallback", "farmcore.js", "(tick && tick.at === row.fixedAt && isDayStr(tick.on) ? tick.on : null)", "null", "backdated drip repair"),
         ("leak backdated repair ignores farm timezone in countedDays", "farmcore.js", "lostWater(book, zoneId, x.at, tz)", "lostWater(book, zoneId, x.at)", "backdated drip repair"),
         ("a house set by hand is let go by a later walk", "farmweek.js",
-         "...(mode === 'hand' ? { mode, until } : {})", "", "a week kept with only its lever"),
+         "...(mode === 'hand' ? { mode, until } : {}), ", "", "a week kept with only its lever"),
         ("a job tapped is a walk", "farmweek.js",
          "date, read: read.length > 0,", "date, read: true,", "a job tapped or a squeeze alone"),
         ("a past squeeze is a walk", "farmweek.js",
@@ -460,7 +460,7 @@ faults = {
     # #1011: one steering move a house a week. The joined-up check (one_move_test.cjs) and the engine's own lines.
     "move": [
         ("a failed move is forgotten after a week", "farmweek.js", "A.movesOf(kept.season).filter(m => m.week < kept.week)", "A.movesOf(kept.season).filter(m => m.week < kept.week).slice(-1)", "three weeks running"),
-        ("a failed move is never free again", "farmcore.js", "answered === false && !left && same", "answered === false && same", "once the crop has read Balanced"),
+        ("a failed move is never free again", "farmcore.js", "answered === false && !left && same", "answered === false && same", "what a kept move did"),
         ("a slow move is judged after one walk", "farmcore.js", ".slow ? 2 : 1;", ".slow ? 1 : 1;", "three weeks running"),
         ("a move is judged however long after", "farmcore.js", "daysBetween(own.date, judge.date) <= 14 * wait", "true", "what a kept move did"),
         ("a new planting inherits a failed move", "farmcore.js", "answered === false && !left && same", "answered === false && !left", "what a kept move did"),
@@ -473,6 +473,7 @@ faults = {
         ("slow growth moves the air while a crop waits", "farmcore.js", "!up.length && !off.length && !disagree.length", "!up.length", "pace: clusters below"),
         ("slow growth warms a house already too hot", "farmcore.js", "        off: c => settlingReason(c) || hotHouseReason(c)\n      }\n    ],\n    fast:", "        off: settlingReason\n      }\n    ],\n    fast:", "slow growth with every crop"),
         ("a pace names the crop that is on its pace", "farmcore.js", "x.pace === read.pace", "x.pace !== read.pace", "digest: a move names"),
+        ("a pace step takes the low end of its range", "farmcore.js", "(value[0] + value[1]) / 2 : value", "value[0] : value", "pace: clusters below"),
         ("three days last the week", "farmcore.js", "(!first.lands.days || first.lands.days.includes(date))", "true", "three days, then back"),
         ("a water move leans every valve", "farmcore.js", "steering('water') && acting.lands.zoneId === z.id", "steering('water')", "crops that pull apart: full size"),
         ("a hand move is not on To do", "farmcore.js", "if (steering('hand') || (", "if ((", "a hand move"),
