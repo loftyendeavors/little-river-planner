@@ -390,8 +390,34 @@
     const out = [...figures().list.filter(seen).map(l => make(l, l.kind, true)), ...jobs().filter(l => (!l.passed || l.skipped) && seen(l)).map(l => make(l, l.section, false))];
     // by day, then by kind; within a kind the lists' own order stands, which keeps sowings that share trays together
     out.forEach((t, i) => { t.at = i; });
-    out.sort((a, b) => a.due.localeCompare(b.due) || ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.at - b.at);
-    taskCache.set(eng, out);
+    out.sort((a, b) => a.due.localeCompare(b.due) || (a.half === 'field' && b.half === 'field' ? byGround(a, b) : 0) || ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.at - b.at);
+    // a bed is pulled out before it is planted again, whatever its place in the area
+    const fixed = [];
+    for (let i = 0, j = 0; i < out.length; i = j) {
+      while (j < out.length && sameArea(out[i], out[j])) j++;
+      fixed.push(...(out[i].half === 'field' ? groundFirst(out.slice(i, j)) : out.slice(i, j)));
+      if (j === i) fixed.push(out[j++]);
+    }
+    taskCache.set(eng, fixed);
+    return fixed;
+  }
+  // ── field work, by where it is (#758) ──
+  const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+  const areaOf = t => t.line.garden || (shownMembers(t.line)[0] || t.line.members[0]).r.g;
+  const sameArea = (a, b) => a.half === 'field' && b.half === 'field' && a.due === b.due && areaOf(a).id === areaOf(b).id;
+  const firstBed = t => shownMembers(t.line).map(m => String(m.r.b.bed)).sort(natural)[0] || '';
+  /** The plan's own order of gardens, then the beds of one in natural order: Tower 9 before Tower 10. */
+  function byGround(a, b) {
+    const g = areaOf(a), k = areaOf(b);
+    return (g.order || 0) - (k.order || 0) || natural(g.name, k.name) || natural(g.id, k.id) || natural(firstBed(a), firstBed(b));
+  }
+  function groundFirst(list) {
+    const out = [], beds = t => shownMembers(t.line).map(m => m.r.b.id);
+    for (const t of list) {
+      const mine = t.id === 'out' ? new Set(beds(t)) : null;
+      const at = mine ? out.findIndex(x => x.id !== 'out' && beds(x).some(b => mine.has(b))) : -1;
+      out.splice(at < 0 ? out.length : at, 0, t);
+    }
     return out;
   }
   const byKey = key => tasks().find(t => t.key === key) || null;
@@ -758,12 +784,89 @@
   const tally = rows => { const f = fillFigures(rows); return [jobCount(rows.length), f && f.trays ? plural(f.trays, 'tray') : '', f && f.sheets ? plural(f.sheets, 'rockwool sheet') : ''].filter(Boolean).join(' · '); };
   /** "Mark all done" on Late and on Today, once a group has three tasks or more. Late ones are asked one day for all of them. */
   const ALL_FROM = 3;
-  const allButton = (rows, all) => all && rows.length >= ALL_FROM && rows.every(isOpen)
+  // field jobs have no "Mark all done": each work area has a named button of its own (areaRows)
+  const allButton = (rows, all) => all && rows.length >= ALL_FROM && rows.every(t => isOpen(t) && t.half !== 'field')
     ? h('button.tk-all', { type: 'button', dataset: { act: 'all', keys: JSON.stringify(rows.map(t => t.key)), hook: 'tasks-mark-all' } }, 'Mark all done') : null;
   function group(label, cls, rows, stock, now, all, bare) {
     if (!rows.length) return null;
-    const kids = [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? jobCount(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), withShares(rows, stock, now)];
+    const kids = [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? jobCount(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), all ? listRows(rows, stock, now) : withShares(rows, stock, now)];
     return onNursery() ? h('div.tk-day-jobs', kids) : kids;   // a day stays whole where the days stand in two columns
+  }
+  const AREA_VERB = { direct: 'Sow', plant: 'Plant', move: 'Move out', out: 'Pull out' };
+  /** What a count of ground is called: towers, containers, beds, or places where it is more than one of them. */
+  const groundKind = r => (r.tw ? 'tower' : r.ct ? 'container' : 'bed');
+  const groundWord = (kinds, n) => { const one = new Set(kinds).size === 1 ? kinds[0] : 'place'; return `${num(n)} ${one}${n === 1 ? '' : 's'}`; };
+  /**
+   * Today's and Late's field rows under a line for each day's work area, with a button for the jobs of one kind there that are
+   * free to do, two or more of them. A job whose bed is not free is never in it: it keeps its warning and is ticked by itself.
+   */
+  function areaRows(rows, stock, now) {
+    const runs = [];
+    for (const t of rows) {
+      const last = runs[runs.length - 1];
+      if (last && sameArea(last[0], t)) last.push(t); else runs.push([t]);
+    }
+    let any = false;
+    const out = runs.map(run => {
+      const kinds = [...new Set(run.map(t => t.id))];
+      const buttons = kinds.map(id => {
+        const free = run.filter(t => t.id === id && !bedText(t));
+        if (free.length < 2) return null;
+        const jobs = free.flatMap(t => t.line.open.map(m => {
+          const kind = t.sow ? m.s.kind : t.line.kind, word = groundKind(m.r), bed = String(m.r.b.bed).replace(/^(bed|tower|container)s?\s+/i, '');
+          return { id: m.p.id, kind, ground: m.r.b.id, word, name: `${cap(word)} ${bed}`, due: t.due };
+        }));
+        const grounds = new Map(jobs.map(j => [j.ground, j.word]));
+        any = true;
+        return h('button.tk-all', { type: 'button', dataset: { act: 'area', jobs: JSON.stringify(jobs), hook: 'tasks-area-all' } },
+          `${kinds.length > 1 ? AREA_VERB[id] : 'Finish'} ${groundWord([...grounds.values()], grounds.size)}`);
+      });
+      return { run, buttons };
+    });
+    if (!any) return withShares(rows, stock, now);
+    return out.map(({ run, buttons }) => [h('div.tk-area', { dataset: { hook: 'tasks-area' } },
+      h('span.tk-area-name', areaOf(run[0]).name, run[0].due < now ? h('i', ` · ${shortDay(run[0].due)}`) : null), buttons), withShares(run, stock, now)]);
+  }
+  /** The rows of a group or of Late: field work by its areas, everything else as it was. */
+  const listRows = (rows, stock, now) => (rows.length && rows.every(t => t.half === 'field' && isOpen(t)) ? areaRows(rows, stock, now) : withShares(rows, stock, now));
+  const andList = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
+  /**
+   * The jobs a button named, looked up again as the plan stands now (another device may have changed it): those still open and
+   * free are recorded, and each one left out is said with why.
+   */
+  function stillFree(drawn) {
+    const eng = App.state.engine, open = new Map(), keep = [], left = [];
+    for (const t of tasks()) if (t.half === 'field' && isOpen(t)) for (const i of t.items()) open.set(`${i.id}|${i.kind}`, t);
+    for (const j of drawn) {
+      const t = open.get(`${j.id}|${j.kind}`), p = eng.planting(j.id);
+      const why = t ? (t.due !== j.due ? ['was put off', 'were put off'] : bedText(t) ? ['has its bed taken now', 'have their beds taken now'] : null)
+        : !p ? ['was removed from the plan', 'were removed from the plan']
+          : SL.doneDate(p, j.kind) ? ['was already recorded', 'were already recorded']
+            : Week.skipOf(p, j.kind) ? ['was skipped', 'were skipped'] : ['is no longer on the list', 'are no longer on the list'];
+      if (why) left.push({ ...j, why }); else keep.push({ ...j, key: t.key, plants: t.line.open.find(m => m.p.id === j.id).r.plants || 0 });
+    }
+    return { keep, left };
+  }
+  const leftText = left => {
+    const by = new Map();
+    for (const j of left) { if (!by.has(j.why[0])) by.set(j.why[0], { why: j.why, names: new Set() }); by.get(j.why[0]).names.add(j.name); }
+    return [...by.values()].map(x => `${andList([...x.names])} ${x.why[x.names.size === 1 ? 0 : 1]}.`).join(' ');
+  };
+  /** "8 towers done, 288 plants", or "7 of 8 towers done, 252 plants. Tower 12 was already recorded." */
+  function areaHead(drawn, keep, left, done) {
+    const normKind = k => (k === 'out' ? 'flip' : k), did = new Set(done.done.map(r => `${r.id}|${normKind(r.kind)}`));
+    const not = new Set([...left, ...keep.filter(j => !did.has(`${j.id}|${normKind(j.kind)}`))].map(j => j.ground));
+    const all = new Map(drawn.map(j => [j.ground, j.word])), n = all.size - not.size, plants = keep.filter(j => did.has(`${j.id}|${normKind(j.kind)}`)).reduce((sum, j) => sum + j.plants, 0);
+    return `${n < all.size ? `${num(n)} of ` : ''}${groundWord([...all.values()], all.size)} done${plants ? `, ${plural(plants, 'plant')}` : ''}${left.length ? `. ${leftText(left)}` : ''}`;
+  }
+  /** A press on an area's button: recorded at once; late work is asked its day first, as a late tick is. */
+  function finishArea(drawn) {
+    const { keep, left } = stillFree(drawn), now = App.today();
+    if (!keep.length) { UI.toast(`Nothing recorded. ${leftText(left)}`); render(); return; }
+    const keys = [...new Set(keep.map(j => j.key))];
+    if (seedWaiting(keys.map(byKey))) return;
+    if (keep.some(j => j.due < now)) { openPop('all', null, null, keys); ui.pop.area = drawn; return; }
+    ui.open = null; ui.adjust = null; finishAll(keys, now, false, drawn);
   }
   const groupTrays = (g, list) => (root.LRFTrayMap ? root.LRFTrayMap.groupTrays(g, list) : whole(g.trays));
   /** The line above sowings that share trays: how many trays remain, and how they are filled. Each row then says its own tray and rows. */
@@ -854,7 +957,7 @@
         h('button.tk-late-btn', { type: 'button', 'aria-expanded': String(open), dataset: { act: 'late', half: id, hook: 'tasks-late' } },
           h('span.tk-sec-name', 'Late'), h('span.tk-sec-n', lateFigures(rows)), CHEV()),
         open ? allButton(rows, true) : null),
-      open ? h('div.tk-late-rows' + (lateArrive === id ? '.arrive' : ''), { dataset: { hook: 'tasks-late-rows' } }, withShares(rows, stock, now)) : null);
+      open ? h('div.tk-late-rows' + (lateArrive === id ? '.arrive' : ''), { dataset: { hook: 'tasks-late-rows' } }, listRows(rows, stock, now)) : null);
   }
   /**
    * What today holds for a half, decided in this one place from every task of it due today, wherever and whenever it was recorded
@@ -1262,12 +1365,16 @@
   /** The box "The later jobs were done that day too" is offered where a planting in these rows has its sowing and a later job. */
   const sowingAndLater = rows => { const sown = new Set(rows.filter(t => t.sow).flatMap(t => t.items().map(i => i.id))); return rows.some(t => !t.sow && t.items().some(i => sown.has(i.id))); };
   /** "Mark all done": the tasks of one group recorded on one day, as one step with Undo, and what that did said once. */
-  function finishAll(keys, date, together) {
+  function finishAll(keys, date, together, drawn) {
     // "each": every task on the day it was due, so that nothing moves; otherwise all of them on the one day chosen
-    const each = date === 'each', list = keys.map(byKey).filter(t => t && isOpen(t)), items = list.flatMap(t => t.items().map(i => (each ? { ...i, date: t.due } : i)));
+    // `drawn`: an area button's jobs, looked up again; only those still open and free are recorded
+    const area = drawn ? stillFree(drawn) : null, wanted = area && new Set(area.keep.map(j => `${j.id}|${j.kind}`));
+    const each = date === 'each', list = (area ? [...new Set(area.keep.map(j => j.key))] : keys).map(byKey).filter(t => t && isOpen(t));
+    const itemsOf = t => t.items().filter(i => !wanted || wanted.has(`${i.id}|${i.kind}`));
+    const items = list.flatMap(t => itemsOf(t).map(i => (each ? { ...i, date: t.due } : i)));
     if (each) date = App.today();
-    if (!items.length) return;
-    const taskItems = list.map(t => ({ t, items: t.items() }));
+    if (!items.length) { if (area) UI.toast(`Nothing recorded. ${leftText(area.left)}`); return; }
+    const taskItems = list.map(t => ({ t, items: itemsOf(t) }));
     const now = App.today(), before = where(items.map(i => i.id)), ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date: i.date || date })));
     const done = App.recordWork(items, { date, follow: true, together });
     if (!done) return;
@@ -1276,7 +1383,7 @@
     const succeeded = taskItems.filter(x => x.items.some(i => doneSet.has(`${i.id}|${normKind(i.kind)}`)));
     const count = succeeded.length || done.done.length;
     const allSowings = succeeded.length > 0 && succeeded.every(x => x.t.sow);
-    const head = done.waiting.length
+    const head = area ? areaHead(drawn, area.keep, area.left, done) : done.waiting.length
       ? `${plural(count, allSowings ? 'sowing' : 'task')} ${date === now ? 'today' : shortDay(date)} · ${waitingText(done.waiting)}`
       : allSowings && !each
         ? `${plural(count, 'sowing')} completed${date === now ? '' : ' ' + shortDay(date)}`
@@ -1284,7 +1391,7 @@
     const moved = movedText(before, list.every(t => t.id === 'plant' || t.id === 'direct')), said = closes.after(), sown = said.n;
     UI.toast([head, groundText(was, ids, done.overlaps),
       seedSummaryText(done.seedSummary, null),
-      said.text, ...moved, !moved.length && !sown ? 'nothing else moves' : '',
+      said.text, ...moved, !moved.length && !sown && !area ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : '',
       done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
@@ -1618,7 +1725,7 @@
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
     if (p.bench) { root.LRFTraysView.benchesOn(k, true); return; }
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
-    if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k, p.together); render(); return; }
+    if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k, p.together, p.area); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }
     if (p.mode === 'delay') { ui.open = null; ui.adjust = null; delayTo(t, k); render(); return; }
     if (row) row.classList.remove('pending');
@@ -2007,6 +2114,7 @@
     else if (act === 'cal') openPop('go', null, el.id);
     else if (act === 'tab') { ui.tab = el.dataset.half; ui.scope = ui.tab; keepPrefs(); render(); }
     else if (act === 'print') printWeek(figures(), ui.week);
+    else if (act === 'area') { try { finishArea(JSON.parse(el.dataset.jobs)); } catch (_) { /* a list that cannot be read is left alone */ } }
     else if (act === 'all') { try { markAll(JSON.parse(el.dataset.keys), el); } catch (_) { /* a list of keys that cannot be read is left alone */ } }
     else if (act === 'upweek') { viewWeek(el.dataset.week); const top = host => host && host.parentElement && host.parentElement.scrollTo && host.parentElement.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); top($('swWrap')); }
     else if (act === 'more') openPop('more', null, el.id);

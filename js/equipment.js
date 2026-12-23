@@ -537,6 +537,383 @@
     const voids = book?.voids || {};
     return Object.values(map).filter(p => p && p.id && !voids[p.id]);
   }
+  const DEEP_METER_DEPTH_IN = 12;
+  const MARK_KINDS = ['full', 'refill'];
+  function isDeepMeter(placement) {
+    if (!placement || placement.depthIn == null || placement.depthIn === '') {
+      return false;
+    }
+    const depth = decimal(placement.depthIn);
+    return Number.isFinite(depth) && depth >= DEEP_METER_DEPTH_IN;
+  }
+  function isCalendarDay(text) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!m) {
+      return false;
+    }
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    return y >= 2000 && dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  }
+  function normalizeDay(raw, timeZone = DEFAULT_TIME_ZONE) {
+    if (raw instanceof Date) {
+      const ms = raw.getTime();
+      return Number.isFinite(ms) ? farmDayOf(ms, timeZone) : null;
+    }
+    if (typeof raw === 'number') {
+      return Number.isFinite(raw) ? farmDayOf(raw, timeZone) : null;
+    }
+    if (typeof raw !== 'string') {
+      return null;
+    }
+    const text = raw.trim();
+    if (!text) {
+      return null;
+    }
+    if (isCalendarDay(text)) {
+      return text;
+    }
+    if (!TZ_SUFFIX_RE.test(text)) {
+      return null;
+    }
+    const ms = Date.parse(text);
+    if (!Number.isFinite(ms) || ms < Date.UTC(2000, 0, 1)) {
+      return null;
+    }
+    return farmDayOf(ms, timeZone);
+  }
+  function parseMarkReading(raw) {
+    if (raw == null || typeof raw === 'boolean' || typeof raw === 'object') {
+      throw Error('Enter a sensor reading between 0 and 100%.');
+    }
+    if (typeof raw === 'string' && raw.trim() === '') {
+      throw Error('Enter a sensor reading between 0 and 100%.');
+    }
+    const value = decimal(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      throw Error('Enter a sensor reading between 0 and 100%.');
+    }
+    const rounded = Number(value.toFixed(4));
+    return Object.is(rounded, -0) ? 0 : rounded;
+  }
+  function markEntryMs(at) {
+    if (typeof at !== 'string') {
+      return NaN;
+    }
+    const text = at.trim();
+    if (!TZ_SUFFIX_RE.test(text)) {
+      return NaN;
+    }
+    return Date.parse(text);
+  }
+  function readValidMark(raw, kind, timeZone) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return null;
+    }
+    if (raw.reading == null || typeof raw.reading === 'boolean' || typeof raw.reading === 'object') {
+      return null;
+    }
+    if (typeof raw.reading === 'string' && raw.reading.trim() === '') {
+      return null;
+    }
+    const reading = decimal(raw.reading);
+    if (!Number.isFinite(reading) || reading < 0 || reading > 100) {
+      return null;
+    }
+    const day = normalizeDay(raw.at, timeZone);
+    if (!day) {
+      return null;
+    }
+    const at = typeof raw.at === 'string' ? raw.at.trim() : day;
+    const rounded = Number(reading.toFixed(4));
+    return {
+      kind,
+      reading: Object.is(rounded, -0) ? 0 : rounded,
+      at,
+      day,
+      ms: markEntryMs(at)
+    };
+  }
+  function markEntriesOf(marks, timeZone = DEFAULT_TIME_ZONE) {
+    if (!marks || typeof marks !== 'object' || Array.isArray(marks)) {
+      return [];
+    }
+    const byKey = new Map();
+    const put = entry => {
+      if (!entry) {
+        return;
+      }
+      const key = entry.kind + '|' + entry.day;
+      const prev = byKey.get(key);
+      if (!prev) {
+        byKey.set(key, entry);
+        return;
+      }
+      if (Number.isFinite(entry.ms) && Number.isFinite(prev.ms)) {
+        if (entry.ms >= prev.ms) {
+          byKey.set(key, entry);
+        }
+        return;
+      }
+      byKey.set(key, entry);
+    };
+    if (Array.isArray(marks.history)) {
+      for (const item of marks.history) {
+        if (!item || !MARK_KINDS.includes(item.kind)) {
+          continue;
+        }
+        put(readValidMark(item, item.kind, timeZone));
+      }
+    }
+    for (const kind of MARK_KINDS) {
+      if (marks[kind] != null) {
+        put(readValidMark(marks[kind], kind, timeZone));
+      }
+    }
+    return [...byKey.values()].sort((a, b) =>
+      a.day.localeCompare(b.day) || (a.kind === b.kind ? 0 : a.kind === 'full' ? -1 : 1)
+    );
+  }
+  function activeMarksOn(entries, day) {
+    let full = null;
+    let refill = null;
+    for (const e of entries) {
+      if (e.day > day) {
+        continue;
+      }
+      if (e.kind === 'full') {
+        full = e;
+      } else if (e.kind === 'refill') {
+        refill = e;
+      }
+    }
+    return { full, refill };
+  }
+  function assertMarkOrder(entries) {
+    const days = [...new Set(entries.map(e => e.day))].sort();
+    for (const d of days) {
+      const { full, refill } = activeMarksOn(entries, d);
+      if (full && refill && refill.reading >= full.reading) {
+        throw Error('Refill mark must be lower than the full mark.');
+      }
+    }
+  }
+  function packMarks(entries) {
+    if (!entries.length) {
+      return null;
+    }
+    const sorted = entries.slice().sort((a, b) =>
+      a.day.localeCompare(b.day) || (a.kind === b.kind ? 0 : a.kind === 'full' ? -1 : 1)
+    );
+    let latestFull = null;
+    let latestRefill = null;
+    for (const e of sorted) {
+      if (e.kind === 'full') {
+        latestFull = e;
+      } else if (e.kind === 'refill') {
+        latestRefill = e;
+      }
+    }
+    const out = {};
+    if (latestFull) {
+      out.full = { reading: latestFull.reading, at: latestFull.at };
+    }
+    if (latestRefill) {
+      out.refill = { reading: latestRefill.reading, at: latestRefill.at };
+    }
+    const latestCount = (latestFull ? 1 : 0) + (latestRefill ? 1 : 0);
+    if (sorted.length > latestCount) {
+      out.history = sorted.map(e => ({ kind: e.kind, reading: e.reading, at: e.at }));
+    }
+    return out;
+  }
+  function optionalMarks(raw, ctx = {}) {
+    if (raw == null || raw === '') {
+      return null;
+    }
+    if (typeof raw !== 'object' || Array.isArray(raw)) {
+      throw Error('Enter meter marks with full and refill readings.');
+    }
+    const tz = farmTimeZone(ctx.timeZone ?? ctx.plan);
+    const byKey = new Map();
+    const ingest = (item, kind) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw Error('Enter each meter mark with reading and date.');
+      }
+      const reading = parseMarkReading(item.reading);
+      const at = parseSince(item.at, kind + ' mark date', ctx);
+      const day = normalizeDay(at, tz);
+      const entry = { kind, reading, at, day, ms: markEntryMs(at) };
+      byKey.set(kind + '|' + day, entry);
+    };
+    if (raw.history !== undefined && raw.history !== null) {
+      if (!Array.isArray(raw.history)) {
+        throw Error('Meter mark history must be a list.');
+      }
+      for (const item of raw.history) {
+        if (!item || typeof item !== 'object' || Array.isArray(item) || !MARK_KINDS.includes(item.kind)) {
+          throw Error("Choose 'full' or 'refill' for each meter mark.");
+        }
+        ingest(item, item.kind);
+      }
+    }
+    for (const kind of MARK_KINDS) {
+      if (raw[kind] != null) {
+        ingest(raw[kind], kind);
+      }
+    }
+    const entries = [...byKey.values()].sort((a, b) =>
+      a.day.localeCompare(b.day) || (a.kind === b.kind ? 0 : a.kind === 'full' ? -1 : 1)
+    );
+    assertMarkOrder(entries);
+    return packMarks(entries);
+  }
+  /**
+   * Record a full or refill mark on an active open probe placement (#801 part 1).
+   * Redoing a mark on a later day keeps earlier marks in history so earlier days do not change.
+   * Exported as setMark (not markMeter or markProbe) so screens stay read-only until part 2 updates js/merge.js.
+   */
+  function setMark(book, placementId, kind, input, ctx = {}) {
+    if (!MARK_KINDS.includes(kind)) {
+      throw Error("Choose 'full' or 'refill' for a meter mark.");
+    }
+    const current = book || {};
+    const prior = !current.voids?.[placementId] ? current.probePlacements?.[placementId] : null;
+    if (!prior) {
+      throw Error('The active probe placement could not be found.');
+    }
+    if (prior.endAt != null) {
+      throw Error('Cannot mark a meter placement that has already ended.');
+    }
+    const reading = parseMarkReading(input?.reading);
+    const at = parseSince(input?.at, kind + ' mark date', ctx);
+    const tz = farmTimeZone(ctx.timeZone ?? ctx.plan);
+    const day = normalizeDay(at, tz);
+    const existing = markEntriesOf(prior.marks, tz);
+    const byKey = new Map();
+    for (const e of existing) {
+      byKey.set(e.kind + '|' + e.day, e);
+    }
+    byKey.set(kind + '|' + day, { kind, reading, at, day, ms: markEntryMs(at) });
+    const entries = [...byKey.values()].sort((a, b) =>
+      a.day.localeCompare(b.day) || (a.kind === b.kind ? 0 : a.kind === 'full' ? -1 : 1)
+    );
+    assertMarkOrder(entries);
+    const marks = packMarks(entries);
+    const updated = { ...prior, marks };
+    const nextBook = {
+      ...current,
+      probePlacements: { ...current.probePlacements, [prior.id]: updated }
+    };
+    return { book: nextBook, placement: updated, mark: { kind, reading, at }, undoBook: current };
+  }
+  /**
+   * Meter scale bands on a given farm day for a crop depletion fraction p (#801 rule 2).
+   * Returns { source: 'meter' | 'table', markedOn, pct(reading) } (with active full/refill when source is 'meter').
+   */
+  function bandsFor(placement, day, p, opts = {}) {
+    const fallback = { source: 'table', markedOn: null, pct: () => null };
+    if (!placement || typeof placement !== 'object') {
+      return fallback;
+    }
+    const pVal = decimal(p);
+    if (!Number.isFinite(pVal) || pVal <= 0 || pVal > 1) {
+      return fallback;
+    }
+    const tz = farmTimeZone(opts.timeZone ?? opts.plan);
+    const targetDay = normalizeDay(day, tz);
+    if (!targetDay) {
+      return fallback;
+    }
+    const entries = markEntriesOf(placement.marks, tz);
+    if (!entries.length) {
+      return fallback;
+    }
+    const { full, refill } = activeMarksOn(entries, targetDay);
+    if (!full || !refill || full.reading <= refill.reading) {
+      return fallback;
+    }
+    const fullVal = full.reading;
+    const refillVal = refill.reading;
+    const span = fullVal - refillVal;
+    const markedOn = full.day >= refill.day ? full.day : refill.day;
+    function pct(reading) {
+      if (reading == null || typeof reading === 'boolean' || typeof reading === 'object') {
+        return null;
+      }
+      if (typeof reading === 'string' && reading.trim() === '') {
+        return null;
+      }
+      const s = decimal(reading);
+      if (!Number.isFinite(s)) {
+        return null;
+      }
+      const raw = 100 - pVal * 100 * (fullVal - s) / span;
+      const clamped = Math.max(0, Math.min(100, raw));
+      const out = Number(clamped.toFixed(6));
+      return Object.is(out, -0) ? 0 : out;
+    }
+    return {
+      source: 'meter',
+      markedOn,
+      full: fullVal,
+      refill: refillVal,
+      pct
+    };
+  }
+  /** List active shallow meter placements still needing full and refill marks on day (deep meters >= 12 in are excluded). */
+  function unmarked(book, day, opts = {}) {
+    if (!book || typeof book !== 'object') {
+      return [];
+    }
+    const tz = farmTimeZone(opts.timeZone ?? opts.plan);
+    const hasDay = day !== undefined && day !== null;
+    const targetDay = hasDay ? normalizeDay(day, tz) : null;
+    if (hasDay && !targetDay) {
+      return [];
+    }
+    const out = [];
+    for (const p of activePlacements(book)) {
+      if (isDeepMeter(p)) {
+        continue;
+      }
+      if (targetDay) {
+        const startDay = normalizeDay(p.startAt, tz);
+        if (!startDay || startDay > targetDay) {
+          continue;
+        }
+        if (p.endAt != null) {
+          const endDay = normalizeDay(p.endAt, tz);
+          if (!endDay || endDay <= targetDay) {
+            continue;
+          }
+        }
+        if (bandsFor(p, targetDay, 0.5, { timeZone: tz }).source === 'meter') {
+          continue;
+        }
+      } else {
+        if (p.endAt != null) {
+          continue;
+        }
+        const entries = markEntriesOf(p.marks, tz);
+        const latestDay = entries.length ? entries[entries.length - 1].day : null;
+        if (latestDay && bandsFor(p, latestDay, 0.5, { timeZone: tz }).source === 'meter') {
+          continue;
+        }
+      }
+      out.push(p);
+    }
+    const spotRank = s => (s === 'door' ? 0 : s === 'middle' ? 1 : s === 'back' ? 2 : 3);
+    out.sort((a, b) =>
+      String(a.gardenId || '').localeCompare(String(b.gardenId || '')) ||
+      String(a.bedId || '').localeCompare(String(b.bedId || '')) ||
+      (spotRank(a.spot) - spotRank(b.spot)) ||
+      String(a.id || '').localeCompare(String(b.id || ''))
+    );
+    return out;
+  }
   function placementRecord(input, ctx = {}) {
     const data = input || {};
     const gateway = gatewayName(data.gateway);
@@ -585,6 +962,7 @@
     const atUpdatedAt = optionalMarkStamp(data.atUpdatedAt, 'map point time');
     const steppedOut = optionalSteppedOut(data.steppedOut, ctx);
     const steppedOutAt = optionalMarkStamp(data.steppedOutAt, 'step-out time');
+    const marks = optionalMarks(data.marks, ctx);
     const depthIn = optionalMeasure(data.depthIn, 'probe depth', 72);
     const distanceTapeIn = optionalMeasure(data.distanceTapeIn, 'distance from drip tape', 120);
     const startAt = parseInstant(data.startAt, 'placement start time', ctx);
@@ -617,6 +995,7 @@
       atUpdatedAt,
       steppedOut,
       steppedOutAt,
+      marks,
       depthIn,
       distanceTapeIn,
       startAt,
@@ -686,6 +1065,7 @@
       atUpdatedAt: null,
       steppedOut: null,
       steppedOutAt: null,
+      marks: null,
       depthIn: nextInput?.depthIn ?? null,
       distanceTapeIn: nextInput?.distanceTapeIn ?? null,
       note: nextInput?.note ?? null,
@@ -2097,6 +2477,11 @@
     zonesForBed,
     zoneOfPlacement,
     activePlacements,
+    DEEP_METER_DEPTH_IN,
+    isDeepMeter,
+    setMark,
+    bandsFor,
+    unmarked,
     placementRecord,
     placeProbe,
     moveProbe,
