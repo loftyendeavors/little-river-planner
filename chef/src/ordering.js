@@ -4,6 +4,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g,c => '&#'+c.charCode
 const sum = items => items.reduce((n,l) => n+Math.floor(((l.final ?? l.approved ?? l.amount ?? l.requested)*l.cents+500)/1000),0)
 const cash = n => '$'+(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 const dateLabel = day => new Date(day+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})
+const weekLabel = week => new Date(week+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'UTC'})
 const mon = day => {
   const d = new Date(day)
   d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7)
@@ -14,6 +15,12 @@ const PLURAL = {head:'heads',bunch:'bunches',stem:'stems',pint:'pints',tray:'tra
 // The calendar passes its own words, so bok choy is a head here too.
 let unitWord = (l,n) => n===1 ? l.unit : PLURAL[l.unit] || l.unit
 const amountLabel = (l,n) => (n/1000)+' '+unitWord(l,n/1000)
+export function askNote(row,pick,week,most,desired) {
+  const crop = (pick ? pick.name+' ' : '') + (row.kind==='micro' ? row.name+' microgreens' : row.name.toLowerCase())
+  const what = desired ? amountLabel(row,desired)+' of '+crop : (most>0 ? 'more '+crop : crop)
+  const offer = most>0 ? 'The page offers '+amountLabel(row,most)+'.' : 'None left to order this week.'
+  return 'Could we get '+what+' for the week of '+weekLabel(week)+'? '+offer
+}
 export function orderProgress(o) {
   const adjusted = o.lines.some(l=>(l.approved ?? l.requested)<l.requested)
   const weighed = o.lines.some(l=>l.final!=null && l.final!==(l.approved ?? l.requested))
@@ -60,7 +67,7 @@ export async function receiptKey(path) {
   return 'lrf-pending:'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
 }
 
-export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
+export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
   host.classList.add('co')
   let data, day, phase = 'shop', cart = [], note = '', busy = false, error = '', receipt = ''
   let pending = null, focusRow = preferred?.row
@@ -68,6 +75,8 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   let checked = false
   let problem = null
   let watch = null
+  const asked = new Map()
+  const askIds = new Map()
   function remember(request) {
     if (!recoveryKey) return
     try {
@@ -75,6 +84,45 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
       else sessionStorage.removeItem(recoveryKey)
     } catch {
       // Private browsing may disable storage. The in-memory request still works.
+    }
+  }
+  const askStoreKey = () => recoveryKey ? recoveryKey.replace('lrf-pending:','lrf-ask:') : ''
+  function readAskIds() {
+    const key = askStoreKey()
+    if (!key) return {}
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key)||'null')
+      if (saved && saved.expires>Date.now() && saved.ids && typeof saved.ids==='object') return saved.ids
+      sessionStorage.removeItem(key)
+    } catch { /* Private browsing may disable storage. */ }
+    return {}
+  }
+  function writeAskIds(ids) {
+    const key = askStoreKey()
+    if (!key) return
+    try {
+      if (Object.keys(ids).length) sessionStorage.setItem(key,JSON.stringify({expires:Date.now()+86400000,ids}))
+      else sessionStorage.removeItem(key)
+    } catch { /* Private browsing may disable storage. */ }
+  }
+  function askIdFor(aKey,text) {
+    const sig = aKey+'|'+text
+    let id = askIds.get(sig)
+    if (!id) {
+      const saved = readAskIds()
+      id = typeof saved[sig]==='string' && /^[a-f0-9-]{36}$/i.test(saved[sig]) ? saved[sig] : crypto.randomUUID()
+      askIds.set(sig,id)
+      saved[sig] = id
+      writeAskIds(saved)
+    }
+    return id
+  }
+  function clearAskId(aKey,text) {
+    const sig = aKey+'|'+text
+    const saved = readAskIds()
+    if (sig in saved) {
+      delete saved[sig]
+      writeAskIds(saved)
     }
   }
   async function recover() {
@@ -93,7 +141,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
         if (!catalog) return remember(null)
         const lines = order.items.map(l=>{
           const row = catalog.find(r=>r.row===l.row && r.unit===l.unit)
-          return row && {...l,name:row.name,variety:row.varieties.find(v=>v.id===l.variant)?.name || ''}
+          return row && {...l,name:row.name,variety:(row.varieties||[]).find(v=>v.id===l.variant)?.name || ''}
         })
         if (lines.some(l=>!l)) return remember(null)
         day = order.day
@@ -108,9 +156,26 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
     }
   }
   const variant = new Map()
+  const rowKey = row => row.row+'|'+row.unit
   const rows = () => data?.weeks.find(w => w.week === mon(day))?.items || []
-  const remaining = row => row.remaining - cart.filter(x => x.row === row.row).reduce((n,x) => n+x.amount,0)
-  const current = row => cart.find(x => x.row === row.row && x.variant === (variant.get(row.row)||''))
+  const choice = (row,id = variant.get(rowKey(row))||'') => id ? (row.varieties||[]).find(v => v.id===id) || null : null
+  const priceOf = (row,pick) => pick?.cents ?? row.cents
+  const minOf = (row,pick) => pick?.min ?? row.min
+  const offered = (row,pick) => Math.max(0,Math.min(row.remaining,pick?.remaining ?? row.remaining))
+  const cropRemaining = row => row.remaining - cart.filter(x => x.row === row.row && x.unit === row.unit).reduce((n,x) => n+x.amount,0)
+  const remaining = (row,id = variant.get(rowKey(row))||'') => {
+    const cropLeft = cropRemaining(row)
+    if (!id) return cropLeft
+    const pick = choice(row,id)
+    if (!pick) return 0
+    if (pick.remaining == null) return cropLeft
+    const used = cart.filter(x => x.row === row.row && x.unit === row.unit && x.variant === id).reduce((n,x) => n+x.amount,0)
+    return Math.min(cropLeft,pick.remaining - used)
+  }
+  const current = row => {
+    const id = variant.get(rowKey(row))||''
+    return cart.find(x => x.row === row.row && x.unit === row.unit && x.variant === id)
+  }
   const $ = s => host.querySelector(s)
   const step = row => row.unit === 'lb' || row.unit === 'oz' ? 500 : 1000
   const move = () => {
@@ -120,25 +185,42 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
   }
   const button = (key,text,extra='') => `<button type="button" data-do="${key}" ${extra}>${text}</button>`
   function card(row,i) {
-    const chosen = variant.get(row.row) || ''
-    const pick = row.varieties.find(x => x.id === chosen)
+    const key = rowKey(row)
+    const chosen = variant.get(key) || ''
+    const pick = choice(row,chosen)
     const src = photo(row,pick?.id)
-    const wrong = problem?.row===row.row ? problem : null
+    const wrong = problem?.key===key && problem?.variant===chosen ? problem : null
+    const min = minOf(row,pick)
+    const cents = priceOf(row,pick)
     const amount = current(row)?.amount || 0
-    const left = remaining(row)
-    const inc = amount ? step(row) : Math.ceil(row.min/step(row))*step(row)
+    const left = Math.max(0,remaining(row,chosen))
+    const most = amount + left
+    const inc = amount ? step(row) : Math.ceil(min/step(row))*step(row)
+    const aKey = mon(day)+'|'+key+'|'+chosen
+    const noteState = asked.get(aKey)
+    const sending = noteState?.status === 'sending'
+    const foot = wrong
+      ? `<div class="co-foot"><small id="co-wrong-${i}" class="co-wrong" role="alert">${esc(wrong.text)}</small>${ask && wrong.ask
+          ? button('ask',sending ? 'Sending…' : 'Ask for '+esc(amountLabel(row,wrong.ask)),`class="co-link co-ask"${sending?' disabled':''}`) : ''}</div>`
+      : `<div class="co-foot"><small>${most<=0 ? 'None left to order this week' : `Up to ${esc(amountLabel(row,left))} more this week${!amount && min>step(row)?' · min '+min/1000:''}`}</small>${ask
+          ? (noteState?.status==='sent'
+              ? '<small class="co-status" role="status">Asked. The farm will answer.</small>'
+              : button('ask',sending ? 'Sending…' : 'Ask for more',`class="co-link"${sending?' disabled':''}`))
+          : ''}</div>`
+    const pendingText = noteState?.status==='error' ? askNote(row,pick,mon(day),offered(row,pick),wrong?.ask||0) : ''
+    const askError = noteState?.status==='error' && noteState.text===pendingText ? `<small class="co-wrong" role="alert">${esc(noteState.error)}</small>` : ''
+    const varieties = row.varieties || []
     return `<article class="co-card${amount?' co-in':''}" data-i="${i}">
       ${src ? `<img src="${esc(src)}" alt="">` : '<div class="co-blank"></div>'}
-      <div class="co-pad"><div class="co-title"><b>${esc(row.name)}</b><span>${cash(row.cents)}/${esc(unitWord(row,1))}</span></div>
-      ${row.varieties.length ? `<select aria-label="${esc(row.name)} variety"><option value="">Farm’s choice</option>
-        ${row.varieties.map(v => `<option value="${esc(v.id)}" ${chosen===v.id?'selected':''}>${esc(v.name)}</option>`).join('')}</select>`
+      <div class="co-pad"><div class="co-title"><b>${esc(row.name)}</b><span>${cash(cents)}/${esc(unitWord(row,1))}</span></div>
+      ${varieties.length ? `<select aria-label="${esc(row.name)} variety"><option value="">Farm’s choice</option>
+        ${varieties.map(v => `<option value="${esc(v.id)}" ${chosen===v.id?'selected':''}>${esc(v.name)}</option>`).join('')}</select>`
         : '<small class="co-type">Farm’s choice</small>'}
       <div class="co-step">
         ${button('less','−',`aria-label="Remove ${esc(row.name)}" ${!amount?'disabled':''}`)}
-        <label><input aria-label="${esc(row.name)} quantity" type="number" step="${step(row)/1000}" min="0" max="${(amount+left)/1000}" value="${esc(wrong?wrong.value:amount/1000)}" inputmode="${step(row)<1000?'decimal':'numeric'}" ${wrong?`aria-invalid="true" aria-describedby="co-wrong"`:''}> ${esc(unitWord(row,amount/1000||2))}</label>
+        <label><input aria-label="${esc(row.name)} quantity" type="number" step="${step(row)/1000}" min="0" max="${most/1000}" value="${esc(wrong?wrong.value:amount/1000)}" inputmode="${step(row)<1000?'decimal':'numeric'}" ${wrong?`aria-invalid="true" aria-describedby="co-wrong-${i}"`:''}> ${esc(unitWord(row,amount/1000||2))}</label>
         ${button('more','+',`aria-label="Add ${esc(row.name)}" ${left<inc?'disabled':''}`)}
-      </div>${wrong?`<small id="co-wrong" class="co-wrong" role="alert">${esc(wrong.text)}</small>`:
-        `<small>Up to ${esc(amountLabel(row,left))} more this week${!amount && row.min>step(row)?' · min '+row.min/1000:''}</small>`}</div>
+      </div>${foot}${askError}</div>
     </article>`
   }
   function basket(review) {
@@ -184,6 +266,29 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
     }
     for (const img of host.querySelectorAll('img')) img.onerror = () => img.replaceWith(Object.assign(document.createElement('div'),{className:'co-blank'}))
   }
+  async function sendAsk(row) {
+    const key = rowKey(row)
+    const id = variant.get(key) || ''
+    const pick = choice(row,id)
+    const week = mon(day)
+    const aKey = week+'|'+key+'|'+id
+    if (asked.get(aKey)?.status === 'sending') return
+    if (problem && (problem.key !== key || problem.variant !== id)) problem = null
+    const wrong = problem?.key===key && problem?.variant===id && problem.ask ? problem : null
+    const text = askNote(row,pick,week,offered(row,pick),wrong?.ask||0)
+    const noteId = askIdFor(aKey,text)
+    asked.set(aKey,{status:'sending',text})
+    if (phase === 'shop') paint()
+    try {
+      await ask(text,noteId)
+      clearAskId(aKey,text)
+      asked.set(aKey,{status:'sent',text})
+      if (wrong && problem === wrong) problem = null
+    } catch (e) {
+      asked.set(aKey,{status:'error',text,error:e?.message || 'Could not send note. Try again.'})
+    }
+    if (phase === 'shop') paint()
+  }
   async function run(input,next) {
     if (busy) return
     busy = true
@@ -213,7 +318,9 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
       }
       if (cart.length && (!data.dates.includes(day) || cart.some(l => {
         const row = rows().find(r => r.row === l.row && r.unit === l.unit)
-        return !row || row.cents !== l.cents || remaining(row) < 0 || (l.variant && !row.varieties.some(v => v.id===l.variant))
+        const pick = row && l.variant ? choice(row,l.variant) : null
+        return !row || (l.variant && !pick) || priceOf(row,pick) !== l.cents ||
+          l.amount < minOf(row,pick) || cropRemaining(row) < 0 || (pick && remaining(row,pick.id) < 0)
       }))) {
         cart = []
         pending = null
@@ -231,6 +338,17 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
         if (match && match.offer.unit===preferred.unit) day = match.day
         else { focusRow = null; error = 'This week’s offer changed. Check dates and quantities before ordering.' }
         preferred = null
+      }
+      if (day) {
+        const live = rows()
+        for (const [k,id] of variant) {
+          const row = live.find(r => rowKey(r) === k)
+          if (!row || (id && !choice(row,id))) variant.delete(k)
+        }
+        if (problem) {
+          const row = live.find(r => rowKey(r) === problem.key)
+          if (!row || (problem.variant && !choice(row,problem.variant))) problem = null
+        }
       }
       phase = next
       move()
@@ -265,21 +383,36 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
     if (busy) return
     if (e.target.tagName === 'INPUT') {
       const row = rows()[+e.target.closest('[data-i]').dataset.i]
+      const key = rowKey(row)
+      const id = variant.get(key)||''
+      const pick = choice(row,id)
+      const min = minOf(row,pick)
       const l = current(row)
-      const n = e.target.value==='' && !e.target.validity.badInput ? 0 : e.target.valueAsNumber*1000
-      if (!e.target.validity.valid || !Number.isInteger(n) || (n && n < row.min)) {
-        // Say it on the card in hand, and keep what was typed.
-        const most = (l?.amount||0)+remaining(row)
-        const text = n > most ? 'Up to '+amountLabel(row,most)+' this week.' :
-          n && n < row.min ? 'The smallest amount is '+amountLabel(row,row.min)+'.' :
-          step(row)<1000 ? 'Use half or whole amounts.' : 'Use a whole number.'
-        problem = {row:row.row,value:e.target.value,text}
+      const most = (l?.amount||0)+Math.max(0,remaining(row,id))
+      const aKey = mon(day)+'|'+key+'|'+id
+      if (asked.get(aKey)?.status === 'error') asked.delete(aKey)
+      const raw = e.target.value
+      const empty = raw==='' && !e.target.validity?.badInput
+      const n = empty ? 0 : e.target.valueAsNumber*1000
+      const badStep = !Number.isSafeInteger(n) || n < 0 || n % step(row) !== 0
+      if (empty || (!badStep && n === 0)) {
+        problem = null
+        if (l) cart = cart.filter(x => x !== l)
+      } else if (!badStep && n > most) {
+        const text = ask
+          ? 'That’s '+amountLabel(row,n-most)+' more than we have. You can ask.'
+          : most > 0 ? 'Up to '+amountLabel(row,most)+' this week.' : 'None left to order this week.'
+        problem = {key,variant:id,value:raw,text,ask:ask?n:0}
+      } else if (badStep || !e.target.validity?.valid || n < min) {
+        const text = !badStep && n > 0 && n < min
+          ? 'The smallest amount is '+amountLabel(row,min)+'.'
+          : step(row)<1000 ? 'Use half or whole amounts.' : 'Use a whole number.'
+        problem = {key,variant:id,value:raw,text,ask:0}
       } else {
         problem = null
         if (l) cart = cart.filter(x => x !== l)
-        const id = variant.get(row.row)||''
-        if (n) cart.push({row:row.row,name:row.name,unit:row.unit,cents:row.cents,variant:id,
-          variety:row.varieties.find(v => v.id===id)?.name || '',amount:n})
+        cart.push({row:row.row,name:row.name,unit:row.unit,cents:priceOf(row,pick),variant:id,
+          variety:pick?.name || '',amount:n})
       }
       paint()
       return
@@ -292,22 +425,28 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
       variant.clear()
     } else {
       const row = rows()[+e.target.closest('[data-i]').dataset.i]
-      variant.set(row.row,e.target.value)
+      variant.set(rowKey(row),e.target.value)
     }
     paint()
   }
   host.onclick = e => {
     const b = e.target.closest('[data-do]')
     if (!b || busy || b.disabled) return
+    const op = b.dataset.do
+    if (op === 'ask') {
+      if (!ask) return
+      const row = rows()[+b.closest('[data-i]').dataset.i]
+      if (!row) return
+      return sendAsk(row)
+    }
     // An amount that was not taken is settled before the order goes on.
-    if (problem && b.dataset.do === 'review') {
+    if (problem && op === 'review') {
       const field = $('input[aria-invalid]')
       field?.closest('article').scrollIntoView({block:'center'})
       field?.focus({preventScroll:true})
       return
     }
     problem = null
-    const op = b.dataset.do
     if (op === 'orders' || op === 'reload') return run({action:'menu'},op === 'orders'?'orders':'shop')
     if (op === 'submit') {
       if (!cart.length) return
@@ -333,15 +472,24 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId) {
     }
     if (op === 'less' || op === 'more') {
       const row = rows()[+b.closest('[data-i]').dataset.i]
+      const id = variant.get(rowKey(row))||''
+      const pick = choice(row,id)
+      const min = minOf(row,pick)
+      const left = remaining(row,id)
       let l = current(row)
-      if (!l) {
-        const id = variant.get(row.row)||''
-        l = {row:row.row,name:row.name,unit:row.unit,cents:row.cents,variant:id,
-          variety:row.varieties.find(v => v.id===id)?.name || '',amount:0}
-        cart.push(l)
+      const delta = l ? step(row) : Math.ceil(min/step(row))*step(row)
+      if (op === 'more') {
+        if (left < delta) return
+        if (!l) {
+          l = {row:row.row,name:row.name,unit:row.unit,cents:priceOf(row,pick),variant:id,
+            variety:pick?.name || '',amount:0}
+          cart.push(l)
+        }
+        l.amount += delta
+      } else if (l) {
+        l.amount -= step(row)
+        if (l.amount < min) cart = cart.filter(x => x !== l)
       }
-      l.amount += op==='less' ? -step(row) : (l.amount?step(row):Math.ceil(row.min/step(row))*step(row))
-      if (l.amount < row.min) cart = cart.filter(x => x !== l)
     }
     paint()
   }
@@ -355,7 +503,8 @@ export function hasOrdered(kitchenId) {
 export function firstDelivery(menu,week,row) {
   const day = menu.dates.find(d=>mon(d)===week)
   const offer = menu.weeks.find(w=>w.week===week)?.items.find(l=>l.row===row)
-  return day && offer && offer.remaining>=offer.min ? {day,offer} : null
+  const open = offer && (offer.remaining>=offer.min || (offer.varieties||[]).some(v=>v.remaining>0 && v.remaining>=(v.min ?? offer.min)))
+  return day && open ? {day,offer} : null
 }
 
 // Reuse the resolved calendar endpoint, pinned to this invitation across tabs.
@@ -373,7 +522,7 @@ export async function orderMenu(kitchen,input={action:'menu'}) {
   return data
 }
 
-export function openOrders(kitchen,restaurant,preferred,onClose,{photo=()=>'',unit,tidy=data=>data}={}) {
+export function openOrders(kitchen,restaurant,preferred,onClose,{photo=()=>'',unit,tidy=data=>data,ask}={}) {
   if (!kitchen?.endpoint?.startsWith('/api/')) return
   if (unit) unitWord = unit
   const dialog = document.createElement('dialog')
@@ -384,5 +533,5 @@ export function openOrders(kitchen,restaurant,preferred,onClose,{photo=()=>'',un
   dialog.onclose = () => { dialog.remove(); onClose?.() }
   dialog.showModal()
   mountOrders(dialog.querySelector('section'),async input=>tidy(await orderMenu(kitchen,input)),
-    photo,undefined,preferred,kitchen.id)
+    photo,undefined,preferred,kitchen.id,ask)
 }
