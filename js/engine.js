@@ -365,7 +365,8 @@
       const rec = lastWorkRecord(p, 'sow');
       const recPlanned = rec && isIsoDay(rec.planned) ? s2d(rec.planned) : null;
       const { sowPush, hardenPush } = sowPushState(p);
-      const pushShift = (sowPush ? sowPush.days : 0) + (hardenPush ? hardenPush.days : 0);
+      // Only the sowing's own push moves its day: hardening off recorded late moves the field and what follows it (#1065).
+      const pushShift = sowPush ? sowPush.days : 0;
       const sowOrigin = [hardenPush, sowPush].find(f => f && isIsoDay(f.sowOn) && f.sowOn < f.from);
       if (sowOrigin && !sowOwn) {
         return { planned: s2d(sowOrigin.sowOn), baseline: 'manual' };
@@ -377,13 +378,12 @@
         return { planned: sowOwn, baseline: 'manual' };
       }
       if (sowPush) {
-        return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'pushed' };
+        return { planned: s2d(doneSow), baseline: 'pushed' };
       }
       if (hasFrozenNursery(p, tw) && gh) {
-        return { planned: gh, baseline: 'frozen' };
+        return { planned: hardenPush ? addDays(gh, -hardenPush.days) : gh, baseline: 'frozen' };
       }
-      // An older sowing has no recorded planned day, so its lateness is uncertain (js/week.js adds no push for it)
-      // and hardening off recorded late leaves it on the day it was sown (#1065).
+      // An older sowing has no recorded planned day, so its lateness is uncertain (js/week.js adds no push for it).
       return { planned: s2d(doneSow), baseline: 'unknown' };
     }
     /** Unpushed planned sowing day used to keep sowings planned for different days apart when recorded dates meet (#1064). */
@@ -397,8 +397,8 @@
       const rec = lastWorkRecord(p, 'sow');
       if (rec && isIsoDay(rec.planned)) return s2d(rec.planned);
       if (sowPush) return addDays(s2d(doneSow), -sowPush.days);
-      const pushShift = (sowPush ? sowPush.days : 0) + (hardenPush ? hardenPush.days : 0);
-      if (pushShift && hasFrozenNursery(p, r.tw)) return addDays(r.plannedSow, -pushShift);
+      // r.plannedSow already leaves the late hardening's days out
+      if ((sowPush || hardenPush) && hasFrozenNursery(p, r.tw)) return addDays(r.plannedSow, -(sowPush ? sowPush.days : 0));
       return hardenPush ? s2d(doneSow) : r.plannedSow;
     }
 
@@ -2112,15 +2112,15 @@
       const t = fieldStartWarning(p, r);
       return t && !fieldStartWarning(p, r, false) ? t : null;
     }
-    /** @returns {{k:string,t:string}[]} k = field | frost | closed | season | rotation | overlap | timing | outcome */
+    /** @returns {{k:string,t:string,day?:string,side?:string}[]} k = field | frost | closed | season | rotation | overlap | timing | outcome */
     function warnings(p, r) {
       r = r || calc(p);
       if (!r) return [];
       const out = [], g = r.g || {}, od = outDate(p, r), covered = !!od, year = r.field.getFullYear();
       const coverAdvance = rowCoverAdvance(p, r.b, r.c), early = fieldStartWarning(p, r);
-      if (early) out.push({ k: 'field', t: early });
+      if (early) out.push({ k: 'field', side: 'early', day: d2s(firstFieldDate(r.c, r.b, year, p, true)), t: early });
       const outdoorField = shelterValid(r.b) && (isTower(r.b) || isCt(r.b)) ? outDate(p, r) || r.field : r.field, lastOutdoor = lastFieldDate(r.c, r.b, outdoorField.getFullYear());
-      if (!p.established && lastOutdoor && outdoorField > lastOutdoor) out.push({ k: 'field', t: `Outdoor planting ends ${d2s(lastOutdoor)}; this goes in ${d2s(outdoorField)}.` });
+      if (!p.established && lastOutdoor && outdoorField > lastOutdoor) out.push({ k: 'field', side: 'late', day: d2s(lastOutdoor), t: `Outdoor planting ends ${d2s(lastOutdoor)}; this goes in ${d2s(outdoorField)}.` });
       if (failedOn(p)) out.push({ k: 'outcome', t: `Marked failed ${p.failed.on}: its bed is free from that day.` });
       else if (p.workflow && p.workflow.outcome === 'failed') out.push({ k: 'outcome', t: `Crop failure recorded ${p.workflow.failureDate}.` });
       else if (!isCoverCrop(r.c) && r.harvestDays === 0 && !r.frostCut) out.push({ k: 'timing', t: `First harvest (${d2s(r.first)}) falls after the harvest period ends (${d2s(r.last)}).` });
@@ -2130,7 +2130,7 @@
       if (!isCoverCrop(r.c) && p.harvestEnd && r.harvestMode === 'season' && r.last > r.automaticEnd) out.push({ k: 'season', t: `Harvest end ${d2s(r.last)} runs past the automatic season end ${d2s(r.automaticEnd)}.` });
       if (r.frostCut && !isCoverCrop(r.c)) {
         const fc = r.frostCut, once = sellRule(p.cropId).pattern === 'once';
-        out.push({ k: 'frost', t: !r.harvestDays ? `Ready ${d2s(r.first)}, after the first frost (${d2s(fc.day)}): nothing is picked.`
+        out.push({ k: 'frost', side: 'fall', day: d2s(fc.day), t: !r.harvestDays ? `Ready ${d2s(r.first)}, after the first frost (${d2s(fc.day)}): nothing is picked.`
           : once ? `Cleared before the first frost (${d2s(fc.day)}), which ends its harvest days.`
             : `The first frost (${d2s(fc.day)}) ends its harvest: ${r.harvestDays} of ${fc.plannedDays} days are picked, and the yield follows.` });
       }
@@ -2151,9 +2151,9 @@
         const exposed = od && od > r.field ? od : r.field;
         if (exposed <= r.last) {
           const off = finite(g.frostOffset), spring = addDays(frostDates(exposed.getFullYear()).last, -off - coverAdvance);
-          if (exposed < spring) out.push({ k: 'frost', t: `Goes out ${d2s(exposed)}, before the last-frost planning date ${d2s(spring)} in ${g.name}.` });
+          if (exposed < spring) out.push({ k: 'frost', side: 'spring', day: d2s(spring), ...(coverAdvance > 0 ? { covered: true } : {}), t: `Goes out ${d2s(exposed)}, before the last-frost planning date ${d2s(spring)} in ${g.name}.` });
           const fall = addDays(frostDates(r.last.getFullYear()).first, off);
-          if (r.last > fall) out.push({ k: 'frost', t: `Harvest runs past the first frost (${d2s(fall)}).` });
+          if (r.last > fall) out.push({ k: 'frost', side: 'fall', day: d2s(fall), t: `Harvest runs past the first frost (${d2s(fall)}).` });
         }
       }
       const win = gWindow(g, year);
@@ -2279,8 +2279,10 @@
     function potUpDelay(p, planned) {
       const put = p && p.tasks && p.tasks.delay && p.tasks.delay.potup;
       if (!put || typeof put !== 'object' || Array.isArray(put)) return null;
-      if (!isIsoDay(put.from) || !isIsoDay(put.to) || put.own !== d2s(planned)) return null;
-      return s2d(put.to);
+      if (!isIsoDay(put.from) || !isIsoDay(put.to)) return null;
+      // where the sowing was never recorded, a late hardening moves the plan's own potting day too (#782)
+      const hardenPush = doneOf(p, 'sow') ? null : sowPushState(p).hardenPush;
+      return put.own === d2s(planned) || (hardenPush && put.own === d2s(addDays(planned, -hardenPush.days))) ? s2d(put.to) : null;
     }
     function potUpDate(r) {
       const planned = potUpPlanned(r), actual = planned ? doneOf(r.planting, 'potup') : null;

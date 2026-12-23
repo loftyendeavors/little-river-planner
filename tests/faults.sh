@@ -53,6 +53,8 @@ forecast
 trycard
 swap
 tasks2
+field-jobs
+delay-fit
 tick
 today
 yearedge
@@ -108,6 +110,7 @@ removal
 pull-out
 map-place
 drills
+scoutneeds
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -161,6 +164,8 @@ script() {
     trycard) SCRIPT=$T/mutate_trycard.py; ARGS="$APP $F $T" ;;
     swap) SCRIPT=$T/mutate_swap.py; ARGS="$APP $F $T $PLAN" ;;
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
+    field-jobs) SCRIPT=$T/mutate_field_jobs.py; ARGS="$APP $F $T" ;;   # #758: field work by area (page)
+    delay-fit) SCRIPT=$T/mutate_delay_fit.py; ARGS="$APP $F $T" ;;   # #759: a delay's days asked of the save (page)
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
     today) SCRIPT=$T/mutate_today.py; ARGS="$APP $F $T" ;;   # Tasks with Today first
     yearedge) SCRIPT=$T/mutate_yearedge.py; ARGS="$APP $F $T $PLAN" ;;
@@ -206,6 +211,7 @@ script() {
     pull-out) SCRIPT=$T/mutate_pull_out.py; ARGS="$APP $F $T $PLAN" ;;   # #443: Pull out rows on Tasks, Loose ends and Yield card (node, page)
     map-place) SCRIPT=$T/mutate_map_place.py; ARGS="$APP $REPO $F $T" ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     drills) SCRIPT=$T/drill_check.py; ARGS="--faults $APP $REPO $F $T" ;;   # #635: ten loss drills (at least one deliberate fault for each kind of loss)
+    scoutneeds) SCRIPT=$T/mutate_scoutneeds.py; ARGS="$APP $F $T $PLAN" ;;   # #1158: Scout what-needs-me, engine warning day fields, river varietyId, all four kinds and ring rule
     *) return 1 ;;
   esac
 }

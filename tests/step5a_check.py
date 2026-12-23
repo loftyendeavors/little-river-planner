@@ -241,9 +241,10 @@ with sync_playwright() as pw:
         js(f"A.delayWork({IDS}.map(id => ({{ id, kind: 'potup' }})), '2027-05-18'); V.show('2027-05-21'); return null;"); wait(900)
         put = js(PLAN)
         delay("harden", "2027-05-14")
-        said = page.locator('[data-hook="tasks-said"]').all_text_contents()
-        check("potting order: hardening brought forward past potting up is refused on its row, and nothing changes",
-              js(PLAN) == put and len(said) == 1 and "Potting up is set for May 18. Move it first. Nothing changed." in said[0] and ".." not in said[0], said)
+        said = shown()
+        check("potting order: hardening brought forward past potting up is refused in the calendar, and nothing changes",
+              js(PLAN) == put and said and said["said"] == "Potting up is set for May 18. Move it first", said)
+        page.keyboard.press("Escape"); wait(500)
         # hardening skipped: planting out is what potting up has to come before
         js(f"A.skipWork({IDS}.map(id => ({{ id, kind: 'harden' }})), A.today()); V.show('2027-05-18'); return null;"); wait(900)
         delay("potup", "2027-05-29"); got = shown()
@@ -388,7 +389,8 @@ with sync_playwright() as pw:
           since: (late(l.dataset.half)[0] || {}).due ? (d => `since ${LRFUI.DAYS[d.getDay()]} ${LRFUI.day(d)}`)(E.s2d(late(l.dataset.half)[0].due)) : '', under: !!line && rows.length > 0 && rows.every(r => r.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING) }; });""")
     more()
     first = js("""const all = V.tasks(), today = A.today(), open = t => t.state === 'open' || t.state === 'part', NUR = ['plugs', 'rockwool', 'live', 'potup', 'harden'], FLD = ['direct', 'plant', 'move', 'out'], ORD = [...NUR, ...FLD];
-      const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ half: l.dataset.half, rows: [...l.querySelectorAll('.tk-row')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), (l.dataset.half === 'nursery' ? NUR : FLD).includes(r.dataset.kind)]), count: l.querySelector('[data-hook="tasks-count"]').textContent, own: all.filter(t => t.half === l.dataset.half && t.due === today).length, ring: !!l.querySelector('header .tk-ring'),
+      const area = key => { const t = all.find(x => x.key === key), g = t.line.garden || t.line.members[0].r.g; return [g.order || 0, g.id]; };
+      const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ half: l.dataset.half, rows: [...l.querySelectorAll('.tk-row')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), (l.dataset.half === 'nursery' ? NUR : FLD).includes(r.dataset.kind), area(r.dataset.line)]), count: l.querySelector('[data-hook="tasks-count"]').textContent, own: all.filter(t => t.half === l.dataset.half && t.due === today).length, ring: !!l.querySelector('header .tk-ring'),
         want: all.filter(t => t.half === l.dataset.half && open(t) && t.due <= today).length, lates: [...l.querySelectorAll('.tk-put.late')].map(b => b.textContent),
         secs: [...l.querySelectorAll('.tk-sec, [data-hook="tasks-late-group"]')].map(s => { if (s.dataset.hook === 'tasks-late-group') return ['Late', s.querySelector('[data-hook="tasks-late"] .tk-sec-n').textContent, s.querySelectorAll('[data-hook="tasks-late-rows"] .tk-row').length];
         let n = 0, e = s.nextElementSibling; while (e && !e.classList.contains('tk-sec') && !e.classList.contains('tk-fold') && e.dataset.hook !== 'tasks-late-group') { if (e.classList.contains('tk-row')) n++; e = e.nextElementSibling; } return [s.querySelector('.tk-sec-name').textContent, s.querySelector('.tk-sec-n').textContent, n]; }) }));
@@ -400,8 +402,10 @@ with sync_playwright() as pw:
     check("the view is called Tasks, opens on today and says so", first["nav"] == "Tasks" and first["pressed"] == "true" and first["h2"] == "Today", first)
     check("today lists what is due today and what is late, a row each", first["want"] > 0 and first["rows"] == first["want"] and all(len(l["rows"]) == l["want"] for l in first["lists"]), first)
     check("under a line for each group, Today and then Late, each saying how many it holds", all([s[0] for s in l["secs"]] in (["Today", "Late"], ["Late"], ["Today"]) and all(int(s[1].split(" ")[0].replace(",", "")) == s[2] for s in l["secs"]) for l in first["lists"]) and any(len(l["secs"]) == 2 for l in first["lists"]), [l["secs"] for l in first["lists"]])
-    check("two lists: the nursery's work (seedling trays, tower seedlings, live trays, pot up, harden off) and the field's (sown in the ground, plant out, move out), today's first and then what is late, each by day and then by kind",
-          [l["half"] for l in first["lists"]] == ["nursery", "field"] and all(all(r[2] for r in l["rows"]) for l in first["lists"]) and all([r[:2] for r in l["rows"]] == sorted([r[:2] for r in l["rows"]], key=lambda r: (r[0] < first["today"], r[0], r[1])) for l in first["lists"]), [l["half"] for l in first["lists"]])
+    # the field's day is walked by work area (#758): within one day by the plan's order of gardens, not by kind
+    place = lambda l, r: (r[0] < first["today"], r[0], r[1] if l["half"] == "nursery" else r[3][0])
+    check("two lists: the nursery's work (seedling trays, tower seedlings, live trays, pot up, harden off) and the field's (sown in the ground, plant out, move out), today's first and then what is late, each by day, then the nursery's by kind and the field's by work area",
+          [l["half"] for l in first["lists"]] == ["nursery", "field"] and all(all(r[2] for r in l["rows"]) for l in first["lists"]) and all([place(l, r) for r in l["rows"]] == sorted(place(l, r) for r in l["rows"]) for l in first["lists"]), [l["half"] for l in first["lists"]])
     # Today first (0.98): what leads is today's own work, and what is late is said beside it
     check("the head says the day, what is to do today and what is late; today's cell counts today's work; each list counts what is done of today's", first["range"] == f"Wednesday, May 5 · {first['todayN']} to do · {first['late']:,} late" and [d for d in first["days"] if d[3]] == [[first["today"], "true", f"{first['todayN']:,}", True, True]]
           and all(l["count"] == f"0 of {l['own']}" and l["ring"] for l in first["lists"]), first)
@@ -585,7 +589,7 @@ with sync_playwright() as pw:
     check("Escape leaves the calendar, and nothing is recorded", esc["pop"] and esc["scrim"] and esc["pending"] == 0 and esc["undo"] == mix["undo"], esc)
     if not esc["pop"]: js("$('tkPop').querySelector('[data-close]').click()"); wait(300)
     row(mix["sow"]["key"]).locator('[data-hook="tasks-delay"]').first.click(); wait(500); put = popup()
-    check("a task put off is offered today and the days after it: none before, and not the day it stands on", put and put["head"] == "Delay it to" and put["mode"] == "delay" and put["quick"].startswith("Tomorrow") and min(put["picks"]) == first["today"] and mix["sow"]["date"] not in put["picks"], put)
+    check("a task put off is offered today and the days after it: none before, and not the day it stands on", put and put["head"] == "Delay it to" and put["mode"] == "delay" and (put["quick"].startswith("Tomorrow") or "first day it fits" in put["quick"]) and min(put["picks"]) == first["today"] and mix["sow"]["date"] not in put["picks"], put)
     page.click("#tkPop [data-close]"); wait(300)
     cleared = js("return { pop: $('tkPop').hidden, scrim: $('tkScrim').hidden, pending: document.querySelectorAll('.tk-row.pending').length, undo: S.undo.length };")
     check("× leaves the calendar without doing anything", cleared["pop"] and cleared["scrim"] and cleared["pending"] == 0 and cleared["undo"] == mix["undo"], cleared)
@@ -713,6 +717,14 @@ with sync_playwright() as pw:
     ctx.close()
 
     # ── #776: taking back two late jobs in either order on the planting card, with reloads and Undo/Redo ──
+    def farm_stock(p):
+        """All of the made-up farm's seed on hand, as tests/today_first_check.py gives it: the built site's backup holds none."""
+        if backup and not p.evaluate("((LRFApp.state.plan.seedInventory || {}).lots || []).length"):
+            lots = json.loads((Path(__file__).resolve().parent / "farm/data/inventory.json").read_text())["lots"]
+            p.evaluate("(arg) => { LRFApp.editStock('Farm seed', (lib, ctx) => arg.reduce((l, a) => LRFSeedLib.addLot(l, { key: a.key, unit: a.unit, quantity: a.quantity, status: 'usable', year: 2026 }, ctx), lib), 'check'); LRFSowView.render(); }",
+                       [{k: a[k] for k in ("key", "unit", "quantity")} for a in lots if a.get("usable")])
+            p.wait_for_timeout(900)
+
     def open_card_page(year=2027):
         c = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
         p = c.new_page()
@@ -727,8 +739,9 @@ with sync_playwright() as pw:
             p.wait_for_timeout(400)
             if p.locator("dialog[open] .btn.primary").count():
                 p.locator("dialog[open] .btn.primary").click()
-            p.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)", timeout=60000)
+            p.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000)
             p.wait_for_timeout(1200)
+        farm_stock(p)
         return c, p
 
     def check_take_back_order(first_kind, second_kind):

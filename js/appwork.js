@@ -21,6 +21,7 @@
       withOps,
       adopt,
       commit,
+      judge,
       refuse,
       Thumbs,
       SL,
@@ -919,12 +920,8 @@
     }
     /** Take recorded jobs back, as one step: items [{ id, kind }]. */
     const takeBackWork = items => sowingSteps(n => `${n} task${n === 1 ? '' : 's'} taken back`, items || [], (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx));
-    /**
-     * Put jobs off to a day on purpose, as one step: items [{ id, kind }]. A change to the plan, so the guard rails have
-     * their say. Returns { moved: [{ id, days, from, to, moves }], failed, overlaps }. With options.quiet a delay that is turned
-     * down is not said in a message: it returns { refused: why, failed, moved: [] }, for the page to say where it was asked.
-     */
-    function delayWork(items, date, options = {}) {
+    /** The step a delay of jobs to a day would be: items [{ id, kind }]. { ops, moved, failed, why } with no ops where nothing would move. */
+    function delayStep(items, date) {
       const ops = [], moved = [], failed = [];
       let order = null;
       for (const item of items || []) {
@@ -937,7 +934,27 @@
       const past = Week.pastPotUp(state.engine, items, date);
       if (past) order = Week.pastText(past);
       if (order) ops.length = 0;
-      if (!ops.length) { const why = order || (failed.length ? `${failed[0].label}: ${failed[0].why}` : 'that is the day it is planned for already'); if (options.quiet) return { refused: why, failed, moved: [] }; toast(failed.length ? `Nothing moved: ${why}` : 'That is the day it is planned for already.'); return null; }
+      const why = ops.length ? '' : order || (failed.length ? `${failed[0].label}: ${failed[0].why}` : 'that is the day it is planned for already');
+      return { ops, moved, failed, why };
+    }
+    /**
+     * What delaying those jobs to that day would meet, asked and not done: the save's own step and its own checks (app.js judge).
+     * { ok: true, engine, failed } with the plan as it would stand, or { ok: false, why, no?, engine? } as the save would refuse.
+     */
+    function delayCheck(items, date) {
+      const step = delayStep(items, date);
+      if (!step.ops.length) return { ok: false, why: step.why };
+      const got = judge(step.ops, { ask: true });
+      return got.refused ? { ok: false, why: got.refused, no: got.no, engine: got.engine } : { ok: true, engine: got.engine, failed: step.failed };
+    }
+    /**
+     * Put jobs off to a day on purpose, as one step: items [{ id, kind }]. A change to the plan, so the guard rails have
+     * their say. Returns { moved: [{ id, days, from, to, moves }], failed, overlaps }. With options.quiet a delay that is turned
+     * down is not said in a message: it returns { refused: why, failed, moved: [] }, for the page to say where it was asked.
+     */
+    function delayWork(items, date, options = {}) {
+      const { ops, moved, failed, why } = delayStep(items, date);
+      if (!ops.length) { if (options.quiet) return { refused: why, failed, moved: [] }; toast(failed.length ? `Nothing moved: ${why}` : 'That is the day it is planned for already.'); return null; }
       const was = state.engine;
       shared.quietRefusal = null;
       if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && shared.quietRefusal ? { refused: shared.quietRefusal, failed, moved: [] } : null;
@@ -1510,6 +1527,7 @@
       recordWork,
       previewWork,
       takeBackWork,
+      delayCheck,
       delayWork,
       skipWork,
       noteWork,

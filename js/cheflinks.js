@@ -126,6 +126,22 @@
     if (cropPrice > 0 && unique.includes(cropPrice)) return cropPrice;
     return Math.min(...unique);
   }
+  function customerPrice(buyer, cropId, unit) {
+    const entry = buyer?.prices && Object.hasOwn(buyer.prices, cropId) ? buyer.prices[cropId] : null;
+    if (!entry || typeof entry !== 'object' || normUnit(entry.unit) !== normUnit(unit)) return 0;
+    return parsePrice(entry.price);
+  }
+  function varietyPrice(row, v, buyer, engine, cropPrice) {
+    if (row.thing || customerPrice(buyer, row.cropId, row.unit) > 0) return 0;
+    if (typeof engine.harvestFor !== 'function') return 0;
+    const h = engine.harvestFor(row.cropId, v.id);
+    const hUnit = h && (h.micro ? 'tray' : h.unit?.value);
+    if (!h || normUnit(hUnit) !== normUnit(row.unit)) return 0;
+    const p = harvestPrice(h);
+    if (!(p > 0)) return 0;
+    const rounded = Math.round(p * 100) / 100;
+    return rounded > 0 && rounded !== Math.round(cropPrice * 100) / 100 ? rounded : 0;
+  }
   function defaultUnitOf(engine, cropId, micro) {
     if (micro) return 'tray';
     const crop = engine.crop?.(cropId);
@@ -196,11 +212,23 @@
         const varieties = [];
         for (const v of row.varieties || []) {
           if (hidden.has(v.id) || !v.id || !v.name || !engine.variety(v.id)?.name) continue;
-          const weeks = periods.flatMap((col, i) => weekly[i] && quantity(v.days, col) > 1e-9 ? [i] : []);
+          const weeks = [];
+          const vWeekly = periods.map((col, i) => {
+            if (!weekly[i]) return 0;
+            const supply = quantity(v.days, col);
+            if (!(supply > 1e-9)) return 0;
+            weeks.push(i);
+            const share = F.buyerAmount(supply, row.cropId, row.key, col.key, options);
+            return Math.max(0, Math.min(weekly[i], roundDown(share, unit)));
+          });
           if (!weeks.length) continue;
           if (!safeKey(v.id)) throw new Error('A variety needs a stable identifier.');
           const label = v.name.replace(/[®™]/g, '').replace(/\s+F1\b/g, '').trim();
-          varieties.push({ id: v.id, name: label, photo: 'v_' + slug(label), weeks });
+          const vp = varietyPrice(row, v, buyer, engine, price);
+          varieties.push({
+            id: v.id, name: label, photo: 'v_' + slug(label), weeks, weekly: vWeekly,
+            ...(vp > 0 ? { price: vp } : {})
+          });
         }
         crops.push({ id, name, unit, price, min, photo, kind, weekly, varieties });
       }

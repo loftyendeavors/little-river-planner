@@ -1,7 +1,8 @@
 // Private service binding only. Never publish a route or a workers.dev endpoint.
 import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target, invoicePdf, mailInvoice } from './quickbooks.mjs';
-import { connected, setup, callback, splitEmails, formatAddrLines } from './connection.mjs';
+import { connected, setup, callback, kitchensOf, matchBooks, findStandin } from './connection.mjs';
+import { saveContact, contactOf, contactView } from './billing.mjs';
 
 import { queueNotice, queueDecision, noticeStatus, flushNotices, mailRelay } from './notifications.mjs';
 const key = 'orders/v1';
@@ -87,12 +88,6 @@ function prepare(env,o) {
   job.reason = job.body ? '' : 'Match this customer and each crop and unit in QuickBooks.';
   job.until = 0;
 }
-function billSummary(c) {
-  const emails = Array.isArray(c?.emails) ? c.emails.filter(e=>e.on).map(e=>e.email) : splitEmails(c?.email);
-  const address = formatAddrLines(c?.address);
-  const paper = !!(c?.paper && address.length);
-  return { emails,address,paper,ready:typeof c?.ready === 'boolean' ? c.ready : !!(c?.id && (emails.length > 0 || paper)) };
-}
 function sameRecipients(asked,current) {
   if (Array.isArray(asked)) {
     return asked.length === current.length && asked.every((e,i)=>typeof e === 'string' && e.trim().toLowerCase() === current[i]);
@@ -102,12 +97,11 @@ function sameRecipients(asked,current) {
 // Mailing an invoice is written down before it is tried, so a second press or a lost answer cannot mail it twice.
 async function sendInvoice(env, input, now, send) {
   let snap = await read(env), order = snap.book.orders.find(o=>o.key===input.key), job = order?.invoice;
-  const bill = order && env.QBO_MAP?.bill?.[order.buyer];
-  const emails = bill ? (Array.isArray(bill.emails) ? bill.emails.filter(e=>e.on).map(e=>e.email) : splitEmails(bill.email)) : [];
-  const to = emails.join(', ');
+  const contact = order && contactOf(env.contacts,order.buyer), emails = contact?.emails || [], to = emails.join(', ');
   if (input.revision !== snap.book.revision) throw new OrderError('Orders changed. Refresh and try again.',409);
+  if (target(env).startsWith('sandbox/')) throw new OrderError('This is Intuit’s practice company. Nothing is sent to a restaurant from it.',409);
   if (job?.state !== 'created' || !job.id || job.target !== target(env)) throw new OrderError('This order has no finished invoice to send.',409);
-  if (!emails.length) throw new OrderError('Add an email address for this kitchen in Where invoices go, then save.',409);
+  if (!contact?.checked) throw new OrderError(order.name+'’s email and mailing address are not checked yet. Check them in Orders, then send.',409);
   if (!sameRecipients(input.to,emails)) throw new OrderError('The email address changed. Check it and press Send again.',409);
   if (job.mail && !(job.mail.state === 'failed' || input.again === true && job.mail.at < now-60000)) throw new OrderError('This invoice was already sent.',409);
   const lease = crypto.randomUUID();
@@ -126,20 +120,31 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
   const { input, sheet, harvest } = payload;
   const today = day(now);
   const raw = env;
+  // If Intuit does not answer, the order goes on and its invoice is held; Retry looks again.
+  if (path === '/farm' && ['approve','pack','retry'].includes(input.action)) await findStandin(raw,send).catch(()=>{});
   env = await connected(env);
   const view = (book,more={}) => {
-    const bills = Object.entries(env.QBO_MAP?.bill || {}).map(([buyer,c])=>[buyer,billSummary(c)]);
+    const ids = new Set([...kitchensOf(book,input).map(b=>b.id),...Object.keys(env.contacts.kitchens)]);
+    const bills = [...ids].map(buyer=>[buyer,contactView(contactOf(env.contacts,buyer),env.where)]);
     return { ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:workSummary(book),
       mode:target(env).split('/')[0] || 'off', quickbooks:true,
       billTo:Object.fromEntries(bills.map(([buyer,b])=>[buyer,b.emails.join(', ')])),
-      billing:Object.fromEntries(bills), ...more };
+      billing:Object.fromEntries(bills), billingRevision:env.contacts.revision, ...more };
   };
-  if (path === '/farm' && Array.isArray(harvest) && /^(qb|invoice-)/.test(input.action)) {
+  if (path === '/farm' && Array.isArray(harvest) && /^(qb|invoice-|bill-)/.test(input.action)) {
     const { book } = await read(env);
     if (input.action === 'invoice-pdf') return view(book,{pdf:await invoicePdf(env,book.orders.find(o=>o.key===input.key)?.invoice,send)});
     if (input.action === 'invoice-send') {
       await sendInvoice(env,input,now,send);
       return view((await read(env)).book);
+    }
+    if (input.action === 'bill-contact') {
+      const {customer,replace} = input;
+      if (customer !== undefined && !/^[1-9]\d{0,29}$/.test(customer)) throw new OrderError('Choose a customer from QuickBooks.',400);
+      const kitchen = await saveContact(raw,input,kitchensOf(book,input),today);
+      if (input.ok) await matchBooks(raw,[kitchen],send,{customer,replace:replace === true});
+      env = await connected(raw);
+      return view(book);
     }
     const qb = await setup(raw,input,book,payload.origin,now,send);
     env = await connected(raw);
