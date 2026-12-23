@@ -1,11 +1,19 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The water checks on the farm walk (#876). The route decides what to ask,
- * the model reads the answers and walklog keeps them with the house. */
+/* The farm walk (#876, #1179). Keeps opening, saving, the six-row page frame,
+ * page registration and order, the first page, and the earlier water/leak/midday
+ * cards until their own issues replace them. */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, A = root.LRFAdviceLog;
-  const F = root.LRFCore, K = root.LRFWalkLog, Q = root.LRFEquipment, Thumbs = root.LRFThumbs;
+  const App = root.LRFApp;
+  const UI = root.LRFUI;
+  const E = root.LRFEngine;
+  const A = root.LRFAdviceLog;
+  const F = root.LRFCore;
+  const K = root.LRFWalkLog;
+  const Q = root.LRFEquipment;
+  const Thumbs = root.LRFThumbs;
   const { h, s, num } = UI;
+
   const book = () => F.waterFeedOf(App.state.engine);
   const zoneTime = () => Q.farmTimeZone(App.state.plan);
   const today = () => Q.farmDayOf(Date.now(), zoneTime());
@@ -14,6 +22,8 @@
   const clock = at => when(at, { hour: 'numeric', minute: '2-digit' }).replace(':00', '').toLowerCase();
   const daysBetween = (fromIso, toIso) => E.dayDiff(E.s2d(toIso), E.s2d(fromIso));
   const weekdayOf = iso => E.s2d(iso).toLocaleDateString('en-US', { weekday: 'long' });
+  const cap = str => (str ? str[0].toUpperCase() + str.slice(1) : '');
+  const low = str => (str ? str[0].toLowerCase() + str.slice(1) : '');
   const bed = id => 'Bed ' + (App.state.engine.bedOf(id)?.bed || id);
   const place = row => bed(row.bedId) + ', ' + row.spot;
   const text = (title, hint) => h('span', h('b', title), hint && h('span.walk-note', hint));
@@ -22,6 +32,76 @@
   const asked = (why, leak) => h('div.walk-why' + (leak ? '.walk-red' : ''), h('b', 'Asked because '), why);
   const pictureSrc = path => root.LRF_BUNDLED?.pictures?.[path] || path;
   const picture = name => h('img', { src: pictureSrc('pictures/r23-' + name + '.webp'), alt: '' });
+
+  const GUARD_MS = 300;
+  const STAGES = ['Plants', 'Water', 'Problems', 'Jobs', 'The move'];
+  const STAGE = {
+    look: 0,
+    signs: 0,
+    stem: 0,
+    leaks: 1,
+    lkind: 1,
+    mid: 1,
+    soil: 1,
+    drain: 1,
+    open: 2,
+    new: 2,
+    group: 2,
+    more: 2,
+    feedw: 2,
+    find: 2,
+    where: 2,
+    photos: 2,
+    done: 3,
+    worked: 4,
+    set: 4,
+    move: 4,
+    ways: 4,
+    also: 4,
+    todo: 4
+  };
+  const CROP_PAGES = ['look', 'signs', 'stem'];
+  const HOUSE_PAGES = ['leaks', 'mid', 'soil', 'open', 'new', 'done', 'worked', 'set', 'move', 'also'];
+  const registry = new Map();
+
+  function register(name, def) {
+    if (!name || !def || typeof def.render !== 'function') {
+      throw Error('Walk page needs a name and a render function.');
+    }
+    registry.set(name, def);
+  }
+
+  function tick() {
+    return s('svg', {
+      width: 18,
+      height: 18,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: '#fff',
+      'stroke-width': 3.6,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true'
+    }, s('path', { d: 'M5 12.500l4.700 4.700L19 7.500' }));
+  }
+
+  function checkBadge() {
+    return h('i.w-ck', { 'aria-hidden': 'true' }, tick());
+  }
+
+  function rowBtn({ pic, title, sub, pressed, attrs, onclick }) {
+    const cls = pic ? 'button.w-r' : 'button.w-r.w-txt';
+    const media = typeof pic === 'string'
+      ? h('img', { src: pictureSrc(pic), alt: '' })
+      : pic || null;
+    return h(cls, {
+      type: 'button',
+      'aria-pressed': String(Boolean(pressed)),
+      ...(attrs || {}),
+      onclick
+    }, media, h('span', h('b', title), sub && h('small', sub)), checkBadge());
+  }
+
   const answers = {
     firm: ['Firm all day', 'Held out at 1 pm', 'firm'],
     flagged: ['Flagged, back by evening', 'Limp at 1 pm, firm by 7 pm', 'mid'],
@@ -35,7 +115,6 @@
     'Stem thickening, top starting to curl.',
     'Thick stem, top curled tight, flowers far down.'
   ];
-  const FAR = ['2 to 3 in.', 'about 3 in.', '3 to 5 in.', '5 to 6 in.', 'over 6 in.'];
   const CROP_ORDER = ['tomato', 'cherry', 'cucumber', 'pepper'];
   const CROPS = {
     tomato: { key: 'tomato', name: 'Full-size tomatoes', short: 'Full size', strip: 'full', say: TOM_SAY, tomato: true, side: 1 },
@@ -51,7 +130,7 @@
         'Tip a little thin. Gaps a little long.',
         'Even gaps between leaves. Strong tendrils.',
         'Tip thickening. Gaps getting short.',
-        'Thick, bunched tip. Very big leaves, bending down.'
+        'Thick, bunched tip. Very big, drooping leaves.'
       ]
     },
     pepper: {
@@ -70,13 +149,11 @@
     }
   };
   const SIGN_LABELS = { pale: 'Big pale flowers' };
-  const STEM_SIZES = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
   const STEM_DUE_DAYS = 12;
   const LAST_LOOK_DAYS = 14;
-  const lerp3 = (a, b, c, u) => (u >= 0 ? b + (c - b) * u : b + (b - a) * u);
-  const middleOf = list => [...list].sort((a, b) => a - b)[1];
   const wordClass = z => 'walk-word-' + Math.abs(z);
   const strips = {};
+
   function stripImage(name) {
     if (!strips[name]) {
       const im = new Image();
@@ -85,21 +162,25 @@
     }
     return strips[name];
   }
+
   function isGrapeTomato(eng, occ) {
     if (!occ || occ.crop !== 'tomato') return false;
     const crop = eng.crop(occ.cropId);
     const raw = (occ.cropId || '') + ' ' + (crop?.id || '') + ' ' + (crop?.name || '');
     return /grape/i.test(raw);
   }
+
   function cropKeyOf(eng, occ) {
     const key = F.moveCropOf(eng, occ);
     if (!key) return null;
     if (key === 'tomato' && isGrapeTomato(eng, occ)) return 'cherry';
     return key;
   }
+
   function bedOrderOf(eng, gardenId) {
     return new Map((eng.plan.beds || []).filter(b => b.gardenId === gardenId).map((b, i) => [b.id, i]));
   }
+
   function bedsLabel(eng, gardenId, bedIds) {
     const order = bedOrderOf(eng, gardenId);
     const ids = [...new Set(bedIds || [])].sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999));
@@ -121,6 +202,7 @@
     if (names.length === 2) return names[0] + ' and ' + names[1];
     return names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
   }
+
   function houseCrops(eng, gardenId, day) {
     const allOccs = F.units(eng, gardenId, day).climate.occupants;
     const grouped = new Map();
@@ -142,6 +224,7 @@
     }
     return list;
   }
+
   function snapLook(entries) {
     let sum = 0;
     let total = 0;
@@ -155,6 +238,7 @@
     if (Math.abs(mean) < 0.34) return 0;
     return Math.sign(mean) * (Math.abs(mean) >= 1.5 ? 2 : 1);
   }
+
   function lookFromWalk(walk, occupants) {
     const plants = walk?.plants || {};
     const entries = [];
@@ -169,6 +253,7 @@
     }
     return entries.length ? { look: snapLook(entries), signs: [...signs] } : { look: null, signs: [] };
   }
+
   function stemFromWalk(walk, occupants, preferredId) {
     const plants = walk?.plants || {};
     if (preferredId) {
@@ -183,6 +268,7 @@
     }
     return best ? best.headMm : null;
   }
+
   function lastWalkLook(eng, wf, gardenId, day, cropKey) {
     const thisWeek = A.weekOf(day);
     const prior = K.walks(wf, gardenId).filter(w => {
@@ -200,6 +286,7 @@
     }
     return null;
   }
+
   function isStemDue(wf, gardenId, day) {
     const prior = K.walks(wf, gardenId).filter(w => w.date < day);
     let lastStem = null;
@@ -212,6 +299,7 @@
     const since = lastStem || firstPlant;
     return since ? daysBetween(since, day) >= STEM_DUE_DAYS : false;
   }
+
   function pickStemTarget(eng, wf, gardenId, day, fullOccs) {
     const order = bedOrderOf(eng, gardenId);
     const bedKey = bedId => {
@@ -244,77 +332,20 @@
     }
     return pickBest(fullOccs);
   }
+
   function stemHintOf(eng, target, allOccs) {
     const inBed = allOccs.filter(o => o.bedId === target.bedId);
     const multi = inBed.length > 1 || new Set(inBed.map(o => o.varietyId || o.plantingId)).size > 1;
     const varName = multi && target.varietyId ? eng.variety(target.varietyId)?.name : '';
-    return [bed(target.bedId), varName, '6 in. below the tip'].filter(Boolean).join(' · ');
+    return [bed(target.bedId), varName, '6 in. below the tip'].filter(Boolean).join(', ');
   }
+
   function signsFor(cropKey, look, lastLook) {
     if (!F.needsSigns(cropKey, look, lastLook)) return [];
     const list = F.SECOND_SIGNS.tomato?.[look > 0 ? 'bullish' : 'lean'] || [];
     return list.map(item => ({ id: item.id, label: SIGN_LABELS[item.id] || item.label }));
   }
-  function paintPlant(canvas, svg, meta, u) {
-    canvas._walkU = u;
-    const stage = canvas.parentElement;
-    if (!stage) return;
-    const W = stage.clientWidth;
-    const H = stage.clientHeight;
-    if (!W || !H) return;
-    const dpr = Math.min(3, root.devicePixelRatio || 1);
-    const side = Math.max(H, Math.min(W, H / 0.69));
-    canvas.width = Math.max(1, Math.round(side * dpr));
-    canvas.height = Math.max(1, Math.round(side * dpr));
-    canvas.style.width = side + 'px';
-    canvas.style.height = side + 'px';
-    canvas.style.left = (W - side) / 2 + 'px';
-    canvas.style.top = '0';
-    const im = stripImage(meta.strip);
-    if (!im.complete || !im.naturalWidth) {
-      if (!canvas._walkWait) {
-        canvas._walkWait = true;
-        im.addEventListener('load', () => {
-          canvas._walkWait = false;
-          if (canvas.isConnected) paintPlant(canvas, svg, meta, canvas._walkU);
-        }, { once: true });
-      }
-      return;
-    }
-    const frame = im.naturalHeight;
-    const pos = Math.max(0, Math.min(12, (u + 2) * 3));
-    const idx = Math.min(11, Math.floor(pos));
-    const mix = pos - idx;
-    const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingQuality = 'high';
-    ctx.globalAlpha = 1 - mix;
-    ctx.drawImage(im, idx * frame, 0, frame, frame, 0, 0, canvas.width, canvas.height);
-    if (mix > 0.001) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = mix;
-      ctx.drawImage(im, (idx + 1) * frame, 0, frame, frame, 0, 0, canvas.width, canvas.height);
-    }
-    if (!svg) return;
-    if (!meta.tomato) {
-      svg.replaceChildren();
-      return;
-    }
-    const left = (W - side) / 2;
-    const top = side * 2.8 / 19;
-    const bottom = side * (2.8 + lerp3(2.3, 4.4, 7.6, u / 2)) / 19;
-    const center = left + side * 0.5;
-    const x = center + meta.side * (Math.min(side, W) * 0.5 - 26);
-    const midY = (top + bottom) / 2;
-    const label = FAR[Math.round(u) + 2];
-    const pillW = label.length * 6.8 + 16;
-    const cx = Math.max(pillW / 2 + 6, Math.min(W - pillW / 2 - 6, x));
-    svg.replaceChildren(
-      s('g.walk-far-lines',
-        s('path.walk-far-guide', { d: `M${center} ${top}H${x}M${center} ${bottom}H${x}` }),
-        s('path.walk-far-bar', { d: `M${x} ${top}V${bottom}M${x - 4} ${top}h8M${x - 4} ${bottom}h8` })),
-      s('rect.walk-far-pill', { x: cx - pillW / 2, y: midY - 11, width: pillW, height: 22, rx: 11 }),
-      s('text.walk-far-text', { x: cx, y: midY + 4.5, 'text-anchor': 'middle' }, label));
-  }
+
   function paintThumb(canvas, stripName, look) {
     const im = stripImage(stripName);
     const draw = () => {
@@ -333,10 +364,6 @@
     };
     if (im.complete && im.naturalWidth) requestAnimationFrame(draw);
     else im.addEventListener('load', () => requestAnimationFrame(draw), { once: true });
-  }
-  function checkMark() {
-    return s('svg', { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },
-      s('path', { d: 'M5 12.5l4.7 4.7L19 7.5' }));
   }
 
   // A controller link is not yet a saved setting. Match a unique ID or a
@@ -421,27 +448,58 @@
     if (!App.feature('water')) return;
     active?.close();
     const day = today();
-    const dialog = h('dialog.walk-view', { dataset: { hook: 'walk' }, 'aria-label': 'Walk', oncancel: e => {
-      e.preventDefault();
-      close();
-    } });
+    const dialog = h('dialog.walk-view', {
+      dataset: { hook: 'walk' },
+      'aria-label': 'Walk',
+      oncancel: e => {
+        e.preventDefault();
+        close();
+      }
+    });
     const error = h('div.walk-error', { hidden: true, role: 'alert' });
     const main = h('div.walk-content', { tabIndex: -1 });
     const actions = h('div.walk-actions');
+    const host = h('div.w-walk', { tabIndex: -1, hidden: true });
     const date = when(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' });
-    dialog.append(h('header.walk-line', h('h2', 'Walk'), h('span.walk-note', date + ' · ' + clock(Date.now())), button('link', close, 'Done')),
-      actions, main, error);
+    dialog.append(
+      h('header.walk-line', h('h2', 'Walk'), h('span.walk-note', date + ' · ' + clock(Date.now())), button('link', close, 'Done')),
+      actions,
+      main,
+      host,
+      error
+    );
     let saved;
     let committing = false;
     let plan = App.state.plan;
+    let pageCleanups = [];
+    const sessions = new Map();
+
+    function clearPageCleanups() {
+      const fns = pageCleanups;
+      pageCleanups = [];
+      for (const fn of fns) {
+        try {
+          fn();
+        } catch (_) {
+          // Tear down remaining listeners even if one fails.
+        }
+      }
+    }
+
     function close() {
+      clearPageCleanups();
       dialog.close();
       dialog.remove();
       if (active?.dialog === dialog) active = null;
     }
-    active = { dialog, close, changed: () => {
-      if (!committing && App.state.plan !== plan) close();
-    } };
+
+    active = {
+      dialog,
+      close,
+      changed: () => {
+        if (!committing && App.state.plan !== plan) close();
+      }
+    };
     document.body.append(dialog);
     dialog.showModal();
 
@@ -450,6 +508,7 @@
       error.hidden = false;
       error.scrollIntoView({ block: 'nearest' });
     }
+
     function save(make, label, after) {
       if (!dialog.open) return;
       if (day !== today()) return fail('A new farm day has started. Reopen the walk to record this check.');
@@ -466,8 +525,12 @@
         committing = false;
       }
     }
+
     function show(back, ...content) {
-      dialog.classList.remove('walk-mode-plant');
+      clearPageCleanups();
+      dialog.classList.remove('walk-mode-page');
+      host.hidden = true;
+      host.replaceChildren();
       error.hidden = true;
       actions.replaceChildren();
       if (back) actions.append(button('link', back, 'Back'));
@@ -479,6 +542,7 @@
       dialog.scrollTop = 0;
       main.focus({ preventScroll: true });
     }
+
     function question(stop, key, title, back, ...body) {
       const steps = stop.steps;
       const index = steps.indexOf(key);
@@ -486,7 +550,207 @@
       const line = stop.name + (index < 0 ? '' : ' · step ' + (index + 1) + ' of ' + steps.length);
       show(back, progress, h('section.walk-card', h('div.walk-kick', line), h('h3', title), body));
     }
+
     const kept = stop => book().walks?.[K.keyOf(stop.gardenId, day)];
+
+    function sessionFor(stop) {
+      if (!sessions.has(stop.gardenId)) {
+        sessions.set(stop.gardenId, { mm: [0, 0, 0], mmFromSaved: false, mmTouched: false, noStem: false });
+      }
+      return sessions.get(stop.gardenId);
+    }
+
+    function makeContext(stop, nav) {
+      const crops = houseCrops(App.state.engine, stop.gardenId, day);
+      return {
+        house: { id: stop.gardenId, name: stop.name, stop, crops },
+        day,
+        get walk() {
+          return kept(stop);
+        },
+        get book() {
+          return book();
+        },
+        get engine() {
+          return App.state.engine;
+        },
+        session: sessionFor(stop),
+        save,
+        close,
+        ...(nav || {})
+      };
+    }
+
+    function pagesOf(stop) {
+      const ctx = makeContext(stop);
+      const listOut = [];
+      for (const crop of ctx.house.crops) {
+        for (const name of CROP_PAGES) {
+          const def = registry.get(name);
+          if (!def) continue;
+          const shown = def.show ? def.show(ctx, crop) : true;
+          if (Array.isArray(shown)) {
+            for (const sub of shown) {
+              listOut.push({ name, arg: sub, id: name + ':' + sub });
+            }
+          } else if (shown) {
+            listOut.push({ name, arg: crop.key, id: name + ':' + crop.key });
+          }
+        }
+      }
+      for (const name of HOUSE_PAGES) {
+        const def = registry.get(name);
+        if (!def) continue;
+        const shown = def.show ? def.show(ctx) : true;
+        if (Array.isArray(shown)) {
+          for (const sub of shown) {
+            listOut.push({ name, arg: sub, id: name + ':' + sub });
+          }
+        } else if (shown) {
+          listOut.push({ name, arg: undefined, id: name });
+        }
+      }
+      return listOut;
+    }
+
+    function openWalk(stop, firstId) {
+      const hist = [];
+      let cur = null;
+      let t0 = 0;
+      let nextBtn = null;
+      let nextHandler = null;
+
+      function guarded(fn) {
+        return () => {
+          if (performance.now() - t0 < GUARD_MS) return;
+          if (fn) fn();
+        };
+      }
+
+      function key(label, off) {
+        if (!nextBtn) return;
+        nextBtn.disabled = Boolean(off);
+        nextBtn.textContent = label;
+      }
+
+      function onNext(fn) {
+        nextHandler = fn;
+      }
+
+      function onCleanup(fn) {
+        if (typeof fn === 'function') pageCleanups.push(fn);
+      }
+
+      function back() {
+        const prev = hist.pop();
+        if (prev) {
+          cur = prev;
+          drawPage();
+        } else {
+          list();
+        }
+      }
+
+      function go(target, opts) {
+        const entry = typeof target === 'string' ? parsePageId(target) : target;
+        if (!entry) return list();
+        if (!opts?.replace && cur) hist.push(cur);
+        cur = entry;
+        drawPage();
+      }
+
+      function next() {
+        const listNow = pagesOf(stop);
+        const idx = cur ? listNow.findIndex(p => p.id === cur.id) : -1;
+        const after = idx >= 0 ? listNow[idx + 1] : null;
+        if (after) {
+          go(after);
+        } else {
+          list();
+        }
+      }
+
+      function parsePageId(id) {
+        const sep = id.indexOf(':');
+        if (sep < 0) return { name: id, arg: undefined, id };
+        const name = id.slice(0, sep);
+        const raw = id.slice(sep + 1);
+        const arg = /^\d+$/.test(raw) ? Number(raw) : raw;
+        return { name, arg, id };
+      }
+
+      function page(opts) {
+        const name = cur ? cur.name : '';
+        const stage = opts.stage ?? registry.get(name)?.stage ?? STAGE[name] ?? 0;
+        const where = opts.where
+          ? h('b', opts.where)
+          : h('b', stop.name, ' ', h('i', STAGES[stage]));
+        const closeBtn = h('button.w-close', {
+          type: 'button',
+          dataset: { hook: 'walk-close' },
+          onclick: close
+        }, 'Close');
+        const topEl = h('header.w-top', where, closeBtn);
+        const barEl = h('div.w-bar', { 'aria-hidden': 'true' },
+          opts.where ? [] : [0, 1, 2, 3, 4].map(i => h(i <= stage ? 'i.w-on' : 'i')));
+        const qEl = h('div.w-q', h('h1', opts.title), opts.note ? h('p', opts.note) : null);
+        const bodyNodes = Array.isArray(opts.body) ? opts.body : opts.body ? [opts.body] : [];
+        const bdEl = h('div.w-bd', ...bodyNodes);
+        const extraNodes = Array.isArray(opts.extra) ? opts.extra : opts.extra ? [opts.extra] : [];
+        const exEl = h('div.w-ex', ...extraNodes);
+        const backBtn = h('button.w-k', {
+          type: 'button',
+          dataset: { hook: 'walk-back' },
+          onclick: guarded(opts.onBack || back)
+        }, 'Back');
+        nextBtn = h('button.w-k.w-go', {
+          type: 'button',
+          dataset: { hook: 'walk-next' },
+          onclick: guarded(() => nextHandler && nextHandler())
+        });
+        const ftEl = h('footer.w-ft', backBtn, nextBtn);
+        const pgAttrs = { dataset: { page: cur ? cur.id : '' } };
+        if (opts.crop) pgAttrs.dataset.crop = opts.crop;
+        const pgEl = h('div.w-pg', pgAttrs, topEl, barEl, qEl, bdEl, exEl, ftEl);
+        host.replaceChildren(pgEl);
+        key(opts.key || '', opts.off);
+        return pgEl;
+      }
+
+      function drawPage() {
+        clearPageCleanups();
+        nextBtn = null;
+        nextHandler = null;
+        error.hidden = true;
+        if (!cur) return list();
+        const def = registry.get(cur.name);
+        if (!def) return next();
+        t0 = performance.now();
+        dialog.classList.add('walk-mode-page');
+        host.hidden = false;
+        const ctx = makeContext(stop, {
+          page,
+          key,
+          onNext,
+          onCleanup,
+          go,
+          next,
+          back,
+          pages: () => pagesOf(stop)
+        });
+        def.render(ctx, cur.arg);
+        host.focus({ preventScroll: true });
+      }
+
+      const initialList = pagesOf(stop);
+      if (firstId) {
+        cur = parsePageId(firstId);
+      } else {
+        cur = initialList[0] || null;
+      }
+      if (!cur) return list();
+      drawPage();
+    }
 
     function plantsRow(stop, record, crops) {
       const readings = crops.map(crop => ({ crop, ...lookFromWalk(record, crop.occupants) }));
@@ -516,329 +780,11 @@
       } else {
         detail = h('span.walk-note', hint);
       }
-      const row = h('button.walk-choice.walk-plants-row', {
+      return h('button.walk-choice.walk-plants-row', {
         type: 'button',
         dataset: { hook: 'walk-plants' },
-        onclick: () => plant(stop, crops, 0)
+        onclick: () => openWalk(stop)
       }, h('span', h('b', 'How do the plants look?'), detail));
-      return row;
-    }
-
-    function plant(stop, crops, idx) {
-      const eng = App.state.engine;
-      const wf = book();
-      const crop = crops[idx];
-      const record = kept(stop);
-      const lastWalk = lastWalkLook(eng, wf, stop.gardenId, day, crop.key);
-      const lastLook = lastWalk ? lastWalk.look : 0;
-      const savedRead = lookFromWalk(record, crop.occupants);
-      const isFull = crop.key === 'tomato';
-      const stemDue = isFull ? isStemDue(wf, stop.gardenId, day) : false;
-      const stemTarget = isFull ? pickStemTarget(eng, wf, stop.gardenId, day, crop.occupants) : null;
-      const stemHint = stemTarget ? stemHintOf(eng, stemTarget, crop.allOccs) : '';
-      const keptStemMm = isFull ? stemFromWalk(record, crop.occupants, stemTarget?.plantingId) : null;
-
-      let u = savedRead.look ?? 0;
-      let set = savedRead.look != null;
-      let held = false;
-      let signs = savedRead.look != null ? savedRead.signs.filter(id => signsFor(crop.key, savedRead.look, lastLook).some(s => s.id === id)) : [];
-      let mm = [0, 0, 0];
-      let ap = 0;
-
-      const steps = stop.steps;
-      const stepIndex = steps.indexOf('plants');
-      const progress = h('div.walk-progress', { 'aria-hidden': 'true' }, steps.map((_, i) => h(i <= stepIndex ? 'b' : 'i')));
-      const kickLine = stop.name + (stepIndex < 0 ? '' : ' · step ' + (stepIndex + 1) + ' of ' + steps.length);
-
-      const canvas = h('canvas', { role: 'img', 'aria-label': crop.name + ', changing as you slide' });
-      const stageSvg = s('svg.walk-stage-svg', { 'aria-hidden': 'true' });
-      const stage = h('div.walk-stage', canvas, stageSvg);
-      const wordEl = h('b');
-      const lastEl = h('em.walk-last');
-      const descEl = h('p.walk-note');
-      const sayEl = h('div.walk-say', { 'aria-live': 'polite' }, wordEl, lastEl, descEl);
-      const moreEl = h('div.walk-more', { hidden: true });
-      const stmEl = isFull ? h('div.walk-stm', { hidden: true }) : null;
-
-      const slider = h('input.walk-sl', {
-        type: 'range',
-        min: -2,
-        max: 2,
-        step: '0.01',
-        value: String(u),
-        'aria-label': crop.name,
-        'aria-valuetext': WORDS[Math.round(u) + 2],
-        dataset: { hook: 'walk-slider' }
-      });
-      const ticks = h('div.walk-sl-ticks', { 'aria-hidden': 'true' },
-        [0, 1, 2, 3, 4].map(i => h('i', { style: { left: i * 25 + '%' } })));
-      const wordButtons = WORDS.map((label, i) => {
-        const val = i - 2;
-        return h('button', { type: 'button', dataset: { word: String(val) }, onclick: () => settle(val) }, label);
-      });
-      const ctlEl = h('div.walk-ctl', h('div.walk-sl-wrap', ticks, slider), h('div.walk-wd', wordButtons));
-
-      const backBtn = h('button.walk-back-key', {
-        type: 'button',
-        onclick: () => (idx > 0 ? plant(stop, crops, idx - 1) : list())
-      }, 'Back');
-      const nextBtn = h('button.walk-key.walk-next-key', {
-        type: 'button',
-        dataset: { hook: 'walk-next' },
-        onclick: commit
-      });
-      const footEl = h('div.walk-foot', backBtn, nextBtn);
-
-      const headEl = h('div.walk-plant-hd',
-        h('div.walk-kick', kickLine),
-        h('h3.walk-plant-title', crop.name, crop.where && h('small.walk-plant-where', ' · ' + crop.where)),
-        h('p.walk-note.walk-plant-prompt', 'Slide until the picture matches most of them.'));
-      const card = h('section.walk-card.walk-plant-card', { dataset: { crop: crop.key } },
-        headEl, stage, sayEl, moreEl, stmEl, ctlEl, footEl);
-
-      const stemOn = () => isFull && (stemDue || (set && Math.round(u) !== 0));
-      const reducedMotion = () => root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      const flashEl = el => {
-        if (!el || reducedMotion()) return;
-        el.classList.add('is-flash');
-        setTimeout(() => {
-          el.classList.remove('is-flash');
-        }, 550);
-      };
-
-      function refreshFoot() {
-        const st = stemOn();
-        const count = mm.filter(Boolean).length;
-        const z = set ? Math.round(u) : 0;
-        const showingSigns = Boolean(set && z !== 0 && F.needsSigns(crop.key, z, lastLook));
-        const none = showingSigns && signs.length === 0;
-        const noStem = st && count === 0 && keptStemMm == null;
-        nextBtn.disabled = st && count > 0 && count < 3;
-        if (nextBtn.disabled) nextBtn.textContent = 'Measure all three';
-        else if (!set) nextBtn.textContent = 'Looks balanced';
-        else if (none) nextBtn.textContent = noStem ? 'None seen · no stems' : 'None of these';
-        else nextBtn.textContent = noStem ? 'Next · no stems' : 'Next';
-      }
-
-      function refreshStem(flashedSlot, flashedMm) {
-        if (!stmEl) {
-          refreshFoot();
-          return;
-        }
-        if (!stemOn()) {
-          card.classList.remove('is-stem');
-          if (!stmEl.hidden) {
-            stmEl.replaceChildren();
-            stmEl.hidden = true;
-            if (!stemDue) {
-              mm = [0, 0, 0];
-              ap = 0;
-            }
-          }
-          refreshFoot();
-          return;
-        }
-        card.classList.add('is-stem');
-        stmEl.hidden = false;
-        const count = mm.filter(Boolean).length;
-        const noteText = stemHint + (keptStemMm != null && count === 0 ? ' · kept ' + keptStemMm + ' mm' : '');
-        const slotButtons = mm.map((val, i) => {
-          const cls = 'walk-pl-btn' + (i === ap ? ' is-at' : '') + (val ? ' is-got' : '');
-          return h('button.' + cls.replace(/ /g, '.'), {
-            type: 'button',
-            dataset: { plantSlot: String(i) },
-            'aria-label': 'Plant ' + (i + 1) + (val ? ', ' + val + ' mm' : ''),
-            'aria-pressed': String(i === ap),
-            onclick: () => {
-              ap = i;
-              refreshStem();
-            }
-          }, h('small', i === ap && !val ? 'now' : 'plant ' + (i + 1)), h('b', val ? String(val) : '–'));
-        });
-        const sizeButtons = STEM_SIZES.map(v => {
-          const who = mm.map((x, i) => (x === v ? i + 1 : 0)).filter(Boolean);
-          const isOn = ap >= 0 && mm[ap] === v;
-          const btn = h('button.walk-dk-btn' + (isOn ? '.is-on' : ''), {
-            type: 'button',
-            dataset: { mm: String(v) },
-            'aria-label': v + ' mm',
-            onclick: () => {
-              if (ap < 0) return;
-              const was = ap;
-              mm[was] = v;
-              ap = mm.findIndex(x => !x);
-              refreshStem(was, v);
-            }
-          }, h('span', String(v)), h('i.walk-disc-dot', { style: { '--mm': String(v) }, 'aria-hidden': 'true' }), h('em', who.join(' ')));
-          return btn;
-        });
-        stmEl.replaceChildren(
-          h('div.walk-sth', h('span', h('b', 'Stem diameter'), h('span.walk-note', noteText)), h('span.walk-pl', slotButtons)),
-          h('div.walk-dk', sizeButtons));
-        if (flashedSlot != null) flashEl(slotButtons[flashedSlot]);
-        if (flashedMm != null) flashEl(sizeButtons[STEM_SIZES.indexOf(flashedMm)]);
-        refreshFoot();
-      }
-
-      function refreshSay() {
-        const z = Math.round(u);
-        paintPlant(canvas, stageSvg, crop, u);
-        slider.value = String(u);
-        slider.setAttribute('aria-valuetext', WORDS[z + 2]);
-        wordEl.className = set || held ? wordClass(z) : 'walk-word-un';
-        wordEl.textContent = WORDS[z + 2];
-        lastEl.textContent = set && lastWalk ? 'last ' + weekdayOf(lastWalk.date) + ': ' + WORDS[lastWalk.look + 2] : '';
-        descEl.textContent = crop.say[z + 2];
-        for (const btn of wordButtons) {
-          const activeWord = Number(btn.dataset.word) === z;
-          btn.classList.toggle('is-on', activeWord);
-          btn.setAttribute('aria-pressed', String(activeWord && (set || held)));
-        }
-      }
-
-      function refreshMore() {
-        const z = set ? Math.round(u) : 0;
-        const available = signsFor(crop.key, z, lastLook);
-        if (available.length) {
-          signs = signs.filter(id => available.some(item => item.id === id));
-          const buttons = available.map(item => {
-            const on = signs.includes(item.id);
-            const btn = h('button.walk-sign', {
-              type: 'button',
-              dataset: { sign: item.id },
-              'aria-pressed': String(on),
-              onclick: () => {
-                const pos = signs.indexOf(item.id);
-                if (pos < 0) signs.push(item.id);
-                else signs.splice(pos, 1);
-                btn.setAttribute('aria-pressed', String(pos < 0));
-                refreshFoot();
-              }
-            },
-            h('img', { src: pictureSrc('pictures/look-sign-' + item.id + '.webp'), alt: '' }),
-            h('span', item.label),
-            h('i.walk-sign-tick', { 'aria-hidden': 'true' }, checkMark()));
-            return btn;
-          });
-          moreEl.replaceChildren(h('div.walk-sg', h('h4.walk-sg-title', 'Seeing any of these?'), h('div.walk-sgs', buttons)));
-          moreEl.hidden = false;
-        } else if (z !== 0) {
-          signs = [];
-          const again = Boolean(lastWalk && Math.sign(lastWalk.look) === Math.sign(z));
-          moreEl.replaceChildren(h('p.walk-once',
-            again ? [h('b', 'Two Mondays running.'), ' That is enough to steer on.']
-              : [h('b', 'One Monday isn’t enough to steer on.'), ' The same again next Monday is.']));
-          moreEl.hidden = false;
-        } else {
-          signs = [];
-          moreEl.replaceChildren();
-          moreEl.hidden = true;
-        }
-        card.classList.toggle('is-off', !moreEl.hidden);
-        refreshStem();
-        refreshSay();
-      }
-
-      function settle(val) {
-        u = Math.max(-2, Math.min(2, Math.round(val)));
-        set = true;
-        refreshMore();
-      }
-
-      slider.addEventListener('pointerdown', () => {
-        held = true;
-        refreshSay();
-      });
-      slider.addEventListener('input', () => {
-        u = Number(slider.value);
-        if (!held) set = true;
-        refreshSay();
-      });
-      const finishDrag = () => {
-        if (!held) return;
-        held = false;
-        settle(Number(slider.value));
-      };
-      slider.addEventListener('pointerup', finishDrag);
-      slider.addEventListener('pointercancel', finishDrag);
-      slider.addEventListener('change', () => {
-        held = false;
-        settle(Number(slider.value));
-      });
-      slider.addEventListener('keydown', e => {
-        const delta = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
-        if (delta != null) {
-          e.preventDefault();
-          settle(Math.round(u) + delta);
-        } else if (e.key === 'Home') {
-          e.preventDefault();
-          settle(-2);
-        } else if (e.key === 'End') {
-          e.preventDefault();
-          settle(2);
-        }
-      });
-
-      function commit() {
-        const headScale = set ? Math.round(u) : 0;
-        const validSigns = signsFor(crop.key, headScale, lastLook);
-        const keepSigns = validSigns.length ? signs.filter(id => validSigns.some(item => item.id === id)) : [];
-        const stemsReady = stemOn() && mm.every(Boolean);
-        const clearStem = isFull && !stemDue && headScale === 0;
-        save(() => {
-          let next = book();
-          const at = stamp();
-          for (const occ of crop.occupants) {
-            next = K.plant(next, stop.gardenId, day, {
-              plantingId: occ.plantingId,
-              varietyId: occ.varietyId,
-              headScale,
-              signs: keepSigns,
-              at
-            });
-          }
-          if (stemsReady && stemTarget) {
-            next = K.plant(next, stop.gardenId, day, {
-              plantingId: stemTarget.plantingId,
-              varietyId: stemTarget.varietyId,
-              plant: 2,
-              headMm: middleOf(mm),
-              at
-            });
-          } else if (clearStem) {
-            const wk = next.walks?.[K.keyOf(stop.gardenId, day)];
-            for (const occ of crop.occupants) {
-              if (wk?.plants?.[occ.plantingId + '|2']) {
-                next = K.remove(next, stop.gardenId, day, 'plants', occ.plantingId + '|2');
-              }
-            }
-          }
-          return next;
-        }, crop.short + ' saved', () => {
-          if (idx + 1 < crops.length) return plant(stop, crops, idx + 1);
-          const freshStop = route(day, stop.gardenId)[0] || stop;
-          const freshRec = kept(freshStop);
-          const pendingMidday = freshStop.turgor.find(q => !freshRec?.turgor?.[q.crop]);
-          if (pendingMidday) return midday(freshStop, pendingMidday);
-          list();
-        });
-      }
-
-      show(null, progress, card);
-      dialog.classList.add('walk-mode-plant');
-      refreshMore();
-      if (typeof ResizeObserver === 'function') {
-        const ro = new ResizeObserver(() => {
-          if (!canvas.isConnected) {
-            ro.disconnect();
-            return;
-          }
-          requestAnimationFrame(() => {
-            if (canvas.isConnected) paintPlant(canvas, stageSvg, crop, u);
-          });
-        });
-        ro.observe(stage);
-      }
     }
 
     function list() {
@@ -917,11 +863,16 @@
               next.disabled = false;
               next.textContent = 'Next · ' + place(draft).toLowerCase();
             };
-            const cell = h('button', { type: 'button', onclick: pick, 'aria-label': name + ', ' + spot + (marked ? ', meter rose' : ''),
-              'aria-pressed': 'false', dataset: { bed: bedId, spot } },
-              s('svg', { viewBox: '0 0 12 14', width: 14, height: 16, 'aria-hidden': 'true' },
-                s('path', { d: 'M6 0.6C6 0.6 1 6.4 1 9.2A5 5 0 0 0 11 9.2C11 6.4 6 0.6 6 0.6Z' })),
-              marked && h('i.walk-meter'));
+            const cell = h('button', {
+              type: 'button',
+              onclick: pick,
+              'aria-label': name + ', ' + spot + (marked ? ', meter rose' : ''),
+              'aria-pressed': 'false',
+              dataset: { bed: bedId, spot }
+            },
+            s('svg', { viewBox: '0 0 12 14', width: 14, height: 16, 'aria-hidden': 'true' },
+              s('path', { d: 'M6 0.6C6 0.6 1 6.4 1 9.2A5 5 0 0 0 11 9.2C11 6.4 6 0.6 6 0.6Z' })),
+            marked && h('i.walk-meter'));
             grid.append(cell);
             if (draft.zoneId === zone.id && draft.bedId === bedId && draft.spot === spot) pick();
           }
@@ -1004,6 +955,7 @@
         todo(fixed.leaks[row.id]);
       });
     }
+
     function todo(row) {
       const kind = F.LEAK_KINDS[row.kind];
       const uri = Thumbs.get(row.photo);
@@ -1104,5 +1056,31 @@
     event.preventDefault();
     open(event.detail.gardenId, event.detail);
   });
-  root.LRFWalkView = { open };
+
+  const kit = {
+    WORDS,
+    CROPS,
+    CROP_ORDER,
+    pictureSrc,
+    stamp,
+    weekdayOf,
+    daysBetween,
+    cap,
+    low,
+    bed,
+    tick,
+    checkBadge,
+    rowBtn,
+    stripImage,
+    houseCrops,
+    lookFromWalk,
+    stemFromWalk,
+    lastWalkLook,
+    isStemDue,
+    pickStemTarget,
+    stemHintOf,
+    signsFor
+  };
+
+  root.LRFWalkView = { open, register, kit };
 })(window);
