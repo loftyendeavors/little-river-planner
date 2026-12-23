@@ -635,7 +635,148 @@ with sync_playwright() as pw:
         check('at 1280 as well', A.evaluate(FIT) == [], [save_text(A), A.evaluate(FIT)])
         A.screenshot(path=os.path.join(shots, 'folder-and-cloud-1280.png'))
 
-        check('no page errors on any of the browsers', A.errors == [] and B.errors == [], [A.errors, B.errors])
+        # ── 15. chef links & inbox gate without CHEF_ORIGIN and on a friend farm (#908) ──
+        wholesale_js = """(() => {
+          const buyers = LRFForecast.buyers(LRFApp.state.plan);
+          const idx = buyers.findIndex(c => c && c.active !== false && c.kind !== 'retail' && !c.retail && !/^(retail|farm stand|farmstand)\\b/i.test((c.name || '').trim()));
+          return idx >= 0 ? String(idx) : '';
+        })()"""
+        forecast_chef_js = """(() => ({
+          friend: LRFApp.friendsFarm(),
+          origin: LRFApp.sync()?.chefOrigin?.() || '',
+          links: document.querySelectorAll('[data-hook="fc-chef-links"]').length,
+          inbox: document.querySelectorAll('[data-hook="fc-inbox"]').length,
+          recorded: document.querySelectorAll('[data-hook="fc-recorded"]').length,
+          buyers: document.querySelectorAll('[data-hook="fc-buyers"]').length,
+          share: !!document.getElementById('hvShareBtn'),
+        }))()"""
+        def share_chef_count(pg, buyer_val):
+            pg.click('#hvShareBtn')
+            appears(pg, "!!document.querySelector('dialog#hvShare[open]')")
+            pg.select_option('#hvShareFor', buyer_val)
+            settle(pg)
+            n = pg.evaluate("document.querySelectorAll('#hvShare [data-hook=\"fc-share-chef\"]').length")
+            pg.keyboard.press('Escape')
+            appears(pg, "!document.querySelector('dialog#hvShare')")
+            settle(pg)
+            return n
+        A.set_viewport_size({'width': 1480, 'height': 900})
+        A.evaluate("LRFApp.setView('harvest')")
+        appears(A, "!!document.getElementById('hvShareBtn')")
+        settle(A)
+        buyer_idx = A.evaluate(wholesale_js)
+        no_origin_fc = A.evaluate(forecast_chef_js)
+        no_origin_share = share_chef_count(A, buyer_idx) if buyer_idx else -1
+        check('without CHEF_ORIGIN, Forecast hides Chef links, Chef inbox and A list to send Chef link',
+              bool(buyer_idx) and not no_origin_fc['friend'] and no_origin_fc['origin'] == '' and
+              no_origin_fc['links'] == 0 and no_origin_fc['inbox'] == 0 and no_origin_share == 0 and
+              no_origin_fc['recorded'] == 1 and no_origin_fc['buyers'] == 1 and no_origin_fc['share'],
+              {'fc': no_origin_fc, 'share': no_origin_share, 'buyer': buyer_idx})
+
+        dev(chefOrigin='https://chef.example')
+        A.evaluate("LRFApp.sync().run('poll')")
+        appeared = appears(A, "LRFApp.sync()?.chefOrigin?.() === 'https://chef.example' && document.querySelectorAll('[data-hook=\"fc-chef-links\"]').length === 1 && document.querySelectorAll('[data-hook=\"fc-inbox\"]').length === 1", 15000)
+        settle(A)
+        with_origin_fc = A.evaluate(forecast_chef_js)
+        with_origin_share = share_chef_count(A, buyer_idx) if buyer_idx else -1
+        check('with CHEF_ORIGIN set on owner root, Forecast updates on sync and shows Chef links, Chef inbox and Chef link in A list to send',
+              appeared and with_origin_fc['origin'] == 'https://chef.example' and
+              with_origin_fc['links'] == 1 and with_origin_fc['inbox'] == 1 and with_origin_share == 1,
+              {'appeared': appeared, 'fc': with_origin_fc, 'share': with_origin_share})
+
+        A2_errors = []
+        A2 = A.context.new_page()
+        A2.set_default_timeout(25000)
+        A2.on('pageerror', lambda e: A2_errors.append(str(e)[:300]))
+        try:
+            A2.goto(url); ready(A2)
+            appears(A2, "LRFApp.windowState() === 'window' && LRFApp.syncInfo().status === 'held'", 20000)
+            A2.evaluate("LRFApp.setView('harvest')")
+            appears(A2, "!!document.getElementById('hvShareBtn')")
+            settle(A2)
+            a2_fc = A2.evaluate(forecast_chef_js)
+            a2_share = share_chef_count(A2, buyer_idx) if buyer_idx else -1
+            a2_links_msg = ''
+            if a2_fc['links'] == 1:
+                A2.click('[data-hook="fc-chef-links"]')
+                if appears(A2, "!!document.querySelector('dialog[open][aria-label=\"Chef links\"] [role=\"status\"]')?.textContent?.trim()", 10000):
+                    a2_links_msg = A2.evaluate("document.querySelector('dialog[open][aria-label=\"Chef links\"] [role=\"status\"]')?.textContent?.trim() || ''")
+                A2.keyboard.press('Escape')
+                appears(A2, "!document.querySelector('dialog[open][aria-label=\"Chef links\"]')")
+            a2_inbox_msg = ''
+            if a2_fc['inbox'] == 1:
+                A2.click('[data-hook="fc-inbox"]')
+                if appears(A2, "!!document.querySelector('dialog[open][aria-label=\"Chef inbox\"] [role=\"status\"]')?.textContent?.trim()", 10000):
+                    a2_inbox_msg = A2.evaluate("document.querySelector('dialog[open][aria-label=\"Chef inbox\"] [role=\"status\"]')?.textContent?.trim() || ''")
+                A2.keyboard.press('Escape')
+                appears(A2, "!document.querySelector('dialog[open][aria-label=\"Chef inbox\"]')")
+            check('in a second window of the owner’s farm, Forecast keeps Chef links and Chef inbox so the second-window message can be read',
+                  not a2_fc['friend'] and a2_fc['origin'] == '' and a2_fc['links'] == 1 and a2_fc['inbox'] == 1 and a2_share == 0 and
+                  'another window' in a2_links_msg and 'Use this window instead' in a2_links_msg and
+                  'another window' in a2_inbox_msg and 'Use this window instead' in a2_inbox_msg,
+                  {'fc': a2_fc, 'share': a2_share, 'links_msg': a2_links_msg, 'inbox_msg': a2_inbox_msg})
+        finally:
+            A2.close()
+
+        MEADOW_KEY = 'meadow friend farm pass'
+        dev(farms={'meadow': MEADOW_KEY})
+        F_errors = []
+        F_pg = device(1480)
+        try:
+            F_pg.goto(url); ready(F_pg)
+            if PLAN_FILE:
+                F_pg.set_input_files('#importFile', PLAN_FILE)
+                F_pg.wait_for_function("!LRFApp.isSample() && document.getElementById('saveState').dataset.state === 'saved'", timeout=180000)
+                settle(F_pg)
+            F_pg.evaluate("LRFBackupUI.openSync()")
+            appears(F_pg, "!!document.querySelector('#syncDlg[open]')")
+            F_pg.fill('#syncUrl', SYNC + '/f/meadow'); F_pg.fill('#syncKey', MEADOW_KEY); F_pg.fill('#syncLabel', 'Friend laptop'); F_pg.click('#syncConnect')
+            settled(F_pg, 'in-step', 60000)
+            F_pg.click('#syncDone')
+            appears(F_pg, "!document.querySelector('#syncDlg')")
+            F_pg.evaluate("LRFApp.setView('harvest')")
+            appears(F_pg, "!!document.getElementById('hvShareBtn')")
+            settle(F_pg)
+            f_buyer_idx = F_pg.evaluate(wholesale_js)
+            f_fc = F_pg.evaluate(forecast_chef_js)
+            f_share = share_chef_count(F_pg, f_buyer_idx) if f_buyer_idx else -1
+            f_tok = cloud('/f/meadow/login', 'POST', body=json.dumps({'key': MEADOW_KEY}).encode(), headers={'content-type': 'application/json'})[1]['token']
+            f_st_status, f_st_body, _ = cloud('/f/meadow/state', token=f_tok)
+            f_links_status = cloud('/f/meadow/chef/links', token=f_tok)[0]
+            f_reqs_status = cloud('/f/meadow/chef/requests', token=f_tok)[0]
+            F_pg.set_viewport_size({'width': 390, 'height': 844})
+            settle(F_pg)
+            f_phone_fc = F_pg.evaluate(forecast_chef_js)
+            check('on a /f/<slug> friend farm even with CHEF_ORIGIN set, Forecast hides all chef controls and Worker omits chefOrigin and 404s chef endpoints',
+                  bool(f_buyer_idx) and f_fc['friend'] and f_fc['origin'] == '' and
+                  f_fc['links'] == 0 and f_fc['inbox'] == 0 and f_share == 0 and
+                  f_fc['recorded'] == 1 and f_fc['buyers'] == 1 and f_fc['share'] and
+                  f_phone_fc['links'] == 0 and f_phone_fc['inbox'] == 0 and
+                  f_st_status == 200 and 'chefOrigin' not in f_st_body and f_links_status == 404 and f_reqs_status == 404,
+                  {'fc': f_fc, 'phone': f_phone_fc, 'share': f_share, 'worker': [f_st_status, 'chefOrigin' in f_st_body, f_links_status, f_reqs_status]})
+            F2_errors = []
+            F2 = F_pg.context.new_page()
+            F2.set_default_timeout(25000)
+            F2.on('pageerror', lambda e: F2_errors.append(str(e)[:300]))
+            try:
+                F2.goto(url); ready(F2)
+                appears(F2, "LRFApp.windowState() === 'window' && LRFApp.syncInfo().status === 'held'", 20000)
+                F2.evaluate("LRFApp.setView('harvest')")
+                appears(F2, "!!document.getElementById('hvShareBtn')")
+                settle(F2)
+                f2_fc = F2.evaluate(forecast_chef_js)
+                f2_share = share_chef_count(F2, f_buyer_idx) if f_buyer_idx else -1
+                check('in a second window of a /f/<slug> friend farm, Forecast still hides all chef controls',
+                      f2_fc['friend'] and f2_fc['origin'] == '' and f2_fc['links'] == 0 and f2_fc['inbox'] == 0 and f2_share == 0,
+                      {'fc': f2_fc, 'share': f2_share})
+            finally:
+                F2.close()
+            F_errors = list(F_pg.errors) + F2_errors
+        finally:
+            dev(chefOrigin=None)
+            F_pg.context.close()
+
+        check('no page errors on any of the browsers', A.errors == [] and B.errors == [] and A2_errors == [] and F_errors == [], [A.errors, B.errors, A2_errors, F_errors])
     except Exception as e:
         where = []
         for pg in (A, B):

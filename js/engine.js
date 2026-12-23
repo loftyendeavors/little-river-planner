@@ -974,8 +974,9 @@
     }
     // Tower seedlings are sown in the grower's rockwool sheets (98 cubes, 14 rows of 7).
     const sheet = Sow && Sow.ROCKWOOL_SHEET;
+    // Plantings are batched by the plan's potting day: one delayed or potted late keeps the tray it was sown in with the others (#781).
     const sowOptions = (p, r) => ({ id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true,
-      sowDate: dayText(r.sow), plannedSowDate: dayText(r.plannedSow), fieldDate: dayText(r.field), potUpDate: dayText(potUpDate(r)), hardenDate: dayText(hardenStart(r)) });
+      sowDate: dayText(r.sow), plannedSowDate: dayText(r.plannedSow), fieldDate: dayText(r.field), potUpDate: dayText(potUpPlanned(r)), hardenDate: dayText(hardenStart(r)) });
     function defaultRowSpan(plan) {
       if (!plan || plan.error || plan.legacy || plan.medium === 'pots') return {};
       if (!Number.isInteger(plan.rowsSown) || !(plan.rowsSown > 0)) return {};
@@ -987,6 +988,29 @@
       const span = defaultRowSpan(plan);
       const batch = { ...plan, ...span };
       return { ...batch, batchId: 'individual:' + p.id, batch, memberIds: [p.id], shared: false, allocation: false };
+    }
+    const APART = 'sown apart';   // marks the id of a half that keeps its own rows; shareOut leaves it out when it matches trays
+    /** One line's plantings as the batches they stand in: [id, members, sowing]. A line stays one batch while any half was saved
+     *  with the whole line's rows, or none was saved. Halves saved only with fewer rows of a shared tray were sown apart, so each
+     *  keeps its own rows instead of moving to where the whole line would fit (#1060). Halves ticked together off their day
+     *  are each saved as if alone, in trays of their own or in rows that overlap: they stay one batch (#1067 reading). */
+    function apartWhereSown(key, members) {
+      const sow = list => Sow.sowingBatch({ members: list.map(x => x.opts) });
+      const whole = sow(members), need = whole.plan && whole.plan.rowsSown, asOne = [[key, members, whole]];
+      if (members.length < 2 || whole.error || !Number.isInteger(need)) return asOne;
+      const spans = members.map(x => { const slot = recordedTraySlot(x.p); return slot && slot.shared ? slot : null; });
+      if (!spans.some(Boolean) || spans.some(s => s && s.to - s.from >= need)) return asOne;
+      const overlap = (s, t) => s && t && s !== t && s.group === t.group && (s.from !== t.from || s.to !== t.to) && s.from < t.to && t.from < s.to;
+      if (spans.some(s => spans.some(t => overlap(s, t)))) return asOne;
+      const bySpan = new Map(), rest = [];
+      members.forEach((x, i) => {
+        if (!spans[i]) { rest.push(x); return; }
+        const at = JSON.stringify([spans[i].group, spans[i].from, spans[i].to]);
+        if (!bySpan.has(at)) bySpan.set(at, []);
+        bySpan.get(at).push(x);
+      });
+      const parts = [...bySpan].map(([at, list]) => [JSON.stringify([...JSON.parse(key), [APART, at]]), list, sow(list)]);
+      return rest.length ? [[key, rest, sow(rest)], ...parts] : parts;
     }
     let sowBuilt = null;
     function sowBuild() {
@@ -1004,8 +1028,7 @@
         if (!groups.has(groupKey)) groups.set(groupKey, []);
         groups.get(groupKey).push({ p, r, opts });
       }
-      for (const [key, members] of groups) {
-        const result = Sow.sowingBatch({ members: members.map(x => x.opts) });
+      for (const [key, members, result] of [...groups].flatMap(([key, members]) => apartWhereSown(key, members))) {
         if (result.error) { for (const item of members) plans.set(item.p, sowSingle(item.p, item.r)); continue; }
         const memberIds = members.map(x => x.p.id);
         const shared = members.length > 1;
@@ -1117,7 +1140,9 @@
         for (const m of b.members) {
           const slot = recordedTraySlot(m.p);
           if (!slot) continue;
-          if (slot.rows === tray.rows && slot.cols === tray.columns && slot.cells === tray.cells && slot.medium === plan.medium && slot.to - slot.from === need) {
+          // A slot saved for the whole line is wider than one half needs once its twin is sown another day: that half keeps the first of those rows (#1060).
+          if (slot.rows === tray.rows && slot.cols === tray.columns && slot.cells === tray.cells && slot.medium === plan.medium && slot.to - slot.from >= need) {
+            slot.to = slot.from + need;
             if (!best) {
               best = slot;
             } else {
@@ -1151,7 +1176,7 @@
         const wool = plan.medium === 'rockwool';
         // rockwool: the sowing day and the sheet, nothing else has to match.
         // Plug trays: crop, nursery dates, propagation kind, tower flag, and tray shape — not per-variety germ, buffer, spc or station.
-        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], ...outer.slice(1)]);
+        const key = JSON.stringify([wool ? ['rockwool', inner[2], ...inner.slice(8, 14)] : [inner[0], ...inner.slice(2, 14)], ...outer.slice(1).filter(x => !(Array.isArray(x) && x[0] === APART))]);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(b);
       }
@@ -1187,22 +1212,50 @@
             unlocked.push(b);
           }
         }
+        const needOf = b => (Number.isInteger(b.plan.rowsSown) && b.plan.rowsSown > 0 ? b.plan.rowsSown : Math.ceil(b.plan.cells / (tray.columns || 1)));
         ownLocked.sort(compareLockedSlot);
-        for (const b of ownLocked) {
-          const from = b._lockedSlot.from;
-          const to = b._lockedSlot.to;
-          const clashes = occupied.some(o => from < o.to && to > o.from);
-          if (!clashes) {
-            b._rowsFrom = from;
-            b._rowsTo = to;
-            occupied.push({ from, to });
-          } else {
-            unlocked.push(b);
+        // Unshared off-day slots carry pre-edit row offsets from their old planned-day group. Keep those literal
+        // positions only when ownLocked alone partitions [0, maxOwnTo) from row 0 with no overlap or empty gap
+        // (preserving one-step full-tray batch ticks such as #678 round 2); never let newly arriving unlocked items
+        // backfill rows below ownLocked, or an already-sown off-day variety moves when a partner joins (#1063).
+        let useLiteralOwn = ownLocked.length > 0;
+        if (useLiteralOwn) {
+          const tryOcc = occupied.map(o => ({ from: o.from, to: o.to }));
+          let maxOwnTo = 0;
+          let sumOwn = 0;
+          for (const b of ownLocked) {
+            const from = b._lockedSlot.from;
+            const to = b._lockedSlot.to;
+            const clashes = tryOcc.some(o => from < o.to && to > o.from);
+            if (!clashes) {
+              tryOcc.push({ from, to });
+              if (to > maxOwnTo) maxOwnTo = to;
+              sumOwn += to - from;
+            } else {
+              useLiteralOwn = false;
+              break;
+            }
+          }
+          if (useLiteralOwn && sumOwn < maxOwnTo) useLiteralOwn = false;
+        }
+        if (useLiteralOwn) {
+          for (const b of ownLocked) {
+            b._rowsFrom = b._lockedSlot.from;
+            b._rowsTo = b._lockedSlot.to;
+            occupied.push({ from: b._rowsFrom, to: b._rowsTo });
+          }
+        } else {
+          for (const b of ownLocked) {
+            const need = needOf(b);
+            const pos = firstFreeRow(occupied, need);
+            b._rowsFrom = pos;
+            b._rowsTo = pos + need;
+            occupied.push({ from: b._rowsFrom, to: b._rowsTo });
           }
         }
         unlocked.sort((a, b) => compareBatchSlot(a, b, wool));
         for (const b of unlocked) {
-          const need = Number.isInteger(b.plan.rowsSown) && b.plan.rowsSown > 0 ? b.plan.rowsSown : Math.ceil(b.plan.cells / (tray.columns || 1));
+          const need = needOf(b);
           const pos = firstFreeRow(occupied, need);
           b._rowsFrom = pos;
           b._rowsTo = pos + need;
@@ -1918,9 +1971,17 @@
     }
     // ── heated bench room in use ──
     const ctFt2 = ct => { const [w, l] = ctDims(ct); return w * l; };
+    /** Still-applicable deliberate delay for potting up (`tasks.delay.potup`), matching Week.steps(). */
+    function potUpDelay(p, planned) {
+      const put = p && p.tasks && p.tasks.delay && p.tasks.delay.potup;
+      if (!put || typeof put !== 'object' || Array.isArray(put)) return null;
+      if (!isIsoDay(put.from) || !isIsoDay(put.to) || put.own !== d2s(planned)) return null;
+      return s2d(put.to);
+    }
     function potUpDate(r) {
       const planned = potUpPlanned(r), actual = planned ? doneOf(r.planting, 'potup') : null;
-      return actual ? s2d(actual) : planned;
+      if (actual) return s2d(actual);
+      return planned ? (potUpDelay(r.planting, planned) || planned) : null;
     }
     /** The day the plan works out for potting up, whatever was recorded for it. */
     function potUpPlanned(r) {
@@ -1934,6 +1995,10 @@
       return supplies && [10, 15].includes(supplies.carrierSize) ? supplies.carrierSize : null;
     }
     const potsPerCarrier = c => carrierSize(c) || Math.max(1, Math.round(positive(c.perCarrier, 10)));
+    const propEndOf = (p, r) => {
+      const failure = failedOn(p) || (p.workflow && p.workflow.outcome === 'failed' ? s2d(p.workflow.failureDate) : null);
+      return validDate(failure) && failure < r.field ? failure : r.field;
+    };
     /**
      * What one planting's seedlings take up on a date: trays, or carriers of pots once potted up.
      * A planting in a shared batch takes its share of the batch's whole trays or whole carriers.
@@ -1943,7 +2008,23 @@
       const c = r.c, pd = potUpDate(r), plan = r.sowing, pot = !r.tw && (c.prop === 'pot' || (c.prop === 'potup' && (!date || (pd && date >= pd))));
       if (pot) {
         const per = potsPerCarrier(c), size = positive(c.potSize, 4.5), cells = plan && plan.potUpCells != null ? plan.potUpCells : r.cells;
-        const batchCells = plan && plan.batch && plan.batch.potUpCells != null ? plan.batch.potUpCells : cells;
+        let batchCells = plan && plan.batch && plan.batch.potUpCells != null ? plan.batch.potUpCells : cells;
+        if (plan && plan.shared && Array.isArray(plan.memberIds) && plan.memberIds.length > 1) {
+          let active = 0;
+          let selfActive = false;
+          for (const id of plan.memberIds) {
+            const mp = plantingById.get(id);
+            const mr = mp && calc(mp);
+            if (!mr || !mr.sow || !mr.cells || mr.b.active === false || mr.g.active === false) continue;
+            const mEnd = propEndOf(mp, mr);
+            const mFrom = mr.c.prop === 'pot' ? mr.sow : potUpDate(mr);
+            if (!mFrom || mFrom >= mEnd) continue;
+            if (date && (date < mFrom || date >= mEnd)) continue;
+            active += mr.sowing && mr.sowing.potUpCells != null ? mr.sowing.potUpCells : mr.cells;
+            if (r.planting && id === r.planting.id) selfActive = true;
+          }
+          if (selfActive && active > 0) batchCells = active;
+        }
         const n = plan && plan.shared && batchCells ? Math.ceil(batchCells / per) * cells / batchCells : Math.ceil(cells / per), ft2 = n * size * size * per / 144;
         return { kind: 'pot', n, eq: ft2 / TRAY_FT2, ft2 };
       }
@@ -1958,7 +2039,7 @@
       for (const p of S.plantings) {
         const r = calc(p);
         if (!r || r.b.active === false || r.g.active === false) continue;
-        const failure = failedOn(p) || (p.workflow && p.workflow.outcome === 'failed' ? s2d(p.workflow.failureDate) : null), propEnd = validDate(failure) && failure < r.field ? failure : r.field;
+        const propEnd = propEndOf(p, r);
         if (r.rack && r.c.micro && r.b.liveTrayPool) { const to = addDays(occupancyThrough(p, r), 1); if (to > r.field) items.push({ p, r, kind: 'live', from: r.field, to, n: r.len, eq: r.len }); }
         if (r.sow && r.cells && r.sow < propEnd) items.push({ p, r, kind: 'prop', from: r.sow, to: propEnd });
         if (r.ct && r.b.shelter && r.b.shelter.gardenId === 'nursery' && r.out && r.out > r.field) {
@@ -1987,19 +2068,51 @@
           const coolEntry = it.r.tw || outdoor ? null : coolMap.get(it.p.cropId) || null;
           const coolAfter = coolEntry ? addDays(it.r.sow, coolEntry.after) : null;
           const plan = it.r.sowing;
+          const potStart = it.r.c.prop === 'pot' ? it.from : pd;
+          let potDynamic = false;
+          if (!it.r.tw && (it.r.c.prop === 'pot' || it.r.c.prop === 'potup') && potStart && potStart < it.to && plan && plan.shared && Array.isArray(plan.memberIds) && plan.memberIds.length > 1) {
+            for (const id of plan.memberIds) {
+              if (id === it.p.id) continue;
+              const mp = plantingById.get(id);
+              const mr = mp && calc(mp);
+              if (!mr || !mr.sow || !mr.cells || mr.b.active === false || mr.g.active === false) continue;
+              const mEnd = propEndOf(mp, mr);
+              const mFrom = mr.c.prop === 'pot' ? mr.sow : potUpDate(mr);
+              if (!mFrom || mFrom >= mEnd) continue;
+              if ((mFrom > potStart && mFrom < it.to) || (mEnd > potStart && mEnd < it.to)) {
+                potDynamic = true;
+                break;
+              }
+            }
+          }
           const tray = plan && plan.tray;
-          const lotKey = plan && plan.trayGroup ? plan.trayGroup : plan && plan.batchId ? plan.batchId : it.p.id;
+          const group = (plan && plan.trayGroup) || null;
+          const lotKey = group || (plan && plan.batchId) || it.p.id;
           const cells = positive(it.r.c.tray, 72);
+          let slotStart = -1;
+          let slotEnd = -1;
+          if (group && !it.r.tw) {
+            const gt = group.tray || tray;
+            const per = gt && gt.rows > 0 ? gt.rows : gt && gt.cells > 0 && gt.columns > 0 ? gt.cells / gt.columns : 0;
+            if (per > 0 && Number.isInteger(plan.rowsFrom) && plan.rowsFrom >= 0 && Number.isInteger(plan.rowsTo) && plan.rowsTo > plan.rowsFrom) {
+              slotStart = Math.floor(plan.rowsFrom / per);
+              slotEnd = Math.floor((plan.rowsTo - 1) / per);
+            }
+          }
           meta = {
             it,
             pd,
             prePot,
             postPot,
+            potDynamic,
             hs,
             outdoor,
             coolEntry,
             coolAfter,
             lotKey,
+            groupTrays: group && group.trays > 0 ? Math.ceil(group.trays - 1e-9) : 0,
+            slotStart,
+            slotEnd,
             trayName: tray ? tray.name : `${cells}-cell plug tray`,
             trayId: tray ? tray.id : 'tray-' + cells
           };
@@ -2034,19 +2147,34 @@
       return bucket ? bucket.concat(idx.longItems) : idx.longItems;
     };
     const propFromMeta = (meta, date) => (meta.it.kind === 'prop' ? (meta.pd && date >= meta.pd ? meta.postPot : meta.prePot) : meta.fixed);
+    function addLotSlot(lot, meta) {
+      if (meta.slotStart >= 0) {
+        if (!lot.slots) lot.slots = new Set();
+        for (let i = meta.slotStart; i <= meta.slotEnd; i++) lot.slots.add(i);
+      } else {
+        lot.hasSlots = false;
+      }
+    }
+    function lotTrays(lot) {
+      if (lot.hasSlots && lot.slots && lot.slots.size > 0) {
+        return lot.groupTrays > 0 ? Math.min(lot.groupTrays, lot.slots.size) : lot.slots.size;
+      }
+      return Math.ceil(lot.n - 1e-9);
+    }
     /** Heated bench room on one day, in tray spaces: what is there by kind, the total, and what the benches hold. */
     function benchDay(date, withLocations = false) {
       const row = { date: new Date(date), cap: heatedTraySpaces(), live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0, total: 0, harden: 0, cool: 0, floorCrates: 0, items: [] };
       const hard = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 }, cool = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 };
       const outdoors = { live: 0, crate: 0, tray: 0, pot: 0, rockwool: 0 };
       let outdoorLoad = 0;
-      const woolLots = new Map();
+      const trayLots = new Map();
       let md = '';
       for (const meta of benchCandidates(date)) {
         const it = meta.it;
         if (date < it.from || date >= it.to) continue;
         if (it.floor) { row.floorCrates += it.n; continue; }   // under cover, but standing on the floor: no bench room
-        const u = propFromMeta(meta, date);
+        const baseU = propFromMeta(meta, date);
+        const u = meta.potDynamic && baseU && baseU.kind === 'pot' ? propOf(it.r, date) : baseU;
         if (!u) continue;
         // from the day hardening off starts (planned, or recorded) a seedling can stand outside
         const hardening = Boolean(meta.hs && date >= meta.hs);
@@ -2057,36 +2185,41 @@
           byRule = mdInRange(md, meta.coolEntry.from, meta.coolEntry.to);
         }
         const entry = { p: it.p, r: it.r, kind: u.kind, n: u.n, eq: u.eq, harden: hardening, cool: byRule, outdoor: !!meta.outdoor, ...(withLocations ? {release:it.to} : {}) };
-        if (u.kind === 'rockwool') {
+        if (u.kind === 'tray' || u.kind === 'rockwool') {
           const key = meta.lotKey;
-          let lot = woolLots.get(key);
+          let lot = trayLots.get(key);
           if (!lot) {
-            lot = { n: 0, entries: [] };
-            woolLots.set(key, lot);
+            lot = { kind: u.kind, n: 0, entries: [], hasSlots: meta.slotStart >= 0, slots: null, groupTrays: meta.groupTrays };
+            trayLots.set(key, lot);
           }
           lot.n += entry.n;
+          addLotSlot(lot, meta);
           lot.entries.push(entry);
         }
         row[u.kind] += u.eq; row.total += u.eq; row.items.push(entry);
         if (meta.outdoor) { outdoors[u.kind] += u.eq; outdoorLoad += u.eq; }
         else if (hardening) { hard[u.kind] += u.eq; row.harden += u.eq; } else if (byRule) { cool[u.kind] += u.eq; row.cool += u.eq; }
       }
-      // Shared rockwool sheets ride in whole open 10 × 20 trays for as long as any of the lot remains on the bench, matching traysOn().
-      for (const lot of woolLots.values()) {
-        const whole = Math.ceil(lot.n - 1e-9);
-        if (!(lot.n > 0) || whole - lot.n <= 1e-9) continue;
+      // Shared plug trays and rockwool sheets hold whole physical trays on the bench for as long as any surviving start remains, matching traysOn().
+      for (const lot of trayLots.values()) {
+        const whole = lotTrays(lot);
+        if (!(lot.n > 0) || Math.abs(whole - lot.n) <= 1e-9) continue;
         const scale = whole / lot.n;
+        const kind = lot.kind;
         for (const entry of lot.entries) {
           const addEq = entry.eq * (scale - 1);
           entry.n *= scale;
           entry.eq += addEq;
-          row.rockwool += addEq;
+          row[kind] += addEq;
           row.total += addEq;
-          if (entry.harden) {
-            hard.rockwool += addEq;
+          if (entry.outdoor) {
+            outdoors[kind] += addEq;
+            outdoorLoad += addEq;
+          } else if (entry.harden) {
+            hard[kind] += addEq;
             row.harden += addEq;
           } else if (entry.cool) {
-            cool.rockwool += addEq;
+            cool[kind] += addEq;
             row.cool += addEq;
           }
         }
@@ -2129,13 +2262,14 @@
         const key = meta.lotKey;
         let lot = lots.get(key);
         if (!lot) {
-          lot = { n: 0, wool: u.kind === 'rockwool', name: meta.trayName, id: meta.trayId };
+          lot = { n: 0, wool: u.kind === 'rockwool', name: meta.trayName, id: meta.trayId, hasSlots: meta.slotStart >= 0, slots: null, groupTrays: meta.groupTrays };
           lots.set(key, lot);
         }
         lot.n += u.n;
+        addLotSlot(lot, meta);
       }
       for (const lot of lots.values()) {
-        const n = Math.ceil(lot.n - 1e-9);
+        const n = lotTrays(lot);
         if (lot.wool) carriers += n; else { const row = plug.get(lot.id) || { id: lot.id, name: lot.name, n: 0 }; row.n += n; plug.set(lot.id, row); }
       }
       return { date: new Date(date), plug: [...plug.values()].sort((a, b) => b.n - a.n), carriers, live, flats: carriers + live };

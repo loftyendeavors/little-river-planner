@@ -158,6 +158,12 @@ t('a backup heater set over the controller is what holds the house', () => kitAt
 t('a backup heater set under the controller is not what holds the house', () => kitAt(read({ prog, t: 68, setF: 68 }), 20, h => {
   assert.equal(K.heatTonight(h).by, 'controller');
 }, { record: { plan: { heaters: [{ role: 'backup', startsAtF: 40 }] } } }));
+require(path.resolve(app, 'js/housesdata.js'));
+const glass = global.LRFHousesData.find(r => r.id === 'glass');
+t('the glass house on a 35 °F night is expected near 49 °F, as its boiler has held it (#1054)', () => kitAt(read({ prog: { ...prog, daysp: 45, nitsp: 45, difsp: 45 } }), 35, h => {
+  const heat = K.heatTonight(h);
+  assert.deepEqual([heat.by, Math.round(heat.lowF)], ['other', 49]);
+}, { record: { plan: glass.plan, gear: glass.gear, ownThermostatF: glass.ownThermostatF } }));
 t('the last day: its average, and how many of its hours were damp', () => {
   const hours = { a: { [TODAY]: Array.from({ length: 9 }, (_, i) => row(i, { t: 50, rh: i < 3 ? 90 : 70 })), '2027-01-11': Array.from({ length: 6 }, (_, i) => row(18 + i, { date: '2027-01-11', t: 60, rh: 95 })) } };
   kitAt(read(), 20, h => assert.deepEqual(K.lastDay(h, 85), { meanF: 54, hours: 15, damp: 9 }), { hours });

@@ -6,7 +6,7 @@
  *   walks."<gardenId>|<day>"   one house on one day:
  *     plants    by planting and marked plant (1 to 3: the stem check reads three)  soil    by water zone, or by bed where no zone is set
  *               signs: the second signs seen on it, by the farm model's own ids (farmcore.SECOND_SIGNS)
- *     problems  by problem and where it was seen                             jobs    his one-tap answer, by job and crop
+ *     problems  by id (beds, spots, height on plant, up to three photos), or older rows by problem and place   jobs    his one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
  *   tasks."<id>"   his own tasks: the words (body) and the tick, each with its own time, so a tick and a rewording both stand
@@ -27,6 +27,8 @@
   const text = x => (given(x) ? String(x).trim() : '');
   const mapOf = x => (isObj(x) ? x : {});
   const SPOTS = ['door', 'middle', 'back'];
+  const LEVELS = ['low', 'mid', 'top'];
+  const MAX_PHOTOS = 3;
 
   function need(raw, what) {
     const value = text(raw);
@@ -160,11 +162,64 @@
     }
     return keep(book, place.gardenId, place.day, 'drain', cropKey, row, data.at);
   }
+  function photosOf(raw) {
+    if (!Array.isArray(raw)) throw Error('Choose up to ' + MAX_PHOTOS + ' photos as a list.');
+    if (raw.length > MAX_PHOTOS) throw Error('Enter at most ' + MAX_PHOTOS + ' photos.');
+    const out = [];
+    for (const item of raw) {
+      if (typeof item !== 'string' || !text(item)) throw Error('Choose each photo by its id.');
+      const id = text(item);
+      if (!out.includes(id)) out.push(id);
+    }
+    return out;
+  }
   function problem(book, gardenId, day, fields) {
+    if (!isObj(fields)) throw Error('Choose the problem.');
+    const walkKey = keyOf(gardenId, day);
     const row = { code: word(fields.code, [...Object.keys(F.PROBLEMS), 'drySpot', 'puddle'], 'the problem') };
-    for (const key of ['plantingId', 'bedId', 'varietyId', 'note', 'photo']) if (text(fields[key])) row[key] = text(fields[key]);
+    if (given(fields.id)) row.id = need(fields.id, 'an id for the problem');
+    for (const key of ['plantingId', 'bedId', 'varietyId', 'note']) if (text(fields[key])) row[key] = text(fields[key]);
     if (given(fields.severity)) row.severity = word(fields.severity, Object.keys(F.SEVERITY), 'how much of it');
-    return keep(book, gardenId, day, 'problems', row.code + '|' + (row.plantingId || row.bedId || 'house'), row, fields.at);
+    if (fields.beds !== undefined && fields.beds !== null) {
+      if (!Array.isArray(fields.beds)) throw Error('Choose the beds as a list.');
+      const beds = [];
+      for (const b of fields.beds) {
+        if (typeof b !== 'string' || !text(b)) throw Error('Choose each bed from the house.');
+        const bed = text(b);
+        if (!beds.includes(bed)) beds.push(bed);
+      }
+      if (beds.length) row.beds = beds;
+    }
+    if (fields.spots !== undefined && fields.spots !== null) {
+      if (!Array.isArray(fields.spots)) throw Error('Choose where in the bed: ' + SPOTS.join(', ') + '.');
+      const spots = [...new Set(fields.spots.map(s => word(s, SPOTS, 'where in the bed')))];
+      if (spots.length) row.spots = spots;
+    }
+    if (given(fields.level)) row.level = word(fields.level, LEVELS, 'where on the plant');
+    const id = row.id || (row.code + '|' + (row.plantingId || row.bedId || 'house'));
+    const was = mapOf(mapOf(mapOf(book && book.walks)[walkKey]).problems)[id];
+    const hasPhotos = fields.photos !== undefined;
+    const hasPhoto = fields.photo !== undefined;
+    if (hasPhotos && fields.photos !== null) {
+      const list = photosOf(fields.photos);
+      if (list.length) {
+        row.photos = list;
+        row.photo = list[0];
+      }
+    } else if (hasPhoto) {
+      if (text(fields.photo)) row.photo = text(fields.photo);
+    } else if (!hasPhotos && row.id && isObj(was)) {
+      if (Array.isArray(was.photos) && was.photos.length) {
+        const kept = was.photos.filter(p => typeof p === 'string' && text(p)).map(text);
+        if (kept.length) {
+          row.photos = kept;
+          row.photo = kept[0];
+        }
+      } else if (text(was.photo)) {
+        row.photo = text(was.photo);
+      }
+    }
+    return keep(book, gardenId, day, 'problems', id, row, fields.at);
   }
   // A clear check is not a dismissal. It must never replace a find, even on the same valve and day.
   function leak(book, gardenId, day, fields) {
@@ -335,10 +390,17 @@
   /** The photos a walk or a task names, a walk whose date does not read included: a plan opened over this one must not take them out (js/appsave.js). */
   function photoIds(book) {
     const named = rows(book && book.walks).flatMap(w => rows(w.problems).concat(rows(w.leaks))).concat(rows(book && book.tasks).map(row => mapOf(row.body)));
-    return new Set(named.map(row => row.photo).filter(Boolean));
+    const out = new Set();
+    for (const row of named) {
+      if (Array.isArray(row.photos) && row.photos.length) {
+        for (const id of row.photos) if (text(id)) out.add(text(id));
+      }
+      if (text(row.photo)) out.add(text(row.photo));
+    }
+    return out;
   }
 
-  const api = { SPOTS, SIGN_IDS, keyOf, plant, soil, drain, problem, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, keyOf, plant, soil, drain, problem, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

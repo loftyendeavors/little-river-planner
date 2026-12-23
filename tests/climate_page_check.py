@@ -16,7 +16,7 @@ changes the plan; and where the service says it takes changes:
     edits at 40 °F, and refuses any heat edit leaving heat start below 50 °F (49 °F refused, 50 °F allowed);
   - the 24-setting hourly limit is visible before a send that would pass it.
 """
-import functools, http.server, json, sys, threading
+import csv, functools, http.server, json, sys, threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -54,6 +54,7 @@ service = {
     "sends": None,
     "can_extra": [],
     "pilot": {},
+    "season": "ok",
 }
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
@@ -119,6 +120,29 @@ def settings(house):
 TEMPS = {"a": 48, "b": 51, "glass": 57}
 
 
+def seasons():
+    """The 2026 record as the service gives a season: the paired days, and its own summary of each."""
+    base, n = Path(__file__).resolve().parent.parent / "docs/data/houses-climate-2026", lambda v: None if v in ("", None) else float(v)
+    rows = lambda f: csv.DictReader(open(base / f, newline="", encoding="utf-8"))
+    own = {(r["house"], r["date"]): r for r in rows("data/season_days_2026.csv")}
+    out = {"a": [], "b": [], "glass": []}
+    for r in rows("results/houses_daily_inside_outside.csv"):
+        x = own.get((r["house"], r["date"]))
+        if not x:
+            continue
+        paired = {k: n(r[k]) for k in ("onight", "ornight", "omax", "omean", "h1h")}
+        day = {k: n(r[k]) for k in ("night", "rhnight", "max", "ventday", "h1h")}
+        day.update({"nightOpen": n(x["night_open"]), "mj": n(x["sun_mj"]), "spd": n(x["set_day"]), "spn": n(x["set_night"]), "h1d": n(x["h1_day"]), "omax": None})
+        day["h1at"] = {k: n(x["h1_at_" + k]) for k in ("66", "68", "70", "72", "74")} if x["h1_day"] else None
+        if r["house"] == "B" and r["date"] < "2026-04-15":   # read every 11 minutes then, so its own summary holds a sixth of the day's heat
+            day.update({"heatHours": 4.3, "h1h": day["h1h"] / 6})
+        out[r["house"].lower()].append({"date": r["date"], "reference": [{"source": "headgrower-hya-daily-v1", "metrics": paired}, {"source": "house-day-v2", "metrics": day}]})
+    return out
+
+
+SEASON = seasons()
+
+
 def answer(route):
     path, _, query = route.request.url.split("/sync", 1)[1].partition("?")
     service["calls"].append([route.request.method, path])
@@ -177,6 +201,10 @@ def reply(route, path, query=""):
         body = settings(ask["house"])
     elif path == "/houses/weather":
         body = None
+    elif path == "/houses/season":
+        if service["season"] != "ok":
+            return route.fulfill(status=service["season"], content_type="application/json", body=json.dumps({"error": "Nothing is served at that address."}))
+        body = {"house": ask["house"], "from": ask["from"], "to": ask["to"], "days": [d for d in SEASON[ask["house"]] if ask["from"] <= d["date"] <= ask["to"]]}
     route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
 
@@ -276,6 +304,110 @@ with sync_playwright() as pw:
     page.clock.run_for(1500)
     check("Escape closes it", "Temperature, yesterday to tomorrow" not in page.evaluate(TEXT), None)
 
+    # the season (#1022): settings that move, their figures the rules' own, and what is chosen on To do
+    def season(page):
+        page.evaluate("() => document.querySelector('[data-hook=climate-page-season]').click()")
+        return until(page, "() => !!document.querySelector('.cs-tl b')?.textContent")
+
+    TOTALS = "() => Object.fromEntries([...document.querySelectorAll('.cs-tl')].map(t => [t.dataset.k, [t.querySelector('b').textContent, t.querySelector('.cs-fg i').textContent]]))"
+    TASKS = "() => LRFWalkLog.tasks(LRFApp.state.plan.lrfNext?.waterFeed || {}).filter(t => t.id.startsWith('season-')).map(t => [t.id, t.text, t.due, t.done])"
+    slide = lambda name, key: (page.focus(f"[data-hook=season-{name}]"), page.keyboard.press(key), page.clock.run_for(400))
+    shown = season(page)
+    first = page.evaluate(TOTALS)
+    check("the season opens where the rules start it, last season's figure beside each total", shown and first == {"damp": ["140", "234"], "hot": ["172", "172"], "gas": ["$4,540", "$6,590"]}, first)
+    page.screenshot(path=str(shots / "season-1280.png"))
+    slide("day-a", "Home")
+    slide("dry", "Home")
+    home = page.evaluate(TOTALS)
+    check("with every setting home the totals are last season's", all(a == b for a, b in home.values()), home)
+    slide("warm-a", "ArrowRight")
+    says = page.evaluate("() => document.querySelector('.cs-rw[data-id=warm-a] .cs-im').innerText")
+    damp = page.evaluate(TOTALS)["damp"]
+    cost = page.evaluate("() => document.querySelector('.cs-rw[data-id=warm-a] .cs-eff b').textContent")
+    check("a move changes the total by what its row says, and says what it costs the crop", int(damp[1]) - int(damp[0]) == int(cost) > 0 and "warmer than" in says, [damp, cost, says])
+    page.evaluate("() => [...document.querySelectorAll('.cs-end button')].find(b => b.textContent === 'Back to suggested').click()")
+    page.clock.run_for(400)
+    check("Back to suggested puts it back", page.evaluate(TOTALS) == first, page.evaluate(TOTALS))
+    other = page.evaluate("() => document.querySelector('.cs-q[data-id=stray-b] .cs-im').innerText")
+    check("heat the controller does not log is asked about and never priced", "not in the total" in other and "$" not in other, other)
+    page.evaluate(PRESS, "House B")
+    page.clock.run_for(400)
+    check("a house's tab keeps the season to that house, and opens no house", page.evaluate("() => [document.querySelectorAll('.cs-rw[data-id=day-a]').length, document.querySelectorAll('.cl-house').length]") == [0, 0] and page.evaluate(TOTALS)["damp"][1] == "84", page.evaluate(TOTALS))
+    page.evaluate(PRESS, "All houses")
+    page.evaluate("() => { document.querySelector('.cs-q[data-id=lit-a] [data-a=no]').click(); document.querySelector('.cs-q[data-id=wide-b] [data-a=ok]').click(); }")
+    page.evaluate("() => { const b = document.querySelector('[data-hook=season-add]'); b.click(); b.click(); }")
+    page.clock.run_for(400)
+    kept = page.evaluate(TASKS)
+    check("Add puts each choice and open question on To do once, on its day", sorted(k[0] for k in kept) == ["season-2027-day-a", "season-2027-dry", "season-2027-lit-a", "season-2027-stray-b"] and ["season-2027-day-a", "Set House A’s day heat to 68 °F, and its first cooling step 7 °F over it", "2027-03-15", None] in kept, kept)
+    slide("day-a", "ArrowRight")
+    page.evaluate("() => document.querySelector('[data-hook=season-add]').click()")
+    page.evaluate("() => document.querySelector('[data-hook=climate-page-now]').click()")
+    season(page)
+    again = page.evaluate("() => [document.querySelector('[data-hook=season-day-a]').getAttribute('aria-valuetext'), document.querySelector('.cs-q[data-id=lit-a] [data-a=no]').getAttribute('aria-pressed'), !!document.querySelector('[data-hook=season-add]')]")
+    check("a choice changed is changed on To do, and the page reads its choices back from there", again == ["70 °F, from 78 °F", "true", False] and len(page.evaluate(TASKS)) == 4, [again, page.evaluate(TASKS)])
+    page.evaluate("() => document.querySelector('[data-task=\"season-2027-day-a\"]').click()")
+    check("a To do can be ticked where it is listed", [k[3] for k in page.evaluate(TASKS) if k[0] == "season-2027-day-a"] == ["2027-01-12"], page.evaluate(TASKS))
+    page.screenshot(path=str(shots / "season-chosen-1280.png"))
+    slide("day-a", "ArrowLeft")
+    page.evaluate("() => document.querySelector('[data-hook=season-add]').click()")
+    check("a ticked job that now says something else is one still to do", [k[1:] for k in page.evaluate(TASKS) if k[0] == "season-2027-day-a"] == [["Set House A’s day heat to 68 °F, and its first cooling step 7 °F over it", "2027-03-15", None]], page.evaluate(TASKS))
+    for _ in range(2):
+        page.evaluate("() => LRFApp.undo()")
+    check("nothing on the season page is sent to a controller", not service["sent"] and all(c[0] == "GET" for c in service["calls"]), service["sent"])
+    for _ in range(3):
+        page.evaluate("() => LRFApp.undo()")
+    check("Undo takes them off, on the page too, and Add comes back", page.evaluate(TASKS) == [] and page.evaluate("() => [document.querySelectorAll('.cs-did').length, !!document.querySelector('[data-hook=season-add]')]") == [0, True], page.evaluate(TASKS))
+    page.evaluate("() => document.querySelector('[data-hook=climate-page-now]').click()")
+    page.clock.run_for(400)
+    check("Now brings the houses back", page.evaluate("() => [document.querySelector('#clAll').hidden, document.querySelector('#clSeason').hidden]") == [False, True], None)
+    for status, words in ((404, "No record of the 2026 season"), (502, "Last season could not be read")):
+        service["season"] = status
+        context2, page2 = opened(width=390, height=844)
+        show(page2, "House A")
+        page2.evaluate("() => document.querySelector('[data-hook=climate-page-season]').click()")
+        check(f"with no season to give ({status}) the page says so and shows no totals", wait(page2, words) and page2.evaluate("() => !document.querySelector('.cs-tl')"), page2.evaluate(TEXT)[:300])
+        context2.close()
+    service["season"] = "ok"
+    # the season's To dos on Tasks when they are due (#1106): one late, one this week, one in March
+    context2, page2 = opened()
+    show(page2, "House A")
+    page2.evaluate("""() => { let b = LRFApp.state.plan.lrfNext?.waterFeed || {};
+      for (const [id, text, due] of [['day-a', 'Turn the day heat down', '2027-01-14'], ['lit-a', 'Does Heat 1 fire up?', '2027-01-08'], ['dry', 'Turn on Dehumidify', '2027-03-17']]) b = LRFWalkLog.task(b, { id: 'season-2027-' + id, text, due, date: '2027-01-02', at: '2027-01-02T12:00:00Z' });
+      LRFApp.saveWaterFeed(b, 'Season To do'); }""")
+    ON_TASKS = "() => [...document.querySelectorAll('[data-hook=tasks-season]')].map(r => [r.dataset.line, r.querySelector('.tk-tick').getAttribute('aria-checked'), r.querySelector('.tk-when')?.textContent || ''])"
+    page2.evaluate("() => LRFApp.setView('sow')")
+    page2.clock.run_for(400)
+    listed = page2.evaluate(ON_TASKS)
+    check("a season To do is on Tasks in its week, a late one too, and not before", listed == [["season-2027-lit-a", "false", "4 days late"], ["season-2027-day-a", "false", ""]], listed)
+    page2.screenshot(path=str(shots / "tasks-season-1280.png"))
+    page2.focus("[data-line=season-2027-day-a] .tk-tick")
+    page2.keyboard.press("Enter")
+    page2.clock.run_for(400)
+    done = [page2.evaluate(ON_TASKS)[1], page2.evaluate("() => document.activeElement.closest('.tk-row')?.dataset.line")]
+    check("ticked on Tasks it stays there today, ticked, and the keyboard keeps its place", done == [["season-2027-day-a", "true", "Done"], "season-2027-day-a"], done)
+    page2.evaluate("() => LRFApp.setView('climate')")
+    season(page2)
+    both = page2.evaluate("() => document.querySelector('[data-task=season-2027-day-a]').checked")
+    page2.evaluate("() => document.querySelector('[data-task=season-2027-day-a]').click()")
+    page2.evaluate("() => { LRFApp.setView('sow'); window.signed = false; LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
+    page2.clock.run_for(400)
+    check("a tick on either page is a tick on both, and with Climate off and signed out they still show", both and page2.evaluate(ON_TASKS) == listed, [both, page2.evaluate(ON_TASKS)])
+    page2.evaluate("() => { for (let i = 0; i < 9; i++) document.querySelector('#swWrap [data-act=week][data-by=\"7\"]').click(); }")
+    page2.clock.run_for(400)
+    ahead = [[r[0] for r in page2.evaluate(ON_TASKS)], page2.evaluate("() => document.querySelector('#tkRange').textContent")]
+    check("a later week shows what falls due in it, and counts it", ahead[0] == ["season-2027-dry"] and "nothing planned" not in ahead[1], ahead)
+    context2.close()
+    context2, page2 = opened(width=390, height=844)
+    show(page2, "House A")
+    page2.evaluate("() => document.querySelector('[data-hook=climate-page-season]').click()")
+    until(page2, "() => !!document.querySelector('.cs-tl b')?.textContent")
+    wide = page2.evaluate("() => [document.querySelector('#clDesk').scrollWidth <= document.querySelector('#clDesk').clientWidth, [...document.querySelectorAll('.cs *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5 && e.getClientRects().length).map(e => e.className).slice(0, 5)]")
+    check("on a phone nothing runs off the side", wide == [True, []], wide)
+    page2.screenshot(path=str(shots / "season-390.png"))
+    page2.evaluate("() => { document.querySelector('#clDesk').scrollTop = 700; }")
+    page2.screenshot(path=str(shots / "season-390-down.png"))
+    context2.close()
+
     # asking again: every five minutes while watched, never while not
     now = count("/houses/now")
     page.clock.run_for(4 * 60000)
@@ -349,7 +481,7 @@ with sync_playwright() as pw:
     open_house_controls(page, "House A")
     page.evaluate("() => document.querySelectorAll('.cl-fold-h').forEach((b, i) => document.querySelectorAll('.cl-fold-h')[i].click())")
     text = page.evaluate(TEXT)
-    check("a house's settings are shown as read: heat from 43 and 41, the alarms at 95 and 33, what runs by hand", [page.evaluate("k => { const r = document.querySelector(`.cl-ladder [data-rung=${k}] > b`); return r ? r.textContent : null; }", k) for k in ("alarm1h", "h1", "h2", "alarm1l")] == ["95°", "43°", "41°", "33°"] and "by hand, in HeadGrower" in text and "90 s" in text, text[-2500:])
+    check("a house's settings are shown as read: heat from 43, nothing for a Heat 2 joined to nothing, the alarms at 95 and 33, what runs by hand", [page.evaluate("k => { const r = document.querySelector(`.cl-ladder [data-rung=${k}] > b`); return r ? r.textContent : null; }", k) for k in ("alarm1h", "h1", "h2", "alarm1l")] == ["95°", "43°", None, "33°"] and "by hand, in HeadGrower" in text and "90 s" in text, text[-2500:])
     check("and nothing there can change or send one", page.evaluate("() => !document.querySelector('.cl-house :is(.cl-stepper, .cl-key, .cl-rock, .cl-run, .cl-lever, .cl-shut, .cl-flip, [data-hook=climate-hold], [data-hook=climate-check], [data-hook=climate-send])') && [...document.querySelectorAll('.cl-house input')].every(i => i.disabled)") and not service["sent"], None)
     check("what is off on purpose is no job for the grower while it cannot be changed here", "still switched off" not in text, None)
     context.close()
@@ -453,6 +585,8 @@ with sync_playwright() as pw:
     show(page, "57°")
     open_house_controls(page, "Glass GH")
     glass_text = page.evaluate(TEXT)
+    units = page.evaluate("() => [...document.querySelectorAll('.cl-house .cl-unit')].map(u => u.dataset.id).join()")
+    check("the glass house has a switch for its boiler, vents, front louvers and exhaust fan, and none for the outputs joined to nothing", units == "h1,vent,c1,c2" and all(w in glass_text for w in ("Boiler", "Front louvers", "Exhaust fan")), units)
     dial_at_40 = page.evaluate("() => { const d = document.querySelector('[data-hook=climate-dial]'); const minus = d.querySelector('[data-at=\"g-sp-1\"]'); return { text: d.textContent, minusDisabled: minus && minus.disabled }; }")
     page.evaluate(PRESS, "Raise the set point one degree")
     dial_after_plus = page.evaluate("() => { const d = document.querySelector('[data-hook=climate-dial]'); const minus = d.querySelector('[data-at=\"g-sp-1\"]'); return { text: d.textContent, minusDisabled: minus && minus.disabled }; }")
@@ -674,7 +808,7 @@ with sync_playwright() as pw:
         context, page = opened()
         page.evaluate("r => localStorage.setItem('lrf-next:climate-was', JSON.stringify({ glass: { day: { ...r, at: Date.now(), seen: true, tied: false } } }))", rec)
         show(page, "57°")
-        page.evaluate(PRESS, "Glass GH")
+        open_house_controls(page, "Glass GH")
         until(page, "() => !!document.querySelector('[data-hook=climate-was]')")
         put_back_cases[label] = page.evaluate("() => document.querySelectorAll('[data-hook=climate-put-back]').length")
         context.close()
@@ -840,11 +974,11 @@ with sync_playwright() as pw:
     show(page, "51°")
     open_house_controls(page, "House A")
     text = page.evaluate(TEXT)
-    check("what comes on is said in temperatures, the warmest first, where the controller keeps offsets: heat at 43 and 41, the alarms at 95 and 33, the backup at 40", [page.evaluate(AT, k) for k in ("alarm1h", "h1", "h2", "other", "alarm1l")] == ["95°", "43°", "41°", "40°", "33°"] and page.evaluate("() => { const v = [...document.querySelectorAll('.cl-rung > b')].map(b => parseInt(b.textContent)); return v.every((x, i) => !i || v[i - 1] >= x); }"), text[-2500:])
+    check("what comes on is said in temperatures, the warmest first, where the controller keeps offsets: heat at 43, the alarms at 95 and 33, the backup at 40, and nothing for a Heat 2 that is joined to nothing", [page.evaluate(AT, k) for k in ("alarm1h", "h1", "h2", "other", "alarm1l")] == ["95°", "43°", None, "40°", "33°"] and page.evaluate("() => { const v = [...document.querySelectorAll('.cl-rung > b')].map(b => parseInt(b.textContent)); return v.every((x, i) => !i || v[i - 1] >= x); }"), text[-2500:])
     check("what is off has no place among them, and says why it is off", page.evaluate(AT, "vent") is None and page.evaluate(AT, "c1") is None and "Off, so not in the list" in text and "Kept closed" in text and "for winter" in text, text[-2500:])
-    check("the heat that is known cannot be switched off while the other is not known to work a heater", page.evaluate("() => document.querySelector('.cl-house .cl-unit[data-id=h1] .cl-rock .off').disabled && !document.querySelector('.cl-house .cl-unit[data-id=h2] .cl-rock .off').disabled"), None)
+    check("the one heat that works a heater cannot be switched off, though Heat 2 stands in Auto", page.evaluate("() => document.querySelector('.cl-house .cl-unit[data-id=h1] .cl-rock .off').disabled"), None)
     check("where the service starts no runs, no timed-run control is shown", page.evaluate("() => !document.querySelector('.cl-run')"), None)
-    check("an output joined to nothing has no switch", page.evaluate("() => !document.querySelector('.cl-unit[data-id=c2]')"), None)
+    check("an output joined to nothing has no switch", page.evaluate("() => !document.querySelector('.cl-unit:is([data-id=c2], [data-id=h2])')"), None)
     for _ in range(60):
         page.evaluate("() => document.querySelector('[data-at=\"r-h1-1\"]').click()")
     check("the heat's start stops where the freeze guard does", page.evaluate(AT, "h1") == "34°", page.evaluate(AT, "h1"))
@@ -872,7 +1006,7 @@ with sync_playwright() as pw:
     unsaid = page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-port]')].map(b => b.dataset.port).join()")
     page.evaluate("() => document.querySelector('[data-hook=climate-more-ports]').click()")
     said = page.evaluate("() => ['c1', 'c2'].map(k => document.querySelector(`[data-port=${k}] b`)).filter(Boolean).map(b => b.textContent).join()")
-    check("what the house does not have, and the terminals that are known or free, stay out of sight until they are asked for", unsaid == "h2,vent4" and page.evaluate("() => !document.querySelector('[data-kind=boiler]') && (document.querySelector('[data-hook=climate-more-all]').click(), !!document.querySelector('[data-kind=boiler]') && !!document.querySelector('[data-port=c3]'))"), said)
+    check("what the house does not have, and the terminals that are known or free, stay out of sight until they are asked for", unsaid == "" and page.evaluate("() => !document.querySelector('[data-kind=boiler]') && (document.querySelector('[data-hook=climate-more-all]').click(), !!document.querySelector('[data-kind=boiler]') && !!document.querySelector('[data-port=c3]'))"), [unsaid, said])
     page.evaluate("() => document.querySelector('.cl-gear [data-kind=ridge]').click()")
     vent = page.evaluate("() => document.querySelector('.cl-gear-e').innerText")
     page.evaluate("() => document.querySelector('.cl-gear [data-kind=shutter]').click()")
@@ -892,7 +1026,7 @@ with sync_playwright() as pw:
     page.clock.run_for(500)
     page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
     page.clock.run_for(500)
-    check("the louvers are on Cool 1, Cool 2 waits for its fan, and once that is wired the fan has a switch", said == "Louvers,Exhaust fan to come" and page.evaluate("() => !!document.querySelector('.cl-house .cl-unit[data-id=c2]')"), said)
+    check("the louvers are on Cool 1, Cool 2 waits for its fan, and once that is wired the fan has a switch", said == "Louvers,Shutter fan to come" and page.evaluate("() => !!document.querySelector('.cl-house .cl-unit[data-id=c2]')"), said)
     page.evaluate("() => document.querySelector('[data-hook=climate-tab-gear]').click()")
     page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-safety] .seg button')].find(b => b.textContent === 'No').click()")
     page.clock.run_for(500)
@@ -1099,6 +1233,15 @@ with sync_playwright() as pw:
     wait(page, "Temperature, yesterday to tomorrow")
     page.clock.run_for(1000)
     page.screenshot(path=str(shots / "house-390.png"))
+    page.evaluate("() => document.querySelector('.cl-stage.nite').scrollIntoView({ block: 'end' })")
+    AT = "() => Math.round(document.querySelector('.cl-stage.nite').getBoundingClientRect().top)"
+    was = page.evaluate(AT)
+    page.evaluate("() => document.querySelector('.cl-stage.nite [aria-label^=\"One degree higher\"]').click()")
+    page.wait_for_timeout(900)   # a smooth scroll runs on the browser's own time
+    page.clock.run_for(300)
+    held = [was, page.evaluate(AT), page.evaluate("() => document.querySelectorAll('[data-hook=climate-send]').length > 0")]
+    check("on a phone the page stays where it is when a set point is stepped", held[0] == held[1] and held[2], held)
+    page.evaluate(PRESS, "Cancel")
     page.evaluate("() => document.querySelector('[data-hook=climate-tab-controls]').click()")
     wait(page, "What comes on when")
     page.clock.run_for(500)

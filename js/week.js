@@ -242,8 +242,8 @@
       push('move', engine.outPlanned(p, r));
       push('out', pullOutPlanned(engine, p, r));
     }
-    const chain = pushChain(p);
-    const sowOrigin = chain.map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);
+    const stack = pushStack(p);
+    const sowOrigin = stack.filter(x => !x.cleared).map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);
     const standCleared = mateClearDate(engine, p);
     for (const st of out) {
       st.done = done(p, st.kind);
@@ -267,8 +267,7 @@
       } else if (st.kind === 'sow' && !r.sowSet && sowOrigin) {
         st.late = dayDiff(s2d(st.done), s2d(sowOrigin.sowOn));
       } else {
-        const at = PUSHES.indexOf(st.kind);
-        const shift = at >= 0 ? chain.filter(x => PUSHES.indexOf(x.kind) >= at).reduce((n, x) => n + x.follow.days, 0) : 0;
+        const shift = pushShift(stack, st.kind);
         st.late = dayDiff(s2d(st.done), st.planned) + shift;
       }
     }
@@ -287,25 +286,67 @@
     }
     return null;
   }
-  /** Where a late job pushed its planting to, while the planting is still there. */
-  function pushed(p, kind) {
-    const x = lastRecord(p, kind), f = x && x.follow;
-    return f && f.to === p.date ? f : null;
+  function validFollow(f) {
+    return !!(f && typeof f === 'object' && isDay(f.from) && isDay(f.to) && Number.isInteger(f.days) && f.days > 0 && d2s(addDays(s2d(f.from), f.days)) === f.to);
   }
-  /** Active pushes that carried `p.date` to where it stands now, walking back from hardening off to sowing. */
-  function pushChain(p) {
-    const out = [];
-    let at = p.date;
-    for (let i = PUSHES.length - 1; i >= 0; i--) {
-      const kind = PUSHES[i];
-      const rec = lastRecord(p, kind);
-      const f = rec && rec.follow;
-      if (f && f.to === at && isDay(f.from) && Number.isFinite(f.days)) {
-        out.push({ kind, follow: f });
-        at = f.from;
+  /** Active push stack that carried `p.date` to where it stands now, keeping earlier pushes cleared while a later push held `p.date`. */
+  function pushStack(p) {
+    const history = Array.isArray(objectOr(p && p.workflow, {}).history) ? p.workflow.history : [];
+    const stack = [];
+    for (const x of history) {
+      if (!x || typeof x !== 'object' || !PUSHES.includes(x.kind)) continue;
+      if (x.action === 'complete') {
+        const f = x.follow;
+        if (validFollow(f)) {
+          if (stack.length && stack[stack.length - 1].follow.to !== f.from) stack.length = 0;
+          stack.push({ kind: x.kind, follow: f, cleared: false });
+        }
+      } else if (x.action === 'clear-work') {
+        for (let i = stack.length - 1; i >= 0; i--) {
+          if (stack[i].kind === x.kind) stack[i].cleared = true;
+        }
+        while (stack.length && stack[stack.length - 1].cleared) stack.pop();
       }
     }
+    for (const entry of stack) {
+      if (!entry.cleared && !done(p, entry.kind)) entry.cleared = true;
+    }
+    while (stack.length && stack[stack.length - 1].cleared) stack.pop();
+    return stack.length && stack[stack.length - 1].follow.to === (p && p.date) ? stack : [];
+  }
+  /** Collapse an active stack entry at `idx` with any earlier cleared pushes directly beneath it. */
+  function combinedFollow(stack, idx) {
+    let i = idx;
+    while (i > 0 && stack[i - 1].cleared) i--;
+    if (i === idx) return stack[idx].follow;
+    let days = 0;
+    let sowOn = null;
+    for (let j = i; j <= idx; j++) {
+      days += stack[j].follow.days;
+      if (!sowOn && isDay(stack[j].follow.sowOn)) sowOn = stack[j].follow.sowOn;
+    }
+    const out = { days, from: stack[i].follow.from, to: stack[idx].follow.to };
+    if (sowOn) out.sowOn = sowOn;
     return out;
+  }
+  /** Where a late job pushed its planting to, while the planting is still there (including any earlier push cleared beneath it). */
+  function pushed(p, kind) {
+    if (!PUSHES.includes(kind)) return null;
+    const stack = pushStack(p);
+    if (!stack.length || stack[stack.length - 1].kind !== kind) return null;
+    return combinedFollow(stack, stack.length - 1);
+  }
+  /** Active push days affecting a recorded job's lateness, including any earlier cleared push carried directly by that job. */
+  function pushShift(stack, kind) {
+    const at = PUSHES.indexOf(kind);
+    if (at < 0) return 0;
+    let shift = 0;
+    for (let i = 0; i < stack.length; i++) {
+      const x = stack[i];
+      if (x.cleared || PUSHES.indexOf(x.kind) < at) continue;
+      shift += x.kind === kind ? combinedFollow(stack, i).days : x.follow.days;
+    }
+    return shift;
   }
 
   /**
