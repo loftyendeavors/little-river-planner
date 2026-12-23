@@ -252,6 +252,7 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 23, 2026 | **The billing check replaces Where invoices go** (11:45 am, on the live page: "total junk and needs a complete re-do, just to confirm that those emails being forwarded on invoices and the business mailing address are correct"; 11:57 am, on the drawing: "yes looks good now"). On Orders itself, each kitchen's invoice email and mailing address stand filled in, with one press for both; a wrong line is changed in place. What is confirmed is kept by the order service, whether or not QuickBooks is connected. Drawing: `docs/design/billing-check/`. This replaces the page kept Dec 22, 1:30 pm. |
 | Dec 23, 2026 | **Build all of the rest of the water module** (10:24 am: "I'd like you to build this all"): the engine using every reading, every zone's week with one approval, This week as the front page, Feed's recipe suggestions, the meters' own scale, approved minutes sent to the clocks, and each house's own page. The order and the gates in `docs/ROADMAP.md` stand: sending to the clocks comes last, after the clock 205 test has passed. |
 | Dec 23, 2026 | **His nine Dosatrons are entered for him; House A runs calcium nitrate with potassium nitrate; autopilot works out its recipe in Feed** (10:27 to 10:34 am). See "Water and feed". |
 | Dec 23, 2026 | **Soil meters for 2027: 28 shallow and 7 deep, by crops that drink alike, not one a garden** (9:40 am). See "Water and feed". |
