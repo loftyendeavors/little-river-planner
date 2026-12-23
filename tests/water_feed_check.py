@@ -1117,13 +1117,14 @@ try:
         check('A dismissal takes the suspected leak off the map and stays in the record',
               marker.count() == 0 and page.evaluate('LRFAdviceLog.leakAnswers(LRFApp.state.plan.lrfNext.waterFeed).length') == 1)
         page.emulate_media(reduced_motion='no-preference')
-        # #876 / #1180 With no suspicion, find a leak from Anything new and attach
+        # #876 / #1180 / #1102 With no suspicion, find a leak from Anything new and attach
         # the grower's own picture. The task and the leak share its reference.
         page.set_viewport_size({'width': 360, 'height': 640})
         page.locator('[data-hook="wf-walk"]').click()
         stop = walk.locator('[data-garden="g-house-a"]')
         stop.get_by_role('button', name=re.compile('^Anything')).click()
-        walk_press('Leak')
+        walk.locator('[data-group="water"]').click()
+        walk.locator('[data-code="leak"]').click()
         walk.locator('[data-bed="house-a-2"][data-spot=middle]').click()
         fit_lwhere_360 = walk_fit()
         page.wait_for_timeout(320)
@@ -1134,7 +1135,8 @@ try:
         fit_lkind_360 = walk_fit()
         page.wait_for_timeout(320)
         next_key.click()
-        walk_press('Done')
+        walk.locator('[data-page="new"]').wait_for()
+        walk.locator('[data-hook="walk-close"]').click()
         page.set_viewport_size({'width': 390, 'height': 844})
         check('The bed, spot, kind and photo go on the walk with a single repair task and fit at 360x640',
               fit_lwhere_360['noX'] and fit_lwhere_360['noY'] and fit_lwhere_360['keysInView']
@@ -1180,6 +1182,7 @@ try:
               {'init': mid_init_disabled, 'still': [mid_still, mid_after_todo_still], 'fit': fit_mid_360, 'state': state_may13})
         page.wait_for_timeout(320)
         next_key.click()
+        walk.locator('[data-page="new"]').wait_for()
         check('A limp crop over wet ground gives the grower a separate root check on that bed',
               walk.evaluate('d => d.scrollWidth <= d.clientWidth + 1') and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1190,7 +1193,7 @@ try:
                       && tasks.find(t => t.photo)?.bedId === 'house-a-2'
                       && tasks.find(t => !t.photo)?.bedId === 'house-a-3';
               }"""))
-        walk_press('Done')
+        walk.locator('[data-hook="walk-close"]').click()
         page.set_viewport_size({'width': 390, 'height': 844})
         def open_repair():
             return marker.is_visible() and page.evaluate("""() => {
@@ -1364,6 +1367,7 @@ try:
                             and next_key.inner_text().strip() == 'Looks balanced')
         page.wait_for_timeout(320)
         next_key.click()
+        walk.locator('[data-page="new"]').wait_for()
         plant_saved = page.evaluate("""() => {
             const eng = LRFApp.state.engine;
             const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1389,6 +1393,9 @@ try:
             return { fullCount: full.length, fullP1, stemOk, stemPlanting: stems[0]?.plantingId,
                 cherryOk, moveKind: fw?.move?.kind, moveFirst: fw?.move?.first?.label };
         }""")
+        # Close from Anything new? without saving so Undo stays on Cherry -> Stems, then reopen.
+        walk.locator('[data-hook="walk-close"]').click()
+        page.locator('[data-hook="wf-walk"]').click()
         row_after_text = stop.locator('[data-hook="walk-plants"]').inner_text()
         # Close and open again: look and signs stay selected; stem shows Saved middle: 13 mm without prefilling 3 plants.
         walk_press('Done')
@@ -1494,6 +1501,226 @@ try:
                'cherry_untouched': cherry_untouched, 'plant_saved': plant_saved,
                'reopen': [reopen_look_ok, reopen_signs_ok, reopen_stem_ok, skip_p2_ok, back_to_stem0, remeasure_mm, skip_fresh_ok],
                'row_after': row_after_text, 'after_undo': after_undo, 'errors': errors})
+        # #1102: Anything new? pages at 360x640 — Septoria (patches, 1 spot), Thrips (two places + photo),
+        # reopen/edit keeping same id & photo, Take it out + Undo, Feeding leaves feed row unchanged,
+        # every tile code in F.PROBLEMS, House B omits tomato-only problems & keeps dual yellowLower, Nothing new saves step.
+        page.set_viewport_size({'width': 360, 'height': 640})
+        page.clock.set_fixed_time('2027-06-28T13:00:00Z')
+        feed_before_1102 = page.evaluate("""() => {
+            LRFApp.saveWaterFeed({}, 'Clear walk for problem pages check');
+            const fw = LRFFarmWeek.farmWeek(LRFApp.state.engine, '2027-06-28').weeks['g-house-a'];
+            return JSON.stringify(fw?.rows?.feed || null);
+        }""")
+        page.locator('[data-hook="wf-walk"]').click()
+        stop.get_by_role('button', name=re.compile('^Anything')).click()
+        fit_new_360 = fit_360_check()
+        new_clean_ok = (walk.locator('[data-page="new"]').is_visible()
+                        and fit_new_360['noX'] and fit_new_360['noY'] and fit_new_360['keysInView']
+                        and fit_new_360['label'] == 'Nothing new' and not fit_new_360['disabled']
+                        and 'Not sure' not in walk.inner_text())
+        # Collect every tile & "Something else" code across House A groups, and check all images loaded.
+        def press_back():
+            page.wait_for_timeout(320)
+            walk.locator('[data-hook="walk-back"]').click()
+        def audit_house_groups():
+            codes = []
+            broken_imgs = []
+            water_codes = []
+            feed0_yellow = []
+            img_check_js = """async () => {
+                const imgs = [...document.querySelectorAll('.w-pg img')];
+                await Promise.all(imgs.map(i => i.complete ? null : new Promise(r => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); })));
+                return {
+                    codes: [...document.querySelectorAll('.w-pg [data-code]')].map(b => b.dataset.code),
+                    yellows: [...document.querySelectorAll('.w-pg [data-code="yellowLower"]')].map(b => b.innerText.trim()),
+                    broken: imgs.filter(i => !i.complete || i.naturalWidth === 0).map(i => i.src)
+                };
+            }"""
+            for grp in ('pests', 'leaves', 'fruit', 'stems', 'water'):
+                walk.locator(f'[data-group="{grp}"]').click()
+                res = walk.evaluate(img_check_js)
+                if grp == 'water':
+                    water_codes = res['codes']
+                else:
+                    codes.extend(res['codes'])
+                broken_imgs.extend(res['broken'])
+                more_btn = walk.locator('[data-hook="walk-more"]')
+                if more_btn.count():
+                    more_btn.click()
+                    codes.extend(walk.evaluate("""() => [...document.querySelectorAll('.w-pg [data-code]')].map(b => b.dataset.code)"""))
+                    press_back()
+                press_back()
+            walk.locator('[data-group="feed"]').click()
+            broken_imgs.extend(walk.evaluate(img_check_js)['broken'])
+            for side in ('0', '1'):
+                walk.locator(f'[data-feed-side="{side}"]').click()
+                res = walk.evaluate(img_check_js)
+                codes.extend(res['codes'])
+                broken_imgs.extend(res['broken'])
+                if side == '0':
+                    feed0_yellow = res['yellows']
+                    more_btn = walk.locator('[data-hook="walk-more"]')
+                    if more_btn.count():
+                        more_btn.click()
+                        codes.extend(walk.evaluate("""() => [...document.querySelectorAll('.w-pg [data-code]')].map(b => b.dataset.code)"""))
+                        press_back()
+                press_back()
+            press_back()
+            return {'codes': codes, 'water': water_codes, 'broken': broken_imgs, 'feed0_yellow': feed0_yellow}
+        audit_a = audit_house_groups()
+        # Add Septoria: patches, back of bed 2.
+        walk.locator('[data-group="leaves"]').click()
+        walk.locator('[data-code="septoria"]').click()
+        find_sept_init = (walk.locator('[data-page="find"]').is_visible()
+                          and 'Check' in walk.inner_text()
+                          and next_key.inner_text().strip() == 'A few plants'
+                          and not next_key.is_disabled())
+        find_before = btn_rects()
+        walk.locator('[data-severity="patches"]').click()
+        find_still = same_rects(find_before, btn_rects())
+        fit_find_360 = fit_360_check()
+        page.wait_for_timeout(320)
+        next_key.click()
+        where_init_disabled = (walk.locator('[data-page="where"]').is_visible()
+                               and next_key.is_disabled()
+                               and next_key.inner_text().strip() == 'Press a spot')
+        where_before = btn_rects()
+        walk.locator('[data-bed="house-a-2"][data-spot="back"]').click()
+        where_still = same_rects(where_before, btn_rects())
+        fit_where_360 = fit_360_check()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-page="new"]').wait_for()
+        # Add Thrips: ordinary "A few plants" default, two places + photo via App.keepThumb.
+        walk.locator('[data-group="pests"]').click()
+        walk.locator('[data-code="thrips"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-bed="house-a-2"][data-spot="back"]').click()
+        walk.locator('[data-bed="house-a-3"][data-spot="door"]').click()
+        walk.locator('input[type="file"]').set_input_files(Path(sys.argv[1]) / 'pictures/find-t-thrips.webp')
+        walk.locator('[data-hook="walk-photo"][aria-pressed="true"]').wait_for()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-page="new"]').wait_for()
+        saved_1102 = page.evaluate("""() => {
+            const w = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28'];
+            const rows = Object.values(w?.problems || {});
+            const sept = rows.find(r => r.code === 'septoria');
+            const thrips = rows.find(r => r.code === 'thrips');
+            return {
+                count: rows.length,
+                septOk: sept?.severity === 'patches'
+                    && JSON.stringify(LRFWalkLog.placesOf(sept)) === JSON.stringify([{ bedId: 'house-a-2', spot: 'back' }]),
+                thripsId: thrips?.id || null,
+                thripsPhoto: thrips?.photo || null,
+                thripsThumbOk: Boolean(thrips?.photo && LRFThumbs.get(thrips.photo)),
+                thripsSev: thrips?.severity,
+                thripsPlaces: LRFWalkLog.placesOf(thrips)
+            };
+        }""")
+        # Reopen Thrips, change to Patches + add a third spot, keep same id & photo; then Take it out & Undo.
+        walk.locator('[data-group="pests"]').click()
+        thrips_tile_pressed = walk.locator('[data-code="thrips"]').get_attribute('aria-pressed') == 'true'
+        walk.locator('[data-code="thrips"]').click()
+        walk.locator('[data-severity="patches"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        photo_kept_btn = walk.locator('[data-hook="walk-photo"]').get_attribute('aria-pressed') == 'true'
+        walk.locator('[data-bed="house-a-4"][data-spot="middle"]').click()
+        save_label_ok = next_key.inner_text().strip() == 'Save'
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-page="new"]').wait_for()
+        edited_1102 = page.evaluate("""prev => {
+            const w = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28'];
+            const thrips = Object.values(w?.problems || {}).find(r => r.code === 'thrips');
+            return {
+                sameId: thrips?.id === prev.thripsId,
+                samePhoto: thrips?.photo === prev.thripsPhoto,
+                sev: thrips?.severity,
+                placesLen: LRFWalkLog.placesOf(thrips).length
+            };
+        }""", saved_1102)
+        walk.locator('[data-group="pests"]').click()
+        walk.locator('[data-code="thrips"]').click()
+        walk.locator('[data-hook="walk-remove"]').click()
+        walk.locator('[data-page="new"]').wait_for()
+        removed_and_undone = page.evaluate("""prevId => {
+            const w1 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28'];
+            const gone = !Object.values(w1?.problems || {}).some(r => r.code === 'thrips');
+            LRFApp.undo();
+            const w2 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28'];
+            const back = Object.values(w2?.problems || {}).find(r => r.code === 'thrips');
+            return { gone, restored: back?.id === prevId && LRFWalkLog.placesOf(back).length === 3 };
+        }""", saved_1102['thripsId'])
+        # LRFApp.undo() closes the active walk modal; reopen Anything new? for the Feeding and Something else checks.
+        page.locator('[data-hook="wf-walk"]').click()
+        stop.get_by_role('button', name=re.compile('^Anything')).click()
+        # Feeding find leaves farmWeek feed row unchanged; "Something else" word opens without a picture (.w-nop).
+        walk.locator('[data-group="feed"]').click()
+        walk.locator('[data-feed-side="0"]').click()
+        walk.locator('[data-code="kDef"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-bed="house-a-2"][data-spot="door"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-page="new"]').wait_for()
+        feed_after_1102 = page.evaluate("""() => {
+            const fw = LRFFarmWeek.farmWeek(LRFApp.state.engine, '2027-06-28').weeks['g-house-a'];
+            return JSON.stringify(fw?.rows?.feed || null);
+        }""")
+        walk.locator('[data-group="leaves"]').click()
+        walk.locator('[data-hook="walk-more"]').click()
+        walk.locator('[data-code="earlyBlight"]').click()
+        nop_ok = walk.locator('.w-nop').is_visible() and walk.locator('.w-stage img').count() == 0
+        walk.locator('[data-hook="walk-close"]').click()
+        # House B (cucumbers + peppers): no tomato-only codes, dual yellowLower tiles, Nothing new saves K.step('look').
+        page.locator('[data-hook="wf-walk"]').click()
+        stop_b = walk.locator('[data-garden="g-house-b"]')
+        stop_b.get_by_role('button', name=re.compile('^Anything')).click()
+        audit_b = audit_house_groups()
+        page.wait_for_timeout(320)
+        next_key.click()
+        step_b_saved = page.evaluate("""() => {
+            const w = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-b|2027-06-28'];
+            return Boolean(w?.steps?.look?.n >= 1);
+        }""")
+        walk_press('Done')
+        codes_check = page.evaluate("""([aCodes, bCodes]) => {
+            const P = LRFCore.PROBLEMS;
+            const badA = aCodes.filter(c => !P[c]);
+            const badB = bCodes.filter(c => !P[c]);
+            const tomatoOnlyInB = bCodes.filter(c => {
+                const crops = P[c]?.crops;
+                return Array.isArray(crops) && crops.length > 0 && !crops.includes('cucumber') && !crops.includes('pepper');
+            });
+            return { badA, badB, tomatoOnlyInB };
+        }""", [audit_a['codes'], audit_b['codes']])
+        page.set_viewport_size({'width': 390, 'height': 844})
+        check('Anything new? pages record multi-place finds with photos, edit/undo cleanly, keep feed unchanged, fit at 360x640, and filter House B by its crops',
+              new_clean_ok and find_sept_init and find_still and where_init_disabled and where_still
+              and fit_find_360['noX'] and fit_find_360['noY'] and fit_find_360['keysInView']
+              and fit_where_360['noX'] and fit_where_360['noY'] and fit_where_360['keysInView']
+              and saved_1102['count'] == 2 and saved_1102['septOk'] and saved_1102['thripsThumbOk']
+              and saved_1102['thripsSev'] == 'few'
+              and saved_1102['thripsPlaces'] == [{'bedId': 'house-a-2', 'spot': 'back'}, {'bedId': 'house-a-3', 'spot': 'door'}]
+              and thrips_tile_pressed and photo_kept_btn and save_label_ok
+              and edited_1102['sameId'] and edited_1102['samePhoto'] and edited_1102['sev'] == 'patches' and edited_1102['placesLen'] == 3
+              and removed_and_undone['gone'] and removed_and_undone['restored']
+              and feed_before_1102 == feed_after_1102 and nop_ok and step_b_saved
+              and audit_a['water'] == ['leak', 'drySpot', 'puddle'] and audit_b['water'] == ['leak', 'drySpot', 'puddle']
+              and len(audit_b['feed0_yellow']) == 2
+              and not audit_a['broken'] and not audit_b['broken']
+              and not codes_check['badA'] and not codes_check['badB'] and not codes_check['tomatoOnlyInB']
+              and not errors,
+              {'new_clean_ok': new_clean_ok, 'find_sept_init': find_sept_init, 'still': [find_still, where_still],
+               'fits': [fit_new_360, fit_find_360, fit_where_360], 'saved': saved_1102, 'edited': edited_1102,
+               'removed_and_undone': removed_and_undone, 'feed_same': feed_before_1102 == feed_after_1102,
+               'nop_ok': nop_ok, 'step_b_saved': step_b_saved, 'water': [audit_a['water'], audit_b['water']],
+               'feed0_yellow': audit_b['feed0_yellow'], 'broken': [audit_a['broken'], audit_b['broken']],
+               'codes_check': codes_check, 'errors': errors})
         page.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
             const gardenId = 'g-house-a';

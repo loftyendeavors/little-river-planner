@@ -532,14 +532,6 @@
       main.focus({ preventScroll: true });
     }
 
-    function question(stop, key, title, back, ...body) {
-      const steps = stop.steps;
-      const index = steps.indexOf(key);
-      const progress = h('div.walk-progress', { 'aria-hidden': 'true' }, steps.map((_, i) => h(i <= index ? 'b' : 'i')));
-      const line = stop.name + (index < 0 ? '' : ' · step ' + (index + 1) + ' of ' + steps.length);
-      show(back, progress, h('section.walk-card', h('div.walk-kick', line), h('h3', title), body));
-    }
-
     const kept = stop => book().walks?.[K.keyOf(stop.gardenId, day)];
 
     function clearError() {
@@ -553,7 +545,8 @@
           noStem: false,
           mmFill: false,
           leakAnswers: {},
-          leakDraft: null
+          leakDraft: null,
+          findDraft: null
         });
       }
       return sessions.get(stop.gardenId);
@@ -847,6 +840,10 @@
         const crops = stop.steps.includes('plants') ? houseCrops(App.state.engine, stop.gardenId, day) : [];
         const leaks = K.walks(book(), stop.gardenId).flatMap(w => Object.values(w.leaks || {}))
           .filter(r => r.result === 'found' && (!r.fixedAt || Q.farmDayOf(Date.parse(r.fixedAt), zoneTime()) === day));
+        const problems = Object.values(record?.problems || {}).filter(r => r && r.code);
+        const anyHint = problems.length
+          ? problems.length + (problems.length === 1 ? ' problem recorded' : ' problems recorded')
+          : record?.steps?.look ? 'Nothing new' : 'Pests, leaves, feeding, water';
         return h('section.walk-card', { dataset: { garden: stop.gardenId } }, h('h3', stop.name),
           crops.length > 0 && plantsRow(stop, record, crops),
           stop.leaks.map((row, idx) => choice('Any leaks?', row.name + (row.zoneIds.every(id => book().walks?.[K.keyOf(book().zones?.[id]?.gardenId || stop.gardenId, day)]?.leaks?.['none|' + id]) ? ' · No leak' : ''), () => openWalk(stop, 'leaks:' + idx))),
@@ -856,7 +853,7 @@
             const answer = answers[record?.turgor?.[q.crop]?.answer];
             return choice('How do they hold up?', q.label + (answer ? ' · ' + answer[0] : ''), () => openWalk(stop, 'mid:' + q.crop));
           }),
-          choice('Anything new?', 'Drip and water', () => anything(stop)));
+          choice('Anything new?', anyHint, () => openWalk(stop, 'new')));
       });
       // The last crop can leave the house while an inspection is still open.
       for (const garden of App.state.plan.gardens) {
@@ -889,37 +886,6 @@
       row.fixedAt
         ? h('div.walk-why.walk-green', h('b', 'Fixed ' + clock(row.fixedAt) + '. '), another ? 'Another leak is open on this zone.' : 'Its water counts again from now.')
         : [h('span.walk-note', 'Until it’s mended its water isn’t counted. It runs as approved.'), button('key', () => fix(row), 'Mark fixed')]));
-    }
-
-    function anything(stop) {
-      const tiles = h('div.walk-tiles',
-        h('div.walk-choice', text('Pests', 'thrips, mites')),
-        h('div.walk-choice', text('Leaves', 'spots, mildew')),
-        h('div.walk-choice', text('Stem and fruit', 'end rot, cracks')),
-        h('div.walk-choice.walk-current', text('Drip and water', 'leak, dry spot')));
-      function water(code, title, hint) {
-        const previous = kept(stop)?.problems?.[code + '|house'];
-        return choice(title, previous ? 'Recorded' : hint, () => {
-          if (previous) return;
-          save(() => K.problem(book(), stop.gardenId, day, { code, at: stamp() }), title + ' recorded', () => anything(stop));
-        });
-      }
-      const leak = choice('Leak', 'Where, what kind, a photo', () => {
-        sessionFor(stop).leakDraft = {
-          from: 'anything',
-          row: null,
-          zoneId: null,
-          bedId: null,
-          spot: null,
-          kind: null,
-          uri: null,
-          onSaved: todo
-        };
-        openWalk(stop, 'lwhere', { onExit: () => anything(stop) });
-      });
-      leak.classList.add('walk-current');
-      question(stop, 'look', 'Anything new?', list, tiles, h('div.walk-kick', 'Drip and water'), leak,
-        water('drySpot', 'Dry spot', 'Not wetting'), water('puddle', 'Puddle', 'Standing after a run'));
     }
 
     if (item?.open) return todo(item.open);
