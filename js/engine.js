@@ -363,7 +363,8 @@
       const rec = lastWorkRecord(p, 'sow');
       const recPlanned = rec && isIsoDay(rec.planned) ? s2d(rec.planned) : null;
       const { sowPush, hardenPush } = sowPushState(p);
-      const pushShift = (sowPush ? sowPush.days : 0) + (hardenPush ? hardenPush.days : 0);
+      // Only the sowing's own push moves its day: hardening off recorded late moves the field and what follows it (#1065).
+      const pushShift = sowPush ? sowPush.days : 0;
       const sowOrigin = [hardenPush, sowPush].find(f => f && isIsoDay(f.sowOn) && f.sowOn < f.from);
       if (sowOrigin && !sowOwn) {
         return { planned: s2d(sowOrigin.sowOn), baseline: 'manual' };
@@ -375,13 +376,12 @@
         return { planned: sowOwn, baseline: 'manual' };
       }
       if (sowPush) {
-        return { planned: hardenPush ? addDays(s2d(doneSow), hardenPush.days) : s2d(doneSow), baseline: 'pushed' };
+        return { planned: s2d(doneSow), baseline: 'pushed' };
       }
       if (hasFrozenNursery(p, tw) && gh) {
-        return { planned: gh, baseline: 'frozen' };
+        return { planned: hardenPush ? addDays(gh, -hardenPush.days) : gh, baseline: 'frozen' };
       }
-      // An older sowing has no recorded planned day, so its lateness is uncertain (js/week.js adds no push for it)
-      // and hardening off recorded late leaves it on the day it was sown (#1065).
+      // An older sowing has no recorded planned day, so its lateness is uncertain (js/week.js adds no push for it).
       return { planned: s2d(doneSow), baseline: 'unknown' };
     }
     /** Unpushed planned sowing day used to keep sowings planned for different days apart when recorded dates meet (#1064). */
@@ -395,8 +395,8 @@
       const rec = lastWorkRecord(p, 'sow');
       if (rec && isIsoDay(rec.planned)) return s2d(rec.planned);
       if (sowPush) return addDays(s2d(doneSow), -sowPush.days);
-      const pushShift = (sowPush ? sowPush.days : 0) + (hardenPush ? hardenPush.days : 0);
-      if (pushShift && hasFrozenNursery(p, r.tw)) return addDays(r.plannedSow, -pushShift);
+      // r.plannedSow already leaves the late hardening's days out
+      if ((sowPush || hardenPush) && hasFrozenNursery(p, r.tw)) return addDays(r.plannedSow, -(sowPush ? sowPush.days : 0));
       return hardenPush ? s2d(doneSow) : r.plannedSow;
     }
 
@@ -2061,8 +2061,10 @@
     function potUpDelay(p, planned) {
       const put = p && p.tasks && p.tasks.delay && p.tasks.delay.potup;
       if (!put || typeof put !== 'object' || Array.isArray(put)) return null;
-      if (!isIsoDay(put.from) || !isIsoDay(put.to) || put.own !== d2s(planned)) return null;
-      return s2d(put.to);
+      if (!isIsoDay(put.from) || !isIsoDay(put.to)) return null;
+      // where the sowing was never recorded, a late hardening moves the plan's own potting day too (#782)
+      const hardenPush = doneOf(p, 'sow') ? null : sowPushState(p).hardenPush;
+      return put.own === d2s(planned) || (hardenPush && put.own === d2s(addDays(planned, -hardenPush.days))) ? s2d(put.to) : null;
     }
     function potUpDate(r) {
       const planned = potUpPlanned(r), actual = planned ? doneOf(r.planting, 'potup') : null;
