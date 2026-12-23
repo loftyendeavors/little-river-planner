@@ -6,11 +6,11 @@ with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
     for W,H in((390,844),(390,664),(360,640)):
         pg=b.new_context(viewport={'width':W,'height':H},device_scale_factor=2,has_touch=True,is_mobile=True).new_page()
-        pg.on('pageerror',lambda e:errs.append(str(e))); pg.goto('file:///home/claude/slide2/Walk - one photo, one big slider.html'); pg.wait_for_timeout(900); n=[0]
+        pg.on('pageerror',lambda e:errs.append(str(e))); pg.goto('file:///home/claude/slide3/Walk - in the house.html'); pg.wait_for_timeout(900); n=[0]
         def shot(): pg.wait_for_timeout(560); pg.screenshot(path=f's{W}{H}-{n[0]}.png'); n[0]+=1
         rects=lambda: pg.evaluate("[...document.querySelectorAll('.pg button,.rail,.tx')].map(b=>{const r=b.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join()}).join('|')")
         info=lambda: pg.evaluate("(()=>{const g=e=>document.querySelector(e).getBoundingClientRect();return {foot:Math.round(innerHeight-g('.ft').bottom),photo:Math.round(g('.sh').top-g('.ph').top),stop:Math.round(g('.rail').width/document.querySelectorAll('.rail>.lb span').length)+'x'+Math.round(g('.rail').height),over:[...document.querySelectorAll('.tx small,.tx b,.tx p')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)}})()")
-        word=lambda: pg.locator('.tx b').inner_text()+' | '+pg.locator('[data-n]').inner_text()
+        word=lambda: (pg.evaluate("(()=>{const r=document.querySelector('.rl');return r.dataset.t!='*'?r.dataset.t:[...r.children].sort((a,b)=>b.style.opacity-a.style.opacity)[0].textContent})()"))+' | '+pg.locator('[data-n]').inner_text()
         def drag(sel,fx,dx,steps=14):
             r=pg.evaluate("s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.width,r.height]}",sel); x=r[0]+r[2]*fx; y=r[1]+r[3]*.55
             pg.mouse.move(x,y); pg.mouse.down(); at0=pg.evaluate("document.querySelector('.hn').getBoundingClientRect().left")
