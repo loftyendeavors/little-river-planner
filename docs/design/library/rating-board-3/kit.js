@@ -11,7 +11,7 @@ const LET={P:['#f6f4dd','#77794a'],T:['#f7f0e6','#8a7a66'],M:['#f5e8d5','#7b6440
 const pic=(k,s=46)=>LET[k]?`<span class="lt" style="width:${s}px;height:${s}px;background:${LET[k][0]};color:${LET[k][1]};font-size:${s*.44}px">${k}</span>`:`<img class="ph" src="%${k}%" alt="" style="width:${s}px;height:${s}px">`;
 const key=(t,c='')=>`<span class="k ${c}">${t}</span>`,chip=(t,c='')=>`<span class="chip ${c}">${t}</span>`,ring=`<i class="ring"></i>`;
 const tk=`<svg class="tki" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><path d="m7 12.400 3.400 3.400L17 9"/></svg>`,go=`<svg class="go" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>`,dn=`<svg class="go" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>`,lf=`<svg class="go" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>`,warn=`<svg class="wn" viewBox="0 0 24 24"><path d="M12 3 22.500 21h-21Z"/><path d="M12 10v5M12 17.800v.2"/></svg>`;
-const G=[];const grp=(t,p,w)=>G.push({n:G.length+1,t,p,w,i:[]}),it=(n,how,html,css='')=>{const g=G[G.length-1];g.i.push({id:g.n+'ABCDEFG'[g.i.length],n,how,html,css})};
+const G=[];const grp=(t,p,w)=>G.push({n:N0+G.length+1,t,p,w,i:[]}),it=(n,how,html,css='')=>{const g=G[G.length-1];g.i.push({id:g.n+'ABCDEFGHI'[g.i.length],n,how,html,css})};
 const w=(html,c='',st='')=>`<div class="w ${c}" style="${st}">${html}</div>`;
 const lap=h=>`<div class="lapwrap"><div class="lapin">${h}</div></div>`,shot=(k,c='')=>`<img class="shot ${c}" src="%${k}%" alt="">`;
 // the week's nursery jobs: photo, what to do, variety or who for, trays, tray word, seeds, seeds on hand, where and when, color, how much of the last tray
