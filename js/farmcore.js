@@ -4060,6 +4060,51 @@
     if (spans.length && steering('climate') && acting.lands.days) spans.push(climateEnvelope(u.climate, {}));   // a move of a few days: the rest of the week is age and light
     const envelope = spans.length ? Object.fromEntries(Object.keys(spans[0]).map(k => [k, [Math.min(...spans.map(e => e[k][0])), Math.max(...spans.map(e => e[k][1]))]])) : null;
     const limited = envelope && input.limits ? Object.fromEntries(Object.entries(envelope).map(([k, [lo, hi]]) => [k, input.limits[k] ? [Math.max(lo, input.limits[k][0]), Math.min(hi, input.limits[k][1])] : [lo, hi]])) : envelope;
+    const meterForZone = z => {
+      const raw = input && input.soilMeter;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return null;
+      }
+      const hasDirect = 'pctFull' in raw || 'feel' in raw || 'ratio' in raw || 'ready' in raw || 'steppedOut' in raw || 'silent' in raw;
+      const m = hasDirect ? raw : (z && z.id ? raw[z.id] : null);
+      if (!m || typeof m !== 'object' || m.steppedOut || m.silent || m.ready === false) {
+        return null;
+      }
+      if (finite(m.pctFull) || (typeof m.feel === 'string' && FEEL[m.feel] !== undefined) || finite(m.ratio)) {
+        return m;
+      }
+      return null;
+    };
+    const soilFromMeter = (meter, z, acct, accountSoil, etcIn) => {
+      const method = ((z.occupants || [])[0] || {}).method || 'soil';
+      const d0 = SOIL_DEFAULTS[method] || SOIL_DEFAULTS.soil;
+      const crop = (z.occupants || []).map(o => o.crop).find(Boolean);
+      const taw = accountSoil && finite(accountSoil.tawIn)
+        ? accountSoil.tawIn
+        : (acct && acct.zone && finite(acct.zone.tawIn) ? acct.zone.tawIn : d0.tawIn);
+      const p = finite(meter.dryLine) && meter.dryLine > 0 && meter.dryLine < 100
+        ? clamp(1 - meter.dryLine / 100, 0.1, 0.8)
+        : (accountSoil && finite(accountSoil.p) ? accountSoil.p : depletionP(crop, (finite(etcIn) ? etcIn : DEFAULT_ET0_IN) * 25.4));
+      const raw = taw * p;
+      if (finite(meter.pctFull)) {
+        const pct = clamp(meter.pctFull, 0, 100);
+        const dryLine = finite(meter.dryLine) ? meter.dryLine : round((1 - p) * 100, 1);
+        const dr = taw * (1 - pct / 100);
+        const share = raw ? dr / raw : 0;
+        const state = pct <= dryLine ? 'dry' : share < 0.25 ? 'wet' : 'ok';
+        return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p: round(p, 2), share: round(share, 2), state, drainedIn: 0, source: 'probe', observed: meter.date || null };
+      }
+      const feel = typeof meter.feel === 'string' && FEEL[meter.feel] !== undefined
+        ? meter.feel
+        : (finite(meter.ratio) ? probeFeel(meter.ratio) : null);
+      if (!feel || FEEL[feel] === undefined) {
+        return null;
+      }
+      const dr = FEEL[feel] * raw;
+      const share = raw ? dr / raw : 0;
+      const state = feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
+      return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p: round(p, 2), share: round(share, 2), state, drainedIn: 0, source: 'probe', observed: meter.date || null };
+    };
     for (const row of water) {
       const z = u.zones.find(q => q.id === row.unitId);
       const lean = steering('water') && acting.lands.zoneId === z.id ? move.lead.dir : 0;
@@ -4067,10 +4112,28 @@
         const { lastRunHoursBeforeSunset, timing } = waterRow(z, lean);
         Object.assign(row, { lastRunHoursBeforeSunset, timing });
       }
-      if (!row.soil || row.status === 'as-approved') continue;
+      if (row.status === 'as-approved') continue;
+      const hasHand = feltIn(z.id, z.bedIds, input.checkin).length > 0 || (row.soil && row.soil.source === 'feel');
+      const zoneMeter = !hasHand ? meterForZone(z) : null;
+      if (!row.soil && !zoneMeter) continue;
       const acct = (input.soil || {})[z.id] || {};
-      row.call = irrigationCall({ id: z.id, method: (z.occupants[0] || {}).method || 'soil', inPerHour: (acct.zone || {}).inPerHour }, row.soil,
-        { lean: sig.soilDrier ? Math.max(1, lean) : lean, etcIn: (acct.days || []).slice(-1).map(d => d.etcIn)[0] });
+      const etcIn = (acct.days || []).slice(-1).map(d => d.etcIn)[0];
+      const callZone = { id: z.id, method: (z.occupants[0] || {}).method || 'soil', inPerHour: (acct.zone || {}).inPerHour };
+      const callOpts = { lean: sig.soilDrier ? Math.max(1, lean) : lean, etcIn };
+      if (zoneMeter) {
+        const meterSoil = soilFromMeter(zoneMeter, z, acct, row.soil, etcIn);
+        if (meterSoil) {
+          if (meterSoil.state === 'wet' || meterSoil.state === 'ok') {
+            const etc = finite(etcIn) ? etcIn : DEFAULT_ET0_IN;
+            row.call = { zoneId: z.id, run: false, inches: 0, state: meterSoil.state, why: 'not-yet', nextRunDays: Math.max(1, Math.ceil(Math.max(0, meterSoil.rawIn - meterSoil.drIn) / Math.max(etc, 0.01))) };
+          } else {
+            row.call = irrigationCall(callZone, meterSoil, callOpts);
+          }
+          continue;
+        }
+      }
+      if (!row.soil) continue;
+      row.call = irrigationCall(callZone, row.soil, callOpts);
     }
     const fedBy = s => steering('feed') && s.occupants.some(o => moveCropOf(eng, o) === move.lead.crop);
     const feed = u.feeds.map(s => feedFor(s, { lean: fedBy(s) ? move.lead.dir : 0, enabled: fedBy(s) ? [...enabled, 'feed'] : enabled, targets, events, waterEC: input.waterEC }));

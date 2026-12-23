@@ -1422,16 +1422,49 @@ t('#1012 past watering runs feed soil account; disputed, untimed or unknown-inch
   assert.strictEqual(resDry.weeks[HA].move.ways.find(x => x.id === 'drier').ruledOut, 'Beds are already running dry from past water.');
   assert.ok(resDry.weeks[HA].move.rests.includes('pastWater'));
   assert.ok(!resDry.notKnown[HA].includes('past-water'));
+  const dryRow = resDry.weeks[HA].rows.water.find(r => r.unitId === 'a-all');
+  assert.strictEqual(dryRow.call.run, true);
+  assert.strictEqual(dryRow.call.why, 'dry-estimate');
+  assert.strictEqual(dryRow.soil.source, 'account');
 
-  // Moist meter beats dry past watering
-  const withMoistMeter = {
-    ...dryRuns,
+  // Ready soil meter beats dry past watering for BOTH the week's move AND the valve's call, while row.soil stays the account
+  const withMeterPct = (book, pct) => ({
+    ...book,
     probePlacements: { p1: { id: 'p1', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, bedId: fullBeds[0], startAt: '2027-05-01T00:00:00.000Z' } },
-    soil: { s1: { id: 's1', kind: 'soilmoisture', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, observedAt: at(JUN28, '12:00'), pctFull: 80 } }
-  };
-  const resMeterBeats = week(withMoistMeter, JUN28, hotAir);
-  assert.strictEqual(resMeterBeats.weeks[HA].move.first.id, 'drier', 'ready soil meter beats past water account');
-  assert.ok(resMeterBeats.weeks[HA].move.rests.includes('soilMeter'));
+    soil: { s1: { id: 's1', kind: 'soilmoisture', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, observedAt: at(JUN28, '12:00'), pctFull: pct } }
+  });
+  for (const pct of [100, 80]) {
+    const resOk = week(withMeterPct(dryRuns, pct), JUN28, hotAir);
+    assert.strictEqual(resOk.weeks[HA].move.first.id, 'drier', `ready ${pct}% soil meter beats past water account`);
+    assert.ok(resOk.weeks[HA].move.rests.includes('soilMeter'));
+    const rOk = resOk.weeks[HA].rows.water.find(r => r.unitId === 'a-all');
+    assert.deepStrictEqual([rOk.call.run, rOk.call.why, rOk.call.inches], [false, 'not-yet', 0], `valve call at ${pct}% meter does not run`);
+    assert.deepStrictEqual([rOk.soil.state, rOk.soil.source, rOk.soil.drIn], ['dry', 'account', dryRow.soil.drIn], `row.soil stays the account at ${pct}%`);
+  }
+  const resMeterDry = week(withMeterPct(dryRuns, 10), JUN28, hotAir);
+  assert.strictEqual(resMeterDry.weeks[HA].move.first.id, 'more');
+  const rMeterDry = resMeterDry.weeks[HA].rows.water.find(r => r.unitId === 'a-all');
+  assert.strictEqual(rMeterDry.call.run, true);
+  assert.strictEqual(rMeterDry.call.why, 'refill', '10% meter calls a refill, not dry-estimate');
+  assert.ok(rMeterDry.call.inches > dryRow.soil.drIn && rMeterDry.call.minutes > dryRow.call.minutes, '10% meter sizes refill from what the meter says is missing, not from the account');
+  assert.deepStrictEqual([rMeterDry.soil.state, rMeterDry.soil.source, rMeterDry.soil.drIn], ['dry', 'account', dryRow.soil.drIn], 'row.soil stays the account at 10%');
+
+  // Dry meter (10%) beside ample runs: account is wet, call still refills from the meter
+  const ampleReports = {};
+  for (let d = 22; d <= 27; d++) {
+    ampleReports['a' + d] = runRow('a' + d, { at: at(`2027-06-${d}`, '12:00'), entered: at(`2027-06-${d}`, '13:00'), elapsed: 180 });
+  }
+  const ampleDryMeter = withMeterPct({ ...baseBook, reports: ampleReports }, 10);
+  const resAmple = week(ampleDryMeter, JUN28, hotAir);
+  const rAmple = resAmple.weeks[HA].rows.water.find(r => r.unitId === 'a-all');
+  assert.deepStrictEqual([rAmple.soil.state, rAmple.soil.source], ['wet', 'account']);
+  assert.deepStrictEqual([rAmple.call.run, rAmple.call.why, rAmple.call.inches], [true, 'refill', rMeterDry.call.inches], 'dry meter overrides ample-run wet account');
+
+  // Soggy squeeze beside dry meter: hand squeeze beats both meter and account
+  const resSoggyBeats = week(K.soil(ampleDryMeter, HA, JUN28, { zoneId: 'a-all', feel: 'soggy', at: at(JUN28) }), JUN28, hotAir);
+  const rSoggy = resSoggyBeats.weeks[HA].rows.water.find(r => r.unitId === 'a-all');
+  assert.deepStrictEqual([rSoggy.soil.state, rSoggy.soil.source], ['saturated', 'feel']);
+  assert.deepStrictEqual([rSoggy.call.run, rSoggy.call.why, rSoggy.call.inches], [false, 'too-wet', 0], 'soggy squeeze beats dry meter');
 
   // Disputed skipped-vs-completed run, untimed run, or unknown-gallons run returns null and names past-water in notKnown
   const disputed = {
