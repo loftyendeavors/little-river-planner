@@ -1,6 +1,6 @@
 # Rating board 3: the working pages
 
-December 23, 2026. Still drawings of Tasks, Nursery and Seeds, for him to rate 1 to 5. **Questions 1 to 5 are drawn and rated (25 drawings). Questions 6 to 10 are drawn (30 drawings) and wait for his ratings.** The first half's link: https://claude.ai/artifact/4xM8q9kmbdsMU1FPPL8w3k (private to him). Ratings save in that artifact's database, collection `ratings`: `db_list`, slug `2005bb62-29bc-4f03-b2ab-169eca1b2bbf`. **Rated the same day: `ratings.md`.** Brief: project note `claude/board-3-brief-2026-12-23.md`.
+December 23, 2026. Still drawings of Tasks, Nursery and Seeds, for him to rate 1 to 5. **Questions 1 to 5 are drawn and rated (25 drawings). Questions 6 to 10 are drawn and rated (30 drawings): `ratings.md`. Next: 6, 7, 8, Forecast and Timeline drawn again from his notes, then Nursery and Seeds as whole pages.** The first half's link: https://claude.ai/artifact/4xM8q9kmbdsMU1FPPL8w3k (private to him). Ratings save in that artifact's database, collection `ratings`: `db_list`, slug `2005bb62-29bc-4f03-b2ab-169eca1b2bbf`. **Rated the same day: `ratings.md`.** Brief: project note `claude/board-3-brief-2026-12-23.md`.
 
 ## What he said first (2:12 to 2:20 pm)
 
