@@ -1724,8 +1724,14 @@
   }
 
   // ── the view's bounds, and a pick brought into view ──
-  /** The card on the Map, when one stands there (not one on its way out). */
-  const cardOnMap = () => (App.state.view === 'map' ? document.querySelector('.stage > .lrf-card:not(.leaving)') : null);
+  /** The card on the Map, when one stands there (not one on its way out), including Scout on a wide screen. */
+  const cardOnMap = () => {
+    if (App.state.view !== 'map') return null;
+    const cards = [document.querySelector('.stage > .lrf-card:not(.leaving)'), $('pocket')].filter(
+      el => el && !el.hidden && el.offsetWidth && el.offsetWidth < innerWidth - 40
+    );
+    return cards.sort((a, b) => cardLeft(a) - cardLeft(b) || b.offsetHeight - a.offsetHeight)[0] || null;
+  };
   /** Where the card stands once it has come: its place in the page, not where its entrance has it this frame. */
   const cardLeft = c => c.parentElement.getBoundingClientRect().left + c.offsetLeft;
   /** The part of the map a space can be seen in, in the map's own pixels: below its tools, above its key, left of the card. */
