@@ -167,7 +167,7 @@
       .slice(0, all ? routes.length : 3)
       .forEach(offer);
     if (!body.childElementCount)
-      button('Ask Scout', submit, service() && 'What the planner can’t answer goes to Anthropic, through your Cloudflare account, with only the farm records it needs.');
+      button('Ask Scout', submit, service() && 'What the planner can’t answer goes to Anthropic, with only the farm records it needs.');
   }
   function stamp() {
     return { plan: A.state.plan, map: +A.state.date, day: A.today(), source: A.linkService()?.base };
@@ -295,8 +295,8 @@
   // Who answered and who was sent the words. The service turns to its older AI when Claude Sonnet can't answer; Claude may have had the words by then.
   const sentTo = (sonnet, claude) =>
     sonnet
-      ? 'Sent to Anthropic through Cloudflare: '
-      : 'Answered by gpt-oss-120b on Cloudflare. ' + (claude ? 'Sent there and to Anthropic: ' : 'Sent there: ');
+      ? 'Sent to Anthropic: '
+      : 'Answered by Scout’s backup AI, gpt-oss-120b. ' + (claude ? 'Sent there and to Anthropic: ' : 'Sent there: ');
   function search(query) {
     button('Search the planner', () => {
       close();
@@ -570,7 +570,7 @@
       agreed = agreed || root.localStorage.getItem(SPOKEN) === 'yes';
     } catch {}
     if (agreed) return record();
-    meanwhile('Speak to Scout on this device?', 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s Cloudflare account to be written down, and isn’t kept. Scout asks this once.');
+    meanwhile('Speak to Scout on this device?', 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s own cloud account to be written down, and isn’t kept. Scout asks this once.');
     button('Use the microphone', () => {
       agreed = true;
       try {
