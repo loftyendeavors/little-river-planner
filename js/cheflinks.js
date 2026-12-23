@@ -218,7 +218,18 @@
     let inFlight = null;
     let retry = 0;
     let last = '';
+    const ownerService = () => {
+      if (app.friendsFarm?.()) return null;
+      const service = app.linkService?.();
+      if (!service?.key || !service.base) return null;
+      try {
+        return new URL(service.base).pathname === '/' ? service : null;
+      } catch (_) {
+        return null;
+      }
+    };
     const page = () => {
+      if (!ownerService()) return '';
       const origin = app.sync()?.chefOrigin?.();
       if (!origin) return '';
       try {
@@ -231,11 +242,9 @@
     const current = () => {
       const origin = page();
       const base = origin && app.sync()?.chefBase?.();
-      const service = base && app.linkService();
+      const service = base && ownerService();
       if (!service) return null;
-      const url = new URL(service.base);
-      if (!/^\/(?:f\/[a-z0-9-]+\/?)?$/.test(url.pathname)) return null;
-      return { ...service, origin, stamp: base, prefix: url.pathname.replace(/\/$/, '') };
+      return { ...service, origin, stamp: base, prefix: '' };
     };
     const valid = ctx => {
       const now = current();
@@ -245,8 +254,8 @@
       // Withdrawal depends only on the signed-in farm. Re-read the service
       // here in case the token renewed, or the dialog outlasted a save.
       if (method === 'DELETE') {
-        const service = app.linkService();
-        if (!service?.key || service.base !== ctx.base) throw new Error('Reconnect to the original farm.');
+        const service = ownerService();
+        if (!service || service.base !== ctx.base) throw new Error('Reconnect to the original farm.');
         ctx = service;
       } else if (!ctx || !valid(ctx)) throw new Error('Wait for Cloud sync to finish.');
       if (token && !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Invalid link.');
@@ -371,6 +380,7 @@
     // Why links cannot be read here, in the grower's words. Only the window that saves the plan is in step with the cloud,
     // so a second window must not read as a farm without kitchens.
     const waiting = () => {
+      if (!ownerService()) return 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';
       const elsewhere = app.windowState?.();
       if (elsewhere) return 'The planner is open in another window, so this one can’t reach your chef links. Go to that window, or close this and choose “' +
         (elsewhere === 'window' ? 'Use this window instead' : 'Reload') + '” at the top of the page.';
@@ -386,7 +396,7 @@
       if (!valid(ctx) || !Array.isArray(batches)) throw new Error('Reload the inbox.');
       return { batches, conversations: conversations || [], choices: choices || [], supportsSetup: Array.isArray(conversations), valid: () => valid(ctx), signature: JSON.stringify([batches, conversations, choices]) };
     }
-    return { publish, schedule, manage, inbox, waiting, catalog, selected, buildSheet, eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
+    return { publish, schedule, manage, inbox, waiting, catalog, selected, buildSheet, owner: () => !!ownerService(), available: () => !!page(), eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }
   if (node) module.exports = { buildSheet, connect, catalog, selected };
   else {

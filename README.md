@@ -17,11 +17,11 @@ This repository holds the app and its checks. It contains no plan, no farm photo
 
 ## Ask Scout
 
-Select the white-crested chicken at the right end of the navigation bar or press Alt+K. Type a request such as “Show me the nursery” or “I picked 8 lb tomatoes in House A bed 2.” Suggestions appear as you type. Use the microphone for on-device dictation where supported. Review a proposed change and confirm it before it is saved.
+Select the white-crested chicken at the right end of the navigation bar or press Alt+K. Type a request such as “Show me the nursery” or “I picked 8 lb tomatoes in House A bed 2.” Suggestions appear as you type. Press the microphone to speak: your words land in the box to check and send. Speech stays on the device where it can be written down there. Elsewhere, such as an iPhone, Scout asks once, then sends the recording to your farm’s own Cloudflare account to be written down, and does not keep it. Review a proposed change and confirm it before it is saved.
 
 Ask for “Morning briefing” to hear today’s open jobs grouped by nursery and field. “Read my field tasks” gives up to three at a time, with quantities and destinations where available. “Tomorrow’s briefing” looks ahead. Scout uses an installed English voice and keeps the text available if the device lacks one.
 
-“Picked on Friday” means the last Friday; “move it to Friday” means the next one. A late job moves on from today. Routine commands run locally. If you opt in to Cloudflare AI for an unfamiliar request, Scout sends only the text you submit, up to 20 questions a day. The model cannot edit your plan.
+“Picked on Friday” means the last Friday; “move it to Friday” means the next one. A late job moves on from today. Routine commands run locally. For anything else, press “Ask Cloudflare AI once”. Scout sends your words and only the farm records that question needs: a bed, a crop, a day’s or a week’s jobs, the growing guide, or a variety’s seed. It never sends prices, customers, orders or invoices, and the line under the answer says what was sent. There is a daily limit. The model cannot edit your plan.
 
 ## Where things are
 

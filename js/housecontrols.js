@@ -56,7 +56,7 @@
     backup: { name: 'Backup heater', as: 'heater', own: 'Own thermostat', atF: 40 },
     boiler: { name: 'Boiler', as: 'heater', own: 'Own thermostat', atF: 50 },
     ridge: { name: 'Roof vent', hand: 'By hand', asks: ['long', 'gap'] },
-    sides: { name: 'Roll-up sides', hand: 'By hand', asks: ['long', 'gap'] },
+    sides: { name: 'Side vents', hand: 'By hand', asks: ['long', 'gap'] },
     louvers: { name: 'Louvers', as: 'louvers', many: true, own: 'Own thermostat', hand: 'By hand', asks: ['size'] },
     exhaust: { name: 'Exhaust fan', as: 'exhaust', many: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
     shutter: { name: 'Shutter fan', as: 'shutter', many: true, own: 'Own thermostat', hand: 'Wall switch', asks: ['size', 'cfm'] },
@@ -147,7 +147,7 @@
    * the greenhouse service counts any heat stage, and a stage joined to nothing would let the house freeze. */
   function mayOff(thing, set, names) {
     if (thing.kind !== 'heat') return '';
-    const others = HEAT.filter(k => k !== thing.id && set[k].mode === 'AUTO');
+    const others = HEAT.filter(k => k !== thing.id && set[k].mode === 'AUTO' && !(names[k] && names[k].as === 'none'));   // one that is known to move nothing is no other heat
     if (others.some(k => names[k] && names[k].as === 'heater')) return '';
     return others.length ? `Stays in Auto: nobody has seen ${CODE[others[0]]} work a heater, so this may be the only one.` : 'Stays in Auto: it is the only heat on this controller.';
   }

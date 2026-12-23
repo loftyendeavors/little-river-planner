@@ -777,6 +777,53 @@ with sync_playwright() as p:
           {"tasks": mar30_tasks, "trayZg": mar30_tray_zg, "trayWt": mar30_tray_wt, "undo": mar30_undo})
     page.context.close()
 
+    # #1065 (engine-only part): old sowing records without traySlot/history.planned stay on Mar 17 with partner Flint Dawn and create no phantom Mar 22 sowing after late hardening off on Apr 12
+    pg_1065 = new_page(clock="2027-04-12T10:00:00")
+    pg_1065.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    pg_1065.evaluate("""() => {
+      const oldRec = p => ({
+        ...p,
+        done: { sow: '2027-03-17' },
+        workflow: { history: [{ action: 'complete', date: '2027-03-17', note: '', at: '2027-03-17T12:00:00.000Z', kind: 'sow', previousActual: null }] }
+      });
+      const p1 = LRFApp.state.engine.planting('p0001');
+      const p2 = LRFApp.state.engine.planting('p0002');
+      LRFApp.revise('Seed old Mar 17 sowings', [
+        { before: p1, after: oldRec(p1) },
+        { before: p2, after: oldRec(p2) }
+      ]);
+      LRFApp.recordWork([{ id: 'p0001', kind: 'harden' }], { date: '2027-04-12', follow: true });
+    }""")
+    pg_1065.wait_for_timeout(200)
+    if pg_1065.evaluate("LRFApp.storage() !== 'memory'"):
+        pg_1065.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+        pg_1065.reload()
+        pg_1065.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+    read_1065 = pg_1065.evaluate("""() => {
+      const eng = LRFApp.state.engine;
+      const r1 = eng.calc(eng.planting('p0001'));
+      const list = LRFSowView.figures().list;
+      const mar17 = list.filter(l => LRFTrayMap.inTrays(l) && l.date === '2027-03-17');
+      const mar22 = list.filter(l => LRFTrayMap.inTrays(l) && l.date === '2027-03-22');
+      const dt17 = LRFTrayMap.dayTrays(mar17);
+      const mat22 = LRFTrayMap.materials(mar22, () => null, 2.8);
+      return {
+        field1: LRFEngine.d2s(r1.field),
+        mar17LetTrays: dt17.trays.filter(t => t.crops.includes(r1.c.name)).map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => [p.name, p.from, p.to]) })),
+        mar22Ids: mar22.flatMap(l => l.members.map(m => m.p.id)),
+        mar22Trays: mat22.trays
+      };
+    }""")
+    check("#1065 (browser): old Mar 17 sowing record hardened late on Apr 12 keeps Mar 17 trays (Flint Dawn + Marsh Spire across 2 trays) and creates no phantom Mar 22 sowing",
+          read_1065["field1"] == "2027-04-19"
+          and len(read_1065["mar17LetTrays"]) == 2
+          and read_1065["mar17LetTrays"][0]["parts"] == [["Flint Dawn", 1, 10], ["Marsh Spire", 11, 16]]
+          and read_1065["mar17LetTrays"][1]["parts"] == [["Marsh Spire", 1, 4]]
+          and "p0001" not in read_1065["mar22Ids"]
+          and read_1065["mar22Trays"] == 1,
+          read_1065)
+    pg_1065.context.close()
+
     # #679 Dec 18 addendum: partial sowing of one variety shared by two destinations (Willow Tide p0148 + p0155 on Mar 29, 2027)
     def open_sow_day():
         pg = new_page(clock="2027-03-29T10:00:00")
@@ -985,52 +1032,64 @@ with sync_playwright() as p:
     else:
         sp.context.close()
 
-    # #1065 (engine-only part): old sowing records without traySlot/history.planned stay on Mar 17 with partner Flint Dawn and create no phantom Mar 22 sowing after late hardening off on Apr 12
-    pg_1065 = new_page(clock="2027-04-12T10:00:00")
-    pg_1065.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
-    pg_1065.evaluate("""() => {
-      const oldRec = p => ({
-        ...p,
-        done: { sow: '2027-03-17' },
-        workflow: { history: [{ action: 'complete', date: '2027-03-17', note: '', at: '2027-03-17T12:00:00.000Z', kind: 'sow', previousActual: null }] }
-      });
-      const p1 = LRFApp.state.engine.planting('p0001');
-      const p2 = LRFApp.state.engine.planting('p0002');
-      LRFApp.revise('Seed old Mar 17 sowings', [
-        { before: p1, after: oldRec(p1) },
-        { before: p2, after: oldRec(p2) }
-      ]);
-      LRFApp.recordWork([{ id: 'p0001', kind: 'harden' }], { date: '2027-04-12', follow: true });
+    # #1063: off-day pairs from multi-sheet rockwool (p0246 + p0239 on Apr 6) and multi-tray plugs (p0098 + p0097 on Mar 6) pack tightly from row 1 across reload
+    pg_rw = new_page(clock="2027-04-06T10:00:00")
+    pg_rw.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    pg_rw.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0246', kind: 'sow' }], { date: '2027-04-06' });
+      LRFApp.recordWork([{ id: 'p0239', kind: 'sow' }], { date: '2027-04-06' });
     }""")
-    pg_1065.wait_for_timeout(200)
-    if pg_1065.evaluate("LRFApp.storage() !== 'memory'"):
-        pg_1065.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
-        pg_1065.reload()
-        pg_1065.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
-    read_1065 = pg_1065.evaluate("""() => {
-      const eng = LRFApp.state.engine;
-      const r1 = eng.calc(eng.planting('p0001'));
-      const list = LRFSowView.figures().list;
-      const mar17 = list.filter(l => LRFTrayMap.inTrays(l) && l.date === '2027-03-17');
-      const mar22 = list.filter(l => LRFTrayMap.inTrays(l) && l.date === '2027-03-22');
-      const dt17 = LRFTrayMap.dayTrays(mar17);
-      const mat22 = LRFTrayMap.materials(mar22, () => null, 2.8);
+    pg_rw.wait_for_timeout(200)
+    if pg_rw.evaluate("LRFApp.storage() !== 'memory'"):
+        pg_rw.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+        pg_rw.reload()
+        pg_rw.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+    rw_read = pg_rw.evaluate("""() => {
+      const apr6 = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === '2027-04-06' && l.kind === 'rockwool');
+      const dt = LRFTrayMap.dayTrays(apr6);
+      const mat = LRFTrayMap.materials(apr6, () => null, 2.8);
       return {
-        field1: LRFEngine.d2s(r1.field),
-        mar17LetTrays: dt17.trays.filter(t => t.crops.includes(r1.c.name)).map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => [p.name, p.from, p.to]) })),
-        mar22Ids: mar22.flatMap(l => l.members.map(m => m.p.id)),
-        mar22Trays: mat22.trays
+        sheets: mat.sheets,
+        trays: dt.trays.map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => [p.from, p.to]) }))
       };
     }""")
-    check("#1065 (browser): old Mar 17 sowing record hardened late on Apr 12 keeps Mar 17 trays (Flint Dawn + Marsh Spire across 2 trays) and creates no phantom Mar 22 sowing",
-          read_1065["field1"] == "2027-04-19"
-          and len(read_1065["mar17LetTrays"]) == 2
-          and read_1065["mar17LetTrays"][0]["parts"] == [["Flint Dawn", 1, 10], ["Marsh Spire", 11, 16]]
-          and read_1065["mar17LetTrays"][1]["parts"] == [["Marsh Spire", 1, 4]]
-          and "p0001" not in read_1065["mar22Ids"]
-          and read_1065["mar22Trays"] == 1,
-          read_1065)
-    pg_1065.context.close()
+    check("#1063 (browser): rockwool p0246 + p0239 recorded on Apr 6 draw 1 sheet (sheet 1 of 1) across reload",
+          rw_read["sheets"] == 1
+          and len(rw_read["trays"]) == 1
+          and rw_read["trays"][0]["at"] == 1 and rw_read["trays"][0]["of"] == 1
+          and rw_read["trays"][0]["parts"] == [[1, 7], [8, 14]],
+          rw_read)
+    pg_rw.context.close()
+
+    pg_pl = new_page(clock="2027-03-06T10:00:00")
+    pg_pl.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    pg_pl.evaluate("""() => {
+      LRFApp.recordWork([{ id: 'p0098', kind: 'sow' }], { date: '2027-03-06' });
+      LRFApp.recordWork([{ id: 'p0097', kind: 'sow' }], { date: '2027-03-06' });
+    }""")
+    pg_pl.wait_for_timeout(200)
+    if pg_pl.evaluate("LRFApp.storage() !== 'memory'"):
+        pg_pl.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+        pg_pl.reload()
+        pg_pl.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+    pl_read = pg_pl.evaluate("""() => {
+      const mar6 = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === '2027-03-06' && l.crop && l.crop.id === 'parsley');
+      const dt = LRFTrayMap.dayTrays(mar6);
+      const mat = LRFTrayMap.materials(mar6, id => id === 'tray-128' ? 0.11 : null, 2.8);
+      return {
+        traysCount: mat.trays,
+        mix: Math.round(mat.mix * 1000) / 1000,
+        trays: dt.trays.map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => [p.from, p.to]) }))
+      };
+    }""")
+    check("#1063 (browser): plug trays p0098 + p0097 recorded on Mar 6 draw 1 tray (1 of 1) and 0.11 cu ft mix across reload",
+          pl_read["traysCount"] == 1
+          and abs(pl_read["mix"] - 0.11) < 1e-6
+          and len(pl_read["trays"]) == 1
+          and pl_read["trays"][0]["at"] == 1 and pl_read["trays"][0]["of"] == 1
+          and pl_read["trays"][0]["parts"] == [[1, 4], [5, 12]],
+          pl_read)
+    pg_pl.context.close()
 
     check("no error on the page", not errors, errors[:3])
     browser.close()
