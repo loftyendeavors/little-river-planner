@@ -51,7 +51,9 @@ function earlier(data) {
     const emails = Array.isArray(c.emails) ? c.emails.filter(e => e.on).map(e => text(e.email).toLowerCase()) : splitEmails(c.email);
     const a = c.address || {}, street = LINES.map(f => text(a[f])).filter(Boolean).join(', ');
     let address = null;
-    try { address = place({street,town:a.City,state:a.CountrySubDivisionCode,zip:a.PostalCode}); } catch { /* not a whole address: he fills it in */ }
+    try {
+      address = place({street,town:a.City,state:a.CountrySubDivisionCode,zip:a.PostalCode});
+    } catch { /* not a whole address: he fills it in */ }
     if (emails.length || address) out[buyer] = {business:text(c.name),emails:emails.filter(e => EMAIL_RE.test(e)),address,checked:''};
   }
   return out;
