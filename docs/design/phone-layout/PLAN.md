@@ -9,7 +9,11 @@
 - **Not said:** how a pick is recorded. The box on every crop's row (recommended) is the base until he says otherwise.
 - **So polish comes next, a few rounds of it, before the kit.** The rounds below move down by as many as it takes; each polish round leans on the kit (one kind of row, one kind of key), because that is also what the laptop could borrow. Issue #1128 holds the state.
 
-**Round 4, the first polish, was drawn Dec 22, evening, and is with him.** One question waits: how urgent work stands out on Today (a card of its own is recommended). His word while it was drawn, 8:40 pm: "the irrigation run buttons should probably be colored"; Run is water blue. A pick is typed in a box on the crop's row unless he says otherwise.
+**Round 4, the first polish, was drawn Dec 22, evening, and is with him.** **His answer, 9:04 pm:** "a card of its own. this should obivously integrate work on walk", and 9:05 pm, ready for "a new chat and polish round". Not a "keep it".
+- **Decided:** urgent work stands in a card of its own. Ways 2 and 3 are dropped.
+- **So round 5 is a polish round with the walk in it** (below).
+
+ His word while it was drawn, 8:40 pm: "the irrigation run buttons should probably be colored"; Run is water blue. A pick is typed in a box on the crop's row unless he says otherwise.
 
 ## Every round
 1. Begins with his words on the last one, each answered in the drawing or refused with a reason.
@@ -22,10 +26,11 @@
 |---|---|---|
 | **3. The jobs** | Is it quick enough standing in a house or a field? | The jobs below walked press by press, and the slow ones redrawn. **Harvest**, one of his three first jobs, for the first time. Alternatives: how a pick is recorded; whether Today leads with work or with what is wrong |
 | **4. Polish** | Is every screen as good as the best one? | No new page or function. Today by urgency first, then the faults measured on round 3 (below), then the screens untouched since round 2: Map, a garden, a bed, the houses, More |
-| **5. The kit** | Can the app change without the phone being redrawn? | The parts every phone page is made from, few and named: title, row, card, scale, sheet, pager, send bar, tile. Rules: what earns a place in the bar, where a new page goes, what a page does with too much or nothing. **The test:** Timeline, Nursery and Seeds made from the kit alone, and one invented feature dropped in. A part that needs an exception is wrong |
-| **6. Every page** | Is everything in reach, and does it read down the page? | Successions, Forecast, Crop data, Water and feed, the walk (from its own kept rounds), Loose ends, Scout, Find. Alternative: whether Water stays inside Houses, since it also covers the fields |
-| **7. The bad day** | Does it hold when things go wrong? | Bright sun, a wet or gloved thumb, one hand; no signal; an old reading shown as old; a house offline; 27 jobs in one day; long variety names; large text; an empty farm; Safari's own bars. Everything found is redrawn |
-| **8. Finish** | Does it feel right in the hand? | Motion, spacing, wording and touch, then all pages side by side beside the laptop's. He uses it for a day before "keep it" |
+| **5. Polish, with the walk** | Does the walk belong to the same app? | Today with the urgent card alone. The walk under the bar, in round 4's parts: Monday's walk on Today, starting a house, one left half done, its end. What the walk finds coming back as jobs on Today by the same three rules. What is at the lab on other days. The last walk's word on each house. Alternatives: where Monday's walk stands on Today |
+| **6. The kit** | Can the app change without the phone being redrawn? | The parts every phone page is made from, few and named: title, row, card, scale, sheet, pager, send bar, tile. Rules: what earns a place in the bar, where a new page goes, what a page does with too much or nothing. **The test:** Timeline, Nursery and Seeds made from the kit alone, and one invented feature dropped in. A part that needs an exception is wrong |
+| **7. Every page** | Is everything in reach, and does it read down the page? | Successions, Forecast, Crop data, Water and feed, Loose ends, Scout, Find. Alternative: whether Water stays inside Houses, since it also covers the fields |
+| **8. The bad day** | Does it hold when things go wrong? | Bright sun, a wet or gloved thumb, one hand; no signal; an old reading shown as old; a house offline; 27 jobs in one day; long variety names; large text; an empty farm; Safari's own bars. Everything found is redrawn |
+| **9. Finish** | Does it feel right in the hand? | Motion, spacing, wording and touch, then all pages side by side beside the laptop's. He uses it for a day before "keep it" |
 
 More rounds if he wants them. A round can be said to be done early.
 
@@ -55,6 +60,17 @@ A list to judge later, not a plan: Today led by the most urgent work; a box on t
 | Record a pick | not drawn | 2 and the figure, then 1 a crop | 2 |
 | Run a zone now | not drawn under the bar | 4 | 4 |
 | Walk a house | not drawn under the bar | not drawn | the walk's own round |
+
+## For round 5: what the walk brings, and where it pulls against round 4
+- **Its newest drawing is round 7, the finished version** (project note `walk-round-7-2026-12-22.md`), with no verdict yet. The one called combined is not kept. Its chat, "Walk: round 7 verdict, then file the builds", owns the questions and the rules; round 5 draws how they look and where they stand in the app. Two chats drew the walk at once on Dec 22 and he did not like the result.
+- **Size:** he found the walk's controls too tight and jumpy, bare handed (4:57 pm), and round 7 answers are 64 to 92 high with keys of 60 to 64. Round 4's keys are 44 and 56. The walk needs a named size of its own, or every main key grows. The set point's − and + went from 64 to 56 in round 4: judge them again beside it.
+- **Whole screen:** a walk page has six rows and its own two keys at the foot. Whether the bar stays under it has to be drawn.
+- **One record:** a find, a hand job and last week's unticked jobs are jobs like any other, so they are ticked once, on Today or on the walk.
+
+## Seen in round 4, not mended
+- Water under the bar is still its own kept drawing: black raised keys and a heading in capitals beside round 4's flat keys.
+- Nothing says that holding + runs.
+- The laptop's clock pages still have white Run keys (offered to him, no answer yet).
 
 ## What a drawing cannot settle
 Safari's bars and keyboard (its engine was tried in round 4, not Safari on an iPhone), saving with no signal, a real send, speed on his phone. Recommendation, for him to decide after the kit: build the bar and Today on the preview site, not in the live planner, so the last two rounds are tried on the real thing. Until he says so, nothing is built.

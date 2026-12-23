@@ -6,6 +6,8 @@ A drawing for #1128, not a build. Nothing in the app changes until the owner say
 - `Phone-layout-round-3-and-4.png`: both rounds side by side.
 - `page.html` is the source. `build.py` puts in round 3's data, `test.py` presses every job through by touch, `webkit.py` does the main ones in Safari's engine, `measure.py` measures any round against `DESIGN.md`'s scale, `shot.py` and `board.py` make the picture.
 
+**His answer, 9:04 pm:** "a card of its own. this should obivously integrate work on walk". Way 1 stands; 2 and 3 are dropped. Not a "keep it".
+
 ## The question: how urgent work stands out on Today
 
 | | 1, recommended | 2 | 3 |
