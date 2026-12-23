@@ -1495,6 +1495,8 @@ check('#1176 example: cucumbers under a tenth reads little with no percent and F
     && replacedByOz.walks[WALK_B].drain.cucumber.band === undefined
     && rawAfterBand.band === 'much' && rawAfterBand.inOz === undefined && rawAfterBand.outOz === undefined && rawAfterBand.ec === undefined
     && readAfterBand.band === 'much' && readAfterBand.pct === null
+    // The week reads a walk that was already read once: the same answers the second time, by eye and in ounces.
+    && JSON.stringify(K.drainOf({ drain: got })) === JSON.stringify(got) && JSON.stringify(K.drainOf({ drain: { cucumber: readAfterBand } }).cucumber) === JSON.stringify(readAfterBand)
     && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'little', inOz: 20, outOz: 1 }))
     && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'little', ec: 2.2 }))
     && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'dry' })),

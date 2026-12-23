@@ -40,6 +40,10 @@
  *   POST   /hw/schedule/putback   { controller, zones: [station] }: those zones' schedule from before the planner
  *   POST   /hw/waiting/cancel     { controller, id }: take back a schedule its clock has not had yet
  *   GET    /hw/runs?since=…  the runs this service saw or started, for the planner's irrigation records
+ *   POST   /river, /listen   Scout's questions, and a clip of speech written down
+ *   POST   /say              { text }  ->  audio: one reply of Scout's in her own voice
+ *   POST   /hear             ->  { ticket }: good for one live line, for half a minute
+ *   GET    /hear             the live line (a WebSocket, with the ticket as its protocol): sound in, words out until the speaker has finished
  *   GET    /houses/status    the greenhouse controllers' service: when it last read, its errors, whether it may send changes
  *   GET    /houses/now       each house as last read; /houses/weather  the farm's forecast
  *   GET    /houses/hours?house=…&date=…   one house's day by the hour; /houses/night?house=…&date=…  its night
@@ -1722,15 +1726,18 @@ const SCOUT = (() => {
 
 // Takes one of the day's calls before the AI is asked, even if the AI then fails: 0 when it is taken, or the status to answer with.
 // Only a count lives in R2. Concurrent devices must win their own slot.
-async function scoutCall(bucket, now) {
-  const key = 'river/requests/' + new Date(now * 1000).toISOString().slice(0, 10);
+const scoutCall = (bucket, now) => takeOfDay(bucket, 'river/requests/' + utcDay(now), 1, SCOUT.CALLS);
+const utcDay = now => new Date(now * 1000).toISOString().slice(0, 10);
+const takeOfDay = (bucket, key, some, most) =>
+  takeTurn(bucket, key, 0, count => (!Number.isInteger(count) || count < 0 ? 503 : count + some > most ? 429 : { keep:count + some }));
+/** Rewrite one small record on condition that nobody else has in between. next(what is there) gives { keep } or the status to answer with. */
+async function takeTurn(bucket, key, none, next) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const prior = await bucket.get(key);
-    const count = prior ? await prior.json() : 0;
-    if (!Number.isInteger(count) || count < 0) return 503;
-    if (count >= SCOUT.CALLS) return 429;
+    const turn = next(prior ? await prior.json() : none);
+    if (typeof turn === 'number') return turn;
     const onlyIf = prior ? { etagMatches:prior.etag } : new Headers({ 'if-none-match':'*' });
-    if (await bucket.put(key, JSON.stringify(count + 1), { onlyIf })) return 0;
+    if (await bucket.put(key, JSON.stringify(turn.keep), { onlyIf })) return 0;
   }
   return 503;
 }
@@ -1760,6 +1767,122 @@ async function riverListen(request, env, bucket, origin, now) {
   }
 }
 
+// ── Scout's voice, and hearing when the grower has stopped (#1216) ──
+// Neither reads or writes the plan, and neither keeps or logs a word or a sound: R2 holds only the day's counts. Both have limits of
+// their own, apart from Scout's 60 questions, sized for a whole walk by voice. They are the owner's alone, like the AI.
+/* global WebSocketPair */   // Cloudflare's own, named here for the linter
+const VOICE = {
+  model:'elevenlabs/eleven-flash-v2-5', id:'pp21kgdBvMyqnWg2wM1C',   // Mary, Scout's voice in the film
+  WAIT:4000,           // milliseconds before the page is told to use the device's own voice: usually under one second, about two after a quiet spell
+  CHARS:30000,         // spoken in one day: some 300 replies, $1.50 at $0.00005 a character (Dec 2026)
+  LINES:300,           // live lines opened in one day
+  OPEN:20000,          // milliseconds a live line stays open at most
+  SOUND:25 * 32000,    // bytes it takes: 20 seconds of 16-bit sound at 16,000 a second, and some to spare for what was held while it opened
+  TICKET:30            // seconds a ticket is good for
+};
+let voiceSpent = '';   // the day on which this copy of the service saw the voice's limit reached
+
+// One reply, said. The day's count is taken while the voice is being made, not before it, because he is standing there waiting: the reply
+// that finds the count full is made and thrown away, and after it none is asked for. A slow or failed voice is a plain status.
+async function riverSay(request, env, bucket, origin, now) {
+  const fail = status => json(status, { error: 'Scout could not say that.' }, origin);
+  if (!env.RIVER_AI) return fail(503);
+  let timer;
+  try {
+    const bytes = await body(request, 4000);
+    const input = bytes && JSON.parse(new TextDecoder('utf-8', { fatal:true }).decode(bytes));
+    const text = input?.text;
+    // the page's own guard keeps prices and customers from here; money and addresses are refused again, as they are in a record
+    if (typeof text !== 'string' || Object.keys(input).length !== 1 || !text.trim() || text.length > 480 || /[$€£@]|https?:/i.test(text)) return fail(400);
+    const day = utcDay(now);
+    if (voiceSpent === day) return fail(429);
+    const make = async () => {
+      const made = await env.RIVER_AI.run(VOICE.model, { text, voice_id:VOICE.id, output_format:'mp3_44100_64' }, GATE);
+      // it answers with the address of a sound file, fetched here so that the page never has that address
+      return fetch(made.result.audio);
+    };
+    const [taken, sound] = await Promise.all([
+      takeOfDay(bucket, 'river/say/' + day, text.length, VOICE.CHARS),
+      Promise.race([make(), new Promise(done => { timer = setTimeout(() => done(null), VOICE.WAIT); })])
+    ]);
+    if (taken === 429) voiceSpent = day;
+    if (taken) return fail(taken);
+    if (!sound) return fail(504);
+    if (!sound.ok || !/^audio\//.test(sound.headers.get('content-type') || '')) return fail(502);
+    return new Response(sound.body, { headers:{ 'content-type':'audio/mpeg', ...cors(origin) } });
+  } catch (error) {
+    return fail(error instanceof SyntaxError ? 400 : 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// A browser cannot put the farm's key in a WebSocket's headers, and a key never goes in an address. So the signed-in page asks for a
+// ticket first: signed here, good for half a minute and for one line. It is carried as the WebSocket's protocol, not in the address.
+async function hearTicket(env, scope, origin, now) {
+  if (!env.RIVER_AI) return json(503, { error: 'Scout cannot listen here.' }, origin);
+  const head = `hear.${now + VOICE.TICKET}.${b64url(crypto.getRandomValues(new Uint8Array(12)))}`;
+  return json(200, { ticket:`${head}.${await sign(scope.key, head)}` }, origin);
+}
+
+// The live line. Sound goes in (16-bit, one channel, 16,000 a second) and words come out as { text }: all that was said so far, with
+// soon: true when he has probably finished, and done: true once he has, which closes it. cut: true with done means the time ran out, not
+// that he stopped. The line closing without done means the words did not arrive, and the page goes back to its recording.
+async function riverHear(request, env, bucket, scope, now) {
+  const refuse = status => new Response(null, { status });
+  if (!env.RIVER_AI) return refuse(503);
+  const m = /^scout, ?(hear\.(\d{9,12})\.([\w-]{16}))\.([\w-]{20,90})$/.exec(request.headers.get('sec-websocket-protocol') || '');
+  if (!m || +m[2] <= now || !(await same(m[4], await sign(scope.key, m[1])))) return refuse(401);
+  // Counted on the day the ticket ends, in the same write that marks it used, so it opens one line even across midnight or in two hands at once.
+  let line;
+  try {
+    const taken = await takeTurn(bucket, 'river/hear/' + utcDay(+m[2]), { n:0, used:[] }, kept => {
+      if (!Number.isInteger(kept?.n) || kept.n < 0 || !Array.isArray(kept.used)) return 503;
+      if (kept.used.some(u => u[0] === m[3])) return 401;
+      return kept.n >= VOICE.LINES ? 429 : { keep:{ n:kept.n + 1, used:[...kept.used.filter(u => u[1] > now), [m[3], +m[2]]] } };
+    });
+    if (taken) return refuse(taken);
+    // eager: it says early that he has probably finished. timeout: a second of quiet ends it even when it is not sure, as beside a fan, where
+    // it took two to five seconds without this. mip_opt_out: the sound is not used to train anyone's model.
+    line = (await env.RIVER_AI.run('@cf/deepgram/flux', { encoding:'linear16', sample_rate:'16000', eager_eot_threshold:'0.4', eot_timeout_ms:'1000', mip_opt_out:'true' },
+      { websocket:true })).webSocket;
+  } catch { /* said below */ }
+  if (!line) return refuse(502);
+
+  const [page, mine] = Object.values(new WebSocketPair());
+  let said = '', bytes = 0, over = false;
+  const tell = words => { try { mine.send(JSON.stringify({ text:said, ...words })); } catch { /* the page has gone */ } };
+  const end = words => {
+    if (over) return;
+    over = true;
+    clearTimeout(timer);
+    if (words) tell(words);
+    for (const ws of [mine, line]) { try { ws.close(1000); } catch { /* closed already */ } }
+  };
+  const timer = setTimeout(() => end({ done:true, cut:true }), VOICE.OPEN);
+  for (const ws of [line, mine]) {
+    ws.binaryType = 'arraybuffer';
+    ws.accept();
+    for (const gone of ['close', 'error']) ws.addEventListener(gone, () => end());
+  }
+  line.addEventListener('message', ({ data }) => {
+    let heard;
+    try { heard = JSON.parse(data); } catch { return; }
+    if (over || typeof heard?.transcript !== 'string') return;
+    const text = heard.transcript.replace(/\s+/g, ' ').trim(), more = text !== said;
+    said = text;
+    if (heard.event === 'EndOfTurn') { if (said) end({ done:true }); }
+    else if (heard.event === 'EagerEndOfTurn') tell({ soon:true });
+    else if (more || heard.event === 'TurnResumed') tell();
+  });
+  mine.addEventListener('message', ({ data }) => {
+    if (over) return;
+    if (!(data instanceof ArrayBuffer) || (bytes += data.byteLength) > VOICE.SOUND) return end();
+    try { line.send(data); } catch { end(); }
+  });
+  return new Response(null, { status:101, webSocket:page, headers:{ 'sec-websocket-protocol':'scout' } });
+}
+
 // Whichever AI answered, its words are read the same way: { reply }, or { why } it cannot be used.
 function scoutReply(said, last) {
   let reply = said;
@@ -1773,6 +1896,7 @@ function scoutReply(said, last) {
 
 // Claude Sonnet 5.6, through the owner's own Cloudflare gateway and paid from its credits. Thinking cannot be turned off and counts in
 // max_tokens; temperature is refused. The shape is asked for in words too, as Cloudflare's page does not promise that it passes the schema on.
+const GATE = { gateway:{ id:'scout', collectLog:false, skipCache:true } };   // signed in, nothing logged, and the owner's $25 for 30 days
 async function askSonnet(ai, rules, asked, last) {
   let timer;
   try {
@@ -1781,7 +1905,7 @@ async function askSonnet(ai, rules, asked, last) {
         system:rules + '\nReply with one JSON object and nothing else, holding exactly action, look, name, day, topic and answer, each a string.',
         messages:[{ role:'user', content:asked }], max_tokens:2000,
         output_config:{ effort:'low', format:{ type:'json_schema', schema:SCOUT.schema(last) } }
-      }, { gateway:{ id:'scout', collectLog:false, skipCache:true } }),
+      }, GATE),
       new Promise(done => { timer = setTimeout(() => done(null), SCOUT.WAIT); })
     ]);
     if (!result) return { why:'slow' };
@@ -1855,12 +1979,16 @@ async function riverQuestion(request, env, bucket, origin, now) {
   }
 }
 
-async function route(request, env, bucket, origin, url, path, now, seen) {
+async function route(request, env, bucket, origin, url, path, now, seen, scope) {
   const method = request.method;
   if (path === '/river' && url.pathname === '/river' && method === 'POST' && PLANNERS.includes(origin))
     return riverQuestion(request, env, bucket, origin, now);
   if (path === '/listen' && url.pathname === '/listen' && method === 'POST' && PLANNERS.includes(origin))
     return riverListen(request, env, bucket, origin, now);
+  if (path === '/say' && url.pathname === '/say' && method === 'POST' && PLANNERS.includes(origin))
+    return riverSay(request, env, bucket, origin, now);
+  if (path === '/hear' && url.pathname === '/hear' && method === 'POST' && PLANNERS.includes(origin))
+    return hearTicket(env, scope, origin, now);
   // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/houses/')) {
     const change = Object.hasOwn(HOUSE_CHANGES, path) ? HOUSE_CHANGES[path] : null;
@@ -1878,7 +2006,7 @@ async function route(request, env, bucket, origin, url, path, now, seen) {
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
     return json(200, { v: VERSION, chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),
-      ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true } : {}),
+      ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true, voice:true } : {}),
       ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
@@ -1979,11 +2107,14 @@ export default {
         await bucket.put(GUARD.key, JSON.stringify(freshGuard()), { httpMetadata: { contentType: 'application/json' } });
         return json(200, await newToken(scope, now), origin);
       }
+      // the live line carries a ticket in place of the token, which a browser cannot send with a WebSocket
+      if (url.pathname === '/hear' && request.method === 'GET' && PLANNERS.includes(origin) && /^websocket$/i.test(request.headers.get('upgrade') || ''))
+        return await riverHear(request, env, bucket, scope, now);
       // the seed library's reader sends its token the way it sends a key to a fetch service of its own
       const viaKey = scope.path === '/fetch' && !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;
       const left = await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);
       if (!left) return json(401, { error: 'signin' }, origin);
-      const response = await route(request, env, bucket, origin, url, scope.path, now, ctx && typeof ctx.waitUntil === 'function' ? p => ctx.waitUntil(p) : null);
+      const response = await route(request, env, bucket, origin, url, scope.path, now, ctx && typeof ctx.waitUntil === 'function' ? p => ctx.waitUntil(p) : null, scope);
       // a device in regular use never has to type the passphrase again: its token is renewed as it goes
       if (response.ok && left < TOKEN.life - TOKEN.renew) response.headers.set('x-lrf-token', (await newToken(scope, now)).token);
       return response;
