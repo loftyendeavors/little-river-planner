@@ -379,6 +379,18 @@ if (shared) {
   // a sowing recorded last, over a potting up and a hardening already out of order that way
   const unsown = after(plan, { ...g1, tasks: { delay: { potup: { from: '2027-04-30', to: '2027-05-21', own: '2027-04-30' } } } });
   check('#782: and its sowing can still be recorded after the two', !throws(() => rec(rec(rec(unsown, 'harden', '2027-05-21'), 'potup', '2027-05-22'), 'sow', '2027-04-16')), throws(() => rec(rec(rec(unsown, 'harden', '2027-05-21'), 'potup', '2027-05-22'), 'sow', '2027-04-16')));
+  // one device undoes the put-off and records the hardening, the other records the potting up: the joined plan has no put-off left
+  const undone = after(held.pl, { ...held.p, tasks: undefined }), cloud = rec(undone, 'harden', '2027-05-21');
+  const both = M.merge(held.pl, rec(held, 'potup', '2027-05-22').pl, cloud.pl, { order: SL.DONE_ORDER }), q = both.ok && both.plan.plantings.find(x => x.id === 'p0092');
+  check('#782: the two plans joined hold both records and no put-off', !!q && q.done.potup === '2027-05-22' && q.done.harden === '2027-05-21' && !W.delayOf(q, 'potup'), both.ok ? q && [q.done, q.tasks] : both.why);
+  const joinedUp = q && after(both.plan, q), planted = joinedUp && throws(() => rec(joinedUp, 'field', '2027-05-28'));
+  check('#782: and planting out is still recorded on May 28, though those two stand out of order', !!joinedUp && !planted, planted);
+  const sowLater = after(plan, { ...g1, done: { potup: '2027-05-22', harden: '2027-05-21' } }), sownLate = throws(() => rec(sowLater, 'sow', '2027-04-16'));
+  check('#782: and so is a sowing entered over them', !sownLate, sownLate);
+  // never sown on record: a late hardening moves the plan's own potting day too, and the job he put off stays
+  const bare21 = after(plan, { ...g1, tasks: { delay: { potup: { from: iso(W.step(eng, g1, 'potup').planned), to: iso(W.step(eng, g1, 'harden').planned), own: iso(W.step(eng, g1, 'potup').planned) } } } });
+  const lateHard = rec(bare21, 'harden', plus(iso(W.step(eng, g1, 'harden').planned), 3)), kept = job(lateHard, 'potup');
+  check('#782: with the sowing never recorded, a late hardening leaves the potting up put off on the list, on its day', !kept.passed && iso(kept.planned) === iso(W.step(eng, g1, 'harden').planned), [kept.passed, iso(kept.planned), kept.delayedFrom]);
   // never put off: the old rule, on the join too
   const plain = after(base, a), split = M.merge(plain.pl, rec(plain, 'potup', '2027-05-22').pl, rec(plain, 'harden', '2027-05-21').pl, { order: SL.DONE_ORDER }), pq = split.ok && split.plan.plantings.find(x => x.id === 'p0092');
   check('#782: a potting up never put off, recorded after the hardening on another device, is still dropped', !!pq && pq.done.harden === '2027-05-21' && !pq.done.potup, split.ok ? pq && pq.done : split.why);

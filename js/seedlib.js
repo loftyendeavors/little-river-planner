@@ -830,7 +830,7 @@
     const done = { ...(p.done || {}), [s.kind]: date };
     for (const [a, b] of DONE_ORDER) {
       const first = doneDate({ done }, a), second = doneDate({ done }, b);
-      if (unheld(a, b, p)) continue;
+      if (a !== s.kind && b !== s.kind) continue;
       if (first && second && first > second) throw new Error(a === s.kind ? `That is after the ${DONE_WORD[b]} already recorded for this planting (${second}).` : `That is before the ${DONE_WORD[a]} already recorded for this planting (${first}).`);
     }
     const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, history = listOf(flow, 'history'), uses = listOf(flow, 'seedUse');

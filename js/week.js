@@ -262,7 +262,8 @@
       const put = st.done ? null : delayOf(p, st.kind), own = d2s(st.planned);
       // a job that moved its planting stands on the new day already; one that moves nothing is listed on the day chosen, for as long as the plan's own day is where it was
       if (put && own === put.to) st.delayedFrom = put.from;
-      else if (put && !MOVES.includes(st.kind) && put.own === own) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
+      // a late hardening moves potting up's own day too where the sowing was never recorded: what he put off stays put off (#782)
+      else if (put && !MOVES.includes(st.kind) && (put.own === own || (st.kind === 'potup' && put.own === d2s(addDays(st.planned, -pushShift(stack, 'harden')))))) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
       st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
       if (st.kind === 'out') st.skipped = null;
       st.pushed = st.done ? pushed(p, st.kind) : null;
@@ -442,7 +443,8 @@
       const dates = { ...(p.done || {}), [dk]: date };
       for (const [a, b] of SL.DONE_ORDER) {
         const first = done({ done: dates }, a), second = done({ done: dates }, b);
-        if (SL.unheld(a, b, p)) continue;
+        // only the pairs this record is one of: what two devices' records left out of order does not stop a later one (#782)
+        if ((a !== dk && b !== dk) || SL.unheld(a, b, p)) continue;
         if (first && second && first > second) throw new Error(a === dk ? `That is after the ${SL.DONE_WORD[b]} already recorded for this planting (${second}).` : `That is before the ${SL.DONE_WORD[a]} already recorded for this planting (${first}).`);
       }
       const flow = objectOr(p.workflow, {}), history = flow.history;
