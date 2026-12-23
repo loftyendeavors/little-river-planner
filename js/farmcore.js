@@ -3028,6 +3028,10 @@
     const eyes = [];
     const profileKey = profileKeyOfMoveCrop(crop);
     const profile = profileOf(profileKey, overrides);
+    // a variety's normal stem is learned on walks that did not call the crop off: a crop Lush for weeks would teach that thick is normal
+    const varieties = new Set(occupantsOfCrop.map(o => o.varietyId));
+    const offDays = new Set(history.filter(h => varieties.has(h.varietyId) && snapPlantScale(h.headScale) !== 0).map(h => h.date));
+    const settled = history.filter(h => !offDays.has(h.date));
     for (const e of (walk && walk.entries) || []) {
       const o = byPlanting.get(e.plantingId);
       if (!o) {
@@ -3050,7 +3054,7 @@
         said.push({ id: o.plantingId, v: snapPlantScale(adjusted), w: o.weight });
       }
       if (finite(e.headMm)) {
-        const r = readPlant(e, history, profile);
+        const r = readPlant(e, settled, profile);
         if (r.balance) {
           const v = r.balance === 'fruity' ? -1 : r.balance === 'leafy' ? 1 : 0;
           measured.push({ id: o.plantingId, v, w: o.weight });
@@ -3249,7 +3253,7 @@
   /* One move a house a week, with the reason each other way is out, where each way lands, shared-valve crops,
      and which of the 14 engine inputs decided it (#701 + Dec 18 11:15 am amendment). Pure function; no screen, no saving.
      kind: 'move' acts; 'watch' (a crop is off and waits for a second sign, or his slider and the stems disagree), 'stuck' (every
-     way is out) and 'none' change nothing. input.pastMoves: the moves kept in earlier weeks (judgeMoves). */
+     way is out) and 'none' change nothing. input.sameWeek: this week's earlier walks. input.pastMoves: the moves kept in earlier weeks (judgeMoves). */
   function houseMove(input) {
     const nothing = () => ({ kind: 'none', lead: null, first: null, ways: [], off: [], disagree: [], looks: {}, rests: [] });
     const eng = input && input.engine;
@@ -3260,6 +3264,9 @@
     const modeName = typeof input.mode === 'string' ? input.mode : null;
     if (modeName === 'guard' || modeName === 'hand') {
       return nothing();
+    }
+    if (input.missed === 'never' || input.missed === 2) {
+      return nothing();   // no plant read in two weeks: the summary cannot tell how they are, so nothing may act
     }
     const byCrop = new Map();
     for (const o of u.climate.occupants) {
@@ -3686,6 +3693,10 @@
       }
     }
 
+    // a move of a few days counts from the week's first walk that read the crop so, not from the last
+    const begun = (input.sameWeek || []).filter(w => readWalkCropLook(eng, w, a.crop, a.occ, history, input.overrides, null).look * a.dir > 0)
+      .map(w => w.date).sort()[0] || input.date;
+
     const ways = leverDefs.map(m => {
       const reaches = m.scope === 'air'
         ? [...airReaches]
@@ -3717,7 +3728,7 @@
         const days = m.daysKind === 'bright' ? (brightDay ? [brightDay] : []) : [...weekDays];
         lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days };
       } else if (m.lever === 'climate') {
-        lands = air.step.days ? { where: 'climate', days: weekDays.slice(0, air.step.days) } : { where: 'climate' };
+        lands = air.step.days ? { where: 'climate', days: Array.from({ length: air.step.days }, (_, i) => addDays(begun, i)) } : { where: 'climate' };
       } else if (m.lever === 'feed') {
         lands = { where: 'tank' };
       } else {
@@ -3832,7 +3843,7 @@
     }
 
     // the week's one move, and then only the part it is for carries it out
-    const move = houseMove({ ...input, units: u, mode: mode.mode, past, history, read, problemsSignal: sig, rows: { water, root: rootRow }, targets, events });
+    const move = houseMove({ ...input, units: u, mode: mode.mode, missed: mode.missed, past, history, read, problemsSignal: sig, rows: { water, root: rootRow }, targets, events });
     const acting = move.kind === 'move' ? move.first : null;
     const steering = lever => !!acting && acting.lever === lever;
     if (acting) mode.mode = 'lean';
@@ -3954,7 +3965,7 @@
     const c = week.rows.climate;
     const { move } = week;
     const acting = move.kind === 'move' ? move.first : null;
-    const steered = !!acting && acting.lever === 'climate';
+    const steered = !!acting && acting.lever === 'climate' && !!c && !!c.step;
     if (c && c.status === 'ok') {
       for (const what of ['night', 'day']) {
         const from = finite(current[what]) ? current[what] : null;
@@ -4011,7 +4022,7 @@
       headline = midday.call.action;
       say = { plant: midday.call.run ? 'The plants flagged and the meter is low' : 'Still limp by evening on damp ground', action: headline };
     }
-    const act = changes.length > 0 && !['hand', 'guard'].includes(week.mode) && !cantTell;
+    const act = (!!acting || changes.length > 0) && !['hand', 'guard'].includes(week.mode) && !cantTell;
     const status = cantTell ? 'cant-tell' : act ? 'act' : needsYou.length ? 'needs-you' : week.mode === 'hand' ? 'held' : 'ok';
     const jobs = (week.jobs || []).map(j => ({ id: j.id, crop: j.crop, label: j.label, how: j.how, why: j.why, picture: j.picture, again: !!j.again, end: !!j.end, replies: Object.keys(REPLIES) }));
     const ending = week.end ? { comingOut: week.end.comingOut, empties: week.end.empties, refills: week.end.refills } : null;

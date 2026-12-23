@@ -118,7 +118,7 @@
         const { score, balance, paceScore, pace, plants } = read;
         return { ...rec, read: { ...rec.read, walk: K.keyOf(gardenId, walkOf(rec.week).date), plants: plants.length, score, balance, paceScore, pace } };
       });
-    return { week, walk: walkOf(week), past: before(week), read: readOf(week), season };
+    return { week, walk: walkOf(week), sameWeek: walks.filter(w => weekOfWalk(w) === week), past: before(week), read: readOf(week), season };
   }
 
   /** Where the week starts from: a house set by hand stays so until its day, and the last walk says whether one was missed. */
@@ -369,7 +369,7 @@
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, pastMoves, asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
       evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };

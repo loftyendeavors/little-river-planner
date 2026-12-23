@@ -266,6 +266,32 @@ t('every way tried and failed: stuck, nothing changes, and each way says when it
     }]
   ]);
 });
+t('three weeks of failures with thick stems measured each week: the stems of Lush weeks do not become the plants’ normal, so the third way still comes up', () => {
+  const same = { tomato: { look: 1, stems: [14, 14] }, cherry: EVEN };
+  season(bookOf(ZONES.shared), HA, [
+    [JUN7, same, (b, day, w, v) => sayTheSame(b, HA, day, w, v, { id: 'days', crop: 'tomato', dir: 1, air: { night: 0, day: 3 } })],
+    [JUN14, same, (b, day, w, v) => sayTheSame(b, HA, day, w, v, { id: 'drier', crop: 'tomato', dir: 1, water: ['a-all'] })],
+    [JUN21, same, (b, day, w, v) => sayTheSame(b, HA, day, w, v, { id: 'more', crop: 'tomato', dir: 1 })],
+    [JUN28, same, (b, day, w, v) => sayTheSame(b, HA, day, w, v, { id: 'more', crop: 'tomato', dir: 1 })]
+  ]);
+});
+t('a problem logged with no plant ever read moves nothing: the summary cannot tell, so no part acts', () => {
+  const book = [JUN21, JUN28].reduce((b, day) => K.problem(b, HA, day, { code: 'bullish', at: at(day) }), bookOf(ZONES.shared));
+  const got = farmWeek(book, JUN28), w = got.weeks[HA];
+  assert.strictEqual(F.digest(w).status, 'cant-tell');
+  changesNothing(book, HA, JUN28, w, got.valves[HA], 'none');
+});
+t('three warm days are three from the first reading of the week: read again on Thursday they do not start over', () => {
+  const same = { pepper: EVEN, cucumber: LEAN }, thursday = '2027-06-24';
+  const base = { ...plan, plantings: plan.plantings.filter(p => p.bedId !== 'house-b-3') };
+  const monday = walk(season(bookOf(ZONES.houseB), HB, [[JUN7, same], [JUN14, same]], base), HB, JUN21, same, base);
+  const days = [JUN21, '2027-06-22', '2027-06-23'];
+  assert.deepStrictEqual(farmWeek(monday, JUN21, base).weeks[HB].move.first.lands.days, days);
+  const again = walk(monday, HB, thursday, same, base), w = farmWeek(again, thursday, base).weeks[HB];
+  assert.deepStrictEqual([w.date, w.move.first.id, w.move.first.lands.days], [thursday, 'wide', days]);
+  assert.deepStrictEqual(air(engOf(again, base), w), { night: 0, day: 0 }, 'by Thursday the air is back');
+  assert.strictEqual(F.digest(w).approve, true, 'the week’s move can still be kept');
+});
 t('once the crop has read Balanced, a move that failed before may be tried again', () => {
   const same = { tomato: LUSH, cherry: EVEN };
   season(bookOf(ZONES.shared), HA, [
