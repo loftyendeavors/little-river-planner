@@ -723,6 +723,10 @@ check('#1173 changing a find keeps its id, photos, day and places, and dry spots
   const rAdd = addedPlace.walks[WALK_A_JUN28].problems['th-edit'];
   const dry = K.problem(BARE, A1, JUNE28, { id: 'ds-1', code: 'drySpot', places: [{ bedId: bedA2, spot: 'door' }, { bedId: bedA3, spot: 'back' }], at: atB(9) });
   const pud = K.problem(dry, A1, JUNE28, { id: 'pd-1', code: 'puddle', places: [{ bedId: bedA4, spot: 'middle' }], at: atB(9, 2) });
+  const legacyBedOnly = K.problem(BARE, A1, JUNE28, { id: 'ed-1', code: 'edema', bedId: bedA3, severity: 'patches', at: atB(9) });
+  const legacyBedOnlyEdited = K.problem(legacyBedOnly, A1, JUNE28, { id: 'ed-1', code: 'edema', severity: 'widespread', at: atB(9, 5) });
+  const legacyBedSpot = K.problem(BARE, A1, JUNE28, { id: 'ed-2', code: 'edema', bedId: bedA3, spots: ['door'], severity: 'patches', at: atB(9) });
+  const legacyBedSpotEdited = K.problem(legacyBedSpot, A1, JUNE28, { id: 'ed-2', code: 'edema', severity: 'widespread', at: atB(9, 5) });
   return [
     rSev.id === 'th-edit' && severityOnly.walks[WALK_A_JUN28].date === JUNE28
     && JSON.stringify(rSev.photos) === '["p1","p2"]' && rSev.photo === 'p1'
@@ -732,8 +736,12 @@ check('#1173 changing a find keeps its id, photos, day and places, and dry spots
     && JSON.stringify(rAdd.photos) === '["p1","p2"]' && K.placesOf(rAdd).length === 3 && rAdd.spots === undefined
     && K.placesOf(pud.walks[WALK_A_JUN28].problems['ds-1']).length === 2
     && K.placesOf(pud.walks[WALK_A_JUN28].problems['pd-1']).length === 1
+    && JSON.stringify(K.placesOf(legacyBedOnlyEdited.walks[WALK_A_JUN28].problems['ed-1'])) === JSON.stringify(K.placesOf(legacyBedOnly.walks[WALK_A_JUN28].problems['ed-1']))
+    && legacyBedOnlyEdited.walks[WALK_A_JUN28].problems['ed-1'].bedId === bedA3
+    && JSON.stringify(K.placesOf(legacyBedSpotEdited.walks[WALK_A_JUN28].problems['ed-2'])) === JSON.stringify(K.placesOf(legacyBedSpot.walks[WALK_A_JUN28].problems['ed-2']))
+    && legacyBedSpotEdited.walks[WALK_A_JUN28].problems['ed-2'].bedId === bedA3
     && refused(() => K.leak(drip, A1, DAY, { id: 'lk-pl', result: 'found', zoneId: 'east', places: [{ bedId: dripBed, spot: 'middle' }], kind: 'tape', at: at(13) })),
-    { rSev, rAdd }
+    { rSev, rAdd, ed1: legacyBedOnlyEdited.walks[WALK_A_JUN28].problems['ed-1'], ed2: legacyBedSpotEdited.walks[WALK_A_JUN28].problems['ed-2'] }
   ];
 });
 

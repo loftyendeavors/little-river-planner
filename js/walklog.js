@@ -310,6 +310,9 @@
         if (spots.length) row.spots = spots;
       }
       if (!hasBeds && !hasSpots && !row.bedId && row.id && isObj(was)) {
+        if (typeof was.bedId === 'string' && text(was.bedId)) {
+          row.bedId = text(was.bedId);
+        }
         if (Array.isArray(was.places) && was.places.length) {
           const kept = placesOf(was);
           if (kept.length) {
