@@ -8304,7 +8304,7 @@ body.phone .mc-scale-cancel { min-height: var(--control-phone); }
   stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
 #psend { background: var(--ink); color: var(--raised); }
-#pmic[aria-pressed="true"] { background: var(--flag); color: var(--flag-ink); }
+#pmic[aria-pressed="true"] { background: var(--flag-deep); color: var(--flag-ink); }
 
 @media (max-width: 1320px) { body:not(.phone) #pmark span { display: none; } }
 @media (max-width: 400px) { #pmark span { display: none; } }
