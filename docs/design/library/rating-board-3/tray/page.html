@@ -1,0 +1,35 @@
+<!doctype html><meta charset=utf-8><style>FACE
+:root{--ink:#13241c;--mut:#5a6b62;--sage:#e6ece8;--ln:#e1e8e3;--hot:#a8431c;--ok:#1f6b41}
+*{box-sizing:border-box;margin:0}body{width:1776px;background:#f6f7f6;color:var(--ink);font:400 16px/20px IS,sans-serif;padding:48px;font-variant-numeric:tabular-nums}
+h1{font:650 40px/44px IS;letter-spacing:-.025em}.lead{font-size:20px;line-height:28px;color:#43524a;margin:8px 0 32px}
+.g{display:grid;grid-template-columns:repeat(4,390px);gap:40px}.cap{font:640 21px/28px IS;margin-bottom:12px}
+/* one rule: 16 to every edge, 16 between blocks, 8 inside a block */
+.p{background:var(--sage);border-radius:36px;height:844px;padding:24px 16px 16px;display:flex;flex-direction:column;gap:16px;box-shadow:0 0 0 1px #13241c1f}
+.h{display:flex;align-items:center;gap:12px;height:48px;flex:none}.h b{font:640 26px/28px IS;letter-spacing:-.025em;display:block}.h span{color:var(--mut);display:block}
+.x{width:48px;height:48px;border-radius:14px;background:#fff;display:grid;place-items:center}svg.i{width:20px;height:20px;fill:none;stroke:var(--ink);stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round}
+.w{background:#fff;border-radius:20px;overflow:hidden}.r{display:grid;grid-template-columns:48px minmax(0,1fr) 20px;gap:16px;align-items:center;padding:12px 16px;height:104px;border-top:1px solid var(--ln)}.r:first-child{border:0}.r.on{background:#dbe5df}
+.r p{display:flex;justify-content:space-between;align-items:baseline}.r b{font:640 18px/24px IS}.r span{display:block;font-size:15px;line-height:20px;color:var(--mut)}.hot{color:var(--hot)!important;font-weight:600}.r svg.i{stroke:#8a9a91}
+.t{display:grid;grid-template-columns:240px minmax(0,1fr);column-gap:14px;flex:none}.ls{position:relative}.l{position:absolute;left:0;right:0;border-top:1px solid #c3d0c8;padding-top:8px}.l:first-child{border:0}.l img{width:44px;height:44px;border-radius:12px;display:block;margin-bottom:8px}.l b{font:640 16px/20px IS;display:block}.l span{font-size:15px;line-height:20px;color:var(--mut);display:block}.l .n{color:var(--ink)}.l .ok{color:var(--ok);font-weight:600}.l.s{padding-top:4px}.l.s span{font-size:14px;line-height:17px}.l.s b{line-height:18px}
+.se{width:216px;margin-left:24px;text-align:center;font:560 14px/20px IS;color:var(--mut);margin-top:-6px;padding-bottom:2px}.st{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:auto}.st i{background:#fff;border-radius:14px;height:64px;display:grid;place-items:center}.st i.on{box-shadow:inset 0 0 0 2.500px var(--ink)}
+.k{height:56px;border-radius:16px;background:#1f6b41;color:#fff;font:620 18px/56px IS;text-align:center;flex:none}
+</style><h1>One tray, full screen</h1><p class=lead>Press a tray in the day’s list. Your real trays for Monday, February 1, 2027. The same tray is drawn in three colorings; only the colors differ. That Gold Fever is already sown is made up.</p><div class=g id=g></div>
+<script>
+const V={at:['Attracta',15],sp:['Orange Sparky',200],su:['Sunpeach',0],am:['Amai',0],de:['Deco Jaune',15],ho:['HoneyCrisp',200],bu:['Bucanero',50],go:['Gold Fever',50,'goldfever'],hs:['Hot Streak',0,'hotstreak'],ma:['Marmango',0,'marmango'],mo:['Mocha',150]};
+const A={at:'#b9716a',sp:'#d2a673',su:'#dfbdb2',am:'#b9716a',de:'#dccd9b',ho:'#d2a673',bu:'#80625c',go:'#dac68b',hs:'#bf7d6b',ma:'#d2a673',mo:'#977367'};
+const B={at:'#9db5a6',sp:'#cfdcd4',su:'#7d9a8a',am:'#9db5a6',de:'#cfdcd4',ho:'#7d9a8a',bu:'#9db5a6',go:'#cfdcd4',hs:'#9db5a6',ma:'#7d9a8a',mo:'#cfdcd4'};
+const C={at:'#b5635a',sp:'#d19a92',su:'#e8cbc6',am:'#b5635a',de:'#d19a92',ho:'#e8cbc6',bu:'#b5635a',go:'#e8cbc6',hs:'#b5635a',ma:'#d19a92',mo:'#e8cbc6'};
+const TR=[[50,5,[['at',3],['sp',3],['su',3],['x',1]]],[128,8,[['am',2],['de',2],['ho',2],['x',10]]],[50,5,[['bu',8],['go',2]]],[50,5,[['go',3],['hs',6],['ma',1]]],[50,5,[['ma',4],['mo',6]]],[50,5,[['mo',2],['x',8]]]];
+const D='#2b4037',ic=d=>`<svg class=i viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const mini=(t,P,h)=>{const w=h*.6;let y=2,n=t[0]/t[1],q='';for(const[a,k]of t[2]){const s=(h-4)*k/n;if(a!='x')q+=`<rect x="2" y="${y+.5}" width="${w-4}" height="${s-1}" rx="1.500" fill="${P[a]}"/>`;y+=s}return`<svg viewBox="0 0 ${w} ${h}" width=${w} height=${h} style="display:block"><rect width="${w}" height="${h}" rx="5" fill="${D}"/>${q}</svg>`};
+const seeds=t=>t[2].reduce((n,[a,k])=>n+(a=='x'?0:k*t[1]),0);
+const row=(t,i)=>{const s=t[2].filter(x=>x[0]!='x'),no=s.filter(x=>!V[x[0]][1]).map(x=>V[x[0]][0]);return`<div class="r ${i==3?'on':''}">${mini(t,A,80)}<div><p><b>Tray ${i+1}</b><span>${seeds(t)} seeds</span></p><span>${t[0]}-cell. ${s.map(x=>V[x[0]][0]).join(', ')}</span>${no.length?`<span class=hot>No seed: ${no.join(', ')}</span>`:''}</div>${ic('m9 5 7 7-7 7')}</div>`};
+const big=(t,i,P)=>{const n=10,cw=36,ch=48,g=5,rim=9,x0=24,pit=ch+g;let q='',l='',r=0;const W=5*cw+4*g+2*rim,H=n*ch+(n-1)*g+2*rim;
+ q+=`<rect x="${x0}" y="0" width="${W-2}" height="${H}" rx="14" fill="${D}"/>`;
+ for(const[a,k]of t[2]){const y0=rim+r*pit;for(let j=0;j<k;j++){const y=rim+(r+j)*pit;for(let c=0;c<5;c++)q+=`<rect x="${x0+rim-1+c*(cw+g)}" y="${y}" width="${cw}" height="${ch}" rx="7" fill="${P[a]}"/>`;q+=`<text x="10" y="${y+ch/2+5}" text-anchor="middle">${r+j+1}</text>`}
+  const st=k*5,v=V[a],top=r?rim+r*pit-g/2-1:0;
+  if(a=='go'){const cy=y0+(k*pit-g)/2,cx=x0+W/2-1;q+=`<circle cx="${cx}" cy="${cy}" r="21" fill="#fff"/><path d="m${cx-9} ${cy+1} 6 6 12-13" fill="none" stroke="#1f6b41" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/>`}
+  l+=k==1?`<div class="l s" style="top:${top}px"><b>${v[0]}</b><span class=n>${st} seeds</span><span class=hot>None on hand</span></div>`:`<div class=l style="top:${top}px"><img src="${v[2]}.webp"><b>${v[0]}</b><span class=n>${st} seeds</span>${a=='go'?'<span>+10 in tray 3</span><span class=ok>Sown</span>':'<span class=hot>None on hand</span>'}</div>`;r+=k}
+ return`<div class=h><div class=x>${ic('m6 6 12 12M18 6 6 18')}</div><div><b>Tray ${i+1} of 6</b><span>50-cell. 50 seeds, 3 varieties</span></div></div><div><p class=se>Stake end</p><div class=t><svg width="240" height="${H}" style="display:block"><style>text{font:560 14px IS;fill:#5a6b62}</style>${q}</svg><div class=ls>${l}</div></div></div><div class=st>${TR.map((x,j)=>`<i class="${j==i?'on':''}">${mini(x,P,46)}</i>`).join('')}</div><div class=k>Rest of the tray sown</div>`};
+const ph=(c,h)=>`<div><p class=cap>${c}</p><div class=p>${h}</div></div>`;
+g.innerHTML=ph('The day’s trays',`<div class=h><div><b>Monday, February 1</b><span>6 trays, 11 varieties, 253 seeds</span></div></div><div class=w>${TR.map(row).join('')}</div>`)+ph('A. Soft fruit colors',big(TR[3],3,A))+ph('B. Sage shades',big(TR[3],3,B))+ph('C. The crop’s red, in three shades',big(TR[3],3,C));
+</script>
