@@ -2774,5 +2774,56 @@ t('leaf disease jobs (#1112 expected example, House B, June 28): Remove affected
   ]);
   assert.deepStrictEqual(mixed.jobs.filter(j => j.id === 'removeAffected').map(j => j.crop), ['cucumber']);
 });
+
+t('houseMove silent houseAir never counts as cool and bed-scoped tissue test stays on its own beds (#1012)', () => {
+  const fullBeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const cherryBeds = bedsOfMoveCrop(eng, A, 'cherry', JUN28);
+  const prevLush = walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const nowLush = walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+
+  // Silent cool house never claims houseAir or supplies dull light
+  const silentCool = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: walkFor(eng, A, JUN28, { tomato: { headScale: -1 }, cherry: { headScale: 0 } }),
+    checkins: [walkFor(eng, A, JUN21, { tomato: { headScale: -1 }, cherry: { headScale: 0 } })],
+    houseAir: { highF: 76, light: 'dull', silent: true }
+  });
+  assert.ok(!silentCool.rests.includes('houseAir'), 'silent cool house must not add houseAir to rests');
+  assert.notStrictEqual(silentCool.first && silentCool.first.id, 'cooler', 'silent dull house must not trigger Cooler, day and night');
+
+  // Silent house that already hit 86° still rules out Warmer days
+  const silentHot = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: nowLush,
+    checkins: [prevLush],
+    houseAir: { highF: 86, silent: true }
+  });
+  assert.match(silentHot.ways.find(w => w.id === 'days').ruledOut, /86/);
+  assert.strictEqual(silentHot.first && silentHot.first.id, 'drier');
+
+  // Bed-scoped tissue test on cherry beds does not rule out full-size tomato Stronger feed; matching fullBeds does
+  const cherryOnly = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: nowLush,
+    checkins: [prevLush],
+    evidence: { tissue: { date: '2027-06-20', bedIds: cherryBeds, values: { N: 6.2 } }, ranges: { N: [3.5, 5.0] } }
+  });
+  assert.strictEqual(cherryOnly.ways.find(w => w.id === 'feed').ruledOut, '');
+  const fullOnly = F.houseMove({
+    engine: eng,
+    gardenId: A,
+    date: JUN28,
+    checkin: nowLush,
+    checkins: [prevLush],
+    evidence: { tissue: { date: '2027-06-20', bedIds: fullBeds, values: { N: 6.2 } }, ranges: { N: [3.5, 5.0] } }
+  });
+  assert.strictEqual(fullOnly.ways.find(w => w.id === 'feed').ruledOut, 'Leaf or sap test shows nitrogen is already high.');
+});
 finished = true;
 

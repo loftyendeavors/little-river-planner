@@ -91,6 +91,7 @@
     'lrfNext.waterFeed.constantFeed.*', 'lrfNext.waterFeed.targets.*', 'lrfNext.waterFeed.products.*', 'lrfNext.waterFeed.recipes.*', 'lrfNext.waterFeed.tanks.*', 'lrfNext.waterFeed.zones.*',
     'lrfNext.waterFeed.dosatrons.*',   // #416: a Dosatron's scale and what is mixed for it are one decision (js/dosatrons.js)
     'lrfNext.waterFeed.waters.*',
+    'lrfNext.houses.*.log.*',   // #824: one change worked by hand
     'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
     'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labTests[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.houses.*.gear.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     // #317: the season's record of advice, one week of one house joined key by key; each day's advice, run, verdict and link taken whole (js/advicelog.js)
@@ -1041,6 +1042,8 @@
     normLabText(r.analyte),
     normLabTestVal(r.value),
     normLabText(r.unit),
+    Array.isArray(r.range) && r.range.length === 2 ? r.range : null,
+    normLabText(r.word),
     normLabText(r.method),
   ])).sort();
   function sameLabTest(a, b) {
@@ -1095,6 +1098,7 @@
         return wf;
       }
       const gone = new Set();
+      const remapped = new Map();
       const keptReplaces = new Map();
       const cleanRefs = list => (Array.isArray(list) ? list.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim()) : []);
       for (const x of newMine) {
@@ -1104,6 +1108,7 @@
         }
         const [y] = leftTheirs.splice(idx, 1);
         gone.add(x.id);
+        remapped.set(x.id, y.id);
         const mergedRefs = [...new Set([...cleanRefs(y.replaces), ...cleanRefs(x.replaces)])].sort();
         if (mergedRefs.length) {
           keptReplaces.set(y.id, mergedRefs);
@@ -1116,7 +1121,33 @@
       const nextTests = wf.labTests
         .filter(x => !(isObj(x) && gone.has(x.id)))
         .map(x => (isObj(x) && keptReplaces.has(x.id) ? { ...x, replaces: keptReplaces.get(x.id) } : x));
-      return { ...wf, labTests: nextTests };
+      let nextWalks = wf.walks;
+      if (remapped.size && isObj(wf.walks)) {
+        let walksChanged = false;
+        const copyWalks = { ...wf.walks };
+        for (const [wKey, walk] of Object.entries(wf.walks)) {
+          if (!isObj(walk) || !isObj(walk.samples)) {
+            continue;
+          }
+          let samplesChanged = false;
+          const copySamples = { ...walk.samples };
+          for (const [sKey, smp] of Object.entries(walk.samples)) {
+            if (!isObj(smp) || typeof smp.testId !== 'string' || !remapped.has(smp.testId)) {
+              continue;
+            }
+            copySamples[sKey] = { ...smp, testId: remapped.get(smp.testId) };
+            samplesChanged = true;
+          }
+          if (samplesChanged) {
+            copyWalks[wKey] = { ...walk, samples: copySamples };
+            walksChanged = true;
+          }
+        }
+        if (walksChanged) {
+          nextWalks = copyWalks;
+        }
+      }
+      return nextWalks !== wf.walks ? { ...wf, labTests: nextTests, walks: nextWalks } : { ...wf, labTests: nextTests };
     };
     const out = { ...plan };
     if (isObj(wfOf(plan))) {
@@ -1426,7 +1457,7 @@
     const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
     const add = (place, rec) => { if (isObj(rec)) out.set(place, rec); };
     for (const [key, walk] of mapOf(book, 'walks')) {
-      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'jobs', 'steps']) {
+      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'jobs', 'steps']) {
         for (const [id, rec] of mapOf(walk, part)) add(['walks', key, part, id].join('.'), rec);
       }
     }
@@ -1801,6 +1832,50 @@
     if (tAns && !mAns) return t;
     return joinLater(ctx, pat, path, s, m, t);
   }
+  function sampleMetaOf(rec) {
+    if (!isObj(rec)) return null;
+    const out = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (k !== 'testId' && k !== 'answer' && k !== 'at') out[k] = v;
+    }
+    return out;
+  }
+  /** One lab sample row (#1091): keeps a linked tissue test or disease lab answer alongside an offline metadata edit in either time order. */
+  function joinSample(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    if (!isObj(m) || !isObj(t) || m.kind !== t.kind) return joinLater(ctx, pat, path, s, m, t);
+    const resKey = m.kind === 'tissue' ? 'testId' : m.kind === 'disease' ? 'answer' : '';
+    if (!resKey) return joinLater(ctx, pat, path, s, m, t);
+    const mHas = m.kind === 'tissue' ? (typeof m.testId === 'string' && Boolean(m.testId.trim())) : isObj(m.answer);
+    const tHas = t.kind === 'tissue' ? (typeof t.testId === 'string' && Boolean(t.testId.trim())) : isObj(t.answer);
+    const baseOk = isObj(s) && s.kind === m.kind;
+    const sMeta = baseOk ? sampleMetaOf(s) : null;
+    const mMeta = sampleMetaOf(m);
+    const tMeta = sampleMetaOf(t);
+    let metaWin;
+    if (baseOk && same(mMeta, sMeta) && !same(tMeta, sMeta)) metaWin = t;
+    else if (baseOk && same(tMeta, sMeta) && !same(mMeta, sMeta)) metaWin = m;
+    else if (same(mMeta, tMeta)) metaWin = t;
+    else metaWin = joinLater(ctx, pat, path, s, m, t);
+
+    let resWin;
+    if (baseOk && same(m[resKey], s[resKey]) && !same(t[resKey], s[resKey])) resWin = t;
+    else if (baseOk && same(t[resKey], s[resKey]) && !same(m[resKey], s[resKey])) resWin = m;
+    else if (same(m[resKey], t[resKey])) resWin = t;
+    else if (mHas && !tHas) resWin = m;
+    else if (tHas && !mHas) resWin = t;
+    else resWin = joinLater(ctx, pat, path, s, m, t);
+
+    const out = { ...metaWin };
+    if (Object.prototype.hasOwnProperty.call(resWin, resKey)) out[resKey] = resWin[resKey];
+    else delete out[resKey];
+    const mAt = takenAt(m);
+    const tAt = takenAt(t);
+    if (mAt !== null && tAt !== null) out.at = mAt >= tAt ? m.at : t.at;
+    else if (mAt !== null) out.at = m.at;
+    else if (tAt !== null) out.at = t.at;
+    return out;
+  }
   /**
    * One fertility check changed on both sides: two readings that each say when, the later. A check is also edited in its own
    * sheet, and one moved to another day has lost its time (js/waterfeed.js), so a time on one side alone says nothing of which
@@ -2057,6 +2132,9 @@
     'lrfNext.houses.*.gear': joinMissing,
     'lrfNext.houses.*.gear.*': joinThing,
     'lrfNext.houses.*.free': joinMissing,
+    // #824: what was worked by hand, one key a change: two devices keep both, and one change written by both is taken whole
+    'lrfNext.houses.*.log': joinMissing,
+    'lrfNext.houses.*.log.*': (ctx, pat, path, s, m, t) => (m == null || t == null ? keepChanged(ctx, path, m, t) : t),
     'lrfNext.waterFeed': joinBook,
     'lrfNext.waterFeed.labs': joinMissing,
     'lrfNext.waterFeed.labs.*': joinWholeKept,
@@ -2095,12 +2173,17 @@
     'lrfNext.waterFeed.walks.*.answers.*': joinLater,
     'lrfNext.waterFeed.walks.*.suggestions': joinMissing,
     'lrfNext.waterFeed.walks.*.suggestions.*': joinSuggestion,
+    'lrfNext.waterFeed.walks.*.samples': joinMissing,
+    'lrfNext.waterFeed.walks.*.samples.*': joinSample,
+    'lrfNext.waterFeed.walks.*.set': joinMissing,
+    'lrfNext.waterFeed.walks.*.set.*': joinLater,
     'lrfNext.waterFeed.walks.*.jobs': joinMissing,
     'lrfNext.waterFeed.walks.*.jobs.*': joinLater,
     'lrfNext.waterFeed.walks.*.steps': joinMissing,
     'lrfNext.waterFeed.walks.*.steps.*': joinLater,
     'lrfNext.waterFeed.tasks': joinMissing,
     'lrfNext.waterFeed.tasks.*': joinKept,
+    'lrfNext.waterFeed.tasks.*.auto': joinLater,
     'lrfNext.waterFeed.tasks.*.body': joinLater,
     'lrfNext.waterFeed.tasks.*.tick': joinLater
   };

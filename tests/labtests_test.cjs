@@ -919,6 +919,83 @@ check('a backup counts saved labTests in its water and feed summary',
   && reconciledSummary && /1 lab report\b/.test(reconciledSummary.summary),
   { summary, reconciledSummary });
 
+// #1091: lab range and word on readings, and a word-only tissue/sap result with no figures
+let tissueBook = L.save({}, 'tissue-range', {
+  kind: 'tissue',
+  date: '2027-06-28',
+  lab: 'UMass',
+  sampleName: 'House A K',
+  gardenId: houseA,
+  bedIds: [bedsA[1].id],
+  readings: [{ analyte: 'Potassium', value: '2.8', unit: '%', range: [3.5, 5.0] }],
+}, farm);
+tissueBook = L.save(tissueBook, 'tissue-word-only', {
+  kind: 'tissue',
+  date: '2027-06-28',
+  lab: 'UMass',
+  sampleName: 'House A K word',
+  gardenId: houseA,
+  readings: [{ analyte: 'Potassium', word: 'low' }],
+}, farm);
+tissueBook = L.save(tissueBook, 'sap-ok', {
+  kind: 'sap',
+  date: '2027-06-28',
+  lab: 'NovaCrop',
+  gardenId: houseA,
+  readings: [{ analyte: 'Magnesium', word: 'ok' }],
+}, farm);
+const rangedTest = L.one(tissueBook, 'tissue-range');
+const wordOnlyTest = L.one(tissueBook, 'tissue-word-only');
+const sapOkTest = L.one(tissueBook, 'sap-ok');
+const badRangeRefused = refused(() => L.reading({ analyte: 'Potassium', value: '2.8', range: [5.0, 3.5] }), /range/);
+const badWordRefused = refused(() => L.reading({ analyte: 'Potassium', word: 'terrible' }), /word/);
+const disagreeWordRefused = refused(() => L.reading({ analyte: 'Potassium', value: '2.8', range: [3.5, 5.0], word: 'high' }), /agrees/);
+const soilWordOnlyRefused = refused(() => L.labTest('soil-no-val', {
+  kind: 'soil',
+  date: '2027-06-28',
+  gardenId: houseA,
+  readings: [{ analyte: 'pH', word: 'low' }],
+}, farm), /value/);
+const tissuePlan = withBook(farm, tissueBook);
+const tissueShape = SH.check(tissuePlan);
+const tissueGuard = Shape.check(tissuePlan, opt);
+const badRangeWordPlan = withBook(farm, {
+  labTests: [{
+    id: 'bad-rw',
+    kind: 'tissue',
+    date: '2027-06-28',
+    lab: '',
+    reportId: '',
+    sampleName: '',
+    gardenId: houseA,
+    bedIds: [],
+    baseline: false,
+    note: '',
+    readings: [{ analyte: 'Potassium', value: '', unit: '', method: '', word: 'weird', range: [5, 3] }],
+  }],
+});
+const rwNotes = Shape.check(badRangeWordPlan, opt);
+const baseEmpty = withBook(farm, {});
+const offLow = withBook(farm, L.save({}, 'off-1', { kind: 'tissue', date: '2027-06-28', gardenId: houseA, readings: [{ analyte: 'Potassium', word: 'low' }] }, farm));
+const offHigh = withBook(farm, L.save({}, 'off-2', { kind: 'tissue', date: '2027-06-28', gardenId: houseA, readings: [{ analyte: 'Potassium', word: 'high' }] }, farm));
+const offSame = withBook(farm, L.save({}, 'off-3', { kind: 'tissue', date: '2027-06-28', gardenId: houseA, readings: [{ analyte: 'Potassium', word: 'low' }] }, farm));
+const mDiff = M.merge(baseEmpty, offLow, offHigh);
+const mSame = M.merge(baseEmpty, offLow, offSame);
+check('#1091 tissue/sap readings support lab range, word, and word-only results with shape, guard, and merge',
+  rangedTest && JSON.stringify(rangedTest.readings[0].range) === JSON.stringify([3.5, 5])
+  && L.readingWord(rangedTest.readings[0]) === 'low'
+  && wordOnlyTest && wordOnlyTest.readings[0].value === '' && wordOnlyTest.readings[0].word === 'low'
+  && L.readingWord(wordOnlyTest.readings[0]) === 'low'
+  && sapOkTest && sapOkTest.readings[0].word === 'in-range'
+  && badRangeRefused && badWordRefused && disagreeWordRefused && soilWordOnlyRefused
+  && tissueShape.unknown.length === 0 && tissueShape.wrong.length === 0 && tissueGuard.length === 0
+  && rwNotes.every(n => n.level === 'note')
+  && rwNotes.some(n => n.where.endsWith('readings.0.word'))
+  && rwNotes.some(n => n.where.endsWith('readings.0.range'))
+  && mDiff.ok && mDiff.plan.lrfNext.waterFeed.labTests.length === 2
+  && mSame.ok && mSame.plan.lrfNext.waterFeed.labTests.length === 1,
+  { rangedTest, wordOnlyTest, sapOkTest, tissueShape, tissueGuard, rwNotes, mDiff: mDiff.ok ? mDiff.plan.lrfNext.waterFeed.labTests.length : mDiff.why, mSame: mSame.ok ? mSame.plan.lrfNext.waterFeed.labTests.length : mSame.why });
+
 // ── 4. Backward compatibility, unchanged content key, and older build (Done-when lines 3 & 4) ──
 const farmBefore = JSON.stringify(farm);
 const farmKeyBefore = contentKey(farm);

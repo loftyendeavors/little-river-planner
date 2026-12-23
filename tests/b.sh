@@ -150,6 +150,7 @@ for n in "$@"; do
     shelf) python3 -I $T/shelf_check.py $APP $S/shelf 2>&1 | tally shelf-offer ;;   # a short variety offers seed of its crop already on the shelf; one click opens the swap sheet with it chosen; a lot no planting uses says what it could stand in for
     swap-site) python3 -I $T/swap_check.py $SITE $S/swap-site $ZIP 2>&1 | tally variety-swap-built-site ;;
     tasks2) python3 -I $T/tasks2_check.py $APP $S/tasks2 2>&1 | tally tasks-part-2 ;;   # Tasks part 2: Upcoming weeks, Trays to fill, Mark all done, the bed flag, a tick ahead asked first, everything recorded taken back, a planting marked failed
+    delay-fit) python3 -I $T/delay_fit_check.py $APP $S/delay-fit 2>&1 | tally delay-fit ;;   # #759: a delay checked over the whole planting before it is pressed, and what it does to the season
     field-jobs) python3 -I $T/field_jobs_check.py $APP $S/field-jobs 2>&1 | tally field-jobs ;;   # #758: field work by area, a named button an area, held beds never in it
     tick) python3 -I $T/tick_check.py $APP $S/tick 2>&1 | tally tick ;;
     rapid-tick) python3 -I $T/rapid_tick_check.py $APP $S/rapid-tick 2>&1 | tally rapid-tick ;;
