@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import wave
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -50,7 +51,8 @@ HEAR = """how => new Promise(done => {
   const stop = LRFScoutVoice.hear({ base: '%s', key: 'farm-key' }, {
     began: () => { say('began'); if (how.finish) setTimeout(stop.finish, how.finish); if (how.stop) setTimeout(() => stop(), how.stop); },
     words: (text, soon) => say('words', text, soon),
-    ended: reason => say('ended', reason || '', tracks()),
+    patience: how.patience,
+    ended: (reason, more) => { say('ended', reason || '', tracks()); if (!more && how.patience) done(log); },
     heard: (text, cut) => { say('heard', text, cut); setTimeout(() => done(log), 300); },
     clip: async blob => { const b = new DataView(await blob.arrayBuffer()); let top = 0; for (let i = 44; i < b.byteLength; i += 2) top = Math.max(top, Math.abs(b.getInt16(i, true)));
       say('clip', blob.type, b.getUint32(24, true), +((b.byteLength - 44) / 32000).toFixed(1), top, Math.round(performance.now() - t0)); setTimeout(() => done(log), 300); } });
@@ -122,6 +124,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     log, _ = run(p, talk, listener(48000, {"text": "eight pounds", "done": True}), {"stop": 700})
     check("stopping throws it away, and the microphone goes off", log == [["began"], ["ended", "", "ended"]], log)
 
+    hush = sound(Path(d) / "hush.wav", (30, 0.001))
+    for line in (listener(10**9), None):
+        began = time.monotonic()
+        log, _ = run(p, hush, line, {"patience": 1500})
+        check("after her own question, silence ends it by itself and nothing is sent" + ("" if line else ", with no live line either"), log == [["began"], ["ended", "", "ended"]] and time.monotonic() - began < 12, log)
+
     # speaking
     browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", "--autoplay-policy=no-user-gesture-required"])
     page = browser.new_page()
@@ -136,9 +144,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     page.add_script_tag(path=str(app / "js/scoutvoice.js"))
     SAY = "stop => new Promise(done => { const t = performance.now(); const off = LRFScoutVoice.say({ base: '%s', key: 'k' }, 'Shall I save it?', how => done([how, Math.round(performance.now() - t)])); if (stop) setTimeout(off, stop); })" % SERVICE
     got = page.evaluate(SAY, 0)
-    check("Scout says it to its end, and then says so", got[0] is True and got[1] >= 550 and asked == ['{"text":"Shall I save it?"}'], [got, asked])
+    check("Scout says it to its end, and then says so", got[0] is True and got[1] >= 850 and asked == ['{"text":"Shall I save it?"}'], [got, asked])
     got = page.evaluate(SAY, 200)
     check("stopping her stops her at once", got[0] is None and got[1] < 500, got)
+    said = len(asked)
+    page.evaluate("s => LRFScoutVoice.warm({ base: s, key: 'k' })", SERVICE)
+    page.wait_for_timeout(200)
+    check("the voice is not asked to warm up just after she has spoken", len(asked) == said, asked)
     reply["status"] = 429
     got = page.evaluate(SAY, 0)
     check("no voice from the service: the page is told at once, to use the device's own", got[0] is False and got[1] < 1000, got)

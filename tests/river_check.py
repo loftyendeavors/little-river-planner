@@ -414,6 +414,8 @@ def run(browser, width):
     # No real credentials or remote calls. Capture the entire request and try to smuggle in an edit.
     ev("""() => {
       window.calls = [];
+      // her own voice and the live line are out of reach here: the device's voice and the recording do the work
+      window.LRFScoutVoice = { wake() {}, warm() {}, canHear: () => false, say: (s, text, done) => (done(false), () => {}) };
       LRFApp.sync = () => ({ riverEnabled:() => true });
       LRFApp.linkService = () => ({ base:'https://lrf-plan-sync.test-account.workers.dev', key:'fixture' });
       const original = window.fetch;
@@ -1311,6 +1313,84 @@ def run(browser, width):
     ev("LRFApp.undo()")
     page.keyboard.press("Escape")
     page.keyboard.press("Alt+k")
+    # Her film voice and the live line, joined to the bar (#1216). Both are stand-ins here; js/scoutvoice.js has a check of its own.
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    ev("""() => {
+      const film = window._film = [], lines = window._lines = [];
+      window.LRFScoutVoice = {
+        wake() {}, warm() {}, canHear: () => true,
+        say(s, text, done) { const one = { text, done, stopped: false }; film.push(one); return () => { one.stopped = true; }; },
+        hear(s, on) {
+          const line = { on, stopped: false, off: false };
+          lines.push(line);
+          queueMicrotask(on.began);
+          return Object.assign(() => { line.stopped = true; if (!line.off) { line.off = true; on.ended(undefined, false); } }, { finish() {} });
+        }
+      };
+      window.micOff = () => { const l = lines.at(-1); l.off = true; l.on.ended(undefined, true); };
+      window.hears = (text, cut) => { micOff(); lines.at(-1).on.heard(text, !!cut); };
+      window.saidIt = how => film.at(-1).done(how);
+      window._said.length = 0;
+    }""")
+    picked = "I picked 8 lb tomatoes in House A bed 2"
+    page.click("#pmic")
+    listening()
+    ev("t => hears(t)", picked)
+    page.wait_for_function("_film.length === 1")
+    check("a task told on the live line is said back in her own voice, and the device stays quiet",
+          "8 pounds" in ev("_film[0].text") and "Shall I save it?" in ev("_film[0].text") and confirm.count() == 1 and ev("_said.length") == 0, ev("_film"))
+    page.click("#pmic")   # he speaks over her: she stops, and a yes to a question she never finished saves nothing
+    page.wait_for_function("_lines.length === 2")
+    ev("hears('Yes.')")
+    page.wait_for_function("_film.length === 2")
+    check("a yes before she has read it to its end saves nothing", ev("_film[0].stopped") and ev(count) == old and confirm.count() == 1 and "Press Confirm" in ev("_film[1].text"), ev("_film"))
+    page.click("#pmic")
+    page.wait_for_function("_lines.length === 3")
+    ev("t => hears(t)", picked)
+    page.wait_for_function("_film.length === 3")
+    ev("saidIt(true)")
+    page.wait_for_function("_lines.length === 4")
+    waits = ev("_lines[3].on.patience > 0")
+    ev("hears('Yes.')")
+    page.wait_for_function("_film.length === 4")
+    saved = ev(count) == old + 1 and "harvest log" in ev("_film[3].text")
+    page.click("#pmic")
+    page.wait_for_function("_lines.length === 5")
+    ev("hears('Undo.')")
+    page.wait_for_function("_film.length === 5")
+    check("once she has read it to its end she listens by herself, a yes saves it once, and undo takes it back",
+          waits and saved and ev(count) == old and ev("LRFApp.contentKey()") == key0, [waits, saved, ev(count), old, ev("_film")])
+    page.click("#pmic")
+    page.wait_for_function("_lines.length === 6")
+    ev("t => hears(t)", picked)
+    page.wait_for_function("_film.length === 6")
+    ev("saidIt(false)")
+    page.wait_for_function("_said.length === 1")
+    same = ev("_said[0] === _film[5].text")
+    ev("finishSpeech()")
+    page.wait_for_function("_lines.length === 7")
+    check("when her voice can't be reached the device's voice says the same words once, and she still listens", same and ev("_said.length") == 1, [ev("_said"), ev("_film")])
+    ev("() => { micOff(); }")
+    page.keyboard.press("Escape")
+    gone = ev("_lines[6].stopped")
+    page.keyboard.press("Alt+k")
+    page.click("#pmic")
+    page.wait_for_function("_lines.length === 8")
+    check("closing Scout while the words are on their way drops them, and the microphone works again", gone)
+    ev("() => { window.reply = [200, { text: 'eight pounds of' }]; micOff(); _lines.at(-1).on.clip(new Blob(['live'], { type: 'audio/wav' }), true); }")
+    wrote()
+    check("the live line fails: the recording is written down, and words the clock cut wait in the box",
+          ev("heard.at(-1)") == ["audio/wav", "live"] and field.input_value() == "eight pounds of", ev("heard.at(-1)"))
+    field.fill("")
+    ev("() => { _film.length = _said.length = 0; LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), { id: 'c-1216', name: 'Hartwood Bistro' }]; }")
+    for answer in ("Hartwood took most of it last week.", "It went for $4 a pound."):
+        ev("a => { window.script = [{ topic: 'map', answer: a }]; }", answer)
+        ask("Why are the leaves curling?")
+        body.get_by_text(answer, exact=True).wait_for()
+        body.locator('[data-hook="scout-listen"]').click()
+    check("a customer or a price is said by the device, and never sent to be spoken", ev("_film.length") == 0 and ev("_said.length") == 2, [ev("_film"), ev("_said")])
+    ev("() => { window.script = null; finishSpeech(); LRFApp.state.plan.customers = LRFApp.state.plan.customers.filter(c => c.id !== 'c-1216'); }")
     page.keyboard.press("Escape")
     check("all #1210 voice checks left the plan unchanged", ev("LRFApp.contentKey()") == key0 and ev(count) == old)
     page.reload()
