@@ -1092,7 +1092,7 @@ check('#1090 two devices: offline edit never erases grower name or keep-unknown 
   });
   const laterCodeWins = b => {
     const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
-    return r.code === 'leafMold' && r.severity === 'patches' && !r.namedAt && !r.namedBy && !r.keptUnknown;
+    return r.code === 'leafMold' && r.severity === 'patches' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T11:00:00.000Z' && !r.keptUnknown;
   };
   const laterNameWinsOverCode = b => {
     const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
@@ -1106,17 +1106,61 @@ check('#1090 two devices: offline edit never erases grower name or keep-unknown 
   const codeLaterVsKeep = [bothWays(start, laptopKeep, phoneLaterCode, laterCodeWins), bothWays(start, laptopKeep, phoneLaterCode, laterCodeWins, asFile)];
   const codeEarlierVsName = [bothWays(start, laptopName, phoneEarlierCode, laterNameWinsOverCode), bothWays(start, laptopName, phoneEarlierCode, laterNameWinsOverCode, asFile)];
   const codeEarlierVsKeep = [bothWays(start, laptopKeep, phoneEarlierCode, laterKeepWinsOverCode), bothWays(start, laptopKeep, phoneEarlierCode, laterKeepWinsOverCode, asFile)];
-  // Without a common base, differing codes where only one side has namedAt record a conflict.
-  const noBaseJoin = M.merge(withBook(BARE), withBook(laptopName), withBook(phoneLaterCode));
+  // Older-build phone changing code without namedAt still beats an earlier name via row.at fallback, and conflicts without base.
+  const legacyLaterCode = JSON.parse(JSON.stringify(phoneLaterCode));
+  delete legacyLaterCode.walks[WALK_A_JUN28].problems['unk-sync'].namedBy;
+  delete legacyLaterCode.walks[WALK_A_JUN28].problems['unk-sync'].namedAt;
+  const legacyCodeWins = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'leafMold' && r.severity === 'patches' && !r.namedAt && !r.namedBy && !r.keptUnknown;
+  };
+  const legacyVsName = bothWays(start, laptopName, legacyLaterCode, legacyCodeWins);
+  const noBaseJoin = M.merge(withBook(BARE), withBook(laptopName), withBook(legacyLaterCode));
   const noBaseConflict = noBaseJoin.report.items.some(i => i.kind === 'same-box' && i.path.includes('unk-sync'));
+
+  // Claude Opus reading case 1: phone problem() leafMold at 10:00 then patches at 12:00 vs laptop name() septoria / keepUnknown at 11:00.
+  const phoneDiagThenPatches = K.problem(
+    K.problem(start, A1, JUNE28, {
+      id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', photos: ['p1'], at: '2027-06-29T10:00:00.000Z'
+    }),
+    A1, JUNE28, {
+      id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', photos: ['p1'], at: '2027-06-29T12:00:00.000Z'
+    }
+  );
+  const laptopName11 = K.name(start, A1, '2027-06-29', 'unk-sync', { code: 'septoria', by: 'grower', at: '2027-06-29T11:00:00.000Z' });
+  const laptopKeep11 = K.name(start, A1, '2027-06-29', 'unk-sync', { keptUnknown: true, at: '2027-06-29T11:00:00.000Z' });
+  const keepSep11AndPatches = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'septoria' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T11:00:00.000Z' && r.severity === 'patches' && !r.keptUnknown;
+  };
+  const keepUnk11AndPatches = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'unknown' && r.keptUnknown === true && r.namedBy === 'grower' && r.namedAt === '2027-06-29T11:00:00.000Z' && r.severity === 'patches';
+  };
+  const case1Name = [bothWays(start, phoneDiagThenPatches, laptopName11, keepSep11AndPatches), bothWays(start, phoneDiagThenPatches, laptopName11, keepSep11AndPatches, asFile)];
+  const case1Keep = [bothWays(start, phoneDiagThenPatches, laptopKeep11, keepUnk11AndPatches), bothWays(start, phoneDiagThenPatches, laptopKeep11, keepUnk11AndPatches, asFile)];
+
+  // Claude Opus reading case 2: laptop name() septoria at 10:00 then problem() leafMold at 11:00 vs phone patches at 12:00 still unknown.
+  const laptopNameThenDiag = K.problem(laptopName, A1, JUNE28, {
+    id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', photos: ['p1'], at: '2027-06-29T11:00:00.000Z'
+  });
+  const phonePatches12 = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', photos: ['p1'], at: '2027-06-29T12:00:00.000Z'
+  });
+  const keepLeaf11AndPatches = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'leafMold' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T11:00:00.000Z' && r.severity === 'patches' && !r.keptUnknown;
+  };
+  const case2 = [bothWays(start, laptopNameThenDiag, phonePatches12, keepLeaf11AndPatches), bothWays(start, laptopNameThenDiag, phonePatches12, keepLeaf11AndPatches, asFile)];
   return [
     orderA.every(r => r[0]) && orderB.every(r => r[0]) && orderKeep[0]
     && ansVsFailed.every(r => r[0]) && ansVsWaiting[0] && laterAnswerWins[0]
     && keepAnswer(retryFailed) && keepAnswer(retryWaiting)
     && codeLaterVsName.every(r => r[0]) && codeLaterVsKeep.every(r => r[0])
     && codeEarlierVsName.every(r => r[0]) && codeEarlierVsKeep.every(r => r[0])
-    && noBaseConflict,
-    { orderA, orderB, orderKeep, ansVsFailed, ansVsWaiting, laterAnswerWins, codeLaterVsName, codeLaterVsKeep, codeEarlierVsName, codeEarlierVsKeep, noBaseConflict }
+    && legacyVsName[0] && noBaseConflict
+    && case1Name.every(r => r[0]) && case1Keep.every(r => r[0]) && case2.every(r => r[0]),
+    { orderA, orderB, orderKeep, ansVsFailed, ansVsWaiting, laterAnswerWins, codeLaterVsName, codeLaterVsKeep, codeEarlierVsName, codeEarlierVsKeep, legacyVsName, noBaseConflict, case1Name, case1Keep, case2 }
   ];
 });
 

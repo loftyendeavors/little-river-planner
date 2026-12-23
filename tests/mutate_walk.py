@@ -248,6 +248,10 @@ faults = {
          "const mMs = mNamed !== null ? mNamed : (baseOk && m.code !== s.code ? takenAt(m) : null);",
          "const mMs = mNamed;",
          "#1090 two devices"),
+        ("changing a find's code in problem() drops its naming stamp", "walklog.js",
+         "row.namedBy = 'grower';\n        row.namedAt = A.stampAfter(was.namedAt ? { at: was.namedAt } : null, stamp);",
+         "",
+         "#1090 two devices"),
     ],
     "page": [
         ("a walk's photo is dropped as no variety's", "appsave.js",

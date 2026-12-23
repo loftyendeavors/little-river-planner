@@ -376,18 +376,24 @@
         row.photo = text(was.photo);
       }
     }
-    if (row.id && isObj(was) && row.code === was.code) {
-      if (NAMED_BY.includes(was.namedBy)) {
-        row.namedBy = was.namedBy;
-      }
-      if (typeof was.namedAt === 'string' && Number.isFinite(Date.parse(was.namedAt))) {
-        row.namedAt = was.namedAt;
-      }
-      if (was.keptUnknown === true && row.code === 'unknown') {
-        row.keptUnknown = true;
+    const stamp = A.stampAfter(was, fields.at);
+    if (row.id && isObj(was)) {
+      if (row.code === was.code) {
+        if (NAMED_BY.includes(was.namedBy)) {
+          row.namedBy = was.namedBy;
+        }
+        if (typeof was.namedAt === 'string' && Number.isFinite(Date.parse(was.namedAt))) {
+          row.namedAt = was.namedAt;
+        }
+        if (was.keptUnknown === true && row.code === 'unknown') {
+          row.keptUnknown = true;
+        }
+      } else {
+        row.namedBy = 'grower';
+        row.namedAt = A.stampAfter(was.namedAt ? { at: was.namedAt } : null, stamp);
       }
     }
-    return keep(book, gardenId, day, 'problems', id, row, fields.at);
+    return keep(book, gardenId, day, 'problems', id, row, stamp);
   }
   function findOnWalk(book, walkKey, findId) {
     const probs = mapOf(mapOf(mapOf(book && book.walks)[walkKey]).problems);
