@@ -1233,21 +1233,27 @@ try:
                       and next_key.inner_text().strip() == 'Skip the stems'
                       and not next_key.is_disabled())
         stem_before = btn_rects()
-        walk.locator('[data-mm="13"]').click()
+        walk.locator('[data-mm="12"]').click()
         stem_still = same_rects(stem_before, btn_rects())
+        # Second press on the chosen size clears it and restores Skip the stems.
+        walk.locator('[data-mm="12"]').click()
+        stem0_cleared = (walk.locator('[data-mm="12"]').get_attribute('aria-pressed') == 'false'
+                         and next_key.inner_text().strip() == 'Skip the stems'
+                         and not next_key.is_disabled())
+        walk.locator('[data-mm="12"]').click()
         fit_stem = fit_360_check()
         page.wait_for_timeout(320)
         next_key.click()
-        stem1_disabled = (walk.locator('[data-page="stem:1"]').is_visible()
-                          and next_key.is_disabled()
-                          and next_key.inner_text().strip() == 'Press its size')
-        walk.locator('[data-mm="12"]').click()
+        stem1_skip = (walk.locator('[data-page="stem:1"]').is_visible()
+                      and not next_key.is_disabled()
+                      and next_key.inner_text().strip() == 'Skip the stems')
+        walk.locator('[data-mm="13"]').click()
         page.wait_for_timeout(320)
         next_key.click()
-        stem2_disabled = (walk.locator('[data-page="stem:2"]').is_visible()
-                          and next_key.is_disabled()
-                          and next_key.inner_text().strip() == 'Press its size')
-        walk.locator('[data-mm="13"]').click()
+        stem2_skip = (walk.locator('[data-page="stem:2"]').is_visible()
+                      and not next_key.is_disabled()
+                      and next_key.inner_text().strip() == 'Skip the stems')
+        walk.locator('[data-mm="15"]').click()
         page.wait_for_timeout(320)
         next_key.click()
         cherry_untouched = (walk.locator('[data-crop="cherry"]').is_visible()
@@ -1280,7 +1286,7 @@ try:
                 cherryOk, moveKind: fw?.move?.kind, moveFirst: fw?.move?.first?.label };
         }""")
         row_after_text = stop.locator('[data-hook="walk-plants"]').inner_text()
-        # Close and open again: every saved answer is still selected.
+        # Close and open again: look and signs stay selected; stem shows Saved middle: 13 mm without prefilling 3 plants.
         walk_press('Done')
         page.locator('[data-hook="wf-walk"]').click()
         reopen_row_text = stop.locator('[data-hook="walk-plants"]').inner_text()
@@ -1294,16 +1300,45 @@ try:
                            and next_key.inner_text().strip() == 'Next')
         page.wait_for_timeout(320)
         next_key.click()
-        reopen_stem_ok = (walk.locator('[data-mm="13"]').get_attribute('aria-pressed') == 'true'
-                          and next_key.inner_text().strip() == 'Next')
+        reopen_stem_ok = (walk.locator('[data-mm][aria-pressed="true"]').count() == 0
+                          and 'Saved middle: 13 mm' in walk.locator('.w-cap').inner_text()
+                          and next_key.inner_text().strip() == 'Keep 13 mm'
+                          and not next_key.is_disabled())
+        # Starting a re-measure then skipping on plant 2 drops unsaved size, keeps 13 mm, and moves to cherry.
+        walk.locator('[data-mm="11"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        skip_p2_ok = (walk.locator('[data-crop="cherry"]').is_visible()
+                      and page.evaluate("""pid => LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants?.[pid + '|2']?.headMm""", plant_saved['stemPlanting']) == 13)
+        # Back from cherry returns to plant 1 of 3; fresh 3-plant re-measure (12, 10, 15) saves the true middle 12 mm.
+        page.wait_for_timeout(320)
+        walk.locator('[data-hook="walk-back"]').click()
+        back_to_stem0 = walk.locator('[data-page="stem:0"]').is_visible()
+        walk.locator('[data-mm="12"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-mm="10"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-mm="15"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        remeasure_mm = page.evaluate("""pid => LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants?.[pid + '|2']?.headMm""", plant_saved['stemPlanting'])
         walk.locator('[data-hook="walk-close"]').click()
-        # One Undo takes back Cherry; the next Undo takes back all three stems as one save.
+        # One Undo reverts the re-measure to 13 mm; next Undo takes back Cherry; next Undo takes back all 3 stems as one save.
         after_undo = page.evaluate("""() => {
             LRFApp.undo();
             const eng = LRFApp.state.engine;
             const occs = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants;
             const full = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'tomato');
             const cherry = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'cherry');
+            const p0 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants || {};
+            const step0 = {
+                remeasureReverted: full.some(o => p0[o.plantingId + '|2']?.headMm === 13)
+            };
+            LRFApp.undo();
             const p1 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants || {};
             const step1 = {
                 cherryGone: cherry.every(o => !p1[o.plantingId + '|1']),
@@ -1316,12 +1351,27 @@ try:
                 stemGone: full.every(o => !p2[o.plantingId + '|2']),
                 signsKept: full.every(o => p2[o.plantingId + '|1']?.signs?.length === 2)
             };
-            return { ...step1, ...step2 };
+            return { ...step0, ...step1, ...step2 };
         }""")
+        # Skipping on plant 2 with no saved stem drops unsaved plant 1 size, saves nothing, and reaches cherry.
+        page.locator('[data-hook="wf-walk"]').click()
+        stop.locator('[data-hook="walk-plants"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        walk.locator('[data-mm="11"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        page.wait_for_timeout(320)
+        next_key.click()
+        skip_fresh_ok = (walk.locator('[data-crop="cherry"]').is_visible()
+                         and page.evaluate("""pid => !LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants?.[pid + '|2']""", plant_saved['stemPlanting']))
+        walk.locator('[data-hook="walk-close"]').click()
         page.set_viewport_size({'width': 390, 'height': 844})
-        check('House A plant walk runs one question a page at 360x640 with no movement after a press, keeps answers across reopen, and undoes one page at a time',
+        check('House A plant walk runs one question a page at 360x640 with no movement after a press, keeps answers across reopen, skips or re-measures stems cleanly, and undoes one page at a time',
               first_row_ok and guard_ok and untouched_ok and look_still and signs_open and signs_still
-              and stem0_open and stem_still and stem1_disabled and stem2_disabled
+              and stem0_open and stem_still and stem0_cleared and stem1_skip and stem2_skip
               and all(f['noX'] and f['noY'] and f['keysInView'] and not f['disabled'] and f['label'] == 'Next'
                       for f in (fit_look, fit_signs, fit_stem))
               and cherry_untouched and plant_saved['fullCount'] > 0 and plant_saved['fullP1']
@@ -1329,14 +1379,16 @@ try:
               and plant_saved['moveKind'] == 'move' and plant_saved['moveFirst'] == 'Warmer days'
               and all(w in row_after_text and w in reopen_row_text for w in ('Lush', 'Balanced', '13 mm'))
               and reopen_look_ok and reopen_signs_ok and reopen_stem_ok
-              and after_undo['cherryGone'] and after_undo['fullKept'] and after_undo['stemKept']
+              and skip_p2_ok and back_to_stem0 and remeasure_mm == 12 and skip_fresh_ok
+              and after_undo['remeasureReverted'] and after_undo['cherryGone']
+              and after_undo['fullKept'] and after_undo['stemKept']
               and after_undo['stemGone'] and after_undo['signsKept']
               and not errors,
               {'first_row_ok': first_row_ok, 'guard_ok': guard_ok, 'untouched_ok': untouched_ok,
                'still': [look_still, signs_still, stem_still], 'fits': [fit_look, fit_signs, fit_stem],
-               'signs_open': signs_open, 'stem_flags': [stem0_open, stem1_disabled, stem2_disabled],
+               'signs_open': signs_open, 'stem_flags': [stem0_open, stem0_cleared, stem1_skip, stem2_skip],
                'cherry_untouched': cherry_untouched, 'plant_saved': plant_saved,
-               'reopen': [reopen_look_ok, reopen_signs_ok, reopen_stem_ok],
+               'reopen': [reopen_look_ok, reopen_signs_ok, reopen_stem_ok, skip_p2_ok, back_to_stem0, remeasure_mm, skip_fresh_ok],
                'row_after': row_after_text, 'after_undo': after_undo, 'errors': errors})
         page.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();

@@ -8,7 +8,7 @@
   const K = root.LRFWalkLog;
   if (!Walk || !UI || !F || !K) return;
 
-  const { h, s } = UI;
+  const { h, s, num } = UI;
   const {
     WORDS,
     pictureSrc,
@@ -299,8 +299,7 @@
         ctx.session.noStem = false;
         if (headScale === 0 && !stemDue) {
           ctx.session.mm = [0, 0, 0];
-          ctx.session.mmFromSaved = false;
-          ctx.session.mmTouched = false;
+          ctx.session.mmFill = false;
         }
       }
 
@@ -426,18 +425,16 @@
     if (!target) return ctx.next();
     const hint = stemHintOf(ctx.engine, target, crop.allOccs);
     const keptMm = stemFromWalk(ctx.walk, crop.occupants, target.plantingId);
-
-    if (ctx.session.mm.every(v => !v) && !ctx.session.noStem && keptMm != null) {
-      const clamped = Math.max(6, Math.min(15, Math.round(keptMm)));
-      ctx.session.mm = [clamped, clamped, clamped];
-      ctx.session.mmFromSaved = true;
-      ctx.session.mmTouched = false;
-    }
+    const keptText = keptMm != null ? num(keptMm, 1) + ' mm' : '';
+    const skipLabel = keptText ? 'Keep ' + keptText : 'Skip the stems';
 
     const img = h('img', { alt: 'A tomato stem, close up' });
     const stageSvg = s('svg', { viewBox: '0 0 900 675', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
     const stage = h('div.w-stage', img, stageSvg);
-    const capEl = h('p.w-cap', h('span', 'The dots show each size, cut across.'));
+    const capText = keptText
+      ? 'Saved middle: ' + keptText + '. The dots show each size, cut across.'
+      : 'The dots show each size, cut across.';
+    const capEl = h('p.w-cap', h('span', capText));
     const sizeBtns = STEM_SIZES.map(v => h('button', {
       type: 'button',
       dataset: { mm: String(v) },
@@ -464,42 +461,56 @@
       for (const btn of sizeBtns) {
         btn.setAttribute('aria-pressed', String(Number(btn.dataset.mm) === mm));
       }
-      ctx.key(mm ? 'Next' : i ? 'Press its size' : 'Skip the stems', !mm && i > 0);
+      ctx.key(mm ? 'Next' : skipLabel, false);
     }
 
     function pickSize(v) {
-      if (ctx.session.mmFromSaved && i === 0 && v !== ctx.session.mm[0]) {
-        ctx.session.mm = [v, 0, 0];
-        ctx.session.mmFromSaved = false;
+      if (ctx.session.mm[i] === v) {
+        ctx.session.mm[i] = 0;
       } else {
         ctx.session.mm[i] = v;
+        ctx.session.noStem = false;
       }
-      ctx.session.noStem = false;
-      ctx.session.mmTouched = true;
       show();
+    }
+
+    function afterStems(fromSkip) {
+      const list = ctx.pages();
+      let lastStem = -1;
+      for (let j = 0; j < list.length; j++) {
+        if (list[j].name === 'stem') lastStem = j;
+      }
+      const nextPage = lastStem >= 0 ? list[lastStem + 1] : null;
+      const opts = fromSkip && i > 0 ? { from: 'stem:0' } : undefined;
+      if (nextPage) ctx.go(nextPage, opts);
+      else ctx.go(null);
+    }
+
+    function skipStems() {
+      ctx.session.noStem = true;
+      ctx.session.mm = [0, 0, 0];
+      ctx.session.mmFill = false;
+      afterStems(true);
     }
 
     show();
 
     ctx.onNext(() => {
       const mm = ctx.session.mm[i];
-      if (!mm) {
-        if (i === 0) {
-          ctx.session.noStem = true;
-          ctx.session.mm = [0, 0, 0];
-          ctx.session.mmFromSaved = false;
-          ctx.session.mmTouched = false;
-          return ctx.next();
-        }
-        return;
+      if (!mm) return skipStems();
+      if (i < 2 && !ctx.session.mmFill) {
+        return ctx.go('stem:' + (i + 1));
       }
-      if (i < 2) {
-        return ctx.next();
+      const missing = ctx.session.mm.findIndex(v => !v);
+      if (missing >= 0) {
+        ctx.session.mmFill = true;
+        return ctx.go('stem:' + missing);
       }
-      if (!ctx.session.mm.every(Boolean)) return;
+      ctx.session.mmFill = false;
       const middle = middleOf(ctx.session.mm);
-      if (!ctx.session.mmTouched && keptMm != null) {
-        return ctx.next();
+      const savedTargetMm = ctx.walk?.plants?.[target.plantingId + '|2']?.headMm;
+      if (savedTargetMm === middle) {
+        return afterStems(false);
       }
       ctx.save(() => K.plant(ctx.book, ctx.house.id, ctx.day, {
         plantingId: target.plantingId,
@@ -507,7 +518,7 @@
         plant: 2,
         headMm: middle,
         at: stamp()
-      }), 'Stem saved', () => ctx.next());
+      }), 'Stem saved', () => afterStems(false));
     });
   }
 

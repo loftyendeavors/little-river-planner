@@ -555,7 +555,7 @@
 
     function sessionFor(stop) {
       if (!sessions.has(stop.gardenId)) {
-        sessions.set(stop.gardenId, { mm: [0, 0, 0], mmFromSaved: false, mmTouched: false, noStem: false });
+        sessions.set(stop.gardenId, { mm: [0, 0, 0], noStem: false, mmFill: false });
       }
       return sessions.get(stop.gardenId);
     }
@@ -654,7 +654,16 @@
       function go(target, opts) {
         const entry = typeof target === 'string' ? parsePageId(target) : target;
         if (!entry) return list();
-        if (!opts?.replace && cur) hist.push(cur);
+        if (opts?.from) {
+          let j = hist.length - 1;
+          while (j >= 0 && hist[j].id !== opts.from) {
+            j--;
+          }
+          if (j >= 0) hist.length = j + 1;
+          else if (!opts?.replace && cur) hist.push(cur);
+        } else if (!opts?.replace && cur) {
+          hist.push(cur);
+        }
         cur = entry;
         drawPage();
       }
