@@ -1290,6 +1290,34 @@ def run(pw):
               and ph777["negDis"] and ph777["fracDis"] and not ph777["zeroDis"] and "100 seeds left after this" in ph777["zeroNote"]
               and after_cancel["closed"] and after_cancel["done"] is None and after_cancel["onHand"] == 100, [ph777, after_cancel])
 
+        # An amount still in the open box holds the round tick (another amount, blank, not valid); the plan's own keeps one press
+        pp.locator('[data-hook="tasks-adjust-seed"]').click()
+        settle(pp)
+        HELD = """const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')), inp = hook('tasks-seed-input');
+          return { done: s.done || null, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand, box: inp ? inp.value : null, focus: !!inp && document.activeElement === inp, cal: !$('tkPop').hidden, said: $('toast').classList.contains('show') && !!$('toast').textContent };"""
+        tick777 = '[data-hook="tasks-row"][data-line="batch:p0001|2027-03-17"] [data-hook="tasks-tick"]'
+        held = []
+        for typed in ("40", "", "-5", "80"):
+            pp.locator('[data-hook="tasks-seed-input"]').fill(typed)
+            js(pp, "document.activeElement.blur(); $('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
+            pp.locator(tick777).click()
+            settle(pp)
+            held.append({"typed": typed, **js(pp, HELD)})
+            if held[-1]["done"]: break
+        check(f"#777 phone {w777} px: the round tick waits while the open box holds another amount, blank or -5",
+              len(held) == 4 and all(h["done"] is None and h["onHand"] == 100 and h["box"] == h["typed"] and h["focus"] and h["said"] and not h["cal"] for h in held[:3]), held)
+        check(f"#777 phone {w777} px: with the box holding the planned 80 the round tick records it at one press",
+              len(held) == 4 and held[3]["done"] == "2027-03-17" and held[3]["onHand"] == 20, held)
+        if held[-1]["done"]:
+            js(pp, "A.undo(); return null;")
+            settle(pp)
+        if pp.locator('[data-hook="tasks-seed-cancel"]').count():
+            pp.locator('[data-hook="tasks-seed-cancel"]').click()
+            settle(pp)
+        if not pp.locator('[data-hook="tasks-adjust-seed"]').count():
+            pp.locator('[data-hook="tasks-row"][data-line="batch:p0001|2027-03-17"] [data-hook="tasks-open"]').click()
+            settle(pp)
+
         # Record 40 on phone, verify reload (when persistent), Undo, and take-back
         pp.locator('[data-hook="tasks-adjust-seed"]').click()
         settle(pp)
@@ -1353,6 +1381,73 @@ def run(pw):
     check("#777 phone late + multi-planting: late sowing asks its day (Escape cancels), and 25 shares as 6 + 19 whole seeds leaving 75 (Undo -> 100)",
           cal_open and after_esc == 100 and shared["q1"] == 6 and shared["q2"] == 19 and shared["left"] == 75 and shared_undo == 100,
           {"cal_open": cal_open, "after_esc": after_esc, "shared": shared, "shared_undo": shared_undo})
+
+    def open_box(key, typed=None):
+        if not pm.locator('[data-hook="tasks-adjust-seed"]').count() or js(pm, "const r = hook('tasks-adjust-seed').closest('.tk-row'); return r.dataset.line;") != key:
+            pm.locator(f'[data-hook="tasks-row"][data-line="{key}"] [data-hook="tasks-open"]').click()
+            settle(pm)
+        if not pm.locator('[data-hook="tasks-seed-input"]').count():
+            pm.locator('[data-hook="tasks-adjust-seed"]').click()
+            settle(pm)
+        if typed is not None:
+            pm.locator('[data-hook="tasks-seed-input"]').fill(typed)
+    def press_all(key):
+        js(pm, "document.activeElement.blur(); $('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
+        pm.locator(f'[data-hook="tasks-mark-all"][data-keys*="{key}"]').click()
+        settle(pm)
+        return js(pm, """const inp = hook('tasks-seed-input'), keys = JSON.parse(document.querySelector('[data-hook="tasks-mark-all"][data-keys*="' + arg + '"]')?.dataset.keys || '[]');
+          return { open: V.tasks().filter(t => keys.includes(t.key) && t.state === 'open').length, of: keys.length, box: inp ? inp.value : null, focus: !!inp && document.activeElement === inp, cal: !$('tkPop').hidden, said: $('toast').classList.contains('show') && !!$('toast').textContent };""", key)
+
+    # Today's Mark all done waits for another amount in an open box; with the plan's own, or the box closed, it is one press
+    today777 = "batch:p0042|2027-03-18"
+    open_box(today777)
+    plan777 = pm.locator('[data-hook="tasks-seed-input"]').input_value()
+    open_box(today777, str(int(plan777) + 1))
+    all_held = press_all(today777)
+    check("#777 phone: Mark all done waits while an open box holds another amount than the plan's",
+          all_held["of"] == 3 and all_held["open"] == 3 and all_held["box"] == str(int(plan777) + 1) and all_held["focus"] and all_held["said"] and not all_held["cal"], all_held)
+    one_press = []
+    for how in ("planned", "closed"):
+        if how == "planned": open_box(today777, plan777)
+        js(pm, "$('toast').textContent = ''; return null;")
+        pm.locator(f'[data-hook="tasks-mark-all"][data-keys*="{today777}"]').click()
+        settle(pm)
+        one_press.append(js(pm, "return V.tasks().filter(t => ['batch:p0042|2027-03-18', 'batch:p0118|2027-03-18', 'batch:p0117|2027-03-18'].includes(t.key) && t.state === 'open').length;"))
+        js(pm, "A.undo(); return null;")
+        settle(pm)
+    check("#777 phone: Mark all done keeps its one press with the box holding the planned amount or closed", one_press == [0, 0], one_press)
+
+    # The Late group's Mark all done waits too, before its calendar opens
+    late777 = "batch:p0043|2027-03-14"
+    open_box(late777, "25")
+    late_held = press_all(late777)
+    check("#777 phone: the late Mark all done opens no calendar while an open box holds a typed amount",
+          not late_held["cal"] and late_held["box"] == "25" and late_held["focus"] and late_held["said"], late_held)
+    if late_held["cal"]:
+        pm.keyboard.press("Escape")
+        settle(pm)
+
+    # One planting of the shared row recorded elsewhere: a typed total (in the calendar or still in the box) is not put on the other
+    # p0084 (123 planned) is the one recorded: the row keeps its key, which is p0043's
+    js(pm, "A.editStock('Dapple Brook 100 more', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:v_named_q3r895', unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, ctx), 'Dapple Brook'); return null;")
+    settle(pm)
+    ELSEWHERE = "A.recordWork([{ id: 'p0084', kind: LRFSeedLib.sowing(S.engine, S.engine.planting('p0084')).kind }], { date: now }); return null;"
+    AFTER = "return { cal: !$('tkPop').hidden, box: !!hook('tasks-seed-input'), other: LRFSeedLib.sowing(S.engine, S.engine.planting('p0043')).done || null, onHand: (A.stockNow()['v:v_named_q3r895|seeds'] || {}).onHand };"
+    for where in ("calendar", "box"):
+        open_box(late777, "25")
+        if where == "calendar":
+            pm.locator('[data-hook="tasks-seed-record"]').click()
+            settle(pm)
+        js(pm, ELSEWHERE)
+        settle(pm)
+        gone = js(pm, AFTER)
+        check(f"#777 phone: a shared row's planting recorded elsewhere closes the {where} holding a typed total, and only that planting's 123 are taken",
+              not gone["cal"] and not gone["box"] and gone["other"] is None and gone["onHand"] == 77, gone)
+        if gone["cal"]:
+            pm.keyboard.press("Escape")
+            settle(pm)
+        js(pm, "A.undo(); return null;")
+        settle(pm)
     bm.close()
 
 with sync_playwright() as pw:

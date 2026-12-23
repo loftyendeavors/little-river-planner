@@ -612,6 +612,18 @@
     return t.line.stockUnit === 'g' ? round6(sum) : Math.round(sum);
   };
   const rowStock = t => ({ key: t.line.stockKey, stockUnit: t.line.stockUnit, unit: t.line.unit, variety: t.line.variety, crop: t.line.crop, estimate: rowPlanned(t) });
+  // the plantings a typed total is for: when they change (one recorded on another device), the box or calendar holding it closes
+  const openIds = t => (t.line.open || []).map(m => m.p.id).join(' ');
+  /** An amount left in an open box is not passed over: the tick and Mark all done wait for Record or Cancel (#777). */
+  function seedWaiting(rows) {
+    const t = ui.adjust && rows.find(x => x.key === ui.adjust.key), inp = t && listHost().querySelector('[data-seed-adjust-input]');
+    if (!inp) return false;
+    const rs = rowStock(t), r = SL.typedAmount(rs, ui.adjust.value);
+    if (r.ok && r.value === rs.estimate) return false;
+    inp.focus();
+    UI.toast(r.ok ? `${seedQtyText(r.value, rs.unit)} typed and not recorded. Press Record or Cancel first.` : `${r.why} Then press Record, or press Cancel.`);
+    return true;
+  }
   function seedItems(t, seedQty) {
     if (seedQty == null) return t.items();
     const open = t.line.open || [];
@@ -654,6 +666,7 @@
       note, planBtn);
   }
   function rowEl(t, stock, now) {
+    if (ui.adjust && ui.adjust.key === t.key && ui.adjust.ids !== openIds(t)) ui.adjust = null;
     const l = t.line, open = isOpen(t), late = open && t.due < now ? diff(now, t.due) : 0, shown = open && ui.open === t.key;
     const isOut = t.id === 'out';
     const labelWho = isOut ? outPlace(l) : l.name;
@@ -1174,6 +1187,7 @@
   /** A tick: at once when the task is not late, with the row struck through and folded away first; a late task is asked its day. */
   function tick(t, row) {
     if (!isOpen(t)) { if (completion) render(); takeBack(t); return; }
+    if (seedWaiting([t])) return;
     const now = App.today();
     if (t.due < now) { openPop('done', t); return; }
     if (diff(t.due, now) >= AHEAD_ASK) { openPop('ahead', t); return; }
@@ -1219,7 +1233,7 @@
   }
   function markAll(keys, el) {
     const list = keys.map(byKey).filter(t => t && isOpen(t)), now = App.today();
-    if (!list.length) return;
+    if (!list.length || seedWaiting(list)) return;
     if (list.some(t => t.due < now)) { openPop('all', null, el && el.id, list.map(t => t.key)); return; }
     ui.open = null; ui.adjust = null; finishAll(list.map(t => t.key), now);
   }
@@ -1302,7 +1316,7 @@
     const bench = anchor === 'bnDate';   // the calendar of the Nursery's benches: the day picked is the day they are drawn on
     const at = bench ? E.d2s(App.state.date) : mode === 'go' ? (ui.day || ui.week) : mode === 'delay' ? (t.due > now ? t.due : now) : now, view = d(at < first && mode === 'delay' ? first : at);
     const back = focusMark(listHost());   // where the keyboard was, given back when the answer is in
-    ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, seedQty: seedQty == null ? null : seedQty, y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
+    ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, seedQty: seedQty == null ? null : seedQty, seedIds: seedQty == null ? null : openIds(t), y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
     const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
@@ -1338,7 +1352,7 @@
     let alive = true;
     if (p.key) {
       const t = byKey(p.key);
-      alive = !!(t && isOpen(t) && t.due === p.due && rowOf(p.key));
+      alive = !!(t && isOpen(t) && t.due === p.due && rowOf(p.key) && (p.seedQty == null || openIds(t) === p.seedIds));
     } else if (p.mode === 'all') {
       const left = (p.keys || []).filter(k => {
         const t = byKey(k);
@@ -1860,7 +1874,7 @@
     }
     else if (act === 'adjust-seed') {
       if (t && canAdjustSeed(t)) {
-        ui.adjust = ui.adjust && ui.adjust.key === t.key ? null : { key: t.key, value: String(rowPlanned(t)) };
+        ui.adjust = ui.adjust && ui.adjust.key === t.key ? null : { key: t.key, ids: openIds(t), value: String(rowPlanned(t)) };
         render();
         const inp = ui.adjust && listHost().querySelector('[data-seed-adjust-input]');
         if (inp) { inp.focus({ preventScroll: true }); inp.select(); }
