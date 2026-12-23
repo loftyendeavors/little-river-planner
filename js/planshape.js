@@ -876,6 +876,10 @@
       }
       for (const [key, week] of entriesOf(book, 'weeks')) {
         for (const part of ['read', 'call', 'intent']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);
+        const move = isObj(week.intent) ? week.intent.move : null;
+        if (given(move) && !(isObj(move) && ['climate', 'water', 'feed', 'hand'].includes(move.lever) && [1, -1].includes(move.dir) && move.id && move.crop)) {
+          note(`${where}.weeks.${key}.intent.move`, 'a week’s move that does not read as one');
+        }
       }
     }
     for (const [where, of] of SALES) {

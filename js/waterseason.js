@@ -948,7 +948,10 @@
     return null;
   }
 
-  function steerTitleFor(intent, method) {
+  function steerTitleFor(intent, method, way) {
+    if (way) {
+      return way.label;
+    }
     if (intent.label) {
       return String(intent.label);
     }
@@ -995,8 +998,10 @@
     return '';
   }
 
-  function collectSteers(book, gardenId, planYear, method) {
+  function collectSteers(eng, book, gardenId, planYear, method) {
     const F = node ? require('./farmcore.js') : root.LRFCore;
+    const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
+    const K = node ? require('./walklog.js') : root.LRFWalkLog;
     const weeksMap = isObj(book && book.weeks) ? book.weeks : {};
     const list = Object.values(weeksMap)
       .filter(function (rec) {
@@ -1006,6 +1011,11 @@
         return a.week.localeCompare(b.week);
       });
 
+    // a kept move is judged as the engine judges it, so the season never says one worked that the engine has ruled out
+    const judged = new Map(F.judgeMoves(eng, gardenId, A.movesOf(list), K.walks(book, gardenId).map(K.checkinOf)).map(function (m) {
+      return [m.week, m.answered];
+    }));
+
     const out = [];
     for (let i = 0; i < list.length; i++) {
       const rec = list[i];
@@ -1013,7 +1023,8 @@
       if (!intent) {
         continue;
       }
-      const hasMove = Boolean((intent.lever && intent.direction) || (intent.pace && intent.paceLever));
+      const move = isObj(intent.move) ? intent.move : null;
+      const hasMove = Boolean(move || (intent.lever && intent.direction) || (intent.pace && intent.paceLever));
       if (!hasMove) {
         continue;
       }
@@ -1025,7 +1036,10 @@
         continue;
       }
       let verdict = formatVerdictWord(rec.outcome || rec.verdict);
-      if (!verdict && F && typeof F.answered === 'function') {
+      if (!verdict && move) {
+        const ans = judged.get(rec.week);
+        verdict = ans === true ? 'Worked' : ans === false ? 'No change' : '';
+      } else if (!verdict && F && typeof F.answered === 'function') {
         const nextWithRead = list.slice(i + 1).find(function (nextRec) {
           return isObj(nextRec.read) && (Number.isFinite(nextRec.read.score) || Number.isFinite(nextRec.read.paceScore));
         });
@@ -1039,7 +1053,7 @@
         }
       }
       const zoneIds = [];
-      if (intent.lever === 'water' && isObj(rec.changes)) {
+      if ((move || intent).lever === 'water' && isObj(rec.changes)) {
         const keys = Object.keys(rec.changes);
         for (let k = 0; k < keys.length; k++) {
           const parts = keys[k].split('|');
@@ -1051,9 +1065,9 @@
       out.push({
         week: rec.week,
         date: monday,
-        title: steerTitleFor(intent, method),
+        title: steerTitleFor(intent, method, move && F.moveWay(move.id)),
         verdict: verdict,
-        lever: intent.lever || intent.paceLever || '',
+        lever: (move || intent).lever || intent.paceLever || '',
         zoneIds: zoneIds
       });
     }
@@ -1565,7 +1579,7 @@
     }) : [];
     const placements = Q && typeof Q.activePlacements === 'function' ? Q.activePlacements(book) : [];
     const houseMethod = zoneSpecs[0] && zoneSpecs[0].occupants[0] ? zoneSpecs[0].occupants[0].method : 'soil';
-    const allSteers = collectSteers(book, garden.id, planYear, houseMethod);
+    const allSteers = collectSteers(eng, book, garden.id, planYear, houseMethod);
 
     const outZones = [];
     for (let i = 0; i < zoneSpecs.length; i++) {

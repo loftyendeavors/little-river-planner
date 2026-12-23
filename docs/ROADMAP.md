@@ -44,7 +44,7 @@ These use other files than the steering work, so they run beside it and never wa
 |---|---|---|---|
 | 1 | #927, #800 | A repaired zone released on the right Monday; the week sized to end Sunday in Ideal | **merged Dec 21** (#965, #973) |
 | 2 | #1008 | House forecasts start from the last day and are shown only where they beat "same as yesterday" | **merged Dec 21** |
-| 3 | **#1011** | One move a house a week. The older rule goes; targets, summary, sizing and season record follow the one that stays. Starts when #1043, which also changes `js/farmcore.js`, has merged | Jan 8 |
+| 3 | **#1011** | One move a house a week. The older rule is gone; targets, summary, sizing and season record follow the one that stays | **merged Dec 23** |
 | 4 | **#1012** | The engine gets every reading the farm has, the bag drain first | Jan 15 |
 | 5 | #801, #928 | Meters on their own scale; one "too wet" line. One after the other | Jan 22 |
 | 6 | #702 | Every zone's week for one approval, which also keeps the week's move in the season record | Jan 29 |
