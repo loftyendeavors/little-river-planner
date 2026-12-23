@@ -240,6 +240,11 @@
       if (bad) {
         out.push({ level: 'hold', where, what: 'has greenhouse equipment that is not kept by house and thing' });
       }
+      // #824: what was worked by hand, one change a key (js/climatehand.js)
+      if (isObj(map) && Object.values(map).some(house => isObj(house) && house.log != null && (!isObj(house.log) ||
+        Object.values(house.log).some(c => !isObj(c) || ['at', 'kind', 'end', 'by'].some(k => c[k] !== null && typeof c[k] === 'object'))))) {
+        out.push({ level: 'hold', where, what: 'has a greenhouse door record that is not kept change by change' });
+      }
     }
     for (const [where, of] of CROP_TARGETS) {
       const map = of(plan);

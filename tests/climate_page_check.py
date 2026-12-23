@@ -55,6 +55,7 @@ service = {
     "can_extra": [],
     "pilot": {},
     "season": "ok",
+    "weather": None,
 }
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
 
@@ -200,7 +201,7 @@ def reply(route, path, query=""):
             return route.fulfill(status=502, content_type="application/json", body=json.dumps({"error": "The greenhouse service did not answer."}))
         body = settings(ask["house"])
     elif path == "/houses/weather":
-        body = None
+        body = service["weather"]
     elif path == "/houses/season":
         if service["season"] != "ok":
             return route.fulfill(status=service["season"], content_type="application/json", body=json.dumps({"error": "Nothing is served at that address."}))
@@ -1041,6 +1042,52 @@ with sync_playwright() as pw:
     dear = gas_a()
     check("on propane House A's gas reads Not said, never a figure, and nothing was sent", "Cost: Not said" in dear and "$24" not in dear and not service["sent"] and not errors, [dear[-500:], service["sent"], errors[:2]])
     context.close()
+
+    # doors worked by hand (#824): marked on a house's Controls, kept with the plan, said on All houses, and nothing sent
+    service["sent"].clear()
+    context, page = opened()
+    show(page, "51°")
+    all_houses = "() => document.querySelector('#clCards .cl-card[data-id=a]').innerText"
+    unmarked = page.evaluate(all_houses)
+    open_house_controls(page, "House A")
+    hand = "() => document.querySelector('.cl-house [data-hook=climate-hand]').innerText"
+    kept = "() => Object.values((((LRFApp.state.plan.lrfNext || {}).houses || {}).a || {}).log || {}).map(c => [c.end, c.far, c.by])"
+    def door(at):
+        page.evaluate("at => document.querySelector(`.cl-house [data-at=\"${at}\"]`).click()", at)
+        page.clock.run_for(500)
+    first = page.evaluate(hand)
+    door("north.0.5")
+    marked = [page.evaluate(kept), page.evaluate(hand), page.evaluate("() => document.querySelector('.cl-house [data-hook=climate-shut] small').textContent")]
+    door("north.undo")
+    check("a door marked half open is kept with house, end, how far and whose it was, is named on Close up the house, and Undo takes it back",
+          marked[0] == [["north", 0.5, "hand"]] and "you, 9:30\u00a0am" in marked[1] and "north door" in marked[2].lower() and page.evaluate(kept) == [], [first, marked])
+    door("south.picture")
+    page.evaluate("() => document.querySelector('.cl-house [data-at=\"north.picture\"]').focus()")
+    page.keyboard.press("ArrowRight")
+    page.clock.run_for(500)
+    pressed = sorted(page.evaluate(kept))
+    page.evaluate("() => document.querySelector('[data-hook=climate-close]').click()")
+    page.clock.run_for(1500)
+    said_all = page.evaluate(all_houses)
+    check("the picture and the arrow keys move a door, All houses says how a marked house's doors are and nothing of an unmarked one, and nothing was sent",
+          pressed == [["north", 0.5, "hand"], ["south", 1, "hand"]] and "Door" not in unmarked and "north half open, south open" in said_all and not service["sent"] and not errors,
+          [pressed, unmarked, said_all, service["sent"], errors[:2]])
+    context.close()
+
+    # a cold night ahead (#824): a door left half open is to be shut, said on the house's page and on All houses
+    service["weather"] = {"cols": ["t", "tempF", "gustMph", "windMph"], "hours": [[(NOW + timedelta(hours=i)).isoformat(), 28 if 8 <= i <= 22 else 45, 10, 5] for i in range(-2, 48)]}
+    context, page = opened()
+    show(page, "51°")
+    open_house_controls(page, "House A")
+    door("north.0.5")
+    on_house = page.evaluate(hand)
+    page.evaluate("() => document.querySelector('[data-hook=climate-close]').click()")
+    page.clock.run_for(1500)
+    said_all = page.evaluate(all_houses)
+    check("a door left half open with a night under 40 °F ahead: Shut the north door, on the house's Controls and on All houses",
+          "Shut the north door" in on_house and "28\u00a0°F forecast tonight" in on_house and "Shut the north door" in said_all and not service["sent"], [on_house, said_all])
+    context.close()
+    service["weather"] = None
 
     # what one browser held of the houses (#1046): into the plan once, then dropped; with Climate off, or no greenhouse service, nothing is written
     remembered = """{ localStorage.setItem('lrf-next:climate-equipment', JSON.stringify({ a: { heater: { btu: 200000 }, shutter: { cfm: 4000 } } })); localStorage.setItem('lrf-next:climate-free-outputs', JSON.stringify({ glass: { c2: true } })); }"""
