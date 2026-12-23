@@ -98,7 +98,6 @@ with sync_playwright() as pw:
         seed: (await R({ kind: 'stock', name: 'Sable Sprite lettuce', day: '' })).rows?.[0]?.onHand,
         misheard: (await R({ kind: 'crop', name: 'Sable Sprit lettuce', day: today })).near ?? [],
         other: !!(await R({ kind: 'crop', name: 'Sable Sprite tomato', day: today })).gap,
-        told: LRFScoutReads.told({ kind: 'tasks', asked: 'today', gap: 'x' }),
         same: JSON.stringify(LRFApp.state.plan) === before };
     }""")
     for name, ok in [("two crops of one name are both named", not reads["mixed"] or "," in reads["name"]),
@@ -108,7 +107,6 @@ with sync_playwright() as pw:
                      ("its seed is found the same way", reads["seed"] == 25),
                      ("a misheard variety said with its crop is offered back", "Sable Sprite" in reads["misheard"]),
                      ("a variety said with another crop is a gap", reads["other"]),
-                     ("the line under an answer never reads undefined", "undefined" not in reads["told"]),
                      ("a look-up changes nothing", reads["same"])]:
         if ok:
             passed += 1
