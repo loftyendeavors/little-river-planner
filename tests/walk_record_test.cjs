@@ -1074,11 +1074,41 @@ check('#1090 two devices: offline edit never erases grower name or keep-unknown 
   // Single-device failed or waiting retry after an answer keeps the answer intact.
   const retryFailed = K.suggest(answeredA, A1, JUNE28, { find: 'unk-sync', state: 'failed', at: atB(9, 9) });
   const retryWaiting = K.suggest(answeredA, A1, JUNE28, { find: 'unk-sync', state: 'waiting', at: atB(9, 10) });
+
+  // Opus round 2 finding 1: name() / keepUnknown against problem() code change in both time orders + no-base conflict.
+  const phoneLaterCode = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', at: '2027-06-29T11:00:00.000Z'
+  });
+  const phoneEarlierCode = K.problem(start, A1, JUNE28, {
+    id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', at: '2027-06-29T09:30:00.000Z'
+  });
+  const laterCodeWins = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'leafMold' && r.severity === 'patches' && !r.namedAt && !r.namedBy && !r.keptUnknown;
+  };
+  const laterNameWinsOverCode = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'septoria' && r.namedBy === 'grower' && r.namedAt === '2027-06-29T10:00:00.000Z' && r.severity === 'patches';
+  };
+  const laterKeepWinsOverCode = b => {
+    const r = b.walks[WALK_A_JUN28].problems['unk-sync'];
+    return r.code === 'unknown' && r.keptUnknown === true && r.namedBy === 'grower' && r.severity === 'patches';
+  };
+  const codeLaterVsName = [bothWays(start, laptopName, phoneLaterCode, laterCodeWins), bothWays(start, laptopName, phoneLaterCode, laterCodeWins, asFile)];
+  const codeLaterVsKeep = [bothWays(start, laptopKeep, phoneLaterCode, laterCodeWins), bothWays(start, laptopKeep, phoneLaterCode, laterCodeWins, asFile)];
+  const codeEarlierVsName = [bothWays(start, laptopName, phoneEarlierCode, laterNameWinsOverCode), bothWays(start, laptopName, phoneEarlierCode, laterNameWinsOverCode, asFile)];
+  const codeEarlierVsKeep = [bothWays(start, laptopKeep, phoneEarlierCode, laterKeepWinsOverCode), bothWays(start, laptopKeep, phoneEarlierCode, laterKeepWinsOverCode, asFile)];
+  // Without a common base, differing codes where only one side has namedAt record a conflict.
+  const noBaseJoin = M.merge(withBook(BARE), withBook(laptopName), withBook(phoneLaterCode));
+  const noBaseConflict = noBaseJoin.report.items.some(i => i.kind === 'same-box' && i.path.includes('unk-sync'));
   return [
     orderA.every(r => r[0]) && orderB.every(r => r[0]) && orderKeep[0]
     && ansVsFailed.every(r => r[0]) && ansVsWaiting[0] && laterAnswerWins[0]
-    && keepAnswer(retryFailed) && keepAnswer(retryWaiting),
-    { orderA, orderB, orderKeep, ansVsFailed, ansVsWaiting, laterAnswerWins }
+    && keepAnswer(retryFailed) && keepAnswer(retryWaiting)
+    && codeLaterVsName.every(r => r[0]) && codeLaterVsKeep.every(r => r[0])
+    && codeEarlierVsName.every(r => r[0]) && codeEarlierVsKeep.every(r => r[0])
+    && noBaseConflict,
+    { orderA, orderB, orderKeep, ansVsFailed, ansVsWaiting, laterAnswerWins, codeLaterVsName, codeLaterVsKeep, codeEarlierVsName, codeEarlierVsKeep, noBaseConflict }
   ];
 });
 

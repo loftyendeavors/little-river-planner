@@ -1762,12 +1762,20 @@
     else if (baseOk && same(tName, sName) && !same(mName, sName)) nameWin = m;
     else if (same(mName, tName)) nameWin = t;
     else {
-      const mMs = namedAtMs(m);
-      const tMs = namedAtMs(t);
-      if (mMs !== null && tMs !== null && mMs !== tMs) nameWin = mMs > tMs ? m : t;
-      else if (mMs !== null && tMs === null) nameWin = m;
-      else if (mMs === null && tMs !== null) nameWin = t;
-      else {
+      const mNamed = namedAtMs(m);
+      const tNamed = namedAtMs(t);
+      const mMs = mNamed !== null ? mNamed : (baseOk && m.code !== s.code ? takenAt(m) : null);
+      const tMs = tNamed !== null ? tNamed : (baseOk && t.code !== s.code ? takenAt(t) : null);
+      if (!baseOk && m.code !== t.code && (mNamed === null) !== (tNamed === null)) {
+        said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+        nameWin = t;
+      } else if (mMs !== null && tMs !== null && mMs !== tMs) {
+        nameWin = mMs > tMs ? m : t;
+      } else if (mMs !== null && tMs === null) {
+        nameWin = m;
+      } else if (mMs === null && tMs !== null) {
+        nameWin = t;
+      } else {
         said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
         nameWin = t;
       }

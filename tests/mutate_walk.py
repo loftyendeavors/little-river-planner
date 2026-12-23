@@ -244,6 +244,10 @@ faults = {
          "'lrfNext.waterFeed.walks.*.suggestions.*': joinSuggestion,",
          "'lrfNext.waterFeed.walks.*.suggestions.*': joinLater,",
          "#1090 two devices"),
+        ("an earlier name erases a later problem code change", "merge.js",
+         "const mMs = mNamed !== null ? mNamed : (baseOk && m.code !== s.code ? takenAt(m) : null);",
+         "const mMs = mNamed;",
+         "#1090 two devices"),
     ],
     "page": [
         ("a walk's photo is dropped as no variety's", "appsave.js",
