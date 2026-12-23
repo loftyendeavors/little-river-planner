@@ -4,7 +4,7 @@
  * Rules only: no screen code here.
  *   id     walk|<gardenId>|<day>|<key>   so two phones finishing one walk write one job
  *   from   { walk, key }                 set once when kept; tick and rewording merge as usual
- *   keys   move:<way id>, work:<job id>:<crop>, sign:shoot, find:<find id>, sample:<find id>,
+ *   keys   move:<way id>:<crop>, work:<job id>:<crop>, sign:shoot, find:<find id>, sample:<find id>,
  *          soil:<bedId>|<spot>, roots:<crop>, set:<crop>, drain:<crop>, name:<find id>
  * Leaks keep the To do js/walklog.js leak() already makes.
  */
@@ -189,9 +189,11 @@
       return null;
     }
     const leadCrop = isObj(week) && isObj(week.move) && isObj(week.move.lead) ? text(week.move.lead.crop) : '';
-    const crop = text(move.cropLabel) || text(move.crop) || leadCrop;
+    const moveCrop = text(move.crop) || leadCrop;
+    const crop = text(move.cropLabel) || moveCrop;
     const note = text(move.note) || ('This week’s move' + (crop ? ', ' + crop : ''));
-    return { key: 'move:' + id, text: words, note, bedId: text(move.bedId) || null };
+    const key = moveCrop ? 'move:' + id + ':' + moveCrop : 'move:' + id;
+    return { key, text: words, note, bedId: text(move.bedId) || null };
   }
 
   /** Jobs this walk gives today, in order: [{ key, text, note, bedId }]. Leaks keep their existing To do. */
@@ -357,22 +359,43 @@
     return out;
   }
 
-  /** Write today's walk jobs into waterFeed.tasks on Finish. Skips keys open from earlier walks; prunes unticked jobs no longer given today; never changes or removes a ticked job. */
+  function isGrowerEdited(row) {
+    if (!isObj(row) || !isObj(row.body)) {
+      return false;
+    }
+    if (!given(row.body.autoText)) {
+      return true;
+    }
+    return text(row.body.text) !== text(row.body.autoText) || text(row.body.note) !== text(row.body.autoNote);
+  }
+
+  function differsFrom(row, words, note, bedId) {
+    const body = mapOf(row && row.body);
+    return text(body.text) !== words || text(body.note) !== note || (text(body.bedId) || null) !== bedId;
+  }
+
+  /** Write today's walk jobs into waterFeed.tasks on Finish. Keeps open earlier jobs under their original day (updating unedited instructions if they changed), prunes unticked dropped jobs from today, and never changes or removes a ticked job. */
   function keepJobs(book, gardenId, day, rows, at) {
     const walkKey = K.keyOf(gardenId, day);
     if (!Array.isArray(rows)) {
       throw Error('Choose the walk jobs to keep.');
     }
     const prefix = 'walk|' + walkKey + '|';
-    const openEarlierKeys = new Set();
+    const earlierOpenByKey = new Map();
     for (const row of Object.values(mapOf(book && book.tasks))) {
-      if (!isObj(row) || !isObj(row.from) || isTicked(row)) {
+      if (!isObj(row) || !isObj(row.body) || !isObj(row.from) || isTicked(row)) {
         continue;
       }
       const origin = parseWalk(row.from.walk);
       if (origin && origin.gardenId === gardenId && origin.day < day && given(row.from.key)) {
-        openEarlierKeys.add(text(row.from.key));
+        const k = text(row.from.key);
+        const list = earlierOpenByKey.get(k) || [];
+        list.push({ origin, row });
+        earlierOpenByKey.set(k, list);
       }
+    }
+    for (const list of earlierOpenByKey.values()) {
+      list.sort((a, b) => a.origin.day.localeCompare(b.origin.day) || String(a.row.id).localeCompare(String(b.row.id)));
     }
 
     let next = book || {};
@@ -386,28 +409,39 @@
       if (!key || !words) {
         throw Error('A task needs words.');
       }
-      if (openEarlierKeys.has(key)) {
+      const note = text(item.note);
+      const bedId = text(item.bedId) || null;
+      const earlierList = earlierOpenByKey.get(key);
+      if (earlierList && earlierList.length) {
+        for (const entry of earlierList) {
+          const cur = mapOf(next.tasks)[entry.row.id];
+          if (isObj(cur) && !isTicked(cur) && !isGrowerEdited(cur) && differsFrom(cur, words, note, bedId)) {
+            next = K.task(next, { id: cur.id, text: words, note, bedId, autoText: words, autoNote: note, at });
+          }
+        }
         continue;
       }
       const id = jobId(gardenId, day, key);
       wanted.add(id);
       const existing = mapOf(next.tasks)[id];
       if (isObj(existing)) {
-        // Never change a ticked job, and keep any words the grower already edited on today's job.
+        if (!isTicked(existing) && !isGrowerEdited(existing) && differsFrom(existing, words, note, bedId)) {
+          next = K.task(next, { id, text: words, note, bedId, autoText: words, autoNote: note, at });
+        }
         continue;
       }
       const fields = {
         id,
         text: words,
+        note,
+        autoText: words,
+        autoNote: note,
         gardenId,
-        bedId: text(item.bedId) || null,
+        bedId,
         date: day,
         from: { walk: walkKey, key },
         at
       };
-      if (text(item.note)) {
-        fields.note = text(item.note);
-      }
       next = K.task(next, fields);
     }
 
@@ -425,7 +459,7 @@
     return next;
   }
 
-  /** What "What got done?" lists: open walk jobs before `day` (oldest first), then grower's own open To dos for the house. Leaves out leaks with their own open card. */
+  /** What "What got done?" lists: open walk jobs before `day` (oldest first, collapsing duplicate copies by key), then grower's own open To dos for the house. Leaves out leaks with their own open card. */
   function dueJobs(book, gardenId, day) {
     K.keyOf(gardenId, day);
     const openLeakIds = new Set();
@@ -436,7 +470,7 @@
         }
       }
     }
-    const fromWalks = [];
+    const walksByKey = new Map();
     const own = [];
     for (const row of Object.values(mapOf(book && book.tasks))) {
       if (!isObj(row) || !isObj(row.body) || isTicked(row)) {
@@ -446,27 +480,32 @@
         continue;
       }
       const body = row.body;
-      const inHouse = body.gardenId === gardenId || (isObj(row.from) && typeof row.from.walk === 'string' && row.from.walk.startsWith(gardenId + '|'));
+      const origin = isObj(row.from) && given(row.from.walk) ? parseWalk(row.from.walk) : null;
+      const inHouse = body.gardenId === gardenId || (origin && origin.gardenId === gardenId);
       if (!inHouse) {
         continue;
       }
-      if (isObj(row.from) && given(row.from.walk)) {
-        const origin = parseWalk(row.from.walk);
-        if (origin && origin.gardenId === gardenId && origin.day < day) {
-          fromWalks.push({ sortDay: origin.day, task: K.taskOf(row) });
+      if (origin) {
+        if (origin.gardenId === gardenId && origin.day < day && given(row.from.key)) {
+          const k = text(row.from.key);
+          const prev = walksByKey.get(k);
+          if (!prev || origin.day < prev.sortDay || (origin.day === prev.sortDay && String(row.id).localeCompare(String(prev.task.id)) < 0)) {
+            walksByKey.set(k, { sortDay: origin.day, task: K.taskOf(row) });
+          }
         }
       } else if (!given(row.created) || row.created <= day) {
         own.push({ sortDay: text(row.created), task: K.taskOf(row) });
       }
     }
+    const fromWalks = [...walksByKey.values()];
     fromWalks.sort((a, b) => a.sortDay.localeCompare(b.sortDay) || a.task.id.localeCompare(b.task.id));
     own.sort((a, b) => a.sortDay.localeCompare(b.sortDay) || a.task.id.localeCompare(b.task.id));
     return fromWalks.map(x => x.task).concat(own.map(x => x.task));
   }
 
-  /** Ticked `work:<job id>:<crop>` jobs for a house (or all houses), in the shape js/walklog.js job() keeps. */
+  /** Ticked `work:<job id>:<crop>` jobs for a house (or all houses), counting overlapping offline copies once, in the shape js/walklog.js job() keeps. */
   function jobReplies(book, gardenId) {
-    const out = [];
+    const groups = new Map();
     for (const row of Object.values(mapOf(book && book.tasks))) {
       if (!isObj(row) || !isObj(row.from) || !isTicked(row)) {
         continue;
@@ -475,11 +514,10 @@
       if (!key.startsWith('work:')) {
         continue;
       }
-      if (given(gardenId)) {
-        const inHouse = mapOf(row.body).gardenId === gardenId || (typeof row.from.walk === 'string' && row.from.walk.startsWith(gardenId + '|'));
-        if (!inHouse) {
-          continue;
-        }
+      const origin = parseWalk(row.from.walk);
+      const house = (origin && origin.gardenId) || text(mapOf(row.body).gardenId);
+      if (given(gardenId) && house !== gardenId && mapOf(row.body).gardenId !== gardenId) {
+        continue;
       }
       const rest = key.slice('work:'.length);
       const idx = rest.indexOf(':');
@@ -488,7 +526,26 @@
       }
       const id = rest.slice(0, idx);
       const crop = rest.slice(idx + 1);
-      out.push({ id, crop, reply: 'done', date: row.tick.on });
+      const originDay = (origin && origin.day) || text(row.created) || row.tick.on;
+      const gKey = house + '|' + id + '|' + crop;
+      const list = groups.get(gKey) || [];
+      list.push({ id, crop, originDay, date: row.tick.on });
+      groups.set(gKey, list);
+    }
+    const out = [];
+    for (const list of groups.values()) {
+      list.sort((a, b) => a.originDay.localeCompare(b.originDay) || a.date.localeCompare(b.date));
+      let lastEnd = '';
+      for (const cur of list) {
+        if (lastEnd && cur.originDay <= lastEnd) {
+          if (cur.date > lastEnd) {
+            lastEnd = cur.date;
+          }
+          continue;
+        }
+        out.push({ id: cur.id, crop: cur.crop, reply: 'done', date: cur.date });
+        lastEnd = cur.date;
+      }
     }
     out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id) || a.crop.localeCompare(b.crop));
     return out;

@@ -947,7 +947,23 @@
   }
 
   // ── his tasks ──
-  const BODY = ['text', 'note', 'gardenId', 'bedId', 'due', 'who', 'photo'];
+  const BODY = ['text', 'note', 'autoText', 'autoNote', 'gardenId', 'bedId', 'due', 'who', 'photo'];
+  function walkJobOrigin(row) {
+    if (!isObj(row) || !isObj(row.from) || typeof row.from.walk !== 'string' || typeof row.from.key !== 'string') {
+      return null;
+    }
+    const idx = row.from.walk.lastIndexOf('|');
+    if (idx <= 0) {
+      return null;
+    }
+    const gardenId = row.from.walk.slice(0, idx);
+    const day = row.from.walk.slice(idx + 1);
+    const key = text(row.from.key);
+    if (!gardenId || !A.dayOf(day) || !key) {
+      return null;
+    }
+    return { gardenId, day, key };
+  }
   /** A new task, or new words on one already there. `id` comes from the planner's id maker. */
   function task(book, fields) {
     const id = need(fields.id, 'an id for the task');
@@ -955,13 +971,15 @@
     const was = isObj(tasks[id]) ? tasks[id] : null;
     const said = { ...(was ? was.body : {}), ...fields };
     const row = F.farmerTask({ ...said, date: was ? was.created : fields.date, id });
-    if (given(said.note)) {
-      if (typeof said.note !== 'string') {
-        throw Error('Enter the task note as text.');
-      }
-      const cleanNote = text(said.note);
-      if (cleanNote) {
-        row.note = cleanNote;
+    for (const extra of ['note', 'autoText', 'autoNote']) {
+      if (given(said[extra])) {
+        if (typeof said[extra] !== 'string') {
+          throw Error('Enter the task note as text.');
+        }
+        const clean = text(said[extra]);
+        if (clean) {
+          row[extra] = clean;
+        }
       }
     }
     const body = Object.fromEntries(BODY.filter(key => given(row[key])).map(key => [key, row[key]]));
@@ -988,7 +1006,31 @@
     if (!isObj(tasks[id]) && !found) throw Error('That task is no longer there.');
     if (found && given(day) && day < walk.date) throw Error('Enter the day the leak was fixed.');
     const row = { on: given(day) ? day : null, at: A.stampAfter(tasks[id]?.tick || found, at) };
-    const next = tasks[id] ? { ...book, tasks: { ...tasks, [id]: { ...tasks[id], tick: row } } } : book;
+    let nextTasks = tasks;
+    if (tasks[id]) {
+      nextTasks = { ...tasks, [id]: { ...tasks[id], tick: row } };
+      const origin = walkJobOrigin(tasks[id]);
+      if (origin) {
+        const prevOn = mapOf(tasks[id].tick).on;
+        for (const [otherId, other] of Object.entries(tasks)) {
+          if (otherId === id || !isObj(other)) {
+            continue;
+          }
+          const o = walkJobOrigin(other);
+          if (!o || o.gardenId !== origin.gardenId || o.key !== origin.key) {
+            continue;
+          }
+          const otherOn = mapOf(other.tick).on;
+          const otherTicked = typeof otherOn === 'string' && Boolean(A.dayOf(otherOn));
+          if (row.on && !otherTicked) {
+            nextTasks[otherId] = { ...other, tick: { on: row.on, at: A.stampAfter(other.tick, row.at) } };
+          } else if (!row.on && typeof prevOn === 'string' && otherOn === prevOn) {
+            nextTasks[otherId] = { ...other, tick: { on: null, at: A.stampAfter(other.tick, row.at) } };
+          }
+        }
+      }
+    }
+    const next = tasks[id] ? { ...book, tasks: nextTasks } : book;
     if (!found) return next;
     const repair = { ...found };
     if (row.on) {
@@ -1049,14 +1091,37 @@
   }
   /** One task as farmerTask made it: `done` is the day it was ticked, or null. */
   function taskOf(row) {
-    const { at, ...body } = mapOf(row.body);
+    const { at, autoText, autoNote, ...body } = mapOf(row.body);
     const out = { id: row.id, source: row.source, gardenId: null, bedId: null, due: null, who: 'me', photo: null, ...body, created: row.created, done: mapOf(row.tick).on || null };
     if (isObj(row.from) && given(row.from.walk) && given(row.from.key)) {
       out.from = { walk: text(row.from.walk), key: text(row.from.key) };
     }
     return out;
   }
-  const tasks = book => rows(book && book.tasks).filter(row => isObj(row.body)).map(taskOf);
+  /** All tasks, collapsing duplicate walk copies (same house and from.key when both open or ticked the same day) to the oldest. */
+  function tasks(book) {
+    const list = rows(book && book.tasks).filter(row => isObj(row.body));
+    const kept = new Map();
+    const out = [];
+    for (const row of list) {
+      const origin = walkJobOrigin(row);
+      if (!origin) {
+        out.push(taskOf(row));
+        continue;
+      }
+      const on = mapOf(row.tick).on;
+      const doneOn = typeof on === 'string' && A.dayOf(on) ? on : '';
+      const groupKey = (doneOn ? 'done|' + doneOn : 'open') + '|' + origin.gardenId + '|' + origin.key;
+      const prev = kept.get(groupKey);
+      if (!prev || origin.day < prev.origin.day || (origin.day === prev.origin.day && String(row.id).localeCompare(String(prev.row.id)) < 0)) {
+        kept.set(groupKey, { origin, row });
+      }
+    }
+    for (const entry of kept.values()) {
+      out.push(taskOf(entry.row));
+    }
+    return out;
+  }
   /** Every counted step as walkBudget's history: the seconds one took. */
   function stepHistory(book) {
     const out = [];

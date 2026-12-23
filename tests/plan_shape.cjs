@@ -608,6 +608,8 @@
     'lrfNext.waterFeed.tasks.*.body': 'object rule',
     'lrfNext.waterFeed.tasks.*.body.text': 'text',
     'lrfNext.waterFeed.tasks.*.body.note': 'text',
+    'lrfNext.waterFeed.tasks.*.body.autoText': 'text',
+    'lrfNext.waterFeed.tasks.*.body.autoNote': 'text',
     'lrfNext.waterFeed.tasks.*.body.gardenId': 'text',
     'lrfNext.waterFeed.tasks.*.body.bedId': 'text',
     'lrfNext.waterFeed.tasks.*.body.due': 'text',
