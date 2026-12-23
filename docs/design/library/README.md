@@ -8,6 +8,8 @@ Started December 23, 2026, on the owner's word that the designs feel "a bit outd
 | `references.md` | Apps and galleries worth learning from, by the job they help with, and what not to copy |
 | `tools.md` | Every tool, plugin and skill looked at, with a verdict |
 | `rating-board-1/` | 56 working designs for the owner to rate. `build.py` puts it together from its parts |
+| `rating-board-2/` | 47 still drawings of widgets and whole home pages, rated December 23, 2026; `ratings.md` is his answer |
+| `home-page-2/` | The home page drawn from what he rated best, laptop and phone, waiting for his "keep it". `home-page-1/` is the drawing before it |
 
 ## How a round uses it
 
