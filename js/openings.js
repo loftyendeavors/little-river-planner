@@ -42,9 +42,17 @@
 
   // ── the openings of the plan as it stands, once per plan; what fits each, once per row ──
   let kept = null;
+  function stockNow() {
+    const ready = !!(App.state.plan.seedInventory || App.state.inventoryRead === 'ready');
+    return ready && App.stockNow ? App.stockNow() : null;
+  }
   function source() {
-    const eng = App.state.engine, mine = A().state.O.mine;
-    if (!kept || kept.eng !== eng || kept.mine !== mine) kept = { eng, mine, all: S.openings(eng, { empty: true }), fits: new Map(), crop: new Map(), any: new Map(), adds: new Map() };
+    const eng = App.state.engine, mine = A().state.O.mine, today = App.today ? App.today() : E.d2s(new Date());
+    const stockReady = !!(App.state.plan.seedInventory || App.state.inventoryRead === 'ready');
+    const invRef = App.state.plan.seedInventory || App.state.inventoryBase || null;
+    if (!kept || kept.eng !== eng || kept.mine !== mine || kept.today !== today || kept.stockReady !== stockReady || kept.invRef !== invRef) {
+      kept = { eng, mine, today, stockReady, invRef, stock: stockNow(), all: S.openings(eng, { empty: true }), fits: new Map(), crop: new Map(), weekFit: new Map(), any: new Map(), adds: new Map() };
+    }
     return kept;
   }
   /** Does anything fit this opening, as its panel would offer it: the panel's crops (LRFSuccession.candidates, his list or the library)
@@ -71,18 +79,53 @@
     if (!byId.has(o.id)) byId.set(o.id, A().fitsIn(k.eng, o, { cropId })[0] || null);
     return byId.get(o.id);
   }
+  /** Best feasible date in one opening for one crop and Forecast period, respecting today, nursery lead time and turnover. */
+  function weekFit(o, cropId, w, todayArg) {
+    const k = source(), crop = k.eng.crop(cropId);
+    if (!crop || !w) return null;
+    const today = todayArg === undefined ? k.today : todayArg;
+    const key = [cropId, w.key, w.use, +w.from, +w.to, w.grain, today || '', o.id].join('|');
+    if (!k.weekFit.has(key)) {
+      k.weekFit.set(key, A().fitForPeriod(k.eng, o, crop, {
+        key: w.key, unit: w.unit, from: w.from, to: w.to, grain: w.grain, use: w.use,
+        today: today || null, stock: k.stock,
+      }));
+    }
+    return k.weekFit.get(key);
+  }
   /**
    * What an opening's suggestion adds in the week asked about from the Forecast, as the Forecast counts it: its own forecast of the
    * plan's settings with that one planting, for the product and unit of the row clicked, read as the page was (commercial or personal).
    */
   function addsIn(o, fit) {
-    const k = source(), w = view.week, key = [w.key, w.use, +w.from, +w.to, w.grain, o.id].join('|');
+    if (!fit) return 0;
+    const k = source(), w = view.week, key = [w.key, w.use, +w.from, +w.to, w.grain, o.id, fit.p.date].join('|');
     if (!k.adds.has(key)) {
-      const seen = App.seenEngine(), trial = E.create({ ...seen.plan, plantings: [fit.p] }, seen.lib, { sowing: false });
-      const n = F.spanSupply(F.build(trial, { year: App.planYear(), use: w.use }), trial, w.key, w.from, w.to, { use: w.use }).available;
+      const n = fit.addsRaw || 0;
       k.adds.set(key, w.grain === 'day' ? F.shown(n) : F.sendShown(n, w.unit));
     }
     return k.adds.get(key);
+  }
+  const roundWeek = (n, w) => (w.grain === 'day' ? F.shown(n) : F.sendShown(n, w.unit));
+  /** Current target, raw existing supply, and rounded gap for the period; null when no target is known. */
+  function weekGap(w) {
+    if (!w || !(w.target > 0)) return null;
+    const seen = App.seenEngine();
+    const haveRaw = F.spanSupply(F.kept(seen, { year: App.planYear(), use: w.use }), seen, w.key, w.from, w.to, { use: w.use }).available;
+    const have = roundWeek(haveRaw, w);
+    const short = Math.round((w.target - have) * 1e6) / 1e6;
+    return { target: w.target, haveRaw, have, short: short > 1e-6 ? short : 0 };
+  }
+  /** True when even sowing today (with nursery lead time for a transplant) could not reach the period's last day. */
+  function neededBeforeToday(eng, cropId, w, todayIso) {
+    const crop = eng.crop(cropId), cut = E.s2d(todayIso);
+    if (!crop || !E.validDate(cut)) return false;
+    const bed = (eng.plan.beds || []).find(b => eng.isSoilBed(b) && S.suits(eng, crop, b));
+    if (!bed) return false;
+    const pr = eng.evaluate({ id: 'past-probe', bedId: bed.id, cropId: crop.id, date: todayIso });
+    if (!pr || !E.validDate(pr.first)) return false;
+    const lead = pr.sow && E.validDate(pr.sow) ? Math.max(0, E.dayDiff(pr.field, pr.sow)) : 0;
+    return E.addDays(pr.first, lead) > w.to;
   }
   const kindOf = o => (root.LRFTimeline && root.LRFTimeline.sectionOf ? root.LRFTimeline.sectionOf(App.state.engine, o.bed, o.garden) : o.garden.type === 'field' ? 'field' : 'cover');
   const size = o => o.days * o.length;
@@ -123,11 +166,15 @@
       }
       const kind = kindOf(o), here = scoped || view.kind === 'all' || kind === view.kind;
       let fit = null, any;
-      if (view.cropId) { fit = cropFit(o, view.cropId); any = !!fit; } else any = fitsAny(o);
+      if (view.cropId) {
+        fit = week ? weekFit(o, view.cropId, week) : cropFit(o, view.cropId);
+        any = !!fit;
+      } else {
+        any = fitsAny(o);
+      }
       if (here) { total++; if (any) fitting++; }
       if (!any && (view.cropId || (!view.all && !scoped))) continue;
       const adds = week ? addsIn(o, fit) : 0;                               // a week asked about: only what supplies it, in the list and its counts
-      if (week && !(adds > 0)) continue;
       counts.all++; counts[kind] = (counts[kind] || 0) + 1;
       if (!here) continue;
       out.push({ o, fit, any, adds });
@@ -137,8 +184,12 @@
     if (!week) return { list: out, counts, total, fitting };
     // most first until he chooses an order
     if (week.ranked) out.sort((a, b) => b.adds - a.adds);
-    const elsewhere = !out.length && k.all.some(o => { const fit = cropFit(o, view.cropId); return !!fit && addsIn(o, fit) > 0; });
-    return { list: out, counts, total, fitting, elsewhere };
+    const elsewhere = !out.length && k.all.some(o => { const fit = weekFit(o, view.cropId, week); return !!fit && addsIn(o, fit) > 0; });
+    const past = !out.length && !elsewhere && !!k.today && (
+      neededBeforeToday(k.eng, view.cropId, week, k.today)
+      || k.all.some(o => { const fit = weekFit(o, view.cropId, week, null); return !!fit && addsIn(o, fit) > 0; })
+    );
+    return { list: out, counts, total, fitting, elsewhere, past, gap: weekGap(week) };
   }
 
   // ── the sheet ──
@@ -195,8 +246,8 @@
   function draw(first) {
     if (!sheet) return;
     const keep = first ? view.scroll : list.scrollTop;
-    const eng = App.state.engine, { list: shown, counts, total, fitting, elsewhere } = rows(), crop = view.cropId ? eng.crop(view.cropId) : null;
-    const week = view.week;
+    const eng = App.state.engine, { list: shown, counts, total, fitting, elsewhere, past, gap } = rows(), crop = view.cropId ? eng.crop(view.cropId) : null;
+    const week = view.week, groups = (App.state.plan.lrfNext || {}).groups, short = gap ? gap.short : null;
     const bed = view.bedId ? eng.bedOf(view.bedId) : null;
     const fromDate = view.from ? E.s2d(view.from) : null;
     const mineWord = A().state.O.mine ? 'on your crop list' : 'in the library', hidden = crop || bed ? 0 : total - fitting;
@@ -220,7 +271,8 @@
       'Showing ', h('b', App.bedLabel(bed)), E.validDate(fromDate) ? [' from ', h('b', day(fromDate))] : null, '. ',
       h('button.link', { type: 'button', dataset: { hook: 'openings-bed-clear' }, onclick: () => set({ bedId: '', from: '' }) }, 'Show all beds')) : null;
     const asked = week ? h('p.op-scope', { dataset: { hook: 'openings-week', from: E.d2s(week.from), to: E.d2s(week.to) } },
-      'Showing what supplies ', /^week /.test(week.label) ? 'the ' : null, h('b', week.label), '. ',
+      'Showing what supplies ', /^week /.test(week.label) ? 'the ' : null, h('b', week.label),
+      short > 0 ? ` (${exactAmount(short, week.unit, crop, groups)} short)` : null, '. ',
       h('button.link', { type: 'button', dataset: { hook: 'openings-all-dates' }, onclick: () => set({ week: null }) }, 'Show all dates')) : null;
     clear(sheet);
     UI.add(sheet,
@@ -233,16 +285,24 @@
     list.classList.toggle('one', !!crop);
     const ans = answer && answer.eng === eng ? answer : null;
     if (!ans) answer = null;
-    shown.forEach((x, i) => { if (ans && ans.at === i) list.append(answerRow(ans)); list.append(row(x)); });
+    shown.forEach((x, i) => { if (ans && ans.at === i) list.append(answerRow(ans)); list.append(row(x, gap)); });
     if (ans && ans.at >= shown.length) list.append(answerRow(ans));
     if (!shown.length) list.append(h('p.op-none', { dataset: { hook: 'openings-empty' } }, week
-      ? `No current suggestions supply this ${week.grain}${elsewhere ? ` in openings of ${view.least} days or more ${KIND_WORD[view.kind]}` : ''}.`
+      ? weekEmptyWords(week, elsewhere, past)
       : emptyWords(crop, total, mineWord, bed, fromDate)));
     // the openings where nothing fits: one quiet line at the foot, to show them, and to hide them again
     if (hidden > 0) list.append(h('p.op-rest', view.all
       ? [`${num(hidden)} opening${hidden === 1 ? '' : 's'} where nothing ${mineWord} fits ${hidden === 1 ? 'is' : 'are'} shown. `, h('button.link', { type: 'button', dataset: { hook: 'openings-rest' }, onclick: () => set({ all: false }) }, 'Hide them')]
       : [`${num(hidden)} more opening${hidden === 1 ? '' : 's'} where nothing ${mineWord} fits. `, h('button.link', { type: 'button', dataset: { hook: 'openings-rest' }, onclick: () => set({ all: true }) }, 'Show them')]));
     list.scrollTop = keep;
+  }
+  function weekEmptyWords(w, elsewhere, past) {
+    if (elsewhere) return `No date in openings of ${view.least} days or more ${KIND_WORD[view.kind]} supplies this ${w.grain}.`;
+    if (past) {
+      const d = E.s2d(source().today);
+      return `No date is left to supply this ${w.grain}: sowing needed to start before ${E.validDate(d) ? day(d) : 'today'}.`;
+    }
+    return `No date fits to supply this ${w.grain}.`;
   }
   function emptyWords(crop, total, mineWord, bed, fromDate) {
     if (bed) {
@@ -300,18 +360,19 @@
       near.map((x, i) => x ? h('i.op-near', { style: { ...x, '--crop': eng.cropColor((i ? o.before : o.after).r.c) } }) : null),
       h('i.op-span', { style: at(o.from, E.addDays(o.to, 1)) || {} }), mark);
   }
-  function row(x) {
-    const eng = App.state.engine, o = x.o;
+  function row(x, gap) {
+    const eng = App.state.engine, o = x.o, fitDate = view.week && x.fit ? x.fit.p.date : '';
     const around = [o.after ? `after ${lower(o.after.r.c)}` : null, o.before ? `before ${lower(o.before.r.c)}` : null].filter(Boolean).join(' · ') || (o.planted ? (o.rests ? 'until the bed rests' : 'nothing after it') : 'nothing planned this season');
     const fits = h('div.op-fits', { dataset: { opening: o.id } }), more = h('span.op-more-slot');
     fits.more = more;
+    const mapBtn = view.week ? h('button.link.op-more', { type: 'button', title: 'See this bed on the Map', dataset: { hook: 'openings-map' }, onclick: () => showOnMap(o, x.fit) }, 'On the map') : null;
     const el = h('div.op-row', { role: 'listitem', dataset: { hook: 'openings-row', opening: o.id, bed: o.bed.id, from: E.d2s(o.from), to: E.d2s(o.to), days: String(o.days), ft: String(o.length) },
-      onclick: e => { if (!e.target.closest('button, a, input')) show(o, x.fit ? x.fit.crop.id : ''); } },
-      h('div.op-place', h('button.op-where', { type: 'button', title: 'Show this opening on the Timeline, with its panel', dataset: { hook: 'openings-show' }, onclick: () => show(o, x.fit ? x.fit.crop.id : '') },
-        h('span.op-bed', App.bedLabel(o.bed)), h('span.op-around', around)), more),
+      onclick: e => { if (!e.target.closest('button, a, input')) show(o, x.fit ? x.fit.crop.id : '', fitDate); } },
+      h('div.op-place', h('button.op-where', { type: 'button', title: 'Show this opening on the Timeline, with its panel', dataset: { hook: 'openings-show' }, onclick: () => show(o, x.fit ? x.fit.crop.id : '', fitDate) },
+        h('span.op-bed', App.bedLabel(o.bed)), h('span.op-around', around)), mapBtn, more),
       h('span.op-when', h('b', span(o.from, o.to)), h('span.op-size', `${num(o.days)} days · ${o.whole ? `${num(o.length, 1)} ft` : `${num(o.length, 1)} of ${num(o.cap, 1)} ft`}`), seasonBar(eng, o)),
       fits);
-    if (x.fit) fillFits(fits, o, [x.fit], true, 1, x.adds);
+    if (x.fit) fillFits(fits, o, [x.fit], true, 1, x.adds, gap);
     else if (x.any === false) fillFits(fits, o, [], false);
     else if (observer) { fits.classList.add('waiting'); observer.observe(fits); }
     else fillFits(fits, o, fitsOf(o).slice(0, 3), false);
@@ -328,7 +389,33 @@
   }
   /** What it would give, as the panel says it; a bare count is "each", as the bed's card writes it. */
   const amount = (t, crop, groups) => (a => /\d$/.test(a) ? a + ' each' : a)(F.amount(t.units, t.unit, F.groupOf(crop, t.unit, groups)));
+  const exactAmount = (n, unit, crop, groups) => {
+    const w = F.unitWord(n, unit, F.groupOf(crop, unit, groups));
+    return `${num(Math.round(n * 100) / 100, 2)} ${w || 'each'}`;
+  };
   const frostWords = t => (t.r.frostCut ? `frost: ${num(t.r.harvestDays)} of ${num(t.r.frostCut.plannedDays)} days` : 'frost');
+  const summerWords = t => (t.r && t.r.blackoutDays > 0 ? `summer: ${num(t.r.blackoutDays)} of ${num(E.dayDiff(t.r.last, t.r.first) + 1)} days` : 'summer heat');
+  function weekWords(adds, t, gap, crop, groups) {
+    const w = view.week, addsStr = amount({ units: adds, unit: w.unit }, crop, groups);
+    if (gap && gap.short > 0) {
+      const shortStr = exactAmount(gap.short, w.unit, crop, groups);
+      const after = roundWeek(gap.haveRaw + (t.addsRaw || 0), w);
+      const left = Math.max(0, Math.round((gap.target - after) * 1e6) / 1e6);
+      if (left > 1e-6) return `${addsStr} of the ${shortStr} short · ${exactAmount(left, w.unit, crop, groups)} still short · `;
+      return `${addsStr} this ${w.grain} · fills the ${shortStr} short · `;
+    }
+    return `${addsStr} this ${w.grain} · `;
+  }
+  function seedTag(t) {
+    const st = t && t.stock;
+    if (!st || (st.state !== 'short' && st.state !== 'ordered')) return null;
+    if (st.state === 'short') {
+      return h('span.op-frost', { style: { color: 'var(--warn)' }, dataset: { hook: 'openings-seed', state: 'short' },
+        title: `Seed short by ${num(st.shortBy)} ${st.unit} (${num(st.available)} available, ${num(st.needed)} needed)` }, 'seed short');
+    }
+    return h('span.op-frost', { style: { color: 'var(--warn)' }, dataset: { hook: 'openings-seed', state: 'ordered' },
+      title: `Seed on order (${num(st.onOrder)} ${st.unit} ordered; ${num(st.available)} available, ${num(st.needed)} needed)` }, 'seed on order');
+  }
   /**
    * Nothing is offered for an opening. "Nothing on your crop list fits here" read as if the list were the cause: on the made-up farm,
    * of the 74 openings where none of the grower's crops fits, none takes a crop from the library either. Where the library has none
@@ -341,20 +428,27 @@
     if (k.mine && k.lib.get(o.id)) return 'Nothing on your crop list fits here.';
     return k.mine ? 'No crop fits here, on your crop list or in the library.' : 'No crop in the library fits here.';
   }
-  function fillFits(host, o, list3, one, total, adds) {
-    const eng = App.state.engine, groups = (App.state.plan.lrfNext || {}).groups, readOnly = !!App.windowState();
+  function fillFits(host, o, list3, one, total, adds, gap) {
+    const eng = App.state.engine, groups = (App.state.plan.lrfNext || {}).groups, readOnly = !!App.windowState(), weekMode = !!view.week;
     clear(host);
+    host.style.gridAutoRows = weekMode ? 'auto' : '';
     if (!list3.length) { host.append(h('p.op-nofit', { dataset: { hook: 'openings-nofit' } }, noFit(o))); return; }
     for (const t of list3) {
       const crop = t.crop, given = eng.givenOf(t.p, t.r), personal = F.useOf(eng, t.p).personal, worth = given && !personal ? given.units * given.price : 0;
-      const short = t.covered != null && t.covered < 0.25;
+      const short = !weekMode && t.covered != null && t.covered < 0.25;
+      const sowLead = weekMode && t.r.sow && E.validDate(t.r.sow) && E.d2s(t.r.sow) !== E.d2s(t.r.field) ? `sow ${day(t.r.sow)} · ` : '';
+      const wrapStyle = weekMode ? { whiteSpace: 'normal', overflow: 'visible' } : null;
       host.append(h('div.op-fit', { dataset: { hook: 'openings-fit', crop: crop.id } },
-        h('button.op-crop-name', { type: 'button', title: `${crop.name} here: in ${day(t.r.field)}, harvest ${span(t.r.first, t.r.last)}. Opens it in the opening’s panel, to change its variety, day or length.`, onclick: () => show(o, crop.id) },
+        h('button.op-crop-name', { type: 'button', title: `${crop.name} here: ${sowLead}in ${day(t.r.field)}, harvest ${span(t.r.first, t.r.last)}. Opens it in the opening’s panel, to change its variety, day or length.`, onclick: () => show(o, crop.id, weekMode ? t.p.date : '') },
           root.LRFThumbs.el({ cropId: crop.id, color: eng.cropColor(crop), label: crop.name, size: 28 }),
           h('span.op-crop-copy', h('b', crop.name),
-            h('small', adds ? h('b', { dataset: { hook: 'openings-week-amount' } }, `${amount({ units: adds, unit: view.week.unit }, crop, groups)} this ${view.week.grain} · `) : null, `in ${day(t.r.field)}`,
+            h('small', { style: wrapStyle },
+              adds ? h('b', { style: wrapStyle, dataset: { hook: 'openings-week-amount' } }, weekWords(adds, t, gap, crop, groups)) : null,
+              `${sowLead}in ${day(t.r.field)}`,
               short ? h('span.op-short', { dataset: { hook: 'openings-short' }, title: 'The plan has little or none of it while this would be picked' }, h('i', { 'aria-hidden': 'true' }), 'fills a short week') : null,
-              t.frost ? h('span.op-frost', { dataset: { hook: 'openings-frost' }, title: UI.plainDays(t.frost) }, frostWords(t)) : null))),
+              t.frost ? h('span.op-frost', { dataset: { hook: 'openings-frost' }, title: UI.plainDays(t.frost) }, frostWords(t)) : null,
+              weekMode && t.summer ? h('span.op-frost', { style: { color: 'var(--warn)' }, dataset: { hook: 'openings-summer' }, title: UI.plainDays(t.summer) }, summerWords(t)) : null,
+              weekMode ? seedTag(t) : null))),
         h('span.n', { dataset: { hook: 'openings-amount' } }, t.units > 0 ? amount(t, crop, groups) : '—'),
         h('span.n', { dataset: { hook: 'openings-revenue' }, title: personal ? 'This bed is for personal use: not counted as revenue' : null }, personal ? 'personal' : worth >= 1 ? money(worth) : '—'),
         h('span.n', { dataset: { hook: 'openings-spare' } }, num(Math.max(0, t.spare))),
@@ -365,11 +459,12 @@
 
   // ── what a row does ──
   /** The opening on the Timeline, with its panel; with a crop, that crop picked in the panel. The list keeps its place. */
-  function show(o, cropId) {
+  function show(o, cropId, date) {
     close();
     const O = A().state.O;
     // with a crop, that crop picked; without, nothing picked, whatever was looked at in this opening before (Codex on #121)
     Object.assign(O, { key: o.id, pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : null, all: false });
+    if (O.pick && date) O.pick.date = date;
     if (App.state.view !== 'timeline') App.setView('timeline');
     App.select({ type: 'opening', id: o.id, bedId: o.bed.id, fromOpenings: true });
     // across: the opening drawn, else its first day, brought into the part of the chart that can be seen
@@ -380,7 +475,19 @@
       if (x < scroll.scrollLeft + label || x > scroll.scrollLeft + scroll.clientWidth - 40) scroll.scrollLeft = Math.max(0, x - label - 24);
     });
   }
-  /** "Plant": the panel's own step, answered here, on the row, with Undo. The list draws again without the opening. */
+  /** The bed of an opening on the Map, with its opening card and "‹ Openings" back. */
+  function showOnMap(o, fit) {
+    close();
+    const O = A().state.O, date = view.week && fit && fit.p ? fit.p.date : '';
+    O.key = o.id;
+    O.pick = fit ? { cropId: fit.crop.id, varietyId: '', date, ft: '' } : null;
+    O.all = false;
+    const when = fit && fit.r && E.validDate(fit.r.field) ? fit.r.field : o.from;
+    if (E.validDate(when) && when.getFullYear() === App.planYear()) App.setDate(when);
+    if (App.state.view !== 'map') App.setView('map');
+    App.select({ type: 'opening', id: o.id, bedId: o.bed.id, fromOpenings: true });
+  }
+  /** "Plant": the panel's own step, answered here, on the row, with Undo, or back on the Forecast week it came from. */
   function plant(o, t, crop) {
     const at = [...list.querySelectorAll('.op-row')].findIndex(el => el.dataset.opening === o.id);
     const p = A().plant(o, t, crop, { page: true });
@@ -390,6 +497,13 @@
       const last = App.lastChange();
       answer = { at: Math.max(0, at), crop, p: null, says, why: last && last.kind === 'refused' ? last.text : 'Not added.', eng: App.state.engine, keep: o.id };
       draw();
+      return;
+    }
+    if (view.week) {
+      const back = view.week;
+      answer = null;
+      close();
+      if (!root.LRFHarvestView || !root.LRFHarvestView.showPeriod(back, { added: { p, says } })) UI.toast(says, { label: 'Undo', run: App.undo });
       return;
     }
     answer = { at: Math.max(0, at), crop, p, says, eng: App.state.engine, made: Date.now() };

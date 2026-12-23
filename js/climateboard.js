@@ -3,7 +3,7 @@
  *   the Climate main page: Autopilot and the crop's steering levers for one house at a time;
  *   the Controls page of an open house: the set point dial, switches for each thing the controller works, close-up-for-wind, the
  *   temperature each starts at in order as the house warms, and under them what is set once a season.
- * Both change the same draft (js/climateset.js). The rules are in js/housecontrols.js, the pictures in js/climategear.js.
+ * Both change the same draft (js/climateset.js). The rules are in js/housecontrols.js.
  *
  * A switch has two sides, Auto and Off, because the controller keeps only those. Timed runs and Autopilot mode switching stay hidden
  * until the greenhouse service says it can send them.
@@ -13,8 +13,66 @@
  */
 (function (root) {
   'use strict';
-  const K = root.LRFClimateKit, HC = root.LRFHouseControls, C = root.LRFClimateCharts, S = root.LRFClimateSet, GR = root.LRFClimateGear;
-  const { clamp, clr, el, hourText, otherHeat, setText, sv, viewName } = K, { ico } = C, { button, stepper, holding, STAGE, FIELD } = S, { pic } = GR;
+  const K = root.LRFClimateKit, HC = root.LRFHouseControls, C = root.LRFClimateCharts, S = root.LRFClimateSet;
+  const { clamp, clr, el, hourText, otherHeat, setText, sv, viewName } = K, { ico } = C, { button, stepper, holding, STAGE, FIELD } = S;
+
+  // ── the pictures of what a switch works: 80 by 60, flat, in the colours of the houses above ──
+  const WALL = '#eef2ea', EDGE = '#5d7064', SHADE = '#cfd8ce', WARM = '#e3a23c', AIR = '#8fb9cf', DEEP = '#3f5248';
+  const line = (s, d, o) => sv('path', { d, fill: 'none', stroke: EDGE, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...o }, s);
+  const box = (s, x, y, width, height, fill, o) => sv('rect', { x, y, width, height, rx: 4, fill, stroke: EDGE, 'stroke-width': 2, ...o }, s);
+  const blades = (s, x, y, r, n, fill, turn) => {
+    for (let i = 0; i < n; i++) sv('path', { d: `M0,0C${r * 0.15},${-r * 0.5} ${r * 0.75},${-r * 0.95} ${r * 0.5},${-r * 0.98}C${r * 0.05},${-r} ${-r * 0.3},${-r * 0.6} 0,0Z`, fill, transform: `translate(${x} ${y}) rotate(${(360 / n) * i + turn})` }, s);
+    sv('circle', { cx: x, cy: y, r: r * 0.16, fill: DEEP }, s);
+  };
+  const DRAW = {
+    heater(s, { on }) {
+      line(s, 'M24,4V14M56,4V14');
+      box(s, 14, 14, 52, 30, WALL);
+      for (const y of [21, 27, 33]) sv('rect', { x: 21, y, width: 30, height: 3, rx: 1.5, fill: on ? WARM : SHADE }, s);
+      sv('circle', { cx: 59, cy: 22, r: 2.5, fill: on ? WARM : SHADE }, s);
+      if (on) for (const x of [26, 36, 46]) line(s, `M${x},48q3,3 0,5q-3,2 0,5`, { stroke: WARM });
+    },
+    boiler(s, { on }) {
+      box(s, 24, 8, 32, 44, WALL);
+      sv('circle', { cx: 40, cy: 20, r: 6, fill: '#fff', stroke: EDGE, 'stroke-width': 2 }, s);
+      line(s, 'M40,20L43,17');
+      sv('rect', { x: 31, y: 34, width: 18, height: 10, rx: 3, fill: on ? WARM : SHADE }, s);
+      line(s, 'M56,16H68V52M56,44H62V52');
+    },
+    /** A roof's own outline, its half at the right lifted from the ridge by as much as it is open. */
+    ridge(s, { open = 0 }) {
+      const turn = -Math.min(100, Math.max(0, open)) * 0.44 - (open > 0 ? 6 : 0);
+      sv('path', { d: 'M12,56V36C12,22 26,12 40,8C54,12 68,22 68,36V56Z', fill: WALL }, s);
+      line(s, 'M12,56V36C12,22 26,12 40,8M60,20.5C65,25 68,30 68,36V56M12,56H68');
+      const g = sv('g', { transform: `rotate(${turn} 40 8)` }, s);
+      line(g, 'M40,8C48,10.5 55,15 60,20.5', { stroke: open > 0 ? AIR : EDGE, 'stroke-width': 4 });
+      if (open > 0) for (const x of [36, 44]) line(s, `M${x},42V30M${x - 4},34L${x},30L${x + 4},34`, { stroke: AIR });
+    },
+    louvers(s, { open = 0 }) {
+      box(s, 16, 6, 48, 48, open > 0 ? '#dcebf2' : WALL);
+      for (const y of [12, 20, 28, 36, 44]) {
+        if (open > 0) line(s, `M22,${y + 7}L58,${y + 1}`, { stroke: DEEP, 'stroke-width': 2.5 });
+        else sv('rect', { x: 21, y: y - 1, width: 38, height: 7, rx: 1.5, fill: '#fff', stroke: EDGE, 'stroke-width': 1.25 }, s);
+      }
+    },
+    exhaust(s, { on }) {
+      box(s, 16, 6, 48, 48, WALL);
+      sv('circle', { cx: 40, cy: 30, r: 20, fill: on ? '#dcebf2' : '#fff', stroke: EDGE, 'stroke-width': 2 }, s);
+      blades(s, 40, 30, 18, 4, on ? AIR : SHADE, on ? 22 : 0);
+      if (on) line(s, 'M68,20H76M68,30H78M68,40H76', { stroke: AIR });
+    },
+    shutter(s, { on }) {
+      box(s, 12, 6, 56, 48, WALL);
+      for (const y of [14, 24, 34, 44]) line(s, `M18,${y}H62`, { stroke: SHADE });
+      sv('circle', { cx: 40, cy: 30, r: 16, fill: '#fff', stroke: EDGE, 'stroke-width': 2 }, s);
+      blades(s, 40, 30, 14, 3, on ? AIR : SHADE, 10);
+    },
+  };
+  function pic(kind, state, size) {
+    const w = size || 72, s = sv('svg', { viewBox: '0 0 80 60', width: w, height: w * 0.75, 'aria-hidden': 'true', class: 'cl-art' });
+    (DRAW[kind] || DRAW.exhaust)(s, state || {});
+    return s;
+  }
 
   function start(view) {
     const SET = view.set, AT = {};            // by house: { stage, name: the output to look at, man: how far a run opens the vents, rest: rows unfolded, was: where each key stood and since when, took: suggestions taken }
@@ -757,7 +815,7 @@
               else each(hh, r.thing, HC.startFields(r.thing, s, sp2, HC.startsAt(r.thing, s, sp2) + w, { ...SET.settings(hh), house: hh.id, least: lowest(hh) }));
             } }));
           }
-        } else if (r.id === 'other') li.appendChild(button('Equipment', 'small', () => view.equipment(h.id)));
+        } else if (r.id === 'other') li.appendChild(button('Setup', 'small', () => view.equipment(h.id, '', view.gear(h).boiler ? 'boiler' : 'backup')));
         const s = hints.find(q => q.id === r.id && q.to !== undefined && !taken(h, q) && (!q.stage || q.stage === stage));
         if (s) {
           const g = li.appendChild(button(`${s.to}° suggested`, 'small cl-hint', () => take(view.houseOf(h.id), s)));
