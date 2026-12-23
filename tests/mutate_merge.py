@@ -170,7 +170,8 @@ NODE = [
   # #771: what a pick was grown for stays with it
   ('a change of use taken in from the other device alone leaves bare picks to the new setting', "if (plan === mine || plan === theirs) return { ok: true, plan: settleUses(start, mine, theirs, plan), report };", "if (plan === mine || plan === theirs) return { ok: true, plan, report };", 'a change of use from an older page'),
   ('a bare pick is written with the joined plan\'s use, not the one it was read by', "        const was = from && from.use(x.plantingId);\n", "        const was = from && now(x.plantingId);\n", 'held to the use its own device had'),
-  ('a word alone on a pick counts as a change of it', "    return same(was, rest);\n", "    return false;\n", 'taken back on one device and given its word'),
+  ('a word alone on a pick counts as a change of it', "    return same(before, after);\n", "    return false;\n", 'taken back on one device and given its word'),
+  ('a pick an Undo made bare is read by the start\'s setting, not by the word it had there', "        const was = said === 'personal' || said === 'commercial' ? said : from && from.use(x.plantingId);\n", "        const was = from && from.use(x.plantingId);\n", 'an Undo of a switch on one device leaves the pick commercial'),
   ('a picking recorded on both loses the word this device\'s record had', "        if (x.use !== undefined && y.use === undefined) worded.set(y.id, x.use);\n", "", 'keeps the word either record had'),
   ('a change of use writes nothing on the picks', "      if (use && use !== is(entry.plantingId))", "      if (false)", 'given a word only where a use changes', 'forecast.js'),
   ('an Undo writes a word back on the row it has just made bare', "      const use = had.has(entry.id) ? null : was(entry.plantingId);\n", "      const use = was(entry.plantingId);\n", 'given a word only where a use changes', 'forecast.js'),

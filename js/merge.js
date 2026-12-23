@@ -253,15 +253,15 @@
     return out;
   }
   /**
-   * A pick is given the word for what it was grown for when that setting changes (#771). That word alone is no change of the pick:
-   * taken back on one device and given its word on the other, it is taken back.
+   * A pick is given the word for what it was grown for when that setting changes (#771), and an Undo takes it off again. That word
+   * alone is no change of the pick: taken back on one device while the other gave or took off the word, it is taken back.
    */
   const PICKS = /(^|\.)harvestEntries(\[\])?$/;
   function untouched(pat, was, now) {
     if (same(was, now)) return true;
-    if (!PICKS.test(pat) || !isObj(was) || !isObj(now) || was.use !== undefined) return false;
-    const { use, ...rest } = now;
-    return same(was, rest);
+    if (!PICKS.test(pat) || !isObj(was) || !isObj(now) || (was.use !== undefined && now.use !== undefined)) return false;
+    const { use: a, ...before } = was, { use: b, ...after } = now;
+    return same(before, after);
   }
   function joinRecords(ctx, pat, path, s, m, t) {
     const S = new Map(s.map(x => [x.id, x])), M = new Map(m.map(x => [x.id, x])), T = new Map(t.map(x => [x.id, x])), out = [];
@@ -668,13 +668,15 @@
   function settleUses(start, mine, theirs, plan) {
     const F = forecast(), entries = p => listOf(p?.lrfNextKeep?.keep || p?.lrfNext, 'harvestEntries');
     if (!F || !entries(plan).some(x => isObj(x) && x.use === undefined)) return plan;
-    const sides = [start, mine, theirs].map(side => ({ ids: new Set(entries(side).map(x => x.id)), use: F.usesOf(side) })), now = F.usesOf(plan);
+    const sides = [start, mine, theirs].map(side => ({ rows: new Map(entries(side).filter(isObj).map(x => [x.id, x])), use: F.usesOf(side) })), now = F.usesOf(plan);
     const clean = own => {
       if (!isObj(own) || !Array.isArray(own.harvestEntries)) return own;
       let changed = false;
       const list = own.harvestEntries.map(x => {
-        const from = isObj(x) && x.use === undefined && sides.find(side => side.ids.has(x.id));
-        const was = from && from.use(x.plantingId);
+        const from = isObj(x) && x.use === undefined && sides.find(side => side.rows.has(x.id));
+        // how that side read the pick: the word it had on it there (an Undo here may since have taken it off), else its setting
+        const said = from && from.rows.get(x.id).use;
+        const was = said === 'personal' || said === 'commercial' ? said : from && from.use(x.plantingId);
         if (!was || was === now(x.plantingId)) return x;
         changed = true;
         return { ...x, use: was };

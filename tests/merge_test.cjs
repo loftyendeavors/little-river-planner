@@ -1246,6 +1246,15 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const before = with_(Q, [pick('keep'), pick('gone', { date: '2027-07-07' })]), marked = bedUse(with_(Q, [pick('keep', { use: 'commercial' }), pick('gone', { date: '2027-07-07', use: 'commercial' })]), 'personal');
     return all(either(before, with_(Q, [pick('keep')]), marked, 'keep:commercial'));
   });
+  const undone = (make, rows) => bedUse(make(Q, rows), ''), switched = (make, rows) => bedUse(make(Q, rows), 'personal');
+  tryCase('an Undo of a switch on one device leaves the pick commercial after a join, in both join orders, in a plan and in a file', () => all([with_, file].flatMap(make => {
+    const start = switched(make, [pick('p', { use: 'commercial' })]);
+    return either(start, undone(make, [pick('p')]), setP(start, X2, { note: 'n' }), 'p:');
+  })));
+  tryCase('a pick taken back on one device while the other undid the switch is taken back', () => all([with_, file].flatMap(make => {
+    const rows = [pick('keep', { use: 'commercial' }), pick('gone', { date: '2027-07-07', use: 'commercial' })];
+    return either(switched(make, rows), undone(make, [pick('keep'), pick('gone', { date: '2027-07-07' })]), switched(make, rows.slice(0, 1)), 'keep:');
+  })));
   tryCase('one picking recorded on both devices keeps the word either record had', () => all(either(Q, with_(Q, [pick('one', { use: 'commercial' })]), with_(Q, [pick('one', { use: 'commercial' })]), 'one:commercial')
     .concat([M.merge(Q, with_(Q, [pick('here', { use: 'commercial' })]), with_(Q, [pick('there')]))].map(r => [ok(r) && words(r) === 'there:commercial', r.why || words(r)]))));
   tryCase('a pick is given a word only where a use changes, and an Undo giving the bare row back stays bare', () => {
