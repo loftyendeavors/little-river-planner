@@ -1,0 +1,20 @@
+// Figures and small parts board 3's drawings share.
+// From his live plan, read December 23, 2026, 2:12 to 2:29 pm (content key r9clix-14qiixp-tejh before and after): the week of April 12, 2027, its jobs, trays, seeds and places;
+// the weeks either side; seed lots, what each variety needs, when it is first sown. Made up: anything already ticked, counted or typed in a drawing.
+const T_={pb:'#c5bf7e',tb:'#c9b49c',mg:'#b8955a',sg:'#8fae6a',so:'#a7656f',cu:'#6f9bc4',st:'#cf9a96',ba:'#444a9c',le:'#b3cf80',on:'#8a4a9a',co:'#d487a5',tm:'#c4483b'};
+// a tray as the planner draws it: dark edge, the crop's color for the part sown, dark for the part empty
+const tray=(c,f=1,h=36)=>`<svg class="tr" viewBox="0 0 22 36" style="height:${h}px"><rect width="22" height="36" rx="3.500" fill="#2b4037"/><rect x="2" y="2" width="18" height="${Math.max(3,32*f)}" rx="1.500" fill="${c}"/></svg>`;
+const trays=(c,n,last=1,h=36,cap='')=>`<span class="trs ${n>3&&n<7?'many':''}"><span>${n>6?tray(c,1,h)+`<b class="x">× ${n}</b>`:Array.from({length:n},(_,i)=>tray(c,i==n-1?last:1,h)).join('')}</span>${cap?`<small>${cap}</small>`:''}</span>`;
+// a tray large enough to count: cols across, rows down, how many rows are sown, and where he stopped
+const cells=(c,cols,rows,on,o={})=>{const s=20,g=4,W=cols*(s+g)+g,H=rows*(s+g)+g;let q='';for(let r=0;r<rows;r++)for(let k=0;k<cols;k++)q+=`<rect x="${g+k*(s+g)}" y="${g+r*(s+g)}" width="${s}" height="${s}" rx="4" fill="${r<on?c:r<(o.plan||0)?'#8fa69a':'#4d655a'}"/>`;return`<svg viewBox="-4 -4 ${W+8} ${H+8}" class="cells" style="width:${o.w||100}px"><rect x="-4" y="-4" width="${W+8}" height="${H+8}" rx="9" fill="#2b4037"/>${q}</svg>`};
+const LET={P:['#f6f4dd','#77794a'],T:['#f7f0e6','#8a7a66'],M:['#f5e8d5','#7b6440'],R:['#f3e2e3','#8b4f57'],A:['#f7dfd9','#94392d']};
+const pic=(k,s=46)=>LET[k]?`<span class="lt" style="width:${s}px;height:${s}px;background:${LET[k][0]};color:${LET[k][1]};font-size:${s*.44}px">${k}</span>`:`<img class="ph" src="%${k}%" alt="" style="width:${s}px;height:${s}px">`;
+const key=(t,c='')=>`<span class="k ${c}">${t}</span>`,chip=(t,c='')=>`<span class="chip ${c}">${t}</span>`,ring=`<i class="ring"></i>`;
+const tk=`<svg class="tki" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><path d="m7 12.400 3.400 3.400L17 9"/></svg>`,go=`<svg class="go" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>`,dn=`<svg class="go" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>`,lf=`<svg class="go" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>`,warn=`<svg class="wn" viewBox="0 0 24 24"><path d="M12 3 22.500 21h-21Z"/><path d="M12 10v5M12 17.800v.2"/></svg>`;
+const G=[];const grp=(t,p,w)=>G.push({n:N0+G.length+1,t,p,w,i:[]}),it=(n,how,html,css='')=>{const g=G[G.length-1];g.i.push({id:g.n+'ABCDEFGHI'[g.i.length],n,how,html,css})};
+const w=(html,c='',st='')=>`<div class="w ${c}" style="${st}">${html}</div>`;
+const lap=h=>`<div class="lapwrap"><div class="lapin">${h}</div></div>`,shot=(k,c='')=>`<img class="shot ${c}" src="%${k}%" alt="">`;
+// the week's nursery jobs: photo, what to do, variety or who for, trays, tray word, seeds, seeds on hand, where and when, color, how much of the last tray
+const J=[['P','Purple Basil','Wicked Oyster',2,'50-cell live',300,0,'ready May 17','pb',1],['T','Thai Basil','Wicked Oyster',2,'50-cell live',300,0,'ready May 17','tb',1],['M','Marigold','Wicked Oyster',2,'50-cell live',1200,0,'ready May 17','mg',1],['R','Red Vein Sorrel','Wicked Oyster',2,'50-cell live',800,0,'ready May 17','so',1],['spicy','Spicy Greens','Pheasant',4,'128-cell live',1536,0,'ready May 3','sg',1],['spicy','Spicy Greens','Wicked Oyster',6,'128-cell live',2304,0,'ready May 3','sg',1]];
+const TU=[['cuke','Cucumber','Deltastar F1 Mini',3,'50-cell',105,200,'Cuke Tunnel 1, out May 4','cu',.1,'21 rows of 5'],['straw','Strawflower','Monstrosum Tall Mix',1,'72-cell',48,1000,'Dahlia Garden 9, out May 11','st',.667,'8 rows of 6'],['basil','Basil','Renee Prospera DMR',1,'98-cell sheet',112,5000,'Tower Row 2: 13, out May 4','ba',.571,'8 rows of 7']];
+const nf=n=>n.toLocaleString('en-US'),per={300:3,1200:12,800:8,1536:3,2304:3};
