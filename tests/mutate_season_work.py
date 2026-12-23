@@ -17,6 +17,14 @@ faults = {
          "assert.equal(joined.plan.plantings[0].date,"),
         ("a tray demand edit shrinks a picked batch", "merge.js",
          "if (p.liveTray) {", "if (false) {", "assert.equal(merged.plan.plantings[0].trays,5)"),
+        ("a pick before the crop was started is written", "appplace.js",
+         "      if (why) return refuse(why);\n", "", "assert.equal(base.pick('2026-12-18'), false);"),
+        ("the forecast's first pick bounds a pick", "week.js",
+         "return r ? [d2s(r.start),", "return r ? [d2s(r.first),", "assert.equal(base.pick(start), true);"),
+        ("a planting recorded early keeps its planned first day", "week.js",
+         ", SL.doneDate(p, 'field')].filter", "].filter", "assert.equal(w.pick(before), true);"),
+        ("an established stand is given a first day", "week.js",
+         "if (mates.some(q => q.established === true)) return { from: null };", "", "assert.equal(w.pick('2026-12-18'), true);"),
     ],
     "page": [
         ("a saved run offers its recorded sowings for editing", "app.js",
@@ -24,7 +32,11 @@ faults = {
          'get_by_text("Recorded", exact=True).count() == 2'),
         ("weekly buyer demand ignores available produce", "harvestview.js",
          "gap = Math.max(0,sum - available)", "gap = sum", 'assert "14 more needed"'),
-        ("a harvest adds culls to its marketable quantity", "app.js",
+        ("quantities typed for one planting go to another", "sowview.js",
+         "box.value = '';", "", "quantities went to another planting"),
+        ("the form saves a day before the crop was started", "sowview.js",
+         "!item || !!early ||", "!item ||", 'assert not hook("pick-save").is_enabled()'),
+        ("a harvest adds culls to its marketable quantity", "appplace.js",
          "marketable:input.marketable, culls:input.culls", "marketable:input.marketable + input.culls, culls:input.culls",
          'assert "72 marketable, 8 culls"'),
         ("a commercial crop week includes the household picking", "harvestview.js",
@@ -53,13 +65,14 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
         (copy / "tests").mkdir()
         check = copy / "tests/season_records_test.cjs"
         shutil.copy2(tests / check.name, check)
+        shutil.copytree(tests / "farm/data", copy / "tests/farm/data")
         command = ["node", str(check)]
     else:
         check = tests / "season_work_check.py"
         command = ["python3", "-I", str(check), str(copy)]
     lines = check.read_text().splitlines()
     baseline = subprocess.run(command, capture_output=True, text=True, timeout=180)
-    expected = 14 if mode == "node" else 7
+    expected = 20 if mode == "node" else 7
     if baseline.returncode or json.loads(baseline.stdout.strip().splitlines()[-1]) != {"passed": expected, "of": expected, "failed": []}:
         raise SystemExit("The unchanged check did not pass: " + baseline.stderr[-400:])
 
