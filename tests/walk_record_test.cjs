@@ -891,4 +891,131 @@ check('#1089 two phones answering two finds keep both, same find keeps the later
   ];
 });
 
+// ── #1090: Scout suggestions beside grower naming, and naming an unknown later ──
+check('#1090 example: unknown on bed 2 with three photos gets Scout guesses without changing the week, then June 29 confirms Bacterial speck or keeps unknown', () => {
+  const jun29 = '2027-06-29';
+  const jul05 = '2027-07-05';
+  const jul12 = '2027-07-12';
+  let b = K.plant(BARE, A1, JUNE28, { plantingId: P1, headScale: 0, at: atB(8, 55) });
+  b = K.problem(b, A1, JUNE28, {
+    id: 'unk-1', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }],
+    severity: 'few', photos: ['u1', 'u2', 'u3'], at: atB(9)
+  });
+  const weekBefore = JSON.stringify(FW1086.farmWeek(engWithBook(b), JUNE28));
+  const waiting = K.suggest(b, A1, JUNE28, { find: 'unk-1', state: 'waiting', askedAt: atB(9, 1), at: atB(9, 1) });
+  const answered = K.suggest(waiting, A1, JUNE28, {
+    find: 'unk-1', state: 'answered',
+    names: [
+      { code: 'bacterial', likely: 'most likely', why: 'Small dark spots with yellow halos.' },
+      { code: 'septoria', likely: 'less likely', why: 'No gray centres seen.' },
+      { code: 'earlyBlight', likely: 'unlikely', why: 'No target rings.' }
+    ],
+    check: 'Look at a green fruit nearby to tell speck from spot.',
+    answeredAt: atB(9, 5), at: atB(9, 5)
+  });
+  const weekWithGuess = JSON.stringify(FW1086.farmWeek(engWithBook(answered), JUNE28));
+  const chkWithGuess = K.checkinOf(answered.walks[WALK_A_JUN28]);
+  const refined = K.suggest(answered, A1, JUNE28, {
+    find: 'unk-1', state: 'answered',
+    names: [
+      { code: 'bactSpeck', likely: 'most likely', why: 'Flat specks on green fruit.' },
+      { code: 'septoria', likely: 'less likely', why: 'No gray centres seen.' },
+      { code: 'earlyBlight', likely: 'unlikely', why: 'No target rings.' }
+    ],
+    answeredAt: `${jun29}T08:00:00.000Z`, at: `${jun29}T08:00:00.000Z`
+  });
+  const named = K.name(refined, A1, jun29, 'unk-1', { code: 'bactSpeck', by: 'scout', at: `${jun29}T10:00:00.000Z` });
+  const namedRow = named.walks[WALK_A_JUN28].problems['unk-1'];
+  const editedAfterName = K.problem(named, A1, JUNE28, { id: 'unk-1', code: 'bactSpeck', severity: 'patches', at: `${jun29}T11:00:00.000Z` });
+  const kept = K.name(answered, A1, jun29, 'unk-1', { keptUnknown: true, at: `${jun29}T10:00:00.000Z` });
+  const keptRow = kept.walks[WALK_A_JUN28].problems['unk-1'];
+  let withWeeks = A.intendWeek(answered, A1, JUNE28, { mode: 'follow', lean: 0, state: { lean: 0 }, at: atB(12) });
+  withWeeks = A.intendWeek(withWeeks, A1, jul05, { mode: 'follow', lean: 0, state: { lean: 0 }, at: `${jul05}T12:00:00.000Z` });
+  const weeksSnap = JSON.stringify(withWeeks.weeks);
+  const jul05Before = JSON.stringify(FW1086.farmWeek(engWithBook(withWeeks), jul05).weeks[A1]);
+  const namedLater = K.name(withWeeks, A1, jul12, 'unk-1', { code: 'bactSpeck', by: 'grower', at: `${jul12}T09:00:00.000Z` });
+  const jul05After = JSON.stringify(FW1086.farmWeek(engWithBook(namedLater), jul05).weeks[A1]);
+  return [
+    weekBefore === weekWithGuess
+    && !('suggestions' in chkWithGuess)
+    && FW1086.farmWeek(engWithBook(answered), JUNE28).weeks[A1].problems.tasks.length === 0
+    && Object.keys(named.walks).length === 1
+    && Object.keys(named.walks[WALK_A_JUN28].problems).length === 1
+    && namedRow.code === 'bactSpeck' && namedRow.namedBy === 'scout' && namedRow.namedAt === `${jun29}T10:00:00.000Z`
+    && JSON.stringify(namedRow.photos) === '["u1","u2","u3"]' && JSON.stringify(K.placesOf(namedRow)) === JSON.stringify([{ bedId: bedA2, spot: 'door' }])
+    && editedAfterName.walks[WALK_A_JUN28].problems['unk-1'].namedBy === 'scout'
+    && keptRow.code === 'unknown' && keptRow.keptUnknown === true && keptRow.namedBy === 'grower'
+    && JSON.stringify(keptRow.photos) === '["u1","u2","u3"]'
+    && refused(() => K.suggest(kept, A1, JUNE28, { find: 'unk-1', state: 'waiting', at: `${jun29}T12:00:00.000Z` }))
+    && JSON.stringify(namedLater.weeks) === weeksSnap && jul05Before === jul05After,
+    { namedRow, keptRow, sug: answered.walks[WALK_A_JUN28].suggestions['unk-1'] }
+  ];
+});
+
+check('#1090 refusals: bad codes, over three names, non-unknown finds, unconfirmed scout names, and naming before find day', () => {
+  let b = K.problem(BARE, A1, JUNE28, { id: 'unk-r', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], at: atB(9) });
+  b = K.problem(b, A1, JUNE28, { id: 'kn-r', code: 'leafMold', places: [{ bedId: bedA3, spot: 'middle' }], at: atB(9, 1) });
+  const waiting = K.suggest(b, A1, JUNE28, { find: 'unk-r', state: 'waiting', at: atB(9, 2) });
+  const answered = K.suggest(waiting, A1, JUNE28, {
+    find: 'unk-r', state: 'answered',
+    names: [{ code: 'septoria', likely: 'most likely', why: 'Spots.' }], at: atB(9, 5)
+  });
+  return [
+    refused(() => K.suggest(b, A1, JUNE28, { find: 'kn-r', state: 'waiting' }))
+    && refused(() => K.suggest(b, A1, JUNE28, { find: 'no-such', state: 'waiting' }))
+    && refused(() => K.suggest(b, A1, JUNE28, { find: 'unk-r', state: 'answered', names: [{ code: 'rust', likely: 'most likely', why: '' }] }))
+    && refused(() => K.suggest(b, A1, JUNE28, { find: 'unk-r', state: 'answered', names: [{ code: 'unknown', likely: 'most likely', why: '' }] }))
+    && refused(() => K.suggest(b, A1, JUNE28, {
+      find: 'unk-r', state: 'answered',
+      names: [{ code: 'septoria' }, { code: 'earlyBlight' }, { code: 'leafMold' }, { code: 'grayMold' }]
+    }))
+    && refused(() => K.name(waiting, A1, JUNE28, 'unk-r', { code: 'septoria', by: 'scout' }))
+    && refused(() => K.name(answered, A1, JUNE28, 'unk-r', { code: 'leafMold', by: 'scout' }))
+    && refused(() => K.name(answered, A1, '2027-06-27', 'unk-r', { code: 'septoria', by: 'grower' }))
+    && refused(() => K.name(answered, A1, JUNE28, 'unk-r', { code: 'rust', by: 'grower' })),
+    { answered: answered.walks[WALK_A_JUN28].suggestions }
+  ];
+});
+
+check('#1090 two devices: grower naming on one while Scout answers on the other keeps both, lost suggestion fails verify, and shape/guard hold', () => {
+  const start = K.problem(BARE, A1, JUNE28, {
+    id: 'unk-m', code: 'unknown', places: [{ bedId: bedA2, spot: 'door' }], photos: ['p1'], at: atB(9)
+  });
+  const laptop = K.name(start, A1, '2027-06-29', 'unk-m', { code: 'septoria', by: 'grower', at: '2027-06-29T10:00:00.000Z' });
+  const phone = K.suggest(start, A1, '2027-06-29', {
+    find: 'unk-m', state: 'answered',
+    names: [{ code: 'earlyBlight', likely: 'most likely', why: 'Rings.' }],
+    check: 'Check with a lens.', answeredAt: '2027-06-29T11:00:00.000Z', at: '2027-06-29T11:00:00.000Z'
+  });
+  const keepBoth = b => b.walks[WALK_A_JUN28].problems['unk-m'].code === 'septoria'
+    && b.walks[WALK_A_JUN28].problems['unk-m'].namedBy === 'grower'
+    && b.walks[WALK_A_JUN28].suggestions['unk-m'].state === 'answered'
+    && b.walks[WALK_A_JUN28].suggestions['unk-m'].names[0].code === 'earlyBlight';
+  const merged = [bothWays(start, laptop, phone, keepBoth), bothWays(start, laptop, phone, keepBoth, asFile)];
+  const lost = M.verify(withBook(start), withBook(phone), withBook(start), withBook(start), { items: [] });
+  const laterNamed = K.name(phone, A1, '2027-07-12', 'unk-m', { code: 'earlyBlight', by: 'scout', at: '2027-07-12T09:00:00.000Z' });
+  const shapeRes = [withBook(laterNamed), asFile(laterNamed)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [WALK_A_JUN28]: {
+        gardenId: A1, date: JUNE28,
+        problems: {
+          'p-bad': { id: 'p-bad', code: 'septoria', namedBy: 'ai', namedAt: 'noon', keptUnknown: 'yes', at: atB(9) }
+        },
+        suggestions: {
+          's-bad': { find: '', state: 'done', askedAt: 'bad', answeredAt: 'bad', names: [{ code: 'septoria' }, { code: 'leafMold' }, { code: 'grayMold' }, { code: 'earlyBlight' }], at: atB(9) }
+        }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  const ends = ['p-bad.namedBy', 'p-bad.namedAt', 'p-bad.keptUnknown', 's-bad.find', 's-bad.state', 's-bad.askedAt', 's-bad.answeredAt', 's-bad.names'];
+  return [
+    merged.every(r => r[0]) && /suggestions/.test(lost)
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(laterNamed)).length
+    && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
+    { merged, lost, shapeRes, guardOk: guard(withBook(laterNamed)), notes }
+  ];
+});
+
 finished = true;
