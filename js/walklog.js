@@ -9,6 +9,7 @@
  *     problems  by id (places [{ bedId, spot }] with derived beds, or older rows by beds/spots or problem and place; up to three photos)
  *     answers   one row per prior find asked again: { walk, find, answer, at } (gone, better, same, worse)
  *     suggestions  Scout's guesses for an unnamed find, kept apart from his own name: { find, state, askedAt, answeredAt, names, check, at }
+ *     samples   tissue and disease lab samples tied to a find: { find, kind, takenOn, lab, sampleName, testId?, answer?, at }
  *     jobs      his one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
@@ -22,6 +23,8 @@
   const node = typeof module === 'object' && module.exports;
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
   const F = node ? require('./farmcore.js') : root.LRFCore;
+  const G = node ? require('./cropguide.js') : root.LRFCropGuide;
+  const L = node ? require('./labtests.js') : root.LRFLabTests;
   const Q = node ? require('./equipment.js') : root.LRFEquipment;
   if (!A || !F) throw Error('walklog needs js/advicelog.js and js/farmcore.js loaded first.');
 
@@ -36,7 +39,22 @@
   const GONE_TO_CLOSE = 1;
   const SUGGESTION_STATES = ['waiting', 'answered', 'failed'];
   const MAX_SUGGESTIONS = 3;
-  const NAMED_BY = ['grower', 'scout'];
+  const NAMED_BY = ['grower', 'scout', 'lab'];
+  const SAMPLE_KINDS = ['tissue', 'disease'];
+  const ELEMENT_ALIASES = {
+    n: 'N', nitrogen: 'N',
+    p: 'P', phosphorus: 'P',
+    k: 'K', potassium: 'K',
+    mg: 'Mg', magnesium: 'Mg',
+    ca: 'Ca', calcium: 'Ca',
+    fe: 'Fe', iron: 'Fe',
+    mn: 'Mn', manganese: 'Mn',
+    b: 'B', boron: 'B',
+    s: 'S', sulfur: 'S', sulphur: 'S',
+    zn: 'Zn', zinc: 'Zn',
+    cu: 'Cu', copper: 'Cu',
+    mo: 'Mo', molybdenum: 'Mo'
+  };
   // Fruit scars/splits (old fruit cannot heal), non-wilt physiological disorders, and drip observations are not asked again.
   const NOT_ASKED_AGAIN = [
     'edema', 'aerialRoots', 'bullish', 'leafRoll',
@@ -566,6 +584,28 @@
     const probs = mapOf(walk.problems);
     return { ...(book || {}), walks: { ...allWalks, [walkKey]: { ...walk, gardenId, date: day, problems: { ...probs, [key]: row } } } };
   }
+  function elementOf(raw) {
+    if (typeof raw !== 'string') {
+      return '';
+    }
+    const clean = raw.trim().toLowerCase().replace(/^(?:leaf|tissue|sap|total)\s+/, '');
+    return ELEMENT_ALIASES[clean] || '';
+  }
+  function daysBetween(fromDay, toDay) {
+    const a = Date.parse(fromDay + 'T00:00:00Z');
+    const b = Date.parse(toDay + 'T00:00:00Z');
+    return Math.round((b - a) / 86400000);
+  }
+  function validLabTest(book, gardenId, testId) {
+    if (!L || !given(testId)) {
+      return null;
+    }
+    const test = L.one(book, testId);
+    if (!isObj(test) || (test.kind !== 'tissue' && test.kind !== 'sap') || test.gardenId !== gardenId) {
+      return null;
+    }
+    return test;
+  }
   /** Name an existing find on its walk or any day after it, or keep it unknown. Preserves id, places, beds, spots, photos, body edit time and walk day. */
   function name(book, gardenId, day, id, fields) {
     if (!isObj(fields)) {
@@ -610,9 +650,157 @@
         throw Error('Choose a name from Scout’s list, or name it yourself.');
       }
     }
+    if (by === 'lab') {
+      const smp = mapOf(mapOf(mapOf(book && book.walks)[found.walkKey]).samples)[found.hit.key];
+      if (!isObj(smp)) {
+        throw Error('Choose a problem with a lab result before naming it from the lab.');
+      }
+      if (smp.kind === 'disease') {
+        const ansCode = isObj(smp.answer) ? smp.answer.code : '';
+        if (!ansCode || ansCode === 'none' || ansCode !== code) {
+          throw Error('Choose the name the lab gave, or name it yourself.');
+        }
+        if (given(smp.answer.on) && day < smp.answer.on) {
+          throw Error('Enter a day on or after the lab answered.');
+        }
+      } else if (smp.kind === 'tissue') {
+        const test = validLabTest(book, found.gardenId, smp.testId);
+        if (!test) {
+          throw Error('Choose a problem with a linked tissue test before naming it from the lab.');
+        }
+        const targetEl = G && G.problems && G.problems[code] ? G.problems[code].element : '';
+        if (!targetEl) {
+          throw Error('Choose a feeding deficiency from the crop guide for a tissue result.');
+        }
+        const matches = (Array.isArray(test.readings) ? test.readings : []).filter(r => elementOf(r && r.analyte) === targetEl);
+        if (matches.length && !matches.some(r => {
+          const w = L.readingWord(r);
+          return w === 'low' || w === '';
+        })) {
+          throw Error('Choose an element the tissue test found low, or name it yourself.');
+        }
+      } else {
+        throw Error('Choose a problem with a lab result before naming it from the lab.');
+      }
+    }
     const nextRow = { ...base, code, namedBy: by, namedAt, at: bodyAt };
     delete nextRow.keptUnknown;
     return keepNamedProblem(book, found.gardenId, found.day, found.hit.key, nextRow);
+  }
+  /** Record a tissue or disease lab sample tied to a find, or attach its linked testId / disease lab answer. Figures stay in labTests. */
+  function sample(book, gardenId, day, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose the sample details.');
+    }
+    keyOf(gardenId, day);
+    const findId = need(fields.find, 'the problem');
+    const found = locateFind(book, gardenId, day, findId, fields.walk);
+    const was = mapOf(mapOf(mapOf(book && book.walks)[found.walkKey]).samples)[found.hit.key];
+    const kind = given(fields.kind)
+      ? word(fields.kind, SAMPLE_KINDS, 'the sample kind')
+      : (isObj(was) && SAMPLE_KINDS.includes(was.kind) ? was.kind : word('', SAMPLE_KINDS, 'the sample kind'));
+    if (isObj(was) && SAMPLE_KINDS.includes(was.kind) && was.kind !== kind && (given(was.testId) || isObj(was.answer))) {
+      throw Error('Choose the same sample kind once a result is recorded.');
+    }
+    let takenOn;
+    if (given(fields.takenOn)) {
+      if (typeof fields.takenOn !== 'string' || !A.dayOf(fields.takenOn)) {
+        throw Error('Enter the day the sample was taken.');
+      }
+      if (fields.takenOn < found.day) {
+        throw Error('Enter a sample day on or after the problem was found.');
+      }
+      takenOn = fields.takenOn;
+    } else if (isObj(was) && typeof was.takenOn === 'string' && A.dayOf(was.takenOn)) {
+      takenOn = was.takenOn;
+    } else {
+      takenOn = day;
+    }
+    if (fields.lab !== undefined && fields.lab !== null && typeof fields.lab !== 'string') {
+      throw Error('Enter the lab name as text.');
+    }
+    if (fields.sampleName !== undefined && fields.sampleName !== null && typeof fields.sampleName !== 'string') {
+      throw Error('Enter the sample name as text.');
+    }
+    const lab = fields.lab !== undefined ? text(fields.lab) : (isObj(was) ? text(was.lab) : '');
+    const sampleName = fields.sampleName !== undefined ? text(fields.sampleName) : (isObj(was) ? text(was.sampleName) : '');
+    const row = { find: found.hit.key, kind, takenOn, lab, sampleName };
+    if (fields.testId !== undefined) {
+      if (given(fields.testId)) {
+        if (kind !== 'tissue') {
+          throw Error('Choose a tissue sample to link a lab test.');
+        }
+        const tid = need(fields.testId, 'the lab test');
+        if (!validLabTest(book, found.gardenId, tid)) {
+          throw Error('Choose a tissue or sap test for this house.');
+        }
+        row.testId = tid;
+      }
+    } else if (kind === 'tissue' && isObj(was) && given(was.testId)) {
+      row.testId = text(was.testId);
+    }
+    if (fields.answer !== undefined) {
+      if (fields.answer !== null) {
+        if (kind !== 'disease') {
+          throw Error('Choose a disease sample for a lab answer.');
+        }
+        if (!isObj(fields.answer)) {
+          throw Error('Choose what the lab found.');
+        }
+        const validAnsCodes = ['none', ...Object.keys(F.PROBLEMS).filter(c => c !== 'unknown')];
+        const ansCode = word(fields.answer.code, validAnsCodes, 'the lab result');
+        let ansOn = day;
+        if (given(fields.answer.on)) {
+          if (typeof fields.answer.on !== 'string' || !A.dayOf(fields.answer.on)) {
+            throw Error('Enter when the lab answered.');
+          }
+          ansOn = fields.answer.on;
+        }
+        if (ansOn < takenOn) {
+          throw Error('Enter a result day on or after the sample was taken.');
+        }
+        if (fields.answer.note !== undefined && fields.answer.note !== null && typeof fields.answer.note !== 'string') {
+          throw Error('Enter the lab note as text.');
+        }
+        row.answer = { code: ansCode, on: ansOn, note: text(fields.answer.note) };
+      }
+    } else if (kind === 'disease' && isObj(was) && isObj(was.answer)) {
+      row.answer = { ...was.answer };
+    }
+    const stamp = A.stampAfter(was, fields.at);
+    return keep(book, found.gardenId, found.day, 'samples', found.hit.key, row, stamp);
+  }
+  /** Link an existing tissue sample to a saved tissue/sap record in labTests without copying figures. */
+  function linkSample(book, gardenId, day, findId, testId, fields = {}) {
+    keyOf(gardenId, day);
+    const id = need(findId, 'the problem');
+    const tid = need(testId, 'the lab test');
+    const found = locateFind(book, gardenId, day, id, isObj(fields) ? fields.walk : undefined);
+    const was = mapOf(mapOf(mapOf(book && book.walks)[found.walkKey]).samples)[found.hit.key];
+    if (!isObj(was) || was.kind !== 'tissue') {
+      throw Error('Choose a tissue sample to link a lab test.');
+    }
+    return sample(book, gardenId, day, { find: found.hit.key, walk: found.walkKey, kind: 'tissue', testId: tid, at: isObj(fields) ? fields.at : undefined });
+  }
+  /** Record a disease lab's answer on an existing disease sample without renaming the find. */
+  function sampleAnswer(book, gardenId, day, findId, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose what the lab found.');
+    }
+    keyOf(gardenId, day);
+    const id = need(findId, 'the problem');
+    const found = locateFind(book, gardenId, day, id, fields.walk);
+    const was = mapOf(mapOf(mapOf(book && book.walks)[found.walkKey]).samples)[found.hit.key];
+    if (!isObj(was) || was.kind !== 'disease') {
+      throw Error('Choose a disease sample for a lab answer.');
+    }
+    return sample(book, gardenId, day, {
+      find: found.hit.key,
+      walk: found.walkKey,
+      kind: 'disease',
+      answer: { code: fields.code, on: fields.on, note: fields.note },
+      at: fields.at
+    });
   }
   // A clear check is not a dismissal. It must never replace a find, even on the same valve and day.
   function leak(book, gardenId, day, fields) {
@@ -858,8 +1046,63 @@
     }
     return out;
   }
+  /** Samples still waiting for a result as of `day`, oldest first, with days since taken. Reopens if a linked lab test is removed. */
+  function openSamples(book, day, gardenId) {
+    if (!given(day) || !A.dayOf(day)) {
+      throw Error('Enter the day.');
+    }
+    const out = [];
+    for (const w of walks(book, gardenId)) {
+      if (w.date > day) {
+        continue;
+      }
+      const walkKey = w.gardenId + '|' + w.date;
+      for (const [sampleKey, row] of Object.entries(mapOf(w.samples))) {
+        if (!isObj(row) || !SAMPLE_KINDS.includes(row.kind)) {
+          continue;
+        }
+        const takenOn = typeof row.takenOn === 'string' && A.dayOf(row.takenOn) ? row.takenOn : w.date;
+        if (takenOn > day) {
+          continue;
+        }
+        const hit = findOnWalk(book, walkKey, row.find || sampleKey);
+        if (!hit) {
+          continue;
+        }
+        if (row.kind === 'tissue') {
+          const test = validLabTest(book, w.gardenId, row.testId);
+          if (test && (!given(test.date) || test.date <= day)) {
+            continue;
+          }
+        } else if (row.kind === 'disease') {
+          const ans = isObj(row.answer) ? row.answer : null;
+          const validAns = Boolean(ans && typeof ans.code === 'string' && (ans.code === 'none' || (F.PROBLEMS[ans.code] && ans.code !== 'unknown')));
+          const ansReady = !ans || !given(ans.on) || (A.dayOf(ans.on) && ans.on <= day);
+          if (validAns && ansReady) {
+            continue;
+          }
+        }
+        out.push({
+          walk: walkKey,
+          gardenId: w.gardenId,
+          date: w.date,
+          find: hit.key,
+          code: hit.row.code,
+          places: placesOf(hit.row),
+          kind: row.kind,
+          takenOn,
+          days: daysBetween(takenOn, day),
+          lab: text(row.lab),
+          sampleName: text(row.sampleName),
+          row: untimed(row)
+        });
+      }
+    }
+    out.sort((a, b) => a.takenOn.localeCompare(b.takenOn) || a.walk.localeCompare(b.walk) || a.find.localeCompare(b.find));
+    return out;
+  }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, keyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, openFinds, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, keyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

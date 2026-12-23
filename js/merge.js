@@ -1041,6 +1041,8 @@
     normLabText(r.analyte),
     normLabTestVal(r.value),
     normLabText(r.unit),
+    Array.isArray(r.range) && r.range.length === 2 ? r.range : null,
+    normLabText(r.word),
     normLabText(r.method),
   ])).sort();
   function sameLabTest(a, b) {
@@ -1426,7 +1428,7 @@
     const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
     const add = (place, rec) => { if (isObj(rec)) out.set(place, rec); };
     for (const [key, walk] of mapOf(book, 'walks')) {
-      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'jobs', 'steps']) {
+      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'jobs', 'steps']) {
         for (const [id, rec] of mapOf(walk, part)) add(['walks', key, part, id].join('.'), rec);
       }
     }
@@ -1801,6 +1803,50 @@
     if (tAns && !mAns) return t;
     return joinLater(ctx, pat, path, s, m, t);
   }
+  function sampleMetaOf(rec) {
+    if (!isObj(rec)) return null;
+    const out = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (k !== 'testId' && k !== 'answer' && k !== 'at') out[k] = v;
+    }
+    return out;
+  }
+  /** One lab sample row (#1091): keeps a linked tissue test or disease lab answer alongside an offline metadata edit in either time order. */
+  function joinSample(ctx, pat, path, s, m, t) {
+    if (m == null || t == null) return keepChanged(ctx, path, m, t);
+    if (!isObj(m) || !isObj(t) || m.kind !== t.kind) return joinLater(ctx, pat, path, s, m, t);
+    const resKey = m.kind === 'tissue' ? 'testId' : m.kind === 'disease' ? 'answer' : '';
+    if (!resKey) return joinLater(ctx, pat, path, s, m, t);
+    const mHas = m.kind === 'tissue' ? (typeof m.testId === 'string' && Boolean(m.testId.trim())) : isObj(m.answer);
+    const tHas = t.kind === 'tissue' ? (typeof t.testId === 'string' && Boolean(t.testId.trim())) : isObj(t.answer);
+    const baseOk = isObj(s) && s.kind === m.kind;
+    const sMeta = baseOk ? sampleMetaOf(s) : null;
+    const mMeta = sampleMetaOf(m);
+    const tMeta = sampleMetaOf(t);
+    let metaWin;
+    if (baseOk && same(mMeta, sMeta) && !same(tMeta, sMeta)) metaWin = t;
+    else if (baseOk && same(tMeta, sMeta) && !same(mMeta, sMeta)) metaWin = m;
+    else if (same(mMeta, tMeta)) metaWin = t;
+    else metaWin = joinLater(ctx, pat, path, s, m, t);
+
+    let resWin;
+    if (baseOk && same(m[resKey], s[resKey]) && !same(t[resKey], s[resKey])) resWin = t;
+    else if (baseOk && same(t[resKey], s[resKey]) && !same(m[resKey], s[resKey])) resWin = m;
+    else if (same(m[resKey], t[resKey])) resWin = t;
+    else if (mHas && !tHas) resWin = m;
+    else if (tHas && !mHas) resWin = t;
+    else resWin = joinLater(ctx, pat, path, s, m, t);
+
+    const out = { ...metaWin };
+    if (Object.prototype.hasOwnProperty.call(resWin, resKey)) out[resKey] = resWin[resKey];
+    else delete out[resKey];
+    const mAt = takenAt(m);
+    const tAt = takenAt(t);
+    if (mAt !== null && tAt !== null) out.at = mAt >= tAt ? m.at : t.at;
+    else if (mAt !== null) out.at = m.at;
+    else if (tAt !== null) out.at = t.at;
+    return out;
+  }
   /**
    * One fertility check changed on both sides: two readings that each say when, the later. A check is also edited in its own
    * sheet, and one moved to another day has lost its time (js/waterfeed.js), so a time on one side alone says nothing of which
@@ -2075,6 +2121,8 @@
     'lrfNext.waterFeed.walks.*.answers.*': joinLater,
     'lrfNext.waterFeed.walks.*.suggestions': joinMissing,
     'lrfNext.waterFeed.walks.*.suggestions.*': joinSuggestion,
+    'lrfNext.waterFeed.walks.*.samples': joinMissing,
+    'lrfNext.waterFeed.walks.*.samples.*': joinSample,
     'lrfNext.waterFeed.walks.*.jobs': joinMissing,
     'lrfNext.waterFeed.walks.*.jobs.*': joinLater,
     'lrfNext.waterFeed.walks.*.steps': joinMissing,
