@@ -64,8 +64,8 @@
         });
       }
       if (v.price != null) {
-        const vp = Number(v.price);
-        if (Number.isFinite(vp) && vp > 0) item.price = Math.round(vp * 100) / 100;
+        const vp = typeof v.price === 'boolean' ? NaN : Math.round(Number(v.price) * 100) / 100;
+        if (Number.isFinite(vp) && vp > 0) item.price = vp;
       }
       varieties.push(item);
     }

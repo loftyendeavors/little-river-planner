@@ -140,7 +140,7 @@
     const p = harvestPrice(h);
     if (!(p > 0)) return 0;
     const rounded = Math.round(p * 100) / 100;
-    return rounded !== Math.round(cropPrice * 100) / 100 ? rounded : 0;
+    return rounded > 0 && rounded !== Math.round(cropPrice * 100) / 100 ? rounded : 0;
   }
   function defaultUnitOf(engine, cropId, micro) {
     if (micro) return 'tray';
