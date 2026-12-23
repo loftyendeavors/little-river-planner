@@ -933,7 +933,9 @@
     let cols = LIST_COLS;
     const fixed = () => cols.reduce((n, c) => n + (c[3] || 0), 0);
     for (const rank of [1, 2, 3, 4]) { if (fixed() + NAME_MIN <= room) break; cols = cols.filter(c => c[4] !== rank); }
-    return { cols, fixed: fixed(), key: cols.map(c => c[0]).join(' ') };
+    // Short takes a five-figure amount: the name gives up the room for it, never another column.
+    if (fixed() + 26 + NAME_MIN - 30 <= room) cols = cols.map(c => c[0] === 'short' ? [...c.slice(0, 3), 88, ...c.slice(4)] : c);
+    return { cols, fixed: fixed(), key: cols.map(c => c[0]).join(' ') + (cols.some(c => c[3] === 62) ? '' : ' wide') };
   }
   // Rows of the list are kept from one drawing to the next. A row is built again only when what it shows has changed:
   // its variety's record, what the plan needs of it, its lots, its picture, or the columns. The rest stay where they are,
