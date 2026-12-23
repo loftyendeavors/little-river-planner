@@ -10,6 +10,7 @@
  *     answers   one row per prior find asked again: { walk, find, answer, at } (gone, better, same, worse)
  *     suggestions  Scout's guesses for an unnamed find, kept apart from his own name: { find, state, askedAt, answeredAt, names, check, at }
  *     samples   tissue and disease lab samples tied to a find: { find, kind, takenOn, lab, sampleName, testId?, answer?, at }
+ *     set       weekly fruit set answer, by crop: { crop, answer: 'setting' | 'dropping', at }
  *     jobs      his one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
@@ -41,6 +42,7 @@
   const MAX_SUGGESTIONS = 3;
   const NAMED_BY = ['grower', 'scout', 'lab'];
   const SAMPLE_KINDS = ['tissue', 'disease'];
+  const SET_ANSWERS = ['setting', 'dropping'];
   const ELEMENT_ALIASES = {
     n: 'N', nitrogen: 'N', 'no3-n': 'N', 'nitrate-n': 'N', nitrate: 'N', 'nh4-n': 'N', 'ammonium-n': 'N',
     p: 'P', phosphorus: 'P',
@@ -922,6 +924,15 @@
     });
     return keep(book, gardenId, day, 'turgor', crop, { crop, answer, hot: fields.hot === true, meters }, fields.at);
   }
+  /** Weekly fruit set answer for one crop on a walk: setting or dropping. Never touches fruitSet on plant rows. */
+  function setting(book, gardenId, day, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose whether flowers are setting or dropping.');
+    }
+    const crop = need(fields.crop, 'the crop');
+    const answer = word(fields.answer, SET_ANSWERS, 'whether flowers are setting');
+    return keep(book, gardenId, day, 'set', crop, { crop, answer }, fields.at);
+  }
   /** His answer to one suggested job. */
   function job(book, gardenId, day, fields) {
     const row = { id: word(fields.id, Object.keys(F.CROP_WORK), 'the job'), crop: need(fields.crop, 'the crop'), reply: word(fields.reply, Object.keys(F.REPLIES), 'an answer') };
@@ -1224,8 +1235,12 @@
   /** One walk as weekPlan's `checkin`. */
   function checkinOf(walk) {
     const turgor = rows(walk.turgor).filter(r => F.TURGOR.includes(r.answer)).map(r => ({ ...untimed(r), date: r.date || walk.date }));
-    return { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil).map(untimed),
+    const out = { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil).map(untimed),
       problems: rows(walk.problems).map(untimed), drain: drainOf(walk), leaks: rows(walk.leaks).map(untimed), turgor };
+    if (rows(walk.set).some(r => r.answer === 'dropping')) {
+      out.blossomDrop = true;
+    }
+    return out;
   }
   /** One task as farmerTask made it: `done` is the day it was ticked, or null. Grower `body` stands over generated `auto`. */
   function taskOf(row) {
@@ -1420,7 +1435,7 @@
     return out;
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, job, step, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);
