@@ -263,7 +263,9 @@
       wind: windAhead,
       low: lowTonight,
       high: highToday,
-      setup: id => turnPage('setup', id, 'doors')
+      setup: id => turnPage('setup', id, 'doors'),
+      ask: get,
+      redraw: render
     });
     BOARD = root.LRFClimateBoard.start({
       set: SET,
@@ -308,7 +310,7 @@
   let SET = null;           // what is changed and not yet sent, and a house's set points in their block (js/climateset.js)
   let BOARD = null;         // the panel of switches, and an open house's controls (js/climateboard.js)
   let SETUP = null;         // what each house has, set up and changed (js/climatesetup.js)
-  let HAND = null;          // what is worked by hand: the doors (js/climatehand.js)
+  let HAND = null;          // what is worked by hand: the doors and the cloth (js/climatehand.js)
   const paged = () => SEASON.isOn() || SETUP.isOn();   // a page of its own stands where the houses do
   /** Now, Season or Setup; for Setup, the house and the thing to open. */
   function turnPage(page, id, kind) {

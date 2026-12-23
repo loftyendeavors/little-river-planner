@@ -1,16 +1,20 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* "Worked by hand" (#824): the doors of each greenhouse, marked by the grower on a house's Controls and said in one line on All houses.
+/* "Worked by hand" (#824, #1117): the doors and the shade cloth of each greenhouse, marked by the grower on a house's Controls and said
+ * in one line on All houses.
  * The kept drawing: docs/design/proposals/1046-824 on design/climate-setup-and-by-hand. Nothing here is sent to a controller, and no
- * door is ever supposed to have moved. What a door does to cooling, gas and damp is #1118. The shade cloth's line (#1117) goes under the
- * doors' in card(), and its changes go in the same record with kind 'cloth'.
+ * door is ever supposed to have moved. What a door does to cooling, gas and damp is #1118.
  *
  * The record is plan.lrfNext.houses[house].log = { [id]: { at, kind: 'door', end, far, by } }: far is 0, 0.5 or 1, by is 'hand' or
  * 'usual'. One key a change, so two devices keep both (js/merge.js). The usual door day is worked out from Setup; its changes for a day
  * are written down once the page has seen the day qualify, so that the days behind can still be read.
  *
+ * The cloth is in the same record. { at, kind: 'cloth', end: 'on' | 'off', day, by: 'hand' } says it went on or came off on a day, and
+ * { at, kind: 'clothday', end, year, day, by: 'hand' } is his own day for it ('MM-DD', or '' for Scout's again). The newest entry for
+ * a season's end stands. Scout's days are js/farmcore.js's clothDays(), from last season's record; they are kept nowhere.
+ *
  * start(view): { card(house), line(house), open(house), note() }. view: App, saved() (plan.lrfNext.houses), write(houses, label),
  * record(id) (js/housecontrols.js), name(house), wind() ({ gust } or null), low() ({ v } or null), high() (today's high outside, or
- * null), setup(house).
+ * null), setup(house), ask(path) (the greenhouse service), redraw().
  */
 (function (root) {
   'use strict';
@@ -103,18 +107,93 @@
     return added ? out : null;
   }
 
-  // ───────────────────────────── on the page ─────────────────────────────
+  // ───────────────────────────── the shade cloth (#1117) ─────────────────────────────
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const nb = s => s.replace(/(\d) (°F|am|pm|mph)/g, '$1\u00a0$2');
+  const SEASON_OVER = '11-12';   // after it, what is planned is next year's (js/climateseason.js ends a season here)
+  const word = md => MONTHS[Number(md.slice(0, 2)) - 1] + ' ' + Number(md.slice(3));
+  const short = md => MON[Number(md.slice(0, 2)) - 1] + ' ' + Number(md.slice(3));
+  const isDate = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
+  const apart = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 864e5);
+
+  const clothRows = (log, kind) => Object.entries(isObj(log) ? log : {}).filter(([, c]) => isObj(c) && c.kind === kind && (c.end === 'on' || c.end === 'off') && Number.isFinite(Date.parse(c.at)) &&
+    (kind === 'cloth' ? isDate(c.day) : Number.isInteger(c.year) && typeof c.day === 'string')).map(([id, c]) => ({ ...c, id })).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1));
+
+  /** How the cloth stands on a day ('2027-07-02') by what was marked: the season being looked at, its marks, whether the cloth is on,
+   * and his own days for it. A cloth never marked off stays on into the next year. */
+  function clothRead(log, today) {
+    const marks = clothRows(log, 'cloth'), of = (year, end) => marks.filter(m => m.end === end && m.day.startsWith(year + '-')).at(-1) || null;
+    const isOn = year => { const on = of(year, 'on'), off = of(year, 'off'); return !!on && (!off || off.day < on.day || (off.day === on.day && Date.parse(off.at) < Date.parse(on.at))); };
+    const still = [...new Set(marks.map(m => Number(m.day.slice(0, 4))))].filter(isOn).sort().at(-1);
+    const year = still || Number(today.slice(0, 4)) + (today.slice(5) > SEASON_OVER ? 1 : 0);
+    const own = end => clothRows(log, 'clothday').filter(c => c.end === end && c.year === year).at(-1)?.day || '';
+    return { year, isOn: !!still, on: of(year, 'on'), off: of(year, 'off'), own: { on: own('on'), off: own('off') }, latest: marks.at(-1) || null };
+  }
+  /** His day where he picked one, else Scout's; '' where there is neither. */
+  const planned = (read, scout, end) => read.own[end] || (scout && scout[end]) || '';
+
+  /** The cloth in words: { say, why, late, done }. scout: clothDays() of last season's record, or null; none: why there is no record. */
+  function clothSays(read, scout, today, none) {
+    const was = read.year - 1, on = planned(read, scout, 'on'), off = planned(read, scout, 'off'), has = !!(scout && scout.on);
+    const scouts = end => (has ? ` Scout said ${word(scout[end])}.` : '');
+    const noDays = has ? '' : ' ' + (none || (scout && scout.why === 'no-hot-week' ? `No week of ${was} had 12 hours over 90 °F here.` : scout ? `The ${was} record has no hours over 90 °F for this house.` : `No record of the ${was} season to work from yet.`));
+    if (read.on && !read.isOn) return { say: read.off ? `The cloth came off ${word(read.off.day.slice(5))}` : 'The cloth is off', why: has ? `Scout works next year’s days out from ${read.year}’s record.` : noDays.trim(), done: true };
+    if (read.isOn) {
+      const since = `On since ${word(read.on.day.slice(5))}.`, due = off && `${read.year}-${off}`;
+      if (due && today > due) {
+        const n = apart(due, today), past = `${n} ${n === 1 ? 'day' : 'days'} past `;
+        return { say: 'Take the cloth off now', why: read.own.off ? `${past}your day, ${word(off)}.${scouts('off')}` : `${past}${word(off)}. The hot weeks are over and it only costs light.`, late: true };
+      }
+      if (!off) return { say: 'The cloth is on', why: since + noDays };
+      return { say: `Take the cloth off about ${word(off)}`, why: `${since} ${read.own.off ? 'Your day.' + scouts('off') : `The days come from ${was}’s hours over 90 °F.`}` };
+    }
+    if (!on || !off) return { say: 'Scout has no days for the cloth', why: noDays.trim() };
+    const day = `${read.year}-${on}`, end = `${read.year}-${off}`, mine = read.own.on || read.own.off;
+    if (today >= day && today < end) return { say: 'Put the cloth on now', why: read.own.on ? `Your day was ${word(on)}.${scouts('on')}` : `The hot weeks began ${word(on)} in ${was}.`, late: true };
+    if (today >= end) return { say: 'No cloth marked this year', why: `${mine ? 'Your days were' : 'Scout’s days were'} ${word(on)} to ${word(off)}.` };
+    return { say: `Put the cloth on ${word(on)}, off ${word(off)}`, why: mine ? `Your days.${has ? ` Scout said ${word(scout.on)} and ${word(scout.off)}.` : ''}` : `From the first to the last week of ${was} with 12 or more hours over 90 °F.` };
+  }
+
+  const clothMark = (log, end, date, at, id) => ({ ...(isObj(log) ? log : {}), [id]: { at: new Date(at).toISOString(), kind: 'cloth', end, day: date, by: 'hand' } });
+  const clothOwn = (log, end, year, md, at, id) => ({ ...(isObj(log) ? log : {}), [id]: { at: new Date(at).toISOString(), kind: 'clothday', end, year, day: md, by: 'hand' } });
+
+  const Walk = () => (node ? require('./walklog.js') : root.LRFWalkLog);
+  const todoId = (house, year, end) => `cloth-${year}-${house}-${end}`;
+  const todoOf = (book, id) => Walk().tasks(book || {}).find(t => t.id === id);
+  /** The book with the two To dos of a season on it, each on its day. */
+  function clothTodos(book, house, name, year, on, off, today, stamp) {
+    let next = book || {};
+    for (const [end, md, text] of [['on', on, `Put the shade cloth on ${name}`], ['off', off, `Take the shade cloth off ${name}`]]) next = Walk().task(next, { id: todoId(house, year, end), text, due: `${year}-${md}`, date: today, at: stamp });
+    return next;
+  }
+  /** The book with one of them ticked on a day, unticked (date null), or as it was where there is no such To do. */
+  const clothTick = (book, house, year, end, date, stamp) => (todoOf(book, todoId(house, year, end)) ? Walk().tick(book, todoId(house, year, end), date, stamp) : book);
+
+  // ───────────────────────────── on the page ─────────────────────────────
+  const nb = s => s.replace(/(\d) (°F|am|pm|mph)/g, '$1\u00a0$2').replace(/(January|February|March|April|May|June|July|August|September|October|November|December) (\d)/g, '$1\u00a0$2');
   const clock = ms => { const d = new Date(ms), h = d.getHours(), m = d.getMinutes(); return ((h + 11) % 12 + 1) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? ' am' : ' pm'); };
   const since = (d, now) => (!d.known ? 'not marked' : `${d.by === 'hand' ? 'you' : 'usual day'}, ${day(d.since) === day(now) ? clock(d.since) : MON[new Date(d.since).getMonth()] + ' ' + new Date(d.since).getDate()}`);
 
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const ICON = { door: line('M10 12H38', 3.4) + line('M13 17H21V37H13ZM27 17H35V37H27Z', 3), net: line('M13 13H35V35H13ZM20.3 13V35M27.7 13V35M13 20.3H35M13 27.7H35', 2.4) };
+  const ICON = { door: line('M10 12H38', 3.4) + line('M13 17H21V37H13ZM27 17H35V37H27Z', 3), net: line('M13 13H35V35H13ZM20.3 13V35M27.7 13V35M13 20.3H35M13 27.7H35', 2.4), cloth: line('M12 37V24C12 17 18 13 24 11C30 13 36 17 36 24V37H12', 2.6) + line('M26 12.5C32 15 36 19 36.5 27', 6.5) };
   const icon = n => `<svg class="cs-ic" viewBox="0 0 48 48" aria-hidden="true">${ICON[n]}</svg>`;
   const DOWN = `<svg class="cs-way" viewBox="0 0 19 21" aria-hidden="true">${line('M9.5 2V18M2.5 11.5L9.5 18.5L16.5 11.5', 4)}</svg>`;
   const ARCH = 'M3 20V10C5 6 8 4 12 3C16 4 19 6 21 10V20M3 20H21';
   const eqIcon = open => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="cl-ico"><path d="${ARCH}${open ? 'M8 20V11H5.5M16 20V11H18.5' : 'M8 20V11H16V20M12 11V20'}"/></svg>`;
+  const clothIcon = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="cl-ico"><path d="${ARCH}H3"/><path d="M14 5.2C17 6.5 19 8.5 19.7 11.5" style="stroke-width:4"/></svg>`;
+  /* the season line runs May 20 to September 25; a day outside it stands at its end */
+  const AX = ['05-20', '09-25'], at = md => Math.max(0, Math.min(1, apart('2001-' + AX[0], '2001-' + md) / apart('2001-' + AX[0], '2001-' + AX[1])));
+  const place = f => `calc(var(--p) + (100% - 2 * var(--p)) * ${f.toFixed(4)})`;
+  /** A clear July day's light by the hour, and in gray what the cloth takes of it. */
+  function curve(course) {
+    const smooth = course.filter(q => q[0] >= 5.5 && q[0] <= 20).map(q => {
+      const near = course.filter(r => Math.abs(r[0] - q[0]) <= 0.75);
+      return [q[0], near.reduce((n, r) => n + r[1], 0) / 7, near.reduce((n, r) => n + r[2], 0) / 7];
+    });
+    const w = 360, h = 112, B = 20, top = Math.max(...smooth.map(v => v[1])), x = q => (q - 5.5) / 14.5 * w, y = v => h - B - v / top * (h - B - 6);
+    const p = i => smooth.map((v, j) => (j ? 'L' : 'M') + x(v[0]).toFixed(1) + ' ' + y(v[i]).toFixed(1)).join('');
+    return `<svg class="hb-curve" viewBox="0 0 ${w} ${h}" role="img" aria-label="Light on the crop through a clear July day. Gray is what the cloth takes"><path d="${p(2)}L${w} ${h - B}L0 ${h - B}Z" fill="#f8ecc9"/><path d="${p(1)}${[...smooth].reverse().map(v => 'L' + x(v[0]).toFixed(1) + ' ' + y(v[2]).toFixed(1)).join('')}Z" fill="#a9b5ae"/><path d="${p(2)}" fill="none" stroke="#c98a0b" stroke-width="2.5"/><path d="M0 ${h - B}H${w}" stroke="currentColor" stroke-opacity=".2"/>${[7, 10, 13, 16, 19].map(q => `<text x="${x(q)}" y="${h - 4}" font-size="13" text-anchor="middle">${q === 13 ? '1 pm' : q > 12 ? q - 12 + ' pm' : q + ' am'}</text>`).join('')}</svg>`;
+  }
   const PLANT = 'M-7 0C-7 -22 -4 -34 0 -42C4 -34 7 -22 7 0Z';
 
   /** A doorway with its leaf or leaves, --o of the way open. to: how far the arrows ask it to go, where they do. */
@@ -130,7 +209,7 @@
 
   function start(view) {
     const { App } = view;
-    const mine = {}, drawn = {}, told = new Set();
+    const mine = {}, drawn = {}, told = new Set(), seasons = {}, shownWhy = new Set();
     let drag = null, pressedByDrag = false;
     const now = () => Date.now();
     const logOf = id => (((view.saved() || {})[id]) || {}).log;
@@ -254,25 +333,196 @@
       return box;
     }
 
+    // ── the cloth on the page ──
+    const today = () => day(now());
+    /** Scout's days for a house's season, from the year before it: { scout, none }. Asked of the service once, and again after a failure. */
+    function season(id, year) {
+      const key = id + year, kept = seasons[key];
+      if (!kept || (kept.failed && now() - kept.failed > 6e5)) {
+        const s = seasons[key] = { none: `Reading the ${year - 1} season…` };
+        Promise.resolve().then(() => view.ask(`/houses/season?house=${id}&from=${year - 1}-05-01&to=${year - 1}-11-12`)).then(got => {
+          s.scout = Core().clothDays(got && got.days);
+          s.none = '';
+        }).catch(error => {
+          if (error && (error.status === 404 || error.status === 400)) s.none = `No record of the ${year - 1} season to work from yet.`;
+          else {
+            s.none = `The ${year - 1} season could not be read.`;
+            s.failed = now();
+          }
+        }).then(() => view.redraw());
+      }
+      return { scout: seasons[key].scout || null, none: seasons[key].none };
+    }
+    /** A house's cloth as it stands, or null where Setup has none. */
+    function cloth(id) {
+      const r = view.record(id);
+      if (!r || !r.gear || !r.gear.cloth) return null;
+      const read = clothRead(logOf(id), today()), from = season(id, read.year);
+      return { r, read, ...from, says: clothSays(read, from.scout, today(), from.none) };
+    }
+    const book = () => (App.state.plan.lrfNext || {}).waterFeed || null;
+    const key = () => 'h' + now().toString(36) + Math.random().toString(36).slice(2, 6);
+    /** The cloth's record and his To dos, written in one step, so that one Undo takes back both. */
+    function save(id, log, todos, label) {
+      const all = view.saved() || {}, ops = [];
+      if (log) ops.push({ kind: 'own', key: 'houses', before: all, after: { ...all, [id]: { ...all[id], log } } });
+      if (todos && todos !== book()) ops.push({ kind: 'own', key: 'waterFeed', before: book(), after: todos });
+      if (ops.length) App.commit(label, ops, { unchecked: true });
+    }
+    const stamp = () => new Date(now()).toISOString();
+    function clothDone(id, end, date) {
+      save(id, clothMark(logOf(id), end, date, now(), key()), clothTick(book(), id, Number(date.slice(0, 4)), end, date, stamp()), `${view.name(id)}: cloth ${end === 'on' ? 'put on' : 'taken off'}`);
+    }
+    /** The last mark taken back, and its To do unticked. */
+    function clothBack(id) {
+      const m = clothRead(logOf(id), today()).latest;
+      if (!m) return;
+      const log = { ...logOf(id) }, year = Number(m.day.slice(0, 4));
+      delete log[m.id];
+      const other = clothRows(log, 'cloth').filter(c => c.end === m.end && c.day.startsWith(year + '-')).at(-1);
+      save(id, log, clothTick(book(), id, year, m.end, other ? other.day : null, stamp()), `${view.name(id)}: cloth mark taken back`);
+    }
+    /** His own day, or '' for Scout's again; a To do already there moves with it. */
+    function clothDay(id, ends, year, scout) {
+      let log = logOf(id), todos = book();
+      for (const [end, md] of Object.entries(ends)) {
+        log = clothOwn(log, end, year, md, now(), key());
+        const t = todoOf(todos, todoId(id, year, end)), due = md || (scout && scout[end]);
+        if (t && !t.done && due) todos = Walk().task(todos, { id: t.id, due: `${year}-${due}`, at: stamp() });
+      }
+      save(id, log, todos, `${view.name(id)}: cloth day`);
+    }
+    const addTodos = (id, c) => save(id, null, clothTodos(book(), id, view.name(id), c.read.year, planned(c.read, c.scout, 'on'), planned(c.read, c.scout, 'off'), today(), stamp()), `${view.name(id)}: cloth days on To do`);
+    function dropTodos(id, year) {
+      let next = book();
+      for (const end of ['on', 'off']) next = Walk().removeTask(next, todoId(id, year, end));
+      save(id, null, next, `${view.name(id)}: cloth days off To do`);
+    }
+
+    /** What picking a day would mean, for the calendar. */
+    function tell(c, end, date) {
+      const { scout, read } = c, md = date.slice(5), out = [];
+      if (!scout || !scout.on) return [el('p', '', word(md))];
+      const d = apart(`${read.year}-${scout[end]}`, date), n = Math.abs(d);
+      const hours = Math.round(Object.entries(scout.hours).filter(([h]) => (end === 'on' ? h < md : h >= md)).reduce((sum, [, v]) => sum + v, 0));
+      const head = el('p');
+      head.appendChild(el('b')).textContent = d ? `${n} ${n === 1 ? 'day' : 'days'} ${d < 0 ? 'before' : 'after'} Scout’s` : 'Scout’s day';
+      out.push(head, el('p', '', nb(`${hours} hours over 90 °F came ${end === 'on' ? 'before' : 'after'} it in ${read.year - 1}`)));
+      return out;
+    }
+    function calendar(id, c, end, from) {
+      const { read, scout } = c, mark = read[end], y = read.year;
+      const other = end === 'on' ? (read.off ? read.off.day : planned(read, scout, 'off') && `${y}-${planned(read, scout, 'off')}`) : (read.on ? read.on.day : planned(read, scout, 'on') && `${y}-${planned(read, scout, 'on')}`);
+      const step = (d, k) => day(new Date(d + 'T12:00:00').getTime() + k * 864e5);
+      let min = end === 'off' && other ? step(other, 1) : `${y}-04-01`, max = end === 'on' && other && (!mark || read.off) ? step(other, -1) : `${y}-11-30`;
+      if (mark && max > today()) max = today();
+      root.LRFCard.pickDay(from, { title: end === 'on' ? (mark ? 'Put on' : 'Put the cloth on') : (mark ? 'Came off' : 'Take the cloth off'), sub: view.name(id),
+        value: mark ? mark.day : `${y}-${planned(read, scout, end)}`, min, max, hook: 'cloth-cal', says: date => tell(c, end, date),
+        pick: date => (mark ? clothDone(id, end, date) : clothDay(id, { [end]: scout && date.slice(5) === scout[end] ? '' : date.slice(5) }, y, scout)) });
+    }
+
+    /** One line for the season: the cloth between its two days, and under it the year he was told of, where the house has one. */
+    function track(id, c) {
+      const { read, scout, r } = c, on = read.on ? read.on.day.slice(5) : planned(read, scout, 'on'), off = read.off && !read.isOn ? read.off.day.slice(5) : planned(read, scout, 'off');
+      if (!on || !off) return null;
+      const box = el('div', 'hb-tk'), t = today(), inYear = t.startsWith(read.year + '-') && t.slice(5) >= '04-01' && t.slice(5) <= '11-30' ? at(t.slice(5)) : -1;
+      const part = (cls, html, style) => {
+        const e = box.appendChild(el('span', cls, html));
+        Object.assign(e.style, style);
+        return e;
+      };
+      for (const [md, name] of [['06-15', 'June'], ['07-15', 'July'], ['08-15', 'August'], ['09-12', 'Sept']]) if (inYear < 0 || Math.abs(at(md) - inYear) >= 0.13) part('hb-mo', name, { left: place(at(md)) });
+      part('cs-rail', '', {});
+      part('hb-cl', '<i>Hot weeks</i>', { left: place(at(on)), right: `calc(100% - ${place(at(off))})` });
+      if (inYear >= 0) part('hb-now', '<b>Today</b>', { left: place(inYear) });
+      for (const [end, md, did] of [['on', on, !!read.on], ['off', off, !read.isOn && !!read.off]]) {
+        const b = box.appendChild(press('cs-pl ' + (did ? 'did' : 'now'), short(md), 'cloth.' + end, () => calendar(id, c, end, b)));
+        b.style.left = place(at(md));
+        b.setAttribute('aria-label', `${end === 'on' ? 'Put on' : 'Take off'} ${word(md)}. Press to change the day`);
+        b.setAttribute('aria-haspopup', 'dialog');
+      }
+      const was = r.cloth2026;
+      if (was && read.year === 2027) {
+        const from = at(was.on), arrow = (cls, a, b) => part('cs-ar left ' + cls, '<s></s>', { left: place(a), right: `calc(100% - ${place(b)})` });
+        box.classList.add('was');
+        part('hb-was', '', { left: place(from) });
+        if (at(on) < from) arrow('a', at(on), from);
+        arrow('b', at(off), 1);
+        part('hb-wl', '2026: late July until very late', { left: place(from) });
+      }
+      return box;
+    }
+
+    function clothWhy(id, c) {
+      const box = el('div', 'cs-wt hb-why'), g = c.r.gear, was = c.r.cloth2026, y = c.read.year - 1;
+      if (g.house && lit(g)) box.appendChild(el('figure', '', curve(Core().clothCourse(g.cloth, g.house, !!g.ridge)) + '<figcaption>Gray is what the cloth takes from a clear July day</figcaption>'));
+      const words = box.appendChild(el('div'));
+      const say = text => words.appendChild(el('p', '', nb(text)));
+      if (was && y === 2026 && c.scout && c.scout.last) say(`In 2026 the cloth stayed up long after it was any use: past ${word(c.scout.last)} no hour went over 90 °F in ${view.name(id)}, so from then on it only cost light.`);
+      if (was) say(`In 2026, after it went on, mornings were ${was.cooler} °F cooler, give or take ${was.err}: too little to tell from none. Leaves and fruit may run cooler in its shade. Nothing measured that.`);
+      say('The 12 hours is a starting rule. The days come from last season alone: the forecast does not move them.');
+      return box;
+    }
+    const lit = g => [g.house.wide, g.house.long, g.cloth.wide, g.cloth.long, g.cloth.op].every(Number.isFinite) && !!g.cloth.side;
+
+    function clothRow(id, c) {
+      const { read, scout, says, r } = c, t = today(), g = r.gear;
+      const row = el('div', 'hb-r cloth', `${icon('cloth')}<div class="cs-nt">${words2(says.say, says.why, says.late)}</div>`);
+      row.dataset.hook = 'climate-cloth';
+      const text = row.lastChild, why = press('cl-link', 'Why', 'cloth.why', () => {
+        if (!shownWhy.delete(id)) shownWhy.add(id);
+        view.redraw();
+      });
+      why.setAttribute('aria-expanded', String(shownWhy.has(id)));
+      text.querySelector('span').append(' ', why);
+      const acts = text.appendChild(el('div', 'hb-do'));
+      const button = (cls, label, at, run) => acts.appendChild(press(cls, label, at, run));
+      const marked = read.latest && day(Date.parse(read.latest.at)) === t;
+      const season = t.slice(5) >= '04-01' && t.slice(5) <= '11-30' && t.startsWith(read.year + '-');
+      if (read.isOn) button('btn', 'Took it off today', 'cloth.tookoff', () => clothDone(id, 'off', today()));
+      else if (season && !(marked && read.off)) button('btn', 'Put it on today', 'cloth.puton', () => clothDone(id, 'on', today()));
+      const on = planned(read, scout, 'on');
+      if (!read.on && on && planned(read, scout, 'off') && t < `${read.year}-${on}`) {
+        if (todoOf(book(), todoId(id, read.year, 'on'))) {
+          const said = acts.appendChild(el('span', '', 'On To do for both days'));
+          said.setAttribute('role', 'status');
+          button('cl-link', 'Undo', 'cloth.untodo', () => dropTodos(id, read.year));
+        } else button('btn', 'Put both days on To do', 'cloth.todo', () => addTodos(id, c));
+      }
+      if (marked) button('cl-link', 'Undo', 'cloth.undo', () => clothBack(id));
+      if ((read.own.on || read.own.off) && !says.done && scout && scout.on) button('cl-link', 'Back to Scout’s days', 'cloth.scout', () => clothDay(id, { on: '', off: '' }, read.year, scout));
+      const line = track(id, c);
+      if (line) row.appendChild(line);
+      const effect = g.house && lit(g) ? `<span class="cs-eff more">${DOWN}<b>${Core().clothLight(g.cloth, g.house, !!g.ridge)}%</b><em>of July’s light</em></span>` : '';
+      row.appendChild(el('div', 'cs-im', effect + (r.cloth2026 ? '<span class="cs-crop">No cooling of the air seen in 2026</span>' : '')));
+      if (shownWhy.has(id)) row.appendChild(clothWhy(id, c));
+      return row;
+    }
+
     const cards = {};
-    /** The card on a house's Controls; null where the house has no door written down. */
+    /** The card on a house's Controls; null where the house has neither a door nor a cloth written down. */
     function card(id) {
       if (drag && cards[id]) return cards[id];   // not drawn anew under the finger
-      const s = seen(id);
-      if (!s) return null;
+      const s = seen(id), c = cloth(id);
+      if (!s && !c) return null;
       const box = el('section', 'cs hb', `<header class="cs-grp"><h3>Worked by hand</h3><span>Mark what you did. Nothing here moves by itself</span></header>`);
       box.setAttribute('aria-label', 'Worked by hand');
       box.dataset.hook = 'climate-hand';
       box.firstChild.appendChild(press('cl-link', 'Setup', 'setup', () => view.setup(id)));
       cards[id] = box;
+      if (s) doorRows(box, id, s);
+      if (c) box.appendChild(clothRow(id, c));
+      return box;
+    }
+    function doorRows(box, id, s) {
       if (s.net) {
         box.appendChild(el('div', 'hb-r one', `${icon('net')}<div class="cs-nt">${words2('The doors stay shut', 'This house has a bug net.')}</div>`));
-        return box;
+        return;
       }
       if (!sized(s.r)) {
         const row = box.appendChild(el('div', 'hb-r one', `${icon('door')}<div class="cs-nt">${words2('Its door is not measured yet', 'With its size and how it opens, you can mark it here.')}</div>`));
         row.appendChild(press('btn', 'Say its size', 'size', () => view.setup(id)));
-        return box;
+        return;
       }
       const tip = advice(s, s.at), one = s.doors.length === 1;
       let say, why;
@@ -284,22 +534,30 @@
       const two = row.appendChild(el('div', 'dw-two' + (one ? ' single' : '')));
       for (const d of s.doors) two.appendChild(doorway(id, d, s, tip && tip.ends.includes(d.end) ? 0 : null));
       row.appendChild(el('div', 'cs-im', tip ? `<span class="cs-eff less">${DOWN}<b>${tip.figure}</b><em>${tip.effect}</em></span>` : ''));
-      return box;
     }
 
-    /** One line on a house's card under All houses: how its doors are, and what to do if anything. Nothing where nothing is known. */
+    /** One line on a house's card under All houses: how its doors and cloth are, and what to do if anything. Nothing where nothing is known. */
     function lines(id, host, go) {
       host.querySelectorAll('.hand, .do1').forEach(e => e.remove());
-      const s = seen(id);
-      if (!s || s.net || !s.known) return;
-      const eq = host.appendChild(el('div', 'cl-eqs hand')), b = eq.appendChild(el('button', 'cl-eq' + (s.open.length ? ' on' : ''), eqIcon(s.open.length)));
-      b.type = 'button';
-      b.append(words(s));
-      b.addEventListener('click', e => { e.stopPropagation(); go(); });
-      const tip = advice(s, s.at);
-      if (!tip) return;
-      const p = host.appendChild(el('p', 'cl-clash do1'));
-      p.appendChild(press('cl-link', tip.say, 'do', e => { e.stopPropagation(); go(); }));
+      const s = seen(id), c = cloth(id), chips = [], todo = [];
+      const doors = s && !s.net && s.known;
+      if (doors) {
+        chips.push([eqIcon(s.open.length), words(s), !!s.open.length]);
+        const tip = advice(s, s.at);
+        if (tip) todo.push(tip.say);
+      }
+      if (c && (c.read.on || c.read.off)) chips.push([clothIcon, c.read.isOn ? 'Cloth on' : 'Cloth off', c.read.isOn]);
+      if (c && c.says.late) todo.push(c.says.say);
+      if (chips.length) {
+        const eq = host.appendChild(el('div', 'cl-eqs hand'));
+        for (const [pic, text, on] of chips) {
+          const b = eq.appendChild(el('button', 'cl-eq' + (on ? ' on' : ''), pic));
+          b.type = 'button';
+          b.append(text);
+          b.addEventListener('click', e => { e.stopPropagation(); go(); });
+        }
+      }
+      for (const say of todo) host.appendChild(el('p', 'cl-clash do1')).appendChild(press('cl-link', nb(say), 'do', e => { e.stopPropagation(); go(); }));
     }
 
     /** The doors marked open, in words ("the north door"), for Close up the house: what it sends shuts none of them. */
@@ -310,6 +568,6 @@
     return { card, lines, open, note };
   }
 
-  const api = { endsOf, usualToday, read, advice, words, pressed, noted, picture, start, KEPT };
+  const api = { clothRead, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualToday, read, advice, words, pressed, noted, picture, start, KEPT };
   if (node) module.exports = api; else root.LRFClimateHand = api;
 })(typeof window !== 'undefined' ? window : globalThis);

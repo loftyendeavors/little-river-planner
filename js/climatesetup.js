@@ -9,6 +9,7 @@
  */
 (function (root) {
   'use strict';
+  const { roofOver, clothLight } = root.LRFCore;
   const HC = root.LRFHouseControls, K = root.LRFClimateKit, S = root.LRFClimateSet;
   const { clamp, el, clr } = K, { stepper } = S;
   const INK = '#13241c', EDGE = '#5d7064';
@@ -70,35 +71,6 @@
   const ADDS = ['net', 'exhaust', 'sides', 'cloth', 'ridge'];
   const STAYS = ['house', 'heater', 'boiler', 'doors', 'usual'];
   const SUB = { a: 'Rimol Northpoint', b: 'Rimol Northpoint', glass: 'Glass house. Benches', cuke: 'Rimol Bobcat. Being built, so it is not under Now yet' };
-
-  // ── what the shade cloth takes from a clear July day, from the sun's path over the arch ──
-  const segs = (() => {
-    const arch = [];
-    for (let i = 0; i <= 24; i++) { const t = i / 24; arch.push([2 * (1 - t) * t * 11.6 + t * t * 13, (1 - t) * (1 - t) * 15 + 2 * (1 - t) * t * 12.6 + t * t * 5]); }
-    arch.push([13, 0]);
-    let s = 0;
-    return arch.slice(1).map((b, i) => { const a = arch[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), o = { s, L, n: [-dz / L, dx / L] }; s += L; return o; });
-  })();
-  const roofOver = wide => 2 * Math.round((segs[segs.length - 1].s + segs[segs.length - 1].L - 5) * wide / 26);   // the ridge down to the top of the side wall, both ways
-  function lightCut(C, house, ridge) {
-    const k = house.wide / 26, whole = C.side === 'Whole roof', from = whole || !ridge ? 0 : 1.5, to = from + (whole ? C.wide / 2 : C.wide);
-    const covered = (g, side) => (!whole && C.side !== 'Both' && C.side !== side ? 0 : Math.max(0, Math.min((g.s + g.L) * k, to) - Math.max(g.s * k, from)) / (g.L * k) * Math.min(1, C.long / house.long));
-    const R = Math.PI / 180, lat = 41.6 * R, dec = 23.1 * R;
-    let all = 0, under = 0;
-    for (let h = 4.75; h <= 20.75; h += 0.25) {
-      const A = (h - 12.77) * 15 * R, z = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(A), e = -Math.cos(dec) * Math.sin(A);
-      if (z <= 0.02) continue;
-      const I = Math.exp(-0.22 / z);
-      for (const sd of [1, -1]) {
-        for (const g of segs) {
-          const c = covered(g, sd > 0 ? 'East' : 'West') * C.op / 100, f = (Math.max(0, sd * g.n[0] * e + g.n[1] * z) * I + 0.14 * I * z ** 0.4 * (1 + g.n[1]) / 2) * g.L;
-          all += f;
-          under += f * (1 - c);
-        }
-      }
-    }
-    return all ? Math.round(100 * (1 - under / all)) : 0;
-  }
 
   // ── the house, end on from the south. Feet: x east, y up ──
   const along = (P, a, b, off, sd) => {
@@ -299,7 +271,7 @@
         const am = r.hotAm2026, best = is(am) && (am > 50 ? 'East' : 'West'), n = is(am) && (g.side === 'East' ? am : 100 - am);
         const second = g.side === 'Whole roof' ? eff('same', '', 'All day', 'one piece over the ridge, morning and afternoon alike') : !is(am) ? '' : g.side === 'Both' ? eff('same', '', 'All day', 'two pieces, for twice the light')
           : g.side === best ? eff('up', 'less', n + '%', 'of the hours over 90 °F come while the sun is on this side') : eff('up', 'less', (100 - n) + '%', `of the hours over 90 °F on the ${best.toLowerCase()}, against ${n}% on this side`);
-        return `<div class="cset-say">${eff('down', 'more', lightCut(g, h, !!G.ridge) + '%', 'of a clear July day’s light')}${second}</div>`;
+        return `<div class="cset-say">${eff('down', 'more', clothLight(g, h, !!G.ridge) + '%', 'of a clear July day’s light')}${second}</div>`;
       }
       if (k === 'net') {
         const m = MESH[g.mesh];
