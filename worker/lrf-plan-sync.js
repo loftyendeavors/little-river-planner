@@ -44,6 +44,7 @@
  *   GET    /houses/now       each house as last read; /houses/weather  the farm's forecast
  *   GET    /houses/hours?house=…&date=…   one house's day by the hour; /houses/night?house=…&date=…  its night
  *   GET    /houses/history?house=…&date=… one archived farm day through the owner-only read binding
+ *   GET    /houses/season?house=…&from=…&to=… one summary a farm day, for at most a year; no readings
  *   GET    /houses/settings?house=…   what a house's controller is set to now, and which of it may be changed from the planner
  *   POST   /houses/propose   { house, changes, reason, shut?, open? }: the greenhouse service writes the change out in words; nothing is sent
  *   POST   /houses/approve   { id, confirm }: send exactly that; or lock a house ("hold"), or allow changes again ("clear")
@@ -1104,7 +1105,7 @@ async function irrigation(request, env, origin, path, url, now, seen) {
 // ── greenhouse controllers (the Houses Worker, over a service binding) ──
 // What the Houses Worker last read is passed on as it gives it. Nothing is asked of a controller, kept in the bucket or written
 // anywhere by a read here: the entrypoint HOUSES has no way to. A change goes to the other one, HOUSES_SEND, which checks it.
-const HOUSE_READS = { '/houses/status': 'status', '/houses/now': 'houses', '/houses/hours': 'hours', '/houses/night': 'night', '/houses/weather': 'weather', '/houses/history': 'history' };
+const HOUSE_READS = { '/houses/status': 'status', '/houses/now': 'houses', '/houses/hours': 'hours', '/houses/night': 'night', '/houses/weather': 'weather', '/houses/history': 'history', '/houses/season': 'season' };
 const HOUSES_TIMEOUT = 10000;
 const HOUSE_CHANGES = { '/houses/settings': { method: 'GET', call: 'settings', wait: 15000 }, '/houses/propose': { method: 'POST', call: 'propose', wait: 25000 }, '/houses/approve': { method: 'POST', call: 'approve', wait: 100000 } };
 const HOUSE_ASK = 8 * 1024;   // bytes: the longest change is well under 2 KB
@@ -1139,6 +1140,7 @@ async function houseChange(request, env, origin, path, url, seen) {
   const refused = answer.status === 400 || answer.status === 409;
   return json(refused ? answer.status : 502, { error: refused ? String(answer.error).slice(0, 600) : 'The greenhouse service could not do that.' }, origin);
 }
+const HOUSE_IDS = ['a', 'b', 'glass'], realDay = d => /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 async function houses(env, origin, path, url) {
   const what = Object.hasOwn(HOUSE_READS, path) ? HOUSE_READS[path] : null;
   if (!what) return json(404, { error: 'Nothing is served at that address.' }, origin);
@@ -1151,10 +1153,14 @@ async function houses(env, origin, path, url) {
     const value = url.searchParams.get(name);
     if (value) ask[name] = value;
   }
-  if (what === 'history' && (url.searchParams.getAll('house').length !== 1 || url.searchParams.getAll('date').length !== 1 ||
-      !['a', 'b', 'glass'].includes(ask.house) || !/^\d{4}-\d\d-\d\d$/.test(ask.date) ||
-      !Number.isFinite(Date.parse(ask.date)) || new Date(ask.date).toISOString().slice(0, 10) !== ask.date)) {
-    return json(400, { error: 'Choose one house and one farm date.' }, origin);
+  const once = (...names) => names.every(name => url.searchParams.getAll(name).length === 1);
+  if (what === 'history' && !(once('house', 'date') && HOUSE_IDS.includes(ask.house) && realDay(ask.date))) return json(400, { error: 'Choose one house and one farm date.' }, origin);
+  if (what === 'season') {
+    delete ask.date;
+    for (const name of ['from', 'to']) ask[name] = url.searchParams.get(name) || '';
+    if (!(once('house', 'from', 'to') && HOUSE_IDS.includes(ask.house) && realDay(ask.from) && realDay(ask.to) && ask.from <= ask.to && Date.parse(ask.to) - Date.parse(ask.from) < 366 * 864e5)) {
+      return json(400, { error: 'Choose one house, and a first and last farm date within a year.' }, origin);
+    }
   }
   const answer = await askHouses(Promise.resolve().then(() => env.HOUSES.read(what, ask)), HOUSES_TIMEOUT);
   if (what === 'history') {
@@ -1163,6 +1169,14 @@ async function houses(env, origin, path, url) {
       return json(502, { error: 'History is unavailable for this house and day.' }, origin);
     }
     return json(200, { house: ask.house, date: ask.date, samples: d.samples, reference: d.reference }, origin);
+  }
+  if (what === 'season') {
+    const d = answer?.data, days = d?.days;
+    if (answer?.ok !== true || d?.house !== ask.house || d.from !== ask.from || d.to !== ask.to || !Array.isArray(days) ||
+        !days.every(x => realDay(x?.date) && x.date >= ask.from && x.date <= ask.to && Array.isArray(x.reference))) {
+      return json(502, { error: 'The season is unavailable for this house.' }, origin);
+    }
+    return json(200, { house: ask.house, from: ask.from, to: ask.to, days: days.map(x => ({ date: x.date, reference: x.reference })) }, origin);
   }
   if (!answer || typeof answer !== 'object') return json(502, { error: 'The greenhouse service did not answer. Try again shortly.' }, origin);
   if (answer.ok !== true) return json(answer.status === 400 ? 400 : 502, { error: answer.status === 400 ? String(answer.error) : 'The greenhouse service could not give that.' }, origin);

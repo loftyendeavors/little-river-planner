@@ -1,5 +1,7 @@
 # The walk's plant reading (N3): kept drawing
 
+**Replaced for pages, order and controls by [`../walk-round-7/`](../walk-round-7/README.md)** (kept Dec 23, 2026). The pictures, names and checks here still stand.
+
 Kept by the owner on Dec 22, 2026, 1:14 pm ("keep 4 or 5 as drawn"): rounds 4 and 5. Full record: project note `walk-plant-reading-2026-12-21.md`; decision in `docs/PRODUCT.md`.
 
 - `walk-try-it.html`: the try-it page (open on a phone; both houses on Monday, June 28, by tap or with Scout). Built from `src.html` and `hear.js` by `bake.py` (paths in it are the design chat's own).
