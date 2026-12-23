@@ -926,7 +926,7 @@
   }
 
   const LIST_COLS = [['name', 'Variety'], ['sup', 'Supplier', 0, 122, 1], ['days', 'Days', 1, 84], ['from', 'Days counted from', 0, 138], ['tosow', 'To sow', 1, 88],
-    ['hand', 'On hand', 1, 130], ['short', 'Short', 1, 62], ['size', 'Vendor size', 1, 134, 4], ['first', 'First sow', 1, 84, 3], ['uses', 'Plantings', 1, 84, 2]];
+    ['hand', 'On hand', 1, 130], ['short', 'Short', 1, 88], ['size', 'Vendor size', 1, 134, 4], ['first', 'First sow', 1, 84, 3], ['uses', 'Plantings', 1, 84, 2]];
   const NAME_MIN = 190;
   function listCols() {
     const room = ($('sdScroll').clientWidth || 1240) - 40;
