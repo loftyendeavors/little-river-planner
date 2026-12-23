@@ -627,6 +627,7 @@
     'lrfNext.waterFeed.tasks.*.body.at': 'text',
     'lrfNext.waterFeed.tasks.*.tick': 'object rule',
     'lrfNext.waterFeed.tasks.*.tick.on': 'null|text',
+    'lrfNext.waterFeed.tasks.*.tick.with': 'text',
     'lrfNext.waterFeed.tasks.*.tick.at': 'text',
     'lrfNext.waterFeed.standard': 'object',        // each kind chosen by itself: one key each, joined key by key
     'lrfNext.waterFeed.standard.tapes': 'text',

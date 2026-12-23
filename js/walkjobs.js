@@ -2,8 +2,8 @@
 /* Walk jobs (#1174): every job from a farm walk is one row in waterFeed.tasks, never a second store.
  *
  * Rules only: no screen code here.
- *   id     walk|<gardenId>|<day>|<key>   so two phones finishing one walk write one job
- *   from   { walk, key }                 set once when kept; tick and rewording merge as usual
+ *   id     walk|<gardenId>|<day>|<key>|<slug>   written once; two phones finishing one walk with the same words write one job
+ *   from   { walk, key }                        set once when kept; tick and rewording merge as usual
  *   keys   move:<way id>:<crop>, work:<job id>:<crop>, sign:shoot, find:<find id>, sample:<find id>,
  *          soil:<bedId>|<spot>, roots:<crop>, set:<crop>, drain:<crop>, name:<find id>
  * Leaks keep the To do js/walklog.js leak() already makes.
@@ -140,13 +140,22 @@
     return isObj(row) && isObj(row.tick) && typeof row.tick.on === 'string' && Boolean(A.dayOf(row.tick.on));
   }
 
-  function jobId(gardenId, day, key) {
+  function wordSlug(words) {
+    const clean = text(words).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    return clean.slice(0, 48) || 'job';
+  }
+
+  function jobId(gardenId, day, key, words) {
     const walkKey = K.keyOf(gardenId, day);
     const cleanKey = text(key);
     if (!cleanKey) {
       throw Error('Choose a key for the walk job.');
     }
-    return 'walk|' + walkKey + '|' + cleanKey;
+    const cleanWords = text(words);
+    if (!cleanWords) {
+      throw Error('A task needs words.');
+    }
+    return 'walk|' + walkKey + '|' + cleanKey + '|' + wordSlug(cleanWords);
   }
 
   function findByKeyOrId(book, walkKey, findId) {
@@ -363,12 +372,22 @@
     return isObj(row) && (isObj(row.body) || isObj(row.auto));
   }
 
-  function differsFromAuto(row, words, note, bedId) {
-    const src = mapOf(row && row.auto);
-    return text(src.text) !== words || text(src.note) !== note || (text(src.bedId) || null) !== bedId;
+  function genText(row) {
+    const src = isObj(row && row.auto) ? row.auto : mapOf(row && row.body);
+    return text(src.text);
   }
 
-  /** Write today's walk jobs into waterFeed.tasks on Finish. Keeps open earlier jobs under their original day (updating generated `auto` words if they changed and the grower has not edited `body`), prunes unticked dropped jobs from today, and never changes or removes a ticked job. */
+  function isGrowerTextOrNoteEdited(row) {
+    if (!isObj(row) || !isObj(row.body)) {
+      return false;
+    }
+    if (!isObj(row.auto)) {
+      return true;
+    }
+    return text(row.body.text) !== text(row.auto.text) || text(row.body.note) !== text(row.auto.note);
+  }
+
+  /** Write today's walk jobs into waterFeed.tasks on Finish. Never rewrites an existing row: same generated words stand under their first day, unedited outdated earlier rows are removed, grower-reworded rows stay beside today's new row, and unticked dropped rows from today are pruned. */
   function keepJobs(book, gardenId, day, rows, at) {
     const walkKey = K.keyOf(gardenId, day);
     if (!Array.isArray(rows)) {
@@ -405,23 +424,28 @@
       }
       const note = text(item.note);
       const bedId = text(item.bedId) || null;
-      const earlierList = earlierOpenByKey.get(key);
-      if (earlierList && earlierList.length) {
-        for (const entry of earlierList) {
-          const cur = mapOf(next.tasks)[entry.row.id];
-          if (isObj(cur) && !isTicked(cur) && !isObj(cur.body) && differsFromAuto(cur, words, note, bedId)) {
-            next = K.walkTask(next, { id: cur.id, text: words, note, gardenId, bedId, date: cur.created, at });
-          }
+      const earlierList = earlierOpenByKey.get(key) || [];
+      const sameWords = [];
+      const diffWords = [];
+      for (const entry of earlierList) {
+        if (genText(entry.row) === words) {
+          sameWords.push(entry);
+        } else {
+          diffWords.push(entry);
         }
+      }
+      for (const entry of diffWords) {
+        const cur = mapOf(next.tasks)[entry.row.id];
+        if (isObj(cur) && !isTicked(cur) && !isGrowerTextOrNoteEdited(cur)) {
+          next = K.removeTask(next, cur.id);
+        }
+      }
+      if (sameWords.length) {
         continue;
       }
-      const id = jobId(gardenId, day, key);
+      const id = jobId(gardenId, day, key, words);
       wanted.add(id);
-      const existing = mapOf(next.tasks)[id];
-      if (isObj(existing)) {
-        if (!isTicked(existing) && !isObj(existing.body) && differsFromAuto(existing, words, note, bedId)) {
-          next = K.walkTask(next, { id, text: words, note, gardenId, bedId, date: existing.created, at });
-        }
+      if (isObj(mapOf(next.tasks)[id])) {
         continue;
       }
       next = K.walkTask(next, {
@@ -450,7 +474,7 @@
     return next;
   }
 
-  /** What "What got done?" lists: open walk jobs before `day` (oldest first, collapsing duplicate copies by key), then grower's own open To dos for the house. Leaves out leaks with their own open card. */
+  /** What "What got done?" lists: open walk jobs before `day` (oldest first, folding copies with the same key and generated words), then grower's own open To dos for the house. Leaves out leaks with their own open card. */
   function dueJobs(book, gardenId, day) {
     K.keyOf(gardenId, day);
     const openLeakIds = new Set();
@@ -478,7 +502,7 @@
       }
       if (origin) {
         if (origin.gardenId === gardenId && origin.day < day && given(row.from.key)) {
-          const k = text(row.from.key);
+          const k = text(row.from.key) + '|' + genText(row);
           const prev = walksByKey.get(k);
           if (!prev || origin.day < prev.sortDay || (origin.day === prev.sortDay && String(row.id).localeCompare(String(prev.task.id)) < 0)) {
             walksByKey.set(k, { sortDay: origin.day, task: K.taskOf(row) });

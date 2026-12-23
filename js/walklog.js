@@ -949,6 +949,10 @@
   // ── his tasks ──
   const BODY = ['text', 'note', 'gardenId', 'bedId', 'due', 'who', 'photo'];
   const AUTO = ['text', 'note', 'gardenId', 'bedId'];
+  function walkJobWords(row) {
+    const src = isObj(row && row.auto) ? row.auto : mapOf(row && row.body);
+    return text(src.text);
+  }
   function walkJobOrigin(row) {
     if (!isObj(row) || !isObj(row.from) || typeof row.from.walk !== 'string' || typeof row.from.key !== 'string') {
       return null;
@@ -963,7 +967,7 @@
     if (!gardenId || !A.dayOf(day) || !key) {
       return null;
     }
-    return { gardenId, day, key };
+    return { gardenId, day, key, words: walkJobWords(row) };
   }
   /** A new task, or new words on one already there. `id` comes from the planner's id maker. */
   function task(book, fields) {
@@ -996,12 +1000,14 @@
     }
     return { ...(book || {}), tasks: { ...tasks, [id]: next } };
   }
-  /** A walk job's generated words, kept in `auto` apart from the grower's own `body`. */
+  /** A walk job's generated words, written once in `auto` apart from the grower's own `body`. Never rewrites an existing row. */
   function walkTask(book, fields) {
     const id = need(fields.id, 'an id for the task');
     const tasks = mapOf(book && book.tasks);
-    const was = isObj(tasks[id]) ? tasks[id] : null;
-    const row = F.farmerTask({ ...fields, date: was ? was.created : fields.date, id });
+    if (isObj(tasks[id])) {
+      return book;
+    }
+    const row = F.farmerTask({ ...fields, date: fields.date, id });
     if (given(fields.note)) {
       if (typeof fields.note !== 'string') {
         throw Error('Enter the task note as text.');
@@ -1011,18 +1017,15 @@
         row.note = cleanNote;
       }
     }
-    const auto = Object.fromEntries(AUTO.filter(key => given(row[key])).map(key => [key, row[key]]));
-    auto.at = A.stampAfter(was && was.auto, fields.at);
-    const next = { ...(was || {}), id, source: row.source, created: row.created, auto };
-    if (!was) {
-      if (!isObj(fields.from)) {
-        throw Error('Choose the walk and key for this job.');
-      }
-      const originWalk = need(fields.from.walk, 'the walk for this job');
-      parseWalkKey(originWalk);
-      const fromKey = need(fields.from.key, 'the key for this job');
-      next.from = { walk: originWalk, key: fromKey };
+    if (!isObj(fields.from)) {
+      throw Error('Choose the walk and key for this job.');
     }
+    const originWalk = need(fields.from.walk, 'the walk for this job');
+    parseWalkKey(originWalk);
+    const fromKey = need(fields.from.key, 'the key for this job');
+    const auto = Object.fromEntries(AUTO.filter(key => given(row[key])).map(key => [key, row[key]]));
+    auto.at = A.stampAfter(null, fields.at);
+    const next = { id, source: row.source, created: row.created, from: { walk: originWalk, key: fromKey }, auto };
     return { ...(book || {}), tasks: { ...tasks, [id]: next } };
   }
   /** Ticked on a day, or with no day unticked: said outright, so that the later tap stands on every device. */
@@ -1047,14 +1050,14 @@
             continue;
           }
           const o = walkJobOrigin(other);
-          if (!o || o.gardenId !== origin.gardenId || o.key !== origin.key) {
+          if (!o || o.gardenId !== origin.gardenId || o.key !== origin.key || o.words !== origin.words) {
             continue;
           }
           const otherOn = mapOf(other.tick).on;
           const otherTicked = typeof otherOn === 'string' && Boolean(A.dayOf(otherOn));
           if (row.on && !wasTicked && !otherTicked && o.day <= row.on) {
-            nextTasks[otherId] = { ...other, tick: { on: row.on, at: A.stampAfter(other.tick, row.at) } };
-          } else if (!row.on && wasTicked && otherOn === prevOn && o.day <= prevOn) {
+            nextTasks[otherId] = { ...other, tick: { on: row.on, with: id, at: A.stampAfter(other.tick, row.at) } };
+          } else if (!row.on && wasTicked && otherTicked && mapOf(other.tick).with === id) {
             nextTasks[otherId] = { ...other, tick: { on: null, at: A.stampAfter(other.tick, row.at) } };
           }
         }
@@ -1129,10 +1132,11 @@
     }
     return out;
   }
-  /** All tasks, collapsing duplicate walk copies (same house and from.key when both open or ticked the same day) to the oldest. */
+  /** All tasks, folding open duplicate walk copies (same house, from.key and generated words) to the oldest and hiding sibling ticks closed with another ticked copy. */
   function tasks(book) {
-    const list = rows(book && book.tasks).filter(row => isObj(row.body) || isObj(row.auto));
-    const kept = new Map();
+    const map = mapOf(book && book.tasks);
+    const list = rows(map).filter(row => isObj(row.body) || isObj(row.auto));
+    const openKept = new Map();
     const out = [];
     for (const row of list) {
       const origin = walkJobOrigin(row);
@@ -1142,13 +1146,23 @@
       }
       const on = mapOf(row.tick).on;
       const doneOn = typeof on === 'string' && A.dayOf(on) ? on : '';
-      const groupKey = (doneOn ? 'done|' + doneOn : 'open') + '|' + origin.gardenId + '|' + origin.key;
-      const prev = kept.get(groupKey);
+      if (doneOn) {
+        const leaderId = text(mapOf(row.tick).with);
+        const leader = leaderId ? map[leaderId] : null;
+        const leaderOn = isObj(leader) ? mapOf(leader.tick).on : '';
+        if (leaderId && typeof leaderOn === 'string' && A.dayOf(leaderOn)) {
+          continue;
+        }
+        out.push(taskOf(row));
+        continue;
+      }
+      const groupKey = origin.gardenId + '|' + origin.key + '|' + origin.words;
+      const prev = openKept.get(groupKey);
       if (!prev || origin.day < prev.origin.day || (origin.day === prev.origin.day && String(row.id).localeCompare(String(prev.row.id)) < 0)) {
-        kept.set(groupKey, { origin, row });
+        openKept.set(groupKey, { origin, row });
       }
     }
-    for (const entry of kept.values()) {
+    for (const entry of openKept.values()) {
       out.push(taskOf(entry.row));
     }
     return out;
