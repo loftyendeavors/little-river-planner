@@ -411,21 +411,23 @@ def run(browser, width):
     }""")
     question = "Why are the leaves curling?"
     ask(question)
-    check("no remote question before explicit consent", ev("calls.length") == 0)
-    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("<b>Review</b>", exact=True).wait_for()
     check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question, "today": "2027-06-27", "reads": []}] and
           "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old, [width, ev("calls"), body.inner_text(), ev(count), old])
-    ask("What is a cotyledon?")
-    check("one tap covers only one request", ev("calls.length") == 1)
+    check("the planner can still be searched for the same words", body.locator("button", has_text="Search the planner").count() == 1)
+    # Nobody looks the words over before they go: a customer, a customer's request or money is never sent, nor is a search.
+    ev("LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), {id:'c-test', name:'The Tern Restaurant'}]")
+    for q in ("Does the Tern like bitter greens?", "The chef wants 8 lb tomatoes by Tuesday", "Is $4 fair for a head of lettuce?", "Find Moon Rocket"):
+        ask(q)
+        kept = "stay in the planner" in body.inner_text()
+        check("not sent to the AI: " + q, ev("calls.length") == 1 and kept == (not q.startswith("Find")) and body.locator("button", has_text="Search the planner").count() == 1, body.inner_text())
+    ev("LRFApp.state.plan.customers = LRFApp.state.plan.customers.filter(c => c.id !== 'c-test')")
     ask("We brought in 8 lb tomatoes from House A bed 2")
-    body.locator("button", has_text="Ask Scout’s AI").click()
     body.locator("button", has_text="Review harvest").click()
     check("AI can suggest a workflow but its number cannot enter the local draft",
           "8 lb" in body.inner_text() and "999" not in body.inner_text() and confirm.count() == 1 and ev(count) == old)
     ev("calls.length = 1")   # the stand-in answers its second call with recordHarvest
-    ask("The chef wants 8 lb tomatoes by Tuesday")
-    body.locator("button", has_text="Ask Scout’s AI").click()
+    ask("They want 8 lb tomatoes by Tuesday")
     body.get_by_text("Try 999 lb").wait_for()
     check("an order is never offered as a pick, whatever the AI calls it", not body.locator("button", has_text="Review harvest").count(), body.inner_text())
     # The AI asks for a record, the planner reads it here, and only that record goes back.
@@ -433,7 +435,6 @@ def run(browser, width):
     ev("""calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}}, {look:{kind:'stock',name:'Sable Sprite',day:''}},
       {topic:'map', answer:'Ember Field tomatoes, 64 plants.'}]""")
     ask("Tell me about House A bed 2 and my Sable Sprite")
-    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("Ember Field tomatoes, 64 plants.").wait_for()
     sent = ev("calls")
     check("each look-up is read here and sent back alone", len(sent) == 3 and [r["kind"] for r in sent[2]["reads"]] == ["bed", "stock"] and
@@ -444,22 +445,18 @@ def run(browser, width):
     for first, anthropic in (("credits", False), ("slow", True)):
         ev("first => { calls.length = 0; window.script = [{topic:'map', answer:'Ember Field, ' + first, model:'gpt-oss-120b', first}] }", first)
         ask("Tell me about House A bed 2 and my Sable Sprite")
-        body.locator("button", has_text="Ask Scout’s AI").click()
         body.get_by_text("Ember Field, " + first).wait_for()
         check("the line names the AI that answered when Sonnet did not: " + first, "gpt-oss-120b" in body.inner_text() and ("Anthropic" in body.inner_text()) == anthropic, body.inner_text())
     ev("calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}, model:'gpt-oss-120b', first:'slow'}, {topic:'map', answer:'After a slow one.', model:'gpt-oss-120b', first:'slow'}]")
     ask("Tell me about House A bed 2 and my Sable Sprite")
-    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("After a slow one.").wait_for()
     check("Claude is not waited for twice in one question", ev("calls.map(c => c.older === true)") == [False, True], ev("calls"))
     ev("calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 9',day:''}}, {look:{kind:'bed',name:'House A bed 9',day:''}}, {topic:'map', answer:'I don\\'t have that.'}]")
     ask("Tell me about the ninth bed of House A")
-    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("I don't have that.").wait_for()
     check("a missing bed is sent as a gap, and asking twice ends the looking", ev("calls.at(-1).last === true && calls.at(-1).reads.length === 1 && !!calls.at(-1).reads[0].gap"), ev("calls"))
     ev("calls.length = 0; window.script = [{look:{kind:'prices',name:'lettuce',day:''}}]")
     ask("Tell me what lettuce is worth")
-    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("AI unavailable").wait_for()
     check("a look-up Scout does not have is never read", ev("calls.length") == 1)
     check("asking changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
