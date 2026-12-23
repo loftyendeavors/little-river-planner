@@ -1135,7 +1135,8 @@
     let drained = 0;
     let lastObs = null;
     let source = 'account';
-    const byDate = new Map(obs.map(o => [o.date, o]));
+    const validObs = (obs || []).filter(o => o && FEEL[o.feel] !== undefined);
+    const byDate = new Map(validObs.map(o => [o.date, o]));
     for (const x of days) {
       const next = dr - (x.appliedIn || 0) + (x.etcIn || 0);
       if (next < 0) {
@@ -1143,11 +1144,20 @@
         dr = 0;
       } else dr = Math.min(next, taw);
       const o = byDate.get(x.date);
-      if (o && FEEL[o.feel] !== undefined) {
+      if (o) {
         dr = FEEL[o.feel] * raw;
         lastObs = o;
         source = o.from === 'probe' ? 'probe' : 'feel';
       }
+    }
+    const lastDay = days.map(x => x && x.date).filter(Boolean).sort().at(-1) || '';
+    const laterObs = validObs
+      .filter(o => !lastDay || (o.date && o.date > lastDay))
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    for (const o of laterObs) {
+      dr = FEEL[o.feel] * raw;
+      lastObs = o;
+      source = o.from === 'probe' ? 'probe' : 'feel';
     }
     const share = raw ? dr / raw : 0;
     const state = lastObs && lastObs.feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';

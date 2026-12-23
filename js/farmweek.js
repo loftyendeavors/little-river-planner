@@ -694,7 +694,7 @@
     return weight > 0 ? sum / weight : 1;
   }
   /** Past watering days for one valve over the last week up to `day` (#1012). Disputed, untimed or unknown-inch runs return null instead of fabricating 0. */
-  function pastWaterDays(ctx, zone, day, areaOf, forecast, link) {
+  function pastWaterDays(ctx, zone, day, areaOf, forecast, link, earliestObs) {
     const { eng, runs, farmDay } = ctx;
     const winStart = addDays(day, 1 - SAME_WEEK);
     const runTimeOf = g => {
@@ -747,6 +747,9 @@
         return null;
       }
       appliedByDay.set(d, (appliedByDay.get(d) || 0) + W.inchesOver(gallons, area));
+    }
+    if (earliestObs && earliestObs >= winStart && earliestObs < firstDay) {
+      firstDay = earliestObs;
     }
     const endDay = appliedByDay.has(day) ? day : (firstDay < day ? addDays(day, -1) : day);
     const fcByDate = new Map();
@@ -996,7 +999,8 @@
       const leadRate = consensus && consensus.lead && finite(consensus.lead.inPerHour) ? round(consensus.lead.inPerHour, 3) : null;
       const useConsensusRate = Boolean(consensus && (distinctCrops > 1 || hasAssumed || varyingRates || (plantedBeds > 1 && !rate)) && leadRate > 0);
       const effectiveRate = useConsensusRate ? leadRate : rate;
-      const days = pastWaterDays(ctx, z, day, areaOf, opts.forecast, links[gardenId]);
+      const feltDays = walkCheckin ? F.feltIn(z.id, z.bedIds, walkCheckin).map(o => o && o.date).filter(Boolean) : [];
+      const days = pastWaterDays(ctx, z, day, areaOf, opts.forecast, links[gardenId], feltDays[0] || null);
       if (effectiveRate || days) {
         soil[z.id] = {
           ...(effectiveRate ? { zone: { inPerHour: effectiveRate } } : {}),

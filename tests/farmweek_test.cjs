@@ -455,18 +455,29 @@ t('a non-conflicting skipped run with an unreadable time is left out of noTime a
 });
 t('a squeeze keeps its own day where the plants were read on another', () => {
   const plants = (book, day) => here(HB, day).filter(o => o.crop).reduce((b, o) => K.plant(b, HB, day, { plantingId: o.plantingId, newClusters: 2, at: at(day) }), book);
-  const squeezed = day => K.soil({ zones: ZONES }, HB, day, { zoneId: 'zc', feel: 'soggy', at: at(day) });
   for (const [felt, read] of [[DAY, MON], [MON, DAY]]) {
-    const w = week(plants(squeezed(felt), read), SAT);
-    const row = w.weeks[HB].rows.water.find(x => x.unitId === 'zc');
-    assert.deepStrictEqual([w.weeks[HB].date, row.soil.observed, row.call.why, w.valves[HB][0].restsOn.squeeze], [read, felt, 'too-wet', { date: felt, feel: 'soggy' }]);
+    for (const runDay of [null, E.d2s(E.addDays(E.s2d(read), -1)), E.d2s(E.addDays(E.s2d(felt), -1))]) {
+      const base = runDay ? reports([ran('zc', `${runDay}T12:00:00.000Z`, 2)]) : { zones: ZONES };
+      const w = week(plants(K.soil(base, HB, felt, { zoneId: 'zc', feel: 'soggy', at: at(felt) }), read), SAT);
+      const row = w.weeks[HB].rows.water.find(x => x.unitId === 'zc');
+      assert.deepStrictEqual([w.weeks[HB].date, row.soil.observed, row.call.why, w.valves[HB][0].restsOn.squeeze], [read, felt, 'too-wet', { date: felt, feel: 'soggy' }], `${felt}/${read} run ${runDay}`);
+    }
   }
 });
 t('a soggy squeeze on the walk proposes a hold on that valve alone; the line and the house card say it alike', () => {
-  const w = week(K.soil({ zones: ZONES }, HB, DAY, { zoneId: 'zc', feel: 'soggy', at: at(DAY) }));
-  const [zc, zp] = w.valves[HB];
-  assert.deepStrictEqual([zc.thisWeek.state, zc.thisWeek.changes[0].what, zc.restsOn.squeeze.feel, zp.thisWeek.state, zp.restsOn.squeeze], ['proposed', 'hold', 'soggy', 'as scheduled', null]);
-  assert.ok(F.digest(w.weeks[HB]).changes.some(c => c.what === 'hold' && c.unitId === 'zc'));
+  for (const base of [{ zones: ZONES }, reports([ran('zc', '2027-05-12T12:00:00.000Z', 2)])]) {
+    const w = week(K.soil(base, HB, DAY, { zoneId: 'zc', feel: 'soggy', at: at(DAY) }));
+    const [zc, zp] = w.valves[HB];
+    assert.deepStrictEqual([zc.thisWeek.state, zc.thisWeek.changes[0].what, zc.restsOn.squeeze.feel, zp.thisWeek.state, zp.restsOn.squeeze], ['proposed', 'hold', 'soggy', 'as scheduled', null]);
+    assert.ok(F.digest(w.weeks[HB]).changes.some(c => c.what === 'hold' && c.unitId === 'zc'));
+    assert.ok(w.weeks[HB].tasks.some(x => x.kind === 'water-hold' && x.zone === 'zc'));
+  }
+  const haZone = { za: { id: 'za', gardenId: HA, name: 'Tomato valve', beds: [...new Set(here(HA).map(o => o.bedId))], rate: 2 } };
+  const haRun = W.run(haZone.za, { id: 'r-ha-12', at: '2027-05-12T12:00:00.000Z', entered: '2027-05-12T12:05:00.000Z', elapsed: 2, rate: 2, status: 'Completed', source: 'Grower observation' });
+  const wBed = week(K.soil({ zones: haZone, reports: { 'r-ha-12': haRun } }, HA, DAY, { zoneId: 'za', feel: 'soggy', at: at(DAY) }));
+  const rowBed = wBed.weeks[HA].rows.water.find(x => x.unitId === 'za');
+  assert.deepStrictEqual([rowBed.soil.observed, rowBed.call.why, rowBed.call.run], [DAY, 'too-wet', false]);
+  assert.ok(F.digest(wBed.weeks[HA]).changes.some(c => c.what === 'hold' && c.unitId === 'za'));
 });
 t('a dry squeeze is said in minutes of that valve, from its own flow over its own beds', () => {
   const w = week(K.soil({ zones: ZONES }, HB, DAY, { zoneId: 'zc', feel: 'dry', at: at(DAY) }));
