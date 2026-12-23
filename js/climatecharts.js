@@ -555,7 +555,7 @@
     const Wd = box.clientWidth;
     if (!Wd) return;
     clr(box);
-    const gk = !!h.gas,
+    const gk = !!(h.gas && h.gas.dollarsPerTherm),
       days = week(h, st => (gk ? st.usd : st.hh)),
       have = days.filter(d => d.v != null),
       Hh = 124;
