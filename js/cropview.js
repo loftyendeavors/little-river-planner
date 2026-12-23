@@ -1452,7 +1452,7 @@
         if (ui.said) {
           const prevKey = stateKey();
           ui.said = null;
-          for (const el of $('cdWrap').querySelectorAll('[data-hook="cd-said"]')) el.remove();
+          for (const el of $('cdWrap').querySelectorAll('.cd-said')) el.remove();
           if (drawn.ok && drawn.key === prevKey) drawn.key = stateKey();
         }
         if (moreFrame) { root.cancelAnimationFrame(moreFrame); moreFrame = 0; }

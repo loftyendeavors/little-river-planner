@@ -65,9 +65,19 @@
 
   // ── the scale ──
   let ppd = 3.2, atFit = true, sized = false, dirty = true, headYear = 0, held = null;
-  const yearStart = () => new Date(App.planYear(), 0, 1);
-  const yearEnd = () => new Date(App.planYear(), 11, 31);
-  const yearDays = () => E.dayDiff(yearEnd(), yearStart()) + 1;
+  let lastScrollW = 0, lastPpd = 0, lastTier = '', drawnSelKey = '', firstScroll = false;
+  let yCache = 0, yStart = null, yEnd = null, yDays = 365;
+  function syncYear() {
+    const y = App.planYear();
+    if (y === yCache) return;
+    yCache = y;
+    yStart = new Date(y, 0, 1);
+    yEnd = new Date(y, 11, 31);
+    yDays = E.dayDiff(yEnd, yStart) + 1;
+  }
+  const yearStart = () => { syncYear(); return yStart; };
+  const yearEnd = () => { syncYear(); return yEnd; };
+  const yearDays = () => { syncYear(); return yDays; };
   const idx = d => E.dayDiff(d, yearStart());
   const xOf = d => idx(d) * ppd;
   const clampDay = d => d < yearStart() ? yearStart() : d > yearEnd() ? yearEnd() : d;
@@ -123,18 +133,31 @@
   // ── labels: measured in their own typeface, each text once ──
   let ruler = null;
   const fonts = {}, widths = new Map();
+  function fontProbe(kind) {
+    return kind === 'room' ? h('div.tl-room-say', { style: { visibility: 'hidden' } }, h('b', 'x')) : kind === 'open' ? h('div.tl-open', { style: { visibility: 'hidden' } }) : kind === 'cell' ? h('div.tl-cell', { style: { visibility: 'hidden' } }, 'x') : kind === 'tray' ? h('div.tl-row.tl-pool', { style: { visibility: 'hidden' } }, h('div.tl-bar', h('span.tl-name', 'x'))) : h('div.tl-bar', { style: { visibility: 'hidden' } }, h('span.tl-name', 'x'));
+  }
+  function fontTarget(kind, probe) {
+    return kind === 'bar' || kind === 'room' ? probe.firstChild : kind === 'tray' ? probe.querySelector('.tl-name') : probe;
+  }
+  function primeFonts(kinds) {
+    const need = kinds.filter(k => !fonts[k]);
+    if (!need.length) return;
+    const host = $('tlBody'), probes = need.map(k => [k, fontProbe(k)]);
+    const frag = document.createDocumentFragment();
+    for (const [, p] of probes) frag.append(p);
+    host.append(frag);
+    for (const [k, p] of probes) {
+      const cs = getComputedStyle(fontTarget(k, p));
+      fonts[k] = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    }
+    for (const [, p] of probes) p.remove();
+  }
   function measure(kind, text) {
     const key = kind + '\n' + text;
     let w = widths.get(key);
     if (w !== undefined) return w;
     if (!ruler) ruler = document.createElement('canvas').getContext('2d');
-    if (!fonts[kind]) {
-      const probe = kind === 'room' ? h('div.tl-room-say', { style: { visibility: 'hidden' } }, h('b', 'x')) : kind === 'open' ? h('div.tl-open', { style: { visibility: 'hidden' } }) : kind === 'cell' ? h('div.tl-cell', { style: { visibility: 'hidden' } }, 'x') : kind === 'tray' ? h('div.tl-row.tl-pool', { style: { visibility: 'hidden' } }, h('div.tl-bar', h('span.tl-name', 'x'))) : h('div.tl-bar', { style: { visibility: 'hidden' } }, h('span.tl-name', 'x'));
-      $('tlBody').append(probe);
-      const cs = getComputedStyle(kind === 'bar' || kind === 'room' ? probe.firstChild : kind === 'tray' ? probe.querySelector('.tl-name') : probe);
-      fonts[kind] = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      probe.remove();
-    }
+    if (!fonts[kind]) primeFonts([kind]);
     ruler.font = fonts[kind];
     w = ruler.measureText(text).width;
     widths.set(key, w);
@@ -165,6 +188,19 @@
   let pick = { row: null, bar: null, bed: null };
   function refit() { for (const fit of fitList) fit(); }
 
+  const inkCache = new Map();
+  const inkOf = color => { let v = inkCache.get(color); if (!v) { v = UI.inkOn(color); inkCache.set(color, v); } return v; };
+  const thumbCache = new Map();   // per-render clone cache for local data-URI bar icons
+  function barThumb(pictured, color, alt) {
+    const T = root.LRFThumbs;
+    const local = pictured.varietyId ? !!(T.all && T.all()[pictured.varietyId]) : !!(T.forCrop && T.forCrop(pictured.cropId));
+    if (!local) return T.el({ ...pictured, color, label: alt || '', size: ICON });
+    const k = `${pictured.varietyId || 'c:' + pictured.cropId}|${color}`;
+    let tmpl = thumbCache.get(k);
+    if (!tmpl) { tmpl = T.el({ ...pictured, color, label: alt || '', size: ICON }); thumbCache.set(k, tmpl); }
+    return tmpl.cloneNode(true);
+  }
+
   /**
    * One bar. `x` gives the days it stands (from, to), its stretches (field, first, last, through, sow), its colour,
    * the words to try in order, a picture if it has one, and what it is: a planting, or a summary of several.
@@ -173,26 +209,53 @@
     const from = clampDay(x.from), to = clampDay(x.to);
     if (to < yearStart() || from > yearEnd()) return null;
     const a = idx(from), n = idx(to) - a + 1;
-    const seg = (cls, s, e) => { s = clampDay(s); e = clampDay(e); return e < s ? null : h('i.' + cls, { style: at(idx(s) - a, idx(e) - idx(s) + 1) }); };
-    const T = root.LRFThumbs, icon = x.pictured ? T.el({ ...x.pictured, color: x.color, label: x.alt || '', size: ICON }) : null, text = document.createTextNode('');
-    const name = h('span.tl-name', icon, text);
+    const seg = (cls, s, e) => {
+      s = clampDay(s); e = clampDay(e);
+      if (e < s) return null;
+      const i = document.createElement('i');
+      i.className = cls;
+      i.style.cssText = `--a:${idx(s) - a};--n:${idx(e) - idx(s) + 1}`;
+      return i;
+    };
+    const icon = x.pictured ? barThumb(x.pictured, x.color, x.alt) : null, text = document.createTextNode('');
+    const name = document.createElement('span');
+    name.className = 'tl-name';
+    if (icon) name.append(icon);
+    name.append(text);
     // growing runs to the day before the first picking; with nothing picked (the frost first, #153) to its last day, and never past
     // the bar's own end, so that neither its tint nor where it takes a click runs beyond the days it holds the ground
     const beforePick = E.addDays(x.first, -1), grownTo = x.last < beforePick ? x.last : beforePick;
     const outDay = E.validDate(x.out) ? x.out : null;
     const turnBase = outDay || x.last;
-    const outMark = outDay && outDay >= from && outDay <= to
-      ? h('i.ph-out', { style: at(idx(outDay) - a + 1), dataset: { hook: 'tl-out-mark' } })
-      : null;
-    const el = h('div.tl-bar' + (x.cls || ''), { style: { ...at(a, n), top: (x.lane * LANE_H + 3) + 'px', '--crop': x.color, color: UI.inkOn(x.color) }, dataset: x.dataset || {}, title: x.title || '' },
-      seg('ph-grow', x.field, grownTo > to ? to : grownTo),
-      x.last >= x.first ? seg('ph-pick', x.first, x.last) : null,
-      outDay && x.last >= x.first && outDay > x.last ? seg('ph-grow', E.addDays(x.last, 1), outDay > to ? to : outDay) : null,
-      x.through !== Infinity && x.through > turnBase ? seg('ph-turn', E.addDays(turnBase < x.field ? x.field : turnBase, 1), x.through) : null,
-      outMark,
-      name);
+    const el = document.createElement('div');
+    el.className = x.cls ? 'tl-bar ' + x.cls.slice(1).replace(/\./g, ' ') : 'tl-bar';
+    el.style.cssText = `--a:${a};--n:${n};top:${x.lane * LANE_H + 3}px;--crop:${x.color};color:${inkOf(x.color)}`;
+    if (x.dataset) Object.assign(el.dataset, x.dataset);
+    if (x.title) el.title = x.title;
+    const g1 = seg('ph-grow', x.field, grownTo > to ? to : grownTo);
+    if (g1) el.append(g1);
+    if (x.last >= x.first) { const p1 = seg('ph-pick', x.first, x.last); if (p1) el.append(p1); }
+    if (outDay && x.last >= x.first && outDay > x.last) { const g2 = seg('ph-grow', E.addDays(x.last, 1), outDay > to ? to : outDay); if (g2) el.append(g2); }
+    if (x.through !== Infinity && x.through > turnBase) { const t1 = seg('ph-turn', E.addDays(turnBase < x.field ? x.field : turnBase, 1), x.through); if (t1) el.append(t1); }
+    if (outDay && outDay >= from && outDay <= to) {
+      const outMark = document.createElement('i');
+      outMark.className = 'ph-out';
+      outMark.style.cssText = `--a:${idx(outDay) - a + 1}`;
+      outMark.dataset.hook = 'tl-out-mark';
+      el.append(outMark);
+    }
+    el.append(name);
     // Nursery time happens off the bed, so it is a lead-in line rather than part of the bar.
-    if (x.sow && x.sow < x.field) { const s = clampDay(x.sow), lead = a - idx(s); if (lead > 0) el.append(h('i.ph-nursery', { style: at(-lead, lead), title: `Sow ${day(x.sow)}` })); }
+    if (x.sow && x.sow < x.field) {
+      const s = clampDay(x.sow), lead = a - idx(s);
+      if (lead > 0) {
+        const nur = document.createElement('i');
+        nur.className = 'ph-nursery';
+        nur.style.cssText = `--a:${-lead};--n:${lead}`;
+        nur.title = `Sow ${day(x.sow)}`;
+        el.append(nur);
+      }
+    }
     let shown = null;
     fitList.push(() => {
       const label = x.fixed != null ? { text: measure(x.kind || 'bar', x.fixed) <= Math.max(4, n * ppd) - BAR_PAD ? x.fixed : '', icon: false } : pickLabel(x.kind || 'bar', x.tries, Math.max(4, n * ppd), !!icon);
@@ -535,20 +598,52 @@
     body.append(rowEl('div.tl-row.tl-wait', { dataset: { wait: '' } }, h('div.tl-label', { title: 'Plantings waiting for a space. Drag one onto a row to place it.' }, h('b', 'No bed yet'), h('small', 'drag onto a row')), lane, true));
   }
 
+  const selKeyOf = (sel, p) => (sel ? `${sel.type}|${sel.id || ''}|${p.row || ''}|${p.bar || ''}|${p.bed || ''}` : '');
+  function applyScaleStyle() {
+    const inner = $('tlInner'), tier = tierOf(ppd);
+    if (ppd !== lastPpd) {
+      lastPpd = ppd;
+      inner.style.setProperty('--ppd', ppd);
+    }
+    if (tier !== lastTier) {
+      lastTier = tier;
+      inner.dataset.tier = tier;
+      for (const button of document.querySelectorAll('[data-tl-zoom]')) button.setAttribute('aria-pressed', String(button.dataset.tlZoom === tier));
+    }
+    // numbers in the head only where they fit: a week's first day from about 17 px a week, every day from about 15 px a day
+    drawRules(tier, ppd * 7 >= 17);
+    $('tlZoomOut').disabled = atFit; $('tlZoomIn').disabled = ppd >= MAX_PPD - 1e-6;
+  }
+  /** Set the initial scale (or refit on a new year) while #tlBody is empty so bars mount once at the final --ppd. */
+  function preSize(yearChanged) {
+    if (sized && !(yearChanged && atFit)) return;
+    const w = $('tlScroll').clientWidth;
+    if (!w) return;
+    const fit = fitPpd();
+    const next = !sized ? Math.min(MAX_PPD, Math.max(fit, +prefs.ppd || fit)) : fit;
+    const wasSized = sized;
+    ppd = next; atFit = next <= fit + 1e-9;
+    sized = true; lastScrollW = w;
+    if (!wasSized && !atFit) firstScroll = true;
+    applyScaleStyle();
+  }
+
   function render() {
     if (!App.state.ready || App.state.view !== 'timeline') { dirty = true; return; }
-    dirty = false; fitList = []; sums.clear(); hideHint(); pick = pickOf();
-    const eng = App.state.engine, plan = App.state.plan, body = clear($('tlBody'));
+    dirty = false; fitList = []; sums.clear(); thumbCache.clear(); hideHint(); pick = pickOf();
+    const eng = App.state.engine, plan = App.state.plan, host = clear($('tlBody')), body = document.createDocumentFragment();
     // the openings: all of them while Openings is on; while a crop is carried, the ones it fits whether or not
     room = roomFor(eng); roomHere = 0;
     const open = new Map();
     for (const [id, list] of openingsBy(eng)) { const shown = prefs.openings ? list : room ? list.filter(o => room.fits.has(o.id)) : []; if (shown.length) open.set(id, shown); }
-    body.classList.toggle('room', !!room);
+    host.classList.toggle('room', !!room);
     const ghosts = root.LRFSuccessions ? root.LRFSuccessions.ghosts() : null;
     ghostBy = new Map();
     for (const x of (ghosts && ghosts.placed) || []) { if (!ghostBy.has(x.bed.id)) ghostBy.set(x.bed.id, []); ghostBy.get(x.bed.id).push({ p: x.p, r: x.r, ghost: true }); }
+    const yearChanged = headYear !== App.planYear();
     drawHead();
     waitRows(body, eng, ghosts);
+    preSize(yearChanged);
     const shows = App.shows(eng);   // Towers or Crates and containers off (#355): their rows are not drawn; nothing is left out of the plan
     const gardens = [...plan.gardens].filter(g => g.active !== false && shows.garden(g)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
     const sections = new Map(SECTIONS.map(s => [s, []])), counts = { all: 0 };
@@ -583,7 +678,11 @@
     }
     if (!body.querySelector('.tl-group, .tl-row[data-bed]')) body.append(h('p.tl-none', all ? 'No growing space is set up yet.' : `This plan has no ${SECTION_NAME[filter].toLowerCase()}.`));
     roomLine(eng);
-    refit(); cursor();
+    primeFonts(room ? ['bar', 'open', 'cell', 'tray', 'room'] : ['bar', 'open', 'cell', 'tray']);
+    refit();
+    host.append(body);
+    drawnSelKey = selKeyOf(App.state.sel, pick);
+    cursor();
   }
   /** One line beside Openings while a crop is carried: its picture, where it fits, and × to put it down. */
   function roomLine(eng) {
@@ -611,9 +710,11 @@
   }
   /** Show what is selected without drawing the chart again: the bar (or the summary that holds it), the bed's rows, the opening. */
   function markSel() {
+    const sel = App.state.sel, next = pickOf(), key = selKeyOf(sel, next);
+    if (key === drawnSelKey) { pick = next; return; }
+    drawnSelKey = key;
     for (const el of document.querySelectorAll('#tlBody .sel')) el.classList.remove('sel');
-    const sel = App.state.sel;
-    pick = pickOf();
+    pick = next;
     if (!sel) return;
     const each = (query, fn) => { for (const el of document.querySelectorAll(query)) fn(el); }, on = el => el.classList.add('sel');
     if (pick.bar) { const bar = barOf(pick.bar); if (bar) on(bar); }
@@ -629,6 +730,7 @@
   /** Bring the row of what is picked into view, up or down only, and only when none of it can be seen: the date stays where it
    *  is, and a row that shows at all is left where it is, so nothing jumps under the pointer (#88). */
   function showRow() {
+    if (!pick.bar && !pick.bed) return;
     const scroll = $('tlScroll'), eng = App.state.engine;
     const find = () => { const bar = pick.bar && barOf(pick.bar); return (bar && bar.closest('.tl-row')) || (pick.bed && document.querySelector(`#tlBody .tl-row[data-bed="${CSS.escape(pick.bed)}"]`)); };
     let row = find();
@@ -657,13 +759,7 @@
 
   // ── scale and filter ──
   function showScale() {
-    const inner = $('tlInner'), tier = tierOf(ppd);
-    inner.style.setProperty('--ppd', ppd);
-    inner.dataset.tier = tier;
-    // numbers in the head only where they fit: a week's first day from about 17 px a week, every day from about 15 px a day
-    drawRules(tier, ppd * 7 >= 17);
-    for (const button of document.querySelectorAll('[data-tl-zoom]')) button.setAttribute('aria-pressed', String(button.dataset.tlZoom === tier));
-    $('tlZoomOut').disabled = atFit; $('tlZoomIn').disabled = ppd >= MAX_PPD - 1e-6;
+    applyScaleStyle();
     refit();
   }
   /** Change the scale, keeping the day under `anchorX` (a screen x; the middle of the lanes if none) where it is. */
@@ -753,9 +849,14 @@
   }
 
   /** The first time the timeline is on the page, and whenever its room changes: the remembered scale, or the whole year. */
-  function settle() {
-    if (App.state.view !== 'timeline' || !$('tlScroll').clientWidth) return;
-    const first = !sized; sized = true;
+  function settle(wHint) {
+    if (App.state.view !== 'timeline') return;
+    const w = wHint != null ? Math.round(wHint) : $('tlScroll').clientWidth;
+    if (!w) return;
+    const first = !sized;
+    if (!first && w === lastScrollW) return false;
+    lastScrollW = w;
+    sized = true;
     if (first) setScale(prefs.ppd || fitPpd(), null, false);
     else if (atFit || ppd < fitPpd()) setScale(fitPpd(), null, false);
     else showScale();
@@ -895,7 +996,7 @@
     scroll.addEventListener('pointerleave', hideHint);
     scroll.addEventListener('scroll', hideHint, { passive: true });
     App.on('sel', () => {
-      if (App.state.view !== 'timeline') { dirty = true; return; }
+      if (App.state.view !== 'timeline') return;
       // a planting chosen somewhere else (the panel, a list) is brought out of whatever summary holds it
       const sel = App.state.sel;
       if (sel && sel.type === 'planting' && !document.querySelector(`.tl-bar[data-planting="${CSS.escape(sel.id)}"]`) && reveal(sel.id)) { requestAnimationFrame(() => bringIntoView(sel.id)); return; }
@@ -906,14 +1007,24 @@
     App.on('date', cursor);
     // the typefaces arrive after the first draw: measure again in the real one
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { forgetFonts(); if (App.state.view === 'timeline') render(); else dirty = true; }).catch(() => {});
-    if (root.ResizeObserver) new ResizeObserver(() => { if (sized) settle(); }).observe(scroll);
+    if (root.ResizeObserver) new ResizeObserver(entries => {
+      const rect = entries && entries[0] && entries[0].contentRect;
+      const w = rect ? Math.round(rect.width) : 0;
+      if (!w || App.state.view !== 'timeline') return;
+      if (sized && w !== lastScrollW) settle(w);
+    }).observe(scroll);
     App.on('view', () => {
       if (App.state.view !== 'timeline') return;
       if (dirty) render(); else markSel();   // the card may have opened another of the bed's plantings while the Timeline was away
-      requestAnimationFrame(() => {
-        const first = settle();
-        const x = xOf(App.state.date) - laneRoom() / 2;
-        if (first && scroll.scrollLeft === 0 && x > 0) scroll.scrollLeft = x;
+      const sel = App.state.sel;
+      if (sel && sel.type === 'planting' && !document.querySelector(`.tl-bar[data-planting="${CSS.escape(sel.id)}"]`) && reveal(sel.id)) { requestAnimationFrame(() => bringIntoView(sel.id)); return; }
+      if (firstScroll || !sized || pick.bar || pick.bed) requestAnimationFrame(() => {
+        const first = settle() || firstScroll;
+        firstScroll = false;
+        if (first) {
+          const x = xOf(App.state.date) - laneRoom() / 2;
+          if (scroll.scrollLeft === 0 && x > 0) scroll.scrollLeft = x;
+        }
         showRow();   // what the card holds, brought into view if it is hidden (#88)
       });
     });
