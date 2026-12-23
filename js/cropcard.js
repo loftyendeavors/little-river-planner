@@ -239,6 +239,14 @@
     if (up) up.querySelector('span').firstChild.after(`, ${num(x.r.c.potSize || 4.5, 2)} in`);
     return body.filter(n => n !== seed || !home);
   }
+  /** Its plants, and what goes in to make them: cells, seed, or the seed pieces, cloves and bulbs. */
+  function quantities(x) {
+    const r = x.r, e = K.eng(), from = r.bulbs ? e.startedFrom(x.p, r.c) : null;
+    const made = r.cells ? [r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', r.cells]
+      : r.seeds ? ['Seeds', r.seeds] : r.bulbs ? [from === 'piece' ? 'Seed pieces' : from === 'clove' ? 'Cloves' : 'Bulbs', r.bulbs] : null;
+    const figs = [['Plants', r.plants], made].filter(Boolean);
+    return h('p.card-figs', { dataset: { hook: 'card-quantities' } }, figs.map(([k, v]) => h('span', `${k} `, h('b', num(v)))));
+  }
   function jobs(x) {
     if (C.open !== 'work') return null;
     const p = x.p, r = x.r, e = K.eng(), P = root.LRFPanels, warns = e.dateWarnings(p, r);
@@ -247,7 +255,7 @@
       h('div.gc-five', sizeCells(x)),
       warns.length > 1 ? P.seasonNotes(e, p, r, 'card-warn') : null,
       h('label.card-box', h('span', 'Growing space'), C.H.spaceSelect(p, r)),
-      stand, P.givesPart(e, p, r), stepsPart(x), P.sowingNote(r, p), daysAndYield(x));
+      stand, P.givesPart(e, p, r), stepsPart(x), quantities(x), P.sowingNote(r, p), daysAndYield(x));
     if (K.readOnly()) for (const n of panel.querySelectorAll('button, input, select')) n.disabled = true;
     return panel;
   }
