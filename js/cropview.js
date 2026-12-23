@@ -27,7 +27,12 @@
 
   // cur: the crop picked ('farm' for Every crop; null: none, on a phone). table: "All figures". from: the planting's card the page
   // was opened from. said: the last answer. focus: the figure the keyboard goes to at the next drawing.
-  const ui = { cur: null, table: false, sources: false, columns: 'spacing', sort: 'revenue', dir: 1, show: '', kind: '', pinned: null, query: '', from: null, said: null, focus: null, every: false, open: new Set(), acting: 0, dirty: true, frame: 0, bar: null, drawn: null, held: false, asked: new Map() };   // asked: places a crop has been given a line for, to set a figure before it is planted there
+  const ui = { cur: null, table: false, sources: false, columns: 'spacing', sort: 'revenue', dir: 1, show: '', kind: '', pinned: null, query: '', from: null, said: null, focus: null, every: false, open: new Set(), acting: 0, dirty: true, frame: 0, bar: null, drawn: null, held: false, asked: new Map(), listScroll: 0, sheetScroll: 0, hostScroll: 0 };   // asked: places a crop has been given a line for, to set a figure before it is planted there
+  let thumbsRev = 0, moreFrame = 0, viewShown = false;
+  const drawn = { ok: false, eng: null, seen: null, friends: false, thumbs: -1, wide: false, phone: false, key: '' };
+  const stateKey = () => JSON.stringify([ui.cur, ui.table, ui.sources, ui.columns, ui.sort, ui.dir, ui.show, ui.kind, ui.pinned, ui.query, ui.from, ui.every, [...ui.open], ui.said ? ui.said.text : '', [...ui.asked.entries()]]);
+  const friendsNow = () => !!(App.friendsFarm && App.friendsFarm());
+  const needsRender = () => ui.dirty || !drawn.ok || drawn.eng !== App.state.engine || drawn.seen !== App.seenEngine() || drawn.friends !== friendsNow() || drawn.thumbs !== thumbsRev || drawn.wide !== WIDE.matches || drawn.phone !== PHONE.matches || drawn.key !== stateKey();
 
   // ───────────────────────── the crops ─────────────────────────
   const cache = new WeakMap();
@@ -593,7 +598,9 @@
         ui.show === 'check' && !ui.query ? [differs(), h('p.cd-none', quietLink)] : null),
       sheetShown() ? null : bar());
     host.classList.toggle('typed', typed);
-    return { scroller: host.querySelector('.cd-scroll'), at };
+    const scroller = host.querySelector('.cd-scroll');
+    if (scroller) scroller.addEventListener('scroll', () => { ui.listScroll = scroller.scrollTop; }, { passive: true });
+    return { scroller, at };
   }
   let quietLink = null;   // the way to Loose ends while nothing is counted (js/panels.js writes it): lent to the list under Check
   const sheetShown = () => !!ui.cur && !(ui.table && !WIDE.matches);
@@ -1174,10 +1181,10 @@
     } else if (!same) {
       at = 0;
     }
-    if (!same) host.scrollTop = 0;
+    if (!same && ui.hostScroll > 0) { host.scrollTop = 0; ui.hostScroll = 0; }
     host.hidden = !sheetShown();
     clear(host);
-    if (host.hidden) { ui.drawn = null; return null; }
+    if (host.hidden) { ui.drawn = null; ui.sheetScroll = 0; return null; }
     const m = ui.cur === 'farm' ? null : crops().get(ui.cur);
     if (m) paint(host, App.state.engine.cropColor(m.c));
     UI.add(host, ui.cur === 'farm' ? farmSheet() : cropSheet(m));
@@ -1185,7 +1192,7 @@
       for (const field of host.querySelectorAll('.cd-sl > div > [data-source], .cd-counted [data-source]')) field.after(sourceLabel(field));
     }
     const inner = host.querySelector('.cd-in'), stages = [...host.querySelectorAll('.cd-sg')], now = stages.map(el => +el.style.flexGrow);
-    inner.addEventListener('scroll', more, { passive: true });
+    inner.addEventListener('scroll', () => { ui.sheetScroll = inner.scrollTop; more(); }, { passive: true });
     if (!STILL.matches && same && ui.bar && ui.bar.length === now.length) stages.forEach((el, i) => { if (ui.bar[i] !== now[i]) el.animate([{ flexGrow: ui.bar[i] }, { flexGrow: now[i] }], { duration: 240, easing: EASE }); });
     else if (!STILL.matches && !same) for (const el of host.children) el.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: EASE });
     ui.bar = now;
@@ -1194,36 +1201,54 @@
   }
   /** The foot of the sheet fades while there is more under it. */
   function more() {
+    moreFrame = 0;
+    if (App.state.view !== 'assume') return;
     const el = document.querySelector('#cdSheet .cd-in');
     if (el) $('cdSheet').classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 8);
+  }
+  function scheduleMore() {
+    if (!moreFrame) moreFrame = root.requestAnimationFrame(more);
   }
 
   function render() {
     ui.frame = 0;
     if (App.state.view !== 'assume' || !App.state.ready) { ui.dirty = true; return; }
     if (ui.held) { ui.dirty = true; return; }   // a press is under way: the page is drawn when it is over, so that it lands
+    const friends = friendsNow();
+    if (drawn.ok && drawn.friends !== friends) cache.delete(App.state.engine);
     ui.dirty = false;
     const host = $('cdWrap');
     if (ui.cur && ui.cur !== 'farm' && !App.state.engine.crop(ui.cur)) ui.cur = null;
     if (!ui.cur && !PHONE.matches) { const first = shown().find(m => !m.cover); ui.cur = first ? first.id : 'farm'; }
     const was = document.activeElement, key = ui.focus || (host.contains(was) && was.dataset ? was.dataset.key : null), inSheet = !!was && !!was.closest && !!was.closest('#cdSheet'), caret = was && was.id === 'cdFind' ? was.selectionStart : null, picked = !!ui.focus;
     const wasOpen = !!menu && menu.el === was;
-    const oldList = $('cdList').querySelector('.cd-scroll');
-    const listScroll = oldList ? oldList.scrollTop : 0;
-    const oldSheet = $('cdSheet').querySelector('.cd-in');
-    const sheetScroll = oldSheet ? oldSheet.scrollTop : 0;
+    const oldList = viewShown ? $('cdList').querySelector('.cd-scroll') : null;
+    const listScroll = oldList ? oldList.scrollTop : ui.listScroll;
+    const oldSheet = viewShown ? $('cdSheet').querySelector('.cd-in') : null;
+    const sheetScroll = oldSheet ? oldSheet.scrollTop : ui.sheetScroll;
     hideMenu();
     hideHint();
     chosenBox = null;
     host.classList.toggle('open', sheetShown());
     const listState = drawList(listScroll);
     const sheetState = drawSheet(sheetScroll);
+    ui.listScroll = listState ? listState.at || 0 : 0;
+    ui.sheetScroll = sheetState ? sheetState.at || 0 : 0;
     if (listState && listState.scroller && listState.at) listState.scroller.scrollTop = listState.at;
     if (sheetState && sheetState.inner) {
       if (sheetState.at) sheetState.inner.scrollTop = sheetState.at;
-      more();
+      scheduleMore();
     }
     ui.focus = null;
+    drawn.ok = true;
+    drawn.eng = App.state.engine;
+    drawn.seen = App.seenEngine();
+    drawn.friends = friends;
+    drawn.thumbs = thumbsRev;
+    drawn.wide = WIDE.matches;
+    drawn.phone = PHONE.matches;
+    drawn.key = stateKey();
+    viewShown = true;
     if (!key) return;
     const all = [...host.querySelectorAll('[data-key]')].filter(el => el.dataset.key === key), el = all.find(x => !!x.closest('#cdSheet') === inSheet) || all[0];
     if (!el) return;
@@ -1236,7 +1261,10 @@
     if (caret != null && el.id === 'cdFind') el.setSelectionRange(caret, caret);
     else if (el.matches('input.cd-f') && !el.matches('.dt')) el.select();
   }
-  const schedule = () => { if (!ui.frame) ui.frame = root.requestAnimationFrame(render); };
+  const schedule = () => {
+    if (App.state.view !== 'assume' || !App.state.ready) { ui.dirty = true; return; }
+    if (!ui.frame) ui.frame = root.requestAnimationFrame(render);
+  };
 
   // ───────────────────────── going about ─────────────────────────
   /** Open a crop, or 'farm' for the farm's defaults. Nothing in the plan changes. */
@@ -1249,7 +1277,6 @@
     if (!WIDE.matches) ui.table = false;
     ui.focus = options.focus || null;
     if (options.from) ui.from = { cropId: id, ...options.from };
-    if (App.state.view !== 'assume') App.setView('assume');
     if (id !== 'farm' && !shown().some(m => m.id === id)) {
       if (!baseList().some(m => m.id === id)) {
         ui.show = '';
@@ -1259,7 +1286,8 @@
         ui.pinned = id;
       }
     }
-    render();
+    if (App.state.view !== 'assume') App.setView('assume');
+    if (needsRender() || ui.focus) render();
     const at = document.querySelector('#cdList .cd-r.on, #cdList .cd-every.on');
     if (at) at.scrollIntoView({ block: 'nearest' });
     if (options.varieties) toVarieties();
@@ -1290,7 +1318,7 @@
     ui.pinned = null;
     if (PHONE.matches) ui.cur = null;
     if (App.state.view !== 'assume') App.setView('assume');
-    render();
+    if (needsRender()) render();
   }
 
   /** The list at the prices to confirm: the Forecast's note opens it. */
@@ -1300,7 +1328,11 @@
     ui.query = '';
     ui.pinned = null;
     if (first && !PHONE.matches) open(first.id);
-    else { ui.cur = null; App.setView('assume'); render(); }
+    else {
+      ui.cur = null;
+      if (App.state.view !== 'assume') App.setView('assume');
+      if (needsRender()) render();
+    }
   }
 
   // ── a crop's name, and a crop added ──
@@ -1409,15 +1441,33 @@
     quietLink = $('asLoose');
     UI.answerHere(answer);
     App.on('plan', () => { if (ui.said && ui.said.step !== top()) ui.said = null; schedule(); });
-    App.on('view', () => { if (App.state.view === 'assume') render(); else { hideMenu(); hideHint(); ui.said = null; } });
-    root.LRFThumbs.on(schedule);
+    App.on('view', () => {
+      if (App.state.view === 'assume') {
+        if (needsRender()) render();
+        else { viewShown = true; if (moreResized) { moreResized = false; scheduleMore(); } }
+      } else {
+        viewShown = false;
+        hideMenu();
+        hideHint();
+        if (ui.said) {
+          const prevKey = stateKey();
+          ui.said = null;
+          for (const el of $('cdWrap').querySelectorAll('[data-hook="cd-said"]')) el.remove();
+          if (drawn.ok && drawn.key === prevKey) drawn.key = stateKey();
+        }
+        if (moreFrame) { root.cancelAnimationFrame(moreFrame); moreFrame = 0; }
+      }
+    });
+    root.LRFThumbs.on(() => { thumbsRev++; schedule(); });
     for (const q of [WIDE, PHONE]) q.addEventListener('change', schedule);
-    root.addEventListener('resize', () => { placeMenu(); more(); });
+    let moreResized = false;
+    root.addEventListener('resize', () => { placeMenu(); if (App.state.view === 'assume') more(); else moreResized = true; });
     document.addEventListener('scroll', placeMenu, true);
     document.addEventListener('scroll', hideHint, true);
     root.addEventListener('resize', hideHint);
     document.addEventListener('keydown', onKey);
     const host = $('cdWrap');
+    $('cdSheet').addEventListener('scroll', e => { ui.hostScroll = e.target.scrollTop; }, { passive: true });
     host.addEventListener('focusin', e => { if (e.target.matches('input.cd-f')) e.target.select(); });
     // a press that also takes a typed figure: the page waits to be drawn until the press has landed
     host.addEventListener('pointerdown', () => { ui.held = true; }, true);
