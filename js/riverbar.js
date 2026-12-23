@@ -107,8 +107,7 @@
   let turnSeq = 0;
 
   const VOICE_CONFIRMABLE = new Set(['harvest', 'count', 'done']);
-  const SPOKEN_NUMS = {
-    zero: 0,
+  const SPOKEN_SMALL = {
     one: 1,
     two: 2,
     three: 3,
@@ -118,6 +117,20 @@
     seven: 7,
     eight: 8,
     nine: 9,
+  };
+  const SPOKEN_TENS = {
+    twenty: 20,
+    thirty: 30,
+    forty: 40,
+    fifty: 50,
+    sixty: 60,
+    seventy: 70,
+    eighty: 80,
+    ninety: 90,
+  };
+  const SPOKEN_NUMS = {
+    zero: 0,
+    ...SPOKEN_SMALL,
     ten: 10,
     eleven: 11,
     twelve: 12,
@@ -128,30 +141,62 @@
     seventeen: 17,
     eighteen: 18,
     nineteen: 19,
-    twenty: 20,
-    thirty: 30,
-    forty: 40,
-    fifty: 50,
-    sixty: 60,
-    seventy: 70,
-    eighty: 80,
-    ninety: 90,
+    ...SPOKEN_TENS,
   };
-  const SPOKEN_NUM_RE = Object.keys(SPOKEN_NUMS).join('|');
-  const SPOKEN_HALF_RE = new RegExp(`\\b(${SPOKEN_NUM_RE}|\\d+)\\s+and\\s+a\\s+half\\b`, 'gi');
-  const SPOKEN_QUARTER_RE = new RegExp(`\\b(${SPOKEN_NUM_RE}|\\d+)\\s+and\\s+a\\s+quarter\\b`, 'gi');
-  const SPOKEN_THREE_Q_RE = new RegExp(`\\b(${SPOKEN_NUM_RE}|\\d+)\\s+and\\s+three\\s+quarters?\\b`, 'gi');
+  const SMALL_RE = Object.keys(SPOKEN_SMALL).join('|');
+  const ONES_RE = Object.keys(SPOKEN_NUMS)
+    .filter(k => !Object.hasOwn(SPOKEN_TENS, k))
+    .join('|');
+  const TENS_RE = Object.keys(SPOKEN_TENS).join('|');
+  const UNDER_100_RE = `(?:(?:${TENS_RE})(?:[\\s-]+(?:${SMALL_RE}))?|${ONES_RE})`;
+  const CARDINAL_WORDS_RE = `(?:(?:a|${SMALL_RE})\\s+hundred(?:(?:\\s+and)?\\s+${UNDER_100_RE})?|${UNDER_100_RE})`;
+  const CARDINAL_RE = `(?:${CARDINAL_WORDS_RE}|\\d+)`;
+  const PRIOR_NUM_RE = new RegExp(
+    `(?:^|[\\s,-])(?:\\d+|${Object.keys(SPOKEN_NUMS).join('|')}|hundred|thousand|million|dozen|couple|few|several|half|quarter)[\\s-]+$`,
+    'i'
+  );
+  const NEXT_NUM_RE = new RegExp(
+    `^[\\s-]+(?:\\d+|${Object.keys(SPOKEN_NUMS).join('|')}|hundred|thousand|million|dozen|half|quarter)\\b`,
+    'i'
+  );
+  const FRACTION_RE = new RegExp(`\\b(${CARDINAL_RE})\\s+and\\s+(a\\s+half|a\\s+quarter|three\\s+quarters?)\\b`, 'gi');
+  const HALF_UNIT_RE = /\b(?:a\s+)?half\s+(?:a\s+|an\s+)?(pound|lb|gram|g|pint|quart)\b/gi;
+
+  function parseCardinal(phrase) {
+    const s = String(phrase || '').trim().toLowerCase();
+    if (/^\d+$/.test(s)) return Number(s);
+    const m = s.match(new RegExp(`^(?:(a|${SMALL_RE})\\s+hundred(?:\\s+and)?(?:\\s+(.+))?|(.+))$`));
+    if (!m) return NaN;
+    let total = 0;
+    if (m[1]) total += (m[1] === 'a' ? 1 : SPOKEN_SMALL[m[1]]) * 100;
+    const rest = (m[2] || m[3] || '').trim();
+    if (!rest) return m[1] ? total : NaN;
+    if (Object.hasOwn(SPOKEN_NUMS, rest)) return total + SPOKEN_NUMS[rest];
+    const parts = rest.split(/[\s-]+/).filter(Boolean);
+    if (parts.length === 2 && Object.hasOwn(SPOKEN_TENS, parts[0]) && Object.hasOwn(SPOKEN_SMALL, parts[1])) {
+      return total + SPOKEN_TENS[parts[0]] + SPOKEN_SMALL[parts[1]];
+    }
+    return NaN;
+  }
 
   function spokenNumbers(text) {
-    const numOf = tok => {
-      const k = tok.toLowerCase();
-      return Object.hasOwn(SPOKEN_NUMS, k) ? SPOKEN_NUMS[k] : Number(tok);
-    };
-    return String(text || '')
-      .replace(SPOKEN_HALF_RE, (_, w) => String(numOf(w) + 0.5))
-      .replace(SPOKEN_QUARTER_RE, (_, w) => String(numOf(w) + 0.25))
-      .replace(SPOKEN_THREE_Q_RE, (_, w) => String(numOf(w) + 0.75))
-      .replace(/\b(?:a\s+)?half\s+(?:a\s+|an\s+)?(pounds?|lbs?|grams?|g|pints?|quarts?)\b/gi, '0.5 $1');
+    const src = String(text || '');
+    const out = src
+      .replace(FRACTION_RE, (match, numStr, frac, offset, whole) => {
+        const before = whole.slice(0, offset);
+        const after = whole.slice(offset + match.length);
+        if (PRIOR_NUM_RE.test(before) || NEXT_NUM_RE.test(after)) return match;
+        const base = parseCardinal(numStr);
+        if (!Number.isFinite(base)) return match;
+        const add = /three/i.test(frac) ? 0.75 : /quarter/i.test(frac) ? 0.25 : 0.5;
+        return String(base + add);
+      })
+      .replace(HALF_UNIT_RE, (match, unit, offset, whole) => {
+        const before = whole.slice(0, offset);
+        if (PRIOR_NUM_RE.test(before)) return match;
+        return '0.5 ' + unit;
+      });
+    return out;
   }
 
   const isPhone = () => innerWidth <= 700 || document.body.classList.contains('phone');
@@ -1668,10 +1713,28 @@
   const SPOKEN_NO = /^(?:no|nope|nah|cancel|dont save|do not save|leave it|never mind|nevermind)$/;
   const SPOKEN_UNDO = /^(?:undo|undo that|take that back|put it back)$/;
   const SPOKEN_PICK_PHRASE = new RegExp(
-    `^(?:(?:hey )?scout[, ]+)?(?:\\d+(?:\\.\\d+)?|${SPOKEN_NUM_RE})\\s*(?:pounds?|lbs?|bu|bunch(?:es)?|pints?|quarts?|heads?|stems?|clamshells?)\\b.+\\b(?:from|in)\\b`,
+    `^(?:(?:hey )?scout[, ]+)?(?:\\d+(?:\\.\\d+)?|${CARDINAL_WORDS_RE})\\s*(?:pounds?|lbs?|bu|bunch(?:es)?|pints?|quarts?|heads?|stems?|clamshells?)\\b.+\\b(?:from|in)\\b`,
     'i'
   );
   const SPOKEN_NOT_PICK = /\b(?:wants?|wanted|needs?|needed|orders?|ordered|chefs?|restaurants?|customers?|dollars?|bucks)\b|\$/i;
+  const REVISE_CARDINAL_RE = new RegExp(
+    `^((?:actually|i meant|make it|change it to|no)[,:]?\\s+)?(${CARDINAL_WORDS_RE})(\\s+(?:pounds?|lbs?|seeds?|grams?|g|bunches|each|heads?|pints?|quarts?))?$`,
+    'i'
+  );
+
+  function noteOnPending(msg, spoken = false) {
+    transient = null;
+    const cur = turns.at(-1);
+    if (cur && cur.kind === 'review') {
+      cur.nodes = cur.nodes.filter(n => n.dataset?.hook !== 'scout-voice-note');
+      const note = h('p.sc-d', { dataset: { hook: 'scout-voice-note' } }, msg);
+      const stackAt = cur.nodes.findIndex(n => n.classList?.contains('sc-stack'));
+      if (stackAt >= 0) cur.nodes.splice(stackAt, 0, note);
+      else cur.nodes.push(note);
+    }
+    render(false);
+    if (spoken && msg) root.LRFScoutDay.speak(msg, { quiet: true });
+  }
 
   function parseDraftFor(text, spoken) {
     const clean = spoken ? spokenNumbers(text).replace(/[.!]+$/, '').trim() : text;
@@ -1685,9 +1748,10 @@
   function revisePending(previous, text, spoken) {
     let clean = spoken ? spokenNumbers(text).replace(/^(?:hey )?scout[, ]+/i, '').replace(/[.!?]+$/, '').trim() : text;
     if (spoken) {
-      const m = clean.match(/^((?:actually|i meant|make it|change it to|no)[,:]?\s+)?([a-z]+)$/i);
-      if (m && Object.hasOwn(SPOKEN_NUMS, m[2].toLowerCase())) {
-        clean = (m[1] || '') + SPOKEN_NUMS[m[2].toLowerCase()];
+      const m = clean.match(REVISE_CARDINAL_RE);
+      if (m) {
+        const val = parseCardinal(m[2]);
+        if (Number.isFinite(val)) clean = (m[1] || '') + val + (m[3] || '');
       }
     }
     const rev = actions.revise(previous.draft, clean, previous.info);
@@ -1726,7 +1790,7 @@
           if (previous.voiceAsked && previous.confirmable && VOICE_CONFIRMABLE.has(previous.draft.kind)) {
             return commit(previous, { spoken: true });
           }
-          root.LRFScoutDay.speak('Press Confirm to save that.', { quiet: true });
+          noteOnPending('Press Confirm to save that.', true);
           return;
         }
         if (SPOKEN_NO.test(qClean)) {
@@ -1740,9 +1804,9 @@
         if (revised) return review(revised, previous, text, { spoken: true });
         const freshDraft = parseDraftFor(text, true);
         if (!freshDraft && previous.voiceAsked) {
-          root.LRFScoutDay.speak(
+          noteOnPending(
             'I didn’t catch yes or no, so nothing was saved. Press Confirm to save it, or tell me what to change.',
-            { quiet: true }
+            true
           );
           return;
         }
@@ -2033,10 +2097,22 @@
     );
   }
 
+  function failFollowUp() {
+    if (pending?.info?.apply) {
+      noteOnPending('I couldn’t hear that, so nothing was saved. Press Confirm to save it.', true);
+    } else if (pending?.info?.slot) {
+      noteOnPending('I couldn’t hear that. Press the microphone to try again, or type your answer.', true);
+    } else {
+      meanwhile('Speech unavailable', 'Type your request here, or try again in a moment.');
+    }
+  }
+
   async function writeDown(clip, followUp = false, cut = false) {
     const s = service();
     if (bar.hidden) return;
-    if (!s) return followUp ? undefined : meanwhile('Speech unavailable', 'Type your request here.');
+    if (!s) {
+      return followUp ? failFollowUp() : meanwhile('Speech unavailable', 'Type your request here.');
+    }
     if (!clip.size) {
       return followUp ? undefined : meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
     }
@@ -2054,22 +2130,31 @@
         headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': clip.type },
         body: clip,
       });
-      const data = await res.json();
       if (request !== ctl) return;
       if (ctl.signal.aborted) throw Error();
-      if (res.status === 429) return meanwhile('Daily AI limit reached', 'Type your request here.');
-      if (res.status === 413 || res.status === 422) return meanwhile('Try a shorter request');
-      if (!res.ok || typeof data.text !== 'string') throw Error();
+      if (res.status === 429) {
+        return followUp ? failFollowUp() : meanwhile('Daily AI limit reached', 'Type your request here.');
+      }
+      if (res.status === 413 || res.status === 422) {
+        return followUp ? failFollowUp() : meanwhile('Try a shorter request');
+      }
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (request !== ctl) return;
+      if (ctl.signal.aborted || typeof data.text !== 'string') throw Error();
       if (!data.text) {
         return followUp ? undefined : meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
       }
       heard(data.text, cut);
     } catch (_) {
-      if (request === ctl && !bar.hidden && !followUp) {
-        meanwhile('Speech unavailable', 'Type your request here, or try again in a moment.');
+      if (request === ctl && !bar.hidden) {
+        if (followUp) failFollowUp();
+        else meanwhile('Speech unavailable', 'Type your request here, or try again in a moment.');
       }
     } finally {
       clearTimeout(timer);
+      if (writing === ctl) writing = null;
+      if (request === ctl) request = null;
     }
   }
 

@@ -1170,6 +1170,98 @@ def run(browser, width):
     check("recording ends by itself after about a second of quiet, stops tracks, closes AudioContext, and sends clip",
           ev("lights === 0 && _audioClosed >= 1") and "What needs me?" in body.locator(".sc-said").inner_text(),
           [ev("lights"), ev("_audioClosed"), ev("_ticks"), body.inner_text()])
+    # Opus review findings (PR #1243):
+    # (1) Compound spoken numbers ("twenty five and a half" -> 25.5 lb, "no, twenty-five and three quarters" -> 25.75 lb),
+    #     pack unit "12 half pints" NOT rewritten to 0.5, stray adjacent number word rejected.
+    ev("() => { window._voices = [{ lang: 'en-US', localService: true, default: true }]; window._said.length = 0; window.reply = [200, { text: 'I picked twenty five and a half pounds of tomatoes in House A bed 2' }]; }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    got_255 = confirm.count() == 1 and "25.5 lb" in body.inner_text() and "25.5 pounds" in ev("_said[0]")
+    ev("() => { window.reply = [200, { text: 'no, twenty-five and three quarters' }]; finishSpeech(); }")
+    page.wait_for_function("document.querySelector('#pmic').getAttribute('aria-pressed') === 'true'")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 2")
+    got_2575 = confirm.count() == 1 and "25.75 lb" in body.inner_text() and "25.75 pounds" in ev("_said[1]")
+    ev("finishSpeech()")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked 12 half pints of tomatoes in House A bed 2' }]; }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    half_pints_rejected = not confirm.count() and "0.5" not in body.inner_text()
+    ev("finishSpeech()")
+    ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked two twenty five and a half pounds of tomatoes in House A bed 2' }]; }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    stray_num_rejected = not confirm.count() and "25.5" not in body.inner_text()
+    ev("finishSpeech()")
+    check("compound spoken numbers parse in full while 12 half pints and stray adjacent numbers are refused",
+          got_255 and got_2575 and half_pints_rejected and stray_num_rejected,
+          [got_255, got_2575, half_pints_rejected, stray_num_rejected, body.inner_text()])
+    # (2) MediaRecorder path clears "Writing it down…" and keeps live Confirm + inline note on refused spoken yes and unclear reply
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    ask("I picked 8 lb tomatoes in House A bed 2")
+    ev("() => { window._said.length = 0; window.reply = [200, { text: 'yes' }]; }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    mr_typed_yes = (confirm.count() == 1 and "Writing it down" not in body.inner_text() and
+                    "Press Confirm to save that." in body.locator('[data-hook="scout-voice-note"]').inner_text() and
+                    "Press Confirm to save that." in ev("_said[0]") and ev(count) == old)
+    ev("finishSpeech()")
+    # (2b) MediaRecorder unclear follow-up + (3) follow-up 502 and missing service keep Confirm live and speak+show failure
+    ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked 8 lb tomatoes in House A bed 2' }]; }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    ev("() => { window.reply = [200, { text: 'maybe later' }]; finishSpeech(); }")
+    page.wait_for_function("document.querySelector('#pmic').getAttribute('aria-pressed') === 'true'")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 2")
+    mr_unclear = (confirm.count() == 1 and "Writing it down" not in body.inner_text() and
+                  "nothing was saved" in body.locator('[data-hook="scout-voice-note"]').inner_text().lower() and
+                  ev(count) == old)
+    ev("finishSpeech()")
+    # Follow-up 502 after spoken read-back is never swallowed and leaves Confirm live and mic usable
+    ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked 8 lb tomatoes in House A bed 2' }]; }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    ev("() => { window.reply = [502, { error: 'down' }]; finishSpeech(); }")
+    page.wait_for_function("document.querySelector('#pmic').getAttribute('aria-pressed') === 'true'")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 2")
+    mr_502 = (confirm.count() == 1 and ev(count) == old and
+              "I couldn’t hear that, so nothing was saved. Press Confirm to save it." in body.locator('[data-hook="scout-voice-note"]').inner_text() and
+              "I couldn’t hear that, so nothing was saved. Press Confirm to save it." in ev("_said[1]"))
+    ev("finishSpeech()")
+    # Missing service on follow-up also keeps Confirm live and reports failure
+    ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked 8 lb tomatoes in House A bed 2' }]; }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 1")
+    ev("() => { finishSpeech(); }")
+    page.wait_for_function("document.querySelector('#pmic').getAttribute('aria-pressed') === 'true'")
+    ev("() => { window._origLink1210 = LRFApp.linkService; LRFApp.linkService = () => null; }")
+    page.click("#pmic")
+    page.wait_for_function("window._said.length === 2")
+    ev("() => { LRFApp.linkService = window._origLink1210; delete window._origLink1210; finishSpeech(); }")
+    mr_nosvc = (confirm.count() == 1 and ev(count) == old and
+                "I couldn’t hear that, so nothing was saved. Press Confirm to save it." in body.locator('[data-hook="scout-voice-note"]').inner_text())
+    check("MediaRecorder clears Writing it down and reports refused yes, unclear replies, 502, and lost service beside live Confirm",
+          mr_typed_yes and mr_unclear and mr_502 and mr_nosvc,
+          [mr_typed_yes, mr_unclear, mr_502, mr_nosvc, body.inner_text(), ev("_said")])
     page.keyboard.press("Escape")
     check("all #1210 voice checks left the plan unchanged", ev("LRFApp.contentKey()") == key0 and ev(count) == old)
     page.reload()
