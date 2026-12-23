@@ -611,4 +611,107 @@ t('walk problem names (#1087): all 25 pests, diseases, wilt and unknown can be r
   assert.equal(oldWalk.walks[`${HA}|2027-06-28`].problems['pests|house-a-1'].code, 'pests');
 });
 
+// ── 11. Walk feeding signs and fruit/flower troubles (#1088) ──
+t('walk feeding signs and fruit troubles (#1088): all 16 can be recorded as disorders with no air, soil, water or lab signal, and none of the 10 feeding signs changes the feed row', () => {
+  const feeding = [
+    ['nDef', null, 'N'],
+    ['pDef', null, 'P'],
+    ['kDef', null, 'K'],
+    ['yellowLower', null, 'Mg'],
+    ['feDef', null, 'Fe'],
+    ['mnDef', ['tomato'], 'Mn'],
+    ['bDef', ['tomato'], 'B'],
+    ['caDef', null, 'Ca'],
+    ['sDef', null, 'S'],
+    ['paleTop', ['pepper'], null]
+  ];
+  const fruitFlower = [
+    ['sunscald', ['tomato', 'pepper']],
+    ['zipper', ['tomato']],
+    ['puffy', ['tomato']],
+    ['blossomDrop', null],
+    ['crooked', ['cucumber']],
+    ['fruitYellow', ['cucumber']]
+  ];
+  assert.equal(feeding.length + fruitFlower.length, 16);
+  assert.equal(G.problems.flowerDrop, undefined, 'flowers dropping is saved as blossomDrop, not flowerDrop');
+
+  for (const [code, crops, element] of feeding) {
+    const entry = G.problems[code];
+    assert.ok(entry, `missing feeding problem ${code}`);
+    assert.equal(entry.problemKind, 'disorder', `${code} problemKind`);
+    assert.deepEqual(entry.crops || null, crops, `${code} crops`);
+    assert.equal(entry.element || null, element, `${code} element`);
+    assert.equal(entry.balance, undefined, `${code} must not set balance`);
+    const recorded = K.problem({}, HA, '2027-06-28', { code, bedId: 'house-a-2', severity: 'patches', at: '2027-06-28T09:00:00.000Z' });
+    assert.equal(recorded.walks[`${HA}|2027-06-28`].problems[`${code}|house-a-2`].code, code, `walklog accepts ${code}`);
+
+    const sig = F.problemSignals([{ code, crop: 'tomato', severity: 'patches' }]);
+    assert.deepEqual([sig.airDrier, sig.soilDrier, sig.noLater, sig.steadier, sig.lab, sig.leafy], [false, false, false, false, false, []], `${code} carries no steering, air, water or lab signal`);
+    assert.equal(sig.tasks.length, 1, `${code} adds one task`);
+    assert.equal(sig.tasks[0].kind, 'problem', `${code} task is kind problem`);
+  }
+
+  for (const [code, crops] of fruitFlower) {
+    const entry = G.problems[code];
+    assert.ok(entry, `missing fruit/flower problem ${code}`);
+    assert.equal(entry.problemKind, 'disorder', `${code} problemKind`);
+    assert.deepEqual(entry.crops || null, crops, `${code} crops`);
+    assert.equal(entry.balance, undefined, `${code} must not set balance`);
+    const recorded = K.problem({}, HA, '2027-06-28', { code, bedId: 'house-a-2', severity: 'few', at: '2027-06-28T09:00:00.000Z' });
+    assert.equal(recorded.walks[`${HA}|2027-06-28`].problems[`${code}|house-a-2`].code, code, `walklog accepts ${code}`);
+
+    const sig = F.problemSignals([{ code, crop: 'tomato', severity: 'few' }]);
+    assert.deepEqual([sig.airDrier, sig.soilDrier, sig.noLater, sig.steadier, sig.lab, sig.leafy], [false, false, false, false, false, []], `${code} carries no air, water, lab or leafy signal`);
+    assert.equal(sig.tasks.length, 1, `${code} adds one task`);
+  }
+
+  // Running the week with and without each of the 10 feeding signs keeps the feed row identical
+  if (eng) {
+    const fedEng = E.create({
+      ...plan,
+      lrfNext: {
+        ...(plan.lrfNext || {}),
+        waterFeed: {
+          ...((plan.lrfNext || {}).waterFeed || {}),
+          cropTargets: { tomato_in_ground: { feedMin: 2.0, feedMax: 3.0 } },
+          fedBy: { [`garden:${HA}`]: 'd1' },
+          dosatrons: { d1: { id: 'd1', name: 'House A feed', ratio: 100, ec: 2.2, tanks: { a: { gallons: 5, pounds: 4 } } } }
+        }
+      }
+    }, Lib);
+    const occ = F.units(fedEng, HA, '2027-06-28').climate.occupants;
+    const bed2 = occ.find(o => o.bedId === 'house-a-2') || occ[0];
+    const entries = occ.map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: 11 }));
+    const common = {
+      engine: fedEng,
+      gardenId: HA,
+      date: '2027-06-28',
+      links: { [HA]: { method: 'bag' } },
+      levers: ['climate', 'water', 'feed'],
+      last: { lever: 'water', direction: 'fruit', answered: false },
+      state: { lastCheckin: '2027-06-21' },
+      forecast: { sun: 0.5 },
+      feedWeek: { d1: { ppmAtEtc: 150, etcIn: 1, plannedIn: 1, ppmNow: 150, ratioNow: 100 } }
+    };
+    const bare = F.weekPlan({ ...common, checkin: { date: '2027-06-28', gardenId: HA, entries, problems: [] } });
+    assert.equal(bare.rows.feed[0].status, 'ok');
+    assert.equal(bare.rows.feed[0].targetEC, 2.5);
+    assert.equal(bare.rows.feed[0].layers.lean, 0);
+    for (const [code] of feeding) {
+      const withSign = F.weekPlan({
+        ...common,
+        checkin: {
+          date: '2027-06-28',
+          gardenId: HA,
+          entries,
+          problems: [{ code, plantingId: bed2.plantingId, bedId: bed2.bedId, severity: 'patches' }]
+        }
+      });
+      assert.deepEqual(withSign.rows.feed, bare.rows.feed, `${code} must leave feed row identical`);
+      assert.equal(withSign.tasks.some(x => x.kind === 'lab' && /potassium/i.test(x.text)), false, `${code} must not emit blotchy potassium lab task`);
+    }
+  }
+});
+
 finished = true;
