@@ -2,6 +2,8 @@
 
 December 23, 2026, 4 pm. Drawn from his ratings and words in `../ratings.md`. Sent to him as picture files. **Waiting for his word on each:** at 5:15 pm he said he will look from his computer and reapprove each section.
 
+**Kept: shaded months** (6:57 pm, "this is better, keep"; #1269). He then asked for a round of improvement on the rest.
+
 **His words so far.** 5:14 pm, the calendar bar: "I like option b on calendar bar but it needs improvement" (B, not A; what to improve is not said yet). 5:14 pm, the charts: "I like this but miss the faint lines that help distinguish months on charts a little more clearly, is there another way to do this that fits?" Today's Timeline has month lines and the first drawing left them out.
 
 | Picture | Versions | Recommended |
