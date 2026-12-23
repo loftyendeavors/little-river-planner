@@ -29,6 +29,7 @@ const STORED = {
   hours: [{ date: '2026-12-14', hour: 5, t: 41 }],
   night: { date: '2026-12-14', complete: true, lowF: 37 },
   history: { house: 'a', date: '2026-12-14', samples: Array.from({ length: 12 }, (_, i) => ({ createdAt: Date.UTC(2026, 11, 14, 8, i * 2), ct1: 62 })), reference: [] },
+  season: { house: 'a', from: '2026-04-01', to: '2026-11-30', days: [{ date: '2026-04-02', reference: [{ source: 'house-day-v2', metrics: { night: 61 } }] }] },
   weather: { readAt: '2026-12-15T22:00:00Z', hours: [] }
 };
 /** A signed-in planner, the service, and a stand-in Houses Worker that notes what it is asked. */
@@ -46,7 +47,7 @@ async function make(bound = true) {
   const signIn = async (farm, key) => (await ask(farm + 'login', { method: 'POST', body: JSON.stringify({ key }) })).data.token;
   return { ask, asked, houses, log, bucket, token: await signIn('', KEY), friend: await signIn('f/meadow/', FRIEND) };
 }
-const READS = ['status', 'now', 'weather', 'hours?house=a&date=2026-12-14&key=other', 'night?house=a&date=2026-12-14', 'history?house=a&date=2026-12-14&read=other'].map(x => 'houses/' + x);
+const READS = ['status', 'now', 'weather', 'hours?house=a&date=2026-12-14&key=other', 'night?house=a&date=2026-12-14', 'history?house=a&date=2026-12-14&read=other', 'season?house=a&from=2026-04-01&to=2026-11-30&date=2026-12-14&key=other'].map(x => 'houses/' + x);
 
 // ── who is answered ──
 let w = await make();
@@ -70,7 +71,7 @@ for (const path of READS) all[path.slice(7).split('?')[0]] = await w.ask(path, {
 check('each address gives its own reading, as the Houses Worker gives it', Object.values(all).every(x => x.status === 200) && all.status.data.configured === true && all.status.data.writesEnabled === false && all.now.data.a.t === 58
   && all.weather.data.readAt === STORED.weather.readAt && all.hours.data[0].t === 41 && all.night.data.lowF === 37, all);
 const told = w.asked.map(x => [x.what, x.ask, x.more]);
-check('the house and the day are passed on, and nothing else: no token, no other word of the address', JSON.stringify(told) === JSON.stringify([['status', {}, []], ['houses', {}, []], ['weather', {}, []], ['hours', { house: 'a', date: '2026-12-14' }, []], ['night', { house: 'a', date: '2026-12-14' }, []], ['history', { house: 'a', date: '2026-12-14' }, []]]), told);
+check('the house and the day are passed on, and nothing else: no token, no other word of the address', JSON.stringify(told) === JSON.stringify([['status', {}, []], ['houses', {}, []], ['weather', {}, []], ['hours', { house: 'a', date: '2026-12-14' }, []], ['night', { house: 'a', date: '2026-12-14' }, []], ['history', { house: 'a', date: '2026-12-14' }, []], ['season', { house: 'a', from: '2026-04-01', to: '2026-11-30' }, []]]), told);
 check('reading asks nothing of the bucket and keeps nothing in it', w.log.length === before, w.log.slice(before));
 
 check('only the requested private day, never cached', all.history.cache === 'no-store' && all.history.data?.samples?.length === 12 && all.history.data.date === '2026-12-14');
@@ -83,6 +84,18 @@ for (const wrong of [{ house: 'b' }, { date: '2026-12-15' }, { samples: {} }]) {
   w.houses.answer = () => ({ ok: true, data: { ...STORED.history, ...wrong } });
   const result = await w.ask(historyPath, owner);
   check('a mismatched ' + Object.keys(wrong)[0] + ' cannot return another day', result.status === 502 && !result.data?.samples);
+}
+
+w = await make();
+const seasonPath = 'houses/season?house=a&from=2026-04-01&to=2026-11-30', signed = { token: w.token };
+const badSeason = await Promise.all(['houses/season', 'houses/season?house=c&from=2026-04-01&to=2026-11-30', 'houses/season?house=a&from=2026-11-30&to=2026-04-01', 'houses/season?house=a&from=2026-02-30&to=2026-11-30',
+  'houses/season?house=a&from=2025-01-01&to=2026-11-30', 'houses/season?house=a&from=2026-04-01', seasonPath + '&house=b', seasonPath + '&to=2026-12-01'].map(path => w.ask(path, signed)));
+check('a season needs one house and two real days in order, within a year, before the service is called', badSeason.every(x => x.status === 400) && w.asked.length === 0, badSeason.map(x => x.status));
+const season = await w.ask(seasonPath, signed);
+check('a season comes a day at a time, never cached', season.status === 200 && season.cache === 'no-store' && season.data.days[0].reference[0].metrics.night === 61, season);
+for (const [name, wrong] of Object.entries({ 'another house': { house: 'b' }, 'other dates': { from: '2026-01-01' }, 'a day outside it': { days: [{ date: '2025-12-31', reference: [] }] }, 'no list of days': { days: {} } })) {
+  w.houses.answer = () => ({ ok: true, data: { ...STORED.season, ...wrong } });
+  check('a season answered with ' + name + ' is refused', (await w.ask(seasonPath, signed)).status === 502);
 }
 
 // ── nothing here can change a house ──
