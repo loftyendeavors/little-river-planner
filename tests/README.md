@@ -68,6 +68,8 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
   widths), and by hand `screens` (the pictures).
 - On a small computer the whole run takes an hour or more, and a check that measures timing can stumble while something else
   is running. Run it again alone before believing it. On GitHub all 20 jobs run side by side without queuing past the 20-runner limit.
+- A browser check still running after `LIMIT` seconds (600 unless set) is stopped and tried once more, because a browser that
+  sticks at its start used to hold its whole part for 30 minutes.
 - A check's name in a run's results is the one it is run by: for a browser check the name given to `b.sh`, with ` @1480` for another width;
   for a fast check, and for the two of the `build` part, the name it is given with
   `named` in `quick.sh` and `run.sh`.

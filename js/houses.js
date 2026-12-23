@@ -53,7 +53,7 @@
   function burned(gas, hours) {
     if (!gas || !fin(hours)) return { therms: null, usd: null };
     const therms = hours * gas.thermsPerHour;
-    return { therms: one(therms), usd: Math.round(therms * gas.dollarsPerTherm) };
+    return { therms: one(therms), usd: fin(gas.dollarsPerTherm) ? Math.round(therms * gas.dollarsPerTherm) : null };   // a fuel with no known price is never $0
   }
 
   /** One day of one house from its hours; null when the service has none, so that no reading never reads as zero. */

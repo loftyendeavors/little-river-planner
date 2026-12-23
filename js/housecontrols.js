@@ -336,6 +336,107 @@
     if (HEAT.includes(key) || COOL.includes(key)) return { mode: now.mode, offset: now.offset };
     return Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k])));
   }
-  root.LRFHouseControls = { ASKS, CODE, COOL, FAST, FLOORS, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, freezeAfter, heatFloor, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
+  // ── what stands in a house: the start (js/housesdata.js) with what the plan has of it over it (plan.lrfNext.houses, #1046) ──
+  const has = g => !!g && g.by !== 'none';
+  /** One thing as it stands: the saved one, whole, over the start. `over` is how warm the house was measured to stay, so it is the start's alone. */
+  function thingOf(own, base) {
+    if (!own) return base;
+    if (own.gone) return { ...base, by: 'none', next: '' };
+    return base && base.over !== undefined ? { ...own, over: base.over } : own;
+  }
+  /** A house's record, start and saved together: every reader of its equipment goes through here. r: the start; saved: plan.lrfNext.houses[r.id]. */
+  function record(r, saved) {
+    const own = (saved && saved.gear) || {}, freed = (saved && saved.free) || {};
+    if (!Object.keys(own).length && !Object.keys(freed).length) return r;
+    const was = r.gear || {}, gear = { ...was }, drives = { ...r.drives }, out = { ...r, gear, drives };
+    for (const kind of Object.keys(own)) gear[kind] = thingOf(own[kind], was[kind]);
+    /* an output a thing stands on is not joined to nothing: a joined plan can say both, and two kinds can both be a heater */
+    const held = new Set(Object.values(gear).filter(has).map(g => g.by));
+    for (const key of Object.keys(freed)) if (freed[key] && !held.has(key)) drives[key] = { as: 'none' };
+    for (const kind of Object.keys(own)) {
+      const t = GEAR[kind], g = gear[kind];
+      if (!t || !t.as || (was[kind] || {}).by === g.by) continue;   // a size written down moves no wire
+      for (const [key, d] of Object.entries(drives)) if (d.as === t.as && (kind !== 'backup' || key === 'h2') && (kind !== 'heater' || key === 'h1') && !held.has(key)) drives[key] = { as: 'none' };
+      if (CODE[g.by]) drives[g.by] = { as: t.as, name: kind === 'heater' ? 'Main heat' : t.name };
+    }
+    if (own.backup && r.plan) {
+      const g = gear.backup, heaters = r.plan.heaters || [], rest = heaters.filter(x => x.role !== 'backup'), old = heaters.find(x => x.role === 'backup');
+      out.plan = { ...r.plan, heaters: g.by === 'own' && g.atF ? [...rest, { corner: 'se', ...old, role: 'backup', startsAtF: g.atF }] : rest };
+    }
+    if (own.boiler) out.ownThermostatF = gear.boiler.by === 'own' && gear.boiler.atF ? gear.boiler.atF + (gear.boiler.over || 0) : null;
+    if (own.heater && r.gas) {
+      const g = gear.heater;   // its size is what an hour of heat burns (a therm is 100,000 Btu); the price on the record is natural gas's alone
+      out.gas = !has(g) ? null : { ...r.gas, ...(g.btu > 0 && { thermsPerHour: g.btu / 100000 }), ...(g.fuel && g.fuel !== 'natural-gas' && { dollarsPerTherm: null }) };
+    }
+    return out;
+  }
+  const records = (list, houses) => list.map(r => record(r, houses && houses[r.id]));
+  const plain = g => {
+    const out = { ...g };
+    for (const k of ['gone', 'over', 'src', 'at']) delete out[k];
+    if (!out.next) delete out.next;
+    return out;
+  };
+  /** One thing of a house, changed: the house's saved record as it becomes, or null when nothing differs. A box emptied (0, '') brings the start's figure back. */
+  function putThing(r, saved, kind, fields, at) {
+    const base = (r.gear || {})[kind], now = thingOf(saved && saved.gear && saved.gear[kind], base) || { by: 'none' }, next = plain(now);
+    for (const [k, v] of Object.entries(fields)) {
+      if (k !== 'next' && (v === 0 || v === '' || v === null || v === undefined)) {
+        if (base && base[k] !== undefined) next[k] = base[k];
+        else delete next[k];
+      } else next[k] = v;
+    }
+    if (!next.next) delete next.next;
+    let free = saved && saved.free;
+    const stale = !!(free && free[next.by]);   // the output it is on is also written down as joined to nothing: that word goes
+    if (stale) {
+      free = { ...free };
+      delete free[next.by];
+    }
+    const keys = [...new Set([...Object.keys(next), ...Object.keys(plain(now))])];
+    if (keys.every(k => next[k] === plain(now)[k])) return stale ? { ...saved, free } : null;
+    const thing = { ...(has(next) || next.next ? next : { gone: true }), src: 'You', at };
+    const house = { ...saved, gear: { ...(saved && saved.gear), [kind]: thing } };
+    if (stale) house.free = free;
+    return house;
+  }
+  /** An output said to be joined to nothing; `kind`, what was on it, is no longer in the house. As putThing. */
+  function freeOutput(r, saved, output, kind, at) {
+    const d = record(r, saved).drives[output];   // as it stood before: taking its thing out leaves it with nothing, and that is still to be said
+    let house = (kind && putThing(r, saved, kind, { by: 'none' }, at)) || saved;
+    if (!d || d.as !== 'none') house = { ...house, free: { ...(house && house.free), [output]: true } };
+    return house === saved ? null : house;
+  }
+  /**
+   * What one browser remembered of the houses before the plan had a place for it, as the plan's map with it taken in; null when the plan
+   * lacks nothing of it. owned: { [house]: { [kind]: fields } }, freed: { [house]: { [output]: true } }. What the plan already says stands.
+   */
+  function takeIn(list, houses, owned, freed, at) {
+    let out = houses;
+    const BY = new Set([...PORTS.map(p => p.key), 'own', 'always', 'hand', 'ask', 'none']);
+    for (const r of list) {
+      if (r.offController) continue;
+      const plan = houses && houses[r.id], said = (owned && owned[r.id]) || {};
+      let house = plan;
+      for (const [kind, g] of Object.entries(said)) {
+        if (!GEAR[kind] || !g || typeof g !== 'object' || (plan && plan.gear && plan.gear[kind])) continue;
+        const fields = {};
+        if (BY.has(g.by)) fields.by = g.by;
+        if (g.next === '' || BY.has(g.next)) fields.next = g.next;
+        for (const k of ['n', 'atF', 'btu', 'size', 'cfm', 'long', 'gap']) if (Number.isFinite(g[k])) fields[k] = g[k];
+        if (kind === 'heater' && (r.id === 'a' || r.id === 'b') && fields.btu === 200000) delete fields.btu;   // the planner's own old figure, not his (#1046)
+        house = putThing(r, house, kind, fields, at) || house;
+      }
+      for (const key of Object.keys((freed && freed[r.id]) || {})) {
+        if (!PORTS.some(p => p.key === key) || (plan && plan.free && plan.free[key] !== undefined)) continue;
+        // an output something was put on since it was freed is not free
+        if (Object.values(said).some(g => g && g.by === key) || Object.values((plan && plan.gear) || {}).some(g => g.by === key)) continue;
+        house = freeOutput(r, house, key, '', at) || house;
+      }
+      if (house !== plan) out = { ...out, [r.id]: house };
+    }
+    return out === houses ? null : out;
+  }
+  root.LRFHouseControls = { freeOutput, putThing, record, records, takeIn, ASKS, CODE, COOL, FAST, FLOORS, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, freezeAfter, heatFloor, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
   if (typeof module !== 'undefined') module.exports = root.LRFHouseControls;
 })(typeof window !== 'undefined' ? window : globalThis);

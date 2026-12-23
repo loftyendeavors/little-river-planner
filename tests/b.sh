@@ -8,6 +8,17 @@ tally() { python3 -I -c "import json,sys; t=sys.stdin.read(); i=t.rfind('{\"pass
 try:
     d=json.loads(t[i:]); print(sys.argv[1], d.get('passed'), 'of', d.get('of'), d.get('failed')); [print('   ', json.dumps(x, default=str)[:1800]) for x in (d.get('details') or [])[:5]]
 except Exception as e: print(sys.argv[1], 'NO RESULT', t[-400:])" "$1"; }
+# A check's browser can stick at its start with nothing printed, and used to hold the whole part until GitHub's 30 minutes were up.
+# A check that is still running after LIMIT seconds is stopped and tried once more; the slowest takes about 400.
+python3() {
+  case "$2" in
+    *.py) timeout -k 10 "${LIMIT:-600}" env ${WIDTHS:+WIDTHS="$WIDTHS"} python3 "$@"; _r=$?
+      [ $_r -eq 124 ] || [ $_r -eq 137 ] || return $_r
+      echo "stopped after ${LIMIT:-600} s, tried once more: ${2##*/}"
+      timeout -k 10 "${LIMIT:-600}" env ${WIDTHS:+WIDTHS="$WIDTHS"} python3 "$@" ;;
+    *) command python3 "$@" ;;
+  esac
+}
 widths() {
   _w="${WIDTHS:-$1}"
   if [ "${LEAN:-}" = 1 ]; then
