@@ -1074,16 +1074,17 @@ t('season 2026 as it was: damp nights, days over 90 and gas, house by house', ()
   const now = F.seasonTotals(season2026);
   // Counted straight from the archive table (nights averaging 85% or more, days over 90 °F), not by these rules.
   assert.deepStrictEqual([now.a.damp, now.b.damp, now.a.hot, now.b.hot, now.glass.hot], [150, 84, 54, 76, 42]);
+  assert.deepStrictEqual([now.a.gas, now.b.gas], [4480, 470]);
   assert.strictEqual(now.glass.gas, null, 'the glass house’s heat is not logged, so it has no gas figure');
   assert.strictEqual(now.glass.damp, null, 'nor a damp figure');
 });
-t('season day heat: 68 by day saves about $2,180 in House A and touches nothing else', () => {
+t('season day heat: 68 by day saves about $1,640 in House A and touches nothing else', () => {
   const now = F.seasonTotals(season2026), low = F.seasonTotals(season2026, { ...IN_A, day: 68 });
-  near(now.a.gas - low.a.gas, 2180, 60, 'saved');
+  near(now.a.gas - low.a.gas, 1640, 50, 'saved');
   assert.deepStrictEqual({ ...low.a, gas: 0 }, { ...now.a, gas: 0 });
   assert.deepStrictEqual(low.b, now.b);
   // Never more than Heat 1 burned by day with the house already at 68.
-  const most = season2026.reduce((n, d) => n + (d.h1at ? d.h1at[68] : 0), 0) * 2 * 1.977;
+  const most = season2026.reduce((n, d) => n + (d.h1at ? d.h1at[68] : 0), 0) * 1.5 * 1.977;
   assert.ok(now.a.gas - F.seasonTotals(season2026, { ...IN_A, day: 68 }, 'high').a.gas <= most + 10);
 });
 t('season day heat: a day set point above the one used saves nothing', () => assert.deepStrictEqual(F.seasonTotals(season2026, { ...IN_A, day: 90 }), F.seasonTotals(season2026)));
@@ -1093,8 +1094,61 @@ t('season drying: fewer damp nights, some gas, less where the vents already stoo
   assert.ok(low > mid && mid > high, 'the careful case clears least');
   const cost = total({ dry: true }, 'mid', 'gas') - total({}, 'mid', 'gas');
   assert.ok(cost > 50 && cost < 250, 'drying costs gas: ' + cost);
+  const zeroHeat = season2026.map(d => ({ ...d, h1h: 0 }));
+  const dryOnly = F.seasonTotals(zeroHeat, { dry: true });
+  assert.deepStrictEqual([dryOnly.a.gas, dryOnly.b.gas, dryOnly.glass.gas], [100, 30, null], 'drying air-change cost does not fall with burner size');
   const open = season2026.map(d => ({ ...d, nightOpen: 1 }));
   assert.deepStrictEqual(F.seasonTotals(open, { dry: true }), F.seasonTotals(open), 'a house open all night gains nothing');
+});
+t('heater gas (#1116): 10 hours of Heat 1 in A or B is $29.66 in readings and $30 in season, Glass GH stays null, and all figures read LRFHousesData when called', () => {
+  const oneDay = house => ({ house, date: DAY, h1h: 10, preheatHours: 10, hasDawnLog: true });
+  const pastA = Object.fromEntries(F.climateReadings({ house: 'a', window: 'past', basis: 'test farm', rows: [oneDay('a')] }).map(r => [r.id, r]));
+  const pastB = Object.fromEntries(F.climateReadings({ house: 'b', window: 'past', basis: 'test farm', rows: [oneDay('b')] }).map(r => [r.id, r]));
+  const pastG = Object.fromEntries(F.climateReadings({ house: 'glass', window: 'past', basis: 'test farm', rows: [oneDay('glass')] }).map(r => [r.id, r]));
+  assert.strictEqual(pastA.gas.figure.value, 10);
+  assert.strictEqual(pastA.gas.chart.estimatedDollars, 29.66);
+  assert.strictEqual(pastA.dawn.chart.estimatedDollars, 29.66);
+  assert.ok(pastA.gas.basis.includes('1.5 therms/h') && pastA.gas.basis.includes('$1.977/therm'), pastA.gas.basis);
+  assert.strictEqual(pastB.gas.chart.estimatedDollars, 29.66);
+  assert.strictEqual(pastB.dawn.chart.estimatedDollars, 29.66);
+  assert.ok(pastB.gas.basis.includes('1.5 therms/h') && pastB.gas.basis.includes('$1.977/therm'), pastB.gas.basis);
+  assert.strictEqual(pastG.gas.chart.estimatedDollars, null);
+  assert.strictEqual(pastG.dawn.chart.estimatedDollars, null);
+  assert.ok(pastG.gas.basis.includes('No fuel rate assigned'), pastG.gas.basis);
+  // Forecast gas reading uses the same 1.5 therms/h and $1.977/therm rate (10 h across 5 days -> $29.66).
+  const day = i => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10);
+  const log = Array.from({ length: 70 }, (_, i) => ({ house: 'a', date: day(i), sp: 60, omean: 60 - (i * 3) % 10, h1h: ((i * 3) % 10) / 2 }));
+  const heat = require(path.resolve(app, 'js/climate.js')).climateModel(log, 'a', 'heat', day(70));
+  const fcGas = F.climateReadings({ house: 'a', window: 'forecast', basis: 'test farm', models: { heat },
+    rows: Array.from({ length: 5 }, (_, i) => ({ house: 'a', date: day(70 + i), sp: 60, omean: 56 })) }).find(r => r.id === 'gas');
+  assert.strictEqual(fcGas.figure.value, 10);
+  assert.strictEqual(fcGas.chart.estimatedDollars, 29.66);
+  // Season totals on the same 10 hours round to $30 (nearest $10) for A and B, null for Glass GH.
+  const tenSeason = F.seasonTotals([oneDay('a'), oneDay('b'), oneDay('glass')]);
+  assert.deepStrictEqual([tenSeason.a.gas, tenSeason.b.gas, tenSeason.glass.gas], [30, 30, null]);
+  // Reading the record lazily: swapping LRFHousesData changes Heat 1 dollars and drying price, while changing only thermsPerHour leaves drying air-change cost unchanged.
+  const prev = global.LRFHousesData;
+  const zeroHeat = season2026.map(d => ({ ...d, h1h: 0 }));
+  try {
+    global.LRFHousesData = [
+      { id: 'a', gas: { thermsPerHour: 3, dollarsPerTherm: 1.977 } },
+      { id: 'b', gas: { thermsPerHour: 3, dollarsPerTherm: 1.977 } },
+      { id: 'glass', gas: null }
+    ];
+    const doubledBurner = Object.fromEntries(F.climateReadings({ house: 'a', window: 'past', basis: 'test farm', rows: [oneDay('a')] }).map(r => [r.id, r]));
+    assert.strictEqual(doubledBurner.gas.chart.estimatedDollars, 59.31);
+    assert.ok(doubledBurner.gas.basis.includes('3 therms/h') && doubledBurner.gas.basis.includes('$1.977/therm'), doubledBurner.gas.basis);
+    assert.strictEqual(F.seasonTotals([oneDay('a')]).a.gas, 60);
+    assert.deepStrictEqual([F.seasonTotals(zeroHeat, { dry: true }).a.gas, F.seasonTotals(zeroHeat, { dry: true }).b.gas], [100, 30], 'drying air-change cost is independent of burner size');
+    global.LRFHousesData = [
+      { id: 'a', gas: { thermsPerHour: 1.5, dollarsPerTherm: 3.954 } },
+      { id: 'b', gas: { thermsPerHour: 1.5, dollarsPerTherm: 3.954 } },
+      { id: 'glass', gas: null }
+    ];
+    assert.deepStrictEqual([F.seasonTotals(zeroHeat, { dry: true }).a.gas, F.seasonTotals(zeroHeat, { dry: true }).b.gas], [190, 70], 'drying air-change cost scales with dollarsPerTherm');
+  } finally {
+    global.LRFHousesData = prev;
+  }
 });
 t('season vents mended: fewer hot days in House B alone, never below the days it was that hot outside', () => {
   const now = F.seasonTotals(season2026), wide = F.seasonTotals(season2026, { wide: 3 });

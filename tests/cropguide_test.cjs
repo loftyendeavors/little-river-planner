@@ -714,4 +714,26 @@ t('walk feeding signs and fruit troubles (#1088): all 16 can be recorded as diso
   }
 });
 
+// ── 12. Leaf disease flag (#1112) ──
+t('leaf disease flag (#1112): only leafMold, powderyMildew, downyMildew, septoria and earlyBlight carry leafDisease, and pests do not trigger removeAffected', () => {
+  const expected = ['downyMildew', 'earlyBlight', 'leafMold', 'powderyMildew', 'septoria'];
+  const guideFlagged = Object.keys(G.problems).filter(k => G.problems[k].leafDisease).sort();
+  const coreFlagged = Object.keys(F.PROBLEMS).filter(k => F.PROBLEMS[k].leafDisease).sort();
+  assert.deepEqual(guideFlagged, expected, 'only the five leaf diseases carry leafDisease in js/cropguide.js');
+  assert.deepEqual(coreFlagged, expected, 'farmcore.PROBLEMS passes leafDisease through unchanged');
+  for (const code of expected) {
+    assert.equal(G.problems[code].leafDisease, true, `${code} leafDisease is true`);
+    assert.equal(F.PROBLEMS[code].leafDisease, true, `PROBLEMS.${code}.leafDisease is true`);
+  }
+  for (const code of Object.keys(G.problems)) {
+    if (!expected.includes(code)) {
+      assert.equal(G.problems[code].leafDisease, undefined, `${code} must not carry leafDisease`);
+      assert.equal(F.PROBLEMS[code].leafDisease, undefined, `PROBLEMS.${code} must not carry leafDisease`);
+    }
+  }
+  const pestSig = F.problemSignals([{ code: 'thrips', crop: 'tomato', severity: 'few' }]);
+  const pestJobs = F.cropWork({ read: { crops: [{ crop: 'tomato' }] }, state: {}, flags: [], problems: pestSig });
+  assert.deepEqual(pestJobs.filter(j => j.id === 'removeAffected'), [], 'thrips must not suggest removeAffected');
+});
+
 finished = true;

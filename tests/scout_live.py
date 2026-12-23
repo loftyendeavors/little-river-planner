@@ -51,6 +51,7 @@ with sync_playwright() as pw:
         for name, reply in got.items():
             turn = turns[name]
             if "look" in reply and not turn.get("last"):
+                turn["ms"] = turn.get("ms", 0) + reply.get("ms", 0)
                 record = page.evaluate("look => LRFScoutReads.read(look)", reply["look"])
                 if record in turn["reads"]:
                     turn["last"] = True
@@ -60,7 +61,10 @@ with sync_playwright() as pw:
                     turn["last"] = True
             else:
                 turn["answer"] = reply.get("answer", "")
-                turn["status"] = reply.get("status", 200)
+                turn["held"] = reply.get("held")
+                turn["ms"] = turn.get("ms", 0) + reply.get("ms", 0)
+                turn["model"] = reply.get("model", "")
+                turn["status"] = f'{reply.get("status", 200)} {reply.get("why") or ""}'.strip()
     if step in ("start", "next"):
         pathlib.Path(turns_file).write_text(json.dumps(turns, ensure_ascii=False, indent=1), encoding="utf-8")
         waiting = {k: {x: t[x] for x in ("text", "today", "reads", "last") if x in t} for k, t in turns.items() if "answer" not in t}
@@ -73,7 +77,9 @@ with sync_playwright() as pw:
                                    [name, {"text": turn["answer"], "confirm": False, "saved": False, "records": turn["reads"], "asked": turn["text"] + " " + turn["today"]}])
             right += result["ok"]
             print(("ok   " if result["ok"] else "FAIL ") + turn["text"] + "\n       " + (turn["answer"] or f"(no answer, {turn['status']})") +
+                  (f"\n       held back for {turn['held']}" if turn.get("held") else "") + f"\n       {turn.get('model', '')} {turn.get('ms', 0) / 1000:.1f} s" +
                   "\n       read: " + (", ".join(r["kind"] + " " + r["asked"] for r in turn["reads"]) or "nothing") + ("" if result["ok"] else "\n       -> " + "; ".join(result["why"])))
-        print(json.dumps({"passed": right, "of": len(done), "not asked": len(turns) - len(done)}))
+        times = sorted(t.get("ms", 0) / 1000 for t in done.values())
+        print(json.dumps({"passed": right, "of": len(done), "not asked": len(turns) - len(done), "seconds, middle and longest": [times[len(times) // 2], times[-1]] if times else []}))
     browser.close()
 server.shutdown()

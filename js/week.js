@@ -583,6 +583,22 @@
     return { ...p, failed: { on: day, at: String(at || '') } };
   }
 
+  // ── the days a crop can have been picked (#742) ──
+  /** The day a planting was started: sown or planted as the engine reckons it, or a sowing or planting recorded before that. */
+  function startedOn(engine, p) {
+    const r = engine.calc(p);
+    return r ? [d2s(r.start), SL.doneDate(p, 'sow'), SL.doneDate(p, 'field')].filter(Boolean).sort()[0] : null;
+  }
+  /**
+   * The one rule a pick's day is held to. `from`: the day its crop was started (the forecast's first pick bounds nothing). A stand
+   * starts with the earliest of its records, and an established one has no first day (null).
+   */
+  function pickDays(engine, p) {
+    const key = engine.standKey(p), mates = key ? engine.plan.plantings.filter(q => q.bedId === p.bedId && engine.standKey(q) === key) : [p];
+    if (mates.some(q => q.established === true)) return { from: null };
+    return { from: mates.map(q => startedOn(engine, q)).filter(Boolean).sort()[0] || null };
+  }
+
   // ── the lines of the list ──
   const SECTIONS = [['potup', 'Pot up'], ['harden', 'Harden off'], ['plant', 'Plant out'], ['move', 'Move out'], ['out', 'Pull out']];
   const KIND_OF = { potup: 'potup', harden: 'harden', plant: 'field', move: 'move', out: 'out' };
@@ -701,5 +717,5 @@
     return out;
   }
 
-  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, lines, leftIn };
+  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lines, leftIn };
 });

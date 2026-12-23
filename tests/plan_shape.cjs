@@ -130,6 +130,7 @@
     'beds[].px.rot': 'number',
     'beds[].px.x': 'number',
     'beds[].px.y': 'number',
+    'beds[].topIn': 'number',                    // #1122: width of the bed's top in inches (6 to bed width); absent follows settings.bedTopIn
     'beds[].trays': 'number',
     'beds[].type': 'text',
     'beds[].use': 'text',
@@ -1080,6 +1081,8 @@
     'plantings[].raisedOutside': 'bool',        // Joined by field. False starts under cover, absence follows the crop.
     'plantings[].tapeLines': 'number together',  // H0: lines of drip tape, 1 to 6, this planting's own; a bed's count on a day is resolved from its plantings then
     'plantings[].tapeLinesAt': 'text together',  // H0: when tapeLines was set: the latest set stands in a bed; one value with tapeLines
+    'plantings[].tapeAt': 'list together',       // #1122: inches from the middle of the bed's top for each drip line, in order; one value with tapeLines and tapeLinesAt
+    'plantings[].tapeAt[]': 'number',
     'plantings[].tasks': 'object',
     'plantings[].tasks.delay': 'map',
     'plantings[].tasks.delay.*': 'object whole',
@@ -1206,6 +1209,7 @@
     'seedInventory.v': 'number',
 
     'settings': 'object',
+    'settings.bedTopIn': 'number',               // #1122: farm-wide width of a bed's top in inches (6 to 360); absent uses each bed's width
     'settings.benchTrays': 'number',
     'settings.buffer': 'number',
     'settings.cellCost': 'number',

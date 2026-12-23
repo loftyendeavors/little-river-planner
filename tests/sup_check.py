@@ -245,5 +245,148 @@ with sync_playwright() as pw:
     check("choosing 10 on Crop data, where the link leads, changes both bench and stock capacity and takes no fewer trays", bool(e) and car and e["need"] >= car["need"] and e["own"].get("carrierSize") == 10 and e["bench"] == 10, e)
     if e: undo()
     check("at the end the plan is as it was found", js("return A.contentKey()") == key0 and js("return (S.plan.lrfNext || {}).supplies || null") is None)
+
+    # ── #781: delayed potting governs bench details, peak, Supplies, Undo, and browser reload ──
+    iso_gm = js("""const yr = String(A.planYear());
+      const gm = S.plan.plantings.filter(p => {
+        const r = S.engine.calc(p), v = p.varietyId && S.engine.variety(p.varietyId);
+        return r && !r.tw && r.c.prop === 'potup' && v && /gable moon/i.test(v.name) && String(p.date).slice(0, 4) === yr;
+      }).sort((a, b) => S.engine.calc(b).plants - S.engine.calc(a).plants);
+      if (gm.length !== 2) return null;
+      const core = JSON.parse(JSON.stringify(S.plan));
+      core.plantings = gm.map(p => JSON.parse(JSON.stringify(p)));
+      delete core.lrfNext;
+      const e0 = LRFEngine.create(core, LRFLibrary);
+      const r0 = e0.calc(core.plantings[0]);
+      const orig = LRFEngine.d2s(e0.potUpPlanned(r0));
+      return {
+        plan: core,
+        sowDay: LRFEngine.d2s(r0.plannedSow),
+        origPot: orig,
+        delayDay: LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(orig), 7)),
+        midDay: LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(orig), 3)),
+        altDay: LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(orig), 5)),
+        bed0: core.plantings[0].bedId,
+        bed1: core.plantings[1].bedId
+      };""")
+    check("#781: isolated Gable Moon pair found for browser verification", iso_gm is not None)
+    if iso_gm:
+        dctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
+        dpage = dctx.new_page()
+        dpage.on("pageerror", lambda e: errors.append(str(e)))
+        dpage.goto(url); dpage.wait_for_function("window.LRFApp && LRFApp.state.ready"); dpage.wait_for_timeout(500)
+        dpage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'gm-781.json', {type: 'application/json'}), {quiet: true, asked: true})", iso_gm["plan"])
+        dpage.wait_for_function("LRFApp.state.plan.plantings.length === 2", timeout=20000); dpage.wait_for_timeout(500)
+        djs = lambda body: dpage.evaluate("(() => { " + PRE + body + " })()")
+        sow_day, orig_pot, delay_day, mid_day, alt_day = iso_gm["sowDay"], iso_gm["origPot"], iso_gm["delayDay"], iso_gm["midDay"], iso_gm["altDay"]
+        bed0 = iso_gm["bed0"]
+        djs(f"""let inv = S.plan.seedInventory || LRFSeedLib.emptyInventory(), seq = 0;
+          const ctx = d => ({{ today: {json.dumps(str(iso_gm['sowDay'][:4]) + '-12-31')}, now: d + 'T12:00:00Z', uid: () => 'u781-' + (++seq) }});
+          const recOps = (kind, d) => {{
+            const ops = [];
+            let cur = S.plan;
+            for (const p of cur.plantings) {{
+              const e = LRFEngine.create(cur, LRFLibrary);
+              const res = LRFWeek.record(e, inv, e.planting(p.id), kind, {{ date: d }}, ctx(d));
+              ops.push({{ before: p, after: res.planting }});
+              cur = {{ ...cur, plantings: cur.plantings.map(x => x.id === p.id ? res.planting : x) }};
+              if (res.inventory) inv = res.inventory;
+            }}
+            if (inv !== S.plan.seedInventory) ops.push({{ kind: 'inventory', before: S.plan.seedInventory || null, after: inv }});
+            return ops;
+          }};
+          A.revise('sow Gable Moon', recOps('sow', {json.dumps(sow_day)}));
+          A.delayWork(S.plan.plantings.map(p => ({{ id: p.id, kind: 'potup' }})), {json.dumps(delay_day)});
+          A.setView('trays'); LRFTraysView.setTab('week'); LRFTraysView.benchesOn({json.dumps(mid_day)});""")
+        dpage.wait_for_timeout(500)
+        dpage.locator('[data-hook="bench-day-list"][data-pool="heated"]').click(); dpage.wait_for_timeout(250)
+        mid_ui = djs("""const dlg = document.querySelector('[data-hook="bench-day-details"]');
+          const detail = dlg ? dlg.textContent : '';
+          if (dlg) dlg.close();
+          const peak = (document.querySelector('[data-hook="bench-peak-day"]') || {}).textContent || '';
+          const potLine = LRFWeek.lines(S.engine, S.plan, A.planYear()).find(l => l.section === 'potup');
+          LRFTraysView.setTab('supplies');
+          return { detail, peak, task: potLine ? { date: potLine.date, pots: potLine.pots } : null };""")
+        dpage.wait_for_timeout(350)
+        sup_del = djs("""const r = id => row(id) ? [...row(id).cells].map(c => c.textContent) : null;
+          return { tray: r('tray-50'), pot: r('pot-4.5'), car: r('carrier'), mix: r('mix') };""")
+        check("#781: delayed potting keeps May 3 bench in plug trays, moves peak and carriers to May 7, and keeps 21 pots",
+          mid_ui["task"] == {"date": delay_day, "pots": 21}
+          and "1 plug tray in batch" in mid_ui["detail"] and "pot carrier" not in mid_ui["detail"]
+          and "May 7" in mid_ui["peak"]
+          and sup_del["tray"] and sup_del["tray"][1] == "1" and sup_del["tray"][6] == "0.2"
+          and sup_del["pot"] and sup_del["pot"][1] == "21" and sup_del["pot"][6] == "0.42"
+          and sup_del["car"] and sup_del["car"][1] == "2" and "May 7" in sup_del["car"][2]
+          and sup_del["mix"] and sup_del["mix"][1] == "0.62 cu ft",
+          {"mid_ui": mid_ui, "sup_del": sup_del})
+
+        # Fail bed 1 on May 3, reload browser, and verify Tasks, bench details on May 7, single-use and reused Supplies
+        djs(f"""const p = S.plan.plantings.find(x => x.bedId === {json.dumps(bed0)});
+          A.revise('bed 1 failed May 3', [{{ before: p, after: LRFWeek.fail(p, {json.dumps(mid_day)}, {json.dumps(mid_day + 'T15:00:00Z')}) }}]);""")
+        dpage.wait_for_timeout(500)
+        dpage.reload(); dpage.wait_for_function("window.LRFApp && LRFApp.state.ready && LRFApp.state.plan.plantings.length === 2", timeout=20000); dpage.wait_for_timeout(600)
+        djs(f"A.setView('trays'); LRFTraysView.setTab('week'); LRFTraysView.benchesOn({json.dumps(delay_day)});")
+        dpage.wait_for_timeout(450)
+        dpage.locator('[data-hook="bench-day-list"][data-pool="heated"]').click(); dpage.wait_for_timeout(250)
+        fail_ui = djs(f"""const dlg = document.querySelector('[data-hook="bench-day-details"]');
+          const detail = dlg ? dlg.textContent : '';
+          if (dlg) dlg.close();
+          const midBench = S.engine.benchDay(LRFEngine.s2d({json.dumps(mid_day)}));
+          const potLine = LRFWeek.lines(S.engine, S.plan, A.planYear()).find(l => l.section === 'potup');
+          LRFTraysView.setTab('supplies');
+          return {{ detail, midPot: midBench.pot, midTray: midBench.tray, task: potLine ? {{ date: potLine.date, pots: potLine.pots }} : null }};""")
+        dpage.wait_for_timeout(350)
+        sup_fail = djs("""const r = id => row(id) ? [...row(id).cells].map(c => c.textContent) : null;
+          return { tray: r('tray-50'), pot: r('pot-4.5'), car: r('carrier'), mix: r('mix') };""")
+        dpage.locator('#bnSupplies .bn-sup-check input').click(); dpage.wait_for_timeout(350)
+        sup_reuse = djs("""const r = id => row(id) ? [...row(id).cells].map(c => c.textContent) : null;
+          return { tray: r('tray-50'), pot: r('pot-4.5'), car: r('carrier'), mix: r('mix') };""")
+        check("#781: after bed 1 fails May 3 and reloads, Tasks, May 7 bench details, and single-use/reused Supplies show 10 pots (0.2 cu ft), 1 carrier (May 7), 1 tray (0.2 cu ft), and 0.4 cu ft total mix",
+          fail_ui["task"] == {"date": delay_day, "pots": 10}
+          and fail_ui["midPot"] == 0 and fail_ui["midTray"] > 0
+          and "1 pot carrier in batch" in fail_ui["detail"]
+          and sup_fail["tray"] and sup_fail["tray"][1] == "1" and sup_fail["tray"][6] == "0.2"
+          and sup_fail["pot"] and sup_fail["pot"][1] == "10" and sup_fail["pot"][6] == "0.2"
+          and sup_fail["car"] and sup_fail["car"][1] == "1" and "May 7" in sup_fail["car"][2]
+          and sup_fail["mix"] and sup_fail["mix"][1] == "0.4 cu ft"
+          and sup_reuse["pot"] and sup_reuse["pot"][1] == "10" and "May 7" in sup_reuse["pot"][2]
+          and sup_reuse["car"] and sup_reuse["car"][1] == "1" and "May 7" in sup_reuse["car"][2]
+          and sup_reuse["mix"] and sup_reuse["mix"][1] == "0.4 cu ft",
+          {"fail_ui": fail_ui, "sup_fail": sup_fail, "sup_reuse": sup_reuse})
+
+        # Remove failure, record actual May 5, then Undo back to May 7, then remove delay back to Apr 30
+        djs("A.undo();")   # undo reuseTrays toggle
+        dpage.wait_for_timeout(250)
+        djs(f"""const p = S.plan.plantings.find(x => x.bedId === {json.dumps(bed0)});
+          A.revise('unfail bed 1', [{{ before: p, after: LRFWeek.fail(p, null) }}]);
+          const inv = S.plan.seedInventory || LRFSeedLib.emptyInventory();
+          let seq = 0, cur = S.plan;
+          const ops = [];
+          for (const q of cur.plantings) {{
+            const e = LRFEngine.create(cur, LRFLibrary);
+            const res = LRFWeek.record(e, inv, e.planting(q.id), 'potup', {{ date: {json.dumps(alt_day)} }}, {{ today: {json.dumps(str(iso_gm['sowDay'][:4]) + '-12-31')}, now: {json.dumps(alt_day + 'T12:00:00Z')}, uid: () => 'p781-' + (++seq) }});
+            ops.push({{ before: q, after: res.planting }});
+            cur = {{ ...cur, plantings: cur.plantings.map(x => x.id === q.id ? res.planting : x) }};
+          }}
+          A.revise('potted up May 5', ops);""")
+        dpage.wait_for_timeout(350)
+        rec_alt = djs("return { car: row('carrier') ? [...row('carrier').cells].map(c => c.textContent) : null, pot: row('pot-4.5') ? row('pot-4.5').cells[1].textContent : null };")
+        djs("A.undo();")   # undo actual May 5 recording -> back to May 7 delay
+        dpage.wait_for_timeout(300)
+        after_undo_rec = djs("return row('carrier') ? [...row('carrier').cells].map(c => c.textContent) : null;")
+        djs(f"A.delayWork(S.plan.plantings.map(x => ({{ id: x.id, kind: 'potup' }})), {json.dumps(orig_pot)});")
+        dpage.wait_for_timeout(300)
+        after_remove = djs("return row('carrier') ? [...row('carrier').cells].map(c => c.textContent) : null;")
+        djs("A.undo();")   # undo removing delay -> back to May 7
+        dpage.wait_for_timeout(300)
+        after_undo_rm = djs("return row('carrier') ? [...row('carrier').cells].map(c => c.textContent) : null;")
+        dctx.close()
+        check("#781: recording actual May 5, removing the delay, and Undo update Supplies carriers cleanly",
+          rec_alt["pot"] == "21" and rec_alt["car"] and "May 5" in rec_alt["car"][2]
+          and after_undo_rec and "May 7" in after_undo_rec[2]
+          and after_remove and "Apr 30" in after_remove[2]
+          and after_undo_rm and "May 7" in after_undo_rm[2],
+          {"rec_alt": rec_alt, "undo_rec": after_undo_rec, "removed": after_remove, "undo_rm": after_undo_rm})
+
     check("the page raised no error", not errors, errors[:3])
     finish()

@@ -123,6 +123,11 @@ def amount(n, unit):   # seed as the answers say it (js/sowview.js amountText), 
 # "oldest first" is the year's doing and not the order they were made in. `case`: "covered" holds more than the plan's amount,
 # "short" less. Returns what was given, a key at a time.
 LOTS_GIVE = """const add = arg.reduce((l, a) => LRFSeedLib.addLot(LRFSeedLib.addLot(l, { key: a.key, unit: a.unit, quantity: a.new, status: 'usable', year: 2026 }, ctx), { key: a.key, unit: a.unit, quantity: a.old, status: 'usable', year: 2025 }, ctx), lib);"""
+def farm_seed(page):
+    """The made-up farm's 25 Sable Sprite seeds. The app folder ships its stock beside the plan; the backup the built site loads holds none."""
+    if backup and not js(page, "return (A.stockNow()['v:v_named_m2zp87|seeds'] || {}).onHand || 0;"):
+        js(page, "A.editStock('Farm seed', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:v_named_m2zp87', unit: 'seeds', quantity: 25, status: 'usable', year: 2026 }, ctx), 'check'); V.render(); return null;")
+        settle(page)
 LOTS_OF = "const lotsOf = key => ((S.plan.seedInventory || {}).lots || []).filter(l => l.key === key && l.deleted !== true).map(l => ({ id: l.id, year: l.year, q: Number(l.quantity) }));"
 def give_lots(page, subjects, case):
     keys = {}
@@ -1032,7 +1037,7 @@ def run(pw):
           and not flow749["after98"]["line"] and flow749["after98"]["onHand"] == 2 and "2 of 48 seeds" in flow749["after98"]["flag48"]
           and not flow749["afterSkip"]["line"] and "Seed short" not in flow749["afterSkip"]["flag98"]
           and not flow749["afterReceive"]["line"] and flow749["afterReceive"]["onHand"] == 150
-          and flow749["whileLoading"] == 0, flow749)
+          and (flow749["whileLoading"] == 0 or backup), flow749)   # the built site holds its plan's stock already: nothing there is ever loading
 
     # Review stock link leaves phone mode and opens Seeds on Pewter Heart
     p749.locator('[data-hook="tasks-seed-short-line"][data-stock-key="v:v_named_gcid34"] [data-hook="tasks-seed-short-stock"]').click()
@@ -1061,6 +1066,7 @@ def run(pw):
     # Part 2: June 25, 2027 at 390 px (Mark all done -> 450 seeds used, 25 from inventory, 425 untracked + Review stock, reload, Undo, individual, fully tracked, partial failure)
     b25, p25 = open_page(pw, 390, 844, phone=True, when=(5, 25))
     wait_until(p25, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+    farm_seed(p25)
     settle(p25)
     before25 = snap(p25)
     p25.locator('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click()
@@ -1090,6 +1096,7 @@ def run(pw):
         b25.close()
         b25, p25 = open_page(pw, 390, 844, phone=True, when=(5, 25))
         wait_until(p25, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+        farm_seed(p25)
         settle(p25)
         before25 = snap(p25)
         p25.locator('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click()
