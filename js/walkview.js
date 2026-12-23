@@ -29,9 +29,7 @@
   const text = (title, hint) => h('span', h('b', title), hint && h('span.walk-note', hint));
   const button = (style, onclick, ...body) => h('button.walk-' + style, { type: 'button', onclick }, body);
   const choice = (title, hint, click) => button('choice', click, text(title, hint));
-  const asked = (why, leak) => h('div.walk-why' + (leak ? '.walk-red' : ''), h('b', 'Asked because '), why);
   const pictureSrc = path => root.LRF_BUNDLED?.pictures?.[path] || path;
-  const picture = name => h('img', { src: pictureSrc('pictures/r23-' + name + '.webp'), alt: '' });
 
   const GUARD_MS = 300;
   const STAGES = ['Plants', 'Water', 'Problems', 'Jobs', 'The move'];
@@ -40,6 +38,7 @@
     signs: 0,
     stem: 0,
     leaks: 1,
+    lwhere: 1,
     lkind: 1,
     mid: 1,
     soil: 1,
@@ -69,6 +68,10 @@
       throw Error('Walk page needs a name and a render function.');
     }
     registry.set(name, def);
+  }
+
+  function has(name) {
+    return registry.has(name);
   }
 
   function tick() {
@@ -104,7 +107,7 @@
 
   const answers = {
     firm: ['Firm all day', 'Held out at 1 pm', 'firm'],
-    flagged: ['Flagged, back by evening', 'Limp at 1 pm, firm by 7 pm', 'mid'],
+    flagged: ['Flagged, then back', 'Limp at 1 pm, firm by 7 pm', 'mid'],
     limp: ['Still limp by evening', 'Not back by 7 pm', 'limp']
   };
   const WORDS = ['Spindly', 'Lean', 'Balanced', 'Lush', 'Bullish'];
@@ -429,20 +432,6 @@
     return [...new Set(reasons)].slice(0, 2).join(' and ') + '.';
   }
 
-  // The crop gives a reading. Only the week's decision for its valve can
-  // change a run, including when the leak is on another bed.
-  function middayWater(result, row) {
-    if (row?.status === 'as-approved') return 'Runs as approved';
-    if (!result.reading) return result.action || 'No reading of its own';
-    if (row?.call?.why === 'turgor') {
-      if (row.call.action === 'Skip a run' && result.action === row.call.action) {
-        return 'skip a run while ' + bed(result.meter.bedId).toLowerCase() + ' stays ' + result.meter.band + '.';
-      }
-      return row.call.action;
-    }
-    return result.roots ? '' : 'More water, one reading';
-  }
-
   let active;
   function open(gardenId, item) {
     if (!App.feature('water')) return;
@@ -553,9 +542,19 @@
 
     const kept = stop => book().walks?.[K.keyOf(stop.gardenId, day)];
 
+    function clearError() {
+      error.hidden = true;
+    }
+
     function sessionFor(stop) {
       if (!sessions.has(stop.gardenId)) {
-        sessions.set(stop.gardenId, { mm: [0, 0, 0], noStem: false, mmFill: false });
+        sessions.set(stop.gardenId, {
+          mm: [0, 0, 0],
+          noStem: false,
+          mmFill: false,
+          leakAnswers: {},
+          leakDraft: null
+        });
       }
       return sessions.get(stop.gardenId);
     }
@@ -565,6 +564,7 @@
       return {
         house: { id: stop.gardenId, name: stop.name, stop, crops },
         day,
+        dialog,
         get walk() {
           return kept(stop);
         },
@@ -576,7 +576,11 @@
         },
         session: sessionFor(stop),
         save,
+        fail,
+        clearError,
         close,
+        list,
+        todo,
         ...(nav || {})
       };
     }
@@ -613,12 +617,13 @@
       return listOut;
     }
 
-    function openWalk(stop, firstId) {
+    function openWalk(stop, firstId, walkOpts) {
       const hist = [];
       let cur = null;
       let t0 = 0;
       let nextBtn = null;
       let nextHandler = null;
+      const onExit = walkOpts?.onExit || list;
 
       function guarded(fn) {
         return () => {
@@ -647,13 +652,13 @@
           cur = prev;
           drawPage();
         } else {
-          list();
+          onExit();
         }
       }
 
       function go(target, opts) {
         const entry = typeof target === 'string' ? parsePageId(target) : target;
-        if (!entry) return list();
+        if (!entry) return onExit();
         if (opts?.from) {
           let j = hist.length - 1;
           while (j >= 0 && hist[j].id !== opts.from) {
@@ -675,7 +680,32 @@
         if (after) {
           go(after);
         } else {
-          list();
+          onExit();
+        }
+      }
+
+      function advanceFrom(pageId) {
+        const listNow = pagesOf(stop);
+        const idx = listNow.findIndex(p => p.id === pageId);
+        const histIdx = hist.map(p => p.id).lastIndexOf(pageId);
+        if (histIdx >= 0) hist.length = histIdx + 1;
+        const after = idx >= 0 ? listNow[idx + 1] : null;
+        if (after) {
+          cur = after;
+          drawPage();
+        } else {
+          onExit();
+        }
+      }
+
+      function returnTo(pageId) {
+        const histIdx = hist.map(p => p.id).lastIndexOf(pageId);
+        if (histIdx >= 0) {
+          cur = hist[histIdx];
+          hist.length = histIdx;
+          drawPage();
+        } else {
+          onExit();
         }
       }
 
@@ -731,7 +761,7 @@
         nextBtn = null;
         nextHandler = null;
         error.hidden = true;
-        if (!cur) return list();
+        if (!cur) return onExit();
         const def = registry.get(cur.name);
         if (!def) return next();
         t0 = performance.now();
@@ -745,6 +775,11 @@
           go,
           next,
           back,
+          advanceFrom,
+          returnTo,
+          standalone: Boolean(walkOpts?.standalone),
+          leakItem: walkOpts?.leakItem || null,
+          onLeakSaved: walkOpts?.onLeakSaved || null,
           pages: () => pagesOf(stop)
         });
         def.render(ctx, cur.arg);
@@ -757,7 +792,7 @@
       } else {
         cur = initialList[0] || null;
       }
-      if (!cur) return list();
+      if (!cur) return onExit();
       drawPage();
     }
 
@@ -814,12 +849,12 @@
           .filter(r => r.result === 'found' && (!r.fixedAt || Q.farmDayOf(Date.parse(r.fixedAt), zoneTime()) === day));
         return h('section.walk-card', { dataset: { garden: stop.gardenId } }, h('h3', stop.name),
           crops.length > 0 && plantsRow(stop, record, crops),
-          stop.leaks.map(row => choice('Any leaks?', row.name + (row.zoneIds.every(id => record?.leaks?.['none|' + id]) ? ' · No leak' : ''), () => ask(stop, row))),
+          stop.leaks.map((row, idx) => choice('Any leaks?', row.name + (row.zoneIds.every(id => book().walks?.[K.keyOf(book().zones?.[id]?.gardenId || stop.gardenId, day)]?.leaks?.['none|' + id]) ? ' · No leak' : ''), () => openWalk(stop, 'leaks:' + idx))),
           leaks.map(row => choice(row.fixedAt ? 'Fixed' : 'To do', place(row) + ' · ' + F.LEAK_KINDS[row.kind]?.label, () => todo(row))),
           tasksAt(stop.gardenId),
           stop.turgor.map(q => {
             const answer = answers[record?.turgor?.[q.crop]?.answer];
-            return choice('How do they hold up?', q.label + (answer ? ' · ' + answer[0] : ''), () => midday(stop, q));
+            return choice('How do they hold up?', q.label + (answer ? ' · ' + answer[0] : ''), () => openWalk(stop, 'mid:' + q.crop));
           }),
           choice('Anything new?', 'Drip and water', () => anything(stop)));
       });
@@ -832,130 +867,6 @@
         }
       }
       show(null, ...(cards.length ? cards : [h('section.walk-card', 'No stops on the walk today.')]));
-    }
-
-    function ask(stop, row) {
-      const clear = () => save(() => {
-        let next = book();
-        for (const zoneId of row.zoneIds) {
-          next = K.leak(next, next.zones[zoneId].gardenId, day, { zoneId, result: 'none', at: stamp() });
-        }
-        return next;
-      }, 'No leak found', list);
-      question(stop, 'leaks', 'Any leaks?', list,
-        asked(leakReason(row), true), h('span.walk-note', 'Check ' + row.name + ' and the header by the door for wet mulch, a spray or a puddle.'),
-        choice('No leak', 'The next fill decides', clear),
-        choice('Found one', 'Where, what kind, a photo', () => where(stop, row, {})));
-    }
-
-    function where(stop, row, draft) {
-      const zones = (row?.zoneIds || stop.zones).map(id => book().zones?.[id]).filter(Boolean);
-      const rise = row?.signs.find(sign => sign.kind === 'rise');
-      const grid = h('div.walk-grid', h('span'), K.SPOTS.map(spot => h('span.walk-kick', spot)));
-      const back = row ? () => ask(stop, row) : () => anything(stop);
-      const next = button('key', () => kind(stop, row, draft), 'Next');
-      const beds = zones.flatMap(z => z.beds || []);
-      for (const zone of zones) {
-        for (const bedId of zone.beds || []) {
-          const label = bed(bedId);
-          const shared = beds.indexOf(bedId) !== beds.lastIndexOf(bedId);
-          const garden = App.state.engine.gardenOf(App.state.engine.bedOf(bedId));
-          const name = [garden?.id !== stop.gardenId && garden?.name, label, shared && zone.name].filter(Boolean).join(' · ');
-          grid.append(h('b', name));
-          for (const spot of K.SPOTS) {
-            const marked = rise?.bedId === bedId && rise.spot === spot;
-            const pick = () => {
-              Object.assign(draft, { bedId, spot, zoneId: zone.id });
-              for (const other of grid.querySelectorAll('button')) {
-                other.setAttribute('aria-pressed', String(other === cell));
-              }
-              next.disabled = false;
-              next.textContent = 'Next · ' + place(draft).toLowerCase();
-            };
-            const cell = h('button', {
-              type: 'button',
-              onclick: pick,
-              'aria-label': name + ', ' + spot + (marked ? ', meter rose' : ''),
-              'aria-pressed': 'false',
-              dataset: { bed: bedId, spot }
-            },
-            s('svg', { viewBox: '0 0 12 14', width: 14, height: 16, 'aria-hidden': 'true' },
-              s('path', { d: 'M6 0.6C6 0.6 1 6.4 1 9.2A5 5 0 0 0 11 9.2C11 6.4 6 0.6 6 0.6Z' })),
-            marked && h('i.walk-meter'));
-            grid.append(cell);
-            if (draft.zoneId === zone.id && draft.bedId === bedId && draft.spot === spot) pick();
-          }
-        }
-      }
-      next.disabled = !draft.bedId;
-      question(stop, row ? 'leaks' : 'look', 'Where?', back, grid,
-        rise && h('span.walk-note.walk-line', h('i.walk-meter'), 'The meter that rose'),
-        beds.length ? next : h('span.walk-note', 'Set up a water zone with beds in Irrigation first.'));
-    }
-
-    function kind(stop, row, draft) {
-      const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
-      const photo = button('photo', () => input.click());
-      const tiles = h('div.walk-tiles');
-      const submit = button('key', record, 'Add to To do');
-      function refresh() {
-        submit.disabled = !draft.kind;
-        photo.replaceChildren();
-        if (draft.uri) photo.append(h('img', { src: draft.uri, alt: 'Photo from the walk' }));
-        photo.append(draft.uri ? text('Photo added', 'Retake') : text('Add a photo'));
-        for (const el of tiles.children) el.setAttribute('aria-pressed', String(el.dataset.kind === draft.kind));
-      }
-      for (const [code, value] of Object.entries(F.LEAK_KINDS)) {
-        const el = button('tile', () => {
-          draft.kind = code;
-          refresh();
-        }, picture('leak-' + code), h('b', value.label));
-        el.dataset.kind = code;
-        tiles.append(el);
-      }
-      input.onchange = async () => {
-        const file = input.files[0];
-        if (!file) return;
-        input.value = '';
-        photo.disabled = submit.disabled = true;
-        try {
-          const uri = await Thumbs.make(file);
-          if (!dialog.contains(input)) return;
-          draft.uri = uri;
-          error.hidden = true;
-        } catch {
-          if (dialog.contains(input)) fail('That picture could not be read. Take another photo.');
-        } finally {
-          photo.disabled = false;
-          refresh();
-        }
-      };
-
-      async function record() {
-        const id = App.uid();
-        const { bedId, spot, zoneId, kind } = draft;
-        const garden = book().zones[zoneId].gardenId;
-        const controls = dialog.querySelectorAll('button:enabled');
-        const photoId = draft.uri ? 'walk-' + id : '';
-        const found = () => K.leak(book(), garden, day, { id, zoneId, bedId, spot, kind, photo: photoId, result: 'found', at: stamp() });
-        try {
-          if (photoId) {
-            // Only put a reference in the plan once the planner has kept the
-            // picture. Don't finish a save on a different walk or after Back.
-            for (const b of controls) b.disabled = true;
-            const stored = await App.keepThumb(photoId, draft.uri);
-            if (!dialog.contains(submit)) return;
-            if (!stored) return fail('Could not keep the picture on this phone. Try saving it again.');
-          }
-          save(found, 'Leak added to To do', next => todo(next.walks[K.keyOf(garden, day)].leaks[id]));
-        } catch (ex) {
-          fail(ex.message);
-        } finally {
-          for (const b of controls) b.disabled = false;
-        }
-      }
-      refresh();
-      question(stop, row ? 'leaks' : 'look', 'What kind?', () => where(stop, row, draft), tiles, input, photo, submit);
     }
 
     function fix(row) {
@@ -993,68 +904,36 @@
           save(() => K.problem(book(), stop.gardenId, day, { code, at: stamp() }), title + ' recorded', () => anything(stop));
         });
       }
-      const leak = choice('Leak', 'Where, what kind, a photo', () => where(stop, null, {}));
+      const leak = choice('Leak', 'Where, what kind, a photo', () => {
+        sessionFor(stop).leakDraft = {
+          from: 'anything',
+          row: null,
+          zoneId: null,
+          bedId: null,
+          spot: null,
+          kind: null,
+          uri: null,
+          onSaved: todo
+        };
+        openWalk(stop, 'lwhere', { onExit: () => anything(stop) });
+      });
       leak.classList.add('walk-current');
       question(stop, 'look', 'Anything new?', list, tiles, h('div.walk-kick', 'Drip and water'), leak,
         water('drySpot', 'Dry spot', 'Not wetting'), water('puddle', 'Puddle', 'Standing after a run'));
     }
 
-    function midday(stop, q) {
-      const garden = stop.gardenId;
-      const current = kept(stop)?.turgor?.[q.crop];
-      const choices = F.TURGOR.map(answer => {
-        const [title, hint, photo] = answers[answer];
-        const el = button('choice', () => {
-          if (current?.answer === answer) return;
-          save(() => K.turgor(book(), garden, day, { ...q, answer, at: stamp() }), 'Midday check saved', () => midday(stop, q));
-        }, picture('turgor-' + photo), text(title, hint));
-        el.dataset.answer = answer;
-        el.setAttribute('aria-pressed', String(current?.answer === answer));
-        return el;
-      });
-      let roots;
-      let note;
-      if (current) {
-        const result = F.turgorReading(current.answer, current);
-        const week = root.LRFFarmWeek.farmWeek(App.state.engine, day).weeks[garden];
-        const row = week?.rows.water.find(r => r.unitId === result.meter?.zoneId);
-        const water = middayWater(result, row);
-        if (result.roots) {
-          const tasks = week?.tasks || [];
-          const jobs = tasks.filter(t => t.kind === 'roots' && t.crop === q.crop);
-          const keptTasks = K.tasks(book()).filter(t => t.gardenId === garden && (!t.done || t.done === day));
-          const taskFor = job => keptTasks.find(t => t.bedId === job.bedId && t.text === job.text);
-          const missing = jobs.filter(job => !taskFor(job));
-          const add = () => save(() => {
-            let next = book();
-            for (const { text, bedId } of missing) {
-              next = K.task(next, { id: App.uid(), text, bedId, gardenId: garden, date: day, at: stamp() });
-            }
-            return next;
-          }, 'Root check added to To do', () => midday(stop, q));
-          roots = h('section.walk-card.walk-roots', h('div.walk-kick', 'What it means'), h('h3', 'Roots, not thirst'),
-            h('span.walk-chip' + (result.meter.band === 'Ideal' ? '.walk-green' : ''), bed(result.meter.bedId) + ' meter: ' + result.meter.band),
-            h('span', 'Limp with wet ground: the roots aren’t taking water up. More water makes it worse.'),
-            h('span.walk-note', h('b', 'Less water, one reading'), water && ' · ' + water),
-            missing.length ? button('key', add, 'Add a To do: look at the roots') :
-              jobs.map(job => h('span.walk-note', taskFor(job).done ? 'Done · ' : 'To do · ', job.text)));
-        } else {
-          note = result.agrees
-            ? h('span', bed(result.meter.bedId) + ' meter: ' + result.meter.band + ' · ', h('b', water))
-            : h('span.walk-note', water);
-        }
-      }
-      question(stop, 'turgor', 'How do they hold up?', list,
-        !current && asked(middayReason(q), false),
-        !current && h('span.walk-note', q.label + ', the last three days. The top third, at 1 pm and 7 pm.'),
-        h('div.walk-pictures' + (current ? '.walk-answered' : ''), choices), note);
-      if (roots) main.append(roots);
-    }
-
     if (item?.open) return todo(item.open);
     if (item) {
       const stop = route(day, gardenId)[0];
-      if (stop) return ask(stop, item);
+      if (stop) {
+        const matchIdx = stop.leaks.findIndex(r =>
+          r.zoneIds.length === (item.zoneIds || []).length && r.zoneIds.every((id, i) => id === item.zoneIds[i]));
+        return openWalk(stop, 'leaks:' + (matchIdx >= 0 ? matchIdx : 'item'), {
+          standalone: true,
+          leakItem: item,
+          onLeakSaved: todo
+        });
+      }
     }
     list();
   }
@@ -1077,6 +956,10 @@
     cap,
     low,
     bed,
+    bedsLabel,
+    cropKeyOf,
+    place,
+    zoneTime,
     tick,
     checkBadge,
     rowBtn,
@@ -1088,8 +971,10 @@
     isStemDue,
     pickStemTarget,
     stemHintOf,
-    signsFor
+    signsFor,
+    leakReason,
+    middayReason
   };
 
-  root.LRFWalkView = { open, register, kit };
+  root.LRFWalkView = { open, register, has, kit };
 })(window);

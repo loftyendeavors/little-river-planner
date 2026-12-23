@@ -7202,16 +7202,16 @@ body.phone dialog.walk-view {
 .walk-view:not(.walk-mode-page) button:focus-visible { outline: 2px solid var(--w-ink); outline-offset: 3px; }
 .walk-view button.walk-link { font-weight: 700; text-align: center; min-width: var(--control-phone); }
 .walk-view:not(.walk-mode-page) img { display: block; object-fit: cover; border-radius: var(--corner-12); flex: none; }
-.walk-content, .walk-card, .walk-pictures, .walk-tile { display: flex; flex-direction: column; gap: var(--space-12); }
+.walk-content, .walk-card { display: flex; flex-direction: column; gap: var(--space-12); }
 .walk-content { outline: 0; }
 .walk-card { padding: var(--space-16); border-radius: var(--corner-20); background: var(--w-card); box-shadow: var(--w-card-shadow); }
 .walk-card h3, .walk-view h2 { margin: 0; font: 700 var(--type-24)/1.2 var(--body); letter-spacing: -.015em; }
 .walk-view h2 { font-size: var(--type-32); line-height: 34px; }
-.walk-line, .walk-actions, .walk-photo, .walk-choice { display: flex; align-items: center; gap: var(--space-12); }
+.walk-line, .walk-actions, .walk-choice { display: flex; align-items: center; gap: var(--space-12); }
 .walk-line > :last-child:not(:only-child), .walk-actions > :last-child:not(:only-child) { margin-left: auto; }
-.walk-line > span, .walk-choice > span, .walk-photo > span { min-width: 0; flex: 1; }
+.walk-line > span, .walk-choice > span { min-width: 0; flex: 1; }
 .walk-line > .walk-chip { flex: none; }
-.walk-line b, .walk-line span span, .walk-choice b, .walk-photo b { display: block; }
+.walk-line b, .walk-line span span, .walk-choice b { display: block; }
 .walk-line b { font-size: var(--type-18); line-height: 1.25; }
 .walk-choice b { font-size: var(--type-15); line-height: 1.35; }
 .walk-kick, .walk-note { display: block; color: var(--w-soft); font-size: var(--type-13); }
@@ -7225,39 +7225,22 @@ body.phone dialog.walk-view {
 @media (prefers-reduced-motion: no-preference) {
   .walk-view .walk-key:active { transform: translateY(2px); }
 }
-.walk-view .walk-choice, .walk-view .walk-tile {
+.walk-view .walk-choice {
   padding: var(--space-12); border-radius: var(--corner-20); box-shadow: inset 0 0 0 1.5px var(--w-key-lip);
 }
 .walk-why, .walk-error { font-size: var(--type-13); border-radius: var(--corner-12); padding: var(--space-12); background: var(--w-amber-tint); }
 .walk-why b, .walk-error { color: var(--w-amber); }
 .walk-chip { display: inline-flex; align-items: center; gap: var(--space-8); align-self: flex-start; padding: var(--space-4) var(--space-12);
   border-radius: var(--corner-pill); font-size: var(--type-13); font-weight: 700; background: var(--w-band-wet); color: var(--w-wet); }
-.walk-chip::before, .walk-meter { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: var(--corner-pill); background: currentColor; }
+.walk-chip::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: var(--corner-pill); background: currentColor; }
 .walk-red { background: var(--w-leak-pale); }
 .walk-red b, .walk-chip.walk-red { color: var(--w-leak-ink); }
 .walk-chip.walk-red::before { background: var(--w-leak); }
 .walk-green { background: var(--w-green-pale); }
 .walk-green b, .walk-chip.walk-green { color: var(--w-green); }
-.walk-grid { display: grid; grid-template-columns: fit-content(35%) repeat(3, minmax(0, 1fr)); gap: var(--space-8); align-items: center; }
-.walk-grid .walk-kick { text-align: center; }
-.walk-grid button { display: grid; place-items: center; position: relative; background: var(--w-row-pale); border-radius: var(--corner-12); }
-.walk-grid button[aria-pressed=true] { background: var(--w-leak-pale); }
-.walk-grid svg { fill: var(--w-leak); }
-.walk-grid button[aria-pressed=false] svg { visibility: hidden; }
-.walk-meter { color: var(--w-run-deep); }
-.walk-note.walk-line { display: flex; gap: var(--space-8); }
-.walk-grid .walk-meter { position: absolute; right: 6px; top: 6px; }
 .walk-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12); }
-.walk-tiles .walk-tile { gap: var(--space-8); text-align: center; padding: var(--space-8); }
-.walk-tile img { width: 100%; aspect-ratio: 1; }
-.walk-photo img { width: 84px; height: 60px; }
-.walk-tiles .walk-note, .walk-photo .walk-note { margin-top: var(--space-4); }
-.walk-pictures button.walk-choice { padding: var(--space-8); }
-.walk-pictures img { width: 84px; height: 84px; }
-.walk-answered img { width: 64px; height: 64px; }
-.walk-roots, .walk-view .walk-current, .walk-view:not(.walk-mode-page) button[aria-pressed=true] { box-shadow: 0 0 0 2.5px var(--w-ink); }
-.walk-roots h3 { color: var(--w-wet); }
-.walk-roots .walk-note b { color: var(--w-ink); }
+.walk-tiles .walk-note { margin-top: var(--space-4); }
+.walk-view .walk-current { box-shadow: 0 0 0 2.5px var(--w-ink); }
 
 /* First-page plants summary thumbnails (kept until the new first page arrives). */
 .walk-word-un { color: var(--w-mute); }
