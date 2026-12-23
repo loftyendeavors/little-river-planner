@@ -2005,16 +2005,26 @@
     if (entry.balance) {
       row.balance = entry.balance;
     }
+    if (entry.leafDisease) {
+      row.leafDisease = true;
+    }
     return [code, row];
   }));
   const SEVERITY = { few: 1, patches: 2, widespread: 3 };
   function problemSignals(problems = []) {
-    const out = { leafy: new Set(), soilDrier: false, noLater: false, steadier: false, airDrier: false, tasks: [], followUps: [], lab: false };
+    const out = { leafy: new Set(), soilDrier: false, noLater: false, steadier: false, airDrier: false, tasks: [], followUps: [], lab: false, leafDiseases: new Set(), leafDiseaseAny: false };
     for (const p of problems) {
       const k = PROBLEMS[p.code];
       if (!k) continue;
       const s = k.signals || {};
       if (k.balance === 'leafy' && p.crop) out.leafy.add(p.crop);
+      if (k.leafDisease) {
+        if (p.crop) {
+          out.leafDiseases.add(p.crop);
+        } else if (!(p.plantingId && p.crop === null)) {
+          out.leafDiseaseAny = true;
+        }
+      }
       if (s.soil === 'drier') {
         out.soilDrier = true;
         out.noLater = true;
@@ -2026,7 +2036,7 @@
       if (s.task) out.tasks.push({ kind: k.kind === 'disease' || k.kind === 'pest' ? 'scout' : 'problem', code: p.code, severity: p.severity || 'few', text: s.task, urgent: k.kind === 'disease' && (SEVERITY[p.severity] || 1) >= 2 });
       if (k.kind !== 'disorder') out.followUps.push({ code: p.code, ask: `Is the ${k.also || k.label.toLowerCase()} spreading?` });
     }
-    return { ...out, leafy: [...out.leafy] };
+    return { ...out, leafy: [...out.leafy], leafDiseases: [...out.leafDiseases] };
   }
 
   /* ================= Crop work: suggested, answered in one tap =================
@@ -2066,7 +2076,7 @@
     }
     const damp = (week.flags || []).some(f => f.code === 'keep-air-drier');
     for (const c of crops) if (damp && CROP_WORK.lowerLeaves.crops.includes(c) && !(c === 'tomato' && (lean.tomato || 0) < 0)) add('lowerLeaves', c, 'damp air or a leaf problem');
-    if (((week.problems || {}).tasks || []).some(t => t.kind === 'scout')) for (const c of crops) if (CROP_WORK.removeAffected.crops.includes(c)) add('removeAffected', c, 'a leaf disease seen');
+    for (const c of crops) if (CROP_WORK.removeAffected.crops.includes(c) && ((week.problems || {}).leafDiseaseAny || ((week.problems || {}).leafDiseases || []).includes(c))) add('removeAffected', c, 'a leaf disease seen');
     for (const c of crops) {
       const n = (input.leafCount || {})[c];
       const max = (PROFILES[c] || {}).plant && PROFILES[c].plant.matureLeaves;
