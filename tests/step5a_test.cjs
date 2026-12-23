@@ -1339,10 +1339,18 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   const picked = ['rockwool', 'plugs'].map(m => several.filter(x => x.g.medium === m).sort((a, b) => b.list.length - a.list.length)[0]).filter(Boolean);
   const at = n => new Date(Date.UTC(2027, 11, 1) + n * 60000).toISOString();
   // one step of recording: every batch given, against the plan as it stood before the step
-  const step = (pl, batches, day, n, today = day) => {
+  const step = (pl, batches, day, n, today = day, marked = true) => {
     const e = E.create(pl, Lib, { today });
     let next = pl, i = 0;
     for (const id of batches.flatMap(b => b.memberIds)) next = withP(next, W.record(e, inv0, e.planting(id), 'sow', { date: day }, { ...ctx(), now: at(n), uid: () => `u13h-${n}-${i++}` }).planting);
+    // the app marks a step's new sowings with the rows they keep, before it saves them
+    const made = next.plantings.filter((p, k) => p !== pl.plantings[k]);
+    for (const p of marked ? e.keepTraySlots(made, at(n)) : made) next = withP(next, p);
+    return reload(next);
+  };
+  const back = (pl, batch, today) => {
+    let next = pl;
+    for (const id of batch.memberIds) { const e = E.create(next, Lib, { today }); next = withP(next, W.takeBack(e, inv0, e.planting(id), 'sow', ctx()).planting); }
     return reload(next);
   };
   const rows = (pl, set, today) => {
@@ -1387,6 +1395,22 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
       }
       check(`#1048: ${kind}: one sown ${how} and the rest a day later, one at a time, keep the rows said that day and move nothing sown`, !moved.length, { then, moved: moved.slice(0, 2) });
     }
+    // sown over three days: what was sown on the second keeps its rows, and the rest are never sent to them; so too for
+    // sowings saved before their rows were kept with them
+    if (set.list.length > 3) for (const marked of [true, false]) {
+      const one = step(plan, [set.list[0]], day, 0, day, marked);
+      const two = step(one, [set.list[1]], next, 1, next, marked), sown = rows(two, set, next)[1];
+      const later = rows(two, set, plus(next, 1));
+      const span = x => x.split('-').map(Number), hits = later.filter((x, k) => k > 1 && span(x)[0] < span(sown)[1] && span(sown)[0] < span(x)[1]);
+      check(`#1048: ${kind}: sown over three days${marked ? '' : ' (saved without kept rows)'}, the second day's variety keeps its rows and nothing open is sent to them`,
+        sown === rows(one, set, next)[1] && later[1] === sown && !hits.length, { shown: rows(one, set, next), sown, later });
+    }
+    // taking one back moves no other sowing: two marked done together; then one ticked and the rest marked done
+    const moved = (pl, undo, keep) => { const was = rows(pl, set, day), now = rows(back(pl, set.list[undo], day), set, day); return keep.filter(k => was[k] !== now[k]).map(k => ({ k, was: was[k], now: now[k] })); };
+    const pair = step(plan, [set.list[1], set.list[2]], day, 0);
+    check(`#1048: ${kind}: two marked done together, one taken back: the other stays where it was`, !moved(pair, 2, [1]).length && !moved(pair, 1, [2]).length, [moved(pair, 2, [1]), moved(pair, 1, [2])]);
+    const rest = set.list.slice(1), all = step(step(plan, [set.list[0]], day, 0), rest, day, 1), others = rest.map((_, i) => i + 1);
+    check(`#1048: ${kind}: one ticked and the rest marked done, the first taken back: the rest stay where they were`, !moved(all, 0, others).length, moved(all, 0, others));
   }
 }
 // The parsley line of the issue: half a line, then another variety, then the other half, each ticked a day late

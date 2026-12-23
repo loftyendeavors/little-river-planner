@@ -114,6 +114,8 @@ NODE = [
  ("the rest marked done after single ticks is repacked onto sown rows (#1048)", "js/engine.js", "alone(x) || x.slot.at > singly.get(x.day)", "alone(x)"),
  ("what was sown a day later joins the earlier day's trays (#1048, #678)", "js/engine.js", "const later = d && d > doneDay &&", "const later = false &&"),
  ("a kept row is taken as sown apart when its partners were sown another day (#1048)", "js/engine.js", "if (slot && slot.shared && !slot.kept && b.off && ((planned", "if (slot && slot.shared && b.off && ((planned"),
+("a variety split off for its day drops out of its set and the rest are sent to its rows (#1048)", "js/engine.js", "if (!split && list.length === 1", "if (list.length === 1"),
+("a recorded late sowing forgets the rows it keeps and is moved by a take-back (#1048)", "js/engine.js", "keep: s.keep === true && s.shared === true,", "keep: false,"),
  ("a kept shared group counts the empty trays before its rows as bench room (#791 reading)", "js/engine.js", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size);", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size ? Math.max(...touched) + 1 : 0);"),
  ("recording a sowing drops its physical traySlot (#678)", "js/seedlib.js", "if (traySlot) entry.traySlot = traySlot;", "if (false) entry.traySlot = traySlot;"),
  ("shareOut excludes unshared recorded sowings from sharing on a late day (#678)", "js/engine.js", "        if (slot && slot.shared) {", "        if (slot && !slot.shared) continue;\n        if (slot && slot.shared) {"),
